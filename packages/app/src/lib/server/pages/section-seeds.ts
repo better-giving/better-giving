@@ -130,7 +130,8 @@ export async function readDonationPageEditSeeds(
 
 /**
  * the banner over a page's edit screen as of `now`: a campaign past its published end reads ended
- * (../../page/ended.ts). Unpublish is offered on a public campaign; End on one live or unpublished.
+ * (../../page/ended.ts). Unpublish is offered on a public campaign, End on one live or unpublished,
+ * and Delete on one never published.
  */
 export function editBanner(row: Page, now: number): EditBanner {
 	const state = stateAt(row, now);
@@ -141,6 +142,7 @@ export function editBanner(row: Page, now: number): EditBanner {
 		preview: `/preview/${row.id}`,
 		unpublishable: campaign && state === 'live',
 		endable: campaign && (state === 'live' || state === 'unpublished'),
+		deletable: campaign && state === 'never_published',
 		undoable: state === 'live' && row.lastPublished !== null
 	};
 }

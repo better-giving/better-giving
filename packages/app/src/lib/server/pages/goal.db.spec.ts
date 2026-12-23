@@ -1,12 +1,12 @@
 import { eq } from 'drizzle-orm';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { postableId } from '../db/accounts';
 import { createDb, type Db } from '../db/client';
 import { postCorrection } from '../books/correct';
 import { form, page } from '../db/schema';
 import { writeOrgRow } from '../org/org-row.testing';
 import { ensureDonationPage } from './donation-page';
-import { campaignRaised } from './goal';
+import { campaignRaised, raisedByCampaignForm } from './goal';
 import { insertPage } from './page-row.testing';
 import { gift, refund, repeatingGift } from './settled-gifts.testing';
 import { client, run, stmt } from '$lib/server/db/database.testing';
@@ -140,5 +140,25 @@ describe('campaignRaised()', () => {
 
 		expect((await campaignRaised(db, campaign)).raisedMinor).toBe(1_000);
 		expect((await campaignRaised(db, another)).raisedMinor).toBe(9_500);
+	});
+});
+
+describe('raisedByCampaignForm()', () => {
+	it('is every campaign’s own figure in one statement, and nothing raised elsewhere', async () => {
+		const coats = await campaignForm();
+		const gala = await campaignForm();
+		const empty = await campaignForm();
+		await gift(db, coats, 10_000);
+		await refund(db, await gift(db, coats, 5_000), 5_000);
+		await repeatingGift(db, gala, 2_500, 2);
+		await gift(db, gala, 9_000, false);
+		await gift(db, (await ensureDonationPage(db)).formId, 7_000);
+
+		const all = vi.spyOn(db, 'all');
+		onTestFinished(() => all.mockRestore());
+		const raised = await raisedByCampaignForm(db);
+
+		expect(Object.fromEntries(raised)).toEqual({ [coats]: 10_000, [gala]: 5_000, [empty]: 0 });
+		expect(all).toHaveBeenCalledOnce();
 	});
 });

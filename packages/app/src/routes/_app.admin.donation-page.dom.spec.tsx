@@ -27,6 +27,7 @@ function fixture(state: BannerState = 'public', hasEdits = false): Loaded {
 			preview: '/preview/d1',
 			unpublishable: false,
 			endable: false,
+			deletable: false,
 			undoable: false
 		},
 		unreadable: false,

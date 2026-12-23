@@ -3,6 +3,7 @@ import { NEW_FORM } from '../../forms/new-form';
 import type { Page as PageDocument } from '../../page/catalog';
 import { defaultCampaign } from '../../page/defaults';
 import { endDayOf } from '../../page/end-date';
+import { imageSrc } from '../../page/image-src';
 import { stateAt } from '../../page/ended';
 import { MAX_FORM_NAME } from '../../forms/input-schema';
 import { freeSlug } from '../../page/slug';
@@ -61,27 +62,37 @@ export function publishedName(row: ServedCampaign): string {
 	return read.ok ? (read.page.name ?? row.name) : row.name;
 }
 
-/** a campaign as the Campaigns list reads it: its row, and its draft's goal and end. */
-export type CampaignListing = Pick<Page, 'id' | 'slug' | 'state' | 'updatedAt'> & {
+/** a campaign as the Campaigns list reads it: its row, and its draft's goal, banner and end. */
+export type CampaignListing = Pick<Page, 'id' | 'formId' | 'slug' | 'state' | 'updatedAt'> & {
 	name: string;
 	goalMinor: number | null;
+	/** the address of the draft's banner; null where it has none. */
+	banner: string | null;
 	/**
-	 * the draft's end — or, for a campaign ended by its end date, the published end it ended on —
-	 * and the day it closes on in the zone it was chosen in; null for no end.
+	 * the draft's end — or, for a campaign ended by its end date or whose draft is refused, the
+	 * published one — and the day it closes on in the zone it was chosen in; null for no end.
 	 */
 	end: { readonly at: number; readonly day: string } | null;
+	/**
+	 * it is stored as ended, by End or by another campaign taking its address after its end date
+	 * (`planSlugMove` in ./queries.ts). the day it ended is not stored, and `end` may not be it.
+	 */
+	endDayUnknown: boolean;
+	/** the read rule refuses its draft, so a null goal, banner or end here is one not known. */
+	draftRefused: boolean;
 };
 
 /**
  * every campaign, newest first. the Donation page is no campaign and is not among them. a draft
- * the read rule refuses is listed without its goal and end, and logged, so one broken draft leaves
- * every other campaign on the list and its own editor reachable. `state` is as of `now`: `ended`
- * too for a live campaign past its published end (`isEnded`).
+ * the read rule refuses is listed without its goal and banner, on its published end, and logged, so
+ * one broken draft leaves every other campaign on the list and its own editor reachable. `state` is
+ * as of `now`: `ended` too for a live campaign past its published end (`isEnded`).
  */
 export async function readCampaigns(db: Db, now: number): Promise<CampaignListing[]> {
 	const rows = await db
 		.select({
 			id: page.id,
+			formId: page.formId,
 			name: page.name,
 			slug: page.slug,
 			state: page.state,
@@ -95,19 +106,26 @@ export async function readCampaigns(db: Db, now: number): Promise<CampaignListin
 	return rows.map(({ draft, published, name, ...stored }) => {
 		const row = {
 			...stored,
-			state: stateAt({ ...stored, published }, now)
+			state: stateAt({ ...stored, published }, now),
+			endDayUnknown: stored.state === 'ended'
 		};
-		const endedOn =
-			stored.state === 'live' && row.state === 'ended' ? publishedEnd(row.id, published) : null;
 		// unreachable: `page_name_check` refuses a campaign without a name.
 		if (name === null) throw new Error(`campaign ${row.id} has no name`);
 		const parsed = readDocument({ id: row.id, type: 'campaign' }, 'draft', draft);
-		if (!parsed.ok) return { ...row, name, goalMinor: null, end: endedOn };
+		if (!parsed.ok) {
+			const end = publishedEnd(row.id, published);
+			return { ...row, name, goalMinor: null, banner: null, end, draftRefused: true };
+		}
+		const endedOn =
+			stored.state === 'live' && row.state === 'ended' ? publishedEnd(row.id, published) : null;
+		const hero = parsed.page.hero?.imageId;
 		return {
 			...row,
 			name,
 			goalMinor: parsed.page.goalMinor ?? null,
-			end: endedOn ?? endOf(parsed.page)
+			banner: hero === undefined ? null : imageSrc(hero),
+			end: endedOn ?? endOf(parsed.page),
+			draftRefused: false
 		};
 	});
 }

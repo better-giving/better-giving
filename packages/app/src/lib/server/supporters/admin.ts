@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { href } from 'react-router';
+import { imageSrc } from '../../page/image-src';
 import type { Db } from '../db/client';
 import { cutBatch, type KeysetCursor, keysetCursorText, past } from '../db/keyset-cursor';
 import { supporter, supporterPage, type SupporterPageStatus } from '../db/schema';
@@ -17,6 +18,7 @@ export type FundraiserListing = Raised & {
 	readonly supporterEmail: string;
 	readonly title: string;
 	readonly slug: string;
+	readonly photoId: string | null;
 	readonly goalMinor: number;
 	readonly currency: string;
 	readonly status: SupporterPageStatus;
@@ -25,6 +27,8 @@ export type FundraiserListing = Raised & {
 	/** whether its confirm link was ever opened: a page never published has no public face. */
 	readonly published: boolean;
 	readonly createdAt: Date;
+	/** when it ended; null for one that has not. */
+	readonly endedAt: Date | null;
 };
 
 /**
@@ -60,13 +64,15 @@ export async function listAllFundraisers(
 				supporterEmail: supporter.email,
 				title: supporterPage.title,
 				slug: supporterPage.slug,
+				photoId: supporterPage.photoId,
 				goalMinor: supporterPage.goalMinor,
 				currency: supporterPage.currency,
 				status: supporterPage.status,
 				hiddenAt: supporterPage.hiddenAt,
 				hiddenNote: supporterPage.hiddenNote,
 				publishedAt: supporterPage.publishedAt,
-				createdAt: supporterPage.createdAt
+				createdAt: supporterPage.createdAt,
+				endedAt: supporterPage.endedAt
 			})
 			.from(supporterPage)
 			.innerJoin(supporter, eq(supporter.id, supporterPage.supporterId))
@@ -98,25 +104,27 @@ export async function listAllFundraisers(
 }
 
 /**
- * a fundraiser as staff's list is handed it, by the screen's loader and by Load more alike. Open goes
+ * a fundraiser as staff's list is handed it, by the screen's loader and by Load more alike. View goes
  * to the public address, or to the staff preview for a page the public cannot see: hidden, or never
  * published by its confirm link.
  */
 export function listedRow(page: FundraiserListing) {
-	const address = href('/f/:slug', { slug: page.slug });
 	const unseen = page.hidden || !page.published;
 	return {
 		id: page.id,
 		supporterName: page.supporterName,
 		supporterEmail: page.supporterEmail,
 		title: page.title,
-		address,
-		openHref: unseen ? href('/admin/supporter-pages/:id/preview', { id: page.id }) : address,
+		photo: page.photoId === null ? null : imageSrc(page.photoId),
+		viewHref: unseen
+			? href('/admin/supporter-pages/:id/preview', { id: page.id })
+			: href('/f/:slug', { slug: page.slug }),
 		goalMinor: page.goalMinor,
 		raisedMinor: page.raisedMinor,
 		currency: page.currency,
 		status: page.status,
-		hidden: page.hidden
+		hidden: page.hidden,
+		endedAt: page.endedAt?.toISOString() ?? null
 	};
 }
 

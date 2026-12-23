@@ -1,7 +1,7 @@
 import type { Resized } from '@better-giving/operator/images/resize';
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub, useLoaderData } from 'react-router';
+import { createRoutesStub, redirect, useLoaderData } from 'react-router';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { BENEFIT_LIMITS } from '$lib/admin/forms/benefit-fields';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
@@ -50,7 +50,6 @@ const BLANK_STORY = { type: 'doc' as const, content: [{ type: 'paragraph' as con
 
 function fixture(state: BannerState = 'not_public'): Loaded {
 	return {
-		id: 'p1',
 		name: 'Winter coat drive',
 		host: 'give.example.org/',
 		version: 1,
@@ -59,7 +58,8 @@ function fixture(state: BannerState = 'not_public'): Loaded {
 			address: '/winter-coat-drive',
 			preview: '/preview/p1',
 			unpublishable: state === 'public' || state === 'changed',
-			endable: state !== 'ended',
+			endable: state === 'public' || state === 'changed',
+			deletable: state === 'not_public',
 			undoable: false
 		},
 		unreadable: false,
@@ -95,10 +95,15 @@ function fixture(state: BannerState = 'not_public'): Loaded {
 	};
 }
 
-let drawn: Loaded;
+let drawn: Drawn;
 let posted: Record<string, string>[];
-/** what the action answers each post, in turn, and the page it leaves for the loader to draw. */
-let answers: { body: unknown; status?: number; drawn?: Loaded }[];
+/**
+ * what the action answers each post, in turn, and the page it leaves for the loader to draw: a body,
+ * a redirect to the list, or nothing ever.
+ */
+let answers: ({ body: unknown; status?: number; drawn?: Loaded } | 'to the list' | 'hang')[];
+/** whether every load is left unsettled, as while the page an answer leads to is still loading. */
+let holdLoads: boolean;
 /** the upload the images route holds open until a case answers it. */
 let upload: { resolve: (answer: Response) => void } | null;
 
@@ -106,6 +111,7 @@ beforeEach(() => {
 	drawn = fixture();
 	posted = [];
 	answers = [];
+	holdLoads = false;
 	upload = null;
 	holdResize = false;
 	heldResize = null;
@@ -134,7 +140,7 @@ async function screen() {
 	const Stub = createRoutesStub([
 		{
 			path: '/admin/campaigns/:pageId',
-			loader: () => drawn,
+			loader: () => (holdLoads ? never() : drawn),
 			action: (args) =>
 				clientAction({
 					...args,
@@ -143,12 +149,20 @@ async function screen() {
 						posted.push(Object.fromEntries([...body].map(([k, v]) => [k, String(v)])));
 						const answer = answers.shift();
 						if (answer === undefined) throw new Error('posted to with no answer ready');
+						if (answer === 'hang') return never();
+						// thrown, as the router hands `clientAction` a redirect the server answered with.
+						if (answer === 'to the list') throw redirect('/admin/campaigns');
 						if (answer.drawn !== undefined) drawn = answer.drawn;
 						return Response.json(answer.body, { status: answer.status ?? 200 });
 					}
 				} as never),
 			HydrateFallback: () => null,
 			Component: Page
+		},
+		{
+			path: '/admin/campaigns',
+			loader: () => (holdLoads ? never() : null),
+			Component: () => createElement('h1', null, 'the list')
 		},
 		{
 			path: '/admin/images',
@@ -161,6 +175,8 @@ async function screen() {
 	mount(createElement(Stub, { initialEntries: [PAGE] }));
 	await settle();
 }
+
+const never = () => new Promise<never>(() => {});
 
 /** a round of the event loop, so the router's promises settle. */
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
@@ -238,7 +254,7 @@ describe('the edit page as it opens', () => {
 		expect(document.querySelector('iframe')).toBeNull();
 		expect(
 			[...document.querySelectorAll('section.adm-card h2')].map((one) => one.textContent)
-		).toEqual(['General', 'Media', 'Goal and amounts', 'Settings', 'End campaign']);
+		).toEqual(['General', 'Media', 'Goal and amounts', 'Settings', 'Delete campaign']);
 	});
 
 	it('puts each card in a tab of its own, the banner above them all', async () => {
@@ -264,7 +280,7 @@ describe('the edit page as it opens', () => {
 		const general = panelOf(tabs()[0] as HTMLElement);
 		expect(general.hidden).toBe(false);
 		expect(general.contains(card('General'))).toBe(true);
-		expect(panelOf(tabs()[3] as HTMLElement).contains(card('End campaign'))).toBe(true);
+		expect(panelOf(tabs()[3] as HTMLElement).contains(card('Delete campaign'))).toBe(true);
 		expect(panelOf(tabs()[3] as HTMLElement).hidden).toBe(true);
 	});
 
@@ -312,12 +328,132 @@ describe('the edit page as it opens', () => {
 		}
 		expect(document.body.textContent).not.toContain('Unsaved changes');
 	});
+});
 
-	it('links End campaign to the Campaigns list’s own confirmation', async () => {
+describe('End campaign and Delete campaign', () => {
+	const dialog = () => {
+		const found = document.querySelector('dialog');
+		if (found === null) throw new Error('nothing was asked');
+		return found;
+	};
+
+	it('asks before ending, posts End against the version drawn, and leaves focus on the heading', async () => {
+		drawn = fixture('public');
+		await screen();
+		expect(document.body.textContent).not.toContain('Delete campaign');
+
+		await press(button('End campaign'));
+		expect(dialog().querySelector('h2')?.textContent).toBe('End Winter coat drive?');
+		expect(dialog().textContent).toContain('/winter-coat-drive will say the campaign has ended');
+		expect(posted).toEqual([]);
+
+		answers.push({ body: { finished: 'page-end' }, drawn: { ...fixture('ended'), version: 2 } });
+		await press(button('End campaign', dialog()));
+
+		expect(posted).toEqual([{ [WHICH_FORM]: 'page-end', [RECORD_VERSION]: '1' }]);
+		expect(document.querySelector('dialog')).toBeNull();
+		expect(document.body.textContent).not.toContain('End campaign');
+		expect(document.activeElement).toBe(document.querySelector('h1'));
+	});
+
+	it('says an unpublished campaign gives its address up, not that its page will say it ended', async () => {
+		const unpublished = fixture('not_public');
+		drawn = {
+			...unpublished,
+			banner: { ...unpublished.banner, endable: true, deletable: false }
+		};
+		await screen();
+		expect(document.body.textContent).not.toContain('Its page shows it has ended');
+
+		await press(button('End campaign'));
+
+		expect(dialog().querySelector('.adm-prose')?.textContent).toBe(
+			'It stays off your site. Another campaign can then take /winter-coat-drive. Monthly gifts started on it keep charging until they’re stopped.'
+		);
+	});
+
+	it('asks before deleting a campaign never published, then posts Delete', async () => {
+		await screen();
+		expect(document.body.textContent).not.toContain('End campaign');
+
+		await press(button('Delete campaign'));
+		expect(dialog().querySelector('h2')?.textContent).toBe('Delete Winter coat drive?');
+		expect(posted).toEqual([]);
+
+		answers.push('to the list');
+		await press(button('Delete campaign', dialog()));
+
+		expect(posted).toEqual([{ [WHICH_FORM]: 'page-delete', [RECORD_VERSION]: '1' }]);
+		expect(document.querySelector('h1')?.textContent).toBe('the list');
+	});
+
+	it.each([
+		['End campaign', 'while its post is unanswered', 'public', 'hang'],
+		['End campaign', 'while its answer loads', 'public', { body: { finished: 'page-end' } }],
+		['Delete campaign', 'while its post is unanswered', 'not_public', 'hang'],
+		['Delete campaign', 'while the list it leads to loads', 'not_public', 'to the list']
+	] as const)('holds %s %s, so a second press posts nothing', async (name, _, state, answer) => {
+		drawn = fixture(state);
+		await screen();
+		await press(button(name));
+		answers.push(answer);
+		holdLoads = true;
+
+		await press(button(name, dialog()));
+		await press(button(name, dialog()));
+
+		expect(posted).toHaveLength(1);
+		expect(held(button(name, dialog()))).toBe(true);
+	});
+
+	it('offers Delete beside the notice where the draft can’t be read', async () => {
+		const { seeds: _, ...named } = fixture();
+		drawn = { ...named, unreadable: true, discardable: false };
 		await screen();
 
-		const end = card('End campaign').querySelector('a');
-		expect(end?.getAttribute('href')).toBe('/admin/campaigns?end=p1');
+		expect(document.querySelector('[role="tablist"]')).toBeNull();
+		expect(document.body.textContent).toContain('This draft can’t be read');
+		await press(button('Delete campaign'));
+
+		expect(dialog().querySelector('h2')?.textContent).toBe('Delete Winter coat drive?');
+	});
+
+	it('posts nothing on Cancel, and says a refusal in the question', async () => {
+		await screen();
+		await press(button('Delete campaign'));
+		await press(button('Cancel', dialog()));
+		expect(document.querySelector('dialog')).toBeNull();
+		expect(posted).toEqual([]);
+
+		await press(button('Delete campaign'));
+		const text = 'Nothing was deleted: this campaign has been published.';
+		answers.push({
+			body: { form: { id: 'page-delete', result: { status: 'error', error: { '': [text] } } } },
+			status: 409
+		});
+		await press(button('Delete campaign', dialog()));
+
+		expect(dialog().textContent).toContain(text);
+	});
+
+	it('says no refusal from an earlier press when the question is asked again', async () => {
+		drawn = fixture('public');
+		await screen();
+		const text = 'Ending this campaign failed and nothing was changed.';
+		const refused = {
+			body: { form: { id: 'page-end', result: { status: 'error', error: { '': [text] } } } },
+			status: 500
+		};
+		answers.push(refused, refused);
+		await press(button('End campaign'));
+		await press(button('End campaign', dialog()));
+		await press(button('Cancel', dialog()));
+
+		await press(button('End campaign'));
+		expect(dialog().textContent).not.toContain(text);
+
+		await press(button('End campaign', dialog()));
+		expect(dialog().textContent).toContain(text);
 	});
 });
 

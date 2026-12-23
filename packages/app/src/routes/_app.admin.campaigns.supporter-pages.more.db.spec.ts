@@ -15,7 +15,7 @@ import { freshDeployment, page, signInAsDeployer, signInAsMember } from '../webh
 import * as screen from './_app.admin.campaigns._index';
 import * as more from './_app.admin.campaigns.supporter-pages.more';
 
-// Load more on the Supporter pages tab of /admin/campaigns, through the protected layout against
+// Load more on the Supporter campaigns tab of /admin/campaigns, through the protected layout against
 // the real database: the batch after the cursor the screen's last batch ended on, each row as the
 // screen's own loader maps it. how a batch resumes is `$lib/server/supporters/admin.db.spec.ts`'s.
 
@@ -51,7 +51,7 @@ async function pagesStarted(count: number) {
 	}
 }
 
-type Row = { id: string; title: string; address: string; openHref: string };
+type Row = { id: string; title: string; viewHref: string };
 type Listed = { pages: Row[]; total: number; next: string | null };
 type Batch = { kind: string; rows: Row[]; total: number; next: string | null };
 
@@ -81,10 +81,9 @@ describe('GET /admin/campaigns/supporter-pages/more', () => {
 		});
 		expect(batch.rows.map((row) => row.title)).toEqual(['Run number 1', 'Run number 0']);
 		const [, oldest] = batch.rows;
-		// never published, so Open is the staff preview.
+		// never published, so View is the staff preview.
 		expect(oldest).toMatchObject({
-			address: '/f/run-number-0',
-			openHref: `/admin/supporter-pages/${oldest?.id}/preview`
+			viewHref: `/admin/supporter-pages/${oldest?.id}/preview`
 		});
 		expect(Object.keys(oldest ?? {}).toSorted()).toEqual(
 			Object.keys(first.pages[0] ?? {}).toSorted()

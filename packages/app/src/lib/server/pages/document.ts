@@ -10,9 +10,9 @@ import type { Page as PageRow } from '../db/schema';
 // today, not as it stood when it was written, so an upgrade that narrows the rule leaves documents
 // behind that it now refuses. reading one never throws: the refusal is logged, naming the page and
 // the column, and handed back, and each reader falls back from it — a donor page to its donation box
-// alone (./view.ts), the Campaigns list to a row without its goal and end (./campaign.ts), and an
-// editor to a notice with the presses that repair the page (./editor.ts, ./reset.ts), since the
-// editor is the one screen that can.
+// alone (./view.ts), the Campaigns list to a row without its goal and banner, on its published end
+// (./campaign.ts), and an editor to a notice with the presses that repair the page (./editor.ts,
+// ./reset.ts), since the editor is the one screen that can.
 //
 // a missing document reads as one the rule refuses, and so does text that is not JSON, which
 // `page_draft_object_check` and its two siblings in ../db/schema.ts keep from being stored: no read

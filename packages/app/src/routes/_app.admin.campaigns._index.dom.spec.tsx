@@ -3,14 +3,14 @@ import { createRoot } from 'react-dom/client';
 import { createRoutesStub, Outlet, redirect, useActionData, useLoaderData } from 'react-router';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { isFiltered } from '$lib/table-filters';
-import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
+import { WHICH_FORM } from '$lib/forms/definition';
 import Campaigns from './_app.admin.campaigns._index';
 
-// the Campaigns list as the route mounts it: the rows each state draws, the ended ones apart, and
-// what New campaign, End, Delete and Publish post — each press held from its post through the
-// redirect's load. the loader and the action are stand-ins, one drawing the rows below and the
-// dialog its address asks for, the other recording each body and answering what the case scripts;
-// what the real ones do is ./_app.admin.campaigns._index.db.spec.ts's.
+// the Campaigns list as the route mounts it: the row each state draws, both tabs, New campaign, held
+// from its post through the redirect's load, and what the editor's Delete says on landing here. the
+// loader and the action are stand-ins, one drawing the rows below and the dialog its address asks
+// for, the other recording each body and answering what the case scripts; what the real ones do is
+// ./_app.admin.campaigns._index.db.spec.ts's.
 //
 // it is not the browser spec CLAUDE.md bans over a dashboard screen: nothing here reads a computed
 // style, and the classes named below are read as structure.
@@ -21,41 +21,54 @@ import Campaigns from './_app.admin.campaigns._index';
 const SCREEN = '/admin/campaigns';
 
 type Loaded = Parameters<typeof Campaigns>[0]['loaderData'];
-type Row = Loaded['campaigns'][number];
+type Row = NonNullable<Loaded['campaigns']>[number];
 
 const LIVE: Row = {
 	id: 'pg_live',
 	name: 'Winter coat drive',
-	address: '/winter-coat-drive',
 	state: 'live',
-	version: 11,
-	goal: '$15K',
-	ends: 'Dec 31, 2026'
+	banner: '/media/banner-coats',
+	viewHref: '/winter-coat-drive',
+	raisedMinor: 320_000,
+	goalMinor: 1_500_000,
+	ends: 'Ends Dec 31, 2026'
 };
 
-const UNPUBLISHED: Row = {
+const DRAFT: Row = {
 	id: 'pg_draft',
 	name: 'Spring gala',
-	address: '/spring-gala',
 	state: 'never_published',
-	version: 12,
-	goal: null,
-	ends: null
+	banner: null,
+	viewHref: null,
+	raisedMinor: 0,
+	goalMinor: null,
+	ends: 'No end date'
 };
 
 const ENDED: Row = {
 	id: 'pg_ended',
 	name: 'Giving Tuesday',
-	address: '/giving-tuesday',
 	state: 'ended',
-	version: 13,
-	goal: '$5K',
-	ends: 'Dec 3, 2025'
+	banner: null,
+	viewHref: '/giving-tuesday',
+	raisedMinor: 610_000,
+	goalMinor: 500_000,
+	ends: 'Ended Dec 3, 2025'
 };
 
-/** what the loader reads for the Supporter pages tab, with no page started. */
+const CLOSED: Row = {
+	id: 'pg_closed',
+	name: 'Flood relief',
+	state: 'unpublished',
+	banner: null,
+	viewHref: null,
+	raisedMinor: 4_000,
+	goalMinor: null,
+	ends: null
+};
+
+/** what the loader reads for the Supporter campaigns tab, with none started. */
 const SUPPORTERS: NonNullable<Loaded['supporters']> = {
-	orgName: 'Harbor Light',
 	setting: { enabled: true, mayChange: true },
 	pages: [],
 	total: 0,
@@ -83,8 +96,6 @@ type Answer =
 	| {
 			readonly redirect: string;
 			readonly thenHoldLoads?: boolean;
-			/** the press landed: the rows it leaves, and the flash the redirect carries. */
-			readonly landed?: { readonly rows: Row[]; readonly flash: NonNullable<Loaded['landed']> };
 	  }
 	| 'hang';
 
@@ -95,11 +106,11 @@ let answers: Answer[];
 let holdLoads: boolean;
 /** the flash the next load takes, one-shot as the real one is. */
 let flash: Loaded['landed'];
-/** what the Supporter pages tab reads, filtered as its address says. */
+/** what the Supporter campaigns tab reads, filtered as its address says. */
 let supporters: NonNullable<Loaded['supporters']>;
 
 beforeEach(() => {
-	rows = [LIVE, UNPUBLISHED, ENDED];
+	rows = [LIVE, DRAFT, ENDED, CLOSED];
 	posted = [];
 	answers = [];
 	holdLoads = false;
@@ -109,12 +120,10 @@ beforeEach(() => {
 
 const never = () => new Promise<never>(() => {});
 
-/** the rows split as the list draws them, and the dialog the address asks for. */
+/** the rows, and the dialog the address asks for. */
 async function load({ request }: { request: Request }): Promise<Loaded> {
 	if (holdLoads) return never();
 	const url = new URL(request.url);
-	const asked = (param: string, state: Row['state']) =>
-		rows.find((row) => row.id === url.searchParams.get(param) && row.state === state) ?? null;
 	const landed = flash;
 	flash = null;
 	const tab = url.searchParams.get('tab') === 'supporters' ? 'supporters' : 'campaigns';
@@ -124,11 +133,8 @@ async function load({ request }: { request: Request }): Promise<Loaded> {
 			tab === 'supporters'
 				? { ...supporters, filtered: isFiltered(url.searchParams, supporters.filters) }
 				: null,
-		campaigns: rows.filter((row) => row.state !== 'ended'),
-		ended: rows.filter((row) => row.state === 'ended'),
+		campaigns: tab === 'campaigns' ? rows : null,
 		asking: url.searchParams.has('new'),
-		ending: asked('end', 'live'),
-		deleting: asked('delete', 'never_published'),
 		landed
 	};
 }
@@ -140,10 +146,6 @@ async function answer({ request }: { request: Request }) {
 	if (next === 'hang') return never();
 	if ('redirect' in next) {
 		holdLoads = next.thenHoldLoads ?? false;
-		if (next.landed) {
-			rows = next.landed.rows;
-			flash = next.landed.flash;
-		}
 		return redirect(next.redirect);
 	}
 	return Response.json(next.refuse, { status: next.status });
@@ -173,8 +175,6 @@ function mount(tree: ReactNode) {
 async function screen(at = SCREEN): Promise<HTMLElement> {
 	const Stub = createRoutesStub([
 		{
-			// the protected layout's page; the screen's own heading is the `h1` a press whose row is gone
-			// lands on.
 			Component: () => createElement('main', null, createElement(Outlet)),
 			children: [
 				{
@@ -227,12 +227,12 @@ function shown(title: string): HTMLDialogElement {
 	return found;
 }
 
-/** the record the list draws for `name`, which is never the create card's hidden sample. */
+/** the row the list draws for `name`. */
 function record(root: HTMLElement, name: string): HTMLElement {
-	const found = [...root.querySelectorAll<HTMLElement>('article.adm-record')].find(
+	const found = [...root.querySelectorAll<HTMLElement>('li')].find(
 		(one) => one.querySelector('h2')?.textContent === name
 	);
-	if (found === undefined) throw new Error(`no record for ${name}`);
+	if (found === undefined) throw new Error(`no row for ${name}`);
 	return found;
 }
 
@@ -273,27 +273,29 @@ describe('the tabs', () => {
 	const chosen = (root: HTMLElement) =>
 		tabs(root).find((tab) => tab.getAttribute('aria-selected') === 'true')?.textContent;
 
-	it('draws Campaigns and Supporter pages under one heading, Campaigns chosen where the address names none', async () => {
+	it('draws Your campaigns and Supporter campaigns under one heading, the first chosen where the address names none', async () => {
 		const root = await screen();
 
-		expect(tabs(root).map((tab) => tab.textContent)).toEqual(['Campaigns', 'Supporter pages']);
-		expect(chosen(root)).toBe('Campaigns');
+		expect(tabs(root).map((tab) => tab.textContent)).toEqual([
+			'Your campaigns',
+			'Supporter campaigns'
+		]);
+		expect(chosen(root)).toBe('Your campaigns');
 		expect(root.querySelectorAll('h1')).toHaveLength(1);
 		expect(root.querySelector('h1')?.textContent).toBe('Campaigns');
 		expect(root.querySelector('input[role="switch"]')).toBeNull();
 	});
 
-	it('opens the Supporter pages tab on `?tab=supporters`, still under the Campaigns heading', async () => {
+	it('opens the Supporter campaigns tab on `?tab=supporters`, still under the Campaigns heading', async () => {
 		const root = await screen(`${SCREEN}?tab=supporters`);
 
-		expect(chosen(root)).toBe('Supporter pages');
+		expect(chosen(root)).toBe('Supporter campaigns');
 		expect(root.querySelector('input[role="switch"]')).not.toBeNull();
 		expect(root.querySelectorAll('h1')).toHaveLength(1);
 		expect(root.querySelector('h1')?.textContent).toBe('Campaigns');
-		expect(root.querySelector('article.adm-record')).toBeNull();
 	});
 
-	it('keeps the Supporter pages table and its chip where the address’s filter matched nothing', async () => {
+	it('keeps the Supporter campaigns filter and its chip where the address’s filter matched nothing', async () => {
 		const root = await screen(`${SCREEN}?tab=supporters&status=ended`);
 
 		expect(root.querySelector('.ds-state-card')).toBeNull();
@@ -301,7 +303,7 @@ describe('the tabs', () => {
 			'Status: Ended'
 		]);
 		expect(root.querySelector('.adm-table__note')?.textContent).toBe(
-			'No supporter pages match these filters.'
+			'No supporter campaigns match these filters.'
 		);
 	});
 
@@ -319,22 +321,22 @@ describe('the tabs', () => {
 					supporterName: 'Maya Reyes',
 					supporterEmail: 'maya@example.org',
 					title: 'Keep the pantry trucks running',
-					address: '/f/keep-the-pantry-trucks-7k2p',
-					openHref: '/f/keep-the-pantry-trucks-7k2p',
+					photo: null,
+					viewHref: '/f/keep-the-pantry-trucks-7k2p',
 					goalMinor: 500_000,
 					raisedMinor: 324_000,
 					currency: 'USD',
 					status: 'live',
-					hidden: false
+					hidden: false,
+					endedAt: null
 				}
 			],
 			total: 2,
 			next: 'after-maya'
 		};
 		const root = await screen(`${SCREEN}?tab=supporters&status=LIVE,bogus`);
-		const more = root.querySelector<HTMLButtonElement>('tfoot button');
 
-		await act(async () => more?.click());
+		await press(control('Load more', root));
 
 		expect(fetch).toHaveBeenCalledExactlyOnceWith(
 			`/admin/campaigns/supporter-pages/more?${new URLSearchParams({ status: 'live', after: 'after-maya' })}`,
@@ -356,122 +358,115 @@ describe('the tabs', () => {
 		(first as HTMLElement).focus();
 
 		await key('ArrowRight');
-		expect(document.activeElement?.textContent).toBe('Supporter pages');
-		expect(chosen(root)).toBe('Campaigns');
+		expect(document.activeElement?.textContent).toBe('Supporter campaigns');
+		expect(chosen(root)).toBe('Your campaigns');
 		// a button's own Enter is a click, which a synthetic keydown does not make.
 		await press(document.activeElement as HTMLElement);
-		expect(chosen(root)).toBe('Supporter pages');
+		expect(chosen(root)).toBe('Supporter campaigns');
 		expect(root.querySelector('input[role="switch"]')).not.toBeNull();
 
 		await key('ArrowLeft');
-		expect(document.activeElement?.textContent).toBe('Campaigns');
+		expect(document.activeElement?.textContent).toBe('Your campaigns');
 		// a button's own Enter is a click, which a synthetic keydown does not make.
 		await press(document.activeElement as HTMLElement);
-		expect(chosen(root)).toBe('Campaigns');
+		expect(chosen(root)).toBe('Your campaigns');
 		expect(root.querySelector('input[role="switch"]')).toBeNull();
 	});
 
 	it('chooses a tab by a press on it', async () => {
 		const root = await screen();
 
-		await press(control('Supporter pages', root));
-		expect(chosen(root)).toBe('Supporter pages');
+		await press(control('Supporter campaigns', root));
+		expect(chosen(root)).toBe('Supporter campaigns');
 	});
 });
 
 describe('the list', () => {
-	it('draws the create card and nothing else while there are no campaigns', async () => {
-		rows = [];
+	const shownIn = (root: HTMLElement, name: string) => {
+		const row = record(root, name);
+		return {
+			badge: row.querySelector('.ds-badge')?.textContent,
+			money: [...row.querySelectorAll('.adm-campaign__money')].map((one) => one.textContent),
+			bar: row.querySelector('[role="progressbar"]')?.getAttribute('aria-valuetext') ?? null,
+			presses: [...row.querySelectorAll('a, button')].map((one) => one.textContent)
+		};
+	};
+
+	it('draws every state in one list, in the order it was read, with no End, Delete or Publish', async () => {
 		const root = await screen();
 
-		expect(root.querySelectorAll('article.adm-record')).toHaveLength(0);
-		expect(root.querySelector('.adm-list')?.childElementCount).toBe(1);
-		expect(root.textContent).not.toContain('Ended (');
-	});
-
-	it('puts no campaign name or address in the page while there are no campaigns', async () => {
-		rows = [];
-		const root = await screen();
-
-		const text = (root.textContent ?? '').toLowerCase();
-		for (const { name, address } of [LIVE, UNPUBLISHED, ENDED]) {
-			expect(text).not.toContain(name.toLowerCase());
-			expect(text).not.toContain(address);
-		}
-		const ghost = root.querySelector('.adm-create__ghost');
-		if (ghost === null) throw new Error('the create card drew no hidden sample');
-		expect(ghost.closest('[aria-hidden="true"]')).not.toBeNull();
-		expect(ghost.querySelector('a, h1, h2, h3, h4, h5, h6')).toBeNull();
-		// the sample speaks of a campaign in general, and its address is the placeholder rather than a
-		// plausible one.
-		expect(ghost.querySelector('.adm-record__title')?.textContent).toMatch(/\bcampaign\b/i);
-		expect(ghost.querySelector('.adm-chip')?.textContent).toBe('/campaign-address');
-	});
-
-	it('draws a live row as a link to its address with End, and an unpublished one as bare text with Delete', async () => {
-		const root = await screen();
-
-		const live = record(root, 'Winter coat drive');
-		expect(live.textContent).toContain('Live');
-		expect(live.textContent).toContain('Goal $15K · Ends Dec 31, 2026');
-		const open = control('Open Winter coat drive at /winter-coat-drive', live);
-		expect(open.getAttribute('href')).toBe('/winter-coat-drive');
-		// the same chip an unpublished row draws, standing in its list's own item.
-		expect(open.parentElement?.tagName).toBe('LI');
-		expect(open.querySelector('code.adm-chip')?.textContent).toBe('/winter-coat-drive');
-		expect(control('End Winter coat drive', live).getAttribute('href')).toBe(
-			'/admin/campaigns?end=pg_live'
-		);
-
-		const unpublished = record(root, 'Spring gala');
-		expect(unpublished.textContent).toContain('Not published');
-		expect(unpublished.querySelector('code')?.textContent).toBe('/spring-gala');
-		expect(unpublished.querySelector('a[href="/spring-gala"]')).toBeNull();
-		expect(control('Delete Spring gala', unpublished).getAttribute('href')).toBe(
-			'/admin/campaigns?delete=pg_draft'
-		);
-	});
-
-	it('links each campaign’s title to its editor, an ended one’s included', async () => {
-		const root = await screen();
-
-		for (const [name, id] of [
-			['Winter coat drive', 'pg_live'],
-			['Spring gala', 'pg_draft'],
-			['Giving Tuesday', 'pg_ended']
-		] as const) {
-			const title = record(root, name).querySelector('h2 a');
-			expect(title?.getAttribute('href')).toBe(`/admin/campaigns/${id}`);
-		}
-	});
-
-	it('puts the ended campaigns in a group of their own, each with Publish', async () => {
-		const root = await screen();
-		const group = root.querySelector<HTMLDetailsElement>('details.adm-disclosure');
-		if (group === null) throw new Error('no Ended group');
-
-		expect(group.querySelector('summary')?.textContent).toBe('Ended (1)');
-		const ended = record(group, 'Giving Tuesday');
-		expect(ended.textContent).toContain('Ended Dec 3, 2025');
-		expect(control('Publish Giving Tuesday', ended).tagName).toBe('BUTTON');
-		const main = root.querySelector('.adm-list');
-		expect(main?.contains(ended)).toBe(false);
-		expect([...(main?.querySelectorAll('article h2') ?? [])].map((h) => h.textContent)).toEqual([
+		expect([...root.querySelectorAll('li h2')].map((h) => h.textContent)).toEqual([
 			'Winter coat drive',
-			'Spring gala'
+			'Spring gala',
+			'Giving Tuesday',
+			'Flood relief'
 		]);
+		expect(root.querySelector('details')).toBeNull();
+		expect(shownIn(root, 'Winter coat drive')).toEqual({
+			badge: 'Live',
+			money: ['$3,200 Raised', '$15,000 Goal'],
+			bar: '21% of goal',
+			presses: ['View', 'Edit']
+		});
+		expect(shownIn(root, 'Spring gala')).toEqual({
+			badge: 'Draft',
+			money: ['$0 Raised'],
+			bar: null,
+			presses: ['Edit']
+		});
+		expect(shownIn(root, 'Giving Tuesday')).toEqual({
+			badge: 'Ended',
+			money: ['$6,100 Raised', '$5,000 Goal'],
+			bar: '122% of goal',
+			presses: ['View', 'Edit']
+		});
+		expect(shownIn(root, 'Flood relief')).toEqual({
+			badge: 'Closed',
+			money: ['$40 Raised'],
+			bar: null,
+			presses: ['Edit']
+		});
+	});
+
+	it('draws the banner, or a mark in its place, and when it ends', async () => {
+		const root = await screen();
+		const live = record(root, 'Winter coat drive');
+		const draft = record(root, 'Spring gala');
+
+		expect(live.querySelector('img')?.getAttribute('src')).toBe('/media/banner-coats');
+		expect(live.textContent).toContain('Ends Dec 31, 2026');
+		expect(draft.querySelector('img')).toBeNull();
+		expect(draft.querySelector('.ds-avatar svg')).not.toBeNull();
+		expect(draft.textContent).toContain('No end date');
+	});
+
+	it('opens the public page in a new tab from View, and the editor from Edit', async () => {
+		const live = record(await screen(), 'Winter coat drive');
+
+		const view = control('View Winter coat drive in a new tab', live);
+		expect(view.getAttribute('href')).toBe('/winter-coat-drive');
+		expect(view.getAttribute('target')).toBe('_blank');
+		expect(control('Edit Winter coat drive', live).getAttribute('href')).toBe(
+			'/admin/campaigns/pg_live'
+		);
+	});
+
+	it('says there are none yet, with Create campaign in place of New campaign', async () => {
+		rows = [];
+		const root = await screen();
+
+		expect(root.querySelector('.ds-state-card h2')?.textContent).toBe('No campaigns yet');
+		expect(root.textContent).not.toContain('New campaign');
+
+		await press(control('Create campaign', root));
+		expect(card('New campaign')).not.toBeNull();
 	});
 });
 
 describe('New campaign', () => {
 	async function opened(): Promise<HTMLDialogElement> {
 		const root = await screen();
-		// the press of the card leading the list; the hidden sample stands beside it.
-		const create = root.querySelector<HTMLAnchorElement>(
-			'.adm-list > .adm-create:first-child > a.ds-card-create'
-		);
-		if (create === null) throw new Error('no create card');
-		await press(create);
+		await press(control('New campaign', root));
 		return shown('New campaign');
 	}
 
@@ -509,74 +504,6 @@ describe('New campaign', () => {
 	});
 });
 
-describe('a row’s press', () => {
-	it('asks before ending a live campaign, then posts End with the row’s version', async () => {
-		answers = [{ redirect: SCREEN }];
-		const root = await screen();
-
-		await press(control('End Winter coat drive', record(root, 'Winter coat drive')));
-		const asked = shown('End Winter coat drive?');
-		expect(posted).toEqual([]);
-
-		await press(control('End campaign', asked));
-
-		expect(posted).toEqual([
-			{ [WHICH_FORM]: 'campaign-end', [RECORD_VERSION]: '11', page_id: 'pg_live' }
-		]);
-		expect(card('End Winter coat drive?')).toBeNull();
-	});
-
-	it('asks before deleting a never-published campaign, then posts Delete with the row’s version', async () => {
-		answers = [{ redirect: SCREEN }];
-		const root = await screen();
-
-		await press(control('Delete Spring gala', record(root, 'Spring gala')));
-		const asked = shown('Delete Spring gala?');
-		expect(asked.textContent).toContain('It was never published.');
-		expect(posted).toEqual([]);
-
-		await press(control('Delete campaign', asked));
-
-		expect(posted).toEqual([
-			{ [WHICH_FORM]: 'campaign-delete', [RECORD_VERSION]: '12', page_id: 'pg_draft' }
-		]);
-		expect(card('Delete Spring gala?')).toBeNull();
-	});
-
-	it('publishes an ended campaign at once, with the row’s version', async () => {
-		answers = [{ redirect: SCREEN }];
-		const root = await screen();
-
-		await press(control('Publish Giving Tuesday', record(root, 'Giving Tuesday')));
-
-		expect(posted).toEqual([
-			{ [WHICH_FORM]: 'campaign-publish', [RECORD_VERSION]: '13', page_id: 'pg_ended' }
-		]);
-	});
-
-	it('says a refused Publish on the row it was pressed on', async () => {
-		const text = 'Nothing was published: this campaign’s end date has passed. Change it first.';
-		rows = [LIVE, ENDED, { ...ENDED, id: 'pg_other', name: 'Spring appeal', version: 14 }];
-		answers = [
-			{
-				refuse: {
-					pageId: 'pg_ended',
-					form: { id: 'campaign-publish', result: { status: 'error', error: { '': [text] } } }
-				},
-				status: 422
-			}
-		];
-		const root = await screen();
-
-		await press(control('Publish Giving Tuesday', record(root, 'Giving Tuesday')));
-
-		const refused = record(root, 'Giving Tuesday').textContent;
-		expect(refused).toContain('Not published');
-		expect(refused).toContain(text);
-		expect(record(root, 'Spring appeal').textContent).not.toContain(text);
-	});
-});
-
 describe('a press in flight', () => {
 	/** the post, pressed a second time while it is still in flight. */
 	async function pressedTwice(target: () => HTMLElement): Promise<HTMLElement> {
@@ -585,48 +512,6 @@ describe('a press in flight', () => {
 		await press(held);
 		return held;
 	}
-
-	it.each([
-		['while its post is unanswered', 'hang' as const],
-		['while the redirect it was answered with loads', { redirect: SCREEN, thenHoldLoads: true }]
-	])('holds Publish %s', async (_, first) => {
-		answers = [first];
-		const root = await screen();
-
-		const held = await pressedTwice(() =>
-			control('Publish Giving Tuesday', record(root, 'Giving Tuesday'))
-		);
-
-		expect(posted).toHaveLength(1);
-		expect(held.getAttribute('aria-disabled')).toBe('true');
-		expect(held.getAttribute('aria-busy')).toBe('true');
-	});
-
-	it.each([
-		['while its post is unanswered', 'hang' as const],
-		['while the redirect it was answered with loads', { redirect: SCREEN, thenHoldLoads: true }]
-	])('holds End campaign %s', async (_, first) => {
-		answers = [first];
-		await screen(`${SCREEN}?end=pg_live`);
-
-		const held = await pressedTwice(() => control('End campaign', shown('End Winter coat drive?')));
-
-		expect(posted).toHaveLength(1);
-		expect(held.getAttribute('aria-disabled')).toBe('true');
-	});
-
-	it.each([
-		['while its post is unanswered', 'hang' as const],
-		['while the redirect it was answered with loads', { redirect: SCREEN, thenHoldLoads: true }]
-	])('holds Delete %s', async (_, first) => {
-		answers = [first];
-		await screen(`${SCREEN}?delete=pg_draft`);
-
-		const held = await pressedTwice(() => control('Delete campaign', shown('Delete Spring gala?')));
-
-		expect(posted).toHaveLength(1);
-		expect(held.getAttribute('aria-disabled')).toBe('true');
-	});
 
 	it.each([
 		['while its post is unanswered', 'hang' as const],
@@ -646,85 +531,19 @@ describe('a press in flight', () => {
 	});
 });
 
-describe('a press that lands', () => {
-	/** the list's status region, which is on the page before anything is said in it. */
-	function status(root: HTMLElement): HTMLElement {
-		const found = root.querySelector<HTMLElement>('[role="status"]');
-		if (found === null) throw new Error('no status region');
-		return found;
-	}
-
-	it('says nothing, in a region already on the list, before any press', async () => {
+describe('what the editor’s Delete says on the list it lands on', () => {
+	it('says Deleted and puts focus on the heading', async () => {
+		flash = { deleted: true };
 		const root = await screen();
 
-		expect(status(root).textContent).toBe('');
+		expect(root.querySelector('[role="status"]')?.textContent).toBe('Deleted');
+		expect(document.activeElement).toBe(root.querySelector('h1'));
 	});
 
-	it('puts focus on a published row’s title, in the list it moved to, and says Published', async () => {
-		const live = { ...ENDED, state: 'live' as const };
-		answers = [
-			{
-				redirect: SCREEN,
-				landed: {
-					rows: [LIVE, UNPUBLISHED, live],
-					flash: { outcome: 'published', pageId: ENDED.id }
-				}
-			}
-		];
+	it('says nothing and moves nobody when the list is opened with no press behind it', async () => {
 		const root = await screen();
-		const region = status(root);
 
-		await press(control('Publish Giving Tuesday', record(root, 'Giving Tuesday')));
-
-		const title = record(root, 'Giving Tuesday').querySelector('h2 a');
-		expect(root.querySelector('.adm-list')?.contains(title ?? null)).toBe(true);
-		expect(document.activeElement).toBe(title);
-		expect(status(root)).toBe(region);
-		expect(region.textContent).toBe('Published');
-	});
-
-	it('puts focus on the Ended group an ended row moved into, and says Ended', async () => {
-		answers = [
-			{
-				redirect: SCREEN,
-				landed: {
-					rows: [{ ...LIVE, state: 'ended' }, UNPUBLISHED, ENDED],
-					flash: { outcome: 'ended', pageId: LIVE.id }
-				}
-			}
-		];
-		const root = await screen(`${SCREEN}?end=pg_live`);
-		const region = status(root);
-
-		await press(control('End campaign', shown('End Winter coat drive?')));
-
-		const group = root.querySelector<HTMLDetailsElement>('details.adm-disclosure');
-		expect(group?.open).toBe(false);
-		expect(document.activeElement).toBe(group?.querySelector('summary'));
-		expect(region.textContent).toBe('Ended');
-	});
-
-	it('puts focus on the list’s heading when the deleted row is gone, and says Deleted', async () => {
-		answers = [
-			{
-				redirect: SCREEN,
-				landed: { rows: [LIVE, ENDED], flash: { outcome: 'deleted', pageId: null } }
-			}
-		];
-		const root = await screen(`${SCREEN}?delete=pg_draft`);
-		const region = status(root);
-
-		await press(control('Delete campaign', shown('Delete Spring gala?')));
-
-		expect(document.activeElement?.tagName).toBe('H1');
-		expect(document.activeElement?.textContent).toBe('Campaigns');
-		expect(region.textContent).toBe('Deleted');
-	});
-
-	it('moves nobody when the list is opened with no press behind it', async () => {
-		flash = null;
-		await screen();
-
+		expect(root.querySelector('[role="status"]')?.textContent).toBe('');
 		expect(document.activeElement).toBe(document.body);
 	});
 });

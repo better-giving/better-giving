@@ -19,7 +19,7 @@ import {
 	SUPPORTER_PAGES_FORMS
 } from '$lib/supporters/pages-forms';
 
-// the Supporter pages tab as the Campaigns screen mounts it
+// the Supporter campaigns tab as the Campaigns screen mounts it
 // (../../../routes/_app.admin.campaigns._index.tsx): `SupporterPages` over the fetchers its
 // presses go through. each press answers on the screen without navigating, through a fetcher of
 // its own, one per row so a press on one row cancels no other's; the setting's save has one more.
@@ -28,7 +28,6 @@ import {
 
 /** what the route's loader reads for the tab. */
 export type SupporterTabData = {
-	readonly orgName: string;
 	readonly setting: Omit<SupporterSetting, 'pending' | 'saved' | 'refused'>;
 	readonly pages: readonly SupporterPageRow[];
 	readonly total: number;
@@ -86,7 +85,6 @@ export function SupporterTab({ tab }: { readonly tab: SupporterTabData }) {
 				<RowFetcher key={pageId} pageId={pageId} onState={record} />
 			))}
 			<SupporterPages
-				orgName={tab.orgName}
 				setting={{
 					...tab.setting,
 					pending: setting.state !== 'idle',
