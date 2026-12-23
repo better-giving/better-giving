@@ -2,6 +2,7 @@ import { Menu as ArkMenu } from '@ark-ui/react/menu';
 import { Portal } from '@ark-ui/react/portal';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Mark } from '../status/Mark.jsx';
+import { heldAnchor, readAnchor } from './held-anchor.js';
 
 /**
  * one value a filter can take: `value` is what the address carries, `label` what the list, the chip
@@ -30,7 +31,6 @@ import { Mark } from '../status/Mark.jsx';
  * @property {readonly FilterChoice[]} options
  * @property {readonly string[]} selected
  * @property {boolean} active whether the filter is off its default: the funnel is filled.
- * @property {boolean} [disabled] while results load, an open list still accepts ticks.
  * @property {string} name the triggers' accessible name, "Status filter: Awaiting payment, Failed".
  * @property {boolean | 'mixed'} all the All row's tick.
  * @property {(value: string, next: boolean) => void} onToggle a row ticked (`next`) or unticked.
@@ -59,7 +59,9 @@ import { Mark } from '../status/Mark.jsx';
 
    the list is portalled. the funnel stands in a header cell, and a list drawn inside one inherits
    the cell's no-wrap, end alignment and ink. it goes to the nearest `<dialog>` where there is one,
-   as ../forms/DateField.jsx sends its calendar: a modal leaves everything outside it inert. */
+   as ../forms/DateField.jsx sends its calendar: a modal leaves everything outside it inert.
+
+   it stays where it opened while ticks move the table under it (./held-anchor.js). */
 /** @param {ColumnFilterProps} props */
 export function ColumnFilter({ filter, placement, open }) {
 	const tip = useId();
@@ -67,6 +69,7 @@ export function ColumnFilter({ filter, placement, open }) {
 	const visible = open ?? expanded;
 	const trigger = useRef(/** @type {HTMLButtonElement | null} */ (null));
 	const layer = useRef(/** @type {HTMLElement | null} */ (null));
+	const hold = useRef(heldAnchor());
 	// read in a layout effect because the portal reads it in a passive one, which runs after.
 	useLayoutEffect(() => {
 		layer.current = trigger.current?.closest('dialog') ?? null;
@@ -75,17 +78,19 @@ export function ColumnFilter({ filter, placement, open }) {
 		<ArkMenu.Root
 			open={visible}
 			onOpenChange={({ open: next }) => {
-				if (!next || !filter.disabled) setExpanded(next);
+				if (next) hold.current = heldAnchor();
+				setExpanded(next);
 			}}
 			closeOnSelect={false}
 			positioning={{
 				// column-filter-css: 4px under the trigger, its start on the trigger's start.
 				placement: 'bottom-start',
 				gutter: 4,
-				strategy: 'fixed'
+				strategy: 'fixed',
+				getAnchorRect: () => trigger.current && hold.current(readAnchor(trigger.current))
 			}}
 		>
-			<ArkMenu.Trigger asChild ref={trigger} aria-disabled={filter.disabled || undefined}>
+			<ArkMenu.Trigger asChild ref={trigger}>
 				{placement === 'head' ? (
 					<button
 						type="button"
@@ -124,7 +129,13 @@ export function ColumnFilter({ filter, placement, open }) {
 					</span>
 				) : null}
 				<ArkMenu.Positioner>
-					<ArkMenu.Content className="ds-menu">
+					<ArkMenu.Content
+						className="ds-menu"
+						// the machine swallows Tab, and column-filter-css has it close the list.
+						onKeyDown={(event) => {
+							if (event.key === 'Tab') setExpanded(false);
+						}}
+					>
 						<ArkMenu.CheckboxItem
 							value="all"
 							checked={filter.all === true}
