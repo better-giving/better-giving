@@ -27,7 +27,7 @@ import type { Route } from './+types/_app.admin.settings_.logo';
 
 const NOT_HERE = 'Only whoever set up this site can change the logo.';
 
-const NO_PROFILE = 'Save the Organization section first, then add the logo.';
+const NO_PROFILE = 'Save the Organization page first, then add the logo.';
 const STALE = 'The logo changed while this was sent. Send it again.';
 
 export async function action({ context, request }: Route.ActionArgs) {

@@ -117,7 +117,7 @@ describe('saving whether supporters may start campaigns', () => {
 
 		expect(refused.status).toBe(409);
 		expect(await refusal(refused)).toEqual([
-			'Save the Organization section first, then turn supporter campaigns off.'
+			'Save the Organization page first, then turn supporter campaigns off.'
 		]);
 	});
 

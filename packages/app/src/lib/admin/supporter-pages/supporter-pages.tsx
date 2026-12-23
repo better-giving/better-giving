@@ -401,7 +401,9 @@ function EmptyCard({
 				<p className="ds-state-card-body">
 					Campaigns people start for your nonprofit will show up here.
 				</p>
-			) : settingsHref === null ? null : (
+			) : settingsHref === null ? (
+				<p className="ds-state-card-body">Ask whoever set up this site to turn them on.</p>
+			) : (
 				<div className="ds-state-card-action">
 					<Button as={Link} to={settingsHref}>
 						Turn on in Settings

@@ -23,7 +23,7 @@ import type { Route } from './+types/_app.admin.settings_.banner';
 
 const NOT_HERE = 'Only whoever set up this site can change the banner.';
 
-const NO_PROFILE = 'Save the Organization section first, then add the banner.';
+const NO_PROFILE = 'Save the Organization page first, then add the banner.';
 const STALE = 'The banner changed while this was sent. Send it again.';
 
 export async function action({ context, request }: Route.ActionArgs) {

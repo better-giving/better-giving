@@ -136,7 +136,7 @@ describe('the Supporter campaigns tab of Settings', () => {
 	});
 
 	it('says a refused save on the card and keeps the box as left', async () => {
-		const said = 'Save the Organization section first, then turn supporter campaigns off.';
+		const said = 'Save the Organization page first, then turn supporter campaigns off.';
 		const { root, box } = screen(
 			{},
 			{

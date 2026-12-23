@@ -25,6 +25,7 @@ import { handle as webhooksHandle } from '../../routes/_app.admin.integrations.w
 import { handle as newDestinationHandle } from '../../routes/_app.admin.integrations.webhooks.new';
 import * as membersModule from '../../routes/_app.admin.members';
 import { handle as passwordHandle } from '../../routes/_app.admin.members_.password';
+import * as paymentsModule from '../../routes/_app.admin.payments';
 import { handle as programHandle } from '../../routes/_app.admin.programs.$id';
 import * as programsModule from '../../routes/_app.admin.programs._index';
 import { handle as recurringHandle } from '../../routes/_app.admin.recurring.$id';
@@ -290,6 +291,7 @@ const PAGES = [
 	['/admin/donations', giftsModule],
 	['/admin/settings/organisation', organisationModule],
 	['/admin/members', membersModule],
+	['/admin/payments', paymentsModule],
 	['/admin/integrations', integrationsModule],
 	['/admin/books', booksModule]
 ] as const;
