@@ -55,7 +55,10 @@ export type DonorGift = {
 	readonly amountMinor: number;
 	/** null where a processor took the gift and the books hold no fee for it. */
 	readonly feeMinor: number | null;
-	/** what the donor paid, the fee they covered in it, less `feeMinor`. null where that is. */
+	/**
+	 * what the donor paid, the fee they covered included, less `feeMinor`: what is left of it after a
+	 * refund, or all of it where every cent went back. null where `feeMinor` is.
+	 */
 	readonly netMinor: number | null;
 	readonly refunded: boolean;
 	readonly planId: string | null;

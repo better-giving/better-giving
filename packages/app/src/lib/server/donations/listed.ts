@@ -40,8 +40,8 @@ export function frequencyOf({ interval, rail }: Pick<DonationListRow, 'interval'
  * more alike.
  *
  * an explicit projection rather than the row. the read already narrows `donation` to the columns a
- * list needs; this narrows again to what a browser is given, and turns the amount, which must not be
- * formatted in a component, into a string.
+ * list needs; this narrows again to what a browser is given, and formats the amount, which must not be
+ * done in a component.
  *
  * `processors` is `readTrackingIds`'s, called only where a gift's tracking id has to be asked for.
  */

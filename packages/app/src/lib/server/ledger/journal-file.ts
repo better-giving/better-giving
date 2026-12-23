@@ -141,8 +141,9 @@ function majorUnits(amountMinor: number, digits: number): string {
  * **it is not part of `cell` below, and must not become part of it.** Xero's amount column is one
  * signed figure, where a credit legitimately opens with a minus — an apostrophe there is a figure
  * Xero cannot read, so the guard that protects a note would corrupt every credit in the file. the
- * cells this is for are the ones built out of `memo`: QuickBooks' `Journal/Description`, and
- * Xero's `Narration` and `Description`.
+ * cells this is for are the ones holding typed text: here those built out of `memo`, QuickBooks'
+ * `Journal/Description` and Xero's `Narration` and `Description`, and in the gifts file those
+ * ../donations/gifts-file.ts reads through `typed`.
  */
 export function freeText(value: string): string {
 	return /^[=+\-@\t\r\n]/.test(value) ? `'${value}` : value;

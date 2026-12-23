@@ -2,7 +2,7 @@ import { type SQL, sql } from 'drizzle-orm';
 import { type Donation, donation } from '../db/schema';
 
 // a gift's amount as /admin states it: without the fee the donor covered. `total_minor` is what the
-// donor paid, that cover in it, and `fee_minor` is the cover. receipts, the books and refunds state
+// donor paid, the covered fee included, and `fee_minor` is that fee. receipts, the books and refunds state
 // what was paid.
 
 /** the gift, in minor units of its currency. */

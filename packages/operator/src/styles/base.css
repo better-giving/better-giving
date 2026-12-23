@@ -323,9 +323,9 @@
 	   takes them: a date compared down a column may not shift width between rows.
 
 	   here rather than beside the table rules, because it is true of a date wherever one is
-	   rendered. inside the registry's table every cell is kept on one line already
-	   (../registry/styles/table-css.css), so the gifts table's Received column is held whole by
-	   both; anywhere else a date is held whole by this rule alone. */
+	   rendered. the registry's table keeps every cell past its pinned first column on one line
+	   already (../registry/styles/table-css.css); in that first column, and anywhere outside a
+	   table, this rule is what holds a date whole. */
 	time {
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;

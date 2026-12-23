@@ -201,7 +201,7 @@ export function GiftsTable({
 				}
 			}))}
 			// a filter that matched nothing is not a deployment with no gifts, and says which it is. a
-			// pledge is a gift to come, so under one it is that none is received.
+			// pledge is a gift to come, so while one waits it says none is received yet.
 			empty={
 				filtered
 					? 'No gifts match these filters.'

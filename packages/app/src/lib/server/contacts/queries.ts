@@ -244,7 +244,7 @@ export async function listContacts(
 
 /**
  * what one donor has given, for the connector: the donor file's count, and `given` with the fees
- * they covered in it, as the `amount` it states each gift by is.
+ * they covered counted, as they are in the `amount` the connector states for each gift.
  */
 export type DonorGiving = Pick<ContactListRow, 'gifts' | 'given'>;
 

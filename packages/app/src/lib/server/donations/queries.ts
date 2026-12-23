@@ -337,7 +337,7 @@ export const DONATION_LIST_LIMIT = 50;
 export const DONATION_EXPORT_BATCH = 500;
 
 /**
- * the columns of `donation` this page renders, and `contact_id`, which it does not — that one is
+ * the columns of `donation` the gifts list and its file are made from, and `contact_id`, which is
  * how the donor's name and email are looked up.
  *
  * derived from `Donation` rather than written out, for the reason `FormListRow` is in
