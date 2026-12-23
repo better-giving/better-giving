@@ -39,7 +39,8 @@ const stated = (selector: string, property: string): string | undefined =>
 		?.stated.get(property);
 
 describe('a pledge’s summary row', () => {
-	// `.row.program` is the same pair on the rails that charge, where the label is the same words.
+	// `.row.program` is the receipt's program row, on the review step of every rail but stock, which
+	// lists its program in a `.pledge-summary`. the label is the same words in both.
 	it.each(['.pledge-summary .pledge-row', '.row.program'])(
 		'sizes the label to its words, up to half the row, and gives the value what is left: %s',
 		(row) => {
