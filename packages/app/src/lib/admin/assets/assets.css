@@ -5,7 +5,7 @@
 	.adm-assets > .adm-card {
 		align-content: start;
 		padding: 0;
-		--_ground: var(--admin-page);
+		--_ground: var(--admin-surface);
 		background: none;
 		border: 0;
 		max-inline-size: 24rem; /* raw-length-ok: keeps the address and the button under the code. */
