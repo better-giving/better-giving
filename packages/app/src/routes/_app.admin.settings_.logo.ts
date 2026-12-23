@@ -25,9 +25,7 @@ import type { Route } from './+types/_app.admin.settings_.logo';
 // a 400 for a file that is no photo, a 409 for a profile that is missing or moved, and a 500 marked
 // `failed` where the write threw, since a fetcher's thrown error lands on the screen's boundary.
 
-const NOT_HERE =
-	'No logo to change for a member’s session. The organization’s logo is changed from the ' +
-	'deployer’s session: sign in with `ADMIN_PASSWORD` at /login.';
+const NOT_HERE = 'Only whoever set up this site can change the logo.';
 
 const NO_PROFILE = 'Save the Organization section first, then add the logo.';
 const STALE = 'The logo changed while this was sent. Send it again.';

@@ -80,12 +80,10 @@ const WRITE_FAILED = 'Making this form failed and nothing was saved. Try again.'
 const NO_SUCH_PROGRAM = 'Choose an active program.';
 
 /**
- * the body of a member's not-found when a create carries a site no form is on yet. the panel
- * ../root.tsx draws does not show it; an agent reads it.
+ * the body of a member's not-found when a create carries a site no form is on yet, which the error
+ * page draws ($lib/error-state.tsx).
  */
-const NOT_HERE =
-	'No new sites on a form made from a member’s session. A member picks the sites a form already ' +
-	'uses; a new site is added from the deployer’s session: sign in with `ADMIN_PASSWORD` at /login.';
+const NOT_HERE = 'Only whoever set up this site can add a new site to a form.';
 
 /**
  * the selected sites, as conform holds them after a submission.

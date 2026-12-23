@@ -78,9 +78,7 @@ const SCREEN = '/admin/integrations';
 /** the operator's own list of Zaps on Zapier, where an erroring or switched-off Zap is found. */
 const YOUR_ZAPS = 'https://zapier.com/app/zaps';
 
-const NOT_HERE =
-	`No page at ${SCREEN} for a member’s session. Integrations are managed from the ` +
-	'deployer’s session: sign in with `ADMIN_PASSWORD` at /login.';
+const NOT_HERE = 'Only whoever set up this site can open Integrations.';
 
 const MAKE_FORM_ID = 'zapier-key-make';
 const REPLACE_FORM_ID = 'zapier-key-replace';

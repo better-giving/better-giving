@@ -409,7 +409,7 @@ async function post(
 	fields: Record<string, string | string[]>,
 	vars: Record<string, string> = READY,
 	{ version, cookie = session }: { version?: string; cookie?: string } = {}
-): Promise<{ redirect?: Redirected; failure?: Failure; status?: number }> {
+): Promise<{ redirect?: Redirected; failure?: Failure; status?: number; sentence?: string }> {
 	// only the deployer sends a named site input, even when empty.
 	const submitted =
 		form === ORIGINS_FORM && cookie === session ? { new_site: '', ...fields } : fields;
@@ -444,7 +444,7 @@ async function post(
 		  };
 	// a thrown not-found carries a sentence and no form result: the screen saying the save is not
 	// this session's.
-	if (typeof body === 'string') return { status: response.status };
+	if (typeof body === 'string') return { status: response.status, sentence: body };
 	const keyed = body.form.result.error ?? {};
 	const banner = keyed['']?.at(-1);
 	return {
@@ -1556,6 +1556,7 @@ describe('/admin/forms/[id] — the sites field', () => {
 			{ cookie: member }
 		);
 		expect(answered.status).toBe(404);
+		expect(answered.sentence).toBe('Only whoever set up this site can add a new site to a form.');
 		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://acme.org']);
 		expect(wallets.registered).toEqual([]);
 	});

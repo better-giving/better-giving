@@ -272,7 +272,7 @@ it('draws a read that did not land as the 500 inside the shell, with its retry',
 	expect(root.querySelector('.ds-shell-sidebar')).not.toBeNull();
 	expect(state?.querySelector('.ds-page-state-code')?.textContent).toBe('500');
 	expect(state?.querySelector('h1')?.textContent).toBe('Something went wrong');
-	expect(state?.textContent).toContain('Something went wrong on our end. Please try again.');
+	expect(state?.textContent).toContain('Please try again. The app’s log has the cause:');
 	expect(state?.querySelector('button')?.textContent).toBe('Try again');
 });
 

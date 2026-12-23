@@ -15,7 +15,7 @@ const FIRST_TAB = href('/admin/settings/mail');
 
 function refuseMember(context: Route.LoaderArgs['context']) {
 	if (context.get(staff).id !== STAFF_USER_ID) {
-		notFound('No page at /admin/settings for a member’s session. Settings are the deployer’s.');
+		notFound('Only whoever set up this site can open Settings.');
 	}
 }
 
