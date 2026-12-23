@@ -50,7 +50,7 @@ beforeEach(async () => {
 	);
 });
 
-it('draws an inactive form from its saved settings, which its public address refuses', async () => {
+it('draws an inactive form from its saved settings', async () => {
 	expect(await readFormPreview(db, env, FORM_ID, ORIGIN)).toMatchObject({
 		kind: 'form',
 		config: {
@@ -62,7 +62,11 @@ it('draws an inactive form from its saved settings, which its public address ref
 
 it('says why there is no form to draw', async () => {
 	const preview = await readFormPreview(db, readEnv({}, specRateLimiters()), FORM_ID, ORIGIN);
-	expect(preview.kind === 'refused' && preview.message).toMatch(/\S/);
+	expect(preview).toMatchObject({
+		kind: 'refused',
+		message: expect.stringContaining('cannot take a donation'),
+		noMethod: true
+	});
 });
 
 it('answers a sentence when a read fails, so the editor around it still opens', async () => {
@@ -74,7 +78,8 @@ it('answers a sentence when a read fails, so the editor around it still opens', 
 	});
 	expect(await readFormPreview(broken, env, FORM_ID, ORIGIN)).toEqual({
 		kind: 'refused',
-		message: 'The preview could not be loaded. Reload the page to try again.'
+		message: 'The preview could not be loaded. Reload the page to try again.',
+		noMethod: false
 	});
 	expect(logged).toHaveBeenCalledOnce();
 });

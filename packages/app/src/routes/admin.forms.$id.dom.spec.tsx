@@ -86,7 +86,7 @@ function record(
 		name: values.name,
 		orgName: 'Hope Shelter',
 		raised: '$1,250',
-		preview: { kind: 'refused', message: 'The preview could not be loaded.' },
+		preview: { kind: 'refused', message: 'The preview could not be loaded.', noMethod: false },
 		status,
 		currency: 'USD',
 		archived: false,
@@ -533,6 +533,22 @@ it('says why there is no preview where the form could not be drawn', () => {
 	expect(root.querySelector('bg-donate-form')).toBeNull();
 });
 
+it('says no payment method is ready, with a way to Payments for the deployer alone', () => {
+	const preview = { kind: 'refused', message: 'This deployment cannot serve.', noMethod: true };
+	const over = { preview } as unknown as Partial<Loaded>;
+	const section = (deployer: boolean) =>
+		screen({ deployer, over }).root.querySelector('.adm-formedit__preview');
+
+	const own = section(true);
+	expect(own?.textContent).toContain('No payment method is ready for this form.');
+	expect(own?.querySelector('a')?.getAttribute('href')).toBe('/admin/payments');
+
+	const member = section(false);
+	expect(member?.textContent).toContain('Ask whoever set up this site.');
+	expect(member?.textContent).not.toContain('This deployment');
+	expect(member?.querySelector('a')).toBeNull();
+});
+
 it('leaves the reason to the band over the page where that is why there is no preview', () => {
 	const { root } = screen({ blocked: true });
 
@@ -626,14 +642,17 @@ it('says a refused program under its own box, with the choices that were posted'
 	expect(root.textContent).not.toContain('Not saved');
 });
 
-it('says a save refused as a whole over the cards', () => {
-	const { root } = screen({
-		actionData: refused('form-edit-settings', { '': ['This form has changed. Reload the page.'] })
-	});
+it.each(['form-edit-settings', 'form-edit-origins'])(
+	'says a save of %s refused as a whole over the cards',
+	(form) => {
+		const { root } = screen({
+			actionData: refused(form, { '': ['This form has changed. Reload the page.'] })
+		});
 
-	expect(root.textContent).toContain('Not saved');
-	expect(root.textContent).toContain('This form has changed. Reload the page.');
-});
+		expect(root.textContent).toContain('Not saved');
+		expect(root.textContent).toContain('This form has changed. Reload the page.');
+	}
+);
 
 it('says a refused archive in the question while it is asked, and on the page once it is not', () => {
 	const actionData = refused('form-archive', { '': ['This form is already archived.'] });

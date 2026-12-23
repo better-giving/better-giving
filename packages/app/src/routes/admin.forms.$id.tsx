@@ -69,7 +69,7 @@ import {
 	FORM_SETTINGS_INPUT
 } from '$lib/forms/input-schema';
 import { PROGRAM_MODE_LABELS } from '$lib/forms/program-modes';
-import { anyBlocker, LIVE_WITHHELD, liveOffered } from '$lib/forms/readiness';
+import { LIVE_WITHHELD, liveOffered, takesNoGifts } from '$lib/forms/readiness';
 import { formSites, OWN_SITE_LABEL } from '$lib/forms/sites';
 import {
 	EDITABLE_FORM_STATUSES,
@@ -392,7 +392,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			pinnedProgram: pinned?.name ?? null,
 			// a filtered `<option>` list is not a control, so the settings save reads this again.
 			liveOffered: !archived && liveOffered(record.status, lines),
-			giftsBlocked: anyBlocker(lines),
+			giftsBlocked: takesNoGifts(lines),
 			// only the deployer adds a site no form is on yet, and `saveOrigins` holds it.
 			deployer: context.get(staff).id === STAFF_USER_ID,
 			saved: savedSection(landed?.marker ?? null, SAVED_SECTIONS),
@@ -729,6 +729,7 @@ function FormPage({ loaderData, actionData }: Route.ComponentProps) {
 								preview={loaderData.preview}
 								disabled={status !== 'live'}
 								blocked={loaderData.giftsBlocked}
+								deployer={loaderData.deployer}
 							/>
 						)}
 					</div>
@@ -757,12 +758,15 @@ const PREVIEW_ID = 'form-preview';
 function Preview({
 	preview,
 	disabled,
-	blocked
+	blocked,
+	deployer
 }: {
 	readonly preview: NonNullable<Route.ComponentProps['loaderData']['preview']>;
 	readonly disabled: boolean;
 	/** whether the band over the page already lists why there is no form to draw. */
 	readonly blocked: boolean;
+	/** only the deployer can open Payments. */
+	readonly deployer: boolean;
 }) {
 	return (
 		<section className="adm-formedit__preview" aria-labelledby={PREVIEW_ID}>
@@ -775,7 +779,16 @@ function Preview({
 					<p className="adm-hint">The preview shows once the items above are done.</p>
 				) : (
 					<Banner tone="attention">
-						<MarkedText text={preview.message} />
+						{!preview.noMethod ? (
+							<MarkedText text={preview.message} />
+						) : deployer ? (
+							<>
+								No payment method is ready for this form.{' '}
+								<Link to={href('/admin/payments')}>Payments</Link> shows where each one stands.
+							</>
+						) : (
+							'No payment method is ready for this form. Ask whoever set up this site.'
+						)}
 					</Banner>
 				)
 			) : (

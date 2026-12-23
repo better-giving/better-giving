@@ -7,7 +7,12 @@ import { renderableConfig } from './published-config';
 /** the form its editor draws, or the sentence for why there is none to draw. */
 export type FormPreview =
 	| { readonly kind: 'form'; readonly config: FormConfig; readonly reserve: GiftFormReserve }
-	| { readonly kind: 'refused'; readonly message: string };
+	| {
+			readonly kind: 'refused';
+			readonly message: string;
+			/** no payment method can be drawn. `message` is the API's then, and the editor words its own. */
+			readonly noMethod: boolean;
+	  };
 
 const UNREAD = 'The preview could not be loaded. Reload the page to try again.';
 
@@ -38,9 +43,13 @@ export async function readFormPreview(
 			};
 		}
 		const { message, fix } = result.error;
-		return { kind: 'refused', message: fix === undefined ? message : `${message} ${fix}` };
+		return {
+			kind: 'refused',
+			message: fix === undefined ? message : `${message} ${fix}`,
+			noMethod: result.reason === 'payments_not_configured'
+		};
 	} catch (e) {
 		console.error('reading a donation form’s preview failed:', e);
-		return { kind: 'refused', message: UNREAD };
+		return { kind: 'refused', message: UNREAD, noMethod: false };
 	}
 }

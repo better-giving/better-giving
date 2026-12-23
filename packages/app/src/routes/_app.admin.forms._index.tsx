@@ -33,7 +33,7 @@ import { defineForm, type RejectionStatus, WHICH_FORM } from '$lib/forms/definit
 import { ORIGINS_FORM_ID } from '$lib/forms/fields';
 import { NEW_FORM_INPUT } from '$lib/forms/input-schema';
 import { NEW_FORM } from '$lib/forms/new-form';
-import { anyBlocker } from '$lib/forms/readiness';
+import { takesNoGifts } from '$lib/forms/readiness';
 import { publishedOrigin, readAuthEnv, readPin } from '$lib/server/auth';
 import { readConfigEnv } from '$lib/server/config/env';
 import { invalid, parseForm, submittedForm } from '$lib/server/conform';
@@ -72,10 +72,10 @@ import type { Route } from './+types/_app.admin.forms._index';
 // hands out a snippet that looks right and says nothing on the org's own site: a broken deployment
 // is quiet on the live site, and Payments is where you find out.
 //
-// a form stored `live` while `anyBlocker` is true says Not taking gifts. `publishedConfig` in
+// a form stored `live` while `takesNoGifts` is true says Not taking gifts. `publishedConfig` in
 // `$lib/server/forms/published-config.ts` serves nothing in that state, and Active would say the
 // form is taking gifts. the boolean is `formsReadiness` in `$lib/server/forms/readiness.ts` read
-// through `anyBlocker` in `$lib/forms/readiness.ts`, and it is the only reading of that block this
+// through `takesNoGifts` in `$lib/forms/readiness.ts`, and it is the only reading of that block this
 // list publishes. the block itself stands on the form's own page, where a form just made opens.
 //
 // an inactive form keeps its card, since this list is the way back to the page that turns it on.
@@ -221,7 +221,7 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 			},
 			forms: listed,
 			// one boolean for the list: a stored live form says Not taking gifts while this holds.
-			giftsBlocked: anyBlocker(formsReadiness(profile, readConfigEnv(context.get(platform).env)))
+			giftsBlocked: takesNoGifts(formsReadiness(profile, readConfigEnv(context.get(platform).env)))
 		},
 		flash === null ? {} : { headers: { 'Set-Cookie': flash.clear } }
 	);

@@ -82,6 +82,15 @@ export function anyBlocker(lines: readonly FormReadinessLine[] | null): boolean 
 }
 
 /**
+ * whether every form here is refused: `publishedConfig` serves nothing while the organisation or
+ * the processor line blocks. narrower than `anyBlocker`: with one processor working, a second
+ * whose notice variable is missing withholds Active and stops no gift.
+ */
+export function takesNoGifts(lines: readonly FormReadinessLine[] | null): boolean {
+	return lines?.some((line) => line.severity === 'blocker' && line.job !== 'notices') ?? false;
+}
+
+/**
  * whether a form stored as `stored` may be saved Active against this block: always for a form that
  * is already active, and otherwise only while nothing blocks.
  *

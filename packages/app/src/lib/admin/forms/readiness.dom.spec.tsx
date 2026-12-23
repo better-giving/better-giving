@@ -131,6 +131,23 @@ it('keeps another blocker beside the notices sentence', () => {
 	]);
 });
 
+it('says one processor is left out, and not that the form takes no gifts, where another works', () => {
+	const working: FormReadinessLine[] = [
+		{ job: 'organisation', severity: 'resolved' },
+		{ job: 'processor', severity: 'resolved' },
+		NOTICES
+	];
+	const own = block(working, { deployer: true });
+	expect(own.textContent).toContain('One payment processor isn’t ready');
+	expect(own.textContent).toContain('so forms leave it out. Payments shows how.');
+	expect(own.textContent).not.toContain('can’t take gifts');
+	expect(links(own)).toEqual(['/admin/payments']);
+
+	const member = block(working, { deployer: false });
+	expect(member.textContent).toContain('Ask whoever set up this site to add them.');
+	expect(links(member)).toEqual([]);
+});
+
 it('renders nothing for a deployment with nothing outstanding', () => {
 	expect(block(null, { deployer: true }).textContent).toBe('');
 });

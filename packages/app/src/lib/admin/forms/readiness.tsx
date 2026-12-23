@@ -1,7 +1,7 @@
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import type { ReactNode } from 'react';
 import { href, Link } from 'react-router';
-import type { FormReadinessJob, FormReadinessLine } from '$lib/forms/readiness';
+import { type FormReadinessJob, type FormReadinessLine, takesNoGifts } from '$lib/forms/readiness';
 
 // what stands between this deployment and a donor giving, on the donation form's page. it holds no
 // state and reaches no server: everything it renders arrives as a prop.
@@ -17,6 +17,9 @@ import type { FormReadinessJob, FormReadinessLine } from '$lib/forms/readiness';
 // requires the notice value as well as the charge keys) and a gift is not charged. the processor
 // sentence names the deployment with no charge keys. those keys are set when the notices line
 // blocks, so that sentence is not drawn beside it.
+//
+// **a notices line that blocks alone gets its own band.** another processor works, so forms take
+// gifts without the one still missing its notices, and the band says that.
 //
 // a resolved line is not drawn. `$lib/server/forms/readiness.ts` keeps it in the list beside an
 // unresolved one, and answers `null` once every line is resolved, so this renders nothing when there
@@ -85,6 +88,21 @@ export function FormsReadiness({ lines, deployer }: FormsReadinessProps) {
 		? blockers.filter((line) => line.job !== 'processor')
 		: blockers;
 	if (drawn.length === 0) return null;
+
+	if (!takesNoGifts(lines)) {
+		return (
+			<Banner tone="attention" word="One payment processor isn’t ready">
+				Its payment notices aren’t set up, so forms leave it out.{' '}
+				{deployer ? (
+					<>
+						<Link to={PAYMENTS}>Payments</Link> shows how.
+					</>
+				) : (
+					'Ask whoever set up this site to add them.'
+				)}
+			</Banner>
+		);
+	}
 
 	return (
 		<Banner
