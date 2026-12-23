@@ -781,7 +781,12 @@ function NoMethodSays({
 	}
 	if (!deployer) return 'No payment method is ready for this form. Ask whoever set up this site.';
 	if (why === 'coins') {
-		return 'NOWPayments has no coin ready for this form. Switch one on in its dashboard, or try again in a few minutes.';
+		return (
+			<>
+				NOWPayments has no coin ready for this form. Switch one on in its dashboard. If one is on
+				already, {payments} shows whether the account can be read.
+			</>
+		);
 	}
 	return <>No payment method is ready for this form. {payments} shows where each one stands.</>;
 }

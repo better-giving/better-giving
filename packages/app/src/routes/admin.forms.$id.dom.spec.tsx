@@ -583,7 +583,11 @@ it('sends the deployer to the NOWPayments dashboard where no coin is ready', () 
 	const section = (deployer: boolean) =>
 		screen({ deployer, over }).root.querySelector('.adm-formedit__preview');
 
-	expect(section(true)?.textContent).toContain('NOWPayments has no coin ready for this form.');
+	const own = section(true);
+	expect(own?.textContent).toContain(
+		'NOWPayments has no coin ready for this form. Switch one on in its dashboard. If one is on already, Payments shows whether the account can be read.'
+	);
+	expect(own?.querySelector('a')?.getAttribute('href')).toBe('/admin/payments');
 	expect(section(false)?.textContent).toContain('Ask whoever set up this site.');
 });
 
