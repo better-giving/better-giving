@@ -504,8 +504,8 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 
 	// nothing here refuses a form over what a donor may choose. both answers are the deployment's
 	// (`offeredRails` in ./offered-rails.ts and `offeredCadences` in ./offered-cadences.ts), and all
-	// the row does is narrow them where it gives something back (`takesBenefit` in
-	// ../../forms/benefit.ts).
+	// the row does is narrow them where it gives something back (`paymentMethods` and `frequencies`
+	// below).
 	//
 	// neither list is guarded here against being empty, and they are unguarded for different reasons.
 	// the cadences need no guard: `offeredCadences` is total over the payment port's standings and

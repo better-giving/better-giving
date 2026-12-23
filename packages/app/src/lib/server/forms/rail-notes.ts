@@ -4,15 +4,12 @@ import type { RailChargeability, RailStanding } from '../payments/rail-chargeabi
 import { railEvidence } from '../payments/rail-evidence';
 import { PROCESSOR_LABELS, type ProcessorName } from '../payments/provider';
 
-// what the donation-form editor says under a way of paying this deployment cannot charge.
+// what Payments says under a way of paying, given its standing on the processor's account.
 //
-// no screen chooses a rail for a form — every form offers `OFFERED_PAYMENT_METHODS` in
-// `$lib/forms/offered-rails.ts`, and the pledge rails Payments has on, stock once a ticker list is
-// held, less those `takesBenefit` in `$lib/forms/benefit.ts` leaves out on a form that gives
-// something back — and the mistake it exists to answer survives that: a rail the account cannot
-// charge is still offered to a donor, the operator finds out from a donor whose payment failed, and
-// the only screen that can fix it belongs to the processor. so the sentence stands under the rails
-// the editor states rather than in a block at the top of the page.
+// no screen chooses a rail for a form: `offeredRails` in ./offered-rails.ts drops every rail the
+// account answered it is not approved for. so what an operator meets is a way of paying missing from
+// their forms, and the only screen that can bring it back belongs to the processor. the sentence
+// stands under the rail it is about (`railRows` in ../payments/processor-cards.ts).
 //
 // it renames nothing and decides nothing about an account: ../payments/rail-chargeability.ts owns
 // which standing a rail is in, and the only job here is the words. that file's header states the
@@ -49,12 +46,12 @@ import { PROCESSOR_LABELS, type ProcessorName } from '../payments/provider';
 // actually proven.
 //
 // all six stay written, and the record is total over `PAYMENT_METHODS` in
-// `packages/form/src/v1.ts` rather than over the rails the editor draws — so a rail that rejoins
+// `packages/form/src/v1.ts` rather than over the rails Payments draws — so a rail that rejoins
 // `OFFERED_PAYMENT_METHODS` arrives with its sentence already decided rather than with silence
 // nobody noticed.
 
 /**
- * what each standing costs the form being edited, or `null` where there is nothing to say.
+ * what each standing costs an operator, or `null` where there is nothing to say.
  *
  * one sentence per standing rather than one per severity, which is the same rule ./readiness.ts
  * keeps: three deployments reading one line about payments needing attention are three different
@@ -126,7 +123,7 @@ const CREDENTIALS_ONLY_NOTE = (processor: ProcessorName): string => {
 };
 
 /**
- * what to say under each way of paying on the editor, given what the account answered.
+ * what to say under each way of paying on Payments, given what the account answered.
  *
  * an unreadable answer is silence on every rail rather than a warning on all of them. nothing was
  * asked — no credentials, a rejected key, a processor that did not reply — so a sentence would be

@@ -970,9 +970,9 @@ export const form = sqliteTable(
 		//
 		// neither how a donor may pay nor how often a gift may repeat is one of them, and neither may
 		// become one: both are read off this deployment, and a form that gives something back only
-		// narrows them (`takesBenefit` in ../../forms/benefit.ts). how a donor may pay is
-		// `OFFERED_PAYMENT_METHODS` in ../../forms/offered-rails.ts, and how often a gift may repeat is
-		// what this deployment's processor account can collect (`offeredCadences` in
+		// narrows them (../forms/published-config.ts). how a donor may pay starts from what this
+		// deployment's processor accounts can charge (`offeredRails` in ../forms/offered-rails.ts),
+		// and how often a gift may repeat from what they can collect (`offeredCadences` in
 		// ../forms/offered-cadences.ts). a column for either here is a second copy of one of those.
 		// withdrawing one costs a table rebuild: sqlite will not `DROP COLUMN` a column named in a
 		// table CHECK, and every JSON column here is named in one.

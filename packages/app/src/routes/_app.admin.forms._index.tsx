@@ -110,9 +110,9 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 		// neither what a donor may pay by nor how often a gift may repeat is on this list, and neither
 		// is a column on a form: every form offers what `offeredRails` in
 		// `$lib/server/forms/offered-rails.ts` and `offeredCadences` beside it read off the processor's
-		// account, less what a form that gives something back can't take (`takesBenefit` in
-		// `$lib/forms/benefit.ts`), so a per-form answer here would be a column read back as a decision
-		// nobody made.
+		// account, and the pledge rails Payments has on, stock once a ticker list is held, less what a
+		// form that gives something back can't take (`$lib/server/forms/published-config.ts`), so a
+		// per-form answer here would be a column read back as a decision nobody made.
 		origins: form.allowedOrigins
 	}));
 
