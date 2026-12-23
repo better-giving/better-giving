@@ -8,7 +8,7 @@ import {
 	toggle_value,
 	without_value
 } from '@better-giving/operator/registry/helpers/filter-params';
-import { startTransition, useRef, useState } from 'react';
+import { startTransition, useState } from 'react';
 import { useLocation, useNavigate, useNavigation, useSearchParams } from 'react-router';
 import { type FilterDef, readFilter, withFilter } from '$lib/table-filters';
 import { useTips } from './use-tips';
@@ -91,7 +91,6 @@ export function useTableFilters(defs: readonly FilterDef[]): Filtering {
 	const navigate = useNavigate();
 	const navigation = useNavigation();
 	const [held, setHeld] = useState<URLSearchParams | null>(null);
-	const newest = useRef<URLSearchParams | null>(null);
 	const pending =
 		navigation.state === 'loading' &&
 		navigation.formMethod === undefined &&
@@ -99,9 +98,8 @@ export function useTableFilters(defs: readonly FilterDef[]): Filtering {
 			? new URLSearchParams(navigation.location.search)
 			: null;
 	return tableFiltering(defs, held ?? pending ?? search, async (next) => {
-		newest.current = next;
 		setHeld(next);
 		await navigate(`?${next}`, { replace: true, preventScrollReset: true });
-		if (newest.current === next) startTransition(() => setHeld(null));
+		startTransition(() => setHeld((now) => (now === next ? null : now)));
 	});
 }

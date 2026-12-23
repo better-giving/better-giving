@@ -42,7 +42,10 @@ describe('an open list’s place', () => {
 	it('stays when the browser scrolls to make up for the move, at once or just after', () => {
 		const scrolled = { y: 60, top: 140 };
 		expect(placed(scrolled, { y: 60, top: 180 })).toEqual({ x: 300, y: 60 });
-		expect(placed(scrolled, { y: 100, top: 140 }, { y: 60, top: 180 })).toEqual({ x: 300, y: 60 });
+		const made = [scrolled, { y: 100, top: 140 }, { y: 60, top: 180 }];
+		expect(placed(...made)).toEqual({ x: 300, y: 60 });
+		// the same distance again is the reader's.
+		expect(placed(...made, { y: 20, top: 220 })).toEqual({ x: 300, y: 20 });
 	});
 
 	it('stays when the browser makes up for a second move and not the first', () => {
@@ -63,5 +66,6 @@ describe('an open list’s place', () => {
 
 	it('goes back under its trigger when the window changes size', () => {
 		expect(placed({}, { y: 240 }, { x: 180, y: 240, across: 1024 })).toEqual({ x: 180, y: 240 });
+		expect(placed({}, { y: 240 }, { y: 240, down: 600 })).toEqual({ x: 300, y: 240 });
 	});
 });

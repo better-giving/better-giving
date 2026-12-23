@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from '../render.testing';
 import { Mark } from '../status/Mark.jsx';
 import { ColumnFilter, type TableFilter } from './ColumnFilter.jsx';
@@ -216,7 +216,7 @@ describe('the list', () => {
 		expect(funnel?.getAttribute('aria-expanded')).toBe('true');
 	});
 
-	it('stays where it opened when the table moves down, and opens under the funnel again', async () => {
+	it('stays where it opened when the table moves, follows a scroll, and opens under the funnel again', async () => {
 		const root = render(ColumnFilter, { filter: status(), placement: 'head' });
 		const funnel = root.querySelector('button');
 		if (funnel === null) throw new Error('the head draws no funnel');
@@ -228,7 +228,9 @@ describe('the list', () => {
 				window.dispatchEvent(new Event('resize'));
 				await new Promise((done) => setTimeout(done, 50));
 			});
-			return Number.parseFloat(listOf(funnel).parentElement?.style.getPropertyValue('--y') ?? '');
+			const at = listOf(funnel).parentElement?.style.getPropertyValue('--y') ?? '';
+			if (at === '') throw new Error('the list was not placed');
+			return Number.parseFloat(at);
 		};
 		act(() => funnel.focus());
 		await press('ArrowDown');
@@ -237,9 +239,16 @@ describe('the list', () => {
 		y = 240;
 		expect(await top()).toBe(opened);
 
+		y = 120;
+		document.documentElement.scrollTop = 120;
+		onTestFinished(() => {
+			document.documentElement.scrollTop = 0;
+		});
+		expect(await top()).toBe(opened - 120);
+
 		await press('Escape');
 		await press('ArrowDown');
-		expect(await top()).toBe(opened + 40);
+		expect(await top()).toBe(opened - 80);
 	});
 
 	it('closes on Tab, with focus back on the trigger', async () => {
