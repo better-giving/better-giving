@@ -967,6 +967,20 @@ describe('Register all sites', () => {
 		expect(registered).toEqual(['give.example', 'hope.example', 'www.hope.example']);
 	});
 
+	it('reads and registers the pinned address, whichever host the screen is opened at', async () => {
+		const env = deployed({ STRIPE_WEBHOOK_SECRET, BETTER_AUTH_URL: 'https://donate.hope.example' });
+		stub.ports.stripe = await stripeAccount({
+			domains: { ok: true, value: [{ host: 'give.example', enabled: true, wallets: DRAWING }] }
+		});
+		expect((await cardOf('stripe', env)).wallets).toBe('not_everywhere');
+
+		const registered: string[] = [];
+		stub.ports.stripe = await walletAccount([], registered);
+		await post(deployer, bodyOf('payments-wallets'), env);
+
+		expect(registered).toEqual(['donate.hope.example']);
+	});
+
 	it('leaves alone a site already registered and drawing everything', async () => {
 		await putFormOn('frm_paysites00000001', ['https://www.hope.example']);
 		const registered: string[] = [];

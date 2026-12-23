@@ -2,7 +2,7 @@ import type { FeeRules, FormConfig } from '@better-giving/form/v1';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { defaultCampaign, defaultDonationPage } from '../page/defaults';
+import { defaultDonationPage } from '../page/defaults';
 import {
 	elementAttributes,
 	hydrateUpgraded,
@@ -258,51 +258,4 @@ describe('the Donation page drawing no chooser', () => {
 			expect(form(root).hasAttribute('program')).toBe(false);
 		}
 	);
-});
-
-describe('How your gift works on a page with its card', () => {
-	// the questions a page answers where its form has a fiscal sponsor, read off the served config the
-	// card takes the gift against (`giftFaq` in ./gift-terms.ts).
-	const SPONSORED: FormConfig = {
-		...NO_PROGRAM,
-		sponsor: {
-			legalName: 'Better Giving, Inc.',
-			ein: '87-3758939',
-			termsUrl: 'https://sponsor.example/terms-of-use/',
-			privacyUrl: 'https://sponsor.example/privacy-policy/'
-		}
-	};
-	const PAGES = [
-		['the Donation page', {}],
-		[
-			'a campaign with no questions of its own',
-			{ type: 'campaign', page: defaultCampaign(), pageName: 'Winter coats' }
-		]
-	] satisfies [string, Partial<PageWithCardProps>][];
-	const questions = (root: HTMLElement) =>
-		[...root.querySelectorAll('[data-area="gift-faq"] .page-faq-question')].map(
-			(question) => question.textContent
-		);
-
-	it.each(PAGES)('draws its heading and four questions on %s', (_, over) => {
-		const root = donationPage(SPONSORED, over);
-		expect(root.querySelectorAll('.page-gift-agreement')).toHaveLength(1);
-		expect(root.querySelectorAll('[data-area="gift-faq"]')).toHaveLength(1);
-		expect(root.querySelector('[data-area="gift-faq"] h2')?.textContent).toBe(
-			'How your gift works'
-		);
-		expect(questions(root)).toEqual([
-			'Who receives my donation?',
-			'Who decides where it goes?',
-			'What if I pick a program or add a note?',
-			'Is my donation tax-deductible?'
-		]);
-	});
-
-	it.each(PAGES)('draws none of it on %s where the form has no sponsor', (_, over) => {
-		const root = donationPage(NO_PROGRAM, over);
-		expect(root.querySelector('[data-area="gift-faq"]')).toBeNull();
-		expect(root.querySelector('.page-gift-agreement')).toBeNull();
-		expect(root.textContent).not.toContain('How your gift works');
-	});
 });

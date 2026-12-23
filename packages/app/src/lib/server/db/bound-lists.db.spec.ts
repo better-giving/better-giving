@@ -3,6 +3,7 @@ import { inArray } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { campaignsOwning } from '../connector/reads';
 import { readContactNames, readDonorGiving } from '../contacts/queries';
+import { readGiftsThroughForms } from '../ledger/queries';
 import { emptySupporterTables, pendingPage, STARTED_AT } from '../supporters/fundraiser.testing';
 import { PENDING_PAGE_KEEP_MS, sweepSupporterLeftovers } from '../supporters/sweep';
 import { insertPage } from '../pages/page-row.testing';
@@ -108,6 +109,13 @@ describe('a list of ids of any length', () => {
 		expect(names.get('id-0')).toBe(nameOf(0));
 		expect(names.get('id-149')).toBe(nameOf(149));
 		expect(names.has(`id-${WANTED}`)).toBe(false);
+	});
+
+	it('is one bound value in what a list of forms has raised', async () => {
+		const watching = bindingCounter();
+		await readGiftsThroughForms(createDb(watching.client), ids);
+		expect(watching.mostBound()).toBeGreaterThan(0);
+		expect(watching.mostBound()).toBeLessThanOrEqual(100);
 	});
 
 	it('is one bound value in a connector page’s campaigns, and names each campaign its own', async () => {

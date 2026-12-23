@@ -160,52 +160,6 @@ describe('the server’s first html', () => {
 		).toEqual([['vh', copy.GIFT_FORM_LOADING]]);
 	});
 
-	it('states the donor’s agreement to a sponsor’s terms under the form, outside it', () => {
-		const config = {
-			...CONFIG,
-			sponsor: {
-				legalName: 'Better Giving, Inc.',
-				ein: CONFIG.ein,
-				termsUrl: 'https://sponsor.example/terms-of-use/',
-				privacyUrl: 'https://sponsor.example/privacy-policy/'
-			}
-		};
-		const { node } = mount({ ...BOX, config });
-		expect(node.localName).toBe('bg-donate-form');
-		const line = node.nextElementSibling;
-		expect(line?.textContent).toBe(
-			'By donating here, you make your donation to Better Giving and agree to its Terms of Service and Privacy Policy.'
-		);
-		expect(
-			[...(line?.querySelectorAll('a') ?? [])].map((link) => [
-				link.getAttribute('href'),
-				link.getAttribute('target'),
-				link.getAttribute('rel'),
-				link.getAttribute('aria-label')
-			])
-		).toEqual([
-			[
-				config.sponsor.termsUrl,
-				'_blank',
-				'noopener noreferrer',
-				'Terms of Service, opens in a new tab'
-			],
-			[
-				config.sponsor.privacyUrl,
-				'_blank',
-				'noopener noreferrer',
-				'Privacy Policy, opens in a new tab'
-			]
-		]);
-		// the server draws it too, so it stands before the form's script runs.
-		expect(served({ ...BOX, config }).textContent).toContain('By donating here');
-	});
-
-	it('states nothing under a form with no sponsor', () => {
-		const { node } = mount(BOX);
-		expect(node.nextElementSibling).toBeNull();
-	});
-
 	it('writes no amount of its own', () => {
 		expect(renderToString(<DonateForm {...BOX} />)).not.toMatch(/\$\d/);
 	});

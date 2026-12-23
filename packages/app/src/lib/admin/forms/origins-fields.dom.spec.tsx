@@ -88,21 +88,23 @@ async function press(form: HTMLFormElement, name: string) {
 	await act(async () => button.click());
 }
 
-it('keeps the donation page fixed and out of the submission', async () => {
+it('calls the default site Home page and keeps it fixed and out of the submission', async () => {
 	const form = group({});
 	const input = field(form);
 	const chips = form.querySelector('[role=list]');
 	expect(chips && input.compareDocumentPosition(chips)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-	expect(form.querySelector('li')?.textContent).toBe('give.example.org');
-	expect(form.querySelector('li button')).toBeNull();
+	const own = form.querySelector('li');
+	expect(own?.querySelector('.ds-chip-label')?.textContent).toBe('Home page');
+	// the address is on the chip for whoever asks: a pointer's title, and the rest of what is read out.
+	expect(own?.getAttribute('title')).toBe(OWN);
+	expect(own?.textContent).toBe('Home page, default, https://give.example.org');
+	expect(own?.querySelector('button')).toBeNull();
 	expect(input.getAttribute('role')).toBeNull();
 	await type(input, 'GIVE.example.org');
 	expect(await key(input, 'Enter')).toBe(true);
 	expect(selected(form)).toEqual([]);
 	expect(input.value).toBe('');
-	expect(form.querySelector('[role=status]')?.textContent).toBe(
-		'give.example.org is already added'
-	);
+	expect(form.querySelector('[role=status]')?.textContent).toBe('Home page is already added');
 });
 
 it('normalises typed addresses on Enter and comma and sends a pending address on save', async () => {
@@ -270,7 +272,9 @@ it('tells a member when no site is left to pick', async () => {
 
 it('shows only the fixed site when a member has nothing to pick', () => {
 	const form = group({ member: true });
-	expect(form.querySelector('li')?.textContent).toBe('give.example.org');
+	expect([...form.querySelectorAll('.ds-chip-label')].map((label) => label.textContent)).toEqual([
+		'Home page'
+	]);
 	expect(form.querySelector('input:not([hidden])')).toBeNull();
 });
 

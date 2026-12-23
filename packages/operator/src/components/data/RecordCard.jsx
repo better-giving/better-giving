@@ -41,27 +41,23 @@ import { StatusWord } from '../status/StatusWord.jsx';
  * the origins named and read, which is what a record says about itself.
  *
  * @typedef {object} OriginsRead
- * @property {readonly string[] | undefined} [origins]
+ * @property {readonly [string, ...string[]]} origins never empty: a form is always on its
+ *   deployment's own address.
  * @property {ReactNode} originsLabel what the origins are called on this screen, stated rather than
  *   defaulted: it is the whole of what names the list, and a run of identifiers with no name over it
  *   is the one fact a list of records is scanned for arriving unannounced.
- * @property {ReactNode} emptyOrigins what stands where the list is empty, stated rather than
- *   defaulted for the reason the comment on that branch below gives: a blank value beside a label
- *   reads as a screen that failed to load one rather than as a record no site may use yet.
  * @property {undefined} [foot]
  */
 
 /**
  * the same origins taken rather than read: each one a press at the foot of the card, in ./Press.jsx.
- * there is no label and no sentence for the empty case, and neither is a thing left out — a run of
- * presses is what a reader acts on rather than a fact they scan for, and a card with nothing to
- * press simply has no foot.
+ * there is no label, and it is not a thing left out: a run of presses is what a reader acts on
+ * rather than a fact they scan for.
  *
  * @typedef {object} OriginsPressed
  * @property {ReactNode} foot the presses, each one a `<li>` ./Press.jsx draws.
  * @property {undefined} [origins]
  * @property {undefined} [originsLabel]
- * @property {undefined} [emptyOrigins]
  */
 
 /**
@@ -82,9 +78,8 @@ export function RecordCard({
 	register,
 	secondary = false,
 	tone,
-	origins = [],
+	origins,
 	originsLabel,
-	emptyOrigins,
 	foot,
 	children
 }) {
@@ -133,7 +128,7 @@ export function RecordCard({
 			    body. a card with neither a reading nor anything handed in draws no body. */}
 			{foot && children === undefined ? null : (
 				<div className="ds-card-body adm-record__body">
-					{foot ? null : (
+					{origins ? (
 						// the origins as a labelled value and not a run: what they are is the one fact a list
 						// of records is scanned for, and a row of identifiers under a title says nothing
 						// about which of the record's facts it is. ../../styles/adm.css drops the row's rule
@@ -143,37 +138,29 @@ export function RecordCard({
 								<dt className="adm-setting__label" id={labelId}>
 									{originsLabel}
 								</dt>
-								{origins.length ? (
-									// a list and never the joined text, however few there are: an origin is an
-									// identifier, and a comma between two of them reads as part of one.
-									//
-									// the role is stated because nothing about this element is left reading as a
-									// list: packages/operator/src/styles/base.css takes `list-style` off every
-									// list in the document, and `.adm-record__origins` lays the items out as a
-									// flex row — either on its own is enough for a browser to stop reporting how
-									// many there are and where one ends.
-									<dd className="adm-setting__value">
-										{/* biome-ignore lint/a11y/noRedundantRoles: not redundant here, for the two
-										    reasons above — no marker and a flex row, either of which stops a browser
-										    reporting this as a list. removing the attribute re-opens the defect. */}
-										<ul role="list" aria-labelledby={labelId} className="adm-record__origins">
-											{origins.map((o) => (
-												<li key={o}>
-													<code className="adm-chip">{o}</code>
-												</li>
-											))}
-										</ul>
-									</dd>
-								) : (
-									// the value can be empty, and it says so in words: a blank value beside a
-									// label reads as a screen that failed to load one rather than as a record no
-									// site may use yet. it is a caption because it states what the record is
-									// rather than something to act on.
-									<dd className="adm-setting__value adm-caption">{emptyOrigins}</dd>
-								)}
+								{/* a list and never the joined text, however few there are: an origin is an
+								    identifier, and a comma between two of them reads as part of one.
+
+								    the role is stated because nothing about this element is left reading as a
+								    list: packages/operator/src/styles/base.css takes `list-style` off every
+								    list in the document, and `.adm-record__origins` lays the items out as a
+								    flex row — either on its own is enough for a browser to stop reporting how
+								    many there are and where one ends. */}
+								<dd className="adm-setting__value">
+									{/* biome-ignore lint/a11y/noRedundantRoles: not redundant here, for the two
+									    reasons above — no marker and a flex row, either of which stops a browser
+									    reporting this as a list. removing the attribute re-opens the defect. */}
+									<ul role="list" aria-labelledby={labelId} className="adm-record__origins">
+										{origins.map((o) => (
+											<li key={o}>
+												<code className="adm-chip">{o}</code>
+											</li>
+										))}
+									</ul>
+								</dd>
 							</div>
 						</dl>
-					)}
+					) : null}
 					{children}
 				</div>
 			)}

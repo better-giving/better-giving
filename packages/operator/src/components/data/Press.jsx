@@ -23,7 +23,7 @@ import { Mark } from '../status/Mark.jsx';
  * destination takes the whole document with it.
  *
  * the default is a button, for a press that acts on this screen rather than going anywhere. a
- * screen whose presses navigate hands its link in, as the forms list does for every press it draws.
+ * screen whose presses navigate hands its link in.
  *
  * @template {ElementType} T
  * @typedef {PressOwnProps & { as?: T } & Omit<ComponentProps<T>, 'as' | keyof PressOwnProps>} PressProps

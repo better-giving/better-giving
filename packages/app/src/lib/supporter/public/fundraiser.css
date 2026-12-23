@@ -251,15 +251,6 @@
 	text-wrap: balance;
 }
 
-/* "How your gift works", at the size of the column's other headings. */
-.fundraiser-more .page-heading {
-	margin-block-end: var(--_sp3);
-	font-size: var(--page-profile-subhead);
-	line-height: var(--page-profile-lh-subhead);
-	letter-spacing: normal;
-	font-weight: var(--page-w-display);
-}
-
 /* the story: plain text, a paragraph per blank line and a line break kept inside one. */
 .fundraiser-story {
 	display: flex;

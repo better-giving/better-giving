@@ -19,7 +19,7 @@ import { FORM_TEXT_FIELDS } from '$lib/forms/fields';
 import { FORM_INPUT_FORM, FORM_INPUT_FORM_MEMBER } from '$lib/forms/input-schema';
 import { NEW_FORM } from '$lib/forms/new-form';
 import { anyBlocker, LIVE_WITHHELD } from '$lib/forms/readiness';
-import { STAFF_USER_ID } from '$lib/server/auth';
+import { publishedOrigin, readAuthEnv, readPin, STAFF_USER_ID } from '$lib/server/auth';
 import { readConfigEnv } from '$lib/server/config/env';
 import { invalid, parseForm } from '$lib/server/conform';
 import { loadFailed, notFound } from '$lib/server/db/load-failure';
@@ -186,12 +186,12 @@ export async function loader({ context, url }: Route.LoaderArgs) {
 		// member makes a form on the sites some form already holds, and the action below refuses a
 		// member's body that carries any other.
 		deployer: context.get(staff).id === STAFF_USER_ID,
-		// an empty list is a complete state rather than a fault: a form made ahead of the site it goes
-		// on is ordinary, so the group warns about nothing and the submit stays on.
+		// an empty list is a complete state rather than a fault: a new form is on its default site
+		// already, so the group warns about nothing and the submit stays on.
 		sites,
 		// the deployment's own address, shown as a fixed chip: a form loads
 		// there whatever it holds.
-		ownSite: url.origin,
+		ownSite: publishedOrigin(url, readPin(readAuthEnv(context.get(platform).env))),
 		// every cause this deployment still offers, as the two values the picker draws: the id a
 		// gift is recorded against and the name a fundraiser gave it. the archived ones are out —
 		// nothing newly pins to a retired cause, and `createForm` refuses one anyway.
@@ -228,7 +228,11 @@ export async function action({ context, request }: Route.ActionArgs) {
 
 	// run whether or not the schema was happy, so that a box the schema refused and an origin the
 	// parser refuses come back together.
-	const values = formInputValues(body, new URL(request.url).origin);
+	const ownSite = publishedOrigin(
+		new URL(request.url),
+		readPin(readAuthEnv(context.get(platform).env))
+	);
+	const values = formInputValues(body, ownSite);
 	const parsed = parseFormInput(values);
 
 	// a member can only pick sites that a form already uses, so a member's body
@@ -308,7 +312,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 
 	// a new form on a site may be the first form on it, so the processor's wallet registrations are
 	// brought level behind every form's sites — after the write, which stands whatever the processor
-	// says. a form on no site changes nothing to register.
+	// says. a form that lists no site is on the default one alone, which changes nothing to register.
 	if (parsed.value.allowedOrigins.length > 0) {
 		await levelFormWallets(context.get(platform).env, db, request.url);
 	}

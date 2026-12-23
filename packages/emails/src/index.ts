@@ -12,7 +12,6 @@ export * as grantRequested from './templates/grant-requested';
 export * as invitation from './templates/invitation';
 export * as matchPack from './templates/match-pack';
 export * as matchReminder from './templates/match-reminder';
-export * as matchSponsor from './templates/match-sponsor';
 export * as passwordReset from './templates/password-reset';
 export * as pledgeTold from './templates/pledge-told';
 export * as receipt from './templates/receipt';
