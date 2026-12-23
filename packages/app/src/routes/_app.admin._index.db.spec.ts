@@ -345,9 +345,13 @@ describe('/admin load — the figures a month is read for', () => {
 		expect((await runLoad()).recurringActive).toBe(1);
 	});
 
-	it('counts an unarchived contact whose gift has not settled, and not as new this month', async () => {
-		// total is every unarchived contact, the donors screen's All donors count. new this
-		// month is a first settled gift, and a pending one has not settled.
+	it('counts a donor whose first gift settled last month in the total and not in this month', async () => {
+		await gift(monthAt(-1));
+
+		expect((await runLoad()).donors).toEqual({ total: 1, thisMonth: 0 });
+	});
+
+	it('counts no donor for a contact whose gift has not settled', async () => {
 		const contactId = nextId();
 		await run(
 			stmt(
@@ -376,7 +380,7 @@ describe('/admin load — the figures a month is read for', () => {
 			)
 		);
 
-		expect((await runLoad()).donors).toEqual({ total: 1, thisMonth: 0 });
+		expect((await runLoad()).donors).toEqual({ total: 0, thisMonth: 0 });
 	});
 
 	it('reads a deployment that has taken nothing as noughts rather than blanks', async () => {

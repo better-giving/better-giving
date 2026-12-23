@@ -3,7 +3,7 @@ import { screenTitle } from '$lib/admin/screen-title';
 import { formatMinor } from '$lib/donations/money';
 import { FORM_CURRENCY } from '$lib/forms/amounts';
 import { publishedOrigin, readAuthEnv, readPin } from '$lib/server/auth';
-import { readDonorSummary, readUnarchivedContactCount } from '$lib/server/contacts/queries';
+import { readDonorSummary } from '$lib/server/contacts/queries';
 import { loadFailed } from '$lib/server/db/load-failure';
 import {
 	readGiftCollectedTimesWithin,
@@ -29,8 +29,7 @@ import type { Route } from './+types/_app.admin._index';
 //
 // what it holds is the month — what was raised in it and how many gifts made that — beside the
 // shape the month sits in: everything raised since the deployment opened, and the twelve months
-// behind it. the donor summary under those is the same card the donor file states over its own
-// list, with a way through to it.
+// behind it. the total of donors and the new ones this month are the donor list's own two figures.
 //
 // **the books are what every figure is derived from and never the face of the screen.** there is
 // no table of accounts here and no figure carries an account's name: the ledger's accounts for what
@@ -39,12 +38,12 @@ import type { Route } from './+types/_app.admin._index';
 // total (AGENTS.md → Ledger, gifts, and schema).
 //
 // two failure modes, which is the one thing on this screen that is not a projection. every
-// database read but one is the screen: the money, the gifts, the donor summary, the donor count,
-// the month so far against the same days of last month, the newest completed gifts, the quiet-week
-// instants and the per-form split fail as one and land the reader on the error boundary, because a
-// card of noughts over a deployment that has taken gifts is a figure an operator would act on. the
-// commitments are a count over a table of their own and are guarded alone — that read failing costs
-// one figure, and the screen says which rather than drawing a nought in its place.
+// database read but one is the screen: the money, the gifts, the donor summary, the month so far
+// against the same days of last month, the newest completed gifts, the quiet-week instants and the
+// per-form split fail as one and land the reader on the error boundary, because a card of noughts
+// over a deployment that has taken gifts is a figure an operator would act on. the commitments are
+// a count over a table of their own and are guarded alone — that read failing costs one figure, and
+// the screen says which rather than drawing a nought in its place.
 
 /**
  * the month the headline names, spelled out — 'September'.
@@ -86,7 +85,6 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		readRaisedByMonth(db),
 		readGiftsByMonth(db),
 		readDonorSummary(db, now),
-		readUnarchivedContactCount(db),
 		Promise.all([
 			readRaisedByFormWithin(db, current),
 			readGiftsByFormWithin(db, current),
@@ -111,14 +109,13 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	let raised: Awaited<ReturnType<typeof readRaisedByMonth>>;
 	let gifts: Awaited<ReturnType<typeof readGiftsByMonth>>;
 	let donors: Awaited<ReturnType<typeof readDonorSummary>>;
-	let donorCount: number;
-	let sameDays: Awaited<typeof screen>[4];
-	let recent: Awaited<typeof screen>[5];
-	let collectedTimes: Awaited<typeof screen>[6];
-	let byFormRaised: Awaited<typeof screen>[7];
-	let formNames: Awaited<typeof screen>[8];
+	let sameDays: Awaited<typeof screen>[3];
+	let recent: Awaited<typeof screen>[4];
+	let collectedTimes: Awaited<typeof screen>[5];
+	let byFormRaised: Awaited<typeof screen>[6];
+	let formNames: Awaited<typeof screen>[7];
 	try {
-		[raised, gifts, donors, donorCount, sameDays, recent, collectedTimes, byFormRaised, formNames] =
+		[raised, gifts, donors, sameDays, recent, collectedTimes, byFormRaised, formNames] =
 			await screen;
 	} catch (e) {
 		console.error('loading the dashboard failed:', e);
@@ -205,12 +202,8 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		// the published origin, never the request's own, which is plain http behind a
 		// TLS-terminating proxy (`publishedOrigin` in $lib/server/auth/env.ts).
 		donateUrl: new URL('/', publishedOrigin(new URL(request.url), readPin(readAuthEnv(env)))).href,
-		// total is every unarchived contact, the donors screen's All donors count
-		// (`readDonorViewCounts` in $lib/server/contacts/queries.ts; `readUnarchivedContactCount`
-		// is that figure without reading `recurring_plan`). the two screens never state a
-		// different count of the same thing (./_app.admin.donors._index.tsx). new this month
-		// is donors whose first settled gift falls in the month (`readDonorSummary`).
-		donors: { total: donorCount, thisMonth: donors.thisMonth }
+		// the donors screen's own two figures (./_app.admin.donors._index.tsx).
+		donors: { total: donors.total, thisMonth: donors.thisMonth }
 	};
 }
 

@@ -17,7 +17,7 @@ import {
 	parseContactCursor,
 	readContactSummaries,
 	readDonorSummary,
-	readDonorViewCounts,
+	readSubscriberCount,
 	searchDonors,
 	type ContactCursor,
 	type ContactListRow,
@@ -51,6 +51,7 @@ beforeAll(async () => {
 // to the next. every list assertion below would otherwise depend on execution order.
 beforeEach(async () => {
 	// children first — every FK in this schema is `NO ACTION`.
+	await run(stmt('delete from dispute'));
 	await run(stmt('delete from payment'));
 	await run(stmt('delete from gift_match'));
 	await run(stmt('delete from donation'));
@@ -78,7 +79,7 @@ const individual = (over: ContactFormValues = {}): ContactFormValues => ({
  *
  * every case that is not about the ordering passes this, so a case that changes one field says
  * what it is about. the file's own tiebreak is `id desc`, which is what makes this "newest first"
- * for donors who have given nothing.
+ * for donors who have given the same.
  */
 const newest: ContactOrder = { sort: 'given', dir: 'desc', view: 'all' };
 
@@ -143,6 +144,13 @@ async function commitment(contactId: string, status: RecurringPlanStatus): Promi
 	return id;
 }
 
+/** a contact with one settled gift, which is what puts them in the donor file. */
+async function giver(values: ContactFormValues = individual(), amountMinor = 1_000) {
+	const row = await create(values);
+	await settled(await gift(row.id), 'inbound', 'succeeded', amountMinor);
+	return row;
+}
+
 /** soft-deletes a contact, the state that hides a donor from the file without unmaking their gifts. */
 async function archive(id: string): Promise<void> {
 	await run(stmt('update contact set archived_at = ? where id = ?', Date.now(), id));
@@ -195,8 +203,8 @@ describe('createContact', () => {
 	it('accepts two contacts sharing one email address', async () => {
 		// deliberate: a household shares an address and an organization's is often a staff
 		// member's. there is no UNIQUE index, and this is the test that says so on purpose.
-		await create(individual({ primary_email: 'shared@example.org' }));
-		await create(individual({ first_name: 'Ben', primary_email: 'shared@example.org' }));
+		await giver(individual({ primary_email: 'shared@example.org' }));
+		await giver(individual({ first_name: 'Ben', primary_email: 'shared@example.org' }));
 		expect((await listContacts(db, newest)).contacts).toHaveLength(2);
 	});
 
@@ -247,63 +255,86 @@ describe('createContact', () => {
 
 describe('listContacts', () => {
 	it('returns an empty file as an empty last batch', async () => {
-		expect(await listContacts(db, newest)).toEqual({ contacts: [], total: 0, next: null });
+		expect(await listContacts(db, newest)).toEqual({ contacts: [], next: null });
 	});
 
 	it('breaks a tie by id, newest first', async () => {
-		// every donor here has given nothing, so every one of them ties on the default sort — and
+		// every donor here has given the same, so every one of them ties on the default sort — and
 		// a tie the sort does not settle is a batch that comes back in a different order on the
 		// next load, which with a cursor under it is a donor in two batches or in neither.
-		const first = await create(individual({ first_name: 'First' }));
-		const second = await create(individual({ first_name: 'Second' }));
-		const third = await create(individual({ first_name: 'Third' }));
+		const first = await giver(individual({ first_name: 'First' }));
+		const second = await giver(individual({ first_name: 'Second' }));
+		const third = await giver(individual({ first_name: 'Third' }));
 
 		const { contacts: rows } = await listContacts(db, newest);
-		expect(rows.map((c) => c.firstName)).toEqual(['Third', 'Second', 'First']);
+		expect(rows.map((c) => c.displayName)).toEqual([
+			'Third Okafor',
+			'Second Okafor',
+			'First Okafor'
+		]);
 		// by id too, because that is the column the tiebreak is actually taken on.
 		expect(rows.map((c) => c.id)).toEqual([third.id, second.id, first.id]);
 	});
 
 	it('breaks that tie by id even when every created_at is identical', async () => {
-		// the tiebreak is total, and this is the test that says so.
-		//
-		// this is not a synthetic edge case made safe: `created_at` is ms-precision and
-		// back-to-back inserts can share a millisecond
-		// on their own, and ordering by it fails the assertion above on a coin flip.
-		// collapsing every row onto one timestamp makes the tie
-		// certain rather than likely, so a `desc(created_at)` tiebreak cannot pass here
-		// even on a lucky run.
+		// `created_at` is ms-precision and back-to-back inserts can share a millisecond, so an order
+		// taken from it fails on a coin flip. one timestamp on every row makes the tie certain.
 		const created: Contact[] = [];
 		for (const name of ['First', 'Second', 'Third', 'Fourth', 'Fifth']) {
-			created.push(await create(individual({ first_name: name })));
+			created.push(await giver(individual({ first_name: name })));
 		}
 		await run(stmt('update contact set created_at = ?', 1_700_000_000_000));
 
 		const { contacts: rows } = await listContacts(db, newest);
-		// the tie is real: if the update above silently matched nothing, the rest proves
-		// nothing.
-		expect(new Set(rows.map((c) => c.createdAt.getTime())).size).toBe(1);
-		expect(rows.map((c) => c.firstName)).toEqual(['Fifth', 'Fourth', 'Third', 'Second', 'First']);
 		expect(rows.map((c) => c.id)).toEqual(created.map((c) => c.id).reverse());
 	});
 
-	it('excludes archived contacts', async () => {
-		const archived = await create(individual({ first_name: 'Gone' }));
-		await archive(archived.id);
-		await create(individual({ first_name: 'Here' }));
+	it.each([
+		['no gift at all', []],
+		['a gift that is pending', [['inbound', 'pending']]],
+		['a gift that failed', [['inbound', 'failed']]],
+		['a gift that was cancelled', [['inbound', 'cancelled']]],
+		[
+			'a gift refunded in full',
+			[
+				['inbound', 'succeeded'],
+				['refund', 'succeeded']
+			]
+		]
+	] as const)('leaves out a contact with %s', async (_label, attempts) => {
+		const ada = await create(individual());
+		if (attempts.length > 0) {
+			const id = await gift(ada.id);
+			for (const [direction, status] of attempts) await settled(id, direction, status, 5_000);
+		}
 
-		const { contacts: rows } = await listContacts(db, newest);
-		expect(rows.map((c) => c.firstName)).toEqual(['Here']);
+		expect((await listContacts(db, newest)).contacts).toEqual([]);
 	});
 
-	it('does not count an archived contact in the total either', async () => {
-		// the count is under the same `where` as the rows. counted but not listed is a caption
-		// naming donors nobody can reach.
-		const archived = await create(individual({ first_name: 'Gone' }));
-		await archive(archived.id);
-		await create(individual({ first_name: 'Here' }));
+	it('keeps a donor whose only gift is in dispute, without the money it withdrew', async () => {
+		const ada = await create(individual());
+		const id = await gift(ada.id);
+		await settled(id, 'inbound', 'succeeded', 5_000);
+		await settled(id, 'refund', 'succeeded', 5_000);
+		await run(
+			stmt(
+				`insert into dispute (payment_id, created_at, updated_at)
+				 select id, 0, 0 from payment where direction = 'refund'`
+			)
+		);
 
-		expect((await listContacts(db, newest)).total).toBe(1);
+		expect((await listContacts(db, newest)).contacts).toMatchObject([
+			{ id: ada.id, gifts: 1, given: 0 }
+		]);
+	});
+
+	it('excludes archived contacts', async () => {
+		const archived = await giver(individual({ first_name: 'Gone' }));
+		await archive(archived.id);
+		await giver(individual({ first_name: 'Here' }));
+
+		const { contacts: rows } = await listContacts(db, newest);
+		expect(rows.map((c) => c.displayName)).toEqual(['Here Okafor']);
 	});
 
 	it('ends the file at exactly CONTACT_LIST_LIMIT contacts', async () => {
@@ -312,7 +343,7 @@ describe('listContacts', () => {
 		const seeded = await seedContacts(CONTACT_LIST_LIMIT);
 
 		const batch = await listContacts(db, newest);
-		expect(batch).toMatchObject({ total: CONTACT_LIST_LIMIT, next: null });
+		expect(batch.next).toBeNull();
 		expect(new Set(batch.contacts.map((c) => c.id))).toEqual(new Set(seeded.map((c) => c.id)));
 	});
 
@@ -323,12 +354,12 @@ describe('listContacts', () => {
 		const first = await listContacts(db, newest);
 		// which row was left off, not just how many. the tiebreak is newest first, so the one
 		// left over is the oldest — an ascending order would pass a count-only assertion while
-		// showing the operator the wrong hundred contacts.
+		// showing the operator the wrong donors.
 		expect(first.contacts.map((c) => c.id)).toEqual(kept.map((c) => c.id).reverse());
 
 		const second = await listContacts(db, newest, cursorFrom(first.next, 'given'));
 		expect(second.contacts.map((c) => c.id)).toEqual([oldest!.id]);
-		expect(second).toMatchObject({ total: CONTACT_LIST_LIMIT + 1, next: null });
+		expect(second.next).toBeNull();
 	});
 
 	it.each([
@@ -382,57 +413,44 @@ describe('listContacts', () => {
 	});
 });
 
-describe('the recurring view of the donor file', () => {
-	it('lists a donor with an active commitment and leaves out one whose only commitment stopped', async () => {
-		const giving = await create(individual({ first_name: 'Giving' }));
-		const stopped = await create(individual({ first_name: 'Stopped' }));
-		await commitment(giving.id, 'active');
-		await commitment(stopped.id, 'cancelled');
+describe('the subscribers view of the donor file', () => {
+	it.each(['active', 'cancelled', 'lapsed'] as const)(
+		'lists a donor whose only commitment is %s, and leaves out one who never made one',
+		async (status) => {
+			const subscriber = await giver(individual({ first_name: 'Subscriber' }));
+			await commitment(subscriber.id, status);
+			const oneOff = await giver(individual({ first_name: 'One off' }));
+
+			const view = await listContacts(db, newestRecurring);
+			expect(view.contacts.map((c) => c.id)).toEqual([subscriber.id]);
+			const all = await listContacts(db, newest);
+			expect(all.contacts.map((c) => c.id)).toEqual([oneOff.id, subscriber.id]);
+		}
+	);
+
+	it('lists a donor whose first payment has not arrived, with nothing given', async () => {
+		const donor = await create(individual());
+		await commitment(donor.id, 'active');
 
 		const view = await listContacts(db, newestRecurring);
-		expect(view.contacts.map((c) => c.firstName)).toEqual(['Giving']);
-		// and the donor the view leaves out is still in the file, which is what makes this a
-		// second view of one list rather than a second list.
-		const all = await listContacts(db, newest);
-		expect(all.contacts.map((c) => c.firstName).sort()).toEqual(['Giving', 'Stopped']);
+		expect(view.contacts).toMatchObject([{ id: donor.id, gifts: 0, given: 0 }]);
 	});
 
-	it('leaves out a donor whose only commitment lapsed', async () => {
-		// the rail gave up on the card. `revives` in ../donations/collect.ts can put the row back
-		// to active on its own, and this view is what is true now rather than what may be.
-		const lapsed = await create(individual({ first_name: 'Lapsed' }));
-		await commitment(lapsed.id, 'lapsed');
-
-		expect((await listContacts(db, newestRecurring)).contacts).toEqual([]);
-	});
-
-	it('lists a donor holding several active commitments once', async () => {
-		const donor = await create(individual({ first_name: 'Twice' }));
+	it('lists a donor holding several commitments once, their gifts counted once', async () => {
+		const donor = await giver();
 		await commitment(donor.id, 'active');
 		await commitment(donor.id, 'active');
 
 		const view = await listContacts(db, newestRecurring);
-		expect(view.contacts.map((c) => c.id)).toEqual([donor.id]);
-		expect(view.total).toBe(1);
+		expect(view.contacts).toMatchObject([{ id: donor.id, gifts: 1, given: 1_000 }]);
 	});
 
-	it('counts the view rather than the file', async () => {
-		// the caption's figure is the view's, or it states one the rows cannot add up to.
-		const giving = await create(individual({ first_name: 'Giving' }));
-		await commitment(giving.id, 'active');
-		await create(individual({ first_name: 'One off' }));
-		await create(individual({ first_name: 'Never gave' }));
-
-		expect(await listContacts(db, newestRecurring)).toMatchObject({ total: 1 });
-		expect(await listContacts(db, newest)).toMatchObject({ total: 3 });
-	});
-
-	it('excludes an archived donor from the view even with a commitment still active', async () => {
-		const archived = await create(individual({ first_name: 'Gone' }));
+	it('leaves out an archived donor even with a commitment still active', async () => {
+		const archived = await giver(individual({ first_name: 'Gone' }));
 		await commitment(archived.id, 'active');
 		await archive(archived.id);
 
-		expect(await listContacts(db, newestRecurring)).toMatchObject({ total: 0 });
+		expect((await listContacts(db, newestRecurring)).contacts).toEqual([]);
 	});
 
 	it('sorts inside the view the way it sorts the file', async () => {
@@ -444,9 +462,9 @@ describe('the recurring view of the donor file', () => {
 		await commitment(zoe.id, 'active');
 
 		const up = await listContacts(db, { ...newestRecurring, sort: 'name', dir: 'asc' });
-		expect(up.contacts.map((c) => c.firstName)).toEqual(['Ada', 'Zoe']);
+		expect(up.contacts.map((c) => c.id)).toEqual([ada.id, zoe.id]);
 		const down = await listContacts(db, { ...newestRecurring, sort: 'name', dir: 'desc' });
-		expect(down.contacts.map((c) => c.firstName)).toEqual(['Zoe', 'Ada']);
+		expect(down.contacts.map((c) => c.id)).toEqual([zoe.id, ada.id]);
 	});
 });
 
@@ -461,42 +479,24 @@ describe('the giving figures on a donor row', () => {
 		expect(row).toMatchObject({ id: ada.id, gifts: 3, given: 3_900 });
 	});
 
-	it('counts nothing at all for a gift whose only attempt is pending', async () => {
-		// an authorization is not a collection. a pending inbound attempt is money the org has
-		// not received, and a donor credited with it is one the books disagree with — the same
-		// line `projectStatus` in ../donations/queries.ts draws, which is why a gift in that
-		// state reads `pending` on the gifts screen.
-		const ada = await create(individual());
-		await settled(await gift(ada.id), 'inbound', 'pending', 5_000);
-
-		const [row] = (await listContacts(db, newest)).contacts;
-		expect(row).toMatchObject({ gifts: 0, given: 0 });
-	});
-
 	it.each([
-		['failed', 'failed'],
-		['cancelled', 'cancelled']
-	] as const)('counts nothing for a gift whose attempt %s', async (_label, status) => {
-		// a card the rail refused moved no money, and a donor whose row counted the attempt would
-		// be thanked for a gift that never arrived.
-		const ada = await create(individual());
-		await settled(await gift(ada.id), 'inbound', status, 5_000);
-
-		const [row] = (await listContacts(db, newest)).contacts;
-		expect(row).toMatchObject({ gifts: 0, given: 0 });
-	});
-
-	it('still counts a gift refunded in full, and adds nothing for it', async () => {
-		// the two halves of the row answer different questions. the donor did give — the gift
-		// happened, and a file that forgot it is one nobody can reconcile against a statement —
-		// and the organisation kept none of it.
-		const ada = await create(individual());
+		['is pending', [['inbound', 'pending']]],
+		['failed', [['inbound', 'failed']]],
+		['was cancelled', [['inbound', 'cancelled']]],
+		[
+			'was refunded in full',
+			[
+				['inbound', 'succeeded'],
+				['refund', 'succeeded']
+			]
+		]
+	] as const)('counts nothing for a gift that %s', async (_label, attempts) => {
+		const ada = await giver();
 		const id = await gift(ada.id);
-		await settled(id, 'inbound', 'succeeded', 5_000);
-		await settled(id, 'refund', 'succeeded', 5_000);
+		for (const [direction, status] of attempts) await settled(id, direction, status, 5_000);
 
 		const [row] = (await listContacts(db, newest)).contacts;
-		expect(row).toMatchObject({ gifts: 1, given: 0 });
+		expect(row).toMatchObject({ gifts: 1, given: 1_000 });
 	});
 
 	it('takes a partial refund off what the gift collected', async () => {
@@ -519,15 +519,6 @@ describe('the giving figures on a donor row', () => {
 
 		const [row] = (await listContacts(db, newest)).contacts;
 		expect(row).toMatchObject({ gifts: 1, given: 5_000 });
-	});
-
-	it('states zeroes for a donor with no gift at all', async () => {
-		// the join is outer and the sums are coalesced. a donor entered by hand on the create
-		// screen has given nothing, and their row has to say so rather than come back blank.
-		const ada = await create(individual());
-
-		const [row] = (await listContacts(db, newest)).contacts;
-		expect(row).toMatchObject({ id: ada.id, gifts: 0, given: 0 });
 	});
 
 	it('counts each donor only their own gifts', async () => {
@@ -553,22 +544,22 @@ describe('the order the donor file is read in', () => {
 		const seeded = await seedContacts(CONTACT_LIST_LIMIT + 1);
 		const oldest = seeded[0]!;
 
-		// with nothing given, every row ties and the id tiebreak puts the oldest past the batch.
+		// with the same given, every row ties and the id tiebreak puts the oldest past the batch.
 		const before = await listContacts(db, newest);
 		expect(before.contacts.map((c) => c.id)).not.toContain(oldest.id);
 
 		await settled(await gift(oldest.id), 'inbound', 'succeeded', 100_000);
 
 		const after = await listContacts(db, newest);
-		expect(after.contacts[0]).toMatchObject({ id: oldest.id, given: 100_000 });
+		expect(after.contacts[0]).toMatchObject({ id: oldest.id, given: 101_000 });
 	});
 
 	it('sorts by name without regard to case', async () => {
 		// sqlite's default collation sorts every uppercase letter before every lowercase one, so
 		// without `collate nocase` this is two alphabetical lists stacked rather than one.
-		await create(individual({ first_name: 'zamora', last_name: 'Reyes' }));
-		await create(individual({ first_name: 'Ada', last_name: 'Okafor' }));
-		await create(individual({ first_name: 'ben', last_name: 'Mensah' }));
+		await giver(individual({ first_name: 'zamora', last_name: 'Reyes' }));
+		await giver(individual({ first_name: 'Ada', last_name: 'Okafor' }));
+		await giver(individual({ first_name: 'ben', last_name: 'Mensah' }));
 
 		const up = await listContacts(db, { ...newest, sort: 'name', dir: 'asc' });
 		expect(up.contacts.map((c) => c.displayName)).toEqual([
@@ -686,6 +677,16 @@ describe('readDonorSummary', () => {
 		expect(summary.points).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]);
 	});
 
+	it('dates a donor from the first gift they have standing, past one refunded in full', async () => {
+		const ada = await create(individual());
+		const refunded = await gift(ada.id);
+		await settled(refunded, 'inbound', 'succeeded', 5_000, Date.UTC(2026, 6, 10));
+		await settled(refunded, 'refund', 'succeeded', 5_000, Date.UTC(2026, 6, 12));
+		await settled(await gift(ada.id), 'inbound', 'succeeded', 5_000, Date.UTC(2026, 8, 2));
+
+		expect(await readDonorSummary(db, NOW)).toMatchObject({ total: 1, thisMonth: 1 });
+	});
+
 	it.each([
 		[
 			'has nothing but a pending attempt',
@@ -697,6 +698,14 @@ describe('readDonorSummary', () => {
 			'has nothing but a refund against them',
 			async (id: string) => {
 				await settled(await gift(id), 'refund', 'succeeded', 5_000, Date.UTC(2026, 8, 2));
+			}
+		],
+		[
+			'had their only gift refunded in full',
+			async (id: string) => {
+				const refunded = await gift(id);
+				await settled(refunded, 'inbound', 'succeeded', 5_000, Date.UTC(2026, 8, 2));
+				await settled(refunded, 'refund', 'succeeded', 5_000, Date.UTC(2026, 8, 3));
 			}
 		],
 		[
@@ -736,52 +745,25 @@ describe('readDonorSummary', () => {
 	});
 });
 
-describe('readDonorViewCounts', () => {
-	it('counts a donor with an active commitment in both figures', async () => {
-		const donor = await create(individual());
-		await commitment(donor.id, 'active');
-
-		expect(await readDonorViewCounts(db)).toEqual({ all: 1, recurring: 1 });
-	});
-
-	it.each(['cancelled', 'lapsed'] as const)(
-		'leaves a donor whose only commitment is %s out of the recurring figure',
-		async (status) => {
-			// the view answers who is giving on a schedule now. a stopped commitment and one the
-			// rail gave up on are both people who were, and a figure that held either is one an
-			// operator reads as a list of donors to thank this month.
-			const donor = await create(individual());
-			await commitment(donor.id, status);
-
-			expect(await readDonorViewCounts(db)).toEqual({ all: 1, recurring: 0 });
+describe('readSubscriberCount', () => {
+	it('counts every donor who ever subscribed once, whatever became of the plan', async () => {
+		for (const status of ['active', 'cancelled', 'lapsed'] as const) {
+			await commitment((await create(individual())).id, status);
 		}
-	);
+		const twice = await create(individual());
+		await commitment(twice.id, 'active');
+		await commitment(twice.id, 'cancelled');
+		await giver(individual({ first_name: 'One off' }));
 
-	it('counts a donor holding several active commitments once', async () => {
-		// the reason the predicate is an `EXISTS` and not a join: a join multiplies, and a figure
-		// over the nav that read 3 for one donor is one that can never match the rows beneath it.
-		const donor = await create(individual());
-		await commitment(donor.id, 'active');
-		await commitment(donor.id, 'active');
-		await commitment(donor.id, 'cancelled');
-
-		expect(await readDonorViewCounts(db)).toEqual({ all: 1, recurring: 1 });
+		expect(await readSubscriberCount(db)).toBe(4);
 	});
 
-	it('counts an archived donor in neither figure', async () => {
-		// the same `where` the list is under. counted but not listed is a nav whose count an
-		// operator checks against a table that does not hold it.
-		const archived = await create(individual({ first_name: 'Gone' }));
+	it('leaves out an archived donor', async () => {
+		const archived = await create(individual());
 		await commitment(archived.id, 'active');
 		await archive(archived.id);
 
-		expect(await readDonorViewCounts(db)).toEqual({ all: 0, recurring: 0 });
-	});
-
-	it('reads zeroes on a deployment holding no donors at all', async () => {
-		// `sum` over no rows is null rather than zero, and a nav labelled `Recurring donors (null)`
-		// is what an uncoalesced figure puts on a fresh deployment's first screen.
-		expect(await readDonorViewCounts(db)).toEqual({ all: 0, recurring: 0 });
+		expect(await readSubscriberCount(db)).toBe(0);
 	});
 });
 
@@ -885,7 +867,7 @@ describe('readContactSummaries', () => {
 });
 
 /**
- * `n` contacts, returned oldest first — i.e. in creation order, the reverse of what
+ * `n` contacts with one settled gift each, returned oldest first — i.e. in creation order, the reverse of what
  * `listContacts` returns. that is what lets the boundary tests name the row the cap drops
  * rather than only counting the ones it kept.
  *
@@ -920,6 +902,9 @@ async function seedContacts(n: number): Promise<Contact[]> {
 		// one `returning()` per statement, so this is one single-row array per row, in
 		// statement order.
 		rows.push(...inserted.flat());
+	}
+	for (const row of rows) {
+		await settled(await gift(row.id), 'inbound', 'succeeded', 1_000);
 	}
 	return rows;
 }

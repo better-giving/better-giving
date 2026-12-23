@@ -36,6 +36,11 @@ describe('formatInstant', () => {
 		);
 	});
 
+	it('writes the month first for a donor’s page', () => {
+		expect(formatInstant(LATE_NIGHT, 'Asia/Manila', 'us-day')).toBe('Oct 22, 2026');
+		expect(formatInstant('2026-10-02T00:00:00Z', 'UTC', 'us-day')).toBe('Oct 2, 2026');
+	});
+
 	it('writes a moment on the 24-hour clock with the zone’s offset from UTC', () => {
 		expect(formatInstant(LATE_NIGHT, 'Asia/Manila', 'moment')).toBe('22 Oct 2026, 00:23 UTC+8');
 		expect(formatInstant(LATE_NIGHT, 'America/New_York', 'moment')).toBe(

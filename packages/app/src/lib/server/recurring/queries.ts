@@ -14,12 +14,13 @@ import { type RecurringInterval, recurringPlan, type RecurringPlan } from '../db
 // object leaves this module in one named place, so a screen takes rows and never a query builder,
 // and every place the table is touched is in a file a reader can open.
 //
-// that place is `activeCommitment` in ../contacts/queries.ts, which the donor file's recurring view
-// and its two counts spend. it is the crossing that file's header names from the other end, and it
+// that place is `everSubscribed` in ../contacts/queries.ts, which the donor file's subscribers view
+// and its count spend. it is the crossing that file's header names from the other end, and it
 // is forced by the same thing every other crossing in this app is: the question is about donors
 // rather than about commitments, so the test has to be a predicate on a statement paging `contact`.
-// nothing about a commitment is read there — only whether one is active — and a read that wanted a
-// row belongs here.
+// nothing about a commitment is read there — only whether there ever was one — and a read that wanted a
+// row belongs here. the exception is ../contacts/donor-page.ts, which reads one donor's plans in the
+// same batch as their gifts.
 //
 // the donor's name and email come from ../contacts/queries.ts rather than from a join here, for
 // the reason `readContactNames` states one module over: a join written here would read `contact`
@@ -309,9 +310,8 @@ export async function stopRecurringPlan(db: Db, id: string, endedAt: Date): Prom
 /**
  * how many commitments this deployment is still collecting on.
  *
- * `status = 'active'` and nothing else, which is the reading `activeCommitment` in
- * ../contacts/queries.ts takes and for the same reason: `cancelled` and `lapsed` are both
- * commitments that are not collecting now, so a figure holding either answers "who ever set one
+ * `status = 'active'` and nothing else: `cancelled` and `lapsed` are both commitments that are not
+ * collecting now, so a figure holding either answers "who ever set one
  * up" rather than "what is coming". `ended_at` is deliberately not tested beside it —
  * `recurring_plan_ended_at_check` in ../db/schema.ts makes the status and the end one fact, so a
  * second condition would be the same condition written twice and able to disagree with the

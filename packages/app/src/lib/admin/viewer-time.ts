@@ -9,7 +9,7 @@
 export const VIEWER_ZONE_COOKIE = 'admin_zone';
 
 /** the ways an /admin screen writes an instant. */
-export type InstantStyle = 'iso-day' | 'day' | 'day-time' | 'moment';
+export type InstantStyle = 'iso-day' | 'day' | 'us-day' | 'day-time' | 'moment';
 
 /**
  * `raw`, when it is an IANA zone the runtime knows; null for anything else. `Intl` also takes an
@@ -56,10 +56,11 @@ export function canWriteIn(zone: string): boolean {
 }
 
 /**
- * `at` in `zone`: `iso-day` is 2026-10-22, `day` is 22 Oct 2026, `day-time` is 22 Oct 2026, 00:23
- * on the 24-hour clock, and `moment` is 22 Oct 2026, 00:23 UTC+8 — that clock and the zone's offset
- * from UTC at that instant. an instant that is not a date, or a zone the runtime does not know,
- * throws a RangeError rather than reading as some other day or as UTC.
+ * `at` in `zone`: `iso-day` is 2026-10-22, `day` is 22 Oct 2026, `us-day` is Oct 22, 2026,
+ * `day-time` is 22 Oct 2026, 00:23 on the 24-hour clock, and `moment` is 22 Oct 2026, 00:23 UTC+8 —
+ * that clock and the zone's offset from UTC at that instant. an instant that is not a date, or a
+ * zone the runtime does not know, throws a RangeError rather than reading as some other day or as
+ * UTC.
  */
 export function formatInstant(
 	at: Date | number | string,
@@ -89,6 +90,7 @@ export function formatInstant(
 	}
 	const monthName = MONTH.format(Date.UTC(year, month - 1, 1));
 	if (style === 'day') return `${day} ${monthName} ${year}`;
+	if (style === 'us-day') return `${monthName} ${day}, ${year}`;
 
 	const clock = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 	const dayTime = `${day} ${monthName} ${year}, ${clock}`;

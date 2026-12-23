@@ -19,8 +19,8 @@ export function loader({ context, url }: Route.LoaderArgs) {
 		'donors',
 		(text) => parseContactCursor(text, order.sort),
 		async (after) => {
-			const { contacts, total, next } = await listContacts(context.get(database), order, after);
-			return { rows: contacts.map(listedDonor), total, next };
+			const { contacts, next } = await listContacts(context.get(database), order, after);
+			return { rows: contacts.map(listedDonor), next };
 		}
 	);
 }

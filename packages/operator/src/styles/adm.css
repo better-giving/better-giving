@@ -665,17 +665,14 @@
 	   of the same surface it is drawn on.
 
 	   only the two ends of the run are labelled, in `.adm-series__months`. a number over every bar
-	   is the figure repeated twelve times, and the stated values a summary card sets beside the
+	   is the figure repeated twelve times, and the stated values a screen sets beside the
 	   shape are where a number is read.
 
 	   the label is `.adm-stated__label` and no name of this block's own: a series is a stated
 	   figure whose value is a shape, and a second class drawing the same label is a second place
 	   to change it. a column's height is its share of the tallest column in the run, so it is
 	   written at the call site — packages/operator/src/components/data/Series.jsx is the only
-	   thing that draws any of this.
-
-	   `.adm-summary` in the layout layer below is the card these stand in on an /admin screen, and
-	   neither rule needs the other. */
+	   thing that draws any of this. */
 	.adm-series {
 		display: grid;
 		gap: var(--admin-space-2);
@@ -5038,28 +5035,6 @@
 		padding-inline-start: var(--admin-space-7);
 	}
 
-	/* the figures a screen states over the list it is about, in one record card: two stated values
-	   and the series beside them. it is a modifier on `.adm-record` and is written down here rather
-	   than beside that card above, because all it does is rearrange what the card already draws —
-	   this layer is declared last, so it takes the card's gap without raising its specificity to
-	   say so.
-
-	   the step it takes instead of the card's is the step between blocks rather than between the
-	   rows of a list: a record card lists a head and the lines under it, and the three things here
-	   are three blocks standing side by side.
-
-	   one column at the floor and three from the middle breakpoint, stated in the query at the foot
-	   of this layer with the two other elements that turn there. two figures beside each other on a
-	   phone leaves neither room to be read, and a series beside them leaves it too narrow to have a
-	   shape at all.
-
-	   a screen writes `.adm-record` here and never mounts
-	   packages/operator/src/components/data/RecordCard.jsx: that part draws a head, and a summary
-	   is three blocks with nothing over them. */
-	.adm-summary {
-		gap: var(--admin-space-6);
-	}
-
 	/* ---------- the dashboard ------------------------------------------------------------
 
 	   the dashboard is two columns of registry cards (card-css's `ds-card`, list-row-css's rows,
@@ -5499,19 +5474,9 @@
 		}
 
 		/* the elements whose arrangement changes here rather than at the shell's width: a paired
-		   decision, a setting row and a summary card all stack at the floor
-		   and turn at this one. */
+		   decision and a setting row both stack at the floor and turn at this one. */
 		.adm-pair--side {
 			grid-template-columns: 1fr 1fr;
-		}
-
-		/* the two figures take the width their own values need and the series takes what is left,
-		   which is the track that has a shape to fill. the three stand on one top edge rather than
-		   stretching to the tallest: a figure pulled down to the height of the plot beside it reads
-		   as a block with a hole above it. */
-		.adm-summary {
-			grid-template-columns: auto auto minmax(0, 1fr);
-			align-items: start;
 		}
 
 		/* a pair of fields is one row of two columns here, so the only thing its row gutter can
@@ -5623,5 +5588,231 @@
 	/* the Members screen's own step between its heading and its list. */
 	.adm-members__screen {
 		gap: var(--admin-space-7);
+	}
+
+	/* a donor's page (packages/app/src/routes/_app.admin.donors.$id.tsx) and the donor list
+	   (_app.admin.donors._index.tsx). a section's name is set back to the label ink, with a hairline
+	   over every named section, the first included. */
+	.adm-donor__heading {
+		font-family: inherit;
+		font-size: var(--admin-body-size);
+		font-weight: var(--admin-label-weight-strong);
+		color: var(--admin-ink-muted);
+	}
+
+	/* `--admin-space-8` on both sides of the hairline under the email line, the column's gap counted. */
+	.adm-section:has(> .adm-donor__heading) {
+		margin-block-start: var(--admin-space-4);
+		padding-block: var(--admin-space-8) var(--admin-space-4);
+		border-block-start: var(--admin-rule);
+	}
+
+	.adm-section:has(> .adm-donor__heading) ~ .adm-tableframe {
+		margin-block-start: var(--admin-space-9);
+	}
+
+	/* the date takes its own width and no share of what the row has over, so Amount follows it. */
+	.adm-section:has(> .adm-donor__heading) ~ .adm-tableframe :is(th, td):first-child:not([colspan]) {
+		inline-size: var(--admin-border-width);
+		min-inline-size: 0;
+		white-space: nowrap;
+	}
+
+	/* a run of figures, each with its word on the figure's own baseline. */
+	.adm-donor__stats {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: var(--admin-space-2) var(--admin-space-8);
+	}
+
+	.adm-donor__stats--lead {
+		column-gap: var(--admin-space-11);
+	}
+
+	.adm-donor__stats--end {
+		justify-content: end;
+	}
+
+	.adm-donor__stat {
+		display: inline-flex;
+		align-items: baseline;
+		gap: var(--admin-space-4);
+		font-size: var(--admin-label-size);
+		color: var(--admin-ink-muted);
+	}
+
+	.adm-donor__figure {
+		font-size: var(--admin-value-size);
+		font-weight: var(--admin-value-weight);
+	}
+
+	.adm-donor__lead,
+	.adm-donor__figure {
+		color: var(--admin-ink);
+	}
+
+	/* the small line under a figure or a name. */
+	.adm-donor__note {
+		display: block;
+		font-size: var(--admin-caption-size);
+		/* type-ok: it stands in a row's name cell, which the table sets semibold. */
+		font-weight: var(--admin-weight-regular);
+		line-height: var(--admin-caption-lh);
+		color: var(--admin-ink-muted);
+	}
+
+	/* the file's rule is that no green is drawn (./tokens.css), so a rise takes the done ink. */
+	.adm-donor__note[data-tone='up'] {
+		color: var(--admin-tone-done-ink);
+	}
+
+	.adm-donor__note[data-tone='down'] {
+		color: var(--admin-tone-blocker-ink);
+	}
+
+	/* raw-length-ok: a plot's height is a shape; month-bars-css draws it taller. */
+	.adm-donor__months ol {
+		block-size: 8rem;
+	}
+
+	.adm-donor__plans {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--admin-space-4);
+	}
+
+	/* a stopped plan's link takes its ink from here: a quiet button inherits its color. */
+	.adm-donor__plan--ended {
+		color: var(--admin-ink-muted);
+	}
+
+	/* a chip's amount keeps the button's weight, and its interval steps back from it. */
+	.adm-donor__interval {
+		/* type-ok: it stands in a button, which button-css sets bold. */
+		font-weight: var(--admin-weight-regular);
+		color: var(--admin-ink-muted);
+	}
+
+	.adm-donor__date,
+	.adm-donor__repeat {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--admin-space-2);
+	}
+
+	.adm-donor__repeat {
+		font-size: var(--admin-caption-size);
+		line-height: var(--admin-caption-lh);
+		color: var(--admin-ink-muted);
+	}
+
+	.adm-donor__repeat > .adm-mark {
+		inline-size: var(--admin-space-5);
+		block-size: var(--admin-space-5);
+	}
+
+	.adm-donor__refunded {
+		color: var(--admin-tone-blocker-ink);
+		text-decoration: line-through;
+	}
+
+	.adm-donors .adm-stack {
+		gap: var(--admin-space-8);
+	}
+
+	/* tabs-css's `ds-tablist-stretch`, which the shared `TabList` has no prop for. */
+	.adm-donors [role='tablist'] {
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(0, 1fr);
+	}
+
+	.adm-donors [role='tab'] {
+		justify-content: safe center;
+		padding-inline: var(--admin-space-4);
+		text-align: center;
+		text-wrap: balance;
+		overflow-wrap: anywhere;
+	}
+
+	/* the shared table draws a figure column's sort mark ahead of its label; here it follows. */
+	.adm-donors a[data-align='end'] {
+		flex-direction: row-reverse;
+	}
+
+	/* three short columns fit a phone, so the table is as wide as its frame and nothing scrolls: a
+	   head wraps, and a name or an email wraps where table-css would hold it at 11rem. a span row
+	   (empty, Load more) pads itself. */
+	.adm-donors .adm-tableframe > table {
+		inline-size: 100%;
+	}
+
+	.adm-donors .adm-tableframe :is(th, td):not([colspan]) {
+		min-inline-size: 0;
+		padding: var(--admin-space-4);
+	}
+
+	.adm-donors .adm-tableframe thead th {
+		white-space: normal;
+	}
+
+	/* on a phone the figures keep to their own width and the name has the rest. */
+	.adm-donors .adm-tableframe :is(th, td):not(:first-child) {
+		inline-size: var(--admin-border-width);
+	}
+
+	@media (min-width: 44rem) {
+		.adm-donors .adm-tableframe :is(th, td):not(:first-child) {
+			inline-size: auto;
+		}
+	}
+
+	/* the two figures over the list: one column on a phone, abreast from the middle breakpoint. */
+	.adm-donors__cards {
+		display: grid;
+		gap: var(--admin-space-6);
+	}
+
+	@media (min-width: 44rem) {
+		.adm-donors__cards {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+
+	.adm-donors__card {
+		display: flex;
+		justify-content: space-between;
+		gap: var(--admin-space-6);
+	}
+
+	.adm-donors__trend {
+		gap: var(--admin-space-4);
+	}
+
+	.adm-donors__label,
+	.adm-donors__total {
+		font-weight: var(--admin-label-weight);
+	}
+
+	/* raw-length-ok: a plot's box is a shape; sparkline-css draws it as wide as its container. */
+	.adm-donors__line {
+		flex: 0 1 10rem;
+		min-inline-size: 0;
+		block-size: 4rem;
+	}
+
+	/* underlined only under a pointer or the keyboard, as `.adm-record__title a` is. */
+	.adm-donors__name {
+		font-weight: var(--admin-label-weight);
+		color: var(--admin-ink);
+		text-decoration-line: none;
+	}
+
+	.adm-donors__name:hover,
+	.adm-donors__name.is-hover,
+	.adm-donors__name:focus-visible,
+	.adm-donors__name.is-focus {
+		text-decoration-line: underline;
 	}
 }

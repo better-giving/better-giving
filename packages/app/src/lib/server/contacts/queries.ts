@@ -5,8 +5,8 @@ import {
 	desc,
 	eq,
 	exists,
-	getTableColumns,
 	gt,
+	isNotNull,
 	isNull,
 	lt,
 	or,
@@ -31,39 +31,32 @@ import {
 	type Payment
 } from '../db/schema';
 import type { ContactSort, ContactView, SortDir } from '../../contacts/sorts';
+import { FORM_CURRENCY } from '../../forms/amounts';
 import type { ParsedContact } from './contact-input';
+import { standingGifts } from './settled-gifts';
 
 // every read of `contact` and the insert that makes one, so the two non-obvious query shapes below
 // have one place to be stated rather than being re-derived at each call site. a change to a
 // contact once made is ./changes.ts's, beside the event it owes.
 //
-// `donation` and `payment` are named here too, in `listContacts`, `readDonorSummary` and
-// `findPaymentDonor` and nowhere else — the places either table is read outside
-// ../donations/queries.ts, whose header claims otherwise for every other read and points here for
-// these. `findPaymentDonor` is here because ../accounting/ reads it, and that directory may import
-// nothing under ../donations/ (../accounting/no-donations-imports.spec.ts). `recurring_plan` is
-// crossed too, in `activeCommitment` below and the two reads that spend it, and
-// ../recurring/queries.ts names it from the other end.
+// `donation` and `payment` are named here too, in `countDonorsWithin` and `findPaymentDonor`, and
+// through ./settled-gifts.ts in the reads that state what a donor has given. those are the places
+// either table is read outside ../donations/queries.ts, whose header claims otherwise for every other
+// read and points here for these. `findPaymentDonor` is here because ../accounting/ reads it, and that
+// directory may import nothing under ../donations/ (../accounting/no-donations-imports.spec.ts).
+// `recurring_plan` is crossed too, in `everSubscribed` below and the two reads that spend it, and
+// ../recurring/queries.ts names it from the other end. ./donor-page.ts reads all three as well, for
+// one donor, so its page is one batch.
 //
-// in `listContacts` and `readDonorSummary` the crossing is forced by the question being about
-// donors rather than about gifts.
-// `listContacts` orders the donor file by how much a donor has given, across the whole file rather
-// than across a batch, so the aggregate and the `order by` that reads it have to be one statement —
-// and that statement's driving table is `contact`. splitting it is a read of every contact in the
-// file followed by a read of every gift in the books, sorted in the Worker, which is the shape the
-// `LIMIT` exists to prevent. `readDonorSummary` counts contacts by the month their money first
-// moved, which is one grouping over the same three tables: `donation` is what joins a settlement
-// to the person who made it, and whether that person is counted at all turns on
-// `contact.archived_at`. the recurring one is forced the same way: which donors the file's second
-// view holds is a fact about `recurring_plan`, and it has to be a predicate on the statement that
-// reads `contact` a batch at a time — reading every commitment and intersecting in the Worker is the
-// shape the `LIMIT` exists to prevent, and it would count a file whose size the read no longer knows.
+// the crossing is forced by the question being about donors rather than about gifts. `listContacts`
+// orders the donor file by how much a donor has given, across the whole file rather than across a
+// batch, so the aggregate and the `order by` that reads it have to be one statement; splitting it is
+// a read of every contact followed by a read of every gift, sorted in the Worker, which is the shape
+// the `LIMIT` exists to prevent. which contacts are in the file is forced the same way.
 //
-// **`listContacts` and `readDonorSummary` are under the rule `projectStatus` in
-// ../donations/queries.ts states** — `findPaymentDonor` reads no status — and that file's
-// header pins the agreement from the other end: a succeeded inbound attempt is what collects and
-// every other attempt counts for nothing. the summary spends only that half of it — a count of
-// donors is not money, so a refund takes nothing off one.
+// **`listContacts`, `readDonorSummary` and `readDonorGiving` are under ./settled-gifts.ts's rule**:
+// a gift counts once its money arrived, until all of it is refunded.
+//
 // ---------------------------------------------------------------------------
 // execute, or return statements — the rule for every write added below.
 //
@@ -100,7 +93,7 @@ import type { ParsedContact } from './contact-input';
  * how many donors `listContacts` hands over at a time. the list is the whole donor file, and a fork
  * that has taken three thousand gifts would otherwise serialize three thousand rows into the page.
  */
-export const CONTACT_LIST_LIMIT = 100;
+export const CONTACT_LIST_LIMIT = 20;
 
 /**
  * which donors to read, and in what order.
@@ -111,10 +104,7 @@ export const CONTACT_LIST_LIMIT = 100;
 export type ContactOrder = {
 	sort: ContactSort;
 	dir: SortDir;
-	/**
-	 * which donors are in the file at all. both figures of a `ContactBatch` are this view's: a total
-	 * taken over the whole file would count a view it is not the size of.
-	 */
+	/** which donors are in the file at all. */
 	view: ContactView;
 };
 
@@ -134,71 +124,26 @@ export function parseContactCursor(text: string, sort: ContactSort): ContactCurs
 }
 
 /**
- * whether this contact holds a commitment that is still being collected — the whole of what puts a
- * donor in the recurring view.
+ * whether this contact ever signed up to give on a schedule, whatever became of the plan: the whole of
+ * what puts a contact in the subscribers view.
  *
- * `status = 'active'` and nothing else. `cancelled` and `lapsed` are both commitments that are not
- * collecting now, and a view built to answer "who is giving on a schedule" that held either would
- * be answering "who ever set one up". the `ended_at` column is deliberately not tested beside it:
- * `recurring_plan_ended_at_check` in ../db/schema.ts makes the status and the end one fact, so a
- * second condition would be the same condition written twice and able to disagree with the
- * constraint that enforces it.
- *
- * an `EXISTS` rather than a join, and that is the correctness of the thing rather than a
- * preference: a donor holding three active commitments joins to three rows, which lists them three
- * times and counts them three times.
- * it correlates on `contact.id`, so every caller has to be a statement whose driving table is
- * `contact`.
+ * an `EXISTS` rather than a join: a contact with three plans joins to three rows, which would list and
+ * count them three times. it correlates on `contact.id`, so every caller has to be a statement whose
+ * driving table is `contact`.
  */
-function activeCommitment(db: Db) {
+function everSubscribed(db: Db) {
 	return exists(
-		db
-			.select({ one: sql`1` })
-			.from(recurringPlan)
-			.where(and(eq(recurringPlan.contactId, contact.id), eq(recurringPlan.status, 'active')))
+		db.select({ one: sql`1` }).from(recurringPlan).where(eq(recurringPlan.contactId, contact.id))
 	);
 }
 
-/**
- * every unarchived contact: `readDonorViewCounts`'s `all`, without its recurring figure.
- *
- * the dashboard states this count and does not draw the recurring one. calling
- * `readDonorViewCounts` for it would read `recurring_plan`, and a failure of that table is the
- * commitments figure, guarded on its own in routes/_app.admin._index.tsx. the `where` is the
- * same predicate as that function's `all`.
- */
-export async function readUnarchivedContactCount(db: Db): Promise<number> {
-	const [row] = await db.select({ all: count() }).from(contact).where(isNull(contact.archivedAt));
-	return row?.all ?? 0;
-}
-
-/**
- * how many donors each view of the file holds.
- *
- * both figures in one statement, over one `where`: the two views are two readings of the same
- * unarchived file, and two reads could answer from either side of a write that arrived between
- * them — a nav whose figures do not add up is one an operator counts against the rows in front of
- * them.
- *
- * `all` is every unarchived contact, which is exactly `ContactBatch.total` in the all view;
- * `recurring` is exactly that total in the recurring one. that is the property the specs assert,
- * and it is what lets the nav state both counts on both views without a second read per view.
- *
- * archived contacts are counted in neither, on the same terms as the list: a figure over a file
- * that counted people staff have decided not to see is a figure that never matches the rows.
- */
-export async function readDonorViewCounts(db: Db): Promise<{ all: number; recurring: number }> {
-	// `sum` over no rows is null rather than zero, so a deployment with no donors would read
-	// `recurring: null` and put that word in the nav.
+/** how many contacts the subscribers view holds. */
+export async function readSubscriberCount(db: Db): Promise<number> {
 	const [row] = await db
-		.select({
-			all: count(),
-			recurring: sql<number>`coalesce(sum(case when ${activeCommitment(db)} then 1 else 0 end), 0)`
-		})
+		.select({ total: count() })
 		.from(contact)
-		.where(isNull(contact.archivedAt));
-
-	return { all: row?.all ?? 0, recurring: row?.recurring ?? 0 };
+		.where(and(isNull(contact.archivedAt), everSubscribed(db)));
+	return row?.total ?? 0;
 }
 
 /**
@@ -208,108 +153,68 @@ export async function readDonorViewCounts(db: Db): Promise<{ all: number; recurr
  * them and none may, for the reason ../ledger/posting.ts states about every other total in this
  * app: a stored figure is one that can disagree with the rows it was taken from.
  */
-export type ContactListRow = Contact & {
-	/** gifts with at least one succeeded inbound attempt. a gift nothing settled counts zero. */
+export type ContactListRow = Pick<Contact, 'id' | 'displayName' | 'primaryEmail'> & {
+	/** the gifts standing (./settled-gifts.ts). */
 	gifts: number;
-	/** minor units: what those gifts collected, less what succeeded refunds took back. */
+	/** minor units of the site's currency: what those gifts collected, less what refunds took back. */
 	given: number;
 };
 
 /** one batch of the donor file: at most `CONTACT_LIST_LIMIT` donors. */
 export type ContactBatch = {
 	contacts: ContactListRow[];
-	/**
-	 * every unarchived contact this view holds, not only the ones in this batch — what the screen
-	 * counts against. in the recurring view it is that view's own size and not the file's.
-	 */
-	total: number;
 	/** the cursor past them, which `parseContactCursor` reads back: null where they end the file. */
 	next: string | null;
 };
 
 /**
- * what each donor has given, as `listContacts` states it beside their name: `settled`, one row per
- * gift that has been settled at all, to be joined on `contact.id`; and over its rows grouped by
- * contact, `gifts` and `given`. `listContacts` argues the rule.
+ * what each donor has given, as `listContacts` states it beside their name: `standing`, one row per
+ * gift that counts, to be joined on `contact.id`; and over its rows grouped by contact, `gifts` and
+ * `given`.
  */
 function givingFigures(db: Db) {
-	// one row per gift that has been settled at all: what it collected, and what came back. the
-	// join is inner, so a gift with no attempt on it never reaches the outer grouping — it has
-	// collected nothing, which is the same answer the `> 0` test below gives it.
-	const settled = db
-		.select({
-			contactId: donation.contactId,
-			collected:
-				sql<number>`sum(case when ${payment.direction} = 'inbound' and ${payment.status} = 'succeeded' then ${payment.amountMinor} else 0 end)`.as(
-					'collected'
-				),
-			refunded:
-				sql<number>`sum(case when ${payment.direction} = 'refund' and ${payment.status} = 'succeeded' then ${payment.amountMinor} else 0 end)`.as(
-					'refunded'
-				)
-		})
-		.from(donation)
-		.innerJoin(payment, eq(payment.donationId, donation.id))
-		.groupBy(donation.id, donation.contactId)
-		.as('settled');
+	const standing = standingGifts(db);
+	const gifts = count(standing.contactId);
+	// `coalesce` because the join is outer, and `sum` over no rows is null. one currency, as the donor's
+	// own page totals them: a sum over two is no amount of either.
+	const given = sql<number>`coalesce(sum(case when ${standing.currency} = ${FORM_CURRENCY} then ${standing.kept} end), 0)`;
 
-	// `coalesce` because the join is outer: a donor with no settled gift matches no row, and
-	// `sum` over no rows is null rather than zero. the screen states exact figures, and a donor
-	// whose gifts column read `—` would be one a reader cannot tell from a donor nobody counted.
-	const gifts = sql<number>`coalesce(sum(case when ${settled.collected} > 0 then 1 else 0 end), 0)`;
-	const given = sql<number>`coalesce(sum(case when ${settled.collected} > 0 then ${settled.collected} - ${settled.refunded} else 0 end), 0)`;
-
-	return { settled, gifts, given };
+	return { standing, gifts, given };
 }
 
 /**
  * the batch of the donor file after `after`, or from the first, ordered by name or by what each
  * donor has given.
  *
- * **the aggregates follow `projectStatus` in ../donations/queries.ts exactly, and have to.** a
- * succeeded inbound attempt is what collects; a succeeded refund takes back; every other attempt
- * counts for nothing, because it is money the org either never received or still holds. so a gift
- * whose only attempt is `pending` is not a gift this donor has given, and a gift refunded in full
- * is still a gift they gave and adds nothing to the figure. two readings of the same rows that
- * disagreed would be one screen contradicting the next.
- *
- * the subtraction is against what the inbound attempts collected rather than `donation.total_minor`,
- * for the reason stated there: the collected figure is the one a refund can reach.
- *
  * one statement, and the grouping is two deep because the test is per gift and the figure is per
- * donor: the inner group asks each gift what it collected and what came back, and the outer one
- * counts the gifts that collected anything and adds what they kept. the cursor is a `HAVING` for the
- * same reason the order is: the figure it compares is that outer group's.
+ * donor: `standingGifts` asks each gift what it collected and what came back, and the outer group
+ * counts and adds the ones that count. the cursor is a `HAVING` for the same reason the order is: the
+ * figure it compares is that outer group's.
  *
  * `id` breaks every tie, on every sort, and it is not decoration. names collide, and so do
- * figures — a hundred donors who have given nothing all tie on `given` — so without it a cursor
+ * figures — a hundred donors who each gave $25 all tie on `given` — so without it a cursor
  * inside a tie names no place in it. `id` is a uuidv7 minted app-side, so it is unique and its order
  * is creation order: the tiebreak is total, and descending it puts the newer of two tied donors
  * first.
  *
- * archived contacts are neither listed nor counted: the column is a soft delete precisely because
+ * archived contacts are not listed: the column is a soft delete precisely because
  * a donor with financial history is never removed, so a file that showed them would be a file of
  * people staff have already decided not to see.
  *
- * `order.view` narrows that same `where` and nothing else — the sort, the tiebreak, the figures on
- * each row and the cursor all work exactly as they do over the whole file, because the view is
- * which donors are in it rather than a different question about them. `activeCommitment` above is
- * the whole of the narrowing and argues why it is an `EXISTS`.
+ * `order.view` says who is in the file and changes nothing else: in `all`, everyone with a gift
+ * standing; in `recurring`, everyone who ever subscribed, whose first payment may not have arrived.
  */
 export async function listContacts(
 	db: Db,
 	order: ContactOrder,
 	after: ContactCursor | null = null
 ): Promise<ContactBatch> {
-	// one `where` behind both statements, so the count and the rows can never be answers about
-	// different sets of donors — which is what a caption counting the file while the plane shows a
-	// view of it would be.
-	const inView =
-		order.view === 'recurring'
-			? and(isNull(contact.archivedAt), activeCommitment(db))
-			: isNull(contact.archivedAt);
+	const { gifts, given, standing } = givingFigures(db);
 
-	const { gifts, given, settled } = givingFigures(db);
+	const inView = and(
+		isNull(contact.archivedAt),
+		order.view === 'recurring' ? everSubscribed(db) : isNotNull(standing.contactId)
+	);
 
 	// `collate nocase` so the file reads as a list of names rather than as two lists, capitals
 	// then lowercase — sqlite's default `BINARY` sorts every uppercase letter before every
@@ -322,34 +227,37 @@ export async function listContacts(
 				: given;
 	const [direction, beyond] = order.dir === 'asc' ? [asc, gt] : [desc, lt];
 
-	const [rows, [counted]] = await Promise.all([
-		db
-			.select({ ...getTableColumns(contact), gifts, given })
-			.from(contact)
-			.leftJoin(settled, eq(settled.contactId, contact.id))
-			.where(inView)
-			.groupBy(contact.id)
-			.having(
-				after === null
-					? undefined
-					: or(beyond(key, after[0]), and(eq(key, after[0]), lt(contact.id, after[1])))
-			)
-			.orderBy(direction(key), desc(contact.id))
-			.limit(CONTACT_LIST_LIMIT + 1),
-		db.select({ total: count() }).from(contact).where(inView)
-	]);
+	const rows = await db
+		.select({
+			id: contact.id,
+			displayName: contact.displayName,
+			primaryEmail: contact.primaryEmail,
+			gifts,
+			given
+		})
+		.from(contact)
+		.leftJoin(standing, eq(standing.contactId, contact.id))
+		.where(inView)
+		.groupBy(contact.id)
+		.having(
+			after === null
+				? undefined
+				: or(beyond(key, after[0]), and(eq(key, after[0]), lt(contact.id, after[1])))
+		)
+		.orderBy(direction(key), desc(contact.id))
+		.limit(CONTACT_LIST_LIMIT + 1);
 
 	const { batch, next } = cutBatch(rows, CONTACT_LIST_LIMIT, (last) =>
 		cursorText([order.sort === 'name' ? last.displayName : last[order.sort], last.id])
 	);
-	return { contacts: batch, total: counted?.total ?? 0, next };
+	return { contacts: batch, next };
 }
 
 /** what one donor has given, as the donor file states it: `ContactListRow`'s two figures. */
 export type DonorGiving = Pick<ContactListRow, 'gifts' | 'given'>;
 
 /**
- * what each of `ids` has given, by id, on `listContacts`'s rule. an id with nothing settled is
+ * what each of `ids` has given, by id, on `listContacts`'s rule. an id with no gift standing is
  * answered with zeros, and one naming no contact has no entry. the ids are bound as one JSON value
  * (`inPage` in ../db/id-set.ts), so the read binds one value however many ids a page holds.
  */
@@ -358,11 +266,11 @@ export async function readDonorGiving(
 	ids: readonly string[]
 ): Promise<Map<string, DonorGiving>> {
 	if (ids.length === 0) return new Map();
-	const { gifts, given, settled } = givingFigures(db);
+	const { gifts, given, standing } = givingFigures(db);
 	const rows = await db
 		.select({ id: contact.id, gifts, given })
 		.from(contact)
-		.leftJoin(settled, eq(settled.contactId, contact.id))
+		.leftJoin(standing, eq(standing.contactId, contact.id))
 		.where(inPage(contact.id, [...new Set(ids)]))
 		.groupBy(contact.id);
 	return new Map(rows.map(({ id, ...giving }) => [id, giving]));
@@ -404,39 +312,22 @@ export async function countDonorsWithin(
 }
 
 /**
- * the figures the donor screen states over the list: how many donors there are, how many arrived
- * this month, and how many arrived in each of the last twelve.
+ * the figures the donor screen states over the list: how many donors there are, how many are new this
+ * month, and how many were in each of the last twelve.
  *
- * every figure counts donors with at least one settled gift, `total` over the whole history rather
- * than over the run — ../months.ts is the shape and the run it is cut into, shared with every other
- * monthly figure this app states.
+ * `total` is over the whole history rather than over the run — ../months.ts is the shape and the run
+ * it is cut into, shared with every other monthly figure this app states.
  */
 export type DonorSummary = MonthlyRun;
 
 /**
- * the three figures over the donor list, in one statement.
+ * the figures over the donor list, in one statement, counting exactly the donors `listContacts` lists
+ * in its `all` view.
  *
- * **who counts is not who the list shows, and the two disagreeing is the design.** a row in the
- * file is a contact; a donor here is a contact whose gifts have actually settled, which is the
- * same test `listContacts` applies to the `gifts` column beside each name — a succeeded inbound
- * attempt, the rule `projectStatus` in ../donations/queries.ts states for every other read of
- * these two tables. a contact somebody typed into the create form is on the list and is nobody's
- * donor until money moves.
- *
- * a refund takes nothing off these counts, and that is the same answer the row gives: the figures
- * beside a name subtract what came back because they are money, and a count of donors is not.
- * somebody who gave and was refunded in full still gave.
- *
- * **when a donor is new is the month their first settled gift's `occurred_at` falls in**, which is
+ * **a donor is new in the month their first standing gift's `occurred_at` falls in**, which is
  * business time — when the money moved (../db/schema.ts, on that column). never `contact.created_at`:
- * a row written by an import, or by the create form months before the gift, would put a donor in a
- * month they gave nothing in. never `donation.received_at` either, which is the gift's time rather
- * than the settlement's.
- *
- * the grouping is two deep for that reason: the inner select asks each contact when their money
- * first moved, and the outer one counts contacts by the month that instant falls in. `%Y-%m` over
- * `occurred_at / 1000` with `unixepoch` reads the column as the UTC ms it is stored as and buckets
- * it by UTC calendar month, which is the encoding every time column in this app carries.
+ * a row written by an import months before the gift would put a donor in a month they gave nothing in.
+ * never `donation.received_at` either, which is the gift's time rather than the settlement's.
  *
  * it comes back as one row per month there has ever been a first gift in, not twelve — the total
  * is every donor rather than the ones inside the run, and a screen that summed the twelve would
@@ -444,30 +335,18 @@ export type DonorSummary = MonthlyRun;
  *
  * `now` is a parameter rather than a `Date.now()` inside, so a caller states which month is the
  * current one and a spec can pin a boundary to the millisecond.
- *
- * archived contacts count nowhere, on the same terms as the list: a donor staff have decided not
- * to see is not one a figure above that list should still be counting.
  */
 export async function readDonorSummary(db: Db, now: Date): Promise<DonorSummary> {
-	// when each donor's money first moved. the joins are inner and the `where` is the settled test,
-	// so a contact whose gifts have all failed, or are all still pending, matches no row here and
-	// is counted nowhere below.
+	const standing = standingGifts(db);
 	const arrived = db
 		.select({
-			contactId: donation.contactId,
-			firstAt: sql<number>`min(${payment.occurredAt})`.as('first_at')
+			contactId: standing.contactId,
+			firstAt: sql<number>`min(${standing.firstAt})`.as('arrived_at')
 		})
-		.from(payment)
-		.innerJoin(donation, eq(donation.id, payment.donationId))
-		.innerJoin(contact, eq(contact.id, donation.contactId))
-		.where(
-			and(
-				eq(payment.direction, 'inbound'),
-				eq(payment.status, 'succeeded'),
-				isNull(contact.archivedAt)
-			)
-		)
-		.groupBy(donation.contactId)
+		.from(standing)
+		.innerJoin(contact, eq(contact.id, standing.contactId))
+		.where(isNull(contact.archivedAt))
+		.groupBy(standing.contactId)
 		.as('arrived');
 
 	const month = sql<string>`strftime('%Y-%m', ${arrived.firstAt} / 1000, 'unixepoch')`;

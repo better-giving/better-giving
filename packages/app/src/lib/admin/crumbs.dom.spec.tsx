@@ -12,6 +12,7 @@ import * as giftsModule from '../../routes/_app.admin.donations._index';
 import { handle as exportHandle } from '../../routes/_app.admin.donations.export';
 import { handle as messagesHandle } from '../../routes/_app.admin.donations.messages';
 import { handle as newGiftHandle } from '../../routes/_app.admin.donations.new';
+import { handle as donorHandle } from '../../routes/_app.admin.donors.$id';
 import * as donorsModule from '../../routes/_app.admin.donors._index';
 import { handle as formHandle } from '../../routes/_app.admin.forms.$id';
 import * as formsModule from '../../routes/_app.admin.forms._index';
@@ -186,6 +187,17 @@ const NESTED: readonly (readonly [string, Screen & { section: string }, string])
 			section: '/admin/donations'
 		},
 		'Gifts'
+	],
+	[
+		'a donor',
+		{
+			path: '/admin/donors/:id',
+			at: '/admin/donors/1',
+			handle: donorHandle,
+			loaderData: { donorName: 'Ada Okafor' },
+			section: '/admin/donors'
+		},
+		'Donors'
 	],
 	[
 		'a recurring gift',

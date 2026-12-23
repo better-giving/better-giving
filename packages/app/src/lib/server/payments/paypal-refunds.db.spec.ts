@@ -297,13 +297,13 @@ function refundDelivery(
 	);
 }
 
-/** the gift as the dashboard reads it, and what the donor is counted as having given. */
+/** the gift as the dashboard reads it, and the donor's given: a donor off the list has given 0. */
 async function asAdminReads(donationId: string) {
 	const { donations } = await listDonations(db);
 	const { contacts } = await listContacts(db, { sort: 'given', dir: 'desc', view: 'all' });
 	return {
 		status: donations.find((d) => d.id === donationId)?.status,
-		given: contacts[0]?.given
+		given: contacts[0]?.given ?? 0
 	};
 }
 

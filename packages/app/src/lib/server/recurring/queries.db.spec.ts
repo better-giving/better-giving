@@ -372,9 +372,7 @@ describe('stopRecurringPlan', () => {
 describe('readActiveRecurringCount', () => {
 	it('counts the commitments still collecting and no others', async () => {
 		// `active` and nothing else. a cancelled or lapsed commitment is one that is not collecting
-		// now, so a dashboard counting either would state a figure for money that is not coming —
-		// which is the same reading the donor file's recurring view takes (../contacts/queries.ts,
-		// at `activeCommitment`).
+		// now, so a dashboard counting either would state a figure for money that is not coming.
 		await plan({ status: 'active' });
 		await plan({ status: 'active' });
 		await plan({ status: 'cancelled' });

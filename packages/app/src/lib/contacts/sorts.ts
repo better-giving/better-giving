@@ -17,7 +17,7 @@ export const CONTACT_SORTS = ['name', 'gifts', 'given'] as const;
 export type ContactSort = (typeof CONTACT_SORTS)[number];
 
 /**
- * which donors the file is read as — the whole of it, or the ones giving on a schedule.
+ * which donors the file is read as — everyone with a gift standing, or everyone who ever subscribed.
  *
  * here for the reason `CONTACT_SORTS` is: `listContacts` in `$lib/server/contacts/queries.ts`
  * filters on it and `readContactOrder` beside it reads `?view=` against it, and those are the two
