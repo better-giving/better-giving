@@ -104,10 +104,9 @@ function Described({
 	const id = useId();
 	return (
 		<>
-			{/* a button whose press opens its tip and does nothing else, as the registry's own glyph and
-			    bar buttons are (list-row-css, month-bars-css): a tap is the only way a touch screen
-			    has to the words, keyboard focus opens them too, and a screen reader hears them
-			    described. */}
+			{/* a button whose press opens its tip and does nothing else ("A control that only informs" in
+			    packages/operator/src/registry/styles/tooltip-css.usage.md): a tap is the only way a
+			    touch screen has to the words. */}
 			<button
 				type="button"
 				aria-describedby={named ? undefined : id}

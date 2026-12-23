@@ -456,17 +456,14 @@ describe('the dashboard with a problem flagged', () => {
 
 describe('the dashboard’s tips', () => {
 	it('opens each figure’s tip from the keyboard and by a press: the figure is a button its tip belongs to', async () => {
-		const root = await dashboard(data());
+		// a small base reads the change as `was`, a form of its own; the donor count keeps the plain one.
+		const root = await dashboard(data({ monthToDate: { ...data().monthToDate, tinyBase: true } }));
 
 		const tipped = [...root.querySelectorAll('[aria-describedby], [data-ds-tip]')];
 		expect(tipped.length).toBeGreaterThan(8);
 		for (const el of tipped) {
-			// a control the script opens a tip for on focus: a button, or the tick bar's own progressbar.
-			expect(
-				el.tagName === 'BUTTON' || el.getAttribute('tabindex') === '0',
-				`${el.outerHTML.slice(0, 80)} is not focusable`
-			).toBe(true);
-			if (el.tagName === 'BUTTON') expect(el.getAttribute('data-ds-tip-press')).toBe('open');
+			expect(el.tagName, `${el.outerHTML.slice(0, 80)} is not a button`).toBe('BUTTON');
+			expect(el.getAttribute('data-ds-tip-press')).toBe('open');
 			const id = el.getAttribute('aria-describedby') ?? el.getAttribute('data-ds-tip');
 			expect(root.querySelector(`.ds-tip[id="${id}"]`), `no tip for ${id}`).not.toBe(null);
 		}

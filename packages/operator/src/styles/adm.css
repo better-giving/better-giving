@@ -5289,9 +5289,11 @@
 		min-inline-size: 0;
 	}
 
-	/* a figure or a word a tip belongs to is a button so a keyboard reaches it, and it draws as the
-	   text it holds: no box, no fill, and the focus ring the sheet gives every focusable thing. */
+	/* a figure or a word a tip belongs to is a button so a press and a keyboard reach it, and it draws
+	   as the text it holds: no box, no fill, and the focus ring the sheet gives every focusable thing.
+	   its tap area is a press's, past what it draws. */
 	.adm-dash__tipped {
+		position: relative;
 		display: inline-flex;
 		align-items: center;
 		padding: 0;
@@ -5304,6 +5306,12 @@
 		color: inherit;
 		text-align: inherit;
 		cursor: default;
+	}
+
+	.adm-dash__tipped::after {
+		content: '';
+		position: absolute;
+		inset: min(0px, calc((100% - var(--ds-hit-target)) / 2));
 	}
 
 	/* the head of a card: what it is on the leading side, and what is true of it on the other. */
