@@ -156,7 +156,7 @@ describe('readForms', () => {
 		expect((await readForms(db)).map((f) => f.id)).toEqual([PRIMARY_FORM_ID]);
 	});
 
-	it('selects the four columns this page needs and no others', async () => {
+	it('selects the four columns its readers need and no others', async () => {
 		// pinned on the query, not on the route's projection. `form` carries three JSON columns
 		// and `copy` has no decode — so a `select()` of the whole row hands `suggested_amounts`
 		// and `copy` out as raw JSON strings, which is exactly what ./form-json.ts says never
@@ -508,8 +508,7 @@ describe('readFormSites', () => {
 	});
 
 	it('takes in a campaign’s own form, which copies the donation page’s sites', async () => {
-		// `readForms` leaves a page's form out by default; a campaign's form loads on those sites
-		// too (../pages/campaign.ts), so they stay suggested on every form and registered for wallets.
+		// a campaign's form loads on those sites too (../pages/campaign.ts), so they stay suggested on every form and registered for wallets.
 		const campaignForm = await insertSecondForm();
 		await storeRawOrigins(PRIMARY_FORM_ID, '["https://acme.org"]');
 		await storeRawOrigins(campaignForm, '["https://coats.acme.org"]');

@@ -230,6 +230,18 @@ describe('the table', () => {
 		]);
 		expect(cells(appeal)).toEqual(['Winter Appeal', 'Inactive', '—', '$0', '0', 'Dec 1, 2026', '']);
 		expect(general?.querySelector('th a')?.getAttribute('href')).toBe('/admin/forms/frm_general');
+		// both figures line up on their digits, under heads that do the same.
+		for (const row of root.querySelectorAll('tr')) {
+			expect([...row.children].map((cell) => cell.classList.contains('ds-num'))).toEqual([
+				false,
+				false,
+				false,
+				true,
+				true,
+				false,
+				false
+			]);
+		}
 	});
 
 	it.each([

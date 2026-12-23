@@ -65,7 +65,7 @@ export { mintFormId };
  * a form as everything outside this module sees it.
  *
  * one of the three JSON columns is decoded and the other two are not selected, and the list is
- * narrow because a list page is: `suggested_amounts` and the bounds are read on the screen that
+ * narrow because its readers are: `suggested_amounts` and the bounds are read on the screen that
  * edits one form, which is what `FormRecord` (./form-input.ts) is for. how often a gift may repeat
  * is not here and is no column: `offeredCadences` in ./offered-cadences.ts decides it, and a form
  * that gives something back is cut to one-time (./published-config.ts). selecting the whole row
@@ -113,12 +113,13 @@ function ownedByNoPage(db: Db) {
 }
 
 /**
- * every form, oldest first.
+ * every form a gift can name, oldest first: a page's own row is one of them. `listForms` below is
+ * the Forms screen's read, which leaves that row out.
  *
  * a list and never a lookup, and that holds from both ends: a fresh deployment has no forms at
  * all — `migrations/` seeds the chart of accounts and nothing else — while a deployment that
- * has been used has as many as staff have made. either way an id in app code would be a
- * guess, so this returns every row and the page renders what it gets.
+ * has been used has as many as staff have made. either way an id in app code would be
+ * a guess.
  *
  * `created_at` then `id`, and the tiebreak is not decoration: the column is Unix ms, so two
  * forms minted in one request tie on it, and an unordered list is one that reshuffles between
@@ -127,27 +128,17 @@ function ownedByNoPage(db: Db) {
  *
  * archived forms are excluded, the same way `../contacts/queries.ts` excludes archived
  * contacts and for a stronger reason: forms archive rather than delete (see FORM_STATUSES in
- * ../../forms/statuses.ts), so an archived row still has an id and a snippet — and listing it would
- * hand an operator something to paste into a site plus a live box that writes an allowlist for
- * a form staff have already retired. a page's own row is left out too (`ownedByNoPage` above),
- * unless `pageRows` is `include`: the Forms screen cannot edit that row, and `/connector/v1`
- * `forms.list` and `readFormSites` below answer for every form a gift can name, the donation
- * page's and a campaign's included.
+ * ../../forms/statuses.ts), so an archived row still has an id, a snippet and its
+ * sites — and a caller handed one would offer a form staff have already retired, or keep its sites
+ * registered.
  */
-export async function readForms(
-	db: Db,
-	pageRows: 'omit' | 'include' = 'omit'
-): Promise<FormListRow[]> {
+export async function readForms(db: Db): Promise<FormListRow[]> {
 	const rows = await db
 		.select(FORM_COLUMNS)
 		.from(form)
-		.where(
-			pageRows === 'include'
-				? isNull(form.archivedAt)
-				: and(isNull(form.archivedAt), ownedByNoPage(db))
-		)
-		// `created_at` orders the list without being selected — it is a fact about the rows, not
-		// one this page renders.
+		.where(isNull(form.archivedAt))
+		// `created_at` orders the list without being selected: no reader of it asks when a form was
+		// made.
 		.orderBy(asc(form.createdAt), asc(form.id));
 	return rows.map((row) => ({
 		...row,
@@ -165,8 +156,9 @@ export type FormOnList = Pick<Form, 'id' | 'name' | 'status' | 'programMode' | '
 };
 
 /**
- * the forms `readForms` answers by default, newest first and `FORM_LIST_LIMIT` at a time, past
- * `after` where one is given and at `statuses` alone where any are named.
+ * the forms that are not archived and that no page owns (`ownedByNoPage` above), newest first and
+ * `FORM_LIST_LIMIT` at a time, past `after` where one is given and at `statuses` alone where any are
+ * named.
  */
 export async function listForms(
 	db: Db,
@@ -201,9 +193,9 @@ export async function listForms(
 }
 
 /**
- * what every form is called, by id — archived forms and a page's own included, unlike `readForms`
- * above: this answers what a gift's money came through, and a form archived since its gifts still
- * took them. every row and no filter, on the table-size note `readForms` cites.
+ * what every form is called, by id — archived forms included, unlike `readForms` above: this
+ * answers what a gift's money came through, and a form archived since its gifts still took them.
+ * every row and no filter, on the table-size note `readForms` cites.
  */
 export async function readFormNames(db: Db): Promise<Map<string, string>> {
 	const rows = await db.select({ id: form.id, name: form.name }).from(form);
@@ -219,7 +211,7 @@ export async function readFormNames(db: Db): Promise<Map<string, string>> {
  * any more drops out of both. the deployment's own address is the caller's to put first.
  */
 export async function readFormSites(db: Db): Promise<string[]> {
-	const forms = await readForms(db, 'include');
+	const forms = await readForms(db);
 	const sites = new Set(forms.flatMap((row) => row.allowedOrigins));
 	return [...sites].sort();
 }
@@ -235,7 +227,7 @@ type SiteUse = { site: string; forms: string[] };
  * sites stay out of its suggestions.
  */
 export async function readSiteUses(db: Db, except?: string): Promise<SiteUse[]> {
-	const forms = await readForms(db, 'include');
+	const forms = await readForms(db);
 	const uses = new Map<string, string[]>();
 	for (const row of forms) {
 		if (row.id === except) continue;

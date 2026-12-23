@@ -29,7 +29,6 @@ import {
 	useAdminForm,
 	whichForm
 } from '$lib/admin/use-admin-form';
-import { useTips } from '$lib/admin/use-tips';
 import { LocalTime } from '$lib/admin/viewer-time.react';
 import { defineForm, type RejectionStatus, WHICH_FORM } from '$lib/forms/definition';
 import { ORIGINS_FORM_ID } from '$lib/forms/fields';
@@ -113,7 +112,7 @@ const COLUMNS = [
 	{ key: 'form', label: 'Form' },
 	{ key: 'status', label: 'Status' },
 	{ key: 'program', label: 'Program' },
-	{ key: 'raised', label: 'Raised' },
+	{ key: 'raised', label: 'Raised', kind: 'money' },
 	{ key: 'donations', label: 'Donations', kind: 'count' },
 	{ key: 'created', label: 'Created' },
 	{
@@ -330,7 +329,6 @@ export default function DonationForms({ loaderData, actionData }: Route.Componen
 		read: batchesFrom(MORE, under)
 	});
 	const filtering = useTableFilters(filters);
-	useTips();
 	const disableRefusal = refusalOf(FORM_DISABLE, actionData) ?? undisabled?.refusal;
 
 	// a form just disabled leaves the active list and keeps its place on the whole one.
