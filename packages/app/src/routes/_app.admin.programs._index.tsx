@@ -38,7 +38,7 @@ const SCREEN = href('/admin/programs');
 /** where Create program posts: stated, so a press beside an open question carries none of it. */
 const CREATE_ACTION = `${SCREEN}?index`;
 
-/** the dialog asking whether to delete the program whose id it carries. */
+/** the address's param naming, by id, the program the delete dialog asks about. */
 const DELETE_PARAM = 'delete';
 
 const CREATE_FORM_ID = 'program-create';
