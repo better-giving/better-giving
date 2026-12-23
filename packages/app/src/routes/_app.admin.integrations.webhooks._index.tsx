@@ -34,9 +34,7 @@ import type { Route } from './+types/_app.admin.integrations.webhooks._index';
 /** the screen's name, in its heading and in the document title. */
 const SCREEN_TITLE = 'Webhooks';
 
-const NOT_HERE =
-	'No page at /admin/integrations/webhooks for a member’s session. Webhook destinations are added ' +
-	'and changed from the deployer’s session: sign in with `ADMIN_PASSWORD` at /login.';
+const NOT_HERE = 'Only whoever set up this site can open Webhooks.';
 
 export const handle = {
 	crumbs: ({ pathname }) => [

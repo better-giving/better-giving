@@ -59,11 +59,7 @@ import type { Route } from './+types/_app.admin.payments';
 
 const SCREEN_TITLE = 'Payments';
 
-const SCREEN = '/admin/payments';
-
-const NOT_HERE =
-	`No page at ${SCREEN} for a member’s session. Where each payment processor stands is the ` +
-	'deployer’s: sign in with `ADMIN_PASSWORD` at /login.';
+const NOT_HERE = 'Only whoever set up this site can open Payments.';
 
 /** the two presses, as the literals a body names itself with. */
 const RECURRING_FORM_ID = 'payments-recurring';

@@ -12,9 +12,7 @@ import type { Route } from './+types/_app.admin.integrations.webhooks.$id_.deliv
 // beneath ./_app.tsx, so the session gate is that layout's, and the deployer's alone, as the page
 // is. an id no destination answers to has no deliveries, so it is answered an empty last batch.
 
-const NOT_HERE =
-	'No deliveries at /admin/integrations/webhooks/:id/deliveries for a member’s session. Webhook ' +
-	'destinations are read from the deployer’s session: sign in with `ADMIN_PASSWORD` at /login.';
+const NOT_HERE = 'Only whoever set up this site can open Webhooks.';
 
 export function loader({ context, params, url }: Route.LoaderArgs) {
 	if (context.get(staff).id !== STAFF_USER_ID) notFound(NOT_HERE);

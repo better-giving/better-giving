@@ -180,7 +180,6 @@ it('draws a thrown error that is no response as the deployment failing', async (
 	expect(code(root)).toBe('500');
 	expect(root.querySelector('h1')?.textContent).toBe('Something went wrong');
 	expect(root.textContent).not.toContain('the database is not answering');
-	expect(root.textContent).toContain('Something went wrong on our end. Please try again.');
 	expect([...root.querySelectorAll('a, button')].map((way) => way.textContent)).toEqual([
 		'Try again'
 	]);
@@ -199,6 +198,15 @@ it('says nothing more is known when another refusal carries no sentence', async 
 
 	expect(root.querySelector('h1')?.textContent).toBe('This request was refused');
 	expect(root.textContent).toContain('Nothing more is known about why. Go back and try again.');
+});
+
+it('names the log and the command that reads it when a failure carries no sentence', async () => {
+	const root = await boundaryOver(new Error('the database is not answering'));
+
+	expect(root.querySelector('[role="alert"]')?.textContent).toContain(
+		'Please try again. The app’s log has the cause:'
+	);
+	expect(root.querySelector('code')?.textContent).toBe('docker compose logs app');
 });
 
 /** the tab names the failure the panel draws. */

@@ -419,7 +419,7 @@ function report(outcome: ProvisionOutcome): ProvisionRun {
 		ok: true,
 		lines: [
 			`Set up ${outcome.organisation}.`,
-			`Created: the organisation's details; a donation form (${outcome.formId}) allowed on ${outcome.origins.join(' and ')}; an invitation for ${outcome.invitation.email}; one connector key.`,
+			`Created: the organization's details; a donation form (${outcome.formId}) allowed on ${outcome.origins.join(' and ')}; an invitation for ${outcome.invitation.email}; one connector key.`,
 			'Left alone: payments, mail and Turnstile keys, which are set in .env.',
 			`Invitation link (shown once, good until ${outcome.invitation.expiresAt.toISOString()}): ${outcome.invitation.link}`,
 			`Connector key (shown once, keep it): ${outcome.connectorKey}`

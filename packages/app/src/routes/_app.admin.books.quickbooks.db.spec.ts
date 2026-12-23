@@ -597,6 +597,7 @@ describe('a member’s press', () => {
 		const answered = await press(form, boxes, member);
 
 		expect(answered.status).toBe(404);
+		expect(await answered.json()).toBe('Only whoever set up this site can manage QuickBooks.');
 		const kept = await readQuickbooksConnection(db);
 		expect(kept?.startAt).toEqual(CONNECTED_FROM);
 		expect(kept?.accounts.income).toBeNull();

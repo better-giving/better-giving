@@ -3,6 +3,7 @@ import { PageState } from '@better-giving/operator/components/shell/PageState';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { isRouteErrorResponse, Link, useRevalidator } from 'react-router';
+import { LOGS_SAY_WHY } from '$lib/deployment-logs';
 
 // what a failed answer draws in place of its page, inside the operator shell
 // (../routes/_app.tsx) or on its own (../root.tsx): page-state-css's 404 and 500, and for any other
@@ -49,7 +50,7 @@ function wordsFor(status: number, donor: boolean): ErrorWords {
 	if (isRefusal(status)) return REFUSED;
 	return {
 		title: 'Something went wrong',
-		body: 'Something went wrong on our end. Please try again.'
+		body: `Please try again. ${LOGS_SAY_WHY}`
 	};
 }
 
