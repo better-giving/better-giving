@@ -217,15 +217,14 @@ const CORRECTION_FIELD_RULES = {
 	 * the id this correction is posted under, minted by the page and carried in a hidden box.
 	 *
 	 * it is a box rather than a value the action mints, and that is the whole of what stops one
-	 * correction being posted twice. a press reuses the id the last press was sent under only when
-	 * every box holds exactly what that press submitted; any other press takes the fresh id the
-	 * page holds (`postingId` in `src/routes/_app.admin.books.tsx`). so a double press, a retry after
-	 * a write whose outcome could not be read, and an edit undone back to what was sent all present
-	 * the same `(source_type, source_id)` pair, which `entry_group_source_idx` refuses at the
-	 * database — the only place it can be refused, because a check-then-insert cannot be made atomic
-	 * inside a `batch()` (`$lib/server/ledger/posting.ts`). a correction that differs in any box is a
-	 * different correction and a fresh id, and the action compares what the books hold under a
-	 * refused id with what was submitted, so a mismatch is never answered as already posted.
+	 * correction being posted twice. the window keeps one id until the books have answered for it
+	 * (`Held` in `src/routes/_app.admin.books.tsx`), so a double press and a retry after a write
+	 * whose outcome could not be read, its boxes changed or not, all present the same
+	 * `(source_type, source_id)` pair, which `entry_group_source_idx` refuses at the database — the
+	 * only place it can be refused, because a check-then-insert cannot be made atomic inside a
+	 * `batch()` (`$lib/server/ledger/posting.ts`). the action compares what the books hold under a
+	 * refused id with what was submitted, so a mismatch is never answered as already posted: it is
+	 * refused with a fresh id.
 	 *
 	 * an id off the wire is not trusted to be one this page minted; it is trusted to be a uuid. what
 	 * a hostile value could do is post a correction under an id of its choosing, which is a

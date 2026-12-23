@@ -2,6 +2,7 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub } from 'react-router';
 import { expect, it, onTestFinished } from 'vitest';
+import { withToasts } from '$lib/admin/toasts.testing';
 import type { QuickbooksScreen } from '$lib/server/accounting/quickbooks-screen';
 import Books from './_app.admin.books';
 
@@ -79,7 +80,7 @@ function mount(tree: ReactNode): HTMLElement {
 	const root = document.createElement('div');
 	document.body.appendChild(root);
 	const mounted = createRoot(root);
-	act(() => mounted.render(tree));
+	act(() => mounted.render(withToasts(tree)));
 	onTestFinished(() => {
 		act(() => mounted.unmount());
 		root.remove();
@@ -343,7 +344,7 @@ const SEND_PAST = {
 	title: 'Send past gifts?',
 	press: 'Send gifts',
 	rank: 'exit',
-	lines: ['Gifts · 2', 'Company · Riverbank Trust']
+	lines: ['Gifts: 2', 'Company: Riverbank Trust']
 };
 
 it('previews a move earlier, asks before sending past gifts, and moves once answered', async () => {
@@ -358,7 +359,7 @@ it('previews a move earlier, asks before sending past gifts, and moves once answ
 
 	const dialog = root.querySelector('dialog');
 	expect(dialog?.textContent).toContain('Send past gifts?');
-	expect(dialog?.textContent).toContain('Gifts · 2');
+	expect(dialog?.textContent).toContain('Gifts: 2');
 	expect(posted.map((body) => body.get('__form_id__'))).toEqual(['quickbooks-start-date-preview']);
 
 	await press(button(dialog as HTMLElement, 'Send gifts'));
