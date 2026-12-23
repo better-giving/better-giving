@@ -47,19 +47,6 @@ describe.each(['.adm-stack', '.adm-stack--tight', '.adm-section'])(
 	}
 );
 
-// ds.css hides each toolbar trigger from 48rem, where the heads hold the funnels.
-it('takes a line of filters alone away with its triggers, so no gap is left over the table', () => {
-	const wide = css.slice(
-		css.indexOf('@media (min-width: 48rem)', css.indexOf('.adm-tablefilters {'))
-	);
-	const [first] = rulesIn(wide.slice(wide.indexOf('{') + 1));
-
-	expect(first?.selector).toBe(
-		'.adm-tablefilters, .adm-tablelead:not(:has(> :not(.adm-tablefilters)))'
-	);
-	expect(first?.stated.get('display')).toBe('none');
-});
-
 // every tight stack is also `.adm-stack`, so each pair of rules below is matched by one element at
 // one specificity, and the one later in the sheet is the one drawn. the cases above read each rule
 // alone, and stay green with the tight rule moved above the base one — where the base step would

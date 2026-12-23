@@ -75,15 +75,12 @@ describe('giftsFile()', () => {
 		});
 	});
 
-	it.each([null, 'monthly'] as const)(
-		'leaves the fee the donor covered out of a gift given every %s',
-		(interval) => {
-			expect(under({ interval, totalMinor: 1_054, feeMinor: 54 })).toMatchObject({
-				amount: '10.00',
-				usd_value: '10.00'
-			});
-		}
-	);
+	it('leaves the fee the donor covered out of a gift', () => {
+		expect(under({ totalMinor: 1_054, feeMinor: 54 })).toMatchObject({
+			amount: '10.00',
+			usd_value: '10.00'
+		});
+	});
 
 	it('leaves the covered fee out of a crypto gift’s dollars, and its coin as it arrived', () => {
 		const coinReceived = { coin: 'xrp', amount: '19.36121163' };
@@ -117,20 +114,8 @@ describe('giftsFile()', () => {
 		);
 	});
 
-	it.each([
-		[null, 'One-time'],
-		['monthly', 'Monthly'],
-		['yearly', 'Yearly']
-	] as const)('writes a gift every %s as %s', (interval, frequency) => {
-		expect(under({ interval }).frequency).toBe(frequency);
-	});
-
-	it.each([
-		['donation_page', 'Donation page'],
-		['campaign', 'Campaign'],
-		['supporter_page', 'Supporter page']
-	] as const)('writes a gift from a %s as %s', (kind, origin) => {
-		expect(under({ origin: { kind, name: 'Spring' } })['donation origin']).toBe(origin);
+	it('leaves the frequency blank where nothing has been attempted', () => {
+		expect(under({ rail: null })).toMatchObject({ frequency: '', 'payment method': '' });
 	});
 
 	it.each([

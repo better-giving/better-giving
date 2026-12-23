@@ -1391,6 +1391,20 @@ describe('a table filtered from its column heads', () => {
 		expect(root.querySelectorAll('.adm-tablefilters > button').length).toBe(2);
 	});
 
+	it('stands nothing but the triggers over a filtered table whose caption is hidden', () => {
+		const root = render(DataTable, {
+			caption: '1 gift.',
+			captionHidden: true,
+			columns: FILTERED_COLUMNS,
+			rows: FILTERED_ROWS,
+			filtering: filtering({ chips: [] })
+		});
+
+		expect(
+			[...(root.querySelector('.adm-tablelead')?.children ?? [])].map((child) => child.className)
+		).toEqual(['adm-tablefilters']);
+	});
+
 	it('keeps its header, triggers and chips when nothing matches, with the one span row', () => {
 		// table-css's rule 7: a filtered table never swaps to a state card, so the filters that
 		// emptied it stay in reach.

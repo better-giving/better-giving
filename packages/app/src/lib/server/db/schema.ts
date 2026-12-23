@@ -1192,7 +1192,7 @@ export const donation = sqliteTable(
 			.references(() => contact.id),
 		totalMinor: integer('total_minor').notNull(),
 		currency: text('currency').notNull(),
-		/** processor fee, expensed gross so the gift is recorded at face value. */
+		/** the part of `total_minor` the donor added to cover the processing fee; 0 where they didn't. */
 		feeMinor: integer('fee_minor').notNull().default(0),
 		taxMinor: integer('tax_minor').notNull().default(0),
 		/**

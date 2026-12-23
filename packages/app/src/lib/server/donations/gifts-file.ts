@@ -1,18 +1,18 @@
-import { FREQUENCY_LABELS, TRIBUTE_KIND_LABELS } from '@better-giving/form/v1';
+import { TRIBUTE_KIND_LABELS } from '@better-giving/form/v1';
 import { DONATION_STATUS_LABELS } from '../../donations/statuses';
 import { FORM_CURRENCY, majorText } from '../../forms/amounts';
 import { MATCH_STATUS_LABELS } from '../../matching/status';
 import { cell, freeText, ROW_SEPARATOR } from '../ledger/journal-file';
 import { giftMinor } from './gift-amount';
-import { originOf } from './listed';
+import { frequencyOf, originOf } from './listed';
 import type { DonationListRow } from './queries';
 import { isDatedByDay, RAIL_LABELS } from './rails';
 
 /** words a person typed, which a spreadsheet must not run as a formula. */
 const typed = (text: string | null) => (text === null ? null : freeText(text));
 
-// the gifts list as a file: what the list on /admin/donations states of each gift, in its words, a
-// value to a column.
+// the gifts list as a file: a value to a column, in the words the list on /admin/donations uses. it
+// leaves out a page's own name, the employer a match names and a grant's tracking id.
 const COLUMNS: readonly {
 	readonly heading: string;
 	readonly read: (gift: DonationListRow) => string | null;
@@ -33,7 +33,7 @@ const COLUMNS: readonly {
 	},
 	{ heading: 'program', read: (d) => typed(d.programName) },
 	{ heading: 'payment method', read: (d) => (d.rail === null ? null : RAIL_LABELS[d.rail.method]) },
-	{ heading: 'frequency', read: (d) => FREQUENCY_LABELS[d.interval ?? 'one_time'] },
+	{ heading: 'frequency', read: frequencyOf },
 	{ heading: 'donation origin', read: (d) => typed(originOf(d)?.label ?? null) },
 	{ heading: 'form id', read: (d) => d.formId },
 	{ heading: 'form tag', read: (d) => typed(d.formName) },

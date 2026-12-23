@@ -25,6 +25,17 @@ export function originOf({ origin, source }: Pick<DonationListRow, 'origin' | 's
 }
 
 /**
+ * how often a gift is given, or `null` where nothing here says. `recordAuthorizedGift` (./record.ts)
+ * writes a repeating gift with no `payment` row and no plan, and both arrive when its first charge
+ * settles, so until then only the processor holds how often. every other gift has an attempt from
+ * the start, and one with no plan is one-time.
+ */
+export function frequencyOf({ interval, rail }: Pick<DonationListRow, 'interval' | 'rail'>) {
+	if (interval === null && rail === null) return null;
+	return FREQUENCY_LABELS[interval ?? 'one_time'];
+}
+
+/**
  * a batch of gifts as the list at /admin/donations is handed it, by the screen's loader and by Load
  * more alike.
  *
@@ -65,7 +76,7 @@ export async function listedGifts(
 						figure: d.coinReceived.amount,
 						quoted: formatMinor(giftMinor(d), d.currency)
 					}),
-			frequency: FREQUENCY_LABELS[d.interval ?? 'one_time']
+			frequency: frequencyOf(d)
 		},
 		// money arriving in hand and a received pledge are stored as the day typed, at that day's
 		// UTC midnight (`recordGiftInHand` in `$lib/server/donations/record-in-hand.ts`, `receivePledge`

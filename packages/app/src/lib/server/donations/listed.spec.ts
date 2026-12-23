@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { originOf } from './listed';
+import { frequencyOf, originOf } from './listed';
 
-// the words the gifts list says a gift's origin in, written out rather than read off the
+// the words the gifts list says a gift's origin and frequency in, written out rather than read off the
 // module. the batch itself is covered by ../../../routes/_app.admin.donations._index.db.spec.ts.
 
 describe('originOf()', () => {
@@ -23,5 +23,19 @@ describe('originOf()', () => {
 			name: null
 		});
 		expect(originOf({ origin: null, source: null })).toBe(null);
+	});
+});
+
+describe('frequencyOf()', () => {
+	const card = { method: 'card', provider: 'stripe' } as const;
+
+	it.each([
+		['given once', null, card, 'One-time'],
+		['charged every month', 'monthly', card, 'Monthly'],
+		['charged every year', 'yearly', card, 'Yearly'],
+		// a repeating gift whose first charge has not settled has neither a plan nor an attempt.
+		['nothing has been attempted on', null, null, null]
+	] as const)('says how often a gift %s is given', (_, interval, rail, said) => {
+		expect(frequencyOf({ interval, rail })).toBe(said);
 	});
 });

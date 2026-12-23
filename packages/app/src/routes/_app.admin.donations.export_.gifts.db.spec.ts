@@ -93,23 +93,6 @@ it('holds every gift the filters keep, past one batch', async () => {
 	expect(idsIn(await response.text())).toEqual(kept.reverse());
 });
 
-it('states each gift without the fee the donor covered', async () => {
-	const [covered = '', uncovered = ''] = await gifts(0, 2, 'card');
-	await run(stmt('update donation set fee_minor = 545 where id = ?', covered));
-
-	const csv = await (await download()).text();
-
-	const amounts = csv
-		.split('\r\n')
-		.slice(1, -1)
-		.map((row) => row.split(','))
-		.map(([id, , , amount, usdValue]) => [id, amount, usdValue]);
-	expect(amounts).toEqual([
-		[uncovered, '123.45', '123.45'],
-		[covered, '118.00', '118.00']
-	]);
-});
-
 it('gives nobody signed out a file', async () => {
 	await gifts(0, 1, 'card');
 

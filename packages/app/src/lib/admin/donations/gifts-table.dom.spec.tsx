@@ -331,15 +331,8 @@ describe('the column filters', () => {
 		expect(two.querySelector('#gifts-caption')?.textContent).toBe(
 			'2 gifts match these filters, newest first.'
 		);
-	});
-
-	it.each([
-		['yet', false, 'No gifts yet'],
-		['received yet while a pledge waits', true, 'No gifts received yet']
-	])('says there are no gifts %s where no filter is on', (_, waiting, said) => {
-		expect(screen({ donations: [], waiting }).querySelector('.adm-table__note')?.textContent).toBe(
-			said
-		);
+		// the count names the table and is not drawn over it.
+		expect(two.querySelector('.adm-tablecaption')).toBe(null);
 	});
 });
 

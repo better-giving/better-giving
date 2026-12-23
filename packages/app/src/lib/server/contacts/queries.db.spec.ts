@@ -271,6 +271,18 @@ describe('listContacts', () => {
 		expect((await readDonorGiving(db, [ada.id])).get(ada.id)).toEqual({ gifts: 2, given: 3_054 });
 	});
 
+	it('leaves only the kept share of a covered fee out of a gift refunded in part', async () => {
+		const ada = await create(individual());
+		const id = await gift(ada.id, 10_300);
+		await run(stmt('update donation set fee_minor = 300 where id = ?', id));
+		await settled(id, 'inbound', 'succeeded', 10_300);
+		await settled(id, 'refund', 'succeeded', 4_994);
+
+		// 5,306 was kept, and 154.54 of the covered 300 with it.
+		expect((await listContacts(db, newest)).contacts).toMatchObject([{ gifts: 1, given: 5_151 }]);
+		expect((await readDonorGiving(db, [ada.id])).get(ada.id)).toEqual({ gifts: 1, given: 5_306 });
+	});
+
 	it('breaks a tie by id, newest first', async () => {
 		// every donor here has given the same, so every one of them ties on the default sort — and
 		// a tie the sort does not settle is a batch that comes back in a different order on the

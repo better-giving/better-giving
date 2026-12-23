@@ -434,6 +434,15 @@ describe('/admin/donations load', () => {
 		expect((await runLoad()).donations[0]?.noteStanding).toBe('private');
 	});
 
+	it('hands over the donor’s name and email address', async () => {
+		await run(stmt("update contact set primary_email = 'ada@example.org' where id = ?", donorId));
+		await gift();
+		expect((await runLoad()).donations[0]).toMatchObject({
+			donorName: 'Ada Okafor',
+			donorEmail: 'ada@example.org'
+		});
+	});
+
 	it('publishes nothing the page does not render', async () => {
 		// a column reaches a browser by being selected. the projection is what stops the next one
 		// added to `donation` from doing so by default.
@@ -520,7 +529,7 @@ describe('/admin/donations load', () => {
 	});
 
 	it('states a card gift in its own currency, given once, and what staff typed as its origin', async () => {
-		await gift();
+		await attempt(await gift());
 		const [row] = (await runLoad()).donations;
 		expect(row?.amount).toEqual({
 			currency: 'USD',
@@ -529,6 +538,12 @@ describe('/admin/donations load', () => {
 			frequency: 'One-time'
 		});
 		expect(row?.origin).toEqual({ label: 'Annual appeal', name: null });
+	});
+
+	it('says no frequency on a repeating gift until its first charge settles', async () => {
+		// `recordAuthorizedGift` writes one with no plan and no payment, which is this row.
+		await gift();
+		expect((await runLoad()).donations[0]?.amount.frequency).toBe(null);
 	});
 
 	it('states a gift without the fee the donor covered, given once or every month', async () => {
@@ -540,6 +555,9 @@ describe('/admin/donations load', () => {
 			recurringId: plan
 		});
 		const uncovered = await gift({ id: '019fb300-0000-7000-8000-000000000004' });
+		for (const [n, id] of [once, monthly, uncovered].entries()) {
+			await attempt(id, { id: `019fb300-0000-7000-8000-00000000001${n}` });
+		}
 
 		const { donations } = await runLoad();
 

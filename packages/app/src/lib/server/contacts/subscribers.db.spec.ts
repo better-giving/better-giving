@@ -163,6 +163,15 @@ describe('a donor’s figures', () => {
 		expect((await read()).totals.billedMonth).toBe(2_500);
 	});
 
+	it('bill only the kept share of a covered fee on a payment refunded in part', async () => {
+		const ada = await donor('Ada Okafor');
+		const covered = await plan(ada, { amountMinor: 10_300 });
+		await paid(ada, covered, 10_300, { cover: 300, refund: 4_994 });
+
+		// 5,306 was kept, and 154.54 of the covered 300 with it.
+		expect((await read()).totals.billedMonth).toBe(5_151);
+	});
+
 	it('hold a yearly plan’s whole amount in the month it charges, and nothing in a year it does not', async () => {
 		const ada = await donor('Ada Okafor');
 		for (const [amountMinor, nextChargeAt] of [
