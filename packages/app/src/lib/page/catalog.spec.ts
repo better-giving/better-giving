@@ -240,6 +240,29 @@ describe('what a page carries beside its content', () => {
 		expect(parsePage('donation_page', input)).toEqual({ ok: true, page: input });
 	});
 
+	it.each([
+		['mission', 'Clean water.', 'a campaign has no mission; only the Home page does'],
+		['vision', 'No one thirsty.', 'a campaign has no vision; only the Home page does'],
+		['bannerImageId', IMAGE, 'a campaign has no wide banner; only the Home page does']
+	])('holds a %s on the Donation page and refuses it on a campaign', (key, value, message) => {
+		const input = page({ [key]: value });
+		expect(parsePage('donation_page', input)).toEqual({ ok: true, page: input });
+		expect(parsePage('campaign', input)).toEqual({ ok: false, path: [key], message });
+	});
+
+	it.each(['mission', 'vision'])('refuses a blank %s, and one over 2000 characters', (key) => {
+		expect(parsePage('donation_page', page({ [key]: ' \n ' }))).toMatchObject({
+			ok: false,
+			path: [key]
+		});
+		expect(parsePage('donation_page', page({ [key]: 'x'.repeat(2000) })).ok).toBe(true);
+		expect(parsePage('donation_page', page({ [key]: 'x'.repeat(2001) }))).toEqual({
+			ok: false,
+			path: [key],
+			message: `a ${key} holds at most 2000 characters`
+		});
+	});
+
 	it('refuses a share message over its length', () => {
 		const shareMessage = 'x'.repeat(SHARE_MESSAGE_MAX + 1);
 		expect(parsePage('campaign', page({ shareMessage }))).toEqual({

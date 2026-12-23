@@ -88,8 +88,8 @@ export type OrgProfileFieldErrors = Partial<
  *
  * `deductibilityStatement` is not here and no screen posts one: `org_profile`'s column is a fork's
  * to write and ./deductibility.ts is what reads it, so a profile save leaves it exactly as it
- * found it (`saveOrgProfile` in ./queries.ts), and neither are `logoImageId` and `bannerImageId`,
- * which have writes of their own there. the fields are otherwise `org_profile`'s writable columns
+ * found it (`saveOrgProfile` in ./queries.ts), and neither is `logoImageId`, which has writes of its
+ * own there. the fields are otherwise `org_profile`'s writable columns
  * and no more — `id` is the singleton literal ./queries.ts writes, and `created_at`/`updated_at`
  * belong to the column defaults.
  *
@@ -132,8 +132,6 @@ type BaseOrgProfile = {
 	readonly region: string | null;
 	readonly postalCode: string | null;
 	readonly country: string;
-	readonly mission: string | null;
-	readonly vision: string | null;
 	/** lowercase `#rrggbb`. */
 	readonly brandColour: string | null;
 	/** at most one per platform, in the order typed. */
@@ -197,8 +195,6 @@ const CLEAN_FIELDS = z.object({
 	region: cleanText,
 	postal_code: cleanText,
 	country: cleanText,
-	mission: cleanText,
-	vision: cleanText,
 	brand_colour: cleanText
 });
 
@@ -241,8 +237,6 @@ function fieldLimits(optional: ReadonlySet<OptionalOrgField>) {
 		country: optional.has('country')
 			? ORG_PROFILE_FIELD_RULES.country.nullable()
 			: ORG_PROFILE_FIELD_RULES.country,
-		mission: ORG_PROFILE_FIELD_RULES.mission.nullable(),
-		vision: ORG_PROFILE_FIELD_RULES.vision.nullable(),
 		brand_colour: ORG_PROFILE_FIELD_RULES.brand_colour.nullable()
 	});
 }
@@ -311,8 +305,6 @@ export function parseOrgProfile<TOptional extends OptionalOrgField = never>(
 			region: limits.data.region,
 			postalCode: limits.data.postal_code,
 			country: limits.data.country,
-			mission: limits.data.mission,
-			vision: limits.data.vision,
 			brandColour: limits.data.brand_colour,
 			socialLinks: links.links
 		} as unknown as ParsedOrgProfile<TOptional>
@@ -341,38 +333,6 @@ export function orgProfileValues(body: FormData): OrgProfileFormValues {
 	return values;
 }
 
-/** the boxes the Organization block of Settings saves. */
-const ORG_DETAILS_BOXES = [
-	'legal_name',
-	'tax_id',
-	'address_line1',
-	'address_line2',
-	'city',
-	'region',
-	'postal_code',
-	'country'
-] as const satisfies readonly OrgProfileField[];
-
-/** the boxes the public page block of Settings saves. */
-const ORG_PAGE_BOXES = [
-	'mission',
-	'vision',
-	'brand_colour'
-] as const satisfies readonly OrgProfileField[];
-
-const DETAILS_LIMITS = FIELD_LIMITS.pick({
-	legal_name: true,
-	tax_id: true,
-	address_line1: true,
-	address_line2: true,
-	city: true,
-	region: true,
-	postal_code: true,
-	country: true
-});
-
-const PAGE_LIMITS = FIELD_LIMITS.pick({ mission: true, vision: true, brand_colour: true });
-
 declare const PARSED_ORG_BLOCK: unique symbol;
 
 /** one block's columns off its own parse, branded as `ParsedOrgProfile` is and for its reason. */
@@ -380,17 +340,7 @@ type ParsedBlock<K extends keyof BaseOrgProfile> = Pick<BaseOrgProfile, K> & {
 	readonly [PARSED_ORG_BLOCK]: unique symbol;
 };
 
-export type ParsedOrgDetails = ParsedBlock<
-	| 'legalName'
-	| 'taxId'
-	| 'addressLine1'
-	| 'addressLine2'
-	| 'city'
-	| 'region'
-	| 'postalCode'
-	| 'country'
->;
-export type ParsedOrgPage = ParsedBlock<'mission' | 'vision' | 'brandColour'>;
+export type ParsedOrgDetails = ParsedBlock<Exclude<keyof BaseOrgProfile, 'socialLinks'>>;
 export type ParsedOrgSocialLinks = ParsedBlock<'socialLinks'>;
 
 type BlockParse<T, E extends string> =
@@ -401,8 +351,8 @@ type BlockParse<T, E extends string> =
 export function parseOrgDetails(
 	values: OrgProfileFormValues
 ): BlockParse<ParsedOrgDetails, OrgProfileField> {
-	const read = DETAILS_LIMITS.safeParse(CLEAN_FIELDS.parse(values));
-	if (!read.success) return { ok: false, errors: fieldErrorsFrom(read.error, ORG_DETAILS_BOXES) };
+	const read = FIELD_LIMITS.safeParse(CLEAN_FIELDS.parse(values));
+	if (!read.success) return { ok: false, errors: fieldErrorsFrom(read.error, ORG_PROFILE_FIELDS) };
 	return {
 		ok: true,
 		value: {
@@ -413,24 +363,9 @@ export function parseOrgDetails(
 			city: read.data.city,
 			region: read.data.region,
 			postalCode: read.data.postal_code,
-			country: read.data.country
-		} as ParsedOrgDetails
-	};
-}
-
-/** the public page block's boxes, held to the rules a whole profile is. */
-export function parseOrgPage(
-	values: OrgProfileFormValues
-): BlockParse<ParsedOrgPage, OrgProfileField> {
-	const read = PAGE_LIMITS.safeParse(CLEAN_FIELDS.parse(values));
-	if (!read.success) return { ok: false, errors: fieldErrorsFrom(read.error, ORG_PAGE_BOXES) };
-	return {
-		ok: true,
-		value: {
-			mission: read.data.mission,
-			vision: read.data.vision,
+			country: read.data.country,
 			brandColour: read.data.brand_colour
-		} as ParsedOrgPage
+		} as ParsedOrgDetails
 	};
 }
 

@@ -24,6 +24,13 @@ describe('placedImageIds', () => {
 		expect(placedImageIds({ videos: [poster(IMAGE), poster(HERO)] })).toEqual([IMAGE, HERO]);
 	});
 
+	it('names the banner last', () => {
+		expect(placedImageIds({ hero: { imageId: HERO, alt: null }, bannerImageId: IMAGE })).toEqual([
+			HERO,
+			IMAGE
+		]);
+	});
+
 	it('names nothing for a page with no photo', () => {
 		expect(placedImageIds({})).toEqual([]);
 	});

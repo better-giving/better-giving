@@ -1,27 +1,23 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { defaultCampaign } from '../../page/defaults';
 import { createDb, type Db } from '../db/client';
-import { type OrgProfile, program } from '../db/schema';
+import { program } from '../db/schema';
 import { stored } from '../images/image.testing';
 import { newImageStatements } from '../images/queries';
 import { heroShowing, insertPage, SETTINGS } from '../pages/page-row.testing';
 import {
 	parseOrgDetails,
-	parseOrgPage,
 	parseOrgProfile,
 	parseOrgSocialLinks,
 	type OrgProfileFormValues,
 	type ParsedOrgProfile
 } from './org-input';
 import {
-	putNewOrgProfileBanner,
 	putNewOrgProfileLogo,
 	readOrgProfile,
-	removeOrgProfileBanner,
 	removeOrgProfileLogo,
 	saveOrgProfile,
 	updateOrgDetails,
-	updateOrgPage,
 	updateOrgSocialLinks
 } from './queries';
 import { rejectionCode } from '$lib/server/db/rejection.testing';
@@ -195,13 +191,9 @@ describe('a save of one block', () => {
 			city: 'Nairobi',
 			region: 'Nairobi County',
 			postal_code: '10100',
-			country: 'Kenya'
+			country: 'Kenya',
+			brand_colour: '#1f6feb'
 		});
-		if (!read.ok) throw new Error(JSON.stringify(read.errors));
-		return read.value;
-	};
-	const page = () => {
-		const read = parseOrgPage({ mission: 'New mission' });
 		if (!read.ok) throw new Error(JSON.stringify(read.errors));
 		return read.value;
 	};
@@ -215,8 +207,6 @@ describe('a save of one block', () => {
 	/** the stored row, with the two columns no block writes moved off their defaults as well. */
 	const filled = async () => {
 		await saveWithPresence({
-			mission: 'Old mission',
-			vision: 'Old vision',
 			brandColour: '#0a7c5c',
 			socialLinks: [{ platform: 'x', href: 'https://x.com/hope' }]
 		});
@@ -243,13 +233,9 @@ describe('a save of one block', () => {
 				city: 'Nairobi',
 				region: 'Nairobi County',
 				postalCode: '10100',
-				country: 'Kenya'
+				country: 'Kenya',
+				brandColour: '#1f6feb'
 			}
-		],
-		[
-			'the page',
-			(at: Date) => updateOrgPage(db, at, page()),
-			{ mission: 'New mission', vision: null, brandColour: null }
 		],
 		[
 			'social links',
@@ -268,30 +254,22 @@ describe('a save of one block', () => {
 		});
 	});
 
-	it.each([
-		['the page', (at: Date) => updateOrgPage(db, at, page())],
-		['social links', (at: Date) => updateOrgSocialLinks(db, at, social())]
-	] as const)(
-		'%s is stale once the row moved, and has no profile where none is saved',
-		async (_, write) => {
-			const before = await filled();
-			expect(await write(before.updatedAt)).toBe('saved');
-			expect(await write(before.updatedAt)).toBe('stale');
+	it('social links are stale once the row moved, and have no profile where none is saved', async () => {
+		const before = await filled();
+		expect(await updateOrgSocialLinks(db, before.updatedAt, social())).toBe('saved');
+		expect(await updateOrgSocialLinks(db, before.updatedAt, social())).toBe('stale');
 
-			await run(stmt('delete from org_profile'));
-			expect(await write(new Date(0))).toBe('no-profile');
-			expect(await readOrgProfile(db)).toBeNull();
-		}
-	);
+		await run(stmt('delete from org_profile'));
+		expect(await updateOrgSocialLinks(db, new Date(0), social())).toBe('no-profile');
+		expect(await readOrgProfile(db)).toBeNull();
+	});
 });
 
 /**
- * a parsed `FULL` with the four values the Settings save states beside its eight, set over the
+ * a parsed `FULL` with the two values the Settings save states beside its eight, set over the
  * parse rather than through it so each case states them directly.
  */
 async function saveWithPresence(presence: {
-	mission: string | null;
-	vision: string | null;
 	brandColour: string | null;
 	socialLinks: ParsedOrgProfile['socialLinks'];
 }) {
@@ -300,11 +278,9 @@ async function saveWithPresence(presence: {
 	return saveOrgProfile(db, { ...result.value, ...presence } as ParsedOrgProfile);
 }
 
-describe('mission, vision, brand colour and social links', () => {
+describe('brand colour and social links', () => {
 	it('read back as saved', async () => {
 		await saveWithPresence({
-			mission: 'Clean water for every school.\nAnd every clinic.',
-			vision: 'A district where no child walks for water.',
 			brandColour: '#0a7c5c',
 			socialLinks: [
 				{ platform: 'instagram', href: 'https://instagram.com/hopefoundation' },
@@ -312,8 +288,6 @@ describe('mission, vision, brand colour and social links', () => {
 			]
 		});
 		expect(await readOrgProfile(db)).toMatchObject({
-			mission: 'Clean water for every school.\nAnd every clinic.',
-			vision: 'A district where no child walks for water.',
 			brandColour: '#0a7c5c',
 			socialLinks: [
 				{ platform: 'instagram', href: 'https://instagram.com/hopefoundation' },
@@ -325,8 +299,6 @@ describe('mission, vision, brand colour and social links', () => {
 	it('are null and no links on a profile saved without them', async () => {
 		await save(FULL);
 		expect(await readOrgProfile(db)).toMatchObject({
-			mission: null,
-			vision: null,
 			brandColour: null,
 			socialLinks: [],
 			logoImageId: null
@@ -335,15 +307,11 @@ describe('mission, vision, brand colour and social links', () => {
 
 	it('are cleared by a save that states none', async () => {
 		await saveWithPresence({
-			mission: 'Clean water.',
-			vision: 'No child walks for water.',
 			brandColour: '#0a7c5c',
 			socialLinks: [{ platform: 'x', href: 'https://x.com/hope' }]
 		});
 		await save(FULL);
 		expect(await readOrgProfile(db)).toMatchObject({
-			mission: null,
-			vision: null,
 			brandColour: null,
 			socialLinks: []
 		});
@@ -453,15 +421,6 @@ describe('the not-blank constraints', () => {
 		expect(message).toContain('org_profile_region_not_blank_check');
 	});
 
-	it.each(['mission', 'vision'])('refuses a blank %s', async (column) => {
-		await save(REQUIRED);
-		const message = await rejectionCode(() =>
-			run(stmt(`update org_profile set ${column} = char(10, 32) where id = 'default'`))
-		);
-		expect(message).toContain(SQLITE_CONSTRAINT_CHECK);
-		expect(message).toContain(`org_profile_${column}_not_blank_check`);
-	});
-
 	it('refuses a blank deductibility statement', async () => {
 		// the column the parser is protecting: a receipt carrying `Tax deductibility: ` with
 		// nothing after it states nothing while looking like it states something. null is
@@ -475,158 +434,137 @@ describe('the not-blank constraints', () => {
 	});
 });
 
-// the logo and the banner: two slots, one shape of write, each an image the other may name too.
-const SLOTS = [
-	{
-		slot: 'logo',
-		column: 'logo_image_id',
-		other: 'banner_image_id',
-		putNew: putNewOrgProfileLogo,
-		remove: removeOrgProfileLogo,
-		read: (row: OrgProfile | null) => row?.logoImageId
-	},
-	{
-		slot: 'banner',
-		column: 'banner_image_id',
-		other: 'logo_image_id',
-		putNew: putNewOrgProfileBanner,
-		remove: removeOrgProfileBanner,
-		read: (row: OrgProfile | null) => row?.bannerImageId
+describe('the profile logo', () => {
+	const BYTES = new Uint8Array([0x52, 0x49, 0x46, 0x46]);
+	const PHOTO = {
+		kind: 'photo',
+		contentType: 'image/webp',
+		width: 400,
+		height: 400,
+		alt: null
+	} as const;
+
+	/** a new photo put on as the logo, as the Settings upload puts one: its id and the answer. */
+	async function putPhoto() {
+		const photo = newImageStatements(db, PHOTO, BYTES);
+		return { id: photo.id, written: await putNewOrgProfileLogo(db, photo) };
 	}
-] as const;
 
-for (const { slot, column, other, putNew, remove, read } of SLOTS)
-	describe(`the profile ${slot}`, () => {
-		const BYTES = new Uint8Array([0x52, 0x49, 0x46, 0x46]);
-		const PHOTO = {
-			kind: 'photo',
-			contentType: 'image/webp',
-			width: 400,
-			height: 400,
-			alt: null
-		} as const;
+	const current = async () => (await readOrgProfile(db))?.logoImageId;
 
-		/** a new photo put on in the slot, as the Settings upload puts one: its id and the answer. */
-		async function putPhoto() {
-			const photo = newImageStatements(db, PHOTO, BYTES);
-			return { id: photo.id, written: await putNew(db, photo) };
-		}
-
-		const current = async () => read(await readOrgProfile(db));
-
-		it('stores the photo it puts on', async () => {
-			await save(FULL);
-			const { id, written } = await putPhoto();
-			expect(written).toBe('written');
-			expect(await current()).toBe(id);
-			expect(await stored(db, id)).toEqual({ row: true, bytes: true });
-		});
-
-		it(`frees the ${slot} it replaces, row and bytes, and keeps the new one`, async () => {
-			await save(FULL);
-			const first = await putPhoto();
-			const second = await putPhoto();
-			expect(second.written).toBe('written');
-			expect(await current()).toBe(second.id);
-			expect(await stored(db, first.id)).toEqual({ row: false, bytes: false });
-			expect(await stored(db, second.id)).toEqual({ row: true, bytes: true });
-		});
-
-		it('is taken off by a remove, which frees it', async () => {
-			await save(FULL);
-			const { id } = await putPhoto();
-			expect(await remove(db)).toBe('written');
-			expect(await current()).toBeNull();
-			expect(await stored(db, id)).toEqual({ row: false, bytes: false });
-		});
-
-		it('is left alone by a profile save', async () => {
-			await save(FULL);
-			const { id } = await putPhoto();
-			await save({ ...FULL, city: 'Huye' });
-			expect(await current()).toBe(id);
-		});
-
-		it(`answers stale where the ${slot} moved after it was read, keeping what moved it`, async () => {
-			await save(FULL);
-			const replaced = await putPhoto();
-			const theirs = newImageStatements(db, PHOTO, BYTES);
-			await db.batch(theirs.statements);
-			// the photo the next put stores is the one insert this lets through, landing ahead of its write.
-			// a trigger takes no bound values, and the ids are uuids, so they are spelled into it.
-			await run(
-				stmt(
-					`create trigger move_slot after insert on image
-				 when new.id not in ('${replaced.id}', '${theirs.id}')
-				 begin update org_profile set ${column} = '${theirs.id}'; end`
-				)
-			);
-			try {
-				const ours = await putPhoto();
-				expect(ours.written).toBe('stale');
-				expect(await current()).toBe(theirs.id);
-				expect(await stored(db, ours.id)).toEqual({ row: false, bytes: false });
-				expect(await stored(db, theirs.id)).toEqual({ row: true, bytes: true });
-			} finally {
-				await run(stmt('drop trigger move_slot'));
-			}
-		});
-
-		it(`answers a remove with no ${slot}, or no profile, as written`, async () => {
-			expect(await remove(db)).toBe('written');
-			await save(FULL);
-			expect(await remove(db)).toBe('written');
-		});
-
-		const REFERENCES: [string, (id: string) => Promise<unknown>][] = [
-			[
-				'a cause’s photo',
-				(id) => db.insert(program).values({ name: `Clean water ${id}`, imageId: id })
-			],
-			['a page’s draft', (id) => insertPage(db, 'campaign', heroShowing(id))],
-			[
-				'a page’s published document',
-				(id) =>
-					insertPage(db, 'campaign', { ...defaultCampaign(), settings: SETTINGS }, heroShowing(id))
-			],
-			[
-				'a page’s last published document',
-				async (id) => {
-					const plain = { ...defaultCampaign(), settings: SETTINGS };
-					const pageId = await insertPage(db, 'campaign', plain, plain);
-					await run(
-						stmt(
-							'update page set last_published = ? where id = ?',
-							JSON.stringify(heroShowing(id)),
-							pageId
-						)
-					);
-				}
-			],
-			['the profile’s other image', (id) => run(stmt(`update org_profile set ${other} = ?`, id))]
-		];
-
-		it.each(REFERENCES)(`keeps a replaced ${slot} that is also %s`, async (_, reference) => {
-			await save(FULL);
-			const { id } = await putPhoto();
-			await reference(id);
-			expect((await putPhoto()).written).toBe('written');
-			expect(await stored(db, id)).toEqual({ row: true, bytes: true });
-		});
-
-		it.each(REFERENCES)(`keeps a removed ${slot} that is also %s`, async (_, reference) => {
-			await save(FULL);
-			const { id } = await putPhoto();
-			await reference(id);
-			expect(await remove(db)).toBe('written');
-			expect(await current()).toBeNull();
-			expect(await stored(db, id)).toEqual({ row: true, bytes: true });
-		});
-
-		it(`refuses a ${slot} before the profile is saved, and leaves no photo behind`, async () => {
-			const { id, written } = await putPhoto();
-			expect(written).toBe('no-profile');
-			expect(await readOrgProfile(db)).toBeNull();
-			expect(await stored(db, id)).toEqual({ row: false, bytes: false });
-		});
+	it('stores the photo it puts on', async () => {
+		await save(FULL);
+		const { id, written } = await putPhoto();
+		expect(written).toBe('written');
+		expect(await current()).toBe(id);
+		expect(await stored(db, id)).toEqual({ row: true, bytes: true });
 	});
+
+	it('frees the logo it replaces, row and bytes, and keeps the new one', async () => {
+		await save(FULL);
+		const first = await putPhoto();
+		const second = await putPhoto();
+		expect(second.written).toBe('written');
+		expect(await current()).toBe(second.id);
+		expect(await stored(db, first.id)).toEqual({ row: false, bytes: false });
+		expect(await stored(db, second.id)).toEqual({ row: true, bytes: true });
+	});
+
+	it('is taken off by a remove, which frees it', async () => {
+		await save(FULL);
+		const { id } = await putPhoto();
+		expect(await removeOrgProfileLogo(db)).toBe('written');
+		expect(await current()).toBeNull();
+		expect(await stored(db, id)).toEqual({ row: false, bytes: false });
+	});
+
+	it('is left alone by a profile save', async () => {
+		await save(FULL);
+		const { id } = await putPhoto();
+		await save({ ...FULL, city: 'Huye' });
+		expect(await current()).toBe(id);
+	});
+
+	it('answers stale where the logo moved after it was read, keeping what moved it', async () => {
+		await save(FULL);
+		const replaced = await putPhoto();
+		const theirs = newImageStatements(db, PHOTO, BYTES);
+		await db.batch(theirs.statements);
+		// the photo the next put stores is the one insert this lets through, landing ahead of its write.
+		// a trigger takes no bound values, and the ids are uuids, so they are spelled into it.
+		await run(
+			stmt(
+				`create trigger move_logo after insert on image
+			 when new.id not in ('${replaced.id}', '${theirs.id}')
+			 begin update org_profile set logo_image_id = '${theirs.id}'; end`
+			)
+		);
+		try {
+			const ours = await putPhoto();
+			expect(ours.written).toBe('stale');
+			expect(await current()).toBe(theirs.id);
+			expect(await stored(db, ours.id)).toEqual({ row: false, bytes: false });
+			expect(await stored(db, theirs.id)).toEqual({ row: true, bytes: true });
+		} finally {
+			await run(stmt('drop trigger move_logo'));
+		}
+	});
+
+	it('answers a remove with no logo, or no profile, as written', async () => {
+		expect(await removeOrgProfileLogo(db)).toBe('written');
+		await save(FULL);
+		expect(await removeOrgProfileLogo(db)).toBe('written');
+	});
+
+	const REFERENCES: [string, (id: string) => Promise<unknown>][] = [
+		[
+			'a cause’s photo',
+			(id) => db.insert(program).values({ name: `Clean water ${id}`, imageId: id })
+		],
+		['a page’s draft', (id) => insertPage(db, 'campaign', heroShowing(id))],
+		[
+			'a page’s published document',
+			(id) =>
+				insertPage(db, 'campaign', { ...defaultCampaign(), settings: SETTINGS }, heroShowing(id))
+		],
+		[
+			'a page’s last published document',
+			async (id) => {
+				const plain = { ...defaultCampaign(), settings: SETTINGS };
+				const pageId = await insertPage(db, 'campaign', plain, plain);
+				await run(
+					stmt(
+						'update page set last_published = ? where id = ?',
+						JSON.stringify(heroShowing(id)),
+						pageId
+					)
+				);
+			}
+		],
+		['the profile’s banner', (id) => run(stmt('update org_profile set banner_image_id = ?', id))]
+	];
+
+	it.each(REFERENCES)('keeps a replaced logo that is also %s', async (_, reference) => {
+		await save(FULL);
+		const { id } = await putPhoto();
+		await reference(id);
+		expect((await putPhoto()).written).toBe('written');
+		expect(await stored(db, id)).toEqual({ row: true, bytes: true });
+	});
+
+	it.each(REFERENCES)('keeps a removed logo that is also %s', async (_, reference) => {
+		await save(FULL);
+		const { id } = await putPhoto();
+		await reference(id);
+		expect(await removeOrgProfileLogo(db)).toBe('written');
+		expect(await current()).toBeNull();
+		expect(await stored(db, id)).toEqual({ row: true, bytes: true });
+	});
+
+	it('refuses a logo before the profile is saved, and leaves no photo behind', async () => {
+		const { id, written } = await putPhoto();
+		expect(written).toBe('no-profile');
+		expect(await readOrgProfile(db)).toBeNull();
+		expect(await stored(db, id)).toEqual({ row: false, bytes: false });
+	});
+});

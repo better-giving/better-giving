@@ -25,11 +25,11 @@ import {
 } from './photo-crop';
 
 // the 16:9 frame a supporter keeps of a photo for their page, chosen before anything is sent: the
-// Settings banner's crop card ($lib/admin/settings/banner-crop-dialog.tsx) at a page photo's shape,
-// on a supporter's page rather than /admin. ark's cropper draws the photo whole at no zoom; arrows
-// move the frame and Alt with an arrow resizes it as a whole (`squareResize`, `resizeCorner`). the
-// photo reached here is already one a page takes (./photo-field.tsx turns down the rest), so Save
-// is closed only until the frame is measured.
+// donation page banner's crop card ($lib/admin/settings/banner-crop-dialog.tsx) at a page photo's
+// shape, on a supporter's page rather than /admin. ark's cropper draws the photo whole at no zoom;
+// arrows move the frame and Alt with an arrow resizes it as a whole (`squareResize`,
+// `resizeCorner`). the photo reached here is already one a page takes (./photo-field.tsx turns down
+// the rest), so Save is closed only until the frame is measured.
 
 const TITLE = 'Crop your photo';
 const HINT =

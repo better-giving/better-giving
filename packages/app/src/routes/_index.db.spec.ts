@@ -15,15 +15,16 @@ import { NO_FORM } from '$lib/donate/copy';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import { defaultDonationPage } from '$lib/page/defaults';
 import { createDb } from '$lib/server/db/client';
-import { orgProfile, page, program } from '$lib/server/db/schema';
+import { page, program } from '$lib/server/db/schema';
 import { edgeCache } from '$lib/server/edge-cache.testing';
 import { createImage } from '$lib/server/images/image.testing';
-import { putBanner, putLogo } from '$lib/server/org/logo.testing';
+import { putLogo } from '$lib/server/org/logo.testing';
 import * as messagesRead from '$lib/server/pages/messages';
 import { gift, noteGift, refund } from '$lib/server/pages/settled-gifts.testing';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
 import { saveProfile } from '$lib/server/org/profile.testing';
 import { ensureDonationPage } from '$lib/server/pages/donation-page';
+import { donationPageShowing } from '$lib/server/pages/page-row.testing';
 import { giftFormReserve } from '$lib/server/pages/reserve';
 import { ORIGIN, PASSWORD, signIn } from '../program-routes.testing';
 import { requestContext } from '../request-context';
@@ -164,8 +165,8 @@ async function donationPageRows(): Promise<number> {
 }
 
 describe('GET / on a fresh deployment', () => {
-	it('draws the default page, the mission in About us and the active programs in the chooser', async () => {
-		await saveProfile(db, { mission: MISSION });
+	it('draws the default page, a mission in About us and the active programs in the chooser', async () => {
+		await donationPageShowing(db, { mission: MISSION });
 		await activePrograms('Food bank', 'Winter shelter');
 
 		const answered = await visit();
@@ -226,22 +227,25 @@ describe('GET / on a fresh deployment', () => {
 });
 
 describe('the organisation’s mission and vision on /', () => {
-	it('are the profile’s, drawn in About us', async () => {
-		await saveProfile(db, { mission: MISSION, vision: 'No family on Elm Street goes hungry.' });
+	const VISION = 'No family on Elm Street goes hungry.';
+
+	it('are the published page’s, drawn in About us', async () => {
+		await donationPageShowing(db, { mission: MISSION, vision: VISION });
+		await db
+			.update(page)
+			.set({ draft: JSON.stringify({ ...defaultDonationPage(), mission: 'Not public yet.' }) });
 
 		const answered = await visit();
 		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
-		expect(answered.data.view.org).toMatchObject({
-			mission: MISSION,
-			vision: 'No family on Elm Street goes hungry.'
-		});
+		expect(answered.data.view.org).toMatchObject({ mission: MISSION, vision: VISION });
 		const about = area(markup(answered.data), 'about');
 		expect(about).toContain(MISSION);
-		expect(about).toContain('No family on Elm Street goes hungry.');
+		expect(about).toContain(VISION);
+		expect(about).not.toContain('Not public yet.');
 	});
 
-	it('leave a vision the profile holds none of out', async () => {
-		await saveProfile(db, { mission: MISSION });
+	it('leave a vision the page holds none of out', async () => {
+		await donationPageShowing(db, { mission: MISSION });
 
 		const answered = await visit();
 		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
@@ -249,20 +253,7 @@ describe('the organisation’s mission and vision on /', () => {
 		expect(area(markup(answered.data), 'about')).not.toContain('Our vision');
 	});
 
-	it('draw no About us where the profile holds neither', async () => {
-		await saveProfile(db);
-
-		const answered = await visit();
-		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
-		expect(answered.data.view.org).toMatchObject({ mission: null, vision: null });
-		expect(area(markup(answered.data), 'about')).toBe('');
-	});
-
-	it('count a mission and vision of spaces alone as none, and draw no About us', async () => {
-		await saveProfile(db);
-		// spaces the column's check (`notBlank` in $lib/server/db/schema.ts) lets through.
-		await db.update(orgProfile).set({ mission: '\u2003\u3000', vision: '\u2002' });
-
+	it('draw no About us where the page holds neither', async () => {
 		const answered = await visit();
 		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
 		expect(answered.data.view.org).toMatchObject({ mission: null, vision: null });
@@ -354,9 +345,17 @@ describe('the profile head / is handed', () => {
 	});
 
 	it('names the organisation, its EIN, photos and story, and nothing it has raised', async () => {
-		await saveProfile(db, { mission: MISSION, vision: 'No family on Elm Street goes hungry.' });
 		const logo = await putLogo(db, { contentType: 'image/png', width: 640, height: 160 });
-		const banner = await putBanner(db, { contentType: 'image/png', width: 1600, height: 400 });
+		const banner = await createImage(
+			db,
+			{ kind: 'photo', contentType: 'image/png', width: 1600, height: 400, alt: null },
+			new Uint8Array([1])
+		);
+		await donationPageShowing(db, {
+			mission: MISSION,
+			vision: 'No family on Elm Street goes hungry.',
+			bannerImageId: banner
+		});
 		const { formId } = await ensureDonationPage(db);
 		await gift(db, formId, 10_000);
 		await refund(db, await gift(db, formId, 2_500), 500);

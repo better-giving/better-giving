@@ -6,12 +6,14 @@ import {
 } from '../../forms/amounts';
 import { FORM_TEXT_FIELDS, type FormInputFieldErrors } from '../../forms/fields';
 import { defineForm, type FormRejection } from '../../forms/definition';
+import { bannerRefusal } from '../../org/banner';
 import { type Page, photo as photoRule } from '../../page/catalog';
 import {
 	CAMPAIGN_GENERAL_INPUT,
 	CAMPAIGN_GOAL_INPUT,
 	CAMPAIGN_MEDIA_INPUT,
 	CAMPAIGN_SETTINGS_INPUT,
+	DONATION_PAGE_ABOUT_INPUT,
 	DONATION_PAGE_GENERAL_INPUT,
 	DONATION_PAGE_GIVING_INPUT,
 	DONATION_PAGE_SETTINGS_INPUT,
@@ -29,7 +31,7 @@ import type { Db } from '../db/client';
 import type { Page as PageRow } from '../db/schema';
 import { type DraftAlongside, editPageDraft } from './draft-writer';
 import { formInputValues, parseFormGiving, parseFormProgram } from '../forms/form-input';
-import { firstMissingImage } from '../images/queries';
+import { firstMissingImage, readImageSize } from '../images/queries';
 import { readEndDay } from './page-settings';
 import {
 	draftSettingsAfter,
@@ -88,8 +90,14 @@ const PAGE_BOXES: Readonly<Record<string, string>> = {
 	amountLabels: EDIT_BOXES.amountLabel,
 	shareMessage: EDIT_BOXES.shareMessage,
 	endsAt: EDIT_BOXES.endDate,
-	endsZone: EDIT_BOXES.timeZone
+	endsZone: EDIT_BOXES.timeZone,
+	mission: EDIT_BOXES.mission,
+	vision: EDIT_BOXES.vision,
+	bannerImageId: EDIT_BOXES.bannerImageId
 };
+
+/** a banner freed, or never stored, between its upload and this save. */
+const NOT_STORED = 'That banner is no longer stored. Choose it again.';
 
 const refusedUnder = (box: string, sentence: string): SectionEdit => ({
 	ok: false,
@@ -438,7 +446,7 @@ export async function saveCampaignMedia(
 			});
 			if (!checked.success) return refusedUnder(box, checked.error.issues[0]?.message ?? id);
 			if ((await firstMissingImage(db, [id])) !== null) {
-				return refusedUnder(box, `no stored photo has the id "${id}"`);
+				return refusedUnder(box, NOT_STORED);
 			}
 			return { ok: true, draft: { ...draft, hero: checked.data } };
 		})
@@ -448,6 +456,10 @@ export async function saveCampaignMedia(
 const DONATION_PAGE_GENERAL = defineForm({
 	id: EDIT_FORMS.donationPageGeneral,
 	schema: DONATION_PAGE_GENERAL_INPUT
+});
+const DONATION_PAGE_ABOUT = defineForm({
+	id: EDIT_FORMS.donationPageAbout,
+	schema: DONATION_PAGE_ABOUT_INPUT
 });
 const DONATION_PAGE_GIVING = defineForm({
 	id: EDIT_FORMS.donationPageGiving,
@@ -473,6 +485,43 @@ export async function saveDonationPageGeneral(
 			ok: true,
 			draft: { ...draft, heading }
 		}))
+	);
+}
+
+/**
+ * the Donation page's About us: the organisation's mission and vision, and the banner by the id its
+ * upload was answered with; a blank box takes each off. a banner newly placed is held to the
+ * banner's shape (`bannerRefusal`), since the images route its upload went to takes a photo of any.
+ * a banner the draft lets go of is freed in the same write, where no other document of the page
+ * still names it.
+ */
+export async function saveDonationPageAbout(
+	db: Db,
+	target: DonationPageTarget,
+	body: FormData,
+	gone: string
+) {
+	const submission = parseForm(body, DONATION_PAGE_ABOUT);
+	if (!submission.ok) return invalid(400, submission.reject());
+	const { mission, vision, banner_image_id: banner } = submission.value;
+	return answer(EDIT_FORMS.donationPageAbout, submission, gone, () =>
+		writeSection(db, target, submittedVersion(body), async (draft) => {
+			const bannerImageId = banner || undefined;
+			if (bannerImageId !== undefined && bannerImageId !== draft.bannerImageId) {
+				const size = await readImageSize(db, bannerImageId);
+				const refused = size === null ? NOT_STORED : bannerRefusal(size.width, size.height);
+				if (refused !== null) return refusedUnder(EDIT_BOXES.bannerImageId, refused);
+			}
+			return {
+				ok: true,
+				draft: {
+					...draft,
+					mission: mission || undefined,
+					vision: vision || undefined,
+					bannerImageId
+				}
+			};
+		})
 	);
 }
 
@@ -564,6 +613,8 @@ export async function saveDonationPageSection(
 	switch (form) {
 		case EDIT_FORMS.donationPageGeneral:
 			return saveDonationPageGeneral(db, target, body, gone);
+		case EDIT_FORMS.donationPageAbout:
+			return saveDonationPageAbout(db, target, body, gone);
 		case EDIT_FORMS.donationPageGiving:
 			return saveDonationPageGiving(db, target, body, gone);
 		case EDIT_FORMS.donationPageSettings:

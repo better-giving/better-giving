@@ -25,8 +25,8 @@
 -- longer story and two tiers, as the letter at /winter-pantry; Saturday market, four tiers, two
 -- questions and three photos beside its cover, as the feature at /saturday-market. each is live on
 -- a settings row of its own, and the photos are small drawn PNGs stored in `image` and
--- `image_bytes`. the organisation's mission and vision fill About us on the feature and on the
--- Donation page, which the dashboard makes on first need with its one fixed layout.
+-- `image_bytes`. the Donation page is live beside them, and the mission and vision on it fill About us
+-- there and on the feature. it is skipped where the checkout has made one already.
 --
 -- **re-running it is safe.** the row is a singleton pinned to `default` by `org_profile_id_check`,
 -- and the conflict arm fills only a column that is still empty — an EIN typed on the console
@@ -44,13 +44,11 @@
 
 begin;
 
-insert into org_profile (id, legal_name, tax_id, mission, vision, created_at, updated_at)
+insert into org_profile (id, legal_name, tax_id, created_at, updated_at)
 values (
 	'default',
 	'Example Foundation',
 	'12-3456789',
-	'We get good food to every family in the valley. No forms, no questions, no one turned away.',
-	'A valley where no one wonders where their next meal is coming from.',
 	-- milliseconds, which is what `timestamp_ms` means on these two columns in
 	-- src/lib/server/db/schema.ts — a row written in seconds reads as january 1970 on every screen.
 	unixepoch() * 1000,
@@ -58,8 +56,6 @@ values (
 )
 on conflict(id) do update set
 	tax_id = coalesce(org_profile.tax_id, excluded.tax_id),
-	mission = coalesce(org_profile.mission, excluded.mission),
-	vision = coalesce(org_profile.vision, excluded.vision),
 	updated_at = excluded.updated_at;
 
 insert into image (id, kind, content_type, width, height, byte_size, alt, created_at, updated_at)
@@ -129,6 +125,18 @@ on conflict do nothing;
 
 insert into page (id, type, name, slug, state, form_id, draft, published, created_at, updated_at)
 values ('019fc000-0000-7000-8000-000000000302', 'campaign', 'Saturday market', 'saturday-market', 'live', 'frm_seed000000000202', '{"heading":"Open the Saturday market","lede":"Fresh food on the day working families can shop.","story":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Last winter, 1,214 households came through our doors between December and February, a third more than the year before. Many were families we had never met: people working full time whose rent went up, grandparents raising grandkids, students who couldn’t stretch a paycheck."}]},{"type":"paragraph","content":[{"type":"text","text":"Your gift goes straight onto the shelves. We buy in bulk from regional farms and wholesalers, so every dollar you give turns into about four meals."}]},{"type":"paragraph","content":[{"type":"text","text":"This year we’re also opening a Saturday market, so families who work weekdays can shop on their own time. Volunteers run it; your gift stocks it."}]}]},"hero":{"imageId":"019fc000-0000-7000-8000-000000000101","alt":"Produce boxes ready to go"},"tiers":[{"amountMinor":2500,"buys":"Feeds a family of four for a week"},{"amountMinor":5000,"buys":"Fills a fresh-produce box for 10 households"},{"amountMinor":10000,"buys":"Covers a Saturday market’s eggs and milk"},{"amountMinor":25000,"buys":"Keeps the pantry open one extra evening"}],"photos":[{"imageId":"019fc000-0000-7000-8000-000000000102","alt":"Loading the Tuesday truck"},{"imageId":"019fc000-0000-7000-8000-000000000103","alt":"Kids’ snack packs"},{"imageId":"019fc000-0000-7000-8000-000000000105","alt":"A family picking up groceries"}],"faq":[{"question":"Is my gift tax-deductible?","answer":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Yes. You get a receipt by email the moment your gift goes through."}]}]}},{"question":"Can I give food instead?","answer":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Yes, drop-offs are open Tuesday to Saturday. Money goes further: we buy wholesale."}]}]}}],"goalMinor":2500000,"switches":{"openOnMonthly":false,"dedicationOn":false},"name":"Saturday market"}', '{"heading":"Open the Saturday market","lede":"Fresh food on the day working families can shop.","story":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Last winter, 1,214 households came through our doors between December and February, a third more than the year before. Many were families we had never met: people working full time whose rent went up, grandparents raising grandkids, students who couldn’t stretch a paycheck."}]},{"type":"paragraph","content":[{"type":"text","text":"Your gift goes straight onto the shelves. We buy in bulk from regional farms and wholesalers, so every dollar you give turns into about four meals."}]},{"type":"paragraph","content":[{"type":"text","text":"This year we’re also opening a Saturday market, so families who work weekdays can shop on their own time. Volunteers run it; your gift stocks it."}]}]},"hero":{"imageId":"019fc000-0000-7000-8000-000000000101","alt":"Produce boxes ready to go"},"tiers":[{"amountMinor":2500,"buys":"Feeds a family of four for a week"},{"amountMinor":5000,"buys":"Fills a fresh-produce box for 10 households"},{"amountMinor":10000,"buys":"Covers a Saturday market’s eggs and milk"},{"amountMinor":25000,"buys":"Keeps the pantry open one extra evening"}],"photos":[{"imageId":"019fc000-0000-7000-8000-000000000102","alt":"Loading the Tuesday truck"},{"imageId":"019fc000-0000-7000-8000-000000000103","alt":"Kids’ snack packs"},{"imageId":"019fc000-0000-7000-8000-000000000105","alt":"A family picking up groceries"}],"faq":[{"question":"Is my gift tax-deductible?","answer":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Yes. You get a receipt by email the moment your gift goes through."}]}]}},{"question":"Can I give food instead?","answer":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Yes, drop-offs are open Tuesday to Saturday. Money goes further: we buy wholesale."}]}]}}],"goalMinor":2500000,"switches":{"openOnMonthly":false,"dedicationOn":false},"name":"Saturday market"}', unixepoch() * 1000, unixepoch() * 1000)
+on conflict do nothing;
+
+-- the Donation page, `/`
+insert into form (id, name, status, revenue_account_id, currency, suggested_amounts, min_minor, max_minor, created_at, updated_at)
+select 'frm_seed000000000203', 'Donation page', 'live', '019fb0b4-ec6e-7ff7-960c-a4448295b77c', 'USD', '[2500,5000,10000,25000]', 100, 1000000, unixepoch() * 1000, unixepoch() * 1000
+where not exists (select 1 from page where type = 'donation_page')
+on conflict do nothing;
+
+insert into page (id, type, name, slug, state, form_id, draft, published, created_at, updated_at)
+select '019fc000-0000-7000-8000-000000000303', 'donation_page', null, null, 'live', 'frm_seed000000000203', document, document, unixepoch() * 1000, unixepoch() * 1000
+from (select '{"heading":"","switches":{"openOnMonthly":false,"dedicationOn":false},"mission":"We get good food to every family in the valley. No forms, no questions, no one turned away.","vision":"A valley where no one wonders where their next meal is coming from."}' as document)
+where not exists (select 1 from page where type = 'donation_page')
 on conflict do nothing;
 
 commit;

@@ -84,7 +84,8 @@ export async function isDonationPageForm(db: Db, formId: string): Promise<boolea
 	return row !== undefined;
 }
 
-async function readDonationPage(db: Db): Promise<Page | null> {
+/** the donation page's row as it stands, or null where none has been made. */
+export async function readDonationPage(db: Db): Promise<Page | null> {
 	const [row] = await db.select().from(page).where(eq(page.type, 'donation_page'));
 	return row ?? null;
 }

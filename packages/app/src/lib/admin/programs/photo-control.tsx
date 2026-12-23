@@ -23,12 +23,13 @@ export type ProgramPhotoControlProps = {
 	readonly imageId: string | null;
 	/** the hidden box the id is posted in with Save changes. */
 	readonly name: string;
-} & Pick<BannerPickerProps, 'state' | 'onCropped' | 'onRemove'>;
+} & Pick<BannerPickerProps, 'state' | 'onCropping' | 'onCropped' | 'onRemove'>;
 
 export function ProgramPhotoControl({
 	imageId,
 	name,
 	state,
+	onCropping,
 	onCropped,
 	onRemove
 }: ProgramPhotoControlProps) {
@@ -48,6 +49,7 @@ export function ProgramPhotoControl({
 			<BannerPicker
 				src={imageId === null ? undefined : imageSrc(imageId)}
 				state={state}
+				onCropping={onCropping}
 				onCropped={onCropped}
 				onRemove={onRemove}
 			/>

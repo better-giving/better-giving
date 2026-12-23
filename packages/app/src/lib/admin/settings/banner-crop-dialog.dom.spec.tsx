@@ -1,6 +1,7 @@
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { bannerSourceRefusal } from '$lib/org/banner';
 import { BANNER_REFUSED } from './banner-crop';
 import { BannerCropDialog } from './banner-crop-dialog';
 import { settled } from './settled.testing';
@@ -87,6 +88,9 @@ async function press(key: string, modifiers: Partial<KeyboardEventInit> = {}) {
 		)
 	);
 }
+
+const button = (name: string) =>
+	[...document.querySelectorAll('button')].find((one) => one.textContent === name);
 
 /** a square photo of 1600 drawn at 400: four of its pixels to each of the box's. */
 async function opened() {
@@ -186,11 +190,57 @@ describe('the banner’s crop card', () => {
 		expect(alert?.textContent).toBe(BANNER_REFUSED['not-a-logo-type']);
 		expect(read).not.toHaveBeenCalled();
 		expect(document.querySelector('img.adm-cropper__image')).toBeNull();
-		const save = [...document.querySelectorAll('button')].find(
-			(b) => b.textContent === 'Save banner'
-		);
+		const save = button('Save banner');
 		expect(save?.getAttribute('aria-disabled')).toBe('true');
 		await act(async () => save?.click());
+		expect(onSave).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['too narrow', { width: 900, height: 600 }],
+		['too short', { width: 2000, height: 250 }]
+	])(
+		'refuses a photo that is %s, saying its size, and keeps Save banner closed',
+		async (_, natural) => {
+			const onSave = vi.fn();
+			mount(
+				<BannerCropDialog
+					file={new File(['png'], 'banner.png', { type: 'image/png' })}
+					onSave={onSave}
+					onCancel={vi.fn()}
+					onSwap={vi.fn()}
+				/>
+			);
+
+			await load(natural, { width: natural.width / 5, height: natural.height / 5 });
+
+			const alert = await settled(() => document.querySelector('[role="alert"]'));
+			expect(alert?.textContent).toBe(bannerSourceRefusal(natural.width, natural.height));
+			const save = button('Save banner');
+			expect(save?.getAttribute('aria-disabled')).toBe('true');
+			const described = save?.getAttribute('aria-describedby') ?? '';
+			expect(document.getElementById(described)?.textContent).toBe(alert?.textContent);
+			await act(async () => save?.click());
+			expect(onSave).not.toHaveBeenCalled();
+		}
+	);
+
+	it('hands back nothing on Cancel', async () => {
+		const onSave = vi.fn();
+		const onCancel = vi.fn();
+		mount(
+			<BannerCropDialog
+				file={new File(['png'], 'banner.png', { type: 'image/png' })}
+				onSave={onSave}
+				onCancel={onCancel}
+				onSwap={vi.fn()}
+			/>
+		);
+		await load({ width: 1600, height: 1600 }, { width: 400, height: 400 });
+
+		await act(async () => button('Cancel')?.click());
+
+		expect(onCancel).toHaveBeenCalledOnce();
 		expect(onSave).not.toHaveBeenCalled();
 	});
 

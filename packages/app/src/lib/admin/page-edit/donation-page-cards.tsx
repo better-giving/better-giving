@@ -1,34 +1,48 @@
 import { CheckboxGroup } from '@better-giving/operator/components/forms/CheckboxGroup';
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { getFormProps } from '@conform-to/react';
-import { useId } from 'react';
+import { useId, useState } from 'react';
+import { useFetcher } from 'react-router';
 import { FormGivingFields } from '../forms/giving-fields';
 import { FormProgramFields } from '../forms/program-fields';
+import { BannerPicker } from '../settings/banner-picker';
+import type { Cropped } from '../settings/crop-image';
 import { insertWhenValid, useAdminForm } from '../use-admin-form';
 import { defineForm } from '$lib/forms/definition';
+import { BANNER_WIDTH_MIN } from '$lib/org/banner';
 import { SHARE_MESSAGE_MAX } from '$lib/page/catalog';
 import {
+	DONATION_PAGE_ABOUT_INPUT,
 	DONATION_PAGE_GENERAL_INPUT,
 	DONATION_PAGE_GIVING_INPUT,
 	DONATION_PAGE_SETTINGS_INPUT,
+	type DonationPageAboutSeed,
 	type DonationPageGeneralSeed,
 	type DonationPageGivingSeed,
 	type DonationPageSettingsSeed,
 	EDIT_BOXES,
-	EDIT_FORMS
+	EDIT_FORMS,
+	type PlacedPhoto
 } from '$lib/page/edit-forms';
+import { imageSrc } from '$lib/page/image-src';
 import { SWITCH_LABELS } from '$lib/page/settings-form';
 import { amountsChanged, programChanged, textsChanged, ticksChanged } from './changed';
-import { SectionCard, useScreenAnswer } from './section-card';
+import { postPhoto, type UploadAnswer } from './photo-upload';
+import { SectionCard, usePhotoRefusal, useScreenAnswer, useSeeded } from './section-card';
 
-// the Donation page's three section cards on its edit screen (../../../routes/_app.admin.donation-page.tsx):
-// General, Donation settings, Settings. each posts its own form ($lib/page/edit-forms.ts) and its
-// Save writes the draft alone, as a campaign's cards do (./campaign-cards.tsx). the boxes are plain,
-// so conform's own reading of them is compared with the seed as the save stores each (./changed.ts).
+// the Donation page's section cards on its edit screen (../../../routes/_app.admin.donation-page.tsx),
+// all but Videos (./videos-card.tsx): General, About us, Donation settings, Settings. each posts its
+// own form ($lib/page/edit-forms.ts) and its Save writes the draft alone, as a campaign's cards do
+// (./campaign-cards.tsx). the boxes are plain, so conform's own reading of them is compared with the
+// seed as the save stores each (./changed.ts).
 
 const GENERAL = defineForm({
 	id: EDIT_FORMS.donationPageGeneral,
 	schema: DONATION_PAGE_GENERAL_INPUT
+});
+const ABOUT = defineForm({
+	id: EDIT_FORMS.donationPageAbout,
+	schema: DONATION_PAGE_ABOUT_INPUT
 });
 const GIVING = defineForm({
 	id: EDIT_FORMS.donationPageGiving,
@@ -65,6 +79,109 @@ export function DonationPageGeneralCard({ seed, version }: CardProps<DonationPag
 				defaultValue={seed.boxes.heading}
 				error={firstError(form.allErrors, fields.heading.name)}
 			/>
+		</SectionCard>
+	);
+}
+
+/**
+ * the banner as the card holds it: a cropped photo stored as it is saved from the crop, and placed
+ * or taken off the page only by the card's own Save. `busy` holds that Save from the crop to the end
+ * of the upload, while the photo here is still the one being replaced.
+ */
+function useBanner(seeded: PlacedPhoto | null) {
+	const upload = useFetcher<UploadAnswer>();
+	const [photo, setPhoto] = useSeeded<PlacedPhoto | null>(seeded, () => seeded);
+	const [refused, setRefused] = usePhotoRefusal(ABOUT, EDIT_BOXES.bannerImageId);
+	const [cropping, setCropping] = useState(false);
+	const [landed, setLanded] = useState(upload.data);
+	if (upload.data !== landed) {
+		setLanded(upload.data);
+		if (upload.data !== undefined && 'error' in upload.data) {
+			setRefused(
+				upload.data.reason === 'failed'
+					? 'That didn’t go through. Choose the banner again.'
+					: upload.data.error
+			);
+		} else if (upload.data !== undefined) {
+			setPhoto({ imageId: upload.data.id, src: imageSrc(upload.data.id) });
+		}
+	}
+	const uploading = upload.state !== 'idle';
+	return {
+		photo,
+		busy: cropping || uploading,
+		state: uploading ? ('uploading' as const) : refused === null ? undefined : { refused },
+		onCropping: setCropping,
+		onCropped: (result: Cropped) => {
+			if (!result.ok) {
+				setRefused(result.refused);
+				return;
+			}
+			setRefused(null);
+			postPhoto(upload, result.blob);
+		},
+		onRemove: () => {
+			setRefused(null);
+			setPhoto(null);
+		}
+	};
+}
+
+/** About us: what `/` says of the organization under that heading, and the banner over the page. */
+export function DonationPageAboutCard({ seed, version }: CardProps<DonationPageAboutSeed>) {
+	const id = useId();
+	const answer = useScreenAnswer();
+	const [form, fields] = useAdminForm(ABOUT, answer, { defaultValue: { ...seed.boxes } });
+	const banner = useBanner(seed.banner);
+	const bannerId = banner.photo?.imageId ?? '';
+	return (
+		<SectionCard
+			form={getFormProps(form)}
+			title="About us"
+			saveName="about us"
+			version={version}
+			changed={
+				textsChanged(seed.boxes, form.value ?? {}, [EDIT_BOXES.mission, EDIT_BOXES.vision]) ||
+				bannerId !== seed.boxes.banner_image_id
+			}
+			held={banner.busy}
+		>
+			<Field
+				id={fields.mission.id}
+				name={fields.mission.name}
+				as="textarea"
+				label="Mission"
+				optional
+				placeholder="Help every nonprofit take gifts on forms it owns."
+				defaultValue={seed.boxes.mission}
+				error={firstError(form.allErrors, fields.mission.name)}
+			/>
+			<Field
+				id={fields.vision.id}
+				name={fields.vision.name}
+				as="textarea"
+				label="Vision"
+				optional
+				placeholder="A world where giving costs the giver nothing extra."
+				defaultValue={seed.boxes.vision}
+				error={firstError(form.allErrors, fields.vision.name)}
+			/>
+			<input type="hidden" name={fields.banner_image_id.name} value={bannerId} />
+			<fieldset className="adm-fieldset" aria-describedby={`${id}-banner-hint`}>
+				<legend className="adm-fieldset__legend">Banner</legend>
+				<p className="adm-hint" id={`${id}-banner-hint`}>
+					The wide picture across the top of your Home page. At least {BANNER_WIDTH_MIN} pixels
+					wide, as a PNG, JPEG or WebP. Keep faces and words in the middle: a phone shows the middle
+					3 to 1.
+				</p>
+				<BannerPicker
+					src={banner.photo?.src}
+					state={banner.state}
+					onCropping={banner.onCropping}
+					onCropped={banner.onCropped}
+					onRemove={banner.onRemove}
+				/>
+			</fieldset>
 		</SectionCard>
 	);
 }

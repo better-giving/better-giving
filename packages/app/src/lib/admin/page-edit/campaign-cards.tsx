@@ -51,7 +51,7 @@ import { amountsChanged, programChanged, storyKey, textsChanged, ticksChanged } 
 import { MoneyField } from './money-field';
 import { postPhoto, type UploadAnswer } from './photo-upload';
 import { ReplacePhotoControl, replaceRefusal } from './replace-photo';
-import { SectionCard, useScreenAnswer, useSeeded } from './section-card';
+import { SectionCard, usePhotoRefusal, useScreenAnswer, useSeeded } from './section-card';
 
 // a campaign's four section cards on its edit screen (../../../routes/_app.admin.campaigns.$pageId.tsx),
 // one to a tab (./edit-tabs.tsx): General, Media, Goal and amounts, Settings. each posts its own
@@ -223,7 +223,7 @@ export function GeneralCard({
 function usePhotoSlot(seeded: PlacedPhoto | null, seedKey: unknown) {
 	const upload = useFetcher<UploadAnswer>();
 	const [photo, setPhoto] = useSeeded<PlacedPhoto | null>(seedKey, () => seeded);
-	const [refused, setRefused] = useState<string | null>(null);
+	const [refused, setRefused] = usePhotoRefusal(MEDIA, EDIT_BOXES.heroImageId);
 	const [resizing, setResizing] = useState(false);
 	const latest = useRef<File | null>(null);
 	const [landed, setLanded] = useState(upload.data);
@@ -291,8 +291,7 @@ function PhotoSlot({
 	slot,
 	saved,
 	frame,
-	noun,
-	error
+	noun
 }: {
 	readonly legend: 'Banner';
 	readonly hint: string;
@@ -300,7 +299,6 @@ function PhotoSlot({
 	readonly saved: PlacedPhoto | null;
 	readonly frame: 'banner';
 	readonly noun: 'photo';
-	readonly error: string | undefined;
 }) {
 	const hintId = useId();
 	const [over, setOver] = useState(false);
@@ -350,7 +348,6 @@ function PhotoSlot({
 					Reset {legend.toLowerCase()}
 				</Button>
 			</div>
-			{error === undefined ? null : <FieldMessage id={`${hintId}-err`}>{error}</FieldMessage>}
 		</fieldset>
 	);
 }
@@ -379,7 +376,6 @@ export function MediaCard({ seed, version }: CardProps<CampaignMediaSeed>) {
 				saved={seed.hero}
 				frame="banner"
 				noun="photo"
-				error={firstError(form.allErrors, fields.hero_image_id.name)}
 			/>
 		</SectionCard>
 	);

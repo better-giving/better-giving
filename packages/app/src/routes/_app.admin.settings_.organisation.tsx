@@ -1,5 +1,4 @@
 import { SaveButton } from '@better-giving/operator/components/controls/SaveButton';
-import { CodeSlab } from '@better-giving/operator/components/data/CodeSlab';
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { FloatingField, InputGroup } from '@better-giving/operator/components/forms/InputGroup';
 import { SelectWithNote } from '@better-giving/operator/components/forms/SelectWithNote';
@@ -18,7 +17,6 @@ import { useLandedToast } from '$lib/admin/landed-toast';
 import { buttonState } from '$lib/admin/save-button-state';
 import { savedSection } from '$lib/admin/saved-section';
 import { screenTitle } from '$lib/admin/screen-title';
-import { BannerPicker } from '$lib/admin/settings/banner-picker';
 import { BrandColourField } from '$lib/admin/settings/brand-colour-field';
 import type { Cropped } from '$lib/admin/settings/crop-image';
 import { LogoPicker } from '$lib/admin/settings/logo-picker';
@@ -34,7 +32,6 @@ import {
 import { formPress } from '$lib/admin/unreached';
 import { recordVersion, useAdminForm, whichForm } from '$lib/admin/use-admin-form';
 import { defineForm } from '$lib/forms/definition';
-import { BANNER_WIDTH_MIN, type BannerAnswer } from '$lib/org/banner';
 import { countriesByName, countryChoices } from '$lib/org/countries';
 import type {
 	NonprofitFields,
@@ -44,32 +41,26 @@ import type {
 	NonprofitStanding
 } from '$lib/org/nonprofit-answers';
 import { imageSrc } from '$lib/page/image-src';
-import { publishedOrigin, readAuthEnv, readPin, STAFF_USER_ID } from '$lib/server/auth';
+import { STAFF_USER_ID } from '$lib/server/auth';
 import { invalid, parseForm, submittedForm, submittedVersion } from '$lib/server/conform';
 import { loadFailed, notFound } from '$lib/server/db/load-failure';
 import { redirectWithFlash, SAVED_FLASH, takeFlash } from '$lib/server/flash';
 import { toFormValues } from '$lib/server/org/form-values';
-import {
-	orgProfileValues,
-	parseOrgDetails,
-	parseOrgPage,
-	parseOrgSocialLinks
-} from '$lib/server/org/org-input';
+import { orgProfileValues, parseOrgDetails, parseOrgSocialLinks } from '$lib/server/org/org-input';
 import {
 	type OrgSave,
 	orgProfileVersion,
 	readOrgProfile,
 	updateOrgDetails,
-	updateOrgPage,
 	updateOrgSocialLinks
 } from '$lib/server/org/queries';
-import { database, platform, staff } from '../context';
+import { database, staff } from '../context';
 import type { Route } from './+types/_app.admin.settings_.organisation';
 
 // what this site knows about the organization it serves, a card for each block that saves on its
-// own: who it is, its social media, what its public page shows, and the links to that page. the
-// logo and the banner are written by addresses of their own (./_app.admin.settings_.logo.ts,
-// ./_app.admin.settings_.banner.ts).
+// own: who it is and its social media. the logo is written by an address of its own
+// (./_app.admin.settings_.logo.ts), and what the page at `/` says of the organization is the Home
+// page's to edit (./_app.admin.donation-page.tsx).
 //
 // **only the deployer's session reaches this page**, the predicate ./_app.admin.members.tsx reads —
 // `context.get(staff).id === STAFF_USER_ID` — checked by loader and action alike, and by ./_app.tsx
@@ -88,9 +79,6 @@ const SCREEN = '/admin/settings/organisation';
 
 /** where the logo is put on and taken off (./_app.admin.settings_.logo.ts). */
 const LOGO_ADDRESS = '/admin/settings/logo';
-
-/** where the donation page's banner is put on and taken off (./_app.admin.settings_.banner.ts). */
-const BANNER_ADDRESS = '/admin/settings/banner';
 
 /**
  * where "Find your charity" asks: `?q=` searches by name, and `/<ein>` looks one organization up
@@ -132,7 +120,7 @@ const matchFields = (
 /** what a member who opens this page reads: the error page draws it ($lib/error-state.tsx). */
 const NOT_HERE = 'Only whoever set up this site can open Organization.';
 
-/** what the social and page blocks are told while no profile is saved for them to land on. */
+/** what the social block is told while no profile is saved for it to land on. */
 const NO_PROFILE = 'Save the Organization section first, then save this again.';
 
 /**
@@ -150,10 +138,9 @@ const DETAILS_BOXES = z.object({
 	address_line2: box,
 	city: box,
 	region: box,
-	postal_code: box
+	postal_code: box,
+	brand_colour: box
 });
-
-const PAGE_BOXES = z.object({ mission: box, vision: box, brand_colour: box });
 
 const SOCIAL_BOXES = z.object({
 	facebook: box,
@@ -166,30 +153,29 @@ const SOCIAL_BOXES = z.object({
 } satisfies Record<SocialPlatform, typeof box>);
 
 type DetailsField = keyof typeof DETAILS_BOXES.shape;
-type PageField = keyof typeof PAGE_BOXES.shape;
 
 /**
  * runs each box's own profile rule. only the issues are read: `tax_id`'s rule re-spells what it
  * stores, and that rewrite is the server's to make.
  */
-function profileRules<F extends DetailsField | PageField>(fields: readonly F[]) {
-	return (held: Readonly<Partial<Record<F, string | undefined>>>, ctx: z.RefinementCtx) => {
-		for (const field of fields) {
-			const read = ORG_PROFILE_FIELD_RULES[field].safeParse(held[field] ?? '');
-			if (read.success) continue;
-			for (const issue of read.error.issues) {
-				ctx.addIssue({ code: 'custom', message: issue.message, path: [field] });
-			}
+function profileRules(
+	held: Readonly<Partial<Record<DetailsField, string | undefined>>>,
+	ctx: z.RefinementCtx
+) {
+	for (const field of DETAILS_FIELDS) {
+		const read = ORG_PROFILE_FIELD_RULES[field].safeParse(held[field] ?? '');
+		if (read.success) continue;
+		for (const issue of read.error.issues) {
+			ctx.addIssue({ code: 'custom', message: issue.message, path: [field] });
 		}
-	};
+	}
 }
 
 const DETAILS_FIELDS = Object.keys(DETAILS_BOXES.shape) as DetailsField[];
-const PAGE_FIELDS = Object.keys(PAGE_BOXES.shape) as PageField[];
 
 const DETAILS_FORM = defineForm({
 	id: 'settings-details',
-	schema: DETAILS_BOXES.superRefine(profileRules(DETAILS_FIELDS))
+	schema: DETAILS_BOXES.superRefine(profileRules)
 });
 
 const SOCIAL_FORM = defineForm({
@@ -200,11 +186,6 @@ const SOCIAL_FORM = defineForm({
 			if (!read.ok) ctx.addIssue({ code: 'custom', message: read.error, path: [network] });
 		}
 	})
-});
-
-const PAGE_FORM = defineForm({
-	id: 'settings-page',
-	schema: PAGE_BOXES.superRefine(profileRules(PAGE_FIELDS))
 });
 
 /** each network's box: its name, and how its address starts. */
@@ -225,7 +206,7 @@ const SCHEME = 'https://';
 const withoutScheme = (address: string) => address.replace(/^\s*https?:\/\//i, '');
 
 /** the blocks a landed save is told apart by. */
-const BLOCKS = ['details', 'social', 'page'] as const;
+const BLOCKS = ['details', 'social'] as const;
 
 export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];
@@ -245,32 +226,23 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	// every box the forms state keyed, an absent value as an empty box: the seed is what a save
 	// button is armed against ($lib/admin/use-admin-form.ts).
 	const stored = profile === null ? {} : toFormValues(profile);
-	const seed = <F extends DetailsField | PageField>(fields: readonly F[]) =>
-		Object.fromEntries(fields.map((field) => [field, stored[field] ?? ''])) as Record<F, string>;
 	const links = new Map((profile?.socialLinks ?? []).map((link) => [link.platform, link.href]));
-
-	const { env } = context.get(platform);
-	const origin = publishedOrigin(new URL(request.url), readPin(readAuthEnv(env)));
 
 	// the save that just redirected here, taken: read and cleared on this one response.
 	const landed = await takeFlash(request, SAVED_FLASH);
 	return data(
 		{
-			details: seed(DETAILS_FIELDS),
+			details: Object.fromEntries(
+				DETAILS_FIELDS.map((field) => [field, stored[field] ?? ''])
+			) as Record<DetailsField, string>,
 			social: Object.fromEntries(
 				SOCIAL_PLATFORMS.map((network) => [network, withoutScheme(links.get(network) ?? '')])
 			) as Record<SocialPlatform, string>,
-			page: seed(PAGE_FIELDS),
 			countries: countriesByName(),
-			links: { page: new URL('/', origin).href, donate: new URL('/donate', origin).href },
 			logo:
 				profile?.logoImageId == null
 					? null
 					: { id: profile.logoImageId, src: imageSrc(profile.logoImageId) },
-			banner:
-				profile?.bannerImageId == null
-					? null
-					: { id: profile.bannerImageId, src: imageSrc(profile.bannerImageId) },
 			saved: savedSection(landed?.marker ?? null, BLOCKS),
 			// the version each save is written against, carried back in its `<form>`.
 			version: orgProfileVersion(profile)
@@ -324,7 +296,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 		return redirectWithFlash(request, SAVED_FLASH, SCREEN, block);
 	}
 
-	switch (submittedForm(body, [DETAILS_FORM.id, SOCIAL_FORM.id, PAGE_FORM.id])) {
+	switch (submittedForm(body, [DETAILS_FORM.id, SOCIAL_FORM.id])) {
 		case DETAILS_FORM.id:
 			return saveBlock({
 				block: 'details',
@@ -332,19 +304,12 @@ export async function action({ context, request }: Route.ActionArgs) {
 				parsed: parseOrgDetails(orgProfileValues(body)),
 				write: (version, details) => updateOrgDetails(db, version, details)
 			});
-		case SOCIAL_FORM.id:
+		default:
 			return saveBlock({
 				block: 'social',
 				submission: parseForm(body, SOCIAL_FORM),
 				parsed: parseOrgSocialLinks(body),
 				write: (version, links) => updateOrgSocialLinks(db, version, links)
-			});
-		default:
-			return saveBlock({
-				block: 'page',
-				submission: parseForm(body, PAGE_FORM),
-				parsed: parseOrgPage(orgProfileValues(body)),
-				write: (version, page) => updateOrgPage(db, version, page)
 			});
 	}
 }
@@ -371,8 +336,6 @@ export default function Organization({ loaderData, actionData }: Route.Component
 				<SettingsLayout>
 					<DetailsCard data={loaderData} actionData={actionData} />
 					<SocialCard data={loaderData} actionData={actionData} />
-					<PageCard data={loaderData} actionData={actionData} />
-					<LinksCard links={loaderData.links} />
 				</SettingsLayout>
 			</Column>
 		</>
@@ -463,6 +426,15 @@ function DetailsCard({ data: { details, countries, logo, version }, actionData }
 			saves="organization"
 		>
 			<LogoControl logo={logo} />
+			<BrandColourField
+				key={fields.brand_colour.key}
+				{...marked(fields.brand_colour)}
+				defaultValue={fields.brand_colour.defaultValue ?? ''}
+				label="Brand color"
+				optional
+				hint="A # and six hex digits, like #1f6feb."
+				placeholder="#1f6feb"
+			/>
 			<p className="adm-hint">
 				Every receipt carries these. Filled from the IRS list; check the name’s capitals. No form
 				takes gifts until the EIN and registered name are in.
@@ -580,82 +552,6 @@ function SocialCard({ data: { social, version }, actionData }: CardProps) {
 	);
 }
 
-function PageCard({ data: { page, banner, version }, actionData }: CardProps) {
-	const [form, fields] = useAdminForm(PAGE_FORM, actionData, { defaultValue: page });
-	const save = useBlockSave(PAGE_FORM, form.dirty);
-	return (
-		<BlockCard
-			title="Your public page"
-			form={form}
-			formProps={getFormProps(form)}
-			version={version}
-			save={save}
-			saves="public page"
-		>
-			<Field
-				key={fields.mission.key}
-				{...marked(fields.mission)}
-				as="textarea"
-				label="Mission"
-				placeholder="Help every nonprofit take gifts on forms it owns."
-			/>
-			<Field
-				key={fields.vision.key}
-				{...marked(fields.vision)}
-				as="textarea"
-				label="Vision"
-				optional
-				placeholder="A world where giving costs the giver nothing extra."
-			/>
-			<BrandColourField
-				key={fields.brand_colour.key}
-				{...marked(fields.brand_colour)}
-				defaultValue={fields.brand_colour.defaultValue ?? ''}
-				label="Brand color"
-				optional
-				hint="A # and six hex digits, like #1f6feb."
-				placeholder="#1f6feb"
-			/>
-			<BannerControl banner={banner} />
-		</BlockCard>
-	);
-}
-
-function LinksCard({ links }: { readonly links: LoaderData['links'] }) {
-	const id = useId();
-	return (
-		<section className="ds-card" aria-labelledby={`${id}-title`}>
-			<div className="ds-card-body adm-stack">
-				<h2 className="adm-cardtitle" id={`${id}-title`}>
-					Links
-				</h2>
-				<div className="adm-named">
-					<h3 id={`${id}-page`}>Page link</h3>
-					<CodeSlab
-						oneline
-						content={links.page}
-						copyable
-						labelledBy={`${id}-page`}
-						copyLabel="Copy page link"
-						copiedLabel="Page link copied"
-					/>
-				</div>
-				<div className="adm-named">
-					<h3 id={`${id}-donate`}>Donate link</h3>
-					<CodeSlab
-						oneline
-						content={links.donate}
-						copyable
-						labelledBy={`${id}-donate`}
-						copyLabel="Copy donate link"
-						copiedLabel="Donate link copied"
-					/>
-				</div>
-			</div>
-		</section>
-	);
-}
-
 /**
  * "Find your charity" in the details card: whether it is drawn, the two calls it makes, and the
  * standing of the organization the boxes were last filled from.
@@ -671,7 +567,7 @@ function LinksCard({ links }: { readonly links: LoaderData['links'] }) {
  * it opens on a profile with no details yet, and otherwise only at "Pick a different organization".
  * an Organization save that lands — `seed`, the stored details, changing — puts it away and drops
  * the fill's note, since the boxes then hold what was stored. the profile's version is not the
- * signal: a logo or a banner put on or taken off moves it too, and leaves the finder be.
+ * signal: a logo put on or taken off moves it too, and leaves the finder be.
  */
 function useOrgFinder(empty: boolean, seed: string) {
 	const searched = useFetcher<NonprofitSearchAnswer>();
@@ -729,22 +625,26 @@ type LogoAnswer =
 	| { readonly error: string; readonly reason?: 'failed' };
 
 /**
- * a photo put on as soon as its crop is saved and resized, and taken off at Remove, each a fetcher
- * to its own `address`: neither is part of a card's save, and the screen's loaders are read again
- * after either. the logo and the banner are each one of these.
+ * the logo put on as soon as its crop is saved and resized, and taken off at Remove, each a fetcher
+ * to `LOGO_ADDRESS`: neither is part of the card's save, and the screen's loaders are read again
+ * after either.
  *
  * the refusal at the press is the latest answer's — a crop, a resize or an upload that failed, the
  * last said as `failed` — and a crop that comes through clears it.
  */
-function usePhotoAddress<A extends LogoAnswer | BannerAnswer>(address: string, failed: string) {
-	const fetcher = useFetcher<A>();
+function useLogoAddress() {
+	const fetcher = useFetcher<LogoAnswer>();
 	const [refused, setRefused] = useState<string | null>(null);
 
 	const [answered, setAnswered] = useState(fetcher.data);
 	if (fetcher.data !== answered) {
 		setAnswered(fetcher.data);
 		if (fetcher.data !== undefined && 'error' in fetcher.data) {
-			setRefused(fetcher.data.reason === 'failed' ? failed : fetcher.data.error);
+			setRefused(
+				fetcher.data.reason === 'failed'
+					? 'That didn’t go through. Choose the logo again.'
+					: fetcher.data.error
+			);
 		}
 	}
 
@@ -765,54 +665,31 @@ function usePhotoAddress<A extends LogoAnswer | BannerAnswer>(address: string, f
 			setRefused(null);
 			const body = new FormData();
 			body.set('file', result.blob);
-			fetcher.submit(body, { method: 'post', action: address, encType: 'multipart/form-data' });
+			fetcher.submit(body, {
+				method: 'post',
+				action: LOGO_ADDRESS,
+				encType: 'multipart/form-data'
+			});
 		},
 		onRemove: () => {
 			setRefused(null);
-			fetcher.submit(null, { method: 'delete', action: address });
+			fetcher.submit(null, { method: 'delete', action: LOGO_ADDRESS });
 		}
 	};
 }
 
 function LogoControl({ logo }: { readonly logo: LoaderData['logo'] }) {
 	const hintId = `${useId()}-hint`;
-	const photo = usePhotoAddress<LogoAnswer>(
-		LOGO_ADDRESS,
-		'That didn’t go through. Choose the logo again.'
-	);
+	const photo = useLogoAddress();
 	return (
 		<fieldset className="adm-fieldset" aria-describedby={hintId}>
 			<legend className="adm-fieldset__legend">Logo of your organization</legend>
 			<p className="adm-hint" id={hintId}>
-				Shown on your donation page, site header and admin sidebar. Square, as a PNG, JPEG or WebP.
+				Shown on your Home page, site header and admin sidebar. Square, as a PNG, JPEG or WebP.
 			</p>
 			<LogoPicker
 				src={logo?.src}
 				onSquared={photo.onCropped}
-				state={photo.state}
-				onRemove={photo.onRemove}
-			/>
-		</fieldset>
-	);
-}
-
-function BannerControl({ banner }: { readonly banner: LoaderData['banner'] }) {
-	const hintId = `${useId()}-hint`;
-	const photo = usePhotoAddress<BannerAnswer>(
-		BANNER_ADDRESS,
-		'That didn’t go through. Choose the banner again.'
-	);
-	return (
-		<fieldset className="adm-fieldset" aria-describedby={hintId}>
-			<legend className="adm-fieldset__legend">Banner</legend>
-			<p className="adm-hint" id={hintId}>
-				The wide picture across the top of your donation page. At least {BANNER_WIDTH_MIN} pixels
-				wide, as a PNG, JPEG or WebP. Keep faces and words in the middle: a phone shows the middle 3
-				to 1.
-			</p>
-			<BannerPicker
-				src={banner?.src}
-				onCropped={photo.onCropped}
 				state={photo.state}
 				onRemove={photo.onRemove}
 			/>

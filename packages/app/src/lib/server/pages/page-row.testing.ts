@@ -1,9 +1,11 @@
+import { eq } from 'drizzle-orm';
 import type { Page } from '../../page/catalog';
-import { defaultCampaign } from '../../page/defaults';
+import { defaultCampaign, defaultDonationPage } from '../../page/defaults';
 import type { PageType } from '../../page/keys';
 import { postableId } from '../db/accounts';
 import type { Db } from '../db/client';
 import { form, page } from '../db/schema';
+import { ensureDonationPage } from './donation-page';
 import { endCampaign, readPage } from './queries';
 import { run, stmt } from '$lib/server/db/database.testing';
 
@@ -70,6 +72,13 @@ export async function insertPage(
 		.returning({ id: page.id });
 	if (!row) throw new Error('inserting the fixture page returned no row');
 	return row.id;
+}
+
+/** the Donation page made where there is none, live and drafted alike as the default with `over` on it. */
+export async function donationPageShowing(db: Db, over: Partial<Page>): Promise<void> {
+	const { id } = await ensureDonationPage(db);
+	const document = JSON.stringify({ ...defaultDonationPage(), ...over });
+	await db.update(page).set({ draft: document, published: document }).where(eq(page.id, id));
 }
 
 /**

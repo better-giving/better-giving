@@ -5,6 +5,7 @@ import { identityMissing } from '../org/identity';
 import { writeOrgRow } from '../org/org-row.testing';
 import { readFormSites } from '../forms/queries';
 import { readOrgProfile } from '../org/queries';
+import { ensureDonationPage } from '../pages/donation-page';
 import { parsePage } from '../../page/catalog';
 import { campaignShape } from '../../page/shape';
 import { readSetupState } from './setup-state';
@@ -71,17 +72,17 @@ describe('the local seed', () => {
 		expect(profile?.taxId).toBe('98-7654321');
 	});
 
-	// a row written before the seed: the legal name it requires and a mission, every other box empty.
+	// a row written before the seed: the legal name it requires and a brand colour, every other box empty.
 	it('fills only what a row already there is missing', async () => {
 		await writeOrgRow(client, {});
-		await run(stmt("update org_profile set mission = 'Feed every neighbour'"));
+		await run(stmt("update org_profile set brand_colour = '#1f6feb'"));
 
 		await applySeed();
 
 		const profile = await readOrgProfile(db);
 		expect(profile?.legalName).toBe('Hope Foundation');
 		expect(profile?.taxId).toBe('12-3456789');
-		expect(profile?.mission).toBe('Feed every neighbour');
+		expect(profile?.brandColour).toBe('#1f6feb');
 	});
 
 	// a checkout gives on its own donation page at `/` (../../../routes/_index.tsx), which no
@@ -109,6 +110,26 @@ describe('the local seed', () => {
 			['saturday-market', 'live', 'feature'],
 			['winter-pantry', 'live', 'letter']
 		]);
+	});
+
+	it('puts up a Donation page with a mission and a vision', async () => {
+		await applySeed();
+		await applySeed();
+
+		const { published } = await ensureDonationPage(db);
+		const read = parsePage('donation_page', JSON.parse(published ?? '{}'));
+		if (!read.ok) throw new Error(read.message);
+		expect(read.page.mission).toContain('good food to every family');
+		expect(read.page.vision).toContain('next meal');
+	});
+
+	it('leaves the Donation page a checkout already has', async () => {
+		await run(stmt("delete from page where type = 'donation_page'"));
+		const made = await ensureDonationPage(db);
+
+		await applySeed();
+
+		expect(await ensureDonationPage(db)).toMatchObject({ id: made.id, draft: made.draft });
 	});
 
 	it('stores every photo the campaigns place', async () => {

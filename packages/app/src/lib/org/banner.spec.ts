@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { bannerRefusal, bannerSourceRefusal } from './banner';
 
-// the banner's pixel rule, which the crop dialog and the banner's address
-// (../../routes/_app.admin.settings_.banner.ts) both state.
+// the banner's pixel rule, which the crop dialog and Home page's save
+// (../server/pages/section-saves.ts) both state.
 
 describe('bannerRefusal()', () => {
 	it('takes a 4:1 photo from 1200 to 1600 pixels wide', () => {

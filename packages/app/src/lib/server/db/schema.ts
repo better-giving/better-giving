@@ -2277,9 +2277,8 @@ export const recurringPlan = sqliteTable(
 );
 
 /**
- * the organization's own identity — the fundraiser's side of a receipt — and the mission, vision,
- * brand colour, social links and logo the console states beside it, which every donor page is
- * drawn from.
+ * the organization's own identity — the fundraiser's side of a receipt — and the brand colour,
+ * social links and logo the console states beside it, which every donor page is drawn from.
  *
  * this is receipt content, never a credential and never something the app is constructed from:
  * nothing fails to boot because it is unset. the deploy-time secrets rule is untouched — no Stripe
@@ -2390,9 +2389,10 @@ export const orgProfile = sqliteTable(
 		 */
 		deductibilityStatement: text('deductibility_statement'),
 
-		/** plain text with its line breaks; null for none. */
+		// no screen shows or writes `mission`, `vision` and `banner_image_id` below: the page at `/`
+		// holds all three in its own document (`page`). only `../images/free.ts` still reads the banner,
+		// to keep its photo. dropping them is a rebuild of this table.
 		mission: text('mission'),
-		/** plain text with its line breaks; null for none. */
 		vision: text('vision'),
 		/** `#rrggbb`, lowercase, so one colour has one spelling; null for none. */
 		brandColour: text('brand_colour'),
@@ -2411,10 +2411,6 @@ export const orgProfile = sqliteTable(
 		 * freed where nothing else names it, by the logo writes in ../org/queries.ts.
 		 */
 		logoImageId: text('logo_image_id').references(() => image.id),
-		/**
-		 * the donate page's banner, an `image`, null for none. no `_previous`: a replaced or removed
-		 * banner is freed where nothing else names it, by the banner writes in ../org/queries.ts.
-		 */
 		bannerImageId: text('banner_image_id').references(() => image.id),
 		/**
 		 * whether supporters may start a fundraiser for this organisation; on unless the deployer turns
@@ -3605,7 +3601,7 @@ export const supporterPage = sqliteTable(
 		story: text('story').notNull(),
 		goalMinor: integer('goal_minor').notNull(),
 		currency: text('currency').notNull(),
-		/** the page's photo, an `image`, null for none; `org_profile.banner_image_id` is the precedent. */
+		/** the page's photo, an `image`, null for none; `org_profile.logo_image_id` is the precedent. */
 		photoId: text('photo_id').references(() => image.id),
 		formId: text('form_id')
 			.notNull()

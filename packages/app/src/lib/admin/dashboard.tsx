@@ -347,7 +347,7 @@ function CopyPress({
 	onBlocked: () => void;
 	worded: boolean;
 }) {
-	const name = 'Copy donation page link';
+	const name = 'Copy Home page link';
 	return worded ? (
 		<CopyControl
 			text={url}
@@ -367,7 +367,7 @@ function RecentGifts({ data }: { data: DashboardData }) {
 	// press, or under the empty card's own.
 	const [refused, setRefused] = useState(false);
 	const quiet = data.noGiftInSevenDays && data.recentGifts.length > 0;
-	const linkBox = <LinkBox url={data.donateUrl} label="Donation page link" />;
+	const linkBox = <LinkBox url={data.donateUrl} label="Home page link" />;
 	const tipBase = useId();
 	return (
 		<section className="ds-card adm-dash__card" aria-labelledby="dashboard-recent">

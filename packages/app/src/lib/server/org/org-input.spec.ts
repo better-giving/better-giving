@@ -3,7 +3,6 @@ import {
 	OPTIONAL_ORG_FIELDS,
 	ORG_PROFILE_FIELDS,
 	parseOrgDetails,
-	parseOrgPage,
 	parseOrgProfile,
 	parseOrgSocialLinks,
 	type OptionalOrgField,
@@ -321,32 +320,6 @@ describe('parseOrgProfile — length limits', () => {
 	});
 });
 
-describe('parseOrgProfile — the mission and the vision', () => {
-	it('trims what was typed and keeps the line breaks inside it', () => {
-		expect(
-			parsed({
-				...MINIMAL,
-				mission: '  Clean water.\nFor everyone.  ',
-				vision: 'A dry well nowhere.'
-			})
-		).toMatchObject({ mission: 'Clean water.\nFor everyone.', vision: 'A dry well nowhere.' });
-	});
-
-	it('stores a blank or omitted one as null', () => {
-		expect(parsed({ ...MINIMAL, mission: '  \n ' })).toMatchObject({ mission: null, vision: null });
-	});
-
-	it.each(['mission', 'vision'] as const)(
-		'accepts a %s of exactly 2000 characters and refuses 2001',
-		(field) => {
-			expect(parsed({ ...MINIMAL, [field]: 'x'.repeat(2000) })[field]).toHaveLength(2000);
-			expect(rejected({ ...MINIMAL, [field]: 'x'.repeat(2001) })[field]).toBe(
-				'This is 2001 characters, over the 2000-character limit.'
-			);
-		}
-	);
-});
-
 describe('parseOrgProfile — the brand colour', () => {
 	it('stores a colour typed in capitals in lowercase', () => {
 		expect(parsed({ ...MINIMAL, brand_colour: ' #AABBCC ' }).brandColour).toBe('#aabbcc');
@@ -408,36 +381,24 @@ describe('parseOrgProfile — the social links', () => {
 });
 
 describe('one block of Settings', () => {
-	it('reads the organization’s boxes and none of another block’s', () => {
-		expect(parseOrgDetails({ ...MINIMAL, tax_id: '123456789', mission: 'Not this block' })).toEqual(
-			{
-				ok: true,
-				value: {
-					legalName: 'Hope Foundation',
-					taxId: '12-3456789',
-					addressLine1: '12 Kigali Road',
-					addressLine2: null,
-					city: 'Kigali',
-					region: null,
-					postalCode: null,
-					country: 'Rwanda'
-				}
+	it('reads the organization’s boxes, its brand color with them', () => {
+		expect(parseOrgDetails({ ...MINIMAL, tax_id: '123456789', brand_colour: '#AABBCC' })).toEqual({
+			ok: true,
+			value: {
+				legalName: 'Hope Foundation',
+				taxId: '12-3456789',
+				addressLine1: '12 Kigali Road',
+				addressLine2: null,
+				city: 'Kigali',
+				region: null,
+				postalCode: null,
+				country: 'Rwanda',
+				brandColour: '#aabbcc'
 			}
-		);
+		});
 		expect(parseOrgDetails({})).toMatchObject({
 			ok: false,
 			errors: { legal_name: 'required', address_line1: 'required' }
-		});
-	});
-
-	it('reads the page’s boxes and refuses a color under its own', () => {
-		expect(parseOrgPage({ mission: ' Clean water. ', brand_colour: '#AABBCC' })).toEqual({
-			ok: true,
-			value: { mission: 'Clean water.', vision: null, brandColour: '#aabbcc' }
-		});
-		expect(parseOrgPage({ brand_colour: 'red' })).toMatchObject({
-			ok: false,
-			errors: { brand_colour: expect.any(String) }
 		});
 	});
 

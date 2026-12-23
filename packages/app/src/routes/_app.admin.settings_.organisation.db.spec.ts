@@ -1,6 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type Db } from '$lib/server/db/client';
-import { putBanner } from '$lib/server/org/logo.testing';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import { deployedBindings, signInAsDeployer, signInAsMember } from '../staff-session.testing';
 import * as layout from './_app';
@@ -72,7 +71,7 @@ async function storedProfile() {
 	return first<Record<string, unknown>>(
 		stmt(
 			`select legal_name, tax_id, address_line1, address_line2, city, region, postal_code, country,
-			 mission, vision, brand_colour, social_links, logo_image_id
+			 brand_colour, social_links, logo_image_id
 			 from org_profile`
 		)
 	);
@@ -99,7 +98,8 @@ const DETAILS = {
 	city: 'Springfield',
 	region: '',
 	postal_code: '',
-	country: 'US'
+	country: 'US',
+	brand_colour: ''
 };
 
 const SOCIAL = {
@@ -111,8 +111,6 @@ const SOCIAL = {
 	tiktok: '',
 	discord: ''
 };
-
-const PAGE = { mission: '', vision: '', brand_colour: '' };
 
 async function saveDetails(boxes: Record<string, string>, version?: string) {
 	return post(deployer, {
@@ -128,10 +126,6 @@ async function saveSocial(boxes: Partial<typeof SOCIAL>) {
 		{ ...SOCIAL, ...boxes, __version__: await drawnVersion() },
 		'settings-social'
 	);
-}
-
-async function savePage(boxes: Partial<typeof PAGE>) {
-	return post(deployer, { ...PAGE, ...boxes, __version__: await drawnVersion() }, 'settings-page');
 }
 
 describe('a member’s session', () => {
@@ -176,6 +170,22 @@ describe('saving the organization’s details', () => {
 			address_line1: '1 Main St',
 			address_line2: null
 		});
+	});
+
+	it('stores the brand color with them, and clears it when its box is emptied', async () => {
+		await saveDetails({ brand_colour: '#1F6FEB' });
+		expect((await storedProfile())?.brand_colour).toBe('#1f6feb');
+
+		await saveDetails({});
+		expect((await storedProfile())?.brand_colour).toBeNull();
+	});
+
+	it('refuses a brand color that is not one, under its box', async () => {
+		const response = await saveDetails({ brand_colour: 'red' });
+
+		expect(response.status).toBe(400);
+		expect(Object.keys(await refusal(response))).toEqual(['brand_colour']);
+		expect((await storedProfile())?.legal_name).toBe('Riverbank Trust');
 	});
 
 	it('refuses details missing what a receipt cannot be printed without, naming every box', async () => {
@@ -271,6 +281,18 @@ describe('saving the social media', () => {
 		expect((await storedProfile())?.social_links).toBe('[]');
 	});
 
+	it('is refused before the organization is saved, naming what to save first', async () => {
+		await run(stmt('delete from org_profile'));
+
+		const response = await saveSocial({ x: 'x.com/hope' });
+
+		expect(response.status).toBe(409);
+		expect(await refusal(response)).toEqual({
+			'': ['Save the Organization section first, then save this again.']
+		});
+		expect(await storedProfile()).toBeNull();
+	});
+
 	it('refuses another site’s address under the box it was typed in', async () => {
 		const response = await saveSocial({ facebook: 'https://example.org' });
 
@@ -281,46 +303,10 @@ describe('saving the social media', () => {
 	});
 });
 
-describe('saving what the public page shows', () => {
-	it('stores the story and the color as a page prints them, and leaves every other column', async () => {
-		const before = await storedProfile();
-
-		const response = await savePage({ mission: ' Clean water. ', brand_colour: '#1F6FEB' });
-
-		expect(response.status).toBe(303);
-		expect(await storedProfile()).toEqual({
-			...before,
-			mission: 'Clean water.',
-			vision: null,
-			brand_colour: '#1f6feb'
-		});
-	});
-});
-
-describe('a block saved before the organization is', () => {
-	it.each([
-		['social', () => saveSocial({ x: 'x.com/hope' })],
-		['page', () => savePage({ mission: 'Clean water.' })]
-	])('%s is refused, naming what to save first', async (_, save) => {
-		await run(stmt('delete from org_profile'));
-
-		const response = await save();
-
-		expect(response.status).toBe(409);
-		expect(await refusal(response)).toEqual({
-			'': ['Save the Organization section first, then save this again.']
-		});
-		expect(await storedProfile()).toBeNull();
-	});
-});
-
 type Drawn = {
 	details: Record<string, string>;
 	social: Record<string, string>;
-	page: Record<string, string>;
-	links: { page: string; donate: string };
 	logo: { id: string; src: string } | null;
-	banner: { id: string; src: string } | null;
 	saved: string | null;
 };
 
@@ -334,7 +320,8 @@ describe('what the screen is drawn from', () => {
 	it('seeds every box each block states, an empty one as empty', async () => {
 		await run(
 			stmt(
-				`update org_profile set social_links = '[{"platform":"x","href":"https://x.com/riverbank"}]'`
+				`update org_profile set brand_colour = '#1f6feb',
+				 social_links = '[{"platform":"x","href":"https://x.com/riverbank"}]'`
 			)
 		);
 
@@ -348,14 +335,14 @@ describe('what the screen is drawn from', () => {
 			city: 'Springfield',
 			region: '',
 			postal_code: '',
-			country: 'US'
+			country: 'US',
+			brand_colour: '#1f6feb'
 		});
 		// the box draws the scheme itself.
 		expect(read.social).toEqual({ ...SOCIAL, x: 'x.com/riverbank' });
-		expect(read.page).toEqual(PAGE);
 	});
 
-	it('seeds empty boxes and no photos on a deployment with no profile', async () => {
+	it('seeds empty boxes and no logo on a deployment with no profile', async () => {
 		await run(stmt('delete from org_profile'));
 
 		const read = await drawn();
@@ -363,37 +350,11 @@ describe('what the screen is drawn from', () => {
 		expect(read.details.legal_name).toBe('');
 		expect(read.social).toEqual(SOCIAL);
 		expect(read.logo).toBeNull();
-		expect(read.banner).toBeNull();
-	});
-
-	it('states the banner at the address it is served from, and none before one is put on', async () => {
-		expect((await drawn()).banner).toBeNull();
-
-		const id = await putBanner(db, { contentType: 'image/png', width: 1600, height: 400 });
-
-		expect((await drawn()).banner).toEqual({ id, src: `/image/${id}` });
-	});
-
-	it('gives the public page’s and the donate page’s addresses on this site', async () => {
-		expect((await drawn()).links).toEqual({ page: `${ORIGIN}/`, donate: `${ORIGIN}/donate` });
-	});
-
-	it('gives them on the deployment’s own address when it is read at another one', async () => {
-		const response = await request(
-			new Request(`${ORIGIN}${SCREEN}`, { headers: { cookie: deployer } }),
-			{ env: { ...DEPLOYMENT.env, BETTER_AUTH_URL: 'https://riverbank.example' } }
-		);
-
-		expect(((await response.json()) as Drawn).links).toEqual({
-			page: 'https://riverbank.example/',
-			donate: 'https://riverbank.example/donate'
-		});
 	});
 
 	it.each([
 		['details', () => saveDetails({})],
-		['social', () => saveSocial({})],
-		['page', () => savePage({})]
+		['social', () => saveSocial({})]
 	])('names the %s save that just landed, once, on the page it lands on', async (block, save) => {
 		const saved = await save();
 		const cookie = `${deployer}; ${saved.headers.get('set-cookie')?.split(';', 1)[0]}`;

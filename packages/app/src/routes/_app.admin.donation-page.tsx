@@ -3,6 +3,7 @@ import { Banner } from '@better-giving/operator/components/status/Banner';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { useLandedToast } from '$lib/admin/landed-toast';
 import {
+	DonationPageAboutCard,
 	DonationPageGeneralCard,
 	DonationPageGivingCard,
 	DonationPageSettingsCard
@@ -38,13 +39,13 @@ import { database, platform } from '../context';
 import type { Route } from './+types/_app.admin.donation-page';
 
 // the home page's edit page, reached from the rail's Home page row
-// ($lib/admin/destinations.ts): a plain form of section cards — General, Videos, Donation settings,
-// Settings — under the presses that open and copy the live page, with a banner over them while
-// saved changes wait to be published, and Reset to default at the foot while there is something to
-// reset. the page is always at the deployment's own address (`/`) and always public, so it has no
-// name, no link and no Unpublish. its Open Home page opens the live page in a new tab, the one
-// press on this surface that does: the shell carries no way to it (@better-giving/operator's
-// Shell.jsx).
+// ($lib/admin/destinations.ts): a plain form of section cards — General, About us, Videos,
+// Donation settings, Settings — under the presses that open and copy the live page, with a banner
+// over them while saved changes wait to be published, and Reset to default at the foot while there
+// is something to reset. the page is always at the deployment's own address (`/`) and always
+// public, so it has no name, no link and no Unpublish. its Open Home page opens the live page in a
+// new tab, the one press on this surface that does: the shell carries no way to it
+// (@better-giving/operator's Shell.jsx).
 //
 // **the loader makes the page on first need** (`ensureDonationPage` in
 // $lib/server/pages/donation-page.ts), so on a fresh deployment the Home page row opens this page
@@ -184,6 +185,7 @@ export default function DonationPageEditPage({ loaderData, actionData }: Route.C
 			) : (
 				<>
 					<DonationPageGeneralCard seed={loaderData.seeds.general} version={version} />
+					<DonationPageAboutCard seed={loaderData.seeds.about} version={version} />
 					<DonationPageVideosCard seed={loaderData.seeds.videos} />
 					<DonationPageGivingCard seed={loaderData.seeds.giving} version={version} />
 					<DonationPageSettingsCard seed={loaderData.seeds.settings} version={version} />

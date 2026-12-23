@@ -14,9 +14,9 @@ import { deleteBytes } from './bytes';
 
 /**
  * no row names `id`, bar the supporter page `besidesSupporterPage` where one is given: no cause's
- * photo, the profile's logo or banner, no page document and no supporter fundraiser's photo. a page
- * document is matched on its text, so an id anywhere in one keeps the image whichever block holds
- * it.
+ * photo, the profile's logo or unread `banner_image_id`, no page document and no supporter
+ * fundraiser's photo. a page document is matched on its text, so an id anywhere in one keeps the
+ * image whichever block holds it.
  */
 function unreferenced(id: string | SQLWrapper, besidesSupporterPage?: string): SQL {
 	const besides =

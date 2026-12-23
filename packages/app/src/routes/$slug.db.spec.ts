@@ -13,15 +13,15 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { NO_FORM } from '$lib/donate/copy';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import { NEW_FORM } from '$lib/forms/new-form';
-import { defaultCampaign } from '$lib/page/defaults';
+import { defaultCampaign, defaultDonationPage } from '$lib/page/defaults';
 import { createDb } from '$lib/server/db/client';
-import { orgProfile, page, program } from '$lib/server/db/schema';
+import { page, program } from '$lib/server/db/schema';
 import { edgeCache } from '$lib/server/edge-cache.testing';
 import { parseFormInput } from '$lib/server/forms/form-input';
 import { ownedFormInsert } from '$lib/server/forms/queries';
 import { createCampaign } from '$lib/server/pages/campaign';
 import { expectRecordedAsAForm } from '$lib/server/pages/owned-settings-gift.testing';
-import { endAsItStands } from '$lib/server/pages/page-row.testing';
+import { donationPageShowing, endAsItStands } from '$lib/server/pages/page-row.testing';
 import { giftFormReserve } from '$lib/server/pages/reserve';
 import { gift } from '$lib/server/pages/settled-gifts.testing';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
@@ -292,9 +292,16 @@ describe('the organisation’s mission and vision on a published campaign', () =
 		tiers: [1, 2, 3, 4].map((each) => ({ amountMinor: each * 1000, buys: `gift ${each}` }))
 	};
 
-	it('are the profile’s, drawn in About us', async () => {
+	it('are the published Donation page’s, drawn in About us', async () => {
 		await campaign({ published: withAboutUs });
-		await saveProfile(db, { mission: 'Warm coats for every child.', vision: 'A warm town.' });
+		await donationPageShowing(db, {
+			mission: 'Warm coats for every child.',
+			vision: 'A warm town.'
+		});
+		await db
+			.update(page)
+			.set({ draft: JSON.stringify({ ...defaultDonationPage(), mission: 'Not public yet.' }) })
+			.where(eq(page.type, 'donation_page'));
 
 		const answered = await visit();
 		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
@@ -305,22 +312,11 @@ describe('the organisation’s mission and vision on a published campaign', () =
 		const about = area(markup(answered.data), 'about');
 		expect(about).toContain('Warm coats for every child.');
 		expect(about).toContain('A warm town.');
+		expect(about).not.toContain('Not public yet.');
 	});
 
-	it('draw no About us where the profile holds neither', async () => {
+	it('draw no About us where no Donation page has been made', async () => {
 		await campaign({ published: withAboutUs });
-
-		const answered = await visit();
-		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
-		expect(answered.data.view.org).toMatchObject({ mission: null, vision: null });
-		expect(area(markup(answered.data), 'about')).toBe('');
-	});
-
-	it('count a mission and vision of spaces alone as none, and draw no About us', async () => {
-		await campaign({ published: withAboutUs });
-		await saveProfile(db);
-		// spaces the column's check (`notBlank` in $lib/server/db/schema.ts) lets through.
-		await db.update(orgProfile).set({ mission: '\u2003\u3000', vision: '\u2002' });
 
 		const answered = await visit();
 		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
