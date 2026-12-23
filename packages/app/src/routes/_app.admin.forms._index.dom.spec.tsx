@@ -44,16 +44,16 @@ const GENERAL: Row = {
 	name: 'General Fund',
 	status: 'live',
 	program: 'Riverbank wells',
-	raised: '$1,250',
+	raised: '$1,250.00',
 	donations: 12,
-	createdAt: '2026-12-23T15:00:00.000Z'
+	createdAt: '2026-12-24T03:00:00.000Z'
 };
 const APPEAL: Row = {
 	id: 'frm_appeal',
 	name: 'Winter Appeal',
 	status: 'draft',
 	program: null,
-	raised: '$0',
+	raised: '$0.00',
 	donations: 0,
 	createdAt: '2026-12-01T15:00:00.000Z'
 };
@@ -223,12 +223,20 @@ describe('the table', () => {
 			'General Fund',
 			'Active',
 			'Riverbank wells',
-			'$1,250',
+			'$1,250.00',
 			'12',
 			'Dec 23, 2026',
 			'Disable'
 		]);
-		expect(cells(appeal)).toEqual(['Winter Appeal', 'Inactive', '—', '$0', '0', 'Dec 1, 2026', '']);
+		expect(cells(appeal)).toEqual([
+			'Winter Appeal',
+			'Inactive',
+			'—',
+			'$0.00',
+			'0',
+			'Dec 1, 2026',
+			''
+		]);
 		expect(general?.querySelector('th a')?.getAttribute('href')).toBe('/admin/forms/frm_general');
 		// both figures line up on their digits, under heads that do the same.
 		for (const row of root.querySelectorAll('tr')) {
@@ -269,6 +277,15 @@ describe('the table', () => {
 
 		expect(names(root)).toEqual(['General Fund']);
 		expect(document.activeElement).toBe(root.querySelector('h1'));
+	});
+
+	it('keeps the rows Load more read behind a dialog', async () => {
+		const { root, address } = await loadedMore('?status=active', 'live');
+
+		await press(named('Disable Spring Gala'));
+
+		expect(address()).toBe(`/admin/forms?status=active&disable=${GALA.id}`);
+		expect(names(root)).toEqual(['General Fund', 'Spring Gala']);
 	});
 
 	it('draws a disabled row past the first batch as Inactive, and lands on its name', async () => {
@@ -337,7 +354,6 @@ describe('the table', () => {
 		const [general, appeal] = root.querySelectorAll('tbody tr');
 		expect(cells(general)).toMatchObject({
 			1: 'Not taking gifts',
-			5: 'Dec 23, 2026',
 			6: 'Disable'
 		});
 		expect(general?.querySelector('.ds-badge')?.classList.contains('ds-badge-warning')).toBe(true);

@@ -1,4 +1,4 @@
-import { formatMinorBrief } from '../../donations/money';
+import { formatMinor } from '../../donations/money';
 import { FORM_CURRENCY } from '../../forms/amounts';
 import { PROGRAM_MODE_LABELS } from '../../forms/program-modes';
 import type { Db } from '../db/client';
@@ -30,7 +30,7 @@ export async function readListedForms(
 				name: form.name,
 				status: form.status,
 				program: programOf(form),
-				raised: formatMinorBrief(raisedMinor, FORM_CURRENCY),
+				raised: formatMinor(raisedMinor, FORM_CURRENCY),
 				donations,
 				createdAt: form.createdAt.toISOString()
 			};

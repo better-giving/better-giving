@@ -156,7 +156,7 @@ describe('readForms', () => {
 		expect((await readForms(db)).map((f) => f.id)).toEqual([PRIMARY_FORM_ID]);
 	});
 
-	it('selects the four columns its readers need and no others', async () => {
+	it('selects four columns and no others', async () => {
 		// pinned on the query, not on the route's projection. `form` carries three JSON columns
 		// and `copy` has no decode — so a `select()` of the whole row hands `suggested_amounts`
 		// and `copy` out as raw JSON strings, which is exactly what ./form-json.ts says never

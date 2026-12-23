@@ -190,7 +190,7 @@ describe('the rows', () => {
 				name: 'General Fund',
 				status: 'draft',
 				program: 'Clean Water',
-				raised: '$0',
+				raised: '$0.00',
 				donations: 0,
 				createdAt: '2026-01-01T00:00:03.000Z'
 			},
@@ -199,7 +199,7 @@ describe('the rows', () => {
 				name: 'General Fund',
 				status: 'live',
 				program: 'Donor chooses',
-				raised: '$0',
+				raised: '$0.00',
 				donations: 0,
 				createdAt: '2026-01-01T00:00:02.000Z'
 			},
@@ -208,7 +208,7 @@ describe('the rows', () => {
 				name: 'General Fund',
 				status: 'draft',
 				program: null,
-				raised: '$1,250',
+				raised: '$1,250.00',
 				donations: 2,
 				createdAt: '2026-01-01T00:00:01.000Z'
 			}

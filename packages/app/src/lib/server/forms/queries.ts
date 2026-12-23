@@ -65,13 +65,13 @@ export { mintFormId };
  * a form as everything outside this module sees it.
  *
  * one of the three JSON columns is decoded and the other two are not selected, and the list is
- * narrow because its readers are: `suggested_amounts` and the bounds are read on the screen that
- * edits one form, which is what `FormRecord` (./form-input.ts) is for. how often a gift may repeat
- * is not here and is no column: `offeredCadences` in ./offered-cadences.ts decides it, and a form
- * that gives something back is cut to one-time (./published-config.ts). selecting the whole row
- * instead would hand `copy` out as a raw JSON `string` — this folder owns no decode for it — and
- * make "a raw JSON string never reaches a route or a component" (./form-json.ts) false at this
- * boundary, with only the route's projection between it and a browser.
+ * narrow: `suggested_amounts` and the bounds are read on the screen that edits one form, which is
+ * what `FormRecord` (./form-input.ts) is for. how often a gift may repeat is not here and is no
+ * column: `offeredCadences` in ./offered-cadences.ts decides it, and a form that gives something
+ * back is cut to one-time (./published-config.ts). selecting the whole row instead would hand
+ * `copy` out as a raw JSON `string` — this folder owns no decode for it — and make "a raw JSON
+ * string never reaches a route or a component" (./form-json.ts) false at this boundary, with only
+ * the route's projection between it and a browser.
  *
  * derived from `Form` rather than written out, so a column that is renamed or retyped is a
  * compile error here rather than a key that silently stops arriving.
