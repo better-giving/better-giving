@@ -421,8 +421,8 @@ function NoProcessor() {
 				/>
 			}
 		>
-			No donation form can go live until one is. Ask whoever set up this site to add one. The steps
-			below are for them.
+			No donation form can take gifts until one is. Ask whoever set up this site to add one. The
+			steps below are for them.
 		</Banner>
 	);
 }

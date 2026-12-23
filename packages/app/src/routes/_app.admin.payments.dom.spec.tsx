@@ -97,13 +97,13 @@ function card(root: HTMLElement, heading: string): HTMLElement {
 }
 
 describe('a deployment with no processor set up', () => {
-	it('says no form can go live, with the server steps inside the banner', () => {
+	it('says no form can take gifts, with the server steps inside the banner', () => {
 		const { root } = screen({ others: OTHERS });
 		const banner = root.querySelector<HTMLElement>('.adm-banner');
 
 		expect(banner?.textContent).toContain('No payment processor is set up');
 		expect(banner?.textContent).toContain(
-			'No donation form can go live until one is. Ask whoever set up this site to add one.'
+			'No donation form can take gifts until one is. Ask whoever set up this site to add one.'
 		);
 		const body = banner?.querySelector<HTMLElement>('.adm-banner__body');
 		expect(body?.querySelector('h3')?.textContent).toBe('For whoever runs the server');

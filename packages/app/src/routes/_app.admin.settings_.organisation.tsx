@@ -467,7 +467,7 @@ function DetailsCard({ data: { details, countries, logo, version }, actionData }
 			<LogoControl logo={logo} />
 			<p className="adm-hint">
 				Every receipt carries these. Filled from the IRS list; check the name’s capitals. No form
-				goes live until the EIN and registered name are in.
+				takes gifts until the EIN and registered name are in.
 			</p>
 			<div className="adm-findswap">
 				<Field
