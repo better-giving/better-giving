@@ -55,6 +55,7 @@ function mailCard(drawn: Drawn): HTMLElement {
 	expect(root.querySelector('[role="tablist"]')).toBeNull();
 	const card = root.querySelector<HTMLElement>('.ds-card');
 	if (card === null) throw new Error('the screen drew no card');
+	expect(card.querySelector('h2')?.textContent).toBe('Mail');
 	return card;
 }
 

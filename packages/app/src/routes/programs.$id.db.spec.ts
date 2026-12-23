@@ -393,7 +393,7 @@ describe('a gift made on a program’s page', () => {
 		return asked;
 	}
 
-	it('lists the gift in Donations under the program, the Donation page set to “No program” and left so', async () => {
+	it('lists the gift in Donations under the program, the Home page set to “No program” and left so', async () => {
 		const coats = await activeProgram();
 		await activeProgram({ name: 'Food pantry' });
 		await press('donation-page-giving', {
