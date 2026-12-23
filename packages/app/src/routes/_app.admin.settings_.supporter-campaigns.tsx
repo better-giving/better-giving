@@ -27,9 +27,8 @@ const SCREEN_TITLE = 'Settings';
 
 const SCREEN = '/admin/settings/supporter-campaigns';
 
-const NOT_HERE =
-	`No page at ${SCREEN} for a member’s session. Whether supporters may start campaigns is the ` +
-	'deployer’s: sign in with `ADMIN_PASSWORD` at /login.';
+/** what a member who opens this page reads: the error page draws it ($lib/error-state.tsx). */
+const NOT_HERE = 'Only whoever set up this site can open Settings.';
 
 const SECTION = 'supporter-campaigns';
 
