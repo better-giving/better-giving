@@ -4973,7 +4973,10 @@
 	   items of the column and of each other, and a grid item is as narrow as its content's
 	   narrowest, which for a panel holding a table plane is the whole table: the plane scrolls
 	   itself only where it is the item. so the two may shrink to the column, and the plane in a
-	   panel is the panel's own item, as it is the column's elsewhere. ark names the parts. */
+	   panel is the panel's own item, as it is the column's elsewhere. a stack around the root
+	   (`RouteTabs`, packages/app/src/lib/admin/route-tabs.tsx) shrinks with them. ark names the
+	   parts. */
+	.adm-stack:has(> [data-scope='tabs'][data-part='root']),
 	[data-scope='tabs'][data-part='root'],
 	[data-scope='tabs'][data-part='content'] {
 		min-inline-size: 0;

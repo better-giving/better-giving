@@ -97,3 +97,6 @@ export const SUPPORTER_HIDE_INPUT = z.object({ note: optionalText(SUPPORTER_HIDE
  * conform reads `on` into and `defineForm` ($lib/forms/definition.ts) lets arrive absent.
  */
 export const SUPPORTER_SETTING_INPUT = z.object({ enabled: z.boolean().default(false) });
+
+/** the id that setting's form posts in its `whichForm` box. */
+export const SUPPORTER_SETTING_FORM_ID = 'settings-supporter-campaigns';

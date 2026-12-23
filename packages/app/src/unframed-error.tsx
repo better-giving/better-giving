@@ -6,14 +6,16 @@ import operatorSheet from './app.css?url';
 
 /**
  * the ids react router gives the donor pages: ./routes/_index.tsx, ./routes/$slug.tsx, a
- * supporter's fundraiser, ./routes/f.$slug.tsx, and a program's page, ./routes/programs.$id.tsx.
+ * supporter's fundraiser, ./routes/f.$slug.tsx, a program's page, ./routes/programs.$id.tsx, and
+ * the page a donor opens from their receipt, ./routes/gift.$token.tsx.
  * the routes' `donor` handle is not the test, since the staff previews carry it too.
  */
 const DONOR_PAGE_ROUTE_IDS: ReadonlySet<string> = new Set([
 	'routes/_index',
 	'routes/$slug',
 	'routes/f.$slug',
-	'routes/programs.$id'
+	'routes/programs.$id',
+	'routes/gift.$token'
 ]);
 
 /**

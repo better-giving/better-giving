@@ -2,7 +2,6 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, useLocation } from 'react-router';
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { formatInstant } from '$lib/admin/viewer-time';
 import { browserIn } from '$lib/admin/viewer-time.testing';
 import type { MatchStatus } from '$lib/matching/status';
 import { GiftDetail, type GiftDetailProps } from './gift-detail';
@@ -430,7 +429,7 @@ describe('the history', () => {
 describe('the missing mailing address', () => {
 	const notice = (root: HTMLElement) => root.querySelector('.adm-banner--attention');
 
-	it('takes staff to Settings', () => {
+	it('takes staff to the Organization page', () => {
 		const { root } = screen({ mailingAddressMissing: true, canOpenSettings: true });
 		const shown = notice(root);
 		const open = shown?.querySelector('a');

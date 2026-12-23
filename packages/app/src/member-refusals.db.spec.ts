@@ -17,6 +17,7 @@ import * as mail from './routes/_app.admin.settings_.mail';
 import * as nonprofits from './routes/_app.admin.settings_.nonprofits';
 import * as nonprofit from './routes/_app.admin.settings_.nonprofits_.$ein';
 import * as organisation from './routes/_app.admin.settings_.organisation';
+import * as supporterCampaigns from './routes/_app.admin.settings_.supporter-campaigns';
 import { deployedBindings, signInAsMember } from './staff-session.testing';
 
 // what a member reads at an address that is the deployer's alone. the error page draws the
@@ -50,6 +51,7 @@ function ask(address: string, module: MountedRoute['module'], method = 'GET'): P
 
 it.each([
 	['/admin/settings', settings, 'open Settings'],
+	['/admin/settings/supporter-campaigns', supporterCampaigns, 'open Settings'],
 	['/admin/settings/mail', mail, 'open Mail'],
 	['/admin/settings/organisation', organisation, 'open Organization'],
 	['/admin/settings/nonprofits', nonprofits, 'look up an organization'],

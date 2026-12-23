@@ -33,6 +33,7 @@ import * as programsModule from '../../routes/_app.admin.programs._index';
 import { handle as recurringHandle } from '../../routes/_app.admin.recurring.$id';
 import * as mailModule from '../../routes/_app.admin.settings_.mail';
 import * as organisationModule from '../../routes/_app.admin.settings_.organisation';
+import * as supporterCampaignsModule from '../../routes/_app.admin.settings_.supporter-campaigns';
 import { ScreenHeading } from './crumbs';
 import { currentDestination, DESTINATIONS } from './destinations';
 import { FROM_SUBSCRIBERS } from './donors/opened-from';
@@ -319,7 +320,10 @@ const PAGES = [
 ] as const;
 
 /** each tab of Settings by its address, with the route module that draws it. */
-const SETTINGS = [['/admin/settings/mail', mailModule]] as const;
+const SETTINGS = [
+	['/admin/settings/supporter-campaigns', supporterCampaignsModule],
+	['/admin/settings/mail', mailModule]
+] as const;
 
 /** the heading a page with a sidebar entry draws: its h1 hidden, and no trail. */
 async function expectSidebarShape(at: string, module: object) {

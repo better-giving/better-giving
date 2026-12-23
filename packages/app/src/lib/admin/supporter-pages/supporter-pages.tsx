@@ -1,15 +1,12 @@
 import { Modal } from '@better-giving/operator/behaviour/Dialog';
 import { Button } from '@better-giving/operator/components/controls/Button';
-import { SaveButton } from '@better-giving/operator/components/controls/SaveButton';
 import { ColumnFilter } from '@better-giving/operator/components/data/ColumnFilter';
 import type { More } from '@better-giving/operator/components/data/DataTable';
 import { FilterChips } from '@better-giving/operator/components/data/FilterChips';
 import { Field } from '@better-giving/operator/components/forms/Field';
-import { Section } from '@better-giving/operator/components/shell/Layout';
 import { Mark } from '@better-giving/operator/components/status/Mark';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { CONFIRMATION_MS } from '@better-giving/operator/save-state';
-import { useSaveState } from '@better-giving/operator/save-state.react';
 import {
 	type ChangeEvent,
 	type FormEvent,
@@ -19,11 +16,10 @@ import {
 	useRef,
 	useState
 } from 'react';
-import { href } from 'react-router';
+import { href, Link } from 'react-router';
 import { CampaignRow, CampaignRows, ViewCampaign } from '$lib/admin/campaign-row';
 import { useLoadMore } from '$lib/admin/load-more';
 import type { Batch } from '$lib/next-batch';
-import { buttonState } from '$lib/admin/save-button-state';
 import type { Filtering } from '$lib/admin/table-filters';
 import { whichForm } from '$lib/admin/use-admin-form';
 import { LocalTime } from '$lib/admin/viewer-time.react';
@@ -32,19 +28,14 @@ import { PAGE_ID_FIELD, SUPPORTER_PAGES_FORMS } from '$lib/supporters/pages-form
 import { SUPPORTER_HIDE_INPUT } from '$lib/supporters/input';
 import { SUPPORTER_PAGE_STATUS_WORDS as STATUS_WORDS } from '$lib/supporters/page-status';
 
-// the Supporter campaigns tab of the Campaigns screen (/admin/campaigns?tab=supporters): the
-// organisation setting that lets supporters start campaigns of their own, then every one they have
-// started, newest first, drawn as the organization's own are (../campaign-row.tsx), each with View
-// and Hide or Show again.
+// the Supporter campaigns tab of the Campaigns screen (/admin/campaigns?tab=supporters): every
+// campaign supporters have started, newest first, drawn as the organization's own are
+// (../campaign-row.tsx), each with View and Hide or Show again.
 //
 // the Campaigns route owns the reads and the writes. every write is a real `<form method="post">`
 // carrying its form's id in the `whichForm` box (`SUPPORTER_PAGES_FORMS`, read by `submittedForm` in
 // $lib/server/conform.ts), so the body a callback is handed is the body a browser would post
 // without script; the callback is where the route hands it to a fetcher.
-//
-// the setting is the deployer's (AGENTS.md → Boundaries): a member is drawn the same switch,
-// disabled, with the reason as its hint, and no Save. it is read on Save and never applied on a
-// flip, which is the registry's own contract for the switch (switch-css.usage.md → Accessibility).
 //
 // Hide asks first, in a confirm that opens on Cancel so Enter never hides by accident, with an
 // optional note the supporter is shown word for word; Show again does not ask, being harmless to
@@ -58,7 +49,7 @@ import { SUPPORTER_PAGE_STATUS_WORDS as STATUS_WORDS } from '$lib/supporters/pag
 // landed (`withLanding`).
 //
 // the empty list, with no filter on, is the registry's state card (state-card-css.usage.md), titled
-// by what the setting is, since with supporter campaigns off no list can start.
+// by whether supporters may start one, since with that off no list can start.
 
 /** where a supporter's page stands on its own lifecycle, as the server lists it. */
 export type SupporterPageLifecycle = 'pending' | 'live' | 'ended';
@@ -84,18 +75,6 @@ export type SupporterPageRow = {
 	readonly endedAt: string | null;
 };
 
-/** the organisation setting, as the deployer or a member is shown it. */
-export type SupporterSetting = {
-	/** the stored value. */
-	readonly enabled: boolean;
-	/** whether this session may change it: the `STAFF_USER_ID` gate. */
-	readonly mayChange: boolean;
-	/** whether a save is in flight. */
-	readonly pending: boolean;
-	/** the sentence the last save was refused with; null with none. */
-	readonly refused: string | null;
-};
-
 /** the route's answer to a row's last press: which way it landed, or why it was refused. */
 export type RowOutcome = { readonly landed: 'hidden' | 'shown' } | { readonly refused: string };
 
@@ -103,7 +82,10 @@ export type RowOutcome = { readonly landed: 'hidden' | 'shown' } | { readonly re
 export type RowPress = { readonly pending: boolean; readonly outcome: RowOutcome | null };
 
 export type SupporterPagesProps = {
-	readonly setting: SupporterSetting;
+	/** whether supporters may start a campaign. */
+	readonly enabled: boolean;
+	/** where that is changed; null for a reader who can't open it. */
+	readonly settingsHref: string | null;
 	/** newest first: the first batch. */
 	readonly pages: readonly SupporterPageRow[];
 	/** every supporter's page, listed or not. */
@@ -114,8 +96,6 @@ export type SupporterPagesProps = {
 	readonly onLoadMore: (after: string) => Promise<Batch<SupporterPageRow> | null>;
 	/** each row's press by the page it names; a row not in it is at rest. */
 	readonly presses?: Readonly<Record<string, RowPress>>;
-	/** the setting form's body: its id, and `enabled=on` when on. */
-	readonly onSaveSetting: (body: FormData) => void;
 	/** a Hide confirmed: its form's id, `page_id`, and `note` (blank for none). */
 	readonly onHide: (pageId: string, body: FormData) => void;
 	/** Show again: its form's id and `page_id`. */
@@ -130,11 +110,6 @@ export type SupporterPagesProps = {
 	 */
 	readonly listedUnder: string;
 };
-
-const SWITCH_LABEL = 'Let supporters start campaigns';
-const SWITCH_HINT =
-	'Adds a Start a fundraiser card to your Home page and campaigns, and opens /fundraise. Turning it off stops new campaigns. Ones already live stay live.';
-const NOT_YOURS = 'Only whoever runs this server can change this.';
 
 /** what a landed press says at the press, for the moment before it turns back into one. */
 const LANDED_WORDS = { hidden: 'Hidden from visitors', shown: 'Showing again' } as const;
@@ -160,12 +135,12 @@ function withLanding(page: SupporterPageRow, landed: Landed | undefined): Suppor
 }
 
 export function SupporterPages({
-	setting,
+	enabled,
+	settingsHref,
 	pages: firstBatch,
 	total,
 	next,
 	presses = {},
-	onSaveSetting,
 	onHide,
 	onShow,
 	onLoadMore,
@@ -252,10 +227,9 @@ export function SupporterPages({
 
 	return (
 		<>
-			<SettingCard setting={setting} onSave={onSaveSetting} />
 			{/* a filter that matched nothing keeps the filters, which are the way back out of it. */}
 			{pages.length === 0 && !filtered ? (
-				<EmptyCard enabled={setting.enabled} mayChange={setting.mayChange} />
+				<EmptyCard enabled={enabled} settingsHref={settingsHref} />
 			) : (
 				<>
 					<div className="adm-tablelead">
@@ -409,96 +383,13 @@ function statusOf({ hidden, status }: SupporterPageRow) {
 	return { children: STATUS_WORDS.pending };
 }
 
-function SettingCard({
-	setting,
-	onSave
-}: {
-	readonly setting: SupporterSetting;
-	readonly onSave: (body: FormData) => void;
-}) {
-	const ids = useId();
-	const labelId = `${ids}-label`;
-	const hintId = `${ids}-hint`;
-	const refusalId = `${ids}-refusal`;
-
-	// the flip is held here until Save, and taken back to the stored value whenever that changes:
-	// a landed save, or another session's.
-	const [checked, setChecked] = useState(setting.enabled);
-	const [stored, setStored] = useState(setting.enabled);
-	if (stored !== setting.enabled) {
-		setStored(setting.enabled);
-		setChecked(setting.enabled);
-	}
-	const save = useSaveState({
-		// a landed save is told in a toast (./supporter-tab.tsx).
-		landed: false,
-		changed: checked !== setting.enabled,
-		pending: setting.pending
-	});
-
-	const row = (
-		<label className="ds-switch-field ds-switch-field-inline">
-			<span className="ds-switch-label" id={labelId}>
-				{SWITCH_LABEL}
-			</span>
-			<input
-				type="checkbox"
-				// biome-ignore lint/a11y/useAriaPropsForRole: a native checkbox carries its checked state itself, and the registry's switch writes no `aria-checked` (switch-css.usage.md).
-				role="switch"
-				className="ds-switch"
-				name="enabled"
-				aria-labelledby={labelId}
-				aria-describedby={hintId}
-				checked={setting.mayChange ? checked : setting.enabled}
-				disabled={!setting.mayChange}
-				onChange={(event) => setChecked(event.currentTarget.checked)}
-			/>
-			<span className="ds-switch-hint" id={hintId}>
-				{setting.mayChange ? SWITCH_HINT : `${setting.enabled ? 'On' : 'Off'}. ${NOT_YOURS}`}
-			</span>
-		</label>
-	);
-
-	if (!setting.mayChange) return <Section card>{row}</Section>;
-
-	return (
-		<form
-			method="post"
-			aria-labelledby={labelId}
-			onSubmit={(event: FormEvent<HTMLFormElement>) => {
-				event.preventDefault();
-				onSave(new FormData(event.currentTarget));
-			}}
-		>
-			<input {...whichForm(SUPPORTER_PAGES_FORMS.saveSetting)} />
-			<Section card>
-				{row}
-				<div className="adm-actions">
-					<SaveButton
-						state={buttonState(save)}
-						aria-describedby={setting.refused === null ? undefined : refusalId}
-					/>
-					{/* there before it speaks, so a refusal is announced as it arrives. */}
-					<span id={refusalId} role="alert">
-						{setting.refused === null || setting.pending ? null : (
-							<StatusWord register="momentary" blocked mark="circle-alert">
-								{setting.refused}
-							</StatusWord>
-						)}
-					</span>
-				</div>
-			</Section>
-		</form>
-	);
-}
-
-/** no list yet: why, by what the setting is. a member cannot turn it on, so is told no way to. */
+/** no list yet, and why. */
 function EmptyCard({
 	enabled,
-	mayChange
+	settingsHref
 }: {
 	readonly enabled: boolean;
-	readonly mayChange: boolean;
+	readonly settingsHref: string | null;
 }) {
 	const titleId = useId();
 	return (
@@ -510,9 +401,15 @@ function EmptyCard({
 				<p className="ds-state-card-body">
 					Campaigns people start for your nonprofit will show up here.
 				</p>
-			) : mayChange ? (
-				<p className="ds-state-card-body">Turn them on above to let supporters start one.</p>
-			) : null}
+			) : settingsHref === null ? (
+				<p className="ds-state-card-body">Ask whoever set up this site to turn them on.</p>
+			) : (
+				<div className="ds-state-card-action">
+					<Button as={Link} to={settingsHref}>
+						Turn on in Settings
+					</Button>
+				</div>
+			)}
 		</section>
 	);
 }

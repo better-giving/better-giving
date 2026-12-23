@@ -135,6 +135,17 @@ export function recordVersion(version: number | string): {
 	return { type: 'hidden', name: RECORD_VERSION, value: String(version) };
 }
 
+/**
+ * the seed of a list ticked in checkboxes that share one name. one ticked box posts as a bare value
+ * and `dirty` compares the two as they stand, so a one-item list is seeded as its value. conform
+ * types a list's seed as a list only, so the signature says one.
+ */
+export function tickedSeed<T extends string>(on: readonly T[]): T[];
+export function tickedSeed(on: readonly string[]): string | readonly string[] {
+	const [first] = on;
+	return on.length === 1 && first !== undefined ? first : on;
+}
+
 /** what a screen may say about a form beyond the statement the action reads too. */
 type Options<S extends z.ZodObject> = {
 	/**

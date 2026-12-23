@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { mount, render } from '../render.testing';
 import { Tab, TabList, TabPanel, Tabs } from './Tabs.jsx';
 
@@ -190,5 +190,98 @@ describe('a tab row mounted into a document', () => {
 		expect(followed).not.toHaveBeenCalled();
 		expect(onValueChange).not.toHaveBeenCalled();
 		expect(tabs(root)[1].getAttribute('aria-selected')).toBe('true');
+	});
+});
+
+// happy-dom lays nothing out, so the boxes are stated here: four tabs of `tab` width side by side in
+// a row 300 wide, moved by what the row has scrolled, and a fade of 28 at each end.
+describe('a row that scrolls', () => {
+	const ROW = 300;
+	const FADE = '28px';
+	const VALUES = ['one', 'two', 'three', 'four'];
+
+	function Long({ value }: { value: string }) {
+		return (
+			<Tabs value={value} onValueChange={() => {}}>
+				<TabList label="Which settings" scroll>
+					{VALUES.map((it) => (
+						<Tab key={it} value={it}>
+							{it}
+						</Tab>
+					))}
+				</TabList>
+			</Tabs>
+		);
+	}
+
+	/** the boxes a browser would hand back, the tabs' width the case's to change. */
+	function lay(tab: number) {
+		const boxes = { tab };
+		const scrolled: ScrollToOptions[] = [];
+		const isRow = (el: Element) => el.classList.contains('ds-tabs-scroll');
+		vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(ROW);
+		vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(
+			() => boxes.tab * VALUES.length
+		);
+		vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+			this: Element
+		) {
+			if (isRow(this)) return new DOMRect(0, 0, ROW, 38);
+			const at = VALUES.indexOf(this.textContent ?? '');
+			const row = this.closest('.ds-tabs-scroll');
+			return new DOMRect(at * boxes.tab - (row?.scrollLeft ?? 0), 0, boxes.tab, 38);
+		});
+		vi.spyOn(Element.prototype, 'scrollTo').mockImplementation(function (this: Element, to) {
+			scrolled.push(to as ScrollToOptions);
+			this.scrollLeft = (to as ScrollToOptions).left ?? 0;
+		});
+		vi.spyOn(window, 'getComputedStyle').mockReturnValue({
+			scrollPaddingLeft: FADE,
+			scrollPaddingRight: FADE
+		} as CSSStyleDeclaration);
+		return { boxes, scrolled };
+	}
+
+	/** a face still on its way, and what lands it. */
+	function faces() {
+		const ready = Promise.withResolvers<void>();
+		Object.defineProperty(document, 'fonts', { configurable: true, value: ready });
+		Object.defineProperty(ready, 'ready', { value: ready.promise });
+		onTestFinished(() => {
+			Reflect.deleteProperty(document, 'fonts');
+		});
+		return async () => act(async () => ready.resolve());
+	}
+
+	it('stands the chosen tab in the middle on load, and again once its face has landed', async () => {
+		const land = faces();
+		const { boxes, scrolled } = lay(200);
+		render(Long, { value: 'three' });
+		// the third tab is 400 to 600, so its middle is 350 past the row's.
+		expect(scrolled).toEqual([{ left: 350, behavior: 'instant' }]);
+
+		boxes.tab = 220;
+		await land();
+		expect(scrolled.at(-1)).toEqual({ left: 400, behavior: 'instant' });
+	});
+
+	it('moves only as far as shows a tab chosen since, clear of the fade', () => {
+		const { scrolled } = lay(200);
+		const { again } = mount(Long, { value: 'one' });
+		scrolled.length = 0;
+
+		again({ value: 'two' });
+		expect(scrolled).toEqual([{ left: 128, behavior: 'auto' }]);
+
+		again({ value: 'one' });
+		expect(scrolled.at(-1)).toEqual({ left: -28, behavior: 'auto' });
+	});
+
+	it('stays where it is when its tabs fit', () => {
+		const { scrolled } = lay(70);
+		const { again } = mount(Long, { value: 'one' });
+		again({ value: 'four' });
+
+		expect(scrolled).toEqual([]);
 	});
 });

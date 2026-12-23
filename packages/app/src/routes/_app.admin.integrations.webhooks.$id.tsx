@@ -31,6 +31,7 @@ import { LocalTime } from '$lib/admin/viewer-time.react';
 import {
 	type AdminActionData,
 	resultFor,
+	tickedSeed,
 	useAdminForm,
 	whichForm
 } from '$lib/admin/use-admin-form';
@@ -501,7 +502,7 @@ function Editor({
 	readonly actionData: AdminActionData;
 }) {
 	const [form, fields] = useAdminForm(EDIT_FORM, actionData, {
-		defaultValue: { url: loaderData.url, events: loaderData.events }
+		defaultValue: { url: loaderData.url, events: tickedSeed(loaderData.events) }
 	});
 	const formProps = getFormProps(form);
 	const answers = useAnswerRevision(actionData, formProps.onSubmit);

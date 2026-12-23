@@ -1,10 +1,8 @@
+import { href } from 'react-router';
 import { STAFF_USER_ID } from '$lib/server/auth';
 import { invalid, type ParsedForm, parseForm } from '$lib/server/conform';
 import { loadFailed } from '$lib/server/db/load-failure';
-import {
-	setSupporterFundraisersEnabled,
-	supporterFundraisersEnabled
-} from '$lib/server/org/queries';
+import { supporterFundraisersEnabled } from '$lib/server/org/queries';
 import {
 	hideFundraiser,
 	listAllFundraisers,
@@ -21,28 +19,22 @@ import { defineForm } from '$lib/forms/definition';
 import {
 	HIDE_SCHEMA,
 	PAGE_ID_FIELD,
-	SETTING_SCHEMA,
 	SHOW_SCHEMA,
 	SUPPORTER_PAGES_FORMS
 } from '$lib/supporters/pages-forms';
 
 // the Supporter campaigns tab of the Campaigns screen (../../../routes/_app.admin.campaigns._index.tsx):
 // the read its loader makes when `?tab=supporters` asks for it, and the writes its action hands
-// the three forms of `SUPPORTER_PAGES_FORMS` to. what is listed and what a press writes are
-// ./admin.ts's and ../org/queries.ts's; the tab is drawn by $lib/admin/supporter-pages/.
+// the two forms of `SUPPORTER_PAGES_FORMS` to. what is listed and what a press writes are
+// ./admin.ts's; the tab is drawn by $lib/admin/supporter-pages/.
 //
-// staff and members may both hide and show — moderation of what the public sees, as Public
-// messages is (../../../routes/_app.admin.donations.messages.tsx) — and the setting is the
-// deployer's alone (AGENTS.md → Boundaries): a member is drawn it unchangeable, and a member's
-// save is refused here.
+// any signed-in member may both hide and show: moderation of what the public sees, as Public
+// messages is (../../../routes/_app.admin.donations.messages.tsx). Settings is the deployer's alone
+// (AGENTS.md → Boundaries), so only they are handed the way to it.
 
-const SETTING = defineForm({ id: SUPPORTER_PAGES_FORMS.saveSetting, schema: SETTING_SCHEMA });
 const HIDE = defineForm({ id: SUPPORTER_PAGES_FORMS.hide, schema: HIDE_SCHEMA });
 const SHOW = defineForm({ id: SUPPORTER_PAGES_FORMS.show, schema: SHOW_SCHEMA });
 
-const NOT_YOURS = 'Only whoever runs this server can change this.';
-const NO_PROFILE = 'Save the Organization section first, then turn supporter campaigns off.';
-const SETTING_FAILED = 'Couldn’t save the setting. Try again.';
 const NOT_LISTED =
 	'That campaign is no longer on this list. Reload the page to see the ones that are.';
 const PRESS_FAILED = {
@@ -51,7 +43,7 @@ const PRESS_FAILED = {
 } as const;
 
 /**
- * the tab's read: the setting, and the first batch of every supporter's page, narrowed by the
+ * the tab's read: whether supporters may start one, and the first batch of every supporter's page, narrowed by the
  * column filters `search` names.
  */
 export async function readSupporterTab(db: Db, staffId: string, search: URLSearchParams) {
@@ -61,7 +53,8 @@ export async function readSupporterTab(db: Db, staffId: string, search: URLSearc
 			listAllFundraisers(db, null, readSupporterPageStatuses(search))
 		]);
 		return {
-			setting: { enabled, mayChange: staffId === STAFF_USER_ID },
+			enabled,
+			settingsHref: staffId === STAFF_USER_ID ? href('/admin/settings/supporter-campaigns') : null,
 			pages: pages.pages.map(listedRow),
 			total: pages.total,
 			// Load more asks ../../../routes/_app.admin.campaigns.supporter-pages.more.ts for the batch
@@ -81,28 +74,10 @@ export async function readSupporterTab(db: Db, staffId: string, search: URLSearc
 /** the write one of the tab's forms asks for, `form` being the id its body named. */
 export async function writeSupporterForm(
 	db: Db,
-	staffId: string,
 	body: FormData,
 	form: (typeof SUPPORTER_PAGES_FORMS)[keyof typeof SUPPORTER_PAGES_FORMS]
 ) {
 	switch (form) {
-		case SUPPORTER_PAGES_FORMS.saveSetting: {
-			const submission = parseForm(body, SETTING);
-			if (!submission.ok) return invalid(400, submission.reject());
-			if (staffId !== STAFF_USER_ID) {
-				return invalid(404, submission.reject({ formErrors: [NOT_YOURS] }));
-			}
-			try {
-				const saved = await setSupporterFundraisersEnabled(db, submission.value.enabled);
-				if (saved === 'no-profile') {
-					return invalid(409, submission.reject({ formErrors: [NO_PROFILE] }));
-				}
-			} catch (e) {
-				console.error('saving the supporter fundraisers setting failed:', e);
-				return invalid(500, submission.reject({ formErrors: [SETTING_FAILED] }));
-			}
-			return { saved: 'setting' as const };
-		}
 		case SUPPORTER_PAGES_FORMS.hide:
 			return rowPress('hide', parseForm(body, HIDE), (pageId, value) =>
 				hideFundraiser(db, pageId, value.note ?? null, new Date())
