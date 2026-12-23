@@ -17,7 +17,7 @@ export function Tip({
 	);
 }
 
-/** what a tip counts: a row to each figure, under the one period they share where they do. */
+/** what a tip counts: a row to each figure, under their period where they share one. */
 export type Figures = {
 	readonly period?: string | undefined;
 	readonly rows: readonly { readonly label: string; readonly figure: string }[];
@@ -31,7 +31,7 @@ export const figuresText = ({ period, rows }: Figures) =>
 	].join('. ');
 
 /**
- * the figures as a tip draws them, labels in one column and amounts in the other. the columns are
+ * the figures as a tip draws them, labels in one column and figures in the other. the columns are
  * all that parts them on the screen, so the marks between them are for a screen reader alone.
  */
 export function TipFigures({ period, rows }: Figures) {

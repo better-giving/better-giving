@@ -163,7 +163,7 @@ describe('the dashboard mid-month', () => {
 		expect(feb?.querySelector('button')?.getAttribute('aria-label')).toBe('Feb: —');
 	});
 
-	it('counts the running month from zero, where a past month with nothing has no figure', async () => {
+	it('gives the running month a figure of zero, not a dash, when nothing was raised', async () => {
 		const { monthToDate, series } = data();
 		const root = await dashboard(
 			data({
