@@ -84,7 +84,7 @@ const isFlagged = (month: DashboardData['monthToDate']) => month.problem && !mon
 
 /**
  * a figure or a word with a tip of more words, which a screen reader hears as its description and
- * anyone opens by a press, a keyboard user by focusing it too and a mouse by hovering. a
+ * anyone opens by a press, a keyboard user also by focusing it and a mouse user by hovering. a
  * `named` one has no words of its own to add to: its tip is its accessible name already, so the
  * tip is hidden from a reader and nothing is said twice.
  */

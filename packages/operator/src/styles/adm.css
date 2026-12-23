@@ -90,8 +90,8 @@
 	   a control drawn smaller than `--admin-touch-min`, or sized off a token that may be, is still
 	   aimed at at that floor: a transparent `::before`, at least `--admin-touch-min` square and
 	   centred on the control, out of flow, so the drawn size and the row it stands in stay what
-	   they were. a control joins this list rather than growing a target of its own, except words
-	   drawn as text, which take the registry's `--ds-hit-target` on an `::after`. the holder is
+	   they were. a control joins this list rather than growing a target of its own, and one this
+	   square does not fit states its target beside its own rule. the holder is
 	   `position: relative`, as every `.ds-btn` is (`:where(.ds-btn)` in
 	   ../registry/styles/button-css.css) and `.adm-wellwrap` is.
 
@@ -5292,7 +5292,7 @@
 
 	/* a figure or a word a tip belongs to is a button so a press and a keyboard reach it, and it draws
 	   as the text it holds: no box, no fill, and the focus ring the sheet gives every focusable thing.
-	   its tap area is a press's, past what it draws. */
+	   its tap area is the registry's hit target at least, whatever it draws. */
 	.adm-dash__tipped {
 		position: relative;
 		display: inline-flex;
