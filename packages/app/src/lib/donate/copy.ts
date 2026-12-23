@@ -1,3 +1,5 @@
+import { matchSponsor } from '@better-giving/emails';
+
 // every donor-facing word the donor pages state around the gift form, and the whole of them.
 //
 // one file, so a wording is changed in one place and a screen cannot come to say two things about
@@ -79,9 +81,19 @@ export const FILING_HEADING = 'Details to ask your employer to match';
 export function filingHint(org: string): string {
 	return `Your employer’s giving portal asks for these. ${org} is the nonprofit you file for.`;
 }
+/** the same on a gift a fiscal sponsor received, by its short name. */
+export function sponsoredFilingHint(sponsor: string): string {
+	return `Your employer’s giving portal asks for these. ${sponsor} is the 501(c)(3) that received your gift.`;
+}
+/** under the rows on a sponsored gift: where the gift went, and where a match goes. */
+export function sponsoredFilingNote(sponsor: string, org: string): string {
+	return `${sponsor} granted your gift on to ${org}, and a match works the same way: your employer pays ${sponsor}, which forwards it on to ${matchSponsor.closed(org)}`;
+}
 /** the rows' labels, in the order `filingDetailsText` in $lib/server/matching/views.ts copies them. */
 export const FILING_LABELS = {
 	nonprofit: 'Nonprofit',
+	/** in the nonprofit's place on a sponsored gift. */
+	recipient: 'Recipient legal name',
 	ein: 'EIN',
 	mailingAddress: 'Mailing address',
 	amount: 'Gift amount',

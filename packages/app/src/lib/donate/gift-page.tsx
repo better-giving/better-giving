@@ -1,13 +1,15 @@
 import registryBadge from '@better-giving/operator/registry/styles/badge-css.css?url';
 import registryNoticeCard from '@better-giving/operator/registry/styles/notice-card-css.css?url';
 import registryTextButton from '@better-giving/operator/registry/styles/text-button-css.css?url';
-import { amountAfterRefunds } from '@better-giving/emails';
+import { amountAfterRefunds, matchSponsor } from '@better-giving/emails';
 import { GLYPHS as FORM_GLYPHS } from '@better-giving/form/glyph';
+import { sponsorShortName } from '@better-giving/form/terms';
 import { MAX_EMPLOYER } from '@better-giving/form/v1';
 import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { Form, useNavigation } from 'react-router';
 import { formatMinor } from '../donations/money';
 import { imageSrc } from '../page/image-src';
+import type { MatchSponsor } from '../server/email/match';
 import type { GiftPageView } from '../server/matching/views';
 import { usePressOnce } from '../supporter/area/use-press-once';
 import * as copy from './copy';
@@ -25,7 +27,8 @@ import { SETTLE_MS } from './sections/share';
 // head's identity row — at the ended page's reading column, with the registry's notice card, badge
 // and text button linked beside the donor sheets (`giftPageLinks`).
 //
-// what renders is read off the stamps alone: the details unless the gift was refunded; the
+// what renders is read off the stamps alone: the details unless the gift was refunded, and under
+// them on a sponsored gift what an employer mailing the sponsor a check needs; the
 // employer card on a live gift, one neither refunded nor voided, while its match is open or an
 // employer is named, since a matched gift takes no new name (the action refuses it CLOSED); the
 // filed card while nothing is filed, matched or voided, and a status row in its place once it is.
@@ -134,7 +137,8 @@ export function GiftPage({ orgName, logo, look, gift, result }: GiftPageProps) {
 					/>
 					<div className="page-profile-names">
 						<p className="gift-org">{orgName}</p>
-						{filing.ein === null ? null : (
+						{/* a sponsored gift files under the sponsor's EIN, never the nonprofit's. */}
+						{filing.ein === null || filing.sponsor !== null ? null : (
 							<p className="page-profile-ein">
 								EIN <span className="page-profile-ein-number">{filing.ein}</span>
 							</p>
@@ -166,6 +170,7 @@ export function GiftPage({ orgName, logo, look, gift, result }: GiftPageProps) {
 					<Notice tone="info" title={copy.GIFT_CLOSED_TITLE} body={copy.GIFT_CLOSED_BODY} />
 				) : null}
 				{refunded ? null : <FilingCard gift={gift} orgName={orgName} />}
+				{refunded || filing.sponsor === null ? null : <DirectCard sponsor={filing.sponsor} />}
 				{live && (gift.matchedAt === null || gift.employer !== null) ? (
 					<EmployerCard
 						gift={gift}
@@ -308,6 +313,7 @@ const COPY_WORDS: Record<Copied, string> = {
 function FilingCard({ gift, orgName }: { readonly gift: GiftPageView; readonly orgName: string }) {
 	const headingId = useId();
 	const { filing } = gift;
+	const { sponsor } = filing;
 	const receipt =
 		filing.receiptSentAt === null
 			? null
@@ -315,7 +321,11 @@ function FilingCard({ gift, orgName }: { readonly gift: GiftPageView; readonly o
 				? copy.receiptSent(day(filing.receiptSentAt))
 				: copy.receiptEmailed(filing.receiptEmail, day(filing.receiptSentAt));
 	const rows: [string, string | null, boolean][] = [
-		[copy.FILING_LABELS.nonprofit, filing.nonprofit, false],
+		[
+			sponsor === null ? copy.FILING_LABELS.nonprofit : copy.FILING_LABELS.recipient,
+			filing.legalName,
+			false
+		],
 		[copy.FILING_LABELS.ein, filing.ein, true],
 		[copy.FILING_LABELS.mailingAddress, filing.mailingAddress, false],
 		[copy.FILING_LABELS.amount, amountStated(filing), false],
@@ -346,7 +356,15 @@ function FilingCard({ gift, orgName }: { readonly gift: GiftPageView; readonly o
 
 	return (
 		<section className="gift-card" aria-labelledby={headingId}>
-			<CardHead id={headingId} title={copy.FILING_HEADING} hint={copy.filingHint(orgName)} />
+			<CardHead
+				id={headingId}
+				title={copy.FILING_HEADING}
+				hint={
+					sponsor === null
+						? copy.filingHint(orgName)
+						: copy.sponsoredFilingHint(sponsorShortName(sponsor.legalName))
+				}
+			/>
 			<dl className="gift-details">
 				{rows.map(([label, value, mono]) =>
 					value === null ? null : (
@@ -357,6 +375,9 @@ function FilingCard({ gift, orgName }: { readonly gift: GiftPageView; readonly o
 					)
 				)}
 			</dl>
+			{sponsor === null ? null : (
+				<p className="gift-hint">{copy.sponsoredFilingNote(sponsor.legalName, orgName)}</p>
+			)}
 			<button type="button" className="ds-btn ds-btn-secondary" onClick={copyDetails}>
 				<Mark name={COPY_MARK[copied]} />
 				{COPY_WORDS[copied]}
@@ -368,6 +389,28 @@ function FilingCard({ gift, orgName }: { readonly gift: GiftPageView; readonly o
 					</span>
 				)}
 			</p>
+		</section>
+	);
+}
+
+/** what an employer mailing `sponsor` a check needs, apart from the rows its portal's form asks for. */
+function DirectCard({ sponsor }: { readonly sponsor: MatchSponsor }) {
+	const headingId = useId();
+	return (
+		<section className="gift-card" aria-labelledby={headingId}>
+			<CardHead
+				id={headingId}
+				title={matchSponsor.DIRECT_HEADING}
+				hint={matchSponsor.DIRECT_INTRO}
+			/>
+			<dl className="gift-details">
+				{matchSponsor.directRows(sponsor).map(({ label, value }) => (
+					<div className="gift-detail" key={label}>
+						<dt>{label}</dt>
+						<dd>{value}</dd>
+					</div>
+				))}
+			</dl>
 		</section>
 	);
 }
