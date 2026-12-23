@@ -44,10 +44,10 @@ export function sponsorShortName(legalName: string): string {
  * organisation otherwise.
  *
  * the sponsor is the donee and decides the grant on to the organisation under the terms below. so a
- * sentence saying who is paid or who has the gift names the sponsor: one
- * naming the organisation tells the donor the gift is already the organisation's, which is the
- * promise those terms say nobody makes. a sentence about who the gift is for, or who is told it is
- * coming, keeps the organisation.
+ * sentence saying who is paid or who has the gift names the sponsor: one naming the organisation
+ * tells the donor the gift is already the organisation's, which is the promise those terms say
+ * nobody makes. a sentence about who the gift is for, or who is told it is coming, keeps the
+ * organisation.
  */
 export function doneeName(config: Pick<FormConfig, 'orgLegalName' | 'sponsor'>): string {
 	return config.sponsor === undefined
