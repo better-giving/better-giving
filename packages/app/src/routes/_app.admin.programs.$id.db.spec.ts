@@ -231,8 +231,9 @@ describe('/admin/programs/[id] save', () => {
 		});
 
 		// the marker is what the screen's toast is told from, and it is read once.
-		expect((await load({ flash: held(redirect?.cookie) })).landed).toBe('details');
-		expect((await load()).landed).toBeNull();
+		const landed = await visit({ flash: held(redirect?.cookie) });
+		expect(await landed.json()).toMatchObject({ landed: 'details' });
+		expect(landed.headers.getSetCookie().join()).toMatch(/admin_saved=;.*Max-Age=0/);
 	});
 
 	it('refuses a blank description under its box, and writes nothing', async () => {
