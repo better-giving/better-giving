@@ -12,7 +12,7 @@ import {
 	reopenStatement,
 	voidMatch
 } from './match';
-import { employerNamed, PACK_TRIES, sendOwedPack, sendUnsentPacks } from './pack';
+import { employerNamed, nextPackDue, PACK_TRIES, sendOwedPack, sendUnsentPacks } from './pack';
 
 // the pack, against a real database: sent once, only for a gift in the books, and a send that did
 // not go is stamped as failed rather than thrown at the donor.
@@ -496,6 +496,17 @@ describe('the retry of a pack that failed', () => {
 
 		expect(mail.sent).toHaveLength(1);
 		logged.mockRestore();
+	});
+
+	it('is not due, and sends nothing, while only the EIN is unsaved', async () => {
+		await run(stmt('update org_profile set tax_id = null'));
+		const mail = mailer();
+		const deps = { db, email: mail.port, giftOrigin: PINNED };
+
+		expect(await nextPackDue(deps, at(HOUR))).toBeNull();
+		await sendUnsentPacks(deps, at(HOUR));
+
+		expect(mail.sent).toHaveLength(0);
 	});
 
 	it('leaves a donor with no email address failed, unclaimed and unlogged', async () => {

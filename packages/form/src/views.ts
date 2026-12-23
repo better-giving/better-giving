@@ -4699,7 +4699,7 @@ export function createCard(
 		// nothing totalled today. the receipt states the gift alone, the fee decision is not offered, and
 		// the press saves the pledge rather than spending money, so it says Continue. the save in flight
 		// is `working` on the same rail, and keeps the review step on screen (`visibleStep` above). a
-		// stock gift's review step lists its gift in place of the receipt (`stockSummary` below).
+		// stock gift's review step lists its gift in place of the receipt (`updateStockSummary` above).
 		const pledging =
 			(state.step === 'give' || state.step === 'working') &&
 			(state.method === 'ira_qcd' || state.method === 'stock');

@@ -2608,9 +2608,10 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * a saved pledge's two lists (../pledge-screen.ts): one box each on the card's own first ground,
- * which the pending screen's rule below steps to the second, edged with the divider step, and every
- * row ruled off from the last by the same hairline (`.pledge-row` in ./layout.css).
+ * a saved pledge's two lists and a stock gift's on the review step (../pledge-screen.ts): one box
+ * each on the card's own first ground, which the pending screen's rule below steps to the second,
+ * edged with the divider step, and every row ruled off from the last by the same hairline
+ * (`.pledge-row` in ./layout.css).
  */
 .pledge-list {
 	border: var(--_border) solid var(--_n6);

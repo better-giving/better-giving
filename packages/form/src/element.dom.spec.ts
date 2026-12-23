@@ -4625,6 +4625,11 @@ describe('the refusal a retried gift carries back to the payment box', () => {
 		expect(card.find('#payment-problem').hidden).toBe(false);
 		expect(card.text('#payment-problem')).toBe('Your card was declined.');
 		expect(card.find('[part~="payment"]').getAttribute('aria-describedby')).toBe('payment-problem');
+		// straight after the box's group: the rule in ./styles/layout.css that seats a refusal under
+		// its box reaches the next sibling only.
+		expect(card.find('#payment-problem').previousElementSibling).toBe(
+			card.find('[part~="payment"]').closest('.group')
+		);
 	});
 
 	// the node is written only on the step it belongs to, rather than written everywhere and kept
@@ -5395,7 +5400,9 @@ describe('the waiting screens, per rail', () => {
 			said.push(shows(verifying, '.takeover .prose'), shows(expired, '.takeover .prose'));
 		}
 
-		expect(said[0]).toContain('Two small deposits are on their way to your account.');
+		expect(said[0]).toBe(
+			'Two small deposits are on their way to your account. They usually arrive in 1 to 2 business days. Enter the amounts using the link in the email from Acme Relief Fund to finish your gift.'
+		);
 		expect(said[1]).toContain('The window for verifying your bank account has closed');
 		expect(said.slice(2)).toEqual(said.slice(0, 2));
 	});
@@ -6979,8 +6986,9 @@ describe('a donor-advised fund’s window', () => {
 		expect(card.text('.takeover [part~="heading"]')).toBe('Your gift is on its way');
 		expect(card.text('.row.total .figure')).toBe('$52.00');
 		expect(card.text('.row.total .row-label')).toBe('Grant requested');
-		expect(shows(card, '.takeover .prose')).toContain('Your fund has your grant request');
-		expect(shows(card, '.takeover .prose')).not.toContain('charge');
+		expect(shows(card, '.takeover .prose')).toBe(
+			'Your fund has your grant request and pays Acme Relief Fund directly. Acme Relief Fund has been told your gift is coming.'
+		);
 	});
 
 	it('tells the host page nothing of a grant the fund pays later', async () => {

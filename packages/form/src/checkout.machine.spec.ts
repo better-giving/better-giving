@@ -5031,8 +5031,8 @@ describe('the contribution row', () => {
 		expect(calls.quote[0]).not.toHaveProperty('contributionMinor');
 	});
 
-	// a coin gift's review step is the other rail without one, held by `coinReview`; a stock gift has
-	// no review step.
+	// the other two rails without one are a coin gift, whose review step `coinReview` holds, and a
+	// stock gift, whose review step takes a holding rather than an amount.
 	it.each(['daf', 'ira_qcd'] as const)(
 		'neither counts nor takes a contribution on %s',
 		(method) => {

@@ -22,7 +22,8 @@ import { reminderOwed } from './reminders';
 /**
  * the paperwork an employer's giving portal asks for, with the nonprofit as the filer. the address
  * is `null` where the profile holds none whole, and the page and the copied text then leave its row
- * out; the legal name and the EIN are `null` only on a profile never saved.
+ * out. the legal name is `null` only on a profile never saved, and the EIN where the profile holds
+ * none.
  */
 export type FilingDetails = {
 	readonly nonprofit: string | null;

@@ -871,7 +871,7 @@ export type QuoteRequest = {
 	 * gift is still `Quote.totalMinor - Quote.feeMinor - Quote.contributionMinor`. a non-zero value
 	 * is a whole number up to `MAX_CONTRIBUTION_MINOR`, and is taken only where the
 	 * config served `contribution`, beside a one-time gift that is not `daf`, on a rail the sponsor
-	 * processes. the endpoint refuses one with `invalid_request` where the sponsor cannot take it: on
+	 * processes. the endpoint refuses one, with no `error` code, where the sponsor cannot take it: on
 	 * a gift that repeats, on `daf`, on `crypto` and on any rail the sponsor does not process. it
 	 * drops one, charging the gift alone, on a rail the sponsor processes where the config would no
 	 * longer serve `contribution`: the form's own switch for asking a contribution is off, or the

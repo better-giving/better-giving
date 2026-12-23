@@ -488,9 +488,8 @@ export type ContributionDraft = {
 const UNPICKED: ContributionDraft = { pick: null, typedMinor: null, refusal: null };
 
 /**
- * the rails a quote refuses a contribution on: a fund's grant and a coin (`refusedContribution` in
- * packages/app/src/lib/server/donations/quote.ts), and the two pledges (`NO_PLEDGE_CONTRIBUTION`
- * in packages/app/src/lib/server/donations/quote-input.ts).
+ * the rails that take no contribution: a fund's grant, a coin and the two pledges
+ * (`QuoteRequest.contributionMinor` in ./v1.ts).
  */
 const RAILS_WITHOUT_CONTRIBUTION: readonly PaymentMethod[] = ['daf', 'crypto', 'stock', 'ira_qcd'];
 
