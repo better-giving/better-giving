@@ -112,7 +112,7 @@ describe('a key reading the first page of donors', () => {
 });
 
 describe('which donors are listed', () => {
-	it('is every donor /admin/donors lists: one with only a pending gift, and not one archived', async () => {
+	it('is every contact not archived, one with only a pending gift among them', async () => {
 		const pendingOnly = await seedDonor(10);
 		await db.insert(donation).values({
 			contactId: pendingOnly,
