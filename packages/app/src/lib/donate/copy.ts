@@ -2,9 +2,9 @@
 //
 // one file, so a wording is changed in one place and a screen cannot come to say two things about
 // the same decision. the gift form itself is the `<bg-donate-form>` element, and its words are its
-// own (packages/form/src/views.ts): no sentence the form states belongs under this directory. two
-// more are the match email's too, and ./gift-page.tsx reads them from @better-giving/emails: an
-// amount after refunds, and the card for an employer mailing a check.
+// own (packages/form/src/views.ts): no sentence the form states belongs under this directory. the
+// match emails' wording of an amount after refunds, and of the details for mailing a check, is read
+// from @better-giving/emails by ./gift-page.tsx.
 
 /**
  * a name closing a sentence, whose own last mark may already close it ("Inc.", "Hope Now!"). the

@@ -31,7 +31,7 @@ const FILING: FilingDetails = {
 	receiptEmail: 'maya.reyes@example.com'
 };
 
-/** the same gift where a fiscal sponsor received it, and mailed the receipt itself. */
+/** the same gift where a fiscal sponsor received it, with no receipt recorded as sent. */
 const SPONSORED: Partial<FilingDetails> = {
 	sponsor: {
 		legalName: 'Better Giving, Inc.',

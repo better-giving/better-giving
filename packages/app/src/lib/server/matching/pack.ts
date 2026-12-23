@@ -73,8 +73,10 @@ function owed(db: Db): SQL[] {
 }
 
 /**
- * an owed pack the profile lets the sweep write: every one while the filing fields are saved, and
- * otherwise only a sponsored gift's, which files under the sponsor's details.
+ * an owed pack the profile lets the sweep claim: every one while the filing fields are saved, and
+ * otherwise only a sponsored gift's, which files under the sponsor's EIN. that one still needs the
+ * profile's legal name, which is not checked here: with none saved, its send fails and counts as a
+ * try.
  */
 async function writable(db: Db): Promise<SQL[]> {
 	const missing = missingFilerFields(await readOrgProfile(db), null);
@@ -112,8 +114,8 @@ function retryable(db: Db): SQL[] {
 /**
  * when `sendUnsentPacks` could next claim a pack, or null where it can claim none: `now` where an
  * owed pack was never tried, else the earliest `PACK_RETRY_AFTER_MS` after a retryable failure.
- * the sweep claims nothing with no pinned origin, nor a pack the profile cannot fill (`writable`), so
- * none is due then.
+ * the sweep claims nothing with no pinned origin, nor a pack `writable` leaves out, so none is due
+ * then.
  */
 export async function nextPackDue(deps: PackDeps, now: Date): Promise<Date | null> {
 	if (deps.giftOrigin === null) return null;
@@ -139,9 +141,9 @@ export function sendOwedPack(deps: PackDeps, donationId: string, now: Date): Pro
 /**
  * every owed pack the sweep may try by `now` (`sweepable`), those never tried first and then the
  * oldest failure, claimed and sent. nothing is claimed where no pinned origin names the page, nor a
- * pack the profile cannot fill (`writable`): the gifts list shows those packs as failed, and saving
- * Settings lets the next run send them. only the reads throwing reach the run, whose log the
- * background run writes.
+ * pack `writable` leaves out: the gifts list shows those packs as failed, and saving Settings lets
+ * the next run send them. only the reads throwing reach the run, whose log the background run
+ * writes.
  */
 export async function sendUnsentPacks(deps: PackDeps, now: Date): Promise<void> {
 	if (deps.giftOrigin === null) return;
