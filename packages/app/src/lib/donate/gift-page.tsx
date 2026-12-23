@@ -159,8 +159,8 @@ export function GiftPage({ orgName, logo, look, gift, result }: GiftPageProps) {
 				{gift.refundedAt !== null ? (
 					<Notice
 						tone="warning"
-						title={copy.GIFT_REFUNDED_TITLE}
-						body={copy.giftRefundedBody(day(gift.refundedAt))}
+						title={copy.giftRefundedTitle(day(gift.refundedAt))}
+						body={copy.GIFT_REFUNDED_BODY}
 					/>
 				) : gift.voidedAt !== null ? (
 					<Notice tone="info" title={copy.GIFT_CLOSED_TITLE} body={copy.GIFT_CLOSED_BODY} />

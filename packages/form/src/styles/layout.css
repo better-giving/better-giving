@@ -1123,11 +1123,12 @@ form {
 
 /*
  * a summary label is the form's own short words and its value can be a custodian the donor typed:
- * an `auto` track grows to its max-content before an `fr` track gets any space, so the label takes
- * the `auto` track and the value the `fr` one, and the value wraps rather than squeezing the label.
+ * a `fit-content()` track grows to its words' width before an `fr` track gets any space, so the
+ * value wraps rather than squeezing the label. it stops at half the row, where "Recommended program"
+ * on a phone would leave the program a word a line, and wraps between its own words instead.
  */
 .pledge-summary .pledge-row {
-	grid-template-columns: auto minmax(0, 1fr);
+	grid-template-columns: fit-content(50%) minmax(0, 1fr);
 	align-items: baseline;
 }
 

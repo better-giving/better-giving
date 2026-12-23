@@ -1380,13 +1380,14 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * `.figure` is deliberately not reused for it: that class is what the money is in, and this is a
  * name.
  *
- * the label column stays `auto` (`programLabel` in ../terms.ts; `overflow-wrap: normal` on
- * `.row.program .row-label` so its words never break inside) while the cause takes
- * `minmax(0, 1fr)`; `anywhere` keeps a single unbroken cause name from overflowing that track and
- * taking the receipt with it.
+ * the label column takes its words' width up to half the row (`programLabel` in ../terms.ts), so on a
+ * phone "Recommended program" wraps between its words rather than leaving the cause a word a line;
+ * `overflow-wrap: normal` on `.row.program .row-label` keeps a word from breaking inside. the cause
+ * takes `minmax(0, 1fr)`, and `anywhere` keeps a single unbroken cause name from overflowing that
+ * track and taking the receipt with it.
  */
 .row.program {
-	grid-template-columns: auto minmax(0, 1fr);
+	grid-template-columns: fit-content(50%) minmax(0, 1fr);
 }
 
 .row.program .row-label {

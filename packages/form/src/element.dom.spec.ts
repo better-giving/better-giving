@@ -4690,12 +4690,16 @@ describe('the payment box and the press on the review step', () => {
 });
 
 describe('the refusal a retried gift carries back to the payment box', () => {
-	it('leaves the reason the rail gave on the box the retry lands at', async () => {
+	it.each([
+		['the organisation’s own form', undefined],
+		['a sponsored form', TERMS_SPONSOR]
+	])('leaves the reason the rail gave on the box the retry lands at: %s', async (_, sponsor) => {
 		// the defect this pins: the decline is on the takeover, `RETRY` routes back to the review
 		// step, and the entry there clears the failure (`beginAttempt` in ./checkout.machine.ts) —
 		// so the donor arrives at the payment box with nothing on the card saying the card was
 		// refused. from where they are sitting the press did nothing.
 		const card = await atSubmitted({
+			...(sponsor && { config: { ...CONFIG, sponsor } }),
 			ports: {
 				confirm: async () => ({ kind: 'declined' as const, message: 'Your card was declined.' })
 			}
