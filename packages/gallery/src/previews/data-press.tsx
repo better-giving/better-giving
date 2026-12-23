@@ -3,8 +3,8 @@ import { Press } from '@better-giving/operator/components/data/Press';
 /*
  * the press at the foot of a record card, in both readings and every state a pointer reaches.
  *
- * the literal is the default and is the common one: a site a form is served on, pressed to open
- * the form's embed card. it is drawn as the default button here, and the code face and
+ * the literal is the default: a site a form is served on, as a press that acts on the screen it
+ * is on. it is drawn as the default button here, and the code face and
  * the ground under it are `.adm-chip`'s — what is pressed is still the literal.
  *
  * the words reading is the other, and the arrow rides with it rather than standing as a prop of its
@@ -33,25 +33,25 @@ import { Press } from '@better-giving/operator/components/data/Press';
 export default function DataPressPreview() {
 	return (
 		<div className="adm-stack">
-			<ul className="adm-record__origins adm-record__foot">
+			<ul className="adm-record__origins">
 				<Press>riverside-shelter.org</Press>
 				<Press as="a" href="#form-page" words>
 					form page
 				</Press>
 			</ul>
-			<ul className="adm-record__origins adm-record__foot">
+			<ul className="adm-record__origins">
 				<Press state="hover">riverside-shelter.org</Press>
 				<Press as="a" href="#form-page-hover" words state="hover">
 					form page
 				</Press>
 			</ul>
-			<ul className="adm-record__origins adm-record__foot">
+			<ul className="adm-record__origins">
 				<Press state="focus">riverside-shelter.org</Press>
 				<Press as="a" href="#form-page-focus" words state="focus">
 					form page
 				</Press>
 			</ul>
-			<ul className="adm-record__origins adm-record__foot">
+			<ul className="adm-record__origins">
 				<Press>donate.riverside-shelter-and-community-kitchen.example.org.uk</Press>
 			</ul>
 		</div>

@@ -15,9 +15,9 @@ import { PRE_UPGRADE_RESERVATION } from './reservation';
  * map"), and this is. both screens still reach it the same way, through
  * `@better-giving/form/embed/snippet`.
  *
- * the host is passed in and is always the request's own origin, never a configured base URL: no
- * hostname is committed to this repo, and a fork inheriting a hardcoded one would inherit a
- * pointer at a domain it does not own.
+ * the host is passed in and is always the deployment's own: the address `BETTER_AUTH_URL` pins, or
+ * the request's origin where none is. no hostname is committed to this repo, and a fork inheriting
+ * a hardcoded one would inherit a pointer at a domain it does not own.
  *
  * which means a rehearsal deployment hands out a snippet pointing at itself, and that is accepted
  * rather than pending. `pnpm run deploy:test` puts a second deployment up on its own database

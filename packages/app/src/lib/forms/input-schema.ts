@@ -550,7 +550,7 @@ export function newSiteRule(ctx: z.core.ParsePayload<OriginBoxes>): void {
  * `.prefault([])` feeds it through the same check a rendered page's empty group meets.
  *
  * neither list refuses its empty value: a form suggesting no amounts is an ordinary form, and a form
- * on no site loads on this deployment's own donation page. so what `.prefault` buys on both is that
+ * that lists no site is on its default one (./sites.ts). so what `.prefault` buys on both is that
  * the empty list is answered by the field's own rule rather than by this line.
  */
 const FORM_NAME_FIELDS = {

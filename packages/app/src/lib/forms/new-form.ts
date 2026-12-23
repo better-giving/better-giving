@@ -23,8 +23,8 @@ import type { FormInputValues } from './fields';
  * how often a gift may repeat and what a donor may pay by are not here and are not values a new form
  * is born with: both are the deployment's.
  *
- * no sites either, and the empty list is the value rather than the absence of one: a new form is on
- * none of the deployment's sites, and its snippet needs a site before it can load elsewhere.
+ * the list of sites is empty because a new form is on its default site alone, which no form stores
+ * (./sites.ts). its snippet needs a site added here before it can load elsewhere.
  *
  * every box is stated rather than left absent, because the new-form screen binds each box to its
  * value here, and a box conform was handed no value for is a box with nothing to bind to — the

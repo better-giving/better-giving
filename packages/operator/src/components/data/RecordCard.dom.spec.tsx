@@ -10,7 +10,7 @@ import { RecordCard } from './RecordCard.jsx';
 // a component spec is `.tsx` and both pools collect either extension — ../forms/Field.dom.spec.tsx
 // says why.
 
-const ORIGINS = ['riverbank.org', 'give.riverbank.org'];
+const ORIGINS = ['riverbank.org', 'give.riverbank.org'] as const;
 
 describe('a record card mounted into a document', () => {
 	it('opens the name at the level the screen states', () => {
@@ -21,7 +21,6 @@ describe('a record card mounted into a document', () => {
 			title: 'General fund',
 			titleAs: 'h2',
 			originsLabel: 'Sites',
-			emptyOrigins: 'None yet.',
 			origins: ORIGINS
 		});
 
@@ -33,7 +32,6 @@ describe('a record card mounted into a document', () => {
 			title: 'General fund',
 			titleAs: 'h4',
 			originsLabel: 'Sites',
-			emptyOrigins: 'None yet.',
 			origins: ORIGINS
 		});
 
@@ -48,7 +46,6 @@ describe('a record card mounted into a document', () => {
 			title: 'General fund',
 			titleAs: 'h2',
 			originsLabel: 'Sites',
-			emptyOrigins: 'None yet.',
 			origins: ORIGINS
 		});
 		const list = root.querySelector('ul');
@@ -60,19 +57,6 @@ describe('a record card mounted into a document', () => {
 		expect(list?.querySelectorAll('li')).toHaveLength(2);
 	});
 
-	it('says in words that a record no site may use yet has none', () => {
-		// a blank value beside a label reads as a screen that failed to load one.
-		const root = render(RecordCard, {
-			title: 'General fund',
-			titleAs: 'h2',
-			originsLabel: 'Sites',
-			emptyOrigins: 'None yet.'
-		});
-
-		expect(root.querySelector('ul')).toBeNull();
-		expect(root.querySelector('.adm-setting__value')?.textContent).toBe('None yet.');
-	});
-
 	it('draws no mark, and the head every other screen draws, when the screen states none', () => {
 		// the absent reading is what every card with no mark draws: two things on a
 		// baseline. it is asserted rather than assumed, because a modifier arriving unasked would
@@ -81,7 +65,6 @@ describe('a record card mounted into a document', () => {
 			title: 'General fund',
 			titleAs: 'h2',
 			originsLabel: 'Sites',
-			emptyOrigins: 'None yet.',
 			origins: ORIGINS
 		});
 
@@ -99,7 +82,6 @@ describe('a record card mounted into a document', () => {
 			titleAs: 'h2',
 			mark: 'form',
 			originsLabel: 'Sites',
-			emptyOrigins: 'None yet.',
 			origins: ORIGINS
 		});
 
@@ -110,9 +92,9 @@ describe('a record card mounted into a document', () => {
 	});
 
 	it('takes the origins as presses at the foot instead, with nothing naming them', () => {
-		// the other reading, and what it drops is the point of it: no `<dl>`, no label and no
-		// sentence for the empty case, because a run of presses is acted on rather than scanned for.
-		// the list itself survives both readings — it is still a run a reader counts.
+		// the other reading, and what it drops is the point of it: no `<dl>` and no label, because a
+		// run of presses is acted on rather than scanned for. the list itself survives both readings —
+		// it is still a run a reader counts.
 		const root = render(RecordCard, {
 			title: 'General fund',
 			titleAs: 'h2',
@@ -137,7 +119,7 @@ describe('a record card mounted into a document', () => {
 			title: 'General fund',
 			titleAs: 'h2',
 			originsLabel: 'Sites',
-			emptyOrigins: 'None yet.',
+			origins: ORIGINS,
 			state: 'Live',
 			tone: 'done'
 		});
@@ -157,7 +139,6 @@ describe('the registry card a record is drawn in', () => {
 			title: 'General fund',
 			titleAs: 'h2',
 			originsLabel: 'Sites',
-			emptyOrigins: 'None yet.',
 			origins: ORIGINS
 		});
 
