@@ -2,6 +2,8 @@
 
 Registry item `state-card-css` (files: `styles/state-card-css.css`; depends on `variables`, `button-css` and `spinner-css`). Plain CSS: no Tailwind. The look of the React `state-card` item.
 
+Each state renders its own standalone card. Swap it directly in place of a standalone data table (the `table-css` item) or list with no outer card wrapper (the `card-css` item), keeping surrounding headings, actions and notes closely grouped outside it.
+
 ## Markup contract
 
 Import `styles/variables.css`, `styles/button-css.css`, `styles/spinner-css.css` and `styles/state-card-css.css`.
@@ -9,7 +11,7 @@ Import `styles/variables.css`, `styles/button-css.css`, `styles/spinner-css.css`
 ```html
 <div class="ds-state-card">
   <p class="ds-state-card-title">No campaigns yet</p>
-  <div class="ds-state-card-body">Campaigns you create show up here with their progress.</div>
+  <div class="ds-state-card-body">Drafts stay private until you publish them.</div>
   <div class="ds-state-card-action"><a class="ds-btn ds-btn-primary" href="/campaigns/new">Create a campaign</a></div>
 </div>
 

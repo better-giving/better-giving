@@ -26,7 +26,7 @@ Import `styles/variables.css`, `styles/spinner-css.css` (the loading ring), `sty
 
 <div class="ds-page-state">
   <h2 class="ds-page-state-title" tabindex="-1">No campaigns yet</h2>
-  <p class="ds-page-state-body">Campaigns you create show up here.</p>
+  <p class="ds-page-state-body">Drafts stay private until you publish them.</p>
   <div class="ds-page-state-actions"><button type="button" class="ds-btn ds-btn-primary">Create a campaign</button></div>
   <p class="ds-page-state-aside"><button type="button" class="ds-text-btn ds-text-btn-primary">How campaigns work</button></p>
 </div>

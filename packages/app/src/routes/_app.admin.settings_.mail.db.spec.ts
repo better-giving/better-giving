@@ -36,8 +36,8 @@ beforeEach(async () => {
 		await run(stmt(`delete from ${table}`));
 	}
 	await run(
-		stmt(`insert into org_profile (id, legal_name, tax_id, address_line1, city, country, notification_email, created_at, updated_at)
-		 values ('default', 'Riverbank Trust', '12-3456789', '1 Main St', 'Springfield', 'US', 'alerts@example.org', 0, 0)`)
+		stmt(`insert into org_profile (id, legal_name, tax_id, address_line1, city, country, created_at, updated_at)
+		 values ('default', 'Riverbank Trust', '12-3456789', '1 Main St', 'Springfield', 'US', 0, 0)`)
 	);
 	deployer = await signInAsDeployer(db, DEPLOYMENT);
 });
@@ -109,7 +109,7 @@ describe('sending a test email', () => {
 		expect((await refusal(response))['']?.join(' ')).toContain('SMTP_HOST');
 	});
 
-	it('sends where the press said, not where the organisation row points', async () => {
+	it('sends where the press said', async () => {
 		const answer = (await (await sendTest('someone.else@hope.example')).json()) as TestSent;
 
 		expect(answer.testSend?.to).toBe('someone.else@hope.example');
@@ -139,7 +139,6 @@ describe('sending a test email', () => {
 });
 
 type Drawn = {
-	notificationEmail: string | null;
 	mail: { from: string; host: string; delivers: boolean } | null;
 };
 
@@ -177,9 +176,5 @@ describe('what the screen is drawn from', () => {
 
 	it('states no mail where its values are not all set', async () => {
 		expect((await drawn(withoutMail())).mail).toBeNull();
-	});
-
-	it('seeds the test send with the stored notification address', async () => {
-		expect((await drawn()).notificationEmail).toBe('alerts@example.org');
 	});
 });

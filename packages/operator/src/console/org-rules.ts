@@ -44,19 +44,19 @@ import { z } from 'zod';
 
 /**
  * generous, and only here to stop a pathological row rather than to model a real address.
- * 320 is the RFC 5321 maximum for an address; the rest is round-number headroom, sized so
- * that no real value is refused. `tax_id` has no cap among them and needs none: {@link EIN}
+ * round-number headroom, sized so that no real value is refused. `tax_id` has no cap among them and needs none: {@link EIN}
  * says it is nine digits, which bounds it at ten characters.
  */
 export const MAX_LEGAL_NAME = 200;
 export const MAX_ADDRESS_LINE = 200;
 export const MAX_LOCALITY = 100;
 export const MAX_POSTAL_CODE = 20;
-export const MAX_EMAIL = 320;
 /** a mission or a vision: a paragraph or a few, never a page. */
 export const MAX_STATEMENT = 2000;
 /** one social link's address, measured trimmed — far past any profile's, short of a pasted page. */
 export const MAX_SOCIAL_LINK = 2000;
+/** the address Settings › Mail sends its test to. 320 is the RFC 5321 maximum. */
+export const MAX_EMAIL = 320;
 /**
  * deliberately weak: something, `@`, something, no whitespace. lifted from
  * `packages/app/src/lib/contacts/input-schema.ts`, and the reasoning is that file's.
@@ -161,10 +161,8 @@ export function bounded(max: number, missing?: string) {
  * a pattern is declared last on the field that carries one deliberately — more than one check may
  * fail at once, and one message per field is what a screen has room for, so the more specific is
  * the one that ends up under the input (`fieldErrorsFrom` in ../zod-issues.ts keeps the last issue
- * on a key). both patterns pass a blank rather than failing it, for two different reasons:
- * `notification_email` is optional, so an empty box is a value and not an omission, and `tax_id`
- * has `.min(1)` already refusing a blank — a pattern that also fired would replace that word with
- * the shape of an EIN.
+ * on a key). `tax_id`'s passes a blank rather than failing it: `.min(1)` already refuses one, and a
+ * pattern that also fired would replace that word with the shape of an EIN.
  */
 export const ORG_PROFILE_FIELD_RULES = {
 	// refused blank because the row's existence is what makes it meaningful: there is no seeded row,
@@ -198,9 +196,6 @@ export const ORG_PROFILE_FIELD_RULES = {
 	region: bounded(MAX_LOCALITY),
 	postal_code: bounded(MAX_POSTAL_CODE),
 	country: bounded(MAX_LOCALITY, REQUIRED).min(1, { error: REQUIRED }),
-	notification_email: bounded(MAX_EMAIL).refine((value) => value === '' || EMAIL.test(value), {
-		error: 'Not an email address.'
-	}),
 	// what the organisation is for and what it wants the world to become, as a donor page tells it.
 	// line breaks are kept: a paragraph break is the one piece of shape plain text has.
 	mission: bounded(MAX_STATEMENT),

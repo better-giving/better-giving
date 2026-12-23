@@ -137,7 +137,6 @@ beforeEach(async () => {
 	await run(stmt('delete from auth_session'));
 	await run(stmt('delete from auth_user'));
 	await run(stmt('delete from org_profile'));
-	await run(stmt('delete from site'));
 });
 
 describe('GET /login — a visitor who is already signed in', () => {

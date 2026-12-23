@@ -1,7 +1,7 @@
-import { act, createElement, type ReactNode } from 'react';
+import { act, createElement, Fragment, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub, redirect, useLoaderData } from 'react-router';
-import { expect, it, onTestFinished } from 'vitest';
+import { createRoutesStub, Outlet, redirect, ScrollRestoration, useLoaderData } from 'react-router';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { WHICH_FORM } from '$lib/forms/definition';
 import { type FormReadinessLine, liveOffered } from '$lib/forms/readiness';
 import DonationForm, { handle } from './_app.admin.forms.$id';
@@ -50,7 +50,8 @@ type Loaded = Parameters<typeof DonationForm>[0]['loaderData'];
 function record(
 	confirmArchive: boolean,
 	blocked = false,
-	status: 'draft' | 'live' = 'draft'
+	status: 'draft' | 'live' = 'draft',
+	deployer = true
 ): Loaded {
 	const readiness: FormReadinessLine[] | null = blocked
 		? [{ job: 'organisation', severity: 'blocker' }]
@@ -75,13 +76,14 @@ function record(
 			nameBoxes: { name: values.name, status },
 			programBoxes: { program_mode: 'none', program_id: '' },
 			givingBoxes: { min_minor: '5', max_minor: '100', suggested_amounts: ['25'] },
-			originsBoxes: { allowed_origins: ['https://example.org'] }
+			originsBoxes: { allowed_origins: ['https://example.org'], new_site: '' }
 		},
 		values,
 		snippet: '<script src="https://example.org/embed.js"></script>',
 		readiness,
-		deployer: true,
-		sites: ['https://example.org'],
+		deployer,
+		sites: [{ site: 'https://www.charity.org', forms: ['Gala'] }],
+		ownSite: 'https://give.example.org',
 		programs: [],
 		retiredProgram: null,
 		programMode: 'none',
@@ -95,6 +97,16 @@ function record(
 	} as unknown as Loaded;
 }
 
+/** `loaded` on no site, on a deployment where no other form is on one either. */
+function withoutSites(loaded: Loaded): Loaded {
+	const { editor } = loaded;
+	return {
+		...loaded,
+		editor: editor && { ...editor, originsBoxes: { allowed_origins: [], new_site: '' } },
+		sites: []
+	};
+}
+
 /**
  * the record under a router whose action answers every press with a redirect back onto it, and
  * whose loader for it never settles — the `loading` phase a real write spends reading the record
@@ -105,12 +117,18 @@ function record(
 function screen({
 	confirmArchive = false,
 	blocked = false,
-	status = 'draft' as 'draft' | 'live'
+	status = 'draft' as 'draft' | 'live',
+	deployer = true,
+	fragment = '',
+	noSites = false
 } = {}): {
 	root: HTMLElement;
 	posted: string[];
+	bodies: FormData[];
 } {
 	const posted: string[] = [];
+	const bodies: FormData[] = [];
+	const loaded = record(confirmArchive, blocked, status, deployer);
 	const Stub = createRoutesStub([
 		{
 			id: 'record',
@@ -120,24 +138,26 @@ function screen({
 			loader: () => new Promise<never>(() => {}),
 			Component: () =>
 				createElement(DonationForm as never, {
-					loaderData: record(confirmArchive, blocked, status),
+					loaderData: noSites ? withoutSites(loaded) : loaded,
 					actionData: undefined,
 					params: { id: FORM_ID },
 					matches: []
 				}),
 			action: async ({ request }) => {
-				posted.push(String((await request.formData()).get(WHICH_FORM)));
+				const body = await request.formData();
+				bodies.push(body);
+				posted.push(String(body.get(WHICH_FORM)));
 				return redirect(RECORD);
 			}
 		}
 	]);
 	const root = mount(
 		createElement(Stub, {
-			initialEntries: [confirmArchive ? `${RECORD}?confirm=archive` : RECORD],
+			initialEntries: [confirmArchive ? `${RECORD}?confirm=archive` : `${RECORD}${fragment}`],
 			hydrationData: { loaderData: { record: null } }
 		})
 	);
-	return { root, posted };
+	return { root, posted, bodies };
 }
 
 /** the button reading `label`, found the way an operator finds it. */
@@ -321,7 +341,9 @@ it('shows Live in the status box of a live form while nothing blocks', () => {
 it('draws no readiness band and no status note on a deployment ready to publish', () => {
 	const { root } = screen();
 
-	expect(root.querySelector('[role="alert"]')).toBe(null);
+	for (const alert of root.querySelectorAll('[role="alert"]')) {
+		expect(alert.textContent).toBe('');
+	}
 	expect(root.textContent).not.toContain('Live is unavailable');
 });
 
@@ -332,3 +354,248 @@ function statusBoxId(root: HTMLElement): string {
 	if (!id) throw new Error('the screen drew no status box');
 	return id;
 }
+
+/** lets the arrival's focus happen: the screen moves it one frame after it draws. */
+async function arrive(): Promise<void> {
+	await act(async () => {
+		await new Promise((resolve) => requestAnimationFrame(resolve));
+	});
+}
+
+it('puts focus on the site field when the address points at the sites', async () => {
+	const { root } = screen({ fragment: '#form-edit-origins' });
+	await arrive();
+	const field = root.querySelector('#form-edit-origins input[role="combobox"]');
+	expect(field).not.toBeNull();
+	expect(document.activeElement).toBe(field);
+
+	// the picker works from the keyboard on arrival, with no second press to wake it.
+	await act(async () => {
+		field?.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })
+		);
+	});
+	expect(field?.getAttribute('aria-expanded')).toBe('true');
+});
+
+it('puts focus on the plain site field where no form has a site to suggest', async () => {
+	const { root } = screen({ noSites: true, fragment: '#form-edit-origins' });
+	await arrive();
+	const field = root.querySelector('#form-edit-origins input[name="new_site"]');
+	expect(field).not.toBeNull();
+	expect(document.activeElement).toBe(field);
+});
+
+it('puts focus on the heading of the sites where a member has nothing to pick', async () => {
+	const { root } = screen({ deployer: false, noSites: true, fragment: '#form-edit-origins' });
+	await arrive();
+	expect(document.activeElement).toBe(root.querySelector('#form-edit-origins h2'));
+	expect(document.activeElement?.textContent).toBe('Sites');
+});
+
+it('leaves focus alone when the address points at nothing', async () => {
+	screen();
+	await arrive();
+	expect(document.activeElement).toBe(document.body);
+});
+
+// the name save is the control: it does not keep the place, so its landing has to reach the spy, or
+// the sites case would pass whatever that form asked.
+it.each([
+	{
+		does: 'keeps the page where it is',
+		save: 'Save sites',
+		box: 'new_site',
+		value: 'blog.example.org',
+		scrolls: []
+	},
+	{
+		does: 'goes back to the top',
+		save: 'Save name and status',
+		box: 'name',
+		value: 'Spring appeal 2026',
+		scrolls: [[0, 0]]
+	}
+])('$does when $save lands', async ({ save, box, value, scrolls }) => {
+	let landings = 0;
+	const Stub = createRoutesStub([
+		{
+			Component: () =>
+				createElement(Fragment, null, createElement(ScrollRestoration), createElement(Outlet)),
+			children: [
+				{
+					id: 'record',
+					path: '/admin/forms/:id',
+					handle,
+					loader: () => {
+						landings += 1;
+						return null;
+					},
+					Component: () =>
+						createElement(DonationForm as never, {
+							loaderData: record(false),
+							actionData: undefined,
+							params: { id: FORM_ID },
+							matches: []
+						}),
+					action: () => redirect(RECORD)
+				}
+			]
+		}
+	]);
+	const root = mount(
+		createElement(Stub, {
+			initialEntries: [RECORD],
+			hydrationData: { loaderData: { record: null } }
+		})
+	);
+	const scrolled = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+	onTestFinished(() => scrolled.mockRestore());
+
+	type(root, box, value);
+	await press(buttonReading(root, save));
+
+	expect(landings).toBe(1);
+	expect(scrolled.mock.calls).toEqual(scrolls);
+});
+
+it('lets a member pick a suggested site and save without posting a typed address', async () => {
+	const { root, bodies } = screen({ deployer: false });
+	expect(root.querySelector('input[name="new_site"]')).toBeNull();
+
+	const input = root.querySelector<HTMLInputElement>('#form-edit-origins input[role="combobox"]');
+	if (!input) throw new Error('the site picker is missing');
+	await act(async () => input.focus());
+	for (const key of ['ArrowDown', 'Enter']) {
+		await act(async () => {
+			input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+		});
+	}
+	await press(buttonReading(root, 'Save sites'));
+	expect(bodies[0]?.getAll('allowed_origins')).toEqual([
+		'https://example.org',
+		'https://www.charity.org'
+	]);
+	expect(bodies[0]?.has('new_site')).toBe(false);
+});
+
+it('lets a member remove the last selected site and save', async () => {
+	const { root, bodies } = screen({ deployer: false });
+	const remove = root.querySelector<HTMLButtonElement>(
+		'#form-edit-origins button[aria-label*="example.org"]'
+	);
+	if (!remove) throw new Error('the site has no remove button');
+	await press(remove);
+	await press(buttonReading(root, 'Save sites'));
+	expect(bodies[0]?.getAll('allowed_origins')).toEqual([]);
+});
+
+it('keeps unsaved sites and the invalid address when Save asks for a correction', async () => {
+	const { root, bodies } = screen();
+	const site = () => root.querySelector<HTMLInputElement>('input[name="new_site"]');
+	const input = site();
+	if (!input) throw new Error('the site picker is missing');
+	await act(async () => input.focus());
+	type(root, 'new_site', 'blog.example.org');
+	await act(async () => {
+		input.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+		);
+	});
+	type(root, 'new_site', 'Main website');
+	await press(buttonReading(root, 'Save sites'));
+
+	expect(bodies).toHaveLength(0);
+	expect(site()?.getAttribute('aria-invalid')).toBe('true');
+	expect(site()?.value).toBe('Main website');
+	expect(document.activeElement).toBe(site());
+	expect(root.querySelector('button[aria-label*="blog.example.org"]')).not.toBeNull();
+
+	type(root, 'new_site', 'www.example.org');
+	await press(buttonReading(root, 'Save sites'));
+	expect(bodies[0]?.getAll('allowed_origins')).toEqual([
+		'https://example.org',
+		'https://blog.example.org'
+	]);
+	expect(bodies[0]?.get('new_site')).toBe('www.example.org');
+});
+
+// the redirect puts the form back on the record it reads, and that reset must not leave the group
+// holding a change nobody made: the sites save keeps the page where it is, so its button is the only
+// thing that says it landed.
+it.each([
+	{ holds: 'the first site', before: [] },
+	{ holds: 'a second site', before: ['https://example.org'] },
+	{ holds: 'a third site', before: ['https://example.org', 'https://blog.example.org'] }
+])('says Saved once $holds is typed and saved', async ({ before }) => {
+	let stored = before;
+	let saved: 'origins' | null = null;
+	const Stub = createRoutesStub([
+		{
+			id: 'record',
+			path: '/admin/forms/:id',
+			handle,
+			loader: () => ({ stored, saved }),
+			Component: () => {
+				const held = useLoaderData() as { stored: string[]; saved: 'origins' | null };
+				const loaded = record(false);
+				return createElement(DonationForm as never, {
+					loaderData: {
+						...loaded,
+						editor: {
+							...loaded.editor,
+							originsBoxes: { allowed_origins: held.stored, new_site: '' }
+						},
+						saved: held.saved
+					},
+					actionData: undefined,
+					params: { id: FORM_ID },
+					matches: []
+				});
+			},
+			action: async ({ request }) => {
+				const body = await request.formData();
+				stored = [...body.getAll('allowed_origins').map(String), `https://${body.get('new_site')}`];
+				saved = 'origins';
+				return redirect(RECORD);
+			}
+		}
+	]);
+	const root = mount(
+		createElement(Stub, {
+			initialEntries: [RECORD],
+			hydrationData: { loaderData: { record: { stored, saved } } }
+		})
+	);
+
+	type(root, 'new_site', 'www.example.org');
+	await press(buttonReading(root, 'Save sites'));
+
+	expect(stored).toEqual([...before, 'https://www.example.org']);
+	expect(buttonReading(root, 'Saved')).toBeDefined();
+});
+
+it('says in the sites card why the sites were not saved', () => {
+	const Stub = createRoutesStub([
+		{
+			path: '/admin/forms/:id',
+			handle,
+			Component: () =>
+				createElement(DonationForm as never, {
+					loaderData: record(false),
+					actionData: {
+						form: {
+							id: 'form-edit-origins',
+							result: { status: 'error', error: { '': ['This form has changed.'] } }
+						}
+					},
+					params: { id: FORM_ID },
+					matches: []
+				})
+		}
+	]);
+	const root = mount(createElement(Stub, { initialEntries: [RECORD] }));
+
+	expect(root.querySelector('#form-edit-origins')?.textContent).toContain('This form has changed.');
+	expect(root.textContent?.split('This form has changed.')).toHaveLength(2);
+});

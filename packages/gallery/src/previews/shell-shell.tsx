@@ -4,25 +4,24 @@ import { Shell, type ShellProps } from '@better-giving/operator/components/shell
 
 /*
  * the operator shell on app-shell-css: the sidebar with the deployer's destinations in their five
- * groups, Settings a parent over its three sections, the account at the foot, and the top bar.
+ * groups, Settings a parent over its two sections, the account at the foot, and the phone's bar.
  *
  * the first specimen stands on a Settings section, so the parent is open with its section marked
  * and the page header is the section's hidden h1 alone; the second on a gift under Gifts, so
- * Settings is shut, Gifts is the page, and the page header's trail names the gift while the top
- * bar shows only the organisation's name. both run with a navigation in flight, which draws the
- * route-progress line across the top bar. the toggle at the end of each sidebar's head makes the
- * rail, and a press keeps the choice in this browser, which each specimen reads only as it mounts:
- * the other specimen takes it up on a reload. on the rail, the head holds the toggle alone,
- * Settings opens its flyout on hover or keyboard focus, and the toggle and every other row show
- * their tooltip. below 48rem the sidebar leaves and the menu button opens the same rows in the
- * drawer.
+ * Settings is shut, Gifts is the page, and the page header's trail names the gift while the
+ * phone's bar shows only the organisation's name. both run with a navigation in flight, which draws
+ * the route-progress line across the top of the page. the toggle at the end of each sidebar's head
+ * makes the rail, and a press keeps the choice in this browser, which each specimen reads only as
+ * it mounts: the other specimen takes it up on a reload. on the rail, the head holds the toggle
+ * alone, Settings opens its flyout on hover or keyboard focus, and the toggle and every other row
+ * show their tooltip. below 48rem the sidebar leaves and the menu button opens the same rows in
+ * the drawer.
  *
  * neither specimen has a logo, so the head names the organisation in words: the gallery has no
  * organisation's image to draw.
  */
 const settings = [
 	{ href: '/admin/settings/organisation', label: 'Organisation details', mark: 'building-2' },
-	{ href: '/admin/settings/notifications', label: 'Notifications', mark: 'bell' },
 	{ href: '/admin/settings/mail', label: 'Mail', mark: 'mail' }
 ] as const;
 
@@ -71,9 +70,9 @@ export default function ShellShellPreview() {
 		<div className="adm-stack">
 			<Shell
 				{...common}
-				current={{ label: 'Settings', kind: 'section', child: '/admin/settings/notifications' }}
+				current={{ label: 'Settings', kind: 'section', child: '/admin/settings/mail' }}
 			>
-				<PageHeading title="Notifications" />
+				<PageHeading title="Mail" />
 			</Shell>
 			<Shell {...common} current={{ label: 'Gifts', kind: 'page' }}>
 				<PageHeading

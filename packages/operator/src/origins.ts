@@ -3,9 +3,9 @@
 //
 // **the rules are here because two readers apply them to the same list.** the deployment parses
 // what it is sent (`packages/app/src/lib/forms/input-schema.ts`,
-// `packages/app/src/lib/server/sites/site-input.ts`) and the sites list on the donation forms
-// screen applies them in front of the person typing, under the box holding each offending row
-// (`packages/app/src/routes/_app.admin.forms._index.tsx`). a copy in the screen would be the cheaper
+// `packages/app/src/lib/server/forms/form-input.ts`) and the sites box on a donation form's own
+// screen applies them in front of the person typing, under the box they typed into
+// (`packages/app/src/lib/admin/forms/origins-fields.tsx`). a copy in the screen would be the cheaper
 // answer and is exactly how the two come to disagree: one end reading `acme.org` as the site the
 // operator meant and storing `https://acme.org`, and the other refusing the list. one module is
 // what makes both ends agree.
@@ -48,11 +48,12 @@
 // **two rows are one site when their host names match.** `x.example`, `https://x.example`,
 // `http://x.example` and `https://x.example:8443` are four lines and one site to the fundraiser
 // typing them, so the second and every one after it is named as a repeat and the first is stored as
-// whatever it normalised to. the trade is deliberate and the cost of the other way round is what
-// decides it: everything downstream keys on the host ({@link hostsOf} feeds Stripe's wallet
-// domains), so a list keyed on the whole origin takes both, collapses them to
-// one host on the save, and the operator watches an entry they typed evaporate with nothing said
-// about it.
+// whatever it normalised to. a donation form's screen drops the repeat rather than naming it
+// (`formInputValues` in `packages/app/src/lib/server/forms/form-input.ts`). the trade is
+// deliberate and the cost of the other way round is what decides it: everything downstream keys on
+// the host ({@link hostsOf} feeds Stripe's wallet domains), so a list keyed on the whole origin
+// takes both, collapses them to one host on the save, and the operator watches an entry they typed
+// evaporate with nothing said about it.
 //
 // all of it is plain typescript rather than zod, and each block below says why it has to be. a
 // schema runs its checks in whatever order it likes and reports all of them at once, which is the
@@ -86,12 +87,23 @@ const TOO_LONG = `cannot exceed ${MAX_ORIGIN_LENGTH} characters`;
 const TOO_MANY = `cannot exceed ${MAX_ALLOWED_ORIGINS} sites`;
 
 /**
- * the site list as the repeating row editor submits it, and the one message about it.
+ * the same vocabulary by name, for a screen that puts its own sentence in front of a fundraiser.
  *
- * one row per origin, so what arrives is one form entry per box rather than one box holding
- * newlines. the trim and the blank-row skip are what a row an operator added and never typed into
- * needs: it is a blank entry rather than a value, so it is dropped. one site written into two boxes
- * is not that: it is an edit the operator made and meant, and it is named rather than dropped.
+ * `/connector/v1` hands these words back as they are; the form screens say each one in plain words
+ * (`packages/app/src/lib/forms/input-schema.ts`), and they key on these so a renamed word cannot
+ * leave a screen matching nothing.
+ */
+export const ORIGIN_PROBLEMS = {
+	invalid: INVALID,
+	httpsOnly: HTTPS_ONLY,
+	duplicate: DUPLICATE,
+	tooLong: TOO_LONG,
+	tooMany: TOO_MANY
+} as const;
+
+/**
+ * each removable chip on a form submits one origin. blank values are ignored and repeats are
+ * reported separately so callers can decide how to handle them.
  *
  * plain typescript rather than a schema, and the count cap is why: it is an early return that
  * deliberately says nothing about any individual line, where an array schema with a `.max()` on
@@ -108,11 +120,11 @@ export function readOriginList(rows: readonly string[]): {
 	problem: string | null;
 } {
 	// a repeat is named, and the list still comes back deduped. the two are for different callers:
-	// one that gates on the sentence refuses the whole list, and one reading only `origins` is
-	// asking what would be stored rather than whether to store it — `unlistedSites` in
-	// `packages/app/src/lib/forms/input-schema.ts` is the second and takes a set difference. a row
-	// that disappears on save is an edit the form ate with nothing said about it, which is worse
-	// than a row an operator is told to delete.
+	// one that gates on the sentence refuses the whole list, and one that reads past the repeat is
+	// asking what would be stored rather than whether to store it — the cap check on a form's add
+	// box in `packages/app/src/lib/forms/input-schema.ts` is the second, and asks only whether the
+	// deduped list is over the cap. a row that disappears on save is an edit the form ate with
+	// nothing said about it, which is worse than a row an operator is told to delete.
 	//
 	// first-seen order is kept, because the order is the operator's and a list that comes back
 	// re-sorted reads as the form having eaten an edit of a different kind.
@@ -164,57 +176,26 @@ export function readOriginList(rows: readonly string[]): {
 }
 
 /**
- * the same list read one row at a time: what is true of the list, and what is wrong with each row.
+ * whether two rows are one site, by the rule {@link readOriginList} dedupes on.
  *
- * the reading a surface that draws one box per site takes, where {@link readOriginList} is the
- * reading a surface that stores the list takes. both are the same rules over the same rows, which
- * is the whole reason they are one module: a screen marking a row its own deployment would accept
- * is the same disagreement a copy causes, arrived at from the other side.
- *
- * **`rows` comes back at the length it was handed**, at the same positions, so a caller keys a
- * sentence to the box it is about by index alone. a row with nothing wrong with it is `null`, and
- * so is a blank one: a box an operator added and has not typed into yet is not a mistake, and
- * marking it would refuse a form nobody has filled in.
- *
- * **{@link problem} and a row's sentence never both stand.** the count cap deliberately says
- * nothing about any individual line ({@link readOriginList}), so when it fires every row comes back
- * `null` — an operator meeting it has one list to shorten rather than two hundred boxes to read.
- *
- * **a repeat is the row's own sentence and the first occurrence carries none.** the repeat is
- * checked ahead of the shape, so of two boxes holding one site the second is told it is a repeat
- * whatever else is wrong with it: the box has to go either way, and the first box is where the
- * address is read.
+ * the picker and the save both check a typed address against the selected sites
+ * (`packages/app/src/lib/server/forms/form-input.ts`).
  */
-export function readOriginRows(rows: readonly string[]): {
-	problem: string | null;
-	rows: (string | null)[];
-} {
-	const lines = rows.map((row) => row.trim());
-	// what would be stored, which is what the cap counts: a list that would store fifty sites is
-	// never refused for holding fifty-one rows, the same reading `readOriginList` takes.
-	const stored = new Set(lines.filter((line) => line.length > 0).map(siteKey));
-	if (stored.size > MAX_ALLOWED_ORIGINS) {
-		return { problem: TOO_MANY, rows: lines.map(() => null) };
-	}
+export function sameSite(a: string, b: string): boolean {
+	return siteKey(a.trim()) === siteKey(b.trim());
+}
 
-	const seen = new Set<string>();
-	return {
-		problem: null,
-		rows: lines.map((line) => {
-			if (line.length === 0) return null;
-			const key = siteKey(line);
-			if (seen.has(key)) return DUPLICATE;
-			seen.add(key);
-			return readRow(line).problem;
-		})
-	};
+/** The browser grants access by scheme, host and port, even when wallet registration shares a host. */
+export function sameOrigin(a: string, b: string): boolean {
+	const origin = parse(a.trim())?.origin;
+	return origin !== undefined && origin !== 'null' && origin === parse(b.trim())?.origin;
 }
 
 /**
  * what two rows have to share to be the same site, which is the host name and not the line.
  *
- * the one statement of the rule this file's header argues, read by both readings above so that a
- * box the screen marks as a repeat is a box the deployment would have refused.
+ * the one statement of the rule this file's header argues, read by {@link readOriginList} and
+ * {@link sameSite} so that a site the screen calls a repeat is one the deployment stores once.
  *
  * it is taken off the normalised row rather than off the text, which is what makes `acme.org` and
  * `https://acme.org` the one site they are to the person typing them. a row nothing can be read out
@@ -246,6 +227,12 @@ function readRow(line: string): RowRead {
 	// literally, so it would then be a list entry that matches nothing on earth. there is no repair
 	// for it either: which sites a wildcard stands for is not knowable from the line.
 	if (line.includes('*')) return { origin: null, problem: INVALID };
+
+	// a space inside the line makes it a name rather than an address. it is refused here rather than
+	// left to `parse`: node's `new URL('https://Main website')` throws, but chromium reads it as the
+	// host `main%20website`, so a form's add box took a name as a site that the server then refused
+	// ("refuses a name with a space in it" in ./origins.spec.ts).
+	if (/\s/.test(line)) return { origin: null, problem: INVALID };
 
 	const url = parse(line);
 	// past the scheme repair and still not an address. `https:`, `mailto:someone` and anything with
@@ -333,9 +320,27 @@ function isLoopbackHttp(url: URL): boolean {
 }
 
 /**
+ * the words a screen names a stored site by: the address without its `https://`, which is how a
+ * fundraiser reads their own site in a browser bar, and the whole origin for a test address on
+ * the operator's own computer, where `http://` and the port are what says which one it is.
+ *
+ * using `host` keeps the port in both the chip and the snippet button. an unreadable
+ * address keeps its text so the operator can identify it.
+ */
+export function siteLabel(origin: string): string {
+	let url: URL;
+	try {
+		url = new URL(origin);
+	} catch {
+		return origin;
+	}
+	return url.protocol === 'https:' ? url.host : url.origin;
+}
+
+/**
  * the host name inside one origin, or `null` where there is no host to read.
  *
- * the reader that turns a stored site list into host names — the wallet domains a processor is
+ * the reader that turns stored sites into host names — the wallet domains a processor is
  * registered with (`packages/app/src/lib/server/payments/wallet-hosts.ts`). it is beside the rules
  * above because the host it takes is only ever taken out of a line those rules accepted.
  * `./origins.hosts.json` holds the rows it must read each way, and `./origins.spec.ts` reads it.
@@ -373,7 +378,7 @@ export function hostOf(origin: string): string | null {
  * were typed, and a row an operator added and never filled in is a value with no host in it.
  *
  * the repeats come out even though {@link siteKey} is what makes a list holding two of them
- * refusable: this takes whatever list it is handed — a stored one, a form's ticked subset — and a
+ * refusable: this takes whatever list it is handed — a stored one, a form's selected sites — and a
  * domain list carrying one host twice is a list the processor and this repository would describe
  * differently.
  */

@@ -137,8 +137,8 @@ const UNAUTHORIZED_DOMAIN = '110200';
 const UNAUTHORIZED_DOMAIN_FIX =
 	`The security check reported error ${UNAUTHORIZED_DOMAIN}: this page’s address is not on the ` +
 	'Turnstile widget’s hostname list. Add it at dash.cloudflare.com > Turnstile > the widget > ' +
-	'Hostname Management. The site list in this app’s /admin is a separate list, and adding it ' +
-	'there does not add it at Cloudflare.';
+	'Hostname Management. The sites listed on a form in this app’s /admin are a separate list, and ' +
+	'adding one there does not add it at Cloudflare.';
 
 /**
  * how many retryable failures in a row are a widget that is not going to mint a token.

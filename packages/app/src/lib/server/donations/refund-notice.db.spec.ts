@@ -11,7 +11,7 @@ import {
 import { all, client, run, stmt } from '$lib/server/db/database.testing';
 
 // the one sender of the refund notice, against a real database for the donor it reads off the gift, the
-// organisation's details and the staff address an alert goes to. driven directly rather than
+// organisation's details and the joined members an alert goes to. driven directly rather than
 // through ./reverse.ts, the same as ./tribute-notice.db.spec.ts: which deliveries reach it is
 // that writer's to prove, and what one call does is this file's.
 
@@ -54,15 +54,20 @@ beforeEach(async () => {
 			DONATION_ID
 		)
 	);
+	await run(stmt('delete from auth_user'));
+	await run(
+		stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+		 values ('01900000-0000-7000-8000-00000000a001', 'Hope Ops', 'ops@hope.example', 1, 0, 0)`)
+	);
 });
 
-/** the organisation's details, with the address staff alerts go to. */
+/** the organisation's details, without which no refund notice renders. */
 const orgProfile = () =>
 	run(
 		stmt(`insert into org_profile (id, legal_name, tax_id, deductibility_statement, address_line1,
-		                          city, country, notification_email, created_at, updated_at)
+		                          city, country, created_at, updated_at)
 		 values ('default', 'Hope Foundation', '12-3456789', 'No goods or services were provided.',
-		         '1 Main St', 'Springfield', 'US', 'ops@hope.example', 0, 0)`)
+		         '1 Main St', 'Springfield', 'US', 0, 0)`)
 	);
 
 /** a transport that records every message, and refuses the ones addressed to `refuse`. */
@@ -213,11 +218,12 @@ describe('sendRefundNotice()', () => {
 	});
 
 	/**
-	 * a registered name is what the notice cannot be written without, and a deployment with no
-	 * organisation saved has no staff address either (a blank name is refused by the table's own
-	 * CHECK), so the alert reaches the logs and nowhere else — `alert`'s floor in ./delivery.ts.
+	 * a registered name is what the notice cannot be written without, so no donor mail goes out;
+	 * with no members joined yet, the alert reaches the logs and nowhere else — `alert`'s floor in
+	 * ../email/alert.ts.
 	 */
-	it('writes to nobody where the organisation is not saved, and says so in the logs', async () => {
+	it('writes to nobody where the organisation is not saved and no members have joined, and says so in the logs', async () => {
+		await run(stmt('delete from auth_user'));
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const mail = mailer();
 

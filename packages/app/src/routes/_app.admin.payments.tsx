@@ -95,8 +95,8 @@ const RECURRING_FORM = defineForm({
 });
 
 /**
- * Register all sites, which states nothing: the hostnames are this request's own address and the
- * deployment's `site` rows, never a value a body could name ($lib/server/payments/wallet-hosts.ts).
+ * Register all sites, which states nothing: the hostnames are this request's own address and every
+ * form's sites, never a value a body could name ($lib/server/payments/wallet-hosts.ts).
  */
 const WALLETS_FORM = defineForm({ id: WALLETS_FORM_ID, schema: z.object({}) });
 
@@ -191,7 +191,7 @@ export async function action(args: Route.ActionArgs) {
 	}
 
 	/**
-	 * this address and every listed site registered on the Stripe account, one hostname's failure
+	 * this address and every form's site registered on the Stripe account, one hostname's failure
 	 * stopping no other (`levelWalletDomains` in $lib/server/payments/wallet-domains.ts). the account
 	 * read that opens the press is the one failure of the whole request.
 	 */

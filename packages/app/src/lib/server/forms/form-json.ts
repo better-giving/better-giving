@@ -46,7 +46,7 @@ export function encodeAllowedOrigins(origins: readonly string[]): string {
  * repeats are dropped, first-seen order kept. an origin listed twice says nothing a CORS allowlist
  * can act on, because the comparison is a membership test — and it is dropped here rather than at a
  * consumer so every reader of the column gets the same list:
- * `src/routes/_app.admin.forms._index.tsx` keys its site list by the origin, where a repeat is a
+ * `src/routes/_app.admin.forms._index.tsx` keys a record's sites by the origin, where a repeat is a
  * duplicate key react reuses one element across rather than rendering the second — silently
  * dropping a site from the list instead of loudly failing. `readOriginList` in
  * `@better-giving/operator/origins` drops them on the way in for the same reason; this is the same

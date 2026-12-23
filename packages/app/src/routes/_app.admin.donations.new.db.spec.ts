@@ -83,6 +83,11 @@ beforeAll(async () => {
 		return chain[1](req, { env: bindings });
 	};
 	session = await signIn();
+	// a joined member, so a mail to the organisation would show in `sent` beside the donor's.
+	await run(
+		stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+		 values ('01900000-0000-7000-8000-00000000a001', 'Staff', 'staff@example.org', 1, 0, 0)`)
+	);
 });
 
 beforeEach(async () => {
@@ -119,9 +124,9 @@ beforeEach(async () => {
 	);
 	await run(
 		stmt(`insert into org_profile (id, legal_name, tax_id, deductibility_statement, address_line1,
-		                          city, country, notification_email, created_at, updated_at)
+		                          city, country, created_at, updated_at)
 		 values ('default', 'Hope Foundation', '12-3456789', 'No goods or services were provided.',
-		         '1 Main St', 'Springfield', 'US', 'ops@hope.example', 0, 0)`)
+		         '1 Main St', 'Springfield', 'US', 0, 0)`)
 	);
 	bindings = await finishSetup(PASSWORD);
 });

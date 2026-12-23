@@ -93,6 +93,11 @@ beforeAll(async () => {
 		{ symbol: 'AAPL', name: 'Apple Inc.', exchange: 'Nasdaq', kind: 'company' },
 		{ symbol: 'MSFT', name: 'Microsoft Corp', exchange: 'Nasdaq', kind: 'company' }
 	]);
+	// a joined member, so a mail to the organisation would reach the refusing `send` in `deps`.
+	await run(
+		stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+		 values ('01900000-0000-7000-8000-00000000a001', 'Staff', 'staff@example.org', 1, 0, 0)`)
+	);
 });
 
 beforeEach(async () => {
@@ -108,8 +113,8 @@ beforeEach(async () => {
 		stmt('delete from pledge_rail'),
 		stmt('delete from contact'),
 		stmt('delete from org_profile'),
-		stmt(`insert into org_profile (id, legal_name, tax_id, notification_email, created_at, updated_at)
-		      values ('default', 'Cedar Fork Community Pantry Inc.', '47-3829105', 'staff@cedarfork.org', 0, 0)`)
+		stmt(`insert into org_profile (id, legal_name, tax_id, created_at, updated_at)
+		      values ('default', 'Cedar Fork Community Pantry Inc.', '47-3829105', 0, 0)`)
 	]);
 	await enablePledgeRail(db, { rail: 'stock', details: STOCK_DETAILS });
 	await enablePledgeRail(db, { rail: 'ira_qcd', details: IRA_DETAILS });

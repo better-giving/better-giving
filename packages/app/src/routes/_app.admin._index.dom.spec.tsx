@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub } from 'react-router';
@@ -81,7 +80,6 @@ function data(over: Partial<DashboardData> = {}): DashboardData {
 		span: { year: 2026, month: 'Dec', through: 5, previousMonth: 'Nov', previousThrough: 5 },
 		donateUrl: 'https://give.example/',
 		donors: { total: 412, thisMonth: 11 },
-		hasForms: true,
 		...over
 	};
 }
@@ -108,6 +106,16 @@ describe('the dashboard mid-month', () => {
 		const root = await dashboard(data());
 
 		expect(headings(root)).toEqual(['Raised in December', 'By form', 'Recent gifts']);
+	});
+
+	// the sheet places a card by its position in the grid, so a wrapper or a swap changes the rows.
+	it('stands the four cards straight in the grid, in the order a phone stacks them', async () => {
+		const root = await dashboard(data());
+
+		const cards = [...(root.querySelector('.adm-dash')?.children ?? [])].map(
+			(card) => card.getAttribute('aria-labelledby') ?? card.getAttribute('aria-label')
+		);
+		expect(cards).toEqual(['dashboard-raised', 'dashboard-by-form', 'dashboard-recent', 'Totals']);
 	});
 
 	it('draws the raised card with its change against the same days of last month', async () => {
@@ -169,14 +177,10 @@ describe('the dashboard mid-month', () => {
 		expect(text(root)).toContain('11 new this month');
 	});
 
-	it('puts New campaign and the copy control in the header and draws no title', async () => {
+	it('keeps its title for screen readers alone', async () => {
 		const root = await dashboard(data());
 
 		expect(root.querySelector('h1')?.className).toContain('ds-sr-only');
-		expect(root.querySelectorAll('a[href="/admin/campaigns?new"]')).toHaveLength(1);
-		expect(root.querySelector('.ds-page-actions button')?.getAttribute('aria-label')).toBe(
-			'Copy donation page link'
-		);
 	});
 
 	it('names the All link by where it goes', async () => {
@@ -218,7 +222,7 @@ describe('the dashboard by form', () => {
 		expect(all?.getAttribute('aria-label')).toBe('All forms');
 	});
 
-	it('keeps By form where no gift is inside 30 days, as the registry empty card with its action', async () => {
+	it('keeps By form where no gift is inside 30 days, and says so in a line', async () => {
 		const root = await dashboard(data({ byForm: [] }));
 
 		expect(headings(root)).toContain('By form');
@@ -228,11 +232,7 @@ describe('the dashboard by form', () => {
 		expect(card?.querySelector('a[href="/admin/forms"]')?.getAttribute('aria-label')).toBe(
 			'All forms'
 		);
-		const empty = card?.querySelector('.ds-state-card');
-		expect(empty?.textContent).toBe(
-			'Forms with a gift in the last 30 days appear hereCopy donation page link'
-		);
-		expect(empty?.className).toBe('ds-state-card');
+		expect(card?.querySelector('p')?.textContent).toBe('No gifts');
 		expect(card?.querySelector('.adm-dash__ranked')).toBe(null);
 	});
 });
@@ -286,34 +286,25 @@ describe('the dashboard of a new site', () => {
 		donors: { total: 0, thisMonth: 0 }
 	});
 
-	it('says what will appear in the raised card and the gifts card, each with its action', async () => {
+	it('draws the figure with no chart, and one copy press on the page', async () => {
 		const root = await dashboard(fresh);
 
-		const cards = [...root.querySelectorAll('.ds-state-card')].map((card) => card.textContent);
-		expect(cards[0]).toBe('Raised per month appears hereNew campaign');
-		expect(cards[1]).toBe(
-			'Forms with a gift in the last 30 days appear hereCopy donation page link'
-		);
-		expect(cards[2]).toBe('Gifts appear here after the first oneCopy donation page link');
 		expect(root.querySelector('.ds-month-bars')).toBe(null);
 		expect(root.querySelector('.ds-list-rows')).toBe(null);
-	});
-
-	it('invites creating a donation form only when the site has none', async () => {
-		const withoutForms = await dashboard({ ...fresh, hasForms: false });
-		const link = withoutForms.querySelector('a[href="/admin/forms/new"]');
-		expect(link?.textContent).toBe('Create a donation form');
-		expect(link?.closest('p')?.textContent).toBe('No donation forms yet. Create a donation form');
-
-		const withForms = await dashboard(fresh);
-		expect(withForms.querySelector('a[href="/admin/forms/new"]')).toBeNull();
-		expect(withForms.textContent).not.toContain('No donation forms yet');
+		const recent = root.querySelector('section[aria-labelledby="dashboard-recent"]');
+		expect(recent?.querySelector('p')?.textContent).toBe('No gifts yet');
+		const presses = [...root.querySelectorAll('button')].filter((one) =>
+			one.textContent?.includes('Copy')
+		);
+		expect(presses.map((one) => one.textContent)).toEqual(['Copy donation page link']);
+		expect(presses[0]?.closest('section')).toBe(recent);
 	});
 
 	/** a clipboard that refuses, which happy-dom has none of, and a clock the announcement's zero timer runs on. */
 	function refusingClipboard() {
+		const writeText = vi.fn().mockRejectedValue(new Error('permission refused'));
 		Object.defineProperty(navigator, 'clipboard', {
-			value: { writeText: () => Promise.reject(new Error('permission refused')) },
+			value: { writeText },
 			configurable: true
 		});
 		vi.useFakeTimers();
@@ -321,6 +312,7 @@ describe('the dashboard of a new site', () => {
 			vi.useRealTimers();
 			Reflect.deleteProperty(navigator, 'clipboard');
 		});
+		return writeText;
 	}
 
 	/** presses a copy control and lets the refusal and the control's announcement land. */
@@ -331,95 +323,27 @@ describe('the dashboard of a new site', () => {
 		});
 	}
 
-	it('shows the link beside the empty card’s copy control when the clipboard refuses, and says so', async () => {
-		refusingClipboard();
+	it('keeps the empty card’s press where it was and shows the link under it, when the clipboard refuses', async () => {
+		const writeText = refusingClipboard();
 		const root = await dashboard(fresh);
-		expect(root.querySelector('input[aria-label="Donation page link"]')).toBe(null);
+		const card = root.querySelector('section[aria-labelledby="dashboard-recent"]');
+		const row = card?.querySelector('.adm-actions');
+		const copy = row?.querySelector('button');
+		expect(card?.querySelector('input')).toBe(null);
 
-		const copy = root.querySelector('.ds-state-card-action button');
 		await press(copy);
 
-		const shown = root.querySelector<HTMLInputElement>('input[aria-label="Donation page link"]');
+		expect(writeText).toHaveBeenCalledWith('https://give.example/');
+		const shown = card?.querySelector<HTMLInputElement>('input[aria-label="Donation page link"]');
 		expect(shown?.value).toBe('https://give.example/');
 		expect(shown?.readOnly).toBe(true);
-		// beside the press that was refused, in the same card, and nowhere at the foot of the page.
-		expect(shown?.closest('.ds-state-card')).toBe(copy?.closest('.ds-state-card'));
-		expect(root.querySelector('code')).toBe(null);
-		expect(root.querySelector('.ds-state-card [aria-live]')?.textContent).toContain(
+		// the same button in the same row, and the box on the line after it.
+		expect(row?.querySelector('button')).toBe(copy);
+		expect(copy?.getAttribute('aria-label')).toBe('Copy blocked');
+		expect(shown?.previousElementSibling).toBe(row);
+		expect(card?.querySelector('[aria-live]')?.textContent).toContain(
 			'The link is shown below this button, to copy by hand.'
 		);
-	});
-
-	/** the refused press of an empty card's worded copy, and the box the refusal shows. */
-	function afterRefusal(root: HTMLElement, card: string) {
-		const action = root.querySelector(`${card} .ds-state-card-action`);
-		const copy = action?.querySelector('button');
-		const shown = action?.querySelector('input[aria-label="Donation page link"]');
-		return { action, copy, shown };
-	}
-
-	it.each([
-		['the Recent gifts card', 'section[aria-labelledby="dashboard-recent"]', () => fresh],
-		['the By form card', 'section[aria-labelledby="dashboard-by-form"]', () => fresh]
-	])(
-		'keeps the press where it was and the box under it, after a refused press in %s',
-		async (_name, card, load) => {
-			refusingClipboard();
-			const root = await dashboard(load());
-			const before = afterRefusal(root, card);
-			expect(before.action?.children).toHaveLength(2);
-			const words = before.copy?.textContent;
-
-			await press(before.copy);
-
-			const { action, copy, shown } = afterRefusal(root, card);
-			// the same button, with only its words changed: it is still a direct child of the action,
-			// and the box is the action's last child, a sibling of the button and not inside any row.
-			expect(copy).toBe(before.copy);
-			// both faces stay in the one cell, the resting words held invisible so the width is kept.
-			expect(copy?.getAttribute('aria-label')).toBe('Copy blocked');
-			expect(copy?.textContent).toContain('Copy blocked');
-			expect(words).toBe('Copy donation page link');
-			expect(copy?.parentElement).toBe(action);
-			expect(shown?.parentElement).toBe(action);
-			expect(action?.lastElementChild).toBe(shown);
-			expect(copy?.contains(shown ?? null)).toBe(false);
-		}
-	);
-
-	it('stacks the refused press and its box as a centred column a state-card gap apart', () => {
-		// the sheet is not loaded in this runtime, so the rule that keeps the press in place is read as
-		// text: a full-width action that is a centred column, with the card's own 8px gap.
-		const css = readFileSync('../operator/src/styles/adm.css', 'utf8');
-		const rule = /\.adm-dash__action:has\(> \.adm-dash__link\) \{([^}]*)\}/.exec(css)?.[1] ?? '';
-
-		expect(rule).toMatch(/inline-size: 100%/);
-		expect(rule).toMatch(/flex-direction: column/);
-		expect(rule).toMatch(/align-items: center/);
-		expect(rule).toMatch(/gap: var\(--admin-space-4\)/);
-		// and the refused words centre in the press, where the resting words were, not at its leading edge.
-		const words =
-			/\.adm-dash__action \.adm-copyface__outcome:not\(:has\(> svg\)\) \{([^}]*)\}/.exec(
-				css
-			)?.[1] ?? '';
-		expect(words).toMatch(/justify-self: center/);
-	});
-
-	it('shows the link beside the header’s copy control when the clipboard refuses', async () => {
-		refusingClipboard();
-		const root = await dashboard(fresh);
-
-		const copy = root.querySelector('.adm-dash__actions button');
-		await press(copy);
-
-		const shown = root.querySelector<HTMLInputElement>('input[aria-label="Donation page link"]');
-		expect(shown?.value).toBe('https://give.example/');
-		// not in the row of the press that was refused: it stands under the page header, whole width.
-		expect(shown?.closest('.adm-dash__actions')).toBe(null);
-		expect(shown?.parentElement?.contains(copy ?? null)).toBe(true);
-		// pressing the box selects the address for the reader to copy.
-		shown?.focus();
-		expect(shown?.selectionEnd).toBe(shown?.value.length);
 	});
 
 	it('shows the link under a card’s head, outside its aside row, when its copy press is refused', async () => {
@@ -497,15 +421,6 @@ describe('the dashboard with a problem flagged', () => {
 		}
 	});
 
-	it('puts New campaign beside the delta and not in the header too', async () => {
-		const root = await dashboard(data(problem));
-
-		const links = root.querySelectorAll('a[href="/admin/campaigns?new"]');
-		expect(links).toHaveLength(1);
-		expect(links[0]?.closest('.adm-dash__aside')).not.toBe(null);
-		expect(links[0]?.closest('.ds-page-actions')).toBe(null);
-	});
-
 	it('keeps the gifts change neutral: volume is not a problem', async () => {
 		const root = await dashboard(data(problem));
 
@@ -515,7 +430,7 @@ describe('the dashboard with a problem flagged', () => {
 		expect(gifts?.textContent).toBe('Down7vs Nov');
 	});
 
-	it('lets a tiny base win: no flag and no New campaign beside it, only was', async () => {
+	it('lets a tiny base win: no flag, only was', async () => {
 		const root = await dashboard(
 			data({
 				monthToDate: {
@@ -530,9 +445,6 @@ describe('the dashboard with a problem flagged', () => {
 
 		expect(root.querySelector('.ds-delta[data-tone="flagged"]')).toBe(null);
 		expect(root.querySelector('.ds-delta[data-tone="was"]')?.textContent).toBe('was$80.00');
-		const links = root.querySelectorAll('a[href="/admin/campaigns?new"]');
-		expect(links).toHaveLength(1);
-		expect(links[0]?.closest('.ds-page-actions')).not.toBe(null);
 	});
 
 	it('flags a month with no gift in 7 days on Recent gifts', async () => {

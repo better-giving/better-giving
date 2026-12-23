@@ -126,7 +126,8 @@ export const ZAPIER_RUN_COST: RunCost = {
 /**
  * `sendDueWebhooks` in ../webhooks/deliver.ts: the claim, the destinations, and `renderSubjects`
  * in ../webhooks/payload.ts, seven reads at most; per row, its outcome's one batch, its post, and
- * the pause mail its failure sent — the organisation profile read and the SMTP connection.
+ * the pause mail its failure sent — the members read and an SMTP connection per member, counted
+ * here for one.
  */
 export const WEBHOOK_RUN_COST: RunCost = {
 	queries: 9,
@@ -139,8 +140,8 @@ export const WEBHOOK_RUN_COST: RunCost = {
 /**
  * `sendDueEntries` in ../accounting/deliver.ts, against the QuickBooks adapter in
  * ../accounting/quickbooks.ts: the due read, the credential renewed and stored, the company's
- * currency read once, and the failing notice — its two reads, the organisation profile, its stamp
- * and the SMTP connection; per entry sent, its claim, `readSendable`'s reads in
+ * currency read once, and the failing notice — its two reads, the members, its stamp and an SMTP
+ * connection per member, counted here for one; per entry sent, its claim, `readSendable`'s reads in
  * ../accounting/record.ts, the credential read and the answer's write, and a retry's search of the
  * day's journal entries and deposits, a donor found by neither email nor name whose name is taken,
  * the customer made under a name of its own, and the journal entry. an ordinary gift waits on two

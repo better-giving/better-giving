@@ -21,9 +21,10 @@ import NewDonationForm from './_app.admin.forms.new';
 // nothing else. a `renderToStaticMarkup` can read the attributes the controls carry and never what
 // pressing one does, which is the whole of the behaviour.
 //
-// it is not the browser spec CLAUDE.md bans over a dashboard screen. nothing here reads a computed
-// style, a class or a sentence: what is asserted is which boxes exist, what each is named and what
-// each holds — the form state the submitted body is built out of.
+// it is not the `/admin` browser spec AGENTS.md bans: it mounts in happy-dom, and nothing here reads
+// a computed style, and the one class named is read to find the draft band's sentence, never as
+// appearance. The cases check the submitted fields, their labels and values, and the draft
+// notice when a blocker prevents publishing.
 //
 // the action never settles unless a case answers it, so a press that does reach it leaves the
 // screen mid-flight rather than re-rendering over the evidence — which is what the pending-state
@@ -87,7 +88,7 @@ const FILLED_FORM = {
 /**
  * the screen as a deployment that is ready to make a form serves it, opened on `values`.
  *
- * one site, which is the least that leaves the submit pressable: no site only switches it off.
+ * one suggested site and none selected. a form can be made before it has a site.
  * nothing here is a blocker unless `readiness` says so, which turns the form into a draft.
  *
  * `answer` is what the action returns once it has counted the press. by default it never settles,
@@ -95,11 +96,14 @@ const FILLED_FORM = {
  * the evidence. the list a created form redirects to is routed with a loader that never settles
  * either, so an answer that redirects holds the screen in the `loading` phase the landing is read
  * in.
+ *
+ * `deployer` is whose session draws it: the deployer's by default, a member's when false.
  */
 function screen(
 	values: Record<string, unknown> = EMPTY_FORM,
 	answer: () => unknown = () => new Promise<never>(() => {}),
-	readiness: unknown = null
+	readiness: unknown = null,
+	deployer = true
 ): {
 	root: HTMLElement;
 	posted: string[];
@@ -112,8 +116,9 @@ function screen(
 				createElement(NewDonationForm as never, {
 					loaderData: {
 						readiness,
-						deployer: true,
-						sites: ['https://example.org'],
+						deployer,
+						sites: [{ site: 'https://example.org', forms: ['Gala'] }],
+						ownSite: 'https://give.example.org',
 						programs: [],
 						values,
 						currency: 'USD'
@@ -442,7 +447,7 @@ it('says the form will be saved as a draft while a blocker stands, and its submi
 		'Name and status',
 		'Program',
 		'What a donor may give',
-		'Where it may be used'
+		'Sites'
 	]);
 	const submits = [...root.querySelectorAll('button')].filter((b) => b.type === 'submit');
 	expect(submits.map((b) => b.textContent)).toContain('Save as draft');
@@ -455,4 +460,21 @@ it('keeps its own submit on a deployment ready to publish', () => {
 	expect(root.textContent).not.toContain('saved as a draft');
 	const submits = [...root.querySelectorAll('button')].filter((b) => b.type === 'submit');
 	expect(submits.map((b) => b.textContent)).toContain('Add donation form');
+});
+
+it('offers a member only existing sites', async () => {
+	const { root } = screen(EMPTY_FORM, undefined, null, false);
+	expect(root.querySelector('input[name="new_site"]')).toBeNull();
+	const input = root.querySelector<HTMLInputElement>(
+		'input[role="combobox"][placeholder="Pick a site"]'
+	);
+	if (!input) throw new Error('the site picker is missing');
+	await act(async () => input.focus());
+	await act(async () => {
+		input.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })
+		);
+	});
+	const suggestions = document.getElementById(input.getAttribute('aria-controls') ?? '');
+	expect(suggestions?.querySelector('[role="option"]')?.textContent).toContain('example.org');
 });

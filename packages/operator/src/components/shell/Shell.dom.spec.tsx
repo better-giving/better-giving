@@ -31,7 +31,6 @@ const groups: ShellProps['groups'] = [
 						label: 'Organisation details',
 						mark: 'building-2'
 					},
-					{ href: '/admin/settings/notifications', label: 'Notifications', mark: 'bell' },
 					{ href: '/admin/settings/mail', label: 'Mail', mark: 'mail' }
 				]
 			}
@@ -137,7 +136,7 @@ describe('the Settings parent', () => {
 		const root = render(
 			Shell,
 			props({
-				current: { label: 'Settings', kind: 'section', child: '/admin/settings/notifications' }
+				current: { label: 'Settings', kind: 'section', child: '/admin/settings/mail' }
 			})
 		);
 
@@ -149,7 +148,7 @@ describe('the Settings parent', () => {
 		expect(list?.getAttribute('aria-label')).toBe('Settings sections');
 		const marked = [...(list?.querySelectorAll('[aria-current]') ?? [])];
 		expect(marked.map((link) => [link.textContent, link.getAttribute('aria-current')])).toEqual([
-			['Notifications', 'page']
+			['Mail', 'page']
 		]);
 		expect(parent(root).hasAttribute('aria-current')).toBe(false);
 	});
@@ -197,14 +196,12 @@ describe('the rail toggle', () => {
 	const toggle = (root: HTMLElement) => button(sidebar(root), '.ds-shell-toggle');
 	const head = (root: HTMLElement) => sidebar(root).querySelector('.ds-shell-head');
 
-	it('stands at the end of the sidebar’s head, after the mark, and not in the bar', () => {
+	it('stands at the end of the sidebar’s head, after the mark', () => {
 		const root = render(Shell, props());
 
 		expect(head(root)?.querySelector('.ds-shell-toggle')).toBe(toggle(root));
 		expect(head(root)?.lastElementChild).toBe(toggle(root));
 		expect(toggle(root).previousElementSibling?.className).toBe('ds-shell-mark');
-		expect(root.querySelector('.ds-topbar .ds-shell-toggle')).toBeNull();
-		expect(root.querySelector('.ds-topbar .ds-shell-menu')).not.toBeNull();
 	});
 
 	// the registry's CSS hides the head's mark on the rail and draws no second copy of it; happy-dom
@@ -215,7 +212,6 @@ describe('the rail toggle', () => {
 		expect(root.querySelector('.ds-shell')?.hasAttribute('data-collapsed')).toBe(true);
 		expect(head(root)?.firstElementChild?.className).toBe('ds-shell-mark');
 		expect(head(root)?.lastElementChild).toBe(toggle(root));
-		expect(root.querySelector('.ds-topbar .ds-shell-toggle')).toBeNull();
 		expect(toggle(root).getAttribute('aria-label')).toBe('Expand sidebar');
 		expect(toggle(root).getAttribute('aria-expanded')).toBe('false');
 	});
@@ -402,7 +398,7 @@ describe('the rail’s tooltip', () => {
 });
 
 describe('the phone’s drawer', () => {
-	const menu = (root: HTMLElement) => button(root, '.ds-shell-menu');
+	const menu = (root: HTMLElement) => button(root, '.ds-shell-bar button');
 
 	function opened() {
 		const root = render(Shell, props({ current: { label: 'Gifts', kind: 'page' } }));
@@ -602,25 +598,16 @@ describe('the shell around the page', () => {
 		expect(document.activeElement).toBe(main);
 	});
 
-	it('names the organisation in the top bar, which offers no donation page link', () => {
+	it('gives the phone bar the menu button and the organisation’s name, and nothing else', () => {
 		const root = render(Shell, props());
 
-		expect(root.querySelector('.ds-topbar-title')?.textContent).toBe('Greenfield Food Bank');
-		// the title and the menu button are all it holds: no link, no menu row, no other control.
-		expect(
-			root.querySelector(
-				'.ds-topbar a, .ds-topbar [role="menuitem"], .ds-topbar button:not(.ds-shell-menu)'
-			)
-		).toBeNull();
-		expect(root.querySelector('.ds-topbar')?.textContent).not.toMatch(/donation page/i);
-	});
-
-	it('draws no trail of its own in the top bar, which the page header owns', () => {
-		// page-header-css's usage note: when the page header shows the trail, the top bar shows only
-		// its title, or a nested page has two Breadcrumb navs and two back controls on a phone.
-		const root = render(Shell, props());
-
-		expect(root.querySelector('.ds-topbar .ds-crumbs, .ds-topbar .ds-topbar-narrow')).toBeNull();
+		const bar = root.querySelector('.ds-shell-bar');
+		expect([...(bar?.children ?? [])].map((one) => one.className)).toEqual([
+			'ds-btn ds-btn-ghost ds-btn-icon',
+			'ds-shell-bar-title'
+		]);
+		expect(bar?.querySelector('button')?.getAttribute('aria-label')).toBe('Menu');
+		expect(bar?.textContent).toBe('Greenfield Food Bank');
 	});
 
 	it('draws the route-progress line only while it is told about a navigation', () => {
@@ -629,7 +616,7 @@ describe('the shell around the page', () => {
 
 		shell.again(props({ navigating: true }));
 
-		const line = shell.root.querySelector('.ds-topbar > .ds-route-progress');
+		const line = shell.root.querySelector('.ds-shell-main > .ds-route-progress');
 		expect(line?.getAttribute('role')).toBe('progressbar');
 		expect(line?.getAttribute('aria-valuenow')).toBe('5');
 	});

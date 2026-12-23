@@ -64,31 +64,12 @@ type Asked = {
 	name: string;
 	runtime: string;
 	element: string;
-	site: string | null;
-};
-
-/** the sites card as the loader hands it over. */
-type SitesCard = {
-	donatePage: string;
-	listed: string[];
-	mayEdit: boolean;
-	saved: 'saved' | 'wallets_pending' | null;
-};
-
-/** the deployer's card over two sites, with nothing just saved. */
-const DEPLOYER_SITES: SitesCard = {
-	donatePage: 'https://give.riverbanktrust.org/',
-	listed: ['https://riverbanktrust.org', 'https://give.riverbanktrust.org'],
-	mayEdit: true,
-	saved: null
 };
 
 /** the screen as it stands over whatever forms the deployment has, and whatever the address asks. */
 function screen(
 	embedding: Asked | null = null,
 	forms: Projected[] = [GENERAL, APPEAL],
-	sites: SitesCard = DEPLOYER_SITES,
-	actionData: unknown = undefined,
 	giftsBlocked = false
 ): HTMLElement {
 	const Stub = createRoutesStub([
@@ -96,8 +77,7 @@ function screen(
 			path: '/admin/forms',
 			Component: () =>
 				createElement(DonationForms as never, {
-					loaderData: { created: null, embedding, forms, sites, giftsBlocked },
-					actionData,
+					loaderData: { created: null, embedding, forms, giftsBlocked },
 					params: {},
 					matches: []
 				})
@@ -170,7 +150,7 @@ it('holds a placeholder rather than a plausible form in the empty list’s hidde
 	// a record's shape, so the create card stands as tall as one, and nothing a reader can reach.
 	expect(sample.querySelector('.adm-record__head--marked .adm-record__mark')).not.toBe(null);
 	expect(sample.querySelector('.ds-badge')).not.toBe(null);
-	expect(sample.querySelectorAll('.adm-record__foot .adm-chip')).toHaveLength(1);
+	expect(sample.querySelectorAll('.adm-record__foot .ds-btn-soft')).toHaveLength(1);
 	expect(sample.querySelector('a, h1, h2, h3, h4, h5, h6')).toBe(null);
 	// its name speaks of a form in general, and any address in the list is one RFC 2606 reserves,
 	// which no organisation can hold.
@@ -180,7 +160,7 @@ it('holds a placeholder rather than a plausible form in the empty list’s hidde
 });
 
 it('says a live form is not taking gifts while a blocker stands, and the sample stays Live', () => {
-	const root = screen(null, [GENERAL, APPEAL], DEPLOYER_SITES, undefined, true);
+	const root = screen(null, [GENERAL, APPEAL], true);
 	const live = records(root)[0]?.querySelector('.ds-badge');
 	const draft = records(root)[1]?.querySelector('.ds-badge');
 
@@ -211,32 +191,38 @@ it('carries a form’s mark on the line its name is on, with its status word', (
 
 it('ends a record with each of its sites, in the form’s own order', () => {
 	// the foot is the record's ways out, and the order is the form's: the sites as the form lists them.
-	const presses = foot(records(screen())[0]);
+	const card = records(screen())[0];
+	const presses = foot(card);
 
 	expect(presses.map((press) => press.textContent?.trim())).toEqual([
-		'https://riverbanktrust.org',
-		'https://give.riverbanktrust.org'
+		'riverbanktrust.org',
+		'give.riverbanktrust.org'
 	]);
+	// the foot is a list named for what it holds, so a reader entering it hears what the presses are
+	// before the first one.
+	const sites = card?.querySelector('[role="list"][aria-label="Sites"]');
+	expect([...(sites?.querySelectorAll('a') ?? [])]).toEqual(presses);
 });
 
-it('aims a site’s press at that site on that form', () => {
-	// the press carries both halves, so the card it opens names the site the operator pressed rather
-	// than leaving them to match it up themselves.
+it('opens that form’s embed card from a site’s press', () => {
 	const press = foot(records(screen())[0])[0];
 
-	expect(press?.getAttribute('href')).toBe(
-		'/admin/forms?embed=frm_general&site=https%3A%2F%2Friverbanktrust.org'
-	);
+	expect(press?.getAttribute('href')).toBe('/admin/forms?embed=frm_general');
 	// the accessible name carries the record, so a reader meeting the press out of the card it
 	// stands in is told which form it embeds.
-	expect(press?.getAttribute('aria-label')).toBe(
-		'Embed General Fund on https://riverbanktrust.org'
-	);
+	expect(press?.getAttribute('aria-label')).toBe('Embed General Fund on riverbanktrust.org');
 });
 
-it('gives a form with no sites no foot', () => {
-	// `APPEAL` is ticked on no site, so the record has no ways out to list and draws no empty list.
-	expect(records(screen())[1]?.querySelector('.adm-record__foot')).toBe(null);
+it('ends a form with no sites in one press, to the sites on its own page', () => {
+	// ./_app.admin.forms.$id.dom.spec.tsx holds the other half: that address lands on the field.
+	const card = records(screen())[1];
+	const presses = foot(card);
+
+	expect(presses.map((press) => press.textContent)).toEqual(['Get the snippet']);
+	expect(presses[0]?.getAttribute('href')).toBe('/admin/forms/frm_appeal#form-edit-origins');
+	expect(presses[0]?.getAttribute('aria-label')).toBe('Get the snippet for Winter Appeal');
+	// it is no site, so the list named Sites is not drawn around it.
+	expect(card?.querySelector('[aria-label="Sites"]')).toBe(null);
 });
 
 it('puts nothing over the list and no labelled value inside a card, on either reading', () => {
@@ -273,8 +259,7 @@ const ASKED: Asked = {
 	id: GENERAL.id,
 	name: GENERAL.name,
 	runtime: '<script src="https://example.org/embed.js" async></script>\n<style>…</style>',
-	element: '<bg-donate-form form="frm_general"></bg-donate-form>',
-	site: null
+	element: '<bg-donate-form form="frm_general"></bg-donate-form>'
 };
 
 it('puts no card on the screen while the address asks about nothing', () => {
@@ -317,19 +302,13 @@ it('titles the card with the form’s name alone', () => {
 	expect(cardOn(screen(ASKED)).querySelector('h2')?.textContent).toBe('General Fund');
 });
 
-it('names the site the press carried, and the list alone when there was none', () => {
-	// the press said which site it was for, so the card says it back: an operator with three sites
-	// reads where this paste is going rather than checking the address bar for it.
-	const aimed = cardOn(screen({ ...ASKED, site: 'https://riverbanktrust.org' }));
-	expect(aimed.textContent).toContain('Paste this into https://riverbanktrust.org.');
-
-	// and with no site the sentence names what the snippet is allowed on, and where to widen that.
-	const plain = cardOn(screen(ASKED));
-	expect(plain.textContent).toContain('It loads only on the sites this form lists.');
-	expect(plain.textContent).not.toContain('Paste this into');
+it('closes on where the snippet loads', () => {
+	expect(cardOn(screen(ASKED)).textContent).toContain(
+		'It loads only on the sites this form lists.'
+	);
 });
 
-it('offers the way out and the page the sites are ticked on', () => {
+it('offers the way out and the page where sites are selected', () => {
 	// one leaves the question behind, and the other is where the requirement the card states is
 	// acted on.
 	const out = [...cardOn(screen(ASKED)).querySelectorAll('a')].map((link) =>
@@ -337,98 +316,5 @@ it('offers the way out and the page the sites are ticked on', () => {
 	);
 
 	expect(out).toContain('/admin/forms');
-	expect(out).toContain('/admin/forms/frm_general');
-});
-
-/** the card after the list, found by the address the form editor's hint links to. */
-function sitesCard(root: HTMLElement): HTMLElement {
-	const card = root.querySelector<HTMLElement>('#sites');
-	if (card === null) throw new Error('the screen drew no sites card');
-	return card;
-}
-
-it('draws the sites card after the list, titled with the question it answers', () => {
-	const root = screen();
-	const card = sitesCard(root);
-
-	expect([...root.querySelectorAll('.adm-list, #sites')]).toEqual([list(root), card]);
-	expect(card.querySelector('h2')?.textContent).toBe('Which sites your forms go on');
-});
-
-it('gives the deployer the donation page first and read-only, then a box per site', () => {
-	const card = sitesCard(screen());
-	const boxes = [...card.querySelectorAll<HTMLInputElement>('input:not([type="hidden"])')];
-
-	expect(boxes.map((box) => box.value)).toEqual([
-		'https://give.riverbanktrust.org/',
-		'https://riverbanktrust.org',
-		'https://give.riverbanktrust.org'
-	]);
-	// the donation page posts nothing and cannot be typed over; the sites are the list itself.
-	expect(boxes[0]?.readOnly).toBe(true);
-	expect(boxes[0]?.name).toBe('');
-	expect(boxes.slice(1).map((box) => box.name)).toEqual(['sites[0]', 'sites[1]']);
-	expect(card.textContent).toContain('Default');
-	expect(card.textContent).toContain('Add a site');
-	const presses = [...card.querySelectorAll('button')];
-	expect(
-		presses.filter((press) => press.type === 'submit').map((press) => press.textContent)
-	).toEqual(['Save sites']);
-});
-
-it('shows a member the same sites with no box and no press, and says who can change them', () => {
-	const card = sitesCard(screen(null, undefined, { ...DEPLOYER_SITES, mayEdit: false }));
-
-	expect(card.querySelector('input, button, form')).toBe(null);
-	expect([...card.querySelectorAll('li')].map((row) => row.textContent)).toEqual([
-		'https://give.riverbanktrust.org/ Default',
-		'https://riverbanktrust.org',
-		'https://give.riverbanktrust.org'
-	]);
-	// each row's address is the literal alone, and the donation page's word stands outside it.
-	expect([...card.querySelectorAll('li code')].map((literal) => literal.textContent)).toEqual([
-		'https://give.riverbanktrust.org/',
-		'https://riverbanktrust.org',
-		'https://give.riverbanktrust.org'
-	]);
-	expect(card.textContent).toContain('Only the person who deployed this site can change the list.');
-});
-
-it('says a save landed and the wallet buttons are still to come, when Stripe did not register them', () => {
-	const card = sitesCard(screen(null, undefined, { ...DEPLOYER_SITES, saved: 'wallets_pending' }));
-
-	expect(card.querySelector('[role="status"]')?.textContent).toContain('Your sites were saved.');
-	expect(card.textContent).toContain(
-		'Stripe draws Apple Pay and Google Pay only on sites registered on your account'
-	);
-});
-
-it('says nothing about the wallets after a save Stripe registered in full', () => {
-	const card = sitesCard(screen(null, undefined, { ...DEPLOYER_SITES, saved: 'saved' }));
-
-	expect(card.textContent).not.toContain('Apple Pay and Google Pay only');
-});
-
-it('says at the press which forms stand in the way of a removal, and draws no tick over it', () => {
-	const refused = {
-		form: {
-			id: 'forms-sites',
-			result: {
-				status: 'error',
-				initialValue: { sites: ['https://give.riverbanktrust.org'] },
-				error: {
-					'': [
-						'Nothing was saved. A site you removed is still switched on for a donation form: ' +
-							'`https://riverbanktrust.org` (General Fund). Untick it on the forms named, then ' +
-							'save the list again.'
-					]
-				}
-			}
-		}
-	};
-	const card = sitesCard(screen(null, undefined, { ...DEPLOYER_SITES, saved: 'saved' }, refused));
-
-	expect(card.textContent).toContain('https://riverbanktrust.org (General Fund)');
-	expect(card.querySelector('code')?.textContent).toBe('https://riverbanktrust.org');
-	expect(card.textContent).not.toContain('Saved');
+	expect(out).toContain('/admin/forms/frm_general#form-edit-origins');
 });

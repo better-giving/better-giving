@@ -1,13 +1,13 @@
 /* the registry's app shell as plain css, no tailwind: the grid of the
-   sidebar, the top bar over the page, <main> and the footer under it; the
-   sidebar's head (the mark and the collapse toggle), search and new, links
+   sidebar, the mobile menu bar under 48rem, <main> and the footer under it;
+   the sidebar's head (the mark and the collapse toggle), search and new, links
    and account; the icon-only rail under data-collapsed; and under 48rem the
    drawer, a native <dialog> opened with showModal(), behind the bar's menu
    button. reads only the variables the `variables` item declares; the links
-   are nav-list-css's, the bar top-bar-css's, the skip link site-nav-css's
-   chip. app-shell-css.test.tsx renders the React `AppShell` beside it and
-   asserts the same computed look in light and dark, for the default and
-   example themes, wide, as a rail and at 375.
+   are nav-list-css's, the skip link site-nav-css's chip, and the optional
+   route progress line top-bar-css's. app-shell-css.test.tsx renders the React
+   `AppShell` beside it and asserts the same computed look in light and dark,
+   for the default and example themes, wide, as a rail and at 375.
 
    the spacing step, the type sizes, the weight, the line-height, the z rungs,
    the easings and the 48rem breakpoint (tailwind's md, written out because a
@@ -24,8 +24,11 @@
   --ds-text-xs: calc(0.75 * var(--ds-rem, 1rem));
   --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
   --ds-text-sm-lh: calc(1.25 / 0.875);
+  --ds-text-base: calc(1 * var(--ds-rem, 1rem));
+  --ds-text-base-lh: calc(1.5 / 1);
   --ds-font-weight-medium: 500;
   --ds-font-weight-semibold: 600;
+  --ds-font-weight-bold: 700;
   --ds-leading-tight: 1.25;
   --ds-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ds-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
@@ -43,7 +46,7 @@
   box-sizing: border-box;
   display: grid;
   grid-template-columns: var(--ds-sidebar-w) minmax(0, 1fr);
-  grid-template-rows: var(--ds-bar-h) minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto;
   min-block-size: 100dvh;
   background-color: var(--background);
   color: var(--gray-12);
@@ -60,38 +63,59 @@
 @media (width < 48rem) {
   .ds-shell {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: var(--ds-bar-h) minmax(0, 1fr) auto;
   }
 }
 
-/* the top bar pins over the page */
-.ds-shell > .ds-topbar {
+/* the mobile bar pins over the page under 48rem and leaves at 48rem */
+.ds-shell-bar {
+  box-sizing: border-box;
   position: sticky;
   inset-block-start: 0;
   z-index: var(--ds-z-index-sticky);
+  display: flex;
+  block-size: var(--ds-bar-h);
+  min-inline-size: 0;
+  align-items: safe center;
+  gap: calc(var(--ds-spacing) * 2);
+  border: 0 solid var(--hairline);
+  border-block-end-width: 1px;
+  background-color: var(--background);
+  padding-inline: calc(var(--ds-spacing) * 3);
+  color: var(--gray-12);
 }
-/* the bar's menu button opens the drawer, under 48rem only. it is also a
-   .ds-btn, whose display: flex it must outrank whichever stylesheet loads
-   last, hence the scope */
+.ds-shell-bar-title {
+  margin: 0;
+  min-inline-size: 0;
+  /* hidden, not clip: engines before chrome 150 and safari 27 draw no
+     ellipsis on clipped text */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: var(--ds-text-base);
+  line-height: var(--ds-text-base-lh);
+  font-weight: var(--ds-font-weight-bold);
+}
 @media (width >= 48rem) {
-  .ds-shell .ds-shell-menu {
+  .ds-shell-bar {
     display: none;
   }
 }
 
 /* the sidebar's toggle (a bare-icon-button-css ds-icon-bare) sits at the end
    of the sidebar's head, after the mark; it leaves with the sidebar under
-   48rem, where the menu button takes the bar's start. the rule is the toggle's
-   own, not the sidebar's, so a 2.x page that still has it in the bar loses it
-   there too. scoped, so ds-icon-bare's display loses whichever sheet loads
-   last */
+   48rem, where the menu button takes the bar's start. scoped, so
+   ds-icon-bare's display loses whichever sheet loads last */
 @media (width < 48rem) {
   .ds-shell .ds-shell-toggle {
     display: none;
   }
 }
-/* a layout control, not a held-open popup: it keeps the bell's inks while the
-   sidebar is open, outranking bare-icon-button-css's accent and Highlight
-   ring for aria-expanded here alone */
+/* a layout control, not a held-open popup: it keeps the resting and hover
+   inks (--gray-11, --gray-12 hovered and pressed) while the sidebar is open,
+   outranking bare-icon-button-css's accent and Highlight ring for
+   aria-expanded here alone */
 .ds-shell .ds-shell-toggle[aria-expanded="true"] {
   color: var(--gray-11);
 }
@@ -607,7 +631,18 @@
 }
 @media (width >= 48rem) {
   .ds-shell-main {
+    --ds-bar-h: 0px;
     padding: calc(var(--ds-spacing) * 8) calc(var(--ds-spacing) * 10);
+  }
+}
+/* a route-load progress line placed directly under <main> pins across the
+   top of the page column at all widths */
+.ds-shell-main > .ds-route-progress {
+  position: fixed;
+}
+@media (width >= 48rem) {
+  .ds-shell-main > .ds-route-progress {
+    inset-inline-start: var(--ds-sidebar-w);
   }
 }
 

@@ -3,29 +3,25 @@ import { BANNER_BG, box, FONT_MONO, LH_CODE, RADIUS, SPACE_6, TEXT_CODE } from '
 import { Divider, Heading, Layout, Paragraph, SmallPrint } from '../components/layout';
 import type { EmailTemplate } from '../template';
 
-// operational mail to the people who run this deployment — a webhook that stopped arriving,
-// a send that failed, the "does email work" test from Settings, and a gift that
-// reached the books.
+// operational mail to the people who run this deployment — a webhook that stopped arriving, a send
+// that failed, and a gift that reached the books.
 //
 // the last of those is not a fault, and the shape holds for it because nothing here assumes
 // one: `action` is nullable, and the message that reports good news passes null rather than
-// inventing something for the reader to do. what makes it the same template as the others is
-// the audience and the address — it goes where they go, in the same voice, and a second
-// template would be a second set of rules about both.
+// inventing something for the reader to do. what makes it the same template as the others is the
+// audience — it goes where they go, in the same voice, and a second template would be a second set
+// of rules about both.
 //
 // pure, the same as the receipt: a model in, a subject and a body out, no database and no clock.
 //
 // it never refuses to render, and that asymmetry with the receipt is the point of the file.
 // a receipt refuses when `org_profile` is incomplete because it is a document a donor files
-// with a tax authority. this one is a message to the operator who has not filled that form
-// in yet — the first thing it will ever be used for is the send-test on a fresh deployment —
-// so a version of it that could refuse for want of an organisation's legal name would be
+// with a tax authority. this one is a message to an operator who may not have filled that form in
+// yet, so a version of it that could refuse for want of an organisation's legal name would be
 // unable to report the very state it exists to report. it prints what it was given.
 //
-// it goes to `org_profile.notification_email`, which is not a from address. that column is
-// documented as operational mail only and explicitly not donor-facing; the From address is
-// `MAIL_FROM`, a deploy-time var, because it is authorised by the same third party that
-// issued the SMTP credential. the two are never interchangeable.
+// it goes to every joined member; the From address is `MAIL_FROM`, a deploy-time var, because
+// it is authorised by the same third party that issued the SMTP credential.
 
 /** one labelled value — a donation id, an event id, an HTTP status. */
 export interface AlertFact {
@@ -74,8 +70,8 @@ export function template(data: AdminAlertData): EmailTemplate {
 	};
 }
 
-/** what the address is for, said on every message that arrives at it. */
-export const FOOTER = 'Sent by your donations app. This address receives operational mail only.';
+/** why it arrived, said on every message: a member is reading it in their own inbox. */
+export const FOOTER = 'Sent by your donations app to every member.';
 
 /** `label: value`, one per line, in both arms. */
 function factLines(facts: readonly AlertFact[]): string[] {

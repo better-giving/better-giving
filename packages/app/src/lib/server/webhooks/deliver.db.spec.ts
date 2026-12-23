@@ -812,10 +812,15 @@ describe('mailPause() — the paused-destination mail', () => {
 	const ORIGIN = 'https://donate.example.org';
 
 	beforeEach(async () => {
+		await run(stmt('delete from auth_user'));
+		await run(
+			stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+			 values ('01900000-0000-7000-8000-00000000a001', 'Hope Ops', 'ops@hope.example', 1, 0, 0)`)
+		);
 		await run(stmt('delete from org_profile'));
 		await run(
-			stmt(`insert into org_profile (id, legal_name, notification_email, created_at, updated_at)
-			 values ('default', 'Hope Foundation', 'ops@hope.example', 0, 0)`)
+			stmt(`insert into org_profile (id, legal_name, created_at, updated_at)
+			 values ('default', 'Hope Foundation', 0, 0)`)
 		);
 	});
 
@@ -831,7 +836,7 @@ describe('mailPause() — the paused-destination mail', () => {
 		return { email, sent, onPaused: mailPause({ db, email, origin: ORIGIN }) };
 	}
 
-	it('mails the notifications address once for a pause, and no more on a fourth day', async () => {
+	it('mails joined members once for a pause, and no more on a fourth day', async () => {
 		const target = await destination();
 		await settle();
 		const receiving = receivers(() => new Response('down', { status: 503 }));
@@ -877,7 +882,10 @@ describe('mailPause() — the paused-destination mail', () => {
 		await runAt(later(DESTINATION_PAUSE_AFTER_MS), receiving.fetch, onPaused);
 
 		expect(sent).toHaveLength(1);
-		expect(logged).toHaveBeenCalledOnce();
+		expect(logged.mock.calls).toEqual([
+			['operator email to ops@hope.example failed:', expect.any(Error)],
+			[expect.stringContaining(target.id), expect.any(Error)]
+		]);
 		const paused = await first<{ paused_at: number | null }>(
 			stmt('select paused_at from webhook_destination where id = ?', target.id)
 		);
@@ -899,16 +907,17 @@ describe('mailPause() — the paused-destination mail', () => {
 		await runAt(START, receivers(() => new Response('', { status: 410 })).fetch, onPaused);
 
 		expect(sent).toHaveLength(1);
-		expect(logged).toHaveBeenCalledExactlyOnceWith(
-			expect.stringMatching(new RegExp(`${target.id}.*550 mailbox unavailable`))
-		);
+		expect(logged.mock.calls).toEqual([
+			['operator email to ops@hope.example did not send:', 'rejected', '550 mailbox unavailable'],
+			[expect.stringMatching(new RegExp(`${target.id}.*550 mailbox unavailable`))]
+		]);
 		logged.mockRestore();
 	});
 
-	it('sends nothing where no notifications address is saved, and logs that', async () => {
+	it('sends nothing where no members have joined, and logs that', async () => {
 		const target = await destination();
 		await settle();
-		await run(stmt('update org_profile set notification_email = null'));
+		await run(stmt('delete from auth_user'));
 		const { sent, onPaused } = mailbox();
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 

@@ -26,10 +26,9 @@ import type { AuthEnv } from './env';
  *   - there is no account to identify. one credential, no username (see below), and the
  *     one staff row is a fixed constant — so a reset link would be addressed to whatever
  *     mailbox happened to be typed, which is an unauthenticated way to mint a session.
- *   - and the mailbox it would use is an operator-editable settings row.
- *     `org_profile.notification_email` is changed from /admin, behind this very
- *     credential, so a reset flow pointed at it would turn one session into permanent
- *     access rather than a recovery path.
+ *   - and every member's mailbox is managed from /admin, behind this very credential, so a
+ *     reset flow pointed at one would turn one session into permanent access rather than a
+ *     recovery path.
  *
  * the recovery mechanism is the operator, with a terminal. that is written down in
  * DEPLOY.md as a property of the design rather than a gap.

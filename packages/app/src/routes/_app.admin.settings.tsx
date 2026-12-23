@@ -4,9 +4,8 @@ import { notFound } from '$lib/server/db/load-failure';
 import { staff } from '../context';
 import type { Route } from './+types/_app.admin.settings';
 
-// Settings is no page of its own: its sections are the three routes beside this one
-// (./_app.admin.settings_.organisation.tsx, ./_app.admin.settings_.notifications.tsx,
-// ./_app.admin.settings_.mail.tsx), and the rail's Settings row is their parent
+// Settings is no page of its own: its sections are ./_app.admin.settings_.organisation.tsx and
+// ./_app.admin.settings_.mail.tsx, and the rail's Settings row is their parent
 // ($lib/admin/destinations.ts). an address that names Settings alone lands on the first.
 //
 // a member is answered not-found here as on every section, rather than sent on to one, so the
@@ -23,11 +22,4 @@ function refuseMember(context: Route.LoaderArgs['context']) {
 export function loader({ context }: Route.LoaderArgs) {
 	refuseMember(context);
 	throw redirect(FIRST_SECTION);
-}
-
-// a POST here names no section, so no section's action can own its boxes: the body is left
-// unread, nothing is written, and the 303 lands the tab on the first section as a GET.
-export function action({ context }: Route.ActionArgs) {
-	refuseMember(context);
-	throw redirect(FIRST_SECTION, 303);
 }

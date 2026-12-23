@@ -92,7 +92,7 @@ beforeAll(() => {
 
 beforeEach(async () => {
 	stub.ports = {};
-	for (const table of ['auth_member_invitation', 'auth_session', 'auth_user', 'site']) {
+	for (const table of ['auth_member_invitation', 'auth_session', 'auth_user']) {
 		await run(stmt(`delete from ${table}`));
 	}
 	deployer = await signInAsDeployer(db, DEPLOYMENT);
@@ -781,21 +781,31 @@ describe('a deployment set up on Chariot', () => {
 	});
 });
 
-/** one site row, in the operator's own order. */
-function listSite(id: string, origin: string, position: number): Promise<unknown> {
+/** a form ticked on `origins`: the wallet buttons are owed on every site any form is on. */
+function putFormOn(id: string, origins: string[]): Promise<unknown> {
 	return run(
 		stmt(
-			`insert into site (id, origin, position, created_at, updated_at) values (?, ?, ?, 0, 0)`,
+			`insert into form (id, name, status, revenue_account_id, currency, min_minor, max_minor,
+			                   suggested_amounts, allowed_origins, created_at, updated_at)
+			 values (?, 'Events', 'draft',
+			         (select id from account where is_postable = 1 and code = '4110'),
+			         'USD', 500, 1000000, '[]', ?, 0, 0)`,
 			id,
-			origin,
-			position
+			JSON.stringify(origins)
 		)
 	);
 }
 
+/** the forms `putFormOn` made, so a case's sites end with it. */
+function clearFormsOn(): Promise<unknown> {
+	return run(stmt(`delete from form where id like 'frm_paysites%'`));
+}
+
 describe('where the wallet buttons are drawn', () => {
-	it('is everywhere where this address and every listed site are registered and drawing them', async () => {
-		await listSite('ste_1', 'https://www.hope.example', 0);
+	afterEach(clearFormsOn);
+
+	it('is everywhere where this address and every form’s site are registered and drawing them', async () => {
+		await putFormOn('frm_paysites00000001', ['https://www.hope.example']);
 		stub.ports.stripe = await stripeAccount({
 			domains: {
 				ok: true,
@@ -809,8 +819,8 @@ describe('where the wallet buttons are drawn', () => {
 		expect((await cardOf('stripe')).wallets).toBe('everywhere');
 	});
 
-	it('is not everywhere where a listed site is not registered', async () => {
-		await listSite('ste_1', 'https://www.hope.example', 0);
+	it('is not everywhere where a form’s site is not registered', async () => {
+		await putFormOn('frm_paysites00000001', ['https://www.hope.example']);
 		stub.ports.stripe = await stripeAccount();
 
 		expect((await cardOf('stripe')).wallets).toBe('not_everywhere');
@@ -923,6 +933,8 @@ describe('Set up recurring gifts', () => {
 });
 
 describe('Register all sites', () => {
+	afterEach(clearFormsOn);
+
 	/** a Stripe account holding `held`, recording every hostname it is asked to register. */
 	async function walletAccount(
 		held: readonly WalletDomain[],
@@ -941,10 +953,9 @@ describe('Register all sites', () => {
 		};
 	}
 
-	it('registers this address and every listed site the account does not hold, once each', async () => {
-		await listSite('ste_1', 'https://www.hope.example', 0);
-		await listSite('ste_2', ORIGIN, 1);
-		await listSite('ste_3', 'https://hope.example:8443', 2);
+	it('registers this address and every form’s site the account does not hold, once each', async () => {
+		await putFormOn('frm_paysites00000001', ['https://www.hope.example', ORIGIN]);
+		await putFormOn('frm_paysites00000002', ['https://hope.example:8443']);
 		const registered: string[] = [];
 		stub.ports.stripe = await walletAccount([], registered);
 
@@ -952,11 +963,11 @@ describe('Register all sites', () => {
 
 		expect(response.status).toBe(200);
 		expect(await response.json()).toEqual({ wallets: { state: 'levelled', failed: [] } });
-		expect(registered).toEqual(['give.example', 'www.hope.example', 'hope.example']);
+		expect(registered).toEqual(['give.example', 'hope.example', 'www.hope.example']);
 	});
 
 	it('leaves alone a site already registered and drawing everything', async () => {
-		await listSite('ste_1', 'https://www.hope.example', 0);
+		await putFormOn('frm_paysites00000001', ['https://www.hope.example']);
 		const registered: string[] = [];
 		stub.ports.stripe = await walletAccount(
 			[{ host: 'give.example', enabled: true, wallets: DRAWING }],
@@ -969,7 +980,7 @@ describe('Register all sites', () => {
 	});
 
 	it('names each site it could not register, with the processor’s sentence, and registers the rest', async () => {
-		await listSite('ste_1', 'https://www.hope.example', 0);
+		await putFormOn('frm_paysites00000001', ['https://www.hope.example']);
 		const registered: string[] = [];
 		stub.ports.stripe = await walletAccount([], registered, 'give.example');
 
@@ -1147,8 +1158,7 @@ describe('the stock and IRA (QCD) rails', () => {
 			expect(await tickerListed(db, 'C0')).toBe(true);
 		});
 
-		it('names MAIL_FROM to sec.gov where Settings has saved no notification address', async () => {
-			await run(stmt('delete from org_profile'));
+		it('names MAIL_FROM to sec.gov', async () => {
 			const sec = wholeFiles();
 			vi.stubGlobal('fetch', sec.fetch);
 

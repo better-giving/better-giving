@@ -95,6 +95,7 @@ beforeEach(async () => {
 	await run(stmt('delete from page'));
 	await run(stmt('delete from form'));
 	await run(stmt('delete from org_profile'));
+	await run(stmt('delete from auth_user'));
 	await seedForm();
 	await run(
 		stmt(`insert into org_profile (id, legal_name, tax_id, deductibility_statement, created_at, updated_at)
@@ -1331,7 +1332,7 @@ describe('mintQuote() — the challenge', () => {
 
 		// `allowed_origins` are whole origins and Cloudflare reports a bare host. the deployment's
 		// own host is on every form: every form served here loads on the donation page this
-		// deployment answers on its own address, and that page is on no `site` row.
+		// deployment answers on its own address, and that page is stored on no form.
 		expect(checked.checks[0]?.allowedHostnames).toEqual(['acme.org', 'give.example.workers.dev']);
 		expect(checked.checks[0]?.token).toBe('tok');
 		expect(checked.checks[0]?.secretKey).toBe('0xSECRET');
@@ -2237,8 +2238,18 @@ describe('mintQuote() — a gift from a donor-advised fund', () => {
 		expect(result.ok || result.fix).toContain(LOGGED);
 	});
 
+	/** seeds a joined member so operational alerts have an address to send to. */
+	async function seedOperatorMember(email = 'ops@hope.example') {
+		await run(
+			stmt(
+				`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+				 values ('usr_ops_quote', 'Ops', '${email}', 1, 1700000000000, 1700000000000)`
+			)
+		);
+	}
+
 	it('tells the donor of a Chariot that did not answer in the app’s own words, and staff Chariot’s', async () => {
-		await run(stmt(`update org_profile set notification_email = 'ops@hope.example'`));
+		await seedOperatorMember();
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const mail = mailer();
 		const said = 'No answer came back from Chariot. The transport said: socket hang up';
@@ -2256,7 +2267,7 @@ describe('mintQuote() — a gift from a donor-advised fund', () => {
 	 * trying again leaves a pledge the settlement path will read as a grant it does not know.
 	 */
 	it('tells an operator the session and amount when whether the grant was created is unknown', async () => {
-		await run(stmt(`update org_profile set notification_email = 'ops@hope.example'`));
+		await seedOperatorMember();
 		const mail = mailer();
 		const port = chariotProvider([{ ok: false, reason: 'unreachable', detail: 'no answer' }]);
 
@@ -2273,7 +2284,7 @@ describe('mintQuote() — a gift from a donor-advised fund', () => {
 	 * screen shows, never on the session, which no screen here draws.
 	 */
 	it('tells an operator to match a gift here by the amount as the dashboard prints it, the day and the donor', async () => {
-		await run(stmt(`update org_profile set notification_email = 'ops@hope.example'`));
+		await seedOperatorMember();
 		const mail = mailer();
 		const port = chariotProvider([{ ok: false, reason: 'unreachable', detail: 'no answer' }]);
 
@@ -2294,7 +2305,7 @@ describe('mintQuote() — a gift from a donor-advised fund', () => {
 	});
 
 	it('tells no operator anything when Chariot answered that it created no grant', async () => {
-		await run(stmt(`update org_profile set notification_email = 'ops@hope.example'`));
+		await seedOperatorMember();
 		const mail = mailer();
 		const port = chariotProvider([{ ok: false, reason: 'provider_error', detail: 'a 500' }]);
 
@@ -2305,7 +2316,7 @@ describe('mintQuote() — a gift from a donor-advised fund', () => {
 
 	/** Chariot creates the grant and the gift's write then fails, with an operator to tell. */
 	async function mintGrantWithNoGift(created: PaymentResult<Intent> = grant()) {
-		await run(stmt(`update org_profile set notification_email = 'ops@hope.example'`));
+		await seedOperatorMember();
 		const mail = mailer();
 		// the form goes between the read at the top of the request and the write at the bottom.
 		const port = chariotProvider([created], async () => {
@@ -2747,7 +2758,7 @@ describe('mintQuote() — contributionMinor rejected', () => {
 
 /**
  * a gift from a donor-facing page, which mounts the form element on this deployment's own origin
- * against its own settings row: no `site` row and no `allowed_origins` names it, so the request's
+ * against its own settings row: no `allowed_origins` names it, so the request's
  * own host is what the challenge accepts (`acceptableHostnames` in ./quote.ts), and the gift is
  * attributed to no site (`attributedOrigin`). one case per frame a donor-facing page mounts the
  * form in.

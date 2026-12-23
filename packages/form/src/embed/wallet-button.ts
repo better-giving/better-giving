@@ -15,12 +15,8 @@
 
 import type { ConfirmOutcome, PaymentReading } from '../ports';
 import type { Quote, WalletMethod } from '../v1';
-import {
-	donorsOwn,
-	outcomeOfConfirmation,
-	type ConfirmResult,
-	type StripeErrorLike
-} from './outcome';
+import { confirmIntent, type IntentConfirmer } from './intent';
+import { donorsOwn, outcomeOfConfirmation, type StripeErrorLike } from './outcome';
 
 /** as much of the click event as this reads (`StripeExpressCheckoutElementClickEvent`). */
 export type ExpressCheckoutClickLike = {
@@ -58,9 +54,8 @@ export type WalletElementsLike = {
 	submit(): Promise<{ error?: StripeErrorLike | null }>;
 };
 
-export type WalletStripeLike = {
+export type WalletStripeLike = IntentConfirmer & {
 	elements(options: Record<string, unknown>): WalletElementsLike;
-	confirmPayment(options: Record<string, unknown>): Promise<ConfirmResult>;
 };
 
 /**
@@ -275,9 +270,8 @@ export function createWalletButton(
 			if (pressing === current) pressing = null;
 			if (answer.kind === 'closed') return { kind: 'unfinished' };
 			if (answer.kind === 'refused') return { kind: 'declined', message: UNPRESSED };
-			const result = await stripe.confirmPayment({
+			const result = await confirmIntent(stripe, paymentToken, {
 				elements: current.elements,
-				clientSecret: paymentToken,
 				confirmParams: { return_url: options.returnTo },
 				redirect: 'if_required'
 			});

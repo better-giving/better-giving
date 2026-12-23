@@ -8,17 +8,16 @@ import { saveOrgProfile } from './queries';
 // not a spec itself, for the reason ./org-row.testing.ts gives. nothing in the app imports it.
 
 /**
- * the boxes the save refuses blank, and the notification address set-up waits on, so a saved
- * profile holds the organisation `writeOrgRow` (./org-row.testing.ts) writes and leaves set-up as
- * `finishSetup` (../../../webhook-routes.testing.ts) leaves it.
+ * the boxes the save refuses blank, so a saved profile holds the organisation `writeOrgRow`
+ * (./org-row.testing.ts) writes and leaves set-up as `finishSetup`
+ * (../../../webhook-routes.testing.ts) leaves it.
  */
 const SET_UP: OrgProfileFormValues = {
 	legal_name: 'Hope Foundation',
 	tax_id: '12-3456789',
 	address_line1: '12 Kigali Road',
 	city: 'Kigali',
-	country: 'Rwanda',
-	notification_email: 'alerts@example.org'
+	country: 'Rwanda'
 };
 
 /** saves the profile with `values` over `SET_UP`'s, and `socialLinks` as typed. */

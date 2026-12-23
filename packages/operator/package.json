@@ -90,6 +90,7 @@
 		"./registry/styles/field-css.css": "./src/registry/styles/field-css.css",
 		"./registry/styles/input-group-css.css": "./src/registry/styles/input-group-css.css",
 		"./registry/styles/select-css.css": "./src/registry/styles/select-css.css",
+		"./registry/styles/chip-list-css.css": "./src/registry/styles/chip-list-css.css",
 		"./registry/styles/dialog-css.css": "./src/registry/styles/dialog-css.css",
 		"./registry/styles/checkbox-css.css": "./src/registry/styles/checkbox-css.css",
 		"./registry/styles/menu-css.css": "./src/registry/styles/menu-css.css",

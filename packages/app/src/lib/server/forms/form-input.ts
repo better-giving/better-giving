@@ -9,7 +9,7 @@ import {
 } from '../../forms/fields';
 import { FORM_FIELD_RULES, INVERTED_BOUNDS, pinnedProgramRule } from '../../forms/input-schema';
 import type { ProgramMode } from '../../forms/program-modes';
-import { readOriginList } from '@better-giving/operator/origins';
+import { readOriginList, sameOrigin, sameSite } from '@better-giving/operator/origins';
 import type { EditableFormStatus } from '../../forms/statuses';
 import type { Form } from '../db/schema';
 import { fieldErrorsFrom } from '@better-giving/operator/zod-issues';
@@ -49,7 +49,7 @@ import { redact } from '../../redact';
 // `@better-giving/operator/origins` and ../../forms/amounts.ts — and what puts them there is where
 // their message has to be emitted from: it has to reach the browser before a round trip does, so
 // each sentence comes out of the shared schema, which is the one both halves run. what they key it
-// to differs — a ticked site is not a field, where an amount row is an input with an indexed name,
+// to differs — a selected site has no individual field, where an amount row is an input with an indexed name,
 // so the sites answer as a group and the amounts answer per row. both are plain typescript, called
 // in the same order, and this file calls each for the list it stores.
 //
@@ -242,7 +242,7 @@ const cleanText = z
  *
  * the repeats stay because both readers take their own out and one of them has something to say
  * about them: `readOriginList` in `@better-giving/operator/origins` refuses a list that holds a
- * site twice, and a dedupe here would answer that in front of it — the tick boxes would silently
+ * site twice, and a dedupe here would answer that in front of it — the parser would silently
  * store what the rule turns down, which is the disagreement the shared module exists to close.
  * `readSuggestedAmounts` in ../../forms/amounts.ts takes its own repeats out and is unaffected.
  *
@@ -470,7 +470,7 @@ export function parseFormProgram(values: FormInputValues): ParseResult<ParsedFor
  * runs in the shared schema — which is not a rule spelled twice but the same one read for two
  * different answers. the schema's `.check()` reads the *message*, because that is the only way a
  * group-level sentence reaches an array field; this reads the *list*, because that is what gets
- * stored — and the list it hands back is what each row normalised to rather than what was ticked,
+ * stored — and the list it hands back is what each row normalised to rather than what was selected,
  * which is the origin a browser will send.
  */
 export function parseFormOrigins(values: FormInputValues): ParseResult<ParsedFormOrigins> {
@@ -597,8 +597,19 @@ const AMOUNT_ROW = /^suggested_amounts\[(\d+)\]$/;
  *
  * the text boxes come off `FORM_TEXT_FIELDS` rather than being listed again, so a box added there
  * arrives here without anyone having to remember to add it.
+ *
+ * a pending address (`new_site`) joins the selected sites even when submitted before Enter:
+ * whoever typed it and pressed save meant it to be on the form. one already selected is not added
+ * again, by the rule the parse dedupes on (`sameSite`), so it cannot turn a save into a refusal
+ * about a repeat. what it may be is `newSiteRule` in ../../forms/input-schema.ts, which the screen
+ * schemas run before this list is parsed.
+ *
+ * nor is the deployment's own site added, `ownSite` being the request's origin: every form is
+ * allowed on it already and it is stored on no form (../api/cors.ts), and the picker drops it the
+ * same way (../../admin/forms/origins-fields.tsx). a save that reads `allowed_origins`
+ * passes it; the group saves that read other boxes leave it off.
  */
-export function formInputValues(body: FormData): FormInputValues {
+export function formInputValues(body: FormData, ownSite?: string): FormInputValues {
 	const text: Record<string, string> = {};
 	for (const box of FORM_TEXT_FIELDS) {
 		const value = body.get(box);
@@ -613,9 +624,33 @@ export function formInputValues(body: FormData): FormInputValues {
 		if (at?.[1] !== undefined && typeof value === 'string') rows[Number(at[1])] = value;
 	}
 
+	// one site selected twice is stored once, the first of them kept: on a form screen a repeat is not
+	// a refusal (`screenProblem` in ../../forms/input-schema.ts).
+	const selected: string[] = [];
+	for (const site of body.getAll('allowed_origins')) {
+		if (typeof site !== 'string' || selected.some((kept) => sameSite(kept, site))) continue;
+		selected.push(site);
+	}
+	const typed = body.get('new_site');
+	const adding =
+		typeof typed === 'string' &&
+		typed.trim() !== '' &&
+		!(ownSite !== undefined && sameOrigin(ownSite, typed)) &&
+		!selected.some((site) => sameSite(site, typed));
+
 	return {
 		...text,
-		allowed_origins: body.getAll('allowed_origins').filter((v) => typeof v === 'string'),
+		allowed_origins: adding ? [...selected, typed.trim()] : selected,
 		suggested_amounts: Array.from(rows, (row) => row ?? '')
 	};
+}
+
+/**
+ * the origins no form of this deployment allows. CORS checks the scheme and port as well as the host.
+ *
+ * what a member's save is read against: a member picks from the sites any form already uses and
+ * adds none (`saveOrigins` in src/routes/_app.admin.forms.$id.tsx and the create action beside it).
+ */
+export function newSitesIn(list: readonly string[], known: readonly string[]): string[] {
+	return list.filter((site) => !known.some((each) => sameOrigin(each, site)));
 }

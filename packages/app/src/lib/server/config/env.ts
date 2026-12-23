@@ -135,14 +135,14 @@ export interface ConfigEnv {
 	 */
 	readonly SMTP_PASSWORD?: string;
 	/**
-	 * the donor-facing From address.
+	 * the From address of every message this deployment sends, and the contact it gives sec.gov
+	 * and Chariot.
 	 *
 	 * deploy-time and not a settings row, even though it is not itself a credential:
 	 * the address is authorised by the same third party that issued the SMTP password — SPF and
 	 * DKIM are configured on the domain, with that provider — so an address an operator could
 	 * change in /admin independently of the credential is an address that silently stops
-	 * delivering. it is also not `org_profile.notification_email`, which is where operational
-	 * mail arrives and is documented as never donor-facing.
+	 * delivering.
 	 */
 	readonly MAIL_FROM?: string;
 	/** the Turnstile widget's public sitekey, rendered into the donation form. */

@@ -77,9 +77,8 @@ import type { Route } from './+types/_app.admin.settings_.organisation';
 //
 // **what a profile may hold is `@better-giving/operator/console/org-rules`'s**, run in the browser
 // by the form below and again by `parseOrgProfile` ($lib/server/org/org-input.ts), which stays the
-// authority. the details and the notification address (./_app.admin.settings_.notifications.tsx)
-// are two saves of one row, each written against the version the page was drawn from and naming
-// only its own columns ($lib/server/org/queries.ts).
+// authority. the save writes against the version the page was drawn from and names only its own
+// columns ($lib/server/org/queries.ts).
 
 const SCREEN_TITLE = 'Organisation details';
 
@@ -160,7 +159,7 @@ const DETAILS_BOXES = z.object({
 type DetailsField = keyof typeof DETAILS_BOXES.shape;
 
 /**
- * the organisation's details: the profile's boxes but the notification address, and the link rows.
+ * the organisation's details: the profile's boxes, and the link rows.
  *
  * a blank row is refused under its own box, though `readSocialLinks` skips one, because every box a
  * form states must arrive (AGENTS.md → Forms); the list's own refusal is keyed to the list, where
