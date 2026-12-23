@@ -390,7 +390,7 @@ export async function saveCampaignSettings(
 			}
 			const settings = await draftSettingsAfter(db, row, {
 				program: program.value,
-				bounds: giving.value,
+				giving: giving.value,
 				suggestedAmounts: held.suggestedAmounts
 			});
 			if (settings === 'unknown_program') {
@@ -499,7 +499,7 @@ export async function saveDonationPageGiving(
 		writeSection(db, target, submittedVersion(body), async (draft, row) => {
 			const settings = await draftSettingsAfter(db, row, {
 				program: program.value,
-				bounds: giving.value,
+				giving: giving.value,
 				suggestedAmounts: giving.value.suggestedAmounts
 			});
 			if (settings === 'unknown_program') {

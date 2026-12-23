@@ -243,6 +243,41 @@ describe('the donation box in a preview', () => {
 		expect(config.maxAmountMinor).toBe(50_000);
 	});
 
+	it('says what the draft gives back, and offers one-time gifts alone', async () => {
+		const campaign = await neverPublishedCampaign(defaultCampaign());
+		const row = await readForm(db, campaign.formId);
+		if (row === null) throw new Error('the fixture campaign has no settings row');
+		const plain = (await open(campaign.id)).config;
+		await run(
+			stmt(
+				'update page set draft = ? where id = ?',
+				JSON.stringify({
+					...defaultCampaign(),
+					settings: {
+						revenueAccountId: row.revenueAccountId,
+						minMinor: 500,
+						maxMinor: 50_000,
+						currency: 'USD',
+						programMode: 'none',
+						programId: null,
+						suggestedAmounts: [1500],
+						allowedOrigins: [],
+						benefitDescription: 'two gala tickets',
+						benefitValueMinor: 400
+					}
+				}),
+				campaign.id
+			)
+		);
+
+		const { config } = await open(campaign.id);
+		expect(plain.frequencies).toEqual(['one_time', 'yearly']);
+		expect(config.frequencies).toEqual(['one_time']);
+		expect(plain.deductibilityStatement).not.toContain('gala');
+		expect(config.deductibilityStatement).toContain('two gala tickets');
+		expect(config.deductibilityStatement).toContain('fair market value of $4.');
+	});
+
 	// the preview's config is what the form element is handed in place of its own read, so the
 	// captions it draws are the draft's, as Publish would serve them.
 	it('carries the draft’s amount labels, never the published page’s', async () => {

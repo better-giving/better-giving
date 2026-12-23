@@ -81,6 +81,8 @@ function settingsBoxes(settings: DraftSettings): SettingsSeed['boxes'] {
 		program_id: settings.programId ?? '',
 		min_minor: entry(settings.minMinor),
 		max_minor: entry(settings.maxMinor),
+		benefit_description: settings.benefitDescription ?? '',
+		benefit_value_minor: entry(settings.benefitValueMinor),
 		// one blank row where none are suggested, as the form screen opens one: a box to type in.
 		suggested_amounts: amounts.length > 0 ? amounts : ['']
 	};

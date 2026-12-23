@@ -201,10 +201,12 @@ describe('/admin/forms/[id] the name group — what never reaches the database',
 
 describe('/admin/forms/[id] the giving group — what never reaches the database', () => {
 	it('answers for the rules that read more than one box', async () => {
-		// the three fields are one group because the rules between them are: a suggestion is in
-		// range or not according to the two bounds, and a screen that saved one of the three on its
-		// own would be saving against a bound it had not read.
+		// these fields are one group because the rules between them are: a suggestion is in range or
+		// not according to the two bounds, and a screen that saved one of them on its own would be
+		// saving against a bound it had not read.
 		const { status, data } = await post(GIVING_FORM, {
+			benefit_description: '',
+			benefit_value_minor: '',
 			min_minor: '2500.00',
 			max_minor: '5.00',
 			suggested_amounts: '25.00'
@@ -223,6 +225,8 @@ describe('/admin/forms/[id] the giving group — what never reaches the database
 		// `$lib/forms/input-schema.ts` pushes one issue per offending row from an object-level check,
 		// and each lands under that row's own input name.
 		const { status, data } = await post(GIVING_FORM, {
+			benefit_description: '',
+			benefit_value_minor: '',
 			min_minor: '5.00',
 			max_minor: '10000.00',
 			suggested_amounts: ['25.00', 'lots', '1.00']
@@ -241,6 +245,8 @@ describe('/admin/forms/[id] the giving group — what never reaches the database
 		// database handle this spec deliberately does not have. that is the assertion, the same shape
 		// the sites group's own case below is pinned against.
 		const { status, data } = await post(GIVING_FORM, {
+			benefit_description: '',
+			benefit_value_minor: '',
 			min_minor: '5.00',
 			max_minor: '10000.00',
 			suggested_amounts: ['']
@@ -255,6 +261,8 @@ describe('/admin/forms/[id] the giving group — what never reaches the database
 		// currency does not have, and the sentence names the value and shows the shape rather than
 		// rounding it into a bound nobody set.
 		const { data } = await post(GIVING_FORM, {
+			benefit_description: '',
+			benefit_value_minor: '',
 			min_minor: '25.005',
 			max_minor: '10000.00',
 			suggested_amounts: ''

@@ -17,7 +17,9 @@ import { z } from 'zod';
 import { FORM_CURRENCY, readAmount, suggestedEntries } from '../forms/amounts';
 import {
 	amountBound,
+	benefitRule,
 	boundsRule,
+	FORM_BENEFIT_FIELDS,
 	FORM_GIVING_FIELDS,
 	FORM_PROGRAM_FIELDS,
 	PAGE_SWITCH_FIELDS,
@@ -91,6 +93,8 @@ export const EDIT_BOXES = {
 	programId: 'program_id',
 	minMinor: 'min_minor',
 	maxMinor: 'max_minor',
+	benefitDescription: 'benefit_description',
+	benefitValue: 'benefit_value_minor',
 	suggestedAmounts: 'suggested_amounts',
 	openOnMonthly: 'open_on_monthly',
 	dedicationOn: 'dedication_on',
@@ -215,22 +219,24 @@ export const CAMPAIGN_GOAL_INPUT = z
 	});
 
 /**
- * Settings: where gifts go, the smallest and largest gift, the two switches, the share message and
- * the end date. the end date posts the day and the IANA zone of the browser that chose it, both
- * blank for none, as $lib/server/pages/page-settings.ts reads them.
+ * Settings: where gifts go, the smallest and largest gift, what a donor gets back, the two
+ * switches, the share message and the end date. the end date posts the day and the IANA zone of the
+ * browser that chose it, both blank for none, as $lib/server/pages/page-settings.ts reads them.
  */
 export const CAMPAIGN_SETTINGS_INPUT = z
 	.object({
 		...FORM_PROGRAM_FIELDS,
 		[EDIT_BOXES.minMinor]: amountBound(),
 		[EDIT_BOXES.maxMinor]: amountBound(),
+		...FORM_BENEFIT_FIELDS,
 		...PAGE_SWITCH_FIELDS,
 		[EDIT_BOXES.shareMessage]: shareMessageBox,
 		[EDIT_BOXES.endDate]: z.string().trim().optional(),
 		[EDIT_BOXES.timeZone]: z.string().trim().optional()
 	})
 	.check(pinnedProgramRule)
-	.check(boundsRule);
+	.check(boundsRule)
+	.check(benefitRule);
 
 /** the Donation page's General: its title over the donation box, blank for none. */
 export const DONATION_PAGE_GENERAL_INPUT = z.object({
@@ -239,7 +245,8 @@ export const DONATION_PAGE_GENERAL_INPUT = z.object({
 
 /**
  * the Donation page's Donation settings: a form's program and giving groups under both groups'
- * rules, its suggested amounts up to `MAX_SUGGESTED_AMOUNTS` and with no labels.
+ * rules, its suggested amounts up to `MAX_SUGGESTED_AMOUNTS` and with no labels. what a donor gets
+ * back is not among them (`FORM_BENEFIT_FIELDS`).
  */
 export const DONATION_PAGE_GIVING_INPUT = z
 	.object({ ...FORM_PROGRAM_FIELDS, ...FORM_GIVING_FIELDS })
@@ -297,6 +304,8 @@ export type CampaignSettingsSeed = ProgramChoices & {
 		readonly program_id: string;
 		readonly min_minor: string;
 		readonly max_minor: string;
+		readonly benefit_description: string;
+		readonly benefit_value_minor: string;
 		readonly open_on_monthly: boolean;
 		readonly dedication_on: boolean;
 		readonly share_message: string;

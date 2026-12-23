@@ -116,6 +116,7 @@ async function pendingCrypto(
 		occurredAt: NOW,
 		consentedToContact: false,
 		note: undefined,
+		benefit: null,
 		tribute: null,
 		programId: null
 	});

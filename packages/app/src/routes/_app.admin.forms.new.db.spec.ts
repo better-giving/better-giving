@@ -233,6 +233,8 @@ function submission(over: Record<string, string | string[]> = {}): Record<string
 		suggested_amounts: ['25.00', '50.00'],
 		min_minor: '5.00',
 		max_minor: '10000.00',
+		benefit_description: '',
+		benefit_value_minor: '',
 		allowed_origins: 'https://acme.org',
 		// the site input, which the deployer's screen always draws and so always posts.
 		new_site: '',
@@ -680,6 +682,23 @@ describe('/admin/forms/new — the sites field', () => {
 		const made = (await readForms(db)).filter((form) => form.id !== 'frm_otherformtest11');
 		expect(made.map((form) => form.allowedOrigins)).toEqual([['https://acme.org']]);
 		expect(wallets.registered).toEqual([new URL(ORIGIN).hostname, 'acme.org']);
+	});
+
+	it('stores what a member’s form gives back, as it does the deployer’s', async () => {
+		const benefit = { benefit_description: 'two gala tickets', benefit_value_minor: '5' };
+		const fromMember = submission({ ...benefit, name: 'By a member' });
+		delete fromMember.allowed_origins;
+		delete fromMember.new_site;
+		await save(fromMember, READY, await signInColleague());
+		await save(submission({ ...benefit, name: 'By the deployer' }));
+
+		const made = await Promise.all((await readForms(db)).map(({ id }) => readForm(db, id)));
+		expect(
+			made.map((form) => [form?.name, form?.benefitDescription, form?.benefitValueMinor]).sort()
+		).toEqual([
+			['By a member', 'two gala tickets', 500],
+			['By the deployer', 'two gala tickets', 500]
+		]);
 	});
 
 	it('makes a member’s form that names no site', async () => {

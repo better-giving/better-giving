@@ -211,6 +211,8 @@ function submitted(over: Partial<FormInputValues> = {}): ParsedForm {
 		suggested_amounts: ['25.00', '50.00', '100.00'],
 		min_minor: '5.00',
 		max_minor: '10000.00',
+		benefit_description: '',
+		benefit_value_minor: '',
 		// one entry per box, which is how the sites editor submits them — the group is a repeating
 		// row rather than a textarea, so the list crosses as a list.
 		allowed_origins: ['https://acme.org', 'https://give.acme.org'],
@@ -331,6 +333,8 @@ describe('readForm', () => {
 		const found = await readForm(db, made.id);
 		expect(Object.keys(found ?? {}).sort()).toEqual([
 			'allowedOrigins',
+			'benefitDescription',
+			'benefitValueMinor',
 			'currency',
 			'id',
 			'maxMinor',
@@ -437,9 +441,9 @@ describe('readFormOrigins', () => {
 	 * the one column the public api's preflight needs, and the whole of what it may know about a
 	 * form before a browser has been allowed to ask anything.
 	 *
-	 * it exists so that answering a preflight is not a `readForm` — nine columns and two JSON
-	 * decodes to reach one list, on an unauthenticated path anybody may aim at, handing the route
-	 * a whole form record it has no business holding.
+	 * it exists so that answering a preflight is not a `readForm` — a whole record and two JSON
+	 * decodes to reach one list, on an unauthenticated path anybody may aim at, handing the route a
+	 * whole form record it has no business holding.
 	 */
 	it('reads the origins, decoded, and nothing else', async () => {
 		const made = await created(submitted());

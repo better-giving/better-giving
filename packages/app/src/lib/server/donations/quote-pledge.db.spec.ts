@@ -610,3 +610,29 @@ describe('savePledge() — a reference already taken', () => {
 		expect(logged).not.toHaveBeenCalled();
 	});
 });
+
+describe('mintQuote() — a pledge to a form that gives something back', () => {
+	const benefit = (description: string | null, valueMinor: number | null) =>
+		run(
+			stmt(
+				'update form set benefit_description = ?, benefit_value_minor = ? where id = ?',
+				description,
+				valueMinor,
+				FORM_ID
+			)
+		);
+
+	beforeEach(() => benefit('two gala tickets', 500));
+	afterEach(() => benefit(null, null));
+
+	it.each([
+		['stock', stock],
+		['ira_qcd', ira]
+	] as const)('refuses a %s pledge, saving neither it nor its donor', async (_, body) => {
+		const result = await save(body());
+
+		expect(result.ok || result.message).toContain('doesn’t take that kind of gift');
+		expect(await pledges()).toEqual([]);
+		expect(await contacts()).toEqual([]);
+	});
+});

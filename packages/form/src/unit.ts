@@ -72,9 +72,8 @@ export const TOTAL = 'Total';
 /**
  * a coin gift's review step as it reads: the money step's receipt with its fee switch, naming the
  * coin amount and ticker on the gift line and stating every currency figure as "about" because the
- * coin is valued when it arrives. `fee` stands beside the switch and `feeLine` says what it adds,
- * both only while it is on: a declined fee states nothing (`consequence` in ./views.ts). both are
- * `null` where it is off, or on and the rail prices no fee, which leaves nothing true to add.
+ * coin is valued when it arrives. `fee` stands beside the switch, and is `null` with the switch off
+ * or where the rail prices no fee.
  */
 export type CoinReview = {
 	readonly heading: typeof REVIEW;
@@ -82,7 +81,6 @@ export type CoinReview = {
 	readonly gift: string;
 	readonly feeSwitch: typeof COVER_THE_FEE;
 	readonly fee: string | null;
-	readonly feeLine: string | null;
 	readonly totalLabel: typeof TOTAL;
 	readonly total: string;
 	readonly action: typeof CONTINUE;
@@ -113,15 +111,11 @@ export function coinReview(
 		gift: aboutEstimate(figures.giftMinor, config),
 		feeSwitch: COVER_THE_FEE,
 		fee: added === null ? null : `+ about ${added}`,
-		feeLine: added === null ? null : `You add about ${added} toward the processing fee.`,
 		totalLabel: TOTAL,
 		total: aboutEstimate(figures.totalMinor, config),
 		action: CONTINUE
 	};
 }
-
-/** the address screen's way back to the first step. */
-export const CHANGE_WHAT_YOU_GIVE = 'Change what you give';
 
 /** the sentence a refused coin carries in the list, under its own unchanged label. */
 export const COIN_REFUSED = 'no longer accepted';

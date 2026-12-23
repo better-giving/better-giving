@@ -193,6 +193,7 @@ async function quotedGift(rail: 'paypal' | 'venmo' = 'paypal'): Promise<string> 
 		occurredAt: new Date(SETTLED),
 		consentedToContact: false,
 		note: undefined,
+		benefit: null,
 		tribute: null,
 		programId: null
 	});

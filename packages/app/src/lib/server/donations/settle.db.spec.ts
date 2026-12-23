@@ -146,6 +146,8 @@ async function pendingGift(
 		donorEmail?: string | null;
 		/** what the gift is made of. the total follows from it, the way `recordDonation` requires. */
 		lines?: readonly { revenueAccountId: PostableAccountId; amountMinor: number }[];
+		/** what the donor gets back, its value already one of `lines`. */
+		benefit?: Parameters<typeof recordDonation>[1]['benefit'];
 		/** who the gift is given for, and who the donor asked us to tell about it. */
 		tribute?: Parameters<typeof recordDonation>[1]['tribute'];
 		/** the cause the gift is credited to, where it went to one. */
@@ -174,6 +176,7 @@ async function pendingGift(
 		occurredAt: new Date('2026-08-01T09:00:00.000Z'),
 		consentedToContact: false,
 		note: undefined,
+		benefit: over.benefit ?? null,
 		tribute: over.tribute ?? null,
 		programId: over.programId ?? null
 	});
@@ -541,6 +544,24 @@ describe('settleDelivery() — the fund the gift lands in', () => {
 			].sort()
 		);
 		expect(charge?.lines.reduce((total, line) => total + line.amountMinor, 0)).toBe(0);
+	});
+
+	it('receipts a gift that gave something back for it, naming its fair market value', async () => {
+		await pendingGift({
+			lines: [
+				{ revenueAccountId, amountMinor: 6_000 },
+				{ revenueAccountId: OTHER_FUND, amountMinor: 4_000 }
+			],
+			benefit: { description: 'two gala tickets', valueMinor: 4_000 }
+		});
+		const mail = mailer();
+
+		await settleDelivery(deps({ email: mail.port }), DELIVERY);
+
+		const receipt = mail.sent.find((m) => m.to === 'ada@example.org');
+		expect(receipt?.text).toContain('you received two gala tickets');
+		expect(receipt?.text).toContain('fair market value of what you received at USD 40.00');
+		expect(receipt?.text).not.toContain('No goods or services');
 	});
 
 	it('posts a split gift’s fee once, against undeposited funds', async () => {

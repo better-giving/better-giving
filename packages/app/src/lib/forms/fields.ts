@@ -22,7 +22,9 @@ export const FORM_TEXT_FIELDS = [
 	'program_mode',
 	'program_id',
 	'min_minor',
-	'max_minor'
+	'max_minor',
+	'benefit_description',
+	'benefit_value_minor'
 ] as const;
 
 /**
@@ -75,6 +77,10 @@ export const FORM_FIELD_LABELS: Record<FormInputField, string> = {
 	// amounts — rather than three times in three labels a fundraiser reads as three settings.
 	min_minor: 'Smallest gift',
 	max_minor: 'Largest gift',
+	// one answer in two boxes, both filled or both blank (./benefit.ts). the value's words are the
+	// receipt's own, and the ones a tax adviser uses.
+	benefit_description: 'Benefit',
+	benefit_value_minor: 'Fair market value',
 	// the pair is one decision and the two words say which half each box holds: the mode is how
 	// many causes the form asks about, and the program is the one a pinned form names. neither
 	// says `cause`, which is the schema's word for the table and not a fundraiser's.

@@ -31,6 +31,7 @@ import {
 	type Payment
 } from '../db/schema';
 import { matchFilterWhere } from '../matching/match';
+import { type Benefit, benefitOf } from '../../forms/benefit';
 import { type MatchFilter, type MatchStatus, matchStatus } from '../../matching/status';
 import type { DonationStatus } from '../../donations/statuses';
 import { projectTribute } from '../../donations/tributes';
@@ -877,7 +878,15 @@ function firstCollected(db: Db) {
  */
 export type RecordedGift = Pick<
 	Donation,
-	'totalMinor' | 'currency' | 'receivedAt' | 'contactId' | 'programId' | 'source' | 'note'
+	| 'totalMinor'
+	| 'currency'
+	| 'receivedAt'
+	| 'contactId'
+	| 'programId'
+	| 'source'
+	| 'note'
+	| 'nonDeductibleMinor'
+	| 'benefitDescription'
 > & {
 	readonly donorName: string;
 	readonly donorEmail: string | null;
@@ -886,7 +895,8 @@ export type RecordedGift = Pick<
 };
 
 /**
- * one gift's figure, day, donor, cause, source, note and method, or `null` where no gift has the id.
+ * one gift's figure, day, donor, cause, source, note, what it gave back and method, or `null`
+ * where no gift has the id.
  *
  * read back by the id the flash or the press carried rather than carried itself: a cookie holds a
  * marker and never a sentence (`$lib/server/flash.ts`).
@@ -900,7 +910,9 @@ export async function findRecordedGift(db: Db, id: string): Promise<RecordedGift
 			contactId: donation.contactId,
 			programId: donation.programId,
 			source: donation.source,
-			note: donation.note
+			note: donation.note,
+			nonDeductibleMinor: donation.nonDeductibleMinor,
+			benefitDescription: donation.benefitDescription
 		})
 		.from(donation)
 		.where(eq(donation.id, id))
@@ -937,6 +949,8 @@ export type MatchGift = Pick<
 	readonly status: DonationStatus;
 	/** how the gift arrived, or `null` where nothing has been attempted. see `projectRail`. */
 	readonly method: Payment['method'] | null;
+	/** what the donor got back for the gift, or `null` where they got nothing. */
+	readonly benefit: Benefit | null;
 	/** whether an inbound attempt succeeded: the gift is in the books. */
 	readonly inBooks: boolean;
 	/**
@@ -963,7 +977,9 @@ export async function readMatchGift(db: Db, id: string): Promise<MatchGift | nul
 			currency: donation.currency,
 			receivedAt: donation.receivedAt,
 			receiptSentAt: donation.receiptSentAt,
-			contactId: donation.contactId
+			contactId: donation.contactId,
+			benefitDescription: donation.benefitDescription,
+			benefitValueMinor: donation.nonDeductibleMinor
 		})
 		.from(donation)
 		.where(eq(donation.id, id))
@@ -993,13 +1009,14 @@ export async function readMatchGift(db: Db, id: string): Promise<MatchGift | nul
 			.leftJoin(dispute, eq(dispute.paymentId, payment.id))
 			.where(and(eq(payment.donationId, id), refundStands(db, payment)))
 	]);
-	const { contactId, ...gift } = row;
+	const { contactId, benefitDescription, benefitValueMinor, ...gift } = row;
 	const summary = summaries.get(contactId);
 	const settled = attempts.filter((a) => a.direction === 'inbound' && a.status === 'succeeded');
 	const collected = sum(settled);
 	const refundedWhole = collected > 0 && (taken?.refundedMinor ?? 0) >= collected;
 	return {
 		...gift,
+		benefit: benefitOf({ benefitDescription, benefitValueMinor }),
 		// the donor row cannot be missing — see `listDonations` above for why, and for the word.
 		donorName: summary?.displayName ?? 'Unknown donor',
 		donorEmail: summary?.primaryEmail ?? null,

@@ -203,6 +203,36 @@ describe('donations.record', () => {
 		expect(await count('payment')).toBe(1);
 	});
 
+	it('records what the donor got back, and refuses another under the same Idempotency-Key', async () => {
+		const key = await connect();
+		const benefit = { description: 'two gala tickets', value: usd('100.00') };
+
+		const recorded = await record(key, { ...CHEQUE, benefit }, 'chat-turn-41');
+		const changed = await record(key, CHEQUE, 'chat-turn-41');
+
+		expect(recorded.status).toBe(201);
+		expect(await recorded.json()).toMatchObject({ benefit });
+		expect(changed.status).toBe(409);
+		expect(
+			await first(stmt('select benefit_description, non_deductible_minor from donation'))
+		).toEqual({ benefit_description: 'two gala tickets', non_deductible_minor: 10_000 });
+	});
+
+	it.each([
+		['with no description', { value: usd('10') }, 'benefit.description'],
+		['with no value', { description: 'two gala tickets' }, 'benefit.value'],
+		['worth more than the gift', { description: 'a car', value: usd('250.01') }, 'benefit.value']
+	])('refuses a benefit %s at its path, writing nothing', async (_, benefit, path) => {
+		const key = await connect();
+
+		const response = await record(key, { ...CHEQUE, benefit });
+
+		expect(response.status).toBe(422);
+		const problem = (await response.json()) as { errors: { path: string }[] };
+		expect(problem.errors.map((e) => e.path)).toEqual([path]);
+		expect(await count('donation')).toBe(0);
+	});
+
 	it('refuses a different note under an Idempotency-Key already spent', async () => {
 		const key = await connect();
 		await record(key, CHEQUE, 'chat-turn-41');

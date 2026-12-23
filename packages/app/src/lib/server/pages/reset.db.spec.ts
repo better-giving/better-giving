@@ -99,7 +99,13 @@ describe('the donation settings through a Reset', () => {
 				draft: JSON.stringify({
 					...EDITED,
 					switches: { openOnMonthly: false, dedicationOn: false },
-					settings: { ...SETTINGS, minMinor: 1_000, suggestedAmounts: [4_000] }
+					settings: {
+						...SETTINGS,
+						minMinor: 1_000,
+						suggestedAmounts: [4_000],
+						benefitDescription: 'a tote bag',
+						benefitValueMinor: 900
+					}
 				}),
 				updatedAt: new Date(drawn.updatedAt.getTime() + 1_000)
 			})
@@ -117,7 +123,9 @@ describe('the donation settings through a Reset', () => {
 			programMode: live?.programMode,
 			programId: live?.programId,
 			suggestedAmounts: live?.suggestedAmounts,
-			allowedOrigins: live?.allowedOrigins
+			allowedOrigins: live?.allowedOrigins,
+			benefitDescription: live?.benefitDescription,
+			benefitValueMinor: live?.benefitValueMinor
 		});
 	});
 });

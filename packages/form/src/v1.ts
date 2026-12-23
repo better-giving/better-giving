@@ -132,11 +132,10 @@ export const NO_PROGRAM_LABEL = 'Where it’s needed most';
  *
  * `termsUrl` and `privacyUrl` are the sponsor's donor terms and privacy policy, as absolute
  * `https:` addresses. the gift is made under those terms, so the card states the donor's agreement
- * to both, linked, beside the deductibility statement on every rail's review step and on the
- * screens a coin or a pledge is committed from (./terms.ts). ./config.ts refuses a sponsor missing
- * either or giving one that is not `https:`, as it refuses one missing its name. the pages
- * packages/app draws around the form also state the sponsor's name, its `ein` and a link to its
- * terms, in their "How your gift works" questions (`giftFaq` in ./terms.ts).
+ * to both, linked, right over the press on every rail's review step (./terms.ts). ./config.ts
+ * refuses a sponsor missing either or giving one that is not `https:`, as it refuses one missing its
+ * name. the pages packages/app draws around the form also state the sponsor's name, its `ein` and a
+ * link to its terms, in their "How your gift works" questions (`giftFaq` in ./terms.ts).
  */
 export type Sponsor = {
 	readonly legalName: string;
@@ -419,10 +418,12 @@ export type PayableCoin = {
  * every reader in this directory degrades on that rather than throwing, because an exception here
  * stops a donation form from working at all.
  *
- * the legal identity fields are neither optional nor cosmetic. `orgLegalName`, `ein` and
- * `deductibilityStatement` are the one thing the form cannot know and is not allowed to omit
- * from a screen that solicits a tax-deductible gift, which is why they are required strings
- * here rather than `?`.
+ * the legal identity fields are not optional. `orgLegalName`, `ein` and `deductibilityStatement`
+ * are what a tax-deductible gift is solicited under, which is why they are required strings here
+ * rather than `?`, and `readFormConfig` in ./config.ts refuses a response missing one. the element
+ * draws no `deductibilityStatement`, and states an EIN only in the IRA (QCD) transfer details
+ * (`Pledge` below); a page around a sponsored form answers with the statement (`giftFaq` in
+ * ./terms.ts).
  */
 export type FormConfig = {
 	readonly formId: string;
@@ -456,12 +457,11 @@ export type FormConfig = {
 	/**
 	 * the rails a donor may pick here.
 	 *
-	 * `stock` and `ira_qcd` are listed exactly while the organisation has turned each on under
-	 * Payments, `stock` only once a ticker list is held as well (`offersStock` in the app's
-	 * `src/lib/server/forms/published-config.ts`), each priced by a zero rule in `feeRules`, and
-	 * neither takes a gift that repeats. `ira_qcd` is a row in the review step's payment box. `stock`
-	 * is not: the payment box draws no row for it, and no screen in this package sends a stock pledge
-	 * (`steer` in ./element.ts).
+	 * `stock` and `ira_qcd` are listed only where the organisation has turned each on under Payments,
+	 * and never on a form that gives the donor something back. `stock` also needs a ticker list held
+	 * (`offersStock` in the app's `src/lib/server/forms/published-config.ts`). each is priced by a
+	 * zero rule in `feeRules`, and neither takes a gift that repeats. `ira_qcd` is a row in the review
+	 * step's payment box. `stock` is not: the payment box draws no row for it.
 	 */
 	readonly paymentMethods: readonly PaymentMethod[];
 	readonly feeCoverage: FeeCoverage;
@@ -469,15 +469,17 @@ export type FormConfig = {
 	readonly orgLegalName: string;
 	/** the sponsor's, where `sponsor` below is present; the organisation's otherwise. */
 	readonly ein: string;
-	/** the sponsor's, where `sponsor` below is present; the organisation's otherwise. */
+	/**
+	 * the sponsor's, where `sponsor` below is present; the organisation's otherwise. on a form that
+	 * gives the donor something back, it is about that.
+	 */
 	readonly deductibilityStatement: string;
 	/**
 	 * whether a gift that landed is followed by an emailed receipt.
 	 *
 	 * present only when the response's `receipts` is boolean true (`readFormConfig` in ./config.ts).
 	 * absent, the thank-you in ./views.ts names who has the gift and does not say a receipt is on
-	 * its way. the review step names the address only when this is true. when the donor gave an
-	 * address and this is not true, that step says no email will be sent.
+	 * its way.
 	 */
 	readonly receipts?: boolean;
 	readonly turnstileSiteKey?: string;

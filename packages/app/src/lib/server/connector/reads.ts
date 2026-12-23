@@ -1,11 +1,12 @@
 import { and, eq } from 'drizzle-orm';
 import { FORM_CURRENCY, majorText } from '../../forms/amounts';
+import { type Benefit, benefitOf } from '../../forms/benefit';
 import { readAccountingDate } from '../../ledger/input-schema';
 import { countDonorsWithin, matchesDonorText, readDonorGiving } from '../contacts/queries';
 import { MAX_DONOR_SEARCH } from '../../contacts/input-schema';
 import type { Db } from '../db/client';
 import { inPage } from '../db/id-set';
-import { page } from '../db/schema';
+import { donation, page } from '../db/schema';
 import { readGiftsByFormWithin } from '../donations/queries';
 import { readRaisedByFormWithin, type TimeWindow } from '../ledger/queries';
 import { type ApiDonor, DONOR_ORDERS, readDonorPage, readDonors } from '../integrations/donor';
@@ -25,7 +26,8 @@ import type { Refused } from './campaigns';
 // ../ledger/queries.ts, `readGiftsByMonth`'s count in ../donations/queries.ts, `readDonorSummary`'s
 // donors in ../contacts/queries.ts), and each gift, donor and recurring gift is the read API's own
 // rendering (../integrations/gift.ts, donor.ts, recurring-gift.ts), so the connector and an
-// organisation's systems are never told two different things about one gift.
+// organisation's systems are never told two different things about one gift. a gift here adds what
+// that rendering leaves out: its campaign, and what the donor got back.
 //
 // a query parameter no read takes is refused rather than ignored: a misspelt filter left unread
 // would answer every gift as though it had filtered them, and the chat would report that figure.
@@ -138,19 +140,63 @@ async function campaignForm(db: Db, id: string): Promise<string | null> {
 	return row?.formId ?? null;
 }
 
-/** a gift as `donations.list` answers it: the read API's, and the campaign it was given through. */
-export type ConnectorGift = ApiGift & { readonly campaign_id: string | null };
+/**
+ * a gift as `donations.list` answers it: the read API's, the campaign it was given through, and
+ * what the donor got back for it.
+ */
+export type ConnectorGift = ApiGift & {
+	readonly campaign_id: string | null;
+	/** in the shape `donations.record` takes it, or `null` where the donor got nothing back. */
+	readonly benefit: { readonly description: string; readonly value: Money } | null;
+};
 
-/** each of a page's gifts with its campaign. */
-async function withCampaigns(db: Db, gifts: readonly ApiGift[]) {
-	const owning = await campaignsOwning(
-		db,
-		gifts.map((gift) => gift.form_id)
+/** each of `gifts` with its campaign and what the donor got back for it. */
+export async function connectorGifts(db: Db, gifts: readonly ApiGift[]) {
+	const [owning, benefits] = await Promise.all([
+		campaignsOwning(
+			db,
+			gifts.map((gift) => gift.form_id)
+		),
+		readBenefits(
+			db,
+			gifts.map((gift) => gift.donation_id)
+		)
+	]);
+	return (gift: ApiGift): ConnectorGift => {
+		const benefit = benefits.get(gift.donation_id);
+		return {
+			...gift,
+			campaign_id: gift.form_id === null ? null : (owning.get(gift.form_id) ?? null),
+			benefit:
+				benefit === undefined
+					? null
+					: {
+							description: benefit.description,
+							value: {
+								amount: majorText(benefit.valueMinor, gift.currency),
+								currency: gift.currency
+							}
+						}
+		};
+	};
+}
+
+/** what the donor got back for each of `donationIds`, with no entry for a gift that gave nothing. */
+async function readBenefits(db: Db, donationIds: readonly string[]): Promise<Map<string, Benefit>> {
+	const rows = await db
+		.select({
+			id: donation.id,
+			benefitDescription: donation.benefitDescription,
+			benefitValueMinor: donation.nonDeductibleMinor
+		})
+		.from(donation)
+		.where(inPage(donation.id, donationIds));
+	return new Map(
+		rows.flatMap((row) => {
+			const benefit = benefitOf(row);
+			return benefit === null ? [] : [[row.id, benefit] as const];
+		})
 	);
-	return (gift: ApiGift): ConnectorGift => ({
-		...gift,
-		campaign_id: gift.form_id === null ? null : (owning.get(gift.form_id) ?? null)
-	});
 }
 
 /** the order `donations.list` and `donors.get` page gifts in: the read API's newest first. */
@@ -171,7 +217,7 @@ export async function listDonations(db: Db, url: URL): Promise<Listed<ConnectorG
 		window,
 		...(formId === undefined ? {} : { formId })
 	});
-	return { ok: true, list: listOf(page, GIFTS_NEWEST, await withCampaigns(db, page.rows)) };
+	return { ok: true, list: listOf(page, GIFTS_NEWEST, await connectorGifts(db, page.rows)) };
 }
 
 /** a donor as `donors.list` and `donors.get` answer one: the read API's, with what they have given. */
@@ -241,7 +287,7 @@ export async function readDonor(
 		ok: true,
 		donor: {
 			...render(found),
-			gifts: listOf(page, GIFTS_NEWEST, await withCampaigns(db, page.rows))
+			gifts: listOf(page, GIFTS_NEWEST, await connectorGifts(db, page.rows))
 		}
 	};
 }

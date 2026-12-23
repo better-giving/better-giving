@@ -21,7 +21,7 @@ import { client, first, run, stmt } from '$lib/server/db/database.testing';
 // the chain is mounted rather than the action called, for the reason ./_app.admin.books.db.spec.ts
 // gives: the session gate is a middleware on ./_app.tsx.
 
-const sent = vi.hoisted(() => [] as { to: string; subject: string }[]);
+const sent = vi.hoisted(() => [] as { to: string; subject: string; text: string }[]);
 
 // the mail transport, captured. the receipt itself is rendered for real from the org profile.
 vi.mock('$lib/server/email/factory', () => ({
@@ -178,6 +178,8 @@ const GIFT = {
 	...NO_NEW_DONOR,
 	amount: '250.00',
 	received_on: '2026-08-28',
+	benefit_description: '',
+	benefit_value_minor: '',
 	method: 'check',
 	program_id: PROGRAM_ID,
 	source: 'Harvest supper, cheque 4471'
@@ -292,6 +294,22 @@ describe('recording a gift under a donor on file', () => {
 		expect((await visit(flashOf(response))).landed?.receipt).toBe('sent');
 	});
 
+	it('records what the donor got back, and names it on the receipt', async () => {
+		const response = await post({
+			...GIFT,
+			benefit_description: 'two gala tickets',
+			benefit_value_minor: '100',
+			send_receipt: 'on'
+		});
+
+		expect(response.status).toBe(303);
+		expect(
+			await first(stmt('select benefit_description, non_deductible_minor from donation'))
+		).toEqual({ benefit_description: 'two gala tickets', non_deductible_minor: 10_000 });
+		expect(sent[0]?.text).toContain('you received two gala tickets');
+		expect(sent[0]?.text).toContain('fair market value of what you received at USD 100.00');
+	});
+
 	it('records the gift and reports no address where the donor has none', async () => {
 		const response = await post({ ...GIFT, contact_id: NO_EMAIL_DONOR_ID, send_receipt: 'on' });
 		expect(response.status).toBe(303);
@@ -381,6 +399,7 @@ describe('a different gift presented under ids the database already holds', () =
 			{ ...GIFT, method: 'cash' },
 			{ ...GIFT, program_id: '' },
 			{ ...GIFT, source: 'Autumn appeal' },
+			{ ...GIFT, benefit_description: 'two gala tickets', benefit_value_minor: '100' },
 			{ ...GIFT, contact_id: NO_EMAIL_DONOR_ID }
 		];
 		for (const body of differing) {
@@ -466,6 +485,25 @@ describe('a submission a rule refuses', () => {
 		]);
 		expect(await count('donation')).toBe(0);
 		expect(await count('entry_group')).toBe(0);
+	});
+
+	it('refuses a benefit worth more than the gift, or missing a half, under the box at fault', async () => {
+		const refused = async (over: Record<string, string>) => {
+			const response = await post({ ...GIFT, ...over });
+			expect(response.status).toBe(400);
+			return (await answerOf(response)).form?.result.error;
+		};
+
+		expect(await refused({ benefit_description: 'a car', benefit_value_minor: '250.01' })).toEqual({
+			benefit_value_minor: ['must be at most amount of $250']
+		});
+		expect(await refused({ benefit_description: 'a car' })).toEqual({
+			benefit_value_minor: ['required']
+		});
+		expect(await refused({ benefit_value_minor: '10' })).toEqual({
+			benefit_description: ['required']
+		});
+		expect(await count('donation')).toBe(0);
 	});
 
 	it('refuses a donor or a cause that is not on file, on the box that chose it', async () => {

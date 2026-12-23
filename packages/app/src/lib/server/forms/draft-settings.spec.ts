@@ -23,7 +23,9 @@ describe('a page’s draft donation settings', () => {
 			programMode: 'pinned',
 			programId: 'prg_1',
 			suggestedAmounts: [2500, 5000],
-			allowedOrigins: ['https://example.org']
+			allowedOrigins: ['https://example.org'],
+			benefitDescription: 'two gala tickets',
+			benefitValueMinor: 500
 		};
 		const { id: _id, name: _name, status: _status, ...copied } = record;
 		expect(draftSettings.parse(copied)).toEqual(copied);

@@ -5,8 +5,8 @@ import type { ProcessorRail } from '@better-giving/form/embed/rails';
 //
 // a constant in this repository and nothing else: no column holds it and no screen sets it. it is
 // the ceiling rather than the answer — `offeredRails` in `$lib/server/forms/offered-rails.ts`
-// narrows it to the rails this deployment's processor account is approved for, and that narrowed
-// list is what `readPublishedConfig` serves as `FormConfig.paymentMethods`.
+// narrows it to the rails this deployment's processor account is approved for, and
+// `readPublishedConfig` serves `FormConfig.paymentMethods` from that narrowed list.
 //
 // `parseQuoteRequest` in `$lib/server/donations/quote-input.ts` gates a submitted `method` against
 // this list whole rather than against the narrowed one, and the gap is deliberate: the served config

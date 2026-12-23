@@ -29,5 +29,15 @@ export const draftSettings = z.strictObject({
 	suggestedAmounts: z.array(amount).max(MAX_SUGGESTED_AMOUNTS, {
 		error: `a page suggests at most ${MAX_SUGGESTED_AMOUNTS} amounts`
 	}),
-	allowedOrigins: z.array(z.string())
+	allowedOrigins: z.array(z.string()),
+	/**
+	 * what a donor gets back and its worth, as the form row's two columns hold them. absent reads as
+	 * nothing given back, which is what a draft that never named a benefit says.
+	 */
+	benefitDescription: z
+		.string()
+		.min(1, { error: 'a benefit is described' })
+		.nullable()
+		.default(null),
+	benefitValueMinor: amount.nullable().default(null)
 });

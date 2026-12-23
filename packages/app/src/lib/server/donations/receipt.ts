@@ -120,6 +120,12 @@ export type ReceiptTarget = {
 	 */
 	readonly program: string | null;
 	/**
+	 * what the donor got back for the gift — `donation.benefit_description` — or `null` for nothing.
+	 * its fair market value is `contribution.nonDeductibleMinor`. a required key, for `tribute`'s
+	 * reason: a caller that forgot it would have the receipt refused.
+	 */
+	readonly benefit: string | null;
+	/**
 	 * the coin and amount a crypto gift arrived as, or `null` on every other rail — joined by the
 	 * caller off the settled `payment` row, with the coin's name from the list the donor picked from.
 	 */
@@ -157,10 +163,10 @@ export async function sendReceipt(
 			org: await readOrgProfile(deps.db),
 			donorName: target.donorName,
 			contribution: target.contribution,
-			// v0 records no quid pro quo: `donation.non_deductible_minor` is written by nothing and
-			// defaults to zero, so "nothing was provided in exchange" is a statement this deployment can
-			// make rather than one it is guessing at.
-			goodsOrServices: { kind: 'none' },
+			goodsOrServices:
+				target.benefit === null
+					? { kind: 'none' }
+					: { kind: 'provided', description: target.benefit },
 			tribute: target.tribute,
 			program: target.program,
 			crypto: target.crypto,
@@ -184,9 +190,9 @@ const CORRECT_THE_GIFT =
  * the sentence an operator acts on, one per refusal reason. the refusal of a gift whose figures
  * contradict each other names those figures, because nothing on a settings screen is wrong.
  *
- * the goods are always recorded as `none` here (`sendReceipt` above), so a non-deductible amount on
- * the gift is the whole of the contradiction `goods_or_services_inconsistent` can mean — and
- * nothing in the app writes one, so its sentence names no screen to correct it on.
+ * every path that writes a gift sets what the donor got back and its value together
+ * (`benefitColumns` in ./gift-parts.ts), so either of the two goods refusals is a row changed
+ * outside the app, and neither sentence names a screen to correct it on.
  */
 function receiptRefusalAction(
 	reason: Extract<ReceiptResult, { ok: false }>['reason'],
@@ -204,9 +210,9 @@ function receiptRefusalAction(
 		case 'goods_or_services_inconsistent':
 			return (
 				`This gift has ${money(contribution.nonDeductibleMinor)} marked as not tax-deductible, ` +
-				'but nothing is recorded as given in return, so the receipt can’t explain it. Nothing in ' +
-				'the app sets that amount, so the gift’s record was changed outside the app and needs ' +
-				'correcting there.'
+				'but nothing is recorded as given in return, so the receipt can’t explain it. The app sets ' +
+				'the two together, so the gift’s record was changed outside the app and needs correcting ' +
+				'there.'
 			);
 		case 'covered_fee_inconsistent':
 			return (

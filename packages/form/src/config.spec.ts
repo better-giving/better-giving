@@ -319,11 +319,13 @@ describe('a response the form cannot solicit a gift on', () => {
 		expect(readFormConfig([RESPONSE])).toBeNull();
 	});
 
-	it('refuses an empty string where a legal field was expected', () => {
-		// an empty string is an absent field wearing a type, and it would render as a blank line
-		// where the org's name belongs.
-		expect(readFormConfig(withField('orgLegalName', '   '))).toBeNull();
-	});
+	it.each(['orgLegalName', 'ein', 'deductibilityStatement'])(
+		'refuses a blank string for the %s',
+		(field) => {
+			// an empty string is an absent field wearing a type.
+			expect(readFormConfig(withField(field, '   '))).toBeNull();
+		}
+	);
 });
 
 describe('a response with a safe reading', () => {

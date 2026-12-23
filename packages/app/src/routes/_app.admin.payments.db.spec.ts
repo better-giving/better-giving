@@ -615,6 +615,7 @@ describe('a deployment set up on NOWPayments', () => {
 			occurredAt: new Date(minted),
 			consentedToContact: false,
 			note: undefined,
+			benefit: null,
 			tribute: null,
 			programId: null
 		});

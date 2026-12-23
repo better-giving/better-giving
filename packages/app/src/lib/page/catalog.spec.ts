@@ -257,7 +257,9 @@ describe('what a page carries beside its content', () => {
 		programMode: 'none',
 		programId: null,
 		suggestedAmounts: [2500, 5000],
-		allowedOrigins: []
+		allowedOrigins: [],
+		benefitDescription: 'a signed print',
+		benefitValueMinor: 500
 	};
 
 	it('carries the draft donation settings', () => {

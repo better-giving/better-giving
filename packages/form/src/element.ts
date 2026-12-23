@@ -597,7 +597,7 @@ export const WALLET_WAITS_ON_CHALLENGE =
 
 /**
  * a wallet's own button pressed, made this card's press: the review step's Donate, which mints the
- * quote, or the correction screen's Confirm, which confirms the one in hand. answers whether the flow
+ * quote, or the correction screen's Give, which confirms the one in hand. answers whether the flow
  * took it, which is whether the wallet's sheet opens (./embed/wallet-button.ts). a review-step
  * press the flow refused is answered by `refused`, as the card answers its own Donate.
  */

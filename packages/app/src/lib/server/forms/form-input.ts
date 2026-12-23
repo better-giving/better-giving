@@ -7,6 +7,7 @@ import {
 	type FormInputFieldErrors,
 	type FormInputValues
 } from '../../forms/fields';
+import { floorProblem, readBenefit } from '../../forms/benefit';
 import { FORM_FIELD_RULES, INVERTED_BOUNDS, pinnedProgramRule } from '../../forms/input-schema';
 import type { ProgramMode } from '../../forms/program-modes';
 import { readOriginList, sameOrigin, sameSite } from '@better-giving/operator/origins';
@@ -59,8 +60,9 @@ import { redact } from '../../redact';
 //
 // four groups, four parsers, and `parseFormInput` composes them. the screen that edits a form
 // saves one group at a time — four forms, four writes that can each fail on their own — so each
-// group needs its own parse, and the screen that makes a form needs all four at once. every cross-field rule this file keeps is inside one group (the two bounds and the
-// suggested amounts measured against them are the giving group), which is what makes the
+// group needs its own parse, and the screen that makes a form needs all four at once. every
+// cross-field rule this file keeps is inside one group (the two bounds, and the benefit and the
+// suggested amounts measured against them, are the giving group), which is what makes the
 // composition sound rather than convenient: no rule is lost by parsing a group alone.
 //
 // the two amount bounds are parsed on their own rather than as part of `FIELD_LIMITS`, and it
@@ -135,7 +137,7 @@ const money = (amountMinor: number) => formatMinorBrief(amountMinor, FORM_CURREN
  * it is written, including in front of nothing.
  *
  * one symbol for all five shapes below rather than five, because the shapes already tell them
- * apart: a `ParsedFormName` has two fields and a `ParsedFormGiving` has three different ones,
+ * apart: a `ParsedFormName` has two fields and a `ParsedFormGiving` has five different ones,
  * so neither is assignable where the other is wanted. what the brand answers is the only question
  * a caller could otherwise get wrong — whether the object came from a parser at all.
  */
@@ -148,11 +150,16 @@ export type FormNameValues = {
 	readonly status: EditableFormStatus;
 };
 
-/** the giving group's columns: the two bounds and the tiles measured against them. */
+/**
+ * the giving group's columns: the two bounds, the tiles measured against them, and what a donor
+ * gets back, which is both columns or neither.
+ */
 export type FormGivingValues = {
 	readonly suggestedAmounts: readonly number[];
 	readonly minMinor: number;
 	readonly maxMinor: number;
+	readonly benefitDescription: string | null;
+	readonly benefitValueMinor: number | null;
 };
 
 /** the origins group's one column, deduped and every entry the origin a browser will send. */
@@ -180,10 +187,10 @@ export type ParsedFormProgram = Parsed<FormProgramValues>;
 /**
  * a form's whole configuration, which is what the screen that makes one submits.
  *
- * the three groups together and nothing else. `currency` is absent because it is not an input —
- * see `FORM_CURRENCY` in ../../forms/amounts.ts. so is how often a gift may repeat: what a donor
- * may pick is the processor account's answer rather than a submission's, and `offeredCadences` in
- * ./offered-cadences.ts is where it is decided.
+ * the four groups together and nothing else. `currency` is absent because it is not an input — see
+ * `FORM_CURRENCY` in ../../forms/amounts.ts. so is how often a gift may repeat: `offeredCadences`
+ * in ./offered-cadences.ts reads it off the processor account, and a form that gives something back
+ * is cut to one-time (./published-config.ts).
  */
 export type ParsedForm = Parsed<
 	FormNameValues & FormProgramValues & FormGivingValues & FormOriginsValues
@@ -226,6 +233,8 @@ export type FormRecord = Pick<
 	| 'currency'
 	| 'programMode'
 	| 'programId'
+	| 'benefitDescription'
+	| 'benefitValueMinor'
 > & {
 	suggestedAmounts: number[];
 	allowedOrigins: string[];
@@ -277,7 +286,9 @@ const CLEAN_NAME_FIELDS = z.object({
 const CLEAN_GIVING_FIELDS = z.object({
 	suggested_amounts: cleanList,
 	min_minor: cleanText,
-	max_minor: cleanText
+	max_minor: cleanText,
+	benefit_description: cleanText,
+	benefit_value_minor: cleanText
 });
 
 const CLEAN_ORIGINS_FIELDS = z.object({
@@ -338,28 +349,29 @@ export function parseFormName(values: FormInputValues): ParseResult<ParsedFormNa
 }
 
 /**
- * validates the giving group: the two bounds and the suggested tiles measured against them.
+ * validates the giving group: the two bounds, and the benefit and the suggested tiles measured
+ * against them.
  *
- * this is the one group carrying rules about more than one box, and it is why the three fields
- * are one group rather than three: the floor under the smallest gift, the two bounds being the
- * right way round, and a suggestion being inside them are all comparisons, so a screen that
- * saved any one of the three on its own would be saving against a bound it had not read.
+ * the rules about more than one box are why its fields are one group: the two bounds being the
+ * right way round, a benefit worth no more than the smallest gift, and a suggestion being inside
+ * the bounds are all comparisons, so a screen that saved any one of them on its own would be saving
+ * against a figure it had not read.
  *
  * returns every field error at once rather than the first, for the reason `../org/org-input.ts`
- * gives about its nine fields: one problem per round trip is how a save takes as many submissions
- * as the form has inputs.
+ * gives about its own: one problem per round trip is how a save takes as many submissions as the
+ * form has inputs.
  */
 export function parseFormGiving(values: FormInputValues): ParseResult<ParsedFormGiving> {
 	const clean = CLEAN_GIVING_FIELDS.parse(values);
 	const errors: FormInputFieldErrors = {};
 
 	// parsed one box at a time rather than inside an object schema, so that a bound survives
-	// another field being wrong: the three rules below read the *numbers* these two boxes hold,
+	// another field being wrong: the rules below read the *numbers* these two boxes hold,
 	// and inside one schema a refused suggestion would take them down with it.
 	//
 	// the number is `readAmount`'s and comes out of the box that has already passed the same call
 	// inside the schema, so it is never null here. a null is taken as "no bound" all the same,
-	// which is what the three comparisons below already answer for a box that was refused.
+	// which is what the comparisons below already answer for a box that was refused.
 	const min = MIN_MINOR.safeParse(clean.min_minor);
 	const max = MAX_MINOR.safeParse(clean.max_minor);
 	const minMinor = min.success ? readAmount(min.data, FORM_CURRENCY).minor : null;
@@ -381,9 +393,18 @@ export function parseFormGiving(values: FormInputValues): ParseResult<ParsedForm
 		errors.max_minor = INVERTED_BOUNDS;
 	}
 
-	// last of the three, because it is the only one measured against what another field parsed
-	// to — a suggestion is in range or not according to the two bounds above, and a bound that
-	// did not parse takes its half of the range check with it.
+	// what a donor gets back. the floor's own message wins over this one, so a smallest gift that is
+	// not a figure or is under the platform's floor is told that first.
+	const benefit = readBenefit(clean.benefit_description, clean.benefit_value_minor);
+	if (benefit.problems.description !== undefined) {
+		errors.benefit_description = benefit.problems.description;
+	}
+	if (benefit.problems.value !== undefined) errors.benefit_value_minor = benefit.problems.value;
+	const underValue = floorProblem(minMinor, benefit.benefit);
+	if (errors.min_minor === undefined && underValue !== null) errors.min_minor = underValue;
+
+	// last, because it is measured against both bounds above: a suggestion is in range or not
+	// according to them, and a bound that did not parse takes its half of the range check with it.
 	//
 	// the rule is `readSuggestedAmounts` in ../../forms/amounts.ts and the shared schema checks the
 	// same call, which is not a rule spelled twice but the same one read for two different answers:
@@ -413,7 +434,9 @@ export function parseFormGiving(values: FormInputValues): ParseResult<ParsedForm
 		value: {
 			suggestedAmounts: suggested.amounts,
 			minMinor,
-			maxMinor
+			maxMinor,
+			benefitDescription: benefit.benefit?.description ?? null,
+			benefitValueMinor: benefit.benefit?.valueMinor ?? null
 		} as unknown as ParsedFormGiving
 	};
 }
@@ -483,7 +506,7 @@ export function parseFormOrigins(values: FormInputValues): ParseResult<ParsedFor
 /**
  * validates a whole submitted form, which is what the screen that makes one posts.
  *
- * the three groups run whatever each other did, and their error maps are merged — one problem per
+ * the four groups run whatever each other did, and their error maps are merged — one problem per
  * round trip is how a form takes as many submissions as it has inputs, and a create screen is
  * where that is worst because every box is blank at once.
  *
@@ -566,6 +589,11 @@ export function formInputValuesFrom(record: FormRecord): FormInputValues {
 		suggested_amounts: record.suggestedAmounts.map((amount) => groupedEntry(amount, FORM_CURRENCY)),
 		min_minor: record.minMinor === null ? '' : groupedEntry(record.minMinor, FORM_CURRENCY),
 		max_minor: record.maxMinor === null ? '' : groupedEntry(record.maxMinor, FORM_CURRENCY),
+		benefit_description: record.benefitDescription ?? '',
+		benefit_value_minor:
+			record.benefitValueMinor === null
+				? ''
+				: groupedEntry(record.benefitValueMinor, FORM_CURRENCY),
 		allowed_origins: record.allowedOrigins,
 		program_mode: record.programMode,
 		// the blank is the select's first line, which carries a word rather than nothing: a form

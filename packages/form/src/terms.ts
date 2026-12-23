@@ -4,14 +4,14 @@
 //
 // a fiscal sponsor is the donee (`Sponsor` in ./v1.ts), and the gift is the donor's to the sponsor,
 // which then decides the grant. what makes that true is the donor agreeing to the sponsor's own
-// terms in the act of giving, so on every rail's review step, and on the screens a coin or a pledge
-// is committed from, the deductibility statement is followed by one sentence naming the sponsor as
-// the donee and the organisation as the donor's recommendation, then the agreement, linked to the
-// terms and the privacy policy the sponsor serves (`Sponsor.termsUrl`, `Sponsor.privacyUrl`). the
-// rest of the sponsor's position — its legal control, its EIN, that a program or a note is a
-// recommendation — is the page's "How your gift works" questions (`giftFaq` below), drawn beside
-// the page's own questions by packages/app/src/lib/donate/sections/gift-faq.tsx. a form with no
-// sponsor states none of it: the organisation is the donee, and its terms are its own.
+// terms in the act of giving, so on every rail's review step, right over the press, one sentence
+// names the sponsor as the donee and the organisation as the donor's recommendation, then the
+// agreement, linked to the terms and the privacy policy the sponsor serves (`Sponsor.termsUrl`,
+// `Sponsor.privacyUrl`). the rest of the sponsor's position — its legal control, its EIN, that a
+// program or a note is a recommendation, what is deductible — is the page's "How your gift works"
+// questions (`giftFaq` below), drawn beside the page's own questions by
+// packages/app/src/lib/donate/sections/gift-faq.tsx. a form with no sponsor states none of it: the
+// organisation is the donee, and its terms are its own.
 //
 // the words are the sponsor's legal position and are not reworded per rail, per screen or per page.
 // they say the grant to the organisation is the donor's recommendation and the sponsor's decision,
@@ -44,7 +44,7 @@ export function sponsorShortName(legalName: string): string {
  * organisation otherwise.
  *
  * the sponsor is the donee and decides the grant on to the organisation under the terms below. so a
- * sentence saying who is paid, who debits the account or who has the gift names the sponsor: one
+ * sentence saying who is paid or who has the gift names the sponsor: one
  * naming the organisation tells the donor the gift is already the organisation's, which is the
  * promise those terms say nobody makes. a sentence about who the gift is for, or who is told it is
  * coming, keeps the organisation.
@@ -103,8 +103,8 @@ export type GiftFaq = { readonly heading: string; readonly items: readonly GiftF
 /**
  * the "How your gift works" questions on a page whose form `config` is, null where it has no
  * sponsor. the sponsor is named by its short name and its EIN, the organisation by its legal name,
- * as `donorTerms` above names them, and the last answer opens with the deductibility statement the
- * card states. "Terms of Service" in the second answer is a link to the sponsor's terms.
+ * as `donorTerms` above names them, and the last answer opens with the config's deductibility
+ * statement. "Terms of Service" in the second answer is a link to the sponsor's terms.
  */
 export function giftFaq(
 	config: Pick<FormConfig, 'orgLegalName' | 'deductibilityStatement' | 'sponsor'>
