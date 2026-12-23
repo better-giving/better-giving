@@ -1,7 +1,7 @@
 import { matchPack } from '@better-giving/emails';
 
 // the pack on a sponsored gift: the donor files under the fiscal sponsor's details, with the
-// organisation as the grant's beneficiary. the sponsor mails the receipt, so no receipt row prints.
+// organisation as the grant's beneficiary. no receipt has gone out, so its row is left out.
 export default function MatchPackSponsored() {
 	return matchPack.template({
 		donorName: 'Maya Reyes',

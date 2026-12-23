@@ -1,6 +1,8 @@
 import type { RecordRow } from '../components/record';
 
 // what a match mail says on a sponsored gift, shared by ./match-pack.tsx and ./match-reminder.tsx.
+// the donor's gift page prints the part for an employer mailing a check too
+// (packages/app/src/lib/donate/gift-page.tsx).
 //
 // a fiscal sponsor receives the gift, issues its receipt and grants it on to the nonprofit. an
 // employer checks a filing against the receipt, so the rows name the sponsor and the note under

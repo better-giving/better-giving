@@ -51,7 +51,10 @@ export interface MatchPackInput {
 
 /** the reminder: sent once, three days after the pack, while the gift is not marked filed. */
 export interface MatchReminderInput {
-	/** what the organisation is called in prose; the subject names it. */
+	/**
+	 * what the organisation is called in prose; the subject names it, and a sponsored gift's note
+	 * names it as the grant's beneficiary, so it is the legal name.
+	 */
 	readonly displayName: string;
 	/** who received the gift where the organisation did not, and so who the donor files for. */
 	readonly sponsor: MatchSponsor | null;

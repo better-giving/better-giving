@@ -241,6 +241,7 @@ describe('the cards a gift’s stamps stand', () => {
 			['Receipt', 'Emailed to maya.reyes@example.com on November 12, 2026']
 		]);
 		expect(root.textContent).toContain('$150.00 on November 12, 2026');
+		expect(root.textContent).toContain('Greenfield Food Bank is the nonprofit you file for.');
 	});
 
 	it('states one figure where nothing was refunded', async () => {
@@ -388,8 +389,12 @@ describe('a sponsored gift', () => {
 		expect(root.querySelector('.page-profile-ein')).toBeNull();
 	});
 
-	it('asks for no check once the gift was refunded', async () => {
-		const { root } = await page(view({ filing: SPONSORED, refundedAt: new Date() }));
+	it.each([
+		['the gift was refunded', { refundedAt: new Date() }],
+		['the request was closed', { voidedAt: new Date() }],
+		['the match arrived', { matchedAt: new Date() }]
+	])('asks for no check once %s', async (_, stamps) => {
+		const { root } = await page(view({ filing: SPONSORED, ...stamps }));
 		expect(cards(root)).not.toContain('If your employer sends the match directly');
 	});
 });

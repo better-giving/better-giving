@@ -27,10 +27,10 @@ import { SETTLE_MS } from './sections/share';
 // head's identity row — at the ended page's reading column, with the registry's notice card, badge
 // and text button linked beside the donor sheets (`giftPageLinks`).
 //
-// what renders is read off the stamps alone: the details unless the gift was refunded, and under
-// them on a sponsored gift what an employer mailing the sponsor a check needs; the
-// employer card on a live gift, one neither refunded nor voided, while its match is open or an
-// employer is named, since a matched gift takes no new name (the action refuses it CLOSED); the
+// what renders is read off the stamps alone: the details unless the gift was refunded; what an
+// employer mailing the sponsor a check needs, on a sponsored gift that is live, one neither refunded
+// nor voided, while its match is open; the employer card on a live gift while its match is open or
+// an employer is named, since a matched gift takes no new name (the action refuses it CLOSED); the
 // filed card while nothing is filed, matched or voided, and a status row in its place once it is.
 // a voided gift states that the request is closed and never why — the view carries no reason.
 //
@@ -170,7 +170,9 @@ export function GiftPage({ orgName, logo, look, gift, result }: GiftPageProps) {
 					<Notice tone="info" title={copy.GIFT_CLOSED_TITLE} body={copy.GIFT_CLOSED_BODY} />
 				) : null}
 				{refunded ? null : <FilingCard gift={gift} orgName={orgName} />}
-				{refunded || filing.sponsor === null ? null : <DirectCard sponsor={filing.sponsor} />}
+				{live && gift.matchedAt === null && filing.sponsor !== null ? (
+					<DirectCard sponsor={filing.sponsor} />
+				) : null}
 				{live && (gift.matchedAt === null || gift.employer !== null) ? (
 					<EmployerCard
 						gift={gift}
