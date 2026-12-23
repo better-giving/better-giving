@@ -109,8 +109,11 @@ const tipOf = (root: HTMLElement, control: Element | null | undefined) => {
 
 /** what a tip's columns draw, less the marks only a screen reader hears. */
 const drawnRows = (tip: Element | null | undefined) =>
-	[...(tip?.querySelectorAll('.adm-tipfigures > *') ?? [])].map(
-		(cell) => cell.firstChild?.textContent
+	[...(tip?.querySelectorAll('.adm-tipfigures > *') ?? [])].map((cell) =>
+		[...cell.childNodes]
+			.filter((node) => !(node instanceof Element && node.matches('.adm-vh')))
+			.map((node) => node.textContent)
+			.join('')
 	);
 
 describe('the dashboard mid-month', () => {
@@ -144,7 +147,7 @@ describe('the dashboard mid-month', () => {
 		const compared = tipOf(root, delta?.closest('button'));
 		expect(compared?.textContent).toBe('Dec 1–5: $1,286.40. Nov 1–5: $1,148.20');
 		expect(drawnRows(compared)).toEqual(['Dec 1–5', '$1,286.40', 'Nov 1–5', '$1,148.20']);
-		expect(text(root)).toContain('Dec 1–5, 2026');
+		expect(tipOf(root, root.querySelector('.adm-dash__figure'))?.textContent).toBe('Dec 1–5, 2026');
 		expect(root.querySelector('.ds-month-bars-plot')?.children).toHaveLength(12);
 		expect(root.querySelector('.ds-month-bars-bar[data-unfinished]')).not.toBe(null);
 		const running = [...root.querySelectorAll('.ds-month-bars-hit')].at(-1);
@@ -158,6 +161,22 @@ describe('the dashboard mid-month', () => {
 		const feb = root.querySelectorAll('.ds-month-bars-period')[1];
 		expect(feb?.hasAttribute('data-empty')).toBe(true);
 		expect(feb?.querySelector('button')?.getAttribute('aria-label')).toBe('Feb: —');
+	});
+
+	it('counts the running month from zero, where a past month with nothing has no figure', async () => {
+		const { monthToDate, series } = data();
+		const root = await dashboard(
+			data({
+				monthToDate: { ...monthToDate, raisedMinor: 0, gifts: 0 },
+				series: { ...series, points: [...series.points.slice(0, -1), 0] }
+			})
+		);
+
+		const bars = [...root.querySelectorAll('.ds-month-bars-hit')].slice(-2);
+		expect(bars.map((bar) => bar.getAttribute('aria-label'))).toEqual([
+			'Nov: $500.00',
+			'Dec 1–5: $0.00'
+		]);
 	});
 
 	it('lists the recent gifts with the repeat glyph on a monthly one and a date column', async () => {
@@ -281,6 +300,15 @@ describe('the dashboard with a small base', () => {
 			['Dec 1–5', '$64.00', 'Nov 1–5', '$52.00'],
 			['Dec 1–5', '3', 'Nov 1–5', '2']
 		]);
+	});
+
+	it('names the first of a month as a day, not as a span', async () => {
+		const span = { ...data().span, through: 1, previousThrough: 1 };
+		const root = await dashboard(data({ ...small, span }));
+
+		const was = root.querySelector('.ds-delta[data-tone="was"]')?.closest('button');
+		expect(drawnRows(tipOf(root, was))).toEqual(['Dec 1', '$64.00', 'Nov 1', '$52.00']);
+		expect(tipOf(root, root.querySelector('.adm-dash__figure'))?.textContent).toBe('Dec 1, 2026');
 	});
 
 	it('does not flag it: a goal is not a problem', async () => {

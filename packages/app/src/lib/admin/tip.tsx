@@ -11,7 +11,7 @@ export function Tip({
 	children: ReactNode;
 }) {
 	return (
-		<span id={id} className="ds-tip" popover="manual" role="tooltip" aria-hidden={hidden}>
+		<span id={id} className="ds-tip adm-tip" popover="manual" role="tooltip" aria-hidden={hidden}>
 			{children}
 		</span>
 	);

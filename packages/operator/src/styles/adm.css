@@ -5315,27 +5315,33 @@
 		inset: min(0px, calc((100% - var(--ds-hit-target)) / 2));
 	}
 
-	/* figures in a tip (packages/app/src/lib/admin/tip.tsx): what each one is on the leading side,
-	   the figures in one column on the other, and the period they share over them. the tip stands
-	   wherever its control does and takes the type there, so the type is stated here. */
+	/* a tip (packages/app/src/lib/admin/tip.tsx) stands in the markup beside its control, and reads
+	   the same whatever type is set there. */
+	.adm-tip {
+		font-size: var(--admin-label-size);
+		/* type-ok: a tip is read as a sentence is, whatever its control weighs. */
+		font-weight: var(--admin-weight-regular);
+	}
+
+	/* figures in a tip: what each one is on the leading side, the figures in one column on the other,
+	   and the period they share over them. */
 	.adm-tipfigures {
 		display: grid;
 		grid-template-columns: auto auto;
 		gap: var(--admin-space-2) var(--admin-space-6);
-		font-size: var(--admin-label-size);
-		font-weight: var(--admin-weight-regular);
+		white-space: nowrap;
 		color: var(--admin-ink-2);
 	}
 
 	.adm-tipfigures__period {
 		grid-column: 1 / -1;
-		font-weight: var(--admin-weight-semibold);
+		font-weight: var(--admin-label-weight-strong);
 		color: var(--admin-ink);
 	}
 
 	.adm-tipfigures__figure {
 		justify-self: end;
-		font-weight: var(--admin-weight-medium);
+		font-weight: var(--admin-value-weight);
 		color: var(--admin-ink);
 	}
 

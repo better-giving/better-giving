@@ -203,8 +203,9 @@ function Delta({ tone, direction, value, baseline, tip }: DeltaProps) {
 
 // ---------- the raised card -----------------------------------------------------------------
 
-/** 'Dec 1–5' for this month so far, 'Nov 1–5' for the same days of the last. */
-const spanText = (month: string, through: number) => `${month} 1–${through}`;
+/** 'Dec 1–5' for this month so far, 'Nov 1–5' for the same days of the last, 'Dec 1' on the first. */
+const spanText = (month: string, through: number) =>
+	through === 1 ? `${month} 1` : `${month} 1–${through}`;
 
 /** this month so far with its year, 'Dec 1–5, 2026'. */
 const spanDates = ({ span }: DashboardData) =>
