@@ -889,7 +889,7 @@ export type QuoteRequest = {
 	 * gift is still `Quote.totalMinor - Quote.feeMinor - Quote.contributionMinor`. a non-zero value
 	 * is a whole number up to `MAX_CONTRIBUTION_MINOR`, and is taken only where the
 	 * config served `contribution`, beside a one-time gift that is not `daf`, on a rail the sponsor
-	 * processes. the endpoint refuses one with `invalid_request` where the sponsor cannot take it: on
+	 * processes. the endpoint refuses one, with no `error` code, where the sponsor cannot take it: on
 	 * a gift that repeats, on `daf`, on `crypto` and on any rail the sponsor does not process. it
 	 * drops one, charging the gift alone, on a rail the sponsor processes where the config would no
 	 * longer serve `contribution`: the form's own switch for asking a contribution is off, or the
@@ -918,8 +918,8 @@ export const MAX_CUSTODIAN = 200;
  * `contributionShares` is the contribution to `FormConfig.sponsor` the donor chose beside the gift,
  * in shares of the same `ticker`, absent where they chose none. it is text under the rules of
  * `shares`, and the two together are at most 10,000,000 as well. the donor transfers both, so the
- * answer's `Pledge.shares` is their sum. a deployment that takes no contribution refuses one with
- * `invalid_request`, and an `ira_qcd` pledge never carries one.
+ * answer's `Pledge.shares` is their sum. a deployment that takes no contribution refuses one, with
+ * no `error` code, and an `ira_qcd` pledge never carries one.
  */
 export type StockPledgeRequest = Omit<
 	QuoteRequest,
