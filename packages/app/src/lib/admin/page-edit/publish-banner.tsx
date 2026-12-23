@@ -177,7 +177,7 @@ function sentence(state: BannerState, address: PublishBannerProps['address']): R
 		case 'public':
 			return <>Donors can see it at {address}.</>;
 		case 'changed':
-			return 'You’ve saved changes donors can’t see yet.';
+			return null;
 		case 'ended':
 			return 'Its page shows that it has ended and takes no gifts.';
 	}
