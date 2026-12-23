@@ -70,7 +70,7 @@ import type { Route } from './+types/_app.admin.programs.$id';
 // the mechanism is the seam's rather than this screen's, and `$lib/server/conform.ts`'s header is
 // where it is argued.
 //
-// one group and not four, unlike ./_app.admin.forms.$id.tsx: a cause is a name and a sentence, so
+// one card and not two, unlike ./admin.forms.$id.tsx: a cause is a name and a sentence, so
 // there is nothing to split and one save covers the whole of what an operator typed.
 //
 // an archived cause draws a record rather than an editor, exactly as an archived form does — and

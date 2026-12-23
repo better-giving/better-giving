@@ -30,7 +30,9 @@ import { blocks, declared } from './page-colour.testing';
 
 const element = vi.hoisted(() => ({
 	createFormRuntime: vi.fn(
-		(_origin: string, _doc: Document, loadConfig: () => Promise<unknown>) => ({ loadConfig })
+		(_origin: string, _doc: Document, loadConfig: (id: string) => Promise<unknown>) => ({
+			loadConfig
+		})
 	),
 	defineDonateForm: vi.fn()
 }));
@@ -257,9 +259,32 @@ describe('the preview of a draft', () => {
 		const [origin, doc, loadConfig] = element.createFormRuntime.mock.calls[0] ?? [];
 		expect(origin).toBe(window.location.origin);
 		expect(doc).toBe(document);
-		await expect(loadConfig?.()).resolves.toBe(CONFIG);
-		expect(element.defineDonateForm).toHaveBeenCalledWith(
-			element.createFormRuntime.mock.results[0]?.value
-		);
+		await expect(loadConfig?.(CONFIG.formId)).resolves.toBe(CONFIG);
+		// a check of the preview's own that asks nobody, in place of the runtime's.
+		const [{ challenge, ...given } = {}] = element.defineDonateForm.mock.calls[0] ?? [];
+		expect(given).toEqual({ loadConfig });
+		const asked = vi.fn();
+		vi.stubGlobal('fetch', asked);
+		onTestFinished(() => {
+			vi.unstubAllGlobals();
+		});
+		expect(challenge?.()).toEqual({
+			reset: expect.any(Function),
+			stop: expect.any(Function)
+		});
+		expect(asked).not.toHaveBeenCalled();
+	});
+
+	it('answers a form drawn again after a save with its new config', async () => {
+		// the document's first definition stands, so the read it was given has to follow the form.
+		const { rerender } = mount({ ...BOX, preview: true });
+		await act(async () => {
+			await vi.waitFor(() => expect(element.defineDonateForm).toHaveBeenCalledOnce());
+		});
+		const loadConfig = element.createFormRuntime.mock.calls[0]?.[2];
+		const saved = { ...CONFIG };
+		rerender({ ...BOX, config: saved, preview: true });
+		await expect(loadConfig?.(CONFIG.formId)).resolves.toBe(saved);
+		expect(element.defineDonateForm).toHaveBeenCalledOnce();
 	});
 });

@@ -30,7 +30,7 @@ export type FormReadinessSeverity = (typeof FORM_READINESS_SEVERITIES)[number];
  *   organisation — the registered name and the EIN a form is refused without.
  *   processor    — at least one payment processor that can settle a gift, without which no form
  *                  is served.
- *   notices      — the notice variable for each processor whose charge keys are set. Live is
+ *   notices      — the notice variable for each processor whose charge keys are set. Active is
  *                  withheld while any is missing. a served form names only a processor that has
  *                  it (`servedProcessors` in `$lib/server/payments/factory.ts`). what a gift
  *                  already sent on a processor missing it costs is `formsReadiness` in
@@ -62,10 +62,10 @@ export interface FormReadinessLine {
  * whether any line in the block is a blocker, which is the one thing about it a control depends
  * on rather than only reports.
  *
- * a blocker withholds Live on the screens that write a form, and the action behind that select
+ * a blocker withholds Active on the donation form's page, and the action behind that select
  * refuses the move anyway (`liveOffered`). the processor line is where `publishedConfig` in
  * `$lib/server/forms/published-config.ts` serves nothing. the notices line is where a processor's
- * keys are set and its notice variable is not: Live is withheld, and a served form does not name
+ * keys are set and its notice variable is not: Active is withheld, and a served form does not name
  * that processor. what a gift already sent on it costs is `formsReadiness` in
  * `$lib/server/forms/readiness.ts`. a warning never stops a write — that is the whole difference
  * between the two words.
@@ -82,12 +82,12 @@ export function anyBlocker(lines: readonly FormReadinessLine[] | null): boolean 
 }
 
 /**
- * whether a form stored as `stored` may be saved Live against this block: always for a form that
- * is already live, and otherwise only while nothing blocks.
+ * whether a form stored as `stored` may be saved Active against this block: always for a form that
+ * is already active, and otherwise only while nothing blocks.
  *
- * a blocker withholds the move to Live and never takes Live away. the status box is seeded with
- * the stored status, and a box seeded `live` with no Live option draws Draft — so withholding the
- * option from a live form makes every save of its group an unpublish that outlasts the blocker.
+ * a blocker withholds the move to Active and never takes it away. the status box is seeded with
+ * the stored status, and a box seeded `live` with no Active option draws Inactive — so withholding
+ * it from an active form makes every save of the settings turn the form off for good.
  *
  * read by the editor's loader for what the select offers and by its action against the status the
  * submitted version was drawn from.
@@ -100,10 +100,9 @@ export function liveOffered(
 }
 
 /**
- * what to say when Live was posted while a blocker stands, keyed to the status box on both screens
- * that write a form.
+ * what to say when Active was posted while a blocker stands, keyed to the status box.
  *
- * the select does not offer Live in that state, so reaching this means a stale tab, a hand-built
+ * the select does not offer Active in that state, so reaching this means a stale tab, a hand-built
  * body, or a blocker that arrived between the page being drawn and the save being pressed. a
  * filtered `<option>` list is not a control, and the enum is not enough on its own here: `live` is
  * a member of `EDITABLE_FORM_STATUSES` whatever the deployment is doing.
@@ -112,5 +111,5 @@ export function liveOffered(
  * account of it inside a field message would be one to keep in step.
  */
 export const LIVE_WITHHELD =
-	'This form can’t go live until the items above are done. ' +
-	'Finish them, then choose Live again.';
+	'This form can’t be Active until the items above are done. ' +
+	'Finish them, then choose Active again.';

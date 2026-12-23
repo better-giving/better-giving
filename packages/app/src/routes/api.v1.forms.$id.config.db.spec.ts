@@ -277,7 +277,7 @@ describe('GET /api/v1/forms/:id/config', () => {
 		expect(await response.json()).toMatchObject({ error: 'form_not_published' });
 	});
 
-	it('sends a draft form to Forms to set it live', async () => {
+	it('sends an inactive form to Forms to be made active', async () => {
 		await run(stmt(`update form set status = 'draft' where id = ?`, FORM_ID));
 		const { fix } = (await (await get()).json()) as { fix: string };
 		expect(fix).toContain('Open Donation forms in /admin');

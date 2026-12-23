@@ -16,14 +16,14 @@ import {
 // stop being a screen's to remember:
 //
 // the id is matched before a result is fed to a form, so a screen carrying more than one — the
-// three groups on /admin/forms/[id] — cannot show one form's errors under another's boxes; the
+// two groups on /admin/forms/[id] — cannot show one form's errors under another's boxes; the
 // action's result is plucked out of whatever else that screen's action returns, which is a
 // different union per screen and the same pluck every time; and the validator, the timing and the
 // id all come off the one `defineForm` statement the action reads too, so there is no second
 // literal to keep in step with the first.
 //
 // two more belong to a screen carrying several forms and are here for the same reason: `whichForm`
-// is the box a body names its own form in, so the one `action` a route has can tell four
+// is the box a body names its own form in, so the one `action` a route has can tell their
 // submissions apart — and that box, counted, would be every group on such a screen reading as
 // changed forever, so what a group holds to save is conform's own `dirty` over the boxes the form
 // states and the seed it was mounted on, which `useAdminForm` settles below for every screen at
@@ -109,7 +109,7 @@ export function resultFor(
  *
  * `type` is stated here rather than left to the screen, because a control the operator can see is
  * the one way this goes wrong and it goes wrong silently: the value renders as a text box holding
- * `form-edit-name`, and every other thing about the form still works.
+ * `form-edit-settings`, and every other thing about the form still works.
  */
 export function whichForm(id: string): {
 	readonly type: 'hidden';
@@ -203,8 +203,8 @@ export function useAdminForm<S extends z.ZodObject>(
 	   each box's attribute by the time this runs, so the boxes and the metadata counting them go
 	   back together. it is the seed that says when and not the marker a landing published: a second
 	   save into the same group leaves that marker exactly where it was, and a group whose record
-	   did not move has nothing to put back — which is what leaves the three groups beside a saved
-	   one holding whatever is typed in them. */
+	   did not move has nothing to put back — which is what leaves a group beside a saved
+	   one holding whatever is typed in it. */
 	const seed = JSON.stringify(options.defaultValue ?? null);
 	const seeded = useRef(seed);
 	useEffect(() => {
@@ -259,7 +259,7 @@ type IntentProps = {
  * the pass is the form's own stated schema over the live form, so the guard refuses exactly what the
  * submit would: one statement, `$lib/forms/definition.ts`'s, read here and at the action.
  *
- * only this list's own keys stop the press. the schema covers the whole form on the create screen,
+ * only this list's own keys stop the press. the schema may cover more than the list,
  * and a blank name is not a reason to withhold a row from a group that is fine — so the keys read
  * are this field's and the rows under it, which conform spells `suggested_amounts[1]`.
  *
@@ -378,10 +378,9 @@ export function boxErrorId(id: string): string {
 /**
  * one box of a form, as conform's own metadata describes it.
  *
- * exported because the shared field groups under ./forms/ take boxes rather than a form: the two
- * screens that mount them hold different forms — one whole-form statement on the create, three
- * group statements on the editor — and a group typed against either one of those would be a group
- * the other screen has to copy.
+ * exported because the field groups under ./forms/ take boxes rather than a form: a donation form's
+ * editor and the donation page's sheet hold different forms, and a group typed against either one of
+ * those would be a group the other has to copy.
  */
 export type Box = {
 	readonly id: string;

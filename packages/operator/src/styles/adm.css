@@ -2332,11 +2332,11 @@
 	/* a group named by a heading (packages/app/src/lib/admin/forms/origins-fields.tsx) keeps the
 	   heading's size, so it cannot take the legend's class, but its sentence belongs to it the same
 	   way: close under the name, and the head's close step down to what it describes. */
-	.adm-fieldset > h2 + .adm-hint {
+	.adm-fieldset > h3 + .adm-hint {
 		margin-block-start: var(--admin-space-1);
 	}
 
-	.adm-fieldset > h2 + .adm-hint + * {
+	.adm-fieldset > h3 + .adm-hint + * {
 		margin-block-start: var(--admin-gap-inside);
 	}
 
@@ -3390,6 +3390,15 @@
 		line-height: calc(var(--admin-subhead-size) * var(--admin-subhead-lh));
 		color: var(--admin-ink-2);
 		font-feature-settings: var(--admin-figures-tabular);
+	}
+
+	/* what the form has raised, and Disable against the card's end while the form is active. */
+	.adm-record__foot {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		column-gap: var(--admin-space-4);
 	}
 
 	.adm-record__money {
@@ -5101,8 +5110,7 @@
 	/* the heading over a card's contents, a step under the title of a settings card below. */
 	.adm-card > h2:not(.adm-cardtitle),
 	.adm-card > :is(.adm-record__head, .adm-rowcard, .adm-switchhead) > h2,
-	.adm-card > .adm-rowcard > div > h2,
-	.adm-card > div > .adm-fieldset > h2 {
+	.adm-card > .adm-rowcard > div > h2 {
 		font-size: var(--admin-cardhead-size);
 		line-height: var(--admin-cardhead-lh);
 	}
@@ -5191,12 +5199,6 @@
 
 	.adm-stack--tight {
 		gap: var(--admin-space-4);
-	}
-
-	/* a block of the page an address names in its fragment. under 48rem the shell's bar is sticky
-	   and would cover its top, so it stops a gap under the bar. */
-	.adm-anchor {
-		scroll-margin-block-start: calc(var(--ds-bar-h, 0px) + var(--admin-space-6));
 	}
 
 	/* a labelled box on the closer stack, and whatever stands next to it. `.adm-stack--tight` gaps
@@ -6001,6 +6003,187 @@
 
 	.adm-connect__answers > * {
 		min-block-size: var(--admin-touch-min);
+	}
+
+	/* a donation form's page (packages/app/src/routes/admin.forms.$id.tsx), outside the sidebar: the
+	   way back and the form's tag, whose it is and what it has raised, then the settings beside the
+	   snippet and the preview. */
+	.adm-formedit {
+		display: grid;
+		gap: var(--admin-space-7);
+		inline-size: 100%;
+		max-inline-size: var(--admin-measure-column-wide);
+		margin-inline: auto;
+		padding: var(--admin-space-7) var(--admin-space-6) var(--admin-space-10);
+	}
+
+	.adm-formedit > *,
+	.adm-formedit__columns > * {
+		min-inline-size: 0;
+	}
+
+	/* the line a page load runs, across the top of the window as the shell's own stands. */
+	.adm-formedit > [role='progressbar'] {
+		position: fixed;
+	}
+
+	.adm-formedit__back {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--admin-space-2);
+		min-block-size: var(--admin-touch-min);
+		color: var(--admin-ink-muted);
+		text-decoration: none;
+	}
+
+	.adm-formedit__back:hover,
+	.adm-formedit__back.is-hover {
+		color: var(--admin-ink);
+	}
+
+	.adm-formedit__tag {
+		display: flex;
+		align-items: center;
+		gap: var(--admin-space-4);
+	}
+
+	.adm-formedit__tag > h1 {
+		min-inline-size: 0;
+		font-size: var(--admin-subhead-size);
+		font-weight: var(--admin-value-weight);
+		line-height: inherit;
+		overflow-wrap: anywhere;
+	}
+
+	.adm-formedit__tag > .adm-mark,
+	.adm-formedit__preview > h2 > .adm-mark {
+		flex: none;
+		color: var(--admin-ink-muted);
+	}
+
+	.adm-formedit__summary {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--admin-space-5) var(--admin-space-6);
+	}
+
+	.adm-formedit__who {
+		display: grid;
+		gap: var(--admin-space-3);
+		min-inline-size: 0;
+	}
+
+	.adm-formedit__org {
+		font-size: var(--admin-cardhead-size);
+		font-weight: var(--admin-section-weight);
+		line-height: var(--admin-cardhead-lh);
+		overflow-wrap: anywhere;
+	}
+
+	.adm-formedit__program {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--admin-space-3);
+		overflow-wrap: anywhere;
+	}
+
+	.adm-formedit__raised {
+		font-size: var(--admin-value-size);
+		font-weight: var(--admin-value-weight);
+	}
+
+	.adm-formedit__columns,
+	.adm-formedit__settings,
+	.adm-formedit__site,
+	.adm-formedit__snippet,
+	.adm-formedit__preview {
+		display: grid;
+		align-content: start;
+		gap: var(--admin-space-7);
+	}
+
+	.adm-formedit__settings > *,
+	.adm-formedit__site > * {
+		min-inline-size: 0;
+	}
+
+	.adm-formedit__archive {
+		display: grid;
+		justify-items: start;
+	}
+
+	.adm-formedit__snippet,
+	.adm-formedit__preview {
+		gap: var(--admin-space-4);
+	}
+
+	.adm-formedit__snippet > *,
+	.adm-formedit__preview > * {
+		min-inline-size: 0;
+	}
+
+	.adm-formedit__snippet > h2,
+	.adm-formedit__preview > h2 {
+		display: flex;
+		align-items: center;
+		gap: var(--admin-space-3);
+		font-size: var(--admin-label-size);
+		font-weight: var(--admin-label-weight);
+		line-height: inherit;
+	}
+
+	/* wide, the archive press stands under the settings on the left, however far the snippet and the
+	   preview run down the right. an archived form has neither, and its record takes the width. */
+	@media (min-width: 64rem) {
+		.adm-formedit__columns:has(> .adm-formedit__site) {
+			grid-template-rows: auto 1fr;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+
+		.adm-formedit__site {
+			grid-row: 1 / span 2;
+			grid-column: 2;
+		}
+	}
+
+	.adm-formedit__frame {
+		position: relative;
+	}
+
+	/* what packages/app/src/lib/donate/page.css gives the form on a donor page: the container its
+	   reserve queries, and the box held empty at that reserve until the form draws. */
+	.adm-formedit__picture > [data-gift-form] {
+		container: gift-form / inline-size;
+	}
+
+	.adm-formedit__picture [data-gift-form-reserve],
+	.adm-formedit__picture bg-donate-form:not(:defined) {
+		display: block;
+		min-block-size: var(--donate-reserve);
+	}
+
+	.adm-formedit__picture [data-gift-form-reserve] > * {
+		display: none;
+	}
+
+	.adm-formedit__frame--off > .adm-formedit__picture {
+		/* raw-length-ok: how far the form is out of focus, which is no measure on the page. */
+		filter: blur(3px);
+		opacity: 0.5;
+	}
+
+	.adm-formedit__off {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		padding: var(--admin-space-6);
+		font-size: var(--admin-subhead-size);
+		font-weight: var(--admin-value-weight);
+		text-align: center;
 	}
 
 	/* a donor's page (packages/app/src/routes/_app.admin.donors.$id.tsx) and the lists under Donors

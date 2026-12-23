@@ -84,6 +84,21 @@ export function programChanged(seed: unknown, held: unknown): boolean {
 	return programOf(record(seed)) !== programOf(record(held));
 }
 
+/**
+ * whether a form's sites group holds anything to save.
+ *
+ * one site posts as a bare string and the seed holds a list, so conform's own reading calls a form
+ * with one saved site changed for as long as it is open.
+ */
+export function originsChanged(seed: unknown, held: unknown): boolean {
+	return originsOf(seed) !== originsOf(held);
+}
+
+function originsOf(boxes: unknown): string {
+	const held = (boxes ?? {}) as Partial<Record<'allowed_origins' | 'new_site', string | string[]>>;
+	return JSON.stringify([[held.allowed_origins ?? []].flat(), held.new_site ?? '']);
+}
+
 /** a description as the save stores it: the rule's parse, so two spellings of one document agree. */
 export function storyKey(doc: RichTextDocument): string {
 	const parsed = parseRichText(doc);

@@ -12,7 +12,7 @@ import href from '../../app.css?url';
 // needs a boundary drawn around it.
 //
 // what that costs is one line per screen served outside src/routes/_app.tsx: the layout dresses
-// everything beneath it, and the four screens beside it dress themselves. a screen that forgets
+// everything beneath it, and the screens beside it dress themselves. a screen that forgets
 // renders undressed and nothing else breaks, so src/routes.spec.ts is what reports it.
 //
 // `?url` rather than a side-effect import: the sheet is a stylesheet the framework puts in the head

@@ -86,7 +86,7 @@ type Refused = Parameters<typeof RecurringGift>[0]['actionData'];
  * inside a `createRoutesStub` because the page holds a `Form` and two `Link`s and reads
  * `useNavigation`, none of which exist outside a router. the action never settles, so a press that
  * reached it would leave the screen mid-flight rather than re-rendering over the evidence — no case
- * on it presses, and it is the shape ./_app.admin.forms.new.dom.spec.tsx states.
+ * on it presses.
  *
  * a refusal is handed in as the action's result rather than pressed for, for that same reason: what
  * this file reads is the screen a rejected stop renders, which is the render the router performs

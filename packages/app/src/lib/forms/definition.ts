@@ -231,7 +231,7 @@ export function defineForm<S extends z.ZodObject>(form: FormDefinition<S>): Stat
  * the box a submitted body names the form it came from under.
  *
  * a screen may carry more than one form and a route has exactly one `action` — /admin/forms/[id]
- * carries four and the console will carry more — so the body has to say which of them was
+ * carries three and the console will carry more — so the body has to say which of them was
  * submitted. it says it by carrying the id that form already states, which is the same literal
  * `resultFor` in `$lib/admin/use-admin-form.ts` matches the rejection back by: the way in and the
  * way out are then one fact rather than two that can drift.

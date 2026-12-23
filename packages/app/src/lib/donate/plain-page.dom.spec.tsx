@@ -21,7 +21,9 @@ import { StaffMarkerContext } from './staff-marker-context';
 
 const element = vi.hoisted(() => ({
 	createFormRuntime: vi.fn(
-		(_origin: string, _doc: Document, loadConfig: () => Promise<unknown>) => ({ loadConfig })
+		(_origin: string, _doc: Document, loadConfig: (id: string) => Promise<unknown>) => ({
+			loadConfig
+		})
 	),
 	defineDonateForm: vi.fn()
 }));
@@ -182,6 +184,8 @@ describe('the plain donation page', () => {
 		await act(async () => {
 			await vi.waitFor(() => expect(element.defineDonateForm).toHaveBeenCalledOnce());
 		});
-		await expect(element.createFormRuntime.mock.calls[0]?.[2]?.()).resolves.toBe(CONFIG);
+		await expect(element.createFormRuntime.mock.calls[0]?.[2]?.(CONFIG.formId)).resolves.toBe(
+			CONFIG
+		);
 	});
 });

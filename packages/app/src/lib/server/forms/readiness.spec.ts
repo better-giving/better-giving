@@ -112,7 +112,7 @@ describe('formsReadiness', () => {
 	/**
 	 * the processor line is a blocker exactly where `publishedConfig` in ./published-config.ts would
 	 * refuse every form with `payments_not_configured`, which reads `servedProcessors` in
-	 * ../payments/factory.ts. a deployment told Live is fine while no form is served is the failure
+	 * ../payments/factory.ts. a deployment told Active is fine while no form is served is the failure
 	 * the line exists to prevent.
 	 */
 	it.each([

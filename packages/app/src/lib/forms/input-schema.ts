@@ -173,13 +173,7 @@ export const REQUIRED = 'required';
 export const FORM_FIELD_RULES = {
 	/**
 	 * `.prefault('')` so a box that never arrived is refused by `.min(1)` below rather than by the
-	 * type check above it, which is what keeps the giving group's cross-field rules running.
-	 *
-	 * conform strips an empty box to `undefined`, and `z.string()` meeting that pushes an issue that
-	 * aborts the field — after which zod runs no object-level `.check()` at all, so a create screen
-	 * submitted with a blank name would say nothing about the two bounds being the wrong way round
-	 * until the name was fixed. prefaulting to `''` runs the same checks a typed-then-cleared box
-	 * meets, and their issues continue.
+	 * type check above it.
 	 *
 	 * the sentence is unchanged either way: `REQUIRED` is both rules' message, so a box the body
 	 * never carried reads the same as one left empty.
@@ -391,10 +385,6 @@ type ProgramBoxes = {
  * was drawn with, so the id is dropped rather than complained about, by the one thing that decides
  * what is stored (`parseFormProgram` in `$lib/server/forms/form-input.ts`). a message under a
  * control nobody can see is a refusal with no way out of it.
- *
- * `continue: true` because an issue pushed from a `.check()` stops every check chained after it,
- * and the giving group's rules still have to run: an operator who left the program box blank
- * would otherwise be told about their amounts one round trip later.
  */
 export function pinnedProgramRule(ctx: z.core.ParsePayload<ProgramBoxes>): void {
 	if (ctx.value.program_mode === 'pinned' && ctx.value.program_id === null) {
@@ -453,9 +443,6 @@ export function pinnedProgramRule(ctx: z.core.ParsePayload<ProgramBoxes>): void 
  * row's own message is what lets an operator read the refusal off the box they have to edit, and
  * `readSuggestedAmounts` numbers its rows by their position in the submitted list — blanks and
  * repeats skipped rather than renumbered — so the key names the box the figure is actually in.
- *
- * stated once and checked onto both schema assemblies below, the way `FORM_FIELD_RULES` above is one
- * statement of every field rule.
  */
 export function suggestedAmountsRule(ctx: z.core.ParsePayload<GivingBoxes>): void {
 	const minMinor = readAmount(ctx.value.min_minor, FORM_CURRENCY).minor;
@@ -511,32 +498,23 @@ export function newSiteRule(ctx: z.core.ParsePayload<OriginBoxes>): void {
 }
 
 /**
- * the blocks a donation form's boxes are grouped into, each one exactly the fields its own heading
- * covers.
- *
- * they are the shared half of two arrangements rather than a third list. the screen that makes a
- * form draws them all inside one `<form>` and posts them together; the screen that edits one posts
- * a group at a time, each from a `<form>` of its own, with the giving and benefit blocks in one
- * group. so the whole-form schema and the group schemas below are both assembled from these, and a
- * rule is stated once in `FORM_FIELD_RULES` above and grouped once here.
+ * the blocks a donation form's boxes are grouped into, which the schemas below and the page
+ * editor's own compose.
  *
  * how often a gift may repeat is in none of them and is not an input at all: what a donor may pick
  * is decided by whether this deployment's own processor account can collect a repeating gift
  * (`offeredCadences` in `$lib/server/forms/offered-cadences.ts`) and by whether the form gives
- * something back (`$lib/server/forms/published-config.ts`), so no box on either screen posts it.
- * the same move the rails made — see `$lib/forms/offered-rails.ts`.
+ * something back (`$lib/server/forms/published-config.ts`), so no box posts it. the same move the
+ * rails made — see `$lib/forms/offered-rails.ts`.
  *
- * the defaults are the reason each block is a plain object rather than several `z.object` calls
+ * the defaults are the reason each block is a plain object rather than `z.object` calls
  * merged: `.prefault()` and `.default()` belong to the field and travel with it into whichever
- * schema takes it, so an empty row editor answers for itself the same way on both screens.
+ * schema takes it.
  *
- * a required single-value text box takes `.prefault('')`, and what that buys is which rule refuses
- * an absent key. conform strips an empty box to `undefined`, and a `z.string()` meeting that aborts
- * the field — after which zod runs no object-level check at all, so the giving group's
- * cross-field rules would go silent on any submission that was also missing a name. `''` is what an
- * untouched box submits, so the prefaulted value meets the same `.min(1)` a cleared box does and an
- * empty POST is still a refusal, in the same words. `status` takes none: an enum has no blank to
- * stand in for, and its `<select>` posts a member.
+ * a required single-value text box takes `.prefault('')`, so an absent key, which is what conform
+ * makes of an empty box, meets the same `.min(1)` a cleared box does and is refused in the same
+ * words. `status` takes none: an enum has no blank to stand in for, and its `<select>` posts a
+ * member.
  *
  * `.default('')` on one of them would be the failure that arrangement exists to avoid — it hands
  * its value back without ever running the check above it, so a body carrying no name would
@@ -586,37 +564,17 @@ const FORM_ORIGINS_FIELDS = {
 } as const;
 
 /**
- * the create screen as it is submitted, and as the browser checks it before it is.
+ * the panel that makes a form. it asks for a cause and a name; everything else a form holds opens on
+ * `NEW_FORM` (./new-form.ts) and is edited on the form's own page.
  *
- * flat, with no nested object, and that is not a style choice: a nested name posted against a flat
- * schema is discarded and the form still validates. `$lib/forms/definition.ts` holds the shape at
- * both ends rather than at the first submission (`$lib/server/conform.ts`) — its own type refuses a
- * nested output, and `defineForm` refuses a nested input when the form is stated. the two amount
- * bounds stay text here and `form-input.ts` is where the number comes out of them.
- *
- * every field and every default is the blocks above, so the create screen and the editor's groups
- * cannot disagree about what a box may hold.
- *
- * the giving group's three cross-field rules are checked onto this whole-form schema and onto the
- * group's own schema below, from the one statement of each above: the fields they read are in both,
- * and a rule stated twice is a rule that drifts. the pair rule goes first; `boundsRule` says why
- * the order matters.
+ * `new_id` is the id the form will have, minted with the page (`mintFormId` in
+ * `$lib/server/db/schema.ts`), so pressing twice makes one form.
  */
-export const FORM_INPUT_FORM = z
-	.object({
-		...FORM_NAME_FIELDS,
-		...FORM_PROGRAM_FIELDS,
-		...FORM_GIVING_FIELDS,
-		...FORM_BENEFIT_FIELDS,
-		...FORM_ORIGINS_FIELDS
-	})
-	.check(pinnedProgramRule)
-	.check(boundsRule)
-	.check(benefitRule)
-	.check(suggestedAmountsRule)
-	.check(newSiteRule);
-
-export type FormInputForm = z.infer<typeof FORM_INPUT_FORM>;
+export const NEW_FORM_INPUT = z.object({
+	program_id: FORM_FIELD_RULES.program_id,
+	name: FORM_FIELD_RULES.name,
+	new_id: z.string().regex(/^frm_[0-9a-hjkmnp-tv-z]{16}$/)
+});
 
 /**
  * a member submits selected sites only. their search text must never become a new site.
@@ -628,49 +586,22 @@ const FORM_MEMBER_ORIGINS_FIELDS = {
 } as const;
 
 /**
- * the create screen as a member submits it: the same fields without `new_site`. the rules are the
- * whole-form schema's, so the two cannot drift.
+ * the two cards the screen that edits a form saves, each its own `<form>` and its own write
+ * (src/routes/admin.forms.$id.tsx): everything but the sites, and the sites.
  */
-export const FORM_INPUT_FORM_MEMBER = z
+export const FORM_SETTINGS_INPUT = z
 	.object({
 		...FORM_NAME_FIELDS,
 		...FORM_PROGRAM_FIELDS,
 		...FORM_GIVING_FIELDS,
-		...FORM_BENEFIT_FIELDS,
-		...FORM_MEMBER_ORIGINS_FIELDS
+		...FORM_BENEFIT_FIELDS
 	})
 	.check(pinnedProgramRule)
 	.check(boundsRule)
 	.check(benefitRule)
 	.check(suggestedAmountsRule);
-
-/**
- * the four groups the screen that edits a form saves one at a time, as four schemas.
- *
- * assembled from the same `FORM_FIELD_RULES` and the same field blocks the whole-form schema
- * above is, which is the rule they exist under: a rule must not be spelled twice. the editor posts
- * one group at a time — a `<form>` element, a branch of the action and a write for each, which can
- * each fail on their own — so each action needs a schema covering its own fields and nothing
- * else. a group validated against the whole form would refuse a save because a box in a
- * different group, that this submission never carried, is blank.
- *
- * the ids these are validated under are stated as literals at each action, never derived
- * (`$lib/server/conform.ts`). an id derived from the schema's shape makes two structurally
- * identical groups one form, after which each action's response would update both forms on the
- * screen. see the `*_FORM_ID` constants in `src/routes/_app.admin.forms.$id.tsx`.
- *
- * the create screen keeps one form and one schema: a form that does not exist yet cannot have a
- * group saved against it, so `FORM_INPUT_FORM` above is what `../new/` validates.
- */
-export const FORM_NAME_INPUT = z.object(FORM_NAME_FIELDS);
-export const FORM_PROGRAM_INPUT = z.object(FORM_PROGRAM_FIELDS).check(pinnedProgramRule);
-export const FORM_GIVING_INPUT = z
-	.object({ ...FORM_GIVING_FIELDS, ...FORM_BENEFIT_FIELDS })
-	.check(boundsRule)
-	.check(benefitRule)
-	.check(suggestedAmountsRule);
 export const FORM_ORIGINS_INPUT = z.object(FORM_ORIGINS_FIELDS).check(newSiteRule);
-/** the sites group as a member saves it, without `new_site`: `FORM_INPUT_FORM_MEMBER` says why. */
+/** the sites group as a member saves it, without `new_site`: `FORM_MEMBER_ORIGINS_FIELDS` says why. */
 export const FORM_ORIGINS_MEMBER_INPUT = z.object(FORM_MEMBER_ORIGINS_FIELDS);
 
 /** where a page's donation box opens, one checkbox each, absent when unticked. */
@@ -679,7 +610,4 @@ export const PAGE_SWITCH_FIELDS = {
 	dedication_on: z.boolean().default(false)
 } as const;
 
-export type FormNameInput = z.infer<typeof FORM_NAME_INPUT>;
-export type FormProgramInput = z.infer<typeof FORM_PROGRAM_INPUT>;
-export type FormGivingInput = z.infer<typeof FORM_GIVING_INPUT>;
 export type FormOriginsInput = z.infer<typeof FORM_ORIGINS_INPUT>;

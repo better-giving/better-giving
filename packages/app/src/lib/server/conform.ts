@@ -41,7 +41,7 @@ import {
 // than at the first submission — and by `defineForm` at module load, for the arm a cast walks
 // past.
 //
-// **a form id is stated, never derived.** a screen can carry more than one form — the three
+// **a form id is stated, never derived.** a screen can carry more than one form — the two
 // groups on /admin/forms/[id] do — and each action's result has to reach the one form it belongs
 // to. an id derived from the schema's shape makes two structurally identical forms one form, and
 // the result of saving either then updates both. so the id is a literal on the form and travels
@@ -49,10 +49,10 @@ import {
 //
 // **a body says which form it was submitted from, under `WHICH_FORM`, and an action reads it
 // before anything else.** a route has one `action` and a screen may carry several forms — the
-// three groups on /admin/forms/[id] plus its archive — so the id that travels back on a rejection
+// two groups on /admin/forms/[id] plus its archive — so the id that travels back on a rejection
 // has to travel in as well, or the arms of one action are told apart by guessing. what a body
 // naming none of them, or naming one this screen does not carry, gets is a refusal rather than the
-// first arm: the four arms are four different writes, and picking one is picking which columns to
+// first arm: the three arms are three different writes, and picking one is picking which columns to
 // replace. `submittedForm` below is that reading; `whichForm` in `$lib/admin/use-admin-form.ts`
 // is the box, and `$lib/forms/definition.ts` is where the name is stated for both halves.
 //
@@ -331,7 +331,7 @@ export function parseForm<S extends z.ZodObject>(
  * parse nor the hash it exists to save (`src/routes/login.tsx`, `join.tsx`, `reset.tsx`), and there
  * is no submission at that point.
  * the second is a form that states no box at all — the archive on
- * `src/routes/_app.admin.forms.$id.tsx`, whose body carries no value and whose refusal is a banner
+ * `src/routes/admin.forms.$id.tsx`, whose body carries no value and whose refusal is a banner
  * with nowhere else to sit. what it carries is what both of them can carry: no values, no field
  * errors, and no box for a credential to come back in.
  *

@@ -10,7 +10,7 @@ import { type Box, boxProps } from '../use-admin-form';
 // the whole of a program, which is why it is one group and not several: a cause is a name and a
 // sentence, and everything else a screen shows about one — the gifts recorded against it, whether
 // it is still offered — is read rather than typed. it takes its own boxes rather than a form for
-// the reason `../forms/name-fields.tsx` states, and draws no division: the editor's card is one.
+// the reason `../forms/giving-fields.tsx` states, and draws no division: the editor's card is one.
 //
 // the name is the donor-facing word. it is on a donation form's list wherever a form offers one
 // (`$lib/forms/program-modes.ts`), so the box that carries it is not a staff label with a public

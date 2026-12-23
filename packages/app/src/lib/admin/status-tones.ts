@@ -38,11 +38,10 @@ export const PROGRAM_STATUS_TONES: Record<ProgramStatus, Tone> = {
 	archived: 'note'
 };
 
-// `draft` is `attention` and not a quieter tone: a draft shows nothing on a site with its snippet
-// already on it, so it is a form waiting on the operator rather than a form at rest —
-// `FORM_STATUS_NOTES` in `$lib/forms/statuses.ts` is the same fact in a sentence.
-export const FORM_STATUS_TONES: Record<FormStatus, Tone> = {
-	draft: 'attention',
+// an inactive form is at rest: Disable is a member's own press, and a list of forms switched off
+// asks nothing of anyone.
+export const FORM_STATUS_TONES: Record<FormStatus, Tone | undefined> = {
+	draft: undefined,
 	live: 'done',
 	archived: 'note'
 };
@@ -51,13 +50,13 @@ export const FORM_STATUS_TONES: Record<FormStatus, Tone> = {
 //
 // a form stored `live` while `giftsBlocked` is true is not taking gifts: `anyBlocker` in
 // `$lib/forms/readiness.ts` is that boolean, and `publishedConfig` in
-// `$lib/server/forms/published-config.ts` serves nothing while it holds. Live would say the form
-// is taking gifts. draft and archived keep their own words. the forms list's sample card is not a
+// `$lib/server/forms/published-config.ts` serves nothing while it holds. Active would say the form
+// is taking gifts. inactive and archived keep their own words. the forms list's sample card is not a
 // stored form and does not call this.
 export function formStatusWord(
 	status: FormStatus,
 	giftsBlocked: boolean
-): { readonly word: string; readonly tone: Tone } {
+): { readonly word: string; readonly tone: Tone | undefined } {
 	if (status === 'live' && giftsBlocked) return { word: 'Not taking gifts', tone: 'attention' };
 	return { word: FORM_STATUS_LABELS[status], tone: FORM_STATUS_TONES[status] };
 }

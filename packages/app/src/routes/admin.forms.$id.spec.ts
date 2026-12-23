@@ -6,35 +6,44 @@ import { MAX_FORM_NAME } from '$lib/forms/input-schema';
 import { STAFF_USER_ID } from '$lib/server/auth';
 import type { Db } from '$lib/server/db/client';
 import { database, platform, staff } from '../context';
-import { action } from './_app.admin.forms.$id';
+import { action } from './admin.forms.$id';
 
-// a node spec, not a workers one, and the split is CLAUDE.md's: what is asserted here is the half
-// of a save that returns before the database is reached. everything past it lives in
-// `_app.admin.forms.$id.db.spec.ts` beside this file.
+// what is asserted here is the half of a save that returns before the database is reached.
+// everything past it lives in `admin.forms.$id.db.spec.ts` beside this file.
 //
 // the handle on the request context is deliberately absent — `NO_HANDLE` below — which does two
 // things at once: a submission the parser rejects that still reached a query would be the bug this
 // file catches, and the three cases that *are* about reaching one read the write's own failure as
 // their assertion.
 //
-// the screen saves one group at a time, so each case names the form it is about. that is the
-// property most of this file is for: a refusal reaches the group it came from and no other, which
-// is what three `<form>` elements on one screen buy over one page-level save.
+// the screen saves a card at a time, so each case names the form it is about, and a settings case
+// spoils one box of a card every rule accepts (`SETTINGS` below).
 //
 // every case reads its refusal off one shape, reconciled once in `post` below. no case empties a
 // box to assert the emptied value comes back: conform normalizes an empty box out of the values it
 // echoes, so a box somebody cleared comes back absent rather than blank and renders empty either
 // way — the first case makes that claim with a name refused for its length instead.
 //
-// `message` is the banner over a group, and it is read off the 500 arm alone here for the reason
-// the create screen's own spec gives: the other sentence that can reach the empty key is the form
+// `message` is the banner over a group, and it is read off the 500 arm alone here: the other sentence that can reach the empty key is the form
 // layer's "part of the form did not submit", which is `parseForm`'s answer to a body that never
 // carried the form rather than anything this action said.
 
-/** the ids the four forms on this screen answer to, as a body names the one it came from. */
-const NAME_FORM = 'form-edit-name';
-const GIVING_FORM = 'form-edit-giving';
+/** the ids this screen's two cards answer to, as a body names the one it came from. */
+const SETTINGS_FORM = 'form-edit-settings';
 const ORIGINS_FORM = 'form-edit-origins';
+
+/** the settings card as a rendered page submits it, with nothing to refuse. */
+const SETTINGS: Record<string, string | string[]> = {
+	name: 'Gala 2026',
+	status: 'live',
+	program_mode: 'none',
+	program_id: '',
+	min_minor: '5.00',
+	max_minor: '10000.00',
+	suggested_amounts: ['25.00'],
+	benefit_description: '',
+	benefit_value_minor: ''
+};
 
 /**
  * the database handle a request in this file arrives with, which is none.
@@ -87,7 +96,7 @@ type Rejection = {
  * a form that lists no site submits no key for the group.
  *
  * every body names the form it was submitted from, because the screen's markup does: one `action`
- * serves four submissions and that box is what tells them apart. it carries a version for the same
+ * serves three submissions and that box is what tells them apart. it carries a version for the same
  * reason; no case here reaches the write that compares it.
  */
 function bodyOf(form: string, fields: Record<string, string | string[]>): FormData {
@@ -108,10 +117,10 @@ function bodyOf(form: string, fields: Record<string, string | string[]>): FormDa
 }
 
 /**
- * posts a body at the action for one of this screen's groups, and returns what it handed back.
+ * posts a body at the action for one of this screen's cards, and returns what it handed back.
  *
  * a real `Request` rather than a stubbed `formData()`, because reading the body exactly once is one
- * of the things this route owes CLAUDE.md and a stub would let a second read pass.
+ * of the things this route owes and a stub would let a second read pass.
  */
 async function post(form: string, fields: Record<string, string | string[]>) {
 	const request = new Request('http://localhost/admin/forms/frm_x', {
@@ -151,13 +160,13 @@ function under(data: SaveFailure, field: RefusedBox) {
 	return data.form.errors[field]?.at(-1);
 }
 
-describe('/admin/forms/[id] the name group — what never reaches the database', () => {
-	it('sends back what was typed, so a rejected save does not clear the group', async () => {
+describe('/admin/forms/[id] the tag and the status — what never reaches the database', () => {
+	it('sends back what was typed, so a rejected save does not clear the card', async () => {
 		// an edit screen that empties itself on one bad value is one an operator stops using — and
 		// unlike a create, what it would clear is a form that was already working. the form layer
 		// carries it on the rejection, which is what the boxes on the page are seeded from.
 		const typed = { name: 'x'.repeat(MAX_FORM_NAME + 1), status: 'live' };
-		const { status, data } = await post(NAME_FORM, typed);
+		const { status, data } = await post(SETTINGS_FORM, { ...SETTINGS, ...typed });
 		expect(status).toBe(400);
 		expect(under(data, 'name')).toBeTypeOf('string');
 		// a write that failed is a banner, and there was no write.
@@ -167,47 +176,33 @@ describe('/admin/forms/[id] the name group — what never reaches the database',
 
 	it('refuses a status of `archived`, which is an action rather than a box', async () => {
 		// `FORM_STATUSES` and `archived_at` are two representations of one fact, so a `<select>`
-		// writing `archived` would leave a form that reads archived on a screen and live to the
-		// forms list. the page offers draft and live only; this is the floor under that.
-		const { status, data } = await post(NAME_FORM, { name: 'Gala 2026', status: 'archived' });
+		// writing `archived` would leave a form that reads archived on a screen and active to the
+		// forms list. the page offers Active and Inactive only; this is the floor under that.
+		const { status, data } = await post(SETTINGS_FORM, { ...SETTINGS, status: 'archived' });
 		expect(status).toBe(400);
 		expect(under(data, 'status')).toBeTypeOf('string');
 	});
 
 	/**
-	 * every stated box must arrive, and it matters more here than on the create beside it.
-	 *
 	 * without the rule the schema fills a key the request did not carry from its own type, and for
-	 * an enum that is its *first member* — `draft`. on a create that would be a form nobody chose
-	 * the status of; on an edit it is a live form quietly unpublished by a body that never mentioned
+	 * an enum that is its *first member* — `draft`. on an edit that is an active form quietly turned off by a body that never mentioned
 	 * its status, which is a change no operator asked for and nothing on the screen would report.
 	 */
-	it('refuses a body that never mentions the status, rather than quietly making it a draft', async () => {
-		const { status, data } = await post(NAME_FORM, { name: 'Gala 2026' });
+	it('refuses a body that never mentions the status, rather than quietly turning the form off', async () => {
+		const { status: _unsent, ...rest } = SETTINGS;
+		const { status, data } = await post(SETTINGS_FORM, rest);
 		expect(status).toBe(400);
 		expect(data.form.valid).toBe(false);
 		expect(under(data, 'status')).toBeTypeOf('string');
 		// and it never reached the handle that is not there: a write that failed is a banner.
 		expect(data.form.message).toBeUndefined();
 	});
-
-	it('says nothing about a box that belongs to another group', async () => {
-		// the property three forms on one screen exist for. a refusal reaches the group that was
-		// submitted and marks up nothing else — an operator fixing the name is not told the amounts
-		// they never sent are missing, and the two groups they did not touch keep what is in them.
-		const { data } = await post(NAME_FORM, { name: '', status: 'live' });
-		expect(Object.keys(data.form.errors).sort()).toEqual(['name']);
-	});
 });
 
-describe('/admin/forms/[id] the giving group — what never reaches the database', () => {
+describe('/admin/forms/[id] the amounts — what never reaches the database', () => {
 	it('answers for the rules that read more than one box', async () => {
-		// these fields are one group because the rules between them are: a suggestion is in range or
-		// not according to the two bounds, and a screen that saved one of them on its own would be
-		// saving against a bound it had not read.
-		const { status, data } = await post(GIVING_FORM, {
-			benefit_description: '',
-			benefit_value_minor: '',
+		const { status, data } = await post(SETTINGS_FORM, {
+			...SETTINGS,
 			min_minor: '2500.00',
 			max_minor: '5.00',
 			suggested_amounts: '25.00'
@@ -225,29 +220,27 @@ describe('/admin/forms/[id] the giving group — what never reaches the database
 		// indexed name — so every row is a field a message can be keyed to. `suggestedAmountsRule` in
 		// `$lib/forms/input-schema.ts` pushes one issue per offending row from an object-level check,
 		// and each lands under that row's own input name.
-		const { status, data } = await post(GIVING_FORM, {
-			benefit_description: '',
-			benefit_value_minor: '',
+		const { status, data } = await post(SETTINGS_FORM, {
+			...SETTINGS,
 			min_minor: '5.00',
 			max_minor: '10000.00',
 			suggested_amounts: ['25.00', 'lots', '1.00']
 		});
 		expect(status).toBe(400);
-		// every offending box at once, so a group somebody has filled in takes one round trip.
+		// every offending box at once, so a card somebody has filled in takes one round trip.
 		expect(under(data, 'suggested_amounts[1]')).toContain('must be an amount');
 		expect(under(data, 'suggested_amounts[2]')).toContain('must be more than smallest gift');
 		// and nothing under the one that is fine.
 		expect(under(data, 'suggested_amounts[0]')).toBeUndefined();
 	});
 
-	it('accepts a group whose only amount box was never typed into', async () => {
+	it('accepts a card whose only amount box was never typed into', async () => {
 		// what Add leaves behind, and what a form offering no preset tiles is. a blank row is not a
-		// value, so the group parses and the action goes on to write — which is where it meets the
+		// value, so the card parses and the action goes on to write — which is where it meets the
 		// database handle this spec deliberately does not have. that is the assertion, the same shape
 		// the sites group's own case below is pinned against.
-		const { status, data } = await post(GIVING_FORM, {
-			benefit_description: '',
-			benefit_value_minor: '',
+		const { status, data } = await post(SETTINGS_FORM, {
+			...SETTINGS,
 			min_minor: '5.00',
 			max_minor: '10000.00',
 			suggested_amounts: ['']
@@ -261,9 +254,8 @@ describe('/admin/forms/[id] the giving group — what never reaches the database
 		// `25.50` is a gift now rather than a mistake — what is still refused is precision the
 		// currency does not have, and the sentence names the value and shows the shape rather than
 		// rounding it into a bound nobody set.
-		const { data } = await post(GIVING_FORM, {
-			benefit_description: '',
-			benefit_value_minor: '',
+		const { data } = await post(SETTINGS_FORM, {
+			...SETTINGS,
 			min_minor: '25.005',
 			max_minor: '10000.00',
 			suggested_amounts: ''
@@ -342,7 +334,7 @@ describe('/admin/forms/[id] the sites group — what never reaches the database'
 		// past every rule a schema can state, the save writes the form — which is where it meets the
 		// database handle this spec deliberately does not have. a 500 with no field error is the shape
 		// of "it got that far"; a refused group is a 400 with a sentence under the sites. what the
-		// write itself does is `_app.admin.forms.$id.db.spec.ts`'.
+		// write itself does is `admin.forms.$id.db.spec.ts`'.
 		const { status, data } = await post(ORIGINS_FORM, {
 			allowed_origins: ['https://acme.org'],
 			new_site: ''
@@ -355,7 +347,7 @@ describe('/admin/forms/[id] the sites group — what never reaches the database'
 
 describe('/admin/forms/[id] a body that names no form on this screen', () => {
 	it('is refused, rather than falling to whichever arm was written first', async () => {
-		// the four arms of one `action` are four different writes. a body carrying no `WHICH_FORM`
+		// the three arms of one `action` are three different writes. a body carrying no `WHICH_FORM`
 		// box is a hand-built one or markup that lost it, and guessing which write it meant is
 		// guessing which columns to replace.
 		const request = new Request('http://localhost/admin/forms/frm_x', {

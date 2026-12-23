@@ -46,7 +46,7 @@ import type { Route } from './+types/_app.admin.recurring.$id';
 // which is what keeps a stale tab from stopping a gift nobody was looking at — so `defineForm`
 // would buy an empty schema and a form id to keep apart from nothing: this screen carries one
 // submission, so there is nothing for `WHICH_FORM` to tell it apart from. the archive on
-// ./_app.admin.forms.$id.tsx is a stated form because that screen carries four submissions under
+// ./admin.forms.$id.tsx is a stated form because that screen carries three submissions under
 // one `action` and they have to be told apart; `$lib/server/conform.ts`'s header is where the rule
 // and its shape are argued. the refusal below therefore travels in its own keys rather than under a
 // form's, which is also where it belongs: there is no input on this screen for a message to sit

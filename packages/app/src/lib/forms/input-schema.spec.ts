@@ -3,13 +3,11 @@ import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { MAX_SUGGESTED_AMOUNTS } from './amounts';
 import {
-	FORM_GIVING_INPUT,
-	FORM_INPUT_FORM,
-	FORM_INPUT_FORM_MEMBER,
 	FORM_ORIGINS_INPUT,
 	FORM_ORIGINS_MEMBER_INPUT,
-	FORM_PROGRAM_INPUT,
+	FORM_SETTINGS_INPUT,
 	INVERTED_BOUNDS,
+	NEW_FORM_INPUT,
 	REQUIRED,
 	siteSentence
 } from './input-schema';
@@ -17,13 +15,11 @@ import {
 // what a donation form's boxes may hold, checked with no database and no browser — these are the
 // schemas `$lib/admin/use-admin-form.ts` hands conform and the two form actions parse a body
 // against, so a case here is a case about both sides of the wire at once.
-//
-// every case runs against both schemas, because the giving group's rules are stated on both: the
-// create screen posts one form (`FORM_INPUT_FORM`) and the editor posts the group on its own
-// (`FORM_GIVING_INPUT`). a rule that reached only one of them is a screen quietly checking less
-// than the other.
 
-/** a form every rule accepts, which each case below spoils one box of. */
+/**
+ * a form every rule accepts, which each case below spoils one box of. a card's schema strips the
+ * boxes it does not state, so the one fixture stands for both cards.
+ */
 const FORM_BOXES = {
 	name: 'Gala 2026',
 	status: 'draft',
@@ -36,18 +32,6 @@ const FORM_BOXES = {
 	program_mode: 'none',
 	program_id: ''
 };
-
-/**
- * the three schemas the giving group's rules are stated on, each fed the whole form.
- *
- * the group's own schema is a plain `z.object`, so the two name boxes it does not state are
- * stripped rather than refused — which is what lets one fixture stand for all three.
- */
-const SCHEMAS = [
-	['the whole form', FORM_INPUT_FORM],
-	['the whole form from a member', FORM_INPUT_FORM_MEMBER],
-	['the giving group', FORM_GIVING_INPUT]
-] as const;
 
 /**
  * what `refusals` below reads a submission against.
@@ -85,21 +69,25 @@ describe('the two gift bounds', () => {
 		// an inverted pair rejects every gift the form will ever be offered, and the browser says so
 		// before a round trip does. keyed to the largest gift because that is the box the sentence
 		// names.
-		for (const [screen, schema] of SCHEMAS) {
-			const errors = refusals(schema, { ...FORM_BOXES, min_minor: '50.00', max_minor: '20.00' });
-			expect(errors.max_minor, screen).toEqual([INVERTED_BOUNDS]);
-		}
+		const errors = refusals(FORM_SETTINGS_INPUT, {
+			...FORM_BOXES,
+			min_minor: '50.00',
+			max_minor: '20.00'
+		});
+		expect(errors.max_minor).toEqual([INVERTED_BOUNDS]);
 	});
 
 	it('says nothing about an inverted pair when a bound could not be read', () => {
 		// the ruler is the thing that could not be read, so a sentence about the pair would be about
 		// a bound nobody set. it is zod's doing rather than a branch: the bound rules abort, and an
 		// object check does not run over a value one of whose fields did.
-		for (const [screen, schema] of SCHEMAS) {
-			const errors = refusals(schema, { ...FORM_BOXES, min_minor: 'lots', max_minor: '20.00' });
-			expect(errors.max_minor, screen).toBeUndefined();
-			expect(errors.min_minor, screen).toHaveLength(1);
-		}
+		const errors = refusals(FORM_SETTINGS_INPUT, {
+			...FORM_BOXES,
+			min_minor: 'lots',
+			max_minor: '20.00'
+		});
+		expect(errors.max_minor).toBeUndefined();
+		expect(errors.min_minor).toHaveLength(1);
 	});
 
 	it('still measures the suggested amounts when the pair is inverted', () => {
@@ -107,44 +95,24 @@ describe('the two gift bounds', () => {
 		// `continue: true`, so this pins the pair rule to running first and continuing: otherwise
 		// `parseFormGiving` in `$lib/server/forms/form-input.ts`, which measures the amounts whatever
 		// the bounds did, would refuse a save the screen had called fine.
-		for (const [screen, schema] of SCHEMAS) {
-			const errors = refusals(schema, {
-				...FORM_BOXES,
-				min_minor: '50.00',
-				max_minor: '20.00',
-				suggested_amounts: ['25.00']
-			});
-			expect(errors.max_minor, screen).toEqual([INVERTED_BOUNDS]);
-			expect(errors['suggested_amounts[0]'], screen).toHaveLength(1);
-		}
-	});
-
-	it('still reads the pair when a box in another group never arrived', () => {
-		// the create screen posts every box at once, so a blank name and an inverted pair are one
-		// submission. conform strips an empty box to `undefined`, and a required rule that met that as
-		// a type error rather than as its own `.min(1)` would abort the field — after which zod runs no
-		// object check at all, and the pair would be reported only once the name was fixed. this is
-		// `FORM_INPUT_FORM`'s alone: the group schemas state no box outside their own group.
-		const { name, ...absent } = FORM_BOXES;
-		const errors = refusals(FORM_INPUT_FORM, {
-			...absent,
+		const errors = refusals(FORM_SETTINGS_INPUT, {
+			...FORM_BOXES,
 			min_minor: '50.00',
-			max_minor: '20.00'
+			max_minor: '20.00',
+			suggested_amounts: ['25.00']
 		});
-		expect(errors.name).toEqual([REQUIRED]);
 		expect(errors.max_minor).toEqual([INVERTED_BOUNDS]);
+		expect(errors['suggested_amounts[0]']).toHaveLength(1);
 	});
 
 	it('accepts a pair that is equal, which is a form offering one amount', () => {
-		for (const [screen, schema] of SCHEMAS) {
-			const errors = refusals(schema, {
-				...FORM_BOXES,
-				min_minor: '25.00',
-				max_minor: '25.00',
-				suggested_amounts: ['25.00']
-			});
-			expect(errors, screen).toEqual({});
-		}
+		const errors = refusals(FORM_SETTINGS_INPUT, {
+			...FORM_BOXES,
+			min_minor: '25.00',
+			max_minor: '25.00',
+			suggested_amounts: ['25.00']
+		});
+		expect(errors).toEqual({});
 	});
 });
 
@@ -153,56 +121,41 @@ describe('the suggested amounts', () => {
 		// each row is an `<input>` with an indexed name, so the sentence about a figure is drawn
 		// under the box holding it rather than as one message about the group — an operator with
 		// three rows and two mistakes reads which two.
-		for (const [screen, schema] of SCHEMAS) {
-			const errors = refusals(schema, {
-				...FORM_BOXES,
-				suggested_amounts: ['25.00', 'lots', '1.00']
-			});
-			expect(errors['suggested_amounts[0]'], screen).toBeUndefined();
-			expect(errors['suggested_amounts[1]'], screen).toEqual([
-				'must be an amount, write 25.00 for $25.00'
-			]);
-			expect(errors['suggested_amounts[2]'], screen).toEqual([
-				'must be more than smallest gift of $5'
-			]);
-			// and nothing on the group itself: the count cap is the only message that belongs there.
-			expect(errors.suggested_amounts, screen).toBeUndefined();
-		}
+		const errors = refusals(FORM_SETTINGS_INPUT, {
+			...FORM_BOXES,
+			suggested_amounts: ['25.00', 'lots', '1.00']
+		});
+		expect(errors['suggested_amounts[0]']).toBeUndefined();
+		expect(errors['suggested_amounts[1]']).toEqual(['must be an amount, write 25.00 for $25.00']);
+		expect(errors['suggested_amounts[2]']).toEqual(['must be more than smallest gift of $5']);
+		// and nothing on the group itself: the count cap is the only message that belongs there.
+		expect(errors.suggested_amounts).toBeUndefined();
 	});
 
 	it('numbers a row by where it sits, so a blank row above it does not shift the key', () => {
 		// what a row editor is full of: the spare box Add leaves behind. renumbered around it, the
 		// message would mark up the row above the one that is wrong.
-		for (const [screen, schema] of SCHEMAS) {
-			const errors = refusals(schema, { ...FORM_BOXES, suggested_amounts: ['', 'lots'] });
-			expect(errors['suggested_amounts[1]'], screen).toEqual([
-				'must be an amount, write 25.00 for $25.00'
-			]);
-			expect(errors['suggested_amounts[0]'], screen).toBeUndefined();
-		}
+		const errors = refusals(FORM_SETTINGS_INPUT, {
+			...FORM_BOXES,
+			suggested_amounts: ['', 'lots']
+		});
+		expect(errors['suggested_amounts[1]']).toEqual(['must be an amount, write 25.00 for $25.00']);
+		expect(errors['suggested_amounts[0]']).toBeUndefined();
 	});
 
 	it('answers the count cap on the group and nothing per row', () => {
 		// the cap is a fact about the list, so it is the one message with no box to sit under: a
 		// paste of fifty would otherwise come back as fifty sentences, none of which is the problem.
 		const many = Array.from({ length: MAX_SUGGESTED_AMOUNTS + 1 }, (_, i) => String(10 + i));
-		for (const [screen, schema] of SCHEMAS) {
-			const errors = refusals(schema, { ...FORM_BOXES, suggested_amounts: many });
-			expect(errors.suggested_amounts, screen).toEqual([`at most ${MAX_SUGGESTED_AMOUNTS}`]);
-			expect(errors['suggested_amounts[0]'], screen).toBeUndefined();
-		}
+		const errors = refusals(FORM_SETTINGS_INPUT, { ...FORM_BOXES, suggested_amounts: many });
+		expect(errors.suggested_amounts).toEqual([`at most ${MAX_SUGGESTED_AMOUNTS}`]);
+		expect(errors['suggested_amounts[0]']).toBeUndefined();
 	});
 });
 
 // ---------------------------------------------------------------------------
-// the program group, on the whole form and on the group the editor saves alone.
+// the program group.
 // ---------------------------------------------------------------------------
-
-/** the two schemas the program group's rule is stated on, each fed the whole form. */
-const PROGRAM_SCHEMAS = [
-	['the whole form', FORM_INPUT_FORM],
-	['the program group', FORM_PROGRAM_INPUT]
-] as const;
 
 describe('the program group', () => {
 	it('refuses a pinned form that names no program, under the program box', () => {
@@ -210,31 +163,33 @@ describe('the program group', () => {
 		// `$lib/server/db/schema.ts` holds them to one answer — so a mode the operator chose with
 		// the box beneath it left blank is a save the browser turns down before a round trip does.
 		// keyed to the program box because that is the one to fill in: the mode is what they meant.
-		for (const [screen, schema] of PROGRAM_SCHEMAS) {
-			const errors = refusals(schema, { ...FORM_BOXES, program_mode: 'pinned', program_id: '' });
-			expect(errors.program_id, screen).toEqual([REQUIRED]);
-		}
+		const errors = refusals(FORM_SETTINGS_INPUT, {
+			...FORM_BOXES,
+			program_mode: 'pinned',
+			program_id: ''
+		});
+		expect(errors.program_id).toEqual([REQUIRED]);
 	});
 
 	it('accepts a pinned form that names one', () => {
-		for (const [screen, schema] of PROGRAM_SCHEMAS) {
-			const errors = refusals(schema, {
-				...FORM_BOXES,
-				program_mode: 'pinned',
-				program_id: '019fb100-0000-7000-8000-0000000000aa'
-			});
-			expect(errors, screen).toEqual({});
-		}
+		const errors = refusals(FORM_SETTINGS_INPUT, {
+			...FORM_BOXES,
+			program_mode: 'pinned',
+			program_id: '019fb100-0000-7000-8000-0000000000aa'
+		});
+		expect(errors).toEqual({});
 	});
 
 	it('says nothing about a program box the other two modes leave blank', () => {
 		// the box is hidden in those modes and submits the blank it was drawn with, so a refusal
 		// here would be one nobody can reach a control to answer.
-		for (const [screen, schema] of PROGRAM_SCHEMAS) {
-			for (const mode of ['none', 'choice']) {
-				const errors = refusals(schema, { ...FORM_BOXES, program_mode: mode, program_id: '' });
-				expect(errors, `${screen}: ${mode}`).toEqual({});
-			}
+		for (const mode of ['none', 'choice']) {
+			const errors = refusals(FORM_SETTINGS_INPUT, {
+				...FORM_BOXES,
+				program_mode: mode,
+				program_id: ''
+			});
+			expect(errors, mode).toEqual({});
 		}
 	});
 
@@ -242,102 +197,90 @@ describe('the program group', () => {
 		// the check constraint on the column is derived from the same list, so a value that passes
 		// here is one the database accepts by construction. the message is stated rather than left
 		// to zod, which would list the column values it expected.
-		for (const [screen, schema] of PROGRAM_SCHEMAS) {
-			const errors = refusals(schema, { ...FORM_BOXES, program_mode: 'everything' });
-			expect(errors.program_mode, screen).toEqual([REQUIRED]);
-		}
+		const errors = refusals(FORM_SETTINGS_INPUT, { ...FORM_BOXES, program_mode: 'everything' });
+		expect(errors.program_mode).toEqual([REQUIRED]);
 	});
+});
 
-	it('still measures the suggested amounts when the pin is refused', () => {
-		// an issue pushed from one object check stops every check chained after it unless it says
-		// `continue: true`: without it an operator fixing the pin would then be told about their
-		// amounts, one round trip later.
-		const errors = refusals(FORM_INPUT_FORM, {
+describe('the settings card', () => {
+	it('refuses each box under its own name in one go, across its groups', () => {
+		const errors = refusals(FORM_SETTINGS_INPUT, {
 			...FORM_BOXES,
+			name: '',
 			program_mode: 'pinned',
 			program_id: '',
-			suggested_amounts: ['nonsense']
+			suggested_amounts: ['25.00', 'lots']
 		});
-		expect(errors.program_id).toEqual([REQUIRED]);
-		expect(errors['suggested_amounts[0]']).toHaveLength(1);
+		expect(Object.keys(errors).sort()).toEqual(['name', 'program_id', 'suggested_amounts[1]']);
 	});
 });
 
 describe('what a donor gets back', () => {
 	it('passes both boxes filled, and refuses one without the other under the blank one', () => {
-		for (const [screen, schema] of SCHEMAS) {
-			const both = { benefit_description: 'two gala tickets', benefit_value_minor: '5' };
-			expect(refusals(schema, { ...FORM_BOXES, ...both }), screen).toEqual({});
-			expect(
-				refusals(schema, { ...FORM_BOXES, benefit_description: 'two gala tickets' }),
-				screen
-			).toEqual({ benefit_value_minor: ['required'] });
-			expect(refusals(schema, { ...FORM_BOXES, benefit_value_minor: '5' }), screen).toEqual({
-				benefit_description: ['required']
-			});
-		}
+		const both = { benefit_description: 'two gala tickets', benefit_value_minor: '5' };
+		expect(refusals(FORM_SETTINGS_INPUT, { ...FORM_BOXES, ...both })).toEqual({});
+		expect(
+			refusals(FORM_SETTINGS_INPUT, { ...FORM_BOXES, benefit_description: 'two gala tickets' })
+		).toEqual({ benefit_value_minor: ['required'] });
+		expect(refusals(FORM_SETTINGS_INPUT, { ...FORM_BOXES, benefit_value_minor: '5' })).toEqual({
+			benefit_description: ['required']
+		});
 	});
 
 	it('refuses a smallest gift below its value, beside every other refusal', () => {
-		for (const [screen, schema] of SCHEMAS) {
-			const errors = refusals(schema, {
-				...FORM_BOXES,
-				benefit_description: 'two gala tickets',
-				benefit_value_minor: '50',
-				suggested_amounts: ['nonsense']
-			});
-			expect(errors.min_minor, screen).toEqual(['must be at least fair market value of $50']);
-			expect(errors['suggested_amounts[0]'], screen).toHaveLength(1);
-		}
+		const errors = refusals(FORM_SETTINGS_INPUT, {
+			...FORM_BOXES,
+			benefit_description: 'two gala tickets',
+			benefit_value_minor: '50',
+			suggested_amounts: ['nonsense']
+		});
+		expect(errors.min_minor).toEqual(['must be at least fair market value of $50']);
+		expect(errors['suggested_amounts[0]']).toHaveLength(1);
 	});
 });
 
 describe('the sites', () => {
-	const ORIGIN_SCHEMAS = [
-		['the whole form', FORM_INPUT_FORM],
-		['the sites group', FORM_ORIGINS_INPUT]
-	] as const;
+	it('refuses a typed site it cannot read, under the add box', () => {
+		const errors = refusals(FORM_ORIGINS_INPUT, { ...FORM_BOXES, new_site: 'not a site' });
+		expect(errors.new_site).toEqual([
+			'Type the site’s address as it shows in your browser, like www.example.org.'
+		]);
+	});
 
-	for (const [label, schema] of ORIGIN_SCHEMAS) {
-		it(`refuses a typed site it cannot read, under the add box, in ${label}`, () => {
-			const errors = refusals(schema, { ...FORM_BOXES, new_site: 'not a site' });
-			expect(errors.new_site).toEqual([
-				'Type the site’s address as it shows in your browser, like www.example.org.'
-			]);
-		});
+	it('refuses a typed site starting http:// that is not this computer', () => {
+		const errors = refusals(FORM_ORIGINS_INPUT, { ...FORM_BOXES, new_site: 'http://example.org' });
+		expect(errors.new_site).toEqual(['Use the address that starts with https://']);
+	});
 
-		it(`refuses a typed site starting http:// that is not this computer, in ${label}`, () => {
-			const errors = refusals(schema, { ...FORM_BOXES, new_site: 'http://example.org' });
-			expect(errors.new_site).toEqual(['Use the address that starts with https://']);
-		});
+	it('takes a typed test address on this computer over http://', () => {
+		expect(
+			refusals(FORM_ORIGINS_INPUT, { ...FORM_BOXES, new_site: 'http://localhost:5173' })
+		).toEqual({});
+	});
 
-		it(`takes a typed test address on this computer over http://, in ${label}`, () => {
-			expect(refusals(schema, { ...FORM_BOXES, new_site: 'http://localhost:5173' })).toEqual({});
-		});
+	it('takes a typed site with a path, which the save cuts back to the site', () => {
+		expect(
+			refusals(FORM_ORIGINS_INPUT, { ...FORM_BOXES, new_site: 'www.example.org/give' })
+		).toEqual({});
+	});
 
-		it(`takes a typed site with a path, which the save cuts back to the site, in ${label}`, () => {
-			expect(refusals(schema, { ...FORM_BOXES, new_site: 'www.example.org/give' })).toEqual({});
+	it('refuses a typed site that would be the 51st, under the add box', () => {
+		const selected = Array.from({ length: 50 }, (_, n) => `https://s${n}.example.org`);
+		const errors = refusals(FORM_ORIGINS_INPUT, {
+			...FORM_BOXES,
+			allowed_origins: selected,
+			new_site: 'www.example.org'
 		});
+		expect(errors.new_site).toEqual(['A form can go on up to 50 sites']);
+	});
 
-		it(`refuses a typed site that would be the 51st, under the add box, in ${label}`, () => {
-			const selected = Array.from({ length: 50 }, (_, n) => `https://s${n}.example.org`);
-			const errors = refusals(schema, {
-				...FORM_BOXES,
-				allowed_origins: selected,
-				new_site: 'www.example.org'
-			});
-			expect(errors.new_site).toEqual(['A form can go on up to 50 sites']);
-		});
-
-		it(`says nothing about an empty add box, in ${label}`, () => {
-			expect(refusals(schema, { ...FORM_BOXES, new_site: '' })).toEqual({});
-		});
-	}
+	it('says nothing about an empty add box', () => {
+		expect(refusals(FORM_ORIGINS_INPUT, { ...FORM_BOXES, new_site: '' })).toEqual({});
+	});
 
 	// the selected sites alone, as a member's session submits them, against the same rules.
 	const SITE_SCHEMAS = [
-		...ORIGIN_SCHEMAS,
-		['the whole form from a member', FORM_INPUT_FORM_MEMBER],
+		['the sites group', FORM_ORIGINS_INPUT],
 		['the sites group from a member', FORM_ORIGINS_MEMBER_INPUT]
 	] as const;
 
@@ -373,5 +316,21 @@ describe('the sites', () => {
 		expect(siteSentence(`${ORIGIN_PROBLEMS.httpsOnly}, ${ORIGIN_PROBLEMS.tooLong}`)).toBe(
 			'Use the address that starts with https://'
 		);
+	});
+});
+
+describe('a new form', () => {
+	const NEW = { program_id: undefined, name: 'Gala', new_id: 'frm_0123456789abcdef' };
+
+	it('takes a name alone, with no program', () => {
+		expect(NEW_FORM_INPUT.parse(NEW)).toEqual({ ...NEW, program_id: null });
+	});
+
+	it('refuses a blank name and an id no page mints', () => {
+		expect(refusals(NEW_FORM_INPUT, { ...NEW, name: '  ' }).name).toEqual([REQUIRED]);
+		// `i`, `l`, `o` and `u` are left out of a form's id.
+		for (const new_id of ['', 'gala', 'frm_0123456789abcdei', 'frm_0123456789abcdef0']) {
+			expect(refusals(NEW_FORM_INPUT, { ...NEW, new_id }).new_id, new_id).toHaveLength(1);
+		}
 	});
 });

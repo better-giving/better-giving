@@ -2,9 +2,14 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MAX_ALLOWED_ORIGINS } from '@better-giving/operator/origins';
+import { getFormProps } from '@conform-to/react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, onTestFinished } from 'vitest';
+import { defineForm } from '$lib/forms/definition';
+import { FORM_ORIGINS_INPUT } from '$lib/forms/input-schema';
+import { originsChanged } from '../page-edit/changed';
+import { useAdminForm } from '../use-admin-form';
 import { FormOriginsFields } from './origins-fields';
 
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
@@ -43,6 +48,7 @@ function group(options: {
 				}
 				sites={options.sites ?? []}
 				ownSite={OWN}
+				footer={null}
 			/>
 		)
 	);
@@ -177,7 +183,7 @@ it('draws the sentence and the box where the sheet spaces them under the heading
 	const here = dirname(fileURLToPath(import.meta.url));
 	const css = readFileSync(join(here, '../../../../../operator/src/styles/adm.css'), 'utf8');
 	const [sentence, box, ...others] = [
-		...css.matchAll(/^\s*(\.adm-fieldset > h2 \+ \.adm-hint[^{,]*?)\s*\{/gm)
+		...css.matchAll(/^\s*(\.adm-fieldset > h3 \+ \.adm-hint[^{,]*?)\s*\{/gm)
 	].map(([, selector = '']) => selector);
 	if (!sentence || !box) throw new Error('adm.css spaces no sentence under a heading');
 	expect(others).toEqual([]);
@@ -371,16 +377,45 @@ it('leaves the list shut when a removed site becomes a suggestion again', async 
 	expect(document.activeElement?.getAttribute('aria-label')).toBe('Remove shop.example.org');
 });
 
-it('sizes its heading as a card’s other headings, through the box it draws round the field', () => {
-	const here = dirname(fileURLToPath(import.meta.url));
-	const css = readFileSync(join(here, '../../../../../operator/src/styles/adm.css'), 'utf8');
-	const [selector] =
-		css
-			.match(/([^{}*/]*)\{[^{}]*font-size: var\(--admin-cardhead-size\)/)?.[1]
-			?.split(',')
-			.filter((one) => one.includes('.adm-fieldset')) ?? [];
-	if (!selector) throw new Error('adm.css sizes no heading over a field in a card');
-	const form = group({ sites });
-	form.className = 'adm-card';
-	expect(form.querySelector(selector.trim())?.textContent).toBe('Sites');
+const SITES_FORM = defineForm({ id: 'sites', schema: FORM_ORIGINS_INPUT });
+
+function SitesForm({ stored }: { stored: string[] }) {
+	const seed = { allowed_origins: stored, new_site: '' };
+	const [form, boxes] = useAdminForm(SITES_FORM, undefined, { defaultValue: seed });
+	return (
+		<form {...getFormProps(form)}>
+			<FormOriginsFields
+				box={{ id: 'origins', name: boxes.allowed_origins.name, selected: stored }}
+				newSite={{ id: 'new-site', name: boxes.new_site.name, initialValue: '' }}
+				sites={sites}
+				ownSite={OWN}
+				footer={originsChanged(seed, form.value) ? 'unsaved' : 'nothing to save'}
+			/>
+		</form>
+	);
+}
+
+// a landed save hands the form the list it stored, and the form is reset onto it.
+it.each([
+	{ holds: 'the first site', before: [], after: [BLOG] },
+	{ holds: 'one site fewer', before: [BLOG, SHOP], after: [SHOP] }
+])('holds nothing unsaved once $holds is saved', async ({ before, after }) => {
+	const root = document.createElement('div');
+	document.body.appendChild(root);
+	const mounted = createRoot(root);
+	onTestFinished(() => {
+		act(() => mounted.unmount());
+		root.remove();
+	});
+	await act(async () => mounted.render(<SitesForm stored={before} />));
+	const form = root.querySelector('form');
+	if (!form) throw new Error('no form');
+	expect(form.textContent).toContain('nothing to save');
+	await type(field(form), 'news.example.org');
+	expect(form.textContent).toContain('unsaved');
+
+	await act(async () => mounted.render(<SitesForm stored={after} />));
+
+	expect(selected(form)).toEqual(after);
+	expect(form.textContent).toContain('nothing to save');
 });

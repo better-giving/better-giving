@@ -150,7 +150,7 @@ describe('the heading over a card’s contents', () => {
 		.map(({ selector }) => selector)
 		.join(', ');
 
-	it('takes the card’s size alone, in a head, in a row, beside a switch and over a field', () => {
+	it('takes the card’s size alone, in a head, in a row and beside a switch', () => {
 		const inside = (
 			<Section card>
 				<h2 id="alone">Name and status</h2>
@@ -168,23 +168,11 @@ describe('the heading over a card’s contents', () => {
 				<div className="adm-switchhead">
 					<h2 id="switched">Donor-advised funds</h2>
 				</div>
-				<div className="ds-field">
-					<div className="adm-fieldset">
-						<h2 id="field">Sites</h2>
-					</div>
-				</div>
 				<h2 id="settings" className="adm-cardtitle">
 					QR code
 				</h2>
 			</Section>
 		);
-		expect(reached(sized, inside)).toEqual([
-			'alone',
-			'head',
-			'row-with-hint',
-			'row',
-			'switched',
-			'field'
-		]);
+		expect(reached(sized, inside)).toEqual(['alone', 'head', 'row-with-hint', 'row', 'switched']);
 	});
 });

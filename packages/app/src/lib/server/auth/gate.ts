@@ -25,8 +25,9 @@ type GateNext = Parameters<MiddlewareFunction<Response>>[1];
  * the gate in front of every screen behind the login, as a route `middleware`.
  *
  * it is mounted on the protected layout — `src/routes/_app.tsx` exports it — and on each screen
- * behind the login drawn outside that layout, the previews (`src/routes/preview.$pageId.tsx`) and
- * the connector's Allow screen (`src/routes/admin.connector.allow.tsx`); never on the root. middleware on the root runs for every
+ * behind the login drawn outside that layout: the previews (`src/routes/preview.$pageId.tsx`), a
+ * donation form's page (`src/routes/admin.forms.$id.tsx`) and the connector's Allow screen
+ * (`src/routes/admin.connector.allow.tsx`); never on the root. middleware on the root runs for every
  * route, the payment processor's callback included, and the signature is computed over that
  * request's body exactly as sent (CLAUDE.md).
  *

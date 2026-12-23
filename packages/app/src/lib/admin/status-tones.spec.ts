@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { DonationStatus } from '$lib/donations/statuses';
-import { DONATION_STATUS_TONES, RECURRING_STATUS_TONES } from './status-tones';
+import { DONATION_STATUS_TONES, formStatusWord, RECURRING_STATUS_TONES } from './status-tones';
 
 // `done` is the accent, and on a gift the accent would read as the money being in. a gift the processor
 // has taken money back out of — refunded in full or in part, or disputed and not yet ruled on — must
@@ -20,6 +20,17 @@ it('draws no gift the processor has taken money back out of on the done rung', (
 it('draws a settled gift and a collecting recurring gift as the neutral pill', () => {
 	expect(DONATION_STATUS_TONES.completed).toBeUndefined();
 	expect(RECURRING_STATUS_TONES.active).toBeUndefined();
+});
+
+it('draws an active form on the done rung and an inactive one untoned', () => {
+	expect(formStatusWord('live', false)).toEqual({ word: 'Active', tone: 'done' });
+	expect(formStatusWord('draft', false)).toEqual({ word: 'Inactive', tone: undefined });
+});
+
+it('says an active form takes no gifts while the deployment cannot take one', () => {
+	expect(formStatusWord('live', true)).toEqual({ word: 'Not taking gifts', tone: 'attention' });
+	expect(formStatusWord('draft', true)).toEqual({ word: 'Inactive', tone: undefined });
+	expect(formStatusWord('archived', true)).toEqual({ word: 'Archived', tone: 'note' });
 });
 
 it('leaves waiting on attention and failed on blocker', () => {

@@ -47,11 +47,11 @@ import { cookiesSecure } from './runtime/cookie-scheme';
 export const SAVED_FLASH = 'admin_saved';
 
 /**
- * the record a create just made, reporting on the list it redirects to.
+ * the record a create just made, reporting on the screen it opens.
  *
- * taken by that list's `loader` — `/admin/forms`, which `/admin/forms/new` redirects to once it
- * has written one. an unlanded create is left alone by every other screen and dies on its own
- * max-age rather than being burnt by one that would not have drawn it.
+ * taken by that screen's `loader` — `/admin/integrations/webhooks/:id`, which the `new` screen
+ * redirects to once it has written one. an unlanded create is left alone by every other screen and
+ * dies on its own max-age rather than being burnt by one that would not have drawn it.
  */
 export const CREATED_FLASH = 'admin_created';
 
@@ -178,6 +178,7 @@ export async function redirectWithFlash(
 	return redirect(destination, {
 		status: 303,
 		headers: {
+			'cache-control': 'no-store',
 			'Set-Cookie': await cookies[name].serialize(value, { secure: cookiesSecure(request) })
 		}
 	});

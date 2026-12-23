@@ -17,9 +17,7 @@ import { handle as newGiftHandle } from '../../routes/_app.admin.donations.new';
 import { handle as donorHandle } from '../../routes/_app.admin.donors.$id';
 import * as donorsModule from '../../routes/_app.admin.donors._index';
 import * as subscribersModule from '../../routes/_app.admin.donors.subscribers._index';
-import { handle as formHandle } from '../../routes/_app.admin.forms.$id';
 import * as formsModule from '../../routes/_app.admin.forms._index';
-import { handle as newFormHandle } from '../../routes/_app.admin.forms.new';
 import * as integrationsModule from '../../routes/_app.admin.integrations._index';
 import { handle as apiHandle } from '../../routes/_app.admin.integrations.api';
 import { handle as destinationHandle } from '../../routes/_app.admin.integrations.webhooks.$id';
@@ -119,38 +117,17 @@ function trail(root: HTMLElement) {
 const headings = (root: HTMLElement) =>
 	[...root.querySelectorAll('h1')].map((h1) => [h1.textContent, h1.className]);
 
-const FORM = {
-	path: '/admin/forms/:id',
-	at: '/admin/forms/1',
-	handle: formHandle,
-	loaderData: { name: 'Spring appeal' },
-	section: '/admin/forms'
+const PROGRAM = {
+	path: '/admin/programs/:id',
+	at: '/admin/programs/1',
+	handle: programHandle,
+	loaderData: { name: 'Clean water' },
+	section: '/admin/programs'
 };
 
 /** each screen under a section, by what it is, with the section its trail starts at and names. */
 const NESTED: readonly (readonly [string, Screen & { section: string }, string])[] = [
-	['a donation form', FORM, 'Donation forms'],
-	[
-		'a new donation form',
-		{
-			path: '/admin/forms/new',
-			at: '/admin/forms/new',
-			handle: newFormHandle,
-			section: '/admin/forms'
-		},
-		'Donation forms'
-	],
-	[
-		'a program',
-		{
-			path: '/admin/programs/:id',
-			at: '/admin/programs/1',
-			handle: programHandle,
-			loaderData: { name: 'Clean water' },
-			section: '/admin/programs'
-		},
-		'Programs'
-	],
+	['a program', PROGRAM, 'Programs'],
 	[
 		'a gift',
 		{
@@ -364,11 +341,11 @@ async function press(root: HTMLElement): Promise<boolean> {
 it('takes the press itself rather than letting the document navigate', async () => {
 	// `dispatchEvent` answers false when a listener called `preventDefault`, which is the router
 	// claiming the press. a plain anchor leaves it alone and the browser reloads the whole surface.
-	expect(await press(await screen(FORM))).toBe(true);
+	expect(await press(await screen(PROGRAM))).toBe(true);
 });
 
 it('arrives at the section the crumb names', async () => {
-	const root = await screen(FORM);
+	const root = await screen(PROGRAM);
 	await press(root);
 
 	expect(root.textContent).toBe('arrived');

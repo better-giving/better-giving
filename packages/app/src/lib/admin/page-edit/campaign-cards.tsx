@@ -18,8 +18,8 @@ import type { Box } from '../use-admin-form';
 import { type AdminActionData, useAdminForm } from '../use-admin-form';
 import { readAmount } from '$lib/forms/amounts';
 import {
+	PROGRAM_CHOICE_NOTE,
 	PROGRAM_MODE_LABELS,
-	PROGRAM_MODE_NOTES,
 	PROGRAM_MODES,
 	type ProgramMode
 } from '$lib/forms/program-modes';
@@ -445,10 +445,11 @@ function AmountHeading({
 
 type ProgramOption = { readonly value: string; readonly label: string };
 
-/** what each mode does, as a campaign says it: the Programs form's notes, said of a campaign. */
+/** what each mode does, as a campaign says it. */
 const CAMPAIGN_MODE_NOTES: Record<ProgramMode, string> = {
-	...PROGRAM_MODE_NOTES,
-	pinned: 'Every gift to this campaign goes to the program you pick.'
+	none: 'Gifts are recorded without a program.',
+	pinned: 'Every gift to this campaign goes to the program you pick.',
+	choice: PROGRAM_CHOICE_NOTE
 };
 
 /** the chosen mode, from a box that carries whatever a body last put in it. */

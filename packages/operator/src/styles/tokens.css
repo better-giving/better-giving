@@ -147,12 +147,9 @@
 
    the same capability word takes different tones on different screens, and that is the rule
    rather than an inconsistency: the tone is chosen by the consequence on the screen it is read
-   on, not by the capability. the blockers a form has are blocker on that form's page, where the
-   sentence is that this form cannot go live, and attention on the new form, where the sentence
-   is that it will be saved as a draft. each screen maps its own — the form block at
-   packages/app/src/lib/admin/forms/readiness.tsx's `BLOCKED`, exhaustive over the screens it is
-   drawn on, so a new one is a type error rather than a band that quietly reads as the wrong
-   tone.
+   on, not by the capability. a deployment with no payment processor is blocker on a form's page
+   (packages/app/src/lib/admin/forms/readiness.tsx), where that form takes no gift, and note on
+   Payments, where it is the next thing to set up.
 
    ---------- the twelve steps, and what each number means ----------
 
