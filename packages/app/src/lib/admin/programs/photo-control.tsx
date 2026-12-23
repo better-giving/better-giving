@@ -1,54 +1,54 @@
 import { useId } from 'react';
-import type { Resized } from '@better-giving/operator/images/resize';
+import {
+	BANNER_HEIGHT_MIN,
+	BANNER_RATIO,
+	BANNER_WIDTH_MAX,
+	BANNER_WIDTH_MIN
+} from '$lib/org/banner';
 import { imageSrc } from '$lib/page/image-src';
-import { ReplacePhotoControl, type ReplacePhotoControlProps } from '../page-edit/replace-photo';
+import { BannerPicker, type BannerPickerProps } from '../settings/banner-picker';
 
-// a program's photo, in the program's own group beside its name: the two a donor sees of a program
-// both on its public page and on the Donation page's chooser, and the public page draws its
-// description too. the placed-photo control
-// (../page-edit/replace-photo.tsx), cropped square as the chooser crops it, with Remove beside the
-// press and no description box — the program's name beside the photo is what it says.
+// a program's photo in the editor's own group: the banner's picker, so what is uploaded is the 4:1
+// band the program's page draws.
 //
-// the photo is part of the program and saved with it: a new one is uploaded as soon as it is
-// resized, and Save program writes it, as a block's photo is kept by Done. so the id stands in a
+// a new one is uploaded as soon as it is cropped, and Save changes writes it. so the id stands in a
 // hidden box named `name` inside the program's form, empty while the program has no photo, and
-// Remove clears it for Save program to write.
+// Remove clears it for Save changes to write.
+//
+// the hint states no file size, because a pick has no limit on one: it is cropped and resized in
+// the browser before it is sent (../settings/crop-image.ts).
 
 export type ProgramPhotoControlProps = {
 	/** the photo's image id as the form holds it now; null for none. */
 	readonly imageId: string | null;
-	/** the hidden box the id is posted in with Save program. */
+	/** the hidden box the id is posted in with Save changes. */
 	readonly name: string;
-	/** a new photo, resized or refused. the route posts `blob` and moves `state`. */
-	readonly onResized: (result: Resized) => void;
-	/** `uploading` while the route posts; `refused` with the words to show at the press. */
-	readonly state?: ReplacePhotoControlProps['state'];
-	readonly onRemove: () => void;
-};
+} & Pick<BannerPickerProps, 'state' | 'onCropped' | 'onRemove'>;
 
 export function ProgramPhotoControl({
 	imageId,
 	name,
-	onResized,
 	state,
+	onCropped,
 	onRemove
 }: ProgramPhotoControlProps) {
 	const hintId = `${useId()}-hint`;
 	return (
 		<fieldset className="adm-fieldset" aria-describedby={hintId}>
 			<legend className="adm-fieldset__legend">
-				Photo<span className="adm-field__optional"> (optional)</span>
+				Banner image of program<span className="adm-field__optional"> (optional)</span>
 			</legend>
 			<p className="adm-hint" id={hintId}>
-				Shown on the program’s page and beside its name in the Donation page’s program chooser,
-				cropped square.
+				Valid types are: JPEG, PNG and WebP. Image should be at least {BANNER_WIDTH_MIN} x{' '}
+				{BANNER_HEIGHT_MIN} pixels.
+				<br />
+				{BANNER_RATIO}:1, {BANNER_WIDTH_MAX} x {BANNER_WIDTH_MAX / BANNER_RATIO} pixels
+				(recommended)
 			</p>
-			<ReplacePhotoControl
-				imageSrc={imageId === null ? undefined : imageSrc(imageId)}
-				describe={false}
-				frame="square"
-				onResized={onResized}
+			<BannerPicker
+				src={imageId === null ? undefined : imageSrc(imageId)}
 				state={state}
+				onCropped={onCropped}
 				onRemove={onRemove}
 			/>
 			<input type="hidden" name={name} value={imageId ?? ''} />

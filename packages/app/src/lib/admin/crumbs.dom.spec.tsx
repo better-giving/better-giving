@@ -27,7 +27,6 @@ import { handle as passwordHandle } from '../../routes/_app.admin.members_.passw
 import * as paymentsModule from '../../routes/_app.admin.payments';
 import { handle as programHandle } from '../../routes/_app.admin.programs.$id';
 import * as programsModule from '../../routes/_app.admin.programs._index';
-import { handle as newProgramHandle } from '../../routes/_app.admin.programs.new';
 import { handle as recurringHandle } from '../../routes/_app.admin.recurring.$id';
 import * as recurringModule from '../../routes/_app.admin.recurring._index';
 import * as mailModule from '../../routes/_app.admin.settings_.mail';
@@ -143,16 +142,6 @@ const NESTED: readonly (readonly [string, Screen & { section: string }, string])
 			at: '/admin/programs/1',
 			handle: programHandle,
 			loaderData: { name: 'Clean water' },
-			section: '/admin/programs'
-		},
-		'Programs'
-	],
-	[
-		'a new program',
-		{
-			path: '/admin/programs/new',
-			at: '/admin/programs/new',
-			handle: newProgramHandle,
 			section: '/admin/programs'
 		},
 		'Programs'

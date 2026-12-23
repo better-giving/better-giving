@@ -171,7 +171,7 @@ async function visit(
 	mayManage: boolean;
 	ownPassword: boolean;
 	members: Row[];
-	sentTo: string | null;
+	landed: 'invited' | 'removed' | null;
 	removing: Row | null;
 }> {
 	const response = await request(
@@ -222,7 +222,7 @@ describe('GET /admin/members — who may invite and remove', () => {
 
 	/**
 	 * and a member sees the list and neither control. the decision is the route's own — a member is
-	 * not offered the invite box and gets no remove column — and it is a screen-side reading of a
+	 * offered no Invite user and gets no remove column — and it is a screen-side reading of a
 	 * refusal the action makes for itself.
 	 */
 	it('is not a member, who still sees the list', async () => {
@@ -374,9 +374,7 @@ describe('POST /admin/members — inviting a colleague', () => {
 		const answer = await post(staffSession, inviteBody('not-an-address'));
 
 		expect(answer.status).toBe(400);
-		expect(await underTheBox(answer)).toEqual([
-			'This is not an email address an invitation could be sent to.'
-		]);
+		expect(await underTheBox(answer)).toEqual(['This isn’t a valid email address.']);
 		expect(await liveInvitations()).toBe(0);
 	});
 
@@ -396,7 +394,7 @@ describe('POST /admin/members — inviting a colleague', () => {
 		expect(await liveInvitations()).toBe(0);
 	});
 
-	/** one address, one spelling — the row, the mail and the press's marker all take the stored one. */
+	/** one address, one spelling — the row and the mail both take the stored one. */
 	it('takes the address as it is stored, whatever case it was typed in', async () => {
 		await post(staffSession, inviteBody('  SAM@Riverbanktrust.ORG  '), { mail: MAIL_UNREACHABLE });
 
@@ -432,6 +430,25 @@ describe('POST /admin/members — removing a colleague', () => {
 
 		expect(answer.status).toBe(303);
 		expect(await liveInvitations()).toBe(0);
+	});
+
+	it('reports the removal on the one read it lands on', async () => {
+		await invitationFor('sam@riverbanktrust.org');
+		const row = (await visit(staffSession)).members[0];
+		if (!row) throw new Error('the fixture listed no invitations');
+
+		const answer = await post(staffSession, removeBody(row.id));
+		const landing = await request(
+			new Request(`${ORIGIN}${SCREEN}`, {
+				headers: { cookie: `${staffSession}; ${asCookieHeader(answer.headers.getSetCookie())}` }
+			}),
+			{ env: deployed() }
+		);
+
+		expect(await landing.json()).toMatchObject({ landed: 'removed', members: [] });
+		// the header that came back with it is what burns it.
+		expect(landing.headers.get('set-cookie')).toMatch(/max-age=0\b/i);
+		expect((await visit(staffSession)).landed).toBeNull();
 	});
 
 	/** a second press of the same button, which is the ordinary way to name a row that has gone. */

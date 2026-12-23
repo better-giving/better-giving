@@ -3259,22 +3259,6 @@
 		box-shadow: 0 0 0 var(--admin-focus-width) var(--admin-focus-ring);
 	}
 
-	/* ---------- page preview -----------------------------------------------------------
-
-	   a saved donor page shown inside an editor's card, as an `iframe` at the card's own width so
-	   the page lays itself out as it would on a phone. it scrolls inside its own box, and the page
-	   it holds takes its own tab stops out (`usePreviewStill` in
-	   packages/app/src/lib/donate/page-view.tsx). the edge and corner are a plane's. */
-	.adm-preview {
-		display: block;
-		inline-size: 100%;
-		/* raw-length-ok: the window's height is a shape — a phone page's head, photo and name in
-		   view at once — and no step of the spacing scale is a viewport. */
-		block-size: 520px;
-		border: var(--admin-rule);
-		border-radius: var(--admin-radius-plane);
-	}
-
 	/* ---------- record card ------------------------------------------------------------ */
 
 	.adm-record {
@@ -3431,6 +3415,30 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--admin-space-4);
+	}
+
+	/* a program on its list: its 40px photo, its name and, once archived, its status, centred on one
+	   line. the basis is what sends the row's presses to a line of their own on a phone. one step
+	   parts everything on the row, and the presses are one width. */
+	.adm-record__row:has(> .adm-record__lead) {
+		gap: var(--admin-space-6);
+	}
+
+	.adm-record__lead + .adm-actions > * {
+		/* raw-length-ok: a floor that holds two short words at one width, which no step is. */
+		min-inline-size: 6rem;
+	}
+
+	.adm-record__lead {
+		display: flex;
+		flex: 1 1 var(--admin-measure-rail);
+		align-items: center;
+		gap: var(--admin-space-6);
+		min-inline-size: 0;
+	}
+
+	.adm-record__lead > .adm-record__title {
+		min-inline-size: 0;
 	}
 
 	.adm-record__row > .adm-record__foot {
@@ -4422,8 +4430,8 @@
 
 	/* ---------- a placed photo -----------------------------------------------------------
 
-	   a photo on the page, in its section's edit sheet, a program's photo: the picture, the press that
-	   replaces it, and what that press last reported. the picture is cropped to the one frame
+	   a photo on the page, in its section's edit sheet, a program's banner: the picture, the press
+	   that replaces it, and what that press last reported. the picture is cropped to the one frame
 	   whatever its shape, and the fill stands there until it has loaded. */
 	.adm-placed {
 		display: grid;
@@ -4438,15 +4446,14 @@
 		border-radius: var(--admin-radius);
 	}
 
-	/* a program's photo, cropped square as the donation page's program chooser crops it; a
-	   campaign's logo the same. */
+	/* the organisation's logo, cropped square. */
 	.adm-placed__art--square {
 		aspect-ratio: 1;
 		max-inline-size: var(--admin-measure-rail);
 	}
 
-	/* a campaign's banner, cropped to the band its page draws it in, and the same band empty: no
-	   taller than the preview's measure, so its width is held to four times that. */
+	/* a campaign's banner or a program's, cropped to the band its page draws it in, and the same band
+	   empty: no taller than the preview's measure, so its width is held to four times that. */
 	.adm-placed__art--banner,
 	.adm-placed__empty {
 		aspect-ratio: 4 / 1;
@@ -4732,6 +4739,24 @@
 	.adm-pledges__ref {
 		font-family: var(--admin-font-mono);
 		font-size: var(--admin-code-size);
+	}
+
+	/* only as wide as the icon button: the registry holds a pinned first column to 11rem at phone
+	   width and shares a wide frame's spare width among every column. */
+	.adm-members .adm-members__remove {
+		inline-size: 0;
+		min-inline-size: 0;
+	}
+
+	/* under the middle breakpoint a long address wraps, so Name stays in view beside it. */
+	.adm-members__email {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: safe center;
+		gap: var(--admin-space-2) var(--admin-space-4);
+		inline-size: calc(var(--ds-spacing) * 36);
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 }
 
@@ -5222,21 +5247,6 @@
 		grid-column: 1 / -1;
 	}
 
-	/* two record cards abreast, and it is not `.adm-pair` in the layer above: that one is two boxes
-	   that are one decision inside a field group, and this is two cards standing beside each other
-	   on a page. one column at the floor and two from the wide breakpoint — stated in that query at
-	   the foot of this layer — where the rail has already become a side rail and the page has the
-	   width for a pair. the larger share goes to the card holding a list of rows and the smaller to
-	   the card holding a figure or two, which is what the tracks there say.
-
-	   the gap is `.adm-stack`'s own step above, so a pair reads as one step of the page's rhythm
-	   rather than as a tighter one. */
-	.adm-cardpair {
-		display: grid;
-		gap: var(--admin-space-6);
-		align-items: start;
-	}
-
 	/* a route outside the shell: signing in and the error pages are one composition.
 
 	   **the inset at the two sides belongs to the children and never to this rule.** a strip spans
@@ -5407,6 +5417,18 @@
 		gap: var(--admin-space-4);
 	}
 
+	/* a program's two presses stand as far apart as the rest of its row. */
+	.adm-record__lead + .adm-actions {
+		gap: var(--admin-space-6);
+	}
+
+	/* a screen's one press posted from the page header, where the slot under 40rem stretches the form
+	   around it: the press stays its own width at the row's end. */
+	.adm-headpress {
+		display: flex;
+		justify-content: flex-end;
+	}
+
 	/* a box on the row with the press that acts on it — one destination and one send, rather than a
 	   save under a column of boxes. the box takes the line's remainder and may shrink past its
 	   content, which is what keeps the pair on one line until the row's own floor wraps them: a box
@@ -5528,21 +5550,15 @@
 			grid-template-columns: minmax(12rem, 20rem) minmax(0, 1fr);
 		}
 
-		/* a row in a card too narrow for that label track keeps the floor's one column at every
-		   width: `.adm-cardpair`'s 3fr card from 64rem leaves its value a few dozen pixels beside
-		   a 20rem label. */
+		/* a row whose value is a paragraph, read under its label at every width. */
 		.adm-setting--stacked {
 			grid-template-columns: minmax(0, 1fr);
 		}
-	}
 
-	@media (min-width: 64rem) {
-		/* the one arrangement on a page that waits for this width rather than the middle one: two
-		   cards abreast are worth having only once the page has the width of a desk. both tracks may
-		   shrink past their content, so a long row inside either card wraps instead of pushing the
-		   pair wider than the page. */
-		.adm-cardpair {
-			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+		.adm-members__email {
+			flex-wrap: nowrap;
+			inline-size: auto;
+			white-space: inherit;
 		}
 	}
 
@@ -5602,5 +5618,10 @@
 		flex: 1;
 		block-size: var(--admin-border-width);
 		background: var(--admin-divider);
+	}
+
+	/* the Members screen's own step between its heading and its list. */
+	.adm-members__screen {
+		gap: var(--admin-space-7);
 	}
 }

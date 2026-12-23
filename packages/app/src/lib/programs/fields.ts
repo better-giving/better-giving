@@ -2,7 +2,7 @@
 // may import from.
 //
 // not under `$lib/server/**`, for the reason `$lib/forms/fields.ts` is not: these names are what
-// the markup writes into `name=` attributes, what `PROGRAM_INPUT_FORM` in ./input-schema.ts names
+// the markup writes into `name=` attributes, what `PROGRAM_EDIT_FORM` in ./input-schema.ts names
 // its keys after so the parser finds them in a submitted body, and what every error is keyed by —
 // and a component may not import from `$lib/server/**`.
 //
@@ -29,15 +29,10 @@ export type ProgramInputField = (typeof PROGRAM_TEXT_FIELDS)[number];
  * keyed by `ProgramInputField` rather than `string`, so a third box is a type error here rather
  * than one rendered from a `?? value` fallback — the same discipline `FORM_FIELD_LABELS` in
  * `$lib/forms/fields.ts` is under.
- *
- * the name is the donor-facing word, and the label says nothing about that: which of the two a
- * donor ever reads is the hint under the description box
- * (`$lib/admin/programs/fields.tsx`), because it is a fact about a donation form on somebody
- * else's site and no label can carry it.
  */
 export const PROGRAM_FIELD_LABELS: Record<ProgramInputField, string> = {
-	name: 'Name',
-	description: 'Description'
+	name: 'Title of program',
+	description: 'Description of program'
 };
 
 /**

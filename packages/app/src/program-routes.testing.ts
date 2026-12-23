@@ -7,10 +7,10 @@ import { specRateLimiters } from '$lib/server/runtime/rate-limiter.testing';
 /** the deploy-time values a request reads, with none set and the spec limiters. */
 const env = readEnv({}, specRateLimiters());
 
-// what the three program route specs share, and nothing else: a real staff session, and the two
-// writes that put a cause in the table past the queries under test.
+// what the program route specs share, and nothing else: a real staff session, and the write that puts
+// a cause in the table past the queries under test.
 //
-// a module of its own rather than a helper inside one of the specs, because three files need it —
+// a module of its own rather than a helper inside one of the specs, because several files need it —
 // the same shape ./route-request.testing.ts is under, and it sits here for the same reason that one
 // does: **every file directly under ./routes/ is an address to `flatRoutes`**, which passes over
 // `*.spec.*` and nothing else (./routes.ts). a helper put beside the routes it serves would be
@@ -30,26 +30,27 @@ export function signIn(db: Db): Promise<string> {
 /**
  * a cause, written past drizzle so a fixture is not also exercising the queries under test.
  *
- * the timestamps are literals and none is an argument: the list orders by name rather than by age,
- * so a fixture that could vary them would be varying nothing any assertion reads. `archived` is the
- * one thing that moves, and it writes both halves of the retirement — `status` and `archived_at` —
- * because a row holding one without the other is a state no write in this app produces.
+ * `createdAt` is what the list orders by. `archived` writes both halves of the retirement —
+ * `status` and `archived_at` — because a row holding one without the other is a state no write in
+ * this app produces.
  */
 export async function insertProgram(options: {
 	id: string;
 	name: string;
 	description?: string | null;
 	archived?: boolean;
+	createdAt?: number;
 }): Promise<string> {
-	const { id, name, description = null, archived = false } = options;
+	const { id, name, description = null, archived = false, createdAt = 0 } = options;
 	await run(
 		stmt(
 			`insert into program (id, name, description, status, created_at, updated_at, archived_at)
-		 values (?, ?, ?, ?, 0, 0, ?)`,
+		 values (?, ?, ?, ?, ?, 0, ?)`,
 			id,
 			name,
 			description,
 			archived ? 'archived' : 'active',
+			createdAt,
 			archived ? 0 : null
 		)
 	);

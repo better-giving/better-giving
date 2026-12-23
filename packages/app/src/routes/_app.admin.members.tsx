@@ -2,26 +2,33 @@ import { invitation } from '@better-giving/emails';
 import { renderEmail } from '@better-giving/emails/render';
 import { Modal } from '@better-giving/operator/behaviour/Dialog';
 import { Button } from '@better-giving/operator/components/controls/Button';
-import { SaveButton } from '@better-giving/operator/components/controls/SaveButton';
-import { DataTable } from '@better-giving/operator/components/data/DataTable';
-import { Field } from '@better-giving/operator/components/forms/Field';
-import { Column, Section } from '@better-giving/operator/components/shell/Layout';
+import { useTableFrame } from '@better-giving/operator/components/data/DataTable';
+import { Field, FieldMessage } from '@better-giving/operator/components/forms/Field';
+import { Stack } from '@better-giving/operator/components/shell/Layout';
+import { Banner } from '@better-giving/operator/components/status/Banner';
+import { Mark } from '@better-giving/operator/components/status/Mark';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
-import { useSaveState } from '@better-giving/operator/save-state.react';
 import { getFormProps } from '@conform-to/react';
-import { type FormEvent, type ReactNode, useState } from 'react';
+import {
+	type FormEvent,
+	type MouseEvent,
+	useCallback,
+	useEffect,
+	useId,
+	useRef,
+	useState
+} from 'react';
 import {
 	data,
 	Form,
 	Link,
-	redirect,
 	type ShouldRevalidateFunctionArgs,
 	useNavigate,
 	useNavigation
 } from 'react-router';
 import { z } from 'zod';
-import { buttonState } from '$lib/admin/save-button-state';
 import { ScreenHeading } from '$lib/admin/crumbs';
+import { savedSection } from '$lib/admin/saved-section';
 import { APP_NAME, screenTitle } from '$lib/admin/screen-title';
 import {
 	type AdminActionData,
@@ -41,60 +48,31 @@ import { usePressOnce } from '$lib/supporter/area/use-press-once';
 import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.members';
 
-// who can sign in to this deployment besides the deployer, and the two presses that change it.
+// who can sign in to this deployment besides the deployer, and the two presses that change it. the
+// reads and the writes are $lib/server/auth/invitations.ts and members.ts; this file turns a
+// request into one of them and a refusal into a sentence.
 //
-// the reads and the writes are `$lib/server/auth/invitations.ts` and `.../members.ts`; the only
-// job here is turning a request into one of them and a refusal into a sentence. **nothing about
-// how a colleague becomes a member is decided in this file** — one live token per address, what a
-// dead link is told, why an address that already signs in is refused — and the mail's own wording is
-// `packages/emails/src/templates/invitation.tsx`'s. what this route owns is the address in the
-// link, because the host a deployment answers on is a fact about the request rather than about
-// the invitation.
-//
-// **who may invite and remove is the deployer's session and no other, and that is a decision
-// rather than a law.** it is one predicate — `context.get(staff).id === STAFF_USER_ID` — read
-// twice, once by the loader so a member is offered neither control and once by the action so a
-// hand-written POST is refused. `inviteMember` records who invited and reads it for nothing
-// (`invitations.ts` says so), so widening this to every member is deleting the predicate rather
-// than growing a role.
-//
-// **there is no self-removal rule and none is needed.** the deployer's row is not on the list at
-// all and `removeMember` refuses it by id besides, and no member can reach the press — so the row
-// a person could aim at themselves does not exist on either side of the decision above.
-//
-// this screen reports at the control the operator pressed, never in a band at the head: Send
-// invitation is a `SaveButton` and draws its own confirmation, and a refused invitation is the
-// sentence under the box. the confirmation survives its own redirect as a flash carrying the
-// address ($lib/server/flash.ts), which the loader matches against the rows it has already read —
-// the same shape ./_app.admin.forms._index.tsx uses for the form a create just made.
+// **who may invite and remove is the deployer's session and no other.** it is one predicate —
+// `context.get(staff).id === STAFF_USER_ID` — read by the loader so a member is offered neither
+// control, and by the action so a hand-written POST is refused. the deployer's own row is not on
+// the list.
 
-/** the screen's name, in its heading and in the document title. */
-const SCREEN_TITLE = 'Members';
+const SCREEN_TITLE = 'Manage members';
 
-/**
- * what joining signs a colleague up to: every operational email goes to all of them, through
- * `mailOperator` ($lib/server/email/alert.ts).
- */
+/** every operational email goes to every member, through `mailOperator` ($lib/server/email/alert.ts). */
 const MEMBERS_EMAIL_NOTE =
 	'Every member who has joined gets emails about gifts, refunds and anything that goes wrong.';
 
-/** the address this screen answers on, and the one a write redirects back to. */
 const SCREEN = '/admin/members';
 
-/** the table's scrolling frame, which takes focus when a removal leaves no row to land on. */
-const MEMBERS_FRAME_ID = 'members-frame';
+const INVITE_ID = 'members-invite-user';
 
-/**
- * the element id a row's Remove is drawn with, which is where focus lands when a neighbouring row
- * is removed, and when the card asking about this same row is cancelled or dismissed with no
- * opener to go back to.
- */
 const removeId = (memberId: string) => `remove-${memberId}`;
 
 /**
- * where focus goes when the row at `at` in `ids` has taken its Remove with it: the row's own
- * Remove while it stands, else the nearest row that still stands, walking out a step at a time with
- * the row after ahead of the row before, else the table's frame.
+ * where focus goes when the row at `at` in `ids` has taken its Remove with it: the row's own Remove
+ * while it stands, else the nearest standing row walking outward (after before before), else Invite
+ * user.
  */
 function nearestStanding(ids: readonly string[], at: number): HTMLElement | null {
 	const nearness = (i: number) => (i > at ? 2 * (i - at) - 1 : 2 * (at - i));
@@ -103,46 +81,19 @@ function nearestStanding(ids: readonly string[], at: number): HTMLElement | null
 		.sort((a, b) => a.rank - b.rank)
 		.map(({ id }) => document.getElementById(removeId(id)))
 		.find((el) => el !== null);
-	return standing ?? document.getElementById(MEMBERS_FRAME_ID);
+	return standing ?? document.getElementById(INVITE_ID);
 }
 
-/**
- * where a member changes their own password.
- *
- * under this screen's address so `currentDestination` keeps the Members cell marked
- * ($lib/admin/destinations.ts), and out of its layout nesting: `members_` in the file name is what
- * writes it out, because this file draws no `Outlet`.
- */
 const PASSWORD_SCREEN = `${SCREEN}/password`;
 
-/** what an empty box and a box the request did not carry are both told. */
 const MISSING = 'required';
 
-/** the longest address there is (RFC 5321), so a body cannot buy an unbounded lookup. */
 const MAX_EMAIL_LENGTH = 254;
 
-/**
- * the two forms this screen carries, as the literals a body names itself with.
- *
- * one `action` and two submissions, told apart by the box `whichForm` writes into each `<form>` —
- * the mechanism is the seam's and `$lib/server/conform.ts`'s header is where it is argued.
- */
 const INVITE_FORM_ID = 'members-invite';
 const REMOVE_FORM_ID = 'members-remove';
 const SCREEN_FORMS = [INVITE_FORM_ID, REMOVE_FORM_ID] as const;
 
-/**
- * the invite, which states one box.
- *
- * the address is lower-cased and trimmed here as well as by `inviteMember`, and the second reading
- * is not a copy of the first: what this one produces is the value the mail is addressed to and the
- * marker the confirmation is matched by, and both have to be the spelling the row was written
- * under.
- *
- * whether the value is an address at all is `inviteMember`'s answer and not a rule here, so that
- * one module decides what this deployment can create an account for; what it answers with lands
- * under this box.
- */
 const INVITE_FORM = defineForm({
 	id: INVITE_FORM_ID,
 	schema: z.object({
@@ -155,16 +106,6 @@ const INVITE_FORM = defineForm({
 	})
 });
 
-/**
- * the removal, which states the row it acts on.
- *
- * the id is a box rather than a path segment because this screen is the list and the confirmation
- * alike — the question is `?confirm=<id>` on this same address, so a form posting to a path of its
- * own would be a second address for a screen that has one.
- *
- * it is not a capability: `removeMember` refuses the deployer's id by name and every other id is a
- * row this list would have shown.
- */
 const REMOVE_FORM = defineForm({
 	id: REMOVE_FORM_ID,
 	schema: z.object({
@@ -175,58 +116,37 @@ const REMOVE_FORM = defineForm({
 	})
 });
 
-/**
- * what an invitation that could not be minted says, under the box the address was typed in.
- *
- * `member` is the one an operator reaches by trying to help: a colleague who cannot get in at an
- * address that already signs in here has nothing to be invited to, and what they need is a reset
- * link, which they ask for themselves from the sign-in page (src/routes/forgot.tsx). there is
- * nothing to press on this screen for it.
- */
 const INVITE_REFUSALS = {
 	member: 'This address can already sign in here.',
-	invalid_email: 'This is not an email address an invitation could be sent to.'
+	invalid_email: 'This isn’t a valid email address.'
 } as const;
 
-/**
- * the status each answers with. `member` is a 409 so the list is read again: the address may have
- * accepted its invitation since the page was drawn, and its row still says invited.
- */
+/** `member` is a 409 so the list is read again: its row may still say pending. */
 const INVITE_REFUSAL_STATUS = {
 	member: 409,
 	invalid_email: 400
 } as const satisfies Record<keyof typeof INVITE_REFUSALS, RejectionStatus>;
 
-/**
- * what a mail that did not go says, in the same place.
- *
- * the invitation row is written before the send and stays written when the send fails, which is
- * the right way round: the operator can press again on the same address — the second invitation
- * supersedes the first — or take the pending row off the list. the sentence points at Settings →
- * Mail because that is where the send test is.
- */
 const SEND_FAILED =
 	'The invitation could not be sent. In Settings, go to Mail and press Send test email, then ' +
 	'send the invitation again.';
 
-/**
- * what a POST from a member's session is answered with.
- *
- * this screen draws neither control for a member, so a body that arrives is one this app's
- * markup could not have sent and no box on the screen is what went wrong. it comes back as a
- * form-level refusal all the same, because every rejection in /admin does — a hand-built failure
- * response from a module that holds a form is what `packages/app/form-rules.spec.ts` refuses, and
- * the reason it refuses one is that the status and the form's own state have to agree. the sentence
- * names the rule, since no box on the screen can.
- */
 const NOT_THE_DEPLOYER =
 	'Only the deployer’s session may invite or remove members on this deployment. Sign in with ' +
-	'`ADMIN_PASSWORD` at /login.';
+	'ADMIN_PASSWORD at /login.';
 
-/** what a body aimed at the deployer's own row is answered with, for the same reason. */
 const STAFF_KEPT =
 	'The deployer is the deployment rather than a member and cannot be removed. The sign-in ' +
-	'password is `ADMIN_PASSWORD` in `.env`.';
+	'password is ADMIN_PASSWORD in .env.';
+
+/** which write a landing reports, carried in the saved flash. */
+const LANDINGS = ['invited', 'removed'] as const;
+type Landing = (typeof LANDINGS)[number];
+
+const LANDED_WORDS: Record<Landing, string> = {
+	invited: 'Member invited',
+	removed: 'Member removed'
+};
 
 export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];
@@ -234,33 +154,16 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 
 export async function loader({ context, request, url }: Route.LoaderArgs) {
 	const db = context.get(database);
-
-	// one predicate, read here and again at the action. the screen not drawing a control is not
-	// what withholds the press — the action is — and this is the half that keeps a member from
-	// being offered something they would then be refused.
 	const viewer = context.get(staff).id;
 	const mayManage = viewer === STAFF_USER_ID;
-	const ownPassword = !mayManage && (await hasPasswordCredential(db, viewer));
+	const [members, flash, ownPassword] = await Promise.all([
+		listMembers(db, new Date()),
+		takeFlash(request, SAVED_FLASH),
+		mayManage ? false : hasPasswordCredential(db, viewer)
+	]);
+	const init = flash === null ? {} : { headers: { 'Set-Cookie': flash.clear } };
 
-	const members = await listMembers(db, new Date());
-
-	// the invitation that just went, taken: read and cleared on this one response, so a reload
-	// reports nothing ($lib/server/flash.ts owns that).
-	//
-	// taken after the read above and matched against it, which is what makes a marker no row
-	// answers to report nothing — the same lookup ./_app.admin.forms._index.tsx does with the id of
-	// a form a create just made.
-	const landed = await takeFlash(request, SAVED_FLASH);
-	const sentTo = members.find((row) => row.email === landed?.marker)?.email ?? null;
-
-	// whether the operator has asked to remove somebody and is being asked again.
-	//
-	// the state lives in the URL because that is where a confirmation an operator can share, reload
-	// and back out of lives, and because nothing on this screen has to hold it between two
-	// requests — the same shape ./_app.admin.forms.$id.tsx's archive takes.
-	//
-	// never offered to a member, whatever the address says: the action would refuse the press, so a
-	// card asking about it is a question with one wrong answer.
+	// never offered to a member, whatever the address says: the action would refuse the press.
 	const asked = mayManage ? url.searchParams.get('confirm') : null;
 
 	return data(
@@ -268,35 +171,27 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 			mayManage,
 			ownPassword,
 			members,
-			sentTo,
+			landed: savedSection(flash?.marker ?? null, LANDINGS),
 			removing: members.find((row) => row.id === asked) ?? null
 		},
-		// the header that burns the marker rides on the response that publishes it, so a reload
-		// reports nothing. a `Set-Cookie` from a loader is sent without this route exporting
-		// `headers` — react router preserves that one header on its own.
-		landed === null ? {} : { headers: { 'Set-Cookie': landed.clear } }
+		init
 	);
 }
 
 /**
  * both writes this screen performs.
  *
- * **the request body is read exactly once, here, by the action that owns it** — `parseForm` reads
- * what it returns and nothing above this route may.
+ * **the request body is read exactly once**, here. the two arms are declared inside the action
+ * because a module-scope helper reaching `$lib/server/**` would ship to the browser, which
+ * ../routes.spec.ts holds.
  */
 export async function action(args: Route.ActionArgs) {
 	const body = await args.request.formData();
-
-	// which of this screen's two forms the body came from, read before anything else: what a
-	// refusal is answered under is the form it was submitted from, the gate below included.
 	const submitted = submittedForm(body, SCREEN_FORMS);
+	const viewer = args.context.get(staff).id;
 
-	// the one gate over both arms. see this module's header for why it is the deployer's session
-	// rather than a role. `unread` because nothing has been parsed against the schema yet and there
-	// is nothing in the body that is wrong — the refusal is about who pressed.
-	if (args.context.get(staff).id !== STAFF_USER_ID) {
-		// the two calls rather than one over a chosen form: `unread` is generic in the schema, and a
-		// form picked by a ternary reaches it as a union no call can be resolved against.
+	if (viewer !== STAFF_USER_ID) {
+		// two calls rather than one over a chosen form: `unread` is generic in the schema.
 		return submitted === INVITE_FORM_ID
 			? invalid(403, unread(INVITE_FORM, NOT_THE_DEPLOYER))
 			: invalid(403, unread(REMOVE_FORM, NOT_THE_DEPLOYER));
@@ -309,26 +204,8 @@ export async function action(args: Route.ActionArgs) {
 			return remove(args, body);
 	}
 
-	// the two arms are declared inside the action rather than beside it, and it is not a style
-	// choice: react router strips a route's `action` from the bundle it ships and strips nothing
-	// else, so a module-scope helper reaching `$lib/server/**` puts the database driver and this
-	// deployment's secrets into the browser — with the export that used it dropped and the helper
-	// still there.
-	// ../routes.spec.ts is what holds that, over the module graph rather than over a rule.
-
-	/**
-	 * mint an invitation and mail the link.
-	 *
-	 * **the row is written before the message goes, and stays written when it does not.** the other
-	 * order is a colleague holding a link this deployment has no record of. what a failed send
-	 * leaves is a pending row the operator can remove or invite over — inviting the same address
-	 * again revokes the first token in the same `batch()` that writes the second
-	 * (`$lib/server/auth/invitations.ts`), so pressing again is the whole of the repair.
-	 *
-	 * the link is composed here and nowhere else. the invitations module returns the token and
-	 * never an address — it reads no url, no origin and no header — and the template is handed the
-	 * finished string, so the host this deployment answers on is known in exactly one place.
-	 */
+	// the row is written before the message goes, and stays written when it does not: inviting the
+	// same address again replaces the first link, so pressing again is the whole repair.
 	async function invite({ context, request, url }: Route.ActionArgs, body: FormData) {
 		const submission = parseForm(body, INVITE_FORM);
 		if (!submission.ok) return invalid(400, submission.reject());
@@ -337,11 +214,7 @@ export async function action(args: Route.ActionArgs) {
 		const { env } = context.get(platform);
 		const email = submission.value.email;
 
-		const minted = await inviteMember(db, {
-			email,
-			now: new Date(),
-			invitedBy: context.get(staff).id
-		});
+		const minted = await inviteMember(db, { email, now: new Date(), invitedBy: viewer });
 		if (!minted.ok) {
 			return invalid(
 				INVITE_REFUSAL_STATUS[minted.reason],
@@ -349,11 +222,8 @@ export async function action(args: Route.ActionArgs) {
 			);
 		}
 
-		// the registered name, for a subject line a recipient recognises. a read that did not land
-		// costs the name and not the invitation: this route falls back to what every screen falls
-		// back to, and a colleague still gets their link.
+		// a read that did not land costs the name in the mail and not the invitation.
 		const state = await readSetupState(db, env);
-
 		const sent = await createEmailProvider(env).send({
 			to: email,
 			...(await renderEmail(
@@ -366,26 +236,14 @@ export async function action(args: Route.ActionArgs) {
 		});
 
 		if (!sent.ok) {
-			// the detail names the value to fix and is written for an operator holding a log line;
-			// what the screen gets is the pointer at Settings' test send, because this box is not where
-			// an SMTP credential is repaired.
 			console.error('an invitation could not be sent:', sent.reason, sent.detail);
 			return invalid(500, submission.reject({ fieldErrors: { email: [SEND_FAILED] } }));
 		}
 
-		// POST-redirect-GET, so a reload does not mint a second invitation over the first. the
-		// address is the marker, and the loader turns it back into the press's confirmation by
-		// finding the row it now names.
-		return redirectWithFlash(request, SAVED_FLASH, SCREEN, email);
+		return redirectWithFlash(request, SAVED_FLASH, SCREEN, 'invited' satisfies Landing);
 	}
 
-	/**
-	 * take a colleague off the list, whether they had accepted or not.
-	 *
-	 * one id and two tables, which is `removeMember`'s to sort out — the body names an id only, and
-	 * the card the operator answered says which kind the row is.
-	 */
-	async function remove({ context }: Route.ActionArgs, body: FormData) {
+	async function remove({ context, request }: Route.ActionArgs, body: FormData) {
 		const submission = parseForm(body, REMOVE_FORM);
 		if (!submission.ok) return invalid(400, submission.reject());
 
@@ -393,29 +251,20 @@ export async function action(args: Route.ActionArgs) {
 			id: submission.value.member_id,
 			now: new Date()
 		});
-
-		// the deployer's own id, which no control on this screen can name: the list leaves that row
-		// out, so a body carrying it is hand-written and gets the same kind of answer a body naming
-		// no form gets.
+		// a row already gone lands with the rest: it is what the press asked for.
 		if (!removal.ok && removal.reason === 'staff') {
 			return invalid(400, submission.reject({ formErrors: [STAFF_KEPT] }));
 		}
 
-		// `unknown` lands here with the rest, and that is the answer rather than a gap: a second
-		// press of the same button is the ordinary way to reach it, and the row is gone either way.
-		// the redirect drops `?confirm=` with it, so the card closes on the list it changed.
-		return redirect(SCREEN, 303);
+		return redirectWithFlash(request, SAVED_FLASH, SCREEN, 'removed' satisfies Landing);
 	}
 }
 
-/** the answers after which the list on screen is no longer the one stored. */
 const LIST_MOVED = new Set([409, 500]);
 
 /**
- * the list is read again after an answer that leaves it stale, which react router skips for any
- * status of 400 or more by default. a 409 is an invitation to an address that can sign in by now,
- * whose row has to stop saying invited. a 500 is an invitation whose mail did not go, after a
- * pending row was written that the list has to show.
+ * re-reads the list after statuses where the stored list may have moved: a conflict, or a failed
+ * mail leaving a pending row.
  */
 export function shouldRevalidate({
 	actionStatus,
@@ -426,67 +275,128 @@ export function shouldRevalidate({
 		: defaultShouldRevalidate;
 }
 
+type MembersData = Route.ComponentProps['loaderData'];
+type MemberRow = MembersData['members'][number];
+
+/** what the list is named: its count, and the screen's own name when it is empty. */
+const listName = (count: number) =>
+	count > 0 ? `${count} ${count === 1 ? 'member' : 'members'}.` : SCREEN_TITLE;
+
 export default function Members({ loaderData, actionData }: Route.ComponentProps) {
-	const mayManage = loaderData.mayManage;
+	const { mayManage, ownPassword, members, landed, removing } = loaderData;
+	const [adding, setAdding] = useState(false);
+	const [told, setTold] = useState<MembersData | null>(null);
+	const closeInvite = useCallback(() => setAdding(false), []);
+	const { frame, wide } = useTableFrame();
+
+	function openInvite() {
+		setTold(loaderData);
+		setAdding(true);
+	}
+
+	// emptied while the invite dialog is up, so a second landing of the same words is announced.
+	// opening the dialog marks this read as told, so Cancel does not bring the words back.
+	const said =
+		landed !== null && !adding && told !== loaderData && !actionData ? LANDED_WORDS[landed] : '';
+
+	const removeRefusal = resultFor(REMOVE_FORM, actionData)?.error?.['']?.[0];
+
 	return (
-		// nothing wraps the plane: a plain element between the column and it is one the column can
-		// never make narrower than the whole table, so the page scrolls sideways instead of the
-		// plane and the pinned column goes with it.
-		<Column wide>
-			<ScreenHeading title={SCREEN_TITLE} />
-			<p className="adm-hint">{MEMBERS_EMAIL_NOTE}</p>
-			{mayManage ? (
-				<InviteSection sentTo={loaderData.sentTo} actionData={actionData} />
-			) : loaderData.ownPassword ? (
-				// a member who holds a password is offered one control on this screen and it is
-				// about themselves, in the place the deployer is offered the invite. Google-only
-				// members have no password credential and get nothing in this slot; the deployer is
-				// offered neither because their password lives in `.env`
-				// (./_app.admin.members_.password.tsx).
-				<Section>
-					<div className="adm-actions">
-						<Button as={Link} to={PASSWORD_SCREEN}>
-							Change your password
+		<div className="adm-column adm-column--wide adm-stack adm-members__screen">
+			<ScreenHeading
+				title={SCREEN_TITLE}
+				primary={
+					mayManage ? (
+						<Button
+							variant="primary"
+							mark="plus"
+							id={INVITE_ID}
+							aria-haspopup="dialog"
+							onClick={openInvite}
+						>
+							Invite user
 						</Button>
-					</div>
-				</Section>
+					) : undefined
+				}
+				secondary={
+					ownPassword
+						? [{ label: 'Change your password', href: PASSWORD_SCREEN, internal: true }]
+						: []
+				}
+			/>
+			{/* there before it speaks: a region that arrives holding its words is not announced. */}
+			<p role="status" className="adm-vh">
+				{said}
+			</p>
+			{said === '' ? null : (
+				<div aria-hidden="true">
+					<Banner tone="done">{said}</Banner>
+				</div>
+			)}
+			<Stack tight>
+				<p className="adm-hint">{MEMBERS_EMAIL_NOTE}</p>
+				<section
+					ref={frame}
+					className="adm-tableframe ds-table-scroll"
+					aria-label={listName(members.length)}
+					tabIndex={wide ? 0 : undefined}
+				>
+					<table className="ds-table adm-members" aria-label={listName(members.length)}>
+						<thead>
+							<tr>
+								{mayManage ? (
+									<th scope="col" className="adm-members__remove">
+										<span className="adm-vh">Remove</span>
+									</th>
+								) : null}
+								<th scope="col">Email</th>
+								<th scope="col">Name</th>
+							</tr>
+						</thead>
+
+						<tbody>
+							{members.map((row) => (
+								<MemberRowView key={row.id} row={row} mayManage={mayManage} />
+							))}
+							{members.length === 0 ? (
+								<tr>
+									<td colSpan={mayManage ? 3 : 2}>
+										<p className="adm-table__note">
+											<Mark name="info" />
+											No members yet
+										</p>
+									</td>
+								</tr>
+							) : null}
+						</tbody>
+					</table>
+				</section>
+			</Stack>
+			{adding ? <InviteCard actionData={actionData} onClose={closeInvite} /> : null}
+			{removing ? (
+				<RemoveCard
+					row={removing}
+					members={members}
+					refusal={removeRefusal}
+					actionData={actionData}
+				/>
 			) : null}
-			<MemberPlane members={loaderData.members} mayManage={mayManage} />
-			{loaderData.removing ? (
-				<RemoveCard row={loaderData.removing} members={loaderData.members} />
-			) : null}
-		</Column>
+		</div>
 	);
 }
 
-/**
- * whether the invitation is still out, and the submit handler that posts it once per press and marks
- * the send begun.
- *
- * this form's own submission and not any submission on the screen: the removal posts from the card
- * and would otherwise mark the press busy while it ran. a refusal in `LIST_MOVED` is handed over in
- * the same update that starts the list's re-read, with the press's body still attached, so the send
- * is answered from the moment a rejection of this form that was not on the page at the press
- * stands. a landing redirects and brings no rejection — the one standing from an earlier press stays
- * until the page redraws — so it is out until then.
- */
-function useInviteSending(actionData: AdminActionData) {
+/** a dialog's post, sent once however often its submit is pressed. */
+function useSending(form: { readonly id: string }, actionData: AdminActionData) {
 	const navigation = useNavigation();
 	const [atPress, setAtPress] = useState<{ readonly answer: AdminActionData } | null>(null);
-	const posting = navigation.formData?.get(WHICH_FORM) === INVITE_FORM.id;
+	const posting = navigation.formData?.get(WHICH_FORM) === form.id;
 	const answered =
-		atPress !== null &&
-		actionData !== atPress.answer &&
-		resultFor(INVITE_FORM, actionData) !== undefined;
+		atPress !== null && actionData !== atPress.answer && resultFor(form, actionData) !== undefined;
 	const sending = posting && !answered;
 	const press = usePressOnce(sending, actionData);
 	return {
 		sending,
-		/**
-		 * a form's props, posting once per press: `sending` arrives a render late, so a second
-		 * submit in the same tick is refused by the claim `usePressOnce` holds until the answer.
-		 */
-		postingOnce<P extends { readonly onSubmit: (event: FormEvent<HTMLFormElement>) => void }>(
+		postingOnce<P extends { readonly onSubmit?: (event: FormEvent<HTMLFormElement>) => void }>(
 			props: P
 		): P {
 			return {
@@ -497,8 +407,7 @@ function useInviteSending(actionData: AdminActionData) {
 						return;
 					}
 					setAtPress({ answer: actionData });
-					props.onSubmit(event);
-					// an address the form refused before posting hands the claim back.
+					props.onSubmit?.(event);
 					if (event.defaultPrevented) press.release();
 				}
 			};
@@ -506,187 +415,138 @@ function useInviteSending(actionData: AdminActionData) {
 	};
 }
 
-/**
- * the invite: one box and one press on the box's own row, with the outcome reported at that press.
- *
- * `beside` is what puts the pair on one row — `Field` wraps the two in `.adm-actions`, which is
- * what makes the box take the line's remainder and the pair wrap at the 375px floor rather than
- * shrink.
- *
- * the press is a `SaveButton`, so what a sent invitation looks like is the tick on the button that
- * sent it and it clears itself; the rules it draws by are
- * `packages/operator/src/save-state.ts`'s. the box is seeded empty every time this screen is
- * served, so `{ email: '' }` is the seed `changed` is measured against and the press rests closed
- * until something is typed. the address is not in the confirmation: the row the invitation made is
- * on the list below, marked Invited.
- */
-function InviteSection({
-	sentTo,
-	actionData
-}: {
-	readonly sentTo: string | null;
-	readonly actionData: AdminActionData;
-}) {
-	const [form, fields] = useAdminForm(INVITE_FORM, actionData);
-	const { sending, postingOnce } = useInviteSending(actionData);
-
-	// `!actionData` for the reason ./_app.admin.forms.$id.tsx gives: a refused write is answered
-	// with a rejection rather than a redirect, so the marker the last landing published is still on
-	// the page — and a tick over a request that was just refused is two answers to one press.
-	const inviteSave = useSaveState({
-		landed: sentTo !== null && !actionData,
-		// conform's own reading against the seed this form was mounted on, which is no seed at all:
-		// the box arrives empty, so anything in it is something to send (`useAdminForm` in
-		// $lib/admin/use-admin-form.ts).
-		changed: form.dirty,
-		pending: sending
-	});
-
-	return (
-		<Section>
-			<h2>Invite someone</h2>
-			{/* no `action` attribute, so this posts to the address the operator is standing on and
-			    leaves `?confirm=` alone. */}
-			<Form method="post" {...postingOnce(getFormProps(form))}>
-				<input {...whichForm(INVITE_FORM.id)} />
-				<Field
-					{...boxProps(fields.email)}
-					label="Email address"
-					type="email"
-					autoComplete="off"
-					required
-					placeholder="name@example.org"
-					beside={
-						<SaveButton
-							label="Send invitation"
-							doneLabel="Invitation sent"
-							elsewhere="It is on the list below, marked Invited."
-							state={buttonState(inviteSave)}
-						/>
-					}
-				/>
-			</Form>
-		</Section>
-	);
-}
-
-/** give the first column a place to wrap without adding spaces to a copied address. */
-function breakableEmail(email: string) {
-	const parts: ReactNode[] = [];
-	let start = 0;
-	for (const { index } of email.matchAll(/[@.]/g)) {
-		parts.push(email.slice(start, index + 1), <wbr key={index} />);
-		start = index + 1;
-	}
-	parts.push(email.slice(start));
-	return parts;
-}
-
-/**
- * the first column is the row's own header, and the plane pins it to the leading edge while it
- * leaves room for the other columns (`DataTable`): a member's address is what the other cells are
- * about, and it is the one thing they have before they have accepted.
- */
-const COLUMNS = [
-	{ key: 'email', label: 'Email' },
-	{ key: 'name', label: 'Name' },
-	// `neverDash`: an accepted member is in no state worth a word, and an em dash beside a colleague
-	// who is still waiting reads as a value that failed to load rather than as one that is absent.
-	{ key: 'status', label: 'Status', neverDash: true },
-	{ key: 'remove', label: 'Remove', actions: true }
-];
-
-/** what the list is named: its count, and the screen's own noun when it is empty. */
-const listName = (count: number) =>
-	count > 0 ? `${count} ${count === 1 ? 'member' : 'members'}.` : SCREEN_TITLE;
-
-function MemberPlane({
-	members,
+function MemberRowView({
+	row,
 	mayManage
 }: {
-	readonly members: Route.ComponentProps['loaderData']['members'];
+	readonly row: MemberRow;
 	readonly mayManage: boolean;
 }) {
-	const columns = mayManage ? COLUMNS : COLUMNS.filter((column) => column.key !== 'remove');
+	const at = row.email.lastIndexOf('@');
 
 	return (
-		<DataTable
-			// a removal is the only press that sends focus to the frame, so only a deployer's is named.
-			frameId={mayManage ? MEMBERS_FRAME_ID : undefined}
-			// `DataTable` draws no caption for an empty list and names the plane from the same string
-			// instead, so a table with nothing in it is still announced as one.
-			caption={listName(members.length)}
-			columns={columns}
-			rows={members.map((member) => ({
-				// the row's own id, which is what keys it and what the remove link names. it is a
-				// user id for a colleague who accepted and an invitation id for one who has not,
-				// which is the only thing the action needs to be told.
-				id: member.id,
-				cells: {
-					email: breakableEmail(member.email),
-					// nobody has typed one on an invitation, so the cell dashes — inventing one from
-					// the address would put a guess on the screen beside real ones.
-					name: member.name ?? undefined,
-					status: member.invited ? <StatusWord secondary>Invited</StatusWord> : undefined,
-					...(mayManage
-						? {
-								// a link dressed as a button, because it writes nothing: it asks. it keeps
-								// one visible word and takes its own name from the row it acts on, so a
-								// reader meeting it out of context is told which colleague it drops.
-								remove: (
-									<Button
-										as={Link}
-										size="sm"
-										to={`${SCREEN}?confirm=${encodeURIComponent(member.id)}`}
-										id={removeId(member.id)}
-										// opening the card is not leaving the place the reader was reading.
-										preventScrollReset
-										aria-label={`Remove ${member.email}`}
-									>
-										Remove
-									</Button>
-								)
-							}
-						: {})
-				}
-			}))}
-			empty="No members yet"
-		/>
+		<tr>
+			{mayManage ? (
+				<td className="adm-members__remove">
+					<Button
+						as={Link}
+						variant="quiet"
+						size="sm"
+						mark="minus"
+						to={`${SCREEN}?confirm=${encodeURIComponent(row.id)}`}
+						id={removeId(row.id)}
+						preventScrollReset
+						aria-label={`Remove ${row.email}`}
+					/>
+				</td>
+			) : null}
+
+			<th scope="row">
+				<span className="adm-members__email">
+					<span>
+						{row.email.slice(0, at)}
+						<wbr />
+						{row.email.slice(at)}
+					</span>
+					{row.invited ? (
+						<>
+							{' '}
+							<StatusWord tone="attention">Pending</StatusWord>
+						</>
+					) : null}
+				</span>
+			</th>
+
+			<td>{row.name || '-'}</td>
+		</tr>
 	);
 }
 
-/**
- * the card over the list, and the one place on this screen the top layer is spent.
- *
- * removing a colleague destroys something that already exists — a way in, and every session behind
- * it — so the question is asked in the top layer, where the page behind it is inert until it is
- * answered; ./_app.admin.forms.$id.tsx's archive stays in the page because it destroys nothing.
- *
- * the consequences are a run of rows rather than a paragraph: what the press does is a couple of
- * facts an operator checks one at a time, and a sentence holding both is one they read once. only
- * what this press touches is listed — a colleague who accepted has no open invitation to stop, and
- * an invitation nobody accepted signed nobody in.
- *
- * the `<form>` stands around the whole card rather than around the control that submits it, which
- * is the rule `Dialog` states: its actions row holds controls, and a submit belongs to the form
- * enclosing it whether or not the card has been lifted into the top layer.
- */
+function InviteCard({
+	actionData,
+	onClose
+}: {
+	readonly actionData: AdminActionData;
+	readonly onClose: () => void;
+}) {
+	const [stale] = useState(() => actionData);
+	const answer = actionData === stale ? undefined : actionData;
+	const [form, fields] = useAdminForm(INVITE_FORM, answer);
+	const { sending, postingOnce } = useSending(INVITE_FORM, actionData);
+	const refusal = resultFor(INVITE_FORM, answer)?.error?.['']?.[0];
+	const emailId = fields.email.id;
+
+	const wasSending = useRef(false);
+	useEffect(() => {
+		if (wasSending.current && !sending && resultFor(INVITE_FORM, actionData) === undefined) {
+			onClose();
+		}
+		wasSending.current = sending;
+	}, [sending, actionData, onClose]);
+
+	useEffect(() => {
+		if (resultFor(INVITE_FORM, answer)?.error?.email) document.getElementById(emailId)?.focus();
+	}, [answer, emailId]);
+
+	return (
+		<Form method="post" preventScrollReset {...postingOnce(getFormProps(form))}>
+			<input {...whichForm(INVITE_FORM.id)} />
+			<Modal
+				title="Invite user"
+				size="sm"
+				actions="primary-last"
+				busy={sending}
+				commit="Add member"
+				commitProps={{
+					type: 'submit',
+					'aria-disabled': sending || undefined,
+					'aria-busy': sending || undefined,
+					onClick: (event: MouseEvent<HTMLButtonElement>) => {
+						if (sending) event.preventDefault();
+					}
+				}}
+				cancel="Cancel"
+				cancelProps={{
+					type: 'button',
+					'aria-disabled': sending || undefined,
+					onClick: () => {
+						if (!sending) onClose();
+					}
+				}}
+				onDismiss={onClose}
+				initialFocus={{
+					get current() {
+						return document.getElementById(emailId);
+					}
+				}}
+				fallbackFocus={{
+					get current() {
+						return document.getElementById(INVITE_ID);
+					}
+				}}
+			>
+				<Field {...boxProps(fields.email)} label="Email" type="email" autoComplete="off" required />
+				{refusal === undefined ? null : <FieldMessage>{refusal}</FieldMessage>}
+			</Modal>
+		</Form>
+	);
+}
+
 function RemoveCard({
 	row,
-	members
+	members,
+	refusal,
+	actionData
 }: {
-	readonly row: NonNullable<Route.ComponentProps['loaderData']['removing']>;
-	readonly members: Route.ComponentProps['loaderData']['members'];
+	readonly row: NonNullable<MembersData['removing']>;
+	readonly members: MembersData['members'];
+	readonly refusal: string | undefined;
+	readonly actionData: AdminActionData;
 }) {
 	const navigate = useNavigate();
+	const { sending, postingOnce } = useSending(REMOVE_FORM, actionData);
 	const card = row.invited ? invitedCard(row.email) : acceptedCard(row.name ?? row.email);
 
-	// where focus goes when the card comes down with no opener to go back to: a pasted address, a
-	// pointer press the browser did not focus, or a landed removal, whose row took its Remove with
-	// it. the row's own Remove while it stands, so a card left unanswered never aims the next press
-	// at another colleague; else the nearest Remove (`nearestStanding`). the rows are named while
-	// the row is still on the list, and each Remove is looked up when the card comes down, on the
-	// list the answer left.
 	const ids = members.map((member) => member.id);
 	const at = ids.indexOf(row.id);
 	const fallbackFocus = {
@@ -695,24 +555,46 @@ function RemoveCard({
 		}
 	};
 
+	const closeId = useId();
+	useEffect(() => {
+		if (refusal === undefined) return;
+		const held = document.activeElement;
+		if (held === null || held === document.body || !held.isConnected) {
+			document.getElementById(closeId)?.focus();
+		}
+	}, [refusal, closeId]);
+
 	return (
-		// the redirect that follows a removal keeps the scroll the reader had. this covers
-		// that redirect only: Cancel, Escape and a press on the ground leave the card through their
-		// own `preventScrollReset` below.
-		<Form method="post" preventScrollReset>
+		<Form method="post" preventScrollReset {...postingOnce({})}>
 			<input {...whichForm(REMOVE_FORM.id)} />
 			<input type="hidden" name="member_id" value={row.id} />
 			<Modal
 				title={card.title}
-				danger={card.confirm}
-				dangerProps={{ type: 'submit' }}
-				cancel="Cancel"
-				// a `Link` rather than an anchor, so leaving the card is a navigation the router
-				// handles rather than a full document load. it takes the secondary rank the library
-				// pairs a danger control with, and states no `variant` of its own to get it.
-				cancelProps={{ as: Link, to: SCREEN, preventScrollReset: true }}
-				// Escape and a press on the ground mean what Cancel means, and the state they are
-				// dismissing is on the address rather than in this component.
+				busy={sending}
+				{...(refusal === undefined
+					? {
+							danger: card.confirm,
+							dangerProps: {
+								type: 'submit',
+								'aria-disabled': sending || undefined,
+								'aria-busy': sending || undefined
+							},
+							cancel: 'Cancel',
+							cancelProps: {
+								as: Link,
+								to: SCREEN,
+								preventScrollReset: true,
+								// held with the rest of the dialog: leaving would not stop the removal.
+								'aria-disabled': sending || undefined,
+								onClick: (event: MouseEvent<HTMLAnchorElement>) => {
+									if (sending) event.preventDefault();
+								}
+							}
+						}
+					: {
+							exit: 'Close',
+							exitProps: { as: Link, to: SCREEN, preventScrollReset: true, id: closeId }
+						})}
 				onDismiss={() => navigate(SCREEN, { preventScrollReset: true })}
 				fallbackFocus={fallbackFocus}
 			>
@@ -721,6 +603,7 @@ function RemoveCard({
 						{line}
 					</p>
 				))}
+				{refusal === undefined ? null : <FieldMessage>{refusal}</FieldMessage>}
 			</Modal>
 		</Form>
 	);
@@ -740,10 +623,7 @@ function acceptedCard(who: string) {
 function invitedCard(email: string) {
 	return {
 		title: `Remove the invitation to ${email}?`,
-		lines: [
-			'The link in their invitation stops working.',
-			'Nothing is undone. They have not signed in yet.'
-		],
+		lines: ['The link in their invitation stops working.'],
 		confirm: 'Yes, remove this invitation'
 	};
 }

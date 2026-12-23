@@ -859,12 +859,13 @@ export const ledgerEntry = sqliteTable(
  * posting to `4110` is the ordinary case, and a cause needing its own revenue account is a change
  * to that column rather than to this table.
  *
- * a cause is archived and never deleted, which is what lets every reference into this table —
- * `form.program_id` and `donation.program_id` — carry no `ON DELETE` action of any kind and need
- * none. the row a recorded gift points at is still there, so the pointer always resolves. there is
- * no delete query in ../programs/queries.ts either, and a hard delete would be one of two losses:
- * a gift that can no longer say where it went, or a total an organisation already reported
- * silently rewritten.
+ * a cause something names is archived and never deleted, which is what lets every reference into
+ * this table — `form.program_id`, `donation.program_id` and `pledge.program_id` — carry no
+ * `ON DELETE` action of any kind and need none: the pointer always resolves. deleting one a gift
+ * names would be one of two losses, a gift that can no longer say where it went or a total an
+ * organisation already reported silently rewritten. `removeProgram` in ../programs/queries.ts is
+ * the one delete, of a cause nothing names, and a new reference into this table is added to its
+ * guard.
  *
  * no row is seeded. a cause is one organisation's own wording, so there is nothing a fork could
  * inherit — the same reason `form` seeds none.
@@ -875,13 +876,12 @@ export const program = sqliteTable(
 		id: id(),
 		/** what the organisation calls this cause, on a staff screen and on a donation form alike. */
 		name: text('name').notNull(),
-		/** a sentence for a donor, and null where the name says it on its own. */
+		/** a sentence for a donor, and null until the cause's editor saves one. */
 		description: text('description'),
 		status: text('status').$type<ProgramStatus>().notNull().default('active'),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
-		// causes archive, they never delete. this is the timestamp of the `status = 'archived'`
-		// transition, not a soft delete.
+		// the timestamp of the `status = 'archived'` transition, not a soft delete.
 		archivedAt: at('archived_at'),
 		/**
 		 * the cause's photo on a donor page's chooser and on its own program page, null for none. it
