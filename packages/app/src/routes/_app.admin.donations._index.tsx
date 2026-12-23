@@ -46,7 +46,7 @@ import type { Route } from './+types/_app.admin.donations._index';
 // ($lib/admin/donations/gifts-table.tsx).
 
 /** the screen's name, in its heading and in the document title. */
-const SCREEN_TITLE = 'Gifts';
+const SCREEN_TITLE = 'Donations';
 
 /** the ways off the list beside adding a gift: the accountant's export, and the notes donors show. */
 const HEADING_LINKS = [

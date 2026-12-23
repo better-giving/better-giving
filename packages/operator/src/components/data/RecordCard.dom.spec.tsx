@@ -97,7 +97,7 @@ describe('a record card mounted into a document', () => {
 		const root = render(RecordCard, {
 			title: 'General fund',
 			titleAs: 'h2',
-			mark: 'form',
+			mark: 'blocks',
 			originsLabel: 'Sites',
 			emptyOrigins: 'None yet.',
 			origins: ORIGINS

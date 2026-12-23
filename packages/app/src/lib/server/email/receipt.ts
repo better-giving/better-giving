@@ -169,9 +169,9 @@ export async function renderReceipt(input: ReceiptInput): Promise<ReceiptResult>
 			 * anything was posted either way.
 			 */
 			detail:
-				`No receipt was rendered: the organisation's ${listFields(profile.missing)} ` +
+				`No receipt was rendered: the organization's ${listFields(profile.missing)} ` +
 				`${profile.missing.length === 1 ? 'is' : 'are'} not saved, and a receipt must carry ` +
-				`them. Fill in what’s missing under ${IDENTITY_FOLD} in Settings.`
+				`them. Fill in what’s missing on the ${IDENTITY_FOLD} page.`
 		};
 	}
 

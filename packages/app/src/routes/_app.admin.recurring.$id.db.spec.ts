@@ -371,7 +371,7 @@ describe('/admin/recurring/[id] load', () => {
 		await plan();
 		const refusal = await loadFailure(crypto.randomUUID());
 		expect(refusal.status).toBe(404);
-		expect(refusal.sentence).toContain('Recurring gifts');
+		expect(refusal.sentence).toContain('Subscribers');
 	});
 
 	it('offers the confirmation only when the address asks for it', async () => {

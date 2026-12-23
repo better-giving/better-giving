@@ -28,7 +28,7 @@ import type { Route } from './+types/_app.admin.donations.export';
 // the way out of this deployment's books: a range of days, as the file one accounting package
 // imports.
 //
-// a page of its own under Gifts, reached from the gifts list, because that is where the operator
+// a page of its own under Donations, reached from the gifts list, because that is where the operator
 // asking for it comes from — the gifts are what fills these books, and the books screen is where a
 // correction is posted against an entry rather than where the books are read out. **what the file
 // holds is every entry the range covers**: the income, the processor's cut and the money received
@@ -242,7 +242,7 @@ const TARGET_BRANDS: Record<keyof typeof JOURNAL_TARGET_LABELS, BrandName> = {
 
 export const handle = {
 	crumbs: ({ pathname }) => [
-		{ href: href('/admin/donations'), label: 'Gifts' },
+		{ href: href('/admin/donations'), label: 'Donations' },
 		{ href: pathname, label: SCREEN_TITLE }
 	]
 } satisfies CrumbHandle;

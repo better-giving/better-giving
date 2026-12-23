@@ -29,7 +29,8 @@ import { z } from 'zod';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { useLandedToast } from '$lib/admin/landed-toast';
 import { savedSection } from '$lib/admin/saved-section';
-import { APP_NAME, screenTitle } from '$lib/admin/screen-title';
+import { screenTitle } from '$lib/admin/screen-title';
+import { APP_NAME } from '$lib/app-name';
 import {
 	type AdminActionData,
 	boxProps,

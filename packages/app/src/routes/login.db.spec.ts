@@ -815,7 +815,7 @@ describe('POST /login — which identity the boxes name', () => {
 		// and the sentence covers both boxes without telling the two ways in apart: a refusal
 		// naming only an address would say that a username is the other kind of identity.
 		expect(banner(wrong)).toBe(
-			'That username or email address and password do not match a member of this organisation.'
+			'That username or email address and password do not match a member of this organization.'
 		);
 		expect(await sessions()).toBe(0);
 	});
@@ -949,7 +949,7 @@ describe('the limit on POST /login — a member the edge did not attribute', () 
 
 		expect(answer.init?.status).toBe(403);
 		expect(banner(answer)).not.toBe(
-			'That username or email address and password do not match a member of this organisation.'
+			'That username or email address and password do not match a member of this organization.'
 		);
 		expect(await sessions()).toBe(0);
 	});

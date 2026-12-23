@@ -775,7 +775,7 @@ function coinNotAccepted(coin: string): PaymentFailure {
 	return {
 		ok: false,
 		reason: 'coin_not_accepted',
-		detail: `This organisation’s NOWPayments account takes no payment in \`${coin}\` today. No address was created.`
+		detail: `This organization’s NOWPayments account takes no payment in \`${coin}\` today. No address was created.`
 	};
 }
 

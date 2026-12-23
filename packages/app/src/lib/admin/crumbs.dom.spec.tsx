@@ -31,11 +31,10 @@ import * as paymentsModule from '../../routes/_app.admin.payments';
 import { handle as programHandle } from '../../routes/_app.admin.programs.$id';
 import * as programsModule from '../../routes/_app.admin.programs._index';
 import { handle as recurringHandle } from '../../routes/_app.admin.recurring.$id';
-import * as recurringModule from '../../routes/_app.admin.recurring._index';
 import * as mailModule from '../../routes/_app.admin.settings_.mail';
 import * as organisationModule from '../../routes/_app.admin.settings_.organisation';
 import { ScreenHeading } from './crumbs';
-import { currentDestination } from './destinations';
+import { currentDestination, DESTINATIONS } from './destinations';
 import { FROM_SUBSCRIBERS } from './donors/opened-from';
 
 // the heading each screen's route makes of its `handle`, in page-header-css's two shapes (its usage
@@ -161,7 +160,7 @@ const NESTED: readonly (readonly [string, Screen & { section: string }, string])
 			loaderData: { gift: { donorName: 'Ada Okafor' } },
 			section: '/admin/donations'
 		},
-		'Gifts'
+		'Donations'
 	],
 	[
 		'a gift added by hand',
@@ -171,7 +170,7 @@ const NESTED: readonly (readonly [string, Screen & { section: string }, string])
 			handle: newGiftHandle,
 			section: '/admin/donations'
 		},
-		'Gifts'
+		'Donations'
 	],
 	[
 		'the accountant’s export',
@@ -181,7 +180,7 @@ const NESTED: readonly (readonly [string, Screen & { section: string }, string])
 			handle: exportHandle,
 			section: '/admin/donations'
 		},
-		'Gifts'
+		'Donations'
 	],
 	[
 		'the public messages',
@@ -191,7 +190,7 @@ const NESTED: readonly (readonly [string, Screen & { section: string }, string])
 			handle: messagesHandle,
 			section: '/admin/donations'
 		},
-		'Gifts'
+		'Donations'
 	],
 	[
 		'a donor',
@@ -211,9 +210,10 @@ const NESTED: readonly (readonly [string, Screen & { section: string }, string])
 			at: '/admin/recurring/1',
 			handle: recurringHandle,
 			loaderData: { donorName: 'Ada Okafor' },
-			section: '/admin/recurring'
+			section: '/admin/donors',
+			between: { label: 'Subscribers', href: '/admin/donors/subscribers' }
 		},
-		'Recurring gifts'
+		'Donors'
 	],
 	[
 		'a campaign',
@@ -285,7 +285,7 @@ describe('a screen under a section', () => {
 	it.each(NESTED)(
 		'%s: the section linked, then any page between, then the title as the current crumb',
 		async (_, at, label) => {
-			expect(currentDestination(at.at)).toEqual({ label, kind: 'section' });
+			expect(currentDestination(at.at)).toEqual({ label });
 			const root = await screen(at);
 
 			expect(trail(root)).toEqual([
@@ -311,18 +311,15 @@ const PAGES = [
 	['/admin/donors', donorsModule],
 	['/admin/assets', assetsModule],
 	['/admin/donations', giftsModule],
-	['/admin/recurring', recurringModule],
+	['/admin/settings/organisation', organisationModule],
 	['/admin/members', membersModule],
 	['/admin/payments', paymentsModule],
 	['/admin/integrations', integrationsModule],
 	['/admin/books', booksModule]
 ] as const;
 
-/** each section of Settings by its address, with the route module that draws it. */
-const SETTINGS = [
-	['/admin/settings/organisation', organisationModule],
-	['/admin/settings/mail', mailModule]
-] as const;
+/** each tab of Settings by its address, with the route module that draws it. */
+const SETTINGS = [['/admin/settings/mail', mailModule]] as const;
 
 /** the heading a page with a sidebar entry draws: its h1 hidden, and no trail. */
 async function expectSidebarShape(at: string, module: object) {
@@ -334,14 +331,14 @@ async function expectSidebarShape(at: string, module: object) {
 
 describe('a page with a sidebar entry', () => {
 	it.each(PAGES)('%s draws its h1 hidden and no trail', async (at, module) => {
-		expect(currentDestination(at)?.kind).toBe('page');
+		expect(DESTINATIONS.find((d) => d.label === currentDestination(at)?.label)?.href).toBe(at);
 		await expectSidebarShape(at, module);
 	});
 
 	it.each(SETTINGS)(
-		'%s, a section of Settings, draws its h1 hidden and no trail',
+		'%s, a tab of Settings, draws its h1 hidden and no trail',
 		async (at, module) => {
-			expect(currentDestination(at)).toEqual({ label: 'Settings', kind: 'section', child: at });
+			expect(currentDestination(at)).toEqual({ label: 'Settings' });
 			await expectSidebarShape(at, module);
 		}
 	);

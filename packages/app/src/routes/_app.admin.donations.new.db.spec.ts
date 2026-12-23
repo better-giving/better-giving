@@ -254,7 +254,7 @@ async function count(table: string): Promise<number> {
 }
 
 describe('recording a gift under a donor on file', () => {
-	it('lands on Gifts as settled, and redirects to a fresh form that reports it', async () => {
+	it('lands on Donations as settled, and redirects to a fresh form that reports it', async () => {
 		const response = await post(GIFT);
 		expect(response.status).toBe(303);
 		expect(response.headers.get('Location')).toBe(SCREEN);

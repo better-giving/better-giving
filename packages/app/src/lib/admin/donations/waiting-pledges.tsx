@@ -15,7 +15,7 @@ import { MoneyField } from '../page-edit/money-field';
 import { boxProps, useAdminForm, whichForm } from '../use-admin-form';
 import { GIFTS_FRAME_ID } from './gifts-table';
 
-// the "Waiting to arrive" card on the Gifts screen (../../../routes/_app.admin.donations._index.tsx,
+// the "Waiting to arrive" card on the Donations screen (../../../routes/_app.admin.donations._index.tsx,
 // whose action is Mark received): the stock and IRA (QCD) pledges donors made and staff have not yet
 // marked received. a pledge is never a row of the gifts table; Mark received is what makes it one,
 // at the value and on the day staff enter in the dialog.
@@ -57,7 +57,7 @@ type ReceivedAnswer = {
 	};
 };
 
-/** where Mark received posts: the Gifts screen's index route, whatever route this card is drawn on. */
+/** where Mark received posts: the Donations screen's index route, whatever route this card is drawn on. */
 const RECEIVED_ACTION = '/admin/donations?index';
 
 /** the card's press and `MarkedReceived`'s line are one fetcher, so the line outlives the card. */
@@ -72,7 +72,7 @@ type Received = NonNullable<ReceivedAnswer['received']>;
  * in it: the last pledge marked unmounts the card on the render its answer lands.
  *
  * the line stands over the press's own revalidation, which keeps the search, and goes for good once
- * the Gifts filter or page moves the search off the one it landed on: the keyed fetcher keeps its
+ * the Donations filter or page moves the search off the one it landed on: the keyed fetcher keeps its
  * answer across those navigations, which would otherwise leave it over a list it no longer describes.
  */
 export function MarkedReceived() {
@@ -107,7 +107,7 @@ export function MarkedReceived() {
 }
 
 /**
- * the last pledge marked received, kept while a later press is out; '' before any. the Gifts table
+ * the last pledge marked received, kept while a later press is out; '' before any. the Donations table
  * starts its list over on it: the gift it became may be dated among those already read.
  */
 export function useLastReceived(): string {

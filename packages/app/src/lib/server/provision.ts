@@ -372,7 +372,7 @@ async function rotated(db: Db, now: Date): Promise<ProvisionRun> {
 	if ((await readOrgProfile(db)) === null) {
 		return {
 			ok: false,
-			message: 'Nothing is set up here yet: run the provision command with the organisation first.',
+			message: 'Nothing is set up here yet: run the provision command with the organization first.',
 			status: 1
 		};
 	}

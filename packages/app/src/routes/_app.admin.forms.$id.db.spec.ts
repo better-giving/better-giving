@@ -523,7 +523,7 @@ const OWNED = { donation_page: 'frm_donationpage001', campaign: 'frm_campaignown
 
 /**
  * a live donation-settings row owned by a page of `type`, written past drizzle so the fixture is not
- * the query under test. the campaign is named, the Donation page is not (`page_name_check`).
+ * the query under test. the campaign is named, the Home page is not (`page_name_check`).
  */
 async function pageOwned(type: keyof typeof OWNED): Promise<string> {
 	const id = OWNED[type];
@@ -551,8 +551,8 @@ async function pageOwned(type: keyof typeof OWNED): Promise<string> {
 	return id;
 }
 
-/** how a refusal names the page that owns a row: the Donation page by its word, a campaign by its name. */
-const OWNER_WORDS = { donation_page: 'the Donation page', campaign: 'Winter coats' } as const;
+/** how a refusal names the page that owns a row: the Home page by its word, a campaign by its name. */
+const OWNER_WORDS = { donation_page: 'the Home page', campaign: 'Winter coats' } as const;
 
 describe('/admin/forms/[id] — a page’s own donation settings', () => {
 	it.each(['donation_page', 'campaign'] as const)(

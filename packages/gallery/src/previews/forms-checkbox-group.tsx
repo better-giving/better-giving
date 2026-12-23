@@ -193,7 +193,7 @@ export default function FormsCheckboxGroupPreview() {
 					{
 						id: 'forms-check-long-a',
 						label:
-							'Include the organisation’s registered address on every receipt, even where the donor has asked for a plain acknowledgement',
+							'Include the organization’s registered address on every receipt, even where the donor has asked for a plain acknowledgement',
 						note: 'Removing it can make a claim refusable in some jurisdictions.'
 					}
 				]}

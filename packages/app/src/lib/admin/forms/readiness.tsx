@@ -65,12 +65,12 @@ const SENTENCES: Record<FormReadinessJob, (deployer: boolean) => ReactNode> = {
 	organisation: (deployer) =>
 		deployer ? (
 			<>
-				Receipts need the organisation’s EIN and registered name. Add them in{' '}
-				<Link to={href('/admin/settings/organisation')}>Settings</Link>.
+				Receipts need the organization’s EIN and registered name. Add them in{' '}
+				<Link to={href('/admin/settings/organisation')}>Organization</Link>.
 			</>
 		) : (
-			'Receipts need the organisation’s EIN and registered name, which only the person who ' +
-			'deployed this site can add. Ask them to add it in Settings.'
+			'Receipts need the organization’s EIN and registered name, which only the person who ' +
+			'deployed this site can add. Ask them to add it in Organization.'
 		),
 	processor: (deployer) =>
 		deployer ? (

@@ -2591,7 +2591,7 @@ describe('mintQuote() — a gift sent in crypto', () => {
 		{
 			reason: 'coin_not_accepted',
 			detail:
-				'This organisation’s NOWPayments account takes no payment in `doge` today. No address was created.',
+				'This organization’s NOWPayments account takes no payment in `doge` today. No address was created.',
 			figure: '`doge`'
 		},
 		{

@@ -25,25 +25,26 @@ describe('a page state', () => {
 	it('not found: the 404 code, an h1 and its one way on', () => {
 		const root = render(PageState, {
 			variant: 'not-found',
-			title: 'No such page',
-			body: 'It may have been deleted, or the address may be wrong.',
+			title: 'Page not found',
+			body: 'We couldn’t find what you’re looking for.',
 			action: (
 				<a className="ds-btn ds-btn-primary" href="/admin">
-					Go to dashboard
+					Go back
 				</a>
 			)
 		});
 
 		expect(root.querySelector('.ds-page-state-code')?.textContent).toBe('404');
-		expect(root.querySelector('h1.ds-page-state-title')?.textContent).toBe('No such page');
+		expect(root.querySelector('h1.ds-page-state-title')?.textContent).toBe('Page not found');
 		expect(root.querySelector('.ds-page-state-actions a')?.getAttribute('href')).toBe('/admin');
 	});
 
-	it('error: the 500 code outside an alert holding the title and body, and no action', () => {
+	it('error: the 500 code outside an alert holding the title and body, and its retry under it', () => {
 		const root = render(PageState, {
 			variant: 'error',
-			title: 'This deployment could not answer',
-			body: 'Nothing more is known here.'
+			title: 'Something went wrong',
+			body: 'Something went wrong on our end. Please try again.',
+			action: <button type="button">Try again</button>
 		});
 
 		const state = root.querySelector('.ds-page-state');
@@ -51,17 +52,25 @@ describe('a page state', () => {
 		expect(state?.firstElementChild?.textContent).toBe('500');
 		const alert = state?.querySelector('[role="alert"]');
 		expect(alert?.className).toBe('ds-page-state-message');
-		expect(alert?.querySelector('h1')?.textContent).toBe('This deployment could not answer');
+		expect(alert?.querySelector('h1')?.textContent).toBe('Something went wrong');
 		expect(alert?.querySelector('.ds-page-state-body')?.textContent).toBe(
-			'Nothing more is known here.'
+			'Something went wrong on our end. Please try again.'
 		);
-		expect(state?.querySelector('.ds-page-state-actions, button, a')).toBeNull();
+		expect(alert?.querySelector('button')).toBeNull();
+		expect(state?.querySelector('.ds-page-state-actions button')?.textContent).toBe('Try again');
+		expect(state?.hasAttribute('aria-busy')).toBe(false);
+	});
+
+	it('error: says it is busy while the retry runs', () => {
+		const root = render(PageState, { variant: 'error', title: 'Something went wrong', busy: true });
+
+		expect(root.querySelector('.ds-page-state')?.getAttribute('aria-busy')).toBe('true');
 	});
 
 	it('takes focus on its title where the caller says a navigation landed on it', () => {
 		const root = render(PageState, {
 			variant: 'not-found',
-			title: 'No such page',
+			title: 'Page not found',
 			focusTitle: true
 		});
 
@@ -75,7 +84,7 @@ describe('a page state', () => {
 	it('takes focus again for each arrival its caller keys, even one that reads the same', () => {
 		const state = mount(PageState, {
 			variant: 'not-found',
-			title: 'No such page',
+			title: 'Page not found',
 			focusTitle: 'first-arrival'
 		});
 		const elsewhere = document.createElement('button');
@@ -83,17 +92,17 @@ describe('a page state', () => {
 		onTestFinished(() => elsewhere.remove());
 		act(() => elsewhere.focus());
 
-		state.again({ variant: 'not-found', title: 'No such page', focusTitle: 'first-arrival' });
+		state.again({ variant: 'not-found', title: 'Page not found', focusTitle: 'first-arrival' });
 		expect(document.activeElement).toBe(elsewhere);
 
-		state.again({ variant: 'not-found', title: 'No such page', focusTitle: 'second-arrival' });
+		state.again({ variant: 'not-found', title: 'Page not found', focusTitle: 'second-arrival' });
 		expect(document.activeElement).toBe(state.root.querySelector('.ds-page-state-title'));
 	});
 
 	it('takes focus again when the state changes in place under one arrival', () => {
 		const state = mount(PageState, {
 			variant: 'not-found',
-			title: 'No such page',
+			title: 'Page not found',
 			focusTitle: true
 		});
 		const elsewhere = document.createElement('button');
@@ -101,7 +110,7 @@ describe('a page state', () => {
 		onTestFinished(() => elsewhere.remove());
 		act(() => elsewhere.focus());
 
-		state.again({ variant: 'error', title: 'This deployment could not answer', focusTitle: true });
+		state.again({ variant: 'error', title: 'Something went wrong', focusTitle: true });
 
 		expect(document.activeElement).toBe(state.root.querySelector('.ds-page-state-title'));
 	});

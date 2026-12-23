@@ -1,7 +1,5 @@
-import { Button } from '@better-giving/operator/components/controls/Button';
-import { isRouteErrorResponse, Link, useLocation, useMatches, useRouteError } from 'react-router';
-import { APP_NAME } from '$lib/admin/screen-title';
-import { ErrorState, errorTitle } from '$lib/error-state';
+import { useLocation, useMatches, useRouteError } from 'react-router';
+import { ErrorState, errorTitle, readAnswer } from '$lib/error-state';
 // the operator stylesheet is linked from inside this tree, and only here: ./root.tsx's header and
 // $lib/admin/operator-links.ts argue why the document itself carries none.
 import operatorSheet from './app.css?url';
@@ -44,59 +42,39 @@ function isDonorPage(routeId: string): boolean {
  * screen — a donor page included — still arrives dressed.
  */
 export function UnframedError() {
-	const error = useRouteError();
-	const status = isRouteErrorResponse(error) ? error.status : 500;
+	// the failures able to reach here are written where the failure is known and mark their
+	// commands and variable names with backticks — the message for a pin that names no address
+	// names `BETTER_AUTH_URL` and how to set it ($lib/server/auth/pin.ts). a 4xx is the app
+	// answering, not failing: the form layer refuses a hand-built body with a 400
+	// ($lib/server/conform.ts), and its sentence is drawn as page copy on every page this boundary
+	// replaces, a donor page included.
+	const { status, message } = readAnswer(useRouteError());
+	const { key: arrival, pathname } = useLocation();
 
 	// react hoists this into the head. `precedence` is what makes it a hoisted stylesheet rather
 	// than a tag rendered where it stands, and its value only orders it against other hoisted
 	// sheets — there are none here.
 	const sheet = <link rel="stylesheet" precedence="operator" href={operatorSheet} />;
 
-	// the tab names the state drawn, in $lib/admin/screen-title.ts's shape, and react
-	// hoists the tag into the head as it does the sheet. it reads the project's name rather than the
-	// organisation's off the layout's match, because the layout's own read may be what failed and
-	// this page depends on no data. `<Meta />` draws no title over it: it reads no route beneath a
-	// boundary, and neither ./root.tsx nor ./routes/_app.tsx exports `meta`.
+	// the tab names the state drawn, and react hoists the tag into the head as it does the sheet. an
+	// operator's reads no organization off the layout's match, because the layout's own read may be
+	// what failed and this page depends on no data. `<Meta />` draws no title over it: it reads no
+	// route beneath a boundary, and neither ./root.tsx nor ./routes/_app.tsx exports `meta`.
 	//
-	// a donor page is the organisation's and not the project's, so there the second half is the
-	// word its own tab falls back to (`meta` in ./routes/_index.tsx). which page this is comes off
-	// the matched route's id and never its data, for the same reason the name does.
-	const onDonorPage = useMatches().some((match) => isDonorPage(match.id));
-	const tab = (face: string) => <title>{`${face} · ${onDonorPage ? 'Donate' : APP_NAME}`}</title>;
+	// a donor page's tab ends in the word its own falls back to (`meta` in ./routes/_index.tsx).
+	// which page this is comes off the matched route's id and never its data, for the same reason.
+	const matches = useMatches();
+	// a public address no route answers is a donor's mistyped link: the staff's all start at /admin.
+	const unanswered =
+		matches.every((match) => match.id === 'root') && !pathname.startsWith('/admin');
+	const onDonorPage = unanswered || matches.some((match) => isDonorPage(match.id));
+	const title = errorTitle(status, onDonorPage);
 
-	// the failures able to reach here are written where the failure is known and mark their
-	// commands and variable names with backticks — the message for a pin that names no address
-	// names `BETTER_AUTH_URL` and how to set it ($lib/server/auth/pin.ts). react router hides the
-	// text of anything it did not expect, so the fallback is a state rather than a sentence
-	// somebody wrote for it. a 4xx is the app answering, not failing: the form layer refuses a
-	// hand-built body with a 400 ($lib/server/conform.ts), and its sentence is drawn as page copy
-	// on every page this boundary replaces, a donor page included.
-	const message = isRouteErrorResponse(error) && typeof error.data === 'string' ? error.data : '';
-	const arrival = useLocation().key;
-
-	// the 404 alone has a way out, the dashboard, which every staff session may open. `Link` and
-	// never a bare anchor: /admin is one document and a way out that reloads it throws away the
-	// whole client for a destination the router already has ($lib/admin/button-navigates.dom.spec.tsx).
-	// a donor holds no staff session, so on a donor page it is a sign-in screen they cannot pass and
-	// is not drawn at all; and a donor is told only that the page did not load, never the
-	// deployment's sentence or its logs.
 	return (
 		<main>
 			{sheet}
-			{tab(errorTitle(status, onDonorPage))}
-			<ErrorState
-				status={status}
-				message={message}
-				arrival={arrival}
-				donor={onDonorPage}
-				way={
-					onDonorPage ? undefined : (
-						<Button as={Link} to="/admin" variant="primary">
-							Go to dashboard
-						</Button>
-					)
-				}
-			/>
+			<title>{onDonorPage ? `${title} · Donate` : title}</title>
+			<ErrorState status={status} message={message} arrival={arrival} donor={onDonorPage} />
 		</main>
 	);
 }

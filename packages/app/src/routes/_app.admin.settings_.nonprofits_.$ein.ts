@@ -15,11 +15,11 @@ import type { Route } from './+types/_app.admin.settings_.nonprofits_.$ein';
 // service is asked. so is an address whose last segment is no EIN, which names no organisation.
 
 const NOT_HERE =
-	'No organisation lookup for a member’s session. The organisation’s details are the ' +
+	'No organization lookup for a member’s session. The organization’s details are the ' +
 	'deployer’s: sign in with `ADMIN_PASSWORD` at /login.';
 
 const NOT_AN_EIN =
-	'No organisation at this address: it ends in an EIN, nine digits written `12-3456789`.';
+	'No organization at this address: it ends in an EIN, nine digits written `12-3456789`.';
 
 /**
  * never read again with the screen's loaders: react router reloads a fetcher's `load` after every

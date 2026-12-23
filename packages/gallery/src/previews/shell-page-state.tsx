@@ -3,9 +3,8 @@ import { PageState } from '@better-giving/operator/components/shell/PageState';
 
 /*
  * the four page states on page-state-css, each standing alone here where the shell would centre it
- * in its `<main>`: Gifts with none yet (no action, since the header above it already has Add
- * donation), the 404 with its one way on, the 500 with none, and loading. the 500's command is set
- * in `.adm-code`: page-state-css has no inline-code style, which is a registry gap.
+ * in its `<main>`: Donations with none yet (no action, since the header above it already has Add
+ * donation), the 404 with its one way back, the 500 with its retry, and loading.
  */
 export default function ShellPageStatePreview() {
 	return (
@@ -17,22 +16,22 @@ export default function ShellPageStatePreview() {
 			/>
 			<PageState
 				variant="not-found"
-				title="No such page"
-				body="It may have been deleted, or the address may be wrong."
+				title="Page not found"
+				body="We couldn’t find what you’re looking for."
 				action={
 					<Button as="a" href="/admin" variant="primary">
-						Go to dashboard
+						Go back
 					</Button>
 				}
 			/>
 			<PageState
 				variant="error"
-				title="This deployment could not answer"
-				body={
-					<>
-						Nothing more is known here. The app’s log has the cause:{' '}
-						<code className="adm-code">docker compose logs app</code>.
-					</>
+				title="Something went wrong"
+				body="Something went wrong on our end. Please try again."
+				action={
+					<Button type="button" variant="primary">
+						Try again
+					</Button>
 				}
 			/>
 			<PageState variant="loading" label="Loading gifts…" />

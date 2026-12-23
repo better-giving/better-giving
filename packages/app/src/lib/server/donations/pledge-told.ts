@@ -17,9 +17,9 @@ import type { ToldPledge } from './pledges';
 // ../email/alert.ts). with no members to tell, the log is the whole record. a message that failed
 // at every address is reported through `alert`, which logs the facts before it tries the same
 // addresses. no failure is raised: the donor's answer was decided by the stamp, and the pledge is
-// on Gifts either way.
+// on Donations either way.
 
-const HEADLINE = 'The organisation wasn’t told about a pledge on its way';
+const HEADLINE = 'The organization wasn’t told about a pledge on its way';
 
 /** sends the message, and never throws. */
 export async function sendPledgeTold(deps: MailDeps, told: ToldPledge): Promise<void> {
@@ -38,7 +38,7 @@ export async function sendPledgeTold(deps: MailDeps, told: ToldPledge): Promise<
 				headline: HEADLINE,
 				body:
 					'A donor said they asked their broker or custodian to send a pledged gift, and the ' +
-					'email telling you failed to send. The pledge is on Gifts under Waiting to arrive.',
+					'email telling you failed to send. The pledge is on Donations under Waiting to arrive.',
 				facts: [
 					...facts,
 					{ label: 'What went wrong', value: sent.detail },
@@ -54,7 +54,7 @@ export async function sendPledgeTold(deps: MailDeps, told: ToldPledge): Promise<
 				headline: HEADLINE,
 				body:
 					'A donor said they asked their broker or custodian to send a pledged gift, and the ' +
-					'email telling you failed with an unexpected error. The pledge is on Gifts under ' +
+					'email telling you failed with an unexpected error. The pledge is on Donations under ' +
 					'Waiting to arrive.',
 				facts: [
 					...facts,

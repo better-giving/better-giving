@@ -11,10 +11,10 @@ import { CONTENT_KEYS, type ContentKey } from './campaigns';
 
 const DESCRIPTIONS: Record<ContentKey, string> = {
 	heading:
-		'The page’s title; an empty heading shows the campaign’s name, or “Donate to” the organisation on the donation page.',
+		'The page’s title; an empty heading shows the campaign’s name, or “Donate to” the organization on the donation page.',
 	lede: 'A sentence or two under the title; a campaign only.',
 	story: 'The story behind the appeal, in rich text; a campaign only.',
-	hero: 'The cover photo, the organisation’s logo standing in without one; a campaign only.',
+	hero: 'The cover photo, the organization’s logo standing in without one; a campaign only.',
 	photos: 'Photos beside the cover; a campaign only.',
 	tiers: 'Up to six gift amounts, each with what that gift buys; a campaign only.',
 	faq: 'Up to ten questions donors ask, each with its answer; a campaign only.'

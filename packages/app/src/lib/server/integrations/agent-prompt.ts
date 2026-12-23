@@ -50,7 +50,7 @@ export function agentPromptFor(origin: string): string {
 
 	return `# Connect a system to the donation deployment at ${origin}
 
-You are wiring a system to a self-hosted donation deployment at ${origin}. It serves one organisation's gifts, donors and recurring gifts through a read-only API, and posts signed webhooks when they change.
+You are wiring a system to a self-hosted donation deployment at ${origin}. It serves one organization's gifts, donors and recurring gifts through a read-only API, and posts signed webhooks when they change.
 
 Fetch the OpenAPI 3.1 document at ${origin}${OPENAPI_PATH} first. It is the whole contract — every field, refusal and event — and where it and this prompt differ, it wins. This prompt is served at ${origin}${AGENT_PROMPT_PATH}.
 
@@ -65,7 +65,7 @@ The API key and the webhook signing secret are read from the environment, and on
 ## Authenticate
 
 - Send \`Authorization: Bearer <key>\` on every request to ${api}.
-- The organisation makes the key on its dashboard, under Integrations → API keys, one per system, and it is shown once. It reaches your code as \`${API_KEY_VARIABLE}\`; never invent one.
+- The organization makes the key on its dashboard, under Integrations → API keys, one per system, and it is shown once. It reaches your code as \`${API_KEY_VARIABLE}\`; never invent one.
 - The key reads donors' names and email addresses. Keep it on a server — in a secret store or an environment variable, never in a browser, a mobile app or a repository. The API sends no CORS headers, so a browser cannot use it anyway.
 
 ## Read a list
@@ -96,7 +96,7 @@ curl -H "Authorization: Bearer $${API_KEY_VARIABLE}" "${api}/gifts"
 
 ## Webhooks
 
-The organisation adds each destination on its dashboard, under Integrations → Webhooks, and chooses its events. Each destination has its own signing secret, \`whsec_\` followed by base64, on that destination's page; it reaches your code as \`${WEBHOOK_SECRET_VARIABLE}\`.
+The organization adds each destination on its dashboard, under Integrations → Webhooks, and chooses its events. Each destination has its own signing secret, \`whsec_\` followed by base64, on that destination's page; it reaches your code as \`${WEBHOOK_SECRET_VARIABLE}\`.
 
 Verify every post before acting on it — the Standard Webhooks scheme (https://www.standardwebhooks.com/); a Standard Webhooks library in your language does all of it:
 
@@ -110,7 +110,7 @@ Then:
 
 - Answer with any 2xx within ${WEBHOOK_POST_TIMEOUT_MS / 1_000} seconds and do the work after. Anything else, a redirect or no answer in time is a failed post, retried after ${retryScheduleWords()} — ${WEBHOOK_ATTEMPTS} attempts in all — then given up.
 - Delivery is at least once and unordered. Dedupe on \`webhook-id\`, which is the same on every attempt. Each event below names its record — \`data\`, \`data.gift\` or \`data.recurring_gift\` — carried as it stands when posted: keep the latest per that record's \`id\` by that record's \`updated_at\`.
-- A destination whose every post fails for ${spokenDuration(DESTINATION_PAUSE_AFTER_MS)} is paused, and one answering ${PAUSED_AT_ONCE_ON} is paused at once; what it missed is sent when the organisation resumes it.
+- A destination whose every post fails for ${spokenDuration(DESTINATION_PAUSE_AFTER_MS)} is paused, and one answering ${PAUSED_AT_ONCE_ON} is paused at once; what it missed is sent when the organization resumes it.
 - The body is \`{ "type", "timestamp", "data" }\`. Acknowledge a \`type\` you do not know — including \`${WEBHOOK_TEST_TYPE}\`, sent from the destination's page with \`data\` of \`{ "test": true, "message" }\` — and act on nothing in it.
 
 The events:

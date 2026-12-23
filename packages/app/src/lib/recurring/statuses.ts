@@ -3,8 +3,7 @@
 //
 // not under `$lib/server/**`, for the reason `$lib/forms/statuses.ts` is not: the array is the
 // source of the `recurring_plan_status_check` constraint in `$lib/server/db/schema.ts` *and* the
-// source of the words screens render, and a component cannot import from `$lib/server/**` at all. a second reader is what turns a declaration in the schema into a shared vocabulary, and
-// /admin/recurring — which puts a word to a status — is that reader.
+// source of the words screens render, and a component cannot import from `$lib/server/**` at all.
 //
 // the dependency runs server -> shared and never back: schema.ts imports this, this imports
 // nothing.
@@ -36,8 +35,7 @@ export type RecurringPlanStatus = (typeof RECURRING_PLAN_STATUSES)[number];
  * `DONATION_STATUS_LABELS` in `$lib/donations/statuses.ts` is under.
  *
  * `Stopped` and never `Cancelled`, which is the one word here worth arguing.
- * `DONATION_STATUS_LABELS.cancelled` already means a payment outcome on a list read beside this
- * one, and every confirmation in this dashboard is escaped by a link labelled `Cancel` — one word
+ * `DONATION_STATUS_LABELS.cancelled` already means a payment outcome, and every confirmation in this dashboard is escaped by a link labelled `Cancel` — one word
  * with two meanings on adjacent screens.
  *
  * `Payment failed` and not `Lapsed`, for the reason every label in this dashboard is written: it

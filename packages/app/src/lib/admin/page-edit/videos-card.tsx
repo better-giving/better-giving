@@ -173,8 +173,8 @@ export function DonationPageVideosCard({ seed }: { readonly seed: VideoCardSeed 
 		<Section card>
 			<h2>Videos</h2>
 			<p className="adm-hint">
-				YouTube videos shown on your donation page, in this order. Donors see a picture first, and
-				the video loads only when they press play.
+				YouTube videos shown on your Home page, in this order. Donors see a picture first, and the
+				video loads only when they press play.
 			</p>
 			<Form
 				method="post"
@@ -249,7 +249,7 @@ export function DonationPageVideosCard({ seed }: { readonly seed: VideoCardSeed 
 					from donors.
 				</p>
 			) : (
-				<ol className="adm-videos" aria-label="Videos on your donation page">
+				<ol className="adm-videos" aria-label="Videos on your Home page">
 					{videos.map((video, at) => (
 						<VideoRow
 							key={video.videoId}

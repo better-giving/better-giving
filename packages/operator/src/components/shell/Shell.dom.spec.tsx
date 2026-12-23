@@ -1,13 +1,12 @@
 import { act } from 'react';
 import { renderToString } from 'react-dom/server';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { RAIL_COOKIE, parseRail, railCookie } from '../../rail-preference';
 import { mount, render } from '../render.testing';
 import { Shell, type ShellProps, initials } from './Shell.jsx';
 
-// the operator shell on app-shell-css: which row says it is the page, the Settings parent opening
-// from the route, the rail toggle and its stored choice, the phone's drawer, and the account menu
-// from the keyboard. the classes and attributes asserted are the registry's contract, read as what
+// the operator shell on app-shell-css: which row says it is the page, the rail toggle and its stored
+// choice, the phone's drawer, the account menu from the keyboard, and the footer. the classes and attributes asserted are the registry's contract, read as what
 // a reader meets.
 
 const groups: ShellProps['groups'] = [
@@ -15,25 +14,13 @@ const groups: ShellProps['groups'] = [
 	{
 		destinations: [
 			{ href: '/admin/campaigns', label: 'Campaigns', mark: 'megaphone' },
-			{ href: '/admin/donations', label: 'Gifts', mark: 'hand-heart' }
+			{ href: '/admin/donations', label: 'Donations', mark: 'circle-dollar-sign' }
 		]
 	},
 	{
 		destinations: [
-			{ href: '/admin/members', label: 'Members', mark: 'shield-check' },
-			{
-				href: '/admin/settings',
-				label: 'Settings',
-				mark: 'settings',
-				children: [
-					{
-						href: '/admin/settings/organisation',
-						label: 'Organisation details',
-						mark: 'building-2'
-					},
-					{ href: '/admin/settings/mail', label: 'Mail', mark: 'mail' }
-				]
-			}
+			{ href: '/admin/members', label: 'Members', mark: 'users-round' },
+			{ href: '/admin/settings', label: 'Settings', mark: 'settings' }
 		]
 	},
 	{
@@ -48,11 +35,10 @@ const groups: ShellProps['groups'] = [
 const props = (over: Partial<ShellProps> = {}): ShellProps => ({
 	orgName: 'Greenfield Food Bank',
 	orgLogo: '/logo.png',
-	home: { href: '/admin', label: 'Dashboard' },
 	groups,
 	staff: { name: 'Amara Lindqvist', email: 'amara@greenfieldfoodbank.org' },
 	onSignOut: () => {},
-	children: <h1>Gifts</h1>,
+	children: <h1>Donations</h1>,
 	...over
 });
 
@@ -78,19 +64,13 @@ const row = (scope: HTMLElement, label: string, selector = '.ds-nav-link') =>
 	);
 
 describe('the shell’s rows', () => {
-	it('mark the page’s own row with aria-current="page" and no other', () => {
-		const root = render(Shell, props({ current: { label: 'Gifts', kind: 'page' } }));
+	it('mark the row the page belongs to with aria-current="page" and no other', () => {
+		const root = render(Shell, props({ current: { label: 'Donations' } }));
 
 		const marked = [...sidebar(root).querySelectorAll('[aria-current]')];
 		expect(marked.map((link) => [link.textContent, link.getAttribute('aria-current')])).toEqual([
-			['Gifts', 'page']
+			['Donations', 'page']
 		]);
-	});
-
-	it('mark a screen under a row with aria-current="true", never as the page', () => {
-		const root = render(Shell, props({ current: { label: 'Gifts', kind: 'section' } }));
-
-		expect(row(sidebar(root), 'Gifts')?.getAttribute('aria-current')).toBe('true');
 	});
 
 	it('mark nothing for an address under no row', () => {
@@ -114,80 +94,6 @@ describe('the shell’s rows', () => {
 		const heading = group?.querySelector('h2.ds-nav-title');
 		expect(heading?.textContent).toBe('Integrations');
 		expect(group?.getAttribute('aria-labelledby')).toBe(heading?.id);
-	});
-});
-
-describe('the Settings parent', () => {
-	const parent = (root: HTMLElement) => {
-		const found = sidebar(root).querySelector<HTMLAnchorElement>('.ds-nav-parent');
-		if (found === null) throw new Error('the shell drew no parent row');
-		return found;
-	};
-
-	it('is collapsed on a route outside Settings, and links to its first section', () => {
-		const root = render(Shell, props({ current: { label: 'Gifts', kind: 'page' } }));
-
-		expect(parent(root).getAttribute('aria-expanded')).toBe('false');
-		expect(parent(root).getAttribute('href')).toBe('/admin/settings/organisation');
-		expect(parent(root).hasAttribute('aria-current')).toBe(false);
-	});
-
-	it('is expanded on a Settings route, controls its named list, and marks the section', () => {
-		const root = render(
-			Shell,
-			props({
-				current: { label: 'Settings', kind: 'section', child: '/admin/settings/mail' }
-			})
-		);
-
-		expect(parent(root).getAttribute('aria-expanded')).toBe('true');
-		const list = root.querySelector(
-			`#${CSS.escape(parent(root).getAttribute('aria-controls') ?? '')}`
-		);
-		expect(list?.className).toBe('ds-nav-sub');
-		expect(list?.getAttribute('aria-label')).toBe('Settings sections');
-		const marked = [...(list?.querySelectorAll('[aria-current]') ?? [])];
-		expect(marked.map((link) => [link.textContent, link.getAttribute('aria-current')])).toEqual([
-			['Mail', 'page']
-		]);
-		expect(parent(root).hasAttribute('aria-current')).toBe(false);
-	});
-
-	it('follows the route as it changes, with no press of its own', () => {
-		const shell = mount(Shell, props({ current: { label: 'Gifts', kind: 'page' } }));
-		expect(parent(shell.root).getAttribute('aria-expanded')).toBe('false');
-
-		shell.again(
-			props({
-				current: { label: 'Settings', kind: 'section', child: '/admin/settings/organisation' }
-			})
-		);
-
-		expect(parent(shell.root).getAttribute('aria-expanded')).toBe('true');
-	});
-
-	it('draws the rail’s link and its flyout in the sidebar, the link current while a section is', () => {
-		const root = render(
-			Shell,
-			props({ current: { label: 'Settings', kind: 'section', child: '/admin/settings/mail' } })
-		);
-
-		const railLink = sidebar(root).querySelector('.ds-shell-rail-parent');
-		expect(railLink?.getAttribute('aria-current')).toBe('true');
-		expect(railLink?.getAttribute('aria-expanded')).toBe('false');
-		expect(railLink?.hasAttribute('aria-haspopup')).toBe(false);
-		const flyout = root.querySelector(
-			`#${CSS.escape(railLink?.getAttribute('aria-controls') ?? '')}`
-		);
-		expect(flyout?.tagName).toBe('NAV');
-		expect(flyout?.getAttribute('aria-label')).toBe('Settings sections');
-		expect(row(flyout as HTMLElement, 'Mail')?.getAttribute('aria-current')).toBe('page');
-	});
-
-	it('leaves the rail’s parts out of the drawer, which never becomes a rail', () => {
-		const root = render(Shell, props());
-
-		expect(drawer(root).querySelector('.ds-shell-rail-parent, .ds-shell-flyout')).toBeNull();
 	});
 });
 
@@ -216,7 +122,7 @@ describe('the rail toggle', () => {
 		expect(toggle(root).getAttribute('aria-expanded')).toBe('false');
 	});
 
-	it('keeps the organisation’s name as the head’s mark on the rail when there is no logo, the toggle still last', () => {
+	it('keeps the organization’s name as the head’s mark on the rail when there is no logo, the toggle still last', () => {
 		const root = render(Shell, props({ initialCollapsed: true, orgLogo: undefined }));
 
 		expect(head(root)?.querySelector('.ds-shell-mark')?.textContent).toBe('Greenfield Food Bank');
@@ -325,12 +231,12 @@ describe('the rail’s tooltip', () => {
 
 	it('names a row hovered on the rail', () => {
 		const root = rail();
-		const gifts = row(sidebar(root), 'Gifts');
-		if (gifts === undefined) throw new Error('the sidebar drew no Gifts row');
+		const donations = row(sidebar(root), 'Donations');
+		if (donations === undefined) throw new Error('the sidebar drew no Donations row');
 
-		hover(gifts);
+		hover(donations);
 
-		expect(tip(root)).toBe('Gifts');
+		expect(tip(root)).toBe('Donations');
 	});
 
 	it('names the toggle hovered on the rail, in the same tip, and clears as the pointer leaves', () => {
@@ -355,13 +261,13 @@ describe('the rail’s tooltip', () => {
 
 	it('moves from the toggle to a row as focus does', () => {
 		const root = rail();
-		const gifts = row(sidebar(root), 'Gifts');
-		if (gifts === undefined) throw new Error('the sidebar drew no Gifts row');
+		const donations = row(sidebar(root), 'Donations');
+		if (donations === undefined) throw new Error('the sidebar drew no Donations row');
 
 		act(() => toggle(root).focus());
-		act(() => gifts.focus());
+		act(() => donations.focus());
 
-		expect(tip(root)).toBe('Gifts');
+		expect(tip(root)).toBe('Donations');
 	});
 
 	it('clears on a press of the toggle, and stays clear when a second press makes the rail again', () => {
@@ -401,7 +307,7 @@ describe('the phone’s drawer', () => {
 	const menu = (root: HTMLElement) => button(root, '.ds-shell-bar button');
 
 	function opened() {
-		const root = render(Shell, props({ current: { label: 'Gifts', kind: 'page' } }));
+		const root = render(Shell, props({ current: { label: 'Donations' } }));
 		act(() => menu(root).click());
 		return root;
 	}
@@ -461,13 +367,13 @@ describe('the phone’s drawer', () => {
 			return root;
 		}
 
-		it('offers no donation page row, only Sign out', async () => {
+		it('offers no donation page row, only Log out', async () => {
 			const root = await accountOpened();
-			expect(drawer(root).querySelector('[data-highlighted]')?.textContent).toBe('Sign out');
+			expect(drawer(root).querySelector('[data-highlighted]')?.textContent).toBe('Log out');
 			const labels = [...drawer(root).querySelectorAll('[role="menuitem"]')].map(
 				(item) => item.textContent
 			);
-			expect(labels).toEqual(['Sign out']);
+			expect(labels).toEqual(['Log out']);
 			expect(drawer(root).querySelector('a[role="menuitem"], [role="menuitem"] a')).toBeNull();
 			expect(labels.join(' ')).not.toMatch(/donation page/i);
 		});
@@ -499,9 +405,7 @@ describe('the phone’s drawer', () => {
 		const root = render(Shell, props());
 
 		const labels = (scope: HTMLElement) =>
-			[...scope.querySelectorAll('.ds-nav-link:not(.ds-shell-rail-parent)')]
-				.filter((link) => link.closest('.ds-shell-flyout') === null)
-				.map((link) => link.textContent);
+			[...scope.querySelectorAll('.ds-nav-link')].map((link) => link.textContent);
 		expect(labels(drawer(root))).toEqual(labels(sidebar(root)));
 		expect(drawer(root).querySelector('.ds-shell-account-btn')?.textContent).toContain(
 			'Amara Lindqvist'
@@ -519,7 +423,7 @@ describe('the account menu', () => {
 	const account = (root: HTMLElement) => button(sidebar(root), '.ds-shell-account-btn');
 	const panel = (root: HTMLElement) => sidebar(root).querySelector<HTMLElement>('[role="menu"]');
 
-	it('is a menu button carrying the staff name, the organisation and their initials', () => {
+	it('is a menu button carrying the staff name, the organization and their initials', () => {
 		const root = render(Shell, props());
 
 		expect(account(root).getAttribute('aria-haspopup')).toBe('menu');
@@ -549,9 +453,9 @@ describe('the account menu', () => {
 		);
 		const rows = [...(panel(root)?.querySelectorAll('[role="menuitem"]') ?? [])];
 		expect(rows.map((item) => [item.textContent, item.getAttribute('href')])).toEqual([
-			['Sign out', null]
+			['Log out', null]
 		]);
-		expect(panel(root)?.querySelector('[data-highlighted]')?.textContent).toBe('Sign out');
+		expect(panel(root)?.querySelector('[data-highlighted]')?.textContent).toBe('Log out');
 	});
 
 	it('signs out from the keyboard and hands focus back to the button', async () => {
@@ -598,8 +502,8 @@ describe('the shell around the page', () => {
 		expect(document.activeElement).toBe(main);
 	});
 
-	it('gives the phone bar the menu button and the organisation’s name, and nothing else', () => {
-		const root = render(Shell, props());
+	it('gives the phone bar the menu button and the section’s name, and nothing else', () => {
+		const root = render(Shell, props({ current: { label: 'Donations' } }));
 
 		const bar = root.querySelector('.ds-shell-bar');
 		expect([...(bar?.children ?? [])].map((one) => one.className)).toEqual([
@@ -607,7 +511,13 @@ describe('the shell around the page', () => {
 			'ds-shell-bar-title'
 		]);
 		expect(bar?.querySelector('button')?.getAttribute('aria-label')).toBe('Menu');
-		expect(bar?.textContent).toBe('Greenfield Food Bank');
+		expect(bar?.textContent).toBe('Donations');
+	});
+
+	it('names the organization in the phone bar where the reader is in no section', () => {
+		const root = render(Shell, props());
+
+		expect(root.querySelector('.ds-shell-bar')?.textContent).toBe('Greenfield Food Bank');
 	});
 
 	it('draws the route-progress line only while it is told about a navigation', () => {
@@ -621,78 +531,79 @@ describe('the shell around the page', () => {
 		expect(line?.getAttribute('aria-valuenow')).toBe('5');
 	});
 
-	it('names the mark by where it goes, or the organisation in words where there is no logo', () => {
-		const withLogo = render(Shell, props());
-		expect(sidebar(withLogo).querySelector('.ds-shell-mark a')?.getAttribute('aria-label')).toBe(
-			'Dashboard'
-		);
-
-		const without = render(Shell, props({ orgLogo: undefined }));
-		const anchor = sidebar(without).querySelector('.ds-shell-mark a');
-		expect(anchor?.textContent).toBe('Greenfield Food Bank');
-		expect(anchor?.hasAttribute('aria-label')).toBe(false);
-	});
-
-	// base.css's `img { height: auto }` would draw the logo at its file's own height; the hook is
-	// what ../../styles/adm.css sizes it by (../../styles/org-logo.spec.ts). the registry's CSS hides
-	// the head's mark on the rail and draws no second copy of it.
-	it('draws the logo alone in the heads, the organisation in words where there is none', () => {
-		const withLogo = render(Shell, props());
-		expect(sidebar(withLogo).querySelector('.ds-shell-mark a')?.textContent).toBe('');
-		expect(drawer(withLogo).querySelector('.ds-shell-mark a')?.textContent).toBe('');
-		expect(sidebar(withLogo).querySelector('.ds-shell-mark-rail')).toBeNull();
-
-		const without = render(Shell, props({ orgLogo: undefined }));
-		const head = sidebar(without).querySelector('.ds-shell-mark a');
-		expect(head?.textContent).toBe('Greenfield Food Bank');
-		expect(drawer(without).querySelector('.ds-shell-mark a')?.textContent).toBe(
-			'Greenfield Food Bank'
-		);
-	});
-
+	// ../../styles/adm.css sizes the logo by its class (../../styles/org-logo.spec.ts).
 	it.each([
-		['the home page', { href: '/', label: 'Open home page' }],
-		['the dashboard', { href: '/admin', label: 'Dashboard' }]
-	])(
-		'opens %s from the sidebar and drawer heads as a document load, for a logo and for a name',
-		(_, home) => {
-			for (const orgLogo of ['/logo.png', undefined]) {
-				const root = render(Shell, props({ orgLogo, home }));
-				for (const selector of ['.ds-shell-mark > a', '.ds-shell-drawer .ds-shell-mark > a']) {
-					const link = root.querySelector(selector);
-					expect(link?.getAttribute('href')).toBe(home.href);
-					// a logo draws no words, so the anchor is named by where it goes; a name needs no label.
-					expect(link?.getAttribute('aria-label')).toBe(orgLogo ? home.label : null);
-				}
-				expect(sidebar(root).querySelector('.ds-shell-mark-rail')).toBeNull();
+		['the sidebar', sidebar],
+		['the drawer', drawer]
+	])('heads %s with the logo and the organization’s name beside it, no link', (_, within) => {
+		const mark = within(render(Shell, props())).querySelector('.ds-shell-mark');
+
+		const logo = mark?.querySelector('img');
+		expect(logo?.getAttribute('class')).toBe('adm-logo');
+		expect(logo?.getAttribute('alt')).toBe('');
+		expect(mark?.textContent).toBe('Greenfield Food Bank');
+		expect(mark?.querySelector('a')).toBeNull();
+	});
+
+	it('heads both with the name alone where there is no logo', () => {
+		const root = render(Shell, props({ orgLogo: undefined }));
+
+		for (const within of [sidebar(root), drawer(root)]) {
+			const mark = within.querySelector('.ds-shell-mark');
+			expect(mark?.querySelector('img')).toBeNull();
+			expect(mark?.textContent).toBe('Greenfield Food Bank');
+		}
+	});
+
+	it('draws the footer it is handed after the page, each item a child of the line', () => {
+		const root = render(
+			Shell,
+			props({
+				footer: (
+					<>
+						<span>© 2026 Greenfield Food Bank</span>
+						<a href="mailto:help@example.org">Contact support</a>
+					</>
+				)
+			})
+		);
+
+		const footer = root.querySelector('.ds-shell > .ds-shell-footer');
+		expect(footer?.previousElementSibling?.className).toBe('ds-shell-main');
+		expect([...(footer?.children ?? [])].map((item) => item.textContent)).toEqual([
+			'© 2026 Greenfield Food Bank',
+			'Contact support'
+		]);
+	});
+
+	it('draws no footer where it is handed none', () => {
+		expect(render(Shell, props()).querySelector('.ds-shell-footer')).toBeNull();
+	});
+
+	// app-shell-css takes the footer's height off the page's own (`--ds-view-h`), and a footer that
+	// wraps is taller than the one line it assumes.
+	it('tells the sheet the footer’s height as it changes', () => {
+		let measured = () => {};
+		class Observer {
+			constructor(resized: () => void) {
+				measured = resized;
 			}
+			observe() {}
+			disconnect() {}
 		}
-	);
+		vi.stubGlobal('ResizeObserver', Observer);
+		onTestFinished(() => {
+			vi.unstubAllGlobals();
+		});
+		const root = render(Shell, props({ footer: <span>© 2026 Greenfield Food Bank</span> }));
+		const footer = root.querySelector('.ds-shell-footer');
+		Object.defineProperty(footer, 'offsetHeight', { value: 96 });
 
-	it('opens the head as a document load, not through the router link it is given', () => {
-		const root = render(Shell, props({ link: (own) => <a data-router-link {...own} /> }));
-		for (const link of [
-			sidebar(root).querySelector('.ds-shell-mark > a'),
-			drawer(root).querySelector('.ds-shell-mark > a')
-		]) {
-			expect(link).not.toBeNull();
-			expect(link?.hasAttribute('data-router-link')).toBe(false);
-		}
-	});
+		measured();
 
-	it.each([
-		[
-			'the sidebar head',
-			(root: HTMLElement) => sidebar(root).querySelector('.ds-shell-mark img'),
-			'adm-logo'
-		],
-		[
-			'the drawer head',
-			(root: HTMLElement) => drawer(root).querySelector('.ds-shell-mark img'),
-			'adm-logo'
-		]
-	])('draws the logo in %s on its size hook', (_, logo, hook) => {
-		expect(logo(render(Shell, props()))?.getAttribute('class')).toBe(hook);
+		expect(
+			root.querySelector<HTMLElement>('.ds-shell')?.style.getPropertyValue('--ds-footer-h')
+		).toBe('96px');
 	});
 
 	describe.each([

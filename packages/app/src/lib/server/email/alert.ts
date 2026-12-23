@@ -41,13 +41,13 @@ export async function alert(deps: MailDeps, input: adminAlert.AdminAlertData): P
 	await mailOperator(deps, adminAlert.template(input));
 }
 
-// an alert goes to every joined member, and only the deployer can open Settings (`STAFF_USER_ID`,
-// AGENTS.md → Boundaries), so each action that starts there says who a member asks.
+// an alert goes to every joined member, and only the deployer can open Settings and Organization
+// (`STAFF_USER_ID`, AGENTS.md → Boundaries), so each action that starts there says who a member asks.
 
-/** an alert's action where only the organisation's saved details fix what went wrong. */
+/** an alert's action where only the organization's saved details fix what went wrong. */
 export const FILL_IN_ORG_DETAILS =
-	`In Settings, fill in what’s missing under ${IDENTITY_FOLD}. If you can’t open Settings, ask ` +
-	'whoever set up this site to fill it in.';
+	`On the ${IDENTITY_FOLD} page, fill in what’s missing. If you can’t open it, ask whoever set up ` +
+	'this site to fill it in.';
 
 /** an alert's action where an email did not send. */
 export const TEST_THE_SMTP_SETTINGS =

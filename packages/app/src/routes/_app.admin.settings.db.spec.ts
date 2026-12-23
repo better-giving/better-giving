@@ -40,14 +40,14 @@ function get(cookie: string): Promise<Response> {
 }
 
 describe('/admin/settings', () => {
-	it('sends the deployer on to Organization', async () => {
+	it('sends the deployer on to Mail', async () => {
 		const response = await get(await signInAsDeployer(db, DEPLOYMENT));
 
 		expect(response.status).toBe(302);
-		expect(response.headers.get('location')).toBe('/admin/settings/organisation');
+		expect(response.headers.get('location')).toBe('/admin/settings/mail');
 	});
 
-	it('is not-found for a member, as every section is', async () => {
+	it('is not-found for a member, as the screen under it is', async () => {
 		await signInAsDeployer(db, DEPLOYMENT);
 		const member = await signInAsMember(db, DEPLOYMENT);
 

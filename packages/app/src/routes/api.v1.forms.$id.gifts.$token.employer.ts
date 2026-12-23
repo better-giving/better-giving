@@ -83,7 +83,7 @@ export async function action({ context, params, request }: Route.ActionArgs): Pr
 		return Response.json(
 			{
 				message: 'This gift’s match request is closed, so the employer can no longer be changed.',
-				fix: 'Nothing to resend: the organisation closed the match, or the employer’s gift arrived.'
+				fix: 'Nothing to resend: the organization closed the match, or the employer’s gift arrived.'
 			},
 			{ status: 409, headers }
 		);

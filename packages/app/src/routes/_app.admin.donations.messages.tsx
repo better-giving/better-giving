@@ -34,7 +34,7 @@ const SCREEN_TITLE = 'Public messages';
 
 export const handle = {
 	crumbs: ({ pathname }) => [
-		{ href: href('/admin/donations'), label: 'Gifts' },
+		{ href: href('/admin/donations'), label: 'Donations' },
 		{ href: pathname, label: SCREEN_TITLE }
 	]
 } satisfies CrumbHandle;

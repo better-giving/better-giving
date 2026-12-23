@@ -133,7 +133,7 @@ export type SupporterPagesProps = {
 
 const SWITCH_LABEL = 'Let supporters start campaigns';
 const SWITCH_HINT =
-	'Adds a Start a fundraiser card to your Donation page and campaigns, and opens /fundraise. Turning it off stops new campaigns. Ones already live stay live.';
+	'Adds a Start a fundraiser card to your Home page and campaigns, and opens /fundraise. Turning it off stops new campaigns. Ones already live stay live.';
 const NOT_YOURS = 'Only whoever runs this server can change this.';
 
 /** what a landed press says at the press, for the moment before it turns back into one. */

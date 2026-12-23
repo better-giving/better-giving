@@ -170,7 +170,7 @@ const SAMPLE = (
 	<div className="adm-record">
 		<div className="adm-record__head adm-record__head--marked">
 			<span className="adm-record__mark">
-				<Mark name="form" />
+				<Mark name="blocks" />
 			</span>
 			<span className="adm-record__title">Form name</span>
 			<StatusWord tone="done">Live</StatusWord>
@@ -284,7 +284,7 @@ export default function DonationForms({ loaderData }: Route.ComponentProps) {
 								{/* the glyph the rail carries for Donation forms ($lib/admin/destinations.ts),
 							    so a card and the destination that reached it agree on sight. */}
 								<span className="adm-record__mark">
-									<Mark name="form" />
+									<Mark name="blocks" />
 								</span>
 								{/* the name is a plain link and takes the title's own type role, rather than
 							    arriving at a button's and being pushed back out of it.

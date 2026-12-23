@@ -421,7 +421,7 @@ describe('db:provision refusals', () => {
 		const run = await runProvision(['--rotate-connector-key'], { DATABASE_URL: made.url });
 		expect(run).toMatchObject({ ok: false, status: 1 });
 		expect(run.ok ? '' : run.message).toBe(
-			'Nothing is set up here yet: run the provision command with the organisation first.'
+			'Nothing is set up here yet: run the provision command with the organization first.'
 		);
 		expect(await counts(made.client)).toEqual(NOTHING);
 	});
@@ -479,7 +479,7 @@ describe('db:provision invocation errors', () => {
 		});
 		expect(run).toMatchObject({ ok: false, status: 1 });
 		expect(run.ok ? '' : run.message).toBe(
-			'Nothing is set up here yet: run the provision command with the organisation first.'
+			'Nothing is set up here yet: run the provision command with the organization first.'
 		);
 		expect(await counts(made.client)).toEqual(NOTHING);
 	});

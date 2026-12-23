@@ -21,7 +21,7 @@ docker compose up -d
 
 Set `ADMIN_PASSWORD` (at least 12 characters) and `BETTER_AUTH_SECRET` in `.env` before the first start. The server refuses to start without either, and it refuses a password under 12 characters. Sign in at `http://localhost:3000/login` as `admin`, or on `BETTER_GIVING_PORT` when that is set, with the password from `.env`.
 
-The dashboard opens. A form takes gifts once Settings has the organisation's registered name and EIN and one processor can settle a gift.
+The dashboard opens. A form takes gifts once Organization has the organisation's registered name and EIN and one processor can settle a gift.
 
 ## Go further
 

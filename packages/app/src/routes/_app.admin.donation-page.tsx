@@ -37,13 +37,14 @@ import { pageTakesGifts } from '$lib/server/pages/view';
 import { database, platform } from '../context';
 import type { Route } from './+types/_app.admin.donation-page';
 
-// the home page's edit page, reached from the rail's Home page row, directly above Campaigns
+// the home page's edit page, reached from the rail's Home page row
 // ($lib/admin/destinations.ts): a plain form of section cards — General, Videos, Donation settings,
 // Settings — under the presses that open and copy the live page, with a banner over them while
 // saved changes wait to be published, and Reset to default at the foot while there is something to
 // reset. the page is always at the deployment's own address (`/`) and always public, so it has no
-// name, no link and no Unpublish. its Open donation page opens the live page in a new tab, the one
-// press on this surface that does: the rail's head opens it in place once it can show (./_app.tsx).
+// name, no link and no Unpublish. its Open Home page opens the live page in a new tab, the one
+// press on this surface that does: the shell carries no way to it (@better-giving/operator's
+// Shell.jsx).
 //
 // **the loader makes the page on first need** (`ensureDonationPage` in
 // $lib/server/pages/donation-page.ts), so on a fresh deployment the Home page row opens this page
@@ -170,7 +171,7 @@ export default function DonationPageEditPage({ loaderData, actionData }: Route.C
 				preview={banner.preview}
 				unpublishable={false}
 				undoable={banner.undoable}
-				liveLink="Open donation page"
+				liveLink="Open Home page"
 				copyUrl={copyUrl}
 			/>
 			{takingGifts ? null : (

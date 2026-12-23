@@ -333,7 +333,7 @@ describe('publishedConfig — refusals', () => {
 		if (result.ok) return;
 		expect(result.reason).toBe('org_profile_incomplete');
 		expect(result.error.message).toContain(names);
-		expect(result.error.fix).toContain('under Organization in Settings');
+		expect(result.error.fix).toContain('on the Organization page');
 	});
 
 	/**

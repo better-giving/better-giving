@@ -1,7 +1,7 @@
 import { formatMinor } from './money';
 import { sharesText } from './shares';
 
-// what a donor pledged on the stock or IRA (QCD) rail, in words: `pledgedPhrase` is what the Gifts
+// what a donor pledged on the stock or IRA (QCD) rail, in words: `pledgedPhrase` is what the Donations
 // screen's loader (src/routes/_app.admin.donations._index.tsx) hands its waiting card —
 // `50 shares of AAPL`, `$5,000.00 from Fidelity Investments` — and `sharesPhrase` is the shares a
 // received stock gift's receipt prints (../server/donations/receive-pledge.ts). outside

@@ -231,14 +231,14 @@ const ARCHIVED = 'archived';
 const NO_SUCH_PROGRAM = 'Choose an active program.';
 
 /**
- * the page that owns a page-owned row and where it is changed: the Donation page by the word screens
+ * the page that owns a page-owned row and where it is changed: the Home page by the word screens
  * call it and a campaign by its own name, each in its editor; a supporter campaign by its
  * title, and nowhere on the dashboard.
  */
 function ownedWhere(owner: OwningPage): string {
 	switch (owner.type) {
 		case 'donation_page':
-			return 'belong to the Donation page and are edited in its editor rather than under /admin/forms';
+			return 'belong to the Home page and are edited in its editor rather than under /admin/forms';
 		case 'campaign':
 			return `belong to the campaign “${owner.name}” and are edited in its editor rather than under /admin/forms`;
 		case 'fundraiser':

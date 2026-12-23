@@ -215,7 +215,7 @@ async function giveUp(deps: MailDeps, target: RefundNoticeTarget): Promise<void>
 			{ label: 'Refund ID', value: target.refundId }
 		],
 		action:
-			'Find the gift on Gifts in your dashboard and let the donor know about their refund ' +
+			'Find the gift on Donations in your dashboard and let the donor know about their refund ' +
 			'yourself.'
 	});
 }
@@ -350,7 +350,7 @@ const NOT_RESENT = 'It won’t be sent again.';
 
 /** the action where no later send reaches the donor's address. */
 const ADDRESS_REFUSED =
-	'The donor’s email address was refused. Find the gift on Gifts in your dashboard, check the ' +
+	'The donor’s email address was refused. Find the gift on Donations in your dashboard, check the ' +
 	'address there, and let the donor know about their refund yourself.';
 
 /** how the action of a notice no longer owed ends, where the address was not what failed. */

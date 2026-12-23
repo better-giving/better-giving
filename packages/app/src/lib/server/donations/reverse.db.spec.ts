@@ -1640,6 +1640,10 @@ describe('recordReversal() — a dispute opened on a monthly gift', () => {
 		const stopAlerts = mail.sent.filter((m) => /couldn’t be stopped/i.test(m.subject));
 		expect(stopAlerts).toHaveLength(1);
 		expect(stopAlerts[0]?.text).toContain('acct_9');
+		// the one way to the gift's page an alert has: it is on no list, and its donor is not named.
+		expect(stopAlerts[0]?.text).toMatch(
+			/stop the gift on its own page in your dashboard \(\/admin\/recurring\/[\w-]+\)/
+		);
 	});
 });
 

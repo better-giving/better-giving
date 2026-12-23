@@ -2,7 +2,6 @@ import { Button } from '@better-giving/operator/components/controls/Button';
 import { CodeSlab } from '@better-giving/operator/components/data/CodeSlab';
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { StatedValue } from '@better-giving/operator/components/forms/StatedValue';
-import { SettingsLayout } from '@better-giving/operator/components/shell/SettingsLayout';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { EMAIL, MAX_EMAIL, REQUIRED } from '@better-giving/operator/console/org-rules';
 import type { TestSendReport } from '@better-giving/operator/console/test-send';
@@ -10,9 +9,9 @@ import { MarkedText } from '@better-giving/operator/marked-text.react';
 import { getFormProps } from '@conform-to/react';
 import { useFetcher } from 'react-router';
 import { z } from 'zod';
-import { ScreenHeading } from '$lib/admin/crumbs';
 import { screenTitle } from '$lib/admin/screen-title';
 import { marked } from '$lib/admin/settings/settings-card';
+import { SettingsScreen } from '$lib/admin/settings/settings-screen';
 import { formPress } from '$lib/admin/unreached';
 import { useAdminForm, whichForm } from '$lib/admin/use-admin-form';
 import { defineForm, type FormRejection } from '$lib/forms/definition';
@@ -119,26 +118,23 @@ export function clientAction({ request, serverAction }: Route.ClientActionArgs) 
 export default function Mail({ loaderData }: Route.ComponentProps) {
 	const { mail } = loaderData;
 	return (
-		<>
-			<ScreenHeading title={SCREEN_TITLE} />
-			<SettingsLayout>
-				<section className="ds-card" aria-labelledby="settings-mail-title">
-					<header className="ds-card-header">
-						<h2 id="settings-mail-title">Mail</h2>
-					</header>
-					<div className="ds-card-body adm-stack">
-						{mail === null ? (
-							<MailUnset />
-						) : (
-							<>
-								{mail.delivers ? null : <MailPlaceholders />}
-								<MailSet mail={mail} />
-							</>
-						)}
-					</div>
-				</section>
-			</SettingsLayout>
-		</>
+		<SettingsScreen at="/admin/settings/mail">
+			<section className="ds-card" aria-labelledby="settings-mail-title">
+				<header className="ds-card-header">
+					<h2 id="settings-mail-title">Mail</h2>
+				</header>
+				<div className="ds-card-body adm-stack">
+					{mail === null ? (
+						<MailUnset />
+					) : (
+						<>
+							{mail.delivers ? null : <MailPlaceholders />}
+							<MailSet mail={mail} />
+						</>
+					)}
+				</div>
+			</section>
+		</SettingsScreen>
 	);
 }
 

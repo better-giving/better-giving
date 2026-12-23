@@ -4793,16 +4793,50 @@
 		margin-block-start: calc((1lh - var(--admin-mark-size)) / 2);
 	}
 
-	/* the organisation's logo in the shell's head (../components/shell/Shell.jsx).
-	   ./base.css's `height: auto` would draw it at its file's own height, so it takes the 36px
-	   app-shell-css's usage note gives the mark's image, nine of that sheet's spacing steps, in the
-	   sidebar and drawer head alike. its width follows the file's ratio, and a file wider than the
-	   head is fitted inside it rather than cropped or stretched. ./org-logo.spec.ts pins it. */
+	/* the organization in the shell's head (../components/shell/Shell.jsx): its logo, cropped to a
+	   20px square with no more corner than a small image takes, then its name on one line. */
+	.adm-shell-org {
+		display: flex;
+		align-items: center;
+		gap: calc(var(--ds-spacing) * 2);
+		padding: calc(var(--ds-spacing) * 2);
+	}
+
 	.adm-logo {
-		block-size: calc(var(--ds-spacing) * 9);
-		inline-size: auto;
-		max-inline-size: 100%;
-		object-fit: contain;
+		flex-shrink: 0;
+		block-size: calc(var(--ds-spacing) * 5);
+		inline-size: calc(var(--ds-spacing) * 5);
+		border-radius: var(--ds-spacing);
+		object-fit: cover;
+	}
+
+	.adm-shell-org__name {
+		min-inline-size: 0;
+		overflow: hidden;
+		font-size: var(--admin-body-size);
+		line-height: var(--admin-body-lh);
+		font-weight: var(--admin-label-weight-strong);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	/* app-shell-css draws the footer's links one line of text tall: on a phone a finger aims at them.
+	   raw-length-ok: 48rem is app-shell-css's own breakpoint, written out in its media queries. */
+	.adm-shell-foot {
+		align-items: center;
+	}
+
+	.adm-shell-foot > a {
+		display: inline-flex;
+		align-items: center;
+		min-block-size: var(--admin-touch-min);
+	}
+
+	@media (min-width: 48rem) {
+		.adm-shell-foot > a {
+			display: inline;
+			min-block-size: 0;
+		}
 	}
 
 	/* a page state's title takes focus from script when a navigation lands on it, and it is no
@@ -4820,7 +4854,7 @@
 		margin-inline-start: auto;
 	}
 
-	/* the Gifts screen's waiting pledges (packages/app/src/lib/admin/donations/waiting-pledges.tsx):
+	/* the Donations screen's waiting pledges (packages/app/src/lib/admin/donations/waiting-pledges.tsx):
 	   one row a pledge, a rule between rows and above the first, each row's facts stacked over its
 	   full-width press at the floor and laid abreast in the layer below. */
 	.adm-pledges__row {

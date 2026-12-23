@@ -2,13 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { screenTitle } from './screen-title';
 
 describe('a screen title', () => {
-	it('is the screen’s own name', () => {
-		expect(screenTitle('Gifts', [])).toBe('Gifts');
+	it('is the screen’s name, then the organization’s', () => {
+		const layout = { id: 'routes/_app', loaderData: { orgName: 'Riverbank Trust' } };
+
+		expect(screenTitle('Donors', [{ id: 'root' }, layout])).toBe('Donors - Riverbank Trust');
 	});
 
-	it('carries no joiner after the name, whatever the matches say', () => {
-		const title = screenTitle('Gifts', [{ id: 'routes/_app', loaderData: { orgName: 'Hope' } }]);
-
-		expect(title).toBe('Gifts');
+	it.each([
+		['no organization is saved', { orgName: null }],
+		['the layout’s reading failed', undefined]
+	])('is the screen’s name alone where %s', (_, loaderData) => {
+		expect(screenTitle('Donors', [{ id: 'routes/_app', loaderData }])).toBe('Donors');
 	});
 });

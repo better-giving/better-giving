@@ -74,7 +74,7 @@ it('tells the deployer what to fix and where, under one blocker band', () => {
 			role: 'alert',
 			title: 'This form can’t go live yet',
 			lines: [
-				'Receipts need the organisation’s EIN and registered name. Add them in Settings.',
+				'Receipts need the organization’s EIN and registered name. Add them in Organization.',
 				'No payment processor is set up, so no gift can be charged. Payments says what to ask whoever set up this site.'
 			],
 			text: undefined
@@ -87,7 +87,7 @@ it('tells a member who to ask, and links nowhere', () => {
 	const root = block([ORGANISATION, PROCESSOR], { deployer: false });
 
 	expect(bands(root)[0]?.lines).toEqual([
-		'Receipts need the organisation’s EIN and registered name, which only the person who deployed this site can add. Ask them to add it in Settings.',
+		'Receipts need the organization’s EIN and registered name, which only the person who deployed this site can add. Ask them to add it in Organization.',
 		'No payment processor is set up, so no gift can be charged. Ask whoever set up this site to add one.'
 	]);
 	expect(links(root)).toEqual([]);
@@ -133,7 +133,7 @@ it('keeps another blocker beside the notices sentence', () => {
 
 	expect(bands(root).map((band) => band.title)).toEqual(['This form can’t go live yet']);
 	expect(bands(root)[0]?.lines).toEqual([
-		'Receipts need the organisation’s EIN and registered name. Add them in Settings.',
+		'Receipts need the organization’s EIN and registered name. Add them in Organization.',
 		`${NOTICES_SENTENCE} Payments says what to ask whoever set up this site.`
 	]);
 });

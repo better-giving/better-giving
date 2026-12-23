@@ -90,7 +90,7 @@ async function receivedPledgeGift(day: string): Promise<string> {
 	return pledgeId;
 }
 
-describe('a message’s day, as the Gifts list dates its gift', () => {
+describe('a message’s day, as the Donations list dates its gift', () => {
 	it('gives a received pledge’s message the day it arrived, and a card gift’s its instant', async () => {
 		await receivedPledgeGift('2026-11-18');
 		await shownGift({ note: 'By card', receivedAt: new Date('2026-11-01T11:00:00.000Z') });

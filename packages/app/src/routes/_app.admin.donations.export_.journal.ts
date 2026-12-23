@@ -28,7 +28,7 @@ import type { Route } from './+types/_app.admin.donations.export_.journal';
 // `export_` and not `export`: the trailing underscore keeps the address under
 // /admin/donations/export while leaving the screen out of the chain above it, so this is served
 // under the protected layout and under nothing else. ../routes.spec.ts is what holds that
-// placement, and the address is under Gifts because that is where the operator asking for it comes
+// placement, and the address is under Donations because that is where the operator asking for it comes
 // from — the gifts are what fills these books. **what the file holds is every entry the range
 // covers**: the income, the processor's cut and the money received per gift, and the corrections
 // posted on ./_app.admin.books.tsx beside them. the read names no source type

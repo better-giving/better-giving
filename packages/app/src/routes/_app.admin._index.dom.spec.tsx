@@ -572,11 +572,11 @@ describe('the dashboard in every state', () => {
 		}
 	);
 
-	it('writes the document title as the screen’s name alone, with no joiner', () => {
+	it('titles the tab Dashboard, then the organization', () => {
 		const title = meta({
 			matches: [{ id: 'routes/_app', loaderData: { orgName: 'Lantern Street Pantry' } }]
 		} as never);
 
-		expect(title).toEqual([{ title: 'Dashboard' }]);
+		expect(title).toEqual([{ title: 'Dashboard - Lantern Street Pantry' }]);
 	});
 });

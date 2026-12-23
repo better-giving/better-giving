@@ -10,15 +10,15 @@ import {
  * the first card is live (type in it, Save runs a second's write, holds Saved for two seconds and
  * goes back to pristine), and the three under it pin dirty, saving and saved.
  */
-function OrganisationDetails() {
+function OrganizationProfile() {
 	const [state, setState] = useState<SettingsSaveState>('pristine');
 	return (
-		<section className="ds-card" aria-labelledby="gallery-organisation">
+		<section className="ds-card" aria-labelledby="gallery-organization">
 			<header className="ds-card-header">
-				<h2 id="gallery-organisation">Organisation details</h2>
+				<h2 id="gallery-organization">Organization</h2>
 			</header>
 			<form
-				id="gallery-organisation-form"
+				id="gallery-organization-form"
 				className="ds-card-body"
 				onSubmit={(event) => {
 					event.preventDefault();
@@ -42,7 +42,7 @@ function OrganisationDetails() {
 			<footer className="ds-card-footer">
 				<SettingsSave
 					state={state}
-					form="gallery-organisation-form"
+					form="gallery-organization-form"
 					saveLabel="Save details"
 					onDiscard={() => setState('pristine')}
 				/>
@@ -56,7 +56,7 @@ const PINNED: SettingsSaveState[] = ['dirty', 'saving', 'saved'];
 export default function ShellSettingsLayoutPreview() {
 	return (
 		<SettingsLayout>
-			<OrganisationDetails />
+			<OrganizationProfile />
 			{PINNED.map((state) => (
 				<section className="ds-card" key={state} aria-label={`Save row, ${state}`}>
 					<footer className="ds-card-footer">

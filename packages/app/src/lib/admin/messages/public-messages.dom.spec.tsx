@@ -28,9 +28,9 @@ const DEV: ModeratedMessage = {
 	hidden: true
 };
 
-/** the trail ../../../routes/_app.admin.donations.messages.tsx states: Gifts, then this screen. */
+/** the trail ../../../routes/_app.admin.donations.messages.tsx states: Donations, then this screen. */
 const TRAIL = [
-	{ href: '/admin/donations', label: 'Gifts' },
+	{ href: '/admin/donations', label: 'Donations' },
 	{ href: '/admin/donations/messages', label: 'Public messages' }
 ];
 

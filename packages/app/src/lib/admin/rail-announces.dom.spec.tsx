@@ -7,12 +7,10 @@ import { currentDestination, DESTINATION_GROUPS } from './destinations';
 // the two halves of ../../routes/_app.tsx's rail, joined: this surface resolves the address and
 // the shell announces it. either half alone is answerable where it lives — ./destinations.spec.ts
 // for the resolver, packages/operator/src/components/shell/Shell.dom.spec.tsx for the shell — and
-// neither can see that what one returns is what the other takes at both kinds and for a section.
+// neither can see that what one returns is what the other takes.
 //
-// what it holds is the defect the seam exists for: at /admin/forms/new the rail's Donation forms
-// row is the section the reader is in, and a row announcing `page` there tells them the section
-// is the screen. the same claim is made by whichever row the location bar actually names, so the
-// two have to be told apart or the rail makes it twice.
+// a page under a row marks that row as the row's own page does, so /admin/forms/new still says
+// which section the reader is in.
 
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -46,7 +44,6 @@ function railAt(pathname: string): HTMLElement {
 	const root = mount(
 		<Shell
 			orgName="Riverside Shelter"
-			home={{ href: '/admin', label: 'Dashboard' }}
 			groups={DESTINATION_GROUPS}
 			current={currentDestination(pathname)}
 			staff={{ name: 'Nadia Hart', email: 'nadia@riverside.example' }}
@@ -60,9 +57,9 @@ function railAt(pathname: string): HTMLElement {
 	return sidebar;
 }
 
-/** the sidebar's row reading `label`, its parent's link for a parent. */
+/** the sidebar's row reading `label`. */
 function row(root: HTMLElement, label: string): Element {
-	const found = [...root.querySelectorAll('a.ds-nav-link:not(.ds-shell-rail-parent)')].find(
+	const found = [...root.querySelectorAll('a.ds-nav-link')].find(
 		(a) => a.querySelector('.ds-nav-label')?.textContent === label
 	);
 	if (found === undefined) throw new Error(`the rail drew no row reading ${label}`);
@@ -87,26 +84,30 @@ it('claims nothing anywhere when the address is under none of the destinations',
 	expect(claim(root, 'Dashboard')).toBe(null);
 	expect(claim(root, 'Donation forms')).toBe(null);
 	expect(claim(root, 'Donors')).toBe(null);
-	expect(claim(root, 'Gifts')).toBe(null);
-	expect(claim(root, 'Recurring gifts')).toBe(null);
+	expect(claim(root, 'Donations')).toBe(null);
 });
 
-it('claims only containment on the row a screen one level down sits under', () => {
-	// three addresses in this app are one level below a section: /admin/forms/new,
-	// /admin/forms/$id and /admin/recurring/$id.
+it('claims the page on the row a screen one level down sits under', () => {
 	const root = railAt('/admin/forms/new');
 
-	expect(claim(root, 'Donation forms')).toBe('true');
+	expect(claim(root, 'Donation forms')).toBe('page');
 });
 
-it('opens Settings over its sections and claims the page on the section the reader is at', () => {
+it('claims the page on Settings at a screen of its own, and nothing on Organization beside it', () => {
 	const root = railAt('/admin/settings/mail');
 
-	expect(row(root, 'Settings').getAttribute('aria-expanded')).toBe('true');
-	expect(claim(root, 'Mail')).toBe('page');
+	expect(claim(root, 'Settings')).toBe('page');
 	expect(claim(root, 'Organization')).toBe(null);
 });
 
-it('keeps Settings shut away from its sections', () => {
-	expect(row(railAt('/admin/donors'), 'Settings').getAttribute('aria-expanded')).toBe('false');
+it('claims the page on Organization at its own address, and nothing on Settings above it', () => {
+	const root = railAt('/admin/settings/organisation');
+
+	expect(claim(root, 'Organization')).toBe('page');
+	expect(claim(root, 'Settings')).toBe(null);
+});
+
+it('claims the page on Donors at a recurring gift’s page and at Subscribers', () => {
+	expect(claim(railAt('/admin/recurring/1'), 'Donors')).toBe('page');
+	expect(claim(railAt('/admin/donors/subscribers'), 'Donors')).toBe('page');
 });

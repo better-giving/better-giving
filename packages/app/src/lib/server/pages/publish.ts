@@ -492,7 +492,7 @@ const NOTHING_TO_DISCARD =
 	'Nothing was discarded: this campaign has never been published, so there is no live page to go back to.';
 const NOT_PUBLIC =
 	'Nothing was unpublished: this campaign is not public, or its end date has passed and it has ended.';
-const NO_UNPUBLISH = 'The Donation page is always public and has no Unpublish.';
+const NO_UNPUBLISH = 'The Home page is always public and has no Unpublish.';
 /**
  * every press this module answers; the Donation page's action routes all but the first Publish
  * and Unpublish.

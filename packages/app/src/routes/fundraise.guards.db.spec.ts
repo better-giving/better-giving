@@ -55,7 +55,7 @@ import * as sent from './fundraise.sent';
 import * as signIn from './fundraise.sign-in';
 import * as signOut from './fundraise.sign-out';
 
-// who may open what under /fundraise and on Supporter pages, against the real database through the
+// who may open what under /fundraise and on Supporter campaigns, against the real database through the
 // route modules: a supporter's session opens no staff screen and a staff session no supporter's, a
 // supporter opens only their own pages, a mailed link opens once and for an hour, "Email me a link"
 // answers the same for every address, and no supporter screen carries a donor's details. the
@@ -94,7 +94,7 @@ function ownPages(cookie: string) {
 }
 
 describe('a supporter’s session at /admin', () => {
-	it('opens neither Supporter pages nor its preview, and a press with it hides nothing', async () => {
+	it('opens neither Supporter campaigns nor its preview, and a press with it hides nothing', async () => {
 		const { browser, pageId, slug } = await liveFundraiser(db, mailed);
 		const supporter = browser.header();
 

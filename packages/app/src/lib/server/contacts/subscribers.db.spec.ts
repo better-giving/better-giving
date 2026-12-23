@@ -187,11 +187,27 @@ describe('a donor’s figures', () => {
 		]);
 	});
 
-	it.each(['cancelled', 'lapsed'] as const)('hold nothing pending on a %s plan', async (status) => {
-		await plan(await donor('Ada Okafor'), { status, endedAt: NOW });
+	it.each([
+		['cancelled', false],
+		['lapsed', true]
+	] as const)(
+		'hold nothing pending on a %s plan, failed only where the charge did',
+		async (status, failed) => {
+			await plan(await donor('Ada Okafor'), { status, endedAt: NOW });
+
+			expect((await read()).subscribers).toEqual([
+				expect.objectContaining({ active: false, failed, pendingMonth: 0, pendingYear: 0 })
+			]);
+		}
+	);
+
+	it('names a failed plan beside one that still stands', async () => {
+		const ada = await donor('Ada Okafor');
+		await plan(ada);
+		await plan(ada, { status: 'lapsed', endedAt: NOW });
 
 		expect((await read()).subscribers).toEqual([
-			expect.objectContaining({ active: false, pendingMonth: 0, pendingYear: 0 })
+			expect.objectContaining({ active: true, failed: true })
 		]);
 	});
 });

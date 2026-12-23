@@ -154,28 +154,26 @@ function landing(marker: string | null): StopLanding {
 
 /** what to say when there is no such commitment, wherever it is asked. */
 const NO_SUCH_GIFT =
-	'No recurring gift here has that address. It may have been opened from an old link. Go back to Recurring gifts and pick it from the list.';
+	'No recurring gift here has that address. It may have been opened from an old link. Find the donor under Subscribers in Donors and open it from there.';
 
 /** where this screen's own write sends the browser back to. */
 function screen(id: string): string {
 	return href('/admin/recurring/:id', { id });
 }
 
-/** the section this screen sits under, named first in the trail and in the tab. */
-const SECTION = 'Recurring gifts';
+/** what the tab and the trail say where there is no donor to name. */
+const UNNAMED = 'Recurring gift';
 
 export const handle = {
 	crumbs: ({ loaderData, pathname }) => [
-		{ href: href('/admin/recurring'), label: SECTION },
-		{ href: pathname, label: loaderData?.donorName ?? SECTION }
+		{ href: href('/admin/donors'), label: 'Donors' },
+		{ href: href('/admin/donors/subscribers'), label: 'Subscribers' },
+		{ href: pathname, label: loaderData?.donorName ?? UNNAMED }
 	]
 } satisfies CrumbHandle<Route.ComponentProps['loaderData']>;
 
 export function meta({ loaderData, matches }: Route.MetaArgs): Route.MetaDescriptors {
-	// the donor's name, and the section's word where there is no commitment to name — an old link,
-	// a read that failed. the fallback is what keeps a tab saying something on every reading of
-	// this address.
-	return [{ title: screenTitle(loaderData?.donorName ?? SECTION, matches) }];
+	return [{ title: screenTitle(loaderData?.donorName ?? UNNAMED, matches) }];
 }
 
 export async function loader({ context, params, request }: Route.LoaderArgs) {
@@ -581,11 +579,10 @@ export default function RecurringGift({ loaderData, actionData }: Route.Componen
 						</dd>
 					</div>
 
-					{/* three renderings of one value, for the reason the list gives: null means "none
-					    expected", which covers a commitment that has ended and one whose rail has not
-					    yet said. a gift still collecting with no date is worth noticing and takes a
-					    word; one that has stopped or failed is the status word said twice and takes
-					    the dash. */}
+					{/* three renderings of one value: null means "none expected", which covers a commitment
+					    that has ended and one whose rail has not yet said. a gift still collecting with no
+					    date is worth noticing and takes a word; one that has stopped or failed is the status
+					    word said twice and reads None. */}
 					<div className="adm-setting">
 						<dt className="adm-setting__label">Next charge</dt>
 						{nextChargeAt ? (

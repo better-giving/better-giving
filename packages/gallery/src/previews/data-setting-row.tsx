@@ -25,7 +25,7 @@ import { Mark } from '@better-giving/operator/components/status/Mark';
 export default function DataSettingRowPreview() {
 	return (
 		<div>
-			<SettingRow label="Organisation name" value="Riverside Shelter" />
+			<SettingRow label="Organization name" value="Riverside Shelter" />
 			<SettingRow label="Registered charity number" reading="unset" />
 			<SettingRow label="Stripe secret key" reading="stored" />
 			<SettingRow label="Stripe secret key" reading="stored" value="sk_live_never_shown" />
@@ -38,7 +38,7 @@ export default function DataSettingRowPreview() {
 				note={<Mark name="triangle-alert" label="This is what is stopping receipts" />}
 			/>
 			<SettingRow
-				label="Address the organisation is registered at for tax-deductibility purposes"
+				label="Address the organization is registered at for tax-deductibility purposes"
 				value="Unit 4, The Old Granary, 118–120 Wharfedale Riverside Way, Kirkstall, Leeds LS5 3BF"
 				note={<Mark name="triangle-alert" label="This has to match the registration exactly" />}
 			/>

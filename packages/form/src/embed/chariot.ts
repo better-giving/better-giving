@@ -116,7 +116,7 @@ const NO_BUTTON =
 function noButtonFix(reason: string): string {
 	return (
 		`The donor-advised fund option did not finish loading: ${reason}. Check that the Connect id in this form’s ` +
-		'configuration is this organisation’s, that cdn.givechariot.com and secure.dafpay.com are reachable from this ' +
+		'configuration is this organization’s, that cdn.givechariot.com and secure.dafpay.com are reachable from this ' +
 		'page, and that no Content-Security-Policy on it blocks the origins in custom-elements.json.'
 	);
 }

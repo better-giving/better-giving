@@ -2,7 +2,6 @@ import { Button } from '@better-giving/operator/components/controls/Button';
 import { PanelRoute } from '@better-giving/operator/components/shell/PanelRoute';
 import { data } from 'react-router';
 import { operatorLinks } from '$lib/admin/operator-links';
-import { APP_NAME } from '$lib/admin/screen-title';
 import {
 	CLEARED_CONNECT_STATE_COOKIE,
 	connectStateFrom,
@@ -85,9 +84,11 @@ export const links = operatorLinks;
  * one thing worth telling apart there is whether the trip worked.
  */
 export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
-	const said =
-		loaderData.outcome === 'refused' ? 'QuickBooks not connected' : 'QuickBooks connected';
-	return [{ title: `${said} · ${APP_NAME}` }];
+	return [
+		{
+			title: loaderData.outcome === 'refused' ? 'QuickBooks not connected' : 'QuickBooks connected'
+		}
+	];
 }
 
 /**

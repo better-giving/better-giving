@@ -101,7 +101,7 @@ import type { Route } from './+types/_app.admin.books';
 // it answers has to be readable beside the boxes that answer it.
 //
 // **the way out of these books is not here.** the accountant's file is asked for on
-// ./_app.admin.donations.export.tsx, under Gifts, because that is where the operator asking for it
+// ./_app.admin.donations.export.tsx, under Donations, because that is where the operator asking for it
 // comes from — what it holds is every entry the range covers, the corrections posted here included.
 //
 // **the press reports at the button, and the screen never navigates away.** the action answers with

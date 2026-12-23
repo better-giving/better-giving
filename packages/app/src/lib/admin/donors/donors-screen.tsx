@@ -1,8 +1,8 @@
-import { Tab, TabList, TabPanel, Tabs } from '@better-giving/operator/components/controls/Tabs';
 import { Column } from '@better-giving/operator/components/shell/Layout';
-import { type ReactNode, useEffect, useId, useRef } from 'react';
-import { href, useLocation, useNavigate } from 'react-router';
+import { type ReactNode, useId } from 'react';
+import { href } from 'react-router';
 import { ScreenHeading } from '$lib/admin/crumbs';
+import { RouteTabs } from '$lib/admin/route-tabs';
 import type { SortDir } from '$lib/contacts/sorts';
 
 // what the two lists under Donors draw alike: every donor (routes/_app.admin.donors._index.tsx) and
@@ -15,9 +15,6 @@ const TABS = {
 
 type Tabbed = keyof typeof TABS;
 
-/** the state a press on a tab navigates with. */
-const FROM_TAB = 'tab';
-
 /** the heading, the tabs and the panel of the one the screen is `at`. */
 export function DonorsScreen({
 	at,
@@ -28,44 +25,23 @@ export function DonorsScreen({
 	counts: Record<Tabbed, number>;
 	children: ReactNode;
 }) {
-	const navigate = useNavigate();
-	const pressed = useLocation().state === FROM_TAB;
-	const screen = useRef<HTMLDivElement>(null);
-	// each tab is a route of its own, so the tab that was pressed leaves the page with its focus.
-	useEffect(() => {
-		if (!pressed) return;
-		screen.current
-			?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-			?.focus({ preventScroll: true });
-	}, [pressed]);
-
 	return (
 		<Column wide>
 			<ScreenHeading title="Donors" />
-			<div
-				ref={screen}
-				className={at === 'all' ? 'adm-stack adm-donors adm-donors--fit' : 'adm-stack adm-donors'}
-			>
-				<Tabs
-					value={at}
-					onValueChange={(to) =>
-						navigate(to === 'subscribers' ? TABS.subscribers : TABS.all, {
-							preventScrollReset: true,
-							state: FROM_TAB
-						})
+			<RouteTabs
+				at={TABS[at]}
+				label="Which donors"
+				tabs={[
+					{ href: TABS.all, label: `All donors ${counts.all.toLocaleString('en-US')}` },
+					{
+						href: TABS.subscribers,
+						label: `Subscribers ${counts.subscribers.toLocaleString('en-US')}`
 					}
-				>
-					<TabList label="Which donors">
-						<Tab value="all" href={TABS.all}>
-							All donors {counts.all.toLocaleString('en-US')}
-						</Tab>
-						<Tab value="subscribers" href={TABS.subscribers}>
-							Subscribers {counts.subscribers.toLocaleString('en-US')}
-						</Tab>
-					</TabList>
-					<TabPanel value={at}>{children}</TabPanel>
-				</Tabs>
-			</div>
+				]}
+				className={at === 'all' ? 'adm-donors adm-donors--fit' : 'adm-donors'}
+			>
+				{children}
+			</RouteTabs>
 		</Column>
 	);
 }

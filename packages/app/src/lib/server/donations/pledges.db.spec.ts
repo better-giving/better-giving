@@ -3,7 +3,7 @@ import { createDb, type Db } from '../db/client';
 import { client, first, run, stmt } from '../db/database.testing';
 import { listWaitingPledges } from './pledges';
 
-// the Gifts screen's "Waiting to arrive" read, against a real database.
+// the Donations screen's "Waiting to arrive" read, against a real database.
 
 let db: Db;
 

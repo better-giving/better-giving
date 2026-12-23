@@ -120,7 +120,7 @@ const LIST_PATHS = {
 		noun: 'donors',
 		entry: 'Donor',
 		description:
-			'Every donor the organisation’s dashboard lists, whether or not a gift of theirs has settled. What a donor has given is not here: the gifts list answers it gift by gift, each naming its `donor_id`. Without `updated_since`, newest first by `created_at`; with it, every donor whose `updated_at` is at or after it, oldest change first.'
+			'Every donor the organization’s dashboard lists, whether or not a gift of theirs has settled. What a donor has given is not here: the gifts list answers it gift by gift, each naming its `donor_id`. Without `updated_since`, newest first by `created_at`; with it, every donor whose `updated_at` is at or after it, oldest change first.'
 	},
 	'/recurring-gifts': {
 		operationId: 'listRecurringGifts',
@@ -234,7 +234,7 @@ const DONOR_PROPERTIES: SchemaOf<ApiDonor> = {
 	email: nullableText('The donor’s email address.'),
 	consent: growingSet(
 		CONSENT_STATES,
-		'Whether the organisation may contact them: `unasked` is a person it may still ask, where `declined` is a decision to honour.'
+		'Whether the organization may contact them: `unasked` is a person it may still ask, where `declined` is a decision to honour.'
 	),
 	created_at: instant('When the donor was first recorded, in UTC.'),
 	updated_at: instant('When this donor last changed, in UTC: what `updated_since` compares.')
@@ -256,7 +256,7 @@ const RECURRING_GIFT = record<ApiRecurringGift>(
 		frequency: growingSet(RECURRING_INTERVALS, 'How often it charges.'),
 		status: growingSet(
 			RECURRING_GIFT_STATUSES,
-			'Where it stands: `stopped` where the organisation ended it, `payment_failed` where the processor gave up on the donor’s card — which can turn `active` again.'
+			'Where it stands: `stopped` where the organization ended it, `payment_failed` where the processor gave up on the donor’s card — which can turn `active` again.'
 		),
 		next_charge_at: nullableInstant(
 			'When the next charge is expected, in UTC — an expectation, since the processor holds the schedule. Null for an ended gift, or one whose processor has not yet said.'
@@ -269,7 +269,7 @@ const RECURRING_GIFT = record<ApiRecurringGift>(
 );
 
 const REFUNDED_GIFT = record<RefundedGift>(
-	'Money sent back from a gift: a refund the organisation made, or a dispute it lost.',
+	'Money sent back from a gift: a refund the organization made, or a dispute it lost.',
 	{
 		id: text(
 			'The refund’s own id, distinct from the gift’s: a second refund of one gift is a second event.'
@@ -296,7 +296,7 @@ const OPENED_DISPUTE = record<OpenedDispute>(
 		amount_minor: minor('What the dispute holds, in minor units of `currency`.'),
 		currency: CURRENCY,
 		respond_by: nullableInstant(
-			'The processor’s deadline for the organisation’s answer, in UTC; null where it named none.'
+			'The processor’s deadline for the organization’s answer, in UTC; null where it named none.'
 		),
 		gift: { ...ref('Gift'), description: 'The disputed gift, as the gifts list answers it now.' }
 	}
@@ -362,7 +362,7 @@ export const WEBHOOK_EVENT_DATA: Readonly<
 	'gift.refunded': {
 		schema: 'RefundedGift',
 		about:
-			'Money went back from a gift: a refund the organisation made, or a dispute it lost. Posted only while the refund still stands. `data.id` is the refund’s own.',
+			'Money went back from a gift: a refund the organization made, or a dispute it lost. Posted only while the refund still stands. `data.id` is the refund’s own.',
 		record: { at: 'data.gift', list: '/gifts' }
 	},
 	'gift.dispute_opened': {
@@ -483,7 +483,7 @@ const DELIVERY_PROSE = [
 	`**Signed to the Standard Webhooks spec** (https://www.standardwebhooks.com/): verify every post before trusting it. The signed content is \`{webhook-id}.{webhook-timestamp}.{body}\` — the body exactly as received, never re-serialized — HMAC-SHA256 keyed with the destination's signing secret's bytes: base64-decode what follows \`whsec_\`. \`webhook-signature\` is a space-separated list of \`v1,<base64 signature>\`; accept the post where any entry matches, compared in constant time, and reject a \`webhook-timestamp\` more than 5 minutes from now. A Standard Webhooks library does all of it.`,
 	'**At least once, and unordered.** A post whose answer never came is posted again under the same `webhook-id`: dedupe on it. Each event names its record — `data`, `data.gift` or `data.recurring_gift` — carried as it stands when posted: keep the latest per that record’s `id` by that record’s `updated_at`.',
 	`**Answer within ${WEBHOOK_POST_TIMEOUT_MS / 1_000} seconds, with any 2xx**, and do the work after. Anything else, a redirect (never followed) or no answer in time is a failed post, retried after ${retryScheduleWords()} — ${WEBHOOK_ATTEMPTS} attempts in all — and then given up.`,
-	`**A destination whose every post fails for ${spokenDuration(DESTINATION_PAUSE_AFTER_MS)} is paused**, and one answering ${PAUSED_AT_ONCE_ON} is paused at once. The organisation is emailed; what it is owed while paused is held, and posted when it is resumed.`,
+	`**A destination whose every post fails for ${spokenDuration(DESTINATION_PAUSE_AFTER_MS)} is paused**, and one answering ${PAUSED_AT_ONCE_ON} is paused at once. The organization is emailed; what it is owed while paused is held, and posted when it is resumed.`,
 	'**New event types may be added.** Answer a `type` you do not know with a 2xx and act on nothing in it.'
 ].join('\n\n');
 
@@ -643,7 +643,7 @@ export function openApiDocument(origin: string) {
 				'**Ids are strings; times are ISO 8601 in UTC; money is `amount`, a decimal string in the currency’s own digits, beside `amount_minor`, an integer.**',
 				`**Refusals** answer \`{ error, message, fix }\`: switch on \`error\`, and read \`message\` and \`fix\` for what to change.`,
 				`**Rate limits**: ${KEY_RATE_LIMIT.requests} requests a minute per key, and ${ADDRESS_RATE_LIMIT.requests} a minute per calling address, counted before the key is checked. A refusal is a 429 with \`Retry-After\` in seconds.`,
-				`## Webhooks\n\nThe organisation adds each destination on its dashboard, under Integrations → Webhooks, choosing its events; its signing secret is on that destination's page.\n\n${DELIVERY_PROSE}`
+				`## Webhooks\n\nThe organization adds each destination on its dashboard, under Integrations → Webhooks, choosing its events; its signing secret is on that destination's page.\n\n${DELIVERY_PROSE}`
 			].join('\n\n')
 		},
 		servers: [{ url: `${origin}${INTEGRATIONS_BASE_PATH}`, description: 'This deployment.' }],
@@ -662,7 +662,7 @@ export function openApiDocument(origin: string) {
 					scheme: 'bearer',
 					bearerFormat: `API key matching ${API_KEY_SHAPE.source}`,
 					description:
-						'An API key, sent as `Authorization: Bearer <key>` on every request. The organisation makes one per system on its dashboard, under Integrations → API keys, and it is shown once. It reads donors’ names and email addresses: keep it on a server, never in a browser or an app. This API sends no CORS headers.'
+						'An API key, sent as `Authorization: Bearer <key>` on every request. The organization makes one per system on its dashboard, under Integrations → API keys, and it is shown once. It reads donors’ names and email addresses: keep it on a server, never in a browser or an app. This API sends no CORS headers.'
 				}
 			},
 			parameters: { ...LIST_PARAMETERS, ...WEBHOOK_HEADERS },

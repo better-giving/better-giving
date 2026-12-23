@@ -358,23 +358,23 @@ describe('setupWebhook for Chariot', () => {
 	 * fix is, and each stops before the subscription, so the one already delivering keeps delivering.
 	 */
 	it.each([
-		['no EIN saved', organisation(null), /^No EIN is saved .*Add the EIN in Settings/, []],
+		['no EIN saved', organisation(null), /^No EIN is saved .*Add the EIN in Organization/, []],
 		[
 			'an EIN not in Chariot’s directory',
 			organisation(undefined, { ok: true, value: [] }),
-			/12-3456789, isn’t in Chariot’s directory\. Check it in Settings/,
+			/12-3456789, isn’t in Chariot’s directory\. Check it in Organization/,
 			['search 123456789']
 		],
 		[
 			'more than one organisation carrying the EIN',
 			organisation(undefined, { ok: true, value: [HOPE, NEAR] }),
-			/more than one organisation .*Hope Foundation, Kigali; Hope Foundation Trust, NY/,
+			/more than one organization .*Hope Foundation, Kigali; Hope Foundation Trust, NY/,
 			['search 123456789']
 		],
 		[
 			'an organisation Chariot takes no fund gift for',
 			organisation(undefined, { ok: true, value: [{ ...HOPE, dafEligible: false }] }),
-			/doesn’t accept fund gifts for Hope Foundation\. Check your EIN in Settings/,
+			/doesn’t accept fund gifts for Hope Foundation\. Check your EIN in Organization/,
 			['search 123456789']
 		],
 		[

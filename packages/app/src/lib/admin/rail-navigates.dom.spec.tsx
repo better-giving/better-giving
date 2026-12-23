@@ -35,12 +35,11 @@ function mount(tree: ReactNode): HTMLElement {
 	return root;
 }
 
-const [first] = DESTINATION_GROUPS[0].destinations;
-const second = DESTINATION_GROUPS[1].destinations[1];
+const [first, , campaigns] = DESTINATION_GROUPS[0].destinations;
 
 /**
  * the frame ../../routes/_app.tsx draws, under a pathless layout as that route is, drawing the page
- * that is under it. `/` is the head's address and has no page of its own.
+ * that is under it.
  */
 function stub() {
 	const Stub = createRoutesStub([
@@ -51,7 +50,6 @@ function stub() {
 				return (
 					<Shell
 						orgName="Riverside Shelter"
-						home={{ href: '/', label: 'Open home page' }}
 						groups={DESTINATION_GROUPS}
 						current={here}
 						staff={{ name: 'Nadia Hart', email: 'nadia@riverside.example' }}
@@ -88,12 +86,12 @@ async function press(root: HTMLElement, label: string): Promise<boolean> {
 it('takes the press itself rather than letting the document navigate', async () => {
 	// `dispatchEvent` answers false when a listener called `preventDefault`, which is the router
 	// claiming the press. a plain anchor leaves it alone and the browser reloads the whole surface.
-	expect(await press(stub(), second.label)).toBe(true);
+	expect(await press(stub(), campaigns.label)).toBe(true);
 });
 
 it('arrives at the destination the row names', async () => {
 	const root = stub();
-	await press(root, second.label);
+	await press(root, campaigns.label);
 
 	expect(root.querySelector('main')?.textContent).toBe('arrived');
 });

@@ -76,10 +76,10 @@ describe('pledgeTold.template — an IRA (QCD) pledge', () => {
 });
 
 describe('pledgeTold.template — either rail', () => {
-	it('says the gift counts once it is marked received on Gifts', async () => {
+	it('says the gift counts once it is marked received on Donations', async () => {
 		for (const data of [STOCK, IRA]) {
 			const message = await rendered(data);
-			expect(message.text).toContain('mark it received on Gifts');
+			expect(message.text).toContain('mark it received on Donations');
 		}
 	});
 

@@ -9,8 +9,7 @@ import { type PageOf, type PageQuery, pageOf, storedTimesWalk } from './paging';
 // (src/routes/integrations.v1.recurring-gifts.ts): a donor's standing commitment to give on a
 // schedule, never one of its charges — each charge is a gift on the gifts list, like any other.
 //
-// **the recurring gifts are the ones /admin/recurring lists**: every commitment this deployment
-// holds, live or ended. `listRecurringPlans` in ../recurring/queries.ts is the screen's read.
+// **every commitment this deployment holds is one**, live or ended.
 //
 // **the keys are permanent.** each is a field some integrator's code reads, so a rename breaks it
 // silently: add a key, never rename or drop one. every key is present on every recurring gift, null

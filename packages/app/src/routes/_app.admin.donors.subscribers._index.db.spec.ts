@@ -198,7 +198,7 @@ describe('/admin/donors/subscribers load — the figures', () => {
 		// the paid plan has July to December to come, and the other this month as well.
 		const figures = { billedMonth: '$2,500', pendingMonth: '$1,000', pendingYear: '$22,000' };
 		expect(loaded.subscribers).toEqual([
-			{ id, displayName: 'Ada Okafor', email: null, active: true, ...figures }
+			{ id, displayName: 'Ada Okafor', email: null, active: true, failed: false, ...figures }
 		]);
 		expect(loaded.totals).toEqual(figures);
 		expect(loaded.counts).toEqual({ all: 1, subscribers: 1 });
@@ -223,6 +223,7 @@ describe('/admin/donors/subscribers load — the figures', () => {
 		expect(loaded.subscribers.at(-1)).toMatchObject({
 			displayName: 'Stopped too',
 			active: false,
+			failed: false,
 			billedMonth: null,
 			pendingMonth: null,
 			pendingYear: null

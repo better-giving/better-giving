@@ -375,7 +375,7 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 			form,
 			'form_not_published',
 			`Form \`${redactPublicId(form.id)}\` holds the donation settings of a supporter’s fundraiser that is not taking gifts.`,
-			'A fundraiser takes gifts while it is live. Give through the organisation’s own donation page instead.'
+			'A fundraiser takes gifts while it is live. Give through the organization’s own donation page instead.'
 		);
 	}
 
@@ -565,7 +565,7 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 			`This deployment has not saved the identity a gift is solicited under: ` +
 				`${absent.join(' and ')} ${absent.length === 1 ? 'is' : 'are'} not set. A form that ` +
 				'asks for a tax-deductible gift may not omit them.',
-			`The registered name and the EIN are under ${IDENTITY_FOLD} in Settings.`
+			`The registered name and the EIN are on the ${IDENTITY_FOLD} page.`
 		);
 	}
 

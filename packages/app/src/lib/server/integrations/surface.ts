@@ -167,7 +167,7 @@ export function callerRateLimitRefusal(): Response {
 }
 
 const WHERE_KEYS_COME_FROM =
-	'API keys are made by the organisation that runs this deployment, one per system, and each is shown once when it is made.';
+	'API keys are made by the organization that runs this deployment, one per system, and each is shown once when it is made.';
 
 /**
  * the key a request presents, admitted: its row when it is a live `api` key, and otherwise the 401
@@ -207,7 +207,7 @@ export async function admitKey(db: Db, authorization: string | null): Promise<Ap
 		return keyRefusal(
 			'revoked_key',
 			`The API key presented was revoked at ${key.revokedAt.toISOString()}, and admits nothing since.`,
-			'Ask the organisation that runs this deployment for a new key, and replace this one wherever your system stores it.'
+			'Ask the organization that runs this deployment for a new key, and replace this one wherever your system stores it.'
 		);
 
 	return key;

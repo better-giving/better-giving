@@ -239,7 +239,7 @@ describe('a draft Publish refuses', () => {
 
 		expect(outcome).toEqual({
 			kind: 'refused',
-			text: 'Nothing was published: the Donation page has no lede; only a campaign does (at lede).'
+			text: 'Nothing was published: the Home page has no lede; only a campaign does (at lede).'
 		});
 		expect(await stored(pageId)).toEqual(drawn);
 		expect(await ownedSettings(pageId)).toEqual(SETTINGS);

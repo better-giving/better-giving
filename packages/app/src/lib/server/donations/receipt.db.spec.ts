@@ -396,7 +396,7 @@ describe('sendReceipt() — what the operator is told to do about a refusal', ()
 		);
 		// no screen edits the amount, so the operator is sent to none.
 		expect(text).toContain('changed outside the app and needs correcting there');
-		expect(text).not.toContain(`under ${IDENTITY_FOLD}`);
+		expect(text).not.toContain(`the ${IDENTITY_FOLD} page`);
 		expect(await stampOf()).toBeNull();
 	});
 
@@ -413,16 +413,14 @@ describe('sendReceipt() — what the operator is told to do about a refusal', ()
 		expect(text).toContain(
 			'This gift records a $30.00 processing fee that doesn’t fit its $25.00 payment.'
 		);
-		expect(text).not.toContain(`under ${IDENTITY_FOLD}`);
+		expect(text).not.toContain(`the ${IDENTITY_FOLD} page`);
 	});
 
-	it('sends an organisation missing a receipt detail to Settings', async () => {
+	it('sends an organisation missing a receipt detail to the page it is saved on', async () => {
 		await run(stmt(`update org_profile set tax_id = null`));
 		const mail = mailer();
 		await sendReceipt(deps(mail.port), target());
 
-		expect(alertText(mail.sent)).toContain(
-			`In Settings, fill in what’s missing under ${IDENTITY_FOLD}.`
-		);
+		expect(alertText(mail.sent)).toContain(`On the ${IDENTITY_FOLD} page, fill in what’s missing.`);
 	});
 });

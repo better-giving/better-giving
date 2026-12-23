@@ -148,7 +148,7 @@ const LOGIN_FORM = defineForm({
  * about an address would read as a refusal of the username to somebody who typed one.
  */
 const WRONG_CREDENTIAL =
-	'That username or email address and password do not match a member of this organisation.';
+	'That username or email address and password do not match a member of this organization.';
 
 /**
  * what a failure the auth layer answered says, every one but the 401. a signing key that cannot be

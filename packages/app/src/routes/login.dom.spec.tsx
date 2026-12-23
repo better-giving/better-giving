@@ -367,7 +367,7 @@ it('supersedes a ?google_error= banner once actionData returns from submitting t
 								status: 'error',
 								error: {
 									'': [
-										'That username or email address and password do not match a member of this organisation.'
+										'That username or email address and password do not match a member of this organization.'
 									]
 								}
 							}
@@ -382,7 +382,7 @@ it('supersedes a ?google_error= banner once actionData returns from submitting t
 	const formErrorRoot = mount(createElement(formErrorStub, { initialEntries: ['/login'] }));
 	expect(formErrorRoot.querySelector('.adm-banner__word')?.textContent).toBe('Not signed in');
 	expect(formErrorRoot.querySelector('.adm-banner__text')?.textContent).toBe(
-		'That username or email address and password do not match a member of this organisation.'
+		'That username or email address and password do not match a member of this organization.'
 	);
 	expect(formErrorRoot.querySelector('.adm-banner')?.textContent).not.toContain(
 		'Google sign-in didn’t finish.'

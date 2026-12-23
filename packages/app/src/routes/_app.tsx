@@ -1,11 +1,8 @@
-import { Button } from '@better-giving/operator/components/controls/Button';
 import { Shell } from '@better-giving/operator/components/shell/Shell';
 import { ToastProvider } from '@better-giving/operator/components/status/Toasts';
 import { parseRail } from '@better-giving/operator/rail-preference';
 import type { ReactNode } from 'react';
 import {
-	isRouteErrorResponse,
-	Link,
 	Outlet,
 	useLocation,
 	useNavigation,
@@ -16,15 +13,15 @@ import {
 import { currentDestination, destinationGroupsFor } from '$lib/admin/destinations';
 import { operatorLinks } from '$lib/admin/operator-links';
 import { RouterLink } from '$lib/admin/router-link';
-import { APP_NAME } from '$lib/admin/screen-title';
+import { titleFor } from '$lib/admin/screen-title';
 import { parseViewerZone, VIEWER_ZONE_COOKIE } from '$lib/admin/viewer-time';
 import { ViewerZoneProvider } from '$lib/admin/viewer-time.react';
-import { ErrorState, errorTitle } from '$lib/error-state';
+import { APP_NAME } from '$lib/app-name';
+import { ErrorState, errorTitle, readAnswer } from '$lib/error-state';
 import { imageSrc } from '$lib/page/image-src';
 import { STAFF_USER_ID } from '$lib/server/auth';
 import { staffGate } from '$lib/server/auth/gate';
 import { readSetupState } from '$lib/server/config/setup-state';
-import { identityMissing } from '$lib/server/org/identity';
 import { database, platform, staff } from '../context';
 import { UnframedError } from '../unframed-error';
 import type { Route } from './+types/_app';
@@ -55,18 +52,6 @@ export const middleware: Route.MiddlewareFunction[] = [staffGate];
 /** the way out, a route of its own (./_app.admin.sign-out.ts). */
 const SIGN_OUT_PATH = '/admin/sign-out';
 
-/** the published home page at the deployment's own address (./_index.tsx), opened from the
- *   sidebar's head as a document load, since it is a donor's page outside this frame
- *   ($lib/server/pages/view.ts). */
-const HOME_PAGE = '/' as const;
-
-/** where the mark at the sidebar's head goes, and the name it is read by. */
-const HOME = { href: HOME_PAGE, label: 'Open home page' } as const;
-
-/** the same mark while `/` cannot show the page: the dashboard, where `/` itself sends a press
- *   (./_index.tsx). */
-const DASHBOARD = { href: '/admin', label: 'Dashboard' } as const;
-
 // the sheet every screen beneath this layout wears, linked once here rather than by each of them.
 export const links = operatorLinks;
 
@@ -75,11 +60,8 @@ export const links = operatorLinks;
 // here with no loader of its own would be entered without the gate having run for it. one loader
 // on this route makes every navigation into the protected surface a request the gate sees.
 export async function loader({ request, context }: Route.LoaderArgs) {
-	// the shell names the organisation and the sidebar's head draws its logo: `null` where there
-	// is no row or the read did not land, and the shell then says what the software is instead. a read
-	// that throws is swallowed ($lib/server/config/setup-state.ts), because this layout covers the
-	// screens that explain a database which is not answering, on exactly the deployment that needs
-	// them.
+	// the shell's head draws the organization's logo and name: `null` where there is no row or the
+	// read did not land, and the shell then says what the software is instead.
 	const state = await readSetupState(context.get(database), context.get(platform).env);
 	const profile = state?.profile ?? null;
 	const logo = profile?.logoImageId ?? null;
@@ -99,15 +81,9 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 	// back to the browser's own zone, or to UTC where this runtime cannot write in that one
 	// (`LocalTime`).
 	//
-	// `homePage` is false while `/` sends a visitor to the dashboard (`identityMissing`, the question
-	// ./_index.tsx asks), so the sidebar's mark goes where a press can arrive. no row is the
-	// dashboard, as `/` answers; a read that did not land is too, since it is no proof the page can
-	// show.
-	//
 	// `railCollapsed` is the rail as the shell's own cookie left it (@better-giving/operator's
 	// rail-preference.ts), so the server draws it that way and the first client render matches.
 	return {
-		homePage: identityMissing(profile).length === 0,
 		orgName: profile?.legalName ?? null,
 		// the logo at the address the app serves every image from (./image.$id.ts).
 		orgLogo: logo === null ? null : imageSrc(logo),
@@ -144,12 +120,10 @@ function Frame({ data, children }: { readonly data: LayoutData; readonly childre
 	return (
 		<Shell
 			initialCollapsed={data.railCollapsed}
-			// before anyone has saved the organisation's details there is no name to show, so it says
-			// what the software is rather than printing an empty bar. the word is shared with every
-			// screen's tab title, which falls back to the same one ($lib/admin/screen-title.ts).
+			// before anyone has saved the organization's profile there is no name to show, so it says
+			// what the software is rather than printing an empty head.
 			orgName={data.orgName ?? APP_NAME}
 			orgLogo={data.orgLogo ?? undefined}
-			home={data.homePage ? HOME : DASHBOARD}
 			groups={destinationGroupsFor(data.deployer)}
 			current={currentDestination(pathname)}
 			staff={data.staff}
@@ -190,26 +164,15 @@ export default function ProtectedLayout({ loaderData }: Route.ComponentProps) {
  * render and leaves the page to react router's retry.
  */
 export function ErrorBoundary() {
-	const error = useRouteError();
+	const { status, message } = readAnswer(useRouteError());
 	const data = useRouteLoaderData<LayoutData>('routes/_app');
 	const arrival = useLocation().key;
 	if (data === undefined) return <UnframedError />;
 
-	const status = isRouteErrorResponse(error) ? error.status : 500;
-	const message = isRouteErrorResponse(error) && typeof error.data === 'string' ? error.data : '';
 	return (
 		<Frame data={data}>
-			<title>{`${errorTitle(status, false)} · ${data.orgName ?? APP_NAME}`}</title>
-			<ErrorState
-				status={status}
-				message={message}
-				arrival={arrival}
-				way={
-					<Button as={Link} to={DASHBOARD.href} variant="primary">
-						Go to dashboard
-					</Button>
-				}
-			/>
+			<title>{titleFor(errorTitle(status, false), data.orgName)}</title>
+			<ErrorState status={status} message={message} arrival={arrival} />
 		</Frame>
 	);
 }

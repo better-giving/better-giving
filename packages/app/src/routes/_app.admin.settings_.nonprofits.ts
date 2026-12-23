@@ -21,7 +21,7 @@ import type { Route } from './+types/_app.admin.settings_.nonprofits';
 // is answered with not-found before the service is asked.
 
 const NOT_HERE =
-	'No organisation search for a member’s session. The organisation’s details are the ' +
+	'No organization search for a member’s session. The organization’s details are the ' +
 	'deployer’s: sign in with `ADMIN_PASSWORD` at /login.';
 
 /**

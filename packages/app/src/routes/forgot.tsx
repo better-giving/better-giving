@@ -10,7 +10,7 @@ import { getFormProps } from '@conform-to/react';
 import { Form, Link, useNavigation } from 'react-router';
 import { z } from 'zod';
 import { operatorLinks } from '$lib/admin/operator-links';
-import { APP_NAME } from '$lib/admin/screen-title';
+import { APP_NAME } from '$lib/app-name';
 import { type AdminActionData, boxProps, useAdminForm } from '$lib/admin/use-admin-form';
 import { defineForm } from '$lib/forms/definition';
 import {
@@ -108,7 +108,7 @@ const FORGOT_FORM = defineForm({
  * states the same hour in its own words.
  */
 const SENT =
-	'If that address belongs to a member of this organisation, a link is on its way. It works ' +
+	'If that address belongs to a member of this organization, a link is on its way. It works ' +
 	'once and for an hour.';
 
 /**

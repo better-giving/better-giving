@@ -60,7 +60,7 @@ export default function FormsPairedFieldsetPreview() {
 					id="forms-pair-uneven-from"
 					label="First gift on"
 					type="date"
-					hint="The day the first charge is attempted, in the organisation’s own timezone."
+					hint="The day the first charge is attempted, in the organization’s own timezone."
 				/>
 				<Field id="forms-pair-uneven-until" label="Last gift on" type="date" optional />
 			</PairedFieldset>

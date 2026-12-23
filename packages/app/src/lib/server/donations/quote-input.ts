@@ -853,7 +853,7 @@ export function parseQuoteRequest(body: unknown, config: FormConfig): QuoteInput
 
 const COVERS_FEE_FIX =
 	'Send `true` when the donor is paying the processing fee on top of their gift, `false` when ' +
-	'the organisation absorbs it.';
+	'the organization absorbs it.';
 
 /**
  * who is giving and what they said about the gift — every field a gift carries whichever rail it is

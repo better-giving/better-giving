@@ -7,169 +7,91 @@ import {
 } from './destinations';
 
 describe('the rail', () => {
-	it('opens on the dashboard, then goes to a bare path under /admin, one per section', () => {
-		expect(DESTINATIONS.map((d) => d.href)).toEqual([
-			'/admin',
-			'/admin/donation-page',
-			'/admin/campaigns',
-			'/admin/forms',
-			'/admin/programs',
-			'/admin/donors',
-			'/admin/assets',
-			'/admin/donations',
-			'/admin/recurring',
-			'/admin/members',
-			'/admin/settings',
-			'/admin/payments',
-			'/admin/integrations',
-			'/admin/books'
-		]);
-	});
-
-	it('stands the dashboard alone, then the records of giving, then who can sign in, the settings and the payments, then the integrations, then the books', () => {
-		expect(DESTINATION_GROUPS.map((group) => group.destinations.map((d) => d.label))).toEqual([
-			['Dashboard'],
+	it('opens on the dashboard and the records of giving, then what the organization manages', () => {
+		expect(
+			DESTINATION_GROUPS.map((group) => [
+				'heading' in group ? group.heading : undefined,
+				group.destinations.map((d) => [d.label, d.href])
+			])
+		).toEqual([
 			[
-				'Home page',
-				'Campaigns',
-				'Donation forms',
-				'Programs',
-				'Donors',
-				'Assets',
-				'Gifts',
-				'Recurring gifts'
+				undefined,
+				[
+					['Dashboard', '/admin'],
+					['Donations', '/admin/donations'],
+					['Campaigns', '/admin/campaigns'],
+					['Donation forms', '/admin/forms'],
+					['Donors', '/admin/donors'],
+					['Assets', '/admin/assets'],
+					['Home page', '/admin/donation-page']
+				]
 			],
-			['Members', 'Settings', 'Payments'],
-			['Integrations'],
-			['Books']
+			[
+				'Manage',
+				[
+					['Organization', '/admin/settings/organisation'],
+					['Programs', '/admin/programs'],
+					['Settings', '/admin/settings'],
+					['Members', '/admin/members'],
+					['Integrations', '/admin/integrations'],
+					['Payments', '/admin/payments'],
+					['Books', '/admin/books']
+				]
+			]
 		]);
 	});
 });
 
 describe('who the rail is drawn for', () => {
-	it('is every group for the deployer', () => {
+	it('is every row for the deployer', () => {
 		expect(destinationGroupsFor(true)).toEqual(DESTINATION_GROUPS);
 	});
 
-	it('leaves the integrations, the settings and the payments out for a member, and nothing else', () => {
+	it('leaves the rows a member may not open out, and nothing else', () => {
 		expect(
-			destinationGroupsFor(false).map((group) => group.destinations.map((d) => d.label))
+			destinationGroupsFor(false).map((group) => [
+				group.heading,
+				group.destinations.map((d) => d.label)
+			])
 		).toEqual([
-			['Dashboard'],
 			[
-				'Home page',
-				'Campaigns',
-				'Donation forms',
-				'Programs',
-				'Donors',
-				'Assets',
-				'Gifts',
-				'Recurring gifts'
+				undefined,
+				['Dashboard', 'Donations', 'Campaigns', 'Donation forms', 'Donors', 'Assets', 'Home page']
 			],
-			['Members'],
-			['Books']
+			['Manage', ['Programs', 'Members', 'Books']]
 		]);
 	});
 });
 
-describe('the Settings cell', () => {
-	it('holds the organisation details and the mail, in that order, each at its own address', () => {
-		const settings = DESTINATIONS.find((d) => d.href === '/admin/settings');
-
-		expect(settings && 'children' in settings ? settings.children : undefined).toEqual([
-			{
-				href: '/admin/settings/organisation',
-				label: 'Organization',
-				mark: 'building-2'
-			},
-			{ href: '/admin/settings/mail', label: 'Mail', mark: 'mail' }
-		]);
-	});
-
-	it('is the deployer’s, children and all', () => {
-		const labels = destinationGroupsFor(false).flatMap((group) =>
-			group.destinations.map((d) => d.label)
-		);
-
-		expect(labels).not.toContain('Settings');
-	});
-});
-
-describe('the Home page cell', () => {
-	it('stands directly above Campaigns at the editor, for every session, and is current there', () => {
-		const homePage = {
-			href: '/admin/donation-page',
-			label: 'Home page',
-			mark: 'house'
-		};
-
-		for (const deployer of [true, false]) {
-			const drawn = destinationGroupsFor(deployer).flatMap((group) => group.destinations);
-			const at = drawn.findIndex((d) => d.href === homePage.href);
-			expect(drawn[at]).toEqual(homePage);
-			expect(drawn[at + 1]?.href).toBe('/admin/campaigns');
-		}
-		expect(currentDestination('/admin/donation-page')).toEqual({
-			label: 'Home page',
-			kind: 'page'
-		});
-	});
-});
-
-describe('Supporter pages', () => {
-	it('is a tab of Campaigns and has no cell of its own, so the Campaigns cell is the current one on it', () => {
-		expect(DESTINATIONS.map((d) => d.label)).not.toContain('Supporter pages');
-		expect(DESTINATIONS.map((d) => d.href)).not.toContain('/admin/supporter-pages');
+describe('Supporter campaigns', () => {
+	it('is a tab of Campaigns and has no row of its own, so the Campaigns row is the current one on it', () => {
+		expect(DESTINATIONS.map((d) => d.label)).not.toContain('Supporter campaigns');
 		// the tab is the Campaigns address with `?tab=supporters`, and a path never carries the query.
 		expect(currentDestination('/admin/campaigns')).toEqual({
-			label: 'Campaigns',
-			kind: 'page'
+			label: 'Campaigns'
 		});
-	});
-});
-
-describe('what a destination is called', () => {
-	it('takes the word a fundraiser says, which the path need not', () => {
-		// the path takes the domain word and the label takes the word on the page — `/admin/donations`
-		// is Gifts. CLAUDE.md → Product surface is the rule.
-		expect(DESTINATIONS.find((d) => d.href === '/admin/donations')?.label).toBe('Gifts');
-		expect(DESTINATIONS.map((d) => d.label)).not.toContain('Donations');
-		// and the people who can sign in are members, never users or accounts.
-		expect(DESTINATIONS.find((d) => d.href === '/admin/members')?.label).toBe('Members');
-		expect(DESTINATIONS.map((d) => d.label)).not.toContain('Users');
-		// and the journal entries are the books, never the ledger.
-		expect(DESTINATIONS.find((d) => d.href === '/admin/books')?.label).toBe('Books');
-		expect(DESTINATIONS.map((d) => d.label)).not.toContain('Ledger');
 	});
 });
 
 describe('the destination a page belongs to', () => {
-	it('is the one whose address the page is at, and is that page', () => {
-		expect(currentDestination('/admin/donors')).toEqual({ label: 'Donors', kind: 'page' });
+	it('is the one whose address the page is at', () => {
+		expect(currentDestination('/admin/donors')).toEqual({ label: 'Donors' });
 	});
 
-	it('is the section a page one level down sits in, and only contains that page', () => {
+	it('is the section a page one level down sits in', () => {
 		// a rail that goes blank at /admin/forms/new leaves the reader nothing on screen saying
-		// where they are, and a cell claiming to be the page there tells them the section is the
-		// screen. the kind is what separates the two, on every address one level below a section.
+		// where they are.
 		expect(currentDestination('/admin/forms/new')).toEqual({
-			label: 'Donation forms',
-			kind: 'section'
-		});
-		expect(currentDestination('/admin/recurring/0195-a')).toEqual({
-			label: 'Recurring gifts',
-			kind: 'section'
+			label: 'Donation forms'
 		});
 		expect(currentDestination('/admin/integrations/api')).toEqual({
-			label: 'Integrations',
-			kind: 'section'
+			label: 'Integrations'
 		});
 	});
 
 	it('is still the section several levels down, not only one', () => {
 		expect(currentDestination('/admin/forms/0195-a/embed')).toEqual({
-			label: 'Donation forms',
-			kind: 'section'
+			label: 'Donation forms'
 		});
 	});
 
@@ -177,35 +99,31 @@ describe('the destination a page belongs to', () => {
 		// the dashboard's address is a prefix of every other destination's, so a prefix rule would
 		// make it the section every screen on this surface sits in — two cells marked on every
 		// load, and the rail no longer saying where the reader is.
-		expect(currentDestination('/admin')).toEqual({ label: 'Dashboard', kind: 'page' });
+		expect(currentDestination('/admin')).toEqual({ label: 'Dashboard' });
 		expect(currentDestination('/admin/forms')).toEqual({
-			label: 'Donation forms',
-			kind: 'page'
+			label: 'Donation forms'
 		});
 		expect(currentDestination('/admin/forms/new')).toEqual({
-			label: 'Donation forms',
-			kind: 'section'
+			label: 'Donation forms'
 		});
 		expect(currentDestination('/admin/elsewhere')).toBeUndefined();
 	});
 
-	it('names the Settings section the page is, beside Settings itself', () => {
-		expect(currentDestination('/admin/settings/mail')).toEqual({
-			label: 'Settings',
-			kind: 'section',
-			child: '/admin/settings/mail'
-		});
-		expect(currentDestination('/admin/settings/organisation')).toEqual({
-			label: 'Settings',
-			kind: 'section',
-			child: '/admin/settings/organisation'
-		});
+	it('is Donors for a donor, for the Subscribers tab and for a recurring gift', () => {
+		for (const at of [
+			'/admin/donors/0195-a',
+			'/admin/donors/subscribers',
+			'/admin/recurring/0195-a'
+		])
+			expect(currentDestination(at)).toEqual({ label: 'Donors' });
 	});
 
-	it('names no section for an address under Settings that is none of them', () => {
-		expect(currentDestination('/admin/settings/logo')).toEqual({
-			label: 'Settings',
-			kind: 'section'
+	it('is Organization at its own address, and Settings for the mail beside it', () => {
+		expect(currentDestination('/admin/settings/organisation')).toEqual({
+			label: 'Organization'
+		});
+		expect(currentDestination('/admin/settings/mail')).toEqual({
+			label: 'Settings'
 		});
 	});
 

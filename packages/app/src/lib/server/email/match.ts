@@ -117,9 +117,9 @@ export async function renderMatchPack(input: MatchPackInput): Promise<MatchPackR
 			reason: 'filer_incomplete',
 			missing,
 			detail:
-				`No match pack was written: the organisation's ${listFields(missing)} ` +
+				`No match pack was written: the organization's ${listFields(missing)} ` +
 				`${missing.length === 1 ? 'is' : 'are'} not saved, and an employer's giving portal ` +
-				`asks for both. Fill in what’s missing under ${IDENTITY_FOLD} in Settings.`
+				`asks for both. Fill in what’s missing on the ${IDENTITY_FOLD} page.`
 		};
 	}
 	if (!present(input.employer)) return EMPLOYER_UNNAMED;
@@ -150,7 +150,7 @@ export async function renderMatchReminder(input: MatchReminderInput): Promise<Ma
 			ok: false,
 			reason: 'org_name_unknown',
 			detail:
-				'No match reminder was written: the organisation has no name to sign it with, and a ' +
+				'No match reminder was written: the organization has no name to sign it with, and a ' +
 				'donor cannot be reminded by somebody they cannot identify.'
 		};
 	}

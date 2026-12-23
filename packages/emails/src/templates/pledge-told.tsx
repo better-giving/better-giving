@@ -57,8 +57,8 @@ export function template(data: PledgeToldData): EmailTemplate {
 				/>
 				<Paragraph>
 					{data.pledged.method === 'stock'
-						? 'The gift counts toward your totals once you mark it received on Gifts, at its value on the day the shares arrive. The donor’s receipt goes then.'
-						: 'The gift counts toward your totals once you mark it received on Gifts, at the amount the check is for. The donor’s receipt goes then.'}
+						? 'The gift counts toward your totals once you mark it received on Donations, at its value on the day the shares arrive. The donor’s receipt goes then.'
+						: 'The gift counts toward your totals once you mark it received on Donations, at the amount the check is for. The donor’s receipt goes then.'}
 				</Paragraph>
 				<Divider />
 				<SmallPrint>{FOOTER}</SmallPrint>

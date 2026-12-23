@@ -597,7 +597,7 @@ export async function readContactNames(
  * two rules the names read is under hold here too, for the same reasons stated there: an empty list
  * is answered without a query, and archived contacts are included — a soft delete hides a donor from
  * the donor file and does not unmake the commitment they made. `ids` is bound as one parameter
- * (`inPage` in ../db/id-set.ts), so a caller may pass any number: the waiting pledges on Gifts are
+ * (`inPage` in ../db/id-set.ts), so a caller may pass any number: the waiting pledges on Donations are
  * every one there is (`listWaitingPledges` in ../donations/pledges.ts).
  *
  * `primaryEmail` is `null` for a donor nobody has an address for, and that is a state /admin draws

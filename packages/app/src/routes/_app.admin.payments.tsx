@@ -260,7 +260,7 @@ export async function action(args: Route.ActionArgs) {
 		return { pledgeRail: { rail: 'ira_qcd' as const, outcome: 'saved' as const } };
 	}
 
-	/** Disable: the rail off, its details kept, and its waiting pledges left on Gifts. */
+	/** Disable: the rail off, its details kept, and its waiting pledges left on Donations. */
 	async function disable(
 		{ context }: Route.ActionArgs,
 		submission: ReturnType<typeof parseForm<typeof DISABLE_RAIL_INPUT>>,
@@ -777,7 +777,7 @@ function CharityRate({ approved }: { readonly approved: boolean | null }) {
 						label="Standard rate"
 						tone="note"
 						note={
-							<MarkedText text="A donor covering the fee is quoted PayPal’s standard rate. Once PayPal approves this organisation for its charity rate, ask whoever set up this site to set `PAYPAL_CHARITY_RATE_APPROVED` to `true` in `.env` and recreate the app." />
+							<MarkedText text="A donor covering the fee is quoted PayPal’s standard rate. Once PayPal approves this organization for its charity rate, ask whoever set up this site to set `PAYPAL_CHARITY_RATE_APPROVED` to `true` in `.env` and recreate the app." />
 						}
 					/>
 				)}

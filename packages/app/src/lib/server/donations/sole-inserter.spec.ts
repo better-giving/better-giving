@@ -23,8 +23,8 @@ import { describe, expect, it } from 'vitest';
 // where a `recurring_plan` row would be a standing commitment asserted about a donor who has one.
 //
 // the tempting shortcut this exists to catch is the subscription-creating path inserting the plan
-// it just authorized, so that /admin/recurring has something to list before the first charge
-// lands. that screen is supposed to be empty until then.
+// it just authorized, so that the donor is on Subscribers before the first charge lands. they are
+// supposed to be absent until then.
 //
 // how it works: a source scan, not a runtime hook. a runtime one would only catch the paths a test
 // happens to exercise, and the writer that matters is exactly the one nobody wrote a test for. it

@@ -1,4 +1,4 @@
-// Mark received on the Gifts screen's "Waiting to arrive" card: the form's id and schema, which the
+// Mark received on the Donations screen's "Waiting to arrive" card: the form's id and schema, which the
 // route's action and the dialog each state their `defineForm` with, as $lib/matching/forms.ts does
 // for a gift's match. pure and not under `$lib/server/**`, so a component may import every name here.
 //

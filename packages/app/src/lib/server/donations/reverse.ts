@@ -897,7 +897,7 @@ async function planNotStopped(deps: SettleDeps, stop: NonNullable<PlanStop>): Pr
 			{ label: 'Recurring gift ID', value: stop.planId },
 			{ label: 'What happened', value: stopSentence(stop.outcome, processor) }
 		],
-		action: `Cancel the subscription in your ${processor} dashboard, then stop the gift on Recurring gifts in your dashboard (/admin/recurring/${stop.planId}).`
+		action: `Cancel the subscription in your ${processor} dashboard, then stop the gift on its own page in your dashboard (/admin/recurring/${stop.planId}).`
 	});
 }
 
@@ -1510,7 +1510,7 @@ async function refundDidNotStand(
 	await tellStaff(deps, {
 		headline: `A ${processor} refund didn’t go through`,
 		body:
-			'A refund on a gift failed, so the money stays with your organisation and counts on the ' +
+			'A refund on a gift failed, so the money stays with your organization and counts on the ' +
 			'gift and the donor’s total again. The donor may already have been told the refund was ' +
 			'coming, and nothing has told them it failed.' +
 			(reopened ? ' The gift’s employer match, which the refund had closed, is open again.' : ''),

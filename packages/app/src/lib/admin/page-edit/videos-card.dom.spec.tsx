@@ -144,7 +144,7 @@ describe('the Videos card', () => {
 		const host = await mount();
 		expect(host.querySelector('h2')?.textContent).toBe('Videos');
 		const list = host.querySelector('ol');
-		expect(list?.getAttribute('aria-label')).toBe('Videos on your donation page');
+		expect(list?.getAttribute('aria-label')).toBe('Videos on your Home page');
 		const rows = [...(list?.querySelectorAll('li') ?? [])];
 		expect(rows.map((row) => row.querySelector('.adm-video__title')?.textContent)).toEqual([
 			RENT.title,
