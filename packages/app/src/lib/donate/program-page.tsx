@@ -1,5 +1,6 @@
 import registryAvatar from '@better-giving/operator/registry/styles/avatar-css.css?url';
 import registryPageState from '@better-giving/operator/registry/styles/page-state-css.css?url';
+import { giftFaq } from './gift-terms';
 import type { FormConfig } from '@better-giving/form/v1';
 import type { GiftFormReserve } from '../server/pages/reserve';
 import { type ReactNode, useId } from 'react';
@@ -10,6 +11,7 @@ import { PageRoot } from './page-root';
 import { initials, type PageLogo, type PageLook, usePreviewStill } from './page-view';
 import { donorPageLinks, SITE_CHROME_SHEETS } from './plain-page';
 import { Paragraphs } from './sections/about-us';
+import { HowYourGiftWorks } from './sections/gift-faq';
 import { Share } from './sections/share';
 import type { PageOrg, PageSharing } from './sections/types';
 import { SiteFooter } from './site-footer';
@@ -20,9 +22,10 @@ import { MAIN_ID, SiteNav } from './site-nav';
 //
 // the page, in source and tab order: the site nav, then in `main` the program — its photo where it
 // has one, the eyebrow, the name, the description where it has one, and the organisation that runs
-// it — then the gift form under "Give to {name}", then the share row and the site footer. on a
+// it — then the gift form under "Give to {name}", then, where the config names a fiscal sponsor,
+// "How your gift works" (./sections/gift-faq.tsx), then the share row and the site footer. on a
 // phone that is one column; from 60rem (./page.css) the form stands in a column of its own beside
-// the program, and the share row runs under both.
+// the program, and the questions and the share row run under both.
 //
 // the form is the Donation page's own row, and the program goes to it as its `program-id`
 // attribute, so it draws no Program select and the server credits the program whatever the
@@ -86,6 +89,7 @@ export function ProgramPage({
 }: ProgramPageProps) {
 	const boxHeading = useId();
 	const shareHeading = useId();
+	const faq = giftFaq(config);
 	return (
 		<Preview preview={preview}>
 			<PageRoot
@@ -130,6 +134,11 @@ export function ProgramPage({
 							</div>
 						</section>
 					</div>
+					{faq === null ? null : (
+						<section className="page-in page-gift-area" data-area="gift-faq">
+							<HowYourGiftWorks faq={faq} />
+						</section>
+					)}
 				</main>
 				<section className="page-end" aria-labelledby={shareHeading} data-area="share">
 					<div className="page-in">

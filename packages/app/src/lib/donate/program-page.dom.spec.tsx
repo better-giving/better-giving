@@ -257,6 +257,41 @@ describe('an active program’s page', () => {
 	});
 });
 
+describe('How your gift works on a program’s page', () => {
+	// the questions a page answers where its form has a fiscal sponsor, read off the config the form
+	// takes the gift against (`giftFaq` in ./gift-terms.ts).
+	const SPONSORED: FormConfig = {
+		...CONFIG,
+		sponsor: {
+			legalName: 'Better Giving, Inc.',
+			ein: '87-3758939',
+			termsUrl: 'https://sponsor.example/terms-of-use/',
+			privacyUrl: 'https://sponsor.example/privacy-policy/'
+		}
+	};
+
+	it('stands its four questions in main, after the program and its form', async () => {
+		const root = await programPage({ config: SPONSORED });
+		expect(root.querySelectorAll('.page-gift-agreement')).toHaveLength(1);
+		const section = one(root, 'main > [data-area="gift-faq"]');
+		expect(section.previousElementSibling?.classList.contains('page-program-layout')).toBe(true);
+		expect(section.querySelector('h2')?.textContent).toBe('How your gift works');
+		expect([...section.querySelectorAll('.page-faq-question')].map((q) => q.textContent)).toEqual([
+			'Who receives my donation?',
+			'Who decides where it goes?',
+			'What if I pick a program or add a note?',
+			'Is my donation tax-deductible?'
+		]);
+	});
+
+	it('draws none of it where the form has no sponsor', async () => {
+		const root = await programPage();
+		expect(root.querySelector('[data-area="gift-faq"]')).toBeNull();
+		expect(root.querySelector('.page-gift-agreement')).toBeNull();
+		expect(root.textContent).not.toContain('How your gift works');
+	});
+});
+
 describe('the console link in the footer, for an operator who carries the marker', () => {
 	async function asStaff(preview: boolean) {
 		const root = await mount(
