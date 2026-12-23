@@ -1585,8 +1585,8 @@ export function createCard(
 	/**
 	 * what the region says before the total once the contribution row moved it: a rate picked, a pick
 	 * taken back, a box left holding a new amount (nothing before the total), or refused. `null` where
-	 * it did not move. set by the row's tiles and box and by a refused Donate, spent by the patch they
-	 * ask for.
+	 * it did not move. set by the row's tiles and box and by a refused press of the step's button,
+	 * spent by the patch they ask for.
 	 */
 	let contributionSays: string | null = null;
 	/** whether the contribution box was typed in since it was last left. */
@@ -2721,10 +2721,11 @@ export function createCard(
 	});
 
 	// the contribution to the sponsor, where the card asks one: on the review step a group between
-	// hairlines of its own, one line with the ask at its start and the chips at its end, the custom
-	// box under it while the pencil chip is picked, then the refusal and the platform's line. what a
-	// pick comes to is the summary's sponsor row (`sponsorRow` below), on every screen that charges
-	// one.
+	// hairlines of its own (none under a stock gift's list), one line with the ask at its start and the
+	// chips at its end, the custom box under it while the pencil chip is picked, then the refusal and
+	// the platform's line. on a gift of money, what a pick comes to is the summary's sponsor row
+	// (`sponsorRow` below), on every screen that charges one; on a stock gift it is a row of its list
+	// (`updateStockSummary` below).
 	// whether the group stands at all is `contribution` on the projection (./connect.ts).
 	const sponsorShort = sponsorShortName(config.sponsor?.legalName ?? '');
 	const contributionName = make(doc, 'span', { class: 'row-label', id: 'contribution-label' }, [
@@ -2818,10 +2819,11 @@ export function createCard(
 	/** whether the next pick of the pencil chip is a press on it, which takes the caret into the box. */
 	let customPressed = false;
 	/**
-	 * whether a pointer went down on a chip or on Donate, in a press not cancelled, since the caret
-	 * last entered the box. a browser takes the caret off the box on that press, before its click:
-	 * the box's `blur` leaves the box to the press, which says what it did. a pointer flag and not
-	 * the newly focused element, since Safari on macOS focuses no radio and no button on a click.
+	 * whether a pointer went down on a chip or on the step's button, in a press not cancelled, since
+	 * the caret last entered the box. a browser takes the caret off the box on that press, before
+	 * its click: the box's `blur` leaves the box to the press, which says what it did. a pointer
+	 * flag and not the newly focused element, since Safari on macOS focuses no radio and no button
+	 * on a click.
 	 */
 	let pressLeavingBox = false;
 
@@ -2921,8 +2923,8 @@ export function createCard(
 	contributionChips.addEventListener('pointerdown', () => {
 		pressLeavingBox = true;
 	});
-	// a touch scroll that starts on a chip or on Donate cancels the press: no click lands and the
-	// box keeps the caret, so its next blur is a real exit and settles it.
+	// a touch scroll that starts on a chip or on the step's button cancels the press: no click lands
+	// and the box keeps the caret, so its next blur is a real exit and settles it.
 	contributionChips.addEventListener('pointercancel', () => {
 		pressLeavingBox = false;
 	});
@@ -2936,8 +2938,8 @@ export function createCard(
 	});
 	contributionInput.addEventListener('blur', () => {
 		// left uncommitted, so nothing turns red under a press that replaces the pick or refuses it
-		// itself (Donate's click below). a press dragged off answers nothing; the box is settled the
-		// next time it is left, as the caret has to come back into it first.
+		// itself (the step button's click below). a press dragged off answers nothing; the box is
+		// settled the next time it is left, as the caret has to come back into it first.
 		if (pressLeavingBox) return;
 		const typed = contributionTyped;
 		contributionTyped = false;
@@ -4738,10 +4740,11 @@ export function createCard(
 		// the correction screen and every ending, and a control carried along that renders and does
 		// nothing is worse than one that is not there.
 		// an IRA (QCD) or stock gift is pledged rather than charged: no processor, a fee of nothing, and
-		// nothing totalled today. the receipt states the gift alone, the fee decision is not offered, and
-		// the press saves the pledge rather than spending money, so it says Continue. the save in flight
-		// is `working` on the same rail, and keeps the review step on screen (`visibleStep` above). a
-		// stock gift's review step lists its gift in place of the receipt (`stockSummary` below).
+		// nothing totalled today. an IRA gift's receipt states the gift alone, the fee decision is not
+		// offered, and the press saves the pledge rather than spending money, so it says Continue. the
+		// save in flight is `working` on the same rail, and keeps the review step on screen
+		// (`visibleStep` above). a stock gift's review step has its list in place of the receipt's
+		// figures (`updateStockSummary` above).
 		const pledging =
 			(state.step === 'give' || state.step === 'working') &&
 			(state.method === 'ira_qcd' || state.method === 'stock');

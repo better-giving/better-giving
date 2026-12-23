@@ -1112,21 +1112,21 @@ form {
 }
 
 /*
- * on the pending screen, the takeover whose shown pledge block draws its details list, the
- * lists are long and read down, so a row stands tighter than the thank-you's: the registry's
- * spacing step (`--ds-spacing`, a quarter of `--ds-rem`) two and a half times over, which it
- * declares on its classes alone and ./tokens.css lists as a registry gap.
+ * on the pending screen, the takeover whose shown pledge block draws its details list, the details
+ * are long and read down, so a row of either list stands tighter than the thank-you's: the
+ * registry's spacing step (`--ds-spacing`, a quarter of `--ds-rem`) two and a half times over,
+ * which it declares on its classes alone and ./tokens.css lists as a registry gap.
  */
 .takeover:has(> .pledge:not([hidden])):has(.pledge-details:not([hidden])) .pledge-row {
 	padding-block: calc(var(--ds-rem) * 0.25 * 2.5);
 }
 
 /*
- * a summary label is the form's own short words and its value can be a custodian the donor typed:
- * a content track grows to its max-content before an `fr` track gets any space, so the label takes
- * the content track and the value the `fr` one, and the value wraps rather than squeezing the label.
- * the label stops short of the full row, because a contribution's names its sponsor and at a phone's
- * width would leave a share count too little to stand on one line.
+ * a summary label is the form's own short words, but for a contribution's, which names its sponsor,
+ * and a value can be a custodian the donor typed. a content track grows to its max-content before an
+ * `fr` track gets any space, so the label takes the content track and the value the `fr` one, and the
+ * value wraps rather than squeezing the label. the label stops short of the full row, because a
+ * sponsor's name at a phone's width would leave a share count too little to stand on one line.
  */
 .pledge-summary .pledge-row {
 	grid-template-columns: fit-content(55%) minmax(0, 1fr);

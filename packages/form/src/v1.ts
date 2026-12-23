@@ -537,7 +537,8 @@ export type FormConfig = {
 	 *
 	 * a deployment offers one only beside a `sponsor`. ./config.ts drops one that arrives without a
 	 * sponsor, or whose rates it cannot read, and the form asks for the gift alone. what a quote
-	 * takes and refuses is `QuoteRequest.contributionMinor`'s, up to `MAX_CONTRIBUTION_MINOR`.
+	 * takes and refuses is `QuoteRequest.contributionMinor`'s, up to `MAX_CONTRIBUTION_MINOR`, and
+	 * what a stock pledge does is `StockPledgeRequest.contributionShares`'s.
 	 */
 	readonly contribution?: Contribution;
 };
