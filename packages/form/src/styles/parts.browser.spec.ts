@@ -3238,9 +3238,13 @@ describe('the fee switch', () => {
 			expect(ground(thumb)).not.toBe(off);
 			track.click();
 			await settle();
+			await landed(track);
 			expect(track.checked).toBe(true);
 			expect(ground(track)).not.toBe(off);
 			expect(ground(thumb)).not.toBe(ground(track));
+
+			const resting = getComputedStyle(track).outlineWidth;
+			expect((await caretOn(track)).outlineWidth, 'the ring').not.toBe(resting);
 		} finally {
 			await session.send('Emulation.setEmulatedMedia', { features: [] });
 		}

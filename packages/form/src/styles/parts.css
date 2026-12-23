@@ -408,8 +408,8 @@ textarea[part~='field'] {
 
 /*
  * forced colours flatten every ground to `Canvas`, which takes the highlighted row back to the rows
- * around it. `Highlight` is the mode's own word for it, for the reason the checkbox block below
- * gives for the ticked box.
+ * around it. `Highlight` is the mode's own word for it, for the reason the fee switch's block at the
+ * end of this sheet gives.
  */
 @media (forced-colors: active) {
 	[part~='select-option'][data-highlighted] {
@@ -470,9 +470,8 @@ textarea[part~='field'] {
 
 /*
  * the box a donor ticks, where the form draws it: under the fee switch (`.fee-decision` below, which
- * overrules most of it), and on the deployment's own donor page, whose react card draws the part
- * without the registry's class. every other tick box on the element is the registry's,
- * `.ds-checkbox` (../registry/styles/checkbox-css.css), and none of the checkbox rules here reach it;
+ * overrules most of it). every other tick box on the element is the registry's, `.ds-checkbox`
+ * (../registry/styles/checkbox-css.css), and none of the checkbox rules here reach it;
  * `.check-row > .ds-checkbox` below places it and `.ds-checkbox` after that holds its corner.
  *
  * drawn here rather than by the engine.
@@ -494,10 +493,9 @@ textarea[part~='field'] {
  * `::before`, which a checkbox at `appearance: none` renders, filled with that ink and masked to the
  * tick's shape. no colour crosses the boundary: the mask carries alpha and nothing else.
  *
- * forced-colors is answered rather than opted out of: the fill and the tick are restated in
- * `Highlight` and `HighlightText` at the end of this sheet — the mode forces every other background
- * to `Canvas`, which would leave ticked and unticked the same box — and the transparent outline is
- * what the mode paints as the box's own edge.
+ * forced-colors is answered rather than opted out of: the fee switch, the one control the form draws
+ * from this rule, restates its track and thumb at the end of this sheet, and the transparent outline
+ * is what the mode paints as a box's own edge.
  */
 [part~='checkbox']:where(:not(.ds-checkbox)) {
 	appearance: none;
@@ -1672,7 +1670,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * forced colours drop the inset shadow and repaint the brand's edge and ink in `CanvasText`, so a
  * picked chip and an unpicked one are the same hairline, and the transparent outline of
  * `[part~='amount-option'][part~='selected']` above lies on that hairline. `Highlight` is the
- * mode's own word for a thing the user picked, for the reason the checkbox block near the end of
+ * mode's own word for a thing the user picked, for the reason the fee switch's block at the end of
  * this sheet gives, and the outline is laid outside the border so the picked chip's edge is drawn
  * twice as thick, which still says picked where the user's palette makes `Highlight` and
  * `CanvasText` one colour.
@@ -3082,8 +3080,8 @@ button.step-dot:focus-visible .step-mark {
  * forced colours repaint the chosen tile's face as the canvas and drop its lift, which is every way
  * it is drawn chosen, so under the caret it would ring exactly as an unchosen tile does. it takes
  * `Highlight`, the mode's own word for a thing the user picked, as its fill and `HighlightText` as
- * its ink, the way the ticked box near the end of this sheet does, resting and focused alike; the
- * ring stays the user's own colour outside that fill.
+ * its ink, the way the fee switch at the end of this sheet does when it is on, resting and focused
+ * alike; the ring stays the user's own colour outside that fill.
  */
 @media (forced-colors: active) {
 	.tiles > [part~='amount-option'][part~='selected'] {
