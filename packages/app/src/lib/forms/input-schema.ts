@@ -29,14 +29,15 @@ import { EDITABLE_FORM_STATUSES } from './statuses';
 // constraint above is what the leaf package satisfies: it imports nothing of the app's, so
 // the schema below still reaches the rules from a browser where `$lib/server/**` is closed to it.
 //
-// what is here is field-level with three stated exceptions. two are the giving group's: the
-// suggested amounts, which read three boxes, and the two bounds being the right way round, which
-// read two. the third is the program group's, where a pinned mode and the cause it names are one
-// decision the column itself holds to one answer. each is an object-level check rather than a field
-// rule because a `.check()` on a key cannot see a sibling, and the amounts have a second reason on
-// top of that: the box it is about —
-// like the sites — is a repeating row editor, so it is an array field whose message `setError`
-// cannot key, and the sentence has to come out of the schema or nowhere. the rules themselves are
+// what is here is field-level with stated exceptions. three are the giving group's: the suggested
+// amounts, which read three boxes; the two bounds being the right way round, which read two; and
+// the benefit, whose two boxes are one answer worth no more than the smallest gift. one is the
+// program group's, where a pinned mode and the cause it names are one decision the column itself
+// holds to one answer. one is the sites group's, where a typed site counts towards the picked ones.
+// each is an object-level check rather than a field rule because a `.check()` on a key cannot see a
+// sibling, and the amounts have a second reason on top of that: the box it is about — like the
+// sites — is a repeating row editor, so it is an array field whose message `setError` cannot key,
+// and the sentence has to come out of the schema or nowhere. the rules themselves are
 // still the plain typescript in `@better-giving/operator/origins` and ./amounts.ts, for the reasons
 // stated on them. the floor under the smallest gift is the one rule about an amount that stays in
 // form-input.ts, where `MIN_AMOUNT_MINOR` is; the pair is stated here and the server re-checks it
@@ -276,10 +277,10 @@ export const FORM_FIELD_RULES = {
 } as const;
 
 /**
- * the boxes the giving group's one cross-field rule reads.
+ * the boxes the giving group's rules about amounts read.
  *
- * narrower than either schema it is checked on, which is what lets one statement of the rule serve
- * both: a payload carrying more keys than these is still a payload carrying these.
+ * narrower than any schema they are checked on, which is what lets one statement of a rule serve
+ * them all: a payload carrying more keys than these is still a payload carrying these.
  */
 type GivingBoxes = {
 	min_minor: string;

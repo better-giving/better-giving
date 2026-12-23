@@ -60,8 +60,9 @@ import { redact } from '../../redact';
 //
 // four groups, four parsers, and `parseFormInput` composes them. the screen that edits a form
 // saves one group at a time — four forms, four writes that can each fail on their own — so each
-// group needs its own parse, and the screen that makes a form needs all four at once. every cross-field rule this file keeps is inside one group (the two bounds and the
-// suggested amounts measured against them are the giving group), which is what makes the
+// group needs its own parse, and the screen that makes a form needs all four at once. every
+// cross-field rule this file keeps is inside one group (the two bounds, and the benefit and the
+// suggested amounts measured against them, are the giving group), which is what makes the
 // composition sound rather than convenient: no rule is lost by parsing a group alone.
 //
 // the two amount bounds are parsed on their own rather than as part of `FIELD_LIMITS`, and it
@@ -186,7 +187,7 @@ export type ParsedFormProgram = Parsed<FormProgramValues>;
 /**
  * a form's whole configuration, which is what the screen that makes one submits.
  *
- * the three groups together and nothing else. `currency` is absent because it is not an input —
+ * the four groups together and nothing else. `currency` is absent because it is not an input —
  * see `FORM_CURRENCY` in ../../forms/amounts.ts. so is how often a gift may repeat: what a donor
  * may pick is the processor account's answer rather than a submission's, and `offeredCadences` in
  * ./offered-cadences.ts is where it is decided.
@@ -507,7 +508,7 @@ export function parseFormOrigins(values: FormInputValues): ParseResult<ParsedFor
 /**
  * validates a whole submitted form, which is what the screen that makes one posts.
  *
- * the three groups run whatever each other did, and their error maps are merged — one problem per
+ * the four groups run whatever each other did, and their error maps are merged — one problem per
  * round trip is how a form takes as many submissions as it has inputs, and a create screen is
  * where that is worst because every box is blank at once.
  *
