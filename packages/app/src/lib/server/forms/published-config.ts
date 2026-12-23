@@ -622,9 +622,10 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		],
 		minAmountMinor: minMinor,
 		maxAmountMinor: maxMinor,
-		// the deployment's own answer and never this row's. `frequencies` is on the wire (`FormConfig`
-		// in packages/form/src/v1.ts), and the value comes from whether this deployment's processor
-		// account can collect a repeating gift, read by `offeredCadences` in ./offered-cadences.ts.
+		// the deployment's own answer, cut to one-time where this row gives something back.
+		// `frequencies` is on the wire (`FormConfig` in packages/form/src/v1.ts), and the value comes
+		// from whether this deployment's processor account can collect a repeating gift, read by
+		// `offeredCadences` in ./offered-cadences.ts.
 		//
 		// narrower than what a gift is accepted on, and the processor rails in `paymentMethods` below
 		// are narrower under the same rule: `parseQuoteRequest` in ../donations/quote-input.ts reads
@@ -643,10 +644,11 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		// it once.
 		frequencies:
 			benefit === null && paymentMethods.some(repeatsAGift) ? sources.cadences : ONE_TIME_ONLY,
-		// the deployment's own answer and never this row's, the same as `frequencies` above and
-		// under the same rule: which of the rails this repository has a form for the processor
-		// account is approved for, read by `offeredRails` in ./offered-rails.ts, then the pledge
-		// rails whose `pledge_rail` row is on, stock only beside a ticker list
+		// the deployment's own answer, less the rails `takesBenefit` leaves out where this row gives
+		// something back, and under the same rule as `frequencies` above: which of the rails this
+		// repository has a form for the processor account is approved for, read by `offeredRails` in
+		// ./offered-rails.ts, then the pledge rails whose `pledge_rail` row is on, stock only beside a
+		// ticker list
 		// (`PublishedConfigSources.pledgeRails`). crypto only beside a coin to pick — see
 		// `PublishedConfigSources.coins`.
 		paymentMethods,
@@ -769,10 +771,13 @@ export const SERVED_LOCALE = 'en-US';
  * a rail processor nobody could read never reaches this: that arm answers with its rails whole, so
  * a list with no processor rail is an account that answered and said no to every rail — the fix is
  * on the processor's own dashboard, and Payments is where a standing per rail is already drawn.
- * crypto is the exception, because it is withdrawn for want of a coin rather than for a standing
+ * crypto is one exception, because it is withdrawn for want of a coin rather than for a standing
  * (`PublishedConfigSources.coins`): a coin list that could not be read is NOWPayments not
  * answering, and the sentence says to try again rather than sending anyone to fix a value that is
  * set correctly; a list that answered with no coin says so, and names the dashboard it is set in.
+ * a form that gives something back is the other: where no processor set up settles a rail
+ * `takesBenefit` allows, no account said no, and the refusal says to set up another processor or
+ * take the benefit off.
  */
 export function renderableConfig(result: PublishedConfigResult): PublishedConfigResult {
 	if (!result.ok) return result;

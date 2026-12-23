@@ -589,8 +589,8 @@ const FORM_ORIGINS_FIELDS = {
  * nested output, and `defineForm` refuses a nested input when the form is stated. the two amount
  * bounds stay text here and `form-input.ts` is where the number comes out of them.
  *
- * every field and every default is the three blocks above, so the create screen and the editor's
- * three groups cannot disagree about what a box may hold.
+ * every field and every default is the blocks above, so the create screen and the editor's groups
+ * cannot disagree about what a box may hold.
  *
  * the giving group's three cross-field rules are checked onto this whole-form schema and onto the
  * group's own schema below, from the one statement of each above: the fields they read are in both,

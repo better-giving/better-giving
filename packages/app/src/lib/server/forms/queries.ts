@@ -205,9 +205,10 @@ export async function readSiteUses(db: Db, except?: string): Promise<SiteUse[]> 
 // carried by the brand on that value.
 //
 // `revenue_account_id` is not among those things and is not an input on any screen: every form
-// records its gifts against `4110 Tax-Deductible Donations`, written by `createForm` below from
-// `postableId` in ../db/accounts.ts. the column stays because the domain is modelled past what
-// the UI renders (CLAUDE.md -> Bans -> Schema shape), and nothing an edit does moves it.
+// holds `4110 Tax-Deductible Donations`, written by `createForm` below from `postableId` in
+// ../db/accounts.ts. the value of what a donor got back posts to 4120 whatever the form holds
+// (`giftParts` in ../donations/gift-parts.ts). the column stays because the domain is modelled past
+// what the UI renders (CLAUDE.md -> Bans -> Schema shape), and nothing an edit does moves it.
 //
 // `revenue_account_is_postable` is never named. it defaults to 1 and the check pins it there,
 // which is the whole mechanism — see the constraint list on `form` in ../db/schema.ts.
@@ -314,7 +315,7 @@ async function offersProgram(db: Db, id: string): Promise<boolean> {
  * shape belongs to whatever first renders a form's headline.
  *
  * `revenue_account_id` is written here rather than parsed, for the reason `currency` above it is:
- * it is not an input. every form records against `4110 Tax-Deductible Donations`, and the branded id
+ * it is not an input. every form holds `4110 Tax-Deductible Donations`, and the branded id
  * comes from `postableId` — door (1) of the two ../db/postable.ts enumerates, discharged by its
  * key type rather than by a read.
  */

@@ -217,9 +217,9 @@ export type InHandWrite = {
 };
 
 /**
- * the rows a gift in hand writes after its `donation` row: a line for each of its parts, a `succeeded` `manual`
- * payment, its employer match row and its entry in the books, with no fee. this module and
- * ./receive-pledge.ts each splice them into their own batch.
+ * the rows a gift in hand writes after its `donation` row: a line for each of its parts, a
+ * `succeeded` `manual` payment, its employer match row and its entry in the books, with no fee. this
+ * module and ./receive-pledge.ts each splice them into their own batch.
  */
 export function inHandWrites(db: Db, gift: InHandWrite): Writes {
 	const lineRows: NewLineItem[] = gift.parts.map((part) => ({
@@ -278,9 +278,9 @@ export type SubmittedGiftInHand = {
  *
  * what a refused duplicate is checked against before it is answered as already recorded: the figure,
  * the day, how it arrived, the cause, the source, the note, what the donor got back and the donor. a
- * new donor is compared the way
- * `resolveDonor` in ./donor.ts files one — by address where one was given, since an address on file
- * files the gift under that contact whatever name was typed, and by name where none was.
+ * new donor is compared the way `resolveDonor` in ./donor.ts files one — by address where one was
+ * given, since an address on file files the gift under that contact whatever name was typed, and by
+ * name where none was.
  */
 export function holdsSubmittedGift(found: RecordedGift, submitted: SubmittedGiftInHand): boolean {
 	const { donor } = submitted;

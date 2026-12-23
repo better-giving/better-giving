@@ -959,9 +959,10 @@ export const form = sqliteTable(
 		 *
 		 * `$type<PostableAccountId>()` is what makes this column the start of the posting path
 		 * rather than a break in it. a gift through a form posts to the fund this column names,
-		 * so `form.revenueAccountId` is read straight into `PostingLine.accountId`; as a plain
-		 * `string` the only way across was a cast, and a cast is how a brand whose whole
-		 * purpose is that nobody can mint one stops meaning anything. see ./postable.ts.
+		 * less the value of anything given back, so `form.revenueAccountId` is read straight into
+		 * `PostingLine.accountId`; as a plain `string` the only way across was a cast, and a cast
+		 * is how a brand whose whole purpose is that nobody can mint one stops meaning anything.
+		 * see ./postable.ts.
 		 */
 		revenueAccountId: text('revenue_account_id').$type<PostableAccountId>().notNull(),
 
@@ -1426,8 +1427,8 @@ export const donation = sqliteTable(
 		/**
 		 * deliberately no cross-column amount checks. `fee_minor <= total_minor` and
 		 * `non_deductible_minor <= total_minor` both look obviously true and are not: they
-		 * encode receipting policy that v0 defers, and tax-inclusive vs tax-on-top
-		 * pricing alone flips the second one. worse, a check naming two columns blocks
+		 * encode receipting policy, and tax-inclusive vs tax-on-top pricing alone flips the
+		 * second one. worse, a check naming two columns blocks
 		 * `DROP COLUMN` on both of them, so an assumption written down early costs a table
 		 * rebuild to withdraw.
 		 */

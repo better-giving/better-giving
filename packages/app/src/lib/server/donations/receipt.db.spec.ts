@@ -380,7 +380,7 @@ describe('sendReceipt() — what the operator is told to do about a refusal', ()
 		return sent[0]?.text ?? '';
 	};
 
-	it('names the non-deductible amount a gift carries when this deployment records no goods', async () => {
+	it('names the non-deductible amount a gift carries when the gift records nothing given in return', async () => {
 		const mail = mailer();
 		await sendReceipt(
 			deps(mail.port),
