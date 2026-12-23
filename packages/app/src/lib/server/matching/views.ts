@@ -24,7 +24,7 @@ import { readMatchSponsor } from './sponsor';
  * the paperwork an employer's giving portal asks for. the legal name, the EIN and the address are the
  * filer's: the sponsor's where one received the gift, else the nonprofit's. the nonprofit's address is
  * `null` where the profile holds none whole, and the page and the copied text then leave its row out;
- * its legal name and EIN are `null` only on a profile never saved.
+ * its legal name is `null` only on a profile never saved, and its EIN where the profile holds none.
  */
 export type FilingDetails = {
 	/** the fiscal sponsor that received the gift, or `null` where the nonprofit did. */

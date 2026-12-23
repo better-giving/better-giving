@@ -1,8 +1,8 @@
 import type { RecordRow } from '../components/record';
 
-// what a match mail says on a sponsored gift, shared by ./match-pack.tsx and ./match-reminder.tsx.
-// the donor's gift page prints the part for an employer mailing a check too
-// (packages/app/src/lib/donate/gift-page.tsx).
+// what the match mails say on a sponsored gift. ./match-pack.tsx and ./match-reminder.tsx share the
+// sponsor's rows and the note under them; the part for an employer mailing a check is printed by the
+// pack and the donor's gift page (packages/app/src/lib/donate/gift-page.tsx), never the reminder.
 //
 // a fiscal sponsor receives the gift, issues its receipt and grants it on to the nonprofit. an
 // employer checks a filing against the receipt, so the rows name the sponsor and the note under
@@ -49,7 +49,7 @@ export const DIRECT_INTRO =
 	'Most employers pay through their giving platform, which already holds these details. If yours ' +
 	'mails a check instead, this is what they need.';
 
-/** the label of the one value here copied character by character, which the gift page sets in mono. */
+/** the reference's label, by which the gift page finds the row whose value it sets in mono. */
 export const REFERENCE = 'Reference';
 
 /** what an employer mailing the sponsor a check needs. */

@@ -70,7 +70,10 @@ export interface MatchPackData {
 	readonly reminds: boolean;
 }
 
-/** the block's labels, in one place so the two arms cannot word the record differently. */
+/**
+ * the labels of the nonprofit's rows and the gift's, in one place so the two arms cannot word the
+ * record differently. a sponsor's rows are labelled in ./match-sponsor.ts.
+ */
 const LABELS = {
 	nonprofit: 'Nonprofit',
 	ein: 'EIN',
