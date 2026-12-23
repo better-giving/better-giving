@@ -444,12 +444,12 @@ export type FormConfig = {
 	/**
 	 * the rails a donor may pick here.
 	 *
-	 * `stock` and `ira_qcd` are listed exactly while the organisation has turned each on under
-	 * Payments, `stock` only once a ticker list is held as well (`offersStock` in the app's
-	 * `src/lib/server/forms/published-config.ts`), each priced by a zero rule in `feeRules`, and
-	 * neither takes a gift that repeats. `ira_qcd` is a row in the review step's payment box. `stock`
-	 * is not: the payment box draws no row for it, and no screen in this package sends a stock pledge
-	 * (`steer` in ./element.ts).
+	 * `stock` and `ira_qcd` are listed only where the organisation has turned each on under Payments,
+	 * and never on a form that gives the donor something back. `stock` also needs a ticker list held
+	 * (`offersStock` in the app's `src/lib/server/forms/published-config.ts`). each is priced by a
+	 * zero rule in `feeRules`, and neither takes a gift that repeats. `ira_qcd` is a row in the review
+	 * step's payment box. `stock` is not: the payment box draws no row for it, and no screen in this
+	 * package sends a stock pledge (`steer` in ./element.ts).
 	 */
 	readonly paymentMethods: readonly PaymentMethod[];
 	readonly feeCoverage: FeeCoverage;
@@ -457,7 +457,10 @@ export type FormConfig = {
 	readonly orgLegalName: string;
 	/** the sponsor's, where `sponsor` below is present; the organisation's otherwise. */
 	readonly ein: string;
-	/** the sponsor's, where `sponsor` below is present; the organisation's otherwise. */
+	/**
+	 * about what the form gives back, where it gives anything. otherwise the sponsor's, where
+	 * `sponsor` below is present, or the organisation's.
+	 */
 	readonly deductibilityStatement: string;
 	/**
 	 * whether a gift that landed is followed by an emailed receipt.

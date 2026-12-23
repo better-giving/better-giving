@@ -2374,7 +2374,8 @@ export const orgProfile = sqliteTable(
 		 * 501(c)(3) organizations, whose sentence is the same one —
 		 * `SUGGESTED_DEDUCTIBILITY_STATEMENT` in `packages/operator/src/deductibility.ts` — and
 		 * `servedDeductibilityStatement` in `../org/deductibility.ts` is what puts it on every
-		 * config served from a row that holds none. so nothing seeds this column, no default is
+		 * config served from a row that holds none, except a form that gives something back, whose
+		 * config says what, whatever this column holds. so nothing seeds this column, no default is
 		 * declared, and nothing is refused while it is null.
 		 *
 		 * **no screen writes it.** `saveOrgProfile` in `../org/queries.ts` leaves it out of the
