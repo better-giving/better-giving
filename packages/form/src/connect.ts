@@ -209,7 +209,7 @@ type CommittedRail = { readonly method?: PaymentMethod };
  * the two steps a donor can be refused on carry what is missing, because both refusals are
  * silent otherwise: the flow simply stays where it is and a renderer comparing snapshots sees
  * nothing move. each carries the set rather than the first entry, so one press names everything
- * it was refused for.
+ * that is missing. a contribution the amount step refuses is `ContributionView.refusal` instead.
  */
 export type State =
 	| {

@@ -385,7 +385,9 @@ export type Payer = {
 };
 
 /**
- * the decisions the amount step can refuse a press for, in the order a donor meets them.
+ * the decisions about the gift the amount step can refuse a press for, in the order a donor meets
+ * them. the contribution row's box refuses a press too, and is not one of them: its refusal is
+ * `ContributionView.refusal` in ./connect.ts.
  *
  * `note` is the conditional one: the step asks for it only where the donor asked for it first, and
  * a draft that never opened one is never short of it.
