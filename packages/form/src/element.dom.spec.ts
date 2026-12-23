@@ -615,9 +615,17 @@ function readTerms(note: Element | null) {
 			words: link.textContent,
 			href: link.getAttribute('href'),
 			target: link.getAttribute('target'),
-			rel: link.getAttribute('rel')
+			rel: link.getAttribute('rel'),
+			label: link.getAttribute('aria-label')
 		}))
 	};
+}
+
+/** the next sibling of `node` that is drawn. */
+function drawnAfter(node: Element | null): Element | null {
+	let next = node?.nextElementSibling ?? null;
+	while (next?.hasAttribute('hidden')) next = next.nextElementSibling;
+	return next;
 }
 
 /** what `readTerms` reads on a gift to `org` made through `TERMS_SPONSOR`. */
@@ -633,13 +641,15 @@ function termsFor(org: string) {
 				words: 'Terms of Service',
 				href: TERMS_SPONSOR.termsUrl,
 				target: '_blank',
-				rel: 'noopener noreferrer'
+				rel: 'noopener noreferrer',
+				label: 'Terms of Service, opens in a new tab'
 			},
 			{
 				words: 'Privacy Policy',
 				href: TERMS_SPONSOR.privacyUrl,
 				target: '_blank',
-				rel: 'noopener noreferrer'
+				rel: 'noopener noreferrer',
+				label: 'Privacy Policy, opens in a new tab'
 			}
 		]
 	};
@@ -6630,6 +6640,19 @@ describe('where a payment provider paints', () => {
 			return card.find('.step-give .attention + [part~="action"]');
 		}
 
+		it('makes the offer under the sponsor’s terms, which stay where they were', async () => {
+			const card = await atMonthlyReview(
+				{ paymentMethods: ['card', 'daf'] },
+				{ config: { ...CONFIG, paymentMethods: ['card', 'daf'], sponsor: TERMS_SPONSOR } }
+			);
+			const note = card.find('.ds-block-note');
+			note.querySelector('a')?.focus();
+			card.repeatingUnavailable();
+
+			expect(drawnAfter(note)).toBe(makeOneTime(card).closest('.group'));
+			expect(card.shadow.activeElement).toBe(note.querySelector('a'));
+		});
+
 		it('offers the gift as one-time in place of an empty payment box, and makes it so', async () => {
 			const cadences: (Frequency | undefined)[] = [];
 			const offers: boolean[] = [];
@@ -11518,7 +11541,7 @@ describe('the sponsor’s donor terms', () => {
 			const box = card.find('.step-give [part~="payment"]');
 			const press = donate.hidden ? box.closest('.step-give > *') : donate;
 			expect(press?.closest('[hidden]')).toBeNull();
-			expect(notes[0]?.nextElementSibling).toBe(press);
+			expect(drawnAfter(notes[0] ?? null)).toBe(press);
 			expect(readTerms(notes[0] ?? null)).toEqual(termsFor(CONFIG.orgLegalName));
 		}
 	);
@@ -11538,7 +11561,7 @@ describe('the sponsor’s donor terms', () => {
 		const donate = card.find('.step-give > [part~="submit"]');
 		expect(donate.closest('[hidden]')).toBeNull();
 		expect(card.all('.ds-block-note')).toHaveLength(1);
-		expect(card.find('.ds-block-note').nextElementSibling).toBe(donate);
+		expect(drawnAfter(card.find('.ds-block-note'))).toBe(donate);
 	});
 
 	// a form with no sponsor is the organisation's own, so no donee is named and no one's terms are

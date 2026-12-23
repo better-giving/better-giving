@@ -19,8 +19,8 @@ import { PageView, type PageViewProps } from './page-view';
 // chooser is locked, so the page never shows a cause the gift was not asked for with.
 //
 // the page's "How your gift works" questions are read off the same config: drawn where it names a
-// fiscal sponsor, in the words the form's own notice at the press is worded beside (`giftFaq` in
-// packages/form/src/terms.ts), and not drawn where it names none.
+// fiscal sponsor, and not drawn where it names none (`giftFaq` in packages/form/src/terms.ts, beside
+// the form's own notice at the press).
 
 /**
  * what the loader reads for the pair (`PageViewData` in $lib/server/pages/view.ts). `donorMessages`

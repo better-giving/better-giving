@@ -255,7 +255,8 @@ function httpsUrl(value: unknown): string | null {
 	const held = text(value);
 	if (held === null) return null;
 	try {
-		return new URL(held).protocol === 'https:' ? held : null;
+		// the parser repairs `https:host` and `https:/host`, which a link on an https page does not.
+		return /^https:\/\//i.test(held) && new URL(held).protocol === 'https:' ? held : null;
 	} catch {
 		return null;
 	}

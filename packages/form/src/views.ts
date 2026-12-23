@@ -3321,7 +3321,17 @@ export function createCard(
 	function sponsorTerms(sponsor: NonNullable<FormConfig['sponsor']>): HTMLElement {
 		const terms = donorTerms(sponsorShort, config.orgLegalName);
 		const link = (href: string, words: string) =>
-			make(doc, 'a', { href, target: '_blank', rel: 'noopener noreferrer' }, [words]);
+			make(
+				doc,
+				'a',
+				{
+					href,
+					target: '_blank',
+					rel: 'noopener noreferrer',
+					'aria-label': `${words}, opens in a new tab`
+				},
+				[words]
+			);
 		return make(doc, 'p', { class: 'ds-block-note' }, [
 			terms.lead,
 			link(sponsor.termsUrl, terms.terms),
@@ -3337,9 +3347,9 @@ export function createCard(
 		stockSummary.node,
 		summary,
 		paymentGroup,
-		oneTimeGroup,
 		paymentMessage,
 		...(termsNote === undefined ? [] : [termsNote]),
+		oneTimeGroup,
 		submitButton,
 		heldChallenge
 	]);
@@ -4429,7 +4439,7 @@ export function createCard(
 	 * the offer of a one-time gift, standing in place of the payment box and the Donate button while
 	 * the flow makes it (`oneTimeInstead` in ./connect.ts), and its words where it has just appeared.
 	 * the box and Donate also stand down for the rails that draw nothing in the box or press there
-	 * (`NOTHING_IN_BOX`, `PRESSED_IN_BOX`). the sponsor's terms go over whichever press is drawn.
+	 * (`NOTHING_IN_BOX`, `PRESSED_IN_BOX`). the sponsor's terms go over whichever of the three is drawn.
 	 *
 	 * appearing is said on the region: it arrives whenever the processors fail, which is as likely to
 	 * be while the donor is reading the step as on the way into it, and nothing moves the caret to it.
@@ -4450,7 +4460,7 @@ export function createCard(
 		const pressedInBox = rail !== undefined && PRESSED_IN_BOX.includes(rail);
 		setHidden(submitButton, offered || pressedInBox);
 		// only the note moves: a payment frame that is moved loads again.
-		const press = pressedInBox ? paymentGroup : submitButton;
+		const press = pressedInBox ? paymentGroup : oneTimeGroup;
 		if (termsNote !== undefined && termsNote.nextElementSibling !== press) {
 			giveStep.insertBefore(termsNote, press);
 		}
@@ -4730,7 +4740,7 @@ export function createCard(
 		// the coin is valued when it arrives (`coinReview` in ./unit.ts); only the rows are this file's.
 		const coin = coinReviewOf(state);
 
-		// beside a contribution the account holds two gifts, so each names who receives it, and the
+		// beside a contribution the account holds two gifts, so each names who it is for, and the
 		// nonprofit's name alone is set a step heavier than the words around it.
 		if (coin === undefined && contributed > 0) {
 			if (giftLabel.querySelector('.recipient')?.textContent !== config.orgLegalName) {

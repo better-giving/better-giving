@@ -333,10 +333,11 @@ body {
 	}
 }
 
-/* the plain page: the card alone, in the box's own column ($lib/donate/plain-page.tsx). the card
-   sits high rather than centred in the viewport. a donation form is taller than most windows
-   once the payment step opens, so a page that centred it would start every donor
-   part-way down a scroll; anchored to the top, the card grows downward from where it began. */
+/* the plain page: the card, and under it how the gift works where the form names a sponsor, in the
+   box's own column ($lib/donate/plain-page.tsx). the card sits high rather than centred in the
+   viewport. a donation form is taller than most windows once the payment step opens, so a page that
+   centred it would start every donor part-way down a scroll; anchored to the top, the card grows
+   downward from where it began. */
 .stage {
 	box-sizing: border-box;
 	max-inline-size: calc(var(--page-box) + 2 * var(--page-gutter));
@@ -2277,9 +2278,19 @@ body {
 }
 
 /* "How your gift works" ($lib/donate/sections/gift-faq.tsx) in a section of its own, on the layouts
-   and pages that never draw the page's questions: a section's step under what stands before it. */
+   and pages that never draw the page's questions: a section's step under what stands before it. the
+   fundraiser's column spaces its own. */
 .page-gift-area {
 	margin-block-start: var(--page-gap-section);
+}
+
+/* on a profile and a program's page it is one more section, so its heading is their sections' size. */
+:is(.page[data-profile], .page-program) .page-gift-area .page-heading {
+	margin-block-end: var(--_sp3);
+	font-size: var(--page-profile-subhead);
+	line-height: var(--page-profile-lh-subhead);
+	letter-spacing: normal;
+	font-weight: var(--page-w-display);
 }
 
 .page-faq[data-folded] .page-faq-item {

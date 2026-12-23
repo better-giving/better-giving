@@ -670,7 +670,12 @@ describe('a fiscal sponsor and the contribution offered beside it', () => {
 			'a sponsor whose terms url is not https',
 			{ ...SPONSOR, termsUrl: 'http://example.org/terms/' }
 		],
-		['a sponsor whose privacy url is relative', { ...SPONSOR, privacyUrl: '/privacy-policy/' }]
+		['a sponsor whose privacy url is relative', { ...SPONSOR, privacyUrl: '/privacy-policy/' }],
+		// a link reads this against the page it stands on, though `new URL` repairs it.
+		[
+			'a sponsor whose terms url is missing its slashes',
+			{ ...SPONSOR, termsUrl: 'https:example.org/terms/' }
+		]
 	])('refuses a config carrying %s', (_, sponsor) => {
 		expect(readFormConfig({ ...RESPONSE, sponsor, contribution: CONTRIBUTION })).toBeNull();
 		expect(readFormConfig({ ...RESPONSE, sponsor })).toBeNull();
