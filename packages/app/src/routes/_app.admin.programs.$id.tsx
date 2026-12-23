@@ -695,7 +695,7 @@ function ArchiveSection({
 	}, [confirming]);
 
 	return (
-		<Section>
+		<Section card>
 			<h2>Archive</h2>
 			<p className="adm-prose">
 				Archiving takes this program off every donation form that offers a choice. Forms already

@@ -470,6 +470,10 @@ describe('New campaign', () => {
 		return shown('New campaign');
 	}
 
+	it('keeps its own width on a phone, where the header stretches what it holds', async () => {
+		expect(control('New campaign', await screen()).matches('.ds-ph-primary > *')).toBe(false);
+	});
+
 	it('posts the name, and nothing else', async () => {
 		answers = [{ redirect: `${SCREEN}/pg_new` }];
 		const dialog = await opened();

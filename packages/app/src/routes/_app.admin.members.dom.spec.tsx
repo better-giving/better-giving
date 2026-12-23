@@ -340,6 +340,8 @@ describe('the invite and remove cards', () => {
 	it('opens the invite card on its address box and gives focus back on Cancel', async () => {
 		const root = await screen({ members: [MARIA, THABO] });
 		expect(control(root, 'Invite user').getAttribute('aria-haspopup')).toBe('dialog');
+		// the header stretches what it holds across a phone.
+		expect(control(root, 'Invite user').matches('.ds-ph-primary > *')).toBe(false);
 
 		await openInvite(root);
 		expect(document.activeElement).toBe(card()?.querySelector('input[type="email"]'));

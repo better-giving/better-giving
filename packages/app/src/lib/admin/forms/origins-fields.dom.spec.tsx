@@ -366,3 +366,17 @@ it('leaves the list shut when a removed site becomes a suggestion again', async 
 	expect(input.getAttribute('aria-expanded')).toBe('false');
 	expect(document.activeElement?.getAttribute('aria-label')).toBe('Remove shop.example.org');
 });
+
+it('sizes its heading as a card’s other headings, through the box it draws round the field', () => {
+	const here = dirname(fileURLToPath(import.meta.url));
+	const css = readFileSync(join(here, '../../../../../operator/src/styles/adm.css'), 'utf8');
+	const [selector] =
+		css
+			.match(/([^{}*/]*)\{[^{}]*font-size: var\(--admin-cardhead-size\)/)?.[1]
+			?.split(',')
+			.filter((one) => one.includes('.adm-fieldset')) ?? [];
+	if (!selector) throw new Error('adm.css sizes no heading over a field in a card');
+	const form = group({ sites });
+	form.className = 'adm-card';
+	expect(form.querySelector(selector.trim())?.textContent).toBe('Sites');
+});

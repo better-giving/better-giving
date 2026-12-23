@@ -174,17 +174,17 @@
    ring meets an edge on its own step wherever it hugs a hovered control; the exception under
    legibility below is where that would read as one edge.
 
-   so a card, a panel and a text box's face are step 1 and the page
-   is step 2. a control rests on 3, answers a pointer on 4 and is pressed or selected on 5. every
-   rule, and the edge of everything that is not a control, is 6. a control's own edge is 7 at rest
+   so a panel and a text box's face are step 1, and the page and a card's face are step 2. a
+   control rests on 3, answers a pointer on 4 and is pressed or selected on 5. every rule, and the
+   edge of everything that is not a control, is 6. a control's own edge is 7 at rest
    and 8 under a pointer, and the focus ring is the registry's `--ring`: the accent's 8 in light
    and in dark. a primary or destructive fill is 9 with its hover on 10, under a white
    label. text is 11 for the secondary run and 12 for the rest.
    no value is authored off its ladder and no alias points at a step its job does not name;
    ./radix-steps.spec.ts is what fails when one does. a few aliases read a registry role instead
-   of a step (`--primary-fg`, `--destructive-fg`, `--link`, `--link-hover`, `--ring`, `--hairline`,
-   `--overlay`, `--primary-fg` again for the ring inside a solid fill and `--link` again for a
-   visited link), where the job is the registry's to place: a theme sets `--ring`, `--link`,
+   of a step (`--card`, `--primary-fg`, `--destructive-fg`, `--link`, `--link-hover`, `--ring`,
+   `--hairline`, `--overlay`, `--primary-fg` again for the ring inside a solid fill and `--link`
+   again for a visited link), where the job is the registry's to place: a theme sets `--ring`, `--link`,
    `--link-hover` and `--hairline` in each of its blocks (../registry/styles/variables.usage.md →
    Themes), so a fixed step here would stop following it.
 
@@ -300,9 +300,10 @@
 
 		/* ---- surfaces and ink --------------------------------------------------------
 
-		   a page on step 2 and, on it, planes on step 1 — a card, a panel, a record, a group, a
-		   status section, a table's plane, the sign-in panel — each with a step-6 edge and no
-		   shadow. a plane inside another plane is drawn the same way, edge and all.
+		   a page on step 2 and, on it, planes on step 1 — a panel, a group, a status
+		   section, the sign-in panel — each with a step-6 edge and no shadow. a card, a record and a
+		   table are planes on the registry's card fill, with the same edge. a plane inside another
+		   plane is drawn the same way, edge and all.
 
 		   `--admin-page-wash` is the page as it is painted: a radial tint of the accent's step 2 at
 		   the upper left and of its step 3 at the lower right, each fading to `transparent` over a
@@ -325,6 +326,9 @@
 			radial-gradient(65% 65% at 95% 90%, var(--admin-accent-3), transparent 70%),
 			var(--admin-neutral-2);
 		--admin-surface: var(--admin-neutral-1);
+		/* a card or a record in the page's flow, on the registry's own card fill, as the registry's
+		   `ds-card` and every table frame are: a step off the shell it stands in, which is step 1. */
+		--admin-card: var(--card);
 		--admin-surface-sunken: var(--admin-neutral-3);
 		--admin-surface-fill: var(--admin-neutral-3);
 		/* step 6, the subtle border: every rule, inside a plane or on the page, and the edge of
@@ -495,9 +499,10 @@
 		--admin-text-base: 0.875rem;
 		--admin-text-md: 1rem;
 		--admin-text-lg: 1.125rem;
-		--admin-text-xl: 1.375rem;
-		--admin-text-2xl: 1.75rem;
-		--admin-text-3xl: 2.25rem;
+		--admin-text-xl: 1.25rem;
+		--admin-text-2xl: 1.5rem;
+		--admin-text-3xl: 1.75rem;
+		--admin-text-4xl: 2.25rem;
 
 		--admin-lh-heading: 1.25;
 		--admin-lh-snug: 1.4;
@@ -537,8 +542,8 @@
 		   which is what packages/app/src/lib/admin/styles/conformance.spec.ts reads.
 
 		   which line height each role takes. `heading` goes to the ranks read as a single line —
-		   the two heading ranks, a settings card's title, the headline figure and the caption. `snug` goes to what is read as a short run of lines that
-		   is not prose — a control's label, a subhead, a hint, an aside. `body` is
+		   the two heading ranks, the headline figure and the caption. `snug` goes to what is read as
+		   a short run of lines that is not prose — a control's label, a subhead, a hint, an aside. `body` is
 		   the document's own and is what everything not saying otherwise is read at, so the two
 		   roles binding it are the ones that state it: the body itself, and the box text is typed
 		   into. `prose` binds to no role and stays `.adm-prose`'s, which is a container rather than
@@ -551,7 +556,7 @@
 		   several roles land on one step and that is what the layer is for — five of them read
 		   `--admin-text-sm` today, and a rank moving is one of them re-pointed rather than all
 		   five. */
-		--admin-title-size: var(--admin-text-2xl);
+		--admin-title-size: var(--admin-text-3xl);
 		--admin-title-weight: var(--admin-weight-semibold);
 		--admin-title-lh: var(--admin-lh-heading);
 		--admin-title-track: var(--admin-track-tight);
@@ -561,9 +566,12 @@
 		--admin-section-track: var(--admin-track-tight);
 		/* a section heading standing as the title of a settings card, inside the card and over its
 		   first box (`.adm-cardtitle` in ./adm.css). */
-		--admin-cardtitle-size: var(--admin-text-xl);
+		--admin-cardtitle-size: var(--admin-text-2xl);
 		--admin-cardtitle-weight: var(--admin-weight-bold);
-		--admin-cardtitle-lh: var(--admin-lh-heading);
+		--admin-cardtitle-lh: 1.3333;
+		/* the heading over any other card's contents. */
+		--admin-cardhead-size: var(--admin-text-xl);
+		--admin-cardhead-lh: 1.4;
 		/* the third rank, and it is a rank rather than an element: the document's `h3`, the band
 		   over a group, a record's own name. what those three have in common is that each is the
 		   name of the thing the box under it is about.
@@ -572,6 +580,9 @@
 		--admin-subhead-size: var(--admin-text-md);
 		--admin-subhead-weight: var(--admin-weight-semibold);
 		--admin-subhead-lh: var(--admin-lh-snug);
+		/* a program's name beside its picture: at the subhead's size, in the body's face and a weight
+		   up, so the row reads as one line and not as a heading with a picture. */
+		--admin-pictured-weight: var(--admin-weight-bold);
 		--admin-label-size: var(--admin-text-sm);
 		--admin-label-weight: var(--admin-weight-medium);
 		/* the one tracking a role binds outside the display face's own ranks, and both of these are
@@ -614,7 +625,7 @@
 		   still values, and it is being a value rather than the step that sets the weight. */
 		--admin-value-size: var(--admin-text-md);
 		--admin-value-weight: var(--admin-weight-medium);
-		--admin-headline-size: var(--admin-text-3xl);
+		--admin-headline-size: var(--admin-text-4xl);
 		--admin-headline-weight: var(--admin-weight-semibold);
 		--admin-headline-lh: var(--admin-lh-heading);
 		/* the add row's label (`.adm-table__add` in ./adm.css), at the size the registry's `.ds-table`

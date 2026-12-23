@@ -452,7 +452,7 @@ function KeyRow({
 			{held === null ? (
 				<Form method="post" preventScrollReset className="adm-grouped">
 					<input {...whichForm(MAKE_FORM.id)} />
-					<p className="adm-prose">{KEY_LABEL}</p>
+					<p>{KEY_LABEL}</p>
 					<div className="adm-actions">
 						<Button
 							ref={hold}

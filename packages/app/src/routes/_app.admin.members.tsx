@@ -307,15 +307,17 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
 				title={SCREEN_TITLE}
 				primary={
 					mayManage ? (
-						<Button
-							variant="primary"
-							mark="plus"
-							id={INVITE_ID}
-							aria-haspopup="dialog"
-							onClick={openInvite}
-						>
-							Invite user
-						</Button>
+						<div className="adm-headpress">
+							<Button
+								variant="primary"
+								mark="plus"
+								id={INVITE_ID}
+								aria-haspopup="dialog"
+								onClick={openInvite}
+							>
+								Invite user
+							</Button>
+						</div>
 					) : undefined
 				}
 				secondary={
