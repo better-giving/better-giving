@@ -7,6 +7,7 @@ import { readOrgProfile } from '../org/queries';
 import { type GiftOrigin, giftPageUrl } from './links';
 import { inBooks } from './match';
 import type { PackDeps } from './pack';
+import { readMatchSponsor } from './sponsor';
 
 // the one reminder, three days after the pack was sent, while the gift is not filed, matched or
 // voided. the `match` job group (src/lib/server/background/jobs.ts) runs the sweep, woken at the
@@ -147,9 +148,10 @@ async function send(
 	token: string,
 	employer: string
 ): Promise<Unsent | null> {
-	const [gift, org] = await Promise.all([
+	const [gift, org, sponsor] = await Promise.all([
 		readMatchGift(deps.db, donationId),
-		readOrgProfile(deps.db)
+		readOrgProfile(deps.db),
+		readMatchSponsor(deps.db, donationId)
 	]);
 	if (gift === null) return never('the gift is gone');
 	if (gift.donorEmail === null) return never('the donor has no email address');
@@ -157,6 +159,7 @@ async function send(
 		// the profile holds a legal name and no display name, so the prose names the organisation
 		// by its legal name.
 		displayName: org?.legalName ?? '',
+		sponsor,
 		donorName: gift.donorName,
 		employer,
 		amountMinor: gift.remainingMinor,
