@@ -1,6 +1,12 @@
 // the app's scripts typecheck this module under a tsconfig that names no vite types, and it is the
 // one module they reach that imports a sheet.
 /// <reference types="vite/client" />
+import {
+	CONTRIBUTION_ASK,
+	CONTRIBUTION_LABEL,
+	contributionSponsor,
+	sponsorShortName
+} from '../contribution';
 import { giftCurrency } from '../currency';
 import { type MethodTrigger, methodRows, methodTrigger } from '../methods';
 import avatarTriggerSheet from '../registry/styles/avatar-trigger-css.css?raw';
@@ -13,8 +19,16 @@ import partSheet from '../styles/parts.css?raw';
 import seamSheet from '../styles/seams.css?raw';
 import tokenSheet from '../styles/tokens.css?raw';
 import { type FormConfig, PAYMENT_METHODS, type PaymentMethod } from '../v1';
-import { asksFee, ONE_TIME_RAILS } from '../value';
-import { FACE_SIZE, type FaceWeight, isFaceWeight, TRIGGER_LABEL_WIDTH, textWidth } from './face';
+import { asksFee, ONE_TIME_RAILS, takesContribution } from '../value';
+import {
+	FACE_SIZE,
+	type Face,
+	type FaceWeight,
+	isFaceWeight,
+	sizeOf,
+	TRIGGER_LABEL_WIDTH,
+	textWidth
+} from './face';
 
 /**
  * the box a host page holds for this element before it upgrades.
@@ -129,10 +143,14 @@ export type PageChoices = {
 	readonly programOnPage: boolean;
 	/**
 	 * the page mounts the element with `open-tribute`, so the dedication stands open on the first
-	 * step. `open-monthly` moves no length on that step and has no field here: it picks a cadence on
-	 * a track that is drawn either way.
+	 * step.
 	 */
 	readonly openTribute: boolean;
+	/**
+	 * the page mounts the element with `open-monthly`, which leaves the contribution row out of a form
+	 * that offers monthly: a repeating gift takes none.
+	 */
+	readonly openMonthly: boolean;
 };
 
 /**
@@ -141,12 +159,13 @@ export type PageChoices = {
  * before the element upgrades, in place of `RESERVED_MIN_HEIGHT`.
  *
  * every length but the width of a word is read out of the sheets the card is drawn with
- * (../styles/lengths.ts), so a step moved there moves this; the words, the page's captions and the
- * trigger's, are measured in red hat text, the face the deployment's donor pages set the card in
- * (./face.ts). the step's own order is `amountStep` in ../views.ts: the head, the cadences where
- * there is more than one, the amount with its tiles' captions, the fee switch where the method the
- * step rests on has a fee, the program where the form draws one, the note and the dedication (its
- * body too where the page opens it), and the button with the other-methods trigger under it, wrapped
+ * (../styles/lengths.ts), so a step moved there moves this; the words, the page's captions, the
+ * contribution row's and the trigger's, are measured in red hat text, the face the deployment's
+ * donor pages set the card in (./face.ts). the step's own order is `amountStep` in ../views.ts: the
+ * head, the cadences where there is more than one, the amount with its tiles' captions, the
+ * contribution row where the form asks one beside the gift it opens on, the fee switch where the
+ * method the step rests on has a fee, the program where the form draws one, the note and the
+ * dedication (its body too where the page opens it), and the button with the other-methods trigger under it, wrapped
  * onto a second line, its marks after the last word, where the card is too narrow for the words and
  * the marks on one. one thing it takes as given: no wallet, whose rows only a device that supports
  * one draws.
@@ -170,6 +189,7 @@ export function firstStepHeight(
 			? [cadenceHeight(sheet, config.frequencies.length, card.content)]
 			: []),
 		amountHeight(sheet, config, card.content),
+		...contributionRows(sheet, config, choices, card),
 		...(asksFee(restingMethod(config)) ? [sheet.check] : []),
 		...(choosesProgram(config, choices) ? [sheet.program] : []),
 		sheet.check,
@@ -255,6 +275,8 @@ function readSheets() {
 	};
 	// the card's wide breakpoint is the condition whose block widens the interior's inset.
 	const wideAt = turnOf('.card-body', 'padding');
+	const [contributionDrop] = conditionsOf(partSheet, '@container donate not (min-width: ');
+	if (contributionDrop === undefined) throw new Error('no container condition drops the chips');
 	const cadenceTrack = declared(layoutSheet, '.segment', 'grid-template-columns');
 	const cadenceLeast = /minmax\(([^,]+),/.exec(cadenceTrack)?.[1];
 	if (cadenceLeast === undefined) throw new Error(`no track minimum in ${cadenceTrack}`);
@@ -336,6 +358,19 @@ function readSheets() {
 		dedicationGap: ownGap('.dedication'),
 		tributeGap: length(declared(layoutSheet, '.tribute .disclosure-inner', '--_column-gap')),
 		notify,
+		contributionEdges:
+			2 * length(declared(partSheet, '.row.contribution', 'padding-block')) +
+			2 * length(declared(partSheet, '.row.contribution', 'border-block')),
+		contributionGap: length(declared(partSheet, '.row.contribution', 'row-gap')),
+		contributionLineGap: length(declared(partSheet, '.contribution-line', 'gap')),
+		// the breakpoint the chips drop under their label below.
+		contributionDrop: length(contributionDrop),
+		labelSize: length(declared(partSheet, '.row-label', 'font-size')),
+		chip: length(
+			declared(partSheet, ".contribution-chips > [part~='amount-option']", 'block-size')
+		),
+		noteSize: length(declared(partSheet, '.contribution-note', 'font-size')),
+		leading,
 		check: length(declared(layoutSheet, '.check-row', 'min-block-size')),
 		pairMargin: length(declared(layoutSheet, '.disclosure + .disclosure', 'margin-block-start')),
 		action: length(
@@ -448,7 +483,8 @@ function amountHeight(sheet: SheetLengths, config: FormConfig, content: number):
 							2 * sheet.tilePad +
 								sheet.figureLine +
 								sheet.captionGap +
-								captionLines(words, room, sheet.captionSize, weight) * sheet.captionLine
+								wrappedLines([{ words, face: `${FACE_SIZE}/${weight}` }], room, sheet.captionSize) *
+									sheet.captionLine
 						)
 			);
 		rows.push(Math.max(...tiles));
@@ -463,23 +499,70 @@ function amountHeight(sheet: SheetLengths, config: FormConfig, content: number):
 }
 
 /**
- * the lines `words` wraps to in `room` px at `size` px and `weight`, broken at spaces as the tile
- * breaks them; a word wider than the room stands on a line of its own rather than breaking.
+ * the lines `runs` wrap to end to end in `room` px at `size` px, broken at spaces as the card breaks
+ * them; a word wider than the room stands on a line of its own rather than breaking.
  */
-function captionLines(words: string, room: number, size: number, weight: FaceWeight): number {
-	const width = (text: string) => (textWidth(text, weight) * size) / FACE_SIZE;
-	const space = width(' ');
+function wrappedLines(
+	runs: readonly { readonly words: string; readonly face: Face }[],
+	room: number,
+	size: number
+): number {
 	let lines = 1;
 	let used = 0;
-	for (const word of words.split(/\s+/).filter((part) => part !== '')) {
-		if (used === 0) used = width(word);
-		else if (used + space + width(word) <= room) used += space + width(word);
-		else {
-			lines += 1;
-			used = width(word);
+	for (const { words, face } of runs) {
+		const scale = size / sizeOf(face);
+		const space = textWidth(' ', face) * scale;
+		for (const word of words.split(/\s+/).filter((part) => part !== '')) {
+			const width = textWidth(word, face) * scale;
+			if (used === 0) used = width;
+			else if (used + space + width <= room) used += space + width;
+			else {
+				lines += 1;
+				used = width;
+			}
 		}
 	}
 	return lines;
+}
+
+/**
+ * the contribution row where the step opens with it, and nothing where it does not: its hairlines and
+ * padding, the ask and the chips on one line where the card is wide enough and on two where it is not,
+ * and the platform's line under them. no chip opens picked, so the custom box is never in it.
+ */
+function contributionRows(
+	sheet: SheetLengths,
+	config: FormConfig,
+	choices: PageChoices,
+	card: ReturnType<typeof cardShape>
+): readonly number[] {
+	const { contribution, sponsor, frequencies } = config;
+	if (contribution === undefined || sponsor === undefined) return [];
+	const opensRepeating = choices.openMonthly && frequencies.includes('monthly');
+	const opening = !opensRepeating && frequencies.includes('one_time') ? 'one_time' : 'monthly';
+	if (!takesContribution(opening, restingMethod(config))) return [];
+	const line =
+		card.box >= sheet.contributionDrop
+			? Math.max(sheet.labelLine, sheet.chip)
+			: wrappedLines(
+					[{ words: CONTRIBUTION_LABEL, face: '14/400' }],
+					card.content,
+					sheet.labelSize
+				) *
+					sheet.labelLine +
+				sheet.contributionLineGap +
+				sheet.chip;
+	const note = wrappedLines(
+		[
+			{ words: contributionSponsor(sponsorShortName(sponsor.legalName)), face: '12/600' },
+			{ words: CONTRIBUTION_ASK, face: '12/400' }
+		],
+		card.content,
+		sheet.noteSize
+	);
+	return [
+		sheet.contributionEdges + line + sheet.contributionGap + note * sheet.noteSize * sheet.leading
+	];
 }
 
 /** whether the form draws the program select: a cause to pick, and a page that holds none. */

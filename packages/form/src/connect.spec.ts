@@ -3,13 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { checkoutMachine, ESTIMATE_DEBOUNCE_MS } from './checkout.machine';
 import { COIN_PRICE_FAILED } from './unit';
 import type { CheckoutEvent } from './checkout.machine';
-import {
-	connect,
-	paymentReading,
-	sponsorShortName,
-	TOP_LEVEL_STATES,
-	type PropTypes
-} from './connect';
+import { connect, paymentReading, TOP_LEVEL_STATES, type PropTypes } from './connect';
+import { sponsorShortName } from './contribution';
 import type { CheckoutPorts } from './ports';
 import { PAYMENT_METHODS, type FormConfig, type PaymentMethod, type QuoteRequest } from './v1';
 
@@ -1208,6 +1203,18 @@ describe('the contribution projection', () => {
 		contribution: { options: [0.1, 0.125], startsAt: 0.1 }
 	};
 
+	/** a $25 one-time gift entered on the first step, where the row is asked. */
+	const entered = (send: (event: never) => void) => {
+		send({ type: 'SET_AMOUNT', amountMinor: 2500 } as never);
+		send({ type: 'SET_FREQUENCY', frequency: 'one_time' } as never);
+	};
+	/** the same donor a tenth of the gift added, on the review step. */
+	const contributed = (send: (event: never) => void) => {
+		entered(send);
+		send({ type: 'PICK_CONTRIBUTION', option: 0.1 } as never);
+		readyToSubmit(send);
+	};
+
 	it.each([
 		['Better Giving, Inc.', 'Better Giving'],
 		['Better Giving Inc', 'Better Giving'],
@@ -1220,8 +1227,8 @@ describe('the contribution projection', () => {
 		expect(sponsorShortName(legalName)).toBe(shortName);
 	});
 
-	it('draws the row on the review step with every rate priced and nothing picked', () => {
-		const { get } = api(readyToSubmit, { config: SPONSORED });
+	it('draws the row on the first step with every rate offered and nothing picked', () => {
+		const { get } = api(entered, { config: SPONSORED });
 		expect(get().contribution).toStrictEqual({
 			sponsor: { legalName: 'Better Giving, Inc.', shortName: 'Better Giving' },
 			minor: 0,
@@ -1238,7 +1245,7 @@ describe('the contribution projection', () => {
 	});
 
 	it('picks from the group, and the clear control takes the pick back', () => {
-		const { get } = api(readyToSubmit, { config: SPONSORED });
+		const { get } = api(entered, { config: SPONSORED });
 		type Group = { options: { checked: boolean; onChange: () => void }[] };
 		const group = () => get().contributionGroup as Group;
 
@@ -1252,7 +1259,7 @@ describe('the contribution projection', () => {
 	});
 
 	it('reads what is typed into the custom box, ignores what is not an amount, and takes an emptied box as empty', () => {
-		const { actor, get } = api(readyToSubmit, { config: SPONSORED });
+		const { actor, get } = api(entered, { config: SPONSORED });
 		const field = () => get().contributionField as { onChange: (text: string) => void };
 		(get().contributionGroup as { options: { onChange: () => void }[] }).options[2]?.onChange();
 		expect(get().contributionField).toMatchObject({ name: 'contribution', value: '' });
@@ -1267,26 +1274,40 @@ describe('the contribution projection', () => {
 		expect(get().contributionField).toMatchObject({ value: '' });
 	});
 
+	it('offers every rate before there is an amount, each coming to nothing', () => {
+		const { get } = api((send) => send({ type: 'CLEAR_AMOUNT' } as never), { config: SPONSORED });
+		expect(get().contribution).toMatchObject({ minor: 0 });
+		type Group = { options: { value: unknown; onChange: () => void }[] };
+		const group = () => get().contributionGroup as Group;
+		expect(group().options.map((option) => option.value)).toEqual([0.1, 0.125, 'custom']);
+
+		group().options[0]?.onChange();
+		expect(get().contribution).toMatchObject({ minor: 0 });
+	});
+
 	it('states nothing where the card asks none', () => {
-		expect(api(readyToSubmit).get().contribution).toBeNull();
+		expect(api(entered).get().contribution).toBeNull();
 		const monthly = api(
 			(send) => {
-				readyToSubmit(send);
-				send({ type: 'GO_TO_STEP', step: 'amount' } as never);
+				entered(send);
 				send({ type: 'SET_FREQUENCY', frequency: 'monthly' } as never);
-				send({ type: 'CONTINUE' } as never);
-				send({ type: 'CONTINUE' } as never);
 			},
 			{ config: SPONSORED }
 		);
 		expect(monthly.get().contribution).toBeNull();
 	});
 
+	it('states a contribution past the first step only where one was picked', () => {
+		expect(api(readyToSubmit, { config: SPONSORED }).get().contribution).toBeNull();
+		expect(api(contributed, { config: SPONSORED }).get().contribution).toMatchObject({
+			minor: 250
+		});
+	});
+
 	it('reads the quote’s own contribution past the press, and none where it left one out', async () => {
 		const kept = api(
 			(send) => {
-				readyToSubmit(send);
-				send({ type: 'PICK_CONTRIBUTION', option: 0.1 } as never);
+				contributed(send);
 				send({ type: 'SUBMIT' } as never);
 			},
 			{
@@ -1309,8 +1330,7 @@ describe('the contribution projection', () => {
 
 		const dropped = api(
 			(send) => {
-				readyToSubmit(send);
-				send({ type: 'PICK_CONTRIBUTION', option: 0.1 } as never);
+				contributed(send);
 				send({ type: 'SUBMIT' } as never);
 			},
 			{ config: SPONSORED }

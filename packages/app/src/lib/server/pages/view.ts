@@ -186,7 +186,11 @@ export async function loadPageView(
 			kind: 'plain',
 			config,
 			// the plain page opens nothing (../../donate/plain-page.tsx)
-			reserve: giftFormReserve(config, { programOnPage: false, openTribute: false }),
+			reserve: giftFormReserve(config, {
+				programOnPage: false,
+				openTribute: false,
+				openMonthly: false
+			}),
 			look: { brandColour }
 		};
 	}
@@ -251,7 +255,8 @@ export async function loadPageView(
 					config.program?.mode ?? 'none',
 					config.program?.mode === 'choice' ? config.program.options.length : 0
 				),
-				openTribute: opens.opening?.dedication === true
+				openTribute: opens.opening?.dedication === true,
+				openMonthly: opens.opening?.monthly === true
 			}),
 			preview: preview !== undefined,
 			...opens
@@ -371,7 +376,11 @@ export async function loadFundraiserFrame(
 	return {
 		config,
 		// a fundraiser has no switches, and its page opens nothing
-		reserve: giftFormReserve(config, { programOnPage: false, openTribute: false }),
+		reserve: giftFormReserve(config, {
+			programOnPage: false,
+			openTribute: false,
+			openMonthly: false
+		}),
 		org: { name: config.orgLegalName, taxId: config.ein, logo },
 		look: { brandColour: profile?.brandColour ?? null },
 		money: { locale: config.locale, currency: giftCurrency(config).code },
@@ -415,7 +424,11 @@ export async function loadProgramFrame(
 	return {
 		config,
 		// the page credits its own program, so the form draws no select, and opens nothing
-		reserve: giftFormReserve(config, { programOnPage: true, openTribute: false }),
+		reserve: giftFormReserve(config, {
+			programOnPage: true,
+			openTribute: false,
+			openMonthly: false
+		}),
 		org: { name: config.orgLegalName, info: orgInfo(config, profile) },
 		logo,
 		look: { brandColour: profile?.brandColour ?? null }

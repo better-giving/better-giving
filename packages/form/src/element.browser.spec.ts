@@ -1,6 +1,14 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
-import { FACE_SIZE, kernedPairs, MEASURED, TRIGGER_LABEL_WIDTH, textWidth } from './embed/face';
+import {
+	FACE_SIZE,
+	type Face,
+	kernedPairs,
+	MEASURED,
+	sizeOf,
+	TRIGGER_LABEL_WIDTH,
+	textWidth
+} from './embed/face';
 import {
 	firstStepHeight,
 	PRE_UPGRADE_RESERVATION_CSS,
@@ -430,27 +438,27 @@ function inThePagesFace(): void {
 
 const FACE = 'Red Hat Text';
 
-// the face's own advances, which the reckoning adds up into the widths of a caption's and the
-// trigger's words.
+// the face's own advances, which the reckoning adds up into the widths of a caption's, the
+// contribution row's and the trigger's words.
 describe('the face the reckoning measures words in', () => {
 	inThePagesFace();
+	const FACES = ['14/400', '14/500', '12/400', '12/600'] as const satisfies readonly Face[];
+	/** `face` as a canvas names it. */
+	const font = (face: Face) => `${face.slice(face.indexOf('/') + 1)} ${sizeOf(face)}px '${FACE}'`;
 
-	it.each([400, 500] as const)(
-		'advances every character the tables hold as drawn, at %i',
-		(weight) => {
-			const context = document.createElement('canvas').getContext('2d');
-			if (context === null) throw new Error('no 2d context');
-			context.font = `${weight} ${FACE_SIZE}px '${FACE}'`;
-
-			const drawn = [...MEASURED].map((char) => `${char} ${context.measureText(char).width}`);
-			expect(drawn).toEqual([...MEASURED].map((char) => `${char} ${textWidth(char, weight)}`));
-		}
-	);
-
-	it.each([400, 500] as const)('kerns every pair the face kerns as drawn, at %i', (weight) => {
+	it.each(FACES)('advances every character the tables hold as drawn, in %s', (face) => {
 		const context = document.createElement('canvas').getContext('2d');
 		if (context === null) throw new Error('no 2d context');
-		context.font = `${weight} ${FACE_SIZE}px '${FACE}'`;
+		context.font = font(face);
+
+		const drawn = [...MEASURED].map((char) => `${char} ${context.measureText(char).width}`);
+		expect(drawn).toEqual([...MEASURED].map((char) => `${char} ${textWidth(char, face)}`));
+	});
+
+	it.each(FACES)('kerns every pair the face kerns as drawn, in %s', (face) => {
+		const context = document.createElement('canvas').getContext('2d');
+		if (context === null) throw new Error('no 2d context');
+		context.font = font(face);
 		const width = (text: string) => context.measureText(text).width;
 
 		const drawn = new Map<string, number>();
@@ -460,8 +468,8 @@ describe('the face the reckoning measures words in', () => {
 				if (by !== 0) drawn.set(first + second, by);
 			}
 		}
-		expect(drawn).toEqual(kernedPairs(weight));
-		expect(textWidth('Keeps the pantry', weight)).toBe(width('Keeps the pantry'));
+		expect(drawn).toEqual(kernedPairs(face));
+		expect(textWidth('Keeps the pantry', face)).toBe(width('Keeps the pantry'));
 	});
 
 	it('draws the trigger’s words as wide as the reckoning takes them', async () => {
@@ -495,6 +503,10 @@ describe('the first step’s height, reckoned before it mounts', () => {
 			{ id: 'prg_coats', name: 'Coats' },
 			{ id: 'prg_pantry', name: 'Pantry' }
 		]
+	};
+	const SPONSORED: Pick<FormConfig, 'sponsor' | 'contribution'> = {
+		sponsor: { legalName: 'Better Giving, Inc.', ein: '98-7654321' },
+		contribution: { options: [0.1, 0.15, 0.2] }
 	};
 	const SHAPES: readonly {
 		readonly name: string;
@@ -611,6 +623,27 @@ describe('the first step’s height, reckoned before it mounts', () => {
 					'50000': 'Keeps the pantry open a whole day'
 				}
 			}
+		},
+		{
+			// the sponsor's row, whose ask and line wrap by the width.
+			name: 'four presets, a contribution asked',
+			config: {
+				...CONFIG,
+				...SPONSORED,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(4) }],
+				paymentMethods: ['card', 'ach', 'paypal']
+			}
+		},
+		{
+			// a repeating gift takes none, so the row is off the step the page opens.
+			name: 'four presets, a contribution offered, opened on monthly',
+			config: {
+				...CONFIG,
+				...SPONSORED,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(4) }],
+				paymentMethods: ['card', 'paypal']
+			},
+			opens: ['open-monthly']
 		}
 	];
 	// donor page widths span the breaks for the trigger, cadences and dedication. the trigger's
@@ -647,7 +680,11 @@ describe('the first step’s height, reckoned before it mounts', () => {
 			drawn: host.getBoundingClientRect().height,
 			reckoned: firstStepHeight(
 				config,
-				{ programOnPage: programOnPage === true, openTribute: opens.includes('open-tribute') },
+				{
+					programOnPage: programOnPage === true,
+					openTribute: opens.includes('open-tribute'),
+					openMonthly: opens.includes('open-monthly')
+				},
 				card
 			)
 		};

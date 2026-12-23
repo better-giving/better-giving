@@ -69,8 +69,8 @@ const EDGE_PX = 1 / 64;
  * the first step `config` draws on a donor page, at every card width. `programOnPage` is set where
  * the page holds the program rather than the form: its own chooser (`pageDrawsChooser` in
  * $lib/page/chooser.ts) or a program page's own program. `openTribute` is set where the page mounts
- * the element with `open-tribute`, which only a page whose dedication switch is on does (`opening`
- * in ./view.ts).
+ * the element with `open-tribute`, and `openMonthly` where it mounts it with `open-monthly`, which
+ * only a page whose switch for each is on does (`opening` in ./view.ts).
  */
 export function giftFormReserve(config: FormConfig, choices: PageChoices): GiftFormReserve {
 	const key = reserveKey(config, choices);
@@ -107,8 +107,11 @@ function reserveKey(config: FormConfig, choices: PageChoices): string {
 		config.program?.mode ?? null,
 		config.paymentMethods,
 		(config.coins?.length ?? 0) > 0,
+		config.contribution !== undefined,
+		config.sponsor?.legalName ?? null,
 		choices.programOnPage,
-		choices.openTribute
+		choices.openTribute,
+		choices.openMonthly
 	]);
 }
 

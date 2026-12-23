@@ -27,7 +27,7 @@ const PROGRAMS: FormConfig['program'] = {
 };
 
 /** a page that leaves the program to the form and the dedication closed. */
-const PLAIN = { programOnPage: false, openTribute: false } as const;
+const PLAIN = { programOnPage: false, openTribute: false, openMonthly: false } as const;
 
 /** four suggestions in dollars and ways to give besides card, as a seeded campaign draws. */
 const FOUR: FormConfig = {
@@ -158,6 +158,9 @@ describe('the reserve a page request reuses', () => {
 	});
 
 	const CRYPTO: FormConfig = { ...FOUR, paymentMethods: ['card', 'crypto'] };
+	const SPONSOR = { legalName: 'Better Giving, Inc.', ein: '12-3456789' };
+	const BESIDE: FormConfig = { ...FOUR, frequencies: ['one_time', 'monthly'], sponsor: SPONSOR };
+	const SPONSORED: FormConfig = { ...BESIDE, contribution: { options: [0.1, 0.2] } };
 	const COIN = { coin: 'btc', ticker: 'BTC', name: 'Bitcoin', network: 'btc', memoRequired: false };
 
 	it.each([
@@ -195,7 +198,15 @@ describe('the reserve a page request reuses', () => {
 			{ ...FOUR, program: PROGRAMS },
 			{ ...PLAIN, programOnPage: true }
 		],
-		['an opened dedication', FOUR, FOUR, { ...PLAIN, openTribute: true }]
+		['an opened dedication', FOUR, FOUR, { ...PLAIN, openTribute: true }],
+		['a contribution', BESIDE, SPONSORED, PLAIN],
+		[
+			'a sponsor whose name wraps the line under it',
+			SPONSORED,
+			{ ...SPONSORED, sponsor: { ...SPONSOR, legalName: 'A Sponsor With Rather More Of A Name' } },
+			PLAIN
+		],
+		['a card opened on monthly', SPONSORED, SPONSORED, { ...PLAIN, openMonthly: true }]
 	] as const)('reckons afresh for %s', (_, base, changed, choices) => {
 		const held = giftFormReserve(base, PLAIN);
 		const reserve = giftFormReserve(changed as FormConfig, choices);

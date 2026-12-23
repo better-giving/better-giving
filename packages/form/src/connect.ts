@@ -40,6 +40,7 @@ import {
 	contributionIsAsked,
 	contributionMinor,
 	contributionRates,
+	draftContributionMinor,
 	pressesOnDetails,
 	pickedCurrency,
 	pickedMethod,
@@ -75,6 +76,7 @@ import {
 	type FormValue,
 	type PayerField
 } from './value';
+import { sponsorShortName } from './contribution';
 import { asPriced, giftCurrency } from './currency';
 import { employerAnswer } from './employer';
 import {
@@ -300,12 +302,6 @@ export type State =
 			 */
 			readonly solving: boolean;
 			/**
-			 * whether a press is held on this step for the challenge token (`holding` in
-			 * ./checkout.machine.ts), whether or not a puzzle is showing: the flow takes no
-			 * contribution event then, so a renderer keeps that row inert until the hold ends.
-			 */
-			readonly held: boolean;
-			/**
 			 * the donor is on the `ira_qcd` rail with no custodian named, which a press is refused for
 			 * (`custodianIsMissing` in ./value.ts). a renderer marks the box off this once a press asks.
 			 */
@@ -505,14 +501,15 @@ export type GiftView = {
 };
 
 /**
- * the contribution row, where the card draws one: a choice on the review step, and an entry in the
+ * the contribution row, where the card draws one: a choice on the first step, and an entry in the
  * account on every screen past it that charges one.
  *
  * the chips are `contributionGroup`'s, and the custom box is open while its `'custom'` option is
- * picked. `minor` is what the row adds to the charge — the pick's amount while it counts on the
- * review step (`contributionMinor` in ./checkout.machine.ts), and the quote's own
- * `contributionMinor` once one is minted. `refusal` is why a left box or a pressed Donate refused
- * the custom amount. `sponsor` names who receives it, the short name off `sponsorShortName` below.
+ * picked. `minor` is what the row adds to the charge: on the first step what the pick comes to for
+ * the amount on the draft, 0 before there is one (`draftContributionMinor` in ./checkout.machine.ts);
+ * past it `contributionMinor` there, and the quote's own `contributionMinor` once one is minted.
+ * `refusal` is why a left box or a pressed Continue refused the custom amount. `sponsor` names who
+ * receives it, the short name off `sponsorShortName` in ./contribution.ts.
  */
 export type ContributionView = {
 	readonly sponsor: { readonly legalName: string; readonly shortName: string };
@@ -522,20 +519,6 @@ export type ContributionView = {
 
 /** the custom chip's name, which is the group's last option. */
 const CUSTOM_CONTRIBUTION_LABEL = 'Custom amount';
-
-/** a corporate designation closing a legal name, with the comma before it. */
-const CORPORATE_SUFFIX =
-	/,?\s+(?:inc\.?|incorporated|corp\.?|corporation|llc|l\.l\.c\.|ltd\.?|limited)$/i;
-
-/**
- * the name a sponsor goes by on the card: its legal name less one closing corporate designation —
- * "Better Giving, Inc." is "Better Giving". the legal name itself where nothing is left without it.
- */
-export function sponsorShortName(legalName: string): string {
-	const name = legalName.trim();
-	const short = name.replace(CORPORATE_SUFFIX, '').trim();
-	return short === '' ? name : short;
-}
 
 /**
  * an amount as the contribution box holds it: every minor digit the currency has, so `$10` reads
@@ -569,17 +552,20 @@ function contributionPercent(rate: number, config: FormConfig): string {
 }
 
 /**
- * the contribution row as a snapshot draws it, or `null` where it draws none. it is the choice
- * wherever the projected step is the review step, which a press held for the challenge still is.
+ * the contribution row as a snapshot draws it, or `null` where it draws none: the choice on the first
+ * step, and what was chosen past it.
  */
 function contributionView(snapshot: CheckoutSnapshot, state: State): ContributionView | null {
 	const { context } = snapshot;
 	const draft = context.contribution;
 	const sponsor = context.config.sponsor;
 	if (draft === null || sponsor === undefined) return null;
-	const deciding = state.step === 'give';
-	const minor =
-		context.quote === null ? contributionMinor(context) : (context.quote.contributionMinor ?? 0);
+	const deciding = state.step === 'amount';
+	const minor = deciding
+		? draftContributionMinor(context)
+		: context.quote === null
+			? contributionMinor(context)
+			: (context.quote.contributionMinor ?? 0);
 	if (deciding ? !contributionIsAsked(context) : minor === 0) return null;
 	return {
 		sponsor: { legalName: sponsor.legalName, shortName: sponsorShortName(sponsor.legalName) },
@@ -1014,7 +1000,6 @@ export function toState(snapshot: CheckoutSnapshot): State {
 						payerComplete: payerIsComplete(context),
 						oneTimeInstead: oneTimeIsOfferedInstead(snapshot),
 						solving: step === 'holding' && context.challengeInteractive,
-						held: step === 'holding',
 						custodianMissing: custodianIsMissing(context.payerDraft),
 						custodianRefused: context.custodianRefused,
 						...(context.payerDraft.method === undefined
@@ -1532,7 +1517,7 @@ export function connect<
 		contributionGroup: normalize.group({
 			name: 'contribution',
 			options: [
-				...contributionRates(config, context.fv?.amountMinor ?? 0).map(({ rate }) => ({
+				...contributionRates(config, context.draft.amountMinor).map(({ rate }) => ({
 					value: rate,
 					label: contributionPercent(rate, config),
 					checked: context.contribution?.pick === rate,

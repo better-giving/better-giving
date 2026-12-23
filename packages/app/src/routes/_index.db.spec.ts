@@ -217,7 +217,7 @@ describe('GET / on a fresh deployment', () => {
 		const { config, reserve } = answered.data.view;
 		expect(config.program?.mode).toBe('choice');
 		const at = (programOnPage: boolean) =>
-			giftFormReserve(config, { programOnPage, openTribute: false });
+			giftFormReserve(config, { programOnPage, openTribute: false, openMonthly: false });
 		expect(reserve).toEqual(at(true));
 		expect(reserve.panel).toBeLessThan(at(false).panel);
 		const box = area(markup(answered.data), 'box');

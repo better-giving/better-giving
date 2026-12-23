@@ -156,7 +156,11 @@ describe('the preview of a page whose draft is not what is published', () => {
 		expect(view.opening).toEqual({ monthly: true, dedication: true });
 		// the draft's dedication stands open, so the box holds its opened body too
 		expect(view.reserve.panel).toBe(
-			firstStepHeight(view.config, { programOnPage: false, openTribute: true }, PANEL_CARD_PX)
+			firstStepHeight(
+				view.config,
+				{ programOnPage: false, openTribute: true, openMonthly: true },
+				PANEL_CARD_PX
+			)
 		);
 	});
 });

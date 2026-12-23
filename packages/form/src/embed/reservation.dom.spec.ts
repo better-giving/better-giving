@@ -37,7 +37,7 @@ const NEW_FORM: FormConfig = {
 	deductibilityStatement: 'No goods or services were provided in exchange for this gift.'
 };
 
-const ALONE = { programOnPage: false, openTribute: false };
+const ALONE = { programOnPage: false, openTribute: false, openMonthly: false };
 
 describe('the first step’s height, reckoned from the sheets', () => {
 	// the pasted snippet's fallback is this same reckoning for a new form on the 480px card, so the
@@ -85,6 +85,39 @@ describe('the first step’s height, reckoned from the sheets', () => {
 			expect(
 				firstStepHeight(alone('card'), ALONE, 480) - firstStepHeight(alone(method), ALONE, 480)
 			).toBe(64);
+	});
+
+	describe('the contribution row', () => {
+		const SPONSORED: FormConfig = {
+			...NEW_FORM,
+			sponsor: { legalName: 'Better Giving, Inc.', ein: '12-3456789' },
+			contribution: { options: [0.1, 0.15, 0.2] }
+		};
+		/** what asking a contribution adds to the same form that asks none. */
+		const added = (config: FormConfig, choices = ALONE, width = 480) => {
+			const { contribution: _, ...unasked } = config;
+			return firstStepHeight(config, choices, width) - firstStepHeight(unasked, choices, width);
+		};
+
+		it('is held where the card opens on a one-time gift by card, taller where the chips drop', () => {
+			expect(added(SPONSORED)).toBeGreaterThan(80);
+			expect(added(SPONSORED, ALONE, 335)).toBeGreaterThan(added(SPONSORED) + 24);
+		});
+
+		it.each([
+			['the page opens it on monthly', SPONSORED, { ...ALONE, openMonthly: true }],
+			['it offers monthly alone', { ...SPONSORED, frequencies: ['monthly'] }, ALONE],
+			['it opens on a method that takes none', { ...SPONSORED, paymentMethods: ['daf'] }, ALONE],
+			['no sponsor asks one', { ...NEW_FORM, contribution: { options: [0.1] } }, ALONE]
+		] as const)('is left out where %s', (_, config, choices) => {
+			expect(added(config as FormConfig, choices)).toBe(0);
+		});
+
+		it('is held where the page opens monthly on a form that offers one-time gifts alone', () => {
+			const config: FormConfig = { ...SPONSORED, frequencies: ['one_time'] };
+			expect(added(config, { ...ALONE, openMonthly: true })).toBe(added(config));
+			expect(added(config)).toBeGreaterThan(0);
+		});
 	});
 
 	it('draws the program row inside the form only where the page does not hold it', () => {

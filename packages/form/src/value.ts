@@ -156,6 +156,26 @@ export function asksFee(method: PaymentMethod | undefined): boolean {
 	return method !== 'stock' && method !== 'ira_qcd';
 }
 
+/**
+ * the rails a quote refuses a contribution on: a fund's grant and a coin (`refusedContribution` in
+ * packages/app/src/lib/server/donations/quote.ts), and the two pledges (`NO_PLEDGE_CONTRIBUTION`
+ * in packages/app/src/lib/server/donations/quote-input.ts).
+ */
+const RAILS_WITHOUT_CONTRIBUTION: readonly PaymentMethod[] = ['daf', 'crypto', 'stock', 'ira_qcd'];
+
+/**
+ * whether a quote takes a contribution beside a gift at `frequency` on `method`. one answer for the
+ * row ./checkout.machine.ts asks and the room ./embed/reservation.ts holds for it, as `asksFee` is.
+ */
+export function takesContribution(
+	frequency: Frequency | undefined,
+	method: PaymentMethod | undefined
+): boolean {
+	return (
+		frequency === 'one_time' && method !== undefined && !RAILS_WITHOUT_CONTRIBUTION.includes(method)
+	);
+}
+
 /** whether the draft stands on a gift that is one-time whatever the cadence control holds. */
 export function givesOnce(draft: Pick<AmountDraft, 'unit' | 'method'>): boolean {
 	return (

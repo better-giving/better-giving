@@ -1398,9 +1398,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the rule the receipt is read against, and the reason the block reads as a statement of account
- * rather than as a list. it is the only one on every screen but the review step, where a contribution
- * asked for stands between two of its own (`.row.contribution` below).
+ * the rule the receipt is read against, the only one the block draws, and the reason it reads as a
+ * statement of account rather than as a list.
  */
 .row.total {
 	padding-block-start: var(--_sp2);
@@ -1553,8 +1552,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the contribution to the sponsor (`contributionRow` in ../views.ts), on the review step alone: a
- * group between hairlines of its own, in the rule the total is read against, holding one line —
+ * the contribution to the sponsor (`contributionRow` in ../views.ts), on the first step alone: a
+ * group between hairlines of its own, in the hairline the total is read against, holding one line —
  * the ask at its start and the chips at its end — the custom box under it while the pencil chip is
  * picked, then the refusal and the platform's line. what a pick comes to is the summary's `.row.sponsor`,
  * drawn as the gift's row is.
@@ -1567,12 +1566,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 .row.contribution > * {
 	grid-column: 1 / -1;
-}
-
-/* with no fee between them, the group's lower hairline is the one the total is read against. */
-.row.contribution:not([hidden]) + .row.fee[hidden] + .row.total {
-	padding-block-start: 0;
-	border-block-start: 0;
 }
 
 .contribution-line {
@@ -2202,8 +2195,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the quiet lines inside the receipt block: under a contribution asked for, who receives it, and
- * under the total, the ongoing obligation or what has not happened. quieter than the rows they
+ * the quiet lines under a row of money: under a contribution asked for, who receives it, and under
+ * the receipt's total, the ongoing obligation or what has not happened. quieter than the rows they
  * qualify and never louder, the way `.hint` above is.
  */
 .contribution-note,
