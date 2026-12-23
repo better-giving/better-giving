@@ -1,7 +1,8 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub, useLocation } from 'react-router';
+import { createRoutesStub } from 'react-router';
 import { expect, it, onTestFinished, vi } from 'vitest';
+import { DonorsScreen } from '$lib/admin/donors/donors-screen';
 import Donors from './_app.admin.donors._index';
 
 // the donor list drawn from what its loader hands over: the tabs, the two cards and the rows.
@@ -53,26 +54,29 @@ function screen(contacts: Donor[], over: Partial<Loaded> = {}): HTMLElement {
 		summary: { total: 1240, thisMonth: 0, lastMonth: 0, running: Array(12).fill(1240) },
 		sort: 'name',
 		dir: 'asc',
-		view: 'all',
-		views: { all: 1240, recurring: 38 },
-		viewLinks: { all: '/admin/donors', recurring: '/admin/donors?view=recurring' },
+		counts: { all: 1240, subscribers: 38 },
 		sorts: {
 			name: '/admin/donors?sort=name&dir=desc',
 			gifts: '/admin/donors?sort=gifts&dir=desc',
 			given: '/admin/donors?sort=given&dir=desc'
 		},
 		next: null,
-		under: 'sort=name&dir=asc&view=all',
+		under: 'sort=name&dir=asc',
 		...over
 	} as unknown as Loaded;
 	const Stub = createRoutesStub([
 		{
 			path: '/admin/donors',
+			Component: () =>
+				createElement(Donors as never, { loaderData: loaded, params: {}, matches: [] })
+		},
+		// what the other tab opens, drawn by the same strip.
+		{
+			path: '/admin/donors/subscribers',
 			Component: () => (
-				<>
-					{createElement(Donors as never, { loaderData: loaded, params: {}, matches: [] })}
-					<output>{useLocation().search}</output>
-				</>
+				<DonorsScreen at="subscribers" counts={loaded.counts}>
+					{null}
+				</DonorsScreen>
 			)
 		}
 	]);
@@ -91,20 +95,16 @@ const summary = (over: Partial<Loaded['summary']>): Partial<Loaded> => ({
 	summary: { total: 1240, thisMonth: 0, lastMonth: 0, running: Array(12).fill(1240), ...over }
 });
 
-it('counts both views in their tabs, and opens the other at its own address', async () => {
+it('counts both lists in their tabs, and opens the other with focus still on its tab', async () => {
 	const root = screen([donor()]);
 	const tabs = [...root.querySelectorAll<HTMLElement>('[role="tab"]')];
 	expect(tabs.map((tab) => tab.textContent)).toEqual(['All donors 1,240', 'Subscribers 38']);
+	expect(tabs[1]?.getAttribute('href')).toBe('/admin/donors/subscribers');
 
 	await act(async () => tabs[1]?.click());
-	expect(root.querySelector('output')?.textContent).toBe('?view=recurring');
-});
-
-it('draws the cards over all donors and not over subscribers', () => {
-	expect(screen([donor()]).querySelectorAll('.ds-card')).toHaveLength(2);
-	const subscribers = screen([donor()], { view: 'recurring' });
-	expect(subscribers.querySelectorAll('.ds-card')).toHaveLength(0);
-	expect(subscribers.querySelectorAll('tbody tr')).toHaveLength(1);
+	const chosen = root.querySelector('[role="tab"][aria-selected="true"]');
+	expect(chosen?.textContent).toBe('Subscribers 38');
+	expect(document.activeElement).toBe(chosen);
 });
 
 it('says how many donors were added this month, and nothing in a month that added none', () => {
@@ -127,8 +127,7 @@ it.each([
 		String(thisMonth),
 		words
 	]);
-	const line = [...root.querySelectorAll('.ds-card p')].find((p) => p.textContent === words);
-	expect(line?.getAttribute('data-tone')).toBe(tone);
+	expect(root.querySelector('.ds-card [data-tone]')?.getAttribute('data-tone') ?? null).toBe(tone);
 });
 
 it.each([
@@ -169,9 +168,9 @@ it('says there are no donors in one row', () => {
 	expect([...rows].map((row) => row.textContent)).toEqual(['No donors yet']);
 });
 
-// the donor list sorts from its heads and filters from none: its two views are the
-// two addresses `viewLinks` names, so no column filter, toolbar trigger or chip row is drawn
-// (packages/operator/src/registry/styles/table-css.usage.md → "The standard data table" rule 1).
+// the donor list sorts from its heads and filters from none, so no column filter, toolbar trigger
+// or chip row is drawn (packages/operator/src/registry/styles/table-css.usage.md → "The standard
+// data table" rule 1).
 it('sorts from three registry sort heads and draws no column filter or chip', () => {
 	const root = screen([donor()]);
 	expect(root.querySelectorAll('thead a.ds-sort')).toHaveLength(3);
@@ -193,7 +192,7 @@ it('sets a donor’s lifetime total apart from their count', () => {
 	]);
 });
 
-it('brings the next donors in the order and view the list stands in', async () => {
+it('brings the next donors in the order the list stands in, on View More', async () => {
 	const fetch = vi.fn(async () =>
 		Response.json({
 			kind: 'rows',
@@ -204,10 +203,12 @@ it('brings the next donors in the order and view the list stands in', async () =
 	vi.stubGlobal('fetch', fetch);
 	const root = screen([donor()], { next: 'past-ada' });
 
-	await act(async () => root.querySelector<HTMLButtonElement>('tfoot button')?.click());
+	const press = root.querySelector<HTMLButtonElement>('tfoot button');
+	expect(press?.textContent).toBe('View More');
+	await act(async () => press?.click());
 
 	expect(fetch).toHaveBeenCalledExactlyOnceWith(
-		'/admin/donors/more?sort=name&dir=asc&view=all&after=past-ada',
+		'/admin/donors/more?sort=name&dir=asc&after=past-ada',
 		{ headers: { accept: 'application/json' } }
 	);
 	expect([...root.querySelectorAll('tbody th a')].map((link) => link.textContent)).toEqual([

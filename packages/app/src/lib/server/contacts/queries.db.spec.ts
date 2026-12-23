@@ -81,7 +81,7 @@ const individual = (over: ContactFormValues = {}): ContactFormValues => ({
  * what it is about. the file's own tiebreak is `id desc`, which is what makes this "newest first"
  * for donors who have given the same.
  */
-const newest: ContactOrder = { sort: 'given', dir: 'desc', view: 'all' };
+const newest: ContactOrder = { sort: 'given', dir: 'desc' };
 
 /** the place a batch ended at, as Load more hands it back. */
 function cursorFrom(next: string | null, sort: ContactSort): ContactCursor {
@@ -90,15 +90,12 @@ function cursorFrom(next: string | null, sort: ContactSort): ContactCursor {
 	return cursor;
 }
 
-/** the same order, read against the second view of the file. */
-const newestRecurring: ContactOrder = { ...newest, view: 'recurring' };
-
 let commitments = 0;
 
 /**
  * a standing commitment for this donor, at the status a case is about.
  *
- * written past drizzle, like the gift fixtures below it: what the recurring view reads is columns,
+ * written past drizzle, like the gift fixtures below it: what the subscriber count reads is columns,
  * and a fixture going through `$lib/server/recurring/queries.ts` would be reading them through the
  * module that owns them rather than as the database holds them. it also keeps the fixture clear of
  * `collect.ts`, which is the only module allowed to insert one for real (CLAUDE.md → Bans).
@@ -380,7 +377,7 @@ describe('listContacts', () => {
 		await settled(await gift(seeded[0]!.id), 'inbound', 'succeeded', 500);
 		await settled(await gift(seeded[1]!.id), 'inbound', 'succeeded', 900);
 
-		const order: ContactOrder = { sort, dir, view: 'all' };
+		const order: ContactOrder = { sort, dir };
 		const first = await listContacts(db, order);
 		const second = await listContacts(db, order, cursorFrom(first.next, sort));
 		expect(second.next).toBeNull();
@@ -410,61 +407,6 @@ describe('listContacts', () => {
 		['no id', 'gifts', [5]]
 	] as const)('reads no place in the file out of %s', (_case, sort, parts) => {
 		expect(parseContactCursor(cursorText(parts), sort)).toBeNull();
-	});
-});
-
-describe('the subscribers view of the donor file', () => {
-	it.each(['active', 'cancelled', 'lapsed'] as const)(
-		'lists a donor whose only commitment is %s, and leaves out one who never made one',
-		async (status) => {
-			const subscriber = await giver(individual({ first_name: 'Subscriber' }));
-			await commitment(subscriber.id, status);
-			const oneOff = await giver(individual({ first_name: 'One off' }));
-
-			const view = await listContacts(db, newestRecurring);
-			expect(view.contacts.map((c) => c.id)).toEqual([subscriber.id]);
-			const all = await listContacts(db, newest);
-			expect(all.contacts.map((c) => c.id)).toEqual([oneOff.id, subscriber.id]);
-		}
-	);
-
-	it('lists a donor whose first payment has not arrived, with nothing given', async () => {
-		const donor = await create(individual());
-		await commitment(donor.id, 'active');
-
-		const view = await listContacts(db, newestRecurring);
-		expect(view.contacts).toMatchObject([{ id: donor.id, gifts: 0, given: 0 }]);
-	});
-
-	it('lists a donor holding several commitments once, their gifts counted once', async () => {
-		const donor = await giver();
-		await commitment(donor.id, 'active');
-		await commitment(donor.id, 'active');
-
-		const view = await listContacts(db, newestRecurring);
-		expect(view.contacts).toMatchObject([{ id: donor.id, gifts: 1, given: 1_000 }]);
-	});
-
-	it('leaves out an archived donor even with a commitment still active', async () => {
-		const archived = await giver(individual({ first_name: 'Gone' }));
-		await commitment(archived.id, 'active');
-		await archive(archived.id);
-
-		expect((await listContacts(db, newestRecurring)).contacts).toEqual([]);
-	});
-
-	it('sorts inside the view the way it sorts the file', async () => {
-		// the view is which donors are in the file, never a different question about them — so the
-		// order the operator chose survives the press that changed views.
-		const ada = await create(individual({ first_name: 'Ada' }));
-		const zoe = await create(individual({ first_name: 'Zoe' }));
-		await commitment(ada.id, 'active');
-		await commitment(zoe.id, 'active');
-
-		const up = await listContacts(db, { ...newestRecurring, sort: 'name', dir: 'asc' });
-		expect(up.contacts.map((c) => c.id)).toEqual([ada.id, zoe.id]);
-		const down = await listContacts(db, { ...newestRecurring, sort: 'name', dir: 'desc' });
-		expect(down.contacts.map((c) => c.id)).toEqual([zoe.id, ada.id]);
 	});
 });
 

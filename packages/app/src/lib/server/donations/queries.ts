@@ -53,8 +53,9 @@ import { projectTribute } from '../../donations/tributes';
 // total across the whole of it, and whether a donor is counted at all turns on
 // `contact.archived_at`; that file's own header argues why, and why the last is there.
 // `readRaisedThroughForm` in ../ledger/queries.ts names both as well, as the path from a form to its
-// entries in the books, and counts money only as the ledger holds it. ../contacts/donor-page.ts
-// names both for one donor's page, and its sums keep to the rule below too.
+// entries in the books, and counts money only as the ledger holds it. ../contacts/donor-page.ts names
+// both for one donor's page and ../contacts/subscribers.ts for what plans billed this month, and
+// their sums keep to the rule below too.
 //
 // **those reads, and `completedGift` and `giftStatus` below, say in SQL what `projectStatus` below
 // says in TypeScript, and every one of them has to keep agreeing with it** — a succeeded inbound

@@ -2,11 +2,10 @@ import {
 	and,
 	asc,
 	count,
+	countDistinct,
 	desc,
 	eq,
-	exists,
 	gt,
-	isNotNull,
 	isNull,
 	lt,
 	or,
@@ -30,9 +29,10 @@ import {
 	type NewContact,
 	type Payment
 } from '../db/schema';
-import type { ContactSort, ContactView, SortDir } from '../../contacts/sorts';
+import type { ContactSort, SubscriberSort } from '../../contacts/sorts';
 import { FORM_CURRENCY } from '../../forms/amounts';
 import type { ParsedContact } from './contact-input';
+import type { ListOrder } from './list-order';
 import { standingGifts } from './settled-gifts';
 
 // every read of `contact` and the insert that makes one, so the two non-obvious query shapes below
@@ -44,9 +44,9 @@ import { standingGifts } from './settled-gifts';
 // either table is read outside ../donations/queries.ts, whose header claims otherwise for every other
 // read and points here for these. `findPaymentDonor` is here because ../accounting/ reads it, and that
 // directory may import nothing under ../donations/ (../accounting/no-donations-imports.spec.ts).
-// `recurring_plan` is crossed too, in `everSubscribed` below and the two reads that spend it, and
-// ../recurring/queries.ts names it from the other end. ./donor-page.ts reads all three as well, for
-// one donor, so its page is one batch.
+// `recurring_plan` is crossed too, in `readSubscriberCount` below, and ../recurring/queries.ts names it
+// from the other end. ./donor-page.ts and ./subscribers.ts read all three as well, each in one
+// batch of its own.
 //
 // the crossing is forced by the question being about donors rather than about gifts. `listContacts`
 // orders the donor file by how much a donor has given, across the whole file rather than across a
@@ -96,17 +96,12 @@ import { standingGifts } from './settled-gifts';
 export const CONTACT_LIST_LIMIT = 20;
 
 /**
- * which donors to read, and in what order.
+ * the order the donor file is read in.
  *
- * every field is required and none is defaulted here. what an absent or malformed `?sort=` means
+ * both fields are required and neither is defaulted here. what an absent or malformed `?sort=` means
  * is a question about an address, which `readContactOrder` in ./list-order.ts answers.
  */
-export type ContactOrder = {
-	sort: ContactSort;
-	dir: SortDir;
-	/** which donors are in the file at all. */
-	view: ContactView;
-};
+export type ContactOrder = ListOrder<ContactSort>;
 
 /**
  * a donor's place in the file under one order: what the order sorts them by, a name under `name` and
@@ -118,31 +113,27 @@ const ID = z.string().min(1);
 const NAME_CURSOR = z.tuple([z.string(), ID]);
 const FIGURE_CURSOR = z.tuple([z.int(), ID]);
 
-/** the cursor `text` holds under `sort`, or null where `listContacts` hands out no such text. */
-export function parseContactCursor(text: string, sort: ContactSort): ContactCursor | null {
+/**
+ * the cursor `text` holds under `sort`, or null where neither `listContacts` nor ./subscribers.ts hands
+ * out such text.
+ */
+export function parseContactCursor(
+	text: string,
+	sort: ContactSort | SubscriberSort
+): ContactCursor | null {
 	return sort === 'name' ? parseCursor(text, NAME_CURSOR) : parseCursor(text, FIGURE_CURSOR);
 }
 
 /**
- * whether this contact ever signed up to give on a schedule, whatever became of the plan: the whole of
- * what puts a contact in the subscribers view.
- *
- * an `EXISTS` rather than a join: a contact with three plans joins to three rows, which would list and
- * count them three times. it correlates on `contact.id`, so every caller has to be a statement whose
- * driving table is `contact`.
+ * how many contacts ever signed up to give on a schedule, whatever became of the plan: exactly the
+ * ones ./subscribers.ts lists.
  */
-function everSubscribed(db: Db) {
-	return exists(
-		db.select({ one: sql`1` }).from(recurringPlan).where(eq(recurringPlan.contactId, contact.id))
-	);
-}
-
-/** how many contacts the subscribers view holds. */
 export async function readSubscriberCount(db: Db): Promise<number> {
 	const [row] = await db
-		.select({ total: count() })
+		.select({ total: countDistinct(contact.id) })
 		.from(contact)
-		.where(and(isNull(contact.archivedAt), everSubscribed(db)));
+		.innerJoin(recurringPlan, eq(recurringPlan.contactId, contact.id))
+		.where(isNull(contact.archivedAt));
 	return row?.total ?? 0;
 }
 
@@ -175,8 +166,8 @@ export type ContactBatch = {
 function givingFigures(db: Db) {
 	const standing = standingGifts(db);
 	const gifts = count(standing.contactId);
-	// `coalesce` because the join is outer, and `sum` over no rows is null. one currency, as the donor's
-	// own page totals them: a sum over two is no amount of either.
+	// `coalesce` because the sum is null for a donor with nothing in this currency. one currency, as the
+	// donor's own page totals them: a sum over two is no amount of either.
 	const given = sql<number>`coalesce(sum(case when ${standing.currency} = ${FORM_CURRENCY} then ${standing.kept} end), 0)`;
 
 	return { standing, gifts, given };
@@ -201,8 +192,7 @@ function givingFigures(db: Db) {
  * a donor with financial history is never removed, so a file that showed them would be a file of
  * people staff have already decided not to see.
  *
- * `order.view` says who is in the file and changes nothing else: in `all`, everyone with a gift
- * standing; in `recurring`, everyone who ever subscribed, whose first payment may not have arrived.
+ * the join is inner: a contact with no gift standing is no donor.
  */
 export async function listContacts(
 	db: Db,
@@ -210,11 +200,6 @@ export async function listContacts(
 	after: ContactCursor | null = null
 ): Promise<ContactBatch> {
 	const { gifts, given, standing } = givingFigures(db);
-
-	const inView = and(
-		isNull(contact.archivedAt),
-		order.view === 'recurring' ? everSubscribed(db) : isNotNull(standing.contactId)
-	);
 
 	// `collate nocase` so the file reads as a list of names rather than as two lists, capitals
 	// then lowercase — sqlite's default `BINARY` sorts every uppercase letter before every
@@ -236,8 +221,8 @@ export async function listContacts(
 			given
 		})
 		.from(contact)
-		.leftJoin(standing, eq(standing.contactId, contact.id))
-		.where(inView)
+		.innerJoin(standing, eq(standing.contactId, contact.id))
+		.where(isNull(contact.archivedAt))
 		.groupBy(contact.id)
 		.having(
 			after === null
@@ -321,8 +306,7 @@ export async function countDonorsWithin(
 export type DonorSummary = MonthlyRun;
 
 /**
- * the figures over the donor list, in one statement, counting exactly the donors `listContacts` lists
- * in its `all` view.
+ * the figures over the donor list, in one statement, counting exactly the donors `listContacts` lists.
  *
  * **a donor is new in the month their first standing gift's `occurred_at` falls in**, which is
  * business time — when the money moved (../db/schema.ts, on that column). never `contact.created_at`:

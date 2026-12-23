@@ -1417,6 +1417,60 @@ describe('a table filtered from its column heads', () => {
 	});
 });
 
+describe('a row of totals', () => {
+	it('names itself in the first column and lines its figures up under their own, above Load more', () => {
+		const root = render(DataTable, {
+			caption: 'Gifts',
+			columns: COLUMNS,
+			rows: GIFTS,
+			totals: { received: 'Total', amount: '£30.00' },
+			more: { state: 'idle', onLoad: () => {} }
+		});
+		const [totals, more] = root.querySelectorAll('tfoot > tr');
+
+		expect(totals?.querySelector('th[scope="row"]')?.textContent).toBe('Total');
+		expect([...(totals?.children ?? [])].map((cell) => cell.textContent)).toEqual([
+			'Total',
+			'',
+			'£30.00'
+		]);
+		expect(totals?.lastElementChild?.classList.contains('ds-num')).toBe(true);
+		expect(more?.querySelector('button')?.textContent).toBe('Load more');
+	});
+
+	it('stands with no Load more under it', () => {
+		const root = render(DataTable, {
+			caption: 'Gifts',
+			columns: COLUMNS,
+			rows: GIFTS,
+			totals: { received: 'Total' }
+		});
+		expect(root.querySelectorAll('tfoot > tr')).toHaveLength(1);
+	});
+});
+
+describe('a head’s info tip', () => {
+	it('hangs off a button of its own beside the sort, which leaves the head its label for a name', () => {
+		const words = 'What each gift came to.';
+		const root = render(DataTable, {
+			caption: 'Gifts',
+			columns: [
+				{ key: 'amount', label: 'Amount', sort: { href: '?sort=amount', dir: null }, info: words }
+			],
+			rows: GIFTS
+		});
+		const head = root.querySelector('thead th');
+		const press = head?.querySelector('button');
+
+		expect(press?.getAttribute('aria-label')).toBe(words);
+		expect(press?.closest('a')).toBeNull();
+		const tip = head?.querySelector(`#${CSS.escape(press?.getAttribute('data-ds-tip') ?? '')}`);
+		expect(tip?.textContent).toBe(words);
+		const name = head?.getAttribute('aria-labelledby') ?? '';
+		expect(document.getElementById(name)?.textContent).toBe('Amount');
+	});
+});
+
 describe('Load more', () => {
 	const OLDER: Row = {
 		id: 'gift-joan',
@@ -1441,6 +1495,17 @@ describe('Load more', () => {
 		expect(press(root)?.textContent).toBe('Load more');
 		act(() => press(root)?.click());
 		expect(onLoad).toHaveBeenCalledOnce();
+	});
+
+	it('reads the words a screen gives it, and its own once a load fails', () => {
+		const moreWords = { idle: 'View More', loading: 'Loading...' };
+		const onLoad = () => {};
+		const { root, again } = mount(DataTable, table({ moreWords, more: { state: 'idle', onLoad } }));
+		expect(press(root)?.textContent).toBe('View More');
+		again(table({ moreWords, more: { state: 'loading', onLoad } }));
+		expect(press(root)?.textContent).toBe('Loading...');
+		again(table({ moreWords, more: { state: 'failed', onLoad } }));
+		expect(press(root)?.textContent).toBe('Couldn’t load more. Try again.');
 	});
 
 	it('draws no foot once every row is here, and no announcements on a list read whole', () => {

@@ -79,6 +79,8 @@ const WORN = {
  * column is in. a column without it is a label and nothing to press: sorting is the column's own
  * word rather than the table's, and a header row where every head led somewhere leaves the ones
  * that do standing out from nothing.
+ * @property {string | undefined} [info] what the column's figures are, in a tip on an info mark beside
+ * the label. the screen drawing one loads the registry's tooltip-css.js.
  */
 
 /**
@@ -135,6 +137,11 @@ const WORN = {
  * @property {More | null | undefined} [more] the rows past the ones drawn, behind Load more in the
  *   table's foot. `null` is a list that comes a batch at a time and is all here; a list read whole
  *   leaves it out.
+ * @property {{ idle: string, loading: string } | undefined} [moreWords] what Load more reads where the
+ *   screen's design words it otherwise.
+ * @property {Record<string, ReactNode> | undefined} [totals] a row under the last one, by the columns'
+ *   keys: the first column's cell is the row's name, and a figure is over the whole list rather than
+ *   the rows drawn.
  */
 
 /**
@@ -209,7 +216,8 @@ export function useTableFrame() {
 
    a list that comes a batch at a time ends on Load more, in the registry's one spanning cell of a
    `<tfoot>`: the registry pins that cell's one child at the frame's width, so the press stays in
-   view however far the rows are scrolled. it is gone once every row is drawn.
+   view however far the rows are scrolled. it is gone once every row is drawn. `totals` stand above it
+   in the same foot.
 
    it is drawn only where there are rows to count. with none there is no count worth stating, and
    the row inside the table says what the screen is waiting for.
@@ -261,7 +269,9 @@ export function DataTable({
 	namedBy,
 	frameId,
 	filtering,
-	more
+	more,
+	moreWords = LOAD_WORDS,
+	totals
 }) {
 	// the caption's own id, stated from `useId` where the screen did not write one down —
 	// ./RecordCard.jsx does the same for the same reason. two counted tables on one page
@@ -348,24 +358,30 @@ export function DataTable({
 										<span className="ds-sr-only" role="status" />
 									</>
 								) : null;
-								const funnel = filter ? <ColumnFilter filter={filter} placement="head" /> : null;
+								const beside =
+									filter || c.info ? (
+										<>
+											{filter ? <ColumnFilter filter={filter} placement="head" /> : null}
+											{c.info ? <HeadInfo id={`${own}-info-${c.key}`}>{c.info}</HeadInfo> : null}
+										</>
+									) : null;
 								return (
 									<th
 										key={c.key}
 										scope="col"
 										aria-sort={c.sort?.dir ?? undefined}
-										aria-labelledby={sort || funnel ? labelId : undefined}
+										aria-labelledby={sort || beside ? labelId : undefined}
 										className={WORN[c.kind ?? 'prose'].join(' ') || undefined}
 									>
-										{sort && funnel ? (
+										{sort && beside ? (
 											<span className="ds-sort-head">
 												{sort}
-												{funnel}
+												{beside}
 											</span>
-										) : funnel ? (
+										) : beside ? (
 											<span className="ds-col-filter-head">
 												<span id={labelId}>{c.label}</span>
-												{funnel}
+												{beside}
 											</span>
 										) : (
 											(sort ?? c.label)
@@ -437,22 +453,40 @@ export function DataTable({
 							</tr>
 						) : null}
 					</tbody>
-					{more ? (
+					{more || totals ? (
 						<tfoot>
-							<tr>
-								<td colSpan={columns.length}>
-									{/* `aria-disabled` rather than `disabled` while it is out, so it keeps the
-									    keyboard. */}
-									<button
-										type="button"
-										aria-busy={more.state === 'loading' || undefined}
-										aria-disabled={more.state === 'loading' || undefined}
-										onClick={load}
-									>
-										{LOAD_WORDS[more.state]}
-									</button>
-								</td>
-							</tr>
+							{totals ? (
+								<tr className="adm-table__totals">
+									{columns.map((c, i) => {
+										const worn = WORN[c.kind ?? 'prose'].join(' ') || undefined;
+										return i === 0 ? (
+											<th key={c.key} scope="row" className={worn}>
+												{totals[c.key]}
+											</th>
+										) : (
+											<td key={c.key} className={worn}>
+												{totals[c.key]}
+											</td>
+										);
+									})}
+								</tr>
+							) : null}
+							{more ? (
+								<tr>
+									<td colSpan={columns.length}>
+										{/* `aria-disabled` rather than `disabled` while it is out, so it keeps the
+										    keyboard. */}
+										<button
+											type="button"
+											aria-busy={more.state === 'loading' || undefined}
+											aria-disabled={more.state === 'loading' || undefined}
+											onClick={load}
+										>
+											{more.state === 'failed' ? LOAD_FAILED : moreWords[more.state]}
+										</button>
+									</td>
+								</tr>
+							) : null}
 						</tfoot>
 					) : null}
 				</table>
@@ -473,7 +507,7 @@ export function DataTable({
 						{drawn === rows.length ? `${drawn} rows shown` : ''}
 					</span>
 					<span className="ds-sr-only" role="alert">
-						{more?.state === 'failed' ? LOAD_WORDS.failed : ''}
+						{more?.state === 'failed' ? LOAD_FAILED : ''}
 					</span>
 				</>
 			)}
@@ -484,9 +518,10 @@ export function DataTable({
 /** what Load more reads as where it stands. */
 const LOAD_WORDS = {
 	idle: 'Load more',
-	loading: 'Loading',
-	failed: 'Couldn’t load more. Try again.'
+	loading: 'Loading'
 };
+
+const LOAD_FAILED = 'Couldn’t load more. Try again.';
 
 /**
  * Load more's press, and how many rows are drawn once the ones it asked for arrive: null before
@@ -586,6 +621,40 @@ function SortLink({ sort, kind, labelId, children }) {
 			<span id={labelId}>{children}</span>
 			{figure ? null : mark}
 		</a>
+	);
+}
+
+/**
+ * @typedef {object} HeadInfoProps
+ * @property {string} id
+ * @property {string} children
+ */
+
+/* tooltip-css on a bare icon button. it stands beside the sort and never inside it: html allows no
+   control inside a link. the button's name is the tip's own words, so the tip is out of
+   the tree, and a reader has them where the tip never opens. */
+/** @param {HeadInfoProps} props */
+function HeadInfo({ id, children }) {
+	return (
+		<>
+			<button
+				type="button"
+				className="ds-icon-bare ds-icon-bare-xs adm-headinfo"
+				data-ds-tip={id}
+				aria-label={children}
+			>
+				<Mark name="info" />
+			</button>
+			<span
+				id={id}
+				className="ds-tip adm-headinfo__tip"
+				popover="manual"
+				role="tooltip"
+				aria-hidden="true"
+			>
+				{children}
+			</span>
+		</>
 	);
 }
 

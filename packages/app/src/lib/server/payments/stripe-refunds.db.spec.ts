@@ -230,7 +230,7 @@ function refundDelivery(eventId: string, type: string, answers: readonly Answer[
 /** the gift as the dashboard reads it, and the donor's given: a donor off the list has given 0. */
 async function asAdminReads(donationId: string) {
 	const { donations } = await listDonations(db);
-	const { contacts } = await listContacts(db, { sort: 'given', dir: 'desc', view: 'all' });
+	const { contacts } = await listContacts(db, { sort: 'given', dir: 'desc' });
 	return {
 		status: donations.find((d) => d.id === donationId)?.status,
 		given: contacts[0]?.given ?? 0

@@ -219,11 +219,7 @@ describe('recordGiftInHand() — the donor', () => {
 async function donorRow(contactId: string) {
 	let after: ContactCursor | null = null;
 	for (;;) {
-		const read: ContactBatch = await listContacts(
-			db,
-			{ sort: 'name', dir: 'asc', view: 'all' },
-			after
-		);
+		const read: ContactBatch = await listContacts(db, { sort: 'name', dir: 'asc' }, after);
 		const found = read.contacts.find((row) => row.id === contactId);
 		if (found || read.next === null) return found;
 		after = parseContactCursor(read.next, 'name');

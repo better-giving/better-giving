@@ -1,7 +1,8 @@
 import { PageHeading } from '@better-giving/operator/components/shell/PageHeading';
 import type { ComponentProps } from 'react';
-import { type UIMatch, useMatches } from 'react-router';
+import { type UIMatch, useLocation, useMatches } from 'react-router';
 import { RouterLink } from './router-link';
+import { useHydrated } from './use-admin-form';
 
 // the trail of pages above a dashboard screen, which each screen states through its route module's
 // `handle` (https://reactrouter.com/how-to/using-handle) and ./crumbs.dom.spec.tsx holds per screen.
@@ -13,9 +14,12 @@ import { RouterLink } from './router-link';
 
 export type Crumb = { href: string; label: string };
 
-/** what a route module exports as `handle`, typed with that route's loader data. */
+/**
+ * what a route module exports as `handle`, typed with that route's loader data. `state` is what the
+ * link that opened the page carried, for a page two lists open: null on a page opened by its address.
+ */
 export type CrumbHandle<Data = unknown> = {
-	crumbs: (match: UIMatch<Data>) => readonly Crumb[];
+	crumbs: (match: UIMatch<Data>, state: unknown) => readonly Crumb[];
 };
 
 function carriesCrumbs(handle: unknown): handle is CrumbHandle {
@@ -24,8 +28,14 @@ function carriesCrumbs(handle: unknown): handle is CrumbHandle {
 
 /** the trail the deepest matched route states, or none where no route states one. */
 export function useCrumbs(): readonly Crumb[] {
+	const { state } = useLocation();
+	// a reload keeps the link's state in the browser and never sends it to the server, so the
+	// hydrating render reads none, as the server's did.
+	const hydrated = useHydrated();
 	const match = useMatches().findLast((each) => carriesCrumbs(each.handle));
-	return match && carriesCrumbs(match.handle) ? match.handle.crumbs(match) : [];
+	return match && carriesCrumbs(match.handle)
+		? match.handle.crumbs(match, hydrated ? state : null)
+		: [];
 }
 
 /**

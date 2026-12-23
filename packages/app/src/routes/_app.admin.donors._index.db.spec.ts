@@ -120,6 +120,7 @@ async function donor(id: string, displayName: string, email: string | null = nul
 
 /** what the loader hands the screen. */
 type Loaded = {
+	counts: { all: number; subscribers: number };
 	contacts: {
 		id: string;
 		displayName: string;
@@ -132,9 +133,6 @@ type Loaded = {
 	under: string;
 	sort: string;
 	dir: string;
-	view: string;
-	views: { all: number; recurring: number };
-	viewLinks: { all: string; recurring: string };
 	sorts: Record<string, string>;
 };
 
@@ -306,12 +304,12 @@ describe('/admin/donors load — the figures over the list', () => {
 		const loaded = await runLoad();
 		expect(loaded.contacts.map((c) => c.displayName)).toEqual(['Kept']);
 		expect(loaded.summary.total).toBe(1);
-		expect(loaded.views.all).toBe(1);
+		expect(loaded.counts.all).toBe(1);
 	});
 });
 
-describe('/admin/donors load — the two views of the file', () => {
-	it('lists everyone who ever subscribed in the subscribers view, and counts both on each', async () => {
+describe('/admin/donors load — the tabs', () => {
+	it('counts the donors listed and everyone who ever subscribed', async () => {
 		const giving = '019fb400-0000-7000-8000-000000000040';
 		const stopped = '019fb400-0000-7000-8000-000000000041';
 		await donor(giving, 'Giving');
@@ -320,48 +318,7 @@ describe('/admin/donors load — the two views of the file', () => {
 		await commitment(stopped, 'cancelled');
 		await donor('019fb400-0000-7000-8000-000000000042', 'One off');
 
-		const all = await runLoad();
-		const subscribers = await runLoad('?view=recurring');
-		expect(all.contacts).toHaveLength(3);
-		expect(all.views).toEqual({ all: 3, recurring: 2 });
-		expect(subscribers.view).toBe('recurring');
-		expect(subscribers.contacts.map((c) => c.displayName).sort()).toEqual(['Giving', 'Stopped']);
-		expect(subscribers.views).toEqual(all.views);
-	});
-
-	it('addresses each view bare, so the file itself carries no view at all', async () => {
-		expect((await runLoad()).viewLinks).toEqual({
-			all: LIST,
-			recurring: `${LIST}?view=recurring`
-		});
-	});
-
-	it('carries the view across every sort press inside it', async () => {
-		// a sort is a move inside the view rather than out of it. one href that dropped
-		// it would put an operator back in the whole file mid-read, with no press that said so.
-		const loaded = await runLoad('?sort=name&dir=asc&view=recurring');
-		expect(loaded.sorts).toEqual({
-			name: `${LIST}?sort=name&dir=desc&view=recurring`,
-			gifts: `${LIST}?sort=gifts&dir=desc&view=recurring`,
-			given: `${LIST}?sort=given&dir=desc&view=recurring`
-		});
-	});
-
-	it('carries no view at all on the presses inside the whole file', async () => {
-		// `?view=all` would be a second address for one screen — two history entries for the same
-		// rows, and two links a reader has to recognise as the same place.
-		const loaded = await runLoad('?sort=name&dir=asc');
-		expect(Object.values(loaded.sorts).some((href) => href.includes('view='))).toBe(false);
-	});
-
-	it.each([
-		['a view that is not one', '?view=lapsed'],
-		['the whole file named out loud', '?view=all'],
-		['nothing at all', '?view=']
-	])('reads the whole file for %s', async (_label, search) => {
-		// the same fallback the order is under: an operator's own screen has a donor file behind
-		// every address, and there is nothing here for a 4xx to protect.
-		expect(await runLoad(search)).toMatchObject({ view: 'all' });
+		expect((await runLoad()).counts).toEqual({ all: 3, subscribers: 2 });
 	});
 });
 
@@ -399,23 +356,17 @@ describe('/admin/donors load — the order and the next batch', () => {
 		expect((await runLoad()).next).toBeNull();
 	});
 
-	it('loads the rest of the view in the order its first batch was in, each row the same shape', async () => {
-		// two donors the subscribers view leaves out sit between the ones it holds, so a batch read
-		// outside the view, or in another order, lists them.
-		await seedDonors(CONTACT_LIST_LIMIT + 4);
-		for (let i = 0; i < CONTACT_LIST_LIMIT + 4; i += 1) {
-			if (i === 1 || i === 3) continue;
-			await commitment(`019fb400-0000-7000-8000-${String(i).padStart(12, '0')}`, 'active');
-		}
+	it('loads the rest of the file in the order its first batch was in, each row the same shape', async () => {
+		await seedDonors(CONTACT_LIST_LIMIT + 2);
 
-		const loaded = await runLoad('?sort=name&dir=desc&view=recurring');
+		const loaded = await runLoad('?sort=name&dir=desc');
 		expect(loaded.contacts).toHaveLength(CONTACT_LIST_LIMIT);
 
 		const answer = await loadMore(loaded);
 		expect(answer.status).toBe(200);
 		const batch = (await answer.json()) as { rows: Loaded['contacts'] };
 		expect(batch).toMatchObject({ kind: 'rows', next: null });
-		expect(batch.rows.map((c) => c.displayName)).toEqual(['Donor 002', 'Donor 000']);
+		expect(batch.rows.map((c) => c.displayName)).toEqual(['Donor 001', 'Donor 000']);
 		expect(Object.keys(batch.rows[0] ?? {})).toEqual(Object.keys(loaded.contacts[0] ?? {}));
 	});
 

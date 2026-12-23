@@ -5,6 +5,7 @@ import { Mark } from '@better-giving/operator/components/status/Mark';
 import { type ReactNode, useState } from 'react';
 import { href, Link } from 'react-router';
 import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
+import { fromSubscribers } from '$lib/admin/donors/opened-from';
 import { MonthBars } from '$lib/admin/month-bars';
 import { screenTitle } from '$lib/admin/screen-title';
 import { useTips } from '$lib/admin/use-tips';
@@ -14,7 +15,8 @@ import { CONSENT_LABELS, consentState } from '$lib/contacts/consent';
 import { KIND_LABELS } from '$lib/contacts/kinds';
 import { formatMinor, formatMinorBrief, formatMinorWhole } from '$lib/donations/money';
 import { FORM_CURRENCY } from '$lib/forms/amounts';
-import { type PlanMonth, readDonorPage } from '$lib/server/contacts/donor-page';
+import { readDonorPage } from '$lib/server/contacts/donor-page';
+import type { PlanMonth } from '$lib/server/contacts/plan-year';
 import { loadFailed, notFound } from '$lib/server/db/load-failure';
 import { database } from '../context';
 import type { Route } from './+types/_app.admin.donors.$id';
@@ -22,8 +24,11 @@ import type { Route } from './+types/_app.admin.donors.$id';
 const SECTION = 'Donors';
 
 export const handle = {
-	crumbs: ({ loaderData, pathname }) => [
+	crumbs: ({ loaderData, pathname }, state) => [
 		{ href: href('/admin/donors'), label: SECTION },
+		...(fromSubscribers(state)
+			? [{ href: href('/admin/donors/subscribers'), label: 'Subscribers' }]
+			: []),
 		{ href: pathname, label: loaderData?.donorName ?? SECTION }
 	]
 } satisfies CrumbHandle<Route.ComponentProps['loaderData']>;

@@ -14,7 +14,7 @@ import {
 	recurringPlan
 } from '../db/schema';
 import { isDatedByDay } from '../donations/rails';
-import { monthKey, monthStart, SERIES_MONTHS } from '../months';
+import { planYear } from './plan-year';
 import { hasSettled, refundedInFull, succeeded, summed } from './settled-gifts';
 
 // what /admin/donors/[id] states about one donor, in one `batch()`: the contact, their recurring
@@ -23,7 +23,7 @@ import { hasSettled, refundedInFull, succeeded, summed } from './settled-gifts';
 // it crosses into `donation`, `payment`, `recurring_plan` and the ledger for ./queries.ts's reason:
 // every figure here is a question about a donor. which gifts count is ./settled-gifts.ts's rule.
 //
-// a month is a UTC calendar month, as ../months.ts has it, and `now` is the caller's.
+// what the plans bill and have still to collect is ./plan-year.ts's rule, and `now` is the caller's.
 
 /** one of a donor's recurring plans. */
 export type DonorPlan = {
@@ -53,15 +53,6 @@ export type DonorGift = {
 	readonly planId: string | null;
 	/** which of its plan's payments it is, the oldest being 1. null for a one-time gift. */
 	readonly paymentNumber: number | null;
-};
-
-/** one month of the year's plans, in minor units of the site's currency. */
-export type PlanMonth = {
-	readonly billedMinor: number;
-	/** what the active plans still have to collect in it. */
-	readonly pendingMinor: number;
-	/** what the plans stopped in the current month would have collected in it. */
-	readonly cancelledMinor: number;
 };
 
 const FEE_BEARING = ['payment', 'refund', 'fee', 'adjustment'] as const;
@@ -204,51 +195,4 @@ function lifetimeOf(plans: readonly DonorPlan[], gifts: readonly DonorGift[]) {
 			.reduce((sum, gift) => sum + gift.amountMinor, 0),
 		since: starts.length === 0 ? null : new Date(Math.min(...starts))
 	};
-}
-
-/**
- * the plans' year, January to December of the one `now` is in: what each month billed, and what it
- * has still to bring in. a month a plan was charged in is done for it, whatever was refunded since.
- */
-function planYear(plans: readonly DonorPlan[], gifts: readonly DonorGift[], now: Date) {
-	const current = now.getUTCMonth();
-	const billed = new Map<string, number>();
-	for (const gift of gifts) {
-		if (gift.planId === null) continue;
-		const key = `${gift.planId} ${monthKey(gift.receivedAt)}`;
-		billed.set(key, (billed.get(key) ?? 0) + (gift.refunded ? 0 : gift.amountMinor));
-	}
-
-	const months = Array.from({ length: SERIES_MONTHS }, (_, index): PlanMonth => {
-		const key = monthKey(monthStart(now, index - current));
-		const month = { billedMinor: 0, pendingMinor: 0, cancelledMinor: 0 };
-		for (const plan of plans) {
-			if (plan.currency !== FORM_CURRENCY) continue;
-			const paid = billed.get(`${plan.id} ${key}`);
-			if (paid !== undefined) month.billedMinor += paid;
-			else if (plan.active && index >= current && chargesIn(plan, key))
-				month.pendingMinor += plan.amountMinor;
-			else if (index === current && stoppedIn(plan, key)) month.cancelledMinor += plan.amountMinor;
-		}
-		return month;
-	});
-
-	return {
-		months,
-		pendingMonthMinor: months[current]?.pendingMinor ?? 0,
-		pendingYearMinor: months.reduce((sum, month) => sum + month.pendingMinor, 0)
-	};
-}
-
-/** whether an active plan has a charge to come in the month `key`: a yearly one has a single month. */
-function chargesIn(plan: DonorPlan, key: string): boolean {
-	if (plan.interval === 'monthly') return true;
-	return plan.nextChargeAt !== null && monthKey(plan.nextChargeAt) === key;
-}
-
-/** whether a plan stopped in the month `key`, and so kept that month's charge from coming. */
-function stoppedIn(plan: DonorPlan, key: string): boolean {
-	if (plan.endedAt === null || monthKey(plan.endedAt) !== key) return false;
-	// `nextChargeAt` is cleared when a plan ends, so a yearly one's month is the one it began in.
-	return plan.interval === 'monthly' || plan.startedAt.getUTCMonth() === plan.endedAt.getUTCMonth();
 }

@@ -11,16 +11,13 @@ import { type RecurringInterval, recurringPlan, type RecurringPlan } from '../db
 // what /admin/recurring reads, and the one write it performs.
 //
 // the same boundary ../donations/queries.ts and ../forms/queries.ts draw: the `recurringPlan` table
-// object leaves this module in one named place, so a screen takes rows and never a query builder,
+// object leaves this module in the named places below, so a screen takes rows and never a query builder,
 // and every place the table is touched is in a file a reader can open.
 //
-// that place is `everSubscribed` in ../contacts/queries.ts, which the donor file's subscribers view
-// and its count spend. it is the crossing that file's header names from the other end, and it
-// is forced by the same thing every other crossing in this app is: the question is about donors
-// rather than about commitments, so the test has to be a predicate on a statement paging `contact`.
-// nothing about a commitment is read there — only whether there ever was one — and a read that wanted a
-// row belongs here. the exception is ../contacts/donor-page.ts, which reads one donor's plans in the
-// same batch as their gifts.
+// the crossings are ../contacts/queries.ts, which counts the donors who ever had a commitment;
+// ../contacts/subscribers.ts, which lists them; and ../contacts/donor-page.ts, which reads one donor's
+// plans in the same batch as their gifts. each is a question about donors rather than about
+// commitments. a read that wants a commitment for its own sake belongs here.
 //
 // the donor's name and email come from ../contacts/queries.ts rather than from a join here, for
 // the reason `readContactNames` states one module over: a join written here would read `contact`

@@ -3929,6 +3929,32 @@
 		box-shadow: none;
 	}
 
+	/* a head's info mark (../components/data/DataTable.jsx), whose outline on focus is the registry's
+	   too. its tip stands in the head's cell in the markup, and takes back what the cell hands down. */
+	.adm-headinfo {
+		box-shadow: none;
+	}
+
+	.adm-headinfo__tip {
+		/* raw-length-ok: a measure, for two lines of a sentence. */
+		max-inline-size: min(20rem, calc(100% - 2 * var(--ds-tip-edge)));
+		font-size: var(--admin-caption-size);
+		/* type-ok: it stands in a column's head, which the table sets medium. */
+		font-weight: var(--admin-weight-regular);
+		line-height: var(--admin-caption-lh);
+		text-align: start;
+		white-space: normal;
+	}
+
+	/* the totals under a table's last row: the figures stand out and the word steps back. */
+	.adm-table__totals > td {
+		font-weight: var(--admin-label-weight-strong);
+	}
+
+	.adm-table__totals > th {
+		font-size: var(--admin-caption-size);
+	}
+
 	/* the toolbar triggers' line in `.adm-tablelead`, under the sentence and the press, 8px apart as
 	   filter-chips-css sets its chips. */
 	.adm-tablefilters {
@@ -5590,9 +5616,9 @@
 		gap: var(--admin-space-7);
 	}
 
-	/* a donor's page (packages/app/src/routes/_app.admin.donors.$id.tsx) and the donor list
-	   (_app.admin.donors._index.tsx). a section's name is set back to the label ink, with a hairline
-	   over every named section, the first included. */
+	/* a donor's page (packages/app/src/routes/_app.admin.donors.$id.tsx) and the lists under Donors
+	   (_app.admin.donors._index.tsx, _app.admin.donors.subscribers._index.tsx). a section's name is
+	   set back to the label ink, with a hairline over every named section, the first included. */
 	.adm-donor__heading {
 		font-family: inherit;
 		font-size: var(--admin-body-size);
@@ -5663,11 +5689,11 @@
 	}
 
 	/* the file's rule is that no green is drawn (./tokens.css), so a rise takes the done ink. */
-	.adm-donor__note[data-tone='up'] {
+	.adm-donor__note > [data-tone='up'] {
 		color: var(--admin-tone-done-ink);
 	}
 
-	.adm-donor__note[data-tone='down'] {
+	.adm-donor__note > [data-tone='down'] {
 		color: var(--admin-tone-blocker-ink);
 	}
 
@@ -5741,29 +5767,33 @@
 		flex-direction: row-reverse;
 	}
 
-	/* three short columns fit a phone, so the table is as wide as its frame and nothing scrolls: a
-	   head wraps, and a name or an email wraps where table-css would hold it at 11rem. a span row
-	   (empty, Load more) pads itself. */
-	.adm-donors .adm-tableframe > table {
-		inline-size: 100%;
-	}
-
+	/* a span row (empty, View More) pads itself. */
 	.adm-donors .adm-tableframe :is(th, td):not([colspan]) {
-		min-inline-size: 0;
 		padding: var(--admin-space-4);
 	}
 
-	.adm-donors .adm-tableframe thead th {
+	/* the donor list's three short columns fit a phone, so the table is as wide as its frame and nothing
+	   scrolls: a head wraps, and a name or an email wraps where table-css would hold it at 11rem. the
+	   subscribers' four do not, and scroll as table-css has them. */
+	.adm-donors--fit .adm-tableframe > table {
+		inline-size: 100%;
+	}
+
+	.adm-donors--fit .adm-tableframe :is(th, td):not([colspan]) {
+		min-inline-size: 0;
+	}
+
+	.adm-donors--fit .adm-tableframe thead th {
 		white-space: normal;
 	}
 
 	/* on a phone the figures keep to their own width and the name has the rest. */
-	.adm-donors .adm-tableframe :is(th, td):not(:first-child) {
+	.adm-donors--fit .adm-tableframe :is(th, td):not(:first-child) {
 		inline-size: var(--admin-border-width);
 	}
 
 	@media (min-width: 44rem) {
-		.adm-donors .adm-tableframe :is(th, td):not(:first-child) {
+		.adm-donors--fit .adm-tableframe :is(th, td):not(:first-child) {
 			inline-size: auto;
 		}
 	}
@@ -5814,5 +5844,19 @@
 	.adm-donors__name:focus-visible,
 	.adm-donors__name.is-focus {
 		text-decoration-line: underline;
+	}
+
+	/* a subscriber's cell is all link, over its own padding too, and tells itself by the row's hover. */
+	.adm-donors__cell {
+		display: block;
+		margin-block: calc(-1 * var(--admin-space-4));
+		padding-block: var(--admin-space-4);
+		color: var(--admin-ink);
+		text-decoration-line: none;
+	}
+
+	/* a figure of nothing, and every cell of a donor whose plans have all stopped. */
+	.adm-donors__cell[data-muted='true'] {
+		color: var(--admin-ink-muted);
 	}
 }

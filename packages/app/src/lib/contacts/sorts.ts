@@ -16,22 +16,9 @@
 export const CONTACT_SORTS = ['name', 'gifts', 'given'] as const;
 export type ContactSort = (typeof CONTACT_SORTS)[number];
 
-/**
- * which donors the file is read as — everyone with a gift standing, or everyone who ever subscribed.
- *
- * here for the reason `CONTACT_SORTS` is: `listContacts` in `$lib/server/contacts/queries.ts`
- * filters on it and `readContactOrder` beside it reads `?view=` against it, and those are the two
- * halves of one rule.
- *
- * `all` is the first member and it is the file's own address — `/admin/donors` carries no `view=`
- * at all, so this member is what an absent parameter reads as rather than a word anything writes.
- *
- * a view and not a sort, because it changes which rows exist rather than what order they come back
- * in: the count over the list is the view's, and the sort applies inside
- * whichever one is open.
- */
-export const CONTACT_VIEWS = ['all', 'recurring'] as const;
-export type ContactView = (typeof CONTACT_VIEWS)[number];
+/** the orders the subscribers list can be read in: each names the figure it sorts by. */
+export const SUBSCRIBER_SORTS = ['name', 'billedMonth', 'pendingMonth', 'pendingYear'] as const;
+export type SubscriberSort = (typeof SUBSCRIBER_SORTS)[number];
 
 /**
  * which way a sorted column runs.

@@ -2,11 +2,12 @@ import { and, eq, isNull, not, notExists, notInArray, or, sql } from 'drizzle-or
 import type { Db } from '../db/client';
 import { dispute, donation, payment } from '../db/schema';
 
-// which gifts count as a donor's, for the donor list (./queries.ts) and the donor's own page
-// (./donor-page.ts) alike. it is `projectStatus`'s rule in ../donations/queries.ts: a succeeded
-// inbound attempt collects, a succeeded refund takes back, and every other attempt counts for
-// nothing. a gift standing is one that collected and was not refunded in full. what an open dispute
-// withdrew is off its money and leaves it standing, since a win brings it back.
+// which gifts count as a donor's, for the donor list (./queries.ts), the subscribers list
+// (./subscribers.ts) and the donor's own page (./donor-page.ts) alike. it is `projectStatus`'s rule
+// in ../donations/queries.ts: a succeeded inbound attempt collects, a succeeded refund takes back,
+// and every other attempt counts for nothing. a gift standing is one that collected and was not
+// refunded in full. what an open dispute withdrew is off its money and leaves it standing, since a
+// win brings it back.
 //
 // `succeeded` and `refundStands` ask one row of `payment`. every other expression is an aggregate, for a
 // statement over it grouped by the gift.
