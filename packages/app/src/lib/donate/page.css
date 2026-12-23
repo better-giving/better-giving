@@ -717,6 +717,14 @@ body {
 	min-block-size: var(--donate-reserve);
 }
 
+/* the donor's agreement to a fiscal sponsor's terms, right under the form (./donate-form.tsx). */
+.page-gift-agreement {
+	margin-block-start: var(--_sp3);
+	font-size: var(--_t-sm);
+	line-height: var(--page-lh-prose);
+	color: var(--page-quiet);
+}
+
 /* the donation box on the page's own ground, the plain page's included, is a plane like the rest:
    the plane's step-6 edge and the plane's corner; the form draws its slate-1 face. in a plane it is
    none of these (the card layout's panel, below).

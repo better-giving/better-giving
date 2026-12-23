@@ -1,5 +1,5 @@
 import { brandScaleCss, generateBrandScale } from '@better-giving/form/styles/radix-scale';
-import { giftFaq } from '@better-giving/form/terms';
+import { giftFaq } from './gift-terms';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -729,20 +729,16 @@ describe('How your gift works', () => {
 		expect(root.textContent).not.toContain('Who decides where it goes?');
 	});
 
-	it('stands straight after the page’s own questions, folded as they are', () => {
+	it('stands straight after the page’s own questions, open where they are folded', () => {
 		const letter = mount(<PageView {...props('campaign', LETTER_FAQ, { giftFaq: SPONSORED })} />);
 		expect(areas(letter).slice(-3)).toEqual(['faq', 'gift-faq', 'share']);
 		expect(letter.querySelector('[data-area="gift-faq"] details')).toBeNull();
 
 		const feature = mount(<PageView {...props('campaign', FEATURE, { giftFaq: SPONSORED })} />);
 		expect(areas(feature).slice(-4)).toEqual(['faq', 'gift-faq', 'about', 'share']);
-		const folds = [...feature.querySelectorAll('[data-area="gift-faq"] details')];
-		expect(folds.map((fold) => fold.getAttribute('name'))).toEqual(
-			QUESTIONS.map(() => 'page-gift-faq')
-		);
-		expect(feature.querySelector('[data-area="faq"] details')?.getAttribute('name')).toBe(
-			'page-faq'
-		);
+		expect(feature.querySelector('[data-area="gift-faq"] details')).toBeNull();
+		expect(feature.querySelectorAll('[data-area="gift-faq"] .page-faq-answer')).toHaveLength(4);
+		expect(feature.querySelector('[data-area="faq"] details')).not.toBeNull();
 	});
 
 	it('stands after the box on the card and ahead of About us on the Donation page', () => {

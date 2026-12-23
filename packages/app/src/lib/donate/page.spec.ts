@@ -528,6 +528,7 @@ describe('every colour lands on the radix step for its job', () => {
 				".page-tiers[data-shape='list'] .page-tier-amount | color": 'brand-11',
 				".page-tiers[data-shape='list'] .page-tier-buys | color": 'slate-11',
 				'.page-faq-mark | color': 'slate-11',
+				'.page-gift-agreement | color': 'slate-11',
 				'.page-faq[data-folded] .page-faq-answer | color': 'slate-11',
 				'.page-faq:not([data-folded]) .page-faq-answer | color': 'slate-11',
 				'.page-about-beneath | color': 'slate-11',

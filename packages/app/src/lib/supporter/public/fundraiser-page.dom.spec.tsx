@@ -502,7 +502,7 @@ describe('a live fundraiser with its gift form', () => {
 
 describe('How your gift works on a live fundraiser', () => {
 	// the questions a page answers where its form has a fiscal sponsor, read off the config the box's
-	// form takes the gift against (`giftFaq` in packages/form/src/terms.ts).
+	// form takes the gift against (`giftFaq` in $lib/donate/gift-terms.ts).
 	const SPONSOR = {
 		legalName: 'Better Giving, Inc.',
 		ein: '87-3758939',

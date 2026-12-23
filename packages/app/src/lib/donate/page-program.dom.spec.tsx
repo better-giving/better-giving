@@ -262,7 +262,7 @@ describe('the Donation page drawing no chooser', () => {
 
 describe('How your gift works on a page with its card', () => {
 	// the questions a page answers where its form has a fiscal sponsor, read off the served config the
-	// card takes the gift against (`giftFaq` in packages/form/src/terms.ts).
+	// card takes the gift against (`giftFaq` in ./gift-terms.ts).
 	const SPONSORED: FormConfig = {
 		...NO_PROGRAM,
 		sponsor: {

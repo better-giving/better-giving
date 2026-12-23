@@ -3,7 +3,7 @@ import registryBadge from '@better-giving/operator/registry/styles/badge-css.css
 import registryNoticeCard from '@better-giving/operator/registry/styles/notice-card-css.css?url';
 import registryProgress from '@better-giving/operator/registry/styles/progress-css.css?url';
 import { formatOffer } from '@better-giving/form/money';
-import { type GiftFaq, giftFaq } from '@better-giving/form/terms';
+import { type GiftFaq, giftFaq } from '../../donate/gift-terms';
 import type { FormConfig } from '@better-giving/form/v1';
 import { type ReactNode, useId } from 'react';
 import { DonateForm } from '../../donate/donate-form';
@@ -104,7 +104,7 @@ export type FundraiserPageViewProps = FundraiserPageProps & {
 	readonly donationBox: ReactNode;
 	/**
 	 * the "How your gift works" questions where the box's form has a fiscal sponsor (`giftFaq` in
-	 * packages/form/src/terms.ts); null or absent where it has none, and nothing is drawn for them.
+	 * $lib/donate/gift-terms.ts); null or absent where it has none, and nothing is drawn for them.
 	 */
 	readonly giftFaq?: GiftFaq | null | undefined;
 	/**
@@ -205,7 +205,7 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 						)}
 						{props.giftFaq === null || props.giftFaq === undefined ? null : (
 							<section data-area="gift-faq">
-								<HowYourGiftWorks faq={props.giftFaq} folded={false} />
+								<HowYourGiftWorks faq={props.giftFaq} />
 							</section>
 						)}
 					</div>

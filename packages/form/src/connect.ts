@@ -96,7 +96,7 @@ import {
 } from './v1';
 import type { PledgeRow } from './pledge';
 import type { PaymentReading } from './ports';
-import { programLabel, sponsorShortName } from './terms';
+import { sponsorShortName } from './terms';
 import {
 	continueLabel,
 	methodRows,
@@ -812,7 +812,7 @@ function stockSummaryOf(config: FormConfig, fv: FormValue): readonly PledgeRow[]
 		program.mode === 'pinned'
 			? program.name
 			: (program.options.find((option) => option.id === fv.programId)?.name ?? NO_PROGRAM_LABEL);
-	return [gift, { label: programLabel(config), value: name }];
+	return [gift, { label: 'Program', value: name }];
 }
 
 /** the coin review projection, where the gift is in crypto. */

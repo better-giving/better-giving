@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { giftFaq } from './terms';
+import { giftAgreement, giftFaq } from './gift-terms';
 
-// "How your gift works", the questions a page holding a sponsored form answers. the words are
-// written out here rather than taken from ./terms.ts, so a change to the sponsor's wording is a
-// change this file has to see. the page drawing them is the app's
-// (packages/app/src/lib/donate/sections/gift-faq.tsx).
+// the words are written out here rather than taken from ./gift-terms.ts, so a change to the
+// sponsor's wording is a change this file has to see.
 
 const UNSPONSORED = {
 	orgLegalName: 'Northside Neighbors',
@@ -21,6 +19,18 @@ const SPONSORED = {
 		privacyUrl: 'https://sponsor.example/privacy-policy/'
 	}
 } as const;
+
+describe('the agreement under a sponsored form', () => {
+	it('names the sponsor as who the donation is made to, and links its two documents', () => {
+		expect(giftAgreement(SPONSORED.sponsor)).toEqual([
+			'By donating here, you make your donation to Better Giving and agree to its ',
+			{ text: 'Terms of Service', href: 'https://sponsor.example/terms-of-use/' },
+			' and ',
+			{ text: 'Privacy Policy', href: 'https://sponsor.example/privacy-policy/' },
+			'.'
+		]);
+	});
+});
 
 describe('how a sponsored gift works', () => {
 	it('is asked nothing of a form with no sponsor', () => {

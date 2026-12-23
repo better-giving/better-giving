@@ -321,8 +321,8 @@ function coins(value: unknown): readonly PayableCoin[] {
  * the two are compared by their digits, so `12-3456789` and `123456789` are one number written two
  * ways and not a disagreement, and the sponsor is stated with the config's `ein` as it arrived,
  * which keeps `FormConfig.sponsor.ein` equal to `FormConfig.ein` as ./v1.ts says. a sponsor whose
- * `termsUrl` or `privacyUrl` is not an `https:` address is refused too, because the card states the
- * donor's agreement to both before the gift, and a document the donor agrees to is linked only over
+ * `termsUrl` or `privacyUrl` is not an `https:` address is refused too, because the page around the
+ * form states the donor's agreement to both, and a document the donor agrees to is linked only over
  * `https:`. an absent sponsor is the ordinary form.
  *
  * the contribution is the opposite judgement, dropped rather than refused: a form read without it

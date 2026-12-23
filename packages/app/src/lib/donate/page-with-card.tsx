@@ -1,4 +1,4 @@
-import { giftFaq } from '@better-giving/form/terms';
+import { giftFaq } from './gift-terms';
 import type { FormConfig } from '@better-giving/form/v1';
 import { useState } from 'react';
 import type { GiftFormReserve } from '../server/pages/reserve';
@@ -19,8 +19,8 @@ import { PageView, type PageViewProps } from './page-view';
 // chooser is locked, so the page never shows a cause the gift was not asked for with.
 //
 // the page's "How your gift works" questions are read off the same config: drawn where it names a
-// fiscal sponsor, and not drawn where it names none (`giftFaq` in packages/form/src/terms.ts, beside
-// the form's own notice at the press).
+// fiscal sponsor, and not drawn where it names none (`giftFaq` in ./gift-terms.ts).
+// the agreement under the form is ./donate-form.tsx's.
 
 /**
  * what the loader reads for the pair (`PageViewData` in $lib/server/pages/view.ts). `donorMessages`

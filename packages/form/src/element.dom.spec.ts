@@ -604,58 +604,6 @@ const TERMS_SPONSOR = {
 } as const;
 
 /**
- * the note a sponsored gift is made under, read the way a donor meets it: its words,
- * and each link's words and where it goes. the sentence is written out here rather than taken from
- * ./terms.ts, so a change to the sponsor's legal wording is a change this file has to see.
- */
-function readTerms(note: Element | null) {
-	return {
-		text: note?.textContent ?? null,
-		links: [...(note?.querySelectorAll('a') ?? [])].map((link) => ({
-			words: link.textContent,
-			href: link.getAttribute('href'),
-			target: link.getAttribute('target'),
-			rel: link.getAttribute('rel'),
-			label: link.getAttribute('aria-label')
-		}))
-	};
-}
-
-/** the next sibling of `node` that is drawn. */
-function drawnAfter(node: Element | null): Element | null {
-	let next = node?.nextElementSibling ?? null;
-	while (next?.hasAttribute('hidden')) next = next.nextElementSibling;
-	return next;
-}
-
-/** what `readTerms` reads on a gift to `org` made through `TERMS_SPONSOR`. */
-function termsFor(org: string) {
-	return {
-		text:
-			'Your donation is made to Better Giving, a US 501(c)(3) charity, as a ' +
-			`recommendation for ${org}; Better Giving makes the final decision and may grant it to another ` +
-			'eligible charity. By making a donation to Better Giving, you agree to our Terms of Service ' +
-			'and Privacy Policy.',
-		links: [
-			{
-				words: 'Terms of Service',
-				href: TERMS_SPONSOR.termsUrl,
-				target: '_blank',
-				rel: 'noopener noreferrer',
-				label: 'Terms of Service, opens in a new tab'
-			},
-			{
-				words: 'Privacy Policy',
-				href: TERMS_SPONSOR.privacyUrl,
-				target: '_blank',
-				rel: 'noopener noreferrer',
-				label: 'Privacy Policy, opens in a new tab'
-			}
-		]
-	};
-}
-
-/**
  * the press that spends the money, on a named rail.
  *
  * the fee is declined on the way past so the figure the donor was shown is the bare amount on every
@@ -2926,23 +2874,6 @@ describe('the cause a gift is credited to', () => {
 		expect(card.text('.row.program .program-name')).toBe('Clean water');
 	});
 
-	// on a sponsored form a program is the donor's recommendation, as the sponsor's terms say.
-	it('calls the program a recommendation on a sponsored form, on the picker and the review step', async () => {
-		const picking = await mount({ config: { ...CONFIG, program: CHOICE, sponsor: TERMS_SPONSOR } });
-		expect(picking.text('.field-row.program label')).toBe('Recommended program');
-
-		const card = await mount({ config: { ...CONFIG, program: PINNED, sponsor: TERMS_SPONSOR } });
-		press(card.all('[part~="frequency-option"] input')[0] as HTMLElement);
-		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
-		proceed(card);
-		type(card.find('#email'), 'donor@example.org');
-		type(card.find('#first-name'), 'Ada');
-		type(card.find('#last-name'), 'Lovelace');
-		proceed(card);
-
-		expect(card.text('.row.program .row-label')).toBe('Recommended program');
-	});
-
 	it('names the cause the donor chose on the review step', async () => {
 		const card = await reviewing(CHOICE, 'Schools');
 
@@ -4690,16 +4621,12 @@ describe('the payment box and the press on the review step', () => {
 });
 
 describe('the refusal a retried gift carries back to the payment box', () => {
-	it.each([
-		['the organisation’s own form', undefined],
-		['a sponsored form', TERMS_SPONSOR]
-	])('leaves the reason the rail gave on the box the retry lands at: %s', async (_, sponsor) => {
+	it('leaves the reason the rail gave on the box the retry lands at', async () => {
 		// the defect this pins: the decline is on the takeover, `RETRY` routes back to the review
 		// step, and the entry there clears the failure (`beginAttempt` in ./checkout.machine.ts) —
 		// so the donor arrives at the payment box with nothing on the card saying the card was
 		// refused. from where they are sitting the press did nothing.
 		const card = await atSubmitted({
-			...(sponsor && { config: { ...CONFIG, sponsor } }),
 			ports: {
 				confirm: async () => ({ kind: 'declined' as const, message: 'Your card was declined.' })
 			}
@@ -4711,11 +4638,6 @@ describe('the refusal a retried gift carries back to the payment box', () => {
 		expect(card.find('#payment-problem').hidden).toBe(false);
 		expect(card.text('#payment-problem')).toBe('Your card was declined.');
 		expect(card.find('[part~="payment"]').getAttribute('aria-describedby')).toBe('payment-problem');
-		// straight after the box's group: the rule in ./styles/layout.css that seats a refusal under
-		// its box reaches the next sibling only.
-		expect(card.find('#payment-problem').previousElementSibling).toBe(
-			card.find('[part~="payment"]').closest('.group')
-		);
 	});
 
 	// the node is written only on the step it belongs to, rather than written everywhere and kept
@@ -6649,19 +6571,6 @@ describe('where a payment provider paints', () => {
 			return card.find('.step-give .attention + [part~="action"]');
 		}
 
-		it('makes the offer under the sponsor’s terms, which stay where they were', async () => {
-			const card = await atMonthlyReview(
-				{ paymentMethods: ['card', 'daf'] },
-				{ config: { ...CONFIG, paymentMethods: ['card', 'daf'], sponsor: TERMS_SPONSOR } }
-			);
-			const note = card.find('.ds-block-note');
-			note.querySelector('a')?.focus();
-			card.repeatingUnavailable();
-
-			expect(drawnAfter(note)).toBe(makeOneTime(card).closest('.group'));
-			expect(card.shadow.activeElement).toBe(note.querySelector('a'));
-		});
-
 		it('offers the gift as one-time in place of an empty payment box, and makes it so', async () => {
 			const cadences: (Frequency | undefined)[] = [];
 			const offers: boolean[] = [];
@@ -7699,39 +7608,6 @@ describe('what the donor gives, on the first step', () => {
 		expect(card.shadow.activeElement).toBe(card.find('.step [part~="heading"]'));
 		expect(pill(card).getAttribute('aria-label')).toBe('Crypto: BTC');
 		expect(quantity(card).value).toBe('0.005');
-	});
-
-	it('states the sponsor’s terms, both linked, on the stock review step', async () => {
-		const card = await giveStock({ config: { ...WITH_EVERYTHING, sponsor: TERMS_SPONSOR } });
-		type(quantity(card), '50');
-		await throughDetails(card);
-
-		expect(card.find('.step-give').hidden).toBe(false);
-		expect(card.find('[part~="submit"]').textContent).toBe('Continue');
-		expect(readTerms(card.find('.step-give .ds-block-note'))).toEqual(
-			termsFor(CONFIG.orgLegalName)
-		);
-	});
-
-	it('calls the program a recommendation in the stock review list on a sponsored form', async () => {
-		const card = await giveStock({
-			config: {
-				...WITH_EVERYTHING,
-				sponsor: TERMS_SPONSOR,
-				program: { mode: 'pinned', name: 'Clean water' }
-			}
-		});
-		type(quantity(card), '50');
-		await throughDetails(card);
-
-		expect(
-			card
-				.all('.step-give .pledge-summary .pledge-row')
-				.map((row) => [row.querySelector('dt')?.textContent, row.querySelector('dd')?.textContent])
-		).toEqual([
-			['Gift', '50 shares of AAPL'],
-			['Recommended program', 'Clean water']
-		]);
 	});
 
 	it('goes from a stock picked on step 1 through the details and its review to the stock pending screen', async () => {
@@ -9313,22 +9189,6 @@ describe('a crypto gift', () => {
 		expect(card.find('.deposit').hidden).toBe(true);
 		// nothing on this screen goes back: the gift may already be on its way.
 		expect(card.find('.takeover .step-dots').hidden).toBe(true);
-	});
-
-	it('states the sponsor’s terms over the press that asks for the address, and not again with it', async () => {
-		const config: FormConfig = { ...CRYPTO, sponsor: TERMS_SPONSOR };
-		const card = await onCoin('USDT', { config, ports: { quote: async () => USDT } });
-		await throughDetails(card);
-		expect(card.find('.step-give').hidden).toBe(false);
-		expect(readTerms(card.find('.step-give .ds-block-note'))).toEqual(
-			termsFor(CONFIG.orgLegalName)
-		);
-
-		action(card).click();
-		await settle();
-
-		expect(heading(card)).toBe('Send your gift');
-		expect(card.all('.takeover .ds-block-note')).toEqual([]);
 	});
 
 	it('names the sponsor where the coins go and who has them once they arrive', async () => {
@@ -11508,14 +11368,11 @@ describe('a stock or IRA (QCD) pledge', () => {
 	});
 });
 
-// the sentence naming the sponsor as the donee and the agreement to its terms, over the press that
-// makes the gift, and on no other screen.
-describe('the sponsor’s donor terms', () => {
-	const SPONSORED: FormConfig = { ...EVERY_RAIL, sponsor: TERMS_SPONSOR };
-
-	// the rails that reach the review step with no stock or coin to pick; stock and crypto have cases
-	// of their own above. the press is Donate, Continue, a wallet's own button or the fund's own
-	// button, and the terms stand on that step with it.
+// a hosted form and a self-hosted one draw the same card. the sponsor's terms are the page's around
+// the form (packages/app/src/lib/donate/gift-terms.ts), so the card states none of them; it only
+// names the sponsor in the sentences that already say who is paid.
+describe('a form with a sponsor', () => {
+	// the rails that reach the review step with no stock or coin to pick.
 	const REVIEW_RAILS = [
 		['card', {}],
 		['ach', {}],
@@ -11538,55 +11395,25 @@ describe('the sponsor’s donor terms', () => {
 		]
 	] as const;
 
-	it.each(REVIEW_RAILS)(
-		'states them, both linked, right over the press on the %s review step',
-		async (method, options) => {
-			const card = await atReview({ config: SPONSORED, method, ...options });
+	it.each(REVIEW_RAILS)('reads as one with none on the %s review step', async (method, options) => {
+		const review = async (config: FormConfig) => {
+			const card = await atReview({
+				config: { ...config, program: { mode: 'pinned', name: 'Clean water' } },
+				method,
+				...options
+			});
+			const step = card.find('.step-give');
+			expect(step.hidden).toBe(false);
+			return { words: step.textContent, links: step.querySelectorAll('a').length };
+		};
 
-			const notes = card.all('.ds-block-note');
-			expect(notes).toHaveLength(1);
-			expect(notes[0]?.closest('[hidden]')).toBeNull();
-			// the box holds the press where Donate is not drawn: a wallet's button, or the fund's.
-			const donate = card.find('.step-give > [part~="submit"]');
-			const box = card.find('.step-give [part~="payment"]');
-			const press = donate.hidden ? box.closest('.step-give > *') : donate;
-			expect(press?.closest('[hidden]')).toBeNull();
-			expect(drawnAfter(notes[0] ?? null)).toBe(press);
-			expect(readTerms(notes[0] ?? null)).toEqual(termsFor(CONFIG.orgLegalName));
-		}
-	);
-
-	it('moves them back over Donate when the donor changes from a wallet to a card', async () => {
-		const card = await atReview({
-			config: SPONSORED,
-			method: 'apple_pay',
-			wallets: ['apple_pay']
-		});
-		dot(card, 1).click();
-		await settle();
-		await pickRail(card, 'card');
-		proceed(card);
-		proceed(card);
-
-		const donate = card.find('.step-give > [part~="submit"]');
-		expect(donate.closest('[hidden]')).toBeNull();
-		expect(card.all('.ds-block-note')).toHaveLength(1);
-		expect(drawnAfter(card.find('.ds-block-note'))).toBe(donate);
+		expect(await review({ ...EVERY_RAIL, sponsor: TERMS_SPONSOR })).toEqual(
+			await review(EVERY_RAIL)
+		);
 	});
 
-	// a form with no sponsor is the organisation's own, so no donee is named and no one's terms are
-	// linked.
-	it.each(REVIEW_RAILS)(
-		'states none of them on the %s review step of a form with no sponsor',
-		async (method, options) => {
-			const card = await atReview({ config: EVERY_RAIL, method, ...options });
-
-			expect(card.all('.ds-block-note')).toEqual([]);
-		}
-	);
-
 	// the sponsor is who is paid and who holds the gift, so the sentences saying so name it, and
-	// none says the organisation already has the gift the terms leave the sponsor to grant.
+	// none says the organisation already has the gift the sponsor has still to grant.
 	describe('who the card says receives the gift', () => {
 		const sponsored: FormConfig = { ...CONFIG, sponsor: TERMS_SPONSOR };
 

@@ -188,7 +188,7 @@ describe('the plain donation page', () => {
 
 describe('How your gift works on the plain donation page', () => {
 	// the questions a page answers where its form has a fiscal sponsor, read off the config the form
-	// takes the gift against (`giftFaq` in packages/form/src/terms.ts).
+	// takes the gift against (`giftFaq` in ./gift-terms.ts).
 	const SPONSORED: FormConfig = {
 		...CONFIG,
 		sponsor: {

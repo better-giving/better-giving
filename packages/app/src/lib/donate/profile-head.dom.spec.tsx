@@ -1,4 +1,4 @@
-import { giftFaq } from '@better-giving/form/terms';
+import { giftFaq } from './gift-terms';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -549,7 +549,7 @@ describe('the preview’s stillness', () => {
 
 describe('How your gift works under the profile head', () => {
 	// the questions a page answers where its form has a fiscal sponsor, as the form's own module
-	// words them (`giftFaq` in packages/form/src/terms.ts). ./page-view.dom.spec.tsx holds their
+	// words them (`giftFaq` in ./gift-terms.ts). ./page-view.dom.spec.tsx holds their
 	// answers and the campaign's layouts.
 	const SPONSORED = giftFaq({
 		orgLegalName: 'Harbor Light',

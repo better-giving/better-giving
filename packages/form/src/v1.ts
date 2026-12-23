@@ -131,11 +131,10 @@ export const NO_PROGRAM_LABEL = 'Where it’s needed most';
  * `FormConfig.orgLegalName` stays the organisation the gift supports.
  *
  * `termsUrl` and `privacyUrl` are the sponsor's donor terms and privacy policy, as absolute
- * `https:` addresses. the gift is made under those terms, so the card states the donor's agreement
- * to both, linked, right over the press on every rail's review step (./terms.ts). ./config.ts
- * refuses a sponsor missing either or giving one that is not `https:`, as it refuses one missing its
- * name. the pages packages/app draws around the form also state the sponsor's name, its `ein` and a
- * link to its terms, in their "How your gift works" questions (`giftFaq` in ./terms.ts).
+ * `https:` addresses. the gift is made under those terms, and the pages packages/app draws around
+ * the form state the donor's agreement to both, under the form and in their "How your gift works"
+ * questions (packages/app/src/lib/donate/gift-terms.ts). the card draws neither. ./config.ts refuses
+ * a sponsor missing either or giving one that is not `https:`, as it refuses one missing its name.
  */
 export type Sponsor = {
 	readonly legalName: string;
@@ -423,7 +422,7 @@ export type PayableCoin = {
  * rather than `?`, and `readFormConfig` in ./config.ts refuses a response missing one. the element
  * draws no `deductibilityStatement`, and states an EIN only in the IRA (QCD) transfer details
  * (`Pledge` below); a page around a sponsored form answers with the statement (`giftFaq` in
- * ./terms.ts).
+ * packages/app/src/lib/donate/gift-terms.ts).
  */
 export type FormConfig = {
 	readonly formId: string;

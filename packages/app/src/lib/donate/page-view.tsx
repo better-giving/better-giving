@@ -1,4 +1,4 @@
-import type { GiftFaq } from '@better-giving/form/terms';
+import type { GiftFaq } from './gift-terms';
 import { type ReactNode, useEffect, useId } from 'react';
 import type { ProgramMode } from '../forms/program-modes';
 import type { Page } from '../page/catalog';
@@ -127,7 +127,7 @@ export type PageViewProps = {
 	readonly donationBox: (options: { readonly hideProgramSelect: boolean }) => ReactNode;
 	/**
 	 * the "How your gift works" questions where the box's form has a fiscal sponsor (`giftFaq` in
-	 * packages/form/src/terms.ts); null or absent where it has none, and nothing is drawn for them.
+	 * ./gift-terms.ts); null or absent where it has none, and nothing is drawn for them.
 	 */
 	readonly giftFaq?: GiftFaq | null | undefined;
 	/** a pick on the program chooser: a program's id, or null for where it's needed most. */
@@ -166,7 +166,7 @@ const area = (name: string) => ({ 'data-area': name });
 function GiftFaqArea({ faq }: { readonly faq: GiftFaq | null | undefined }) {
 	return faq === null || faq === undefined ? null : (
 		<section className="page-in page-gift-area" {...area('gift-faq')}>
-			<HowYourGiftWorks faq={faq} folded={false} />
+			<HowYourGiftWorks faq={faq} />
 		</section>
 	);
 }
@@ -321,11 +321,11 @@ function CampaignLayout(props: PageViewProps & { readonly shape: CampaignShape }
 				<Faq heading="Questions" items={faq} domId="page" folded={folded} />
 			</section>
 		);
-	// "How your gift works" straight after the page's own questions, folded as they are.
-	const giftFaqSection = (folded: boolean) =>
+	// "How your gift works" straight after the page's own questions.
+	const giftFaqSection =
 		props.giftFaq === null || props.giftFaq === undefined ? null : (
 			<section className="page-section" {...area('gift-faq')}>
-				<HowYourGiftWorks faq={props.giftFaq} folded={folded} />
+				<HowYourGiftWorks faq={props.giftFaq} />
 			</section>
 		);
 
@@ -358,7 +358,7 @@ function CampaignLayout(props: PageViewProps & { readonly shape: CampaignShape }
 					{storySection}
 					{photosSection('column')}
 					{faqSection(false)}
-					{giftFaqSection(false)}
+					{giftFaqSection}
 				</div>
 			);
 		case 'feature':
@@ -381,7 +381,7 @@ function CampaignLayout(props: PageViewProps & { readonly shape: CampaignShape }
 						{tiersSection('cards')}
 						{photosSection('strip')}
 						{faqSection(true)}
-						{giftFaqSection(true)}
+						{giftFaqSection}
 					</div>
 					{shape.aboutUs ? (
 						<section className="page-about-area" data-area="about">

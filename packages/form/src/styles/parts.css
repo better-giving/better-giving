@@ -1380,14 +1380,12 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * `.figure` is deliberately not reused for it: that class is what the money is in, and this is a
  * name.
  *
- * the label column takes its words' width up to half the row (`programLabel` in ../terms.ts), so in
- * a narrow row "Recommended program" wraps between its words rather than squeezing the cause;
- * `overflow-wrap: normal` on `.row.program .row-label` keeps a word from breaking inside. the cause
- * takes `minmax(0, 1fr)`, and `anywhere` keeps a single unbroken cause name from overflowing that
- * track and taking the receipt with it.
+ * the label column stays `auto` (with `overflow-wrap: normal` on `.row.program .row-label` so
+ * `Program` stays on one line) while the cause takes `minmax(0, 1fr)`; `anywhere` keeps a single
+ * unbroken cause name from overflowing that track and taking the receipt with it.
  */
 .row.program {
-	grid-template-columns: fit-content(50%) minmax(0, 1fr);
+	grid-template-columns: auto minmax(0, 1fr);
 }
 
 .row.program .row-label {
@@ -2169,16 +2167,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 .stopped a:hover {
 	color: var(--_a12);
-}
-
-/*
- * the terms and privacy links in the sponsor's note over the press (`donorTerms` in ../terms.ts):
- * the note's own ink, underlined as every link on the card is, so the agreement reads as the
- * sentence it ends rather than as an accent, and an opened link leaves no visited colour behind.
- */
-.ds-block-note a {
-	color: inherit;
-	border-radius: var(--_r-in);
 }
 
 /*

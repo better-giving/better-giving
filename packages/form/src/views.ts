@@ -19,7 +19,7 @@
 import type { CheckoutApi, EmployerAsk, PropTypes, State } from './connect';
 import type { ContributionRefusal } from './checkout.machine';
 import { asPriced } from './currency';
-import { doneeName, donorTerms, programLabel, sponsorShortName } from './terms';
+import { doneeName, sponsorShortName } from './terms';
 import { createSelect } from './select';
 import { glyph } from './glyph';
 import { createEmployerAsk, type EmployerAskScreen } from './employer-ask';
@@ -2291,7 +2291,7 @@ export function createCard(
 	/** whether the org left the cause to the donor, which is the one shape that draws a control. */
 	const choosesProgram = config.program?.mode === 'choice';
 
-	const programSelect = createSelect(doc, 'program', programLabel(config));
+	const programSelect = createSelect(doc, 'program', 'Program');
 	const programField = make(doc, 'div', { class: 'field-row program inset-label' }, [
 		programSelect.label,
 		programSelect.trigger,
@@ -2966,7 +2966,7 @@ export function createCard(
 		config.program?.mode === 'pinned' ? config.program.name : NO_PROGRAM_LABEL
 	]);
 	const programLine = make(doc, 'div', { class: 'row program' }, [
-		make(doc, 'span', { class: 'row-label' }, [programLabel(config)]),
+		make(doc, 'span', { class: 'row-label' }, ['Program']),
 		programName
 	]);
 
@@ -3312,44 +3312,14 @@ export function createCard(
 	// and because what it holds is the thing that press is waiting on.
 	const heldChallenge = make(doc, 'div', { class: 'challenge' });
 
-	// the sponsor as the donee and the donor's agreement to its terms (`donorTerms` in ./terms.ts),
-	// right over the press that makes the gift: `updateOneTimeOffer` stands it over the payment box
-	// on the rails pressed there. none on a form with no sponsor. the links open a tab of their own:
-	// the card holds a gift in progress, and reading the terms must not cost the donor what they have
-	// filled in.
-	const termsNote = config.sponsor === undefined ? undefined : sponsorTerms(config.sponsor);
-	function sponsorTerms(sponsor: NonNullable<FormConfig['sponsor']>): HTMLElement {
-		const terms = donorTerms(sponsorShort, config.orgLegalName);
-		const link = (href: string, words: string) =>
-			make(
-				doc,
-				'a',
-				{
-					href,
-					target: '_blank',
-					rel: 'noopener noreferrer',
-					'aria-label': `${words}, opens in a new tab`
-				},
-				[words]
-			);
-		return make(doc, 'p', { class: 'ds-block-note' }, [
-			terms.lead,
-			link(sponsor.termsUrl, terms.terms),
-			terms.join,
-			link(sponsor.privacyUrl, terms.privacy),
-			terms.end
-		]);
-	}
-
 	const giveHead = stepHead();
 	const giveStep = make(doc, 'section', { class: 'step step-give', hidden: true }, [
 		giveHead.head,
 		stockSummary.node,
 		summary,
 		paymentGroup,
-		paymentMessage,
-		...(termsNote === undefined ? [] : [termsNote]),
 		oneTimeGroup,
+		paymentMessage,
 		submitButton,
 		heldChallenge
 	]);
@@ -4439,8 +4409,7 @@ export function createCard(
 	 * the offer of a one-time gift, standing in place of the payment box and the Donate button while
 	 * the flow makes it (`oneTimeInstead` in ./connect.ts), and its words where it has just appeared.
 	 * the box and Donate also stand down for the rails that draw nothing in the box or press there
-	 * (`NOTHING_IN_BOX`, `PRESSED_IN_BOX`). the sponsor's terms stand over the offer or the button, and
-	 * over the payment box on the rails pressed there.
+	 * (`NOTHING_IN_BOX`, `PRESSED_IN_BOX`).
 	 *
 	 * appearing is said on the region: it arrives whenever the processors fail, which is as likely to
 	 * be while the donor is reading the step as on the way into it, and nothing moves the caret to it.
@@ -4458,13 +4427,7 @@ export function createCard(
 				coinReviewOf(state) !== undefined ||
 				(rail !== undefined && NOTHING_IN_BOX.includes(rail))
 		);
-		const pressedInBox = rail !== undefined && PRESSED_IN_BOX.includes(rail);
-		setHidden(submitButton, offered || pressedInBox);
-		// only the note moves: a payment frame that is moved loads again.
-		const press = pressedInBox ? paymentGroup : oneTimeGroup;
-		if (termsNote !== undefined && termsNote.nextElementSibling !== press) {
-			giveStep.insertBefore(termsNote, press);
-		}
+		setHidden(submitButton, offered || (rail !== undefined && PRESSED_IN_BOX.includes(rail)));
 		const arrived = offered && !offerDrawn;
 		offerDrawn = offered;
 		return arrived ? words : '';

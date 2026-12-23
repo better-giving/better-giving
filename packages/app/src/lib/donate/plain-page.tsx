@@ -13,7 +13,7 @@ import hostedFaces from '@better-giving/operator/styles/fonts.css?url';
 import titleBold from '@better-giving/operator/styles/fonts/RedHatDisplay-Bold.woff2?url';
 import titleSemiBold from '@better-giving/operator/styles/fonts/RedHatDisplay-SemiBold.woff2?url';
 import { part } from '@better-giving/form/parts';
-import { giftFaq } from '@better-giving/form/terms';
+import { giftFaq } from './gift-terms';
 import type { FormConfig } from '@better-giving/form/v1';
 import type { ReactNode } from 'react';
 import type { GiftFormReserve } from '../server/pages/reserve';
@@ -183,7 +183,7 @@ export function PlainDonationPage({
 			<DonateForm config={config} reserve={reserve} preview={preview} />
 			{faq === null ? null : (
 				<section className="page-gift-area" data-area="gift-faq">
-					<HowYourGiftWorks faq={faq} folded={false} />
+					<HowYourGiftWorks faq={faq} />
 				</section>
 			)}
 		</PlainPage>

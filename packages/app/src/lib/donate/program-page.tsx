@@ -1,6 +1,6 @@
 import registryAvatar from '@better-giving/operator/registry/styles/avatar-css.css?url';
 import registryPageState from '@better-giving/operator/registry/styles/page-state-css.css?url';
-import { giftFaq } from '@better-giving/form/terms';
+import { giftFaq } from './gift-terms';
 import type { FormConfig } from '@better-giving/form/v1';
 import type { GiftFormReserve } from '../server/pages/reserve';
 import { type ReactNode, useId } from 'react';
@@ -136,7 +136,7 @@ export function ProgramPage({
 					</div>
 					{faq === null ? null : (
 						<section className="page-in page-gift-area" data-area="gift-faq">
-							<HowYourGiftWorks faq={faq} folded={false} />
+							<HowYourGiftWorks faq={faq} />
 						</section>
 					)}
 				</main>
