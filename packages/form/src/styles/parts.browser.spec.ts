@@ -2413,10 +2413,12 @@ describe('the address screen', () => {
 	function drawn({
 		width = '375px',
 		address = LONG,
+		memo = '3198472051',
 		seed
 	}: {
 		width?: string;
 		address?: string;
+		memo?: string | null;
 		seed?: string;
 	} = {}): HTMLElement {
 		const mount = document.createElement('div');
@@ -2454,7 +2456,7 @@ describe('the address screen', () => {
 				andMemo: ' and include memo '
 			},
 			address,
-			memo: '3198472051',
+			memo,
 			qr: ['1110111', '1010101', '1110111', '0001000', '1110111', '1010101', '1110111'],
 			expiry: {
 				left: 6 * 24 * 60 * 60 * 1000,
@@ -2724,8 +2726,9 @@ describe('the address screen', () => {
 	});
 
 	it('keeps the address’s ground whole over the QR’s pulled up under it', () => {
-		const root = drawn({ width: '375px' });
-		const run = root.querySelector('.instruction .run') as HTMLElement;
+		// no memo, so the address is the line the code stands under.
+		const root = drawn({ memo: null });
+		const run = runs(root).address;
 		const qr = root.querySelector('.qr') as HTMLElement;
 		run.scrollIntoView({ block: 'center' });
 		const ground = run.getBoundingClientRect();
