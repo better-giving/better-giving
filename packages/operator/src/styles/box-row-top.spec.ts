@@ -12,7 +12,7 @@ const css = sheet('adm.css');
 describe("a field's box row", () => {
 	it('places every box at the top of the row rather than stretching it to the row', () => {
 		const boxRow = rulesIn(css).filter(({ selector }) =>
-			selector.startsWith('.adm-field > :is(.adm-input, .adm-field__box,')
+			/^\.adm-field\s*> :is\(\s*\.adm-input, \.adm-field__box,/.test(selector)
 		);
 		expect(boxRow).toHaveLength(1);
 		expect(boxRow[0]?.stated.get('grid-row')).toBe('3');

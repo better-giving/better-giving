@@ -40,7 +40,7 @@ function get(cookie: string): Promise<Response> {
 }
 
 describe('/admin/settings', () => {
-	it('sends the deployer on to Organisation details', async () => {
+	it('sends the deployer on to Organization', async () => {
 		const response = await get(await signInAsDeployer(db, DEPLOYMENT));
 
 		expect(response.status).toBe(302);

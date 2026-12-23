@@ -55,7 +55,9 @@ export function QrCode({ name, address, fileId, logo }: QrCodeProps) {
 
 	return (
 		<Section card labelledBy={`${id}-title`}>
-			<h2 id={`${id}-title`}>QR code</h2>
+			<h2 className="adm-cardtitle" id={`${id}-title`}>
+				QR code
+			</h2>
 			<div className="adm-stack">
 				<div className="adm-qr__code">
 					<div className="adm-qr__plate">

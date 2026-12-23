@@ -10,17 +10,18 @@ import { ruleOf, rulesIn, sheet } from './sheet-rule.testing';
 // step on a step-1 plane — a grey notch no other gate sees, because the pool lays nothing out
 // (../../vitest.config.ts).
 //
-// a plane is also a card on the page's wash, and what makes it one is radix's subtle border, step 6,
-// round a step-1 face, and no shadow (./tokens.css at `surfaces and ink`). a plane nested in another
-// is drawn the same way.
+// a plane is also a box on the page, and what makes it one is radix's subtle border, step 6, round a
+// flat face, and no shadow (./tokens.css at `surfaces and ink`). a card's face is the registry's card
+// fill, step 2, and a panel's step 1. a plane nested in another is drawn the same way.
 //
-// what counts as a plane is derived rather than listed: every rule that paints the plane's fill. the
+// what counts as a plane is derived rather than listed: every rule that paints either fill. the
 // few that paint it and are not a ground a field stands on are named below with why, so a new rule
 // painting the fill fails here until it either states the ground or says why it holds no field.
 
 const css = sheet('adm.css');
 
 const PLANE_FILL = 'var(--admin-surface)';
+const CARD_FILL = 'var(--admin-card)';
 
 /** rules painting the plane's fill that no date field ever stands on, and why. */
 const NOT_A_GROUND = new Map([
@@ -32,7 +33,9 @@ const NOT_A_GROUND = new Map([
 	]
 ]);
 
-const painting = rulesIn(css).filter(({ stated }) => stated.get('background') === PLANE_FILL);
+const painting = rulesIn(css).filter(({ stated }) =>
+	[PLANE_FILL, CARD_FILL].includes(stated.get('background') ?? '')
+);
 
 const PLANE_EDGE = 'var(--admin-rule)';
 const tokens = sheet('tokens.css');
@@ -55,7 +58,7 @@ describe('every plane states the ground a floated date label knocks out in', () 
 		painting.filter(({ selector }) => !NOT_A_GROUND.has(selector)).map(({ selector }) => selector)
 	)('%s states its own fill as the ground', (selector) => {
 		const rule = painting.find((one) => one.selector === selector);
-		expect(rule?.stated.get('--_ground')).toBe(PLANE_FILL);
+		expect(rule?.stated.get('--_ground')).toBe(rule?.stated.get('background'));
 	});
 
 	it('names only rules that still paint the fill and state no ground', () => {
@@ -67,7 +70,7 @@ describe('every plane states the ground a floated date label knocks out in', () 
 	});
 });
 
-describe('every plane is a step-1 card with a step-6 edge on the page', () => {
+describe('every plane is a flat box with a step-6 edge on the page', () => {
 	const planes = painting.filter(({ selector }) => !NOT_A_GROUND.has(selector));
 
 	it('finds the planes it is meant to be guarding', () => {
@@ -76,7 +79,9 @@ describe('every plane is a step-1 card with a step-6 edge on the page', () => {
 		expect(planes.length).toBeGreaterThanOrEqual(5);
 	});
 
-	it('paints a plane on step 1 and its edge on step 6', () => {
+	it('paints a card and a record on the card fill, and any other plane on step 1', () => {
+		const cards = planes.filter(({ stated }) => stated.get('background') === CARD_FILL);
+		expect(cards.map(({ selector }) => selector).toSorted()).toEqual(['.adm-card', '.adm-record']);
 		expect(token('--admin-surface')).toBe('var(--admin-neutral-1)');
 		expect(token('--admin-rule')).toBe('var(--admin-border-width) solid var(--admin-divider)');
 		expect(token('--admin-divider')).toBe('var(--hairline)'); // the registry's step 6 in light

@@ -8,7 +8,7 @@ import { imageSrc } from '$lib/page/image-src';
 import { database, staff } from '../context';
 import type { Route } from './+types/_app.admin.settings_.logo';
 
-// the organisation's logo, put on by `POST` and taken off by `DELETE`, which the Organisation details
+// the organization's logo, put on by `POST` and taken off by `DELETE`, which the Organization
 // screen (./_app.admin.settings_.organisation.tsx) asks by fetcher. an `action` with no component,
 // out of ./_app.admin.settings.tsx's nesting by the `settings_` in its name, and an address of its
 // own because the photo is the whole body: `readPostedPhoto` ($lib/server/images/intake.ts) reads
@@ -26,10 +26,10 @@ import type { Route } from './+types/_app.admin.settings_.logo';
 // `failed` where the write threw, since a fetcher's thrown error lands on the screen's boundary.
 
 const NOT_HERE =
-	'No logo to change for a member’s session. The organisation’s logo is changed from the ' +
+	'No logo to change for a member’s session. The organization’s logo is changed from the ' +
 	'deployer’s session: sign in with `ADMIN_PASSWORD` at /login.';
 
-const NO_PROFILE = 'Save the organisation details first, then add the logo.';
+const NO_PROFILE = 'Save the Organization section first, then add the logo.';
 const STALE = 'The logo changed while this was sent. Send it again.';
 
 export async function action({ context, request }: Route.ActionArgs) {

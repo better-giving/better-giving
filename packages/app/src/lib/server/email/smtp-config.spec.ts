@@ -388,7 +388,7 @@ describe('parseHeaderValue', () => {
 		const result = parseHeaderValue('subject line', value);
 		if (result.ok) throw new Error('a subject with a line break was accepted');
 		expect(result.detail).toContain('subject line');
-		expect(result.detail).toContain('Organisation details in Settings');
+		expect(result.detail).toContain('Organization in Settings');
 	});
 
 	// it refuses rather than stripping. a stripped subject sends a quietly mangled receipt and

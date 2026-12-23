@@ -167,10 +167,12 @@ const JOBS: Record<string, Record<string, string>> = {
 // the aliases that read a registry role instead of a ladder step, because the job is the registry's
 // to place: a theme sets `--hairline`, `--ring`, `--link` and `--link-hover` in each of its blocks
 // (../registry/styles/variables.usage.md → Themes), and a fixed step here would stop following it.
+// `--card` is set once, over the theme's own ladder (../registry/styles/colors.css).
 // the label on a solid fill is the fill's own ink, white in both modes, where the neutral's step 1
 // turns near-black in dark. a visited link reads `--link` because the registry names no visited
 // ink.
 const ROLES: Record<string, string> = {
+	'--admin-card': 'var(--card)',
 	'--admin-divider': 'var(--hairline)',
 	'--admin-focus-ring': 'var(--ring)',
 	'--admin-link': 'var(--link)',

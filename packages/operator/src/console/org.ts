@@ -75,11 +75,12 @@ export type OrgProfileValues = Partial<Record<OrgProfileField, string>>;
 /** the platforms a social link may be on; a stored link names its own (`org_profile.social_links`). */
 export const SOCIAL_PLATFORMS = [
 	'facebook',
+	'linkedin',
+	'x',
 	'instagram',
 	'youtube',
-	'linkedin',
 	'tiktok',
-	'x'
+	'discord'
 ] as const;
 
 export type SocialPlatform = (typeof SOCIAL_PLATFORMS)[number];

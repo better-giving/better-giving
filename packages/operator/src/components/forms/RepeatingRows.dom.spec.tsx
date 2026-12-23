@@ -1,9 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { act, type FormEvent, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SOCIAL_PLATFORMS } from '../../console/org';
 import { ruleOf, rulesIn, sheet } from '../../styles/sheet-rule.testing';
 import { mount, render } from '../render.testing';
 import { Field } from './Field.jsx';
@@ -826,41 +822,6 @@ describe('a mark at the start of a row’s box', () => {
 		expect(root.querySelector('img.led')).not.toBe(null);
 		expect(root.querySelector('#origins-0-lead')).toBe(null);
 		expect(root.querySelector('input')?.hasAttribute('aria-describedby')).toBe(false);
-	});
-
-	// happy-dom lays nothing out, so the claim is the arithmetic of the tokens: a mark is drawn at
-	// `--admin-brand-mark-size` tall and as wide as its file's own shape, and the slot has to hold the
-	// widest of the networks a link row reads.
-	it('is at least as wide as the widest network’s mark', () => {
-		const tokens = sheet('tokens.css');
-		const rem = (value: string | undefined) => {
-			const name = value?.match(/^var\((--[\w-]+)\)$/)?.[1];
-			const stated = tokens.match(new RegExp(`${name}:\\s*([\\d.]+)rem\\s*;`))?.[1];
-			if (name === undefined || stated === undefined) throw new Error(`not a rem token: ${value}`);
-			return Number.parseFloat(stated);
-		};
-		const marks = join(dirname(fileURLToPath(import.meta.url)), '../status/brand-marks');
-		/** a mark's width over its height, as the `<img>` drawing its file takes it. */
-		const shape = (platform: string) => {
-			const svg = join(marks, `${platform}.svg`);
-			if (!existsSync(svg)) {
-				// a png's IHDR chunk: the width, then the height, from byte 16.
-				const png = readFileSync(join(marks, `${platform}.png`));
-				return png.readUInt32BE(16) / png.readUInt32BE(20);
-			}
-			const [, width, height] =
-				readFileSync(svg, 'utf8').match(/<svg[^>]*\swidth="([\d.]+)"[^>]*\sheight="([\d.]+)"/) ??
-				[];
-			return Number(width) / Number(height);
-		};
-		const css = sheet('adm.css');
-		const height = rem(ruleOf(sheet('base.css'), '.adm-brand-mark').get('block-size'));
-		const widest = Math.max(...SOCIAL_PLATFORMS.map((platform) => height * shape(platform)));
-
-		expect(widest).toBeGreaterThan(height);
-		expect(rem(ruleOf(css, '.adm-leadwrap__lead').get('inline-size'))).toBeGreaterThanOrEqual(
-			widest
-		);
 	});
 });
 

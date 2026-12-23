@@ -619,6 +619,29 @@ describe('the registry field a box is drawn as', () => {
 		expect(boxClasses(root)).toEqual(['ds-field-input', 'adm-field__box', 'ds-field-input-mono']);
 	});
 
+	it('draws a prefix ahead of the box in the registry container, said to nobody', () => {
+		const root = render(Field, { id: 'site', label: 'Site', prefix: 'https://', name: 'site' });
+		const prefix = root.querySelector<HTMLElement>(
+			'.adm-field > .ds-field-input-container > .ds-field-prefix'
+		);
+
+		expect(prefix?.textContent).toBe('https://');
+		expect(prefix?.getAttribute('aria-hidden')).toBe('true');
+		// the container draws the look, so the input inside it takes none of its own.
+		expect(boxClasses(root)).toEqual(['adm-field__box']);
+	});
+
+	it('puts the caret in the box from a press on its prefix', () => {
+		const root = render(Field, { id: 'site', label: 'Site', prefix: 'https://' });
+		act(() => {
+			root
+				.querySelector('.ds-field-prefix')
+				?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+		});
+
+		expect(document.activeElement).toBe(root.querySelector('#site'));
+	});
+
 	it('draws a refused box as refused, the needed note still under it', () => {
 		const root = render(Field, {
 			id: 'to',

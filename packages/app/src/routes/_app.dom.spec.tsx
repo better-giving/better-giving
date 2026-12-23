@@ -270,7 +270,7 @@ it('draws Settings’ two sections under it for the deployer', async () => {
 	);
 
 	expect(sections).toEqual([
-		['/admin/settings/organisation', 'Organisation details'],
+		['/admin/settings/organisation', 'Organization'],
 		['/admin/settings/mail', 'Mail']
 	]);
 });

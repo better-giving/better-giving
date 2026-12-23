@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readSocialLink, readSocialLinks } from './social-links';
+import { readSocialBox, readSocialLink, readSocialLinks } from './social-links';
 
 describe('a social link as typed', () => {
 	it('is recognised by its host', () => {
@@ -24,7 +24,9 @@ describe('a social link as typed', () => {
 		['https://uk.linkedin.com/company/hope', 'linkedin'],
 		['https://vm.tiktok.com/ZMabc123/', 'tiktok'],
 		['https://business.facebook.com/hope', 'facebook'],
-		['https://music.youtube.com/channel/hope', 'youtube']
+		['https://music.youtube.com/channel/hope', 'youtube'],
+		['https://discord.com/invite/hope', 'discord'],
+		['https://discord.gg/hope', 'discord']
 	])('reads %s as %s', (typed, platform) => {
 		const read = readSocialLink(typed);
 		expect(read.ok && read.link.platform).toBe(platform);
@@ -61,10 +63,10 @@ describe('a social link refused', () => {
 		'https://facebook.com@evil.example/hope',
 		'javascript:alert(1)',
 		'not an address'
-	])('%s names the address and the six', (typed) => {
+	])('%s names the address and the platforms', (typed) => {
 		expect(readSocialLink(typed)).toEqual({
 			ok: false,
-			error: `${typed} is not a Facebook, Instagram, YouTube, LinkedIn, TikTok or X address.`
+			error: `${typed} is not a Facebook, LinkedIn, X, Instagram, YouTube, TikTok or Discord address.`
 		});
 	});
 });
@@ -76,6 +78,36 @@ describe('a social link past the cap', () => {
 		expect(readSocialLink(at(2001))).toEqual({
 			ok: false,
 			error: 'This address is 2001 characters, over the 2000-character limit.'
+		});
+	});
+});
+
+describe('a platform’s own box', () => {
+	it('reads a blank as no link', () => {
+		expect(readSocialBox('facebook', '  ')).toEqual({ ok: true, link: null });
+	});
+
+	it('takes an address on its platform, typed with no scheme', () => {
+		expect(readSocialBox('discord', ' discord.gg/hope ')).toEqual({
+			ok: true,
+			link: { platform: 'discord', href: 'https://discord.gg/hope' }
+		});
+	});
+
+	it.each(['https://x.com/hope', 'https://example.org', 'not an address'])(
+		'refuses %s, naming the platform',
+		(typed) => {
+			expect(readSocialBox('facebook', typed)).toEqual({
+				ok: false,
+				error: `${typed} is not an address on Facebook.`
+			});
+		}
+	);
+
+	it('says an address past the cap is too long', () => {
+		expect(readSocialBox('x', `https://x.com/${'h'.repeat(2000)}`)).toEqual({
+			ok: false,
+			error: 'This address is 2014 characters, over the 2000-character limit.'
 		});
 	});
 });
@@ -106,7 +138,7 @@ describe('the list of social links as typed', () => {
 		expect(readSocialLinks(['https://example.org', 'https://example.net'])).toEqual({
 			ok: false,
 			error:
-				'https://example.org is not a Facebook, Instagram, YouTube, LinkedIn, TikTok or X address.'
+				'https://example.org is not a Facebook, LinkedIn, X, Instagram, YouTube, TikTok or Discord address.'
 		});
 	});
 });

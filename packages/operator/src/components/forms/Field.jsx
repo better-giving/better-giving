@@ -55,6 +55,9 @@ import { Mark } from '../status/Mark.jsx';
  *   is read as — a network's mark in front of an address on it. the box reserves the slot whenever
  *   this is stated, a `null` mark included, so text typed into the box never moves as the mark
  *   arrives, changes or goes. an input's alone, as `masked` is.
+ * @property {string | undefined} [prefix] fixed text inside the box ahead of what is typed, no part
+ *   of the value: the scheme in front of an address. drawn and never said, so the label or the hint
+ *   states anything a reader needs of it. an input's alone, as `masked` is.
  * @property {string | undefined} [copyLabel] the copy control's accessible name, where a bare Copy
  *   would not say what of.
  * @property {Ref<HTMLButtonElement> | undefined} [copyRef] the copy control's button, for a caller
@@ -133,6 +136,7 @@ export function Field({
 	beside,
 	masked,
 	lead,
+	prefix,
 	revealLabel = 'Show the value',
 	hideLabel = 'Hide the value',
 	copyable,
@@ -288,9 +292,13 @@ export function Field({
 
 	   a read-only box is the same registry box, which draws it muted and leaves it selectable: a
 	   credential or a locked row has to be checked or copied by hand. ./Field.dom.spec.tsx holds
-	   that no sheet takes its pointer away. */
+	   that no sheet takes its pointer away.
+
+	   a box with a prefix is the registry's `ds-field-input-container`, which draws the look round
+	   the prefix and the input both. */
+	const prefixed = prefix !== undefined && as !== 'textarea';
 	const cls = [
-		'ds-field-input',
+		prefixed ? '' : 'ds-field-input',
 		'adm-field__box',
 		code ? 'ds-field-input-mono' : '',
 		as === 'textarea' ? 'adm-field__box--multiline' : '',
@@ -298,6 +306,17 @@ export function Field({
 	]
 		.filter(Boolean)
 		.join(' ');
+	const box = (
+		<Tag
+			id={id}
+			className={cls}
+			type={as === 'textarea' ? undefined : hidden ? 'password' : type}
+			placeholder={placeholder}
+			aria-invalid={refused ? 'true' : undefined}
+			aria-describedby={describedBy}
+			{...rest}
+		/>
+	);
 	/* `ds-label` and not the registry's `data-required`: the registry draws "(optional)" out of the
 	   label's name, and here it is part of the name a reader is told. */
 	const named = label ? (
@@ -316,15 +335,24 @@ export function Field({
 			) : null}
 			{withBox(
 				inBox(
-					<Tag
-						id={id}
-						className={cls}
-						type={as === 'textarea' ? undefined : hidden ? 'password' : type}
-						placeholder={placeholder}
-						aria-invalid={refused ? 'true' : undefined}
-						aria-describedby={describedBy}
-						{...rest}
-					/>
+					prefixed ? (
+						<div className="ds-field-input-container adm-affixwrap">
+							{/* a press on the prefix puts the caret in the box, as a press on the label does. */}
+							<span
+								className="ds-field-affix ds-field-prefix"
+								aria-hidden="true"
+								onMouseDown={(event) => {
+									event.preventDefault();
+									event.currentTarget.parentElement?.querySelector('input')?.focus();
+								}}
+							>
+								{prefix}
+							</span>
+							{box}
+						</div>
+					) : (
+						box
+					)
 				),
 				<>
 					{/* both rows are `FieldMessage`'s below, and the sentence is wrapped there: which of

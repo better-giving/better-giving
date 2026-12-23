@@ -77,7 +77,7 @@ describe('renderReceipt — when it refuses', () => {
 			throw new Error('a receipt was rendered with no organisation profile');
 		}
 		expect(result.missing).toEqual(RECEIPT_FIELDS);
-		expect(result.detail).toContain('under Organisation details in Settings');
+		expect(result.detail).toContain('under Organization in Settings');
 	});
 
 	/**
@@ -92,8 +92,9 @@ describe('renderReceipt — when it refuses', () => {
 		expect(result.detail).toContain('registered name');
 		expect(result.detail).toContain('EIN');
 		expect(result.detail).toContain('street address');
-		// only the fields whose column name differs from their word can be asserted this way —
-		// `city` and `country` are spelled the same either side of the mapping.
+		expect(result.detail).toContain('headquarters country');
+		// only the fields whose column name is no part of their word can be asserted this way —
+		// `city` and `country` are both read in theirs.
 		for (const field of RECEIPT_FIELDS.filter((name) => name.includes('_'))) {
 			expect(result.detail).not.toContain(field);
 		}

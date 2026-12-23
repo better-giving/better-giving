@@ -41,7 +41,7 @@ export const RECEIPT_FIELD_WORDS: Record<ReceiptField, string> = {
 	tax_id: 'EIN',
 	address_line1: 'street address',
 	city: 'city',
-	country: 'country'
+	country: 'headquarters country'
 };
 
 /** the row properties behind `RECEIPT_FIELDS` — the other half of `valueOf`'s mapping. */

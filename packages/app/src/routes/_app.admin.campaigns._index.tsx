@@ -163,9 +163,11 @@ export default function Campaigns({ loaderData, actionData }: Route.ComponentPro
 				title={SCREEN_TITLE}
 				primary={
 					campaigns !== null && campaigns.length > 0 ? (
-						<Button as={Link} to={ASKING} preventScrollReset variant="primary">
-							New campaign
-						</Button>
+						<div className="adm-headpress">
+							<Button as={Link} to={ASKING} preventScrollReset variant="primary">
+								New campaign
+							</Button>
+						</div>
 					) : undefined
 				}
 			/>

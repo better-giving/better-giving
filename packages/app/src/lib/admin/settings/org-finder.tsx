@@ -28,7 +28,7 @@ import {
 } from './nonprofit-finder';
 
 // Settings' "Find your charity": one box over the IRS list by name or EIN, a Search press beside
-// it, and the matches under it, inside the Organisation details card above its boxes. the screen
+// it, and the matches under it, inside the Organization card under its Name box. the screen
 // (packages/app/src/routes/_app.admin.settings_.organisation.tsx) makes the calls and fills the boxes from a
 // picked match and from a found lookup; this draws the box, the list and what the last press came
 // to. what a press asks is ./nonprofit-finder.ts's.
@@ -282,7 +282,7 @@ export function OrgFinder({
 const placeOf = (match: NonprofitMatch): string =>
 	[match.city, match.state].filter((part) => part !== '').join(', ');
 
-/** the one note an organisation's standing draws, or nothing for one listed as tax-deductible. */
+/** the one note an organization's standing draws, or nothing for one listed as tax-deductible. */
 export function StandingWord({ standing }: { readonly standing: NonprofitStanding }): ReactNode {
 	const note = standingNote(standing);
 	if (note === null) return null;

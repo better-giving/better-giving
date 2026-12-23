@@ -1181,7 +1181,15 @@
 	   as the taller of two boxes, and a single-line box pulled down beside a multi-line one is one
 	   line drawn several lines tall with its text floating in the middle (./box-row-top.spec.ts). */
 	.adm-field
-	> :is(.adm-input, .adm-field__box, .adm-selectwrap, .adm-maskwrap, .adm-leadwrap, .adm-actions) {
+	> :is(
+		.adm-input,
+		.adm-field__box,
+		.adm-selectwrap,
+		.adm-maskwrap,
+		.adm-leadwrap,
+		.adm-actions,
+		.adm-affixwrap
+	) {
 		grid-row: 3;
 		align-self: start;
 	}
@@ -1549,14 +1557,24 @@
 	   the box an organisation is searched for by name or EIN, its Search press on the box's own row
 	   (`.adm-actions`), and the IRS list's matches under it
 	   (packages/app/src/lib/admin/settings/org-finder.tsx). the machine is ark's combobox, but the
-	   list stands in the screen's own flow rather than floating over what follows: above the form the
-	   matches push the form down rather than covering its first boxes.
+	   list stands in the screen's own flow rather than floating over what follows: the matches push
+	   the boxes under them down rather than covering them.
 
 	   the label, the box's row and the region saying how the search went stand one field step apart,
 	   as the parts of a `.adm-field` do. */
 	.adm-findorg {
 		display: grid;
 		gap: var(--admin-space-3);
+	}
+
+	/* the Name box and, under it, the press that opens the finder. */
+	.adm-findswap {
+		display: grid;
+		gap: var(--admin-space-3);
+	}
+
+	.adm-findswap > button {
+		justify-self: start;
 	}
 
 	/* the region saying how the search went. it is there before it speaks, and while empty the gap
@@ -2233,12 +2251,9 @@
 	   the slot is reserved whether or not a mark stands in it, so a value never moves as one
 	   arrives or changes.
 
-	   the slot is `--admin-space-9` wide, which holds the widest network mark at
-	   `--admin-brand-mark-size` (YouTube's, about 1.9rem), and a mark is centred in it so marks of
-	   different widths down a column of rows share one centre. it starts at the box's own inline
-	   padding and the text a label step after it. it takes no press: a pointer on the mark puts the
-	   caret in the box. the ink is the muted one, which is what a mark drawn from this system's own
-	   glyphs is in; a network's own mark is an image and keeps its colours. */
+	   the slot is `--admin-space-9` wide and a mark is centred in it, so marks of different widths
+	   down a column of rows share one centre. it starts at the box's own inline padding and the text
+	   a label step after it. it takes no press: a pointer on the mark puts the caret in the box. */
 	.adm-leadwrap {
 		position: relative;
 		display: block;
@@ -2256,14 +2271,6 @@
 		inline-size: var(--admin-space-9);
 		color: var(--admin-ink-muted);
 		pointer-events: none;
-	}
-
-	/* a glyph in the slot is drawn at the network marks' height rather than a mark's own size, so a
-	   row whose address is no network's stands its globe as tall as the network marks in the rows
-	   beside it. */
-	.adm-leadwrap__lead > .adm-mark {
-		inline-size: var(--admin-brand-mark-size);
-		block-size: var(--admin-brand-mark-size);
 	}
 
 	.adm-leadwrap .adm-field__box {
@@ -3217,13 +3224,19 @@
 	/* ---------- record card ------------------------------------------------------------ */
 
 	.adm-record {
-		--_ground: var(--admin-surface);
+		--_ground: var(--admin-card);
 		display: grid;
 		gap: var(--admin-space-4);
 		padding: var(--admin-space-6);
-		background: var(--admin-surface);
+		background: var(--admin-card);
 		border: var(--admin-rule);
 		border-radius: var(--admin-radius-plane);
+	}
+
+	@media (min-width: 44rem) {
+		.adm-record {
+			padding: var(--admin-space-8);
+		}
 	}
 
 	.adm-record__head {
@@ -3415,6 +3428,8 @@
 	}
 
 	.adm-campaign__name {
+		font-family: var(--admin-font-sans);
+		letter-spacing: normal;
 		font-size: var(--admin-subhead-size);
 		font-weight: var(--admin-subhead-weight);
 		line-height: var(--admin-subhead-lh);
@@ -3512,6 +3527,10 @@
 
 	.adm-record__lead > .adm-record__title {
 		min-inline-size: 0;
+		font-family: var(--admin-font-sans);
+		font-weight: var(--admin-pictured-weight);
+		line-height: 1.5;
+		letter-spacing: normal;
 	}
 
 	/* ---------- the create card ---------------------------------------------------------
@@ -4587,6 +4606,14 @@
 		border-radius: var(--admin-radius);
 	}
 
+	/* where a square photo goes before there is one: the registry's dropzone
+	   (../registry/styles/file-dropzone-css.css) at the frame the photo is drawn in once placed. */
+	.adm-dropsquare {
+		aspect-ratio: 1;
+		inline-size: 100%;
+		max-inline-size: var(--admin-measure-rail);
+	}
+
 	/* a card part a file is being dragged over: the focus ring's ink, dashed, inside its edge. */
 	.adm-dropzone.is-drop {
 		outline: var(--admin-focus-width) dashed var(--admin-focus-ring);
@@ -5016,16 +5043,31 @@
 	   page reads as one run rather than as two kinds of block. a screen whose divisions are read
 	   as one page keeps the rule-divided section above.
 
-	   no rule between two cards and no margin under one: the column's own step is what separates
-	   them, and a card spacing itself would be a second answer to the same gap. */
+	   no rule between two cards: the column spaces them (`.adm-stack` below), and a card spacing
+	   itself would be a second answer to the same gap. */
 	.adm-card {
-		--_ground: var(--admin-surface);
+		--_ground: var(--admin-card);
 		display: grid;
 		gap: var(--admin-space-5);
 		padding: var(--admin-space-6);
-		background: var(--admin-surface);
+		background: var(--admin-card);
 		border: var(--admin-rule);
 		border-radius: var(--admin-radius-plane);
+	}
+
+	@media (min-width: 44rem) {
+		.adm-card {
+			padding: var(--admin-space-8);
+		}
+	}
+
+	/* the heading over a card's contents, a step under the title of a settings card below. */
+	.adm-card > h2:not(.adm-cardtitle),
+	.adm-card > :is(.adm-record__head, .adm-rowcard, .adm-switchhead) > h2,
+	.adm-card > .adm-rowcard > div > h2,
+	.adm-card > div > .adm-fieldset > h2 {
+		font-size: var(--admin-cardhead-size);
+		line-height: var(--admin-cardhead-lh);
 	}
 
 	/* a card's heading with its extra-small switch right beside it, named by the heading
@@ -5044,20 +5086,10 @@
 	/* a settings section's card keeps to the section's column. `.adm-settings` is the registry's
 	   `ds-settings` grid (`SettingsLayout` in packages/operator/src/components/shell/SettingsLayout.jsx),
 	   whose every child is a `ds-card`. the column is a track sized by its items, and a card clips
-	   rather than scrolls (../registry/styles/card-css.css), so its floor is its content's: a footer
-	   wider than the phone's column widened the track, and the page with it. */
+	   rather than scrolls (../registry/styles/card-css.css), so its floor is its content's: a row
+	   wider than the phone's column would widen the track, and the page with it. */
 	.adm-settings > * {
 		min-inline-size: 0;
-	}
-
-	/* a card's footer there wraps. under 48rem the registry stands Discard and Save across the whole
-	   row (`.ds-settings-save`, ../registry/styles/settings-layout-css.css), so a press beside them —
-	   the organisation card's "Pick a different organisation" — keeps a line of its own at its
-	   label's width, and the pair goes full width under it. from 48rem the pair is its own width and
-	   pushed to the end, and both stay on one row while the card has the room. the footer is matched
-	   as the card's `<footer>` so a card a route adds is covered without a class of its own. */
-	.adm-settings > * > footer {
-		flex-wrap: wrap;
 	}
 
 	/* a settings card's body stacks its rows a step wider than a stack's own, as the approved
@@ -5066,22 +5098,57 @@
 		gap: var(--admin-space-7);
 	}
 
-	/* the step a run of cards takes under whatever is not one. the column gaps everything it holds
-	   by one step, and at that step a sentence between the heading block and the first card stands
-	   as near the box as it does the heading it belongs to. `--admin-space-6` on top of the gap puts
-	   the sentence with the heading: one step above it, two below.
+	/* a card's title drawn inside its body, with no band over it. the registry's card title is the
+	   band's, and its usage note leaves a larger one to a class declared after its sheet. */
+	.adm-cardtitle {
+		font-size: var(--admin-cardtitle-size);
+		font-weight: var(--admin-cardtitle-weight);
+		line-height: var(--admin-cardtitle-lh);
+	}
+
+	/* the save that closes such a card, at its end. */
+	.adm-cardsave {
+		display: flex;
+		justify-content: flex-end;
+	}
+
+	/* the step a card takes under what stands before it in a column. the column gaps everything it
+	   holds by one step, and at that step a sentence between the heading block and the first card
+	   stands as near the box as it does the heading it belongs to. `--admin-space-6` on top of the
+	   gap puts the sentence with the heading: one step above it, two below. whatever stands under a
+	   card takes half that, so two boxes stand further apart than the parts inside either.
 
 	   a card inside the `<form>` that saves it is still a card, which is what the `:has` is for: an
-	   editor draws one form per card, so what the column holds as a sibling is the form. between two
-	   of either there is no step at all — cards among themselves keep the column's own, and the box
-	   each of them draws is what says where one ends. */
-	.adm-stack > :not(.adm-card, :has(> .adm-card)) + :is(.adm-card, :has(> .adm-card)) {
+	   editor draws one form per card, so what the column holds as a sibling is the form. an `h1`
+	   standing in the column itself gives no step: it is the hidden heading of a page the sidebar
+	   names, so the card under it is the first thing on the page. nor does a region said to a screen
+	   reader alone, which takes no room. a `<dialog>` after a card takes none: its own margins
+	   centre it. */
+	.adm-stack > :not(h1, .adm-vh, .adm-card, :has(> .adm-card)) + :is(.adm-card, :has(> .adm-card)) {
 		margin-block-start: var(--admin-space-6);
+	}
+
+	.adm-stack > :is(.adm-card, :has(> .adm-card)) + :not(dialog) {
+		margin-block-start: var(--admin-space-4);
 	}
 
 	.adm-stack {
 		display: grid;
 		gap: var(--admin-space-6);
+	}
+
+	/* what stands under a page's row of presses is further from it than the page's own blocks are
+	   from each other: half a step more, and a whole one over a list of records on a wide screen. the
+	   first half is the header's own margin, so a banner arriving under the header stands that far
+	   below it too. the region after the header is out of the flow. */
+	.adm-stack > header:has(+ .adm-vh) {
+		margin-block-end: var(--admin-space-4);
+	}
+
+	@media (min-width: 44rem) {
+		.adm-stack > header + .adm-vh + .adm-list {
+			margin-block-start: var(--admin-space-4);
+		}
 	}
 
 	.adm-stack--tight {
@@ -5518,8 +5585,8 @@
 		gap: var(--admin-space-6);
 	}
 
-	/* a screen's one press posted from the page header, where the slot under 40rem stretches the form
-	   around it: the press stays its own width at the row's end. */
+	/* what holds a screen's main press in the page header, whose slot under 40rem stretches its child:
+	   the press stays its own width at the row's end. */
 	.adm-headpress {
 		display: flex;
 		justify-content: flex-end;

@@ -5,20 +5,21 @@ import { MAX_SOCIAL_LINK } from './org-rules';
 // of both, in the one module every surface reads them from.
 //
 // it is here for ./org-rules.ts's reason: the deployment parses every list it is sent
-// (`parseOrgProfile` in `packages/app/src/lib/server/org/org-input.ts`) and the settings screen
-// reads the same boxes in front of the person typing
-// (`packages/app/src/lib/admin/settings/social-link-lead.tsx`), so a copy at either end is a link
-// one half takes and the other refuses. the deployment stays the authority. the donor pages name
-// each platform off `SOCIAL_PLATFORM_NAMES` too, so a link reads the same wherever it is drawn.
+// (`packages/app/src/lib/server/org/org-input.ts`) and the settings screen reads the same boxes in
+// front of the person typing (`packages/app/src/routes/_app.admin.settings_.organisation.tsx`), so
+// a copy at either end is a link one half takes and the other refuses. the deployment stays the
+// authority. the donor pages name each platform off `SOCIAL_PLATFORM_NAMES` too, so a link reads
+// the same wherever it is drawn.
 
 /** each platform as a fundraiser writes it. */
 export const SOCIAL_PLATFORM_NAMES: Readonly<Record<SocialPlatform, string>> = {
 	facebook: 'Facebook',
+	linkedin: 'LinkedIn',
+	x: 'X',
 	instagram: 'Instagram',
 	youtube: 'YouTube',
-	linkedin: 'LinkedIn',
 	tiktok: 'TikTok',
-	x: 'X'
+	discord: 'Discord'
 };
 
 /**
@@ -35,10 +36,12 @@ const HOSTS: ReadonlyMap<string, SocialPlatform> = new Map([
 	['linkedin.com', 'linkedin'],
 	['tiktok.com', 'tiktok'],
 	['x.com', 'x'],
-	['twitter.com', 'x']
+	['twitter.com', 'x'],
+	['discord.com', 'discord'],
+	['discord.gg', 'discord']
 ]);
 
-/** the six as a refusal lists them: `Facebook, …, TikTok or X`. */
+/** the platforms as a refusal lists them: `Facebook, …, TikTok or Discord`. */
 const PLATFORMS_LISTED = (() => {
 	const names = SOCIAL_PLATFORMS.map((platform) => SOCIAL_PLATFORM_NAMES[platform]);
 	return `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`;
@@ -49,7 +52,7 @@ export type SocialLinkReading =
 	| { readonly ok: false; readonly error: string };
 
 /**
- * one typed address read as a link on one of the six platforms, or the sentence refusing it.
+ * one typed address read as a link on one of `SOCIAL_PLATFORMS`, or the sentence refusing it.
  *
  * the scheme is added where the address carries none (`youtu.be/…` is a link anyone would paste),
  * and what is stored is always `https:` with no user, password or port: `http:` is rewritten and
@@ -70,6 +73,22 @@ export function readSocialLink(typed: string): SocialLinkReading {
 		return { ok: false, error: `${address} is not a ${PLATFORMS_LISTED} address.` };
 	}
 	return { ok: true, link: { platform, href: url.href } };
+}
+
+export type SocialBoxReading =
+	| { readonly ok: true; readonly link: SocialLink | null }
+	| { readonly ok: false; readonly error: string };
+
+/** what was typed in the box for `platform`: a blank is no link, and another site's address is refused. */
+export function readSocialBox(platform: SocialPlatform, typed: string): SocialBoxReading {
+	const address = typed.trim();
+	if (address === '') return { ok: true, link: null };
+	const read = readSocialLink(address);
+	if (read.ok ? read.link.platform === platform : address.length > MAX_SOCIAL_LINK) return read;
+	return {
+		ok: false,
+		error: `${address} is not an address on ${SOCIAL_PLATFORM_NAMES[platform]}.`
+	};
 }
 
 function platformOf(hostname: string): SocialPlatform | undefined {

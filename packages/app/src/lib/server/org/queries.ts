@@ -3,7 +3,13 @@ import type { Db } from '../db/client';
 import { image, orgProfile, type OrgProfile } from '../db/schema';
 import { freeImageStatements } from '../images/free';
 import type { NewImageStatements } from '../images/queries';
-import type { OptionalOrgField, ParsedOrgProfile } from './org-input';
+import type {
+	OptionalOrgField,
+	ParsedOrgDetails,
+	ParsedOrgPage,
+	ParsedOrgProfile,
+	ParsedOrgSocialLinks
+} from './org-input';
 
 // every read and write of `org_profile`, so the table object never leaves this module — the same
 // boundary `contacts/queries.ts` and `ledger/posting.ts` draw, and it is what makes "all the writes
@@ -161,9 +167,8 @@ function orgProfileColumns(input: ParsedOrgProfile<OptionalOrgField>) {
 }
 
 /**
- * what a save came to: `saved`; `stale`, from `updateOrgDetails` alone, where the row moved since
- * the page was drawn; and `no-profile`, from `setSupporterFundraisersEnabled` alone, where there is
- * no row to hold the setting.
+ * what one Settings save made: `saved`, `stale` where the row moved since the page was drawn, and
+ * `no-profile` where there is no row for the save's columns to land on.
  */
 export type OrgSave = 'saved' | 'stale' | 'no-profile';
 
@@ -176,19 +181,30 @@ export function orgProfileVersion(row: OrgProfile | null): number {
 }
 
 /**
- * writes the organisation's details from the dashboard: every column `saveOrgProfile` names,
- * and only where the row still carries `version`.
+ * writes the Organization block of Settings: the name, the EIN and the address, and only where the
+ * row still carries `version`. every other column has a save of its own below.
  *
  * one statement, as `saveOrgProfile` is: the insert the first time, and the guarded update after
  * it. the guard is the conflict arm's own `where`, so a tab drawn before another save is answered
- * `stale` with no read in front of the write for a race to fall between.
+ * `stale` with no read in front of the write for a race to fall between. an insert leaves
+ * the other blocks' columns at their defaults, which is what a deployment with no profile holds.
  */
 export async function updateOrgDetails(
 	db: Db,
 	version: Date,
-	input: ParsedOrgProfile
+	input: ParsedOrgDetails
 ): Promise<Exclude<OrgSave, 'no-profile'>> {
-	const columns = orgProfileColumns(input);
+	const columns = {
+		legalName: input.legalName,
+		taxId: input.taxId,
+		addressLine1: input.addressLine1,
+		addressLine2: input.addressLine2,
+		city: input.city,
+		region: input.region,
+		postalCode: input.postalCode,
+		country: input.country
+	};
+
 	const written = await db
 		.insert(orgProfile)
 		.values({ id: ORG_PROFILE_ID, ...columns })
@@ -200,6 +216,39 @@ export async function updateOrgDetails(
 		.returning({ id: orgProfile.id });
 
 	return written.length > 0 ? 'saved' : 'stale';
+}
+
+/** writes only the social links, on the profile at `version`. */
+export function updateOrgSocialLinks(
+	db: Db,
+	version: Date,
+	{ socialLinks }: ParsedOrgSocialLinks
+): Promise<OrgSave> {
+	return updateOrgBlock(db, version, { socialLinks });
+}
+
+/** writes only what the public page shows, on the profile at `version`. */
+export function updateOrgPage(
+	db: Db,
+	version: Date,
+	{ mission, vision, brandColour }: ParsedOrgPage
+): Promise<OrgSave> {
+	return updateOrgBlock(db, version, { mission, vision, brandColour });
+}
+
+/** an update and never an insert, for `setSupporterFundraisersEnabled`'s reason below. */
+async function updateOrgBlock(
+	db: Db,
+	version: Date,
+	columns: Partial<Pick<OrgProfile, 'socialLinks' | 'mission' | 'vision' | 'brandColour'>>
+): Promise<OrgSave> {
+	const written = await db
+		.update(orgProfile)
+		.set({ ...columns, updatedAt: new Date(Math.max(Date.now(), version.getTime() + 1)) })
+		.where(and(eq(orgProfile.id, ORG_PROFILE_ID), eq(orgProfile.updatedAt, version)))
+		.returning({ id: orgProfile.id });
+	if (written.length > 0) return 'saved';
+	return (await readOrgProfile(db)) === null ? 'no-profile' : 'stale';
 }
 
 /**

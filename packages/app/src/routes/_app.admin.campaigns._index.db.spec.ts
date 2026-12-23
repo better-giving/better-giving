@@ -325,7 +325,7 @@ describe('the Supporter campaigns tab', () => {
 
 		expect(answered.status).toBe(409);
 		expect(JSON.stringify(await answered.json())).toContain(
-			'Save the organisation details first, then turn supporter campaigns off.'
+			'Save the Organization section first, then turn supporter campaigns off.'
 		);
 	});
 });

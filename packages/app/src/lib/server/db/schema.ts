@@ -2354,9 +2354,9 @@ export const orgProfile = sqliteTable(
 		 * while every row reads clean — a silent divergence. a country on a receipt address
 		 * sums nothing and groups nothing; a wrong one is visible on the receipt itself.
 		 * against that, `glob '[A-Z][A-Z]'` would not prove membership either (it takes 'ZZ'),
-		 * while it would commit every consumer to codes: a 250-entry country list this repo
-		 * does not have, in a `<select>` on the console, and a code -> name map in the
-		 * receipt template. and the asymmetry runs the other way from the usual one — dropping
+		 * while it would commit every consumer to codes: a code -> name
+		 * map in the receipt template, for a name the settings select posts as it is read
+		 * ($lib/org/countries.ts). and the asymmetry runs the other way from the usual one — dropping
 		 * this check later is the table rebuild rule 2 describes, whereas a structured
 		 * `country_code` column added beside it later is a plain `ADD COLUMN` (rule 1).
 		 */
