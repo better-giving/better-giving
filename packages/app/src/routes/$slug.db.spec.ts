@@ -605,7 +605,7 @@ function nextCaller(): string {
 }
 
 /** what the card on a donor page here is answered for `formId`: its config, then a gift. */
-async function giftAnswers(formId: string) {
+async function giftAnswers(formId: string, amountMinor = 5_000) {
 	const headers = () =>
 		new Headers({
 			origin: OWN,
@@ -623,7 +623,7 @@ async function giftAnswers(formId: string) {
 			headers: headers(),
 			body: JSON.stringify({
 				formId,
-				amountMinor: 5_000,
+				amountMinor,
 				currency: 'USD',
 				frequency: 'one_time',
 				method: 'card',
@@ -810,6 +810,46 @@ describe('a campaign its editor publishes', () => {
 			[box]: 'on'
 		});
 		expect(await opened()).toEqual(opening);
+	});
+
+	it('holds the next gift to the settings the page then draws, from the save that changes them', async () => {
+		const [coats] = await db
+			.insert(program)
+			.values({ name: 'Winter coats' })
+			.returning({ id: program.id });
+		const { pageId } = await create('Winter coat drive');
+		await press(pageId, 'page-published', { published: 'on' });
+		const drawn = async () => {
+			const answered = await visit('/winter-coat-drive');
+			if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
+			return answered.data.view.config;
+		};
+		// a $10 gift is one the page takes at first, so what stops it is the bot check.
+		const before = await drawn();
+		expect(before.minAmountMinor).toBeLessThanOrEqual(1_000);
+		expect((await giftAnswers(before.formId, 1_000)).gift.error).toBe('challenge_failed');
+
+		await press(pageId, 'campaign-settings', {
+			program_mode: 'pinned',
+			program_id: coats?.id ?? '',
+			min_minor: '15',
+			max_minor: '5000',
+			benefit_description: '',
+			benefit_value_minor: '',
+			share_message: '',
+			end_date: '',
+			time_zone: ''
+		});
+
+		const after = await drawn();
+		expect(after).toMatchObject({
+			formId: before.formId,
+			minAmountMinor: 1_500,
+			program: { mode: 'pinned', name: 'Winter coats' }
+		});
+		// refused for the amount itself, before the bot check.
+		expect((await giftAnswers(after.formId, 1_000)).gift.status).toBe(400);
+		expect((await giftAnswers(after.formId, 1_500)).gift.error).toBe('challenge_failed');
 	});
 
 	it('answers nothing at its address once unpublished, and draws it again once republished', async () => {
