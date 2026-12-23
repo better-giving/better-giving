@@ -795,6 +795,26 @@ describe('Media', () => {
 		expect(heroBox()).toBe('');
 		expect(held(button('Save media'))).toBe(true);
 	});
+
+	it('says why its save refused the banner', async () => {
+		await screen();
+		await pickBanner();
+		await answerUpload({ id: 'img1', width: 1600, height: 400 });
+		const text = 'That photo is no longer stored. Choose it again.';
+		answers.push({
+			body: {
+				form: {
+					id: 'campaign-media',
+					result: { status: 'error', error: { hero_image_id: [text] } }
+				}
+			},
+			status: 400
+		});
+
+		await press(button('Save media'));
+
+		expect(card('Media').textContent).toContain(text);
+	});
 });
 
 describe('the banner', () => {

@@ -253,6 +253,29 @@ describe('the About us card', () => {
 		await vi.waitFor(() => expect(said(root)).toBe(2));
 	});
 
+	it('keeps a refused banner’s reason over another card’s save, until its own lands', async () => {
+		const sentence = 'That banner is no longer stored. Choose it again.';
+		const answers = [
+			refusal('banner_image_id', sentence),
+			{ saved: 'donation-page-general' },
+			{ saved: 'donation-page-about' }
+		];
+		const { root, saves } = card(SEED, LANDED, () => answers[saves.length - 1]);
+		await pickAndCrop(root);
+		await vi.waitFor(() => expect(held(root)).toBe(false));
+
+		await act(async () => save(root).click());
+		await vi.waitFor(() => expect(root.textContent).toContain(sentence));
+
+		await act(async () => save(root).click());
+		await vi.waitFor(() => expect(saves).toHaveLength(2));
+		await vi.waitFor(() => expect(held(root)).toBe(false));
+		expect(root.textContent).toContain(sentence);
+
+		await act(async () => save(root).click());
+		await vi.waitFor(() => expect(root.textContent).not.toContain(sentence));
+	});
+
 	it.each([
 		['the crop step', { ok: false, refused: BANNER_REFUSED.unreadable }, undefined],
 		['the images route', undefined, { error: 'That file is not a photo.' }],

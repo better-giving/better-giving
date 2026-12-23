@@ -218,6 +218,8 @@ describe('the banner’s crop card', () => {
 			expect(alert?.textContent).toBe(bannerSourceRefusal(natural.width, natural.height));
 			const save = button('Save banner');
 			expect(save?.getAttribute('aria-disabled')).toBe('true');
+			const described = save?.getAttribute('aria-describedby') ?? '';
+			expect(document.getElementById(described)?.textContent).toBe(alert?.textContent);
 			await act(async () => save?.click());
 			expect(onSave).not.toHaveBeenCalled();
 		}

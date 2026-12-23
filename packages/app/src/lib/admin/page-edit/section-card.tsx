@@ -18,7 +18,7 @@ import { WHICH_FORM } from '$lib/forms/definition';
 //
 // the Save is offered only while the card holds something its save would write (`changed`, read by
 // the card as the save stores each box, ./changed.ts) and nothing holds it (`held`: a photo still
-// uploading). beside an offered Save stands "Unsaved changes". while any write from the screen is
+// being resized, cut or uploaded). beside an offered Save stands "Unsaved changes". while any write from the screen is
 // in flight every card's Save is held: the version each card carries is the page's, so a second
 // press before the first lands would carry the version the first moved past and be refused.
 //
@@ -51,7 +51,8 @@ export function formRefusal(form: { readonly id: string }, answer: AdminActionDa
 /**
  * the one sentence a photo's press says: a crop or an upload that failed, or the save's own refusal
  * of `box` in `form`. each answer is heard once, so a new pick clears what the last one said and a
- * second refusal in the same words shows again.
+ * second refusal in the same words shows again. an answer about another card leaves the sentence
+ * standing, and a landed save of this one takes it away.
  */
 export function usePhotoRefusal(
 	form: { readonly id: string },
@@ -63,7 +64,7 @@ export function usePhotoRefusal(
 	const [heard, setHeard] = useState(answer);
 	if (heard !== answer) {
 		setHeard(answer);
-		setRefused(said);
+		if (said !== null || answer?.saved === form.id) setRefused(said);
 	}
 	return [refused, setRefused];
 }
@@ -95,7 +96,7 @@ type SectionCardProps = {
 	readonly version: number;
 	/** the card holds something its save would write. */
 	readonly changed: boolean;
-	/** something the card waits on before it may save — a photo uploading. */
+	/** something the card waits on before it may save: a photo being resized, cut or uploaded. */
 	readonly held?: boolean | undefined;
 	/** run before conform's pass, with the form about to post: the end date's time zone. */
 	readonly beforeSubmit?: ((form: HTMLFormElement) => void) | undefined;
