@@ -2689,6 +2689,43 @@ describe('the address screen', () => {
 		).toBe(caution);
 	});
 
+	// measured against the capitals rather than the line box: how far a face's capitals sit off the
+	// line's middle is the face's own, so a mark centred on the line passes in one font and hangs
+	// under the word in the next. a face this machine lacks falls back, and is measured all the same.
+	for (const face of ['DejaVu Sans', 'Liberation Sans', 'Liberation Serif']) {
+		it(`stands the marks on the middle of the capitals they follow, in ${face}`, () => {
+			const root = drawn();
+			root.style.fontFamily = `'${face}', sans-serif`;
+			const middle = (node: Element) => {
+				const box = node.getBoundingClientRect();
+				return box.top + box.height / 2;
+			};
+			const capitals = (words: HTMLElement) => {
+				const probe = document.createElement('span');
+				probe.style.cssText = 'display: inline-block; inline-size: 0; block-size: 1cap';
+				words.prepend(probe);
+				const at = middle(probe);
+				probe.remove();
+				return at;
+			};
+
+			const row = root.querySelector('.entry.network') as HTMLElement;
+			const name = row.querySelector('.value.name > span') as HTMLElement;
+			const caution = row.querySelector('.caution-glyph') as Element;
+			expect(Math.abs(middle(caution) - capitals(name))).toBeLessThan(0.45);
+			// and the mark is let down without propping its row open.
+			expect(row.getBoundingClientRect().height).toBeCloseTo(
+				Number.parseFloat(getComputedStyle(name).lineHeight),
+				0
+			);
+
+			const { address } = runs(root);
+			const value = address.querySelector('.line > *') as HTMLElement;
+			const copy = address.querySelector('.mark') as Element;
+			expect(Math.abs(middle(copy) - capitals(value))).toBeLessThan(0.45);
+		});
+	}
+
 	it('narrows the value rather than the mark beside it when the card narrows', () => {
 		const wide = runs(drawn({ width: '560px' })).address;
 		const narrow = runs(drawn({ width: '375px' })).address;
