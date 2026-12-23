@@ -185,7 +185,7 @@ describe('a block with no photo yet', () => {
 	});
 });
 
-/** the control with no description box, as a program's photo draws it. */
+/** the control with no description box, as a banner draws it. */
 const bare = (
 	over: Partial<Extract<ReplacePhotoControlProps, { describe: false } & Resizing>> = {}
 ) =>

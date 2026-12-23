@@ -1,6 +1,3 @@
-/**
- * @vitest-environment-options {"settings":{"disableIframePageLoading":true}}
- */
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -25,16 +22,20 @@ function mount(tree: ReactNode): HTMLElement {
 }
 
 const URL = 'https://cedarfork.example/programs/0f8dK2mQ';
-const PREVIEW = '/programs/0f8dK2mQ?preview=1';
 
 const card = (archived: boolean) =>
-	mount(<PublicPageCard name="Winter coats" url={URL} previewSrc={PREVIEW} archived={archived} />);
+	mount(
+		<section>
+			<h2 id="card-heading">Public page</h2>
+			<PublicPageCard url={URL} archived={archived} labelledBy="card-heading" />
+		</section>
+	);
 
 const openPage = (root: HTMLElement) =>
 	[...root.querySelectorAll('a')].find((link) => link.textContent === 'Open page');
 
 describe('an archived program', () => {
-	it('says its page takes no gifts, offers Open page, and draws no slab or preview', () => {
+	it('says its page takes no gifts, offers Open page, and draws no slab', () => {
 		const root = card(true);
 
 		expect(root.textContent).toContain(
@@ -42,23 +43,19 @@ describe('an archived program', () => {
 		);
 		expect(openPage(root)?.getAttribute('href')).toBe(URL);
 		expect(root.querySelector('.adm-slab')).toBeNull();
-		expect(root.querySelector('iframe')).toBeNull();
-		expect(root.textContent).not.toContain('Donors who open this link');
 	});
 });
 
 describe('an active program', () => {
-	it('draws the link in a slab named Link, with its copy control', () => {
+	it('draws the link in a slab named by the card’s one heading, with its copy control', () => {
 		const root = card(false);
 
-		expect(root.textContent).toContain(
-			'Donors who open this link see the program and can give to it.'
-		);
+		expect(root.querySelectorAll('h2, h3')).toHaveLength(1);
 		const slab = root.querySelector('.adm-slab');
 		expect(slab?.querySelector('pre')?.textContent).toBe(URL);
 		expect(slab?.getAttribute('role')).toBe('group');
 		expect(document.getElementById(slab?.getAttribute('aria-labelledby') ?? '')?.textContent).toBe(
-			'Link'
+			'Public page'
 		);
 		expect(slab?.querySelector('button')?.getAttribute('aria-label')).toBe('Copy link');
 	});
@@ -71,54 +68,6 @@ describe('an active program', () => {
 			link?.getAttribute('target'),
 			link?.getAttribute('rel')
 		]).toEqual([URL, '_blank', 'noopener']);
-	});
-
-	it('previews the saved page in a frame no tab stop reaches', () => {
-		const root = card(false);
-		const frame = root.querySelector('iframe');
-
-		expect(root.textContent).toContain('How the page looks on a phone. It shows what is saved.');
-		expect([
-			frame?.getAttribute('src'),
-			frame?.getAttribute('title'),
-			frame?.getAttribute('tabindex')
-		]).toEqual([PREVIEW, 'Preview of the Winter coats page', '-1']);
-	});
-
-	// a frame whose `src` changes navigates, and that navigation is a Back-button entry on the
-	// editor's tab; a new frame is not.
-	describe('drawn again after a save', () => {
-		function redrawn(previewSrc: string): [Element | null, Element | null] {
-			const root = document.createElement('div');
-			document.body.appendChild(root);
-			const mounted = createRoot(root);
-			const draw = (src: string) =>
-				act(() =>
-					mounted.render(
-						<PublicPageCard name="Winter coats" url={URL} previewSrc={src} archived={false} />
-					)
-				);
-			onTestFinished(() => {
-				act(() => mounted.unmount());
-				root.remove();
-			});
-			draw(PREVIEW);
-			const before = root.querySelector('iframe');
-			draw(previewSrc);
-			return [before, root.querySelector('iframe')];
-		}
-
-		it('draws a new frame when the preview’s address changed', () => {
-			const [before, after] = redrawn('/programs/0f8dK2mQ?preview=2');
-			expect(after?.getAttribute('src')).toBe('/programs/0f8dK2mQ?preview=2');
-			expect(after).not.toBe(before);
-		});
-
-		it('keeps the same frame when the address did not change', () => {
-			const [before, after] = redrawn(PREVIEW);
-			expect(after).not.toBeNull();
-			expect(after).toBe(before);
-		});
 	});
 });
 

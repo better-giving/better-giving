@@ -1,7 +1,8 @@
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
-import { Section } from '@better-giving/operator/components/shell/Layout';
 import type { ReactNode } from 'react';
+import { PROGRAM_FIELD_LABELS } from '$lib/programs/fields';
+import { MAX_PROGRAM_DESCRIPTION } from '$lib/programs/input-schema';
 import { type Box, boxProps } from '../use-admin-form';
 
 // what a program is called and what it is for.
@@ -9,8 +10,7 @@ import { type Box, boxProps } from '../use-admin-form';
 // the whole of a program, which is why it is one group and not several: a cause is a name and a
 // sentence, and everything else a screen shows about one — the gifts recorded against it, whether
 // it is still offered — is read rather than typed. it takes its own boxes rather than a form for
-// the reason `../forms/name-fields.tsx` states, and the screen that makes a program and the screen
-// that edits one both mount this one.
+// the reason `../forms/name-fields.tsx` states, and draws no division: the editor's card is one.
 //
 // the name is the donor-facing word. it is on a donation form's list wherever a form offers one
 // (`$lib/forms/program-modes.ts`), so the box that carries it is not a staff label with a public
@@ -26,46 +26,21 @@ type ProgramFieldsProps = {
 		readonly name: Box;
 		readonly description: Box;
 	};
-	/** the program's photo, beside the name: ./photo-control.tsx, where the screen offers one. */
+	/** the program's photo, beside the name: ./photo-control.tsx. */
 	readonly photo?: ReactNode;
 	/** the group's own submit, at the foot of the group it saves. */
 	readonly footer?: ReactNode;
-	/**
-	 * drawn inside a division the caller already draws — the editor's Details card — so the group
-	 * draws none of its own, and its boxes and submit stand in one stack.
-	 */
-	readonly bare?: boolean;
 };
 
-export function ProgramFields({ boxes, photo, footer, bare = false }: ProgramFieldsProps) {
-	const actions = footer ? <div className="adm-actions">{footer}</div> : null;
-	if (bare) {
-		return (
-			<div className="adm-stack">
-				<Boxes boxes={boxes} photo={photo} />
-				{actions}
-			</div>
-		);
-	}
+export function ProgramFields({ boxes, photo, footer }: ProgramFieldsProps) {
 	return (
-		<Section>
-			<div className="adm-stack">
-				<Boxes boxes={boxes} photo={photo} />
-			</div>
-			{actions}
-		</Section>
-	);
-}
-
-function Boxes({ boxes, photo }: Pick<ProgramFieldsProps, 'boxes' | 'photo'>) {
-	return (
-		<>
+		<div className="adm-stack">
 			{/* the message is handed over as a node rather than as the string, so a sentence that
 			    marks a value with backticks is drawn as code rather than shown with the marks in
 			    it (`@better-giving/operator/code-spans`). `Field` hands whatever it is given to
 			    `@better-giving/operator/components/forms/FieldMessage`, which wraps it whole. */}
 			<Field
-				label="Name"
+				label={PROGRAM_FIELD_LABELS.name}
 				required
 				{...boxProps(boxes.name)}
 				error={
@@ -78,15 +53,12 @@ function Boxes({ boxes, photo }: Pick<ProgramFieldsProps, 'boxes' | 'photo'>) {
 			{photo}
 
 			{/* a multi-line box, because what goes in it is a sentence and a single line hides
-			    every word but the last few typed.
-
-			    the hint is the one thing neither the label nor the box can carry: that donors read
-			    it, under the name on the program's public page (`$lib/donate/program-page.tsx`). */}
+			    every word but the last few typed. */}
 			<Field
 				as="textarea"
-				label="Description"
-				optional
-				hint="Shown on the program’s page, under its name. Donors see it, so write it for them."
+				label={PROGRAM_FIELD_LABELS.description}
+				required
+				hint={`Up to ${MAX_PROGRAM_DESCRIPTION} characters.`}
 				{...boxProps(boxes.description)}
 				error={
 					boxes.description.errors?.[0] === undefined ? undefined : (
@@ -94,6 +66,8 @@ function Boxes({ boxes, photo }: Pick<ProgramFieldsProps, 'boxes' | 'photo'>) {
 					)
 				}
 			/>
-		</>
+
+			{footer ? <div className="adm-actions">{footer}</div> : null}
+		</div>
 	);
 }

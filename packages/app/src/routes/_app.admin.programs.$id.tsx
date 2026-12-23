@@ -20,11 +20,11 @@ import {
 	useNavigation
 } from 'react-router';
 import { z } from 'zod';
-import { replaceRefusal } from '$lib/admin/page-edit/replace-photo';
 import { postPhoto, type UploadAnswer } from '$lib/admin/page-edit/photo-upload';
 import { ProgramFields } from '$lib/admin/programs/fields';
 import { ProgramPhotoControl } from '$lib/admin/programs/photo-control';
 import { PublicPageCard } from '$lib/admin/programs/public-page';
+import type { Cropped } from '$lib/admin/settings/crop-image';
 import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
 import { buttonState } from '$lib/admin/save-button-state';
 import { savedSection } from '$lib/admin/saved-section';
@@ -39,7 +39,6 @@ import {
 } from '$lib/admin/use-admin-form';
 import { defineForm, WHICH_FORM } from '$lib/forms/definition';
 import { PROGRAM_TEXT_FIELDS, type ProgramInputValues } from '$lib/programs/fields';
-import type { Resized } from '@better-giving/operator/images/resize';
 import { PROGRAM_EDIT_FORM } from '$lib/programs/input-schema';
 import { PROGRAM_STATUS_LABELS } from '$lib/programs/statuses';
 import { redactPublicId } from '$lib/redact';
@@ -209,13 +208,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			status: record.status,
 			archived,
 			// the address donors open, on the origin this screen was asked on as the page derives the
-			// one it shares, and the page's preview the card frames.
-			publicPage: {
-				url: programPageUrl(new URL(request.url).origin, record.id),
-				// the row's version rides the address, so a save changes the frame's `src` and the frame
-				// draws what was saved rather than the page it loaded before.
-				previewSrc: `${href('/programs/:id/preview', { id: record.id })}?v=${record.updatedAt.getTime()}`
-			},
+			// one it shares.
+			publicUrl: programPageUrl(new URL(request.url).origin, record.id),
 			// the boxes, or nothing for a cause nobody may edit: an archived one draws a record, so a
 			// seed for it would be values for a form nothing renders.
 			editor: archived ? null : programInputValuesFrom(record),
@@ -317,9 +311,8 @@ export async function action(args: Route.ActionArgs) {
 	 * other reads retired on a screen and active to every form's picker. `archiveProgram` sets both
 	 * in one statement.
 	 *
-	 * the cause is not deleted and there is no undo here: `donation.program_id` and `form.program_id`
-	 * both name the row, and a report that stopped being able to say where last quarter's money went
-	 * is a loss nobody would notice.
+	 * this retires a cause whether or not anything names it, and there is no undo here. the list's
+	 * Delete is the press that may take the row away.
 	 */
 	async function archive({ context, params, request }: Route.ActionArgs) {
 		const id = params.id;
@@ -398,8 +391,7 @@ export default function Program({ loaderData, actionData }: Route.ComponentProps
 
 	return (
 		// one column and the column is what spaces it: every block below carries no margin of its
-		// own, so one that is not rendered leaves no space behind it. the wide measure, since two
-		// cards stand abreast in it.
+		// own, so one that is not rendered leaves no space behind it.
 		<Column wide>
 			{/* the outcome that belongs to the page as a whole, above everything. dropped the moment a
 			    later attempt comes back rejected: a confirmation sitting above a failure reads as one
@@ -426,43 +418,36 @@ export default function Program({ loaderData, actionData }: Route.ComponentProps
 			    to be: the card is a modal, so a banner up here is behind an inert page. */}
 			{asking ? null : notArchived}
 
-			{/* an archived cause's word is the hueless one: the `note` tone is for a status that has
-			    run its course, and $lib/admin/status-tones.ts is where the four are mapped. */}
+			{/* only an archived cause says its status: active is the normal state. */}
 			<ScreenHeading
 				title={name}
 				status={
-					<StatusWord tone={PROGRAM_STATUS_TONES[status]}>
-						{PROGRAM_STATUS_LABELS[status]}
-					</StatusWord>
+					archived ? (
+						<StatusWord tone={PROGRAM_STATUS_TONES[status]}>
+							{PROGRAM_STATUS_LABELS[status]}
+						</StatusWord>
+					) : undefined
 				}
 			/>
 
-			{/* two groups, two cards: what the program is, and the page donors see it on. */}
-			<div className="adm-cardpair">
-				{editor === null ? (
-					<StoredRecord description={description} />
-				) : (
-					<Section card labelledBy={detailsHeading}>
-						<h2 id={detailsHeading}>Details</h2>
-						<Editor
-							boxes={editor}
-							imageId={loaderData.imageId}
-							version={loaderData.version}
-							saved={loaderData.saved}
-							actionData={actionData}
-						/>
-					</Section>
-				)}
-				<Section card labelledBy={publicHeading}>
-					<h2 id={publicHeading}>Public page</h2>
-					<PublicPageCard
-						name={name}
-						url={loaderData.publicPage.url}
-						previewSrc={loaderData.publicPage.previewSrc}
-						archived={archived}
+			{editor === null ? (
+				<StoredRecord description={description} />
+			) : (
+				<Section card labelledBy={detailsHeading}>
+					<h2 id={detailsHeading}>Program information</h2>
+					<Editor
+						boxes={editor}
+						imageId={loaderData.imageId}
+						version={loaderData.version}
+						saved={loaderData.saved}
+						actionData={actionData}
 					/>
 				</Section>
-			</div>
+			)}
+			<Section card labelledBy={publicHeading}>
+				<h2 id={publicHeading}>Public page</h2>
+				<PublicPageCard url={loaderData.publicUrl} archived={archived} labelledBy={publicHeading} />
+			</Section>
 
 			{archived ? null : (
 				<ArchiveSection
@@ -514,12 +499,10 @@ function Editor({
 	// off the navigation state alone: two forms post to one address, and a bare `submitting` would
 	// put the dots on the archive as well.
 	//
-	// the whole navigation the press started and not its `submitting` half, which is the create
-	// screens' test: a save answers with a redirect, so `submitting` ends before the landing renders
-	// and would leave the button pressable again in the middle of its own write — and a second press
-	// carries the version the first one moved past. `useFormAction` is the address this form posts
-	// to, query included, and it stays on the navigation through the loading phase the redirect
-	// starts.
+	// the whole navigation the press started, not its `submitting` half: a save answers with a
+	// redirect, and a button pressable again while the landing loads would send a second press
+	// carrying the version the first one moved past. `useFormAction` is the address this form
+	// posts to, query included, and the navigation keeps it through that loading phase.
 	const navigation = useNavigation();
 	const here = useFormAction();
 	const submitting =
@@ -546,13 +529,12 @@ function Editor({
 			<input {...whichForm(PROGRAM_EDIT.id)} />
 			<input {...recordVersion(version)} />
 			<ProgramFields
-				bare
 				boxes={{ name: fields.name, description: fields.description }}
 				photo={
 					<ProgramPhotoControl
 						imageId={photo.id}
 						name={fields.image_id.name}
-						onResized={photo.resized}
+						onCropped={photo.cropped}
 						state={photo.state}
 						onRemove={photo.remove}
 					/>
@@ -561,7 +543,7 @@ function Editor({
 				// would save that one.
 				footer={
 					<SaveButton
-						label="Save program"
+						label="Save changes"
 						state={photo.state === 'uploading' ? 'pending' : buttonState(save)}
 					/>
 				}
@@ -572,9 +554,9 @@ function Editor({
 
 /**
  * the photo the editor's hidden box holds: the record's until an upload lands or Remove clears it,
- * and written by nothing until Save program posts the box.
+ * and written by nothing until Save changes posts the box.
  *
- * `refused` is the one sentence at the press — a resize or an upload that failed, or the save's own
+ * `refused` is the one sentence at the press — a crop or an upload that failed, or the save's own
  * refusal of the id, heard once per answer so a new pick clears it.
  */
 function useProgramPhoto(seeded: string | null, actionData: AdminActionData, said?: string) {
@@ -606,9 +588,9 @@ function useProgramPhoto(seeded: string | null, actionData: AdminActionData, sai
 		id,
 		state:
 			upload.state !== 'idle' ? ('uploading' as const) : refused === null ? undefined : { refused },
-		resized: (result: Resized) => {
+		cropped: (result: Cropped) => {
 			if (!result.ok) {
-				setRefused(replaceRefusal(result.reason));
+				setRefused(result.refused);
 				return;
 			}
 			setRefused(null);

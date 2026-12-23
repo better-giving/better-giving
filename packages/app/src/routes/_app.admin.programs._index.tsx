@@ -1,184 +1,324 @@
-import { CreateCard } from '@better-giving/operator/components/data/CreateCard';
+import { Modal } from '@better-giving/operator/behaviour/Dialog';
+import { Button } from '@better-giving/operator/components/controls/Button';
 import { Column, List } from '@better-giving/operator/components/shell/Layout';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { Mark } from '@better-giving/operator/components/status/Mark';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
-import { PROGRAM_STATUS_TONES } from '$lib/admin/status-tones';
-import { useEffect, useRef } from 'react';
-import { data, href, Link } from 'react-router';
+import { MarkedText } from '@better-giving/operator/marked-text.react';
+import { type MouseEvent, useEffect } from 'react';
+import { data, Form, href, Link, redirect, useNavigate, useNavigation } from 'react-router';
+import { uuidv7 } from 'uuidv7';
+import { z } from 'zod';
 import { ScreenHeading } from '$lib/admin/crumbs';
-import { ProgramPagesLine } from '$lib/admin/programs/pages-line';
 import { screenTitle } from '$lib/admin/screen-title';
+import { PROGRAM_STATUS_TONES } from '$lib/admin/status-tones';
+import { formPress } from '$lib/admin/unreached';
+import { type AdminActionData, resultFor, whichForm } from '$lib/admin/use-admin-form';
+import { defineForm, type RejectionStatus, WHICH_FORM } from '$lib/forms/definition';
+import { imageSrc } from '$lib/page/image-src';
 import { PROGRAM_STATUS_LABELS } from '$lib/programs/statuses';
+import { invalid, parseForm, submittedForm } from '$lib/server/conform';
 import { loadFailed } from '$lib/server/db/load-failure';
-import { CREATED_FLASH, takeFlash } from '$lib/server/flash';
-import { readPrograms } from '$lib/server/programs/queries';
+import { redirectWithFlash, SAVED_FLASH, takeFlash } from '$lib/server/flash';
+import { createNewProgram, readPrograms, removeProgram } from '$lib/server/programs/queries';
 import { database } from '../context';
 import type { Route } from './+types/_app.admin.programs._index';
 
-// the causes a deployment has: what a fundraiser calls the thing a gift went to. read as a loader
-// and nothing else — this route has no action, because everything about a cause is written on the
-// screens under `new` and `[id]`.
+// every program, newest first and archived last. Create program makes one from a press and opens its
+// editor; Delete asks in a dialog on `?delete={id}`, and the write alone decides whether the program
+// goes or is archived (`removeProgram` in $lib/server/programs/queries.ts).
 //
-// the retired ones are on this list and the donation forms list has no equivalent, which is the one
-// difference worth naming between the two: a form is archived and disappears, because what is left
-// of it is a snippet on somebody else's site; a cause is archived and stays, because the gifts
-// already recorded against it still name it and this is the only screen that says so.
-//
-// this file is deliberately thin. what reaches the database lives in
-// `$lib/server/programs/queries.ts`; the only job here is a projection. neither the
-// database's type (`Db` in $lib/server/db/client.ts) nor the `program` table object is named anywhere in this route, and neither may be.
+// neither the database's type nor the `program` table is named in this route, and neither may be.
 
 /** the screen's name, in its heading and in the document title. */
 const SCREEN_TITLE = 'Programs';
+
+const SCREEN = href('/admin/programs');
+
+/** where Create program posts: stated, so a press beside an open question carries none of it. */
+const CREATE_ACTION = `${SCREEN}?index`;
+
+/** the address's param naming, by id, the program the delete dialog asks about. */
+const DELETE_PARAM = 'delete';
+
+const CREATE_FORM_ID = 'program-create';
+const DELETE_FORM_ID = 'program-delete';
+const FORM_IDS = [CREATE_FORM_ID, DELETE_FORM_ID] as const;
+
+/** the box carrying the id the page was drawn with, which makes a second press the same program. */
+const NEW_ID = 'new_id';
+/** the box Delete names its program in. */
+const PROGRAM_ID = 'program_id';
+
+const PROGRAM_CREATE = defineForm({
+	id: CREATE_FORM_ID,
+	// the canonical uuid form, which is what `uuidv7()` writes.
+	schema: z.object({
+		[NEW_ID]: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+	})
+});
+const PROGRAM_DELETE = defineForm({
+	id: DELETE_FORM_ID,
+	schema: z.object({ [PROGRAM_ID]: z.string() })
+});
+
+const CREATE_UNREADABLE =
+	'Nothing was created: this page did not submit an id for the program. Reload it, then try again.';
+const CREATE_FAILED = 'Creating a program failed and nothing was saved. Try again.';
+const DELETE_FAILED = 'Deleting this program failed and nothing was changed. Try again.';
+const KEPT = 'A gift, form or campaign uses this program, so it stays archived.';
+
+const OUTCOMES = ['deleted', 'archived'] as const;
+type Outcome = (typeof OUTCOMES)[number];
+
+const LANDED_WORDS: Record<Outcome, string> = { deleted: 'Deleted', archived: 'Archived' };
 
 export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];
 }
 
-export async function loader({ context, request }: Route.LoaderArgs) {
-	// one read, and it is the only one this page makes. the diagnostic is about the database rather
-	// than about the table, because what a fresh deployment actually hits here is a schema that was
-	// never migrated.
-	let programs: Awaited<ReturnType<typeof readPrograms>>;
+export async function loader({ context, request, url }: Route.LoaderArgs) {
+	let rows: Awaited<ReturnType<typeof readPrograms>>;
 	try {
-		programs = await readPrograms(context.get(database));
+		rows = await readPrograms(context.get(database));
 	} catch (e) {
 		console.error('loading the programs page failed:', e);
 		loadFailed('This page');
 	}
+	const programs = rows.map(({ id, name, imageId, status }) => ({ id, name, imageId, status }));
 
-	// the cause made by the redirect that landed here, if any. it arrives as a one-shot marker
-	// rather than in the address, and the header that comes back with it is what clears it.
-	//
-	// taken after the read above rather than before it, so a loader that could not reach the
-	// database does not burn a marker no screen ever drew. matched against the list rather than
-	// rendered, so the id itself never reaches the page.
-	const landed = await takeFlash(request, CREATED_FLASH);
-	const created = landed === null ? null : (programs.find((p) => p.id === landed.marker) ?? null);
+	// taken after the read, so a list that could not load burns no marker; and its id is matched
+	// against the rows, so one no row answers to reaches the page as nothing.
+	const flash = await takeFlash(request, SAVED_FLASH);
+	const [word, landedId] = flash?.marker.split(' ') ?? [];
+	const outcome = OUTCOMES.find((one) => one === word);
 
 	return data(
 		{
-			created: created && { id: created.id, name: created.name },
-			// an explicit projection rather than the rows. the timestamps are none of this page's
-			// business, and `updated_at` is not a version anything on this screen saves against.
-			programs: programs.map((program) => ({
-				id: program.id,
-				name: program.name,
-				description: program.description,
-				// the value, not a word: `PROGRAM_STATUS_LABELS` in `$lib/programs/statuses.ts` is
-				// importable by a component, so the page puts words to it and there is one copy of them.
-				status: program.status
-			}))
+			programs,
+			newId: uuidv7(),
+			deleting: programs.find(({ id }) => id === url.searchParams.get(DELETE_PARAM)) ?? null,
+			landed:
+				outcome === undefined
+					? null
+					: { outcome, id: programs.find(({ id }) => id === landedId)?.id ?? null }
 		},
-		// the header that burns the marker rides on the response that publishes it, so a reload of
-		// this list announces nothing. a `Set-Cookie` from a loader is sent without this route
-		// exporting `headers` — react router preserves that one header on its own
-		// (react-router/docs/how-to/headers.md).
-		landed === null ? {} : { headers: { 'Set-Cookie': landed.clear } }
+		flash === null ? {} : { headers: { 'Set-Cookie': flash.clear } }
 	);
 }
 
-/* the shape a cause takes on this list, drawn hidden inside the create card so that card stands as
-   tall as a record whether or not the deployment has one yet. it carries no link and no heading:
-   the card is one press, and either would be a focusable node inside an `aria-hidden` subtree —
-   `CreateCard`'s `ghost` prop says the rest. */
-const SAMPLE = (
-	<div className="adm-record">
-		<div className="adm-record__head adm-record__head--marked">
-			<span className="adm-record__mark">
-				<Mark name="folder-heart" />
-			</span>
-			<span className="adm-record__title">Program name</span>
-			<StatusWord tone="done">Active</StatusWord>
-		</div>
-		<p className="adm-caption">Program description</p>
-	</div>
-);
+export async function action({ context, request }: Route.ActionArgs) {
+	const body = await request.formData();
+	const db = context.get(database);
+	switch (submittedForm(body, FORM_IDS)) {
+		case CREATE_FORM_ID:
+			return create();
+		case DELETE_FORM_ID:
+			return remove();
+	}
 
-// what this page owes is the causes this deployment has, active ones first, and a way to reach the
-// screen that edits one. it writes nothing: every change to a cause happens on its own page.
-export default function Programs({ loaderData }: Route.ComponentProps) {
-	const { created, programs } = loaderData;
+	async function create() {
+		const submission = parseForm(body, PROGRAM_CREATE);
+		if (!submission.ok) {
+			return invalid(400, submission.reject({ formErrors: [CREATE_UNREADABLE] }));
+		}
+		const id = submission.value[NEW_ID];
+		try {
+			await createNewProgram(db, id);
+		} catch (e) {
+			console.error('making a program failed:', e);
+			return invalid(500, submission.reject({ formErrors: [CREATE_FAILED] }));
+		}
+		return redirect(href('/admin/programs/:id', { id }));
+	}
 
-	// the notice arrives already holding its text, and a live region that arrives carrying its own
-	// text is one insertion rather than a change: no reader announces it, and focus is still on
-	// `<body>` after the press made next door. so a reader is moved to it, which reads it out on
-	// arrival and puts them at the head of the list the new cause is now on (WCAG 4.1.3).
-	//
-	// the attributes are on a block around the banner because `Banner` states its own role from its
-	// tone and takes neither a ref nor a `tabIndex`. the block is what focus lands on and the
-	// `role="status"` it wraps is what is read from it.
-	//
-	// keyed to the flag rather than to mount: the marker is one-shot, so it is true on the GET the
-	// create redirected to and false on every visit after, and a revalidation that clears it moves
-	// nobody.
-	const announcing = created !== null;
-	const notice = useRef<HTMLDivElement>(null);
+	async function remove() {
+		const submission = parseForm(body, PROGRAM_DELETE);
+		if (!submission.ok) return invalid(400, submission.reject());
+		const id = submission.value[PROGRAM_ID];
+		const refuse = (status: RejectionStatus, text: string) =>
+			invalid(status, submission.reject({ formErrors: [text] }));
+
+		let removal: Awaited<ReturnType<typeof removeProgram>>;
+		try {
+			removal = await removeProgram(db, id);
+		} catch (e) {
+			console.error('deleting a program failed:', e);
+			return refuse(500, DELETE_FAILED);
+		}
+		if (removal === 'kept') return refuse(409, KEPT);
+		// a program already gone is what the press asked for.
+		const outcome: Outcome = removal === 'archived' ? 'archived' : 'deleted';
+		return redirectWithFlash(request, SAVED_FLASH, SCREEN, `${outcome} ${id}`);
+	}
+}
+
+export function clientAction({ request, serverAction }: Route.ClientActionArgs) {
+	return formPress(request, serverAction);
+}
+
+type Row = Route.ComponentProps['loaderData']['programs'][number];
+
+/** a row's title, where focus goes when a press left the row on the list. */
+const titleId = (id: string) => `program-title-${id}`;
+
+/** what the last press of `form` was refused with; nothing where it was not. */
+const refusalOf = (form: { readonly id: string }, actionData: AdminActionData) =>
+	resultFor(form, actionData)?.error?.['']?.at(-1);
+
+/** whether `form`'s press is in flight, held through the redirect's load as well. */
+function usePressing(form: { readonly id: string }): boolean {
+	const navigation = useNavigation();
+	return (
+		navigation.state !== 'idle' &&
+		navigation.formAction?.split('?')[0] === SCREEN &&
+		navigation.formData?.get(WHICH_FORM) === form.id
+	);
+}
+
+/** a submit held while its own press is in flight: advisory, so focus stays on it. */
+const held = (pressing: boolean) => ({
+	'aria-disabled': pressing,
+	'aria-busy': pressing,
+	onClick: (event: MouseEvent<HTMLButtonElement>) => {
+		if (pressing) event.preventDefault();
+	}
+});
+
+export default function Programs({ loaderData, actionData }: Route.ComponentProps) {
+	const { programs, newId, deleting, landed } = loaderData;
+	const navigation = useNavigation();
+	const creating = usePressing(PROGRAM_CREATE);
+	const createRefusal = refusalOf(PROGRAM_CREATE, actionData);
+
+	// keyed to the flash's own object, new on the load a press redirected to and null on every load
+	// after, so a revalidation moves nobody.
 	useEffect(() => {
-		if (announcing) notice.current?.focus();
-	}, [announcing]);
+		if (landed === null) return;
+		const title = landed.id === null ? null : document.getElementById(titleId(landed.id));
+		(title ?? document.querySelector<HTMLElement>('h1'))?.focus();
+	}, [landed]);
+	// emptied while a press is in flight, so a second landing of the same word is announced too.
+	const said = landed !== null && navigation.state === 'idle' ? LANDED_WORDS[landed.outcome] : '';
 
 	return (
-		// one column and the column is what spaces it: every block below carries no margin of its
-		// own, so one that is not rendered leaves no space behind it.
-		<Column>
-			<ScreenHeading title={SCREEN_TITLE} />
-			<ProgramPagesLine />
-			{/* the outcome of the create next door, which redirected here with the new cause's id. it
-			    is the only outcome this page reports and the only one it can: this page writes
-			    nothing, so every other thing that happens to a cause is reported on the screen that
-			    did it. */}
-			{created ? (
-				<div ref={notice} tabIndex={-1}>
-					<Banner tone="done" word="Added">
-						{created.name}.
-					</Banner>
-				</div>
-			) : null}
+		<Column wide>
+			<ScreenHeading
+				title={SCREEN_TITLE}
+				primary={
+					<Form method="post" action={CREATE_ACTION} className="adm-headpress">
+						<input {...whichForm(PROGRAM_CREATE.id)} />
+						<input type="hidden" name={NEW_ID} value={newId} />
+						<Button type="submit" variant="primary" {...held(creating)}>
+							Create program
+						</Button>
+					</Form>
+				}
+			/>
+			<p role="status" className="adm-vh">
+				{said}
+			</p>
+			{createRefusal === undefined ? null : (
+				<Banner tone="blocker" word="Not created">
+					<MarkedText text={createRefusal} />
+				</Banner>
+			)}
 
-			<List>
-				{/* the way to add a cause leads the list rather than standing over it, so an empty
-				    deployment meets the same screen a full one does with one card fewer on it. */}
-				<CreateCard as={Link} to={href('/admin/programs/new')} ghost={SAMPLE}>
-					Create program
-				</CreateCard>
+			{programs.length === 0 ? (
+				<section className="ds-state-card">
+					<h2 className="ds-state-card-title">No programs yet</h2>
+					<p className="ds-state-card-body">Programs you add will show up here.</p>
+				</section>
+			) : (
+				<List>
+					{programs.map((row) => (
+						<ProgramRecord key={row.id} row={row} />
+					))}
+				</List>
+			)}
 
-				{programs.map((program) => (
-					// a cause is a record rather than a run of paragraphs: its name and its status on
-					// one baseline, then the sentence staff wrote about it.
-					//
-					// the record is written out of the classes packages/operator/src/styles/adm.css
-					// already draws, which is what the donation forms list beside it does.
-					<section className="adm-record" key={program.id}>
-						<div className="adm-record__head adm-record__head--marked">
-							{/* the glyph the rail carries for Programs ($lib/admin/destinations.ts), so a
-							    card and the destination that reached it agree on sight. */}
-							<span className="adm-record__mark">
-								<Mark name="folder-heart" />
-							</span>
-							{/* level 2, because a record on this list stands directly under the page's
-							    `<h1>`, which the screen's heading draws, and nothing sits between them. how
-							    loud the words are is `.adm-record__title`'s to say. */}
-							<h2 className="adm-record__title">
-								<Link to={href('/admin/programs/:id', { id: program.id })}>{program.name}</Link>
-							</h2>
-							{/* the tone is what tells the two apart down a list: Active is the accent and
-							    Archived is the hueless step down. $lib/admin/status-tones.ts says which
-							    status takes which. */}
-							<StatusWord tone={PROGRAM_STATUS_TONES[program.status]}>
-								{PROGRAM_STATUS_LABELS[program.status]}
-							</StatusWord>
-						</div>
-
-						{/* the description and nothing else, because there is nothing else stored: a
-						    cause with none draws no line rather than a labelled blank, which is what a
-						    record with one optional value can afford. it is a caption because it is
-						    prose rather than a figure. */}
-						{program.description ? <p className="adm-caption">{program.description}</p> : null}
-					</section>
-				))}
-			</List>
+			{deleting === null ? null : (
+				<DeleteConfirm row={deleting} refusal={refusalOf(PROGRAM_DELETE, actionData)} />
+			)}
 		</Column>
+	);
+}
+
+function ProgramRecord({ row: { id, name, imageId, status } }: { readonly row: Row }) {
+	const editor = href('/admin/programs/:id', { id });
+	return (
+		<section className="adm-record">
+			<div className="adm-record__row">
+				<div className="adm-record__lead">
+					<span className="ds-avatar ds-avatar-lg ds-avatar-square" aria-hidden="true">
+						{imageId === null ? (
+							<Mark name="image" />
+						) : (
+							<img className="ds-avatar-img" src={imageSrc(imageId)} alt="" />
+						)}
+					</span>
+					<h2 className="adm-record__title" id={titleId(id)} tabIndex={-1}>
+						{name}
+					</h2>
+					{status === 'archived' ? (
+						<StatusWord tone={PROGRAM_STATUS_TONES[status]}>
+							{PROGRAM_STATUS_LABELS[status]}
+						</StatusWord>
+					) : null}
+				</div>
+				<div className="adm-actions">
+					{/* a link, because it writes nothing: it asks. */}
+					<Button
+						as={Link}
+						to={`${SCREEN}?${DELETE_PARAM}=${encodeURIComponent(id)}`}
+						preventScrollReset
+						aria-label={`Delete ${name}`}
+					>
+						Delete
+					</Button>
+					<Button as={Link} to={editor} aria-label={`Edit ${name}`}>
+						Edit
+					</Button>
+				</div>
+			</div>
+		</section>
+	);
+}
+
+/** Delete's question about one row, in the top layer while the address asks it. */
+function DeleteConfirm({
+	row,
+	refusal
+}: {
+	readonly row: Row;
+	readonly refusal: string | undefined;
+}) {
+	const navigate = useNavigate();
+	const deleting = usePressing(PROGRAM_DELETE);
+	return (
+		<Form method="post" preventScrollReset>
+			<input {...whichForm(PROGRAM_DELETE.id)} />
+			<input type="hidden" name={PROGRAM_ID} value={row.id} />
+			<Modal
+				title={`Delete ${row.name}?`}
+				danger="Delete program"
+				dangerProps={{ type: 'submit', ...held(deleting) }}
+				cancel="Cancel"
+				cancelProps={{ as: Link, to: SCREEN, preventScrollReset: true }}
+				onDismiss={() => navigate(SCREEN, { preventScrollReset: true })}
+			>
+				<div className="adm-stack">
+					<p className="adm-prose">
+						This can’t be undone. If a gift, form or campaign uses it,{' '}
+						{row.status === 'archived' ? 'it stays archived.' : 'it’s archived instead.'}
+					</p>
+					{refusal === undefined ? null : (
+						<Banner tone="blocker" word="Not deleted">
+							<MarkedText text={refusal} />
+						</Banner>
+					)}
+				</div>
+			</Modal>
+		</Form>
 	);
 }

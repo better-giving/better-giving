@@ -276,8 +276,8 @@ function toColumns(input: ParsedForm) {
  * whether this deployment still offers the cause a form is about to be pinned to.
  *
  * a read rather than a constraint, because the constraint cannot answer it: the foreign key
- * catches an id no row carries and says nothing about a cause that has been retired — which is the
- * whole reason a cause is archived rather than deleted (`program` in ../db/schema.ts).
+ * catches an id no row carries and says nothing about a cause that has been retired, whose row
+ * stays because a cause something names is never deleted (`program` in ../db/schema.ts).
  *
  * `archived_at` rather than `status`, for the reason `readActivePrograms` in
  * ../programs/queries.ts gives: `archiveProgram` writes both in one statement and the timestamp is

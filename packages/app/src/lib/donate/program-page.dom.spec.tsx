@@ -245,16 +245,6 @@ describe('an active program’s page', () => {
 		expect(document.head.querySelector('script[src="/embed.js"]')).not.toBeNull();
 		expect(element.defineDonateForm).not.toHaveBeenCalled();
 	});
-
-	it('draws the form inert in the preview, defined over the route’s config', async () => {
-		const root = await programPage({ preview: true });
-		expect(giftForm(root).closest('[inert]')).not.toBeNull();
-		await act(async () => {
-			await vi.waitFor(() => expect(element.defineDonateForm).toHaveBeenCalledOnce());
-		});
-		const loadConfig = element.createFormRuntime.mock.calls[0]?.[2];
-		await expect(loadConfig?.()).resolves.toBe(CONFIG);
-	});
 });
 
 describe('How your gift works on a program’s page', () => {
@@ -292,48 +282,18 @@ describe('How your gift works on a program’s page', () => {
 	});
 });
 
-describe('the console link in the footer, for an operator who carries the marker', () => {
-	async function asStaff(preview: boolean) {
-		const root = await mount(
-			<StaffMarkerContext value={true}>
-				<ProgramPage
-					program={COATS}
-					org={ORG}
-					logo={null}
-					look={{ brandColour: null }}
-					sharing={{
-						message: 'Winter coats',
-						url: 'https://cedarfork.example/programs/prog-coats'
-					}}
-					config={CONFIG}
-					reserve={RESERVE_HEIGHTS}
-					preview={preview}
-				/>
-			</StaffMarkerContext>
-		);
-		return one(root, 'footer');
-	}
-
-	it('is drawn on the page itself', async () => {
-		expect((await asStaff(false)).querySelector('a[href="/admin"]')).not.toBeNull();
-	});
-
-	// the preview is what a donor sees, and a donor carries no marker.
-	it('is not drawn in the editor’s preview', async () => {
-		expect((await asStaff(true)).querySelector('a[href="/admin"]')).toBeNull();
-	});
+it('draws the console link in the footer for an operator who carries the marker', async () => {
+	const root = await mount(
+		<StaffMarkerContext value={true}>{programPageTree()}</StaffMarkerContext>
+	);
+	expect(one(root, 'footer').querySelector('a[href="/admin"]')).not.toBeNull();
 });
 
 describe('a program not taking gifts', () => {
-	async function closed(preview?: boolean) {
+	async function closed() {
 		return mount(
 			<StaffMarkerContext value={true}>
-				<ProgramClosedPage
-					org={ORG}
-					logo={null}
-					look={{ brandColour: null }}
-					{...(preview === undefined ? {} : { preview })}
-				/>
+				<ProgramClosedPage org={ORG} logo={null} look={{ brandColour: null }} />
 			</StaffMarkerContext>
 		);
 	}
@@ -371,16 +331,10 @@ describe('a program not taking gifts', () => {
 		}
 	);
 
-	it('keeps the way on, and the console link, in the tab order on the page itself', async () => {
+	it('keeps the way on, and the console link, in the tab order', async () => {
 		const root = await closed();
 		expect(way(root).tabIndex).toBe(0);
 		expect(one(root, 'footer').querySelector('a[href="/admin"]')).not.toBeNull();
-	});
-
-	it('takes the way on out of the tab order, and draws no console link, in the preview', async () => {
-		const root = await closed(true);
-		expect(way(root).tabIndex).toBe(-1);
-		expect(root.querySelector('footer a[href="/admin"]')).toBeNull();
 	});
 
 	it('keeps the site nav and the footer', async () => {

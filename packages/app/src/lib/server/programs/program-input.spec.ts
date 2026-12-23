@@ -45,16 +45,11 @@ describe('parseProgramInput', () => {
 		});
 	});
 
-	it('reads a blank description as none, which is what the column holds', () => {
-		// `program_description_not_blank_check` in `../db/schema.ts` refuses `''`, so a box left
-		// empty has to reach the column as null rather than as the empty string it submitted.
-		expect(parsed(complete({ description: '   ' })).description).toBeNull();
-	});
-
-	it('reads a description the body never carried the same way', () => {
+	it('refuses a blank description, and one the body never carried', () => {
+		expect(rejected(complete({ description: '   ' }))).toEqual({ description: REQUIRED });
 		const values = complete();
 		delete values.description;
-		expect(parsed(values).description).toBeNull();
+		expect(rejected(values)).toEqual({ description: REQUIRED });
 	});
 
 	it('refuses a blank name, which no cause may have', () => {
@@ -104,7 +99,7 @@ describe('programInputValuesFrom', () => {
 
 	it('re-parses to the values it was rendered from', () => {
 		// an edit page that renders a stored cause and saves it untouched must store the same cause.
-		const record = { name: 'Clean Water', description: null };
+		const record = { name: 'Clean Water', description: 'Wells in the east.' };
 		expect({ ...parsed(programInputValuesFrom(record)) }).toEqual(record);
 	});
 });

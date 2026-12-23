@@ -1,14 +1,18 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { uuidv7 } from 'uuidv7';
+import { defaultCampaign, defaultDonationPage } from '../../page/defaults';
 import { createDb, type Db } from '../db/client';
 import { createImage, stored } from '../images/image.testing';
-import { heroShowing, insertPage } from '../pages/page-row.testing';
+import { ensureDonationPage } from '../pages/donation-page';
+import { heroShowing, insertPage, SETTINGS } from '../pages/page-row.testing';
 import { parseProgramInput, type ParsedProgram } from './program-input';
 import {
 	archiveProgram,
-	createProgram,
+	createNewProgram,
 	readActivePrograms,
 	readProgram,
 	readPrograms,
+	removeProgram,
 	updateProgram
 } from './queries';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
@@ -25,26 +29,26 @@ import { client, first, run, stmt } from '$lib/server/db/database.testing';
 let db: Db;
 
 /**
- * a submission that parses, which is the only thing the writes below take.
+ * a submission that parses, which is the only thing `updateProgram` takes.
  *
- * the brand is what makes them hard to skip — a hand-built literal of the same shape does not
- * compile — so a fixture goes through the parser the actions go through.
+ * the brand is what makes that hard to skip — a hand-built literal of the same shape does not
+ * compile — so a fixture goes through the parser the action goes through.
  */
-function input(name: string, description: string | null = null): ParsedProgram {
-	const result = parseProgramInput({ name, description: description ?? '' });
+function input(name: string, description = 'What it is for.'): ParsedProgram {
+	const result = parseProgramInput({ name, description });
 	if (!result.ok) throw new Error(`fixture did not parse: ${JSON.stringify(result.errors)}`);
 	return result.value;
 }
 
-/**
- * a create that must have landed, so a case about anything else is not also asserting that.
- *
- * `createProgram` answers `null` for a name another cause already carries, which is its one
- * refusal — every case that is not about that one goes through here.
- */
+/** a cause called `name`, made by the one create there is and then named past drizzle. */
 async function made(name: string, description: string | null = null) {
-	const row = await createProgram(db, input(name, description));
-	if (row === null) throw new Error(`the fixture cause \`${name}\` was refused as a repeat`);
+	const id = uuidv7();
+	await createNewProgram(db, id);
+	await run(
+		stmt('update program set name = ?, description = ? where id = ?', name, description, id)
+	);
+	const row = await readProgram(db, id);
+	if (row === null) throw new Error(`the fixture cause \`${name}\` was not made`);
 	return row;
 }
 
@@ -68,49 +72,74 @@ beforeAll(async () => {
 // storage is isolated per file rather than per test, so a program written by one `it` is visible
 // to the next. every case starts from an empty table.
 beforeEach(async () => {
-	await run(stmt('delete from program'));
+	for (const table of ['page', 'pledge', 'donation', 'form', 'program']) {
+		await run(stmt(`delete from ${table}`));
+	}
 });
 
 it('the migrations seed no program, so a deployment starts with none', () => {
 	expect(programsAfterMigrating).toBe(0);
 });
 
-describe('createProgram', () => {
-	it('stores the two values it is given and opens the program active', async () => {
-		const created = await made('Clean Water', 'Wells in the eastern districts.');
-		expect(created).toMatchObject({
-			name: 'Clean Water',
-			description: 'Wells in the eastern districts.',
+describe('createNewProgram', () => {
+	it('makes an active cause called New Program under the id it is given', async () => {
+		const id = uuidv7();
+		await createNewProgram(db, id);
+		expect(await readProgram(db, id)).toMatchObject({
+			name: 'New Program',
+			description: null,
 			status: 'active',
 			archivedAt: null
 		});
-		expect(created.id).not.toBe('');
 	});
 
-	it('accepts no description, which is the normal state', async () => {
-		const created = await made('General');
-		expect(created.description).toBeNull();
-	});
-
-	it('refuses a second program with a name one already carries', async () => {
-		// the index is what makes a program list something staff can read: two rows called
-		// "Clean Water" are two funds nobody can tell apart on a form's picker or in a report,
-		// and the pair is only ever distinguishable by an id no screen shows.
-		await made('Clean Water');
-		// `null` and no row, read off the index rather than off a read in front of the insert: the database
-		// has no transaction, so a check-then-write would be two commits with a race between them.
-		expect(await createProgram(db, input('Clean Water', 'a second one'))).toBeNull();
+	it('makes one cause of two presses carrying one id', async () => {
+		const id = uuidv7();
+		await Promise.all([createNewProgram(db, id), createNewProgram(db, id)]);
+		await createNewProgram(db, id);
 		expect(await readPrograms(db)).toHaveLength(1);
 	});
 
-	it('refuses a name that differs from a stored one only in its capitals', async () => {
-		// the index compares `collate nocase`, so "Clean water" and "Clean Water" are one name. a
-		// picker, the gifts table and a receipt render nothing but the name, so the pair would be
-		// two causes a reader has no way to tell apart — which is the failure a byte-for-byte index
-		// leaves open.
-		await made('Clean water');
-		expect(await createProgram(db, input('Clean Water'))).toBeNull();
-		expect(await readPrograms(db)).toHaveLength(1);
+	it('makes a cause of each of two pages pressed at once, numbering the one that lost the name', async () => {
+		await Promise.all([createNewProgram(db, uuidv7()), createNewProgram(db, uuidv7())]);
+		expect((await readPrograms(db)).map((p) => p.name).sort()).toEqual([
+			'New Program',
+			'New Program 2'
+		]);
+	});
+
+	it('numbers the name past every one taken, an archived cause’s and another case’s too', async () => {
+		// the unique index compares `collate nocase` over every row, archived ones included.
+		const retired = await made('new program');
+		await archiveProgram(db, retired.id);
+		await made('New Program 2');
+
+		const id = uuidv7();
+		await createNewProgram(db, id);
+		expect((await readProgram(db, id))?.name).toBe('New Program 3');
+	});
+
+	it('gives up on a name the database keeps refusing', async () => {
+		// a trigger's own `raise` carries another code, so this one breaks a unique column instead.
+		await run(stmt('create table taken (name text unique)'));
+		await run(stmt("insert into taken values ('x')"));
+		await run(
+			stmt(`create trigger refuse_name before insert on program
+			      begin insert into taken values ('x'); end`)
+		);
+		// one that never gave up would hold the event loop, so no timeout would end the case.
+		const insert = db.insert.bind(db);
+		const inserts = vi.spyOn(db, 'insert').mockImplementation((table) => {
+			if (inserts.mock.calls.length > 20) throw new Error('never gave up');
+			return insert(table);
+		});
+		try {
+			await expect(createNewProgram(db, uuidv7())).rejects.toThrow('insert into "program"');
+		} finally {
+			await run(stmt('drop trigger refuse_name'));
+			await run(stmt('drop table taken'));
+		}
+		expect(await readPrograms(db)).toEqual([]);
 	});
 });
 
@@ -135,15 +164,21 @@ describe('readProgram', () => {
 });
 
 describe('readPrograms', () => {
-	it('lists the active ones first, each set by name', async () => {
-		// written out of alphabetical order and with the archived one made first, so neither
-		// insertion order nor `created_at` could produce this list by accident.
-		const gala = await made('Gala');
-		await made('Shelter');
-		await made('Clean Water');
-		await archiveProgram(db, gala.id);
+	it('lists the newest first, with the archived ones after every active one', async () => {
+		// neither the names nor the order these are written in could produce this list by accident.
+		const ages = { Shelter: 2, Gala: 4, 'Clean Water': 3, Appeal: 1 };
+		for (const [name, createdAt] of Object.entries(ages)) {
+			const { id } = await made(name);
+			await run(stmt('update program set created_at = ? where id = ?', createdAt, id));
+			if (name === 'Gala' || name === 'Appeal') await archiveProgram(db, id);
+		}
 
-		expect((await readPrograms(db)).map((p) => p.name)).toEqual(['Clean Water', 'Shelter', 'Gala']);
+		expect((await readPrograms(db)).map((p) => p.name)).toEqual([
+			'Clean Water',
+			'Shelter',
+			'Gala',
+			'Appeal'
+		]);
 	});
 
 	it('carries the archived ones with their status and timestamp, not merely their names', async () => {
@@ -199,8 +234,8 @@ describe('updateProgram', () => {
 	});
 
 	it('refuses a name another cause already carries, and writes nothing', async () => {
-		// the same index `createProgram` answers off, read the same way: two rows called "Clean
-		// Water" are two funds nobody can tell apart on a form's picker or in a report.
+		// two rows called "Clean Water" are two funds nobody can tell apart on a form's picker or in
+		// a report.
 		await made('Clean Water');
 		const gala = await made('Gala');
 
@@ -372,13 +407,192 @@ describe('archiveProgram', () => {
 		expect(await archiveProgram(db, created.id)).toBe(false);
 		expect((await readProgram(db, created.id))?.archivedAt).toEqual(first);
 	});
+});
 
-	it('does not delete the row, because a gift points at it forever', async () => {
-		// the reason there is no `deleteProgram` at all: `donation.program_id` and
-		// `form.program_id` both name this table, so a hard delete is either a broken pointer or
-		// a gift that stops saying where it went.
-		const created = await made('Gala');
-		await archiveProgram(db, created.id);
-		expect(await readPrograms(db)).toHaveLength(1);
+describe('removeProgram', () => {
+	const statusOf = async (id: string) => (await readProgram(db, id))?.status ?? null;
+
+	async function contact(): Promise<string> {
+		const id = uuidv7();
+		await run(
+			stmt(
+				`insert into contact (id, kind, display_name, created_at, updated_at)
+				 values (?, 'individual', 'Maya Okafor', 0, 0)`,
+				id
+			)
+		);
+		return id;
+	}
+
+	/** a gift recorded against `programId`. */
+	async function gift(programId: string): Promise<void> {
+		await run(
+			stmt(
+				`insert into donation (id, contact_id, total_minor, currency, program_id, received_at, created_at)
+				 values (?, ?, 5000, 'USD', ?, 0, 0)`,
+				uuidv7(),
+				await contact(),
+				programId
+			)
+		);
+	}
+
+	/** a settings row, pinned to `programId` where one is given, and its id. */
+	async function settings(programId: string | null): Promise<string> {
+		const id = uuidv7();
+		await run(
+			stmt(
+				`insert into form (id, name, revenue_account_id, currency, program_mode, program_id, created_at, updated_at)
+				 values (?, 'General Fund', ?, 'USD', ?, ?, 0, 0)`,
+				id,
+				SETTINGS.revenueAccountId,
+				programId === null ? 'none' : 'pinned',
+				programId
+			)
+		);
+		return id;
+	}
+
+	it('deletes a cause nothing names, and frees its photo', async () => {
+		const other = await made('Gala');
+		const cause = await made('Clean Water');
+		const photo = await createImage(
+			db,
+			{ kind: 'photo', contentType: 'image/webp', width: 1200, height: 300, alt: null },
+			new Uint8Array([1])
+		);
+		await run(stmt('update program set image_id = ? where id = ?', photo, cause.id));
+		// a gift to another cause is not this one's.
+		await gift(other.id);
+
+		expect(await removeProgram(db, cause.id)).toBe('deleted');
+		expect(await readProgram(db, cause.id)).toBeNull();
+		expect(await stored(db, photo)).toEqual({ row: false, bytes: false });
+		expect(await statusOf(other.id)).toBe('active');
+	});
+
+	it('deletes an archived cause nothing names', async () => {
+		const cause = await made('Gala');
+		await archiveProgram(db, cause.id);
+		expect(await removeProgram(db, cause.id)).toBe('deleted');
+		expect(await readProgram(db, cause.id)).toBeNull();
+	});
+
+	const HOLDERS: Record<string, (programId: string) => Promise<unknown>> = {
+		'a gift': gift,
+		'a form': settings,
+		'a pledged gift': async (programId) => {
+			const formId = await settings(null);
+			await run(
+				stmt(
+					`insert into pledge (id, method, contact_id, currency, reference, ticker,
+					                     shares_millionths, form_id, program_id, created_at)
+					 values (?, 'stock', ?, 'USD', 'CFCP-AAPL-7Q2D', 'AAPL', 50000000, ?, ?, 0)`,
+					uuidv7(),
+					await contact(),
+					formId,
+					programId
+				)
+			);
+		},
+		'a campaign not published': (programId) =>
+			insertPage(db, 'campaign', {
+				...defaultCampaign(),
+				settings: { ...SETTINGS, programMode: 'pinned', programId }
+			}),
+		// what Undo publish puts back, named by neither the draft nor the live page.
+		'a campaign’s last published page': async (programId) => {
+			const plain = { ...defaultCampaign(), settings: SETTINGS };
+			const id = await insertPage(db, 'campaign', plain, plain);
+			const last = { ...plain, settings: { ...SETTINGS, programMode: 'pinned', programId } };
+			await run(stmt('update page set last_published = ? where id = ?', JSON.stringify(last), id));
+		}
+	};
+
+	it.each(Object.keys(HOLDERS))(
+		'archives a cause %s names, and keeps its photo',
+		async (holder) => {
+			const cause = await made('Clean Water');
+			const photo = await createImage(
+				db,
+				{ kind: 'photo', contentType: 'image/webp', width: 1200, height: 300, alt: null },
+				new Uint8Array([1])
+			);
+			await run(stmt('update program set image_id = ? where id = ?', photo, cause.id));
+			await HOLDERS[holder]?.(cause.id);
+
+			expect(await removeProgram(db, cause.id)).toBe('archived');
+			expect(await readProgram(db, cause.id)).toMatchObject({ status: 'archived', imageId: photo });
+			expect((await readProgram(db, cause.id))?.archivedAt).toBeInstanceOf(Date);
+			expect(await stored(db, photo)).toEqual({ row: true, bytes: true });
+		}
+	);
+
+	/** what the Donation page's own settings row asks donors about a program. */
+	const donationPagePin = () =>
+		first(
+			stmt(
+				`select program_mode, program_id from form
+				 where id = (select form_id from page where type = 'donation_page')`
+			)
+		);
+
+	it('deletes the only cause, which the Donation page pinned by itself', async () => {
+		const cause = await made('Clean Water');
+		await ensureDonationPage(db);
+		expect(await donationPagePin()).toEqual({ program_mode: 'pinned', program_id: cause.id });
+
+		expect(await removeProgram(db, cause.id)).toBe('deleted');
+		expect(await donationPagePin()).toEqual({ program_mode: 'none', program_id: null });
+	});
+
+	it('archives a cause staff pinned the Donation page to, and keeps their pin', async () => {
+		const cause = await made('Clean Water');
+		const pageId = await insertPage(db, 'donation_page', {
+			...defaultDonationPage(),
+			settings: { ...SETTINGS, programMode: 'pinned', programId: cause.id }
+		});
+		// a publish copies the choice onto the settings row.
+		await run(
+			stmt(
+				`update form set program_mode = 'pinned', program_id = ?
+				 where id = (select form_id from page where id = ?)`,
+				cause.id,
+				pageId
+			)
+		);
+
+		expect(await removeProgram(db, cause.id)).toBe('archived');
+		expect(await donationPagePin()).toEqual({ program_mode: 'pinned', program_id: cause.id });
+	});
+
+	it('keeps the Donation page’s automatic pin when the delete fails', async () => {
+		const cause = await made('Clean Water');
+		await ensureDonationPage(db);
+		await run(
+			stmt(`create trigger refuse_delete before delete on program
+			      begin select raise(abort, 'refused'); end`)
+		);
+		try {
+			await expect(removeProgram(db, cause.id)).rejects.toThrow();
+		} finally {
+			await run(stmt('drop trigger refuse_delete'));
+		}
+		expect(await donationPagePin()).toEqual({ program_mode: 'pinned', program_id: cause.id });
+		expect(await statusOf(cause.id)).toBe('active');
+	});
+
+	it('leaves one archived already and still named exactly as it was', async () => {
+		const cause = await made('Clean Water');
+		await gift(cause.id);
+		await archiveProgram(db, cause.id);
+		await run(stmt('update program set archived_at = 1 where id = ?', cause.id));
+
+		expect(await removeProgram(db, cause.id)).toBe('kept');
+		expect((await readProgram(db, cause.id))?.archivedAt).toEqual(new Date(1));
+	});
+
+	it('answers gone for an id no cause carries', async () => {
+		expect(await removeProgram(db, uuidv7())).toBe('gone');
 	});
 });

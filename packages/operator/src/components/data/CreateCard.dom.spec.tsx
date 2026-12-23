@@ -26,14 +26,14 @@ function holder(root: HTMLElement): Element {
 describe('a create card mounted into a document', () => {
 	it("is the registry's create press, named by its word alone", () => {
 		const root = render(CreateCard, {
-			href: '/admin/programs/new',
+			href: '/admin/programs',
 			ghost: SAMPLE,
 			children: 'Create program'
 		});
 		const press = holder(root).querySelector('a');
 
 		expect(press?.className).toBe('ds-card-create');
-		expect(press?.getAttribute('href')).toBe('/admin/programs/new');
+		expect(press?.getAttribute('href')).toBe('/admin/programs');
 		expect(press?.textContent).toBe('Create program');
 		// the plus is the press's first child, the icon the registry sizes, and out of the name.
 		expect(press?.firstElementChild?.tagName.toLowerCase()).toBe('svg');
