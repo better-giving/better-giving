@@ -43,6 +43,7 @@ import {
 	CONTINUE,
 	COVER_THE_FEE,
 	coinRefusalSentence,
+	donationFor,
 	REVIEW,
 	TOTAL,
 	type CoinReview,
@@ -51,7 +52,7 @@ import {
 } from './unit';
 import { createMethodDrawer } from './method-drawer';
 import { createUnitPanel, type UnitChoice, type UnitPanelHandlers } from './unit-panel';
-import { isWalletMethod, type AmountDecision, type PayerField } from './value';
+import { isWalletMethod, MAX_SHARES, type AmountDecision, type PayerField } from './value';
 import { RECONCILIATION_LABELS } from './fee';
 import { currencySymbol, formatFigure, formatMinor, formatOffer, parseMinor } from './money';
 import { CARD_THEME, part, partWhen, REGISTRY_CLASS } from './parts';
@@ -1351,6 +1352,13 @@ function contributionRefusalWords(refusal: ContributionRefusal, money: (minor: n
 		: `Contributions can be up to ${money(MAX_CONTRIBUTION_MINOR)}.`;
 }
 
+/** the same on a stock gift, whose box holds shares and whose cap is on the gift and it together. */
+function shareRefusalWords(refusal: ContributionRefusal) {
+	return refusal === 'missing'
+		? 'Use a number above 0, like 5 or 2.5.'
+		: `A gift and its contribution can be up to ${MAX_SHARES.toLocaleString('en-US')} shares together.`;
+}
+
 /** the whole card, and everything that patches it. */
 export type CardView = {
 	readonly root: HTMLElement;
@@ -1577,8 +1585,8 @@ export function createCard(
 	/**
 	 * what the region says before the total once the contribution row moved it: a rate picked, a pick
 	 * taken back, a box left holding a new amount (nothing before the total), or refused. `null` where
-	 * it did not move. set by the row's tiles and box and by a refused Donate, spent by the patch they
-	 * ask for.
+	 * it did not move. set by the row's tiles and box and by a refused press of the step's button,
+	 * spent by the patch they ask for.
 	 */
 	let contributionSays: string | null = null;
 	/** whether the contribution box was typed in since it was last left. */
@@ -2713,10 +2721,11 @@ export function createCard(
 	});
 
 	// the contribution to the sponsor, where the card asks one: on the review step a group between
-	// hairlines of its own, one line with the ask at its start and the chips at its end, the custom
-	// box under it while the pencil chip is picked, then the refusal and the platform's line. what a
-	// pick comes to is the summary's sponsor row (`sponsorRow` below), on every screen that charges
-	// one.
+	// hairlines of its own (none under a stock gift's list), one line with the ask at its start and the
+	// chips at its end, the custom box under it while the pencil chip is picked, then the refusal and
+	// the platform's line. on a gift of money, what a pick comes to is the summary's sponsor row
+	// (`sponsorRow` below), on every screen that charges one; on a stock gift it is a row of its list
+	// (`updateStockSummary` below).
 	// whether the group stands at all is `contribution` on the projection (./connect.ts).
 	const sponsorShort = sponsorShortName(config.sponsor?.legalName ?? '');
 	const contributionName = make(doc, 'span', { class: 'row-label', id: 'contribution-label' }, [
@@ -2738,16 +2747,34 @@ export function createCard(
 		type: 'text',
 		inputmode: 'decimal',
 		autocomplete: 'off',
-		placeholder: 'Enter contribution amount',
 		'aria-describedby': 'contribution-note'
 	});
 	const contributionBox = make(doc, 'div', { part: part('amount-input') });
+	const contributionBoxName = make(doc, 'label', {
+		part: part('label'),
+		class: 'vh',
+		for: 'contribution-entry'
+	});
+	/** whether the box holds shares, which is a stock gift's contribution (`ContributionView.shares`). */
+	let contributionInShares = false;
+	const refusalWords = (refusal: ContributionRefusal) =>
+		contributionInShares ? shareRefusalWords(refusal) : contributionRefusalWords(refusal, money);
 	/**
 	 * the free entry's marks (`entryTile` above) for the currency the card is drawn in, which a pick on
 	 * the pill moves: the symbol in front where the locale writes one, and the code behind where it
-	 * writes none, so the currency is stated once either way.
+	 * writes none, so the currency is stated once either way. a box holding shares carries none.
 	 */
 	function markContribution(): void {
+		contributionInput.placeholder = contributionInShares
+			? 'Enter number of shares'
+			: 'Enter contribution amount';
+		contributionBoxName.textContent = contributionInShares
+			? 'Contribution in shares'
+			: 'Contribution amount';
+		if (contributionInShares) {
+			contributionBox.replaceChildren(contributionInput);
+			return;
+		}
 		const symbol = currencySymbol(locale, currency);
 		const code = currency.toUpperCase();
 		contributionBox.replaceChildren(
@@ -2767,9 +2794,7 @@ export function createCard(
 	// alone (./styles/parts.css), under the line at the group's full width.
 	const contributionEntry = make(doc, 'div', { class: 'bare contribution-entry', hidden: true }, [
 		contributionBox,
-		make(doc, 'label', { part: part('label'), class: 'vh', for: 'contribution-entry' }, [
-			'Contribution amount'
-		])
+		contributionBoxName
 	]);
 	const contributionMessage = make(doc, 'p', {
 		class: 'message',
@@ -2787,17 +2812,18 @@ export function createCard(
 	// what the contribution comes to, under the gift and named like it, while one counts.
 	const sponsorFigure = make(doc, 'span', { class: 'figure' });
 	const sponsorRow = make(doc, 'div', { class: 'row sponsor', hidden: true }, [
-		make(doc, 'span', { class: 'row-label' }, [`Donation for ${sponsorShort}`]),
+		make(doc, 'span', { class: 'row-label' }, [donationFor(sponsorShort)]),
 		sponsorFigure
 	]);
 
 	/** whether the next pick of the pencil chip is a press on it, which takes the caret into the box. */
 	let customPressed = false;
 	/**
-	 * whether a pointer went down on a chip or on Donate, in a press not cancelled, since the caret
-	 * last entered the box. a browser takes the caret off the box on that press, before its click:
-	 * the box's `blur` leaves the box to the press, which says what it did. a pointer flag and not
-	 * the newly focused element, since Safari on macOS focuses no radio and no button on a click.
+	 * whether a pointer went down on a chip or on the step's button, in a press not cancelled, since
+	 * the caret last entered the box. a browser takes the caret off the box on that press, before
+	 * its click: the box's `blur` leaves the box to the press, which says what it did. a pointer
+	 * flag and not the newly focused element, since Safari on macOS focuses no radio and no button
+	 * on a click.
 	 */
 	let pressLeavingBox = false;
 
@@ -2853,9 +2879,13 @@ export function createCard(
 				now().contributionGroup.options[index]?.onChange();
 				if (!contributionPressTaken(pressedOn)) return;
 				const after = now().contribution;
-				if (!custom && after !== null && after.minor > 0) {
-					contributionSays = `Contribution of ${money(after.minor)} added. `;
-				}
+				const added =
+					after?.shares === undefined
+						? after !== null && after.minor > 0
+							? money(after.minor)
+							: null
+						: after.shares.added;
+				if (!custom && added !== null) contributionSays = `Contribution of ${added} added. `;
 				update(now());
 				if (custom && customPressed) contributionInput.focus();
 				customPressed = false;
@@ -2893,8 +2923,8 @@ export function createCard(
 	contributionChips.addEventListener('pointerdown', () => {
 		pressLeavingBox = true;
 	});
-	// a touch scroll that starts on a chip or on Donate cancels the press: no click lands and the
-	// box keeps the caret, so its next blur is a real exit and settles it.
+	// a touch scroll that starts on a chip or on the step's button cancels the press: no click lands
+	// and the box keeps the caret, so its next blur is a real exit and settles it.
 	contributionChips.addEventListener('pointercancel', () => {
 		pressLeavingBox = false;
 	});
@@ -2908,8 +2938,8 @@ export function createCard(
 	});
 	contributionInput.addEventListener('blur', () => {
 		// left uncommitted, so nothing turns red under a press that replaces the pick or refuses it
-		// itself (Donate's click below). a press dragged off answers nothing; the box is settled the
-		// next time it is left, as the caret has to come back into it first.
+		// itself (the step button's click below). a press dragged off answers nothing; the box is
+		// settled the next time it is left, as the caret has to come back into it first.
 		if (pressLeavingBox) return;
 		const typed = contributionTyped;
 		contributionTyped = false;
@@ -2923,7 +2953,7 @@ export function createCard(
 		// a refusal is said where it is new or the donor typed since it was last said; an amount
 		// taken is said as the total it comes to, and only where something was typed.
 		if (after.refusal !== null && (typed || refusedBefore === null)) {
-			contributionSays = `${contributionRefusalWords(after.refusal, money)} `;
+			contributionSays = `${refusalWords(after.refusal)} `;
 		} else contributionSays = typed && after.refusal === null ? '' : null;
 		update(now());
 	});
@@ -2971,8 +3001,9 @@ export function createCard(
 	]);
 
 	const totalRow = make(doc, 'div', { class: 'row total' }, [totalLabel, totalFigure]);
+	const giftRow = make(doc, 'div', { class: 'row' }, [giftLabel, giftFigure]);
 	const summary = make(doc, 'div', { part: part('summary') }, [
-		make(doc, 'div', { class: 'row' }, [giftLabel, giftFigure]),
+		giftRow,
 		// on the card only where the config asks a contribution, which is beside a sponsor alone.
 		...(config.sponsor === undefined || config.contribution === undefined ? [] : [sponsorRow]),
 		...(config.program === undefined ? [] : [programLine]),
@@ -3216,8 +3247,9 @@ export function createCard(
 	});
 	const paymentGroup = make(doc, 'div', { class: 'group' }, [payment]);
 
-	// a stock gift's gift and program, listed the way the pledge screens list what was pledged
-	// (`stockSummary` in ./connect.ts), in place of the receipt.
+	// a stock gift's gift and program, and a contribution and the total where one counts, listed the
+	// way the pledge screens list what was pledged (`stockSummary` in ./connect.ts), in place of the
+	// receipt.
 	const stockSummary = createPledgeList(doc, 'pledge-summary', 'review-summary');
 	stockSummary.set(null);
 	// built empty, because the sentence it carries is the rail's own decline, which `updatePayment`
@@ -3291,7 +3323,7 @@ export function createCard(
 		// without it.
 		const refusal = now().contribution?.refusal ?? null;
 		if (refusal !== null) {
-			contributionSays = `${contributionRefusalWords(refusal, money)} `;
+			contributionSays = `${refusalWords(refusal)} `;
 			// said here, so leaving the box with nothing typed since is no news (the box's `blur`).
 			contributionTyped = false;
 			repeated = true;
@@ -4091,7 +4123,7 @@ export function createCard(
 		const missingFields = updateDetails(api);
 		updatePayment(api);
 		const offerArrived = updateOneTimeOffer(api);
-		updateStockSummary(api.state);
+		updateStockSummary(api);
 		placePayment(api.state);
 		// what a numbered step was refused for, said out loud, and one sentence however many steps
 		// there are: the three are mutually exclusive, because a press is refused on the step it was
@@ -4385,11 +4417,16 @@ export function createCard(
 		return (pressed && state.custodianMissing) || state.custodianRefused ? CUSTODIAN_PROBLEM : '';
 	}
 
-	/** a stock gift's list on the review step, standing in the receipt's place there and nowhere else. */
-	function updateStockSummary(state: State): void {
+	/**
+	 * a stock gift's list on the review step, standing in the receipt's place there and nowhere else.
+	 * the receipt states money, so what is left of it under the list is the contribution row alone.
+	 */
+	function updateStockSummary({ state, contribution }: DomApi): void {
 		const rows = state.step === 'give' || state.step === 'working' ? state.stockSummary : undefined;
 		stockSummary.set(rows ?? null);
-		setHidden(summary, rows !== undefined);
+		setHidden(summary, rows !== undefined && contribution === null);
+		setHidden(giftRow, rows !== undefined);
+		setHidden(programLine, rows !== undefined);
 	}
 
 	/**
@@ -4579,14 +4616,15 @@ export function createCard(
 	}
 
 	/**
-	 * the contribution group while `deciding`, the sponsor row while a contribution counts, and what
-	 * it adds to the charge: 0 where the projection draws no contribution.
+	 * the contribution group while `deciding`, the sponsor row while a contribution of money counts (a
+	 * stock gift's is in its list, `updateStockSummary` above), and what it adds to the charge: 0
+	 * where the projection draws no contribution.
 	 *
 	 * deciding, the line with the pick edged, and the box while the pencil chip is picked; past the
 	 * review step, the sponsor row alone. the box is described by the platform's line under it, and
 	 * by the refusal first while one stands, so nothing is described by a sentence that is not on
-	 * screen. the box's text is written only where it reads as a different amount from the flow's, so
-	 * a figure mid-typing keeps its caret.
+	 * screen. the box's text is written only where it reads as a different amount from the flow's, or
+	 * on a stock gift is different text, so a figure mid-typing keeps its caret.
 	 *
 	 * inert for as long as a press is held for the challenge token, a puzzle showing or not: the flow
 	 * takes no contribution event in `holding` (./checkout.machine.ts), so the pick stands as it was
@@ -4597,6 +4635,12 @@ export function createCard(
 		setHidden(contributionRow, view === null || !deciding);
 		setHidden(sponsorRow, view === null || view.minor === 0);
 		if (view === null) return 0;
+		const inShares = view.shares !== undefined;
+		if (inShares !== contributionInShares) {
+			contributionInShares = inShares;
+			markContribution();
+			contributionInput.value = '';
+		}
 		setText(sponsorFigure, money(view.minor));
 		const pressHeld = api.state.step === 'give' && api.state.held;
 		toggleAttribute(contributionRow, 'inert', pressHeld ? '' : null);
@@ -4617,7 +4661,7 @@ export function createCard(
 		}
 		const refusal = open ? view.refusal : null;
 		setHidden(contributionEntry, !open);
-		setText(contributionMessage, refusal === null ? '' : contributionRefusalWords(refusal, money));
+		setText(contributionMessage, refusal === null ? '' : refusalWords(refusal));
 		setHidden(contributionMessage, refusal === null);
 		toggleAttribute(contributionInput, 'aria-invalid', refusal === null ? null : 'true');
 		toggleAttribute(
@@ -4632,7 +4676,10 @@ export function createCard(
 		);
 		const held = api.contributionField.value;
 		if (
-			parseMinor(contributionInput.value, locale, currency) !== parseMinor(held, locale, currency)
+			inShares
+				? contributionInput.value !== held
+				: parseMinor(contributionInput.value, locale, currency) !==
+					parseMinor(held, locale, currency)
 		) {
 			contributionInput.value = held;
 		}
@@ -4693,10 +4740,11 @@ export function createCard(
 		// the correction screen and every ending, and a control carried along that renders and does
 		// nothing is worse than one that is not there.
 		// an IRA (QCD) or stock gift is pledged rather than charged: no processor, a fee of nothing, and
-		// nothing totalled today. the receipt states the gift alone, the fee decision is not offered, and
-		// the press saves the pledge rather than spending money, so it says Continue. the save in flight
-		// is `working` on the same rail, and keeps the review step on screen (`visibleStep` above). a
-		// stock gift's review step lists its gift in place of the receipt (`stockSummary` below).
+		// nothing totalled today. an IRA gift's receipt states the gift alone, the fee decision is not
+		// offered, and the press saves the pledge rather than spending money, so it says Continue. the
+		// save in flight is `working` on the same rail, and keeps the review step on screen
+		// (`visibleStep` above). a stock gift's review step has its list in place of the receipt's
+		// figures (`updateStockSummary` above).
 		const pledging =
 			(state.step === 'give' || state.step === 'working') &&
 			(state.method === 'ira_qcd' || state.method === 'stock');
@@ -4769,7 +4817,8 @@ export function createCard(
 				: `Donate ${money(totalMinor)}`;
 		setText(submitLabel, coin?.action ?? (pledging ? CONTINUE : donateLabel));
 
-		return `${totalName} is ${money(totalMinor)}.`;
+		// a stock gift totals shares: the gift's and the contribution's together, as its list does.
+		return `${totalName} is ${api.contribution?.shares?.total ?? money(totalMinor)}.`;
 	}
 
 	return {

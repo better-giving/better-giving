@@ -976,4 +976,26 @@ describe('parsePledgeRequest() — a contribution, which a pledge cannot take ei
 			'Leave `contributionMinor` out or send `0`. A stock or IRA (QCD) pledge carries no contribution.'
 		);
 	});
+
+	it.each([
+		['stock', '5', '5', stockBody],
+		['stock', '2.5', '2.5', stockBody],
+		['stock', 'five', 'a string', stockBody],
+		['stock', '', 'a string', stockBody],
+		['stock', 5, '5', stockBody],
+		['stock', null, 'null', stockBody],
+		['ira_qcd', '5', '5', iraBody]
+	] as const)(
+		'refuses on `%s` `contributionShares` %j',
+		(_rail, contributionShares, described, make) => {
+			const refused = pledgeRefusal(make({ contributionShares }));
+			expect(refused.ok).toBe(false);
+			// names no field, so the endpoint answers with no `error` code rather than a box to fix.
+			expect(refused).not.toHaveProperty('field');
+			expect(refused.message).toBe(
+				`\`contributionShares\` is ${described}, and this form offers no contribution.`
+			);
+			expect(refused.fix).toBe('Leave `contributionShares` out.');
+		}
+	);
 });

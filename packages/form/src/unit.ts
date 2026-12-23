@@ -69,6 +69,11 @@ export const REVIEW = 'Review';
 export const COVER_THE_FEE = 'Cover the processing fee';
 export const TOTAL = 'Total';
 
+/** the row stating what a contribution comes to, by the short name of the sponsor it goes to. */
+export function donationFor(sponsor: string): string {
+	return `Donation for ${sponsor}`;
+}
+
 /**
  * a coin gift's review step as it reads: the money step's receipt with its fee switch, naming the
  * coin amount and ticker on the gift line and stating every currency figure as "about" because the

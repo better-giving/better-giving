@@ -148,13 +148,16 @@ export type Sponsor = {
  *
  * a deployment offers one only beside a `sponsor`, and ./config.ts drops one that arrives without
  * a sponsor. what the donor chose travels as `QuoteRequest.contributionMinor`, in minor units
- * rather than as a rate, and the quote answers it as `Quote.contributionMinor`.
+ * rather than as a rate, and the quote answers it as `Quote.contributionMinor`. on a stock pledge it
+ * is shares of the gift's ticker, sent as `StockPledgeRequest.contributionShares` and answered as
+ * `Pledge.contributionShares`.
  */
 export type Contribution = {
 	/**
 	 * rates of the gift, as fractions. a custom amount is always allowed beside them. the amount a
 	 * rate comes to is sent as `QuoteRequest.contributionMinor`, a whole number of minor units no
-	 * larger than `MAX_CONTRIBUTION_MINOR`; the server does not round one past it.
+	 * larger than `MAX_CONTRIBUTION_MINOR`; the server does not round one past it. on a stock gift a
+	 * rate comes to whole shares, rounded half up.
 	 */
 	readonly options: readonly number[];
 	/** the partner's suggested rate. the row starts with nothing picked whatever this says. */
@@ -534,7 +537,8 @@ export type FormConfig = {
 	 *
 	 * a deployment offers one only beside a `sponsor`. ./config.ts drops one that arrives without a
 	 * sponsor, or whose rates it cannot read, and the form asks for the gift alone. what a quote
-	 * takes and refuses is `QuoteRequest.contributionMinor`'s, up to `MAX_CONTRIBUTION_MINOR`.
+	 * takes and refuses is `QuoteRequest.contributionMinor`'s, up to `MAX_CONTRIBUTION_MINOR`, and
+	 * what a stock pledge does is `StockPledgeRequest.contributionShares`'s.
 	 */
 	readonly contribution?: Contribution;
 };
@@ -665,8 +669,10 @@ export type Quote = {
  * send mail (`FormConfig.receipts` not true).
  *
  * the rest is the organisation's own transfer details, as saved under Payments, and what the donor
- * pledged. `shares` is decimal text, at most six places and never a number
- * (`StockPledgeRequest.shares`).
+ * pledged. `shares` is every share the donor is to transfer, the gift's and any contribution's
+ * together, as decimal text of at most six places and never a number. `contributionShares` is the
+ * part of them that is the contribution to `FormConfig.sponsor`, in the same text, so the gift is
+ * `shares` less it. absent where the pledge carries none.
  * `mailingAddress` is as the organisation saved it, one line per line, separated by `\n`.
  * `ein` is `FormConfig.ein`.
  */
@@ -678,6 +684,7 @@ export type Pledge =
 			readonly receiptTo: string;
 			readonly ticker: string;
 			readonly shares: string;
+			readonly contributionShares?: string;
 			/** the brokerage the shares are delivered to, shown as "Deliver to". */
 			readonly deliverTo: string;
 			readonly dtcNumber: string;
@@ -883,14 +890,14 @@ export type QuoteRequest = {
 	 * gift is still `Quote.totalMinor - Quote.feeMinor - Quote.contributionMinor`. a non-zero value
 	 * is a whole number up to `MAX_CONTRIBUTION_MINOR`, and is taken only where the
 	 * config served `contribution`, beside a one-time gift that is not `daf`, on a rail the sponsor
-	 * processes. the endpoint refuses one with `invalid_request` where the sponsor cannot take it: on
+	 * processes. the endpoint refuses one, with no `error` code, where the sponsor cannot take it: on
 	 * a gift that repeats, on `daf`, on `crypto` and on any rail the sponsor does not process. it
 	 * drops one, charging the gift alone, on a rail the sponsor processes where the config would no
 	 * longer serve `contribution`: the form's own switch for asking a contribution is off, or the
 	 * sponsor states no contribution, whether that changed after the page loaded or was never so;
-	 * the quote then names no `Quote.contributionMinor`. a stock or `ira_qcd` pledge carries none,
-	 * whatever a deployment can price: nothing is charged on one, so the endpoint refuses a non-zero
-	 * value on a pledge as its own answer.
+	 * the quote then names no `Quote.contributionMinor`. a stock or `ira_qcd` pledge carries none:
+	 * nothing is charged on one, so the endpoint refuses a non-zero value on a pledge as its own
+	 * answer. a stock pledge's contribution is `StockPledgeRequest.contributionShares`.
 	 */
 	readonly contributionMinor?: number;
 };
@@ -903,11 +910,17 @@ export const MAX_CUSTODIAN = 200;
  *
  * a `QuoteRequest` with no `amountMinor`, no `currency` and no `coversFee`: the donor states shares
  * rather than an amount, the gift's value is set when the shares arrive, and a pledge carries no fee.
- * `amountMinor` sent here is refused, and `contributionMinor` is not a field of it: a contribution is
- * a share of a gift's amount and a pledge states none. `ticker` is one `symbol` from
+ * `amountMinor` sent here is refused, and `contributionMinor` is not a field of it: the contribution
+ * is `contributionShares`. `ticker` is one `symbol` from
  * `GET /api/v1/forms/:id/tickers`, refused as `ticker_not_listed` where the list does not hold it.
- * `shares` is decimal text above zero, at most six decimal places and at most 10,000,000: `"50"`,
- * `"12.5"`.
+ * `shares` is the gift alone, as decimal text above zero, at most six decimal places and at most
+ * 10,000,000: `"50"`, `"12.5"`.
+ *
+ * `contributionShares` is the contribution to `FormConfig.sponsor` the donor chose beside the gift,
+ * in shares of the same `ticker`, absent where they chose none. it is text under the rules of
+ * `shares`, and the two together are at most 10,000,000 as well. the donor transfers both, so the
+ * answer's `Pledge.shares` is their sum. a deployment that takes no contribution refuses one, with
+ * no `error` code, and an `ira_qcd` pledge never carries one.
  */
 export type StockPledgeRequest = Omit<
 	QuoteRequest,
@@ -917,6 +930,7 @@ export type StockPledgeRequest = Omit<
 	readonly pledgeId: string;
 	readonly ticker: string;
 	readonly shares: string;
+	readonly contributionShares?: string;
 };
 
 /**
