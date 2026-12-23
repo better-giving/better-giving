@@ -137,7 +137,7 @@
    the only thing saying which value it is.
 
    two bounds keep that from becoming the hue scheme this file rules out. only a record's own
-   lifecycle status takes a tone: a consent reading, a count, `Repeating` and `Invited` stay the
+   lifecycle status takes a tone: a consent reading, a count and `Repeating` stay the
    hueless pill, so a tone on a screen means a record stands somewhere on its own ladder rather
    than that something has been coloured. and the ladder is the one declared here — `done` is the
    accent and never green, which is the no-green rule above holding rather than an exception to

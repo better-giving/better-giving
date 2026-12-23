@@ -240,6 +240,34 @@ async function remove(
 	await until(() => expect(card()).toBeNull());
 }
 
+/** nothing scrolled so far, and the router would have: Back to top does. */
+async function expectNoScroll(
+	root: HTMLElement,
+	scrolled: ReturnType<typeof watchScroll>
+): Promise<void> {
+	await quiet();
+	expect(scrolled).not.toHaveBeenCalled();
+	await act(async () => control(root, 'Back to top').click());
+	await until(() => expect(scrolled).toHaveBeenCalled());
+}
+
+/** lays the list out `table` wide in a 600 frame, which this pool never does. */
+function laidOut(table: number): void {
+	const framed = (el: Element, width: number) => (el.matches('.ds-table-scroll') ? width : 0);
+	vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+		this: Element
+	) {
+		return framed(this, 600);
+	});
+	vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) {
+		return framed(this, table);
+	});
+}
+
+async function pressEscape(): Promise<void> {
+	await act(async () => card()?.dispatchEvent(new Event('cancel', { cancelable: true })));
+}
+
 async function pressGround(): Promise<void> {
 	const node = card();
 	if (node === null) throw new Error('no card to press around');
@@ -261,6 +289,7 @@ describe('Members screen basics and password link', () => {
 
 	it('gives the deployer Invite user and a Remove on every row, and a member neither', async () => {
 		const deployer = await screen({ members: [MARIA, DANA] });
+		expect(deployer.querySelector('h1')?.textContent).toBe('Manage members');
 		expect([...deployer.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual([
 			'Remove',
 			'Email',
@@ -294,6 +323,16 @@ describe('Members screen basics and password link', () => {
 		expect(invited?.querySelector('th .ds-badge-warning')?.textContent).toBe('Pending');
 		expect(invited?.querySelectorAll('td')[1]?.textContent).toBe('-');
 		expect(rowOf(root, MARIA)?.querySelector('th')?.textContent).toBe(MARIA.email);
+	});
+
+	it('gives the list a tab stop only while it is wider than its frame', async () => {
+		laidOut(420);
+		const fits = await screen({ members: [MARIA] });
+		expect(fits.querySelector('.adm-tableframe')?.hasAttribute('tabindex')).toBe(false);
+
+		laidOut(900);
+		const wide = await screen({ members: [MARIA] });
+		expect(wide.querySelector('.adm-tableframe')?.getAttribute('tabindex')).toBe('0');
 	});
 });
 
@@ -337,6 +376,8 @@ describe('InviteCard modal and removal confirm focus/scroll', () => {
 			add.click();
 			add.click();
 		});
+		await act(async () => control(card(), 'Cancel').click());
+		expect(card()).not.toBeNull();
 		await act(async () => release());
 		await until(() => expect(card()).toBeNull());
 		expect(submitted).toHaveBeenCalledTimes(1);
@@ -365,6 +406,39 @@ describe('InviteCard modal and removal confirm focus/scroll', () => {
 		expect(reads).toBeGreaterThan(0);
 		expect(document.activeElement).toBe(card()?.querySelector('input[type="email"]'));
 		await until(() => expect(rowOf(root, DANA)?.textContent).not.toContain('Pending'));
+
+		await act(async () => control(card(), 'Cancel').click());
+		await until(() => expect(card()).toBeNull());
+		await openInvite(root);
+		expect(card()?.textContent).not.toContain('This address can already sign in here.');
+		expect(card()?.querySelector<HTMLInputElement>('input[type="email"]')?.value).toBe('');
+	});
+
+	it('frees Add member once a failed send is refused, and reads the row it left', async () => {
+		const failed = 'The invitation could not be sent.';
+		let release = () => {};
+		const held = new Promise<void>((resolve) => (release = resolve));
+		let reads = 0;
+		const root = await screen(
+			async (r) => {
+				reads = r + 1;
+				if (r === 0) return { members: [MARIA] };
+				await held;
+				return { members: [MARIA, DANA] };
+			},
+			() => inviteRefused(DANA.email, failed, 500)
+		);
+		await openInvite(root);
+		typeAddress(DANA.email);
+		await act(async () => control(card(), 'Add member').click());
+
+		await until(() => expect(card()?.textContent).toContain(failed));
+		expect(reads).toBe(2);
+		expect(control(card(), 'Add member').hasAttribute('aria-busy')).toBe(false);
+		expect(rowOf(root, DANA)).toBeUndefined();
+
+		await act(async () => release());
+		await until(() => expect(rowOf(root, DANA)?.textContent).toContain('Pending'));
 	});
 
 	it('says a sent invitation on screen and to a reader once the card closes', async () => {
@@ -436,8 +510,13 @@ describe('InviteCard modal and removal confirm focus/scroll', () => {
 		expect(banner(root)).toBe('Member removed');
 		expect(announced(root)).toBe('Member removed');
 
-		await quiet();
-		expect(scrolled).not.toHaveBeenCalled();
+		await expectNoScroll(root, scrolled);
+	});
+
+	it('moves focus to the row after a removed middle row, not the one before', async () => {
+		const root = await flow(SCREEN, [DANA, THABO, THIRD]);
+		await remove(root, THABO, 'Yes, remove Thabo Mensah', { focusFirst: true });
+		await until(() => expect(document.activeElement).toBe(removeOf(root, THIRD)));
 	});
 
 	it('lands on Invite user with nobody left to remove', async () => {
@@ -486,11 +565,18 @@ describe('InviteCard modal and removal confirm focus/scroll', () => {
 		expect(submitted).toHaveBeenCalledTimes(1);
 	});
 
-	it('returns focus to the asked-about row Remove when a ground press dismisses the card', async () => {
-		const rootSingle = await flow(`${SCREEN}?confirm=${DANA.id}`, [DANA]);
+	it.each([
+		['Cancel', async () => act(async () => control(card(), 'Cancel').click())],
+		['Escape', pressEscape],
+		['a ground press', pressGround]
+	])('returns focus to the asked-about row’s Remove on %s, without a scroll', async (_, leave) => {
+		const root = await flow(`${SCREEN}?confirm=${THABO.id}`, [DANA, THABO, THIRD]);
 		await until(() => expect(card()).not.toBeNull());
-		await pressGround();
+		const scrolled = watchScroll();
+
+		await leave();
 		await until(() => expect(card()).toBeNull());
-		await until(() => expect(document.activeElement).toBe(removeOf(rootSingle, DANA)));
+		await until(() => expect(document.activeElement).toBe(removeOf(root, THABO)));
+		await expectNoScroll(root, scrolled);
 	});
 });

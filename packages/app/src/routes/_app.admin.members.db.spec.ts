@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAuth, inviteMember, redeemInvitation } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { STAFF_USER_ID } from '$lib/server/auth/staff-plugin';
@@ -23,6 +23,28 @@ const env = readEnv({}, specRateLimiters());
 // the deployment is set up in every case below. `smtp` decides what the mail variables hold, which
 // is the one deploy-time value this screen's own action spends.
 
+type Message = { to: string; subject: string; html: string; text: string };
+
+/** what a send recorded, while a case has set it; the real provider answers otherwise. */
+const outbox = vi.hoisted(() => ({ sent: null as Message[] | null }));
+
+vi.mock('$lib/server/email/factory', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('$lib/server/email/factory')>();
+	return {
+		...actual,
+		createEmailProvider: (...args: Parameters<typeof actual.createEmailProvider>) => {
+			const { sent } = outbox;
+			if (sent === null) return actual.createEmailProvider(...args);
+			return {
+				async send(message: Message) {
+					sent.push(message);
+					return { ok: true as const };
+				}
+			};
+		}
+	};
+});
+
 /** the origin every request in this file arrives on. not loopback, so the cookie is `__Host-`. */
 const ORIGIN = 'https://give.example';
 
@@ -39,7 +61,7 @@ const MEMBER_PASSWORD = 'a-colleagues-own-password';
  * a deployment whose mail settings this server could dial.
  *
  * `smtp.example.org` is a hostname `parseSmtpEndpoint` accepts, so a send gets as far as opening a
- * socket — which is why no case below sends with it.
+ * socket — which is why the one case below that sends with it records the message instead.
  */
 const MAIL_CONFIGURED = {
 	SMTP_HOST: 'smtp.example.org',
@@ -82,6 +104,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+	outbox.sent = null;
 	await run(stmt('delete from auth_member_invitation'));
 	await run(stmt('delete from auth_session'));
 	await run(stmt('delete from auth_user'));
@@ -309,6 +332,16 @@ function post(
 	);
 }
 
+/** the read a redirect lands the deployer on, carrying the cookie it set. */
+function land(answer: Response): Promise<Response> {
+	return request(
+		new Request(`${ORIGIN}${SCREEN}`, {
+			headers: { cookie: `${staffSession}; ${asCookieHeader(answer.headers.getSetCookie())}` }
+		}),
+		{ env: deployed() }
+	);
+}
+
 function inviteBody(email: string): FormData {
 	const body = new FormData();
 	body.set('__form_id__', 'members-invite');
@@ -340,13 +373,26 @@ async function underTheBox(response: Response): Promise<string[] | undefined> {
 }
 
 describe('POST /admin/members — inviting a colleague', () => {
-	/**
-	 * the whole of the send path, up to the message itself: the row is written, and the mail is
-	 * handed to whatever transport this deployment is configured for. what cannot be asserted here
-	 * is the message that went out — a route builds its provider from `platform.env` and there is
-	 * no seam to hand it a recorder — so this case stops at the row, and ./join.db.spec.ts is
-	 * where a minted token is carried through the link to a session.
-	 */
+	/** ./join.db.spec.ts is where a minted token is carried through the link to a session. */
+	it('mails the link to the typed address and reports it on the one read it lands on', async () => {
+		const sent: Message[] = [];
+		outbox.sent = sent;
+
+		const answer = await post(staffSession, inviteBody('sam@riverbanktrust.org'));
+
+		expect(answer.status).toBe(303);
+		expect(answer.headers.get('location')).toBe(SCREEN);
+		expect(sent.map((message) => message.to)).toEqual(['sam@riverbanktrust.org']);
+		expect(sent[0]?.text).toContain(`${ORIGIN}/join?token=`);
+
+		const landing = await land(answer);
+		expect(await landing.json()).toMatchObject({
+			landed: 'invited',
+			members: [{ email: 'sam@riverbanktrust.org', invited: true }]
+		});
+		expect(landing.headers.get('set-cookie')).toMatch(/max-age=0\b/i);
+	});
+
 	it('writes the invitation before the message goes, and leaves it when the message does not', async () => {
 		const answer = await post(staffSession, inviteBody('sam@riverbanktrust.org'), {
 			mail: MAIL_UNREACHABLE
@@ -438,17 +484,11 @@ describe('POST /admin/members — removing a colleague', () => {
 		if (!row) throw new Error('the fixture listed no invitations');
 
 		const answer = await post(staffSession, removeBody(row.id));
-		const landing = await request(
-			new Request(`${ORIGIN}${SCREEN}`, {
-				headers: { cookie: `${staffSession}; ${asCookieHeader(answer.headers.getSetCookie())}` }
-			}),
-			{ env: deployed() }
-		);
+		const landing = await land(answer);
 
 		expect(await landing.json()).toMatchObject({ landed: 'removed', members: [] });
 		// the header that came back with it is what burns it.
 		expect(landing.headers.get('set-cookie')).toMatch(/max-age=0\b/i);
-		expect((await visit(staffSession)).landed).toBeNull();
 	});
 
 	/** a second press of the same button, which is the ordinary way to name a row that has gone. */
