@@ -8437,6 +8437,8 @@ describe('a crypto gift', () => {
 				...options.ports
 			}
 		});
+		// `quote` is a covered gift's, so the switch is on unless `covers` says otherwise.
+		if (options.covers !== false) press(feeSwitch(card));
 		await throughReview(card);
 		return { card, quotes };
 	};
