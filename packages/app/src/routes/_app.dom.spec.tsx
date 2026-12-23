@@ -275,7 +275,7 @@ it('draws Settings’ two sections under it for the deployer', async () => {
 	]);
 });
 
-it('draws a member no Settings or Payments row and no Integrations group, and the rest of the rail as it is', async () => {
+it('draws a member no Settings, Payments or Integrations row, and the rest of the rail as it is', async () => {
 	const root = await frameAt('/admin/forms', false);
 	const drawn = rail(root);
 
