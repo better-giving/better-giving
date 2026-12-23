@@ -79,9 +79,9 @@ const SCALE = 1_000_000;
  * withhold on.
  *
  * one predicate rather than the same seven lines in each, and that is the contract rather than
- * tidiness: the two functions below answer opposite questions about the same rule, and a donor
- * shown one figure and not the other over a rate nobody typed is a fee row that contradicts
- * itself. an eighth misconfiguration is added here and both readings withhold on it together.
+ * tidiness: the two functions below answer opposite questions about the same rule, and a gift the
+ * form could not price must not have a fee recorded against it. an eighth misconfiguration is added
+ * here and both readings withhold on it together.
  *
  * misconfiguration and no more than that. `estimateDeductedFee` below withholds on one further
  * condition of its own — a gift too small to take the fee out of — and that asymmetry is deliberate:

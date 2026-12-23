@@ -294,7 +294,7 @@ describe('estimateDeductedFee', () => {
 
 	it('rounds the proportional part to nearest rather than up, and takes a half upwards', () => {
 		// the gross-up rounds up because a half rounded down is a shortfall the org absorbs on a gift
-		// the donor believed they had covered. this number is charged to nobody, so nearest is the
+		// the donor believed they had covered. here the total is already fixed, so nearest is the
 		// reading wrong by the least — and 2.9% of $25.00 is exactly 72.5 minor units, which is the
 		// half that decides it. rounding up would state 73 for the wrong reason and rounding down 72.
 		expect(estimateDeductedFee(2500, CARD)?.feeMinor).toBe(103);
@@ -305,8 +305,8 @@ describe('estimateDeductedFee', () => {
 	});
 
 	it('reports no deduction where the fee would leave the org nothing', () => {
-		// a gift smaller than the flat charge prices to a fee larger than the gift, and the row would
-		// state an org receiving a negative amount. `minAmountMinor` is a per-form figure with a floor
+		// a gift smaller than the flat charge prices to a fee larger than the gift, and the org would
+		// receive a negative amount. `minAmountMinor` is a per-form figure with a floor
 		// of one minor unit (`config.ts`), so this is a configuration rather than an impossibility —
 		// and no figure is the honest reading of a price the gift cannot carry.
 		expect(estimateDeductedFee(30, CARD)).toBeNull();

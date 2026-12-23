@@ -2747,8 +2747,8 @@ export const checkoutMachine = setup({
 				 * the donor turning the fee switch, which the first step alone draws and the first step
 				 * alone answers: a fee changed behind the receipt is a charge the donor never saw.
 				 *
-				 * it prices nothing here. the step states no fee, and every way off it runs
-				 * `refreshEstimate` on the step it lands on.
+				 * it prices nothing here. the step states no fee, and `details` and `give` each run
+				 * `refreshEstimate` on entry.
 				 */
 				TOGGLE_FEE_COVERAGE: {
 					actions: assign({
