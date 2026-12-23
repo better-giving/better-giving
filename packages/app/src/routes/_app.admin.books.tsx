@@ -101,7 +101,7 @@ import type { Route } from './+types/_app.admin.books';
 // it answers has to be readable beside the boxes that answer it.
 //
 // **the way out of these books is not here.** the accountant's file is asked for on
-// ./_app.admin.donations.export.tsx, under Gifts, because that is where the operator asking for it
+// ./_app.admin.donations.export.tsx, under Donations, because that is where the operator asking for it
 // comes from — what it holds is every entry the range covers, the corrections posted here included.
 //
 // **the press reports at the button, and the screen never navigates away.** the action answers with
@@ -225,9 +225,7 @@ const NO_SUCH_ACCOUNT =
 	'That account is not one this deployment can post to. Reload the page and choose again.';
 
 /** what a member's session is told about a QuickBooks press, which is the deployer's alone. */
-const NOT_HERE =
-	`No QuickBooks press at ${SCREEN} for a member’s session. Where the books sync to is the ` +
-	'deployer’s: sign in with `ADMIN_PASSWORD` at /login.';
+const NOT_HERE = 'Only whoever set up this site can manage QuickBooks.';
 
 /** what a press that needs a company is told where none is connected. */
 const NOT_CONNECTED = 'No QuickBooks company is connected. Connect one, then try again.';

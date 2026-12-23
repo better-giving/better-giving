@@ -35,6 +35,7 @@ function subscriber(over: Partial<Row> = {}): Row {
 		displayName: 'Ada Okafor',
 		email: 'ada@example.org',
 		active: true,
+		failed: false,
 		billedMonth: '$50',
 		pendingMonth: '$25',
 		pendingYear: '$75',
@@ -118,6 +119,16 @@ it('names only the side that moved, and neither in a month where nothing did', (
 		['MRR', '$900'],
 		['Net new MRR', '$0']
 	]);
+});
+
+it('says which donors have a payment that failed', () => {
+	const names = [
+		...screen([
+			subscriber({ failed: true }),
+			subscriber({ id: '019fb300-0000-7000-8000-000000000002' })
+		]).querySelectorAll('tbody tr')
+	].map((row) => cellsOf(row)[0]);
+	expect(names).toEqual(['Ada Okaforada@example.orgPayment failed', 'Ada Okaforada@example.org']);
 });
 
 it('opens the donor from every cell, with one stop for the keyboard', () => {

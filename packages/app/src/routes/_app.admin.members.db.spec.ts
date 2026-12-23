@@ -520,7 +520,9 @@ describe('POST /admin/members — a press that is not the deployer’s', () => {
 
 		expect(invited.status).toBe(403);
 		expect(removed.status).toBe(403);
-		expect(await formRefusal(invited)).toContain('ADMIN_PASSWORD');
+		expect(await formRefusal(invited)).toBe(
+			'Only whoever set up this site can invite or remove members.'
+		);
 		// and neither press did anything.
 		expect(await liveInvitations()).toBe(0);
 		expect(await sessionsFor('nadia@riverbanktrust.org')).toBe(1);

@@ -233,14 +233,14 @@ const ARCHIVED = 'archived';
 const NO_SUCH_PROGRAM = 'Choose an active program.';
 
 /**
- * the page that owns a page-owned row and where it is changed: the Donation page by the word screens
+ * the page that owns a page-owned row and where it is changed: the Home page by the word screens
  * call it and a campaign by its own name, each in its editor; a supporter campaign by its
  * title, and nowhere on the dashboard.
  */
 function ownedWhere(owner: OwningPage): string {
 	switch (owner.type) {
 		case 'donation_page':
-			return 'belong to the Donation page and are edited in its editor rather than under /admin/forms';
+			return 'belong to the Home page and are edited in its editor rather than under /admin/forms';
 		case 'campaign':
 			return `belong to the campaign “${owner.name}” and are edited in its editor rather than under /admin/forms`;
 		case 'fundraiser':
@@ -290,12 +290,10 @@ const STALE_SAVE =
 const WRITE_FAILED = 'Saving this group failed and nothing was changed. Try again.';
 
 /**
- * the body of a member's not-found on a sites save. the panel ../root.tsx draws does not show it;
- * an agent reads it.
+ * the body of a member's not-found on a sites save, which the error page draws
+ * ($lib/error-state.tsx).
  */
-const NOT_HERE =
-	'No new sites save for a member’s session. A member picks the sites a form already uses; a new ' +
-	'site is added from the deployer’s session: sign in with `ADMIN_PASSWORD` at /login.';
+const NOT_HERE = 'Only whoever set up this site can add a new site to a form.';
 
 /** what a refused archive says when the write threw. */
 const ARCHIVE_FAILED = 'Archiving this form failed and nothing was changed. Try again.';

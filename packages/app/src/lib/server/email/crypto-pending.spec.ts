@@ -48,7 +48,7 @@ describe('renderCryptoPending', () => {
 		for (const org of [null, { ...ORG, legalName: '  ' }]) {
 			const result = await renderCryptoPending(input({ org }));
 			expect(result).toMatchObject({ ok: false, reason: 'org_name_unknown' });
-			if (!result.ok) expect(result.detail).toContain(`under ${IDENTITY_FOLD}`);
+			if (!result.ok) expect(result.detail).toContain(`on the ${IDENTITY_FOLD} page`);
 		}
 	});
 

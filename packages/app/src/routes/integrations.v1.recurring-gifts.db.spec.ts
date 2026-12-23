@@ -169,7 +169,7 @@ describe('a key reading the first page of recurring gifts', () => {
 });
 
 describe('which recurring gifts are listed', () => {
-	it('is every commitment /admin/recurring lists, and no one-off gift', async () => {
+	it('is every commitment on file, live or ended, and no one-off gift', async () => {
 		const plan = await seedPlan(10);
 		await db.insert(donation).values({
 			contactId: donorId,

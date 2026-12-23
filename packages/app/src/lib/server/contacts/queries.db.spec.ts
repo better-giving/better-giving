@@ -800,8 +800,7 @@ describe('readContactSummaries', () => {
 
 	it('includes an archived donor, like the names read beside it', async () => {
 		// a soft delete hides a donor from the donor file; it does not unmake the commitment they
-		// made, and a row on /admin/recurring whose donor column read `—` would be one nobody can
-		// act on — which is the whole job of that screen.
+		// made, and a commitment's page headed `Unknown donor` would be one nobody can act on.
 		const created = await create(individual());
 		await run(stmt('update contact set archived_at = ? where id = ?', Date.now(), created.id));
 		expect((await readContactSummaries(db, [created.id])).has(created.id)).toBe(true);

@@ -41,9 +41,9 @@ export async function renderUncollectedNotice(input: UncollectedInput): Promise<
 			ok: false,
 			reason: 'org_name_unknown',
 			detail:
-				'No notice was written: the organisation has no registered name saved, and a donor ' +
+				'No notice was written: the organization has no registered name saved, and a donor ' +
 				'cannot be told a payment failed by somebody they cannot identify. Add its registered ' +
-				`name under ${IDENTITY_FOLD} in Settings.`
+				`name on the ${IDENTITY_FOLD} page.`
 		};
 	}
 

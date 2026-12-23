@@ -49,9 +49,9 @@ export async function renderCryptoPending(input: CryptoPendingInput): Promise<Cr
 			ok: false,
 			reason: 'org_name_unknown',
 			detail:
-				'No notice was written: the organisation has no registered name saved, and a donor ' +
+				'No notice was written: the organization has no registered name saved, and a donor ' +
 				'cannot be told where to send a gift by somebody they cannot identify. Add its ' +
-				`registered name under ${IDENTITY_FOLD} in Settings.`
+				`registered name on the ${IDENTITY_FOLD} page.`
 		};
 	}
 

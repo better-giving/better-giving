@@ -120,7 +120,7 @@ const signature = (stored: string | null) => stored ?? 'Anonymous';
 
 /**
  * whether the gift arrived on a rail dated by a day (`isDatedByDay` in ../donations/rails.ts), as
- * the Gifts list reads it off the attempt `projectRail` in ../donations/queries.ts decides on. a
+ * the Donations list reads it off the attempt `projectRail` in ../donations/queries.ts decides on. a
  * listed gift is settled, so that attempt is a succeeded inbound one, and a gift in hand and a
  * received pledge each have exactly one (`inHandWrites` in ../donations/record-in-hand.ts). an
  * `exists` rather than that attempt's own `method`, so no read here sorts.
@@ -141,7 +141,7 @@ const datedByDay = (db: Db) =>
 	)}`;
 
 /**
- * the ISO day a gift dated by a day was received on, as the Gifts list crosses it
+ * the ISO day a gift dated by a day was received on, as the Donations list crosses it
  * (routes/_app.admin.donations._index.tsx): it is stored at the typed day's UTC midnight, so the day
  * is UTC's. absent on a gift received at an instant.
  */

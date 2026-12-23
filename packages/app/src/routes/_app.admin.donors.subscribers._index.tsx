@@ -15,6 +15,7 @@ import { useTips } from '$lib/admin/use-tips';
 import { SUBSCRIBER_SORTS } from '$lib/contacts/sorts';
 import { formatMinorBrief, formatMinorWhole } from '$lib/donations/money';
 import { FORM_CURRENCY } from '$lib/forms/amounts';
+import { RECURRING_STATUS_LABELS } from '$lib/recurring/statuses';
 import { readSubscriberOrder, sortLinks } from '$lib/server/contacts/list-order';
 import { listedSubscriber } from '$lib/server/contacts/listed';
 import { readDonorSummary } from '$lib/server/contacts/queries';
@@ -180,6 +181,11 @@ function SubscriberTable({ loaded }: { loaded: Loaded }) {
 								{row.email && (
 									<span className="adm-donor__note">
 										<BreakingEmail email={row.email} />
+									</span>
+								)}
+								{row.failed && (
+									<span className="adm-donor__note">
+										<span data-tone="down">{RECURRING_STATUS_LABELS.lapsed}</span>
 									</span>
 								)}
 							</DonorLink>

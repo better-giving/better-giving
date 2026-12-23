@@ -25,7 +25,7 @@ pnpm dev              # http://localhost:5321
 
 | command            | what                                    | port        |
 | ------------------ | --------------------------------------- | ----------- |
-| `pnpm dev`         | the app: `/admin`, `/api/v1`, and the Donation page at `/`          | 5321        |
+| `pnpm dev`         | the app: `/admin`, `/api/v1`, and the Home page at `/`              | 5321        |
 | `pnpm run gallery` | every `packages/operator` component     | 5323        |
 | `pnpm run form`    | the donation form against fixtures      | 5324        |
 | `pnpm run emails`  | the mail templates                      | 5327        |

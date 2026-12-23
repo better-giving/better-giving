@@ -317,7 +317,7 @@ const NO_SUCH_PROGRAM: Issue = {
 /** what a refusal of Live says of each line of the dashboard's block, by its job. */
 const WITHHELD_BY: Readonly<Record<FormReadinessJob, string>> = {
 	organisation:
-		'the organisation’s details are not finished, and a form serves no donor until they are; whoever runs the server fills them in under Organization in Settings',
+		'the organization’s details are not finished, and a form serves no donor until they are; whoever runs the server fills them in on the Organization page',
 	processor:
 		'no payment processor is set up in a shape a form can be served on, so no gift can be charged; whoever runs the server sets one processor’s keys in `.env`, and the Payments screen in the dashboard says what is missing',
 	notices:

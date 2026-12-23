@@ -54,7 +54,7 @@ import type { loader as searchLoader } from './_app.admin.donors.search';
 // adding a donation that arrived in hand — cash or a cheque — filed under a donor the operator
 // searches for or creates on the spot, posted to the books, and receipted only if they tick the box.
 //
-// a page of its own, reached from Gifts, so the gifts page opens on the list.
+// a page of its own, reached from Donations, so the gifts page opens on the list.
 //
 // **the ids are minted in the loader and carried hidden**, so one press is one gift: a second press
 // of the same ids is refused at the database by `recordGiftInHand`. every answer that stays on this
@@ -86,10 +86,10 @@ const SCREEN_TITLE = 'Add a donation';
  * it does not claim nothing was recorded, because it cannot know: a `batch()` that commits and then
  * loses the connection reads like one that never ran. an unchanged press is safe because it carries
  * the ids the failed one did, and a gift that landed refuses them; a press with changed details takes
- * a fresh pair, which nothing refuses — so it sends the operator to Gifts first.
+ * a fresh pair, which nothing refuses — so it sends the operator to Donations first.
  */
 const WRITE_FAILED =
-	'Adding this donation failed, and it may have been recorded anyway. Press again with nothing changed, which cannot record it twice. Check Gifts before pressing with changed details.';
+	'Adding this donation failed, and it may have been recorded anyway. Press again with nothing changed, which cannot record it twice. Check Donations before pressing with changed details.';
 
 /**
  * what a press is told when the ids it carried already stand for a different gift.
@@ -162,7 +162,7 @@ function answered(over: Partial<Answered> = {}): Answered {
 
 export const handle = {
 	crumbs: ({ pathname }) => [
-		{ href: href('/admin/donations'), label: 'Gifts' },
+		{ href: href('/admin/donations'), label: 'Donations' },
 		{ href: pathname, label: SCREEN_TITLE }
 	]
 } satisfies CrumbHandle;

@@ -32,6 +32,8 @@ export type DonorPlan = {
 	readonly currency: string;
 	readonly interval: RecurringInterval;
 	readonly active: boolean;
+	/** ended by the processor, which gave up on the card. */
+	readonly failed: boolean;
 	readonly startedAt: Date;
 	/** null once it has ended, and until the processor has said. */
 	readonly nextChargeAt: Date | null;
@@ -154,7 +156,11 @@ export async function readDonorPage(db: Db, id: string, now: Date) {
 		};
 	});
 	const plans = planRows.map(
-		({ status, ...plan }): DonorPlan => ({ ...plan, active: status === 'active' })
+		({ status, ...plan }): DonorPlan => ({
+			...plan,
+			active: status === 'active',
+			failed: status === 'lapsed'
+		})
 	);
 
 	return {

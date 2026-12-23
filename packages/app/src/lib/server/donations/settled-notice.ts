@@ -71,7 +71,7 @@ import type { ReceiptOutcome } from './receipt';
 // anything — the gift is committed before it is composed, and a redelivery is answered
 // `already_posted` above the step that sends it (./settle.ts, ./collect.ts), so a worker that dies
 // in between loses the notice with nothing recording that it was owed. that is the trade a courtesy
-// message is worth: the money is in the books either way, and the gift is on the Gifts screen
+// message is worth: the money is in the books either way, and the gift is on the Donations screen
 // whether or not anybody was mailed about it.
 
 /**
@@ -134,7 +134,7 @@ function seriesFact(repeating: Repeating): string {
 export async function sendSettledNotice(deps: SettleDeps, gift: SettledGift): Promise<void> {
 	if (gift.repeating === 'later') return;
 
-	const sentence = ['It’s recorded on Gifts in your dashboard.'];
+	const sentence = ['It’s recorded on Donations in your dashboard.'];
 	if (gift.receipt === 'no_address') {
 		sentence.push('The donor didn’t give an email address, so no receipt was sent.');
 	}

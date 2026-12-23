@@ -11,11 +11,11 @@ import { noteOnPageColumns, tributeColumns } from './record';
 
 // stock and IRA (QCD) pledges: saved when a donor's pending screen is first shown
 // (`savePledge`), told to the organisation when the donor presses the button saying they asked
-// their broker or custodian (`markPledgeTold`), and listed on Gifts until staff mark one received.
+// their broker or custodian (`markPledgeTold`), and listed on Donations until staff mark one received.
 //
 // a pledge is never a gift row: it writes nothing to `donation`, `payment` or the books until Mark
 // received (`pledge` in ../db/schema.ts), so `listDonations`, `projectStatus` and every total in
-// ./queries.ts and ../ledger never meet one. what the Gifts screen shows of a pledge before then is
+// ./queries.ts and ../ledger never meet one. what the Donations screen shows of a pledge before then is
 // `listWaitingPledges`, and it reads only `pledge`; the donor's name and address come from
 // `readContactSummaries` in ../contacts/queries.ts, for the reason that file gives.
 

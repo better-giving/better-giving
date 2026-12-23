@@ -42,7 +42,7 @@ export default function ControlsActionMenuPreview() {
 						{ label: 'Edit donation page', mark: 'globe', href: '/admin/donation-page' },
 						{ label: 'Open donation page', mark: 'eye', href: '/donate' }
 					],
-					[{ label: 'Sign out', mark: 'log-out', onSelect: () => {} }]
+					[{ label: 'Log out', mark: 'log-out', onSelect: () => {} }]
 				]}
 			/>
 		</div>

@@ -59,11 +59,7 @@ import type { Route } from './+types/_app.admin.payments';
 
 const SCREEN_TITLE = 'Payments';
 
-const SCREEN = '/admin/payments';
-
-const NOT_HERE =
-	`No page at ${SCREEN} for a member’s session. Where each payment processor stands is the ` +
-	'deployer’s: sign in with `ADMIN_PASSWORD` at /login.';
+const NOT_HERE = 'Only whoever set up this site can open Payments.';
 
 /** the two presses, as the literals a body names itself with. */
 const RECURRING_FORM_ID = 'payments-recurring';
@@ -261,7 +257,7 @@ export async function action(args: Route.ActionArgs) {
 		return { pledgeRail: { rail: 'ira_qcd' as const, outcome: 'saved' as const } };
 	}
 
-	/** Disable: the rail off, its details kept, and its waiting pledges left on Gifts. */
+	/** Disable: the rail off, its details kept, and its waiting pledges left on Donations. */
 	async function disable(
 		{ context }: Route.ActionArgs,
 		submission: ReturnType<typeof parseForm<typeof DISABLE_RAIL_INPUT>>,
@@ -778,7 +774,7 @@ function CharityRate({ approved }: { readonly approved: boolean | null }) {
 						label="Standard rate"
 						tone="note"
 						note={
-							<MarkedText text="A donor covering the fee is quoted PayPal’s standard rate. Once PayPal approves this organisation for its charity rate, ask whoever set up this site to set `PAYPAL_CHARITY_RATE_APPROVED` to `true` in `.env` and recreate the app." />
+							<MarkedText text="A donor covering the fee is quoted PayPal’s standard rate. Once PayPal approves this organization for its charity rate, ask whoever set up this site to set `PAYPAL_CHARITY_RATE_APPROVED` to `true` in `.env` and recreate the app." />
 						}
 					/>
 				)}

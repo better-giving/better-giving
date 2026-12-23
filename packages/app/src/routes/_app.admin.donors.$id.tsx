@@ -15,6 +15,7 @@ import { CONSENT_LABELS, consentState } from '$lib/contacts/consent';
 import { KIND_LABELS } from '$lib/contacts/kinds';
 import { formatMinor, formatMinorBrief, formatMinorWhole } from '$lib/donations/money';
 import { FORM_CURRENCY } from '$lib/forms/amounts';
+import { RECURRING_STATUS_LABELS } from '$lib/recurring/statuses';
 import { readDonorPage } from '$lib/server/contacts/donor-page';
 import type { PlanMonth } from '$lib/server/contacts/plan-year';
 import { loadFailed, notFound } from '$lib/server/db/load-failure';
@@ -70,7 +71,8 @@ export async function loader({ context, params }: Route.LoaderArgs) {
 			id: plan.id,
 			amount: formatMinorBrief(plan.amountMinor, plan.currency),
 			interval: plan.interval,
-			active: plan.active
+			active: plan.active,
+			failed: plan.failed
 		})),
 		months: monthBars(year.months, now),
 		pending:
@@ -206,19 +208,25 @@ function Stat({
 	);
 }
 
-/** the donor's plans, the active ones first, over what `children` draws of the active ones' year. */
+/**
+ * the donor's plans, the active ones first, over what `children` draws of the active ones' year. a
+ * plan whose payment failed is never folded away: somebody has to ask for a new card.
+ */
 function Subscriptions({ plans, children }: { plans: Loaded['plans']; children: ReactNode }) {
 	const [showEnded, setShowEnded] = useState(false);
 	const active = plans.filter((plan) => plan.active);
-	const ended = plans.filter((plan) => !plan.active);
+	const failed = plans.filter((plan) => plan.failed);
+	const stopped = plans.filter((plan) => !plan.active && !plan.failed);
 	const allEnded = active.length === 0;
 	return (
 		<Section labelledBy="donor-plans">
 			<h2 id="donor-plans" className="adm-donor__heading">
-				{allEnded ? `Subscriptions (${ended.length} inactive)` : 'Subscriptions'}
+				{allEnded && stopped.length > 0
+					? `Subscriptions (${stopped.length} inactive)`
+					: 'Subscriptions'}
 			</h2>
 			<ul className="adm-donor__plans">
-				{[...active, ...(allEnded || showEnded ? ended : [])].map((plan) => (
+				{[...active, ...failed, ...(allEnded || showEnded ? stopped : [])].map((plan) => (
 					<li key={plan.id} className={plan.active ? undefined : 'adm-donor__plan--ended'}>
 						<Button
 							as={Link}
@@ -233,11 +241,12 @@ function Subscriptions({ plans, children }: { plans: Loaded['plans']; children: 
 									{plan.interval === 'yearly' ? 'per year' : 'per month'}
 								</span>
 							</span>
-							{plan.active ? null : <span className="ds-sr-only"> inactive</span>}
+							{plan.failed && <span> {RECURRING_STATUS_LABELS.lapsed}</span>}
+							{plan.active || plan.failed ? null : <span className="ds-sr-only"> inactive</span>}
 						</Button>
 					</li>
 				))}
-				{allEnded || ended.length === 0 ? null : (
+				{allEnded || stopped.length === 0 ? null : (
 					<li className="adm-donor__plan--ended">
 						<Button
 							type="button"
@@ -245,7 +254,7 @@ function Subscriptions({ plans, children }: { plans: Loaded['plans']; children: 
 							variant="quiet"
 							onClick={() => setShowEnded(!showEnded)}
 						>
-							{showEnded ? `hide ${ended.length} inactive` : `+ ${ended.length} inactive`}
+							{showEnded ? `hide ${stopped.length} inactive` : `+ ${stopped.length} inactive`}
 						</Button>
 					</li>
 				)}

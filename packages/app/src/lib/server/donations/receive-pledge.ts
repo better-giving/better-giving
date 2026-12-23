@@ -17,7 +17,7 @@ import { type ReceiptDeps, type ReceiptOutcome, sendReceipt } from './receipt';
 import { IN_HAND_LABEL, inHandWrites } from './record-in-hand';
 import { sendTributeNotice } from './tribute-notice';
 
-// Mark received on the Gifts screen: a stock or IRA (QCD) pledge (`pledge` in ../db/schema.ts)
+// Mark received on the Donations screen: a stock or IRA (QCD) pledge (`pledge` in ../db/schema.ts)
 // written as the gift it became, whole, in one `batch()` — the gift copying what the donor said on
 // the form, at the value and on the day staff entered, then its line, a `succeeded` `manual`
 // payment on the pledge's rail, its employer match row and its entry with no fee

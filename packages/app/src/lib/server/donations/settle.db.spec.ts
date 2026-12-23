@@ -1680,10 +1680,10 @@ describe('settleDelivery() — the notice that a gift settled', () => {
 		expect(notice?.text).toContain('ada@example.org');
 		// the name an operator gave the form, not the id they have never seen.
 		expect(notice?.text).toContain('General Fund');
-		// the screen the dashboard actually has. the rail calls it Gifts
+		// the screen the dashboard actually has. the rail calls it Donations
 		// (src/lib/admin/destinations.ts),
 		// and an instruction naming a screen that is not there is worse than none.
-		expect(notice?.text).toContain('recorded on Gifts in your dashboard');
+		expect(notice?.text).toContain('recorded on Donations in your dashboard');
 		// nothing to do about a gift that worked, which is what `action: null` renders as.
 		expect(notice?.text).not.toContain('What to do');
 	});

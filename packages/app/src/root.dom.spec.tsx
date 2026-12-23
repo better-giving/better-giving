@@ -112,11 +112,13 @@ it('draws a refused request with its own status and the reason it was refused', 
 	expect(root.querySelector('[role="alert"]')?.textContent).toContain('amount is not a number.');
 });
 
-/** a refusal is drawn as an error is, with no action: going elsewhere does not change it. */
-it('offers a refused request no way out', async () => {
+it('offers a refused request the way to the dashboard', async () => {
 	const root = await boundaryOver(data('`amount` is not a number.', { status: 400 }));
 
-	expect(root.querySelectorAll('a, button')).toHaveLength(0);
+	const ways = [...root.querySelectorAll('a, button')];
+	expect(ways.map((way) => [way.textContent, way.getAttribute('href')])).toEqual([
+		['Go back', '/admin']
+	]);
 });
 
 /** an action's thrown `Response` is read as text, which is how the form layer's sentence arrives. */
@@ -133,10 +135,10 @@ it('draws a missing address with the way to the dashboard', async () => {
 	const root = await boundaryOver(data(null, { status: 404 }));
 
 	expect(code(root)).toBe('404');
-	expect(root.querySelector('h1')?.textContent).toBe('No such page');
-	expect(root.textContent).toContain('It may have been deleted, or the address may be wrong.');
+	expect(root.querySelector('h1')?.textContent).toBe('Page not found');
+	expect(root.textContent).toContain('We couldn’t find what you’re looking for.');
 	const way = root.querySelector('a');
-	expect([way?.textContent, way?.getAttribute('href')]).toEqual(['Go to dashboard', '/admin']);
+	expect([way?.textContent, way?.getAttribute('href')]).toEqual(['Go back', '/admin']);
 });
 
 it('focuses the title again when a second missing address replaces the first', async () => {
@@ -176,15 +178,24 @@ it('draws a thrown error that is no response as the deployment failing', async (
 	const root = await boundaryOver(new Error('the database is not answering'));
 
 	expect(code(root)).toBe('500');
-	expect(root.querySelector('h1')?.textContent).toBe('This deployment could not answer');
+	expect(root.querySelector('h1')?.textContent).toBe('Something went wrong');
 	expect(root.textContent).not.toContain('the database is not answering');
-	expect(root.querySelectorAll('a, button')).toHaveLength(0);
+	expect([...root.querySelectorAll('a, button')].map((way) => way.textContent)).toEqual([
+		'Try again'
+	]);
 });
 
-it('says nothing more is known when a refusal carries no sentence', async () => {
+it('says a page is not the reader’s to open when a 403 carries no sentence', async () => {
 	const root = await boundaryOver(data({ field: 'amount' }, { status: 403 }));
 
 	expect(code(root)).toBe('403');
+	expect(root.querySelector('h1')?.textContent).toBe('Access denied');
+	expect(root.textContent).toContain('You don’t have permission to access this resource.');
+});
+
+it('says nothing more is known when another refusal carries no sentence', async () => {
+	const root = await boundaryOver(data({ field: 'amount' }, { status: 400 }));
+
 	expect(root.querySelector('h1')?.textContent).toBe('This request was refused');
 	expect(root.textContent).toContain('Nothing more is known about why. Go back and try again.');
 });
@@ -193,28 +204,46 @@ it('names the log and the command that reads it when a failure carries no senten
 	const root = await boundaryOver(new Error('the database is not answering'));
 
 	expect(root.querySelector('[role="alert"]')?.textContent).toContain(
-		'Nothing more is known here. The app’s log has the cause:'
+		'Please try again. The app’s log has the cause:'
 	);
 	expect(root.querySelector('code')?.textContent).toBe('docker compose logs app');
 });
 
-/** the tab names the failure the panel draws, in the shape every other screen's tab title takes. */
+/** the tab names the failure the panel draws. */
 it.each([
-	['a missing address', data(null, { status: 404 }), 'No such page · Better Giving'],
+	['a missing address', data(null, { status: 404 }), 'Page not found'],
 	[
 		'a refused request',
 		data('`amount` is not a number.', { status: 400 }),
-		'This request was refused · Better Giving'
+		'This request was refused'
 	],
-	[
-		'a failure',
-		new Error('the database is not answering'),
-		'This deployment could not answer · Better Giving'
-	]
+	['a failure', new Error('the database is not answering'), 'Something went wrong']
 ])('titles the document after %s', async (_face, thrown, title) => {
 	await boundaryOver(thrown);
 
 	expect(document.title).toBe(title);
+});
+
+/** no route answers a mistyped public address, so the router matches the root alone. */
+it.each([
+	['a public address', '/sprng/appeal', 'No such page · Donate', 0],
+	['an address under the dashboard', '/admin/froms', 'Page not found', 1]
+])('draws %s nothing answers for the reader who typed it', async (_whose, at, title, ways) => {
+	const Stub = createRoutesStub([
+		{ id: 'root', Component: Outlet, ErrorBoundary: ErrorBoundary as never, children: [] }
+	]);
+	const root = document.createElement('div');
+	document.body.appendChild(root);
+	const mounted = createRoot(root);
+	await act(async () => mounted.render(<Stub initialEntries={[at]} />));
+	onTestFinished(() => {
+		act(() => mounted.unmount());
+		root.remove();
+	});
+
+	expect(code(root)).toBe('404');
+	expect(document.title).toBe(title);
+	expect(root.querySelectorAll('a, button')).toHaveLength(ways);
 });
 
 describe.each(DONOR_PAGES)('on the donor page $at', (donorPage) => {
@@ -255,13 +284,12 @@ describe.each(DONOR_PAGES)('on the donor page $at', (donorPage) => {
 	});
 });
 
-/** a 5xx response is the deployment failing whatever it carries, and has no way out. */
+/** a 5xx response is the deployment failing whatever it carries. */
 it('draws a 5xx response as the deployment failing, with its sentence', async () => {
 	const root = await boundaryOver(data('`BETTER_AUTH_URL` is not set.', { status: 503 }));
 
-	expect(root.querySelector('h1')?.textContent).toBe('This deployment could not answer');
+	expect(root.querySelector('h1')?.textContent).toBe('Something went wrong');
 	expect(root.textContent).toContain('BETTER_AUTH_URL is not set.');
-	expect(root.querySelectorAll('a, button')).toHaveLength(0);
 });
 
 /** a donor is told the page did not load and what to do, never the deployment's words or its logs. */

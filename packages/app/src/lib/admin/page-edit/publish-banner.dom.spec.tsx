@@ -34,7 +34,7 @@ function mountBanner(initial: Drawn) {
 			preview: '/preview/d1',
 			unpublishable: false,
 			undoable: props.undoable ?? false,
-			liveLink: 'Open donation page',
+			liveLink: 'Open Home page',
 			copyUrl: props.copyUrl
 		});
 	}
@@ -59,7 +59,7 @@ describe('PublishBanner on the home page', () => {
 	it('draws the presses with no banner while it is public, and the banner while changes wait', () => {
 		const mounted = mountBanner({ state: 'public' });
 		expect(mounted.root.querySelector('.adm-banner')).toBeNull();
-		expect(mounted.root.querySelector('.adm-actions')?.textContent).toBe('Open donation page');
+		expect(mounted.root.querySelector('.adm-actions')?.textContent).toBe('Open Home page');
 
 		mounted.update({ state: 'changed' });
 		expect(mounted.root.querySelector('.adm-banner__word')?.textContent).toBe(
@@ -84,7 +84,7 @@ describe('PublishBanner on the home page', () => {
 
 describe('PublishBanner copy link', () => {
 	it.each(['public', 'changed'] as const)(
-		'offers Copy link beside Open donation page in %s state and copies copyUrl',
+		'offers Copy link beside Open Home page in %s state and copies copyUrl',
 		async (state) => {
 			const writeText = vi.fn().mockResolvedValue(undefined);
 			stubClipboard(writeText);

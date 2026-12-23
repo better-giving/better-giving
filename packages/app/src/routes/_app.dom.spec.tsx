@@ -42,16 +42,13 @@ function glyphDrawing(name: ComponentProps<typeof Mark>['name']): string {
 
 type Drawn = Parameters<typeof ProtectedLayout>[0]['loaderData'];
 
-/** what the layout's loader answers, for the deployer or a member, with the rail as the cookie left it
- *   and the home page showing, which is the set-up deployment the other specs are not about. */
 const drawnFor = (
 	deployer: boolean,
 	railCollapsed = false,
 	orgLogo: string | null = null,
-	homePage = true
+	orgName: string | null = 'Riverbank Trust'
 ): Drawn => ({
-	homePage,
-	orgName: 'Riverbank Trust',
+	orgName,
 	orgLogo,
 	staff: { name: 'Nadia Hart', email: 'nadia@riverbanktrust.org' },
 	deployer,
@@ -109,11 +106,11 @@ it('adds no heading and no trail of its own over a screen', async () => {
 	expect(root.querySelector('nav[aria-label="Breadcrumb"]')).toBeNull();
 });
 
-it('draws the screen inside the shell’s main region, under the organisation’s name', async () => {
+it('draws the screen inside the shell’s main region, under its section’s name', async () => {
 	const root = await frameAt('/admin/donation-page');
 
 	expect(root.querySelector('main')?.textContent).toBe('the Donation page');
-	expect(root.querySelector('.ds-shell-bar-title')?.textContent).toBe('Riverbank Trust');
+	expect(root.querySelector('.ds-shell-bar-title')?.textContent).toBe('Home page');
 });
 
 it('names who is signed in at the foot of the rail', async () => {
@@ -139,154 +136,75 @@ it.each([
 	expect(root.querySelector('.ds-shell')?.getAttribute('data-collapsed')).toBe(marked);
 });
 
-// the rail's deployer rows: every page behind them answers a member with not-found, and
-// ./_app.admin.integrations.api.db.spec.ts and ./_app.admin.integrations._index.db.spec.ts hold
-// the loaders' half.
+it('names the organization at the sidebar’s head, beside its logo, as no link', async () => {
+	const root = await frameAt('/admin/forms', true, drawnFor(true, false, '/logo.png'));
 
-// the sidebar's head opens the home page, for the logo and for the organisation's name alike, as
-// a document load: / is a donor's page and outside this shell ($lib/admin/destinations.ts).
-//
-// until the organisation's registered name and EIN are saved, / redirects to the dashboard
-// (./_index.tsx, through `identityMissing`), so the head goes where a press can arrive: the
-// dashboard, named for it. the layout reads that question once (`homePage` on its own loader,
-// held against the same profile in ./_app.db.spec.ts), so the rows below are its answers.
-it.each([
-	[
-		'homePage true',
-		'/',
-		'Open home page',
-		{ orgName: 'Riverbank Trust', homePage: true, orgLogo: '/logo.png' }
-	],
-	[
-		'homePage false',
-		'/admin',
-		'Dashboard',
-		{ orgName: 'Riverbank Trust', homePage: false, orgLogo: '/logo.png' }
-	]
-])('opens the sidebar head under %s to %s', async (_, href, label, over) => {
-	const root = await frameAt('/admin/forms', true, { ...drawnFor(true), ...over });
-	// a logo is the head's whole content, so the anchor's name is the label for where it goes.
-	for (const selector of ['.ds-shell-mark > a', '.ds-shell-drawer .ds-shell-mark > a']) {
-		const link = root.querySelector(selector);
-		expect(link?.getAttribute('href')).toBe(href);
-		expect(link?.getAttribute('aria-label')).toBe(label);
+	for (const selector of ['.ds-shell-sidebar .ds-shell-mark', '.ds-shell-drawer .ds-shell-mark']) {
+		const head = root.querySelector(selector);
+		expect(head?.textContent, selector).toContain('Riverbank Trust');
+		expect(head?.querySelector('img.adm-logo')?.getAttribute('src')).toBe('/logo.png');
+		expect(head?.querySelector('a')).toBeNull();
 	}
-});
-it.each([
-	['the logo', '/logo.png'],
-	['the name', null]
-])('opens / from the sidebar head drawing %s, as a document load', async (_, logo) => {
-	const orgLogo = logo as string | null;
-	const Stub = createRoutesStub([
-		layoutRoute({ ...drawnFor(true, false, orgLogo), homePage: true }, [
-			{ path: '/admin/forms', Component: () => <p>the list</p> }
-		]) as never
-	]);
-	const root = await mount(<Stub initialEntries={['/admin/forms']} />);
-	const links = ['.ds-shell-mark > a', '.ds-shell-drawer .ds-shell-mark > a'].map((selector) =>
-		root.querySelector(selector)
-	);
-	expect(root.querySelector('.ds-shell-mark-rail')).toBeNull();
-
-	// the router's link prevents the default of a plain press to move in-app; a document load leaves
-	// it alone. read at the document, after the router's handler has run, then prevented here so
-	// happy-dom does not follow the address itself.
-	let prevented: boolean | undefined;
-	const observe = (event: Event) => {
-		prevented = event.defaultPrevented;
-		event.preventDefault();
-	};
-	document.addEventListener('click', observe);
-	onTestFinished(() => document.removeEventListener('click', observe));
-
-	for (const link of links) {
-		expect(link, 'a head anchor is drawn').not.toBeNull();
-		expect(link?.getAttribute('href')).toBe('/');
-		if (orgLogo === null) expect(link?.textContent).toBe('Riverbank Trust');
-		// a plain anchor: a press here is the browser's to follow, not the router's move
-		// (`home.href` is a donor's page outside this shell).
-		expect(link?.getAttribute('data-discover')).toBeNull();
-		prevented = undefined;
-		await act(async () => {
-			link?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
-		});
-		expect(prevented).toBe(false);
-	}
-	expect(links[0]?.querySelectorAll('img.adm-logo')).toHaveLength(orgLogo === null ? 0 : 1);
-	expect(links[1]?.querySelectorAll('img.adm-logo')).toHaveLength(orgLogo === null ? 0 : 1);
 });
 
 it.each([
 	['the deployer', true],
 	['a member', false]
-])(
-	'draws Home page directly above Campaigns for %s, current on the editor',
-	async (_, deployer) => {
-		const atEditor = await frameAt('/admin/donation-page', deployer);
-		const rows = [...atEditor.querySelectorAll('.ds-shell-sidebar .ds-nav-link')];
-		const labels = rows.map((row) => row.textContent);
-		const home = rows.find((row) => row.textContent === 'Home page');
+])('draws Home page directly under Assets for %s, current on the editor', async (_, deployer) => {
+	const atEditor = await frameAt('/admin/donation-page', deployer);
+	const rows = [...atEditor.querySelectorAll('.ds-shell-sidebar .ds-nav-link')];
+	const labels = rows.map((row) => row.textContent);
+	const home = rows.find((row) => row.textContent === 'Home page');
 
-		expect(labels.indexOf('Campaigns')).toBe(labels.indexOf('Home page') + 1);
-		expect(home?.getAttribute('href')).toBe('/admin/donation-page');
-		expect(home?.getAttribute('aria-current')).toBe('page');
-		// the house glyph by its drawing, which another glyph's would not match.
-		const drawnMark = home?.querySelector('svg')?.innerHTML;
-		expect(drawnMark).toBe(glyphDrawing('house'));
-		expect(drawnMark).not.toBe(glyphDrawing('globe'));
+	expect(labels.indexOf('Home page')).toBe(labels.indexOf('Assets') + 1);
+	expect(home?.getAttribute('href')).toBe('/admin/donation-page');
+	expect(home?.getAttribute('aria-current')).toBe('page');
+	// the house glyph by its drawing, which another glyph's would not match.
+	expect(home?.querySelector('svg')?.innerHTML).toBe(glyphDrawing('house'));
 
-		const elsewhere = await frameAt('/admin/forms', deployer);
-		const homeElsewhere = [...elsewhere.querySelectorAll('.ds-shell-sidebar .ds-nav-link')].find(
-			(row) => row.textContent === 'Home page'
-		);
-		expect(homeElsewhere?.hasAttribute('aria-current')).toBe(false);
-	}
-);
+	const elsewhere = await frameAt('/admin/forms', deployer);
+	const homeElsewhere = [...elsewhere.querySelectorAll('.ds-shell-sidebar .ds-nav-link')].find(
+		(row) => row.textContent === 'Home page'
+	);
+	expect(homeElsewhere?.hasAttribute('aria-current')).toBe(false);
+});
 
 /** the sidebar's group titles and top-level rows, in the order it draws them. */
 function rail(root: HTMLElement): string[] {
 	return [
 		...root.querySelectorAll(
-			'.ds-shell-sidebar .ds-nav-title, .ds-shell-sidebar a.ds-nav-link:not(.ds-nav-sublink):not(.ds-shell-rail-parent) .ds-nav-label'
+			'.ds-shell-sidebar .ds-nav-title, .ds-shell-sidebar a.ds-nav-link .ds-nav-label'
 		)
 	].map((node) => node.textContent ?? '');
 }
 
-it('draws the deployer Settings and Payments beside Members, and one Integrations row before Books', async () => {
+it('draws the deployer’s rows in order, under one heading', async () => {
 	const root = await frameAt('/admin/forms');
-	const drawn = rail(root);
 
-	expect(drawn.slice(drawn.indexOf('Members'))).toEqual([
-		'Members',
+	expect(rail(root)).toEqual([
+		'Dashboard',
+		'Donations',
+		'Campaigns',
+		'Donation forms',
+		'Donors',
+		'Assets',
+		'Home page',
+		'Manage',
+		'Organization',
+		'Programs',
 		'Settings',
-		'Payments',
+		'Members',
 		'Integrations',
+		'Payments',
 		'Books'
 	]);
 });
 
-it('draws Settings’ two sections under it for the deployer', async () => {
-	const root = await frameAt('/admin/forms');
-	const sections = [...root.querySelectorAll('.ds-shell-sidebar .ds-nav-sub a.ds-nav-sublink')].map(
-		(a) => [a.getAttribute('href'), a.textContent]
-	);
-
-	expect(sections).toEqual([
-		['/admin/settings/organisation', 'Organization'],
-		['/admin/settings/mail', 'Mail']
-	]);
-});
-
-it('draws a member no Settings, Payments or Integrations row, and the rest of the rail as it is', async () => {
+it('draws a member none of the rows the deployer alone may open', async () => {
 	const root = await frameAt('/admin/forms', false);
 	const drawn = rail(root);
 
-	expect(drawn).not.toContain('Settings');
-	expect(drawn).not.toContain('Payments');
-	expect(drawn).not.toContain('Integrations');
-	expect(drawn).not.toContain('Zapier');
-	expect(drawn.slice(drawn.indexOf('Members'))).toEqual(['Members', 'Books']);
-	expect(root.querySelector('.ds-nav-sublink')).toBeNull();
+	expect(drawn.slice(drawn.indexOf('Manage'))).toEqual(['Manage', 'Programs', 'Members', 'Books']);
 });
 
 // a screen that fails is drawn inside the frame, so the rail stays.
@@ -297,34 +215,67 @@ it('draws a record that is not there as the 404 inside the shell, with the way t
 
 	expect(root.querySelector('.ds-shell-sidebar')).not.toBeNull();
 	expect(state?.querySelector('.ds-page-state-code')?.textContent).toBe('404');
-	expect(state?.querySelector('h1')?.textContent).toBe('No such page');
-	expect(state?.textContent).toContain('It may have been deleted, or the address may be wrong.');
+	expect(state?.querySelector('h1')?.textContent).toBe('Page not found');
+	// the answer's own sentence, which says more than the stock one.
+	expect(state?.textContent).toContain('No form here.');
 	const way = state?.querySelector('.ds-page-state-actions a');
-	expect([way?.getAttribute('href'), way?.textContent]).toEqual(['/admin', 'Go to dashboard']);
+	expect([way?.getAttribute('href'), way?.textContent]).toEqual(['/admin', 'Go back']);
 });
 
-it('draws a read that did not land as the 500 inside the shell, naming the log, with no retry', async () => {
+it('names the failure in the tab, with the organization’s name where one is saved', async () => {
+	await frameAt('/admin/forms/gone');
+	expect(document.title).toBe('Page not found - Riverbank Trust');
+});
+
+it('names the project in the sidebar, and the tab by the failure alone, where no name is saved', async () => {
+	const root = await frameAt('/admin/forms/gone', true, drawnFor(true, false, null, null));
+
+	expect(document.title).toBe('Page not found');
+	expect(root.querySelector('.ds-shell-sidebar')?.textContent).toContain('Better Giving');
+});
+
+it('draws the screen again inside the same shell once a retry lands', async () => {
+	let reads = 0;
+	const Stub = createRoutesStub([
+		layoutRoute(drawnFor(true), [
+			{
+				path: '/admin/forms',
+				loader: () => {
+					reads += 1;
+					if (reads === 1) throw new Error('the read did not land');
+					return null;
+				},
+				Component: () => <p>the list</p>
+			}
+		]) as never
+	]);
+	const root = await mount(<Stub initialEntries={['/admin/forms']} />);
+	await act(async () => root.querySelector<HTMLElement>('.ds-page-state-actions button')?.click());
+
+	expect(root.querySelector('main')?.textContent).toContain('the list');
+	expect(root.querySelector('.ds-page-state')).toBeNull();
+	expect(root.querySelector('.ds-shell-sidebar')).not.toBeNull();
+});
+
+it('draws a read that did not land as the 500 inside the shell, with its retry', async () => {
 	const root = await frameAt('/admin/forms/broken');
 	const state = root.querySelector('main .ds-page-state-error');
 
 	expect(root.querySelector('.ds-shell-sidebar')).not.toBeNull();
 	expect(state?.querySelector('.ds-page-state-code')?.textContent).toBe('500');
-	expect(state?.querySelector('h1')?.textContent).toBe('This deployment could not answer');
-	expect(state?.querySelector('[role="alert"]')?.textContent).toContain(
-		'Nothing more is known here. The app’s log has the cause:'
-	);
-	expect(state?.querySelector('code')?.textContent).toBe('docker compose logs app');
-	expect(state?.querySelector('button, a')).toBeNull();
+	expect(state?.querySelector('h1')?.textContent).toBe('Something went wrong');
+	expect(state?.textContent).toContain('Please try again. The app’s log has the cause:');
+	expect(state?.querySelector('button')?.textContent).toBe('Try again');
 });
 
-it('draws another refusal under its own status, with the answer’s sentence and no action', async () => {
+it('draws a 403 as access denied, with the answer’s sentence and the way to the dashboard', async () => {
 	const root = await frameAt('/admin/forms/refused');
 	const state = root.querySelector('main .ds-page-state-error');
 
 	expect(state?.querySelector('.ds-page-state-code')?.textContent).toBe('403');
-	expect(state?.querySelector('h1')?.textContent).toBe('This request was refused');
+	expect(state?.querySelector('h1')?.textContent).toBe('Access denied');
 	expect(state?.querySelector('[role="alert"]')?.textContent).toContain('Not yours to open.');
-	expect(state?.querySelector('button, a')).toBeNull();
+	expect(state?.querySelector('.ds-page-state-actions a')?.getAttribute('href')).toBe('/admin');
 });
 
 // the line over a move, drawn by the layout while the router reads the next page. the stub's loaders
@@ -415,7 +366,7 @@ it('signs out through a post to the sign-out route', async () => {
 	const root = await mount(<Stub initialEntries={['/admin/forms']} />);
 	const account = root.querySelector<HTMLButtonElement>('.ds-shell-sidebar .ds-shell-account-btn');
 	// the keyboard's way through the menu, as packages/operator's Shell.dom.spec.tsx presses it:
-	// open on the first row, to the last, which is Sign out, and choose it.
+	// open on the first row, to the last, which is Log out, and choose it.
 	act(() => account?.focus());
 	for (const key of ['ArrowDown', 'End', 'Enter']) {
 		await act(async () => {

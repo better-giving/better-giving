@@ -35,10 +35,10 @@ import type { Route } from './+types/_app.admin.donations.$id';
 
 /** what to say when there is no such gift, wherever it is asked. */
 const NO_SUCH_GIFT =
-	'No gift here has that address. It may have been opened from an old link. Go back to Gifts and pick it from the list.';
+	'No gift here has that address. It may have been opened from an old link. Go back to Donations and pick it from the list.';
 
 /** the section this screen sits under, named first in the trail and in the tab. */
-const SECTION = 'Gifts';
+const SECTION = 'Donations';
 
 export const handle = {
 	crumbs: ({ loaderData, pathname }) => [

@@ -176,8 +176,8 @@ it('keeps the table, its funnels and its chips where a filter matched nothing', 
 	expect(root.querySelector('.adm-table__note')?.textContent).toBe('No gifts match these filters.');
 });
 
-it('names the page Gifts in its heading', () => {
-	expect(screen([gift({})]).querySelector('.ds-page-header h1')?.textContent).toBe('Gifts');
+it('names the page Donations in its heading', () => {
+	expect(screen([gift({})]).querySelector('.ds-page-header h1')?.textContent).toBe('Donations');
 });
 
 /** the presses the page's heading holds, in the order it draws them. */

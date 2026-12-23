@@ -24,7 +24,7 @@ import type { OrgProfile } from '../db/schema';
  * ../forms/published-config.ts names the columns instead, because what reads that one is an agent
  * holding a 4xx body rather than an operator looking for an input.
  *
- * both boxes are on Organization, under Settings
+ * both boxes are on Organization
  * (`packages/app/src/routes/_app.admin.settings_.organisation.tsx`), which is the one screen an
  * operator fills either of them in on.
  *

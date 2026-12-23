@@ -1,19 +1,22 @@
-import { APP_NAME } from '$lib/app-name';
+/** the layout's route id; its loader is where `orgName` lives (../../routes/_app.tsx). */
+const LAYOUT_ID = 'routes/_app';
 
-/**
- * what a browser tab says a staff screen is: the screen's own name and nothing else.
- *
- * no organisation or software name follows it, and no character is ever written between two facts:
- * a title that joined the two with a dot, a dash, a slash or a pipe would be the same dot-joined
- * text the screens themselves avoid. the title is the screen word alone ('Gifts'), and the
- * deployment's name is drawn only inside the page, by the shell
- * (packages/operator/src/components/shell/Shell.jsx).
- *
- * `matches` stays in the signature because every screen's `meta` hands it over; a title that read
- * none of them has nothing to do with it, and removing it would touch every screen.
- */
-export function screenTitle(screen: string, _matches?: readonly unknown[]): string {
-	return screen;
+/** a staff screen's tab: the screen's name, then the organization's where one is saved. */
+export function titleFor(screen: string, orgName: string | null): string {
+	return orgName ? `${screen} - ${orgName}` : screen;
 }
 
-export { APP_NAME };
+/**
+ * what a browser tab says a staff screen is, `matches` being what the route's `meta` is handed. a
+ * screen drawn while the layout's own reading failed has no organization to name, and is its name
+ * alone.
+ */
+export function screenTitle(
+	screen: string,
+	matches: readonly ({ readonly id: string; readonly loaderData?: unknown } | undefined)[]
+): string {
+	const layout = matches.find((match) => match?.id === LAYOUT_ID)?.loaderData;
+	const orgName =
+		typeof layout === 'object' && layout !== null && 'orgName' in layout ? layout.orgName : null;
+	return titleFor(screen, typeof orgName === 'string' ? orgName : null);
+}

@@ -1121,8 +1121,8 @@ async function mintGrant(
 					],
 					action:
 						'Look for a grant on this session in your Chariot dashboard. If there is one, check ' +
-						`Gifts in your dashboard for a donor-advised fund gift of ${amount} from ${donor}, ` +
-						`received on or after ${receivedOn}. Gifts shows the newest gifts; use Export for ` +
+						`Donations in your dashboard for a donor-advised fund gift of ${amount} from ${donor}, ` +
+						`received on or after ${receivedOn}. Donations shows the newest gifts; use Export for ` +
 						'older ones. Record the gift yourself only if it isn’t there.'
 				})
 			);
@@ -1213,9 +1213,9 @@ async function mintGrant(
 			action:
 				(trackingId === undefined
 					? 'Find this grant in your Chariot dashboard by the grant ID above and note its ' +
-						'tracking ID. If a gift on Gifts in your dashboard shows that tracking ID, it’s ' +
+						'tracking ID. If a gift on Donations in your dashboard shows that tracking ID, it’s ' +
 						'already recorded. '
-					: `If a gift on Gifts in your dashboard shows tracking ID ${trackingId}, it’s already recorded. `) +
+					: `If a gift on Donations in your dashboard shows tracking ID ${trackingId}, it’s already recorded. `) +
 				'Otherwise, record the gift yourself, unless Chariot shows the grant as cancelled.'
 		})
 	);
@@ -1709,7 +1709,7 @@ function logWriteFailure(detail: string): void {
  * (the alert `mintGrant` sends says so to staff), so nothing invites one either.
  */
 const GRANT_NOT_RECORDED =
-	'Your fund created the grant, but we couldn’t record this gift. Check with the organisation ' +
+	'Your fund created the grant, but we couldn’t record this gift. Check with the organization ' +
 	'before approving it again, because a second approval makes a second grant.';
 
 /**
@@ -1727,7 +1727,7 @@ const CHALLENGE_UNAVAILABLE =
 const CRYPTO_CHOICE_FIX = {
 	coin_not_accepted:
 		'Nothing was charged. Pick another coin from `coins` on this form’s config ' +
-		'(`GET /api/v1/forms/:id/config`), which lists what the organisation’s account takes.',
+		'(`GET /api/v1/forms/:id/config`), which lists what the organization’s account takes.',
 	below_minimum:
 		'Nothing was charged. Give at least the minimum named, or pick another coin from `coins` on ' +
 		'this form’s config (`GET /api/v1/forms/:id/config`).',

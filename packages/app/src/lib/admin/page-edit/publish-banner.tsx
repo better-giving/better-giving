@@ -28,8 +28,7 @@ import { formRefusal, useScreenAnswer, useScreenWrite } from './section-card';
 // goes. the presses post to the
 // screen's action ($lib/server/pages/publish.ts's `answerPublishPress`) against the version drawn.
 // `liveLink` is the word on the link to `livePath`, which opens in a new tab: View live page for a
-// campaign, and Open donation page on the home page's screen. the rail's head opens `/` too, in
-// place, once the page can show (../../../routes/_app.tsx).
+// campaign, and Open Home page on the home page's screen, the staff surface's one way to `/`.
 // `copyUrl` puts Copy link beside it; the home page passes one, since it is always live.
 
 type PublishBannerProps = {

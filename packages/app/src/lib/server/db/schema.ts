@@ -3255,7 +3255,7 @@ const noCampaignSettings = (doc: SQLiteColumn) =>
  * seeded, for the reason `form` gives; the app makes the donation page on first need, and two
  * first needs at once are settled by that index: the losing `batch()` fails whole, its owned
  * `form` insert with it, and the loser then reads the winner's row. the donation page is always
- * `live`, and has no name (screens call it "Donation page"), no slug, no goal and no end date.
+ * `live`, and has no name (screens call it "Home page"), no slug, no goal and no end date.
  *
  * **a campaign** is named, and holds a slug from creation, unique among the slugs held — a
  * never-published campaign's included. an ended campaign keeps its slug until another campaign

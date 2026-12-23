@@ -409,7 +409,7 @@ async function post(
 	fields: Record<string, string | string[]>,
 	vars: Record<string, string> = READY,
 	{ version, cookie = session }: { version?: string; cookie?: string } = {}
-): Promise<{ redirect?: Redirected; failure?: Failure; status?: number }> {
+): Promise<{ redirect?: Redirected; failure?: Failure; status?: number; sentence?: string }> {
 	// only the deployer sends a named site input, even when empty.
 	const submitted =
 		form === ORIGINS_FORM && cookie === session ? { new_site: '', ...fields } : fields;
@@ -444,7 +444,7 @@ async function post(
 		  };
 	// a thrown not-found carries a sentence and no form result: the screen saying the save is not
 	// this session's.
-	if (typeof body === 'string') return { status: response.status };
+	if (typeof body === 'string') return { status: response.status, sentence: body };
 	const keyed = body.form.result.error ?? {};
 	const banner = keyed['']?.at(-1);
 	return {
@@ -523,7 +523,7 @@ const OWNED = { donation_page: 'frm_donationpage001', campaign: 'frm_campaignown
 
 /**
  * a live donation-settings row owned by a page of `type`, written past drizzle so the fixture is not
- * the query under test. the campaign is named, the Donation page is not (`page_name_check`).
+ * the query under test. the campaign is named, the Home page is not (`page_name_check`).
  */
 async function pageOwned(type: keyof typeof OWNED): Promise<string> {
 	const id = OWNED[type];
@@ -551,8 +551,8 @@ async function pageOwned(type: keyof typeof OWNED): Promise<string> {
 	return id;
 }
 
-/** how a refusal names the page that owns a row: the Donation page by its word, a campaign by its name. */
-const OWNER_WORDS = { donation_page: 'the Donation page', campaign: 'Winter coats' } as const;
+/** how a refusal names the page that owns a row: the Home page by its word, a campaign by its name. */
+const OWNER_WORDS = { donation_page: 'the Home page', campaign: 'Winter coats' } as const;
 
 describe('/admin/forms/[id] — a page’s own donation settings', () => {
 	it.each(['donation_page', 'campaign'] as const)(
@@ -1556,6 +1556,7 @@ describe('/admin/forms/[id] — the sites field', () => {
 			{ cookie: member }
 		);
 		expect(answered.status).toBe(404);
+		expect(answered.sentence).toBe('Only whoever set up this site can add a new site to a form.');
 		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://acme.org']);
 		expect(wallets.registered).toEqual([]);
 	});

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { loader } from './_app.admin.supporter-pages';
 
-// Supporter pages is a tab of the Campaigns screen, so its old address leads there.
+// Supporter campaigns is a tab of the Campaigns screen, so its old address leads there.
 
 describe('/admin/supporter-pages', () => {
-	it('redirects to the Supporter pages tab of Campaigns', () => {
+	it('redirects to the Supporter campaigns tab of Campaigns', () => {
 		let thrown: unknown;
 		try {
 			loader();

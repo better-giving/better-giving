@@ -27,7 +27,7 @@ type Loaded = Parameters<typeof Donor>[0]['loaderData'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 function plan(id: string, over: Partial<Loaded['plans'][number]> = {}): Loaded['plans'][number] {
-	return { id, amount: '$25', interval: 'monthly', active: true, ...over };
+	return { id, amount: '$25', interval: 'monthly', active: true, failed: false, ...over };
 }
 
 function gift(over: Partial<Loaded['gifts'][number]> = {}): Loaded['gifts'][number] {
@@ -135,6 +135,26 @@ it('keeps stopped plans behind a press while another is active', () => {
 
 	press(root, 'hide 1 inactive');
 	expect(chips(root)).toEqual(['$120 per year', '+ 1 inactive']);
+});
+
+it('names a failed payment outright beside an active plan', () => {
+	const root = screen({
+		plans: [
+			plan('old', { active: false }),
+			plan('failed', { active: false, failed: true, amount: '$10' }),
+			plan('now', { amount: '$120', interval: 'yearly' })
+		]
+	});
+	expect(chips(root)).toEqual(['$120 per year', '$10 per month Payment failed', '+ 1 inactive']);
+});
+
+it('counts only the stopped plans as inactive where none is active', () => {
+	const failed = plan('failed', { active: false, failed: true });
+	const root = screen({ plans: [plan('old', { active: false }), failed] });
+	expect(headings(root)).toContain('Subscriptions (1 inactive)');
+	expect(chips(root)).toEqual(['$25 per month Payment failed', '$25 per month inactive']);
+
+	expect(headings(screen({ plans: [failed] }))).toContain('Subscriptions');
 });
 
 it('shows stopped plans outright, and no chart, when none is active', () => {

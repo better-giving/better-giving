@@ -1095,7 +1095,7 @@ async function unrecognisable(
 			{ label: 'Why it wasn’t recorded', value: problem }
 		],
 		action:
-			`Find the gift on Gifts in your dashboard, compare it with the payment in your ${processor} ` +
+			`Find the gift on Donations in your dashboard, compare it with the payment in your ${processor} ` +
 			'dashboard, and record it on the Books page.'
 	});
 
@@ -1322,7 +1322,7 @@ async function revalued(deps: SettleDeps, target: Target, settlement: Settlement
 			}
 		],
 		action:
-			`Compare the payment in your ${processor} dashboard with the gift on Gifts in your dashboard. ` +
+			`Compare the payment in your ${processor} dashboard with the gift on Donations in your dashboard. ` +
 			'If the recorded amount is wrong, post a correction on the Books page.'
 	});
 }

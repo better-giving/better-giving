@@ -179,7 +179,7 @@ function slugPredicate(refused: Exclude<SlugCheck, { ok: true }>): string {
 			return `lowercase letters, numbers and single hyphens between words, not “${refused.character}”`;
 		case 'reserved':
 			return refused.clashesWith === DONATION_PAGE_PATH
-				? 'taken by the Donation page'
+				? 'taken by the Home page'
 				: `clashes with ${refused.clashesWith}`;
 	}
 }

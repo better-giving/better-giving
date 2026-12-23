@@ -1,14 +1,10 @@
-import { and, count, desc, eq, gt, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { count, eq, sql } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
-import { z } from 'zod';
-import { RECURRING_PLAN_STATUSES, type RecurringPlanStatus } from '$lib/recurring/statuses';
-import { readContactSummaries } from '../contacts/queries';
 import { applyPlanChange } from './changes';
 import type { Db } from '../db/client';
-import { cursorText, cutBatch, parseCursor, past } from '../db/keyset-cursor';
-import { type RecurringInterval, recurringPlan, type RecurringPlan } from '../db/schema';
+import { recurringPlan, type RecurringPlan } from '../db/schema';
 
-// what /admin/recurring reads, and the one write it performs.
+// what a commitment's own screen reads, the write it performs, and the dashboard's count.
 //
 // the same boundary ../donations/queries.ts and ../forms/queries.ts draw: the `recurringPlan` table
 // object leaves this module in the named places below, so a screen takes rows and never a query builder,
@@ -19,190 +15,20 @@ import { type RecurringInterval, recurringPlan, type RecurringPlan } from '../db
 // plans in the same batch as their gifts. each is a question about donors rather than about
 // commitments. a read that wants a commitment for its own sake belongs here.
 //
-// the donor's name and email come from ../contacts/queries.ts rather than from a join here, for
-// the reason `readContactNames` states one module over: a join written here would read `contact`
-// out of a file nobody looking for every reader of that table would think to open.
-//
-// nothing here calls the payment provider. a list that asks a processor anything fails or hangs
-// whenever that processor does, and nothing on these screens is a fact about the processor's
+// nothing here calls the payment provider. a read that asks a processor anything fails or hangs
+// whenever that processor does, and nothing on the screen is a fact about the processor's
 // account — what the commitment is, when it started and where it stands are all this deployment's
 // own rows. the one call there is is the cancel in ./stop.ts, which is a write an operator pressed.
-
-/** how many commitments `listRecurringPlans` hands over at a time: a reading choice. */
-export const RECURRING_LIST_LIMIT = 50;
-
-/**
- * where a status sits in the order this list is read in.
- *
- * a `Record` over the union rather than an array, so a fourth status is a compile error here
- * rather than a row silently sorted last by an `else` arm — which on this screen would be a
- * commitment an operator can act on, listed behind every one they cannot.
- *
- * the order is the job rather than the chronology: this screen exists to act on a gift and only
- * the first two can be acted on, so those come first.
- */
-const STATUS_RANK: Record<RecurringPlanStatus, number> = {
-	active: 0,
-	lapsed: 1,
-	cancelled: 2
-};
-
-/**
- * that order as SQLite has to be told it.
- *
- * built from the record above rather than written out, so the two cannot drift — and built once at
- * module load rather than per call, because it is the same expression every time.
- */
-const STATUS_ORDER: SQL = sql`case ${recurringPlan.status} ${sql.join(
-	RECURRING_PLAN_STATUSES.map((status) => sql`when ${status} then ${STATUS_RANK[status]}`),
-	sql.raw(' ')
-)} end`;
-
-/**
- * the columns of `recurring_plan` a list page renders, and `contact_id`, which it does not — that
- * one is how the donor is looked up.
- *
- * derived from `RecurringPlan` rather than written out, for the reason `DonationRow` is in
- * ../donations/queries.ts: a column renamed or retyped is a compile error here rather than a field
- * that silently stops arriving. everything else stays out — the two processor ids, the form, the
- * timestamps — because a column reaches a browser by being selected, and a projection is the only
- * thing that stops the next one added from doing so by default.
- */
-type RecurringPlanRow = Pick<
-	RecurringPlan,
-	'id' | 'contactId' | 'amountMinor' | 'currency' | 'interval' | 'status' | 'nextChargeAt'
->;
-
-/**
- * the columns above, as drizzle needs them named.
- *
- * spelled out beside the type it must agree with, and `satisfies` is what ties them together: a
- * column added to one and not the other stops compiling.
- */
-const LIST_COLUMNS = {
-	id: recurringPlan.id,
-	contactId: recurringPlan.contactId,
-	amountMinor: recurringPlan.amountMinor,
-	currency: recurringPlan.currency,
-	interval: recurringPlan.interval,
-	status: recurringPlan.status,
-	nextChargeAt: recurringPlan.nextChargeAt
-} satisfies Record<keyof RecurringPlanRow, SQLiteColumn>;
-
-/** one commitment as the list shows it: the row, and the donor it belongs to. */
-export type RecurringListRow = Omit<RecurringPlanRow, 'contactId'> & {
-	/** always populated — `contact.display_name` is denormalized, so no list branches on kind. */
-	donorName: string;
-	/** `null` for a donor nobody holds an address for, which the screen draws as a state. */
-	donorEmail: string | null;
-};
-
-/** what the list is narrowed to. an empty or absent list is no filter: every value. */
-export type RecurringListFilter = {
-	readonly statuses?: readonly RecurringPlanStatus[];
-	readonly intervals?: readonly RecurringInterval[];
-};
-
-/** one batch of commitments, still collecting first: at most `RECURRING_LIST_LIMIT` of them. */
-export type RecurringBatch = {
-	readonly plans: RecurringListRow[];
-	/** the cursor past them, which `parseRecurringCursor` reads back: null where they end the list. */
-	readonly next: string | null;
-};
-
-/**
- * a commitment's place in the order the list is read in: its status's rank, when it started in epoch
- * milliseconds, and its id.
- */
-export type RecurringCursor = readonly [rank: number, startedAt: number, id: string];
-
-const RECURRING_CURSOR = z.tuple([z.int().min(0), z.int(), z.string().min(1)]);
-
-/** the cursor `text` holds, or null where `listRecurringPlans` handed out no such text. */
-export function parseRecurringCursor(text: string): RecurringCursor | null {
-	return parseCursor(text, RECURRING_CURSOR);
-}
-
-/**
- * the batch of standing commitments after `after`, or from the first, the ones that can still be
- * acted on first.
- *
- * two reads and no join, the shape `listDonations` uses and for the reasons stated there. the
- * second read is the donors, which is a read rather than a join for a reason about module
- * boundaries rather than cost.
- *
- * ordered by status, then `started_at` descending, then `id` descending. the tiebreak is not
- * decoration: `started_at` is Unix ms and two commitments opened in one `batch()` tie on it, so
- * without it the list reshuffles between loads. there is no index behind either key and none is
- * wanted — the schema states this read is a full list over "commitments in the low thousands at
- * most" ($lib/server/db/schema.ts, on `recurring_plan_contact_id_idx`).
- */
-export async function listRecurringPlans(
-	db: Db,
-	filter: RecurringListFilter = {},
-	after: RecurringCursor | null = null
-): Promise<RecurringBatch> {
-	const { statuses = [], intervals = [] } = filter;
-	const rows = await db
-		.select({ ...LIST_COLUMNS, startedAt: recurringPlan.startedAt })
-		.from(recurringPlan)
-		.where(
-			and(
-				statuses.length === 0 ? undefined : inArray(recurringPlan.status, [...statuses]),
-				intervals.length === 0 ? undefined : inArray(recurringPlan.interval, [...intervals]),
-				after === null ? undefined : pastCommitment(after)
-			)
-		)
-		.orderBy(STATUS_ORDER, desc(recurringPlan.startedAt), desc(recurringPlan.id))
-		.limit(RECURRING_LIST_LIMIT + 1);
-
-	const { batch, next } = cutBatch(rows, RECURRING_LIST_LIMIT, (last) =>
-		cursorText([STATUS_RANK[last.status], last.startedAt.getTime(), last.id])
-	);
-	if (batch.length === 0) return { plans: [], next };
-
-	const donors = await readContactSummaries(
-		db,
-		batch.map((row) => row.contactId)
-	);
-
-	return {
-		plans: batch.map(({ contactId, startedAt: _startedAt, ...row }) => {
-			const donor = donors.get(contactId);
-			return {
-				...row,
-				// a commitment whose donor row is missing is unreachable — `contact_id` is NOT NULL
-				// and its foreign key is `NO ACTION`, so the parent cannot be deleted out from
-				// under it. the fallback is here because the lookup is a `Map`, and a blank cell on
-				// the screen whose whole job is finding a named person would be a worse answer to a
-				// state that cannot happen than a word saying so.
-				donorName: donor?.displayName ?? 'Unknown donor',
-				donorEmail: donor?.primaryEmail ?? null
-			};
-		}),
-		next
-	};
-}
-
-/** the rows past `after`: later in its own status, or in a status ranked after it. */
-function pastCommitment([rank, at, id]: RecurringCursor): SQL | undefined {
-	return or(
-		gt(STATUS_ORDER, rank),
-		and(eq(STATUS_ORDER, rank), past(recurringPlan.startedAt, recurringPlan.id, { at, id }))
-	);
-}
 
 /**
  * one commitment as its own screen reads it, and as the stop names it.
  *
- * a projection again rather than the row, and it is wider than the list's by three columns, each
- * of which the detail screen genuinely uses: `form_id` because the screen links to the form,
- * `provider_subscription_id` because it is what `cancelRecurringGift` names and what an operator
- * looks the commitment up by in the processor's own dashboard when a stop half-lands, and
- * `ended_at` because a stopped commitment says when.
+ * a projection rather than the row, so a column reaches a browser only by being selected. `form_id`
+ * is here because the screen links to the form, `provider_subscription_id` because it is what
+ * `cancelRecurringGift` names and what an operator looks the commitment up by in the processor's own
+ * dashboard when a stop half-lands, and `ended_at` because a stopped commitment says when.
  *
- * `contact_id` is here for the same reason it is on the list row and leaves for the same one: it
- * is how the donor is looked up, and the screen is handed a name rather than an id.
+ * `contact_id` is how the donor is looked up; the screen is handed a name rather than an id.
  *
  * the two processor ids are not both here. `provider_customer_id` names the donor's record on the
  * account and nothing on this screen or in the stop reaches it, so it stays out — a column reaches

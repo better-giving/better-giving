@@ -285,7 +285,9 @@ async function save(
 		{ env: envOf(vars) }
 	);
 
-	if (response.status === 404) return { refused: { status: response.status } };
+	if (response.status === 404) {
+		return { refused: { status: response.status, sentence: await response.json() } };
+	}
 
 	if (response.status === 303) {
 		return {
@@ -667,7 +669,10 @@ describe('/admin/forms/new — the sites field', () => {
 		const fromMember = submission();
 		delete fromMember.new_site;
 		const { refused } = await save(fromMember, READY, member);
-		expect(refused?.status).toBe(404);
+		expect(refused).toEqual({
+			status: 404,
+			sentence: 'Only whoever set up this site can add a new site to a form.'
+		});
 		expect(await readForms(db)).toEqual([]);
 		expect(wallets.registered).toEqual([]);
 	});

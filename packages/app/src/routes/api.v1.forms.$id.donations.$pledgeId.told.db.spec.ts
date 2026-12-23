@@ -58,7 +58,7 @@ const CONTACT_ID = '01900000-0000-7000-8000-00000000f001';
 const STOCK_ID = '0b5f7a52-3d1e-4c8a-9f2b-6e4d1c0a7b93';
 const IRA_ID = '6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
 /** the alert's headline and subject, `HEADLINE` in ../lib/server/donations/pledge-told.ts. */
-const HEADLINE = 'The organisation wasn’t told about a pledge on its way';
+const HEADLINE = 'The organization wasn’t told about a pledge on its way';
 
 let nextAddress = 1;
 
@@ -253,7 +253,7 @@ describe('telling the organisation', () => {
 		expect(answer.status).toBe(500);
 		expect(answer.headers.get('access-control-allow-origin')).toBe(ALLOWED);
 		expect(await answer.json()).toEqual({
-			message: 'We couldn’t tell the organisation about this gift. Try again in a moment.',
+			message: 'We couldn’t tell the organization about this gift. Try again in a moment.',
 			fix: 'This is a fault in this deployment rather than anything about the request. The app’s log has the cause: `docker compose logs app`.'
 		});
 		expect(logged).toHaveBeenCalledWith(expect.stringContaining('told'), failure);

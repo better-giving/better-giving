@@ -2,7 +2,7 @@ import { Button } from '@better-giving/operator/components/controls/Button';
 import { PageHeading } from '@better-giving/operator/components/shell/PageHeading';
 
 /*
- * the page header on page-header-css, in its two shapes. Gifts has a sidebar entry: its h1 is
+ * the page header on page-header-css, in its two shapes. Donations has a sidebar entry: its h1 is
  * hidden and the header is one end-aligned row of two secondary actions and the primary; under
  * 40rem the secondaries leave and More holds them beside the primary, which fills the row.
  * Dashboard has a sidebar entry and nothing to act on, so it draws only its hidden h1 (nothing
@@ -14,7 +14,7 @@ export default function ShellPageHeadingPreview() {
 	return (
 		<div className="adm-stack">
 			<PageHeading
-				title="Gifts"
+				title="Donations"
 				primary={
 					<Button as="a" href="/admin/donations/new" variant="primary" mark="plus">
 						Add donation
@@ -31,7 +31,7 @@ export default function ShellPageHeadingPreview() {
 				status={<span className="ds-badge ds-badge-success">Completed</span>}
 				description="2026-11-14 · Card"
 				crumbs={[
-					{ href: '/admin/donations', label: 'Gifts' },
+					{ href: '/admin/donations', label: 'Donations' },
 					{ href: '/admin/donations/1', label: 'Maya Reyes' }
 				]}
 				secondary={[{ label: 'Send receipt again', onSelect: () => {} }]}
@@ -41,7 +41,7 @@ export default function ShellPageHeadingPreview() {
 				status={<span className="ds-badge ds-badge-warning">Pending</span>}
 				description="2026-11-13 · DAF grant"
 				crumbs={[
-					{ href: '/admin/donations', label: 'Gifts' },
+					{ href: '/admin/donations', label: 'Donations' },
 					{ href: '/admin/donations/2', label: 'Margarethe Van Der Aalst-Whitmore' }
 				]}
 			/>

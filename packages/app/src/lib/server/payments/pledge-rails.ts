@@ -104,7 +104,7 @@ export async function enablePledgeRail(db: Db, input: EnabledPledgeRail): Promis
 
 /**
  * turn a rail off, keeping its details — Disable on /admin/payments. pledges already made on it stay
- * waiting on Gifts: nothing here reads them. a rail with no row is off already, and stays rowless.
+ * waiting on Donations: nothing here reads them. a rail with no row is off already, and stays rowless.
  */
 export async function disablePledgeRail(db: Db, rail: PledgeMethod): Promise<void> {
 	await db.update(pledgeRail).set({ enabled: false }).where(eq(pledgeRail.id, rail));

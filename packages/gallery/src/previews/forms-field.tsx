@@ -37,7 +37,7 @@ import { Field } from '@better-giving/operator/components/forms/Field';
 export default function FormsFieldPreview() {
 	return (
 		<div className="adm-stack">
-			<Field id="forms-field-plain" label="Organisation name" defaultValue="Riverside Shelter" />
+			<Field id="forms-field-plain" label="Organization name" defaultValue="Riverside Shelter" />
 			<Field
 				id="forms-field-optional"
 				label="Reply-to address"
@@ -234,7 +234,7 @@ export default function FormsFieldPreview() {
 			/>
 			<Field
 				id="forms-field-long"
-				label="Address the organisation is registered at for tax-deductibility purposes"
+				label="Address the organization is registered at for tax-deductibility purposes"
 				hint="This is printed on every receipt and has to match the address on the registration, character for character, or a donor's claim can be refused."
 				defaultValue="Unit 4, The Old Granary, 118–120 Wharfedale Riverside Way, Kirkstall, Leeds LS5 3BF"
 			/>

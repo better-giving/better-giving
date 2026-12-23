@@ -29,7 +29,8 @@ import { z } from 'zod';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { useLandedToast } from '$lib/admin/landed-toast';
 import { savedSection } from '$lib/admin/saved-section';
-import { APP_NAME, screenTitle } from '$lib/admin/screen-title';
+import { screenTitle } from '$lib/admin/screen-title';
+import { APP_NAME } from '$lib/app-name';
 import {
 	type AdminActionData,
 	boxProps,
@@ -131,9 +132,7 @@ const SEND_FAILED =
 	'The invitation could not be sent. In Settings, go to Mail and press Send test email, then ' +
 	'send the invitation again.';
 
-const NOT_THE_DEPLOYER =
-	'Only the deployer’s session may invite or remove members on this deployment. Sign in with ' +
-	'ADMIN_PASSWORD at /login.';
+const NOT_THE_DEPLOYER = 'Only whoever set up this site can invite or remove members.';
 
 const STAFF_KEPT =
 	'The deployer is the deployment rather than a member and cannot be removed. The sign-in ' +

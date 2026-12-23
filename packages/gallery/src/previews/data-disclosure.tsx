@@ -18,13 +18,13 @@ export default function DataDisclosurePreview() {
 		<div className="adm-stack">
 			<Disclosure summary="What a receipt says">
 				<p>
-					Every receipt carries the amount, the date, the organisation&rsquo;s registered name and
+					Every receipt carries the amount, the date, the organization&rsquo;s registered name and
 					number, and the reference a donor quotes if they ask about the gift.
 				</p>
 			</Disclosure>
 			<Disclosure summary="What a receipt says" open>
 				<p>
-					Every receipt carries the amount, the date, the organisation&rsquo;s registered name and
+					Every receipt carries the amount, the date, the organization&rsquo;s registered name and
 					number, and the reference a donor quotes if they ask about the gift.
 				</p>
 			</Disclosure>

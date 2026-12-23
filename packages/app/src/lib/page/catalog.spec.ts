@@ -212,22 +212,22 @@ describe('what a page carries beside its content', () => {
 	});
 
 	it.each([
-		['goalMinor', 5_000_000, 'the Donation page has no goal; only a campaign does'],
-		['endsAt', endsAt, 'the Donation page has no end date; only a campaign does'],
-		['endsZone', 'UTC', 'the Donation page has no end date; only a campaign does'],
-		['name', 'Spring', 'the Donation page has no name; only a campaign does'],
-		['lede', 'Help', 'the Donation page has no lede; only a campaign does'],
-		['story', blank, 'the Donation page has no story; only a campaign does'],
+		['goalMinor', 5_000_000, 'the Home page has no goal; only a campaign does'],
+		['endsAt', endsAt, 'the Home page has no end date; only a campaign does'],
+		['endsZone', 'UTC', 'the Home page has no end date; only a campaign does'],
+		['name', 'Spring', 'the Home page has no name; only a campaign does'],
+		['lede', 'Help', 'the Home page has no lede; only a campaign does'],
+		['story', blank, 'the Home page has no story; only a campaign does'],
 		[
 			'hero',
 			{ imageId: IMAGE, alt: null },
-			'the Donation page has no cover photo; only a campaign does'
+			'the Home page has no cover photo; only a campaign does'
 		],
-		['photos', [], 'the Donation page has no photos; only a campaign does'],
-		['tiers', [], 'the Donation page has no impact tiers; only a campaign does'],
-		['faq', [], 'the Donation page has no questions; only a campaign does'],
-		['amountLabels', [], 'the Donation page has no suggested amount labels; only a campaign does']
-	])('refuses %s on the Donation page', (key, value, message) => {
+		['photos', [], 'the Home page has no photos; only a campaign does'],
+		['tiers', [], 'the Home page has no impact tiers; only a campaign does'],
+		['faq', [], 'the Home page has no questions; only a campaign does'],
+		['amountLabels', [], 'the Home page has no suggested amount labels; only a campaign does']
+	])('refuses %s on the Home page', (key, value, message) => {
 		expect(parsePage('donation_page', page({ [key]: value }))).toEqual({
 			ok: false,
 			path: [key],
@@ -288,7 +288,7 @@ describe('videos', () => {
 		...rest
 	});
 
-	it('the Donation page holds them in their order, a length known or not', () => {
+	it('the Home page holds them in their order, a length known or not', () => {
 		const input = page({
 			videos: [video('dQw4w9WgXcQ'), video('9bZkp7q19f0', { durationSeconds: null })]
 		});
@@ -305,7 +305,7 @@ describe('videos', () => {
 		expect(parsePage('donation_page', page({ videos: seven }))).toEqual({
 			ok: false,
 			path: ['videos'],
-			message: `the Donation page holds at most ${VIDEOS_MAX} videos`
+			message: `the Home page holds at most ${VIDEOS_MAX} videos`
 		});
 	});
 
@@ -338,7 +338,7 @@ describe('videos', () => {
 		expect(parsePage('campaign', page({ videos: [] }))).toEqual({
 			ok: false,
 			path: ['videos'],
-			message: 'a campaign has no videos; only the Donation page does'
+			message: 'a campaign has no videos; only the Home page does'
 		});
 	});
 });

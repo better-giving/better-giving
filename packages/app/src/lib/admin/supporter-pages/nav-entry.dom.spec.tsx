@@ -18,9 +18,8 @@ function mount(deployer: boolean): HTMLElement {
 		root.render(
 			<Shell
 				orgName="Harbor Light"
-				home={{ href: '/admin', label: 'Dashboard' }}
 				groups={destinationGroupsFor(deployer)}
-				current={{ label: 'Dashboard', kind: 'page' }}
+				current={{ label: 'Dashboard' }}
 				staff={{ name: 'Nadia Hart', email: 'nadia@harborlight.example' }}
 				onSignOut={() => {}}
 			>

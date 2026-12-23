@@ -50,7 +50,7 @@ Set `TRUSTED_PROXY_HEADER` to the header your proxy writes the client address in
 
 ## 3. Organisation, mail, payments
 
-In `/admin`, Settings, then mail, then each processor. The order and the values are [Configuration](docs/configuration.md). The payment-notice command, from the directory that holds `compose.yaml`:
+In `/admin`, Organization, then Settings, then each processor. The order and the values are [Configuration](docs/configuration.md). The payment-notice command, from the directory that holds `compose.yaml`:
 
 ```sh
 docker compose run --rm app node scripts/setup-webhook.ts stripe     # or paypal, chariot

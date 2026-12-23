@@ -49,7 +49,7 @@ export type StartDeps = {
 
 /** what the start screen says to `unmailable`: the fix is the operator's, never the starter's. */
 export const UNMAILABLE_START =
-	'We can’t send email just now, so your fundraiser wasn’t started. Try again later, or let the organisation know.';
+	'We can’t send email just now, so your fundraiser wasn’t started. Try again later, or let the organization know.';
 
 /**
  * the page made, or why not: `closed` where the organisation has switched fundraisers off,

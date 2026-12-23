@@ -52,10 +52,10 @@ export async function renderTributeNotice(input: TributeNoticeInput): Promise<Tr
 			ok: false,
 			reason: 'org_name_unknown',
 			detail:
-				'No notice was written: the organisation has no registered name saved, and this message ' +
+				'No notice was written: the organization has no registered name saved, and this message ' +
 				'goes to somebody who never gave this deployment an address, about somebody they have ' +
-				'lost. An organisation that cannot name itself is indistinguishable from a stranger. ' +
-				`Add its registered name under ${IDENTITY_FOLD} in Settings.`
+				'lost. An organization that cannot name itself is indistinguishable from a stranger. ' +
+				`Add its registered name on the ${IDENTITY_FOLD} page.`
 		};
 	}
 

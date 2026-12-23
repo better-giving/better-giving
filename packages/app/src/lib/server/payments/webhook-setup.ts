@@ -203,7 +203,7 @@ async function connectOrganisation(env: Env, onboarding: ChariotOnboarding): Pro
 		return {
 			ok: false,
 			message:
-				'No EIN is saved for your organisation. Add the EIN in Settings, then run this again.'
+				'No EIN is saved for your organization. Add the EIN in Organization, then run this again.'
 		};
 	}
 	const contact = env.MAIL_FROM?.trim();
@@ -211,7 +211,7 @@ async function connectOrganisation(env: Env, onboarding: ChariotOnboarding): Pro
 		return {
 			ok: false,
 			message:
-				'Chariot keeps MAIL_FROM as the contact for your organisation’s Connect, and it is not set ' +
+				'Chariot keeps MAIL_FROM as the contact for your organization’s Connect, and it is not set ' +
 				'in .env. Add it, then run this again.'
 		};
 	}
@@ -224,7 +224,7 @@ async function connectOrganisation(env: Env, onboarding: ChariotOnboarding): Pro
 		return {
 			ok: false,
 			message:
-				`Your EIN, ${saved}, isn’t in Chariot’s directory. Check it in Settings, or ask ` +
+				`Your EIN, ${saved}, isn’t in Chariot’s directory. Check it in Organization, or ask ` +
 				`${CHARIOT_SUPPORT} to add you.`
 		};
 	}
@@ -235,7 +235,7 @@ async function connectOrganisation(env: Env, onboarding: ChariotOnboarding): Pro
 		return {
 			ok: false,
 			message:
-				`Chariot lists more than one organisation with your EIN (${named}), so none was ` +
+				`Chariot lists more than one organization with your EIN (${named}), so none was ` +
 				`connected. Contact Chariot at ${CHARIOT_SUPPORT}.`
 		};
 	}
@@ -243,7 +243,7 @@ async function connectOrganisation(env: Env, onboarding: ChariotOnboarding): Pro
 		return {
 			ok: false,
 			message:
-				`Chariot doesn’t accept fund gifts for ${organisation.name}. Check your EIN in Settings, ` +
+				`Chariot doesn’t accept fund gifts for ${organisation.name}. Check your EIN in Organization, ` +
 				`or contact Chariot at ${CHARIOT_SUPPORT}.`
 		};
 	}

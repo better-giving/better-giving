@@ -24,8 +24,8 @@ import { z } from 'zod';
 // trim, blank becomes `null`, the length caps, the fields that must be filled in, the EIN and
 // colour patterns — so all of them are zod schemas and nothing is left as a hand-written check
 // underneath. they are stated in `@better-giving/operator/console/org-rules` rather than here,
-// along with what is deliberately not checked and why, because the Organization form on
-// Settings runs the same rules in the browser in front of the person typing — and that package is
+// along with what is deliberately not checked and why, because the form on the Organization
+// page runs the same rules in the browser in front of the person typing — and that package is
 // a leaf a component can reach, where `$lib/server/**` is closed to one
 // (`packages/app/form-rules.spec.ts`). what this file adds to them is `.nullable()`.
 // `contacts/contact-input.ts` keeps a block of plain typescript below its schemas for the rules
@@ -208,7 +208,7 @@ const CLEAN_FIELDS = z.object({
  *
  * the keys are the form field names, which is what makes `issue.path[0]` an error key with
  * nothing to translate. every rule is `ORG_PROFILE_FIELD_RULES` in
- * `@better-giving/operator/console/org-rules`, which the Organization form on Settings runs too —
+ * `@better-giving/operator/console/org-rules`, which the form on the Organization page runs too —
  * the only thing this stage adds is `.nullable()`, because a blank is already `null` by the time
  * it runs where a submitted box is `''`.
  *
@@ -217,7 +217,7 @@ const CLEAN_FIELDS = z.object({
  * no donation form is served without all fail the string check on `null` and come back with their
  * own sentence. a nullable wrapper over one of those rules would answer `null` without ever
  * running the rule underneath, which is how this stage would come to accept a submission the
- * form on Settings refuses — the drift the header of `@better-giving/operator/console/org-rules`
+ * form on that page refuses — the drift the header of `@better-giving/operator/console/org-rules`
  * exists to prevent. so a rule added there refusing a blank has to lose its `.nullable()` here in
  * the same edit. it is
  * also what makes this stage's output the value stored, since it is where those five stop being

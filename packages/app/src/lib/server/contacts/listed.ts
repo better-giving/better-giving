@@ -30,6 +30,7 @@ export function listedSubscriber(c: SubscriberRow) {
 		id: c.id,
 		...named(c),
 		active: c.active,
+		failed: c.failed,
 		billedMonth: figure(c.billedMonth),
 		pendingMonth: figure(c.pendingMonth),
 		pendingYear: figure(c.pendingYear)

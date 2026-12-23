@@ -193,7 +193,7 @@ describe('Send it again on Check your email', () => {
 
 const adminScreen = page('admin/campaigns', admin);
 
-/** a press on the Supporter pages tab, by `staff`'s session. */
+/** a press on the Supporter campaigns tab, by `staff`'s session. */
 function press(staff: string, fields: Record<string, string>) {
 	return adminScreen.post('/admin/campaigns', staff, formBody(fields));
 }

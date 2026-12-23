@@ -12,7 +12,7 @@ import { useState } from 'react';
  */
 const TABS = [
 	{ value: 'campaigns', label: 'Campaigns' },
-	{ value: 'supporters', label: 'Supporter pages' }
+	{ value: 'supporters', label: 'Supporter campaigns' }
 ];
 
 function Row({ links }: { links: boolean }) {

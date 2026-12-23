@@ -551,7 +551,7 @@ export function parseHeaderValue(label: string, value: string): SmtpConfigResult
 				`The ${label} contains a line break (\`${JSON.stringify(value)}\`), which cannot go into ` +
 				'an email header: a header ends at the newline, so everything after it would become ' +
 				'a header of its own. This usually means a saved value has a stray newline in it: ' +
-				`check ${IDENTITY_FOLD} in Settings.`
+				`check the ${IDENTITY_FOLD} page.`
 		};
 	}
 

@@ -354,3 +354,13 @@ it.each([
 		expect(detailValue(root, 'Stopped')).toBe(stopped);
 	}
 );
+
+it.each([
+	['active', 'Not scheduled yet'],
+	['lapsed', 'None'],
+	['cancelled', 'None']
+] as const)('draws no next charge on a commitment that is %s as “%s”', (status, says) => {
+	const root = screen(commitment({ status, nextChargeAt: null }));
+
+	expect(detailValue(root, 'Next charge')).toBe(says);
+});

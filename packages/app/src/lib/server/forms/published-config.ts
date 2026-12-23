@@ -375,7 +375,7 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 			form,
 			'form_not_published',
 			`Form \`${redactPublicId(form.id)}\` holds the donation settings of a supporter’s fundraiser that is not taking gifts.`,
-			'A fundraiser takes gifts while it is live. Give through the organisation’s own donation page instead.'
+			'A fundraiser takes gifts while it is live. Give through the organization’s own donation page instead.'
 		);
 	}
 
@@ -420,7 +420,7 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 			form,
 			'form_not_published',
 			`Form \`${redactPublicId(form.id)}\` has status \`draft\`, so it serves no donation form yet.`,
-			'Open Forms in /admin, choose this form, set its status to Live and save. Until then the ' +
+			'Open Donation forms in /admin, choose this form, set its status to Live and save. Until then the ' +
 				'snippet is there so the site can be set up ahead of publishing.'
 		);
 	}
@@ -441,7 +441,7 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	// splitting them by which box would be two codes carrying this identical sentence, which is
 	// one code spelled twice.
 	const formFix =
-		`Open Forms in /admin, choose \`${redactPublicId(form.id)}\` and save it again — the edit ` +
+		`Open Donation forms in /admin, choose \`${redactPublicId(form.id)}\` and save it again — the edit ` +
 		'screen refuses every value named here before it stores one.';
 
 	// both bounds, and the smaller one first. `parseFormInput` refuses a blank on either, so no
@@ -565,7 +565,7 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 			`This deployment has not saved the identity a gift is solicited under: ` +
 				`${absent.join(' and ')} ${absent.length === 1 ? 'is' : 'are'} not set. A form that ` +
 				'asks for a tax-deductible gift may not omit them.',
-			`The registered name and the EIN are under ${IDENTITY_FOLD} in Settings.`
+			`The registered name and the EIN are on the ${IDENTITY_FOLD} page.`
 		);
 	}
 

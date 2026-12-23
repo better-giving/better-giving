@@ -4,7 +4,7 @@ import { createRoutesStub, useLoaderData } from 'react-router';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import Mail from './_app.admin.settings_.mail';
 
-// what the Mail section says about the one thing a deployment can be missing without any box on it
+// what the Mail card says about the one thing a deployment can be missing without any box on it
 // being wrong — the mail values, which are set in `.env` — mounted inside a stub because its test
 // send is a fetcher, which does not render without a router.
 
@@ -18,7 +18,7 @@ type Drawn = {
 	} | null;
 };
 
-/** the screen drawn from `drawn`, and its card headed Mail. */
+/** the screen drawn from `drawn`, and its card. */
 function mailCard(drawn: Drawn): HTMLElement {
 	const Stub = createRoutesStub([
 		{
@@ -50,10 +50,12 @@ function mailCard(drawn: Drawn): HTMLElement {
 		act(() => mounted.unmount());
 		root.remove();
 	});
-	const card = [...root.querySelectorAll('section')].find(
-		(section) => section.querySelector('h2')?.textContent === 'Mail'
-	);
-	if (card === undefined) throw new Error('the screen drew no card headed Mail');
+	expect(root.querySelector('h1')?.textContent).toBe('Settings');
+	// Mail is the one tab there is, and a strip of one chooses nothing.
+	expect(root.querySelector('[role="tablist"]')).toBeNull();
+	const card = root.querySelector<HTMLElement>('.ds-card');
+	if (card === null) throw new Error('the screen drew no card');
+	expect(card.querySelector('h2')?.textContent).toBe('Mail');
 	return card;
 }
 

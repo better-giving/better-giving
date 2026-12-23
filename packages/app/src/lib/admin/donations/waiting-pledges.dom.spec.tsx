@@ -16,7 +16,7 @@ import {
 	type WaitingPledge
 } from './waiting-pledges';
 
-// the "Waiting to arrive" card and its Mark received dialog, mounted under the Gifts screen's index
+// the "Waiting to arrive" card and its Mark received dialog, mounted under the Donations screen's index
 // route with its outcome line above and the real gifts table beside it.
 // each press goes through the route's `clientAction`, whose server action answers as the test says,
 // and the loader reads the waiting list back, so a press that lands redraws the card from what is

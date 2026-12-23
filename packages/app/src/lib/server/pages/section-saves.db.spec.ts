@@ -614,7 +614,7 @@ describe('General', () => {
 	});
 
 	it.each([
-		['donate', 'taken by the Donation page'],
+		['donate', 'taken by the Home page'],
 		['Coats!', 'lowercase letters, numbers and single hyphens between words, not “!”'],
 		['', 'required']
 	])('refuses the link %j under its box', async (slug, said) => {

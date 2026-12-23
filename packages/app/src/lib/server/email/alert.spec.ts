@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { FILL_IN_ORG_DETAILS, TEST_THE_SMTP_SETTINGS } from './alert';
 
-// an alert goes to joined members, and Settings answers a member's session with not-found
-// (../../../routes/_app.admin.settings.tsx). so an action that starts in Settings says who to ask,
-// as the go-live block words it for a member ($lib/admin/forms/readiness.tsx).
+// an alert goes to joined members, and Settings and Organization answer a member's session with
+// not-found (../../../routes/_app.admin.settings.tsx). so an action that starts on either says who
+// to ask, as the go-live block words it for a member ($lib/admin/forms/readiness.tsx).
 
 describe.each([
-	['missing organisation details', FILL_IN_ORG_DETAILS],
-	['a mail test', TEST_THE_SMTP_SETTINGS]
-])('the alert action for %s', (_, action) => {
-	it('sends a reader who can’t open Settings to whoever set up this site', () => {
-		expect(action).toContain('Settings');
-		expect(action).toContain('If you can’t open Settings, ask whoever set up this site');
+	['missing organization details', FILL_IN_ORG_DETAILS, 'On the Organization page', 'open it'],
+	['a mail test', TEST_THE_SMTP_SETTINGS, 'In Settings, go to Mail', 'open Settings']
+])('the alert action for %s', (_, action, place, open) => {
+	it('names the page, and sends a reader who can’t open it to whoever set up this site', () => {
+		expect(action).toContain(place);
+		expect(action).toContain(`If you can’t ${open}, ask whoever set up this site`);
 	});
 });

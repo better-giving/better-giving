@@ -135,7 +135,7 @@ export const SECTION_DATA = {
 
 /** each page type as a refusal names it. */
 export const PAGE_NAMES: Record<PageType, string> = {
-	donation_page: 'the Donation page',
+	donation_page: 'the Home page',
 	campaign: 'a campaign'
 };
 
@@ -225,7 +225,7 @@ const pageDocument = (type: PageType) =>
 			// array order is the order the page draws them in.
 			videos: z
 				.array(video)
-				.max(VIDEOS_MAX, { error: `the Donation page holds at most ${VIDEOS_MAX} videos` })
+				.max(VIDEOS_MAX, { error: `the Home page holds at most ${VIDEOS_MAX} videos` })
 				.optional()
 		})
 		.check((ctx) => {

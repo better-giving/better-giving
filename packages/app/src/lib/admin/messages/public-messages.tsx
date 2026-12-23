@@ -55,7 +55,7 @@ export type ModeratedMessage = {
 };
 
 /**
- * the day a message's gift arrived: a gift dated by a day is that day as is, as the Gifts list
+ * the day a message's gift arrived: a gift dated by a day is that day as is, as the Donations list
  * writes it, and never moved by the viewer's zone; one received at an instant is in that zone.
  */
 function ReceivedDay({

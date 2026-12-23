@@ -37,7 +37,7 @@ const programme = (
 	<div className="adm-record">
 		<div className="adm-record__head adm-record__head--marked">
 			<span className="adm-record__mark">
-				<Mark name="folder-heart" />
+				<Mark name="list-check" />
 			</span>
 			<span className="adm-record__title">Clean water</span>
 			<StatusWord tone="done">Active</StatusWord>

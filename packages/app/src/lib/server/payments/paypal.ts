@@ -393,7 +393,7 @@ const RECURRING_PRODUCT_TYPE = 'SERVICE';
  * written for the operator reconciling one. not matched on, so it is safe to reword — and it says
  * nothing about the gift, because nothing a donor typed may reach a processor.
  */
-const CANCEL_REASON = 'Stopped from this organisation’s better-giving dashboard.';
+const CANCEL_REASON = 'Stopped from this organization’s better-giving dashboard.';
 
 /** the address a deployment with no `PAYPAL_API_URL` calls. */
 export const PAYPAL_DEFAULT_API_URL = 'https://api-m.paypal.com';

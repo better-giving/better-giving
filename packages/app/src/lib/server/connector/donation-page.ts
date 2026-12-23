@@ -48,7 +48,7 @@ const NOT_OPENED: Refused = {
 	status: 404,
 	code: 'not_found',
 	detail:
-		'The donation page does not exist on this deployment yet. Ask the operator to open Donation page in the dashboard once, which makes it, then try again.'
+		'The donation page does not exist on this deployment yet. Ask the operator to open Home page in the dashboard once, which makes it, then try again.'
 };
 
 const CHANGED: Refused = {

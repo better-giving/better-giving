@@ -316,7 +316,7 @@ describe('the limit on GET /programs/{id}', () => {
 /**
  * a gift made on a program's page, end to end: the operator sets the Donation page to "No program"
  * on its editor, a donor opens the program's page and the card posts the gift the way it does, and
- * the gift is in Gifts under that program.
+ * the gift is in Donations under that program.
  *
  * the gift route builds the real Stripe adapter and passes the real ALTCHA check, so the one call
  * leaving the process — Stripe's Create PaymentIntent — is answered by a scripted `fetch`
@@ -393,7 +393,7 @@ describe('a gift made on a program’s page', () => {
 		return asked;
 	}
 
-	it('lists the gift in Gifts under the program, the Donation page set to “No program” and left so', async () => {
+	it('lists the gift in Donations under the program, the Home page set to “No program” and left so', async () => {
 		const coats = await activeProgram();
 		await activeProgram({ name: 'Food pantry' });
 		await press('donation-page-giving', {

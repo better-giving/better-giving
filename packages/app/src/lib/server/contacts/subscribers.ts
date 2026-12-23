@@ -24,6 +24,8 @@ export type SubscriberRow = {
 	readonly primaryEmail: string | null;
 	/** whether any of their plans still stands. */
 	readonly active: boolean;
+	/** whether the processor gave up charging one of them, so somebody has to ask for a new card. */
+	readonly failed: boolean;
 	readonly billedMonth: number;
 	readonly pendingMonth: number;
 	readonly pendingYear: number;
@@ -133,6 +135,7 @@ function subscriber(
 		displayName,
 		primaryEmail,
 		active: own.some((plan) => plan.active),
+		failed: own.some((plan) => plan.status === 'lapsed'),
 		billedMonth: year.billedMonthMinor,
 		pendingMonth: year.pendingMonthMinor,
 		pendingYear: year.pendingYearMinor

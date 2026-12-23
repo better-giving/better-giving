@@ -46,8 +46,7 @@
    two systems, and they never meet. /admin imports no styling from packages/form/src/** — no
    stylesheet, no `--donate-*` seed, no `::part()` name — and derives no colour from
    anything an integrator can set. what it does import is the form's vocabulary, and it
-   must keep being able to: packages/app/src/routes/_app.admin.recurring._index.tsx and
-   packages/app/src/routes/_app.admin.recurring.$id.tsx read `FREQUENCY_LABELS` from
+   must keep being able to: packages/app/src/routes/_app.admin.recurring.$id.tsx reads `FREQUENCY_LABELS` from
    @better-giving/form/v1 so a gift's cadence is drawn in the contract's own word rather than in a
    second spelling of it. that direction is one-way —
    nothing under packages/form/src/** may import from packages/app/src/lib/admin/**. nothing in /admin is a

@@ -54,7 +54,7 @@ export async function action({ context, params, request }: Route.ActionArgs): Pr
 		return Response.json(
 			{
 				error: 'pledge_not_found',
-				message: 'This gift isn’t saved here, so the organisation couldn’t be told about it.',
+				message: 'This gift isn’t saved here, so the organization couldn’t be told about it.',
 				fix: 'Use `pledge.id` from the quote `POST /api/v1/forms/{formId}/donations` answered, on the form that quote was made on.'
 			} satisfies ApiError,
 			{ status: 404, headers }
@@ -75,7 +75,7 @@ export async function action({ context, params, request }: Route.ActionArgs): Pr
 function notMarked(headers: HeadersInit): Response {
 	return Response.json(
 		{
-			message: 'We couldn’t tell the organisation about this gift. Try again in a moment.',
+			message: 'We couldn’t tell the organization about this gift. Try again in a moment.',
 			fix: `This is a fault in this deployment rather than anything about the request. ${LOGS_SAY_WHY}`
 		},
 		{ status: 500, headers }

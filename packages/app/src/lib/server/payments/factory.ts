@@ -437,7 +437,7 @@ const SETUP_FIXES: Readonly<Record<ProcessorName, string>> = Object.freeze({
 	// variable unset — runs the script that prints both.
 	chariot:
 		'Chariot issues the org’s API key by email. Add ' +
-		`\`${envLine('CHARIOT_API_KEY')}\` to \`.env\`, check \`MAIL_FROM\` is set there and the EIN is saved in Settings, run ` +
+		`\`${envLine('CHARIOT_API_KEY')}\` to \`.env\`, check \`MAIL_FROM\` is set there and the EIN is saved in Organization, run ` +
 		`\`${setupWebhookCommand('chariot')}\`, add the two lines it prints to \`.env\`, then recreate ` +
 		`the app: \`${RECREATE_APP}\`.`,
 	nowpayments:

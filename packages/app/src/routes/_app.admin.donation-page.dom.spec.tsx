@@ -156,8 +156,8 @@ describe('the Home page edit page', () => {
 		expect(presses).not.toContain('Unpublish');
 	});
 
-	// this screen is the one place that opens the live home page in a new tab: the rail's
-	// head opens it in place only once it can show, going to the dashboard until then.
+	// this screen is the one place on the staff surface that opens the live home page: the shell
+	// carries no way to it.
 	//
 	// the page is made live and has no Unpublish or End (`editBanner` in
 	// $lib/server/pages/section-seeds.ts reads those off campaigns only), so public and changed are
@@ -174,7 +174,7 @@ describe('the Home page edit page', () => {
 			one.getAttribute('href'),
 			one.getAttribute('target')
 		]);
-		expect(links).toEqual([['Open donation page', '/', '_blank']]);
+		expect(links).toEqual([['Open Home page', '/', '_blank']]);
 	});
 
 	it('is titled Home page, heading and tab alike', async () => {
@@ -184,7 +184,9 @@ describe('the Home page edit page', () => {
 		const matches = [
 			{ id: 'routes/_app', loaderData: { orgName: 'Riverbank Trust' } }
 		] as unknown as Parameters<typeof meta>[0]['matches'];
-		expect(meta({ matches } as Parameters<typeof meta>[0])).toEqual([{ title: 'Home page' }]);
+		expect(meta({ matches } as Parameters<typeof meta>[0])).toEqual([
+			{ title: 'Home page - Riverbank Trust' }
+		]);
 	});
 
 	it('offers Reset to default only while the page holds edits', async () => {

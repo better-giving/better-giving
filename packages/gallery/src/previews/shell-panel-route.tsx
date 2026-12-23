@@ -31,7 +31,7 @@ export default function ShellPanelRoutePreview() {
 				bar={
 					<>
 						<span>someone@example.org</span>
-						<Button variant="soft" size="sm" mark="log-out" aria-label="Sign out" />
+						<Button variant="soft" size="sm" mark="log-out" aria-label="Log out" />
 					</>
 				}
 				foot={

@@ -330,6 +330,16 @@ describe('the year of a plan', () => {
 		expect(january.pendingYearMinor).toBe(11 * 2_500);
 	});
 
+	it('tells a plan whose payment failed from one that was stopped', async () => {
+		const failed = await plan({ status: 'lapsed' });
+		await plan({ status: 'cancelled' });
+
+		const { plans } = await page();
+
+		expect(plans.filter((each) => each.failed).map((each) => each.id)).toEqual([failed]);
+		expect(plans.some((each) => each.active)).toBe(false);
+	});
+
 	it('states what plans stopped this month would have charged in it, and nothing of older ones', async () => {
 		await plan({ status: 'cancelled' });
 		await plan({ status: 'lapsed', amountMinor: 1_000 });

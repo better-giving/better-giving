@@ -4,22 +4,22 @@ import { notFound } from '$lib/server/db/load-failure';
 import { staff } from '../context';
 import type { Route } from './+types/_app.admin.settings';
 
-// Settings is no page of its own: its sections are ./_app.admin.settings_.organisation.tsx and
-// ./_app.admin.settings_.mail.tsx, and the rail's Settings row is their parent
-// ($lib/admin/destinations.ts). an address that names Settings alone lands on the first.
+// Settings is no page of its own: the rail's row for it leads here ($lib/admin/destinations.ts), and
+// an address that names Settings alone lands on the first screen under it
+// ($lib/admin/settings/settings-screen.tsx).
 //
-// a member is answered not-found here as on every section, rather than sent on to one, so the
-// redirect says nothing a member's session may not know.
+// a member is answered not-found here as there, rather than sent on, so the redirect says nothing a
+// member's session may not know.
 
-const FIRST_SECTION = href('/admin/settings/organisation');
+const FIRST_TAB = href('/admin/settings/mail');
 
 function refuseMember(context: Route.LoaderArgs['context']) {
 	if (context.get(staff).id !== STAFF_USER_ID) {
-		notFound('No page at /admin/settings for a member’s session. Settings are the deployer’s.');
+		notFound('Only whoever set up this site can open Settings.');
 	}
 }
 
 export function loader({ context }: Route.LoaderArgs) {
 	refuseMember(context);
-	throw redirect(FIRST_SECTION);
+	throw redirect(FIRST_TAB);
 }

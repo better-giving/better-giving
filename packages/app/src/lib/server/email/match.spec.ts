@@ -123,7 +123,7 @@ describe('renderMatchPack', () => {
 
 		if (result.ok || result.reason !== 'filer_incomplete') throw new Error('a pack was written');
 		expect(result.missing).toEqual(missing);
-		expect(result.detail).toContain('Settings');
+		expect(result.detail).toContain('on the Organization page');
 		expect(result.detail).not.toMatch(/legal_name|tax_id/);
 	});
 

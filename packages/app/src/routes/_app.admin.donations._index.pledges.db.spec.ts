@@ -14,7 +14,7 @@ import { finishSetup } from '../webhook-routes.testing';
 import * as layout from './_app';
 import * as donations from './_app.admin.donations._index';
 
-// the Gifts screen's stock and IRA (QCD) pledges, against a real database: the "Waiting to arrive"
+// the Donations screen's stock and IRA (QCD) pledges, against a real database: the "Waiting to arrive"
 // read, and Mark received, which writes the gift, its payment and its entry in one `batch()` and
 // sends the donor's receipt after the commit, through the deferred-work tracker.
 //
