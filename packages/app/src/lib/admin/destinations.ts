@@ -1,11 +1,11 @@
 /**
  * every destination the staff surface has, in the order an operator works: the state of giving in
  * one look, then the home page and the campaigns, those supporters start among them,
- * and the forms that take the money, the donors it came from, the gifts themselves, the ones that
- * repeat, who may sign in, the organisation's settings and its payments, the systems outside that
- * read it, and the books all of it lands in. the dashboard is first because it is the surface's
- * own address and what an operator opens on, and each record after it is a step further from the
- * page or form that produced it.
+ * and the forms that take the money, the donors it came from, the assets that bring more of them,
+ * the gifts themselves, the ones that repeat, who may sign in, the organisation's settings and its
+ * payments, the systems outside that read it, and the books all of it lands in. the dashboard is
+ * first because it is the surface's own address and what an operator opens on, and each record
+ * after it is a step further from the page or form that produced it.
  *
  * the dashboard states figures, Settings and Payments each describe the one deployment, and every
  * other one is a collection. Settings holds what the organisation holds one of — its profile with
@@ -81,6 +81,8 @@ export const DESTINATION_GROUPS = [
 			// here and then pinned or offered there, and neither screen means anything without the other.
 			{ href: '/admin/programs', label: 'Programs', mark: 'folder-heart' },
 			{ href: '/admin/donors', label: 'Donors', mark: 'users' },
+			// what the organisation prints and shares (../../routes/_app.admin.assets.tsx).
+			{ href: '/admin/assets', label: 'Assets', mark: 'box' },
 			{ href: '/admin/donations', label: 'Gifts', mark: 'hand-heart' },
 			{ href: '/admin/recurring', label: 'Recurring gifts', mark: 'repeat' }
 		]

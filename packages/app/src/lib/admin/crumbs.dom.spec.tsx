@@ -4,6 +4,7 @@ import { renderToString } from 'react-dom/server';
 import { createRoutesStub } from 'react-router';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import * as dashboardModule from '../../routes/_app.admin._index';
+import * as assetsModule from '../../routes/_app.admin.assets';
 import * as booksModule from '../../routes/_app.admin.books';
 import { handle as campaignHandle } from '../../routes/_app.admin.campaigns.$pageId';
 import * as campaignsModule from '../../routes/_app.admin.campaigns._index';
@@ -308,6 +309,7 @@ const PAGES = [
 	['/admin/forms', formsModule],
 	['/admin/programs', programsModule],
 	['/admin/donors', donorsModule],
+	['/admin/assets', assetsModule],
 	['/admin/donations', giftsModule],
 	['/admin/recurring', recurringModule],
 	['/admin/members', membersModule],

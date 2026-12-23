@@ -1,0 +1,48 @@
+/* the Assets screen (../../../routes/_app.admin.assets.tsx): the QR code (./qr-code.tsx).
+   read into the `layout` layer by ../../../app.css. */
+@layer layout {
+	.adm-assets > .adm-card {
+		align-content: start;
+		max-inline-size: 24rem; /* raw-length-ok: keeps the address and the button under the code. */
+	}
+
+	.adm-assets .adm-btn {
+		min-block-size: var(--admin-touch-min);
+	}
+
+	@media (min-width: 44rem) {
+		.adm-assets .adm-btn {
+			min-block-size: 0;
+		}
+	}
+
+	.adm-qr__code {
+		display: grid;
+		gap: var(--admin-space-2);
+	}
+
+	.adm-qr__plate {
+		display: grid;
+		place-items: center;
+		justify-self: start;
+		inline-size: 16rem; /* raw-length-ok: half the downloaded code, a size a phone scans. */
+		background: white; /* raw-colour-ok: the code prints on white, in either theme. */
+	}
+
+	.adm-qr__plate > * {
+		grid-area: 1 / 1;
+	}
+
+	.adm-qr__plate > svg {
+		inline-size: 100%;
+	}
+
+	.adm-qr__logo {
+		box-sizing: content-box;
+		inline-size: 3rem; /* raw-length-ok: half the downloaded logo, as the code is. */
+		block-size: 3rem; /* raw-length-ok: as above. */
+		padding: var(--admin-space-2);
+		object-fit: contain;
+		background: white; /* raw-colour-ok: the logo's own ground, as the download draws it. */
+	}
+}
