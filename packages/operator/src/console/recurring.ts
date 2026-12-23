@@ -21,7 +21,7 @@ import type { PaymentProcessor } from './payments.js';
 //
 // **one press over every one of them, and never one control per processor.** a donor is offered a
 // gift that repeats only where every processor a form is paid on can collect one, so an account set
-// up on its own can move nothing a donor can see — and a control offering that choice would be offering a
+// up on its own may move nothing a donor can see — and a control offering that choice would be offering a
 // state that helps nobody. what the press answers with is one report per account it acted on and
 // one word over the whole, which is the worst of them.
 //

@@ -21,9 +21,10 @@ import { offeredCadences } from './offered-cadences';
 // what a stale entry costs is bounded by the TTL. an operator who has just set up repeating gifts
 // waits it out before Monthly appears on their forms. one who has just saved a second processor's
 // last variable, where that takes no restart, can have Monthly offered on a processor whose account
-// is not set up for it: the processor refuses, and the donor is answered `frequency_unsupported`
-// and not charged. nothing else about collecting a gift waits on this — `createRecurringGift` on
-// the port charges against whatever the account holds at the moment it is called — and
+// is not set up for it. PayPal refuses that gift, and Stripe refuses one whose product is archived:
+// the donor sees an error and is not charged. Stripe's adapter creates a product that is missing, so
+// that gift is charged. nothing about collecting a gift waits on this — `createRecurringGift` on the
+// port charges against whatever the account holds at the moment it is called — and
 // `parseQuoteRequest` in ../donations/quote-input.ts accepts every cadence in `FREQUENCIES` rather
 // than the served list, so a cadence a stale page still offers is charged wherever the account can.
 //
@@ -35,7 +36,7 @@ import { offeredCadences } from './offered-cadences';
  *
  * five minutes: long enough that a form boot almost never waits on the processor, short enough that
  * an operator who has just pressed Set up recurring gifts sits through it once rather than
- * wondering whether the button worked. the one thing it delays is Monthly and Yearly appearing.
+ * wondering whether the button worked.
  */
 const TTL_SECONDS = 300;
 
