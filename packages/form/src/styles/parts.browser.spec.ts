@@ -2286,6 +2286,7 @@ describe('the shape drawn before the org’s own is known', () => {
 			'step-head',
 			'group',
 			'group',
+			'skeleton-block skeleton-fee',
 			'skeleton-block skeleton-row',
 			'skeleton-block skeleton-row',
 			'skeleton-block skeleton-action'

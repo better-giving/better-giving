@@ -240,7 +240,7 @@ describe('the published manifest', () => {
 		const action = element?.cssParts?.find((cssPart) => cssPart.name === 'action');
 
 		expect(summary?.description).toContain('On the IRA (QCD) review step');
-		expect(summary?.description).toContain('no fee switch and no total');
+		expect(summary?.description).toContain('no processing fee line and no total');
 		expect(action?.description).toContain('on the IRA (QCD) review step');
 		expect(action?.description).toContain('labelled `Continue`');
 	});

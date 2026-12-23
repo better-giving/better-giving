@@ -2082,6 +2082,14 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
+ * the fee switch's row, at the target the real one carries. a class of its own rather than a third
+ * `.skeleton-row`, which ./layout.css would pull the next row up against.
+ */
+.skeleton-fee {
+	block-size: var(--_row-min);
+}
+
+/*
  * the two optional asks the step ends on, one row each at the target the real row carries
  * (`.check-row` in ./layout.css). where the pair sits is the real pair's rule, which ./layout.css
  * states once for both (`.disclosure + .disclosure`).

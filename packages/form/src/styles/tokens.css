@@ -602,7 +602,7 @@
 	 * root can shrink it.
 	 *
 	 * none of these is a target. the target is the label the switch sits inside, which carries
-	 * `--_row-min` like every other interactive row (`.fee-decision` in ./parts.css) — so the track
+	 * `--_row-min` like every other interactive row (`.check-row` in ./layout.css) — so the track
 	 * is never given a hit box of its own, and a switch put in a row that does not carry that floor
 	 * is a target under it.
 	 *

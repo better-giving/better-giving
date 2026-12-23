@@ -59,6 +59,7 @@ import {
 	type NumberedStep
 } from './checkout.machine';
 import {
+	asksFee,
 	custodianIsMissing,
 	methodIsChargeable,
 	missingPayerFields,
@@ -1188,7 +1189,7 @@ function giftView(context: CheckoutSnapshot['context']): GiftView {
 		trigger: methodTrigger(rows),
 		cadenceNames,
 		amountMinor: draft.amountMinor ?? null,
-		asksFee: method !== 'stock' && method !== 'ira_qcd'
+		asksFee: asksFee(method)
 	};
 }
 
@@ -1518,9 +1519,9 @@ export function connect<
 				send({ type: 'SET_CONSENT', consented: !(payerDraft.consentedToContact ?? false) })
 		}),
 
-		// the pressed state comes from ./value.ts rather than a `?? true` here: the control and the
-		// figure it changes read one decision, and a bare default at either site is a control whose
-		// state can disagree with the money beside it.
+		// the pressed state comes from ./value.ts rather than a `?? false` here: the control and the
+		// receipt's fee line read one decision, and a bare default at either site is a control whose
+		// state can disagree with the money the donor is shown.
 		feeToggle: button({
 			pressed: payerCoversFee(payerDraft),
 			onClick: () => send({ type: 'TOGGLE_FEE_COVERAGE' })

@@ -13,7 +13,7 @@ import partSheet from '../styles/parts.css?raw';
 import seamSheet from '../styles/seams.css?raw';
 import tokenSheet from '../styles/tokens.css?raw';
 import { type FormConfig, PAYMENT_METHODS, type PaymentMethod } from '../v1';
-import { ONE_TIME_RAILS } from '../value';
+import { asksFee, ONE_TIME_RAILS } from '../value';
 import { FACE_SIZE, type FaceWeight, isFaceWeight, TRIGGER_LABEL_WIDTH, textWidth } from './face';
 
 /**
@@ -89,7 +89,7 @@ import { FACE_SIZE, type FaceWeight, isFaceWeight, TRIGGER_LABEL_WIDTH, textWidt
  * a host who fills `<slot name="loading">` gets their own placeholder inside this box, and a host
  * who fills nothing — which is nearly all of them — gets an empty one of the same size.
  */
-export const RESERVED_MIN_HEIGHT = '524px';
+export const RESERVED_MIN_HEIGHT = '588px';
 
 /**
  * the public custom property a page that knows its form's first step sets on the element, or on
@@ -144,8 +144,8 @@ export type PageChoices = {
  * (../styles/lengths.ts), so a step moved there moves this; the words, the page's captions and the
  * trigger's, are measured in red hat text, the face the deployment's donor pages set the card in
  * (./face.ts). the step's own order is `amountStep` in ../views.ts: the head, the cadences where
- * there is more than one, the amount with its tiles' captions, the program where the form draws one,
- * the note and the dedication (its body too where the page opens it), and the button with the
+ * there is more than one, the amount with its tiles' captions, the fee switch where the method the
+ * step rests on has a fee, the program where the form draws one, the note and the dedication (its body too where the page opens it), and the button with the
  * other-methods trigger under it, wrapped onto a second line, its marks after the last word, where
  * the card is too narrow for the words and the marks on one. one thing it takes as given: no wallet,
  * whose rows only a device that supports one draws.
@@ -169,6 +169,7 @@ export function firstStepHeight(
 			? [cadenceHeight(sheet, config.frequencies.length, card.content)]
 			: []),
 		amountHeight(sheet, config, card.content),
+		...(asksFee(restingMethod(config)) ? [sheet.check] : []),
 		...(choosesProgram(config, choices) ? [sheet.program] : []),
 		sheet.check,
 		sheet.check + (choices.openTribute ? tributeBodyHeight(sheet, card.box) : 0),
@@ -485,10 +486,17 @@ function choosesProgram(config: FormConfig, choices: PageChoices): boolean {
 	return config.program?.mode === 'choice' && !choices.programOnPage;
 }
 
+/** the rail the step rests on as the card opens (`pickedMethod` in ../checkout.machine.ts). */
+function restingMethod(config: FormConfig): PaymentMethod | undefined {
+	return config.paymentMethods.includes('card')
+		? 'card'
+		: PAYMENT_METHODS.find((method) => config.paymentMethods.includes(method));
+}
+
 /**
  * the trigger to the other ways to pay as the card opens, or `null` where it draws none: the rows
  * the drawer lists, as `drawerRails` in ../connect.ts offers its rails, wallets aside, with the rail
- * the step rests on picked (`pickedMethod` in ../checkout.machine.ts).
+ * the step rests on picked.
  */
 function triggerOf(config: FormConfig): MethodTrigger | null {
 	const oneTime = config.frequencies.includes('one_time');
@@ -498,13 +506,10 @@ function triggerOf(config: FormConfig): MethodTrigger | null {
 		if (ONE_TIME_RAILS.includes(method)) return oneTime;
 		return true;
 	});
-	const resting = config.paymentMethods.includes('card')
-		? 'card'
-		: PAYMENT_METHODS.find((method) => config.paymentMethods.includes(method));
 	return methodTrigger(
 		methodRows(config, {
 			offered: listed,
-			picked: resting,
+			picked: restingMethod(config),
 			currency: giftCurrency(config).code,
 			amountMinor: undefined,
 			coversFee: false

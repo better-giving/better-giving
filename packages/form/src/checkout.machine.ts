@@ -2068,9 +2068,10 @@ export const checkoutMachine = setup({
 		/**
 		 * recomputes the stated fee from whatever is decided now.
 		 *
-		 * run after every assign that could move it — the rail, the coverage decision, the
-		 * amount — rather than derived at render time, because the fee line and the submit
-		 * button both state it and two derivations drift by a minor unit.
+		 * run on the way into each step past the first, where the amount and the coverage decision
+		 * are settled, and after every assign past it that could move the fee — rather than derived
+		 * at render time, because the fee line and the submit button both state it and two
+		 * derivations drift by a minor unit.
 		 */
 		refreshEstimate: assign({ estimate: ({ context }) => currentEstimate(context) }),
 

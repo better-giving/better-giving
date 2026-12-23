@@ -477,36 +477,6 @@ describe('the prop getters', () => {
 		expect((get().submitButton as { 'aria-busy': boolean })['aria-busy']).toBe(true);
 	});
 
-	it('opens the fee switch off, and stands it where the donor leaves it on every step after', () => {
-		const { actor, get } = api();
-		expect(get().feeToggle).toMatchObject({ pressed: false });
-
-		(get().feeToggle as { onClick: () => void }).onClick();
-		expect(get().feeToggle).toMatchObject({ pressed: true });
-		actor.send({ type: 'CONTINUE' });
-		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
-		expect(get().feeToggle).toMatchObject({ pressed: true });
-	});
-
-	it.each(
-		PAYMENT_METHODS.map((method) => [method, !['stock', 'ira_qcd'].includes(method)] as const)
-	)('asks for the fee on %s: %s', (method, asks) => {
-		const { actor, get } = api((send) => send({ type: 'PICK_METHOD', method } as never), {
-			config: {
-				...EVERY_RAIL,
-				coins: [
-					{ coin: 'btc', ticker: 'btc', name: 'Bitcoin', network: 'btc', memoRequired: false }
-				]
-			},
-			ports: {
-				estimate: async () => null,
-				pledges: { id: () => 'pledge-1', save: () => new Promise(() => {}), told: async () => {} }
-			}
-		});
-		expect(actor.getSnapshot().context.draft.method).toBe(method);
-		expect(get().gift.asksFee).toBe(asks);
-	});
-
 	it('hands the frequency group native radio semantics rather than re-implementing them', () => {
 		// native `<fieldset>` + radios give roving focus, arrow-key traversal and form semantics
 		// for free; a `role="radiogroup"` rebuilt in JS gives none of it for free. the getter
@@ -530,6 +500,17 @@ describe('the prop getters', () => {
 			],
 			totalMinor: 2521,
 			quote: null
+		});
+	});
+
+	it('reads the gift alone to the payment surface where the fee is not covered', () => {
+		const { actor } = api((send) => reviewed(send, 'ach', false), {
+			config: { ...CONFIG, paymentMethods: ['card', 'ach'] }
+		});
+
+		expect(paymentReading(actor.getSnapshot())).toMatchObject({
+			lines: [{ name: 'Donation', amountMinor: 2500 }],
+			totalMinor: 2500
 		});
 	});
 

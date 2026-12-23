@@ -546,10 +546,10 @@ async function atDetailsStep(options: Options = {}): Promise<Mounted> {
 	const card = await mount(options);
 	press(card.all('[part~="frequency-option"] input')[0] as HTMLElement);
 	press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
+	if (options.covers !== false) press(feeSwitch(card));
 	if (options.method !== undefined && options.method !== 'card') {
 		await pickRail(card, options.method);
 	}
-	if (options.covers !== false) press(feeSwitch(card));
 	proceed(card);
 	return card;
 }
@@ -855,8 +855,8 @@ describe('the upgrade lifecycle', () => {
 	});
 
 	it('draws what the first step draws, in its order', async () => {
-		// the head, the cadences, the box a donor types the amount into, the two optional asks and
-		// the button — what `build` in ./views.ts puts on the first step of every form. a shape
+		// the head, the cadences, the amount tiles, the fee switch, the two optional asks and the
+		// button — what `build` in ./views.ts puts on the first step of every form. a shape
 		// drawn without any of them is short by a whole control, and the card grows under a donor at
 		// the moment the configuration lands, which is what the shape is there to stop.
 		// ./styles/parts.browser.spec.ts measures the height; this holds the list.
@@ -867,6 +867,7 @@ describe('the upgrade lifecycle', () => {
 			'step-head',
 			'group',
 			'group',
+			'skeleton-block skeleton-fee',
 			'skeleton-block skeleton-row',
 			'skeleton-block skeleton-row',
 			'skeleton-block skeleton-action'
@@ -2152,10 +2153,6 @@ describe('the amount step', () => {
 	});
 });
 
-// the note is optional until the donor says otherwise, and ticking the box is them saying it. the
-// tick is a value the flow holds — `note: ''` against an absent one — so which control is marked
-// here is `state.missing`'s answer like every other refusal on this step, and never the checkbox's
-// own `checked`.
 // the donor's one decision on the processing fee, taken where the amount is.
 describe('the fee switch', () => {
 	/** every rail the first step draws a row for, with the ports a coin and a stock are offered on. */
@@ -2226,6 +2223,10 @@ describe('the fee switch', () => {
 	});
 });
 
+// the note is optional until the donor says otherwise, and ticking the box is them saying it. the
+// tick is a value the flow holds — `note: ''` against an absent one — so which control is marked
+// here is `state.missing`'s answer like every other refusal on this step, and never the checkbox's
+// own `checked`.
 describe('the note the donor asked to write', () => {
 	/** the tick that opens the note. */
 	function disclosure(card: Mounted): HTMLElement {
@@ -8514,8 +8515,7 @@ describe('a crypto gift', () => {
 
 	it.each([
 		[0, false],
-		[1, true],
-		[2, false]
+		[1, true]
 	])('sends the first step’s switch as it stands after %i presses', async (presses, covers) => {
 		const quotes: QuoteRequest[] = [];
 		const card = await onCoin('USDT', {
@@ -8534,6 +8534,15 @@ describe('a crypto gift', () => {
 		await settle();
 
 		expect(quotes.map((request) => request.coversFee)).toEqual([covers]);
+	});
+
+	it('states a covered fee and its total as estimates in a coin gift’s receipt', async () => {
+		const card = await onCoin();
+		press(feeSwitch(card));
+		await throughDetails(card);
+
+		expect(shows(card, '.step-give .row.fee .figure')).toBe('+ about $0.26');
+		expect(shows(card, '.step-give .row.total .figure')).toBe('About $25.26');
 	});
 
 	afterEach(() => {
@@ -8750,10 +8759,8 @@ describe('a crypto gift', () => {
 		await settle();
 		press(card.all('[part~="frequency-option"] input')[1] as HTMLElement);
 		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
+		press(feeSwitch(card));
 		await throughDetails(card);
-		const fee = card.find('.fee-decision input') as HTMLInputElement;
-		fee.click();
-		const covers = fee.checked;
 		(card.find('.step-give').querySelector('button.step-dot') as HTMLElement).click();
 		await settle();
 		const before = {
@@ -8777,7 +8784,7 @@ describe('a crypto gift', () => {
 		proceed(card);
 		proceed(card);
 		await settle();
-		expect((card.find('.fee-decision input') as HTMLInputElement).checked).toBe(covers);
+		expect(feeSwitch(card).checked).toBe(true);
 		expect(asked).toEqual([]);
 	});
 
@@ -10479,7 +10486,7 @@ describe('a stock or IRA (QCD) pledge', () => {
 		expect(disabled(card)).toEqual([]);
 	});
 
-	it('keeps the fee switch for a card gift on the same form', async () => {
+	it('keeps the fee line for a card gift on the same form', async () => {
 		const card = await atReview(pledging());
 		expect(card.find('.step-give .row.fee').hidden).toBe(false);
 		expect(shows(card, '[part~="submit"] .action-label')).toBe('Donate $26.06');

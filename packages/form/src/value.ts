@@ -147,6 +147,15 @@ export const ONE_TIME_RAILS: readonly PaymentMethod[] = [
 	'ira_qcd'
 ];
 
+/**
+ * whether a gift by `method` has a processing fee to ask about: every one but a stock and an IRA gift,
+ * neither of which is charged through the form. one answer for the switch ./connect.ts offers and the
+ * room ./embed/reservation.ts holds for it.
+ */
+export function asksFee(method: PaymentMethod | undefined): boolean {
+	return method !== 'stock' && method !== 'ira_qcd';
+}
+
 /** whether the draft stands on a gift that is one-time whatever the cadence control holds. */
 export function givesOnce(draft: Pick<AmountDraft, 'unit' | 'method'>): boolean {
 	return (

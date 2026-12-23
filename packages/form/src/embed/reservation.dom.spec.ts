@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FormConfig } from '../v1';
+import type { FormConfig, PaymentMethod } from '../v1';
 import { firstStepHeight, RESERVED_MIN_HEIGHT } from './reservation';
 
 const RULE = { percent: 0.029, fixedMinor: 30 };
@@ -69,6 +69,22 @@ describe('the first step’s height, reckoned from the sheets', () => {
 		expect(firstStepHeight(presets(6), ALONE, 480) - firstStepHeight(presets(5), ALONE, 480)).toBe(
 			48
 		);
+	});
+
+	// a 44px row and the step's 20px gap above it.
+	it('holds the fee switch’s row only where the method the form opens on has a fee', () => {
+		const alone = (method: PaymentMethod): FormConfig => ({
+			...NEW_FORM,
+			paymentMethods: [method]
+		});
+
+		expect(firstStepHeight(alone('daf'), ALONE, 480)).toBe(
+			firstStepHeight(alone('card'), ALONE, 480)
+		);
+		for (const method of ['stock', 'ira_qcd'] as const)
+			expect(
+				firstStepHeight(alone('card'), ALONE, 480) - firstStepHeight(alone(method), ALONE, 480)
+			).toBe(64);
 	});
 
 	it('draws the program row inside the form only where the page does not hold it', () => {

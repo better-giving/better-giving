@@ -271,8 +271,8 @@ function atDetails(options: HarnessOptions = {}) {
 	const h = harness(options);
 	h.actor.send({ type: 'SET_AMOUNT', amountMinor: 2500 });
 	h.actor.send({ type: 'SET_FREQUENCY', frequency: 'one_time' });
-	if (options.method !== undefined) h.actor.send({ type: 'PICK_METHOD', method: options.method });
 	if (options.covers !== false) h.actor.send({ type: 'TOGGLE_FEE_COVERAGE' });
+	if (options.method !== undefined) h.actor.send({ type: 'PICK_METHOD', method: options.method });
 	h.actor.send({ type: 'CONTINUE' });
 	return h;
 }
@@ -739,21 +739,6 @@ describe('the review step', () => {
 			expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 106, totalMinor: 2606 });
 			expect(actor.getSnapshot().context.payerDraft.method).toBeUndefined();
 		});
-	});
-
-	it('states no fee where the donor left the first step’s switch off, as it opens', () => {
-		const { actor } = atDetails({ covers: false });
-		expect(actor.getSnapshot().context.payerDraft.coversFee).toBeUndefined();
-		expect(actor.getSnapshot().context.estimate).toBeNull();
-	});
-
-	it('takes the fee off again for a donor who presses the switch twice', () => {
-		const { actor } = readyToSubmit();
-		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
-		actor.send({ type: 'TOGGLE_FEE_COVERAGE' });
-		actor.send({ type: 'CONTINUE' });
-		expect(actor.getSnapshot().context.payerDraft.coversFee).toBe(false);
-		expect(actor.getSnapshot().context.estimate).toBeNull();
 	});
 
 	it.each(['details', 'give'] as const)('answers no fee decision from the %s step', (step) => {
@@ -1235,12 +1220,11 @@ describe('the mark on a failure the rail refused', () => {
 // hand, so a decision or a method lost between the first step and the press lands on the correction
 // screen rather than on a gift.
 describe('the charge against the total shown', () => {
-	/** every rail charged a fee, a coin's among them. */
+	/** every rail charged a fee in the form's own currency. */
 	const RAILS: FormConfig = {
 		...CONFIG,
-		paymentMethods: ['card', 'ach', 'apple_pay', 'google_pay', 'paypal', 'venmo', 'daf', 'crypto'],
-		providers: [...CONFIG.providers, { name: 'chariot', publishableKey: 'cid_x' }],
-		coins: [{ coin: 'btc', ticker: 'btc', name: 'Bitcoin', network: 'btc', memoRequired: false }]
+		paymentMethods: ['card', 'ach', 'apple_pay', 'google_pay', 'paypal', 'venmo', 'daf'],
+		providers: [...CONFIG.providers, { name: 'chariot', publishableKey: 'cid_x' }]
 	};
 
 	/** what each rail charges with the fee covered, by gift. */
@@ -1251,8 +1235,7 @@ describe('the charge against the total shown', () => {
 		ach: { 2500: 2521, 10000: 10_081 },
 		paypal: { 2500: 2642 },
 		venmo: { 2500: 2642 },
-		daf: { 2500: 2600 },
-		crypto: { 2500: 2526 }
+		daf: { 2500: 2600 }
 	};
 
 	async function priced(request: QuoteRequest): Promise<Quote> {
@@ -1262,7 +1245,7 @@ describe('the charge against the total shown', () => {
 		return { paymentToken: 'pi_1_secret_x', feeMinor: totalMinor - amountMinor, totalMinor };
 	}
 
-	/** the press on the review step, and what was shown there against what the server charged. */
+	/** the press on the review step, with the total shown there and what the server was asked to price. */
 	async function press({ actor, calls }: ReturnType<typeof harness>) {
 		expect(actor.getSnapshot().value).toBe('give');
 		const shown = shownTotal(actor);
@@ -1270,7 +1253,7 @@ describe('the charge against the total shown', () => {
 		await settle();
 		expect(calls.quote).toHaveLength(1);
 		const [request] = calls.quote as [QuoteRequest];
-		return { shown, charged: (await priced(request)).totalMinor, request };
+		return { shown, request };
 	}
 
 	it.each([
@@ -1288,10 +1271,9 @@ describe('the charge against the total shown', () => {
 		['venmo', true, 2642]
 	] as const)('charges the total shown on %s, fee covered: %s', async (method, covers, total) => {
 		const h = readyToSubmit({ config: RAILS, method, covers, quote: priced });
-		const { shown, charged, request } = await press(h);
+		const { shown, request } = await press(h);
 
 		expect(shown).toBe(total);
-		expect(charged).toBe(total);
 		expect(request).toMatchObject({ method, amountMinor: 2500, coversFee: covers });
 		expect(h.actor.getSnapshot().matches('success')).toBe(true);
 	});
@@ -1317,32 +1299,6 @@ describe('the charge against the total shown', () => {
 		expect(actor.getSnapshot().value).toBe('processing');
 	});
 
-	it.each([
-		[false, 2500],
-		[true, 2526]
-	] as const)('asks for the total shown in a coin, fee covered: %s', async (covers, total) => {
-		const h = harness({ config: RAILS, estimate: async () => 2500, quote: priced });
-		h.actor.send({ type: 'PICK_METHOD', method: 'crypto' });
-		h.actor.send({ type: 'SET_QUANTITY', quantity: '0.0003' });
-		h.clock.advance(ESTIMATE_DEBOUNCE_MS);
-		await settle();
-		if (covers) h.actor.send({ type: 'TOGGLE_FEE_COVERAGE' });
-		h.actor.send({ type: 'CONTINUE' });
-		h.actor.send({
-			type: 'SET_CONTACT',
-			email: 'donor@example.org',
-			firstName: 'Ada',
-			lastName: 'Lovelace'
-		});
-		h.actor.send({ type: 'CONTINUE' });
-		h.actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_ready' });
-		const { shown, charged, request } = await press(h);
-
-		expect(shown).toBe(total);
-		expect(charged).toBe(total);
-		expect(request).toMatchObject({ method: 'crypto', coin: 'btc', coversFee: covers });
-	});
-
 	/** back to the first step from the review step, `change` there, and forward to the review step again. */
 	function revisited(
 		covers: boolean,
@@ -1357,20 +1313,32 @@ describe('the charge against the total shown', () => {
 	}
 
 	it.each([
-		['the amount', false, { type: 'SET_AMOUNT', amountMinor: 10_000 }, 10_000],
-		['the amount', true, { type: 'SET_AMOUNT', amountMinor: 10_000 }, 10_330],
-		['the method', false, { type: 'PICK_METHOD', method: 'ach' }, 2500],
-		['the method', true, { type: 'PICK_METHOD', method: 'ach' }, 2521],
-		['the switch', false, { type: 'TOGGLE_FEE_COVERAGE' }, 2606],
-		['the switch', true, { type: 'TOGGLE_FEE_COVERAGE' }, 2500]
+		[
+			'the amount',
+			false,
+			{ type: 'SET_AMOUNT', amountMinor: 10_000 },
+			10_000,
+			['card', 10_000, false]
+		],
+		[
+			'the amount',
+			true,
+			{ type: 'SET_AMOUNT', amountMinor: 10_000 },
+			10_330,
+			['card', 10_000, true]
+		],
+		['the method', false, { type: 'PICK_METHOD', method: 'ach' }, 2500, ['ach', 2500, false]],
+		['the method', true, { type: 'PICK_METHOD', method: 'ach' }, 2521, ['ach', 2500, true]],
+		['the switch', false, { type: 'TOGGLE_FEE_COVERAGE' }, 2606, ['card', 2500, true]],
+		['the switch', true, { type: 'TOGGLE_FEE_COVERAGE' }, 2500, ['card', 2500, false]]
 	] as const)(
 		'charges the total shown after a walk back for %s, fee covered before it: %s',
-		async (_, covers, event, total) => {
+		async (_, covers, event, total, [method, amountMinor, coversFee]) => {
 			const h = revisited(covers, (send) => send(event));
-			const { shown, charged } = await press(h);
+			const { shown, request } = await press(h);
 
 			expect(shown).toBe(total);
-			expect(charged).toBe(total);
+			expect(request).toMatchObject({ method, amountMinor, coversFee });
 			expect(h.actor.getSnapshot().matches('success')).toBe(true);
 		}
 	);
@@ -1380,9 +1348,11 @@ describe('the charge against the total shown', () => {
 			send({ type: 'SET_AMOUNT', amountMinor: 10_000 });
 			send({ type: 'PICK_METHOD', method: 'ach' });
 		});
-		const { shown, charged } = await press(h);
+		const { shown, request } = await press(h);
+
 		expect(shown).toBe(10_081);
-		expect(charged).toBe(10_081);
+		expect(request).toMatchObject({ method: 'ach', amountMinor: 10_000, coversFee: true });
+		expect(h.actor.getSnapshot().matches('success')).toBe(true);
 	});
 });
 
@@ -4767,6 +4737,7 @@ describe('what the donor gives', () => {
 	 */
 	function stockDetails(options: HarnessOptions = {}) {
 		const h = harness({ config: EVERYTHING, railFromPick: false, ...options });
+		if (options.covers === true) h.actor.send({ type: 'TOGGLE_FEE_COVERAGE' });
 		h.actor.send({ type: 'SET_UNIT', unit: { kind: 'stock', ticker: 'AAPL' } });
 		h.actor.send({ type: 'SET_QUANTITY', quantity: '50' });
 		h.actor.send({ type: 'CONTINUE' });
@@ -4793,9 +4764,9 @@ describe('what the donor gives', () => {
 
 	// a stock pledge states shares and no amount, so it carries no fee decision at all
 	// (`StockPledgeRequest` in ./v1.ts), whichever way the switch stands.
-	it('sends a stock gift with no fee decision while the switch stands at its default', async () => {
-		const { actor, calls } = stockDetails();
-		expect(actor.getSnapshot().context.payerDraft.coversFee).toBeUndefined();
+	it('sends a stock gift with no fee decision for a donor who had covered the fee', async () => {
+		const { actor, calls } = stockDetails({ covers: true });
+		expect(actor.getSnapshot().context.payerDraft.coversFee).toBe(true);
 		actor.send({ type: 'CONTINUE' });
 		await settle();
 

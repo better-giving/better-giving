@@ -2,8 +2,8 @@
 // from the truth, and reconciled against each other the moment the intent is minted.
 //
 // why an estimate exists at all: the donor has to be told what they will pay before pressing
-// the button that pays it, so the fee is a stated amount on the screen rather than an abstract
-// "cover processing fees" toggle with no number on it. the authoritative figure does not exist
+// the button that pays it, so the receipt states a covered fee and the total it makes on the screen
+// that button stands on. the authoritative figure does not exist
 // until `POST /api/v1/forms/:id/donations` mints an intent, and that happens once per submit
 // rather than once per form arrival — so the form displays arithmetic it did locally, and
 // `reconcile` below is what keeps that from being a promise it cannot keep.
@@ -129,8 +129,7 @@ function roundUp(feeMinor: number, step: number | undefined): number {
  * gift by the difference. that surcharge is proportional, so the shortfall grows with the gift and
  * at the top of `maxAmountMinor` it is dollars rather than cents. copy around this number may still
  * say the org receives the whole gift, and it does not rest on the size: the org is receiving rather
- * than disbursing, and the donor's receipt is for what they paid either way. the covered reading of
- * the fee row in ./views.ts is where that is said.
+ * than disbursing, and the donor's receipt is for what they paid either way.
  *
  * takes `undefined` as a first-class input. `feeRules` arrives as untrusted JSON keyed by rail,
  * and a response missing one key hands a caller `undefined` through a type that says otherwise;
@@ -212,9 +211,8 @@ export function estimateWithContribution(
 /**
  * a fee taken out of a gift and what is left of it, both in minor units.
  *
- * both numbers for the reason `FeeEstimate` above carries both: the declined reading of the fee
- * row states the fee and what the org receives in one sentence, and a call site subtracting the
- * one from the gift itself is a second derivation of the other.
+ * both numbers for the reason `FeeEstimate` above carries both: a call site subtracting the fee from
+ * the gift itself is a second derivation of the other.
  */
 export type DeductedFee = {
 	readonly feeMinor: number;
@@ -222,35 +220,29 @@ export type DeductedFee = {
 };
 
 /**
- * what the processor takes out of a gift the donor did not cover, or `null` when the rule cannot
- * say.
+ * the fee inside a total a donor-advised fund authorized, or `null` when the rule cannot say.
  *
  * the opposite quantity from `estimateFee` above and not a rearrangement of it. the gross-up
- * solves for a total the fee is part of; this is the rule applied to the gift as it stands —
+ * solves for a total the fee is part of; this is the rule applied to the amount as it stands —
  * `min(proportional, cap) + fixed`, which is the shape `src/lib/server/payments/fees.ts` states for
- * the same rails. a gift of $50.00 grosses up to $51.81 and is deducted down to $48.25, and
- * neither number is reachable from the other.
+ * the same rails. $50.00 grosses up to $51.81 and is deducted down to $48.25, and neither number is
+ * reachable from the other. `splitGrant` in packages/app/src/lib/server/donations/quote.ts records a
+ * covered fund gift's fee from it.
  *
- * **nothing ever reconciles this.** `POST /api/v1/forms/:id/donations` prices what the donor is
- * charged, which on a declined gift is the gift itself; the processor's deduction happens
- * afterwards at Stripe and no endpoint in this repo returns it. so this figure is display-only and
- * must never reach `CheckoutContext.estimate` (./checkout.machine.ts) — `reconcile` below reads a
+ * it must never reach `CheckoutContext.estimate` (./checkout.machine.ts): `reconcile` below reads a
  * declining donor's absent estimate as the `unestimated` kind, and a number fed in there would
  * route correct gifts to the correction screen.
  *
- * rounds the proportional part to nearest, where the gross-up rounds up. the gross-up rounds up
+ * rounds the proportional part to nearest, where the gross-up rounds up: the gross-up rounds up
  * because a half minor unit rounded down is a shortfall the org absorbs on a gift the donor
- * believed they had covered; this number is charged to nobody and checked against nothing, so
- * neither direction is a shortfall and nearest is the reading wrong by the least. a half unit goes
- * up, which is stated rather than left to be worked out — it is also the direction that never
- * overstates what the org receives. a rule with a `roundUpMinor` step rounds up instead, because
- * that is the price the rail states.
+ * believed they had covered, and here the total is already fixed. a half unit goes up, which is
+ * stated rather than left to be worked out — it is also the direction that never overstates what the
+ * org receives. a rule with a `roundUpMinor` step rounds up instead, because that is the price the
+ * rail states.
  *
  * returns `null` where the deduction would leave nothing, and this is the one withholding
- * `estimateFee` above does not share — see `isPriceable`. at a gift smaller than the flat charge
- * the row would state a fee larger than the gift and an org receiving a negative amount, and no
- * figure at all is the honest reading of a price the gift cannot carry. the same gift still grosses
- * up, so the covered reading of the row keeps its figure where this one has none.
+ * `estimateFee` above does not share — see `isPriceable`. at a total smaller than the flat charge
+ * the fee would be larger than the total and the org would receive a negative amount.
  */
 export function estimateDeductedFee(
 	amountMinor: number,

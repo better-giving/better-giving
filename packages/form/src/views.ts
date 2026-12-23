@@ -4805,8 +4805,9 @@ export function createCard(
  * the shape of a form, before this one's shape is known.
  *
  * what `build` above draws on the first step of the common form, top to bottom: the head, the
- * cadences, the amount tiles, the two optional asks and the button. the note and the tribute are on
- * every form whatever its configuration (`amountStep` above), so each takes a row here; the tiles
+ * cadences, the amount tiles, the fee switch, the two optional asks and the button. the note and the
+ * tribute are on every form whatever its configuration (`amountStep` above) and the switch on every
+ * form but one taking only gifts with no fee, so each takes a row here; the tiles
  * are `DEFAULT_SHAPE`'s four, which is three presets and Other, and the free entry is not drawn
  * because it stays hidden until Other is chosen. so on a form of that shape the tiles the donor is
  * looking at while the request is in flight are the rows they end up with. the way to other methods
@@ -4864,6 +4865,7 @@ export function createSkeleton(doc: Document): HTMLElement {
 		head,
 		frequencies,
 		amounts,
+		make(doc, 'div', { class: 'skeleton-block skeleton-fee' }),
 		// the note and the tribute, one row each.
 		make(doc, 'div', { class: 'skeleton-block skeleton-row' }),
 		make(doc, 'div', { class: 'skeleton-block skeleton-row' }),

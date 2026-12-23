@@ -177,7 +177,7 @@ form {
  */
 .loading {
 	/* raw-length-ok: the reserve, a default deployment's first step, as argued above. */
-	min-height: var(--donate-reserve, 524px);
+	min-height: var(--donate-reserve, 588px);
 	max-height: var(--donate-reserve, none);
 	contain: paint;
 }

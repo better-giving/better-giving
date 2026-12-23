@@ -5,7 +5,6 @@ import {
 	completePayer,
 	missingAmountDecisions,
 	payerCoversFee,
-	DEFAULT_COVERS_FEE,
 	OPENED_TRIBUTE
 } from './value';
 import type { FormConfig } from './v1';
@@ -320,9 +319,7 @@ describe('payerCoversFee', () => {
 
 	it('leaves the fee uncovered for a donor who has not decided yet', () => {
 		// the switch is opt-in: it is off when the first step renders and the donor turns it on.
-		// asserted against the constant as well as against the value, because a call site that
-		// defaulted for itself is the thing this function exists to prevent.
-		expect(payerCoversFee({})).toBe(DEFAULT_COVERS_FEE);
+		expect(payerCoversFee({})).toBe(false);
 		expect(payerCoversFee({ coversFee: undefined })).toBe(false);
 	});
 });

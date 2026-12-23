@@ -367,7 +367,7 @@ function contribution(value: unknown): Pick<FormConfig, 'contribution'> {
  *
  * `FEE_COVERAGE_MODES` in ./v1.ts carries one member, so there is nothing to read off the
  * response and no unsafe reading left to guard against: a word this snippet does not know still
- * leaves the fee the donor's to decline. a second mode is what makes this a parse again.
+ * leaves the fee the donor's to add. a second mode is what makes this a parse again.
  */
 const DONOR_DECIDES_FEE: FeeCoverage = 'optional';
 
