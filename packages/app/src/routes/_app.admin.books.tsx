@@ -36,6 +36,7 @@ import { uuidv7 } from 'uuidv7';
 import { z } from 'zod';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { batchesFrom, useLoadMore } from '$lib/admin/load-more';
+import { localDay } from '$lib/admin/local-day';
 import { screenTitle } from '$lib/admin/screen-title';
 import { buttonState } from '$lib/admin/save-button-state';
 import { formPress, UNREACHED } from '$lib/admin/unreached';
@@ -315,18 +316,6 @@ function heldAfter(held: Held, answer: AdminActionData): Held {
 	}
 	const says = resultFor(CORRECTION_FORM, answer)?.error?.['']?.[0];
 	return says === WRITE_FAILED || says === UNREACHED ? { ...held, unconfirmed: says } : held;
-}
-
-/**
- * the operator's own calendar day, as the browser's clock and zone read it.
- *
- * the box opens on it because it is the day the operator is living in, and it is read as the window
- * opens, which only a browser does: a server's day would be its own zone's. what is stored is still the
- * UTC midnight of whatever day the box holds (`readAccountingDate` in `$lib/ledger/input-schema.ts`).
- */
-function localDay(at: Date): string {
-	const pad = (n: number) => String(n).padStart(2, '0');
-	return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
 }
 
 /**
@@ -716,6 +705,16 @@ const LANDED_WORDS = {
 } as const;
 type Outcome = { readonly kind: keyof typeof LANDED_WORDS; readonly sourceId: string };
 
+/**
+ * the id a window with nothing left to go on with opens on: the last load's, or the fresh one where
+ * the books have just let that one go and the load that replaces it is not in yet.
+ */
+function opensOn(minted: string, answer: AdminActionData): string {
+	return answer?.releasedId === minted && typeof answer.freshId === 'string'
+		? answer.freshId
+		: minted;
+}
+
 /** the id an answer says the books hold a correction under, or null where it says so of none. */
 function booksHold(answer: Route.ComponentProps['actionData']): string | null {
 	if (!answer) return null;
@@ -825,7 +824,7 @@ export default function Books({ loaderData, actionData }: Route.ComponentProps) 
 			{posting ? (
 				<CorrectionCard
 					accounts={loaderData.accounts}
-					sourceId={loaderData.sourceId}
+					sourceId={opensOn(loaderData.sourceId, actionData)}
 					left={unconfirmed}
 					actionData={actionData}
 					onLanded={onLanded}
@@ -846,7 +845,7 @@ function CorrectionCard({
 	onClose
 }: {
 	readonly accounts: LoaderData['accounts'];
-	/** the id the page's last load minted, for a correction nothing has been sent of. */
+	/** the id a correction nothing has been sent of goes under. */
 	readonly sourceId: string;
 	/** the correction the last window left with nothing known of it, which this one goes on with. */
 	readonly left: Unconfirmed | null;
@@ -864,7 +863,9 @@ function CorrectionCard({
 		setHeld(heldAfter(held, answer));
 	}
 
-	// read once: a seed that changes under a form puts its boxes back on it.
+	// read once: a seed that changes under a form puts its boxes back on it. the day is the
+	// operator's own, read as the window opens, which only a browser does: a server's would be its
+	// own zone's.
 	const [seed] = useState<Partial<CorrectionBoxes>>(
 		() => left?.boxes ?? { occurred_on: localDay(new Date()) }
 	);
@@ -900,6 +901,7 @@ function CorrectionCard({
 			<input {...whichForm(CORRECTION_FORM.id)} />
 			<Modal
 				title="Post correction"
+				size="sm"
 				actions="primary-last"
 				busy={sending}
 				commit="Post correction"

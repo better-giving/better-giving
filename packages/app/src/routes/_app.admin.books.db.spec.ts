@@ -301,6 +301,7 @@ describe('a different correction presented under an id the books already hold', 
 			{ ...CORRECTION, amount: '5.00' },
 			{ ...CORRECTION, note: 'a different correction' },
 			{ ...CORRECTION, occurred_on: '2026-03-30' },
+			{ ...CORRECTION, out_of: POSTING_ACCOUNTS.bankCash.id },
 			{ ...CORRECTION, into: POSTING_ACCOUNTS.bankCash.id }
 		];
 		for (const body of differing) {

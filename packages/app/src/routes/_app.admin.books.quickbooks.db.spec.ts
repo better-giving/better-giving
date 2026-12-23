@@ -129,7 +129,7 @@ type Screen = Omit<Awaited<ReturnType<typeof books.loader>>, 'quickbooks'> & {
 };
 
 describe('a member’s session', () => {
-	it('draws the entries and posts corrections with no QuickBooks, which the deployer is drawn', async () => {
+	it('draws the books with no QuickBooks, which the deployer is drawn', async () => {
 		const member = await signInAsMember(db, { env: bindings, ...DEPLOYMENT_ORIGIN });
 
 		const theirs = await drawn(member);
@@ -138,6 +138,27 @@ describe('a member’s session', () => {
 		expect(theirs.quickbooks).toBeNull();
 		expect(theirs.accounts.length).toBeGreaterThan(0);
 		expect(ours.quickbooks).not.toBeNull();
+	});
+
+	it('posts a correction', async () => {
+		const member = await signInAsMember(db, { env: bindings, ...DEPLOYMENT_ORIGIN });
+		const sourceId = '019fb0d2-7d57-7c5e-a7df-baed1f27b405';
+
+		const answered = await press(
+			'correction',
+			{
+				source_id: sourceId,
+				occurred_on: '2026-03-31',
+				amount: '4.75',
+				out_of: postableId('undepositedFunds'),
+				into: postableId('processorFees'),
+				note: 'Stripe fee that never posted.'
+			},
+			member
+		);
+
+		expect(answered.status).toBe(200);
+		expect(await answered.json()).toEqual({ outcome: { kind: 'posted', sourceId } });
 	});
 });
 

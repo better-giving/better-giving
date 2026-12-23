@@ -2,10 +2,11 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, data, useActionData, useLoaderData } from 'react-router';
 import { expect, it, onTestFinished, vi } from 'vitest';
+import { localDay } from '$lib/admin/local-day';
 import { toasts, withToasts } from '$lib/admin/toasts.testing';
 import { UNREACHED } from '$lib/admin/unreached';
 import { SAME_ACCOUNT, ZERO_AMOUNT } from '$lib/ledger/input-schema';
-import Books from './_app.admin.books';
+import Books, { shouldRevalidate } from './_app.admin.books';
 
 // the Books screen, drawn.
 //
@@ -361,16 +362,10 @@ it('draws every box a correction needs, each one labelled', async () => {
 	expect(labelOf(root, 'note')).toBe('Note');
 });
 
-/** the operator's own calendar day, as the browser's clock and zone read it. */
-function localDay(at = new Date()): string {
-	const pad = (n: number) => String(n).padStart(2, '0');
-	return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
-}
-
 it('opens the date box on the operator’s own calendar day', async () => {
 	const { root } = screen();
 	await open(root);
-	expect(box<HTMLInputElement>(root, 'occurred_on').value).toBe(localDay());
+	expect(box<HTMLInputElement>(root, 'occurred_on').value).toBe(localDay(new Date()));
 	expect(box<HTMLInputElement>(root, 'occurred_on').type).toBe('date');
 });
 
@@ -513,8 +508,8 @@ it('marks every refusal at its box from the first press, and posts nothing', asy
 	expect(posted).toHaveLength(0);
 });
 
-it('clears a refusal the moment its box is fixed, without another press', async () => {
-	const { root } = screen();
+it('clears a refusal the moment its box is fixed, and posts at the next press', async () => {
+	const { root, posted } = screen();
 	await open(root);
 	await act(async () => {
 		fill(box(root, 'amount'), '0');
@@ -532,6 +527,10 @@ it('clears a refusal the moment its box is fixed, without another press', async 
 	expect(messageUnder(root, 'into')).toBeNull();
 	// and the one still wrong stays marked.
 	expect(messageUnder(root, 'note')).toBe('required');
+
+	await act(async () => fill(box(root, 'note'), 'Stripe fee that never posted.'));
+	await pressPost(root);
+	expect(posted).toHaveLength(1);
 });
 
 it('posts every box the form states, under the id the page is holding, at the one press', async () => {
@@ -543,7 +542,7 @@ it('posts every box the form states, under the id the page is holding, at the on
 	expect(posted).toHaveLength(1);
 	const [body] = posted;
 	expect(body?.get('source_id')).toBe(SOURCE_ID);
-	expect(body?.get('occurred_on')).toBe(localDay());
+	expect(body?.get('occurred_on')).toBe(localDay(new Date()));
 	expect(body?.get('amount')).toBe('4.75');
 	expect(body?.get('out_of')).toBe('acc_1020');
 	expect(body?.get('into')).toBe('acc_5200');
@@ -629,19 +628,24 @@ it('says nothing about a posting on a plain visit', async () => {
  *
  * `answer` is handed each body and returns what the action would; a load after an answer that
  * revalidates takes the next id off `ids`, the way the real loader mints one per request. `over` is
- * what every load hands over besides.
+ * what every load hands over besides, and no load after a press answers before `hold` does.
  */
 function liveScreen(
 	answer: (body: FormData) => unknown,
 	ids: string[] = [LATER_ID],
-	over: Partial<LoaderData> = {}
+	over: Partial<LoaderData> = {},
+	hold?: Promise<void>
 ): { root: HTMLElement; posted: FormData[] } {
 	const posted: FormData[] = [];
 	const Stub = createRoutesStub([
 		{
 			id: STUB_ROUTE,
 			path: SCREEN,
-			loader: () => loaderData({ ...over, sourceId: ids.shift() ?? LATER_ID }),
+			shouldRevalidate,
+			loader: async () => {
+				await hold;
+				return loaderData({ ...over, sourceId: ids.shift() ?? LATER_ID });
+			},
 			action: async ({ request }) => {
 				const body = await request.formData();
 				posted.push(body);
@@ -782,6 +786,9 @@ function unreached() {
 
 const writeFailed = refusedWith(500, { '': [WRITE_FAILED] });
 
+/** the refusal that says the books hold an earlier try under the id the page was loaded with. */
+const idHeld = refusedWith(409, { '': [ID_HELD] }, { freshId: FRESH_ID, releasedId: SOURCE_ID });
+
 /** gives each press the next answer, and every press past them a posting under its own id. */
 function inTurn(...answers: ((body: FormData) => unknown)[]) {
 	return (body: FormData) => (answers.shift() ?? answeredFor('posted'))(body);
@@ -796,7 +803,7 @@ it('keeps the window and what was typed, and puts the refusal under its box', as
 	await postThrough(root);
 
 	expect(dialog(root)?.open).toBe(true);
-	expect(box<HTMLInputElement>(root, 'occurred_on').value).toBe(localDay());
+	expect(box<HTMLInputElement>(root, 'occurred_on').value).toBe(localDay(new Date()));
 	expect(box<HTMLInputElement>(root, 'amount').value).toBe('4.75');
 	expect(box<HTMLSelectElement>(root, 'out_of').value).toBe('acc_1020');
 	expect(box<HTMLSelectElement>(root, 'into').value).toBe('acc_5200');
@@ -859,7 +866,7 @@ it.each([
 	expect(dialog(root)).toBeNull();
 
 	await open(root);
-	expect(box<HTMLInputElement>(root, 'occurred_on').value).toBe(localDay());
+	expect(box<HTMLInputElement>(root, 'occurred_on').value).toBe(localDay(new Date()));
 	expect(box<HTMLInputElement>(root, 'amount').value).toBe('4.75');
 	expect(held(root, 'out_of')).toBe('acc_1020');
 	expect(held(root, 'into')).toBe('acc_5200');
@@ -919,12 +926,7 @@ it('says a retry was already in the books, and closes', async () => {
 });
 
 it('takes the fresh id once the books say the held one is a different correction', async () => {
-	const { root, posted } = liveScreen(
-		inTurn(
-			writeFailed,
-			refusedWith(409, { '': [ID_HELD] }, { freshId: FRESH_ID, releasedId: SOURCE_ID })
-		)
-	);
+	const { root, posted } = liveScreen(inTurn(writeFailed, idHeld));
 	await open(root);
 	await fillCorrection(root);
 	await postThrough(root);
@@ -938,6 +940,46 @@ it('takes the fresh id once the books say the held one is a different correction
 
 	await postThrough(root);
 	expect(posted.map((b) => b.get('source_id'))).toEqual([SOURCE_ID, SOURCE_ID, FRESH_ID]);
+});
+
+it('starts the entries over once the books say they hold an earlier try', async () => {
+	// that try may be dated among the entries already read, and the refusal sends the operator to it.
+	vi.stubGlobal('fetch', async () =>
+		Response.json({ kind: 'rows', rows: [entry({ id: 'older' })], next: null })
+	);
+	const { root } = liveScreen(idHeld, undefined, { entries: [entry()], next: 'past-these' });
+	const rows = () => root.querySelectorAll('tbody tr').length;
+	await act(async () => root.querySelector<HTMLButtonElement>('tfoot button')?.click());
+	expect(rows()).toBe(2);
+
+	await open(root);
+	await fillCorrection(root);
+	await postThrough(root);
+
+	expect(rows()).toBe(1);
+});
+
+it('keeps a refusal up over an edit made while the entries are read again', async () => {
+	const { root } = liveScreen(idHeld, undefined, {}, new Promise(() => {}));
+	await open(root);
+	await fillCorrection(root);
+	await postThrough(root);
+	await act(async () => fill(box(root, 'amount'), '5.00'));
+
+	expect(unboxed(root).join(' ')).toContain(ID_HELD);
+	expect(press(root).getAttribute('aria-disabled')).toBeNull();
+});
+
+it('opens the next window on the fresh id before the entries are read again', async () => {
+	// the id the page was loaded with is one the books have just said they hold.
+	const { root } = liveScreen(idHeld, undefined, {}, new Promise(() => {}));
+	await open(root);
+	await fillCorrection(root);
+	await postThrough(root);
+	await cancel(root);
+	await open(root);
+
+	expect(held(root, 'source_id')).toBe(FRESH_ID);
 });
 
 it('neither closes over an answer about an earlier id nor lets go of its own for one', async () => {

@@ -30,9 +30,11 @@ export function useSending(form: { readonly id: string }, actionData: AdminActio
 						event.preventDefault();
 						return;
 					}
-					setAtPress({ answer: actionData });
 					props.onSubmit?.(event);
+					// a submit the form stops posts nothing: a refused press, or the check of a box as it
+					// is typed in, which conform raises as a submit of its own.
 					if (event.defaultPrevented) press.release();
+					else setAtPress({ answer: actionData });
 				}
 			};
 		}
