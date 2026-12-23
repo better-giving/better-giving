@@ -19,6 +19,7 @@ import {
 } from 'react-router';
 import { z } from 'zod';
 import { ScreenHeading } from '$lib/admin/crumbs';
+import { useLandedToast } from '$lib/admin/landed-toast';
 import { screenTitle } from '$lib/admin/screen-title';
 import { type AdminActionData, resultFor, whichForm } from '$lib/admin/use-admin-form';
 import { LocalTime } from '$lib/admin/viewer-time.react';
@@ -284,7 +285,7 @@ export default function Integrations({ loaderData, actionData }: Route.Component
 			</Section>
 			<Connections
 				connections={connections}
-				revoked={actionData !== undefined && 'revoked' in actionData}
+				answer={actionData !== undefined && 'revoked' in actionData ? actionData : null}
 			/>
 			<ul className="adm-card adm-links">
 				{PAGES.map(({ to, name }) => (
@@ -324,33 +325,32 @@ type Connection = Route.ComponentProps['loaderData']['connections'][number];
 
 /**
  * every live connection, each with the press that ends it. a revoke takes its row and the press on
- * it off the page, so the heading takes the focus and the status says what happened.
+ * it off the page, so the heading takes the focus and a toast says what happened.
  */
 function Connections({
 	connections,
-	revoked
+	answer
 }: {
 	readonly connections: readonly Connection[];
-	readonly revoked: boolean;
+	/** the last press's answer where it was a revoke that landed. */
+	readonly answer: { readonly revoked: boolean } | null;
 }) {
 	const heading = useRef<HTMLHeadingElement>(null);
 	const navigation = useNavigation();
-	// emptied while another revoke is under way, so the same words are news again when it lands.
-	const said =
-		revoked &&
+	// not while another revoke is under way, and not before the list has been read again.
+	const landed =
+		answer !== null &&
 		(navigation.state === 'idle' || navigation.formData?.get(WHICH_FORM) !== REVOKE_FORM.id);
 	useEffect(() => {
-		if (said && document.activeElement === document.body) heading.current?.focus();
-	}, [said]);
+		if (landed && document.activeElement === document.body) heading.current?.focus();
+	}, [landed]);
+	useLandedToast(answer, landed ? 'Connection revoked' : null);
 
 	return (
 		<Section card labelledBy="integrations-connections">
 			<h2 id="integrations-connections" ref={heading} tabIndex={-1}>
 				Claude & ChatGPT connections
 			</h2>
-			<p role="status" className={said ? 'adm-hint' : 'adm-vh'}>
-				{said ? 'Connection revoked' : null}
-			</p>
 			{connections.length === 0 ? (
 				<p className="adm-hint">No connections yet.</p>
 			) : (

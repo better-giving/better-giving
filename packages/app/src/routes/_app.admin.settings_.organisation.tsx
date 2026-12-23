@@ -14,6 +14,7 @@ import { type ReactNode, useEffect, useEffectEvent, useId, useState } from 'reac
 import { data, Form, useFetcher } from 'react-router';
 import { z } from 'zod';
 import { ScreenHeading } from '$lib/admin/crumbs';
+import { useLandedToast } from '$lib/admin/landed-toast';
 import { buttonState } from '$lib/admin/save-button-state';
 import { savedSection } from '$lib/admin/saved-section';
 import { screenTitle } from '$lib/admin/screen-title';
@@ -364,6 +365,7 @@ function listed(errors: Readonly<Record<string, string>>): Record<string, string
 }
 
 export default function Organization({ loaderData, actionData }: Route.ComponentProps) {
+	useLandedToast(loaderData, loaderData.saved === null ? null : 'Organization updated');
 	return (
 		<>
 			<ScreenHeading title={SCREEN_TITLE} />
@@ -386,12 +388,9 @@ type CardProps = {
 	readonly actionData: Route.ComponentProps['actionData'];
 };
 
-/** the state one block's Save draws. */
-function useBlockSave(
-	stated: { readonly id: string },
-	{ landed, changed }: { readonly landed: boolean; readonly changed: boolean }
-) {
-	return buttonState(useSaveState({ landed, changed, pending: useSubmitting(stated) }));
+/** the state one block's Save draws: a landed save is told in the page's toast. */
+function useBlockSave(stated: { readonly id: string }, changed: boolean) {
+	return buttonState(useSaveState({ landed: false, changed, pending: useSubmitting(stated) }));
 }
 
 /** one block: a card holding a form of its own, and the Save that posts it. */
@@ -425,24 +424,16 @@ function BlockCard({
 				{children}
 				<FormRefusal errors={form.errors} />
 				<div className="adm-cardsave">
-					<SaveButton state={save} label={<>Save{named}</>} doneLabel={<>Saved{named}</>} />
+					<SaveButton state={save} label={<>Save{named}</>} />
 				</div>
 			</Form>
 		</section>
 	);
 }
 
-function DetailsCard({
-	data: { details, countries, logo, saved, version },
-	actionData
-}: CardProps) {
+function DetailsCard({ data: { details, countries, logo, version }, actionData }: CardProps) {
 	const [form, fields] = useAdminForm(DETAILS_FORM, actionData, { defaultValue: details });
-	const save = useBlockSave(DETAILS_FORM, {
-		// `!actionData`: a refused write answers with a rejection rather than a redirect, so the
-		// marker the last landing published may still be on the page.
-		landed: saved === 'details' && !actionData,
-		changed: form.dirty
-	});
+	const save = useBlockSave(DETAILS_FORM, form.dirty);
 	const finder = useOrgFinder(details.legal_name === '', JSON.stringify(details));
 
 	// a pick and a found lookup put their values in the boxes as edits, which arm the save and save
@@ -559,12 +550,9 @@ function DetailsCard({
 	);
 }
 
-function SocialCard({ data: { social, saved, version }, actionData }: CardProps) {
+function SocialCard({ data: { social, version }, actionData }: CardProps) {
 	const [form, fields] = useAdminForm(SOCIAL_FORM, actionData, { defaultValue: social });
-	const save = useBlockSave(SOCIAL_FORM, {
-		landed: saved === 'social' && !actionData,
-		changed: form.dirty
-	});
+	const save = useBlockSave(SOCIAL_FORM, form.dirty);
 	return (
 		<BlockCard
 			title="Social Media"
@@ -594,12 +582,9 @@ function SocialCard({ data: { social, saved, version }, actionData }: CardProps)
 	);
 }
 
-function PageCard({ data: { page, banner, saved, version }, actionData }: CardProps) {
+function PageCard({ data: { page, banner, version }, actionData }: CardProps) {
 	const [form, fields] = useAdminForm(PAGE_FORM, actionData, { defaultValue: page });
-	const save = useBlockSave(PAGE_FORM, {
-		landed: saved === 'page' && !actionData,
-		changed: form.dirty
-	});
+	const save = useBlockSave(PAGE_FORM, form.dirty);
 	return (
 		<BlockCard
 			title="Your public page"

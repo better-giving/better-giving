@@ -9,6 +9,7 @@ import { getFormProps } from '@conform-to/react';
 import { data, Form, redirect, useNavigation } from 'react-router';
 import { z } from 'zod';
 import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
+import { useLandedToast } from '$lib/admin/landed-toast';
 import { buttonState } from '$lib/admin/save-button-state';
 import { savedSection } from '$lib/admin/saved-section';
 import { LOGS_SAY_WHY } from '$lib/deployment-logs';
@@ -58,10 +59,9 @@ import type { Route } from './+types/_app.admin.members_.password';
 // hand onto the 303, exactly as ./_app.admin.sign-out.ts appends the clearing one — dropped, the
 // screen would sign the member out of the browser they are standing in.
 //
-// this screen reports at the control the operator pressed, never in a band at the head: Change
-// password is a `SaveButton` and draws its own confirmation, which survives its own redirect as a
-// flash ($lib/server/flash.ts). the banner above the form carries the two refusals that belong to
-// no box.
+// a change that landed is told in a toast, from the flash its redirect carries
+// ($lib/server/flash.ts). the banner above the form carries the two refusals that belong to no
+// box.
 
 /** the screen's name, rendered as the document title and as the heading. */
 const SCREEN_TITLE = 'Your password';
@@ -282,11 +282,9 @@ export default function YourPassword({ loaderData, actionData }: Route.Component
 	const [form, fields] = useAdminForm(CHANGE_FORM, actionData);
 	const navigation = useNavigation();
 
-	// `!actionData` for the reason ./_app.admin.members.tsx gives: a refused write is answered with
-	// a rejection rather than a redirect, so the marker the last landing published is still on the
-	// page — and a tick over a request that was just refused is two answers to one press.
+	useLandedToast(loaderData, loaderData.changed ? 'Password changed' : null);
 	const save = useSaveState({
-		landed: loaderData.changed && !actionData,
+		landed: false,
 		// conform's own reading against the seed this form was mounted on, which is no seed at all:
 		// both boxes arrive empty, so anything in either is something to send.
 		changed: form.dirty,
@@ -327,11 +325,7 @@ export default function YourPassword({ loaderData, actionData }: Route.Component
 						hint={PASSWORD_HINT}
 					/>
 					<div className="adm-actions">
-						<SaveButton
-							label="Change password"
-							doneLabel="Password changed"
-							state={buttonState(save)}
-						/>
+						<SaveButton label="Change password" state={buttonState(save)} />
 					</div>
 				</Stack>
 			</Form>

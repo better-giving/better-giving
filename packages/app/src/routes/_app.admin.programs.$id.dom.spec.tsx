@@ -1,7 +1,8 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub, redirect, useActionData } from 'react-router';
+import { createRoutesStub, redirect, useActionData, useLoaderData } from 'react-router';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { toasts, withToasts } from '$lib/admin/toasts.testing';
 import { WHICH_FORM } from '$lib/forms/definition';
 import type { Cropped } from '$lib/admin/settings/crop-image';
 import Program, { clientAction, handle } from './_app.admin.programs.$id';
@@ -65,7 +66,7 @@ function mount(tree: ReactNode): HTMLElement {
 	const root = document.createElement('div');
 	document.body.appendChild(root);
 	const mounted = createRoot(root);
-	act(() => mounted.render(tree));
+	act(() => mounted.render(withToasts(tree)));
 	onTestFinished(() => {
 		act(() => mounted.unmount());
 		root.remove();
@@ -83,8 +84,13 @@ type Loaded = Parameters<typeof Program>[0]['loaderData'];
 /** the program's public address, as the loader hands it on. */
 const PUBLIC_URL = `https://give.example/programs/${PROGRAM_ID}`;
 
-/** a program with nothing just landed: active, or archived where `archived` is set. */
-function record(confirmArchive: boolean, imageId: string | null, archived = false): Loaded {
+/** a program: active, or archived where `archived` is set. */
+function record(
+	confirmArchive: boolean,
+	imageId: string | null,
+	archived = false,
+	landed: Loaded['landed'] = null
+): Loaded {
 	return {
 		id: PROGRAM_ID,
 		name: 'Winter Shelter',
@@ -98,8 +104,7 @@ function record(confirmArchive: boolean, imageId: string | null, archived = fals
 					name: 'Winter Shelter',
 					description: 'Beds and a hot meal through the cold months.'
 				},
-		saved: null,
-		archivedJustNow: false,
+		landed,
 		imageId,
 		confirmArchive,
 		version: 1_790_000_000_000
@@ -112,14 +117,17 @@ function record(confirmArchive: boolean, imageId: string | null, archived = fals
  * again, held open. hydrated, so the first render reaches no loader.
  *
  * `posted` is the form each body named, in the order the action received them, and `photos` the
- * photo's box in each. the images route answers every upload with `STORED`, or never where
+ * photo's box in each. where `archives` is set, the reading after a press lands instead, on the
+ * record archived. the images route answers every upload with `STORED`, or never where
  * `uploadHeld` is set.
  */
 function screen({
 	confirmArchive = false,
 	imageId = null as string | null,
 	uploadHeld = false,
-	archived = false
+	archived = false,
+	landed = null as Loaded['landed'],
+	archives = false
 } = {}): {
 	root: HTMLElement;
 	posted: string[];
@@ -127,15 +135,19 @@ function screen({
 } {
 	const posted: string[] = [];
 	const photos: (string | null)[] = [];
+	const drawn = record(confirmArchive, imageId, archived, landed);
 	const Stub = createRoutesStub([
 		{
 			id: 'record',
 			path: '/admin/programs/:id',
 			handle,
-			loader: () => new Promise<never>(() => {}),
+			loader: () =>
+				archives
+					? { record: record(false, imageId, true, 'archived') }
+					: new Promise<never>(() => {}),
 			Component: () =>
 				createElement(Program as never, {
-					loaderData: record(confirmArchive, imageId, archived),
+					loaderData: (useLoaderData() as { record: Loaded | null }).record ?? drawn,
 					actionData: useActionData(),
 					params: { id: PROGRAM_ID },
 					matches: []
@@ -169,7 +181,7 @@ function screen({
 	const root = mount(
 		createElement(Stub, {
 			initialEntries: [confirmArchive ? `${RECORD}?confirm=archive` : RECORD],
-			hydrationData: { loaderData: { record: null } }
+			hydrationData: { loaderData: { record: { record: null } } }
 		})
 	);
 	return { root, posted, photos };
@@ -405,5 +417,33 @@ describe('a press whose request never reaches the server', () => {
 		expect(photoBox(root)).toBe(PLACED);
 		const said = [...root.querySelectorAll('[role="status"]')].map((one) => one.textContent);
 		expect(said).toContain(NOT_SENT);
+	});
+});
+
+describe('what landed here', () => {
+	it.each([
+		['created', 'Program created'],
+		['details', 'Program updated'],
+		['archived', 'Program archived']
+	] as const)('says so in a toast where the marker is %s', async (landed, words) => {
+		screen({ landed, archived: landed === 'archived' });
+		expect(await toasts()).toEqual([words]);
+	});
+
+	it('puts focus on the title after an archive, which took its press off the page', async () => {
+		const { root } = screen({ confirmArchive: true, archives: true });
+		const yes = buttonReading(root, 'Yes, archive this program');
+		yes.focus();
+
+		await press(yes);
+
+		expect(document.querySelector('dialog')).toBeNull();
+		expect(document.activeElement).toBe(root.querySelector('h1'));
+		expect(await toasts()).toEqual(['Program archived']);
+	});
+
+	it('says nothing on a visit no press led to', async () => {
+		screen();
+		expect(await toasts()).toEqual([]);
 	});
 });

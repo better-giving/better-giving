@@ -375,7 +375,7 @@ describe('Reset to default', () => {
 
 		expect(response.status).toBe(422);
 		expect(await refusal(response)).toEqual([
-			'Nothing was reset: the Donation page is already the default.'
+			'Nothing was reset: the Home page is already the default.'
 		]);
 	});
 

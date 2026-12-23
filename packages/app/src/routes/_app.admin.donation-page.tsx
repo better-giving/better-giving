@@ -1,6 +1,7 @@
 import { Column } from '@better-giving/operator/components/shell/Layout';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { ScreenHeading } from '$lib/admin/crumbs';
+import { useLandedToast } from '$lib/admin/landed-toast';
 import {
 	DonationPageGeneralCard,
 	DonationPageGivingCard,
@@ -9,8 +10,10 @@ import {
 import { DonationPageVideosCard } from '$lib/admin/page-edit/videos-card';
 import { ResetCard, UnreadableDraft } from '$lib/admin/page-edit/page-presses';
 import { PublishBanner } from '$lib/admin/page-edit/publish-banner';
+import { useScreenWrite } from '$lib/admin/page-edit/section-card';
 import { screenTitle } from '$lib/admin/screen-title';
 import { formPress } from '$lib/admin/unreached';
+import type { AdminActionData } from '$lib/admin/use-admin-form';
 import { DONATION_PAGE_EDIT_FORM_IDS } from '$lib/page/edit-forms';
 import { VIDEO_FORM_IDS, VIDEO_FORMS } from '$lib/page/videos';
 import {
@@ -69,7 +72,7 @@ const SCREEN_FORMS = [
 	RESET_FORM_ID
 ] as const;
 
-const NO_DONATION_PAGE = 'Nothing was saved: there is no Donation page yet. Reload the page.';
+const NO_DONATION_PAGE = 'Nothing was saved: there is no Home page yet. Reload the page.';
 
 export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];
@@ -89,7 +92,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		takingGifts = await pageTakesGifts(db, env, row.formId, request, { now });
 	} catch (e) {
 		console.error('loading the Donation page edit page failed:', e);
-		loadFailed('The Donation page');
+		loadFailed('The Home page');
 	}
 	const published = new URL('/', publishedOrigin(url, readPin(readAuthEnv(env))));
 	const frame = {
@@ -113,7 +116,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		seeds = await readDonationPageEditSeeds(db, env, row, url.origin);
 	} catch (e) {
 		console.error('loading the Donation page edit page failed:', e);
-		loadFailed('The Donation page');
+		loadFailed('The Home page');
 	}
 	return { ...frame, unreadable: false as const, seeds, hasEdits: hasEditsToReset(row) };
 }
@@ -143,8 +146,19 @@ export function clientAction({ request, serverAction }: Route.ClientActionArgs) 
 	return formPress(request, serverAction);
 }
 
-export default function DonationPageEditPage({ loaderData }: Route.ComponentProps) {
+/** what a press that landed says, or null for one the page shows itself, as a video's own card does. */
+function landedWords(answer: AdminActionData): string | null {
+	if (answer?.published === true) return 'Home page is live';
+	if (answer?.reset === true) return 'Home page reset';
+	const section = DONATION_PAGE_EDIT_FORM_IDS.some((form) => form === answer?.saved);
+	return section ? 'Home page saved' : null;
+}
+
+export default function DonationPageEditPage({ loaderData, actionData }: Route.ComponentProps) {
 	const { copyUrl, version, banner, takingGifts } = loaderData;
+	// once the page is read again, which takes Reset's question down: a toast is unreadable under it.
+	const { writing } = useScreenWrite();
+	useLandedToast(actionData, writing ? null : landedWords(actionData));
 	return (
 		<Column>
 			<ScreenHeading title={SCREEN_TITLE} />

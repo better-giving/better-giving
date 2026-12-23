@@ -1,9 +1,12 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub, useLoaderData } from 'react-router';
+import { createRoutesStub, useActionData, useLoaderData } from 'react-router';
 import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { toasts, withToasts } from '$lib/admin/toasts.testing';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import type { BannerState } from '$lib/page/edit-forms';
+import { PUBLISH_FORM_ID, RESET_FORM_ID } from '$lib/page/publish-form';
+import { VIDEO_FORMS } from '$lib/page/videos';
 import DonationPageEditPage, { clientAction, meta } from './_app.admin.donation-page';
 
 // the Home page's edit page as the route mounts it: its section cards under the presses that open
@@ -56,10 +59,13 @@ function fixture(state: BannerState = 'public', hasEdits = false): Loaded {
 }
 
 let drawn: Loaded;
+/** set, a load after the first draw never answers. */
+let holdLoads: boolean;
 let posted: Record<string, string>[];
 
 beforeEach(() => {
 	drawn = fixture();
+	holdLoads = false;
 	posted = [];
 });
 
@@ -67,7 +73,7 @@ function mount(tree: ReactNode) {
 	const root = document.createElement('div');
 	document.body.appendChild(root);
 	const mounted = createRoot(root);
-	act(() => mounted.render(tree));
+	act(() => mounted.render(withToasts(tree)));
 	onTestFinished(() => {
 		act(() => mounted.unmount());
 		root.remove();
@@ -77,6 +83,7 @@ function mount(tree: ReactNode) {
 function Page() {
 	return createElement(DonationPageEditPage as never, {
 		loaderData: useLoaderData<Drawn>(),
+		actionData: useActionData(),
 		params: {},
 		matches: []
 	});
@@ -86,13 +93,24 @@ async function screen() {
 	const Stub = createRoutesStub([
 		{
 			path: '/admin/donation-page',
-			loader: () => drawn,
+			loader: () => (holdLoads ? new Promise<never>(() => {}) : drawn),
 			action: (args) =>
 				clientAction({
 					...args,
 					serverAction: async () => {
 						const body = await args.request.formData();
 						posted.push(Object.fromEntries([...body].map(([k, v]) => [k, String(v)])));
+						if (body.get(WHICH_FORM) === PUBLISH_FORM_ID) {
+							drawn = fixture('public');
+							return Response.json({ published: true });
+						}
+						if (body.get(WHICH_FORM) === RESET_FORM_ID) {
+							drawn = fixture('public');
+							return Response.json({ reset: true });
+						}
+						if (body.get(WHICH_FORM) === VIDEO_FORMS.move) {
+							return Response.json({ saved: VIDEO_FORMS.move, position: 2, count: 2 });
+						}
 						return Response.json({ saved: body.get(WHICH_FORM) });
 					}
 				} as never),
@@ -177,7 +195,85 @@ describe('the Home page edit page', () => {
 		expect(button('Publish changes')).toBeDefined();
 	});
 
-	it('holds each Save until its card changes, and posts the card that changed', async () => {
+	it('tells a publish in a toast and moves focus to the heading, its press being gone', async () => {
+		drawn = fixture('changed', true);
+		await screen();
+
+		button('Publish changes').focus();
+		await act(async () => {
+			button('Publish changes').click();
+		});
+		await settle();
+
+		expect(document.querySelector('.adm-banner')).toBeNull();
+		expect(document.activeElement).toBe(document.querySelector('h1'));
+		expect(await toasts()).toEqual(['Home page is live']);
+	});
+
+	/** presses Reset to default inside `within`, the card or its question. */
+	const pressReset = async (within: Element | null | undefined) => {
+		const reset = [...(within?.querySelectorAll('button') ?? [])].find(
+			(one) => one.textContent === 'Reset to default'
+		);
+		await act(async () => {
+			reset?.focus();
+			reset?.click();
+		});
+		await settle();
+	};
+
+	it('tells a reset in a toast and moves focus to the heading, its card being gone', async () => {
+		drawn = fixture('public', true);
+		await screen();
+
+		await pressReset(document.body);
+		await pressReset(document.querySelector('dialog'));
+
+		expect(headings()).not.toContain('Reset to default');
+		expect(document.activeElement).toBe(document.querySelector('h1'));
+		expect(await toasts()).toEqual(['Home page reset']);
+	});
+
+	it('says a reset only once its question is down', async () => {
+		drawn = fixture('public', true);
+		await screen();
+		await pressReset(document.body);
+		holdLoads = true;
+
+		await pressReset(document.querySelector('dialog'));
+
+		expect(posted).toHaveLength(1);
+		expect(document.querySelector('dialog')).not.toBeNull();
+		expect(await toasts()).toEqual([]);
+	});
+
+	it('leaves a video that moved to the Videos card’s own line', async () => {
+		const video = (videoId: string, title: string) => ({
+			videoId,
+			title,
+			durationSeconds: 60,
+			posterUrl: `/images/${videoId}`
+		});
+		const videos = [
+			video('dQw4w9WgXcQ', 'The pantry crew'),
+			video('9bZkp7q19f0', 'How a rent grant works')
+		];
+		drawn.seeds.videos = { videos, count: 2, cap: 6 } as unknown as Loaded['seeds']['videos'];
+		await screen();
+
+		await act(async () => {
+			[...document.querySelectorAll('button')]
+				.find((one) => one.getAttribute('aria-label')?.endsWith(' down'))
+				?.click();
+		});
+		await settle();
+
+		expect(posted.map((body) => body[WHICH_FORM])).toEqual([VIDEO_FORMS.move]);
+		expect(document.body.textContent).toContain('Moved “The pantry crew” down, now 2 of 2.');
+		expect(await toasts()).toEqual([]);
+	});
+
+	it('holds each Save until its card changes, posts the card that changed, and says so in a toast', async () => {
 		await screen();
 		for (const name of ['general', 'donation settings', 'settings']) {
 			expect(held(button(`Save ${name}`))).toBe(true);
@@ -200,5 +296,6 @@ describe('the Home page edit page', () => {
 				heading: 'Give to Elm Street'
 			}
 		]);
+		expect(await toasts()).toEqual(['Home page saved']);
 	});
 });

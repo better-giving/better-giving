@@ -90,7 +90,8 @@ const COMPONENT_SHEETS = [
 	'filter-chips-css',
 	'chip-list-css',
 	'description-list-css',
-	'file-dropzone-css'
+	'file-dropzone-css',
+	'toast-css'
 ];
 
 /** the specifiers a sheet `@import`s into the `registry` layer. */

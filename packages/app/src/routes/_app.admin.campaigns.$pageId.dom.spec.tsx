@@ -1,9 +1,10 @@
 import type { Resized } from '@better-giving/operator/images/resize';
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub, redirect, useLoaderData } from 'react-router';
+import { createRoutesStub, redirect, useActionData, useLoaderData } from 'react-router';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { BENEFIT_LIMITS } from '$lib/admin/forms/benefit-fields';
+import { dismissToasts, toasts, withToasts } from '$lib/admin/toasts.testing';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import type { BannerState } from '$lib/page/edit-forms';
 import CampaignEditPage, { clientAction } from './_app.admin.campaigns.$pageId';
@@ -121,7 +122,7 @@ function mount(tree: ReactNode) {
 	const root = document.createElement('div');
 	document.body.appendChild(root);
 	const mounted = createRoot(root);
-	act(() => mounted.render(tree));
+	act(() => mounted.render(withToasts(tree)));
 	onTestFinished(() => {
 		act(() => mounted.unmount());
 		root.remove();
@@ -131,6 +132,7 @@ function mount(tree: ReactNode) {
 function Page() {
 	return createElement(CampaignEditPage as never, {
 		loaderData: useLoaderData<Drawn>(),
+		actionData: useActionData(),
 		params: { pageId: 'p1' },
 		matches: []
 	});
@@ -354,6 +356,20 @@ describe('End campaign and Delete campaign', () => {
 		expect(document.querySelector('dialog')).toBeNull();
 		expect(document.body.textContent).not.toContain('End campaign');
 		expect(document.activeElement).toBe(document.querySelector('h1'));
+		expect(await toasts()).toEqual(['Campaign ended']);
+	});
+
+	it('says a campaign ended only once its question is down', async () => {
+		drawn = fixture('public');
+		await screen();
+		await press(button('End campaign'));
+		answers.push({ body: { finished: 'page-end' } });
+		holdLoads = true;
+
+		await press(button('End campaign', dialog()));
+
+		expect(dialog()).not.toBeNull();
+		expect(await toasts()).toEqual([]);
 	});
 
 	it('says an unpublished campaign gives its address up, not that its page will say it ended', async () => {
@@ -479,7 +495,7 @@ describe('a section’s Save', () => {
 		expect(held(button('Save general'))).toBe(true);
 	});
 
-	it('posts its own card, against the version drawn, and says it saved', async () => {
+	it('posts its own card, against the version drawn, and says it saved in a toast', async () => {
 		await screen();
 		await type(box(card('Settings'), 'Share message'), 'I gave to keep a child warm.');
 		const saved = fixture();
@@ -506,10 +522,8 @@ describe('a section’s Save', () => {
 			[RECORD_VERSION]: '1',
 			share_message: 'I gave to keep a child warm.'
 		});
-		expect(button('Saved settings').textContent).toBe('Saved settings');
-		expect(card('Settings').textContent).toContain(
-			'Saved. Donors see your changes once you publish.'
-		);
+		expect(held(button('Save settings'))).toBe(true);
+		expect(await toasts()).toEqual(['Campaign saved']);
 	});
 
 	it('posts what the donor gets back, whose value names its currency', async () => {
@@ -816,20 +830,55 @@ describe('the banner', () => {
 		expect(presses()).toEqual(['Publish changes', 'Unpublish', 'View live page']);
 	});
 
-	it('posts Publish changes and Unpublish against the version drawn', async () => {
+	it('posts Publish changes and Unpublish against the version drawn, with a toast for the publish alone', async () => {
 		drawn = fixture('changed');
 		await screen();
 		answers.push({ body: { published: true, undoable: true } });
 
 		await press(button('Publish changes'));
+		expect(await toasts()).toEqual(['Campaign is live']);
+		await dismissToasts();
 
+		// the banner says a page is no longer public, so nothing else does
 		answers.push({ body: { unpublished: true } });
 		await press(button('Unpublish'));
+		expect(await toasts()).toEqual([]);
 
 		expect(posted.map((body) => [body[WHICH_FORM], body[RECORD_VERSION]])).toEqual([
 			['page-publish', '1'],
 			['page-unpublish', '1']
 		]);
+	});
+
+	it('leaves focus on the heading after Unpublish, which took its press off the banner', async () => {
+		drawn = fixture('public');
+		await screen();
+		answers.push({ body: { unpublished: true }, drawn: { ...fixture('not_public'), version: 2 } });
+
+		await press(button('Unpublish'));
+
+		expect(banner().textContent).toContain('is not public yet');
+		expect(document.activeElement).toBe(document.querySelector('h1'));
+	});
+
+	it('leaves focus alone when a card’s save puts changes behind the live page', async () => {
+		drawn = fixture('public');
+		await screen();
+		await type(box(card('General'), 'Name'), 'Spring coat drive');
+		answers.push({
+			body: { saved: 'campaign-general' },
+			drawn: { ...fixture('changed'), version: 2 }
+		});
+
+		// pressed as Safari presses a button, which gives it no focus
+		await act(async () => {
+			(document.activeElement as HTMLElement | null)?.blur();
+			button('Save general').click();
+		});
+		await settle();
+
+		expect(banner().textContent).toContain('Changes not public yet');
+		expect(document.activeElement).toBe(document.body);
 	});
 
 	it('offers Undo publish once a Publish replaced a live page, and posts it against the version drawn', async () => {
@@ -861,5 +910,6 @@ describe('the banner', () => {
 		await press(button('Publish'));
 
 		expect(document.body.textContent).toContain('the end date has passed');
+		expect(await toasts()).toEqual([]);
 	});
 });

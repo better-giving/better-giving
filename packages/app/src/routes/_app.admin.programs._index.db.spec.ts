@@ -10,6 +10,7 @@ import { insertProgram, ORIGIN, PASSWORD, signIn } from '../program-routes.testi
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import { finishSetup } from '../webhook-routes.testing';
 import * as layout from './_app';
+import * as editor from './_app.admin.programs.$id';
 import * as list from './_app.admin.programs._index';
 
 // a db spec because every case here reads or writes a row. the chain is mounted rather than the
@@ -51,11 +52,15 @@ type Loaded = {
 	landed: { outcome: string; id: string | null } | null;
 };
 
-async function load({ flash = '', query = '' } = {}): Promise<Loaded> {
+function visit({ flash = '', query = '' } = {}): Promise<Response> {
 	const cookie = [session, flash].filter((value) => value !== '').join('; ');
-	const response = await request(new Request(`${ORIGIN}${LIST}${query}`, { headers: { cookie } }), {
+	return request(new Request(`${ORIGIN}${LIST}${query}`, { headers: { cookie } }), {
 		env: bindings
 	});
+}
+
+async function load(options: Parameters<typeof visit>[0] = {}): Promise<Loaded> {
+	const response = await visit(options);
 	expect(response.status).toBe(200);
 	return (await response.json()) as Loaded;
 }
@@ -137,8 +142,21 @@ describe('/admin/programs create', () => {
 		const response = await create((await load()).newId);
 		const [made] = await readPrograms(db);
 		expect(made?.name).toBe('New Program');
-		expect(response.status).toBe(302);
+		expect(response.status).toBe(303);
 		expect(response.headers.get('Location')).toBe(`${LIST}/${made?.id}`);
+
+		// the editor is told what led to it, for its toast
+		const programs = mountRoutes([
+			{ path: undefined, module: layout },
+			{ path: 'admin/programs/:id', module: editor }
+		]);
+		const opened = await programs(
+			new Request(`${ORIGIN}${LIST}/${made?.id}`, {
+				headers: { cookie: `${session}; ${flashOf(response)}` }
+			}),
+			{ env: bindings }
+		);
+		expect(await opened.json()).toMatchObject({ landed: 'created' });
 	});
 
 	it('makes one program of two presses of one page, both landing in its editor', async () => {
@@ -174,11 +192,10 @@ describe('/admin/programs delete', () => {
 		expect(response.headers.get('Location')).toBe(LIST);
 		expect(await readProgram(db, WATER)).toBeNull();
 
-		expect((await load({ flash: flashOf(response) })).landed).toEqual({
-			outcome: 'deleted',
-			id: null
-		});
-		expect((await load()).landed).toBeNull();
+		// the marker is what the screen's toast is told from, and it is read once.
+		const landed = await visit({ flash: flashOf(response) });
+		expect(await landed.json()).toMatchObject({ landed: { outcome: 'deleted', id: null } });
+		expect(landed.headers.getSetCookie().join()).toMatch(/admin_saved=;.*Max-Age=0/);
 	});
 
 	it('archives one put to use after the list was drawn, and names its row', async () => {

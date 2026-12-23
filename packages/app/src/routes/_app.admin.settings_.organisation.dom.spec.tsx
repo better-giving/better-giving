@@ -13,6 +13,7 @@ import type { CropRect, Cropped } from '$lib/admin/settings/crop-image';
 import { BANNER_REFUSED } from '$lib/admin/settings/banner-crop';
 import { type CropSquare, LOGO_REFUSED } from '$lib/admin/settings/logo-crop';
 import type { Squared } from '$lib/admin/settings/logo-square';
+import { toasts, withToasts } from '$lib/admin/toasts.testing';
 import { countriesByName } from '$lib/org/countries';
 import type { NonprofitLookupAnswer, NonprofitSearchAnswer } from '$lib/org/nonprofit-answers';
 import Settings from './_app.admin.settings_.organisation';
@@ -72,7 +73,7 @@ function mount(tree: ReactNode): HTMLElement {
 	const root = document.createElement('div');
 	document.body.appendChild(root);
 	const mounted = createRoot(root);
-	act(() => mounted.render(tree));
+	act(() => mounted.render(withToasts(tree)));
 	onTestFinished(() => {
 		act(() => mounted.unmount());
 		root.remove();
@@ -108,16 +109,12 @@ const LINKS = {
 	donate: 'https://riverbank.example/donate'
 };
 
-type Block = 'details' | 'social' | 'page';
-
 type Drawn = {
 	readonly details?: Partial<typeof DETAILS> | undefined;
 	readonly social?: Partial<typeof SOCIAL> | undefined;
 	readonly page?: Partial<typeof PAGE> | undefined;
 	readonly logo?: { readonly id: string; readonly src: string } | null | undefined;
 	readonly banner?: { readonly id: string; readonly src: string } | null | undefined;
-	/** the block whose save landed on this page. */
-	readonly saved?: Block | undefined;
 };
 
 /** one request to the logo's or the banner's address: which, its method, and the body it carried. */
@@ -147,6 +144,8 @@ type Reread = {
 	readonly logo?: { readonly id: string; readonly src: string } | null;
 	readonly banner?: { readonly id: string; readonly src: string } | null;
 	readonly version?: number;
+	/** the marker of the block whose save landed. */
+	readonly saved?: string;
 };
 
 /**
@@ -157,7 +156,7 @@ type Reread = {
  * answers what it was drawn with until `reread` names what the next read answers in its place.
  */
 function screen(
-	{ details, social, page, logo, banner, saved }: Drawn,
+	{ details, social, page, logo, banner }: Drawn,
 	answer: (request: Request) => Promise<unknown> = async () => ({ logo: null }),
 	{ search = UNANSWERED, lookup = UNANSWERED }: Nonprofits = {},
 	save: (body: FormData) => unknown = () => null
@@ -177,7 +176,7 @@ function screen(
 		links: LINKS,
 		logo: logo ?? null,
 		banner: banner ?? null,
-		saved: saved ?? null,
+		saved: null as string | null,
 		version: 0
 	};
 	let read: typeof drawn = drawn;
@@ -725,12 +724,12 @@ describe('the blocks', () => {
 
 describe('a save that lands', () => {
 	it.each([
-		['Organization', 'Save organization', 'legal_name'],
-		['Social Media', 'Save social media', 'x'],
-		['Your public page', 'Save public page', 'mission']
-	])('leaves the page where %s was saved', async (heading, save, name) => {
+		['Organization', 'Save organization', 'legal_name', 'details'],
+		['Social Media', 'Save social media', 'x', 'social'],
+		['Your public page', 'Save public page', 'mission', 'page']
+	])('leaves the page where %s was saved, and says so', async (heading, save, name, saved) => {
 		const { root, asked, reread } = screen({}, undefined, {}, () => {
-			reread({ version: 7 });
+			reread({ version: 7, saved });
 			return redirect('/admin/settings/organisation');
 		});
 		const block = card(root, heading);
@@ -743,39 +742,7 @@ describe('a save that lands', () => {
 		await vi.waitFor(() => expect(boxNamed(block, '__version__').value).toBe('7'));
 		expect(asked.saves).toHaveLength(1);
 		expect(scrolled).not.toHaveBeenCalled();
-	});
-});
-
-describe('the card that says Saved', () => {
-	/** what each card's own save button says, top to bottom. */
-	const saves = (root: HTMLElement) =>
-		[...root.querySelectorAll('section button[type="submit"]')].map((button) => button.textContent);
-
-	it.each([
-		['details', ['Saved organization', 'Save social media', 'Save public page']],
-		['social', ['Save organization', 'Saved social media', 'Save public page']],
-		['page', ['Save organization', 'Save social media', 'Saved public page']]
-	] as const)('is the one whose %s save landed, and no other', (saved, words) => {
-		expect(saves(screen({ saved }).root)).toEqual(words);
-	});
-
-	it('goes back to Save once a later save of it is refused', async () => {
-		const { root, asked } = screen({ saved: 'social' }, undefined, {}, () => ({}));
-		const social = card(root, 'Social Media');
-		type(boxNamed(social, 'x'), 'x.com/riverbank');
-		await press(social, 'Save social media');
-		await vi.waitFor(() => expect(asked.saves).toHaveLength(1));
-		// the button says the same while the answer is out, so wait for the answer.
-		await vi.waitFor(() =>
-			expect(social.querySelector('button[type="submit"]:not([aria-busy])')?.textContent).toBe(
-				'Save social media'
-			)
-		);
-
-		// back to the stored value, so nothing but the landing decides the words.
-		type(boxNamed(social, 'x'), '');
-
-		expect(saves(root)[1]).toBe('Save social media');
+		expect(await toasts()).toEqual(['Organization updated']);
 	});
 });
 

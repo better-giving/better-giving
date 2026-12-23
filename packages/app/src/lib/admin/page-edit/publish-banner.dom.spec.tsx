@@ -80,17 +80,6 @@ describe('PublishBanner on the home page', () => {
 		mounted.update({ state: 'public', undoable: true });
 		expect(document.activeElement).toBe(undo);
 	});
-
-	it('tells a screen reader the page is public once a Publish lands', () => {
-		const mounted = mountBanner({ state: 'changed' });
-		const status = mounted.root.querySelector('p[role="status"]');
-		expect(status?.textContent).toBe('');
-
-		mounted.update({ state: 'public' });
-		expect(mounted.root.querySelector('p[role="status"]')).toBe(status);
-		expect(status?.textContent).toBe('Your Home page is public');
-		expect(status?.className).toBe('adm-vh');
-	});
 });
 
 describe('PublishBanner copy link', () => {

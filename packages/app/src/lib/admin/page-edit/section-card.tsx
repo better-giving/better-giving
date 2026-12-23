@@ -24,12 +24,10 @@ import { WHICH_FORM } from '$lib/forms/definition';
 //
 // a card standing in a tab tells it whether it holds unsaved edits, which draws the tab's dot.
 //
-// a save that landed answers `{ saved: <form id> }`, which draws the tick on this card's Save alone.
-// the Save's name carries the card's — "Save general" — in words a reader hears and the eye skips,
-// so the name always holds what the button shows.
-
-/** what a landed save says: it is saved, and reaches donors at Publish. */
-export const PUBLISH_NOTE = 'Saved. Donors see your changes once you publish.';
+// a save that landed answers `{ saved: <form id> }`, which the screen tells in a toast, and the
+// publish banner over the cards says the draft is ahead of the live page. the Save's name
+// carries the card's — "Save general" — in words a reader hears and the eye skips, so the name
+// always holds what the button shows.
 
 /** the screen's writes as the cards read them: whether one is in flight, and which form posted it. */
 export function useScreenWrite() {
@@ -79,11 +77,6 @@ type SectionCardProps = {
 	readonly changed: boolean;
 	/** something the card waits on before it may save — a photo uploading. */
 	readonly held?: boolean | undefined;
-	/**
-	 * what the confirmation says after "Saved" about the rest of the page. the default is true of
-	 * every card's save: it is in the draft, and donors see it at Publish.
-	 */
-	readonly saved?: string | undefined;
 	/** run before conform's pass, with the form about to post: the end date's time zone. */
 	readonly beforeSubmit?: ((form: HTMLFormElement) => void) | undefined;
 	readonly hint?: ReactNode;
@@ -99,7 +92,6 @@ export function SectionCard({
 	changed,
 	held = false,
 	beforeSubmit,
-	saved = PUBLISH_NOTE,
 	hint,
 	children
 }: SectionCardProps) {
@@ -107,7 +99,7 @@ export function SectionCard({
 	const answer = useScreenAnswer();
 	const pending = posted === form.id;
 	const save = useSaveState({
-		landed: answer?.saved === form.id,
+		landed: false,
 		changed: changed && !held,
 		pending
 	});
@@ -139,17 +131,10 @@ export function SectionCard({
 								Save<span className="adm-vh"> {saveName}</span>
 							</>
 						}
-						doneLabel={
-							<>
-								Saved<span className="adm-vh"> {saveName}</span>
-							</>
-						}
-						elsewhere={saved}
 						state={state}
 						disabled={writing && !pending}
 					/>
 					{state === 'idle' ? <p className="adm-hint">Unsaved changes</p> : null}
-					{state === 'done' ? <p className="adm-hint">{saved}</p> : null}
 				</div>
 			</Section>
 		</Form>

@@ -92,8 +92,6 @@ export type SupporterSetting = {
 	readonly mayChange: boolean;
 	/** whether a save is in flight. */
 	readonly pending: boolean;
-	/** whether the last save landed and nothing has answered since. */
-	readonly saved: boolean;
 	/** the sentence the last save was refused with; null with none. */
 	readonly refused: string | null;
 };
@@ -432,7 +430,8 @@ function SettingCard({
 		setChecked(setting.enabled);
 	}
 	const save = useSaveState({
-		landed: setting.saved,
+		// a landed save is told in a toast (./supporter-tab.tsx).
+		landed: false,
 		changed: checked !== setting.enabled,
 		pending: setting.pending
 	});
@@ -477,7 +476,6 @@ function SettingCard({
 				<div className="adm-actions">
 					<SaveButton
 						state={buttonState(save)}
-						elsewhere=""
 						aria-describedby={setting.refused === null ? undefined : refusalId}
 					/>
 					{/* there before it speaks, so a refusal is announced as it arrives. */}

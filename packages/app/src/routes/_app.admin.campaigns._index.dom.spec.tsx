@@ -2,6 +2,7 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, Outlet, redirect, useActionData, useLoaderData } from 'react-router';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { toasts, withToasts } from '$lib/admin/toasts.testing';
 import { isFiltered } from '$lib/table-filters';
 import { WHICH_FORM } from '$lib/forms/definition';
 import Campaigns from './_app.admin.campaigns._index';
@@ -90,8 +91,9 @@ const SUPPORTERS: NonNullable<Loaded['supporters']> = {
 	filtered: false
 };
 
-/** what the action does with the next post: refuse it, redirect, or never settle. */
+/** what the action does with the next post: say it saved, refuse it, redirect, or never settle. */
 type Answer =
+	| { readonly saved: string }
 	| { readonly refuse: unknown; readonly status: number }
 	| {
 			readonly redirect: string;
@@ -148,6 +150,7 @@ async function answer({ request }: { request: Request }) {
 		holdLoads = next.thenHoldLoads ?? false;
 		return redirect(next.redirect);
 	}
+	if ('saved' in next) return Response.json(next);
 	return Response.json(next.refuse, { status: next.status });
 }
 
@@ -164,7 +167,7 @@ function mount(tree: ReactNode) {
 	const root = document.createElement('div');
 	document.body.appendChild(root);
 	const mounted = createRoot(root);
-	act(() => mounted.render(tree));
+	act(() => mounted.render(withToasts(tree)));
 	onTestFinished(() => {
 		act(() => mounted.unmount());
 		root.remove();
@@ -293,6 +296,17 @@ describe('the tabs', () => {
 		expect(root.querySelector('input[role="switch"]')).not.toBeNull();
 		expect(root.querySelectorAll('h1')).toHaveLength(1);
 		expect(root.querySelector('h1')?.textContent).toBe('Campaigns');
+	});
+
+	it('says a saved supporter setting in a toast', async () => {
+		answers = [{ saved: 'setting' }];
+		const root = await screen(`${SCREEN}?tab=supporters`);
+
+		await press(root.querySelector<HTMLElement>('input[role="switch"]') as HTMLElement);
+		await press(control('Save', root));
+
+		expect(posted).toEqual([{ [WHICH_FORM]: 'supporter-setting' }]);
+		expect(await toasts()).toEqual(['Settings updated']);
 	});
 
 	it('keeps the Supporter campaigns filter and its chip where the address’s filter matched nothing', async () => {
@@ -536,18 +550,18 @@ describe('a press in flight', () => {
 });
 
 describe('what the editor’s Delete says on the list it lands on', () => {
-	it('says Deleted and puts focus on the heading', async () => {
+	it('says so in a toast and puts focus on the heading', async () => {
 		flash = { deleted: true };
 		const root = await screen();
 
-		expect(root.querySelector('[role="status"]')?.textContent).toBe('Deleted');
+		expect(await toasts()).toEqual(['Campaign deleted']);
 		expect(document.activeElement).toBe(root.querySelector('h1'));
 	});
 
 	it('says nothing and moves nobody when the list is opened with no press behind it', async () => {
-		const root = await screen();
+		await screen();
 
-		expect(root.querySelector('[role="status"]')?.textContent).toBe('');
+		expect(await toasts()).toEqual([]);
 		expect(document.activeElement).toBe(document.body);
 	});
 });

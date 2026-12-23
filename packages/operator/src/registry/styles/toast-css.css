@@ -1,0 +1,119 @@
+/* the registry's toast as plain css, no tailwind: a short message that comes up
+   in the corner after an action and leaves by itself, and the region that holds
+   the toasts. it has no React side in the registry: toast-css.test.tsx holds
+   the look to the tokens the usage note names, in light and dark, for the
+   default and example themes. reads only the variables the `variables` item
+   declares; the close is bare-icon-button-css's ds-icon-bare.
+
+   when a toast comes and goes is the page's: the usage note has the script. the
+   spacing step, the type size, the easing and the floating layer's z-index live
+   only in tailwind's theme; they are declared here under ds- names with the
+   same values, and the test holds them equal. */
+.ds-toasts,
+.ds-toast {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+}
+
+/* the region: a column in the corner that grows up, the newest toast last. it
+   is on the page all the time, so it lets the pointer through to what is under
+   it; only the toasts take it */
+.ds-toasts {
+  --ds-z-index-floating: 60;
+  box-sizing: border-box;
+  position: fixed;
+  inset-block-end: calc(
+    var(--ds-spacing) *
+    4 +
+    env(safe-area-inset-bottom, 0px)
+  );
+  inset-inline-end: calc(var(--ds-spacing) * 4);
+  z-index: var(--ds-z-index-floating);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: calc(var(--ds-spacing) * 2);
+  inline-size: calc(var(--ds-spacing) * 89);
+  max-inline-size: calc(100% - var(--ds-spacing) * 8);
+  pointer-events: none;
+}
+/* a dialog's own region: the dialog scales or slides as it closes, which would
+   pull the toast off the screen's corner */
+dialog:not([open]) > .ds-toasts {
+  visibility: hidden;
+}
+
+/* as wide as its words, up to the region. the icon and the close are on the
+   text's first line, however many it takes */
+.ds-toast {
+  --ds-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
+  --ds-text-sm-lh: calc(1.25 / 0.875);
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-content: safe center;
+  align-items: start;
+  gap: calc(var(--ds-spacing) * 3);
+  min-block-size: calc(var(--ds-spacing) * 12);
+  max-inline-size: 100%;
+  padding: calc(var(--ds-spacing) * 3) calc(var(--ds-spacing) * 4);
+  border-radius: var(--radius-card);
+  background-color: var(--popover);
+  color: var(--gray-12);
+  box-shadow: var(--shadow-floating);
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+  font-weight: normal;
+  pointer-events: auto;
+  transition-property: opacity, scale, display;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ds-ease-out);
+  transition-behavior: allow-discrete;
+}
+@starting-style {
+  .ds-toast {
+    opacity: 0;
+    scale: 0.95;
+  }
+}
+/* leaving: the box stays until it has faded (display, discrete) */
+.ds-toast[hidden] {
+  display: none;
+  opacity: 0;
+  scale: 0.95;
+}
+
+.ds-toast > svg {
+  --ds-icon: calc(var(--ds-spacing) * 4.5);
+  inline-size: var(--ds-icon);
+  block-size: var(--ds-icon);
+}
+.ds-toast > :is(svg, .ds-icon-bare) {
+  margin-block: calc((1lh - var(--ds-icon)) / 2);
+}
+.ds-toast-success > svg {
+  color: var(--success);
+}
+.ds-toast-error > svg {
+  color: var(--destructive);
+}
+.ds-toast-info > svg {
+  color: var(--primary);
+}
+.ds-toast-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* 4px a side: room for its 24px press area. on touch that is 44px and
+   reaches past it */
+.ds-toast > .ds-icon-bare {
+  margin-inline: var(--ds-spacing);
+}
+
+/* forced colors drop the shadow, all that sets the toast off the page */
+@media (forced-colors: active) {
+  .ds-toast {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}

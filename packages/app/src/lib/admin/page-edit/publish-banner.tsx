@@ -2,7 +2,7 @@ import { Button } from '@better-giving/operator/components/controls/Button';
 import { CopyControl } from '@better-giving/operator/components/controls/CopyControl';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Form } from 'react-router';
 import { LinkBox } from '../link-box';
 import { recordVersion, whichForm } from '../use-admin-form';
@@ -21,10 +21,11 @@ import { formRefusal, useScreenAnswer, useScreenWrite } from './section-card';
 // - ended: the campaign's page shows its ended screen; Publish puts it back up as drafted.
 //
 // public is the done tone and ended the note; the others are the attention tone, since something
-// stands between the draft and donors. the home page is always public and has no Unpublish, so with nothing waiting
-// it draws the presses alone and no banner to say what is always true; the status line still tells a
-// screen reader once a Publish lands. its presses stand under the banner and not in it, so Undo
-// publish keeps the focus when the banner comes or goes. the presses post to the
+// stands between the draft and donors. a press that moves the page takes itself off the banner, so
+// focus goes to the screen's heading. the home page is always public and has no Unpublish, so with
+// nothing waiting it draws the presses alone and no banner to say what is always true. its presses
+// stand under the banner and not in it, so Undo publish keeps the focus when the banner comes or
+// goes. the presses post to the
 // screen's action ($lib/server/pages/publish.ts's `answerPublishPress`) against the version drawn.
 // `liveLink` is the word on the link to `livePath`, which opens in a new tab: View live page for a
 // campaign, and Open donation page on the home page's screen. the rail's head opens `/` too, in
@@ -80,6 +81,15 @@ export function PublishBanner({
 		formRefusal({ id: PUBLISH_FORM_ID }, answer) ??
 		formRefusal({ id: UNPUBLISH_FORM_ID }, answer) ??
 		formRefusal({ id: UNDO_FORM_ID }, answer);
+
+	const stood = useRef(state);
+	useEffect(() => {
+		if (state === stood.current) return;
+		stood.current = state;
+		// a card's Save moves the page to `changed` and keeps its own press
+		if (state === 'changed' || document.activeElement !== document.body) return;
+		document.querySelector<HTMLElement>('h1')?.focus();
+	}, [state]);
 
 	const press = (id: string, label: string, variant: 'primary' | 'default') => (
 		<Form method="post" key={id}>
@@ -151,11 +161,7 @@ export function PublishBanner({
 				<LinkBox url={copyUrl} label={`${noun} link`} />
 			) : null}
 			<p role="status" className={refusal === null ? 'adm-vh' : undefined}>
-				{refusal === null ? (
-					home && state === 'public' ? (
-						WORDS.public(noun)
-					) : null
-				) : (
+				{refusal === null ? null : (
 					<StatusWord register="momentary" blocked mark="circle-alert">
 						{refusal}
 					</StatusWord>

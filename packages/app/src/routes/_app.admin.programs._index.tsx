@@ -6,10 +6,11 @@ import { Mark } from '@better-giving/operator/components/status/Mark';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import { type MouseEvent, useEffect } from 'react';
-import { data, Form, href, Link, redirect, useNavigate, useNavigation } from 'react-router';
+import { data, Form, href, Link, useNavigate, useNavigation } from 'react-router';
 import { uuidv7 } from 'uuidv7';
 import { z } from 'zod';
 import { ScreenHeading } from '$lib/admin/crumbs';
+import { useLandedToast } from '$lib/admin/landed-toast';
 import { screenTitle } from '$lib/admin/screen-title';
 import { PROGRAM_STATUS_TONES } from '$lib/admin/status-tones';
 import { formPress } from '$lib/admin/unreached';
@@ -71,7 +72,10 @@ const KEPT = 'A gift, form or campaign uses this program, so it stays archived.'
 const OUTCOMES = ['deleted', 'archived'] as const;
 type Outcome = (typeof OUTCOMES)[number];
 
-const LANDED_WORDS: Record<Outcome, string> = { deleted: 'Deleted', archived: 'Archived' };
+const LANDED_WORDS: Record<Outcome, string> = {
+	deleted: 'Program deleted',
+	archived: 'Program archived'
+};
 
 export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];
@@ -129,7 +133,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 			console.error('making a program failed:', e);
 			return invalid(500, submission.reject({ formErrors: [CREATE_FAILED] }));
 		}
-		return redirect(href('/admin/programs/:id', { id }));
+		return redirectWithFlash(request, SAVED_FLASH, href('/admin/programs/:id', { id }), 'created');
 	}
 
 	async function remove() {
@@ -187,7 +191,6 @@ const held = (pressing: boolean) => ({
 
 export default function Programs({ loaderData, actionData }: Route.ComponentProps) {
 	const { programs, newId, deleting, landed } = loaderData;
-	const navigation = useNavigation();
 	const creating = usePressing(PROGRAM_CREATE);
 	const createRefusal = refusalOf(PROGRAM_CREATE, actionData);
 
@@ -198,8 +201,7 @@ export default function Programs({ loaderData, actionData }: Route.ComponentProp
 		const title = landed.id === null ? null : document.getElementById(titleId(landed.id));
 		(title ?? document.querySelector<HTMLElement>('h1'))?.focus();
 	}, [landed]);
-	// emptied while a press is in flight, so a second landing of the same word is announced too.
-	const said = landed !== null && navigation.state === 'idle' ? LANDED_WORDS[landed.outcome] : '';
+	useLandedToast(landed, landed === null ? null : LANDED_WORDS[landed.outcome]);
 
 	return (
 		<Column wide>
@@ -215,9 +217,6 @@ export default function Programs({ loaderData, actionData }: Route.ComponentProp
 					</Form>
 				}
 			/>
-			<p role="status" className="adm-vh">
-				{said}
-			</p>
 			{createRefusal === undefined ? null : (
 				<Banner tone="blocker" word="Not created">
 					<MarkedText text={createRefusal} />

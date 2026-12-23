@@ -7,11 +7,14 @@ import {
 	MediaCard,
 	SettingsCard
 } from '$lib/admin/page-edit/campaign-cards';
+import { useLandedToast } from '$lib/admin/landed-toast';
 import { EditTabs } from '$lib/admin/page-edit/edit-tabs';
 import { PublishBanner } from '$lib/admin/page-edit/publish-banner';
 import { DeleteCard, EndCard, UnreadableDraft } from '$lib/admin/page-edit/page-presses';
+import { useScreenWrite } from '$lib/admin/page-edit/section-card';
 import { screenTitle } from '$lib/admin/screen-title';
 import { formPress } from '$lib/admin/unreached';
+import type { AdminActionData } from '$lib/admin/use-admin-form';
 import { CAMPAIGN_EDIT_FORM_IDS } from '$lib/page/edit-forms';
 import {
 	DELETE_FORM_ID,
@@ -145,8 +148,18 @@ export function clientAction({ request, serverAction }: Route.ClientActionArgs) 
 	return formPress(request, serverAction);
 }
 
-export default function CampaignEditPage({ loaderData }: Route.ComponentProps) {
+/** what a press that landed says, or null for one the page shows itself. */
+function landedWords(answer: AdminActionData): string | null {
+	if (answer?.published === true) return 'Campaign is live';
+	if (answer?.finished === END_FORM_ID) return 'Campaign ended';
+	return typeof answer?.saved === 'string' ? 'Campaign saved' : null;
+}
+
+export default function CampaignEditPage({ loaderData, actionData }: Route.ComponentProps) {
 	const { name, host, version, banner } = loaderData;
+	// once the page is read again, which takes End's question down: a toast is unreadable under it.
+	const { writing } = useScreenWrite();
+	useLandedToast(actionData, writing ? null : landedWords(actionData));
 	const finish = banner.endable ? (
 		<EndCard
 			name={name}

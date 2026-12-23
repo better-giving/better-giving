@@ -105,7 +105,7 @@ export function hasEditsToReset(row: Page): boolean {
 
 const RESET = defineForm({ id: RESET_FORM_ID, schema: z.object({}) });
 
-const NOTHING_TO_RESET = 'Nothing was reset: the Donation page is already the default.';
+const NOTHING_TO_RESET = 'Nothing was reset: the Home page is already the default.';
 const FAILED = 'Resetting failed and nothing was changed. Try again.';
 
 /**

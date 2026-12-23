@@ -29,9 +29,9 @@ import { Button } from './Button.jsx';
  * @typedef {SaveButtonOwnProps & ComponentProps<'button'>} SaveButtonProps
  */
 
-/* four states. the outcome reports at the control that carried the write, in place, with scroll
-   preserved — not a toast, not a banner at the top of the page. four of these sit in one column
-   on the settings screen, so "done" is a quiet swap and never an alarm.
+/* four states. a screen that reports its landed save in a toast (../status/Toasts.jsx) never hands
+   this button "done". one that does not has it reported here, at the control that carried the
+   write, with scroll preserved: a quiet swap and never an alarm.
    a group holding nothing to save is "disabled" and has no second spelling: what the button
    reports is the group's own state, answerable and answered wherever the markup was rendered
    (packages/operator/src/save-state.ts). */
