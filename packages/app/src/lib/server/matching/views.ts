@@ -4,12 +4,11 @@ import { authUser } from '../db/auth-schema';
 import type { Db } from '../db/client';
 import { type GiftMatch, giftMatch } from '../db/schema';
 import { type MatchGift, readMatchGift } from '../donations/queries';
-import { mailingAddress, type MatchSponsor } from '../email/match';
+import { mailingAddress } from '../email/match';
 import { readOrgProfile } from '../org/queries';
 import { type MatchStatus, matchStatus } from '../../matching/status';
 import { DONOR, SYSTEM } from './match';
 import { reminderOwed } from './reminders';
-import { readMatchSponsor } from './sponsor';
 
 // what the two screens about one gift's match are drawn from: the donor's own gift page, reached by
 // its token with no sign-in, and the staff gift detail in /admin. each answers plain values a route
@@ -21,15 +20,13 @@ import { readMatchSponsor } from './sponsor';
 // (src/routes/gift-match.privacy.db.spec.ts holds that).
 
 /**
- * the paperwork an employer's giving portal asks for. the legal name, the EIN and the address are the
- * filer's: the sponsor's where one received the gift, else the nonprofit's. the nonprofit's address is
- * `null` where the profile holds none whole, and the page and the copied text then leave its row out;
- * its legal name is `null` only on a profile never saved, and its EIN where the profile holds none.
+ * the paperwork an employer's giving portal asks for, with the nonprofit as the filer. the address
+ * is `null` where the profile holds none whole, and the page and the copied text then leave its row
+ * out. the legal name is `null` only on a profile never saved, and the EIN where the profile holds
+ * none.
  */
 export type FilingDetails = {
-	/** the fiscal sponsor that received the gift, or `null` where the nonprofit did. */
-	readonly sponsor: MatchSponsor | null;
-	readonly legalName: string | null;
+	readonly nonprofit: string | null;
 	readonly ein: string | null;
 	readonly mailingAddress: string | null;
 	/** what is left of the gift after its refunds (`MatchGift.remainingMinor`), read at view time. */
@@ -118,12 +115,11 @@ export async function readGiftPage(
 }
 
 async function filingOf(db: Db, gift: MatchGift): Promise<FilingDetails> {
-	const [org, sponsor] = await Promise.all([readOrgProfile(db), readMatchSponsor(db, gift.id)]);
+	const org = await readOrgProfile(db);
 	return {
-		sponsor,
-		legalName: (sponsor ?? org)?.legalName ?? null,
-		ein: sponsor?.ein ?? org?.taxId ?? null,
-		mailingAddress: sponsor?.address ?? mailingAddress(org),
+		nonprofit: org?.legalName ?? null,
+		ein: org?.taxId ?? null,
+		mailingAddress: mailingAddress(org),
 		amountMinor: gift.remainingMinor,
 		givenMinor: gift.totalMinor,
 		currency: gift.currency,
@@ -147,7 +143,7 @@ export function filingDetailsText(filing: FilingDetails): string {
 				? `Sent on ${formatDate(filing.receiptSentAt)}`
 				: `Emailed to ${filing.receiptEmail} on ${formatDate(filing.receiptSentAt)}`;
 	const rows: [string, string | null][] = [
-		[filing.sponsor === null ? 'Nonprofit' : 'Recipient legal name', filing.legalName],
+		['Nonprofit', filing.nonprofit],
 		['EIN', filing.ein],
 		['Mailing address', filing.mailingAddress],
 		['Gift amount', giftAmount(filing.amountMinor, filing.givenMinor, filing.currency)],
@@ -193,20 +189,16 @@ export type StaffMatchView = {
 		readonly employer: string | null;
 		readonly history: readonly MatchEvent[];
 	} | null;
-	/**
-	 * the nonprofit is the filer and its profile holds no whole mailing address, so donors' pages and
-	 * mail leave it out.
-	 */
+	/** the profile holds no whole mailing address, so donors' pages and mail leave it out. */
 	readonly mailingAddressMissing: boolean;
 };
 
 /** the staff detail for the gift `donationId`, or `null` where no gift has the id. */
 export async function readStaffMatch(db: Db, donationId: string): Promise<StaffMatchView | null> {
-	const [gift, [row], org, sponsor] = await Promise.all([
+	const [gift, [row], org] = await Promise.all([
 		readMatchGift(db, donationId),
 		db.select().from(giftMatch).where(eq(giftMatch.donationId, donationId)).limit(1),
-		readOrgProfile(db),
-		readMatchSponsor(db, donationId)
+		readOrgProfile(db)
 	]);
 	if (gift === null) return null;
 	return {
@@ -225,7 +217,7 @@ export async function readStaffMatch(db: Db, donationId: string): Promise<StaffM
 			row === undefined
 				? null
 				: { status: matchStatus(row), employer: row.employer, history: historyOf(row) },
-		mailingAddressMissing: sponsor === null && mailingAddress(org) === null
+		mailingAddressMissing: mailingAddress(org) === null
 	};
 }
 

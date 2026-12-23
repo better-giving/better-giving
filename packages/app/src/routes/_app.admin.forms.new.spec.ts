@@ -2,15 +2,15 @@ import { RouterContextProvider } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { FormInputField } from '$lib/forms/fields';
 import { STAFF_USER_ID } from '$lib/server/auth';
-import { staff } from '../context';
+import { platform, staff } from '../context';
 import { action } from './_app.admin.forms.new';
 
 // a node spec, not a workers one, and the split is CLAUDE.md's: what is asserted here is the half
 // of the save that returns before the database is reached, so there is nothing for a real database to
-// prove. the request context below is deliberately empty — a submission the parser rejects that
-// still reached for a handle would be the bug this file catches, and reaching for one on an empty
-// context throws. everything past the parser lives in `_app.admin.forms.new.db.spec.ts` beside
-// it.
+// prove. the request context below deliberately holds no database — a submission the parser rejects
+// that still reached for a handle would be the bug this file catches, and reaching for one the
+// context does not hold throws. everything past the parser lives in
+// `_app.admin.forms.new.db.spec.ts` beside it.
 //
 // every case reads its refusal off one shape, reconciled once in `save` below. three of the four
 // keys are a reading of conform's submission result and the fourth is a decision:
@@ -70,7 +70,7 @@ type Rejection = {
  *
  * the amounts are a repeating row editor, so each row carries its own indexed name — the one
  * bracket a submitted body may hold (`$lib/server/conform.ts`) — and the sites all repeat one name.
- * a form with no sites submits no key for the group.
+ * a form that lists no site submits no key for the group.
  */
 function bodyOf(fields: Record<string, string | string[]>): FormData {
 	const body = new FormData();
@@ -101,6 +101,7 @@ async function save(fields: Record<string, string | string[]>) {
 
 	// the deployer, who is drawn every box this screen has, sites included.
 	const context = new RouterContextProvider();
+	context.set(platform, { env: {} } as never);
 	context.set(staff, { id: STAFF_USER_ID } as never);
 
 	const returned = (await action({ request, context } as never)) as unknown as Rejection;
@@ -159,7 +160,7 @@ describe('/admin/forms/new save — what never reaches the database', () => {
 		expect(data.form.message).toBeUndefined();
 		// the sites are deliberately not on this list. a group with nothing selected submits no key at
 		// all and `.prefault([])` feeds that absence through the schema, which states nothing about an
-		// empty list: a form is made ahead of the site it goes on.
+		// empty list: a new form is on its default site already.
 		expect(Object.keys(data.form.errors).sort()).toEqual([
 			'max_minor',
 			'min_minor',

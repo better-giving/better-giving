@@ -1,30 +1,35 @@
 import { elementSnippet, runtimeSnippet } from '@better-giving/form/embed/snippet';
 import { Modal } from '@better-giving/operator/behaviour/Dialog';
-import { Button } from '@better-giving/operator/components/controls/Button';
 import { CodeSlab, InlineCode } from '@better-giving/operator/components/data/CodeSlab';
 import { CreateCard } from '@better-giving/operator/components/data/CreateCard';
 import { Column, List } from '@better-giving/operator/components/shell/Layout';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { Mark } from '@better-giving/operator/components/status/Mark';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
-import { siteLabel } from '@better-giving/operator/origins';
 import { formStatusWord } from '$lib/admin/status-tones';
 import { useEffect, useRef } from 'react';
 import { data, href, Link, useNavigate } from 'react-router';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { screenTitle } from '$lib/admin/screen-title';
+import { Tip } from '$lib/admin/tip';
+import { useTips } from '$lib/admin/use-tips';
+import { formatMinor } from '$lib/donations/money';
+import { FORM_CURRENCY } from '$lib/forms/amounts';
 import { ORIGINS_FORM_ID } from '$lib/forms/fields';
 import { anyBlocker } from '$lib/forms/readiness';
+import { publishedOrigin, readAuthEnv, readPin } from '$lib/server/auth';
 import { readConfigEnv } from '$lib/server/config/env';
 import { loadFailed } from '$lib/server/db/load-failure';
 import { CREATED_FLASH, takeFlash } from '$lib/server/flash';
 import { readForms } from '$lib/server/forms/queries';
 import { formsReadiness } from '$lib/server/forms/readiness';
+import { readGiftsThroughForms } from '$lib/server/ledger/queries';
 import { readOrgProfile } from '$lib/server/org/queries';
+import { giftCount } from '$lib/supporter/area/copy';
 import { database, platform } from '../context';
 import type { Route } from './+types/_app.admin.forms._index';
 
-// the forms a deployment has, the sites each one is on, and the snippet an operator pastes into
+// the forms a deployment has, what each one has raised, and the snippet an operator pastes into
 // their own site. nothing is written here — every change to a form, its sites included, is made on
 // the screens under `new` and `[id]`.
 //
@@ -47,9 +52,9 @@ import type { Route } from './+types/_app.admin.forms._index';
 // gates none, and withholds no snippet. the card that leads the list is a link that never gates.
 //
 // this file is deliberately thin. what reaches the database lives in
-// `$lib/server/forms/queries.ts`; the only job here is a projection. neither the database's
-// type (`Db` in $lib/server/db/client.ts) nor the `form` table object is named anywhere in this
-// route, and neither may be.
+// `$lib/server/forms/queries.ts` and `$lib/server/ledger/queries.ts`; the only job here is a
+// projection. neither the database's type (`Db` in $lib/server/db/client.ts) nor the `form` table
+// object is named anywhere in this route, and neither may be.
 
 /** the screen's name, in its heading and in the document title. */
 const SCREEN_TITLE = 'Donation forms';
@@ -62,15 +67,21 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 }
 
 export async function loader({ context, request, url }: Route.LoaderArgs) {
-	// the forms and the organisation row `formsReadiness` reads for the status word.
+	// the forms, what each has raised, and the organisation row `formsReadiness` reads for the status
+	// word.
 	// a missing row is a blocker, not a failed load: `readOrgProfile` answers null. the cause itself
 	// is logged, and the diagnostic is about the database rather than about the table, because what a
 	// fresh deployment actually hits here is a schema that was never migrated.
 	const db = context.get(database);
 	let forms: Awaited<ReturnType<typeof readForms>>;
 	let profile: Awaited<ReturnType<typeof readOrgProfile>>;
+	let given: Awaited<ReturnType<typeof readGiftsThroughForms>>;
 	try {
 		[forms, profile] = await Promise.all([readForms(db), readOrgProfile(db)]);
+		given = await readGiftsThroughForms(
+			db,
+			forms.map((form) => form.id)
+		);
 	} catch (e) {
 		console.error('loading the donation forms page failed:', e);
 		loadFailed('This page');
@@ -93,18 +104,21 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 	const burned = new Headers();
 	if (landed !== null) burned.append('Set-Cookie', landed.clear);
 
-	const origin = new URL(request.url).origin;
+	// where `BETTER_AUTH_URL` pins an address, the pasted block names it, whichever host this list is
+	// read at.
+	const origin = publishedOrigin(url, readPin(readAuthEnv(context.get(platform).env)));
 
-	// an explicit projection rather than the rows. `revenue_account_id`, the timestamps and the two
-	// other JSON columns are none of this page's business — the screen that edits one reads those.
+	// an explicit projection rather than the rows. `revenue_account_id`, the timestamps and the
+	// three JSON columns are none of this page's business — the screen that edits one reads those.
+	const through = new Map(given.map((row) => [row.formId, row]));
 	const listed = forms.map((form) => ({
 		id: form.id,
 		name: form.name,
 		// the value, not a word: `FORM_STATUS_LABELS` in `$lib/forms/statuses.ts` is importable by a
 		// component, so the page puts words to it and there is one copy of them.
 		//
-		// the status is shown and the embed is not gated on it. a form is born `draft`, so
-		// `status === 'live'` as a condition on the Embed control would render nothing at all on a
+		// the status is shown and the snippet is not gated on it. a form is born `draft`, so
+		// `status === 'live'` as a condition on the snippet's press would render nothing at all on a
 		// deployment whose forms are all new — which is the step this page exists to deliver.
 		status: form.status,
 		// neither what a donor may pay by nor how often a gift may repeat is on this list, and neither
@@ -113,7 +127,8 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 		// account, and the pledge rails Payments has on, stock once a ticker list is held, less what a
 		// form that gives something back can't take (`$lib/server/forms/published-config.ts`), so a
 		// per-form answer here would be a column read back as a decision nobody made.
-		origins: form.allowedOrigins
+		raisedMinor: through.get(form.id)?.raisedMinor ?? 0,
+		gifts: through.get(form.id)?.gifts ?? 0
 	}));
 
 	// the form whose snippet the operator has asked to see, if any. the question is on the address
@@ -164,24 +179,23 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 /* the shape a form takes on this list, drawn hidden inside the create card so that card stands as
    tall as a record whether or not the deployment has one yet. it carries no link and no heading:
    the card is one press, and either would be a focusable node inside an `aria-hidden` subtree —
-   `CreateCard`'s `ghost` prop says the rest. the presses in it are plain elements wearing the
-   press's classes for that same reason. */
+   `CreateCard`'s `ghost` prop says the rest. the press in it is a plain element wearing the press's
+   classes for that same reason. */
 const SAMPLE = (
-	<div className="adm-record">
-		<div className="adm-record__head adm-record__head--marked">
-			<span className="adm-record__mark">
-				<Mark name="blocks" />
-			</span>
+	<div className="adm-record adm-record--raised">
+		<div className="adm-record__head">
 			<span className="adm-record__title">Form name</span>
-			<StatusWord tone="done">Live</StatusWord>
+			<div className="adm-record__end">
+				<StatusWord tone="done">Live</StatusWord>
+				<span className="ds-icon-bare ds-icon-bare-sm">
+					<Mark name="code" />
+				</span>
+			</div>
 		</div>
-		<ul className="adm-record__origins adm-record__foot adm-record__foot--sites">
-			<li>
-				<Button as="span" variant="soft" size="sm">
-					example.org
-				</Button>
-			</li>
-		</ul>
+		<p className="adm-record__raised">
+			<span className="adm-record__money">$0.00</span>
+			<span>0 gifts</span>
+		</p>
 	</div>
 );
 
@@ -189,24 +203,20 @@ const SAMPLE = (
 // own site, and a way to reach the screen that configures one. it writes no form: every change to a
 // form happens on its own page.
 //
-// each record ends in the sites an operator has selected for that form, and every one of them is a
-// press. a site's press opens the embed card, because what an operator came for is the block to
-// paste into that page rather than a list of where the form is allowed. what the card hands over is
-// two placements rather than one block — the runtime, once per page, and the element, wherever the
-// form appears — because that is the instruction an integrator is following, and both are a value
-// somebody takes away rather than one they read down a list.
+// each record says what its form has raised. where a form is allowed is read on the form's own page:
+// the deployment's own address is on every form (`formSites` in $lib/forms/sites.ts), so a list of
+// sites here would open every record with the same one. the press beside the status opens the embed
+// card, and what the card hands over is two placements rather than one block — the runtime, once per
+// page, and the element, wherever the form appears — because that is the instruction an integrator is
+// following, and both are a value somebody takes away rather than one they read down a list.
 //
 // because it writes no form, it gates nothing. a live form whose deployment has a blocker says
 // Not taking gifts beside its name, which is the one report this list makes of that state. the
 // block that says which line stands stays on the screens under `new` and `[id]`, and the card
 // that leads the list is a plain link that is never switched off.
-//
-// a value a form has not been given is stated as a fact about that form and never as a warning
-// about it. a form nobody has selected a site on ends in one press, Get the snippet, which goes to
-// the sites on the form's own page: the snippet loads on no outside site until one is listed, and
-// that page holds the field and the snippet together.
 export default function DonationForms({ loaderData }: Route.ComponentProps) {
 	const { created, embedding, forms, giftsBlocked } = loaderData;
+	useTips();
 
 	// the notice arrives already holding its text, and a live region that arrives carrying its own
 	// text is one insertion rather than a change: no reader announces it, and focus is still on
@@ -251,7 +261,7 @@ export default function DonationForms({ loaderData }: Route.ComponentProps) {
 
 			{/* no opening sentence, and the page is not missing one: what a snippet is for is said
 			    where one is handed over — on the form's own page, over that form's slab, and in the
-			    card a site's press opens — so an instruction here would be the same instruction read
+			    card a record's press opens — so an instruction here would be the same instruction read
 			    before there is anything to act on. */}
 
 			<List>
@@ -266,26 +276,19 @@ export default function DonationForms({ loaderData }: Route.ComponentProps) {
 				{forms.map((form) => {
 					const standing = formStatusWord(form.status, giftsBlocked);
 					return (
-						// a form is a record rather than a run of paragraphs: its name and its status on one
-						// baseline, then the places it is used, each one a press.
+						// a form is a record rather than a run of paragraphs: its name against its status and
+						// the press for its snippet, then what it has raised.
 						//
 						// the record is written out of the classes packages/operator/src/styles/adm.css
-						// already draws rather than mounted from the library's `RecordCard`, which draws all
-						// of this: the level is the caller's, the status word takes its tone, the mark is a
-						// name from the closed set, and the origins are a foot of presses. adopting it is a
-						// screen's change rather than a part's.
+						// draws rather than mounted from the library's `RecordCard`, which holds no press
+						// beside its status.
 						//
-						// the id is not a value on the card and must not become one. every press is already
-						// built from it — the name links to the form's own page, and the foot carries it in
-						// the addresses it points at — so a row printing it would be one string said again
-						// with no job.
-						<section className="adm-record" key={form.id}>
-							<div className="adm-record__head adm-record__head--marked">
-								{/* the glyph the rail carries for Donation forms ($lib/admin/destinations.ts),
-							    so a card and the destination that reached it agree on sight. */}
-								<span className="adm-record__mark">
-									<Mark name="blocks" />
-								</span>
+						// the id is not a value on the card and must not become one. both presses are
+						// already built from it — the name links to the form's own page, and the snippet's
+						// carries it in the address it points at — so a row printing it would be one string
+						// said again with no job.
+						<section className="adm-record adm-record--raised" key={form.id}>
+							<div className="adm-record__head">
 								{/* the name is a plain link and takes the title's own type role, rather than
 							    arriving at a button's and being pushed back out of it.
 
@@ -295,68 +298,51 @@ export default function DonationForms({ loaderData }: Route.ComponentProps) {
 								<h2 className="adm-record__title">
 									<Link to={href('/admin/forms/:id', { id: form.id })}>{form.name}</Link>
 								</h2>
-								{/* Live is the accent and Draft is the ochre of a form still waiting. a live
-							    form this deployment cannot serve says Not taking gifts.
-							    `formStatusWord` in $lib/admin/status-tones.ts. `readForms` leaves an
-							    archived form off this list. */}
-								<StatusWord tone={standing.tone}>{standing.word}</StatusWord>
-							</div>
+								<div className="adm-record__end">
+									{/* Live is the accent and Draft is the ochre of a form still waiting. a live
+								    form this deployment cannot serve says Not taking gifts.
+								    `formStatusWord` in $lib/admin/status-tones.ts. `readForms` leaves an
+								    archived form off this list. */}
+									<StatusWord tone={standing.tone}>{standing.word}</StatusWord>
+									{/* drawn on a draft as well. a draft's pasted snippet loads nothing — the
+								    served config refuses a draft — and that is not a state this screen can
+								    repair: publishing is a press on the form's own page.
 
-							{/* the foot: the sites an operator selected, in the form's own order, or the press
-						    that goes to where the first one is added.
-
-						    each site is the registry's small soft button, as the forms list frame in the
-						    design draws it, and its `<li>` is written here, one per site.
-
-						    every press is drawn on a draft as well. a draft's pasted snippet loads nothing —
-						    the served config refuses a draft — and that is not a state this screen can
-						    repair: publishing is a press on the form's own page.
-
-						    the role is stated for the reason `RecordCard` states it on the foot it draws:
-						    no marker and a flex row, either of which stops a browser reporting this as a
-						    list. removing the attribute re-opens the defect. */}
-							{form.origins.length === 0 ? (
-								<div className="adm-record__origins adm-record__foot adm-record__foot--sites">
-									<Button
-										as={Link}
-										variant="soft"
-										size="sm"
-										to={`${href('/admin/forms/:id', { id: form.id })}#${ORIGINS_FORM_ID}`}
+								    named for the record it acts on, for the reason the members list names
+								    its per-row control: a screenful of presses all reading as the same act
+								    is a list a reader has to walk to reach the one they came for. the tip
+								    under the list is the same words for a pointer, so it is hidden. */}
+									<Link
+										className="ds-icon-bare ds-icon-bare-sm adm-record__snippet"
+										to={`${SCREEN}?embed=${encodeURIComponent(form.id)}`}
 										aria-label={`Get the snippet for ${form.name}`}
+										data-ds-tip="tip-snippet"
 									>
-										Get the snippet
-									</Button>
+										<Mark name="code" />
+									</Link>
 								</div>
-							) : (
-								<ul
-									// biome-ignore lint/a11y/noRedundantRoles: no marker and a flex row, as above.
-									role="list"
-									aria-label="Sites"
-									className="adm-record__origins adm-record__foot adm-record__foot--sites"
-								>
-									{form.origins.map((origin) => (
-										// named for the record it acts on, for the reason the members list names its
-										// per-row control: a screenful of presses all reading as the same act is a
-										// list a reader has to walk to reach the one they came for. the site is in
-										// the name as well as in the press, so what is read out holds what is seen.
-										<li key={origin}>
-											<Button
-												as={Link}
-												variant="soft"
-												size="sm"
-												to={`${SCREEN}?embed=${encodeURIComponent(form.id)}`}
-												aria-label={`Embed ${form.name} on ${siteLabel(origin)}`}
-											>
-												{siteLabel(origin)}
-											</Button>
-										</li>
-									))}
-								</ul>
-							)}
+							</div>
+							{/* net of what was given back, and a gift given back in full is not counted:
+							    `readGiftsThroughForms` in $lib/server/ledger/queries.ts. */}
+							<p className="adm-record__raised">
+								{form.gifts === 0 ? (
+									'No gifts yet'
+								) : (
+									<>
+										<span className="adm-record__money">
+											{formatMinor(form.raisedMinor, FORM_CURRENCY)}
+										</span>
+										<span>{giftCount(form.gifts)}</span>
+									</>
+								)}
+							</p>
 						</section>
 					);
 				})}
 			</List>
+			<Tip id="tip-snippet" hidden>
+				Get the snippet
+			</Tip>
 
 			{embedding ? <EmbedCard form={embedding} /> : null}
 		</Column>
@@ -379,7 +365,7 @@ export default function DonationForms({ loaderData }: Route.ComponentProps) {
  * the numbers are text inside the sentences rather than an `<ol>`, so the card stays one flat stack
  * of prose and slabs under the dialog's own spacing. `.adm-steps` in
  * packages/operator/src/styles/adm.css is the ordered list an operator screen draws markers on, and
- * taking it here would put each slab inside a list item and the closing sentence — which is no step
+ * taking it here would put each slab inside a list item and the opening sentence — which is no step
  * — outside them.
  *
  * neither string is spelled on this screen. both are built in the loader from `runtimeSnippet` and
@@ -390,7 +376,8 @@ export default function DonationForms({ loaderData }: Route.ComponentProps) {
  * address the card was opened from.
  *
  * the requirement is stated rather than checked: the snippet loads on the sites the form lists, and
- * this card writes nothing, so the sentence points at the page that does.
+ * this card writes nothing, so the sentence points at the page that does. it stands before the steps,
+ * because a block pasted on a site the form does not list says only that it could not be loaded.
  */
 function EmbedCard({
 	form
@@ -412,6 +399,13 @@ function EmbedCard({
 			onDismiss={() => navigate(SCREEN)}
 		>
 			<p className="adm-prose">
+				This form loads only on the sites it lists. Add another on{' '}
+				<Link to={`${href('/admin/forms/:id', { id: form.id })}#${ORIGINS_FORM_ID}`}>
+					the form&rsquo;s own page
+				</Link>
+				.
+			</p>
+			<p className="adm-prose">
 				1. Add this once per page, just before <InlineCode>&lt;/body&gt;</InlineCode>.
 			</p>
 			{/* the two slabs are told apart by what each takes rather than by the record they are both
@@ -420,13 +414,6 @@ function EmbedCard({
 			<CodeSlab label="script" record={form.name} content={form.runtime} copyable />
 			<p className="adm-prose">2. Put this where the form should appear.</p>
 			<CodeSlab label="element" record={form.name} content={form.element} copyable />
-			<p className="adm-prose">
-				It loads only on the sites this form lists. Add another on{' '}
-				<Link to={`${href('/admin/forms/:id', { id: form.id })}#${ORIGINS_FORM_ID}`}>
-					the form&rsquo;s own page
-				</Link>
-				.
-			</p>
 		</Modal>
 	);
 }

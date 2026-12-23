@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type Db } from '../db/client';
 import { client, run, stmt } from '../db/database.testing';
 import type { EmailProvider } from '../email/provider';
@@ -7,22 +7,6 @@ import { sendOwedPack } from './pack';
 import { filingDetailsText, readGiftPage, readStaffMatch } from './views';
 
 // what the donor's gift page and the staff gift detail are read from, against a real database.
-
-const SPONSOR = {
-	legalName: 'Better Giving, Inc.',
-	ein: '87-3758939',
-	address: '18 Cottekill Rd, Rosendale, NY 12472',
-	giftId: 'don_1'
-};
-
-/** the gifts `SPONSOR` received; none, as `./sponsor` answers here, unless a test adds one. */
-const sponsoredGifts = vi.hoisted(() => new Set<string>());
-
-vi.mock('./sponsor', async (original) => ({
-	...(await original<typeof import('./sponsor')>()),
-	readMatchSponsor: async (_db: unknown, donationId: string) =>
-		sponsoredGifts.has(donationId) ? SPONSOR : null
-}));
 
 const CONTACT_ID = '019fba00-0000-7000-8000-000000000001';
 const STAFF = '01HSTAFFMEMBER000000000001';
@@ -92,7 +76,6 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-	sponsoredGifts.clear();
 	await run(stmt('delete from org_profile'));
 	await profile(true);
 });
@@ -104,8 +87,7 @@ describe('the gift page', () => {
 		const page = await readGiftPage(db, token, true);
 
 		expect(page?.filing).toEqual({
-			sponsor: null,
-			legalName: 'Greenfield Food Bank Inc.',
+			nonprofit: 'Greenfield Food Bank Inc.',
 			ein: '12-3456789',
 			mailingAddress: '1250 Mill Street, Suite 200, Cincinnati, OH 45202, United States',
 			amountMinor: 15_000,
@@ -116,28 +98,6 @@ describe('the gift page', () => {
 			receiptEmail: 'maya.reyes@example.com'
 		});
 		expect(page).toMatchObject({ status: null, employer: null, voidedAt: null, refundedAt: null });
-	});
-
-	it('shows the sponsor that received the gift as filer, in the copied text too', async () => {
-		const { donationId, token } = await gift();
-		sponsoredGifts.add(donationId);
-
-		const page = await readGiftPage(db, token, true);
-
-		expect(page?.filing).toMatchObject({
-			sponsor: SPONSOR,
-			legalName: 'Better Giving, Inc.',
-			ein: '87-3758939',
-			mailingAddress: '18 Cottekill Rd, Rosendale, NY 12472'
-		});
-		expect(page?.copyText).toContain(
-			[
-				'Recipient legal name: Better Giving, Inc.',
-				'EIN: 87-3758939',
-				'Mailing address: 18 Cottekill Rd, Rosendale, NY 12472'
-			].join('\n')
-		);
-		expect(page?.copyText).not.toContain('Greenfield');
 	});
 
 	it('is no gift for an unknown token', async () => {
@@ -278,8 +238,7 @@ async function refunded(donationId: string, amountMinor: number, at: Date): Prom
 
 describe('the copied details', () => {
 	const filing = {
-		sponsor: null,
-		legalName: 'Greenfield Food Bank Inc.',
+		nonprofit: 'Greenfield Food Bank Inc.',
 		ein: '12-3456789',
 		mailingAddress: '1250 Mill Street, Cincinnati, OH 45202, United States',
 		amountMinor: 15_000,
@@ -366,15 +325,6 @@ describe('the staff gift detail', () => {
 		const detail = await readStaffMatch(db, donationId);
 
 		expect(detail).toMatchObject({ match: null, mailingAddressMissing: true });
-	});
-
-	it('asks for no mailing address on a gift filed under a sponsor', async () => {
-		await run(stmt('delete from org_profile'));
-		await profile(false);
-		const { donationId } = await gift();
-		sponsoredGifts.add(donationId);
-
-		expect((await readStaffMatch(db, donationId))?.mailingAddressMissing).toBe(false);
 	});
 
 	it('is no gift for an id nothing has', async () => {
