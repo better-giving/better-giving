@@ -336,7 +336,7 @@ describe('Members screen basics and password link', () => {
 	});
 });
 
-describe('InviteCard modal and removal confirm focus/scroll', () => {
+describe('the invite and remove cards', () => {
 	it('opens the invite card on its address box and gives focus back on Cancel', async () => {
 		const root = await screen({ members: [MARIA, THABO] });
 		expect(control(root, 'Invite user').getAttribute('aria-haspopup')).toBe('dialog');
