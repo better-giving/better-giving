@@ -390,6 +390,6 @@ export type EditBanner = {
 	readonly endable: boolean;
 	/** Delete campaign is offered: a campaign never published. */
 	readonly deletable: boolean;
-	/** Undo publish is offered: the page is public and a Publish replaced an earlier live page. */
+	/** Restore previous version is offered: the page is public and a Publish replaced a live one. */
 	readonly undoable: boolean;
 };

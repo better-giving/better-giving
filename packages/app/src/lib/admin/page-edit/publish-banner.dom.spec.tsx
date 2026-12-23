@@ -67,10 +67,10 @@ describe('PublishBanner on the home page', () => {
 		);
 	});
 
-	it('keeps the focus on Undo publish as the banner comes and goes', () => {
+	it('keeps the focus on Restore previous version as the banner comes and goes', () => {
 		const mounted = mountBanner({ state: 'public', undoable: true });
 		const undo = mounted.root.querySelector('button');
-		expect(undo?.textContent).toBe('Undo publish');
+		expect(undo?.textContent).toBe('Restore previous version');
 		undo?.focus();
 
 		mounted.update({ state: 'changed', undoable: true });

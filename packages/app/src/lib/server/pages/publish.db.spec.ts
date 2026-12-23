@@ -587,7 +587,7 @@ describe('Undo', () => {
 
 		expect(outcome).toEqual({
 			kind: 'refused',
-			text: 'Nothing was undone: the page before gave its gifts to Winter coats, which is no longer offered.'
+			text: 'Nothing was restored: the page before gave its gifts to Winter coats, which is no longer offered.'
 		});
 		expect(await stored(pageId)).toEqual(drawn);
 		expect(await ownedSettings(pageId)).toEqual(SETTINGS);
@@ -612,7 +612,7 @@ describe('Undo', () => {
 
 		expect(outcome).toEqual({
 			kind: 'refused',
-			text: 'Nothing was undone: the page before ended on Oct 1, 2026, which has passed.'
+			text: 'Nothing was restored: the page before ended on Oct 1, 2026, which has passed.'
 		});
 		expect(await stored(pageId)).toEqual(drawn);
 	});

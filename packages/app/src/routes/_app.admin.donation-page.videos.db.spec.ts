@@ -469,7 +469,7 @@ describe('Remove', () => {
 		expect(await stored(db, food?.posterImageId ?? '')).toEqual({ row: true, bytes: true });
 	});
 
-	it('keeps a published video’s poster while the live page or Undo publish can show it', async () => {
+	it('keeps a published video’s poster while the live page or Restore previous version can show it', async () => {
 		const [rent] = await added(RENT);
 		await post('page-publish');
 

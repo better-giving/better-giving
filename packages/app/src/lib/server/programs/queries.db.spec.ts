@@ -500,7 +500,7 @@ describe('removeProgram', () => {
 				...defaultCampaign(),
 				settings: { ...SETTINGS, programMode: 'pinned', programId }
 			}),
-		// what Undo publish puts back, named by neither the draft nor the live page.
+		// what Restore previous version puts back, named by neither the draft nor the live page.
 		'a campaign’s last published page': async (programId) => {
 			const plain = { ...defaultCampaign(), settings: SETTINGS };
 			const id = await insertPage(db, 'campaign', plain, plain);

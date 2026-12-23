@@ -15,8 +15,8 @@ import { formRefusal, useScreenAnswer, useScreenWrite } from './section-card';
 //
 // - not public (never published, or unpublished): Publish, and Preview page, which opens the draft.
 // - public, the draft as published: the address, Unpublish, and View live page.
-// - Undo publish beside either public state, while a Publish replaced an earlier live page: it puts
-//   that page back live, and pressed again puts this one back.
+// - Restore previous version beside either public state, while a Publish replaced an earlier live
+//   page: it puts that page back live, and pressed again puts this one back.
 // - public with saved changes donors do not see yet: Publish changes, Unpublish, View live page.
 // - ended: the campaign's page shows its ended screen; Publish puts it back up as drafted.
 //
@@ -24,9 +24,9 @@ import { formRefusal, useScreenAnswer, useScreenWrite } from './section-card';
 // stands between the draft and donors. a press that moves the page takes itself off the banner, so
 // focus goes to the screen's heading. the home page is always public and has no Unpublish, so with
 // nothing waiting it draws the presses alone and no banner to say what is always true. its presses
-// stand under the banner and not in it, so Undo publish keeps the focus when the banner comes or
-// goes. the presses post to the
-// screen's action ($lib/server/pages/publish.ts's `answerPublishPress`) against the version drawn.
+// stand under the banner and not in it, so Restore previous version keeps the focus when the banner
+// comes or goes. the presses post to the screen's action ($lib/server/pages/publish.ts's
+// `answerPublishPress`) against the version drawn.
 // `liveLink` is the word on the link to `livePath`, which opens in a new tab: View live page for a
 // campaign, and Open Home page on the home page's screen, the staff surface's one way to `/`.
 // `copyUrl` puts Copy link beside it; the home page passes one, since it is always live.
@@ -46,7 +46,7 @@ type PublishBannerProps = {
 	readonly preview: string;
 	/** Unpublish is offered. */
 	readonly unpublishable: boolean;
-	/** Undo publish is offered: a Publish replaced an earlier live page, which Undo puts back. */
+	/** Restore previous version is offered: a Publish replaced an earlier live page. */
 	readonly undoable: boolean;
 	/** whether the link to the live page is offered, and its word. */
 	readonly liveLink: false | string;
@@ -122,7 +122,7 @@ export function PublishBanner({
 		actions.push(press(PUBLISH_FORM_ID, 'Publish', 'primary'), open(preview, 'Preview page'));
 	}
 	if (undoable && (state === 'public' || state === 'changed')) {
-		actions.push(press(UNDO_FORM_ID, 'Undo publish', 'default'));
+		actions.push(press(UNDO_FORM_ID, 'Restore previous version', 'default'));
 	}
 	if (unpublishable) actions.push(press(UNPUBLISH_FORM_ID, 'Unpublish', 'default'));
 	if (liveLink !== false && (state === 'public' || state === 'changed') && livePath !== null) {

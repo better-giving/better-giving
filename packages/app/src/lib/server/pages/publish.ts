@@ -392,7 +392,7 @@ export async function undoPublish(
 	if (endsAt !== undefined && endsAt <= at.now) {
 		return {
 			kind: 'refused',
-			text: `Nothing was undone: the page before ended on ${endWords(restored.page, endsAt)}, which has passed.`
+			text: `Nothing was restored: the page before ended on ${endWords(restored.page, endsAt)}, which has passed.`
 		};
 	}
 	const owned = await readOwnedRow(db, row);
@@ -403,7 +403,7 @@ export async function undoPublish(
 	if (retired !== null) {
 		return {
 			kind: 'refused',
-			text: `Nothing was undone: the page before gave its gifts to ${retired}, which is no longer offered.`
+			text: `Nothing was restored: the page before gave its gifts to ${retired}, which is no longer offered.`
 		};
 	}
 
@@ -487,7 +487,7 @@ const UNPUBLISH = defineForm({ id: UNPUBLISH_FORM_ID, schema: z.object({}) });
 
 export const STALE =
 	'Nothing was changed: this page has been saved since the editor was opened. Reload it, then try again.';
-const NOTHING_TO_UNDO = 'Nothing was undone: no earlier version of this page was published.';
+const NOTHING_TO_UNDO = 'Nothing was restored: no earlier version of this page was published.';
 const NOTHING_TO_DISCARD =
 	'Nothing was discarded: this campaign has never been published, so there is no live page to go back to.';
 const NOT_PUBLIC =
@@ -503,7 +503,7 @@ type PublishForm = (typeof PRESSES)[number];
 const FAILED: Record<PublishForm, string> = {
 	[PUBLISH_FORM_ID]: 'Publishing failed and nothing was changed. Try again.',
 	[FIRST_PUBLISH_FORM_ID]: 'Publishing failed and nothing was changed. Try again.',
-	[UNDO_FORM_ID]: 'Undoing failed and nothing was changed. Try again.',
+	[UNDO_FORM_ID]: 'Restoring failed and nothing was changed. Try again.',
 	[DISCARD_FORM_ID]: 'Discarding the changes failed and nothing was changed. Try again.',
 	[UNPUBLISH_FORM_ID]: 'Unpublishing failed and nothing was changed. Try again.'
 };

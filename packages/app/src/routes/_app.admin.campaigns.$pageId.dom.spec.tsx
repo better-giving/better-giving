@@ -901,14 +901,14 @@ describe('the banner', () => {
 		expect(document.activeElement).toBe(document.body);
 	});
 
-	it('offers Undo publish once a Publish replaced a live page, and posts it against the version drawn', async () => {
+	it('offers Restore previous version once a Publish replaced a live page, and posts it against the version drawn', async () => {
 		drawn = fixture('public');
 		drawn.banner = { ...drawn.banner, undoable: true };
 		await screen();
 
-		expect(presses()).toEqual(['Undo publish', 'Unpublish', 'View live page']);
+		expect(presses()).toEqual(['Restore previous version', 'Unpublish', 'View live page']);
 		answers.push({ body: { undone: true } });
-		await press(button('Undo publish'));
+		await press(button('Restore previous version'));
 
 		expect(posted.map((body) => [body[WHICH_FORM], body[RECORD_VERSION]])).toEqual([
 			['page-undo', '1']
