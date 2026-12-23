@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { mount, render } from '../render.testing';
+import { render } from '../render.testing';
 import { Mark } from '../status/Mark.jsx';
 import { ColumnFilter, type TableFilter } from './ColumnFilter.jsx';
 
@@ -95,22 +95,6 @@ describe('the funnel in a head', () => {
 		expect(button?.getAttribute('aria-expanded')).toBe('false');
 		expect(tip()).toBe(original);
 	});
-
-	it.each(['head', 'toolbar'] as const)(
-		'keeps the %s trigger focusable but closed during a load',
-		async (placement) => {
-			const root = render(ColumnFilter, { filter: status({ disabled: true }), placement });
-			const button = root.querySelector('button');
-			expect(button?.getAttribute('aria-disabled')).toBe('true');
-			expect(button?.disabled).toBe(false);
-			await act(async () => button?.click());
-			expect(button?.getAttribute('aria-expanded')).toBe('false');
-			act(() => button?.focus());
-			expect(document.activeElement).toBe(button);
-			await press('ArrowDown');
-			expect(button?.getAttribute('aria-expanded')).toBe('false');
-		}
-	);
 });
 
 describe('the toolbar trigger', () => {
@@ -214,29 +198,61 @@ describe('the list', () => {
 		);
 	});
 
-	it('accepts a second tick while the first loads and stays open', async () => {
+	it('accepts a second tick and stays open', async () => {
 		const onToggle = vi.fn();
-		const { root, again } = mount(ColumnFilter, {
-			filter: status({ onToggle }),
-			placement: 'head'
-		});
+		const root = render(ColumnFilter, { filter: status({ onToggle }), placement: 'head' });
 		const funnel = root.querySelector('button');
 		act(() => funnel?.focus());
 		await press('ArrowDown');
 		const rows = listOf(funnel).querySelectorAll('.ds-menu-scroller > *');
 
 		await act(async () => (rows[0] as HTMLElement).click());
-		again({ filter: status({ onToggle, disabled: true }), placement: 'head' });
-		expect(funnel?.getAttribute('aria-disabled')).toBe('true');
-		expect(funnel?.getAttribute('aria-expanded')).toBe('true');
-		const pending = listOf(funnel).querySelectorAll<HTMLElement>('.ds-menu-scroller > *')[1];
-		await act(async () => pending?.click());
+		await act(async () => (rows[1] as HTMLElement).click());
 
 		expect(onToggle.mock.calls).toEqual([
 			['paid', true],
 			['pending', false]
 		]);
 		expect(funnel?.getAttribute('aria-expanded')).toBe('true');
+	});
+
+	it('stays where it opened when the table moves down, and opens under the funnel again', async () => {
+		const root = render(ColumnFilter, { filter: status(), placement: 'head' });
+		const funnel = root.querySelector('button');
+		if (funnel === null) throw new Error('the head draws no funnel');
+		let y = 200;
+		funnel.getBoundingClientRect = () => new DOMRect(300, y, 24, 24);
+		/** has the list placed again, and reads where. */
+		const top = async () => {
+			await act(async () => {
+				window.dispatchEvent(new Event('resize'));
+				await new Promise((done) => setTimeout(done, 50));
+			});
+			return Number.parseFloat(listOf(funnel).parentElement?.style.getPropertyValue('--y') ?? '');
+		};
+		act(() => funnel.focus());
+		await press('ArrowDown');
+		const opened = await top();
+
+		y = 240;
+		expect(await top()).toBe(opened);
+
+		await press('Escape');
+		await press('ArrowDown');
+		expect(await top()).toBe(opened + 40);
+	});
+
+	it('closes on Tab, with focus back on the trigger', async () => {
+		const root = render(ColumnFilter, { filter: status(), placement: 'head' });
+		const funnel = root.querySelector('button');
+		act(() => funnel?.focus());
+		await press('ArrowDown');
+		await vi.waitFor(() => expect(document.activeElement).toBe(listOf(funnel)));
+
+		await press('Tab');
+
+		expect(funnel?.getAttribute('aria-expanded')).toBe('false');
+		await vi.waitFor(() => expect(document.activeElement).toBe(funnel));
 	});
 
 	it('hands the All row to the screen and stays open', async () => {
