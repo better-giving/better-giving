@@ -227,7 +227,7 @@ describe('what a page carries beside its content', () => {
 		['tiers', [], 'the Home page has no impact tiers; only a campaign does'],
 		['faq', [], 'the Home page has no questions; only a campaign does'],
 		['amountLabels', [], 'the Home page has no suggested amount labels; only a campaign does']
-	])('refuses %s on the Donation page', (key, value, message) => {
+	])('refuses %s on the Home page', (key, value, message) => {
 		expect(parsePage('donation_page', page({ [key]: value }))).toEqual({
 			ok: false,
 			path: [key],

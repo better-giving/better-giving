@@ -73,7 +73,7 @@ import type { Route } from './+types/_app.admin.settings_.organisation';
 //
 // **only the deployer's session reaches this page**, the predicate ./_app.admin.members.tsx reads —
 // `context.get(staff).id === STAFF_USER_ID` — checked by loader and action alike, and by ./_app.tsx
-// to leave the rail's Settings row out for anyone else ($lib/admin/destinations.ts). a member's GET
+// to leave the rail's Organization row out for anyone else ($lib/admin/destinations.ts). a member's GET
 // and POST are answered with not-found before reading the body.
 //
 // **what a profile may hold is `@better-giving/operator/console/org-rules`'s**, run in the browser

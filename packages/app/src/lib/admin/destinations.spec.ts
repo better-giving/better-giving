@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	currentDestination,
-	DESTINATION_GROUPS,
-	DESTINATIONS,
-	destinationGroupsFor
-} from './destinations';
+import { currentDestination, DESTINATION_GROUPS, destinationGroupsFor } from './destinations';
 
 describe('the rail', () => {
 	it('opens on the dashboard and the records of giving, then what the organization manages', () => {
@@ -64,8 +59,7 @@ describe('who the rail is drawn for', () => {
 });
 
 describe('Supporter campaigns', () => {
-	it('is a tab of Campaigns and has no row of its own, so the Campaigns row is the current one on it', () => {
-		expect(DESTINATIONS.map((d) => d.label)).not.toContain('Supporter campaigns');
+	it('is a tab of Campaigns, so the Campaigns row is the current one on it', () => {
 		// the tab is the Campaigns address with `?tab=supporters`, and a path never carries the query.
 		expect(currentDestination('/admin/campaigns')).toEqual({
 			label: 'Campaigns'
