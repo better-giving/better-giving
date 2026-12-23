@@ -1428,7 +1428,7 @@ describe('the other tile by keyboard and by pointer', () => {
 describe('the consent to show the note, as a screen reader reads it', () => {
 	it('names the box by its words alone and describes it by the hint alone', async () => {
 		const root = shadow(await mount());
-		root.querySelector<HTMLInputElement>('.check-row [part~="checkbox"]')?.click();
+		root.querySelector<HTMLInputElement>('.note [part~="checkbox"]')?.click();
 		const box = root.querySelector<HTMLInputElement>('#note-public');
 		if (box === null) throw new Error('the note opened no consent box');
 
@@ -1442,7 +1442,7 @@ describe('the consent to show the note, as a screen reader reads it', () => {
 
 	it('keeps that name and says Anonymous in the description while it is ticked, focus kept', async () => {
 		const root = shadow(await mount());
-		root.querySelector<HTMLInputElement>('.check-row [part~="checkbox"]')?.click();
+		root.querySelector<HTMLInputElement>('.note [part~="checkbox"]')?.click();
 		const box = root.querySelector<HTMLInputElement>('#note-public');
 		if (box === null) throw new Error('the note opened no consent box');
 		box.click();

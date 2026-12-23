@@ -145,10 +145,11 @@ export type PageChoices = {
  * trigger's, are measured in red hat text, the face the deployment's donor pages set the card in
  * (./face.ts). the step's own order is `amountStep` in ../views.ts: the head, the cadences where
  * there is more than one, the amount with its tiles' captions, the fee switch where the method the
- * step rests on has a fee, the program where the form draws one, the note and the dedication (its body too where the page opens it), and the button with the
- * other-methods trigger under it, wrapped onto a second line, its marks after the last word, where
- * the card is too narrow for the words and the marks on one. one thing it takes as given: no wallet,
- * whose rows only a device that supports one draws.
+ * step rests on has a fee, the program where the form draws one, the note and the dedication (its
+ * body too where the page opens it), and the button with the other-methods trigger under it, wrapped
+ * onto a second line, its marks after the last word, where the card is too narrow for the words and
+ * the marks on one. one thing it takes as given: no wallet, whose rows only a device that supports
+ * one draws.
  * "the first step’s height, reckoned before it mounts" in ../element.browser.spec.ts holds it to
  * the mounted card.
  *

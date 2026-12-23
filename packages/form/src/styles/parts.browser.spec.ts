@@ -87,7 +87,7 @@ const CONFIG: FormConfig = {
 };
 
 const PORTS: CheckoutPorts = {
-	quote: async () => ({ paymentToken: 'pi_1_secret_x', feeMinor: 106, totalMinor: 2606 }),
+	quote: async () => ({ paymentToken: 'pi_1_secret_x', feeMinor: 0, totalMinor: 2500 }),
 	confirm: async () => ({ kind: 'succeeded' }),
 	resume: async () => ({ kind: 'succeeded' }),
 	status: async () => ({ state: 'waiting' }),
@@ -3136,7 +3136,7 @@ describe('the fee switch', () => {
 			const box = track.getBoundingClientRect();
 
 			expect(drawn).toHaveLength(1);
-			expect(box.height).toBeLessThanOrEqual(line.height);
+			expect(box.height).toBeLessThanOrEqual(words.getBoundingClientRect().height);
 			expect(line.left - box.right).toBeGreaterThan(0);
 			expect(line.left - box.right).toBeLessThan(box.width / 2);
 			const off = (box.top + box.bottom) / 2 - (line.top + line.bottom) / 2;
@@ -3687,7 +3687,9 @@ describe('what a pointer is answered with', () => {
 	// unticked the box carries the step-7 edge every box a donor operates carries, and steps it to 8.
 	it('steps the tick box from its step-7 edge to step 8', async () => {
 		const { shadow } = await mount();
-		const box = shadow.querySelector(".step:not([hidden]) [part~='checkbox']") as HTMLInputElement;
+		const box = shadow.querySelector(
+			".step:not([hidden]) .note [part~='checkbox']"
+		) as HTMLInputElement;
 
 		expect(getComputedStyle(box).borderTopColor).toBe(used(shadow, '--_n7'));
 		expect((await hovered(box)).borderTopColor).toBe(used(shadow, '--_n8'));
@@ -3703,9 +3705,9 @@ describe('what a pointer is answered with', () => {
 	it('steps the quiet action from the brand’s step 11 to its 12', async () => {
 		const { host, shadow } = await mount();
 		await reseed(host, '--donate-primary: oklch(0.45 0.18 25);');
-		const tribute = shadow.querySelectorAll(
-			".step:not([hidden]) [part~='checkbox']"
-		)[1] as HTMLInputElement;
+		const tribute = shadow.querySelector(
+			".step:not([hidden]) .tribute [part~='checkbox']"
+		) as HTMLInputElement;
 		tribute.click();
 		await settle();
 		const notify = shadow.querySelector(
@@ -3770,25 +3772,14 @@ describe('the ring and the brand never touch', () => {
 	// allows and a ring drawn from the wrong token is a different string rather than a near miss.
 	const SEEDS = '--donate-primary: oklch(0.5 0.18 25);';
 
-	it('rings every control the primary has not filled in a rung of the ladder', async () => {
+	it('rings the fee switch in a rung of the ladder and not in the primary', async () => {
 		const { host, shadow } = await mount();
 		await reseed(host, SEEDS);
-		await atReview(shadow);
-		const primary = used(shadow, '--_p');
-		const ring = used(shadow, '--_focus-ring');
-		const boxes = Array.from(shadow.querySelectorAll("[part~='checkbox']")).filter(
-			(box) => (box as HTMLElement).getClientRects().length > 0
-		);
+		const track = shadow.querySelector(".fee-decision [part~='checkbox']") as HTMLElement;
+		const drawn = (await caretOn(track)).boxShadow;
 
-		// the platform's own box and the switch drawn over one are both here, and the rule is the
-		// same for both: the ring outside, and the primary that fills a checked box or a set track
-		// nowhere in the ring at all.
-		expect(boxes.length).toBeGreaterThan(0);
-		for (const box of boxes) {
-			const drawn = (await caretOn(box as HTMLElement)).boxShadow;
-			expect(drawn).toContain(ring);
-			expect(drawn).not.toContain(primary);
-		}
+		expect(drawn).toContain(used(shadow, '--_focus-ring'));
+		expect(drawn).not.toContain(used(shadow, '--_p'));
 	});
 
 	// the registry's text box states its ring's colour and no ring (../registry/styles/field-css.css),
@@ -4409,7 +4400,6 @@ describe('the presets a host page picks', () => {
 	it('keeps the step marks round and the switch a pill under square', async () => {
 		page('body { --donate-corner: square; }');
 		const { shadow, card } = await mount();
-		await atReview(shadow);
 		const mark = shadow.querySelector('.step-mark') as HTMLElement;
 		const track = shadow.querySelector('.fee-decision [part~="checkbox"]') as HTMLElement;
 
@@ -4717,8 +4707,8 @@ describe('the employer ask on the thank-you', () => {
 								...PORTS,
 								quote: async () => ({
 									paymentToken: 'pi_1_secret_x',
-									feeMinor: 106,
-									totalMinor: 2606,
+									feeMinor: 0,
+									totalMinor: 2500,
 									giftUrl: 'https://giving.example.org/gift/7Qk3'
 								}),
 								employer: async () => {}

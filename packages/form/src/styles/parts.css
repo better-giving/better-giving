@@ -1654,7 +1654,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 /*
  * picked: the brand's edge, a pixel thicker as an inset shadow so nothing beside it moves, and the
- * brand's text step. nothing is filled or raised — the chip is as quiet as the fee row it sits over.
+ * brand's text step. nothing is filled or raised.
  */
 .contribution-chips > [part~='amount-option'][part~='selected'] {
 	background: transparent;

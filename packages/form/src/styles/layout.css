@@ -851,7 +851,7 @@ form {
  * over and under each row's words (`.check-row` above) twice over, and the two asks read as two
  * things rather than as a pair. the `--_sp4` on top of the gap closes that: the two rows overlap by
  * that much of their slack, and the words come to sit a `--_sp2` apart, the step this card spends
- * inside one thing. the pair still sits a step from the amount block above it and from the button
+ * inside one thing. the pair still sits a step from whatever stands above it and from the button
  * below it, because the gaps the step spends there are untouched.
  *
  * where the two rows overlap the later one takes the press, so the later row keeps its whole
