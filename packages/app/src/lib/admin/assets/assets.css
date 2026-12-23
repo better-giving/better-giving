@@ -1,8 +1,13 @@
 /* the Assets screen (../../../routes/_app.admin.assets.tsx): the QR code (./qr-code.tsx).
    read into the `layout` layer by ../../../app.css. */
 @layer layout {
+	/* the code is the page's only group, so it stands on the page with no box around it. */
 	.adm-assets > .adm-card {
 		align-content: start;
+		padding: 0;
+		--_ground: var(--admin-surface);
+		background: none;
+		border: 0;
 		max-inline-size: 24rem; /* raw-length-ok: keeps the address and the button under the code. */
 	}
 
