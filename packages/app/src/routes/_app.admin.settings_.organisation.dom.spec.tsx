@@ -915,7 +915,7 @@ describe('the logo', () => {
 	});
 
 	it('says the address’s refusal under the tile', async () => {
-		const refused = 'Save the Organization page first, then add the logo.';
+		const refused = 'Save the Organization section first, then add the logo.';
 		const { root } = screen({}, async () => ({ error: refused }));
 		await pick(root, PICKED);
 		await measure();
@@ -1185,7 +1185,7 @@ describe('the banner', () => {
 
 	it('says the address’s refusal under the press', async () => {
 		const { root } = screen({}, async () => ({
-			error: 'Save the Organization page first, then add the banner.'
+			error: 'Save the Organization section first, then add the banner.'
 		}));
 		await pick(root, PICKED);
 		await measure({ width: 2400, height: 1600 });
@@ -1194,7 +1194,7 @@ describe('the banner', () => {
 
 		await vi.waitFor(() =>
 			expect(banner(root).querySelector('[role="status"]')?.textContent).toBe(
-				'Save the Organization page first, then add the banner.'
+				'Save the Organization section first, then add the banner.'
 			)
 		);
 	});
