@@ -11,7 +11,7 @@ import { createChallenge } from './challenge';
 // the ALTCHA solve in a real Chromium, through the element, to the request the press sends.
 //
 // what node cannot say about it: that the solver runs on this engine's WebCrypto at the cost the
-// deployment really sets, that it needs no worker — which is the whole of why README's
+// deployment really sets, that it needs no worker — which is the whole of why docs/embed.md's
 // Content-Security-Policy section asks a host page for nothing new — and that the element draws
 // nothing in front of the donor while it runs. every challenge is minted here by altcha-lib's own
 // issuer at the app's parameters (`createAltcha` in packages/app/src/lib/server/api/altcha.ts) and
