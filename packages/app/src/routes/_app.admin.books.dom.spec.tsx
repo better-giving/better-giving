@@ -66,7 +66,7 @@ const WRITE_FAILED =
 
 /** what an edited try is told once the books turn out to hold the one before it. */
 const ID_HELD =
-	'Your earlier try was posted with different details, so this one was not. Press again to post this one too.';
+	'Your earlier try was posted with different details. Press again to post this one too.';
 
 /** the chart, as the pickers are handed it. */
 const ACCOUNTS = [
@@ -335,7 +335,7 @@ it('opens the window on its first box, and closes it back to the press, posting 
 	expect(document.activeElement).toBe(opener(root));
 	expect(posted).toHaveLength(0);
 
-	// a correction nothing was sent of leaves nothing behind.
+	// a correction that was never sent leaves nothing behind.
 	await open(root);
 	expect(box<HTMLInputElement>(root, 'amount').value).toBe('');
 	expect(box<HTMLInputElement>(root, 'note').value).toBe('');
@@ -488,6 +488,22 @@ it('lists an entry as its date, its cause and each account it moves on a line of
 	expect(rows[1]?.[1]).toBe('Processor fee');
 });
 
+it('lists both lines of a gift that credits one account the same amount twice', () => {
+	const complained = vi.spyOn(console, 'error');
+	onTestFinished(() => complained.mockRestore());
+	const credit = '4110 — Tax-Deductible Donations −$25.00';
+	const { root } = screen({
+		entries: [entry({ movement: ['1200 — Accounts Receivable +$50.00', credit, credit] })]
+	});
+
+	expect([...root.querySelectorAll('tbody li')].map((li) => li.textContent)).toEqual([
+		'1200 — Accounts Receivable +$50.00',
+		credit,
+		credit
+	]);
+	expect(complained).not.toHaveBeenCalled();
+});
+
 it('marks every refusal at its box from the first press, and posts nothing', async () => {
 	const { root, posted } = screen();
 	await open(root);
@@ -582,7 +598,7 @@ it('holds the press while the correction is in flight', async () => {
 });
 
 it('keeps the window up and its press held through the load that follows the answer', async () => {
-	// the window `navigation.state === 'submitting'` misses: the action answers, the loaders
+	// the stretch `navigation.state === 'submitting'` misses: the action answers, the loaders
 	// revalidate, and a press held only through the first state is live again for the whole of the
 	// second — with the boxes still holding the correction, over a list that does not.
 	const Stub = createRoutesStub([

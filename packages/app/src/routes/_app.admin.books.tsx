@@ -214,7 +214,7 @@ const WRITE_FAILED =
  * pressing again posts the boxes as they are, beside the one already there.
  */
 const ID_HELD =
-	'Your earlier try was posted with different details, so this one was not. Press again to post this one too.';
+	'Your earlier try was posted with different details. Press again to post this one too.';
 const ID_HELD_STATUS = 409;
 
 /**
@@ -706,8 +706,8 @@ const LANDED_WORDS = {
 type Outcome = { readonly kind: keyof typeof LANDED_WORDS; readonly sourceId: string };
 
 /**
- * the id a window with nothing left to go on with opens on: the last load's, or the fresh one where
- * the books have just let that one go and the load that replaces it is not in yet.
+ * the id a window opens on for a new correction: the last load's, or the fresh one where the books
+ * have just let that one go and the load that replaces it is not in yet.
  */
 function opensOn(minted: string, answer: AdminActionData): string {
 	return answer?.releasedId === minted && typeof answer.freshId === 'string'
@@ -779,8 +779,8 @@ export default function Books({ loaderData, actionData }: Route.ComponentProps) 
 				// the column and the plane is one the column can never make narrower than the whole
 				// table (./_app.admin.donations._index.tsx argues it at length).
 				<DataTable
-					// with rows, the sentence that says what the table holds and is what names it. with none
-					// the word is the screen's own noun, which `DataTable` gives the plane as its name.
+					// with rows, how many the table holds, which is what names it. with none, the screen's
+					// own noun, which `DataTable` gives the plane as its name.
 					caption={
 						count === 0
 							? 'Entries'
@@ -798,8 +798,9 @@ export default function Books({ loaderData, actionData }: Route.ComponentProps) 
 							why: ENTRY_SOURCE_LABELS[e.source],
 							movement: (
 								<ul>
-									{e.movement.map((line) => (
-										<li key={line}>{line}</li>
+									{/* by position: a gift to one fund twice over writes the same line twice. */}
+									{e.movement.map((line, index) => (
+										<li key={index}>{line}</li>
 									))}
 								</ul>
 							),
@@ -845,7 +846,7 @@ function CorrectionCard({
 	onClose
 }: {
 	readonly accounts: LoaderData['accounts'];
-	/** the id a correction nothing has been sent of goes under. */
+	/** the id a new correction goes under. */
 	readonly sourceId: string;
 	/** the correction the last window left with nothing known of it, which this one goes on with. */
 	readonly left: Unconfirmed | null;
