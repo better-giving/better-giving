@@ -5185,8 +5185,8 @@ describe('the contribution row', () => {
 		}
 
 		/** the donor at the review step of a gift of `shares` of AAPL, its challenge answered. */
-		function stockReview(shares: string, config = STOCK, options: HarnessOptions = {}) {
-			const run = harness({ ...options, config });
+		function stockReview(shares: string, config = STOCK) {
+			const run = harness({ config });
 			run.actor.send({ type: 'PICK_METHOD', method: 'stock' });
 			gives(run.actor, shares);
 			run.actor.send({ type: 'CONTINUE' });
