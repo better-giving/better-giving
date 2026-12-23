@@ -10,6 +10,7 @@
 		"./config": "./src/config.ts",
 		"./money": "./src/money.ts",
 		"./parts": "./src/parts.ts",
+		"./terms": "./src/terms.ts",
 		"./glyph": "./src/glyph.ts",
 		"./element": "./src/embed/define.ts",
 		"./embed/reservation": "./src/embed/reservation.ts",
