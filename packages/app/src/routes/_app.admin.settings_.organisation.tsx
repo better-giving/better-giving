@@ -129,10 +129,8 @@ const matchFields = (
 	region: match.state
 });
 
-/** the body of a member's not-found. the page the layout draws does not show it; an agent reads it. */
-const NOT_HERE =
-	`No page at ${SCREEN} for a member’s session. The organization’s details are the ` +
-	'deployer’s: sign in with `ADMIN_PASSWORD` at /login.';
+/** what a member who opens this page reads: the error page draws it ($lib/error-state.tsx). */
+const NOT_HERE = 'Only whoever set up this site can open Organization.';
 
 /** what the social and page blocks are told while no profile is saved for them to land on. */
 const NO_PROFILE = 'Save the Organization section first, then save this again.';

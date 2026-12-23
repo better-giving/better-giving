@@ -39,10 +39,8 @@ import type { Route } from './+types/_app.admin.settings_.mail';
 
 const SCREEN_TITLE = 'Settings';
 
-/** the body of a member's not-found. the page the layout draws does not show it; an agent reads it. */
-const NOT_HERE =
-	'No page at /admin/settings/mail for a member’s session. The mail check is the deployer’s: ' +
-	'sign in with `ADMIN_PASSWORD` at /login.';
+/** what a member who opens this page reads: the error page draws it ($lib/error-state.tsx). */
+const NOT_HERE = 'Only whoever set up this site can open Mail.';
 
 const TEST_EMAIL_FORM_ID = 'settings-test-email';
 

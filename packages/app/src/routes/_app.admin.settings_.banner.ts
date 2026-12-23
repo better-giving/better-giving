@@ -21,9 +21,7 @@ import type { Route } from './+types/_app.admin.settings_.banner';
 // with its sentence — a 413 for size, a 400 for a file that is no photo or no banner, a 409 for a
 // profile that is missing or moved, and a 500 marked `failed` where the write threw.
 
-const NOT_HERE =
-	'No banner to change for a member’s session. The donation page’s banner is changed from the ' +
-	'deployer’s session: sign in with `ADMIN_PASSWORD` at /login.';
+const NOT_HERE = 'Only whoever set up this site can change the banner.';
 
 const NO_PROFILE = 'Save the Organization section first, then add the banner.';
 const STALE = 'The banner changed while this was sent. Send it again.';

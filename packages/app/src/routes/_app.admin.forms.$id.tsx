@@ -290,12 +290,10 @@ const STALE_SAVE =
 const WRITE_FAILED = 'Saving this group failed and nothing was changed. Try again.';
 
 /**
- * the body of a member's not-found on a sites save. the panel ../root.tsx draws does not show it;
- * an agent reads it.
+ * the body of a member's not-found on a sites save, which the error page draws
+ * ($lib/error-state.tsx).
  */
-const NOT_HERE =
-	'No new sites save for a member’s session. A member picks the sites a form already uses; a new ' +
-	'site is added from the deployer’s session: sign in with `ADMIN_PASSWORD` at /login.';
+const NOT_HERE = 'Only whoever set up this site can add a new site to a form.';
 
 /** what a refused archive says when the write threw. */
 const ARCHIVE_FAILED = 'Archiving this form failed and nothing was changed. Try again.';

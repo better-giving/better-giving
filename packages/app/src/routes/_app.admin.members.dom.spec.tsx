@@ -22,7 +22,7 @@ function mount(tree: ReactNode): HTMLElement {
 }
 
 const SCREEN = '/admin/members';
-const NOT_THE_DEPLOYER = 'Only the deployer’s session may invite or remove members.';
+const NOT_THE_DEPLOYER = 'Only whoever set up this site can invite or remove members.';
 
 type Member = {
 	id: string;

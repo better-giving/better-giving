@@ -225,9 +225,7 @@ const NO_SUCH_ACCOUNT =
 	'That account is not one this deployment can post to. Reload the page and choose again.';
 
 /** what a member's session is told about a QuickBooks press, which is the deployer's alone. */
-const NOT_HERE =
-	`No QuickBooks press at ${SCREEN} for a member’s session. Where the books sync to is the ` +
-	'deployer’s: sign in with `ADMIN_PASSWORD` at /login.';
+const NOT_HERE = 'Only whoever set up this site can manage QuickBooks.';
 
 /** what a press that needs a company is told where none is connected. */
 const NOT_CONNECTED = 'No QuickBooks company is connected. Connect one, then try again.';

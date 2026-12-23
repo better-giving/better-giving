@@ -26,7 +26,7 @@ Staff write everything else, such as campaign pages.
 
 Open the Supporter campaigns tab of Campaigns in `/admin` (`packages/app/src/routes/_app.admin.campaigns._index.tsx`). Press Hide on the page. You can add a note, and the supporter reads it word for word on their own page (`packages/app/src/lib/admin/supporter-pages/supporter-pages.tsx`, `packages/app/src/lib/supporter/area/manage.tsx`). Visitors no longer see a hidden page, and the gifts it raised stay on the books. Press Show again to bring it back, which clears the note.
 
-To take a gift note off the donation page, open Messages under Donations in `/admin` and press Hide message (`packages/app/src/routes/_app.admin.donations.messages.tsx`). The gift itself is untouched.
+To take a gift note off the donation page, open Public messages under Donations in `/admin` and press Hide message (`packages/app/src/routes/_app.admin.donations.messages.tsx`). The gift itself is untouched.
 
 ## Report a page
 
