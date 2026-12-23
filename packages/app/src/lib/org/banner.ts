@@ -1,7 +1,7 @@
 import { LONG_SIDE_MAX } from '@better-giving/operator/images/resize';
 
 // the donation page's banner: what shape and size of photo one may be. the crop dialog holds a crop
-// to this before it posts, and Home page's save holds the photo it is handed to it again
+// to this before it posts, and Home page's save checks the photo again
 // ($lib/server/pages/section-saves.ts), since it takes a post from anything holding a staff session.
 //
 // not under `$lib/server/**`, so the screen may name all of it.

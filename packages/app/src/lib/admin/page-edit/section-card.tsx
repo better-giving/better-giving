@@ -18,9 +18,10 @@ import { WHICH_FORM } from '$lib/forms/definition';
 //
 // the Save is offered only while the card holds something its save would write (`changed`, read by
 // the card as the save stores each box, ./changed.ts) and nothing holds it (`held`: a photo still
-// being resized, cut or uploaded). beside an offered Save stands "Unsaved changes". while any write from the screen is
-// in flight every card's Save is held: the version each card carries is the page's, so a second
-// press before the first lands would carry the version the first moved past and be refused.
+// being resized, cut or uploaded). beside an offered Save stands "Unsaved changes". while any write
+// from the screen is in flight every card's Save is held: the version each card carries is the
+// page's, so a second press before the first lands would carry the version the first moved past and
+// be refused.
 //
 // a card standing in a tab tells it whether it holds unsaved edits, which draws the tab's dot.
 //
@@ -52,7 +53,7 @@ export function formRefusal(form: { readonly id: string }, answer: AdminActionDa
  * the one sentence a photo's press says: a crop or an upload that failed, or the save's own refusal
  * of `box` in `form`. each answer is heard once, so a new pick clears what the last one said and a
  * second refusal in the same words shows again. an answer about another card leaves the sentence
- * standing, and a landed save of this one takes it away.
+ * standing; a landed save of this one takes it away, and so does Reset to default.
  */
 export function usePhotoRefusal(
 	form: { readonly id: string },
@@ -64,7 +65,7 @@ export function usePhotoRefusal(
 	const [heard, setHeard] = useState(answer);
 	if (heard !== answer) {
 		setHeard(answer);
-		if (said !== null || answer?.saved === form.id) setRefused(said);
+		if (said !== null || answer?.saved === form.id || answer?.reset === true) setRefused(said);
 	}
 	return [refused, setRefused];
 }

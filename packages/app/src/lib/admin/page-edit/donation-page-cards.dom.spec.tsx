@@ -254,12 +254,15 @@ describe('the About us card', () => {
 		await vi.waitFor(() => expect(said(root)).toBe(2));
 	});
 
-	it('keeps a refused banner’s reason over another card’s save, until its own lands', async () => {
+	it.each([
+		['its own save lands', { saved: 'donation-page-about' }],
+		['the page is reset', { reset: true }]
+	])('keeps a refused banner’s reason over another card’s save, until %s', async (_, clears) => {
 		const sentence = 'That banner is no longer stored. Choose it again.';
 		const answers = [
 			refusal('banner_image_id', sentence),
 			{ saved: 'donation-page-general' },
-			{ saved: 'donation-page-about' }
+			clears
 		];
 		const { root, saves } = card(SEED, LANDED, () => answers[saves.length - 1]);
 		await pickAndCrop(root);

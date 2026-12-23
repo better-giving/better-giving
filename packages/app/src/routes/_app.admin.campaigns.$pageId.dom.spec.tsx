@@ -800,7 +800,7 @@ describe('Media', () => {
 		await screen();
 		await pickBanner();
 		await answerUpload({ id: 'img1', width: 1600, height: 400 });
-		const text = 'That photo is no longer stored. Choose it again.';
+		const text = 'That banner is no longer stored. Choose it again.';
 		answers.push({
 			body: {
 				form: {

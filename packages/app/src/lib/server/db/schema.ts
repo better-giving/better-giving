@@ -2389,8 +2389,9 @@ export const orgProfile = sqliteTable(
 		 */
 		deductibilityStatement: text('deductibility_statement'),
 
-		// `mission`, `vision` and `banner_image_id` below are neither read nor written: the page at `/`
-		// holds all three in its own document (`page`). dropping them is a rebuild of this table.
+		// no screen shows or writes `mission`, `vision` and `banner_image_id` below: the page at `/`
+		// holds all three in its own document (`page`). only `../images/free.ts` still reads the banner,
+		// to keep its photo. dropping them is a rebuild of this table.
 		mission: text('mission'),
 		vision: text('vision'),
 		/** `#rrggbb`, lowercase, so one colour has one spelling; null for none. */
