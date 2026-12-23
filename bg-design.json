@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/operator/src/registry",
-  "registryVersion": "8.7.0",
+  "registryVersion": "8.9.0",
   "items": {
     "app-shell-css": {
       "version": "4.0.0",
@@ -307,6 +307,13 @@
       "files": {
         "styles/tick-bar-css.css": "3a518b189f7b236dc21434fb697ddf4605740737f75d050f67d18dc34a0b3278",
         "styles/tick-bar-css.usage.md": "91772f747e5c8b9396417a62976989b4fd947b9936fc84cf00d6ff5cf35da98b"
+      }
+    },
+    "toast-css": {
+      "version": "1.0.0",
+      "files": {
+        "styles/toast-css.css": "c317bb5e2ccfa8f651425676fae35aee3634b40c7c963b3472e7a0b73d048056",
+        "styles/toast-css.usage.md": "dfa4e97bca3f06882c0892f14d09fec00c517a39a1000e6f25e0e30b25dffa37"
       }
     },
     "tooltip-css": {

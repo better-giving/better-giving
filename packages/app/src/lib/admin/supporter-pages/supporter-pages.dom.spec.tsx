@@ -81,7 +81,7 @@ function mount(over: Partial<SupporterPagesProps> = {}) {
 	document.body.appendChild(host);
 	const root = createRoot(host);
 	const props: SupporterPagesProps = {
-		setting: { enabled: true, mayChange: true, pending: false, saved: false, refused: null },
+		setting: { enabled: true, mayChange: true, pending: false, refused: null },
 		pages: [MAYA, JO, DANA, SAM],
 		total: 4,
 		next: null,
@@ -194,7 +194,7 @@ describe('the setting', () => {
 		const onSaveSetting = vi.fn();
 		const { host } = mount({
 			onSaveSetting,
-			setting: { enabled: false, mayChange: true, pending: false, saved: false, refused: null }
+			setting: { enabled: false, mayChange: true, pending: false, refused: null }
 		});
 		expect(toggle(host)?.checked).toBe(false);
 
@@ -210,11 +210,10 @@ describe('the setting', () => {
 		const { host, rerender } = mount();
 		act(() => toggle(host)?.click());
 		rerender({
-			setting: { enabled: false, mayChange: true, pending: false, saved: true, refused: null }
+			setting: { enabled: false, mayChange: true, pending: false, refused: null }
 		});
 		expect(toggle(host)?.checked).toBe(false);
-		expect(saveButton(host)).toBeNull();
-		expect(host.textContent).toContain('Saved');
+		expect(saveButton(host)?.getAttribute('aria-disabled')).toBe('true');
 	});
 
 	it('says a refused save beside the press', () => {
@@ -223,7 +222,6 @@ describe('the setting', () => {
 				enabled: true,
 				mayChange: true,
 				pending: false,
-				saved: false,
 				refused: 'Couldn’t save this setting. Try again.'
 			}
 		});
@@ -234,7 +232,7 @@ describe('the setting', () => {
 
 	it('shows a member the switch disabled, with why, and no Save', () => {
 		const { host } = mount({
-			setting: { enabled: true, mayChange: false, pending: false, saved: false, refused: null }
+			setting: { enabled: true, mayChange: false, pending: false, refused: null }
 		});
 		const sw = toggle(host);
 
@@ -249,7 +247,7 @@ describe('the setting', () => {
 
 	it('says Off to a member while it is off', () => {
 		const { host } = mount({
-			setting: { enabled: false, mayChange: false, pending: false, saved: false, refused: null }
+			setting: { enabled: false, mayChange: false, pending: false, refused: null }
 		});
 		expect(host.textContent).toContain('Off. Only whoever runs this server can change this.');
 	});
@@ -515,7 +513,7 @@ describe('nothing listed', () => {
 	it('says supporter campaigns are off, and how to turn them on, while the setting is off', () => {
 		const { host } = mount({
 			pages: [],
-			setting: { enabled: false, mayChange: true, pending: false, saved: false, refused: null }
+			setting: { enabled: false, mayChange: true, pending: false, refused: null }
 		});
 		const card = host.querySelector('.ds-state-card');
 
@@ -530,7 +528,7 @@ describe('nothing listed', () => {
 	it('tells a member it is off without asking them to turn it on', () => {
 		const { host } = mount({
 			pages: [],
-			setting: { enabled: false, mayChange: false, pending: false, saved: false, refused: null }
+			setting: { enabled: false, mayChange: false, pending: false, refused: null }
 		});
 		const card = host.querySelector('.ds-state-card');
 

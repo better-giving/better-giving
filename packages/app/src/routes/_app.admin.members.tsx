@@ -5,7 +5,6 @@ import { Button } from '@better-giving/operator/components/controls/Button';
 import { useTableFrame } from '@better-giving/operator/components/data/DataTable';
 import { Field, FieldMessage } from '@better-giving/operator/components/forms/Field';
 import { Stack } from '@better-giving/operator/components/shell/Layout';
-import { Banner } from '@better-giving/operator/components/status/Banner';
 import { Mark } from '@better-giving/operator/components/status/Mark';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { getFormProps } from '@conform-to/react';
@@ -28,6 +27,7 @@ import {
 } from 'react-router';
 import { z } from 'zod';
 import { ScreenHeading } from '$lib/admin/crumbs';
+import { useLandedToast } from '$lib/admin/landed-toast';
 import { savedSection } from '$lib/admin/saved-section';
 import { APP_NAME, screenTitle } from '$lib/admin/screen-title';
 import {
@@ -285,19 +285,10 @@ const listName = (count: number) =>
 export default function Members({ loaderData, actionData }: Route.ComponentProps) {
 	const { mayManage, ownPassword, members, landed, removing } = loaderData;
 	const [adding, setAdding] = useState(false);
-	const [told, setTold] = useState<MembersData | null>(null);
 	const closeInvite = useCallback(() => setAdding(false), []);
 	const { frame, wide } = useTableFrame();
 
-	function openInvite() {
-		setTold(loaderData);
-		setAdding(true);
-	}
-
-	// emptied while the invite dialog is up, so a second landing of the same words is announced.
-	// opening the dialog marks this read as told, so Cancel does not bring the words back.
-	const said =
-		landed !== null && !adding && told !== loaderData && !actionData ? LANDED_WORDS[landed] : '';
+	useLandedToast(loaderData, landed === null ? null : LANDED_WORDS[landed]);
 
 	const removeRefusal = resultFor(REMOVE_FORM, actionData)?.error?.['']?.[0];
 
@@ -313,7 +304,7 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
 								mark="plus"
 								id={INVITE_ID}
 								aria-haspopup="dialog"
-								onClick={openInvite}
+								onClick={() => setAdding(true)}
 							>
 								Invite user
 							</Button>
@@ -326,15 +317,6 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
 						: []
 				}
 			/>
-			{/* there before it speaks: a region that arrives holding its words is not announced. */}
-			<p role="status" className="adm-vh">
-				{said}
-			</p>
-			{said === '' ? null : (
-				<div aria-hidden="true">
-					<Banner tone="done">{said}</Banner>
-				</div>
-			)}
 			<Stack tight>
 				<p className="adm-hint">{MEMBERS_EMAIL_NOTE}</p>
 				<section

@@ -2,6 +2,7 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, useActionData, useLocation } from 'react-router';
 import { describe, expect, it, onTestFinished } from 'vitest';
+import { toasts, withToasts } from '$lib/admin/toasts.testing';
 import { UNREACHED } from '$lib/admin/unreached';
 import { WHICH_FORM } from '$lib/forms/definition';
 import Programs, { clientAction } from './_app.admin.programs._index';
@@ -25,7 +26,7 @@ function mount(tree: ReactNode): HTMLElement {
 	const root = document.createElement('div');
 	document.body.appendChild(root);
 	const mounted = createRoot(root);
-	act(() => mounted.render(tree));
+	act(() => mounted.render(withToasts(tree)));
 	onTestFinished(() => {
 		act(() => mounted.unmount());
 		root.remove();
@@ -228,12 +229,14 @@ describe('the delete’s question', () => {
 	});
 });
 
-it('announces what a delete did and puts focus on the row it left, or the heading', () => {
-	const archived = screen({ landed: { outcome: 'archived', id: 'prg_legacy' } });
-	expect(archived.root.querySelector('[role="status"]')?.textContent).toBe('Archived');
-	expect(document.activeElement?.textContent).toBe('Legacy appeal');
-
-	const deleted = screen({ programs: [WELLS], landed: { outcome: 'deleted', id: null } });
-	expect(deleted.root.querySelector('[role="status"]')?.textContent).toBe('Deleted');
-	expect(document.activeElement?.textContent).toBe('Programs');
-});
+it.each([
+	['deleted', { programs: [WELLS], landed: { outcome: 'deleted', id: null } }, 'Programs'],
+	['archived', { landed: { outcome: 'archived', id: 'prg_legacy' } }, 'Legacy appeal']
+] as const)(
+	'says a program was %s and puts focus on the row it left, or the heading',
+	async (outcome, over, focused) => {
+		screen(over as Partial<Loaded>);
+		expect(document.activeElement?.textContent).toBe(focused);
+		expect(await toasts()).toEqual([`Program ${outcome}`]);
+	}
+);

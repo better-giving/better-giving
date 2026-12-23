@@ -10,6 +10,7 @@ import { insertProgram, ORIGIN, PASSWORD, signIn } from '../program-routes.testi
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import { finishSetup } from '../webhook-routes.testing';
 import * as layout from './_app';
+import * as editor from './_app.admin.programs.$id';
 import * as list from './_app.admin.programs._index';
 
 // a db spec because every case here reads or writes a row. the chain is mounted rather than the
@@ -137,8 +138,21 @@ describe('/admin/programs create', () => {
 		const response = await create((await load()).newId);
 		const [made] = await readPrograms(db);
 		expect(made?.name).toBe('New Program');
-		expect(response.status).toBe(302);
+		expect(response.status).toBe(303);
 		expect(response.headers.get('Location')).toBe(`${LIST}/${made?.id}`);
+
+		// the editor is told what led to it, for its toast
+		const programs = mountRoutes([
+			{ path: undefined, module: layout },
+			{ path: 'admin/programs/:id', module: editor }
+		]);
+		const opened = await programs(
+			new Request(`${ORIGIN}${LIST}/${made?.id}`, {
+				headers: { cookie: `${session}; ${flashOf(response)}` }
+			}),
+			{ env: bindings }
+		);
+		expect(await opened.json()).toMatchObject({ landed: 'created' });
 	});
 
 	it('makes one program of two presses of one page, both landing in its editor', async () => {

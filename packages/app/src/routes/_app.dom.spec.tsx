@@ -1,8 +1,10 @@
 import { Mark } from '@better-giving/operator/components/status/Mark';
+import { useToast } from '@better-giving/operator/components/status/Toasts';
 import { act, type ComponentProps, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, data, Link, useLoaderData } from 'react-router';
 import { expect, it, onTestFinished } from 'vitest';
+import { toasts } from '$lib/admin/toasts.testing';
 import ProtectedLayout, { ErrorBoundary } from './_app';
 
 // what the layout frames: the shell each viewer gets, the line over a move, the way out, and the
@@ -369,6 +371,29 @@ it('draws no line over a reading of the page already drawn', async () => {
 	await follow(root, 'go');
 
 	expect(line(root)).toBeNull();
+});
+
+it('keeps a toast up over the move that follows its press', async () => {
+	const Saver = () => {
+		const show = useToast();
+		return (
+			<Link to="/admin/forms" onClick={() => show('Program created')}>
+				Save
+			</Link>
+		);
+	};
+	const Stub = createRoutesStub([
+		layoutRoute(drawnFor(true), [
+			{ path: '/admin/programs/new', Component: Saver },
+			{ path: '/admin/forms', Component: () => <p>the list</p> }
+		]) as never
+	]);
+	const root = await mount(<Stub initialEntries={['/admin/programs/new']} />);
+
+	await act(async () => root.querySelector<HTMLElement>('main a')?.click());
+
+	expect(root.querySelector('main')?.textContent).toBe('the list');
+	expect(await toasts()).toEqual(['Program created']);
 });
 
 // the way out, which is a form post to its own route (./_app.admin.sign-out.ts).

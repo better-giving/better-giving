@@ -2,6 +2,7 @@ import { act, createElement, Fragment, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, data, Link, Outlet, redirect, ScrollRestoration } from 'react-router';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { dismissToasts, toasts, withToasts } from '$lib/admin/toasts.testing';
 import Members, { shouldRevalidate } from './_app.admin.members';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -12,7 +13,7 @@ function mount(tree: ReactNode): HTMLElement {
 	const root = document.createElement('div');
 	document.body.appendChild(root);
 	const mounted = createRoot(root);
-	act(() => mounted.render(tree));
+	act(() => mounted.render(withToasts(tree)));
 	onTestFinished(() => {
 		act(() => mounted.unmount());
 		root.remove();
@@ -102,9 +103,6 @@ const rowOf = (root: HTMLElement, who: { email: string }) =>
 
 const removeOf = (root: HTMLElement, who: { email: string }) =>
 	root.querySelector<HTMLElement>(`a[aria-label="Remove ${who.email}"]`);
-
-const banner = (root: HTMLElement) => root.querySelector('.adm-banner')?.textContent;
-const announced = (root: HTMLElement) => root.querySelector('p.adm-vh[role="status"]')?.textContent;
 
 async function screen(
 	view: View | ((reads: number) => View | Promise<View>),
@@ -443,7 +441,7 @@ describe('the invite and remove cards', () => {
 		await until(() => expect(rowOf(root, DANA)?.textContent).toContain('Pending'));
 	});
 
-	it('says a sent invitation on screen and to a reader once the card closes', async () => {
+	it('says each sent invitation in a toast once the card closes', async () => {
 		const landed: string[] = [];
 		const announceRoot = await screen(
 			() => ({
@@ -455,30 +453,24 @@ describe('the invite and remove cards', () => {
 				return redirect(SCREEN);
 			}
 		);
-		expect(banner(announceRoot)).toBeUndefined();
 		await openInvite(announceRoot);
 		typeAddress(DANA.email);
 		await act(async () => control(card(), 'Add member').click());
 		await until(() => expect(card()).toBeNull());
-		expect(banner(announceRoot)).toBe('Member invited');
-		expect(announced(announceRoot)).toBe('Member invited');
-		// the banner speaks too unless it is hidden, and the words would be heard twice
-		expect(announceRoot.querySelector('.adm-banner')?.closest('[aria-hidden="true"]')).toBeTruthy();
+		expect(await toasts()).toEqual(['Member invited']);
+		await dismissToasts();
 
+		// opening the card and leaving it sends nothing, and says nothing again
 		await openInvite(announceRoot);
-		expect(banner(announceRoot)).toBeUndefined();
-		expect(announced(announceRoot)).toBe('');
 		await act(async () => control(card(), 'Cancel').click());
 		await until(() => expect(card()).toBeNull());
-		expect(banner(announceRoot)).toBeUndefined();
-		expect(announced(announceRoot)).toBe('');
+		expect(await toasts()).toEqual([]);
 
 		await openInvite(announceRoot);
 		typeAddress(PRIYA.email);
 		await act(async () => control(card(), 'Add member').click());
 		await until(() => expect(card()).toBeNull());
-		expect(banner(announceRoot)).toBe('Member invited');
-		expect(announced(announceRoot)).toBe('Member invited');
+		expect(await toasts()).toEqual(['Member invited']);
 	});
 
 	it('keeps a refused removal card up with Close alone and no Yes/Cancel', async () => {
@@ -509,8 +501,7 @@ describe('the invite and remove cards', () => {
 		await remove(root, THIRD, 'Yes, remove Kim', { focusFirst: true });
 		await until(() => expect(document.activeElement).toBe(removeOf(root, THABO)));
 
-		expect(banner(root)).toBe('Member removed');
-		expect(announced(root)).toBe('Member removed');
+		expect(await toasts()).toContain('Member removed');
 
 		await expectNoScroll(root, scrolled);
 	});
@@ -527,15 +518,15 @@ describe('the invite and remove cards', () => {
 		await until(() => expect(document.activeElement).toBe(control(root, 'Invite user')));
 	});
 
-	it('takes the confirmation away on the next navigation', async () => {
+	it('says one removal once, whatever is opened after it', async () => {
 		const root = await flow(SCREEN, [MARIA, THABO, THIRD]);
 		await remove(root, THABO, 'Yes, remove Thabo Mensah');
-		expect(banner(root)).toBe('Member removed');
+		expect(await toasts()).toEqual(['Member removed']);
+		await dismissToasts();
 
 		await act(async () => removeOf(root, THIRD)?.click());
 		await until(() => expect(card()).not.toBeNull());
-		expect(banner(root)).toBeUndefined();
-		expect(announced(root)).toBe('');
+		expect(await toasts()).toEqual([]);
 	});
 
 	it('posts one removal for a double press', async () => {

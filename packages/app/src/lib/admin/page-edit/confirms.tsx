@@ -47,16 +47,27 @@ type ResetConfirmProps = {
 	readonly refusal?: string | null | undefined;
 };
 
-/** the Donation page's Reset to default: what it replaces, one row each, and that it is final. */
+/**
+ * the screen's own heading, for a press whose card is gone once it lands: End and Reset take
+ * themselves off the editor, so there is no press left for focus to go back to.
+ */
+const SCREEN_HEADING = {
+	get current() {
+		return document.querySelector<HTMLElement>('h1');
+	}
+};
+
+/** the Home page's Reset to default: what it replaces, one row each, and that it is final. */
 export function ResetConfirm({ resetting, onReset, onCancel, refusal }: ResetConfirmProps) {
 	const refusalId = useId();
 	return (
 		<Modal
-			title="Reset the Donation page to default?"
+			title="Reset the Home page to default?"
 			danger="Reset to default"
 			dangerProps={held(resetting, onReset, refusal ? refusalId : undefined)}
 			cancel="Cancel"
 			cancelProps={{ type: 'button', onClick: onCancel }}
+			fallbackFocus={SCREEN_HEADING}
 			onDismiss={onCancel}
 		>
 			<div>
@@ -95,16 +106,6 @@ export function DiscardConfirm({ discarding, onDiscard, onCancel, refusal }: Dis
 		</Modal>
 	);
 }
-
-/**
- * the screen's own heading, for a press whose card is gone once it lands: End takes itself off the
- * editor, so there is no press left for focus to go back to.
- */
-const SCREEN_HEADING = {
-	get current() {
-		return document.querySelector<HTMLElement>('h1');
-	}
-};
 
 type EndConfirmProps = {
 	readonly name: string;

@@ -25,8 +25,8 @@ function rule(start: string): string {
 
 const UNDER_ANYTHING = rule('.adm-stack > :not(h1, .adm-vh, .adm-card');
 const UNDER_A_CARD = rule('.adm-stack > :is(.adm-card');
-const PRESSES = '.adm-stack > header:has(+ .adm-vh)';
-const LIST_UNDER_PRESSES = '.adm-stack > header + .adm-vh + .adm-list';
+const PRESSES = '.adm-stack > header:has(+ .adm-vh), .adm-stack > header:has(.adm-headpress)';
+const LIST_UNDER_PRESSES = '.adm-stack > header:has(.adm-headpress) + .adm-list';
 
 /** what `selector` reaches in a column holding `children`, by id. */
 function reached(selector: string, children: ReactNode): string[] {
@@ -111,11 +111,14 @@ describe('a page’s row of presses', () => {
 	const page = (body: ReactNode, presses?: ReactNode) => (
 		<>
 			<PageHeading title="Programs" primary={presses} />
-			<p role="status" className="adm-vh" />
 			{body}
 		</>
 	);
-	const press = <button type="button">Create program</button>;
+	const press = (
+		<div className="adm-headpress">
+			<button type="button">Create program</button>
+		</div>
+	);
 
 	it('steps away from whatever stands under it, and further from a list', () => {
 		expect(spacing).toEqual(expect.arrayContaining([PRESSES, LIST_UNDER_PRESSES]));
@@ -124,8 +127,20 @@ describe('a page’s row of presses', () => {
 		expect(reached(LIST_UNDER_PRESSES, page(<List>rows</List>, press))).toHaveLength(1);
 	});
 
+	it('steps away from what stands under a region said to a screen reader alone', () => {
+		const gifts = (
+			<>
+				<PageHeading title="Donations" primary={<button type="button">Add donation</button>} />
+				<p role="status" className="adm-vh" />
+				<p>No gifts yet.</p>
+			</>
+		);
+		expect(reached(PRESSES, gifts)).toHaveLength(1);
+	});
+
 	it('is no row on a page without presses', () => {
 		expect(reached(PRESSES, page(<List>rows</List>))).toEqual([]);
+		expect(reached(LIST_UNDER_PRESSES, page(<List>rows</List>))).toEqual([]);
 	});
 });
 

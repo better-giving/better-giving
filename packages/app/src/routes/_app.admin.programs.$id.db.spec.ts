@@ -54,8 +54,7 @@ type Loaded = {
 	publicUrl: string;
 	editor: { name: string; description: string } | null;
 	imageId: string | null;
-	saved: 'details' | null;
-	archivedJustNow: boolean;
+	landed: 'created' | 'details' | 'archived' | null;
 	confirmArchive: boolean;
 	version: number;
 };
@@ -173,8 +172,7 @@ describe('/admin/programs/[id] load', () => {
 		// a form seeded from a record reports no error until it is submitted: messages reach a form
 		// only through the result an action returned (`$lib/admin/use-admin-form.ts`).
 		const loaded = await load();
-		expect(loaded.saved).toBeNull();
-		expect(loaded.archivedJustNow).toBe(false);
+		expect(loaded.landed).toBeNull();
 	});
 
 	it('draws a record rather than an editor once the cause is archived', async () => {
@@ -232,9 +230,9 @@ describe('/admin/programs/[id] save', () => {
 			description: 'wells'
 		});
 
-		// the marker is what lights the button that did the write, and it is read once.
-		expect((await load({ flash: held(redirect?.cookie) })).saved).toBe('details');
-		expect((await load()).saved).toBeNull();
+		// the marker is what the screen's toast is told from, and it is read once.
+		expect((await load({ flash: held(redirect?.cookie) })).landed).toBe('details');
+		expect((await load()).landed).toBeNull();
 	});
 
 	it('refuses a blank description under its box, and writes nothing', async () => {
@@ -380,9 +378,7 @@ describe('/admin/programs/[id] archive', () => {
 		expect(row?.archivedAt).not.toBeNull();
 
 		const landed = await load({ flash: held(redirect?.cookie) });
-		expect(landed.archivedJustNow).toBe(true);
-		// the archive's marker is no section, so it lights no save button.
-		expect(landed.saved).toBeNull();
+		expect(landed.landed).toBe('archived');
 	});
 
 	it('refuses a second press rather than moving the timestamp', async () => {

@@ -1,5 +1,6 @@
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { Shell } from '@better-giving/operator/components/shell/Shell';
+import { ToastProvider } from '@better-giving/operator/components/status/Toasts';
 import { parseRail } from '@better-giving/operator/rail-preference';
 import type { ReactNode } from 'react';
 import {
@@ -162,7 +163,10 @@ function Frame({ data, children }: { readonly data: LayoutData; readonly childre
 			navigating={navigation.location !== undefined && navigation.location.pathname !== pathname}
 			link={RouterLink}
 		>
-			<ViewerZoneProvider serverZone={data.viewerZone}>{children}</ViewerZoneProvider>
+			{/* above the screens, so a toast outlives the move that follows the press it reports. */}
+			<ToastProvider>
+				<ViewerZoneProvider serverZone={data.viewerZone}>{children}</ViewerZoneProvider>
+			</ToastProvider>
 		</Shell>
 	);
 }

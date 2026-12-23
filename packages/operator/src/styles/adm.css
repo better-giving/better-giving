@@ -5097,13 +5097,14 @@
 	/* what stands under a page's row of presses is further from it than the page's own blocks are
 	   from each other: half a step more, and a whole one over a list of records on a wide screen. the
 	   first half is the header's own margin, so a banner arriving under the header stands that far
-	   below it too. the region after the header is out of the flow. */
-	.adm-stack > header:has(+ .adm-vh) {
+	   below it too. a row is `.adm-headpress`, or the header a hidden region follows. */
+	.adm-stack > header:has(+ .adm-vh),
+	.adm-stack > header:has(.adm-headpress) {
 		margin-block-end: var(--admin-space-4);
 	}
 
 	@media (min-width: 44rem) {
-		.adm-stack > header + .adm-vh + .adm-list {
+		.adm-stack > header:has(.adm-headpress) + .adm-list {
 			margin-block-start: var(--admin-space-4);
 		}
 	}

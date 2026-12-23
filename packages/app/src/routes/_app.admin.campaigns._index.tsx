@@ -11,6 +11,7 @@ import { data, Form, href, Link, redirect, useNavigate, useNavigation } from 're
 import type { z } from 'zod';
 import { CampaignRow, CampaignRows, ViewCampaign } from '$lib/admin/campaign-row';
 import { ScreenHeading } from '$lib/admin/crumbs';
+import { useLandedToast } from '$lib/admin/landed-toast';
 import { screenTitle } from '$lib/admin/screen-title';
 import { SupporterTab } from '$lib/admin/supporter-pages/supporter-tab';
 import { boxProps, useAdminForm, whichForm } from '$lib/admin/use-admin-form';
@@ -147,7 +148,6 @@ const STATES = {
 
 export default function Campaigns({ loaderData, actionData }: Route.ComponentProps) {
 	const { tab, supporters, campaigns, asking, landed } = loaderData;
-	const navigation = useNavigation();
 	const navigate = useNavigate();
 
 	// the editor's Delete lands here, its own screen gone with the press that held focus. keyed to
@@ -156,6 +156,7 @@ export default function Campaigns({ loaderData, actionData }: Route.ComponentPro
 	useEffect(() => {
 		if (landed !== null) document.querySelector<HTMLElement>('h1')?.focus();
 	}, [landed]);
+	useLandedToast(landed, landed === null ? null : 'Campaign deleted');
 
 	return (
 		<Column wide>
@@ -171,10 +172,6 @@ export default function Campaigns({ loaderData, actionData }: Route.ComponentPro
 					) : undefined
 				}
 			/>
-			{/* emptied while a navigation is out, so a second landing is a change the region announces. */}
-			<p role="status" className="adm-vh">
-				{landed !== null && navigation.state === 'idle' ? 'Deleted' : ''}
-			</p>
 			<Tabs
 				value={tab}
 				onValueChange={(next) => navigate(tabAddress(next), { preventScrollReset: true })}

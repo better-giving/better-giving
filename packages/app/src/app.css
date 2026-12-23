@@ -42,6 +42,7 @@
 @import '@better-giving/operator/registry/styles/chip-list-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/description-list-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/file-dropzone-css.css' layer(registry);
+@import '@better-giving/operator/registry/styles/toast-css.css' layer(registry);
 @import '@better-giving/operator/styles/tokens.css';
 @import '@better-giving/operator/styles/base.css';
 @import '@better-giving/operator/styles/adm.css';

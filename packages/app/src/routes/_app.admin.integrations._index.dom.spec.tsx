@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { createRoutesStub, data } from 'react-router';
 import { renderToString } from 'react-dom/server';
 import { expect, it, onTestFinished } from 'vitest';
+import { dismissToasts, toasts, withToasts } from '$lib/admin/toasts.testing';
 import { browserIn } from '$lib/admin/viewer-time.testing';
 import Integrations, { shouldRevalidate } from './_app.admin.integrations._index';
 
@@ -20,7 +21,7 @@ function mount(tree: ReactNode): HTMLElement {
 	const root = document.createElement('div');
 	document.body.appendChild(root);
 	const mounted = createRoot(root);
-	act(() => mounted.render(tree));
+	act(() => mounted.render(withToasts(tree)));
 	onTestFinished(() => {
 		act(() => mounted.unmount());
 		root.remove();
@@ -446,7 +447,7 @@ it('says Never for a connection nothing has used, and says so where there is no 
 it('leaves a connection’s times out of the server’s markup until the viewer’s zone is known', () => {
 	// no `admin_zone` cookie, so no ViewerZoneProvider names a zone above the screen.
 	const held = document.createElement('div');
-	held.innerHTML = renderToString(page(reading({ connections: [CONNECTED] })));
+	held.innerHTML = renderToString(withToasts(page(reading({ connections: [CONNECTED] }))));
 
 	expect(facts(held)).toEqual({ 'Allowed by': 'Ada Okafor', Created: '', 'Last used': '' });
 });
@@ -477,11 +478,11 @@ it('revokes the connection pressed, says so and leaves the focus on the list’s
 
 	expect(root.textContent).not.toContain('bgc_9Lr4…c3d4');
 	expect(root.textContent).toContain('bgc_7Qm2…a1b2');
-	expect(root.querySelector('[role="status"]')?.textContent).toBe('Connection revoked');
+	expect(await toasts()).toEqual(['Connection revoked']);
 	expect(document.activeElement?.textContent).toBe('Claude & ChatGPT connections');
 });
 
-it('empties the status while a second revoke is under way, so the same words are news again', async () => {
+it('says each revoke once it has landed, and not while it is under way', async () => {
 	let connections = [CONNECTED, { ...CONNECTED, id: 'c2', key: 'bgc_9Lr4…c3d4' }];
 	let answer = () => {};
 	const Stub = createRoutesStub([
@@ -502,18 +503,18 @@ it('empties the status while a second revoke is under way, so the same words are
 	]);
 	const root = mount(createElement(Stub, { initialEntries: [SCREEN] }));
 	await settle();
-	const status = () => root.querySelector('[role="status"]')?.textContent;
 
 	const revoke = async (key: string) => {
 		const press = named(root, `Revoke ${key}`);
 		press.focus();
 		await act(async () => press.click());
 		await settle();
-		expect(status()).toBe('');
+		expect(await toasts()).toEqual([]);
 		answer();
 		await settle();
-		expect(status()).toBe('Connection revoked');
+		expect(await toasts()).toEqual(['Connection revoked']);
 		expect(document.activeElement?.textContent).toBe('Claude & ChatGPT connections');
+		await dismissToasts();
 	};
 	await revoke('bgc_9Lr4…c3d4');
 	await revoke('bgc_7Qm2…a1b2');

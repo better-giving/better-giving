@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { href, useFetcher, useSearchParams, useSubmit } from 'react-router';
+import { useLandedToast } from '$lib/admin/landed-toast';
 import { batchesFrom } from '$lib/admin/load-more';
 import { useTableFilters } from '$lib/admin/table-filters';
 import { type FilterDef, filterSearch } from '$lib/table-filters';
@@ -74,6 +75,8 @@ export function SupporterTab({ tab }: { readonly tab: SupporterTabData }) {
 		submit(body, { method: 'post', navigate: false, fetcherKey: pressKey(pageId) });
 	};
 	const settingRefused = resultFor(SETTING, setting.data)?.error?.['']?.at(-1) ?? null;
+	const settingSaved = setting.state === 'idle' && setting.data?.saved === 'setting';
+	useLandedToast(setting.data, settingSaved ? 'Settings updated' : null);
 	const filtering = useTableFilters(tab.filters);
 	// the filter keys the first batch was read under: Load more asks under them, and the list starts
 	// over when they change.
@@ -88,7 +91,6 @@ export function SupporterTab({ tab }: { readonly tab: SupporterTabData }) {
 				setting={{
 					...tab.setting,
 					pending: setting.state !== 'idle',
-					saved: setting.state === 'idle' && setting.data?.saved === 'setting',
 					refused: setting.state === 'idle' ? settingRefused : null
 				}}
 				pages={tab.pages}

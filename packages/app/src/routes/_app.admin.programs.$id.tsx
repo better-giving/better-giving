@@ -26,6 +26,7 @@ import { ProgramPhotoControl } from '$lib/admin/programs/photo-control';
 import { PublicPageCard } from '$lib/admin/programs/public-page';
 import type { Cropped } from '$lib/admin/settings/crop-image';
 import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
+import { useLandedToast } from '$lib/admin/landed-toast';
 import { buttonState } from '$lib/admin/save-button-state';
 import { savedSection } from '$lib/admin/saved-section';
 import { screenTitle } from '$lib/admin/screen-title';
@@ -95,17 +96,13 @@ const PROGRAM_ARCHIVE = defineForm({ id: ARCHIVE_FORM_ID, schema: z.object({}) }
 /** every form this screen carries, which is the list a submitted body is read against. */
 const SCREEN_FORMS = [DETAILS_FORM_ID, ARCHIVE_FORM_ID] as const;
 
-/**
- * the one group, as a save names itself to the page it redirects back to.
- *
- * a marker naming the section rather than a bare flag even with one button, for the reason
- * `$lib/admin/saved-section.ts` states: what counts as a section is the screen's to say, and a
- * marker no section answers to reports nothing.
- */
-const SAVED_SECTIONS = ['details'] as const;
-
-/** the marker an archive leaves, which is deliberately not one of the sections above. */
-const ARCHIVED = 'archived';
+/** what redirected here, as the marker each leaves, and what its toast says. */
+const LANDED_WORDS = {
+	created: 'Program created',
+	details: 'Program updated',
+	archived: 'Program archived'
+} as const;
+const LANDINGS = ['created', 'details', 'archived'] as const;
 
 /** what a name another cause already carries says, keyed to the box holding it. */
 const NAME_TAKEN = 'A program with this name already exists.';
@@ -198,7 +195,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	// the outcome of whichever write on this screen just redirected here, taken: read and cleared on
 	// this one response, so a reload reports nothing. taken after every read and every refusal above,
 	// so a screen that could not be drawn burns no marker.
-	const landed = await takeFlash(request, SAVED_FLASH);
+	const flash = await takeFlash(request, SAVED_FLASH);
 
 	return data(
 		{
@@ -215,10 +212,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			editor: archived ? null : programInputValuesFrom(record),
 			// the photo the editor's hidden box is seeded with, drawn by id.
 			imageId: record.imageId,
-			// which group's save just landed here, so the confirmation is drawn on the button that did
-			// it. `null` for a marker no section answers to.
-			saved: savedSection(landed?.marker ?? null, SAVED_SECTIONS),
-			archivedJustNow: landed?.marker === ARCHIVED,
+			// what just landed here, told in a toast. `null` for a marker that names none of them.
+			landed: savedSection(flash?.marker ?? null, LANDINGS),
 			// whether the operator has asked to archive and is being asked again. the state lives in
 			// the URL because that is where a confirmation an operator can share, reload and back out
 			// of lives. never offered for a cause that is already archived: the action would refuse
@@ -232,7 +227,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 		// this screen reports nothing. a `Set-Cookie` from a loader is sent without this route
 		// exporting `headers` — react router preserves that one header on its own
 		// (react-router/docs/how-to/headers.md).
-		landed === null ? {} : { headers: { 'Set-Cookie': landed.clear } }
+		flash === null ? {} : { headers: { 'Set-Cookie': flash.clear } }
 	);
 }
 
@@ -326,7 +321,7 @@ export async function action(args: Route.ActionArgs) {
 
 		if (!archived) return invalid(400, unread(PROGRAM_ARCHIVE, ARCHIVE_GONE));
 
-		return redirectWithFlash(request, SAVED_FLASH, screen(id), ARCHIVED);
+		return redirectWithFlash(request, SAVED_FLASH, screen(id), 'archived');
 	}
 }
 
@@ -343,30 +338,18 @@ function screen(id: string): string {
 // was typed still in the boxes, and an archived cause that renders as a record rather than as an
 // editable screen.
 export default function Program({ loaderData, actionData }: Route.ComponentProps) {
-	const { archived, archivedJustNow, description, editor, id, name, status } = loaderData;
+	const { archived, description, editor, id, landed, name, status } = loaderData;
 	const detailsHeading = useId();
 	const publicHeading = useId();
 
-	// whether the archive's own outcome is on the screen. the banner reporting it is the only thing
-	// the archive leaves behind — there is no control left for it to report on — so it is where focus
-	// has to go.
-	const announcing = archivedJustNow && !actionData;
+	useLandedToast(loaderData, landed === null ? null : LANDED_WORDS[landed]);
 
-	// the notice arrives already holding its text, and a live region that arrives carrying its own
-	// text is one insertion rather than a change: no reader announces it, and focus is still on
-	// `<body>` after a press made at the foot of the page. so a reader is moved to it instead, which
-	// reads it out on arrival and puts them at the top of the record they just changed (WCAG 4.1.3).
-	//
-	// the attributes are on a block around the banner because `Banner` states its own role from its
-	// tone and takes neither a ref nor a `tabIndex`. the block is what focus lands on and the
-	// `role="status"` it wraps is what is read from it.
-	//
-	// keyed to the flag rather than to mount: the archive redirects to this same address, so this
-	// component is never unmounted and a mount-only effect would run on the visit before the press.
-	const notice = useRef<HTMLDivElement>(null);
+	// an archive takes the press that held focus off the page with its form, so the title takes it.
+	// keyed to the reading rather than to mount: the archive redirects to this same address, so this
+	// component is never unmounted.
 	useEffect(() => {
-		if (announcing) notice.current?.focus();
-	}, [announcing]);
+		if (landed === 'archived') document.querySelector<HTMLElement>('h1')?.focus();
+	}, [loaderData, landed]);
 
 	// what a refused save said about the submission as a whole — a write that threw, a row that has
 	// gone.
@@ -393,21 +376,6 @@ export default function Program({ loaderData, actionData }: Route.ComponentProps
 		// one column and the column is what spaces it: every block below carries no margin of its
 		// own, so one that is not rendered leaves no space behind it.
 		<Column wide>
-			{/* the outcome that belongs to the page as a whole, above everything. dropped the moment a
-			    later attempt comes back rejected: a confirmation sitting above a failure reads as one
-			    confused sentence.
-
-			    a save is not one of them: the group below reports on its own button, and a line up
-			    here would be a second telling. what is left is the one outcome with no button on this
-			    page to report on — an archive, after which there is no editor left at all. */}
-			{announcing ? (
-				<div ref={notice} tabIndex={-1}>
-					<Banner tone="note" word="Archived">
-						{name} is no longer offered on a donation form.
-					</Banner>
-				</div>
-			) : null}
-
 			{saveRefusal ? (
 				<Banner tone="blocker" word="Not saved">
 					<MarkedText text={saveRefusal} />
@@ -439,7 +407,6 @@ export default function Program({ loaderData, actionData }: Route.ComponentProps
 						boxes={editor}
 						imageId={loaderData.imageId}
 						version={loaderData.version}
-						saved={loaderData.saved}
 						actionData={actionData}
 					/>
 				</Section>
@@ -479,7 +446,6 @@ function Editor({
 	boxes,
 	imageId,
 	version,
-	saved,
 	actionData
 }: {
 	readonly boxes: ProgramInputValues;
@@ -487,7 +453,6 @@ function Editor({
 	readonly imageId: string | null;
 	/** the version of the cause this page was drawn from, which the save is written against. */
 	readonly version: number;
-	readonly saved: 'details' | null;
 	readonly actionData: AdminActionData;
 }) {
 	const [form, fields] = useAdminForm(PROGRAM_EDIT, actionData, {
@@ -510,10 +475,9 @@ function Editor({
 			? navigation.formData?.get(WHICH_FORM)
 			: null;
 
-	// `!actionData`, because a refused write is answered with a rejection rather than a redirect, so
-	// the marker the last landing published may still be on the page.
 	const save = useSaveState({
-		landed: saved === 'details' && !actionData,
+		// a landed save is told in a toast, so the button draws no confirmation of its own.
+		landed: false,
 		// conform's own reading of its values against the record the boxes were seeded from
 		// ($lib/admin/use-admin-form.ts).
 		changed: form.dirty,
@@ -680,8 +644,7 @@ function ArchiveSection({
 	// at the bottom of the page (WCAG 2.4.3).
 	//
 	// the landing after an archive is neither leg and cannot be: it redirects onto a record with no
-	// archive section left on it, and the banner reporting it takes focus in the screen component
-	// above.
+	// archive section left on it, and the title takes focus in the screen component above.
 	//
 	// only when the state changes, so a page opened straight at `?confirm=archive` — a reload, an
 	// address somebody pasted — lands where the browser puts it rather than being moved by a press
