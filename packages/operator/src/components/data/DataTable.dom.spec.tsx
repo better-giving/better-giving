@@ -1464,6 +1464,8 @@ describe('a head’s info tip', () => {
 
 		expect(press?.getAttribute('aria-label')).toBe(words);
 		expect(press?.closest('a')).toBeNull();
+		// a press opens the tip, which is the only way to it on a touch screen.
+		expect(press?.getAttribute('data-ds-tip-press')).toBe('open');
 		const tip = head?.querySelector(`#${CSS.escape(press?.getAttribute('data-ds-tip') ?? '')}`);
 		expect(tip?.textContent).toBe(words);
 		const name = head?.getAttribute('aria-labelledby') ?? '';

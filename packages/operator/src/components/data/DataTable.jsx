@@ -641,6 +641,7 @@ function HeadInfo({ id, children }) {
 				type="button"
 				className="ds-icon-bare ds-icon-bare-xs adm-headinfo"
 				data-ds-tip={id}
+				data-ds-tip-press="open"
 				aria-label={children}
 			>
 				<Mark name="info" />

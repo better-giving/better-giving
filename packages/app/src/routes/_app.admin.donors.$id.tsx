@@ -291,23 +291,24 @@ function sinceLabel(at: Date, now: Date): string {
 	return at.getUTCFullYear() === now.getUTCFullYear() ? month : `${month} ${at.getUTCFullYear()}`;
 }
 
-/** month-bars-css draws one bar to a month, so a month's split is in its words and not its bar. */
+/** month-bars-css draws one bar to a month, so a month's split is in its tip and not its bar. */
 function monthBars(months: readonly PlanMonth[], now: Date) {
 	const current = now.getUTCMonth();
 	const money = (amountMinor: number) => formatMinor(amountMinor, FORM_CURRENCY);
 	return months.map(({ billedMinor, pendingMinor, cancelledMinor }, index) => {
 		const month = SHORT_MONTH.format(Date.UTC(now.getUTCFullYear(), index, 1));
-		const parts = [
-			billedMinor > 0 ? `${money(billedMinor)} billed` : null,
-			pendingMinor > 0
-				? `${money(pendingMinor)} ${index === current ? 'pending' : 'expected'}`
-				: null,
-			cancelledMinor > 0 ? `${money(cancelledMinor)} cancelled` : null
-		].filter((part) => part !== null);
+		const rows = [
+			{ label: 'billed', minor: billedMinor },
+			{ label: index === current ? 'pending' : 'expected', minor: pendingMinor },
+			{ label: 'cancelled', minor: cancelledMinor }
+		]
+			.filter((row) => row.minor > 0)
+			.map((row) => ({ label: row.label, figure: money(row.minor) }));
 		return {
 			month,
 			amount: billedMinor + pendingMinor,
-			text: `${month}: ${parts.length === 0 ? '—' : parts.join(', ')}`,
+			figures:
+				rows.length === 0 ? { rows: [{ label: month, figure: '—' }] } : { period: month, rows },
 			unfinished: pendingMinor > 0
 		};
 	});

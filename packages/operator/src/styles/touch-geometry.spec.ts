@@ -13,8 +13,9 @@ import { ruleOf, rulesIn, sheet } from './sheet-rule.testing';
 // with no floor under it — reads as a row and is a control's target, and nothing on the screen
 // says so. the rows below are the ones the sheet draws without a floor of their own to inherit.
 //
-// **a control drawn under the floor is aimed at at it, and its target lies over nothing else.** the
-// pool lays nothing out, so where a target reaches is the arithmetic of the tokens its rule and its
+// **a control drawn under the floor is aimed at at it, and its target lies over nothing else. one
+// the shared square does not fit is held to its own target in a block of its own.** the pool lays
+// nothing out, so where a target reaches is the arithmetic of the tokens its rule and its
 // neighbours' rules spend. the members are read off the shared rule's own list, and each is named
 // here with its holder and the neighbours it stands off, so a member joining the list without both
 // fails.
@@ -399,8 +400,9 @@ function beyond(member: string): Target {
 }
 
 describe('a control drawn under the floor takes a target at it', () => {
-	// a control joins the list rather than growing a target of its own.
-	it('is drawn by one rule, which every such control shares', () => {
+	// a control joins the list rather than growing a target of its own. one the shared square does not
+	// fit is held to its own target in a block of its own.
+	it('is drawn by one rule', () => {
 		expect(floorRules).toHaveLength(1);
 		expect(members.length).toBeGreaterThan(0);
 	});
@@ -464,6 +466,22 @@ describe('a control drawn under the floor takes a target at it', () => {
 
 		expect(closed).toBeDefined();
 		expect(closed).not.toBe(ruleOf(css, '.adm-wellwrap').get('cursor'));
+	});
+});
+
+// words drawn as text take the registry's hit target (24px, 44px on a coarse pointer) rather than the
+// floor, by the inset its own sheets spell (../registry/styles/tabs-css.css).
+describe("words that take a press are aimed at at the registry's hit target", () => {
+	it.each(['.adm-dash__tipped', '.adm-campaign__view'])('%s', (words) => {
+		const area = ruleOf(css, `${words}::after`);
+
+		expect(ruleOf(css, words).get('position')).toBe('relative');
+		expect(area.get('content')).toBe("''");
+		expect(area.get('position')).toBe('absolute');
+		for (const drawn of [16, 60]) {
+			const inset = evaluate(area.get('inset'), drawn, { '--ds-hit-target': 44 });
+			expect(drawn - 2 * inset, `drawn ${drawn}px`).toBe(Math.max(drawn, 44));
+		}
 	});
 });
 

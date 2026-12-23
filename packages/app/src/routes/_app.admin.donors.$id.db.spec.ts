@@ -126,7 +126,12 @@ async function gift(
 }
 
 /** an active monthly plan of `amountMinor`, begun at `startedAt`. */
-async function plan(contactId: string, amountMinor: number, startedAt: Date): Promise<string> {
+async function plan(
+	contactId: string,
+	amountMinor: number,
+	startedAt: Date,
+	over: Partial<typeof recurringPlan.$inferInsert> = {}
+): Promise<string> {
 	const id = uuidv7();
 	const formId = uuidv7();
 	await db.insert(form).values({
@@ -149,7 +154,8 @@ async function plan(contactId: string, amountMinor: number, startedAt: Date): Pr
 		provider: 'stripe',
 		providerSubscriptionId: `sub_${id}`,
 		providerCustomerId: `cus_${id}`,
-		startedAt
+		startedAt,
+		...over
 	});
 	return id;
 }
@@ -167,7 +173,7 @@ async function load(id: string) {
 		lifetime: { gifts: number; total: string; since: string | null };
 		plans: { amount: string }[];
 		pending: { month: string; year: string } | null;
-		months: { month: string; amount: number; text: string; unfinished: boolean }[];
+		months: { month: string; amount: number; figures: unknown; unfinished: boolean }[];
 		gifts: Record<string, unknown>[];
 	};
 }
@@ -200,7 +206,7 @@ it('writes the total in whole dollars, and the first month with its year only on
 	expect((await load(longer)).lifetime.since).toBe('May 2025');
 });
 
-it('writes each gift net of its refund and fee, and each month of a plan in words', async () => {
+it('writes each gift net of its refund and fee, and each month of a plan by what became of it', async () => {
 	vi.useFakeTimers({ now: new Date('2026-10-22T12:00:00Z'), toFake: ['Date'] });
 	onTestFinished(() => void vi.useRealTimers());
 	const id = await donor();
@@ -240,12 +246,60 @@ it('writes each gift net of its refund and fee, and each month of a plan in word
 	]);
 	expect(plans.map((each) => each.amount)).toEqual(['$25.50']);
 	expect(months.slice(7, 11)).toEqual([
-		{ month: 'Aug', amount: 0, text: 'Aug: —', unfinished: false },
-		{ month: 'Sep', amount: 2_550, text: 'Sep: $25.50 billed', unfinished: false },
-		{ month: 'Oct', amount: 2_550, text: 'Oct: $25.50 pending', unfinished: true },
-		{ month: 'Nov', amount: 2_550, text: 'Nov: $25.50 expected', unfinished: true }
+		{
+			month: 'Aug',
+			amount: 0,
+			figures: { rows: [{ label: 'Aug', figure: '—' }] },
+			unfinished: false
+		},
+		{
+			month: 'Sep',
+			amount: 2_550,
+			figures: { period: 'Sep', rows: [{ label: 'billed', figure: '$25.50' }] },
+			unfinished: false
+		},
+		{
+			month: 'Oct',
+			amount: 2_550,
+			figures: { period: 'Oct', rows: [{ label: 'pending', figure: '$25.50' }] },
+			unfinished: true
+		},
+		{
+			month: 'Nov',
+			amount: 2_550,
+			figures: { period: 'Nov', rows: [{ label: 'expected', figure: '$25.50' }] },
+			unfinished: true
+		}
 	]);
 	expect(pending).toEqual({ month: '$26', year: '$77' });
+});
+
+it('splits a month into what was billed, what is pending and what was cancelled', async () => {
+	vi.useFakeTimers({ now: new Date('2026-10-22T12:00:00Z'), toFake: ['Date'] });
+	onTestFinished(() => void vi.useRealTimers());
+	const id = await donor();
+	const begun = new Date('2026-10-05T09:00:00Z');
+	const planId = await plan(id, 1_000, begun);
+	await gift(id, 1_000, begun, { planId });
+	await plan(id, 2_000, begun);
+	await plan(id, 3_000, begun, {
+		status: 'cancelled',
+		endedAt: new Date('2026-10-12T09:00:00Z')
+	});
+
+	expect((await load(id)).months[9]).toEqual({
+		month: 'Oct',
+		amount: 3_000,
+		figures: {
+			period: 'Oct',
+			rows: [
+				{ label: 'billed', figure: '$10.00' },
+				{ label: 'pending', figure: '$20.00' },
+				{ label: 'cancelled', figure: '$30.00' }
+			]
+		},
+		unfinished: true
+	});
 });
 
 it('leaves out an answer the donor was never asked for, and keeps a no', async () => {

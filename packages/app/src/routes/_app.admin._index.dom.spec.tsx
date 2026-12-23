@@ -101,6 +101,21 @@ const headings = (root: HTMLElement) =>
 
 const text = (root: HTMLElement) => root.textContent ?? '';
 
+/** the tip a control points at. */
+const tipOf = (root: HTMLElement, control: Element | null | undefined) => {
+	const id = control?.getAttribute('aria-describedby') ?? control?.getAttribute('data-ds-tip');
+	return root.querySelector(`.ds-tip[id="${id}"]`);
+};
+
+/** what a tip's columns draw, less the marks only a screen reader hears. */
+const drawnRows = (tip: Element | null | undefined) =>
+	[...(tip?.querySelectorAll('.adm-tipfigures > *') ?? [])].map((cell) =>
+		[...cell.childNodes]
+			.filter((node) => !(node instanceof Element && node.matches('.adm-vh')))
+			.map((node) => node.textContent)
+			.join('')
+	);
+
 describe('the dashboard mid-month', () => {
 	it('leads with what was raised this month and the recent and per-form cards', async () => {
 		const root = await dashboard(data());
@@ -129,11 +144,15 @@ describe('the dashboard mid-month', () => {
 			'12%',
 			'vs Nov'
 		]);
-		expect(text(root)).toContain('Dec 1–5: $1,286.40. Nov 1–5: $1,148.20.');
-		expect(text(root)).toContain('Dec 1–5, 2026');
+		const compared = tipOf(root, delta?.closest('button'));
+		expect(compared?.textContent).toBe('Dec 1–5: $1,286.40. Nov 1–5: $1,148.20');
+		expect(drawnRows(compared)).toEqual(['Dec 1–5', '$1,286.40', 'Nov 1–5', '$1,148.20']);
+		expect(tipOf(root, root.querySelector('.adm-dash__figure'))?.textContent).toBe('Dec 1–5, 2026');
 		expect(root.querySelector('.ds-month-bars-plot')?.children).toHaveLength(12);
 		expect(root.querySelector('.ds-month-bars-bar[data-unfinished]')).not.toBe(null);
-		expect(text(root)).toContain('Dec 1–5: $1,286.40 so far');
+		const running = [...root.querySelectorAll('.ds-month-bars-hit')].at(-1);
+		expect(running?.getAttribute('aria-label')).toBe('Dec 1–5: $1,286.40');
+		expect(tipOf(root, running)?.textContent).toBe('Dec 1–5: $1,286.40');
 	});
 
 	it('draws an empty month as the axis line and a missing figure', async () => {
@@ -142,6 +161,22 @@ describe('the dashboard mid-month', () => {
 		const feb = root.querySelectorAll('.ds-month-bars-period')[1];
 		expect(feb?.hasAttribute('data-empty')).toBe(true);
 		expect(feb?.querySelector('button')?.getAttribute('aria-label')).toBe('Feb: —');
+	});
+
+	it('gives the running month a figure of zero, not a dash, when nothing was raised', async () => {
+		const { monthToDate, series } = data();
+		const root = await dashboard(
+			data({
+				monthToDate: { ...monthToDate, raisedMinor: 0, gifts: 0 },
+				series: { ...series, points: [...series.points.slice(0, -1), 0] }
+			})
+		);
+
+		const bars = [...root.querySelectorAll('.ds-month-bars-hit')].slice(-2);
+		expect(bars.map((bar) => bar.getAttribute('aria-label'))).toEqual([
+			'Nov: $500.00',
+			'Dec 1–5: $0.00'
+		]);
 	});
 
 	it('lists the recent gifts with the repeat glyph on a monthly one and a date column', async () => {
@@ -173,8 +208,11 @@ describe('the dashboard mid-month', () => {
 		expect(rows[2]).toContain('412');
 		expect(rows[3]).toContain('Raised all time');
 		expect(rows[3]).toContain('$46,830.12');
-		expect(text(root)).toContain('Dec 1–5: 17 gifts. Nov 1–5: 15 gifts.');
-		expect(text(root)).toContain('11 new this month');
+		const [gifts, , donors] = [...root.querySelectorAll('.adm-dash__stat')].map((row) =>
+			tipOf(root, row.querySelector('button'))
+		);
+		expect(drawnRows(gifts)).toEqual(['Dec 1–5', '17', 'Nov 1–5', '15']);
+		expect(donors?.textContent).toBe('Dec 1–5, 2026');
 	});
 
 	it('keeps its title for screen readers alone', async () => {
@@ -255,8 +293,22 @@ describe('the dashboard with a small base', () => {
 			(delta) => delta.textContent
 		);
 		expect(was).toEqual(['was$52.00', 'was2']);
-		expect(text(root)).toContain('Nov 1–5: $52.00');
-		expect(text(root)).toContain('Nov 1–5: 2 gifts');
+		const tips = [...root.querySelectorAll('.ds-delta[data-tone="was"]')].map((delta) =>
+			drawnRows(tipOf(root, delta.closest('button')))
+		);
+		expect(tips).toEqual([
+			['Dec 1–5', '$64.00', 'Nov 1–5', '$52.00'],
+			['Dec 1–5', '3', 'Nov 1–5', '2']
+		]);
+	});
+
+	it('names the first of a month as a day, not as a span', async () => {
+		const span = { ...data().span, through: 1, previousThrough: 1 };
+		const root = await dashboard(data({ ...small, span }));
+
+		const was = root.querySelector('.ds-delta[data-tone="was"]')?.closest('button');
+		expect(drawnRows(tipOf(root, was))).toEqual(['Dec 1', '$64.00', 'Nov 1', '$52.00']);
+		expect(tipOf(root, root.querySelector('.adm-dash__figure'))?.textContent).toBe('Dec 1, 2026');
 	});
 
 	it('does not flag it: a goal is not a problem', async () => {
@@ -455,17 +507,15 @@ describe('the dashboard with a problem flagged', () => {
 });
 
 describe('the dashboard’s tips', () => {
-	it('opens each figure’s tip from the keyboard: the figure is a button its tip belongs to', async () => {
-		const root = await dashboard(data());
+	it('opens each figure’s tip from the keyboard and by a press: the figure is a button its tip belongs to', async () => {
+		// a small base reads the change as `was`, a form of its own; the donor count keeps the plain one.
+		const root = await dashboard(data({ monthToDate: { ...data().monthToDate, tinyBase: true } }));
 
 		const tipped = [...root.querySelectorAll('[aria-describedby], [data-ds-tip]')];
 		expect(tipped.length).toBeGreaterThan(8);
 		for (const el of tipped) {
-			// a control the script opens a tip for on focus: a button, or the tick bar's own progressbar.
-			expect(
-				el.tagName === 'BUTTON' || el.getAttribute('tabindex') === '0',
-				`${el.outerHTML.slice(0, 80)} is not focusable`
-			).toBe(true);
+			expect(el.tagName, `${el.outerHTML.slice(0, 80)} is not a button`).toBe('BUTTON');
+			expect(el.getAttribute('data-ds-tip-press')).toBe('open');
 			const id = el.getAttribute('aria-describedby') ?? el.getAttribute('data-ds-tip');
 			expect(root.querySelector(`.ds-tip[id="${id}"]`), `no tip for ${id}`).not.toBe(null);
 		}
@@ -516,6 +566,24 @@ describe('the dashboard’s tips', () => {
 		});
 
 		document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+		expect(tip?.hasAttribute('data-popover-open')).toBe(false);
+	});
+
+	it('opens a figure’s tip on a press, which is all a touch screen has, and the next press closes it', async () => {
+		popoverLayer();
+		const root = await dashboard(data());
+		const figure = root.querySelector<HTMLButtonElement>('button[aria-describedby]');
+		if (figure === null) throw new Error('no figure with a tip');
+		figure.getClientRects = () => [{}] as unknown as DOMRectList;
+		const tip = root.querySelector(`.ds-tip[id="${figure.getAttribute('aria-describedby')}"]`);
+
+		// as above: the first press can land before the script listens.
+		await vi.waitFor(() => {
+			figure.click();
+			expect(tip?.hasAttribute('data-popover-open')).toBe(true);
+		});
+		figure.click();
 
 		expect(tip?.hasAttribute('data-popover-open')).toBe(false);
 	});
