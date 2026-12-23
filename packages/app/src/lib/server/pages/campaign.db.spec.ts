@@ -7,7 +7,7 @@ import { form, page, program } from '../db/schema';
 import { readForms } from '../forms/queries';
 import { createCampaign } from './campaign';
 import { ensureDonationPage } from './donation-page';
-import { insertPage, SETTINGS } from './page-row.testing';
+import { insertPage } from './page-row.testing';
 import { client, stmt } from '$lib/server/db/database.testing';
 
 // a new campaign against the real database: the Donation page it copies from, the owned settings row, the
@@ -42,23 +42,27 @@ describe('a fresh deployment’s first campaign', () => {
 		const { pageId } = await create('Winter coat drive');
 
 		const [donationPage] = await db.select().from(page).where(eq(page.type, 'donation_page'));
-		expect(donationPage?.state).toBe('live');
+		expect(donationPage?.published).toBe(true);
 		const made = await stored(pageId);
 		expect(made).toMatchObject({
 			type: 'campaign',
 			name: 'Winter coat drive',
 			slug: 'winter-coat-drive',
-			state: 'never_published',
-			published: null
+			published: false,
+			firstPublishedAt: null
 		});
 	});
 });
 
 /** a campaign already holding `slug`, in `state`. */
 async function holding(slug: string, state: 'never_published' | 'live' | 'ended') {
-	const live = { ...defaultCampaign(), settings: SETTINGS };
-	const pageId = await insertPage(db, 'campaign', live, state === 'never_published' ? null : live);
-	await db.update(page).set({ slug, state }).where(eq(page.id, pageId));
+	const pageId = await insertPage(
+		db,
+		'campaign',
+		{ ...defaultCampaign(), ...(state === 'ended' ? { endsAt: 1, endsZone: 'UTC' } : {}) },
+		{ published: state !== 'never_published' }
+	);
+	await db.update(page).set({ slug }).where(eq(page.id, pageId));
 }
 
 describe('a new campaign’s address', () => {
@@ -141,17 +145,18 @@ describe('a new campaign’s address', () => {
 });
 
 describe('a new campaign’s type', () => {
-	it('is none, and its draft the clean default', async () => {
+	it('is none, and its page the clean default', async () => {
 		const { pageId } = await create('Coats for Kids');
 
 		const made = await stored(pageId);
 		expect(made.campaignType).toBeNull();
-		expect(JSON.parse(made.draft)).toMatchObject({ ...defaultCampaign(), name: 'Coats for Kids' });
+		expect(made.name).toBe('Coats for Kids');
+		expect(JSON.parse(made.content)).toEqual(defaultCampaign());
 	});
 });
 
 describe('a new campaign’s donation settings', () => {
-	it('are the Donation page’s live ones, with the program left for the campaign to choose', async () => {
+	it('are the Donation page’s, with the program left for the campaign to choose', async () => {
 		await db.insert(program).values([{ name: 'Food bank' }, { name: 'Shelter' }]);
 		const donationPage = await ensureDonationPage(db);
 		await db
@@ -168,13 +173,6 @@ describe('a new campaign’s donation settings', () => {
 			minMinor: 1_000,
 			maxMinor: 50_000,
 			suggestedAmounts: '[2000,4000,8000]',
-			programMode: 'none',
-			programId: null
-		});
-		expect(JSON.parse(made.draft).settings).toMatchObject({
-			minMinor: 1_000,
-			maxMinor: 50_000,
-			suggestedAmounts: [2000, 4000, 8000],
 			programMode: 'none',
 			programId: null
 		});
