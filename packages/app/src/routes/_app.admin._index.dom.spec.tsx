@@ -351,9 +351,7 @@ describe('the dashboard of a new site', () => {
 		const root = await dashboard(data({ noGiftInSevenDays: true }));
 
 		const card = root.querySelector('section[aria-labelledby="dashboard-recent"]');
-		const copy = card?.querySelector(
-			'.adm-dash__aside button[aria-label="Copy Home page link"]'
-		);
+		const copy = card?.querySelector('.adm-dash__aside button[aria-label="Copy Home page link"]');
 		expect(copy).not.toBe(null);
 		await press(copy);
 
