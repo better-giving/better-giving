@@ -55,6 +55,7 @@ const RESOLVED: Record<string, string> = {
 	'--_r': '8px',
 	'--_r-in': '4px',
 	'--_sp1': '0.25em',
+	'--_sp2': '0.5em',
 	'--_sp3': '0.75em',
 	'--_sp4': '1em',
 	'--_sp5': '1.25em',

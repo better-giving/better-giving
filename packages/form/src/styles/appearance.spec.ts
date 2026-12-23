@@ -30,6 +30,7 @@ const RESOLVED: Record<string, string> = {
 	'--_border': '1px',
 	'--_focus-width': '1px',
 	'--_sp1': '0.25em',
+	'--_sp2': '0.5em',
 	'--_sp3': '0.75em',
 	'--_sp4': '1em',
 	'--_sp5': '1.25em',
@@ -99,7 +100,11 @@ describe('stripeAppearance', () => {
 			spacingUnit: '4px',
 			// the item gap: each rail is a box of its own, stood apart from the next by the step
 			// the card's asks stand apart by.
-			accordionItemSpacing: '20px'
+			accordionItemSpacing: '20px',
+			// a label over its box, at the gap the card's own labels are seen to stand at.
+			labelSpacing: '8px',
+			// and the gap over that label, wider, so it reads with the box under it.
+			gridRowSpacing: '16px'
 		});
 		expect(appearance.rules).toEqual({
 			// the control edge and the border weight are both read, so the card fields carry the
@@ -225,6 +230,8 @@ describe('stripeAppearance', () => {
 		expect(over.variables.accordionItemLabelFontSize).toBe('14px');
 		expect(over.variables.spacingUnit).toBe('4px');
 		expect(over.variables.accordionItemSpacing).toBe('20px');
+		expect(over.variables.labelSpacing).toBe('8px');
+		expect(over.variables.gridRowSpacing).toBe('16px');
 		expect(over.rules['.Input']).toMatchObject({
 			fontSize: '16px',
 			padding: '10px',
@@ -261,6 +268,8 @@ describe('stripeAppearance', () => {
 		const appearance = stripeAppearance(reader({ 'font-size': '15px' }));
 
 		expect(appearance.variables.spacingUnit).toBe('3.75px');
+		expect(appearance.variables.labelSpacing).toBe('7.5px');
+		expect(appearance.variables.gridRowSpacing).toBe('15px');
 		expect(appearance.rules['.Label']?.fontSize).toBe('13.125px');
 	});
 

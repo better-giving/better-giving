@@ -53,6 +53,7 @@ export const LENGTH_TOKENS: readonly string[] = [
 	'--_r',
 	'--_r-in',
 	'--_sp1',
+	'--_sp2',
 	'--_sp3',
 	'--_sp4',
 	'--_sp5',
