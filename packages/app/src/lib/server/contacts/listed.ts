@@ -17,7 +17,7 @@ export function listedDonor(c: ContactListRow) {
 		id: c.id,
 		...named(c),
 		gifts: c.gifts,
-		// written here and not in the component, where an `Intl` call would run on the Worker and
+		// written here and not in the component, where an `Intl` call would run on the server and
 		// again in the browser, in two locales.
 		given: whole(c.given)
 	};

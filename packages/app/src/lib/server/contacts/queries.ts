@@ -51,7 +51,7 @@ import { standingGifts } from './settled-gifts';
 // the crossing is forced by the question being about donors rather than about gifts. `listContacts`
 // orders the donor file by how much a donor has given, across the whole file rather than across a
 // batch, so the aggregate and the `order by` that reads it have to be one statement; splitting it is
-// a read of every contact followed by a read of every gift, sorted in the Worker, which is the shape
+// a read of every contact followed by a read of every gift, sorted in the app, which is the shape
 // the `LIMIT` exists to prevent. which contacts are in the file is forced the same way.
 //
 // **`listContacts`, `readDonorSummary` and `readDonorGiving` are under ./settled-gifts.ts's rule**:
