@@ -327,7 +327,10 @@ export function boundsRule(
 	}
 }
 
-/** the boxes the benefit rule reads, narrower than either schema for the reason `GivingBoxes` is. */
+/**
+ * the boxes the benefit rule reads, narrower than any schema it is checked on, for the reason
+ * `GivingBoxes` is.
+ */
 type BenefitBoxes = {
 	min_minor: string;
 	benefit_description: string;
@@ -519,8 +522,9 @@ export function newSiteRule(ctx: z.core.ParsePayload<OriginBoxes>): void {
  *
  * how often a gift may repeat is in none of them and is not an input at all: what a donor may pick
  * is decided by whether this deployment's own processor account can collect a repeating gift
- * (`offeredCadences` in `$lib/server/forms/offered-cadences.ts`), so no box on either screen posts
- * it. the same move the rails made — see `$lib/forms/offered-rails.ts`.
+ * (`offeredCadences` in `$lib/server/forms/offered-cadences.ts`) and by whether the form gives
+ * something back (`$lib/server/forms/published-config.ts`), so no box on either screen posts it.
+ * the same move the rails made — see `$lib/forms/offered-rails.ts`.
  *
  * the defaults are the reason each block is a plain object rather than several `z.object` calls
  * merged: `.prefault()` and `.default()` belong to the field and travel with it into whichever

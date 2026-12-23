@@ -187,10 +187,10 @@ export type ParsedFormProgram = Parsed<FormProgramValues>;
 /**
  * a form's whole configuration, which is what the screen that makes one submits.
  *
- * the four groups together and nothing else. `currency` is absent because it is not an input —
- * see `FORM_CURRENCY` in ../../forms/amounts.ts. so is how often a gift may repeat: what a donor
- * may pick is the processor account's answer rather than a submission's, and `offeredCadences` in
- * ./offered-cadences.ts is where it is decided.
+ * the four groups together and nothing else. `currency` is absent because it is not an input — see
+ * `FORM_CURRENCY` in ../../forms/amounts.ts. so is how often a gift may repeat: `offeredCadences`
+ * in ./offered-cadences.ts reads it off the processor account, and a form that gives something back
+ * is cut to one-time (./published-config.ts).
  */
 export type ParsedForm = Parsed<
 	FormNameValues & FormProgramValues & FormGivingValues & FormOriginsValues
@@ -352,15 +352,14 @@ export function parseFormName(values: FormInputValues): ParseResult<ParsedFormNa
  * validates the giving group: the two bounds, and the benefit and the suggested tiles measured
  * against them.
  *
- * this is the one group carrying rules about more than one box, and it is why its fields
- * are one group: the floor under the smallest gift, the two bounds being the right way round, a
- * benefit worth no more than the smallest gift, and a suggestion being inside the bounds are all
- * comparisons, so a screen that saved any one of them on its own would be saving against a figure it
- * had not read.
+ * the rules about more than one box are why its fields are one group: the two bounds being the
+ * right way round, a benefit worth no more than the smallest gift, and a suggestion being inside
+ * the bounds are all comparisons, so a screen that saved any one of them on its own would be saving
+ * against a figure it had not read.
  *
  * returns every field error at once rather than the first, for the reason `../org/org-input.ts`
- * gives about its nine fields: one problem per round trip is how a save takes as many submissions
- * as the form has inputs.
+ * gives about its own: one problem per round trip is how a save takes as many submissions as the
+ * form has inputs.
  */
 export function parseFormGiving(values: FormInputValues): ParseResult<ParsedFormGiving> {
 	const clean = CLEAN_GIVING_FIELDS.parse(values);
@@ -404,9 +403,8 @@ export function parseFormGiving(values: FormInputValues): ParseResult<ParsedForm
 	const underValue = floorProblem(minMinor, benefit.benefit);
 	if (errors.min_minor === undefined && underValue !== null) errors.min_minor = underValue;
 
-	// last, because it is the only one measured against what another field parsed
-	// to — a suggestion is in range or not according to the two bounds above, and a bound that
-	// did not parse takes its half of the range check with it.
+	// last, because it is measured against both bounds above: a suggestion is in range or not
+	// according to them, and a bound that did not parse takes its half of the range check with it.
 	//
 	// the rule is `readSuggestedAmounts` in ../../forms/amounts.ts and the shared schema checks the
 	// same call, which is not a rule spelled twice but the same one read for two different answers:

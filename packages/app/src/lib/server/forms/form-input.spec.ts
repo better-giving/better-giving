@@ -483,8 +483,8 @@ describe('parseFormInput', () => {
 	});
 
 	it('reports every offending field at once', () => {
-		// the reason `../org/org-input.ts` gives about its nine fields, and this form has seven:
-		// one problem per round trip is how a save takes seven submissions.
+		// the reason `../org/org-input.ts` gives about its own fields: one problem per round trip is
+		// how a save takes as many submissions as the form has inputs.
 		const errors = rejectedForm({ status: 'archived' });
 		expect(Object.keys(errors).sort()).toEqual([
 			'max_minor',

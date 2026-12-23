@@ -11,8 +11,8 @@ import { MAX_SUGGESTED_AMOUNTS } from '../../forms/amounts';
 // decode fails closed the same way.
 //
 // there is no third pair, because there is no third array column. how often a gift may repeat is
-// decided by what this deployment's processor account can collect (`offeredCadences` in
-// ./offered-cadences.ts) rather than by a row.
+// read off this deployment's processor account (`offeredCadences` in ./offered-cadences.ts), and no
+// column holds it.
 //
 // so the conversion is the caller's job. it lives beside ./form-input.ts rather than in
 // ./queries.ts because the rules about what may be in one of these columns are the rules

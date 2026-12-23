@@ -201,9 +201,9 @@ describe('/admin/forms/[id] the name group — what never reaches the database',
 
 describe('/admin/forms/[id] the giving group — what never reaches the database', () => {
 	it('answers for the rules that read more than one box', async () => {
-		// the three fields are one group because the rules between them are: a suggestion is in
-		// range or not according to the two bounds, and a screen that saved one of the three on its
-		// own would be saving against a bound it had not read.
+		// these fields are one group because the rules between them are: a suggestion is in range or
+		// not according to the two bounds, and a screen that saved one of them on its own would be
+		// saving against a bound it had not read.
 		const { status, data } = await post(GIVING_FORM, {
 			benefit_description: '',
 			benefit_value_minor: '',

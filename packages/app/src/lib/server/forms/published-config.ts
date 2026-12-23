@@ -162,9 +162,9 @@ export interface PublishedConfigSources {
 	 * where the account enabled none or the deployment holds no NOWPayments keys, and `null` where the
 	 * read failed.
 	 *
-	 * the one source that narrows `rails` rather than standing beside it: crypto with no coin to pick
-	 * is withdrawn, because `readFormConfig` in packages/form/src/config.ts withdraws it anyway and a
-	 * rail served there and dropped on the donor's page is a rail nobody here sees go.
+	 * narrows `rails` rather than standing beside it: crypto with no coin to pick is withdrawn,
+	 * because `readFormConfig` in packages/form/src/config.ts withdraws it anyway and a rail served
+	 * there and dropped on the donor's page is a rail nobody here sees go.
 	 */
 	readonly coins: readonly PayableCoin[] | null;
 	/**
@@ -502,10 +502,10 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		);
 	}
 
-	// nothing here tests what a donor may choose against the row, and there is nothing on the row to
-	// test: both answers are the deployment's rather than the form's — `offeredRails` in
-	// ./offered-rails.ts and `offeredCadences` in ./offered-cadences.ts — so no form can be made that
-	// offers neither.
+	// nothing here refuses a form over what a donor may choose. both answers are the deployment's
+	// (`offeredRails` in ./offered-rails.ts and `offeredCadences` in ./offered-cadences.ts), and all
+	// the row does is narrow them where it gives something back (`takesBenefit` in
+	// ../../forms/benefit.ts).
 	//
 	// neither list is guarded here against being empty, and they are unguarded for different reasons.
 	// the cadences need no guard: `offeredCadences` is total over the payment port's standings and

@@ -107,10 +107,11 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 		// `status === 'live'` as a condition on the Embed control would render nothing at all on a
 		// deployment whose forms are all new — which is the step this page exists to deliver.
 		status: form.status,
-		// neither what a donor may pay by nor how often a gift may repeat is on this list, and
-		// neither is a fact about a form: every form offers whatever `offeredRails` in
-		// `$lib/server/forms/offered-rails.ts` and `offeredCadences` beside it read off the
-		// processor's account, so a per-form answer here would be a column read back as a decision
+		// neither what a donor may pay by nor how often a gift may repeat is on this list, and neither
+		// is a column on a form: every form offers what `offeredRails` in
+		// `$lib/server/forms/offered-rails.ts` and `offeredCadences` beside it read off the processor's
+		// account, less what a form that gives something back can't take (`takesBenefit` in
+		// `$lib/forms/benefit.ts`), so a per-form answer here would be a column read back as a decision
 		// nobody made.
 		origins: form.allowedOrigins
 	}));

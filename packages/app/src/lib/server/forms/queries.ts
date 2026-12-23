@@ -61,11 +61,11 @@ import {
  * one of the three JSON columns is decoded and the other two are not selected, and the list is
  * narrow because a list page is: `suggested_amounts` and the bounds are read on the screen that
  * edits one form, which is what `FormRecord` (./form-input.ts) is for. how often a gift may repeat
- * is not here and is not a fact about a form — `offeredCadences` in ./offered-cadences.ts is what
- * decides it for every form at once. selecting the whole row instead would hand `copy` out as a raw
- * JSON `string` — this folder owns no decode for it — and make "a raw JSON string never reaches a
- * route or a component" (./form-json.ts) false at this boundary, with only the route's projection
- * between it and a browser.
+ * is not here and is no column: `offeredCadences` in ./offered-cadences.ts decides it, and a form
+ * that gives something back is cut to one-time (./published-config.ts). selecting the whole row
+ * instead would hand `copy` out as a raw JSON `string` — this folder owns no decode for it — and
+ * make "a raw JSON string never reaches a route or a component" (./form-json.ts) false at this
+ * boundary, with only the route's projection between it and a browser.
  *
  * derived from `Form` rather than written out, so a column that is renamed or retyped is a
  * compile error here rather than a key that silently stops arriving.
@@ -528,10 +528,11 @@ export function formFillOf([forms, fundraisers, pages]: FormFillRows, now: numbe
  * one form's `allowed_origins`, and the whole of what the public api may know about a form
  * before a browser has been allowed to ask it anything.
  *
- * a query of its own rather than a `readForm` at the call site, and the narrowness is the point:
- * a CORS preflight is answered from this column alone, so reading nine columns and decoding two
- * JSON ones to reach it would hand an unauthenticated path a whole form record — the amounts, the
- * revenue account — that it has nothing to do with. `/api/v1` gets one door here, not two.
+ * a query of its own rather than a `readForm` at the call site, and the narrowness is the point: a
+ * CORS preflight is answered from this column alone, so reading every column a form record holds
+ * and decoding two JSON ones to reach it would hand an unauthenticated path a whole form record —
+ * the amounts, the revenue account — that it has nothing to do with. `/api/v1` gets one door here,
+ * not two.
  *
  * an empty list for an id no form carries, which is the same answer a form naming no site gets.
  * they are one answer on purpose: the preflight grants nothing either way, and a caller able to

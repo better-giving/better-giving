@@ -35,11 +35,11 @@ import { BENEFIT_LIMITS, BenefitFields } from './benefit-fields';
 // one of the four group components — see ./name-fields.tsx for why they are four and why each
 // takes its own boxes rather than a form.
 //
-// these fields are one group because the rules between them are: the floor under the smallest gift,
-// the two bounds being the right way round, a suggestion being inside them, and the smallest gift
-// covering what the donor gets back are all comparisons, so a screen that saved one of them on its
-// own would be saving against a bound it had not read. `parseFormGiving` in
-// `$lib/server/forms/form-input.ts` is the same grouping on the other side of the wire.
+// these fields are one group because the rules between them are: the two bounds being the right way
+// round, a suggestion being inside them, and the smallest gift covering what the donor gets back
+// are all comparisons, so a screen that saved one of them on its own would be saving against a
+// bound it had not read. `parseFormGiving` in `$lib/server/forms/form-input.ts` is the same
+// grouping on the other side of the wire.
 //
 // the amounts are a repeating row editor and not one box holding a list. each row carries its own
 // indexed name — `suggested_amounts[0]` — which is the one bracket a submitted body may hold and

@@ -441,9 +441,9 @@ describe('readFormOrigins', () => {
 	 * the one column the public api's preflight needs, and the whole of what it may know about a
 	 * form before a browser has been allowed to ask anything.
 	 *
-	 * it exists so that answering a preflight is not a `readForm` — nine columns and two JSON
-	 * decodes to reach one list, on an unauthenticated path anybody may aim at, handing the route
-	 * a whole form record it has no business holding.
+	 * it exists so that answering a preflight is not a `readForm` — a whole record and two JSON
+	 * decodes to reach one list, on an unauthenticated path anybody may aim at, handing the route a
+	 * whole form record it has no business holding.
 	 */
 	it('reads the origins, decoded, and nothing else', async () => {
 		const made = await created(submitted());
