@@ -342,7 +342,9 @@ const GROUP_BODIES: Record<string, () => Record<string, string | string[]>> = {
 	[GIVING_FORM]: () => ({
 		suggested_amounts: ['25.00', '50.00'],
 		min_minor: '5.00',
-		max_minor: '10000.00'
+		max_minor: '10000.00',
+		benefit_description: '',
+		benefit_value_minor: ''
 	}),
 	[ORIGINS_FORM]: () => ({ allowed_origins: ['https://acme.org'] })
 };

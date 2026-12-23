@@ -57,7 +57,7 @@ The lookup calls Better Giving's nonprofit service at `nonprofits.better.giving`
 
 Registered name, EIN, address, mission, vision, brand colour, social links, and logo are rows in the database. US 501(c)(3) only: the EIN is checked to the digit and stored `12-3456789`. Another jurisdiction forks and changes that rule.
 
-Every emailed receipt says that no goods or services were provided in exchange for the gift. Gifts that carry a benefit (a gala ticket, member perks) are not supported yet: the receipt can't state the benefit or its value, so don't take them through these forms. Your organisation makes the claim. A tax professional reviews it.
+If donors get something back for a gift (a gala ticket, member perks), fill in Benefit and Fair market value on the donation form, or in the campaign's settings. The receipt then names the benefit and its value, and the deductible part of the gift is what the donor gave above that value. Such a form takes one-time gifts only, none from stock, crypto, an IRA or a donor-advised fund, and its smallest gift can't be below the value. Every other receipt says that nothing was given in exchange, so fill the boxes in before the form takes its first gift. Your organisation makes the claim. A tax professional reviews it.
 
 ## Mail
 

@@ -157,7 +157,9 @@ export async function createCampaign(db: Db, request: NewCampaign): Promise<{ pa
 			programMode: settings.value.programMode,
 			programId: settings.value.programId,
 			suggestedAmounts: copied.suggestedAmounts,
-			allowedOrigins: copied.allowedOrigins
+			allowedOrigins: copied.allowedOrigins,
+			benefitDescription: settings.value.benefitDescription,
+			benefitValueMinor: settings.value.benefitValueMinor
 		}
 	};
 	const pageId = await insertCampaign(db, {

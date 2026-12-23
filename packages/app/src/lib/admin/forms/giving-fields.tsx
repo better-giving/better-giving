@@ -27,17 +27,18 @@ import { FORM_FIELD_LABELS } from '$lib/forms/fields';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import { drawAmountEntry, keyInAmountBox, regroupAmountBox } from '../amount-box';
 import { type Box, boxErrorId, boxProps, listPress, useHydrated } from '../use-admin-form';
+import { BENEFIT_LIMITS, BenefitFields } from './benefit-fields';
 
-// what a donor may give: the currency the figures are in, the two bounds, and the amounts a donor
-// is offered as buttons.
+// what a donor may give: the currency the figures are in, the two bounds, the amounts a donor is
+// offered as buttons, and what a donor gets back for a gift.
 //
 // one of the four group components — see ./name-fields.tsx for why they are four and why each
 // takes its own boxes rather than a form.
 //
-// the three fields are one group because the rules between them are: the floor under the smallest
-// gift, the two bounds being the right way round, and a suggestion being inside them are all
-// comparisons, so a screen that saved one of the three on its own would be saving against a bound
-// it had not read. `parseFormGiving` in `$lib/server/forms/form-input.ts` is the same grouping on
+// these fields are one group because the rules between them are: the floor under the smallest gift,
+// the two bounds being the right way round, a suggestion being inside them, and the smallest gift
+// covering what the donor gets back are all comparisons, so a screen that saved one of them on its
+// own would be saving against a bound it had not read. `parseFormGiving` in `$lib/server/forms/form-input.ts` is the same grouping on
 // the other side of the wire.
 //
 // the amounts are a repeating row editor and not one box holding a list. each row carries its own
@@ -198,6 +199,11 @@ type FormGivingFieldsProps = {
 		readonly min_minor: Box;
 		readonly max_minor: Box;
 	};
+	/**
+	 * what a donor gets back, on a form's own screens. the Donation page's settings leave it out:
+	 * `FORM_BENEFIT_FIELDS` in `$lib/forms/input-schema.ts` says why.
+	 */
+	readonly benefit?: { readonly benefit_description: Box; readonly benefit_value_minor: Box };
 	/** the amounts group, which is a list of boxes rather than one. */
 	readonly amounts: AmountRows;
 	/** the currency the form charges in. stated, never editable — v0 is USD-only. */
@@ -213,6 +219,7 @@ type FormGivingFieldsProps = {
 
 export function FormGivingFields({
 	boxes,
+	benefit,
 	amounts,
 	currency,
 	footer,
@@ -533,6 +540,15 @@ export function FormGivingFields({
 					<FieldMessage key={heldPresses} id={capErrorId}>
 						<MarkedText text={capError} />
 					</FieldMessage>
+				) : null}
+
+				{benefit ? (
+					<BenefitFields
+						id={`${amounts.id}-benefit`}
+						boxes={benefit}
+						currency={currency}
+						hint={BENEFIT_LIMITS}
+					/>
 				) : null}
 			</div>
 

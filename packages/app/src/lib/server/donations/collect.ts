@@ -1108,6 +1108,8 @@ async function receiptFor(
 		// it is about.
 		tribute: charge.tribute,
 		program: charge.program,
+		// a form that gives something back takes one-time gifts alone (./quote.ts).
+		benefit: null,
 		// a collection under a commitment is a card charge; no coin arrives on one.
 		crypto: null
 	});
@@ -1412,8 +1414,7 @@ function chargeWrites(
 				currency: giftRow.currency,
 				receivedAt: giftRow.receivedAt,
 				coveredFeeMinor,
-				// written by no path in this app, so this gift provided nothing in exchange and the
-				// template says exactly that.
+				// a commitment gives nothing back, so the template says exactly that.
 				nonDeductibleMinor: 0
 			}
 		}

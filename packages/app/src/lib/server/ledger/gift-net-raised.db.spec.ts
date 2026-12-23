@@ -201,7 +201,8 @@ describe('giftNetRaised()', () => {
 			dated: new Date('2026-09-12T12:00:00.000Z'),
 			method: 'check',
 			programId: null,
-			source: null
+			source: null,
+			benefit: null
 		});
 		expect(recorded.ok).toBe(true);
 		expect(await netOf(handId)).toBe(3_000);

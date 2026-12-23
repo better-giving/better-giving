@@ -117,7 +117,9 @@ describe('the donation settings through a Reset', () => {
 			programMode: live?.programMode,
 			programId: live?.programId,
 			suggestedAmounts: live?.suggestedAmounts,
-			allowedOrigins: live?.allowedOrigins
+			allowedOrigins: live?.allowedOrigins,
+			benefitDescription: live?.benefitDescription,
+			benefitValueMinor: live?.benefitValueMinor
 		});
 	});
 });

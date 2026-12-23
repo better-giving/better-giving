@@ -788,6 +788,8 @@ describe('a campaign after its editor’s Publish', () => {
 			program_id: coats?.id ?? '',
 			min_minor: '5',
 			max_minor: '5000',
+			benefit_description: '',
+			benefit_value_minor: '',
 			share_message: '',
 			end_date: '',
 			time_zone: ''
@@ -820,6 +822,8 @@ describe('a campaign after its editor’s Publish', () => {
 				program_id: '',
 				min_minor: '5',
 				max_minor: '5000',
+				benefit_description: '',
+				benefit_value_minor: '',
 				share_message: '',
 				end_date: '',
 				time_zone: '',

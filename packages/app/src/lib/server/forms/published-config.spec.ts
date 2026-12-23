@@ -64,6 +64,8 @@ function formRecord(overrides: Partial<FormRecord> = {}): FormRecord {
 		// yet — what a form does about causes reaches a donor in a later slice.
 		programMode: 'none',
 		programId: null,
+		benefitDescription: null,
+		benefitValueMinor: null,
 		...overrides
 	};
 }
@@ -682,6 +684,27 @@ describe('renderableConfig', () => {
 		expect(answered.ok && answered.config.paymentMethods).toEqual(['stock', 'ira_qcd']);
 	});
 
+	it('refuses a form that gives something back where the one processor takes no such gift', () => {
+		const result = renderableConfig(
+			publishedConfig({
+				id: FORM_ID,
+				cadences: ['one_time'],
+				program: null,
+				rails: ['crypto'],
+				coins: [USDT],
+				form: formRecord({ benefitDescription: 'two gala tickets', benefitValueMinor: 500 }),
+				owner: null,
+				profile: orgProfile(),
+				env: NOWPAYMENTS
+			})
+		);
+
+		expect(result.ok).toBe(false);
+		if (result.ok) return;
+		expect(result.reason).toBe('payments_not_configured');
+		expect(result.error.fix).toContain('take the benefit off the form');
+	});
+
 	it.each([
 		{ label: 'both rails', rails: OFFERED_PAYMENT_METHODS },
 		{ label: 'one rail', rails: ['card'] as const }
@@ -821,6 +844,30 @@ describe('publishedConfig — the config it serves', () => {
 		const config = served({ cadences: SERVED_CADENCES, ...sources });
 		expect(config.frequencies).toEqual(['one_time']);
 		expect(config.paymentMethods).toEqual([...sources.rails, ...sources.pledgeRails]);
+	});
+
+	it('serves one-time gifts alone on a form that gives something back, by the rails that take one', () => {
+		const config = served({
+			cadences: SERVED_CADENCES,
+			rails: ['card', 'ach', 'paypal', 'daf', 'crypto'],
+			pledgeRails: ['stock', 'ira_qcd'],
+			form: formRecord({ benefitDescription: 'two gala tickets', benefitValueMinor: 500 })
+		});
+
+		expect(config.frequencies).toEqual(['one_time']);
+		expect(config.paymentMethods).toEqual(['card', 'ach', 'paypal']);
+	});
+
+	it('states what the form gives back, over the organisation’s own wording', () => {
+		const config = served({
+			form: formRecord({ benefitDescription: 'two gala tickets', benefitValueMinor: 500 }),
+			profile: orgProfile({ deductibilityStatement: 'Nothing was given in return.' })
+		});
+
+		expect(config.deductibilityStatement).toBe(
+			'In return for this gift you receive two gala tickets, with an estimated fair market value ' +
+				'of $5. Only the part of your gift above $5 is tax-deductible.'
+		);
 	});
 
 	it('serves every cadence beside one rail that repeats a gift', () => {

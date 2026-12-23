@@ -299,6 +299,7 @@ describe('POST /api/stripe/webhook — a refund', () => {
 			occurredAt: new Date(SETTLED * 1000),
 			consentedToContact: false,
 			note: undefined,
+			benefit: null,
 			tribute: null,
 			programId: null
 		});

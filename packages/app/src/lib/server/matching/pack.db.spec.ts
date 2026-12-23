@@ -290,6 +290,7 @@ describe('the pack', () => {
 					currency: 'USD',
 					receivedAt: T0
 				},
+				benefit: null,
 				tribute: null,
 				program: null,
 				crypto: null

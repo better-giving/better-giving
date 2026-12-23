@@ -19,6 +19,7 @@ import { processorsOf, soleProcessor } from '../payments/processors.testing';
 import type { EmailMessage, EmailProvider } from '../email/provider';
 import { CHARIOT_FEE_RULES, NOWPAYMENTS_FEE_RULE } from '../payments/fees';
 import { mintQuote, refusalCode, type QuoteDeps, type QuoteResult } from './quote';
+import { postableId } from '../db/accounts';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 
 // the whole quote path, against a real database and against every arm of the two ports it reaches
@@ -2861,4 +2862,53 @@ describe('mintQuote() — a gift from a donor-facing page on this deployment’s
 			expect(gifts).toEqual([{ formId: FORM_ID, origin: null, programId }]);
 		}
 	);
+});
+
+describe('mintQuote() — a form that gives something back', () => {
+	beforeEach(async () => {
+		await run(
+			stmt(
+				`update form set benefit_description = 'two gala tickets', benefit_value_minor = 5000,
+				                 min_minor = 5000`
+			)
+		);
+	});
+
+	it('writes what the donor gets back on the gift, and its value as a line of its own', async () => {
+		const result = await mint();
+
+		expect(result.ok && result.quote.totalMinor).toBe(10_000);
+		const [gift] = await db.select().from(donation);
+		expect(gift).toMatchObject({
+			totalMinor: 10_000,
+			nonDeductibleMinor: 5_000,
+			benefitDescription: 'two gala tickets'
+		});
+		const lines = await db.select().from(lineItem);
+		expect(
+			lines.map((line) => [line.label, line.revenueAccountId, line.lineTotalMinor]).sort()
+		).toEqual([
+			['Donation', revenueAccountId, 5_000],
+			['two gala tickets', postableId('donationsNonDeductible'), 5_000]
+		]);
+	});
+
+	it.each([
+		['a monthly gift', { frequency: 'monthly' }],
+		['a coin', { method: 'crypto', coin: 'usdttrc20' }],
+		[
+			'a grant from a donor-advised fund',
+			{ method: 'daf', authorizationId: 'session_1', authorizedMinor: 10_000 }
+		]
+	])('refuses %s, asking the processor nothing and writing nothing', async (_, over) => {
+		const port = provider();
+
+		const result = await mint(deps({ provider: port.port }), over);
+
+		expect(result.ok || result.reason).toBe('invalid_request');
+		expect(result.ok || result.message).toContain('doesn’t take that kind of gift');
+		expect(port.requests).toEqual([]);
+		expect(port.gifts).toEqual([]);
+		expect(await db.select().from(donation)).toEqual([]);
+	});
 });

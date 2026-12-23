@@ -118,6 +118,8 @@ const target = (over: Partial<Parameters<typeof sendReceipt>[1]> = {}) => ({
 	// packages/emails/src/templates/receipt.spec.tsx; the two cases below are that this module
 	// hands the name over rather than dropping it.
 	program: null as string | null,
+	// the ordinary gift, given for nothing in return.
+	benefit: null as string | null,
 	crypto: null,
 	...over
 });
@@ -138,6 +140,26 @@ describe('sendReceipt()', () => {
 		expect(outcome).toBe('sent');
 		expect(mail.sent.map((m) => m.to)).toEqual(['ada@example.org']);
 		expect(await stampOf()).not.toBeNull();
+	});
+
+	it('says what the donor got back and its value, and that nothing was given where nothing was', async () => {
+		const mail = mailer();
+		const { contribution } = target();
+
+		await sendReceipt(
+			deps(mail.port),
+			target({
+				contribution: { ...contribution, totalMinor: 10_000, nonDeductibleMinor: 4_000 },
+				benefit: 'two gala tickets'
+			})
+		);
+		await db.update(donation).set({ receiptSentAt: null }).where(eq(donation.id, DONATION_ID));
+		await sendReceipt(deps(mail.port), target());
+
+		const [given, plain] = mail.sent;
+		expect(given?.text).toContain('you received two gala tickets');
+		expect(given?.text).toContain('fair market value of what you received at USD 40.00');
+		expect(plain?.text).not.toContain('you received');
 	});
 
 	it('closes on the match note linking the gift page, where the gift has a match row', async () => {

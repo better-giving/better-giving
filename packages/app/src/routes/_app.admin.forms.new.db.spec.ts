@@ -222,6 +222,8 @@ function submission(over: Record<string, string | string[]> = {}): Record<string
 		suggested_amounts: ['25.00', '50.00'],
 		min_minor: '5.00',
 		max_minor: '10000.00',
+		benefit_description: '',
+		benefit_value_minor: '',
 		allowed_origins: 'https://acme.org',
 		program_mode: 'none',
 		program_id: '',

@@ -1612,6 +1612,7 @@ async function tellPeople(deps: SettleDeps, target: Target, settlement: Settleme
 					// the cause's name, joined with the gift rather than looked up here: a receipt is
 					// reproducible from what is on it, and a pointer is not something a donor reads.
 					program: target.programName,
+					benefit: target.donation.benefitDescription,
 					crypto: await cryptoReceived(deps, target.payment)
 				});
 

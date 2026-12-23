@@ -57,6 +57,7 @@ function gift(over: Partial<GiftInHand> = {}): GiftInHand {
 		method: 'check',
 		programId: null,
 		source: null,
+		benefit: null,
 		...over
 	};
 }
@@ -111,6 +112,34 @@ describe('recordGiftInHand() — the books', () => {
 				{ accountId: postableId('donationsDeductible'), amountMinor: -7_500 }
 			])
 		);
+	});
+
+	it('credits what was given back to non-deductible revenue, and stamps it on the gift', async () => {
+		const input = gift({
+			amountMinor: 7_500,
+			benefit: { description: 'two gala tickets', valueMinor: 5_000 }
+		});
+
+		await recordGiftInHand(db, input);
+
+		const group = await findEntryGroup(db, 'payment', input.paymentId);
+		const lines = await db
+			.select({ accountId: ledgerEntry.accountId, amountMinor: ledgerEntry.amountMinor })
+			.from(ledgerEntry)
+			.where(eq(ledgerEntry.entryGroupId, group?.id ?? ''));
+		expect(lines).toHaveLength(3);
+		expect(lines).toEqual(
+			expect.arrayContaining([
+				{ accountId: postableId('bankCash'), amountMinor: 7_500 },
+				{ accountId: postableId('donationsDeductible'), amountMinor: -2_500 },
+				{ accountId: postableId('donationsNonDeductible'), amountMinor: -5_000 }
+			])
+		);
+		const [stored] = await db.select().from(donation).where(eq(donation.id, input.donationId));
+		expect(stored).toMatchObject({
+			nonDeductibleMinor: 5_000,
+			benefitDescription: 'two gala tickets'
+		});
 	});
 
 	it('records no fee, on the gift or in the books', async () => {

@@ -8,6 +8,13 @@
       "when": 1797553220781,
       "tag": "0000_initial_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797985195151,
+      "tag": "0001_benefit_gifts",
+      "breakpoints": true
     }
   ]
 }

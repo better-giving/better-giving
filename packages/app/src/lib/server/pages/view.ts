@@ -465,6 +465,7 @@ function asPublished(form: FormRecord, settings: Page['settings']): FormRecord {
 	const status = form.status === 'draft' ? 'live' : form.status;
 	if (settings === undefined) return { ...form, status };
 	const { minMinor, maxMinor, currency, programMode, programId, suggestedAmounts } = settings;
+	const { benefitDescription, benefitValueMinor } = settings;
 	return {
 		...form,
 		status,
@@ -473,7 +474,9 @@ function asPublished(form: FormRecord, settings: Page['settings']): FormRecord {
 		currency,
 		programMode,
 		programId,
-		suggestedAmounts
+		suggestedAmounts,
+		benefitDescription,
+		benefitValueMinor
 	};
 }
 

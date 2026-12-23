@@ -1,6 +1,7 @@
 import type { TributeKind } from '@better-giving/form/v1';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { uuidv7 } from 'uuidv7';
+import type { Benefit } from '../../forms/benefit';
 import type { ParsedContact } from '../contacts/contact-input';
 import type { Db } from '../db/client';
 import type { PostableAccountId } from '../db/postable';
@@ -19,6 +20,7 @@ import type { DepositInstructions, ProcessorName } from '../payments/provider';
 import type { QuotedRail } from '../payments/provider';
 import { giftMatchInsert } from '../matching/match';
 import { resolveDonor } from './donor';
+import { benefitColumns } from './gift-parts';
 import type { NoteOnPage, Tribute } from './quote-input';
 import { supporterPageOf } from '../supporters/gifts';
 
@@ -92,8 +94,9 @@ type Writes = [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]];
  * stop being derived from one input; the schema already models it (see `line_item` in
  * ../db/schema.ts), which is why nothing has to change there.
  *
- * `taxMinor` is left to its default of 0 for the same reason: the deductibility and tax split is
- * a receipting decision v0 defers, and the columns are already there for it.
+ * `taxMinor` is left to its default of 0 for the same reason. the deductibility split needs no
+ * column here: what the donor got back is a line of its own, on the non-deductible account
+ * (./gift-parts.ts).
  */
 export type DonationLine = {
 	/** what the donor is told this part of the gift is. never a schema word — CLAUDE.md. */
@@ -157,6 +160,17 @@ export type RecordDonationInput = {
 	readonly feeMinor: number;
 	/** at least one. what the gift is made of, and what the settlement half posts revenue from. */
 	readonly lines: readonly DonationLine[];
+	/**
+	 * what the donor gets back for the gift, as the form promised it at this moment, or `null`.
+	 *
+	 * stored on the gift rather than read off the form later, because a form edited after the gift
+	 * would change what its receipt says was given in return. `lines` carries its value too, as a
+	 * part on the non-deductible account (`giftParts` in ./gift-parts.ts).
+	 *
+	 * required for `tribute`'s reason: a caller that dropped it would send a receipt saying nothing
+	 * was given in return.
+	 */
+	readonly benefit: Benefit | null;
 	/**
 	 * the donor's own answer about being written to, filed on their contact — or `null` where they
 	 * were never asked.
@@ -574,6 +588,7 @@ async function write(db: Db, input: RecordDonationInput): Promise<RecordedDonati
 		note: input.note ?? null,
 		...noteOnPageColumns(input.noteOnPage, input.donor),
 		programId: input.programId,
+		...benefitColumns(input.benefit),
 		// `tribute_notified_at` is deliberately not among these. the stamp is the settlement path's,
 		// claimed by a guarded update on a gift whose money has moved (../db/schema.ts) — writing one
 		// here would mark a family as told about a gift the donor's bank may still refuse.
@@ -665,9 +680,9 @@ async function write(db: Db, input: RecordDonationInput): Promise<RecordedDonati
  * one.
  *
  * it holds exactly because of what `DonationLine` does not carry. there is no quantity, no
- * discount and no per-line tax on this input, and `tax_minor` and `non_deductible_minor` are
- * written by nothing here — so the counterexamples the schema names against a `CHECK` are all
- * columns this function leaves to their defaults. it survives fee coverage either way, because the
+ * discount and no per-line tax on this input, and `tax_minor` is written by nothing here, so the
+ * counterexamples the schema names against a `CHECK` are columns this function leaves to their
+ * defaults. what a donor got back is part of the total and has a line of its own. it survives fee coverage either way, because the
  * fee is expensed gross against a gift recorded at face value (see `donation.fee_minor` in
  * ../db/schema.ts): the donor covering it raises the total and the lines together.
  *

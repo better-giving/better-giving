@@ -391,6 +391,10 @@ export default function NewDonationForm({ loaderData, actionData }: Route.Compon
 				<Section>
 					<FormGivingFields
 						boxes={{ min_minor: fields.min_minor, max_minor: fields.max_minor }}
+						benefit={{
+							benefit_description: fields.benefit_description,
+							benefit_value_minor: fields.benefit_value_minor
+						}}
 						amounts={{
 							id: fields.suggested_amounts.id,
 							errors: fields.suggested_amounts.errors,

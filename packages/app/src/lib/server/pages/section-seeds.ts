@@ -83,6 +83,8 @@ export async function readCampaignEditSeeds(
 				program_id: read.boxes.program_id,
 				min_minor: read.boxes.min_minor,
 				max_minor: read.boxes.max_minor,
+				benefit_description: read.boxes.benefit_description,
+				benefit_value_minor: read.boxes.benefit_value_minor,
 				...read.switches,
 				share_message: draft.shareMessage ?? '',
 				end_date: endDayOf(draft) ?? ''

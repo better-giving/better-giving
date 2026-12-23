@@ -127,6 +127,8 @@ export async function unchosenSettings(db: Db, owned: StoredForm): Promise<Draft
 		...settingsOfRow(owned),
 		minMinor: opening.minMinor,
 		maxMinor: opening.maxMinor,
+		benefitDescription: opening.benefitDescription,
+		benefitValueMinor: opening.benefitValueMinor,
 		programMode: opening.programMode,
 		programId: opening.programId,
 		suggestedAmounts: [...opening.suggestedAmounts]

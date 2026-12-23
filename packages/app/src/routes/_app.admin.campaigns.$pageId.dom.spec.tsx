@@ -78,6 +78,8 @@ function fixture(state: BannerState = 'not_public'): Loaded {
 					program_id: '',
 					min_minor: '1',
 					max_minor: '10,000',
+					benefit_description: '',
+					benefit_value_minor: '',
 					open_on_monthly: false,
 					dedication_on: true,
 					share_message: '',

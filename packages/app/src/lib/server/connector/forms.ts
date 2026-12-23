@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { FORM_CURRENCY, majorText } from '../../forms/amounts';
+import { benefitOf } from '../../forms/benefit';
 import type { FormInputField, FormInputFieldErrors, FormInputValues } from '../../forms/fields';
 import { NEW_FORM } from '../../forms/new-form';
 import { unlistedSiteProblem, unlistedSites } from '../../forms/input-schema';
@@ -52,6 +53,8 @@ export type ConnectorForm = {
 	readonly maximum: Money | null;
 	readonly allowed_origins: readonly string[];
 	readonly gifts_go_to: { readonly mode: ProgramMode; readonly program_id: string | null };
+	/** what a donor gets back for a gift and its fair market value, or `null` for a form with none. */
+	readonly benefit: { readonly description: string; readonly value: Money } | null;
 	readonly campaign_id: string | null;
 	readonly updated_at: string;
 };
@@ -64,6 +67,7 @@ const money = (minor: number, currency: string): Money => ({
 });
 
 function wireOf(record: StoredForm, campaignId: string | null): ConnectorForm {
+	const benefit = benefitOf(record);
 	return {
 		id: record.id,
 		name: record.name,
@@ -74,6 +78,13 @@ function wireOf(record: StoredForm, campaignId: string | null): ConnectorForm {
 		maximum: record.maxMinor === null ? null : money(record.maxMinor, record.currency),
 		allowed_origins: record.allowedOrigins,
 		gifts_go_to: { mode: record.programMode, program_id: record.programId },
+		benefit:
+			benefit === null
+				? null
+				: {
+						description: benefit.description,
+						value: money(benefit.valueMinor, record.currency)
+					},
 		campaign_id: campaignId,
 		updated_at: record.updatedAt.toISOString()
 	};
@@ -132,7 +143,9 @@ const WIRE_PATH: Record<FormInputField, string> = {
 	max_minor: 'maximum.amount',
 	allowed_origins: 'allowed_origins',
 	program_mode: 'gifts_go_to.mode',
-	program_id: 'gifts_go_to.program_id'
+	program_id: 'gifts_go_to.program_id',
+	benefit_description: 'benefit.description',
+	benefit_value_minor: 'benefit.value.amount'
 };
 
 type Issue = { readonly path: string; readonly message: string };
@@ -176,7 +189,8 @@ const WRITABLE = [
 	'minimum',
 	'maximum',
 	'allowed_origins',
-	'gifts_go_to'
+	'gifts_go_to',
+	'benefit'
 ] as const;
 
 /** the groups the dashboard's editor saves one at a time, by the wire fields each holds. */
@@ -233,6 +247,28 @@ function boxesFrom(
 			const bad = rows.filter((row): row is Issue => typeof row !== 'string');
 			if (bad.length > 0) issues.push(...bad);
 			else values.suggested_amounts = rows;
+		}
+	}
+	if (input.benefit !== undefined) {
+		groups.add('giving');
+		// `null` clears both boxes, which is a form that gives nothing back.
+		const { description, value } =
+			typeof input.benefit === 'object' && input.benefit !== null
+				? (input.benefit as { description?: unknown; value?: unknown })
+				: {};
+		if (input.benefit === null) {
+			values.benefit_description = '';
+			values.benefit_value_minor = '';
+		} else if (typeof description !== 'string')
+			issues.push({
+				path: 'benefit.description',
+				message: 'is a string, or send null for the whole benefit'
+			});
+		else {
+			values.benefit_description = description;
+			const read = amountBox(value, 'benefit.value');
+			if (typeof read === 'string') values.benefit_value_minor = read;
+			else issues.push(read);
 		}
 	}
 	if (input.allowed_origins !== undefined) {
@@ -343,6 +379,8 @@ type Settings = Pick<
 	| 'allowedOrigins'
 	| 'programMode'
 	| 'programId'
+	| 'benefitDescription'
+	| 'benefitValueMinor'
 >;
 
 const settingsOf = (record: Settings): string =>
@@ -354,7 +392,9 @@ const settingsOf = (record: Settings): string =>
 		record.maxMinor,
 		record.allowedOrigins,
 		record.programMode,
-		record.programId
+		record.programId,
+		record.benefitDescription,
+		record.benefitValueMinor
 	]);
 
 /** one group's save, ready to run against the version the form was read at. */
@@ -450,7 +490,7 @@ export async function updateConnectorForm(
 		if (!parsed.ok) issues.push(...issuesOf(parsed.errors));
 		else
 			writes.push({
-				fields: 'suggested_amounts, minimum and maximum',
+				fields: 'suggested_amounts, minimum, maximum and benefit',
 				columns: { ...parsed.value, suggestedAmounts: [...parsed.value.suggestedAmounts] },
 				run: (version) => updateFormGiving(db, id, version, parsed.value)
 			});

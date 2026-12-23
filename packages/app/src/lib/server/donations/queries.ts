@@ -877,7 +877,15 @@ function firstCollected(db: Db) {
  */
 export type RecordedGift = Pick<
 	Donation,
-	'totalMinor' | 'currency' | 'receivedAt' | 'contactId' | 'programId' | 'source' | 'note'
+	| 'totalMinor'
+	| 'currency'
+	| 'receivedAt'
+	| 'contactId'
+	| 'programId'
+	| 'source'
+	| 'note'
+	| 'nonDeductibleMinor'
+	| 'benefitDescription'
 > & {
 	readonly donorName: string;
 	readonly donorEmail: string | null;
@@ -886,7 +894,7 @@ export type RecordedGift = Pick<
 };
 
 /**
- * one gift's figure, day, donor, cause, source, note and method, or `null` where no gift has the id.
+ * one gift's figure, day, donor, cause, source, note, what it gave back and method, or `null` where no gift has the id.
  *
  * read back by the id the flash or the press carried rather than carried itself: a cookie holds a
  * marker and never a sentence (`$lib/server/flash.ts`).
@@ -900,7 +908,9 @@ export async function findRecordedGift(db: Db, id: string): Promise<RecordedGift
 			contactId: donation.contactId,
 			programId: donation.programId,
 			source: donation.source,
-			note: donation.note
+			note: donation.note,
+			nonDeductibleMinor: donation.nonDeductibleMinor,
+			benefitDescription: donation.benefitDescription
 		})
 		.from(donation)
 		.where(eq(donation.id, id))

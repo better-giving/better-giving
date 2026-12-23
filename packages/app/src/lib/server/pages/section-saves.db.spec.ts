@@ -253,6 +253,8 @@ const SETTINGS_BOXES = (over: Record<string, string> = {}): [string, string][] =
 		program_id: '',
 		min_minor: '5',
 		max_minor: '1,000',
+		benefit_description: '',
+		benefit_value_minor: '',
 		share_message: '',
 		end_date: '',
 		time_zone: '',
@@ -271,6 +273,8 @@ describe('Settings', () => {
 				program_id: coats,
 				min_minor: '10',
 				max_minor: '2,000',
+				benefit_description: 'two gala tickets',
+				benefit_value_minor: '10',
 				share_message: 'Keep a child warm',
 				end_date: '2099-12-31',
 				time_zone: 'America/New_York'
@@ -285,7 +289,9 @@ describe('Settings', () => {
 			programId: coats,
 			minMinor: 1000,
 			maxMinor: 200_000,
-			suggestedAmounts: [2500, 5000]
+			suggestedAmounts: [2500, 5000],
+			benefitDescription: 'two gala tickets',
+			benefitValueMinor: 1000
 		});
 		expect(draft.switches).toEqual({ openOnMonthly: true, dedicationOn: false });
 		expect(draft.shareMessage).toBe('Keep a child warm');
@@ -325,6 +331,22 @@ describe('Settings', () => {
 			error: { '': [expect.stringContaining('Goal and amounts')] }
 		});
 		expect((await stored(pageId)).draft.settings?.minMinor).toBe(500);
+	});
+
+	it('refuses a smallest gift below what the donor gets back, under the smallest gift', async () => {
+		const pageId = await insertPage(db, 'campaign');
+
+		const answer = await press(
+			pageId,
+			EDIT_FORMS.campaignSettings,
+			SETTINGS_BOXES({ benefit_description: 'two gala tickets', benefit_value_minor: '50' })
+		);
+
+		expect(refusal(answer)).toMatchObject({
+			status: 400,
+			error: { min_minor: ['must be at least fair market value of $50'] }
+		});
+		expect((await stored(pageId)).draft.settings?.benefitDescription).toBeNull();
 	});
 
 	it('refuses a program no longer offered under the program box', async () => {

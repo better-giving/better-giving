@@ -354,7 +354,9 @@ function editorBoxes(values: FormInputValues) {
 		givingBoxes: {
 			min_minor: values.min_minor ?? '',
 			max_minor: values.max_minor ?? '',
-			suggested_amounts: amounts.length > 0 ? [...amounts] : ['']
+			suggested_amounts: amounts.length > 0 ? [...amounts] : [''],
+			benefit_description: values.benefit_description ?? '',
+			benefit_value_minor: values.benefit_value_minor ?? ''
 		},
 		originsBoxes: { allowed_origins: [...(values.allowed_origins ?? [])] }
 	};
@@ -1258,6 +1260,10 @@ function Editor({
 									index
 								})
 						}}
+						benefit={{
+							benefit_description: givingFields.benefit_description,
+							benefit_value_minor: givingFields.benefit_value_minor
+						}}
 						currency={data.currency}
 						footer={
 							<SaveButton
@@ -1358,6 +1364,7 @@ function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderDat
 	const min = values.min_minor ? money(values.min_minor) : null;
 	const max = values.max_minor ? money(values.max_minor) : null;
 	const amounts = (values.suggested_amounts ?? []).map(money);
+	const benefitValue = values.benefit_value_minor ? money(values.benefit_value_minor) : null;
 	const origins = values.allowed_origins ?? [];
 
 	return (
@@ -1418,6 +1425,19 @@ function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderDat
 						</dd>
 					)}
 				</div>
+
+				{benefitValue && (
+					<>
+						<div className="adm-setting">
+							<dt className="adm-setting__label">Benefit</dt>
+							<dd className="adm-setting__value">{values.benefit_description}</dd>
+						</div>
+						<div className="adm-setting">
+							<dt className="adm-setting__label">Fair market value</dt>
+							<dd className="adm-setting__value adm-num">{benefitValue}</dd>
+						</div>
+					</>
+				)}
 
 				<div className="adm-setting">
 					<dt className="adm-setting__label">Sites</dt>

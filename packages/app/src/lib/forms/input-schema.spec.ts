@@ -25,6 +25,8 @@ const FORM_BOXES = {
 	status: 'draft',
 	min_minor: '5.00',
 	max_minor: '10000.00',
+	benefit_description: '',
+	benefit_value_minor: '',
 	suggested_amounts: ['25.00'],
 	allowed_origins: [],
 	program_mode: 'none',
@@ -253,6 +255,35 @@ describe('the program group', () => {
 		});
 		expect(errors.program_id).toEqual([REQUIRED]);
 		expect(errors['suggested_amounts[0]']).toHaveLength(1);
+	});
+});
+
+describe('what a donor gets back', () => {
+	it('passes both boxes filled, and refuses one without the other under the blank one', () => {
+		for (const [screen, schema] of SCHEMAS) {
+			const both = { benefit_description: 'two gala tickets', benefit_value_minor: '5' };
+			expect(refusals(schema, { ...FORM_BOXES, ...both }), screen).toEqual({});
+			expect(
+				refusals(schema, { ...FORM_BOXES, benefit_description: 'two gala tickets' }),
+				screen
+			).toEqual({ benefit_value_minor: ['required'] });
+			expect(refusals(schema, { ...FORM_BOXES, benefit_value_minor: '5' }), screen).toEqual({
+				benefit_description: ['required']
+			});
+		}
+	});
+
+	it('refuses a smallest gift below its value, beside every other refusal', () => {
+		for (const [screen, schema] of SCHEMAS) {
+			const errors = refusals(schema, {
+				...FORM_BOXES,
+				benefit_description: 'two gala tickets',
+				benefit_value_minor: '50',
+				suggested_amounts: ['nonsense']
+			});
+			expect(errors.min_minor, screen).toEqual(['must be at least fair market value of $50']);
+			expect(errors['suggested_amounts[0]'], screen).toHaveLength(1);
+		}
 	});
 });
 

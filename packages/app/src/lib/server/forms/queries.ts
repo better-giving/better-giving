@@ -207,6 +207,8 @@ const FORM_DETAIL_COLUMNS = {
 	allowedOrigins: form.allowedOrigins,
 	programMode: form.programMode,
 	programId: form.programId,
+	benefitDescription: form.benefitDescription,
+	benefitValueMinor: form.benefitValueMinor,
 	updatedAt: form.updatedAt
 } satisfies Record<keyof StoredForm, SQLiteColumn>;
 
@@ -235,7 +237,9 @@ function toColumns(input: ParsedForm) {
 		maxMinor: input.maxMinor,
 		allowedOrigins: encodeAllowedOrigins(input.allowedOrigins),
 		programMode: input.programMode,
-		programId: input.programId
+		programId: input.programId,
+		benefitDescription: input.benefitDescription,
+		benefitValueMinor: input.benefitValueMinor
 	};
 }
 
@@ -627,7 +631,7 @@ export async function updateFormName(
 	return updated.length > 0 ? 'saved' : await missed(db, id);
 }
 
-/** the two bounds and the suggested tiles, which are one decision and so one write. */
+/** the two bounds, the suggested tiles and the benefit, which are one decision and so one write. */
 export async function updateFormGiving(
 	db: Db,
 	id: string,
@@ -639,7 +643,9 @@ export async function updateFormGiving(
 		.set({
 			minMinor: input.minMinor,
 			maxMinor: input.maxMinor,
-			suggestedAmounts: encodeSuggestedAmounts(input.suggestedAmounts)
+			suggestedAmounts: encodeSuggestedAmounts(input.suggestedAmounts),
+			benefitDescription: input.benefitDescription,
+			benefitValueMinor: input.benefitValueMinor
 		})
 		.where(writable(db, id, version))
 		.returning({ id: form.id });

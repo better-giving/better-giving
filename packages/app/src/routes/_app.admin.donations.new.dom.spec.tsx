@@ -380,6 +380,26 @@ it('itemises the gift in the confirm, the receipt stated as mail to that address
 	expect(buttonReading(root, 'Add donation').getAttribute('aria-disabled')).toBe('true');
 });
 
+it('names what the donor got back in the confirm, and only where the boxes hold it', async () => {
+	const { root, posted } = screen();
+	await fillGift(root);
+	await pressAdd(root);
+	expect(root.querySelector('dialog')?.textContent).not.toContain('got back');
+	await act(async () => buttonReading(root, 'Cancel').click());
+
+	await act(async () => {
+		fill(box(root, 'benefit_description'), 'two gala tickets');
+		fill(box(root, 'benefit_value_minor'), '100');
+	});
+	await pressAdd(root);
+	expect(root.querySelector('dialog')?.textContent).toContain(
+		'The donor got back two gala tickets, worth $100.00.'
+	);
+	await act(async () => buttonReading(root, 'Yes, add this donation').click());
+	expect(posted[0]?.get('benefit_description')).toBe('two gala tickets');
+	expect(posted[0]?.get('benefit_value_minor')).toBe('100');
+});
+
 it('reports a landed gift at the button, with its receipt', () => {
 	const { root } = screen({
 		landed: {

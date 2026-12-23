@@ -5,7 +5,8 @@
 // surface asks for a wording and no press stores one. `servedDeductibilityStatement` in
 // `packages/app/src/lib/server/org/deductibility.ts` is the reader, and it puts this sentence on
 // every config served from a deployment whose `org_profile.deductibility_statement` is empty —
-// which is every deployment nobody has written one on.
+// which is every deployment nobody has written one on. a form that gives something back carries a
+// sentence about that instead.
 //
 // nothing here is a rule about what may be stored. ./console/org-rules.ts is where the profile's
 // rules are, and the column is not one of them.

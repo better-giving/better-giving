@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AMOUNT_TEXT, FORM_CURRENCY, readAmount, readSuggestedAmounts } from './amounts';
+import { floorProblem, readBenefit } from './benefit';
 import { readOriginList } from '@better-giving/operator/origins';
 import { PROGRAM_MODES, type ProgramMode } from './program-modes';
 import { EDITABLE_FORM_STATUSES } from './statuses';
@@ -202,6 +203,10 @@ export const FORM_FIELD_RULES = {
 	status: z.enum(EDITABLE_FORM_STATUSES, { error: REQUIRED }),
 	min_minor: amountBound(),
 	max_minor: amountBound(),
+	// what a donor gets back, blank on a form that gives nothing back. both are plain text here and
+	// `benefitRule` below is the whole of the rule, because each half is measured against the other.
+	benefit_description: z.string().prefault(''),
+	benefit_value_minor: z.string().prefault(''),
 	// the check constraint on `form.program_mode` is derived from `PROGRAM_MODES`, so a value that
 	// passes here is one the database accepts by construction. the message is stated rather than
 	// left to the default, which would list the values it expected — those are column values, and
@@ -338,6 +343,40 @@ export function boundsRule(
 			continue: true
 		});
 	}
+}
+
+/** the boxes the benefit rule reads, narrower than either schema for the reason `GivingBoxes` is. */
+type BenefitBoxes = {
+	min_minor: string;
+	benefit_description: string;
+	benefit_value_minor: string;
+};
+
+/**
+ * what a donor gets back, both halves or neither, and never worth more than the smallest gift.
+ *
+ * the rules are `readBenefit` and `floorProblem` in ./benefit.ts, which `parseFormGiving` in
+ * `$lib/server/forms/form-input.ts` reads too. what is added here is the box each message goes under.
+ *
+ * `continue: true` for the reason `boundsRule` gives: the suggested amounts still have to be
+ * measured.
+ */
+export function benefitRule(ctx: z.core.ParsePayload<BenefitBoxes>): void {
+	const refuse = (box: keyof BenefitBoxes, message: string | null | undefined) => {
+		if (message === null || message === undefined) return;
+		ctx.issues.push({
+			code: 'custom',
+			input: ctx.value[box],
+			path: [box],
+			message,
+			continue: true
+		});
+	};
+	const read = readBenefit(ctx.value.benefit_description, ctx.value.benefit_value_minor);
+	refuse('benefit_description', read.problems.description);
+	refuse('benefit_value_minor', read.problems.value);
+	const { minor } = readAmount(ctx.value.min_minor, FORM_CURRENCY);
+	refuse('min_minor', floorProblem(minor, read.benefit));
 }
 
 /**
@@ -514,6 +553,17 @@ export const FORM_GIVING_FIELDS = {
 	suggested_amounts: FORM_FIELD_RULES.suggested_amounts.prefault([])
 } as const;
 
+/**
+ * what a donor gets back, drawn in the giving group.
+ *
+ * a block of its own because the donation page's giving group leaves it out: a benefit stops the
+ * form taking repeating gifts and several ways to pay, and that page is where all of them live.
+ */
+export const FORM_BENEFIT_FIELDS = {
+	benefit_description: FORM_FIELD_RULES.benefit_description,
+	benefit_value_minor: FORM_FIELD_RULES.benefit_value_minor
+} as const;
+
 const FORM_ORIGINS_FIELDS = {
 	allowed_origins: FORM_FIELD_RULES.allowed_origins.prefault([])
 } as const;
@@ -530,7 +580,7 @@ const FORM_ORIGINS_FIELDS = {
  * every field and every default is the three blocks above, so the create screen and the editor's
  * three groups cannot disagree about what a box may hold.
  *
- * the giving group's two cross-field rules are checked onto this whole-form schema and onto the
+ * the giving group's three cross-field rules are checked onto this whole-form schema and onto the
  * group's own schema below, from the one statement of each above: the fields they read are in both,
  * and a rule stated twice is a rule that drifts. the pair rule goes first; `boundsRule` says why
  * the order matters.
@@ -540,10 +590,12 @@ export const FORM_INPUT_FORM = z
 		...FORM_NAME_FIELDS,
 		...FORM_PROGRAM_FIELDS,
 		...FORM_GIVING_FIELDS,
+		...FORM_BENEFIT_FIELDS,
 		...FORM_ORIGINS_FIELDS
 	})
 	.check(pinnedProgramRule)
 	.check(boundsRule)
+	.check(benefitRule)
 	.check(suggestedAmountsRule);
 
 export type FormInputForm = z.infer<typeof FORM_INPUT_FORM>;
@@ -570,8 +622,9 @@ export type FormInputForm = z.infer<typeof FORM_INPUT_FORM>;
 export const FORM_NAME_INPUT = z.object(FORM_NAME_FIELDS);
 export const FORM_PROGRAM_INPUT = z.object(FORM_PROGRAM_FIELDS).check(pinnedProgramRule);
 export const FORM_GIVING_INPUT = z
-	.object(FORM_GIVING_FIELDS)
+	.object({ ...FORM_GIVING_FIELDS, ...FORM_BENEFIT_FIELDS })
 	.check(boundsRule)
+	.check(benefitRule)
 	.check(suggestedAmountsRule);
 export const FORM_ORIGINS_INPUT = z.object(FORM_ORIGINS_FIELDS);
 

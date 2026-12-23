@@ -103,6 +103,7 @@ async function authorize(
 		occurredAt: new Date('2026-11-11T12:30:00.000Z'),
 		consentedToContact: false,
 		note: undefined,
+		benefit: null,
 		tribute: null,
 		programId: null
 	});

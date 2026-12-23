@@ -14,6 +14,8 @@ export type SettingsSeed = {
 		readonly program_id: string;
 		readonly min_minor: string;
 		readonly max_minor: string;
+		readonly benefit_description: string;
+		readonly benefit_value_minor: string;
 		readonly suggested_amounts: readonly string[];
 	};
 	readonly currency: string;

@@ -2,6 +2,7 @@ import { POSTING_ACCOUNTS, postableId } from '../db/accounts';
 import type { PostableAccountId } from '../db/postable';
 import { post, type PostingLine } from '../ledger/posting';
 import type { Settlement } from '../payments/provider';
+import type { GiftPart } from './gift-parts';
 
 // the entry groups a gift that reached the organisation makes: the two a charge that succeeded makes,
 // stated once for both halves of the webhook, and the one a gift received in hand makes
@@ -124,12 +125,9 @@ export type ChargedGift = {
  * a form at a restricted appeal is asking for, and what a single credit for the whole amount took
  * away from them.
  *
- * what this does not split is one line's own amount across deductible and non-deductible. the
- * non-deductible account exists and is reachable through `donationRevenueAccount`
- * (../db/accounts.ts), and nothing writes `donation.non_deductible_minor` — it defaults to zero on
- * every gift this app takes — so that split would be arithmetic over a column no path populates.
- * the quid pro quo path is what makes it two lines per fund, and it arrives with whatever writes
- * that column: it multiplies these lines rather than replacing them.
+ * a gift that gave something back is split the same way and before it reaches here: the value of
+ * what the donor received is a line of its own on the non-deductible account (./gift-parts.ts), so
+ * this credits it apart from the gift without reading `donation.non_deductible_minor`.
  *
  * the settled amount rather than the donation's total, because this posts what actually moved: the
  * two agree today and a partial capture is what would part them.
@@ -514,10 +512,8 @@ export type GiftReceivedInHand = {
 	/** the payment the operator recorded — `entry_group.source_id`, the card path's grain. */
 	readonly paymentId: string;
 	readonly donationId: string;
-	/** the fund the gift's one line names. */
-	readonly revenueAccountId: PostableAccountId;
-	/** minor units, positive. */
-	readonly amountMinor: number;
+	/** at least one: what the gift is made of, each part with the account it posts to. */
+	readonly parts: readonly Pick<GiftPart, 'revenueAccountId' | 'amountMinor'>[];
 	readonly currency: string;
 	/** the gift's own date, which decides the period this lands in. */
 	readonly dated: Date;
@@ -539,8 +535,14 @@ export function receivedInHandEntry(gift: GiftReceivedInHand) {
 		occurredAt: gift.dated,
 		memo: `donation ${gift.donationId}`,
 		lines: [
-			{ accountId: postableId('bankCash'), amountMinor: gift.amountMinor },
-			{ accountId: gift.revenueAccountId, amountMinor: -gift.amountMinor }
+			{
+				accountId: postableId('bankCash'),
+				amountMinor: gift.parts.reduce((sum, part) => sum + part.amountMinor, 0)
+			},
+			...gift.parts.map((part) => ({
+				accountId: part.revenueAccountId,
+				amountMinor: -part.amountMinor
+			}))
 		]
 	});
 }

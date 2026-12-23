@@ -1026,8 +1026,24 @@ export const form = sqliteTable(
 		 *
 		 * no `ON DELETE` action, and none is needed — see `program` above.
 		 */
-		programId: text('program_id').references(() => program.id)
+		programId: text('program_id').references(() => program.id),
 		// append new columns below this line — see rule 1 at the top of this file.
+
+		/**
+		 * what a donor gets back for a gift through this form, as the receipt names it: "two gala
+		 * tickets". null on a form that gives nothing back, which is every form until staff says
+		 * otherwise.
+		 *
+		 * written with `benefit_value_minor` or not at all, and that value is above zero and at most
+		 * `min_minor`, so no gift the form takes is worth less than what it hands over. the forms
+		 * parser (../forms/form-input.ts) settles all three rather than a check here: drizzle-kit
+		 * generates a check on an existing table as the rebuild rule 2 describes, and `donation`
+		 * points at this one.
+		 */
+		benefitDescription: text('benefit_description'),
+
+		/** what that is worth in minor units, the part of each gift the donor can't deduct. */
+		benefitValueMinor: integer('benefit_value_minor')
 	},
 	(t) => [
 		/**
@@ -1177,9 +1193,11 @@ export const donation = sqliteTable(
 		currency: text('currency').notNull(),
 		/** processor fee, expensed gross so the gift is recorded at face value. */
 		feeMinor: integer('fee_minor').notNull().default(0),
-		// receipt compliance. the deductibility split is a form field when receipts land;
-		// the columns and both revenue accounts already exist, so it is not a migration.
 		taxMinor: integer('tax_minor').notNull().default(0),
+		/**
+		 * the part of the gift the donor can't deduct: what they got back for it was worth this much.
+		 * `benefit_description` below says what it was, and 0 means they got nothing.
+		 */
 		nonDeductibleMinor: integer('non_deductible_minor').notNull().default(0),
 		/** business date of the gift. backdating is required — see the check note below. */
 		receivedAt: at('received_at').notNull(),
@@ -1351,7 +1369,18 @@ export const donation = sqliteTable(
 		 * fundraiser's total is a `SUM` over the gifts naming it, read by `donation_supporter_page_id_idx`.
 		 * arrives by `ADD COLUMN ... REFERENCES` for the reason the header above gives.
 		 */
-		supporterPageId: text('supporter_page_id').references(() => supporterPage.id)
+		supporterPageId: text('supporter_page_id').references(() => supporterPage.id),
+
+		/**
+		 * what the donor got back for this gift, in the words the receipt prints, and null on a gift
+		 * that gave nothing back. stamped from the form when the gift is recorded, because a form's
+		 * benefit can change and a receipt sent again must still say what this donor got.
+		 *
+		 * set exactly when `non_deductible_minor` is above zero. the donation writer
+		 * (../donations/record.ts) settles that rather than a check here, for the reason the header
+		 * above gives.
+		 */
+		benefitDescription: text('benefit_description')
 	},
 	(t) => [
 		check('donation_currency_check', currencyCheck(t.currency)),
