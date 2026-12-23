@@ -64,7 +64,7 @@ import type { Route } from './+types/_app.admin.settings_.organisation';
 //
 // **only the deployer's session reaches this page**, the predicate ./_app.admin.members.tsx reads —
 // `context.get(staff).id === STAFF_USER_ID` — checked by loader and action alike, and by ./_app.tsx
-// to leave the rail's Settings row out for anyone else ($lib/admin/destinations.ts). a member's GET
+// to leave the rail's Organization row out for anyone else ($lib/admin/destinations.ts). a member's GET
 // and POST are answered with not-found before reading the body.
 //
 // **what a profile may hold is `@better-giving/operator/console/org-rules`'s**, run in the browser
@@ -117,10 +117,8 @@ const matchFields = (
 	region: match.state
 });
 
-/** the body of a member's not-found. the page the layout draws does not show it; an agent reads it. */
-const NOT_HERE =
-	`No page at ${SCREEN} for a member’s session. The organization’s details are the ` +
-	'deployer’s: sign in with `ADMIN_PASSWORD` at /login.';
+/** what a member who opens this page reads: the error page draws it ($lib/error-state.tsx). */
+const NOT_HERE = 'Only whoever set up this site can open Organization.';
 
 /** what the social block is told while no profile is saved for it to land on. */
 const NO_PROFILE = 'Save the Organization section first, then save this again.';
@@ -439,7 +437,7 @@ function DetailsCard({ data: { details, countries, logo, version }, actionData }
 			/>
 			<p className="adm-hint">
 				Every receipt carries these. Filled from the IRS list; check the name’s capitals. No form
-				goes live until the EIN and registered name are in.
+				takes gifts until the EIN and registered name are in.
 			</p>
 			<div className="adm-findswap">
 				<Field

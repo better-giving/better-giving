@@ -3,6 +3,7 @@ import { SUGGESTED_DEDUCTIBILITY_STATEMENT } from '@better-giving/operator/deduc
 import { readFormConfig } from '@better-giving/form/config';
 import { PAYPAL_RAILS, type PledgeRail, STRIPE_RAILS } from '@better-giving/form/embed/rails';
 import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
+import { FORM_STATUS_LABELS } from '../../forms/statuses';
 import { postableFromAccount, type PostableAccountId } from '../db/postable';
 import type { OrgProfile } from '../db/schema';
 import {
@@ -169,8 +170,9 @@ describe('publishedConfig — refusals', () => {
 		expect(result.ok).toBe(false);
 		if (result.ok) return;
 		expect(result.reason).toBe('form_not_published');
-		expect(result.error.message).toContain('draft');
+		expect(result.error.message).toContain('inactive');
 		expect(result.error.fix).toContain('Donation forms');
+		expect(result.error.fix).toContain(FORM_STATUS_LABELS.live);
 	});
 
 	it('refuses an unpublished campaign’s settings, saying it was taken down and how it comes back', () => {
@@ -216,7 +218,7 @@ describe('publishedConfig — refusals', () => {
 		expect(result.ok).toBe(false);
 		if (result.ok) return;
 		expect(result.reason).toBe('form_retired');
-		expect(result.error.fix).not.toContain('Live');
+		expect(result.error.fix).not.toContain(FORM_STATUS_LABELS.live);
 	});
 
 	/**

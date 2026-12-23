@@ -41,31 +41,7 @@ export type EditableFormStatus = (typeof EDITABLE_FORM_STATUSES)[number];
  * in `$lib/contacts/kinds.ts` is under.
  */
 export const FORM_STATUS_LABELS: Record<FormStatus, string> = {
-	draft: 'Draft',
-	live: 'Live',
+	draft: 'Inactive',
+	live: 'Active',
 	archived: 'Archived'
-};
-
-/**
- * `null` where the label says everything, which is what `live` is.
- *
- * the draft note is the one that carries weight: it is the sentence that stops a snippet rendered
- * beside "Draft" from reading as an oversight. so it names the way out, and it names the same one
- * `publishedConfig` in `$lib/server/forms/published-config.ts` gives a snippet that asked for a
- * draft form — a note and a refusal that disagreed about how a form is published would leave an
- * operator with two sets of instructions and no way to tell which is current.
- *
- * one screen renders it, and that is the screen the box is on: `src/routes/_app.admin.forms.$id.tsx`.
- * the forms list draws no note at all — its records carry a status word and the sentence about a
- * draft's snippet, and nothing from here. so the draft note may name the box directly.
- *
- * the archived note is the sentence a read-only screen needs, because a page with no editable box
- * on it and nothing saying why reads as broken.
- */
-export const FORM_STATUS_NOTES: Record<FormStatus, string | null> = {
-	draft:
-		'A draft shows nothing on a site with its snippet on it. Set the status to Live below and save.',
-	live: null,
-	archived:
-		'Nothing on an archived form can be changed. Its snippet keeps working wherever it was already pasted.'
 };

@@ -3,10 +3,11 @@ import { createRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { Form, createRoutesStub } from 'react-router';
 import { expect, it, onTestFinished } from 'vitest';
+import { z } from 'zod';
 import { getFormProps } from '@conform-to/react';
 import { groupedEntry, MAX_SUGGESTED_AMOUNTS, SUGGESTED_AMOUNTS_HELD } from '$lib/forms/amounts';
 import { defineForm } from '$lib/forms/definition';
-import { FORM_GIVING_INPUT } from '$lib/forms/input-schema';
+import { boundsRule, FORM_GIVING_FIELDS, suggestedAmountsRule } from '$lib/forms/input-schema';
 import { boxErrorId, insertWhenValid, useAdminForm } from '../use-admin-form';
 import { FormGivingFields } from './giving-fields';
 
@@ -139,7 +140,7 @@ const MIN_BOX = 'form-edit-giving-min_minor';
 const MAX_BOX = 'form-edit-giving-max_minor';
 
 function bounds(root: HTMLElement) {
-	const fieldset = root.querySelector('fieldset');
+	const fieldset = root.querySelector('[role="slider"]')?.closest('fieldset');
 	const [lower, upper] = [...(fieldset?.querySelectorAll<HTMLElement>('[role="slider"]') ?? [])];
 	const min = root.querySelector(`[id="${MIN_BOX}"]`);
 	const max = root.querySelector(`[id="${MAX_BOX}"]`);
@@ -157,6 +158,15 @@ async function type(box: HTMLInputElement, text: string) {
 		box.dispatchEvent(new Event('input', { bubbles: true }));
 	});
 }
+
+it('writes the currency before every amount box', () => {
+	const root = group({ rows: [row(0), row(1)] });
+	const { min, max } = bounds(root);
+
+	for (const box of [input(root, 0), input(root, 1), min, max]) {
+		expect(box.parentElement?.textContent, box.name).toBe('$');
+	}
+});
 
 it('seeds each thumb at the stop nearest its box', () => {
 	const { lower, upper } = bounds(group({ rows: [row(0)] }));
@@ -284,9 +294,9 @@ it('posts every amount as it draws it', async () => {
 	expect([min.value, max.value, input(root, 0).value]).toEqual(['1,000', '250,000.5', '12,500']);
 
 	expect([...new FormData(form)]).toEqual([
+		['suggested_amounts[0]', '12,500'],
 		['min_minor', '1,000'],
-		['max_minor', '250,000.5'],
-		['suggested_amounts[0]', '12,500']
+		['max_minor', '250,000.5']
 	]);
 });
 
@@ -467,7 +477,10 @@ it('draws Add and Remove as no submit at all once hydrated', () => {
 // these mount the group under the real form layer, because what is under test is what a press and
 // a save do to the rows and to focus, and both are conform's as much as the group's.
 
-const GIVING = defineForm({ id: 'form-edit-giving', schema: FORM_GIVING_INPUT });
+const GIVING = defineForm({
+	id: 'form-edit-giving',
+	schema: z.object(FORM_GIVING_FIELDS).check(boundsRule).check(suggestedAmountsRule)
+});
 
 /** distinct figures inside the $5–$500 bounds, one per row. */
 const figures = (count: number) => Array.from({ length: count }, (_, i) => String(10 + i));
@@ -502,8 +515,8 @@ function Giving({
 						form.remove.getButtonProps({ name: fields.suggested_amounts.name, index })
 				}}
 				currency="USD"
-				footer={<button type="submit">Save</button>}
 			/>
+			<button type="submit">Save</button>
 		</form>
 	);
 }
@@ -709,8 +722,7 @@ it('moves focus to Add once the bound a first save was refused by is fixed', asy
 	expect(document.activeElement).toBe(group.add());
 });
 
-// both real screens mount the group in react-router's `<Form>` (`_app.admin.forms.new.tsx` and
-// `_app.admin.forms.$id.tsx`), which cancels every submit once hydrated and hands the request to
+// `admin.forms.$id.tsx` mounts the group in react-router's `<Form>`, which cancels every submit once hydrated and hands the request to
 // the router. so the submit event reaches the group's listener already `defaultPrevented`, win or
 // lose, and a refusal has to be told from a save the router is about to post by what the form
 // layer holds, not by that flag.
@@ -735,8 +747,8 @@ function routed(rows: string[], min = '5') {
 							form.remove.getButtonProps({ name: fields.suggested_amounts.name, index })
 					}}
 					currency="USD"
-					footer={<button type="submit">Save</button>}
 				/>
+				<button type="submit">Save</button>
 			</Form>
 		);
 	}
@@ -789,6 +801,24 @@ it('under the router form, leaves focus on Save for a valid save that holds one 
 
 	expect(group.posted).toHaveLength(1);
 	expect(document.activeElement).toBe(group.save());
+});
+
+it('drops the row its Remove was pressed on, and posts the others as typed', async () => {
+	const group = routed(['10', '20', '30']);
+	const remove = (n: number) =>
+		group.root.querySelector<HTMLButtonElement>(`[aria-label="Remove suggested amount ${n}"]`);
+
+	await group.press(remove(2) as HTMLButtonElement);
+	await group.press(group.save());
+
+	const amounts = [...(group.posted[0] ?? [])].filter(([name]) => name.startsWith('suggested_'));
+	expect(amounts).toEqual([
+		['suggested_amounts[0]', '10'],
+		['suggested_amounts[1]', '30']
+	]);
+
+	await group.press(remove(2) as HTMLButtonElement);
+	expect(group.root.querySelector('[aria-label^="Remove "]')).toBeNull();
 });
 
 it('under the router form, leaves focus on a bound the same save refused', async () => {

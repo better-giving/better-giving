@@ -79,8 +79,7 @@ function gift(over: Partial<Gift> = {}): Gift {
  *
  * inside a `createRoutesStub`, because the Add donation link is a router `Link` and has nothing to
  * resolve against without one. `params` and `matches` are what the generated props type still asks
- * for, and the cast is ./_app.admin.forms.new.dom.spec.tsx's — the props under test are `loaderData`
- * alone.
+ * for, and they are cast — the props under test are `loaderData` alone.
  */
 function screen(donations: Gift[], at = SCREEN, waiting: Waiting = NOTHING_WAITING): HTMLElement {
 	return mount(stubbed(donations, at, waiting));

@@ -93,7 +93,7 @@ const PLAN_PAGES = '/admin/recurring/';
  * the destination a path belongs to, at its own address or a screen under it. `undefined` for a
  * path under none of them.
  *
- * longest matching prefix ending at a segment boundary, so `/admin/forms/new` marks Donation forms
+ * longest matching prefix ending at a segment boundary, so `/admin/forms/$id` marks Donation forms
  * and `/admin/settings/organisation` marks Organization rather than Settings. the dashboard's
  * address is a prefix of every other one, so `SURFACE` is matched exactly.
  */

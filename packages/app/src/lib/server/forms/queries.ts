@@ -15,7 +15,8 @@ import type {
 	ParsedFormGiving,
 	ParsedFormName,
 	ParsedFormOrigins,
-	ParsedFormProgram
+	ParsedFormProgram,
+	ParsedFormSettings
 } from './form-input';
 import {
 	decodeAllowedOrigins,
@@ -23,6 +24,8 @@ import {
 	encodeAllowedOrigins,
 	encodeSuggestedAmounts
 } from './form-json';
+
+export { mintFormId };
 
 // every read and write of `form`, and every write without exception — the same boundary
 // `../org/queries.ts` and `../ledger/posting.ts` draw, and it is what makes "all the writes are
@@ -45,7 +48,7 @@ import {
 // execute, or return statements — the rule for every write added below.
 //
 // a single-row write that must land on its own may execute itself, which is what `createForm`,
-// the four group writes and `archiveForm` below do. a write that must land atomically with a row in
+// the group writes and `archiveForm` below do. a write that must land atomically with a row in
 // another table may not: it would split into a row-building half and a statement-building half
 // and splice the statement into the one `batch()` that owns the whole write, as
 // `../contacts/queries.ts` does. `Db` has no `transaction` (../db/client.ts),
@@ -182,7 +185,7 @@ type SiteUse = { site: string; forms: string[] };
  * the names of those forms, sorted by site as `readFormSites` sorts.
  *
  * `except` omits the form being edited so its own name never appears and its exclusive
- * sites stay out of its suggestions. a create screen has no form to omit.
+ * sites stay out of its suggestions.
  */
 export async function readSiteUses(db: Db, except?: string): Promise<SiteUse[]> {
 	const forms = await readForms(db, 'include');
@@ -303,10 +306,9 @@ async function offersProgram(db: Db, id: string): Promise<boolean> {
 /**
  * makes a form and hands back the row that was stored.
  *
- * the id is not an argument and never will be: `form.id` is the one public primary key in
- * this schema, and its 80 random bits are minted by the column's own `$defaultFn` — see
- * `formId` in ../db/schema.ts. read off `returning()` rather than by a select afterwards,
- * which `Db` could not make atomic with the insert anyway.
+ * `form.id` is the one public primary key in this schema, so an id is only ever one `mintFormId`
+ * minted. a screen passes the one its page was drawn with, which makes a second press the same
+ * form: an id already stored writes nothing and answers the row that has it.
  *
  * `currency` is written here rather than parsed, because it is not an input: v0 is USD-only
  * by decision (see `FORM_CURRENCY` in `$lib/forms/amounts.ts`), so there is no field for an
@@ -320,21 +322,22 @@ async function offersProgram(db: Db, id: string): Promise<boolean> {
  * comes from `postableId` — door (1) of the two ../db/postable.ts enumerates, discharged by its
  * key type rather than by a read.
  */
-export async function createForm(db: Db, input: ParsedForm): Promise<StoredForm | null> {
+export async function createForm(
+	db: Db,
+	input: ParsedForm,
+	id: string = mintFormId()
+): Promise<StoredForm | null> {
 	// `null` and no row, for a pin no active cause answers to. the parse cannot decide it — what
 	// this deployment still offers is a table — and the foreign key answers only half of it, as a
 	// constraint error and a 500.
 	if (input.programId !== null && !(await offersProgram(db, input.programId))) return null;
 
-	const [row] = await db.insert(form).values(newRow(input)).returning(FORM_DETAIL_COLUMNS);
-
-	if (!row) {
-		// unreachable: an insert that stored no row would have thrown. it is here because the
-		// alternative is a non-null assertion, which would be a claim about drizzle rather than
-		// about this code.
-		throw new Error('inserting into `form` returned no row');
-	}
-	return toRecord(row);
+	const [row] = await db
+		.insert(form)
+		.values({ id, ...newRow(input) })
+		.onConflictDoNothing({ target: form.id })
+		.returning(FORM_DETAIL_COLUMNS);
+	return row === undefined ? await readForm(db, id) : toRecord(row);
 }
 
 /** a new row's columns: the parsed values, and the two `createForm` above writes rather than parses. */
@@ -553,15 +556,14 @@ export async function readFormOrigins(db: Db, id: string): Promise<readonly stri
 }
 
 // ---------------------------------------------------------------------------
-// the four group writes, which is how the screen that edits a form saves.
+// the writes a form's settings are saved by: `updateFormSettings` and `updateFormOrigins` for the
+// editor's two cards, and the name, giving and program writes the connector saves one at a time.
 //
-// there is no whole-row update, because the editor saves a group at a time. four functions rather
-// than one taking a partial, and the difference is what a caller can get wrong: a `Partial<>`
-// argument makes "this group must not write a column it does not own" a rule every action has to
-// keep on its own, and one spread of the wrong object turns a save of the name into a save that
-// clears the amount bounds — which is exactly the failure splitting the screen into three forms
-// answers. four `set` clauses spelled out make it unrepresentable instead: there is no argument
-// to any of these that could reach a column outside its own group.
+// one function per group of columns rather than one taking a partial, and the difference is what a
+// caller can get wrong: a `Partial<>` argument makes "this save must not write a column it does not
+// own" a rule every action has to keep on its own, and one spread of the wrong object turns a save
+// of the name into a save that clears the amount bounds. `set` clauses spelled out make it
+// unrepresentable instead: there is no argument to any of these that could reach another column.
 //
 // each one answers rather than throwing for a row that is missing or archived: both are a
 // tab that was open when somebody else changed the form, which is an ordinary thing for a staff
@@ -569,7 +571,7 @@ export async function readFormOrigins(db: Db, id: string): Promise<readonly stri
 // the deployment is broken because two people had the same page open. `readForm` returns an
 // archived row, so the screen that asked can tell the two apart and say which happened.
 //
-// retirement is out of reach from all four, and the `where` is what puts it there. `status` is the
+// retirement is out of reach from all of them, and the `where` is what puts it there. `status` is the
 // only retirement signal `FormRecord` carries and none of these clears `archived_at`, so an update
 // that landed on an archived row would leave a form `readForms` hides forever, `archiveForm`
 // answers `false` about, and no screen can retire again. restoring one is a write this module does
@@ -643,7 +645,7 @@ async function missed(db: Db, id: string): Promise<'gone' | 'stale' | PageOwned>
 /**
  * the name and the status.
  *
- * `revenue_account_id` is in no `set` here and in none of the three group writes: the account a
+ * `revenue_account_id` is in no `set` here and in none of the other writes: the account a
  * form records against is `createForm`'s decision and is not an input, so an edit has nothing to
  * move it with.
  */
@@ -660,6 +662,22 @@ export async function updateFormName(
 		.returning({ id: form.id });
 
 	return updated.length > 0 ? 'saved' : await missed(db, id);
+}
+
+/**
+ * takes a form off the sites its snippet is on: the list's Disable. it is no compare-and-set, since
+ * the press names the one column it moves and an inactive form stays one.
+ */
+export async function disableForm(db: Db, id: string): Promise<'disabled' | 'gone' | PageOwned> {
+	const updated = await db
+		.update(form)
+		.set({ status: 'draft' })
+		.where(and(eq(form.id, id), isNull(form.archivedAt), ownedByNoPage(db)))
+		.returning({ id: form.id });
+	if (updated.length > 0) return 'disabled';
+	const why = await missed(db, id);
+	// the `where` reads no version, so a row that is there and no page's was archived since.
+	return why === 'stale' ? 'gone' : why;
 }
 
 /** the two bounds, the suggested tiles and the benefit, which are one decision and so one write. */
@@ -743,6 +761,54 @@ export async function updateFormProgram(
 		.returning({ id: form.id });
 
 	return updated.length > 0 ? 'saved' : await missed(db, id);
+}
+
+/**
+ * everything the editor's first card holds, in one write: all of it lands or none of it does.
+ *
+ * the cause is answered for before the write, as `updateFormProgram` above answers for it, but a
+ * retired one this form is already pinned to is let through: the card posts the pin with every save.
+ */
+export async function updateFormSettings(
+	db: Db,
+	id: string,
+	version: Date,
+	input: ParsedFormSettings
+): Promise<ProgramSave> {
+	if (
+		input.programId !== null &&
+		!(await offersProgram(db, input.programId)) &&
+		!(await isPinnedTo(db, id, input.programId))
+	) {
+		return 'unknown_program';
+	}
+
+	const updated = await db
+		.update(form)
+		.set({
+			name: input.name,
+			status: input.status,
+			programMode: input.programMode,
+			programId: input.programId,
+			minMinor: input.minMinor,
+			maxMinor: input.maxMinor,
+			suggestedAmounts: encodeSuggestedAmounts(input.suggestedAmounts),
+			benefitDescription: input.benefitDescription,
+			benefitValueMinor: input.benefitValueMinor
+		})
+		.where(writable(db, id, version))
+		.returning({ id: form.id });
+
+	return updated.length > 0 ? 'saved' : await missed(db, id);
+}
+
+async function isPinnedTo(db: Db, id: string, programId: string): Promise<boolean> {
+	const [row] = await db
+		.select({ id: form.id })
+		.from(form)
+		.where(and(eq(form.id, id), eq(form.programId, programId)))
+		.limit(1);
+	return row !== undefined;
 }
 
 /**

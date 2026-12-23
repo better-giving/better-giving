@@ -43,7 +43,7 @@ import type { Route } from './+types/_app.admin.integrations.api';
 // by ./_app.tsx to leave the rail's Integrations row out for anyone else. a member's GET and
 // POST alike are answered with the dashboard's not-found (`notFound` in
 // $lib/server/db/load-failure.ts), the panel an address nothing serves draws, since the rail
-// offers them no way here; its body names the rule for an agent that sent the request by hand.
+// offers them no way here; its body, which that panel draws, says who can open this page.
 //
 // **the key is in the make's answer and nowhere else.** the action answers it rather than
 // redirecting, so it rides that one response into `ShownOnce`; no loader returns it, so a reload,
@@ -106,10 +106,8 @@ const REVOKE_FORM = defineForm({
 	})
 });
 
-/** the body of a member's not-found. the panel ../root.tsx draws does not show it; an agent reads it. */
-const NOT_HERE =
-	`No page at ${SCREEN} for a member’s session. API keys are made and revoked from the ` +
-	'deployer’s session: sign in with `ADMIN_PASSWORD` at /login.';
+/** what a member who opens this page reads: the error page draws it ($lib/error-state.tsx). */
+const NOT_HERE = 'Only whoever set up this site can open API keys.';
 
 export const handle = {
 	crumbs: ({ pathname }) => [

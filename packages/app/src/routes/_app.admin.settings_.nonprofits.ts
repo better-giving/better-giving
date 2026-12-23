@@ -20,9 +20,7 @@ import type { Route } from './+types/_app.admin.settings_.nonprofits';
 // **only the deployer's session reaches it**, the predicate the Settings screen reads, and a member
 // is answered with not-found before the service is asked.
 
-const NOT_HERE =
-	'No organization search for a member’s session. The organization’s details are the ' +
-	'deployer’s: sign in with `ADMIN_PASSWORD` at /login.';
+const NOT_HERE = 'Only whoever set up this site can look up an organization.';
 
 /**
  * never read again with the screen's loaders: react router reloads a fetcher's `load` after every

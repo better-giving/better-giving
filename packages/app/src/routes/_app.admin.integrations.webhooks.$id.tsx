@@ -85,9 +85,7 @@ import type { Route } from './+types/_app.admin.integrations.webhooks.$id';
 // the page states no period for them: how far back they reach is whatever the delivery table still
 // holds.
 
-const NOT_HERE =
-	'No page at /admin/integrations/webhooks/:id for a member’s session. Webhook destinations are ' +
-	'changed from the deployer’s session: sign in with `ADMIN_PASSWORD` at /login.';
+const NOT_HERE = 'Only whoever set up this site can open Webhooks.';
 
 const EDIT_FORM_ID = 'webhook-destination-edit';
 const RESUME_FORM_ID = 'webhook-destination-resume';

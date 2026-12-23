@@ -19,10 +19,11 @@ import * as copy from './copy';
 // script into the head and draws it once however many forms a page holds.
 //
 // a draft has no served configuration: `GET /api/v1/forms/:id/config` refuses an unpublished form.
-// so the editor's previews define the element on their own document instead, with a runtime whose
+// so the editors' previews define the element on their own document instead, with a runtime whose
 // config read answers the loader's draft (`createFormRuntime` in
-// packages/form/src/embed/runtime.ts), and load no script. the definition is the document's, so the
-// first draft config a preview defines it with is the one it draws.
+// packages/form/src/embed/runtime.ts), and load no script. the definition is the document's and the
+// first one stands, so the read answers from what was last drawn (`PREVIEWED` below), and a preview
+// redraws by mounting its element again.
 //
 // the element is never in the server's html. the loader is async and can define it before react
 // hydrates, and an upgraded element appends a light-dom child (`#openPaymentBox` in
@@ -105,6 +106,9 @@ function reserveSheet(name: string, reserve: GiftFormReserve): string {
 	].join('\n');
 }
 
+/** each previewed form's config as last drawn, by form id. the browser's alone. */
+const PREVIEWED = new Map<string, FormConfig>();
+
 // false on the server and through hydration, true from the render after it and on a client mount.
 const noChange = () => () => {};
 const inBrowser = () => true;
@@ -136,7 +140,10 @@ export type DonateFormProps = {
 	readonly openTribute?: boolean | undefined;
 	/** the program the gift holds, on a form offering a choice of program. */
 	readonly onProgram?: ((held: ProgramHeld) => void) | undefined;
-	/** the editor's preview: the element is defined with `config` in place of its own read. */
+	/**
+	 * an editor's preview: the element is defined with `config` in place of its own read, and with
+	 * no spam check. nothing in it is there to be pressed, so the caller holds it `inert`.
+	 */
 	readonly preview?: boolean | undefined;
 };
 
@@ -162,12 +169,18 @@ export function DonateForm({
 		return () => element.removeEventListener(PROGRAM_EVENT, told);
 	}, [hydrated, onProgram]);
 
+	// written as it is drawn, not in an effect: an element mounted by this render reads its config in
+	// the commit, ahead of every effect.
+	if (preview && hydrated) PREVIEWED.set(config.formId, config);
 	useEffect(() => {
 		if (!preview) return;
 		void import('@better-giving/form/element').then(({ createFormRuntime, defineDonateForm }) => {
-			defineDonateForm(createFormRuntime(window.location.origin, document, async () => config));
+			defineDonateForm({
+				...createFormRuntime(window.location.origin, document, async (id) => PREVIEWED.get(id)),
+				challenge: () => ({ reset() {}, stop() {} })
+			});
 		});
-	}, [preview, config]);
+	}, [preview]);
 
 	return (
 		<div data-gift-form={name}>

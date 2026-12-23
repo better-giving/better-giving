@@ -5,12 +5,15 @@ import { createDb, type Db } from '../db/client';
 import {
 	parseFormInput,
 	parseFormProgram,
+	parseFormSettings,
 	type ParsedForm,
-	type ParsedFormProgram
+	type ParsedFormProgram,
+	type ParsedFormSettings
 } from './form-input';
 import {
 	archiveForm,
 	createForm,
+	disableForm,
 	readForm,
 	updateFormProgram,
 	readFormOrigins,
@@ -19,8 +22,10 @@ import {
 	readSiteUses,
 	updateFormGiving,
 	updateFormName,
-	updateFormOrigins
+	updateFormOrigins,
+	updateFormSettings
 } from './queries';
+import { ensureDonationPage } from '../pages/donation-page';
 import { rejectionCode } from '$lib/server/db/rejection.testing';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 
@@ -231,6 +236,24 @@ function programOf(over: Partial<FormInputValues> = {}): ParsedFormProgram {
 	return result.value;
 }
 
+/** the editor's first card, parsed, moving every box off what the stored form holds. */
+function settingsOf(over: Partial<FormInputValues> = {}): ParsedFormSettings {
+	const result = parseFormSettings({
+		name: 'In mywebsite.com',
+		status: 'draft',
+		program_mode: 'choice',
+		program_id: '',
+		min_minor: '10.00',
+		max_minor: '250.00',
+		suggested_amounts: ['20.00', '40.00'],
+		benefit_description: 'two gala tickets',
+		benefit_value_minor: '4.00',
+		...over
+	});
+	if (!result.ok) throw new Error(`fixture did not parse: ${JSON.stringify(result.errors)}`);
+	return result.value;
+}
+
 /**
  * a create that must have landed, so a case about anything else is not also asserting that.
  *
@@ -321,6 +344,49 @@ describe('createForm', () => {
 		expect(await rawColumn(made.id, 'revenue_account_id')).toBe(
 			POSTING_ACCOUNTS.donationsDeductible.id
 		);
+	});
+});
+
+describe('a create under an id the page was drawn with', () => {
+	it('makes one form of two presses, and the second answers the form already there', async () => {
+		const id = 'frm_0123456789abcdef';
+		const made = await createForm(db, submitted({ name: 'Gala 2026' }), id);
+		const again = await createForm(db, submitted({ name: 'Gala 2027' }), id);
+
+		expect(made?.id).toBe(id);
+		expect(again).toEqual(made);
+		expect((await readForms(db)).map((f) => f.name)).toEqual(['General Fund', 'Gala 2026']);
+	});
+});
+
+describe('disableForm', () => {
+	it('moves the status and nothing else, and turns away an editor opened before it', async () => {
+		const made = await created(submitted({ status: 'live' }));
+		// backdated so the stamp cannot land in the millisecond the editor was drawn at.
+		await run(stmt('update form set updated_at = 0 where id = ?', made.id));
+
+		expect(await disableForm(db, made.id)).toBe('disabled');
+		expect(await updateFormName(db, made.id, new Date(0), submitted({ status: 'live' }))).toBe(
+			'stale'
+		);
+		expect(await readForm(db, made.id)).toEqual({
+			...made,
+			status: 'draft',
+			updatedAt: expect.any(Date)
+		});
+		expect(await disableForm(db, made.id)).toBe('disabled');
+	});
+
+	it('refuses a form that is gone, archived or a page’s own, and writes nothing', async () => {
+		const retired = await created(submitted());
+		await archiveForm(db, retired.id);
+		const { formId } = await ensureDonationPage(db);
+
+		expect(await disableForm(db, 'frm_nosuchformatall')).toBe('gone');
+		expect(await disableForm(db, retired.id)).toBe('gone');
+		expect(await disableForm(db, formId)).toEqual({ ownedBy: { type: 'donation_page' } });
+		expect(await rawColumn(retired.id, 'status')).toBe('archived');
+		expect(await rawColumn(formId, 'status')).toBe('live');
 	});
 });
 
@@ -475,8 +541,8 @@ describe('readFormOrigins', () => {
 });
 
 // ---------------------------------------------------------------------------
-// the three group writes. the editor saves a group at a time, so each one sets only the columns
-// its own group owns, and a group that does not own a column has no way to write it.
+// the three group writes. each one sets only the columns its own group owns, and a group that does
+// not own a column has no way to write it.
 //
 // each assertion below is made against all three, because three writes is three chances to lose
 // one: the `where` that keeps an archived row out of reach,
@@ -852,5 +918,58 @@ describe('updateFormProgram', () => {
 			maxMinor: before?.maxMinor,
 			allowedOrigins: before?.allowedOrigins
 		});
+	});
+});
+
+describe('updateFormSettings', () => {
+	it('writes every box of the card in one save, and leaves the sites', async () => {
+		const { id } = await created(submitted());
+		expect(await updateFormSettings(db, id, await at(id), settingsOf())).toBe('saved');
+		expect(await readForm(db, id)).toMatchObject({
+			name: 'In mywebsite.com',
+			status: 'draft',
+			programMode: 'choice',
+			programId: null,
+			minMinor: 1000,
+			maxMinor: 25000,
+			suggestedAmounts: [2000, 4000],
+			benefitDescription: 'two gala tickets',
+			benefitValueMinor: 400,
+			allowedOrigins: ['https://acme.org', 'https://give.acme.org']
+		});
+	});
+
+	it.each([
+		['stale', async (id: string) => new Date((await at(id)).getTime() - 1), settingsOf()],
+		[
+			'unknown_program',
+			at,
+			settingsOf({ program_mode: 'pinned', program_id: '019fb100-0000-7000-8000-00000000dead' })
+		]
+	])('writes no box at all when the answer is `%s`', async (answer, version, input) => {
+		const { id } = await created(submitted());
+		const before = await readForm(db, id);
+		expect(await updateFormSettings(db, id, await version(id), input)).toBe(answer);
+		expect(await readForm(db, id)).toEqual(before);
+	});
+
+	it('keeps a pin to a program retired since, and pins no other form to it', async () => {
+		await insertProgram(GALA, 'Gala 2024');
+		const pin = { program_mode: 'pinned', program_id: GALA };
+		const { id } = await created(submitted(pin));
+		const { id: other } = await created(submitted());
+		await run(stmt(`update program set status = 'archived', archived_at = 0 where id = ?`, GALA));
+
+		expect(await updateFormSettings(db, id, await at(id), settingsOf(pin))).toBe('saved');
+		expect(await readForm(db, id)).toMatchObject({ name: 'In mywebsite.com', programId: GALA });
+		expect(await updateFormSettings(db, other, await at(other), settingsOf(pin))).toBe(
+			'unknown_program'
+		);
+	});
+
+	it('answers `gone` for an archived form', async () => {
+		const { id } = await created(submitted());
+		await archiveForm(db, id);
+		expect(await updateFormSettings(db, id, await at(id), settingsOf())).toBe('gone');
 	});
 });

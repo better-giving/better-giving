@@ -147,6 +147,17 @@ describe('a member’s session', () => {
 	});
 });
 
+it('names Organization when its details cannot be read', async () => {
+	await run(stmt('alter table org_profile rename to org_profile_hidden'));
+	try {
+		const failed = await get(deployer);
+		expect(failed.status).toBe(500);
+		expect(await failed.json()).toContain('Organization could not be loaded.');
+	} finally {
+		await run(stmt('alter table org_profile_hidden rename to org_profile'));
+	}
+});
+
 describe('saving the organization’s details', () => {
 	it('stores the details as a receipt prints them', async () => {
 		const response = await saveDetails({});

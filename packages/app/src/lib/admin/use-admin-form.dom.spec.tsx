@@ -22,7 +22,7 @@ import { insertWhenValid, useAdminForm, whichForm } from './use-admin-form';
 //
 // the form below is a fixture and not one of the screens: what is under test is the seam, and a
 // screen would bring its own boxes and its own design into it. it carries a box outside the list on
-// purpose — the create screen states one schema for the whole form, so the pass reads every box on
+// purpose — a screen may state one schema for its whole form, so the pass reads every box on
 // it and the guard has to look at this list's keys alone — and the hidden box naming which form was
 // submitted, which every screen with more than one group draws and no seed has a key for.
 //
@@ -159,7 +159,7 @@ it('adds the row when every row already there is fine', () => {
 
 it('reads this list alone, so a box outside it does not withhold the row', () => {
 	// `name` is blank in every case here and refused by the schema in all of them. a guard that read
-	// the whole error map would leave the create screen unable to add a row until the form was
+	// the whole error map would leave a screen unable to add a row until the form was
 	// finished, which is the opposite way round from how anybody fills one in.
 	const { root } = mount(<Editor rows={[]} />);
 	expect(pressAdd(root)).toBe(false);

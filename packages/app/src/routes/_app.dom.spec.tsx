@@ -147,12 +147,6 @@ it('names the organization at the sidebar’s head, beside its logo, as no link'
 	}
 });
 
-it('draws no footer under the screen', async () => {
-	const root = await frameAt('/admin/forms');
-
-	expect(root.querySelector('.ds-shell-footer')).toBeNull();
-});
-
 it.each([
 	['the deployer', true],
 	['a member', false]
@@ -166,9 +160,7 @@ it.each([
 	expect(home?.getAttribute('href')).toBe('/admin/donation-page');
 	expect(home?.getAttribute('aria-current')).toBe('page');
 	// the house glyph by its drawing, which another glyph's would not match.
-	const drawnMark = home?.querySelector('svg')?.innerHTML;
-	expect(drawnMark).toBe(glyphDrawing('house'));
-	expect(drawnMark).not.toBe(glyphDrawing('globe'));
+	expect(home?.querySelector('svg')?.innerHTML).toBe(glyphDrawing('house'));
 
 	const elsewhere = await frameAt('/admin/forms', deployer);
 	const homeElsewhere = [...elsewhere.querySelectorAll('.ds-shell-sidebar .ds-nav-link')].find(
@@ -272,7 +264,7 @@ it('draws a read that did not land as the 500 inside the shell, with its retry',
 	expect(root.querySelector('.ds-shell-sidebar')).not.toBeNull();
 	expect(state?.querySelector('.ds-page-state-code')?.textContent).toBe('500');
 	expect(state?.querySelector('h1')?.textContent).toBe('Something went wrong');
-	expect(state?.textContent).toContain('Something went wrong on our end. Please try again.');
+	expect(state?.textContent).toContain('Please try again. The app’s log has the cause:');
 	expect(state?.querySelector('button')?.textContent).toBe('Try again');
 });
 

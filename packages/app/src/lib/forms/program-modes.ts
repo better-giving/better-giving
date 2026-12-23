@@ -34,16 +34,6 @@ export const PROGRAM_MODE_LABELS: Record<ProgramMode, string> = {
 	choice: 'Donor chooses'
 };
 
-/**
- * what the chosen mode does to a gift, said beside the box while that mode is the one chosen.
- *
- * every mode carries one and none is null, which is where this parts company with
- * `FORM_STATUS_NOTES` in ./statuses.ts: a status label names a state an operator already
- * recognises, and these three name what happens after the form is saved — which is the whole
- * difference between them and is in none of the three labels.
- */
-export const PROGRAM_MODE_NOTES: Record<ProgramMode, string> = {
-	none: 'Gifts are recorded without a program.',
-	pinned: 'Every gift on this form goes to the program you pick.',
-	choice: 'Donors pick from your active programs, or leave it for wherever it’s needed most.'
-};
+/** said beside the box while `choice` is chosen, the one mode whose name leaves out what a donor meets. */
+export const PROGRAM_CHOICE_NOTE =
+	'Donors pick from your active programs, or leave it for wherever it’s needed most.';

@@ -419,8 +419,8 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		return refusal(
 			form,
 			'form_not_published',
-			`Form \`${redactPublicId(form.id)}\` has status \`draft\`, so it serves no donation form yet.`,
-			'Open Donation forms in /admin, choose this form, set its status to Live and save. Until then the ' +
+			`Form \`${redactPublicId(form.id)}\` is inactive, so it serves no donation form.`,
+			'Open Donation forms in /admin, choose this form, set its status to Active and save. Until then the ' +
 				'snippet is there so the site can be set up ahead of publishing.'
 		);
 	}

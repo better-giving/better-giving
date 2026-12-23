@@ -190,10 +190,10 @@ export default function ShellDialogPreview() {
 				>
 					<p>
 						The snippet is a script tag on a page this deployment cannot reach, so nothing can be
-						taken off those sites. What changes is what the script is served: the form stops
-						rendering and the space it stood in closes up, with no message where it was. Donations
-						already taken are kept and every receipt stays valid. A donor part-way through a gift
-						when this happens finishes it — the page they are holding was served before the change.
+						taken off those sites. What changes is what the script is served: a message that the
+						form was retired stands where the form was, for as long as the snippet is there. A donor
+						who has not paid yet when this happens is refused. Donations already taken are kept and
+						every receipt stays valid.
 					</p>
 				</Dialog>
 			) : null}

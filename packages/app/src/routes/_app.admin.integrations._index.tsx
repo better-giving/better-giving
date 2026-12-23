@@ -52,8 +52,8 @@ import type { Route } from './+types/_app.admin.integrations._index';
 // — `context.get(staff).id === STAFF_USER_ID` — read here by the loader and by the action alike, and
 // by ./_app.tsx to leave the rail's Integrations row out for anyone else. a member's GET and
 // POST alike are answered with the dashboard's not-found (`notFound` in
-// $lib/server/db/load-failure.ts); its body names the rule for an agent that sent the request by
-// hand.
+// $lib/server/db/load-failure.ts); its body, which the error page draws, says who can open
+// this page.
 //
 // **the key is in the press's answer and nowhere else.** the action answers it rather than
 // redirecting, so it rides that one response into `ShownOnce`; no loader returns it.
@@ -78,9 +78,7 @@ const SCREEN = '/admin/integrations';
 /** the operator's own list of Zaps on Zapier, where an erroring or switched-off Zap is found. */
 const YOUR_ZAPS = 'https://zapier.com/app/zaps';
 
-const NOT_HERE =
-	`No page at ${SCREEN} for a member’s session. Integrations are managed from the ` +
-	'deployer’s session: sign in with `ADMIN_PASSWORD` at /login.';
+const NOT_HERE = 'Only whoever set up this site can open Integrations.';
 
 const MAKE_FORM_ID = 'zapier-key-make';
 const REPLACE_FORM_ID = 'zapier-key-replace';

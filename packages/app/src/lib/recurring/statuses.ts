@@ -51,7 +51,7 @@ export const RECURRING_STATUS_LABELS: Record<RecurringPlanStatus, string> = {
  * the sentence under the heading on /admin/recurring/[id], one per status, written against the
  * processor the commitment is on.
  *
- * `active` carries none, the same way `FORM_STATUS_NOTES.live` carries none: the label says Active
+ * `active` carries none: the label says Active
  * and the Next charge row on that screen gives the date, so a note there would be a third telling.
  * the other two each have a consequence a staff member acts on that the label alone does not say.
  *

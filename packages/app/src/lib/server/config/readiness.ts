@@ -81,7 +81,7 @@ const allSet = (config: ConfigEnv, names: readonly (keyof ConfigEnv)[]): boolean
  *
  * **no webhook value is on a pair.** a form is served only once that variable is set as well
  * (`servedProcessors` in ../payments/factory.ts). this job answers whether the card is drawn, not
- * whether a form may go live. `PAYPAL_CHARITY_RATE_APPROVED` is off them for a reason of its own:
+ * whether a form may be active. `PAYPAL_CHARITY_RATE_APPROVED` is off them for a reason of its own:
  * it picks which published fee table a donor covering fees is quoted from (../payments/fees.ts),
  * and unset is an answer rather than a gap. `CHARIOT_API_URL` and `PAYPAL_API_URL` are off for the
  * same reason: unset is each processor's own default address. NOWPayments' second member is its

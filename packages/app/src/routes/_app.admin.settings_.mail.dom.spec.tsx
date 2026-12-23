@@ -58,6 +58,7 @@ function mailCard(drawn: Drawn): HTMLElement {
 	expect(root.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('Mail');
 	const card = root.querySelector<HTMLElement>('[role="tabpanel"] .ds-card');
 	if (card === null) throw new Error('the screen drew no card');
+	expect(card.querySelector('h2')?.textContent).toBe('Mail');
 	return card;
 }
 

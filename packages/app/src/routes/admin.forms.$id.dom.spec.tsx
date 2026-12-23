@@ -1,0 +1,779 @@
+import { act, createElement, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { createRoutesStub, redirect, useLoaderData } from 'react-router';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import { toasts } from '$lib/admin/toasts.testing';
+import { RESERVE_HEIGHTS, servedConfig } from '$lib/donate/hydrate-form.testing';
+import { WHICH_FORM } from '$lib/forms/definition';
+import { type FormReadinessLine, liveOffered } from '$lib/forms/readiness';
+import DonationForm from './admin.forms.$id';
+
+// a donation form's record, pressed through the redirect every write on it answers with.
+//
+// what it covers: both cards' saves and the archive stay held for the whole navigation a press
+// started, and not only its `submitting` half. every one of those writes redirects back onto this
+// record, and the router spends the redirect's `loading` phase reading it again with the pressed
+// control still on the screen. a press that re-armed there sends a second body carrying the version
+// the first one moved past — refused as stale, and that refusal cuts off the landing's revalidation
+// — or archives a form already archived. neither is visible to the db spec beside this file,
+// which drives the action and renders nothing.
+//
+// and what the record draws for each reading the db spec hands back: the preview, a refusal, an
+// archived form, and the line a page load runs.
+//
+// mounted rather than rendered to a string, because the phase is the router's and exists only
+// between a press and a landing.
+
+// react refuses to flush work inside `act` without this, and says so rather than hanging.
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// the preview defines the gift form's element on the document; what it defines is donate-form's.
+const element = vi.hoisted(() => ({ createFormRuntime: vi.fn(), defineDonateForm: vi.fn() }));
+vi.mock('@better-giving/form/element', () => element);
+
+/**
+ * mounts `tree` into a document that lives as long as the case, and hands back its root element.
+ */
+function mount(tree: ReactNode): HTMLElement {
+	const root = document.createElement('div');
+	document.body.appendChild(root);
+	const mounted = createRoot(root);
+	act(() => mounted.render(tree));
+	onTestFinished(() => {
+		act(() => mounted.unmount());
+		root.remove();
+	});
+	return root;
+}
+
+const FORM_ID = 'frm_redirectphase1';
+const RECORD = `/admin/forms/${FORM_ID}`;
+
+type Loaded = Parameters<typeof DonationForm>[0]['loaderData'];
+type Answered = Parameters<typeof DonationForm>[0]['actionData'];
+
+/** what a landing hands the record beside it: the card it saved, or a create. */
+type Landing = { saved?: string | null; created?: boolean };
+
+/**
+ * a form stored as `status`, on a deployment ready to take its gifts, or, `blocked`, on one with no
+ * organization identity.
+ */
+function record(
+	confirmArchive: boolean,
+	status: 'draft' | 'live' = 'draft',
+	landing: Landing = {},
+	deployer = true,
+	blocked = false
+): Loaded {
+	const readiness: FormReadinessLine[] | null = blocked
+		? [{ job: 'organisation', severity: 'blocker' }]
+		: null;
+	const values = {
+		name: 'Spring appeal',
+		status,
+		program_mode: 'none',
+		program_id: '',
+		min_minor: '5',
+		max_minor: '100',
+		suggested_amounts: ['25'],
+		benefit_description: 'two gala tickets',
+		benefit_value_minor: '4',
+		allowed_origins: ['https://example.org']
+	};
+	return {
+		id: FORM_ID,
+		name: values.name,
+		orgName: 'Hope Shelter',
+		raised: '$1,250',
+		preview: { kind: 'refused', message: 'The preview could not be loaded.' },
+		status,
+		currency: 'USD',
+		archived: false,
+		editor: {
+			settingsBoxes: {
+				name: values.name,
+				status,
+				program_mode: 'none',
+				program_id: '',
+				min_minor: '5',
+				max_minor: '100',
+				suggested_amounts: ['25'],
+				benefit_description: 'two gala tickets',
+				benefit_value_minor: '4'
+			},
+			originsBoxes: { allowed_origins: ['https://example.org'], new_site: '' }
+		},
+		values,
+		snippet: '<script src="https://example.org/embed.js"></script>',
+		readiness,
+		deployer,
+		sites: [{ site: 'https://www.charity.org', forms: ['Gala'] }],
+		ownSite: 'https://donations.example.org',
+		programs: [],
+		retiredProgram: null,
+		programMode: 'none',
+		pinnedProgram: null,
+		liveOffered: liveOffered(status, readiness),
+		giftsBlocked: blocked,
+		saved: null,
+		created: false,
+		archivedJustNow: false,
+		confirmArchive,
+		version: 1_790_000_000_000,
+		...landing
+	} as unknown as Loaded;
+}
+
+function screen({
+	confirmArchive = false,
+	status = 'draft' as 'draft' | 'live',
+	landing = {} as Landing,
+	deployer = true,
+	blocked = false,
+	fragment = '',
+	over = {} as Partial<Loaded>,
+	actionData = undefined as Answered
+} = {}): {
+	root: HTMLElement;
+	posted: string[];
+	bodies: FormData[];
+} {
+	const posted: string[] = [];
+	const bodies: FormData[] = [];
+	// one reading across renders, as the router hands it: a toast is told once per reading.
+	const loaderData = { ...record(confirmArchive, status, landing, deployer, blocked), ...over };
+	const Stub = createRoutesStub([
+		{
+			id: 'record',
+			path: '/admin/forms/:id',
+			loader: () => new Promise<never>(() => {}),
+			Component: () =>
+				createElement(DonationForm as never, {
+					loaderData,
+					actionData,
+					params: { id: FORM_ID },
+					matches: []
+				}),
+			action: async ({ request }) => {
+				const body = await request.formData();
+				bodies.push(body);
+				posted.push(String(body.get(WHICH_FORM)));
+				return redirect(RECORD);
+			}
+		},
+		{
+			path: '/admin/forms',
+			loader: () => new Promise<never>(() => {}),
+			Component: () => null
+		}
+	]);
+	const root = mount(
+		createElement(Stub, {
+			initialEntries: [confirmArchive ? `${RECORD}?confirm=archive` : `${RECORD}${fragment}`],
+			hydrationData: { loaderData: { record: null } }
+		})
+	);
+	return { root, posted, bodies };
+}
+
+/** a card's save: both read `Save`, so each is found in its own form. */
+function saveIn(root: HTMLElement, card: 'settings' | 'origins'): HTMLButtonElement {
+	const form = root.querySelector<HTMLElement>(`#form-edit-${card}`);
+	if (form === null) throw new Error(`the screen drew no ${card} card`);
+	return buttonReading(form, 'Save');
+}
+
+/** the button reading `label`, found the way an operator finds it. */
+function buttonReading(root: HTMLElement, label: string): HTMLButtonElement {
+	const found = [...root.querySelectorAll('button')].find((b) => b.textContent === label);
+	if (found === undefined) throw new Error(`the screen drew no button reading "${label}"`);
+	return found;
+}
+
+/**
+ * types into a box the way a keystroke does, which is what makes the settings pressable: a
+ * card holding nothing to save draws its button closed.
+ */
+function type(root: HTMLElement, name: string, value: string): void {
+	const box = root.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+	if (box === null) throw new Error(`the screen drew no box named "${name}"`);
+	act(() => {
+		Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(box, value);
+		box.dispatchEvent(new Event('input', { bubbles: true }));
+	});
+}
+
+/** the box under `label`, by the id its label names. */
+function boxUnder(root: HTMLElement, label: string): HTMLElement {
+	const id = [...root.querySelectorAll('label')]
+		.find((it) => it.textContent === label)
+		?.getAttribute('for');
+	const box = id ? document.getElementById(id) : null;
+	if (box === null) throw new Error(`the screen drew no box under "${label}"`);
+	return box;
+}
+
+/**
+ * chooses a line of the list under `label`. async, because the machine behind the box settles on a
+ * microtask.
+ */
+async function choose(root: HTMLElement, label: string, value: string): Promise<void> {
+	await act(async () => boxUnder(root, label).click());
+	const line = root.querySelector<HTMLElement>(`[data-part="item"][data-value="${value}"]`);
+	if (line === null) throw new Error(`the list under "${label}" holds no ${value}`);
+	await act(async () => line.click());
+}
+
+/** presses a control, then lets the router carry the press through its action and on. */
+async function press(button: HTMLElement): Promise<void> {
+	await act(async () => button.click());
+	await act(async () => {
+		await new Promise((resolve) => setTimeout(resolve, 0));
+	});
+}
+
+it('holds the pressed save through the redirect’s loading, and a second press posts nothing', async () => {
+	const { root, posted } = screen();
+	type(root, 'name', 'Spring appeal 2026');
+	const save = saveIn(root, 'settings');
+
+	await press(save);
+	expect(posted).toEqual(['form-edit-settings']);
+	// the action has answered and the record is being read again: the press is still this one's.
+	expect(save.getAttribute('aria-disabled')).toBe('true');
+
+	await press(save);
+	expect(posted).toEqual(['form-edit-settings']);
+});
+
+it('holds the sites’ save through that loading too', async () => {
+	const { root, posted } = screen();
+	type(root, 'name', 'Spring appeal 2026');
+	type(root, 'new_site', 'www.example.org');
+	const sites = saveIn(root, 'origins');
+	expect(sites.getAttribute('aria-disabled')).not.toBe('true');
+
+	await press(saveIn(root, 'settings'));
+	expect(sites.getAttribute('aria-disabled')).toBe('true');
+
+	// the body carries the version the settings have just moved past, so it is refused as stale.
+	await press(sites);
+	expect(posted).toEqual(['form-edit-settings']);
+});
+
+it('opens the settings’ save on a change to any of them, and posts them all', async () => {
+	const { root, bodies } = screen();
+	expect(saveIn(root, 'settings').getAttribute('aria-disabled')).toBe('true');
+
+	type(root, 'max_minor', '200');
+	await press(saveIn(root, 'settings'));
+
+	const [body] = bodies;
+	expect(body?.get('max_minor')).toBe('200');
+	expect(body?.get('name')).toBe('Spring appeal');
+	expect(body?.get('status')).toBe('draft');
+	expect(body?.get('program_mode')).toBe('none');
+	expect(body?.get('benefit_description')).toBe('two gala tickets');
+	expect(body?.get('benefit_value_minor')).toBe('4');
+});
+
+it.each([
+	{
+		what: 'status',
+		change: (root: HTMLElement) => choose(root, 'Status', 'live'),
+		field: 'status',
+		posts: 'live'
+	},
+	{
+		what: 'program question',
+		change: (root: HTMLElement) => choose(root, 'Program', 'choice'),
+		field: 'program_mode',
+		posts: 'choice'
+	},
+	{
+		what: 'benefit',
+		change: async (root: HTMLElement) => type(root, 'benefit_description', 'a tote bag'),
+		field: 'benefit_description',
+		posts: 'a tote bag'
+	}
+])(
+	'opens the settings’ save on the $what alone, and posts it',
+	async ({ change, field, posts }) => {
+		const { root, bodies } = screen();
+		expect(saveIn(root, 'settings').getAttribute('aria-disabled')).toBe('true');
+
+		await change(root);
+		expect(saveIn(root, 'settings').getAttribute('aria-disabled')).not.toBe('true');
+		await press(saveIn(root, 'settings'));
+
+		expect(bodies).toHaveLength(1);
+		expect(bodies[0]?.get(field)).toBe(posts);
+	}
+);
+
+it('holds the archive through the redirect’s loading, and a second press posts nothing', async () => {
+	const { root, posted } = screen({ confirmArchive: true });
+	const archive = buttonReading(root, 'Yes, archive this form');
+
+	await press(archive);
+	expect(posted).toEqual(['form-archive']);
+	expect(archive.getAttribute('aria-disabled')).toBe('true');
+
+	// a second archive is refused as already archived, over a form still drawn as editable.
+	await press(archive);
+	expect(posted).toEqual(['form-archive']);
+});
+
+it('hands focus back to the link that asked when the question is cancelled', async () => {
+	const Stub = createRoutesStub([
+		{
+			id: 'record',
+			path: '/admin/forms/:id',
+			loader: ({ request }) => record(new URL(request.url).searchParams.has('confirm')),
+			Component: () =>
+				createElement(DonationForm as never, {
+					loaderData: useLoaderData(),
+					actionData: undefined,
+					params: { id: FORM_ID },
+					matches: []
+				})
+		}
+	]);
+	const root = mount(
+		createElement(Stub, {
+			initialEntries: [`${RECORD}?confirm=archive`],
+			hydrationData: { loaderData: { record: record(true) } }
+		})
+	);
+	const cancel = [...root.querySelectorAll('a')].find((a) => a.textContent === 'Cancel');
+	if (cancel === undefined) throw new Error('the question drew no Cancel link');
+
+	await act(async () => cancel.click());
+	await act(async () => {
+		await new Promise((resolve) => setTimeout(resolve, 0));
+	});
+
+	const ask = [...root.querySelectorAll('a')].find((a) => a.textContent === 'Archive this form');
+	expect(ask).toBeDefined();
+	expect(document.activeElement).toBe(ask);
+});
+
+it.each([
+	['a settings save', { saved: 'settings' }, ['Form updated']],
+	['a sites save', { saved: 'origins' }, ['Form updated']],
+	['a create', { created: true }, ['Form created']],
+	['a plain visit', {}, []]
+])('tells %s in a toast', async (_what, landing, told) => {
+	screen({ landing });
+
+	expect(await toasts()).toEqual(told);
+});
+
+it('keeps the sites’ save closed while nothing in it has changed', async () => {
+	const { root, posted } = screen();
+	const save = saveIn(root, 'origins');
+
+	expect(save.getAttribute('aria-disabled')).toBe('true');
+	await press(save);
+	expect(posted).toEqual([]);
+});
+
+it('names the organization, the figure and the way back, with the tag as the heading', () => {
+	const { root } = screen();
+
+	expect(root.querySelector('h1')?.textContent).toBe('Spring appeal');
+	const back = [...root.querySelectorAll('a')].find((a) => a.textContent === 'Forms');
+	expect(back?.getAttribute('href')).toBe('/admin/forms');
+	expect(root.textContent).toContain('Hope Shelter');
+	expect(root.textContent).toContain('$1,250 raised');
+});
+
+it('shows Active in the status box of a live form', () => {
+	const { root } = screen({ status: 'live' });
+
+	expect(boxUnder(root, 'Status').textContent).toBe('Active');
+	expect(root.querySelector<HTMLSelectElement>('select[name="status"]')?.value).toBe('live');
+});
+
+it('lets a member pick a suggested site and save without posting a typed address', async () => {
+	const { root, bodies } = screen({ deployer: false });
+	expect(root.querySelector('input[name="new_site"]')).toBeNull();
+
+	const input = root.querySelector<HTMLInputElement>('#form-edit-origins input[role="combobox"]');
+	if (!input) throw new Error('the site picker is missing');
+	await act(async () => input.focus());
+	for (const key of ['ArrowDown', 'Enter']) {
+		await act(async () => {
+			input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+		});
+	}
+	await press(saveIn(root, 'origins'));
+	expect(bodies[0]?.getAll('allowed_origins')).toEqual([
+		'https://example.org',
+		'https://www.charity.org'
+	]);
+	expect(bodies[0]?.has('new_site')).toBe(false);
+});
+
+it('lets a member remove the last selected site and save', async () => {
+	const { root, bodies } = screen({ deployer: false });
+	const remove = root.querySelector<HTMLButtonElement>(
+		'#form-edit-origins button[aria-label*="example.org"]'
+	);
+	if (!remove) throw new Error('the site has no remove button');
+	await press(remove);
+	await press(saveIn(root, 'origins'));
+	expect(bodies[0]?.getAll('allowed_origins')).toEqual([]);
+});
+
+it('keeps unsaved sites and the invalid address when Save asks for a correction', async () => {
+	const { root, bodies } = screen();
+	const site = () => root.querySelector<HTMLInputElement>('input[name="new_site"]');
+	const input = site();
+	if (!input) throw new Error('the site picker is missing');
+	await act(async () => input.focus());
+	type(root, 'new_site', 'blog.example.org');
+	await act(async () => {
+		input.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+		);
+	});
+	type(root, 'new_site', 'Main website');
+	await press(saveIn(root, 'origins'));
+
+	expect(bodies).toHaveLength(0);
+	expect(site()?.getAttribute('aria-invalid')).toBe('true');
+	expect(site()?.value).toBe('Main website');
+	expect(document.activeElement).toBe(site());
+	expect(root.querySelector('button[aria-label*="blog.example.org"]')).not.toBeNull();
+
+	type(root, 'new_site', 'www.example.org');
+	await press(saveIn(root, 'origins'));
+	expect(bodies[0]?.getAll('allowed_origins')).toEqual([
+		'https://example.org',
+		'https://blog.example.org'
+	]);
+	expect(bodies[0]?.get('new_site')).toBe('www.example.org');
+});
+
+// the reset onto the record a save stored must not leave the sites holding a change nobody made.
+it.each([
+	{ holds: 'the first site', before: [] },
+	{ holds: 'a second site', before: ['https://example.org'] },
+	{ holds: 'a third site', before: ['https://example.org', 'https://blog.example.org'] }
+])('closes the sites’ save once $holds is typed and saved', async ({ before }) => {
+	type Held = { stored: string[]; landing: Landing };
+	let held: Held = { stored: before, landing: {} };
+	const Stub = createRoutesStub([
+		{
+			id: 'record',
+			path: '/admin/forms/:id',
+			loader: () => held,
+			Component: () => {
+				const { stored, landing } = useLoaderData() as Held;
+				const loaded = record(false, 'draft', landing);
+				return createElement(DonationForm as never, {
+					loaderData: {
+						...loaded,
+						editor: { ...loaded.editor, originsBoxes: { allowed_origins: stored, new_site: '' } }
+					},
+					actionData: undefined,
+					params: { id: FORM_ID },
+					matches: []
+				});
+			},
+			action: async ({ request }) => {
+				const body = await request.formData();
+				held = {
+					stored: [
+						...body.getAll('allowed_origins').map(String),
+						`https://${body.get('new_site')}`
+					],
+					landing: { saved: 'origins' }
+				};
+				return redirect(RECORD);
+			}
+		}
+	]);
+	const root = mount(
+		createElement(Stub, {
+			initialEntries: [RECORD],
+			hydrationData: { loaderData: { record: held } }
+		})
+	);
+
+	type(root, 'new_site', 'www.example.org');
+	await press(saveIn(root, 'origins'));
+
+	expect(held.stored).toEqual([...before, 'https://www.example.org']);
+	expect(saveIn(root, 'origins').getAttribute('aria-disabled')).toBe('true');
+});
+
+const DISABLED = 'This form has been disabled';
+
+/** the preview as the loader hands it over for a form it could draw. */
+const drawn = (config = servedConfig(FORM_ID)) =>
+	({ preview: { kind: 'form', config, reserve: RESERVE_HEIGHTS } }) as unknown as Partial<Loaded>;
+
+it('draws the form as a picture nothing can press, and says so where it takes no gifts', () => {
+	const { root: draft } = screen({ over: drawn() });
+	expect(draft.querySelector('bg-donate-form')?.closest('[inert]')).not.toBeNull();
+	expect(draft.textContent).toContain(DISABLED);
+
+	const { root: live } = screen({ status: 'live', over: drawn() });
+	expect(live.querySelector('bg-donate-form')).not.toBeNull();
+	expect(live.textContent).not.toContain(DISABLED);
+});
+
+it('says why there is no preview where the form could not be drawn', () => {
+	const { root } = screen();
+
+	expect(root.textContent).toContain('The preview could not be loaded.');
+	expect(root.querySelector('bg-donate-form')).toBeNull();
+});
+
+it('leaves the reason to the band over the page where that is why there is no preview', () => {
+	const { root } = screen({ blocked: true });
+
+	expect(root.textContent).toContain('The preview shows once the items above are done.');
+	expect(root.textContent).not.toContain('The preview could not be loaded.');
+});
+
+it('draws the preview again on the settings a save has just stored', async () => {
+	let config = servedConfig(FORM_ID);
+	const Stub = createRoutesStub([
+		{
+			id: 'record',
+			path: '/admin/forms/:id',
+			loader: () => ({ config }),
+			Component: () => {
+				const held = useLoaderData() as { config: typeof config };
+				return createElement(DonationForm as never, {
+					loaderData: { ...record(false), ...drawn(held.config) },
+					actionData: undefined,
+					params: { id: FORM_ID },
+					matches: []
+				});
+			},
+			action: () => {
+				config = { ...config, maxAmountMinor: 20_000 };
+				return redirect(RECORD);
+			}
+		}
+	]);
+	const root = mount(
+		createElement(Stub, {
+			initialEntries: [RECORD],
+			hydrationData: { loaderData: { record: { config } } }
+		})
+	);
+	const before = root.querySelector('bg-donate-form');
+	expect(before).not.toBeNull();
+
+	type(root, 'max_minor', '200');
+	await press(saveIn(root, 'settings'));
+
+	// the element reads its config once, as it is mounted, so the same one would show the old form.
+	const after = root.querySelector('bg-donate-form');
+	expect(after).not.toBeNull();
+	expect(after).not.toBe(before);
+});
+
+it('runs the page-load line on the way to another page, and not for a save on this one', async () => {
+	const line = (root: HTMLElement) => root.querySelector('[role="progressbar"]');
+	const announced = (root: HTMLElement) =>
+		[...root.querySelectorAll('[role="status"]')].some((it) => it.textContent === 'Loading page');
+
+	const { root: saving } = screen();
+	type(saving, 'name', 'Spring appeal 2026');
+	await press(saveIn(saving, 'settings'));
+	expect(line(saving)).toBeNull();
+	expect(announced(saving)).toBe(false);
+
+	const { root: leaving } = screen();
+	const back = [...leaving.querySelectorAll('a')].find((a) => a.textContent === 'Forms');
+	if (back === undefined) throw new Error('the screen drew no way back');
+	await press(back);
+	expect(line(leaving)).not.toBeNull();
+	expect(announced(leaving)).toBe(true);
+});
+
+/** what the action hands back for a press on `form` it refused. */
+const refused = (
+	form: string,
+	error: Record<string, string[]>,
+	initialValue: Record<string, unknown> = {}
+) => ({ form: { id: form, result: { status: 'error', error, initialValue } } }) as Answered;
+
+it('says a refused program under its own box, with the choices that were posted', () => {
+	const { root } = screen({
+		actionData: refused(
+			'form-edit-settings',
+			{ program_id: ['Choose an active program.'] },
+			{ name: 'Gala 2026', status: 'live', program_mode: 'pinned', program_id: '' }
+		)
+	});
+	const box = boxUnder(root, 'Which program');
+
+	expect(box.getAttribute('aria-invalid')).toBe('true');
+	expect(box.closest('[hidden]')).toBeNull();
+	const described = box.getAttribute('aria-describedby')?.split(' ') ?? [];
+	expect(described.map((id) => document.getElementById(id)?.textContent)).toContain(
+		'Choose an active program.'
+	);
+	expect(root.querySelector<HTMLInputElement>('input[name="name"]')?.value).toBe('Gala 2026');
+	expect(root.textContent).not.toContain('Not saved');
+});
+
+it('says a save refused as a whole over the cards', () => {
+	const { root } = screen({
+		actionData: refused('form-edit-settings', { '': ['This form has changed. Reload the page.'] })
+	});
+
+	expect(root.textContent).toContain('Not saved');
+	expect(root.textContent).toContain('This form has changed. Reload the page.');
+});
+
+it('says a refused archive in the question while it is asked, and on the page once it is not', () => {
+	const actionData = refused('form-archive', { '': ['This form is already archived.'] });
+	const said = (root: HTMLElement) =>
+		[...root.querySelectorAll('*')].filter(
+			(it) => it.children.length === 0 && it.textContent === 'This form is already archived.'
+		);
+
+	const [asked, ...more] = said(screen({ confirmArchive: true, actionData }).root);
+	expect(more).toEqual([]);
+	expect(asked?.closest('dialog')).not.toBeNull();
+
+	const [standing, ...others] = said(screen({ actionData }).root);
+	expect(others).toEqual([]);
+	expect(standing).toBeDefined();
+	expect(standing?.closest('dialog')).toBeNull();
+});
+
+it('says archiving stops the form on every site it was pasted on', () => {
+	const { root } = screen({ confirmArchive: true });
+
+	expect(root.querySelector('dialog')?.textContent).toContain(
+		'stops it taking gifts on every site its snippet is on'
+	);
+});
+
+it('draws an archived form as a record, with why it cannot change and nothing to press', () => {
+	const { root } = screen({
+		over: {
+			status: 'archived',
+			archived: true,
+			editor: null,
+			snippet: null,
+			preview: null
+		}
+	});
+
+	expect(root.querySelector('h1')?.parentElement?.textContent).toContain('Archived');
+	expect(root.textContent).toContain('can’t be changed or brought back');
+	const values = [...root.querySelectorAll('dd')].map((it) => it.textContent);
+	expect(values).toEqual([
+		FORM_ID,
+		'No program',
+		'$5.00',
+		'$100.00',
+		'$25.00',
+		'two gala tickets',
+		'$4.00',
+		'Home page, default, https://donations.example.orgexample.org'
+	]);
+	expect(root.querySelector('form, button, bg-donate-form')).toBeNull();
+	expect(root.textContent).not.toContain('Copy snippet');
+	expect(root.textContent).not.toContain('Archive this form');
+});
+
+/** the hint under the status box, read through the box's own description. */
+function statusHint(root: HTMLElement): string | null | undefined {
+	const box = boxUnder(root, 'Status');
+	const hint = document.getElementById(`${box.id}-hint`);
+	if (hint !== null) expect(box.getAttribute('aria-describedby')?.split(' ')).toContain(hint.id);
+	return hint?.textContent;
+}
+
+it('says why an inactive form cannot take gifts, and why Active is missing', () => {
+	const { root } = screen({ blocked: true });
+
+	const band = root.querySelector('[role="alert"]');
+	expect(band?.textContent).toContain('This form can’t take gifts yet');
+	expect(band?.querySelector('a')?.getAttribute('href')).toBe('/admin/settings/organisation');
+	expect(statusHint(root)).toBe('Active is unavailable until the items above are done.');
+	expect(root.querySelector('[data-part="item"][data-value="live"]')).toBeNull();
+});
+
+it('opens an active form under a blocker as Active, with nothing to save', () => {
+	const { root } = screen({ blocked: true, status: 'live' });
+
+	expect(boxUnder(root, 'Status').textContent).toBe('Active');
+	expect(root.querySelector<HTMLSelectElement>('select[name="status"]')?.value).toBe('live');
+	expect(statusHint(root)).toBeUndefined();
+	expect(saveIn(root, 'settings').getAttribute('aria-disabled')).toBe('true');
+});
+
+it('draws no readiness band and no status hint where nothing blocks', () => {
+	const { root } = screen();
+
+	expect(root.textContent).not.toContain('This form can’t take gifts yet');
+	expect(statusHint(root)).toBeUndefined();
+});
+
+/** lets the arrival's focus happen: the screen moves it one frame after it draws. */
+async function arrive(): Promise<void> {
+	await act(async () => {
+		await new Promise((resolve) => requestAnimationFrame(resolve));
+	});
+}
+
+const SITES = '#form-edit-origins';
+
+/** a form on its default site alone, where no other form lists a site either. */
+const noSites = (): Partial<Loaded> => {
+	const { editor } = record(false);
+	return {
+		sites: [],
+		editor: editor && { ...editor, originsBoxes: { allowed_origins: [], new_site: '' } }
+	};
+};
+
+it('puts focus on the site field when the address points at the sites', async () => {
+	const { root } = screen({ fragment: SITES });
+	await arrive();
+	const field = root.querySelector(`${SITES} input[role="combobox"]`);
+	expect(field).not.toBeNull();
+	expect(document.activeElement).toBe(field);
+
+	// the picker works from the keyboard on arrival, with no second press to wake it.
+	await act(async () => {
+		field?.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })
+		);
+	});
+	expect(field?.getAttribute('aria-expanded')).toBe('true');
+});
+
+it('puts focus on the plain site field where no form has a site to suggest', async () => {
+	const { root } = screen({ fragment: SITES, over: noSites() });
+	await arrive();
+	const field = root.querySelector(`${SITES} input[name="new_site"]`);
+	expect(field).not.toBeNull();
+	expect(document.activeElement).toBe(field);
+});
+
+it('puts focus on the sites’ heading where a member has nothing to pick', async () => {
+	const { root } = screen({ deployer: false, fragment: SITES, over: noSites() });
+	await arrive();
+	expect(document.activeElement).toBe(root.querySelector(`${SITES} h3`));
+	expect(document.activeElement?.textContent).toBe('Sites');
+});
+
+it('leaves focus alone when the address points at nothing', async () => {
+	screen();
+	await arrive();
+	expect(document.activeElement).toBe(document.body);
+});

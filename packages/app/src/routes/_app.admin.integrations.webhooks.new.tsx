@@ -34,9 +34,7 @@ const SCREEN = '/admin/integrations/webhooks/new';
 
 const ADD_FORM = defineForm({ id: 'webhook-destination-add', schema: DESTINATION_INPUT });
 
-const NOT_HERE =
-	`No page at ${SCREEN} for a member’s session. Webhook destinations are added from the ` +
-	'deployer’s session: sign in with `ADMIN_PASSWORD` at /login.';
+const NOT_HERE = 'Only whoever set up this site can open Webhooks.';
 
 export const handle = {
 	crumbs: ({ pathname }) => [

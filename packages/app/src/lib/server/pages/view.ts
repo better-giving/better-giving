@@ -436,8 +436,8 @@ export async function loadProgramFrame(
 	};
 }
 
-/** the owned row's served config, read as ../../../routes/api.v1.forms.$id.config.ts reads it. */
-function readServedConfig(
+/** a stored form's served config, read as ../../../routes/api.v1.forms.$id.config.ts reads it. */
+export function readServedConfig(
 	db: Db,
 	env: unknown,
 	formId: string,
@@ -475,7 +475,7 @@ function openingOf({ openOnMonthly, dedicationOn }: Page['switches']): {
  * preview draws the box that Publish would put in front of donors. a retired row stays retired. the
  * fund and the sites stay the row's, since the box draws neither.
  */
-function asPublished(form: FormRecord, settings: Page['settings']): FormRecord {
+export function asPublished(form: FormRecord, settings: Page['settings']): FormRecord {
 	const status = form.status === 'draft' ? 'live' : form.status;
 	if (settings === undefined) return { ...form, status };
 	const { minMinor, maxMinor, currency, programMode, programId, suggestedAmounts } = settings;

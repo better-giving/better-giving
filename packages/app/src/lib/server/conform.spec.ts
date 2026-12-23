@@ -428,7 +428,7 @@ describe('a rejection', () => {
 // ---------------------------------------------------------------------------
 
 /** the three ids a screen states, as an action lists them. */
-const SCREEN = ['form-edit-name', 'form-edit-giving', 'form-archive'] as const;
+const SCREEN = ['form-edit-settings', 'form-edit-origins', 'form-archive'] as const;
 
 /** a body naming one of a screen's forms, as `whichForm` writes the box. */
 function from(id: string): FormData {
@@ -450,7 +450,7 @@ async function refusal(body: FormData): Promise<{ status: number; sentence: stri
 
 describe('the form a body was submitted from', () => {
 	it('is the one the body names', () => {
-		expect(submittedForm(from('form-edit-giving'), SCREEN)).toBe('form-edit-giving');
+		expect(submittedForm(from('form-edit-origins'), SCREEN)).toBe('form-edit-origins');
 	});
 
 	it('is refused where the body names none, rather than falling to the first arm', async () => {
@@ -462,7 +462,7 @@ describe('the form a body was submitted from', () => {
 	it('is refused where the body names a form this screen does not carry', async () => {
 		// a stale tab posting a group that has since been moved to another screen. the sentence names
 		// the box, because a 4xx body in this app is read by an agent (CLAUDE.md).
-		const { status, sentence } = await refusal(from('form-edit-origins'));
+		const { status, sentence } = await refusal(from('form-edit-giving'));
 
 		expect(status).toBe(400);
 		expect(sentence).toContain(WHICH_FORM);

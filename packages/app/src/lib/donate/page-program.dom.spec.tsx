@@ -22,7 +22,9 @@ import { PageWithCard, type PageWithCardProps } from './page-with-card';
 
 const element = vi.hoisted(() => ({
 	createFormRuntime: vi.fn(
-		(_origin: string, _doc: Document, loadConfig: () => Promise<unknown>) => ({ loadConfig })
+		(_origin: string, _doc: Document, loadConfig: (id: string) => Promise<unknown>) => ({
+			loadConfig
+		})
 	),
 	defineDonateForm: vi.fn()
 }));
@@ -178,7 +180,9 @@ describe('the Donation page’s gift form', () => {
 			await vi.waitFor(() => expect(element.defineDonateForm).toHaveBeenCalledOnce());
 		});
 		expect(element.createFormRuntime.mock.calls[0]?.[0]).toBe(window.location.origin);
-		await expect(element.createFormRuntime.mock.calls[0]?.[2]?.()).resolves.toBe(CONFIG);
+		await expect(element.createFormRuntime.mock.calls[0]?.[2]?.(CONFIG.formId)).resolves.toBe(
+			CONFIG
+		);
 	});
 });
 
