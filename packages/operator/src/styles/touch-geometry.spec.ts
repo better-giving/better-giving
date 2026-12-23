@@ -13,11 +13,12 @@ import { ruleOf, rulesIn, sheet } from './sheet-rule.testing';
 // with no floor under it — reads as a row and is a control's target, and nothing on the screen
 // says so. the rows below are the ones the sheet draws without a floor of their own to inherit.
 //
-// **a control drawn under the floor is aimed at at it, or at the target a block below names for it,
-// and its target lies over nothing else.** the pool lays nothing out, so where a target reaches is
-// the arithmetic of the tokens its rule and its neighbours' rules spend. the members are read off
-// the shared rule's own list, and each is named here with its holder and the neighbours it stands
-// off, so a member joining the list without both fails.
+// **a control drawn under the floor is aimed at at it, and its target lies over nothing else. one
+// the shared square does not fit is held to its own target in a block of its own.** the pool lays
+// nothing out, so where a target reaches is the arithmetic of the tokens its rule and its
+// neighbours' rules spend. the members are read off the shared rule's own list, and each is named
+// here with its holder and the neighbours it stands off, so a member joining the list without both
+// fails.
 
 const css = sheet('adm.css');
 const tokens = sheet('tokens.css');
