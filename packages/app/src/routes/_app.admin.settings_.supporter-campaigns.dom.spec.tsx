@@ -1,6 +1,6 @@
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub, useActionData } from 'react-router';
+import { createRoutesStub, useActionData, useLoaderData } from 'react-router';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { toasts, withToasts } from '$lib/admin/toasts.testing';
 import SupporterCampaigns from './_app.admin.settings_.supporter-campaigns';
@@ -14,19 +14,25 @@ const SCREEN = '/admin/settings/supporter-campaigns';
 
 type Drawn = Parameters<typeof SupporterCampaigns>[0]['loaderData'];
 
+/** the tab drawn over a stored setting, which a post replaces unless `answer` refuses it. */
 function screen(over: Partial<Drawn> = {}, answer: unknown = null) {
 	const posted: FormData[] = [];
 	const drawn: Drawn = { enabled: true, saved: null, ...over };
+	let stored = drawn;
 	const Stub = createRoutesStub([
 		{
+			id: 'supporter-campaigns',
 			path: SCREEN,
+			loader: () => stored,
 			action: async ({ request }) => {
-				posted.push(await request.formData());
+				const body = await request.formData();
+				posted.push(body);
+				if (answer === null) stored = { ...stored, enabled: body.get('enabled') === 'on' };
 				return answer;
 			},
 			Component: () =>
 				createElement(SupporterCampaigns as never, {
-					loaderData: drawn,
+					loaderData: useLoaderData(),
 					actionData: useActionData(),
 					params: {},
 					matches: []
@@ -36,7 +42,16 @@ function screen(over: Partial<Drawn> = {}, answer: unknown = null) {
 	const root = document.createElement('div');
 	document.body.appendChild(root);
 	const mounted = createRoot(root);
-	act(() => mounted.render(withToasts(createElement(Stub, { initialEntries: [SCREEN] }))));
+	act(() =>
+		mounted.render(
+			withToasts(
+				createElement(Stub, {
+					initialEntries: [SCREEN],
+					hydrationData: { loaderData: { 'supporter-campaigns': drawn } }
+				})
+			)
+		)
+	);
 	onTestFinished(() => {
 		act(() => mounted.unmount());
 		root.remove();
@@ -96,6 +111,28 @@ describe('the Supporter campaigns tab of Settings', () => {
 		await press(button(root, 'Submit changes'));
 
 		expect(posted.map((body) => body.get('enabled'))).toEqual([sent]);
+	});
+
+	it('closes both presses while a save runs, and Reset changes puts nothing back', async () => {
+		const { root, box } = screen({}, new Promise(() => {}));
+
+		await press(box);
+		await press(button(root, 'Submit changes'));
+		expect(shut(root)).toEqual([true, true]);
+		expect(button(root, 'Submit changes').getAttribute('aria-busy')).toBe('true');
+
+		await press(button(root, 'Reset changes'));
+		expect(box.checked).toBe(false);
+	});
+
+	it('holds what was stored once a save has landed, with both presses closed', async () => {
+		const { root, box } = screen();
+
+		await press(box);
+		await press(button(root, 'Submit changes'));
+
+		expect(box.checked).toBe(false);
+		expect(shut(root)).toEqual([true, true]);
 	});
 
 	it('says a refused save on the card and keeps the box as left', async () => {

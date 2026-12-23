@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WRITE_FAILED } from '$lib/admin/settings/settings-card';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 import { createDb, type Db } from '$lib/server/db/client';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
@@ -135,7 +136,7 @@ describe('saving whether supporters may start campaigns', () => {
 		}
 
 		expect(refused.status).toBe(500);
-		expect(await refusal(refused)).toHaveLength(1);
+		expect(await refusal(refused)).toEqual([WRITE_FAILED]);
 		expect(logged).toHaveBeenCalled();
 		logged.mockRestore();
 		expect(await storedSetting()).toEqual(before);

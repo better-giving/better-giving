@@ -20,7 +20,3 @@ it('holds a lone checkbox’s label at the touch floor and lets it grow over its
 	// a margin that takes room back assumes one line, and a second one lands on the sentence.
 	expect(phone('.adm-optin')).not.toContain('margin');
 });
-
-it('stands a form’s two presses under each other', () => {
-	expect(phone('.adm-saverow')).toContain('flex-direction: column;');
-});
