@@ -25,14 +25,14 @@ import { formRefusal, useScreenAnswer } from './section-card';
 // Videos, on the Donation page's edit screen between General and Donation settings: the YouTube
 // videos the page shows, in order. unlike the section cards (./section-card.tsx) it has no Save:
 // Add video, Move up, Move down and Remove each post to the screen's one action at once
-// ($lib/server/pages/videos.ts) and write the draft, which donors see at Publish changes.
+// ($lib/server/pages/videos.ts) and write the page, which donors see at once.
 //
 // Add video is a conform form, so a link that is no YouTube video is refused before it is sent;
 // the server's refusals come back under the same box. while it is out the box is read-only and the
 // press busy; a refused link stays in the box, and one that landed empties it.
 //
 // a move or a remove is a press the card submits itself. every press is held while any write from
-// the screen is in flight, since each one acts on the draft as the last one left it. focus is put
+// the screen is in flight, since each one acts on the list as the last one left it. focus is put
 // back once the answer has landed and the list redrawn: on the move press just used, or the row's
 // other move press where that one has just reached an end; after a remove, on the next row's
 // Remove, or the link box where no row follows. what landed is said in the status line under the

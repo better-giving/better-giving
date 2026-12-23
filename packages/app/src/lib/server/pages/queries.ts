@@ -1,40 +1,26 @@
-import {
-	and,
-	eq,
-	exists,
-	gt,
-	inArray,
-	isNotNull,
-	isNull,
-	notExists,
-	or,
-	type SQL,
-	sql
-} from 'drizzle-orm';
+import { and, eq, exists, isNotNull, isNull, lte, notExists, type SQL, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
-import type { Page as PageDocument } from '../../page/catalog';
-import { pastPublishedEnd, stateAt } from '../../page/ended';
+import { MAX_FORM_NAME } from '../../forms/input-schema';
+import { hasEnded } from '../../page/ended';
 import { PAGE_KEYS } from '../../page/keys';
 import type { Db } from '../db/client';
 import { sqliteResultCode } from '../db/rejection';
 import { form, type Page, page, photoLink, supporterPage } from '../db/schema';
-import { freeLetGoStatements } from '../images/free';
-import { MAX_FORM_NAME } from '../../forms/input-schema';
 import type { ParsedFormGiving, ParsedFormProgram } from '../forms/form-input';
+import { encodeSuggestedAmounts } from '../forms/form-json';
 import { readForm, type StoredForm } from '../forms/queries';
+import { freeLetGoStatements } from '../images/free';
 import { readActivePrograms } from '../programs/queries';
-import { documentsOf, placedPhotos, readableDraft } from './document';
+import { placedPhotos } from './document';
 
 // one page read by its id, the one module that deletes a `page`, gated by ./sole-deleter.spec.ts,
-// where a campaign ends and where a live one is unpublished, the editor's two writes that are not page content — a campaign's
-// name and its address — and its donation settings and the Settings sheet's keys, which are, each
-// against the version the editor was drawn at; and the address a campaign's name asked for and did
-// not get.
+// the settings row a page owns and what a save of its donation settings writes there, and a
+// campaign's address: what moving to one takes, and which are held.
 //
 // a page is deleted only while it is a campaign nobody has ever been shown. once a page has been
-// live a gift may point at its owned settings row, and ending it is the campaign's own state rather
-// than a delete; the donation page is always live (`page_donation_page_live_check`), so it never
-// qualifies for either. `page` in ../db/schema.ts argues the rest from the table's side.
+// published a gift may point at its owned settings row; the donation page is always published
+// (`page_donation_page_published_check`), so it never qualifies. `page` in ../db/schema.ts argues
+// the rest from the table's side.
 
 /** the page with this id, of either type; null where there is none. */
 export async function readPage(db: Db, pageId: string): Promise<Page | null> {
@@ -45,7 +31,7 @@ export async function readPage(db: Db, pageId: string): Promise<Page | null> {
 /**
  * deletes a never-published campaign and the donation-settings row it owns, in one
  * `batch()`, while the page is still the version it was drawn at. false when the page is missing,
- * is the donation page, has ever been live, or has been written since `version`.
+ * is the donation page, has ever been published, or has been written since `version`.
  *
  * the read only finds which settings row the page owns and which photos it places; every statement
  * carries its own guard, so a campaign published between the read and the batch loses nothing. the
@@ -63,7 +49,7 @@ export async function deleteNeverPublishedCampaign(
 	const deletable = and(
 		eq(page.id, pageId),
 		eq(page.type, 'campaign'),
-		eq(page.state, 'never_published'),
+		isNull(page.firstPublishedAt),
 		eq(page.updatedAt, version)
 	);
 	// the page's photo links first, under the page's own guard: their foreign key is `NO ACTION`.
@@ -85,148 +71,45 @@ export async function deleteNeverPublishedCampaign(
 					notExists(db.select({ id: page.id }).from(page).where(eq(page.formId, found.formId)))
 				)
 			),
-		...freeLetGoStatements(db, placedPhotos(found, documentsOf(found)), [])
+		...freeLetGoStatements(db, placedPhotos(found), [])
 	]);
 	return deleted.length === 1;
 }
 
-/**
- * ends a live or unpublished campaign: the page to `ended` and the settings row it owns out of
- * service, in one `batch()`, and an unpublished one's address given up, while the page is still the version it was drawn at. false when the
- * page is missing, is the donation page, is neither live nor unpublished, or has been written since
- * `version`.
- *
- * the owned row goes to `draft`, which the served config and the gift endpoint refuse as they refuse
- * any unpublished form, so the address takes no new gift while a commitment already made on the row
- * keeps collecting (`readForm` in ../donations/collect.ts reads no status). the row's update runs
- * first and names the page by the same guard, so a campaign not live at that version leaves its row
- * alone.
- */
-export async function endCampaign(db: Db, pageId: string, version: Date): Promise<boolean> {
-	const [, ended] = await db.batch(ending(db, pageId, version));
-	return ended.length === 1;
-}
-
-/**
- * `endCampaign`'s two statements, in its order, for a batch that ends a campaign among others, each
- * under `also` besides its own guard.
- */
-function ending(db: Db, pageId: string, version: Date, also?: SQL) {
-	const endable = and(
-		eq(page.id, pageId),
-		eq(page.type, 'campaign'),
-		inArray(page.state, ['live', 'unpublished']),
-		eq(page.updatedAt, version),
-		also
-	);
-	return [
-		db
-			.update(form)
-			.set({ status: 'draft' })
-			.where(
-				and(
-					eq(form.status, 'live'),
-					inArray(form.id, db.select({ id: page.formId }).from(page).where(endable))
-				)
-			),
-		// an unpublished campaign answered nothing at its address, and ended it would answer with the
-		// ended screen: it gives the address up instead.
-		db
-			.update(page)
-			.set({
-				state: 'ended',
-				slug: sql`case when ${page.state} = 'unpublished' then null else ${page.slug} end`
-			})
-			.where(endable)
-			.returning({ id: page.id })
-	] as const;
-}
-
-/** what an Unpublish did; `not_live` is a campaign not public at `now`, ended by its date included. */
-export type UnpublishWrite = 'unpublished' | 'not_live' | 'stale' | 'gone';
-
-/**
- * takes a public campaign down without ending it: the page to `unpublished` and the settings row it
- * owns to `draft`, as `ending` does, in one `batch()`, while the page is still the version it was
- * drawn at and still short of its published end as of `now`. the published page and the address
- * stay, nothing answers there (`readServedCampaign` in ./campaign.ts), and Publish makes it live
- * again. the read only picks the answer; every statement carries the guard.
- */
-export async function unpublishCampaign(
-	db: Db,
-	pageId: string,
-	version: Date,
-	now: number
-): Promise<UnpublishWrite> {
-	const [row] = await db
-		.select()
-		.from(page)
-		.where(and(eq(page.id, pageId), eq(page.type, 'campaign')));
-	if (!row) return 'gone';
-	if (row.updatedAt.getTime() !== version.getTime()) return 'stale';
-	if (stateAt(row, now) !== 'live') return 'not_live';
-	const endsAt = sql`json_extract(${page.published}, ${`$.${PAGE_KEYS.endsAt}`})`;
-	const unpublishable = and(
-		eq(page.id, pageId),
-		eq(page.type, 'campaign'),
-		eq(page.state, 'live'),
-		eq(page.updatedAt, version),
-		or(isNull(endsAt), gt(endsAt, now))
-	);
-	const [, unpublished] = await db.batch([
-		db
-			.update(form)
-			.set({ status: 'draft' })
-			.where(
-				and(
-					eq(form.status, 'live'),
-					inArray(form.id, db.select({ id: page.formId }).from(page).where(unpublishable))
-				)
-			),
-		db.update(page).set({ state: 'unpublished' }).where(unpublishable).returning({ id: page.id })
-	]);
-	return unpublished.length === 1 ? 'unpublished' : 'stale';
-}
-
-/** what a move of a campaign's address did, or the question it waits on. */
-export type SlugWrite =
-	| { readonly kind: 'written' }
-	| { readonly kind: 'gone' }
-	| { readonly kind: 'stale' }
+/** what moving a campaign's address takes, or the question it waits on. */
+export type SlugMove =
+	| { readonly kind: 'unchanged' }
 	/** another campaign holds the address and keeps it. */
 	| { readonly kind: 'taken'; readonly by: string }
 	/** the campaign has been published, and its address, which donors may hold, would stop working. */
 	| { readonly kind: 'ask'; readonly ask: 'move'; readonly from: string }
 	/** an ended campaign holds the address, and would be left with none. */
-	| { readonly kind: 'ask'; readonly ask: 'takeover'; readonly holder: string };
+	| { readonly kind: 'ask'; readonly ask: 'takeover'; readonly holder: string }
+	/** the release of the address from an ended holder, to run ahead of the write that sets it. */
+	| { readonly kind: 'move'; readonly before: (drawn: SQL) => BatchItem<'sqlite'>[] };
 
 /** the questions a move has been answered yes to. */
 export type SlugConfirmed = { readonly move: boolean; readonly takeover: boolean };
 
 /**
- * what moving the campaign `row` to `slug` takes: nothing, where it holds it already; a refusal or a
- * question, where `updateCampaignSlug` names one; or the statements that release the address from
- * an ended holder — ending it first where it is live past its published end — each to run ahead of
- * the write that sets the slug, in its `batch()`, under `drawn`, the guard over the moving page.
+ * what moving the campaign `row` to `slug` takes: nothing, where it holds it already; a refusal or
+ * a question; or the statement that releases the address from a holder whose end has come,
+ * published or not, to run in the move's `batch()` under `drawn`, the guard over the moving page.
  * the release runs before the move, for `page_slug_idx`.
  */
 export async function planSlugMove(
 	db: Db,
-	row: Pick<Page, 'id' | 'slug' | 'state'>,
+	row: Pick<Page, 'slug' | 'firstPublishedAt'>,
 	slug: string,
 	confirmed: SlugConfirmed,
 	now: number
-): Promise<
-	| { readonly kind: 'unchanged' }
-	| Extract<SlugWrite, { kind: 'taken' | 'ask' }>
-	| { readonly kind: 'move'; readonly before: (drawn: SQL) => BatchItem<'sqlite'>[] }
-> {
+): Promise<SlugMove> {
 	if (row.slug === slug) return { kind: 'unchanged' };
 
 	if (await fundraiserHolds(db, slug)) return { kind: 'taken', by: FUNDRAISER_HOLDER };
-	const holder = await slugHolder(db, slug, now);
-	if (holder !== null && holder.state !== 'ended') return { kind: 'taken', by: holder.name };
-	if (row.state !== 'never_published' && row.slug !== null && !confirmed.move) {
+	const holder = await slugHolder(db, slug);
+	if (holder !== null && !hasEnded(holder, now)) return { kind: 'taken', by: holder.name };
+	if (row.firstPublishedAt !== null && row.slug !== null && !confirmed.move) {
 		return { kind: 'ask', ask: 'move', from: row.slug };
 	}
 	if (holder !== null && !confirmed.takeover) {
@@ -236,74 +119,53 @@ export async function planSlugMove(
 		kind: 'move',
 		before: (drawn) => {
 			if (holder === null) return [];
-			// guarded on the moving page still being the version it was drawn at, so a stale save
-			// leaves the ended campaign its address, and one past its end date its state.
-			const stillDrawn = exists(db.select({ id: page.id }).from(page).where(drawn));
-			const release = db
-				.update(page)
-				.set({ slug: null })
-				.where(
-					and(eq(page.id, holder.id), eq(page.state, 'ended'), eq(page.slug, slug), stillDrawn)
-				);
-			if (holder.stored === 'ended') return [release];
-			const [endRow, endPage] = ending(db, holder.id, holder.version, stillDrawn);
-			return [endRow, endPage, release];
+			// guarded on the holder still being past its end, and on the moving page still being the
+			// version it was drawn at, so a stale save leaves the ended campaign its address.
+			const endsAt = sql`json_extract(${page.content}, ${`$.${PAGE_KEYS.endsAt}`})`;
+			return [
+				db
+					.update(page)
+					.set({ slug: null })
+					.where(
+						and(
+							eq(page.id, holder.id),
+							eq(page.slug, slug),
+							lte(endsAt, now),
+							exists(db.select({ id: page.id }).from(page).where(drawn))
+						)
+					)
+			];
 		}
 	};
 }
 
 /**
  * who took `slug` while a batch moving a campaign to it ran: a campaign or a supporter's fundraiser
- * took the address, or an ended holder was published again, between the read and the write, and the
+ * took the address, or an ended holder's end was moved, between the read and the write, and the
  * database refused the batch whole (`addressTaken`). any other failure is thrown on.
  */
-export async function slugRace(db: Db, slug: string, now: number, error: unknown): Promise<string> {
+export async function slugRace(db: Db, slug: string, error: unknown): Promise<string> {
 	if (!addressTaken(error)) throw error;
 	if (await fundraiserHolds(db, slug)) return FUNDRAISER_HOLDER;
-	const taker = await slugHolder(db, slug, now);
+	const taker = await slugHolder(db, slug);
 	if (taker === null) throw error;
 	return taker.name;
 }
 
-/**
- * the campaign holding `slug`, or null where none does: its `state` as of `now` (`isEnded`), and
- * the state and version stored.
- */
+/** the campaign holding `slug`, or null where none does. */
 async function slugHolder(
 	db: Db,
-	slug: string,
-	now: number
-): Promise<{
-	id: string;
-	name: string;
-	state: Page['state'];
-	stored: Page['state'];
-	version: Date;
-} | null> {
+	slug: string
+): Promise<{ id: string; name: string; content: string } | null> {
 	const [held] = await db
-		.select({
-			id: page.id,
-			name: page.name,
-			state: page.state,
-			published: page.published,
-			updatedAt: page.updatedAt
-		})
+		.select({ id: page.id, name: page.name, content: page.content })
 		.from(page)
 		.where(eq(page.slug, slug));
 	if (!held) return null;
 	// unreachable: `page_slug_check` gives no donation page a slug and `page_name_check` no
 	// campaign a null name.
 	if (held.name === null) throw new Error(`page ${held.id} holds "${slug}" and has no name`);
-	return {
-		id: held.id,
-		name: held.name,
-		// an unpublished holder past its published end is done with the address as an ended one is:
-		// it is taken over the same way, which ends it.
-		state:
-			held.state === 'unpublished' && pastPublishedEnd(held, now) ? 'ended' : stateAt(held, now),
-		stored: held.state,
-		version: held.updatedAt
-	};
+	return { ...held, name: held.name };
 }
 
 /** a free address is found this many times before a write taking one gives up on the race. */
@@ -350,39 +212,9 @@ export async function heldAddresses(db: Db): Promise<ReadonlySet<string | null>>
 	return new Set([...campaigns, ...fundraisers].map((row) => row.slug));
 }
 
-/** the name `document` holds where `row` is a campaign named otherwise; null where there is none. */
-export function nameToCarry(
-	row: Pick<Page, 'type' | 'name'>,
-	document: PageDocument
-): string | null {
-	const { name } = document;
-	return row.type === 'campaign' && name !== undefined && name !== row.name ? name : null;
-}
-
 /** a campaign's name as its settings row holds it, as long as a form's name may be. */
 export function ownedName(name: string): string {
 	return name.slice(0, MAX_FORM_NAME);
-}
-
-/** the owned settings row `formId` named `name`, under `when` over the page row. */
-export function renamingOwned(db: Db, formId: string, name: string, when: SQL | undefined) {
-	return db
-		.update(form)
-		.set({ name: ownedName(name) })
-		.where(and(eq(form.id, formId), exists(db.select({ id: page.id }).from(page).where(when))));
-}
-
-/** a page's draft donation settings, as its draft holds them. */
-export type DraftSettings = NonNullable<PageDocument['settings']>;
-
-/**
- * the donation settings a page's draft stands for: its own where it holds them, else the owned
- * settings row's, which is what the draft publishes unchanged.
- */
-export async function draftSettingsOf(db: Db, row: Page): Promise<DraftSettings> {
-	const { settings } = readableDraft(row);
-	if (settings !== undefined) return settings;
-	return settingsOfRow(await readOwnedRow(db, row));
 }
 
 /** the settings row a page owns; `page_form_id_idx` and its foreign key hold that there is one. */
@@ -392,23 +224,17 @@ export async function readOwnedRow(db: Db, row: Page): Promise<StoredForm> {
 	return owned;
 }
 
-/** a settings row as a page document's `settings` holds it. */
-export function settingsOfRow(owned: StoredForm): DraftSettings {
-	const { revenueAccountId, minMinor, maxMinor, currency, programMode, programId } = owned;
-	const { suggestedAmounts, allowedOrigins, benefitDescription, benefitValueMinor } = owned;
-	return {
-		revenueAccountId,
-		minMinor,
-		maxMinor,
-		currency,
-		programMode,
-		programId,
-		suggestedAmounts,
-		allowedOrigins,
-		benefitDescription,
-		benefitValueMinor
-	};
-}
+/** the columns of an owned settings row a page's donation settings set. */
+export type OwnedSettings = Pick<
+	typeof form.$inferInsert,
+	| 'programMode'
+	| 'programId'
+	| 'minMinor'
+	| 'maxMinor'
+	| 'suggestedAmounts'
+	| 'benefitDescription'
+	| 'benefitValueMinor'
+>;
 
 /** the page a donation-settings save writes: a campaign by its id, or the one Donation page. */
 export type SettingsTarget =
@@ -429,37 +255,27 @@ export async function readTarget(db: Db, target: SettingsTarget): Promise<Page |
 }
 
 /**
- * the draft donation settings of `row` with the program, the bounds, the benefit and the suggested
- * amounts moved to these, the fund, currency and sites as the draft holds them. a cause newly pinned
- * must be one still offered; a pin the draft already holds is kept as it is, as the form screen keeps
- * a form's.
+ * the program, the bounds, the benefit and the suggested amounts as `owned` is to hold them, each
+ * already read by a form's own rules (../forms/form-input.ts). a program newly pinned must be one
+ * still offered; a pin the row already holds is kept as it is, as the form screen keeps a form's.
  */
-export async function draftSettingsAfter(
+export async function ownedSettingsAfter(
 	db: Db,
-	row: Page,
-	input: {
-		readonly program: ParsedFormProgram;
-		readonly giving: Omit<ParsedFormGiving, 'suggestedAmounts'>;
-		readonly suggestedAmounts: readonly number[];
-	}
-): Promise<DraftSettings | 'unknown_program'> {
-	const held = await draftSettingsOf(db, row);
+	owned: Pick<StoredForm, 'programId'>,
+	input: { readonly program: ParsedFormProgram; readonly giving: ParsedFormGiving }
+): Promise<OwnedSettings | 'unknown_program'> {
 	const { programMode, programId } = input.program;
-	if (programId !== null && programId !== held.programId) {
+	if (programId !== null && programId !== owned.programId) {
 		const offered = await readActivePrograms(db);
 		if (!offered.some((cause) => cause.id === programId)) return 'unknown_program';
 	}
 	return {
-		...held,
 		programMode,
 		programId,
 		minMinor: input.giving.minMinor,
 		maxMinor: input.giving.maxMinor,
+		suggestedAmounts: encodeSuggestedAmounts(input.giving.suggestedAmounts),
 		benefitDescription: input.giving.benefitDescription,
-		benefitValueMinor: input.giving.benefitValueMinor,
-		suggestedAmounts: [...input.suggestedAmounts]
+		benefitValueMinor: input.giving.benefitValueMinor
 	};
 }
-
-/** a page document's keys a Settings save sets; `undefined` removes a key. */
-export type DraftKeys = Partial<Pick<PageDocument, 'goalMinor' | 'endsAt' | 'endsZone'>>;

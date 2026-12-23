@@ -14,7 +14,7 @@ import { WHICH_FORM } from '$lib/forms/definition';
 // one section card on a page's edit screen: its own `<form>`, its heading, its boxes, and its own
 // Save at its foot. every card posts to the screen's one action under its form id
 // ($lib/page/edit-forms.ts), against the version the screen was drawn at, and the save writes the
-// draft alone ($lib/server/pages/section-saves.ts).
+// page ($lib/server/pages/section-saves.ts).
 //
 // the Save is offered only while the card holds something its save would write (`changed`, read by
 // the card as the save stores each box, ./changed.ts) and nothing holds it (`held`: a photo still
@@ -25,18 +25,18 @@ import { WHICH_FORM } from '$lib/forms/definition';
 //
 // a card standing in a tab tells it whether it holds unsaved edits, which draws the tab's dot.
 //
-// a save that landed answers `{ saved: <form id> }`, which the screen tells in a toast, and the
-// publish banner over the cards says the draft is ahead of the live page. the Save's name
-// carries the card's — "Save general" — in words a reader hears and the eye skips, so the name
+// a save that landed answers `{ saved: <form id> }`, which the screen tells in a toast. the Save's
+// name carries the card's — "Save general" — in words a reader hears and the eye skips, so the name
 // always holds what the button shows.
 
-/** the screen's writes as the cards read them: whether one is in flight, and which form posted it. */
+/** the screen's writes as the cards read them: whether one is in flight, which form posted it, and what. */
 export function useScreenWrite() {
 	const navigation = useNavigation();
 	const here = useFormAction();
 	const writing = navigation.state !== 'idle' && navigation.formAction === here;
-	const posted = writing ? navigation.formData?.get(WHICH_FORM) : null;
-	return { writing, posted: typeof posted === 'string' ? posted : null };
+	const body = writing ? navigation.formData : undefined;
+	const posted = body?.get(WHICH_FORM);
+	return { writing, posted: typeof posted === 'string' ? posted : null, body };
 }
 
 /** the answer the screen's action came back with. */

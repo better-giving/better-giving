@@ -5,7 +5,8 @@ import { CONTENT_KEYS, type ContentKey } from './campaigns';
 
 // `content.catalog`: every content key a page holds, what it shows a donor, and the JSON Schema of
 // its value as the page rule holds it (../../page/catalog.ts), so a chat writes content the rule
-// takes; and how the page picks its layout from that content, since no chat picks one. a campaign
+// takes; how the page picks its layout from that content, since no chat picks one; and when donors
+// see an edit, since no step stands between one and a published page. a campaign
 // holds every key, the donation page its heading alone. a page's own rules beyond a key's shape are
 // refused at the write, naming the key.
 
@@ -26,7 +27,7 @@ export type CatalogEntry = {
 	readonly schema: Record<string, unknown>;
 };
 
-/** the catalog: the content keys in `CONTENT_KEYS` order, and the layout rule. */
+/** the catalog: the content keys in `CONTENT_KEYS` order, the layout rule, and when donors see an edit. */
 export function contentCatalog() {
 	const content: CatalogEntry[] = CONTENT_KEYS.map((key) => ({
 		key,
@@ -39,6 +40,10 @@ export function contentCatalog() {
 			description: `A campaign is drawn in one of three layouts, picked from its content and never set: the card for a story of at most ${STORY_THRESHOLD} characters and nothing else; the letter for a longer story, or one to ${FEATURE_EXTRAS - 1} tiers, questions and photos beside the cover counted together; the feature for ${FEATURE_EXTRAS} or more. The donation page has one fixed layout.`,
 			story_threshold: STORY_THRESHOLD,
 			feature_extras: FEATURE_EXTRAS
+		},
+		publishing: {
+			description:
+				'A page holds one version. An edit to a published campaign, or to the donation page, which is always published, is live at once: donors see it as soon as it is written, and nothing undoes it. An edit to a campaign that is not published is seen by nobody but staff. campaigns.publish with published true opens a campaign’s page to donors as it stands, and with published false closes it.'
 		}
 	};
 }

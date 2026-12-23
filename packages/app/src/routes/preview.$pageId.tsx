@@ -17,7 +17,7 @@ import { database, platform } from '../context';
 import type { DonorPolicyHandle } from '../document-policy';
 import type { Route } from './+types/preview.$pageId';
 
-// the preview of a page's draft: drawn by the renderer `/` draws with, at /preview/{pageId},
+// the preview of a page: drawn by the renderer `/` draws with, at /preview/{pageId},
 // which the edit page's Preview page opens in a tab of its own.
 //
 // **it is outside ./_app.tsx and mounts the session gate itself.** the layout draws the dashboard's
@@ -26,22 +26,16 @@ import type { Route } from './+types/preview.$pageId';
 // ../routes.spec.ts holds this file to it. a signed-out request is sent to the sign-in like any
 // other.
 //
-// **what it draws is the draft, whole**: the blocks, layout and look of the stored draft, and the
-// donation settings it holds laid over the page's owned settings row as publishing would lay them
-// ($lib/server/pages/view.ts). a campaign nobody has published draws its box too, though its row
-// takes no gift yet.
+// **what it draws is the page as it is stored, published or not**: a campaign that is not published
+// opens for staff here and for nobody at its address, and draws its box though its settings row
+// takes no gift ($lib/server/pages/view.ts).
 //
 // **nothing in it acts.** the renderer's preview mode lets no press through outside the messages
 // from donors and draws the donation box inert, so no gift can start here
-// ($lib/donate/page-view.tsx). a draft the read rule refuses draws the box alone, inert here too.
-// Show more messages is a read, and asks the donation page's own (./donate_.messages.ts); the first six are
-// read as that one reads, against the published page rather than the draft
-// (`readDonationPageMessages` in $lib/server/pages/view.ts), so the preview lists only the
-// messages `/` shows. the layout counts those same messages, the ones `/` lists today
-// ($lib/page/profile-shape.ts), so where `/` lists none until Publish the preview counts none
-// and can draw another layout than `/` draws after it (./preview.$pageId.db.spec.ts).
+// ($lib/donate/page-view.tsx). a page the read rule refuses draws the box alone, inert here too.
+// Show more messages is a read, and asks the donation page's own (./donate_.messages.ts).
 //
-// nobody may frame it (../document-policy.ts), and no cache keeps it: a draft read under a session.
+// nobody may frame it (../document-policy.ts), and no cache keeps it: it is read under a session.
 
 export const middleware: Route.MiddlewareFunction[] = [staffGate];
 
@@ -60,13 +54,13 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			type: page.type,
 			formId: page.formId,
 			name: page.name,
-			document: page.draft,
-			// an ended campaign that gave its address up has none, so its share buttons send the
-			// Donation page's.
+			content: page.content,
+			// a campaign another took the address of has none, so its share buttons send the Donation
+			// page's.
 			address: page.type === 'donation_page' || page.slug === null ? '/' : `/${page.slug}`
 		},
 		request,
-		{ now, preview: { published: page.published } }
+		{ now, preview: true }
 	);
 	if (loaded.kind === 'refused') return refusedPage();
 	// the instant donor messages' ages are counted from, as the donation page's loader hands it.

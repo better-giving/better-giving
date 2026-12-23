@@ -15,7 +15,7 @@ import { checkSlug } from '$lib/page/slug';
 import { meterDonorPage } from '$lib/server/api/meter';
 import { donorPageRateLimitRefusal } from '$lib/server/api/rate-limit';
 import { readOrgProfile, readOrgProfileLogo } from '$lib/server/org/queries';
-import { publishedName, readServedCampaign } from '$lib/server/pages/campaign';
+import { readServedCampaign } from '$lib/server/pages/campaign';
 import {
 	endedFooter,
 	loadPageView,
@@ -40,21 +40,21 @@ import type { Route } from './+types/$slug';
 // campaign could hold is refused before the database is read. the matcher ignores case and a slug
 // is lowercase, so a capital is one of those: the refusal, never a redirect to the other spelling.
 //
-// a `live` campaign draws its published page, read through the rule $lib/server/pages/view.ts
-// applies; where that rule refuses the document, the plain page of its donation settings is drawn
-// instead and the refusal is logged. either is `no-store`, for the reason ./_index.tsx gives.
+// a published campaign draws its page, read through the rule $lib/server/pages/view.ts applies;
+// where that rule refuses the document, the plain page of its donation settings is drawn instead
+// and the refusal is logged. either is `no-store`, for the reason ./_index.tsx gives.
 //
-// an `ended` campaign — ended by End, or live and past its published end date, which reads the same
-// ($lib/page/ended.ts) — still holds its address, so the address answers 200 with the ended screen:
+// a published campaign whose end has come ($lib/page/ended.ts) still opens, so the address answers
+// 200 with the ended screen:
 // the organisation's name and logo atop it, the campaign's name, that it has ended, the way on to
 // `/`, and the site footer's legal details at the foot, in the organisation's brand colour,
 // with none of its content and no donation box,
-// since its owned settings row is out of service (`endCampaign` in $lib/server/pages/queries.ts,
-// and read so past the end date by `readPublishedConfig`).
-// `no-store`, because publishing it again puts it back live at the same address.
+// since its owned settings row is read as out of service once the end has come
+// (`readPublishedConfig` in $lib/server/forms/published-config.ts).
+// `no-store`, because a later end date puts it back at the same address.
 //
-// one never published, one deleted and a slug nobody holds are the same 404 with the same body, so
-// the answer says nothing about which it was.
+// one that is not published, ended or not, one deleted and a slug nobody holds are the same 404
+// with the same body, so the answer says nothing about which it was.
 //
 // every view is charged per address before the loader reads anything (`meterDonorPage` in
 // $lib/server/api/meter.ts), and an address over it is drawn the same plain notice under a 429.
@@ -70,12 +70,12 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	const now = Date.now();
 	const campaign = await readServedCampaign(db, address.slug, now);
 	if (campaign === null) return refusedPage();
-	if (campaign.state === 'ended') {
+	if (campaign.ended) {
 		const [profile, logo] = await Promise.all([readOrgProfile(db), readOrgProfileLogo(db)]);
 		return data(
 			{
 				kind: 'ended',
-				name: publishedName(campaign),
+				name: campaign.name,
 				orgName: profile?.legalName ?? null,
 				look: { brandColour: profile?.brandColour ?? null },
 				logo,
@@ -92,7 +92,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			type: 'campaign',
 			formId: campaign.formId,
 			name: campaign.name,
-			document: campaign.published,
+			content: campaign.content,
 			address: `/${address.slug}`
 		},
 		request,

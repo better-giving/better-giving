@@ -11,8 +11,8 @@ import type { Route } from './+types/photo.$token';
 
 // the page a chat's photo link opens ($lib/server/connector/photos.ts): one photo, for one page,
 // once, within half an hour. no dashboard session — the link is the permission — so it shows only
-// whether the link still works and a file box, and the photo lands in the page's draft, which donors
-// see only after Publish.
+// whether the link still works and a file box, and the photo lands on the page, which donors see at
+// once where it is published.
 
 export const links = operatorLinks;
 
@@ -41,7 +41,7 @@ export default function PhotoLink({ loaderData, actionData }: Route.ComponentPro
 			<PanelRoute>
 				<h1>Photo added</h1>
 				<Banner tone="done" word="Added">
-					The photo is on the page’s draft. Go back to the chat to place it or publish.
+					The photo is on the page. Go back to the chat to carry on.
 				</Banner>
 			</PanelRoute>
 		);

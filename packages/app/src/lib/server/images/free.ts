@@ -26,7 +26,7 @@ function unreferenced(id: string | SQLWrapper, besidesSupporterPage?: string): S
 	return sql`not exists (select 1 from ${program} where ${program.imageId} = ${id})
 		and not exists (select 1 from ${supporterPage} where ${supporterPage.photoId} = ${id}${besides})
 		and not exists (select 1 from ${orgProfile} where ${orgProfile.logoImageId} = ${id} or ${orgProfile.bannerImageId} = ${id})
-		and not exists (select 1 from ${page} where instr(${page.draft}, ${id}) > 0 or instr(${page.published}, ${id}) > 0 or instr(${page.lastPublished}, ${id}) > 0)`;
+		and not exists (select 1 from ${page} where instr(${page.content}, ${id}) > 0)`;
 }
 
 /**

@@ -9,6 +9,8 @@ export const PUBLISHED_FORM_ID = 'page-published';
 export const PUBLISHED = 'published';
 /** a campaign's alone, for one that has been published and has not ended. */
 export const END_FORM_ID = 'page-end';
+/** End's one box: the browser's time zone, which the day the campaign ended on is read in. */
+export const END_ZONE = 'time_zone';
 /** a campaign's alone, for a campaign never published. */
 export const DELETE_FORM_ID = 'page-delete';
 /** the Home page's alone: a campaign's editor has no Reset and names no such form. */

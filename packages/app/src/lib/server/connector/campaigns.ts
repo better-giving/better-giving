@@ -1,8 +1,7 @@
 import { readAmount } from '../../forms/amounts';
-import { GIFTS_GO_TO } from '../../page/publish-form';
 import { HEADING_MAX, type Page as PageDocument } from '../../page/catalog';
 import { campaignShape, type Layout } from '../../page/shape';
-import type { PageType } from '../../page/keys';
+import type { PageState, PageType } from '../../page/keys';
 import { endDayOf, endOfDay, isTimeZone } from '../../page/end-date';
 import { stateAt } from '../../page/ended';
 import { placedImageIds } from '../../page/image-src';
@@ -11,20 +10,21 @@ import type { Db } from '../db/client';
 import type { Page as PageRow } from '../db/schema';
 import { firstMissingImage } from '../images/queries';
 import { createCampaign, readCampaigns } from '../pages/campaign';
-import { readDocument } from '../pages/document';
-import { type DraftCommand, type DraftWritten, editPageDraft } from '../pages/draft-writer';
-import { publishPage } from '../pages/publish';
-import { endCampaign, readPage } from '../pages/queries';
+import { readContent } from '../pages/document';
+import { endCampaign } from '../pages/end';
+import { editPage, type PageCommand, type PageWritten } from '../pages/page-writer';
+import { setPublished } from '../pages/published';
+import { readPage } from '../pages/queries';
 
 // the campaign actions of `/connector/v1`, in the contract's terms: a campaign is `draft`,
 // `published` or `ended`, money is a decimal string with its currency, a day is `YYYY-MM-DD`. a
 // chat edits a campaign's content — its title, story, photos, tiers and questions — and never how
 // it is laid out: the page picks its layout from what the content holds ($lib/page/shape.ts), and
-// `campaigns.get` says which it picked. every edit goes through `editPageDraft`
-// (../pages/draft-writer.ts), the writer the dashboard's own presses use, so a page the connector
-// edits meets the same page rule a hand edit does, and is only ever the draft: donors see nothing of
-// it until Publish. Publish and End are the dashboard's own (`publishPage` in ../pages/publish.ts,
-// `endCampaign` in ../pages/queries.ts), guarded on the row as read just before.
+// `campaigns.get` says which it picked. every edit goes through `editPage` (../pages/page-writer.ts),
+// the writer the dashboard's own saves use, so a page the connector edits meets the same page rule a
+// hand edit does, and donors see it at once where the campaign is published. publishing and End are
+// the dashboard's own (`setPublished` in ../pages/published.ts, `endCampaign` in ../pages/end.ts),
+// guarded on the row as read just before.
 
 export type CampaignStatus = 'draft' | 'published' | 'ended';
 
@@ -50,10 +50,10 @@ const money = (minor: number | null | undefined): Money | null =>
 		: { amount: majorText(minor, CURRENCY), currency: CURRENCY };
 
 /**
- * a page state as `v1` names it. an unpublished campaign reads `draft`: it takes no gift and
- * answers at no address until it is published again, as a never-published one; it keeps its slug.
+ * a page state as `v1` names it. a campaign that is not published reads `draft`, whether it ever
+ * was: it takes no gift and answers at no address until it is, and keeps its slug.
  */
-export function statusOf(state: PageRow['state']): CampaignStatus {
+export function statusOf(state: PageState): CampaignStatus {
 	return state === 'live' ? 'published' : state === 'ended' ? 'ended' : 'draft';
 }
 
@@ -85,7 +85,7 @@ export async function listCampaigns(
 		.filter((row) => status === null || row.status === status);
 }
 
-/** a page's content as the connector reads and writes it: the draft's own keys, by these names. */
+/** a page's content as the connector reads and writes it: the document's own keys, by these names. */
 export const CONTENT_KEYS = ['heading', 'lede', 'story', 'hero', 'photos', 'tiers', 'faq'] as const;
 export type ContentKey = (typeof CONTENT_KEYS)[number];
 export type Content = Pick<PageDocument, ContentKey>;
@@ -96,12 +96,11 @@ export const CONTENT_KEYS_OF: Record<PageType, readonly ContentKey[]> = {
 	donation_page: ['heading']
 };
 
-/** a campaign as `campaigns.get` answers it: the summary, with its draft's content and settings. */
+/** a campaign as `campaigns.get` answers it: the summary, with its content and settings. */
 export type CampaignDetail = CampaignSummary & {
-	readonly has_unpublished_changes: boolean;
 	readonly sharing: { readonly message: string | null };
 	readonly time_zone: string | null;
-	/** the layout the draft's content draws in, which no edit picks. */
+	/** the layout the content draws in, which no edit picks. */
 	readonly layout: Layout;
 	readonly content: Content;
 };
@@ -126,20 +125,19 @@ export async function readCampaign(
 }
 
 function detailOf(row: PageRow, origin: string, now: Date): CampaignDetail | null {
-	const draft = readDocument(row, 'draft', row.draft);
-	if (!draft.ok) return null;
-	const page = draft.page;
+	const read = readContent(row);
+	if (!read.ok) return null;
+	const page = read.page;
 	const state = statusOf(stateAt(row, now.getTime()));
 	return {
 		id: row.id,
-		title: row.name ?? page.name ?? '',
+		title: row.name ?? '',
 		status: state,
 		slug: row.slug,
 		public_url: publicUrl(origin, row.slug, state),
 		goal: money(page.goalMinor),
 		end_date: endDayOf(page),
 		updated_at: row.updatedAt.toISOString(),
-		has_unpublished_changes: row.published !== null && row.published !== row.draft,
 		sharing: { message: page.shareMessage ?? null },
 		time_zone: page.endsZone ?? null,
 		layout: campaignShape(page, { logoImageId: null }).layout,
@@ -177,7 +175,7 @@ export async function createFromTitle(
 	return { ok: true, campaign: made };
 }
 
-/** writes the content keys `body` names over a campaign's draft; a key left out is left alone. */
+/** writes the content keys `body` names over a campaign's; a key left out is left alone. */
 export async function updateContent(
 	db: Db,
 	origin: string,
@@ -187,7 +185,7 @@ export async function updateContent(
 ): Promise<Done | Refused> {
 	const edit = contentEdit(db, body, 'campaign');
 	if (typeof edit !== 'function') return edit;
-	const written = await editPageDraft(db, { type: 'campaign', id }, 'current', edit);
+	const written = await editPage(db, { type: 'campaign', id }, 'current', edit);
 	return answer(db, origin, now, id, written);
 }
 
@@ -197,10 +195,10 @@ const NOT_CONTENT =
 
 /**
  * an update_content body — any of `CONTENT_KEYS_OF[type]`, each in the page rule's shape, null to
- * clear one — as the draft edit that writes those keys over the draft's; or its refusal. a photo it
+ * clear one — as the edit that writes those keys over the page's; or its refusal. a photo it
  * places is one already stored here, never an id made up.
  */
-export function contentEdit(db: Db, body: unknown, type: PageType): DraftCommand | Refused {
+export function contentEdit(db: Db, body: unknown, type: PageType): PageCommand | Refused {
 	if (typeof body !== 'object' || body === null || Array.isArray(body))
 		return invalid(
 			'',
@@ -222,15 +220,15 @@ export function contentEdit(db: Db, body: unknown, type: PageType): DraftCommand
 			'',
 			`send at least one content key: ${CONTENT_KEYS_OF[type].join(', ')}; a key left out is left alone`
 		);
-	return async (draft) => {
-		const next: Record<string, unknown> = { ...draft };
+	return async (held) => {
+		const next: Record<string, unknown> = { ...held };
 		for (const [key, value] of Object.entries(posted)) {
 			if (value === null) {
 				if (key === 'heading') next.heading = '';
 				else delete next[key];
 			} else next[key] = value;
 		}
-		const before = new Set(placedImageIds(draft));
+		const before = new Set(placedImageIds(held));
 		for (const key of ['hero', 'photos'] as const) {
 			const added = idsNamed(posted[key]).filter((imageId) => !before.has(imageId));
 			const missing = await firstMissingImage(db, added);
@@ -242,7 +240,7 @@ export function contentEdit(db: Db, body: unknown, type: PageType): DraftCommand
 				};
 			}
 		}
-		return { ok: true, draft: next };
+		return { ok: true, content: next };
 	};
 }
 
@@ -262,7 +260,7 @@ function idsNamed(value: unknown): string[] {
 
 const SETTINGS_KEYS: readonly string[] = ['goal', 'end_date', 'time_zone', 'sharing'];
 
-/** sets a campaign's goal, end date and sharing on its draft; a key left out is left alone. */
+/** sets a campaign's goal, end date and sharing; a key left out is left alone. */
 export async function changeSettings(
 	db: Db,
 	origin: string,
@@ -302,8 +300,8 @@ export async function changeSettings(
 		time_zone?: unknown;
 		sharing?: unknown;
 	};
-	const written = await editPageDraft(db, { type: 'campaign', id }, 'current', (draft) => {
-		const next: Record<string, unknown> = { ...draft };
+	const written = await editPage(db, { type: 'campaign', id }, 'current', (held) => {
+		const next: Record<string, unknown> = { ...held };
 		if (input.goal !== undefined) {
 			if (input.goal === null) delete next.goalMinor;
 			else {
@@ -328,8 +326,11 @@ export async function changeSettings(
 			if (input.end_date === null) {
 				delete next.endsAt;
 				delete next.endsZone;
-			} else {
-				const zone = input.time_zone ?? draft.endsZone;
+			} else if (
+				input.end_date !== endDayOf(held) ||
+				(input.time_zone ?? held.endsZone) !== held.endsZone
+			) {
+				const zone = input.time_zone ?? held.endsZone;
 				if (typeof zone !== 'string' || !isTimeZone(zone)) {
 					return refuse(
 						'time_zone',
@@ -349,7 +350,7 @@ export async function changeSettings(
 			if (message === null) delete next.shareMessage;
 			else if (message !== undefined) next.shareMessage = message;
 		}
-		return { ok: true, draft: next };
+		return { ok: true, content: next };
 	});
 	return answer(db, origin, now, id, written);
 }
@@ -359,7 +360,7 @@ async function answer(
 	origin: string,
 	now: Date,
 	id: string,
-	written: DraftWritten
+	written: PageWritten
 ): Promise<Done | Refused> {
 	switch (written.kind) {
 		case 'gone':
@@ -373,11 +374,13 @@ async function answer(
 	}
 }
 
+const PUBLISHED_IS =
+	'published is true, which opens the campaign’s page to donors, or false, which closes it';
+
 /**
- * makes a campaign's draft live, through the dashboard's own Publish and its rules, guarded on the
- * row as read just before. `gifts_go_to` is an optional answer at the first Publish to where gifts
- * go: a program id to pin, or null to keep the campaign's own donation settings, which leaving it
- * out keeps too. a later Publish takes none.
+ * opens a campaign's page to donors or closes it, as the dashboard's Published switch does: `body`
+ * is `{ "published": true }` or `{ "published": false }`, and a campaign already so is answered as it
+ * stands. a page the rule refuses reads as no campaign here, as `campaigns.get` answers it.
  */
 export async function publishCampaign(
 	db: Db,
@@ -386,77 +389,57 @@ export async function publishCampaign(
 	id: string,
 	body: unknown
 ): Promise<Done | Refused> {
-	if (body !== undefined && (typeof body !== 'object' || body === null))
-		return invalid('', 'the body is a JSON object, or left out');
-	const giftsGoTo =
-		body === undefined ? undefined : (body as { gifts_go_to?: unknown }).gifts_go_to;
-	if (giftsGoTo !== undefined && giftsGoTo !== null && typeof giftsGoTo !== 'string')
-		return invalid(GIFTS_GO_TO, GIFTS_GO_TO_IS);
-	const row = await readPage(db, id);
-	if (row === null || row.type !== 'campaign') return missing(id);
-	const outcome = await publishPage(db, { type: 'campaign', id }, row.updatedAt, {
-		now: now.getTime(),
-		giftsGoTo
-	});
-	switch (outcome.kind) {
+	if (typeof body !== 'object' || body === null || Array.isArray(body))
+		return invalid('published', PUBLISHED_IS);
+	const other = Object.keys(body).find((key) => key !== 'published');
+	if (other !== undefined)
+		return invalid(
+			other,
+			`${JSON.stringify(other)} is not taken here; ${PUBLISHED_IS}, and nothing else is sent`
+		);
+	const wanted = (body as { published?: unknown }).published;
+	if (typeof wanted !== 'boolean') return invalid('published', PUBLISHED_IS);
+	if ((await readCampaign(db, origin, now, id)) === null) return missing(id);
+	switch (await setPublished(db, id, 'current', wanted)) {
 		case 'gone':
 			return missing(id);
 		case 'stale':
-			return changed('as it was being published', 'publish it again if it should still go live');
-		case 'refused':
-			if (outcome.at === GIFTS_GO_TO) return giftsGoToRefused();
-			return { ok: false, status: 422, code: 'invalid', detail: outcome.text };
-		case 'published':
+			return changed(
+				`as it was being ${wanted ? 'published' : 'unpublished'}`,
+				'send it again if it is still wanted'
+			);
+		case 'set':
 			return { ok: true, campaign: await reread(db, origin, now, id) };
 	}
 }
 
-const GIFTS_GO_TO_IS =
-	'gifts_go_to is a program id to pin this campaign’s gifts to, or null to keep its own donation settings';
-
-/** a `gifts_go_to` sent to a campaign already published, whose program is its Settings'. */
-function giftsGoToRefused(): Refused {
-	return {
-		ok: false,
-		status: 422,
-		code: 'invalid',
-		detail:
-			'Nothing was published: gifts_go_to is taken at a campaign’s first Publish only. Publish again without it; where gifts go is changed in the dashboard, in the campaign’s Settings.',
-		errors: [
-			{
-				path: GIFTS_GO_TO,
-				message:
-					'where gifts go is answered at a campaign’s first Publish only, and this one has been published; leave gifts_go_to out'
-			}
-		]
-	};
-}
-
 /**
- * takes a live or unpublished campaign off the air through the dashboard's End, guarded on the row
- * as just read. an unpublished one reads as `draft`, as one never published does, and only the
- * stored state tells them apart.
+ * ends a campaign that has been published, now, through the dashboard's End. one unpublished since
+ * reads as `draft`, as one never published does, and only the row tells them apart.
  */
-export async function endLiveCampaign(
+export async function endPublishedCampaign(
 	db: Db,
 	origin: string,
 	now: Date,
 	id: string
 ): Promise<Done | Refused> {
-	const row = await readPage(db, id);
-	if (row === null || row.type !== 'campaign') return missing(id);
-	const state = stateAt(row, now.getTime());
-	if (state !== 'live' && state !== 'unpublished') {
-		return {
-			ok: false,
-			status: 422,
-			code: 'invalid',
-			detail: `Nothing was ended: only a published or unpublished campaign can be ended, and this one is ${state === 'ended' ? 'ended' : 'a draft never published'}.`
-		};
+	if ((await readCampaign(db, origin, now, id)) === null) return missing(id);
+	switch (await endCampaign(db, id, 'current')) {
+		case 'gone':
+			return missing(id);
+		case 'stale':
+			return changed('as it was being ended', 'end it again if it is still wanted');
+		case 'not_endable':
+			return {
+				ok: false,
+				status: 422,
+				code: 'invalid',
+				detail:
+					'Nothing was ended: this campaign has ended already, or was never published. Read it with campaigns.get to see which.'
+			};
+		case 'ended':
+			return { ok: true, campaign: await reread(db, origin, now, id) };
 	}
-	if (!(await endCampaign(db, id, row.updatedAt)))
-		return changed('as it was being ended', 'end it again if it is still published');
-	return { ok: true, campaign: await reread(db, origin, now, id) };
 }
 
 async function reread(db: Db, origin: string, now: Date, id: string): Promise<CampaignDetail> {

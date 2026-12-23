@@ -69,7 +69,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 			type: 'donation_page',
 			formId: page.formId,
 			name: null,
-			document: page.published,
+			content: page.content,
 			address: '/'
 		},
 		request,
@@ -95,12 +95,12 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 
 /**
  * the loader never runs again under a drawn page: the page, its goal bar and its messages are one
- * load's, and a page republished meanwhile reaches the donor on their next load.
+ * load's, and an edit saved meanwhile reaches the donor on their next load.
  *
  * the route has no action and one settings row, so a re-read — a same-address navigation, a search
  * parameter, a submission, a `revalidate()` — reads nothing a donor asked for. what it can do is
  * charge the address another view (`meterDonorPage`) and redraw the page around the
- * `<bg-donate-form>` holding a gift in progress: a republished page's open-monthly or open-tribute
+ * `<bg-donate-form>` holding a gift in progress: an edited page's open-monthly or open-tribute
  * re-boots the element, and the rate limit's notice or a refusal drawn in the page's place takes it
  * off the document, which stops its flow (`disconnectedCallback` in packages/form/src/element.ts).
  *

@@ -5,8 +5,8 @@ import { useId } from 'react';
 
 // the edit screens' questions, each a card over the screen that the caller puts up and takes down.
 //
-// each stops or destroys something, so each is the danger card: Reset to default and Discard changes
-// list only what the press replaces, End campaign and Delete campaign say what follows. the act
+// each stops or destroys something, so each is the danger card: Reset to default lists what the press
+// replaces, End campaign and Delete campaign say what follows. the act
 // stands first, and Escape or a press on the ground is the way out the card names.
 //
 // the act holds its focus while it is in flight — `aria-disabled` and the press turned away, never
@@ -71,37 +71,9 @@ export function ResetConfirm({ resetting, onReset, onCancel, refusal }: ResetCon
 			onDismiss={onCancel}
 		>
 			<div>
-				<SettingRow label="Your draft" value="Replaced" />
-				<SettingRow label="The published page" value="Replaced" />
+				<SettingRow label="Your Home page" value="Replaced" />
 			</div>
 			<p className="adm-prose">This can’t be undone.</p>
-			<Refusal id={refusalId} text={refusal} />
-		</Modal>
-	);
-}
-
-type DiscardConfirmProps = {
-	readonly discarding: boolean;
-	readonly onDiscard: () => void;
-	readonly onCancel: () => void;
-	readonly refusal?: string | null | undefined;
-};
-
-/** Discard changes: the draft goes back to what is live. */
-export function DiscardConfirm({ discarding, onDiscard, onCancel, refusal }: DiscardConfirmProps) {
-	const refusalId = useId();
-	return (
-		<Modal
-			title="Discard changes?"
-			danger="Discard changes"
-			dangerProps={held(discarding, onDiscard, refusal ? refusalId : undefined)}
-			cancel="Cancel"
-			cancelProps={{ type: 'button', onClick: onCancel }}
-			onDismiss={onCancel}
-		>
-			<div>
-				<SettingRow label="Your draft" value="Back to the live page" />
-			</div>
 			<Refusal id={refusalId} text={refusal} />
 		</Modal>
 	);
@@ -111,7 +83,7 @@ type EndConfirmProps = {
 	readonly name: string;
 	/** where donors reach the campaign, `/winter-coats`. */
 	readonly address: string | null;
-	/** whether donors reach it there now; an unpublished campaign gives the address up on End. */
+	/** whether donors reach it there now. */
 	readonly isPublic: boolean;
 	readonly ending: boolean;
 	readonly onEnd: () => void;

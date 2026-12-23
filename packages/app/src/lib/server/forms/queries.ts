@@ -6,7 +6,7 @@ import type { Db } from '../db/client';
 import { form, type Form, mintFormId, page, program, supporterPage } from '../db/schema';
 import type { Page as PageDocument } from '../../page/catalog';
 import { stateAt } from '../../page/ended';
-import { readDocument } from '../pages/document';
+import { readContent } from '../pages/document';
 import { takesGifts } from '../supporters/gifts';
 import type { PageState, PageType } from '../../page/keys';
 import type {
@@ -392,34 +392,45 @@ export type OwningPage =
 			readonly type: 'campaign';
 			readonly name: string;
 			readonly state: PageState;
-			/** the captions its published document draws under its suggested amounts; absent where none. */
+			/** the captions its page draws under its suggested amounts; absent where none. */
 			readonly amountLabels?: PageDocument['amountLabels'];
 	  }
 	/** a supporter's fundraiser (`supporter_page`), named by its title. */
 	| { readonly type: 'fundraiser'; readonly title: string };
 
-/** the owning page off a row joined to `page` and `supporter_page`, or `null` for a row neither names. */
-function owningPage(row: {
-	pageType: PageType | null;
-	pageName: string | null;
-	pageState: PageState | null;
-	fundraiserTitle: string | null;
-}): OwningPage | null {
-	if (row.fundraiserTitle !== null) return { type: 'fundraiser', title: row.fundraiserTitle };
+/** the `page` columns an owning page is read off, null where no page was joined. */
+type JoinedPage = {
+	readonly pageType: PageType | null;
+	readonly pageName: string | null;
+	readonly pageContent: string | null;
+	readonly pagePublished: boolean | null;
+	readonly pageFirstPublishedAt: Date | null;
+};
+
+/** the owning page off a row joined to `page`, or `null` for a row none names, as of `now`. */
+function owningPage(row: JoinedPage, now: number): OwningPage | null {
 	if (row.pageType === null) return null;
 	if (row.pageType === 'donation_page') return { type: 'donation_page' };
-	if (row.pageName === null || row.pageState === null) {
-		// unreachable: `page_name_check` refuses a campaign without a name, and `state` is not null.
-		throw new Error('a campaign page has no name or no state');
+	if (row.pageName === null || row.pageContent === null || row.pagePublished === null) {
+		// unreachable: `page_name_check` refuses a campaign without a name, and the rest is not null.
+		throw new Error('a campaign page has no name or no content');
 	}
-	return { type: 'campaign', name: row.pageName, state: row.pageState };
+	const state = stateAt(
+		{
+			content: row.pageContent,
+			published: row.pagePublished,
+			firstPublishedAt: row.pageFirstPublishedAt
+		},
+		now
+	);
+	return { type: 'campaign', name: row.pageName, state };
 }
 
 /**
  * the page that owns the `form` row `id`, or `null` when no page names it or no row has that id. a
- * campaign's `state` is as of `now`: `ended` too for a live one past its published end (`isEnded`).
- * its amount labels are its published document's, read under ../pages/document.ts's policy, so a
- * document the page rule refuses labels nothing.
+ * campaign's `state` is as of `now` (`stateAt` in ../../page/ended.ts). its amount labels are its
+ * page's, read under ../pages/document.ts's policy, so content the page rule refuses labels
+ * nothing.
  */
 export async function readOwningPage(db: Db, id: string, now: number): Promise<OwningPage | null> {
 	const [fundraisers, pages] = await db.batch([
@@ -452,8 +463,9 @@ function owningPageStatement(db: Db, id: string) {
 			pageId: page.id,
 			pageType: page.type,
 			pageName: page.name,
-			pageState: page.state,
-			pagePublished: page.published
+			pageContent: page.content,
+			pagePublished: page.published,
+			pageFirstPublishedAt: page.firstPublishedAt
 		})
 		.from(page)
 		.where(eq(page.formId, id))
@@ -473,18 +485,11 @@ function owningPageOf(
 	if (fundraiser) return { type: 'fundraiser', title: fundraiser.title };
 	const [row] = pages;
 	if (!row) return null;
-	const owner = owningPage({ ...row, fundraiserTitle: null });
+	const owner = owningPage(row, now);
 	if (owner?.type !== 'campaign') return owner;
-	const state = stateAt({ state: owner.state, published: row.pagePublished }, now);
-	// a campaign never published has no document to read, and its row serves nothing to label.
-	if (row.pagePublished === null) return { ...owner, state };
-	const published = readDocument(
-		{ id: row.pageId, type: 'campaign' },
-		'published',
-		row.pagePublished
-	);
-	const labels = published.ok ? published.page.amountLabels : undefined;
-	return { ...owner, state, ...(labels === undefined ? {} : { amountLabels: labels }) };
+	const read = readContent({ id: row.pageId, type: 'campaign', content: row.pageContent });
+	const labels = read.ok ? read.page.amountLabels : undefined;
+	return { ...owner, ...(labels === undefined ? {} : { amountLabels: labels }) };
 }
 
 /**
@@ -628,7 +633,9 @@ async function missed(db: Db, id: string): Promise<'gone' | 'stale' | PageOwned>
 			archivedAt: form.archivedAt,
 			pageType: page.type,
 			pageName: page.name,
-			pageState: page.state,
+			pageContent: page.content,
+			pagePublished: page.published,
+			pageFirstPublishedAt: page.firstPublishedAt,
 			fundraiserTitle: supporterPage.title
 		})
 		.from(form)
@@ -637,7 +644,10 @@ async function missed(db: Db, id: string): Promise<'gone' | 'stale' | PageOwned>
 		.where(eq(form.id, id))
 		.limit(1);
 	if (row === undefined) return 'gone';
-	const ownedBy = owningPage(row);
+	const ownedBy: OwningPage | null =
+		row.fundraiserTitle !== null
+			? { type: 'fundraiser', title: row.fundraiserTitle }
+			: owningPage(row, Date.now());
 	if (ownedBy !== null) return { ownedBy };
 	return row.archivedAt !== null ? 'gone' : 'stale';
 }

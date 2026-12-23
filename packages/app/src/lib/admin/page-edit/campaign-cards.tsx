@@ -55,8 +55,8 @@ import { SectionCard, usePhotoRefusal, useScreenAnswer, useSeeded } from './sect
 
 // a campaign's four section cards on its edit screen (../../../routes/_app.admin.campaigns.$pageId.tsx),
 // one to a tab (./edit-tabs.tsx): General, Media, Goal and amounts, Settings. each posts its own
-// form ($lib/page/edit-forms.ts) and its Save writes the draft alone, which donors see at Publish
-// ($lib/server/pages/section-saves.ts). the tab names each card, so a card's own title is read and
+// form ($lib/page/edit-forms.ts) and its Save writes the page, which donors see at once where the
+// campaign is published ($lib/server/pages/section-saves.ts). the tab names each card, so a card's own title is read and
 // not drawn.
 //
 // the cards whose boxes a script writes — the description, the photos, the amount rows — hold what
@@ -163,7 +163,7 @@ export function GeneralCard({
 				id={fields.slug.id}
 				name={fields.slug.name}
 				label="Campaign link"
-				hint="Change this and links you’ve already shared stop working once you publish."
+				hint="Change this and links you’ve already shared stop working."
 				affix={host}
 				affixAt="start"
 				value={slug}
@@ -192,8 +192,8 @@ export function GeneralCard({
 					onDismiss={no}
 				>
 					<p>
-						Once you publish, <code className="adm-chip">{question.from}</code> stops working, and
-						links already shared to it will find nothing.
+						<code className="adm-chip">{question.from}</code> stops working, and links already
+						shared to it will find nothing.
 					</p>
 				</Modal>
 			) : null}
@@ -207,8 +207,8 @@ export function GeneralCard({
 					onDismiss={no}
 				>
 					<p>
-						This link now shows that {question.holder} has ended. Once you publish, it becomes this
-						campaign’s link, and {question.holder} is left with no link.
+						This link belongs to {question.holder}, which has ended. It becomes this campaign’s
+						link, and {question.holder} is left with no link.
 					</p>
 				</Modal>
 			) : null}

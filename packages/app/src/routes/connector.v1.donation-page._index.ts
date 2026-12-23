@@ -9,8 +9,7 @@ import type { Route } from './+types/connector.v1.donation-page._index';
 export async function loader({ context, request }: Route.LoaderArgs): Promise<Response> {
 	const read = await readDonationPage(
 		context.get(database),
-		connectorOrigin(new URL(request.url), context.get(platform).env),
-		new Date()
+		connectorOrigin(new URL(request.url), context.get(platform).env)
 	);
 	if (!read.ok) return connectorProblem(read.status, read.code, 'Refused', read.detail);
 	return connectorJson(read.page);

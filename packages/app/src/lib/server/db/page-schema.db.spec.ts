@@ -211,9 +211,7 @@ describe('a page is published or not, and keeps when it first was', () => {
 describe('only the Donation page follows the active programs', () => {
 	it('accepts it on the Donation page and refuses it on a campaign', async () => {
 		await run(stmt(`update page set follows_programs = 1 where type = 'donation_page'`));
-		const row = await first(
-			stmt(`select follows_programs from page where type = 'donation_page'`)
-		);
+		const row = await first(stmt(`select follows_programs from page where type = 'donation_page'`));
 		expect(row).toEqual({ follows_programs: 1 });
 		const message = await rejectionCode(() =>
 			insertPage({ ...CAMPAIGN, slug: 'follows-probe', follows_programs: 1 })

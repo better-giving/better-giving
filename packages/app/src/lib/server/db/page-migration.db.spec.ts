@@ -268,8 +268,20 @@ describe('a campaign taken down', () => {
 describe('a campaign ended by End campaign', () => {
 	it.each([
 		['with no end date, at its last write', 'ended', null, UPDATED, 'UTC'],
-		['past its own end date, at that date', 'ended-by-date', 'ended-by-date', 5_000_000, 'Asia/Manila'],
-		['before its own end date, at its last write', 'ended-early', 'ended-early', UPDATED, 'Asia/Manila']
+		[
+			'past its own end date, at that date',
+			'ended-by-date',
+			'ended-by-date',
+			5_000_000,
+			'Asia/Manila'
+		],
+		[
+			'before its own end date, at its last write',
+			'ended-early',
+			'ended-early',
+			UPDATED,
+			'Asia/Manila'
+		]
 	])('ends %s', async (_, key, slug, endsAt, endsZone) => {
 		expect(await page(key)).toMatchObject({
 			slug,
@@ -348,7 +360,9 @@ describe('every page carried over', () => {
 
 	it('still refuses a link a supporter fundraiser holds, and the other way round', async () => {
 		await run(
-			stmt(`insert into supporter (id, email, name, created_at) values ('sup_1', 's@example.org', 'S', 0)`)
+			stmt(
+				`insert into supporter (id, email, name, created_at) values ('sup_1', 's@example.org', 'S', 0)`
+			)
 		);
 		await run(
 			stmt(
@@ -365,7 +379,9 @@ describe('every page carried over', () => {
 					slug
 				)
 			);
-		expect(await rejectionCode(() => fundraiser('live'))).toContain("supporter_page.slug is a campaign's address");
+		expect(await rejectionCode(() => fundraiser('live'))).toContain(
+			"supporter_page.slug is a campaign's address"
+		);
 		await fundraiser('taken-by-supporter');
 		for (const write of [
 			`update page set slug = 'taken-by-supporter' where id = 'page-new'`,

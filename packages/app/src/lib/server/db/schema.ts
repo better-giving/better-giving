@@ -3308,10 +3308,7 @@ export const page = sqliteTable(
 			'page_donation_page_published_check',
 			sql`${t.type} <> 'donation_page' or ${t.published} = 1`
 		),
-		check(
-			'page_follows_programs_check',
-			sql`${t.type} <> 'campaign' or ${t.followsPrograms} = 0`
-		),
+		check('page_follows_programs_check', sql`${t.type} <> 'campaign' or ${t.followsPrograms} = 0`),
 		check(
 			'page_name_check',
 			sql`(${t.type} <> 'donation_page' or ${t.name} is null) and (${t.type} <> 'campaign' or (${t.name} is not null and ${notBlank(t.name)}))`

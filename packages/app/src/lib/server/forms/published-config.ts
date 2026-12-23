@@ -235,11 +235,12 @@ export interface PublishedConfigSources {
  * `PublishedConfigSources`), because a judgement stated against values is what makes every
  * refusal decidable with no database in sight.
  *
- * `now` is the instant a campaign's end date is read against (`readOwningPage`): a campaign ended
- * by its end date has its row read as End leaves it (`asEnded` below), so the two refuse alike.
+ * `now` is the instant a campaign's end is read against (`readOwningPage`): a campaign ended
+ * takes no gift, though its row stays `live` for a later end date to open again (`asEnded` below).
  *
- * `drafted` is the editor's preview alone ($lib/server/pages/view.ts): the row as a page's draft
- * would leave it once published, laid over the stored row before anything is judged or read from it.
+ * `preview` is the editors' alone ($lib/server/pages/view.ts, ./preview.ts): a row not live yet is
+ * read as if it were, so the box drawn is the one publishing would put in front of donors. a retired
+ * row stays retired.
  */
 export async function readPublishedConfig(
 	db: Db,
@@ -250,10 +251,10 @@ export async function readPublishedConfig(
 	readCoins: () => Promise<readonly PayableCoin[] | null>,
 	{
 		now = Date.now(),
-		drafted = (stored) => stored
+		preview = false
 	}: {
 		readonly now?: number;
-		readonly drafted?: (stored: FormRecord) => FormRecord;
+		readonly preview?: boolean;
 	} = {}
 ): Promise<PublishedConfigResult> {
 	const env = readConfigEnv(source);
@@ -284,8 +285,7 @@ export async function readPublishedConfig(
 		readCadences(),
 		readRails(),
 		readCoins(),
-		// the status `asEnded` may change decides nothing in the cause's read.
-		readFormProgram(db, drafted(stored))
+		readFormProgram(db, stored)
 	]);
 	const profile = orgProfileOf(profiles);
 	const pledgeRails = pledgeRailsOf(pledgeRailRows);
@@ -293,7 +293,9 @@ export async function readPublishedConfig(
 	// list held yet stock has nothing a donor could pick. the Stocks Save starts the first fetch
 	// (`refreshTickersIfStale` in ../donations/ticker-refresh.ts).
 	const offersStock = pledgeRails.stock.enabled && tickersReplacedAtOf(tickerRows) !== null;
-	const form = drafted(asEnded(stored, owner));
+	const form: FormRecord = preview
+		? { ...stored, status: stored.status === 'draft' ? 'live' : stored.status }
+		: asEnded(stored, owner);
 	return publishedConfig({
 		id,
 		form,
@@ -312,9 +314,8 @@ export async function readPublishedConfig(
 }
 
 /**
- * the owned row as `endCampaign` in ../pages/queries.ts leaves it — `draft` — where its campaign
- * reads as ended while the row is still `live`: the campaign ended by its end date, which writes
- * nothing. the stored row is otherwise as read.
+ * the owned row of a campaign whose end has come, read as not live: nothing is written when an end
+ * date passes, and the row of a published campaign is `live` whether it has ended or not.
  */
 function asEnded(stored: FormRecord, owner: OwningPage | null): FormRecord {
 	return owner?.type === 'campaign' && owner.state === 'ended' && stored.status === 'live'
@@ -382,8 +383,7 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	// only a live form serves. the two other statuses are refused separately because the way out
 	// of each is a different screen. a draft is published from the form's own edit page, or, where
 	// a campaign owns the row, from Campaigns: the Forms screen 404s a page's row, and an ended
-	// campaign's row reads as a draft because `endCampaign` in ../pages/queries.ts put it back to
-	// one or `asEnded` reads it so. a retired form cannot be published at all: the three
+	// campaign's row reads as a draft (`asEnded`). a retired form cannot be published at all: the three
 	// `updateForm*` group writes and `archiveForm` in ./queries.ts all refuse a row with
 	// `archived_at` set and nothing here clears it, so the way forward is a new form and a new
 	// snippet.
@@ -405,7 +405,7 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 					form,
 					'form_not_published',
 					`Form \`${redactPublicId(form.id)}\` holds the donation settings of a campaign that has ended, so it takes no new gifts.`,
-					'An ended campaign takes gifts again once it is published again, from Campaigns in /admin.'
+					'An ended campaign takes gifts again once its end date is moved later or cleared, in its Settings under Campaigns in /admin.'
 				)
 			: refusal(
 					form,
@@ -695,17 +695,15 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 /**
  * `config` carrying a page document's captions under its suggested amounts, keyed by the amount in
  * minor units as `FormConfig.amountLabels` in packages/form/src/v1.ts reads them, and with no key
- * where the document labels none. any captions `config` already carried are replaced, so the
- * preview ($lib/server/pages/view.ts) serves the draft's and never the published page's.
+ * where the document labels none.
  */
-export function withAmountLabels(
+function withAmountLabels(
 	config: FormConfig,
 	labels: Page['amountLabels'] | undefined
 ): FormConfig {
-	const { amountLabels: _served, ...rest } = config;
-	if (labels === undefined || labels.length === 0) return rest;
+	if (labels === undefined || labels.length === 0) return config;
 	return {
-		...rest,
+		...config,
 		amountLabels: Object.fromEntries(labels.map(({ amountMinor, label }) => [amountMinor, label]))
 	};
 }

@@ -29,35 +29,37 @@ import { isEmptyDocument, parseRichText } from '../../rich-text/document';
 import { invalid, parseForm, type RejectionReasons, submittedVersion } from '../conform';
 import type { Db } from '../db/client';
 import type { Page as PageRow } from '../db/schema';
-import { type DraftAlongside, editPageDraft } from './draft-writer';
 import { formInputValues, parseFormGiving, parseFormProgram } from '../forms/form-input';
+import { encodeSuggestedAmounts } from '../forms/form-json';
 import { firstMissingImage, readImageSize } from '../images/queries';
 import { readEndDay } from './page-settings';
+import { editPage, type PageAlongside } from './page-writer';
 import {
-	draftSettingsAfter,
-	draftSettingsOf,
+	ownedName,
+	ownedSettingsAfter,
 	planSlugMove,
+	readOwnedRow,
 	readTarget,
-	type SettingsTarget
+	type SettingsTarget,
+	slugRace
 } from './queries';
 
 // each section card's Save on a page's edit screen ($lib/page/edit-forms.ts): the box values parsed
-// under the card's schema, then checked against the page as stored and written to its draft alone
-// through `editPageDraft` (./draft-writer.ts), against the version the screen was drawn at. a press
-// drawn before another write — another card's Save, a Publish — is refused at 409 rather than
-// putting back what that write moved, and a photo the draft lets go of is freed in the same write.
+// under the card's schema, then checked against the page as stored and written through
+// `editPage` (./page-writer.ts), against the version the screen was drawn at. a press drawn before
+// another write — another card's Save, the Published switch — is refused at 409 rather than putting
+// back what that write moved, and a photo the page lets go of is freed in the same write.
 //
-// nothing here reaches donors before Publish (./publish.ts), the General card's name and link
-// included.
+// a save on a published page is what donors read next.
 
 type CampaignTarget = Extract<SettingsTarget, { type: 'campaign' }>;
 type DonationPageTarget = Extract<SettingsTarget, { type: 'donation_page' }>;
 
 type Submission = { readonly reject: (reasons?: RejectionReasons) => FormRejection };
 
-/** what a card's edit makes of the draft, or the refusal it is answered with. */
+/** what a card's edit makes of the page, or the refusal it is answered with. */
 type SectionEdit =
-	| { readonly ok: true; readonly draft: Page; readonly alongside?: DraftAlongside }
+	| { readonly ok: true; readonly content: Page; readonly alongside?: PageAlongside }
 	| { readonly ok: false; readonly refusal: RejectionReasons };
 
 /** the question General's save asks before it moves a link, and the link it would move to. */
@@ -105,18 +107,18 @@ const refusedUnder = (box: string, sentence: string): SectionEdit => ({
 });
 
 /**
- * the draft of the page `target` names, replaced by what `edit` makes of it while the page is still
+ * the content of the page `target` names, replaced by what `edit` makes of it while the page is still
  * `version`; a refusal by the page rule lands under the box `PAGE_BOXES` names, or the card's own.
  */
 async function writeSection(
 	db: Db,
 	target: SettingsTarget,
 	version: Date,
-	edit: (draft: Page, row: PageRow) => Promise<SectionEdit>
+	edit: (content: Page, row: PageRow) => Promise<SectionEdit>
 ): Promise<SectionWrite> {
 	const own: { refusal?: RejectionReasons } = {};
-	const written = await editPageDraft(db, target, version, async (draft, row) => {
-		const edited = await edit(draft, row);
+	const written = await editPage(db, target, version, async (content, row) => {
+		const edited = await edit(content, row);
 		if (edited.ok) return edited;
 		own.refusal = edited.refusal;
 		return { ok: false, path: [], message: '' };
@@ -193,12 +195,10 @@ function slugPredicate(refused: Exclude<SlugCheck, { ok: true }>): string {
 }
 
 /**
- * General: the name, the link and the description, written to the draft alone, as every card's
- * save is: donors see all three at Publish, which takes the name and the link onto the campaign's
- * row (`publishPage` in ./publish.ts). a link that would stop a published campaign's address
- * working, or take an ended campaign's, is answered with the question and nothing is written; the
- * resubmission ticks `move` or `takeover`. a link another campaign holds live is refused here, and
- * again at Publish where one has taken it since.
+ * General: the name, the link and the description, in one write, the name reaching the campaign's
+ * settings row with it. a link that would stop a published campaign's address working, or take an
+ * ended campaign's, is answered with the question and nothing is written; the resubmission ticks
+ * `move` or `takeover`. a link another campaign holds and has not ended is refused.
  */
 export async function saveCampaignGeneral(
 	db: Db,
@@ -239,8 +239,6 @@ export async function saveCampaignGeneral(
 		const row = await readTarget(db, target);
 		if (row === null) return { kind: 'gone' };
 		if (row.updatedAt.getTime() !== seen.getTime()) return { kind: 'stale' };
-		// the questions a link asks are asked here, where it is typed, and Publish moves it
-		// (`publishPage` in ./publish.ts), refusing a link a live campaign has taken since.
 		const plan = await planSlugMove(db, row, checked.slug, confirmed, Date.now());
 		if (plan.kind === 'taken') return plan;
 		if (plan.kind === 'ask') {
@@ -252,24 +250,28 @@ export async function saveCampaignGeneral(
 						: { kind: 'takeover', holder: plan.holder, to }
 			};
 		}
-		return writeSection(db, target, seen, async (draft) => ({
-			ok: true,
-			draft: {
-				...draft,
-				name,
-				story: description,
-				slug: checked.slug === row.slug ? undefined : checked.slug
-			}
-		}));
+		try {
+			return await writeSection(db, target, seen, async (content) => ({
+				ok: true,
+				content: { ...content, story: description },
+				alongside: {
+					columns: { name, slug: checked.slug },
+					owned: { name: ownedName(name) },
+					...(plan.kind === 'move' ? { before: plan.before } : {})
+				}
+			}));
+		} catch (error) {
+			return { kind: 'taken', by: await slugRace(db, checked.slug, error) };
+		}
 	});
 }
 
 const CAMPAIGN_GOAL = defineForm({ id: EDIT_FORMS.campaignGoal, schema: CAMPAIGN_GOAL_INPUT });
 
 /**
- * Goal and amounts: the goal, the suggested amounts into the draft settings' `suggestedAmounts`,
- * and a label beside each into `amountLabels`, in one write. each amount is held to the smallest and
- * largest gift the draft holds, by the rule a form's amounts are (`readSuggestedAmounts`); a label
+ * Goal and amounts: the goal, the suggested amounts onto the settings row, and a label beside each
+ * into `amountLabels`, in one write. each amount is held to the smallest and largest gift that row
+ * holds, by the rule a form's amounts are (`readSuggestedAmounts`); a label
  * beside a blank amount, or a repeat of one, is dropped.
  */
 export async function saveCampaignGoal(
@@ -282,9 +284,9 @@ export async function saveCampaignGoal(
 	if (!submission.ok) return invalid(400, submission.reject());
 	const { goal_mode, goal_amount, amount: rows, amount_label: labels } = submission.value;
 	return answer(EDIT_FORMS.campaignGoal, submission, gone, () =>
-		writeSection(db, target, submittedVersion(body), async (draft, row) => {
-			const settings = await draftSettingsOf(db, row);
-			const read = readSuggestedAmounts(rows, settings.minMinor, settings.maxMinor);
+		writeSection(db, target, submittedVersion(body), async (content, row) => {
+			const owned = await readOwnedRow(db, row);
+			const read = readSuggestedAmounts(rows, owned.minMinor, owned.maxMinor);
 			if (read.problems.length > 0) {
 				return {
 					ok: false,
@@ -306,18 +308,18 @@ export async function saveCampaignGoal(
 			});
 			let goalMinor: number | undefined;
 			if (goal_mode === 'fixed') {
-				const goal = readAmount(goal_amount ?? '', settings.currency);
+				const goal = readAmount(goal_amount ?? '', owned.currency);
 				if (goal.minor === null) return refusedUnder(EDIT_BOXES.goalAmount, goal.problem);
 				goalMinor = goal.minor;
 			}
 			return {
 				ok: true,
-				draft: {
-					...draft,
+				content: {
+					...content,
 					goalMinor,
-					settings: { ...settings, suggestedAmounts: read.amounts },
 					amountLabels: amountLabels.length === 0 ? undefined : amountLabels
-				}
+				},
+				alongside: { owned: { suggestedAmounts: encodeSuggestedAmounts(read.amounts) } }
 			};
 		})
 	);
@@ -342,10 +344,10 @@ function boxErrors(errors: FormInputFieldErrors): Record<string, string[]> {
 
 /**
  * Settings: where gifts go, the smallest and largest gift, the switches, the share message and the
- * end date, as one write to the draft. the program and the bounds are held to a form's program and
- * giving rules (`parseFormProgram`, `parseFormGiving`) with the amounts the draft suggests, which
- * Goal and amounts sets, so bounds that would leave one of them outside are refused naming that
- * card; the end date is held to `readEndDay`'s rule, as the Settings sheet's own press is.
+ * end date, as one write. the program and the bounds are held to a form's program and
+ * giving rules (`parseFormProgram`, `parseFormGiving`) with the amounts the settings row
+ * suggests, which Goal and amounts sets, so bounds that would leave one of them outside are refused
+ * naming that card; the end date is held to `readEndDay`'s rule.
  */
 export async function saveCampaignSettings(
 	db: Db,
@@ -358,8 +360,8 @@ export async function saveCampaignSettings(
 	const { open_on_monthly, dedication_on, share_message, end_date, time_zone } = submission.value;
 	const values = formInputValues(body);
 	return answer(EDIT_FORMS.campaignSettings, submission, gone, () =>
-		writeSection(db, target, submittedVersion(body), async (draft, row) => {
-			const held = await draftSettingsOf(db, row);
+		writeSection(db, target, submittedVersion(body), async (content, row) => {
+			const held = await readOwnedRow(db, row);
 			const program = parseFormProgram(values);
 			const giving = parseFormGiving({
 				...values,
@@ -385,7 +387,7 @@ export async function saveCampaignSettings(
 					}
 				};
 			}
-			const ends = readEndDay(end_date, time_zone, Date.now());
+			const ends = readEndDay(end_date, time_zone, Date.now(), content);
 			if (!ends.ok) {
 				return {
 					ok: false,
@@ -396,24 +398,23 @@ export async function saveCampaignSettings(
 					}
 				};
 			}
-			const settings = await draftSettingsAfter(db, row, {
+			const owned = await ownedSettingsAfter(db, held, {
 				program: program.value,
-				giving: giving.value,
-				suggestedAmounts: held.suggestedAmounts
+				giving: giving.value
 			});
-			if (settings === 'unknown_program') {
+			if (owned === 'unknown_program') {
 				return refusedUnder(EDIT_BOXES.programId, NO_SUCH_PROGRAM);
 			}
 			const said = share_message ?? '';
 			return {
 				ok: true,
-				draft: {
-					...draft,
-					settings,
+				content: {
+					...content,
 					switches: { openOnMonthly: open_on_monthly, dedicationOn: dedication_on },
 					shareMessage: said === '' ? undefined : said,
 					...ends.keys
-				}
+				},
+				alongside: { owned }
 			};
 		})
 	);
@@ -425,7 +426,7 @@ const CAMPAIGN_MEDIA = defineForm({ id: EDIT_FORMS.campaignMedia, schema: CAMPAI
  * Media: the banner (the cover photo, `hero`), by the id the images route
  * (src/routes/_app.admin.images.ts) answered its upload with; a blank box takes it off, and an id
  * no stored photo has is refused under its box. a photo kept keeps its description, and one newly
- * placed is decorative. a photo let go of is freed in the draft's write.
+ * placed is decorative. a photo let go of is freed in the page's write.
  */
 export async function saveCampaignMedia(
 	db: Db,
@@ -438,17 +439,17 @@ export async function saveCampaignMedia(
 	const id = submission.value.hero_image_id ?? '';
 	const box = EDIT_BOXES.heroImageId;
 	return answer(EDIT_FORMS.campaignMedia, submission, gone, () =>
-		writeSection(db, target, submittedVersion(body), async (draft) => {
-			if (id === '') return { ok: true, draft: { ...draft, hero: undefined } };
+		writeSection(db, target, submittedVersion(body), async (content) => {
+			if (id === '') return { ok: true, content: { ...content, hero: undefined } };
 			const checked = photoRule.safeParse({
 				imageId: id,
-				alt: draft.hero?.imageId === id ? draft.hero.alt : null
+				alt: content.hero?.imageId === id ? content.hero.alt : null
 			});
 			if (!checked.success) return refusedUnder(box, checked.error.issues[0]?.message ?? id);
 			if ((await firstMissingImage(db, [id])) !== null) {
 				return refusedUnder(box, NOT_STORED);
 			}
-			return { ok: true, draft: { ...draft, hero: checked.data } };
+			return { ok: true, content: { ...content, hero: checked.data } };
 		})
 	);
 }
@@ -481,9 +482,9 @@ export async function saveDonationPageGeneral(
 	if (!submission.ok) return invalid(400, submission.reject());
 	const heading = submission.value.heading ?? '';
 	return answer(EDIT_FORMS.donationPageGeneral, submission, gone, () =>
-		writeSection(db, target, submittedVersion(body), async (draft) => ({
+		writeSection(db, target, submittedVersion(body), async (content) => ({
 			ok: true,
-			draft: { ...draft, heading }
+			content: { ...content, heading }
 		}))
 	);
 }
@@ -492,8 +493,7 @@ export async function saveDonationPageGeneral(
  * the Donation page's About us: the organisation's mission and vision, and the banner by the id its
  * upload was answered with; a blank box takes each off. a banner newly placed is held to the
  * banner's shape (`bannerRefusal`), since the images route its upload went to takes a photo of any.
- * a banner the draft lets go of is freed in the same write, where no other document of the page
- * still names it.
+ * a banner the page lets go of is freed in the same write.
  */
 export async function saveDonationPageAbout(
 	db: Db,
@@ -505,17 +505,17 @@ export async function saveDonationPageAbout(
 	if (!submission.ok) return invalid(400, submission.reject());
 	const { mission, vision, banner_image_id: banner } = submission.value;
 	return answer(EDIT_FORMS.donationPageAbout, submission, gone, () =>
-		writeSection(db, target, submittedVersion(body), async (draft) => {
+		writeSection(db, target, submittedVersion(body), async (content) => {
 			const bannerImageId = banner || undefined;
-			if (bannerImageId !== undefined && bannerImageId !== draft.bannerImageId) {
+			if (bannerImageId !== undefined && bannerImageId !== content.bannerImageId) {
 				const size = await readImageSize(db, bannerImageId);
 				const refused = size === null ? NOT_STORED : bannerRefusal(size.width, size.height);
 				if (refused !== null) return refusedUnder(EDIT_BOXES.bannerImageId, refused);
 			}
 			return {
 				ok: true,
-				draft: {
-					...draft,
+				content: {
+					...content,
 					mission: mission || undefined,
 					vision: vision || undefined,
 					bannerImageId
@@ -527,8 +527,8 @@ export async function saveDonationPageAbout(
 
 /**
  * the Donation page's Donation settings: where gifts go, the smallest and largest gift and its
- * suggested amounts, under a form's program and giving rules, to the draft settings; the switches
- * are its Settings card's and stay as the draft holds them.
+ * suggested amounts, under a form's program and giving rules, to its settings row. the program is the
+ * operator's own choice from here on, and stops following the active programs (./donation-page.ts).
  */
 export async function saveDonationPageGiving(
 	db: Db,
@@ -545,16 +545,19 @@ export async function saveDonationPageGiving(
 		return invalid(400, submission.reject({ fieldErrors: boxErrors(errors) }));
 	}
 	return answer(EDIT_FORMS.donationPageGiving, submission, gone, () =>
-		writeSection(db, target, submittedVersion(body), async (draft, row) => {
-			const settings = await draftSettingsAfter(db, row, {
+		writeSection(db, target, submittedVersion(body), async (content, row) => {
+			const owned = await ownedSettingsAfter(db, await readOwnedRow(db, row), {
 				program: program.value,
-				giving: giving.value,
-				suggestedAmounts: giving.value.suggestedAmounts
+				giving: giving.value
 			});
-			if (settings === 'unknown_program') {
+			if (owned === 'unknown_program') {
 				return refusedUnder(EDIT_BOXES.programId, NO_SUCH_PROGRAM);
 			}
-			return { ok: true, draft: { ...draft, settings } };
+			return {
+				ok: true,
+				content,
+				alongside: { columns: { followsPrograms: false }, owned }
+			};
 		})
 	);
 }
@@ -571,10 +574,10 @@ export async function saveDonationPageSettings(
 	const { open_on_monthly, dedication_on, share_message } = submission.value;
 	const said = share_message ?? '';
 	return answer(EDIT_FORMS.donationPageSettings, submission, gone, () =>
-		writeSection(db, target, submittedVersion(body), async (draft) => ({
+		writeSection(db, target, submittedVersion(body), async (content) => ({
 			ok: true,
-			draft: {
-				...draft,
+			content: {
+				...content,
 				switches: { openOnMonthly: open_on_monthly, dedicationOn: dedication_on },
 				shareMessage: said === '' ? undefined : said
 			}

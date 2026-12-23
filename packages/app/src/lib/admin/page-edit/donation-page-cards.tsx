@@ -32,8 +32,8 @@ import { SectionCard, usePhotoRefusal, useScreenAnswer, useSeeded } from './sect
 
 // the Donation page's section cards on its edit screen (../../../routes/_app.admin.donation-page.tsx),
 // all but Videos (./videos-card.tsx): General, About us, Donation settings, Settings. each posts its
-// own form ($lib/page/edit-forms.ts) and its Save writes the draft alone, as a campaign's cards do
-// (./campaign-cards.tsx). the boxes are plain, so conform's own reading of them is compared with the
+// own form ($lib/page/edit-forms.ts) and its Save writes the page, which donors see at once
+// ($lib/server/pages/section-saves.ts). the boxes are plain, so conform's own reading of them is compared with the
 // seed as the save stores each (./changed.ts).
 
 const GENERAL = defineForm({

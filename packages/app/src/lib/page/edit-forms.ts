@@ -3,13 +3,13 @@
 // it. the cards post these ($lib/admin/), the saves parse them ($lib/server/pages/section-saves.ts),
 // and the loaders seed them ($lib/server/pages/section-seeds.ts), each from here.
 //
-// every card's Save writes the draft alone, but the campaign's name and its link, which move at
-// once (`saveCampaignGeneral`). Publish, Publish changes and Unpublish are ./publish-form.ts's.
+// every card's Save writes the page, at once what donors see where it is published. the presses on
+// the whole page are ./publish-form.ts's.
 //
 // each schema is flat (AGENTS.md → Forms). a row editor posts two lists side by side — `amount[i]`
 // beside `amount_label[i]` — and an emptied one posts no key. what a schema can say without the
 // page in hand it says here, so the browser says it before a round trip: a box's shape, its length,
-// how many rows. what needs the stored page — an amount inside the draft's bounds, a photo that was
+// how many rows. what needs the stored page — an amount inside the stored bounds, a photo that was
 // stored, a link nobody else holds — is the save's.
 //
 // pure and not under `$lib/server/**`: a component imports every name here.
@@ -37,6 +37,7 @@ import {
 	SHARE_MESSAGE_MAX,
 	STATEMENT_MAX
 } from './catalog';
+import type { PageState } from './keys';
 
 export { AMOUNT_LABEL_MAX, CAMPAIGN_AMOUNTS_MAX };
 
@@ -293,7 +294,7 @@ type ProgramOption = { readonly value: string; readonly label: string };
 export type ProgramChoices = {
 	/** every active program. */
 	readonly programs: readonly ProgramOption[];
-	/** the archived program the draft is still pinned to, which the select carries until changed. */
+	/** the archived program the page is still pinned to, which the select carries until changed. */
 	readonly retired: ProgramOption | null;
 };
 
@@ -372,24 +373,17 @@ export type DonationPageSettingsSeed = {
 	readonly monthlyOffered: boolean;
 };
 
-/**
- * where a page stands against what donors see, as the banner draws it: not public (never
- * published, or unpublished), ended, public as drafted, or public with draft changes.
- */
-export type BannerState = 'not_public' | 'ended' | 'public' | 'changed';
-
-export type EditBanner = {
-	readonly state: BannerState;
+/** where a page stands, for the presses its editor draws ($lib/server/pages/section-seeds.ts). */
+export type PageStatus = {
+	readonly state: PageState;
+	/** a campaign's Published switch, as stored: on for one that has ended too. */
+	readonly published: boolean;
 	/** where donors reach the page — `/winter-coats`, `/` — or null where it holds no address. */
 	readonly address: string | null;
-	/** the preview route framing the draft. */
+	/** the preview route. */
 	readonly preview: string;
-	/** Unpublish is offered: a campaign public now. */
-	readonly unpublishable: boolean;
-	/** End campaign is offered: a campaign live or unpublished. */
+	/** End campaign is offered: a campaign that has been published and has not ended. */
 	readonly endable: boolean;
 	/** Delete campaign is offered: a campaign never published. */
 	readonly deletable: boolean;
-	/** Undo publish is offered: the page is public and a Publish replaced an earlier live page. */
-	readonly undoable: boolean;
 };
