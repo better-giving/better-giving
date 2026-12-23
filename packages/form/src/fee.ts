@@ -127,10 +127,7 @@ function roundUp(feeMinor: number, step: number | undefined): number {
  * one flat charge, and a card priced above it — issued outside the account's country, or settled
  * through a currency conversion — is charged more than the rule says, leaving the org short of the
  * gift by the difference. that surcharge is proportional, so the shortfall grows with the gift and
- * at the top of `maxAmountMinor` it is dollars rather than cents. copy around this number may still
- * say the org receives the whole gift, and it does not rest on the size: the org is receiving rather
- * than disbursing, and the donor's receipt is for what they paid either way. the covered reading of
- * the fee row in ./views.ts is where that is said.
+ * at the top of `maxAmountMinor` it is dollars rather than cents.
  *
  * takes `undefined` as a first-class input. `feeRules` arrives as untrusted JSON keyed by rail,
  * and a response missing one key hands a caller `undefined` through a type that says otherwise;
@@ -329,22 +326,24 @@ export function depositIsUsable(quote: Quote): boolean {
  *
  * only `adjusted` reaches a screen. the correction screen exists exactly where the figure moved
  * (`confirm` in ./checkout.machine.ts), and the other two are what "charge straight through"
- * is made of — so their labels below are carried rather than rendered.
+ * is made of — so their labels below are carried and never said.
  */
 export const RECONCILIATION_KINDS = ['as_estimated', 'adjusted', 'unestimated'] as const;
 export type ReconciliationKind = (typeof RECONCILIATION_KINDS)[number];
 
 /**
- * what a screen would call each outcome.
+ * what each outcome is called, in words.
  *
  * keyed by `ReconciliationKind` rather than `string`, so a fourth kind is a type error here
- * rather than an empty line on the one screen whose job is to state the money. `adjusted` is the
- * one with a render site today (./views.ts); the other two are kept because a kind without a
- * sentence is a kind nobody can put back on a screen.
+ * rather than silence on the one screen whose job is to state the money. `adjusted` is the one in
+ * use today, spoken by the correction screen's announcement and drawn nowhere (./views.ts); the
+ * other two are kept because a kind without a sentence is a kind nobody can put into words. none
+ * names the control the donor pressed: on a wallet rail that is the wallet's own button, not
+ * Donate, so the sentences speak of the total alone.
  */
 export const RECONCILIATION_LABELS: Record<ReconciliationKind, string> = {
 	as_estimated: 'This is the total you were shown.',
-	adjusted: 'The total changed since you pressed Donate.',
+	adjusted: 'The total changed from the one you were shown.',
 	unestimated: 'This is the total you will be charged.'
 };
 

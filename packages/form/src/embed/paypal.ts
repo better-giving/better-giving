@@ -1313,9 +1313,9 @@ export function createPaymentSurface(
 	 *
 	 * every way the flow can leave a press without confirming it reaches here — a quote that failed,
 	 * one that landed and was not confirmed in its own task (a corrected total, a 2xx the flow refuses,
-	 * one that answered after the flow stopped waiting on it, Back from the correction screen behind
-	 * that), a second press on any rail, and the card letting go. its attempt is answered too, so
-	 * nothing it says afterwards is read.
+	 * one that answered after the flow stopped waiting on it, a step mark pressed on the correction
+	 * screen behind that), a second press on any rail, and the card letting go. its attempt is
+	 * answered too, so nothing it says afterwards is read.
 	 */
 	function abandon(reason: unknown): void {
 		const press = opened;
@@ -1388,7 +1388,7 @@ export function createPaymentSurface(
 			return settled(press.attempt);
 		}
 
-		// no window waiting on this token — the correction screen's Confirm above all, whose press
+		// no window waiting on this token — the correction screen's Give above all, whose press
 		// carries an activation of its own and calls this port inside it, so a window opened here on
 		// the order or subscription already in hand is not blocked; any other caller opens without
 		// one. the port is handed no cadence, so the one `cadence` last carried says which it is.

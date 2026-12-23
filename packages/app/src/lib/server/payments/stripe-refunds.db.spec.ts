@@ -194,6 +194,7 @@ async function quotedGift(totalMinor = 10_000): Promise<string> {
 		occurredAt: new Date(SETTLED * 1000),
 		consentedToContact: false,
 		note: undefined,
+		benefit: null,
 		tribute: null,
 		programId: null
 	});

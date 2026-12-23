@@ -231,10 +231,9 @@ describe('the state projection', () => {
 		expect(state.fv.amountMinor).toBe(2500);
 	});
 
-	it('names the rail on the correction step, taken off the payer the quote was minted for', async () => {
-		// this form draws no rail control, so the word on the screen that authorizes the charge
-		// cannot come from one. it comes off the committed payer, which is the rail the intent was
-		// actually minted on — a screen echoing anything else would be describing a different gift.
+	it('carries the rail on the correction step, taken off the payer the quote was minted for', async () => {
+		// the correction screen gives by its own button or by the wallet's off this rail, so it is
+		// the committed payer's: the rail the intent was actually minted on.
 		const { get } = api(
 			(send) => {
 				send({ type: 'SET_AMOUNT', amountMinor: 2500 } as never);
@@ -265,10 +264,10 @@ describe('the state projection', () => {
 	});
 
 	it('carries the committed rail onto every screen a donor waits under', async () => {
-		// the correction screen is not the only one whose words name a rail, and the three below
-		// cannot reach the payer the quote was minted for. a consumer threading a reading of its own
-		// alongside the state it already holds is the same answer derived twice, on pages we cannot
-		// reach — so the projection carries it once.
+		// the words on these three screens depend on the rail, and none of the three can reach the
+		// payer the quote was minted for. a consumer threading a reading of its own alongside the
+		// state it already holds is the same answer derived twice, on pages we cannot reach — so the
+		// projection carries it once.
 		for (const step of ['redirecting', 'processing', 'indeterminate'] as const) {
 			const { get } = api(submittedOn('paypal'), {
 				config: EVERY_RAIL,
@@ -639,16 +638,29 @@ describe('the prop getters', () => {
 		expect(actor.getSnapshot().value).toBe('details');
 	});
 
-	it('shuts every mark on a screen that is not a numbered step', () => {
-		// a takeover draws no step head, and the marks it would carry stand for screens the donor
-		// cannot walk back to from a thank-you.
+	it('shuts every mark while the total is being asked for', () => {
+		// the wait after Donate is no step to stand on or go to.
 		const { get, actor } = api(readyToSubmit);
 		actor.send({ type: 'SUBMIT' });
 
-		expect(get().stepButtons.map((button) => (button as { current: boolean }).current)).toEqual([
-			false,
-			false,
-			false
+		const shut = expect.objectContaining({ current: false, available: false });
+		expect(get().stepButtons).toEqual([shut, shut, shut]);
+	});
+
+	it('stands the correction screen on the last mark, with both steps behind it open', async () => {
+		const { get, actor } = api((send) => readyToSubmit(send), {
+			ports: {
+				quote: async () => ({ paymentToken: 'pi_1_secret_x', feeMinor: 150, totalMinor: 2650 })
+			}
+		});
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+
+		expect(actor.getSnapshot().value).toBe('confirm');
+		expect(get().stepButtons).toEqual([
+			expect.objectContaining({ step: 1, current: false, available: true }),
+			expect.objectContaining({ step: 2, current: false, available: true }),
+			expect.objectContaining({ step: 3, current: true })
 		]);
 	});
 
@@ -743,7 +755,6 @@ describe('the crypto projection', () => {
 				giftLabel: '19 XRP gift',
 				gift: 'About $19.00',
 				fee: '+ about $0.20',
-				feeLine: 'You add about $0.20 toward the processing fee.',
 				total: 'About $19.20',
 				action: 'Continue'
 			}
@@ -765,7 +776,6 @@ describe('the crypto projection', () => {
 		expect(get().state).toMatchObject({
 			coinReview: {
 				fee: null,
-				feeLine: 'Acme Relief Fund pays the processing fee out of your gift.',
 				total: 'About $19.00'
 			}
 		});
@@ -1013,7 +1023,7 @@ describe('what the donor gives, projected', () => {
 		expect((get().unitSelect as { value: string }).value).toBe('stock:AAPL');
 	});
 
-	it('asks the pill to be focused once the donor comes back to change what they give', async () => {
+	it('stands an open deposit address on the last mark, with the two behind it to go back to', async () => {
 		const { actor, get } = api(undefined, {
 			config: UNITS,
 			ports: {
@@ -1049,11 +1059,14 @@ describe('what the donor gives, projected', () => {
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 		expect(get().state.step).toBe('awaitingDeposit');
-		expect(get().unit.returned).toBe(false);
+		expect(get().stepButtons).toMatchObject([
+			{ step: 1, current: false, available: true },
+			{ step: 2, current: false, available: true },
+			{ step: 3, current: true, available: false }
+		]);
 
-		(get().backButton as { onClick: () => void }).onClick();
+		(get().stepButtons[0] as { onClick: () => void }).onClick();
 		expect(get().state.step).toBe('amount');
-		expect(get().unit.returned).toBe(true);
 	});
 });
 

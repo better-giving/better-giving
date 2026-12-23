@@ -406,10 +406,11 @@ export type PayableCoin = {
  * every reader in this directory degrades on that rather than throwing, because an exception here
  * stops a donation form from working at all.
  *
- * the legal identity fields are neither optional nor cosmetic. `orgLegalName`, `ein` and
- * `deductibilityStatement` are the one thing the form cannot know and is not allowed to omit
- * from a screen that solicits a tax-deductible gift, which is why they are required strings
- * here rather than `?`.
+ * the legal identity fields are not optional. `orgLegalName`, `ein` and `deductibilityStatement`
+ * are what a tax-deductible gift is solicited under, which is why they are required strings here
+ * rather than `?`, and `readFormConfig` in ./config.ts refuses a response missing one. the element
+ * draws no `deductibilityStatement`, and states an EIN only in the IRA (QCD) transfer details
+ * (`Pledge` below).
  */
 export type FormConfig = {
 	readonly formId: string;
@@ -443,12 +444,11 @@ export type FormConfig = {
 	/**
 	 * the rails a donor may pick here.
 	 *
-	 * `stock` and `ira_qcd` are listed exactly while the organisation has turned each on under
-	 * Payments, `stock` only once a ticker list is held as well (`offersStock` in the app's
-	 * `src/lib/server/forms/published-config.ts`), each priced by a zero rule in `feeRules`, and
-	 * neither takes a gift that repeats. `ira_qcd` is a row in the review step's payment box. `stock`
-	 * is not: the payment box draws no row for it, and no screen in this package sends a stock pledge
-	 * (`steer` in ./element.ts).
+	 * `stock` and `ira_qcd` are listed only where the organisation has turned each on under Payments,
+	 * and never on a form that gives the donor something back. `stock` also needs a ticker list held
+	 * (`offersStock` in the app's `src/lib/server/forms/published-config.ts`). each is priced by a
+	 * zero rule in `feeRules`, and neither takes a gift that repeats. `ira_qcd` is a row in the review
+	 * step's payment box. `stock` is not: the payment box draws no row for it.
 	 */
 	readonly paymentMethods: readonly PaymentMethod[];
 	readonly feeCoverage: FeeCoverage;
@@ -456,15 +456,17 @@ export type FormConfig = {
 	readonly orgLegalName: string;
 	/** the sponsor's, where `sponsor` below is present; the organisation's otherwise. */
 	readonly ein: string;
-	/** the sponsor's, where `sponsor` below is present; the organisation's otherwise. */
+	/**
+	 * the sponsor's, where `sponsor` below is present; the organisation's otherwise. on a form that
+	 * gives the donor something back, it is about that.
+	 */
 	readonly deductibilityStatement: string;
 	/**
 	 * whether a gift that landed is followed by an emailed receipt.
 	 *
 	 * present only when the response's `receipts` is boolean true (`readFormConfig` in ./config.ts).
 	 * absent, the thank-you in ./views.ts names who has the gift and does not say a receipt is on
-	 * its way. the review step names the address only when this is true. when the donor gave an
-	 * address and this is not true, that step says no email will be sent.
+	 * its way.
 	 */
 	readonly receipts?: boolean;
 	readonly turnstileSiteKey?: string;

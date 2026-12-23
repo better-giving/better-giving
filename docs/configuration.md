@@ -57,11 +57,11 @@ The lookup calls Better Giving's nonprofit service at `nonprofits.better.giving`
 
 Registered name, EIN, address, mission, vision, brand colour, social links, and logo are rows in the database. US 501(c)(3) only: the EIN is checked to the digit and stored `12-3456789`. Another jurisdiction forks and changes that rule.
 
-Every form prints the standard receipt sentence, "No goods or services were provided in exchange for this gift." Gifts carrying a benefit (a gala ticket, member perks) make it wrong: edit `SUGGESTED_DEDUCTIBILITY_STATEMENT` in `packages/operator/src/deductibility.ts` and rebuild the image, or write `org_profile.deductibility_statement` directly, where a non-empty value wins. Your organisation makes the claim. A tax professional reviews it.
+If donors get something back for a gift (a gala ticket, member perks), fill in Benefit and Fair market value on the donation form, or in the campaign's settings. The receipt then names the benefit and its value, and the deductible part of the gift is what the donor gave above that value. Such a form takes one-time gifts only, none from stock, crypto, an IRA or a donor-advised fund, and its smallest gift can't be below the value. Every other receipt says that nothing was given in exchange, so fill the boxes in before the form takes its first gift. Your organisation makes the claim. A tax professional reviews it.
 
 ## Mail
 
-Set `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`, and `MAIL_FROM`, recreate, then Settings → Mail → Send test email. `MAIL_FROM` is a bare address, not `Name <a@b>`: it is the envelope sender too. `SMTP_PORT` is optional, and 465 is the only value accepted (`packages/app/src/lib/server/email/smtp-config.ts`). Until mail is set, donors get no receipt and Settings says so.
+Set `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`, and `MAIL_FROM`, recreate, then Settings → Mail → Send test email. `MAIL_FROM` is a bare address, not `Name <a@b>`: it is the envelope sender too. `SMTP_PORT` is optional, and 465 is the only value accepted (`packages/app/src/lib/server/email/smtp-config.ts`). Until mail is set, donors get no receipt and Settings says so. Send your own written acknowledgment until then: a donor needs one to deduct a gift of $250 or more.
 
 Port 465 and no other, 587 included. 587 opens in the clear and upgrades only if a strippable `STARTTLS` offer survives the path. This app refuses every other port. Postmark documents no 465 and cannot be used. A local mail catcher cannot be used either: a host on `localhost` or a private network is refused by name. Paste a key or password exactly as the provider shows it. The four values are separate so that nothing in a credential needs escaping.
 

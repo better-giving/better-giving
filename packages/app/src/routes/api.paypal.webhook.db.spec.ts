@@ -365,6 +365,7 @@ describe('POST /api/paypal/webhook — a capture refund', () => {
 			occurredAt: new Date(SETTLED),
 			consentedToContact: false,
 			note: undefined,
+			benefit: null,
 			tribute: null,
 			programId: null
 		});

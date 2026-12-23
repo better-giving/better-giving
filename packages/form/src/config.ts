@@ -11,8 +11,7 @@
 //   - a field the form cannot solicit a gift without makes the whole config `null`, and the
 //     element says so instead of rendering. the legal identity is the clearest case — `FormConfig`
 //     in ./v1.ts keeps `orgLegalName`, `ein` and `deductibilityStatement` required strings rather
-//     than optional ones for exactly this reason, and says so where the type is declared: a
-//     donation form that omits the deductibility statement is one that should not be on screen.
+//     than optional ones for exactly this reason, and says so where the type is declared.
 //     the amount bounds are the same kind of thing from the other end: without them no amount is
 //     ever complete, so the form would render and refuse every gift silently. an unreadable
 //     `sponsor`, or one whose `ein` is not the config's, is the same kind: `ein` and

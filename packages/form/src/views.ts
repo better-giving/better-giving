@@ -45,7 +45,6 @@ import {
 	type PledgeScreen
 } from './pledge-screen';
 import {
-	CHANGE_WHAT_YOU_GIVE,
 	CONTINUE,
 	COVER_THE_FEE,
 	coinRefusalSentence,
@@ -621,16 +620,17 @@ type Receipt = 'none' | 'charged' | 'pending';
  */
 type Takeover = {
 	readonly heading: string;
+	/**
+	 * whether the step marks stand beside the heading, as on the last step's head. a screen that
+	 * draws them has no other way back.
+	 */
+	readonly marks: boolean;
 	readonly body: string;
 	readonly receipt: Receipt;
 	/** what the receipt's total is called on this screen. */
 	readonly totalLabel: string;
 	/** the line inside the receipt block, under the total. */
 	readonly receiptNote: string;
-	/** the line under the receipt: what the flow is saying about the figure it just stated. */
-	readonly aside: string;
-	/** the rail this gift is about to go down, echoed back before it is authorized. */
-	readonly method: string;
 	/** announced through the live region, for the reader who is not looking at the figure. */
 	readonly announce: string;
 	/**
@@ -642,14 +642,11 @@ type Takeover = {
 	readonly deadline: string;
 	readonly failure: string;
 	readonly primary: { readonly label: string; readonly submit: boolean } | null;
-	/** the line under the primary control, stating what pressing it does. */
-	readonly primaryNote: string;
 	/** where and how much to send a `crypto` gift, on the one screen that states it. */
 	readonly deposit: DepositScreen | null;
 	/**
-	 * the way out of the screen: beside the primary where there is one, alone where there is not.
-	 * `filled` draws it as the registry's secondary button rather than as words, which is how the
-	 * pledge screens draw theirs.
+	 * the press that starts a new card, on a screen the gift ended on. `filled` draws it as the
+	 * registry's secondary button rather than as words, which is how the pledge screens draw theirs.
 	 */
 	readonly secondary: { readonly label: string; readonly filled?: true } | null;
 	/** what a saved pledge's screens list (./pledge-screen.ts), on the screens that have one. */
@@ -657,22 +654,12 @@ type Takeover = {
 	/** a link under the primary, drawn as the registry's secondary button: a pledge's instructions, emailed. */
 	readonly secondaryLink: { readonly label: string; readonly href: string } | null;
 	/**
-	 * the line under the way out, on the one screen that has one.
-	 *
-	 * it stands there rather than among the notes because of what it is for: the details are in the
-	 * donor's inbox, which is the whole reason they may close this page — so it is read under the
-	 * control that leaves, where it reads as permission rather than as a note nobody needed.
+	 * the last line of the address screen: its details are in the donor's inbox, so they may close
+	 * this page.
 	 */
 	readonly secondaryNote: string;
 	/** the thank-you's employer ask under the receipt (./employer-ask.ts), on the one screen that has it. */
 	readonly employer: EmployerAskScreen | null;
-	/**
-	 * the served deductibility statement, as served, on the screens a gift in kind is committed from
-	 * (the address a coin is sent to, a pledge's transfer instructions). the review step that draws it
-	 * for the other rails (`giveStep`, in this file) is not the last screen of a coin or IRA gift
-	 * and is never reached by a stock gift; `''` draws no node.
-	 */
-	readonly statement: string;
 	/** the program page's sentence sending the donor to the donate page (`PROGRAM_STOPPED` below). */
 	readonly programStopped: boolean;
 };
@@ -691,26 +678,23 @@ export const PROGRAM_STOPPED = {
 
 const BLANK: Takeover = {
 	heading: '',
+	marks: false,
 	body: '',
 	receipt: 'none',
 	totalLabel: '',
 	receiptNote: '',
-	aside: '',
-	method: '',
 	announce: '',
 	arrival: '',
 	mandate: '',
 	deadline: '',
 	failure: '',
 	primary: null,
-	primaryNote: '',
 	deposit: null,
 	secondary: null,
 	secondaryNote: '',
 	employer: null,
 	pledge: null,
 	secondaryLink: null,
-	statement: '',
 	programStopped: false
 };
 
@@ -773,7 +757,6 @@ function pledgedScreen(
 			: 'Ask your custodian to send this gift using the details below. Your gift counts when it arrives.',
 		// not while the next press is in flight, so a second refusal arrives into a cleared region.
 		announce: notice === null || state.phase === 'telling' ? '' : spoken(notice),
-		statement: config.deductibilityStatement,
 		pledge: {
 			notice,
 			summary,
@@ -969,32 +952,26 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 	switch (state.step) {
 		case 'confirm': {
 			const { reconciliation: seen } = state;
-			// both figures, because a total that moved between what the donor pressed and what
-			// authority charges is the one thing this screen exists to say out loud — a silent
-			// correction here would be worse than never having estimated.
-			const aside = `${RECONCILIATION_LABELS.adjusted} It is now ${money(seen.totalMinor)}, not ${money(seen.shownTotalMinor)}.`;
 			return {
 				...BLANK,
-				// not "Confirm your gift". the donor pressed Donate on the step before this one and
-				// believes they have already confirmed; a heading that asked again would read as the
-				// form having lost their press rather than as the figure having moved.
+				// not "Confirm your gift". the donor pressed to give on the step before this one, on
+				// Donate or on a wallet's own button, and believes they have already confirmed once; a
+				// heading that asked again would read as the form having lost their press rather than
+				// as the figure having moved.
 				heading: 'The total changed',
 				receipt: 'charged',
 				totalLabel: 'Charged today',
 				receiptNote: recurring(state.quote.totalMinor, state.fv.frequency),
-				aside,
-				method: PAYMENT_METHOD_LABELS[state.method],
-				// always announced. this screen renders only where the figure moved, so its existence
-				// is the news and there is no match left for an announcement to teach distrust of.
-				announce: aside,
-				// a different verb from the press that reached here, and the aside is why: it says
-				// "since you pressed Donate", which names a control that has to still be the one on
-				// the step behind this screen.
+				// always announced, with both figures, in words the card does not draw. this screen renders
+				// only where the figure moved, so its existence is the news and there is no match left for
+				// an announcement to teach distrust of.
+				announce: `${RECONCILIATION_LABELS.adjusted} It is now ${money(seen.totalMinor)}, not ${money(seen.shownTotalMinor)}.`,
+				// a different verb from Donate, the press that reached here, so this press reads as
+				// consent to the new figure and not as the first press asked for again. on a wallet
+				// rail this button is hidden and the wallet's own button stands in its place
+				// (placePayment), because only that button opens the wallet's sheet.
 				primary: { label: `Give ${money(state.quote.totalMinor)}`, submit: true },
-				// what going back actually offers. the step behind this one is the payment step, and
-				// a control naming the amount would send a donor looking for a figure they cannot
-				// change there.
-				secondary: { label: 'Change payment method' }
+				marks: true
 			};
 		}
 
@@ -1010,10 +987,7 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				// does.
 				mandate: state.quote.mandate?.text ?? '',
 				primary: { label: `Authorize ${money(state.quote.totalMinor)}`, submit: true },
-				// stated beside the provider's text rather than inside it, so nothing here reads as
-				// part of the authorization.
-				primaryNote: `Pressing this authorizes ${org} to take ${money(state.quote.totalMinor)} from the account you entered.`,
-				secondary: { label: 'Use a different payment method' }
+				marks: true
 			};
 
 		case 'redirecting':
@@ -1080,9 +1054,8 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 			return {
 				...BLANK,
 				heading: 'Send your gift',
-				statement: config.deductibilityStatement,
 				deposit: depositScreen(state, config, money),
-				secondary: { label: CHANGE_WHAT_YOU_GIVE },
+				marks: true,
 				secondaryNote: `Also sent to ${state.email}.`
 			};
 
@@ -1199,7 +1172,7 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				: {
 						...BLANK,
 						heading: 'Confirming your gift…',
-						body: 'We are confirming your payment. Please do not close this page.'
+						body: 'Please do not close this page.'
 					};
 
 		// the three the card renders as a numbered step rather than as a takeover.
@@ -1251,8 +1224,7 @@ type DetailsField = {
  * rather than a second string kept in step with it — which is what makes WCAG 2.5.3 structural here
  * instead of maintained (https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html). the
  * control carries no `aria-label`: one would replace the name with something a speech-input donor
- * cannot see, and what the decision does to the money is a line on the card (`feeNote` below) rather
- * than an elaboration only a screen reader is given.
+ * cannot see.
  *
  * it names the decision rather than the row. the row is called `Processing fee` on every screen
  * past the review step, where the decision has been made and the line is an entry in the account.
@@ -1666,10 +1638,11 @@ export function createCard(
 
 	// ── the step heads ─────────────────────────────────────────────────────────────────────────
 	//
-	// one per numbered step, each the step's heading and the three marks beside it. the heading is
-	// where focus lands when the flow changes screen, which is why it takes `tabindex="-1"`: hiding
-	// a step hides the control that held focus, and focus falls to the document body with nothing
-	// said. three steps means that would happen twice per gift.
+	// one per numbered step, each the step's heading and the three marks beside it. the takeovers'
+	// own head is built with them below. the heading is where focus lands when the flow changes
+	// screen, which is why it takes `tabindex="-1"`: hiding a step hides the control that held
+	// focus, and focus falls to the document body with nothing said. three steps means that would
+	// happen twice per gift.
 	//
 	// the count is described rather than read after: a caret arriving on the heading announces the
 	// heading, and a donor arriving there would be told which screen they are on and not how far
@@ -1689,7 +1662,7 @@ export function createCard(
 	/**
 	 * every mark that is a control, kept so the patch can tell it whether the flow would take it.
 	 *
-	 * across all three heads rather than per head: `stepButtons` (./connect.ts) is one projection
+	 * across every head rather than per head: `stepButtons` (./connect.ts) is one projection
 	 * of one flow, and the head a donor is looking at is the only one whose marks are on screen.
 	 */
 	const stepMarks: { readonly at: number; readonly node: HTMLElement }[] = [];
@@ -1701,7 +1674,9 @@ export function createCard(
 	 * subtrees and only one is ever on screen, so a shared set would have to be re-parented on every
 	 * patch. it is also what lets the current mark be a `<span>` at build time — head `index` is
 	 * only ever drawn while the flow is on step `index`, so which of its marks is the current one
-	 * never changes, and a tag name is the one thing a patch cannot move.
+	 * never changes, and a tag name is the one thing a patch cannot move. the takeover's screens
+	 * share a head of their own, built at the last step's index because that step's press reached
+	 * each one that draws it.
 	 *
 	 * `type="button"` on every one of them, and it is not optional inside a `<form>`: a `<button>`
 	 * defaults to submitting, and on the review step the form's default button is Donate. a mark
@@ -1711,8 +1686,9 @@ export function createCard(
 	 * because they are reached by tab from anywhere on the step and a bare number tells a donor
 	 * arriving on one out of context nothing. the one they are standing on is named for the screen
 	 * and stops there: it is not somewhere to go, `aria-current` already says it is where they are,
-	 * and the ordinal is on this head twice over already — as the count, and as what the count
-	 * describes the heading with.
+	 * and on a numbered step the ordinal is on the head twice over already — as the count, and as
+	 * what the count describes the heading with. a takeover's head has no count, because its
+	 * heading is not a step's name.
 	 *
 	 * that one is a `role="img"` rather than a bare `<span>`, so a screen reader walking the card by
 	 * control finds three marks on a head that draws three. an `img` takes its name from the author
@@ -1722,7 +1698,7 @@ export function createCard(
 	 * the drawn shape carries the step's number and no words, and the name of each mark a donor may
 	 * press holds that number as a word, so a donor speaking what they see still reaches it
 	 * (https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html). the one they stand on is no
-	 * control, and its number is the head's count.
+	 * control, and on a numbered step its number is the head's count.
 	 *
 	 * the press is read off the flow at press time rather than bound once: one landing after the flow
 	 * has moved on is an event the machine does not handle. a mark drawn unavailable is left able to
@@ -1736,7 +1712,8 @@ export function createCard(
 			'div',
 			{ class: 'step-dots' },
 			STEP_HEADINGS.map((heading, at) => {
-				// the number is drawn for the eye; a pressable mark's name and the head's count say it.
+				// the number is drawn for the eye. a pressable mark's name says it, and on a numbered
+				// step the head's count says the current one's.
 				const mark = make(doc, 'span', { class: 'step-mark', 'aria-hidden': 'true' }, [
 					String(at + 1)
 				]);
@@ -2697,10 +2674,6 @@ export function createCard(
 		feeBox,
 		make(doc, 'span', { class: 'switch-thumb' })
 	]);
-	// what the decision does, in both readings, and it is on the card rather than only in the box's
-	// accessible name: a sighted donor never reads a name, and the fee is the one line of the receipt
-	// where the figure alone does not say what was decided.
-	const feeNote = make(doc, 'p', { class: 'fee-note', id: 'fee-note', hidden: true });
 	// the label's last word and the switch, held in one run that never breaks (`.fee-tail` in
 	// ./styles/parts.css). chromium breaks before an atomic inline that does not fit whatever the text
 	// before it or an ancestor's `white-space` says, so a switch set after the words alone lands on a
@@ -2715,14 +2688,13 @@ export function createCard(
 	]);
 	// the same row read as an account rather than operated as a decision, which is every screen past
 	// the review step. two nodes rather than one relabelled: only one of them is ever on screen, and
-	// the ledger reading is a label beside a figure where the other is a label, a switch and a
-	// sentence under both — one node moved between those two shapes is a patch rebuilding its own
-	// subtree, and a relabelled control is one a screen reader hears change identity under it.
+	// the ledger reading is a label beside a figure where the other is a label and a switch — one
+	// node moved between those two shapes is a patch rebuilding its own subtree, and a relabelled
+	// control is one a screen reader hears change identity under it.
 	const feeName = make(doc, 'span', { class: 'row-label' }, ['Processing fee']);
 	const feeRow = make(doc, 'div', { class: 'row fee', hidden: true }, [
 		feeName,
 		feeDecision,
-		feeNote,
 		feeFigureName,
 		feeFigure
 	]);
@@ -2807,7 +2779,7 @@ export function createCard(
 		id: 'contribution-problem',
 		hidden: true
 	});
-	const contributionNote = make(doc, 'p', { class: 'fee-note', id: 'contribution-note' });
+	const contributionNote = make(doc, 'p', { class: 'contribution-note', id: 'contribution-note' });
 	/** which of `contributionLine`'s readings the note holds, so a patch that keeps it writes nothing. */
 	let contributionNoteDrawn = '';
 	const contributionRow = make(doc, 'div', { class: 'row contribution', hidden: true }, [
@@ -2971,7 +2943,7 @@ export function createCard(
 	//
 	// one screen turns it off, and it is the correction screen: the announcer states both figures
 	// there, so the region would say the new total a second time. `update` below is where that is
-	// written, off the same test as the mark on the figure.
+	// written.
 	//
 	// nothing about the drawing follows the tag: `.figure` carries no `::part()` name, the `summary`
 	// part is on the block below, and ./styles/parts.css and ./styles/motion.css both select this by
@@ -3339,34 +3311,9 @@ export function createCard(
 		if (after.step === 'give' && after.method === 'ira_qcd') iraPanel.focus();
 	}
 
-	// the line that closes the gap the split opens: the step that takes the money shows no field
-	// the donor filled in. an empty address leaves it empty and hidden. `config.receipts === true`
-	// (present only when the served config set it, ./v1.ts) names the address the receipt is going
-	// to; otherwise the line says no email will be sent, so a deployment that cannot mail one does
-	// not promise it. the step head's mark for the details step is the way to change the address.
-	// it reuses the aside role rather than naming a surface of its own.
-	//
-	// it stands directly over the button: the last thing a donor takes in before the press is this
-	// line, and a line standing at the step's own rhythm between two blocks reads as a third block
-	// rather than as part of either. the sheet closes the gap on that pair by
-	// adjacency (`.aside:has(+ [part~='submit'])` in ./styles/layout.css), so the order here is what
-	// that rule is written against and nothing may stand between the two.
-	const receiptTo = make(doc, 'p', { class: 'aside', hidden: true });
-
 	// after the press rather than before it, for the reason `challenge` is last on its own step,
 	// and because what it holds is the thing that press is waiting on.
 	const heldChallenge = make(doc, 'div', { class: 'challenge' });
-
-	// the statement the served config carries, drawn as served on the step that takes the money and
-	// never reworded here. an empty statement draws no node rather than an empty line; the parse
-	// (`readFormConfig` in ./config.ts) already refuses a blank one, so this holds for a config
-	// built any other way. it stands above `receiptTo` because that line and the press are adjacent
-	// by rule (`.aside:has(+ [part~='submit'])` in ./styles/layout.css). the hosted page draws the
-	// same node in its own `GiveStep`.
-	const deductibility =
-		config.deductibilityStatement === ''
-			? []
-			: [make(doc, 'p', { class: 'ds-block-note' }, [config.deductibilityStatement])];
 
 	const giveHead = stepHead();
 	const giveStep = make(doc, 'section', { class: 'step step-give', hidden: true }, [
@@ -3376,8 +3323,6 @@ export function createCard(
 		paymentGroup,
 		oneTimeGroup,
 		paymentMessage,
-		...deductibility,
-		receiptTo,
 		submitButton,
 		heldChallenge
 	]);
@@ -3393,6 +3338,11 @@ export function createCard(
 	// step that held focus, and a takeover the donor is never taken to is one a screen reader is
 	// never told about.
 	const takeoverHeading = make(doc, 'h2', { part: part('heading'), tabindex: -1 });
+	const takeoverMarks = stepDots(STEP_COUNT);
+	const takeoverHead = make(doc, 'header', { class: 'step-head' }, [
+		takeoverHeading,
+		takeoverMarks
+	]);
 	const takeoverBody = make(doc, 'p', { class: 'prose', hidden: true });
 	const takeoverStopped = make(doc, 'p', { class: 'prose stopped', hidden: true }, [
 		PROGRAM_STOPPED.before,
@@ -3400,11 +3350,9 @@ export function createCard(
 		PROGRAM_STOPPED.after
 	]);
 	// where the receipt block is moved to, so there is one of it rather than a copy per screen.
-	// the same node carrying the same figure across the two-phase confirm is what makes the total
-	// the donor authorizes recognisably the one they were shown.
+	// the same node across the two-phase confirm is what makes the receipt the donor authorizes
+	// recognisably the one they were shown, with a new total in it where the total changed.
 	const receiptSlot = make(doc, 'div', { class: 'receipt-slot', hidden: true });
-	const takeoverAside = make(doc, 'p', { class: 'aside', hidden: true });
-	const takeoverMethod = make(doc, 'p', { class: 'aside', hidden: true });
 	const mandateText = make(doc, 'p', { class: 'mandate-text' });
 	// scrollable and never a gate on the button. requiring a scroll to the bottom before the
 	// control works is a keyboard trap, and what the provider requires is that the wording is
@@ -3431,10 +3379,6 @@ export function createCard(
 	// card's one region (`announce` on the `failed` screen above), and a sentence that speaks from
 	// here as well is the same decline read out twice.
 	const failureMessage = make(doc, 'p', { class: 'message', hidden: true });
-	// the statement the served config carries, drawn as served over the instructions a gift in kind
-	// is committed from, as `giveStep` draws it over the press for every other rail. it is in the
-	// tree only while a screen states one: an empty statement draws no node.
-	const statementNote = make(doc, 'p', { class: 'ds-block-note' });
 	// a Copy's outcome is said on the card's region, again on every press: the words do not change.
 	// it is `held` under the heading it was pressed under, because the reading loop patches the
 	// card every few seconds.
@@ -3458,22 +3402,23 @@ export function createCard(
 		{ part: part('action'), class: REGISTRY_CLASS.action, type: 'button', hidden: true },
 		[primaryLabel, spinner(doc)]
 	);
-	const primaryNote = make(doc, 'p', { class: 'aside', hidden: true });
 	const secondaryButton = make(doc, 'button', {
 		part: part('action-quiet'),
 		type: 'button',
 		hidden: true
 	});
 
-	/** what the two takeover controls do, which is a different thing on every screen. */
+	/** what the primary takeover control does, which is a different thing on every screen. */
 	let onPrimary: (() => void) | null = null;
-	let onSecondary: (() => void) | null = null;
 	primaryButton.addEventListener('click', () => onPrimary?.());
-	secondaryButton.addEventListener('click', () => onSecondary?.());
+	// `success` is terminal and is given no way out (./checkout.machine.ts), so the second gift is a
+	// new card rather than an event. it starts empty: this form is embedded on pages nobody here can
+	// see, including shared ones, and a name and email carried onto the next donor's screen is the
+	// last donor's. a told pledge's Done is the same door.
+	secondaryButton.addEventListener('click', () => restart());
 
-	// the way out and the line that makes taking it safe are one group, so the line stands under the
-	// control at the group's own step rather than a screen's step away from it. every other takeover
-	// writes no line and the group is the control alone.
+	// the screen's end: the control that starts a new card, a pledge's emailed instructions, or the
+	// address screen's line saying where its details were sent.
 	const secondaryNote = make(doc, 'p', { class: 'aside', hidden: true });
 	// a link rather than a press: what it opens is the donor's own mail client, addressed to nobody
 	// (`instructionsMailto` in ./pledge.ts). the registry's secondary button, which takes an `<a>`.
@@ -3488,7 +3433,7 @@ export function createCard(
 		secondaryNote
 	]);
 
-	// the presses read the flow at press time, as the two takeover controls above do.
+	// the presses read the flow at press time, as the takeover's primary above does.
 	const employerAsk = createEmployerAsk(doc, {
 		input: (typed) => now().employerField.onChange(typed),
 		// the patch the press asks for has been drawn by the time `onClick` returns, so the flags are
@@ -3508,12 +3453,10 @@ export function createCard(
 	});
 
 	const takeover = make(doc, 'section', { class: 'step takeover', hidden: true }, [
-		takeoverHeading,
+		takeoverHead,
 		takeoverBody,
 		takeoverStopped,
 		receiptSlot,
-		takeoverAside,
-		takeoverMethod,
 		mandateWell,
 		deadlineBlock,
 		failureMessage,
@@ -3521,7 +3464,6 @@ export function createCard(
 		pledgeBlock.root,
 		primaryButton,
 		toldChallenge,
-		primaryNote,
 		employerAsk.root,
 		foot
 	]);
@@ -4182,19 +4124,11 @@ export function createCard(
 		toggleAttribute(submitButton, 'aria-busy', busy ? 'true' : null);
 		toggleAttribute(submitButton, 'part', partWhen('action', { submit: true, busy }));
 
-		// the one figure the flow is entitled to draw a donor's eye back to: a total that is not the
-		// one they pressed Donate on. it is exactly the correction screen, which is the only screen
-		// reached where the two differ — so the mark and the screen say the same thing once.
-		//
-		// and the one screen where the figure is drawn to the eye is the one where it is taken off the
-		// ear. `aria-live` overrides what the tag's own `role="status"` sets, so this turns the region
-		// off for exactly that screen: the announcer states both figures there — "It is now X, not Y" —
-		// and a total speaking under that sentence is the new figure read out twice, to the donor who
-		// has just been told it moved. off the same test as the mark, so the two cannot come to
-		// disagree about which screen they mean.
-		const corrected = api.state.step === 'confirm';
-		toggleAttribute(totalFigure, 'data-changed', corrected ? '' : null);
-		toggleAttribute(totalFigure, 'aria-live', corrected ? 'off' : null);
+		// `aria-live` overrides what the tag's own `role="status"` sets, so this turns the region off
+		// for exactly the correction screen: the announcer states both figures there — "It is now X,
+		// not Y" — and a total speaking under that sentence is the new figure read out twice, to the
+		// donor who has just been told it moved.
+		toggleAttribute(totalFigure, 'aria-live', api.state.step === 'confirm' ? 'off' : null);
 
 		const totalWords = updateSummary(api, screen);
 
@@ -4268,22 +4202,19 @@ export function createCard(
 
 		// last, and after the step it lands in has been un-hidden: a heading inside a `hidden`
 		// subtree is not focusable, and a caret that failed to land is the defect this exists for.
-		// four arrivals put the caret somewhere other than the heading, each on the control that fixes
+		// three arrivals put the caret somewhere other than the heading, each on the control that fixes
 		// what the donor arrived about: a refusal of the amount on the box holding the figure, a coin
-		// the account no longer takes — or a way back from the address screen — on the unit pill, and
-		// a refusal of the custodian on the IRA (QCD) panel's box.
+		// the account no longer takes on the unit pill, and a refusal of the custodian on the IRA (QCD)
+		// panel's box.
 		const refusedAmount = api.state.step === 'amount' && api.state.refusal !== undefined;
 		const refusedCoin =
 			api.state.step === 'amount' && api.state.coinRefusal?.code === 'coin_not_accepted';
-		// the pill takes the caret once per return, and `returned` stands until the donor picks or
-		// leaves the step, so a later patch does not take it back from wherever they moved it.
-		const backToPill = advanced && (api.unit.returned || refusedCoin);
 		// the custodian a save named, refused by the endpoint: the donor is back on this step from the
 		// wait, and the box that fixes it is where the caret goes.
 		const backToCustodian =
 			api.state.step === 'give' && api.state.custodianRefused && stepBefore === 'working';
 		stepBefore = api.state.step;
-		if (backToPill) unitPillButton.focus();
+		if (advanced && refusedCoin) unitPillButton.focus();
 		else if (backToCustodian) iraPanel.focus();
 		else if (advanced && refusedAmount) figureControl().focus();
 		else if (advanced || replaced) headings[step].focus();
@@ -4465,7 +4396,7 @@ export function createCard(
 
 	/**
 	 * the payment box in the review step, or on the correction screen of a wallet's gift in place of
-	 * its Confirm: a wallet's sheet is opened by the processor's own button alone, so that button is
+	 * its Give: a wallet's sheet is opened by the processor's own button alone, so that button is
 	 * the press that confirms the corrected total (./embed/wallet-button.ts). the box is moved rather
 	 * than copied, as the receipt is, and the slot inside it carries the provider's nodes with it.
 	 */
@@ -4559,34 +4490,22 @@ export function createCard(
 	 */
 	function paintTakeover(screen: Takeover, busy: boolean): void {
 		setText(takeoverHeading, screen.heading);
-		setHidden(takeoverHeading, screen.heading === '');
+		setHidden(takeoverHead, screen.heading === '');
+		setHidden(takeoverMarks, !screen.marks);
 		setText(takeoverBody, screen.body);
 		setHidden(takeoverBody, screen.body === '');
 		setHidden(takeoverStopped, !screen.programStopped);
-		setText(takeoverAside, screen.aside);
-		setHidden(takeoverAside, screen.aside === '');
-		setText(takeoverMethod, screen.method === '' ? '' : `Paying by ${screen.method}`);
-		setHidden(takeoverMethod, screen.method === '');
 		setText(mandateText, screen.mandate);
 		setHidden(mandateWell, screen.mandate === '');
 		setText(deadlineBlock, screen.deadline);
 		setHidden(deadlineBlock, screen.deadline === '');
 		setText(failureMessage, screen.failure);
 		setHidden(failureMessage, screen.failure === '');
-		if (screen.statement === '') statementNote.remove();
-		else {
-			setText(statementNote, screen.statement);
-			if (statementNote.parentElement !== takeover)
-				takeover.insertBefore(statementNote, depositBlock.root);
-		}
 		depositBlock.update(screen.deposit);
-		setText(primaryNote, screen.primaryNote);
-		setHidden(primaryNote, screen.primaryNote === '');
 
-		// the receipt is moved rather than copied. one node carrying one figure from the review step
-		// through a correction and on into whatever the donor leaves on is what makes the total
-		// being authorized recognisably the one just seen — a second block rendered from the same
-		// numbers would not be.
+		// the receipt is moved rather than copied. one node from the review step through a correction
+		// and on into whatever the donor leaves on is what makes the receipt being authorized
+		// recognisably the one just seen — a second block rendered from the same numbers would not be.
 		const wanted = screen.receipt !== 'none' && receiptWritten;
 		setHidden(receiptSlot, !wanted);
 		const home = wanted ? receiptSlot : giveStep;
@@ -4626,25 +4545,15 @@ export function createCard(
 		);
 		pledgeBlock.update(screen.pledge);
 
-		// the two controls carry a different event on every screen, so what they send is read off
-		// the state at press time rather than bound once per node. a press that lands after the
-		// flow has moved on is an event the machine does not handle, which is where it stops.
+		// the primary carries a different event on every screen, so what it sends is read off the
+		// state at press time rather than bound once per node. a press that lands after the flow has
+		// moved on is an event the machine does not handle, which is where it stops.
 		onPrimary = () => {
 			const step = now().state.step;
 			if (step === 'confirm') now().confirmButton.onClick();
 			else if (step === 'mandate') now().acceptMandateButton.onClick();
 			else if (step === 'pledged') now().toldButton.onClick();
 			else now().retryButton.onClick();
-		};
-		onSecondary = () => {
-			const step = now().state.step;
-			if (step === 'mandate') now().declineMandateButton.onClick();
-			// `success` is terminal and is given no way out (./checkout.machine.ts), so the second
-			// gift is a new card rather than an event. it starts empty: this form is embedded on
-			// pages nobody here can see, including shared ones, and a name and email carried onto
-			// the next donor's screen is the last donor's. a told pledge's Done is the same door.
-			else if (step === 'success' || step === 'pledged') restart();
-			else now().backButton.onClick();
 		};
 	}
 
@@ -4654,12 +4563,8 @@ export function createCard(
 	 * a function because both paths through `updateSummary` below take it, including the one reached
 	 * with no gift value at all: a control left un-hidden there, or holding a decision the flow does
 	 * not, is a defect that renders perfectly.
-	 *
-	 * `consequence` empty is the row saying nothing about what the decision does — the line comes off
-	 * the card and off the box's description together, so nothing is described by a sentence that is
-	 * not on screen.
 	 */
-	function updateFeeDecision(api: DomApi, changeable: boolean, consequence: string): void {
+	function updateFeeDecision(api: DomApi, changeable: boolean): void {
 		setHidden(feeDecision, !changeable);
 		setHidden(feeName, changeable);
 		// the figure's name follows the visible label it stands in for, so the row is named once
@@ -4668,9 +4573,6 @@ export function createCard(
 		// (`updateSummary` below). read off the column rather than passed in, so the name cannot
 		// announce a figure the column does not hold.
 		setHidden(feeFigureName, !changeable || feeFigure.textContent === '');
-		setText(feeNote, consequence);
-		setHidden(feeNote, consequence === '');
-		toggleAttribute(feeBox, 'aria-describedby', consequence === '' ? null : 'fee-note');
 		// the box is set from the flow's answer rather than left holding its own, which is the rule
 		// the note disclosure keeps: a donor who walked forward and came back finds the switch reading
 		// the decision the total beside it was computed from.
@@ -4749,8 +4651,8 @@ export function createCard(
 	 */
 	function updateSummary(api: DomApi, screen: Takeover): string {
 		const { state } = api;
-		// the total the takeover states is authority's, never the estimate: the correction screen
-		// and the mandate are where the server's own figure is consented to.
+		// the total the takeover asks the donor to pay is authority's, never the estimate: the
+		// correction screen and the mandate are where the server's own figure is consented to.
 		const authoritative =
 			state.step === 'confirm' || state.step === 'mandate' ? api.confirmButton.totalMinor : null;
 		const fv = 'fv' in state ? state.fv : undefined;
@@ -4774,7 +4676,7 @@ export function createCard(
 			// value is one the flow answers a fee decision on. said here as well as below rather than
 			// left to the branch that has figures: a control this branch never touched would render,
 			// and would render holding whatever the last screen with figures put in it.
-			updateFeeDecision(api, false, '');
+			updateFeeDecision(api, false);
 			updateContribution(api, false);
 			return '';
 		}
@@ -4828,9 +4730,8 @@ export function createCard(
 		// the column holds what the donor pays, which is what every figure in this receipt is: the
 		// gift above it and the total under it are both money leaving the donor's account, and the
 		// column adds up down the card. a declined fee adds nothing to that and so states nothing —
-		// the switch beside it is what says the decision was made, and the line under it prices both
-		// sides of it, so a blank here is a column with nothing to add rather than a figure that
-		// failed to arrive.
+		// the switch beside it is what says the decision was made, so a blank here is a column with
+		// nothing to add rather than a figure that failed to arrive.
 		//
 		// the covered reading is blank on the same rule for the opposite cause: the rail prices the
 		// fee (`feeMinor` above), and a config that publishes no rule for it leaves nothing to add
@@ -4846,34 +4747,7 @@ export function createCard(
 			feeFigure,
 			coin !== undefined ? (coin.fee ?? '') : feeShown ? `+ ${money(feeMinor)}` : ''
 		);
-		// what covering does to the money, said only while the fee is covered.
-		//
-		// the covered reading says the org receives the whole gift. the rule states one percentage and
-		// one flat charge, and a card priced above it — issued outside the account's country, or
-		// settled through a currency conversion — is charged more, so on such a gift the org receives
-		// less than the sentence names. the sentence stands over that: the org is receiving rather
-		// than disbursing, and the donor's receipt is for what they paid either way (./fee.ts).
-		//
-		// a covered fee the rail has not priced states nothing: "receives the full $25.00" is true of
-		// the decision at that moment and reads as false, because the total beside it also says
-		// $25.00 and the line is the only thing on the row claiming anything is being added.
-		//
-		// a declined fee states nothing either, on every rail, a coin's included: a sentence saying
-		// the nonprofit pays the fee out of the gift reads as the nonprofit charging one.
-		//
-		// a contribution beside the gift is priced in the same sentence, the fee switch covering both
-		// (`estimateWithContribution` in ./fee.ts), so the sponsor receives the whole of it too.
-		const consequence =
-			api.feeToggle.pressed !== true
-				? ''
-				: coin !== undefined
-					? (coin.feeLine ?? '')
-					: !feeShown
-						? ''
-						: contributed > 0
-							? `You add ${money(feeMinor)} so ${config.orgLegalName} receives the full ${money(fv.amountMinor)} and ${sponsorShort} the full ${money(contributed)}.`
-							: `You add ${money(feeMinor)} so ${config.orgLegalName} receives the full ${money(fv.amountMinor)}.`;
-		updateFeeDecision(api, changeable, changeable ? consequence : '');
+		updateFeeDecision(api, changeable);
 		setText(totalFigure, coin?.total ?? money(totalMinor));
 		// what the total is called is the one thing that changes about this block across screens:
 		// the gift is charged today, or it is one a bank has not moved yet.
@@ -4896,26 +4770,6 @@ export function createCard(
 				? `Donate ${money(totalMinor)} with ${PAYMENT_METHOD_LABELS[rail]}`
 				: `Donate ${money(totalMinor)}`;
 		setText(submitLabel, coin?.action ?? (pledging ? CONTINUE : donateLabel));
-
-		// an empty address stays empty and hidden. `receipts === true` names the address the receipt
-		// is going to. otherwise the line says no email will be sent, so the step does not promise
-		// a receipt this deployment cannot send.
-		// a pledge's receipt is sent when staff mark it received, which its thank-you's notice says, so
-		// the line promising one now is not drawn over it. nor over a coin gift's press, which mints an
-		// address rather than making the gift, nor on non-card picks: the design draws the line on
-		// card's review step alone, over the fields the donor types the card into.
-		const email =
-			pledging || coin !== undefined || (rail !== undefined && rail !== 'card')
-				? ''
-				: api.emailField.value.trim();
-		const receiptLine =
-			email === ''
-				? ''
-				: config.receipts === true
-					? `Receipt to ${email}`
-					: 'No email will be sent.';
-		setText(receiptTo, receiptLine);
-		setHidden(receiptTo, receiptLine === '');
 
 		return `${totalName} is ${money(totalMinor)}.`;
 	}

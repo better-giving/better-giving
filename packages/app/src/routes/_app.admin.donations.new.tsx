@@ -14,6 +14,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { data, Form, href, Link, useFetcher, useNavigation } from 'react-router';
 import { uuidv7 } from 'uuidv7';
 import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
+import { BenefitFields } from '$lib/admin/forms/benefit-fields';
 import { localDay } from '$lib/admin/local-day';
 import { screenTitle } from '$lib/admin/screen-title';
 import { boxProps, useAdminForm } from '$lib/admin/use-admin-form';
@@ -28,6 +29,7 @@ import {
 } from '$lib/donations/methods';
 import { formatMinor } from '$lib/donations/money';
 import { FORM_CURRENCY, readAmount } from '$lib/forms/amounts';
+import { readBenefit } from '$lib/forms/benefit';
 import { defineForm } from '$lib/forms/definition';
 import { readAccountingDate } from '$lib/ledger/input-schema';
 import { parseContact } from '$lib/server/contacts/contact-input';
@@ -304,6 +306,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 
 	const amountMinor = money.minor;
 	const receivedAt = dated.at;
+	const { benefit } = readBenefit(gift.benefit_description, gift.benefit_value_minor);
 	const programId = gift.program_id === '' ? null : gift.program_id;
 	const source = gift.source === '' ? null : gift.source;
 
@@ -333,12 +336,13 @@ export async function action({ context, request }: Route.ActionArgs) {
 				donorEmail: receiptDonor.primaryEmail,
 				contribution: {
 					totalMinor: amountMinor,
-					// no fee on a gift in hand, and nothing given in exchange.
-					nonDeductibleMinor: 0,
+					nonDeductibleMinor: benefit?.valueMinor ?? 0,
+					// no fee on a gift in hand.
 					coveredFeeMinor: 0,
 					currency: FORM_CURRENCY,
 					receivedAt
 				},
+				benefit: benefit?.description ?? null,
 				tribute: null,
 				program: programName,
 				crypto: null
@@ -354,7 +358,8 @@ export async function action({ context, request }: Route.ActionArgs) {
 		dated: receivedAt,
 		method: gift.method,
 		programId,
-		source
+		source,
+		benefit
 	});
 
 	if (!recorded.ok && recorded.reason === 'write_failed') {
@@ -396,6 +401,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 			source,
 			// Add a donation has no note box (`GiftInHand` in $lib/server/donations/record-in-hand.ts).
 			note: null,
+			benefit,
 			donor:
 				contact?.ok === true
 					? {
@@ -495,6 +501,8 @@ function boxesOf(form: HTMLFormElement | null): string {
 /** what the confirm dialog states, read off the boxes at the press that opened it. */
 type Asked = {
 	readonly gift: string;
+	/** what the donor got back and its value, or `null`. */
+	readonly benefit: string | null;
 	readonly program: string | null;
 	readonly source: string | null;
 	readonly receipt: string;
@@ -649,10 +657,15 @@ export default function AddDonation({ loaderData, actionData }: Route.ComponentP
 		const method = IN_HAND_METHODS.find((m) => m === value('method'));
 		if (minor === null || method === undefined) return;
 
+		const { benefit } = readBenefit(value('benefit_description'), value('benefit_value_minor'));
 		const receiptTo =
 			region.arm === 'picked' ? region.donor.primaryEmail : value('primary_email').trim();
 		setAsking({
 			gift: `${formatMinor(minor, FORM_CURRENCY)} from ${donorNameOf(region, value)}, received ${value('received_on')}, ${IN_HAND_METHOD_PHRASES[method]}.`,
+			benefit:
+				benefit === null
+					? null
+					: `The donor got back ${benefit.description}, worth ${formatMinor(benefit.valueMinor, FORM_CURRENCY)}.`,
 			program: programs.find((p) => p.value === value('program_id'))?.label ?? null,
 			source: value('source').trim() || null,
 			receipt:
@@ -885,6 +898,15 @@ export default function AddDonation({ loaderData, actionData }: Route.ComponentP
 						/>
 					</div>
 
+					<BenefitFields
+						id="donation-add-benefit"
+						boxes={{
+							benefit_description: fields.benefit_description,
+							benefit_value_minor: fields.benefit_value_minor
+						}}
+						currency={FORM_CURRENCY}
+					/>
+
 					<CheckboxGroup
 						id={fields.method.id}
 						name={fields.method.name}
@@ -999,6 +1021,7 @@ export default function AddDonation({ loaderData, actionData }: Route.ComponentP
 					>
 						<Stack tight>
 							<p className="adm-prose">{asking.gift}</p>
+							{asking.benefit ? <p className="adm-prose">{asking.benefit}</p> : null}
 							{asking.program ? <p className="adm-prose">Credited to {asking.program}.</p> : null}
 							{asking.source ? <p className="adm-prose">Source: {asking.source}</p> : null}
 							<p className="adm-prose">{asking.receipt}</p>

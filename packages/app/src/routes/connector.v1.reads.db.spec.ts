@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CONNECTOR_ACTIONS } from '$lib/server/connector/surface';
-import { page } from '$lib/server/db/schema';
+import { donation, page } from '$lib/server/db/schema';
 import { createCampaign } from '$lib/server/pages/campaign';
 import {
 	gift,
@@ -181,7 +181,8 @@ describe('donations.list', () => {
 			status: 'settled',
 			donor_name: 'Ada Okafor',
 			form_id: books.formId,
-			campaign_id: books.id
+			campaign_id: books.id,
+			benefit: null
 		});
 		const second = await call('donations', `/donations?limit=2&cursor=${one.next_cursor}`, {
 			key
@@ -189,6 +190,25 @@ describe('donations.list', () => {
 		const two = (await second.json()) as Listed;
 		expect(amounts(two)).toEqual(['100.00']);
 		expect(two.next_cursor).toBeNull();
+	});
+
+	it('names what the donor got back for a gift, on that gift alone', async () => {
+		const key = await connect();
+		const coats = await campaign('Winter coats');
+		await gift(h.db, coats.formId, 10_000);
+		await gift(h.db, coats.formId, 5_000);
+		await h.db
+			.update(donation)
+			.set({ benefitDescription: 'two gala tickets', nonDeductibleMinor: 4_000 })
+			.where(eq(donation.totalMinor, 10_000));
+
+		const listed = await call('donations', '/donations', { key });
+		const { data } = (await listed.json()) as Listed;
+
+		expect(data.map((g) => [g.amount, g.benefit])).toEqual([
+			['50.00', null],
+			['100.00', { description: 'two gala tickets', value: { amount: '40.00', currency: 'USD' } }]
+		]);
 	});
 
 	it('narrows to one campaign and a window of days', async () => {

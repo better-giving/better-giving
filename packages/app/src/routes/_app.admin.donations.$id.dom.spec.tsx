@@ -32,6 +32,7 @@ function loaderData(over: Partial<Props['loaderData']> = {}): Props['loaderData'
 			donorEmail: 'maya@example.org',
 			amountMinor: 15000,
 			currency: 'USD',
+			benefit: null,
 			receivedAt: '2026-11-12T16:00:00.000Z',
 			paidWith: 'Card',
 			status: 'completed',

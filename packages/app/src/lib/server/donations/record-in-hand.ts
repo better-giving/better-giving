@@ -1,11 +1,11 @@
 import { uuidv7 } from 'uuidv7';
 import type { InHandMethod } from '../../donations/methods';
 import { FORM_CURRENCY } from '../../forms/amounts';
+import type { Benefit } from '../../forms/benefit';
 import { settledGiftWrites, type Writes } from '../books/writes';
 import type { ParsedContact } from '../contacts/contact-input';
 import { donationRevenueAccount } from '../db/accounts';
 import type { Db } from '../db/client';
-import type { PostableAccountId } from '../db/postable';
 import { sqliteResultCode } from '../db/rejection';
 import {
 	donation,
@@ -21,9 +21,10 @@ import { giftMatchInsert } from '../matching/match';
 import { type ResolvedDonor, resolveDonor } from './donor';
 import type { RecordedGift } from './queries';
 import { receivedInHandEntry } from './entries';
+import { benefitColumns, type GiftPart, giftParts } from './gift-parts';
 
 // a gift an operator enters by hand — cash or a cheque that arrived in an envelope — written whole:
-// the donor where they are new, the gift, its one line, a settled payment and its entry in the books,
+// the donor where they are new, the gift, its lines, a settled payment and its entry in the books,
 // in one `batch()`.
 //
 // a sibling of ./record.ts rather than a caller of it. `recordDonation` writes what a processor has
@@ -92,6 +93,8 @@ export type GiftInHand = {
 	 * ../connector/record.ts). absent is none, the same as `null`.
 	 */
 	readonly note?: string | null;
+	/** what the donor got back for the gift, worth `amountMinor` at most, or `null`. */
+	readonly benefit: Benefit | null;
 };
 
 /**
@@ -124,14 +127,18 @@ export async function recordGiftInHand(db: Db, gift: GiftInHand): Promise<GiftIn
 		);
 	}
 
-	const revenueAccountId = donationRevenueAccount(true);
+	const parts = giftParts({
+		label: IN_HAND_LABEL,
+		totalMinor: gift.amountMinor,
+		revenueAccountId: donationRevenueAccount(true),
+		benefit: gift.benefit
+	});
 	// outside the `try`, so a date `post()` refuses surfaces as the `PostingError` it is rather than as
 	// a write that failed.
 	const posting = receivedInHandEntry({
 		paymentId: gift.paymentId,
 		donationId: gift.donationId,
-		revenueAccountId,
-		amountMinor: gift.amountMinor,
+		parts,
 		currency: FORM_CURRENCY,
 		dated: gift.dated
 	});
@@ -151,7 +158,8 @@ export async function recordGiftInHand(db: Db, gift: GiftInHand): Promise<GiftIn
 			formId: null,
 			source: gift.source,
 			note: gift.note ?? null,
-			programId: gift.programId
+			programId: gift.programId,
+			...benefitColumns(gift.benefit)
 		};
 		await db.batch([
 			...donor.statements,
@@ -163,7 +171,7 @@ export async function recordGiftInHand(db: Db, gift: GiftInHand): Promise<GiftIn
 				amountMinor: gift.amountMinor,
 				dated: gift.dated,
 				method: gift.method,
-				revenueAccountId,
+				parts,
 				posting
 			})
 		]);
@@ -189,6 +197,9 @@ export async function recordGiftInHand(db: Db, gift: GiftInHand): Promise<GiftIn
 	}
 }
 
+/** what a donor is told a gift in hand's own part is called, on every path that writes one. */
+export const IN_HAND_LABEL = 'Donation';
+
 /** what follows a gift in hand's `donation` row into its batch. */
 export type InHandWrite = {
 	readonly donationId: string;
@@ -199,25 +210,26 @@ export type InHandWrite = {
 	readonly dated: Date;
 	/** cash or a cheque, or a received stock or IRA (QCD) pledge (./receive-pledge.ts). */
 	readonly method: InHandMethod | PledgeMethod;
-	readonly revenueAccountId: PostableAccountId;
+	/** what the gift is made of, summing to `amountMinor` (./gift-parts.ts). */
+	readonly parts: readonly GiftPart[];
 	/** `receivedInHandEntry` over the same payment, built by the caller ahead of its `try`. */
 	readonly posting: Posting;
 };
 
 /**
- * the rows a gift in hand writes after its `donation` row: its one line, a `succeeded` `manual`
- * payment, its employer match row and its entry in the books, with no fee. this module and
- * ./receive-pledge.ts each splice them into their own batch.
+ * the rows a gift in hand writes after its `donation` row: a line for each of its parts, a
+ * `succeeded` `manual` payment, its employer match row and its entry in the books, with no fee. this
+ * module and ./receive-pledge.ts each splice them into their own batch.
  */
 export function inHandWrites(db: Db, gift: InHandWrite): Writes {
-	const lineRow: NewLineItem = {
+	const lineRows: NewLineItem[] = gift.parts.map((part) => ({
 		id: uuidv7(),
 		donationId: gift.donationId,
-		label: 'Donation',
-		revenueAccountId: gift.revenueAccountId,
-		unitPriceMinor: gift.amountMinor,
-		lineTotalMinor: gift.amountMinor
-	};
+		label: part.label,
+		revenueAccountId: part.revenueAccountId,
+		unitPriceMinor: part.amountMinor,
+		lineTotalMinor: part.amountMinor
+	}));
 	const paymentRow: NewPayment = {
 		id: gift.paymentId,
 		donationId: gift.donationId,
@@ -237,7 +249,7 @@ export function inHandWrites(db: Db, gift: InHandWrite): Writes {
 	// (`quickbooks_sync.entry_group_id` points at the group above it), then what the gift owes each
 	// listening Zap and destination, about the payment above.
 	return [
-		db.insert(lineItem).values(lineRow),
+		db.insert(lineItem).values(lineRows),
 		db.insert(payment).values(paymentRow),
 		giftMatchInsert(db, gift.donationId),
 		...settledGiftWrites(db, { charge: gift.posting, fee: null, contactId: gift.contactId })
@@ -253,6 +265,7 @@ export type SubmittedGiftInHand = {
 	readonly source: string | null;
 	/** the donor's message, or `null`. a retry under one key is the same gift only when this matches. */
 	readonly note: string | null;
+	readonly benefit: Benefit | null;
 	readonly donor:
 		| { readonly kind: 'existing'; readonly contactId: string }
 		| { readonly kind: 'new'; readonly email: string | null; readonly name: string };
@@ -264,9 +277,10 @@ export type SubmittedGiftInHand = {
  * idempotency key.
  *
  * what a refused duplicate is checked against before it is answered as already recorded: the figure,
- * the day, how it arrived, the cause, the source, the note and the donor. a new donor is compared the way
- * `resolveDonor` in ./donor.ts files one — by address where one was given, since an address on file
- * files the gift under that contact whatever name was typed, and by name where none was.
+ * the day, how it arrived, the cause, the source, the note, what the donor got back and the donor. a
+ * new donor is compared the way `resolveDonor` in ./donor.ts files one — by address where one was
+ * given, since an address on file files the gift under that contact whatever name was typed, and by
+ * name where none was.
  */
 export function holdsSubmittedGift(found: RecordedGift, submitted: SubmittedGiftInHand): boolean {
 	const { donor } = submitted;
@@ -283,6 +297,8 @@ export function holdsSubmittedGift(found: RecordedGift, submitted: SubmittedGift
 		found.method === submitted.method &&
 		found.programId === submitted.programId &&
 		found.source === submitted.source &&
-		found.note === submitted.note
+		found.note === submitted.note &&
+		found.nonDeductibleMinor === (submitted.benefit?.valueMinor ?? 0) &&
+		found.benefitDescription === (submitted.benefit?.description ?? null)
 	);
 }

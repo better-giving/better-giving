@@ -1070,7 +1070,7 @@ describe('the press that spends the money', () => {
 		expect(actor.getSnapshot().matches('success')).toBe(true);
 	});
 
-	it('lets the donor back out to the review step with the gift and their details intact', async () => {
+	it('lets the donor back out to a step behind with the gift and their details intact', async () => {
 		// backing out of the correction is a change of mind, not a reset. Losing the typed email
 		// here would be the form punishing hesitation on the screen that asks for money.
 		const { actor } = readyToSubmit({
@@ -1078,8 +1078,8 @@ describe('the press that spends the money', () => {
 		});
 		actor.send({ type: 'SUBMIT' });
 		await settle();
-		actor.send({ type: 'BACK' });
-		expect(actor.getSnapshot().value).toBe('give');
+		actor.send({ type: 'GO_TO_STEP', step: 'details' });
+		expect(actor.getSnapshot().value).toBe('details');
 		expect(actor.getSnapshot().context.payerDraft.email).toBe('donor@example.org');
 		expect(actor.getSnapshot().context.fv).toEqual({
 			amountMinor: 2500,
@@ -1385,16 +1385,20 @@ describe('the ACH mandate', () => {
 		expect(calls.confirm[0]).toMatchObject({ method: 'ach', mandateAccepted: true });
 	});
 
-	it('treats a declined authorization as a change of rail, not a failure', async () => {
-		// refusing to let someone debit your bank account is not an error and must not be shown
-		// as one; the donor lands back on the form with a card still available.
-		const { actor } = readyToSubmit({ ...withMandate, method: 'ach' });
-		actor.send({ type: 'SUBMIT' });
-		await settle();
-		actor.send({ type: 'DECLINE_MANDATE' });
-		// back on the review step; step 1 is the way to another rail.
-		expect(actor.getSnapshot().value).toBe('give');
-	});
+	it.each(['amount', 'details'] as const)(
+		'treats leaving the authorization for the %s step as a change of gift, not a failure',
+		async (step) => {
+			// refusing to let someone debit your bank account is not an error and must not be shown
+			// as one; the intent it was about goes with it.
+			const { actor } = readyToSubmit({ ...withMandate, method: 'ach' });
+			actor.send({ type: 'SUBMIT' });
+			await settle();
+			expect(actor.getSnapshot().value).toBe('mandate');
+			actor.send({ type: 'GO_TO_STEP', step });
+			expect(actor.getSnapshot().value).toBe(step);
+			expect(actor.getSnapshot().context.quote).toBeNull();
+		}
+	);
 });
 
 describe('bank verification and its ten-day window', () => {
@@ -1546,8 +1550,8 @@ describe('3DS and the cold return', () => {
 // ones before it would have let a press through.
 describe('moving between the numbered steps', () => {
 	it('takes a donor on the review step back to the amount step in one event', () => {
-		// the mark on the first step stands two screens away from the third, which is the move no
-		// `BACK` could carry: it moves one step and names no destination.
+		// the mark on the first step stands two screens away from the third. the event names the step
+		// it goes to.
 		const { actor } = readyToSubmit();
 
 		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
@@ -1658,34 +1662,39 @@ describe('moving between the numbered steps', () => {
 });
 
 describe('backing out of the correction screen', () => {
-	it('mints one intent per attempt the donor makes and confirms only the current one', async () => {
-		// backing out abandons the intent that screen was about. the review step's entry drops it,
-		// so the next press is an attempt of its own rather than a confirmation of the first one
-		// under details the donor may have changed in between — which is how a stale payment token
-		// gets charged for a gift nobody re-authorized.
-		let minted = 0;
-		const { actor, calls } = readyToSubmit({
-			quote: async () => {
-				minted += 1;
-				return { paymentToken: `pi_${minted}_secret_x`, feeMinor: 150, totalMinor: 2650 };
-			}
-		});
-		actor.send({ type: 'SUBMIT' });
-		await settle();
-		expect(actor.getSnapshot().value).toBe('confirm');
-		actor.send({ type: 'BACK' });
-		expect(actor.getSnapshot().context.quote).toBeNull();
+	it.each(['amount', 'details'] as const)(
+		'mints a new intent after going back to the %s step, and confirms only that one',
+		async (step) => {
+			// backing out abandons the intent that screen was about, so the next press is an attempt of
+			// its own rather than a confirmation of the first one under a gift the donor may have changed
+			// in between — which is how a stale payment token gets charged for a gift nobody
+			// re-authorized.
+			let minted = 0;
+			const { actor, calls } = readyToSubmit({
+				quote: async () => {
+					minted += 1;
+					return { paymentToken: `pi_${minted}_secret_x`, feeMinor: 150, totalMinor: 2650 };
+				}
+			});
+			actor.send({ type: 'SUBMIT' });
+			await settle();
+			expect(actor.getSnapshot().value).toBe('confirm');
+			actor.send({ type: 'GO_TO_STEP', step });
+			expect(actor.getSnapshot().value).toBe(step);
+			expect(actor.getSnapshot().context.quote).toBeNull();
 
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_next' });
-		actor.send({ type: 'SUBMIT' });
-		await settle();
-		actor.send({ type: 'CONFIRM' });
-		await settle();
-		expect(calls.quote).toHaveLength(2);
-		expect(calls.confirm).toEqual([
-			{ paymentToken: 'pi_2_secret_x', method: 'card', mandateAccepted: false }
-		]);
-	});
+			actor.send({ type: 'GO_TO_STEP', step: 'give' });
+			actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_next' });
+			actor.send({ type: 'SUBMIT' });
+			await settle();
+			actor.send({ type: 'CONFIRM' });
+			await settle();
+			expect(calls.quote).toHaveLength(2);
+			expect(calls.confirm).toEqual([
+				{ paymentToken: 'pi_2_secret_x', method: 'card', mandateAccepted: false }
+			]);
+		}
+	);
 });
 
 describe('a wallet rail', () => {
@@ -1777,7 +1786,6 @@ const EVERY_EVENT: readonly CheckoutEvent[] = Object.values({
 	SET_TRIBUTE: { type: 'SET_TRIBUTE', honoree: 'Margaret Chen' },
 	TOGGLE_TRIBUTE: { type: 'TOGGLE_TRIBUTE' },
 	CONTINUE: { type: 'CONTINUE' },
-	BACK: { type: 'BACK' },
 	GO_TO_STEP: { type: 'GO_TO_STEP', step: 'amount' },
 	SET_METHOD: { type: 'SET_METHOD', method: 'card' },
 	SET_CUSTODIAN: { type: 'SET_CUSTODIAN', custodian: 'Fidelity Investments' },
@@ -1808,7 +1816,6 @@ const EVERY_EVENT: readonly CheckoutEvent[] = Object.values({
 	FUND_CLOSED: { type: 'FUND_CLOSED' },
 	CONFIRM: { type: 'CONFIRM' },
 	ACCEPT_MANDATE: { type: 'ACCEPT_MANDATE' },
-	DECLINE_MANDATE: { type: 'DECLINE_MANDATE' },
 	RETRY: { type: 'RETRY' },
 	SET_EMPLOYER: { type: 'SET_EMPLOYER', employer: 'Northwind Logistics' },
 	SEND_EMPLOYER: { type: 'SEND_EMPLOYER' },
@@ -2954,22 +2961,24 @@ describe('a crypto gift', () => {
 		expect(actor.getSnapshot().matches('awaitingDeposit')).toBe(true);
 	});
 
-	// "Change what you give": the first step, where the coin and its amount are picked.
-	it('returns to the first step with what the donor gives kept, and reads nothing more', async () => {
-		const { actor, calls, clock } = await awaitingDeposit();
+	it.each(['amount', 'details'] as const)(
+		'goes back to the %s step with what the donor gives kept, and reads nothing more',
+		async (step) => {
+			const { actor, calls, clock } = await awaitingDeposit();
 
-		actor.send({ type: 'BACK' });
-		clock.advance(DEPOSIT_POLL_MS * 3);
-		await settle();
+			actor.send({ type: 'GO_TO_STEP', step });
+			clock.advance(DEPOSIT_POLL_MS * 3);
+			await settle();
 
-		expect(actor.getSnapshot().value).toBe('amount');
-		expect(actor.getSnapshot().context.draft).toMatchObject({
-			unit: { kind: 'coin', coin: 'usdttrc20' },
-			quantity: '25'
-		});
-		expect(actor.getSnapshot().context.unitReturned).toBe(true);
-		expect(calls.status).toHaveLength(0);
-	});
+			expect(actor.getSnapshot().value).toBe(step);
+			expect(actor.getSnapshot().context.draft).toMatchObject({
+				unit: { kind: 'coin', coin: 'usdttrc20' },
+				quantity: '25'
+			});
+			expect(actor.getSnapshot().context.quote).toBeNull();
+			expect(calls.status).toHaveLength(0);
+		}
+	);
 
 	// past the address's own send-by on this device, and the server still waiting: the address is
 	// withdrawn so nobody sends to it, and the reading goes on — a coin sent in time may still land.
@@ -2985,8 +2994,8 @@ describe('a crypto gift', () => {
 		await settle();
 		expect(actor.getSnapshot().matches({ awaitingDeposit: { address: 'closed' } })).toBe(true);
 
-		// no way back to the review step from a closed address: that screen draws no control.
-		actor.send({ type: 'BACK' });
+		// no way back from a closed address: that screen draws no marks.
+		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
 		expect(actor.getSnapshot().matches({ awaitingDeposit: { address: 'closed' } })).toBe(true);
 
 		state = 'received';
@@ -5055,7 +5064,8 @@ describe('the contribution row', () => {
 			totalMinor: 2606
 		});
 
-		actor.send({ type: 'BACK' });
+		actor.send({ type: 'GO_TO_STEP', step: 'details' });
+		actor.send({ type: 'GO_TO_STEP', step: 'give' });
 		expect(actor.getSnapshot().value).toBe('give');
 		expect(actor.getSnapshot().context.contribution).toBeNull();
 		expect(shownTotal(actor)).toBe(2606);

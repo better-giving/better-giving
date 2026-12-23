@@ -3,8 +3,8 @@ import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
 import { processorOf } from '../payments/provider';
 import type { RailChargeabilities } from '../payments/rail-chargeability';
 
-// which of the rails this deployment lists a donor is actually shown, which is a fact about the
-// processor's account and about no form.
+// which of the rails this deployment lists its processor accounts can charge. a form that gives
+// something back is narrowed further (`takesBenefit` in ../../forms/benefit.ts).
 //
 // the deployment's own list is the ceiling and never the answer. `OFFERED_PAYMENT_METHODS` in
 // ../../forms/offered-rails.ts says which rails this repository has a donation form for at all, and

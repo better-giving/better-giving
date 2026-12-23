@@ -10,7 +10,7 @@
  *   - `max(16px, 1em)`, twice: on the text boxes this sheet draws and on the registry's,
  *     `.ds-field-input`. iOS Safari zooms the page when a focused control computes below 16px, and
  *     this form is on someone else's page.
- *   - `max(12px, var(--_t-xs))`, six times: `.mandate`, `.fee-note`, the `.hint` under the
+ *   - `max(12px, var(--_t-xs))`, six times: `.mandate`, `.contribution-note`, the `.hint` under the
  *     note's consent, the notify press inside the tribute, the benefits panel's `.benefits-fine`
  *     and the labels of a saved pledge's transfer details. `em` compounds against a parent already
  *     at `--_t-sm`, so the step documented as 12px draws at 10.5px and lower — the floor is what
@@ -1353,13 +1353,11 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * identifies nothing — a hairline around it reads as a box a donor is meant to do something with,
  * and a fill under it is a second block on the card whose pad pushes every label in off the seam the
  * fields above it sit on. the rules inside it are what the account is read against, and they are
- * the whole of what says where it starts and stops. the radius is read by the one state below that
- * does paint around it.
+ * the whole of what says where it starts and stops.
  */
 [part~='summary'] {
 	display: grid;
 	gap: var(--_sp2);
-	border-radius: var(--_r-in);
 	font-variant-numeric: tabular-nums lining-nums;
 }
 
@@ -1379,9 +1377,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * than an amount. it takes the figures' alignment, because it stands in the same column and a
  * value starting at that column's left edge reads as a second label.
  *
- * `.figure` is deliberately not reused for it: that class is what the money is in — the fee row
- * selects it and the total sets its size and weight — so a name wearing it would be
- * drawn as an amount by every one of those rules.
+ * `.figure` is deliberately not reused for it: that class is what the money is in, and this is a
+ * name.
  *
  * the label column stays `auto` (with `overflow-wrap: normal` on `.row.program .row-label` so
  * `Program` stays on one line) while the cause takes `minmax(0, 1fr)`; `anywhere` keeps a single
@@ -1432,9 +1429,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the fee, which is the one line of the receipt a donor operates rather than reads. it takes two of
- * the ledger's rows: the decision in the label column with its figure beside it in the column every
- * other figure is in, and under the decision what it does to the money.
+ * the fee, which is the one line of the receipt a donor operates rather than reads: the decision in
+ * the label column, with its figure beside it in the column every other figure is in.
  *
  * set off by a rule of its own while it is a decision, and only then. past the review step the
  * control is gone, the row is an entry in the account like the gift above it, and a second rule
@@ -1443,14 +1439,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 .row.fee:has(.fee-decision:not([hidden])) {
 	padding-block-start: var(--_sp2);
 	border-block-start: var(--_border) solid var(--_n6);
-}
-
-/*
- * the label column, under the decision's words: the figure column holds figures and nothing else,
- * on this row as on every other.
- */
-.fee-note {
-	grid-column: 1;
 }
 
 /*
@@ -1490,10 +1478,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  *
  * it is the label's own box, so a press on it is a press on the label and flips the switch. it is
  * painted over the words and under the switch, which is positioned after it, so the track keeps its
- * own hover. the gift's row above is out of its reach. the sentence under the words is not: it
- * stands closer under them than half the floor, so it lets a press through to the target rather
- * than paint over its lower edge — it is text a donor reads, and a press on it lands on the switch
- * it describes or on nothing at all.
+ * own hover. the gift's row above is out of its reach.
  */
 .fee-decision::before {
 	content: '';
@@ -1502,10 +1487,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	inset-block-start: 50%;
 	block-size: var(--_row-min);
 	margin-block-start: calc(var(--_row-min) / -2);
-}
-
-.fee-decision:not([hidden]) ~ .fee-note {
-	pointer-events: none;
 }
 
 /*
@@ -1627,11 +1608,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 .fee-decision:dir(rtl) [part~='checkbox']:checked + .switch-thumb {
 	translate: calc(var(--_switch-travel) * -1) 0;
-}
-
-/* on the decision's line, beside the words, however far down the sentence under them runs. */
-.row.fee .figure {
-	grid-area: 1 / 2;
 }
 
 /*
@@ -1801,26 +1777,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * a total that is not the one the donor pressed Donate on. the block is marked rather than the
- * figure alone, and it stays marked: the news is on the screen for as long as the figure is, so a
- * donor who looked away at the wrong moment has not missed it. attention rather than danger —
- * nothing has gone wrong, a figure was corrected.
- *
- * this is the one state that paints around this block, and the block draws nothing at rest — which
- * is what makes the tint a signal rather than a recolouring. the tint is the whole of it, with no
- * line around it: the card groups by ground, and the band is the ground. the block has no pad, so
- * the tint is a spread shadow that stands a step outside its rows, and the rest of this file's rule
- * about state is why: a pad or a border appearing here would move every row of the receipt at the
- * moment a donor is being told their total changed. a ring with no offset and no blur, never an
- * outline: forced-colors drops the ring and the ground with it, where it would repaint an outline as
- * a frame in the user's text colour.
- */
-[part~='summary']:has([data-changed]) {
-	background: var(--_warn-tint);
-	box-shadow: 0 0 0 var(--_sp2) var(--_warn-tint);
-}
-
-/*
  * the provider paints inside its own frame on its own origin, so nothing here and nothing in the
  * host's page reaches the fields themselves. ./appearance.ts hands the provider the same edge every
  * other control on the card carries for the fields and draws each rail around them as a choice box
@@ -1912,13 +1868,13 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the quiet action at its own size: a text control, for stepping back off a numbered step and for
- * the second control on a full-card screen. the quiet actions drawn as the registry's secondary
- * button — the employer ask's Skip, beside its Send (../employer-ask.ts), and a pledge screen's Done
- * and emailed instructions (../views.ts) — are the registry's to draw, so both rules here leave out
- * whatever carries its class. it is a button, and the card underlines a link `<a href>`
- * and nothing else (`what is underlined` in ./parts.browser.spec.ts), so what says it is pressable
- * is the brand drawn as ink, step 11, the pointer's step to 12 below, and the card's focus ring.
+ * the quiet action at its own size: a text control, for the second control on a full-card screen.
+ * the quiet actions drawn as the registry's secondary button — the employer ask's Skip, beside its
+ * Send (../employer-ask.ts), and a pledge screen's Done and emailed instructions (../views.ts) —
+ * are the registry's to draw, so both rules here leave out whatever carries its class. it is a
+ * button, and the card underlines a link `<a href>` and nothing else (`what is underlined` in
+ * ./parts.browser.spec.ts), so what says it is pressable is the brand drawn as ink, step 11, the
+ * pointer's step to 12 below, and the card's focus ring.
  */
 [part~='action-quiet']:where(:not(.ds-btn)) {
 	display: inline-flex;
@@ -2192,9 +2148,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * ── the takeover screens ──────────────────────────────────────────────────────────────────────
  *
  * the confirm, the mandate, the verification screens, success and failure. every surface below is
- * unnamed: they are prose and semantic colour, and a host who could restyle the sentence that
- * states a total changed, or the block naming the date a gift expires, could restyle it into
- * something a donor does not read.
+ * unnamed: they are prose and semantic colour, and a host who could restyle the block naming the
+ * date a gift expires could restyle it into something a donor does not read.
  */
 
 /* what the donor is being told, at body size rather than as fine print. */
@@ -2227,10 +2182,9 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * a line about the figure above it: the reconciliation sentence, the rail, the authorization — and
- * on the review step, where the receipt is going.
+ * a quiet line, such as the one naming where a coin's address was also sent.
  *
- * a receipt address is one token: an email carries no break opportunity at the dot or at the at, so
+ * a donor's address is one token: an email carries no break opportunity at the dot or at the at, so
  * without `anywhere` the line is as wide as whatever the donor typed and widens the column it stands
  * in rather than breaking inside it. `.row .program-name` above is the same rule for the same reason.
  */
@@ -2276,11 +2230,11 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the quiet lines inside the receipt block: under the fee decision, what it does to the money, and
- * under the total, the ongoing obligation or what has not happened. quieter than the rows they
- * qualify and never louder, the way `.hint` above is.
+ * the quiet lines inside the receipt block: under the contribution, who receives it and what it is
+ * for, and under the total, the ongoing obligation or what has not happened. quieter than the rows
+ * they qualify and never louder, the way `.hint` above is.
  */
-.fee-note,
+.contribution-note,
 .receipt-note {
 	margin: 0;
 	color: var(--_n11);
@@ -2288,11 +2242,11 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * with the floor `.mandate` below carries, and for its reason: it is the whole of what the card says
- * about where a donor's money goes, so a reader who cannot make out 11.25px at the smallest root
- * this component allows is a reader deciding the fee without the sentence explaining it.
+ * a 12px floor, as `.mandate` below has: this is the sentence that explains the contribution, and a
+ * reader who cannot make out 11.25px at the smallest root this component allows would be deciding
+ * on one without it.
  */
-.fee-note {
+.contribution-note {
 	/* raw-length-ok: the floor, for the reason above. */
 	font-size: max(12px, var(--_t-xs));
 }
@@ -2300,8 +2254,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 /*
  * the receipt is the takeover. the figure stands at the same size on the block on the review
  * step and on the block a donor is charged against — inside the card both steps collapse to
- * the base (./tokens.css) — which is what makes the total on a correction recognisably the
- * total they were shown rather than a new number on a new screen.
+ * the base (./tokens.css) — so a correction reads as the receipt the donor just had with a new
+ * total in it, rather than as a different block.
  */
 .takeover .row.total .figure {
 	font-size: var(--_t-xl);
@@ -2492,8 +2446,12 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  *
  * one control per value and no control inside another: the mark is the affordance and never a target
  * of its own (`run` in ../deposit.ts argues what that buys and what it costs).
+ *
+ * positioned so its ground paints over the QR's, whose top margin (`.qr` in ./layout.css) pulls the
+ * code's light ground up across this one's bottom edge.
  */
 .deposit .run {
+	position: relative;
 	align-items: baseline;
 	padding: 0 var(--_sp1);
 	background: var(--_n3);

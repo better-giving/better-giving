@@ -12,8 +12,9 @@ import { donation, type NewDonation, type Pledge, pledge } from '../db/schema';
 import { readProgram } from '../programs/queries';
 import { supporterPageCountingOf } from '../supporters/gifts';
 import { receivedInHandEntry } from './entries';
+import { giftParts } from './gift-parts';
 import { type ReceiptDeps, type ReceiptOutcome, sendReceipt } from './receipt';
-import { inHandWrites } from './record-in-hand';
+import { IN_HAND_LABEL, inHandWrites } from './record-in-hand';
 import { sendTributeNotice } from './tribute-notice';
 
 // Mark received on the Gifts screen: a stock or IRA (QCD) pledge (`pledge` in ../db/schema.ts)
@@ -97,13 +98,17 @@ export async function receivePledge(db: Db, arrival: PledgeArrival): Promise<Rec
 
 	const donationId = row.id;
 	const paymentId = uuidv7();
-	const revenueAccountId = donationRevenueAccount(true);
+	const parts = giftParts({
+		label: IN_HAND_LABEL,
+		totalMinor: arrival.amountMinor,
+		revenueAccountId: donationRevenueAccount(true),
+		benefit: null
+	});
 	// outside the `try`, so a date `post()` refuses surfaces as the `PostingError` it is.
 	const posting = receivedInHandEntry({
 		paymentId,
 		donationId,
-		revenueAccountId,
-		amountMinor: arrival.amountMinor,
+		parts,
 		currency: FORM_CURRENCY,
 		dated: arrival.dated
 	});
@@ -146,7 +151,7 @@ export async function receivePledge(db: Db, arrival: PledgeArrival): Promise<Rec
 				amountMinor: arrival.amountMinor,
 				dated: arrival.dated,
 				method: row.method,
-				revenueAccountId,
+				parts,
 				posting
 			}),
 			db
@@ -272,7 +277,8 @@ export async function sendReceivedPledgeMail(
 		donorEmail: gift.donorEmail,
 		contribution: {
 			totalMinor: gift.amountMinor,
-			// no processor and so no fee, and nothing given in exchange.
+			// no processor and so no fee, and nothing given in exchange: a form that gives something
+			// back takes no pledge.
 			nonDeductibleMinor: 0,
 			coveredFeeMinor: 0,
 			currency: FORM_CURRENCY,
@@ -280,6 +286,7 @@ export async function sendReceivedPledgeMail(
 		},
 		tribute: projectTribute(gift.tributeKind, gift.tributeHonoree),
 		program: gift.program,
+		benefit: null,
 		crypto: null,
 		pledge: gift.pledge
 	});

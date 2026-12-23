@@ -173,6 +173,7 @@ async function recordedGift(): Promise<void> {
 		occurredAt: new Date('2026-09-17T15:00:22.742Z'),
 		consentedToContact: false,
 		note: undefined,
+		benefit: null,
 		tribute: null,
 		programId: null
 	});

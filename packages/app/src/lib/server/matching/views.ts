@@ -173,7 +173,14 @@ export type MatchEvent = {
 export type StaffMatchView = {
 	readonly gift: Pick<
 		MatchGift,
-		'donorName' | 'donorEmail' | 'currency' | 'receivedAt' | 'method' | 'status' | 'receiptSentAt'
+		| 'donorName'
+		| 'donorEmail'
+		| 'currency'
+		| 'benefit'
+		| 'receivedAt'
+		| 'method'
+		| 'status'
+		| 'receiptSentAt'
 	> & { readonly amountMinor: number };
 	/** `null` on a gift recorded before matching, which has no row and shows no match. */
 	readonly match: {
@@ -199,6 +206,7 @@ export async function readStaffMatch(db: Db, donationId: string): Promise<StaffM
 			donorEmail: gift.donorEmail,
 			amountMinor: gift.totalMinor,
 			currency: gift.currency,
+			benefit: gift.benefit,
 			receivedAt: gift.receivedAt,
 			method: gift.method,
 			status: gift.status,

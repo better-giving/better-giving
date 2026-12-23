@@ -61,11 +61,11 @@ import {
  * one of the three JSON columns is decoded and the other two are not selected, and the list is
  * narrow because a list page is: `suggested_amounts` and the bounds are read on the screen that
  * edits one form, which is what `FormRecord` (./form-input.ts) is for. how often a gift may repeat
- * is not here and is not a fact about a form — `offeredCadences` in ./offered-cadences.ts is what
- * decides it for every form at once. selecting the whole row instead would hand `copy` out as a raw
- * JSON `string` — this folder owns no decode for it — and make "a raw JSON string never reaches a
- * route or a component" (./form-json.ts) false at this boundary, with only the route's projection
- * between it and a browser.
+ * is not here and is no column: `offeredCadences` in ./offered-cadences.ts decides it, and a form
+ * that gives something back is cut to one-time (./published-config.ts). selecting the whole row
+ * instead would hand `copy` out as a raw JSON `string` — this folder owns no decode for it — and
+ * make "a raw JSON string never reaches a route or a component" (./form-json.ts) false at this
+ * boundary, with only the route's projection between it and a browser.
  *
  * derived from `Form` rather than written out, so a column that is renamed or retyped is a
  * compile error here rather than a key that silently stops arriving.
@@ -205,9 +205,10 @@ export async function readSiteUses(db: Db, except?: string): Promise<SiteUse[]> 
 // carried by the brand on that value.
 //
 // `revenue_account_id` is not among those things and is not an input on any screen: every form
-// records its gifts against `4110 Tax-Deductible Donations`, written by `createForm` below from
-// `postableId` in ../db/accounts.ts. the column stays because the domain is modelled past what
-// the UI renders (CLAUDE.md -> Bans -> Schema shape), and nothing an edit does moves it.
+// holds `4110 Tax-Deductible Donations`, written by `createForm` below from `postableId` in
+// ../db/accounts.ts. the value of what a donor got back posts to 4120 whatever the form holds
+// (`giftParts` in ../donations/gift-parts.ts). the column stays because the domain is modelled past
+// what the UI renders (CLAUDE.md -> Bans -> Schema shape), and nothing an edit does moves it.
 //
 // `revenue_account_is_postable` is never named. it defaults to 1 and the check pins it there,
 // which is the whole mechanism — see the constraint list on `form` in ../db/schema.ts.
@@ -235,6 +236,8 @@ const FORM_DETAIL_COLUMNS = {
 	allowedOrigins: form.allowedOrigins,
 	programMode: form.programMode,
 	programId: form.programId,
+	benefitDescription: form.benefitDescription,
+	benefitValueMinor: form.benefitValueMinor,
 	updatedAt: form.updatedAt
 } satisfies Record<keyof StoredForm, SQLiteColumn>;
 
@@ -263,7 +266,9 @@ function toColumns(input: ParsedForm) {
 		maxMinor: input.maxMinor,
 		allowedOrigins: encodeAllowedOrigins(input.allowedOrigins),
 		programMode: input.programMode,
-		programId: input.programId
+		programId: input.programId,
+		benefitDescription: input.benefitDescription,
+		benefitValueMinor: input.benefitValueMinor
 	};
 }
 
@@ -310,7 +315,7 @@ async function offersProgram(db: Db, id: string): Promise<boolean> {
  * shape belongs to whatever first renders a form's headline.
  *
  * `revenue_account_id` is written here rather than parsed, for the reason `currency` above it is:
- * it is not an input. every form records against `4110 Tax-Deductible Donations`, and the branded id
+ * it is not an input. every form holds `4110 Tax-Deductible Donations`, and the branded id
  * comes from `postableId` — door (1) of the two ../db/postable.ts enumerates, discharged by its
  * key type rather than by a read.
  */
@@ -523,10 +528,11 @@ export function formFillOf([forms, fundraisers, pages]: FormFillRows, now: numbe
  * one form's `allowed_origins`, and the whole of what the public api may know about a form
  * before a browser has been allowed to ask it anything.
  *
- * a query of its own rather than a `readForm` at the call site, and the narrowness is the point:
- * a CORS preflight is answered from this column alone, so reading nine columns and decoding two
- * JSON ones to reach it would hand an unauthenticated path a whole form record — the amounts, the
- * revenue account — that it has nothing to do with. `/api/v1` gets one door here, not two.
+ * a query of its own rather than a `readForm` at the call site, and the narrowness is the point: a
+ * CORS preflight is answered from this column alone, so reading every column a form record holds
+ * and decoding two JSON ones to reach it would hand an unauthenticated path a whole form record —
+ * the amounts, the revenue account — that it has nothing to do with. `/api/v1` gets one door here,
+ * not two.
  *
  * an empty list for an id no form carries, which is the same answer a form naming no site gets.
  * they are one answer on purpose: the preflight grants nothing either way, and a caller able to
@@ -655,7 +661,7 @@ export async function updateFormName(
 	return updated.length > 0 ? 'saved' : await missed(db, id);
 }
 
-/** the two bounds and the suggested tiles, which are one decision and so one write. */
+/** the two bounds, the suggested tiles and the benefit, which are one decision and so one write. */
 export async function updateFormGiving(
 	db: Db,
 	id: string,
@@ -667,7 +673,9 @@ export async function updateFormGiving(
 		.set({
 			minMinor: input.minMinor,
 			maxMinor: input.maxMinor,
-			suggestedAmounts: encodeSuggestedAmounts(input.suggestedAmounts)
+			suggestedAmounts: encodeSuggestedAmounts(input.suggestedAmounts),
+			benefitDescription: input.benefitDescription,
+			benefitValueMinor: input.benefitValueMinor
 		})
 		.where(writable(db, id, version))
 		.returning({ id: form.id });

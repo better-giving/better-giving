@@ -44,12 +44,10 @@ import type { Route } from './+types/_app.admin.forms.new';
 //
 // the schema and the parser run one after the other rather than one instead of the other, and the
 // order is not interchangeable. the schema states every rule about a box that can be keyed to a box
-// — every field rule, plus the two cross-field rules checked at the object level because each reads
-// more than one box: the giving group's three, and the program group's pair;
-// `parseFormInput` is the authority on what may be written and
-// owns the rules that are left, which are the floor under the smallest gift and the two bounds being
-// the right way round. its messages are merged onto the same rejection, so an operator meets every
-// offending box in one pass whichever of the two refused it.
+// — every field rule, plus the cross-field rules, checked at the object level because each reads
+// more than one box. `parseFormInput` is the authority on what may be written, and the floor under
+// the smallest gift is its alone. its messages are merged onto the same rejection, so an operator
+// meets every offending box in one pass whichever of the two refused it.
 
 /**
  * the create form, stated once for the action that reads a body against it and the screen that
@@ -410,6 +408,10 @@ export default function NewDonationForm({ loaderData, actionData }: Route.Compon
 				<Section>
 					<FormGivingFields
 						boxes={{ min_minor: fields.min_minor, max_minor: fields.max_minor }}
+						benefit={{
+							benefit_description: fields.benefit_description,
+							benefit_value_minor: fields.benefit_value_minor
+						}}
 						amounts={{
 							id: fields.suggested_amounts.id,
 							errors: fields.suggested_amounts.errors,
