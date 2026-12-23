@@ -41,7 +41,7 @@ const HIDE = defineForm({ id: SUPPORTER_PAGES_FORMS.hide, schema: HIDE_SCHEMA })
 const SHOW = defineForm({ id: SUPPORTER_PAGES_FORMS.show, schema: SHOW_SCHEMA });
 
 const NOT_YOURS = 'Only whoever runs this server can change this.';
-const NO_PROFILE = 'Save the Organization section first, then switch fundraisers off.';
+const NO_PROFILE = 'Save the Organization section first, then turn supporter campaigns off.';
 const SETTING_FAILED = 'Couldn’t save the setting. Try again.';
 const NOT_LISTED =
 	'That campaign is no longer on this list. Reload the page to see the ones that are.';
