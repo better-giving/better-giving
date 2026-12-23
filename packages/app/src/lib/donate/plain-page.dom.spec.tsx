@@ -207,6 +207,7 @@ describe('How your gift works on the plain donation page', () => {
 				look={{ brandColour: null }}
 			/>
 		);
+		expect(root.querySelectorAll('.page-gift-agreement')).toHaveLength(1);
 		const section = root.querySelector('main.stage > [data-gift-form] + [data-area="gift-faq"]');
 		expect(section?.querySelector('h2')?.textContent).toBe('How your gift works');
 		expect(
@@ -224,6 +225,7 @@ describe('How your gift works on the plain donation page', () => {
 			<PlainDonationPage config={CONFIG} reserve={RESERVE_HEIGHTS} look={{ brandColour: null }} />
 		);
 		expect(root.querySelector('[data-area="gift-faq"]')).toBeNull();
+		expect(root.querySelector('.page-gift-agreement')).toBeNull();
 		expect(root.textContent).not.toContain('How your gift works');
 	});
 });

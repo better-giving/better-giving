@@ -286,6 +286,7 @@ describe('How your gift works on a page with its card', () => {
 
 	it.each(PAGES)('draws its heading and four questions on %s', (_, over) => {
 		const root = donationPage(SPONSORED, over);
+		expect(root.querySelectorAll('.page-gift-agreement')).toHaveLength(1);
 		expect(root.querySelectorAll('[data-area="gift-faq"]')).toHaveLength(1);
 		expect(root.querySelector('[data-area="gift-faq"] h2')?.textContent).toBe(
 			'How your gift works'
@@ -301,6 +302,7 @@ describe('How your gift works on a page with its card', () => {
 	it.each(PAGES)('draws none of it on %s where the form has no sponsor', (_, over) => {
 		const root = donationPage(NO_PROGRAM, over);
 		expect(root.querySelector('[data-area="gift-faq"]')).toBeNull();
+		expect(root.querySelector('.page-gift-agreement')).toBeNull();
 		expect(root.textContent).not.toContain('How your gift works');
 	});
 });

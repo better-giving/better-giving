@@ -272,6 +272,7 @@ describe('How your gift works on a program’s page', () => {
 
 	it('stands its four questions in main, after the program and its form', async () => {
 		const root = await programPage({ config: SPONSORED });
+		expect(root.querySelectorAll('.page-gift-agreement')).toHaveLength(1);
 		const section = one(root, 'main > [data-area="gift-faq"]');
 		expect(section.previousElementSibling?.classList.contains('page-program-layout')).toBe(true);
 		expect(section.querySelector('h2')?.textContent).toBe('How your gift works');
@@ -286,6 +287,7 @@ describe('How your gift works on a program’s page', () => {
 	it('draws none of it where the form has no sponsor', async () => {
 		const root = await programPage();
 		expect(root.querySelector('[data-area="gift-faq"]')).toBeNull();
+		expect(root.querySelector('.page-gift-agreement')).toBeNull();
 		expect(root.textContent).not.toContain('How your gift works');
 	});
 });

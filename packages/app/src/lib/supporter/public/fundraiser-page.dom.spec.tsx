@@ -525,6 +525,7 @@ describe('How your gift works on a live fundraiser', () => {
 				reserve={RESERVE_HEIGHTS}
 			/>
 		);
+		expect(root.querySelectorAll('.page-gift-agreement')).toHaveLength(1);
 		const section = root.querySelector('[data-area="gift-faq"]');
 		expect(section?.parentElement?.lastElementChild).toBe(section);
 		expect(section?.parentElement?.classList.contains('fundraiser-more')).toBe(true);
@@ -549,6 +550,7 @@ describe('How your gift works on a live fundraiser', () => {
 			/>
 		);
 		expect(root.querySelector('[data-area="gift-faq"]')).toBeNull();
+		expect(root.querySelector('.page-gift-agreement')).toBeNull();
 		expect(text(root)).not.toContain('How your gift works');
 	});
 });

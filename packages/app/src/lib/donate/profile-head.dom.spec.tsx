@@ -548,9 +548,8 @@ describe('the preview’s stillness', () => {
 });
 
 describe('How your gift works under the profile head', () => {
-	// the questions a page answers where its form has a fiscal sponsor, as the form's own module
-	// words them (`giftFaq` in ./gift-terms.ts). ./page-view.dom.spec.tsx holds their
-	// answers and the campaign's layouts.
+	// the questions a page answers where its form has a fiscal sponsor (`giftFaq` in ./gift-terms.ts).
+	// ./page-view.dom.spec.tsx holds their answers and the campaign's layouts.
 	const SPONSORED = giftFaq({
 		orgLegalName: 'Harbor Light',
 		deductibilityStatement: 'Better Giving is a 501(c)(3). Your gift is tax-deductible.',

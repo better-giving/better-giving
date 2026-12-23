@@ -50,7 +50,7 @@ import { giftAgreement } from './gift-terms';
 //
 // where the config names a fiscal sponsor, the donor's agreement to its terms (./gift-terms.ts)
 // stands in the column right under the form, on every step it draws. it is the page's sentence and
-// no part of the form, which draws the same card with a sponsor or without one.
+// no part of the form, which states none of the terms.
 //
 // the attributes are strings, an absent one standing for "not set" and an empty one for a boolean
 // that is on: react 19 sets a custom element's attribute from a string. events come in through a

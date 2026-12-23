@@ -3318,8 +3318,9 @@ export function createCard(
 		stockSummary.node,
 		summary,
 		paymentGroup,
-		oneTimeGroup,
+		// next to its group, which is as far as the rule that seats it there reaches.
 		paymentMessage,
+		oneTimeGroup,
 		submitButton,
 		heldChallenge
 	]);

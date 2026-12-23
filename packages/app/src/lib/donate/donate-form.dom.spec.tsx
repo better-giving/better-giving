@@ -180,11 +180,22 @@ describe('the server’s first html', () => {
 			[...(line?.querySelectorAll('a') ?? [])].map((link) => [
 				link.getAttribute('href'),
 				link.getAttribute('target'),
+				link.getAttribute('rel'),
 				link.getAttribute('aria-label')
 			])
 		).toEqual([
-			[config.sponsor.termsUrl, '_blank', 'Terms of Service, opens in a new tab'],
-			[config.sponsor.privacyUrl, '_blank', 'Privacy Policy, opens in a new tab']
+			[
+				config.sponsor.termsUrl,
+				'_blank',
+				'noopener noreferrer',
+				'Terms of Service, opens in a new tab'
+			],
+			[
+				config.sponsor.privacyUrl,
+				'_blank',
+				'noopener noreferrer',
+				'Privacy Policy, opens in a new tab'
+			]
 		]);
 		// the server draws it too, so it stands before the form's script runs.
 		expect(served({ ...BOX, config }).textContent).toContain('By donating here');

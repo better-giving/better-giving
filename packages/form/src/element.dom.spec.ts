@@ -4638,6 +4638,11 @@ describe('the refusal a retried gift carries back to the payment box', () => {
 		expect(card.find('#payment-problem').hidden).toBe(false);
 		expect(card.text('#payment-problem')).toBe('Your card was declined.');
 		expect(card.find('[part~="payment"]').getAttribute('aria-describedby')).toBe('payment-problem');
+		// straight after the box's group: the rule in ./styles/layout.css that seats a refusal under
+		// its box reaches the next sibling only.
+		expect(card.find('#payment-problem').previousElementSibling).toBe(
+			card.find('[part~="payment"]').closest('.group')
+		);
 	});
 
 	// the node is written only on the step it belongs to, rather than written everywhere and kept
@@ -7684,6 +7689,25 @@ describe('what the donor gives, on the first step', () => {
 		expect(card.text('.takeover [part~="heading"]')).toBe('Thank you');
 	});
 
+	it('reads the stock review step the same with a sponsor and with none', async () => {
+		const review = async (sponsor?: FormConfig['sponsor']) => {
+			const card = await giveStock({
+				config: {
+					...WITH_EVERYTHING,
+					program: { mode: 'pinned', name: 'Clean water' },
+					...(sponsor && { sponsor })
+				}
+			});
+			type(quantity(card), '2');
+			await throughDetails(card);
+			const step = card.find('.step-give');
+			expect(step.hidden).toBe(false);
+			return { words: step.textContent, links: step.querySelectorAll('a').length };
+		};
+
+		expect(await review(TERMS_SPONSOR)).toEqual(await review());
+	});
+
 	describe('a stock press held on a widget asking the donor', () => {
 		const AAPL_PLEDGE = (id: string): Quote => ({
 			paymentToken: id,
@@ -8501,6 +8525,24 @@ describe('a crypto gift', () => {
 		await priced();
 		return card;
 	};
+	it('reads the review step the same with a sponsor and with none', async () => {
+		const review = async (sponsor?: FormConfig['sponsor']) => {
+			const card = await onCoin('USDT', {
+				config: {
+					...CRYPTO,
+					program: { mode: 'pinned', name: 'Clean water' },
+					...(sponsor && { sponsor })
+				}
+			});
+			await throughDetails(card);
+			const step = card.find('.step-give');
+			expect(step.hidden).toBe(false);
+			return { words: step.textContent, links: step.querySelectorAll('a').length };
+		};
+
+		expect(await review(TERMS_SPONSOR)).toEqual(await review());
+	});
+
 	/** the details given and the review step's Continue pressed, which sends the quote. */
 	const throughReview = async (card: Mounted) => {
 		await throughDetails(card);
@@ -11372,7 +11414,8 @@ describe('a stock or IRA (QCD) pledge', () => {
 // the form (packages/app/src/lib/donate/gift-terms.ts), so the card states none of them; it only
 // names the sponsor in the sentences that already say who is paid.
 describe('a form with a sponsor', () => {
-	// the rails that reach the review step with no stock or coin to pick.
+	// the rails that reach the review step with no stock or coin to pick; those two are held beside
+	// the tests that pick one.
 	const REVIEW_RAILS = [
 		['card', {}],
 		['ach', {}],
@@ -11410,6 +11453,22 @@ describe('a form with a sponsor', () => {
 		expect(await review({ ...EVERY_RAIL, sponsor: TERMS_SPONSOR })).toEqual(
 			await review(EVERY_RAIL)
 		);
+	});
+
+	it('reads as one with none on the first step, its program picker included', async () => {
+		const first = async (config: FormConfig) => {
+			const card = await mount({
+				config: {
+					...config,
+					program: { mode: 'choice', options: [{ id: 'prg_water', name: 'Clean water' }] }
+				}
+			});
+			const step = card.find('.step');
+			expect(step.querySelector('#program')).not.toBeNull();
+			return step.textContent;
+		};
+
+		expect(await first({ ...EVERY_RAIL, sponsor: TERMS_SPONSOR })).toBe(await first(EVERY_RAIL));
 	});
 
 	// the sponsor is who is paid and who holds the gift, so the sentences saying so name it, and
