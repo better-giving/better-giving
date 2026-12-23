@@ -75,7 +75,7 @@ describe('the v1 vocabularies', () => {
 // checked by `tsc` through `pnpm check`: vitest does not typecheck, so these hold the shape rather
 // than a value.
 describe('the v1 request shapes', () => {
-	it('lets a quote request carry a contribution and a stock pledge carry none', () => {
+	it('lets a quote request carry a contribution and a stock pledge carry none in money', () => {
 		expectTypeOf<QuoteRequest>().toHaveProperty('contributionMinor');
 		expectTypeOf<StockPledgeRequest>().not.toHaveProperty('contributionMinor');
 		// the runner wants a runtime assertion in every test: the rail the pledge type is for.
