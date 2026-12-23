@@ -113,14 +113,14 @@ describe('readRecurringProvision', () => {
 
 describe('readRecurringProvisions', () => {
 	/**
-	 * one reading per configured processor, each under the name of the account it was read from.
+	 * one reading per ready processor, each under the name of the account it was read from.
 	 *
 	 * the pairing is the whole claim. the console draws each standing in that processor's own fold
 	 * and `offeredCadences` in ../forms/offered-cadences.ts intersects them, so a reading filed under
 	 * the wrong name is a Stripe account's answer sent to a screen about PayPal — and both readings
 	 * being the same value is what would let a map keyed by position pass.
 	 */
-	it('files each configured processor’s standing under its own name', async () => {
+	it('files each ready processor’s standing under its own name', async () => {
 		const both = processorsOf(
 			port({ read: { ok: true, value: 'ready' } }),
 			port({ read: { ok: true, value: 'archived' } }, 'paypal')
@@ -158,7 +158,7 @@ describe('readRecurringProvisions', () => {
 	});
 
 	/** a fresh fork, holding nobody's credentials. */
-	it('reports nothing at all where no processor is configured', async () => {
+	it('reports nothing at all where no processor is ready', async () => {
 		expect(await readRecurringProvisions(processorsOf())).toEqual({});
 	});
 });

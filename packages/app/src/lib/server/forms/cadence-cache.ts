@@ -18,12 +18,14 @@ import { offeredCadences } from './offered-cadences';
 // a third party's account holds, which no query of ours can answer and which changes only when an
 // operator presses a button on the console.
 //
-// what a stale entry costs is bounded and one-directional: an operator who has just set up
-// repeating gifts waits out the TTL before Monthly appears on their forms, once, ever. nothing
-// about collecting a gift waits on this — `createRecurringGift` on the port charges against
-// whatever the account holds at the moment it is called — and `parseQuoteRequest` in
-// ../donations/quote-input.ts accepts every cadence in `FREQUENCIES` rather than the served list, so a
-// cadence a stale page still offers is charged rather than refused.
+// what a stale entry costs is bounded by the TTL. an operator who has just set up repeating gifts
+// waits it out before Monthly appears on their forms. one who has just saved a second processor's
+// last variable, where that takes no restart, can have Monthly offered on a processor whose account
+// is not set up for it: the processor refuses, and the donor is answered `frequency_unsupported`
+// and not charged. nothing else about collecting a gift waits on this — `createRecurringGift` on
+// the port charges against whatever the account holds at the moment it is called — and
+// `parseQuoteRequest` in ../donations/quote-input.ts accepts every cadence in `FREQUENCIES` rather
+// than the served list, so a cadence a stale page still offers is charged wherever the account can.
 //
 // nothing built from a binding is a module-scope singleton (CLAUDE.md): the store is reached inside
 // the call, and the processor set arrives as an argument from whichever request built it.

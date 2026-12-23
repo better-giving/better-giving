@@ -120,7 +120,7 @@ describe('offeredCadences', () => {
 	 * intersection is everything — which would be this module offering Monthly on a deployment with
 	 * no processor to collect it.
 	 */
-	it('offers one-time alone where no processor is configured', () => {
+	it('offers one-time alone where no processor is ready', () => {
 		expect(offeredCadences({})).toEqual(['one_time']);
 	});
 

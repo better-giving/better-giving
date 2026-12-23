@@ -113,8 +113,8 @@ export async function setUpRecurringGifts(provider: PaymentProvider): Promise<Re
  *
  * `set_up` above `already_set_up` rather than beside it: both are the same finished state, and an
  * operator who pressed a button and moved an account is owed the difference from one who moved
- * nothing. `failed` above both, because a deployment offers a repeating gift only where every
- * configured processor can collect one — so one account left short is the whole press left short.
+ * nothing. `failed` above both, because one account left short can keep repeating gifts off every
+ * form — so it is the whole press left short.
  */
 const OUTCOME_RANK: Readonly<Record<RecurringSetupOutcome, number>> = Object.freeze({
 	already_set_up: 0,
