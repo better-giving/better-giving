@@ -3999,8 +3999,8 @@
 		box-shadow: none;
 	}
 
-	/* the default site's chip in that field, the one the registry draws with no mark: the house stands
-	   closer to the pill's round end than a word would. */
+	/* the default site's chip in that field. the registry's chip has no mark, and this one leads with a
+	   house, which stands closer to the pill's round end than a word would. */
 	.adm-ownsite {
 		gap: var(--admin-space-3);
 		padding-inline-start: calc(var(--ds-spacing) * 2.25);

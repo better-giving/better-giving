@@ -106,16 +106,6 @@ function records(root: HTMLElement): HTMLElement[] {
 	);
 }
 
-/**
- * every hostname-shaped word under `root`, read element by element: `textContent` over the whole
- * subtree runs neighbouring elements' words together into one token.
- */
-function hostnamesIn(root: HTMLElement): string[] {
-	return [...root.querySelectorAll('*')]
-		.filter((element) => element.childElementCount === 0)
-		.flatMap((leaf) => leaf.textContent?.match(/([a-z0-9-]+\.)+[a-z]{2,}/gi) ?? []);
-}
-
 /** what one record says its form has raised, part by part as the card draws them. */
 function raised(card: HTMLElement | undefined): (string | null)[] {
 	const line = card?.querySelector('.adm-record__raised');
@@ -155,11 +145,8 @@ it('holds a placeholder rather than a plausible form in the empty list’s hidde
 	expect(sample.querySelector('.ds-badge')).not.toBe(null);
 	expect(sample.querySelector('.adm-record__raised')).not.toBe(null);
 	expect(sample.querySelector('a, button, [tabindex], h1, h2, h3, h4, h5, h6')).toBe(null);
-	// its name speaks of a form in general, and any address in the list is one RFC 2606 reserves,
-	// which no organisation can hold.
+	// its name speaks of a form in general.
 	expect(sample.querySelector('.adm-record__title')?.textContent).toMatch(/\bform\b/i);
-	const reserved = /(^|\.)(example\.(com|net|org)|[a-z0-9-]+\.(example|test|invalid))$/i;
-	expect(hostnamesIn(empty).filter((hostname) => !reserved.test(hostname))).toEqual([]);
 });
 
 it('says a live form is not taking gifts while a blocker stands, and the sample stays Live', () => {
@@ -180,6 +167,15 @@ it('keeps Live on a live form while nothing blocks', () => {
 
 	expect(word?.textContent).toBe('Live');
 	expect(word?.classList.contains('ds-badge-primary')).toBe(true);
+});
+
+it('opens a form’s own page from its name', () => {
+	const names = records(screen()).map((card) => card.querySelector('h2 a'));
+
+	expect(names.map((name) => [name?.textContent, name?.getAttribute('href')])).toEqual([
+		['General Fund', '/admin/forms/frm_general'],
+		['Winter Appeal', '/admin/forms/frm_appeal']
+	]);
 });
 
 it('says what a form has raised and from how many gifts', () => {

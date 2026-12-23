@@ -53,9 +53,8 @@ import type { Route } from './+types/_app.admin.forms._index';
 //
 // this file is deliberately thin. what reaches the database lives in
 // `$lib/server/forms/queries.ts` and `$lib/server/ledger/queries.ts`; the only job here is a
-// projection. neither the database's
-// type (`Db` in $lib/server/db/client.ts) nor the `form` table object is named anywhere in this
-// route, and neither may be.
+// projection. neither the database's type (`Db` in $lib/server/db/client.ts) nor the `form` table
+// object is named anywhere in this route, and neither may be.
 
 /** the screen's name, in its heading and in the document title. */
 const SCREEN_TITLE = 'Donation forms';
@@ -109,8 +108,8 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 	// read at.
 	const origin = publishedOrigin(url, readPin(readAuthEnv(context.get(platform).env)));
 
-	// an explicit projection rather than the rows. `revenue_account_id`, the timestamps and the two
-	// other JSON columns are none of this page's business — the screen that edits one reads those.
+	// an explicit projection rather than the rows. `revenue_account_id`, the timestamps and the
+	// three JSON columns are none of this page's business — the screen that edits one reads those.
 	const through = new Map(given.map((row) => [row.formId, row]));
 	const listed = forms.map((form) => ({
 		id: form.id,
@@ -323,8 +322,8 @@ export default function DonationForms({ loaderData }: Route.ComponentProps) {
 									</Link>
 								</div>
 							</div>
-							{/* net of what was given back, which is what the count is of: `readGiftsThroughForms`
-						    in $lib/server/ledger/queries.ts. */}
+							{/* net of what was given back, and a gift given back in full is not counted:
+							    `readGiftsThroughForms` in $lib/server/ledger/queries.ts. */}
 							<p className="adm-record__raised">
 								{form.gifts === 0 ? (
 									'No gifts yet'

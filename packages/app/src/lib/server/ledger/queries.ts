@@ -2,6 +2,7 @@ import { and, between, desc, eq, inArray, type SQL, type SQLWrapper, sql } from 
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { ROLLUPS } from '../db/accounts';
 import type { Db } from '../db/client';
+import { inPage } from '../db/id-set';
 import { cutBatch, type KeysetCursor, keysetCursorText, past } from '../db/keyset-cursor';
 import {
 	account,
@@ -443,7 +444,7 @@ export async function readGiftsThroughForms(
 			select ${donation.formId} as form_id, ${giftNetRaised()} as net
 			from ${donation}
 			join ${form} on ${form.id} = ${donation.formId} and ${form.currency} = ${donation.currency}
-			where ${inArray(donation.formId, [...formIds])}
+			where ${inPage(donation.formId, formIds)}
 		)
 		group by form_id
 	`);

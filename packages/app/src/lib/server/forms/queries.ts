@@ -28,7 +28,7 @@ import {
 // `../org/queries.ts` and `../ledger/posting.ts` draw, and it is what makes "all the writes are
 // here" true rather than aspirational.
 //
-// the table object itself leaves this module in exactly three places, and they are worth naming
+// other modules read the table object too, and three of those reads are worth naming
 // rather than papering over. `findTarget` in `../donations/settle.ts` joins `form` for the form's
 // name in the same query that already joins `contact` the same way: what it buys is a name for a
 // message the settlement path sends, and routing it through here would cost a second round trip on

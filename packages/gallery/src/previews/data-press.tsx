@@ -3,8 +3,8 @@ import { Press } from '@better-giving/operator/components/data/Press';
 /*
  * the press at the foot of a record card, in both readings and every state a pointer reaches.
  *
- * the literal is the default and is the common one: a site a form is served on, pressed to open
- * the form's embed card. it is drawn as the default button here, and the code face and
+ * the literal is the default: a site a form is served on, as a press that acts on the screen it
+ * is on. it is drawn as the default button here, and the code face and
  * the ground under it are `.adm-chip`'s — what is pressed is still the literal.
  *
  * the words reading is the other, and the arrow rides with it rather than standing as a prop of its
