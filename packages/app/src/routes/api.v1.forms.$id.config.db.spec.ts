@@ -4,7 +4,7 @@ import type { ConfigCache, ConfigCacheEntry } from '$lib/server/api/config-cache
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { edgeCache } from '$lib/server/edge-cache.testing';
 import { defaultCampaign } from '$lib/page/defaults';
-import { campaignOwning, SETTINGS } from '$lib/server/pages/page-row.testing';
+import { campaignOwning } from '$lib/server/pages/page-row.testing';
 import { mountRoutes } from '../route-request.testing';
 import * as config from './api.v1.forms.$id.config';
 import * as surface from './api.v1';
@@ -630,27 +630,26 @@ describe('this deployment’s own origin', () => {
 			await run(stmt('delete from supporter'));
 		});
 
-		const ownedBy = (type: 'donation_page' | 'campaign', published: string) =>
+		const ownedBy = (type: 'donation_page' | 'campaign', content: string) =>
 			run(
 				stmt(
-					`insert into page (id, type, name, slug, state, form_id, draft, published, created_at, updated_at)
-				 values (?, ?, ?, ?, 'live', ?, '{}', ?, 0, 0)`,
+					`insert into page (id, type, name, slug, form_id, content, published, first_published_at, created_at, updated_at)
+				 values (?, ?, ?, ?, ?, ?, 1, 0, 0, 0)`,
 					crypto.randomUUID(),
 					type,
 					type === 'campaign' ? 'Winter coat drive' : null,
 					type === 'campaign' ? 'winter-coats' : null,
 					FORM_ID,
-					published
+					content
 				)
 			);
 
 		const campaign = JSON.stringify({
 			...defaultCampaign(),
-			settings: SETTINGS,
 			amountLabels: [{ amountMinor: 2500, label: 'A warm coat' }]
 		});
 
-		it('reads a campaign’s config with the amount labels its page publishes', async () => {
+		it('reads a campaign’s config with the amount labels its page holds', async () => {
 			await ownedBy('campaign', campaign);
 			const response = await get(FORM_ID, OWN);
 			expect(response.status).toBe(200);
@@ -662,10 +661,10 @@ describe('this deployment’s own origin', () => {
 		});
 
 		it.each([
-			{ frame: 'the Donation page, and a program page on its row', published: '{}' },
-			{ frame: 'the plain page of a document the page rule refuses', published: '{"x":1}' }
-		])('reads the config for $frame', async ({ published }) => {
-			await ownedBy('donation_page', published);
+			{ frame: 'the Donation page, and a program page on its row', content: '{}' },
+			{ frame: 'the plain page of a document the page rule refuses', content: '{"x":1}' }
+		])('reads the config for $frame', async ({ content }) => {
+			await ownedBy('donation_page', content);
 			const response = await get(FORM_ID, OWN);
 			expect(response.status).toBe(200);
 			expect(response.headers.get('access-control-allow-origin')).toBe(OWN);

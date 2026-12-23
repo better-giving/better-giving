@@ -174,10 +174,10 @@ async function seedCampaign(): Promise<void> {
 			type: 'campaign',
 			name: 'Privacy drive',
 			slug: CAMPAIGN_SLUG,
-			state: 'live',
 			formId: owned.id,
-			draft: JSON.stringify(defaultCampaign()),
-			published: JSON.stringify(defaultCampaign())
+			content: JSON.stringify(defaultCampaign()),
+			published: true,
+			firstPublishedAt: new Date()
 		})
 	]);
 	({ donationId: campaignDonationId } = await noteGift(db, owned.id, {

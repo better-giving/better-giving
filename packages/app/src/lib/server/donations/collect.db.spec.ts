@@ -1,5 +1,6 @@
 import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { defaultCampaign } from '../../page/defaults';
 import { POSTING_ACCOUNTS } from '../db/accounts';
 import { createDb, type Db } from '../db/client';
 import type { PostableAccountId } from '../db/postable';
@@ -547,10 +548,10 @@ describe('settleDelivery() — a later collection under a commitment already ope
 				type: 'campaign',
 				name: 'Winter coat drive',
 				slug: 'winter-coat-drive',
-				state: 'live',
 				formId: FORM_ID,
-				draft: '{}',
-				published: '{}'
+				content: JSON.stringify(defaultCampaign()),
+				published: true,
+				firstPublishedAt: new Date()
 			})
 			.returning({ id: page.id });
 		await endAsItStands(db, campaign!.id);

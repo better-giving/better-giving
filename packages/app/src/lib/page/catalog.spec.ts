@@ -141,22 +141,14 @@ describe('tiers and questions', () => {
 describe('what a page carries beside its content', () => {
 	const endsAt = Date.UTC(2026, 11, 31);
 
-	it('accepts a campaign with its name, a goal, an end date and a share message', () => {
+	it('accepts a campaign with a goal, an end date and a share message', () => {
 		const input = page({
-			name: 'Coats for Kids',
 			goalMinor: 5_000_000,
 			endsAt,
 			endsZone: 'America/New_York',
 			shareMessage: 'I just gave to clean water. Join me?'
 		});
 		expect(parsePage('campaign', input)).toEqual({ ok: true, page: input });
-	});
-
-	it.each([
-		['blank', '  '],
-		['past a heading’s length', 'x'.repeat(HEADING_MAX + 1)]
-	])('refuses a campaign name that is %s', (_, name) => {
-		expect(parsePage('campaign', page({ name }))).toMatchObject({ ok: false, path: ['name'] });
 	});
 
 	it('accepts a label beside each of a campaign’s suggested amounts', () => {
@@ -215,7 +207,6 @@ describe('what a page carries beside its content', () => {
 		['goalMinor', 5_000_000, 'the Home page has no goal; only a campaign does'],
 		['endsAt', endsAt, 'the Home page has no end date; only a campaign does'],
 		['endsZone', 'UTC', 'the Home page has no end date; only a campaign does'],
-		['name', 'Spring', 'the Home page has no name; only a campaign does'],
 		['lede', 'Help', 'the Home page has no lede; only a campaign does'],
 		['story', blank, 'the Home page has no story; only a campaign does'],
 		[
@@ -269,35 +260,6 @@ describe('what a page carries beside its content', () => {
 			ok: false,
 			path: ['shareMessage'],
 			message: `a share message holds at most ${SHARE_MESSAGE_MAX} characters`
-		});
-	});
-
-	const settings = {
-		revenueAccountId: '4110',
-		minMinor: 500,
-		maxMinor: null,
-		currency: 'USD',
-		programMode: 'none',
-		programId: null,
-		suggestedAmounts: [2500, 5000],
-		allowedOrigins: [],
-		benefitDescription: 'a signed print',
-		benefitValueMinor: 500
-	};
-
-	it('carries the draft donation settings', () => {
-		expect(parsePage('donation_page', page({ settings }))).toEqual({
-			ok: true,
-			page: page({ settings })
-		});
-	});
-
-	it('refuses draft donation settings off their rule, naming where', () => {
-		const loose = { ...settings, suggestedAmounts: [2500, 0] };
-		expect(parsePage('campaign', page({ settings: loose }))).toEqual({
-			ok: false,
-			path: ['settings', 'suggestedAmounts', 1],
-			message: 'an amount is a whole number of minor units above zero'
 		});
 	});
 });

@@ -629,10 +629,10 @@ describe('a campaign’s address and a supporter’s fundraiser', () => {
 				type: 'campaign',
 				name: 'Winter coat drive',
 				slug: 'winter-coat-drive',
-				state: 'live',
 				formId: owned.id,
-				draft: JSON.stringify(defaultCampaign()),
-				published: JSON.stringify(defaultCampaign())
+				content: JSON.stringify(defaultCampaign()),
+				published: true,
+				firstPublishedAt: new Date()
 			})
 		]);
 		paths['a campaign'] = '/winter-coat-drive';

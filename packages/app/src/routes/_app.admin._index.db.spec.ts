@@ -800,8 +800,8 @@ describe('/admin load — recent gifts', () => {
 		const campaignForm = await namedForm('Spring appeal');
 		await run(
 			stmt(
-				`insert into page (id, type, state, name, slug, form_id, draft, published, created_at, updated_at)
-			 values (?, 'campaign', 'live', 'Spring appeal', 'spring-appeal', ?, '{}', '{}', 0, 0)`,
+				`insert into page (id, type, name, slug, form_id, content, published, first_published_at, created_at, updated_at)
+			 values (?, 'campaign', 'Spring appeal', 'spring-appeal', ?, '{}', 1, 0, 0, 0)`,
 				nextId(),
 				campaignForm
 			)

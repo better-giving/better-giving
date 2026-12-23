@@ -462,8 +462,8 @@ describe('readFormSites', () => {
 		await storeRawOrigins(campaignForm, '["https://coats.acme.org"]');
 		await run(
 			stmt(
-				`insert into page (id, type, name, slug, state, form_id, draft, published, created_at, updated_at)
-			 values ('pge_coats', 'campaign', 'Winter coats', 'winter-coats', 'live', ?, '{}', '{}', 0, 0)`,
+				`insert into page (id, type, name, slug, form_id, content, published, first_published_at, created_at, updated_at)
+			 values ('pge_coats', 'campaign', 'Winter coats', 'winter-coats', ?, '{}', 1, 0, 0, 0)`,
 				campaignForm
 			)
 		);

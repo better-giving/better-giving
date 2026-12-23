@@ -7,8 +7,7 @@ import { rejectionCode } from '../db/rejection.testing';
 import { form, page, program } from '../db/schema';
 import { writeOrgRow } from '../org/org-row.testing';
 import { ensureDonationPage } from './donation-page';
-import { publishPage } from './publish';
-import { saveDonationPageGiving } from './section-saves';
+import { saveDonationPageGeneral, saveDonationPageGiving } from './section-saves';
 import { client, stmt } from '$lib/server/db/database.testing';
 
 // the donation page made on first need: no migration seeds it, and whichever reader asks first makes
@@ -49,13 +48,6 @@ async function versionNow(): Promise<Date> {
 	return row.updatedAt;
 }
 
-async function publishAsItStands(): Promise<void> {
-	const outcome = await publishPage(db, { type: 'donation_page' }, await versionNow(), {
-		now: Date.now()
-	});
-	expect(outcome).toMatchObject({ kind: 'published' });
-}
-
 async function ownedForm(id: string) {
 	const [row] = await db.select().from(form).where(eq(form.id, id));
 	if (!row) throw new Error(`no form row ${id}`);
@@ -63,15 +55,13 @@ async function ownedForm(id: string) {
 }
 
 describe('ensureDonationPage on a deployment that has none', () => {
-	it('makes one live page from the default, greeting the organisation by name', async () => {
+	it('makes one published page from the default, greeting the organisation by name', async () => {
 		const made = await ensureDonationPage(db);
 		const [row, ...more] = await donationPages();
 		expect(more).toEqual([]);
 		expect(row?.id).toBe(made.id);
-		expect(row?.state).toBe('live');
-		const expected = defaultDonationPage();
-		expect(JSON.parse(row?.published ?? 'null')).toEqual(expected);
-		expect(JSON.parse(row?.draft ?? 'null')).toEqual(expected);
+		expect(row?.published).toBe(true);
+		expect(JSON.parse(row?.content ?? 'null')).toEqual(defaultDonationPage());
 	});
 });
 
@@ -99,10 +89,16 @@ describe('the settings row the Donation page owns', () => {
 });
 
 describe('the Donation page’s program, while the operator has chosen none', () => {
-	it('follows the active programs as they come and go, a Publish between them included', async () => {
+	it('follows the active programs as they come and go, a save of another card between them included', async () => {
 		const made = await ensureDonationPage(db);
 		expect(await ownedProgram(made.formId)).toEqual({ programMode: 'none', programId: null });
-		await publishAsItStands();
+		const general = new FormData();
+		general.set(WHICH_FORM, 'donation-page-general');
+		general.set(RECORD_VERSION, String((await versionNow()).getTime()));
+		general.set('heading', 'Give to Elm Street');
+		expect(
+			await saveDonationPageGeneral(db, { type: 'donation_page' }, general, 'gone')
+		).toEqual({ saved: 'donation-page-general' });
 
 		await activePrograms('Food bank', 'Shelter');
 		expect(await ownedProgram((await ensureDonationPage(db)).formId)).toEqual({
@@ -124,7 +120,7 @@ describe('the Donation page’s program, while the operator has chosen none', ()
 		});
 	});
 
-	it('stops following once the operator’s saved choice is published', async () => {
+	it('stops following once the operator has saved a choice', async () => {
 		const made = await ensureDonationPage(db);
 		const body = new FormData();
 		body.set(WHICH_FORM, 'donation-page-giving');
@@ -137,7 +133,6 @@ describe('the Donation page’s program, while the operator has chosen none', ()
 		expect(await saveDonationPageGiving(db, { type: 'donation_page' }, body, 'gone')).toEqual({
 			saved: 'donation-page-giving'
 		});
-		await publishAsItStands();
 
 		await activePrograms('Food bank', 'Shelter');
 

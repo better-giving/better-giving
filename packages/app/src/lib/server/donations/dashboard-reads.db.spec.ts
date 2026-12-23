@@ -398,8 +398,8 @@ describe('readFormNames', () => {
 		const owned = await form('Campaign form');
 		await run(
 			stmt(
-				`insert into page (id, type, state, name, slug, form_id, draft, published, created_at, updated_at)
-			 values (?, 'campaign', 'live', 'Campaign', 'campaign', ?, '{}', '{}', 0, 0)`,
+				`insert into page (id, type, name, slug, form_id, content, published, first_published_at, created_at, updated_at)
+			 values (?, 'campaign', 'Campaign', 'campaign', ?, '{}', 1, 0, 0, 0)`,
 				nextId(),
 				owned
 			)

@@ -40,29 +40,32 @@ import { type GiftFormReserve, giftFormReserve } from './reserve';
 // the gift form's configuration is the owned settings row's served config, read exactly as
 // ../../../routes/api.v1.forms.$id.config.ts reads it, so the page and the embed refuse on the same
 // ladder: an account approved for no rail refuses here for the same reason the endpoint does. the
-// preview reads a row not live yet as if it were. the gift itself goes through `/api/v1/forms/:id/donations` like any
-// form's, same-origin, and this deployment's own origin is accepted off that request
-// (`corsHeaders` in ../api/cors.ts, `acceptableHostnames` in ../donations/quote.ts) — a donor page
-// is on no form's `allowed_origins`, so removing a site never takes one down.
+// preview reads a row not live yet as if it were. the gift itself goes through
+// `/api/v1/forms/:id/donations` like any form's, same-origin, and this deployment's own origin is
+// accepted off that request (`corsHeaders` in ../api/cors.ts, `acceptableHostnames` in
+// ../donations/quote.ts) — a donor page is on no form's `allowed_origins`, so removing a site never
+// takes one down.
 //
-// the box opens where the document's switches say. whether monthly is offered at all stays the served config's: "Open on monthly" on a
-// deployment offering none opens as today.
+// the box opens where the document's switches say. whether monthly is offered at all stays the
+// served config's: "Open on monthly" on a deployment offering none opens as today.
 //
-// the stored document is read under ./document.ts's policy. one the rule now
-// refuses draws the plain page — the donation box alone — so a page broken by a narrowed rule
-// still takes gifts while somebody repairs it.
+// the stored document is read under ./document.ts's policy. one the rule now refuses draws the
+// plain page — the donation box alone — so a page broken by a narrowed rule still takes gifts while
+// somebody repairs it.
 //
-// a page draws its own share message, its title where it holds none. its only colour is the organisation's brand colour.
+// a page draws its own share message, its title where it holds none. its only colour is the
+// organisation's brand colour.
 //
 // the organisation's mission, vision and banner are the Donation page's document's: `/` draws the
-// document it is handed, and a campaign the mission and vision of the Donation page's. the brand colour, social links and logo are the organisation profile's,
-// read live on every draw, so a save in the console reaches every page at once, the preview included.
-// so are the programs' photos, handed beside the served config for the programs its chooser offers
-// and never on its `v1` options, and so is a campaign's raised figure (./goal.ts), a sum over the
-// books that is never cached. the Donation page alone is handed its profile head beside the view
-// (`DonateProfile` in ../../donate/profile.ts) from those same reads, with its donors' newest
-// messages (`readShownMessages` in ./messages.ts), likewise never cached. the only
-// raised figure a page is handed is its own campaign's, for its goal bar.
+// document it is handed, and a campaign the mission and vision of the Donation page's. the brand
+// colour, social links and logo are the organisation profile's, read live on every draw, so a save
+// in the console reaches every page at once, the preview included. so are the programs' photos,
+// handed beside the served config for the programs its chooser offers and never on its `v1`
+// options, and so is a campaign's raised figure (./goal.ts), a sum over the books that is never
+// cached. the Donation page alone is handed its profile head beside the view (`DonateProfile` in
+// ../../donate/profile.ts) from those same reads, with its donors' newest messages
+// (`readShownMessages` in ./messages.ts), likewise never cached. the only raised figure a page is
+// handed is its own campaign's, for its goal bar.
 
 /** a page as its loader holds it: its row's facts, its stored document, and its public address. */
 export type PageSource = {
