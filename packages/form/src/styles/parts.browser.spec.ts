@@ -3222,6 +3222,30 @@ describe('the fee switch', () => {
 		expect(radius(tile)).toBe(6);
 	});
 
+	// forced-colors paints every author background the canvas, so the track, its thumb and the two
+	// states are told apart by system colours or not at all.
+	it('tells on from off under forced colors', async () => {
+		const session = cdp();
+		await session.send('Emulation.setEmulatedMedia', {
+			features: [{ name: 'forced-colors', value: 'active' }]
+		});
+		try {
+			expect(matchMedia('(forced-colors: active)').matches, 'the mode is on').toBe(true);
+			const { track, thumb } = await at('375px', '16px');
+			const ground = (element: Element) => getComputedStyle(element).backgroundColor;
+			const off = ground(track);
+
+			expect(ground(thumb)).not.toBe(off);
+			track.click();
+			await settle();
+			expect(track.checked).toBe(true);
+			expect(ground(track)).not.toBe(off);
+			expect(ground(thumb)).not.toBe(ground(track));
+		} finally {
+			await session.send('Emulation.setEmulatedMedia', { features: [] });
+		}
+	});
+
 	it.each([
 		['off', false],
 		['on', true]

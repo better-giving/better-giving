@@ -1465,9 +1465,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the track. `appearance: none` is the only one in this component and it is why this rule is scoped
- * as narrowly as it is: it takes away the platform's whole drawing, so everything after it has to
- * be put back by hand.
+ * the track. `appearance: none` is why this rule is scoped as narrowly as it is: it takes away the
+ * platform's whole drawing, so everything after it has to be put back by hand.
  *
  * off, the track is a control at rest on the grey: a step-3 ground inside a step-7 edge, stepping to 4
  * and 8 under the pointer and to 5 under the press. on, it is the brand's solid pair, 9 and 10, and
@@ -3143,22 +3142,31 @@ button.step-dot:focus-visible .step-mark {
 }
 
 /*
- * the one state this sheet has to restate for forced-colors, and it is here rather than in the
- * block near the top because it has to outrank the rule it restates.
+ * the fee switch under forced-colors, stated here rather than in the block near the top because it
+ * has to outrank the rules it restates.
  *
- * the mode forces every background to `Canvas`, so a ticked box and an untouched one come out the
- * same box: same fill, same edge, and the tick (`[part~='checkbox']:checked::before` above) a
- * `Canvas` shape on a `Canvas` fill. `Highlight` is the mode's own word for a thing the user has
- * picked and `HighlightText` the ink that goes on it, and a system colour is the one value an author
- * may still set here — so the fill comes back, the tick reads against it, and the shape says ticked
- * without a colour of this card's own crossing into the user's palette.
+ * the mode forces every background to `Canvas`, so the track and the thumb vanish into each other
+ * and the switch is one empty pill on and off. a system colour is the one value an author may still
+ * set here: `CanvasText` draws the thumb, and `Highlight`, the mode's own word for a thing the user
+ * has picked, fills the track under a thumb in the ink that goes on it. the focus ring is a shadow,
+ * which the mode drops, and the track's resting edge outranks the outline that stands in for it, so
+ * the switch says its own.
  */
 @media (forced-colors: active) {
-	[part~='checkbox']:where(:not(.ds-checkbox)):checked {
+	.fee-decision .switch [part~='checkbox']:checked {
 		background: Highlight;
 	}
 
-	[part~='checkbox']:where(:not(.ds-checkbox)):checked::before {
+	.fee-decision .switch-thumb {
+		background: CanvasText;
+	}
+
+	.fee-decision [part~='checkbox']:checked + .switch-thumb {
 		background: HighlightText;
+	}
+
+	.fee-decision [part~='checkbox']:focus-visible {
+		outline: var(--_border-strong) solid CanvasText;
+		outline-offset: var(--_border);
 	}
 }
