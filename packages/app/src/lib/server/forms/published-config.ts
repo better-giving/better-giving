@@ -648,8 +648,7 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		// something back, and under the same rule as `frequencies` above: which of the rails this
 		// repository has a form for the processor account is approved for, read by `offeredRails` in
 		// ./offered-rails.ts, then the pledge rails whose `pledge_rail` row is on, stock only beside a
-		// ticker list
-		// (`PublishedConfigSources.pledgeRails`). crypto only beside a coin to pick — see
+		// ticker list (`PublishedConfigSources.pledgeRails`). crypto only beside a coin to pick — see
 		// `PublishedConfigSources.coins`.
 		paymentMethods,
 		feeCoverage: SERVED_FEE_COVERAGE,

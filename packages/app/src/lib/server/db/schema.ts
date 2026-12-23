@@ -1428,9 +1428,8 @@ export const donation = sqliteTable(
 		 * deliberately no cross-column amount checks. `fee_minor <= total_minor` and
 		 * `non_deductible_minor <= total_minor` both look obviously true and are not: they
 		 * encode receipting policy, and tax-inclusive vs tax-on-top pricing alone flips the
-		 * second one. worse, a check naming two columns blocks
-		 * `DROP COLUMN` on both of them, so an assumption written down early costs a table
-		 * rebuild to withdraw.
+		 * second one. worse, a check naming two columns blocks `DROP COLUMN` on both of them, so an
+		 * assumption written down early costs a table rebuild to withdraw.
 		 */
 		check('donation_source_not_blank_check', optionalNotBlank(t.source)),
 		/**

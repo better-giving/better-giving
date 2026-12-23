@@ -458,8 +458,8 @@ export type FormConfig = {
 	/** the sponsor's, where `sponsor` below is present; the organisation's otherwise. */
 	readonly ein: string;
 	/**
-	 * about what the form gives back, where it gives anything. otherwise the sponsor's, where
-	 * `sponsor` below is present, or the organisation's.
+	 * the sponsor's, where `sponsor` below is present; the organisation's otherwise. on a form that
+	 * gives the donor something back, it is about that.
 	 */
 	readonly deductibilityStatement: string;
 	/**
