@@ -256,8 +256,8 @@ export function stripeAppearance(read: TokenReader): StripeAppearance {
 	// sees. the provider sets its labels in a tighter line with next to no slack, so it is sent the
 	// step that draws the same gap rather than the same token.
 	put(variables, 'labelSpacing', toPx(value('--_sp2'), basePx));
-	// and one row of fields under the last, held clearly wider than the gap above, so a label reads
-	// with the box under it rather than the one over it.
+	// and the gap between two rows of fields, held clearly wider than the label gap, so a label
+	// reads with the box under it rather than the one over it.
 	put(variables, 'gridRowSpacing', toPx(value('--_sp4'), basePx));
 
 	// the same text box every other box a donor types into is drawn as — the outline that finds it at
