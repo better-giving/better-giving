@@ -313,9 +313,9 @@ export type State =
 			readonly custodianRefused: boolean;
 			/**
 			 * present exactly on a coin gift's review step, and its presence is what makes this step that
-			 * variant: the receipt and the fee switch (`feeToggle`) in these words, and `submitButton`
-			 * drawn as `coinReview.action`, whose press mints the address. it lists no payment method
-			 * and asks for no provider's fields, because the coin's rail is already chosen.
+			 * variant: the receipt in these words, and `submitButton` drawn as `coinReview.action`,
+			 * whose press mints the address. it lists no payment method and asks for no provider's
+			 * fields, because the coin's rail is already chosen.
 			 */
 			readonly coinReview?: CoinReview;
 	  }
@@ -495,6 +495,12 @@ export type GiftView = {
 	readonly cadenceNames: Readonly<Partial<Record<Frequency, string>>>;
 	/** the amount the flow holds, in the picked currency, whichever control set it. */
 	readonly amountMinor: number | null;
+	/**
+	 * whether the fee switch (`feeToggle`) stands on the step: on every rail that charges the donor.
+	 * a stock or IRA (QCD) gift is pledged with nothing charged, so it has no fee to cover. the
+	 * donor's answer is kept while it is away.
+	 */
+	readonly asksFee: boolean;
 };
 
 /**
@@ -1181,7 +1187,8 @@ function giftView(context: CheckoutSnapshot['context']): GiftView {
 		rows,
 		trigger: methodTrigger(rows),
 		cadenceNames,
-		amountMinor: draft.amountMinor ?? null
+		amountMinor: draft.amountMinor ?? null,
+		asksFee: method !== 'stock' && method !== 'ira_qcd'
 	};
 }
 

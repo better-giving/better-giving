@@ -1245,21 +1245,6 @@ type DetailsField = {
 // sentence that did not name its field would need the label said before it.
 
 /**
- * the words on the fee control, which are also its whole accessible name.
- *
- * the box sits inside a `<label>` holding these words, so the name is the label a donor reads
- * rather than a second string kept in step with it — which is what makes WCAG 2.5.3 structural here
- * instead of maintained (https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html). the
- * control carries no `aria-label`: one would replace the name with something a speech-input donor
- * cannot see, and what the decision does to the money is a line on the card (`feeNote` below) rather
- * than an elaboration only a screen reader is given.
- *
- * it names the decision rather than the row. the row is called `Processing fee` on every screen
- * past the review step, where the decision has been made and the line is an entry in the account.
- */
-const FEE_TOGGLE_LABEL = COVER_THE_FEE;
-
-/**
  * the notify press, in the two directions it goes.
  *
  * the same words either way and the sign is the whole of the difference, because what the press
@@ -1294,8 +1279,8 @@ function oneTimeOffered(state: State): state is State & { readonly step: 'give' 
 /**
  * the words of a coin gift's review step, present on that step and carried through `working` while
  * the step stays on screen (`coinReview` in ./connect.ts).
- * the step is then the receipt, its fee switch and one press: the coin's rail is already chosen, so
- * no payment method is listed and no provider's fields are asked for.
+ * the step is then the receipt and one press: the coin's rail is already chosen, so no payment
+ * method is listed and no provider's fields are asked for.
  */
 function coinReviewOf(state: State): CoinReview | undefined {
 	return state.step === 'give' || state.step === 'working' ? state.coinReview : undefined;
@@ -1591,15 +1576,6 @@ export function createCard(
 	 * step the retry lands on and the failure is carried from the screen before it.
 	 */
 	let declinedOn: boolean | null = null;
-	/**
-	 * whether the donor has just changed the fee decision, and it moved the total.
-	 *
-	 * what the live region says on that press, and it is the total rather than the decision: the box
-	 * reports its own new setting, and the figure that moved under it is the half nobody is told. it
-	 * is never set where the figure did not move, so the words it asks for are always new and it
-	 * needs no `repeated` beside it. spent by the patch the press asks for.
-	 */
-	let flipped = false;
 	/**
 	 * whether the donor has just taken the offer of a one-time gift. set by that press and spent by
 	 * the patch it asks for, which says so on the region — see `oneTimeButton` below.
@@ -2569,6 +2545,26 @@ export function createCard(
 		shutNotify();
 	});
 
+	// ── the fee switch ─────────────────────────────────────────────────────────────────────────
+
+	// a check row like the ones under it, its box drawn as a switch (`.fee-decision` in
+	// ./styles/parts.css): the state, the keyboard and the name are the platform's, and only the paint
+	// is ours. the name is the words a donor reads, so it carries no `aria-label` a speech-input donor
+	// could not see (https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html).
+	//
+	// it states no figure. the fee is priced per rail, and the receipt is where a covered one is
+	// stated.
+	const feeBox = make(doc, 'input', { part: part('checkbox'), type: 'checkbox' });
+	const feeDecision = make(doc, 'label', { class: 'check-row fee-decision' }, [
+		// the thumb, drawn as a sibling rather than as a pseudo-element on the box: firefox generates
+		// neither `::before` nor `::after` on an `<input>`, and the browser pool here is chromium only —
+		// so a pseudo-element thumb is a switch with nothing on it for a whole engine, and nothing in
+		// this repository can see it.
+		make(doc, 'span', { class: 'switch' }, [feeBox, make(doc, 'span', { class: 'switch-thumb' })]),
+		make(doc, 'span', {}, [COVER_THE_FEE])
+	]);
+	feeBox.addEventListener('change', () => now().feeToggle.onClick());
+
 	// ── the amount step ────────────────────────────────────────────────────────────────────────
 
 	// the step's button names the rail it continues with, and the drawer of other rails opens from the
@@ -2659,6 +2655,7 @@ export function createCard(
 		amountHead.head,
 		...(chooses ? [frequencyGroup] : []),
 		amountGroup,
+		feeDecision,
 		...(choosesProgram ? [programField] : []),
 		note,
 		tribute,
@@ -2671,77 +2668,10 @@ export function createCard(
 	const giftFigure = make(doc, 'span', { class: 'figure' });
 
 	const feeFigure = make(doc, 'span', { class: 'figure' });
-	// the figure's own name, for the reading order alone. while the row is a decision the label
-	// beside it says `Cover the processing fee`, which names the control rather than the money, and
-	// the figure would otherwise be a bare number in a list of named ones. it is taken off again on
-	// the screens where the visible label is back — see `updateSummary` below.
-	const feeFigureName = make(doc, 'span', { class: 'vh' }, ['Processing fee']);
-	// the box is inside the label rather than pointed at by one, the way the check rows on the
-	// details step are: the whole line is then the target, which is what gets a control this small to
-	// the floor every other one on the card is laid against. it stays a checkbox and the drawing over
-	// it is `.fee-decision [part~='checkbox']` in ./styles/parts.css — the state, the keyboard and the
-	// name are the platform's, and only the paint is ours.
-	const feeBox = make(doc, 'input', { part: part('checkbox'), type: 'checkbox' });
-	// Enter here submits the form the box sits in, and on this step the form's default button is
-	// Donate: a donor reaching for the fee decision with the keyboard would spend the money instead.
-	// a checkbox is operated with Space, so the keystroke has nothing to do on this control and
-	// everything to do on the one it would otherwise reach.
-	feeBox.addEventListener('keydown', (event) => {
-		if (event.key === 'Enter') event.preventDefault();
-	});
-	// the thumb, drawn as a sibling rather than as a pseudo-element on the box: firefox generates
-	// neither `::before` nor `::after` on an `<input>`, and the browser pool here is chromium only —
-	// so a pseudo-element thumb is a switch with nothing on it for a whole engine, and nothing in
-	// this repository can see it.
-	const feeSwitch = make(doc, 'span', { class: 'switch' }, [
-		feeBox,
-		make(doc, 'span', { class: 'switch-thumb' })
-	]);
-	// what the decision does, in both readings, and it is on the card rather than only in the box's
-	// accessible name: a sighted donor never reads a name, and the fee is the one line of the receipt
-	// where the figure alone does not say what was decided.
-	const feeNote = make(doc, 'p', { class: 'fee-note', id: 'fee-note', hidden: true });
-	// the label's last word and the switch, held in one run that never breaks (`.fee-tail` in
-	// ./styles/parts.css). chromium breaks before an atomic inline that does not fit whatever the text
-	// before it or an ancestor's `white-space` says, so a switch set after the words alone lands on a
-	// line of its own once they wrap — only an element holding both keeps the two together.
-	const feeTailAt = FEE_TOGGLE_LABEL.lastIndexOf(' ') + 1;
-	const feeTail = make(doc, 'span', { class: 'fee-tail' }, [
-		FEE_TOGGLE_LABEL.slice(feeTailAt),
-		feeSwitch
-	]);
-	const feeDecision = make(doc, 'label', { class: 'fee-decision', hidden: true }, [
-		make(doc, 'span', { class: 'row-label' }, [FEE_TOGGLE_LABEL.slice(0, feeTailAt), feeTail])
-	]);
-	// the same row read as an account rather than operated as a decision, which is every screen past
-	// the review step. two nodes rather than one relabelled: only one of them is ever on screen, and
-	// the ledger reading is a label beside a figure where the other is a label, a switch and a
-	// sentence under both — one node moved between those two shapes is a patch rebuilding its own
-	// subtree, and a relabelled control is one a screen reader hears change identity under it.
-	const feeName = make(doc, 'span', { class: 'row-label' }, ['Processing fee']);
 	const feeRow = make(doc, 'div', { class: 'row fee', hidden: true }, [
-		feeName,
-		feeDecision,
-		feeNote,
-		feeFigureName,
+		make(doc, 'span', { class: 'row-label' }, ['Processing fee']),
 		feeFigure
 	]);
-	feeBox.addEventListener('change', () => {
-		const pressedOn = now().state.step;
-		const before = now().submitButton.totalMinor;
-		now().feeToggle.onClick();
-		// the flow answers this event on the review step alone (./checkout.machine.ts), so a change
-		// that began anywhere else moved no money and has nothing to say.
-		if (pressedOn !== 'give' || now().state.step !== 'give') return;
-		// and what is said is the figure that moved, so a decision that moved none is not news. the row
-		// prices the rail the donor is on, and the first rail on offer before they have chosen one
-		// (`displayRail` in ./checkout.machine.ts), so the two readings total the same only where the
-		// config publishes no rule to price either by. the box reports its own new setting either way,
-		// which is the half a donor is owed here — the total is the half nothing else would tell them.
-		if (now().submitButton.totalMinor === before) return;
-		flipped = true;
-		update(now());
-	});
 
 	// the contribution to the sponsor, where the card asks one: on the review step a group between
 	// hairlines of its own, one line with the ask at its start and the chips at its end, the custom
@@ -2807,7 +2737,7 @@ export function createCard(
 		id: 'contribution-problem',
 		hidden: true
 	});
-	const contributionNote = make(doc, 'p', { class: 'fee-note', id: 'contribution-note' });
+	const contributionNote = make(doc, 'p', { class: 'contribution-note', id: 'contribution-note' });
 	/** which of `contributionLine`'s readings the note holds, so a patch that keeps it writes nothing. */
 	let contributionNoteDrawn = '';
 	const contributionRow = make(doc, 'div', { class: 'row contribution', hidden: true }, [
@@ -2960,9 +2890,9 @@ export function createCard(
 	});
 
 	// an `<output>`, and the only element on the card that is one. it carries `role="status"`
-	// implicitly, which is the whole reason: the fee decision rewrites this figure without changing
-	// the screen and without moving the caret, and the patch that rewrites it says nothing — the box
-	// reports its own new setting and the total beside it is the half nobody is told. the role comes
+	// implicitly, which is the whole reason: a contribution picked rewrites this figure without changing
+	// the screen and without moving the caret, and the patch that rewrites it says nothing — the chip
+	// reports its own new setting and the total under it is the half nobody is told. the role comes
 	// with the tag rather than from an `aria-live` and an id, so there is nothing here to keep
 	// pointing at the node.
 	//
@@ -4066,6 +3996,11 @@ export function createCard(
 		updateUnitPill(api.gift.pill);
 		updateUnitPanel(api.giftSelect as UnitSelectProps);
 		updateUnitEntry(api);
+		setHidden(feeDecision, !api.gift.asksFee);
+		// set from the flow's answer rather than left holding its own, so a donor who walked forward
+		// and came back finds the switch reading the decision the charge is computed from.
+		const covering = api.feeToggle.pressed === true;
+		if (feeBox.checked !== covering) feeBox.checked = covering;
 		updateContinue(api);
 		if (step !== 'amount') drawer.close();
 		// a figure the flow holds that no preset equals is the other way already taken — a resume,
@@ -4202,12 +4137,12 @@ export function createCard(
 		// own total and a figure said out loud before it is written is a figure from the patch before.
 		//
 		// the takeover's own words first: a screen that has taken the whole card is not one a numbered
-		// step is still asking anything on. a step's refusal stands ahead of the fee decision because
+		// step is still asking anything on. a step's refusal stands ahead of the contribution because
 		// it is a thing the donor has been asked for and has not done: a sentence written over it is
 		// the ask disappearing, and the next patch to write it back would announce it again with
 		// nobody having pressed anything.
 		//
-		// then the fee decision, which is the one press on this card that changes the money without
+		// then the contribution, which is the one press on this card that changes the money without
 		// moving the caret or the screen — a donor watching the control they just pressed is the donor
 		// least likely to see the figure that moved.
 		//
@@ -4226,15 +4161,13 @@ export function createCard(
 							? { words: offerArrived }
 							: madeOneTime
 								? { words: MADE_ONE_TIME }
-								: flipped
-									? { words: totalWords, restating: 'total' }
-									: contributionSays !== null
-										? {
-												words: `${contributionSays}${totalWords}`,
-												restating: 'total',
-												restated: totalWords
-											}
-										: null;
+								: contributionSays !== null
+									? {
+											words: `${contributionSays}${totalWords}`,
+											restating: 'total',
+											restated: totalWords
+										}
+									: null;
 		// nothing is worked on while a held press waits on the donor solving the puzzle.
 		const spoken =
 			standing !== ''
@@ -4262,7 +4195,6 @@ export function createCard(
 		repeated = false;
 		unmoved = false;
 		askSays = false;
-		flipped = false;
 		madeOneTime = false;
 		contributionSays = null;
 
@@ -4649,36 +4581,6 @@ export function createCard(
 	}
 
 	/**
-	 * which reading of the fee row is on screen, and the state the box is holding either way.
-	 *
-	 * a function because both paths through `updateSummary` below take it, including the one reached
-	 * with no gift value at all: a control left un-hidden there, or holding a decision the flow does
-	 * not, is a defect that renders perfectly.
-	 *
-	 * `consequence` empty is the row saying nothing about what the decision does — the line comes off
-	 * the card and off the box's description together, so nothing is described by a sentence that is
-	 * not on screen.
-	 */
-	function updateFeeDecision(api: DomApi, changeable: boolean, consequence: string): void {
-		setHidden(feeDecision, !changeable);
-		setHidden(feeName, changeable);
-		// the figure's name follows the visible label it stands in for, so the row is named once
-		// however it is being read — and comes off with the figure itself, because the name is only
-		// ever there to say what the number beside it is and this row has readings with no number
-		// (`updateSummary` below). read off the column rather than passed in, so the name cannot
-		// announce a figure the column does not hold.
-		setHidden(feeFigureName, !changeable || feeFigure.textContent === '');
-		setText(feeNote, consequence);
-		setHidden(feeNote, consequence === '');
-		toggleAttribute(feeBox, 'aria-describedby', consequence === '' ? null : 'fee-note');
-		// the box is set from the flow's answer rather than left holding its own, which is the rule
-		// the note disclosure keeps: a donor who walked forward and came back finds the switch reading
-		// the decision the total beside it was computed from.
-		const covering = api.feeToggle.pressed === true;
-		if (feeBox.checked !== covering) feeBox.checked = covering;
-	}
-
-	/**
 	 * the contribution group while `deciding`, the sponsor row while a contribution counts, and what
 	 * it adds to the charge: 0 where the projection draws no contribution.
 	 *
@@ -4770,11 +4672,6 @@ export function createCard(
 			}
 			setText(receiptNote, screen.receiptNote);
 			setHidden(receiptNote, screen.receiptNote === '');
-			// the row on this path is the ledger reading, because no screen reached without a gift
-			// value is one the flow answers a fee decision on. said here as well as below rather than
-			// left to the branch that has figures: a control this branch never touched would render,
-			// and would render holding whatever the last screen with figures put in it.
-			updateFeeDecision(api, false, '');
 			updateContribution(api, false);
 			return '';
 		}
@@ -4788,19 +4685,14 @@ export function createCard(
 		// unit apart.
 		const feeMinor = totalMinor - fv.amountMinor - contributed;
 		const feeShown = feeMinor > 0;
-		// the fee decision is the review step's, because that is the only step whose press the flow
-		// answers `TOGGLE_FEE_COVERAGE` on (./checkout.machine.ts). the receipt travels past it onto
-		// the correction screen and every ending, and a control carried along that renders and does
-		// nothing is worse than one that is not there.
 		// an IRA (QCD) or stock gift is pledged rather than charged: no processor, a fee of nothing, and
-		// nothing totalled today. the receipt states the gift alone, the fee decision is not offered, and
-		// the press saves the pledge rather than spending money, so it says Continue. the save in flight
-		// is `working` on the same rail, and keeps the review step on screen (`visibleStep` above). a
-		// stock gift's review step lists its gift in place of the receipt (`stockSummary` below).
+		// nothing totalled today. the receipt states the gift alone, and the press saves the pledge rather
+		// than spending money, so it says Continue. the save in flight is `working` on the same rail, and
+		// keeps the review step on screen (`visibleStep` above). a stock gift's review step lists its gift
+		// in place of the receipt (`stockSummary` below).
 		const pledging =
 			(state.step === 'give' || state.step === 'working') &&
 			(state.method === 'ira_qcd' || state.method === 'stock');
-		const changeable = state.step === 'give' && !pledging;
 		// a coin gift's review step words every line of this block itself, each figure "about" because
 		// the coin is valued when it arrives (`coinReview` in ./unit.ts); only the rows are this file's.
 		const coin = coinReviewOf(state);
@@ -4823,57 +4715,10 @@ export function createCard(
 			const chosen = config.program.options.find((option) => option.id === fv.programId);
 			setText(programName, chosen?.name ?? NO_PROGRAM_LABEL);
 		}
-		setHidden(feeRow, pledging || (!feeShown && !changeable));
+		// a line of the account only where the donor covers a fee and it is priced.
+		setHidden(feeRow, pledging || !feeShown);
+		if (feeShown) setText(feeFigure, coin?.fee ?? `+ ${money(feeMinor)}`);
 		setHidden(totalRow, pledging);
-		// the column holds what the donor pays, which is what every figure in this receipt is: the
-		// gift above it and the total under it are both money leaving the donor's account, and the
-		// column adds up down the card. a declined fee adds nothing to that and so states nothing —
-		// the switch beside it is what says the decision was made, and the line under it prices both
-		// sides of it, so a blank here is a column with nothing to add rather than a figure that
-		// failed to arrive.
-		//
-		// the covered reading is blank on the same rule for the opposite cause: the rail prices the
-		// fee (`feeMinor` above), and a config that publishes no rule for it leaves nothing to add
-		// either.
-		//
-		// the blank is unconditional here and safe only because of the `setHidden(feeRow, …)` above
-		// it: past the review step the visible `Processing fee` label is back and the decision is not
-		// the donor's to make, and that condition is what keeps every ending screen from drawing that
-		// label with an empty column beside it. the two lines are one rule and neither survives the
-		// other being relaxed — ./element.dom.spec.ts, "drops the fee line once the press is past and
-		// there is no fee to state".
-		setText(
-			feeFigure,
-			coin !== undefined ? (coin.fee ?? '') : feeShown ? `+ ${money(feeMinor)}` : ''
-		);
-		// what covering does to the money, said only while the fee is covered.
-		//
-		// the covered reading says the org receives the whole gift. the rule states one percentage and
-		// one flat charge, and a card priced above it — issued outside the account's country, or
-		// settled through a currency conversion — is charged more, so on such a gift the org receives
-		// less than the sentence names. the sentence stands over that: the org is receiving rather
-		// than disbursing, and the donor's receipt is for what they paid either way (./fee.ts).
-		//
-		// a covered fee the rail has not priced states nothing: "receives the full $25.00" is true of
-		// the decision at that moment and reads as false, because the total beside it also says
-		// $25.00 and the line is the only thing on the row claiming anything is being added.
-		//
-		// a declined fee states nothing either, on every rail, a coin's included: a sentence saying
-		// the nonprofit pays the fee out of the gift reads as the nonprofit charging one.
-		//
-		// a contribution beside the gift is priced in the same sentence, the fee switch covering both
-		// (`estimateWithContribution` in ./fee.ts), so the sponsor receives the whole of it too.
-		const consequence =
-			api.feeToggle.pressed !== true
-				? ''
-				: coin !== undefined
-					? (coin.feeLine ?? '')
-					: !feeShown
-						? ''
-						: contributed > 0
-							? `You add ${money(feeMinor)} so ${config.orgLegalName} receives the full ${money(fv.amountMinor)} and ${sponsorShort} the full ${money(contributed)}.`
-							: `You add ${money(feeMinor)} so ${config.orgLegalName} receives the full ${money(fv.amountMinor)}.`;
-		updateFeeDecision(api, changeable, changeable ? consequence : '');
 		setText(totalFigure, coin?.total ?? money(totalMinor));
 		// what the total is called is the one thing that changes about this block across screens:
 		// the gift is charged today, or it is one a bank has not moved yet.

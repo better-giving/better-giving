@@ -61,40 +61,39 @@ export function estimateWords(
 export const COIN_PRICE_FAILED =
 	'Couldn’t check the price. Retype the amount or pick the coin again.';
 
+/** the first step's fee switch, which names no figure: the fee is priced per rail, on the receipt. */
+export const COVER_THE_FEE = 'Cover 3rd party processing fees';
+
 /** the first step's Continue. */
 export const CONTINUE = 'Continue';
 
 /** a coin gift's review step: its head, the receipt's labels, and its one press, `CONTINUE`. */
 export const REVIEW = 'Review';
-export const COVER_THE_FEE = 'Cover the processing fee';
 export const TOTAL = 'Total';
 
 /**
- * a coin gift's review step as it reads: the money step's receipt with its fee switch, naming the
- * coin amount and ticker on the gift line and stating every currency figure as "about" because the
- * coin is valued when it arrives. `fee` stands beside the switch only while it is on; `feeLine`
- * says what the switch does either way, and both are `null` where it is on and the rail prices no
- * fee, which leaves nothing true to add.
+ * a coin gift's review step as it reads: the money step's receipt, naming the coin amount and ticker
+ * on the gift line and stating every currency figure as "about" because the coin is valued when it
+ * arrives. `fee` is the covered fee's line, and `null` where the donor covers none or the rail prices
+ * none.
  */
 export type CoinReview = {
 	readonly heading: typeof REVIEW;
 	readonly giftLabel: string;
 	readonly gift: string;
-	readonly feeSwitch: typeof COVER_THE_FEE;
 	readonly fee: string | null;
-	readonly feeLine: string | null;
 	readonly totalLabel: typeof TOTAL;
 	readonly total: string;
 	readonly action: typeof CONTINUE;
 };
 
 /**
- * the words for a coin gift's review step. `feeMinor` is the covered fee, `null` with the switch off
- * or unpriced; `totalMinor` is the figure the quote is measured against (`shownTotalMinor` in
- * ./checkout.machine.ts), passed in rather than summed here so the receipt and the press state one.
+ * the words for a coin gift's review step. `feeMinor` is the covered fee, `null` where it is not
+ * covered or not priced; `totalMinor` is the figure the quote is measured against (`shownTotalMinor`
+ * in ./checkout.machine.ts), passed in rather than summed here so the receipt and the press state one.
  */
 export function coinReview(
-	config: Priced & Pick<FormConfig, 'orgLegalName'>,
+	config: Priced,
 	figures: {
 		readonly quantity: string;
 		readonly ticker: string;
@@ -111,13 +110,7 @@ export function coinReview(
 		heading: REVIEW,
 		giftLabel: `${figures.quantity} ${figures.ticker.toUpperCase()} gift`,
 		gift: aboutEstimate(figures.giftMinor, config),
-		feeSwitch: COVER_THE_FEE,
 		fee: added === null ? null : `+ about ${added}`,
-		feeLine: !covers
-			? `${config.orgLegalName} pays the processing fee out of your gift.`
-			: added === null
-				? null
-				: `You add about ${added} toward the processing fee.`,
 		totalLabel: TOTAL,
 		total: aboutEstimate(figures.totalMinor, config),
 		action: CONTINUE

@@ -153,10 +153,10 @@ export type Contribution = {
 /**
  * how the donor is asked to cover the processing fee.
  *
- * one mode: the receipt's fee line renders as a decision the donor makes, on a control that states
- * which way it is set, and it is the donor's to turn off from a default of covered. a fee added to a
- * gift without the donor agreeing to it is a charge they did not consent to, and that is not
- * something this project offers an org a setting for — so the field carries a vocabulary of one
+ * one mode: the amount step carries a switch the donor turns on, from a default of not covered, and
+ * the receipt then states the fee as a line. a fee added to a gift without the donor agreeing to it
+ * is a charge they did not consent to, and that is not something this project offers an org a
+ * setting for — so the field carries a vocabulary of one
  * rather than a boolean, and a second reading would be a member added here under this file's
  * add-never-rename rule.
  *

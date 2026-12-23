@@ -310,8 +310,7 @@ async function atDetails(shadow: ShadowRoot): Promise<void> {
 }
 
 /**
- * the donor on the review step, which is the only step the fee control and the payment box are
- * drawn on.
+ * the donor on the review step, which is the only step the payment box is drawn on.
  */
 async function atReview(shadow: ShadowRoot): Promise<void> {
 	await atDetails(shadow);
@@ -3088,137 +3087,123 @@ describe('a payment row drawn beside the provider’s frame', () => {
 });
 
 // a used size rather than a declared one, which is the other thing only a real engine hands back:
-// the switch is a drawn track a little over an em tall, and what carries it to a target is the label
+// the switch is a drawn track the height of a tick box, and what carries it to a target is the label
 // around it — whose height is a line of text against a stated floor, and which of the two wins is a
 // layout only a real engine performs.
-describe('the target under the fee decision', () => {
-	/**
-	 * the fee row's rule and the lines either side of it, each read off its own box: the gift's row,
-	 * whose one line is its box, and the decision's, which is the label's — the target around it is
-	 * drawn out of the flow, and the words stand in the line a step smaller than it.
-	 */
-	function aroundTheRule(shadow: ShadowRoot): { above: number; below: number; words: HTMLElement } {
-		const row = shadow.querySelector('.row.fee') as HTMLElement;
-		const gift = row.previousElementSibling as HTMLElement;
-		const decision = row.querySelector('.fee-decision') as HTMLElement;
-		const words = decision.querySelector('.row-label') as HTMLElement;
-		const rule = row.getBoundingClientRect().top;
-		const edge = rule + parseFloat(getComputedStyle(row).borderTopWidth);
+describe('the fee switch', () => {
+	type Drawn = {
+		readonly decision: HTMLElement;
+		readonly words: HTMLElement;
+		readonly track: HTMLInputElement;
+		readonly thumb: HTMLElement;
+	};
+
+	/** the switch on the first step, on a card of one width under a root of one size. */
+	async function at(width: string, root: string): Promise<Drawn & { readonly shadow: ShadowRoot }> {
+		document.documentElement.style.fontSize = root;
+		const { host, shadow } = await mount();
+		host.style.cssText = `display: block; inline-size: ${width}`;
+		await settle();
+		const decision = shadow.querySelector('.step:not([hidden]) .fee-decision') as HTMLElement;
 		return {
-			above: rule - gift.getBoundingClientRect().bottom,
-			below: decision.getBoundingClientRect().top - edge,
-			words
+			shadow,
+			decision,
+			words: decision.lastElementChild as HTMLElement,
+			track: decision.querySelector('[part~="checkbox"]') as HTMLInputElement,
+			thumb: decision.querySelector('.switch-thumb') as HTMLElement
 		};
 	}
 
-	// the rule sets the decision apart from the gift above it, so it stands as far from one row's
-	// line as from the other's. measured at both ends of the clamp band and at the default root.
-	it.each([['15px'], ['16px'], ['18px']])(
-		'stands the rule midway between the gift and the words, at a %s root',
-		async (root) => {
-			document.documentElement.style.fontSize = root;
-			const { shadow } = await mount();
-			await atReview(shadow);
-			const { above, below } = aroundTheRule(shadow);
+	/** one rect per line of the words, which a border box cannot give. */
+	function lines(words: HTMLElement): DOMRect[] {
+		const range = document.createRange();
+		range.selectNodeContents(words);
+		return Array.from(range.getClientRects());
+	}
 
-			expect(above).toBeGreaterThan(0);
-			expect(
-				Math.abs(above - below),
-				`${above} over the rule, ${below} under it`
-			).toBeLessThanOrEqual(DEVICE_PIXEL);
+	it.each([
+		['375px', '15px'],
+		['375px', '16px'],
+		['1280px', '15px'],
+		['1280px', '16px']
+	])(
+		'stands beside its words on one line, no taller than they are, %s wide at a %s root',
+		async (width, root) => {
+			const { words, track } = await at(width, root);
+			const drawn = lines(words);
+			const line = drawn[0] as DOMRect;
+			const box = track.getBoundingClientRect();
+
+			expect(drawn).toHaveLength(1);
+			expect(box.height).toBeLessThanOrEqual(line.height);
+			expect(line.left - box.right).toBeGreaterThan(0);
+			expect(line.left - box.right).toBeLessThan(box.width / 2);
+			const off = (box.top + box.bottom) / 2 - (line.top + line.bottom) / 2;
+			expect(Math.abs(off), `${off} off the words' line`).toBeLessThanOrEqual(DEVICE_PIXEL);
 		}
 	);
 
-	// a host column narrow enough to wrap the decision's words, which then fill the target's height
-	// themselves and leave no room over them to take back: the rule stays where it stood, and so does
-	// the sentence under them.
-	it('keeps the rule and the sentence off the words once they wrap', async () => {
-		const { host, shadow } = await mount();
-		host.style.cssText = 'display: block; inline-size: 200px';
-		await atReview(shadow);
-		const { above, below, words } = aroundTheRule(shadow);
-		const range = document.createRange();
-		range.selectNodeContents(words);
-		const note = shadow.querySelector('.fee-note') as HTMLElement;
+	// a host column narrow enough to wrap the words keeps the switch on the line they start on.
+	it('stays on the first line of its words once they wrap', async () => {
+		const { words, track } = await at('200px', '16px');
+		const drawn = lines(words);
+		const first = drawn[0] as DOMRect;
+		const box = track.getBoundingClientRect();
 
-		expect(range.getClientRects().length, 'wrapped').toBeGreaterThan(1);
-		expect(
-			Math.abs(above - below),
-			`${above} over the rule, ${below} under it`
-		).toBeLessThanOrEqual(DEVICE_PIXEL);
-		expect(note.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-			words.getBoundingClientRect().bottom
-		);
+		expect(drawn.length, 'wrapped').toBeGreaterThan(1);
+		const off = (box.top + box.bottom) / 2 - (first.top + first.bottom) / 2;
+		expect(Math.abs(off), `${off} off the first line`).toBeLessThanOrEqual(DEVICE_PIXEL);
 	});
 
 	// 44px is the floor this component lays every target against (`--_row-min` in ./tokens.css),
-	// measured on the smallest root the card allows, which is where a floor stated in px and a line
-	// of text set in em are furthest apart.
-	it('clears the floor, on the smallest root the card allows', async () => {
-		document.documentElement.style.fontSize = '15px';
-		const { shadow } = await mount();
-		await atReview(shadow);
-		const decision = shadow.querySelector('.fee-decision') as HTMLElement;
-		expect(decision.hidden).toBe(false);
-
-		// the sentence under the words stands inside the target's reach and lets the press through.
-		const note = shadow.querySelector('.fee-note') as HTMLElement;
-		const drawn = note.getBoundingClientRect();
-		expect(decision.contains(shadow.elementFromPoint(drawn.left + 1, drawn.top + 1))).toBe(true);
-
-		// the target is what a press lands on, not the box the words are laid out in, so it is read
-		// by pressing: down the switch's column and the words'. read with the sentence and the figure
-		// under it drawn, because those take their own presses and the floor is what is left clear of
-		// them, and again with both taken off the page, so the target's own reach is counted too.
-		const words = decision.querySelector('.row-label') as HTMLElement;
-		const gift = (decision.closest('.row.fee') as HTMLElement)
-			.previousElementSibling as HTMLElement;
-		const middle = (rect: DOMRect) => [(rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2];
-		const reached = (state: string) => {
-			for (const [x = 0, y = 0] of [
-				middle(words.getBoundingClientRect()),
-				middle((decision.querySelector('.switch') as HTMLElement).getBoundingClientRect())
-			]) {
-				const pressed = (at: number) => decision.contains(shadow.elementFromPoint(x, at));
-				let top = y;
-				while (pressed(top - 0.5)) top -= 0.5;
-				let bottom = y;
-				while (pressed(bottom + 0.5)) bottom += 0.5;
-				expect(bottom - top, `${state}, the target at x=${x}`).toBeGreaterThanOrEqual(
-					44 - DEVICE_PIXEL
-				);
-				// and short of the gift's row, which keeps every press of its own.
-				expect(top, state).toBeGreaterThan(gift.getBoundingClientRect().bottom);
-			}
-		};
-
-		reached('the sentence drawn');
-		for (const beside of shadow.querySelectorAll<HTMLElement>('.fee-note, .row.fee .figure')) {
-			beside.style.visibility = 'hidden';
+	// measured on the smallest root the card allows. it is read by pressing, because the target is
+	// what a press lands on: down the switch's column and the words'.
+	it('clears the floor through its label, on the smallest root the card allows', async () => {
+		const { shadow, decision, words, track } = await at('375px', '15px');
+		for (const node of [track, words]) {
+			const rect = node.getBoundingClientRect();
+			const x = (rect.left + rect.right) / 2;
+			const pressed = (y: number) => decision.contains(shadow.elementFromPoint(x, y));
+			let top = (rect.top + rect.bottom) / 2;
+			let bottom = top;
+			while (pressed(top - 0.5)) top -= 0.5;
+			while (pressed(bottom + 0.5)) bottom += 0.5;
+			expect(bottom - top, `the target at x=${x}`).toBeGreaterThanOrEqual(44 - DEVICE_PIXEL);
 		}
-		reached('the sentence taken off');
+		// and it is a drawn shape rather than the platform's box, which is the whole reason this one
+		// carries geometry of its own.
+		expect(getComputedStyle(track).appearance).toBe('none');
 	});
 
 	// the thumb is placed with logical insets and moved with a physical `translate`, so which way it
 	// travels is the one thing about this control that a mirrored document can get wrong — and it
 	// gets it wrong by carrying the thumb off the end of its own track, which no computed style
 	// reports and only a laid-out box shows.
-	it.each([['ltr'], ['rtl']])('keeps the thumb inside its track in a %s document', async (dir) => {
-		document.documentElement.setAttribute('dir', dir);
-		const { shadow } = await mount();
-		await atReview(shadow);
-		const track = shadow.querySelector('.fee-decision [part~="checkbox"]') as HTMLInputElement;
-		const thumb = shadow.querySelector('.fee-decision .switch-thumb') as HTMLElement;
+	it.each([['ltr'], ['rtl']])(
+		'travels the thumb from the start of its track to the end in a %s document',
+		async (dir) => {
+			document.documentElement.setAttribute('dir', dir);
+			const { track, thumb } = await at('375px', '16px');
+			const middle = (node: HTMLElement) => {
+				const rect = node.getBoundingClientRect();
+				return (rect.left + rect.right) / 2;
+			};
+			/** how far the thumb stands toward the inline end of the track's middle. */
+			const along = () => (middle(thumb) - middle(track)) * (dir === 'rtl' ? -1 : 1);
 
-		// on by default, which is the end the travel is spent reaching.
-		expect(track.checked).toBe(true);
-		expect(thumb.getBoundingClientRect().left).toBeGreaterThanOrEqual(
-			track.getBoundingClientRect().left
-		);
-		expect(thumb.getBoundingClientRect().right).toBeLessThanOrEqual(
-			track.getBoundingClientRect().right
-		);
-	});
+			expect(track.checked).toBe(false);
+			expect(along()).toBeLessThan(0);
+			track.click();
+			await settle();
+			await landed(thumb);
+
+			expect(track.checked).toBe(true);
+			expect(along()).toBeGreaterThan(0);
+			const [inner, outer] = [thumb.getBoundingClientRect(), track.getBoundingClientRect()];
+			expect(inner.left).toBeGreaterThanOrEqual(outer.left);
+			expect(inner.right).toBeLessThanOrEqual(outer.right);
+		}
+	);
 
 	// the pill, on the drawn track rather than on the token that states it — the one shape on this
 	// card outside the two corners `--_r` and `--_r-in` state (`--_switch-radius` in ./tokens.css).
@@ -3226,9 +3211,7 @@ describe('the target under the fee decision', () => {
 	// corner would be a rounded rectangle nobody notices until it is next to the thing it must not
 	// look like.
 	it('draws the track as a pill and nothing else on the card with it', async () => {
-		const { shadow } = await mount();
-		await atReview(shadow);
-		const track = shadow.querySelector('.fee-decision [part~="checkbox"]') as HTMLElement;
+		const { shadow, track } = await at('375px', '16px');
 		const tile = shadow.querySelector('[part~="amount-option"]') as HTMLElement;
 		const radius = (element: HTMLElement) =>
 			parseFloat(getComputedStyle(element).borderTopLeftRadius);
@@ -3237,212 +3220,6 @@ describe('the target under the fee decision', () => {
 		expect(radius(track)).toBeGreaterThan(radius(tile));
 		expect(radius(tile)).toBe(6);
 	});
-
-	// and the track is deliberately under it. a hit box grown around the switch itself would be a
-	// second target inside the first, overlapping the sentence under the row — the label is the
-	// target, and the drawn control is what the target contains.
-	it('leaves the track itself under the floor, because the label is the target', async () => {
-		document.documentElement.style.fontSize = '15px';
-		const { shadow } = await mount();
-		await atReview(shadow);
-		const track = shadow.querySelector('.fee-decision [part~="checkbox"]') as HTMLElement;
-		const box = track.getBoundingClientRect();
-
-		expect(box.height).toBeLessThan(44);
-		expect(box.width).toBeLessThan(44);
-		// and it is a drawn shape rather than the platform's box, which is the whole reason this one
-		// carries geometry of its own.
-		expect(getComputedStyle(track).appearance).toBe('none');
-	});
-});
-
-// the decision's one line, laid out the way the gift's and the total's are: the words, the switch
-// that answers to them straight after, and the figure at the row's far edge on the words' baseline,
-// with the sentence under the lot. where the switch lands is a line break only a real engine takes.
-describe('the fee decision’s line', () => {
-	const SIZES = [
-		['375px', '15px'],
-		['375px', '16px'],
-		['375px', '18px'],
-		['1280px', '15px'],
-		['1280px', '16px'],
-		['1280px', '18px']
-	] as const;
-
-	type Decision = {
-		readonly row: HTMLElement;
-		readonly decision: HTMLElement;
-		readonly words: HTMLElement;
-		readonly track: HTMLElement;
-		readonly note: HTMLElement;
-		readonly figure: HTMLElement;
-	};
-
-	function decisionOf(shadow: ShadowRoot): Decision {
-		return {
-			row: shadow.querySelector('.row.fee') as HTMLElement,
-			decision: shadow.querySelector('.fee-decision') as HTMLElement,
-			words: shadow.querySelector('.fee-decision > .row-label') as HTMLElement,
-			track: shadow.querySelector('.fee-decision [part~="checkbox"]') as HTMLElement,
-			note: shadow.querySelector('.fee-note') as HTMLElement,
-			figure: shadow.querySelector('.row.fee .figure') as HTMLElement
-		};
-	}
-
-	/**
-	 * one rect per line of text, which a border box cannot give. text alone: the switch stands inside
-	 * the words' element, and a range over the element would hand back the track's rect as a line.
-	 */
-	function lines(node: Element): DOMRect[] {
-		const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-		const rects: DOMRect[] = [];
-		const range = document.createRange();
-		for (let text = walker.nextNode(); text !== null; text = walker.nextNode()) {
-			range.selectNodeContents(text);
-			rects.push(...Array.from(range.getClientRects()));
-		}
-		const rows = new Map<number, DOMRect>();
-		for (const rect of rects) {
-			const row = Math.round(rect.bottom);
-			const seen = rows.get(row);
-			rows.set(
-				row,
-				seen === undefined
-					? rect
-					: new DOMRect(seen.left, seen.top, rect.right - seen.left, seen.height)
-			);
-		}
-		return [...rows.values()];
-	}
-
-	/**
-	 * one length token as the px it resolves to at the words' own size, which is where the gap beside
-	 * them is spent — the same size `.check-row` spends its box's gap at.
-	 */
-	function stepAt(words: HTMLElement, token: string): number {
-		const probe = document.createElement('span');
-		probe.style.cssText = `display: inline-block; inline-size: var(${token})`;
-		words.appendChild(probe);
-		const size = probe.getBoundingClientRect().width;
-		probe.remove();
-		return size;
-	}
-
-	/**
-	 * where one element's first line sits, read off a zero-size inline box put at its start: an empty
-	 * inline-block's baseline is its bottom edge, so the box stands on the line's baseline.
-	 */
-	function baseline(node: Element): number {
-		const probe = document.createElement('span');
-		probe.style.cssText = 'display: inline-block; inline-size: 0; block-size: 0';
-		node.prepend(probe);
-		const at = probe.getBoundingClientRect().top;
-		probe.remove();
-		return at;
-	}
-
-	/** the donor on the review step, on a card of one width under a root of one size. */
-	async function at(width: string, root: string): Promise<Decision> {
-		document.documentElement.style.fontSize = root;
-		const { host, shadow } = await mount();
-		host.style.cssText = `display: block; inline-size: ${width}`;
-		await atReview(shadow);
-		return decisionOf(shadow);
-	}
-
-	it.each(SIZES)(
-		'sets the switch a `--_sp3` after the words, on their last line, %s wide at a %s root',
-		async (width, root) => {
-			const { words, track } = await at(width, root);
-			const drawn = lines(words);
-			const last = drawn[drawn.length - 1] as DOMRect;
-			const box = track.getBoundingClientRect();
-
-			const gap = box.left - last.right;
-			expect(
-				Math.abs(gap - stepAt(words, '--_sp3')),
-				`${gap} between the words and the switch`
-			).toBeLessThanOrEqual(DEVICE_PIXEL);
-			const off = (box.top + box.bottom) / 2 - (last.top + last.bottom) / 2;
-			expect(Math.abs(off), `${off} off the words' line`).toBeLessThanOrEqual(DEVICE_PIXEL);
-		}
-	);
-
-	// the column every figure in the receipt stands in, and the line it is read on: the words' first,
-	// the way the gift's figure stands on its words' line above.
-	it.each(SIZES)(
-		'stands the figure at the row’s far edge on the words’ baseline, %s wide at a %s root',
-		async (width, root) => {
-			const { row, words, figure } = await at(width, root);
-
-			expect(figure.textContent).not.toBe('');
-			expect(figure.getBoundingClientRect().right).toBeCloseTo(
-				row.getBoundingClientRect().right,
-				0
-			);
-			const off = baseline(figure) - baseline(words);
-			expect(Math.abs(off), `${off} off the words' baseline`).toBeLessThanOrEqual(DEVICE_PIXEL);
-		}
-	);
-
-	// the sentence is the next line of the row, a row's own gap under the decision's line, while the
-	// fee is covered; declined, the row states no sentence at all (`feeNote` in ../views.ts).
-	it.each(SIZES)(
-		'stands the sentence a row’s gap under the words, then draws none once declined, %s wide at a %s root',
-		async (width, root) => {
-			const { row, decision, track, note } = await at(width, root);
-			const gap = parseFloat(getComputedStyle(row).rowGap);
-			const under = () =>
-				note.getBoundingClientRect().top - decision.getBoundingClientRect().bottom;
-
-			expect(gap).toBeGreaterThan(0);
-			expect(Math.abs(under() - gap), `${under()} under the words, covered`).toBeLessThanOrEqual(
-				DEVICE_PIXEL
-			);
-			track.click();
-			await settle();
-			expect(note.hidden, 'the declined reading states no sentence').toBe(true);
-			expect(note.getBoundingClientRect().height, 'and takes no room').toBe(0);
-		}
-	);
-
-	// a card narrow enough to wrap the words: the switch goes down with their last word rather than
-	// standing on a line of its own under them.
-	it('keeps the switch at the end of the words’ last line once they wrap', async () => {
-		const { words, track } = await at('200px', '16px');
-		const drawn = lines(words);
-		const last = drawn[drawn.length - 1] as DOMRect;
-		const box = track.getBoundingClientRect();
-
-		expect(drawn.length, 'wrapped').toBeGreaterThan(1);
-		expect(last.width, 'words on the switch’s line').toBeGreaterThan(0);
-		expect(Math.abs(box.left - last.right - stepAt(words, '--_sp3'))).toBeLessThanOrEqual(
-			DEVICE_PIXEL
-		);
-		const off = (box.top + box.bottom) / 2 - (last.top + last.bottom) / 2;
-		expect(Math.abs(off), `${off} off the words' last line`).toBeLessThanOrEqual(DEVICE_PIXEL);
-	});
-
-	// the press blanks the figure beside the words, and the words and the switch stay where they were:
-	// a control that moves under the press that set it is one a donor chases.
-	//
-	// 375px at an 18px root is left out: the words there wrap only while the figure stands beside
-	// them, so the press that blanks it lets them back onto one line and the switch rises with them —
-	// the declined reading draws no figure to hold the column (`feeFigure` in ../views.ts).
-	it.each(SIZES.filter(([width, root]) => width !== '375px' || root !== '18px'))(
-		'holds the words and the switch still through the press, %s wide at a %s root',
-		async (width, root) => {
-			const { words, track, figure } = await at(width, root);
-			const before = [words.getBoundingClientRect().top, track.getBoundingClientRect().top];
-
-			track.click();
-			await settle();
-
-			expect(figure.textContent, 'the declined reading draws no figure').toBe('');
-			expect(words.getBoundingClientRect().top).toBeCloseTo(before[0] as number, 1);
-			expect(track.getBoundingClientRect().top).toBeCloseTo(before[1] as number, 1);
-		}
-	);
 });
 
 // one treatment across every surface a donor operates, measured off the drawn box rather than read
@@ -4048,12 +3825,14 @@ describe('the ring and the brand never touch', () => {
 	it('rings a control the primary marks with a band of the ladder between the two', async () => {
 		const { host, shadow } = await mount();
 		await reseed(host, SEEDS);
-		await atReview(shadow);
 		const primary = used(shadow, '--_p');
 		const ring = used(shadow, '--_focus-ring');
 		const band = used(shadow, '--_n1');
 
 		const track = shadow.querySelector('.fee-decision [part~="checkbox"]') as HTMLInputElement;
+		track.click();
+		await settle();
+		await landed(track);
 		expect(track.checked).toBe(true);
 		const drawn = await caretOn(track);
 

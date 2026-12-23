@@ -42,7 +42,7 @@
 //
 // a gift in kind is picked on the first step (`SET_UNIT`) and has no payment method to choose. a coin
 // gift's rail is `details ─► give ─► holding ─► quoting ─► awaitingDeposit`: its review step is the
-// receipt and the fee switch with no method rows, the quote mints an address for the estimate the coin
+// receipt with no method rows, the quote mints an address for the estimate the coin
 // amount was priced at and any fee covered on it, the donor sends the coin from their own wallet, and
 // the gift is read until it arrives (`success`) or the address closes empty (`depositExpired`). a
 // refusal of its amount or its coin lands back on the first step, which fixes it, rather than on
@@ -994,7 +994,7 @@ function quoteRequest(context: CheckoutContext, payer: Payer): QuoteRequest {
 		currency: pickedCurrency(context).code,
 		frequency: fv.frequency,
 		method: payer.method,
-		// the review step's switch, a coin gift's as well: covered, the server grosses the price the
+		// the amount step's switch, a coin gift's as well: covered, the server grosses the price the
 		// address is minted for up by the same fee, so the deposit asks for the gift and the fee.
 		coversFee: payer.coversFee,
 		...(contributionMinor(context) === 0 ? {} : { contributionMinor: contributionMinor(context) }),
@@ -2742,6 +2742,21 @@ export const checkoutMachine = setup({
 						})
 					})
 				},
+				/**
+				 * the donor turning the fee switch, which the first step alone draws and the first step
+				 * alone answers: a fee changed behind the receipt is a charge the donor never saw.
+				 *
+				 * it prices nothing here. the step states no fee, and every way off it runs
+				 * `refreshEstimate` on the step it lands on.
+				 */
+				TOGGLE_FEE_COVERAGE: {
+					actions: assign({
+						payerDraft: ({ context }) => ({
+							...context.payerDraft,
+							coversFee: !payerCoversFee(context.payerDraft)
+						})
+					})
+				},
 				// an undecided amount stays on this step: the guard is what stops a press from
 				// carrying a draft no `fv` could be made of into the step that mints an intent.
 				CONTINUE: { guard: 'amountIsDecided', target: 'details', actions: 'commitAmount' },
@@ -2868,11 +2883,10 @@ export const checkoutMachine = setup({
 		/**
 		 * step 3 — the receipt, the provider's own fields, and the press that spends the money.
 		 *
-		 * the last step a donor edits anything on, and the only one that states a total. the fee
-		 * decision lives here rather than on the step before it because the control that offers it
-		 * sits inside the receipt, and the receipt is here.
+		 * the last step a donor edits anything on, and the only one that states a total: the fee the
+		 * amount step's switch covers is a line of the receipt here, and nothing here changes it.
 		 *
-		 * a coin gift's is the receipt and the switch alone: its rail is the coin's (`standOnGift`),
+		 * a coin gift's is the receipt alone: its rail is the coin's (`standOnGift`),
 		 * so no provider's fields are asked for, and its press mints the address.
 		 */
 		give: {
@@ -2897,21 +2911,9 @@ export const checkoutMachine = setup({
 						custodianRefused: false
 					})
 				},
-				// handled on this step alone, which is where the control that sends it lives. a donor
-				// who has pressed past the receipt has authorized a figure, and a fee changed behind
-				// that press is a charge they never saw.
-				TOGGLE_FEE_COVERAGE: {
-					actions: [
-						assign({
-							payerDraft: ({ context }) => ({
-								...context.payerDraft,
-								coversFee: !payerCoversFee(context.payerDraft)
-							})
-						}),
-						'refreshEstimate'
-					]
-				},
-				// the contribution row, handled here alone for the fee switch's reason above.
+				// the contribution row, handled on this step alone, which is where the control that sends it
+				// lives. a donor who has pressed past the receipt has authorized a figure, and one changed
+				// behind that press is a charge they never saw.
 				PICK_CONTRIBUTION: {
 					guard: 'contributionCanBePicked',
 					actions: [

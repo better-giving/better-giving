@@ -712,11 +712,11 @@ function servedProgram(program: Program | null): Program | null {
 /**
  * the fee-coverage mode every form serves, and no column decides it.
  *
- * `optional` is the only mode `FEE_COVERAGE_MODES` in packages/form/src/v1.ts admits, and the fee line is
- * a donor toggle because of it: `payerCoversFee` in packages/form/src/value.ts returns the donor's own
- * answer, falling back to `DEFAULT_COVERS_FEE` beside it, which is `true` — so the line renders
- * ticked with a way to untick it. that is a donor's decision with an on-by-default rather than an
- * org's setting, which is why nothing in /admin offers a box for it. the field stays on the wire
+ * `optional` is the only mode `FEE_COVERAGE_MODES` in packages/form/src/v1.ts admits, and covering the
+ * fee is a donor toggle because of it: `payerCoversFee` in packages/form/src/value.ts returns the
+ * donor's own answer, falling back to `DEFAULT_COVERS_FEE` beside it, which is `false` — so the
+ * switch starts off and the donor turns it on. that is a donor's decision rather than an org's
+ * setting, which is why nothing in /admin offers a box for it. the field stays on the wire
  * because `v1` is add-never-rename (CLAUDE.md), and there is nothing else it could say.
  */
 const SERVED_FEE_COVERAGE = 'optional' as const;

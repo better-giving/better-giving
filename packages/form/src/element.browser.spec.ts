@@ -2281,14 +2281,14 @@ describe('the first step’s pill, Continue and drawer', () => {
 		});
 	}
 
-	// a coin gift's review step is the receipt, its fee switch and one Continue (`coinReview` in
-	// ./connect.ts): the switch row and the press stand inside the card at both frame widths, and no
-	// payment method is drawn between them.
+	// a coin gift's review step is the receipt and one Continue (`coinReview` in ./connect.ts): a
+	// covered fee's line and the press stand inside the card at both frame widths, and no payment
+	// method is drawn between them.
 	for (const [width, height] of [
 		[1440, 900],
 		[375, 812]
 	] as const) {
-		it(`draws a coin gift’s switch row and Continue inside the card at ${width}px`, async () => {
+		it(`draws a coin gift’s covered fee and Continue inside the card at ${width}px`, async () => {
 			await page.viewport(width, height);
 			onTestFinished(() => page.viewport(414, 896));
 			const root = shadow(await mount(WITH_CRYPTO, { ports: PRICED }));
@@ -2302,6 +2302,7 @@ describe('the first step’s pill, Continue and drawer', () => {
 			);
 			await frames();
 			await userEvent.fill(root.querySelector('#quantity-entry') as HTMLInputElement, '0.005');
+			await userEvent.click(root.querySelector('.fee-decision') as HTMLElement);
 			const forward = () =>
 				root
 					.querySelector<HTMLElement>('.step:not([hidden]) [part~="action"]:not([part~="submit"])')
@@ -2318,8 +2319,8 @@ describe('the first step’s pill, Continue and drawer', () => {
 			await frames();
 
 			const card = (root.querySelector("[part~='card']") as HTMLElement).getBoundingClientRect();
-			const row = root.querySelector('.step-give .fee-decision') as HTMLElement;
-			const toggle = root.querySelector('.step-give .fee-decision .switch') as HTMLElement;
+			const row = root.querySelector('.step-give .row.fee') as HTMLElement;
+			const figure = root.querySelector('.step-give .row.fee .figure') as HTMLElement;
 			const press = root.querySelector('.step-give [part~="submit"]') as HTMLElement;
 			const inside = (node: HTMLElement) => {
 				const box = node.getBoundingClientRect();
@@ -2327,10 +2328,10 @@ describe('the first step’s pill, Continue and drawer', () => {
 			};
 
 			expect(row.checkVisibility()).toBe(true);
-			expect(toggle.checkVisibility()).toBe(true);
+			expect(figure.textContent).not.toBe('');
 			expect(press.checkVisibility()).toBe(true);
 			expect(press.textContent).toBe('Continue');
-			expect([row, toggle, press].map(inside)).toEqual([true, true, true]);
+			expect([row, figure, press].map(inside)).toEqual([true, true, true]);
 			expect(root.querySelector<HTMLElement>('[part~="payment"]')?.checkVisibility()).toBe(false);
 			expect(press.getBoundingClientRect().top).toBeGreaterThan(row.getBoundingClientRect().bottom);
 		});

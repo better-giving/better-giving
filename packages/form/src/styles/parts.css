@@ -10,7 +10,7 @@
  *   - `max(16px, 1em)`, twice: on the text boxes this sheet draws and on the registry's,
  *     `.ds-field-input`. iOS Safari zooms the page when a focused control computes below 16px, and
  *     this form is on someone else's page.
- *   - `max(12px, var(--_t-xs))`, six times: `.mandate`, `.fee-note`, the `.hint` under the
+ *   - `max(12px, var(--_t-xs))`, six times: `.mandate`, `.contribution-note`, the `.hint` under the
  *     note's consent, the notify press inside the tribute, the benefits panel's `.benefits-fine`
  *     and the labels of a saved pledge's transfer details. `em` compounds against a parent already
  *     at `--_t-sm`, so the step documented as 12px draws at 10.5px and lower — the floor is what
@@ -1379,9 +1379,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * than an amount. it takes the figures' alignment, because it stands in the same column and a
  * value starting at that column's left edge reads as a second label.
  *
- * `.figure` is deliberately not reused for it: that class is what the money is in — the fee row
- * selects it and the total sets its size and weight — so a name wearing it would be
- * drawn as an amount by every one of those rules.
+ * `.figure` is deliberately not reused for it: that class is what the money is in, and this is a
+ * name.
  *
  * the label column stays `auto` (with `overflow-wrap: normal` on `.row.program .row-label` so
  * `Program` stays on one line) while the cause takes `minmax(0, 1fr)`; `anywhere` keeps a single
@@ -1402,8 +1401,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 /*
  * the rule the receipt is read against, and the reason the block reads as a statement of account
- * rather than as a list. it is the only one on every screen but the review step, where the fee row
- * takes a second one to set the decision apart from the entries around it (`.row.fee` below).
+ * rather than as a list. it is the only one on every screen but the review step, where a contribution
+ * asked for stands between two of its own (`.row.contribution` below).
  */
 .row.total {
 	padding-block-start: var(--_sp2);
@@ -1432,110 +1431,37 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the fee, which is the one line of the receipt a donor operates rather than reads. it takes two of
- * the ledger's rows: the decision in the label column with its figure beside it in the column every
- * other figure is in, and under the decision what it does to the money.
- *
- * set off by a rule of its own while it is a decision, and only then. past the review step the
- * control is gone, the row is an entry in the account like the gift above it, and a second rule
- * inside the block would read as a second total.
+ * the fee switch on the amount step: a check row (`.check-row` above) whose box is drawn as a switch,
+ * so it takes that row's target and its words' size. the words stand closer than a tick box's do,
+ * and both classes are named because ./layout.css sets the row's own gap later.
  */
-.row.fee:has(.fee-decision:not([hidden])) {
-	padding-block-start: var(--_sp2);
-	border-block-start: var(--_border) solid var(--_n6);
-}
-
-/*
- * the label column, under the decision's words: the figure column holds figures and nothing else,
- * on this row as on every other.
- */
-.fee-note {
-	grid-column: 1;
-}
-
-/*
- * the decision: the words, and the switch straight after them on their line, in the label column —
- * so the line reads as the gift's above it and the total's below it do, words then figure.
- *
- * one line of the card's own text, the line the figure beside it is set in. the words are drawn a
- * step smaller inside it, so the two share a baseline without the row moving it: the declined
- * reading draws no figure, and a line set by the words alone would jump under the press that
- * blanked it.
- *
- * the whole label is the target, which is how a control this small reaches the floor every other one
- * on the card is laid against — the shape `.check-row` has on the details step, and the reason the
- * switch is inside the label rather than pointed at by one.
- *
- * the label's last word and the switch are one run that never breaks (`feeTail` in ../views.ts),
- * so a label that wraps keeps the switch at the end of its last line rather than on one of its own.
- */
-.fee-decision {
-	grid-column: 1;
-	position: relative;
-	cursor: pointer;
-}
-
-.fee-decision > .row-label {
-	display: inline;
-}
-
-.fee-decision .fee-tail {
-	white-space: nowrap;
-}
-
-/*
- * the target: `--_row-min` across the label's width, centred on its lines, and out of the flow —
- * so the words stand where the row's own gaps put them and the rule over them stays midway whatever
- * the words' size and however many lines they wrap to.
- *
- * it is the label's own box, so a press on it is a press on the label and flips the switch. it is
- * painted over the words and under the switch, which is positioned after it, so the track keeps its
- * own hover. the gift's row above is out of its reach. the sentence under the words is not: it
- * stands closer under them than half the floor, so it lets a press through to the target rather
- * than paint over its lower edge — it is text a donor reads, and a press on it lands on the switch
- * it describes or on nothing at all.
- */
-.fee-decision::before {
-	content: '';
-	position: absolute;
-	inset-inline: 0;
-	inset-block-start: 50%;
-	block-size: var(--_row-min);
-	margin-block-start: calc(var(--_row-min) / -2);
-}
-
-.fee-decision:not([hidden]) ~ .fee-note {
-	pointer-events: none;
+.check-row.fee-decision {
+	gap: var(--_sp1);
+	font-weight: var(--_w-medium);
 }
 
 /*
  * the switch, and the one control on this card drawn as a shape instead of painted by the platform.
  * confined to this selector: the two disclosures and the contact consent carry the same part name
- * and stay the platform's own box, because a tick is what a donor expects of a thing they are
- * agreeing to and a switch is what they expect of a thing that is on or off.
+ * and stay a tick box, because a tick is what a donor expects of a thing they are agreeing to and a
+ * switch is what they expect of a thing that is on or off.
  *
  * the box stays a real `<input type="checkbox">` and keeps the part name. everything a control has
  * to be — the state, the keyboard, the accessible name off the label around it, the change event —
  * is the platform's, and only the paint is here.
  *
- * the wrapper positions the thumb, and being positioned is also what paints it over the label's
- * target (`.fee-decision::before` above). the thumb is a sibling element rather than a
- * pseudo-element on the box: firefox generates neither `::before` nor `::after` on an `<input>`,
- * and ./parts.browser.spec.ts runs on chromium alone, so a pseudo-element thumb would be a blank
- * track on a whole engine with nothing here able to see it.
+ * the wrapper positions the thumb. the thumb is a sibling element rather than a pseudo-element on
+ * the box: firefox generates neither `::before` nor `::after` on an `<input>`, and
+ * ./parts.browser.spec.ts runs on chromium alone, so a pseudo-element thumb would be a blank track
+ * on a whole engine with nothing here able to see it.
+ *
+ * centred on the first line of its words rather than on the block, as the tick box of every other
+ * check row is, so words that wrap keep the switch on the line they start on.
  */
 .fee-decision .switch {
 	position: relative;
 	display: inline-flex;
-	/* the gap `.check-row` stands its box off its words by, at the size of the words. */
-	margin-inline-start: var(--_sp3);
-	/*
-	 * centred on the line it ends, which is the card's own line (`.fee-decision` above) rather than
-	 * one at the words' smaller size: a box aligned to the line's top stands half the difference down
-	 * it.
-	 */
-	vertical-align: top;
-	margin-block-start: calc((var(--_lh-body) * var(--_root-size) - var(--_switch-block)) / 2);
+	margin-block-start: calc((1lh - var(--_switch-block)) / 2);
 }
 
 /*
@@ -1629,28 +1555,17 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	translate: calc(var(--_switch-travel) * -1) 0;
 }
 
-/* on the decision's line, beside the words, however far down the sentence under them runs. */
-.row.fee .figure {
-	grid-area: 1 / 2;
-}
-
 /*
  * the contribution to the sponsor (`contributionRow` in ../views.ts), on the review step alone: a
  * group between hairlines of its own, in the rule the total is read against, holding one line —
  * the ask at its start and the chips at its end — the custom box under it while the pencil chip is
- * picked, then the refusal and the platform's line. the fee row below draws no rule of its own
- * beside it, so one hairline parts the two. what a pick comes to is the summary's `.row.sponsor`,
+ * picked, then the refusal and the platform's line. what a pick comes to is the summary's `.row.sponsor`,
  * drawn as the gift's row is.
  */
 .row.contribution {
 	padding-block: var(--_sp2);
 	border-block: var(--_border) solid var(--_n6);
 	row-gap: var(--_sp2);
-}
-
-.row.contribution:not([hidden]) + .row.fee {
-	padding-block-start: 0;
-	border-block-start: 0;
 }
 
 .row.contribution > * {
@@ -2276,11 +2191,11 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the quiet lines inside the receipt block: under the fee decision, what it does to the money, and
+ * the quiet lines inside the receipt block: under a contribution asked for, who receives it, and
  * under the total, the ongoing obligation or what has not happened. quieter than the rows they
  * qualify and never louder, the way `.hint` above is.
  */
-.fee-note,
+.contribution-note,
 .receipt-note {
 	margin: 0;
 	color: var(--_n11);
@@ -2290,9 +2205,9 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 /*
  * with the floor `.mandate` below carries, and for its reason: it is the whole of what the card says
  * about where a donor's money goes, so a reader who cannot make out 11.25px at the smallest root
- * this component allows is a reader deciding the fee without the sentence explaining it.
+ * this component allows is a reader deciding the contribution without the sentence explaining it.
  */
-.fee-note {
+.contribution-note {
 	/* raw-length-ok: the floor, for the reason above. */
 	font-size: max(12px, var(--_t-xs));
 }

@@ -101,16 +101,20 @@ function settle(): Promise<void> {
 }
 
 /** the donor at the review step with everything a typed rail needs already filled in. */
-const readyToSubmit = (send: (event: never) => void, method?: PaymentMethod) => {
-	reviewed(send, method);
+const readyToSubmit = (send: (event: never) => void, method?: PaymentMethod, covers = true) => {
+	reviewed(send, method, covers);
 	send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_ready' } as never);
 };
 
-/** the same donor before the challenge has minted a token, on the rail the first step picked. */
-const reviewed = (send: (event: never) => void, method?: PaymentMethod) => {
+/**
+ * the same donor before the challenge has minted a token, on the rail the first step picked, with the
+ * fee covered unless `covers` says otherwise.
+ */
+const reviewed = (send: (event: never) => void, method?: PaymentMethod, covers = true) => {
 	send({ type: 'SET_AMOUNT', amountMinor: 2500 } as never);
 	send({ type: 'SET_FREQUENCY', frequency: 'one_time' } as never);
 	if (method !== undefined) send({ type: 'PICK_METHOD', method } as never);
+	if (covers) send({ type: 'TOGGLE_FEE_COVERAGE' } as never);
 	send({ type: 'CONTINUE' } as never);
 	send({
 		type: 'SET_CONTACT',
@@ -127,14 +131,13 @@ const EVERY_RAIL: FormConfig = { ...CONFIG, paymentMethods: [...PAYMENT_METHODS]
 /**
  * the donor pressing Donate on a given rail, which is the only way a payer is committed.
  *
- * the fee is declined on the way past, so the figure the donor was shown is the bare amount on
+ * the fee is left uncovered on the way past, so the figure the donor was shown is the bare amount on
  * every rail and `MATCHED_QUOTE` below settles against all six. covered, each rail grosses up to a
  * total of its own and a fixed quote would route four of them onto the correction screen — which is
  * a detour these cases are not about.
  */
 const submittedOn = (method: PaymentMethod) => (send: (event: never) => void) => {
-	readyToSubmit(send, method);
-	send({ type: 'TOGGLE_FEE_COVERAGE' } as never);
+	readyToSubmit(send, method, false);
 	send({ type: 'SUBMIT' } as never);
 };
 
@@ -474,6 +477,36 @@ describe('the prop getters', () => {
 		expect((get().submitButton as { 'aria-busy': boolean })['aria-busy']).toBe(true);
 	});
 
+	it('opens the fee switch off, and stands it where the donor leaves it on every step after', () => {
+		const { actor, get } = api();
+		expect(get().feeToggle).toMatchObject({ pressed: false });
+
+		(get().feeToggle as { onClick: () => void }).onClick();
+		expect(get().feeToggle).toMatchObject({ pressed: true });
+		actor.send({ type: 'CONTINUE' });
+		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+		expect(get().feeToggle).toMatchObject({ pressed: true });
+	});
+
+	it.each(
+		PAYMENT_METHODS.map((method) => [method, !['stock', 'ira_qcd'].includes(method)] as const)
+	)('asks for the fee on %s: %s', (method, asks) => {
+		const { actor, get } = api((send) => send({ type: 'PICK_METHOD', method } as never), {
+			config: {
+				...EVERY_RAIL,
+				coins: [
+					{ coin: 'btc', ticker: 'btc', name: 'Bitcoin', network: 'btc', memoRequired: false }
+				]
+			},
+			ports: {
+				estimate: async () => null,
+				pledges: { id: () => 'pledge-1', save: () => new Promise(() => {}), told: async () => {} }
+			}
+		});
+		expect(actor.getSnapshot().context.draft.method).toBe(method);
+		expect(get().gift.asksFee).toBe(asks);
+	});
+
 	it('hands the frequency group native radio semantics rather than re-implementing them', () => {
 		// native `<fieldset>` + radios give roving focus, arrow-key traversal and form semantics
 		// for free; a `role="radiogroup"` rebuilt in JS gives none of it for free. the getter
@@ -711,12 +744,13 @@ describe('the crypto projection', () => {
 		validUntil: '2026-09-24T15:42:00.000Z',
 		qr: { rows: ['1'] }
 	};
-	/** a gift of 19 XRP priced at $19.00, at its review step with the details given. */
-	async function atReview(ports: Partial<CheckoutPorts> = {}, token = true) {
+	/** a gift of 19 XRP priced at $19.00, its fee covered, at its review step with the details given. */
+	async function atReview(ports: Partial<CheckoutPorts> = {}, token = true, covers = true) {
 		const h = api(undefined, { config: CRYPTO, ports: { estimate: async () => 1900, ...ports } });
 		h.actor.send({ type: 'SET_UNIT', unit: { kind: 'coin', coin: 'xrp' } });
 		h.actor.send({ type: 'SET_QUANTITY', quantity: '19' });
 		await new Promise((resolve) => setTimeout(resolve, ESTIMATE_DEBOUNCE_MS + 20));
+		if (covers) (h.get().feeToggle as { onClick: () => void }).onClick();
 		h.actor.send({ type: 'CONTINUE' });
 		h.actor.send({
 			type: 'SET_CONTACT',
@@ -731,7 +765,7 @@ describe('the crypto projection', () => {
 	const press = (get: () => { submitButton: unknown }) =>
 		(get().submitButton as { onClick: () => void }).onClick();
 
-	it('projects a coin gift’s review step as the receipt and fee switch, on the coin’s rail', async () => {
+	it('projects a coin gift’s review step as the receipt, on the coin’s rail', async () => {
 		const { get } = await atReview();
 
 		expect(get().state).toMatchObject({
@@ -743,31 +777,28 @@ describe('the crypto projection', () => {
 				giftLabel: '19 XRP gift',
 				gift: 'About $19.00',
 				fee: '+ about $0.20',
-				feeLine: 'You add about $0.20 toward the processing fee.',
 				total: 'About $19.20',
 				action: 'Continue'
 			}
 		});
-		expect(get().feeToggle).toMatchObject({ pressed: true });
 		expect(get().submitButton).toMatchObject({ totalMinor: 1920 });
 	});
 
-	it('restates the receipt and the quote off the switch', async () => {
+	it('states no fee and quotes none where the switch was left off', async () => {
 		const quotes: QuoteRequest[] = [];
-		const { get } = await atReview({
-			quote: async (request) => {
-				quotes.push(request as QuoteRequest);
-				return { paymentToken: 'don_1', feeMinor: 0, totalMinor: 1900, deposit: DEPOSIT };
-			}
-		});
-		(get().feeToggle as { onClick: () => void }).onClick();
+		const { get } = await atReview(
+			{
+				quote: async (request) => {
+					quotes.push(request as QuoteRequest);
+					return { paymentToken: 'don_1', feeMinor: 0, totalMinor: 1900, deposit: DEPOSIT };
+				}
+			},
+			true,
+			false
+		);
 
 		expect(get().state).toMatchObject({
-			coinReview: {
-				fee: null,
-				feeLine: 'Acme Relief Fund pays the processing fee out of your gift.',
-				total: 'About $19.00'
-			}
+			coinReview: { fee: null, total: 'About $19.00' }
 		});
 		press(get);
 		await settle();

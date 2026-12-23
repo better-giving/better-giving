@@ -318,12 +318,12 @@ describe('payerCoversFee', () => {
 		expect(payerCoversFee({ coversFee: false })).toBe(false);
 	});
 
-	it('covers the fee for a donor who has not decided yet', () => {
-		// the line is opt-out: it is on when the receipt first renders and the donor turns it off.
+	it('leaves the fee uncovered for a donor who has not decided yet', () => {
+		// the switch is opt-in: it is off when the first step renders and the donor turns it on.
 		// asserted against the constant as well as against the value, because a call site that
 		// defaulted for itself is the thing this function exists to prevent.
 		expect(payerCoversFee({})).toBe(DEFAULT_COVERS_FEE);
-		expect(payerCoversFee({ coversFee: undefined })).toBe(true);
+		expect(payerCoversFee({ coversFee: undefined })).toBe(false);
 	});
 });
 
@@ -376,10 +376,10 @@ describe('completePayer', () => {
 
 	it('takes the fee decision through the one function that holds the default', () => {
 		// the boundary where the fee stops being a checkbox and becomes part of what is charged. a
-		// draft that answered is honoured, and one that never did covers the fee — a `?? true` here
-		// instead would be a second copy of the default, free to drift from the control's own state.
-		expect(completePayer({ ...filled, coversFee: false }, CONFIG)?.coversFee).toBe(false);
-		expect(completePayer({ ...filled, coversFee: undefined }, CONFIG)?.coversFee).toBe(true);
+		// draft that answered is honoured, and one that never did leaves the fee uncovered — a `?? false`
+		// here instead would be a second copy of the default, free to drift from the control's own state.
+		expect(completePayer({ ...filled, coversFee: true }, CONFIG)?.coversFee).toBe(true);
+		expect(completePayer({ ...filled, coversFee: undefined }, CONFIG)?.coversFee).toBe(false);
 	});
 
 	it('trims what it carries so a pasted address does not reach the API with spaces', () => {

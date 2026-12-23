@@ -333,22 +333,17 @@ describe('the widths the card gives its screens', () => {
 // button and the card's own right edge off a 375px screen, with nothing to scroll after them.
 describe('the review step at the narrowest card', () => {
 	/**
-	 * the step that takes the money, as ../views.ts assembles it: the receipt block with the fee
-	 * decision inside it, the box the provider paints in under its own heading, the sentence the
-	 * step says when a press is refused, the line saying where the receipt goes, and the button
-	 * under them.
+	 * the step that takes the money, as ../views.ts assembles it: the receipt block, the box the
+	 * provider paints in under its own heading, the sentence the step says when a press is refused,
+	 * the line saying where the receipt goes, and the button under them.
 	 *
 	 * the refusal is built on every card and shown on the ones that pass words for it, the way
 	 * `paymentMessage` in ../views.ts is: a step assembled without it is the step in one of its two
 	 * states, and it is the state the line naming the receipt was moved past.
-	 *
-	 * at the narrowest card unless a case names a wider one: the fee's sentence wraps here and holds
-	 * one line on a desktop card, and the row is placed differently in the two.
 	 */
 	function review(
 		email: string,
-		refusal = '',
-		width = '375px'
+		refusal = ''
 	): {
 		body: HTMLElement;
 		give: HTMLElement;
@@ -356,54 +351,20 @@ describe('the review step at the narrowest card', () => {
 		summary: HTMLElement;
 		gift: HTMLElement;
 		fee: HTMLElement;
-		feeLine: HTMLElement;
-		feeNote: HTMLElement;
 		group: HTMLElement;
 		heading: HTMLElement;
 		box: HTMLElement;
 		message: HTMLElement;
 		submit: HTMLElement;
 	} {
-		const built = card(width, '16px');
+		const built = card('375px', '16px');
 
 		const summary = document.createElement('div');
 		summary.setAttribute('part', 'summary');
 		const gift = money('row', 'One-time gift', '$50.00');
 		summary.appendChild(gift);
 
-		// the fee, which takes two of the ledger's rows: the decision beside its figure, and under it
-		// what that decision did to the money.
-		const fee = document.createElement('div');
-		fee.className = 'row fee';
-		const decision = document.createElement('label');
-		decision.className = 'fee-decision';
-		const feeWords = document.createElement('span');
-		feeWords.className = 'row-label';
-		feeWords.textContent = 'Cover the processing ';
-		const tail = document.createElement('span');
-		tail.className = 'fee-tail';
-		tail.textContent = 'fee';
-		const control = document.createElement('span');
-		control.className = 'switch';
-		const box = document.createElement('input');
-		box.type = 'checkbox';
-		box.setAttribute('part', 'checkbox');
-		const thumb = document.createElement('span');
-		thumb.className = 'switch-thumb';
-		control.appendChild(box);
-		control.appendChild(thumb);
-		tail.appendChild(control);
-		feeWords.appendChild(tail);
-		decision.appendChild(feeWords);
-		const feeNote = document.createElement('p');
-		feeNote.className = 'fee-note';
-		feeNote.textContent = 'You add $2.15 so Acme Relief Fund receives the full $50.00.';
-		const feeFigure = document.createElement('span');
-		feeFigure.className = 'figure';
-		feeFigure.textContent = '+ $2.15';
-		fee.appendChild(decision);
-		fee.appendChild(feeNote);
-		fee.appendChild(feeFigure);
+		const fee = money('row fee', 'Processing fee', '+ $2.15');
 		summary.appendChild(fee);
 
 		summary.appendChild(money('row total', 'Total today', '$52.15'));
@@ -445,8 +406,6 @@ describe('the review step at the narrowest card', () => {
 			summary,
 			gift,
 			fee,
-			feeLine: decision,
-			feeNote,
 			group,
 			heading,
 			box: payment,
@@ -498,19 +457,6 @@ describe('the review step at the narrowest card', () => {
 		expect(between(receipt, submit)).toBeLessThan(between(group, receipt));
 	});
 
-	// the sentence pricing the decision is what the switch just did, so it belongs to the switch. it
-	// is measured off the words' line, the label's own box, the way the rows either side of it are
-	// measured off theirs. on a narrow card and a desktop one, where the sentence wraps and where it
-	// holds one line.
-	it.each([['375px'], ['1280px']])(
-		'stands the fee’s sentence with the switch that wrote it, %s wide',
-		(width) => {
-			const { feeLine, feeNote, gift, fee } = review('donor@example.org', '', width);
-
-			expect(between(feeLine, feeNote)).toBeLessThan(between(gift, fee));
-		}
-	);
-
 	// and the length it takes, which is the half of it an arithmetic in the sheet can get wrong
 	// without moving the reading: the sentence is meant to stand off the box at the gap a refusal
 	// takes under the box it is about on every other row of the card (`.field-row` and the rule under it
@@ -536,13 +482,14 @@ describe('the review step at the narrowest card', () => {
 	// (`.aside:has(+ [part~='submit'])` in ../styles/layout.css), so a sentence arriving between the
 	// two must not take the line back off the press.
 	it('leaves the three groups further apart than anything standing inside one, once a payment is refused', () => {
-		const { summary, gift, fee, feeLine, feeNote, group, heading, box, message, receipt, submit } =
-			review('donor@example.org', 'Choose how you would like to pay.');
+		const { summary, gift, fee, group, heading, box, message, receipt, submit } = review(
+			'donor@example.org',
+			'Choose how you would like to pay.'
+		);
 
 		expect(message.hidden).toBe(false);
 		const inside = [
 			between(gift, fee),
-			between(feeLine, feeNote),
 			between(heading, box),
 			between(group, message),
 			between(receipt, submit)
@@ -577,15 +524,10 @@ describe('the review step at the narrowest card', () => {
 	// a group is legible in the space around the group and nowhere else — so this is the case that
 	// fails if a rule above takes a gap the step spends between its groups rather than inside one.
 	it('leaves the three groups further apart than anything standing inside one', () => {
-		const { summary, gift, fee, feeLine, feeNote, group, heading, box, receipt, submit } =
+		const { summary, gift, fee, group, heading, box, receipt, submit } =
 			review('donor@example.org');
 
-		const inside = [
-			between(gift, fee),
-			between(feeLine, feeNote),
-			between(heading, box),
-			between(receipt, submit)
-		];
+		const inside = [between(gift, fee), between(heading, box), between(receipt, submit)];
 		const apart = [between(summary, group), between(group, receipt)];
 
 		expect(Math.max(...inside)).toBeLessThan(Math.min(...apart));
@@ -598,7 +540,7 @@ describe('the hidden attribute', () => {
 		// higher-priority origin than the user agent's. without the rule at the end of
 		// ../styles/layout.css, `.step[hidden]` still computes `display: flex` from `.step` and
 		// both steps render stacked on top of one another — with the note textarea permanently
-		// open and the fee line on a screen where the donor declined it. the `dom` pool reads the
+		// open and the fee line on a receipt with no fee covered. the `dom` pool reads the
 		// `hidden` property and cannot see any of it.
 		const { give } = card('320px', '16px');
 		give.hidden = true;

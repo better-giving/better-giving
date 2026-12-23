@@ -579,19 +579,19 @@ function settledTribute(draft: TributeDraft | undefined): Tribute | null {
 /**
  * what the donor is taken to have answered before they answer.
  *
- * the fee line is opt-out: it is covered when the receipt first renders and the donor's own
+ * the fee is opt-in: nothing is added to a gift until the donor turns the switch on, and their own
  * answer replaces this the moment they give one.
  */
-export const DEFAULT_COVERS_FEE = true;
+export const DEFAULT_COVERS_FEE = false;
 
 /**
  * whether this draft covers the fee.
  *
  * the one place the default lives, and the reason it is a function over a one-line `??`. the
- * figure on the fee row, the state of the control that changes it, the estimate and the payer a
- * quote is minted from are four readings of one decision — a bare `draft.coversFee ?? true` at
+ * receipt's fee line, the state of the switch that changes it, the estimate and the payer a
+ * quote is minted from are four readings of one decision — a bare `draft.coversFee ?? false` at
  * any of them is a second copy of the default, and two copies are one edit away from a donor
- * charged a fee the control beside it says they declined.
+ * charged a fee the switch says they declined.
  */
 export function payerCoversFee(draft: PayerDraft): boolean {
 	return draft.coversFee ?? DEFAULT_COVERS_FEE;
