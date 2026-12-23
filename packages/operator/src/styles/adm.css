@@ -90,7 +90,8 @@
 	   a control drawn smaller than `--admin-touch-min`, or sized off a token that may be, is still
 	   aimed at at that floor: a transparent `::before`, at least `--admin-touch-min` square and
 	   centred on the control, out of flow, so the drawn size and the row it stands in stay what
-	   they were. a control joins this list rather than growing a target of its own. the holder is
+	   they were. a control joins this list rather than growing a target of its own, except words
+	   drawn as text, which take the registry's `--ds-hit-target` on an `::after`. the holder is
 	   `position: relative`, as every `.ds-btn` is (`:where(.ds-btn)` in
 	   ../registry/styles/button-css.css) and `.adm-wellwrap` is.
 

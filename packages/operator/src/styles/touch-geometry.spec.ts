@@ -399,8 +399,9 @@ function beyond(member: string): Target {
 }
 
 describe('a control drawn under the floor takes a target at it', () => {
-	// a control joins the list rather than growing a target of its own.
-	it('is drawn by one rule, which every such control shares', () => {
+	// a control joins the list rather than growing a target of its own. words drawn as text are held
+	// to the registry's hit target below.
+	it('is drawn by one rule, which every control at the floor shares', () => {
 		expect(floorRules).toHaveLength(1);
 		expect(members.length).toBeGreaterThan(0);
 	});
@@ -464,6 +465,22 @@ describe('a control drawn under the floor takes a target at it', () => {
 
 		expect(closed).toBeDefined();
 		expect(closed).not.toBe(ruleOf(css, '.adm-wellwrap').get('cursor'));
+	});
+});
+
+// words drawn as text take the registry's hit target (24px, 44px on a coarse pointer) rather than the
+// floor, by the inset its own sheets spell (../registry/styles/tabs-css.css).
+describe("words that take a press are aimed at at the registry's hit target", () => {
+	it.each(['.adm-dash__tipped', '.adm-campaign__view'])('%s', (words) => {
+		const area = ruleOf(css, `${words}::after`);
+
+		expect(ruleOf(css, words).get('position')).toBe('relative');
+		expect(area.get('content')).toBe("''");
+		expect(area.get('position')).toBe('absolute');
+		for (const drawn of [16, 60]) {
+			const inset = evaluate(area.get('inset'), drawn, { '--ds-hit-target': 44 });
+			expect(drawn - 2 * inset, `drawn ${drawn}px`).toBe(Math.max(drawn, 44));
+		}
 	});
 });
 
