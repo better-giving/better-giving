@@ -309,7 +309,7 @@ export type CheckoutContext = {
 	readonly estimate: FeeEstimate | null;
 	/**
 	 * the contribution row's draft, or `null` where the card asks none: the config carries no
-	 * `contribution`, or an answer left out the one it was sent (`acceptQuote`, `acceptPledge`), after
+	 * `contribution`, or an answer left out the one it was sent (`acceptQuote`), after
 	 * which the row is gone for the card's life.
 	 */
 	readonly contribution: ContributionDraft | null;
@@ -533,18 +533,23 @@ export function contributionRates(
 
 /**
  * the rates the row offers for a stock gift of `giftShares`, each with the whole shares it comes to
- * (`wholeSharesAt` in ./value.ts), in the config's order. less any that rounds to no share, comes to
- * the same shares as an earlier one, or takes the gift past `MAX_SHARES`.
+ * (`wholeSharesAt` in ./value.ts), in the config's order. less any that rounds to no share or takes
+ * the gift past `MAX_SHARES`. of two that come to the same shares, the one those shares are nearest
+ * to is offered: one share of a gift of ten is 10% of it, not 5%.
  */
 export function contributionShareRates(
 	config: FormConfig,
 	giftShares: string
 ): readonly { readonly rate: number; readonly shares: string }[] {
+	const off = (rate: number, shares: string) =>
+		Math.abs(rate * Number(giftShares) - Number(shares));
 	const offered: { rate: number; shares: string }[] = [];
 	for (const rate of config.contribution?.options ?? []) {
 		const shares = String(wholeSharesAt(rate, giftShares));
 		if (shareRefusalOf(shares, giftShares) !== null) continue;
-		if (!offered.some((earlier) => earlier.shares === shares)) offered.push({ rate, shares });
+		const same = offered.find((earlier) => earlier.shares === shares);
+		if (same === undefined) offered.push({ rate, shares });
+		else if (off(rate, shares) < off(same.rate, shares)) same.rate = rate;
 	}
 	return offered;
 }
@@ -585,7 +590,7 @@ export function contributionIsAsked(context: CheckoutContext): boolean {
 		context.fv?.frequency === 'one_time' &&
 		method !== undefined &&
 		!RAILS_WITHOUT_CONTRIBUTION.includes(method) &&
-		(method !== 'stock' || (stockGiven(context) !== null && !pressesOnDetails(context)))
+		(method !== 'stock' || stockGiven(context) !== null)
 	);
 }
 
@@ -2364,19 +2369,6 @@ export const checkoutMachine = setup({
 		}),
 
 		/**
-		 * records a pledge as saved. one leaving out the contribution in shares it was sent
-		 * (`Pledge.contributionShares` in ./v1.ts) carries the gift alone, so the row is gone from here
-		 * on as in `acceptQuote`, and a lost pledge saved again (`telling` below) asks for the gift alone.
-		 */
-		acceptPledge: assign(({ context }, { quote }: { quote: Quote }) => {
-			const dropped =
-				contributionShares(context) !== null &&
-				quote.pledge?.method === 'stock' &&
-				quote.pledge.contributionShares === undefined;
-			return { quote, contribution: dropped ? null : context.contribution };
-		}),
-
-		/**
 		 * writes down when the verification window closes.
 		 *
 		 * falls back to `now + MICRODEPOSIT_WINDOW_MS` when the outcome carries no usable deadline,
@@ -3298,7 +3290,7 @@ export const checkoutMachine = setup({
 					{
 						guard: { type: 'quoteIsPledge', params: ({ event }) => ({ quote: event.output }) },
 						target: 'pledged',
-						actions: { type: 'acceptPledge', params: ({ event }) => ({ quote: event.output }) }
+						actions: assign({ quote: ({ event }) => event.output })
 					},
 					{
 						guard: 'savesPledge',
@@ -3834,13 +3826,11 @@ export const checkoutMachine = setup({
 											params: ({ event }) => ({ quote: event.output })
 										},
 										target: '#checkout.pledged.pending',
-										actions: [
-											{
-												type: 'acceptPledge',
-												params: ({ event }) => ({ quote: event.output })
-											},
-											assign({ toldRefused: false, pledgeResave: 'done' })
-										]
+										actions: assign({
+											quote: ({ event }) => event.output,
+											toldRefused: false,
+											pledgeResave: 'done'
+										})
 									},
 									{ target: '#checkout.pledged.pending', actions: 'refuseTold' }
 								],

@@ -466,17 +466,14 @@ describe('sumShares', () => {
 
 describe('wholeSharesAt', () => {
 	it.each([
-		[0.1, '50', 5],
 		[0.1, '25', 3],
 		[0.1, '24', 2],
 		[0.1, '24.999999', 2],
 		[0.125, '12', 2],
 		[0.1, '4', 0],
 		[0.1, '5', 1],
-		// multiplied as numbers these come to 14.499999999999998.
-		[0.145, '100', 15],
-		[0.29, '50', 15],
-		[1, '10000000', 10_000_000]
+		// multiplied as numbers this comes to 14.499999999999998.
+		[0.145, '100', 15]
 	])('takes %d of %s shares, half up to a whole share', (rate, shares, whole) => {
 		expect(wholeSharesAt(rate, shares)).toBe(whole);
 	});

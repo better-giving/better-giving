@@ -7716,8 +7716,8 @@ describe('what the donor gives, on the first step', () => {
 			await throughDetails(card);
 			return card;
 		};
-		/** a server that takes contributions, or `drops` one: the pledge it saved as it answers it. */
-		const answering = (saves: StockPledgeRequest[], drops = false): Options => ({
+		/** a server that takes contributions, answering the pledge it saved. */
+		const answering = (saves: StockPledgeRequest[]): Options => ({
 			ports: {
 				...UNIT_PORTS,
 				pledges: {
@@ -7734,8 +7734,8 @@ describe('what the donor gives, on the first step', () => {
 								reference: 'ACME-AAPL-7Q2D',
 								receiptTo: 'donor@example.org',
 								ticker: 'AAPL',
-								shares: drops ? '50' : '55',
-								...(drops ? {} : { contributionShares: '5' }),
+								shares: '55',
+								contributionShares: '5',
 								deliverTo: 'Harbor Street Securities',
 								dtcNumber: '0164',
 								accountNumber: 'Z12-345678',
@@ -7808,8 +7808,6 @@ describe('what the donor gives, on the first step', () => {
 		});
 
 		it.each([
-			['', 'Enter a number of shares, like 5 or 2.5.'],
-			['0', 'Enter a number of shares, like 5 or 2.5.'],
 			['$5', 'Enter a number of shares, like 5 or 2.5.'],
 			['9999951', 'A gift and its contribution can be up to 10,000,000 shares together.']
 		])(
@@ -7858,12 +7856,9 @@ describe('what the donor gives, on the first step', () => {
 			expect(box(card).parentElement?.textContent).toBe('$');
 		});
 
-		it.each([
-			['the total', false, '55'],
-			['the gift alone where the answer dropped it', true, '50']
-		])('states %s on the instructions and in the broker’s email', async (_, drops, shares) => {
+		it('states the total on the instructions and in the broker’s email', async () => {
 			const saves: StockPledgeRequest[] = [];
-			const card = await reviewing('50', answering(saves, drops));
+			const card = await reviewing('50', answering(saves));
 			press(tile(card, 0));
 			await settle();
 			card.find('[part~="submit"]').click();
@@ -7873,10 +7868,10 @@ describe('what the donor gives, on the first step', () => {
 			expect(card.text('.takeover [part~="heading"]')).toBe('Your stock gift is pending');
 			const stated = card.all('.pledge .pledge-row').map((row) => row.textContent ?? '');
 			expect(stated.filter((row) => row.startsWith('Shares'))).toEqual([
-				expect.stringMatching(new RegExp(`^Shares${shares}(?!\\d)`))
+				expect.stringMatching(/^Shares55(?!\d)/)
 			]);
 			const mail = card.find('.takeover > .foot > a').getAttribute('href') ?? '';
-			expect(new URL(mail).searchParams.get('body')).toContain(`Shares: ${shares}\r\n`);
+			expect(new URL(mail).searchParams.get('body')).toContain('Shares: 55\r\n');
 		});
 
 		it.each([

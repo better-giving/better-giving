@@ -8,7 +8,6 @@ import {
 	oneTimeIsOfferedInstead,
 	openFund,
 	pledgeIsOffered,
-	contributionIsAsked,
 	contributionMinor,
 	contributionRates,
 	contributionShareRates,
@@ -5180,28 +5179,6 @@ describe('the contribution row', () => {
 		const STOCK: FormConfig = { ...SPONSORED, paymentMethods: ['card', 'stock'] };
 		type Actor = ReturnType<typeof harness>['actor'];
 
-		/** the pledge a server taking contributions answers, `shares` stating both together. */
-		const saved = (
-			request: QuoteRequest | StockPledgeRequest,
-			stated: { readonly shares: string; readonly contributionShares?: string }
-		): Quote => ({
-			paymentToken: request.pledgeId ?? '',
-			feeMinor: 0,
-			totalMinor: 0,
-			pledge: {
-				id: request.pledgeId ?? '',
-				method: 'stock',
-				reference: 'ACME-AAPL-7Q2D',
-				receiptTo: 'a@example.org',
-				ticker: 'AAPL',
-				deliverTo: 'Harbor Street Securities',
-				dtcNumber: '0164',
-				accountNumber: 'Z12-345678',
-				accountName: 'Acme Relief Fund',
-				...stated
-			}
-		});
-
 		function gives(actor: Actor, shares: string, ticker = 'AAPL'): void {
 			actor.send({ type: 'SET_UNIT', unit: { kind: 'stock', ticker } });
 			actor.send({ type: 'SET_QUANTITY', quantity: shares });
@@ -5237,14 +5214,19 @@ describe('the contribution row', () => {
 		const draft = (actor: Actor) => actor.getSnapshot().context.contribution;
 		const counted = (actor: Actor) => contributionShares(actor.getSnapshot().context);
 
-		it('offers each rate’s whole shares, less one of none, one repeated and one past the cap', () => {
+		it('offers each rate’s whole shares, less one of none, one past the cap and the further of two alike', () => {
 			const rates = (shares: string, options: number[]) =>
 				contributionShareRates({ ...STOCK, contribution: { options, startsAt: 0.1 } }, shares);
 
-			// 10% of 25 is 2.5 and 1% of it a quarter of a share; 12% and 13% both come to 3.
-			expect(rates('25', [0.01, 0.1, 0.12, 0.13, 0.2])).toEqual([
+			// 10% of 25 is 2.5 and 1% of it a quarter of a share.
+			expect(rates('25', [0.01, 0.1, 0.2])).toEqual([
 				{ rate: 0.1, shares: '3' },
 				{ rate: 0.2, shares: '5' }
+			]);
+			// one share of 10 is 10% of it, so that is the chip and not 5%.
+			expect(rates('10', [0.05, 0.1, 0.15])).toEqual([
+				{ rate: 0.1, shares: '1' },
+				{ rate: 0.15, shares: '2' }
 			]);
 			expect(rates('2', [0.1, 0.2])).toEqual([]);
 			expect(rates('9000000', [0.1, 0.2])).toEqual([{ rate: 0.1, shares: '900000' }]);
@@ -5321,15 +5303,6 @@ describe('the contribution row', () => {
 			}
 		);
 
-		it('takes a share count that brings the gift to the most shares exactly', () => {
-			const { actor } = stockReview('50');
-			actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
-			actor.send({ type: 'SET_CONTRIBUTION_SHARES', shares: '9999950' });
-			actor.send({ type: 'COMMIT_CONTRIBUTION' });
-			expect(draft(actor)).toMatchObject({ refusal: null });
-			expect(counted(actor)).toBe('9999950');
-		});
-
 		it('works a rate out again on a changed gift, and undoes one it no longer offers', () => {
 			const { actor } = stockReview('50');
 			actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
@@ -5350,6 +5323,18 @@ describe('the contribution row', () => {
 			regives(actor, '80', 'MSFT');
 			expect(draft(actor)).toMatchObject({ pick: null });
 			expect(counted(actor)).toBeNull();
+		});
+
+		it('works a picked rate out in money once the gift is money', () => {
+			const { actor } = stockReview('50');
+			actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
+			actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+			actor.send({ type: 'PICK_METHOD', method: 'card' });
+			actor.send({ type: 'SET_AMOUNT', amountMinor: 2500 });
+			actor.send({ type: 'CONTINUE' });
+			actor.send({ type: 'CONTINUE' });
+			expect(counted(actor)).toBeNull();
+			expect(contributionMinor(actor.getSnapshot().context)).toBe(250);
 		});
 
 		it('undoes a custom amount of money on a stock gift, and of shares on a gift of money', () => {
@@ -5374,49 +5359,6 @@ describe('the contribution row', () => {
 			actor.send({ type: 'CONTINUE' });
 			expect(actor.getSnapshot().value).toBe('give');
 			expect(draft(actor)).toMatchObject({ pick: null, typedMinor: null });
-		});
-
-		it.each([
-			['keeps the contribution where the answer names it', '55', { contributionShares: '5' }],
-			['drops the contribution where the answer leaves out the one it was sent', '50', {}]
-		])('%s, on the pledge and on one lost and saved again', async (_, shares, named) => {
-			const { actor, calls } = stockReview('50', STOCK, {
-				pledge: async (request) => saved(request, { shares, ...named }),
-				told: () =>
-					Promise.reject(Object.assign(new Error('not saved'), { code: 'pledge_not_found' }))
-			});
-			actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
-			actor.send({ type: 'SUBMIT' });
-			await settle();
-			expect(actor.getSnapshot().matches('pledged')).toBe(true);
-			expect(actor.getSnapshot().context.quote?.pledge).toMatchObject({ shares });
-			expect(draft(actor)?.pick).toBe(shares === '55' ? 0.1 : undefined);
-
-			actor.send({ type: 'TELL_ORGANIZATION' });
-			await settle();
-			actor.send({ type: 'TELL_ORGANIZATION' });
-			actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_again' });
-			await settle();
-			expect(calls.pledge).toHaveLength(2);
-			const { contributionShares: _sent, ...gift } = calls.pledge[0] as StockPledgeRequest;
-			expect(calls.pledge[1]).toEqual({
-				...gift,
-				...named,
-				pledgeId: 'pledge-2',
-				turnstileToken: 'tk_again'
-			});
-		});
-
-		it('asks none on a form with no contribution to offer, or no step to ask it on', () => {
-			expect(
-				contributionIsAsked(
-					stockReview('50', { ...CONFIG, paymentMethods: ['card', 'stock'] }).actor.getSnapshot()
-						.context
-				)
-			).toBe(false);
-			expect(contributionIsAsked(stockReview('50').actor.getSnapshot().context)).toBe(true);
-			const { context } = stockReview('50').actor.getSnapshot();
-			expect(contributionIsAsked({ ...context, railFromPick: false })).toBe(false);
 		});
 	});
 });

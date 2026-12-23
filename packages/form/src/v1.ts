@@ -671,8 +671,7 @@ export type Quote = {
  * pledged. `shares` is every share the donor is to transfer, the gift's and any contribution's
  * together, as decimal text of at most six places and never a number. `contributionShares` is the
  * part of them that is the contribution to `FormConfig.sponsor`, in the same text, so the gift is
- * `shares` less it. absent where the pledge carries none, and where the server dropped the
- * `StockPledgeRequest.contributionShares` it was sent: `shares` is then the gift alone.
+ * `shares` less it. absent where the pledge carries none.
  * `mailingAddress` is as the organisation saved it, one line per line, separated by `\n`.
  * `ein` is `FormConfig.ein`.
  */

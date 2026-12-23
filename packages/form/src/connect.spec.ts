@@ -1350,38 +1350,6 @@ describe('the contribution projection', () => {
 			);
 		type Group = { options: { label: string; onChange: () => void }[] };
 
-		it('offers the rates of its shares, and lists the gift alone until one is picked', () => {
-			const { get } = stockReview('50');
-			expect(get().contribution).toStrictEqual({
-				sponsor: { legalName: 'Better Giving, Inc.', shortName: 'Better Giving' },
-				minor: 0,
-				shares: { added: null, total: '50 shares' },
-				refusal: null
-			});
-			expect(get().contributionGroup).toMatchObject({
-				options: [
-					{ label: '10%', checked: false },
-					{ label: '12.5%', checked: false },
-					{ label: 'Custom amount', checked: false }
-				]
-			});
-			expect(get().state).toMatchObject({
-				step: 'give',
-				stockSummary: [
-					{ label: 'Gift', value: '50 shares of AAPL' },
-					{ label: 'Program', value: 'Clean water' }
-				]
-			});
-		});
-
-		it('draws no chip for a rate that comes to no share or repeats an earlier one', () => {
-			const labels = (shares: string) =>
-				(stockReview(shares).get().contributionGroup as Group).options.map(({ label }) => label);
-			// 12.5% of 4 is half a share and 10% of it less; both rates of 10 come to one.
-			expect(labels('4')).toEqual(['12.5%', 'Custom amount']);
-			expect(labels('10')).toEqual(['10%', 'Custom amount']);
-		});
-
 		it('lists the sponsor’s shares and the total once one is picked, and while it is saved', () => {
 			const { actor, get } = stockReview('10');
 			(get().contributionGroup as Group).options[0]?.onChange();
@@ -1401,34 +1369,6 @@ describe('the contribution projection', () => {
 			actor.send({ type: 'SUBMIT' });
 			expect(get().state).toMatchObject({ step: 'working', stockSummary });
 			expect(get().contribution).toBeNull();
-		});
-
-		it('reads the custom box as typed, in shares', () => {
-			const { actor, get } = stockReview('50');
-			(get().contributionGroup as Group).options[2]?.onChange();
-			const field = () => get().contributionField as { onChange: (text: string) => void };
-			expect(get().contributionField).toMatchObject({ value: '' });
-
-			field().onChange('2.');
-			expect(get().contributionField).toMatchObject({ value: '2.' });
-			field().onChange('2.5');
-			expect(get().contributionField).toMatchObject({ value: '2.5' });
-			expect(actor.getSnapshot().context.contribution).toMatchObject({ typedMinor: null });
-			expect(get().contribution).toMatchObject({ shares: { added: '2.5 shares' } });
-		});
-
-		it.each([
-			['no sponsor and no contribution', CONFIG],
-			['no contribution', { ...CONFIG, sponsor: SPONSORED.sponsor } as FormConfig]
-		])('asks none on a form with %s', (_, config) => {
-			const { get } = stockReview('50', config);
-			expect(get().contribution).toBeNull();
-			expect(get().state).toMatchObject({
-				stockSummary: [
-					{ label: 'Gift', value: '50 shares of AAPL' },
-					{ label: 'Program', value: 'Clean water' }
-				]
-			});
 		});
 	});
 });

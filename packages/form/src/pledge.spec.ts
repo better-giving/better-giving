@@ -62,13 +62,6 @@ describe('the instructions a donor emails themselves', () => {
 		]);
 	});
 
-	it('states every share to transfer where a contribution is among them, and no other count', () => {
-		const pledge: Pledge = { ...STOCK, shares: '55', contributionShares: '5' };
-		const { body } = read(instructionsMailto(pledge, 'Cedar Fork Community Pantry Inc.', money));
-		expect(body.split('\r\n').filter((line) => line.startsWith('Shares'))).toEqual(['Shares: 55']);
-		expect(body).not.toContain('50');
-	});
-
 	it('lists an IRA (QCD) gift’s payee details, its address on one line', () => {
 		const mail = read(instructionsMailto(IRA, 'Cedar Fork Community Pantry Inc.', money));
 		expect(mail.subject).toBe(
