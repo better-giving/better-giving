@@ -642,8 +642,6 @@ type Takeover = {
 	readonly deadline: string;
 	readonly failure: string;
 	readonly primary: { readonly label: string; readonly submit: boolean } | null;
-	/** the line under the primary control, stating what pressing it does. */
-	readonly primaryNote: string;
 	/** where and how much to send a `crypto` gift, on the one screen that states it. */
 	readonly deposit: DepositScreen | null;
 	/**
@@ -691,7 +689,6 @@ const BLANK: Takeover = {
 	deadline: '',
 	failure: '',
 	primary: null,
-	primaryNote: '',
 	deposit: null,
 	secondary: null,
 	secondaryNote: '',
@@ -990,9 +987,6 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				// does.
 				mandate: state.quote.mandate?.text ?? '',
 				primary: { label: `Authorize ${money(state.quote.totalMinor)}`, submit: true },
-				// stated beside the provider's text rather than inside it, so nothing here reads as
-				// part of the authorization.
-				primaryNote: `Pressing this authorizes ${org} to take ${money(state.quote.totalMinor)} from the account you entered.`,
 				marks: true
 			};
 
@@ -3408,7 +3402,6 @@ export function createCard(
 		{ part: part('action'), class: REGISTRY_CLASS.action, type: 'button', hidden: true },
 		[primaryLabel, spinner(doc)]
 	);
-	const primaryNote = make(doc, 'p', { class: 'aside', hidden: true });
 	const secondaryButton = make(doc, 'button', {
 		part: part('action-quiet'),
 		type: 'button',
@@ -3471,7 +3464,6 @@ export function createCard(
 		pledgeBlock.root,
 		primaryButton,
 		toldChallenge,
-		primaryNote,
 		employerAsk.root,
 		foot
 	]);
@@ -4510,8 +4502,6 @@ export function createCard(
 		setText(failureMessage, screen.failure);
 		setHidden(failureMessage, screen.failure === '');
 		depositBlock.update(screen.deposit);
-		setText(primaryNote, screen.primaryNote);
-		setHidden(primaryNote, screen.primaryNote === '');
 
 		// the receipt is moved rather than copied. one node from the review step through a correction
 		// and on into whatever the donor leaves on is what makes the receipt being authorized

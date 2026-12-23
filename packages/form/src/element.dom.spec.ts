@@ -640,7 +640,7 @@ function primary(card: Mounted): HTMLElement {
 	return card.find('.takeover > [part~="action"]');
 }
 
-/** the takeover's secondary control, which stands in the foot with whatever line follows it. */
+/** the takeover's secondary control, which stands in the foot. */
 function secondary(card: Mounted): HTMLElement {
 	return card.find('.takeover > .foot > [part~="action-quiet"]');
 }
@@ -4878,7 +4878,11 @@ describe('the mandate', () => {
 		const card = await atSubmitted({ ports: { quote: async () => MANDATE } });
 
 		expect(card.text('.takeover > [part~="submit"]')).toContain('Authorize $26.06');
-		expect(shows(card, '.takeover > [part~="submit"] ~ .aside')).toContain('Acme Relief Fund');
+		// the provider's wording above it says what the press permits, so nothing under it does again.
+		const under = [...card.shadow.querySelectorAll('.takeover > [part~="submit"] ~ *')]
+			.flatMap((node) => [node, ...node.querySelectorAll('*')])
+			.filter((node) => node.childElementCount === 0 && node.closest('[hidden]') === null);
+		expect(under.map((node) => node.textContent).join('')).toBe('');
 	});
 
 	it('never gates the control on having scrolled the wording', async () => {
