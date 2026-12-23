@@ -2276,8 +2276,8 @@ body {
 	max-inline-size: var(--page-measure);
 }
 
-/* "How your gift works" ($lib/donate/sections/gift-faq.tsx) in a section of its own, where it has no
-   questions of the page's to follow: a section's step under what stands before it. */
+/* "How your gift works" ($lib/donate/sections/gift-faq.tsx) in a section of its own, on the layouts
+   and pages that never draw the page's questions: a section's step under what stands before it. */
 .page-gift-area {
 	margin-block-start: var(--page-gap-section);
 }

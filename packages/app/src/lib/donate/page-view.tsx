@@ -67,11 +67,11 @@ import { isWordmark, MAIN_ID, SiteNav } from './site-nav';
 //   it says nothing of its own, and a logo the site nav would let stand in for the name is drawn
 //   whole at its own shape rather than in the square.
 //
-// where the page's form has a fiscal sponsor (`giftFaq`), "How your gift works" (./sections/gift-faq.tsx)
-// is drawn in every layout: in the letter and the feature as a section straight after the
-// questions, whether the page has questions of its own or not, and in the card, the Donation page
-// and under the profile head, which have none, in a section of its own under the layout, ahead of a
-// closing About us band. a form with no sponsor draws none.
+// where the page's form has a fiscal sponsor (`giftFaq`), "How your gift works"
+// (./sections/gift-faq.tsx) is drawn in every layout: in the letter and the feature as a section
+// straight after the questions, whether the page has questions of its own or not, and in the card,
+// the Donation page and under the profile head, which have none, in a section of its own under the
+// layout, ahead of a closing About us band. a form with no sponsor draws none.
 //
 // while Supporter fundraisers is on (`fundraiserEntry`), the entry card that starts one stands after
 // the whole layout, on a campaign, the Donation page and under the profile head alike.
@@ -160,8 +160,8 @@ export type PageViewProps = {
 const area = (name: string) => ({ 'data-area': name });
 
 /**
- * "How your gift works" in a section of its own, a section's step under the layout before it, for
- * a layout with no questions of its own for it to follow.
+ * "How your gift works" in a section of its own, a section's step under the layout before it: in
+ * the card, the Donation page and under the profile head, which never draw questions of the page's.
  */
 function GiftFaqArea({ faq }: { readonly faq: GiftFaq | null | undefined }) {
 	return faq === null || faq === undefined ? null : (

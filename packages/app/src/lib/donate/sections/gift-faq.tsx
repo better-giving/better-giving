@@ -8,9 +8,10 @@ import { Faq } from './faq';
 // are (./faq.tsx), each answer one paragraph, its link drawn as a rich-text link is: in a tab of its
 // own (../../rich-text/render.tsx).
 //
-// where a layout has questions of its own the group follows them as a section of the layout
-// (../page-view.tsx); where it has none, and on the plain, program and fundraiser pages, it stands
-// in a section of its own under what comes before it.
+// in the letter and the feature the group is a section of the layout, after the page's own
+// questions where it has any (../page-view.tsx). in the card, the Donation page and under the
+// profile head, and on the plain, program and fundraiser pages, it stands in a section of its own
+// under what comes before it.
 
 export function HowYourGiftWorks({
 	faq,

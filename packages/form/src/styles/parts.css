@@ -2216,9 +2216,10 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the sponsor's terms and privacy links that close the deductibility statement (../terms.ts): the
- * statement's own ink, underlined as every link on the card is, so the agreement reads as the
- * sentence it ends rather than as an accent, and an opened link leaves no visited colour behind.
+ * the sponsor's terms and privacy links that close the note the deductibility statement opens
+ * (../terms.ts): the statement's own ink, underlined as every link on the card is, so the agreement
+ * reads as the sentence it ends rather than as an accent, and an opened link leaves no visited
+ * colour behind.
  */
 .ds-block-note a {
 	color: inherit;

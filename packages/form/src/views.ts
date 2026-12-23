@@ -663,10 +663,11 @@ type Takeover = {
 	readonly employer: EmployerAskScreen | null;
 	/**
 	 * whether this screen states the served deductibility statement and, on a sponsored form, the
-	 * sponsor's terms: the screens a gift in kind is committed from (the address a coin is sent to, a
-	 * pledge's transfer instructions). the review step that states them for the other rails
-	 * (`giveStep`, in this file) is not where a coin or pledge gift is committed, and a stock gift
-	 * pressed from the details step never reaches it.
+	 * sentence naming the sponsor as the donee and the agreement to its terms: the screens a gift
+	 * in kind is committed from (the address a coin is sent to, a pledge's transfer instructions).
+	 * the review step that states them for the other rails (`giveStep`, in this file) is not where
+	 * a coin or pledge gift is committed, and a stock gift pressed from the details step never
+	 * reaches it.
 	 */
 	readonly statement: boolean;
 	/** the program page's sentence sending the donor to the donate page (`PROGRAM_STOPPED` below). */
@@ -3382,10 +3383,11 @@ export function createCard(
 	// by rule (`.aside:has(+ [part~='submit'])` in ./styles/layout.css).
 	//
 	// a sponsored form's sentence naming the sponsor as the donee, and the agreement to its terms
-	// after it (./terms.ts), close the same paragraph, in its words and at its size, so the donor reads the donee and its terms where they read the
-	// deduction, before the press. `withTerms` above draws it, here and on the takeover's
-	// `statementNote`. the review step's press is where the donor agrees: the screens after it that
-	// confirm a changed total or a bank mandate commit the same gift and repeat neither.
+	// after it (./terms.ts), close the same paragraph, in its words and at its size, so the donor
+	// reads the donee and its terms where they read the deduction, before the press. `withTerms`
+	// above draws it, here and on the takeover's `statementNote`. the review step's press is where
+	// the donor agrees: the screens after it that confirm a changed total or a bank mandate commit
+	// the same gift and repeat neither.
 	const deductibility =
 		config.deductibilityStatement === ''
 			? []
