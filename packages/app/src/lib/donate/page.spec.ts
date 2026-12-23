@@ -415,6 +415,7 @@ describe('every colour lands on the radix step for its job', () => {
 				[`${WIDE} » .page[data-layout='card'] .page-layout | background`]: 'slate-1',
 				".page[data-layout='letter'] [data-area='cover'] | background": 'slate-1',
 				[`${FEATURE} .page-about-area | background`]: 'slate-1',
+				[`${WIDE} » ${FEATURE} .page-gift-agreement | background`]: 'slate-1',
 				".page[data-layout='donation'] .page-about-area | background": 'slate-1',
 				'.page-cover | background': 'slate-3',
 				'.page-cover-logo | background': 'slate-1',
@@ -451,6 +452,7 @@ describe('every colour lands on the radix step for its job', () => {
 				'.page bg-donate-form::part(card) | border-color': 'slate-6',
 				".page[data-layout='card'] .page-layout::before | border": 'slate-6',
 				[`${WIDE} » .page[data-layout='card'] .page-layout | border`]: 'slate-6',
+				[`${WIDE} » ${FEATURE} .page-gift-agreement | border`]: 'slate-6',
 				".page[data-layout='letter'] [data-area='cover'] | border": 'slate-6',
 				".page-tiers[data-shape='cards'] .page-tier | border": 'slate-6',
 				".page-tiers[data-shape='list'] .page-tier | border-block-start": 'slate-6',
@@ -528,6 +530,7 @@ describe('every colour lands on the radix step for its job', () => {
 				".page-tiers[data-shape='list'] .page-tier-amount | color": 'brand-11',
 				".page-tiers[data-shape='list'] .page-tier-buys | color": 'slate-11',
 				'.page-faq-mark | color': 'slate-11',
+				'.page-gift-agreement | color': 'slate-11',
 				'.page-faq[data-folded] .page-faq-answer | color': 'slate-11',
 				'.page-faq:not([data-folded]) .page-faq-answer | color': 'slate-11',
 				'.page-about-beneath | color': 'slate-11',
@@ -1160,6 +1163,7 @@ describe('no card inside a card', () => {
 			[
 				[".page[data-layout='card'] .page-layout::before", EDGE],
 				[`${WIDE} » .page[data-layout='card'] .page-layout`, EDGE],
+				[`${WIDE} » .page[data-layout='feature'] .page-gift-agreement`, EDGE],
 				[".page[data-layout='letter'] [data-area='cover']", EDGE],
 				[".page-tiers[data-shape='cards'] .page-tier", EDGE],
 				['.page-profile-logo', EDGE],
@@ -1353,6 +1357,12 @@ describe('the profile head’s box and logo', () => {
 		expect(
 			declared(page, WIDE, ".page[data-layout='letter'] .page-profile-rail")['margin-block-start']
 		).toBeUndefined();
+	});
+
+	it('orders both sets of questions with the letter’s story on a phone, after its goal and lede', () => {
+		const later = page.find(({ at, decls }) => decls.order === '2' && /'story'/.test(at.join(' ')));
+		expect(later?.at.join(' ')).toContain("[data-area='faq']");
+		expect(later?.at.join(' ')).toContain("[data-area='gift-faq']");
 	});
 
 	it('takes back the campaign card’s margin on the name and the box', () => {

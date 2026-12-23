@@ -1,4 +1,4 @@
-import { grantReceived, grantRequested } from '@better-giving/emails';
+import { type EmailTemplate, grantReceived, grantRequested } from '@better-giving/emails';
 import { renderEmail } from '@better-giving/emails/render';
 import { TRIBUTE_KIND_LABELS, type TributeKind } from '@better-giving/form/v1';
 import { IDENTITY_FOLD } from '@better-giving/operator/setup-folds';
@@ -37,17 +37,29 @@ export type GrantNoticeResult =
 			readonly detail: string;
 	  };
 
-export function renderGrantRequested(input: GrantNoticeInput): Promise<GrantNoticeResult> {
-	return render(input, grantRequested.template);
+/** what the request notice is about: the grant, and who the fund pays. */
+export type GrantRequestedInput = GrantNoticeInput & {
+	/**
+	 * the fiscal sponsor the fund pays, on a deployment whose gifts are made to one, and `null` where
+	 * the organisation takes the grant itself.
+	 */
+	readonly sponsor: grantRequested.GrantSponsor | null;
+};
+
+export function renderGrantRequested(input: GrantRequestedInput): Promise<GrantNoticeResult> {
+	return render(input, (data) => grantRequested.template({ ...data, sponsor: input.sponsor }));
 }
 
 export function renderGrantReceived(input: GrantNoticeInput): Promise<GrantNoticeResult> {
 	return render(input, grantReceived.template);
 }
 
+/** the fields both notices' templates take; the request's sponsor is added by its own caller. */
+type NoticeData = Omit<grantRequested.GrantRequestedData, 'sponsor'>;
+
 async function render(
 	input: GrantNoticeInput,
-	template: typeof grantRequested.template | typeof grantReceived.template
+	template: (data: NoticeData) => EmailTemplate
 ): Promise<GrantNoticeResult> {
 	const legalName = input.org?.legalName ?? null;
 	if (!present(legalName)) {

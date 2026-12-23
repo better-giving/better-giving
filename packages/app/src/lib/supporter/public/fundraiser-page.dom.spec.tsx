@@ -499,3 +499,58 @@ describe('a live fundraiser with its gift form', () => {
 		);
 	});
 });
+
+describe('How your gift works on a live fundraiser', () => {
+	// the questions a page answers where its form has a fiscal sponsor, read off the config the box's
+	// form takes the gift against (`giftFaq` in $lib/donate/gift-terms.ts).
+	const SPONSOR = {
+		legalName: 'Better Giving, Inc.',
+		ein: '87-3758939',
+		termsUrl: 'https://sponsor.example/terms-of-use/',
+		privacyUrl: 'https://sponsor.example/privacy-policy/'
+	};
+	const page = (fundraiser: LiveFundraiserView) => {
+		const { donationBox: _box, ...rest } = props(fundraiser);
+		return rest;
+	};
+
+	it.each([
+		['with messages from donors', PART_WAY],
+		['with none yet', JUST_STARTED]
+	] as const)('closes the story’s column with its four questions, %s', (_, fundraiser) => {
+		const root = mount(
+			<FundraiserPageWithCard
+				{...page(fundraiser)}
+				config={{ ...servedConfig(FORM_ID), sponsor: SPONSOR }}
+				reserve={RESERVE_HEIGHTS}
+			/>
+		);
+		expect(root.querySelectorAll('.page-gift-agreement')).toHaveLength(1);
+		const section = root.querySelector('[data-area="gift-faq"]');
+		expect(section?.parentElement?.lastElementChild).toBe(section);
+		expect(section?.parentElement?.classList.contains('fundraiser-more')).toBe(true);
+		expect(section?.querySelector('h2')?.textContent).toBe('How your gift works');
+		expect(
+			[...(section?.querySelectorAll('.page-faq-question') ?? [])].map((q) => q.textContent)
+		).toEqual([
+			'Who receives my donation?',
+			'Who decides where it goes?',
+			'What if I pick a program or add a note?',
+			'Is my donation tax-deductible?'
+		]);
+		expect(section?.querySelector('a')?.getAttribute('href')).toBe(SPONSOR.termsUrl);
+	});
+
+	it('draws none of it where the form has no sponsor', () => {
+		const root = mount(
+			<FundraiserPageWithCard
+				{...page(PART_WAY)}
+				config={servedConfig(FORM_ID)}
+				reserve={RESERVE_HEIGHTS}
+			/>
+		);
+		expect(root.querySelector('[data-area="gift-faq"]')).toBeNull();
+		expect(root.querySelector('.page-gift-agreement')).toBeNull();
+		expect(text(root)).not.toContain('How your gift works');
+	});
+});

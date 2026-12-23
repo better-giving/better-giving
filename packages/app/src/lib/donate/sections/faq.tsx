@@ -2,21 +2,25 @@ import type { Page } from '../../page/catalog';
 import { RichText } from '../../rich-text/render';
 import { Glyph } from './glyph';
 
-// questions a donor asks before giving. folded, one answer opens at a time, the first to begin
-// with; open, every answer is stated under its question.
+// questions a donor asks before giving, under `heading`: the page's own "Questions", and "How your
+// gift works" on a page whose form has a fiscal sponsor (./gift-faq.tsx). folded, one answer of the
+// group opens at a time, the first to begin with; open, every answer is stated under its question.
 
 export function Faq({
+	heading,
 	items,
 	domId,
 	folded
 }: {
+	readonly heading: string;
 	readonly items: NonNullable<Page['faq']>;
+	/** names the group's folds, so one answer of it opens at a time. unread where it is open. */
 	readonly domId: string;
 	readonly folded: boolean;
 }) {
 	return (
 		<div className="page-faq" data-folded={folded ? '' : undefined}>
-			<h2 className="page-heading">Questions</h2>
+			<h2 className="page-heading">{heading}</h2>
 			<div className="page-faq-items">
 				{items.map((item, index) =>
 					folded ? (
