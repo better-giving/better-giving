@@ -26,6 +26,8 @@ function complete(over: Partial<FormInputValues> = {}): FormInputValues {
 		suggested_amounts: ['25.00', '50.00', '100.00'],
 		min_minor: '5.00',
 		max_minor: '10000.00',
+		benefit_description: '',
+		benefit_value_minor: '',
 		allowed_origins: ['https://acme.org'],
 		program_mode: 'none',
 		program_id: '',
@@ -269,7 +271,9 @@ describe('parseFormInput', () => {
 			maxMinor: 1000000,
 			allowedOrigins: ['https://acme.org'],
 			programMode: 'none',
-			programId: null
+			programId: null,
+			benefitDescription: null,
+			benefitValueMinor: null
 		});
 	});
 
@@ -479,8 +483,8 @@ describe('parseFormInput', () => {
 	});
 
 	it('reports every offending field at once', () => {
-		// the reason `../org/org-input.ts` gives about its nine fields, and this form has seven:
-		// one problem per round trip is how a save takes seven submissions.
+		// the reason `../org/org-input.ts` gives about its own fields: one problem per round trip is
+		// how a save takes as many submissions as the form has inputs.
 		const errors = rejectedForm({ status: 'archived' });
 		expect(Object.keys(errors).sort()).toEqual([
 			'max_minor',
@@ -510,8 +514,23 @@ describe('formInputValuesFrom', () => {
 		currency: 'USD',
 		allowedOrigins: ['https://acme.org', 'https://give.acme.org'],
 		programMode: 'none',
-		programId: null
+		programId: null,
+		benefitDescription: null,
+		benefitValueMinor: null
 	};
+
+	it('draws what a donor gets back into its two boxes, and blanks both where it is nothing', () => {
+		const giving = { ...record, benefitDescription: 'two gala tickets', benefitValueMinor: 500 };
+
+		expect(formInputValuesFrom(giving)).toMatchObject({
+			benefit_description: 'two gala tickets',
+			benefit_value_minor: '5'
+		});
+		expect(formInputValuesFrom(record)).toMatchObject({
+			benefit_description: '',
+			benefit_value_minor: ''
+		});
+	});
 
 	it('renders every value back into the box it was typed in', () => {
 		expect(formInputValuesFrom(record)).toEqual({
@@ -520,6 +539,8 @@ describe('formInputValuesFrom', () => {
 			suggested_amounts: ['25', '50', '100'],
 			min_minor: '5',
 			max_minor: '10,000',
+			benefit_description: '',
+			benefit_value_minor: '',
 			allowed_origins: ['https://acme.org', 'https://give.acme.org'],
 			program_mode: 'none',
 			program_id: ''
@@ -540,7 +561,9 @@ describe('formInputValuesFrom', () => {
 			maxMinor: record.maxMinor,
 			allowedOrigins: record.allowedOrigins,
 			programMode: record.programMode,
-			programId: record.programId
+			programId: record.programId,
+			benefitDescription: record.benefitDescription,
+			benefitValueMinor: record.benefitValueMinor
 		});
 	});
 
@@ -624,7 +647,9 @@ describe('the program group', () => {
 		currency: 'USD',
 		allowedOrigins: ['https://acme.org'],
 		programMode: 'none',
-		programId: null
+		programId: null,
+		benefitDescription: null,
+		benefitValueMinor: null
 	};
 
 	it('stores the mode a form asks nothing with, and no cause under it', () => {
@@ -693,6 +718,32 @@ describe('the program group', () => {
 		// `null` is the column and `''` is the box: the select's first line is a word rather than a
 		// value, and a record rendered as `null` would put the string `null` in it.
 		expect(formInputValuesFrom(RECORD)).toMatchObject({ program_mode: 'none', program_id: '' });
+	});
+});
+
+describe('what a donor gets back', () => {
+	const TICKETS = { benefit_description: 'two gala tickets', benefit_value_minor: '5' };
+
+	it('is stored as its two columns', () => {
+		expect(parsedForm(complete(TICKETS))).toMatchObject({
+			benefitDescription: 'two gala tickets',
+			benefitValueMinor: 500
+		});
+	});
+
+	it('refuses a smallest gift worth less than it, under the smallest gift', () => {
+		expect(rejectedForm(complete({ ...TICKETS, benefit_value_minor: '5.01' }))).toEqual({
+			min_minor: 'must be at least fair market value of $5.01'
+		});
+	});
+
+	it('refuses one box without the other, under the blank one', () => {
+		expect(rejectedForm(complete({ benefit_description: 'two gala tickets' }))).toEqual({
+			benefit_value_minor: REQUIRED
+		});
+		expect(rejectedForm(complete({ benefit_value_minor: '5' }))).toEqual({
+			benefit_description: REQUIRED
+		});
 	});
 });
 

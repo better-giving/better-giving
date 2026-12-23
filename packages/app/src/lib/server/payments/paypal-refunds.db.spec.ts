@@ -87,11 +87,16 @@ beforeEach(async () => {
 			fund
 		)
 	);
+	await run(stmt('delete from auth_user'));
+	await run(
+		stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+		 values ('01900000-0000-7000-8000-00000000a001', 'Hope Ops', 'ops@hope.example', 1, 0, 0)`)
+	);
 	await run(
 		stmt(`insert into org_profile (id, legal_name, tax_id, deductibility_statement, address_line1,
-		                          city, country, notification_email, created_at, updated_at)
+		                          city, country, created_at, updated_at)
 		 values ('default', 'Hope Foundation', '12-3456789', 'No goods or services were provided.',
-		         '1 Main St', 'Springfield', 'US', 'ops@hope.example', 0, 0)`)
+		         '1 Main St', 'Springfield', 'US', 0, 0)`)
 	);
 	sent = [];
 });
@@ -188,6 +193,7 @@ async function quotedGift(rail: 'paypal' | 'venmo' = 'paypal'): Promise<string> 
 		occurredAt: new Date(SETTLED),
 		consentedToContact: false,
 		note: undefined,
+		benefit: null,
 		tribute: null,
 		programId: null
 	});
@@ -291,13 +297,13 @@ function refundDelivery(
 	);
 }
 
-/** the gift as the dashboard reads it, and what the donor is counted as having given. */
+/** the gift as the dashboard reads it, and the donor's given: a donor off the list has given 0. */
 async function asAdminReads(donationId: string) {
 	const { donations } = await listDonations(db);
-	const { contacts } = await listContacts(db, { sort: 'given', dir: 'desc', view: 'all' });
+	const { contacts } = await listContacts(db, { sort: 'given', dir: 'desc' });
 	return {
 		status: donations.find((d) => d.id === donationId)?.status,
-		given: contacts[0]?.given
+		given: contacts[0]?.given ?? 0
 	};
 }
 

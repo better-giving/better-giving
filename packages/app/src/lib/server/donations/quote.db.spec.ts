@@ -19,6 +19,7 @@ import { processorsOf, soleProcessor } from '../payments/processors.testing';
 import type { EmailMessage, EmailProvider } from '../email/provider';
 import { CHARIOT_FEE_RULES, NOWPAYMENTS_FEE_RULE } from '../payments/fees';
 import { mintQuote, refusalCode, type QuoteDeps, type QuoteResult } from './quote';
+import { postableId } from '../db/accounts';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 
 // the whole quote path, against a real database and against every arm of the two ports it reaches
@@ -95,6 +96,7 @@ beforeEach(async () => {
 	await run(stmt('delete from page'));
 	await run(stmt('delete from form'));
 	await run(stmt('delete from org_profile'));
+	await run(stmt('delete from auth_user'));
 	await seedForm();
 	await run(
 		stmt(`insert into org_profile (id, legal_name, tax_id, deductibility_statement, created_at, updated_at)
@@ -2237,8 +2239,18 @@ describe('mintQuote() — a gift from a donor-advised fund', () => {
 		expect(result.ok || result.fix).toContain(LOGGED);
 	});
 
+	/** seeds a joined member so operational alerts have an address to send to. */
+	async function seedOperatorMember(email = 'ops@hope.example') {
+		await run(
+			stmt(
+				`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+				 values ('usr_ops_quote', 'Ops', '${email}', 1, 1700000000000, 1700000000000)`
+			)
+		);
+	}
+
 	it('tells the donor of a Chariot that did not answer in the app’s own words, and staff Chariot’s', async () => {
-		await run(stmt(`update org_profile set notification_email = 'ops@hope.example'`));
+		await seedOperatorMember();
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const mail = mailer();
 		const said = 'No answer came back from Chariot. The transport said: socket hang up';
@@ -2256,7 +2268,7 @@ describe('mintQuote() — a gift from a donor-advised fund', () => {
 	 * trying again leaves a pledge the settlement path will read as a grant it does not know.
 	 */
 	it('tells an operator the session and amount when whether the grant was created is unknown', async () => {
-		await run(stmt(`update org_profile set notification_email = 'ops@hope.example'`));
+		await seedOperatorMember();
 		const mail = mailer();
 		const port = chariotProvider([{ ok: false, reason: 'unreachable', detail: 'no answer' }]);
 
@@ -2273,7 +2285,7 @@ describe('mintQuote() — a gift from a donor-advised fund', () => {
 	 * screen shows, never on the session, which no screen here draws.
 	 */
 	it('tells an operator to match a gift here by the amount as the dashboard prints it, the day and the donor', async () => {
-		await run(stmt(`update org_profile set notification_email = 'ops@hope.example'`));
+		await seedOperatorMember();
 		const mail = mailer();
 		const port = chariotProvider([{ ok: false, reason: 'unreachable', detail: 'no answer' }]);
 
@@ -2294,7 +2306,7 @@ describe('mintQuote() — a gift from a donor-advised fund', () => {
 	});
 
 	it('tells no operator anything when Chariot answered that it created no grant', async () => {
-		await run(stmt(`update org_profile set notification_email = 'ops@hope.example'`));
+		await seedOperatorMember();
 		const mail = mailer();
 		const port = chariotProvider([{ ok: false, reason: 'provider_error', detail: 'a 500' }]);
 
@@ -2305,7 +2317,7 @@ describe('mintQuote() — a gift from a donor-advised fund', () => {
 
 	/** Chariot creates the grant and the gift's write then fails, with an operator to tell. */
 	async function mintGrantWithNoGift(created: PaymentResult<Intent> = grant()) {
-		await run(stmt(`update org_profile set notification_email = 'ops@hope.example'`));
+		await seedOperatorMember();
 		const mail = mailer();
 		// the form goes between the read at the top of the request and the write at the bottom.
 		const port = chariotProvider([created], async () => {
@@ -2861,4 +2873,53 @@ describe('mintQuote() — a gift from a donor-facing page on this deployment’s
 			expect(gifts).toEqual([{ formId: FORM_ID, origin: null, programId }]);
 		}
 	);
+});
+
+describe('mintQuote() — a form that gives something back', () => {
+	beforeEach(async () => {
+		await run(
+			stmt(
+				`update form set benefit_description = 'two gala tickets', benefit_value_minor = 5000,
+				                 min_minor = 5000`
+			)
+		);
+	});
+
+	it('writes what the donor gets back on the gift, and its value as a line of its own', async () => {
+		const result = await mint();
+
+		expect(result.ok && result.quote.totalMinor).toBe(10_000);
+		const [gift] = await db.select().from(donation);
+		expect(gift).toMatchObject({
+			totalMinor: 10_000,
+			nonDeductibleMinor: 5_000,
+			benefitDescription: 'two gala tickets'
+		});
+		const lines = await db.select().from(lineItem);
+		expect(
+			lines.map((line) => [line.label, line.revenueAccountId, line.lineTotalMinor]).sort()
+		).toEqual([
+			['Donation', revenueAccountId, 5_000],
+			['two gala tickets', postableId('donationsNonDeductible'), 5_000]
+		]);
+	});
+
+	it.each([
+		['a monthly gift', { frequency: 'monthly' }],
+		['a coin', { method: 'crypto', coin: 'usdttrc20' }],
+		[
+			'a grant from a donor-advised fund',
+			{ method: 'daf', authorizationId: 'session_1', authorizedMinor: 10_000 }
+		]
+	])('refuses %s, asking the processor nothing and writing nothing', async (_, over) => {
+		const port = provider();
+
+		const result = await mint(deps({ provider: port.port }), over);
+
+		expect(result.ok || result.reason).toBe('invalid_request');
+		expect(result.ok || result.message).toContain('doesn’t take that kind of gift');
+		expect(port.requests).toEqual([]);
+		expect(port.gifts).toEqual([]);
+		expect(await db.select().from(donation)).toEqual([]);
+	});
 });

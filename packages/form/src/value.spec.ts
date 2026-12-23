@@ -6,7 +6,9 @@ import {
 	missingAmountDecisions,
 	payerCoversFee,
 	DEFAULT_COVERS_FEE,
-	OPENED_TRIBUTE
+	OPENED_TRIBUTE,
+	sumShares,
+	wholeSharesAt
 } from './value';
 import type { FormConfig } from './v1';
 
@@ -444,5 +446,35 @@ describe('canonicalDecimal', () => {
 		expect(canonicalDecimal(' .0050 ')).toBe('0.005');
 		expect(canonicalDecimal('012.50')).toBe('12.5');
 		expect(canonicalDecimal('0')).toBeNull();
+	});
+});
+
+describe('sumShares', () => {
+	it.each([
+		['50', '5', '55'],
+		['12.5', '0.5', '13'],
+		['0.1', '0.2', '0.3'],
+		['0.000001', '9999999.999999', '10000000']
+	])('adds %s and %s exactly', (a, b, sum) => {
+		expect(sumShares(a, b)).toBe(sum);
+	});
+
+	it('is nothing past the most shares a gift may hold', () => {
+		expect(sumShares('10000000', '0.000001')).toBeNull();
+	});
+});
+
+describe('wholeSharesAt', () => {
+	it.each([
+		[0.1, '25', 3],
+		[0.1, '24', 2],
+		[0.1, '24.999999', 2],
+		[0.125, '12', 2],
+		[0.1, '4', 0],
+		[0.1, '5', 1],
+		// multiplied as numbers this comes to 14.499999999999998.
+		[0.145, '100', 15]
+	])('takes %d of %s shares, half up to a whole share', (rate, shares, whole) => {
+		expect(wholeSharesAt(rate, shares)).toBe(whole);
 	});
 });

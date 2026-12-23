@@ -438,10 +438,12 @@
 	 *     mark beside the word it marks. it is also what the payment provider is handed as its
 	 *     `spacingUnit` (`./appearance.ts`), so a step moved here moves the provider's frame with it.
 	 *   2 the gap between the boxes of one control, and between the rows of one block. `.segment`
-	 *     and `.tiles` in ./layout.css and the receipt's rows in ./parts.css are all this.
+	 *     and `.tiles` in ./layout.css and the receipt's rows in ./parts.css are all this. it is also
+	 *     the gap under a label in the payment provider's frame, handed over as its `labelSpacing`.
 	 *   3 a box's own padding: a field's inline inset, the free entry's, a bounded well's.
 	 *   4 the widest padding a box takes — the action's inline step, the alert's on every side, and
-	 *     a payment rail's inline pad (`PAYMENT_ROW` in ./appearance.ts).
+	 *     a payment rail's inline pad (`PAYMENT_ROW` in ./appearance.ts). it is also the gap between
+	 *     two rows of fields in the payment provider's frame, handed over as its `gridRowSpacing`.
 	 *   5 the step's own gap — the rhythm from one ask to the next, and the whole reason a rule
 	 *     that cancels it or pays it back names this token rather than a length (`.disclosure +
 	 *     .disclosure` in ./layout.css). it is also the gap between one payment rail and the next,

@@ -42,6 +42,7 @@ function gift(through: string, tribute: Tribute | null): RecordDonationInput {
 		occurredAt: new Date('2026-09-28T12:00:00.000Z'),
 		consentedToContact: false,
 		note: undefined,
+		benefit: null,
 		tribute,
 		programId: null
 	};

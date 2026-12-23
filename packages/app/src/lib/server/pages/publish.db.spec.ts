@@ -78,7 +78,9 @@ const CHANGED_SETTINGS = {
 	...SETTINGS,
 	minMinor: 1_000,
 	maxMinor: 50_000,
-	suggestedAmounts: [2_000, 4_000]
+	suggestedAmounts: [2_000, 4_000],
+	benefitDescription: 'a signed print',
+	benefitValueMinor: 1_000
 };
 
 describe('Publish on the Donation page', () => {

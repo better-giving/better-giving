@@ -2,7 +2,18 @@
 //
 // one file, so a wording is changed in one place and a screen cannot come to say two things about
 // the same decision. the gift form itself is the `<bg-donate-form>` element, and its words are its
-// own (packages/form/src/views.ts): no sentence the form states belongs under this directory.
+// own (packages/form/src/views.ts): no sentence the form states belongs under this directory. the
+// match emails' wording of an amount after refunds, and of the details for mailing a check, is read
+// from @better-giving/emails by ./gift-page.tsx.
+
+/**
+ * a name closing a sentence, whose own last mark may already close it ("Inc.", "Hope Now!"). the
+ * match emails keep their own (packages/emails/src/templates/match-sponsor.ts): read from there,
+ * every donor page would load the emails.
+ */
+function closing(name: string): string {
+	return /[.!?]$/.test(name) ? name : `${name}.`;
+}
 
 // ── the page ─────────────────────────────────────────────────────────────────────────────────
 
@@ -46,39 +57,50 @@ export function giveToProgram(name: string): string {
 export const PROGRAM_SHARE_HEADING = 'Share this program';
 export const PROGRAM_CLOSED_TITLE = 'This program isn’t taking gifts';
 export function programClosedBody(orgName: string): string {
-	// a name often ends in a mark that already closes the sentence ("Inc.", "Hope Now!").
-	const stop = /[.!?]$/.test(orgName) ? '' : '.';
-	return `Gifts to it are closed, or the link isn’t right. You can still give to ${orgName}${stop}`;
+	return `Gifts to it are closed, or the link isn’t right. You can still give to ${closing(orgName)}`;
 }
 export const PROGRAM_CLOSED_ACTION = 'Go to the donate page';
 
 // ── the gift page ────────────────────────────────────────────────────────────────────────────
 //
 // /gift/{token}: one donor's page for one gift ($lib/donate/gift-page.tsx). `org` is the
-// organisation's display name; the filing rows carry its legal name.
+// organisation's display name; the filing rows carry the legal name of whoever received the gift.
 
 export const GIFT_HEADING = 'Your gift';
 export function giftSummary(amount: string, day: string): string {
 	return `${amount} on ${day}`;
 }
 export const GIFT_REFUNDED_BADGE = 'Refunded';
-export const GIFT_REFUNDED_TITLE = 'This gift was refunded';
-export function giftRefundedBody(org: string, day: string): string {
-	return `${org} refunded this gift on ${day}. Don’t submit it to an employer for matching.`;
+/**
+ * names no actor: where gifts are made to a fiscal sponsor (`Sponsor` in
+ * packages/form/src/v1.ts), the sponsor holds the money and refunds it, not the organisation.
+ */
+export function giftRefundedTitle(day: string): string {
+	return `Refunded on ${day}`;
 }
+export const GIFT_REFUNDED_BODY = 'Don’t submit this gift to an employer for matching.';
 /** the one thing a donor is told of a void: never the reason, which is staff's. */
 export const GIFT_CLOSED_TITLE = 'This match request is closed';
-export function giftClosedBody(org: string): string {
-	return `${org} closed it, so there is nothing more to file. Your receipt is unchanged.`;
-}
+/** says nothing of where the gift went, only that nothing is left to file and the receipt stands. */
+export const GIFT_CLOSED_BODY = 'There is nothing more to file. Your receipt is unchanged.';
 
 export const FILING_HEADING = 'Details to ask your employer to match';
 export function filingHint(org: string): string {
 	return `Your employer’s giving portal asks for these. ${org} is the nonprofit you file for.`;
 }
+/** the same on a gift a fiscal sponsor received, by its short name. */
+export function sponsoredFilingHint(sponsor: string): string {
+	return `Your employer’s giving portal asks for these. ${sponsor} is the 501(c)(3) that received your gift.`;
+}
+/** under the rows on a sponsored gift: where the gift went, and where a match goes. */
+export function sponsoredFilingNote(sponsor: string, org: string): string {
+	return `${sponsor} granted your gift on to ${org}, and a match works the same way: your employer pays ${sponsor}, which forwards it on to ${closing(org)}`;
+}
 /** the rows' labels, in the order `filingDetailsText` in $lib/server/matching/views.ts copies them. */
 export const FILING_LABELS = {
 	nonprofit: 'Nonprofit',
+	/** in the nonprofit's place on a sponsored gift. */
+	recipient: 'Recipient legal name',
 	ein: 'EIN',
 	mailingAddress: 'Mailing address',
 	amount: 'Gift amount',

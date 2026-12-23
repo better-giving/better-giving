@@ -246,7 +246,8 @@ describe('setupWebhook for Chariot', () => {
 	const CHARIOT_ENV = {
 		CHARIOT_API_KEY: 'notarealchariotkey',
 		BETTER_AUTH_URL: ORIGIN,
-		DATABASE_URL: 'file:unused.db'
+		DATABASE_URL: 'file:unused.db',
+		MAIL_FROM: 'giving@example.org'
 	};
 	const MINTED = 'ab'.repeat(32);
 	const HOPE: ChariotOrganisation = {
@@ -259,14 +260,11 @@ describe('setupWebhook for Chariot', () => {
 	const CONNECTED: ChariotConnect = { id: 'live_connect-1', active: true, existing: false };
 
 	/**
-	 * the organisation's side of a Chariot run: the profile it reads and the directory it asks, each
+	 * the organisation's side of a Chariot run: the EIN it reads and the directory it asks, each
 	 * answering from a script and recording what it was asked.
 	 */
 	function organisation(
-		profile: { readonly ein: string | null; readonly notificationEmail: string | null } = {
-			ein: '12-3456789',
-			notificationEmail: 'alerts@example.org'
-		},
+		ein: string | null = '12-3456789',
 		found: PaymentResult<readonly ChariotOrganisation[]> = { ok: true, value: [HOPE] },
 		connected: PaymentResult<ChariotConnect> = { ok: true, value: CONNECTED }
 	) {
@@ -282,7 +280,7 @@ describe('setupWebhook for Chariot', () => {
 			}
 		};
 		const onboarding: ChariotOnboarding = {
-			readIdentity: async () => profile,
+			readEin: async () => ein,
 			directory: () => directory
 		};
 		return { asked, onboarding };
@@ -302,7 +300,7 @@ describe('setupWebhook for Chariot', () => {
 			lines: ['CHARIOT_CONNECT_ID=live_connect-1', `CHARIOT_WEBHOOK_SECRET=${MINTED}`],
 			notices: []
 		});
-		expect(asked).toEqual([`search 123456789`, `connect ${HOPE.id} alerts@example.org`]);
+		expect(asked).toEqual([`search 123456789`, `connect ${HOPE.id} giving@example.org`]);
 		expect(calls.at(-1)).toBe(`register ${CHARIOT_HERE}`);
 	});
 
@@ -360,18 +358,7 @@ describe('setupWebhook for Chariot', () => {
 	 * fix is, and each stops before the subscription, so the one already delivering keeps delivering.
 	 */
 	it.each([
-		[
-			'no EIN saved',
-			organisation({ ein: null, notificationEmail: 'alerts@example.org' }),
-			/^No EIN is saved .*Add the EIN in Settings/,
-			[]
-		],
-		[
-			'no notification address saved',
-			organisation({ ein: '12-3456789', notificationEmail: null }),
-			/Add the notification address in Settings/,
-			[]
-		],
+		['no EIN saved', organisation(null), /^No EIN is saved .*Add the EIN in Settings/, []],
 		[
 			'an EIN not in Chariot’s directory',
 			organisation(undefined, { ok: true, value: [] }),
@@ -398,7 +385,7 @@ describe('setupWebhook for Chariot', () => {
 				detail: 'Chariot did not connect the organisation. Chariot said: API Error: bad contact'
 			}),
 			/^Chariot did not connect the organisation/,
-			['search 123456789', `connect ${HOPE.id} alerts@example.org`]
+			['search 123456789', `connect ${HOPE.id} giving@example.org`]
 		]
 	])(
 		'refuses %s and leaves the subscription alone',
@@ -414,11 +401,28 @@ describe('setupWebhook for Chariot', () => {
 		}
 	);
 
+	it('refuses without MAIL_FROM, which Chariot keeps as the contact, and leaves the subscription alone', async () => {
+		const { provider, calls } = port(holding(summary('sub-old', CHARIOT_HERE)));
+		const { asked, onboarding } = organisation();
+
+		const result = await setupWebhook(
+			['chariot'],
+			{ ...CHARIOT_ENV, MAIL_FROM: undefined },
+			() => provider,
+			onboarding
+		);
+
+		expect(result).toMatchObject({ ok: false, status: 1 });
+		expect(result.ok ? '' : result.message).toMatch(/MAIL_FROM/);
+		expect(asked).toEqual([]);
+		expect(calls).toEqual([]);
+	});
+
 	it('refuses a database it cannot read, naming DATABASE_URL, and asks Chariot nothing', async () => {
 		const { provider, calls } = port(holding());
 
 		const result = await setupWebhook(['chariot'], CHARIOT_ENV, () => provider, {
-			readIdentity: async () => {
+			readEin: async () => {
 				throw new Error('SQLITE_ERROR: no such table: org_profile');
 			},
 			directory: () => {
@@ -488,7 +492,7 @@ describe('setupWebhook for Chariot', () => {
 			ok: true,
 			value: { endpoint: summary('sub-new', CHARIOT_HERE), verificationValue: MINTED }
 		});
-		const { asked, onboarding } = organisation({ ein: null, notificationEmail: null });
+		const { asked, onboarding } = organisation(null);
 
 		const result = await setupWebhook(
 			['chariot'],
@@ -514,7 +518,7 @@ describe('setupWebhook for Chariot', () => {
 				throw new Error('connected with an input missing');
 			},
 			{
-				readIdentity: async () => {
+				readEin: async () => {
 					throw new Error('read the profile with an input missing');
 				},
 				directory: () => {

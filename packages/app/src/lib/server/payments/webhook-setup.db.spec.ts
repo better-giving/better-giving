@@ -68,16 +68,14 @@ function chariot() {
 
 describe('setupWebhook for Chariot, as the script runs it', () => {
 	it('connects the organisation by the EIN the database holds, at Chariot’s live address', async () => {
-		await saveProfile(createDb(seeded), {
-			tax_id: '98-7654321',
-			notification_email: 'ops@hope.example'
-		});
+		await saveProfile(createDb(seeded), { tax_id: '98-7654321' });
 		const { requests, connected } = chariot();
 
 		const result = await setupWebhook(['chariot'], {
 			CHARIOT_API_KEY: 'notarealchariotkey',
 			BETTER_AUTH_URL: ORIGIN,
-			DATABASE_URL
+			DATABASE_URL,
+			MAIL_FROM: 'giving@hope.example'
 		});
 
 		expect(result).toEqual({
@@ -96,7 +94,10 @@ describe('setupWebhook for Chariot, as the script runs it', () => {
 			'POST https://api.givechariot.com/v1/event_subscriptions'
 		]);
 		expect(connected).toEqual([
-			{ organization_id: 'org_01jpjenf5q6cawy43yxfcrxhct', contact: { email: 'ops@hope.example' } }
+			{
+				organization_id: 'org_01jpjenf5q6cawy43yxfcrxhct',
+				contact: { email: 'giving@hope.example' }
+			}
 		]);
 	});
 });

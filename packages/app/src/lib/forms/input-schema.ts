@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AMOUNT_TEXT, FORM_CURRENCY, readAmount, readSuggestedAmounts } from './amounts';
+import { floorProblem, readBenefit } from './benefit';
 import { ORIGIN_PROBLEMS, readOriginList } from '@better-giving/operator/origins';
 import { PROGRAM_MODES, type ProgramMode } from './program-modes';
 import { EDITABLE_FORM_STATUSES } from './statuses';
@@ -28,14 +29,15 @@ import { EDITABLE_FORM_STATUSES } from './statuses';
 // constraint above is what the leaf package satisfies: it imports nothing of the app's, so
 // the schema below still reaches the rules from a browser where `$lib/server/**` is closed to it.
 //
-// what is here is field-level with three stated exceptions. two are the giving group's: the
-// suggested amounts, which read three boxes, and the two bounds being the right way round, which
-// read two. the third is the program group's, where a pinned mode and the cause it names are one
-// decision the column itself holds to one answer. each is an object-level check rather than a field
-// rule because a `.check()` on a key cannot see a sibling, and the amounts have a second reason on
-// top of that: the box it is about —
-// like the sites — is a repeating row editor, so it is an array field whose message `setError`
-// cannot key, and the sentence has to come out of the schema or nowhere. the rules themselves are
+// what is here is field-level with stated exceptions. three are the giving group's: the suggested
+// amounts, which read three boxes; the two bounds being the right way round, which read two; and
+// the benefit, whose two boxes are one answer worth no more than the smallest gift. one is the
+// program group's, where a pinned mode and the cause it names are one decision the column itself
+// holds to one answer. one is the sites group's, where a typed site counts towards the picked ones.
+// each is an object-level check rather than a field rule because a `.check()` on a key cannot see a
+// sibling, and the amounts have a second reason on top of that: the box it is about — like the
+// sites — is a repeating row editor, so it is an array field whose message `setError` cannot key,
+// and the sentence has to come out of the schema or nowhere. the rules themselves are
 // still the plain typescript in `@better-giving/operator/origins` and ./amounts.ts, for the reasons
 // stated on them. the floor under the smallest gift is the one rule about an amount that stays in
 // form-input.ts, where `MIN_AMOUNT_MINOR` is; the pair is stated here and the server re-checks it
@@ -196,6 +198,10 @@ export const FORM_FIELD_RULES = {
 	status: z.enum(EDITABLE_FORM_STATUSES, { error: REQUIRED }),
 	min_minor: amountBound(),
 	max_minor: amountBound(),
+	// what a donor gets back, blank on a form that gives nothing back. both are plain text here and
+	// `benefitRule` below is the whole of the rule, because each half is measured against the other.
+	benefit_description: z.string().prefault(''),
+	benefit_value_minor: z.string().prefault(''),
 	// the check constraint on `form.program_mode` is derived from `PROGRAM_MODES`, so a value that
 	// passes here is one the database accepts by construction. the message is stated rather than
 	// left to the default, which would list the values it expected — those are column values, and
@@ -271,10 +277,10 @@ export const FORM_FIELD_RULES = {
 } as const;
 
 /**
- * the boxes the giving group's one cross-field rule reads.
+ * the boxes the giving group's rules about amounts read.
  *
- * narrower than either schema it is checked on, which is what lets one statement of the rule serve
- * both: a payload carrying more keys than these is still a payload carrying these.
+ * narrower than any schema they are checked on, which is what lets one statement of a rule serve
+ * them all: a payload carrying more keys than these is still a payload carrying these.
  */
 type GivingBoxes = {
 	min_minor: string;
@@ -322,6 +328,43 @@ export function boundsRule(
 }
 
 /**
+ * the boxes the benefit rule reads, narrower than any schema it is checked on, for the reason
+ * `GivingBoxes` is.
+ */
+type BenefitBoxes = {
+	min_minor: string;
+	benefit_description: string;
+	benefit_value_minor: string;
+};
+
+/**
+ * what a donor gets back, both halves or neither, and never worth more than the smallest gift.
+ *
+ * the rules are `readBenefit` and `floorProblem` in ./benefit.ts, which `parseFormGiving` in
+ * `$lib/server/forms/form-input.ts` reads too. what is added here is the box each message goes under.
+ *
+ * `continue: true` for the reason `boundsRule` gives: the suggested amounts still have to be
+ * measured.
+ */
+export function benefitRule(ctx: z.core.ParsePayload<BenefitBoxes>): void {
+	const refuse = (box: keyof BenefitBoxes, message: string | null | undefined) => {
+		if (message === null || message === undefined) return;
+		ctx.issues.push({
+			code: 'custom',
+			input: ctx.value[box],
+			path: [box],
+			message,
+			continue: true
+		});
+	};
+	const read = readBenefit(ctx.value.benefit_description, ctx.value.benefit_value_minor);
+	refuse('benefit_description', read.problems.description);
+	refuse('benefit_value_minor', read.problems.value);
+	const { minor } = readAmount(ctx.value.min_minor, FORM_CURRENCY);
+	refuse('min_minor', floorProblem(minor, read.benefit));
+}
+
+/**
  * the boxes the program group's one cross-field rule reads.
  *
  * narrower than either schema it is checked on, which is what lets one statement of the rule serve
@@ -350,7 +393,7 @@ type ProgramBoxes = {
  * control nobody can see is a refusal with no way out of it.
  *
  * `continue: true` because an issue pushed from a `.check()` stops every check chained after it,
- * and the giving group's two rules still have to run: an operator who left the program box blank
+ * and the giving group's rules still have to run: an operator who left the program box blank
  * would otherwise be told about their amounts one round trip later.
  */
 export function pinnedProgramRule(ctx: z.core.ParsePayload<ProgramBoxes>): void {
@@ -468,27 +511,28 @@ export function newSiteRule(ctx: z.core.ParsePayload<OriginBoxes>): void {
 }
 
 /**
- * the four blocks a donation form's boxes are grouped into, each one exactly the fields its own
- * heading covers.
+ * the blocks a donation form's boxes are grouped into, each one exactly the fields its own heading
+ * covers.
  *
  * they are the shared half of two arrangements rather than a third list. the screen that makes a
- * form draws all three inside one `<form>` and posts them together; the screen that edits one
- * draws each inside a `<form>` of its own and posts one at a time. so the whole-form schema and
- * the three group schemas below are both assembled from these, and a rule is stated once in
- * `FORM_FIELD_RULES` above and grouped once here.
+ * form draws them all inside one `<form>` and posts them together; the screen that edits one posts
+ * a group at a time, each from a `<form>` of its own, with the giving and benefit blocks in one
+ * group. so the whole-form schema and the group schemas below are both assembled from these, and a
+ * rule is stated once in `FORM_FIELD_RULES` above and grouped once here.
  *
  * how often a gift may repeat is in none of them and is not an input at all: what a donor may pick
  * is decided by whether this deployment's own processor account can collect a repeating gift
- * (`offeredCadences` in `$lib/server/forms/offered-cadences.ts`), so no box on either screen posts
- * it. the same move the rails made — see `$lib/forms/offered-rails.ts`.
+ * (`offeredCadences` in `$lib/server/forms/offered-cadences.ts`) and by whether the form gives
+ * something back (`$lib/server/forms/published-config.ts`), so no box on either screen posts it.
+ * the same move the rails made — see `$lib/forms/offered-rails.ts`.
  *
- * the defaults are the reason each block is a plain object rather than three `z.object` calls
+ * the defaults are the reason each block is a plain object rather than several `z.object` calls
  * merged: `.prefault()` and `.default()` belong to the field and travel with it into whichever
  * schema takes it, so an empty row editor answers for itself the same way on both screens.
  *
  * a required single-value text box takes `.prefault('')`, and what that buys is which rule refuses
  * an absent key. conform strips an empty box to `undefined`, and a `z.string()` meeting that aborts
- * the field — after which zod runs no object-level check at all, so the giving group's two
+ * the field — after which zod runs no object-level check at all, so the giving group's
  * cross-field rules would go silent on any submission that was also missing a name. `''` is what an
  * untouched box submits, so the prefaulted value meets the same `.min(1)` a cleared box does and an
  * empty POST is still a refusal, in the same words. `status` takes none: an enum has no blank to
@@ -525,6 +569,17 @@ export const FORM_GIVING_FIELDS = {
 	suggested_amounts: FORM_FIELD_RULES.suggested_amounts.prefault([])
 } as const;
 
+/**
+ * what a donor gets back, drawn in the giving group.
+ *
+ * a block of its own because the donation page's giving group leaves it out: a benefit stops the
+ * form taking repeating gifts and several ways to pay, and that page is where all of them live.
+ */
+export const FORM_BENEFIT_FIELDS = {
+	benefit_description: FORM_FIELD_RULES.benefit_description,
+	benefit_value_minor: FORM_FIELD_RULES.benefit_value_minor
+} as const;
+
 const FORM_ORIGINS_FIELDS = {
 	allowed_origins: FORM_FIELD_RULES.allowed_origins.prefault([]),
 	new_site: FORM_FIELD_RULES.new_site
@@ -539,10 +594,10 @@ const FORM_ORIGINS_FIELDS = {
  * nested output, and `defineForm` refuses a nested input when the form is stated. the two amount
  * bounds stay text here and `form-input.ts` is where the number comes out of them.
  *
- * every field and every default is the three blocks above, so the create screen and the editor's
- * three groups cannot disagree about what a box may hold.
+ * every field and every default is the blocks above, so the create screen and the editor's groups
+ * cannot disagree about what a box may hold.
  *
- * the giving group's two cross-field rules are checked onto this whole-form schema and onto the
+ * the giving group's three cross-field rules are checked onto this whole-form schema and onto the
  * group's own schema below, from the one statement of each above: the fields they read are in both,
  * and a rule stated twice is a rule that drifts. the pair rule goes first; `boundsRule` says why
  * the order matters.
@@ -552,10 +607,12 @@ export const FORM_INPUT_FORM = z
 		...FORM_NAME_FIELDS,
 		...FORM_PROGRAM_FIELDS,
 		...FORM_GIVING_FIELDS,
+		...FORM_BENEFIT_FIELDS,
 		...FORM_ORIGINS_FIELDS
 	})
 	.check(pinnedProgramRule)
 	.check(boundsRule)
+	.check(benefitRule)
 	.check(suggestedAmountsRule)
 	.check(newSiteRule);
 
@@ -579,18 +636,20 @@ export const FORM_INPUT_FORM_MEMBER = z
 		...FORM_NAME_FIELDS,
 		...FORM_PROGRAM_FIELDS,
 		...FORM_GIVING_FIELDS,
+		...FORM_BENEFIT_FIELDS,
 		...FORM_MEMBER_ORIGINS_FIELDS
 	})
 	.check(pinnedProgramRule)
 	.check(boundsRule)
+	.check(benefitRule)
 	.check(suggestedAmountsRule);
 
 /**
  * the four groups the screen that edits a form saves one at a time, as four schemas.
  *
- * assembled from the same `FORM_FIELD_RULES` and the same three field blocks the whole-form
- * schema above is, which is the rule they exist under: a rule must not be spelled twice. the
- * editor posts one group at a time — three `<form>` elements, three actions, three writes that can
+ * assembled from the same `FORM_FIELD_RULES` and the same field blocks the whole-form schema
+ * above is, which is the rule they exist under: a rule must not be spelled twice. the editor posts
+ * one group at a time — a `<form>` element, a branch of the action and a write for each, which can
  * each fail on their own — so each action needs a schema covering its own fields and nothing
  * else. a group validated against the whole form would refuse a save because a box in a
  * different group, that this submission never carried, is blank.
@@ -598,8 +657,7 @@ export const FORM_INPUT_FORM_MEMBER = z
  * the ids these are validated under are stated as literals at each action, never derived
  * (`$lib/server/conform.ts`). an id derived from the schema's shape makes two structurally
  * identical groups one form, after which each action's response would update both forms on the
- * screen. see the three `FORM_*_ID` constants in
- * `src/routes/_app.admin.forms.$id.tsx`.
+ * screen. see the `*_FORM_ID` constants in `src/routes/_app.admin.forms.$id.tsx`.
  *
  * the create screen keeps one form and one schema: a form that does not exist yet cannot have a
  * group saved against it, so `FORM_INPUT_FORM` above is what `../new/` validates.
@@ -607,8 +665,9 @@ export const FORM_INPUT_FORM_MEMBER = z
 export const FORM_NAME_INPUT = z.object(FORM_NAME_FIELDS);
 export const FORM_PROGRAM_INPUT = z.object(FORM_PROGRAM_FIELDS).check(pinnedProgramRule);
 export const FORM_GIVING_INPUT = z
-	.object(FORM_GIVING_FIELDS)
+	.object({ ...FORM_GIVING_FIELDS, ...FORM_BENEFIT_FIELDS })
 	.check(boundsRule)
+	.check(benefitRule)
 	.check(suggestedAmountsRule);
 export const FORM_ORIGINS_INPUT = z.object(FORM_ORIGINS_FIELDS).check(newSiteRule);
 /** the sites group as a member saves it, without `new_site`: `FORM_INPUT_FORM_MEMBER` says why. */

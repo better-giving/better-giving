@@ -93,6 +93,11 @@ beforeAll(async () => {
 		{ symbol: 'AAPL', name: 'Apple Inc.', exchange: 'Nasdaq', kind: 'company' },
 		{ symbol: 'MSFT', name: 'Microsoft Corp', exchange: 'Nasdaq', kind: 'company' }
 	]);
+	// a joined member, so a mail to the organisation would reach the refusing `send` in `deps`.
+	await run(
+		stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+		 values ('01900000-0000-7000-8000-00000000a001', 'Staff', 'staff@example.org', 1, 0, 0)`)
+	);
 });
 
 beforeEach(async () => {
@@ -108,8 +113,8 @@ beforeEach(async () => {
 		stmt('delete from pledge_rail'),
 		stmt('delete from contact'),
 		stmt('delete from org_profile'),
-		stmt(`insert into org_profile (id, legal_name, tax_id, notification_email, created_at, updated_at)
-		      values ('default', 'Cedar Fork Community Pantry Inc.', '47-3829105', 'staff@cedarfork.org', 0, 0)`)
+		stmt(`insert into org_profile (id, legal_name, tax_id, created_at, updated_at)
+		      values ('default', 'Cedar Fork Community Pantry Inc.', '47-3829105', 0, 0)`)
 	]);
 	await enablePledgeRail(db, { rail: 'stock', details: STOCK_DETAILS });
 	await enablePledgeRail(db, { rail: 'ira_qcd', details: IRA_DETAILS });
@@ -603,5 +608,31 @@ describe('savePledge() — a reference already taken', () => {
 		expect(await pledges()).toHaveLength(1);
 		expect(await contacts()).toHaveLength(1);
 		expect(logged).not.toHaveBeenCalled();
+	});
+});
+
+describe('mintQuote() — a pledge to a form that gives something back', () => {
+	const benefit = (description: string | null, valueMinor: number | null) =>
+		run(
+			stmt(
+				'update form set benefit_description = ?, benefit_value_minor = ? where id = ?',
+				description,
+				valueMinor,
+				FORM_ID
+			)
+		);
+
+	beforeEach(() => benefit('two gala tickets', 500));
+	afterEach(() => benefit(null, null));
+
+	it.each([
+		['stock', stock],
+		['ira_qcd', ira]
+	] as const)('refuses a %s pledge, saving neither it nor its donor', async (_, body) => {
+		const result = await save(body());
+
+		expect(result.ok || result.message).toContain('doesn’t take that kind of gift');
+		expect(await pledges()).toEqual([]);
+		expect(await contacts()).toEqual([]);
 	});
 });

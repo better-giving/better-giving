@@ -19,7 +19,8 @@ const EMPLOYER = 'Northwind Logistics';
 const ADDRESS = '1250 Mill Street, Suite 200, Cincinnati, OH 45202, United States';
 
 const FILING: FilingDetails = {
-	nonprofit: 'Greenfield Community Food Bank and Family Resource Network of Hamilton County, Inc.',
+	sponsor: null,
+	legalName: 'Greenfield Community Food Bank and Family Resource Network of Hamilton County, Inc.',
 	ein: '84-2761093',
 	mailingAddress: ADDRESS,
 	amountMinor: 15000,
@@ -28,6 +29,20 @@ const FILING: FilingDetails = {
 	givenAt: new Date('2026-11-12T15:00:00Z'),
 	receiptSentAt: new Date('2026-11-12T15:01:00Z'),
 	receiptEmail: 'maya.reyes@example.com'
+};
+
+/** the same gift where a fiscal sponsor received it, with no receipt recorded as sent. */
+const SPONSORED: Partial<FilingDetails> = {
+	sponsor: {
+		legalName: 'Better Giving, Inc.',
+		ein: '87-3758939',
+		address: '18 Cottekill Rd, Rosendale, NY 12472',
+		giftId: 'don_1'
+	},
+	legalName: 'Better Giving, Inc.',
+	ein: '87-3758939',
+	mailingAddress: '18 Cottekill Rd, Rosendale, NY 12472',
+	receiptSentAt: null
 };
 
 type Stamps = {
@@ -218,7 +233,7 @@ describe('the cards a gift’s stamps stand', () => {
 		expect(root.querySelector('h1')?.textContent).toBe(copy.GIFT_HEADING);
 		expect(cards(root)).toEqual([copy.FILING_HEADING, copy.EMPLOYER_HEADING, copy.FILED_HEADING]);
 		expect(rows(root)).toEqual([
-			['Nonprofit', FILING.nonprofit],
+			['Nonprofit', FILING.legalName],
 			['EIN', '84-2761093'],
 			['Mailing address', ADDRESS],
 			['Gift amount', '$150.00'],
@@ -226,6 +241,7 @@ describe('the cards a gift’s stamps stand', () => {
 			['Receipt', 'Emailed to maya.reyes@example.com on November 12, 2026']
 		]);
 		expect(root.textContent).toContain('$150.00 on November 12, 2026');
+		expect(root.textContent).toContain('Greenfield Food Bank is the nonprofit you file for.');
 	});
 
 	it('states one figure where nothing was refunded', async () => {
@@ -258,10 +274,10 @@ describe('the cards a gift’s stamps stand', () => {
 			})
 		);
 
-		expect(cards(root)).toEqual([copy.GIFT_REFUNDED_TITLE]);
+		expect(cards(root)).toEqual(['Refunded on November 20, 2026']);
 		expect(root.querySelector('dl')).toBeNull();
 		expect(root.querySelector('form')).toBeNull();
-		expect(root.textContent).toContain(copy.giftRefundedBody(ORG, 'November 20, 2026'));
+		expect(root.textContent).toContain('Don’t submit this gift to an employer for matching.');
 		expect(root.querySelector('.ds-badge')?.textContent).toBe(copy.GIFT_REFUNDED_BADGE);
 	});
 
@@ -281,7 +297,7 @@ describe('the cards a gift’s stamps stand', () => {
 
 		expect(cards(root)).toEqual([copy.GIFT_CLOSED_TITLE, copy.FILING_HEADING]);
 		expect(root.querySelector('form')).toBeNull();
-		expect(root.textContent).toContain(copy.giftClosedBody(ORG));
+		expect(root.textContent).toContain('There is nothing more to file. Your receipt is unchanged.');
 		expect(root.textContent).not.toContain(EMPLOYER);
 	});
 
@@ -340,6 +356,49 @@ describe('the cards a gift’s stamps stand', () => {
 	});
 });
 
+describe('a sponsored gift', () => {
+	it('files under the sponsor and says where the match goes, then what a mailed check needs', async () => {
+		const { root } = await page(view({ filing: SPONSORED }));
+
+		expect(cards(root)).toEqual([
+			copy.FILING_HEADING,
+			'If your employer sends the match directly',
+			copy.EMPLOYER_HEADING,
+			copy.FILED_HEADING
+		]);
+		expect(rows(root)).toEqual([
+			['Recipient legal name', 'Better Giving, Inc.'],
+			['EIN', '87-3758939'],
+			['Mailing address', '18 Cottekill Rd, Rosendale, NY 12472'],
+			['Gift amount', '$150.00'],
+			['Gift date', 'November 12, 2026'],
+			['Make checks payable to', 'Better Giving, Inc.'],
+			['Mail to', '18 Cottekill Rd, Rosendale, NY 12472'],
+			['Reference', 'Donation don_1']
+		]);
+		expect(root.textContent).toContain('Better Giving is the 501(c)(3) that received your gift.');
+		expect(root.textContent).toContain(
+			'Better Giving, Inc. granted your gift on to Greenfield Food Bank, and a match works the ' +
+				'same way: your employer pays Better Giving, Inc., which forwards it on to Greenfield Food Bank.'
+		);
+	});
+
+	/** an EIN beside the nonprofit's name would be read as the nonprofit's. */
+	it('sets no EIN beside the nonprofit’s name', async () => {
+		const { root } = await page(view({ filing: SPONSORED }));
+		expect(root.querySelector('.page-profile-ein')).toBeNull();
+	});
+
+	it.each([
+		['the gift was refunded', { refundedAt: new Date() }],
+		['the request was closed', { voidedAt: new Date() }],
+		['the match arrived', { matchedAt: new Date() }]
+	])('asks for no check once %s', async (_, stamps) => {
+		const { root } = await page(view({ filing: SPONSORED, ...stamps }));
+		expect(cards(root)).not.toContain('If your employer sends the match directly');
+	});
+});
+
 describe('the details', () => {
 	it('sets the EIN in the code face and the amount in the text face', async () => {
 		const { root } = await page(view());
@@ -366,7 +425,7 @@ describe('the details', () => {
 		await press(button(root, copy.COPY_DETAILS));
 		expect(writes).toHaveLength(1);
 		expect(writes[0]).not.toContain('Mailing address');
-		expect(writes[0]).toContain(`Nonprofit: ${FILING.nonprofit}`);
+		expect(writes[0]).toContain(`Nonprofit: ${FILING.legalName}`);
 	});
 
 	it('says Copied in a region on the page from its first paint', async () => {

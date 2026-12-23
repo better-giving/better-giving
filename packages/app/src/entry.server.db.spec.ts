@@ -46,7 +46,6 @@ import * as giftPage from './routes/gift.$token';
 import * as login from './routes/login';
 import * as previewPage from './routes/preview.$pageId';
 import * as programPage from './routes/programs.$id';
-import * as programPreview from './routes/programs.$id_.preview';
 import { insertProgram } from './program-routes.testing';
 import { finishSetup } from './webhook-routes.testing';
 import { client, run, stmt } from '$lib/server/db/database.testing';
@@ -207,12 +206,6 @@ const handle = createRequestHandler(
 		},
 		{ id: 'routes/gift.$token', parentId: 'root', path: 'gift/:token', module: giftPage },
 		{ id: 'routes/programs.$id', parentId: 'root', path: 'programs/:id', module: programPage },
-		{
-			id: 'routes/programs.$id_.preview',
-			parentId: 'root',
-			path: 'programs/:id/preview',
-			module: programPreview
-		},
 		{ id: 'routes/$slug', parentId: 'root', path: ':slug', module: campaignPage },
 		{ id: 'routes/f.$slug', parentId: 'root', path: 'f/:slug', module: fundraiserPage },
 		{ id: 'routes/api.v1', parentId: 'root', path: 'api/v1', module: publicApi },
@@ -718,7 +711,7 @@ describe('the editor’s preview of a page', () => {
 	});
 });
 
-describe('a program’s page and the program editor’s preview of it', () => {
+describe('a program’s page', () => {
 	const PROGRAM_ID = '019fb600-0000-7000-8000-0000000000f1';
 
 	// a deployment able to draw the page, for the editor's preview's reasons above.
@@ -743,7 +736,7 @@ describe('a program’s page and the program editor’s preview of it', () => {
 		await run(stmt('delete from org_profile'));
 	});
 
-	it('may be framed by no one at the page’s own address', async () => {
+	it('may be framed by no one', async () => {
 		const response = await send(`/programs/${PROGRAM_ID}`, undefined, STRIPE_KEYS);
 		expect(response.status).toBe(200);
 		const policy = directives(response.headers.get('content-security-policy'));
@@ -751,46 +744,13 @@ describe('a program’s page and the program editor’s preview of it', () => {
 		expect(response.headers.get('x-frame-options')).toBe('DENY');
 	});
 
-	it('may be framed by this deployment’s own pages at the preview’s address, and by no other', async () => {
-		const response = await send(`/programs/${PROGRAM_ID}/preview`, undefined, STRIPE_KEYS);
-		expect(response.status).toBe(200);
-		expect(response.headers.get('content-type')).toMatch(/^text\/html/);
-		const policy = directives(response.headers.get('content-security-policy'));
-		expect(policy.get('frame-ancestors')).toEqual(["'self'"]);
-		expect(response.headers.get('x-frame-options')).toBe('SAMEORIGIN');
-		expect(policy.get('object-src')).toEqual(["'none'"]);
-		expect(policy.get('script-src')).toContain('https://js.stripe.com');
-	});
-
-	it('keeps the preview’s framing on the closed screen an archived or unknown id draws', async () => {
-		const response = await send(
-			'/programs/019fb600-0000-7000-8000-0000000000f2/preview',
-			undefined,
-			STRIPE_KEYS
-		);
-		expect(response.status).toBe(404);
-		expect(
-			directives(response.headers.get('content-security-policy')).get('frame-ancestors')
-		).toEqual(["'self'"]);
-		expect(response.headers.get('x-frame-options')).toBe('SAMEORIGIN');
-	});
-
 	it.each([
-		['the page’s own address', `/programs/${PROGRAM_ID}`, 200],
-		['the page’s closed screen', '/programs/019fb600-0000-7000-8000-0000000000f2', 404],
-		['the preview’s address', `/programs/${PROGRAM_ID}/preview`, 200],
-		['the preview’s closed screen', '/programs/019fb600-0000-7000-8000-0000000000f2/preview', 404]
+		['its own address', `/programs/${PROGRAM_ID}`, 200],
+		['its closed screen', '/programs/019fb600-0000-7000-8000-0000000000f2', 404]
 	])('is kept by no cache at %s', async (_, path, status) => {
 		const response = await send(path, undefined, STRIPE_KEYS);
 		expect(response.status).toBe(status);
 		expect(response.headers.get('cache-control')).toBe('no-store');
-	});
-
-	it('tells crawlers to leave the preview out', async () => {
-		const html = await (
-			await send(`/programs/${PROGRAM_ID}/preview`, undefined, STRIPE_KEYS)
-		).text();
-		expect(html).toMatch(/<meta name="robots" content="noindex"\/?>/);
 	});
 });
 

@@ -3,6 +3,7 @@ import type { OrgProfile } from '../db/schema';
 import {
 	type MatchPackInput,
 	type MatchReminderInput,
+	type MatchSponsor,
 	renderMatchPack,
 	renderMatchReminder
 } from './match';
@@ -21,7 +22,6 @@ const ORG: OrgProfile = {
 	region: 'OH',
 	postalCode: '45202',
 	country: 'United States',
-	notificationEmail: 'staff@example.org',
 	createdAt: new Date('2026-01-01T00:00:00Z'),
 	updatedAt: new Date('2026-01-01T00:00:00Z'),
 	deductibilityStatement: 'No goods or services were provided in exchange for this gift.',
@@ -34,11 +34,19 @@ const ORG: OrgProfile = {
 	supporterFundraisersEnabled: true
 };
 
+const SPONSOR: MatchSponsor = {
+	legalName: 'Better Giving, Inc.',
+	ein: '87-3758939',
+	address: '18 Cottekill Rd, Rosendale, NY 12472',
+	giftId: 'don_1'
+};
+
 const URL = 'https://giving.example.org/gift/7Qk3-mVx9Lr2NpA4';
 
 function pack(overrides: Partial<MatchPackInput> = {}): MatchPackInput {
 	return {
 		org: ORG,
+		sponsor: null,
 		donorName: 'Maya Reyes',
 		employer: 'Northwind Logistics',
 		amountMinor: 15_000,
@@ -55,6 +63,7 @@ function pack(overrides: Partial<MatchPackInput> = {}): MatchPackInput {
 function reminder(overrides: Partial<MatchReminderInput> = {}): MatchReminderInput {
 	return {
 		displayName: 'Greenfield Food Bank',
+		sponsor: null,
 		donorName: 'Maya Reyes',
 		employer: 'Northwind Logistics',
 		amountMinor: 15_000,
@@ -126,6 +135,28 @@ describe('renderMatchPack', () => {
 		expect(result.missing).toEqual(missing);
 		expect(result.detail).toContain('Settings');
 		expect(result.detail).not.toMatch(/legal_name|tax_id/);
+	});
+
+	/** the sponsor's EIN and address are what the donor files, so the profile's own can wait. */
+	it('files a sponsored gift under the sponsor, whatever the profile lacks but its name', async () => {
+		const org = { ...ORG, taxId: null, addressLine1: null };
+		const result = await renderMatchPack(pack({ org, sponsor: SPONSOR }));
+
+		if (!result.ok) throw new Error(result.detail);
+		for (const arm of [result.message.text, result.message.html]) {
+			expect(arm).toContain('87-3758939');
+			expect(arm).toContain('18 Cottekill Rd, Rosendale, NY 12472');
+			expect(arm).toContain('Grant beneficiary');
+			expect(arm).toContain('Greenfield Community Food Bank, Inc.');
+			expect(arm).toContain('through Better Giving.');
+		}
+	});
+
+	it('refuses a sponsored gift with no name for the grant’s beneficiary', async () => {
+		const result = await renderMatchPack(pack({ org: null, sponsor: SPONSOR }));
+
+		if (result.ok || result.reason !== 'filer_incomplete') throw new Error('a pack was written');
+		expect(result.missing).toEqual(['legal_name']);
 	});
 
 	it('refuses an employer that is only whitespace', async () => {

@@ -196,8 +196,8 @@ form {
 	/*
 	 * the one column shrinks under its content, which is what the dedication row below promises of
 	 * every column in this file: left implicit the column is as wide as the widest min-content on the
-	 * step, and a receipt line holding an address a donor typed sets that past the card at 375px —
-	 * the total, the security code and the button then stand outside a card that scrolls nowhere.
+	 * step, and a line holding an address a donor typed sets that past the card at 375px — whatever
+	 * else the step draws at its end then stands outside a card that scrolls nowhere.
 	 */
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--_sp5);
@@ -219,50 +219,21 @@ form {
 }
 
 /*
- * the line under the review step belongs to the control that spends the money: it is the
- * last thing a donor reads before pressing, and the step's full rhythm on both sides of it stands
- * it as far from the payment box above as from the press below — a line equidistant from two
- * blocks reads as a third. it takes close to the receipt's own row gap under it instead, the way
- * `.disclosure + .disclosure` below takes one: the step's gap negated and the receipt's put back,
- * so a step drawn at a different rhythm keeps the line against the button.
+ * the sentence a refused press says about the payment belongs to the box it was refused in, for
+ * the reason every refusal on this card does: the step's full rhythm on both sides of it stands it
+ * as far from the box it names as from the press under it, and a sentence equidistant from two
+ * blocks reads as a third. it takes the gap a refusal takes under the box it is about on every
+ * other row of the card instead — the step's gap negated and the smaller step put back
+ * (`.field-row` below, and the rule under it) — so a step drawn at a different rhythm keeps the
+ * sentence against the box it is about.
  *
- * close to rather than exactly, because the length is spent on the line and the line is drawn a
- * step smaller than the card's base: both halves of the expression resolve against that smaller
- * size, so it negates a fraction of the step's gap and puts back the same fraction of the row's,
- * and settles a little wider than the row's own gap. the reading is unaffected and the look has
- * stood there all along. the rule below carries its length on the box instead, which is why that
- * one is exact.
+ * the length is carried by the box rather than by the sentence, and the reason is the `em` it is
+ * written in: a step resolves on the element spending it, and the sentence is drawn at `--_t-xs`
+ * while the box is at the card's own base — so the same expression on the sentence negates three
+ * quarters of the step's gap and puts back three quarters of the smaller step, landing it at a
+ * length nothing on this card names.
  *
- * the length is carried by the line rather than by the button, and that is what the card with no
- * address turns on: the line is hidden where the donor gave none (`receiptTo` in ../views.ts), a
- * hidden box spends no margin, and the button keeps the step's own rhythm under whatever stands
- * above it. the same length on the button would lift it toward the payment box on every one of
- * those cards.
- *
- * the pair rather than the line by name, because `.aside` is the role every quiet line on a
- * takeover takes as well (../views.ts) and only this one stands against the press: `submit` is on
- * the review step's own press and on no other (../../custom-elements.json).
- */
-.aside:has(+ [part~='submit']) {
-	margin-block-end: calc(var(--_sp2) - var(--_step-gap));
-}
-
-/*
- * and the sentence a refused press says about the payment belongs to the box it was refused in, for
- * the reason the line above gives: the step's full rhythm on both sides of it stands it as far from
- * the box it names as from the line under it, and a sentence equidistant from two blocks reads as a
- * third. it takes the gap a refusal takes under the box it is about on every other row of the card
- * instead — the step's gap negated and the smaller step put back (`.field-row` below, and the
- * rule under it) — so a step drawn at a different rhythm keeps the sentence against the box it is
- * about.
- *
- * the length is carried by the box rather than by the sentence, which is where this parts from the
- * line above and the reason is the `em` both of them are written in: a step resolves on the element
- * spending it, and the sentence is drawn at `--_t-xs` while the box is at the card's own base — so
- * the same expression on the sentence negates three quarters of the step's gap and puts back three
- * quarters of the smaller step, landing it at a length nothing on this card names.
- *
- * so the box takes it, and what the line above gets from being hidden this gets from the gate: the
+ * so the box takes it, and only while there is a sentence, which is what the gate is for: the
  * sentence is hidden until there is something to say (`paymentMessage` in ../views.ts), and the box
  * keeps the step's own rhythm under the receipt block on every card nobody refused.
  *
@@ -350,7 +321,7 @@ form {
 }
 
 /*
- * the takeovers are prose — a thank-you, an error, the correction screen — and past about 46
+ * the takeovers are prose — a thank-you, an error, an authorization — and past about 46
  * characters a line of prose stops being scannable. the numbered steps carry form controls rather
  * than prose and take the card's whole width at every size: a control stopping short of the card's
  * right edge reads as a defect rather than as a measure.
@@ -361,19 +332,16 @@ form {
 }
 
 /*
- * the way out of a takeover and the line under it, as one group.
+ * the end of a takeover: the control that starts a new card, a pledge's emailed instructions, or
+ * the address screen's line saying where its details were sent. a screen draws one of the three.
  *
- * the group is drawn on every takeover and holds the control alone on all but one of them, so a
- * screen that does write the line puts it a step under the control rather than a screen's step away
- * from it. the control keeps its own `align-self: start` (`[part~='action-quiet']` in ./parts.css),
- * which is what leaves both on the card's start edge, except where it is drawn as a button: the
- * pledge screens' way out and emailed instructions take the column's width (`.foot > .ds-btn`
+ * the control keeps its own `align-self: start` (`[part~='action-quiet']` in ./parts.css), except
+ * where it is drawn as a button: the pledge screens' two take the column's width (`.foot > .ds-btn`
  * below).
  */
 .foot {
 	display: flex;
 	flex-direction: column;
-	gap: var(--_sp1);
 }
 
 /*
@@ -1033,7 +1001,7 @@ form {
  *
  * nothing inside this group is spaced by the column's own step. what stands between the sentence and
  * the modules is the code's own quiet zone (`.qr svg` in ./parts.css) and nothing the layout added,
- * and what separates the group from the account above and the way out below is this margin plus the
+ * and what separates the group from the account above and the line below is this margin plus the
  * column's step.
  */
 .send {
@@ -1144,22 +1112,24 @@ form {
 }
 
 /*
- * on the pending screen, the takeover whose shown pledge block draws its details list, the
- * lists are long and read down, so a row stands tighter than the thank-you's: the registry's
- * spacing step (`--ds-spacing`, a quarter of `--ds-rem`) two and a half times over, which it
- * declares on its classes alone and ./tokens.css lists as a registry gap.
+ * on the pending screen, the takeover whose shown pledge block draws its details list, the details
+ * are long and read down, so a row of either list stands tighter than the thank-you's: the
+ * registry's spacing step (`--ds-spacing`, a quarter of `--ds-rem`) two and a half times over,
+ * which it declares on its classes alone and ./tokens.css lists as a registry gap.
  */
 .takeover:has(> .pledge:not([hidden])):has(.pledge-details:not([hidden])) .pledge-row {
 	padding-block: calc(var(--ds-rem) * 0.25 * 2.5);
 }
 
 /*
- * a summary label is the form's own short words and its value can be a custodian the donor typed:
- * an `auto` track grows to its max-content before an `fr` track gets any space, so the label takes
- * the `auto` track and the value the `fr` one, and the value wraps rather than squeezing the label.
+ * a summary label is the form's own short words, but for a contribution's, which names its sponsor,
+ * and a value can be a custodian the donor typed. a content track grows to its max-content before an
+ * `fr` track gets any space, so the label takes the content track and the value the `fr` one, and the
+ * value wraps rather than squeezing the label. the label stops short of the full row, because a
+ * sponsor's name at a phone's width would leave a share count too little to stand on one line.
  */
 .pledge-summary .pledge-row {
-	grid-template-columns: auto minmax(0, 1fr);
+	grid-template-columns: fit-content(55%) minmax(0, 1fr);
 	align-items: baseline;
 }
 

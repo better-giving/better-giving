@@ -18,7 +18,9 @@ export const SETTINGS = {
 	programMode: 'none',
 	programId: null,
 	suggestedAmounts: [2500, 5000],
-	allowedOrigins: []
+	allowedOrigins: [],
+	benefitDescription: null,
+	benefitValueMinor: null
 } as const satisfies Page['settings'];
 
 export const CAMPAIGN_NAME = 'Winter coat drive';

@@ -1,4 +1,5 @@
 import { brandScaleCss, generateBrandScale } from '@better-giving/form/styles/radix-scale';
+import { giftFaq } from './gift-terms';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -656,5 +657,120 @@ describe('the preview', () => {
 		await act(async () => press?.click());
 		expect(writeText).not.toHaveBeenCalled();
 		expect(press?.getAttribute('aria-label')).toBe('Copy link');
+	});
+});
+
+describe('How your gift works', () => {
+	// the questions a page answers where its form has a fiscal sponsor, as ./gift-terms.ts words
+	// them; ./gift-terms.spec.ts holds the words themselves to the letter.
+	const SPONSORED = giftFaq({
+		orgLegalName: 'Northside Neighbors',
+		deductibilityStatement: 'Better Giving is a 501(c)(3). Your gift is tax-deductible.',
+		sponsor: {
+			legalName: 'Better Giving, Inc.',
+			ein: '87-3758939',
+			termsUrl: 'https://sponsor.example/terms-of-use/',
+			privacyUrl: 'https://sponsor.example/privacy-policy/'
+		}
+	});
+	const QUESTIONS = [
+		'Who receives my donation?',
+		'Who decides where it goes?',
+		'What if I pick a program or add a note?',
+		'Is my donation tax-deductible?'
+	];
+	// a feature on three tiers and a photo, with no questions of its own.
+	const FEATURE_NO_FAQ = { ...FEATURE, tiers: [tier(2500), tier(5000), tier(10000)], faq: [] };
+
+	/** the group's heading and its questions, read off the one section drawing it. */
+	const gift = (root: HTMLElement) => {
+		const sections = root.querySelectorAll('[data-area="gift-faq"]');
+		expect(sections).toHaveLength(1);
+		const section = sections[0];
+		return {
+			heading: section?.querySelector('h2')?.textContent,
+			questions: [...(section?.querySelectorAll('.page-faq-question') ?? [])].map(
+				(question) => question.textContent
+			)
+		};
+	};
+	const said = (root: HTMLElement) =>
+		[...root.querySelectorAll('h2')].filter((h2) => h2.textContent === 'How your gift works');
+
+	const LETTER_FAQ = { ...LETTER, tiers: [tier(2500)], faq: [question] };
+	const PAGES = [
+		['card', 'campaign', CARD],
+		['letter', 'campaign', LETTER_FAQ],
+		['letter', 'campaign', LETTER],
+		['feature', 'campaign', FEATURE],
+		['feature', 'campaign', FEATURE_NO_FAQ],
+		['donation', 'donation_page', defaultDonationPage()]
+	] as const;
+
+	it.each(PAGES)('draws its heading and four questions in the %s', (layout, type, page) => {
+		const root = mount(<PageView {...props(type, page, { giftFaq: SPONSORED })} />);
+		expect(layoutOf(root)).toBe(layout);
+		expect(gift(root)).toEqual({ heading: 'How your gift works', questions: QUESTIONS });
+	});
+
+	it.each([
+		['letter', LETTER],
+		['feature', FEATURE_NO_FAQ]
+	] as const)('draws them in the %s where the page has no questions of its own', (_, page) => {
+		const root = mount(<PageView {...props('campaign', page, { giftFaq: SPONSORED })} />);
+		expect(root.querySelector('[data-area="faq"]')).toBeNull();
+		expect(gift(root).questions).toEqual(QUESTIONS);
+	});
+
+	it.each(PAGES)('draws none of it in the %s where the form has no sponsor', (_, type, page) => {
+		const root = mount(<PageView {...props(type, page, { giftFaq: null })} />);
+		expect(root.querySelector('[data-area="gift-faq"]')).toBeNull();
+		expect(said(root)).toEqual([]);
+		expect(root.textContent).not.toContain('Who decides where it goes?');
+	});
+
+	it('stands straight after the page’s own questions, open where they are folded', () => {
+		const letter = mount(<PageView {...props('campaign', LETTER_FAQ, { giftFaq: SPONSORED })} />);
+		expect(areas(letter).slice(-3)).toEqual(['faq', 'gift-faq', 'share']);
+		expect(letter.querySelector('[data-area="gift-faq"] details')).toBeNull();
+
+		const feature = mount(<PageView {...props('campaign', FEATURE, { giftFaq: SPONSORED })} />);
+		expect(areas(feature).slice(-4)).toEqual(['faq', 'gift-faq', 'about', 'share']);
+		expect(feature.querySelector('[data-area="gift-faq"] details')).toBeNull();
+		expect(feature.querySelectorAll('[data-area="gift-faq"] .page-faq-answer')).toHaveLength(4);
+		expect(feature.querySelector('[data-area="faq"] details')).not.toBeNull();
+	});
+
+	it('stands after the box on the card and ahead of About us on the Donation page', () => {
+		const card = mount(<PageView {...props('campaign', CARD, { giftFaq: SPONSORED })} />);
+		expect(areas(card)).toEqual([
+			'cover',
+			'title',
+			'goal',
+			'box',
+			'lede',
+			'story',
+			'gift-faq',
+			'share'
+		]);
+		const donation = mount(
+			<PageView {...props('donation_page', defaultDonationPage(), { giftFaq: SPONSORED })} />
+		);
+		expect(areas(donation)).toEqual(['title', 'chooser', 'box', 'gift-faq', 'about', 'share']);
+	});
+
+	it('answers each question, linking the sponsor’s terms in a tab of its own', () => {
+		const root = mount(<PageView {...props('campaign', CARD, { giftFaq: SPONSORED })} />);
+		const answers = [...root.querySelectorAll('[data-area="gift-faq"] .page-faq-answer')];
+		expect(answers.map((answer) => answer.textContent)).toEqual([
+			'Your donation is made to Better Giving (EIN 87-3758939), a tax-exempt US 501(c)(3) charity, with your recommendation that it be granted to Northside Neighbors as unrestricted funds.',
+			'Better Giving has exclusive legal control over your donation and makes the final decision on grants. It may select another eligible charity to receive the grant, as Better Giving’s Terms of Service explain.',
+			'Any program, fund, designation or restriction you choose is treated as a recommendation only.',
+			'Better Giving is a 501(c)(3). Your gift is tax-deductible. Check with your tax advisor, as rules vary.'
+		]);
+		const links = [...root.querySelectorAll('[data-area="gift-faq"] a')];
+		expect(
+			links.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('target')])
+		).toEqual([['Terms of Service', 'https://sponsor.example/terms-of-use/', '_blank']]);
 	});
 });

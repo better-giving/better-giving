@@ -6,7 +6,7 @@ import { Facts, FOOTER } from './admin-alert';
 // the mail that tells the organisation a donor has asked their broker or IRA custodian to send a
 // pledged gift — the donor's "I've contacted my broker" or "I've asked my custodian".
 //
-// sent once per pledge, to the same address as ./admin-alert.tsx and in the same voice, with the
+// sent once per pledge, to the same people as ./admin-alert.tsx and in the same voice, with the
 // same labelled facts so the reference can be read character by character against a transfer.
 //
 // a stock pledge states shares and no dollar figure anywhere: nothing has been valued until the

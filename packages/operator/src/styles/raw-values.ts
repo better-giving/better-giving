@@ -117,11 +117,11 @@ const RAW_COLOUR = new RegExp(
 const RAW_LENGTH = /(?<![\w.#-])-?\d*\.?\d+(?:px|rem|em|ch|vh|dvh|vw)(?![\w-])/g;
 
 // the two breakpoints, and they are permitted in a media condition only: a media condition cannot
-// read a custom property, so those two numbers are the one place this system is spelled as a
-// literal at its call site. the same number in a declaration is `--admin-measure-column` spelled by
-// hand and fails here, and it is the same length as well as the same string: ./base.css leaves the
-// document root's font-size at the initial value, so a rem in a declaration and a rem in a media
-// condition resolve against the same size.
+// read a custom property, so those two numbers are spelled as literals at their call sites. the
+// same number in a declaration is `--admin-measure-column` spelled by hand and fails here, and it
+// is the same length as well as the same string: ./base.css leaves the document root's font-size
+// at the initial value, so a rem in a declaration and a rem in a media condition resolve against
+// the same size.
 const BREAKPOINTS = new Set(['44rem', '64rem']);
 // the full-height column measures itself against the viewport, and no token could hold that.
 const VIEWPORT_LENGTHS = new Set(['100dvh']);

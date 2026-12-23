@@ -114,7 +114,11 @@ import {
 	OPENED_TRIBUTE,
 	givesOnce,
 	isInKind,
+	MAX_SHARES,
 	ONE_TIME_RAILS,
+	sharesOf,
+	sumShares,
+	wholeSharesAt,
 	type AmountDecision,
 	type AmountDraft,
 	type FormValue,
@@ -432,11 +436,6 @@ export type CheckoutContext = {
 	 * prices the gift only while the coin and the canonical quantity on the draft are still these.
 	 */
 	readonly coinPrice: (CoinPricing & { readonly minor: number | null }) | null;
-	/**
-	 * the donor came back to the first step by "Change what you give" on the address screen, so a
-	 * renderer focuses the unit pill. cleared once the donor picks or leaves the step.
-	 */
-	readonly unitReturned: boolean;
 	/** the coin amount waiting to be priced, from the keystroke or pick that asked until its answer. */
 	readonly pricing: CoinPricing | null;
 	/** the read pricing `pricing`, stopped when a newer amount replaces it. */
@@ -465,7 +464,9 @@ export type CheckoutContext = {
 
 /**
  * why a custom contribution is refused: `missing` is the box holding no amount, empty or 0, while
- * Custom is picked, and `too_large` an amount past `MAX_CONTRIBUTION_MINOR` (./v1.ts).
+ * Custom is picked, and `too_large` an amount past `MAX_CONTRIBUTION_MINOR` (./v1.ts). on a stock
+ * gift the box holds shares: `missing` is text that is no share count, and `too_large` one that
+ * takes the gift and the contribution past `MAX_SHARES` (./value.ts) together.
  */
 export type ContributionRefusal = 'missing' | 'too_large';
 
@@ -479,25 +480,28 @@ export type ContributionPick = number | 'custom';
  * the contribution to `FormConfig.sponsor` asked beside the gift, as the review step's row holds it.
  *
  * `pick` is `null` until the donor picks, which is how the row opens whatever `Contribution.startsAt`
- * says. `typedMinor` is the custom box, `null` while it is empty. `refusal` is set where the box was
- * left, or Donate pressed, holding no amount or one past the cap, and cleared by the next keystroke.
+ * says. `typedMinor` is the custom box, `null` while it is empty. `typedShares` is the box on a stock
+ * gift, present exactly while Custom is picked on one: what was typed, as typed, and the ticker it
+ * counts. `refusal` is set where the box was left, or the step's button pressed, holding no amount or
+ * one past the cap, and cleared by the next keystroke.
  *
- * what it adds to the charge is `contributionMinor` below, never `typedMinor`.
+ * what it adds to the charge is `contributionMinor` below, never `typedMinor`, and what it adds to a
+ * stock gift `contributionShares`.
  */
 export type ContributionDraft = {
 	readonly pick: ContributionPick | null;
 	readonly typedMinor: number | null;
+	readonly typedShares?: { readonly ticker: string; readonly text: string };
 	readonly refusal: ContributionRefusal | null;
 };
 
 const UNPICKED: ContributionDraft = { pick: null, typedMinor: null, refusal: null };
 
 /**
- * the rails a quote refuses a contribution on: a fund's grant and a coin (`refusedContribution` in
- * packages/app/src/lib/server/donations/quote.ts), and the two pledges (`NO_PLEDGE_CONTRIBUTION`
- * in packages/app/src/lib/server/donations/quote-input.ts).
+ * the rails that take no contribution: a fund's grant, a coin and an IRA (QCD) pledge
+ * (`QuoteRequest.contributionMinor` in ./v1.ts).
  */
-const RAILS_WITHOUT_CONTRIBUTION: readonly PaymentMethod[] = ['daf', 'crypto', 'stock', 'ira_qcd'];
+const RAILS_WITHOUT_CONTRIBUTION: readonly PaymentMethod[] = ['daf', 'crypto', 'ira_qcd'];
 
 /** the refusal an amount earns, or `null` for one a quote takes: a cent up to the cap. */
 function contributionRefusalOf(minor: number | null): ContributionRefusal | null {
@@ -528,9 +532,56 @@ export function contributionRates(
 }
 
 /**
+ * the rates the row offers for a stock gift of `giftShares`, each with the whole shares it comes to
+ * (`wholeSharesAt` in ./value.ts), in the config's order. less any that rounds to no share or takes
+ * the gift past `MAX_SHARES`. of two that come to the same shares, the one those shares are nearest
+ * to is offered: one share of a gift of ten is 10% of it, not 5%.
+ */
+export function contributionShareRates(
+	config: FormConfig,
+	giftShares: string
+): readonly { readonly rate: number; readonly shares: string }[] {
+	const off = (rate: number, shares: string) =>
+		Math.abs(rate * Number(giftShares) - Number(shares));
+	const offered: { rate: number; shares: string }[] = [];
+	for (const rate of config.contribution?.options ?? []) {
+		const shares = String(wholeSharesAt(rate, giftShares));
+		if (shareRefusalOf(shares, giftShares) !== null) continue;
+		const same = offered.find((earlier) => earlier.shares === shares);
+		if (same === undefined) offered.push({ rate, shares });
+		else if (off(rate, shares) < off(same.rate, shares)) same.rate = rate;
+	}
+	return offered;
+}
+
+/** the refusal a typed share count earns beside a gift of `giftShares`, or `null` for one it takes. */
+function shareRefusalOf(text: string, giftShares: string): ContributionRefusal | null {
+	const shares = sharesOf(text);
+	if (shares !== null) return sumShares(giftShares, shares) === null ? 'too_large' : null;
+	return Number(canonicalDecimal(text) ?? 0) > MAX_SHARES ? 'too_large' : 'missing';
+}
+
+/** the shares the decided gift gives, or `null` where it gives none. */
+function stockGiven(context: CheckoutContext): StockPick | null {
+	const inKind = context.fv?.inKind;
+	return inKind?.kind === 'stock' ? { ticker: inKind.ticker, shares: inKind.shares } : null;
+}
+
+/** the rates the row offers for the decided gift, in its own unit: shares of a stock, or money. */
+export function offeredRates(context: CheckoutContext): readonly number[] {
+	const stock = stockGiven(context);
+	const offered =
+		stock === null
+			? contributionRates(context.config, context.fv?.amountMinor ?? 0)
+			: contributionShareRates(context.config, stock.shares);
+	return offered.map(({ rate }) => rate);
+}
+
+/**
  * whether the review step draws the contribution row: the card asks one, the gift is one-time, and
- * the rail is one a quote takes a contribution beside. the rail is the one the fee row prices
- * (`currentEstimate` below). off this, the draft is kept and nothing is counted.
+ * the rail is one that takes a contribution. the rail is the one the fee row prices
+ * (`currentEstimate` below), and stock is one only where the decided gift gives shares (`stockGiven`
+ * above). off this, the draft is kept and nothing is counted.
  */
 export function contributionIsAsked(context: CheckoutContext): boolean {
 	const method = context.payerDraft.method ?? pickedMethod(context);
@@ -538,7 +589,8 @@ export function contributionIsAsked(context: CheckoutContext): boolean {
 		context.contribution !== null &&
 		context.fv?.frequency === 'one_time' &&
 		method !== undefined &&
-		!RAILS_WITHOUT_CONTRIBUTION.includes(method)
+		!RAILS_WITHOUT_CONTRIBUTION.includes(method) &&
+		(method !== 'stock' || stockGiven(context) !== null)
 	);
 }
 
@@ -547,7 +599,8 @@ export function contributionIsAsked(context: CheckoutContext): boolean {
  * gift, or the custom box's amount where it is one a quote takes, while the row is asked; 0
  * otherwise. a box empty or at 0, an amount still being typed past the cap, and a refused one all
  * count as nothing. it is what the quote is sent (`quoteRequest`) and what the total states
- * (`shownTotalMinor`).
+ * (`shownTotalMinor`). a stock gift has no amount, so it adds 0 here and its contribution is
+ * `contributionShares` below.
  */
 export function contributionMinor(context: CheckoutContext): number {
 	const draft = context.contribution;
@@ -563,25 +616,65 @@ export function contributionMinor(context: CheckoutContext): number {
 }
 
 /**
- * the draft once the custom box is left: empty, 0 or past the cap is refused, keeping the pick and
- * what was typed. a rate pick has no box and is kept as it is.
+ * what the contribution adds to a stock gift now, in shares of the gift's own ticker: the picked
+ * rate's whole shares, or the custom box's count where it is one the gift takes, while the row is
+ * asked; `null` otherwise. counted as `contributionMinor` above is, sent as
+ * `StockPledgeRequest.contributionShares` (./v1.ts) and stated in the review step's list.
  */
-function committedContribution(draft: ContributionDraft): ContributionDraft {
-	if (draft.pick !== 'custom') return draft;
-	return { ...draft, refusal: contributionRefusalOf(draft.typedMinor) };
+export function contributionShares(context: CheckoutContext): string | null {
+	const { contribution: draft } = context;
+	const stock = stockGiven(context);
+	if (draft === null || stock === null || !contributionIsAsked(context)) return null;
+	if (draft.pick !== 'custom') {
+		const offered = contributionShareRates(context.config, stock.shares);
+		return offered.find(({ rate }) => rate === draft.pick)?.shares ?? null;
+	}
+	const typed = draft.typedShares?.text ?? '';
+	if (draft.refusal !== null || shareRefusalOf(typed, stock.shares) !== null) return null;
+	return sharesOf(typed);
 }
 
 /**
- * the draft the review step opens on for the decided gift: a rate picked for a gift whose amount
- * has since moved it out of the row (`contributionRates` above) is undone.
+ * the draft once the custom box is left: empty, 0, past the cap or, on a stock gift, no share count
+ * is refused, keeping the pick and what was typed. a rate pick has no box and is kept as it is.
+ */
+function committedContribution(
+	context: CheckoutContext,
+	draft: ContributionDraft
+): ContributionDraft {
+	if (draft.pick !== 'custom') return draft;
+	const stock = stockGiven(context);
+	const refusal =
+		stock === null
+			? contributionRefusalOf(draft.typedMinor)
+			: shareRefusalOf(draft.typedShares?.text ?? '', stock.shares);
+	return { ...draft, refusal };
+}
+
+/**
+ * the draft the review step opens on for the decided gift: a rate picked for a gift that has since
+ * moved it out of the row (`offeredRates` above) is undone, and so is a custom amount typed in
+ * another unit, money or another ticker's shares. a refused share count is read again beside the
+ * gift's own shares, which may have changed.
  */
 function standingContribution(context: CheckoutContext): ContributionDraft | null {
 	const { contribution: draft, fv } = context;
-	if (draft === null || fv === null || typeof draft.pick !== 'number') return draft;
-	const rate = draft.pick;
-	return contributionRates(context.config, fv.amountMinor).some((offered) => offered.rate === rate)
-		? draft
-		: UNPICKED;
+	if (draft === null || draft.pick === null || fv === null) return draft;
+	if (draft.pick !== 'custom') return offeredRates(context).includes(draft.pick) ? draft : UNPICKED;
+	const stock = stockGiven(context);
+	if (draft.typedShares?.ticker !== stock?.ticker) return UNPICKED;
+	return stock === null || draft.refusal === null ? draft : committedContribution(context, draft);
+}
+
+/** the draft once Custom is picked: its box opens empty, on a stock gift counting its shares. */
+function customContribution(context: CheckoutContext): ContributionDraft {
+	const stock = stockGiven(context);
+	return {
+		pick: 'custom',
+		typedMinor: null,
+		...(stock === null ? {} : { typedShares: { ticker: stock.ticker, text: '' } }),
+		refusal: null
+	};
 }
 
 /** a stock pledge's ticker and shares, as `StockPledgeRequest` in ./v1.ts carries them. */
@@ -709,17 +802,6 @@ export type CheckoutEvent =
 	| { readonly type: 'TOGGLE_TRIBUTE' }
 	| { readonly type: 'CONTINUE' }
 	/**
-	 * backing off a screen the flow put the donor on: the correction screen, back to the review step,
-	 * and an open deposit address, back to the first step ("Change what you give").
-	 *
-	 * the step it moves to is written into the transition, so it says nothing
-	 * about where the donor came from. that is enough for a screen with one way off it and is not
-	 * enough for the step head, where a mark on the third step stands for the first: `GO_TO_STEP`
-	 * below is what names a destination, and the two sit beside each other rather than one
-	 * replacing the other.
-	 */
-	| { readonly type: 'BACK' }
-	/**
 	 * the donor pressing one of the marks on the step head to go straight to that step.
 	 *
 	 * it names its destination rather than a direction, because the marks offer every step at once
@@ -764,7 +846,7 @@ export type CheckoutEvent =
 	  }
 	| { readonly type: 'TOGGLE_FEE_COVERAGE' }
 	/**
-	 * a chip in the contribution row pressed: a rate the row offers (`contributionRates`), or the
+	 * a chip in the contribution row pressed: a rate the row offers (`offeredRates`), or the
 	 * custom box opened empty. the pick already held is kept as it is.
 	 */
 	| { readonly type: 'PICK_CONTRIBUTION'; readonly option: ContributionPick }
@@ -772,6 +854,8 @@ export type CheckoutEvent =
 	| { readonly type: 'CLEAR_CONTRIBUTION' }
 	/** the contribution box as typed, `null` where it was emptied (`CLEAR_AMOUNT`'s reason). */
 	| { readonly type: 'SET_CONTRIBUTION'; readonly amountMinor: number | null }
+	/** the contribution box on a stock gift, as typed: a share count, or text that is not one yet. */
+	| { readonly type: 'SET_CONTRIBUTION_SHARES'; readonly shares: string }
 	/** the contribution box left, where an amount is refused, empty or 0 included, and the pick kept. */
 	| { readonly type: 'COMMIT_CONTRIBUTION' }
 	| { readonly type: 'SET_CONSENT'; readonly consented: boolean }
@@ -796,7 +880,6 @@ export type CheckoutEvent =
 	| { readonly type: 'FUND_CLOSED' }
 	| { readonly type: 'CONFIRM' }
 	| { readonly type: 'ACCEPT_MANDATE' }
-	| { readonly type: 'DECLINE_MANDATE' }
 	| { readonly type: 'RETRY' }
 	/** the thank-you's employer box, as the donor types it. */
 	| { readonly type: 'SET_EMPLOYER'; readonly employer: string }
@@ -1058,7 +1141,14 @@ function pledgeRequest(
 		method: _method,
 		...rest
 	} = gift;
-	return { ...rest, method: 'stock', pledgeId, ...context.stock };
+	const contribution = contributionShares(context);
+	return {
+		...rest,
+		method: 'stock',
+		pledgeId,
+		...context.stock,
+		...(contribution === null ? {} : { contributionShares: contribution })
+	};
 }
 
 /**
@@ -1701,6 +1791,25 @@ export function giftTokenOf(context: CheckoutContext): string | null {
 	return giftToken(giftUrl);
 }
 
+/**
+ * the marks on a screen that answers the last step's press, from that step's place among them.
+ *
+ * leaving abandons the intent the screen was about, so the next press is an attempt of its own
+ * rather than a confirmation of this one under a gift the donor may have changed in between. the
+ * details step's entry drops it; the amount step has none, so its arm does.
+ */
+const BACK_FROM_THE_LAST_STEP = [
+	{
+		guard: { type: 'stepIsReachable', params: { from: 'give', to: 'amount' } },
+		target: '#checkout.amount',
+		actions: 'beginAttempt'
+	},
+	{
+		guard: { type: 'stepIsReachable', params: { from: 'give', to: 'details' } },
+		target: '#checkout.details'
+	}
+] as const;
+
 export const checkoutMachine = setup({
 	types: {
 		context: {} as CheckoutContext,
@@ -1982,24 +2091,18 @@ export const checkoutMachine = setup({
 		contributionIsTyped: ({ context }) =>
 			contributionIsAsked(context) && context.contribution?.pick === 'custom',
 
-		/** a press on a chip the row draws for the decided gift (`contributionRates` above). */
+		/** a press on a chip the row draws for the decided gift (`offeredRates` above). */
 		contributionCanBePicked: ({ context, event }) => {
 			if (event.type !== 'PICK_CONTRIBUTION' || !contributionIsAsked(context)) return false;
 			const { option } = event;
-			return (
-				option === 'custom' ||
-				(context.fv !== null &&
-					contributionRates(context.config, context.fv.amountMinor).some(
-						(offered) => offered.rate === option
-					))
-			);
+			return option === 'custom' || offeredRates(context).includes(option);
 		},
 
 		/** a press over a contribution box holding no amount, or one past the cap. */
 		contributionRefusesPress: ({ context }) =>
 			context.contribution !== null &&
 			contributionIsAsked(context) &&
-			committedContribution(context.contribution).refusal !== null,
+			committedContribution(context, context.contribution).refusal !== null,
 
 		/**
 		 * the server's numbers can be charged and stated.
@@ -2040,8 +2143,7 @@ export const checkoutMachine = setup({
 
 		/** the one place a draft becomes the `fv` every later state is allowed to assume. */
 		commitAmount: assign({
-			fv: ({ context }) => completeAmount(context.draft, context.config, pricedMinor(context)),
-			unitReturned: false
+			fv: ({ context }) => completeAmount(context.draft, context.config, pricedMinor(context))
 		}),
 
 		/**
@@ -2074,22 +2176,26 @@ export const checkoutMachine = setup({
 		 */
 		refreshEstimate: assign({ estimate: ({ context }) => currentEstimate(context) }),
 
-		/** a rate pick the gift moved out of the row undone (`standingContribution` above). */
+		/** undoes a pick the decided gift no longer offers (`standingContribution` above). */
 		standContribution: assign({ contribution: ({ context }) => standingContribution(context) }),
 
-		/** the contribution box left, or Donate pressed over it (`committedContribution` above). */
+		/**
+		 * the contribution box left, or the step's button pressed over it (`committedContribution`
+		 * above).
+		 */
 		commitContribution: assign({
 			contribution: ({ context }) =>
-				context.contribution === null ? null : committedContribution(context.contribution)
+				context.contribution === null ? null : committedContribution(context, context.contribution)
 		}),
 
 		/**
 		 * clears everything that belonged to the previous attempt.
 		 *
 		 * on entry to both editable steps rather than on each route back into them, because every
-		 * way back — backing out of the correction screen, declining a mandate, retrying a failure,
+		 * way back — leaving the correction screen, a mandate or a deposit address, retrying a failure,
 		 * retrying an expired verification — leaves behind an intent that is spent or abandoned and
-		 * the decisions that were made about it. One place, so a fifth route in cannot forget one.
+		 * the decisions that were made about it. One place, so a new route in cannot forget one.
+		 * the amount step has no entry, so those three screens' mark for it runs this itself.
 		 * it is idempotent, which is what lets a donor walking from the details step to the review
 		 * step run it twice without losing anything they typed.
 		 *
@@ -2157,12 +2263,8 @@ export const checkoutMachine = setup({
 		 * stand on again once the attempt is over (`displacedRail`).
 		 */
 		chooseStock: assign(({ context }, params: StockPick | undefined) => {
-			const inKind = context.fv?.inKind;
-			const stock =
-				params ??
-				(inKind?.kind === 'stock' ? { ticker: inKind.ticker, shares: inKind.shares } : null);
 			return {
-				stock,
+				stock: params ?? stockGiven(context),
 				displacedRail: standingRail(context),
 				payerDraft: { ...context.payerDraft, method: 'stock' as const }
 			};
@@ -2382,7 +2484,6 @@ export const checkoutMachine = setup({
 		pledgeResave: null,
 		pledgeIdRetaken: false,
 		coinPrice: null,
-		unitReturned: false,
 		pricing: null,
 		estimateRead: null,
 		wallets: [],
@@ -2553,8 +2654,7 @@ export const checkoutMachine = setup({
 									...(changed ? { quantity: undefined } : {}),
 									...(isInKind(event.unit) ? { frequency: 'one_time' as const } : {})
 								},
-								coinRefusal: changed ? null : context.coinRefusal,
-								unitReturned: false
+								coinRefusal: changed ? null : context.coinRefusal
 							};
 						}),
 						'priceTyped'
@@ -2643,8 +2743,7 @@ export const checkoutMachine = setup({
 							const changed = !sameUnit(context.draft.unit, draft.unit);
 							return {
 								draft,
-								coinRefusal: changed ? null : context.coinRefusal,
-								unitReturned: false
+								coinRefusal: changed ? null : context.coinRefusal
 							};
 						}),
 						'priceTyped'
@@ -2841,9 +2940,6 @@ export const checkoutMachine = setup({
 				/**
 				 * the marks: the amount step behind, the review step ahead.
 				 *
-				 * `BACK` is not handled here. the way back off a numbered step is a mark; `BACK` is
-				 * sent only by the correction screen and an open deposit address (`BACK` above).
-				 *
 				 * the backwards branch is unguarded and the forwards one asks what this step's own
 				 * Continue asks, so the pair is the same gate a donor met walking here.
 				 */
@@ -2919,7 +3015,9 @@ export const checkoutMachine = setup({
 							contribution: ({ context, event }) =>
 								context.contribution?.pick === event.option
 									? context.contribution
-									: { pick: event.option, typedMinor: null, refusal: null }
+									: event.option === 'custom'
+										? customContribution(context)
+										: { ...UNPICKED, pick: event.option }
 						}),
 						'refreshEstimate'
 					]
@@ -2942,6 +3040,19 @@ export const checkoutMachine = setup({
 						'refreshEstimate'
 					]
 				},
+				SET_CONTRIBUTION_SHARES: {
+					guard: 'contributionIsTyped',
+					actions: assign({
+						contribution: ({ context, event }) =>
+							context.contribution?.typedShares === undefined
+								? context.contribution
+								: {
+										...context.contribution,
+										typedShares: { ...context.contribution.typedShares, text: event.shares },
+										refusal: null
+									}
+					})
+				},
 				COMMIT_CONTRIBUTION: {
 					guard: 'contributionIsAsked',
 					actions: ['commitContribution', 'refreshEstimate']
@@ -2960,7 +3071,11 @@ export const checkoutMachine = setup({
 					},
 					// a stock gift's Continue saves its pledge on the shares the first step picked,
 					// through `holding` as the details step's press does where it has no review step.
-					{ guard: 'givesStockFromReview', target: 'holding', actions: 'chooseStock' },
+					{
+						guard: 'givesStockFromReview',
+						target: 'holding',
+						actions: ['commitContribution', 'chooseStock']
+					},
 					{
 						guard: 'payerIsComplete',
 						target: 'holding',
@@ -3351,7 +3466,7 @@ export const checkoutMachine = setup({
 		 *
 		 * a state rather than a silently different number in the same receipt. the donor has
 		 * already pressed the button that spends the money, so the only honest thing left is to
-		 * stop, name both figures and ask again — which is why this screen's own control carries a
+		 * stop, show the new figure and ask again — which is why this screen's own control carries a
 		 * different verb from the one that reached it.
 		 *
 		 * it is not on the ordinary path. a quote that matches goes straight to the mandate or to
@@ -3361,10 +3476,7 @@ export const checkoutMachine = setup({
 			on: {
 				// the mandate arm first, for the reason the junction above states.
 				CONFIRM: [{ guard: 'quoteRequiresMandate', target: 'mandate' }, { target: 'confirming' }],
-				// backing out abandons the intent this screen was about: the review step's entry
-				// drops it, so the next press is an attempt of its own rather than a confirmation of
-				// this one under details the donor may have changed in between.
-				BACK: { target: 'give' }
+				GO_TO_STEP: BACK_FROM_THE_LAST_STEP
 			}
 		},
 
@@ -3372,8 +3484,8 @@ export const checkoutMachine = setup({
 		 * the donor accepts the provider's own wording authorizing a debit from their bank account.
 		 *
 		 * the provider's wording, never ours — the text is a legal instrument and writing one
-		 * on the org's behalf is not something this project does. Declining returns to the form
-		 * rather than failing: refusing to authorize a debit is a change of rail, not an error.
+		 * on the org's behalf is not something this project does. a donor who will not authorize
+		 * it leaves by the marks: refusing a debit is a change of gift, not an error.
 		 */
 		mandate: {
 			on: {
@@ -3381,7 +3493,7 @@ export const checkoutMachine = setup({
 					target: 'confirming',
 					actions: assign({ mandateAccepted: () => true })
 				},
-				DECLINE_MANDATE: { target: 'give' }
+				GO_TO_STEP: BACK_FROM_THE_LAST_STEP
 			}
 		},
 
@@ -3440,8 +3552,7 @@ export const checkoutMachine = setup({
 					 * the donor had not finished the provider's own fields, so nothing was attempted.
 					 *
 					 * the one answer to a confirmation that is not an ending, and it lands back on the step
-					 * the press was made on — the same treatment `DECLINE_MANDATE` gets from `mandate`
-					 * below, for the same reason: refusing to take an unfinished form is not an error, it
+					 * the press was made on — refusing to take an unfinished form is not an error, it
 					 * is the form still being filled in. no `failure` is carried and none may be, because
 					 * the fields say which of them is unfinished in the provider's own frame and a second
 					 * sentence on the card around them is one the donor has to reconcile against the first.
@@ -3570,18 +3681,16 @@ export const checkoutMachine = setup({
 				 *
 				 * past `Deposit.validUntil` the address, the memo and every way to copy them are
 				 * withdrawn so nobody sends to an address no longer watched, and the reading goes on:
-				 * a coin sent before then may still arrive. the way back to the first step is on the open
-				 * address alone, because the closed one's screen draws no control.
+				 * a coin sent before then may still arrive. the marks lead back from the open address
+				 * alone, because the closed one's screen draws no control.
 				 */
 				address: {
 					initial: 'open',
 					states: {
-						// "Change what you give": the first step, where the coin was picked, with the pick and
-						// its amount kept and the pill to be focused (`unitReturned`).
 						open: {
 							after: { depositWindow: 'closed' },
 							on: {
-								BACK: { target: '#checkout.amount', actions: assign({ unitReturned: true }) }
+								GO_TO_STEP: BACK_FROM_THE_LAST_STEP
 							}
 						},
 						closed: {}

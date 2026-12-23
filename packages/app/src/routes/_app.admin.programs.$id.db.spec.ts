@@ -51,7 +51,7 @@ type Loaded = {
 	description: string | null;
 	status: string;
 	archived: boolean;
-	publicPage: { url: string; previewSrc: string };
+	publicUrl: string;
 	editor: { name: string; description: string } | null;
 	imageId: string | null;
 	saved: 'details' | null;
@@ -164,8 +164,9 @@ function stored(): Promise<string> {
 describe('/admin/programs/[id] load', () => {
 	it('seeds the boxes from the row, with the description as text rather than null', async () => {
 		// `null` is the column and `''` is the box: a box seeded from `null` would show the word.
+		await run(stmt('update program set description = null where id = ?', PROGRAM_ID));
 		const loaded = await load();
-		expect(loaded.editor).toEqual({ name: 'Clean Water', description: 'Wells in the east.' });
+		expect(loaded.editor).toEqual({ name: 'Clean Water', description: '' });
 	});
 
 	it('opens with no message under any box, on a cause nobody has typed into', async () => {
@@ -186,20 +187,12 @@ describe('/admin/programs/[id] load', () => {
 		expect(loaded.status).toBe('archived');
 	});
 
-	it('names the public page on the origin it was asked on, and the preview the card frames', async () => {
-		const before = (await load()).publicPage;
-		expect(before.url).toBe(`${ORIGIN}/programs/${PROGRAM_ID}`);
-		expect(before.previewSrc).toMatch(new RegExp(`^/programs/${PROGRAM_ID}/preview\\?v=.+$`));
-		// a save writes the row's version, and the frame's address moves with it, so the frame draws
-		// what was saved.
-		await run(stmt(`update program set updated_at = updated_at + 1 where id = ?`, PROGRAM_ID));
-		const saved = (await load()).publicPage;
-		expect(saved.previewSrc).not.toBe(before.previewSrc);
+	it('names the public page on the origin it was asked on, archived or not', async () => {
+		const address = `${ORIGIN}/programs/${PROGRAM_ID}`;
+		expect((await load()).publicUrl).toBe(address);
 		// an archived program's page is still there to open: it tells donors it is closed.
 		await archiveInPlace();
-		const after = (await load()).publicPage;
-		expect(after.url).toBe(before.url);
-		expect(after.previewSrc).toMatch(new RegExp(`^/programs/${PROGRAM_ID}/preview\\?v=.+$`));
+		expect((await load()).publicUrl).toBe(address);
 	});
 
 	it('answers a 404 naming the id for a cause that is not there', async () => {
@@ -244,9 +237,19 @@ describe('/admin/programs/[id] save', () => {
 		expect((await load()).saved).toBeNull();
 	});
 
+	it('refuses a blank description under its box, and writes nothing', async () => {
+		const { failure } = await post(DETAILS_FORM, { name: 'Water', description: '  ' });
+		expect(failure?.status).toBe(400);
+		expect(Object.keys(failure?.errors ?? {})).toEqual(['description']);
+		expect(await readProgram(db, PROGRAM_ID)).toMatchObject({ name: 'Clean Water' });
+	});
+
 	it('refuses a name another cause already carries, under the box holding it', async () => {
 		await insertProgram({ id: 'prg_gala0000000001', name: 'Gala' });
-		const { failure } = await post(DETAILS_FORM, { name: 'Gala', description: '' });
+		const { failure } = await post(DETAILS_FORM, {
+			name: 'Gala',
+			description: 'Wells in the east.'
+		});
 		expect(failure?.status).toBe(400);
 		expect(failure?.errors.name?.at(-1)).toBe('A program with this name already exists.');
 		expect(await readProgram(db, PROGRAM_ID)).toMatchObject({ name: 'Clean Water' });
@@ -266,7 +269,10 @@ describe('/admin/programs/[id] save', () => {
 		// nothing in this app clears `archived_at`, so an update that landed on a retired cause
 		// would leave one renamed by somebody who believed they had brought it back.
 		await archiveInPlace();
-		const { failure } = await post(DETAILS_FORM, { name: 'Water', description: '' });
+		const { failure } = await post(DETAILS_FORM, {
+			name: 'Water',
+			description: 'Wells in the east.'
+		});
 		expect(failure?.status).toBe(400);
 		expect(failure?.message).toContain('archived');
 		expect(await readProgram(db, PROGRAM_ID)).toMatchObject({ name: 'Clean Water' });
@@ -278,7 +284,7 @@ describe('/admin/programs/[id] save — the photo', () => {
 		const photo = await stored();
 		const { redirect } = await post(DETAILS_FORM, {
 			name: 'Clean Water',
-			description: '',
+			description: 'Wells in the east.',
 			image_id: photo
 		});
 		expect(redirect?.status).toBe(303);
@@ -286,11 +292,15 @@ describe('/admin/programs/[id] save — the photo', () => {
 	});
 
 	it('replaces one photo with another', async () => {
-		await post(DETAILS_FORM, { name: 'Clean Water', description: '', image_id: await stored() });
+		await post(DETAILS_FORM, {
+			name: 'Clean Water',
+			description: 'Wells in the east.',
+			image_id: await stored()
+		});
 		const next = await stored();
 		const { redirect } = await post(DETAILS_FORM, {
 			name: 'Clean Water',
-			description: '',
+			description: 'Wells in the east.',
 			image_id: next
 		});
 		expect(redirect?.status).toBe(303);
@@ -298,10 +308,14 @@ describe('/admin/programs/[id] save — the photo', () => {
 	});
 
 	it('clears the photo on an empty box', async () => {
-		await post(DETAILS_FORM, { name: 'Clean Water', description: '', image_id: await stored() });
+		await post(DETAILS_FORM, {
+			name: 'Clean Water',
+			description: 'Wells in the east.',
+			image_id: await stored()
+		});
 		const { redirect } = await post(DETAILS_FORM, {
 			name: 'Clean Water',
-			description: '',
+			description: 'Wells in the east.',
 			image_id: ''
 		});
 		expect(redirect?.status).toBe(303);
@@ -312,7 +326,7 @@ describe('/admin/programs/[id] save — the photo', () => {
 		const unknown = '019fb700-0000-7000-8000-00000000dead';
 		const { failure } = await post(DETAILS_FORM, {
 			name: 'Water',
-			description: '',
+			description: 'Wells in the east.',
 			image_id: unknown
 		});
 		expect(failure?.status).toBe(400);
@@ -379,11 +393,6 @@ describe('/admin/programs/[id] archive', () => {
 		expect(failure?.status).toBe(400);
 		expect(failure?.message).toContain('already archived');
 		expect((await readProgram(db, PROGRAM_ID))?.archivedAt).toEqual(before);
-	});
-
-	it('does not delete the row, because a gift points at it forever', async () => {
-		await post(ARCHIVE_FORM);
-		expect(await readProgram(db, PROGRAM_ID)).not.toBeNull();
 	});
 
 	it('refuses a body naming no form on this screen', async () => {

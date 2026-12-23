@@ -27,7 +27,7 @@ export type FormReadinessSeverity = (typeof FORM_READINESS_SEVERITIES)[number];
 /**
  * what a line is about: the three things that stand between a donation form and a donor.
  *
- *   organisation — the registered name and the EIN a form states while asking.
+ *   organisation — the registered name and the EIN a form is refused without.
  *   processor    — at least one payment processor that can settle a gift, without which no form
  *                  is served.
  *   notices      — the notice variable for each processor whose charge keys are set. Live is

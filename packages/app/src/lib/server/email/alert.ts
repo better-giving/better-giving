@@ -1,11 +1,11 @@
 import { IDENTITY_FOLD } from '@better-giving/operator/setup-folds';
 import { adminAlert, type EmailTemplate } from '@better-giving/emails';
 import { renderEmail } from '@better-giving/emails/render';
+import { listJoinedMemberEmails } from '../auth/members';
 import type { Db } from '../db/client';
-import { readOrgProfile } from '../org/queries';
 import type { EmailProvider, SendResult } from './provider';
 
-// the one way this app tells an operator something, and the address it goes to.
+// the one way this app tells an operator something, and the addresses it goes to.
 //
 // a module of its own, beside the port, because the money path and the books both send through
 // it: ../donations/ reaches ../accounting/ through ../books/writes.ts, so a sender living in either
@@ -20,26 +20,29 @@ import type { EmailProvider, SendResult } from './provider';
  */
 export type MailDeps = { readonly db: Db; readonly email: EmailProvider };
 
-/**
- * one operational alert, to the notification address saved in Settings.
- *
- * silent where no address is saved, because there is nowhere to send it — `notification_email` is
- * nullable and a fresh deployment has none. the sentence still reaches the logs either way, which
- * is the floor: an alert nobody configured must not become an exception on the money path.
- */
-export async function alert(deps: MailDeps, input: adminAlert.AdminAlertData): Promise<void> {
+function logError(...args: unknown[]): void {
 	try {
-		console.error(`${input.headline}:`, JSON.stringify(input.facts));
+		console.error(...args);
 	} catch {
 		// nothing to report it to, and nothing on this path may throw.
 	}
+}
+
+/**
+ * one operational alert, to every joined member on this site.
+ *
+ * silent where no member has joined yet, because there is nobody to send it to. the sentence still
+ * reaches the logs either way, which is the floor: an alert on a site with no members must not
+ * become an exception on the money path.
+ */
+export async function alert(deps: MailDeps, input: adminAlert.AdminAlertData): Promise<void> {
+	logError(`${input.headline}:`, JSON.stringify(input.facts));
 
 	await mailOperator(deps, adminAlert.template(input));
 }
 
-// an alert goes to the notification address, which members read, and only the deployer can open
-// Settings (`STAFF_USER_ID`, AGENTS.md → Boundaries), so each action that starts there says who a
-// member asks.
+// an alert goes to every joined member, and only the deployer can open Settings (`STAFF_USER_ID`,
+// AGENTS.md → Boundaries), so each action that starts there says who a member asks.
 
 /** an alert's action where only the organisation's saved details fix what went wrong. */
 export const FILL_IN_ORG_DETAILS =
@@ -64,16 +67,35 @@ export const NO_RESEND =
 	' The email won’t be resent, so contact whoever it was for if they need it.';
 
 /**
- * one message to the notification address saved in Settings, which every alert goes to.
- * `no_address` where none is saved — `notification_email` is nullable and a fresh deployment has
- * none. what to do about a message that did not go is the caller's.
+ * one message to every joined member, the way every operational alert goes. `no_address` where no
+ * member has joined yet (pending invitations do not receive mail until they join). one address
+ * failing stops none of the others, and each failure is logged with its address. a message that
+ * reached anyone was sent; the first failure is answered, or thrown, only where it reached nobody.
  */
 export async function mailOperator(
 	deps: MailDeps,
 	message: EmailTemplate
 ): Promise<SendResult | 'no_address'> {
-	const profile = await readOrgProfile(deps.db);
-	const to = profile?.notificationEmail ?? null;
-	if (to === null) return 'no_address';
-	return deps.email.send({ to, ...(await renderEmail(message)) });
+	const recipients = await listJoinedMemberEmails(deps.db);
+	if (recipients.length === 0) return 'no_address';
+	const rendered = await renderEmail(message);
+	let reached: SendResult | null = null;
+	let failure: (() => SendResult) | null = null;
+	for (const to of recipients) {
+		try {
+			const sent = await deps.email.send({ to, ...rendered });
+			if (sent.ok) {
+				reached ??= sent;
+				continue;
+			}
+			logError(`operator email to ${to} did not send:`, sent.reason, sent.detail);
+			failure ??= () => sent;
+		} catch (error) {
+			logError(`operator email to ${to} failed:`, error);
+			failure ??= () => {
+				throw error;
+			};
+		}
+	}
+	return reached ?? (failure as () => SendResult)();
 }

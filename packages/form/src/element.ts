@@ -597,7 +597,7 @@ export const WALLET_WAITS_ON_CHALLENGE =
 
 /**
  * a wallet's own button pressed, made this card's press: the review step's Donate, which mints the
- * quote, or the correction screen's Confirm, which confirms the one in hand. answers whether the flow
+ * quote, or the correction screen's Give, which confirms the one in hand. answers whether the flow
  * took it, which is whether the wallet's sheet opens (./embed/wallet-button.ts). a review-step
  * press the flow refused is answered by `refused`, as the card answers its own Donate.
  */
@@ -692,9 +692,9 @@ const UNREADABLE_CONFIG_FIX =
 	'The config response must carry formId, at least one providers entry with a name and a ' +
 	'publishableKey, currency, minAmountMinor, maxAmountMinor, at least one known frequency and ' +
 	'payment method, and the orgLegalName, ein and deductibilityStatement the gift is solicited ' +
-	'under. A response that carries a sponsor must give it a legalName and the same ein as the one ' +
-	'above (punctuation may differ); a sponsor missing either, or stating another ein, makes the ' +
-	'config unreadable.';
+	'under. A response that carries a sponsor must give it a legalName, the same ein as the one ' +
+	'above (punctuation may differ), and a termsUrl and privacyUrl that are https addresses; a ' +
+	'sponsor missing any of these, or stating another ein, makes the config unreadable.';
 
 /**
  * the element class, closed over one runtime.

@@ -141,6 +141,7 @@ export async function noteGift(
 		consentedToContact: false,
 		note,
 		noteOnPage,
+		benefit: null,
 		tribute: null,
 		programId: null
 	});

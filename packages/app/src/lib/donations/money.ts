@@ -78,6 +78,17 @@ export function formatMinorBrief(amountMinor: number, currency: string): string 
 	return format.format(amountMinor / 10 ** digits);
 }
 
+/** a stored amount rounded to whole major units, for a headline total: `$1,235` for `$1,234.56`. */
+export function formatMinorWhole(amountMinor: number, currency: string): string {
+	const format = new Intl.NumberFormat(DISPLAY_LOCALE, {
+		style: 'currency',
+		currency,
+		minimumFractionDigits: 0,
+		maximumFractionDigits: 0
+	});
+	return format.format(amountMinor / 10 ** minorUnitDigits(currency));
+}
+
 /**
  * how the whole part of a figure in `currency` is grouped on a screen: the separator, the size of
  * the group nearest the point, and the size of every group before it — `,` 3 3 for `$1,234,567`.

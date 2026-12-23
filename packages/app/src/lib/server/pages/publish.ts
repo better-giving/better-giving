@@ -131,7 +131,9 @@ function settingsColumns(settings: DraftSettings) {
 		maxMinor: settings.maxMinor,
 		programMode: settings.programMode,
 		programId: settings.programId,
-		suggestedAmounts: encodeSuggestedAmounts(settings.suggestedAmounts)
+		suggestedAmounts: encodeSuggestedAmounts(settings.suggestedAmounts),
+		benefitDescription: settings.benefitDescription,
+		benefitValueMinor: settings.benefitValueMinor
 	};
 }
 
@@ -141,13 +143,16 @@ function settingsColumns(settings: DraftSettings) {
  */
 function settingsRule(owned: StoredForm, settings: DraftSettings): ParseResult<DraftSettings> {
 	const { programMode, programId, minMinor, maxMinor, suggestedAmounts } = settings;
+	const { benefitDescription, benefitValueMinor } = settings;
 	const values = formInputValuesFrom({
 		...owned,
 		programMode,
 		programId,
 		minMinor,
 		maxMinor,
-		suggestedAmounts
+		suggestedAmounts,
+		benefitDescription,
+		benefitValueMinor
 	});
 	const program = parseFormProgram(values);
 	const giving = parseFormGiving(values);
@@ -165,7 +170,9 @@ function settingsRule(owned: StoredForm, settings: DraftSettings): ParseResult<D
 			programId: program.value.programId,
 			minMinor: giving.value.minMinor,
 			maxMinor: giving.value.maxMinor,
-			suggestedAmounts: [...giving.value.suggestedAmounts]
+			suggestedAmounts: [...giving.value.suggestedAmounts],
+			benefitDescription: giving.value.benefitDescription,
+			benefitValueMinor: giving.value.benefitValueMinor
 		}
 	};
 }

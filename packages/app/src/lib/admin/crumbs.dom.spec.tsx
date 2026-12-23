@@ -1,5 +1,6 @@
 import { type ReactNode, act } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { createRoutesStub } from 'react-router';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import * as dashboardModule from '../../routes/_app.admin._index';
@@ -12,7 +13,9 @@ import * as giftsModule from '../../routes/_app.admin.donations._index';
 import { handle as exportHandle } from '../../routes/_app.admin.donations.export';
 import { handle as messagesHandle } from '../../routes/_app.admin.donations.messages';
 import { handle as newGiftHandle } from '../../routes/_app.admin.donations.new';
+import { handle as donorHandle } from '../../routes/_app.admin.donors.$id';
 import * as donorsModule from '../../routes/_app.admin.donors._index';
+import * as subscribersModule from '../../routes/_app.admin.donors.subscribers._index';
 import { handle as formHandle } from '../../routes/_app.admin.forms.$id';
 import * as formsModule from '../../routes/_app.admin.forms._index';
 import { handle as newFormHandle } from '../../routes/_app.admin.forms.new';
@@ -27,14 +30,13 @@ import { handle as passwordHandle } from '../../routes/_app.admin.members_.passw
 import * as paymentsModule from '../../routes/_app.admin.payments';
 import { handle as programHandle } from '../../routes/_app.admin.programs.$id';
 import * as programsModule from '../../routes/_app.admin.programs._index';
-import { handle as newProgramHandle } from '../../routes/_app.admin.programs.new';
 import { handle as recurringHandle } from '../../routes/_app.admin.recurring.$id';
 import * as recurringModule from '../../routes/_app.admin.recurring._index';
 import * as mailModule from '../../routes/_app.admin.settings_.mail';
-import * as notificationsModule from '../../routes/_app.admin.settings_.notifications';
 import * as organisationModule from '../../routes/_app.admin.settings_.organisation';
 import { ScreenHeading } from './crumbs';
 import { currentDestination } from './destinations';
+import { FROM_SUBSCRIBERS } from './donors/opened-from';
 
 // the heading each screen's route makes of its `handle`, in page-header-css's two shapes (its usage
 // note, packages/operator/src/registry/styles/page-header-css.usage.md), and what a press on the
@@ -149,16 +151,6 @@ const NESTED: readonly (readonly [string, Screen & { section: string }, string])
 		'Programs'
 	],
 	[
-		'a new program',
-		{
-			path: '/admin/programs/new',
-			at: '/admin/programs/new',
-			handle: newProgramHandle,
-			section: '/admin/programs'
-		},
-		'Programs'
-	],
-	[
 		'a gift',
 		{
 			path: '/admin/donations/:id',
@@ -198,6 +190,17 @@ const NESTED: readonly (readonly [string, Screen & { section: string }, string])
 			section: '/admin/donations'
 		},
 		'Gifts'
+	],
+	[
+		'a donor',
+		{
+			path: '/admin/donors/:id',
+			at: '/admin/donors/1',
+			handle: donorHandle,
+			loaderData: { donorName: 'Ada Okafor' },
+			section: '/admin/donors'
+		},
+		'Donors'
 	],
 	[
 		'a recurring gift',
@@ -295,7 +298,6 @@ const PAGES = [
 /** each section of Settings by its address, with the route module that draws it. */
 const SETTINGS = [
 	['/admin/settings/organisation', organisationModule],
-	['/admin/settings/notifications', notificationsModule],
 	['/admin/settings/mail', mailModule]
 ] as const;
 
@@ -320,6 +322,10 @@ describe('a page with a sidebar entry', () => {
 			await expectSidebarShape(at, module);
 		}
 	);
+
+	it('/admin/donors/subscribers, a tab of Donors, draws its h1 hidden and no trail', async () => {
+		await expectSidebarShape('/admin/donors/subscribers', subscribersModule);
+	});
 });
 
 /** the press a browser sends on the section's crumb, and the flush react router does for it. */
@@ -344,4 +350,41 @@ it('arrives at the section the crumb names', async () => {
 	await press(root);
 
 	expect(root.textContent).toBe('arrived');
+});
+
+it('hydrates a donor page reloaded after it was opened from Subscribers, then names that list', async () => {
+	const Stub = createRoutesStub([
+		{
+			id: 'donor',
+			path: '/admin/donors/:id',
+			handle: donorHandle,
+			loader: () => null,
+			Component: () => <ScreenHeading title="Ada Okafor" />
+		}
+	]);
+	const page = (state: unknown) => (
+		<Stub
+			initialEntries={[{ pathname: '/admin/donors/1', state }]}
+			hydrationData={{ loaderData: { donor: { donorName: 'Ada Okafor' } } }}
+		/>
+	);
+	const root = document.createElement('div');
+	// the browser keeps a history entry's state over a reload; the server is never sent it.
+	root.innerHTML = renderToString(page(null));
+	document.body.appendChild(root);
+	expect(trail(root).map(({ label }) => label)).toEqual(['Donors', 'Ada Okafor']);
+
+	const recovered: unknown[] = [];
+	const hydrated = await act(async () =>
+		hydrateRoot(root, page(FROM_SUBSCRIBERS), {
+			onRecoverableError: (error) => recovered.push(error)
+		})
+	);
+	onTestFinished(() => {
+		act(() => hydrated.unmount());
+		root.remove();
+	});
+
+	expect(recovered).toEqual([]);
+	expect(trail(root).map(({ label }) => label)).toEqual(['Donors', 'Subscribers', 'Ada Okafor']);
 });

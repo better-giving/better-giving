@@ -395,7 +395,7 @@ export async function readOwnedRow(db: Db, row: Page): Promise<StoredForm> {
 /** a settings row as a page document's `settings` holds it. */
 export function settingsOfRow(owned: StoredForm): DraftSettings {
 	const { revenueAccountId, minMinor, maxMinor, currency, programMode, programId } = owned;
-	const { suggestedAmounts, allowedOrigins } = owned;
+	const { suggestedAmounts, allowedOrigins, benefitDescription, benefitValueMinor } = owned;
 	return {
 		revenueAccountId,
 		minMinor,
@@ -404,7 +404,9 @@ export function settingsOfRow(owned: StoredForm): DraftSettings {
 		programMode,
 		programId,
 		suggestedAmounts,
-		allowedOrigins
+		allowedOrigins,
+		benefitDescription,
+		benefitValueMinor
 	};
 }
 
@@ -427,16 +429,17 @@ export async function readTarget(db: Db, target: SettingsTarget): Promise<Page |
 }
 
 /**
- * the draft donation settings of `row` with the program, the bounds and the suggested amounts moved
- * to these, the fund, currency and sites as the draft holds them. a cause newly pinned must be one
- * still offered; a pin the draft already holds is kept as it is, as the form screen keeps a form's.
+ * the draft donation settings of `row` with the program, the bounds, the benefit and the suggested
+ * amounts moved to these, the fund, currency and sites as the draft holds them. a cause newly pinned
+ * must be one still offered; a pin the draft already holds is kept as it is, as the form screen keeps
+ * a form's.
  */
 export async function draftSettingsAfter(
 	db: Db,
 	row: Page,
 	input: {
 		readonly program: ParsedFormProgram;
-		readonly bounds: Pick<ParsedFormGiving, 'minMinor' | 'maxMinor'>;
+		readonly giving: Omit<ParsedFormGiving, 'suggestedAmounts'>;
 		readonly suggestedAmounts: readonly number[];
 	}
 ): Promise<DraftSettings | 'unknown_program'> {
@@ -450,8 +453,10 @@ export async function draftSettingsAfter(
 		...held,
 		programMode,
 		programId,
-		minMinor: input.bounds.minMinor,
-		maxMinor: input.bounds.maxMinor,
+		minMinor: input.giving.minMinor,
+		maxMinor: input.giving.maxMinor,
+		benefitDescription: input.giving.benefitDescription,
+		benefitValueMinor: input.giving.benefitValueMinor,
 		suggestedAmounts: [...input.suggestedAmounts]
 	};
 }

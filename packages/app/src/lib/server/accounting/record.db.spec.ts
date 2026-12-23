@@ -150,8 +150,12 @@ describe('a gift', () => {
 		const received = receivedInHandEntry({
 			paymentId: ids.paymentId,
 			donationId: ids.donationId,
-			revenueAccountId: postableId('donationsDeductible'),
-			amountMinor: 10_000,
+			parts: [
+				{
+					revenueAccountId: postableId('donationsDeductible'),
+					amountMinor: 10_000
+				}
+			],
 			currency: 'USD',
 			dated: OCCURRED_AT
 		});

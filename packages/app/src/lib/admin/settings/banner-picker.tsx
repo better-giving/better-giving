@@ -19,8 +19,8 @@ export type BannerPickerProps = {
 };
 
 /**
- * the donation page's banner: the replace press over its 4:1 preview, and between a pick and its
- * upload the crop card the operator keeps a band of the file in — the logo's picker
+ * the donation page's banner, and a program's: the replace press over its 4:1 preview, and between
+ * a pick and its upload the crop card the operator keeps a band of the file in — the logo's picker
  * (./logo-picker.tsx) at the banner's shape. Cancel posts nothing; Save crops the file to the band
  * and resizes it here (./banner-image.ts), and hands the result to the route.
  */

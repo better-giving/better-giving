@@ -56,15 +56,20 @@ beforeEach(async () => {
 			CONTACT_ID
 		)
 	);
+	await run(stmt('delete from auth_user'));
+	await run(
+		stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+		 values ('01900000-0000-7000-8000-00000000a001', 'Hope Ops', 'ops@hope.example', 1, 0, 0)`)
+	);
 });
 
 /** the organisation's details, without which no donor receipt renders at all. */
 const orgProfile = () =>
 	run(
 		stmt(`insert into org_profile (id, legal_name, tax_id, deductibility_statement, address_line1,
-		                          city, country, notification_email, created_at, updated_at)
+		                          city, country, created_at, updated_at)
 		 values ('default', 'Hope Foundation', '12-3456789', 'No goods or services were provided.',
-		         '1 Main St', 'Springfield', 'US', 'ops@hope.example', 0, 0)`)
+		         '1 Main St', 'Springfield', 'US', 0, 0)`)
 	);
 
 function mailer(ok = true) {
@@ -118,6 +123,8 @@ const target = (over: Partial<Parameters<typeof sendReceipt>[1]> = {}) => ({
 	// packages/emails/src/templates/receipt.spec.tsx; the two cases below are that this module
 	// hands the name over rather than dropping it.
 	program: null as string | null,
+	// the ordinary gift, given for nothing in return.
+	benefit: null as string | null,
 	crypto: null,
 	...over
 });
@@ -138,6 +145,26 @@ describe('sendReceipt()', () => {
 		expect(outcome).toBe('sent');
 		expect(mail.sent.map((m) => m.to)).toEqual(['ada@example.org']);
 		expect(await stampOf()).not.toBeNull();
+	});
+
+	it('says what the donor got back and its value, and that nothing was given where nothing was', async () => {
+		const mail = mailer();
+		const { contribution } = target();
+
+		await sendReceipt(
+			deps(mail.port),
+			target({
+				contribution: { ...contribution, totalMinor: 10_000, nonDeductibleMinor: 4_000 },
+				benefit: 'two gala tickets'
+			})
+		);
+		await db.update(donation).set({ receiptSentAt: null }).where(eq(donation.id, DONATION_ID));
+		await sendReceipt(deps(mail.port), target());
+
+		const [given, plain] = mail.sent;
+		expect(given?.text).toContain('you received two gala tickets');
+		expect(given?.text).toContain('fair market value of what you received at USD 40.00');
+		expect(plain?.text).not.toContain('you received');
 	});
 
 	it('closes on the match note linking the gift page, where the gift has a match row', async () => {
@@ -331,10 +358,10 @@ describe('sendReceipt() — a deployment that cannot render one yet', () => {
 		const mail = mailer();
 
 		// no `org_profile` row, so the donor audience refuses rather than printing a document with a
-		// blank legal name on it (../email/receipt.ts).
+		// blank legal name on it (../email/receipt.ts), and members are alerted.
 		await sendReceipt(deps(mail.port), target());
 
-		expect(mail.sent).toHaveLength(0);
+		expect(mail.sent.map((m) => m.to)).toEqual(['ops@hope.example']);
 		expect(await stampOf()).toBeNull();
 	});
 });
@@ -353,7 +380,7 @@ describe('sendReceipt() — what the operator is told to do about a refusal', ()
 		return sent[0]?.text ?? '';
 	};
 
-	it('names the non-deductible amount a gift carries when this deployment records no goods', async () => {
+	it('names the non-deductible amount a gift carries when the gift records nothing given in return', async () => {
 		const mail = mailer();
 		await sendReceipt(
 			deps(mail.port),

@@ -13,6 +13,7 @@ import { useFetcher, useSubmit } from 'react-router';
 import { SelectWithNote } from '@better-giving/operator/components/forms/SelectWithNote';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import { drawAmountEntry, isComposing, keyInAmountBox, regroupAmountBox } from '../amount-box';
+import { BENEFIT_LIMITS, BenefitFields } from '../forms/benefit-fields';
 import type { Box } from '../use-admin-form';
 import { type AdminActionData, useAdminForm } from '../use-admin-form';
 import { readAmount } from '$lib/forms/amounts';
@@ -701,8 +702,9 @@ const MONTHLY_UNOFFERED =
 	'Monthly giving is off until a connected payment account can collect recurring gifts.';
 
 /**
- * Settings: where a gift goes, the smallest and largest gift, the two switches, the share message
- * and the end date. the end date posts with the browser's own zone, the zone the day ends in.
+ * Settings: where a gift goes, the smallest and largest gift, what the donor gets back, the two
+ * switches, the share message and the end date. the end date posts with the browser's own zone, the
+ * zone the day ends in.
  */
 export function SettingsCard({ seed, version }: CardProps<CampaignSettingsSeed>) {
 	const id = useId();
@@ -715,9 +717,18 @@ export function SettingsCard({ seed, version }: CardProps<CampaignSettingsSeed>)
 	const boxes: Record<string, unknown> = { ...seed.boxes };
 	const changed =
 		programChanged(boxes, held) ||
-		amountsChanged(boxes, held, [EDIT_BOXES.minMinor, EDIT_BOXES.maxMinor], seed.currency) ||
+		amountsChanged(
+			boxes,
+			held,
+			[EDIT_BOXES.minMinor, EDIT_BOXES.maxMinor, EDIT_BOXES.benefitValue],
+			seed.currency
+		) ||
 		ticksChanged(boxes, held, [EDIT_BOXES.openOnMonthly, EDIT_BOXES.dedicationOn]) ||
-		textsChanged(boxes, held, [EDIT_BOXES.shareMessage, EDIT_BOXES.endDate]);
+		textsChanged(boxes, held, [
+			EDIT_BOXES.benefitDescription,
+			EDIT_BOXES.shareMessage,
+			EDIT_BOXES.endDate
+		]);
 	const shareCount = typeof held.share_message === 'string' ? held.share_message.trim().length : 0;
 
 	return (
@@ -763,6 +774,16 @@ export function SettingsCard({ seed, version }: CardProps<CampaignSettingsSeed>)
 					error={firstError(form.allErrors, fields.max_minor.name)}
 				/>
 			</div>
+			<BenefitFields
+				id={`${id}-benefit`}
+				boxes={{
+					benefit_description: fields.benefit_description,
+					benefit_value_minor: fields.benefit_value_minor
+				}}
+				currency={seed.currency}
+				hint={BENEFIT_LIMITS}
+				affixed
+			/>
 			<CheckboxGroup
 				id={`${id}-opens`}
 				legend="Donation box"

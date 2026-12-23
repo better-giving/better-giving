@@ -64,6 +64,8 @@ function formRecord(overrides: Partial<FormRecord> = {}): FormRecord {
 		// yet — what a form does about causes reaches a donor in a later slice.
 		programMode: 'none',
 		programId: null,
+		benefitDescription: null,
+		benefitValueMinor: null,
 		...overrides
 	};
 }
@@ -79,7 +81,6 @@ function orgProfile(overrides: Partial<OrgProfile> = {}): OrgProfile {
 		region: 'IL',
 		postalCode: '62701',
 		country: 'US',
-		notificationEmail: 'ops@acme.org',
 		deductibilityStatement: 'No goods or services were provided in exchange for this gift.',
 		mission: null,
 		vision: null,
@@ -295,11 +296,11 @@ describe('publishedConfig — refusals', () => {
 	});
 
 	/**
-	 * the identity a gift is solicited under, which the form is not allowed to omit from a screen
-	 * asking for a tax-deductible donation. `readFormConfig` in packages/form/src/config.ts drops the
-	 * whole config over any one of these, so serving one short is serving a form that will not
-	 * render — and two of the three are legitimately absent on a fresh deployment, which is what
-	 * makes this the likeliest refusal of the six rather than an exotic one.
+	 * the identity a gift is solicited under, which a served config may not omit. `readFormConfig` in
+	 * packages/form/src/config.ts drops the whole config over any one of these, so serving one short
+	 * is serving a form that will not render — and two of the three are legitimately absent on a
+	 * fresh deployment, which is what makes this the likeliest refusal of the six rather than an
+	 * exotic one.
 	 *
 	 * a blank string counts as absent, not just `null`. `org_profile`'s per-column `not_blank`
 	 * checks make one unstorable, so these two rows are not a hole in the table — they are the
@@ -682,6 +683,27 @@ describe('renderableConfig', () => {
 		expect(answered.ok && answered.config.paymentMethods).toEqual(['stock', 'ira_qcd']);
 	});
 
+	it('refuses a form that gives something back where the one processor takes no such gift', () => {
+		const result = renderableConfig(
+			publishedConfig({
+				id: FORM_ID,
+				cadences: ['one_time'],
+				program: null,
+				rails: ['crypto'],
+				coins: [USDT],
+				form: formRecord({ benefitDescription: 'two gala tickets', benefitValueMinor: 500 }),
+				owner: null,
+				profile: orgProfile(),
+				env: NOWPAYMENTS
+			})
+		);
+
+		expect(result.ok).toBe(false);
+		if (result.ok) return;
+		expect(result.reason).toBe('payments_not_configured');
+		expect(result.error.fix).toContain('take the benefit off the form');
+	});
+
 	it.each([
 		{ label: 'both rails', rails: OFFERED_PAYMENT_METHODS },
 		{ label: 'one rail', rails: ['card'] as const }
@@ -823,6 +845,30 @@ describe('publishedConfig — the config it serves', () => {
 		expect(config.paymentMethods).toEqual([...sources.rails, ...sources.pledgeRails]);
 	});
 
+	it('serves one-time gifts alone on a form that gives something back, by the rails that take one', () => {
+		const config = served({
+			cadences: SERVED_CADENCES,
+			rails: ['card', 'ach', 'paypal', 'daf', 'crypto'],
+			pledgeRails: ['stock', 'ira_qcd'],
+			form: formRecord({ benefitDescription: 'two gala tickets', benefitValueMinor: 500 })
+		});
+
+		expect(config.frequencies).toEqual(['one_time']);
+		expect(config.paymentMethods).toEqual(['card', 'ach', 'paypal']);
+	});
+
+	it('states what the form gives back, over the organisation’s own wording', () => {
+		const config = served({
+			form: formRecord({ benefitDescription: 'two gala tickets', benefitValueMinor: 500 }),
+			profile: orgProfile({ deductibilityStatement: 'Nothing was given in return.' })
+		});
+
+		expect(config.deductibilityStatement).toBe(
+			'In return for this gift you receive two gala tickets, with an estimated fair market value ' +
+				'of $5. Only the part of your gift above $5 is tax-deductible.'
+		);
+	});
+
 	it('serves every cadence beside one rail that repeats a gift', () => {
 		expect(
 			served({ cadences: SERVED_CADENCES, rails: ['paypal'], pledgeRails: ['ira_qcd'] }).frequencies
@@ -902,10 +948,10 @@ describe('publishedConfig — the config it serves', () => {
 	});
 
 	/**
-	 * the sentence a form states while asking, on a deployment that has never written one.
+	 * the sentence a served config carries, on a deployment that has never written one.
 	 *
 	 * the column is unseeded and no screen asks for it, so the standard 501(c)(3) wording is what
-	 * a served config carries — a form is refused for a missing legal name or EIN and never for
+	 * is served — a form is refused for a missing legal name or EIN and never for
 	 * this, and `SUGGESTED_DEDUCTIBILITY_STATEMENT` is the whole of what "unwritten" means.
 	 */
 	it.each([

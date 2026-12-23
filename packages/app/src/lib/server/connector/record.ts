@@ -2,6 +2,7 @@ import { uuidv7 } from 'uuidv7';
 import { GIFT_IN_HAND_INPUT } from '../../donations/input-schema';
 import { IN_HAND_METHODS, type InHandMethod } from '../../donations/methods';
 import { FORM_CURRENCY, readAmount } from '../../forms/amounts';
+import { type Benefit, overGiftProblem, readBenefit } from '../../forms/benefit';
 import { readAccountingDate } from '../../ledger/input-schema';
 import {
 	type ContactField,
@@ -19,7 +20,7 @@ import {
 	type SubmittedGiftInHand
 } from '../donations/record-in-hand';
 import { readGifts } from '../integrations/gift';
-import type { ConnectorGift } from './reads';
+import { type ConnectorGift, connectorGifts } from './reads';
 
 // `donations.record`: a gift that arrived in hand, recorded from the chat. the body is translated
 // into what the dashboard's Add a donation submits (src/routes/_app.admin.donations.new.tsx) and
@@ -52,7 +53,7 @@ export type RecordOutcome =
 			readonly errors?: readonly Issue[];
 	  };
 
-const WRITABLE = ['amount', 'date', 'donor', 'campaign_id', 'method', 'note'] as const;
+const WRITABLE = ['amount', 'date', 'donor', 'campaign_id', 'method', 'note', 'benefit'] as const;
 const DONOR_FIELDS = ['name', 'email'] as const;
 
 /** the wire's four ways a gift arrived; `cash` and `check` are the writer's `InHandMethod`. */
@@ -84,22 +85,26 @@ type GiftCall = {
 	 * (`GiftInHand.source` in ../donations/record-in-hand.ts), and this call has none.
 	 */
 	readonly note: string | null;
+	readonly benefit: Benefit | null;
 };
 
 const ruleMessage = (result: { success: boolean; error?: { issues: { message: string }[] } }) =>
 	result.success ? null : (result.error?.issues[0]?.message ?? 'is refused');
 
-/** the amount's text, from a decimal string or a `{ amount, currency }`; or its issue. */
-function amountText(value: unknown): string | Issue {
+/** the text of the amount at `path`, from a decimal string or a `{ amount, currency }`; or its issue. */
+function amountText(value: unknown, path: string): string | Issue {
 	if (typeof value === 'string') return value;
 	if (typeof value === 'object' && value !== null) {
 		const { amount, currency } = value as { amount?: unknown; currency?: unknown };
 		if ((currency ?? FORM_CURRENCY) !== FORM_CURRENCY)
-			return { path: 'amount.currency', message: `is ${FORM_CURRENCY}, the one currency recorded` };
+			return {
+				path: `${path}.currency`,
+				message: `is ${FORM_CURRENCY}, the one currency recorded`
+			};
 		if (typeof amount === 'string') return amount;
 	}
 	return {
-		path: 'amount',
+		path,
 		message: `is a decimal string such as "25.00", or { "amount": "25.00", "currency": "${FORM_CURRENCY}" }`
 	};
 }
@@ -132,7 +137,7 @@ function parseGift(body: unknown): GiftCall | Issue[] {
 			});
 
 	let amountMinor: number | null = null;
-	const text = amountText(input.amount);
+	const text = amountText(input.amount, 'amount');
 	if (typeof text !== 'string') issues.push(text);
 	else {
 		const problem = ruleMessage(GIFT_IN_HAND_INPUT.shape.amount.safeParse(text));
@@ -182,11 +187,40 @@ function parseGift(body: unknown): GiftCall | Issue[] {
 		}
 	}
 
+	const benefit = parseBenefit(input.benefit, amountMinor, issues);
 	const donor = parseDonor(input.donor, issues);
 
 	if (issues.length > 0 || amountMinor === null || dated === null || method === null || !donor)
 		return issues;
-	return { amountMinor, dated, method, donor, note };
+	return { amountMinor, dated, method, donor, note, benefit };
+}
+
+/** what the donor got back, or `null` for a gift that gave nothing back. */
+function parseBenefit(value: unknown, amountMinor: number | null, issues: Issue[]): Benefit | null {
+	if (value === undefined || value === null) return null;
+	const { description, value: worth } =
+		typeof value === 'object' ? (value as { description?: unknown; value?: unknown }) : {};
+	if (typeof description !== 'string') {
+		issues.push({
+			path: 'benefit.description',
+			message: 'is what the donor got back, as a string; leave out the whole benefit for none'
+		});
+		return null;
+	}
+	const text = amountText(worth, 'benefit.value');
+	if (typeof text !== 'string') {
+		issues.push(text);
+		return null;
+	}
+	// two blanks are the dashboard's way to say no benefit; a call says it by leaving the field out.
+	const { benefit, problems } = readBenefit(description, text);
+	const over = overGiftProblem(amountMinor, benefit);
+	const issue = (path: string, message: string | null | undefined) => {
+		if (message) issues.push({ path, message });
+	};
+	issue('benefit.description', problems.description);
+	issue('benefit.value', problems.value ?? over);
+	return benefit;
 }
 
 function parseDonor(value: unknown, issues: Issue[]): ParsedContact | null {
@@ -268,8 +302,7 @@ const WRITE_FAILED: RecordOutcome = {
 async function readBack(db: Db, paymentId: string): Promise<ConnectorGift> {
 	const gift = (await readGifts(db, [paymentId])).get(paymentId);
 	if (gift === undefined) throw new Error(`gift ${paymentId} was recorded and does not read back`);
-	// a gift in hand names no form, so no campaign.
-	return { ...gift, campaign_id: null };
+	return (await connectorGifts(db, [gift]))(gift);
 }
 
 /**
@@ -305,7 +338,8 @@ export async function recordConnectorGift(
 		method: parsed.method,
 		programId: null,
 		source: null,
-		note: parsed.note
+		note: parsed.note,
+		benefit: parsed.benefit
 	});
 	if (recorded.ok) return { ok: true, status: 201, gift: await readBack(db, paymentId) };
 	if (recorded.reason === 'write_failed') return WRITE_FAILED;
@@ -318,6 +352,7 @@ export async function recordConnectorGift(
 		programId: null,
 		source: null,
 		note: parsed.note,
+		benefit: parsed.benefit,
 		donor: { kind: 'new', email: parsed.donor.primaryEmail, name: parsed.donor.displayName }
 	};
 	if (found === null || !holdsSubmittedGift(found, submitted))

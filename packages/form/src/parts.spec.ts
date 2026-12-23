@@ -235,7 +235,7 @@ describe('the published manifest', () => {
 
 	it('says what `summary` and `action` hold on the IRA (QCD) review step', () => {
 		// a pledge is charged nothing, so that step's receipt hides the fee row and the total and its
-		// `submit` press reads Continue with no receipt line over it (`pledging` in src/views.ts).
+		// `submit` press reads Continue (`pledging` in src/views.ts).
 		const summary = element?.cssParts?.find((cssPart) => cssPart.name === 'summary');
 		const action = element?.cssParts?.find((cssPart) => cssPart.name === 'action');
 

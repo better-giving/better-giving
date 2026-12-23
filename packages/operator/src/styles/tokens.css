@@ -37,9 +37,9 @@
    count along. twenty-three of the forty-eight steps are unread today and stay for
    that reason: `--admin-neutral-9` and `-10`; `--admin-accent-1`, `-4`, `-6` and `-10`;
    `--admin-blocker-1`, `-2`, `-4`, `-5`, `-6`, `-7`, `-9` and `-10`; `--admin-attention-1`, `-2`,
-   `-4`, `-5`, `-6`, `-7`, `-8`, `-9` and `-10`. three more are unread outside colour: `--admin-text-xl`,
-   `--admin-weight-bold` and `--admin-space-11`. the exemption is membership of a scale and never a
-   token that has merely not been reached for yet. those twenty-six are named again in
+   `-4`, `-5`, `-6`, `-7`, `-8`, `-9` and `-10`. two more are unread outside colour: `--admin-text-xl` and
+   `--admin-weight-bold`. the exemption is membership of a scale and never a
+   token that has merely not been reached for yet. those twenty-five are named again in
    packages/app/src/lib/admin/styles/conformance.spec.ts, which is what fails when the two
    lists stop agreeing — in both directions, so a step this paragraph calls unread that something
    has since reached for fails it as well.
@@ -80,8 +80,8 @@
    units are rem, and media queries. /admin owns its own document root; the donation form
    is a guest in someone else's, which is why the form's own tokens.css uses em instead.
    exactly two breakpoints, and two is a ceiling: middle 44rem, wide 64rem. a media
-   condition cannot read a custom property, so those two numbers are the only values in
-   this system spelled as literals at their call sites.
+   condition cannot read a custom property, so those two numbers are spelled as literals at
+   their call sites. a query at any other width gives its reason in a `raw-length-ok:` note.
 
    no opacity is ever used as a lightener: every shade is its own solid step. alpha is for
    genuine translucency, and `--admin-scrim` is the one colour in /admin that is any: it is the
@@ -137,7 +137,7 @@
    the only thing saying which value it is.
 
    two bounds keep that from becoming the hue scheme this file rules out. only a record's own
-   lifecycle status takes a tone: a consent reading, a count, `Repeating` and `Invited` stay the
+   lifecycle status takes a tone: a consent reading, a count and `Repeating` stay the
    hueless pill, so a tone on a screen means a record stands somewhere on its own ladder rather
    than that something has been coloured. and the ladder is the one declared here — `done` is the
    accent and never green, which is the no-green rule above holding rather than an exception to

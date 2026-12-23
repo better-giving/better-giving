@@ -92,6 +92,7 @@ function gift(over: Partial<RecordDonationInput> = {}): RecordDonationInput {
 		occurredAt: new Date('2026-08-03T12:00:00.000Z'),
 		consentedToContact: false,
 		note: undefined,
+		benefit: null,
 		tribute: null,
 		programId: null,
 		...over

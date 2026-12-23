@@ -64,6 +64,8 @@ function record(
 		min_minor: '5',
 		max_minor: '100',
 		suggested_amounts: ['25'],
+		benefit_description: 'two gala tickets',
+		benefit_value_minor: '4',
 		allowed_origins: ['https://example.org']
 	};
 	return {
@@ -75,7 +77,13 @@ function record(
 		editor: {
 			nameBoxes: { name: values.name, status },
 			programBoxes: { program_mode: 'none', program_id: '' },
-			givingBoxes: { min_minor: '5', max_minor: '100', suggested_amounts: ['25'] },
+			givingBoxes: {
+				min_minor: '5',
+				max_minor: '100',
+				suggested_amounts: ['25'],
+				benefit_description: 'two gala tickets',
+				benefit_value_minor: '4'
+			},
 			originsBoxes: { allowed_origins: ['https://example.org'], new_site: '' }
 		},
 		values,
@@ -214,6 +222,51 @@ it('holds every other group’s save through that loading too', async () => {
 	// the body carries the version the name save has just moved past, so it is refused as stale.
 	await press(giving);
 	expect(posted).toEqual(['form-edit-name']);
+});
+
+it('posts the stored benefit with a changed amount', async () => {
+	const { root, bodies } = screen();
+	expect(root.querySelector<HTMLInputElement>('[name="benefit_description"]')?.value).toBe(
+		'two gala tickets'
+	);
+
+	type(root, 'max_minor', '200');
+	await press(buttonReading(root, 'Save what a donor may give'));
+
+	expect(bodies).toHaveLength(1);
+	expect(bodies[0]?.get('max_minor')).toBe('200');
+	expect(bodies[0]?.get('benefit_description')).toBe('two gala tickets');
+	expect(bodies[0]?.get('benefit_value_minor')).toBe('4');
+});
+
+it('shows what an archived form gave back, and what it was worth', () => {
+	const loaded = record(false);
+	const Stub = createRoutesStub([
+		{
+			path: '/admin/forms/:id',
+			handle,
+			Component: () =>
+				createElement(DonationForm as never, {
+					loaderData: { ...loaded, archived: true, editor: null, snippet: null },
+					actionData: undefined,
+					params: { id: FORM_ID },
+					matches: []
+				})
+		}
+	]);
+	const root = mount(createElement(Stub, { initialEntries: [RECORD] }));
+
+	const rows = [...root.querySelectorAll('.adm-setting')].map((row) => [
+		row.querySelector('dt')?.textContent,
+		row.querySelector('dd')?.textContent
+	]);
+	expect(rows).toContainEqual(['Benefit', 'two gala tickets']);
+	expect(rows).toContainEqual(['Fair market value', '$4.00']);
+	// staff's own words: one long word breaks instead of running off a phone.
+	const benefit = [...root.querySelectorAll('dd')].find(
+		(dd) => dd.textContent === 'two gala tickets'
+	);
+	expect(benefit?.className).toContain('adm-setting__value--wrap');
 });
 
 it('holds the archive through the redirect’s loading, and a second press posts nothing', async () => {

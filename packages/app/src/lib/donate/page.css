@@ -293,11 +293,10 @@ body {
 	--page-fundraise-width: 44rem;
 	--page-fundraise-inset: 1.25rem 1.5rem;
 	/* a program's page (./program-page.tsx), at a phone's sizes; the wide ones are under 60rem
-	   below. `--page-program-lead` is the site nav to the photo, `--page-program-photo` the square
-	   photo's widest and `--page-program-photo-gap` the space under it, and
-	   `--page-program-rule-gap` the space between the rule over the organisation and its row. */
+	   below. `--page-program-lead` is the site nav to the photo, `--page-program-photo-gap` the space
+	   under the photo, and `--page-program-rule-gap` the space between the rule over the organisation
+	   and its row. */
 	--page-program-lead: 1.5rem;
-	--page-program-photo: 20rem;
 	--page-program-photo-gap: 1.5rem;
 	--page-program-rule-gap: 1.5rem;
 	/* the gift page's details from 30rem: the label column's floor, so the longest label stands a
@@ -333,10 +332,11 @@ body {
 	}
 }
 
-/* the plain page: the card alone, in the box's own column ($lib/donate/plain-page.tsx). the card
-   sits high rather than centred in the viewport. a donation form is taller than most windows
-   once the payment step opens, so a page that centred it would start every donor
-   part-way down a scroll; anchored to the top, the card grows downward from where it began. */
+/* the plain page: the card, and under it how the gift works where the form names a sponsor, in the
+   box's own column ($lib/donate/plain-page.tsx). the card sits high rather than centred in the
+   viewport. a donation form is taller than most windows once the payment step opens, so a page that
+   centred it would start every donor part-way down a scroll; anchored to the top, the card grows
+   downward from where it began. */
 .stage {
 	box-sizing: border-box;
 	max-inline-size: calc(var(--page-box) + 2 * var(--page-gutter));
@@ -716,6 +716,14 @@ body {
 	min-block-size: var(--donate-reserve);
 }
 
+/* the donor's agreement to a fiscal sponsor's terms, right under the form (./donate-form.tsx). */
+.page-gift-agreement {
+	margin-block-start: var(--_sp3);
+	font-size: var(--_t-sm);
+	line-height: var(--page-lh-prose);
+	color: var(--page-quiet);
+}
+
 /* the donation box on the page's own ground, the plain page's included, is a plane like the rest:
    the plane's step-6 edge and the plane's corner; the form draws its slate-1 face. in a plane it is
    none of these (the card layout's panel, below).
@@ -907,20 +915,26 @@ body {
 }
 
 .page[data-layout='letter']
-	:is([data-area='tiers'], [data-area='story'], [data-area='photos'], [data-area='faq']) {
+	:is(
+		[data-area='tiers'],
+		[data-area='story'],
+		[data-area='photos'],
+		[data-area='faq'],
+		[data-area='gift-faq']
+	) {
 	order: 2;
 }
 
 @container page (min-width: 60rem) {
-	/* a row for each of the reading column's six areas — cover, title, lede, story, photos, questions —
-	   and a last flexible row. the rail spans them all, and a rail taller than the reading column puts
-	   its extra height in that last row alone, since an item that crosses a flexible row sizes only
-	   that row. the column is spaced by margins rather than a row gap, so a row left empty adds
-	   nothing. */
+	/* a row for each of the reading column's seven areas — cover, title, lede, story, photos,
+	   questions, how your gift works — and a last flexible row. the rail spans them all, and a rail
+	   taller than the reading column puts its extra height in that last row alone, since an item that
+	   crosses a flexible row sizes only that row. the column is spaced by margins rather than a row
+	   gap, so a row left empty adds nothing. */
 	.page[data-layout='letter'] .page-layout {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) var(--page-box);
-		grid-template-rows: repeat(6, auto) 1fr;
+		grid-template-rows: repeat(7, auto) 1fr;
 		column-gap: var(--page-col-gap);
 		row-gap: 0;
 		align-items: start;
@@ -1116,6 +1130,16 @@ body {
 		grid-row: 1 / 3;
 		align-self: start;
 		margin-block-start: var(--page-gap-lead);
+	}
+
+	/* the box can end over the cover or past its foot, so the agreement under the form is a plane of
+	   its own here: its ink and links read on the plane's slate 1 whatever stands behind it. the
+	   profile's feature draws the same. */
+	.page[data-layout='feature'] .page-gift-agreement {
+		padding: var(--_sp3) var(--_sp4);
+		background: var(--page-plane);
+		border: var(--_border) solid var(--page-plane-edge);
+		border-radius: var(--page-plane-radius);
 	}
 
 	.page[data-layout='feature'] [data-area='story'] {
@@ -1325,12 +1349,12 @@ body {
 	min-inline-size: 0;
 }
 
-/* square, as the program editor crops it, on a cover's sunken well until the bytes arrive. */
+/* the band the program editor crops it to, as a campaign's banner is, on a cover's sunken well until
+   the bytes arrive. */
 .page-program-photo {
 	box-sizing: border-box;
-	aspect-ratio: 1;
+	aspect-ratio: 4 / 1;
 	inline-size: 100%;
-	max-inline-size: var(--page-program-photo);
 	margin-block-end: var(--page-program-photo-gap);
 	overflow: hidden;
 	background: var(--_n3);
@@ -2268,6 +2292,22 @@ body {
 /* questions: the mark stands on the question's first line, however many lines the question takes. */
 .page-faq-items {
 	max-inline-size: var(--page-measure);
+}
+
+/* "How your gift works" ($lib/donate/sections/gift-faq.tsx) in a section of its own, on the layouts
+   and pages that never draw the page's questions: a section's step under what stands before it. the
+   fundraiser's column spaces its own. */
+.page-gift-area {
+	margin-block-start: var(--page-gap-section);
+}
+
+/* on a profile and a program's page it is one more section, so its heading is their sections' size. */
+:is(.page[data-profile], .page-program) .page-gift-area .page-heading {
+	margin-block-end: var(--_sp3);
+	font-size: var(--page-profile-subhead);
+	line-height: var(--page-profile-lh-subhead);
+	letter-spacing: normal;
+	font-weight: var(--page-w-display);
 }
 
 .page-faq[data-folded] .page-faq-item {

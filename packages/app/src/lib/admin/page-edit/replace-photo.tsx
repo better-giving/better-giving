@@ -64,9 +64,9 @@ export type ReplacePhotoControlProps = Description &
 			| 'removing'
 			| { readonly refused: string }
 			| undefined;
-		/** how the art is framed: absent, cropped 16:9; `square`, cropped as the program chooser
-		 *  crops a program's photo; `banner`, cropped 4:1 as a campaign's banner, its empty band drawn
-		 *  while there is none. */
+		/** how the art is framed: absent, cropped 16:9; `square`, as the organisation's logo;
+		 *  `banner`, cropped 4:1 as a campaign's banner or a program's, its empty band drawn while
+		 *  there is none. */
 		readonly frame?: 'square' | 'banner' | undefined;
 		/** Remove beside the press while an image is placed; absent, no Remove is drawn. */
 		readonly onRemove?: (() => void) | undefined;
@@ -74,10 +74,11 @@ export type ReplacePhotoControlProps = Description &
 		readonly pressId?: string | undefined;
 	};
 
-/* a placed image and the press that swaps it: a campaign's banner, a program's photo, the organisation's logo. a new image is resized here and reported, or, with `onChosen`,
-   handed over for the caller's own step first (`Picked`); the route uploads it and hands back
-   `state`. none placed yet draws the press alone, as Add, on the same path; the box that
-   describes a photo comes with the photo, unless the caller leaves it off.
+/* a placed image and the press that swaps it: a campaign's banner or a program's, the
+   organisation's logo. a new image is resized here and reported, or, with `onChosen`, handed over
+   for the caller's own step first (`Picked`); the route uploads it and hands back `state`. none
+   placed yet draws the press alone, as Add, on the same path; the box that describes a photo comes
+   with the photo, unless the caller leaves it off.
 
    the press reports its own outcome. while the image resizes or uploads it says so, held with
    `aria-disabled` so the focus stays on it; a refusal stands under it and the press is described

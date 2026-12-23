@@ -32,13 +32,17 @@
 export const RESUME_FORM_PARAM = 'bg_donate_form';
 
 /**
- * the token a provider appends to the return.
+ * the names a provider appends the token to the return under, one for each kind of intent
+ * (./intent.ts). a return carries one of them.
  *
  * the same opaque `Quote.paymentToken` the gift was minted with, which is what makes the return
  * readable at all: the donor comes back cross-origin into a brand-new JavaScript context that
  * remembers nothing, and this is the only thing carried across.
  */
-const RESUME_TOKEN_PARAM = 'payment_intent_client_secret';
+const RESUME_TOKEN_PARAMS: readonly string[] = [
+	'payment_intent_client_secret',
+	'setup_intent_client_secret'
+];
 
 /**
  * where a claim is noted on a document that would not let its url be scrubbed.
@@ -80,7 +84,12 @@ function fingerprint(token: string): string {
 }
 
 /** the query parameters a payment provider adds to the page it sends a donor back to. */
-const RETURN_PARAMS: readonly string[] = [RESUME_TOKEN_PARAM, 'payment_intent', 'redirect_status'];
+const RETURN_PARAMS: readonly string[] = [
+	...RESUME_TOKEN_PARAMS,
+	'payment_intent',
+	'setup_intent',
+	'redirect_status'
+];
 
 /** an href taken apart at the two boundaries a query has, every character on either side kept. */
 type Parts = { readonly head: string; readonly query: string; readonly fragment: string };
@@ -169,8 +178,7 @@ export function takeResumeToken(doc: Document, formId: string): string | null {
 	const carried = new URL(here).searchParams;
 	if (carried.get(RESUME_FORM_PARAM) !== formId) return null;
 
-	const carrying = carried.get(RESUME_TOKEN_PARAM);
-	const token = carrying === null || carrying.length === 0 ? null : carrying;
+	const token = RESUME_TOKEN_PARAMS.map((name) => carried.get(name)).find(Boolean) ?? null;
 
 	const at = parts(here);
 	try {

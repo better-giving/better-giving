@@ -15,6 +15,7 @@ import { LOGS_SAY_WHY } from '../../deployment-logs';
 import { formatMinor } from '../../donations/money';
 import { sharesText } from '../../donations/shares';
 import { majorText } from '../../forms/amounts';
+import { benefitOf, takesBenefit } from '../../forms/benefit';
 import { type ChallengeCheck, type ChallengeResult, challengeKind } from '../api/challenge';
 import type { Db } from '../db/client';
 import { donation, mintGiftMatchToken, payment, type PledgeMethod } from '../db/schema';
@@ -53,6 +54,7 @@ import { alert } from './delivery';
 import { depositQr } from './deposit-qr';
 import { commitDonor } from './donor';
 import { sendCryptoPending } from './crypto-pending';
+import { giftParts } from './gift-parts';
 import { sendGrantRequested } from './grant-requested';
 import { mintPledgeReference, orgInitials } from './pledge-reference';
 import { type SavedPledge, savePledge } from './pledges';
@@ -328,8 +330,9 @@ export type QuoteAttempt = {
  * what a line item taken through a donation form is called.
  *
  * a donor-facing word rather than the form's staff-facing `name` (CLAUDE.md keeps schema and staff
- * vocabulary off anything a donor reads), and a constant rather than a column because v0 itemizes
- * every gift the same way: one line, the whole amount, to the fund the form names.
+ * vocabulary off anything a donor reads), and a constant rather than a column because every gift is
+ * itemized the same way: one line to the fund the form names, beside a second for what the donor
+ * gets back where the form gives anything (./gift-parts.ts).
  */
 const LINE_LABEL = 'Donation';
 
@@ -400,6 +403,14 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 		return refuse(form, 'invalid_request', parsed.message, parsed.fix);
 	}
 	const submission = parsed.value;
+
+	const benefit = benefitOf(form);
+	if (
+		benefit !== null &&
+		(submission.frequency !== 'one_time' || !takesBenefit(submission.method))
+	) {
+		return notWithBenefit(form);
+	}
 
 	// a program page's cause is checked before the challenge, as the form id is: `unusablePageProgram`.
 	const unusable = await unusablePageProgram(deps.db, form, attempt, submission.pageProgramId);
@@ -522,13 +533,13 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 		currency: submission.currency,
 		totalMinor: priced.chargeMinor,
 		feeMinor: priced.feeMinor,
-		lines: [
-			{
-				label: LINE_LABEL,
-				revenueAccountId: form.revenueAccountId,
-				amountMinor: priced.chargeMinor
-			}
-		],
+		lines: giftParts({
+			label: LINE_LABEL,
+			totalMinor: priced.chargeMinor,
+			revenueAccountId: form.revenueAccountId,
+			benefit
+		}),
+		benefit,
 		method: submission.method,
 		processor: provider.processor,
 		providerTxnId: intent.value.providerTxnId,
@@ -680,6 +691,7 @@ async function mintPledge(
 		};
 	}
 	const { pledgeId, pledged, giver } = parsed.value;
+	if (benefitOf(form) !== null) return notWithBenefit(form);
 
 	const onRail = railTaking(await readPledgeRails(deps.db), pledged);
 	if (onRail === null) return pledgeRailOff(form, pledged.method);
@@ -756,6 +768,20 @@ function pledgeRailOff(form: FormRecord, rail: PledgeMethod): QuoteResult {
 		NOT_CONFIGURED,
 		`${PAYMENT_METHOD_LABELS[rail]} is turned off under Payments in /admin. Whoever runs this ` +
 			'site turns it on there with its transfer details.'
+	);
+}
+
+/**
+ * a repeating gift, or a rail `takesBenefit` (../../forms/benefit.ts) leaves out, on a form that
+ * gives something back. the served config offers neither (../forms/published-config.ts), so this
+ * answers a page opened before the form gave anything, or a body no form of ours sent.
+ */
+function notWithBenefit(form: FormRecord): QuoteResult {
+	return refuse(
+		form,
+		'invalid_request',
+		'This form doesn’t take that kind of gift. Reload the page to see the ways you can give.',
+		'Send a `one_time` gift on one of the config’s `paymentMethods`. Nothing was charged.'
 	);
 }
 
@@ -1120,6 +1146,8 @@ async function mintGrant(
 		totalMinor: total,
 		feeMinor: split.feeMinor,
 		lines: [{ label: LINE_LABEL, revenueAccountId: form.revenueAccountId, amountMinor: total }],
+		// a form that gives something back takes no grant (`notWithBenefit`).
+		benefit: null,
 		method: 'daf',
 		processor: provider.processor,
 		providerTxnId: created.value.providerTxnId,
@@ -1143,7 +1171,9 @@ async function mintGrant(
 				// the gift portion the form's bounds held, never the total with a covered fee in it.
 				amountMinor: gift,
 				currency: submission.currency,
-				tribute: submission.tribute
+				tribute: submission.tribute,
+				// a gift here is made to the organisation itself, so the donor's fund pays the organisation.
+				sponsor: null
 			})
 		);
 		return { ok: true, quote: { ...quote, ...giftPageOf(deps, attempt, giftToken) }, form };

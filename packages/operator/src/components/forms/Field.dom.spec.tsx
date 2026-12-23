@@ -107,8 +107,8 @@ describe('a field mounted into a document', () => {
 		// the two are different things and are reachable together: a test send marks a blank box as
 		// wanted, and a save refused afterwards leaves the field holding both.
 		const root = render(Field, {
-			id: 'notification-email',
-			label: 'Notification email',
+			id: 'contact-email',
+			label: 'Contact email',
 			error: 'Write an address.',
 			needed: 'A receipt carries a placeholder until this is saved.'
 		});

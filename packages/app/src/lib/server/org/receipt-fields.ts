@@ -22,9 +22,7 @@ import type { OrgProfileField } from './org-input';
  *
  * `region` and `postal_code` are not here on purpose: plenty of countries have neither a
  * state level nor a postcode, so requiring them would report a complete Irish or Emirati
- * address as incomplete. `address_line2` is a suite number. `notification_email` is not
- * receipt content at all — it is where operational mail goes, and whether this deployment sends
- * anything is the mail settings' question rather than this one's.
+ * address as incomplete. `address_line2` is a suite number.
  */
 export const RECEIPT_FIELDS = [
 	'legal_name',
@@ -65,10 +63,10 @@ export type ReceiptReadyProfile = OrgProfile & { readonly [K in ReceiptRowKey]: 
  * the fields a receipt prints, and nothing else off the row.
  *
  * narrower than `ReceiptReadyProfile`, which is a whole `OrgProfile` with its receipt fields
- * proven — `id`, the timestamps, the notification address and the deductibility wording come with
- * that and none of them belongs on a receipt. this is what a template is
- * handed instead: the five required fields as strings, and the three plenty of countries do
- * not have as stored. every `ReceiptReadyProfile` is one.
+ * proven — `id`, the timestamps and the deductibility wording come with that and none of them
+ * belongs on a receipt. this is what a template is handed instead: the five required fields as
+ * strings, and the three plenty of countries do not have as stored. every `ReceiptReadyProfile`
+ * is one.
  *
  */
 export type ReceiptIdentity = { readonly [K in ReceiptRowKey]: string } & {
@@ -148,9 +146,9 @@ export function listFields(fields: readonly ReceiptField[]): string {
  * and the wider answer is the one every caller gets.
  *
  * exported for ./identity.ts, ./deductibility.ts and ../forms/published-config.ts, which ask it of
- * the two a donation form is refused without and of the wording a form states, each gated on for a
- * different reason. one standard for "unset", or a blank row is unset to a receipt and filled in
- * to the screen asking whether a form may be served.
+ * the two a donation form is refused without and of the wording a served config carries, each gated
+ * on for a different reason. one standard for "unset", or a blank row is unset to a receipt and
+ * filled in to the screen asking whether a form may be served.
  *
  * a predicate rather than a `boolean`, which is what its callers outside this file need: the
  * branch past `present(taxId)` in ../forms/published-config.ts holds a `string`, and narrowing it

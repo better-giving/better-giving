@@ -19,8 +19,8 @@ const START = 5;
 const CEILING = 95;
 const LABEL = 'Loading page';
 
-/* the route-load line across the top of the bar, for the top bar's `<header>`, which is its
-   positioned ancestor. it is drawn only from a navigation's start until it has faded.
+/* the route-load line across the top of the page, a direct child of the shell's `<main>`, where
+   app-shell-css pins it. it is drawn only from a navigation's start until it has faded.
 
    beside it stands the polite status a screen reader hears a navigation start in, for as long as
    this is mounted: a live region reports a change to its words and not its own arrival, so one

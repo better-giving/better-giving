@@ -418,7 +418,7 @@ describe('reconcile', () => {
 describe('the reconciliation vocabulary', () => {
 	it('names every kind a reconciliation can be in', () => {
 		// keyed by the union rather than by `string`, so a fourth kind is a type error here
-		// rather than a blank line on the screen that states the money.
+		// rather than silence on the screen that states the money.
 		for (const kind of RECONCILIATION_KINDS) {
 			expect(RECONCILIATION_LABELS[kind]).toBeTypeOf('string');
 		}

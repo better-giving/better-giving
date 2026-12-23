@@ -52,7 +52,6 @@ const FLAGS = {
 	address: { type: 'string' },
 	city: { type: 'string' },
 	country: { type: 'string' },
-	'notification-email': { type: 'string' },
 	'member-email': { type: 'string' },
 	website: { type: 'string' },
 	'rotate-connector-key': { type: 'boolean' }
@@ -60,7 +59,7 @@ const FLAGS = {
 
 const USAGE = [
 	'usage: scripts/provision.ts --registered-name <name> --tax-id <ein> --address <street> --city <city>',
-	'         --country <country> --notification-email <address> --member-email <address>',
+	'         --country <country> --member-email <address>',
 	'         --website <https://give.example.org>',
 	'       scripts/provision.ts --rotate-connector-key',
 	'',
@@ -75,7 +74,6 @@ const FLAG_OF_FIELD: Readonly<Record<string, string>> = {
 	address_line1: '--address',
 	city: '--city',
 	country: '--country',
-	notification_email: '--notification-email',
 	member_email: '--member-email',
 	allowed_origins: '--website'
 };
@@ -86,7 +84,6 @@ export type ProvisionRequest = {
 	readonly address: string;
 	readonly city: string;
 	readonly country: string;
-	readonly notificationEmail: string;
 	readonly memberEmail: string;
 	readonly website: string;
 };
@@ -163,8 +160,7 @@ export async function provisionSite(
 			tax_id: request.taxId,
 			address_line1: request.address,
 			city: request.city,
-			country: request.country,
-			notification_email: request.notificationEmail
+			country: request.country
 		},
 		[]
 	);
@@ -306,7 +302,6 @@ export async function runProvision(
 				address: text('address'),
 				city: text('city'),
 				country: text('country'),
-				notificationEmail: text('notification-email'),
 				memberEmail: text('member-email'),
 				website: text('website')
 			},

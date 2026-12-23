@@ -8,7 +8,8 @@ import {
 	toggle_value,
 	without_value
 } from '@better-giving/operator/registry/helpers/filter-params';
-import { useLocation, useNavigation, useSearchParams } from 'react-router';
+import { startTransition, useState } from 'react';
+import { useLocation, useNavigate, useNavigation, useSearchParams } from 'react-router';
 import { type FilterDef, readFilter, withFilter } from '$lib/table-filters';
 import { useTips } from './use-tips';
 
@@ -30,8 +31,7 @@ export type Filtering = {
 export function tableFiltering(
 	defs: readonly FilterDef[],
 	search: URLSearchParams,
-	go: (next: URLSearchParams) => void,
-	disabled = false
+	go: (next: URLSearchParams) => void
 ): Filtering {
 	const groups = defs.map((def) => ({ def, selected: readFilter(search, def) }));
 	const filters = groups.map(({ def, selected }): TableFilter => {
@@ -40,7 +40,6 @@ export function tableFiltering(
 		const every = shown.length === 0 || shown.length === options.length;
 		return {
 			param: def.param,
-			disabled,
 			column: def.column,
 			label: def.label,
 			allLabel: def.allLabel,
@@ -76,26 +75,31 @@ export function tableFiltering(
  * `tableFiltering` over the current address. a change replaces the history entry and keeps the
  * scroll, so the table stays mounted under the chips whose focus rules need it.
  *
- * while a navigation to this same screen is loading (a tick whose loader has not answered), the
- * filters read that navigation's address instead: the list stays open as ticks apply, so a second
- * tick builds on the first rather than on the address before it, and the box shows the tick at
- * once. a submission is not a filter change and is read past.
+ * the newest search is held here from the press until its navigation ends. the router draws its own
+ * updates as transitions, so read from the router alone a box would change late, and a tick made
+ * before then would build on the address from before the last one and drop it. each change cancels
+ * the navigation before it, so only the newest clears what is held, in a transition so that it is
+ * drawn with the router's update and not ahead of it.
+ *
+ * with nothing held, a navigation to this same screen that is still loading (Back, say) is read
+ * in place of the current address. a submission is not a filter change and is read past.
  */
 export function useTableFilters(defs: readonly FilterDef[]): Filtering {
 	useTips();
-	const [search, setSearch] = useSearchParams();
+	const [search] = useSearchParams();
 	const { pathname } = useLocation();
+	const navigate = useNavigate();
 	const navigation = useNavigation();
+	const [held, setHeld] = useState<URLSearchParams | null>(null);
 	const pending =
 		navigation.state === 'loading' &&
 		navigation.formMethod === undefined &&
 		navigation.location.pathname === pathname
 			? new URLSearchParams(navigation.location.search)
 			: null;
-	return tableFiltering(
-		defs,
-		pending ?? search,
-		(next) => setSearch(next, { replace: true, preventScrollReset: true }),
-		pending !== null
-	);
+	return tableFiltering(defs, held ?? pending ?? search, async (next) => {
+		setHeld(next);
+		await navigate(`?${next}`, { replace: true, preventScrollReset: true });
+		startTransition(() => setHeld((now) => (now === next ? null : now)));
+	});
 }

@@ -37,8 +37,8 @@ beforeEach(async () => {
 		await run(stmt(`delete from ${table}`));
 	}
 	await run(
-		stmt(`insert into org_profile (id, legal_name, tax_id, address_line1, city, country, notification_email, created_at, updated_at)
-		 values ('default', 'Riverbank Trust', '12-3456789', '1 Main St', 'Springfield', 'US', 'alerts@example.org', 0, 0)`)
+		stmt(`insert into org_profile (id, legal_name, tax_id, address_line1, city, country, created_at, updated_at)
+		 values ('default', 'Riverbank Trust', '12-3456789', '1 Main St', 'Springfield', 'US', 0, 0)`)
 	);
 	deployer = await signInAsDeployer(db, DEPLOYMENT);
 });
@@ -68,7 +68,7 @@ async function storedProfile() {
 	return first<Record<string, unknown>>(
 		stmt(
 			`select legal_name, tax_id, address_line1, address_line2, city, region, postal_code, country,
-			 notification_email, mission, vision, brand_colour, social_links, logo_image_id
+			 mission, vision, brand_colour, social_links, logo_image_id
 			 from org_profile`
 		)
 	);
@@ -129,7 +129,7 @@ describe('a member’s session', () => {
 });
 
 describe('saving the organisation’s details', () => {
-	it('stores the details as a receipt prints them, and keeps the notification address', async () => {
+	it('stores the details as a receipt prints them', async () => {
 		const response = await saveDetails({});
 
 		expect(response.status).toBe(303);
@@ -138,8 +138,7 @@ describe('saving the organisation’s details', () => {
 			legal_name: 'Hope Foundation',
 			tax_id: '12-3456789',
 			address_line1: '1 Main St',
-			address_line2: null,
-			notification_email: 'alerts@example.org'
+			address_line2: null
 		});
 	});
 
@@ -228,10 +227,7 @@ describe('saving the organisation’s details', () => {
 		const response = await saveDetails({});
 
 		expect(response.status).toBe(303);
-		expect(await storedProfile()).toMatchObject({
-			legal_name: 'Hope Foundation',
-			notification_email: null
-		});
+		expect(await storedProfile()).toMatchObject({ legal_name: 'Hope Foundation' });
 	});
 
 	it('answers a write the database refuses with the form’s own refusal rather than an error page', async () => {

@@ -59,7 +59,7 @@ const ARCHIVE_FORM = 'form-archive';
 
 let db: Db;
 let request: RouteRequester;
-/** the bindings of a deployment whose five set-up jobs are done: what `request` is sent with. */
+/** the bindings of a deployment whose four set-up jobs are done: what `request` is sent with. */
 let bindings: Env;
 let session: string;
 
@@ -349,7 +349,9 @@ const GROUP_BODIES: Record<string, () => Record<string, string | string[]>> = {
 	[GIVING_FORM]: () => ({
 		suggested_amounts: ['25.00', '50.00'],
 		min_minor: '5.00',
-		max_minor: '10000.00'
+		max_minor: '10000.00',
+		benefit_description: '',
+		benefit_value_minor: ''
 	}),
 	[ORIGINS_FORM]: () => ({ allowed_origins: ['https://acme.org'] })
 };
@@ -689,6 +691,23 @@ describe('/admin/forms/[id] load', () => {
 		expect(currency).toBe('USD');
 	});
 
+	// a box opened blank over a stored benefit would wipe it at the next save of the amounts.
+	it('opens the giving boxes on the stored benefit', async () => {
+		await run(
+			stmt(
+				`update form set benefit_description = 'two gala tickets', benefit_value_minor = 400
+				 where id = ?`,
+				FORM_ID
+			)
+		);
+
+		const { editor } = await runLoad();
+		expect(editor?.givingBoxes).toMatchObject({
+			benefit_description: 'two gala tickets',
+			benefit_value_minor: '4'
+		});
+	});
+
 	it('opens a form that suggests no amounts with one box to type in', async () => {
 		// the same rule the sites are seeded under, for the same reason: a group whose only control
 		// is Add has nothing to type into. the blank is not a value — `readSuggestedAmounts` in
@@ -867,6 +886,27 @@ describe('/admin/forms/[id] — a group saves on its own', () => {
 		expect(after?.maxMinor).toBe(before?.maxMinor);
 		expect(after?.suggestedAmounts).toEqual(before?.suggestedAmounts);
 		expect(after?.allowedOrigins).toEqual(before?.allowedOrigins);
+	});
+
+	it('writes the benefit with the giving group, and clears it when both boxes are blank', async () => {
+		await post(
+			GIVING_FORM,
+			FORM_ID,
+			submission(GIVING_FORM, {
+				benefit_description: 'two gala tickets',
+				benefit_value_minor: '4.00'
+			})
+		);
+		expect(await readForm(db, FORM_ID)).toMatchObject({
+			benefitDescription: 'two gala tickets',
+			benefitValueMinor: 400
+		});
+
+		await post(GIVING_FORM, FORM_ID, submission(GIVING_FORM));
+		expect(await readForm(db, FORM_ID)).toMatchObject({
+			benefitDescription: null,
+			benefitValueMinor: null
+		});
 	});
 
 	it('writes the giving group and leaves every other column alone', async () => {

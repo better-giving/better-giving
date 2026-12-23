@@ -144,7 +144,6 @@ type Loaded = {
 	};
 	donateUrl: string;
 	donors: { total: number; thisMonth: number };
-	hasForms: boolean;
 	currency: string;
 	monthToDate: {
 		raisedMinor: number;
@@ -284,23 +283,6 @@ async function commitment(status: 'active' | 'cancelled' | 'lapsed'): Promise<vo
 	);
 }
 
-/** a donation form, archived or not; its id. */
-async function donationForm(archived = false): Promise<string> {
-	const id = nextId();
-	await run(
-		stmt(
-			`insert into form (id, name, status, revenue_account_id, currency, min_minor, max_minor,
-		                   suggested_amounts, allowed_origins, created_at, updated_at, archived_at)
-		 values (?, 'General Fund', ?, ?, 'USD', 500, 1000000, '[]', '[]', 0, 0, ?)`,
-			id,
-			archived ? 'archived' : 'draft',
-			revenueAccountId,
-			archived ? 0 : null
-		)
-	);
-	return id;
-}
-
 /** the first instant of the month the deployment's clock is in, and of one `offset` from it. */
 function monthAt(offset: number): Date {
 	const now = new Date();
@@ -363,9 +345,13 @@ describe('/admin load — the figures a month is read for', () => {
 		expect((await runLoad()).recurringActive).toBe(1);
 	});
 
-	it('counts an unarchived contact whose gift has not settled, and not as new this month', async () => {
-		// total is every unarchived contact, the donors screen's All donors count. new this
-		// month is a first settled gift, and a pending one has not settled.
+	it('counts a donor whose first gift settled last month in the total and not in this month', async () => {
+		await gift(monthAt(-1));
+
+		expect((await runLoad()).donors).toEqual({ total: 1, thisMonth: 0 });
+	});
+
+	it('counts no donor for a contact whose gift has not settled', async () => {
 		const contactId = nextId();
 		await run(
 			stmt(
@@ -394,7 +380,7 @@ describe('/admin load — the figures a month is read for', () => {
 			)
 		);
 
-		expect((await runLoad()).donors).toEqual({ total: 1, thisMonth: 0 });
+		expect((await runLoad()).donors).toEqual({ total: 0, thisMonth: 0 });
 	});
 
 	it('reads a deployment that has taken nothing as noughts rather than blanks', async () => {
@@ -431,7 +417,7 @@ describe('/admin load — a read that fails on its own', () => {
 });
 
 describe('/admin load — a screen read that fails', () => {
-	// the reads a card of noughts would hide: the books, the gifts, the donors, whether a form exists.
+	// the reads a card of noughts would hide: the books, the gifts, the donors, the forms' names.
 	it.each([
 		['the books', 'ledger_entry'],
 		['the payments', 'payment'],
@@ -461,44 +447,6 @@ describe('/admin load — a screen read that fails', () => {
 			}
 		}
 	);
-});
-
-describe('/admin load — whether the deployment has a donation form', () => {
-	it('says it has none on a deployment nobody has made one on', async () => {
-		expect((await runLoad()).hasForms).toBe(false);
-	});
-
-	it('says it has one once a form is made', async () => {
-		await donationForm();
-
-		expect((await runLoad()).hasForms).toBe(true);
-	});
-
-	it('does not count a form that was archived', async () => {
-		await donationForm(true);
-
-		expect((await runLoad()).hasForms).toBe(false);
-	});
-
-	it('does not count a form a page owns, and counts one beside it that no page owns', async () => {
-		// a campaign's donation settings are a form row the forms list leaves out, so a deployment
-		// whose only form is one has none to show and the lead to make one stays.
-		const owned = await donationForm();
-		await run(
-			stmt(
-				`insert into page (id, type, state, form_id, draft, published, created_at, updated_at)
-			 values (?, 'donation_page', 'live', ?, '{}', '{}', 0, 0)`,
-				nextId(),
-				owned
-			)
-		);
-
-		expect((await runLoad()).hasForms).toBe(false);
-
-		await donationForm();
-
-		expect((await runLoad()).hasForms).toBe(true);
-	});
 });
 
 /** a form with a name, and the id. */

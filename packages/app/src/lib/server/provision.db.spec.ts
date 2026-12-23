@@ -28,8 +28,6 @@ const ARGS = [
 	'Springfield',
 	'--country',
 	'United States',
-	'--notification-email',
-	'giving@riverbank.example',
 	'--member-email',
 	'Nadia@Riverbank.example',
 	'--website',
@@ -44,7 +42,6 @@ const REQUEST: ProvisionRequest = {
 	address: '1 River Rd',
 	city: 'Springfield',
 	country: 'United States',
-	notificationEmail: 'giving@riverbank.example',
 	memberEmail: 'nadia@riverbank.example',
 	website: 'https://give.riverbank.example'
 };
@@ -591,8 +588,7 @@ describe('db:provision on a database that is already set up', () => {
 				tax_id: '98-7654321',
 				address_line1: '2 Lake St',
 				city: 'Shelbyville',
-				country: 'United States',
-				notification_email: 'hello@handmade.example'
+				country: 'United States'
 			},
 			[]
 		);

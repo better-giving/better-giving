@@ -6,10 +6,8 @@ import { ensureDonationPage } from '$lib/server/pages/donation-page';
 import { loadProgramFrame, refusedPage } from '$lib/server/pages/view';
 import { readProgram } from '$lib/server/programs/queries';
 
-// what one program's page answers, read once for its two addresses: the public page
-// (src/routes/programs.$id.tsx, whose header argues each answer) and the program editor's preview
-// of it (src/routes/programs.$id_.preview.tsx), which draws the same page and so must answer the
-// same rows the same way.
+// what one program's public page answers (src/routes/programs.$id.tsx, whose header argues each
+// answer), and the address it is at.
 
 export async function loadProgramPage({
 	db,

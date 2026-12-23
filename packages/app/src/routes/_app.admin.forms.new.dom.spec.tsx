@@ -67,6 +67,8 @@ const EMPTY_FORM = {
 	min_minor: '',
 	max_minor: '',
 	suggested_amounts: [''],
+	benefit_description: '',
+	benefit_value_minor: '',
 	allowed_origins: []
 } as const;
 
@@ -429,6 +431,21 @@ it('submits the amounts under their indexed names, in the order and with the fig
 		['suggested_amounts[1]', '50'],
 		['suggested_amounts[2]', '100']
 	]);
+});
+
+it('submits what the donor gets back and what it is worth', () => {
+	const { root } = screen({
+		...FILLED_FORM,
+		benefit_description: 'two gala tickets',
+		benefit_value_minor: '4'
+	});
+	const form = root.querySelector<HTMLInputElement>('[name="benefit_description"]')?.form;
+	if (form == null) throw new Error('the benefit box stands in no form');
+
+	const body = new FormData(form);
+	expect(body.get('benefit_description')).toBe('two gala tickets');
+	expect(body.get('benefit_value_minor')).toBe('4');
+	expect(body.get('min_minor')).toBe('5');
 });
 
 it('says the form will be saved as a draft while a blocker stands, and its submit says so', () => {

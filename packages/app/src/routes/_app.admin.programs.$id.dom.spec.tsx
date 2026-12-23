@@ -3,23 +3,26 @@ import { createRoot } from 'react-dom/client';
 import { createRoutesStub, redirect, useActionData } from 'react-router';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { WHICH_FORM } from '$lib/forms/definition';
-import type { Resized } from '@better-giving/operator/images/resize';
-import Program, { clientAction } from './_app.admin.programs.$id';
+import type { Cropped } from '$lib/admin/settings/crop-image';
+import Program, { clientAction, handle } from './_app.admin.programs.$id';
 import { clientAction as imagesClientAction } from './_app.admin.images';
 
-// happy-dom decodes no image, so the resize is the boundary stood in for: each pick waits in
-// `resizes` until the case hands it a result.
-const resizes: ((result: Resized) => void)[] = [];
-vi.mock('@better-giving/operator/images/resize', async (actual) => ({
-	...(await actual<typeof import('@better-giving/operator/images/resize')>()),
-	resizeImage: () => new Promise<Resized>((resolve) => resizes.push(resolve))
+// happy-dom decodes no image, so the crop is the boundary stood in for: the card offers one
+// press, and each crop waits in `crops` until the case hands it a result.
+const crops: ((result: Cropped) => void)[] = [];
+vi.mock('$lib/admin/settings/banner-crop-dialog', () => ({
+	BannerCropDialog: ({ onSave }: { onSave: (band: object) => void }) =>
+		createElement('button', { type: 'button', onClick: () => onSave({}) }, 'Save crop')
+}));
+vi.mock('$lib/admin/settings/banner-image', () => ({
+	cropBanner: () => new Promise<Cropped>((resolve) => crops.push(resolve))
 }));
 
 /** the phone has lost its signal: every request rejects before it leaves, as `fetch` does. */
 let offline: boolean;
 
 beforeEach(() => {
-	resizes.length = 0;
+	crops.length = 0;
 	offline = false;
 });
 
@@ -33,7 +36,7 @@ const NOT_SENT =
 
 // a program's record, pressed through the redirect every write on it answers with.
 //
-// what it covers: the photo an upload lands or Remove clears is what Save program posts, and the
+// what it covers: the photo an upload lands or Remove clears is what Save changes posts, and the
 // save and the archive stay held for the whole navigation a press started, and not only its
 // `submitting` half. both redirect back onto this record, and the router spends the redirect's
 // `loading` phase reading it again with the pressed control still on the screen. a save that
@@ -77,9 +80,8 @@ const STORED = '0192a4c1-0000-7000-8000-000000000002';
 
 type Loaded = Parameters<typeof Program>[0]['loaderData'];
 
-/** the program's public address and the preview's, as the loader hands them on. */
+/** the program's public address, as the loader hands it on. */
 const PUBLIC_URL = `https://give.example/programs/${PROGRAM_ID}`;
-const PREVIEW_SRC = `/programs/${PROGRAM_ID}/preview`;
 
 /** a program with nothing just landed: active, or archived where `archived` is set. */
 function record(confirmArchive: boolean, imageId: string | null, archived = false): Loaded {
@@ -89,7 +91,7 @@ function record(confirmArchive: boolean, imageId: string | null, archived = fals
 		description: 'Beds and a hot meal through the cold months.',
 		status: archived ? 'archived' : 'active',
 		archived,
-		publicPage: { url: PUBLIC_URL, previewSrc: PREVIEW_SRC },
+		publicUrl: PUBLIC_URL,
 		editor: archived
 			? null
 			: {
@@ -129,6 +131,7 @@ function screen({
 		{
 			id: 'record',
 			path: '/admin/programs/:id',
+			handle,
 			loader: () => new Promise<never>(() => {}),
 			Component: () =>
 				createElement(Program as never, {
@@ -192,12 +195,12 @@ function type(root: HTMLElement, name: string, value: string): void {
 	});
 }
 
-/** the id the photo's hidden box holds, which is what Save program posts. */
+/** the id the photo's hidden box holds, which is what Save changes posts. */
 function photoBox(root: HTMLElement): string | undefined {
 	return root.querySelector<HTMLInputElement>('input[type="hidden"][name="image_id"]')?.value;
 }
 
-/** a photo picked and resized, then posted to the images route and answered. */
+/** a photo picked and cropped, then posted to the images route and answered. */
 async function pick(root: HTMLElement): Promise<void> {
 	const input = root.querySelector<HTMLInputElement>('input[type="file"]');
 	if (input === null) throw new Error('the screen drew no photo picker');
@@ -208,8 +211,9 @@ async function pick(root: HTMLElement): Promise<void> {
 	await act(async () => {
 		input.dispatchEvent(new Event('change', { bubbles: true }));
 	});
+	await act(async () => buttonReading(root, 'Save crop').click());
 	const blob = new Blob([new Uint8Array(1_000)], { type: 'image/webp' });
-	await act(async () => resizes.shift()?.({ ok: true, blob, width: 800, height: 800 }));
+	await act(async () => crops.shift()?.({ ok: true, blob }));
 	await act(async () => {
 		await new Promise((resolve) => setTimeout(resolve, 0));
 	});
@@ -239,11 +243,11 @@ describe('the two cards', () => {
 	it('are sections each named by its own heading', () => {
 		const { root } = screen();
 
-		expect(labelOf(sectionNamed(root, 'Details'))).toBe('Details');
+		expect(labelOf(sectionNamed(root, 'Program information'))).toBe('Program information');
 		expect(labelOf(sectionNamed(root, 'Public page'))).toBe('Public page');
 	});
 
-	it('names the archived record by its heading in Details’ place', () => {
+	it('names the archived record by its heading in Program information’s place', () => {
 		const { root } = screen({ archived: true });
 
 		const record = sectionNamed(root, 'How this program was described');
@@ -251,8 +255,7 @@ describe('the two cards', () => {
 		expect(labelOf(sectionNamed(root, 'Public page'))).toBe('Public page');
 	});
 
-	// the record stands in the 3fr card of `.adm-cardpair`, too narrow beside a setting row's 20rem
-	// label track: packages/operator/src/styles/adm.css draws both classes read here, and
+	// packages/operator/src/styles/adm.css draws both classes read here, and
 	// packages/operator/src/styles/setting-row-shapes.spec.ts asserts what each rule draws.
 	it('stacks the archived description under its label and wraps a long word in it', () => {
 		const { root } = screen({ archived: true });
@@ -261,48 +264,54 @@ describe('the two cards', () => {
 		expect(value?.closest('.adm-setting')?.classList.contains('adm-setting--stacked')).toBe(true);
 		expect(value?.classList.contains('adm-setting__value--wrap')).toBe(true);
 	});
-
-	it('draws no section inside Details', () => {
-		const { root } = screen();
-
-		expect(sectionNamed(root, 'Details')?.querySelector('section')).toBeNull();
-	});
 });
 
 describe('the Public page card', () => {
-	it('shows an active program’s public address and a preview of what is saved, beside Details', () => {
+	it('shows an active program’s public address and Open page, in a card after Program information', () => {
 		const { root } = screen();
 
-		const details = sectionNamed(root, 'Details');
+		const details = sectionNamed(root, 'Program information');
 		expect(details).not.toBeNull();
 		expect(details?.querySelector('input[name="name"]')).not.toBeNull();
 		const card = sectionNamed(root, 'Public page');
 		expect(card).not.toBeNull();
 		expect(card?.textContent).toContain(PUBLIC_URL);
 		expect(card?.querySelector('a[target="_blank"]')?.getAttribute('href')).toBe(PUBLIC_URL);
-		const frame = card?.querySelector('iframe');
-		expect(frame?.getAttribute('src')).toBe(PREVIEW_SRC);
-		expect(frame?.getAttribute('title')).toBe('Preview of the Winter Shelter page');
+		// each card is alone on the column's own line, so both are its children, in this order.
+		expect(card?.parentElement).toBe(details?.parentElement);
+		expect(details?.nextElementSibling).toBe(card);
+		expect(card?.parentElement?.classList.contains('adm-column--wide')).toBe(true);
 	});
 
-	it('keeps only the sentence and Open page for an archived program, with the record for Details', () => {
+	it('keeps only the sentence and Open page for an archived program, with the record for Program information', () => {
 		const { root } = screen({ archived: true });
 
-		expect(sectionNamed(root, 'Details')).toBeNull();
+		expect(sectionNamed(root, 'Program information')).toBeNull();
 		expect(sectionNamed(root, 'How this program was described')).not.toBeNull();
 		const card = sectionNamed(root, 'Public page');
 		expect(card).not.toBeNull();
 		expect(card?.textContent).toContain('This program is archived');
 		expect(card?.querySelector('a[target="_blank"]')?.getAttribute('href')).toBe(PUBLIC_URL);
-		expect(card?.querySelector('iframe')).toBeNull();
-		expect(root.querySelector('iframe')).toBeNull();
+		expect(card?.querySelector('.adm-slab')).toBeNull();
+	});
+});
+
+describe('the status beside the name', () => {
+	const heading = (root: HTMLElement) => root.querySelector('.ds-page-title-row')?.textContent;
+
+	it('is not drawn for an active program', () => {
+		expect(heading(screen().root)).toBe('Winter Shelter');
+	});
+
+	it('says Archived for an archived one', () => {
+		expect(heading(screen({ archived: true }).root)).toContain('Archived');
 	});
 });
 
 it('holds the save through the redirect’s loading, and a second press posts nothing', async () => {
 	const { root, posted } = screen();
 	type(root, 'name', 'Winter Shelter 2026');
-	const save = buttonReading(root, 'Save program');
+	const save = buttonReading(root, 'Save changes');
 
 	await press(save);
 	expect(posted).toEqual(['program-edit']);
@@ -342,9 +351,9 @@ describe('the photo', () => {
 		expect(photoBox(root)).toBe('');
 	});
 
-	it('posts the landed photo with Save program, with nothing else changed', async () => {
+	it('posts the landed photo with Save changes, with nothing else changed', async () => {
 		const { root, posted, photos } = screen({ imageId: PLACED });
-		const save = buttonReading(root, 'Save program');
+		const save = buttonReading(root, 'Save changes');
 		expect(save.getAttribute('aria-disabled')).toBe('true');
 		await pick(root);
 		expect(save.getAttribute('aria-disabled')).toBeNull();
@@ -353,10 +362,10 @@ describe('the photo', () => {
 		expect(photos).toEqual([STORED]);
 	});
 
-	it('holds Save program while an upload is unanswered, and a press posts nothing', async () => {
+	it('holds Save changes while an upload is unanswered, and a press posts nothing', async () => {
 		const { root, posted } = screen({ imageId: PLACED, uploadHeld: true });
 		type(root, 'name', 'Winter Shelter 2026');
-		const save = buttonReading(root, 'Save program');
+		const save = buttonReading(root, 'Save changes');
 		expect(save.getAttribute('aria-disabled')).toBeNull();
 
 		await pick(root);
@@ -373,7 +382,7 @@ describe('a press whose request never reaches the server', () => {
 	it('leaves the save’s boxes holding what was typed, says so, and offers the save again', async () => {
 		const { root, posted } = screen();
 		type(root, 'name', 'Winter Shelter 2026');
-		const save = buttonReading(root, 'Save program');
+		const save = buttonReading(root, 'Save changes');
 
 		offline = true;
 		await press(save);
@@ -383,7 +392,7 @@ describe('a press whose request never reaches the server', () => {
 			'Winter Shelter 2026'
 		);
 		expect(root.querySelector('[role="alert"]')?.textContent).toContain(NOT_SENT);
-		expect(save.textContent).toBe('Save program');
+		expect(save.textContent).toBe('Save changes');
 		expect(save.getAttribute('aria-disabled')).toBeNull();
 	});
 

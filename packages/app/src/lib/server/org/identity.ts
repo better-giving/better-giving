@@ -6,8 +6,7 @@ import type { OrgProfile } from '../db/schema';
 //
 // a leaf, the same way ./receipt-fields.ts is one: it reads a value, returns words, and knows
 // nothing about who asked. the two are deliberately separate lists — a receipt prints what the
-// gift was recorded against afterwards, and this is what the screen soliciting the gift has to
-// state while asking.
+// gift was recorded against afterwards, and this is what a served config has to carry.
 //
 // it lives here rather than inside its one caller because the question is about the organisation
 // rather than about a form: ../forms/readiness.ts reads it for the block the screens that make and

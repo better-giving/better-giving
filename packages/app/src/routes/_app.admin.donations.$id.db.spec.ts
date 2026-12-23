@@ -81,8 +81,8 @@ async function profile({ address }: { address: boolean }) {
 	await run(stmt('delete from org_profile'));
 	await run(
 		stmt(
-			`insert into org_profile (id, legal_name, tax_id, address_line1, city, country, notification_email, created_at, updated_at)
-			 values ('default', 'Greenfield Food Bank', '12-3456789', ?, ?, ?, 'alerts@example.org', 0, 0)`,
+			`insert into org_profile (id, legal_name, tax_id, address_line1, city, country, created_at, updated_at)
+			 values ('default', 'Greenfield Food Bank', '12-3456789', ?, ?, ?, 0, 0)`,
 			address ? '1 Main St' : null,
 			address ? 'Springfield' : null,
 			address ? 'US' : null
@@ -144,6 +144,7 @@ type Loaded = {
 		donorEmail: string | null;
 		amountMinor: number;
 		currency: string;
+		benefit: { description: string; valueMinor: number } | null;
 		receivedAt?: string;
 		paidWith: string | null;
 		status: string;
@@ -197,11 +198,23 @@ describe('the gift and its match, as the page is handed them', () => {
 			donorEmail: 'maya@example.org',
 			amountMinor: 15000,
 			currency: 'USD',
+			benefit: null,
 			receivedAt: '2026-11-12T16:00:00.000Z',
 			paidWith: 'Card',
 			status: 'completed',
 			receiptSentAt: '2026-11-12T16:01:00.000Z'
 		});
+	});
+
+	it('hands over what the donor got back for the gift', async () => {
+		await run(
+			stmt(
+				"update donation set benefit_description = 'two gala tickets', non_deductible_minor = 4000 where id = ?",
+				GIFT_ID
+			)
+		);
+		const { gift } = await load(deployer);
+		expect(gift.benefit).toEqual({ description: 'two gala tickets', valueMinor: 4_000 });
 	});
 
 	it('names the employer for staff, and every stamp’s author by name and never by id', async () => {

@@ -108,6 +108,7 @@ describe('forms.create', () => {
 			maximum: usd('10000.00'),
 			allowed_origins: [ORIGIN],
 			gifts_go_to: { mode: 'none', program_id: null },
+			benefit: null,
 			campaign_id: null,
 			updated_at: expect.any(String)
 		});
@@ -182,6 +183,46 @@ describe('forms.update', () => {
 		});
 		const read = await call('form', `/forms/${form.id}`, { key });
 		expect(await read.json()).toMatchObject({ name: 'Spring appeal 2027', status: 'live' });
+	});
+
+	it('sets what a donor gets back, keeps it through a rename, and clears it with null', async () => {
+		const key = await connect();
+		const form = await made(key, { minimum: usd('50'), suggested_amounts: [usd('75')] });
+		const patch = async (body: Record<string, unknown>) => {
+			const response = await call('form', `/forms/${form.id}`, { method: 'PATCH', key, body });
+			return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+		};
+		const benefit = { description: 'two gala tickets', value: usd('50.00') };
+
+		expect(await patch({ benefit })).toMatchObject({ status: 200, body: { benefit } });
+		expect(await patch({ name: 'Gala' })).toMatchObject({ status: 200, body: { benefit } });
+		expect(await patch({ benefit: null })).toMatchObject({ status: 200, body: { benefit: null } });
+	});
+
+	it('refuses a benefit missing a half or worth more than the smallest gift, at its wire path', async () => {
+		const key = await connect();
+		const form = await made(key, { minimum: usd('5') });
+		const refused = async (benefit: unknown) => {
+			const response = await call('form', `/forms/${form.id}`, {
+				method: 'PATCH',
+				key,
+				body: { benefit }
+			});
+			expect(response.status).toBe(422);
+			const problem = (await response.json()) as { errors: { path: string }[] };
+			return problem.errors.map((e) => e.path);
+		};
+
+		expect(await refused({ value: usd('5') })).toEqual(['benefit.description']);
+		expect(await refused({ description: 'two gala tickets' })).toEqual(['benefit.value']);
+		expect(await refused({ description: 'two gala tickets', value: usd('0') })).toEqual([
+			'benefit.value.amount'
+		]);
+		expect(await refused({ description: 'two gala tickets', value: usd('5.01') })).toEqual([
+			'minimum.amount'
+		]);
+		const read = await call('form', `/forms/${form.id}`, { key });
+		expect(await read.json()).toMatchObject({ benefit: null });
 	});
 
 	it('replaces the suggested amounts and the bounds', async () => {

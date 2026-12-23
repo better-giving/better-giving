@@ -2413,10 +2413,12 @@ describe('the address screen', () => {
 	function drawn({
 		width = '375px',
 		address = LONG,
+		memo = '3198472051',
 		seed
 	}: {
 		width?: string;
 		address?: string;
+		memo?: string | null;
 		seed?: string;
 	} = {}): HTMLElement {
 		const mount = document.createElement('div');
@@ -2454,7 +2456,7 @@ describe('the address screen', () => {
 				andMemo: ' and include memo '
 			},
 			address,
-			memo: '3198472051',
+			memo,
 			qr: ['1110111', '1010101', '1110111', '0001000', '1110111', '1010101', '1110111'],
 			expiry: {
 				left: 6 * 24 * 60 * 60 * 1000,
@@ -2687,6 +2689,43 @@ describe('the address screen', () => {
 		).toBe(caution);
 	});
 
+	// measured against the capitals rather than the line box: how far a face's capitals sit off the
+	// line's middle is the face's own, so a mark centred on the line passes in one font and hangs
+	// under the word in the next. a face this machine lacks falls back, and is measured all the same.
+	for (const face of ['DejaVu Sans', 'Liberation Sans', 'Liberation Serif']) {
+		it(`stands the marks on the middle of the capitals they follow, in ${face}`, () => {
+			const root = drawn();
+			root.style.fontFamily = `'${face}', sans-serif`;
+			const middle = (node: Element) => {
+				const box = node.getBoundingClientRect();
+				return box.top + box.height / 2;
+			};
+			const capitals = (words: HTMLElement) => {
+				const probe = document.createElement('span');
+				probe.style.cssText = 'display: inline-block; inline-size: 0; block-size: 1cap';
+				words.prepend(probe);
+				const at = middle(probe);
+				probe.remove();
+				return at;
+			};
+
+			const row = root.querySelector('.entry.network') as HTMLElement;
+			const name = row.querySelector('.value.name > span') as HTMLElement;
+			const caution = row.querySelector('.caution-glyph') as Element;
+			expect(Math.abs(middle(caution) - capitals(name))).toBeLessThan(0.25);
+			// and the mark is let down without propping its row open.
+			expect(row.getBoundingClientRect().height).toBeCloseTo(
+				Number.parseFloat(getComputedStyle(name).lineHeight),
+				0
+			);
+
+			const { address } = runs(root);
+			const value = address.querySelector('.line > *') as HTMLElement;
+			const copy = address.querySelector('.mark') as Element;
+			expect(Math.abs(middle(copy) - capitals(value))).toBeLessThan(0.25);
+		});
+	}
+
 	it('narrows the value rather than the mark beside it when the card narrows', () => {
 		const wide = runs(drawn({ width: '560px' })).address;
 		const narrow = runs(drawn({ width: '375px' })).address;
@@ -2721,6 +2760,22 @@ describe('the address screen', () => {
 		const head = runs(root).address.querySelector('.head') as HTMLElement;
 
 		expect(head.scrollWidth).toBeLessThanOrEqual(head.clientWidth);
+	});
+
+	it('keeps the address’s ground whole over the QR’s pulled up under it', () => {
+		// no memo, so the address is the line the code stands under.
+		const root = drawn({ memo: null });
+		const run = runs(root).address;
+		const qr = root.querySelector('.qr') as HTMLElement;
+		run.scrollIntoView({ block: 'center' });
+		const ground = run.getBoundingClientRect();
+		const code = qr.getBoundingClientRect();
+		// the two overlap, which is what makes the paint order below worth asking about.
+		expect(code.top).toBeLessThan(ground.bottom);
+
+		const host = root.getRootNode() as Document | ShadowRoot;
+		const edge = host.elementFromPoint((code.left + code.right) / 2, ground.bottom - 1);
+		expect(run.contains(edge)).toBe(true);
 	});
 
 	it('draws the QR dark on white, four modules of ground around it and two underneath', () => {
@@ -3130,25 +3185,20 @@ describe('the target under the fee decision', () => {
 	);
 
 	// a host column narrow enough to wrap the decision's words, which then fill the target's height
-	// themselves and leave no room over them to take back: the rule stays where it stood, and so does
-	// the sentence under them.
-	it('keeps the rule and the sentence off the words once they wrap', async () => {
+	// themselves and leave no room over them to take back: the rule stays where it stood.
+	it('keeps the rule off the words once they wrap', async () => {
 		const { host, shadow } = await mount();
 		host.style.cssText = 'display: block; inline-size: 200px';
 		await atReview(shadow);
 		const { above, below, words } = aroundTheRule(shadow);
 		const range = document.createRange();
 		range.selectNodeContents(words);
-		const note = shadow.querySelector('.fee-note') as HTMLElement;
 
 		expect(range.getClientRects().length, 'wrapped').toBeGreaterThan(1);
 		expect(
 			Math.abs(above - below),
 			`${above} over the rule, ${below} under it`
 		).toBeLessThanOrEqual(DEVICE_PIXEL);
-		expect(note.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-			words.getBoundingClientRect().bottom
-		);
 	});
 
 	// 44px is the floor this component lays every target against (`--_row-min` in ./tokens.css),
@@ -3161,15 +3211,10 @@ describe('the target under the fee decision', () => {
 		const decision = shadow.querySelector('.fee-decision') as HTMLElement;
 		expect(decision.hidden).toBe(false);
 
-		// the sentence under the words stands inside the target's reach and lets the press through.
-		const note = shadow.querySelector('.fee-note') as HTMLElement;
-		const drawn = note.getBoundingClientRect();
-		expect(decision.contains(shadow.elementFromPoint(drawn.left + 1, drawn.top + 1))).toBe(true);
-
 		// the target is what a press lands on, not the box the words are laid out in, so it is read
-		// by pressing: down the switch's column and the words'. read with the sentence and the figure
-		// under it drawn, because those take their own presses and the floor is what is left clear of
-		// them, and again with both taken off the page, so the target's own reach is counted too.
+		// by pressing: down the switch's column and the words'. read with the figure beside it drawn,
+		// because that takes its own presses and the floor is what is left clear of it, and again with
+		// it taken off the page, so the target's own reach is counted too.
 		const words = decision.querySelector('.row-label') as HTMLElement;
 		const gift = (decision.closest('.row.fee') as HTMLElement)
 			.previousElementSibling as HTMLElement;
@@ -3192,11 +3237,9 @@ describe('the target under the fee decision', () => {
 			}
 		};
 
-		reached('the sentence drawn');
-		for (const beside of shadow.querySelectorAll<HTMLElement>('.fee-note, .row.fee .figure')) {
-			beside.style.visibility = 'hidden';
-		}
-		reached('the sentence taken off');
+		reached('the figure drawn');
+		(shadow.querySelector('.row.fee .figure') as HTMLElement).style.visibility = 'hidden';
+		reached('the figure taken off');
 	});
 
 	// the thumb is placed with logical insets and moved with a physical `translate`, so which way it
@@ -3239,8 +3282,8 @@ describe('the target under the fee decision', () => {
 	});
 
 	// and the track is deliberately under it. a hit box grown around the switch itself would be a
-	// second target inside the first, overlapping the sentence under the row — the label is the
-	// target, and the drawn control is what the target contains.
+	// second target inside the first — the label is the target, and the drawn control is what the
+	// target contains.
 	it('leaves the track itself under the floor, because the label is the target', async () => {
 		document.documentElement.style.fontSize = '15px';
 		const { shadow } = await mount();
@@ -3257,8 +3300,8 @@ describe('the target under the fee decision', () => {
 });
 
 // the decision's one line, laid out the way the gift's and the total's are: the words, the switch
-// that answers to them straight after, and the figure at the row's far edge on the words' baseline,
-// with the sentence under the lot. where the switch lands is a line break only a real engine takes.
+// that answers to them straight after, and the figure at the row's far edge on the words' baseline.
+// where the switch lands is a line break only a real engine takes.
 describe('the fee decision’s line', () => {
 	const SIZES = [
 		['375px', '15px'],
@@ -3271,20 +3314,16 @@ describe('the fee decision’s line', () => {
 
 	type Decision = {
 		readonly row: HTMLElement;
-		readonly decision: HTMLElement;
 		readonly words: HTMLElement;
 		readonly track: HTMLElement;
-		readonly note: HTMLElement;
 		readonly figure: HTMLElement;
 	};
 
 	function decisionOf(shadow: ShadowRoot): Decision {
 		return {
 			row: shadow.querySelector('.row.fee') as HTMLElement,
-			decision: shadow.querySelector('.fee-decision') as HTMLElement,
 			words: shadow.querySelector('.fee-decision > .row-label') as HTMLElement,
 			track: shadow.querySelector('.fee-decision [part~="checkbox"]') as HTMLElement,
-			note: shadow.querySelector('.fee-note') as HTMLElement,
 			figure: shadow.querySelector('.row.fee .figure') as HTMLElement
 		};
 	}
@@ -3382,27 +3421,6 @@ describe('the fee decision’s line', () => {
 			);
 			const off = baseline(figure) - baseline(words);
 			expect(Math.abs(off), `${off} off the words' baseline`).toBeLessThanOrEqual(DEVICE_PIXEL);
-		}
-	);
-
-	// the sentence is the next line of the row, a row's own gap under the decision's line, while the
-	// fee is covered; declined, the row states no sentence at all (`feeNote` in ../views.ts).
-	it.each(SIZES)(
-		'stands the sentence a row’s gap under the words, then draws none once declined, %s wide at a %s root',
-		async (width, root) => {
-			const { row, decision, track, note } = await at(width, root);
-			const gap = parseFloat(getComputedStyle(row).rowGap);
-			const under = () =>
-				note.getBoundingClientRect().top - decision.getBoundingClientRect().bottom;
-
-			expect(gap).toBeGreaterThan(0);
-			expect(Math.abs(under() - gap), `${under()} under the words, covered`).toBeLessThanOrEqual(
-				DEVICE_PIXEL
-			);
-			track.click();
-			await settle();
-			expect(note.hidden, 'the declined reading states no sentence').toBe(true);
-			expect(note.getBoundingClientRect().height, 'and takes no room').toBe(0);
 		}
 	);
 
@@ -3601,33 +3619,6 @@ describe('the surfaces a donor operates', () => {
 		// the rules inside it are not the frame and stay: the block is read as a statement of account.
 		const total = shadow.querySelector('.row.total') as HTMLElement;
 		expect(Number.parseFloat(getComputedStyle(total).borderTopWidth)).toBe(1);
-	});
-
-	// a corrected total tints the block and a step past its rows. the step is a spread ring rather
-	// than an outline: forced-colors repaints an outline as a frame in the user's text colour and
-	// drops a ring, and the tint is a ground — the mode's own to take away.
-	it('tints a corrected receipt a step past its rows, and frames it in no mode', async () => {
-		const { shadow } = await mount();
-		await atReview(shadow);
-		const receipt = shadow.querySelector('[part~="summary"]') as HTMLElement;
-		(shadow.querySelector('.row.total .figure') as HTMLElement).setAttribute('data-changed', '');
-		const tint = used(shadow, '--_warn-tint');
-		const drawn = getComputedStyle(receipt);
-
-		expect(drawn.backgroundColor).toBe(tint);
-		expect(drawn.outlineStyle).toBe('none');
-		expect(drawn.boxShadow).toBe(`${tint} 0px 0px 0px ${step(shadow, '--_sp2')}px`);
-
-		const session = cdp();
-		await session.send('Emulation.setEmulatedMedia', {
-			features: [{ name: 'forced-colors', value: 'active' }]
-		});
-		try {
-			expect(matchMedia('(forced-colors: active)').matches, 'the mode is on').toBe(true);
-			expect(getComputedStyle(receipt).outlineStyle).toBe('none');
-		} finally {
-			await session.send('Emulation.setEmulatedMedia', { features: [] });
-		}
 	});
 });
 

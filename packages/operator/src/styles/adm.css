@@ -665,17 +665,14 @@
 	   of the same surface it is drawn on.
 
 	   only the two ends of the run are labelled, in `.adm-series__months`. a number over every bar
-	   is the figure repeated twelve times, and the stated values a summary card sets beside the
+	   is the figure repeated twelve times, and the stated values a screen sets beside the
 	   shape are where a number is read.
 
 	   the label is `.adm-stated__label` and no name of this block's own: a series is a stated
 	   figure whose value is a shape, and a second class drawing the same label is a second place
 	   to change it. a column's height is its share of the tallest column in the run, so it is
 	   written at the call site — packages/operator/src/components/data/Series.jsx is the only
-	   thing that draws any of this.
-
-	   `.adm-summary` in the layout layer below is the card these stand in on an /admin screen, and
-	   neither rule needs the other. */
+	   thing that draws any of this. */
 	.adm-series {
 		display: grid;
 		gap: var(--admin-space-2);
@@ -3259,22 +3256,6 @@
 		box-shadow: 0 0 0 var(--admin-focus-width) var(--admin-focus-ring);
 	}
 
-	/* ---------- page preview -----------------------------------------------------------
-
-	   a saved donor page shown inside an editor's card, as an `iframe` at the card's own width so
-	   the page lays itself out as it would on a phone. it scrolls inside its own box, and the page
-	   it holds takes its own tab stops out (`usePreviewStill` in
-	   packages/app/src/lib/donate/page-view.tsx). the edge and corner are a plane's. */
-	.adm-preview {
-		display: block;
-		inline-size: 100%;
-		/* raw-length-ok: the window's height is a shape — a phone page's head, photo and name in
-		   view at once — and no step of the spacing scale is a viewport. */
-		block-size: 520px;
-		border: var(--admin-rule);
-		border-radius: var(--admin-radius-plane);
-	}
-
 	/* ---------- record card ------------------------------------------------------------ */
 
 	.adm-record {
@@ -3442,6 +3423,30 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--admin-space-4);
+	}
+
+	/* a program on its list: its 40px photo, its name and, once archived, its status, centred on one
+	   line. the basis is what sends the row's presses to a line of their own on a phone. one step
+	   parts everything on the row, and the presses are one width. */
+	.adm-record__row:has(> .adm-record__lead) {
+		gap: var(--admin-space-6);
+	}
+
+	.adm-record__lead + .adm-actions > * {
+		/* raw-length-ok: a floor that holds two short words at one width, which no step is. */
+		min-inline-size: 6rem;
+	}
+
+	.adm-record__lead {
+		display: flex;
+		flex: 1 1 var(--admin-measure-rail);
+		align-items: center;
+		gap: var(--admin-space-6);
+		min-inline-size: 0;
+	}
+
+	.adm-record__lead > .adm-record__title {
+		min-inline-size: 0;
 	}
 
 	.adm-record__row > .adm-record__foot {
@@ -3933,6 +3938,32 @@
 	.adm-siteinput,
 	.adm-chipremove {
 		box-shadow: none;
+	}
+
+	/* a head's info mark (../components/data/DataTable.jsx), whose outline on focus is the registry's
+	   too. its tip stands in the head's cell in the markup, and takes back what the cell hands down. */
+	.adm-headinfo {
+		box-shadow: none;
+	}
+
+	.adm-headinfo__tip {
+		/* raw-length-ok: a measure, for two lines of a sentence. */
+		max-inline-size: min(20rem, calc(100% - 2 * var(--ds-tip-edge)));
+		font-size: var(--admin-caption-size);
+		/* type-ok: it stands in a column's head, which the table sets medium. */
+		font-weight: var(--admin-weight-regular);
+		line-height: var(--admin-caption-lh);
+		text-align: start;
+		white-space: normal;
+	}
+
+	/* the totals under a table's last row: the figures stand out and the word steps back. */
+	.adm-table__totals > td {
+		font-weight: var(--admin-label-weight-strong);
+	}
+
+	.adm-table__totals > th {
+		font-size: var(--admin-caption-size);
 	}
 
 	/* the toolbar triggers' line in `.adm-tablelead`, under the sentence and the press, 8px apart as
@@ -4433,8 +4464,8 @@
 
 	/* ---------- a placed photo -----------------------------------------------------------
 
-	   a photo on the page, in its section's edit sheet, a program's photo: the picture, the press that
-	   replaces it, and what that press last reported. the picture is cropped to the one frame
+	   a photo on the page, in its section's edit sheet, a program's banner: the picture, the press
+	   that replaces it, and what that press last reported. the picture is cropped to the one frame
 	   whatever its shape, and the fill stands there until it has loaded. */
 	.adm-placed {
 		display: grid;
@@ -4449,15 +4480,14 @@
 		border-radius: var(--admin-radius);
 	}
 
-	/* a program's photo, cropped square as the donation page's program chooser crops it; a
-	   campaign's logo the same. */
+	/* the organisation's logo, cropped square. */
 	.adm-placed__art--square {
 		aspect-ratio: 1;
 		max-inline-size: var(--admin-measure-rail);
 	}
 
-	/* a campaign's banner, cropped to the band its page draws it in, and the same band empty: no
-	   taller than the preview's measure, so its width is held to four times that. */
+	/* a campaign's banner or a program's, cropped to the band its page draws it in, and the same band
+	   empty: no taller than the preview's measure, so its width is held to four times that. */
 	.adm-placed__art--banner,
 	.adm-placed__empty {
 		aspect-ratio: 4 / 1;
@@ -4744,14 +4774,32 @@
 		font-family: var(--admin-font-mono);
 		font-size: var(--admin-code-size);
 	}
+
+	/* only as wide as the icon button: the registry holds a pinned first column to 11rem at phone
+	   width and shares a wide frame's spare width among every column. */
+	.adm-members .adm-members__remove {
+		inline-size: 0;
+		min-inline-size: 0;
+	}
+
+	/* under the middle breakpoint a long address wraps, so Name stays in view beside it. */
+	.adm-members__email {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: safe center;
+		gap: var(--admin-space-2) var(--admin-space-4);
+		inline-size: calc(var(--ds-spacing) * 36);
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
 }
 
 @layer layout {
 	/* the measured column, the panel route and the page's sections — and the two widths at which
 	   any of it changes. exactly two breakpoints, middle 44rem and wide 64rem, and two is a
-	   ceiling. a media condition cannot read a custom property, so those two numbers are the only
-	   values in this system spelled as literals at a call site. the one exception is a screen drawn
-	   to a registry part's own 40rem, which says so in a `raw-length-ok:` note above its query.
+	   ceiling. a media condition cannot read a custom property, so those two numbers are spelled as
+	   literals at a call site. a query at any other width is an exception, and gives its reason in a
+	   `raw-length-ok:` note above it.
 
 	   both queries are stated once, here, for every element that reflows. a screen carrying a
 	   pair or a setting row writes no query of its own, and a reader checking what happens at
@@ -4803,7 +4851,8 @@
 	   page's reference link and its agent prompt copy under the key form — and the quiet rank draws
 	   no ground, so what a reader takes for the start of the control is the first letter of its
 	   label, and that sits inside the inline padding and the edge. the pull is exactly those two,
-	   which puts the word on the column's edge under the labels' own first letters.
+	   which puts the word on the column's edge under the labels' own first letters. a dashboard card's
+	   row is pulled the same, under the card's own words.
 
 	   it spends `--admin-space-5`, what the registry's small ghost press pads itself by, and
 	   `--ds-btn-edge`, the transparent edge every registry rank draws (the note at the rule). a
@@ -4822,13 +4871,14 @@
 	   `--ds-btn-edge` is declared on the press (`.ds-btn`), so the row cannot read it: the row is
 	   pulled by the padding and each of its controls is set back by its own edge, which moves every
 	   line's word together and leaves the gaps between controls as they were. */
-	.adm-grouped > .adm-actions:not(:has(> :not(.adm-btn--quiet.adm-btn--sm, .adm-vh))) {
+	:is(.adm-grouped, .adm-dash__card)
+	> .adm-actions:not(:has(> :not(.adm-btn--quiet.adm-btn--sm, .adm-vh))) {
 		/* the registry's ghost small press is three of its spacing steps in from its word
 		   (`.ds-btn-sm`, ../registry/styles/button-css.css), which is this step. */
 		margin-inline-start: calc(-1 * var(--admin-space-5));
 	}
 
-	.adm-grouped
+	:is(.adm-grouped, .adm-dash__card)
 		> .adm-actions:not(:has(> :not(.adm-btn--quiet.adm-btn--sm, .adm-vh)))
 		> .adm-btn--quiet.adm-btn--sm {
 		/* a `.ds-btn` is `position: relative` (`:where(.ds-btn)` in ../registry/styles/button-css.css),
@@ -4954,8 +5004,8 @@
 		gap: var(--admin-space-4);
 	}
 
-	/* a block of the page an address names in its fragment. the shell's bar is sticky and would cover
-	   its top, so it stops a column gap under the bar. */
+	/* a block of the page an address names in its fragment. under 48rem the shell's bar is sticky
+	   and would cover its top, so it stops a gap under the bar. */
 	.adm-anchor {
 		scroll-margin-block-start: calc(var(--ds-bar-h, 0px) + var(--admin-space-6));
 	}
@@ -5022,52 +5072,25 @@
 		padding-inline-start: var(--admin-space-7);
 	}
 
-	/* the figures a screen states over the list it is about, in one record card: two stated values
-	   and the series beside them. it is a modifier on `.adm-record` and is written down here rather
-	   than beside that card above, because all it does is rearrange what the card already draws —
-	   this layer is declared last, so it takes the card's gap without raising its specificity to
-	   say so.
-
-	   the step it takes instead of the card's is the step between blocks rather than between the
-	   rows of a list: a record card lists a head and the lines under it, and the three things here
-	   are three blocks standing side by side.
-
-	   one column at the floor and three from the middle breakpoint, stated in the query at the foot
-	   of this layer with the two other elements that turn there. two figures beside each other on a
-	   phone leaves neither room to be read, and a series beside them leaves it too narrow to have a
-	   shape at all.
-
-	   a screen writes `.adm-record` here and never mounts
-	   packages/operator/src/components/data/RecordCard.jsx: that part draws a head, and a summary
-	   is three blocks with nothing over them. */
-	.adm-summary {
-		gap: var(--admin-space-6);
-	}
-
 	/* ---------- the dashboard ------------------------------------------------------------
 
-	   the dashboard is two columns of registry cards (card-css's `ds-card`, state-card-css's empty
-	   card, list-row-css's rows, split-bar-css's track, month-bars-css and delta-css), and what
-	   is written here is only how they are arranged: the columns, the head of each card, the stat
-	   rows and By form's ranked row. nothing here redraws a part the registry draws. one column at
-	   the floor and two from the wide breakpoint, stated in the query at the foot of this layer,
-	   where the left column takes the larger share.
+	   the dashboard is two columns of registry cards (card-css's `ds-card`, list-row-css's rows,
+	   split-bar-css's track, month-bars-css and delta-css), and what is written here is only how they
+	   are arranged: the grid, the head of each card, the stat rows and By form's ranked row.
+	   nothing here redraws a part the registry draws. one column at the floor and two from
+	   80rem, stated in the query at the foot of this layer, where the left column takes the larger
+	   share.
 
 	   the card's own padding is the card body's step, and its gap the step between blocks. */
 	.adm-dash {
 		display: grid;
 		gap: var(--admin-space-6);
-		align-items: start;
 	}
 
-	.adm-dash__col {
-		display: grid;
-		gap: var(--admin-space-6);
-		min-inline-size: 0;
-	}
-
+	/* a card is as tall as the taller one in its row, and what it holds stays at its top. */
 	.adm-dash__card {
 		display: grid;
+		align-content: start;
 		gap: var(--admin-space-6);
 		padding: var(--admin-space-7);
 		min-inline-size: 0;
@@ -5137,50 +5160,20 @@
 		color: var(--admin-tone-attention-ink);
 	}
 
-	/* the header's two presses in the one slot the page header gives its primary, which stretches
-	   its single child across the row under 40rem: the presses stay their own width at its end. */
-	.adm-dash__actions {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: flex-end;
-		gap: var(--admin-space-4);
-	}
-
 	/* where the clipboard refused, the address on a line of its own at the width of what it stands
-	   in: under a header, or under the press of an empty card. nothing in the row of the press that
-	   was refused moves or is covered. */
+	   in: under a card's head, a page editor's presses, or the press of an empty card. nothing in
+	   the row of the press that was refused moves or is covered. */
 	.adm-dash__link {
 		inline-size: 100%;
 		min-inline-size: 0;
 	}
 
 	/* a mark-only copy press is the registry's square icon button, and a refused copy swaps its mark
-	   for the words "Copy blocked", which a square cannot hold: they ran past the box, and past the
-	   page's edge from the header. with no mark in it the press takes the width its words need. */
-	:is(.adm-dash__actions, .adm-dash__aside) .adm-btn--quiet.adm-btn--sm:not(:has(> svg)) {
+	   for the words "Copy blocked", which a square cannot hold: they ran past the box. with no mark
+	   in it the press takes the width its words need. */
+	.adm-dash__aside .adm-btn--quiet.adm-btn--sm:not(:has(> svg)) {
 		inline-size: auto;
 		padding-inline: var(--admin-space-4);
-	}
-
-	/* the registry state card centres its action at the action's own width, which is the press's.
-	   an action holding the box takes the card's width so the address is not squeezed to the press,
-	   and is then a centred column of its own: the press keeps the place and the look it had before
-	   it was refused, and the box stands under it a gap away, the one the card puts between its title
-	   and its action. */
-	.adm-dash__action:has(> .adm-dash__link) {
-		inline-size: 100%;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: var(--admin-space-4);
-	}
-
-	/* the refused words stand over the resting face, which is wider, and start at its leading edge as
-	   the tick does: in a centred action that reads as the words jumping left. they centre in the
-	   press instead, where the resting words were. */
-	.adm-dash__action .adm-copyface__outcome:not(:has(> svg)) {
-		justify-self: center;
 	}
 
 	.adm-dash__flag {
@@ -5264,21 +5257,6 @@
 
 	.adm-dash__rank-track {
 		grid-column: 1 / -1;
-	}
-
-	/* two record cards abreast, and it is not `.adm-pair` in the layer above: that one is two boxes
-	   that are one decision inside a field group, and this is two cards standing beside each other
-	   on a page. one column at the floor and two from the wide breakpoint — stated in that query at
-	   the foot of this layer — where the rail has already become a side rail and the page has the
-	   width for a pair. the larger share goes to the card holding a list of rows and the smaller to
-	   the card holding a figure or two, which is what the tracks there say.
-
-	   the gap is `.adm-stack`'s own step above, so a pair reads as one step of the page's rhythm
-	   rather than as a tighter one. */
-	.adm-cardpair {
-		display: grid;
-		gap: var(--admin-space-6);
-		align-items: start;
 	}
 
 	/* a route outside the shell: signing in and the error pages are one composition.
@@ -5451,6 +5429,18 @@
 		gap: var(--admin-space-4);
 	}
 
+	/* a program's two presses stand as far apart as the rest of its row. */
+	.adm-record__lead + .adm-actions {
+		gap: var(--admin-space-6);
+	}
+
+	/* a screen's one press posted from the page header, where the slot under 40rem stretches the form
+	   around it: the press stays its own width at the row's end. */
+	.adm-headpress {
+		display: flex;
+		justify-content: flex-end;
+	}
+
 	/* a box on the row with the press that acts on it — one destination and one send, rather than a
 	   save under a column of boxes. the box takes the line's remainder and may shrink past its
 	   content, which is what keeps the pair on one line until the row's own floor wraps them: a box
@@ -5521,19 +5511,9 @@
 		}
 
 		/* the elements whose arrangement changes here rather than at the shell's width: a paired
-		   decision, a setting row and a summary card all stack at the floor
-		   and turn at this one. */
+		   decision and a setting row both stack at the floor and turn at this one. */
 		.adm-pair--side {
 			grid-template-columns: 1fr 1fr;
-		}
-
-		/* the two figures take the width their own values need and the series takes what is left,
-		   which is the track that has a shape to fill. the three stand on one top edge rather than
-		   stretching to the tallest: a figure pulled down to the height of the plot beside it reads
-		   as a block with a hole above it. */
-		.adm-summary {
-			grid-template-columns: auto auto minmax(0, 1fr);
-			align-items: start;
 		}
 
 		/* a pair of fields is one row of two columns here, so the only thing its row gutter can
@@ -5572,25 +5552,27 @@
 			grid-template-columns: minmax(12rem, 20rem) minmax(0, 1fr);
 		}
 
-		/* a row in a card too narrow for that label track keeps the floor's one column at every
-		   width: `.adm-cardpair`'s 3fr card from 64rem leaves its value a few dozen pixels beside
-		   a 20rem label. */
+		/* a row whose value is a paragraph, read under its label at every width. */
 		.adm-setting--stacked {
 			grid-template-columns: minmax(0, 1fr);
 		}
+
+		.adm-members__email {
+			flex-wrap: nowrap;
+			inline-size: auto;
+			white-space: inherit;
+		}
 	}
 
-	@media (min-width: 64rem) {
-		/* the dashboard's two columns, the larger share to the chart and By form. */
+	/* the dashboard's two columns, the larger share to the chart and By form. the cards fill one
+	   column and then the other, over two rows both columns share, so the cards in a row start and
+	   end on the same line.
+	   raw-length-ok: 80rem, because from the wide breakpoint to there the side rail leaves the
+	   smaller column too narrow for a donor's name beside its date and amount. */
+	@media (min-width: 80rem) {
 		.adm-dash {
-			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-		}
-
-		/* the one arrangement on a page that waits for this width rather than the middle one: two
-		   cards abreast are worth having only once the page has the width of a desk. both tracks may
-		   shrink past their content, so a long row inside either card wraps instead of pushing the
-		   pair wider than the page. */
-		.adm-cardpair {
+			grid-auto-flow: column;
+			grid-template-rows: repeat(2, auto);
 			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 		}
 	}
@@ -5638,5 +5620,254 @@
 		flex: 1;
 		block-size: var(--admin-border-width);
 		background: var(--admin-divider);
+	}
+
+	/* the Members screen's own step between its heading and its list. */
+	.adm-members__screen {
+		gap: var(--admin-space-7);
+	}
+
+	/* a donor's page (packages/app/src/routes/_app.admin.donors.$id.tsx) and the lists under Donors
+	   (_app.admin.donors._index.tsx, _app.admin.donors.subscribers._index.tsx). a section's name is
+	   set back to the label ink, with a hairline over every named section, the first included. */
+	.adm-donor__heading {
+		font-family: inherit;
+		font-size: var(--admin-body-size);
+		font-weight: var(--admin-label-weight-strong);
+		color: var(--admin-ink-muted);
+	}
+
+	/* `--admin-space-8` on both sides of the hairline under the email line, the column's gap counted. */
+	.adm-section:has(> .adm-donor__heading) {
+		margin-block-start: var(--admin-space-4);
+		padding-block: var(--admin-space-8) var(--admin-space-4);
+		border-block-start: var(--admin-rule);
+	}
+
+	.adm-section:has(> .adm-donor__heading) ~ .adm-tableframe {
+		margin-block-start: var(--admin-space-9);
+	}
+
+	/* the date takes its own width and no share of what the row has over, so Amount follows it. */
+	.adm-section:has(> .adm-donor__heading) ~ .adm-tableframe :is(th, td):first-child:not([colspan]) {
+		inline-size: var(--admin-border-width);
+		min-inline-size: 0;
+		white-space: nowrap;
+	}
+
+	/* a run of figures, each with its word on the figure's own baseline. */
+	.adm-donor__stats {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: var(--admin-space-2) var(--admin-space-8);
+	}
+
+	.adm-donor__stats--lead {
+		column-gap: var(--admin-space-11);
+	}
+
+	.adm-donor__stats--end {
+		justify-content: end;
+	}
+
+	.adm-donor__stat {
+		display: inline-flex;
+		align-items: baseline;
+		gap: var(--admin-space-4);
+		font-size: var(--admin-label-size);
+		color: var(--admin-ink-muted);
+	}
+
+	.adm-donor__figure {
+		font-size: var(--admin-value-size);
+		font-weight: var(--admin-value-weight);
+	}
+
+	.adm-donor__lead,
+	.adm-donor__figure {
+		color: var(--admin-ink);
+	}
+
+	/* the small line under a figure or a name. */
+	.adm-donor__note {
+		display: block;
+		font-size: var(--admin-caption-size);
+		/* type-ok: it stands in a row's name cell, which the table sets semibold. */
+		font-weight: var(--admin-weight-regular);
+		line-height: var(--admin-caption-lh);
+		color: var(--admin-ink-muted);
+	}
+
+	/* the file's rule is that no green is drawn (./tokens.css), so a rise takes the done ink. */
+	.adm-donor__note > [data-tone='up'] {
+		color: var(--admin-tone-done-ink);
+	}
+
+	.adm-donor__note > [data-tone='down'] {
+		color: var(--admin-tone-blocker-ink);
+	}
+
+	/* raw-length-ok: a plot's height is a shape; month-bars-css draws it taller. */
+	.adm-donor__months ol {
+		block-size: 8rem;
+	}
+
+	.adm-donor__plans {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--admin-space-4);
+	}
+
+	/* a stopped plan's link takes its ink from here: a quiet button inherits its color. */
+	.adm-donor__plan--ended {
+		color: var(--admin-ink-muted);
+	}
+
+	/* a chip's amount keeps the button's weight, and its interval steps back from it. */
+	.adm-donor__interval {
+		/* type-ok: it stands in a button, which button-css sets bold. */
+		font-weight: var(--admin-weight-regular);
+		color: var(--admin-ink-muted);
+	}
+
+	.adm-donor__date,
+	.adm-donor__repeat {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--admin-space-2);
+	}
+
+	.adm-donor__repeat {
+		font-size: var(--admin-caption-size);
+		line-height: var(--admin-caption-lh);
+		color: var(--admin-ink-muted);
+	}
+
+	.adm-donor__repeat > .adm-mark {
+		inline-size: var(--admin-space-5);
+		block-size: var(--admin-space-5);
+	}
+
+	.adm-donor__refunded {
+		color: var(--admin-tone-blocker-ink);
+		text-decoration: line-through;
+	}
+
+	.adm-donors .adm-stack {
+		gap: var(--admin-space-8);
+	}
+
+	/* tabs-css's `ds-tablist-stretch`, which the shared `TabList` has no prop for. */
+	.adm-donors [role='tablist'] {
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(0, 1fr);
+	}
+
+	.adm-donors [role='tab'] {
+		justify-content: safe center;
+		padding-inline: var(--admin-space-4);
+		text-align: center;
+		text-wrap: balance;
+		overflow-wrap: anywhere;
+	}
+
+	/* the shared table draws a figure column's sort mark ahead of its label; here it follows. */
+	.adm-donors a[data-align='end'] {
+		flex-direction: row-reverse;
+	}
+
+	/* a span row (empty, View More) pads itself. */
+	.adm-donors .adm-tableframe :is(th, td):not([colspan]) {
+		padding: var(--admin-space-4);
+	}
+
+	/* the donor list's three short columns fit a phone, so the table is as wide as its frame and nothing
+	   scrolls: a head wraps, and a name or an email wraps where table-css would hold it at 11rem. the
+	   subscribers' four do not, and scroll as table-css has them. */
+	.adm-donors--fit .adm-tableframe > table {
+		inline-size: 100%;
+	}
+
+	.adm-donors--fit .adm-tableframe :is(th, td):not([colspan]) {
+		min-inline-size: 0;
+	}
+
+	.adm-donors--fit .adm-tableframe thead th {
+		white-space: normal;
+	}
+
+	/* on a phone the figures keep to their own width and the name has the rest. */
+	.adm-donors--fit .adm-tableframe :is(th, td):not(:first-child) {
+		inline-size: var(--admin-border-width);
+	}
+
+	@media (min-width: 44rem) {
+		.adm-donors--fit .adm-tableframe :is(th, td):not(:first-child) {
+			inline-size: auto;
+		}
+	}
+
+	/* the two figures over the list: one column on a phone, abreast from the middle breakpoint. */
+	.adm-donors__cards {
+		display: grid;
+		gap: var(--admin-space-6);
+	}
+
+	@media (min-width: 44rem) {
+		.adm-donors__cards {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+
+	.adm-donors__card {
+		display: flex;
+		justify-content: space-between;
+		gap: var(--admin-space-6);
+	}
+
+	.adm-donors__trend {
+		gap: var(--admin-space-4);
+	}
+
+	.adm-donors__label,
+	.adm-donors__total {
+		font-weight: var(--admin-label-weight);
+	}
+
+	/* raw-length-ok: a plot's box is a shape; sparkline-css draws it as wide as its container. */
+	.adm-donors__line {
+		flex: 0 1 10rem;
+		min-inline-size: 0;
+		block-size: 4rem;
+	}
+
+	/* underlined only under a pointer or the keyboard, as `.adm-record__title a` is. */
+	.adm-donors__name {
+		font-weight: var(--admin-label-weight);
+		color: var(--admin-ink);
+		text-decoration-line: none;
+	}
+
+	.adm-donors__name:hover,
+	.adm-donors__name.is-hover,
+	.adm-donors__name:focus-visible,
+	.adm-donors__name.is-focus {
+		text-decoration-line: underline;
+	}
+
+	/* a subscriber's cell is all link, over its own padding too, and tells itself by the row's hover. */
+	.adm-donors__cell {
+		display: block;
+		margin-block: calc(-1 * var(--admin-space-4));
+		padding-block: var(--admin-space-4);
+		color: var(--admin-ink);
+		text-decoration-line: none;
+	}
+
+	/* a figure of nothing, and every cell of a donor whose plans have all stopped. */
+	.adm-donors__cell[data-muted='true'] {
+		color: var(--admin-ink-muted);
 	}
 }

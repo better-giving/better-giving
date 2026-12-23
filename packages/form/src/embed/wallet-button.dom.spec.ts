@@ -39,6 +39,8 @@ function kit(
 	const groupUpdates: Record<string, unknown>[] = [];
 	const updates: Record<string, unknown>[] = [];
 	const confirmations: Record<string, unknown>[] = [];
+	/** every confirmation made on a setup intent. */
+	const setups: Record<string, unknown>[] = [];
 	/** each element's own handlers, in the order the elements were created. */
 	const handlers: Record<string, (event: never) => void>[] = [];
 	/** the node each element was mounted in, in the same order. */
@@ -70,6 +72,10 @@ function kit(
 		confirmPayment: async (options) => {
 			confirmations.push(options);
 			return confirm();
+		},
+		confirmSetup: async (options) => {
+			setups.push(options);
+			return { setupIntent: { status: 'succeeded' } };
 		}
 	};
 	/** `event` from the element created `at`th, the first where unsaid. */
@@ -78,7 +84,7 @@ function kit(
 		if (handler === undefined) throw new Error(`element ${at} has no ${event} handler`);
 		handler(payload);
 	};
-	return { stripe, created, groups, groupUpdates, updates, confirmations, mounted, fire };
+	return { stripe, created, groups, groupUpdates, updates, confirmations, setups, mounted, fire };
 }
 
 function options(over: Partial<WalletButtonOptions> = {}): WalletButtonOptions {
@@ -350,6 +356,30 @@ describe('the wallet button', () => {
 
 		await expect(outcome).resolves.toEqual({ kind: 'succeeded' });
 		expect(k.confirmations).toHaveLength(1);
+	});
+
+	it('confirms a setup intent as one', async () => {
+		const k = kit();
+		const button = createWalletButton(k.stripe, document.createElement('div'), options());
+		button.show(SHEET);
+		k.fire('click', click().event);
+		button.quoting(
+			Promise.resolve({ paymentToken: 'seti_1_secret_x', feeMinor: 106, totalMinor: 2606 })
+		);
+
+		const outcome = button.confirm('seti_1_secret_x');
+		k.fire('confirm', authorized().event);
+
+		await expect(outcome).resolves.toEqual({ kind: 'succeeded' });
+		expect(k.setups).toEqual([
+			{
+				elements: expect.anything(),
+				clientSecret: 'seti_1_secret_x',
+				confirmParams: { return_url: 'https://org.example/give' },
+				redirect: 'if_required'
+			}
+		]);
+		expect(k.confirmations).toEqual([]);
 	});
 
 	it('answers an unfinished attempt where the donor closes the sheet', async () => {

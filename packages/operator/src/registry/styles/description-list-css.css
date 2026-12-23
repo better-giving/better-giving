@@ -1,0 +1,103 @@
+/* the registry's description list as plain css, no tailwind: key-value facts
+   for one item (a gift, a payout) in a real <dl>. each row is a div holding one
+   dt and one dd. reads only the variables the `variables` item declares, and
+   the bare-icon-button-css and text-button-css classes for its actions and
+   field-css's ds-sr-only for the hidden suffix of a text action.
+   description-list-css.test.tsx renders the React `DescriptionList` beside it
+   and asserts the same computed look in light and dark, for the default and
+   example themes, at a phone and a desktop width.
+
+   the spacing step, the type size and the weight live only in tailwind's
+   theme; they are declared here under ds- names with the same values, and the
+   test holds them equal. a media query cannot read a variable, so its widths
+   are written out: 40rem is tailwind's sm, 48rem md. */
+.ds-dl {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
+  --ds-text-sm-lh: calc(1.25 / 0.875);
+  --ds-font-weight-medium: 500;
+  margin: 0;
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+}
+
+/* a row: the term over the value, 4px apart, 12px of padding above and below,
+   and a hairline above it. align-content keeps the term and value at the top
+   when a grid neighbour is taller and the row grows to it. the first row has no
+   rule or padding above, the last no padding below */
+.ds-dl-row {
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-spacing);
+  padding-block: calc(var(--ds-spacing) * 3);
+  border-block-start: 1px solid var(--hairline);
+}
+.ds-dl-row:first-child {
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+.ds-dl-row:last-child {
+  padding-block-end: 0;
+}
+.ds-dl-term {
+  margin: 0;
+  color: var(--gray-11);
+  font-weight: var(--ds-font-weight-medium);
+}
+/* the value: its text, then its action 12px after it */
+.ds-dl-value {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(var(--ds-spacing) * 3);
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--gray-12);
+}
+/* a value that wraps wraps inside its column */
+.ds-dl-text {
+  flex: 1 1 0%;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.ds-dl-mono {
+  font-family: var(--font-mono);
+}
+/* an empty value reads "Not set", never blank */
+.ds-dl-empty {
+  color: var(--gray-11);
+}
+/* one line tall, so the action stays on the value's first line when the value
+   wraps */
+.ds-dl-action {
+  display: flex;
+  flex: none;
+  align-items: safe center;
+  block-size: 1lh;
+}
+
+/* from 40rem the term takes a 160px column, the value the rest, 24px apart */
+@media (width >= 40rem) {
+  .ds-dl-row {
+    grid-template-columns: calc(var(--ds-spacing) * 40) minmax(0, 1fr);
+    gap: calc(var(--ds-spacing) * 6);
+  }
+}
+
+/* two columns: the term over the value in each, no rules, 20px between rows
+   and 40px between columns. one column under 48rem */
+.ds-dl-cols {
+  display: grid;
+  gap: calc(var(--ds-spacing) * 5) calc(var(--ds-spacing) * 10);
+}
+.ds-dl-cols .ds-dl-row {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-spacing);
+  padding: 0;
+  border: 0;
+}
+@media (width >= 48rem) {
+  .ds-dl-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

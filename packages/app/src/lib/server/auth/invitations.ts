@@ -14,11 +14,11 @@ import { STAFF_USER_EMAIL } from './staff-plugin';
 
 // how a colleague becomes a member, from the invitation to the session.
 //
-// the only module that writes `auth_member_invitation`, and the only caller of
-// `auth.api.signUpEmail` in this app. that endpoint is registered on better-auth's router and no
-// route mounts one (./index.ts), so an account can be created here and nowhere else — which is the
-// whole of what stops a stranger on a single-organisation deployment from minting themselves a
-// dashboard account.
+// the only caller of `auth.api.signUpEmail` in this app. that endpoint is registered on
+// better-auth's router and no route mounts one (./index.ts), so an account is created here or by a
+// Google sign-in (./google.ts), and either one takes an open invitation — which is the whole of
+// what stops a stranger on a single-organisation deployment from minting themselves a dashboard
+// account.
 //
 // **nothing here sends mail and nothing here builds a link.** `inviteMember` returns the token; the
 // route that called it composes the address and hands it to the mailer with

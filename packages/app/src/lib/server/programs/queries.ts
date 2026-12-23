@@ -1,7 +1,7 @@
-import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull, like, not, type SQL, sql } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import type { Db } from '../db/client';
-import { program, type Program } from '../db/schema';
+import { donation, form, page, pledge, program, type Program } from '../db/schema';
 import { freeLetGoStatements } from '../images/free';
 import { firstMissingImage } from '../images/queries';
 import { sqliteResultCode } from '../db/rejection';
@@ -20,11 +20,10 @@ import type { ParsedProgram } from './program-input';
 // keep may not do that: the archived-row filter the two readers below disagree about on purpose is
 // that rule, and a write is never one of these.
 //
-// there is no delete, and there never is one. `form.program_id` and `donation.program_id` both
-// point at this table, and a cause a gift already names has to keep resolving — a report that
-// stopped being able to say where last quarter's money went is the loss, and it is silent.
-// retirement is `archiveProgram` below; `../db/schema.ts` argues the same rule from the table's
-// side, which is why nothing referencing it carries an `ON DELETE` action.
+// a cause is deleted only while nothing names it. one a gift already names has to keep resolving —
+// a report that stopped being able to say where last quarter's money went is the loss, and it is
+// silent — so `removeProgram` below archives that one instead. `../db/schema.ts` argues the same
+// rule from the table's side, which is why nothing referencing it carries an `ON DELETE` action.
 //
 // no decode step, unlike `../forms/queries.ts`. that folder owns `form`'s three JSON columns and
 // a `toRecord` that decodes two of them; this table has no JSON column, so the projections below
@@ -34,12 +33,11 @@ import type { ParsedProgram } from './program-input';
 // ---------------------------------------------------------------------------
 // execute, or return statements.
 //
-// every write below is one row of `program` from a staff screen and executes itself, which is
-// what `../forms/queries.ts` does and for the same reason: `Db` has no `transaction` (D1 has
-// none — see ../db/client.ts), so a write that had to land atomically with a row in another table
-// would have to split into a row-building half and a statement-building half and splice the
-// statement into the one `batch()` that owns the whole write. nothing here does, and there is no
-// statement half. add the split the day something needs one.
+// every write below is one press on a staff screen and executes itself, which is what
+// `../forms/queries.ts` does and for the same reason: `Db` has no `transaction` (D1 has none — see
+// ../db/client.ts), so what must land together goes in the one `batch()` the write sends. nothing
+// outside this module splices a write of `program` into a batch of its own, so there is no
+// statement half; add the split the day something needs one.
 // ---------------------------------------------------------------------------
 
 /**
@@ -97,7 +95,7 @@ const PROGRAM_OPTION_COLUMNS = {
 const NAME_TAKEN = 'SQLITE_CONSTRAINT_UNIQUE';
 
 /**
- * every cause, active ones first and each set ordered by name.
+ * every cause, active ones first and each set newest first.
  *
  * a list and never a lookup, from both ends: a fresh deployment has none — `migrations/` seeds
  * the chart of accounts and nothing else — so an id in app code would be a guess.
@@ -107,8 +105,7 @@ const NAME_TAKEN = 'SQLITE_CONSTRAINT_UNIQUE';
  * after rather than into the list: an operator reading the causes they can still pin should not
  * have to skip past the ones they cannot.
  *
- * `name` alone is the tiebreak-free ordering the table's unique index makes possible — no two
- * rows share one, so there is no pair for an unstable sort to reshuffle between loads.
+ * the id breaks a tie between two made in the same millisecond, so no pair reshuffles between loads.
  */
 export async function readPrograms(db: Db): Promise<ProgramRecord[]> {
 	// the first order term is 0 for an active cause and 1 for a retired one, ascending. spelled as
@@ -117,7 +114,7 @@ export async function readPrograms(db: Db): Promise<ProgramRecord[]> {
 	return db
 		.select(PROGRAM_COLUMNS)
 		.from(program)
-		.orderBy(sql`${program.status} = 'archived'`, asc(program.name));
+		.orderBy(sql`${program.status} = 'archived'`, desc(program.createdAt), desc(program.id));
 }
 
 /**
@@ -162,39 +159,35 @@ export async function readProgram(db: Db, id: string): Promise<ProgramRecord | n
 	return row ?? null;
 }
 
-/**
- * makes a cause and hands back the row that was stored, or `null` for a name that is taken.
- *
- * `status` is left to the column default: a cause is made active, and the only way out of that is
- * `archiveProgram` below, which writes the timestamp with it. read off `returning()` rather than
- * by a select afterwards, which D1 could not make atomic with the insert anyway.
- *
- * a name another cause already carries is refused by `program_name_idx` rather than by a read in
- * front of the insert, and `null` is the answer. D1 has no transaction, so a check-then-write
- * would be two commits with a race between them, and the index is the only thing that can answer
- * this without one.
- */
-export async function createProgram(db: Db, input: ParsedProgram): Promise<ProgramRecord | null> {
-	let row: ProgramRecord | undefined;
-	try {
-		[row] = await db
-			.insert(program)
-			.values({ name: input.name, description: input.description })
-			.returning(PROGRAM_COLUMNS);
-	} catch (error) {
-		// the one refusal this write has, and the only one it may swallow: anything else is the
-		// write itself failing and belongs to the caller's log rather than to a box on a screen.
-		if (sqliteResultCode(error) === NAME_TAKEN) return null;
-		throw error;
-	}
+/** what a cause made by one press is called until staff name it. */
+const NEW_NAME = 'New Program';
 
-	if (!row) {
-		// unreachable: an insert that stored no row would have thrown. it is here because the
-		// alternative is a non-null assertion, which would be a claim about drizzle rather than
-		// about this code.
-		throw new Error('inserting into `program` returned no row');
+/** how many times a create picks its name again after losing it to another create. */
+const NAME_ATTEMPTS = 5;
+
+/**
+ * makes a cause called New Program under `id`, which the pressed page was drawn with, so a second
+ * press of that page meets the first one's row and makes no second cause.
+ *
+ * the name is numbered past the ones already taken, archived causes' among them. the read only
+ * picks it: `program_name_idx` is what refuses a name taken since, and the next pass picks again.
+ */
+export async function createNewProgram(db: Db, id: string): Promise<void> {
+	for (let attempt = 1; ; attempt += 1) {
+		const rows = await db
+			.select({ name: program.name })
+			.from(program)
+			.where(like(program.name, `${NEW_NAME}%`));
+		const taken = new Set(rows.map((row) => row.name.toLowerCase()));
+		let name = NEW_NAME;
+		for (let n = 2; taken.has(name.toLowerCase()); n += 1) name = `${NEW_NAME} ${n}`;
+		try {
+			await db.insert(program).values({ id, name }).onConflictDoNothing({ target: program.id });
+			return;
+		} catch (error) {
+			if (sqliteResultCode(error) !== NAME_TAKEN || attempt === NAME_ATTEMPTS) throw error;
+		}
 	}
-	return row;
 }
 
 /**
@@ -225,9 +218,9 @@ export type ProgramSave = 'saved' | 'gone' | 'stale' | 'duplicate_name' | 'no_im
  * somebody who believed they had brought it back.
  *
  * a name another cause already carries is refused by `program_name_idx` rather than by a read in
- * front of the update, for the reason `createProgram` above gives — and for one more: a read would
- * have to except this row from itself, so a cause rewriting its description without touching its
- * name would be refused as a repeat of itself.
+ * front of the update, since `Db` has no `transaction` to hold the two together. a read would also
+ * have to leave this row out, or a cause rewriting its description without touching its name would
+ * be refused as a repeat of itself.
  *
  * `updated_at` is in no `set`: the column carries `$onUpdateFn`, so drizzle adds it to every
  * update it emits.
@@ -295,4 +288,68 @@ export async function archiveProgram(db: Db, id: string): Promise<boolean> {
 		.returning({ id: program.id });
 
 	return archived.length > 0;
+}
+
+/**
+ * something names the cause `id`: a form, a gift or a pledge through its foreign key, or a page's
+ * donation form through its document, which is matched on its text as ../images/free.ts matches an
+ * image's id. a holder added to the schema is added here; a key column left out refuses
+ * the delete and fails the press, and a document left out loses the cause it names.
+ */
+function inUse(id: string): SQL {
+	return sql`(exists (select 1 from ${form} where ${form.programId} = ${id})
+		or exists (select 1 from ${donation} where ${donation.programId} = ${id})
+		or exists (select 1 from ${pledge} where ${pledge.programId} = ${id})
+		or exists (select 1 from ${page} where instr(${page.draft}, ${id}) > 0 or instr(${page.published}, ${id}) > 0 or instr(${page.lastPublished}, ${id}) > 0))`;
+}
+
+/**
+ * a settings row's program is the automatic one: the row is the Donation page's, and the live page
+ * carries no donation settings, so its program follows the active ones and no staff member chose it
+ * (`followActivePrograms` in ../pages/donation-page.ts). for a statement over `form`.
+ */
+export function followsActivePrograms(): SQL {
+	return sql`exists (select 1 from ${page} where ${page.type} = 'donation_page' and ${page.formId} = ${form.id} and json_type(${page.published}, '$.settings') is null)`;
+}
+
+/** what Delete did. `kept` is a cause in use that was archived already, so nothing moved. */
+export type ProgramRemoval = 'deleted' | 'archived' | 'kept' | 'gone';
+
+/**
+ * deletes a cause nothing names, or archives one something does.
+ *
+ * one `batch()`, each statement deciding for itself: the delete runs only where nothing names the
+ * row, and the archive meets only the row that delete left. a gift recorded since the list was
+ * drawn therefore archives the cause rather than racing the delete. a deleted cause's photo is freed
+ * after it; the read of which photo that is only names it.
+ *
+ * the Donation page's automatic pin is no use of the cause, so it is let go of first. the cause
+ * leaves the active list deleted or archived, so the pin is owed to neither, and a batch that fails
+ * keeps it.
+ */
+export async function removeProgram(db: Db, id: string): Promise<ProgramRemoval> {
+	const [held] = await db
+		.select({ imageId: program.imageId })
+		.from(program)
+		.where(eq(program.id, id));
+	if (held === undefined) return 'gone';
+
+	const [, deleted, archived] = await db.batch([
+		db
+			.update(form)
+			.set({ programMode: 'none', programId: null })
+			.where(and(eq(form.programId, id), followsActivePrograms())),
+		db
+			.delete(program)
+			.where(and(eq(program.id, id), not(inUse(id))))
+			.returning({ id: program.id }),
+		db
+			.update(program)
+			.set({ status: 'archived', archivedAt: new Date() })
+			.where(and(eq(program.id, id), isNull(program.archivedAt)))
+			.returning({ id: program.id }),
+		...freeLetGoStatements(db, [held.imageId], [])
+	]);
+	if (deleted.length > 0) return 'deleted';
+	return archived.length > 0 ? 'archived' : 'kept';
 }

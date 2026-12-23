@@ -10,9 +10,9 @@ import type { Client } from '@libsql/client';
 //
 // **a file and the row that records it commit together, in one transaction.** a file's own
 // `PRAGMA defer_foreign_keys` lasts to the end of the current transaction, and the rebuild
-// migrations' copy, drop and rename stand on it (../../../../migrations/0010's header), so a file
-// split across transactions would fail on any database holding the rows it moves. nothing here
-// splits a file or reads a statement's shape: the file goes to the database whole.
+// migrations' copy, drop and rename stand on it (./schema.ts, rule 2), so a file split across
+// transactions would fail on any database holding the rows it moves. nothing here splits a file or
+// reads a statement's shape: the file goes to the database whole.
 //
 // **a file is recorded by filename, and a recorded one is never sent again.** a file edited after
 // it was applied therefore never re-runs (AGENTS.md → Never). the table is `d1_migrations`, in the
@@ -26,8 +26,9 @@ import type { Client } from '@libsql/client';
 // `defer_foreign_keys=false` clears the violations deferred so far, so the commit itself checks
 // nothing: a copy that lost a parent row would commit its children orphaned. the check is the step
 // the 12-step rebuild ends with (https://sqlite.org/lang_altertable.html#otheralter). a rebuild file
-// after 0047 carries the check as a guard of its own, which runs inside the file and so refuses
-// before this one does; CONTRIBUTING.md → Migrations states the guard, its cut-off and its error.
+// after 0000_initial_schema.sql carries the check as a guard of its own, which runs inside the file
+// and so refuses before this one does; CONTRIBUTING.md → Migrations states the guard, its cut-off
+// and its error.
 //
 // **the run stops at the first file that fails, and that file leaves nothing behind.** each file
 // is written against the schema the ones before it leave, so carrying on past one would apply files

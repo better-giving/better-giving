@@ -9,6 +9,7 @@ import type {
 } from '@better-giving/form/v1';
 import { PLEDGE_RAILS, type PledgeRail } from '@better-giving/form/embed/rails';
 import { IDENTITY_FOLD } from '@better-giving/operator/setup-folds';
+import { benefitOf, takesBenefit } from '../../forms/benefit';
 import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
 import type { Page } from '../../page/catalog';
 import { repeatsAGift } from './offered-rails';
@@ -161,9 +162,9 @@ export interface PublishedConfigSources {
 	 * where the account enabled none or the deployment holds no NOWPayments keys, and `null` where the
 	 * read failed.
 	 *
-	 * the one source that narrows `rails` rather than standing beside it: crypto with no coin to pick
-	 * is withdrawn, because `readFormConfig` in packages/form/src/config.ts withdraws it anyway and a
-	 * rail served there and dropped on the donor's page is a rail nobody here sees go.
+	 * narrows `rails` rather than standing beside it: crypto with no coin to pick is withdrawn,
+	 * because `readFormConfig` in packages/form/src/config.ts withdraws it anyway and a rail served
+	 * there and dropped on the donor's page is a rail nobody here sees go.
 	 */
 	readonly coins: readonly PayableCoin[] | null;
 	/**
@@ -335,8 +336,9 @@ function asEnded(stored: FormRecord, owner: OwningPage | null): FormRecord {
  *
  * a pin naming a row that is not there answers `null`, and `form_program_pinned_check` in
  * ../db/schema.ts is why that is a fault rather than an ordinary state — the column pair cannot
- * hold `pinned` with no id, and nothing deletes from `program` (../programs/queries.ts). the
- * config serves no cause rather than refusing: the form is live and the gift is what matters.
+ * hold `pinned` with no id, and a cause something names is never deleted (`removeProgram` in
+ * ../programs/queries.ts). the config serves no cause rather than refusing: the form is live and
+ * the gift is what matters.
  */
 async function readFormProgram(db: Db, form: FormRecord): Promise<Program | null> {
 	if (form.programMode === 'pinned') {
@@ -501,10 +503,10 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		);
 	}
 
-	// nothing here tests what a donor may choose against the row, and there is nothing on the row to
-	// test: both answers are the deployment's rather than the form's — `offeredRails` in
-	// ./offered-rails.ts and `offeredCadences` in ./offered-cadences.ts — so no form can be made that
-	// offers neither.
+	// nothing here refuses a form over what a donor may choose. both answers are the deployment's
+	// (`offeredRails` in ./offered-rails.ts and `offeredCadences` in ./offered-cadences.ts), and all
+	// the row does is narrow them where it gives something back (`paymentMethods` and `frequencies`
+	// below).
 	//
 	// neither list is guarded here against being empty, and they are unguarded for different reasons.
 	// the cadences need no guard: `offeredCadences` is total over the payment port's standings and
@@ -515,16 +517,16 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	// shared with the donation path, and an empty rail list must narrow what a later form offers
 	// without refusing a gift already in flight.
 
-	// the identity a gift is solicited under, and the one thing the form cannot know and is not
-	// allowed to omit from a screen soliciting a tax-deductible gift. `readFormConfig` in
-	// packages/form/src/config.ts drops the whole config over either of them, so a config served short
-	// of them is a donation form that does not appear on a site nobody here can see.
+	// the identity a gift is solicited under, and the one thing the form cannot know.
+	// `readFormConfig` in packages/form/src/config.ts drops the whole config over either of them, so a
+	// config served short of them is a donation form that does not appear on a site nobody here can
+	// see.
 	//
 	// two fields, and a different two from `RECEIPT_FIELDS` in ../org/receipt-fields.ts, because
 	// the two answer different questions: that list is what a receipt prints after the gift, this
-	// is what the screen asking for the gift has to state while asking. the address is on one and
-	// not the other. the deductibility statement is on neither — it is served whatever the column
-	// holds (../org/deductibility.ts), so nothing is refused over it.
+	// is what a config is refused without. the address is on one and not the other. the
+	// deductibility statement is on neither — it is served whatever the column holds
+	// (../org/deductibility.ts), so nothing is refused over it.
 	//
 	// `tax_id` is legitimately absent on a fresh deployment — the column is nullable and nothing
 	// seeds the row — which makes this the likeliest of the six refusals rather than an exotic one.
@@ -541,10 +543,13 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	const processors = servedProcessors(sources.env);
 	const legalName = profile?.legalName ?? null;
 	const taxId = profile?.taxId ?? null;
-	// the organisation's own wording where it holds one and the standard sentence otherwise, so a
-	// served config always carries the claim the form states while asking (../org/deductibility.ts).
+	// what the form gives back where it gives anything, else the organisation's own wording where it
+	// holds one and the standard sentence otherwise, so a served config always carries one
+	// (../org/deductibility.ts).
+	const benefit = benefitOf(form);
 	const deductibilityStatement = servedDeductibilityStatement(
-		profile?.deductibilityStatement ?? null
+		profile?.deductibilityStatement ?? null,
+		benefit
 	);
 	if (!present(legalName) || !present(taxId)) {
 		// named as columns rather than as the row's properties, because whoever reads this has to
@@ -589,10 +594,11 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	const program = servedProgram(sources.program);
 	const coins = sources.coins ?? [];
 	// the pledge rails last, which is where `PAYMENT_METHODS` in packages/form/src/v1.ts puts them.
-	const paymentMethods = [
+	const offered = [
 		...(coins.length > 0 ? sources.rails : sources.rails.filter((rail) => rail !== 'crypto')),
 		...(sources.pledgeRails ?? [])
 	];
+	const paymentMethods = benefit === null ? offered : offered.filter(takesBenefit);
 
 	const config = {
 		formId: form.id,
@@ -617,9 +623,10 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		],
 		minAmountMinor: minMinor,
 		maxAmountMinor: maxMinor,
-		// the deployment's own answer and never this row's. `frequencies` is on the wire (`FormConfig`
-		// in packages/form/src/v1.ts), and the value comes from whether this deployment's processor
-		// account can collect a repeating gift, read by `offeredCadences` in ./offered-cadences.ts.
+		// the deployment's own answer, cut to one-time where this row gives something back.
+		// `frequencies` is on the wire (`FormConfig` in packages/form/src/v1.ts), and the value comes
+		// from whether this deployment's processor account can collect a repeating gift, read by
+		// `offeredCadences` in ./offered-cadences.ts.
 		//
 		// narrower than what a gift is accepted on, and the processor rails in `paymentMethods` below
 		// are narrower under the same rule: `parseQuoteRequest` in ../donations/quote-input.ts reads
@@ -628,17 +635,21 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		// still charged rather than refused. the served config is cached and reaches pages this
 		// deployment cannot recall (CLAUDE.md), so refusing either would be a donor on a page we
 		// published being turned away at the last step. a pledge rail is not held to it: `mintPledge`
-		// in ../donations/quote.ts refuses one whose `pledge_rail` row is off.
+		// in ../donations/quote.ts refuses one whose `pledge_rail` row is off. nor is a form that gives
+		// something back: a repeating gift or a rail `takesBenefit` (../../forms/benefit.ts) leaves out
+		// would be receipted as if nothing was given in return, so `mintQuote` refuses it.
 		//
 		// one-time alone where no rail served repeats a gift, as where the account could not be read:
 		// a repeating cadence takes every one-time rail off the donor's page, which would leave
-		// nothing to pay with.
-		frequencies: paymentMethods.some(repeatsAGift) ? sources.cadences : ONE_TIME_ONLY,
-		// the deployment's own answer and never this row's, the same as `frequencies` above and
-		// under the same rule: which of the rails this repository has a form for the processor
-		// account is approved for, read by `offeredRails` in ./offered-rails.ts, then the pledge
-		// rails whose `pledge_rail` row is on, stock only beside a ticker list
-		// (`PublishedConfigSources.pledgeRails`). crypto only beside a coin to pick — see
+		// nothing to pay with. one-time alone on a form that gives something back, too: the donor gets
+		// it once.
+		frequencies:
+			benefit === null && paymentMethods.some(repeatsAGift) ? sources.cadences : ONE_TIME_ONLY,
+		// the deployment's own answer, less the rails `takesBenefit` leaves out where this row gives
+		// something back, and under the same rule as `frequencies` above: which of the rails this
+		// repository has a form for the processor account is approved for, read by `offeredRails` in
+		// ./offered-rails.ts, then the pledge rails whose `pledge_rail` row is on, stock only beside a
+		// ticker list (`PublishedConfigSources.pledgeRails`). crypto only beside a coin to pick — see
 		// `PublishedConfigSources.coins`.
 		paymentMethods,
 		feeCoverage: SERVED_FEE_COVERAGE,
@@ -760,10 +771,13 @@ export const SERVED_LOCALE = 'en-US';
  * a rail processor nobody could read never reaches this: that arm answers with its rails whole, so
  * a list with no processor rail is an account that answered and said no to every rail — the fix is
  * on the processor's own dashboard, and Payments is where a standing per rail is already drawn.
- * crypto is the exception, because it is withdrawn for want of a coin rather than for a standing
+ * crypto is one exception, because it is withdrawn for want of a coin rather than for a standing
  * (`PublishedConfigSources.coins`): a coin list that could not be read is NOWPayments not
  * answering, and the sentence says to try again rather than sending anyone to fix a value that is
  * set correctly; a list that answered with no coin says so, and names the dashboard it is set in.
+ * a form that gives something back is the other: where no processor set up settles a rail
+ * `takesBenefit` allows, no account said no, and the refusal says to set up another processor or
+ * take the benefit off.
  */
 export function renderableConfig(result: PublishedConfigResult): PublishedConfigResult {
 	if (!result.ok) return result;
@@ -772,7 +786,21 @@ export function renderableConfig(result: PublishedConfigResult): PublishedConfig
 	// the processors whose credentials are set, and never the served `providers`: NOWPayments has no
 	// browser half and is on no entry there, so a deployment holding it alone would be named as
 	// nobody.
-	const { processors, coinsRead } = result.served;
+	const { coinsRead } = result.served;
+	const benefit = benefitOf(result.form);
+	const takesRail = (rail: PaymentMethod) => benefit === null || takesBenefit(rail);
+	const railsOf = (name: ProcessorName) =>
+		OFFERED_PAYMENT_METHODS.filter((rail) => processorOf(rail) === name && takesRail(rail));
+	const processors = result.served.processors.filter((name) => railsOf(name).length > 0);
+	if (processors.length === 0) {
+		return refusal(
+			result.form,
+			'payments_not_configured',
+			'This form gives something back for a gift, and no processor set up here takes a payment ' +
+				'such a form allows.',
+			'Set up Stripe or PayPal under Payments, or take the benefit off the form.'
+		);
+	}
 	const clauses: string[] = [];
 	const fixes: string[] = [];
 	if (processors.includes('nowpayments')) {
@@ -792,7 +820,7 @@ export function renderableConfig(result: PublishedConfigResult): PublishedConfig
 	if (standing.length > 0) {
 		const one = standing.length === 1;
 		const labels = standing.map((name) => PROCESSOR_LABELS[name]).join(' and ');
-		const rails = OFFERED_PAYMENT_METHODS.filter((rail) => standing.includes(processorOf(rail)));
+		const rails = standing.flatMap(railsOf);
 		clauses.push(
 			`${labels} ${one ? 'is' : 'are'} approved for none of the rails ` +
 				`${one ? 'it settles' : 'they settle'} (${rails.join(', ')})`

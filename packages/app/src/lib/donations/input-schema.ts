@@ -7,6 +7,7 @@ import {
 	REQUIRED
 } from '../contacts/input-schema';
 import { AMOUNT_TEXT, FORM_CURRENCY, readAmount } from '../forms/amounts';
+import { overGiftProblem, readBenefit } from '../forms/benefit';
 import {
 	FUTURE_DATE,
 	latestAccountingDay,
@@ -99,6 +100,32 @@ const donorRule = z.superRefine<DonorBoxes>(
 	{ when: ({ issues }) => !issues.some((issue) => issue.path?.[0] === 'donor') }
 );
 
+/** the boxes `benefitRule` reads. */
+type BenefitBoxes = {
+	readonly amount: string;
+	readonly benefit_description: string;
+	readonly benefit_value_minor: string;
+};
+
+/**
+ * what the donor got back, both halves or neither, and never worth more than the gift.
+ *
+ * it runs whatever the other boxes were refused for, so its marks arrive on the first press beside
+ * theirs. an amount refused in its own box holds no figure, and nothing is measured against it.
+ */
+const benefitRule = z.superRefine<BenefitBoxes>(
+	(boxes, ctx) => {
+		const { benefit, problems } = readBenefit(boxes.benefit_description, boxes.benefit_value_minor);
+		const over = overGiftProblem(readAmount(boxes.amount ?? '', FORM_CURRENCY).minor, benefit);
+		const refuse = (box: keyof BenefitBoxes, message: string | null | undefined) => {
+			if (message) ctx.addIssue({ code: 'custom', input: boxes[box], path: [box], message });
+		};
+		refuse('benefit_description', problems.description);
+		refuse('benefit_value_minor', problems.value ?? over);
+	},
+	{ when: () => true }
+);
+
 /**
  * every box of the form, each still as the text a body carried. `amount` and `received_on` are
  * Mark received's too (./pledge-forms.ts), which records a pledge as money in hand.
@@ -154,6 +181,9 @@ export const GIFT_FIELD_RULES = {
 				ctx.issues.push({ code: 'custom', input: ctx.value, message: FUTURE_DATE });
 			}
 		}),
+	/** what the donor got back, blank for a gift that gave nothing back. `benefitRule` is their rule. */
+	benefit_description: z.string().default(''),
+	benefit_value_minor: z.string().default(''),
 	method: z.enum(IN_HAND_METHODS, { error: REQUIRED }),
 	/** the cause, or blank for none. whether it names a cause still offered is the action's read. */
 	program_id: z.string().trim().default(''),
@@ -168,4 +198,4 @@ export const GIFT_FIELD_RULES = {
  *
  * flat, for the reason `$lib/forms/definition.ts` holds at both ends.
  */
-export const GIFT_IN_HAND_INPUT = z.object(GIFT_FIELD_RULES).check(donorRule);
+export const GIFT_IN_HAND_INPUT = z.object(GIFT_FIELD_RULES).check(donorRule, benefitRule);

@@ -154,8 +154,8 @@ beforeEach(async () => {
 	await run(stmt('delete from auth_user'));
 	await run(stmt('delete from org_profile'));
 	await run(
-		stmt(`insert into org_profile (id, legal_name, tax_id, notification_email, created_at, updated_at)
-		 values ('default', 'Riverbank Trust', '12-3456789', 'alerts@example.org', 0, 0)`)
+		stmt(`insert into org_profile (id, legal_name, tax_id, created_at, updated_at)
+		 values ('default', 'Riverbank Trust', '12-3456789', 0, 0)`)
 	);
 });
 

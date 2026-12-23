@@ -9,10 +9,10 @@
 // this imports nothing.
 
 /**
- * `archived` is the terminal state and there is no third: a cause is retired, never deleted. every
- * gift already recorded against one still names it, so the row has to stay for the pointer to
- * resolve — and a total an organisation has already reported is not a thing a delete may rewrite.
- * `$lib/server/db/schema.ts`'s `program` table argues the rest.
+ * `archived` is the terminal state and there is no third. every gift already recorded against a
+ * cause still names it, so a cause in use is archived and never deleted: the row has to stay for
+ * the pointer to resolve, and a total an organisation has already reported is not a thing a delete
+ * may rewrite. `$lib/server/db/schema.ts`'s `program` table argues the rest.
  */
 export const PROGRAM_STATUSES = ['active', 'archived'] as const;
 export type ProgramStatus = (typeof PROGRAM_STATUSES)[number];

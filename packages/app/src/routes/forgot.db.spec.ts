@@ -115,8 +115,8 @@ function args(
 async function saveOrg(legalName = 'Acme Foundation'): Promise<void> {
 	await run(
 		stmt(
-			`insert into org_profile (id, legal_name, tax_id, notification_email, created_at, updated_at)
-		 values ('default', ?, '12-3456789', 'alerts@example.org', 0, 0)`,
+			`insert into org_profile (id, legal_name, tax_id, created_at, updated_at)
+		 values ('default', ?, '12-3456789', 0, 0)`,
 			legalName
 		)
 	);

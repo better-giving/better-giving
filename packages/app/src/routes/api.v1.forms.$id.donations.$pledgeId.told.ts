@@ -24,12 +24,12 @@ import type { Route } from './+types/api.v1.forms.$id.donations.$pledgeId.told';
 //
 //   rate limiting — the surface bucket, charged by the `middleware` on ./api.v1.ts before this file
 //                   runs. no bucket of its own: the write is one guarded update, and the most it can
-//                   send is one message per pledge, ever.
+//                   send is one message to each joined member per pledge, ever.
 //   CORS          — from the form's own `allowed_origins` and this deployment's own donation page,
 //                   on every answer to a `POST`, the 404 and the 500 included, so the pending
 //                   screen can read them. the 405 for any other method carries none.
 //   spam check    — not owed. the donor spent their challenge saving the pledge, and no press here
-//                   can mail anyone but the organisation, once per pledge.
+//                   can mail anyone but the joined members, once each per pledge.
 //   amount bounds — not owed. no amount is submitted.
 //
 // the mail goes to the process's deferred-work tracker, never the request: a slow or failing send

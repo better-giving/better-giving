@@ -218,7 +218,7 @@ describe('readPublishedConfig', () => {
 	//
 	// through the real save rather than a direct write, because that is the whole claim — the
 	// profile an operator's own press stores carries no statement at all, and the standard sentence
-	// is what the served config states while asking.
+	// is what the served config carries.
 	it('serves the standard wording for a saved profile that carries no statement', async () => {
 		await run(stmt('delete from org_profile'));
 		const parsed = parseOrgProfile(

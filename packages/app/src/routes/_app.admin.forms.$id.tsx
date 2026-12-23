@@ -126,9 +126,10 @@ import type { Route } from './+types/_app.admin.forms.$id';
 // header is where it is argued.
 //
 // a form screen carries only what that form decides. how often a gift may repeat and what a donor
-// may pay by are the deployment's — neither is read here and neither is drawn. the sites are this
-// form's own: the field suggests sites other forms use, and a save changes this form's list and
-// no other (`$lib/admin/forms/origins-fields.tsx`).
+// may pay by are the deployment's, less what a form that gives something back can't take — neither
+// is read here and neither is drawn. the sites are this form's own: the field suggests sites other
+// forms use, and a save changes this form's list and no other
+// (`$lib/admin/forms/origins-fields.tsx`).
 //
 // this screen reports the writes its own buttons performed and no others. a create is not one of
 // them and this screen never takes the create's marker: ./_app.admin.forms.new.tsx redirects to the
@@ -384,7 +385,9 @@ function editorBoxes(values: FormInputValues) {
 		givingBoxes: {
 			min_minor: values.min_minor ?? '',
 			max_minor: values.max_minor ?? '',
-			suggested_amounts: amounts.length > 0 ? [...amounts] : ['']
+			suggested_amounts: amounts.length > 0 ? [...amounts] : [''],
+			benefit_description: values.benefit_description ?? '',
+			benefit_value_minor: values.benefit_value_minor ?? ''
 		},
 		originsBoxes: { allowed_origins: [...(values.allowed_origins ?? [])], new_site: '' }
 	};
@@ -827,7 +830,8 @@ export async function action(args: Route.ActionArgs) {
 	}
 
 	/**
-	 * save the two bounds and the suggested tiles, which are one decision and so one write.
+	 * save the two bounds, the suggested tiles and the benefit, which are one decision and so one
+	 * write.
 	 *
 	 * the amounts' message comes out of the schema and never from here. `suggested_amounts` is a
 	 * repeating row editor, so its rule is checked at the object level — every amount is measured
@@ -1322,6 +1326,10 @@ function Editor({
 									index
 								})
 						}}
+						benefit={{
+							benefit_description: givingFields.benefit_description,
+							benefit_value_minor: givingFields.benefit_value_minor
+						}}
 						currency={data.currency}
 						footer={
 							<SaveButton
@@ -1410,9 +1418,9 @@ function selectedSites(value: string | (string | undefined)[] | undefined): stri
  * reading the donation forms list gives a record. the name and the status are the heading above
  * rather than rows in here.
  *
- * what a donor may pay by and how often a gift may repeat are not in here and are not facts about a
- * form: both are the deployment's, and a retired form was served whatever the deployment offered on
- * the day it was asked for.
+ * what a donor may pay by and how often a gift may repeat are not in here, because no column holds
+ * either: both were the deployment's on the day the form was asked for, less what a form that gives
+ * something back can't take.
  */
 function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderData'] }) {
 	const { currency, id, values } = data;
@@ -1442,6 +1450,7 @@ function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderDat
 	const min = values.min_minor ? money(values.min_minor) : null;
 	const max = values.max_minor ? money(values.max_minor) : null;
 	const amounts = (values.suggested_amounts ?? []).map(money);
+	const benefitValue = values.benefit_value_minor ? money(values.benefit_value_minor) : null;
 	const origins = formSites(data.ownSite, values.allowed_origins ?? []);
 
 	return (
@@ -1502,6 +1511,21 @@ function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderDat
 						</dd>
 					)}
 				</div>
+
+				{benefitValue && (
+					<>
+						<div className="adm-setting">
+							<dt className="adm-setting__label">Benefit</dt>
+							<dd className="adm-setting__value adm-setting__value--wrap">
+								{values.benefit_description}
+							</dd>
+						</div>
+						<div className="adm-setting">
+							<dt className="adm-setting__label">Fair market value</dt>
+							<dd className="adm-setting__value adm-num">{benefitValue}</dd>
+						</div>
+					</>
+				)}
 
 				<div className="adm-setting">
 					<dt className="adm-setting__label">Sites</dt>

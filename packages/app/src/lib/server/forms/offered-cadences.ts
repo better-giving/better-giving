@@ -7,14 +7,13 @@ import {
 	type RecurringProvisions
 } from '../payments/recurring-provision';
 
-// how often a gift may repeat on this deployment, which is a fact about the processor's account
-// and about no form.
+// how often a gift may repeat on this deployment, which is a fact about the processor's account.
 //
 // no column holds it and no screen sets it. what decides it is whether every processor this
 // deployment configured holds, on its own account, what a repeating gift is charged against — so
-// every form this deployment serves offers the same cadences, read from the same place. the same
-// move ../../forms/offered-rails.ts made for the rails, and its header is the reasoning this
-// extends.
+// every form this deployment serves starts from the same cadences, read from the same place, and
+// one that gives something back is cut to one-time (./published-config.ts). the same move
+// ../../forms/offered-rails.ts made for the rails, and its header is the reasoning this extends.
 //
 // it lives under `$lib/server/**` rather than beside that file because the answer comes off the
 // payment port, which is server-only. what a screen states is carried to it as a prop by whichever

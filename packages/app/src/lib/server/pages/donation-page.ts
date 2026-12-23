@@ -1,4 +1,4 @@
-import { and, eq, exists, ne, or, sql } from 'drizzle-orm';
+import { and, eq, ne, or, sql } from 'drizzle-orm';
 import { NEW_FORM } from '../../forms/new-form';
 import { defaultDonationPage } from '../../page/defaults';
 import type { Db } from '../db/client';
@@ -6,7 +6,7 @@ import { sqliteResultCode } from '../db/rejection';
 import { form, page, type Page } from '../db/schema';
 import { type ParsedForm, parseFormInput } from '../forms/form-input';
 import { ownedFormInsert, type StoredForm } from '../forms/queries';
-import { type ProgramOption, readActivePrograms } from '../programs/queries';
+import { followsActivePrograms, type ProgramOption, readActivePrograms } from '../programs/queries';
 import { readDocument } from './document';
 import { type DraftSettings, settingsOfRow } from './queries';
 
@@ -67,14 +67,7 @@ async function followActivePrograms(db: Db, row: Page): Promise<void> {
 			and(
 				eq(form.id, row.formId),
 				or(ne(form.programMode, programMode), sql`${form.programId} is not ${programId}`),
-				exists(
-					db
-						.select({ id: page.id })
-						.from(page)
-						.where(
-							and(eq(page.id, row.id), sql`json_type(${page.published}, '$.settings') is null`)
-						)
-				)
+				followsActivePrograms()
 			)
 		);
 }
@@ -127,6 +120,8 @@ export async function unchosenSettings(db: Db, owned: StoredForm): Promise<Draft
 		...settingsOfRow(owned),
 		minMinor: opening.minMinor,
 		maxMinor: opening.maxMinor,
+		benefitDescription: opening.benefitDescription,
+		benefitValueMinor: opening.benefitValueMinor,
 		programMode: opening.programMode,
 		programId: opening.programId,
 		suggestedAmounts: [...opening.suggestedAmounts]

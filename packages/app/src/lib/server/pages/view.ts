@@ -465,6 +465,7 @@ function asPublished(form: FormRecord, settings: Page['settings']): FormRecord {
 	const status = form.status === 'draft' ? 'live' : form.status;
 	if (settings === undefined) return { ...form, status };
 	const { minMinor, maxMinor, currency, programMode, programId, suggestedAmounts } = settings;
+	const { benefitDescription, benefitValueMinor } = settings;
 	return {
 		...form,
 		status,
@@ -473,7 +474,9 @@ function asPublished(form: FormRecord, settings: Page['settings']): FormRecord {
 		currency,
 		programMode,
 		programId,
-		suggestedAmounts
+		suggestedAmounts,
+		benefitDescription,
+		benefitValueMinor
 	};
 }
 
@@ -493,8 +496,7 @@ function chooserPhotos(
 
 /**
  * the identity and the social links the site footer states. the EIN is the served config's,
- * which the ladder has already refused without. `org_profile` holds no donor-facing email — its
- * `notification_email` is operational — so none is drawn.
+ * which the ladder has already refused without. `org_profile` holds no email, so none is drawn.
  */
 function orgInfo(config: FormConfig, profile: OrgProfile | null): OrgInfo {
 	return { legalName: config.orgLegalName, ein: config.ein, ...donorContact(profile) };

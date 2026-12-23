@@ -14,7 +14,7 @@ import type { ReceiptOutcome } from './receipt';
 // ---------------------------------------------------------------------------
 // it is `alert` (./delivery.ts) rather than a sender of its own, and the reuse is the decision.
 //
-// where it goes, the silence where no address is saved, and the sentence reaching the logs either
+// where it goes, the silence where no member has joined, and the sentence reaching the logs either
 // way are all properties of that one pipe, and a second pipe would be a second set of them to keep
 // true. what is new here is only the genre: every other caller of it reports a fault, and this one
 // reports a gift that worked — which is why `action` is null. the template renders that field as

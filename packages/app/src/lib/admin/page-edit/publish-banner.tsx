@@ -1,8 +1,10 @@
 import { Button } from '@better-giving/operator/components/controls/Button';
+import { CopyControl } from '@better-giving/operator/components/controls/CopyControl';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Form } from 'react-router';
+import { LinkBox } from '../link-box';
 import { recordVersion, whichForm } from '../use-admin-form';
 import type { BannerState } from '$lib/page/edit-forms';
 import { PUBLISH_FORM_ID, UNDO_FORM_ID, UNPUBLISH_FORM_ID } from '$lib/page/publish-form';
@@ -18,12 +20,16 @@ import { formRefusal, useScreenAnswer, useScreenWrite } from './section-card';
 // - public with saved changes donors do not see yet: Publish changes, Unpublish, View live page.
 // - ended: the campaign's page shows its ended screen; Publish puts it back up as drafted.
 //
-// public is the done tone; the others are the attention tone, since something stands between the
-// draft and donors. the home page is always public and has no Unpublish. the presses post to the
+// public is the done tone and ended the note; the others are the attention tone, since something
+// stands between the draft and donors. the home page is always public and has no Unpublish, so with nothing waiting
+// it draws the presses alone and no banner to say what is always true; the status line still tells a
+// screen reader once a Publish lands. its presses stand under the banner and not in it, so Undo
+// publish keeps the focus when the banner comes or goes. the presses post to the
 // screen's action ($lib/server/pages/publish.ts's `answerPublishPress`) against the version drawn.
 // `liveLink` is the word on the link to `livePath`, which opens in a new tab: View live page for a
-// campaign, and Open donation page in the home page's banner. the rail's head opens `/` too, in
-// place, once the page can show (../../../routes/_app.tsx); the top bar and account menu do not.
+// campaign, and Open donation page on the home page's screen. the rail's head opens `/` too, in
+// place, once the page can show (../../../routes/_app.tsx).
+// `copyUrl` puts Copy link beside it; the home page passes one, since it is always live.
 
 type PublishBannerProps = {
 	readonly state: BannerState;
@@ -31,8 +37,9 @@ type PublishBannerProps = {
 	readonly version: number;
 	/** what the page is called in the banner's words: "campaign", "Home page". */
 	readonly noun: 'campaign' | 'Home page';
-	/** where donors reach it, host included — `example.org/winter-coats`. */
-	readonly address: string | null;
+	/** where donors reach a public campaign, host included — `example.org/winter-coats`. the home
+	 * page's banner names none. */
+	readonly address?: string | null;
 	/** the path the live page answers on. */
 	readonly livePath: string | null;
 	/** the preview route framing the draft. */
@@ -43,6 +50,8 @@ type PublishBannerProps = {
 	readonly undoable: boolean;
 	/** whether the link to the live page is offered, and its word. */
 	readonly liveLink: false | string;
+	/** the full address Copy link copies; left out, no Copy link is drawn. */
+	readonly copyUrl?: string | undefined;
 };
 
 const WORDS: Record<BannerState, (noun: PublishBannerProps['noun']) => string> = {
@@ -61,10 +70,12 @@ export function PublishBanner({
 	preview,
 	unpublishable,
 	undoable,
-	liveLink
+	liveLink,
+	copyUrl
 }: PublishBannerProps) {
 	const { writing, posted } = useScreenWrite();
 	const answer = useScreenAnswer();
+	const [copyBlocked, setCopyBlocked] = useState(false);
 	const refusal =
 		formRefusal({ id: PUBLISH_FORM_ID }, answer) ??
 		formRefusal({ id: UNPUBLISH_FORM_ID }, answer) ??
@@ -108,18 +119,43 @@ export function PublishBanner({
 	if (liveLink !== false && (state === 'public' || state === 'changed') && livePath !== null) {
 		actions.push(open(livePath, liveLink));
 	}
+	if (copyUrl !== undefined) {
+		actions.push(
+			<CopyControl
+				key="copy-link"
+				text={copyUrl}
+				wording="Copy link"
+				copied="Link copied"
+				wayOut="The link is shown below, to copy by hand."
+				onBlocked={() => setCopyBlocked(true)}
+			/>
+		);
+	}
+
+	const row = <div className="adm-actions">{actions}</div>;
+	const home = noun === 'Home page';
 
 	return (
 		<div className="adm-stack adm-stack--tight">
-			<Banner
-				tone={state === 'public' ? 'done' : state === 'ended' ? 'note' : 'attention'}
-				word={WORDS[state](noun)}
-				actions={<div className="adm-actions">{actions}</div>}
-			>
-				{sentence(state, noun, address)}
-			</Banner>
+			{home && state === 'public' ? null : (
+				<Banner
+					tone={state === 'public' ? 'done' : state === 'ended' ? 'note' : 'attention'}
+					word={WORDS[state](noun)}
+					actions={home ? undefined : row}
+				>
+					{sentence(state, noun, address)}
+				</Banner>
+			)}
+			{home ? row : null}
+			{copyBlocked && copyUrl !== undefined ? (
+				<LinkBox url={copyUrl} label={`${noun} link`} />
+			) : null}
 			<p role="status" className={refusal === null ? 'adm-vh' : undefined}>
-				{refusal === null ? null : (
+				{refusal === null ? (
+					home && state === 'public' ? (
+						WORDS.public(noun)
+					) : null
+				) : (
 					<StatusWord register="momentary" blocked mark="circle-alert">
 						{refusal}
 					</StatusWord>
@@ -132,13 +168,13 @@ export function PublishBanner({
 function sentence(
 	state: BannerState,
 	noun: PublishBannerProps['noun'],
-	address: string | null
+	address: PublishBannerProps['address']
 ): ReactNode {
 	switch (state) {
 		case 'not_public':
 			return `Donors can’t see it. Everything you save stays in your draft until you publish.`;
 		case 'public':
-			return address === null ? 'Donors can see it.' : <>Donors can see it at {address}.</>;
+			return <>Donors can see it at {address}.</>;
 		case 'changed':
 			return `You’ve saved changes donors can’t see yet. They see the ${noun === 'campaign' ? 'campaign' : 'page'} as it was last published.`;
 		case 'ended':

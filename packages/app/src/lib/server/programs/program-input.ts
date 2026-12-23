@@ -15,7 +15,7 @@ import { PROGRAM_FIELD_RULES } from '../../programs/input-schema';
 // translation layer rather than the place the rules live.
 //
 // the rules themselves are one step further out again, in `$lib/programs/input-schema.ts`, because
-// the two screens run the same rules in the browser and a component may not import from
+// the editor runs the same rules in the browser and a component may not import from
 // `$lib/server/**` at all. what is here is the two stages and the brand.
 //
 // nothing in this file is ordered typescript and nothing is a cross-field rule, which is the whole
@@ -41,12 +41,11 @@ import { PROGRAM_FIELD_RULES } from '../../programs/input-schema';
 declare const PARSED: unique symbol;
 
 /** a cause's two columns, with every value already one the database will accept. */
-export type ProgramValues = {
+export type ParsedProgram = {
 	readonly name: string;
-	readonly description: string | null;
+	readonly description: string;
+	readonly [PARSED]: true;
 };
-
-export type ParsedProgram = ProgramValues & { readonly [PARSED]: true };
 
 export type ProgramParseResult =
 	| { readonly ok: true; readonly value: ParsedProgram }
@@ -70,14 +69,14 @@ const CLEAN_FIELDS = z.object({
 	description: cleanText
 });
 
-/** the check stage: the rules both screens also run in the browser. */
+/** the check stage: the rules the editor also runs in the browser. */
 const LIMITS = z.object({
 	name: PROGRAM_FIELD_RULES.name,
 	description: PROGRAM_FIELD_RULES.description
 });
 
 /**
- * validates a submitted cause, which is what both program screens post.
+ * validates a submitted cause, which is what its editor posts.
  *
  * every offending box comes back at once rather than the first, for the reason
  * `../org/org-input.ts` gives about its nine fields: one problem per round trip is how a save takes
@@ -108,9 +107,12 @@ export function parseProgramInput(values: ProgramInputValues): ProgramParseResul
  * two are the same edit read in opposite directions.
  *
  * the description is written as the empty box rather than as `null`: `null` is what the column
- * holds for a cause nobody described, and a box seeded from it would show the word.
+ * holds for a cause made and not yet described, and a box seeded from it would show the word.
  */
-export function programInputValuesFrom(record: ProgramValues): ProgramInputValues {
+export function programInputValuesFrom(record: {
+	readonly name: string;
+	readonly description: string | null;
+}): ProgramInputValues {
 	return {
 		name: record.name,
 		description: record.description ?? ''
