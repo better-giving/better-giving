@@ -58,8 +58,8 @@ function script(args: readonly string[], env: Record<string, string>) {
 	});
 }
 
-// each case starts vite in a child process, 2 to 5 seconds alone and longer beside the rest of the
-// suite, so the default five-second limit is not enough.
+// each case starts vite in a child process, some more than once, and one child may run for
+// `CHILD_TIMEOUT`, so the shared limit in ../../../vitest.config.ts is not enough.
 describe('scripts/provision.ts', { timeout: 60_000 }, () => {
 	it('prints the link and the key on stdout and nothing on stderr, exits 0, and a rerun says already set up', async () => {
 		const made = await scratch();
