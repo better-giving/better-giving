@@ -980,6 +980,8 @@ it('opens the next window on the fresh id before the entries are read again', as
 	await open(root);
 
 	expect(held(root, 'source_id')).toBe(FRESH_ID);
+	await cancel(root);
+	expect(dialog(root)).toBeNull();
 });
 
 it('neither closes over an answer about an earlier id nor lets go of its own for one', async () => {

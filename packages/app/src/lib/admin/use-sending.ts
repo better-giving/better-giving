@@ -16,7 +16,8 @@ export function useSending(form: { readonly id: string }, actionData: AdminActio
 	const posting = navigation.formData?.get(WHICH_FORM) === form.id;
 	const answered =
 		atPress !== null && actionData !== atPress.answer && resultFor(form, actionData) !== undefined;
-	const sending = posting && !answered;
+	// the load after an answer still carries that post, and a dialog opened during it has sent nothing.
+	const sending = posting && atPress !== null && !answered;
 	const press = usePressOnce(sending, actionData);
 	return {
 		sending,
