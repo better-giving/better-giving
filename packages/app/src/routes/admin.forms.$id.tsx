@@ -1084,8 +1084,8 @@ function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderDat
 		return minor === null ? major : formatMinor(minor, currency);
 	};
 
-	// the empty string is a column that is null, which is a bound this form never had: it takes the
-	// dash below rather than a figure. it is the only falsy value these keys hold —
+	// the empty string is a column that is null, which is a bound this form never had: it reads
+	// `None` below rather than a figure. it is the only falsy value these keys hold —
 	// `form_min_minor_check` in `$lib/server/db/schema.ts` allows `0`, and a bound of zero is one
 	// somebody set, so it arrives as `'0'` and is drawn as a figure like any other.
 	const min = values.min_minor ? money(values.min_minor) : null;
@@ -1121,9 +1121,8 @@ function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderDat
 					</dd>
 				</div>
 
-				{/* the dash rather than a sentence, and only here: nothing follows from a bound this form
-				    never had, and it is now history. `.adm-num` is what compares a figure down its own
-				    column. */}
+				{/* `None` rather than a sentence: nothing follows from a bound this form never had, and
+				    it is now history. `.adm-num` is what compares a figure down its own column. */}
 				<div className="adm-setting">
 					<dt className="adm-setting__label">Smallest gift</dt>
 					<dd className="adm-setting__value adm-num">{min ?? 'None'}</dd>
