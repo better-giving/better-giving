@@ -6,7 +6,7 @@ import { MAX_FORM_NAME } from '$lib/forms/input-schema';
 //
 // not under `$lib/server/**`, for the reason `$lib/forms/input-schema.ts` is not: these rules are
 // the source of what `$lib/server/programs/program-input.ts` refuses *and* the source of what the
-// two program screens check in the browser before they submit, and a component may not import from
+// program's editor checks in the browser before it submits, and a component may not import from
 // `$lib/server/**` at all. declared twice they drift, and the half that drifts silently is the
 // client's — it would refuse a value the server accepts, with no way for anyone to tell which of
 // the two was right.
@@ -66,53 +66,32 @@ export const PROGRAM_FIELD_RULES = {
 		.min(1, { error: REQUIRED })
 		.max(MAX_FORM_NAME, { error: `must be at most ${MAX_FORM_NAME} characters` })
 		.prefault(''),
-	/**
-	 * the sentence a cause is described by, and `null` where there is none.
-	 *
-	 * the column is nullable and carries `program_description_not_blank_check`
-	 * (`$lib/server/db/schema.ts`), so "not stated" is the normal state and `''` is the one value
-	 * the database refuses — which is what the transform at the end is for. it is the last step
-	 * rather than the first, so the cap is measured on what an operator typed.
-	 */
 	description: z
-		.string()
+		.string({ error: REQUIRED })
 		.trim()
+		.min(1, { error: REQUIRED })
 		.max(MAX_PROGRAM_DESCRIPTION, {
 			error: `must be at most ${MAX_PROGRAM_DESCRIPTION} characters`
 		})
 		.prefault('')
-		.transform((value) => (value === '' ? null : value))
 } as const;
 
 /**
- * a cause as both screens submit it, and as the browser checks it before they do.
+ * a cause as its editor submits it and as the browser checks it first: the two boxes, and the
+ * photo's id from the hidden box `$lib/admin/programs/photo-control.tsx` posts.
  *
  * flat, with no nested object, and that is not a style choice: a nested name posted against a flat
  * schema is discarded and the form still validates. `$lib/forms/definition.ts` holds the shape at
  * both ends.
  *
- * one schema and not a group per heading, unlike a donation form's four: the two boxes are the
- * whole of a cause, so the screen that makes one and the screen that edits one submit the same
- * shape and there is nothing to split.
+ * a blank photo is no photo and `null` is what the column holds for it; `.optional()` in front of
+ * the transform so conform's `undefined` for a blank box reaches the same answer, where a body
+ * missing the box outright is refused by `mustArrive` (`$lib/server/conform.ts`) before this runs.
+ * no shape check: an id is minted by the images route and never typed, and whether one names a
+ * stored photo is the write's question (`updateProgram` in `$lib/server/programs/queries.ts`).
  */
-export const PROGRAM_INPUT_FORM = z.object(PROGRAM_FIELD_RULES);
-
-export type ProgramInputForm = z.infer<typeof PROGRAM_INPUT_FORM>;
-
-/**
- * a cause as its own screen saves it: the two boxes, and the photo's id from the hidden box
- * `$lib/admin/programs/photo-control.tsx` posts.
- *
- * the create screen offers no photo, so the id is this schema's alone — on the shared one it would
- * be a box that screen has to post and never draws.
- *
- * blank is no photo and `null` is what the column holds for it; `.optional()` in front of the
- * transform so conform's `undefined` for a blank box reaches the same answer, where a body missing
- * the box outright is refused by `mustArrive` (`$lib/server/conform.ts`) before this runs. no shape
- * check: an id is minted by the images route and never typed, and whether one names a stored photo
- * is the write's question (`updateProgram` in `$lib/server/programs/queries.ts`).
- */
-export const PROGRAM_EDIT_FORM = PROGRAM_INPUT_FORM.extend({
+export const PROGRAM_EDIT_FORM = z.object({
+	...PROGRAM_FIELD_RULES,
 	image_id: z
 		.string()
 		.optional()

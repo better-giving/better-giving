@@ -605,8 +605,8 @@ function selectDonations(db: Db, where: SQL | undefined, limit: number) {
 			.select({ ...DONATION_COLUMNS, match: MATCH_COLUMNS })
 			.from(donation)
 			// left, because a gift credited to no cause is the ordinary one and an inner join would
-			// answer with a page holding only the gifts that name one. nothing deletes from `program`
-			// (../programs/queries.ts), so a gift naming a cause always finds its name.
+			// answer with a page holding only the gifts that name one. a cause something names
+			// is never deleted (../programs/queries.ts), so a gift naming one always finds its name.
 			.leftJoin(program, eq(donation.programId, program.id))
 			// left for the same reason: a gift recorded before matching has no row. one per gift at most
 			// (`gift_match_donation_id_idx`), so the join adds no row.

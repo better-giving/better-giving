@@ -336,8 +336,9 @@ function asEnded(stored: FormRecord, owner: OwningPage | null): FormRecord {
  *
  * a pin naming a row that is not there answers `null`, and `form_program_pinned_check` in
  * ../db/schema.ts is why that is a fault rather than an ordinary state — the column pair cannot
- * hold `pinned` with no id, and nothing deletes from `program` (../programs/queries.ts). the
- * config serves no cause rather than refusing: the form is live and the gift is what matters.
+ * hold `pinned` with no id, and a cause something names is never deleted (`removeProgram` in
+ * ../programs/queries.ts). the config serves no cause rather than refusing: the form is live and
+ * the gift is what matters.
  */
 async function readFormProgram(db: Db, form: FormRecord): Promise<Program | null> {
 	if (form.programMode === 'pinned') {
