@@ -682,9 +682,10 @@ async function write(db: Db, input: RecordDonationInput): Promise<RecordedDonati
  * it holds exactly because of what `DonationLine` does not carry. there is no quantity, no
  * discount and no per-line tax on this input, and `tax_minor` is written by nothing here, so the
  * counterexamples the schema names against a `CHECK` are columns this function leaves to their
- * defaults. what a donor got back is part of the total and has a line of its own. it survives fee coverage either way, because the
- * fee is expensed gross against a gift recorded at face value (see `donation.fee_minor` in
- * ../db/schema.ts): the donor covering it raises the total and the lines together.
+ * defaults. what a donor got back is part of the total and has a line of its own. it survives fee
+ * coverage either way, because the fee is expensed gross against a gift recorded at face value (see
+ * `donation.fee_minor` in ../db/schema.ts): the donor covering it raises the total and the lines
+ * together.
  *
  * the wording mirrors `post()`'s — minor units spelled out, the offending index named — so that a
  * defect caught here and the same defect caught there read the same way.

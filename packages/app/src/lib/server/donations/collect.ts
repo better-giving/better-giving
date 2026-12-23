@@ -1492,6 +1492,7 @@ function claimWrites(
 					feeMinor: coveredFeeMinor
 				})
 				.where(and(eq(donation.id, gift.id), isNull(donation.recurringId))),
+			// one line, because a form that gives something back takes no repeating gift.
 			db
 				.update(lineItem)
 				.set({

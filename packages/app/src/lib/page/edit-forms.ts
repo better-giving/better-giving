@@ -220,8 +220,8 @@ export const CAMPAIGN_GOAL_INPUT = z
 
 /**
  * Settings: where gifts go, the smallest and largest gift, what a donor gets back, the two
- * switches, the share message and the end date. the end date posts the day and the IANA zone of the browser that chose it, both
- * blank for none, as $lib/server/pages/page-settings.ts reads them.
+ * switches, the share message and the end date. the end date posts the day and the IANA zone of the
+ * browser that chose it, both blank for none, as $lib/server/pages/page-settings.ts reads them.
  */
 export const CAMPAIGN_SETTINGS_INPUT = z
 	.object({

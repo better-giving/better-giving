@@ -1037,7 +1037,7 @@ export const form = sqliteTable(
 		 * written with `benefit_value_minor` or not at all, and that value is above zero and at most
 		 * `min_minor`, so no gift the form takes is worth less than what it hands over. the forms
 		 * parser (../forms/form-input.ts) settles all three together, and no check here repeats it: a
-		 * check across two columns has to be rebuilt away before either one can be dropped.
+		 * table check across two columns has to be rebuilt away before either one can be dropped.
 		 */
 		benefitDescription: text('benefit_description'),
 

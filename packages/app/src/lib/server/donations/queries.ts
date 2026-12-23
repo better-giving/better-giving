@@ -895,7 +895,8 @@ export type RecordedGift = Pick<
 };
 
 /**
- * one gift's figure, day, donor, cause, source, note, what it gave back and method, or `null` where no gift has the id.
+ * one gift's figure, day, donor, cause, source, note, what it gave back and method, or `null`
+ * where no gift has the id.
  *
  * read back by the id the flash or the press carried rather than carried itself: a cookie holds a
  * marker and never a sentence (`$lib/server/flash.ts`).

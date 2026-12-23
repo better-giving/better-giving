@@ -999,8 +999,9 @@ function networkOf(recorded: Pick<Payment, 'coin' | 'coinNetwork'>, coin: string
  * the gift's total, its covered fee, its one line and the payment's amount all move together:
  * a line left at the asked figure against a posting at another puts the gift's own record and the
  * books at odds. there is one line because only a crypto gift is restated, and a form that gives
- * something back takes none (`NO_BENEFIT_RAILS` in ../../forms/benefit.ts). a redelivery valued at a drifted estimate is refused by `entry_group_source_idx`
- * with the rest of the batch, so the first posting's figures stand.
+ * something back takes none (`NO_BENEFIT_RAILS` in ../../forms/benefit.ts). a redelivery valued at a
+ * drifted estimate is refused by `entry_group_source_idx` with the rest of the batch, so the first
+ * posting's figures stand.
  */
 function restatement(db: Db, target: Target, settlement: Settlement): BatchItem<'sqlite'>[] {
 	const { donation: gift, payment: row } = settledTarget(target, settlement);
