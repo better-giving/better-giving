@@ -661,8 +661,8 @@ describe('the preview', () => {
 });
 
 describe('How your gift works', () => {
-	// the questions a page answers where its form has a fiscal sponsor, as the form's own module
-	// words them; packages/form/src/terms.spec.ts holds the words themselves to the letter.
+	// the questions a page answers where its form has a fiscal sponsor, as ./gift-terms.ts words
+	// them; ./gift-terms.spec.ts holds the words themselves to the letter.
 	const SPONSORED = giftFaq({
 		orgLegalName: 'Northside Neighbors',
 		deductibilityStatement: 'Better Giving is a 501(c)(3). Your gift is tax-deductible.',

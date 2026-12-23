@@ -1133,6 +1133,16 @@ body {
 		margin-block-start: var(--page-gap-lead);
 	}
 
+	/* the box can end over the cover or past its foot, so the agreement under the form is a plane of
+	   its own here: its ink and links read on the plane's slate 1 whatever stands behind it. the
+	   profile's feature draws the same. */
+	.page[data-layout='feature'] .page-gift-agreement {
+		padding: var(--_sp3) var(--_sp4);
+		background: var(--page-plane);
+		border: var(--_border) solid var(--page-plane-edge);
+		border-radius: var(--page-plane-radius);
+	}
+
 	.page[data-layout='feature'] [data-area='story'] {
 		grid-column: main-start / main-end;
 		grid-row: 2;

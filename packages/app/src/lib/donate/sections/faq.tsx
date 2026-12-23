@@ -14,7 +14,7 @@ export function Faq({
 }: {
 	readonly heading: string;
 	readonly items: NonNullable<Page['faq']>;
-	/** names the group's folds, so two groups on one page open and close apart. */
+	/** names the group's folds, so one answer of it opens at a time. unread where it is open. */
 	readonly domId: string;
 	readonly folded: boolean;
 }) {

@@ -132,9 +132,9 @@ export const NO_PROGRAM_LABEL = 'Where it’s needed most';
  *
  * `termsUrl` and `privacyUrl` are the sponsor's donor terms and privacy policy, as absolute
  * `https:` addresses. the gift is made under those terms, and the pages packages/app draws around
- * the form state the donor's agreement to both, under the form and in their "How your gift works"
- * questions (packages/app/src/lib/donate/gift-terms.ts). the card draws neither. ./config.ts refuses
- * a sponsor missing either or giving one that is not `https:`, as it refuses one missing its name.
+ * the form state the donor's agreement to both right under it
+ * (packages/app/src/lib/donate/gift-terms.ts). the card draws neither. ./config.ts refuses a sponsor
+ * missing either or giving one that is not `https:`, as it refuses one missing its name.
  */
 export type Sponsor = {
 	readonly legalName: string;

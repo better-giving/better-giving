@@ -415,6 +415,7 @@ describe('every colour lands on the radix step for its job', () => {
 				[`${WIDE} » .page[data-layout='card'] .page-layout | background`]: 'slate-1',
 				".page[data-layout='letter'] [data-area='cover'] | background": 'slate-1',
 				[`${FEATURE} .page-about-area | background`]: 'slate-1',
+				[`${WIDE} » ${FEATURE} .page-gift-agreement | background`]: 'slate-1',
 				".page[data-layout='donation'] .page-about-area | background": 'slate-1',
 				'.page-cover | background': 'slate-3',
 				'.page-cover-logo | background': 'slate-1',
@@ -451,6 +452,7 @@ describe('every colour lands on the radix step for its job', () => {
 				'.page bg-donate-form::part(card) | border-color': 'slate-6',
 				".page[data-layout='card'] .page-layout::before | border": 'slate-6',
 				[`${WIDE} » .page[data-layout='card'] .page-layout | border`]: 'slate-6',
+				[`${WIDE} » ${FEATURE} .page-gift-agreement | border`]: 'slate-6',
 				".page[data-layout='letter'] [data-area='cover'] | border": 'slate-6',
 				".page-tiers[data-shape='cards'] .page-tier | border": 'slate-6',
 				".page-tiers[data-shape='list'] .page-tier | border-block-start": 'slate-6',
@@ -1161,6 +1163,7 @@ describe('no card inside a card', () => {
 			[
 				[".page[data-layout='card'] .page-layout::before", EDGE],
 				[`${WIDE} » .page[data-layout='card'] .page-layout`, EDGE],
+				[`${WIDE} » .page[data-layout='feature'] .page-gift-agreement`, EDGE],
 				[".page[data-layout='letter'] [data-area='cover']", EDGE],
 				[".page-tiers[data-shape='cards'] .page-tier", EDGE],
 				['.page-profile-logo', EDGE],
