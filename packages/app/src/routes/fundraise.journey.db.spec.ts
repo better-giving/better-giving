@@ -329,7 +329,7 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		expect(await listed.json()).toMatchObject({
 			supporters: {
 				setting: { enabled: true, mayChange: false },
-				pages: [{ id: pageId, openHref: '/f/run-for-the-shelter' }]
+				pages: [{ id: pageId, viewHref: '/f/run-for-the-shelter' }]
 			}
 		});
 		expect(
@@ -340,7 +340,7 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		const relisted = await adminScreen.get('/admin/campaigns?tab=supporters', member);
 		expect(await relisted.json()).toMatchObject({
 			supporters: {
-				pages: [{ id: pageId, openHref: `/admin/supporter-pages/${pageId}/preview` }]
+				pages: [{ id: pageId, viewHref: `/admin/supporter-pages/${pageId}/preview` }]
 			}
 		});
 		await press(member, { [WHICH_FORM]: 'supporter-setting' });
@@ -369,7 +369,7 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		);
 		expect(await listed.json()).toMatchObject({
 			supporters: {
-				pages: [{ id: started.id, openHref: `/admin/supporter-pages/${started.id}/preview` }]
+				pages: [{ id: started.id, viewHref: `/admin/supporter-pages/${started.id}/preview` }]
 			}
 		});
 	});

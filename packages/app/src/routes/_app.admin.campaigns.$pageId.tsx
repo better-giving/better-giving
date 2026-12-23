@@ -1,6 +1,5 @@
-import { Button } from '@better-giving/operator/components/controls/Button';
-import { Column, Section } from '@better-giving/operator/components/shell/Layout';
-import { href, Link } from 'react-router';
+import { Column } from '@better-giving/operator/components/shell/Layout';
+import { href } from 'react-router';
 import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
 import {
 	GeneralCard,
@@ -10,12 +9,14 @@ import {
 } from '$lib/admin/page-edit/campaign-cards';
 import { EditTabs } from '$lib/admin/page-edit/edit-tabs';
 import { PublishBanner } from '$lib/admin/page-edit/publish-banner';
-import { UnreadableDraft } from '$lib/admin/page-edit/page-presses';
+import { DeleteCard, EndCard, UnreadableDraft } from '$lib/admin/page-edit/page-presses';
 import { screenTitle } from '$lib/admin/screen-title';
 import { formPress } from '$lib/admin/unreached';
 import { CAMPAIGN_EDIT_FORM_IDS } from '$lib/page/edit-forms';
 import {
+	DELETE_FORM_ID,
 	DISCARD_FORM_ID,
+	END_FORM_ID,
 	PUBLISH_FORM_ID,
 	UNDO_FORM_ID,
 	UNPUBLISH_FORM_ID
@@ -23,7 +24,9 @@ import {
 import { submittedForm } from '$lib/server/conform';
 import { loadFailed, notFound } from '$lib/server/db/load-failure';
 import type { Page } from '$lib/server/db/schema';
+import { redirectWithFlash, SAVED_FLASH } from '$lib/server/flash';
 import { unreadableEditor } from '$lib/server/pages/editor';
+import { answerFinishPress } from '$lib/server/pages/end';
 import { answerPublishPress } from '$lib/server/pages/publish';
 import { readPage } from '$lib/server/pages/queries';
 import { saveCampaignSection } from '$lib/server/pages/section-saves';
@@ -34,8 +37,8 @@ import type { Route } from './+types/_app.admin.campaigns.$pageId';
 // a campaign's edit page, reached from its card on the Campaigns list: one tab per section card —
 // General, Media, Goal and amounts, Settings ($lib/admin/page-edit/edit-tabs.tsx) — under the
 // banner that says where the campaign stands against what donors see, which stays above the tabs on
-// every tab, and End campaign at the foot of Settings. no preview is drawn; the
-// banner's Preview page opens the draft in a tab of its own.
+// every tab, and End campaign, or Delete campaign for one never published, at the foot of Settings.
+// no preview is drawn; the banner's Preview page opens the draft in a tab of its own.
 //
 // **every Save writes the draft**, a card at a time ($lib/server/pages/section-saves.ts), and
 // donors see it only at Publish or Publish changes ($lib/server/pages/publish.ts), the name and the
@@ -44,7 +47,9 @@ import type { Route } from './+types/_app.admin.campaigns.$pageId';
 //
 // **Unpublish** takes a public campaign down: its address answers nothing and it takes no gifts
 // until it is published again ($lib/server/pages/publish.ts, `unpublishCampaign`). **End campaign**
-// is the Campaigns list's own confirmation (./_app.admin.campaigns._index.tsx, `?end=`).
+// and **Delete campaign** are here alone ($lib/server/pages/end.ts), each behind its own confirm: End
+// leaves the editor open on the ended campaign, and Delete goes back to the Campaigns list, which
+// says it was deleted.
 //
 // **a draft the read rule refuses** ($lib/server/pages/document.ts) opens on a notice in the cards'
 // place, with Discard changes where the live page reads: the one screen that can repair the page
@@ -61,7 +66,9 @@ const SCREEN_FORMS = [
 	PUBLISH_FORM_ID,
 	UNPUBLISH_FORM_ID,
 	UNDO_FORM_ID,
-	DISCARD_FORM_ID
+	DISCARD_FORM_ID,
+	END_FORM_ID,
+	DELETE_FORM_ID
 ] as const;
 
 /** what a press on a page that is not a campaign, or no page at all, is told. */
@@ -92,7 +99,6 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	const now = Date.now();
 	const url = new URL(request.url);
 	const named = {
-		id: row.id,
 		name: row.name,
 		host: `${url.host}/`,
 		version: row.updatedAt.getTime(),
@@ -123,6 +129,13 @@ export async function action({ context, params, request }: Route.ActionArgs) {
 		case UNPUBLISH_FORM_ID:
 		case DISCARD_FORM_ID:
 			return answerPublishPress(db, target, body, gone(params.pageId));
+		case END_FORM_ID:
+		case DELETE_FORM_ID: {
+			const answer = await answerFinishPress(db, params.pageId, body, gone(params.pageId));
+			return 'finished' in answer && answer.finished === DELETE_FORM_ID
+				? redirectWithFlash(request, SAVED_FLASH, href('/admin/campaigns'), 'deleted')
+				: answer;
+		}
 		default:
 			return saveCampaignSection(db, target, pressed, body, gone(params.pageId));
 	}
@@ -133,7 +146,17 @@ export function clientAction({ request, serverAction }: Route.ClientActionArgs) 
 }
 
 export default function CampaignEditPage({ loaderData }: Route.ComponentProps) {
-	const { id, name, host, version, banner } = loaderData;
+	const { name, host, version, banner } = loaderData;
+	const finish = banner.endable ? (
+		<EndCard
+			name={name}
+			address={banner.address}
+			isPublic={banner.state !== 'not_public'}
+			version={version}
+		/>
+	) : banner.deletable ? (
+		<DeleteCard name={name} version={version} />
+	) : null;
 	return (
 		<Column>
 			<ScreenHeading title={name} />
@@ -151,7 +174,7 @@ export default function CampaignEditPage({ loaderData }: Route.ComponentProps) {
 			{loaderData.unreadable ? (
 				<>
 					<UnreadableDraft version={version} discardable={loaderData.discardable} noun="campaign" />
-					{banner.endable ? <EndCampaign id={id} /> : null}
+					{finish}
 				</>
 			) : (
 				<EditTabs
@@ -178,7 +201,7 @@ export default function CampaignEditPage({ loaderData }: Route.ComponentProps) {
 							panel: (
 								<div className="adm-stack">
 									<SettingsCard seed={loaderData.seeds.settings} version={version} />
-									{banner.endable ? <EndCampaign id={id} /> : null}
+									{finish}
 								</div>
 							)
 						}
@@ -186,28 +209,5 @@ export default function CampaignEditPage({ loaderData }: Route.ComponentProps) {
 				/>
 			)}
 		</Column>
-	);
-}
-
-/** End campaign, one row: what it does, and the press that opens the Campaigns list's confirmation. */
-function EndCampaign({ id }: { readonly id: string }) {
-	return (
-		<Section card>
-			<div className="adm-rowcard">
-				<div>
-					<h2>End campaign</h2>
-					<p className="adm-hint">
-						Its page shows it has ended and takes no more gifts. Gifts already made are kept.
-					</p>
-				</div>
-				<Button
-					as={Link}
-					variant="danger"
-					to={`${href('/admin/campaigns')}?end=${encodeURIComponent(id)}`}
-				>
-					End campaign
-				</Button>
-			</div>
-		</Section>
 	);
 }

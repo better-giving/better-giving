@@ -133,7 +133,7 @@ describe('the Donation page’s card seeds', () => {
 describe('the banner', () => {
 	const document: Page = { ...defaultCampaign(), settings: SETTINGS };
 
-	it('reads a campaign never published as not public, with no Unpublish and no End', async () => {
+	it('reads a campaign never published as not public, offering Delete and neither Unpublish nor End', async () => {
 		const pageId = await insertPage(db, 'campaign', document);
 
 		expect(editBanner(await row(pageId), NOW)).toEqual({
@@ -142,6 +142,7 @@ describe('the banner', () => {
 			preview: `/preview/${pageId}`,
 			unpublishable: false,
 			endable: false,
+			deletable: true,
 			undoable: false
 		});
 	});
@@ -154,6 +155,7 @@ describe('the banner', () => {
 			state: 'not_public',
 			unpublishable: false,
 			endable: true,
+			deletable: false,
 			undoable: false
 		});
 	});
@@ -166,6 +168,7 @@ describe('the banner', () => {
 			state: 'public',
 			unpublishable: true,
 			endable: true,
+			deletable: false,
 			undoable: false
 		});
 		expect(editBanner(await row(changed), NOW)).toMatchObject({ state: 'changed' });
@@ -181,6 +184,7 @@ describe('the banner', () => {
 			state: 'ended',
 			unpublishable: false,
 			endable: false,
+			deletable: false,
 			undoable: false
 		});
 	});
@@ -194,6 +198,7 @@ describe('the banner', () => {
 			preview: `/preview/${pageId}`,
 			unpublishable: false,
 			endable: false,
+			deletable: false,
 			undoable: false
 		});
 	});

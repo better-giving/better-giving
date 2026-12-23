@@ -1,14 +1,17 @@
 import { eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { imageSrc } from '$lib/page/image-src';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client } from '$lib/server/db/database.testing';
 import { supporterPage } from '$lib/server/db/schema';
+import { createImage } from '$lib/server/images/image.testing';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
 import { gift } from '$lib/server/pages/settled-gifts.testing';
 import { parseKeysetCursor } from '$lib/server/db/keyset-cursor';
 import {
 	hideFundraiser,
 	listAllFundraisers,
+	listedRow,
 	SUPPORTER_PAGE_LIST_LIMIT,
 	showFundraiser
 } from './admin';
@@ -48,8 +51,16 @@ async function livePage(email = 'maya@example.org', title = 'Run for the shelter
 	return { ...started, formId: row?.formId ?? '' };
 }
 
+/** a stored photo's id. */
+const photo = () =>
+	createImage(
+		db,
+		{ kind: 'photo', contentType: 'image/webp', width: 1200, height: 800, alt: null },
+		new Uint8Array([0x52, 0x49, 0x46, 0x46])
+	);
+
 describe('every fundraiser, for staff', () => {
-	it('lists each with its supporter, address, goal, total and standing, newest first', async () => {
+	it('lists each with its supporter, address, photo, goal, total and standing, newest first', async () => {
 		const first = await livePage();
 		const second = await pendingPage(db, {
 			email: 'ben@example.org',
@@ -58,6 +69,8 @@ describe('every fundraiser, for staff', () => {
 		});
 		await gift(db, first.formId, 10_000);
 		await hideFundraiser(db, first.pageId, 'spam', LATER);
+		const photoId = await photo();
+		await db.update(supporterPage).set({ photoId }).where(eq(supporterPage.id, first.pageId));
 
 		expect(await listAllFundraisers(db, null)).toEqual({
 			pages: [
@@ -67,6 +80,7 @@ describe('every fundraiser, for staff', () => {
 					supporterEmail: 'ben@example.org',
 					title: 'Bake sale',
 					slug: 'bake-sale',
+					photoId: null,
 					goalMinor: 50_000,
 					currency: 'USD',
 					raisedMinor: 0,
@@ -75,7 +89,8 @@ describe('every fundraiser, for staff', () => {
 					hidden: false,
 					hiddenNote: null,
 					published: false,
-					createdAt: STARTED_AT
+					createdAt: STARTED_AT,
+					endedAt: null
 				},
 				{
 					id: first.pageId,
@@ -83,6 +98,7 @@ describe('every fundraiser, for staff', () => {
 					supporterEmail: 'maya@example.org',
 					title: 'Run for the shelter',
 					slug: 'run-for-the-shelter',
+					photoId,
 					goalMinor: 50_000,
 					currency: 'USD',
 					raisedMinor: 10_000,
@@ -91,7 +107,8 @@ describe('every fundraiser, for staff', () => {
 					hidden: true,
 					hiddenNote: 'spam',
 					published: true,
-					createdAt: STARTED_AT
+					createdAt: STARTED_AT,
+					endedAt: null
 				}
 			],
 			total: 2,
@@ -116,6 +133,29 @@ describe('every fundraiser, narrowed by status', () => {
 		const pendingOnly = await listAllFundraisers(db, null, ['pending']);
 		expect(pendingOnly.pages.map((p) => p.id)).toEqual([pending.pageId]);
 		expect((await listAllFundraisers(db, null, [])).total).toBe(3);
+	});
+});
+
+describe('a fundraiser as its row is drawn', () => {
+	it('shows its own photo and the time it ended, or neither', async () => {
+		const live = await livePage('maya@example.org', 'Run');
+		const ended = await livePage('dev@example.org', 'Cycle');
+		const photoId = await photo();
+		await db.update(supporterPage).set({ photoId }).where(eq(supporterPage.id, live.pageId));
+		await db
+			.update(supporterPage)
+			.set({ status: 'ended', endedAt: LATER })
+			.where(eq(supporterPage.id, ended.pageId));
+
+		const { pages } = await listAllFundraisers(db, null);
+		const drawn = Object.fromEntries(
+			pages.map(listedRow).map(({ id, photo, endedAt }) => [id, { photo, endedAt }])
+		);
+
+		expect(drawn).toEqual({
+			[live.pageId]: { photo: imageSrc(photoId), endedAt: null },
+			[ended.pageId]: { photo: null, endedAt: LATER.toISOString() }
+		});
 	});
 });
 

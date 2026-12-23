@@ -12,8 +12,8 @@ import type { DonorPolicyHandle } from '../document-policy';
 import type { Route } from './+types/admin.supporter-pages.$id.preview';
 
 // staff's look at a supporter's fundraiser the public cannot see — hidden, or still waiting on its
-// confirm link — at /admin/supporter-pages/{id}/preview, which Open on Supporter pages
-// (./_app.admin.supporter-pages.tsx) opens for such a page.
+// confirm link — at /admin/supporter-pages/{id}/preview, which View on the Supporter
+// campaigns tab (./_app.admin.campaigns._index.tsx) opens for such a page.
 //
 // **outside ./_app.tsx, mounting the session gate itself**, for ./preview.$pageId.tsx's reason: the
 // dashboard's frame would be drawn around a page that has to look as a donor sees it. members may

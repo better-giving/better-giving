@@ -653,7 +653,7 @@ describe('/admin/forms/[id] — a supporter fundraiser’s own donation settings
 		expect(response.status).toBe(404);
 		const body = (await response.json()) as string;
 		expect(body).toContain(id);
-		expect(body).toContain('the supporter fundraiser “Run for the shelter”');
+		expect(body).toContain('the supporter campaign “Run for the shelter”');
 	});
 
 	it('refuses every save and the archive as the fundraiser’s, never as stale, and writes nothing', async () => {
@@ -662,11 +662,11 @@ describe('/admin/forms/[id] — a supporter fundraiser’s own donation settings
 		for (const form of [NAME_FORM, PROGRAM_FORM, GIVING_FORM, ORIGINS_FORM]) {
 			const { failure } = await post(form, id, submission(form));
 			expect(failure?.status, form).toBe(404);
-			expect(failure?.message, form).toContain('the supporter fundraiser “Run for the shelter”');
+			expect(failure?.message, form).toContain('the supporter campaign “Run for the shelter”');
 		}
 		const { failure } = await post(ARCHIVE_FORM, id, {});
 		expect(failure?.status).toBe(404);
-		expect(failure?.message).toContain('the supporter fundraiser “Run for the shelter”');
+		expect(failure?.message).toContain('the supporter campaign “Run for the shelter”');
 		expect(await readForm(db, id)).toEqual(before);
 	});
 });

@@ -8,7 +8,7 @@ import type { FilterDef } from '$lib/table-filters';
 import { WHICH_FORM } from '$lib/forms/definition';
 import { type SupporterPageRow, SupporterPages, type SupporterPagesProps } from './supporter-pages';
 
-// the Supporter pages tab, mounted over the Campaigns route's read and its answers: the setting for
+// the Supporter campaigns tab, mounted over the Campaigns route's read and its answers: the setting for
 // the deployer and for a member, a row per status, Hide through its confirm and its note's limit,
 // Show again straight off, the moment a landed press says what happened, the empty card by what the
 // setting is, and Load more, a batch at a time, across the re-read a press brings.
@@ -21,13 +21,14 @@ const page = (
 	supporterName: 'Maya Reyes',
 	supporterEmail: 'maya@example.org',
 	title: 'Keep the pantry trucks running this winter',
-	address: '/f/keep-the-pantry-trucks-7k2p',
-	openHref: '/f/keep-the-pantry-trucks-7k2p',
+	photo: '/media/photo-truck',
+	viewHref: '/f/keep-the-pantry-trucks-7k2p',
 	goalMinor: 500_000,
 	raisedMinor: 324_000,
 	currency: 'USD',
 	status: 'live',
 	hidden: false,
+	endedAt: null,
 	...over
 });
 
@@ -37,8 +38,8 @@ const JO = page({
 	supporterName: 'Jo Okafor',
 	supporterEmail: 'jo@example.org',
 	title: 'Birthday pantry drive',
-	address: '/f/birthday-pantry-drive-3m9c',
-	openHref: '/admin/supporter-pages/page-jo/preview',
+	photo: null,
+	viewHref: '/admin/supporter-pages/page-jo/preview',
 	goalMinor: 100_000,
 	raisedMinor: 31_000,
 	hidden: true
@@ -47,7 +48,8 @@ const DANA = page({
 	id: 'page-dana',
 	supporterName: 'Dana Whitfield',
 	title: 'Holiday meals for 40 families',
-	status: 'ended'
+	status: 'ended',
+	endedAt: '2026-11-03T12:00:00.000Z'
 });
 const SAM = page({
 	id: 'page-sam',
@@ -79,7 +81,6 @@ function mount(over: Partial<SupporterPagesProps> = {}) {
 	document.body.appendChild(host);
 	const root = createRoot(host);
 	const props: SupporterPagesProps = {
-		orgName: 'Harbor Light',
 		setting: { enabled: true, mayChange: true, pending: false, saved: false, refused: null },
 		pages: [MAYA, JO, DANA, SAM],
 		total: 4,
@@ -108,7 +109,20 @@ function mount(over: Partial<SupporterPagesProps> = {}) {
 }
 
 const row = (host: HTMLElement, name: string) =>
-	[...host.querySelectorAll('tbody tr')].find((tr) => tr.textContent?.includes(name)) ?? null;
+	[...host.querySelectorAll('li')].find((li) => li.textContent?.includes(`by ${name} `)) ?? null;
+/** each row drawn, by its supporter. */
+const names = (host: HTMLElement) =>
+	[...host.querySelectorAll('li')].map((li) => /by (.+?) \(/.exec(li.textContent ?? '')?.[1]);
+/** Load more's press, in whichever state it stands; null for none. */
+const more = (host: HTMLElement) =>
+	[...host.querySelectorAll('button')].find((b) =>
+		['Load more', 'Loading', 'Couldn’t load more. Try again.'].includes(b.textContent ?? '')
+	) ?? null;
+const loadMore = async (host: HTMLElement) => {
+	const found = more(host);
+	if (found === null) throw new Error('no Load more');
+	await act(async () => found.click());
+};
 const press = (host: HTMLElement, name: string) =>
 	row(host, name)?.querySelector<HTMLButtonElement>('button') ?? null;
 const nameOf = (el: Element | null) =>
@@ -129,6 +143,10 @@ const statusLine = (host: HTMLElement) =>
 	host.querySelector('p.adm-vh[role="status"]')?.textContent;
 const bodyOf = (body: FormData | undefined) => Object.fromEntries(body?.entries() ?? []);
 
+/** what the list says aloud: the rows shown or matched, and a load that failed. */
+const said = (host: HTMLElement, role: 'status' | 'alert') =>
+	host.querySelector(`span.adm-vh[role="${role}"]`)?.textContent;
+
 /** types into a controlled textarea the way a browser does, so react's change handler sees it. */
 function type(box: HTMLTextAreaElement, value: string) {
 	const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
@@ -148,11 +166,10 @@ describe('the setting', () => {
 		const { host } = mount({ onSaveSetting });
 		const sw = toggle(host);
 
-		// the heading is the Campaigns screen's, over both tabs.
-		expect(host.querySelector('h1')).toBeNull();
 		expect(sw?.checked).toBe(true);
 		expect(sw?.disabled).toBe(false);
-		expect(nameOf(sw)).toBe('Let supporters start fundraisers');
+		expect(nameOf(sw)).toBe('Let supporters start campaigns');
+		expect(nameOf(host.querySelector('form'))).toBe('Let supporters start campaigns');
 		// the inline row: the switch is inside the row's label, after the words and before the hint.
 		const row = sw?.closest('label');
 		expect(row?.classList.contains('ds-switch-field-inline')).toBe(true);
@@ -239,43 +256,28 @@ describe('the setting', () => {
 });
 
 describe('the list', () => {
-	it('counts the pages and heads the columns', () => {
-		const { host } = mount();
-		expect(host.querySelector('.adm-hint')?.textContent).toContain(
-			'Fundraisers your supporters started for Harbor Light.'
-		);
-		expect(host.querySelector('.adm-tablecaption')?.textContent).toBe(
-			'4 supporter pages, newest first.'
-		);
-		expect([...host.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual([
-			'Supporter',
-			'Page',
-			'Goal',
-			'Raised',
-			'Status',
-			'Actions'
-		]);
-	});
-
-	it('draws a live row: the supporter over their email, the page over its address, the money, Open and Hide', () => {
+	it('draws a live row: its photo, its name, who started it, the money, View and Hide', () => {
 		const { host } = mount();
 		const live = row(host, 'Maya Reyes');
-		const cells = [...(live?.children ?? [])].map((c) => c.textContent);
 
-		expect(cells.slice(0, 4)).toEqual([
-			'Maya Reyesmaya@example.org',
-			'Keep the pantry trucks running this winter/f/keep-the-pantry-trucks-7k2p',
-			'$5,000.00',
-			'$3,240.00'
-		]);
+		expect(live?.querySelector('img')?.getAttribute('src')).toBe('/media/photo-truck');
+		expect(live?.querySelector('h2')?.textContent).toBe(
+			'Keep the pantry trucks running this winter'
+		);
+		expect(live?.textContent).toContain('by Maya Reyes (maya@example.org)');
+		expect(live?.querySelector('.adm-campaign__raised')?.textContent).toBe(
+			'$3,240 Raised$5,000 Goal'
+		);
+		expect(live?.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('64');
 		expect(live?.querySelector('.ds-badge')?.textContent).toBe('Live');
 		expect(live?.querySelector('.ds-badge')?.className).toBe('ds-badge ds-badge-primary');
 
-		const open = live?.querySelector('a');
-		expect(open?.getAttribute('href')).toBe('/f/keep-the-pantry-trucks-7k2p');
-		expect(open?.getAttribute('target')).toBe('_blank');
-		expect(nameOf(open ?? null)).toBe(
-			'Open Keep the pantry trucks running this winter in a new tab'
+		const view = live?.querySelector('a');
+		expect(view?.textContent).toBe('View');
+		expect(view?.getAttribute('href')).toBe('/f/keep-the-pantry-trucks-7k2p');
+		expect(view?.getAttribute('target')).toBe('_blank');
+		expect(view?.getAttribute('aria-label')).toBe(
+			'View Keep the pantry trucks running this winter in a new tab'
 		);
 
 		const hide = press(host, 'Maya Reyes');
@@ -284,7 +286,14 @@ describe('the list', () => {
 		expect(hide?.getAttribute('aria-haspopup')).toBe('dialog');
 	});
 
-	it('draws a hidden row as Hidden on the warning chip, Open to the preview, and Show again', () => {
+	it('draws a mark in the picture’s place on a campaign with no photo', () => {
+		const jo = row(mount().host, 'Jo Okafor');
+
+		expect(jo?.querySelector('img')).toBeNull();
+		expect(jo?.querySelector('.ds-avatar svg')).not.toBeNull();
+	});
+
+	it('draws a hidden row as Hidden on the warning chip, View to the preview, and Show again', () => {
 		const { host } = mount();
 		const hidden = row(host, 'Jo Okafor');
 
@@ -311,25 +320,22 @@ describe('the list', () => {
 		expect(row(host, 'Sam Lee')?.querySelector('.ds-badge')?.textContent).toBe('Pending');
 	});
 
-	// the plane scrolls sideways in its own box (`ds-table-scroll` in
-	// packages/operator/src/registry/styles/table-css.css), the supporter as each row's header and
-	// the actions pinned at its end (`ds-table-scroll-pin-end`). it stands in the tab's panel with
-	// nothing between them, and the head named only for a reader stays inside the plane that
-	// contains it rather than widening the page.
-	it('stands the plane in the panel directly, the supporter pinned and every head inside it', () => {
+	it('says the day an ended one ended, and no date on the others', () => {
 		const { host } = mount();
-		const plane = host.querySelector('.ds-table-scroll');
-		expect(plane?.parentElement).toBe(host);
-		expect(plane?.querySelector('thead th:first-child')?.textContent).toBe('Supporter');
-		expect(row(host, 'Maya Reyes')?.firstElementChild?.getAttribute('scope')).toBe('row');
-		expect(plane?.classList.contains('ds-table-scroll-pin-end')).toBe(true);
-		expect(host.querySelector('thead .adm-vh')?.closest('.ds-table-scroll')).toBe(plane);
+		expect(row(host, 'Dana Whitfield')?.textContent).toContain('Ended Nov 3, 2026');
+		for (const name of ['Maya Reyes', 'Jo Okafor', 'Sam Lee']) {
+			expect(row(host, name)?.querySelector('time')).toBeNull();
+		}
 	});
 
-	it('says one page in the singular', () => {
-		const { host } = mount({ pages: [MAYA], total: 1 });
-		expect(host.querySelector('.adm-tablecaption')?.textContent).toBe(
-			'1 supporter page, newest first.'
+	it('says whose campaigns these are and what can be done with them, and counts none', () => {
+		const { host } = mount();
+		expect(host.querySelector('.adm-tablelead')?.textContent).toContain(
+			'These are campaigns people started for your nonprofit. You can hide any that shouldn’t be public.'
+		);
+		expect(host.textContent).not.toContain('4 supporter campaigns');
+		expect(host.querySelector('ul[role="list"]')?.getAttribute('aria-label')).toBe(
+			'Supporter campaigns'
 		);
 	});
 });
@@ -341,9 +347,9 @@ describe('Hide', () => {
 		act(() => press(host, 'Maya Reyes')?.click());
 
 		expect(dialog()?.getAttribute('role')).toBe('alertdialog');
-		expect(dialog()?.querySelector('h2')?.textContent).toBe('Hide this page?');
+		expect(dialog()?.querySelector('h2')?.textContent).toBe('Hide this campaign?');
 		expect(dialog()?.querySelector('.adm-quote')?.textContent).toBe(
-			'Keep the pantry trucks running this winterMaya Reyes · $3,240.00 raised'
+			'Keep the pantry trucks running this winterMaya Reyes$3,240.00 raised'
 		);
 		expect(document.activeElement).toBe(dialogButton('Cancel'));
 		expect(dialog()?.querySelector('label')?.textContent).toContain('Note for the supporter');
@@ -353,14 +359,14 @@ describe('Hide', () => {
 		expect(onHide).not.toHaveBeenCalled();
 	});
 
-	it('posts the page and its note on Hide page', () => {
+	it('posts the page and its note on Hide campaign', () => {
 		const onHide = vi.fn();
 		const { host } = mount({ onHide });
 		act(() => press(host, 'Maya Reyes')?.click());
 		const note = dialog()?.querySelector('textarea');
 		if (!note) throw new Error('the confirm drew no note box');
 		type(note, 'Please replace the photo.');
-		act(() => dialogButton('Hide page')?.click());
+		act(() => dialogButton('Hide campaign')?.click());
 
 		expect(onHide).toHaveBeenCalledTimes(1);
 		expect(onHide.mock.calls[0]?.[0]).toBe('page-maya');
@@ -380,7 +386,7 @@ describe('Hide', () => {
 		type(note, 'x'.repeat(301));
 		expect(note.getAttribute('aria-invalid')).toBeNull();
 
-		act(() => dialogButton('Hide page')?.click());
+		act(() => dialogButton('Hide campaign')?.click());
 		expect(onHide).not.toHaveBeenCalled();
 		expect(note.getAttribute('aria-invalid')).toBe('true');
 		expect(dialog()?.textContent).toContain('must be at most 300 characters');
@@ -388,16 +394,16 @@ describe('Hide', () => {
 
 		type(note, 'x'.repeat(300));
 		expect(note.getAttribute('aria-invalid')).toBeNull();
-		act(() => dialogButton('Hide page')?.click());
+		act(() => dialogButton('Hide campaign')?.click());
 		expect(onHide).toHaveBeenCalledTimes(1);
 	});
 
 	it('holds the confirm open with the refusal in it', () => {
 		const { host, rerender } = mount();
 		act(() => press(host, 'Maya Reyes')?.click());
-		act(() => dialogButton('Hide page')?.click());
+		act(() => dialogButton('Hide campaign')?.click());
 		rerender({ presses: { 'page-maya': { pending: true, outcome: null } } });
-		expect(dialogButton('Hide page')?.getAttribute('aria-busy')).toBe('true');
+		expect(dialogButton('Hide campaign')?.getAttribute('aria-busy')).toBe('true');
 
 		rerender({
 			presses: {
@@ -413,7 +419,7 @@ describe('Hide', () => {
 		vi.useFakeTimers();
 		const { host, rerender } = mount();
 		act(() => press(host, 'Maya Reyes')?.click());
-		act(() => dialogButton('Hide page')?.click());
+		act(() => dialogButton('Hide campaign')?.click());
 		rerender({ presses: { 'page-maya': { pending: true, outcome: null } } });
 		rerender({
 			pages: [{ ...MAYA, hidden: true }, JO, DANA, SAM],
@@ -433,7 +439,7 @@ describe('Hide', () => {
 	it('leaves focus on the row’s press once a landed Hide takes the confirm down', () => {
 		const { host, rerender } = mount();
 		act(() => press(host, 'Maya Reyes')?.click());
-		act(() => dialogButton('Hide page')?.click());
+		act(() => dialogButton('Hide campaign')?.click());
 		rerender({ presses: { 'page-maya': { pending: true, outcome: null } } });
 		rerender({
 			pages: [{ ...MAYA, hidden: true }, JO, DANA, SAM],
@@ -493,18 +499,20 @@ describe('Show again', () => {
 });
 
 describe('nothing listed', () => {
-	it('says no pages yet while the setting is on, and draws no table', () => {
+	it('says none yet while the setting is on, and draws no list', () => {
 		const { host } = mount({ pages: [] });
 		const card = host.querySelector('.ds-state-card');
 
-		expect(host.querySelector('table')).toBeNull();
-		expect(card?.querySelector('.ds-state-card-title')?.textContent).toBe('No supporter pages yet');
+		expect(host.querySelector('ul')).toBeNull();
+		expect(card?.querySelector('.ds-state-card-title')?.textContent).toBe(
+			'No supporter campaigns yet'
+		);
 		expect(card?.querySelector('.ds-state-card-body')?.textContent).toBe(
-			'Pages show here as soon as a supporter confirms their email.'
+			'Campaigns people start for your nonprofit will show up here.'
 		);
 	});
 
-	it('says fundraisers are off, and how to turn them on, while the setting is off', () => {
+	it('says supporter campaigns are off, and how to turn them on, while the setting is off', () => {
 		const { host } = mount({
 			pages: [],
 			setting: { enabled: false, mayChange: true, pending: false, saved: false, refused: null }
@@ -512,10 +520,10 @@ describe('nothing listed', () => {
 		const card = host.querySelector('.ds-state-card');
 
 		expect(card?.querySelector('.ds-state-card-title')?.textContent).toBe(
-			'Supporter fundraisers are off'
+			'Supporter campaigns are off'
 		);
 		expect(card?.querySelector('.ds-state-card-body')?.textContent).toBe(
-			'Turn them on above to add a Start a fundraiser card to your Donation page.'
+			'Turn them on above to let supporters start one.'
 		);
 	});
 
@@ -527,7 +535,7 @@ describe('nothing listed', () => {
 		const card = host.querySelector('.ds-state-card');
 
 		expect(card?.querySelector('.ds-state-card-title')?.textContent).toBe(
-			'Supporter fundraisers are off'
+			'Supporter campaigns are off'
 		);
 		expect(card?.querySelector('.ds-state-card-body')).toBeNull();
 	});
@@ -536,20 +544,13 @@ describe('nothing listed', () => {
 describe('the Status filter', () => {
 	const chips = (host: HTMLElement) =>
 		[...host.querySelectorAll('.ds-filter-chip')].map((chip) => chip.textContent);
-	const names = (host: HTMLElement) =>
-		[...host.querySelectorAll('tbody tr')].map(
-			(tr) => tr.firstElementChild?.firstChild?.textContent
-		);
-	const loadMore = async (host: HTMLElement) => {
-		const found = host.querySelector<HTMLButtonElement>('tfoot button');
-		if (found === null) throw new Error('no Load more');
-		await act(async () => found.click());
-	};
 
-	it('puts its funnel in the Status head, and in no other', () => {
-		const funnels = [...mount().host.querySelectorAll('thead button[data-filter-trigger]')];
+	it('puts its press over the list', () => {
+		const presses = [...mount().host.querySelectorAll('button[data-filter-trigger]')];
 
-		expect(funnels.map((f) => f.closest('th')?.textContent)).toEqual(['Status']);
+		expect(presses.map((f) => f.getAttribute('aria-label') ?? f.textContent)).toEqual([
+			'Status filter: All statuses'
+		]);
 	});
 
 	it('draws a chip for each status the address names, the group named on its first', () => {
@@ -570,7 +571,19 @@ describe('the Status filter', () => {
 		expect(went).toEqual(['tab=supporters']);
 	});
 
-	it('keeps the table, its head and its chip where the filter matched nothing', () => {
+	it('announces how many the filters matched, listed or not', () => {
+		const { host, rerender } = mount();
+		expect(said(host, 'status')).toBe('');
+
+		const narrowed = { filtering: filteredBy('status=live'), filtered: true };
+		rerender({ ...narrowed, pages: [MAYA], total: 60, next: 'after-maya', listedUnder: 'live' });
+		expect(said(host, 'status')).toBe('60 supporter campaigns match these filters');
+
+		rerender({ pages: [DANA], total: 1, next: null, listedUnder: 'ended' });
+		expect(said(host, 'status')).toBe('1 supporter campaign matches these filters');
+	});
+
+	it('keeps the filter and its chip where it matched nothing', () => {
 		const { host } = mount({
 			pages: [],
 			total: 0,
@@ -579,10 +592,10 @@ describe('the Status filter', () => {
 		});
 
 		expect(host.querySelector('.ds-state-card')).toBeNull();
-		expect(host.querySelectorAll('thead th')).toHaveLength(6);
+		expect(host.querySelector('button[data-filter-trigger]')).not.toBeNull();
 		expect(chips(host)).toEqual(['Status: Pending']);
 		expect(host.querySelector('.adm-table__note')?.textContent).toBe(
-			'No supporter pages match these filters.'
+			'No supporter campaigns match these filters.'
 		);
 	});
 
@@ -614,47 +627,33 @@ describe('Load more', () => {
 		title: 'Run for rent relief'
 	});
 	const NEW = page({ id: 'page-new', supporterName: 'Lee Park', title: 'Fresh start' });
-	const count = (host: HTMLElement) => host.querySelector('.adm-tablecaption')?.textContent ?? null;
-	const more = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('table tfoot button');
-	const names = (host: HTMLElement) =>
-		[...host.querySelectorAll('tbody tr')].map(
-			(tr) => tr.firstElementChild?.firstChild?.textContent
-		);
-	const loadMore = async (host: HTMLElement) => {
-		const found = more(host);
-		if (found === null) throw new Error('no Load more');
-		await act(async () => found.click());
-	};
 	const paged = (over: Partial<SupporterPagesProps> = {}) =>
 		mount({ pages: [MAYA, JO], total: 5, next: 'after-jo', ...over });
 
-	it('draws the count alone and no press where one batch is every page', () => {
-		const { host } = mount();
-		expect(more(host)).toBeNull();
-		expect(count(host)).toBe('4 supporter pages, newest first.');
+	it('stands only while there are more to load', () => {
+		expect(more(mount().host)).toBeNull();
+		expect(more(paged().host)?.textContent).toBe('Load more');
 	});
 
-	it('counts every page and says how many are drawn while more are still to load', () => {
-		const { host } = paged();
-		expect(more(host)?.textContent).toBe('Load more');
-		expect(count(host)).toBe('5 supporter pages, newest first. Showing 2.');
-	});
-
-	it('says the count under a filter is of the pages that match it', () => {
-		const { host } = paged({ filtering: filteredBy('status=live'), filtered: true });
-
-		expect(count(host)).toBe('5 supporter pages match these filters, newest first. Showing 2.');
-	});
-
-	it('loads the next batch after the cursor and appends it, counting against the total it answered', async () => {
+	it('loads the next batch after the cursor and appends it', async () => {
 		const onLoadMore = vi.fn(async () => ({ rows: [DANA, SAM], total: 6, next: 'after-sam' }));
 		const { host } = paged({ onLoadMore });
 		await loadMore(host);
 		expect(onLoadMore).toHaveBeenCalledExactlyOnceWith('after-jo');
 		expect(names(host)).toEqual(['Maya Reyes', 'Jo Okafor', 'Dana Whitfield', 'Sam Lee']);
-		expect(count(host)).toBe('6 supporter pages, newest first. Showing 4.');
 		await loadMore(host);
 		expect(onLoadMore).toHaveBeenLastCalledWith('after-sam');
+	});
+
+	it('says how many are shown once a load lands, and nothing before it', async () => {
+		const onLoadMore = async () => ({ rows: [DANA, SAM], total: 5, next: 'after-sam' });
+		const { host } = paged({ onLoadMore });
+		expect(said(host, 'status')).toBe('');
+
+		await loadMore(host);
+
+		expect(said(host, 'status')).toBe('4 supporter campaigns shown');
+		expect(said(host, 'alert')).toBe('');
 	});
 
 	it('takes the press away at the last batch and puts focus on the first control of the first row it brought', async () => {
@@ -662,7 +661,6 @@ describe('Load more', () => {
 		const { host } = paged({ onLoadMore });
 		await loadMore(host);
 		expect(more(host)).toBeNull();
-		expect(count(host)).toBe('5 supporter pages, newest first.');
 		expect(document.activeElement).toBe(
 			row(host, 'Dana Whitfield')?.querySelector('a[href], button')
 		);
@@ -677,7 +675,10 @@ describe('Load more', () => {
 		await loadMore(host);
 		expect(names(host)).toEqual(['Maya Reyes', 'Jo Okafor']);
 		expect(more(host)?.textContent).toBe('Couldn’t load more. Try again.');
+		expect(said(host, 'alert')).toBe('Couldn’t load more. Try again.');
+		expect(said(host, 'status')).toBe('');
 		await loadMore(host);
+		expect(said(host, 'alert')).toBe('');
 		expect(onLoadMore).toHaveBeenLastCalledWith('after-jo');
 		expect(names(host)).toHaveLength(5);
 	});
@@ -714,20 +715,19 @@ describe('Load more', () => {
 			'Sam Lee'
 		]);
 		expect(press(host, 'Maya Reyes')?.textContent).toBe('Show again');
-		expect(count(host)).toBe('6 supporter pages, newest first. Showing 5.');
 		await loadMore(host);
 		expect(onLoadMore).toHaveBeenLastCalledWith('after-sam');
 	});
 
 	it('keeps a first-batch row hidden once a later re-read pushes it past the first batch', async () => {
-		const shownJo = { ...JO, hidden: false, openHref: JO.address };
+		const shownJo = { ...JO, hidden: false, viewHref: '/f/birthday-pantry-drive-3m9c' };
 		const { host, rerender } = paged({
 			pages: [MAYA, shownJo],
 			onLoadMore: async () => ({ rows: [DANA, SAM], total: 5, next: 'after-sam' })
 		});
 		await loadMore(host);
 		act(() => press(host, 'Jo Okafor')?.click());
-		act(() => dialogButton('Hide page')?.click());
+		act(() => dialogButton('Hide campaign')?.click());
 		rerender({ presses: { 'page-jo': { pending: true, outcome: null } } });
 		vi.useFakeTimers();
 		rerender({
@@ -751,24 +751,12 @@ describe('Load more', () => {
 		);
 	});
 
-	it('never counts fewer pages than it shows once a re-read answers a higher total', async () => {
-		const { host, rerender } = paged({
-			total: 4,
-			onLoadMore: async () => ({ rows: [DANA, SAM], total: 4, next: null })
-		});
-		await loadMore(host);
-		expect(count(host)).toBe('4 supporter pages, newest first.');
-		rerender({ pages: [NEW, MAYA], total: 5, next: 'after-maya' });
-		expect(names(host)).toHaveLength(5);
-		expect(count(host)).toBe('5 supporter pages, newest first.');
-	});
-
 	it('takes Show again on a row it brought, and draws the row shown once that lands', async () => {
 		const onShow = vi.fn();
 		const hiddenDana = {
 			...DANA,
 			hidden: true,
-			openHref: '/admin/supporter-pages/page-dana/preview'
+			viewHref: '/admin/supporter-pages/page-dana/preview'
 		};
 		const { host, rerender } = paged({
 			onShow,
@@ -800,7 +788,7 @@ describe('Load more', () => {
 			press(host, 'Dana Whitfield')?.focus();
 			press(host, 'Dana Whitfield')?.click();
 		});
-		act(() => dialogButton('Hide page')?.click());
+		act(() => dialogButton('Hide campaign')?.click());
 		expect(onHide.mock.calls[0]?.[0]).toBe('page-dana');
 		rerender({ presses: { 'page-dana': { pending: true, outcome: null } } });
 		rerender({

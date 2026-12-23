@@ -3397,27 +3397,115 @@
 		margin-block-start: var(--admin-space-6);
 	}
 
-	/* a campaign on its list: the facts under the head — its goal and end date, in figures that line
-	   up from card to card — and a row holding the address press at the start and the card's one
-	   action at the end, on one line where they fit. */
-	.adm-record__facts {
-		font-size: var(--admin-body-size);
-		color: var(--admin-ink-2);
-		font-feature-settings: var(--admin-figures-tabular);
+	/* a campaign on the Campaigns screen's two lists
+	   (packages/app/src/lib/admin/campaign-row.tsx), on the registry's card: its picture, what it is
+	   and has raised, and its presses, which under the middle breakpoint drop under the row, at its
+	   end. a card of this shape is no operator part yet. */
+	.adm-campaign {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: center;
+		gap: var(--admin-space-6);
 	}
 
-	.adm-record__row {
+	.adm-campaign__photo {
+		align-self: start;
+	}
+
+	.adm-campaign__words {
+		display: grid;
+		gap: var(--admin-space-4);
+		min-inline-size: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.adm-campaign__head {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		justify-content: space-between;
 		gap: var(--admin-space-4);
+	}
+
+	.adm-campaign__name {
+		font-size: var(--admin-subhead-size);
+		font-weight: var(--admin-subhead-weight);
+		line-height: var(--admin-subhead-lh);
+	}
+
+	/* raw-length-ok: how far the bar runs, which is no measure text is read at. */
+	.adm-campaign__raised {
+		display: grid;
+		gap: var(--admin-space-2);
+		max-inline-size: 24rem;
+	}
+
+	/* what is raised at the bar's start and the goal at its end. */
+	.adm-campaign__ends {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		column-gap: var(--admin-space-6);
+	}
+
+	.adm-campaign__money {
+		font-size: var(--admin-caption-size);
+		color: var(--admin-ink-2);
+	}
+
+	.adm-campaign__amount {
+		font-size: var(--admin-body-size);
+		font-weight: var(--admin-value-weight);
+		font-feature-settings: var(--admin-figures-tabular);
+	}
+
+	.adm-campaign__actions {
+		grid-column: 1 / -1;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: end;
+		gap: var(--admin-space-5);
+	}
+
+	/* a plain link among presses: its tap area is a press's, and its drawn box stays the word's. */
+	.adm-campaign__view {
+		position: relative;
+	}
+
+	.adm-campaign__view::after {
+		content: '';
+		position: absolute;
+		inset: min(0px, calc((100% - var(--ds-hit-target)) / 2));
+	}
+
+	.adm-campaign__refusal {
+		grid-column: 1 / -1;
+		text-align: end;
+	}
+
+	/* there before it speaks, so it takes no row until it does. */
+	.adm-campaign__refusal:empty {
+		position: absolute;
+	}
+
+	@media (min-width: 44rem) {
+		.adm-campaign {
+			grid-template-columns: auto minmax(0, 1fr) auto;
+		}
+
+		.adm-campaign__actions {
+			grid-column: auto;
+		}
 	}
 
 	/* a program on its list: its 40px photo, its name and, once archived, its status, centred on one
 	   line. the basis is what sends the row's presses to a line of their own on a phone. one step
 	   parts everything on the row, and the presses are one width. */
-	.adm-record__row:has(> .adm-record__lead) {
+	.adm-record__row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
 		gap: var(--admin-space-6);
 	}
 
@@ -3436,12 +3524,6 @@
 
 	.adm-record__lead > .adm-record__title {
 		min-inline-size: 0;
-	}
-
-	.adm-record__row > .adm-record__foot {
-		flex: 1 1 auto;
-		inline-size: auto;
-		margin: 0;
 	}
 
 	/* ---------- the create card ---------------------------------------------------------
@@ -3971,6 +4053,18 @@
 		.adm-tablefilters {
 			display: none;
 		}
+	}
+
+	/* the same line over a list of cards, which has no heads to hold the funnels: the triggers stay
+	   at every width. */
+	.adm-cardfilters {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--admin-space-4);
+	}
+
+	.adm-cardfilters > * {
+		display: inline-flex;
 	}
 
 	/* the chips' row, a full line of the lead under the triggers. */

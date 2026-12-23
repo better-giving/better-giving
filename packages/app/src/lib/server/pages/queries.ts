@@ -324,7 +324,7 @@ export function addressTaken(error: unknown): boolean {
  * how a refusal names a fundraiser holding an address: never its title or its supporter, which a
  * staff screen has no reason to repeat.
  */
-const FUNDRAISER_HOLDER = 'a supporter’s fundraiser';
+const FUNDRAISER_HOLDER = 'a supporter campaign';
 
 /**
  * whether a supporter's fundraiser holds `slug` at `/f/<slug>`, which a campaign's address never

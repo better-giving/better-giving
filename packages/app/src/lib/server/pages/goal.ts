@@ -1,8 +1,14 @@
+import { eq, inArray } from 'drizzle-orm';
 import type { PageGoal } from '../../donate/sections/types';
 import type { Page } from '../../page/catalog';
 import { endDayOf } from '../../page/end-date';
 import type { Db } from '../db/client';
-import { type RaisedThroughForm, readRaisedThroughForm } from '../ledger/queries';
+import { form, page as pageTable } from '../db/schema';
+import {
+	type RaisedThroughForm,
+	readRaisedThroughForm,
+	readRaisedThroughForms
+} from '../ledger/queries';
 
 // what a campaign's goal bar says has been given toward it: settled gifts through the campaign's
 // owned settings row, net of what was given back, recurring charges included and pending excluded —
@@ -24,6 +30,21 @@ export async function campaignRaised(db: Db, formId: string): Promise<RaisedThro
 		);
 	}
 	return raised;
+}
+
+/**
+ * `campaignRaised` for every campaign at once, by the campaign's owned settings row: one statement
+ * however many campaigns there are, so a list of them asks once.
+ */
+export async function raisedByCampaignForm(db: Db): Promise<ReadonlyMap<string, number>> {
+	const rows = await readRaisedThroughForms(
+		db,
+		inArray(
+			form.id,
+			db.select({ id: pageTable.formId }).from(pageTable).where(eq(pageTable.type, 'campaign'))
+		)
+	);
+	return new Map(rows.map((row) => [row.formId, row.raisedMinor]));
 }
 
 /**
