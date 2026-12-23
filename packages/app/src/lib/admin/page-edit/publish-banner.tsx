@@ -152,7 +152,7 @@ export function PublishBanner({
 					word={WORDS[state](noun)}
 					actions={home ? undefined : row}
 				>
-					{sentence(state, noun, address)}
+					{sentence(state, address)}
 				</Banner>
 			)}
 			{home ? row : null}
@@ -170,18 +170,14 @@ export function PublishBanner({
 	);
 }
 
-function sentence(
-	state: BannerState,
-	noun: PublishBannerProps['noun'],
-	address: PublishBannerProps['address']
-): ReactNode {
+function sentence(state: BannerState, address: PublishBannerProps['address']): ReactNode {
 	switch (state) {
 		case 'not_public':
 			return `Donors can’t see it. Everything you save stays in your draft until you publish.`;
 		case 'public':
 			return <>Donors can see it at {address}.</>;
 		case 'changed':
-			return `You’ve saved changes donors can’t see yet. They see the ${noun === 'campaign' ? 'campaign' : 'page'} as it was last published.`;
+			return 'You’ve saved changes donors can’t see yet.';
 		case 'ended':
 			return 'Its page shows that it has ended and takes no gifts.';
 	}

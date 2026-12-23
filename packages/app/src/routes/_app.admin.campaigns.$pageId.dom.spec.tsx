@@ -913,6 +913,7 @@ describe('the banner', () => {
 		expect(posted.map((body) => [body[WHICH_FORM], body[RECORD_VERSION]])).toEqual([
 			['page-undo', '1']
 		]);
+		expect(await toasts()).toEqual(['Previous version is live']);
 	});
 
 	it('says why a press was refused, beside the banner', async () => {

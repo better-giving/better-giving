@@ -151,6 +151,7 @@ export function clientAction({ request, serverAction }: Route.ClientActionArgs) 
 /** what a press that landed says, or null for one the page shows itself, as a video's own card does. */
 function landedWords(answer: AdminActionData): string | null {
 	if (answer?.published === true) return 'Home page is live';
+	if (answer?.undone === true) return 'Previous version is live';
 	if (answer?.reset === true) return 'Home page reset';
 	const section = DONATION_PAGE_EDIT_FORM_IDS.some((form) => form === answer?.saved);
 	return section ? 'Home page saved' : null;

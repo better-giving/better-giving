@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { toasts, withToasts } from '$lib/admin/toasts.testing';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import type { BannerState } from '$lib/page/edit-forms';
-import { PUBLISH_FORM_ID, RESET_FORM_ID } from '$lib/page/publish-form';
+import { PUBLISH_FORM_ID, RESET_FORM_ID, UNDO_FORM_ID } from '$lib/page/publish-form';
 import { VIDEO_FORMS } from '$lib/page/videos';
 import DonationPageEditPage, { clientAction, meta } from './_app.admin.donation-page';
 
@@ -104,6 +104,10 @@ async function screen() {
 						if (body.get(WHICH_FORM) === PUBLISH_FORM_ID) {
 							drawn = fixture('public');
 							return Response.json({ published: true });
+						}
+						if (body.get(WHICH_FORM) === UNDO_FORM_ID) {
+							drawn = fixture('changed');
+							return Response.json({ undone: true });
 						}
 						if (body.get(WHICH_FORM) === RESET_FORM_ID) {
 							drawn = fixture('public');
@@ -211,6 +215,18 @@ describe('the Home page edit page', () => {
 		expect(document.querySelector('.adm-banner')).toBeNull();
 		expect(document.activeElement).toBe(document.querySelector('h1'));
 		expect(await toasts()).toEqual(['Home page is live']);
+	});
+
+	it('tells a restored version in a toast', async () => {
+		drawn = fixture('public');
+		drawn.banner = { ...drawn.banner, undoable: true };
+		await screen();
+
+		await act(async () => button('Restore previous version').click());
+		await settle();
+
+		expect(posted.map((body) => body[WHICH_FORM])).toEqual([UNDO_FORM_ID]);
+		expect(await toasts()).toEqual(['Previous version is live']);
 	});
 
 	/** presses Reset to default inside `within`, the card or its question. */

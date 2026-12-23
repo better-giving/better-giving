@@ -14,7 +14,7 @@ import { endCampaign } from './queries';
 import { saveCampaignGeneral } from './section-saves';
 import { readServedCampaign } from './campaign';
 import { RECORD_VERSION, WHICH_FORM } from '../../forms/definition';
-import { PUBLISH_FORM_ID, UNPUBLISH_FORM_ID } from '../../page/publish-form';
+import { PUBLISH_FORM_ID, UNDO_FORM_ID, UNPUBLISH_FORM_ID } from '../../page/publish-form';
 import { client, stmt } from '$lib/server/db/database.testing';
 
 // Publish, Undo and Discard changes against a real database: each is one `batch()` over
@@ -587,7 +587,7 @@ describe('Undo', () => {
 
 		expect(outcome).toEqual({
 			kind: 'refused',
-			text: 'Nothing was restored: the page before gave its gifts to Winter coats, which is no longer offered.'
+			text: 'Nothing was restored: the previous version gave its gifts to Winter coats, which is no longer offered.'
 		});
 		expect(await stored(pageId)).toEqual(drawn);
 		expect(await ownedSettings(pageId)).toEqual(SETTINGS);
@@ -612,7 +612,7 @@ describe('Undo', () => {
 
 		expect(outcome).toEqual({
 			kind: 'refused',
-			text: 'Nothing was restored: the page before ended on Oct 1, 2026, which has passed.'
+			text: 'Nothing was restored: the previous version ended on Oct 1, 2026, which has passed.'
 		});
 		expect(await stored(pageId)).toEqual(drawn);
 	});
@@ -631,6 +631,19 @@ describe('Undo', () => {
 
 		expect(outcome).toEqual({ kind: 'nothing' });
 		expect(await stored(pageId)).toEqual(drawn);
+	});
+
+	it('answers a press on a page published once by saying there is no earlier version', async () => {
+		const pageId = await insertPage(db, 'campaign', CAMPAIGN, CAMPAIGN);
+		const body = new FormData();
+		body.set(WHICH_FORM, UNDO_FORM_ID);
+		body.set(RECORD_VERSION, String((await stored(pageId)).updatedAt.getTime()));
+
+		const answer = await answerPublishPress(db, { type: 'campaign', id: pageId }, body, 'gone');
+
+		expect(JSON.stringify(answer)).toContain(
+			'Nothing was restored: no earlier version of this page was published.'
+		);
 	});
 });
 

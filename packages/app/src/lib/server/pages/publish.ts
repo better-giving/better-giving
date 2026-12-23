@@ -392,7 +392,7 @@ export async function undoPublish(
 	if (endsAt !== undefined && endsAt <= at.now) {
 		return {
 			kind: 'refused',
-			text: `Nothing was restored: the page before ended on ${endWords(restored.page, endsAt)}, which has passed.`
+			text: `Nothing was restored: the previous version ended on ${endWords(restored.page, endsAt)}, which has passed.`
 		};
 	}
 	const owned = await readOwnedRow(db, row);
@@ -403,7 +403,7 @@ export async function undoPublish(
 	if (retired !== null) {
 		return {
 			kind: 'refused',
-			text: `Nothing was restored: the page before gave its gifts to ${retired}, which is no longer offered.`
+			text: `Nothing was restored: the previous version gave its gifts to ${retired}, which is no longer offered.`
 		};
 	}
 

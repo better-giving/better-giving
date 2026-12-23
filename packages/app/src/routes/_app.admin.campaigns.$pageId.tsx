@@ -150,6 +150,7 @@ export function clientAction({ request, serverAction }: Route.ClientActionArgs) 
 /** what a press that landed says, or null for one the page shows itself. */
 function landedWords(answer: AdminActionData): string | null {
 	if (answer?.published === true) return 'Campaign is live';
+	if (answer?.undone === true) return 'Previous version is live';
 	if (answer?.finished === END_FORM_ID) return 'Campaign ended';
 	return typeof answer?.saved === 'string' ? 'Campaign saved' : null;
 }
