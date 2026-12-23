@@ -75,8 +75,7 @@ const SCREEN_FORMS = [
 ] as const;
 
 /** what a press on a page that is not a campaign, or no page at all, is told. */
-const gone = (pageId: string) =>
-	`no campaign has the id "${pageId}"; open it again from the Campaigns list.`;
+const GONE = 'No campaign has this address. Open it again from the Campaigns list.';
 
 export const handle = {
 	crumbs: ({ loaderData, pathname }) => [
@@ -98,7 +97,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 		console.error(`loading campaign ${params.pageId}'s edit page failed:`, e);
 		loadFailed('This campaign');
 	}
-	if (row === null || row.type !== 'campaign' || row.name === null) notFound(gone(params.pageId));
+	if (row === null || row.type !== 'campaign' || row.name === null) notFound(GONE);
 	const now = Date.now();
 	const url = new URL(request.url);
 	const named = {
@@ -131,16 +130,16 @@ export async function action({ context, params, request }: Route.ActionArgs) {
 		case UNDO_FORM_ID:
 		case UNPUBLISH_FORM_ID:
 		case DISCARD_FORM_ID:
-			return answerPublishPress(db, target, body, gone(params.pageId));
+			return answerPublishPress(db, target, body, GONE);
 		case END_FORM_ID:
 		case DELETE_FORM_ID: {
-			const answer = await answerFinishPress(db, params.pageId, body, gone(params.pageId));
+			const answer = await answerFinishPress(db, params.pageId, body, GONE);
 			return 'finished' in answer && answer.finished === DELETE_FORM_ID
 				? redirectWithFlash(request, SAVED_FLASH, href('/admin/campaigns'), 'deleted')
 				: answer;
 		}
 		default:
-			return saveCampaignSection(db, target, pressed, body, gone(params.pageId));
+			return saveCampaignSection(db, target, pressed, body, GONE);
 	}
 }
 

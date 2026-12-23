@@ -52,8 +52,8 @@ import type { Route } from './+types/_app.admin.integrations._index';
 // — `context.get(staff).id === STAFF_USER_ID` — read here by the loader and by the action alike, and
 // by ./_app.tsx to leave the rail's Integrations row out for anyone else. a member's GET and
 // POST alike are answered with the dashboard's not-found (`notFound` in
-// $lib/server/db/load-failure.ts); its body names the rule for an agent that sent the request by
-// hand.
+// $lib/server/db/load-failure.ts); its body, which the error page draws, says who can open
+// this page.
 //
 // **the key is in the press's answer and nowhere else.** the action answers it rather than
 // redirecting, so it rides that one response into `ShownOnce`; no loader returns it.

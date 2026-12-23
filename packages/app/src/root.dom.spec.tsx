@@ -27,6 +27,7 @@ const DONOR_PAGES: readonly Screen[] = [
 	{ id: 'routes/$slug', path: '/:slug', at: '/spring-appeal' },
 	{ id: 'routes/f.$slug', path: '/f/:slug', at: '/f/sams-run' },
 	{ id: 'routes/programs.$id', path: '/programs/:id', at: '/programs/winter-coats' },
+	{ id: 'routes/gift.$token', path: '/gift/:token', at: '/gift/a-receipt-token' },
 	{ id: 'routes/fundraise.pages._index', path: '/fundraise/pages', at: '/fundraise/pages' }
 ];
 
