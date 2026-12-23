@@ -5185,9 +5185,11 @@
 	/* what stands under a page's row of presses is further from it than the page's own blocks are
 	   from each other: half a step more, and a whole one over a list of records on a wide screen. the
 	   first half is the header's own margin, so a banner arriving under the header stands that far
-	   below it too. a row is `.adm-headpress`, or the header a hidden region follows. */
+	   below it too. a row is `.adm-headpress`, the header a hidden region follows, or the one on
+	   Members, where a member who may not invite is left with a link alone. */
 	.adm-stack > header:has(+ .adm-vh),
-	.adm-stack > header:has(.adm-headpress) {
+	.adm-stack > header:has(.adm-headpress),
+	.adm-members__screen > header {
 		margin-block-end: var(--admin-space-4);
 	}
 

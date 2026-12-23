@@ -25,7 +25,8 @@ function rule(start: string): string {
 
 const UNDER_ANYTHING = rule('.adm-stack > :not(h1, .adm-vh, .adm-card');
 const UNDER_A_CARD = rule('.adm-stack > :is(.adm-card');
-const PRESSES = '.adm-stack > header:has(+ .adm-vh), .adm-stack > header:has(.adm-headpress)';
+const PRESSES =
+	'.adm-stack > header:has(+ .adm-vh), .adm-stack > header:has(.adm-headpress), .adm-members__screen > header';
 const LIST_UNDER_PRESSES = '.adm-stack > header:has(.adm-headpress) + .adm-list';
 
 /** what `selector` reaches in a column holding `children`, by id. */
@@ -136,6 +137,22 @@ describe('a page’s row of presses', () => {
 			</>
 		);
 		expect(reached(PRESSES, gifts)).toHaveLength(1);
+	});
+
+	it('steps away on Members when the header holds a link alone', () => {
+		const column = (className: string) => (
+			<div className={className}>
+				<PageHeading
+					title="Members"
+					secondary={[{ label: 'Change your password', href: '/admin/members/password' }]}
+				/>
+				<p>ada@example.org</p>
+			</div>
+		);
+		const steps = (className: string) =>
+			render(() => column(className), {}).querySelectorAll(PRESSES).length;
+		expect(steps('adm-stack adm-members__screen')).toBe(1);
+		expect(steps('adm-stack')).toBe(0);
 	});
 
 	it('is no row on a page without presses', () => {

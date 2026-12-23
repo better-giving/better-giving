@@ -52,11 +52,15 @@ type Loaded = {
 	landed: { outcome: string; id: string | null } | null;
 };
 
-async function load({ flash = '', query = '' } = {}): Promise<Loaded> {
+function visit({ flash = '', query = '' } = {}): Promise<Response> {
 	const cookie = [session, flash].filter((value) => value !== '').join('; ');
-	const response = await request(new Request(`${ORIGIN}${LIST}${query}`, { headers: { cookie } }), {
+	return request(new Request(`${ORIGIN}${LIST}${query}`, { headers: { cookie } }), {
 		env: bindings
 	});
+}
+
+async function load(options: Parameters<typeof visit>[0] = {}): Promise<Loaded> {
+	const response = await visit(options);
 	expect(response.status).toBe(200);
 	return (await response.json()) as Loaded;
 }
@@ -188,11 +192,10 @@ describe('/admin/programs delete', () => {
 		expect(response.headers.get('Location')).toBe(LIST);
 		expect(await readProgram(db, WATER)).toBeNull();
 
-		expect((await load({ flash: flashOf(response) })).landed).toEqual({
-			outcome: 'deleted',
-			id: null
-		});
-		expect((await load()).landed).toBeNull();
+		// the marker is what the screen's toast is told from, and it is read once.
+		const landed = await visit({ flash: flashOf(response) });
+		expect(await landed.json()).toMatchObject({ landed: { outcome: 'deleted', id: null } });
+		expect(landed.headers.getSetCookie().join()).toMatch(/admin_saved=;.*Max-Age=0/);
 	});
 
 	it('archives one put to use after the list was drawn, and names its row', async () => {
