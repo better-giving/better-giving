@@ -4298,7 +4298,7 @@ describe('the details step’s refusals', () => {
 				.all(`${scope} [aria-describedby]`)
 				.map((node) => (node.getAttribute('aria-describedby') ?? '').split(' '));
 
-		// refused on the contribution's empty box, so every description on the step is in use.
+		// refused on the contribution's empty box, which two sentences describe while the refusal stands.
 		expect(card.find('#contribution-entry').getAttribute('aria-describedby')).toBe(
 			'contribution-problem contribution-note'
 		);
@@ -11585,9 +11585,9 @@ describe('the contribution row', () => {
 		expect(card.text('.row.total .figure')).toBe('$26.06');
 	});
 
-	// happy-dom runs no implicit form submission, so the step and the quote stay put whether or not
-	// the keydown is cancelled: `defaultPrevented` is what proves the browser's Enter on a chip is
-	// never left to submit the form and move the donor on.
+	// happy-dom runs no implicit form submission, so the step stays put whether or not the keydown is
+	// cancelled: `defaultPrevented` is what proves the browser's Enter on a chip is never left to
+	// submit the form and move the donor on.
 	it('cancels the Enter keydown that takes the pick back, so the browser submits nothing', async () => {
 		const card = await atAmountStep({ config: SPONSORED });
 		press(tile(card, 0));
@@ -12026,7 +12026,7 @@ describe('the contribution row', () => {
 		expect(card.text('[part~="submit"]')).toBe('Donate $28.64');
 	});
 
-	it('leaves the step for a rail the sponsor does not take, and comes back with it', async () => {
+	it('leaves the step on a rail the sponsor does not take, and comes back on one it does', async () => {
 		const card = await atAmountStep({
 			config: { ...SPONSORED, paymentMethods: ['card', 'ira_qcd'] }
 		});
@@ -12201,7 +12201,6 @@ describe('the contribution row', () => {
 
 	// forced colours drop the picked chip's inset shadow and its brand edge and ink, which is every
 	// way it is drawn picked, and the base rule's transparent outline lies on the chip's own border.
-	// read from source, as the sheet states it.
 	it('draws the picked chip apart in forced colours with system colours alone', () => {
 		const forced = [
 			...contributionSheet.matchAll(/@media \(forced-colors: active\)\s*\{([\s\S]*?\}\s*)\}/g)

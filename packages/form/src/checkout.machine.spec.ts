@@ -5235,7 +5235,8 @@ describe('the contribution row', () => {
 		}
 	);
 
-	// the two with a review step that lists a card's lines; every method is held in ./value.spec.ts.
+	// the two that take an amount of money as a card does, where a coin and a stock take a quantity.
+	// every method is held in ./value.spec.ts.
 	it.each(['daf', 'ira_qcd'] as const)(
 		'neither counts nor takes a contribution on %s',
 		(method) => {
@@ -5338,7 +5339,7 @@ describe('the contribution row', () => {
 		});
 	});
 
-	it('undoes a pick the method picked after it takes none beside', () => {
+	it('undoes a pick once the step is left on a method that takes none', () => {
 		const { actor, toReview } = contributing(
 			{ ...SPONSORED, paymentMethods: ['card', 'daf'] },
 			{ covers: false }

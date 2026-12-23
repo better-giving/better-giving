@@ -1208,7 +1208,7 @@ describe('the contribution projection', () => {
 		send({ type: 'SET_AMOUNT', amountMinor: 2500 } as never);
 		send({ type: 'SET_FREQUENCY', frequency: 'one_time' } as never);
 	};
-	/** the same donor a tenth of the gift added, on the review step. */
+	/** the same donor on the review step, with a tenth of the gift picked. */
 	const contributed = (send: (event: never) => void) => {
 		entered(send);
 		send({ type: 'PICK_CONTRIBUTION', option: 0.1 } as never);
