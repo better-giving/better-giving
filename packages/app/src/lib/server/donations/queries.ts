@@ -10,13 +10,13 @@ import {
 	lt,
 	ne,
 	notExists,
-	notInArray,
 	or,
 	type SQL,
 	sql
 } from 'drizzle-orm';
 import { alias, type SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { readContactNames, readContactSummaries } from '../contacts/queries';
+import { refundStands } from '../contacts/settled-gifts';
 import type { Db } from '../db/client';
 import { cutBatch, type KeysetCursor, keysetCursorText, past } from '../db/keyset-cursor';
 import { type TimeWindow, withinWindow } from '../ledger/queries';
@@ -46,27 +46,30 @@ import { projectTribute } from '../../donations/tributes';
 // read that has a rule in it. `gift_match` is named the same way, as a left join for the list's
 // match word and its filter; ../matching/match.ts owns every write of it and the filter's rule.
 //
-// the exceptions are `listContacts`, `readDonorSummary` and `findPaymentDonor` in
-// ../contacts/queries.ts. the first two name `donation` and `payment` to answer two questions about
-// donors rather than about gifts: what each donor has given, and which month each donor's money
-// first moved. both are one statement whose driving table is `contact` — the file is sorted by
-// that total across the whole of it, and whether a donor is counted at all turns on
-// `contact.archived_at`; that file's own header argues both at length, and why the third is there.
+// the exceptions are `listContacts`, `readDonorSummary`, `readDonorGiving`, `countDonorsWithin` and
+// `findPaymentDonor` in ../contacts/queries.ts. all but the last read `donation` and `payment` to
+// answer questions about donors rather than about gifts: what each donor has given, and when each
+// donor's money first moved. each is one statement that joins `contact` — the file is sorted by that
+// total across the whole of it, and whether a donor is counted at all turns on
+// `contact.archived_at`; that file's own header argues why, and why the last is there.
 // `readRaisedThroughForm` in ../ledger/queries.ts names both as well, as the path from a form to its
-// entries in the books, and counts money only as the ledger holds it.
+// entries in the books, and counts money only as the ledger holds it. ../contacts/donor-page.ts names
+// both for one donor's page and ../contacts/subscribers.ts for what plans billed this month, and
+// their sums keep to the rule below too.
 //
 // **those reads, and `completedGift` and `giftStatus` below, say in SQL what `projectStatus` below
 // says in TypeScript, and every one of them has to keep agreeing with it** — a succeeded inbound
 // attempt collects, a succeeded refund takes back, every other attempt counts for nothing. the
-// summary spends only the first of those, because a count of donors is not money and a refund
-// takes nothing off one. `disputed` is the one state the sums need not mirror: it names no money,
-// and what a dispute withdrew is already a succeeded refund row that they take off. `completedGift`
-// and `giftStatus` mirror it all the same, since a gift with an open dispute is not `completed`.
-// `refundStands` below is the one read that parts from them on purpose, during an open dispute: it
-// counts that withdrawal as nothing sent back yet, since a win returns it. a change to the rule
-// here is a change to the `case when` there, to `completedGift` and to `giftStatus`, and a screen
-// calling a gift `pending`
-// while the donor file counts it is the failure that costs.
+// summary counts a donor by the gifts still standing, so a refund of all they gave takes them off it.
+// `countDonorsWithin` counts whoever had a gift collected, and a refund takes nobody off it.
+// `disputed` is the one state the sums need not mirror: it names no money, and what a dispute
+// withdrew is already a succeeded refund row that they take off. `completedGift` and `giftStatus`
+// mirror it all the same, since a gift with an open dispute is not `completed`. `refundStands` in
+// ../contacts/settled-gifts.ts is the one read that parts from them on purpose, during an open
+// dispute: it counts that withdrawal as nothing sent back yet, since a win returns it. it is there,
+// and handed on from here, because this file imports ../contacts/. a change to the rule here is a
+// change to the `case when` there, to `completedGift` and to `giftStatus`, and a screen calling a
+// gift `pending` while the donor file counts it is the failure that costs.
 //
 // no writes. a gift is written by ./record.ts, which composes four tables in one `batch()` and is
 // named for that; this file is the other half the name left room for. `contact` is not read here
@@ -171,32 +174,11 @@ export function projectStatus(attempts: readonly SettlementAttempt[]): DonationS
 	return 'pending';
 }
 
-/**
- * `row` is a refund whose money is gone for good: a refund-direction row still `succeeded`, and no
- * dispute on it that is open or was won — one lost, or closed by the organisation's refund, stands.
- * every read of what a gift has lost for good takes it from here — the Zapier feed, the read API's
- * `amount_refunded_minor`, the refund notice.
- *
- * it parts from `projectStatus` above during an open dispute: there the withdrawal is a succeeded
- * refund and the gift reads `disputed`; here it stands for nothing until the dispute is lost or
- * refunded.
- */
-export function refundStands(db: Db, row: typeof payment) {
-	const unsettled = db
-		.select({ one: sql`1` })
-		.from(dispute)
-		.where(
-			and(
-				eq(dispute.paymentId, row.id),
-				or(isNull(dispute.outcome), notInArray(dispute.outcome, ['lost', 'refunded']))
-			)
-		);
-	return and(eq(row.direction, 'refund'), eq(row.status, 'succeeded'), notExists(unsettled));
-}
+export { refundStands };
 
 /**
  * the gift `donationId` names was collected and nothing of it is left: the refunds of it that stand
- * (`refundStands` above) add up to what its inbound attempts collected, the total `projectStatus`
+ * (`refundStands`) add up to what its inbound attempts collected, the total `projectStatus`
  * measures refunds against. a dispute still open takes nothing off, as there.
  */
 export function nothingLeftOfGift(db: Db, donationId: SQLiteColumn): SQL {
@@ -827,7 +809,7 @@ export type GiftMonth = {
  * counted once, whatever a gift's attempts came to. the grouping is two deep for that reason: the
  * inner select asks each gift when its money first moved, and the outer one counts gifts by the
  * month that instant falls in. a refund takes nothing off it — the gift was collected, and this is
- * a count rather than money, the same reading the donor count takes.
+ * a count rather than money, the same reading `countDonorsWithin` in ../contacts/queries.ts takes.
  *
  * every month rather than twelve, for the reason `readRaisedByMonth` in ../ledger/queries.ts hands
  * back every month: `overMonths` in ../months.ts is what cuts the run out of it.

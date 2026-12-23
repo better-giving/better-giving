@@ -6,6 +6,8 @@ import { href, Link } from 'react-router';
 import { formatMinor } from '$lib/donations/money';
 import { ScreenHeading } from './crumbs';
 import { LinkBox } from './link-box';
+import { MonthBars, shareOf } from './month-bars';
+import { Tip } from './tip';
 import { useTips } from './use-tips';
 import { useViewerZone } from './viewer-time.react';
 
@@ -79,23 +81,6 @@ const MISSING = '—';
  * too small to state a percentage against, which reads as `was` and flags nothing.
  */
 const isFlagged = (month: DashboardData['monthToDate']) => month.problem && !month.tinyBase;
-
-/** a tip beside its control, named by that control. */
-function Tip({
-	id,
-	hidden,
-	children
-}: {
-	id: string;
-	hidden?: true | undefined;
-	children: ReactNode;
-}) {
-	return (
-		<span id={id} className="ds-tip" popover="manual" role="tooltip" aria-hidden={hidden}>
-			{children}
-		</span>
-	);
-}
 
 /**
  * a figure or a word with a tip of more words, which a screen reader hears as its description and
@@ -206,71 +191,6 @@ function Delta({ tone, direction, value, baseline, tip }: DeltaProps) {
 	);
 }
 
-/** the share of `part` in `whole`, as a percentage to two places. */
-const shareOf = (part: number, whole: number) =>
-	whole <= 0 ? 0 : Math.round((part / whole) * 10_000) / 100;
-
-/** month-bars-css: one bar per month on one scale; the last month is still running and drawn dashed. */
-function MonthBars({
-	label,
-	points,
-	labels,
-	currency,
-	unfinished
-}: {
-	label: string;
-	points: readonly number[];
-	labels: readonly string[];
-	currency: string;
-	/** the text of the running month's bar, which says how far it has run. */
-	unfinished: string;
-}) {
-	const top = Math.max(...points, 0);
-	const first = labels[0];
-	const last = labels[labels.length - 1];
-	const base = useId();
-	return (
-		<div className="ds-month-bars">
-			<ol className="ds-month-bars-plot" aria-label={label}>
-				{points.map((amount, i) => {
-					const name = labels[i] ?? '';
-					const running = i === points.length - 1;
-					const text = running
-						? unfinished
-						: `${name}: ${amount > 0 ? formatMinor(amount, currency) : MISSING}`;
-					const tip = `${base}-${i}`;
-					return (
-						// a month's place in the run is its identity: the third bar is the third month.
-						<li key={i} className="ds-month-bars-period" data-empty={amount > 0 ? undefined : ''}>
-							<button
-								type="button"
-								className="ds-month-bars-hit"
-								aria-label={text}
-								data-ds-tip={tip}
-							>
-								{amount > 0 ? (
-									<span
-										className="ds-month-bars-bar"
-										data-unfinished={running ? '' : undefined}
-										style={{ '--ds-bar': `${shareOf(amount, top)}%` } as CSSProperties}
-									/>
-								) : null}
-							</button>
-							<Tip id={tip} hidden>
-								{text}
-							</Tip>
-						</li>
-					);
-				})}
-			</ol>
-			<div className="ds-month-bars-axis" aria-hidden="true">
-				<span>{first}</span>
-				<span data-now>{last}</span>
-			</div>
-		</div>
-	);
-}
-
 // ---------- the raised card -----------------------------------------------------------------
 
 /** 'Dec 1–5' for this month so far, 'Nov 1–5' for the same days of the last. */
@@ -328,10 +248,18 @@ function RaisedCard({ data }: { data: DashboardData }) {
 			{empty ? null : (
 				<MonthBars
 					label="Raised by month"
-					points={series.points}
-					labels={series.labels}
-					currency={data.currency}
-					unfinished={running}
+					lastIsNow
+					bars={series.points.map((amount, i) => {
+						const month = series.labels[i] ?? '';
+						const unfinished = i === series.points.length - 1;
+						const figure = amount > 0 ? formatMinor(amount, data.currency) : MISSING;
+						return {
+							month,
+							amount,
+							unfinished,
+							text: unfinished ? running : `${month}: ${figure}`
+						};
+					})}
 				/>
 			)}
 		</section>

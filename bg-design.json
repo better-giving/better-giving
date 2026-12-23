@@ -73,6 +73,13 @@
         "styles/delta-css.usage.md": "b723d942da839ec9196c6b5258b74f03cabd5bbd473765b9e38898109e5e8f30"
       }
     },
+    "description-list-css": {
+      "version": "1.0.0",
+      "files": {
+        "styles/description-list-css.css": "69d7b5e7f987266d92858c5a0cbdd7aa6c858e4469367f051c90c41d0e997771",
+        "styles/description-list-css.usage.md": "127c12087c5e3f28d96dca167e275607db1987d85f681a9fc29aba397afb7461"
+      }
+    },
     "dialog-css": {
       "version": "1.3.0",
       "files": {
@@ -237,6 +244,13 @@
       "files": {
         "styles/spam-check-css.css": "cfa03e5c60318e6dd9246b3ebe03231050955834097ba5420fa9c5f7aa4b5209",
         "styles/spam-check-css.usage.md": "9c627e55b491bbdfd9fcc412c354f56dedff4cc429ca64c8acea315bbf6c4809"
+      }
+    },
+    "sparkline-css": {
+      "version": "1.0.0",
+      "files": {
+        "styles/sparkline-css.css": "082130a2780099777e6c31d28b82cd99a49aff87b01ec7d81f4bfec075c3b969",
+        "styles/sparkline-css.usage.md": "8f9f0839f83bc320c55793cf26c65fbb69a6f102947ff5df7d335588dd475cd0"
       }
     },
     "spinner-css": {

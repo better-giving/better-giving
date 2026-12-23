@@ -569,13 +569,13 @@ describe('recordReversal() — the books after a full refund', () => {
 	});
 });
 
-/** the gift's status word and the donor's given, as /admin reads them. */
+/** the gift's status word and the donor's given, as /admin reads them: a donor off the list has given 0. */
 async function asAdminReads(donationId: string) {
 	const { donations } = await listDonations(db);
-	const { contacts } = await listContacts(db, { sort: 'given', dir: 'desc', view: 'all' });
+	const { contacts } = await listContacts(db, { sort: 'given', dir: 'desc' });
 	return {
 		status: donations.find((d) => d.id === donationId)?.status,
-		given: contacts[0]?.given
+		given: contacts[0]?.given ?? 0
 	};
 }
 

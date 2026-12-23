@@ -31,6 +31,7 @@
 @import '@better-giving/operator/registry/styles/split-bar-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/tick-bar-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/month-bars-css.css' layer(registry);
+@import '@better-giving/operator/registry/styles/sparkline-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/delta-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/skeleton-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/list-row-css.css' layer(registry);
@@ -38,6 +39,7 @@
 @import '@better-giving/operator/registry/styles/column-filter-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/filter-chips-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/chip-list-css.css' layer(registry);
+@import '@better-giving/operator/registry/styles/description-list-css.css' layer(registry);
 @import '@better-giving/operator/styles/tokens.css';
 @import '@better-giving/operator/styles/base.css';
 @import '@better-giving/operator/styles/adm.css';

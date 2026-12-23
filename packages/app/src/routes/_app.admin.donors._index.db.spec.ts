@@ -2,7 +2,6 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createAuth } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { createDb, type Db } from '$lib/server/db/client';
-import { consentState } from '$lib/contacts/consent';
 import { CONTACT_LIST_LIMIT } from '$lib/server/contacts/queries';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import { finishSetup } from '../webhook-routes.testing';
@@ -100,44 +99,40 @@ async function signIn(): Promise<string> {
 	return cookies.join('; ');
 }
 
-/** a donor with the consent answer a case is about. `null` is the unasked state. */
-async function donor(id: string, displayName: string, consented: boolean | null) {
+/** a contact, who is no donor until a gift of theirs settles. */
+async function person(id: string, displayName: string, email: string | null = null) {
 	await run(
 		stmt(
-			`insert into contact (id, kind, display_name, consented_to_contact, attributes, created_at, updated_at)
+			`insert into contact (id, kind, display_name, primary_email, attributes, created_at, updated_at)
 		 values (?, 'individual', ?, ?, '{}', 0, 0)`,
 			id,
 			displayName,
-			consented === null ? null : Number(consented)
+			email
 		)
 	);
 }
 
+/** a donor: a contact with one gift settled. */
+async function donor(id: string, displayName: string, email: string | null = null) {
+	await person(id, displayName, email);
+	await settled(await gift(id), 'inbound', 'succeeded', 10_000);
+}
+
 /** what the loader hands the screen. */
 type Loaded = {
+	counts: { all: number; subscribers: number };
 	contacts: {
 		id: string;
 		displayName: string;
-		consentedToContact: boolean | null;
+		email: string | null;
 		gifts: number;
 		given: string;
-		createdAt: string;
 	}[];
-	summary: {
-		total: number;
-		thisMonth: number;
-		points: number[];
-		first: string;
-		last: string;
-	};
-	total: number;
+	summary: { total: number; thisMonth: number; lastMonth: number; running: number[] };
 	next: string | null;
 	under: string;
 	sort: string;
 	dir: string;
-	view: string;
-	views: { all: number; recurring: number };
-	viewLinks: { all: string; recurring: string };
 	sorts: Record<string, string>;
 };
 
@@ -250,167 +245,80 @@ async function settled(
 	);
 }
 
-describe('/admin/donors load — the consent answer', () => {
-	it('keeps a donor nobody asked apart from one who declined', async () => {
-		// the null is the point of the column. rendering it as "No" tells an organisation it has
-		// been refused by everyone its own create form entered, which is a decision it never made
-		// and cannot undo without asking again.
-		await donor('019fb400-0000-7000-8000-000000000001', 'Agreed', true);
-		await donor('019fb400-0000-7000-8000-000000000002', 'Declined', false);
-		await donor('019fb400-0000-7000-8000-000000000003', 'Unasked', null);
-
-		const byName = new Map(
-			(await runLoad()).contacts.map((c) => [c.displayName, c.consentedToContact])
-		);
-		expect(byName.get('Agreed')).toBe(true);
-		expect(byName.get('Declined')).toBe(false);
-		expect(byName.get('Unasked')).toBe(null);
-
-		// and the three reach the page as three different words rather than three values it has
-		// two answers for.
-		const words = [...byName.values()].map(consentState);
-		expect(new Set(words).size).toBe(3);
-	});
-});
-
-describe('/admin/donors load — when each donor was added', () => {
-	it('hands over the instant, for the page to write in the viewer’s zone', async () => {
-		// a day cut here would be UTC's day, not the viewer's ($lib/admin/viewer-time.ts).
-		await donor('019fb700-0000-7000-8000-0000000000d1', 'Ada Okafor', true);
-		await run(stmt('update contact set created_at = ?', Date.UTC(2026, 9, 21, 16, 23)));
-		expect((await runLoad()).contacts[0]?.createdAt).toBe('2026-10-21T16:23:00.000Z');
-	});
-});
-
-describe('/admin/donors load — what each donor has given', () => {
-	it('states the count as a number and the figure as the string a screen shows', async () => {
-		// the division into major units is the last step before a screen and its result is never
-		// read back as a number ($lib/donations/money.ts), so it is taken here rather than in the
-		// component — a figure formatted in the browser is formatted in the reader's own locale,
-		// which is a hydration mismatch as well as a lie about whose thousands separator it is.
+describe('/admin/donors load — a donor row', () => {
+	it('states the count as a number and the figure as the whole amount a screen shows', async () => {
 		const id = '019fb400-0000-7000-8000-000000000010';
-		await donor(id, 'Ada Okafor', null);
+		await person(id, 'Ada Okafor');
 		await settled(await gift(id), 'inbound', 'succeeded', 10_000);
 		await settled(await gift(id), 'inbound', 'succeeded', 5_000);
 
 		const [row] = (await runLoad()).contacts;
-		expect(row).toMatchObject({ displayName: 'Ada Okafor', gifts: 2, given: '$150.00' });
+		expect(row).toMatchObject({ displayName: 'Ada Okafor', gifts: 2, given: '$150' });
 	});
 
-	it('states zeroes for a donor whose only gift has not settled', async () => {
-		const id = '019fb400-0000-7000-8000-000000000011';
-		await donor(id, 'Ada Okafor', null);
-		await settled(await gift(id), 'inbound', 'pending', 10_000);
+	it('gives the email beside a name, and not beside itself', async () => {
+		await donor('019fb400-0000-7000-8000-000000000012', 'Ada Okafor', 'ada@example.org');
+		await donor('019fb400-0000-7000-8000-000000000013', 'ben@example.org', 'ben@example.org');
 
-		const [row] = (await runLoad()).contacts;
-		expect(row).toMatchObject({ gifts: 0, given: '$0.00' });
+		const emails = (await runLoad()).contacts.map((c) => [c.displayName, c.email]);
+		expect(new Map(emails as [string, string | null][])).toEqual(
+			new Map([
+				['Ada Okafor', 'ada@example.org'],
+				['ben@example.org', null]
+			])
+		);
 	});
 });
 
-describe('/admin/donors load — the summary over the list', () => {
-	it('counts a donor whose gift has settled, and hands the run over as twelve months', async () => {
-		const id = '019fb400-0000-7000-8000-000000000030';
-		await donor(id, 'Ada Okafor', null);
-		await settled(await gift(id), 'inbound', 'succeeded', 10_000, Date.now());
+describe('/admin/donors load — the figures over the list', () => {
+	/** an instant in the month `back` months before the one the deployment is in. */
+	const monthsAgo = (back: number) => {
+		const now = new Date();
+		return Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1);
+	};
 
-		const { summary } = await runLoad();
-		expect(summary).toMatchObject({ total: 1, thisMonth: 1 });
-		expect(summary.points).toHaveLength(12);
-		// the newest bucket is the month the deployment is in, which is the month this gift
-		// settled in.
-		expect(summary.points.at(-1)).toBe(1);
-		// the two ends of the run are words rather than instants. a `Date` crosses to the browser
-		// as an ISO string, and a screen that formatted one would format it in the reader's own
-		// locale and zone — a hydration mismatch as well as a lie about whose month it is.
-		expect(summary.first).toMatch(/^[A-Z][a-z]{2} \d{4}$/);
-		expect(summary.last).toMatch(/^[A-Z][a-z]{2} \d{4}$/);
+	it('hands the total over month by month, donors older than the run included', async () => {
+		for (const [index, back] of [30, 11, 1, 1, 0].entries()) {
+			const id = `019fb400-0000-7000-8000-00000000003${index}`;
+			await person(id, `Donor ${index}`);
+			await settled(await gift(id), 'inbound', 'succeeded', 10_000, monthsAgo(back));
+		}
+
+		expect((await runLoad()).summary).toEqual({
+			total: 5,
+			thisMonth: 1,
+			lastMonth: 2,
+			running: [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 5]
+		});
 	});
 
-	it('counts a contact whose only gift is pending, and not as new this month', async () => {
-		// total is every unarchived contact, the same figure All donors states. new this month
-		// is a first settled gift, and a pending one has not settled.
-		const id = '019fb400-0000-7000-8000-000000000031';
-		await donor(id, 'Ada Okafor', null);
-		await settled(await gift(id), 'inbound', 'pending', 10_000, Date.now());
+	it('counts exactly the donors listed, a refund in full or a gift still pending making none', async () => {
+		await donor('019fb400-0000-7000-8000-000000000050', 'Kept');
+		await person('019fb400-0000-7000-8000-000000000051', 'Refunded');
+		const returned = await gift('019fb400-0000-7000-8000-000000000051');
+		await settled(returned, 'inbound', 'succeeded', 10_000);
+		await settled(returned, 'refund', 'succeeded', 10_000);
+		await person('019fb400-0000-7000-8000-000000000052', 'Pending');
+		await settled(await gift('019fb400-0000-7000-8000-000000000052'), 'inbound', 'pending', 10_000);
 
 		const loaded = await runLoad();
-		expect(loaded.contacts).toHaveLength(1);
-		expect(loaded.summary).toMatchObject({ total: 1, thisMonth: 0 });
-		expect(loaded.summary.total).toBe(loaded.views.all);
-		expect(loaded.summary.points).toEqual(Array(12).fill(0));
+		expect(loaded.contacts.map((c) => c.displayName)).toEqual(['Kept']);
+		expect(loaded.summary.total).toBe(1);
+		expect(loaded.counts.all).toBe(1);
 	});
 });
 
-describe('/admin/donors load — the two views of the file', () => {
-	it('lists only donors giving on a schedule in the recurring view', async () => {
+describe('/admin/donors load — the tabs', () => {
+	it('counts the donors listed and everyone who ever subscribed', async () => {
 		const giving = '019fb400-0000-7000-8000-000000000040';
 		const stopped = '019fb400-0000-7000-8000-000000000041';
-		await donor(giving, 'Giving', null);
-		await donor(stopped, 'Stopped', null);
+		await donor(giving, 'Giving');
+		await donor(stopped, 'Stopped');
 		await commitment(giving, 'active');
 		await commitment(stopped, 'cancelled');
+		await donor('019fb400-0000-7000-8000-000000000042', 'One off');
 
-		const view = await runLoad('?view=recurring');
-		expect(view.contacts.map((c) => c.displayName)).toEqual(['Giving']);
-		expect(view).toMatchObject({ view: 'recurring', total: 1 });
-	});
-
-	it('states both counts on both views, and each is the size of the view it names', async () => {
-		// the nav says what each press leads to rather than only where it goes, so both figures
-		// stand whichever view is open — and they are the file's, so they do not move as an
-		// operator sorts or pages inside one.
-		const giving = '019fb400-0000-7000-8000-000000000042';
-		await donor(giving, 'Giving', null);
-		await commitment(giving, 'active');
-		await donor('019fb400-0000-7000-8000-000000000043', 'One off', null);
-		await donor('019fb400-0000-7000-8000-000000000044', 'Never gave', null);
-
-		const all = await runLoad();
-		const recurring = await runLoad('?view=recurring');
-		expect(all.views).toEqual({ all: 3, recurring: 1 });
-		expect(recurring.views).toEqual(all.views);
-
-		// each count is the size of the list its view draws, which is the only thing that makes
-		// the two figures checkable against the rows in front of the operator.
-		expect(all.total).toBe(all.views.all);
-		expect(all.contacts).toHaveLength(all.views.all);
-		expect(recurring.total).toBe(all.views.recurring);
-		expect(recurring.contacts).toHaveLength(all.views.recurring);
-	});
-
-	it('addresses each view bare, so the file itself carries no view at all', async () => {
-		expect((await runLoad()).viewLinks).toEqual({
-			all: LIST,
-			recurring: `${LIST}?view=recurring`
-		});
-	});
-
-	it('carries the view across every sort press inside it', async () => {
-		// a sort is a move inside the view rather than out of it. one href that dropped
-		// it would put an operator back in the whole file mid-read, with no press that said so.
-		const loaded = await runLoad('?sort=name&dir=asc&view=recurring');
-		expect(loaded.sorts).toEqual({
-			name: `${LIST}?sort=name&dir=desc&view=recurring`,
-			gifts: `${LIST}?sort=gifts&dir=desc&view=recurring`,
-			given: `${LIST}?sort=given&dir=desc&view=recurring`
-		});
-	});
-
-	it('carries no view at all on the presses inside the whole file', async () => {
-		// `?view=all` would be a second address for one screen — two history entries for the same
-		// rows, and two links a reader has to recognise as the same place.
-		const loaded = await runLoad('?sort=name&dir=asc');
-		expect(Object.values(loaded.sorts).some((href) => href.includes('view='))).toBe(false);
-	});
-
-	it.each([
-		['a view that is not one', '?view=lapsed'],
-		['the whole file named out loud', '?view=all'],
-		['nothing at all', '?view=']
-	])('reads the whole file for %s', async (_label, search) => {
-		// the same fallback the order is under: an operator's own screen has a donor file behind
-		// every address, and there is nothing here for a 4xx to protect.
-		expect(await runLoad(search)).toMatchObject({ view: 'all' });
+		expect((await runLoad()).counts).toEqual({ all: 3, subscribers: 2 });
 	});
 });
 
@@ -435,38 +343,30 @@ describe('/admin/donors load — the order and the next batch', () => {
 	});
 
 	it('addresses every sortable head from the order it is in', async () => {
-		// pressing the sorted column turns it over; pressing another sorts it the way that column
-		// is worth reading.
 		const loaded = await runLoad('?sort=given&dir=desc');
 		expect(loaded.sorts).toEqual({
-			name: `${LIST}?sort=name&dir=asc`,
+			name: `${LIST}?sort=name&dir=desc`,
 			gifts: `${LIST}?sort=gifts&dir=desc`,
 			given: `${LIST}?sort=given&dir=asc`
 		});
 	});
 
 	it('has nothing to load past the last donor', async () => {
-		await donor('019fb400-0000-7000-8000-000000000020', 'Ada Okafor', null);
-		expect(await runLoad()).toMatchObject({ total: 1, next: null });
+		await donor('019fb400-0000-7000-8000-000000000020', 'Ada Okafor');
+		expect((await runLoad()).next).toBeNull();
 	});
 
-	it('loads the rest of the view in the order its first batch was in, each row the same shape', async () => {
-		// two donors the recurring view leaves out sit between the ones it holds, so a batch read
-		// outside the view, or in another order, lists them.
-		await seedDonors(CONTACT_LIST_LIMIT + 4);
-		for (let i = 0; i < CONTACT_LIST_LIMIT + 4; i += 1) {
-			if (i === 1 || i === 3) continue;
-			await commitment(`019fb400-0000-7000-8000-${String(i).padStart(12, '0')}`, 'active');
-		}
+	it('loads the rest of the file in the order its first batch was in, each row the same shape', async () => {
+		await seedDonors(CONTACT_LIST_LIMIT + 2);
 
-		const loaded = await runLoad('?sort=name&dir=desc&view=recurring');
+		const loaded = await runLoad('?sort=name&dir=desc');
 		expect(loaded.contacts).toHaveLength(CONTACT_LIST_LIMIT);
 
 		const answer = await loadMore(loaded);
 		expect(answer.status).toBe(200);
 		const batch = (await answer.json()) as { rows: Loaded['contacts'] };
-		expect(batch).toMatchObject({ kind: 'rows', total: CONTACT_LIST_LIMIT + 2, next: null });
-		expect(batch.rows.map((c) => c.displayName)).toEqual(['Donor 002', 'Donor 000']);
+		expect(batch).toMatchObject({ kind: 'rows', next: null });
+		expect(batch.rows.map((c) => c.displayName)).toEqual(['Donor 001', 'Donor 000']);
 		expect(Object.keys(batch.rows[0] ?? {})).toEqual(Object.keys(loaded.contacts[0] ?? {}));
 	});
 
@@ -484,8 +384,7 @@ async function seedDonors(n: number): Promise<void> {
 	for (let i = 0; i < n; i += 1) {
 		await donor(
 			`019fb400-0000-7000-8000-${String(i).padStart(12, '0')}`,
-			`Donor ${String(i).padStart(3, '0')}`,
-			null
+			`Donor ${String(i).padStart(3, '0')}`
 		);
 	}
 }

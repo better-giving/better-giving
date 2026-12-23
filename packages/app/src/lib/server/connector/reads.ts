@@ -22,9 +22,10 @@ import type { Refused } from './campaigns';
 
 // the reads of `/connector/v1` over money: the dashboard's figures, gifts list, donor file and
 // recurring gifts, in the contract's terms. nothing here sums or renders a gift of its own. the
-// figures are the dashboard's reads over a window (`readRaisedByMonth`'s raised in
-// ../ledger/queries.ts, `readGiftsByMonth`'s count in ../donations/queries.ts, `readDonorSummary`'s
-// donors in ../contacts/queries.ts), and each gift, donor and recurring gift is the read API's own
+// figures are reads over a window: the dashboard's own for raised (`readRaisedByMonth` in
+// ../ledger/queries.ts) and gifts (`readGiftsByMonth` in ../donations/queries.ts), and
+// `countDonorsWithin` in ../contacts/queries.ts for donors, which keeps a donor refunded in full
+// where the dashboard drops them. each gift, donor and recurring gift is the read API's own
 // rendering (../integrations/gift.ts, donor.ts, recurring-gift.ts), so the connector and an
 // organisation's systems are never told two different things about one gift. a gift here adds what
 // that rendering leaves out: its campaign, and what the donor got back.
