@@ -5329,7 +5329,6 @@
 		display: grid;
 		grid-template-columns: auto auto;
 		gap: var(--admin-space-2) var(--admin-space-6);
-		white-space: nowrap;
 		color: var(--admin-ink-2);
 	}
 
