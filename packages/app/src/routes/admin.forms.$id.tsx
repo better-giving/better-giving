@@ -76,7 +76,6 @@ import {
 	type EditableFormStatus,
 	FORM_STATUS_LABELS
 } from '$lib/forms/statuses';
-import { redactPublicId } from '$lib/redact';
 import { publishedOrigin, readAuthEnv, readPin, STAFF_USER_ID } from '$lib/server/auth';
 import { staffGate } from '$lib/server/auth/gate';
 import { readConfigEnv } from '$lib/server/config/env';
@@ -103,7 +102,7 @@ import {
 	updateFormSettings
 } from '$lib/server/forms/queries';
 import { formsReadiness } from '$lib/server/forms/readiness';
-import { NO_SUCH_PROGRAM, ownedWhere, pageOwnedRefusal } from '$lib/server/forms/refusals';
+import { NO_SUCH_PROGRAM, ownedElsewhere, pageOwnedRefusal } from '$lib/server/forms/refusals';
 import { readRaisedThroughForm } from '$lib/server/ledger/queries';
 import { readOrgProfile } from '$lib/server/org/queries';
 import { levelFormWallets } from '$lib/server/payments/form-wallets';
@@ -320,19 +319,11 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	}
 
 	if (record === null) {
-		// the id is in the address bar, so a wrong one is a typo or a stale bookmark rather than a
-		// broken deployment. echoed whole, through the public-id arm of `$lib/redact.ts` — the app's
-		// one echo policy, and a form id is the carve-out in it: it is public by construction, so
-		// cutting it withholds nothing from anyone while costing the operator the half that tells a
-		// mistyped id from the one they meant. the cap that survives is the one against a path
-		// segment being text of any length.
-		notFound(
-			`No donation form has the id \`${redactPublicId(params.id)}\`. Check the address, or open /admin/forms for the forms this deployment has.`
-		);
+		notFound('No donation form is at this address. Forms lists the ones you have.');
 	}
 
 	if (owner !== null) {
-		notFound(`The donation settings \`${redactPublicId(params.id)}\` ${ownedWhere(owner)}.`);
+		notFound(ownedElsewhere(owner));
 	}
 
 	const archived = record.status === 'archived';
@@ -707,10 +698,7 @@ function FormPage({ loaderData, actionData }: Route.ComponentProps) {
 							</p>
 						)}
 					</div>
-					<p className="adm-formedit__raised adm-num">
-						<span className="adm-vh">Raised / Goal: </span>
-						{`${loaderData.raised} / —`}
-					</p>
+					<p className="adm-formedit__raised adm-num">{`${loaderData.raised} raised`}</p>
 				</div>
 			</Section>
 
@@ -737,7 +725,11 @@ function FormPage({ loaderData, actionData }: Route.ComponentProps) {
 						</section>
 
 						{loaderData.preview === null ? null : (
-							<Preview preview={loaderData.preview} disabled={status !== 'live'} />
+							<Preview
+								preview={loaderData.preview}
+								disabled={status !== 'live'}
+								blocked={loaderData.giftsBlocked}
+							/>
 						)}
 					</div>
 				)}
@@ -764,10 +756,13 @@ const PREVIEW_ID = 'form-preview';
  */
 function Preview({
 	preview,
-	disabled
+	disabled,
+	blocked
 }: {
 	readonly preview: NonNullable<Route.ComponentProps['loaderData']['preview']>;
 	readonly disabled: boolean;
+	/** whether the band over the page already lists why there is no form to draw. */
+	readonly blocked: boolean;
 }) {
 	return (
 		<section className="adm-formedit__preview" aria-labelledby={PREVIEW_ID}>
@@ -776,9 +771,13 @@ function Preview({
 				Live form preview
 			</h2>
 			{preview.kind === 'refused' ? (
-				<Banner tone="attention">
-					<MarkedText text={preview.message} />
-				</Banner>
+				blocked ? (
+					<p className="adm-hint">The preview shows once the items above are done.</p>
+				) : (
+					<Banner tone="attention">
+						<MarkedText text={preview.message} />
+					</Banner>
+				)
 			) : (
 				<div className={`adm-formedit__frame${disabled ? ' adm-formedit__frame--off' : ''}`}>
 					<div className="adm-formedit__picture" inert>
@@ -805,14 +804,11 @@ function formRefusal(
 	return resultFor(form, actionData)?.error?.['']?.at(-1);
 }
 
-/**
- * the statuses the box offers. Active comes off while `liveOffered` withholds it, and a form
- * stored active that takes no gift says so in place of the word, its value unchanged.
- */
-function statusOptions(live: boolean, notTakingGifts: boolean) {
+/** the statuses the box offers. Active comes off while `liveOffered` withholds it. */
+function statusOptions(live: boolean) {
 	return EDITABLE_FORM_STATUSES.filter((status) => live || status !== 'live').map((status) => ({
 		value: status,
-		label: status === 'live' && notTakingGifts ? 'Not taking gifts' : FORM_STATUS_LABELS[status]
+		label: FORM_STATUS_LABELS[status]
 	}));
 }
 
@@ -889,7 +885,6 @@ function Editor({
 
 	const nameError = settings.name.errors?.[0];
 	const statusError = settings.status.errors?.[0];
-	const notTakingGifts = data.status === 'live' && data.giftsBlocked;
 
 	return (
 		<>
@@ -934,13 +929,11 @@ function Editor({
 							name={settings.status.name}
 							label={FORM_FIELD_LABELS.status}
 							defaultValue={settings.status.defaultValue}
-							options={statusOptions(data.liveOffered, notTakingGifts)}
+							options={statusOptions(data.liveOffered)}
 							hint={
-								notTakingGifts
-									? 'Saved as Active. Donors can’t give through it until the items above are done.'
-									: data.liveOffered
-										? undefined
-										: 'Active is unavailable until the items above are done.'
+								data.liveOffered
+									? undefined
+									: 'Active is unavailable until the items above are done.'
 							}
 							error={statusError === undefined ? undefined : <MarkedText text={statusError} />}
 						/>

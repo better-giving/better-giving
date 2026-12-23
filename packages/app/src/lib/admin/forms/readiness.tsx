@@ -22,7 +22,7 @@ import type { FormReadinessJob, FormReadinessLine } from '$lib/forms/readiness';
 // unresolved one, and answers `null` once every line is resolved, so this renders nothing when there
 // is nothing to say and a caller states no condition of its own around it.
 
-// the page that says what to ask whoever set up this site for.
+// the page that shows how a processor and its notices are set up.
 const PAYMENTS = href('/admin/payments');
 
 /**
@@ -31,7 +31,7 @@ const PAYMENTS = href('/admin/payments');
  * the person who deployed the site can open the page each one is settled from, so theirs links
  * there; a member can open neither, so theirs names who to ask and links nowhere — a link to a
  * screen that refuses them is a press with one answer. a processor's keys and its notices secret
- * are environment variables (AGENTS.md → Boundaries), so the Payments page says what to ask for
+ * are environment variables (AGENTS.md → Boundaries), so the Payments page shows the steps
  * rather than holding a box.
  */
 const SENTENCES: Record<FormReadinessJob, (deployer: boolean) => ReactNode> = {
@@ -48,23 +48,20 @@ const SENTENCES: Record<FormReadinessJob, (deployer: boolean) => ReactNode> = {
 	processor: (deployer) =>
 		deployer ? (
 			<>
-				No payment processor is set up, so no gift can be charged.{' '}
-				<Link to={PAYMENTS}>Payments</Link> says what to ask whoever set up this site.
+				No payment processor is set up. <Link to={PAYMENTS}>Payments</Link> shows how.
 			</>
 		) : (
-			'No payment processor is set up, so no gift can be charged. Ask whoever set up this site ' +
-			'to add one.'
+			'No payment processor is set up. Ask whoever set up this site to add one.'
 		),
 	notices: (deployer) =>
 		deployer ? (
 			<>
-				{'Payment notices aren’t set up, so a gift couldn’t be marked paid. The form stays offline ' +
-					'until they are. '}
-				<Link to={PAYMENTS}>Payments</Link> says what to ask whoever set up this site.
+				Payment notices aren’t set up, so a gift couldn’t be marked paid.{' '}
+				<Link to={PAYMENTS}>Payments</Link> shows how.
 			</>
 		) : (
-			'Payment notices aren’t set up, so a gift couldn’t be marked paid. The form stays offline ' +
-			'until they are. Ask whoever set up this site to set it up.'
+			'Payment notices aren’t set up, so a gift couldn’t be marked paid. Ask whoever set up this ' +
+			'site to add them.'
 		)
 };
 

@@ -386,7 +386,7 @@ it('names the organization, the figure and the way back, with the tag as the hea
 	const back = [...root.querySelectorAll('a')].find((a) => a.textContent === 'Forms');
 	expect(back?.getAttribute('href')).toBe('/admin/forms');
 	expect(root.textContent).toContain('Hope Shelter');
-	expect(root.textContent).toContain('$1,250 / —');
+	expect(root.textContent).toContain('$1,250 raised');
 });
 
 it('shows Active in the status box of a live form', () => {
@@ -531,6 +531,13 @@ it('says why there is no preview where the form could not be drawn', () => {
 
 	expect(root.textContent).toContain('The preview could not be loaded.');
 	expect(root.querySelector('bg-donate-form')).toBeNull();
+});
+
+it('leaves the reason to the band over the page where that is why there is no preview', () => {
+	const { root } = screen({ blocked: true });
+
+	expect(root.textContent).toContain('The preview shows once the items above are done.');
+	expect(root.textContent).not.toContain('The preview could not be loaded.');
 });
 
 it('draws the preview again on the settings a save has just stored', async () => {
@@ -700,15 +707,12 @@ it('says why an inactive form cannot take gifts, and why Active is missing', () 
 	expect(root.querySelector('[data-part="item"][data-value="live"]')).toBeNull();
 });
 
-it('opens an active form under a blocker as Not taking gifts, with nothing to save', () => {
+it('opens an active form under a blocker as Active, with nothing to save', () => {
 	const { root } = screen({ blocked: true, status: 'live' });
 
-	// the word is the box's alone: what it posts is still the stored status.
-	expect(boxUnder(root, 'Status').textContent).toBe('Not taking gifts');
+	expect(boxUnder(root, 'Status').textContent).toBe('Active');
 	expect(root.querySelector<HTMLSelectElement>('select[name="status"]')?.value).toBe('live');
-	expect(statusHint(root)).toBe(
-		'Saved as Active. Donors can’t give through it until the items above are done.'
-	);
+	expect(statusHint(root)).toBeUndefined();
 	expect(saveIn(root, 'settings').getAttribute('aria-disabled')).toBe('true');
 });
 

@@ -534,7 +534,7 @@ describe('Disable', () => {
 		const gone = 'this form has been archived, or it no longer exists.';
 		for (const [id, why] of [
 			[FORM_ID, 'this form is already inactive.'],
-			[formId, 'belong to the Home page'],
+			[formId, 'belongs to your Home page'],
 			[NEW_ID, gone],
 			['frm_nosuchform', gone]
 		] as const) {
@@ -569,7 +569,7 @@ describe('Disable', () => {
 			expect(result.error?.['']?.[0], id).toContain('Nothing was disabled');
 		}
 		const owned = await refusal(await disable(formId), 404);
-		expect(owned.error?.['']?.[0]).toContain('belong to the Home page');
+		expect(owned.error?.['']?.[0]).toContain('belongs to your Home page');
 		expect((await readForm(db, formId))?.status).toBe('live');
 	});
 

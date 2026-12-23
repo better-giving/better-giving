@@ -3,7 +3,6 @@ import { programChanged } from '$lib/admin/page-edit/changed';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import type { FormInputValues } from '$lib/forms/fields';
 import type { FormReadinessLine } from '$lib/forms/readiness';
-import { redact } from '$lib/redact';
 import { createAuth } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { createDb, type Db } from '$lib/server/db/client';
@@ -564,20 +563,20 @@ async function pageOwned(type: keyof typeof OWNED): Promise<string> {
 	return id;
 }
 
-/** how a refusal names the page that owns a row: the Home page by its word, a campaign by its name. */
-const OWNER_WORDS = { donation_page: 'the Home page', campaign: 'Winter coats' } as const;
+/** whose form a page-owned row is, and the screen it is edited on. */
+const OWNED_BY = {
+	donation_page: 'This form belongs to your Home page. Edit it from Home page.',
+	campaign: 'This form belongs to the campaign “Winter coats”. Edit it from Campaigns.'
+} as const;
 
 describe('/admin/forms/[id] — a page’s own donation settings', () => {
 	it.each(['donation_page', 'campaign'] as const)(
-		'404s for the row a %s owns, naming the page and its editor',
+		'404s for the row a %s owns, naming the page and its screen',
 		async (type) => {
 			const id = await pageOwned(type);
 			const response = await visit({ id });
 			expect(response.status).toBe(404);
-			const body = (await response.json()) as string;
-			expect(body).toContain(id);
-			expect(body).toContain(OWNER_WORDS[type]);
-			expect(body).toContain('editor');
+			expect(await response.json()).toBe(OWNED_BY[type]);
 		}
 	);
 });
@@ -594,8 +593,7 @@ describe('/admin/forms/[id] — a write aimed at a page’s own donation setting
 			for (const form of [SETTINGS_FORM, ORIGINS_FORM]) {
 				const { failure } = await post(form, id, submission(form));
 				expect(failure?.status, form).toBe(404);
-				expect(failure?.message, form).toContain(OWNER_WORDS[type]);
-				expect(failure?.message, form).toContain('editor');
+				expect(failure?.message, form).toBe(`Nothing was changed. ${OWNED_BY[type]}`);
 				expect(failure?.errors, form).toEqual({});
 			}
 			expect(await readForm(db, id)).toEqual(before);
@@ -608,8 +606,7 @@ describe('/admin/forms/[id] — a write aimed at a page’s own donation setting
 			const id = await pageOwned(type);
 			const { failure } = await post(ARCHIVE_FORM, id, {});
 			expect(failure?.status).toBe(404);
-			expect(failure?.message).toContain(OWNER_WORDS[type]);
-			expect(failure?.message).toContain('editor');
+			expect(failure?.message).toBe(`Nothing was changed. ${OWNED_BY[type]}`);
 			expect((await readForm(db, id))?.status).toBe('live');
 		}
 	);
@@ -664,9 +661,9 @@ describe('/admin/forms/[id] — a supporter fundraiser’s own donation settings
 		const id = await fundraiserOwned();
 		const response = await visit({ id });
 		expect(response.status).toBe(404);
-		const body = (await response.json()) as string;
-		expect(body).toContain(id);
-		expect(body).toContain('the supporter campaign “Run for the shelter”');
+		expect(await response.json()).toBe(
+			'This form belongs to the supporter campaign “Run for the shelter” and can’t be edited here.'
+		);
 	});
 
 	it('refuses every save and the archive as the fundraiser’s, never as stale, and writes nothing', async () => {
@@ -762,21 +759,12 @@ describe('/admin/forms/[id] load', () => {
 		expect(seeded).toBe(null);
 	});
 
-	it('404s for an id no form carries, naming the whole id and where to look', async () => {
-		// the id is in the address bar, so it is echoed — through `redactPublicId`, the carve-out in
-		// the app's one echo policy: a form id is public by construction, so cutting it at `ECHO_MAX`
-		// would withhold nothing from anyone and leave an operator staring at eight characters they
-		// cannot tell apart from the id they meant. a 4xx names the offending value and where to fix
-		// it, and both halves are asserted rather than the sentence.
-		const missing = 'frm_nosuchformatall';
-		const response = await visit({ id: missing });
+	it('404s for an id no form carries, and says where the forms are', async () => {
+		const response = await visit({ id: 'frm_nosuchformatall' });
 		expect(response.status).toBe(404);
-
-		const body = (await response.json()) as string;
-		expect(body).toContain(missing);
-		// and not the cut version `redact` would give it.
-		expect(body).not.toContain(`${redact(missing)}\``);
-		expect(body).toContain('/admin/forms');
+		expect(await response.json()).toBe(
+			'No donation form is at this address. Forms lists the ones you have.'
+		);
 	});
 
 	it('publishes the organisation blocker on a deployment nobody has filled anything in on', async () => {

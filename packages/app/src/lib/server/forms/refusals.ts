@@ -9,18 +9,17 @@ import type { OwningPage } from './queries';
 export const NO_SUCH_PROGRAM = 'Choose an active program.';
 
 /**
- * the page that owns a page-owned row and where it is changed: the Home page by the word screens
- * call it and a campaign by its own name, each in its editor; a supporter campaign by its
- * title, and nowhere on the dashboard.
+ * whose a page-owned row is and where it is changed, which is the not-found its address answers
+ * with: the Home page and a campaign each on their own screen, a supporter campaign on none.
  */
-export function ownedWhere(owner: OwningPage): string {
+export function ownedElsewhere(owner: OwningPage): string {
 	switch (owner.type) {
 		case 'donation_page':
-			return 'belong to the Home page and are edited in its editor rather than under /admin/forms';
+			return 'This form belongs to your Home page. Edit it from Home page.';
 		case 'campaign':
-			return `belong to the campaign “${owner.name}” and are edited in its editor rather than under /admin/forms`;
+			return `This form belongs to the campaign “${owner.name}”. Edit it from Campaigns.`;
 		case 'fundraiser':
-			return `belong to the supporter campaign “${owner.title}” and cannot be edited from the dashboard`;
+			return `This form belongs to the supporter campaign “${owner.title}” and can’t be edited here.`;
 	}
 }
 
@@ -29,5 +28,5 @@ export function ownedWhere(owner: OwningPage): string {
  * press for one, so this answers a hand-built body or address.
  */
 export function pageOwnedRefusal(owner: OwningPage): string {
-	return `Nothing was changed: these donation settings ${ownedWhere(owner)}.`;
+	return `Nothing was changed. ${ownedElsewhere(owner)}`;
 }

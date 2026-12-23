@@ -44,8 +44,7 @@ function block(lines: FormReadinessLine[] | null, options: { deployer: boolean }
 const ORGANISATION: FormReadinessLine = { job: 'organisation', severity: 'blocker' };
 const PROCESSOR: FormReadinessLine = { job: 'processor', severity: 'blocker' };
 const NOTICES: FormReadinessLine = { job: 'notices', severity: 'blocker' };
-const NOTICES_SENTENCE =
-	'Payment notices aren’t set up, so a gift couldn’t be marked paid. The form stays offline until they are.';
+const NOTICES_SENTENCE = 'Payment notices aren’t set up, so a gift couldn’t be marked paid.';
 
 /** each band's title and the sentences under it, in the order drawn. */
 function bands(root: HTMLElement) {
@@ -71,7 +70,7 @@ it('tells the deployer what to fix and where, under one blocker band', () => {
 			title: 'This form can’t take gifts yet',
 			lines: [
 				'Receipts need the organization’s EIN and registered name. Add them in Organization.',
-				'No payment processor is set up, so no gift can be charged. Payments says what to ask whoever set up this site.'
+				'No payment processor is set up. Payments shows how.'
 			],
 			text: undefined
 		}
@@ -84,7 +83,7 @@ it('tells a member who to ask, and links nowhere', () => {
 
 	expect(bands(root)[0]?.lines).toEqual([
 		'Receipts need the organization’s EIN and registered name, which only the person who deployed this site can add. Ask them to add it in Organization.',
-		'No payment processor is set up, so no gift can be charged. Ask whoever set up this site to add one.'
+		'No payment processor is set up. Ask whoever set up this site to add one.'
 	]);
 	expect(links(root)).toEqual([]);
 });
@@ -94,9 +93,7 @@ it('draws only the unresolved lines', () => {
 		deployer: true
 	});
 
-	expect(bands(root)[0]?.lines).toEqual([
-		'No payment processor is set up, so no gift can be charged. Payments says what to ask whoever set up this site.'
-	]);
+	expect(bands(root)[0]?.lines).toEqual(['No payment processor is set up. Payments shows how.']);
 });
 
 it('draws the notices sentence in the blocker band, and not the processor sentence', () => {
@@ -108,7 +105,7 @@ it('draws the notices sentence in the blocker band, and not the processor senten
 		{
 			role: 'alert',
 			title: 'This form can’t take gifts yet',
-			lines: [`${NOTICES_SENTENCE} Payments says what to ask whoever set up this site.`],
+			lines: [`${NOTICES_SENTENCE} Payments shows how.`],
 			text: undefined
 		}
 	]);
@@ -119,7 +116,7 @@ it('words the notices blocker for a member, and links nowhere', () => {
 	const root = block([PROCESSOR, NOTICES], { deployer: false });
 
 	expect(bands(root)[0]?.lines).toEqual([
-		`${NOTICES_SENTENCE} Ask whoever set up this site to set it up.`
+		`${NOTICES_SENTENCE} Ask whoever set up this site to add them.`
 	]);
 	expect(links(root)).toEqual([]);
 });
@@ -130,7 +127,7 @@ it('keeps another blocker beside the notices sentence', () => {
 	expect(bands(root).map((band) => band.title)).toEqual(['This form can’t take gifts yet']);
 	expect(bands(root)[0]?.lines).toEqual([
 		'Receipts need the organization’s EIN and registered name. Add them in Organization.',
-		`${NOTICES_SENTENCE} Payments says what to ask whoever set up this site.`
+		`${NOTICES_SENTENCE} Payments shows how.`
 	]);
 });
 
