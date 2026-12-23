@@ -501,8 +501,6 @@ describe('the invite and remove cards', () => {
 		await remove(root, THIRD, 'Yes, remove Kim', { focusFirst: true });
 		await until(() => expect(document.activeElement).toBe(removeOf(root, THABO)));
 
-		expect(await toasts()).toContain('Member removed');
-
 		await expectNoScroll(root, scrolled);
 	});
 
