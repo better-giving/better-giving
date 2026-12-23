@@ -6,9 +6,9 @@ import { expect, it, onTestFinished, vi } from 'vitest';
 import type { FilterDef } from '$lib/table-filters';
 import { useTableFilters } from './table-filters';
 
-// `useTableFilters` mounted under a router whose loader the case holds open: what a press shows, and
-// what the next one builds on, before the rows have answered. ./table-filters.spec.ts covers the
-// pure `tableFiltering` it hands the address to.
+// `useTableFilters` mounted under a router whose loader the case holds open or lets answer: the
+// filters while rows load, as they arrive, and on Back. ./table-filters.spec.ts covers the pure
+// `tableFiltering` it hands the newest search to.
 
 const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
@@ -145,7 +145,7 @@ it('opens a filter’s list while rows load', async () => {
 	expect(method.getAttribute('aria-expanded')).toBe('true');
 });
 
-it('goes back to the address when another navigation takes over from a tick', async () => {
+it('shows another navigation’s filters once it takes over from a tick', async () => {
 	const screen = await open();
 	await act(async () => screen.press('failed'));
 	await act(async () => screen.press('paid-link'));
@@ -167,7 +167,7 @@ it('keeps a tick drawn as its rows arrive', async () => {
 	expect(drawn).toEqual(['true']);
 });
 
-it('leaves the list on one Back, however many ticks were made', async () => {
+it('leaves the list screen on one Back, however many ticks were made', async () => {
 	const screen = await open();
 	for (const id of ['failed', 'card']) {
 		await act(async () => screen.press(id));

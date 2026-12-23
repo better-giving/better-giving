@@ -14,7 +14,7 @@ function reading({ left = 0, top = 0, most = 2000, ...over }: Said): AnchorReadi
 	return { x: 300, y: 200, width: 24, height: 24, across: 1440, down: 900, ...over, scrollers };
 }
 
-/** where the list is placed after each reading in turn. */
+/** where the list is placed by the last reading, each taken in turn. */
 function placed(...readings: Said[]): { x: number; y: number } {
 	const hold = heldAnchor();
 	const [last] = readings.map((r) => hold(reading(r))).slice(-1);
