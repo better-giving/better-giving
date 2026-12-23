@@ -9,8 +9,8 @@ import {
 
 // how often a gift may repeat on this deployment, which is a fact about the processor's account.
 //
-// no column holds it and no screen sets it. what decides it is whether every processor this
-// deployment configured holds, on its own account, what a repeating gift is charged against — so
+// no column holds it and no screen sets it. what decides it is whether every processor a
+// form here is paid on holds, on its own account, what a repeating gift is charged against — so
 // every form this deployment serves starts from the same cadences, read from the same place, and
 // one that gives something back is cut to one-time (./published-config.ts). the same move
 // ../../forms/offered-rails.ts made for the rails, and its header is the reasoning this extends.
@@ -60,7 +60,8 @@ const STANDING_CADENCES: Readonly<Record<RecurringGiftStanding, readonly Frequen
 	});
 
 /**
- * how often a gift may repeat here, given what each configured processor's account answered.
+ * how often a gift may repeat here, given what the account of each processor a form is paid on
+ * answered.
  *
  * a read that could not be made offers one-time alone, and that is the whole direction this exists
  * to hold: a cadence offered and not chargeable is a donor picking Monthly and meeting a failure at
@@ -68,8 +69,8 @@ const STANDING_CADENCES: Readonly<Record<RecurringGiftStanding, readonly Frequen
  * them nothing they can tell. so a processor nobody could reach narrows the form rather than
  * widening it.
  *
- * every configured processor that takes a repeating gift has to offer a cadence for a donor to be
- * shown it, and a deployment that can charge on none of those offers one-time alone — Chariot is not
+ * every processor a form is paid on that takes a repeating gift has to offer a cadence for a donor
+ * to be shown it, and a deployment that can charge on none of those offers one-time alone — Chariot is not
  * one and is never asked (`takesRepeatingGifts` in ../payments/provider.ts), so a deployment holding
  * only Chariot offers one-time and one holding it beside Stripe offers what Stripe can collect. that
  * is the same direction: `FormConfig` in packages/form/src/v1.ts carries one flat list for the whole

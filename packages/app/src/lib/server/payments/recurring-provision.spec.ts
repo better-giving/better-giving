@@ -211,8 +211,8 @@ describe('setUpRecurringGiftsOn', () => {
 	/**
 	 * one press, one report per configured processor, each under the name of the account it acted on.
 	 *
-	 * the pairing is the claim: a donor is offered a repeating gift only where every configured
-	 * processor can collect one, so an operator pressing once has to be told which account moved —
+	 * the pairing is the claim: a donor is offered a repeating gift only where every processor
+	 * a form is paid on can collect one, so an operator pressing once has to be told which account moved —
 	 * and a report filed under the wrong name is a PayPal account reported as a Stripe one.
 	 */
 	it('files each configured processor’s report under its own name', async () => {
@@ -261,8 +261,8 @@ describe('setUpRecurringGiftsOn', () => {
 
 	/**
 	 * one processor's refusal is the whole press's answer, and never averaged away by the other's
-	 * success: a deployment offers a repeating gift only where every configured processor can collect
-	 * one, so a press that left one account short left the deployment where it was.
+	 * success: a deployment offers a repeating gift only where every processor a form is paid on can
+	 * collect one, so a press that left one of those accounts short changed nothing a donor sees.
 	 */
 	it('answers with the worst of them where one processor refused', async () => {
 		const both = processorsOf(

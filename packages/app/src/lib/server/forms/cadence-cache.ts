@@ -70,7 +70,7 @@ export async function cachedCadences(
 }
 
 /**
- * `cachedCadences`, and whether every configured processor answered: `readable` is false exactly
+ * `cachedCadences`, and whether every processor asked answered: `readable` is false exactly
  * when the answer was not stored, so a caller keeping the answer in a cache of its own keeps it on
  * the same terms (`loader` in src/routes/api.v1.forms.$id.config.ts).
  */
@@ -86,7 +86,7 @@ export async function readCachedCadences(
 	const provisions = await readRecurringProvisions(processors);
 	const cadences = offeredCadences(provisions);
 
-	// every configured processor answered, or nothing is kept: a failure kept for five minutes is a
+	// every processor asked answered, or nothing is kept: a failure kept for five minutes is a
 	// blip turned into a form that has stopped offering Monthly.
 	const readable = Object.values(provisions).every((reading) => reading.state !== 'unreadable');
 	if (readable) {

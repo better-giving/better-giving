@@ -181,8 +181,8 @@ describe('cachedCadences', () => {
 	/**
 	 * a deployment holding both, where one account can collect and the other cannot.
 	 *
-	 * what is kept is the narrowed answer rather than the ready processor's own — every configured
-	 * processor has to be able to collect a cadence before a donor is shown it, and this is the entry
+	 * what is kept is the narrowed answer rather than the ready processor's own: every processor
+	 * a form is paid on has to be able to collect a cadence before a donor is shown it, and this is the entry
 	 * every form boot reads that decision out of.
 	 */
 	it('keeps the narrower answer where one of two accounts cannot collect', async () => {
@@ -200,7 +200,7 @@ describe('cachedCadences', () => {
 	/**
 	 * one processor nobody could reach is enough to keep the whole answer out of the store.
 	 *
-	 * the readable check is over every configured processor rather than over the answer: an entry
+	 * the readable check is over every processor asked rather than over the answer: an entry
 	 * kept because Stripe replied would be minutes of a form that has stopped offering Monthly
 	 * because PayPal did not, with nothing on either side able to clear it early.
 	 */
@@ -214,6 +214,39 @@ describe('cachedCadences', () => {
 		expect(await cachedCadences(both, origin)).toEqual(['one_time']);
 		expect(stripe.reads()).toBe(2);
 		expect(paypal.reads()).toBe(2);
+	});
+
+	/**
+	 * PayPal's keys are saved and its notice variable is not, so no form offers PayPal and what its
+	 * account answers is no reason to take Monthly off a form Stripe collects.
+	 */
+	it.each([
+		['holds nothing', { ok: true, value: 'absent' }],
+		['cannot be read', REFUSAL]
+	] as const)(
+		'keeps every cadence where a processor still being set up %s',
+		async (label, standing) => {
+			const stripe = countingPort({ ok: true, value: 'ready' });
+			const paypal = countingPort(standing, 'paypal');
+			const origin = `https://${label.replaceAll(' ', '-')}-while-set-up.example`;
+			const held = {
+				...processorsOf(stripe.provider, paypal.provider),
+				ready: ['stripe'] as const
+			};
+
+			expect(await cachedCadences(held, origin)).toEqual(['one_time', 'monthly', 'yearly']);
+			expect(await cachedCadences(held, origin)).toEqual(['one_time', 'monthly', 'yearly']);
+			expect(stripe.reads()).toBe(1);
+			expect(paypal.reads()).toBe(0);
+		}
+	);
+
+	it('offers one-time alone, asking no account, where no processor can settle a gift', async () => {
+		const { provider, reads } = countingPort({ ok: true, value: 'ready' });
+		const held = { ...soleProcessor(provider), ready: [] };
+
+		expect(await cachedCadences(held, 'https://none-ready.example')).toEqual(['one_time']);
+		expect(reads()).toBe(0);
 	});
 
 	/**

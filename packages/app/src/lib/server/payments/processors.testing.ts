@@ -27,19 +27,23 @@ export function soleProcessor(provider: PaymentProvider): Processors {
  *
  * what {@link soleProcessor} is over more than one, and the one thing a case covering an
  * intersection needs: `offeredCadences` in ../forms/offered-cadences.ts offers a cadence only where
- * every configured processor can collect it, so a case about that claim has to hand over a set
+ * every processor a form is paid on can collect it, so a case about that claim has to hand over a set
  * whose processors disagree.
  *
  * each port answers under its own `PaymentProvider.processor` and every other name gets a refusal,
  * which is the rule the single-port case is written under and the reason neither takes a name
  * beside the port: a helper that let a case pair a port with some other processor would make a spec
  * that cannot be wrong.
+ *
+ * every port given is ready to settle a gift. a case about a processor short of its notice variable
+ * spreads the set and narrows `ready`.
  */
 export function processorsOf(...providers: readonly PaymentProvider[]): Processors {
 	const held = new Map(providers.map((provider) => [provider.processor, provider]));
 	const portFor = (name: ProcessorName) => held.get(name) ?? absent(name);
 	return {
 		configured: [...held.keys()],
+		ready: [...held.keys()],
 		for: portFor,
 		forRail: (rail) => portFor(processorOf(rail)),
 		// nothing is unset on a processor this set holds a port for, and every credential is on any

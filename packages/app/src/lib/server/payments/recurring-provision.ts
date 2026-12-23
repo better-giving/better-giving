@@ -8,8 +8,8 @@ import {
 } from './provider';
 
 // what this app asks the payment port about repeating gifts on a processor's own account, and the
-// one thing it can ask for. two callers: ../forms/offered-cadences.ts, which reads every configured
-// processor at once, and the console's own block, whose press reads them all or the one account it
+// one thing it can ask for. two callers: ../forms/offered-cadences.ts, which reads every processor a
+// form is paid on at once, and the console's own block, whose press reads them all or the one account it
 // was named about.
 //
 // a module rather than two calls in the route, for the reason the rest of that route is thin: the
@@ -164,9 +164,9 @@ export type RecurringSetupRun =
  * configured one where none is named.
  *
  * one press over all of them and not one control per processor, because there is no state between
- * them worth offering an operator: a donor is offered a repeating gift only where every configured
- * processor can collect one (../forms/offered-cadences.ts), so an account set up on its own moves
- * nothing a donor can see.
+ * them worth offering an operator: a donor is offered a repeating gift only where every processor
+ * a form is paid on can collect one (../forms/offered-cadences.ts), so setting up one of those
+ * accounts on its own moves nothing a donor can see.
  *
  * **what names one is a caller pressing seconds after it stored that processor's credentials.**
  * `configured` is read off the values this deployment is serving, and a credential stored moments
@@ -211,21 +211,21 @@ export async function setUpRecurringGiftsOn(
 }
 
 /**
- * where every configured processor stands on repeating gifts, one reading each.
+ * where every processor a form is paid on stands on repeating gifts, one reading each.
  *
  * never collapsed into one, for the reason `RailChargeabilities` in ./rail-chargeability.ts is not:
  * each reading carries its own sentence naming its own value to fix, and one processor nobody could
  * reach must not be reported as an answer about another.
  *
- * partial over `ProcessorName` because only the configured processors that take repeating gifts are
- * asked — an entry for a processor this deployment cannot charge on would be a reading of an account
- * nobody named, and one for a processor taking one-time gifts only would be a refusal narrowing every
- * form to one-time (`takesRepeatingGifts` in ./provider.ts).
+ * partial over `ProcessorName` because only the processors a form is paid on (`Processors.ready` in
+ * ./factory.ts) that take repeating gifts are asked. an entry for a processor still being set up
+ * would take Monthly off a form that never offers that processor, and one for a processor taking
+ * one-time gifts only would do it to every form (`takesRepeatingGifts` in ./provider.ts).
  */
 export type RecurringProvisions = Readonly<Partial<Record<ProcessorName, RecurringProvision>>>;
 
 /**
- * every configured processor's standing, read together.
+ * the standing of every processor a form is paid on, read together.
  *
  * issued together rather than one after another: no reading needs another's answer, and a caller
  * waiting on this is a donor's browser booting a form or an operator holding a screen open.
@@ -236,7 +236,7 @@ export async function readRecurringProvisions(
 	processors: Processors
 ): Promise<RecurringProvisions> {
 	const readings = await Promise.all(
-		processors.configured
+		processors.ready
 			.filter(takesRepeatingGifts)
 			.map(async (name) => [name, await readRecurringProvision(processors.for(name))] as const)
 	);
