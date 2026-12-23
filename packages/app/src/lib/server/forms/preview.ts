@@ -2,7 +2,17 @@ import type { FormConfig } from '@better-giving/form/v1';
 import type { Db } from '../db/client';
 import { type GiftFormReserve, giftFormReserve } from '../pages/reserve';
 import { asPublished, readServedConfig } from '../pages/view';
-import { renderableConfig } from './published-config';
+import {
+	type PublishedConfigResult,
+	processorsForForm,
+	renderableConfig
+} from './published-config';
+
+/**
+ * why no payment method can be drawn: the form's benefit fits no processor set up here, NOWPayments
+ * is alone and has no coin, or no method is ready.
+ */
+export type NoMethod = 'benefit' | 'coins' | 'methods';
 
 /** the form its editor draws, or the sentence for why there is none to draw. */
 export type FormPreview =
@@ -10,8 +20,8 @@ export type FormPreview =
 	| {
 			readonly kind: 'refused';
 			readonly message: string;
-			/** no payment method can be drawn. `message` is the API's then, and the editor words its own. */
-			readonly noMethod: boolean;
+			/** set where no payment method can be drawn. the editor words each of these itself. */
+			readonly noMethod: NoMethod | null;
 	  };
 
 const UNREAD = 'The preview could not be loaded. Reload the page to try again.';
@@ -27,12 +37,11 @@ export async function readFormPreview(
 	origin: string
 ): Promise<FormPreview> {
 	try {
-		const result = renderableConfig(
-			await readServedConfig(db, env, id, origin, {
-				now: Date.now(),
-				drafted: (form) => asPublished(form, undefined)
-			})
-		);
+		const served = await readServedConfig(db, env, id, origin, {
+			now: Date.now(),
+			drafted: (form) => asPublished(form, undefined)
+		});
+		const result = renderableConfig(served);
 		// the config alone: `result.form` holds the sites, which the card beside it reads for itself.
 		if (result.ok) {
 			const { config } = result;
@@ -46,10 +55,17 @@ export async function readFormPreview(
 		return {
 			kind: 'refused',
 			message: fix === undefined ? message : `${message} ${fix}`,
-			noMethod: result.reason === 'payments_not_configured'
+			noMethod: result.reason === 'payments_not_configured' ? noMethod(served) : null
 		};
 	} catch (e) {
 		console.error('reading a donation form’s preview failed:', e);
-		return { kind: 'refused', message: UNREAD, noMethod: false };
+		return { kind: 'refused', message: UNREAD, noMethod: null };
 	}
+}
+
+function noMethod(served: PublishedConfigResult): NoMethod {
+	if (!served.ok) return 'methods';
+	const processors = processorsForForm(served);
+	if (processors.length === 0) return 'benefit';
+	return processors.every((name) => name === 'nowpayments') ? 'coins' : 'methods';
 }

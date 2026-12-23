@@ -28,6 +28,17 @@ import { type FormReadinessJob, type FormReadinessLine, takesNoGifts } from '$li
 // the page that shows how a processor and its notices are set up.
 const PAYMENTS = href('/admin/payments');
 
+/** where a processor's notices are set up, or who to ask. */
+function noticesFix(deployer: boolean): ReactNode {
+	return deployer ? (
+		<>
+			<Link to={PAYMENTS}>Payments</Link> shows how.
+		</>
+	) : (
+		'Ask whoever set up this site to add them.'
+	);
+}
+
 /**
  * each job's sentence, worded for who is reading.
  *
@@ -56,16 +67,9 @@ const SENTENCES: Record<FormReadinessJob, (deployer: boolean) => ReactNode> = {
 		) : (
 			'No payment processor is set up. Ask whoever set up this site to add one.'
 		),
-	notices: (deployer) =>
-		deployer ? (
-			<>
-				Payment notices aren’t set up, so a gift couldn’t be marked paid.{' '}
-				<Link to={PAYMENTS}>Payments</Link> shows how.
-			</>
-		) : (
-			'Payment notices aren’t set up, so a gift couldn’t be marked paid. Ask whoever set up this ' +
-			'site to add them.'
-		)
+	notices: (deployer) => (
+		<>Payment notices aren’t set up, so a gift couldn’t be marked paid. {noticesFix(deployer)}</>
+	)
 };
 
 type FormsReadinessProps = {
@@ -92,17 +96,14 @@ export function FormsReadiness({ lines, deployer }: FormsReadinessProps) {
 	if (!takesNoGifts(lines)) {
 		return (
 			<Banner tone="attention" word="One payment processor isn’t ready">
-				Its payment notices aren’t set up, so forms leave it out.{' '}
-				{deployer ? (
-					<>
-						<Link to={PAYMENTS}>Payments</Link> shows how.
-					</>
-				) : (
-					'Ask whoever set up this site to add them.'
-				)}
+				Its payment notices aren’t set up, so forms leave it out. {noticesFix(deployer)}
 			</Banner>
 		);
 	}
+
+	// a blocker other than the processor stands here, so the notices line must not speak for the
+	// processor that works.
+	const oneWorks = !blockers.some((line) => line.job === 'processor');
 
 	return (
 		<Banner
@@ -111,7 +112,16 @@ export function FormsReadiness({ lines, deployer }: FormsReadinessProps) {
 			body={
 				<ul className="adm-banner__list">
 					{drawn.map((line) => (
-						<li key={line.job}>{SENTENCES[line.job](deployer)}</li>
+						<li key={line.job}>
+							{line.job === 'notices' && oneWorks ? (
+								<>
+									One payment processor’s notices aren’t set up, so forms leave it out.{' '}
+									{noticesFix(deployer)}
+								</>
+							) : (
+								SENTENCES[line.job](deployer)
+							)}
+						</li>
 					))}
 				</ul>
 			}

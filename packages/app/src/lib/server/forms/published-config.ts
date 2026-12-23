@@ -783,15 +783,8 @@ export function renderableConfig(result: PublishedConfigResult): PublishedConfig
 	if (!result.ok) return result;
 	if (result.config.paymentMethods.some(isDrawnRail)) return result;
 
-	// the processors whose credentials are set, and never the served `providers`: NOWPayments has no
-	// browser half and is on no entry there, so a deployment holding it alone would be named as
-	// nobody.
 	const { coinsRead } = result.served;
-	const benefit = benefitOf(result.form);
-	const takesRail = (rail: PaymentMethod) => benefit === null || takesBenefit(rail);
-	const railsOf = (name: ProcessorName) =>
-		OFFERED_PAYMENT_METHODS.filter((rail) => processorOf(rail) === name && takesRail(rail));
-	const processors = result.served.processors.filter((name) => railsOf(name).length > 0);
+	const processors = processorsForForm(result);
 	if (processors.length === 0) {
 		return refusal(
 			result.form,
@@ -820,7 +813,7 @@ export function renderableConfig(result: PublishedConfigResult): PublishedConfig
 	if (standing.length > 0) {
 		const one = standing.length === 1;
 		const labels = standing.map((name) => PROCESSOR_LABELS[name]).join(' and ');
-		const rails = standing.flatMap(railsOf);
+		const rails = standing.flatMap((name) => railsForForm(result.form, name));
 		clauses.push(
 			`${labels} ${one ? 'is' : 'are'} approved for none of the rails ` +
 				`${one ? 'it settles' : 'they settle'} (${rails.join(', ')})`
@@ -838,6 +831,27 @@ export function renderableConfig(result: PublishedConfigResult): PublishedConfig
 		`This deployment cannot serve a donation form: ${clauses.join(', and ')}.`,
 		fixes.join(' ')
 	);
+}
+
+/** the rails `name` settles that this form allows: fewer on a form that gives something back. */
+function railsForForm(form: FormRecord, name: ProcessorName): readonly PaymentMethod[] {
+	const benefit = benefitOf(form);
+	return OFFERED_PAYMENT_METHODS.filter(
+		(rail) => processorOf(rail) === name && (benefit === null || takesBenefit(rail))
+	);
+}
+
+/**
+ * the processors set up here that settle a rail this form allows. none is a form whose benefit no
+ * processor here can take.
+ *
+ * read off the credentials and never the served `providers`: NOWPayments has no browser half and is
+ * on no entry there, so a deployment holding it alone would be named as nobody.
+ */
+export function processorsForForm(
+	result: Extract<PublishedConfigResult, { ok: true }>
+): readonly ProcessorName[] {
+	return result.served.processors.filter((name) => railsForForm(result.form, name).length > 0);
 }
 
 /**

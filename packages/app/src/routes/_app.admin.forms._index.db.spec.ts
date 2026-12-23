@@ -156,15 +156,20 @@ async function signIn(): Promise<string> {
 }
 
 /**
- * the four states a deployment's Stripe slots can be in. the names are this file's own, so a case
+ * the states a deployment's processor slots can be in. the names are this file's own, so a case
  * says which deployment it is standing in rather than spelling three variables per visit.
  *
  * the snippet is handed out in every one of them. `giftsBlocked` is the one reading of those slots
- * this list publishes, and these cases do not assert it. `keys-unset` takes the three back off the
+ * this list publishes. `keys-unset` takes the three back off the
  * set-up deployment's bindings, so each is stated as unset rather than left to whatever those
  * bindings hold.
  */
-type StripeSlots = 'keys-unset' | 'publishable-slot-wrong' | 'secret-slot-wrong' | 'configured';
+type StripeSlots =
+	| 'keys-unset'
+	| 'publishable-slot-wrong'
+	| 'secret-slot-wrong'
+	| 'configured'
+	| 'paypal-notices-unset';
 
 const STRIPE_KEYS: Record<StripeSlots, Record<string, string | undefined>> = {
 	'keys-unset': {
@@ -189,6 +194,14 @@ const STRIPE_KEYS: Record<StripeSlots, Record<string, string | undefined>> = {
 		STRIPE_PUBLISHABLE_KEY: 'pk_test_publishable',
 		STRIPE_SECRET_KEY: 'sk_test_secret',
 		STRIPE_WEBHOOK_SECRET: 'whsec_signing'
+	},
+	// Stripe takes gifts, and PayPal's notice value is missing beside it.
+	'paypal-notices-unset': {
+		STRIPE_PUBLISHABLE_KEY: 'pk_test_publishable',
+		STRIPE_SECRET_KEY: 'sk_test_secret',
+		STRIPE_WEBHOOK_SECRET: 'whsec_signing',
+		PAYPAL_CLIENT_ID: 'client',
+		PAYPAL_CLIENT_SECRET: 'secret'
 	}
 };
 
@@ -366,6 +379,11 @@ describe('/admin/forms load', () => {
 		const loaded = await runLoad();
 		expect(loaded.forms.map((f) => f.id)).toEqual([FORM_ID]);
 		expect(loaded.giftsBlocked).toBe(true);
+	});
+
+	it('says forms take gifts while one processor works and another’s notices are unset', async () => {
+		expect((await runLoad('paypal-notices-unset')).giftsBlocked).toBe(false);
+		expect((await runLoad('keys-unset')).giftsBlocked).toBe(true);
 	});
 
 	it('hands back an empty list on a deployment that has no forms yet', async () => {

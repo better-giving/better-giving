@@ -86,7 +86,7 @@ function record(
 		name: values.name,
 		orgName: 'Hope Shelter',
 		raised: '$1,250',
-		preview: { kind: 'refused', message: 'The preview could not be loaded.', noMethod: false },
+		preview: { kind: 'refused', message: 'The preview could not be loaded.', noMethod: null },
 		status,
 		currency: 'USD',
 		archived: false,
@@ -534,7 +534,11 @@ it('says why there is no preview where the form could not be drawn', () => {
 });
 
 it('says no payment method is ready, with a way to Payments for the deployer alone', () => {
-	const preview = { kind: 'refused', message: 'This deployment cannot serve.', noMethod: true };
+	const preview = {
+		kind: 'refused',
+		message: 'This deployment cannot serve.',
+		noMethod: 'methods'
+	};
 	const over = { preview } as unknown as Partial<Loaded>;
 	const section = (deployer: boolean) =>
 		screen({ deployer, over }).root.querySelector('.adm-formedit__preview');
@@ -547,6 +551,40 @@ it('says no payment method is ready, with a way to Payments for the deployer alo
 	expect(member?.textContent).toContain('Ask whoever set up this site.');
 	expect(member?.textContent).not.toContain('This deployment');
 	expect(member?.querySelector('a')).toBeNull();
+});
+
+it('says the benefit is why no payment method fits, to the deployer and a member', () => {
+	const preview = {
+		kind: 'refused',
+		message: 'This deployment cannot serve.',
+		noMethod: 'benefit'
+	};
+	const over = { preview } as unknown as Partial<Loaded>;
+	const section = (deployer: boolean) =>
+		screen({ deployer, over }).root.querySelector('.adm-formedit__preview');
+	const why = 'No payment processor set up here can take gifts on a form with a benefit.';
+
+	const own = section(true);
+	expect(own?.textContent).toContain(
+		`${why} Take the benefit off, or set up Stripe or PayPal in Payments.`
+	);
+	expect(own?.querySelector('a')?.getAttribute('href')).toBe('/admin/payments');
+
+	const member = section(false);
+	expect(member?.textContent).toContain(
+		`${why} Take the benefit off, or ask whoever set up this site to add Stripe or PayPal.`
+	);
+	expect(member?.querySelector('a')).toBeNull();
+});
+
+it('sends the deployer to the NOWPayments dashboard where no coin is ready', () => {
+	const preview = { kind: 'refused', message: 'This deployment cannot serve.', noMethod: 'coins' };
+	const over = { preview } as unknown as Partial<Loaded>;
+	const section = (deployer: boolean) =>
+		screen({ deployer, over }).root.querySelector('.adm-formedit__preview');
+
+	expect(section(true)?.textContent).toContain('NOWPayments has no coin ready for this form.');
+	expect(section(false)?.textContent).toContain('Ask whoever set up this site.');
 });
 
 it('leaves the reason to the band over the page where that is why there is no preview', () => {

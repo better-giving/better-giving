@@ -751,6 +751,41 @@ function FormPage({ loaderData, actionData }: Route.ComponentProps) {
 const SNIPPET_ID = 'form-snippet';
 const PREVIEW_ID = 'form-preview';
 
+type Refused = Extract<
+	NonNullable<Route.ComponentProps['loaderData']['preview']>,
+	{ readonly kind: 'refused' }
+>;
+
+/** why the preview has no payment method to draw, worded for who can act on it. */
+function NoMethodSays({
+	why,
+	deployer
+}: {
+	readonly why: NonNullable<Refused['noMethod']>;
+	readonly deployer: boolean;
+}) {
+	const payments = <Link to={href('/admin/payments')}>Payments</Link>;
+	if (why === 'benefit') {
+		return (
+			<>
+				No payment processor set up here can take gifts on a form with a benefit. Take the benefit
+				off, or{' '}
+				{deployer ? (
+					<>set up Stripe or PayPal in {payments}</>
+				) : (
+					'ask whoever set up this site to add Stripe or PayPal'
+				)}
+				.
+			</>
+		);
+	}
+	if (!deployer) return 'No payment method is ready for this form. Ask whoever set up this site.';
+	if (why === 'coins') {
+		return 'NOWPayments has no coin ready for this form. Switch one on in its dashboard, or try again in a few minutes.';
+	}
+	return <>No payment method is ready for this form. {payments} shows where each one stands.</>;
+}
+
 /**
  * the form as its saved settings draw it. a picture: `inert` keeps every press, key and reader out,
  * since nothing in it acts, and `DonateForm`'s preview calls the server for nothing.
@@ -779,15 +814,10 @@ function Preview({
 					<p className="adm-hint">The preview shows once the items above are done.</p>
 				) : (
 					<Banner tone="attention">
-						{!preview.noMethod ? (
+						{preview.noMethod === null ? (
 							<MarkedText text={preview.message} />
-						) : deployer ? (
-							<>
-								No payment method is ready for this form.{' '}
-								<Link to={href('/admin/payments')}>Payments</Link> shows where each one stands.
-							</>
 						) : (
-							'No payment method is ready for this form. Ask whoever set up this site.'
+							<NoMethodSays why={preview.noMethod} deployer={deployer} />
 						)}
 					</Banner>
 				)

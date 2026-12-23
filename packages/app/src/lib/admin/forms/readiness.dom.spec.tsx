@@ -151,3 +151,19 @@ it('says one processor is left out, and not that the form takes no gifts, where 
 it('renders nothing for a deployment with nothing outstanding', () => {
 	expect(block(null, { deployer: true }).textContent).toBe('');
 });
+
+it('says one processor is left out inside the blocker band, where another works', () => {
+	const lines: FormReadinessLine[] = [
+		ORGANISATION,
+		{ job: 'processor', severity: 'resolved' },
+		NOTICES
+	];
+	const left = 'One payment processor’s notices aren’t set up, so forms leave it out.';
+
+	const own = bands(block(lines, { deployer: true }));
+	expect(own.map((band) => band.title)).toEqual(['This form can’t take gifts yet']);
+	expect(own[0]?.lines[1]).toBe(`${left} Payments shows how.`);
+
+	const member = bands(block(lines, { deployer: false }));
+	expect(member[0]?.lines[1]).toBe(`${left} Ask whoever set up this site to add them.`);
+});

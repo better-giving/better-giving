@@ -65,7 +65,28 @@ it('says why there is no form to draw', async () => {
 	expect(preview).toMatchObject({
 		kind: 'refused',
 		message: expect.stringContaining('cannot take a donation'),
-		noMethod: true
+		noMethod: 'methods'
+	});
+});
+
+it('says whether NOWPayments alone is short of a coin or cannot take the benefit', async () => {
+	const nowpayments = readEnv(
+		{
+			NOWPAYMENTS_API_KEY: 'notarealnowpaymentskey',
+			NOWPAYMENTS_OUTCOME_CURRENCY: 'usdttrc20',
+			NOWPAYMENTS_IPN_SECRET: 'notarealipnsecret'
+		},
+		specRateLimiters()
+	);
+	expect(await readFormPreview(db, nowpayments, FORM_ID, ORIGIN)).toMatchObject({
+		kind: 'refused',
+		noMethod: 'coins'
+	});
+
+	await run(stmt(`update form set benefit_description = 'A tote bag', benefit_value_minor = 100`));
+	expect(await readFormPreview(db, nowpayments, FORM_ID, ORIGIN)).toMatchObject({
+		kind: 'refused',
+		noMethod: 'benefit'
 	});
 });
 
@@ -79,7 +100,7 @@ it('answers a sentence when a read fails, so the editor around it still opens', 
 	expect(await readFormPreview(broken, env, FORM_ID, ORIGIN)).toEqual({
 		kind: 'refused',
 		message: 'The preview could not be loaded. Reload the page to try again.',
-		noMethod: false
+		noMethod: null
 	});
 	expect(logged).toHaveBeenCalledOnce();
 });
