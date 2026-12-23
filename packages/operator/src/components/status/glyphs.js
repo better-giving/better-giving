@@ -1,11 +1,13 @@
 import {
 	ArrowDown,
+	ArrowDownToLine,
 	ArrowLeft,
 	ArrowUp,
 	ArrowUpRight,
 	Bold,
 	BookOpen,
 	Bot,
+	Box,
 	Building2,
 	Calendar,
 	Check,
@@ -91,12 +93,14 @@ import {
 // own that belong to no tone ladder. ./Brand.jsx draws that, from an image.
 export const GLYPHS = {
 	'arrow-down': ArrowDown,
+	'arrow-down-to-line': ArrowDownToLine,
 	'arrow-left': ArrowLeft,
 	'arrow-up': ArrowUp,
 	'arrow-up-right': ArrowUpRight,
 	bold: Bold,
 	'book-open': BookOpen,
 	bot: Bot,
+	box: Box,
 	'building-2': Building2,
 	calendar: Calendar,
 	check: Check,

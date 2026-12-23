@@ -15,6 +15,7 @@ describe('the rail', () => {
 			'/admin/forms',
 			'/admin/programs',
 			'/admin/donors',
+			'/admin/assets',
 			'/admin/donations',
 			'/admin/recurring',
 			'/admin/members',
@@ -34,6 +35,7 @@ describe('the rail', () => {
 				'Donation forms',
 				'Programs',
 				'Donors',
+				'Assets',
 				'Gifts',
 				'Recurring gifts'
 			],
@@ -60,6 +62,7 @@ describe('who the rail is drawn for', () => {
 				'Donation forms',
 				'Programs',
 				'Donors',
+				'Assets',
 				'Gifts',
 				'Recurring gifts'
 			],
