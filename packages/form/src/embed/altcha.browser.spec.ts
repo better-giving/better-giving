@@ -118,7 +118,7 @@ async function mount(fetch: typeof globalThis.fetch) {
 	const ports: CheckoutPorts = {
 		quote: async (request) => {
 			quotes.push(request);
-			return { paymentToken: 'pi_1_secret_x', feeMinor: 106, totalMinor: 2606 };
+			return { paymentToken: 'pi_1_secret_x', feeMinor: 0, totalMinor: 2500 };
 		},
 		confirm: () => new Promise<never>(() => {}),
 		resume: async () => ({ kind: 'succeeded' }),
