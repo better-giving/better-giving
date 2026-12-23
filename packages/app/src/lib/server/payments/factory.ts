@@ -557,6 +557,15 @@ export type Processors = {
 	 */
 	readonly configured: readonly ProcessorName[];
 	/**
+	 * the processors on `configured` that can settle a gift here as well (`settlementReady`), in
+	 * `PROCESSOR_NAMES` order.
+	 *
+	 * a form is paid on these and no other, so what a donor is offered is read across this list. a
+	 * processor still short of its notice variable is on `configured`, for setup and for the gifts
+	 * already sent on it, and has no say in what a form offers.
+	 */
+	readonly ready: readonly ProcessorName[];
+	/**
 	 * the adapter for one processor, sealed.
 	 *
 	 * never null: a processor this deployment cannot charge on gets a refusing provider whose
@@ -621,6 +630,7 @@ export function createPaymentProviders(source: unknown): Processors {
 	};
 	return {
 		configured: env === null ? [] : PROCESSOR_NAMES.filter((name) => configuredFor(env, name)),
+		ready: env === null ? [] : PROCESSOR_NAMES.filter((name) => settlementReady(env, name)),
 		for: adapter,
 		forRail: (rail) => adapter(processorOf(rail)),
 		// a configuration that could not be read is every variable unset rather than none: the answer a

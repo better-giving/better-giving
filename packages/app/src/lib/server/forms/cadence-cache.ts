@@ -18,12 +18,15 @@ import { offeredCadences } from './offered-cadences';
 // a third party's account holds, which no query of ours can answer and which changes only when an
 // operator presses a button on the console.
 //
-// what a stale entry costs is bounded and one-directional: an operator who has just set up
-// repeating gifts waits out the TTL before Monthly appears on their forms, once, ever. nothing
-// about collecting a gift waits on this — `createRecurringGift` on the port charges against
-// whatever the account holds at the moment it is called — and `parseQuoteRequest` in
-// ../donations/quote-input.ts accepts every cadence in `FREQUENCIES` rather than the served list, so a
-// cadence a stale page still offers is charged rather than refused.
+// what a stale entry costs is bounded by the TTL. an operator who has just set up repeating gifts
+// waits it out before Monthly appears on their forms. one who has just saved a second processor's
+// last variable, where that takes no restart, can have Monthly offered on a processor whose account
+// is not set up for it. PayPal refuses that gift, and Stripe refuses one whose product is archived:
+// the donor sees an error and is not charged. Stripe's adapter creates a product that is missing, so
+// that gift is charged. nothing about collecting a gift waits on this — `createRecurringGift` on the
+// port charges against whatever the account holds at the moment it is called — and
+// `parseQuoteRequest` in ../donations/quote-input.ts accepts every cadence in `FREQUENCIES` rather
+// than the served list, so a cadence a stale page still offers is charged wherever the account can.
 //
 // nothing built from a binding is a module-scope singleton (CLAUDE.md): the store is reached inside
 // the call, and the processor set arrives as an argument from whichever request built it.
@@ -33,7 +36,7 @@ import { offeredCadences } from './offered-cadences';
  *
  * five minutes: long enough that a form boot almost never waits on the processor, short enough that
  * an operator who has just pressed Set up recurring gifts sits through it once rather than
- * wondering whether the button worked. the one thing it delays is Monthly and Yearly appearing.
+ * wondering whether the button worked.
  */
 const TTL_SECONDS = 300;
 
@@ -70,7 +73,7 @@ export async function cachedCadences(
 }
 
 /**
- * `cachedCadences`, and whether every configured processor answered: `readable` is false exactly
+ * `cachedCadences`, and whether every processor asked answered: `readable` is false exactly
  * when the answer was not stored, so a caller keeping the answer in a cache of its own keeps it on
  * the same terms (`loader` in src/routes/api.v1.forms.$id.config.ts).
  */
@@ -86,7 +89,7 @@ export async function readCachedCadences(
 	const provisions = await readRecurringProvisions(processors);
 	const cadences = offeredCadences(provisions);
 
-	// every configured processor answered, or nothing is kept: a failure kept for five minutes is a
+	// every processor asked answered, or nothing is kept: a failure kept for five minutes is a
 	// blip turned into a form that has stopped offering Monthly.
 	const readable = Object.values(provisions).every((reading) => reading.state !== 'unreadable');
 	if (readable) {

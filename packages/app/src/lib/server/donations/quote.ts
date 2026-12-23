@@ -147,8 +147,8 @@ export const QUOTE_REFUSALS = [
 	/**
 	 * a repeating gift the processor would not commit to, on a cadence this deployment offered.
 	 *
-	 * `offeredCadences` in ../forms/offered-cadences.ts narrows the served list to what every
-	 * configured processor's account can collect, so the ordinary donor never picks a cadence that
+	 * `offeredCadences` in ../forms/offered-cadences.ts narrows the served list to what the
+	 * account of every processor a form is paid on can collect, so the ordinary donor never picks a cadence that
 	 * reaches this. what does reach it is a page served while the account still held what a
 	 * repeating gift is charged against, posted after it stopped — ../forms/cadence-cache.ts keeps
 	 * that answer in the process's cache for minutes, and the donation path deliberately does not gate on the
