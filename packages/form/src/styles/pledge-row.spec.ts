@@ -4,11 +4,10 @@ import { REGISTRY_CLASS } from '../parts';
 
 // node pool: the sheets read as text, as ./press-gap.spec.ts reads them. a pledge's summary row is its
 // label and its value on one line (`.pledge-summary` in ../pledge-screen.ts), and the custodian is a
-// value the donor types, up to `MAX_CUSTODIAN` characters in ../v1.ts. grid sizing grows a content
-// track to its max-content before an `fr` track gets any space, so the value's track is the `fr` one
-// floored at 0 and the label's is `fit-content`: the label keeps its own words' width up to a share
-// of the row, past which it wraps, because a contribution's names its sponsor. the value wraps in
-// what is left, `overflow-wrap: anywhere` breaking a name with no space in it.
+// value the donor types, up to `MAX_CUSTODIAN` characters in ../v1.ts. grid sizing grows an
+// `auto` track to its max-content before an `fr` track gets any space, so the value's track is the
+// `fr` one floored at 0 and the label's is `auto`: the label keeps its own words' width and the value
+// wraps in what is left, `overflow-wrap: anywhere` breaking a name with no space in it.
 
 type Rule = { readonly selectors: readonly string[]; readonly stated: ReadonlyMap<string, string> };
 
@@ -39,9 +38,9 @@ const stated = (selector: string, property: string): string | undefined =>
 		?.stated.get(property);
 
 describe('a pledge’s summary row', () => {
-	it('sizes the label to its words, up to 55% of the row, and gives the value what is left', () => {
+	it('sizes the label to its words and gives the value what is left', () => {
 		expect(stated('.pledge-summary .pledge-row', 'grid-template-columns')).toBe(
-			'fit-content(55%) minmax(0, 1fr)'
+			'auto minmax(0, 1fr)'
 		);
 	});
 

@@ -821,16 +821,16 @@ describe('/admin/forms/[id] load', () => {
 		expect((await boxes()).originsBoxes.allowed_origins).toEqual(['https://acme.org']);
 	});
 
-	it('seeds no blank chip when the form has no sites', async () => {
+	it('seeds no blank chip when the form lists no site', async () => {
 		await run(stmt('update form set allowed_origins = ? where id = ?', '[]', FORM_ID));
 		expect((await boxes()).originsBoxes.allowed_origins).toEqual([]);
 	});
 
-	it('opens without an error on a form with no sites', async () => {
+	it('opens without an error on a form that lists no site', async () => {
 		// a form seeded from a record reports no error until it is submitted, and the seam is what
 		// gives it: a message reaches a form only through the result an action returned
 		// (`$lib/admin/use-admin-form.ts`). so this screen publishes boxes and no error channel at
-		// all — without that, a form with no site would open already refused by its own group rule,
+		// all — without that, a form that lists no site would open already refused by its own group rule,
 		// over boxes nobody has touched.
 		await run(stmt('update form set allowed_origins = ? where id = ?', '[]', FORM_ID));
 		const seeded = await boxes();
@@ -1221,9 +1221,8 @@ describe('/admin/forms/[id] — Live while a blocker stands', () => {
 		expect((await readForm(db, FORM_ID))?.status).toBe('draft');
 	});
 
-	it('lets a form on no site at all go Live', async () => {
-		// where a form goes is not a second gate on Live. a form is made ahead of the site it goes on,
-		// so the empty list is a complete state and a form on no site publishes.
+	it('lets a form on its default site alone go Live', async () => {
+		// where a form goes is not a second gate on Live: the default site is one every form is on.
 		await run(stmt('update form set allowed_origins = ? where id = ?', '[]', FORM_ID));
 
 		const { redirect } = await post(NAME_FORM, FORM_ID, submission(NAME_FORM));
@@ -1354,15 +1353,31 @@ describe('/admin/forms/[id] — the sites field', () => {
 		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://give.acme.org']);
 	});
 
-	it('empties a form of every site, because a form may wait on no site', async () => {
-		// a form stands on no site while the site it goes on is still being made, so this group states
-		// no rule at all about the empty list and neither does the status group.
+	it('takes every listed site off a form, which leaves it on its default site', async () => {
+		// this group states no rule about the empty list and neither does the status group: the default
+		// site is stored on no form, so nothing posted here can take it off.
 		//
 		// the group with nothing selected submits no key at all, which is the body this posts.
 		const { failure, redirect } = await post(ORIGINS_FORM, FORM_ID, {});
 		expect(failure).toBeUndefined();
 		expect(redirect?.status).toBe(303);
 		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual([]);
+	});
+
+	it('names the pinned address as the default site, and stores it on no form', async () => {
+		const vars = { ...READY, BETTER_AUTH_URL: 'https://donate.example.org' };
+		const { ownSite, snippet } = await runLoad({ vars });
+		expect(ownSite).toBe('https://donate.example.org');
+		expect(snippet).toContain('src="https://donate.example.org/embed.js"');
+
+		const { redirect } = await post(
+			ORIGINS_FORM,
+			FORM_ID,
+			{ allowed_origins: ['https://acme.org'], new_site: 'donate.example.org' },
+			vars
+		);
+		expect(redirect?.status).toBe(303);
+		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://acme.org']);
 	});
 
 	it('saves a site no form was on yet, which other forms then suggest', async () => {

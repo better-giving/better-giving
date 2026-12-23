@@ -9,7 +9,10 @@ import { recordGiftInHand } from '../donations/record-in-hand';
 import { writeOrgRow } from '../org/org-row.testing';
 import { ensureDonationPage } from '../pages/donation-page';
 import { dispute, noteGift, refund, repeatingGift } from '../pages/settled-gifts.testing';
-import { giftNetRaised } from './queries';
+import { NEW_FORM } from '../../forms/new-form';
+import { parseFormInput } from '../forms/form-input';
+import { createForm } from '../forms/queries';
+import { giftNetRaised, readGiftsThroughForms, readRaisedThroughForm } from './queries';
 import { client, run, stmt } from '$lib/server/db/database.testing';
 
 // what one gift still stands at in the books, read through the scalar subquery the donate page's
@@ -206,5 +209,44 @@ describe('giftNetRaised()', () => {
 		});
 		expect(recorded.ok).toBe(true);
 		expect(await netOf(handId)).toBe(3_000);
+	});
+});
+
+describe('readGiftsThroughForms()', () => {
+	/** a second form beside the donation page's, so a figure can land on the wrong one. */
+	async function anotherForm(): Promise<string> {
+		const input = parseFormInput({ ...NEW_FORM, name: 'Winter coats' });
+		if (!input.ok) throw new Error('the fixture form did not parse');
+		const stored = await createForm(db, input.value);
+		if (stored === null) throw new Error('the fixture form was not stored');
+		return stored.id;
+	}
+
+	it('sums each form’s own gifts and counts the ones still in the sum', async () => {
+		const other = await anotherForm();
+		await noteGift(db, formId, { amountMinor: 10_000 });
+		const part = await noteGift(db, formId, { amountMinor: 5_000 });
+		await refund(db, part.txn, 1_000);
+		const whole = await noteGift(db, formId, { amountMinor: 3_000 });
+		await refund(db, whole.txn, 3_000);
+		await noteGift(db, formId, { amountMinor: 7_000, settles: false });
+		await noteGift(db, formId, { amountMinor: 4_000, currency: 'EUR' });
+		await noteGift(db, other, { amountMinor: 2_500 });
+
+		const rows = await readGiftsThroughForms(db, [formId, other]);
+
+		expect(rows).toHaveLength(2);
+		expect(rows).toContainEqual({ formId, raisedMinor: 14_000, gifts: 2 });
+		expect(rows).toContainEqual({ formId: other, raisedMinor: 2_500, gifts: 1 });
+		// the same figure as a page's goal is read from.
+		expect(await readRaisedThroughForm(db, formId)).toEqual({ raisedMinor: 14_000 });
+	});
+
+	it('answers only for the forms asked about, and with no row for one with no gifts', async () => {
+		const other = await anotherForm();
+		await noteGift(db, formId);
+
+		expect(await readGiftsThroughForms(db, [other])).toEqual([]);
+		expect(await readGiftsThroughForms(db, [])).toEqual([]);
 	});
 });

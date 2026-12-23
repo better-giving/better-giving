@@ -22,10 +22,7 @@ export type PledgeRow = {
 	readonly mono?: true;
 };
 
-/**
- * what was pledged: the shares of a ticker, or the amount and the custodian sending it. the shares
- * are all of those to transfer, any contribution's included (`Pledge` in ./v1.ts).
- */
+/** what was pledged: the shares of a ticker, or the amount and the custodian sending it. */
 export function pledgeSummary(pledge: Pledge, money: (minor: number) => string): PledgeRow[] {
 	return pledge.method === 'stock'
 		? [
@@ -85,17 +82,17 @@ export function pledgeDetails(pledge: Pledge): PledgeRow[] {
  *
  * built in the browser from the pledge the screen holds, and sent by nobody: the deployment mails no
  * instructions, and an address typed into a box here would be one more value this form asked for.
- * the subject names who receives the gift (`doneeName` in ./terms.ts) and the reference; the body
- * is the screen's two lists in the screen's order, a blank line between them, each line
- * `{label}: {value}` with CRLF between lines as RFC 6068 has a body's line breaks.
+ * the subject names the organisation and the reference; the body is the screen's two lists in the
+ * screen's order, a blank line between them, each line `{label}: {value}` with CRLF between lines as
+ * RFC 6068 has a body's line breaks.
  */
 export function instructionsMailto(
 	pledge: Pledge,
-	donee: string,
+	org: string,
 	money: (minor: number) => string
 ): string {
 	const kind = pledge.method === 'stock' ? 'Stock' : 'IRA (QCD)';
-	const subject = `${kind} gift to ${donee}, reference ${pledge.reference}`;
+	const subject = `${kind} gift to ${org}, reference ${pledge.reference}`;
 	const line = (row: PledgeRow) => `${row.label}: ${row.value}`;
 	const body = [
 		...pledgeSummary(pledge, money).map(line),

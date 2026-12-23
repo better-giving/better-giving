@@ -9,7 +9,6 @@ import {
 } from 'react';
 import type { GiftFormReserve } from '../server/pages/reserve';
 import * as copy from './copy';
-import { giftAgreement } from './gift-terms';
 
 // the gift form on a donor page: the `<bg-donate-form>` element packages/form ships, the one an
 // integrator pastes, mounted by react. every donor page mounts it here and nowhere else.
@@ -47,10 +46,6 @@ import { giftAgreement } from './gift-terms';
 // config read lands the element's own wait (`.loading` in packages/form/src/styles/layout.css)
 // stands at the same `--donate-reserve`. the sheet is a plain `<style>`, as ./page-root.tsx's brand
 // scale is: the donor policy's style-src allows inline sheets (../../document-policy.ts).
-//
-// where the config names a fiscal sponsor, the donor's agreement to its terms (./gift-terms.ts)
-// stands in the column right under the form, on every step it draws. it is the page's sentence and
-// no part of the form, which states none of the terms.
 //
 // the attributes are strings, an absent one standing for "not set" and an empty one for a boolean
 // that is on: react 19 sets a custom element's attribute from a string. events come in through a
@@ -192,25 +187,6 @@ export function DonateForm({
 				<div data-gift-form-reserve="" role="status">
 					<span className="vh">{copy.GIFT_FORM_LOADING}</span>
 				</div>
-			)}
-			{config.sponsor === undefined ? null : (
-				<p className="page-gift-agreement">
-					{giftAgreement(config.sponsor).map((run) =>
-						typeof run === 'string' ? (
-							run
-						) : (
-							<a
-								key={run.href}
-								href={run.href}
-								target="_blank"
-								rel="noopener noreferrer"
-								aria-label={`${run.text}, opens in a new tab`}
-							>
-								{run.text}
-							</a>
-						)
-					)}
-				</p>
 			)}
 		</div>
 	);

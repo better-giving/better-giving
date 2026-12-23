@@ -5,7 +5,7 @@ import type { FormInputField } from '$lib/forms/fields';
 import { MAX_FORM_NAME } from '$lib/forms/input-schema';
 import { STAFF_USER_ID } from '$lib/server/auth';
 import type { Db } from '$lib/server/db/client';
-import { database, staff } from '../context';
+import { database, platform, staff } from '../context';
 import { action } from './_app.admin.forms.$id';
 
 // a node spec, not a workers one, and the split is CLAUDE.md's: what is asserted here is the half
@@ -84,7 +84,7 @@ type Rejection = {
  *
  * the amounts are a repeating row editor, so each row carries its own indexed name — the one
  * bracket a submitted body may hold (`$lib/server/conform.ts`) — and the sites all repeat one name.
- * a form with no sites submits no key for the group.
+ * a form that lists no site submits no key for the group.
  *
  * every body names the form it was submitted from, because the screen's markup does: one `action`
  * serves four submissions and that box is what tells them apart. it carries a version for the same
@@ -120,6 +120,7 @@ async function post(form: string, fields: Record<string, string | string[]>) {
 	});
 	const context = new RouterContextProvider();
 	context.set(database, NO_HANDLE);
+	context.set(platform, { env: {} } as never);
 	context.set(staff, { id: STAFF_USER_ID } as never);
 
 	const returned = (await action({
@@ -325,8 +326,8 @@ describe('/admin/forms/[id] the sites group — what never reaches the database'
 	it('carries a body that never mentions the sites past every rule the schema states', async () => {
 		// a group with nothing selected submits no key rather than an empty one, so this is the
 		// submission a rendered page actually makes. `.prefault([])` in `$lib/forms/input-schema.ts`
-		// feeds that absence through the rule, and the rule has nothing to say about it: a form may be
-		// on no site while the site it goes on is being made. so the save goes on to the write,
+		// feeds that absence through the rule, and the rule has nothing to say about it: the form
+		// is still on its default site. so the save goes on to the write,
 		// which is where it meets the handle this spec deliberately does not have — a 500 with no
 		// field error is the shape of "it got that far".
 		// the deployer's screen always draws the site input, so an empty one is what arrives beside

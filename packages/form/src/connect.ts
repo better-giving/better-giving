@@ -39,8 +39,7 @@ import {
 	coinEstimate,
 	contributionIsAsked,
 	contributionMinor,
-	contributionShares,
-	offeredRates,
+	contributionRates,
 	pressesOnDetails,
 	pickedCurrency,
 	pickedMethod,
@@ -71,7 +70,6 @@ import {
 	givesOnce,
 	ONE_TIME_RAILS,
 	sharesOf,
-	sumShares,
 	type AmountDecision,
 	type FormValue,
 	type PayerField
@@ -98,7 +96,6 @@ import {
 } from './v1';
 import type { PledgeRow } from './pledge';
 import type { PaymentReading } from './ports';
-import { sponsorShortName } from './terms';
 import {
 	continueLabel,
 	methodRows,
@@ -118,8 +115,6 @@ import {
 	unitOfKey,
 	SEARCH_WITH_STOCK,
 	SEARCH_WITHOUT_STOCK,
-	donationFor,
-	TOTAL,
 	type CoinReview,
 	type UnitPill
 } from './unit';
@@ -286,10 +281,9 @@ export type State =
 			 */
 			readonly pickedMethod?: PaymentMethod;
 			/**
-			 * present exactly on a stock gift's review step: the gift and the program it goes to, with
-			 * the contribution and the total in shares where one counts, listed as the pledge screens
-			 * list what was pledged (`pledgeSummary` in ./pledge.ts), in place of a receipt — there is
-			 * no money to total — and `submitButton` saves the pledge.
+			 * present exactly on a stock gift's review step: the gift and the program it goes to, as the
+			 * pledge screens list what was pledged (`pledgeSummary` in ./pledge.ts), in place of a
+			 * receipt — there is no money to total — and `submitButton` saves the pledge.
 			 */
 			readonly stockSummary?: readonly PledgeRow[];
 			/**
@@ -502,21 +496,31 @@ export type GiftView = {
  * the chips are `contributionGroup`'s, and the custom box is open while its `'custom'` option is
  * picked. `minor` is what the row adds to the charge — the pick's amount while it counts on the
  * review step (`contributionMinor` in ./checkout.machine.ts), and the quote's own
- * `contributionMinor` once one is minted. `shares` stands in its place on a stock gift, whose
- * contribution is shares of the same ticker: what the row adds, `null` while it adds none, and the
- * gift and it together, each as the stock list words them (`5 shares`, the gift's own row naming the
- * ticker). `refusal` is why leaving the box or pressing the step's button refused the custom amount.
- * `sponsor` names who receives it, the short name off `sponsorShortName` in ./terms.ts.
+ * `contributionMinor` once one is minted. `refusal` is why a left box or a pressed Donate refused
+ * the custom amount. `sponsor` names who receives it, the short name off `sponsorShortName` below.
  */
 export type ContributionView = {
 	readonly sponsor: { readonly legalName: string; readonly shortName: string };
 	readonly minor: number;
-	readonly shares?: { readonly added: string | null; readonly total: string };
 	readonly refusal: ContributionRefusal | null;
 };
 
 /** the custom chip's name, which is the group's last option. */
 const CUSTOM_CONTRIBUTION_LABEL = 'Custom amount';
+
+/** a corporate designation closing a legal name, with the comma before it. */
+const CORPORATE_SUFFIX =
+	/,?\s+(?:inc\.?|incorporated|corp\.?|corporation|llc|l\.l\.c\.|ltd\.?|limited)$/i;
+
+/**
+ * the name a sponsor goes by on the card: its legal name less one closing corporate designation —
+ * "Better Giving, Inc." is "Better Giving". the legal name itself where nothing is left without it.
+ */
+export function sponsorShortName(legalName: string): string {
+	const name = legalName.trim();
+	const short = name.replace(CORPORATE_SUFFIX, '').trim();
+	return short === '' ? name : short;
+}
 
 /**
  * an amount as the contribution box holds it: every minor digit the currency has, so `$10` reads
@@ -562,31 +566,10 @@ function contributionView(snapshot: CheckoutSnapshot, state: State): Contributio
 	const minor =
 		context.quote === null ? contributionMinor(context) : (context.quote.contributionMinor ?? 0);
 	if (deciding ? !contributionIsAsked(context) : minor === 0) return null;
-	const shares = sharesView(context);
 	return {
 		sponsor: { legalName: sponsor.legalName, shortName: sponsorShortName(sponsor.legalName) },
 		minor,
-		...(shares === null ? {} : { shares }),
 		refusal: deciding ? draft.refusal : null
-	};
-}
-
-/** a share count as the card words it: `1 share`, `12.5 shares`. */
-function sharesPhrase(shares: string): string {
-	return `${shares} ${shares === '1' ? 'share' : 'shares'}`;
-}
-
-/** a stock gift's contribution in words (`ContributionView.shares`), or `null` on any other gift. */
-function sharesView(
-	context: CheckoutSnapshot['context']
-): NonNullable<ContributionView['shares']> | null {
-	const inKind = context.fv?.inKind;
-	if (inKind?.kind !== 'stock') return null;
-	const { shares } = inKind;
-	const added = contributionShares(context);
-	return {
-		added: added === null ? null : sharesPhrase(added),
-		total: sharesPhrase(added === null ? shares : (sumShares(shares, added) ?? shares))
 	};
 }
 
@@ -684,7 +667,7 @@ export type CheckoutApi<
 	 * the custom box: `value` is the amount it holds as text (`''` while empty), `onChange` takes
 	 * what was typed, and `onCommit` is the box being left, where an amount is refused, an empty box
 	 * included, and the pick kept. text nothing can read as an amount is not sent, so the last amount
-	 * stands. on a stock gift it holds shares as they were typed, as `quantityField` above does.
+	 * stands.
 	 */
 	readonly contributionField: T['field'];
 	readonly submitButton: T['button'];
@@ -833,10 +816,8 @@ export function paymentReading(snapshot: CheckoutSnapshot): PaymentReading | nul
 function stockSummaryOf(config: FormConfig, fv: FormValue): readonly PledgeRow[] {
 	const { inKind } = fv;
 	if (inKind?.kind !== 'stock') return [];
-	const gift: PledgeRow = {
-		label: 'Gift',
-		value: `${sharesPhrase(inKind.shares)} of ${inKind.ticker}`
-	};
+	const unit = inKind.shares === '1' ? 'share' : 'shares';
+	const gift: PledgeRow = { label: 'Gift', value: `${inKind.shares} ${unit} of ${inKind.ticker}` };
 	const { program } = config;
 	if (program === undefined) return [gift];
 	const name =
@@ -844,31 +825,6 @@ function stockSummaryOf(config: FormConfig, fv: FormValue): readonly PledgeRow[]
 			? program.name
 			: (program.options.find((option) => option.id === fv.programId)?.name ?? NO_PROGRAM_LABEL);
 	return [gift, { label: 'Program', value: name }];
-}
-
-/**
- * a stock gift's list on its review step (`stockSummaryOf`), with a contribution counted beside the
- * gift: the sponsor's row under the gift's and the shares to send last, where the receipt has them.
- */
-function stockReviewOf(
-	context: CheckoutSnapshot['context'],
-	fv: FormValue
-): { readonly stockSummary?: readonly PledgeRow[] } {
-	if (fv.inKind?.kind !== 'stock') return {};
-	const [gift, ...rest] = stockSummaryOf(context.config, fv);
-	const { sponsor } = context.config;
-	const shares = sharesView(context);
-	if (gift === undefined || sponsor === undefined || shares === null || shares.added === null) {
-		return { stockSummary: stockSummaryOf(context.config, fv) };
-	}
-	return {
-		stockSummary: [
-			gift,
-			{ label: donationFor(sponsorShortName(sponsor.legalName)), value: shares.added },
-			...rest,
-			{ label: TOTAL, value: shares.total }
-		]
-	};
 }
 
 /** the coin review projection, where the gift is in crypto. */
@@ -931,7 +887,9 @@ export function toState(snapshot: CheckoutSnapshot): State {
 					phase,
 					...rail,
 					...pickedMethodOf(context),
-					...stockReviewOf(context, fv),
+					...(fv.inKind?.kind === 'stock'
+						? { stockSummary: stockSummaryOf(context.config, fv) }
+						: {}),
 					...coinReviewOf(context, fv)
 				};
 
@@ -1044,7 +1002,9 @@ export function toState(snapshot: CheckoutSnapshot): State {
 							? {}
 							: { method: context.payerDraft.method }),
 						...pickedMethodOf(context),
-						...stockReviewOf(context, fv),
+						...(fv.inKind?.kind === 'stock'
+							? { stockSummary: stockSummaryOf(context.config, fv) }
+							: {}),
 						...coinReviewOf(context, fv)
 					};
 		case 'mandate':
@@ -1561,7 +1521,7 @@ export function connect<
 		contributionGroup: normalize.group({
 			name: 'contribution',
 			options: [
-				...offeredRates(context).map((rate) => ({
+				...contributionRates(config, context.fv?.amountMinor ?? 0).map(({ rate }) => ({
 					value: rate,
 					label: contributionPercent(rate, config),
 					checked: context.contribution?.pick === rate,
@@ -1582,20 +1542,14 @@ export function connect<
 			name: 'contribution',
 			inputMode: 'decimal',
 			value:
-				context.contribution?.typedShares !== undefined
-					? context.contribution.typedShares.text
-					: context.contribution?.typedMinor == null
-						? ''
-						: contributionFigure(
-								context.contribution.typedMinor,
-								config.locale,
-								pickedCurrency(context).code
-							),
+				context.contribution?.typedMinor == null
+					? ''
+					: contributionFigure(
+							context.contribution.typedMinor,
+							config.locale,
+							pickedCurrency(context).code
+						),
 			onChange: (text: string) => {
-				if (context.contribution?.typedShares !== undefined) {
-					send({ type: 'SET_CONTRIBUTION_SHARES', shares: text });
-					return;
-				}
 				if (text.trim() === '') {
 					send({ type: 'SET_CONTRIBUTION', amountMinor: null });
 					return;

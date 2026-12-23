@@ -131,6 +131,9 @@ describe('db:provision', () => {
 		const printedKey = /^Connector key .*: (bgc_[A-Za-z0-9_-]{43})$/m.exec(printed)?.[1] ?? '';
 		expect(await findLiveKey(db, printedKey)).toMatchObject({ allowedBy: 'setup' });
 		expect(printed).toContain('an invitation for nadia@riverbank.example;');
+		expect(printed).toContain(
+			`allowed on ${PIN} and https://give.riverbank.example and https://www.give.riverbank.example;`
+		);
 
 		const after = await counts(client);
 		expect(after).toEqual({ profile: 1, forms: 1, invitations: 1, keys: 1 });
@@ -536,9 +539,25 @@ describe('db:provision website origins', () => {
 	])('reads %s', async (_name, website, origins) => {
 		const made = await scratch();
 		const outcome = await provisionSite(createDb(made.client), { ...REQUEST, website }, PIN);
-		expect(outcome).toMatchObject({ kind: 'created', origins });
+		expect(outcome).toMatchObject({ kind: 'created', origins: [PIN, ...origins] });
 		const form = (await made.client.execute('select allowed_origins from form')).rows[0];
 		expect(JSON.parse(String(form?.allowed_origins))).toEqual(origins);
+	});
+
+	it.each([
+		['the deployment’s own address', PIN, PIN, []],
+		[
+			'a website whose www host is the deployment’s own address',
+			'https://example.org',
+			'https://www.example.org',
+			['https://example.org']
+		]
+	])('stores no default site for %s', async (_name, website, pin, stored) => {
+		const made = await scratch();
+		const outcome = await provisionSite(createDb(made.client), { ...REQUEST, website }, pin);
+		expect(outcome).toMatchObject({ kind: 'created', origins: [pin, ...stored] });
+		const form = (await made.client.execute('select allowed_origins from form')).rows[0];
+		expect(JSON.parse(String(form?.allowed_origins))).toEqual(stored);
 	});
 });
 

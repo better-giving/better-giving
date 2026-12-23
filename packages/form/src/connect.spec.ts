@@ -3,9 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { checkoutMachine, ESTIMATE_DEBOUNCE_MS } from './checkout.machine';
 import { COIN_PRICE_FAILED } from './unit';
 import type { CheckoutEvent } from './checkout.machine';
-import { connect, paymentReading, TOP_LEVEL_STATES, type PropTypes } from './connect';
+import {
+	connect,
+	paymentReading,
+	sponsorShortName,
+	TOP_LEVEL_STATES,
+	type PropTypes
+} from './connect';
 import type { CheckoutPorts } from './ports';
-import { sponsorShortName } from './terms';
 import { PAYMENT_METHODS, type FormConfig, type PaymentMethod, type QuoteRequest } from './v1';
 
 // node pool, and that is the point of the seam: prop getters are plain objects until a
@@ -1200,12 +1205,7 @@ describe('the pledge projection', () => {
 describe('the contribution projection', () => {
 	const SPONSORED: FormConfig = {
 		...CONFIG,
-		sponsor: {
-			legalName: 'Better Giving, Inc.',
-			ein: '12-3456789',
-			termsUrl: 'https://example.org/terms-of-use/',
-			privacyUrl: 'https://example.org/privacy-policy/'
-		},
+		sponsor: { legalName: 'Better Giving, Inc.', ein: '12-3456789' },
 		contribution: { options: [0.1, 0.125], startsAt: 0.1 }
 	};
 
@@ -1320,55 +1320,5 @@ describe('the contribution projection', () => {
 		expect(dropped.get().state.step).toBe('confirm');
 		expect(dropped.get().contribution).toBeNull();
 		expect(dropped.get().confirmButton).toMatchObject({ totalMinor: 2606 });
-	});
-
-	describe('on a stock gift', () => {
-		/** the review step of a gift of `shares` of AAPL, given to one program. */
-		const stockReview = (shares: string) =>
-			api(
-				(send) => {
-					send({ type: 'PICK_METHOD', method: 'stock' } as never);
-					send({ type: 'SET_UNIT', unit: { kind: 'stock', ticker: 'AAPL' } } as never);
-					send({ type: 'SET_QUANTITY', quantity: shares } as never);
-					readyToSubmit(send);
-				},
-				{
-					config: {
-						...SPONSORED,
-						paymentMethods: ['card', 'stock'],
-						program: { mode: 'pinned', name: 'Clean water' }
-					},
-					ports: {
-						// held, so the projection is read on the review step and while the save is out.
-						pledges: {
-							id: () => 'pledge_1',
-							save: () => new Promise(() => {}),
-							told: async () => {}
-						}
-					}
-				}
-			);
-		type Group = { options: { label: string; onChange: () => void }[] };
-
-		it('lists the sponsor’s shares and the total once one is picked, and while it is saved', () => {
-			const { actor, get } = stockReview('10');
-			(get().contributionGroup as Group).options[0]?.onChange();
-
-			const stockSummary = [
-				{ label: 'Gift', value: '10 shares of AAPL' },
-				{ label: 'Donation for Better Giving', value: '1 share' },
-				{ label: 'Program', value: 'Clean water' },
-				{ label: 'Total', value: '11 shares' }
-			];
-			expect(get().contribution).toMatchObject({
-				minor: 0,
-				shares: { added: '1 share', total: '11 shares' }
-			});
-			expect(get().state).toMatchObject({ step: 'give', stockSummary });
-
-			actor.send({ type: 'SUBMIT' });
-			expect(get().state).toMatchObject({ step: 'working', stockSummary });
-			expect(get().contribution).toBeNull();
-		});
 	});
 });

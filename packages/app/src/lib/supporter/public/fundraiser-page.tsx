@@ -3,7 +3,6 @@ import registryBadge from '@better-giving/operator/registry/styles/badge-css.css
 import registryNoticeCard from '@better-giving/operator/registry/styles/notice-card-css.css?url';
 import registryProgress from '@better-giving/operator/registry/styles/progress-css.css?url';
 import { formatOffer } from '@better-giving/form/money';
-import { type GiftFaq, giftFaq } from '../../donate/gift-terms';
 import type { FormConfig } from '@better-giving/form/v1';
 import { type ReactNode, useId } from 'react';
 import { DonateForm } from '../../donate/donate-form';
@@ -17,7 +16,6 @@ import {
 	PlainPage,
 	SITE_CHROME_SHEETS
 } from '../../donate/plain-page';
-import { HowYourGiftWorks } from '../../donate/sections/gift-faq';
 import { DonorMessages, type DonorMessagesWiring } from '../../donate/sections/messages';
 import { Share } from '../../donate/sections/share';
 import { SiteFooter } from '../../donate/site-footer';
@@ -44,11 +42,9 @@ import type {
 // the layout ./fundraiser.css gives it: who it is for, the title, the supporter's byline,
 // the photo where there is one, what has been raised and the share row directly under it, then the
 // donation box and who the gift goes to, then the story and the messages from donors. on a phone
-// they stand in that order; where the form names a fiscal sponsor, "How your gift works"
-// ($lib/donate/sections/gift-faq.tsx) closes the story's column, after the messages. from 60rem the
-// box and who it goes to are a column beside the rest. the donation box is the page's one primary.
-// the site nav heads it and the site footer closes it, as on every donor page; "Start your own
-// fundraiser", where the setting is on, stands over the footer.
+// they stand in that order; from 60rem the box and who it goes to are a column beside the rest. the
+// donation box is the page's one primary. the site nav heads it and the site footer closes it, as on
+// every donor page; "Start your own fundraiser", where the setting is on, stands over the footer.
 //
 // ended, it is an ended campaign's screen with the final total under the thanks and no box. hidden,
 // pending and unknown alike are the plain notice an unknown campaign address gets, so a visitor
@@ -102,11 +98,6 @@ export function firstName(name: string): string {
 export type FundraiserPageViewProps = FundraiserPageProps & {
 	/** the donation box, built by the caller: `FundraiserPageWithCard` builds the gift form. */
 	readonly donationBox: ReactNode;
-	/**
-	 * the "How your gift works" questions where the box's form has a fiscal sponsor (`giftFaq` in
-	 * $lib/donate/gift-terms.ts); null or absent where it has none, and nothing is drawn for them.
-	 */
-	readonly giftFaq?: GiftFaq | null | undefined;
 	/**
 	 * what "Messages from donors" asks for six more with; absent, the section is not drawn whatever
 	 * the fundraiser holds.
@@ -202,11 +193,6 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 								locale={money.locale}
 								shape="list"
 							/>
-						)}
-						{props.giftFaq === null || props.giftFaq === undefined ? null : (
-							<section data-area="gift-faq">
-								<HowYourGiftWorks faq={props.giftFaq} />
-							</section>
 						)}
 					</div>
 				</div>
@@ -336,11 +322,7 @@ export function FundraiserPageWithCard({
 	readonly donorMessages?: DonorMessagesWiring | undefined;
 }) {
 	return (
-		<FundraiserPage
-			{...page}
-			donationBox={<DonateForm config={config} reserve={reserve} />}
-			giftFaq={giftFaq(config)}
-		/>
+		<FundraiserPage {...page} donationBox={<DonateForm config={config} reserve={reserve} />} />
 	);
 }
 

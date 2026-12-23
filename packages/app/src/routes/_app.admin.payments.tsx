@@ -95,7 +95,7 @@ const RECURRING_FORM = defineForm({
 });
 
 /**
- * Register all sites, which states nothing: the hostnames are this request's own address and every
+ * Register all sites, which states nothing: the hostnames are the deployment's own address and every
  * form's sites, never a value a body could name ($lib/server/payments/wallet-hosts.ts).
  */
 const WALLETS_FORM = defineForm({ id: WALLETS_FORM_ID, schema: z.object({}) });
@@ -199,8 +199,9 @@ export async function action(args: Route.ActionArgs) {
 		const submission = parseForm(body, WALLETS_FORM);
 		if (!submission.ok) return invalid(400, submission.reject());
 
-		const asked = await walletHosts(context.get(database), request.url);
-		const stripe = createPaymentProviders(context.get(platform).env).for('stripe');
+		const { env } = context.get(platform);
+		const asked = await walletHosts(env, context.get(database), request.url);
+		const stripe = createPaymentProviders(env).for('stripe');
 		const levelled = await levelWalletDomains(stripe, asked.hosts);
 		if (levelled.state === 'unreadable') {
 			return invalid(500, submission.reject(), {

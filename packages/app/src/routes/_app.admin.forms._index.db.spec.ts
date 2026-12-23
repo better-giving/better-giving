@@ -4,6 +4,7 @@ import { createAuth } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { createDb, type Db } from '$lib/server/db/client';
 import { CREATED_FLASH, redirectWithFlash, SAVED_FLASH } from '$lib/server/flash';
+import { noteGift, refund } from '$lib/server/pages/settled-gifts.testing';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import { finishSetup } from '../webhook-routes.testing';
 import * as layout from './_app';
@@ -11,7 +12,7 @@ import * as forms from './_app.admin.forms._index';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 
 // a db spec rather than a node one because every case here reads a row, and CLAUDE.md splits
-// the pools by what a spec needs. a form's sites, its status and its retirement are written on the
+// the pools by what a spec needs. a form's status and its retirement are written on the
 // screens under `new` and `[id]`, each with a spec of its own. this route writes nothing.
 //
 // the chain is mounted rather than the loader called, which is ../route-request.testing.ts's
@@ -74,9 +75,22 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-	// before the forms, because `page.form_id` points there and nothing carries an ON DELETE.
-	await run(stmt('delete from page'));
-	await run(stmt('delete from form'));
+	// before the forms, because a gift and a page point there and nothing carries an ON DELETE.
+	for (const table of [
+		'zapier_delivery',
+		'quickbooks_sync',
+		'ledger_entry',
+		'entry_group',
+		'payment',
+		'line_item',
+		'gift_match',
+		'donation',
+		'contact',
+		'page',
+		'form'
+	]) {
+		await run(stmt(`delete from ${table}`));
+	}
 	await run(
 		stmt(
 			`insert into form (id, name, status, revenue_account_id, currency, created_at, updated_at)
@@ -188,7 +202,8 @@ type Loaded = {
 		id: string;
 		name: string;
 		status: string;
-		origins: string[];
+		raisedMinor: number;
+		gifts: number;
 	}[];
 	giftsBlocked: boolean;
 };
@@ -221,10 +236,7 @@ async function runLoad(
 	return payload(await visit(reason, flash, search));
 }
 
-/**
- * the address a site's press at the foot of a record navigates to, built the way the screen builds
- * it.
- */
+/** the address a record's snippet press navigates to, built the way the screen builds it. */
 function embedQuestion(id: string): string {
 	return `?embed=${encodeURIComponent(id)}`;
 }
@@ -291,12 +303,26 @@ describe('/admin/forms load', () => {
 		expect((await runLoad()).forms.map((f) => f.id)).toEqual([FORM_ID]);
 	});
 
-	it('hands the origins over decoded, never as the JSON the column holds', async () => {
+	it('gives each form its own gifts, and nothing to one that has none', async () => {
+		const quiet = 'frm_adminformstest2';
 		await run(
-			stmt('update form set allowed_origins = ? where id = ?', '["https://acme.org"]', FORM_ID)
+			stmt(
+				`insert into form (id, name, status, revenue_account_id, currency, created_at, updated_at)
+			 values (?, 'Winter coats', 'live', ?, 'USD', 0, 0)`,
+				quiet,
+				revenueAccountId
+			)
 		);
-		const [form] = (await runLoad()).forms;
-		expect(form?.origins).toEqual(['https://acme.org']);
+		await noteGift(db, FORM_ID, { amountMinor: 10_000 });
+		const { txn } = await noteGift(db, FORM_ID, { amountMinor: 5_000 });
+		await refund(db, txn, 1_000);
+
+		const listed = (await runLoad()).forms;
+		expect(listed.find((form) => form.id === FORM_ID)).toMatchObject({
+			raisedMinor: 14_000,
+			gifts: 2
+		});
+		expect(listed.find((form) => form.id === quiet)).toMatchObject({ raisedMinor: 0, gifts: 0 });
 	});
 
 	it('hands the status over as the column holds it, for the page to put words to', async () => {
@@ -323,7 +349,13 @@ describe('/admin/forms load', () => {
 		// the snippet is one of those absences now and is the reason this key set shrank: no record on
 		// the list draws it, and it crossed the wire once per form for a card drawn over one.
 		const [form] = (await runLoad()).forms;
-		expect(Object.keys(form ?? {}).sort()).toEqual(['id', 'name', 'origins', 'status']);
+		expect(Object.keys(form ?? {}).sort()).toEqual([
+			'gifts',
+			'id',
+			'name',
+			'raisedMinor',
+			'status'
+		]);
 	});
 
 	it('publishes the forms, the create outcome, the embed question and whether gifts are blocked, and nothing else', async () => {
@@ -426,7 +458,7 @@ describe('/admin/forms load — the form the address asks to embed', () => {
 
 	it('hands the card the two placements, built against this request’s own origin', async () => {
 		// no hostname is committed to this repo — a fork inheriting a hardcoded one would inherit a
-		// pointer at a domain it does not own. so the host is the request's.
+		// pointer at a domain it does not own. so with no address pinned the host is the request's.
 		//
 		// the reservation is spelled by the module that owns it rather than copied in here: what this
 		// case is about is the origin and the split, and a second copy of the block would be one more
@@ -437,6 +469,15 @@ describe('/admin/forms load — the form the address asks to embed', () => {
 			`<script src="${ORIGIN}/embed.js" async></script>\n${PRE_UPGRADE_RESERVATION}`
 		);
 		expect(embedding?.element).toBe(`<bg-donate-form form="${FORM_ID}"></bg-donate-form>`);
+	});
+
+	it('names the pinned address in the snippet, whichever host is read', async () => {
+		const response = await request(
+			new Request(`${ORIGIN}${LIST}${embedQuestion(FORM_ID)}`, { headers: { cookie: session } }),
+			{ env: { ...bindings, BETTER_AUTH_URL: 'https://donate.example.org' } as Env }
+		);
+		const { embedding } = await payload(response);
+		expect(embedding?.runtime).toContain('src="https://donate.example.org/embed.js"');
 	});
 
 	it('asks about nothing on a plain visit', async () => {

@@ -21,7 +21,7 @@ import { StatusWord } from '@better-giving/operator/components/status/StatusWord
  * would be wrong here — the ghost is a shape and not a record anybody can reach.
  *
  * two shapes of ghost, because the two lists that draw this card hold different records: a
- * programme is a name and a sentence, and a form is a name and a foot of presses. that is why the
+ * programme is a name and a sentence, and a form is a name and what it has raised. that is why the
  * ghost is the caller's and not something the part builds.
  *
  * `as` is left at its default here. the gallery has no router, and a mounted list hands its own
@@ -47,22 +47,20 @@ const programme = (
 );
 
 const form = (
-	<div className="adm-record">
-		<div className="adm-record__head adm-record__head--marked">
-			<span className="adm-record__mark">
-				<Mark name="blocks" />
-			</span>
+	<div className="adm-record adm-record--raised">
+		<div className="adm-record__head">
 			<span className="adm-record__title">Year-end appeal</span>
-			<StatusWord tone="done">Live</StatusWord>
+			<div className="adm-record__end">
+				<StatusWord tone="done">Live</StatusWord>
+				<span className="ds-icon-bare ds-icon-bare-sm">
+					<Mark name="code" />
+				</span>
+			</div>
 		</div>
-		<ul className="adm-record__origins adm-record__foot">
-			<li>
-				<span className="adm-chip adm-press adm-press--words">form page</span>
-			</li>
-			<li>
-				<span className="adm-chip adm-press">riverside-shelter.org</span>
-			</li>
-		</ul>
+		<p className="adm-record__raised">
+			<span className="adm-record__money">$1,250.00</span>
+			<span>14 gifts</span>
+		</p>
 	</div>
 );
 
