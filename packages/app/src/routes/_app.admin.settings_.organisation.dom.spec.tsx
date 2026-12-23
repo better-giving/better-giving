@@ -865,7 +865,7 @@ describe('the logo', () => {
 	});
 
 	it('says the address’s refusal under the tile', async () => {
-		const refused = 'Save the Organization section first, then add the logo.';
+		const refused = 'Save the Organization page first, then add the logo.';
 		const { root } = screen({}, async () => ({ error: refused }));
 		await pick(root, PICKED);
 		await measure();

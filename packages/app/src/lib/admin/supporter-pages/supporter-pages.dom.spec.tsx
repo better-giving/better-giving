@@ -439,14 +439,24 @@ describe('nothing listed', () => {
 		]);
 	});
 
-	it('draws no way there for a reader who cannot open Settings', () => {
+	it('says who can turn them on to a reader who cannot open Settings', () => {
 		const { host } = mount({ pages: [], enabled: false, settingsHref: null });
 		const card = host.querySelector('.ds-state-card');
 
 		expect(card?.querySelector('.ds-state-card-title')?.textContent).toBe(
 			'Supporter campaigns are off'
 		);
+		expect(card?.querySelector('.ds-state-card-body')?.textContent).toBe(
+			'Ask whoever set up this site to turn them on.'
+		);
 		expect(card?.querySelector('a, button')).toBeNull();
+	});
+
+	it('still lists the campaigns people started once they are off', () => {
+		const { host } = mount({ enabled: false });
+
+		expect(host.querySelectorAll('ul > li')).toHaveLength(4);
+		expect(host.querySelector('.ds-state-card')).toBeNull();
 	});
 });
 

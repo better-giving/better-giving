@@ -288,7 +288,7 @@ describe('saving the social media', () => {
 
 		expect(response.status).toBe(409);
 		expect(await refusal(response)).toEqual({
-			'': ['Save the Organization section first, then save this again.']
+			'': ['Save the Organization page first, then save this again.']
 		});
 		expect(await storedProfile()).toBeNull();
 	});

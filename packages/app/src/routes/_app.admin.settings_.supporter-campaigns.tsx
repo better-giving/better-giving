@@ -32,7 +32,7 @@ const NOT_HERE = 'Only whoever set up this site can open Settings.';
 
 const SECTION = 'supporter-campaigns';
 
-const NO_PROFILE = 'Save the Organization section first, then turn supporter campaigns off.';
+const NO_PROFILE = 'Save the Organization page first, then turn supporter campaigns off.';
 
 const SETTING_FORM = defineForm({ id: SUPPORTER_SETTING_FORM_ID, schema: SUPPORTER_SETTING_INPUT });
 

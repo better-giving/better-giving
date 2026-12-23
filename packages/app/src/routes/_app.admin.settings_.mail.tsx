@@ -147,7 +147,7 @@ function MailUnset() {
 			word="Receipts aren’t being sent"
 			body={
 				<>
-					<h3 className="adm-banner__head">For whoever runs the server</h3>
+					<h2 className="adm-banner__head">For whoever runs the server</h2>
 					<p>
 						<MarkedText text="Add the mail values to `.env` (DEPLOY.md, Mail), then recreate the app:" />
 					</p>
@@ -173,7 +173,7 @@ function MailPlaceholders() {
 			word="Receipts aren’t being sent"
 			body={
 				<>
-					<h3 className="adm-banner__head">For whoever runs the server</h3>
+					<h2 className="adm-banner__head">For whoever runs the server</h2>
 					<p>
 						<MarkedText text="Replace the placeholders from `.env.example`, then recreate the app:" />
 					</p>
