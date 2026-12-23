@@ -70,6 +70,7 @@ export const APPEARANCE_INPUTS = [
 	'--_r',
 	'--_r-in',
 	'--_sp1',
+	'--_sp2',
 	'--_sp3',
 	'--_sp4',
 	'--_sp5',
@@ -249,6 +250,15 @@ export function stripeAppearance(read: TokenReader): StripeAppearance {
 	// by. Stripe reads it only while the items are spaced, which is the layout ../embed/stripe.ts
 	// asks for; ../embed/surface.ts spends the same step between the rows drawn outside the frame.
 	put(variables, 'accordionItemSpacing', toPx(value(PAYMENT_ROW.gap), basePx));
+
+	// a label over its box. the card's own stand `--_gap-inside` off theirs in the body line
+	// (`.field-row` in ./layout.css), and that line's slack under the words is part of the gap a donor
+	// sees. the provider sets its labels in a tighter line with next to no slack, so it is sent the
+	// step that draws the same gap rather than the same token.
+	put(variables, 'labelSpacing', toPx(value('--_sp2'), basePx));
+	// and the gap between two rows of fields, held clearly wider than the label gap, so a label
+	// reads with the box under it rather than the one over it.
+	put(variables, 'gridRowSpacing', toPx(value('--_sp4'), basePx));
 
 	// the same text box every other box a donor types into is drawn as — the outline that finds it at
 	// the same weight, and the card's white face inside it (`[part~='field']` in ./parts.css) — so

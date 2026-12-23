@@ -66,6 +66,7 @@ const LENGTH_LANDS_AT: LandsAt = {
 	'--_r': (a) => a.variables.borderRadius,
 	'--_r-in': (a) => a.rules['.AccordionItem']?.borderRadius,
 	'--_sp1': (a) => a.variables.spacingUnit,
+	'--_sp2': (a) => a.variables.labelSpacing,
 	'--_sp3': (a) => a.rules['.AccordionItem']?.paddingTop,
 	'--_sp4': (a) => a.rules['.AccordionItem']?.paddingLeft,
 	'--_sp5': (a) => a.variables.accordionItemSpacing,
@@ -102,6 +103,8 @@ describe('what the provider is handed', () => {
 			'colorTextSecondary',
 			'fontFamily',
 			'fontSizeBase',
+			'gridRowSpacing',
+			'labelSpacing',
 			'spacingUnit'
 		]);
 		expect(Object.keys(appearance.rules).sort()).toEqual([
@@ -127,7 +130,7 @@ describe('what the provider is handed', () => {
 		const appearance = resolveAppearance(card);
 		const sent = JSON.stringify(appearance);
 
-		expect(APPEARANCE_INPUTS.length).toBe(22);
+		expect(APPEARANCE_INPUTS.length).toBe(23);
 		expect(sent).not.toContain('var(');
 		expect(sent).not.toContain('oklch');
 	});
@@ -207,6 +210,8 @@ describe('what the provider is handed', () => {
 		expect(appearance.rules['.AccordionItem']?.paddingLeft).toBe('16px');
 		expect(appearance.rules['.AccordionItem']?.paddingTop).toBe('12px');
 		expect(appearance.variables.accordionItemSpacing).toBe('20px');
+		expect(appearance.variables.labelSpacing).toBe('8px');
+		expect(appearance.variables.gridRowSpacing).toBe('16px');
 		expect(appearance.rules['.AccordionItem']?.borderRadius).toBe('6px');
 		expect(appearance.rules['.Label']?.fontSize).toBe('14px');
 		// the frame is assembled from two tokens rather than from a literal, so both halves have to
@@ -285,6 +290,8 @@ describe('a cascade the sheet never reached at all', () => {
 		expect(appearance.variables).not.toHaveProperty('borderRadius');
 		expect(appearance.variables).not.toHaveProperty('spacingUnit');
 		expect(appearance.variables).not.toHaveProperty('accordionItemSpacing');
+		expect(appearance.variables).not.toHaveProperty('labelSpacing');
+		expect(appearance.variables).not.toHaveProperty('gridRowSpacing');
 		// not one rule read from a token survives, and the whole object is the assertion: a rule
 		// left holding a single declaration is a surface this form claims to have drawn on a page
 		// where it resolved nothing at all. two rules are the exception, because neither reads a
