@@ -49,7 +49,6 @@ beforeEach(async () => {
 
 type Drawn = {
 	copyUrl: string;
-	donateUrl: string;
 	version: number;
 	takingGifts: boolean;
 	unreadable: boolean;
@@ -147,7 +146,6 @@ describe('the Donation page edit page', () => {
 		expect(made).not.toBeNull();
 		expect(drawn).toMatchObject({
 			copyUrl: 'https://donations.example.workers.dev/',
-			donateUrl: 'https://donations.example.workers.dev/donate',
 			unreadable: false,
 			banner: {
 				state: 'public',
@@ -159,7 +157,7 @@ describe('the Donation page edit page', () => {
 		});
 	});
 
-	it('derives both links from BETTER_AUTH_URL when pinned', async () => {
+	it('derives copyUrl from BETTER_AUTH_URL when pinned', async () => {
 		const response = await request(
 			new Request(`${ORIGIN}${EDITOR}`, { headers: { cookie: session } }),
 			{ env: { ...bindings, BETTER_AUTH_URL: 'https://donate.pinned.org' } as Env }
@@ -167,8 +165,7 @@ describe('the Donation page edit page', () => {
 
 		expect(response.status).toBe(200);
 		expect(await response.json()).toMatchObject({
-			copyUrl: 'https://donate.pinned.org/',
-			donateUrl: 'https://donate.pinned.org/donate'
+			copyUrl: 'https://donate.pinned.org/'
 		});
 	});
 });

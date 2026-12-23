@@ -42,7 +42,8 @@ import type { Route } from './+types/_app.admin.donation-page';
 // ($lib/admin/destinations.ts): a plain form of section cards — General, About us, Videos,
 // Donation settings, Settings — under the presses that open and copy the live page, with a banner
 // over them while saved changes wait to be published, and Reset to default at the foot while there
-// is something to reset. the page is always at the deployment's own address (`/`) and always public, so it has no
+// is something to reset. the page is always at the deployment's own address (`/`) and always
+// public, so it has no
 // name, no link and no Unpublish. its Open Home page opens the live page in a new tab, the one
 // press on this surface that does: the shell carries no way to it (@better-giving/operator's
 // Shell.jsx).
@@ -96,10 +97,9 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		console.error('loading the Donation page edit page failed:', e);
 		loadFailed('The Home page');
 	}
-	const published = publishedOrigin(url, readPin(readAuthEnv(env)));
+	const published = new URL('/', publishedOrigin(url, readPin(readAuthEnv(env))));
 	const frame = {
-		copyUrl: new URL('/', published).href,
-		donateUrl: new URL('/donate', published).href,
+		copyUrl: published.href,
 		version: row.updatedAt.getTime(),
 		banner: editBanner(row, now),
 		takingGifts
@@ -158,7 +158,7 @@ function landedWords(answer: AdminActionData): string | null {
 }
 
 export default function DonationPageEditPage({ loaderData, actionData }: Route.ComponentProps) {
-	const { copyUrl, donateUrl, version, banner, takingGifts } = loaderData;
+	const { copyUrl, version, banner, takingGifts } = loaderData;
 	// once the page is read again, which takes Reset's question down: a toast is unreadable under it.
 	const { writing } = useScreenWrite();
 	useLandedToast(actionData, writing ? null : landedWords(actionData));
@@ -175,7 +175,6 @@ export default function DonationPageEditPage({ loaderData, actionData }: Route.C
 				undoable={banner.undoable}
 				liveLink="Open Home page"
 				copyUrl={copyUrl}
-				donateUrl={donateUrl}
 			/>
 			{takingGifts ? null : (
 				<Banner tone="attention" word="Not taking gifts">

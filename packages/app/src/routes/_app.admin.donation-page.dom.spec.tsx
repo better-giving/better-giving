@@ -22,7 +22,6 @@ type Loaded = Extract<Drawn, { unreadable: false }>;
 function fixture(state: BannerState = 'public', hasEdits = false): Loaded {
 	return {
 		copyUrl: 'https://give.example.org/',
-		donateUrl: 'https://give.example.org/donate',
 		version: 1,
 		takingGifts: true,
 		banner: {
@@ -154,7 +153,7 @@ describe('the Home page edit page', () => {
 		// always public, so with nothing waiting the presses stand alone and no banner says it is.
 		expect(document.querySelector('.adm-banner')).toBeNull();
 		const presses = [...document.querySelectorAll('button')].map((one) => one.textContent?.trim());
-		expect(presses).toEqual(expect.arrayContaining(['Copy link', 'Copy donate link']));
+		expect(presses).toContain('Copy link');
 		expect(presses).not.toContain('Unpublish');
 	});
 

@@ -168,7 +168,7 @@ export function DonationPageAboutCard({ seed, version }: CardProps<DonationPageA
 			<fieldset className="adm-fieldset" aria-describedby={`${id}-banner-hint`}>
 				<legend className="adm-fieldset__legend">Banner</legend>
 				<p className="adm-hint" id={`${id}-banner-hint`}>
-					The wide picture across the top of your donation page. At least {BANNER_WIDTH_MIN} pixels
+					The wide picture across the top of your Home page. At least {BANNER_WIDTH_MIN} pixels
 					wide, as a PNG, JPEG or WebP. Keep faces and words in the middle: a phone shows the middle
 					3 to 1.
 				</p>

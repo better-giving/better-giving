@@ -296,7 +296,7 @@ describe('the dashboard of a new site', () => {
 		const presses = [...root.querySelectorAll('button')].filter((one) =>
 			one.textContent?.includes('Copy')
 		);
-		expect(presses.map((one) => one.textContent)).toEqual(['Copy donation page link']);
+		expect(presses.map((one) => one.textContent)).toEqual(['Copy Home page link']);
 		expect(presses[0]?.closest('section')).toBe(recent);
 	});
 
@@ -334,7 +334,7 @@ describe('the dashboard of a new site', () => {
 		await press(copy);
 
 		expect(writeText).toHaveBeenCalledWith('https://give.example/');
-		const shown = card?.querySelector<HTMLInputElement>('input[aria-label="Donation page link"]');
+		const shown = card?.querySelector<HTMLInputElement>('input[aria-label="Home page link"]');
 		expect(shown?.value).toBe('https://give.example/');
 		expect(shown?.readOnly).toBe(true);
 		// the same button in the same row, and the box on the line after it.
@@ -352,12 +352,12 @@ describe('the dashboard of a new site', () => {
 
 		const card = root.querySelector('section[aria-labelledby="dashboard-recent"]');
 		const copy = card?.querySelector(
-			'.adm-dash__aside button[aria-label="Copy donation page link"]'
+			'.adm-dash__aside button[aria-label="Copy Home page link"]'
 		);
 		expect(copy).not.toBe(null);
 		await press(copy);
 
-		const shown = card?.querySelector<HTMLInputElement>('input[aria-label="Donation page link"]');
+		const shown = card?.querySelector<HTMLInputElement>('input[aria-label="Home page link"]');
 		expect(shown?.value).toBe('https://give.example/');
 		// the aside row holds the flag, the press and All and nothing else: nothing in it moves or is covered.
 		expect(card?.querySelector('.adm-dash__aside input')).toBe(null);

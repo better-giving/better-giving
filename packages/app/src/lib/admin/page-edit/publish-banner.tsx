@@ -29,8 +29,7 @@ import { formRefusal, useScreenAnswer, useScreenWrite } from './section-card';
 // screen's action ($lib/server/pages/publish.ts's `answerPublishPress`) against the version drawn.
 // `liveLink` is the word on the link to `livePath`, which opens in a new tab: View live page for a
 // campaign, and Open Home page on the home page's screen, the staff surface's one way to `/`.
-// `copyUrl` puts Copy link beside it and `donateUrl` Copy donate link; the home page passes both,
-// since it is always live.
+// `copyUrl` puts Copy link beside it; the home page passes one, since it is always live.
 
 type PublishBannerProps = {
 	readonly state: BannerState;
@@ -53,8 +52,6 @@ type PublishBannerProps = {
 	readonly liveLink: false | string;
 	/** the full address Copy link copies; left out, no Copy link is drawn. */
 	readonly copyUrl?: string | undefined;
-	/** the full address Copy donate link copies, the donation box alone; left out, none is drawn. */
-	readonly donateUrl?: string | undefined;
 };
 
 const WORDS: Record<BannerState, (noun: PublishBannerProps['noun']) => string> = {
@@ -74,12 +71,11 @@ export function PublishBanner({
 	unpublishable,
 	undoable,
 	liveLink,
-	copyUrl,
-	donateUrl
+	copyUrl
 }: PublishBannerProps) {
 	const { writing, posted } = useScreenWrite();
 	const answer = useScreenAnswer();
-	const [blocked, setBlocked] = useState<readonly string[]>([]);
+	const [copyBlocked, setCopyBlocked] = useState(false);
 	const refusal =
 		formRefusal({ id: PUBLISH_FORM_ID }, answer) ??
 		formRefusal({ id: UNPUBLISH_FORM_ID }, answer) ??
@@ -132,24 +128,15 @@ export function PublishBanner({
 	if (liveLink !== false && (state === 'public' || state === 'changed') && livePath !== null) {
 		actions.push(open(livePath, liveLink));
 	}
-	const links = [
-		{ url: copyUrl, wording: 'Copy link', copied: 'Link copied', label: `${noun} link` },
-		{
-			url: donateUrl,
-			wording: 'Copy donate link',
-			copied: 'Donate link copied',
-			label: 'Donate link'
-		}
-	].flatMap(({ url, ...link }) => (url === undefined ? [] : [{ url, ...link }]));
-	for (const { url, wording, copied, label } of links) {
+	if (copyUrl !== undefined) {
 		actions.push(
 			<CopyControl
-				key={label}
-				text={url}
-				wording={wording}
-				copied={copied}
+				key="copy-link"
+				text={copyUrl}
+				wording="Copy link"
+				copied="Link copied"
 				wayOut="The link is shown below, to copy by hand."
-				onBlocked={() => setBlocked((held) => [...held, label])}
+				onBlocked={() => setCopyBlocked(true)}
 			/>
 		);
 	}
@@ -169,11 +156,9 @@ export function PublishBanner({
 				</Banner>
 			)}
 			{home ? row : null}
-			{links
-				.filter(({ label }) => blocked.includes(label))
-				.map(({ url, label }) => (
-					<LinkBox key={label} url={url} label={label} />
-				))}
+			{copyBlocked && copyUrl !== undefined ? (
+				<LinkBox url={copyUrl} label={`${noun} link`} />
+			) : null}
 			<p role="status" className={refusal === null ? 'adm-vh' : undefined}>
 				{refusal === null ? null : (
 					<StatusWord register="momentary" blocked mark="circle-alert">
