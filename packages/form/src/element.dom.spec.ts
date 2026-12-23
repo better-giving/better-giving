@@ -7808,7 +7808,7 @@ describe('what the donor gives, on the first step', () => {
 		});
 
 		it.each([
-			['$5', 'Enter a number of shares, like 5 or 2.5.'],
+			['$5', 'Use a number above 0, like 5 or 2.5.'],
 			['9999951', 'A gift and its contribution can be up to 10,000,000 shares together.']
 		])(
 			'refuses %j in words about shares, on leaving the box and on Continue',

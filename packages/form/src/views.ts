@@ -1355,7 +1355,7 @@ function contributionRefusalWords(refusal: ContributionRefusal, money: (minor: n
 /** the same on a stock gift, whose box holds shares and whose cap is on the gift and it together. */
 function shareRefusalWords(refusal: ContributionRefusal) {
 	return refusal === 'missing'
-		? 'Enter a number of shares, like 5 or 2.5.'
+		? 'Use a number above 0, like 5 or 2.5.'
 		: `A gift and its contribution can be up to ${MAX_SHARES.toLocaleString('en-US')} shares together.`;
 }
 
@@ -3245,8 +3245,9 @@ export function createCard(
 	});
 	const paymentGroup = make(doc, 'div', { class: 'group' }, [payment]);
 
-	// a stock gift's gift and program, listed the way the pledge screens list what was pledged
-	// (`stockSummary` in ./connect.ts), in place of the receipt.
+	// a stock gift's gift and program, and a contribution and the total where one counts, listed the
+	// way the pledge screens list what was pledged (`stockSummary` in ./connect.ts), in place of the
+	// receipt.
 	const stockSummary = createPledgeList(doc, 'pledge-summary', 'review-summary');
 	stockSummary.set(null);
 	// built empty, because the sentence it carries is the rail's own decline, which `updatePayment`
@@ -4613,14 +4614,15 @@ export function createCard(
 	}
 
 	/**
-	 * the contribution group while `deciding`, the sponsor row while a contribution counts, and what
-	 * it adds to the charge: 0 where the projection draws no contribution.
+	 * the contribution group while `deciding`, the sponsor row while a contribution of money counts (a
+	 * stock gift's is in its list, `updateStockSummary` above), and what it adds to the charge: 0
+	 * where the projection draws no contribution.
 	 *
 	 * deciding, the line with the pick edged, and the box while the pencil chip is picked; past the
 	 * review step, the sponsor row alone. the box is described by the platform's line under it, and
 	 * by the refusal first while one stands, so nothing is described by a sentence that is not on
-	 * screen. the box's text is written only where it reads as a different amount from the flow's, so
-	 * a figure mid-typing keeps its caret.
+	 * screen. the box's text is written only where it reads as a different amount from the flow's, or
+	 * on a stock gift is different text, so a figure mid-typing keeps its caret.
 	 *
 	 * inert for as long as a press is held for the challenge token, a puzzle showing or not: the flow
 	 * takes no contribution event in `holding` (./checkout.machine.ts), so the pick stands as it was

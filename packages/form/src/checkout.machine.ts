@@ -482,8 +482,8 @@ export type ContributionPick = number | 'custom';
  * `pick` is `null` until the donor picks, which is how the row opens whatever `Contribution.startsAt`
  * says. `typedMinor` is the custom box, `null` while it is empty. `typedShares` is the box on a stock
  * gift, present exactly while Custom is picked on one: what was typed, as typed, and the ticker it
- * counts. `refusal` is set where the box was left, or Donate pressed, holding no amount or one past
- * the cap, and cleared by the next keystroke.
+ * counts. `refusal` is set where the box was left, or the step's button pressed, holding no amount or
+ * one past the cap, and cleared by the next keystroke.
  *
  * what it adds to the charge is `contributionMinor` below, never `typedMinor`, and what it adds to a
  * stock gift `contributionShares`.
@@ -599,8 +599,8 @@ export function contributionIsAsked(context: CheckoutContext): boolean {
  * gift, or the custom box's amount where it is one a quote takes, while the row is asked; 0
  * otherwise. a box empty or at 0, an amount still being typed past the cap, and a refused one all
  * count as nothing. it is what the quote is sent (`quoteRequest`) and what the total states
- * (`shownTotalMinor`). a stock gift has no amount, so it adds 0 here and its
- * contribution is `contributionShares` below.
+ * (`shownTotalMinor`). a stock gift has no amount, so it adds 0 here and its contribution is
+ * `contributionShares` below.
  */
 export function contributionMinor(context: CheckoutContext): number {
 	const draft = context.contribution;
@@ -635,8 +635,8 @@ export function contributionShares(context: CheckoutContext): string | null {
 }
 
 /**
- * the draft once the custom box is left: empty, 0 or past the cap is refused, keeping the pick and
- * what was typed. a rate pick has no box and is kept as it is.
+ * the draft once the custom box is left: empty, 0, past the cap or, on a stock gift, no share count
+ * is refused, keeping the pick and what was typed. a rate pick has no box and is kept as it is.
  */
 function committedContribution(
 	context: CheckoutContext,
@@ -2176,7 +2176,7 @@ export const checkoutMachine = setup({
 		 */
 		refreshEstimate: assign({ estimate: ({ context }) => currentEstimate(context) }),
 
-		/** a pick the gift has moved out from under undone (`standingContribution` above). */
+		/** undoes a pick the decided gift no longer offers (`standingContribution` above). */
 		standContribution: assign({ contribution: ({ context }) => standingContribution(context) }),
 
 		/** the contribution box left, or Donate pressed over it (`committedContribution` above). */

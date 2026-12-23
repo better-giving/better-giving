@@ -990,7 +990,7 @@ describe('parsePledgeRequest() — a contribution, which a pledge cannot take ei
 		(_rail, contributionShares, described, make) => {
 			const refused = pledgeRefusal(make({ contributionShares }));
 			expect(refused.ok).toBe(false);
-			// names no field, so the endpoint answers `invalid_request` rather than a box to fix.
+			// names no field, so the endpoint answers with no `error` code rather than a box to fix.
 			expect(refused).not.toHaveProperty('field');
 			expect(refused.message).toBe(
 				`\`contributionShares\` is ${described}, and this form offers no contribution.`

@@ -286,9 +286,10 @@ export type State =
 			 */
 			readonly pickedMethod?: PaymentMethod;
 			/**
-			 * present exactly on a stock gift's review step: the gift and the program it goes to, as the
-			 * pledge screens list what was pledged (`pledgeSummary` in ./pledge.ts), in place of a
-			 * receipt — there is no money to total — and `submitButton` saves the pledge.
+			 * present exactly on a stock gift's review step: the gift and the program it goes to, with
+			 * the contribution and the total in shares where one counts, listed as the pledge screens
+			 * list what was pledged (`pledgeSummary` in ./pledge.ts), in place of a receipt — there is
+			 * no money to total — and `submitButton` saves the pledge.
 			 */
 			readonly stockSummary?: readonly PledgeRow[];
 			/**
@@ -504,8 +505,8 @@ export type GiftView = {
  * `contributionMinor` once one is minted. `shares` stands in its place on a stock gift, whose
  * contribution is shares of the same ticker: what the row adds, `null` while it adds none, and the
  * gift and it together, each as the stock list words them (`5 shares`, the gift's own row naming the
- * ticker). `refusal` is why a left box or a pressed Donate refused the custom amount. `sponsor`
- * names who receives it, the short name off `sponsorShortName` in ./terms.ts.
+ * ticker). `refusal` is why leaving the box or pressing the step's button refused the custom amount.
+ * `sponsor` names who receives it, the short name off `sponsorShortName` in ./terms.ts.
  */
 export type ContributionView = {
 	readonly sponsor: { readonly legalName: string; readonly shortName: string };

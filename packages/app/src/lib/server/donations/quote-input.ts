@@ -488,7 +488,7 @@ const NO_PLEDGE_CONTRIBUTION_FIX =
  * a contribution in shares on a pledge (`StockPledgeRequest.contributionShares` in
  * packages/form/src/v1.ts), refused wherever one is present, as `mintQuote` in ./quote.ts refuses
  * `contributionMinor`: no form here offers a contribution, and an IRA (QCD) pledge never carries one.
- * a share count is named in the refusal and anything else by its kind, so no stranger's text is
+ * a share count is named in the refusal and any other text by its kind, so no stranger's text is
  * echoed.
  */
 function refusedContributionShares(posted: Record<string, unknown>): Refusal | null {
