@@ -1,4 +1,3 @@
-import { giftFaq } from './gift-terms';
 import type { FormConfig } from '@better-giving/form/v1';
 import { useState } from 'react';
 import type { GiftFormReserve } from '../server/pages/reserve';
@@ -17,10 +16,6 @@ import { PageView, type PageViewProps } from './page-view';
 // the chooser draws the flow's answer rather than the pick it sent: the form reports the program the
 // gift holds and whether it still takes one (`bg-donate:program`), and from the press on Donate the
 // chooser is locked, so the page never shows a cause the gift was not asked for with.
-//
-// the page's "How your gift works" questions are read off the same config: drawn where it names a
-// fiscal sponsor, and not drawn where it names none (`giftFaq` in ./gift-terms.ts).
-// the agreement under the form is ./donate-form.tsx's.
 
 /**
  * what the loader reads for the pair (`PageViewData` in $lib/server/pages/view.ts). `donorMessages`
@@ -36,7 +31,6 @@ export type PageWithCardProps = Omit<
 	| 'chosenProgramId'
 	| 'chooserLocked'
 	| 'donorMessages'
-	| 'giftFaq'
 > & {
 	/** the served configuration the form takes the gift against; in the preview, the draft's. */
 	readonly config: FormConfig;
@@ -64,7 +58,6 @@ export function PageWithCard({
 			chosenProgramId={held.programId}
 			chooserLocked={held.locked}
 			onProgramPick={setPicked}
-			giftFaq={giftFaq(config)}
 			donationBox={({ hideProgramSelect }) => (
 				<DonateForm
 					config={config}

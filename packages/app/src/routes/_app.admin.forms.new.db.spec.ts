@@ -411,7 +411,7 @@ describe('/admin/forms/new load', () => {
 	});
 
 	it('offers no site before any form is on one, rather than hiding the group', async () => {
-		// the empty list is a real state: the site input is where the first site goes.
+		// the empty list is a real state: the site input is where the first listed site goes.
 		expect((await load()).sites).toEqual([]);
 	});
 });
@@ -572,11 +572,10 @@ describe('/admin/forms/new — the sites field', () => {
 		expect(stored?.allowedOrigins).toEqual(['https://acme.org', 'https://give.acme.org']);
 	});
 
-	it('makes a form with no site selected, ahead of the site it goes on', async () => {
+	it('makes a form with no site selected, on its default site alone', async () => {
 		// the group with nothing selected submits no key at all, which is the body a drawn page actually
 		// sends — `.prefault([])` is what feeds that absence through the rule, and the rule has nothing
-		// to say about it. a form is made ahead of the site it goes on, so a form on no site is an
-		// ordinary form.
+		// to say about it: the default site is stored on no form.
 		const withoutSites = submission();
 		delete withoutSites.allowed_origins;
 		const { redirect, failure } = await save(withoutSites);
@@ -613,6 +612,18 @@ describe('/admin/forms/new — the sites field', () => {
 		expect(stored?.allowedOrigins).toEqual(['https://acme.org']);
 	});
 
+	it('names the pinned address as the default site, and stores it on no form', async () => {
+		const vars = { ...READY, BETTER_AUTH_URL: 'https://donate.example.org' };
+		expect((await load(vars)).ownSite).toBe('https://donate.example.org');
+
+		await save(
+			submission({ allowed_origins: 'https://acme.org', new_site: 'donate.example.org' }),
+			vars
+		);
+		const [stored] = await readForms(db);
+		expect(stored?.allowedOrigins).toEqual(['https://acme.org']);
+	});
+
 	it('refuses a typed site that is not https, under the site input, and makes nothing', async () => {
 		const { redirect, failure } = await save(submission({ new_site: 'http://example.org' }));
 		expect(redirect).toBeUndefined();
@@ -643,7 +654,7 @@ describe('/admin/forms/new — the sites field', () => {
 		expect(wallets.registered).toEqual([new URL(ORIGIN).hostname, 'acme.org', 'give.acme.org']);
 	});
 
-	it('registers nothing for a form made on no site', async () => {
+	it('registers nothing for a form made on its default site alone', async () => {
 		const withoutSites = submission();
 		delete withoutSites.allowed_origins;
 		await save(withoutSites);

@@ -311,32 +311,6 @@ export function sharesOf(text: string): string | null {
 		: shares;
 }
 
-const MILLIONTHS = 10 ** MAX_SHARE_DECIMALS;
-
-/** a share count (`sharesOf`) in millionths, which is an exact integer up to `MAX_SHARES`. */
-function shareMillionths(shares: string): number {
-	const [whole = '', fraction = ''] = shares.split('.');
-	return Number(whole) * MILLIONTHS + Number(fraction.padEnd(MAX_SHARE_DECIMALS, '0'));
-}
-
-/** two share counts (`sharesOf`) added, as canonical text, or `null` past `MAX_SHARES`. */
-export function sumShares(a: string, b: string): string | null {
-	const sum = shareMillionths(a) + shareMillionths(b);
-	const fraction = String(sum % MILLIONTHS).padStart(MAX_SHARE_DECIMALS, '0');
-	return sharesOf(`${Math.floor(sum / MILLIONTHS)}.${fraction}`);
-}
-
-/**
- * a rate of a share count (`sharesOf`), rounded half up to a whole share, since brokers generally
- * transfer whole shares. a rate is read to six decimal places, and the product of the two passes
- * what a number holds exactly, so it is worked out as a bigint.
- */
-export function wholeSharesAt(rate: number, shares: string): number {
-	const product = BigInt(Math.round(rate * MILLIONTHS)) * BigInt(shareMillionths(shares));
-	const share = BigInt(MILLIONTHS) ** 2n;
-	return Number((product + share / 2n) / share);
-}
-
 /** the give screen mid-edit. */
 export type PayerDraft = {
 	readonly method?: PaymentMethod | undefined;

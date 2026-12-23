@@ -17,9 +17,8 @@ import { SettingRow } from '@better-giving/operator/components/data/SettingRow';
  * empty, so a list of records where one has no word is a list with a hole in it rather than a list
  * of shorter rows.
  *
- * the origins list is the closed part of this card. many, one and none — the empty one carrying the
- * sentence that says so in words, which the card states rather than defaults: a labelled value drawn
- * blank reads as a screen that failed to load something rather than as a record no site may use yet.
+ * the origins list is the closed part of this card, drawn at many and at one. it is never empty: a
+ * form is always on its deployment's own address.
  *
  * lengths are exercised on purpose. a record's name is an operator's own string and wraps, and an
  * origin is a host that can be longer than the card — `.adm-record__origins` is a flex row, so what
@@ -27,10 +26,6 @@ import { SettingRow } from '@better-giving/operator/components/data/SettingRow';
  *
  * `titleAs` is stated on every card and never defaulted, because which level a record takes is the
  * screen's to say. two levels are drawn here to show that the type role does not move with it.
- *
- * `emptyOrigins` is stated on every card for the same rule and draws on only one of them: a card
- * holding origins today is a card whose list can be emptied, and the sentence has to be ready before
- * that happens rather than written the day it does.
  *
  * the cards at the foot of this page are the two things a card can carry that the ones above do not.
  *
@@ -46,10 +41,9 @@ import { SettingRow } from '@better-giving/operator/components/data/SettingRow';
  * name is an operator's own string, so that is not a rare reading of this card.
  *
  * the foot is the second, and it is the other reading of the same origins: taken rather than named
- * and read. there is no label and no empty sentence in that reading, and stating either alongside
- * `foot` is a type error rather than a branch the card chooses at runtime. one press and several are
- * both drawn, because what a run of them does at the foot of a card is only visible with a run
- * there — and the single one is what a form with one site looks like, which is most of them.
+ * and read. there is no label in that reading, and stating one alongside `foot` is a type error
+ * rather than a branch the card chooses at runtime. one press and several are both drawn, because
+ * what a run of them does at the foot of a card is only visible with a run there.
  */
 export default function DataRecordCardPreview() {
 	return (
@@ -60,7 +54,6 @@ export default function DataRecordCardPreview() {
 				href="#winter-appeal"
 				state="Live"
 				originsLabel="Allowed on"
-				emptyOrigins="No sites yet, so this form is refused everywhere."
 				origins={[
 					'https://riverside-shelter.org',
 					'https://www.riverside-shelter.org',
@@ -74,7 +67,6 @@ export default function DataRecordCardPreview() {
 				state="Draft"
 				secondary
 				originsLabel="Allowed on"
-				emptyOrigins="No sites yet, so this form is refused everywhere."
 				origins={['https://riverside-shelter.org']}
 			/>
 			<RecordCard
@@ -84,7 +76,6 @@ export default function DataRecordCardPreview() {
 				state="Live"
 				tone="done"
 				originsLabel="Allowed on"
-				emptyOrigins="No sites yet, so this form is refused everywhere."
 				origins={['https://give.riverside-shelter.org']}
 			/>
 			<RecordCard
@@ -94,7 +85,6 @@ export default function DataRecordCardPreview() {
 				state="Draft"
 				tone="attention"
 				originsLabel="Allowed on"
-				emptyOrigins="No sites yet, so this form is refused everywhere."
 				origins={['https://riverside-shelter.org']}
 			/>
 			<RecordCard
@@ -104,7 +94,6 @@ export default function DataRecordCardPreview() {
 				state="Payment failed"
 				tone="blocker"
 				originsLabel="Allowed on"
-				emptyOrigins="No sites yet, so this form is refused everywhere."
 				origins={['https://give.riverside-shelter.org']}
 			/>
 			<RecordCard
@@ -114,7 +103,6 @@ export default function DataRecordCardPreview() {
 				state="Archived"
 				tone="note"
 				originsLabel="Allowed on"
-				emptyOrigins="No sites yet, so this form is refused everywhere."
 				origins={['https://riverside-shelter.org']}
 			/>
 			<RecordCard
@@ -124,7 +112,6 @@ export default function DataRecordCardPreview() {
 				state="Saved"
 				register="momentary"
 				originsLabel="Allowed on"
-				emptyOrigins="No sites yet, so this form is refused everywhere."
 				origins={['https://riverside-shelter.org']}
 			/>
 			<RecordCard
@@ -132,17 +119,7 @@ export default function DataRecordCardPreview() {
 				title="Summer appeal"
 				href="#summer-appeal"
 				originsLabel="Allowed on"
-				emptyOrigins="No sites yet, so this form is refused everywhere."
 				origins={['https://riverside-shelter.org']}
-			/>
-			<RecordCard
-				titleAs="h3"
-				title="Legacy giving"
-				href="#legacy"
-				state="Draft"
-				secondary
-				originsLabel="Allowed on"
-				emptyOrigins="No sites yet, so this form is refused everywhere."
 			/>
 			<RecordCard
 				titleAs="h4"
@@ -150,7 +127,6 @@ export default function DataRecordCardPreview() {
 				href="#long-record"
 				state="Live"
 				originsLabel="Allowed on"
-				emptyOrigins="No sites yet, so this form is refused everywhere."
 				origins={[
 					'https://donate.riverside-shelter-and-community-kitchen.example.org.uk',
 					'https://www.riverside-shelter-and-community-kitchen.example.org.uk',
@@ -168,7 +144,6 @@ export default function DataRecordCardPreview() {
 				state="Active"
 				tone="done"
 				originsLabel="Allowed on"
-				emptyOrigins="No sites yet, so this form is refused everywhere."
 				origins={['https://riverside-shelter.org']}
 			/>
 			<RecordCard
@@ -179,7 +154,6 @@ export default function DataRecordCardPreview() {
 				state="Active"
 				tone="done"
 				originsLabel="Allowed on"
-				emptyOrigins="No sites yet, so this form is refused everywhere."
 				origins={['https://riverside-shelter.org']}
 			/>
 			{/* the name that wraps, marked: the specimen the head's alignment exists for. the mark sits
@@ -194,7 +168,6 @@ export default function DataRecordCardPreview() {
 				state="Live"
 				tone="done"
 				originsLabel="Allowed on"
-				emptyOrigins="No sites yet, so this form is refused everywhere."
 				origins={['https://riverside-shelter.org']}
 			/>
 			{/* the other reading of the origins, at one press and at several. the words press is the
@@ -240,7 +213,6 @@ export default function DataRecordCardPreview() {
 				href="#winter-appeal-detail"
 				state="Live"
 				originsLabel="Allowed on"
-				emptyOrigins="No sites yet, so this form is refused everywhere."
 				origins={['https://give.riverside-shelter.org']}
 			>
 				<SettingRow label="Raised" value="£12,480.00" />

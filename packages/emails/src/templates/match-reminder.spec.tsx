@@ -2,25 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { renderEmail } from '../render';
 import * as matchReminder from './match-reminder';
 import type { MatchReminderData } from './match-reminder';
-import type { MatchSponsor } from './match-sponsor';
 
 // pure, the same as the receipt: object literals in, a message out, no database in the file.
 
 const URL = 'https://giving.example.org/gift/7Qk3-mVx9Lr2NpA4';
 
-const SPONSOR: MatchSponsor = {
-	legalName: 'Better Giving, Inc.',
-	shortName: 'Better Giving',
-	ein: '87-3758939',
-	address: '18 Cottekill Rd, Rosendale, NY 12472',
-	giftId: 'don_1',
-	beneficiary: 'Greenfield Food Bank'
-};
-
 function data(overrides: Partial<MatchReminderData> = {}): MatchReminderData {
 	return {
 		displayName: 'Greenfield Food Bank',
-		sponsor: null,
 		donorName: 'Maya Reyes',
 		employer: 'Northwind Logistics',
 		amountMinor: 15_000,
@@ -99,49 +88,5 @@ describe('matchReminder.template — the one reminder to file', () => {
 	it.each(['ratio', 'deadline', '%', 'up to', 'double'])('never says "%s"', async (word) => {
 		const [text] = await arms();
 		expect(text.toLowerCase()).not.toContain(word);
-	});
-});
-
-describe('matchReminder.template on a sponsored gift', () => {
-	it('repeats who the donor files for, and says why, in both arms', async () => {
-		const [text, html] = await arms({ sponsor: SPONSOR });
-
-		expect(text).toContain(
-			[
-				'Here is what the portal will ask for:',
-				'',
-				'Organization legal name  Better Giving, Inc.',
-				'EIN                      87-3758939',
-				'Organization address     18 Cottekill Rd, Rosendale, NY 12472',
-				'Gift amount              USD 150.00',
-				'Gift date                November 12, 2026',
-				'',
-				'Better Giving, Inc. is the US 501(c)(3) that received your gift and issued your receipt, ' +
-					'then grants it on to Greenfield Food Bank. Wherever the form asks'
-			].join('\n')
-		);
-		for (const value of [SPONSOR.legalName, SPONSOR.ein, SPONSOR.address]) {
-			expect(html).toContain(`>${value}</td>`);
-		}
-		expect(html).toContain('then grants it on to Greenfield Food Bank. Wherever the form asks');
-	});
-
-	it('asks for what is left of a partly refunded gift, in both arms', async () => {
-		const [text, html] = await arms({
-			sponsor: SPONSOR,
-			amountMinor: 10_000,
-			givenMinor: 15_000
-		});
-
-		expect(text).toContain(
-			'Gift amount              USD 100.00 after refunds, of USD 150.00 given'
-		);
-		expect(html).toContain('>USD 100.00 after refunds, of USD 150.00 given</strong></td>');
-	});
-
-	it('repeats no details on a gift paid straight to the nonprofit', async () => {
-		for (const arm of await arms()) {
-			expect(arm).not.toMatch(/EIN|501\(c\)\(3\)|the portal will ask for/);
-		}
 	});
 });

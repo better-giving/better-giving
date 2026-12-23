@@ -2,27 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { renderEmail } from '../render';
 import * as matchPack from './match-pack';
 import type { MatchPackData } from './match-pack';
-import type { MatchSponsor } from './match-sponsor';
 
 // pure, the same as the receipt: object literals in, a message out, no database in the file.
 
 const URL = 'https://giving.example.org/gift/7Qk3-mVx9Lr2NpA4';
-
-const SPONSOR: MatchSponsor = {
-	legalName: 'Better Giving, Inc.',
-	shortName: 'Better Giving',
-	ein: '87-3758939',
-	address: '18 Cottekill Rd, Rosendale, NY 12472',
-	giftId: 'don_1',
-	beneficiary: 'Greenfield Community Food Bank, Inc.'
-};
-
-const NOTE =
-	'Better Giving, Inc. is the US 501(c)(3) that received your gift and issued your receipt, then ' +
-	'grants it on to Greenfield Community Food Bank, Inc. Wherever the form asks which charity you ' +
-	"gave to, use Better Giving's details above. That's the record an employer verifies against. A " +
-	'match Northwind Logistics sends reaches Greenfield Community Food Bank, Inc. the same way, ' +
-	'through Better Giving.';
 
 function data(overrides: Partial<MatchPackData> = {}): MatchPackData {
 	return {
@@ -176,50 +159,5 @@ describe('matchPack.template — the details a donor files with their employer',
 	it.each(['ratio', 'deadline', '%', 'up to', 'double'])('never says "%s"', async (word) => {
 		const [text] = await arms();
 		expect(text.toLowerCase()).not.toContain(word);
-	});
-});
-
-describe('matchPack.template on a sponsored gift', () => {
-	it('files under the sponsor, with the nonprofit as the grant’s beneficiary, in both arms', async () => {
-		const [text, html] = await arms({ filer: SPONSOR, receiptSentAt: null });
-
-		expect(text).toContain(
-			[
-				'Organization legal name  Better Giving, Inc.',
-				'EIN                      87-3758939',
-				'Organization address     18 Cottekill Rd, Rosendale, NY 12472',
-				'Grant beneficiary        Greenfield Community Food Bank, Inc.',
-				'Gift amount              USD 150.00',
-				'Gift date                November 12, 2026',
-				'',
-				NOTE
-			].join('\n')
-		);
-		for (const value of [SPONSOR.legalName, SPONSOR.ein, SPONSOR.address, SPONSOR.beneficiary]) {
-			expect(html).toContain(`>${value}</td>`);
-		}
-		expect(html).toContain(NOTE.replaceAll("'", '&#x27;'));
-	});
-
-	it('says where an employer mails a check, naming the gift it is for, in both arms', async () => {
-		const [text, html] = await arms({ filer: SPONSOR });
-
-		expect(text).toContain(
-			[
-				'Make checks payable to  Better Giving, Inc.',
-				'Mail to                 18 Cottekill Rd, Rosendale, NY 12472',
-				'Reference               Donation don_1'
-			].join('\n')
-		);
-		for (const arm of [text, html]) {
-			expect(arm).toContain('If your employer sends the match directly');
-			expect(arm).toContain('Donation don_1');
-		}
-	});
-
-	it('says none of it on a gift paid straight to the nonprofit', async () => {
-		for (const arm of await arms()) {
-			expect(arm).not.toMatch(/beneficiary|501\(c\)\(3\)|sends the match directly|payable to/);
-		}
 	});
 });

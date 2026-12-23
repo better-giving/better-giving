@@ -1,6 +1,6 @@
 import { readConfigEnv } from '$lib/server/config/env';
 import { readConnectorForm, updateConnectorForm } from '$lib/server/connector/forms';
-import { jsonBody } from '$lib/server/connector/origin';
+import { connectorOrigin, jsonBody } from '$lib/server/connector/origin';
 import { levelFormWallets } from '$lib/server/payments/form-wallets';
 import {
 	connectorJson,
@@ -13,8 +13,12 @@ import type { Route } from './+types/connector.v1.forms.$id';
 
 // `forms.get` (GET) and `forms.update` (PATCH).
 
-export async function loader({ context, params }: Route.LoaderArgs): Promise<Response> {
-	const form = await readConnectorForm(context.get(database), params.id);
+export async function loader({ context, params, request }: Route.LoaderArgs): Promise<Response> {
+	const form = await readConnectorForm(
+		context.get(database),
+		connectorOrigin(new URL(request.url), context.get(platform).env),
+		params.id
+	);
 	return form === null ? notFound(`Form ${params.id}`) : connectorJson(form);
 }
 
@@ -25,6 +29,7 @@ export async function action({ context, params, request }: Route.ActionArgs): Pr
 	const db = context.get(database);
 	const done = await updateConnectorForm(
 		db,
+		connectorOrigin(new URL(request.url), context.get(platform).env),
 		readConfigEnv(context.get(platform).env),
 		params.id,
 		body

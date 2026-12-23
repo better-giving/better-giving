@@ -8,11 +8,9 @@ import type { Dedication } from './receipt';
  * why neither mail is a receipt, in the words both carry.
  *
  * a gift from a donor-advised fund was deducted when the donor put the money into the fund, and
- * the fund's provider issued the receipt for that. "provider", not "sponsor", because a sponsored
- * form's fiscal sponsor is a sponsor too, and the donor should not take one for the other. a
- * second document reading like one, from whoever signs these mails, is a second deduction
- * somebody's return claims, so both mails say plainly what they are not, and neither carries the
- * receipt's goods-or-services statement or keep-this line.
+ * the fund's provider issued the receipt for that. a second document from the organisation reading
+ * like one is a second deduction somebody's return claims, so both mails say plainly what they are
+ * not, and neither carries the receipt's goods-or-services statement or keep-this line.
  */
 export const NOT_A_TAX_RECEIPT =
 	'This email is not a tax receipt. Your tax deduction was for the contribution you made to ' +

@@ -11,7 +11,7 @@ import DonationForms from './_app.admin.forms._index';
 //
 // it is not the browser spec CLAUDE.md bans over a dashboard screen: nothing here reads a computed
 // style. the classes named below are read as structure and never as appearance — which card leads
-// the list, which head carries a mark, and which list is the record's foot.
+// the list, and which line is what a form has raised.
 
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -36,26 +36,29 @@ type Projected = {
 	id: string;
 	name: string;
 	status: 'live' | 'draft';
-	origins: string[];
+	raisedMinor: number;
+	gifts: number;
 };
 
 /**
- * the two forms every case below is drawn over: one live and served on two sites, one draft served
- * on none. neither shares a word with the sample inside the create card, so no assertion below can
- * be satisfied by that sample standing in for a record.
+ * the two forms every case below is drawn over: one live that has raised something, one draft
+ * that has not. neither shares a word with the sample inside the create card, so no assertion
+ * below can be satisfied by that sample standing in for a record.
  */
 const GENERAL: Projected = {
 	id: 'frm_general',
 	name: 'General Fund',
 	status: 'live',
-	origins: ['https://riverbanktrust.org', 'https://give.riverbanktrust.org']
+	raisedMinor: 1_284_050,
+	gifts: 1_204
 };
 
 const APPEAL: Projected = {
 	id: 'frm_appeal',
 	name: 'Winter Appeal',
 	status: 'draft',
-	origins: []
+	raisedMinor: 0,
+	gifts: 0
 };
 
 /** the embed card as the loader hands it over, or `null` while the address asks about nothing. */
@@ -103,20 +106,11 @@ function records(root: HTMLElement): HTMLElement[] {
 	);
 }
 
-/**
- * every hostname-shaped word under `root`, read element by element: `textContent` over the whole
- * subtree runs neighbouring elements' words together into one token.
- */
-function hostnamesIn(root: HTMLElement): string[] {
-	return [...root.querySelectorAll('*')]
-		.filter((element) => element.childElementCount === 0)
-		.flatMap((leaf) => leaf.textContent?.match(/[a-z0-9-]+(\.[a-z0-9-]+)+/gi) ?? []);
-}
-
-/** the presses at the foot of one record, in the order the card draws them. */
-function foot(card: HTMLElement | undefined): HTMLAnchorElement[] {
-	if (card === undefined) throw new Error('the screen drew no such record');
-	return [...card.querySelectorAll<HTMLAnchorElement>('.adm-record__foot a')];
+/** what one record says its form has raised, part by part as the card draws them. */
+function raised(card: HTMLElement | undefined): (string | null)[] {
+	const line = card?.querySelector('.adm-record__raised');
+	if (!line) throw new Error('the record drew no line for what it raised');
+	return [...line.childNodes].map((part) => part.textContent);
 }
 
 it('leads the list with the way to add to it, on an empty list and a populated one alike', () => {
@@ -148,15 +142,11 @@ it('holds a placeholder rather than a plausible form in the empty list’s hidde
 	if (sample === null) throw new Error('the create card drew no hidden sample');
 
 	// a record's shape, so the create card stands as tall as one, and nothing a reader can reach.
-	expect(sample.querySelector('.adm-record__head--marked .adm-record__mark')).not.toBe(null);
 	expect(sample.querySelector('.ds-badge')).not.toBe(null);
-	expect(sample.querySelectorAll('.adm-record__foot .ds-btn-soft')).toHaveLength(1);
-	expect(sample.querySelector('a, h1, h2, h3, h4, h5, h6')).toBe(null);
-	// its name speaks of a form in general, and any address in the list is one RFC 2606 reserves,
-	// which no organisation can hold.
+	expect(sample.querySelector('.adm-record__raised')).not.toBe(null);
+	expect(sample.querySelector('a, button, [tabindex], h1, h2, h3, h4, h5, h6')).toBe(null);
+	// its name speaks of a form in general.
 	expect(sample.querySelector('.adm-record__title')?.textContent).toMatch(/\bform\b/i);
-	const reserved = /(^|\.)(example\.(com|net|org)|[a-z0-9-]+\.(example|test|invalid))$/i;
-	expect(hostnamesIn(empty).filter((hostname) => !reserved.test(hostname))).toEqual([]);
 });
 
 it('says a live form is not taking gifts while a blocker stands, and the sample stays Live', () => {
@@ -179,50 +169,51 @@ it('keeps Live on a live form while nothing blocks', () => {
 	expect(word?.classList.contains('ds-badge-primary')).toBe(true);
 });
 
-it('carries a form’s mark on the line its name is on, with its status word', () => {
-	const head = records(screen())[0]?.querySelector('.adm-record__head--marked');
+it('opens a form’s own page from its name', () => {
+	const names = records(screen()).map((card) => card.querySelector('h2 a'));
 
-	// the mark leads the head, before the name: the rail carries the same glyph for Donation forms
-	// ($lib/admin/destinations.ts), so a card and the destination that reached it agree on sight.
-	expect(head?.firstElementChild?.className).toBe('adm-record__mark');
-	expect(head?.querySelector('h2 a')?.getAttribute('href')).toBe('/admin/forms/frm_general');
-	expect(head?.lastElementChild?.textContent).toBe('Live');
-});
-
-it('ends a record with each of its sites, in the form’s own order', () => {
-	// the foot is the record's ways out, and the order is the form's: the sites as the form lists them.
-	const card = records(screen())[0];
-	const presses = foot(card);
-
-	expect(presses.map((press) => press.textContent?.trim())).toEqual([
-		'riverbanktrust.org',
-		'give.riverbanktrust.org'
+	expect(names.map((name) => [name?.textContent, name?.getAttribute('href')])).toEqual([
+		['General Fund', '/admin/forms/frm_general'],
+		['Winter Appeal', '/admin/forms/frm_appeal']
 	]);
-	// the foot is a list named for what it holds, so a reader entering it hears what the presses are
-	// before the first one.
-	const sites = card?.querySelector('[role="list"][aria-label="Sites"]');
-	expect([...(sites?.querySelectorAll('a') ?? [])]).toEqual(presses);
 });
 
-it('opens that form’s embed card from a site’s press', () => {
-	const press = foot(records(screen())[0])[0];
-
-	expect(press?.getAttribute('href')).toBe('/admin/forms?embed=frm_general');
-	// the accessible name carries the record, so a reader meeting the press out of the card it
-	// stands in is told which form it embeds.
-	expect(press?.getAttribute('aria-label')).toBe('Embed General Fund on riverbanktrust.org');
+it('says what a form has raised and from how many gifts', () => {
+	expect(raised(records(screen())[0])).toEqual(['$12,840.50', '1,204 gifts']);
+	expect(raised(records(screen(null, [{ ...GENERAL, raisedMinor: 2_500, gifts: 1 }]))[0])).toEqual([
+		'$25.00',
+		'1 gift'
+	]);
 });
 
-it('ends a form with no sites in one press, to the sites on its own page', () => {
-	// ./_app.admin.forms.$id.dom.spec.tsx holds the other half: that address lands on the field.
-	const card = records(screen())[1];
-	const presses = foot(card);
+it('says a form has no gifts yet rather than a figure of nothing', () => {
+	expect(raised(records(screen())[1])).toEqual(['No gifts yet']);
+});
 
-	expect(presses.map((press) => press.textContent)).toEqual(['Get the snippet']);
-	expect(presses[0]?.getAttribute('href')).toBe('/admin/forms/frm_appeal#form-edit-origins');
-	expect(presses[0]?.getAttribute('aria-label')).toBe('Get the snippet for Winter Appeal');
-	// it is no site, so the list named Sites is not drawn around it.
-	expect(card?.querySelector('[aria-label="Sites"]')).toBe(null);
+it('opens a form’s embed card from the press beside its status, on a draft as on a live form', () => {
+	const presses = records(screen()).map((card) => card.querySelector('.ds-badge + a'));
+
+	expect(presses.map((press) => press?.getAttribute('href'))).toEqual([
+		'/admin/forms?embed=frm_general',
+		'/admin/forms?embed=frm_appeal'
+	]);
+	// the press holds a glyph and no words, so its name is the attribute's alone, and it carries the
+	// record: a reader meeting the press out of its card is told which form's snippet it hands over.
+	expect(presses.map((press) => press?.getAttribute('aria-label'))).toEqual([
+		'Get the snippet for General Fund',
+		'Get the snippet for Winter Appeal'
+	]);
+});
+
+it('gives every snippet press the one tip, hidden from a reader the name already told', () => {
+	const root = screen();
+	const tip = root.querySelector('[role="tooltip"]');
+
+	expect(tip?.textContent).toBe('Get the snippet');
+	expect(tip?.getAttribute('aria-hidden')).toBe('true');
+	for (const card of records(root)) {
+		expect(card.querySelector('.ds-badge + a')?.getAttribute('data-ds-tip')).toBe(tip?.id);
+	}
 });
 
 it('puts nothing over the list and no labelled value inside a card, on either reading', () => {
@@ -234,13 +225,11 @@ it('puts nothing over the list and no labelled value inside a card, on either re
 		// either: a draft's own pill says the state, and the screen that publishes says the rest.
 		expect(root.querySelector('.ds-page-header .ds-page-actions')).toBe(null);
 		expect(list(root).querySelector('.adm-hint')).toBe(null);
-		// the sites are presses at the foot of the record rather than a value read beside a label.
-		expect(list(root).textContent).not.toContain('Sites');
-		expect(root.textContent).not.toContain('View donation page');
+		expect(list(root).querySelector('dt')).toBe(null);
 	}
 });
 
-it('leaves the snippet off the card: it is behind a press at the foot now', () => {
+it('keeps the snippet off the list until it is asked for', () => {
 	const root = screen();
 
 	expect(root.querySelector('pre')).toBe(null);
@@ -302,10 +291,15 @@ it('titles the card with the form’s name alone', () => {
 	expect(cardOn(screen(ASKED)).querySelector('h2')?.textContent).toBe('General Fund');
 });
 
-it('closes on where the snippet loads', () => {
-	expect(cardOn(screen(ASKED)).textContent).toContain(
-		'It loads only on the sites this form lists.'
+it('says where the snippet loads before the first block to copy', () => {
+	const card = cardOn(screen(ASKED));
+	const where = [...card.querySelectorAll('p')].find((line) =>
+		line.textContent?.startsWith('This form loads only on the sites it lists.')
 	);
+	const slab = card.querySelector('pre');
+	if (where === undefined || slab === null) throw new Error('the card drew no sentence or no slab');
+
+	expect(where.compareDocumentPosition(slab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it('offers the way out and the page where sites are selected', () => {

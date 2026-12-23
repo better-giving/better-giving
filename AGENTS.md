@@ -112,6 +112,7 @@ Configuration values and processor keys are environment variables, set in `.env`
 - Never weaken a `sole-*.spec.ts` gate (ledger writer, refund writer, payment importer, recurring inserter, contact updater) to make a change compile.
 - Never log or return a staff password, a processor key, a connector key, or a session token.
 - Never add an `/admin` browser spec, a second database, an `org_id`, or a better-auth HTTP endpoint.
+- Never add code, wording, an email or a preview for a site whose gifts are made to a fiscal sponsor. Such a site is a fork, and what only it needs lives there; a place it plugs into names no sponsor. `packages/app/src/no-sponsor.spec.ts` holds this.
 
 ## Ledger, gifts, and schema
 
@@ -132,7 +133,7 @@ A contract below is permanent by decision. Weigh a fix on its own merits.
 
 ## Product surface
 
-- Donor-facing pages are `/`, the deployment's public home page, and each live campaign at its own address. A donor page is on no form's `allowed_origins` (`packages/app/src/lib/server/pages/view.ts`). A gift there is a real gift on whatever keys the deployment holds. A form is pageless. A campaign address never shadows a route (`packages/app/src/lib/page/slug.ts`).
+- Donor-facing pages are `/`, the deployment's public home page, and each live campaign at its own address. A donor page is on no form's `allowed_origins` (`packages/app/src/lib/server/pages/view.ts`). A gift there is a real gift on whatever keys the deployment holds. A form is pageless. Every form is on the deployment's own address by default, stored on no row and never removable: whatever says where a form is reads `formSites` (`packages/app/src/lib/forms/sites.ts`), so no screen has a state for a form with no site. A campaign address never shadows a route (`packages/app/src/lib/page/slug.ts`).
 - A page holds content only. A campaign is drawn in the one layout its content picks: card, letter or feature (`packages/app/src/lib/page/shape.ts`), and the Donation page in one fixed layout. No screen or connector action sets a layout. `packages/app/src/lib/page/catalog.ts`'s `parsePage` is the only parser of a stored page.
 - A deployment calls no AI model and binds no AI service.
 - The repo contains no org-editable files.
