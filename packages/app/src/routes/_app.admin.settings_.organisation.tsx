@@ -685,7 +685,7 @@ function LogoControl({ logo }: { readonly logo: LoaderData['logo'] }) {
 		<fieldset className="adm-fieldset" aria-describedby={hintId}>
 			<legend className="adm-fieldset__legend">Logo of your organization</legend>
 			<p className="adm-hint" id={hintId}>
-				Shown on your donation page, site header and admin sidebar. Square, as a PNG, JPEG or WebP.
+				Shown on your Home page, site header and admin sidebar. Square, as a PNG, JPEG or WebP.
 			</p>
 			<LogoPicker
 				src={logo?.src}

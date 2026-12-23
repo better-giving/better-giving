@@ -11,7 +11,6 @@ import * as webhooks from './routes/_app.admin.integrations.webhooks._index';
 import * as addWebhook from './routes/_app.admin.integrations.webhooks.new';
 import * as payments from './routes/_app.admin.payments';
 import * as settings from './routes/_app.admin.settings';
-import * as banner from './routes/_app.admin.settings_.banner';
 import * as logo from './routes/_app.admin.settings_.logo';
 import * as mail from './routes/_app.admin.settings_.mail';
 import * as nonprofits from './routes/_app.admin.settings_.nonprofits';
@@ -70,12 +69,9 @@ it.each([
 	expect(await answered.json()).toBe(`Only whoever set up this site can ${act}.`);
 });
 
-it.each([
-	['banner', banner],
-	['logo', logo]
-])('tells a member who posts a %s who can change it', async (image, module) => {
-	const answered = await ask(`/admin/settings/${image}`, module, 'POST');
+it('tells a member who posts a logo who can change it', async () => {
+	const answered = await ask('/admin/settings/logo', logo, 'POST');
 
 	expect(answered.status).toBe(404);
-	expect(await answered.json()).toBe(`Only whoever set up this site can change the ${image}.`);
+	expect(await answered.json()).toBe('Only whoever set up this site can change the logo.');
 });
