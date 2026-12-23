@@ -35,6 +35,11 @@ describe('an open list’s place', () => {
 		expect(placed({}, { x: 250, left: 50 })).toEqual({ x: 250, y: 200 });
 	});
 
+	it('follows a scroll slower than a pixel at a time', () => {
+		const slowly = placed({}, { y: 199.6, top: 0.4 }, { y: 199.2, top: 0.8 });
+		expect(slowly.y).toBeCloseTo(199.2);
+	});
+
 	it('follows a scroll read together with a move of the page', () => {
 		expect(placed({}, { y: 120, top: 120 })).toEqual({ x: 300, y: 80 });
 	});

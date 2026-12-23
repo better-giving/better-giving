@@ -90,7 +90,7 @@ function follow({ owed, latest }, moved, scrolls) {
 	const shift = moved + scrolled;
 	const last = Math.abs(shift) < 1 ? latest : shift;
 	const rest = scrolled - pulled;
-	const kept = rest !== 0 && Math.abs(rest - last) < 1;
+	const kept = last !== 0 && Math.abs(rest - last) < 1;
 	return { owed: owed + moved + (kept ? 0 : rest), latest: rest === 0 ? last : 0 };
 }
 

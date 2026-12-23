@@ -46,39 +46,53 @@ function listOf(trigger: Element | null): HTMLElement {
 	return list;
 }
 
-/** the page as a browser reports it: the funnel's `y` in the window, and the page's scroll. */
-type Page = { y: number; scrollTop: number; scrollHeight: number; visible?: number };
+/**
+ * the page as a browser reports it: where the funnel is in the window, how far the page is scrolled,
+ * and how far its table is scrolled sideways.
+ */
+type Page = {
+	x: number;
+	y: number;
+	scrollTop: number;
+	scrollHeight: number;
+	scrollLeft: number;
+};
 
 /**
- * a funnel with its list open in a window 600 tall, on a page the case then moves. `visible` is how
- * much of the page shows, where that is more than `clientHeight` says.
+ * a funnel with its list open, on a page the case then moves. the window shows 600 of the page, or
+ * `visible` where that is more than `clientHeight` says. its table is 1200 wide with 800 showing.
  */
-async function openFunnel(page: Page) {
+async function openFunnel(over: Partial<Page>, visible = 600) {
+	const page = { x: 300, y: 100, scrollTop: 0, scrollHeight: 3000, scrollLeft: 0, ...over };
 	const root = render(ColumnFilter, { filter: status(), placement: 'head' });
 	const funnel = root.querySelector('button');
 	if (funnel === null) throw new Error('the head draws no funnel');
-	funnel.getBoundingClientRect = () => new DOMRect(300, page.y, 24, 24);
+	funnel.getBoundingClientRect = () => new DOMRect(page.x, page.y, 24, 24);
+	const table = funnel.parentElement;
+	if (table === null) throw new Error('the funnel has nothing around it');
+	vi.spyOn(table, 'clientWidth', 'get').mockReturnValue(800);
+	vi.spyOn(table, 'scrollWidth', 'get').mockReturnValue(1200);
+	vi.spyOn(table, 'scrollLeft', 'get').mockImplementation(() => page.scrollLeft);
 	const html = document.documentElement;
 	vi.spyOn(html, 'clientHeight', 'get').mockReturnValue(600);
 	vi.spyOn(html, 'scrollHeight', 'get').mockImplementation(() => page.scrollHeight);
 	vi.spyOn(html, 'scrollTop', 'get').mockImplementation(() => page.scrollTop);
-	const shown = { width: 1024, height: page.visible ?? 600, offsetLeft: 0, offsetTop: 0 };
+	const shown = { width: 1024, height: visible, offsetLeft: 0, offsetTop: 0 };
 	vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), shown));
+	vi.stubGlobal('innerHeight', visible);
 	act(() => funnel.focus());
 	await press('ArrowDown');
-	return {
-		page,
-		/** has the list placed again, and reads where. */
-		top: async () => {
-			await act(async () => {
-				window.dispatchEvent(new Event('resize'));
-				await new Promise((done) => setTimeout(done, 50));
-			});
-			const at = listOf(funnel).parentElement?.style.getPropertyValue('--y') ?? '';
-			if (at === '') throw new Error('the list was not placed');
-			return Number.parseFloat(at);
-		}
+	/** has the list placed again, and reads where. */
+	const placed = async (axis: '--x' | '--y') => {
+		await act(async () => {
+			window.dispatchEvent(new Event('resize'));
+			await new Promise((done) => setTimeout(done, 50));
+		});
+		const at = listOf(funnel).parentElement?.style.getPropertyValue(axis) ?? '';
+		if (at === '') throw new Error('the list was not placed');
+		return Number.parseFloat(at);
 	};
+	return { page, left: () => placed('--x'), top: () => placed('--y') };
 }
 
 /** the svg one mark draws. */
@@ -252,7 +266,7 @@ describe('the list', () => {
 	});
 
 	it('stays where it opened when the table moves, follows a scroll, and opens under the funnel again', async () => {
-		const { page, top } = await openFunnel({ y: 200, scrollTop: 0, scrollHeight: 3000 });
+		const { page, top } = await openFunnel({ y: 200 });
 		const opened = await top();
 
 		page.y = 240;
@@ -270,22 +284,21 @@ describe('the list', () => {
 	it('stays when fewer rows shorten the page while a phone’s address bar is hidden', async () => {
 		// android chrome leaves `clientHeight` as it is with the bar shown, so the page ends 56px
 		// before the end `clientHeight` gives.
-		const { page, top } = await openFunnel({
-			y: 100,
-			scrollTop: 250,
-			scrollHeight: 3000,
-			visible: 656
-		});
+		const { page, top } = await openFunnel({ scrollTop: 250 }, 656);
 		const opened = await top();
 
 		page.scrollHeight = 756;
 		page.scrollTop = 100;
 		page.y = 250;
 		expect(await top()).toBe(opened);
+
+		page.scrollTop = 60;
+		page.y = 290;
+		expect(await top()).toBe(opened + 40);
 	});
 
-	it('is still beside the funnel after safari’s bounce at the page’s end', async () => {
-		const { page, top } = await openFunnel({ y: 100, scrollTop: 970, scrollHeight: 1600 });
+	it('is still under the funnel after safari’s bounce at the page’s end', async () => {
+		const { page, top } = await openFunnel({ scrollTop: 970, scrollHeight: 1600 });
 		const opened = await top();
 
 		for (const [y, scrollTop] of [
@@ -298,6 +311,22 @@ describe('the list', () => {
 			await top();
 		}
 		expect(await top()).toBe(opened - 30);
+	});
+
+	it('is still under the funnel after safari’s bounce at the table’s side', async () => {
+		const { page, left } = await openFunnel({ scrollLeft: 370 });
+		const opened = await left();
+
+		for (const [x, scrollLeft] of [
+			[240, 430],
+			[225, 445],
+			[270, 400]
+		] as const) {
+			page.x = x;
+			page.scrollLeft = scrollLeft;
+			await left();
+		}
+		expect(await left()).toBe(opened - 30);
 	});
 
 	it('closes on Tab, with focus back on the trigger', async () => {
