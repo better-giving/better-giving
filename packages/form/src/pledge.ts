@@ -22,7 +22,10 @@ export type PledgeRow = {
 	readonly mono?: true;
 };
 
-/** what was pledged: the shares of a ticker, or the amount and the custodian sending it. */
+/**
+ * what was pledged: the shares of a ticker, or the amount and the custodian sending it. the shares
+ * are all of those to transfer, any contribution's included (`Pledge` in ./v1.ts).
+ */
 export function pledgeSummary(pledge: Pledge, money: (minor: number) => string): PledgeRow[] {
 	return pledge.method === 'stock'
 		? [
