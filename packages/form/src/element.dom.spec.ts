@@ -4707,6 +4707,11 @@ describe('the refusal a retried gift carries back to the payment box', () => {
 		expect(card.find('#payment-problem').hidden).toBe(false);
 		expect(card.text('#payment-problem')).toBe('Your card was declined.');
 		expect(card.find('[part~="payment"]').getAttribute('aria-describedby')).toBe('payment-problem');
+		// straight after the box's group: the rule in ./styles/layout.css that seats a refusal under
+		// its box reaches the next sibling only.
+		expect(card.find('#payment-problem').previousElementSibling).toBe(
+			card.find('[part~="payment"]').closest('.group')
+		);
 	});
 
 	// the node is written only on the step it belongs to, rather than written everywhere and kept
@@ -11504,8 +11509,9 @@ describe('a stock or IRA (QCD) pledge', () => {
 describe('the sponsor’s donor terms', () => {
 	const SPONSORED: FormConfig = { ...EVERY_RAIL, sponsor: TERMS_SPONSOR };
 
-	// every rail whose gift is made from the review step: the press is Donate, Continue, a wallet's
-	// own button or the fund's own button, and the terms stand on that step with it.
+	// the rails that reach the review step with no stock or coin to pick; stock and crypto have cases
+	// of their own above. the press is Donate, Continue, a wallet's own button or the fund's own
+	// button, and the terms stand on that step with it.
 	const REVIEW_RAILS = [
 		['card', {}],
 		['ach', {}],

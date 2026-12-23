@@ -9,9 +9,8 @@
 // agreement, linked to the terms and the privacy policy the sponsor serves (`Sponsor.termsUrl`,
 // `Sponsor.privacyUrl`). the rest of the sponsor's position — its legal control, its EIN, that a
 // program or a note is a recommendation, what is deductible — is the page's "How your gift works"
-// questions (`giftFaq` below), drawn beside the page's own questions by
-// packages/app/src/lib/donate/sections/gift-faq.tsx. a form with no sponsor states none of it: the
-// organisation is the donee, and its terms are its own.
+// questions (`giftFaq` below), drawn by packages/app/src/lib/donate/sections/gift-faq.tsx. a form
+// with no sponsor states none of it: the organisation is the donee, and its terms are its own.
 //
 // the words are the sponsor's legal position and are not reworded per rail, per screen or per page.
 // they say the grant to the organisation is the donor's recommendation and the sponsor's decision,

@@ -4439,7 +4439,8 @@ export function createCard(
 	 * the offer of a one-time gift, standing in place of the payment box and the Donate button while
 	 * the flow makes it (`oneTimeInstead` in ./connect.ts), and its words where it has just appeared.
 	 * the box and Donate also stand down for the rails that draw nothing in the box or press there
-	 * (`NOTHING_IN_BOX`, `PRESSED_IN_BOX`). the sponsor's terms go over whichever of the three is drawn.
+	 * (`NOTHING_IN_BOX`, `PRESSED_IN_BOX`). the sponsor's terms stand over the offer or the button, and
+	 * over the payment box on the rails pressed there.
 	 *
 	 * appearing is said on the region: it arrives whenever the processors fail, which is as likely to
 	 * be while the donor is reading the step as on the way into it, and nothing moves the caret to it.
