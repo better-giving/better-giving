@@ -9,7 +9,7 @@ import { type FormReadinessJob, type FormReadinessLine, takesNoGifts } from '$li
 // it is mounted directly under the screen's heading and never above it, where a reader jumping to
 // the page's heading would land past it.
 //
-// the forms list does not carry it: a card there says Not taking gifts, and its form's page says why.
+// the forms list does not carry it: a row there says Not taking gifts, and its form's page says why.
 //
 // **every blocker is one band.** the blockers are one question — can a donor give through this
 // form — so they are one list under one title. a missing notice value blocks. where the processor
