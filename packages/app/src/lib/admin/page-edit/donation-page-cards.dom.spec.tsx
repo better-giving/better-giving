@@ -9,9 +9,10 @@ import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import type { DonationPageAboutSeed } from '$lib/page/edit-forms';
 import { DonationPageAboutCard } from './donation-page-cards';
 
-// the About us card: what its Save posts, and how a banner picked, cropped, uploaded and taken off
-// reaches that post, and what it says of a save turned away. the crop step itself is ../settings/banner-crop-dialog.dom.spec.tsx's; the crop
-// is stood in for, since happy-dom decodes no image.
+// the About us card: what its Save posts, how a banner picked, cropped, uploaded and taken off
+// reaches that post, and what the card says of a save turned away. the crop step itself is
+// ../settings/banner-crop-dialog.dom.spec.tsx's; the crop is stood in for, since happy-dom decodes
+// no image.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
