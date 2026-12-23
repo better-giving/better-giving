@@ -168,11 +168,10 @@ export default function RecurringGifts({ loaderData }: Route.ComponentProps) {
 						),
 						// three renderings of one column, because null means "none expected" and that
 						// covers two different situations. a date is a date. no date on a gift that is
-						// still collecting is worth noticing, so it takes a word rather than a dash —
-						// the rule /admin/donors states about an unanswered consent. no date on a gift
-						// that has stopped or failed is the status word said twice, so it takes the
-						// dash the table draws for a cell with nothing in it. the word states prose
-						// because it is a sentence in a date column.
+						// still collecting is worth noticing, so it takes a word rather than a dash.
+						// no date on a gift that has stopped or failed is the status word said twice, so
+						// it takes the dash the table draws for a cell with nothing in it. the word
+						// states prose because it is a sentence in a date column.
 						next: plan.nextChargeAt ? (
 							<LocalTime at={plan.nextChargeAt} style="iso-day" />
 						) : plan.status === 'active' ? (
