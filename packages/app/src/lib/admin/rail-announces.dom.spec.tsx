@@ -104,7 +104,7 @@ it('opens Settings over its sections and claims the page on the section the read
 
 	expect(row(root, 'Settings').getAttribute('aria-expanded')).toBe('true');
 	expect(claim(root, 'Mail')).toBe('page');
-	expect(claim(root, 'Organisation details')).toBe(null);
+	expect(claim(root, 'Organization')).toBe(null);
 });
 
 it('keeps Settings shut away from its sections', () => {

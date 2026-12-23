@@ -61,7 +61,7 @@ export function BrandColourField({ defaultValue, ...box }: BrandColourFieldProps
 						<input
 							type="color"
 							className="adm-swatch adm-swatch--well"
-							aria-label="Pick the brand colour"
+							aria-label="Pick the brand color"
 							aria-describedby={hex ? undefined : emptyId}
 							value={hex ? typed.toLowerCase() : '#000000'}
 							data-empty={hex ? undefined : true}
@@ -70,7 +70,7 @@ export function BrandColourField({ defaultValue, ...box }: BrandColourFieldProps
 					</label>
 					{hex ? null : (
 						<span id={emptyId} className="adm-vh">
-							No colour set
+							No color set
 						</span>
 					)}
 				</>

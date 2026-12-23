@@ -2,7 +2,10 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
 	OPTIONAL_ORG_FIELDS,
 	ORG_PROFILE_FIELDS,
+	parseOrgDetails,
+	parseOrgPage,
 	parseOrgProfile,
+	parseOrgSocialLinks,
 	type OptionalOrgField,
 	type OrgProfileFieldErrors,
 	type OrgProfileFormValues,
@@ -383,10 +386,10 @@ describe('parseOrgProfile — the social links', () => {
 	});
 
 	it.each(['https://example.org', 'ftp://facebook.com/hope'])(
-		'refuses %s, naming it and the six',
+		'refuses %s, naming it and the platforms',
 		(typed) => {
 			expect(rejected(MINIMAL, [typed]).social_links).toBe(
-				`${typed} is not a Facebook, Instagram, YouTube, LinkedIn, TikTok or X address.`
+				`${typed} is not a Facebook, LinkedIn, X, Instagram, YouTube, TikTok or Discord address.`
 			);
 		}
 	);
@@ -401,6 +404,77 @@ describe('parseOrgProfile — the social links', () => {
 		expect(Object.keys(rejected({ ...MINIMAL, city: '' }, ['https://example.org'])).sort()).toEqual(
 			['city', 'social_links']
 		);
+	});
+});
+
+describe('one block of Settings', () => {
+	it('reads the organization’s boxes and none of another block’s', () => {
+		expect(parseOrgDetails({ ...MINIMAL, tax_id: '123456789', mission: 'Not this block' })).toEqual(
+			{
+				ok: true,
+				value: {
+					legalName: 'Hope Foundation',
+					taxId: '12-3456789',
+					addressLine1: '12 Kigali Road',
+					addressLine2: null,
+					city: 'Kigali',
+					region: null,
+					postalCode: null,
+					country: 'Rwanda'
+				}
+			}
+		);
+		expect(parseOrgDetails({})).toMatchObject({
+			ok: false,
+			errors: { legal_name: 'required', address_line1: 'required' }
+		});
+	});
+
+	it('reads the page’s boxes and refuses a color under its own', () => {
+		expect(parseOrgPage({ mission: ' Clean water. ', brand_colour: '#AABBCC' })).toEqual({
+			ok: true,
+			value: { mission: 'Clean water.', vision: null, brandColour: '#aabbcc' }
+		});
+		expect(parseOrgPage({ brand_colour: 'red' })).toMatchObject({
+			ok: false,
+			errors: { brand_colour: expect.any(String) }
+		});
+	});
+
+	const boxes = (typed: Record<string, string>) => {
+		const body = new FormData();
+		for (const [name, value] of Object.entries(typed)) body.set(name, value);
+		return body;
+	};
+
+	it('reads the social boxes in one order, leaving out the blank ones', () => {
+		expect(
+			parseOrgSocialLinks(
+				boxes({ discord: 'discord.gg/hope', x: ' ', facebook: 'facebook.com/hope' })
+			)
+		).toEqual({
+			ok: true,
+			value: {
+				socialLinks: [
+					{ platform: 'facebook', href: 'https://facebook.com/hope' },
+					{ platform: 'discord', href: 'https://discord.gg/hope' }
+				]
+			}
+		});
+	});
+
+	it('refuses every wrong address under its own box', () => {
+		expect(
+			parseOrgSocialLinks(
+				boxes({ facebook: 'https://x.com/hope', x: 'x.com/hope', tiktok: 'https://example.org' })
+			)
+		).toEqual({
+			ok: false,
+			errors: {
+				facebook: 'https://x.com/hope is not an address on Facebook.',
+				tiktok: 'https://example.org is not an address on TikTok.'
+			}
+		});
 	});
 });
 

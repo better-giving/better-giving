@@ -2,10 +2,12 @@ import {
 	ORG_PROFILE_FIELDS,
 	type OrgProfileField,
 	SOCIAL_LINKS_FIELD,
-	type SocialLink
+	SOCIAL_PLATFORMS,
+	type SocialLink,
+	type SocialPlatform
 } from '@better-giving/operator/console/org';
 import { ORG_PROFILE_FIELD_RULES } from '@better-giving/operator/console/org-rules';
-import { readSocialLinks } from '@better-giving/operator/console/social-links';
+import { readSocialBox, readSocialLinks } from '@better-giving/operator/console/social-links';
 import { fieldErrorsFrom } from '@better-giving/operator/zod-issues';
 import { z } from 'zod';
 
@@ -22,7 +24,7 @@ import { z } from 'zod';
 // trim, blank becomes `null`, the length caps, the fields that must be filled in, the EIN and
 // colour patterns — so all of them are zod schemas and nothing is left as a hand-written check
 // underneath. they are stated in `@better-giving/operator/console/org-rules` rather than here,
-// along with what is deliberately not checked and why, because the Organisation details form on
+// along with what is deliberately not checked and why, because the Organization form on
 // Settings runs the same rules in the browser in front of the person typing — and that package is
 // a leaf a component can reach, where `$lib/server/**` is closed to one
 // (`packages/app/form-rules.spec.ts`). what this file adds to them is `.nullable()`.
@@ -206,7 +208,7 @@ const CLEAN_FIELDS = z.object({
  *
  * the keys are the form field names, which is what makes `issue.path[0]` an error key with
  * nothing to translate. every rule is `ORG_PROFILE_FIELD_RULES` in
- * `@better-giving/operator/console/org-rules`, which the Organisation details form on Settings runs too —
+ * `@better-giving/operator/console/org-rules`, which the Organization form on Settings runs too —
  * the only thing this stage adds is `.nullable()`, because a blank is already `null` by the time
  * it runs where a submitted box is `''`.
  *
@@ -339,22 +341,112 @@ export function orgProfileValues(body: FormData): OrgProfileFormValues {
 	return values;
 }
 
-/**
- * one row of the social links editor, as conform names it in a submitted body: `social_links[0]`
- * is the one bracket a body may carry (`$lib/server/conform.ts` bounds the index).
- */
-const SOCIAL_LINK_ROW = new RegExp(`^${SOCIAL_LINKS_FIELD}\\[(\\d+)\\]$`);
+/** the boxes the Organization block of Settings saves. */
+const ORG_DETAILS_BOXES = [
+	'legal_name',
+	'tax_id',
+	'address_line1',
+	'address_line2',
+	'city',
+	'region',
+	'postal_code',
+	'country'
+] as const satisfies readonly OrgProfileField[];
 
-/**
- * the social links as the editor's rows were typed, in the order their indices name, for
- * `parseOrgProfile` to read. a gap is an empty row, and no row at all is no links: an emptied
- * editor submits no key.
- */
-export function socialLinkRows(body: FormData): string[] {
-	const rows: string[] = [];
-	for (const [key, value] of body.entries()) {
-		const at = SOCIAL_LINK_ROW.exec(key);
-		if (at?.[1] !== undefined && typeof value === 'string') rows[Number(at[1])] = value;
+/** the boxes the public page block of Settings saves. */
+const ORG_PAGE_BOXES = [
+	'mission',
+	'vision',
+	'brand_colour'
+] as const satisfies readonly OrgProfileField[];
+
+const DETAILS_LIMITS = FIELD_LIMITS.pick({
+	legal_name: true,
+	tax_id: true,
+	address_line1: true,
+	address_line2: true,
+	city: true,
+	region: true,
+	postal_code: true,
+	country: true
+});
+
+const PAGE_LIMITS = FIELD_LIMITS.pick({ mission: true, vision: true, brand_colour: true });
+
+declare const PARSED_ORG_BLOCK: unique symbol;
+
+/** one block's columns off its own parse, branded as `ParsedOrgProfile` is and for its reason. */
+type ParsedBlock<K extends keyof BaseOrgProfile> = Pick<BaseOrgProfile, K> & {
+	readonly [PARSED_ORG_BLOCK]: unique symbol;
+};
+
+export type ParsedOrgDetails = ParsedBlock<
+	| 'legalName'
+	| 'taxId'
+	| 'addressLine1'
+	| 'addressLine2'
+	| 'city'
+	| 'region'
+	| 'postalCode'
+	| 'country'
+>;
+export type ParsedOrgPage = ParsedBlock<'mission' | 'vision' | 'brandColour'>;
+export type ParsedOrgSocialLinks = ParsedBlock<'socialLinks'>;
+
+type BlockParse<T, E extends string> =
+	| { readonly ok: true; readonly value: T }
+	| { readonly ok: false; readonly errors: Partial<Record<E, string>> };
+
+/** the Organization block's boxes, held to the rules a whole profile is. */
+export function parseOrgDetails(
+	values: OrgProfileFormValues
+): BlockParse<ParsedOrgDetails, OrgProfileField> {
+	const read = DETAILS_LIMITS.safeParse(CLEAN_FIELDS.parse(values));
+	if (!read.success) return { ok: false, errors: fieldErrorsFrom(read.error, ORG_DETAILS_BOXES) };
+	return {
+		ok: true,
+		value: {
+			legalName: read.data.legal_name,
+			taxId: read.data.tax_id,
+			addressLine1: read.data.address_line1,
+			addressLine2: read.data.address_line2,
+			city: read.data.city,
+			region: read.data.region,
+			postalCode: read.data.postal_code,
+			country: read.data.country
+		} as ParsedOrgDetails
+	};
+}
+
+/** the public page block's boxes, held to the rules a whole profile is. */
+export function parseOrgPage(
+	values: OrgProfileFormValues
+): BlockParse<ParsedOrgPage, OrgProfileField> {
+	const read = PAGE_LIMITS.safeParse(CLEAN_FIELDS.parse(values));
+	if (!read.success) return { ok: false, errors: fieldErrorsFrom(read.error, ORG_PAGE_BOXES) };
+	return {
+		ok: true,
+		value: {
+			mission: read.data.mission,
+			vision: read.data.vision,
+			brandColour: read.data.brand_colour
+		} as ParsedOrgPage
+	};
+}
+
+/** the social boxes, one named for each platform: every refusal under its own box, blanks left out. */
+export function parseOrgSocialLinks(
+	body: FormData
+): BlockParse<ParsedOrgSocialLinks, SocialPlatform> {
+	const socialLinks: SocialLink[] = [];
+	const errors: Partial<Record<SocialPlatform, string>> = {};
+	for (const platform of SOCIAL_PLATFORMS) {
+		const typed = body.get(platform);
+		const read = readSocialBox(platform, typeof typed === 'string' ? typed : '');
+		if (!read.ok) errors[platform] = read.error;
+		else if (read.link !== null) socialLinks.push(read.link);
 	}
-	return Array.from(rows, (row) => row ?? '');
+	return Object.keys(errors).length > 0
+		? { ok: false, errors }
+		: { ok: true, value: { socialLinks } as unknown as ParsedOrgSocialLinks };
 }

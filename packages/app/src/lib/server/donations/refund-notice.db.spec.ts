@@ -765,7 +765,7 @@ describe('sendOwedRefundNotices()', () => {
 
 		expect(before.sent).toEqual([]);
 		expect(headline).toBe('A donor wasn’t told about their refund:');
-		expect(facts).toContain('Add its registered name under Organisation details in Settings.');
+		expect(facts).toContain('Add its registered name under Organization in Settings.');
 		expect(after.sent.map((m) => m.to)).toEqual(['ada@example.org']);
 	});
 });

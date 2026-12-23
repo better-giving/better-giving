@@ -9,12 +9,12 @@ import { buttonState } from '../save-button-state';
 import { type Box, boxProps } from '../use-admin-form';
 
 // the parts of a Settings card's form, and the sentences a refused save is told. only `marked` is
-// read by both sections: Mail saves nothing, so the rest is Organisation details' alone
+// read by both sections: Mail saves nothing, so the rest is Organization's alone
 // (../../../routes/_app.admin.settings_.mail.tsx and _app.admin.settings_.organisation.tsx).
 
 /** what a save from a page drawn before another save of the profile is told. */
 export const STALE_SAVE =
-	'The organisation’s details changed since this page was opened. Reload it and save again.';
+	'The organization’s details changed since this page was opened. Reload it and save again.';
 
 /** what a save the database refused is told. nothing an operator types changes that. */
 export const WRITE_FAILED = 'Saving this failed and nothing was changed. Try again.';

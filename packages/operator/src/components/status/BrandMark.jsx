@@ -12,10 +12,11 @@ import youtube from './brand-marks/youtube.svg';
  */
 
 /**
- * every network a mark is drawn for: an organisation's platforms, and WhatsApp, which a donor page
- * offers as a share channel and no organisation lists as a profile.
+ * every network a mark is drawn for: an organization's platforms except Discord, which has no file
+ * in ./brand-marks/, and WhatsApp, which a donor page offers as a share channel and no organization
+ * lists as a profile.
  *
- * @typedef {SocialPlatform | 'whatsapp'} BrandMarkPlatform
+ * @typedef {Exclude<SocialPlatform, 'discord'> | 'whatsapp'} BrandMarkPlatform
  */
 
 /**
@@ -53,7 +54,7 @@ const FILES = /** @type {const} */ ({
 
 /** every platform a mark is drawn for, in `SOCIAL_PLATFORMS`'s order with WhatsApp last. */
 export const BRAND_MARK_PLATFORMS = /** @type {readonly BrandMarkPlatform[]} */ ([
-	...SOCIAL_PLATFORMS,
+	...SOCIAL_PLATFORMS.filter((platform) => platform !== 'discord'),
 	'whatsapp'
 ]);
 

@@ -141,7 +141,8 @@ describe('every social platform', () => {
 		youtube: 'YouTube',
 		linkedin: 'LinkedIn',
 		tiktok: 'TikTok',
-		x: 'X'
+		x: 'X',
+		discord: 'Discord'
 	} as const;
 
 	it('is held to a name here, so a new platform fails until it is added', () => {

@@ -57,7 +57,7 @@ export type SetupJobState = 'ready' | 'todo';
  * the fold to go and open, and a fold called one thing where it stands and another in the sentence
  * sending somebody to it is a scavenger hunt.
  */
-export const IDENTITY_FOLD = 'Organisation details';
+export const IDENTITY_FOLD = 'Organization';
 
 /**
  * what each fold is called wherever it is drawn.

@@ -4,9 +4,7 @@ import type {
 	RepeatingRow,
 	RowControl
 } from '@better-giving/operator/components/forms/RepeatingRows';
-import { BrandMark } from '@better-giving/operator/components/status/BrandMark';
 import { Mark } from '@better-giving/operator/components/status/Mark';
-import { SOCIAL_PLATFORM_NAMES } from '@better-giving/operator/console/social-links';
 
 /*
  * a list of boxes and the controls that add and drop one, at every length it can be.
@@ -40,11 +38,9 @@ import { SOCIAL_PLATFORM_NAMES } from '@better-giving/operator/console/social-li
  * the caller hands over bare, and it is a status rather than a control: the group stands it in the
  * trailing track, on the presses' own step.
  *
- * the group with a mark at the start of each box is the one whose rows say what each holds: a
- * network's own mark in front of an address on it, and the muted globe in front of one no network
- * is read from, the empty row included. the slot is the box's whichever stands in it, so the
- * addresses start on one edge down the column — YouTube's wide mark and X's narrow one alike. a
- * network's mark carries its name for the box to be described by, and the globe carries none.
+ * the group with a mark at the start of each box draws the muted globe in front of every address,
+ * the empty row included, so the addresses start on one edge down the column. the globe states no
+ * words (`said`), so it adds nothing to the box's description.
  *
  * the groups whose rows are two boxes are an amount beside what it does, under the two columns'
  * heads: the pair stands in the one box's place, side by side at every width with the sentence
@@ -314,36 +310,16 @@ export default function FormsRepeatingRowsPreview() {
 					{
 						id: 'forms-rows-lead-1',
 						key: 'lead-1',
-						defaultValue: 'https://www.youtube.com/@riversideshelter',
-						lead: {
-							mark: <BrandMark platform="youtube" className="adm-brand-mark" />,
-							said: SOCIAL_PLATFORM_NAMES.youtube
-						},
+						defaultValue: 'https://riverside-shelter.org/news',
+						lead: { mark: <Mark name="globe" /> },
 						remove: drop(0)
 					},
 					{
 						id: 'forms-rows-lead-2',
 						key: 'lead-2',
-						defaultValue: 'https://x.com/riversideshelter',
-						lead: {
-							mark: <BrandMark platform="x" className="adm-brand-mark" />,
-							said: SOCIAL_PLATFORM_NAMES.x
-						},
-						remove: drop(1)
-					},
-					{
-						id: 'forms-rows-lead-3',
-						key: 'lead-3',
-						defaultValue: 'https://riverside-shelter.org/news',
-						lead: { mark: <Mark name="globe" /> },
-						remove: drop(2)
-					},
-					{
-						id: 'forms-rows-lead-4',
-						key: 'lead-4',
 						defaultValue: '',
 						lead: { mark: <Mark name="globe" /> },
-						remove: drop(3)
+						remove: drop(1)
 					}
 				]}
 			/>

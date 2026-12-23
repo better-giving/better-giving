@@ -85,7 +85,8 @@ const REFERENCE = /var\(\s*(--admin-[\w-]+)/g;
 // something has since reached for goes on claiming to be unread, and nothing about the tree says
 // otherwise. `exempts no token anything reads` is what fails then.
 //
-// the same twenty-five are named in packages/operator/src/styles/tokens.css's own header. they are written in both places on purpose:
+// the same twenty-three are named in packages/operator/src/styles/tokens.css's own header. they are written in both places on
+// purpose:
 // the paragraph is what a reader meets, and this is what fails.
 const SCALE_EXEMPT = [
 	// the unread steps of the four ladders. each ladder is radix's twelve steps because the step
@@ -121,16 +122,7 @@ const SCALE_EXEMPT = [
 	'--admin-attention-7',
 	'--admin-attention-8',
 	'--admin-attention-9',
-	'--admin-attention-10',
-	// the one rung of the type scale nothing reads: the step between the section heading's size
-	// and the page title's. a size is read by counting along the scale, and a scale that stops at
-	// whatever the last screen needed is one the next screen extends by inventing a step — the top
-	// rung is off this list because the dashboard's headline figure spends it, and the floor is off
-	// it because `--admin-fineprint-size` is.
-	'--admin-text-xl',
-	// the weight scale's top. three of the four weights are drawn and this is the fourth; it is a
-	// self-hosted file either way, so the name existing is what says the face has four.
-	'--admin-weight-bold'
+	'--admin-attention-10'
 ];
 
 // the six layers, in the order ../../../app.css declares them. later wins, which is why `layout` is

@@ -18,7 +18,7 @@ export const SEARCH_FLOOR = 2;
 export const FINDER_LABEL = 'Find your charity';
 export const FINDER_HINT = 'Name or EIN';
 export const SEARCH_LABEL = 'Search';
-export const PICK_ANOTHER = 'Pick a different organisation';
+export const PICK_ANOTHER = 'Pick a different organization';
 export const FETCH_ADDRESS = 'Fetch the address';
 
 export const SEARCHING = 'Searching…';
@@ -78,13 +78,13 @@ const DAY_WORDS = new Intl.DateTimeFormat('en-US', {
 	timeZone: 'UTC'
 });
 
-/** an organisation's standing, as one note and how loudly it is said; `null` where it needs none. */
+/** an organization's standing, as one note and how loudly it is said; `null` where it needs none. */
 export type StandingNote = { readonly words: string; readonly known: boolean };
 
 /**
  * the one note a standing says. a revocation outranks deductibility, because it is why an
- * organisation drops off the deductible list and its date is the fact worth having; a listed
- * organisation says nothing.
+ * organization drops off the deductible list and its date is the fact worth having; a listed
+ * organization says nothing.
  */
 export function standingNote(standing: NonprofitStanding): StandingNote | null {
 	if (standing.revoked === true) {

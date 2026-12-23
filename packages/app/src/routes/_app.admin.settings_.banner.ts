@@ -9,11 +9,12 @@ import { putNewOrgProfileBanner, removeOrgProfileBanner } from '$lib/server/org/
 import { database, staff } from '../context';
 import type { Route } from './+types/_app.admin.settings_.banner';
 
-// the donation page's banner, put on by `POST` and taken off by `DELETE`, which the Organisation
-// details screen (./_app.admin.settings_.organisation.tsx) asks by fetcher. it is the logo's address
+// the donation page's banner, put on by `POST` and taken off by `DELETE`, which the Organization
+// screen (./_app.admin.settings_.organisation.tsx) asks by fetcher. it is the logo's address
 // (./_app.admin.settings_.logo.ts) over `org_profile.banner_image_id`, the same in every way but
-// one: a photo that is no banner by `bannerRefusal` ($lib/org/banner.ts) is refused with a 400 before anything is stored, since the
-// intake's bounds (`readPostedPhoto` in $lib/server/images/intake.ts) are any photo's.
+// one: a photo that is no banner by `bannerRefusal` ($lib/org/banner.ts) is refused with a 400
+// before anything is stored, since the intake's bounds (`readPostedPhoto` in
+// $lib/server/images/intake.ts) are any photo's.
 //
 // **only the deployer's session reaches it**, and a member is answered with not-found before the
 // body is read. the answers are `BannerAnswer` ($lib/org/banner.ts): the banner stored, or `error`
@@ -24,7 +25,7 @@ const NOT_HERE =
 	'No banner to change for a member’s session. The donation page’s banner is changed from the ' +
 	'deployer’s session: sign in with `ADMIN_PASSWORD` at /login.';
 
-const NO_PROFILE = 'Save the organisation details first, then add the banner.';
+const NO_PROFILE = 'Save the Organization section first, then add the banner.';
 const STALE = 'The banner changed while this was sent. Send it again.';
 
 export async function action({ context, request }: Route.ActionArgs) {

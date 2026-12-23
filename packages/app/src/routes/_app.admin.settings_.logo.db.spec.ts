@@ -227,7 +227,7 @@ describe('a logo refused at the logo', () => {
 
 		expect(response.status).toBe(409);
 		expect((await answerOf(response)).error).toBe(
-			'Save the organisation details first, then add the logo.'
+			'Save the Organization section first, then add the logo.'
 		);
 		expect(await db.$count(image)).toBe(before);
 	});

@@ -157,7 +157,7 @@ describe('forms.create', () => {
 		expect(response.status).toBe(409);
 		const problem = (await response.json()) as { code: string; detail: string };
 		expect(problem.code).toBe('not_ready');
-		expect(problem.detail).toMatch(/Organisation details in Settings/);
+		expect(problem.detail).toMatch(/under Organization in Settings/);
 		const list = await call('forms', '/forms', { key });
 		expect(((await list.json()) as { data: unknown[] }).data).toEqual([]);
 	});

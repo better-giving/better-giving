@@ -37,9 +37,8 @@
    count along. twenty-three of the forty-eight steps are unread today and stay for
    that reason: `--admin-neutral-9` and `-10`; `--admin-accent-1`, `-4`, `-6` and `-10`;
    `--admin-blocker-1`, `-2`, `-4`, `-5`, `-6`, `-7`, `-9` and `-10`; `--admin-attention-1`, `-2`,
-   `-4`, `-5`, `-6`, `-7`, `-8`, `-9` and `-10`. two more are unread outside colour: `--admin-text-xl` and
-   `--admin-weight-bold`. the exemption is membership of a scale and never a
-   token that has merely not been reached for yet. those twenty-five are named again in
+   `-4`, `-5`, `-6`, `-7`, `-8`, `-9` and `-10`. the exemption is membership of a scale and never a
+   token that has merely not been reached for yet. those twenty-three are named again in
    packages/app/src/lib/admin/styles/conformance.spec.ts, which is what fails when the two
    lists stop agreeing — in both directions, so a step this paragraph calls unread that something
    has since reached for fails it as well.
@@ -538,7 +537,7 @@
 		   which is what packages/app/src/lib/admin/styles/conformance.spec.ts reads.
 
 		   which line height each role takes. `heading` goes to the ranks read as a single line —
-		   the two heading ranks, the headline figure and the caption. `snug` goes to what is read as a short run of lines that
+		   the two heading ranks, a settings card's title, the headline figure and the caption. `snug` goes to what is read as a short run of lines that
 		   is not prose — a control's label, a subhead, a hint, an aside. `body` is
 		   the document's own and is what everything not saying otherwise is read at, so the two
 		   roles binding it are the ones that state it: the body itself, and the box text is typed
@@ -560,6 +559,11 @@
 		--admin-section-weight: var(--admin-weight-semibold);
 		--admin-section-lh: var(--admin-lh-heading);
 		--admin-section-track: var(--admin-track-tight);
+		/* a section heading standing as the title of a settings card, inside the card and over its
+		   first box (`.adm-cardtitle` in ./adm.css). */
+		--admin-cardtitle-size: var(--admin-text-xl);
+		--admin-cardtitle-weight: var(--admin-weight-bold);
+		--admin-cardtitle-lh: var(--admin-lh-heading);
 		/* the third rank, and it is a rank rather than an element: the document's `h3`, the band
 		   over a group, a record's own name. what those three have in common is that each is the
 		   name of the thing the box under it is about.
@@ -796,10 +800,6 @@
 		   at the weight of the words. ./base.css sets it on `.adm-mark`. */
 		--admin-mark-stroke: 1.75;
 		--admin-mark-gutter: 1.75rem;
-
-		/* the drawn height of a network's brand mark (`.adm-brand-mark` in ./base.css), held to
-		   LinkedIn's 21px minimum. */
-		--admin-brand-mark-size: 1.3125rem;
 
 		/* ---- motion ---------------------------------------------------------------------
 

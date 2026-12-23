@@ -5,14 +5,24 @@ import { type OrgProfile, program } from '../db/schema';
 import { stored } from '../images/image.testing';
 import { newImageStatements } from '../images/queries';
 import { heroShowing, insertPage, SETTINGS } from '../pages/page-row.testing';
-import { parseOrgProfile, type OrgProfileFormValues, type ParsedOrgProfile } from './org-input';
+import {
+	parseOrgDetails,
+	parseOrgPage,
+	parseOrgProfile,
+	parseOrgSocialLinks,
+	type OrgProfileFormValues,
+	type ParsedOrgProfile
+} from './org-input';
 import {
 	putNewOrgProfileBanner,
 	putNewOrgProfileLogo,
 	readOrgProfile,
 	removeOrgProfileBanner,
 	removeOrgProfileLogo,
-	saveOrgProfile
+	saveOrgProfile,
+	updateOrgDetails,
+	updateOrgPage,
+	updateOrgSocialLinks
 } from './queries';
 import { rejectionCode } from '$lib/server/db/rejection.testing';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
@@ -172,6 +182,78 @@ describe('saveOrgProfile', () => {
 		expect(row.createdAt.getTime()).toBe(0);
 		expect(row.updatedAt.getTime()).toBeGreaterThan(0);
 	});
+});
+
+describe('a save of one block', () => {
+	/** what each block's save writes, over a profile with every block's columns filled. */
+	const details = () => {
+		const read = parseOrgDetails({ ...REQUIRED, legal_name: 'Renamed' });
+		if (!read.ok) throw new Error(JSON.stringify(read.errors));
+		return read.value;
+	};
+	const page = () => {
+		const read = parseOrgPage({ mission: 'New mission' });
+		if (!read.ok) throw new Error(JSON.stringify(read.errors));
+		return read.value;
+	};
+	const social = () => {
+		const body = new FormData();
+		body.set('discord', 'discord.gg/hope');
+		const read = parseOrgSocialLinks(body);
+		if (!read.ok) throw new Error(JSON.stringify(read.errors));
+		return read.value;
+	};
+	const filled = () =>
+		saveWithPresence({
+			mission: 'Old mission',
+			vision: 'Old vision',
+			brandColour: '#0a7c5c',
+			socialLinks: [{ platform: 'x', href: 'https://x.com/hope' }]
+		});
+
+	it.each([
+		['details', (at: Date) => updateOrgDetails(db, at, details()), { legalName: 'Renamed' }],
+		[
+			'the page',
+			(at: Date) => updateOrgPage(db, at, page()),
+			{ mission: 'New mission', vision: null, brandColour: null }
+		],
+		[
+			'social links',
+			(at: Date) => updateOrgSocialLinks(db, at, social()),
+			{ socialLinks: [{ platform: 'discord', href: 'https://discord.gg/hope' }] }
+		]
+	] as const)('%s writes its own columns and leaves the rest', async (_, write, written) => {
+		const before = await filled();
+
+		expect(await write(before.updatedAt)).toBe('saved');
+
+		const after = await readOrgProfile(db);
+		const untouched = {
+			legalName: before.legalName,
+			mission: before.mission,
+			vision: before.vision,
+			brandColour: before.brandColour,
+			socialLinks: before.socialLinks
+		};
+		expect(after).toMatchObject({ ...untouched, ...written });
+	});
+
+	it.each([
+		['the page', (at: Date) => updateOrgPage(db, at, page())],
+		['social links', (at: Date) => updateOrgSocialLinks(db, at, social())]
+	] as const)(
+		'%s is stale once the row moved, and has no profile where none is saved',
+		async (_, write) => {
+			const before = await filled();
+			expect(await write(before.updatedAt)).toBe('saved');
+			expect(await write(before.updatedAt)).toBe('stale');
+
+			await run(stmt('delete from org_profile'));
+			expect(await write(new Date(0))).toBe('no-profile');
+			expect(await readOrgProfile(db)).toBeNull();
+		}
+	);
 });
 
 /**

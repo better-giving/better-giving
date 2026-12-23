@@ -77,7 +77,7 @@ describe('renderReceipt — when it refuses', () => {
 			throw new Error('a receipt was rendered with no organisation profile');
 		}
 		expect(result.missing).toEqual(RECEIPT_FIELDS);
-		expect(result.detail).toContain('under Organisation details in Settings');
+		expect(result.detail).toContain('under Organization in Settings');
 	});
 
 	/**
