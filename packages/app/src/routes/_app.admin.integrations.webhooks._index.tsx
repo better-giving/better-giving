@@ -4,7 +4,7 @@ import { Column } from '@better-giving/operator/components/shell/Layout';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { data, href, Link } from 'react-router';
 import { useAfterPaint } from '$lib/admin/after-paint';
-import { ScreenHeading } from '$lib/admin/crumbs';
+import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
 import { screenTitle } from '$lib/admin/screen-title';
 import { WEBHOOK_EVENT_TYPES } from '$lib/webhooks/catalog';
 import { STAFF_USER_ID } from '$lib/server/auth';
@@ -37,6 +37,13 @@ const SCREEN_TITLE = 'Webhooks';
 const NOT_HERE =
 	'No page at /admin/integrations/webhooks for a member’s session. Webhook destinations are added ' +
 	'and changed from the deployer’s session: sign in with `ADMIN_PASSWORD` at /login.';
+
+export const handle = {
+	crumbs: ({ pathname }) => [
+		{ href: href('/admin/integrations'), label: 'Integrations' },
+		{ href: pathname, label: SCREEN_TITLE }
+	]
+} satisfies CrumbHandle;
 
 export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];

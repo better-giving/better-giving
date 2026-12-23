@@ -1,5 +1,3 @@
-import { globSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
 	currentDestination,
@@ -22,10 +20,7 @@ describe('the rail', () => {
 			'/admin/members',
 			'/admin/settings',
 			'/admin/payments',
-			'/admin/integrations/zapier',
-			'/admin/integrations/api',
-			'/admin/integrations/webhooks',
-			'/admin/integrations/connector',
+			'/admin/integrations',
 			'/admin/books'
 		]);
 	});
@@ -43,18 +38,8 @@ describe('the rail', () => {
 				'Recurring gifts'
 			],
 			['Members', 'Settings', 'Payments'],
-			['Zapier', 'API', 'Webhooks', 'AI'],
+			['Integrations'],
 			['Books']
-		]);
-	});
-
-	it('heads the integrations and no other group', () => {
-		expect(DESTINATION_GROUPS.map((group) => ('heading' in group ? group.heading : null))).toEqual([
-			null,
-			null,
-			null,
-			'Integrations',
-			null
 		]);
 	});
 });
@@ -172,6 +157,10 @@ describe('the destination a page belongs to', () => {
 			label: 'Recurring gifts',
 			kind: 'section'
 		});
+		expect(currentDestination('/admin/integrations/api')).toEqual({
+			label: 'Integrations',
+			kind: 'section'
+		});
 	});
 
 	it('is still the section several levels down, not only one', () => {
@@ -226,20 +215,5 @@ describe('the destination a page belongs to', () => {
 	it('is nothing for a path that merely starts with a destination’s letters', () => {
 		// a bare `startsWith` marks Donors here, and the reader is not in that section.
 		expect(currentDestination('/admin/donorships')).toBeUndefined();
-	});
-});
-
-describe('the Zapier cell', () => {
-	it('is marked with the image packages/operator publishes, and no glyph', () => {
-		const zapier = DESTINATIONS.find((d) => d.href === '/admin/integrations/zapier');
-
-		expect(zapier?.mark).toEqual({ src: expect.stringContaining('zapier') });
-	});
-
-	it('draws an image that is in the repository once, in packages/operator', () => {
-		const packages = resolve(import.meta.dirname, '../../../..');
-		const found = globSync('*/{src,static,public}/**/zapier.{png,svg,webp}', { cwd: packages });
-
-		expect(found).toEqual(['operator/src/styles/brand/zapier.png']);
 	});
 });

@@ -168,9 +168,9 @@ Disconnect revokes the credential at Intuit and drops the connection here. Nothi
 
 Optional. It starts a Zap on three events: a settled gift (each charge of a recurring gift included), a donor's first settled gift, and money from a gift going back to the donor, which is a refund or a dispute the organisation lost. A refund the processor reports as failed after its event was queued is dropped if that event has not gone out yet. One already sent has reached your Zaps, and no event follows to say the money came back. A gift refunded before its New Gift delivery went out is still delivered. Each reaches your Zaps within about a minute. A burst goes over at the delivery pace under [Background work](../DEPLOY.md#background-work).
 
-On your dashboard, under Integrations → Zapier, press Make key. The page then shows the two things Zapier asks for: this deployment's address and the key. Copy the key then: it is shown once, and afterwards the page shows only its first and last characters. A key that is lost is replaced, never shown again.
+On your dashboard, under Integrations, press Generate in the Zapier card. The key is shown once: copy it then. Afterwards the card shows the two things Zapier asks for, this deployment's address and the key, with only the key's first and last characters. A key that is lost is replaced, never shown again.
 
-Then open the Better Giving Zapier app, reached through the invite link Zapier gives whoever pushed it from `packages/zapier`. Connect an account with the address and the key, and build Zaps on New Gift, New Donor, or Gift Refunded. The Zapier page lists the same three as Settled gifts, New donors, and Refunds.
+Then open the Better Giving Zapier app, reached through the invite link Zapier gives whoever pushed it from `packages/zapier`. Connect an account with the address and the key, and build Zaps on New Gift, New Donor, or Gift Refunded.
 
 Replace key makes a new one, shown once like the first, and disconnects every Zap on the old one. Zapier turns off each Zap it can reach. Reconnect each one with the new key, then turn it on. Zapier only subscribes a Zap when it is turned on, so a Zap still on after the replace has to be turned off and on again.
 
@@ -178,4 +178,4 @@ When it stops. A delivery Zapier turns away is retried with a growing wait, and 
 
 ## Your own systems
 
-The read API and the webhooks are described at your deployment's address followed by `/integrations/openapi.json`. `/integrations/agent-prompt.md` says the same as instructions for an AI coding agent. Both are served without a key, and the dashboard's Integrations → API page links the first and copies the second.
+The read API and the webhooks are described at your deployment's address followed by `/integrations/openapi.json`. `/integrations/agent-prompt.md` says the same as instructions for an AI coding agent. Both are served without a key, and the dashboard's Integrations → API keys page links the first and copies the second.

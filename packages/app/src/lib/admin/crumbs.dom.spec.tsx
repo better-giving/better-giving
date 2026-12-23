@@ -19,12 +19,11 @@ import * as subscribersModule from '../../routes/_app.admin.donors.subscribers._
 import { handle as formHandle } from '../../routes/_app.admin.forms.$id';
 import * as formsModule from '../../routes/_app.admin.forms._index';
 import { handle as newFormHandle } from '../../routes/_app.admin.forms.new';
-import * as apiModule from '../../routes/_app.admin.integrations.api';
-import * as connectorModule from '../../routes/_app.admin.integrations.connector';
+import * as integrationsModule from '../../routes/_app.admin.integrations._index';
+import { handle as apiHandle } from '../../routes/_app.admin.integrations.api';
 import { handle as destinationHandle } from '../../routes/_app.admin.integrations.webhooks.$id';
-import * as webhooksModule from '../../routes/_app.admin.integrations.webhooks._index';
+import { handle as webhooksHandle } from '../../routes/_app.admin.integrations.webhooks._index';
 import { handle as newDestinationHandle } from '../../routes/_app.admin.integrations.webhooks.new';
-import * as zapierModule from '../../routes/_app.admin.integrations.zapier';
 import * as membersModule from '../../routes/_app.admin.members';
 import { handle as passwordHandle } from '../../routes/_app.admin.members_.password';
 import * as paymentsModule from '../../routes/_app.admin.payments';
@@ -81,6 +80,8 @@ type Screen = {
 	handle: unknown;
 	loaderData?: unknown;
 	section?: string;
+	/** the page between the section and this one, where the trail names one. */
+	between?: { label: string; href: string };
 };
 
 /** one screen under its address, with the section it names standing beside it to be arrived at. */
@@ -225,15 +226,36 @@ const NESTED: readonly (readonly [string, Screen & { section: string }, string])
 		'Campaigns'
 	],
 	[
+		'the API keys',
+		{
+			path: '/admin/integrations/api',
+			at: '/admin/integrations/api',
+			handle: apiHandle,
+			section: '/admin/integrations'
+		},
+		'Integrations'
+	],
+	[
+		'the webhooks',
+		{
+			path: '/admin/integrations/webhooks',
+			at: '/admin/integrations/webhooks',
+			handle: webhooksHandle,
+			section: '/admin/integrations'
+		},
+		'Integrations'
+	],
+	[
 		'a webhook destination',
 		{
 			path: '/admin/integrations/webhooks/:id',
 			at: '/admin/integrations/webhooks/1',
 			handle: destinationHandle,
 			loaderData: { title: 'crm.example.net/webhooks/better-giving' },
-			section: '/admin/integrations/webhooks'
+			section: '/admin/integrations',
+			between: { label: 'Webhooks', href: '/admin/integrations/webhooks' }
 		},
-		'Webhooks'
+		'Integrations'
 	],
 	[
 		'a new webhook destination',
@@ -241,9 +263,10 @@ const NESTED: readonly (readonly [string, Screen & { section: string }, string])
 			path: '/admin/integrations/webhooks/new',
 			at: '/admin/integrations/webhooks/new',
 			handle: newDestinationHandle,
-			section: '/admin/integrations/webhooks'
+			section: '/admin/integrations',
+			between: { label: 'Webhooks', href: '/admin/integrations/webhooks' }
 		},
-		'Webhooks'
+		'Integrations'
 	],
 	[
 		'your password',
@@ -259,13 +282,14 @@ const NESTED: readonly (readonly [string, Screen & { section: string }, string])
 
 describe('a screen under a section', () => {
 	it.each(NESTED)(
-		'%s: the section linked, then the title as the current crumb',
+		'%s: the section linked, then any page between, then the title as the current crumb',
 		async (_, at, label) => {
 			expect(currentDestination(at.at)).toEqual({ label, kind: 'section' });
 			const root = await screen(at);
 
 			expect(trail(root)).toEqual([
 				{ label, href: at.section, current: false },
+				...(at.between === undefined ? [] : [{ ...at.between, current: false }]),
 				{ label: 'the screen', href: null, current: true }
 			]);
 			expect(headings(root)).toEqual([['the screen', 'ds-page-title']]);
@@ -288,10 +312,7 @@ const PAGES = [
 	['/admin/recurring', recurringModule],
 	['/admin/members', membersModule],
 	['/admin/payments', paymentsModule],
-	['/admin/integrations/zapier', zapierModule],
-	['/admin/integrations/api', apiModule],
-	['/admin/integrations/webhooks', webhooksModule],
-	['/admin/integrations/connector', connectorModule],
+	['/admin/integrations', integrationsModule],
 	['/admin/books', booksModule]
 ] as const;
 

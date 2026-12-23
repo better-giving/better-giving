@@ -1,9 +1,12 @@
 import { Modal } from '@better-giving/operator/behaviour/Dialog';
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { SaveButton } from '@better-giving/operator/components/controls/SaveButton';
-import { DataTable } from '@better-giving/operator/components/data/DataTable';
+import { ColumnFilter } from '@better-giving/operator/components/data/ColumnFilter';
+import type { More } from '@better-giving/operator/components/data/DataTable';
+import { FilterChips } from '@better-giving/operator/components/data/FilterChips';
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { Section } from '@better-giving/operator/components/shell/Layout';
+import { Mark } from '@better-giving/operator/components/status/Mark';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { CONFIRMATION_MS } from '@better-giving/operator/save-state';
 import { useSaveState } from '@better-giving/operator/save-state.react';
@@ -17,19 +20,22 @@ import {
 	useState
 } from 'react';
 import { href } from 'react-router';
+import { CampaignRow, CampaignRows, ViewCampaign } from '$lib/admin/campaign-row';
 import { useLoadMore } from '$lib/admin/load-more';
 import type { Batch } from '$lib/next-batch';
 import { buttonState } from '$lib/admin/save-button-state';
 import type { Filtering } from '$lib/admin/table-filters';
 import { whichForm } from '$lib/admin/use-admin-form';
+import { LocalTime } from '$lib/admin/viewer-time.react';
 import { formatMinor } from '$lib/donations/money';
 import { PAGE_ID_FIELD, SUPPORTER_PAGES_FORMS } from '$lib/supporters/pages-forms';
 import { SUPPORTER_HIDE_INPUT } from '$lib/supporters/input';
 import { SUPPORTER_PAGE_STATUS_WORDS as STATUS_WORDS } from '$lib/supporters/page-status';
 
-// the Supporter pages tab of the Campaigns screen (/admin/campaigns?tab=supporters): the
-// organisation setting that lets supporters start fundraisers, then every supporter's page, newest
-// first, each with Open and Hide or Show again.
+// the Supporter campaigns tab of the Campaigns screen (/admin/campaigns?tab=supporters): the
+// organisation setting that lets supporters start campaigns of their own, then every one they have
+// started, newest first, drawn as the organization's own are (../campaign-row.tsx), each with View
+// and Hide or Show again.
 //
 // the Campaigns route owns the reads and the writes. every write is a real `<form method="post">`
 // carrying its form's id in the `whichForm` box (`SUPPORTER_PAGES_FORMS`, read by `submittedForm` in
@@ -52,7 +58,7 @@ import { SUPPORTER_PAGE_STATUS_WORDS as STATUS_WORDS } from '$lib/supporters/pag
 // landed (`withLanding`).
 //
 // the empty list, with no filter on, is the registry's state card (state-card-css.usage.md), titled
-// by what the setting is, since with fundraisers off no list can start.
+// by what the setting is, since with supporter campaigns off no list can start.
 
 /** where a supporter's page stands on its own lifecycle, as the server lists it. */
 export type SupporterPageLifecycle = 'pending' | 'live' | 'ended';
@@ -65,15 +71,17 @@ export type SupporterPageRow = {
 	/** shown to staff alone; the public never sees it. */
 	readonly supporterEmail: string;
 	readonly title: string;
-	/** the page's public address as the row prints it, `/f/<slug>`. */
-	readonly address: string;
-	/** where Open goes: the public page, or the staff preview for a page that is hidden. */
-	readonly openHref: string;
+	/** the address of its photo; null for none. */
+	readonly photo: string | null;
+	/** where View goes: the public page, or the staff preview for a page the public cannot see. */
+	readonly viewHref: string;
 	readonly goalMinor: number;
 	readonly raisedMinor: number;
 	readonly currency: string;
 	readonly status: SupporterPageLifecycle;
 	readonly hidden: boolean;
+	/** when it ended, an ISO instant; null for one that has not. */
+	readonly endedAt: string | null;
 };
 
 /** the organisation setting, as the deployer or a member is shown it. */
@@ -97,8 +105,6 @@ export type RowOutcome = { readonly landed: 'hidden' | 'shown' } | { readonly re
 export type RowPress = { readonly pending: boolean; readonly outcome: RowOutcome | null };
 
 export type SupporterPagesProps = {
-	/** the organisation's name, as the standfirst says it. */
-	readonly orgName: string;
 	readonly setting: SupporterSetting;
 	/** newest first: the first batch. */
 	readonly pages: readonly SupporterPageRow[];
@@ -116,9 +122,9 @@ export type SupporterPagesProps = {
 	readonly onHide: (pageId: string, body: FormData) => void;
 	/** Show again: its form's id and `page_id`. */
 	readonly onShow: (pageId: string, body: FormData) => void;
-	/** the table's column filters and their chips, as `useTableFilters` gives them. */
+	/** the list's filters and their chips, as `useTableFilters` gives them. */
 	readonly filtering: Filtering;
-	/** whether a filter narrowed the pages: with none, the table stays and says nothing matched. */
+	/** whether a filter narrowed the pages: with none, the filters stay and the list says nothing matched. */
 	readonly filtered: boolean;
 	/**
 	 * the filter keys `pages` was read under, as a search string. a change starts the list over at
@@ -127,9 +133,9 @@ export type SupporterPagesProps = {
 	readonly listedUnder: string;
 };
 
-const SWITCH_LABEL = 'Let supporters start fundraisers';
+const SWITCH_LABEL = 'Let supporters start campaigns';
 const SWITCH_HINT =
-	'Adds a Start a fundraiser card to your Donation page and campaigns, and opens /fundraise. Turning it off stops new pages. Pages already live stay live.';
+	'Adds a Start a fundraiser card to your Donation page and campaigns, and opens /fundraise. Turning it off stops new campaigns. Ones already live stay live.';
 const NOT_YOURS = 'Only whoever runs this server can change this.';
 
 /** what a landed press says at the press, for the moment before it turns back into one. */
@@ -139,9 +145,9 @@ type Landed = keyof typeof LANDED_WORDS;
 const AT_REST: RowPress = { pending: false, outcome: null };
 
 /**
- * a row past the route's re-read as its last landed press left it: hidden, Open goes to the staff
+ * a row past the route's re-read as its last landed press left it: hidden, View goes to the staff
  * preview as `listedRow` in $lib/server/supporters/admin.ts sends a hidden page's; shown again, it
- * is the row as it was read, whose Open is the preview where it was read hidden, which draws a
+ * is the row as it was read, whose View is the preview where it was read hidden, which draws a
  * page in any state (../../../routes/admin.supporter-pages.$id.preview.tsx).
  */
 function withLanding(page: SupporterPageRow, landed: Landed | undefined): SupporterPageRow {
@@ -149,28 +155,13 @@ function withLanding(page: SupporterPageRow, landed: Landed | undefined): Suppor
 		return {
 			...page,
 			hidden: true,
-			openHref: href('/admin/supporter-pages/:id/preview', { id: page.id })
+			viewHref: href('/admin/supporter-pages/:id/preview', { id: page.id })
 		};
 	}
 	return landed === 'shown' ? { ...page, hidden: false } : page;
 }
 
-/**
- * the columns in the order a row is read. the supporter is the row's header and what the plane
- * pins at its start; the actions are the last column and `actions`, so the plane pins them at its
- * end.
- */
-const COLUMNS = [
-	{ key: 'supporter', label: 'Supporter' },
-	{ key: 'page', label: 'Page' },
-	{ key: 'goal', label: 'Goal', kind: 'money' },
-	{ key: 'raised', label: 'Raised', kind: 'money' },
-	{ key: 'status', label: 'Status' },
-	{ key: 'actions', label: <span className="adm-vh">Actions</span>, actions: true }
-] as const;
-
 export function SupporterPages({
-	orgName,
 	setting,
 	pages: firstBatch,
 	total,
@@ -210,7 +201,7 @@ export function SupporterPages({
 		return answer !== null && 'landed' in answer ? answer.landed : null;
 	};
 
-	// the confirm, open over one row's page, and whether Hide page was pressed in it, so a refusal
+	// the confirm, open over one row's page, and whether Hide campaign was pressed in it, so a refusal
 	// from before it opened is not said inside it. it stands only over a page still shown: the
 	// re-read after a landed Hide draws the row hidden, and that is what takes the confirm down.
 	const [confirming, setConfirming] = useState<{
@@ -257,72 +248,88 @@ export function SupporterPages({
 
 	const cancel = useRef<HTMLButtonElement>(null);
 	const ids = useId();
-	const newTab = `${ids}-new-tab`;
 	const pressIdOf = (id: string) => `${ids}-${id}-press`;
 
-	const standfirst = `Fundraisers your supporters started for ${orgName}. Hide one that shouldn’t be public, and show it again if you change your mind. The gifts and the supporter’s own page stay either way.`;
+	const { list, drawn, load } = useArrivals(pages, more);
 
 	return (
 		<>
-			<p className="adm-hint">{standfirst}</p>
 			<SettingCard setting={setting} onSave={onSaveSetting} />
-			{/* a filter that matched nothing keeps the table, whose filters are the way back out of it. */}
+			{/* a filter that matched nothing keeps the filters, which are the way back out of it. */}
 			{pages.length === 0 && !filtered ? (
 				<EmptyCard enabled={setting.enabled} mayChange={setting.mayChange} />
 			) : (
-				<DataTable
-					// under a filter the count is of the pages that match it, and the sentence says so.
-					caption={
-						filtered
-							? `${counted} supporter ${counted === 1 ? 'page matches' : 'pages match'} these filters, newest first.`
-							: `${counted} supporter ${counted === 1 ? 'page' : 'pages'}, newest first.`
-					}
-					capNote={more === null ? undefined : `Showing ${pages.length}.`}
-					columns={COLUMNS}
-					more={more}
-					filtering={filtering}
-					empty="No supporter pages match these filters."
-					rows={pages.map((p) => ({
-						id: p.id,
-						cells: {
-							supporter: (
-								<>
-									{p.supporterName}
-									<span className="adm-cell__under adm-cell__quiet">{p.supporterEmail}</span>
-								</>
-							),
-							page: (
-								<>
-									<span id={`${ids}-${p.id}-title`}>{p.title}</span>
-									<span className="adm-cell__under adm-cell__quiet">{p.address}</span>
-								</>
-							),
-							goal: formatMinor(p.goalMinor, p.currency),
-							raised: formatMinor(p.raisedMinor, p.currency),
-							status: <PageStatus page={p} />,
-							actions: (
-								<RowActions
+				<>
+					<div className="adm-tablelead">
+						<p className="adm-tablecaption">
+							These are campaigns people started for your nonprofit. You can hide any that shouldn’t
+							be public.
+						</p>
+						<div className="adm-cardfilters">
+							{filtering.filters.map((filter) => (
+								<ColumnFilter key={filter.param} filter={filter} placement="toolbar" />
+							))}
+						</div>
+						<FilterChips
+							className="adm-tablechips"
+							chips={filtering.chips}
+							onRemove={(chip) =>
+								filtering.filters.find((f) => f.param === chip.group)?.onRemove(chip.value)
+							}
+							onClear={filtering.onClear}
+						/>
+					</div>
+					{pages.length === 0 ? (
+						<p className="adm-table__note">
+							<Mark name="info" />
+							No supporter campaigns match these filters.
+						</p>
+					) : (
+						<CampaignRows aria-label="Supporter campaigns" ref={list}>
+							{pages.map((p) => (
+								<SupporterCampaign
+									key={p.id}
 									page={p}
-									titleId={`${ids}-${p.id}-title`}
 									pressId={pressIdOf(p.id)}
-									newTabId={newTab}
 									busy={pressOf(p.id).pending}
 									landed={landedOf(p.id)}
 									refusal={confirming?.id === p.id ? null : refusalOf(p.id)}
 									onHidePress={() => setConfirming({ id: p.id, pressed: false })}
 									onShow={(body) => onShow(p.id, body)}
 								/>
-							)
-						}
-					}))}
-				/>
+							))}
+						</CampaignRows>
+					)}
+					{more === null ? null : (
+						<div className="adm-actions">
+							{/* `aria-disabled` rather than `disabled` while it is out, so it keeps the keyboard. */}
+							<Button
+								type="button"
+								aria-busy={more.state === 'loading' || undefined}
+								aria-disabled={more.state === 'loading' || undefined}
+								onClick={load}
+							>
+								{LOAD_WORDS[more.state]}
+							</Button>
+						</div>
+					)}
+					{/* a filter's change, and a focused press whose own words change, are announced to nobody,
+					    so each is said here. both stand before they speak, which is what makes them heard. */}
+					<span className="adm-vh" role="status">
+						{drawn === pages.length
+							? `${drawn} supporter campaigns shown`
+							: filtered
+								? matchWords(counted)
+								: ''}
+					</span>
+					<span className="adm-vh" role="alert">
+						{more?.state === 'failed' ? LOAD_WORDS.failed : ''}
+					</span>
+				</>
 			)}
 			<p className="adm-vh" role="status">
 				{announced === null ? '' : LANDED_WORDS[announced.landed]}
 			</p>
-			<span hidden id={newTab}>
-				in a new tab
-			</span>
 			{open === undefined ? null : (
 				<HideConfirm
 					page={open}
@@ -341,12 +348,67 @@ export function SupporterPages({
 	);
 }
 
-/** a hidden page reads Hidden whatever its lifecycle, since that is what a visitor gets. */
-function PageStatus({ page }: { readonly page: SupporterPageRow }) {
-	if (page.hidden) return <StatusWord tone="attention">Hidden</StatusWord>;
-	if (page.status === 'live') return <StatusWord tone="done">{STATUS_WORDS.live}</StatusWord>;
-	if (page.status === 'ended') return <StatusWord tone="note">{STATUS_WORDS.ended}</StatusWord>;
-	return <StatusWord>{STATUS_WORDS.pending}</StatusWord>;
+/** how many campaigns the filters matched, listed or not. */
+const matchWords = (count: number) =>
+	count === 1
+		? '1 supporter campaign matches these filters'
+		: `${count} supporter campaigns match these filters`;
+
+/** what Load more reads as where it stands. */
+const LOAD_WORDS: Record<More['state'], string> = {
+	idle: 'Load more',
+	loading: 'Loading',
+	failed: 'Couldn’t load more. Try again.'
+};
+
+/**
+ * Load more's press, and how many campaigns are drawn once the ones it asked for arrive: null
+ * before any do. the count is said only while that many stand: a filter starts the list over.
+ *
+ * when the last batch takes the press away, focus goes to the first press of the first campaign it
+ * brought: it would otherwise fall to the document. a reader who moved on while they were on their
+ * way keeps their place. the same as the table's own (`useArrivals` in
+ * packages/operator/src/components/data/DataTable.jsx), which reaches its rows alone.
+ */
+function useArrivals(pages: readonly SupporterPageRow[], more: More | null) {
+	const list = useRef<HTMLUListElement>(null);
+	// the last one drawn when it was pressed, until others stand after it. read by its id rather than
+	// by a count: the list may gain a newer one at its top meanwhile.
+	const [asked, setAsked] = useState<string | null>(null);
+	const [drawn, setDrawn] = useState<number | null>(null);
+	const last = pages.at(-1)?.id;
+	const anchor = asked === null ? -1 : pages.findIndex((p) => p.id === asked);
+	const first =
+		anchor === -1 || anchor === pages.length - 1 || more?.state === 'loading' ? null : anchor + 1;
+	const count = pages.length;
+	const over = more === null;
+	// a press whose campaigns never came, or whose list was replaced by one without that campaign.
+	const spent = asked !== null && (anchor === -1 || more?.state === 'failed');
+	useEffect(() => {
+		if (spent) setAsked(null);
+	}, [spent]);
+	useEffect(() => {
+		if (first === null) return;
+		setAsked(null);
+		setDrawn(count);
+		if (!over || document.activeElement !== document.body) return;
+		list.current?.children[first]?.querySelector<HTMLElement>('a[href], button')?.focus();
+	}, [first, count, over]);
+	const load = () => {
+		if (more === null || more.state === 'loading' || last === undefined) return;
+		setAsked(last);
+		setDrawn(null);
+		more.onLoad();
+	};
+	return { list, drawn, load };
+}
+
+/** a hidden one reads Hidden whatever its lifecycle, since that is what a visitor gets. */
+function statusOf({ hidden, status }: SupporterPageRow) {
+	if (hidden) return { tone: 'attention', children: 'Hidden' } as const;
+	if (status === 'live') return { tone: 'done', children: STATUS_WORDS.live } as const;
+	if (status === 'ended') return { tone: 'note', children: STATUS_WORDS.ended } as const;
+	return { children: STATUS_WORDS.pending };
 }
 
 function SettingCard({
@@ -357,7 +419,6 @@ function SettingCard({
 	readonly onSave: (body: FormData) => void;
 }) {
 	const ids = useId();
-	const headingId = `${ids}-heading`;
 	const labelId = `${ids}-label`;
 	const hintId = `${ids}-hint`;
 	const refusalId = `${ids}-refusal`;
@@ -399,19 +460,12 @@ function SettingCard({
 		</label>
 	);
 
-	if (!setting.mayChange) {
-		return (
-			<Section card>
-				<h2 id={headingId}>Start a fundraiser</h2>
-				{row}
-			</Section>
-		);
-	}
+	if (!setting.mayChange) return <Section card>{row}</Section>;
 
 	return (
 		<form
 			method="post"
-			aria-labelledby={headingId}
+			aria-labelledby={labelId}
 			onSubmit={(event: FormEvent<HTMLFormElement>) => {
 				event.preventDefault();
 				onSave(new FormData(event.currentTarget));
@@ -419,7 +473,6 @@ function SettingCard({
 		>
 			<input {...whichForm(SUPPORTER_PAGES_FORMS.saveSetting)} />
 			<Section card>
-				<h2 id={headingId}>Start a fundraiser</h2>
 				{row}
 				<div className="adm-actions">
 					<SaveButton
@@ -453,26 +506,22 @@ function EmptyCard({
 	return (
 		<section className="ds-state-card" aria-labelledby={titleId}>
 			<h2 className="ds-state-card-title" id={titleId}>
-				{enabled ? 'No supporter pages yet' : 'Supporter fundraisers are off'}
+				{enabled ? 'No supporter campaigns yet' : 'Supporter campaigns are off'}
 			</h2>
 			{enabled ? (
 				<p className="ds-state-card-body">
-					Pages show here as soon as a supporter confirms their email.
+					Campaigns people start for your nonprofit will show up here.
 				</p>
 			) : mayChange ? (
-				<p className="ds-state-card-body">
-					Turn them on above to add a Start a fundraiser card to your Donation page.
-				</p>
+				<p className="ds-state-card-body">Turn them on above to let supporters start one.</p>
 			) : null}
 		</section>
 	);
 }
 
-function RowActions({
+function SupporterCampaign({
 	page,
-	titleId,
 	pressId,
-	newTabId,
 	busy,
 	landed,
 	refusal,
@@ -480,11 +529,8 @@ function RowActions({
 	onShow
 }: {
 	readonly page: SupporterPageRow;
-	/** the id of the page title's cell text, which every press here is named after. */
-	readonly titleId: string;
 	/** the id this row's Hide or Show again is drawn under, whichever of the two stands. */
 	readonly pressId: string;
-	readonly newTabId: string;
 	readonly busy: boolean;
 	/** which way this row's last press landed, standing until its next press goes out. */
 	readonly landed: Landed | null;
@@ -493,7 +539,7 @@ function RowActions({
 	readonly onShow: (body: FormData) => void;
 }) {
 	const ids = useId();
-	const openId = `${ids}-open`;
+	const titleId = `${ids}-title`;
 	const refusalId = `${ids}-refusal`;
 	// the press's face says a landing for a moment, keyed on the landing that changed: rows land on
 	// their own, so each runs its own moment.
@@ -518,7 +564,6 @@ function RowActions({
 			'Hide'
 		);
 	const pressProps = {
-		size: 'sm',
 		className: moment !== null ? 'adm-saidpress' : undefined,
 		mark: moment !== null ? undefined : page.hidden ? 'eye' : 'eye-off',
 		id: pressId,
@@ -528,65 +573,64 @@ function RowActions({
 		'aria-describedby': refusal === null ? undefined : refusalId
 	} as const;
 	return (
-		<>
-			{/* the two presses stay on one line, labels included: a cell of the table never wraps
-			    (packages/operator/src/registry/styles/table-css.usage.md, column order), so the column
-			    is as wide as its two presses and the table scrolls sideways rather than squeezing it. */}
-			<div className="adm-actions" style={{ flexWrap: 'nowrap' }}>
-				<Button
-					as="a"
-					href={page.openHref}
-					target="_blank"
-					rel="noopener"
-					variant="quiet"
-					size="sm"
-					markAfter="external-link"
-					id={openId}
-					aria-labelledby={`${openId} ${titleId} ${newTabId}`}
-				>
-					Open
-				</Button>
-				{page.hidden ? (
-					<form
-						method="post"
-						onSubmit={(event: FormEvent<HTMLFormElement>) => {
-							event.preventDefault();
-							if (!held) onShow(new FormData(event.currentTarget));
-						}}
-					>
-						<input {...whichForm(SUPPORTER_PAGES_FORMS.show)} />
-						<input type="hidden" name={PAGE_ID_FIELD} value={page.id} />
-						<Button type="submit" {...pressProps}>
+		<CampaignRow
+			nameId={titleId}
+			name={page.title}
+			image={page.photo}
+			status={statusOf(page)}
+			byline={`by ${page.supporterName} (${page.supporterEmail})`}
+			raisedMinor={page.raisedMinor}
+			goalMinor={page.goalMinor}
+			currency={page.currency}
+			ends={
+				page.endedAt === null ? null : (
+					<>
+						Ended <LocalTime at={page.endedAt} style="us-day" />
+					</>
+				)
+			}
+			actions={
+				<>
+					<ViewCampaign name={page.title} href={page.viewHref} />
+					{page.hidden ? (
+						<form
+							method="post"
+							onSubmit={(event: FormEvent<HTMLFormElement>) => {
+								event.preventDefault();
+								if (!held) onShow(new FormData(event.currentTarget));
+							}}
+						>
+							<input {...whichForm(SUPPORTER_PAGES_FORMS.show)} />
+							<input type="hidden" name={PAGE_ID_FIELD} value={page.id} />
+							<Button type="submit" {...pressProps}>
+								{face}
+							</Button>
+						</form>
+					) : (
+						<Button
+							type="button"
+							aria-haspopup="dialog"
+							{...pressProps}
+							onClick={() => {
+								if (!held) onHidePress();
+							}}
+						>
 							{face}
 						</Button>
-					</form>
-				) : (
-					<Button
-						type="button"
-						aria-haspopup="dialog"
-						{...pressProps}
-						onClick={() => {
-							if (!held) onHidePress();
-						}}
-					>
-						{face}
-					</Button>
-				)}
-			</div>
-			{/* there before it speaks, so the refusal is announced as it arrives; it takes its place
-			    under the presses only once it holds one. */}
-			<span
-				className={refusal === null ? undefined : 'adm-cell__under'}
-				id={refusalId}
-				role="alert"
-			>
-				{refusal === null ? null : (
-					<StatusWord register="momentary" blocked mark="circle-alert">
-						{refusal}
-					</StatusWord>
-				)}
-			</span>
-		</>
+					)}
+				</>
+			}
+			refusal={
+				// there before it speaks, so the refusal is announced as it arrives.
+				<span className="adm-campaign__refusal" id={refusalId} role="alert">
+					{refusal === null ? null : (
+						<StatusWord register="momentary" blocked mark="circle-alert">
+							{refusal}
+						</StatusWord>
+					)}
+				</span>
+			}
+		/>
 	);
 }
 
@@ -616,7 +660,7 @@ function HideConfirm({
 	const noteId = `${ids}-note`;
 	const refusalId = `${ids}-refusal`;
 	const [note, setNote] = useState('');
-	// the note's rule is checked first on Hide page, then on every change once it has failed.
+	// the note's rule is checked first on Hide campaign, then on every change once it has failed.
 	const [checked, setChecked] = useState(false);
 	const problem = (value: string) => {
 		const read = SUPPORTER_HIDE_INPUT.safeParse({ note: value });
@@ -648,8 +692,8 @@ function HideConfirm({
 			<input type="hidden" name={PAGE_ID_FIELD} value={page.id} />
 			<Modal
 				alert
-				title="Hide this page?"
-				commit="Hide page"
+				title="Hide this campaign?"
+				commit="Hide campaign"
 				commitProps={{
 					type: 'submit',
 					'aria-busy': busy || undefined,
@@ -664,13 +708,12 @@ function HideConfirm({
 			>
 				<blockquote className="adm-quote">
 					<p>{page.title}</p>
-					<p className="adm-quote__by">
-						{page.supporterName} · {formatMinor(page.raisedMinor, page.currency)} raised
-					</p>
+					<p className="adm-quote__by">{page.supporterName}</p>
+					<p className="adm-quote__by">{formatMinor(page.raisedMinor, page.currency)} raised</p>
 				</blockquote>
 				<p className="adm-prose">
 					Visitors get the same page a mistyped address gets, and it stops taking gifts. The gifts
-					already given stay in your records, and {page.supporterName} can still see the page.
+					already given stay in your records, and {page.supporterName} can still see it.
 				</p>
 				<Field
 					as="textarea"

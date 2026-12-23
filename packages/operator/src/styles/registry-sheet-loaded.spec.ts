@@ -77,6 +77,7 @@ const COMPONENT_SHEETS = [
 	'tabs-css',
 	'table-css',
 	'tooltip-css',
+	'progress-css',
 	'split-bar-css',
 	'tick-bar-css',
 	'month-bars-css',

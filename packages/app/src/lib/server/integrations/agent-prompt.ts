@@ -65,7 +65,7 @@ The API key and the webhook signing secret are read from the environment, and on
 ## Authenticate
 
 - Send \`Authorization: Bearer <key>\` on every request to ${api}.
-- The organisation makes the key on its dashboard, under Integrations → API, one per system, and it is shown once. It reaches your code as \`${API_KEY_VARIABLE}\`; never invent one.
+- The organisation makes the key on its dashboard, under Integrations → API keys, one per system, and it is shown once. It reaches your code as \`${API_KEY_VARIABLE}\`; never invent one.
 - The key reads donors' names and email addresses. Keep it on a server — in a secret store or an environment variable, never in a browser, a mobile app or a repository. The API sends no CORS headers, so a browser cannot use it anyway.
 
 ## Read a list

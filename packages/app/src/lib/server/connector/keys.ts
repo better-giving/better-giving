@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
+import { authUser } from '../db/auth-schema';
 import type { Db } from '../db/client';
 import { type ConnectorKey, connectorCode, connectorKey, photoLink } from '../db/schema';
 
@@ -9,7 +10,7 @@ import { type ConnectorKey, connectorCode, connectorKey, photoLink } from '../db
 // or by `setupKeyInsert` for the one key a deployment's own setup hands its hosting layer once.
 // the code is single-use, so a code intercepted after the connector redeemed it is worth nothing.
 // every value is stored as its SHA-256 and compared by that hash, so nothing read out of the
-// database admits a request. a key ends by Disconnect, by the connector letting it go,
+// database admits a request. a key ends by Revoke, by the connector letting it go,
 // or by the daily sweep once it has gone `IDLE_KEY_REVOKE_MS` unused: the connector drops a chat's
 // connection when its refresh token lapses after the same ninety days, and a key it no longer holds
 // would otherwise stay live, and listed as connected, forever. the setup key is the exception to the
@@ -120,7 +121,7 @@ export function setupKeyInsert(db: Db, now: Date) {
 	};
 }
 
-/** a connection a setup minted that still admits, as Integrations lists it; `null` for none. */
+/** the key a setup minted that still admits; `null` for none. */
 export async function readSetupKey(db: Db): Promise<ListedConnection | null> {
 	const [row] = await db
 		.select(LISTED_COLUMNS)
@@ -175,7 +176,7 @@ export async function findLiveKey(db: Db, presented: string): Promise<ConnectorK
 }
 
 /**
- * revokes the key `id` — Disconnect on the dashboard, or the connector letting its own key go — and
+ * revokes the key `id` — Revoke on the dashboard, or the connector letting its own key go — and
  * ends every photo link it handed out. `false` when there is no such live key.
  */
 export async function revokeConnectorKey(
@@ -203,7 +204,7 @@ function revokeStatements(db: Db, id: string, by: 'dashboard' | 'connector', now
 	] as const;
 }
 
-/** a connection as Integrations lists it. */
+/** a live key as a page or a script may show it: its head and tail, never the key. */
 export type ListedConnection = Pick<
 	ConnectorKey,
 	'id' | 'prefix' | 'lastFour' | 'allowedBy' | 'createdAt' | 'lastUsedAt'
@@ -218,13 +219,26 @@ const LISTED_COLUMNS = {
 	lastUsedAt: connectorKey.lastUsedAt
 } satisfies Record<keyof ListedConnection, unknown>;
 
-/** every live connection, newest first. */
-export async function listConnections(db: Db): Promise<ListedConnection[]> {
-	return db
-		.select(LISTED_COLUMNS)
+/**
+ * every live connection, newest first, each with who allowed it by name. no foreign key ties
+ * `allowedBy` to a staff row, so a connection outlives the member who allowed it.
+ */
+export async function listConnections(
+	db: Db
+): Promise<(ListedConnection & { readonly allowedByName: string })[]> {
+	const rows = await db
+		.select({ ...LISTED_COLUMNS, name: authUser.name, email: authUser.email })
 		.from(connectorKey)
+		.leftJoin(authUser, eq(authUser.id, connectorKey.allowedBy))
 		.where(isNull(connectorKey.revokedAt))
 		.orderBy(desc(connectorKey.createdAt), desc(connectorKey.id));
+	return rows.map(({ name, email, ...row }) => ({
+		...row,
+		allowedByName:
+			row.allowedBy === SETUP_KEY_ALLOWED_BY
+				? 'This deployment’s setup'
+				: name?.trim() || email || 'A removed member'
+	}));
 }
 
 const LAST_USED_WINDOW_MS = 60_000;
@@ -271,7 +285,7 @@ export async function sweepConnectorLeftovers(db: Db, now = new Date()): Promise
 	const idleBefore = new Date(now.getTime() - IDLE_KEY_REVOKE_MS);
 	const idle = and(
 		isNull(connectorKey.revokedAt),
-		// the setup key is the hosting layer's own and never idle: it is revoked by a rotate or a Disconnect.
+		// the setup key is the hosting layer's own and never idle: it is revoked by a rotate or a Revoke.
 		ne(connectorKey.allowedBy, SETUP_KEY_ALLOWED_BY),
 		or(
 			lt(connectorKey.lastUsedAt, idleBefore),

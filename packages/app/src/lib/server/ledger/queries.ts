@@ -19,7 +19,7 @@ import {
 // every read of `entry_group` and `ledger_entry`, so the table objects never leave this
 // directory — the same boundary ../donations/queries.ts draws around `donation`. five reads cross
 // that boundary from this side to reach a gift's entries. three name `donation` and `payment` in
-// one statement: `readRaisedThroughForm`, which names `form` too, `readRaisedByFormWithin`, and
+// one statement: `readRaisedThroughForms`, which names `form` too, `readRaisedByFormWithin`, and
 // `readRaisedThroughFundraisers`, which names `supporter_page` too. `giftNetRaised` is a fragment
 // naming `payment`, correlated to the `donation` row of the statement its caller embeds it in, and
 // `readGiftsThroughForms` embeds it over `donation` and `form`.
@@ -375,7 +375,8 @@ export type RaisedThroughForm = {
 const PAYMENT_KEYED: readonly EntrySourceType[] = ['payment', 'refund', 'fee', 'adjustment'];
 
 /**
- * what has been raised through one form: `readRaisedByMonth`'s figure — the credit side of the
+ * what has been raised through each form `where` admits, one row a form, zero for a form nothing was
+ * given through: `readRaisedByMonth`'s figure — the credit side of the
  * donations subtree, so a refund, a dispute's withdrawal and a settle-up take themselves back off it
  * — over the entries posted for that form's gifts alone. a repeating gift's every charge is a
  * `donation` row of its own on the commitment's form, so each counts here as it settles.
@@ -390,16 +391,14 @@ const PAYMENT_KEYED: readonly EntrySourceType[] = ['payment', 'refund', 'fee', '
  * `SQLITE_MAX_VARIABLE_NUMBER` (32766, https://www.sqlite.org/limits.html).
  * `donation_form_id_idx`, `payment_donation_id_idx`, `entry_group_source_idx` (probed once per
  * `PAYMENT_KEYED` type) and `ledger_entry_entry_group_id_idx` carry each join.
- *
- * null for a form no row carries.
  */
-export async function readRaisedThroughForm(
+export function readRaisedThroughForms(
 	db: Db,
-	formId: string
-): Promise<RaisedThroughForm | null> {
-	const [row] = await db.all<RaisedThroughForm>(sql`
+	where: SQL
+): Promise<(RaisedThroughForm & { formId: string })[]> {
+	return db.all<RaisedThroughForm & { formId: string }>(sql`
 		${DONATIONS_SUBTREE}
-		select coalesce(-sum(${ledgerEntry.amountMinor}), 0) as "raisedMinor"
+		select ${form.id} as "formId", coalesce(-sum(${ledgerEntry.amountMinor}), 0) as "raisedMinor"
 		from ${form}
 		left join ${donation} on ${donation.formId} = ${form.id}
 		left join ${payment} on ${payment.donationId} = ${donation.id}
@@ -410,10 +409,18 @@ export async function readRaisedThroughForm(
 		left join ${ledgerEntry}
 			on ${ledgerEntry.entryGroupId} = ${entryGroup.id}
 			and ${ledgerEntry.accountId} in (select id from donations)
-		where ${form.id} = ${formId}
+		where ${where}
 		group by ${form.id}
 	`);
-	return row ?? null;
+}
+
+/** `readRaisedThroughForms` for the one form `formId`; null for a form no row carries. */
+export async function readRaisedThroughForm(
+	db: Db,
+	formId: string
+): Promise<RaisedThroughForm | null> {
+	const [row] = await readRaisedThroughForms(db, eq(form.id, formId));
+	return row === undefined ? null : { raisedMinor: row.raisedMinor };
 }
 
 /** what one form has raised, in its own currency, and from how many gifts. */

@@ -28,6 +28,7 @@
 @import '@better-giving/operator/registry/styles/tabs-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/table-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/tooltip-css.css' layer(registry);
+@import '@better-giving/operator/registry/styles/progress-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/split-bar-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/tick-bar-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/month-bars-css.css' layer(registry);

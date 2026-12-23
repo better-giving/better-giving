@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { SUPPORTER_HIDE_INPUT, SUPPORTER_SETTING_INPUT } from '$lib/supporters/input';
 
-// the wire shapes of the Supporter pages tab of the Campaigns screen, stated once: the ids and
+// the wire shapes of the Supporter campaigns tab of the Campaigns screen, stated once: the ids and
 // the schemas. the screen ($lib/admin/supporter-pages/) mounts and the action
 // ($lib/server/supporters/screen.ts) parses a `defineForm` each states over them, since a form
 // imported from another module reads as a form with no id (form-rules.spec.ts).

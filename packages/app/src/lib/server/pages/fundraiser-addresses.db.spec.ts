@@ -95,7 +95,7 @@ describe('a campaign’s address beside supporters’ fundraisers', () => {
 			{ move: true, takeover: true },
 			Date.now()
 		);
-		expect(plan).toEqual({ kind: 'taken', by: 'a supporter’s fundraiser' });
+		expect(plan).toEqual({ kind: 'taken', by: 'a supporter campaign' });
 	});
 
 	it.each(['campaign', 'fundraiser'] as const)(
@@ -137,7 +137,7 @@ describe('a campaign’s address beside supporters’ fundraisers', () => {
 
 		expect(published).toMatchObject({ kind: 'refused' });
 		expect(JSON.stringify(published)).toContain(
-			'the link /run-for-the-shelter is taken by a supporter’s fundraiser'
+			'the link /run-for-the-shelter is taken by a supporter campaign'
 		);
 		expect(await slugOf(pageId)).toBe(before.slug);
 	});

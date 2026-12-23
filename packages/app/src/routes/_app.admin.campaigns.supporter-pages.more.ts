@@ -5,7 +5,7 @@ import { readSupporterPageStatuses } from '$lib/server/supporters/page-filters';
 import { database } from '../context';
 import type { Route } from './+types/_app.admin.campaigns.supporter-pages.more';
 
-// Load more on the Supporter pages tab of /admin/campaigns, under the first batch's own filter keys
+// Load more on the Supporter campaigns tab of /admin/campaigns, under the first batch's own filter keys
 // ($lib/server/supporters/page-filters.ts). what it answers is $lib/server/more-rows.ts's; asked by
 // $lib/admin/supporter-pages/supporter-tab.tsx.
 //
@@ -13,7 +13,7 @@ import type { Route } from './+types/_app.admin.campaigns.supporter-pages.more';
 // do the screen.
 
 export function loader({ context, url }: Route.LoaderArgs) {
-	return moreRows(url.searchParams, 'supporter pages', parseKeysetCursor, async (after) => {
+	return moreRows(url.searchParams, 'supporter campaigns', parseKeysetCursor, async (after) => {
 		const { pages, total, next } = await listAllFundraisers(
 			context.get(database),
 			after,

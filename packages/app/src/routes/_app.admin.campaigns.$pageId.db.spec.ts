@@ -1,8 +1,8 @@
 import { eq } from 'drizzle-orm';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import { createDb, type Db } from '$lib/server/db/client';
-import { page } from '$lib/server/db/schema';
+import { form as formTable, page } from '$lib/server/db/schema';
 import { readServedCampaign } from '$lib/server/pages/campaign';
 import { insertPage } from '$lib/server/pages/page-row.testing';
 import { ORIGIN, signIn } from '../program-routes.testing';
@@ -10,6 +10,7 @@ import { finishedDeployment } from '../page-routes.testing';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import * as layout from './_app';
 import * as editor from './_app.admin.campaigns.$pageId';
+import * as list from './_app.admin.campaigns._index';
 import { client, stmt } from '$lib/server/db/database.testing';
 
 // a db spec because the edit page reads a page and its saves and presses write one. what each
@@ -18,6 +19,8 @@ import { client, stmt } from '$lib/server/db/database.testing';
 
 let db: Db;
 let request: RouteRequester;
+/** the Campaigns list, which Delete lands on. */
+let requestList: RouteRequester;
 let session: string;
 
 beforeAll(async () => {
@@ -25,6 +28,10 @@ beforeAll(async () => {
 	request = mountRoutes([
 		{ path: undefined, module: layout },
 		{ path: 'admin/campaigns/:pageId', module: editor }
+	]);
+	requestList = mountRoutes([
+		{ path: undefined, module: layout },
+		{ path: 'admin/campaigns', module: list }
 	]);
 	session = await signIn(db);
 });
@@ -37,7 +44,7 @@ beforeEach(async () => {
 	]);
 });
 
-type State = 'never_published' | 'live' | 'ended';
+type State = 'never_published' | 'live' | 'unpublished' | 'ended';
 
 /** a campaign called `name` at `slug`, in `state`. */
 async function campaign(name: string, slug: string | null, state: State): Promise<string> {
@@ -145,7 +152,8 @@ describe('the edit page', () => {
 				address: '/winter-coat-drive',
 				preview: `/preview/${pageId}`,
 				unpublishable: false,
-				endable: false
+				endable: false,
+				deletable: true
 			},
 			seeds: { general: { boxes: { name: 'Winter coat drive', slug: 'winter-coat-drive' } } }
 		});
@@ -155,7 +163,7 @@ describe('the edit page', () => {
 		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'live');
 
 		expect(await (await open(pageId)).json()).toMatchObject({
-			banner: { state: 'public', unpublishable: true, endable: true }
+			banner: { state: 'public', unpublishable: true, endable: true, deletable: false }
 		});
 	});
 
@@ -339,6 +347,116 @@ describe('Publish, Publish changes and Unpublish', () => {
 	});
 });
 
+describe('End campaign and Delete campaign', () => {
+	it('ends a live campaign, keeping its address and both its pages', async () => {
+		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'live');
+		const before = await stored(pageId);
+
+		const ended = await post(pageId, 'page-end', {});
+
+		expect(ended.status).toBe(200);
+		expect(await ended.json()).toEqual({ finished: 'page-end' });
+		expect(await stored(pageId)).toMatchObject({
+			state: 'ended',
+			slug: 'winter-coat-drive',
+			draft: before.draft,
+			published: before.published
+		});
+		expect(await (await open(pageId)).json()).toMatchObject({
+			banner: { state: 'ended', endable: false }
+		});
+	});
+
+	it('ends an unpublished campaign, past its published end date too, giving its address up', async () => {
+		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'unpublished');
+		const published = {
+			...JSON.parse((await stored(pageId)).published ?? '{}'),
+			endsAt: Date.now() - 60_000,
+			endsZone: 'America/New_York'
+		};
+		await db
+			.update(page)
+			.set({ published: JSON.stringify(published) })
+			.where(eq(page.id, pageId));
+
+		expect((await post(pageId, 'page-end', {})).status).toBe(200);
+		expect(await stored(pageId)).toMatchObject({ state: 'ended', slug: null });
+	});
+
+	it('deletes a campaign never published with the settings row it owns, and goes to the list', async () => {
+		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'never_published');
+		const { formId } = await stored(pageId);
+
+		const deleted = await post(pageId, 'page-delete', {});
+
+		expect(deleted.status).toBe(303);
+		expect(deleted.headers.get('Location')).toBe('/admin/campaigns');
+		expect(await db.select().from(page).where(eq(page.id, pageId))).toEqual([]);
+		expect(await db.select().from(formTable).where(eq(formTable.id, formId))).toEqual([]);
+	});
+
+	it('has the list Delete lands on say so, once', async () => {
+		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'never_published');
+		const deleted = await post(pageId, 'page-delete', {});
+		const carried = deleted.headers.getSetCookie().map((cookie) => cookie.split(';', 1)[0]);
+
+		const landed = await requestList(
+			new Request(`${ORIGIN}${deleted.headers.get('Location')}`, {
+				headers: { cookie: [session, ...carried].join('; ') }
+			}),
+			{ env: bindings }
+		);
+
+		expect(await landed.json()).toMatchObject({ landed: { deleted: true } });
+		expect(landed.headers.getSetCookie().join()).toMatch(/admin_saved=;.*Max-Age=0/);
+	});
+
+	it.each([
+		['page-delete', 'live', 'has been published'],
+		['page-delete', 'unpublished', 'has been published'],
+		['page-delete', 'ended', 'has been published'],
+		['page-end', 'never_published', 'was never published'],
+		['page-end', 'ended', 'has ended already']
+	] as const)('refuses %s on a campaign that is %s, keeping it', async (press, state, why) => {
+		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', state);
+		const before = await stored(pageId);
+
+		const refused = await post(pageId, press, {});
+
+		expect(refused.status).toBe(409);
+		expect(await refusedUnder(refused, '')).toEqual([expect.stringContaining(why)]);
+		expect(await stored(pageId)).toEqual(before);
+	});
+
+	it.each([
+		['page-end', 'live'],
+		['page-delete', 'never_published']
+	] as const)('refuses %s drawn before the campaign was last saved', async (press, state) => {
+		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', state);
+		const drawn = await version(pageId);
+		await general(pageId, { story: story('Saved since.') });
+
+		const refused = await post(pageId, press, {}, drawn);
+
+		expect(refused.status).toBe(409);
+		expect(await refusedUnder(refused, '')).toEqual([
+			expect.stringContaining('has been saved since')
+		]);
+		expect((await stored(pageId)).state).toBe(state);
+	});
+
+	it.each([['page-end'], ['page-delete']])(
+		'takes the Donation page for no campaign at %s, and leaves it as it was',
+		async (press) => {
+			const pageId = await insertPage(db, 'donation_page');
+			const before = await stored(pageId);
+
+			expect((await post(pageId, press, {})).status).toBe(404);
+			expect(await stored(pageId)).toEqual(before);
+		}
+	);
+});
+
 describe('a draft the page rule refuses', () => {
 	/** `pageId`'s `column` holding its document with a key the rule no longer knows, as a narrowed rule reads it. */
 	async function unreadable(pageId: string, column: 'draft' | 'published') {
@@ -375,6 +493,21 @@ describe('a draft the page rule refuses', () => {
 			unreadable: false,
 			banner: { state: 'public' }
 		});
+	});
+
+	it('is still deleted where the campaign was never published', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'never_published');
+		await unreadable(pageId, 'draft');
+		expect(await (await open(pageId)).json()).toMatchObject({
+			unreadable: true,
+			banner: { deletable: true }
+		});
+
+		const deleted = await post(pageId, 'page-delete', {});
+
+		expect(deleted.status).toBe(303);
+		expect(await db.select().from(page).where(eq(page.id, pageId))).toEqual([]);
 	});
 
 	it('offers no Discard changes where the live page fails the rule too', async () => {

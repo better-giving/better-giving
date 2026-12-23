@@ -1,9 +1,7 @@
-import { APP_NAME } from '$lib/app-name';
 import { STAFF_USER_ID } from '$lib/server/auth';
 import { invalid, type ParsedForm, parseForm } from '$lib/server/conform';
 import { loadFailed } from '$lib/server/db/load-failure';
 import {
-	readOrgProfile,
 	setSupporterFundraisersEnabled,
 	supporterFundraisersEnabled
 } from '$lib/server/org/queries';
@@ -28,7 +26,7 @@ import {
 	SUPPORTER_PAGES_FORMS
 } from '$lib/supporters/pages-forms';
 
-// the Supporter pages tab of the Campaigns screen (../../../routes/_app.admin.campaigns._index.tsx):
+// the Supporter campaigns tab of the Campaigns screen (../../../routes/_app.admin.campaigns._index.tsx):
 // the read its loader makes when `?tab=supporters` asks for it, and the writes its action hands
 // the three forms of `SUPPORTER_PAGES_FORMS` to. what is listed and what a press writes are
 // ./admin.ts's and ../org/queries.ts's; the tab is drawn by $lib/admin/supporter-pages/.
@@ -43,12 +41,13 @@ const HIDE = defineForm({ id: SUPPORTER_PAGES_FORMS.hide, schema: HIDE_SCHEMA })
 const SHOW = defineForm({ id: SUPPORTER_PAGES_FORMS.show, schema: SHOW_SCHEMA });
 
 const NOT_YOURS = 'Only whoever runs this server can change this.';
-const NO_PROFILE = 'Save the organisation details first, then switch fundraisers off.';
+const NO_PROFILE = 'Save the organisation details first, then turn supporter campaigns off.';
 const SETTING_FAILED = 'Couldn’t save the setting. Try again.';
-const NOT_LISTED = 'That page is no longer on this list. Reload to see the pages as they are now.';
+const NOT_LISTED =
+	'That campaign is no longer on this list. Reload the page to see the ones that are.';
 const PRESS_FAILED = {
-	hide: 'Couldn’t hide this page. Try again.',
-	show: 'Couldn’t show this page again. Try again.'
+	hide: 'Couldn’t hide this campaign. Try again.',
+	show: 'Couldn’t show this campaign again. Try again.'
 } as const;
 
 /**
@@ -57,13 +56,11 @@ const PRESS_FAILED = {
  */
 export async function readSupporterTab(db: Db, staffId: string, search: URLSearchParams) {
 	try {
-		const [profile, enabled, pages] = await Promise.all([
-			readOrgProfile(db),
+		const [enabled, pages] = await Promise.all([
 			supporterFundraisersEnabled(db),
 			listAllFundraisers(db, null, readSupporterPageStatuses(search))
 		]);
 		return {
-			orgName: profile?.legalName ?? APP_NAME,
 			setting: { enabled, mayChange: staffId === STAFF_USER_ID },
 			pages: pages.pages.map(listedRow),
 			total: pages.total,
@@ -76,8 +73,8 @@ export async function readSupporterTab(db: Db, staffId: string, search: URLSearc
 			filtered: isFiltered(search, SUPPORTER_PAGE_FILTERS)
 		};
 	} catch (e) {
-		console.error('listing supporter pages failed:', e);
-		loadFailed('The supporter pages list');
+		console.error('listing supporter campaigns failed:', e);
+		loadFailed('The supporter campaigns list');
 	}
 }
 
@@ -127,7 +124,7 @@ async function rowPress<V extends { readonly [PAGE_ID_FIELD]: string }>(
 			return invalid(404, submission.reject({ formErrors: [NOT_LISTED] }), { pageId });
 		}
 	} catch (e) {
-		console.error(`${pressed} on supporter page ${pageId} failed:`, e);
+		console.error(`${pressed} on supporter campaign ${pageId} failed:`, e);
 		return invalid(500, submission.reject({ formErrors: [PRESS_FAILED[pressed]] }), { pageId });
 	}
 	return { landed: pressed === 'hide' ? ('hidden' as const) : ('shown' as const), pageId };
