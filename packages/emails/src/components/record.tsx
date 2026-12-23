@@ -80,8 +80,9 @@ export function RecordPanel({
 	/** the labels whose values are set in bold. */
 	readonly emphasised: readonly string[];
 	/**
-	 * labels held to one line and both cells set at the top of the row. ../templates/receipt.tsx
-	 * passes `false` and keeps the cells it has always printed.
+	 * labels held to one line and both cells set at the top of the row, for labels short enough to
+	 * leave a phone room for the value beside them. `false` lets a long label wrap.
+	 * ../templates/receipt.tsx passes `false` too, and keeps the cells it has always printed.
 	 */
 	readonly pinLabels: boolean;
 }) {
@@ -104,6 +105,11 @@ export function RecordPanel({
 			</table>
 		</div>
 	);
+}
+
+/** the text arm's label column for `rows`: the longest label and two spaces. */
+export function labelWidth(rows: readonly RecordRow[]): number {
+	return Math.max(...rows.map(({ label }) => label.length)) + 2;
 }
 
 /**

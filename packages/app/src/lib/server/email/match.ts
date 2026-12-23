@@ -1,5 +1,6 @@
-import { matchPack, matchReminder } from '@better-giving/emails';
+import { matchPack, matchReminder, type matchSponsor } from '@better-giving/emails';
 import { renderEmail } from '@better-giving/emails/render';
+import { sponsorShortName } from '@better-giving/form/terms';
 import { IDENTITY_FOLD } from '@better-giving/operator/setup-folds';
 import type { OrgProfile } from '../db/schema';
 import { listFields, present, type ReceiptField } from '../org/receipt-fields';
@@ -16,10 +17,15 @@ import type { RenderedEmail } from './provider';
 // the employer is the donor's own words and reaches this donor's mail alone (AGENTS.md → Product
 // surface): no refusal below carries it, so a caller that logs a refusal logs none of it.
 
+/** the fiscal sponsor that received a gift, as `readMatchSponsor` in ../matching/sponsor.ts reads it. */
+export type MatchSponsor = Omit<matchSponsor.MatchSponsor, 'shortName' | 'beneficiary'>;
+
 /** the pack: sent once, as soon as the donor names their employer. */
 export interface MatchPackInput {
 	/** the row from `org_profile`, or `null` when nobody has filled the settings form in. */
 	readonly org: OrgProfile | null;
+	/** who received the gift where the organisation did not, and so who the donor files for. */
+	readonly sponsor: MatchSponsor | null;
 	/** `contact.display_name`. `null` prints a neutral greeting rather than "Dear null". */
 	readonly donorName: string | null;
 	/** the employer the donor named, as stored. */
@@ -45,8 +51,13 @@ export interface MatchPackInput {
 
 /** the reminder: sent once, three days after the pack, while the gift is not marked filed. */
 export interface MatchReminderInput {
-	/** what the organisation is called in prose; the subject names it. */
+	/**
+	 * what the organisation is called in prose; the subject names it, and a sponsored gift's note
+	 * names it as the grant's beneficiary, so it is the legal name.
+	 */
 	readonly displayName: string;
+	/** who received the gift where the organisation did not, and so who the donor files for. */
+	readonly sponsor: MatchSponsor | null;
 	/** `contact.display_name`. `null` prints a neutral greeting rather than "Dear null". */
 	readonly donorName: string | null;
 	/** the employer the donor named, as stored. */
@@ -66,7 +77,7 @@ export interface MatchReminderInput {
 	readonly giftPageUrl: string;
 }
 
-/** the two fields the filing block cannot be written without. */
+/** what the filing block takes from the profile; `missingFilerFields` says which a gift needs. */
 type FilerField = Extract<ReceiptField, 'legal_name' | 'tax_id'>;
 
 /** an employer that is blank once trimmed: a mail naming it would ask nobody to match. */
@@ -98,28 +109,41 @@ const EMPLOYER_UNNAMED: EmployerUnnamed = {
 	detail: 'No match mail was written: the gift names no employer.'
 };
 
-/** the filing fields the profile lacks, in the settings form's vocabulary; none where both are saved. */
-export function missingFilerFields(org: OrgProfile | null): readonly FilerField[] {
+/**
+ * the filing fields the profile lacks, in the settings form's vocabulary; none where the pack can be
+ * written. a gift `sponsor` received files under the sponsor's EIN, so it asks the profile only for
+ * the name of the grant's beneficiary.
+ */
+export function missingFilerFields(
+	org: OrgProfile | null,
+	sponsor: MatchSponsor | null
+): readonly FilerField[] {
 	return [
 		...(present(org?.legalName ?? null) ? [] : (['legal_name'] as const)),
-		...(present(org?.taxId ?? null) ? [] : (['tax_id'] as const))
+		...(sponsor !== null || present(org?.taxId ?? null) ? [] : (['tax_id'] as const))
 	];
+}
+
+/** the sponsor as the mails name it, with the organisation as the grant's beneficiary. */
+function sponsorFiler(sponsor: MatchSponsor, beneficiary: string): matchSponsor.MatchSponsor {
+	return { ...sponsor, shortName: sponsorShortName(sponsor.legalName), beneficiary };
 }
 
 /** renders the pack, or says what stops it being written. */
 export async function renderMatchPack(input: MatchPackInput): Promise<MatchPackResult> {
-	const legalName = input.org?.legalName ?? null;
-	const ein = input.org?.taxId ?? null;
+	const { org, sponsor } = input;
+	const legalName = org?.legalName ?? null;
+	const ein = sponsor?.ein ?? org?.taxId ?? null;
 	if (!present(legalName) || !present(ein)) {
-		const missing = missingFilerFields(input.org);
+		const missing = missingFilerFields(org, sponsor);
 		return {
 			ok: false,
 			reason: 'filer_incomplete',
 			missing,
 			detail:
 				`No match pack was written: the organization's ${listFields(missing)} ` +
-				`${missing.length === 1 ? 'is' : 'are'} not saved, and an employer's giving portal ` +
-				`asks for both. Fill in what’s missing on the ${IDENTITY_FOLD} page.`
+				`${missing.length === 1 ? 'is' : 'are'} not saved, and the pack cannot be written ` +
+				`without ${missing.length === 1 ? 'it' : 'them'}. Fill in what’s missing on the ${IDENTITY_FOLD} page.`
 		};
 	}
 	if (!present(input.employer)) return EMPLOYER_UNNAMED;
@@ -130,7 +154,10 @@ export async function renderMatchPack(input: MatchPackInput): Promise<MatchPackR
 			matchPack.template({
 				donorName: input.donorName,
 				employer: input.employer,
-				filer: { legalName, ein, address: mailingAddress(input.org) },
+				filer:
+					sponsor === null
+						? { legalName, ein, address: mailingAddress(org) }
+						: sponsorFiler(sponsor, legalName),
 				amountMinor: input.amountMinor,
 				givenMinor: input.givenMinor,
 				currency: input.currency,
@@ -167,7 +194,8 @@ export async function renderMatchReminder(input: MatchReminderInput): Promise<Ma
 				givenMinor: input.givenMinor,
 				currency: input.currency,
 				givenAt: input.givenAt,
-				giftPageUrl: input.giftPageUrl
+				giftPageUrl: input.giftPageUrl,
+				sponsor: input.sponsor === null ? null : sponsorFiler(input.sponsor, input.displayName)
 			})
 		)
 	};
