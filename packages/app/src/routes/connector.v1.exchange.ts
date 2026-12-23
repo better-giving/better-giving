@@ -5,7 +5,7 @@ import { database } from '../context';
 import type { Route } from './+types/connector.v1.exchange';
 
 // the connector redeeming, server to server, the code the Allow screen handed it through the
-// browser (./_app.admin.connector.allow.tsx). the key is minted here and nowhere else, so an Allow
+// browser (./admin.connector.allow.tsx). the key is minted here and nowhere else, so an Allow
 // nobody finished left nothing that admits a request; a code redeems once, within ten minutes.
 
 const CODE_INVALID = () =>

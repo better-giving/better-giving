@@ -10,19 +10,20 @@ import { makeZapierKey } from '$lib/server/zapier/key';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import { deployedBindings, signInAsDeployer, signInAsMember } from '../staff-session.testing';
 import * as layout from './_app';
-import * as screen from './_app.admin.integrations.zapier';
+import { findLiveKey, setupKeyInsert } from '$lib/server/connector/keys';
+import * as screen from './_app.admin.integrations._index';
 import * as surface from './zapier';
 import * as hooks from './zapier.hooks';
 import { client, run, stmt } from '$lib/server/db/database.testing';
 
-// the Zapier page's server half, against a real database, through the protected layout
+// the Integrations page's server half, against a real database, through the protected layout
 // (../route-request.testing.ts) — who is signed in is what every answer here turns on.
 //
 // a key made here is carried to the surface it exists for: a Zap subscribes with it at
 // `/zapier/hooks`, and a gift settled after that is posted to the Zap's hook by the delivery run.
 
 const ORIGIN = 'https://give.example';
-const SCREEN = '/admin/integrations/zapier';
+const SCREEN = '/admin/integrations';
 const PASSWORD = 'a-very-long-random-staff-password';
 
 function deployed() {
@@ -41,7 +42,7 @@ beforeAll(() => {
 	db = createDb(client);
 	request = mountRoutes([
 		{ path: undefined, module: layout },
-		{ path: 'admin/integrations/zapier', module: screen }
+		{ path: 'admin/integrations', module: screen }
 	]);
 	zapierHooks = mountRoutes([
 		{ path: 'zapier', module: surface },
@@ -53,6 +54,7 @@ beforeEach(async () => {
 	for (const table of [
 		'zapier_delivery',
 		'zapier_subscription',
+		'connector_key',
 		'api_key',
 		'auth_member_invitation',
 		'auth_session',
@@ -95,7 +97,7 @@ async function visit(cookie: string, search = ''): Promise<Screen> {
 	return (await response.json()) as Screen;
 }
 
-describe('GET /admin/integrations/zapier — before a key', () => {
+describe('GET /admin/integrations — before a key', () => {
 	it('draws this deployment’s own address, no key and nobody listening', async () => {
 		const read = await visit(deployer);
 
@@ -128,7 +130,7 @@ function post(cookie: string, body: FormData): Promise<Response> {
 	);
 }
 
-function press(form: 'zapier-key-make' | 'zapier-key-replace'): FormData {
+function press(form: 'zapier-key-make' | 'zapier-key-replace' | 'connection-revoke'): FormData {
 	const body = new FormData();
 	body.set('__form_id__', form);
 	return body;
@@ -220,7 +222,7 @@ async function settleGift(): Promise<void> {
 
 const HOOK = 'https://hooks.zapier.com/hooks/standard/1/2/3/';
 
-describe('POST /admin/integrations/zapier — making the key', () => {
+describe('POST /admin/integrations — making the key', () => {
 	it('answers with the key once, a Zap subscribes with it, and a new gift is posted to the Zap', async () => {
 		const answer = await made(await post(deployer, press('zapier-key-make')));
 
@@ -281,7 +283,7 @@ function hooksAnswer(status: number): string[] {
 	return paused;
 }
 
-describe('POST /admin/integrations/zapier — replacing the key', () => {
+describe('POST /admin/integrations — replacing the key', () => {
 	it('ends every Zap on the old key, turns the old key away and answers with the new one once', async () => {
 		const old = await made(await post(deployer, press('zapier-key-make')));
 		await subscribeWith(old.key, 'new_gift', `${HOOK}a/`);
@@ -352,7 +354,7 @@ describe('POST /admin/integrations/zapier — replacing the key', () => {
 	});
 });
 
-describe('GET /admin/integrations/zapier — how the feed stands', () => {
+describe('GET /admin/integrations — how the feed stands', () => {
 	it('counts the Zaps listening on each trigger', async () => {
 		const key = await made(await post(deployer, press('zapier-key-make')));
 		await subscribeWith(key.key, 'new_gift', `${HOOK}a/`);
@@ -409,7 +411,7 @@ describe('a member’s session', () => {
 		expect((await get(member)).status).toBe(404);
 	});
 
-	it('gets not-found for each press, and neither press does anything', async () => {
+	it('gets not-found for each press, and no press does anything', async () => {
 		const member = await signInAsMember(db, DEPLOYMENT);
 
 		expect((await post(member, press('zapier-key-make'))).status).toBe(404);
@@ -417,6 +419,34 @@ describe('a member’s session', () => {
 
 		const first = await made(await post(deployer, press('zapier-key-make')));
 		expect((await post(member, replacing(await shownKeyId()))).status).toBe(404);
+
+		const connection = setupKeyInsert(db, new Date());
+		await connection.statement;
+		const revoking = press('connection-revoke');
+		revoking.set('connection_id', connection.id);
+		expect((await post(member, revoking)).status).toBe(404);
+		expect(await findLiveKey(db, connection.key)).not.toBeNull();
 		expect((await subscribeWith(first.key, 'new_gift', HOOK)).status).toBe(201);
+	});
+});
+
+describe('POST /admin/integrations — revoking a connection', () => {
+	it('answers a connection that had already ended as it does one it ends', async () => {
+		const connection = setupKeyInsert(db, new Date());
+		await connection.statement;
+		const revoking = press('connection-revoke');
+		revoking.set('connection_id', connection.id);
+
+		const first = await post(deployer, revoking);
+		expect(await first.json()).toEqual({ revoked: true });
+		expect(await findLiveKey(db, connection.key)).toBeNull();
+
+		const again = await post(deployer, revoking);
+		expect(again.status).toBe(200);
+		expect(await again.json()).toEqual({ revoked: true });
+	});
+
+	it('refuses a revoke that names no connection', async () => {
+		expect((await post(deployer, press('connection-revoke'))).status).toBe(400);
 	});
 });

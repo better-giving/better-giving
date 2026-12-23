@@ -94,7 +94,7 @@ export function keyRefused(): Response {
 		401,
 		'key_refused',
 		'This connection is no longer allowed',
-		'This deployment does not accept the key presented: it was disconnected from the dashboard, or is not one this deployment issued. Connect again from Claude or ChatGPT.'
+		'This deployment does not accept the key presented: it was revoked on the dashboard, or is not one this deployment issued. Connect again from Claude or ChatGPT.'
 	);
 	refused.headers.set('www-authenticate', 'Bearer');
 	return refused;

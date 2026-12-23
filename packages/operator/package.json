@@ -48,7 +48,6 @@
 		"./components/data/RecordCard": "./src/components/data/RecordCard.jsx",
 		"./components/data/Series": "./src/components/data/Series.jsx",
 		"./components/data/SettingRow": "./src/components/data/SettingRow.jsx",
-		"./components/data/TriggerList": "./src/components/data/TriggerList.jsx",
 		"./components/forms/CheckboxGroup": "./src/components/forms/CheckboxGroup.jsx",
 		"./components/forms/CheckboxGroups": "./src/components/forms/CheckboxGroups.jsx",
 		"./components/forms/ChoiceChips": "./src/components/forms/ChoiceChips.jsx",
@@ -135,8 +134,7 @@
 		"./styles/fonts.css": "./src/styles/fonts.css",
 		"./styles/fonts/RedHatDisplay-SemiBold.woff2": "./src/styles/fonts/RedHatDisplay-SemiBold.woff2",
 		"./styles/fonts/RedHatDisplay-Bold.woff2": "./src/styles/fonts/RedHatDisplay-Bold.woff2",
-		"./styles/raw-values": "./src/styles/raw-values.ts",
-		"./brand/zapier.png": "./src/styles/brand/zapier.png"
+		"./styles/raw-values": "./src/styles/raw-values.ts"
 	},
 	"scripts": {
 		"check": "tsc --noEmit && tsc -p tsconfig.specs.json --noEmit && tsc -p tsconfig.registry.json --noEmit",

@@ -29,13 +29,14 @@ import { UnframedError } from '../unframed-error';
 import type { Route } from './+types/_app';
 
 // the layout every screen behind the login sits under, and where the session gate is mounted for
-// all of them. the one route behind the login outside it is the editor's preview, which mounts the
-// session gate itself because this frame would be drawn around it (./preview.$pageId.tsx).
+// all of them. the routes behind the login outside it are the previews (./preview.$pageId.tsx) and
+// the connector's Allow screen (./admin.connector.allow.tsx), which mount the session gate
+// themselves because this frame would be drawn around them.
 //
 // pathless: the `_` prefix keeps the segment out of the URL, so /admin is /admin and this file is
 // what decides that reaching it needs a session. **being under this route is what makes a route
 // gated** — there is no group id and no naming convention standing in for it — and
-// ../routes.spec.ts holds every route in the app to that: under this layout, the preview, or on the
+// ../routes.spec.ts holds every route in the app to that: under this layout, one of those, or on the
 // public allow-list with the reason typed beside it.
 //
 // the gate is here rather than on ../root.tsx because middleware on the root runs for every route,

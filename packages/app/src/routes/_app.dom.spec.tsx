@@ -138,7 +138,7 @@ it.each([
 });
 
 // the rail's deployer rows: every page behind them answers a member with not-found, and
-// ./_app.admin.integrations.api.db.spec.ts and ./_app.admin.integrations.zapier.db.spec.ts hold
+// ./_app.admin.integrations.api.db.spec.ts and ./_app.admin.integrations._index.db.spec.ts hold
 // the loaders' half.
 
 // the sidebar's head opens the home page, for the logo and for the organisation's name alike, as
@@ -250,7 +250,7 @@ function rail(root: HTMLElement): string[] {
 	].map((node) => node.textContent ?? '');
 }
 
-it('draws the deployer Settings and Payments beside Members, and the Integrations group, headed, before Books', async () => {
+it('draws the deployer Settings and Payments beside Members, and one Integrations row before Books', async () => {
 	const root = await frameAt('/admin/forms');
 	const drawn = rail(root);
 
@@ -259,16 +259,8 @@ it('draws the deployer Settings and Payments beside Members, and the Integration
 		'Settings',
 		'Payments',
 		'Integrations',
-		'Zapier',
-		'API',
-		'Webhooks',
-		'AI',
 		'Books'
 	]);
-	// the one row marked with a company's own image rather than a glyph.
-	expect(
-		root.querySelector('.ds-shell-sidebar a[href="/admin/integrations/zapier"] img')
-	).not.toBeNull();
 });
 
 it('draws Settings’ two sections under it for the deployer', async () => {

@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { zapierDelivery } from '../db/schema';
 
-// what the dashboard's Zapier page says about the delivery queue: a screen's read, beside
+// what the dashboard's Integrations page says about the delivery queue: a screen's read, beside
 // ./deliver.ts's run.
 //
 // there is no press over it: ./deliver.ts's header says when a row is given up on, and nothing

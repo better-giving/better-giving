@@ -40,6 +40,7 @@ const NOT_HERE =
 
 export const handle = {
 	crumbs: ({ pathname }) => [
+		{ href: href('/admin/integrations'), label: 'Integrations' },
 		{ href: href('/admin/integrations/webhooks'), label: 'Webhooks' },
 		{ href: pathname, label: SCREEN_TITLE }
 	]

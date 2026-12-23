@@ -1,5 +1,3 @@
-import zapierImage from '@better-giving/operator/brand/zapier.png';
-
 /**
  * every destination the staff surface has, in the order an operator works: the state of giving in
  * one look, then the home page and the campaigns, those supporters start among them,
@@ -28,21 +26,18 @@ import zapierImage from '@better-giving/operator/brand/zapier.png';
  * the rail's column draws the destinations in five groups: the dashboard alone, the one
  * destination stating figures; the home page and the records of giving; Members, Settings and
  * Payments — who may sign in, what the organisation is and what it takes gifts through, none of
- * them a record of a gift; the integrations, the ways a system outside the deployment reaches it; and the books, which
- * everything above writes into. a rule is the whole of the separation between the other four. the
- * integrations carry the one heading, because their entries are named after a mechanism rather
- * than a record — API — and that word in a run of records says nothing about what it holds. the
- * groups are the shape `Shell` takes as `groups`,
- * and `DESTINATIONS` is the same entries flat, which is what a match against an address walks.
+ * them a record of a gift; the integrations, the ways a system outside the deployment reaches it;
+ * and the books, which everything above writes into. a rule is the whole of the separation. the
+ * groups are the shape `Shell` takes as `groups`, and `DESTINATIONS` is the same entries flat, which
+ * is what a match against an address walks.
  *
  * `deployer: true` marks a group, or one destination in a group, drawn for the deployer's session
  * alone: every page behind it answers a member with not-found, and a row leading there would be a
  * way to a refusal. `destinationGroupsFor` picks the groups and rows for a session, and
  * ../../routes/_app.tsx hands it the same predicate the pages behind them read.
  *
- * `mark` is the glyph the column draws beside a label — a name from
- * packages/operator/src/components/status/glyphs.js — or, for a destination named after another
- * company's product, that company's image as packages/operator publishes it, `{ src }`.
+ * `mark` is the glyph the column draws beside a label, a name from
+ * packages/operator/src/components/status/glyphs.js.
  *
  * `children` are the pages a destination is split into, drawn under it as its sections: Settings'
  * two (../../routes/_app.admin.settings_.organisation.tsx and _app.admin.settings_.mail.tsx
@@ -124,27 +119,11 @@ export const DESTINATION_GROUPS = [
 		]
 	},
 	{
-		heading: 'Integrations',
 		deployer: true,
 		destinations: [
-			{
-				href: '/admin/integrations/zapier',
-				label: 'Zapier',
-				mark: { src: zapierImage }
-			},
-			{ href: '/admin/integrations/api', label: 'API', mark: 'key-round' },
-			{
-				href: '/admin/integrations/webhooks',
-				label: 'Webhooks',
-				mark: 'webhook'
-			},
-			// the connections from Claude and ChatGPT through Better Giving's connector, each with
-			// Disconnect (../../routes/_app.admin.integrations.connector.tsx).
-			{
-				href: '/admin/integrations/connector',
-				label: 'AI',
-				mark: 'sparkles'
-			}
+			// Zapier and the connections from Claude and ChatGPT on the screen itself, the API keys and
+			// the webhooks on pages under it (../../routes/_app.admin.integrations._index.tsx).
+			{ href: '/admin/integrations', label: 'Integrations', mark: 'plug-zap' }
 		]
 	},
 	{

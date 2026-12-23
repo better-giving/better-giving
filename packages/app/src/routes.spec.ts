@@ -45,7 +45,7 @@ import {
 // every route is in one of two categories, and a name that no longer matches a file fails too,
 // so a list cannot rot into permission for a route that was moved or deleted.
 //
-// the two: a route is under the protected layout, or is the preview that mounts the same gate
+// the two: a route is under the protected layout, or is a screen that mounts the same gate
 // itself, in which case the gate redirects an anonymous caller to the login; or it is on
 // PUBLIC_ROUTE_FILES below, which is a decision somebody typed next to the reason.
 //
@@ -156,7 +156,7 @@ const DONOR_PAGES: readonly string[] = [
 ];
 
 /**
- * the editor's preview of a page, the one route outside the protected layout that is behind the
+ * the editor's preview of a page, a route outside the protected layout that is behind the
  * login: it mounts the layout's own gate itself, because the layout's frame would be drawn around a
  * page that has to look as a donor sees it. the file's own header argues it; the cases below hold
  * it to mounting the gate, and to the donor page's sheets rather than the operator's.
@@ -169,8 +169,16 @@ const PREVIEW_PAGE = 'routes/preview.$pageId.tsx';
  */
 const FUNDRAISER_PREVIEW_PAGE = 'routes/admin.supporter-pages.$id.preview.tsx';
 
-/** the routes outside the protected layout that mount its gate themselves. */
 const PREVIEW_PAGES: readonly string[] = [PREVIEW_PAGE, FUNDRAISER_PREVIEW_PAGE];
+
+/**
+ * the screen that answers the central connector, one card on a page of its own: outside the layout
+ * so its frame is not drawn around it, and in the operator's sheets, which the previews never wear.
+ */
+const ALLOW_SCREEN = 'routes/admin.connector.allow.tsx';
+
+/** the routes outside the protected layout that mount its gate themselves. */
+const SELF_GATED: readonly string[] = [...PREVIEW_PAGES, ALLOW_SCREEN];
 
 /**
  * every route file that is deliberately served to anonymous callers.
@@ -471,7 +479,7 @@ function ungatedRoutes(manifest: readonly RouteRecord[], allowed: readonly strin
 		.filter(
 			(route) =>
 				!under(route, PROTECTED_LAYOUT) &&
-				!PREVIEW_PAGES.includes(route.file) &&
+				!SELF_GATED.includes(route.file) &&
 				!allowed.includes(route.file) &&
 				!zapierRoute(route) &&
 				!integrationsRoute(route) &&
@@ -853,7 +861,7 @@ describe('where middleware is mounted', () => {
 	// login, the meter over every route on the public api, and a key check over every route Zapier
 	// calls, another over every route of the read API and another over every route the connector
 	// calls. any other name here is a route that took a decision one of those makes for a whole
-	// surface, which is the shape they all exist to remove — but for the previews and the donor
+	// surface, which is the shape they all exist to remove — but for the self-gated screens and the donor
 	// pages, which sit under no layout that could carry what they owe, and are held to it by the
 	// cases below.
 	it('is the surface layouts, and no other route', () => {
@@ -868,7 +876,7 @@ describe('where middleware is mounted', () => {
 				CONNECTOR_LAYOUT,
 				PROTECTED_LAYOUT,
 				ZAPIER_LAYOUT,
-				...PREVIEW_PAGES,
+				...SELF_GATED,
 				DONOR_PAGE,
 				DONOR_MESSAGES,
 				CAMPAIGN_PAGE,
@@ -889,14 +897,14 @@ describe('where middleware is mounted', () => {
 		}
 	);
 
-	// the preview is one of the exceptions above, and what it mounts is the layout's own session gate
+	// these are among the exceptions above, and what each mounts is the layout's own session gate
 	// and nothing else — a gate of its own would be a second one to keep true.
-	it('is the session gate alone on the preview, as it is on the protected layout', () => {
+	it('is the session gate alone on every self-gated screen, as it is on the protected layout', () => {
 		expect(readFromDisk(PROTECTED_LAYOUT) ?? '').toMatch(
 			/export const middleware: Route\.MiddlewareFunction\[\] = \[staffGate\];/
 		);
-		for (const preview of PREVIEW_PAGES) {
-			expect(readFromDisk(preview) ?? '').toMatch(
+		for (const screen of SELF_GATED) {
+			expect(readFromDisk(screen) ?? '').toMatch(
 				/export const middleware: Route\.MiddlewareFunction\[\] = \[staffGate\];/
 			);
 		}
@@ -1114,8 +1122,7 @@ describe('the session the gate resolved', () => {
 		const offenders = routes
 			.filter(
 				(r) =>
-					(r.file !== PROTECTED_LAYOUT && under(r, PROTECTED_LAYOUT)) ||
-					PREVIEW_PAGES.includes(r.file)
+					(r.file !== PROTECTED_LAYOUT && under(r, PROTECTED_LAYOUT)) || SELF_GATED.includes(r.file)
 			)
 			.filter((r) => resolvesItsOwnSession(readFromDisk(r.file) ?? ''))
 			.map((r) => r.file);

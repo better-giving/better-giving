@@ -3,8 +3,7 @@ import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client } from '$lib/server/db/database.testing';
 import { type MountedRoute, mountRoutes, type RouteRequester } from './route-request.testing';
-import * as layout from './routes/_app';
-import * as allow from './routes/_app.admin.connector.allow';
+import * as allow from './routes/admin.connector.allow';
 import * as surface from './routes/connector.v1';
 import * as exchange from './routes/connector.v1.exchange';
 import { deployedBindings, signInAsDeployer } from './staff-session.testing';
@@ -78,10 +77,7 @@ export function connectorHarness<R extends Record<string, RouteRequester>>(mount
 		routes = {
 			...mount(),
 			exchange: under('exchange', exchange),
-			allow: mountRoutes([
-				{ path: undefined, module: layout },
-				{ path: 'admin/connector/allow', module: allow }
-			])
+			allow: mountRoutes([{ path: 'admin/connector/allow', module: allow }])
 		};
 	});
 

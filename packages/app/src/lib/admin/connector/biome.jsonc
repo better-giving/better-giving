@@ -1,0 +1,11 @@
+{
+	// each svg here is another company's own published file, drawn byte for byte by
+	// ../../../routes/admin.connector.allow.tsx, so biome formats none of them and lints none:
+	// its `noSvgWithoutTitle` asks for a title the files do not carry, and the tile that draws them
+	// is out of the tree.
+	"root": false,
+	"extends": "//",
+	"files": {
+		"includes": ["**", "!**/*.svg"]
+	}
+}

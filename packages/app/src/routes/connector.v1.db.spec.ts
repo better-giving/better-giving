@@ -14,6 +14,7 @@ import {
 } from '$lib/server/connector/keys';
 import { CONNECTOR_ACTIONS, CONNECTOR_RETURN } from '$lib/server/connector/surface';
 import { PHOTOS_MAX } from '$lib/page/catalog';
+import { authUser } from '$lib/server/db/auth-schema';
 import { connectorCode, connectorKey, page, photoLink } from '$lib/server/db/schema';
 import { pngHeader } from '$lib/server/images/headers.testing';
 import { UPLOAD_MAX } from '$lib/server/images/intake';
@@ -26,7 +27,7 @@ import { connectorHarness, DEPLOYMENT, ORIGIN, under } from '../connector-routes
 import { mountRoutes } from '../route-request.testing';
 import { signInAsMember } from '../staff-session.testing';
 import * as layout from './_app';
-import * as connections from './_app.admin.integrations.connector';
+import * as connections from './_app.admin.integrations._index';
 import * as integrationsSurface from './integrations.v1';
 import * as integrationsGifts from './integrations.v1.gifts';
 import * as zapierSurface from './zapier';
@@ -44,7 +45,7 @@ import * as photoBearer from './photo._index';
 
 // the walk the central connector's end-to-end run takes against a deployment, from this side:
 // hello, the Allow screen, the code exchange, an action with the connected key, the connector
-// letting its key go (revoke) and sweeping what is left (cleanup), and Disconnect pressed on the
+// letting its key go (revoke) and sweeping what is left (cleanup), and Revoke pressed on the
 // dashboard — then the edits and the photo link.
 
 const h = connectorHarness(() => ({
@@ -58,7 +59,7 @@ const h = connectorHarness(() => ({
 	unserved: under('*', unserved),
 	connections: mountRoutes([
 		{ path: undefined, module: layout },
-		{ path: 'admin/integrations/connector', module: connections }
+		{ path: 'admin/integrations', module: connections }
 	]),
 	photo: mountRoutes([{ path: 'photo/:token', module: photo }]),
 	photoBearer: mountRoutes([{ path: 'photo', module: photoBearer }]),
@@ -105,16 +106,58 @@ describe('hello', () => {
 });
 
 describe('the Allow screen', () => {
-	it('shows the deployer what the connection may do', async () => {
-		const response = await route('allow')(
-			new Request(`${ORIGIN}/admin/connector/allow?state=st-123`, {
-				headers: { cookie: h.deployer }
-			}),
-			{ env: DEPLOYMENT.env }
-		);
+	const get = (search: string, headers: Record<string, string>) =>
+		route('allow')(new Request(`${ORIGIN}/admin/connector/allow${search}`, { headers }), {
+			env: DEPLOYMENT.env
+		});
 
+	async function opened(search: string, cookie = h.deployer) {
+		const response = await get(search, { cookie });
 		expect(response.status).toBe(200);
-		expect(await response.json()).toEqual({ orgName: 'Riverbank Trust', state: 'st-123' });
+		return response.json();
+	}
+
+	it('names the chat asking, the organization and the account it would act as', async () => {
+		const [signedIn] = await h.db.select({ email: authUser.email }).from(authUser);
+
+		expect(await opened('?state=st-123&client=claude')).toEqual({
+			blocked: false,
+			allowed: true,
+			org: 'Riverbank Trust',
+			email: signedIn?.email,
+			client: 'claude'
+		});
+	});
+
+	it('sends a signed-out operator to sign in and back to the same request', async () => {
+		const response = await get('?state=st-123&client=claude', {});
+
+		expect(response.status).toBe(303);
+		const login = new URL(response.headers.get('location') ?? '', ORIGIN);
+		expect(login.pathname).toBe('/login');
+		expect(login.searchParams.get('next')).toBe(
+			'/admin/connector/allow?state=st-123&client=claude'
+		);
+	});
+
+	it('opens for a member, marked as unable to connect', async () => {
+		const member = await signInAsMember(h.db, DEPLOYMENT);
+
+		expect(await opened('?state=st-123&client=claude', member)).toMatchObject({
+			blocked: false,
+			allowed: false,
+			email: 'nadia@riverbanktrust.org'
+		});
+	});
+
+	it('names no chat it does not know, and is blocked without a state to send back', async () => {
+		expect(await opened('?state=st-123&client=Claude%20Pro')).toMatchObject({ client: null });
+		expect(await opened('?client=chatgpt')).toMatchObject({ blocked: true, client: 'chatgpt' });
+	});
+
+	it('issues no code for an Allow with no state to send back', async () => {
+		expect((await pressAllow(h.deployer, 'allow', '')).status).toBe(400);
+		expect(await h.db.select().from(connectorCode)).toEqual([]);
 	});
 
 	it('sends the browser to the connector’s fixed return with the state and a code', async () => {
@@ -178,7 +221,7 @@ describe('the Allow screen', () => {
 		expect(back.searchParams.get('iss')).toBe('https://donate.example.org');
 	});
 
-	it('is not there for a member', async () => {
+	it('refuses a member’s Allow and issues no code', async () => {
 		const member = await signInAsMember(h.db, DEPLOYMENT);
 		const response = await pressAllow(member, 'allow');
 
@@ -220,7 +263,7 @@ describe('the code exchange', () => {
 		expect(await second.json()).toMatchObject({ code: 'code_invalid' });
 	});
 
-	it('refuses a code already exchanged after Disconnect, and the old key stays refused', async () => {
+	it('refuses a code already exchanged after Revoke, and the old key stays refused', async () => {
 		const allowed = await pressAllow(h.deployer, 'allow');
 		const code = new URL(allowed.headers.get('location') ?? '').searchParams.get('code');
 		const first = await call('exchange', '/exchange', { method: 'POST', body: { code } });
@@ -547,23 +590,27 @@ describe('revoke and cleanup from the connector', () => {
 	});
 });
 
-describe('Disconnect on the dashboard', () => {
-	it('lists the connection and cuts its key at once', async () => {
+describe('Revoke on the dashboard', () => {
+	it('lists each connection and cuts the revoked key alone, at once', async () => {
+		const other = await connect();
 		const key = await connect();
+		const short = `${key.slice(0, 8)}…${key.slice(-4)}`;
 		const listed = (await (
 			await route('connections')(
-				new Request(`${ORIGIN}/admin/integrations/connector`, { headers: { cookie: h.deployer } }),
+				new Request(`${ORIGIN}/admin/integrations`, { headers: { cookie: h.deployer } }),
 				{ env: DEPLOYMENT.env }
 			)
-		).json()) as { connections: { id: string; key: string }[] };
-		expect(listed.connections).toHaveLength(1);
-		const [shown] = listed.connections;
-		expect(shown?.key).toBe(`${key.slice(0, 8)}…${key.slice(-4)}`);
+		).json()) as { connections: { id: string; key: string; allowedBy: string }[] };
+		expect(listed.connections).toHaveLength(2);
+		const shown = listed.connections.find((connection) => connection.key === short);
+		const [signedIn] = await h.db.select({ name: authUser.name }).from(authUser);
+		expect(shown?.allowedBy).toBe(signedIn?.name);
 
 		const body = new FormData();
-		body.set('connection', shown?.id ?? '');
+		body.set('__form_id__', 'connection-revoke');
+		body.set('connection_id', shown?.id ?? '');
 		const pressed = await route('connections')(
-			new Request(`${ORIGIN}/admin/integrations/connector`, {
+			new Request(`${ORIGIN}/admin/integrations`, {
 				method: 'POST',
 				headers: { cookie: h.deployer, origin: ORIGIN, 'sec-fetch-site': 'same-origin' },
 				body
@@ -571,12 +618,16 @@ describe('Disconnect on the dashboard', () => {
 			{ env: DEPLOYMENT.env }
 		);
 
-		expect(await pressed.json()).toEqual({ disconnected: true });
+		expect(await pressed.json()).toEqual({ revoked: true });
 		const after = await call('campaigns', '/campaigns', { key });
 		expect(after.status).toBe(401);
 		expect(await after.json()).toMatchObject({ code: 'key_refused' });
-		const [row] = await h.db.select().from(connectorKey);
+		const [row] = await h.db
+			.select()
+			.from(connectorKey)
+			.where(eq(connectorKey.id, shown?.id ?? ''));
 		expect(row?.revokedBy).toBe('dashboard');
+		expect((await call('campaigns', '/campaigns', { key: other })).status).toBe(200);
 	});
 });
 

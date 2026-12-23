@@ -22,7 +22,7 @@ describe('agentPromptFor()', () => {
 
 	it('says how to present the key, where it comes from, and that it stays on a server', () => {
 		expect(prompt).toContain('Authorization: Bearer');
-		expect(prompt).toContain('Integrations → API');
+		expect(prompt).toContain('Integrations → API keys,');
 		expect(prompt).toMatch(/never in a browser/);
 	});
 

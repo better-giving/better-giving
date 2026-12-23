@@ -211,12 +211,7 @@ describe('no shadow is depth', () => {
 describe('a rule drawn inside a plane is the page’s own', () => {
 	// the rules standing between rows or divisions inside a plane or the dialog. each draws
 	// `--admin-rule`, step 6, inside a card or out, and nothing re-colours it where it stands.
-	const INSIDE = [
-		'.adm-section + .adm-section',
-		'.adm-setting',
-		'.adm-triggers > li + li',
-		'.adm-disclosure[open]'
-	];
+	const INSIDE = ['.adm-section + .adm-section', '.adm-setting', '.adm-disclosure[open]'];
 
 	it.each(INSIDE)('%s draws the page’s rule', (selector) => {
 		const own = rulesIn(css)

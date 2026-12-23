@@ -72,8 +72,8 @@ async function sessions(): Promise<number> {
 	return row?.n ?? 0;
 }
 
-function post(cookie: string): Request {
-	return new Request(`${ORIGIN}/admin/sign-out`, {
+function post(cookie: string, search = ''): Request {
+	return new Request(`${ORIGIN}/admin/sign-out${search}`, {
 		method: 'POST',
 		headers: { cookie, origin: ORIGIN }
 	});
@@ -97,6 +97,29 @@ describe('signing out', () => {
 		const response = await request(post(cookie), { env: DEPLOYED });
 
 		expect(response.status).toBe(303);
+		expect(response.headers.get('location')).toBe('/login');
+	});
+
+	it('lands on a login that returns to the page the press was made from', async () => {
+		const allow = '/admin/connector/allow?state=st-123&client=claude';
+		const cookie = await signIn();
+
+		const response = await request(post(cookie, `?next=${encodeURIComponent(allow)}`), {
+			env: DEPLOYED
+		});
+
+		const login = new URL(response.headers.get('location') ?? '', ORIGIN);
+		expect(login.pathname).toBe('/login');
+		expect(login.searchParams.get('next')).toBe(allow);
+	});
+
+	it('takes no return to another site', async () => {
+		const cookie = await signIn();
+
+		const response = await request(post(cookie, '?next=%2F%2Fevil.example%2Fx'), {
+			env: DEPLOYED
+		});
+
 		expect(response.headers.get('location')).toBe('/login');
 	});
 
