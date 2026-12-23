@@ -1,3 +1,4 @@
+import { giftFaq } from './gift-terms';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -543,5 +544,53 @@ describe('the preview’s stillness', () => {
 		expect(added).not.toBeNull();
 		expect(added?.tabIndex).toBe(-1);
 		expect(showMore(view.host)?.tabIndex).toBe(0);
+	});
+});
+
+describe('How your gift works under the profile head', () => {
+	// the questions a page answers where its form has a fiscal sponsor (`giftFaq` in ./gift-terms.ts).
+	// ./page-view.dom.spec.tsx holds their answers and the campaign's layouts.
+	const SPONSORED = giftFaq({
+		orgLegalName: 'Harbor Light',
+		deductibilityStatement: 'Better Giving is a 501(c)(3). Your gift is tax-deductible.',
+		sponsor: {
+			legalName: 'Better Giving, Inc.',
+			ein: '87-3758939',
+			termsUrl: 'https://sponsor.example/terms-of-use/',
+			privacyUrl: 'https://sponsor.example/privacy-policy/'
+		}
+	});
+	const LAYOUTS = [
+		['card', FULL],
+		['letter', LETTER],
+		['feature', FEATURE]
+	] as const;
+
+	it.each(LAYOUTS)('draws its heading and four questions after the %s’s box', (_, profile) => {
+		const root = draw(profile, { giftFaq: SPONSORED });
+		const section = part(root, 'gift-faq');
+		expect(section?.querySelector('h2')?.textContent).toBe('How your gift works');
+		expect(
+			[...(section?.querySelectorAll('.page-faq-question') ?? [])].map((q) => q.textContent)
+		).toEqual([
+			'Who receives my donation?',
+			'Who decides where it goes?',
+			'What if I pick a program or add a note?',
+			'Is my donation tax-deductible?'
+		]);
+		const areas = order(root);
+		expect(areas.filter((one) => one === 'gift-faq')).toHaveLength(1);
+		expect(areas.indexOf('box')).toBeLessThan(areas.indexOf('gift-faq'));
+	});
+
+	it('stands it ahead of the feature’s closing About us', () => {
+		const areas = order(draw(FEATURE, { giftFaq: SPONSORED }));
+		expect(areas.indexOf('gift-faq')).toBe(areas.indexOf('about') - 1);
+	});
+
+	it.each(LAYOUTS)('draws none of it in the %s where the form has no sponsor', (_, profile) => {
+		const root = draw(profile, { giftFaq: null });
+		expect(part(root, 'gift-faq')).toBeNull();
+		expect(root.textContent).not.toContain('How your gift works');
 	});
 });

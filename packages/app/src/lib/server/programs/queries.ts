@@ -218,9 +218,9 @@ export type ProgramSave = 'saved' | 'gone' | 'stale' | 'duplicate_name' | 'no_im
  * somebody who believed they had brought it back.
  *
  * a name another cause already carries is refused by `program_name_idx` rather than by a read in
- * front of the update, since D1 has no transaction to hold the two together — and a read would
- * have to except this row from itself besides, so a cause rewriting its description without touching its
- * name would be refused as a repeat of itself.
+ * front of the update, since `Db` has no `transaction` to hold the two together. a read would also
+ * have to leave this row out, or a cause rewriting its description without touching its name would
+ * be refused as a repeat of itself.
  *
  * `updated_at` is in no `set`: the column carries `$onUpdateFn`, so drizzle adds it to every
  * update it emits.
