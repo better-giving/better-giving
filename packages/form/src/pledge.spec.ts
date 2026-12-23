@@ -40,7 +40,7 @@ function read(href: string): { to: string; subject: string; body: string } {
 const money = (minor: number) => `$${(minor / 100).toFixed(2)}`;
 
 describe('the instructions a donor emails themselves', () => {
-	it('names no recipient, and the organisation and the reference in the subject', () => {
+	it('names no recipient, and the donee and the reference in the subject', () => {
 		const mail = read(instructionsMailto(STOCK, 'Cedar Fork Community Pantry Inc.', money));
 		expect(mail.to).toBe('');
 		expect(mail.subject).toBe(

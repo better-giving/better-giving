@@ -98,6 +98,7 @@ import {
 } from './v1';
 import type { PledgeRow } from './pledge';
 import type { PaymentReading } from './ports';
+import { sponsorShortName } from './terms';
 import {
 	continueLabel,
 	methodRows,
@@ -504,7 +505,7 @@ export type GiftView = {
  * contribution is shares of the same ticker: what the row adds, `null` while it adds none, and the
  * gift and it together, each as the stock list words them (`5 shares`, the gift's own row naming the
  * ticker). `refusal` is why a left box or a pressed Donate refused the custom amount. `sponsor`
- * names who receives it, the short name off `sponsorShortName` below.
+ * names who receives it, the short name off `sponsorShortName` in ./terms.ts.
  */
 export type ContributionView = {
 	readonly sponsor: { readonly legalName: string; readonly shortName: string };
@@ -515,20 +516,6 @@ export type ContributionView = {
 
 /** the custom chip's name, which is the group's last option. */
 const CUSTOM_CONTRIBUTION_LABEL = 'Custom amount';
-
-/** a corporate designation closing a legal name, with the comma before it. */
-const CORPORATE_SUFFIX =
-	/,?\s+(?:inc\.?|incorporated|corp\.?|corporation|llc|l\.l\.c\.|ltd\.?|limited)$/i;
-
-/**
- * the name a sponsor goes by on the card: its legal name less one closing corporate designation —
- * "Better Giving, Inc." is "Better Giving". the legal name itself where nothing is left without it.
- */
-export function sponsorShortName(legalName: string): string {
-	const name = legalName.trim();
-	const short = name.replace(CORPORATE_SUFFIX, '').trim();
-	return short === '' ? name : short;
-}
 
 /**
  * an amount as the contribution box holds it: every minor digit the currency has, so `$10` reads

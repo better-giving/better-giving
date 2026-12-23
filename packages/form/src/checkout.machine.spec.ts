@@ -4761,7 +4761,12 @@ describe('the contribution row', () => {
 	/** a sponsored form offering a tenth and a fifth of the gift, which on the $25 gift `atDetails` decides are $2.50 and $5.00. */
 	const SPONSORED: FormConfig = {
 		...CONFIG,
-		sponsor: { legalName: 'Better Giving, Inc.', ein: '12-3456789' },
+		sponsor: {
+			legalName: 'Better Giving, Inc.',
+			ein: '12-3456789',
+			termsUrl: 'https://example.org/terms-of-use/',
+			privacyUrl: 'https://example.org/privacy-policy/'
+		},
 		contribution: { options: [0.1, 0.2], startsAt: 0.1 }
 	};
 
@@ -5010,7 +5015,15 @@ describe('the contribution row', () => {
 		['no sponsor', { ...CONFIG, contribution: { options: [0.1], startsAt: 0.1 } }],
 		[
 			'no contribution',
-			{ ...CONFIG, sponsor: { legalName: 'Better Giving, Inc.', ein: '12-3456789' } }
+			{
+				...CONFIG,
+				sponsor: {
+					legalName: 'Better Giving, Inc.',
+					ein: '12-3456789',
+					termsUrl: 'https://example.org/terms-of-use/',
+					privacyUrl: 'https://example.org/privacy-policy/'
+				}
+			}
 		]
 	])('asks nothing on a form with %s', async (_, config) => {
 		const { actor, calls } = contributing(config);

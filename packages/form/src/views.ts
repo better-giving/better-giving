@@ -16,15 +16,10 @@
 // covered — every one of those is answered by ./connect.ts and read here. a predicate recomputed
 // in this file is the same answer derived twice, on a page nobody here can reach.
 
-import {
-	sponsorShortName,
-	type CheckoutApi,
-	type EmployerAsk,
-	type PropTypes,
-	type State
-} from './connect';
+import type { CheckoutApi, EmployerAsk, PropTypes, State } from './connect';
 import type { ContributionRefusal } from './checkout.machine';
 import { asPriced } from './currency';
+import { doneeName, sponsorShortName } from './terms';
 import { createSelect } from './select';
 import { glyph } from './glyph';
 import { createEmployerAsk, type EmployerAskScreen } from './employer-ask';
@@ -527,7 +522,7 @@ function processingTotalLabel(method: PaymentMethod | undefined): string {
 	return waitingOn(method).kind === 'fund' ? 'Grant requested' : 'To be charged';
 }
 
-function processingBody(org: string, method: PaymentMethod | undefined): string {
+function processingBody(org: string, donee: string, method: PaymentMethod | undefined): string {
 	const told = `${org} has been told your gift is coming.`;
 	const waiting = waitingOn(method);
 	switch (waiting.kind) {
@@ -536,7 +531,7 @@ function processingBody(org: string, method: PaymentMethod | undefined): string 
 		case 'window':
 			return `${waiting.name} has your approval and the payment has not finished clearing. ${told}`;
 		case 'fund':
-			return `Your fund has your grant request and pays ${org} directly. ${told}`;
+			return `Your fund has your grant request and pays ${donee} directly. ${told}`;
 		case 'issuer':
 		case 'unknown':
 			return `This payment has not finished clearing. ${told}`;
@@ -774,7 +769,7 @@ function pledgedScreen(
 		},
 		secondaryLink: {
 			label: 'Email these instructions',
-			href: instructionsMailto(pledge, config.orgLegalName, money)
+			href: instructionsMailto(pledge, doneeName(config), money)
 		}
 	};
 }
@@ -857,7 +852,6 @@ function depositScreen(
 	money: (minor: number) => string
 ): DepositScreen {
 	const { deposit } = state;
-	const org = config.orgLegalName;
 	const coin = config.coins?.find((offered) => offered.coin === deposit.coin);
 	// the gift in coin is stated only where the quote stated it. the fee is then the difference
 	// between the two figures rather than a third one, so the three rows cannot disagree.
@@ -872,7 +866,7 @@ function depositScreen(
 		// both dangers of a crypto send, behind the one mark: the chain it goes out on, and — on a
 		// payment carrying a memo — the string that is the whole of how it is matched to this donor.
 		networkWarning:
-			`Send on this network only, or your gift may not reach ${org}.` +
+			`Send on this network only, or your gift may not reach ${doneeName(config)}.` +
 			(deposit.memo === null ? '' : ' Include the memo, or it cannot be matched to you.'),
 		gift: gift === null ? null : { figure: gift, worth: money(state.totalMinor - state.feeMinor) },
 		fee:
@@ -947,6 +941,9 @@ function employerAskScreen(ask: EmployerAsk | undefined): EmployerAskScreen | nu
  */
 function takeoverFor(state: State, config: FormConfig, money: (minor: number) => string): Takeover {
 	const org = config.orgLegalName;
+	// who is paid, takes and holds the gift, as distinct from who it is for (`doneeName` in
+	// ./terms.ts).
+	const donee = doneeName(config);
 	const recurring = (amountMinor: number, frequency: keyof typeof FREQUENCY_LABELS): string =>
 		recurringNote(amountMinor, frequency, money);
 
@@ -1005,7 +1002,7 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				receipt: 'pending',
 				totalLabel: processingTotalLabel(state.method),
 				receiptNote: processingNote(state.method),
-				body: processingBody(org, state.method)
+				body: processingBody(org, donee, state.method)
 			};
 
 		case 'indeterminate':
@@ -1030,7 +1027,7 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				receipt: 'pending',
 				totalLabel: 'To be charged',
 				receiptNote: 'Nothing has been charged yet.',
-				body: `Two small deposits are on their way to your account. They usually arrive in 1 to 2 business days. Enter the amounts using the link in the email from ${org} to finish your gift.`,
+				body: `Two small deposits are on their way to your account. They usually arrive in 1 to 2 business days. Enter the amounts using the link in the email from ${donee} to finish your gift.`,
 				// stated as a date, never as a window, and the date is the server's. a donor may
 				// read this page days after it was painted, and "within 10 days" names nothing they
 				// can check by then. a deadline the flow does not have is a block that does not
@@ -1098,8 +1095,8 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 					heading: 'Thank you',
 					body:
 						config.receipts === true
-							? `Your gift arrived. A receipt is on its way to your email. ${org} has your gift.`
-							: `Your gift arrived. ${org} has your gift.`,
+							? `Your gift arrived. A receipt is on its way to your email. ${donee} has your gift.`
+							: `Your gift arrived. ${donee} has your gift.`,
 					...said('Your gift arrived.'),
 					secondary: asking ? null : { label: 'Back to start' }
 				};
@@ -1112,8 +1109,8 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				receiptNote: '',
 				body:
 					config.receipts === true
-						? `A receipt is on its way to your email. ${org} has your gift.`
-						: `${org} has your gift.`,
+						? `A receipt is on its way to your email. ${donee} has your gift.`
+						: `${donee} has your gift.`,
 				...said('Your gift went through.'),
 				// the quiet control rather than the primary the two recovery screens use. this donor
 				// is owed no act — a gift was made — and a loud control over a thank-you asks for
@@ -3350,8 +3347,9 @@ export function createCard(
 		stockSummary.node,
 		summary,
 		paymentGroup,
-		oneTimeGroup,
+		// next to its group, which is as far as the rule that seats it there reaches.
 		paymentMessage,
+		oneTimeGroup,
 		submitButton,
 		heldChallenge
 	]);
@@ -4750,7 +4748,7 @@ export function createCard(
 		// the coin is valued when it arrives (`coinReview` in ./unit.ts); only the rows are this file's.
 		const coin = coinReviewOf(state);
 
-		// beside a contribution the account holds two gifts, so each names who receives it, and the
+		// beside a contribution the account holds two gifts, so each names who it is for, and the
 		// nonprofit's name alone is set a step heavier than the words around it.
 		if (coin === undefined && contributed > 0) {
 			if (giftLabel.querySelector('.recipient')?.textContent !== config.orgLegalName) {
