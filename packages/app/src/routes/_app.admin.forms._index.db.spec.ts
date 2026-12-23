@@ -3,12 +3,12 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createAuth } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { createDb, type Db } from '$lib/server/db/client';
-import { redirectWithFlash, SAVED_FLASH } from '$lib/server/flash';
+import { redirectWithFlash, SAVED_FLASH, takeFlash } from '$lib/server/flash';
 import { archiveForm, readForm, readForms } from '$lib/server/forms/queries';
 import { ensureDonationPage } from '$lib/server/pages/donation-page';
 import { noteGift, refund } from '$lib/server/pages/settled-gifts.testing';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
-import { finishSetup } from '../webhook-routes.testing';
+import { finishSetup, signInAsMember } from '../webhook-routes.testing';
 import * as layout from './_app';
 import * as forms from './_app.admin.forms._index';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
@@ -156,15 +156,20 @@ async function signIn(): Promise<string> {
 }
 
 /**
- * the four states a deployment's Stripe slots can be in. the names are this file's own, so a case
+ * the states a deployment's processor slots can be in. the names are this file's own, so a case
  * says which deployment it is standing in rather than spelling three variables per visit.
  *
  * the snippet is handed out in every one of them. `giftsBlocked` is the one reading of those slots
- * this list publishes, and these cases do not assert it. `keys-unset` takes the three back off the
+ * this list publishes. `keys-unset` takes the three back off the
  * set-up deployment's bindings, so each is stated as unset rather than left to whatever those
  * bindings hold.
  */
-type StripeSlots = 'keys-unset' | 'publishable-slot-wrong' | 'secret-slot-wrong' | 'configured';
+type StripeSlots =
+	| 'keys-unset'
+	| 'publishable-slot-wrong'
+	| 'secret-slot-wrong'
+	| 'configured'
+	| 'paypal-notices-unset';
 
 const STRIPE_KEYS: Record<StripeSlots, Record<string, string | undefined>> = {
 	'keys-unset': {
@@ -189,6 +194,14 @@ const STRIPE_KEYS: Record<StripeSlots, Record<string, string | undefined>> = {
 		STRIPE_PUBLISHABLE_KEY: 'pk_test_publishable',
 		STRIPE_SECRET_KEY: 'sk_test_secret',
 		STRIPE_WEBHOOK_SECRET: 'whsec_signing'
+	},
+	// Stripe takes gifts, and PayPal's notice value is missing beside it.
+	'paypal-notices-unset': {
+		STRIPE_PUBLISHABLE_KEY: 'pk_test_publishable',
+		STRIPE_SECRET_KEY: 'sk_test_secret',
+		STRIPE_WEBHOOK_SECRET: 'whsec_signing',
+		PAYPAL_CLIENT_ID: 'client',
+		PAYPAL_CLIENT_SECRET: 'secret'
 	}
 };
 
@@ -344,7 +357,7 @@ describe('/admin/forms load', () => {
 	it('publishes the forms, the questions its address asks, what just landed and whether gifts are blocked', async () => {
 		// the whole contract this screen publishes. the status ledger is not rendered here, so no
 		// readiness lines cross: `giftsBlocked` is the one boolean the status word reads, from
-		// `anyBlocker` over `formsReadiness`. a set-up deployment blocks nothing.
+		// `takesNoGifts` over `formsReadiness`. a set-up deployment blocks nothing.
 		const loaded = await runLoad();
 		expect(Object.keys(loaded).sort()).toEqual([
 			'creating',
@@ -366,6 +379,11 @@ describe('/admin/forms load', () => {
 		const loaded = await runLoad();
 		expect(loaded.forms.map((f) => f.id)).toEqual([FORM_ID]);
 		expect(loaded.giftsBlocked).toBe(true);
+	});
+
+	it('says forms take gifts while one processor works and another’s notices are unset', async () => {
+		expect((await runLoad('paypal-notices-unset')).giftsBlocked).toBe(false);
+		expect((await runLoad('keys-unset')).giftsBlocked).toBe(true);
 	});
 
 	it('hands back an empty list on a deployment that has no forms yet', async () => {
@@ -414,14 +432,18 @@ function press(search: string, fields: Record<string, string>, as = session): Pr
 	);
 }
 
-const create = (over: Record<string, string> = {}) =>
-	press('?new', {
-		__form_id__: 'form-create',
-		new_id: NEW_ID,
-		program_id: '',
-		name: 'in example.org',
-		...over
-	});
+const create = (over: Record<string, string> = {}, as = session) =>
+	press(
+		'?new',
+		{
+			__form_id__: 'form-create',
+			new_id: NEW_ID,
+			program_id: '',
+			name: 'in example.org',
+			...over
+		},
+		as
+	);
 
 const disable = (id: string, as = session) =>
 	press(`?disable=${id}`, { __form_id__: 'form-disable', form_id: id }, as);
@@ -464,6 +486,10 @@ describe('Create donation form', () => {
 
 		expect(answer.status).toBe(303);
 		expect(answer.headers.get('location')).toBe(`${LIST}/${newId}`);
+		// the editor it opens reads this marker for its toast.
+		const held = answer.headers.get('Set-Cookie')?.split(';')[0] ?? '';
+		const opened = new Request(`${ORIGIN}${LIST}/${newId}`, { headers: { cookie: held } });
+		expect((await takeFlash(opened, SAVED_FLASH))?.marker).toBe('created');
 		expect(await readForm(db, newId)).toMatchObject({
 			name: 'in example.org',
 			status: 'live',
@@ -587,6 +613,14 @@ describe('Disable', () => {
 		expect(failed.status).toBe(500);
 		expect(stillHeld(failed, held)).toBe(held);
 	});
+});
+
+it('lets a member create a form and disable it', async () => {
+	const member = await signInAsMember(db);
+	expect((await create({}, member)).status).toBe(303);
+	expect((await readForm(db, NEW_ID))?.status).toBe('live');
+	expect((await disable(NEW_ID, member)).status).toBe(303);
+	expect((await readForm(db, NEW_ID))?.status).toBe('draft');
 });
 
 it('sends a create and a disable with no session to sign in, and writes nothing', async () => {

@@ -103,8 +103,8 @@ export type PublishedConfigResult =
 			readonly config: FormConfig;
 			readonly form: FormRecord;
 			/**
-			 * what `renderableConfig` names where the config offers no rail: the processors whose
-			 * credentials are set, and whether the coin list could be read.
+			 * what `renderableConfig` names where the config offers no rail: the processors ready to
+			 * settle a gift, and whether the coin list could be read.
 			 */
 			readonly served: {
 				readonly processors: readonly ProcessorName[];
@@ -593,9 +593,15 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	const challenge = challengeKind(sources.env);
 	const program = servedProgram(sources.program);
 	const coins = sources.coins ?? [];
+	// a processor with its charge keys set and its notice value unset can charge a donor and never
+	// hear of it, so its rails are left out here beside the processors that are ready. a gift already
+	// in flight on one is still charged (`mintQuote` in ../donations/quote.ts).
+	const settled = OFFERED_PAYMENT_METHODS.filter(
+		(rail) => sources.rails.includes(rail) && processors.ready.includes(processorOf(rail))
+	);
 	// the pledge rails last, which is where `PAYMENT_METHODS` in packages/form/src/v1.ts puts them.
 	const offered = [
-		...(coins.length > 0 ? sources.rails : sources.rails.filter((rail) => rail !== 'crypto')),
+		...(coins.length > 0 ? settled : settled.filter((rail) => rail !== 'crypto')),
 		...(sources.pledgeRails ?? [])
 	];
 	const paymentMethods = benefit === null ? offered : offered.filter(takesBenefit);
@@ -648,7 +654,7 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		// the deployment's own answer, less the rails `takesBenefit` leaves out where this row gives
 		// something back, and under the same rule as `frequencies` above: which of the rails this
 		// repository has a form for the processor account is approved for, read by `offeredRails` in
-		// ./offered-rails.ts, then the pledge rails whose `pledge_rail` row is on, stock only beside a
+		// ./offered-rails.ts, on a processor ready to settle a gift, then the pledge rails whose `pledge_rail` row is on, stock only beside a
 		// ticker list (`PublishedConfigSources.pledgeRails`). crypto only beside a coin to pick — see
 		// `PublishedConfigSources.coins`.
 		paymentMethods,
@@ -679,7 +685,7 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		ok: true,
 		form,
 		served: {
-			processors: processors.configured,
+			processors: processors.ready,
 			coinsRead: sources.coins !== null
 		},
 		config: withAmountLabels(config, owner?.type === 'campaign' ? owner.amountLabels : undefined)
@@ -783,15 +789,8 @@ export function renderableConfig(result: PublishedConfigResult): PublishedConfig
 	if (!result.ok) return result;
 	if (result.config.paymentMethods.some(isDrawnRail)) return result;
 
-	// the processors whose credentials are set, and never the served `providers`: NOWPayments has no
-	// browser half and is on no entry there, so a deployment holding it alone would be named as
-	// nobody.
 	const { coinsRead } = result.served;
-	const benefit = benefitOf(result.form);
-	const takesRail = (rail: PaymentMethod) => benefit === null || takesBenefit(rail);
-	const railsOf = (name: ProcessorName) =>
-		OFFERED_PAYMENT_METHODS.filter((rail) => processorOf(rail) === name && takesRail(rail));
-	const processors = result.served.processors.filter((name) => railsOf(name).length > 0);
+	const processors = processorsForForm(result);
 	if (processors.length === 0) {
 		return refusal(
 			result.form,
@@ -820,7 +819,7 @@ export function renderableConfig(result: PublishedConfigResult): PublishedConfig
 	if (standing.length > 0) {
 		const one = standing.length === 1;
 		const labels = standing.map((name) => PROCESSOR_LABELS[name]).join(' and ');
-		const rails = standing.flatMap(railsOf);
+		const rails = standing.flatMap((name) => railsForForm(result.form, name));
 		clauses.push(
 			`${labels} ${one ? 'is' : 'are'} approved for none of the rails ` +
 				`${one ? 'it settles' : 'they settle'} (${rails.join(', ')})`
@@ -838,6 +837,27 @@ export function renderableConfig(result: PublishedConfigResult): PublishedConfig
 		`This deployment cannot serve a donation form: ${clauses.join(', and ')}.`,
 		fixes.join(' ')
 	);
+}
+
+/** the rails `name` settles that this form allows: fewer on a form that gives something back. */
+function railsForForm(form: FormRecord, name: ProcessorName): readonly PaymentMethod[] {
+	const benefit = benefitOf(form);
+	return OFFERED_PAYMENT_METHODS.filter(
+		(rail) => processorOf(rail) === name && (benefit === null || takesBenefit(rail))
+	);
+}
+
+/**
+ * the processors set up here that settle a rail this form allows. none is a form whose benefit no
+ * processor here can take.
+ *
+ * read off the processors ready here and never the served `providers`: NOWPayments has no browser half and is
+ * on no entry there, so a deployment holding it alone would be named as nobody.
+ */
+export function processorsForForm(
+	result: Extract<PublishedConfigResult, { ok: true }>
+): readonly ProcessorName[] {
+	return result.served.processors.filter((name) => railsForForm(result.form, name).length > 0);
 }
 
 /**

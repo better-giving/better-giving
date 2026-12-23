@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { programChanged } from '$lib/admin/page-edit/changed';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import type { FormInputValues } from '$lib/forms/fields';
-import type { FormReadinessLine } from '$lib/forms/readiness';
+import { type FormReadinessLine, LIVE_WITHHELD } from '$lib/forms/readiness';
 import { createAuth } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { createDb, type Db } from '$lib/server/db/client';
@@ -1248,6 +1248,16 @@ describe('/admin/forms/[id] — Active while a blocker stands', () => {
 		expect(loaded.liveOffered).toBe(false);
 	});
 
+	it('withholds Active over a second processor’s unset notices, and still says forms take gifts', async () => {
+		const loaded = await runLoad({
+			vars: { ...READY, PAYPAL_CLIENT_ID: 'client', PAYPAL_CLIENT_SECRET: 'secret' }
+		});
+		expect(readinessLine(loaded, 'processor').severity).toBe('resolved');
+		expect(readinessLine(loaded, 'notices').severity).toBe('blocker');
+		expect(loaded.liveOffered).toBe(false);
+		expect(loaded.giftsBlocked).toBe(false);
+	});
+
 	it('refuses a posted Active anyway, because a filtered option list is not a control', async () => {
 		// a stale tab, a hand-built body, or a blocker that arrived between the page being drawn and
 		// the button being pressed. the check is read in the action rather than carried from the
@@ -1258,7 +1268,7 @@ describe('/admin/forms/[id] — Active while a blocker stands', () => {
 		expect(failure?.status).toBe(400);
 		// keyed to the status box, because that is the one an operator can change — and the sentence
 		// names the block above rather than a value, which the block already accounts for.
-		expect(failure?.errors).toMatchObject({ status: [expect.any(String)] });
+		expect(failure?.errors).toMatchObject({ status: [LIVE_WITHHELD] });
 		expect((await readForm(db, FORM_ID))?.status).toBe('draft');
 	});
 
@@ -1311,7 +1321,7 @@ describe('/admin/forms/[id] — Active while a blocker stands', () => {
 		);
 		expect(redirect).toBeUndefined();
 		expect(failure?.status).toBe(400);
-		expect(failure?.errors).toMatchObject({ status: [expect.any(String)] });
+		expect(failure?.errors).toMatchObject({ status: [LIVE_WITHHELD] });
 		expect((await readForm(db, FORM_ID))?.status).toBe('draft');
 	});
 
@@ -1338,7 +1348,7 @@ describe('/admin/forms/[id] — Active while a blocker stands', () => {
 		);
 		expect(redirect).toBeUndefined();
 		expect(failure?.status).toBe(400);
-		expect(failure?.errors).toMatchObject({ status: [expect.any(String)] });
+		expect(failure?.errors).toMatchObject({ status: [LIVE_WITHHELD] });
 		expect((await readForm(db, FORM_ID))?.status).toBe('draft');
 	});
 });

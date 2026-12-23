@@ -274,7 +274,7 @@ describe('payment notices', () => {
 			'Payment notices aren’t set up'
 		);
 		expect(banner?.textContent).toContain(
-			'Donation forms stay offline until Stripe can tell this site about payments. No donor can give through Stripe yet.'
+			'Donation forms leave Stripe out until it can tell this site about payments.'
 		);
 		expect(banner?.textContent).not.toContain('Gifts are charged');
 		expect(commands(banner)).toEqual([setupWebhookCommand('stripe'), RECREATE_APP]);
@@ -353,7 +353,7 @@ describe('payment notices', () => {
 		expect(badge?.textContent).toBe('Not taking gifts');
 		expect(badge?.classList.contains('ds-badge-warning')).toBe(true);
 		expect(notices?.querySelector('.adm-banner')?.textContent).toContain(
-			'Donation forms stay offline until NOWPayments can tell this site about payments. No donor can give through NOWPayments yet.'
+			'Donation forms leave NOWPayments out until it can tell this site about payments.'
 		);
 		expect(notices?.textContent).not.toContain('none is marked paid');
 		expect(notices?.textContent).not.toContain('half an hour late');
@@ -469,7 +469,7 @@ describe('a PayPal card', () => {
 		expect(block(card(screen({ cards: [STRIPE] }).root, 'Stripe'), 'Charity rate')).toBeUndefined();
 	});
 
-	it('says it is not taking gifts, and donation forms stay offline, where notices are unset', () => {
+	it('says it is not taking gifts, and that donation forms leave it out, where notices are unset', () => {
 		const paypal = card(screen({ cards: [{ ...PAYPAL, notices: 'unset' }] }).root, 'PayPal');
 		const banner = block(paypal, 'Payment notices')?.querySelector<HTMLElement>('.adm-banner');
 		const badge = paypal.querySelector('.adm-record__head .ds-badge');
@@ -477,7 +477,7 @@ describe('a PayPal card', () => {
 		expect(badge?.textContent).toBe('Not taking gifts');
 		expect(badge?.classList.contains('ds-badge-warning')).toBe(true);
 		expect(banner?.textContent).toContain(
-			'Donation forms stay offline until PayPal can tell this site about payments. No donor can give through PayPal yet.'
+			'Donation forms leave PayPal out until it can tell this site about payments.'
 		);
 		expect(banner?.textContent).not.toContain('Gifts are charged');
 	});
@@ -492,7 +492,7 @@ describe('a Chariot card', () => {
 		wallets: null
 	};
 
-	it('says it is not taking gifts, and donation forms stay offline, where notices are unset', () => {
+	it('says it is not taking gifts, and that donation forms leave it out, where notices are unset', () => {
 		const chariot = card(screen({ cards: [{ ...CHARIOT, notices: 'unset' }] }).root, 'Chariot');
 		const banner = block(chariot, 'Payment notices')?.querySelector<HTMLElement>('.adm-banner');
 		const badge = chariot.querySelector('.adm-record__head .ds-badge');
@@ -500,7 +500,7 @@ describe('a Chariot card', () => {
 		expect(badge?.textContent).toBe('Not taking gifts');
 		expect(badge?.classList.contains('ds-badge-warning')).toBe(true);
 		expect(banner?.textContent).toContain(
-			'Donation forms stay offline until Chariot can tell this site about payments. No donor can give through Chariot yet.'
+			'Donation forms leave Chariot out until it can tell this site about payments.'
 		);
 		expect(banner?.textContent).not.toContain('Gifts are charged');
 	});

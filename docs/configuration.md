@@ -76,7 +76,7 @@ Port 465 and no other, 587 included. 587 opens in the clear and upgrades only if
 
 ## Payments
 
-Each processor is the same three moves: its keys in `.env`, its payment notices registered with one command whose printed line goes in `.env` too, then one recreate. A form stays offline while any processor whose keys are set is missing its notice value, so an unset notice does not charge a donor (`packages/app/src/lib/server/forms/readiness.ts`). A donor who was charged and whose gift never reaches the books had a notice that was set and did not arrive. Payments in `/admin` shows each processor's standing and says which of those it is.
+Each processor is the same three moves: its keys in `.env`, its payment notices registered with one command whose printed line goes in `.env` too, then one recreate. A form leaves out any processor missing its notice value, and stays offline while none is ready, so an unset notice does not charge a donor (`packages/app/src/lib/server/forms/readiness.ts`). A donor who was charged and whose gift never reaches the books had a notice that was set and did not arrive. Payments in `/admin` shows each processor's standing and says which of those it is.
 
 ```sh
 docker compose run --rm app node scripts/setup-webhook.ts stripe     # or paypal, chariot

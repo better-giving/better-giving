@@ -1,7 +1,7 @@
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import type { ReactNode } from 'react';
 import { href, Link } from 'react-router';
-import type { FormReadinessJob, FormReadinessLine } from '$lib/forms/readiness';
+import { type FormReadinessJob, type FormReadinessLine, takesNoGifts } from '$lib/forms/readiness';
 
 // what stands between this deployment and a donor giving, on the donation form's page. it holds no
 // state and reaches no server: everything it renders arrives as a prop.
@@ -18,12 +18,26 @@ import type { FormReadinessJob, FormReadinessLine } from '$lib/forms/readiness';
 // sentence names the deployment with no charge keys. those keys are set when the notices line
 // blocks, so that sentence is not drawn beside it.
 //
+// **a notices line that blocks alone gets its own band.** another processor works, so forms take
+// gifts without the one still missing its notices, and the band says that.
+//
 // a resolved line is not drawn. `$lib/server/forms/readiness.ts` keeps it in the list beside an
 // unresolved one, and answers `null` once every line is resolved, so this renders nothing when there
 // is nothing to say and a caller states no condition of its own around it.
 
 // the page that shows how a processor and its notices are set up.
 const PAYMENTS = href('/admin/payments');
+
+/** where a processor's notices are set up, or who to ask. */
+function noticesFix(deployer: boolean): ReactNode {
+	return deployer ? (
+		<>
+			<Link to={PAYMENTS}>Payments</Link> shows how.
+		</>
+	) : (
+		'Ask whoever set up this site to add them.'
+	);
+}
 
 /**
  * each job's sentence, worded for who is reading.
@@ -53,16 +67,9 @@ const SENTENCES: Record<FormReadinessJob, (deployer: boolean) => ReactNode> = {
 		) : (
 			'No payment processor is set up. Ask whoever set up this site to add one.'
 		),
-	notices: (deployer) =>
-		deployer ? (
-			<>
-				Payment notices aren’t set up, so a gift couldn’t be marked paid.{' '}
-				<Link to={PAYMENTS}>Payments</Link> shows how.
-			</>
-		) : (
-			'Payment notices aren’t set up, so a gift couldn’t be marked paid. Ask whoever set up this ' +
-			'site to add them.'
-		)
+	notices: (deployer) => (
+		<>Payment notices aren’t set up, so a gift couldn’t be marked paid. {noticesFix(deployer)}</>
+	)
 };
 
 type FormsReadinessProps = {
@@ -86,6 +93,18 @@ export function FormsReadiness({ lines, deployer }: FormsReadinessProps) {
 		: blockers;
 	if (drawn.length === 0) return null;
 
+	if (!takesNoGifts(lines)) {
+		return (
+			<Banner tone="attention" word="One payment processor isn’t ready">
+				Its payment notices aren’t set up, so forms leave it out. {noticesFix(deployer)}
+			</Banner>
+		);
+	}
+
+	// a blocker other than the processor stands here, so the notices line must not speak for the
+	// processor that works.
+	const oneWorks = !blockers.some((line) => line.job === 'processor');
+
 	return (
 		<Banner
 			tone="blocker"
@@ -93,7 +112,16 @@ export function FormsReadiness({ lines, deployer }: FormsReadinessProps) {
 			body={
 				<ul className="adm-banner__list">
 					{drawn.map((line) => (
-						<li key={line.job}>{SENTENCES[line.job](deployer)}</li>
+						<li key={line.job}>
+							{line.job === 'notices' && oneWorks ? (
+								<>
+									One payment processor’s notices aren’t set up, so forms leave it out.{' '}
+									{noticesFix(deployer)}
+								</>
+							) : (
+								SENTENCES[line.job](deployer)
+							)}
+						</li>
 					))}
 				</ul>
 			}

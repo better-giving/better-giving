@@ -128,7 +128,7 @@ docker compose up -d
 
 Upstream owns every file, so a clean fork merges fast-forward. A conflict means you edited a tracked file. **Read the diff of `packages/app/migrations/` before migrating**, the irreversible part. A release that squashed the chain shows that whole directory rewritten and applies nothing: migrations are recorded by filename, so `0000_initial_schema.sql` is skipped on a database that already ran it. Meet anything doubtful on a rehearsal first.
 
-A form stays offline while any processor whose keys are set is missing its notice value ([Payments](docs/configuration.md#payments)).
+A form leaves out any processor missing its notice value, and stays offline while none is ready ([Payments](docs/configuration.md#payments)).
 
 ## Refunds and disputes
 

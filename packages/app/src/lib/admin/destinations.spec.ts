@@ -73,10 +73,10 @@ describe('the destination a page belongs to', () => {
 	});
 
 	it('is the section a page one level down sits in', () => {
-		// a rail that goes blank at /admin/forms/frm_1 leaves the reader nothing on screen saying
+		// a rail that goes blank at /admin/donors/dnr_1 leaves the reader nothing on screen saying
 		// where they are.
-		expect(currentDestination('/admin/forms/frm_1')).toEqual({
-			label: 'Donation forms'
+		expect(currentDestination('/admin/donors/dnr_1')).toEqual({
+			label: 'Donors'
 		});
 		expect(currentDestination('/admin/integrations/api')).toEqual({
 			label: 'Integrations'
@@ -84,8 +84,8 @@ describe('the destination a page belongs to', () => {
 	});
 
 	it('is still the section several levels down, not only one', () => {
-		expect(currentDestination('/admin/forms/0195-a/embed')).toEqual({
-			label: 'Donation forms'
+		expect(currentDestination('/admin/donors/0195-a/gifts')).toEqual({
+			label: 'Donors'
 		});
 	});
 
@@ -97,8 +97,8 @@ describe('the destination a page belongs to', () => {
 		expect(currentDestination('/admin/forms')).toEqual({
 			label: 'Donation forms'
 		});
-		expect(currentDestination('/admin/forms/frm_1')).toEqual({
-			label: 'Donation forms'
+		expect(currentDestination('/admin/donors/dnr_1')).toEqual({
+			label: 'Donors'
 		});
 		expect(currentDestination('/admin/elsewhere')).toBeUndefined();
 	});

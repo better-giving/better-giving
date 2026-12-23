@@ -36,6 +36,20 @@ const STRIPE = {
 	STRIPE_WEBHOOK_SECRET: 'whsec_abc'
 };
 
+/** a deployment with every processor ready to settle a gift. */
+const EVERY_PROCESSOR = {
+	...STRIPE,
+	PAYPAL_CLIENT_ID: 'notarealclientid',
+	PAYPAL_CLIENT_SECRET: 'notarealclientsecret',
+	PAYPAL_WEBHOOK_ID: 'WH-notareallistener',
+	CHARIOT_API_KEY: 'notarealchariotkey',
+	CHARIOT_CONNECT_ID: 'notarealconnectid',
+	CHARIOT_WEBHOOK_SECRET: 'notarealchariotsecret',
+	NOWPAYMENTS_API_KEY: 'notarealnowpaymentskey',
+	NOWPAYMENTS_OUTCOME_CURRENCY: 'usdttrc20',
+	NOWPAYMENTS_IPN_SECRET: 'notarealipnsecret'
+};
+
 /**
  * how often a gift may repeat, as a deployment whose account can collect one answers.
  *
@@ -109,7 +123,14 @@ describe('readPublishedConfig', () => {
 		// processor's account. each is asserted against what this file handed in rather than against
 		// a written-out list, because no column could disagree with either: `form` carries no
 		// `payment_methods` and no `frequencies`.
-		const result = await readPublishedConfig(db, FORM_ID, STRIPE, READY, BOTH_RAILS, ONE_COIN);
+		const result = await readPublishedConfig(
+			db,
+			FORM_ID,
+			EVERY_PROCESSOR,
+			READY,
+			BOTH_RAILS,
+			ONE_COIN
+		);
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
 		expect(result.config).toMatchObject({
@@ -504,7 +525,14 @@ describe('readPublishedConfig', () => {
 		});
 
 		const served = async () => {
-			const result = await readPublishedConfig(db, FORM_ID, STRIPE, READY, BOTH_RAILS, ONE_COIN);
+			const result = await readPublishedConfig(
+				db,
+				FORM_ID,
+				EVERY_PROCESSOR,
+				READY,
+				BOTH_RAILS,
+				ONE_COIN
+			);
 			if (!result.ok) throw new Error(`refused: ${result.reason}`);
 			return result.config;
 		};

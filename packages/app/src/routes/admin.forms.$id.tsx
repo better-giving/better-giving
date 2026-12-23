@@ -69,7 +69,7 @@ import {
 	FORM_SETTINGS_INPUT
 } from '$lib/forms/input-schema';
 import { PROGRAM_MODE_LABELS } from '$lib/forms/program-modes';
-import { anyBlocker, LIVE_WITHHELD, liveOffered } from '$lib/forms/readiness';
+import { LIVE_WITHHELD, liveOffered, takesNoGifts } from '$lib/forms/readiness';
 import { formSites, OWN_SITE_LABEL } from '$lib/forms/sites';
 import {
 	EDITABLE_FORM_STATUSES,
@@ -392,7 +392,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			pinnedProgram: pinned?.name ?? null,
 			// a filtered `<option>` list is not a control, so the settings save reads this again.
 			liveOffered: !archived && liveOffered(record.status, lines),
-			giftsBlocked: anyBlocker(lines),
+			giftsBlocked: takesNoGifts(lines),
 			// only the deployer adds a site no form is on yet, and `saveOrigins` holds it.
 			deployer: context.get(staff).id === STAFF_USER_ID,
 			saved: savedSection(landed?.marker ?? null, SAVED_SECTIONS),
@@ -729,6 +729,7 @@ function FormPage({ loaderData, actionData }: Route.ComponentProps) {
 								preview={loaderData.preview}
 								disabled={status !== 'live'}
 								blocked={loaderData.giftsBlocked}
+								deployer={loaderData.deployer}
 							/>
 						)}
 					</div>
@@ -750,6 +751,46 @@ function FormPage({ loaderData, actionData }: Route.ComponentProps) {
 const SNIPPET_ID = 'form-snippet';
 const PREVIEW_ID = 'form-preview';
 
+type Refused = Extract<
+	NonNullable<Route.ComponentProps['loaderData']['preview']>,
+	{ readonly kind: 'refused' }
+>;
+
+/** why the preview has no payment method to draw, worded for who can act on it. */
+function NoMethodSays({
+	why,
+	deployer
+}: {
+	readonly why: NonNullable<Refused['noMethod']>;
+	readonly deployer: boolean;
+}) {
+	const payments = <Link to={href('/admin/payments')}>Payments</Link>;
+	if (why === 'benefit') {
+		return (
+			<>
+				No payment processor set up here can take gifts on a form with a benefit. Take the benefit
+				off, or{' '}
+				{deployer ? (
+					<>set up Stripe or PayPal in {payments}</>
+				) : (
+					'ask whoever set up this site to add Stripe or PayPal'
+				)}
+				.
+			</>
+		);
+	}
+	if (!deployer) return 'No payment method is ready for this form. Ask whoever set up this site.';
+	if (why === 'coins') {
+		return (
+			<>
+				NOWPayments has no coin ready for this form. Switch one on in its dashboard. If one is on
+				already, {payments} shows whether the account can be read.
+			</>
+		);
+	}
+	return <>No payment method is ready for this form. {payments} shows where each one stands.</>;
+}
+
 /**
  * the form as its saved settings draw it. a picture: `inert` keeps every press, key and reader out,
  * since nothing in it acts, and `DonateForm`'s preview calls the server for nothing.
@@ -757,12 +798,15 @@ const PREVIEW_ID = 'form-preview';
 function Preview({
 	preview,
 	disabled,
-	blocked
+	blocked,
+	deployer
 }: {
 	readonly preview: NonNullable<Route.ComponentProps['loaderData']['preview']>;
 	readonly disabled: boolean;
 	/** whether the band over the page already lists why there is no form to draw. */
 	readonly blocked: boolean;
+	/** only the deployer can open Payments. */
+	readonly deployer: boolean;
 }) {
 	return (
 		<section className="adm-formedit__preview" aria-labelledby={PREVIEW_ID}>
@@ -775,7 +819,11 @@ function Preview({
 					<p className="adm-hint">The preview shows once the items above are done.</p>
 				) : (
 					<Banner tone="attention">
-						<MarkedText text={preview.message} />
+						{preview.noMethod === null ? (
+							<MarkedText text={preview.message} />
+						) : (
+							<NoMethodSays why={preview.noMethod} deployer={deployer} />
+						)}
 					</Banner>
 				)
 			) : (
