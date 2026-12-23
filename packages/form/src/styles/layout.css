@@ -1123,7 +1123,7 @@ form {
 
 /*
  * a summary label is the form's own short words and its value can be a custodian the donor typed:
- * an `auto` track grows to its max-content before an `fr` track gets any space, so the label takes
+ * a content track grows to its max-content before an `fr` track gets any space, so the label takes
  * the content track and the value the `fr` one, and the value wraps rather than squeezing the label.
  * the label stops short of the full row, because a contribution's names its sponsor and at a phone's
  * width would leave a share count too little to stand on one line.
