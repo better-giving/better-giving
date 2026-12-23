@@ -3313,10 +3313,11 @@ export function createCard(
 	const heldChallenge = make(doc, 'div', { class: 'challenge' });
 
 	// the sponsor as the donee and the donor's agreement to its terms (`donorTerms` in ./terms.ts),
-	// right over the press that makes the gift on every rail. none on a form with no sponsor. the
-	// links open a tab of their own: the card holds a gift in progress, and reading the terms must
-	// not cost the donor what they have filled in.
-	const termsNote = config.sponsor === undefined ? [] : [sponsorTerms(config.sponsor)];
+	// right over the press that makes the gift: `updateOneTimeOffer` stands it over the payment box
+	// on the rails pressed there. none on a form with no sponsor. the links open a tab of their own:
+	// the card holds a gift in progress, and reading the terms must not cost the donor what they have
+	// filled in.
+	const termsNote = config.sponsor === undefined ? undefined : sponsorTerms(config.sponsor);
 	function sponsorTerms(sponsor: NonNullable<FormConfig['sponsor']>): HTMLElement {
 		const terms = donorTerms(sponsorShort, config.orgLegalName);
 		const link = (href: string, words: string) =>
@@ -3338,7 +3339,7 @@ export function createCard(
 		paymentGroup,
 		oneTimeGroup,
 		paymentMessage,
-		...termsNote,
+		...(termsNote === undefined ? [] : [termsNote]),
 		submitButton,
 		heldChallenge
 	]);
@@ -4428,7 +4429,7 @@ export function createCard(
 	 * the offer of a one-time gift, standing in place of the payment box and the Donate button while
 	 * the flow makes it (`oneTimeInstead` in ./connect.ts), and its words where it has just appeared.
 	 * the box and Donate also stand down for the rails that draw nothing in the box or press there
-	 * (`NOTHING_IN_BOX`, `PRESSED_IN_BOX`).
+	 * (`NOTHING_IN_BOX`, `PRESSED_IN_BOX`). the sponsor's terms go over whichever press is drawn.
 	 *
 	 * appearing is said on the region: it arrives whenever the processors fail, which is as likely to
 	 * be while the donor is reading the step as on the way into it, and nothing moves the caret to it.
@@ -4446,7 +4447,13 @@ export function createCard(
 				coinReviewOf(state) !== undefined ||
 				(rail !== undefined && NOTHING_IN_BOX.includes(rail))
 		);
-		setHidden(submitButton, offered || (rail !== undefined && PRESSED_IN_BOX.includes(rail)));
+		const pressedInBox = rail !== undefined && PRESSED_IN_BOX.includes(rail);
+		setHidden(submitButton, offered || pressedInBox);
+		// only the note moves: a payment frame that is moved loads again.
+		const press = pressedInBox ? paymentGroup : submitButton;
+		if (termsNote !== undefined && termsNote.nextElementSibling !== press) {
+			giveStep.insertBefore(termsNote, press);
+		}
 		const arrived = offered && !offerDrawn;
 		offerDrawn = offered;
 		return arrived ? words : '';

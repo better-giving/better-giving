@@ -1355,6 +1355,12 @@ describe('the profile head’s box and logo', () => {
 		).toBeUndefined();
 	});
 
+	it('orders both sets of questions with the letter’s story on a phone, after its goal and lede', () => {
+		const later = page.find(({ at, decls }) => decls.order === '2' && /'story'/.test(at.join(' ')));
+		expect(later?.at.join(' ')).toContain("[data-area='faq']");
+		expect(later?.at.join(' ')).toContain("[data-area='gift-faq']");
+	});
+
 	it('takes back the campaign card’s margin on the name and the box', () => {
 		expect(declared(page, '.page[data-profile] :is(.page-profile-name, .page-box)')).toEqual({
 			margin: '0'

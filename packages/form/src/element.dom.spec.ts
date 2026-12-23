@@ -11513,10 +11513,33 @@ describe('the sponsor’s donor terms', () => {
 			const notes = card.all('.ds-block-note');
 			expect(notes).toHaveLength(1);
 			expect(notes[0]?.closest('[hidden]')).toBeNull();
-			expect(notes[0]?.nextElementSibling).toBe(card.find('.step-give > [part~="submit"]'));
+			// the box holds the press where Donate is not drawn: a wallet's button, or the fund's.
+			const donate = card.find('.step-give > [part~="submit"]');
+			const box = card.find('.step-give [part~="payment"]');
+			const press = donate.hidden ? box.closest('.step-give > *') : donate;
+			expect(press?.closest('[hidden]')).toBeNull();
+			expect(notes[0]?.nextElementSibling).toBe(press);
 			expect(readTerms(notes[0] ?? null)).toEqual(termsFor(CONFIG.orgLegalName));
 		}
 	);
+
+	it('moves them back over Donate when the donor changes from a wallet to a card', async () => {
+		const card = await atReview({
+			config: SPONSORED,
+			method: 'apple_pay',
+			wallets: ['apple_pay']
+		});
+		dot(card, 1).click();
+		await settle();
+		await pickRail(card, 'card');
+		proceed(card);
+		proceed(card);
+
+		const donate = card.find('.step-give > [part~="submit"]');
+		expect(donate.closest('[hidden]')).toBeNull();
+		expect(card.all('.ds-block-note')).toHaveLength(1);
+		expect(card.find('.ds-block-note').nextElementSibling).toBe(donate);
+	});
 
 	// a form with no sponsor is the organisation's own, so no donee is named and no one's terms are
 	// linked.

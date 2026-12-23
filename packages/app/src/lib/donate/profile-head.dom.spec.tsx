@@ -584,6 +584,11 @@ describe('How your gift works under the profile head', () => {
 		expect(areas.indexOf('box')).toBeLessThan(areas.indexOf('gift-faq'));
 	});
 
+	it('stands it ahead of the feature’s closing About us', () => {
+		const areas = order(draw(FEATURE, { giftFaq: SPONSORED }));
+		expect(areas.indexOf('gift-faq')).toBe(areas.indexOf('about') - 1);
+	});
+
 	it.each(LAYOUTS)('draws none of it in the %s where the form has no sponsor', (_, profile) => {
 		const root = draw(profile, { giftFaq: null });
 		expect(part(root, 'gift-faq')).toBeNull();
