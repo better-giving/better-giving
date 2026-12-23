@@ -3338,15 +3338,6 @@
 		flex-wrap: wrap;
 	}
 
-	/* the same list stood at the foot of the card instead of beside a label: the step above it is
-	   what separates the presses from what the card says, and the wider gap is what tells one from
-	   the next now that each is a thing to press rather than a literal to read. a second class on
-	   the rule above, so neither the row nor its wrap is restated here. */
-	.adm-record__foot {
-		gap: var(--admin-space-4);
-		margin-block-start: var(--admin-space-10);
-	}
-
 	/* a donation form on its list (packages/app/src/routes/_app.admin.forms._index.tsx): the name
 	   against its status and its snippet press, then what the form has raised. the name's track is
 	   the one that shrinks, so a long name wraps beside the two and never sends them under it. */

@@ -33,25 +33,25 @@ import { Press } from '@better-giving/operator/components/data/Press';
 export default function DataPressPreview() {
 	return (
 		<div className="adm-stack">
-			<ul className="adm-record__origins adm-record__foot">
+			<ul className="adm-record__origins">
 				<Press>riverside-shelter.org</Press>
 				<Press as="a" href="#form-page" words>
 					form page
 				</Press>
 			</ul>
-			<ul className="adm-record__origins adm-record__foot">
+			<ul className="adm-record__origins">
 				<Press state="hover">riverside-shelter.org</Press>
 				<Press as="a" href="#form-page-hover" words state="hover">
 					form page
 				</Press>
 			</ul>
-			<ul className="adm-record__origins adm-record__foot">
+			<ul className="adm-record__origins">
 				<Press state="focus">riverside-shelter.org</Press>
 				<Press as="a" href="#form-page-focus" words state="focus">
 					form page
 				</Press>
 			</ul>
-			<ul className="adm-record__origins adm-record__foot">
+			<ul className="adm-record__origins">
 				<Press>donate.riverside-shelter-and-community-kitchen.example.org.uk</Press>
 			</ul>
 		</div>
