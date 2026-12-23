@@ -43,10 +43,9 @@ import type { Route } from './+types/_app.admin.donation-page';
 // Donation settings, Settings — under the presses that open and copy the live page, with a banner
 // over them while saved changes wait to be published, and Reset to default at the foot while there
 // is something to reset. the page is always at the deployment's own address (`/`) and always
-// public, so it has no
-// name, no link and no Unpublish. its Open Home page opens the live page in a new tab, the one
-// press on this surface that does: the shell carries no way to it (@better-giving/operator's
-// Shell.jsx).
+// public, so it has no name, no link and no Unpublish. its Open Home page opens the live page in a
+// new tab, the one press on this surface that does: the shell carries no way to it
+// (@better-giving/operator's Shell.jsx).
 //
 // **the loader makes the page on first need** (`ensureDonationPage` in
 // $lib/server/pages/donation-page.ts), so on a fresh deployment the Home page row opens this page

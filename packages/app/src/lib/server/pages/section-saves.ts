@@ -96,7 +96,8 @@ const PAGE_BOXES: Readonly<Record<string, string>> = {
 	bannerImageId: EDIT_BOXES.bannerImageId
 };
 
-const noStoredPhoto = (id: string) => `no stored photo has the id "${id}"`;
+/** a banner freed, or never stored, between its upload and this save. */
+const NOT_STORED = 'That banner is no longer stored. Choose it again.';
 
 const refusedUnder = (box: string, sentence: string): SectionEdit => ({
 	ok: false,
@@ -445,7 +446,7 @@ export async function saveCampaignMedia(
 			});
 			if (!checked.success) return refusedUnder(box, checked.error.issues[0]?.message ?? id);
 			if ((await firstMissingImage(db, [id])) !== null) {
-				return refusedUnder(box, noStoredPhoto(id));
+				return refusedUnder(box, NOT_STORED);
 			}
 			return { ok: true, draft: { ...draft, hero: checked.data } };
 		})
@@ -508,8 +509,7 @@ export async function saveDonationPageAbout(
 			const bannerImageId = banner || undefined;
 			if (bannerImageId !== undefined && bannerImageId !== draft.bannerImageId) {
 				const size = await readImageSize(db, bannerImageId);
-				const refused =
-					size === null ? noStoredPhoto(bannerImageId) : bannerRefusal(size.width, size.height);
+				const refused = size === null ? NOT_STORED : bannerRefusal(size.width, size.height);
 				if (refused !== null) return refusedUnder(EDIT_BOXES.bannerImageId, refused);
 			}
 			return {

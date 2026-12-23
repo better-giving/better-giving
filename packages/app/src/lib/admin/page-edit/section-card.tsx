@@ -49,6 +49,26 @@ export function formRefusal(form: { readonly id: string }, answer: AdminActionDa
 }
 
 /**
+ * the one sentence a photo's press says: a crop or an upload that failed, or the save's own refusal
+ * of `box` in `form`. each answer is heard once, so a new pick clears what the last one said and a
+ * second refusal in the same words shows again.
+ */
+export function usePhotoRefusal(
+	form: { readonly id: string },
+	box: string
+): [string | null, (refused: string | null) => void] {
+	const answer = useScreenAnswer();
+	const said = resultFor(form, answer)?.error?.[box]?.[0] ?? null;
+	const [refused, setRefused] = useState(said);
+	const [heard, setHeard] = useState(answer);
+	if (heard !== answer) {
+		setHeard(answer);
+		setRefused(said);
+	}
+	return [refused, setRefused];
+}
+
+/**
  * state seeded from `seed` and put back on it whenever the seed changes, which is what a landed
  * save's revalidation brings. a card whose seed did not move keeps what is typed in it.
  */

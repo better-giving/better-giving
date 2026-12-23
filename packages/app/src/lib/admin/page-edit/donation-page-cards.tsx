@@ -1,6 +1,5 @@
 import { CheckboxGroup } from '@better-giving/operator/components/forms/CheckboxGroup';
 import { Field } from '@better-giving/operator/components/forms/Field';
-import { FieldMessage } from '@better-giving/operator/components/forms/FieldMessage';
 import { getFormProps } from '@conform-to/react';
 import { useId, useState } from 'react';
 import { useFetcher } from 'react-router';
@@ -29,7 +28,7 @@ import { imageSrc } from '$lib/page/image-src';
 import { SWITCH_LABELS } from '$lib/page/settings-form';
 import { amountsChanged, programChanged, textsChanged, ticksChanged } from './changed';
 import { postPhoto, type UploadAnswer } from './photo-upload';
-import { SectionCard, useScreenAnswer, useSeeded } from './section-card';
+import { SectionCard, usePhotoRefusal, useScreenAnswer, useSeeded } from './section-card';
 
 // the Donation page's section cards on its edit screen (../../../routes/_app.admin.donation-page.tsx),
 // all but Videos (./videos-card.tsx): General, About us, Donation settings, Settings. each posts its
@@ -86,12 +85,14 @@ export function DonationPageGeneralCard({ seed, version }: CardProps<DonationPag
 
 /**
  * the banner as the card holds it: a cropped photo stored as it is saved from the crop, and placed
- * or taken off the page only by the card's own Save.
+ * or taken off the page only by the card's own Save. `busy` holds that Save from the crop to the end
+ * of the upload, while the photo here is still the one being replaced.
  */
 function useBanner(seeded: PlacedPhoto | null) {
 	const upload = useFetcher<UploadAnswer>();
 	const [photo, setPhoto] = useSeeded<PlacedPhoto | null>(seeded, () => seeded);
-	const [refused, setRefused] = useState<string | null>(null);
+	const [refused, setRefused] = usePhotoRefusal(ABOUT, EDIT_BOXES.bannerImageId);
+	const [cropping, setCropping] = useState(false);
 	const [landed, setLanded] = useState(upload.data);
 	if (upload.data !== landed) {
 		setLanded(upload.data);
@@ -108,8 +109,9 @@ function useBanner(seeded: PlacedPhoto | null) {
 	const uploading = upload.state !== 'idle';
 	return {
 		photo,
-		uploading,
+		busy: cropping || uploading,
 		state: uploading ? ('uploading' as const) : refused === null ? undefined : { refused },
+		onCropping: setCropping,
 		onCropped: (result: Cropped) => {
 			if (!result.ok) {
 				setRefused(result.refused);
@@ -132,7 +134,6 @@ export function DonationPageAboutCard({ seed, version }: CardProps<DonationPageA
 	const [form, fields] = useAdminForm(ABOUT, answer, { defaultValue: { ...seed.boxes } });
 	const banner = useBanner(seed.banner);
 	const bannerId = banner.photo?.imageId ?? '';
-	const bannerError = firstError(form.allErrors, fields.banner_image_id.name);
 	return (
 		<SectionCard
 			form={getFormProps(form)}
@@ -143,7 +144,7 @@ export function DonationPageAboutCard({ seed, version }: CardProps<DonationPageA
 				textsChanged(seed.boxes, form.value ?? {}, [EDIT_BOXES.mission, EDIT_BOXES.vision]) ||
 				bannerId !== seed.boxes.banner_image_id
 			}
-			held={banner.uploading}
+			held={banner.busy}
 		>
 			<Field
 				id={fields.mission.id}
@@ -176,12 +177,10 @@ export function DonationPageAboutCard({ seed, version }: CardProps<DonationPageA
 				<BannerPicker
 					src={banner.photo?.src}
 					state={banner.state}
+					onCropping={banner.onCropping}
 					onCropped={banner.onCropped}
 					onRemove={banner.onRemove}
 				/>
-				{bannerError === undefined ? null : (
-					<FieldMessage id={`${id}-banner-err`}>{bannerError}</FieldMessage>
-				)}
 			</fieldset>
 		</SectionCard>
 	);

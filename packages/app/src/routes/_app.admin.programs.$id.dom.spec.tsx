@@ -212,8 +212,8 @@ function photoBox(root: HTMLElement): string | undefined {
 	return root.querySelector<HTMLInputElement>('input[type="hidden"][name="image_id"]')?.value;
 }
 
-/** a photo picked and cropped, then posted to the images route and answered. */
-async function pick(root: HTMLElement): Promise<void> {
+/** a photo picked and its crop saved, the crop itself still being cut. */
+async function crop(root: HTMLElement): Promise<void> {
 	const input = root.querySelector<HTMLInputElement>('input[type="file"]');
 	if (input === null) throw new Error('the screen drew no photo picker');
 	Object.defineProperty(input, 'files', {
@@ -224,6 +224,11 @@ async function pick(root: HTMLElement): Promise<void> {
 		input.dispatchEvent(new Event('change', { bubbles: true }));
 	});
 	await act(async () => buttonReading(root, 'Save crop').click());
+}
+
+/** a photo picked and cropped, then posted to the images route and answered. */
+async function pick(root: HTMLElement): Promise<void> {
+	await crop(root);
 	const blob = new Blob([new Uint8Array(1_000)], { type: 'image/webp' });
 	await act(async () => crops.shift()?.({ ok: true, blob }));
 	await act(async () => {
@@ -385,6 +390,18 @@ describe('the photo', () => {
 		expect(save.getAttribute('aria-busy')).toBe('true');
 
 		// the box still holds the photo the upload is replacing.
+		await press(save);
+		expect(posted).toEqual([]);
+	});
+
+	it('holds Save changes while a photo is still being cut, before its upload starts', async () => {
+		const { root, posted } = screen({ imageId: PLACED });
+		type(root, 'name', 'Winter Shelter 2026');
+		const save = buttonReading(root, 'Save changes');
+
+		await crop(root);
+		expect(save.getAttribute('aria-disabled')).toBe('true');
+
 		await press(save);
 		expect(posted).toEqual([]);
 	});

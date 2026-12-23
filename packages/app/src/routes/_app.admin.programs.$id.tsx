@@ -498,18 +498,16 @@ function Editor({
 					<ProgramPhotoControl
 						imageId={photo.id}
 						name={fields.image_id.name}
+						onCropping={photo.cropping}
 						onCropped={photo.cropped}
 						state={photo.state}
 						onRemove={photo.remove}
 					/>
 				}
-				// held while a photo is uploading: the box still holds the photo it replaces, so a press
+				// held while a photo is cropped or uploading: the box still holds the photo it replaces, so a press
 				// would save that one.
 				footer={
-					<SaveButton
-						label="Save changes"
-						state={photo.state === 'uploading' ? 'pending' : buttonState(save)}
-					/>
+					<SaveButton label="Save changes" state={photo.busy ? 'pending' : buttonState(save)} />
 				}
 			/>
 		</Form>
@@ -527,6 +525,7 @@ function useProgramPhoto(seeded: string | null, actionData: AdminActionData, sai
 	const upload = useFetcher<UploadAnswer>();
 	const [id, setId] = useState(seeded);
 	const [refused, setRefused] = useState(said ?? null);
+	const [cropping, setCropping] = useState(false);
 
 	const [answer, setAnswer] = useState(actionData);
 	if (answer !== actionData) {
@@ -548,10 +547,12 @@ function useProgramPhoto(seeded: string | null, actionData: AdminActionData, sai
 		}
 	}
 
+	const uploading = upload.state !== 'idle';
 	return {
 		id,
-		state:
-			upload.state !== 'idle' ? ('uploading' as const) : refused === null ? undefined : { refused },
+		busy: cropping || uploading,
+		state: uploading ? ('uploading' as const) : refused === null ? undefined : { refused },
+		cropping: setCropping,
 		cropped: (result: Cropped) => {
 			if (!result.ok) {
 				setRefused(result.refused);

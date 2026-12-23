@@ -13,7 +13,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { NO_FORM } from '$lib/donate/copy';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import { NEW_FORM } from '$lib/forms/new-form';
-import { defaultCampaign } from '$lib/page/defaults';
+import { defaultCampaign, defaultDonationPage } from '$lib/page/defaults';
 import { createDb } from '$lib/server/db/client';
 import { page, program } from '$lib/server/db/schema';
 import { edgeCache } from '$lib/server/edge-cache.testing';
@@ -298,6 +298,10 @@ describe('the organisation’s mission and vision on a published campaign', () =
 			mission: 'Warm coats for every child.',
 			vision: 'A warm town.'
 		});
+		await db
+			.update(page)
+			.set({ draft: JSON.stringify({ ...defaultDonationPage(), mission: 'Not public yet.' }) })
+			.where(eq(page.type, 'donation_page'));
 
 		const answered = await visit();
 		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
@@ -308,9 +312,10 @@ describe('the organisation’s mission and vision on a published campaign', () =
 		const about = area(markup(answered.data), 'about');
 		expect(about).toContain('Warm coats for every child.');
 		expect(about).toContain('A warm town.');
+		expect(about).not.toContain('Not public yet.');
 	});
 
-	it('draw no About us where that page holds neither', async () => {
+	it('draw no About us where no Donation page has been made', async () => {
 		await campaign({ published: withAboutUs });
 
 		const answered = await visit();

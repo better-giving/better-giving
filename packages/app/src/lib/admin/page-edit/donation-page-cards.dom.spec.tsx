@@ -10,7 +10,7 @@ import type { DonationPageAboutSeed } from '$lib/page/edit-forms';
 import { DonationPageAboutCard } from './donation-page-cards';
 
 // the About us card: what its Save posts, and how a banner picked, cropped, uploaded and taken off
-// reaches that post. the crop step itself is ../settings/banner-crop-dialog.dom.spec.tsx's; the crop
+// reaches that post, and what it says of a save turned away. the crop step itself is ../settings/banner-crop-dialog.dom.spec.tsx's; the crop
 // is stood in for, since happy-dom decodes no image.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -41,10 +41,18 @@ const STORED: DonationPageAboutSeed = {
 };
 const PICKED = new File(['png'], 'harbor-banner.png', { type: 'image/png' });
 
-/** the card over `seed`, the images route answering as `upload` says. */
+const LANDED = async () => ({ id: 'img_2', width: 2400, height: 600 });
+
+/** a save turned away over one box, as the screen's action answers it. */
+const refusal = (box: string, sentence: string) => ({
+	form: { id: 'donation-page-about', result: { status: 'error', error: { [box]: [sentence] } } }
+});
+
+/** the card over `seed`, the images route answering as `upload` says and the save as `answer`. */
 function card(
 	seed: DonationPageAboutSeed,
-	upload: () => Promise<unknown> = async () => ({ id: 'img_2', width: 2400, height: 600 })
+	upload: () => Promise<unknown> = LANDED,
+	answer: () => unknown = () => null
 ) {
 	const saves: Record<string, string>[] = [];
 	const uploads: FormDataEntryValue[] = [];
@@ -54,7 +62,7 @@ function card(
 			action: async ({ request }) => {
 				const body = await request.formData();
 				saves.push(Object.fromEntries([...body].map(([name, value]) => [name, String(value)])));
-				return null;
+				return answer();
 			},
 			Component: () => createElement(DonationPageAboutCard, { seed, version: 3 })
 		},
@@ -89,6 +97,20 @@ function button(within: ParentNode, name: string): HTMLButtonElement {
 const save = (root: HTMLElement) => button(root, 'Save about us');
 const held = (root: HTMLElement) => save(root).getAttribute('aria-disabled') === 'true';
 const art = (root: HTMLElement) => root.querySelector('img.adm-placed__art--banner');
+
+const typed = { mission: 'Clean water for every town.', vision: 'No one walks for water.' };
+
+function type(root: HTMLElement, box: keyof typeof typed) {
+	const area = root.querySelector<HTMLTextAreaElement>(`textarea[name="${box}"]`);
+	if (area === null) throw new Error(`no ${box} box`);
+	act(() => {
+		Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(
+			area,
+			typed[box]
+		);
+		area.dispatchEvent(new Event('input', { bubbles: true }));
+	});
+}
 
 /** a file picked and its crop saved, the photo drawn 600 × 400 and 2400 × 1600 of its own. */
 async function pickAndCrop(root: HTMLElement) {
@@ -147,6 +169,21 @@ describe('the About us card', () => {
 		);
 	});
 
+	it.each(['mission', 'vision'] as const)(
+		'opens Save for a changed %s and posts it',
+		async (box) => {
+			const { root, saves } = card(STORED);
+			expect(held(root)).toBe(true);
+
+			type(root, box);
+
+			expect(held(root)).toBe(false);
+			await act(async () => save(root).click());
+			await vi.waitFor(() => expect(saves).toHaveLength(1));
+			expect(saves[0]).toMatchObject({ ...STORED.boxes, [box]: typed[box] });
+		}
+	);
+
 	it('takes a banner off at Save, not at Remove', async () => {
 		const { root, saves } = card(STORED);
 		expect(art(root)?.getAttribute('src')).toBe('/image/img_1');
@@ -169,6 +206,51 @@ describe('the About us card', () => {
 
 		await vi.waitFor(() => expect(uploads).toHaveLength(1));
 		expect(held(root)).toBe(true);
+	});
+
+	it('holds a changed card’s Save while a banner is being cut, before its upload starts', async () => {
+		cropBanner.mockImplementationOnce(() => new Promise(() => {}));
+		const { root, uploads } = card(STORED);
+		await act(async () => button(root, 'Remove the banner').click());
+		expect(held(root)).toBe(false);
+
+		await pickAndCrop(root);
+
+		expect(cropBanner).toHaveBeenCalledOnce();
+		expect(uploads).toEqual([]);
+		expect(held(root)).toBe(true);
+	});
+
+	it('shows a refused text’s reason on its box', async () => {
+		const sentence = 'Keep this to at most 2,000 characters.';
+		const { root } = card(SEED, LANDED, () => refusal('mission', sentence));
+		type(root, 'mission');
+
+		await act(async () => save(root).click());
+
+		const area = root.querySelector('textarea[name="mission"]');
+		await vi.waitFor(() => expect(area?.getAttribute('aria-invalid')).toBe('true'));
+		const described = area?.getAttribute('aria-describedby')?.split(' ') ?? [];
+		expect(described.map((id) => document.getElementById(id)?.textContent)).toContain(sentence);
+	});
+
+	it('shows a refused banner’s reason once, again when it is refused again, and until the next pick', async () => {
+		const sentence = 'That banner is no longer stored. Choose it again.';
+		const said = (root: HTMLElement) => root.textContent?.split(sentence).length ?? 0;
+		const { root, saves } = card(SEED, LANDED, () => refusal('banner_image_id', sentence));
+		await pickAndCrop(root);
+		await vi.waitFor(() => expect(held(root)).toBe(false));
+
+		await act(async () => save(root).click());
+		await vi.waitFor(() => expect(said(root)).toBe(2));
+
+		await pickAndCrop(root);
+		await vi.waitFor(() => expect(held(root)).toBe(false));
+		expect(said(root)).toBe(1);
+
+		await act(async () => save(root).click());
+		await vi.waitFor(() => expect(saves).toHaveLength(2));
+		await vi.waitFor(() => expect(said(root)).toBe(2));
 	});
 
 	it.each([

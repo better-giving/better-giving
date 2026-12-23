@@ -13,6 +13,8 @@ export type BannerPickerProps = {
 	 * sentence of the last refusal, under the press.
 	 */
 	readonly state?: 'uploading' | 'removing' | { readonly refused: string } | undefined;
+	/** true while a saved crop is cut and resized here, before `onCropped`: the caller holds its Save. */
+	readonly onCropping?: ((cropping: boolean) => void) | undefined;
 	/** a saved crop, cropped and resized, or refused. the route posts `blob` and moves `state`. */
 	readonly onCropped: (cropped: Cropped) => void;
 	readonly onRemove: () => void;
@@ -24,7 +26,7 @@ export type BannerPickerProps = {
  * (./logo-picker.tsx) at the banner's shape. Cancel posts nothing; Save crops the file to the band
  * and resizes it here (./banner-image.ts), and hands the result to the route.
  */
-export function BannerPicker({ src, state, onCropped, onRemove }: BannerPickerProps) {
+export function BannerPicker({ src, state, onCropping, onCropped, onRemove }: BannerPickerProps) {
 	const [chosen, setChosen] = useState<File | null>(null);
 	const [cropping, setCropping] = useState(false);
 
@@ -32,8 +34,10 @@ export function BannerPicker({ src, state, onCropped, onRemove }: BannerPickerPr
 	const save = async (file: File, band: CropRect) => {
 		setChosen(null);
 		setCropping(true);
+		onCropping?.(true);
 		const cropped = await cropBanner(file, band);
 		setCropping(false);
+		onCropping?.(false);
 		onCropped(cropped);
 	};
 

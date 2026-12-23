@@ -437,7 +437,7 @@ describe('Media', () => {
 
 		expect(refusal(answer)).toMatchObject({
 			status: 400,
-			error: { hero_image_id: [`no stored photo has the id "${missing}"`] }
+			error: { hero_image_id: ['That banner is no longer stored. Choose it again.'] }
 		});
 	});
 });
@@ -810,7 +810,7 @@ describe('the Donation page’s cards', () => {
 
 		expect(refusal(unknown)).toMatchObject({
 			status: 400,
-			error: { banner_image_id: [`no stored photo has the id "${missing}"`] }
+			error: { banner_image_id: ['That banner is no longer stored. Choose it again.'] }
 		});
 		expect(refusal(square)).toMatchObject({
 			status: 400,
