@@ -2562,19 +2562,21 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * the two marks on this screen stand on the middle of the capitals they follow, not the middle of
  * the line: the room a face keeps over its capitals and under them differs from font to font, so a
  * mark centred on the line hangs below the word in some. each stands on the words' baseline, let
- * down by half of what it is taller than a capital. the margin gives the same half back over it, so
- * the row keeps the height its text gives it.
+ * down by half of what it is taller than a capital. the margin takes the mark's whole height back,
+ * so the row keeps the height its text gives it.
  *
  * an engine without `cap` keeps the line's middle, which the two rules above set.
  */
+/* raw-length-ok: a question about the unit rather than a length. */
 @supports (block-size: 1cap) {
 	.deposit .caution,
 	.deposit .run .mark {
+		/* raw-length-ok: a capital of the words it follows, as argued above. */
 		--_drop: calc((var(--_glyph-beside) - 1cap) / 2);
 		position: relative;
 		align-self: baseline;
 		inset-block-start: var(--_drop);
-		margin-block-start: calc(var(--_drop) * -1);
+		margin-block-start: calc(var(--_glyph-beside) * -1);
 	}
 }
 

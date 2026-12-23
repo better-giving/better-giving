@@ -2712,7 +2712,7 @@ describe('the address screen', () => {
 			const row = root.querySelector('.entry.network') as HTMLElement;
 			const name = row.querySelector('.value.name > span') as HTMLElement;
 			const caution = row.querySelector('.caution-glyph') as Element;
-			expect(Math.abs(middle(caution) - capitals(name))).toBeLessThan(0.45);
+			expect(Math.abs(middle(caution) - capitals(name))).toBeLessThan(0.25);
 			// and the mark is let down without propping its row open.
 			expect(row.getBoundingClientRect().height).toBeCloseTo(
 				Number.parseFloat(getComputedStyle(name).lineHeight),
@@ -2722,7 +2722,7 @@ describe('the address screen', () => {
 			const { address } = runs(root);
 			const value = address.querySelector('.line > *') as HTMLElement;
 			const copy = address.querySelector('.mark') as Element;
-			expect(Math.abs(middle(copy) - capitals(value))).toBeLessThan(0.45);
+			expect(Math.abs(middle(copy) - capitals(value))).toBeLessThan(0.25);
 		});
 	}
 
