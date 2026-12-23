@@ -1,5 +1,6 @@
 /**
- * one scroller around a trigger: how far it is scrolled, and the furthest it can be.
+ * one scroller around a trigger: how far it is scrolled, never past its end, and the furthest it
+ * can be.
  *
  * @typedef {object} Scroller
  * @property {number} left
@@ -89,11 +90,14 @@ function follow({ owed, latest }, moved, scrolls) {
 	const shift = moved + scrolled;
 	const last = Math.abs(shift) < 1 ? latest : shift;
 	const rest = scrolled - pulled;
-	const kept = rest !== 0 && Math.abs(rest - last) < 1;
+	const kept = last !== 0 && Math.abs(rest - last) < 1;
 	return { owed: owed + moved + (kept ? 0 : rest), latest: rest === 0 ? last : 0 };
 }
 
 /**
+ * safari scrolls past a page's end and springs back. that stretch is no scroll to follow, so each
+ * scroller is read as no further than its end.
+ *
  * @param {Element} trigger
  * @returns {AnchorReading}
  */
@@ -102,12 +106,26 @@ export function readAnchor(trigger) {
 	/** @type {Scroller[]} */
 	const scrollers = [];
 	for (let around = trigger.parentElement; around !== null; around = around.parentElement) {
+		const mostLeft = around.scrollWidth - around.clientWidth;
+		const mostTop = Math.max(0, around.scrollHeight - shownHeight(around));
 		scrollers.push({
-			left: around.scrollLeft,
-			top: around.scrollTop,
-			mostLeft: around.scrollWidth - around.clientWidth,
-			mostTop: around.scrollHeight - around.clientHeight
+			left: Math.min(around.scrollLeft, mostLeft),
+			top: Math.min(around.scrollTop, mostTop),
+			mostLeft,
+			mostTop
 		});
 	}
 	return { x, y, width, height, scrollers, across: window.innerWidth, down: window.innerHeight };
+}
+
+/**
+ * how much of a scroller shows at once. the page's own `clientHeight` stays as it is when android
+ * chrome hides its address bar and shows more of the page.
+ *
+ * @param {Element} scroller
+ * @returns {number}
+ */
+function shownHeight(scroller) {
+	if (scroller !== document.scrollingElement) return scroller.clientHeight;
+	return Math.max(scroller.clientHeight, window.visualViewport?.height ?? 0);
 }
