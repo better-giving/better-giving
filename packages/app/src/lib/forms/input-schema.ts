@@ -389,7 +389,7 @@ type ProgramBoxes = {
  * control nobody can see is a refusal with no way out of it.
  *
  * `continue: true` because an issue pushed from a `.check()` stops every check chained after it,
- * and the giving group's two rules still have to run: an operator who left the program box blank
+ * and the giving group's rules still have to run: an operator who left the program box blank
  * would otherwise be told about their amounts one round trip later.
  */
 export function pinnedProgramRule(ctx: z.core.ParsePayload<ProgramBoxes>): void {
@@ -507,27 +507,27 @@ export function newSiteRule(ctx: z.core.ParsePayload<OriginBoxes>): void {
 }
 
 /**
- * the four blocks a donation form's boxes are grouped into, each one exactly the fields its own
- * heading covers.
+ * the blocks a donation form's boxes are grouped into, each one exactly the fields its own heading
+ * covers.
  *
  * they are the shared half of two arrangements rather than a third list. the screen that makes a
- * form draws all three inside one `<form>` and posts them together; the screen that edits one
- * draws each inside a `<form>` of its own and posts one at a time. so the whole-form schema and
- * the three group schemas below are both assembled from these, and a rule is stated once in
- * `FORM_FIELD_RULES` above and grouped once here.
+ * form draws them all inside one `<form>` and posts them together; the screen that edits one posts
+ * a group at a time, each from a `<form>` of its own, with the giving and benefit blocks in one
+ * group. so the whole-form schema and the group schemas below are both assembled from these, and a
+ * rule is stated once in `FORM_FIELD_RULES` above and grouped once here.
  *
  * how often a gift may repeat is in none of them and is not an input at all: what a donor may pick
  * is decided by whether this deployment's own processor account can collect a repeating gift
  * (`offeredCadences` in `$lib/server/forms/offered-cadences.ts`), so no box on either screen posts
  * it. the same move the rails made — see `$lib/forms/offered-rails.ts`.
  *
- * the defaults are the reason each block is a plain object rather than three `z.object` calls
+ * the defaults are the reason each block is a plain object rather than several `z.object` calls
  * merged: `.prefault()` and `.default()` belong to the field and travel with it into whichever
  * schema takes it, so an empty row editor answers for itself the same way on both screens.
  *
  * a required single-value text box takes `.prefault('')`, and what that buys is which rule refuses
  * an absent key. conform strips an empty box to `undefined`, and a `z.string()` meeting that aborts
- * the field — after which zod runs no object-level check at all, so the giving group's two
+ * the field — after which zod runs no object-level check at all, so the giving group's
  * cross-field rules would go silent on any submission that was also missing a name. `''` is what an
  * untouched box submits, so the prefaulted value meets the same `.min(1)` a cleared box does and an
  * empty POST is still a refusal, in the same words. `status` takes none: an enum has no blank to
@@ -642,9 +642,9 @@ export const FORM_INPUT_FORM_MEMBER = z
 /**
  * the four groups the screen that edits a form saves one at a time, as four schemas.
  *
- * assembled from the same `FORM_FIELD_RULES` and the same three field blocks the whole-form
- * schema above is, which is the rule they exist under: a rule must not be spelled twice. the
- * editor posts one group at a time — three `<form>` elements, three actions, three writes that can
+ * assembled from the same `FORM_FIELD_RULES` and the same field blocks the whole-form schema
+ * above is, which is the rule they exist under: a rule must not be spelled twice. the editor posts
+ * one group at a time — a `<form>` element, a branch of the action and a write for each, which can
  * each fail on their own — so each action needs a schema covering its own fields and nothing
  * else. a group validated against the whole form would refuse a save because a box in a
  * different group, that this submission never carried, is blank.
@@ -652,8 +652,7 @@ export const FORM_INPUT_FORM_MEMBER = z
  * the ids these are validated under are stated as literals at each action, never derived
  * (`$lib/server/conform.ts`). an id derived from the schema's shape makes two structurally
  * identical groups one form, after which each action's response would update both forms on the
- * screen. see the three `FORM_*_ID` constants in
- * `src/routes/_app.admin.forms.$id.tsx`.
+ * screen. see the `*_FORM_ID` constants in `src/routes/_app.admin.forms.$id.tsx`.
  *
  * the create screen keeps one form and one schema: a form that does not exist yet cannot have a
  * group saved against it, so `FORM_INPUT_FORM` above is what `../new/` validates.

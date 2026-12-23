@@ -44,7 +44,7 @@ import type { Route } from './+types/_app.admin.forms.new';
 //
 // the schema and the parser run one after the other rather than one instead of the other, and the
 // order is not interchangeable. the schema states every rule about a box that can be keyed to a box
-// — every field rule, plus the two cross-field rules checked at the object level because each reads
+// — every field rule, plus the cross-field rules checked at the object level because each reads
 // more than one box: the giving group's three, and the program group's pair;
 // `parseFormInput` is the authority on what may be written and
 // owns the rules that are left, which are the floor under the smallest gift and the two bounds being

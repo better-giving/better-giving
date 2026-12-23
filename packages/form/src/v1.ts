@@ -448,8 +448,7 @@ export type FormConfig = {
 	 * and never on a form that gives the donor something back. `stock` also needs a ticker list held
 	 * (`offersStock` in the app's `src/lib/server/forms/published-config.ts`). each is priced by a
 	 * zero rule in `feeRules`, and neither takes a gift that repeats. `ira_qcd` is a row in the review
-	 * step's payment box. `stock` is not: the payment box draws no row for it, and no screen in this
-	 * package sends a stock pledge (`steer` in ./element.ts).
+	 * step's payment box. `stock` is not: the payment box draws no row for it.
 	 */
 	readonly paymentMethods: readonly PaymentMethod[];
 	readonly feeCoverage: FeeCoverage;
