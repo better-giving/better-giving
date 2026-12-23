@@ -8,8 +8,11 @@ import {
 	oneTimeIsOfferedInstead,
 	openFund,
 	pledgeIsOffered,
+	contributionIsAsked,
 	contributionMinor,
 	contributionRates,
+	contributionShareRates,
+	contributionShares,
 	pickedCurrency,
 	pickedMethod,
 	shownTotalMinor,
@@ -1806,6 +1809,7 @@ const EVERY_EVENT: readonly CheckoutEvent[] = Object.values({
 	PICK_CONTRIBUTION: { type: 'PICK_CONTRIBUTION', option: 'custom' },
 	CLEAR_CONTRIBUTION: { type: 'CLEAR_CONTRIBUTION' },
 	SET_CONTRIBUTION: { type: 'SET_CONTRIBUTION', amountMinor: 1000 },
+	SET_CONTRIBUTION_SHARES: { type: 'SET_CONTRIBUTION_SHARES', shares: '5' },
 	COMMIT_CONTRIBUTION: { type: 'COMMIT_CONTRIBUTION' },
 	SET_CONSENT: { type: 'SET_CONSENT', consented: true },
 	SET_TURNSTILE_TOKEN: { type: 'SET_TURNSTILE_TOKEN', token: 'tk_x' },
@@ -5031,8 +5035,8 @@ describe('the contribution row', () => {
 		expect(calls.quote[0]).not.toHaveProperty('contributionMinor');
 	});
 
-	// a coin gift's review step is the other rail without one, held by `coinReview`; a stock gift has
-	// no review step.
+	// a coin gift's review step is the other rail without one, held by `coinReview`; a stock gift's
+	// contribution is shares, held below.
 	it.each(['daf', 'ira_qcd'] as const)(
 		'neither counts nor takes a contribution on %s',
 		(method) => {
@@ -5157,6 +5161,250 @@ describe('the contribution row', () => {
 		expect(review.actor.getSnapshot().context.contribution).toMatchObject({ typedMinor: 1000 });
 		review.actor.send({ type: 'CLEAR_CONTRIBUTION' });
 		expect(review.actor.getSnapshot().context.contribution).toMatchObject({ pick: null });
+	});
+
+	describe('beside a stock gift', () => {
+		const STOCK: FormConfig = { ...SPONSORED, paymentMethods: ['card', 'stock'] };
+		type Actor = ReturnType<typeof harness>['actor'];
+
+		/** the pledge a server taking contributions answers, `shares` stating both together. */
+		const saved = (
+			request: QuoteRequest | StockPledgeRequest,
+			stated: { readonly shares: string; readonly contributionShares?: string }
+		): Quote => ({
+			paymentToken: request.pledgeId ?? '',
+			feeMinor: 0,
+			totalMinor: 0,
+			pledge: {
+				id: request.pledgeId ?? '',
+				method: 'stock',
+				reference: 'ACME-AAPL-7Q2D',
+				receiptTo: 'a@example.org',
+				ticker: 'AAPL',
+				deliverTo: 'Harbor Street Securities',
+				dtcNumber: '0164',
+				accountNumber: 'Z12-345678',
+				accountName: 'Acme Relief Fund',
+				...stated
+			}
+		});
+
+		function gives(actor: Actor, shares: string, ticker = 'AAPL'): void {
+			actor.send({ type: 'SET_UNIT', unit: { kind: 'stock', ticker } });
+			actor.send({ type: 'SET_QUANTITY', quantity: shares });
+		}
+
+		/** the donor at the review step of a gift of `shares` of AAPL, its challenge answered. */
+		function stockReview(shares: string, config = STOCK, options: HarnessOptions = {}) {
+			const run = harness({ ...options, config });
+			run.actor.send({ type: 'PICK_METHOD', method: 'stock' });
+			gives(run.actor, shares);
+			run.actor.send({ type: 'CONTINUE' });
+			run.actor.send({
+				type: 'SET_CONTACT',
+				email: 'a@example.org',
+				firstName: 'A',
+				lastName: 'B'
+			});
+			run.actor.send({ type: 'CONTINUE' });
+			expect(run.actor.getSnapshot().value).toBe('give');
+			run.actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk' });
+			return run;
+		}
+
+		/** back to the first step, the gift changed to `shares` of `ticker`, and on to the review again. */
+		function regives(actor: Actor, shares: string, ticker?: string): void {
+			actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+			gives(actor, shares, ticker);
+			actor.send({ type: 'CONTINUE' });
+			actor.send({ type: 'CONTINUE' });
+			expect(actor.getSnapshot().value).toBe('give');
+		}
+
+		const draft = (actor: Actor) => actor.getSnapshot().context.contribution;
+		const counted = (actor: Actor) => contributionShares(actor.getSnapshot().context);
+
+		it('offers each rate’s whole shares, less one of none, one repeated and one past the cap', () => {
+			const rates = (shares: string, options: number[]) =>
+				contributionShareRates({ ...STOCK, contribution: { options, startsAt: 0.1 } }, shares);
+
+			// 10% of 25 is 2.5 and 1% of it a quarter of a share; 12% and 13% both come to 3.
+			expect(rates('25', [0.01, 0.1, 0.12, 0.13, 0.2])).toEqual([
+				{ rate: 0.1, shares: '3' },
+				{ rate: 0.2, shares: '5' }
+			]);
+			expect(rates('2', [0.1, 0.2])).toEqual([]);
+			expect(rates('9000000', [0.1, 0.2])).toEqual([{ rate: 0.1, shares: '900000' }]);
+			expect(contributionShareRates(CONFIG, '50')).toEqual([]);
+		});
+
+		it('opens with nothing picked, and sends the shares of the gift alone', async () => {
+			const { actor, calls } = stockReview('50');
+			expect(draft(actor)).toMatchObject({ pick: null });
+			expect(counted(actor)).toBeNull();
+
+			actor.send({ type: 'SUBMIT' });
+			await settle();
+			expect(calls.pledge).toMatchObject([{ shares: '50' }]);
+			expect(calls.pledge[0]).not.toHaveProperty('contributionShares');
+		});
+
+		it('sends a picked rate’s shares beside the gift’s own, and no money', async () => {
+			const { actor, calls } = stockReview('50');
+			actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
+			expect(counted(actor)).toBe('5');
+			expect(contributionMinor(actor.getSnapshot().context)).toBe(0);
+
+			actor.send({ type: 'SUBMIT' });
+			await settle();
+			expect(calls.pledge).toMatchObject([
+				{ method: 'stock', ticker: 'AAPL', shares: '50', contributionShares: '5' }
+			]);
+			expect(calls.pledge[0]).not.toHaveProperty('contributionMinor');
+		});
+
+		it('takes no press on a rate the row does not offer', () => {
+			const { actor } = stockReview('4');
+			actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
+			expect(draft(actor)).toMatchObject({ pick: null });
+		});
+
+		it('takes a custom share count under the gift box’s rules, and sends it as canonical text', async () => {
+			const { actor, calls } = stockReview('50');
+			actor.send({ type: 'SET_CONTRIBUTION_SHARES', shares: '3' });
+			expect(draft(actor)).toMatchObject({ pick: null });
+
+			actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
+			actor.send({ type: 'SET_CONTRIBUTION_SHARES', shares: ' 2,50 ' });
+			expect(counted(actor)).toBe('2.5');
+			actor.send({ type: 'SUBMIT' });
+			await settle();
+			expect(calls.pledge).toMatchObject([{ shares: '50', contributionShares: '2.5' }]);
+		});
+
+		it.each([
+			['missing', ''],
+			['missing', '0'],
+			['missing', 'five'],
+			['missing', '1.0000001'],
+			['too_large', '9999950.000001'],
+			['too_large', '10000001']
+		] as const)(
+			'refuses a share count %s, as %j is, on leaving the box and on the press',
+			async (refusal, shares) => {
+				const { actor, calls } = stockReview('50');
+				actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
+				actor.send({ type: 'SET_CONTRIBUTION_SHARES', shares });
+				expect(draft(actor)).toMatchObject({ refusal: null });
+				expect(counted(actor)).toBeNull();
+
+				actor.send({ type: 'COMMIT_CONTRIBUTION' });
+				expect(draft(actor)).toMatchObject({ pick: 'custom', refusal });
+
+				actor.send({ type: 'SUBMIT' });
+				await settle();
+				expect(actor.getSnapshot().value).toBe('give');
+				expect(calls.pledge).toEqual([]);
+			}
+		);
+
+		it('takes a share count that brings the gift to the most shares exactly', () => {
+			const { actor } = stockReview('50');
+			actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
+			actor.send({ type: 'SET_CONTRIBUTION_SHARES', shares: '9999950' });
+			actor.send({ type: 'COMMIT_CONTRIBUTION' });
+			expect(draft(actor)).toMatchObject({ refusal: null });
+			expect(counted(actor)).toBe('9999950');
+		});
+
+		it('works a rate out again on a changed gift, and undoes one it no longer offers', () => {
+			const { actor } = stockReview('50');
+			actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
+			regives(actor, '80');
+			expect(counted(actor)).toBe('8');
+
+			regives(actor, '4');
+			expect(draft(actor)).toMatchObject({ pick: null });
+		});
+
+		it('keeps a custom count on the same ticker, and undoes it on another', () => {
+			const { actor } = stockReview('50');
+			actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
+			actor.send({ type: 'SET_CONTRIBUTION_SHARES', shares: '3' });
+			regives(actor, '80');
+			expect(counted(actor)).toBe('3');
+
+			regives(actor, '80', 'MSFT');
+			expect(draft(actor)).toMatchObject({ pick: null });
+			expect(counted(actor)).toBeNull();
+		});
+
+		it('undoes a custom amount of money on a stock gift, and of shares on a gift of money', () => {
+			const { actor } = stockReview('50');
+			actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
+			actor.send({ type: 'SET_CONTRIBUTION_SHARES', shares: '3' });
+
+			actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+			actor.send({ type: 'PICK_METHOD', method: 'card' });
+			actor.send({ type: 'SET_AMOUNT', amountMinor: 2500 });
+			actor.send({ type: 'CONTINUE' });
+			actor.send({ type: 'CONTINUE' });
+			expect(actor.getSnapshot().value).toBe('give');
+			expect(draft(actor)).toMatchObject({ pick: null });
+
+			actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
+			actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 1000 });
+			actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+			actor.send({ type: 'PICK_METHOD', method: 'stock' });
+			gives(actor, '50');
+			actor.send({ type: 'CONTINUE' });
+			actor.send({ type: 'CONTINUE' });
+			expect(actor.getSnapshot().value).toBe('give');
+			expect(draft(actor)).toMatchObject({ pick: null, typedMinor: null });
+		});
+
+		it.each([
+			['keeps the contribution where the answer names it', '55', { contributionShares: '5' }],
+			['drops the contribution where the answer leaves out the one it was sent', '50', {}]
+		])('%s, on the pledge and on one lost and saved again', async (_, shares, named) => {
+			const { actor, calls } = stockReview('50', STOCK, {
+				pledge: async (request) => saved(request, { shares, ...named }),
+				told: () =>
+					Promise.reject(Object.assign(new Error('not saved'), { code: 'pledge_not_found' }))
+			});
+			actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
+			actor.send({ type: 'SUBMIT' });
+			await settle();
+			expect(actor.getSnapshot().matches('pledged')).toBe(true);
+			expect(actor.getSnapshot().context.quote?.pledge).toMatchObject({ shares });
+			expect(draft(actor)?.pick).toBe(shares === '55' ? 0.1 : undefined);
+
+			actor.send({ type: 'TELL_ORGANIZATION' });
+			await settle();
+			actor.send({ type: 'TELL_ORGANIZATION' });
+			actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_again' });
+			await settle();
+			expect(calls.pledge).toHaveLength(2);
+			const { contributionShares: _sent, ...gift } = calls.pledge[0] as StockPledgeRequest;
+			expect(calls.pledge[1]).toEqual({
+				...gift,
+				...named,
+				pledgeId: 'pledge-2',
+				turnstileToken: 'tk_again'
+			});
+		});
+
+		it('asks none on a form with no contribution to offer, or no step to ask it on', () => {
+			expect(
+				contributionIsAsked(
+					stockReview('50', { ...CONFIG, paymentMethods: ['card', 'stock'] }).actor.getSnapshot()
+						.context
+				)
+			).toBe(false);
+			expect(contributionIsAsked(stockReview('50').actor.getSnapshot().context)).toBe(true);
+			const { context } = stockReview('50').actor.getSnapshot();
+			expect(contributionIsAsked({ ...context, railFromPick: false })).toBe(false);
+		});
 	});
 });
 

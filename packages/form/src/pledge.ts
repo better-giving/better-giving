@@ -22,7 +22,10 @@ export type PledgeRow = {
 	readonly mono?: true;
 };
 
-/** what was pledged: the shares of a ticker, or the amount and the custodian sending it. */
+/**
+ * what was pledged: the shares of a ticker, or the amount and the custodian sending it. the shares
+ * are all of those to transfer, any contribution's included (`Pledge` in ./v1.ts).
+ */
 export function pledgeSummary(pledge: Pledge, money: (minor: number) => string): PledgeRow[] {
 	return pledge.method === 'stock'
 		? [
@@ -116,6 +119,7 @@ function filled(value: unknown): value is string {
  * a pledge answered for another id or rail is not the one this donor pledged. `receiptTo` alone may
  * be blank: the endpoint answers `''` for a pledge with no address on file, and it is no row a donor
  * copies — the thank-you leaves the receipt out instead (`pledgedScreen` in ./views.ts).
+ * `contributionShares` may be absent, which says the pledge carries no contribution.
  */
 export function pledgeIsUsable(value: unknown, method: PledgeRail, id: string): value is Pledge {
 	if (typeof value !== 'object' || value === null) return false;
@@ -123,6 +127,7 @@ export function pledgeIsUsable(value: unknown, method: PledgeRail, id: string): 
 	if (pledge.id !== id || pledge.method !== method) return false;
 	if (!filled(pledge.reference) || typeof pledge.receiptTo !== 'string') return false;
 	if (method === 'stock') {
+		if (pledge.contributionShares !== undefined && !filled(pledge.contributionShares)) return false;
 		return [
 			pledge.ticker,
 			pledge.shares,

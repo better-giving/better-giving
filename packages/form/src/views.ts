@@ -48,6 +48,7 @@ import {
 	CONTINUE,
 	COVER_THE_FEE,
 	coinRefusalSentence,
+	donationFor,
 	REVIEW,
 	TOTAL,
 	type CoinReview,
@@ -56,7 +57,7 @@ import {
 } from './unit';
 import { createMethodDrawer } from './method-drawer';
 import { createUnitPanel, type UnitChoice, type UnitPanelHandlers } from './unit-panel';
-import { isWalletMethod, type AmountDecision, type PayerField } from './value';
+import { isWalletMethod, MAX_SHARES, type AmountDecision, type PayerField } from './value';
 import { RECONCILIATION_LABELS } from './fee';
 import { currencySymbol, formatFigure, formatMinor, formatOffer, parseMinor } from './money';
 import { CARD_THEME, part, partWhen, REGISTRY_CLASS } from './parts';
@@ -1352,6 +1353,13 @@ function contributionRefusalWords(refusal: ContributionRefusal, money: (minor: n
 	return refusal === 'missing'
 		? `Enter at least ${money(1)}.`
 		: `Contributions can be up to ${money(MAX_CONTRIBUTION_MINOR)}.`;
+}
+
+/** the same on a stock gift, whose box holds shares and whose cap is on the gift and it together. */
+function shareRefusalWords(refusal: ContributionRefusal) {
+	return refusal === 'missing'
+		? 'Enter a number of shares, like 5 or 2.5.'
+		: `A gift and its contribution can be up to ${MAX_SHARES.toLocaleString('en-US')} shares together.`;
 }
 
 /** the whole card, and everything that patches it. */
@@ -2741,16 +2749,34 @@ export function createCard(
 		type: 'text',
 		inputmode: 'decimal',
 		autocomplete: 'off',
-		placeholder: 'Enter contribution amount',
 		'aria-describedby': 'contribution-note'
 	});
 	const contributionBox = make(doc, 'div', { part: part('amount-input') });
+	const contributionBoxName = make(doc, 'label', {
+		part: part('label'),
+		class: 'vh',
+		for: 'contribution-entry'
+	});
+	/** whether the box holds shares, which is a stock gift's contribution (`ContributionView.shares`). */
+	let contributionInShares = false;
+	const refusalWords = (refusal: ContributionRefusal) =>
+		contributionInShares ? shareRefusalWords(refusal) : contributionRefusalWords(refusal, money);
 	/**
 	 * the free entry's marks (`entryTile` above) for the currency the card is drawn in, which a pick on
 	 * the pill moves: the symbol in front where the locale writes one, and the code behind where it
-	 * writes none, so the currency is stated once either way.
+	 * writes none, so the currency is stated once either way. a box holding shares carries none.
 	 */
 	function markContribution(): void {
+		contributionInput.placeholder = contributionInShares
+			? 'Enter number of shares'
+			: 'Enter contribution amount';
+		contributionBoxName.textContent = contributionInShares
+			? 'Contribution in shares'
+			: 'Contribution amount';
+		if (contributionInShares) {
+			contributionBox.replaceChildren(contributionInput);
+			return;
+		}
 		const symbol = currencySymbol(locale, currency);
 		const code = currency.toUpperCase();
 		contributionBox.replaceChildren(
@@ -2770,9 +2796,7 @@ export function createCard(
 	// alone (./styles/parts.css), under the line at the group's full width.
 	const contributionEntry = make(doc, 'div', { class: 'bare contribution-entry', hidden: true }, [
 		contributionBox,
-		make(doc, 'label', { part: part('label'), class: 'vh', for: 'contribution-entry' }, [
-			'Contribution amount'
-		])
+		contributionBoxName
 	]);
 	const contributionMessage = make(doc, 'p', {
 		class: 'message',
@@ -2790,7 +2814,7 @@ export function createCard(
 	// what the contribution comes to, under the gift and named like it, while one counts.
 	const sponsorFigure = make(doc, 'span', { class: 'figure' });
 	const sponsorRow = make(doc, 'div', { class: 'row sponsor', hidden: true }, [
-		make(doc, 'span', { class: 'row-label' }, [`Donation for ${sponsorShort}`]),
+		make(doc, 'span', { class: 'row-label' }, [donationFor(sponsorShort)]),
 		sponsorFigure
 	]);
 
@@ -2856,9 +2880,13 @@ export function createCard(
 				now().contributionGroup.options[index]?.onChange();
 				if (!contributionPressTaken(pressedOn)) return;
 				const after = now().contribution;
-				if (!custom && after !== null && after.minor > 0) {
-					contributionSays = `Contribution of ${money(after.minor)} added. `;
-				}
+				const added =
+					after?.shares === undefined
+						? after !== null && after.minor > 0
+							? money(after.minor)
+							: null
+						: after.shares.added;
+				if (!custom && added !== null) contributionSays = `Contribution of ${added} added. `;
 				update(now());
 				if (custom && customPressed) contributionInput.focus();
 				customPressed = false;
@@ -2926,7 +2954,7 @@ export function createCard(
 		// a refusal is said where it is new or the donor typed since it was last said; an amount
 		// taken is said as the total it comes to, and only where something was typed.
 		if (after.refusal !== null && (typed || refusedBefore === null)) {
-			contributionSays = `${contributionRefusalWords(after.refusal, money)} `;
+			contributionSays = `${refusalWords(after.refusal)} `;
 		} else contributionSays = typed && after.refusal === null ? '' : null;
 		update(now());
 	});
@@ -2974,8 +3002,9 @@ export function createCard(
 	]);
 
 	const totalRow = make(doc, 'div', { class: 'row total' }, [totalLabel, totalFigure]);
+	const giftRow = make(doc, 'div', { class: 'row' }, [giftLabel, giftFigure]);
 	const summary = make(doc, 'div', { part: part('summary') }, [
-		make(doc, 'div', { class: 'row' }, [giftLabel, giftFigure]),
+		giftRow,
 		// on the card only where the config asks a contribution, which is beside a sponsor alone.
 		...(config.sponsor === undefined || config.contribution === undefined ? [] : [sponsorRow]),
 		...(config.program === undefined ? [] : [programLine]),
@@ -3294,7 +3323,7 @@ export function createCard(
 		// without it.
 		const refusal = now().contribution?.refusal ?? null;
 		if (refusal !== null) {
-			contributionSays = `${contributionRefusalWords(refusal, money)} `;
+			contributionSays = `${refusalWords(refusal)} `;
 			// said here, so leaving the box with nothing typed since is no news (the box's `blur`).
 			contributionTyped = false;
 			repeated = true;
@@ -4093,7 +4122,7 @@ export function createCard(
 		const missingFields = updateDetails(api);
 		updatePayment(api);
 		const offerArrived = updateOneTimeOffer(api);
-		updateStockSummary(api.state);
+		updateStockSummary(api);
 		placePayment(api.state);
 		// what a numbered step was refused for, said out loud, and one sentence however many steps
 		// there are: the three are mutually exclusive, because a press is refused on the step it was
@@ -4387,11 +4416,16 @@ export function createCard(
 		return (pressed && state.custodianMissing) || state.custodianRefused ? CUSTODIAN_PROBLEM : '';
 	}
 
-	/** a stock gift's list on the review step, standing in the receipt's place there and nowhere else. */
-	function updateStockSummary(state: State): void {
+	/**
+	 * a stock gift's list on the review step, standing in the receipt's place there and nowhere else.
+	 * the receipt states money, so what is left of it under the list is the contribution row alone.
+	 */
+	function updateStockSummary({ state, contribution }: DomApi): void {
 		const rows = state.step === 'give' || state.step === 'working' ? state.stockSummary : undefined;
 		stockSummary.set(rows ?? null);
-		setHidden(summary, rows !== undefined);
+		setHidden(summary, rows !== undefined && contribution === null);
+		setHidden(giftRow, rows !== undefined);
+		setHidden(programLine, rows !== undefined);
 	}
 
 	/**
@@ -4599,6 +4633,12 @@ export function createCard(
 		setHidden(contributionRow, view === null || !deciding);
 		setHidden(sponsorRow, view === null || view.minor === 0);
 		if (view === null) return 0;
+		const inShares = view.shares !== undefined;
+		if (inShares !== contributionInShares) {
+			contributionInShares = inShares;
+			markContribution();
+			contributionInput.value = '';
+		}
 		setText(sponsorFigure, money(view.minor));
 		const pressHeld = api.state.step === 'give' && api.state.held;
 		toggleAttribute(contributionRow, 'inert', pressHeld ? '' : null);
@@ -4619,7 +4659,7 @@ export function createCard(
 		}
 		const refusal = open ? view.refusal : null;
 		setHidden(contributionEntry, !open);
-		setText(contributionMessage, refusal === null ? '' : contributionRefusalWords(refusal, money));
+		setText(contributionMessage, refusal === null ? '' : refusalWords(refusal));
 		setHidden(contributionMessage, refusal === null);
 		toggleAttribute(contributionInput, 'aria-invalid', refusal === null ? null : 'true');
 		toggleAttribute(
@@ -4634,7 +4674,10 @@ export function createCard(
 		);
 		const held = api.contributionField.value;
 		if (
-			parseMinor(contributionInput.value, locale, currency) !== parseMinor(held, locale, currency)
+			inShares
+				? contributionInput.value !== held
+				: parseMinor(contributionInput.value, locale, currency) !==
+					parseMinor(held, locale, currency)
 		) {
 			contributionInput.value = held;
 		}
@@ -4771,7 +4814,8 @@ export function createCard(
 				: `Donate ${money(totalMinor)}`;
 		setText(submitLabel, coin?.action ?? (pledging ? CONTINUE : donateLabel));
 
-		return `${totalName} is ${money(totalMinor)}.`;
+		// a stock gift totals shares: the gift's and the contribution's together, as its list does.
+		return `${totalName} is ${api.contribution?.shares?.total ?? money(totalMinor)}.`;
 	}
 
 	return {
