@@ -9,7 +9,6 @@ export default function GrantRequested() {
 		donorName: 'Ada Lovelace',
 		amountMinor: 50_000,
 		currency: 'USD',
-		dedication: { label: 'In memory of', honoree: 'Grace Hopper' },
-		sponsor: null
+		dedication: { label: 'In memory of', honoree: 'Grace Hopper' }
 	}).node;
 }

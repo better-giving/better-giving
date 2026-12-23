@@ -112,6 +112,7 @@ Configuration values and processor keys are environment variables, set in `.env`
 - Never weaken a `sole-*.spec.ts` gate (ledger writer, refund writer, payment importer, recurring inserter, contact updater) to make a change compile.
 - Never log or return a staff password, a processor key, a connector key, or a session token.
 - Never add an `/admin` browser spec, a second database, an `org_id`, or a better-auth HTTP endpoint.
+- Never add code, wording, an email or a preview for a site whose gifts are made to a fiscal sponsor. Such a site is a fork, and what only it needs lives there; a place it plugs into names no sponsor. `packages/app/src/no-sponsor.spec.ts` holds this.
 
 ## Ledger, gifts, and schema
 

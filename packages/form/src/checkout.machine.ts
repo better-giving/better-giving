@@ -114,11 +114,7 @@ import {
 	OPENED_TRIBUTE,
 	givesOnce,
 	isInKind,
-	MAX_SHARES,
 	ONE_TIME_RAILS,
-	sharesOf,
-	sumShares,
-	wholeSharesAt,
 	type AmountDecision,
 	type AmountDraft,
 	type FormValue,
@@ -464,9 +460,7 @@ export type CheckoutContext = {
 
 /**
  * why a custom contribution is refused: `missing` is the box holding no amount, empty or 0, while
- * Custom is picked, and `too_large` an amount past `MAX_CONTRIBUTION_MINOR` (./v1.ts). on a stock
- * gift the box holds shares: `missing` is text that is no share count, and `too_large` one that
- * takes the gift and the contribution past `MAX_SHARES` (./value.ts) together.
+ * Custom is picked, and `too_large` an amount past `MAX_CONTRIBUTION_MINOR` (./v1.ts).
  */
 export type ContributionRefusal = 'missing' | 'too_large';
 
@@ -480,28 +474,25 @@ export type ContributionPick = number | 'custom';
  * the contribution to `FormConfig.sponsor` asked beside the gift, as the review step's row holds it.
  *
  * `pick` is `null` until the donor picks, which is how the row opens whatever `Contribution.startsAt`
- * says. `typedMinor` is the custom box, `null` while it is empty. `typedShares` is the box on a stock
- * gift, present exactly while Custom is picked on one: what was typed, as typed, and the ticker it
- * counts. `refusal` is set where the box was left, or the step's button pressed, holding no amount or
- * one past the cap, and cleared by the next keystroke.
+ * says. `typedMinor` is the custom box, `null` while it is empty. `refusal` is set where the box was
+ * left, or Donate pressed, holding no amount or one past the cap, and cleared by the next keystroke.
  *
- * what it adds to the charge is `contributionMinor` below, never `typedMinor`, and what it adds to a
- * stock gift `contributionShares`.
+ * what it adds to the charge is `contributionMinor` below, never `typedMinor`.
  */
 export type ContributionDraft = {
 	readonly pick: ContributionPick | null;
 	readonly typedMinor: number | null;
-	readonly typedShares?: { readonly ticker: string; readonly text: string };
 	readonly refusal: ContributionRefusal | null;
 };
 
 const UNPICKED: ContributionDraft = { pick: null, typedMinor: null, refusal: null };
 
 /**
- * the rails that take no contribution: a fund's grant, a coin and an IRA (QCD) pledge
- * (`QuoteRequest.contributionMinor` in ./v1.ts).
+ * the rails a quote refuses a contribution on: a fund's grant and a coin (`refusedContribution` in
+ * packages/app/src/lib/server/donations/quote.ts), and the two pledges (`NO_PLEDGE_CONTRIBUTION`
+ * in packages/app/src/lib/server/donations/quote-input.ts).
  */
-const RAILS_WITHOUT_CONTRIBUTION: readonly PaymentMethod[] = ['daf', 'crypto', 'ira_qcd'];
+const RAILS_WITHOUT_CONTRIBUTION: readonly PaymentMethod[] = ['daf', 'crypto', 'stock', 'ira_qcd'];
 
 /** the refusal an amount earns, or `null` for one a quote takes: a cent up to the cap. */
 function contributionRefusalOf(minor: number | null): ContributionRefusal | null {
@@ -532,56 +523,9 @@ export function contributionRates(
 }
 
 /**
- * the rates the row offers for a stock gift of `giftShares`, each with the whole shares it comes to
- * (`wholeSharesAt` in ./value.ts), in the config's order. less any that rounds to no share or takes
- * the gift past `MAX_SHARES`. of two that come to the same shares, the one those shares are nearest
- * to is offered: one share of a gift of ten is 10% of it, not 5%.
- */
-export function contributionShareRates(
-	config: FormConfig,
-	giftShares: string
-): readonly { readonly rate: number; readonly shares: string }[] {
-	const off = (rate: number, shares: string) =>
-		Math.abs(rate * Number(giftShares) - Number(shares));
-	const offered: { rate: number; shares: string }[] = [];
-	for (const rate of config.contribution?.options ?? []) {
-		const shares = String(wholeSharesAt(rate, giftShares));
-		if (shareRefusalOf(shares, giftShares) !== null) continue;
-		const same = offered.find((earlier) => earlier.shares === shares);
-		if (same === undefined) offered.push({ rate, shares });
-		else if (off(rate, shares) < off(same.rate, shares)) same.rate = rate;
-	}
-	return offered;
-}
-
-/** the refusal a typed share count earns beside a gift of `giftShares`, or `null` for one it takes. */
-function shareRefusalOf(text: string, giftShares: string): ContributionRefusal | null {
-	const shares = sharesOf(text);
-	if (shares !== null) return sumShares(giftShares, shares) === null ? 'too_large' : null;
-	return Number(canonicalDecimal(text) ?? 0) > MAX_SHARES ? 'too_large' : 'missing';
-}
-
-/** the shares the decided gift gives, or `null` where it gives none. */
-function stockGiven(context: CheckoutContext): StockPick | null {
-	const inKind = context.fv?.inKind;
-	return inKind?.kind === 'stock' ? { ticker: inKind.ticker, shares: inKind.shares } : null;
-}
-
-/** the rates the row offers for the decided gift, in its own unit: shares of a stock, or money. */
-export function offeredRates(context: CheckoutContext): readonly number[] {
-	const stock = stockGiven(context);
-	const offered =
-		stock === null
-			? contributionRates(context.config, context.fv?.amountMinor ?? 0)
-			: contributionShareRates(context.config, stock.shares);
-	return offered.map(({ rate }) => rate);
-}
-
-/**
  * whether the review step draws the contribution row: the card asks one, the gift is one-time, and
- * the rail is one that takes a contribution. the rail is the one the fee row prices
- * (`currentEstimate` below), and stock is one only where the decided gift gives shares (`stockGiven`
- * above). off this, the draft is kept and nothing is counted.
+ * the rail is one a quote takes a contribution beside. the rail is the one the fee row prices
+ * (`currentEstimate` below). off this, the draft is kept and nothing is counted.
  */
 export function contributionIsAsked(context: CheckoutContext): boolean {
 	const method = context.payerDraft.method ?? pickedMethod(context);
@@ -589,8 +533,7 @@ export function contributionIsAsked(context: CheckoutContext): boolean {
 		context.contribution !== null &&
 		context.fv?.frequency === 'one_time' &&
 		method !== undefined &&
-		!RAILS_WITHOUT_CONTRIBUTION.includes(method) &&
-		(method !== 'stock' || stockGiven(context) !== null)
+		!RAILS_WITHOUT_CONTRIBUTION.includes(method)
 	);
 }
 
@@ -599,8 +542,7 @@ export function contributionIsAsked(context: CheckoutContext): boolean {
  * gift, or the custom box's amount where it is one a quote takes, while the row is asked; 0
  * otherwise. a box empty or at 0, an amount still being typed past the cap, and a refused one all
  * count as nothing. it is what the quote is sent (`quoteRequest`) and what the total states
- * (`shownTotalMinor`). a stock gift has no amount, so it adds 0 here and its contribution is
- * `contributionShares` below.
+ * (`shownTotalMinor`).
  */
 export function contributionMinor(context: CheckoutContext): number {
 	const draft = context.contribution;
@@ -616,65 +558,25 @@ export function contributionMinor(context: CheckoutContext): number {
 }
 
 /**
- * what the contribution adds to a stock gift now, in shares of the gift's own ticker: the picked
- * rate's whole shares, or the custom box's count where it is one the gift takes, while the row is
- * asked; `null` otherwise. counted as `contributionMinor` above is, sent as
- * `StockPledgeRequest.contributionShares` (./v1.ts) and stated in the review step's list.
+ * the draft once the custom box is left: empty, 0 or past the cap is refused, keeping the pick and
+ * what was typed. a rate pick has no box and is kept as it is.
  */
-export function contributionShares(context: CheckoutContext): string | null {
-	const { contribution: draft } = context;
-	const stock = stockGiven(context);
-	if (draft === null || stock === null || !contributionIsAsked(context)) return null;
-	if (draft.pick !== 'custom') {
-		const offered = contributionShareRates(context.config, stock.shares);
-		return offered.find(({ rate }) => rate === draft.pick)?.shares ?? null;
-	}
-	const typed = draft.typedShares?.text ?? '';
-	if (draft.refusal !== null || shareRefusalOf(typed, stock.shares) !== null) return null;
-	return sharesOf(typed);
-}
-
-/**
- * the draft once the custom box is left: empty, 0, past the cap or, on a stock gift, no share count
- * is refused, keeping the pick and what was typed. a rate pick has no box and is kept as it is.
- */
-function committedContribution(
-	context: CheckoutContext,
-	draft: ContributionDraft
-): ContributionDraft {
+function committedContribution(draft: ContributionDraft): ContributionDraft {
 	if (draft.pick !== 'custom') return draft;
-	const stock = stockGiven(context);
-	const refusal =
-		stock === null
-			? contributionRefusalOf(draft.typedMinor)
-			: shareRefusalOf(draft.typedShares?.text ?? '', stock.shares);
-	return { ...draft, refusal };
+	return { ...draft, refusal: contributionRefusalOf(draft.typedMinor) };
 }
 
 /**
- * the draft the review step opens on for the decided gift: a rate picked for a gift that has since
- * moved it out of the row (`offeredRates` above) is undone, and so is a custom amount typed in
- * another unit, money or another ticker's shares. a refused share count is read again beside the
- * gift's own shares, which may have changed.
+ * the draft the review step opens on for the decided gift: a rate picked for a gift whose amount
+ * has since moved it out of the row (`contributionRates` above) is undone.
  */
 function standingContribution(context: CheckoutContext): ContributionDraft | null {
 	const { contribution: draft, fv } = context;
-	if (draft === null || draft.pick === null || fv === null) return draft;
-	if (draft.pick !== 'custom') return offeredRates(context).includes(draft.pick) ? draft : UNPICKED;
-	const stock = stockGiven(context);
-	if (draft.typedShares?.ticker !== stock?.ticker) return UNPICKED;
-	return stock === null || draft.refusal === null ? draft : committedContribution(context, draft);
-}
-
-/** the draft once Custom is picked: its box opens empty, on a stock gift counting its shares. */
-function customContribution(context: CheckoutContext): ContributionDraft {
-	const stock = stockGiven(context);
-	return {
-		pick: 'custom',
-		typedMinor: null,
-		...(stock === null ? {} : { typedShares: { ticker: stock.ticker, text: '' } }),
-		refusal: null
-	};
+	if (draft === null || fv === null || typeof draft.pick !== 'number') return draft;
+	const rate = draft.pick;
+	return contributionRates(context.config, fv.amountMinor).some((offered) => offered.rate === rate)
+		? draft
+		: UNPICKED;
 }
 
 /** a stock pledge's ticker and shares, as `StockPledgeRequest` in ./v1.ts carries them. */
@@ -846,7 +748,7 @@ export type CheckoutEvent =
 	  }
 	| { readonly type: 'TOGGLE_FEE_COVERAGE' }
 	/**
-	 * a chip in the contribution row pressed: a rate the row offers (`offeredRates`), or the
+	 * a chip in the contribution row pressed: a rate the row offers (`contributionRates`), or the
 	 * custom box opened empty. the pick already held is kept as it is.
 	 */
 	| { readonly type: 'PICK_CONTRIBUTION'; readonly option: ContributionPick }
@@ -854,8 +756,6 @@ export type CheckoutEvent =
 	| { readonly type: 'CLEAR_CONTRIBUTION' }
 	/** the contribution box as typed, `null` where it was emptied (`CLEAR_AMOUNT`'s reason). */
 	| { readonly type: 'SET_CONTRIBUTION'; readonly amountMinor: number | null }
-	/** the contribution box on a stock gift, as typed: a share count, or text that is not one yet. */
-	| { readonly type: 'SET_CONTRIBUTION_SHARES'; readonly shares: string }
 	/** the contribution box left, where an amount is refused, empty or 0 included, and the pick kept. */
 	| { readonly type: 'COMMIT_CONTRIBUTION' }
 	| { readonly type: 'SET_CONSENT'; readonly consented: boolean }
@@ -1141,14 +1041,7 @@ function pledgeRequest(
 		method: _method,
 		...rest
 	} = gift;
-	const contribution = contributionShares(context);
-	return {
-		...rest,
-		method: 'stock',
-		pledgeId,
-		...context.stock,
-		...(contribution === null ? {} : { contributionShares: contribution })
-	};
+	return { ...rest, method: 'stock', pledgeId, ...context.stock };
 }
 
 /**
@@ -2091,18 +1984,24 @@ export const checkoutMachine = setup({
 		contributionIsTyped: ({ context }) =>
 			contributionIsAsked(context) && context.contribution?.pick === 'custom',
 
-		/** a press on a chip the row draws for the decided gift (`offeredRates` above). */
+		/** a press on a chip the row draws for the decided gift (`contributionRates` above). */
 		contributionCanBePicked: ({ context, event }) => {
 			if (event.type !== 'PICK_CONTRIBUTION' || !contributionIsAsked(context)) return false;
 			const { option } = event;
-			return option === 'custom' || offeredRates(context).includes(option);
+			return (
+				option === 'custom' ||
+				(context.fv !== null &&
+					contributionRates(context.config, context.fv.amountMinor).some(
+						(offered) => offered.rate === option
+					))
+			);
 		},
 
 		/** a press over a contribution box holding no amount, or one past the cap. */
 		contributionRefusesPress: ({ context }) =>
 			context.contribution !== null &&
 			contributionIsAsked(context) &&
-			committedContribution(context, context.contribution).refusal !== null,
+			committedContribution(context.contribution).refusal !== null,
 
 		/**
 		 * the server's numbers can be charged and stated.
@@ -2176,16 +2075,13 @@ export const checkoutMachine = setup({
 		 */
 		refreshEstimate: assign({ estimate: ({ context }) => currentEstimate(context) }),
 
-		/** undoes a pick the decided gift no longer offers (`standingContribution` above). */
+		/** a rate pick the gift moved out of the row undone (`standingContribution` above). */
 		standContribution: assign({ contribution: ({ context }) => standingContribution(context) }),
 
-		/**
-		 * the contribution box left, or the step's button pressed over it (`committedContribution`
-		 * above).
-		 */
+		/** the contribution box left, or Donate pressed over it (`committedContribution` above). */
 		commitContribution: assign({
 			contribution: ({ context }) =>
-				context.contribution === null ? null : committedContribution(context, context.contribution)
+				context.contribution === null ? null : committedContribution(context.contribution)
 		}),
 
 		/**
@@ -2263,8 +2159,12 @@ export const checkoutMachine = setup({
 		 * stand on again once the attempt is over (`displacedRail`).
 		 */
 		chooseStock: assign(({ context }, params: StockPick | undefined) => {
+			const inKind = context.fv?.inKind;
+			const stock =
+				params ??
+				(inKind?.kind === 'stock' ? { ticker: inKind.ticker, shares: inKind.shares } : null);
 			return {
-				stock: params ?? stockGiven(context),
+				stock,
 				displacedRail: standingRail(context),
 				payerDraft: { ...context.payerDraft, method: 'stock' as const }
 			};
@@ -3015,9 +2915,7 @@ export const checkoutMachine = setup({
 							contribution: ({ context, event }) =>
 								context.contribution?.pick === event.option
 									? context.contribution
-									: event.option === 'custom'
-										? customContribution(context)
-										: { ...UNPICKED, pick: event.option }
+									: { pick: event.option, typedMinor: null, refusal: null }
 						}),
 						'refreshEstimate'
 					]
@@ -3040,19 +2938,6 @@ export const checkoutMachine = setup({
 						'refreshEstimate'
 					]
 				},
-				SET_CONTRIBUTION_SHARES: {
-					guard: 'contributionIsTyped',
-					actions: assign({
-						contribution: ({ context, event }) =>
-							context.contribution?.typedShares === undefined
-								? context.contribution
-								: {
-										...context.contribution,
-										typedShares: { ...context.contribution.typedShares, text: event.shares },
-										refusal: null
-									}
-					})
-				},
 				COMMIT_CONTRIBUTION: {
 					guard: 'contributionIsAsked',
 					actions: ['commitContribution', 'refreshEstimate']
@@ -3071,11 +2956,7 @@ export const checkoutMachine = setup({
 					},
 					// a stock gift's Continue saves its pledge on the shares the first step picked,
 					// through `holding` as the details step's press does where it has no review step.
-					{
-						guard: 'givesStockFromReview',
-						target: 'holding',
-						actions: ['commitContribution', 'chooseStock']
-					},
+					{ guard: 'givesStockFromReview', target: 'holding', actions: 'chooseStock' },
 					{
 						guard: 'payerIsComplete',
 						target: 'holding',
