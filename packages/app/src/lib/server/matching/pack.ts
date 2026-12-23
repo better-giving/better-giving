@@ -7,6 +7,7 @@ import { missingFilerFields, renderMatchPack } from '../email/match';
 import { readOrgProfile } from '../org/queries';
 import { type GiftOrigin, giftPageUrl } from './links';
 import { inBooks, type MatchKey, type MatchWrite, nameEmployer, REMINDER_AFTER_MS } from './match';
+import { readMatchSponsor, sponsored } from './sponsor';
 
 // the pack: the filing details, mailed at once when the donor first names an employer.
 //
@@ -72,6 +73,17 @@ function owed(db: Db): SQL[] {
 }
 
 /**
+ * an owed pack the profile lets the sweep claim: every one while the filing fields are saved, and
+ * otherwise only a sponsored gift's, which files under the sponsor's EIN. that one still needs the
+ * profile's legal name, which is not checked here: with none saved, its send fails and counts as a
+ * try.
+ */
+async function writable(db: Db): Promise<SQL[]> {
+	const missing = missingFilerFields(await readOrgProfile(db), null);
+	return missing.length === 0 ? [] : [sponsored(db)];
+}
+
+/**
  * an owed pack the sweep may try at `now`: one never tried, whose deferred send the process did
  * not live to run, or one failed at least `PACK_RETRY_AFTER_MS` before it and fewer than
  * `PACK_TRIES` times, to a donor with an address — one without stays failed until an address is
@@ -102,12 +114,11 @@ function retryable(db: Db): SQL[] {
 /**
  * when `sendUnsentPacks` could next claim a pack, or null where it can claim none: `now` where an
  * owed pack was never tried, else the earliest `PACK_RETRY_AFTER_MS` after a retryable failure.
- * the sweep claims nothing with no pinned origin or with a field the pack cannot be written without
- * missing from the profile, so none is due then.
+ * the sweep claims nothing with no pinned origin, nor a pack `writable` leaves out, so none is due
+ * then.
  */
 export async function nextPackDue(deps: PackDeps, now: Date): Promise<Date | null> {
 	if (deps.giftOrigin === null) return null;
-	if (missingFilerFields(await readOrgProfile(deps.db)).length > 0) return null;
 	const [row] = await deps.db
 		.select({
 			untried: sql<number>`count(case when ${giftMatch.packFailedAt} is null then 1 end)`,
@@ -116,7 +127,7 @@ export async function nextPackDue(deps: PackDeps, now: Date): Promise<Date | nul
 			>`min(case when ${and(...retryable(deps.db))} then ${giftMatch.packFailedAt} end)`
 		})
 		.from(giftMatch)
-		.where(and(...owed(deps.db)));
+		.where(and(...owed(deps.db), ...(await writable(deps.db))));
 	if (row === undefined) return null;
 	if (row.untried > 0) return now;
 	return row.failedAt === null ? null : new Date(row.failedAt + PACK_RETRY_AFTER_MS);
@@ -129,18 +140,17 @@ export function sendOwedPack(deps: PackDeps, donationId: string, now: Date): Pro
 
 /**
  * every owed pack the sweep may try by `now` (`sweepable`), those never tried first and then the
- * oldest failure, claimed and sent. nothing is claimed where no pinned origin names the page, nor
- * while the profile lacks a field the pack cannot be written without: the gifts list shows those
- * packs as failed, and saving Settings lets the next run send them. only the reads throwing reach
- * the run, whose log the background run writes.
+ * oldest failure, claimed and sent. nothing is claimed where no pinned origin names the page, nor a
+ * pack `writable` leaves out: the gifts list shows those packs as failed, and saving Settings lets
+ * the next run send them. only the reads throwing reach the run, whose log the background run
+ * writes.
  */
 export async function sendUnsentPacks(deps: PackDeps, now: Date): Promise<void> {
 	if (deps.giftOrigin === null) return;
-	if (missingFilerFields(await readOrgProfile(deps.db)).length > 0) return;
 	const due = await deps.db
 		.select({ donationId: giftMatch.donationId })
 		.from(giftMatch)
-		.where(and(...owed(deps.db), sweepable(deps.db, now)))
+		.where(and(...owed(deps.db), ...(await writable(deps.db)), sweepable(deps.db, now)))
 		// sqlite sorts null first: the packs never tried.
 		.orderBy(asc(giftMatch.packFailedAt))
 		.limit(PACKS_PER_RUN);
@@ -199,14 +209,16 @@ async function send(
 	employer: string,
 	origin: GiftOrigin
 ): Promise<NotSent | null> {
-	const [gift, org] = await Promise.all([
+	const [gift, org, sponsor] = await Promise.all([
 		readMatchGift(deps.db, donationId),
-		readOrgProfile(deps.db)
+		readOrgProfile(deps.db),
+		readMatchSponsor(deps.db, donationId)
 	]);
 	if (gift === null) return { detail: 'the gift is gone', final: false };
 	if (gift.donorEmail === null) return { detail: 'the donor has no email address', final: false };
 	const rendered = await renderMatchPack({
 		org,
+		sponsor,
 		donorName: gift.donorName,
 		employer,
 		amountMinor: gift.remainingMinor,
