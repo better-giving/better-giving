@@ -2871,7 +2871,7 @@ export function createCard(
 	amountStep.addEventListener('pointercancel', () => {
 		pressLeavingBox = false;
 	});
-	// the press the box was left under, once whatever it landed on has answered it. a chip replaces the
+	// the press the box was left under, once its click has landed. a chip replaces the
 	// pick and Continue refuses the box itself, so neither leaves anything here to settle. a press
 	// dragged off its control may click nothing, and the box is settled the next time it is left.
 	amountStep.addEventListener('click', (event) => {

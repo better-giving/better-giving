@@ -5186,8 +5186,56 @@ describe('the contribution row', () => {
 		expect(calls.quote[0]).not.toHaveProperty('contributionMinor');
 	});
 
-	// a coin gift's review step is the other rail without one, held by `coinReview`; a stock gift has
-	// no review step.
+	// the marks leave the step as Continue does, and the undone pick stays undone when the gift is
+	// made one-time further on, where the donor last saw no row.
+	it.each(['details', 'give'] as const)(
+		'undoes a pick left beside a repeating gift on the way out by the %s mark',
+		(step) => {
+			const { actor, toReview } = contributing({ ...SPONSORED, paymentMethods: ['card', 'daf'] });
+			actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
+			toReview();
+			actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+			actor.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
+			actor.send({ type: 'GO_TO_STEP', step });
+			expect(actor.getSnapshot().value).toBe(step);
+			expect(actor.getSnapshot().context.contribution).toMatchObject({ pick: null });
+
+			if (step === 'details') actor.send({ type: 'CONTINUE' });
+			actor.send({ type: 'REPEATING_UNAVAILABLE' });
+			actor.send({ type: 'MAKE_ONE_TIME' });
+			expect(actor.getSnapshot().context.fv?.frequency).toBe('one_time');
+			expect(shownTotal(actor)).toBe(2606);
+		}
+	);
+
+	it.each([
+		['the amount', { type: 'SET_AMOUNT', amountMinor: 10_000 }, 11_360, ['card', 10_000, 1000]],
+		['the method', { type: 'PICK_METHOD', method: 'ach' }, 2773, ['ach', 2500, 250]],
+		['the switch', { type: 'TOGGLE_FEE_COVERAGE' }, 2750, ['card', 2500, 250]]
+	] as const)(
+		'quotes the total shown with a pick after a walk back for %s',
+		async (_, event, total, [method, amountMinor, contributionMinor]) => {
+			const { actor, calls, toReview } = contributing({
+				...SPONSORED,
+				paymentMethods: ['card', 'ach']
+			});
+			actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
+			toReview();
+			expect(shownTotal(actor)).toBe(2864);
+			actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+			actor.send(event);
+			actor.send({ type: 'GO_TO_STEP', step: 'give' });
+			expect(shownTotal(actor)).toBe(total);
+
+			actor.send({ type: 'SUBMIT' });
+			await settle();
+			expect(calls.quote).toMatchObject([
+				{ method, amountMinor, contributionMinor, coversFee: total !== 2750 }
+			]);
+		}
+	);
+
+	// the two with a review step that lists a card's lines; every method is held in ./value.spec.ts.
 	it.each(['daf', 'ira_qcd'] as const)(
 		'neither counts nor takes a contribution on %s',
 		(method) => {

@@ -505,7 +505,7 @@ describe('the first step’s height, reckoned before it mounts', () => {
 		]
 	};
 	const SPONSORED: Pick<FormConfig, 'sponsor' | 'contribution'> = {
-		sponsor: { legalName: 'Better Giving, Inc.', ein: '98-7654321' },
+		sponsor: { legalName: 'Better Giving, Inc.', ein: CONFIG.ein },
 		contribution: { options: [0.1, 0.15, 0.2] }
 	};
 	const SHAPES: readonly {

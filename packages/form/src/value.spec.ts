@@ -5,9 +5,10 @@ import {
 	completePayer,
 	missingAmountDecisions,
 	payerCoversFee,
-	OPENED_TRIBUTE
+	OPENED_TRIBUTE,
+	takesContribution
 } from './value';
-import type { FormConfig } from './v1';
+import type { FormConfig, PaymentMethod } from './v1';
 
 // node pool, no browser — every rule here is decidable from a draft and a config, which is
 // what lets the machine's guards be one function call rather than a paragraph of conditions
@@ -415,6 +416,37 @@ describe('a wallet rail', () => {
 		// one the provider's box never draws, so a draft naming it is a report from nowhere.
 		const noWallets = { ...withWallets, paymentMethods: ['card', 'ach'] } as FormConfig;
 		expect(completePayer({ ...filled, method: 'apple_pay' }, noWallets)).toBeNull();
+	});
+});
+
+describe('takesContribution', () => {
+	// written out rather than read from the list it checks: the row, the money and the room held for
+	// the row all follow this one answer, so a method on the wrong side loses the contribution or
+	// asks for one the quote refuses.
+	const TAKES: Readonly<Record<PaymentMethod, boolean>> = {
+		card: true,
+		ach: true,
+		apple_pay: true,
+		google_pay: true,
+		paypal: true,
+		venmo: true,
+		daf: false,
+		crypto: false,
+		stock: false,
+		ira_qcd: false
+	};
+
+	it.each(Object.entries(TAKES) as [PaymentMethod, boolean][])(
+		'answers a one-time gift by %s with %s',
+		(method, takes) => {
+			expect(takesContribution('one_time', method)).toBe(takes);
+		}
+	);
+
+	it('answers no beside a repeating gift, and before a cadence or a method is known', () => {
+		expect(takesContribution('monthly', 'card')).toBe(false);
+		expect(takesContribution(undefined, 'card')).toBe(false);
+		expect(takesContribution('one_time', undefined)).toBe(false);
 	});
 });
 

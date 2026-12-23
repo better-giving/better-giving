@@ -11511,6 +11511,14 @@ describe('the contribution row', () => {
 		expect(said(card)).toBe('Contribution of $5.00 added.');
 		expect(card.find('.contribution-entry').hidden).toBe(true);
 
+		// a fifth of another gift is another amount, so the sentence goes with the gift it was said of.
+		const gifts = card.all('.step:not([hidden]) [part~="amount-option"] input');
+		press(gifts[1] as HTMLElement);
+		await settle();
+		expect(said(card)).toBe('');
+		press(gifts[0] as HTMLElement);
+		await settle();
+
 		await throughDetails(card);
 		expect(lines(card)).toEqual(['row', 'row sponsor', 'row total']);
 		expect(card.text('.row.sponsor')).toBe('Donation for Better Giving$5.00');
@@ -12193,7 +12201,7 @@ describe('the contribution row', () => {
 
 	// forced colours drop the picked chip's inset shadow and its brand edge and ink, which is every
 	// way it is drawn picked, and the base rule's transparent outline lies on the chip's own border.
-	// read from source: ./styles/parts.browser.spec.ts has no room for a sponsored first step.
+	// read from source, as the sheet states it.
 	it('draws the picked chip apart in forced colours with system colours alone', () => {
 		const forced = [
 			...contributionSheet.matchAll(/@media \(forced-colors: active\)\s*\{([\s\S]*?\}\s*)\}/g)
