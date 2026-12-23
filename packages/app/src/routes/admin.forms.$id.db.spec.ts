@@ -7,6 +7,7 @@ import { createAuth } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
+import { edgeCache } from '$lib/server/edge-cache.testing';
 import { redirectWithFlash, SAVED_FLASH } from '$lib/server/flash';
 import { readForm } from '$lib/server/forms/queries';
 import { noteGift } from '$lib/server/pages/settled-gifts.testing';
@@ -100,7 +101,16 @@ async function signInColleague(): Promise<string> {
 beforeEach(async () => {
 	// a gift's rows before the forms, then `page` and `supporter_page`: each points at a form, and
 	// nothing carries an ON DELETE.
-	for (const table of ['ledger_entry', 'entry_group', 'payment', 'line_item', 'donation']) {
+	for (const table of [
+		'zapier_delivery',
+		'quickbooks_sync',
+		'ledger_entry',
+		'entry_group',
+		'payment',
+		'line_item',
+		'gift_match',
+		'donation'
+	]) {
 		await run(stmt(`delete from ${table}`));
 	}
 	await run(stmt('delete from page'));
@@ -830,6 +840,13 @@ describe('/admin/forms/[id] load', () => {
 	});
 
 	it('hands over the organization, the raised figure and a preview', async () => {
+		// the methods Stripe would offer, held ahead of the read because this file's port answers none.
+		await edgeCache().put(
+			new Request(`${ORIGIN}/__offered-rails`),
+			new Response(JSON.stringify(['card']), {
+				headers: { 'content-type': 'application/json', 'cache-control': 'max-age=300' }
+			})
+		);
 		await run(stmt('delete from org_profile'));
 		expect((await runLoad()).orgName).toBe(null);
 
