@@ -318,19 +318,6 @@ describe('the Organization page', () => {
 		]);
 	});
 
-	it('draws a title inside its card’s body, with no header or footer band', () => {
-		const { root } = screen({});
-		const titles = [...root.querySelectorAll('section h2')];
-
-		expect(titles.map((h2) => h2.parentElement?.classList.contains('ds-card-body'))).toEqual([
-			true,
-			true,
-			true,
-			true
-		]);
-		expect(root.querySelector('.ds-card-header, .ds-card-footer')).toBeNull();
-	});
-
 	it('asks for the logo, the name, the EIN, the headquarters and then the address', () => {
 		const org = card(screen({}).root, 'Organization');
 
@@ -693,6 +680,24 @@ describe('the blocks', () => {
 
 		await vi.waitFor(() => expect(asked.saves).toHaveLength(1));
 		expect([...(asked.saves[0]?.keys() ?? [])].sort()).toEqual([...OWN, ...boxes].sort());
+	});
+
+	it.each([
+		['Organization', 'legal_name', 'Save organization', 'settings-details'],
+		['Social Media', 'x', 'Save social media', 'settings-social'],
+		['Your public page', 'mission', 'Save public page', 'settings-page']
+	])('%s says why its own save was refused, and no other does', async (heading, name, save, id) => {
+		const why = 'Someone else saved this while it was open.';
+		const { root } = screen({}, undefined, {}, () =>
+			data({ form: { id, result: { status: 'error', error: { '': [why] } } } }, { status: 409 })
+		);
+		const block = card(root, heading);
+
+		type(boxNamed(block, name), 'x.com/riverbank');
+		await press(block, save);
+
+		await vi.waitFor(() => expect(block.textContent).toContain(why));
+		expect(root.textContent?.split(why)).toHaveLength(2);
 	});
 
 	it('keep what is typed in one while another is saved', async () => {

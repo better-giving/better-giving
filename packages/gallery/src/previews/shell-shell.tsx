@@ -20,7 +20,7 @@ import { Shell, type ShellProps } from '@better-giving/operator/components/shell
  * organisation's image to draw.
  */
 const settings = [
-	{ href: '/admin/settings/organisation', label: 'Organisation details', mark: 'building-2' },
+	{ href: '/admin/settings/organisation', label: 'Organization', mark: 'building-2' },
 	{ href: '/admin/settings/mail', label: 'Mail', mark: 'mail' }
 ] as const;
 
