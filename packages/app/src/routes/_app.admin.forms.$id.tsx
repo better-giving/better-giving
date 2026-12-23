@@ -57,7 +57,7 @@ import {
 } from '$lib/forms/input-schema';
 import { PROGRAM_MODE_LABELS } from '$lib/forms/program-modes';
 import { anyBlocker, LIVE_WITHHELD, liveOffered } from '$lib/forms/readiness';
-import { formSites } from '$lib/forms/sites';
+import { formSites, OWN_SITE_LABEL } from '$lib/forms/sites';
 import {
 	EDITABLE_FORM_STATUSES,
 	type EditableFormStatus,
@@ -1451,7 +1451,7 @@ function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderDat
 	const max = values.max_minor ? money(values.max_minor) : null;
 	const amounts = (values.suggested_amounts ?? []).map(money);
 	const benefitValue = values.benefit_value_minor ? money(values.benefit_value_minor) : null;
-	const origins = formSites(data.ownSite, values.allowed_origins ?? []);
+	const [ownSite, ...sites] = formSites(data.ownSite, values.allowed_origins ?? []);
 
 	return (
 		<Section card>
@@ -1533,7 +1533,11 @@ function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderDat
 					    identifier, and a comma between two of them reads as part of one. */}
 					<dd className="adm-setting__value">
 						<ul>
-							{origins.map((origin) => (
+							<li title={ownSite}>
+								{OWN_SITE_LABEL}
+								<span className="ds-sr-only">, default, {ownSite}</span>
+							</li>
+							{sites.map((origin) => (
 								<li key={origin}>
 									<CodeChip>{siteLabel(origin)}</CodeChip>
 								</li>

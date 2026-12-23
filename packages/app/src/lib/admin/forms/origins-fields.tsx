@@ -12,11 +12,13 @@ import {
 import { type KeyboardEvent, useEffect, useMemo, type ReactNode, useRef, useState } from 'react';
 import { FORM_FIELD_LABELS } from '$lib/forms/fields';
 import { siteSentence } from '$lib/forms/input-schema';
+import { OWN_SITE_LABEL } from '$lib/forms/sites';
 
 // a form's allowed_origins is the only list there is. the suggestions come from the other
 // forms (readSiteUses in $lib/server/forms/queries.ts). removing a chip changes only this form.
 //
-// the deployment's donation page works whatever the list holds, so its fixed chip submits nothing.
+// the deployment's own address is on every form and stored on none (formSites in $lib/forms/sites.ts),
+// so its fixed chip submits nothing.
 // the admin's input submits as new_site even before Enter, so saving a typed address keeps it
 // (formInputValues in $lib/server/forms/form-input.ts). a member's search has no name. newSitesIn
 // in the same file checks their picks on save.
@@ -171,7 +173,7 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 			? ownSite
 			: selected.find((item) => sameSite(item, site));
 		if (existing !== undefined) {
-			setMessage(`${siteLabel(existing)} is already added`);
+			setMessage(`${existing === ownSite ? OWN_SITE_LABEL : siteLabel(existing)} is already added`);
 		} else if (selected.length >= MAX_ALLOWED_ORIGINS) {
 			setError(siteSentence(ORIGIN_PROBLEMS.tooMany));
 			return;
@@ -333,10 +335,10 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 			</p>
 			{/* biome-ignore lint/a11y/noRedundantRoles: the registry removes list markers, which drops the implicit list in Safari. */}
 			<ul role="list" ref={chips} className="ds-chip-list" aria-labelledby={labelId}>
-				<li className="ds-chip ds-chip-fixed" data-value={ownSite}>
-					<span className="ds-chip-label" title={siteLabel(ownSite)}>
-						{siteLabel(ownSite)}
-					</span>
+				<li className="ds-chip ds-chip-fixed adm-ownsite" data-value={ownSite} title={ownSite}>
+					<Mark name="house" />
+					<span className="ds-chip-label">{OWN_SITE_LABEL}</span>
+					<span className="ds-sr-only">, default, {ownSite}</span>
 				</li>
 				{selected.map((site) => (
 					<li key={site} className="ds-chip" data-value={site}>

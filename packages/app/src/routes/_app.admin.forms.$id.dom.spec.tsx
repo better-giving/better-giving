@@ -654,11 +654,11 @@ it('says in the sites card why the sites were not saved', () => {
 });
 
 it.each([
-	['that listed none', [], ['give.example.org']],
+	['that listed none', [], ['Home page, default, https://give.example.org']],
 	[
 		'before the sites it listed',
 		['https://acme.org', 'https://events.acme.org'],
-		['give.example.org', 'acme.org', 'events.acme.org']
+		['Home page, default, https://give.example.org', 'acme.org', 'events.acme.org']
 	]
 ])('names the default site on an archived form %s', (_name, listed, drawn) => {
 	const loaded = record(false);

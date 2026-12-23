@@ -33,8 +33,8 @@ import { Mark } from '../status/Mark.jsx';
    stands it at the ghost's height.
 
    the ghost is a prop and not something this part builds, because what a record looks like is the
-   list's: a programme is a name and a sentence, and a form is a name and a foot of presses. a
-   sample built in here would be one of the two and wrong on the other.
+   list's: a programme is a name and a sentence, and a form is a name and what it has
+   raised. a sample built in here would be one of the two and wrong on the other.
 
    the plus is hidden from a reader. the word beside it is the press's name, and a mark that also
    announced itself would say it twice. */

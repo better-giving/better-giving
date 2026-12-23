@@ -17,11 +17,12 @@ import {
 } from '../db/schema';
 
 // every read of `entry_group` and `ledger_entry`, so the table objects never leave this
-// directory — the same boundary ../donations/queries.ts draws around `donation`. four reads cross
+// directory — the same boundary ../donations/queries.ts draws around `donation`. five reads cross
 // that boundary from this side to reach a gift's entries. three name `donation` and `payment` in
 // one statement: `readRaisedThroughForm`, which names `form` too, `readRaisedByFormWithin`, and
 // `readRaisedThroughFundraisers`, which names `supporter_page` too. `giftNetRaised` is a fragment
-// naming `payment`, correlated to the `donation` row of the statement its caller embeds it in.
+// naming `payment`, correlated to the `donation` row of the statement its caller embeds it in, and
+// `readGiftsThroughForms` embeds it over `donation` and `form`.
 //
 // no writes, and that is a rule rather than a description. ./posting.ts is the only module that
 // may INSERT into either table, and ./sole-writer.spec.ts enforces it by exempting this whole
@@ -413,6 +414,32 @@ export async function readRaisedThroughForm(
 		group by ${form.id}
 	`);
 	return row ?? null;
+}
+
+/** what one form has raised, in its own currency, and from how many gifts. */
+export type GiftsThroughForm = { formId: string; raisedMinor: number; gifts: number };
+
+/**
+ * what each of `formIds` has raised and from how many gifts: one row per form that holds a gift in
+ * its own currency, and none for a form with none. the figure is `readRaisedThroughForm`'s, taken
+ * gift by gift so the count is of the gifts still in it: a gift pending, or given back in full, is
+ * in neither.
+ */
+export async function readGiftsThroughForms(
+	db: Db,
+	formIds: readonly string[]
+): Promise<GiftsThroughForm[]> {
+	if (formIds.length === 0) return [];
+	return db.all<GiftsThroughForm>(sql`
+		select form_id as "formId", sum(net) as "raisedMinor", count(*) filter (where net > 0) as "gifts"
+		from (
+			select ${donation.formId} as form_id, ${giftNetRaised()} as net
+			from ${donation}
+			join ${form} on ${form.id} = ${donation.formId} and ${form.currency} = ${donation.currency}
+			where ${inArray(donation.formId, [...formIds])}
+		)
+		group by form_id
+	`);
 }
 
 /** what one supporter fundraiser has raised, in its own currency, and from how many gifts. */

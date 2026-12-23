@@ -3373,17 +3373,6 @@
 		gap: var(--admin-space-2);
 	}
 
-	/* a site's press in that list breaks its label at any glyph, for `.adm-chip`'s reason: an address
-	   is one word with no break chance at its dots, and the registry holds a button's label on one
-	   line, so a long one runs past the card at 375
-	   (packages/app/src/routes/_app.admin.forms._index.tsx). the press stands alone in its `li`, and
-	   that item is what the row's wrap shrinks, down to the min-content this sets; the registry's
-	   `flex-shrink: 0` has no flex row around the press to act in. */
-	.adm-record__site {
-		white-space: normal;
-		overflow-wrap: anywhere;
-	}
-
 	/* the presses at the foot of ../components/data/RecordCard.jsx, on the registry's card footer:
 	   the footer draws the row and its gap and does not wrap, and a foot holding several hosts is
 	   wider than the card at 375 (packages/gallery/src/previews/data-record-card.tsx draws one). */
@@ -3400,12 +3389,51 @@
 		margin-block-start: var(--admin-space-10);
 	}
 
-	/* a donation form's sites under its head on the forms list
-	   (packages/app/src/routes/_app.admin.forms._index.tsx). the head over them holds a name and a
-	   status word and nothing else, so the sites read as that head's own line rather than as a
-	   section after facts, and the step is shorter than the foot's. */
-	.adm-record__foot--sites {
-		margin-block-start: var(--admin-space-6);
+	/* a donation form on its list (packages/app/src/routes/_app.admin.forms._index.tsx): the name
+	   against its status and its snippet press, then what the form has raised. the name's track is
+	   the one that shrinks, so a long name wraps beside the two and never sends them under it. */
+	.adm-record--raised {
+		gap: var(--admin-space-5);
+	}
+
+	.adm-record--raised > .adm-record__head {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: start;
+		gap: var(--admin-space-5);
+	}
+
+	/* as tall as the name's first line, so the status and the press centre on that line however many
+	   lines the name takes. */
+	.adm-record__end {
+		display: flex;
+		align-items: center;
+		gap: var(--admin-space-4);
+		block-size: calc(var(--admin-subhead-size) * var(--admin-subhead-lh));
+	}
+
+	/* the registry outlines the press on focus, so ./base.css's bleed for a focused link would stand
+	   a second shape behind it. */
+	.adm-record__snippet {
+		box-shadow: none;
+	}
+
+	/* as tall with the sentence for no gifts as with a figure, so the cards of a list are one height. */
+	.adm-record__raised {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		column-gap: var(--admin-space-4);
+		font-size: var(--admin-body-size);
+		line-height: calc(var(--admin-subhead-size) * var(--admin-subhead-lh));
+		color: var(--admin-ink-2);
+		font-feature-settings: var(--admin-figures-tabular);
+	}
+
+	.adm-record__money {
+		font-size: var(--admin-value-size);
+		font-weight: var(--admin-value-weight);
+		color: var(--admin-ink);
 	}
 
 	/* a campaign on its list: the facts under the head — its goal and end date, in figures that line
@@ -3938,6 +3966,19 @@
 	.adm-siteinput,
 	.adm-chipremove {
 		box-shadow: none;
+	}
+
+	/* the default site's chip in that field, the one the registry draws with no mark: the house stands
+	   closer to the pill's round end than a word would. */
+	.adm-ownsite {
+		gap: var(--admin-space-3);
+		padding-inline-start: calc(var(--ds-spacing) * 2.25);
+	}
+
+	.adm-ownsite > svg {
+		flex-shrink: 0;
+		inline-size: var(--admin-space-6);
+		block-size: var(--admin-space-6);
 	}
 
 	/* a head's info mark (../components/data/DataTable.jsx), whose outline on focus is the registry's

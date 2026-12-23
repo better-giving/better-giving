@@ -1,5 +1,8 @@
 import { sameOrigin } from '@better-giving/operator/origins';
 
+/** what the deployment's own address is called on screen, in place of the address. */
+export const OWN_SITE_LABEL = 'Home page';
+
 /**
  * every site a form is on: the deployment's own address first, then the sites its row lists.
  *
