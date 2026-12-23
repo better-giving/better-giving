@@ -329,7 +329,7 @@ describe('verifyTurnstile() — when siteverify itself does not answer', () => {
 		// the abort signal is real rather than asserted on: nothing resolves this fetch, so the
 		// only way this test finishes is the module's own timeout firing.
 		expect((await refusal()).reason).toBe('unavailable');
-	}, 10_000);
+	});
 });
 
 describe('verifyTurnstile() — what a failure may say, and to whom', () => {
