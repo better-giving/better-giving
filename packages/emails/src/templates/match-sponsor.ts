@@ -1,4 +1,5 @@
 import type { RecordRow } from '../components/record';
+import { closed } from '../format';
 
 // what the match mails say on a sponsored gift. ./match-pack.tsx and ./match-reminder.tsx share the
 // sponsor's rows and the note under them; the part for an employer mailing a check is printed by the
@@ -61,9 +62,4 @@ export function directRows(
 		{ label: 'Mail to', value: sponsor.address },
 		{ label: REFERENCE, value: `Donation ${sponsor.giftId}` }
 	];
-}
-
-/** a name closing a sentence, whose own last mark may already close it ("Inc.", "Hope Now!"). */
-function closed(name: string): string {
-	return /[.!?]$/.test(name) ? name : `${name}.`;
 }

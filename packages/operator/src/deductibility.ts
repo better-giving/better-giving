@@ -15,9 +15,8 @@
  * the sentence `FormConfig.deductibilityStatement` (packages/form/src/v1.ts) carries by default.
  *
  * no screen of the form draws it, and the emailed receipt words its own (`goodsStatement` in
- * packages/emails/src/templates/receipt.tsx), so editing it changes neither. a page around a
- * sponsored form answers "Is my donation tax-deductible?" with it (`giftFaq` in
- * packages/app/src/lib/donate/gift-terms.ts).
+ * packages/emails/src/templates/receipt.tsx), so editing it changes neither. the line under a
+ * sponsored form opens with it (`giftAgreement` in packages/app/src/lib/donate/gift-terms.ts).
  */
 export const SUGGESTED_DEDUCTIBILITY_STATEMENT =
 	'No goods or services were provided in exchange for this gift.';

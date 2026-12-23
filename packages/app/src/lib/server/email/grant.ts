@@ -26,7 +26,15 @@ export interface GrantNoticeInput {
 	readonly currency: string;
 	/** who the gift was given in honor or in memory of, or `null` where it was given for nobody. */
 	readonly tribute: { readonly kind: TributeKind; readonly honoree: string } | null;
+	/**
+	 * the fiscal sponsor the fund pays, on a deployment whose gifts are made to one, and `null` where
+	 * the organisation takes the grant itself.
+	 */
+	readonly sponsor: GrantNoticeData['sponsor'];
 }
+
+/** the fields both notices' templates take. */
+type GrantNoticeData = grantRequested.GrantRequestedData & grantReceived.GrantReceivedData;
 
 /** the rendered notice, or the one thing that stops it being written. */
 export type GrantNoticeResult =
@@ -37,29 +45,17 @@ export type GrantNoticeResult =
 			readonly detail: string;
 	  };
 
-/** what the request notice is about: the grant, and who the fund pays. */
-export type GrantRequestedInput = GrantNoticeInput & {
-	/**
-	 * the fiscal sponsor the fund pays, on a deployment whose gifts are made to one, and `null` where
-	 * the organisation takes the grant itself.
-	 */
-	readonly sponsor: grantRequested.GrantSponsor | null;
-};
-
-export function renderGrantRequested(input: GrantRequestedInput): Promise<GrantNoticeResult> {
-	return render(input, (data) => grantRequested.template({ ...data, sponsor: input.sponsor }));
+export function renderGrantRequested(input: GrantNoticeInput): Promise<GrantNoticeResult> {
+	return render(input, grantRequested.template);
 }
 
 export function renderGrantReceived(input: GrantNoticeInput): Promise<GrantNoticeResult> {
 	return render(input, grantReceived.template);
 }
 
-/** the fields both notices' templates take; the request's sponsor is added by its own caller. */
-type NoticeData = Omit<grantRequested.GrantRequestedData, 'sponsor'>;
-
 async function render(
 	input: GrantNoticeInput,
-	template: (data: NoticeData) => EmailTemplate
+	template: (data: GrantNoticeData) => EmailTemplate
 ): Promise<GrantNoticeResult> {
 	const legalName = input.org?.legalName ?? null;
 	if (!present(legalName)) {
@@ -85,7 +81,8 @@ async function render(
 				dedication:
 					input.tribute === null
 						? null
-						: { label: TRIBUTE_KIND_LABELS[input.tribute.kind], honoree: input.tribute.honoree }
+						: { label: TRIBUTE_KIND_LABELS[input.tribute.kind], honoree: input.tribute.honoree },
+				sponsor: input.sponsor
 			})
 		)
 	};

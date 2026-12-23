@@ -9,6 +9,7 @@ export default function GrantReceived() {
 		donorName: 'Ada Lovelace',
 		amountMinor: 50_000,
 		currency: 'USD',
-		dedication: null
+		dedication: null,
+		sponsor: null
 	}).node;
 }

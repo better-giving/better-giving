@@ -74,6 +74,17 @@ export function goesToNotTo(orgName: string, firstName: string): string {
 	return `It goes to ${orgName}, not to ${firstName}. ${orgName} sends your receipt.`;
 }
 
+/** over who a gift is for, where a fiscal sponsor takes it. */
+export const SUPPORTS = 'Your gift supports';
+
+/** `goesToNotTo` where a fiscal sponsor takes the gift: it is the donee, under its own EIN. */
+export function madeToSponsor(
+	sponsor: { readonly name: string; readonly ein: string },
+	firstName: string
+): string {
+	return `It is a donation to ${sponsor.name} (EIN ${sponsor.ein}), which sends your receipt. None of it goes to ${firstName}.`;
+}
+
 export function about(orgName: string): string {
 	return `About ${orgName}`;
 }

@@ -517,7 +517,7 @@ describe('How your gift works on a live fundraiser', () => {
 	it.each([
 		['with messages from donors', PART_WAY],
 		['with none yet', JUST_STARTED]
-	] as const)('closes the story’s column with its four questions, %s', (_, fundraiser) => {
+	] as const)('closes the story’s column with its two questions, %s', (_, fundraiser) => {
 		const root = mount(
 			<FundraiserPageWithCard
 				{...page(fundraiser)}
@@ -532,13 +532,29 @@ describe('How your gift works on a live fundraiser', () => {
 		expect(section?.querySelector('h2')?.textContent).toBe('How your gift works');
 		expect(
 			[...(section?.querySelectorAll('.page-faq-question') ?? [])].map((q) => q.textContent)
-		).toEqual([
-			'Who receives my donation?',
-			'Who decides where it goes?',
-			'What if I pick a program or add a note?',
-			'Is my donation tax-deductible?'
-		]);
+		).toEqual(['How does my donation work to benefit nonprofits?', 'Can I receive a tax receipt?']);
 		expect(section?.querySelector('a')?.getAttribute('href')).toBe(SPONSOR.termsUrl);
+	});
+
+	it('says the sponsor takes the gift, under its EIN, and never the organisation’s', () => {
+		const root = mount(
+			<FundraiserPageWithCard
+				{...page(PART_WAY)}
+				config={{ ...servedConfig(FORM_ID), sponsor: SPONSOR }}
+				reserve={RESERVE_HEIGHTS}
+			/>
+		);
+		const recipient = root.querySelector('.fundraiser-recipient');
+		expect(recipient?.querySelector('.fundraiser-recipient-label')?.textContent).toBe(
+			'Your gift supports'
+		);
+		expect(recipient?.querySelector('.fundraiser-recipient-name')?.textContent).toBe(
+			'Harbor Light'
+		);
+		expect(recipient?.querySelector('.page-profile-ein')).toBeNull();
+		expect(recipient?.querySelector('.fundraiser-recipient-note')?.textContent).toBe(
+			'It is a donation to Better Giving (EIN 87-3758939), which sends your receipt. None of it goes to Maya.'
+		);
 	});
 
 	it('draws none of it where the form has no sponsor', () => {

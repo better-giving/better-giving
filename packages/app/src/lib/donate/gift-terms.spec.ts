@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { giftAgreement, giftFaq } from './gift-terms';
 
 // the words are written out here rather than taken from ./gift-terms.ts, so a change to the
-// sponsor's wording is a change this file has to see.
+// sponsor's wording is a change this file has to see. they are the ones on the sponsor's own
+// donation page.
 
 const UNSPONSORED = {
 	orgLegalName: 'Northside Neighbors',
@@ -11,7 +12,8 @@ const UNSPONSORED = {
 
 const SPONSORED = {
 	orgLegalName: 'Northside Neighbors',
-	deductibilityStatement: 'Better Giving is a 501(c)(3). Your gift is tax-deductible.',
+	deductibilityStatement:
+		'100% of your donation is tax-deductible to the extent allowed by US law.',
 	sponsor: {
 		legalName: 'Better Giving, Inc.',
 		ein: '87-3758939',
@@ -20,12 +22,16 @@ const SPONSORED = {
 	}
 } as const;
 
-describe('the agreement under a sponsored form', () => {
-	it('names the sponsor as who the donation is made to, and links its two documents', () => {
-		expect(giftAgreement(SPONSORED.sponsor)).toEqual([
-			'By donating here, you make your donation to Better Giving and agree to its ',
+describe('the line under a sponsored form', () => {
+	it('says nothing under a form with no sponsor', () => {
+		expect(giftAgreement(UNSPONSORED)).toBeNull();
+	});
+
+	it('names who the donation is made to and who it is for, and links the sponsor’s two documents', () => {
+		expect(giftAgreement(SPONSORED)).toEqual([
+			'100% of your donation is tax-deductible to the extent allowed by US law. Your donation is made to Better Giving, a tax-exempt US 501(c)(3) charity that grants unrestricted funds to Northside Neighbors on your behalf. As a legal matter, Better Giving must provide any donations to Northside Neighbors on an unrestricted basis, regardless of any designations or restrictions made by you. By making a donation to Better Giving, you agree to our ',
 			{ text: 'Terms of Service', href: 'https://sponsor.example/terms-of-use/' },
-			' and ',
+			', ',
 			{ text: 'Privacy Policy', href: 'https://sponsor.example/privacy-policy/' },
 			'.'
 		]);
@@ -34,37 +40,30 @@ describe('the agreement under a sponsored form', () => {
 
 describe('how a sponsored gift works', () => {
 	it('is asked nothing of a form with no sponsor', () => {
-		expect(giftFaq(UNSPONSORED)).toBeNull();
+		expect(giftFaq({})).toBeNull();
 	});
 
-	it('answers four questions, naming the sponsor by its short name and its EIN', () => {
+	it('answers two questions, naming the sponsor by its short name', () => {
 		expect(giftFaq(SPONSORED)).toEqual({
 			heading: 'How your gift works',
 			items: [
 				{
-					question: 'Who receives my donation?',
+					question: 'How does my donation work to benefit nonprofits?',
 					answer: [
-						'Your donation is made to Better Giving (EIN 87-3758939), a tax-exempt US 501(c)(3) charity, with your recommendation that it be granted to Northside Neighbors as unrestricted funds.'
+						[
+							'Better Giving handles all donation processing and reporting, and grants your donation to the nonprofit you selected. In rare cases, such as a nonprofit losing its charity status, Better Giving may grant it to another eligible charity instead, as ',
+							{ text: 'our Terms', href: 'https://sponsor.example/terms-of-use/' },
+							' explain.'
+						]
 					]
 				},
 				{
-					question: 'Who decides where it goes?',
+					question: 'Can I receive a tax receipt?',
 					answer: [
-						'Better Giving has exclusive legal control over your donation and makes the final decision on grants. It may select another eligible charity to receive the grant, as Better Giving’s ',
-						{ text: 'Terms of Service', href: 'https://sponsor.example/terms-of-use/' },
-						' explain.'
-					]
-				},
-				{
-					question: 'What if I pick a program or add a note?',
-					answer: [
-						'Any program, fund, designation or restriction you choose is treated as a recommendation only.'
-					]
-				},
-				{
-					question: 'Is my donation tax-deductible?',
-					answer: [
-						'Better Giving is a 501(c)(3). Your gift is tax-deductible. Check with your tax advisor, as rules vary.'
+						['Yes! We will email you a tax receipt immediately after your donation.'],
+						[
+							'To ensure deductibility, please check with your tax advisor, as rules vary by country and state.'
+						]
 					]
 				}
 			]

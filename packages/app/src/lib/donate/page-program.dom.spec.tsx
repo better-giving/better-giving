@@ -284,7 +284,7 @@ describe('How your gift works on a page with its card', () => {
 			(question) => question.textContent
 		);
 
-	it.each(PAGES)('draws its heading and four questions on %s', (_, over) => {
+	it.each(PAGES)('draws its heading and two questions on %s', (_, over) => {
 		const root = donationPage(SPONSORED, over);
 		expect(root.querySelectorAll('.page-gift-agreement')).toHaveLength(1);
 		expect(root.querySelectorAll('[data-area="gift-faq"]')).toHaveLength(1);
@@ -292,10 +292,8 @@ describe('How your gift works on a page with its card', () => {
 			'How your gift works'
 		);
 		expect(questions(root)).toEqual([
-			'Who receives my donation?',
-			'Who decides where it goes?',
-			'What if I pick a program or add a note?',
-			'Is my donation tax-deductible?'
+			'How does my donation work to benefit nonprofits?',
+			'Can I receive a tax receipt?'
 		]);
 	});
 

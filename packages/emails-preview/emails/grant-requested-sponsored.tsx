@@ -1,7 +1,6 @@
 import { grantRequested } from '@better-giving/emails';
 
-// the same notice on a sponsored gift: the fund pays the fiscal sponsor, and the gift is
-// recommended for the organisation.
+// the same notice on a sponsored gift: the fund pays the fiscal sponsor.
 export default function GrantRequestedSponsored() {
 	return grantRequested.template({
 		legalName: 'Hope Foundation',

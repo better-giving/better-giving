@@ -106,3 +106,8 @@ export function formatDateTime(at: Date): string {
 		.format(at)
 		.replaceAll(/[  ]/g, ' ');
 }
+
+/** a name closing a sentence, whose own last mark may already close it ("Inc.", "Hope Now!"). */
+export function closed(name: string): string {
+	return /[.!?]$/.test(name) ? name : `${name}.`;
+}

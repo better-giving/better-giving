@@ -1589,7 +1589,9 @@ async function tellPeople(deps: SettleDeps, target: Target, settlement: Settleme
 					// the gift portion, never the grant total with a covered fee in it.
 					amountMinor: target.donation.totalMinor - target.donation.feeMinor,
 					currency: target.donation.currency,
-					tribute: projectTribute(target.donation.tributeKind, target.donation.tributeHonoree)
+					tribute: projectTribute(target.donation.tributeKind, target.donation.tributeHonoree),
+					// a gift here is made to the organisation itself, as the request notice said (./quote.ts).
+					sponsor: null
 				})
 			: await sendReceipt(deps, {
 					donationId: target.donation.id,

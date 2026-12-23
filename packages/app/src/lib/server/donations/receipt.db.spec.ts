@@ -328,7 +328,8 @@ describe('sendGrantReceived()', () => {
 		donorEmail: 'ada@example.org',
 		amountMinor: 2500,
 		currency: 'USD',
-		tribute: null
+		tribute: null,
+		sponsor: null
 	});
 
 	it('thanks the donor and stamps the gift', async () => {

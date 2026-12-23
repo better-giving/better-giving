@@ -1,7 +1,7 @@
 import { Divider, Heading, Layout, Paragraph, SmallPrint } from '../components/layout';
-import { formatMoney } from '../format';
+import { closed, formatMoney } from '../format';
 import type { EmailTemplate } from '../template';
-import { dedicationSentence, NOT_A_TAX_RECEIPT } from './grant';
+import { dedicationSentence, type GrantSponsor, NOT_A_TAX_RECEIPT } from './grant';
 import type { Dedication } from './receipt';
 import { greetingFor } from './greeting';
 
@@ -16,6 +16,8 @@ import { greetingFor } from './greeting';
 // it is a thank-you and never a receipt, and says so in the words ./grant-requested.tsx used —
 // ./grant.ts argues the sentence. the amount is what the fund granted, which is the figure the
 // donor saw leave their fund, and not what the organisation netted after anyone's fee.
+//
+// a sponsored gift arrived at the fiscal sponsor, as ./grant-requested.tsx said it would.
 
 export interface GrantReceivedData {
 	/** `org_profile.legal_name`, proven non-blank by the caller. */
@@ -28,16 +30,25 @@ export interface GrantReceivedData {
 	readonly currency: string;
 	/** who the gift was given in honor or in memory of, or `null` where it was given for nobody. */
 	readonly dedication: Dedication | null;
+	/** the fiscal sponsor the fund paid, or `null` where the organisation took the grant itself. */
+	readonly sponsor: GrantSponsor | null;
 }
 
 /** the thank-you, as a subject and a body. */
 export function template(data: GrantReceivedData): EmailTemplate {
 	const amount = formatMoney(data.amountMinor, data.currency);
-	const subject = `${data.legalName} received your gift`;
+	const org = data.legalName;
+	const sponsor = data.sponsor;
+	const subject =
+		sponsor === null
+			? `${org} received your gift`
+			: `${sponsor.legalName} received your gift for ${org}`;
 	const greeting = greetingFor(data.donorName);
 	const said = [
 		`Thank you for your gift. The ${amount} from your donor-advised fund has arrived at ` +
-			`${data.legalName}.`,
+			(sponsor === null
+				? closed(org)
+				: `${sponsor.legalName} (EIN ${sponsor.ein}) for ${closed(org)}`),
 		dedicationSentence(data.dedication)
 	]
 		.filter((sentence) => sentence !== null)
@@ -52,7 +63,7 @@ export function template(data: GrantReceivedData): EmailTemplate {
 				<Paragraph>{said}</Paragraph>
 				<Paragraph>{NOT_A_TAX_RECEIPT}</Paragraph>
 				<Divider />
-				<SmallPrint>{data.legalName}</SmallPrint>
+				<SmallPrint>{sponsor === null ? org : sponsor.legalName}</SmallPrint>
 			</Layout>
 		)
 	};

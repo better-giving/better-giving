@@ -48,7 +48,7 @@ import { giftAgreement } from './gift-terms';
 // stands at the same `--donate-reserve`. the sheet is a plain `<style>`, as ./page-root.tsx's brand
 // scale is: the donor policy's style-src allows inline sheets (../../document-policy.ts).
 //
-// where the config names a fiscal sponsor, the donor's agreement to its terms (./gift-terms.ts)
+// where the config names a fiscal sponsor, the line stating its terms (./gift-terms.ts)
 // stands in the column right under the form, on every step it draws. it is the page's sentence and
 // no part of the form, which states none of the terms.
 //
@@ -158,6 +158,7 @@ export function DonateForm({
 	const node = useRef<HTMLElement>(null);
 	const hydrated = useSyncExternalStore(noChange, inBrowser, onServer);
 	const name = useId();
+	const agreement = giftAgreement(config);
 
 	useEffect(() => {
 		const element = node.current;
@@ -193,9 +194,9 @@ export function DonateForm({
 					<span className="vh">{copy.GIFT_FORM_LOADING}</span>
 				</div>
 			)}
-			{config.sponsor === undefined ? null : (
+			{agreement === null ? null : (
 				<p className="page-gift-agreement">
-					{giftAgreement(config.sponsor).map((run) =>
+					{agreement.map((run) =>
 						typeof run === 'string' ? (
 							run
 						) : (

@@ -4,7 +4,8 @@ import registryNoticeCard from '@better-giving/operator/registry/styles/notice-c
 import registryProgress from '@better-giving/operator/registry/styles/progress-css.css?url';
 import { formatOffer } from '@better-giving/form/money';
 import { type GiftFaq, giftFaq } from '../../donate/gift-terms';
-import type { FormConfig } from '@better-giving/form/v1';
+import { sponsorShortName } from '@better-giving/form/terms';
+import type { FormConfig, Sponsor } from '@better-giving/form/v1';
 import { type ReactNode, useId } from 'react';
 import { DonateForm } from '../../donate/donate-form';
 import { DonateNotice } from '../../donate/notice';
@@ -107,6 +108,8 @@ export type FundraiserPageViewProps = FundraiserPageProps & {
 	 * $lib/donate/gift-terms.ts); null or absent where it has none, and nothing is drawn for them.
 	 */
 	readonly giftFaq?: GiftFaq | null | undefined;
+	/** the fiscal sponsor the box's form names, which the recipient card says takes the gift. */
+	readonly sponsor?: Sponsor | undefined;
 	/**
 	 * what "Messages from donors" asks for six more with; absent, the section is not drawn whatever
 	 * the fundraiser holds.
@@ -182,7 +185,9 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 								<div>{props.donationBox}</div>
 							</section>
 						)}
-						{org.name === null ? null : <Recipient org={org} name={org.name} first={first} />}
+						{org.name === null ? null : (
+							<Recipient org={org} name={org.name} first={first} sponsor={props.sponsor} />
+						)}
 					</div>
 					<div className="fundraiser-more" data-area="more">
 						<section aria-labelledby={storyHeading} data-area="story">
@@ -289,33 +294,46 @@ function Byline({
 	);
 }
 
+/**
+ * who the gift is for, and who takes it. on a sponsored form the sponsor does, so the organisation's
+ * EIN is left out and the sponsor's stands in the note.
+ */
 function Recipient({
 	org,
 	name,
-	first
+	first,
+	sponsor
 }: {
 	readonly org: FundraiserOrg;
 	readonly name: string;
 	readonly first: string;
+	readonly sponsor: Sponsor | undefined;
 }) {
 	const labelId = useId();
 	return (
 		<section className="fundraiser-recipient" aria-labelledby={labelId}>
 			<p className="fundraiser-recipient-label" id={labelId}>
-				{copy.GOES_TO}
+				{sponsor === undefined ? copy.GOES_TO : copy.SUPPORTS}
 			</p>
 			<div className="fundraiser-recipient-org">
 				<OrgLogo org={org} className="fundraiser-recipient-logo" />
 				<div className="page-profile-names">
 					<p className="fundraiser-recipient-name">{name}</p>
-					{org.taxId === null ? null : (
+					{org.taxId === null || sponsor !== undefined ? null : (
 						<p className="page-profile-ein">
 							{copy.EIN} <span className="page-profile-ein-number">{org.taxId}</span>
 						</p>
 					)}
 				</div>
 			</div>
-			<p className="fundraiser-recipient-note">{copy.goesToNotTo(name, first)}</p>
+			<p className="fundraiser-recipient-note">
+				{sponsor === undefined
+					? copy.goesToNotTo(name, first)
+					: copy.madeToSponsor(
+							{ name: sponsorShortName(sponsor.legalName), ein: sponsor.ein },
+							first
+						)}
+			</p>
 			<p>
 				<a href="/">{copy.about(name)}</a>
 			</p>
@@ -340,6 +358,7 @@ export function FundraiserPageWithCard({
 			{...page}
 			donationBox={<DonateForm config={config} reserve={reserve} />}
 			giftFaq={giftFaq(config)}
+			sponsor={config.sponsor}
 		/>
 	);
 }

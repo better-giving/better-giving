@@ -69,26 +69,26 @@ describe('grantRequested.template — what the donor is told when their fund has
 		for (const arm of await arms()) expect(arm).not.toContain('The gift is');
 	});
 
-	// a sponsored gift is a grant to the sponsor, recommended for the organisation: the fund pays the
+	// a sponsored gift is a grant to the sponsor for the organisation: the fund pays the
 	// sponsor under its EIN, and the mail never says the organisation is paid.
 	describe('on a sponsored gift', () => {
 		const SPONSOR = { legalName: 'Better Giving', ein: '87-3758939' };
 
-		it('names the sponsor as the grant’s recipient and the organisation as its recommendation', async () => {
+		it('names the sponsor as the grant’s recipient and the organisation as who it is for', async () => {
 			expect(grantRequested.template(data({ sponsor: SPONSOR })).subject).toBe(
 				'Your grant request to Better Giving for Hope Foundation is on its way'
 			);
 			for (const arm of await arms({ sponsor: SPONSOR })) {
 				expect(arm).toContain(
-					'Your donor-advised fund has your request to give USD 500.00 to Better Giving, recommended for Hope Foundation.'
+					'Your donor-advised fund has your request to give USD 500.00 to Better Giving for Hope Foundation.'
 				);
 			}
 		});
 
-		it('says the fund pays the sponsor, under its EIN, and the sponsor decides the grant', async () => {
+		it('says the fund pays the sponsor, under its EIN', async () => {
 			for (const arm of await arms({ sponsor: SPONSOR })) {
 				expect(arm).toContain(
-					'Your fund pays Better Giving (EIN 87-3758939), usually within a few weeks. Better Giving’s Terms of Service give it the final decision on grants to Hope Foundation. There is nothing more you need to do.'
+					'Your fund pays Better Giving (EIN 87-3758939), usually within a few weeks. There is nothing more you need to do.'
 				);
 				expect(arm).not.toContain('pays Hope Foundation');
 			}
@@ -108,6 +108,15 @@ describe('grantRequested.template — what the donor is told when their fund has
 			const message = await renderEmail(grantRequested.template(data({ sponsor: SPONSOR })));
 			expect(message.text.trim().split('\n').at(-1)).toBe('Better Giving');
 		});
+	});
+
+	it('closes on a name that ends in its own stop without a second one', async () => {
+		const legalName = 'Hope Foundation, Inc.';
+		const sponsor = { legalName: 'Better Giving', ein: '87-3758939' };
+		for (const arm of [...(await arms({ legalName })), ...(await arms({ legalName, sponsor }))]) {
+			expect(arm).toContain('Hope Foundation, Inc.');
+			expect(arm).not.toContain('Inc..');
+		}
 	});
 
 	/** fundraiser words only: the processor behind the fund's window is never the donor's business. */

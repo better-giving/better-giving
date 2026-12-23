@@ -199,7 +199,7 @@ describe('How your gift works on the plain donation page', () => {
 		}
 	};
 
-	it('stands its four questions under the form where the form has a sponsor', () => {
+	it('stands its two questions under the form where the form has a sponsor', () => {
 		const root = mount(
 			<PlainDonationPage
 				config={SPONSORED}
@@ -212,12 +212,7 @@ describe('How your gift works on the plain donation page', () => {
 		expect(section?.querySelector('h2')?.textContent).toBe('How your gift works');
 		expect(
 			[...(section?.querySelectorAll('.page-faq-question') ?? [])].map((q) => q.textContent)
-		).toEqual([
-			'Who receives my donation?',
-			'Who decides where it goes?',
-			'What if I pick a program or add a note?',
-			'Is my donation tax-deductible?'
-		]);
+		).toEqual(['How does my donation work to benefit nonprofits?', 'Can I receive a tax receipt?']);
 	});
 
 	it('draws none of it where the form has no sponsor', () => {

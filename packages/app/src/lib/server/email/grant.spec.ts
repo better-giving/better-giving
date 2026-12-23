@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OrgProfile } from '../db/schema';
-import { type GrantRequestedInput, renderGrantRequested } from './grant';
+import { type GrantNoticeInput, renderGrantReceived, renderGrantRequested } from './grant';
 
 // pins that the request notice's sponsor reaches the template. what the notice says is
 // packages/emails/src/templates/grant-requested.spec.tsx's.
@@ -27,7 +27,7 @@ const ORG: OrgProfile = {
 	supporterFundraisersEnabled: true
 };
 
-function input(overrides: Partial<GrantRequestedInput> = {}): GrantRequestedInput {
+function input(overrides: Partial<GrantNoticeInput> = {}): GrantNoticeInput {
 	return {
 		org: ORG,
 		donorName: 'Ada Lovelace',
@@ -39,14 +39,22 @@ function input(overrides: Partial<GrantRequestedInput> = {}): GrantRequestedInpu
 	};
 }
 
-describe('renderGrantRequested', () => {
-	it('hands the sponsor to the template, so the mail names who the fund pays', async () => {
-		const result = await renderGrantRequested(
-			input({ sponsor: { legalName: 'Better Giving', ein: '87-3758939' } })
-		);
-		if (!result.ok) throw new Error(result.detail);
-		expect(result.message.subject).toBe(
+describe('a sponsored grant', () => {
+	it.each([
+		[
+			'request',
+			renderGrantRequested,
 			'Your grant request to Better Giving for Hope Foundation is on its way'
-		);
-	});
+		],
+		['thank-you', renderGrantReceived, 'Better Giving received your gift for Hope Foundation']
+	] as const)(
+		'hands the sponsor to the %s, so the mail names who the fund pays',
+		async (_, render, subject) => {
+			const result = await render(
+				input({ sponsor: { legalName: 'Better Giving', ein: '87-3758939' } })
+			);
+			if (!result.ok) throw new Error(result.detail);
+			expect(result.message.subject).toBe(subject);
+		}
+	);
 });

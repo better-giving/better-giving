@@ -174,7 +174,7 @@ describe('the server’s first html', () => {
 		expect(node.localName).toBe('bg-donate-form');
 		const line = node.nextElementSibling;
 		expect(line?.textContent).toBe(
-			'By donating here, you make your donation to Better Giving and agree to its Terms of Service and Privacy Policy.'
+			`${config.deductibilityStatement} Your donation is made to Better Giving, a tax-exempt US 501(c)(3) charity that grants unrestricted funds to ${config.orgLegalName} on your behalf. As a legal matter, Better Giving must provide any donations to ${config.orgLegalName} on an unrestricted basis, regardless of any designations or restrictions made by you. By making a donation to Better Giving, you agree to our Terms of Service, Privacy Policy.`
 		);
 		expect(
 			[...(line?.querySelectorAll('a') ?? [])].map((link) => [
@@ -198,7 +198,9 @@ describe('the server’s first html', () => {
 			]
 		]);
 		// the server draws it too, so it stands before the form's script runs.
-		expect(served({ ...BOX, config }).textContent).toContain('By donating here');
+		expect(served({ ...BOX, config }).textContent).toContain(
+			'Your donation is made to Better Giving'
+		);
 	});
 
 	it('states nothing under a form with no sponsor', () => {

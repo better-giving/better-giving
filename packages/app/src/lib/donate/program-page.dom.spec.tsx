@@ -260,17 +260,15 @@ describe('How your gift works on a program’s page', () => {
 		}
 	};
 
-	it('stands its four questions in main, after the program and its form', async () => {
+	it('stands its two questions in main, after the program and its form', async () => {
 		const root = await programPage({ config: SPONSORED });
 		expect(root.querySelectorAll('.page-gift-agreement')).toHaveLength(1);
 		const section = one(root, 'main > [data-area="gift-faq"]');
 		expect(section.previousElementSibling?.classList.contains('page-program-layout')).toBe(true);
 		expect(section.querySelector('h2')?.textContent).toBe('How your gift works');
 		expect([...section.querySelectorAll('.page-faq-question')].map((q) => q.textContent)).toEqual([
-			'Who receives my donation?',
-			'Who decides where it goes?',
-			'What if I pick a program or add a note?',
-			'Is my donation tax-deductible?'
+			'How does my donation work to benefit nonprofits?',
+			'Can I receive a tax receipt?'
 		]);
 	});
 

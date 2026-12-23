@@ -551,8 +551,6 @@ describe('How your gift works under the profile head', () => {
 	// the questions a page answers where its form has a fiscal sponsor (`giftFaq` in ./gift-terms.ts).
 	// ./page-view.dom.spec.tsx holds their answers and the campaign's layouts.
 	const SPONSORED = giftFaq({
-		orgLegalName: 'Harbor Light',
-		deductibilityStatement: 'Better Giving is a 501(c)(3). Your gift is tax-deductible.',
 		sponsor: {
 			legalName: 'Better Giving, Inc.',
 			ein: '87-3758939',
@@ -566,18 +564,13 @@ describe('How your gift works under the profile head', () => {
 		['feature', FEATURE]
 	] as const;
 
-	it.each(LAYOUTS)('draws its heading and four questions after the %s’s box', (_, profile) => {
+	it.each(LAYOUTS)('draws its heading and two questions after the %s’s box', (_, profile) => {
 		const root = draw(profile, { giftFaq: SPONSORED });
 		const section = part(root, 'gift-faq');
 		expect(section?.querySelector('h2')?.textContent).toBe('How your gift works');
 		expect(
 			[...(section?.querySelectorAll('.page-faq-question') ?? [])].map((q) => q.textContent)
-		).toEqual([
-			'Who receives my donation?',
-			'Who decides where it goes?',
-			'What if I pick a program or add a note?',
-			'Is my donation tax-deductible?'
-		]);
+		).toEqual(['How does my donation work to benefit nonprofits?', 'Can I receive a tax receipt?']);
 		const areas = order(root);
 		expect(areas.filter((one) => one === 'gift-faq')).toHaveLength(1);
 		expect(areas.indexOf('box')).toBeLessThan(areas.indexOf('gift-faq'));

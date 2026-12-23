@@ -4,6 +4,12 @@ import type { Dedication } from './receipt';
 // what ./grant-requested.tsx and ./grant-received.tsx say alike, so the two mails a donor gets
 // about one gift from their fund cannot word the same fact two ways.
 
+/** the fiscal sponsor a sponsored grant is paid to: its legal name and EIN. */
+export interface GrantSponsor {
+	readonly legalName: string;
+	readonly ein: string;
+}
+
 /**
  * why neither mail is a receipt, in the words both carry.
  *

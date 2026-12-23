@@ -664,8 +664,6 @@ describe('How your gift works', () => {
 	// the questions a page answers where its form has a fiscal sponsor, as ./gift-terms.ts words
 	// them; ./gift-terms.spec.ts holds the words themselves to the letter.
 	const SPONSORED = giftFaq({
-		orgLegalName: 'Northside Neighbors',
-		deductibilityStatement: 'Better Giving is a 501(c)(3). Your gift is tax-deductible.',
 		sponsor: {
 			legalName: 'Better Giving, Inc.',
 			ein: '87-3758939',
@@ -674,10 +672,8 @@ describe('How your gift works', () => {
 		}
 	});
 	const QUESTIONS = [
-		'Who receives my donation?',
-		'Who decides where it goes?',
-		'What if I pick a program or add a note?',
-		'Is my donation tax-deductible?'
+		'How does my donation work to benefit nonprofits?',
+		'Can I receive a tax receipt?'
 	];
 	// a feature on three tiers and a photo, with no questions of its own.
 	const FEATURE_NO_FAQ = { ...FEATURE, tiers: [tier(2500), tier(5000), tier(10000)], faq: [] };
@@ -707,7 +703,7 @@ describe('How your gift works', () => {
 		['donation', 'donation_page', defaultDonationPage()]
 	] as const;
 
-	it.each(PAGES)('draws its heading and four questions in the %s', (layout, type, page) => {
+	it.each(PAGES)('draws its heading and two questions in the %s', (layout, type, page) => {
 		const root = mount(<PageView {...props(type, page, { giftFaq: SPONSORED })} />);
 		expect(layoutOf(root)).toBe(layout);
 		expect(gift(root)).toEqual({ heading: 'How your gift works', questions: QUESTIONS });
@@ -726,7 +722,7 @@ describe('How your gift works', () => {
 		const root = mount(<PageView {...props(type, page, { giftFaq: null })} />);
 		expect(root.querySelector('[data-area="gift-faq"]')).toBeNull();
 		expect(said(root)).toEqual([]);
-		expect(root.textContent).not.toContain('Who decides where it goes?');
+		expect(root.textContent).not.toContain('Can I receive a tax receipt?');
 	});
 
 	it('stands straight after the page’s own questions, open where they are folded', () => {
@@ -737,7 +733,7 @@ describe('How your gift works', () => {
 		const feature = mount(<PageView {...props('campaign', FEATURE, { giftFaq: SPONSORED })} />);
 		expect(areas(feature).slice(-4)).toEqual(['faq', 'gift-faq', 'about', 'share']);
 		expect(feature.querySelector('[data-area="gift-faq"] details')).toBeNull();
-		expect(feature.querySelectorAll('[data-area="gift-faq"] .page-faq-answer')).toHaveLength(4);
+		expect(feature.querySelectorAll('[data-area="gift-faq"] .page-faq-answer')).toHaveLength(2);
 		expect(feature.querySelector('[data-area="faq"] details')).not.toBeNull();
 	});
 
@@ -759,18 +755,23 @@ describe('How your gift works', () => {
 		expect(areas(donation)).toEqual(['title', 'chooser', 'box', 'gift-faq', 'about', 'share']);
 	});
 
-	it('answers each question, linking the sponsor’s terms in a tab of its own', () => {
+	it('answers each question a paragraph at a time, linking the sponsor’s terms in a tab of its own', () => {
 		const root = mount(<PageView {...props('campaign', CARD, { giftFaq: SPONSORED })} />);
 		const answers = [...root.querySelectorAll('[data-area="gift-faq"] .page-faq-answer')];
-		expect(answers.map((answer) => answer.textContent)).toEqual([
-			'Your donation is made to Better Giving (EIN 87-3758939), a tax-exempt US 501(c)(3) charity, with your recommendation that it be granted to Northside Neighbors as unrestricted funds.',
-			'Better Giving has exclusive legal control over your donation and makes the final decision on grants. It may select another eligible charity to receive the grant, as Better Giving’s Terms of Service explain.',
-			'Any program, fund, designation or restriction you choose is treated as a recommendation only.',
-			'Better Giving is a 501(c)(3). Your gift is tax-deductible. Check with your tax advisor, as rules vary.'
+		expect(
+			answers.map((answer) => [...answer.querySelectorAll('p')].map((p) => p.textContent))
+		).toEqual([
+			[
+				'Better Giving handles all donation processing and reporting, and grants your donation to the nonprofit you selected. In rare cases, such as a nonprofit losing its charity status, Better Giving may grant it to another eligible charity instead, as our Terms explain.'
+			],
+			[
+				'Yes! We will email you a tax receipt immediately after your donation.',
+				'To ensure deductibility, please check with your tax advisor, as rules vary by country and state.'
+			]
 		]);
 		const links = [...root.querySelectorAll('[data-area="gift-faq"] a')];
 		expect(
 			links.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('target')])
-		).toEqual([['Terms of Service', 'https://sponsor.example/terms-of-use/', '_blank']]);
+		).toEqual([['our Terms', 'https://sponsor.example/terms-of-use/', '_blank']]);
 	});
 });

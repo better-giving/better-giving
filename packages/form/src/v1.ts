@@ -424,8 +424,8 @@ export type PayableCoin = {
  * are what a tax-deductible gift is solicited under, which is why they are required strings here
  * rather than `?`, and `readFormConfig` in ./config.ts refuses a response missing one. the element
  * draws no `deductibilityStatement`, and states an EIN only in the IRA (QCD) transfer details
- * (`Pledge` below); a page around a sponsored form answers with the statement (`giftFaq` in
- * packages/app/src/lib/donate/gift-terms.ts).
+ * (`Pledge` below); the line under a sponsored form opens with the statement
+ * (`giftAgreement` in packages/app/src/lib/donate/gift-terms.ts).
  */
 export type FormConfig = {
 	readonly formId: string;
