@@ -309,8 +309,8 @@ export type CheckoutContext = {
 	readonly estimate: FeeEstimate | null;
 	/**
 	 * the contribution row's draft, or `null` where the card asks none: the config carries no
-	 * `contribution`, or an answer left out the one it was sent (`acceptQuote`), after
-	 * which the row is gone for the card's life.
+	 * `contribution`, or a quote left out the one it was sent (`acceptQuote`), after which the row is
+	 * gone for the card's life.
 	 */
 	readonly contribution: ContributionDraft | null;
 	readonly quote: Quote | null;
@@ -580,8 +580,8 @@ export function offeredRates(context: CheckoutContext): readonly number[] {
 /**
  * whether the review step draws the contribution row: the card asks one, the gift is one-time, and
  * the rail is one that takes a contribution. the rail is the one the fee row prices
- * (`currentEstimate` below), and stock is one only where its gift is reviewed (`pressesOnDetails`
- * below). off this, the draft is kept and nothing is counted.
+ * (`currentEstimate` below), and stock is one only where the decided gift gives shares (`stockGiven`
+ * above). off this, the draft is kept and nothing is counted.
  */
 export function contributionIsAsked(context: CheckoutContext): boolean {
 	const method = context.payerDraft.method ?? pickedMethod(context);

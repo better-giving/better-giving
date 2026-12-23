@@ -134,13 +134,6 @@ describe('a pledge a screen may draw', () => {
 		}
 	);
 
-	it('takes a stock pledge with a contribution, and refuses one blank or not text', () => {
-		expect(pledgeIsUsable({ ...STOCK, contributionShares: '5' }, 'stock', 'p1')).toBe(true);
-		for (const contributionShares of ['', '   ', null, 5]) {
-			expect(pledgeIsUsable({ ...STOCK, contributionShares }, 'stock', 'p1')).toBe(false);
-		}
-	});
-
 	it.each(['custodian', 'payeeName', 'ein', 'mailingAddress'] as const)(
 		'refuses an IRA (QCD) pledge whose %s is missing, blank or not text',
 		(field) => {

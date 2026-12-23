@@ -5185,8 +5185,8 @@ describe('the contribution row', () => {
 		}
 
 		/** the donor at the review step of a gift of `shares` of AAPL, its challenge answered. */
-		function stockReview(shares: string, config = STOCK) {
-			const run = harness({ config });
+		function stockReview(shares: string) {
+			const run = harness({ config: STOCK });
 			run.actor.send({ type: 'PICK_METHOD', method: 'stock' });
 			gives(run.actor, shares);
 			run.actor.send({ type: 'CONTINUE' });
@@ -5228,6 +5228,8 @@ describe('the contribution row', () => {
 				{ rate: 0.1, shares: '1' },
 				{ rate: 0.15, shares: '2' }
 			]);
+			// 10% of 9 is nearer to one share than 15% is.
+			expect(rates('9', [0.05, 0.1, 0.15])).toEqual([{ rate: 0.1, shares: '1' }]);
 			expect(rates('2', [0.1, 0.2])).toEqual([]);
 			expect(rates('9000000', [0.1, 0.2])).toEqual([{ rate: 0.1, shares: '900000' }]);
 			expect(contributionShareRates(CONFIG, '50')).toEqual([]);

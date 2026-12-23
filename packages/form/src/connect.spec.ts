@@ -1324,7 +1324,7 @@ describe('the contribution projection', () => {
 
 	describe('on a stock gift', () => {
 		/** the review step of a gift of `shares` of AAPL, given to one program. */
-		const stockReview = (shares: string, config: FormConfig = SPONSORED) =>
+		const stockReview = (shares: string) =>
 			api(
 				(send) => {
 					send({ type: 'PICK_METHOD', method: 'stock' } as never);
@@ -1334,7 +1334,7 @@ describe('the contribution projection', () => {
 				},
 				{
 					config: {
-						...config,
+						...SPONSORED,
 						paymentMethods: ['card', 'stock'],
 						program: { mode: 'pinned', name: 'Clean water' }
 					},
