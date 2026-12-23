@@ -9134,7 +9134,8 @@ describe('a crypto gift', () => {
 			/^The address for this gift closed on November 21, 2023 at .+\. If you sent your gift before then, this page changes when it arrives\.$/
 		);
 		expect(card.find('.deposit').hidden).toBe(true);
-		expect(card.find('.takeover > .foot > [part~="action-quiet"]').hidden).toBe(true);
+		// nothing on this screen goes back: the gift may already be on its way.
+		expect(card.find('.takeover .step-dots').hidden).toBe(true);
 	});
 
 	it('says the address closing, and the address expiring, to a caret on the heading', async () => {

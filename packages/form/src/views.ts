@@ -621,8 +621,8 @@ type Receipt = 'none' | 'charged' | 'pending';
 type Takeover = {
 	readonly heading: string;
 	/**
-	 * whether the step marks stand beside the heading, as on the last step's head. they are the only
-	 * way back from a screen that answers that step's press.
+	 * whether the step marks stand beside the heading, as on the last step's head. a screen that
+	 * draws them has no other way back.
 	 */
 	readonly marks: boolean;
 	readonly body: string;
@@ -647,8 +647,8 @@ type Takeover = {
 	/** where and how much to send a `crypto` gift, on the one screen that states it. */
 	readonly deposit: DepositScreen | null;
 	/**
-	 * the press that starts a new card, on a screen the gift ended on. `filled` draws it as the registry's secondary button rather than as words, which is how the
-	 * pledge screens draw theirs.
+	 * the press that starts a new card, on a screen the gift ended on. `filled` draws it as the
+	 * registry's secondary button rather than as words, which is how the pledge screens draw theirs.
 	 */
 	readonly secondary: { readonly label: string; readonly filled?: true } | null;
 	/** what a saved pledge's screens list (./pledge-screen.ts), on the screens that have one. */
@@ -1680,8 +1680,9 @@ export function createCard(
 	 * subtrees and only one is ever on screen, so a shared set would have to be re-parented on every
 	 * patch. it is also what lets the current mark be a `<span>` at build time — head `index` is
 	 * only ever drawn while the flow is on step `index`, so which of its marks is the current one
-	 * never changes, and a tag name is the one thing a patch cannot move. the correction screen
-	 * has a head of its own, built at the last step's index because that step's press reached it.
+	 * never changes, and a tag name is the one thing a patch cannot move. the takeover's screens
+	 * share a head of their own, built at the last step's index because that step's press reached
+	 * each one that draws it.
 	 *
 	 * `type="button"` on every one of them, and it is not optional inside a `<form>`: a `<button>`
 	 * defaults to submitting, and on the review step the form's default button is Donate. a mark

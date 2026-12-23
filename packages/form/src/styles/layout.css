@@ -332,8 +332,8 @@ form {
 }
 
 /*
- * the end of a takeover, as one group: the control that starts a new card, a pledge's emailed
- * instructions, or the address screen's line saying where its details were sent.
+ * the end of a takeover: the control that starts a new card, a pledge's emailed instructions, or
+ * the address screen's line saying where its details were sent. a screen draws one of the three.
  *
  * the control keeps its own `align-self: start` (`[part~='action-quiet']` in ./parts.css), except
  * where it is drawn as a button: the pledge screens' two take the column's width (`.foot > .ds-btn`
@@ -342,7 +342,6 @@ form {
 .foot {
 	display: flex;
 	flex-direction: column;
-	gap: var(--_sp1);
 }
 
 /*

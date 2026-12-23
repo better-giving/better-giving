@@ -1868,13 +1868,13 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the quiet action at its own size: a text control, for stepping back off a numbered step and for
- * the second control on a full-card screen. the quiet actions drawn as the registry's secondary
- * button — the employer ask's Skip, beside its Send (../employer-ask.ts), and a pledge screen's Done
- * and emailed instructions (../views.ts) — are the registry's to draw, so both rules here leave out
- * whatever carries its class. it is a button, and the card underlines a link `<a href>`
- * and nothing else (`what is underlined` in ./parts.browser.spec.ts), so what says it is pressable
- * is the brand drawn as ink, step 11, the pointer's step to 12 below, and the card's focus ring.
+ * the quiet action at its own size: a text control, for the second control on a full-card screen.
+ * the quiet actions drawn as the registry's secondary button — the employer ask's Skip, beside its
+ * Send (../employer-ask.ts), and a pledge screen's Done and emailed instructions (../views.ts) —
+ * are the registry's to draw, so both rules here leave out whatever carries its class. it is a
+ * button, and the card underlines a link `<a href>` and nothing else (`what is underlined` in
+ * ./parts.browser.spec.ts), so what says it is pressable is the brand drawn as ink, step 11, the
+ * pointer's step to 12 below, and the card's focus ring.
  */
 [part~='action-quiet']:where(:not(.ds-btn)) {
 	display: inline-flex;
@@ -2446,8 +2446,12 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  *
  * one control per value and no control inside another: the mark is the affordance and never a target
  * of its own (`run` in ../deposit.ts argues what that buys and what it costs).
+ *
+ * positioned so its ground paints over the QR's, whose top margin (`.qr` in ./layout.css) pulls the
+ * code's light ground up across this one's bottom edge.
  */
 .deposit .run {
+	position: relative;
 	align-items: baseline;
 	padding: 0 var(--_sp1);
 	background: var(--_n3);

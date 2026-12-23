@@ -1276,8 +1276,9 @@ export function connect<
 	const busy = isWorking(snapshot);
 	const selectedFrequency: Frequency | undefined = draft.frequency;
 	/**
-	 * which numbered step the donor is standing on, or `null` on a screen that is not one. a screen
-	 * that answers the last step's press counts as that step (`numberedStepOf` above).
+	 * which numbered step the donor is standing on, or `null` on a screen that is not one. the
+	 * correction screen, the mandate and an open deposit address count as the last step
+	 * (`numberedStepOf` above).
 	 */
 	const standingOn = numberedStepOf(snapshot);
 	const state = toState(snapshot);

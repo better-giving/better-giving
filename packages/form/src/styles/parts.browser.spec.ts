@@ -2723,6 +2723,21 @@ describe('the address screen', () => {
 		expect(head.scrollWidth).toBeLessThanOrEqual(head.clientWidth);
 	});
 
+	it('keeps the address’s ground whole over the QR’s pulled up under it', () => {
+		const root = drawn({ width: '375px' });
+		const run = root.querySelector('.instruction .run') as HTMLElement;
+		const qr = root.querySelector('.qr') as HTMLElement;
+		run.scrollIntoView({ block: 'center' });
+		const ground = run.getBoundingClientRect();
+		const code = qr.getBoundingClientRect();
+		// the two overlap, which is what makes the paint order below worth asking about.
+		expect(code.top).toBeLessThan(ground.bottom);
+
+		const host = root.getRootNode() as Document | ShadowRoot;
+		const edge = host.elementFromPoint((code.left + code.right) / 2, ground.bottom - 1);
+		expect(run.contains(edge)).toBe(true);
+	});
+
 	it('draws the QR dark on white, four modules of ground around it and two underneath', () => {
 		const root = drawn({ seed: '#0a0a0a' });
 		const qr = root.querySelector('.qr') as HTMLElement;

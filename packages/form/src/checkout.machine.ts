@@ -2090,7 +2090,7 @@ export const checkoutMachine = setup({
 		 * on entry to both editable steps rather than on each route back into them, because every
 		 * way back — leaving the correction screen, a mandate or a deposit address, retrying a failure,
 		 * retrying an expired verification — leaves behind an intent that is spent or abandoned and
-		 * the decisions that were made about it. One place, so a fifth route in cannot forget one.
+		 * the decisions that were made about it. One place, so a new route in cannot forget one.
 		 * the amount step has no entry, so those three screens' mark for it runs this itself.
 		 * it is idempotent, which is what lets a donor walking from the details step to the review
 		 * step run it twice without losing anything they typed.
