@@ -759,6 +759,22 @@ describe('a form is served only on a processor that can settle', () => {
 		expect(served.providers).toEqual([{ name: 'stripe', publishableKey: 'pk_test_notarealkey' }]);
 	});
 
+	// Monthly is read across `ready`, so a processor on it with no notice variable could take Monthly
+	// off a form that never offers that processor.
+	it('leaves a processor short of its notice variable off ready, and on configured', () => {
+		const { PAYPAL_WEBHOOK_ID: _, ...paypal } = PAYPAL_CONFIGURED;
+		const stripe = { ...STRIPE_KEYS, STRIPE_WEBHOOK_SECRET: 'whsec_notarealsecret' };
+
+		const processors = createPaymentProviders({ ...stripe, ...paypal });
+
+		expect(processors.configured).toEqual(['stripe', 'paypal']);
+		expect(processors.ready).toEqual(['stripe']);
+		expect(createPaymentProviders({ ...stripe, ...PAYPAL_CONFIGURED }).ready).toEqual([
+			'stripe',
+			'paypal'
+		]);
+	});
+
 	it('does not serve a form on PayPal without PAYPAL_WEBHOOK_ID', () => {
 		const served = servedProcessors({
 			PAYPAL_CLIENT_ID: 'notarealclientid',

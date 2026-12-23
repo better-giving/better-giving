@@ -120,19 +120,19 @@ describe('offeredCadences', () => {
 	 * intersection is everything — which would be this module offering Monthly on a deployment with
 	 * no processor to collect it.
 	 */
-	it('offers one-time alone where no processor is configured', () => {
+	it('offers one-time alone where no processor is ready', () => {
 		expect(offeredCadences({})).toEqual(['one_time']);
 	});
 
 	/**
-	 * every configured processor has to be able to collect a cadence before a donor is shown it.
+	 * every processor read has to be able to collect a cadence before a donor is shown it.
 	 *
 	 * `FormConfig` in packages/form/src/v1.ts carries one flat list for the whole form and a donor
 	 * picks a cadence before a rail, so a cadence one processor cannot collect is one some donors
 	 * would pick and none of them could pay — and CLAUDE.md's repeating-gifts rule is that such a
 	 * cadence is not offered in the first place.
 	 */
-	it('offers a cadence only where every configured processor can collect it', () => {
+	it('offers a cadence only where every processor read can collect it', () => {
 		expect(offeredCadences({ stripe: { state: 'ready' }, paypal: { state: 'absent' } })).toEqual([
 			'one_time'
 		]);
@@ -177,7 +177,7 @@ describe('readOfferedCadences', () => {
 	 * the intersection, read end to end: a donor picks a cadence before a rail, so a cadence one of
 	 * the two cannot collect is one some donors would pick and none of them could pay.
 	 */
-	it('offers one-time alone where one of two configured accounts cannot collect', async () => {
+	it('offers one-time alone where one of two ready accounts cannot collect', async () => {
 		const both = processorsOf(
 			port({ ok: true, value: 'ready' }),
 			port({ ok: true, value: 'absent' }, 'paypal')
@@ -211,7 +211,7 @@ describe('readOfferedCadences', () => {
 		}
 	);
 
-	it('offers every cadence where both configured accounts can collect', async () => {
+	it('offers every cadence where both ready accounts can collect', async () => {
 		const both = processorsOf(
 			port({ ok: true, value: 'ready' }),
 			port({ ok: true, value: 'ready' }, 'paypal')

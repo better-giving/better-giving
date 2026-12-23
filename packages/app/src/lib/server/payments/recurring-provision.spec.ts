@@ -113,14 +113,14 @@ describe('readRecurringProvision', () => {
 
 describe('readRecurringProvisions', () => {
 	/**
-	 * one reading per configured processor, each under the name of the account it was read from.
+	 * one reading per ready processor, each under the name of the account it was read from.
 	 *
 	 * the pairing is the whole claim. the console draws each standing in that processor's own fold
 	 * and `offeredCadences` in ../forms/offered-cadences.ts intersects them, so a reading filed under
 	 * the wrong name is a Stripe account's answer sent to a screen about PayPal — and both readings
 	 * being the same value is what would let a map keyed by position pass.
 	 */
-	it('files each configured processor’s standing under its own name', async () => {
+	it('files each ready processor’s standing under its own name', async () => {
 		const both = processorsOf(
 			port({ read: { ok: true, value: 'ready' } }),
 			port({ read: { ok: true, value: 'archived' } }, 'paypal')
@@ -158,7 +158,7 @@ describe('readRecurringProvisions', () => {
 	});
 
 	/** a fresh fork, holding nobody's credentials. */
-	it('reports nothing at all where no processor is configured', async () => {
+	it('reports nothing at all where no processor is ready', async () => {
 		expect(await readRecurringProvisions(processorsOf())).toEqual({});
 	});
 });
@@ -211,8 +211,8 @@ describe('setUpRecurringGiftsOn', () => {
 	/**
 	 * one press, one report per configured processor, each under the name of the account it acted on.
 	 *
-	 * the pairing is the claim: a donor is offered a repeating gift only where every configured
-	 * processor can collect one, so an operator pressing once has to be told which account moved —
+	 * the pairing is the claim: a donor is offered a repeating gift only where every processor
+	 * a form is paid on can collect one, so an operator pressing once has to be told which account moved —
 	 * and a report filed under the wrong name is a PayPal account reported as a Stripe one.
 	 */
 	it('files each configured processor’s report under its own name', async () => {
@@ -261,8 +261,8 @@ describe('setUpRecurringGiftsOn', () => {
 
 	/**
 	 * one processor's refusal is the whole press's answer, and never averaged away by the other's
-	 * success: a deployment offers a repeating gift only where every configured processor can collect
-	 * one, so a press that left one account short left the deployment where it was.
+	 * success: a deployment offers a repeating gift only where every processor a form is paid on can
+	 * collect one, so a press that left one of those accounts short changed nothing a donor sees.
 	 */
 	it('answers with the worst of them where one processor refused', async () => {
 		const both = processorsOf(

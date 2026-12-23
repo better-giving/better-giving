@@ -20,8 +20,8 @@ import type { PaymentProcessor } from './payments.js';
 // that can disagree.
 //
 // **one press over every one of them, and never one control per processor.** a donor is offered a
-// gift that repeats only where every configured processor can collect one, so an account set up on
-// its own moves nothing a donor can see — and a control offering that choice would be offering a
+// gift that repeats only where every processor a form is paid on can collect one, so an account set
+// up on its own may move nothing a donor can see — and a control offering that choice would be offering a
 // state that helps nobody. what the press answers with is one report per account it acted on and
 // one word over the whole, which is the worst of them.
 //
@@ -153,8 +153,8 @@ export interface ProcessorRecurringSetup {
  * what one press reports back, in one total shape whichever arm produced it.
  *
  * `outcome` is the worst of the accounts below, and the accounts below are the ones the press was
- * about: a deployment offers a repeating gift only where every configured processor can collect
- * one, so one account left short is the whole press left short, and a word taken off the best of
+ * about: a deployment offers a repeating gift only where every processor a form is paid on can
+ * collect one, so one account left short is the whole press left short, and a word taken off the best of
  * them would report a deployment as ready that is not. a press naming one processor is about that
  * account alone, so no other account's refusal is ever in that word.
  *

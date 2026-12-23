@@ -2017,6 +2017,28 @@ describe('mintQuote() — a gift on PayPal’s rails', () => {
 		expect(result.ok || result.message).not.toContain('Stripe');
 	});
 
+	/**
+	 * a donor on a page kept from before PayPal lost its notice variable. forms have stopped offering
+	 * PayPal by then, and the gift is still taken on it.
+	 */
+	it('charges a gift on a processor forms no longer offer, beside one they do', async () => {
+		const { PAYPAL_WEBHOOK_ID: _, ...paypalKeys } = PAYPAL_ENV;
+		const card = provider();
+		const paypal = paypalProvider();
+
+		const result = await mint(
+			{
+				...deps({ env: { ...STRIPE_ENV, ...paypalKeys } }),
+				processors: { ...processorsOf(card.port, paypal.port), ready: ['stripe'] }
+			},
+			{ method: 'paypal' }
+		);
+
+		expect(result.ok).toBe(true);
+		expect(paypal.requests).toHaveLength(1);
+		expect(card.requests).toHaveLength(0);
+	});
+
 	// a card rail on a deployment holding no Stripe key reaches no adapter at all, which is the
 	// whole of what `Processors.forRail` buys: the two processors never compete for a rail, and
 	// PayPal can mint nothing for one of Stripe's.
