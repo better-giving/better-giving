@@ -1572,6 +1572,12 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	grid-column: 1 / -1;
 }
 
+/* with no fee between them, the group's lower hairline is the one the total is read against. */
+.row.contribution:not([hidden]) + .row.fee[hidden] + .row.total {
+	padding-block-start: 0;
+	border-block-start: 0;
+}
+
 .contribution-line {
 	display: flex;
 	flex-wrap: wrap;

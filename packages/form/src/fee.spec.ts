@@ -328,9 +328,8 @@ describe('estimateDeductedFee', () => {
 	});
 
 	it('withholds the deduction on every degradation the gross-up withholds on', () => {
-		// the gross-up and the deduction share one predicate, so a misconfigured rule takes both
-		// figures off the row together. a donor shown one and not the other reads a row that
-		// contradicts itself — the switch says the org pays a fee that the row says does not exist.
+		// the gross-up and the deduction share one predicate, so a misconfigured rule is refused by
+		// both: a gift the form could not price must not have a fee recorded against it.
 		for (const [amountMinor, rule] of [
 			[5000, undefined],
 			[0, CARD],

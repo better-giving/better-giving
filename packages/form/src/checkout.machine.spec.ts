@@ -750,6 +750,7 @@ describe('the review step', () => {
 		actor.send({ type: 'TOGGLE_FEE_COVERAGE' });
 
 		expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 106, totalMinor: 2606 });
+		expect(actor.getSnapshot().context.payerDraft.coversFee).toBe(true);
 	});
 });
 

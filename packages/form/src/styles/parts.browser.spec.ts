@@ -3221,6 +3221,28 @@ describe('the fee switch', () => {
 		expect(radius(track)).toBeGreaterThan(radius(tile));
 		expect(radius(tile)).toBe(6);
 	});
+
+	it.each([
+		['off', false],
+		['on', true]
+	])(
+		'draws one line between the contribution and what follows it, with the switch %s',
+		async (_name, on) => {
+			const { shadow } = await mount({
+				...CONFIG,
+				sponsor: { legalName: 'Better Giving', ein: CONFIG.ein },
+				contribution: { options: [0.1, 0.2], startsAt: 0.1 }
+			});
+			if (on) (shadow.querySelector(".fee-decision [part~='checkbox']") as HTMLElement).click();
+			await atReview(shadow);
+			const row = (name: string) =>
+				getComputedStyle(shadow.querySelector(`.row.${name}`) as Element);
+
+			expect(row('contribution').borderBottomWidth).toBe('1px');
+			expect(row('fee').display === 'none').toBe(!on);
+			expect(row('total').borderTopWidth).toBe(on ? '1px' : '0px');
+		}
+	);
 });
 
 // one treatment across every surface a donor operates, measured off the drawn box rather than read
