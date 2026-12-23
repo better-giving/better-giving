@@ -1355,7 +1355,7 @@ describe('the contribution projection', () => {
 			expect(get().contribution).toStrictEqual({
 				sponsor: { legalName: 'Better Giving, Inc.', shortName: 'Better Giving' },
 				minor: 0,
-				shares: { added: null, total: '50 shares of AAPL' },
+				shares: { added: null, total: '50 shares' },
 				refusal: null
 			});
 			expect(get().contributionGroup).toMatchObject({
@@ -1388,13 +1388,13 @@ describe('the contribution projection', () => {
 
 			const stockSummary = [
 				{ label: 'Gift', value: '10 shares of AAPL' },
-				{ label: 'Donation for Better Giving', value: '1 share of AAPL' },
+				{ label: 'Donation for Better Giving', value: '1 share' },
 				{ label: 'Program', value: 'Clean water' },
-				{ label: 'Total', value: '11 shares of AAPL' }
+				{ label: 'Total', value: '11 shares' }
 			];
 			expect(get().contribution).toMatchObject({
 				minor: 0,
-				shares: { added: '1 share of AAPL', total: '11 shares of AAPL' }
+				shares: { added: '1 share', total: '11 shares' }
 			});
 			expect(get().state).toMatchObject({ step: 'give', stockSummary });
 
@@ -1414,7 +1414,7 @@ describe('the contribution projection', () => {
 			field().onChange('2.5');
 			expect(get().contributionField).toMatchObject({ value: '2.5' });
 			expect(actor.getSnapshot().context.contribution).toMatchObject({ typedMinor: null });
-			expect(get().contribution).toMatchObject({ shares: { added: '2.5 shares of AAPL' } });
+			expect(get().contribution).toMatchObject({ shares: { added: '2.5 shares' } });
 		});
 
 		it.each([

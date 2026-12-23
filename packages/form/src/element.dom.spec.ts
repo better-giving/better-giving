@@ -7723,19 +7723,17 @@ describe('what the donor gives, on the first step', () => {
 
 			expect(list(card)).toEqual([
 				['Gift', '50 shares of AAPL'],
-				['Donation for Better Giving', '5 shares of AAPL'],
-				['Total', '55 shares of AAPL']
+				['Donation for Better Giving', '5 shares'],
+				['Total', '55 shares']
 			]);
 			expect(under(card)).toEqual(['row contribution']);
-			expect(said(card)).toBe(
-				'Contribution of 5 shares of AAPL added. Total is 55 shares of AAPL.'
-			);
+			expect(said(card)).toBe('Contribution of 5 shares added. Total is 55 shares.');
 			expect(card.text('[part~="submit"]')).toBe('Continue');
 
 			press(tile(card, 0));
 			await settle();
 			expect(list(card)).toEqual([['Gift', '50 shares of AAPL']]);
-			expect(said(card)).toBe('Contribution removed. Total is 50 shares of AAPL.');
+			expect(said(card)).toBe('Contribution removed. Total is 50 shares.');
 		});
 
 		it('takes shares in the custom box, with no currency on it and what was typed left as typed', async () => {
@@ -7754,10 +7752,10 @@ describe('what the donor gives, on the first step', () => {
 			expect(box(card).getAttribute('aria-invalid')).toBeNull();
 			expect(list(card)).toEqual([
 				['Gift', '50 shares of AAPL'],
-				['Donation for Better Giving', '2.5 shares of AAPL'],
-				['Total', '52.5 shares of AAPL']
+				['Donation for Better Giving', '2.5 shares'],
+				['Total', '52.5 shares']
 			]);
-			expect(said(card)).toBe('Total is 52.5 shares of AAPL.');
+			expect(said(card)).toBe('Total is 52.5 shares.');
 		});
 
 		it.each([

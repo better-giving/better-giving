@@ -502,9 +502,9 @@ export type GiftView = {
  * review step (`contributionMinor` in ./checkout.machine.ts), and the quote's own
  * `contributionMinor` once one is minted. `shares` stands in its place on a stock gift, whose
  * contribution is shares of the same ticker: what the row adds, `null` while it adds none, and the
- * gift and it together, each as the stock list words them (`5 shares of AAPL`). `refusal` is why a
- * left box or a pressed Donate refused the custom amount. `sponsor` names who receives it, the short
- * name off `sponsorShortName` below.
+ * gift and it together, each as the stock list words them (`5 shares`, the gift's own row naming the
+ * ticker). `refusal` is why a left box or a pressed Donate refused the custom amount. `sponsor`
+ * names who receives it, the short name off `sponsorShortName` below.
  */
 export type ContributionView = {
 	readonly sponsor: { readonly legalName: string; readonly shortName: string };
@@ -583,9 +583,9 @@ function contributionView(snapshot: CheckoutSnapshot, state: State): Contributio
 	};
 }
 
-/** a share count as the card words it: `1 share of AAPL`, `12.5 shares of AAPL`. */
-function sharesPhrase(shares: string, ticker: string): string {
-	return `${shares} ${shares === '1' ? 'share' : 'shares'} of ${ticker}`;
+/** a share count as the card words it: `1 share`, `12.5 shares`. */
+function sharesPhrase(shares: string): string {
+	return `${shares} ${shares === '1' ? 'share' : 'shares'}`;
 }
 
 /** a stock gift's contribution in words (`ContributionView.shares`), or `null` on any other gift. */
@@ -594,11 +594,11 @@ function sharesView(
 ): NonNullable<ContributionView['shares']> | null {
 	const inKind = context.fv?.inKind;
 	if (inKind?.kind !== 'stock') return null;
-	const { ticker, shares } = inKind;
+	const { shares } = inKind;
 	const added = contributionShares(context);
 	return {
-		added: added === null ? null : sharesPhrase(added, ticker),
-		total: sharesPhrase(added === null ? shares : (sumShares(shares, added) ?? shares), ticker)
+		added: added === null ? null : sharesPhrase(added),
+		total: sharesPhrase(added === null ? shares : (sumShares(shares, added) ?? shares))
 	};
 }
 
@@ -845,7 +845,10 @@ export function paymentReading(snapshot: CheckoutSnapshot): PaymentReading | nul
 function stockSummaryOf(config: FormConfig, fv: FormValue): readonly PledgeRow[] {
 	const { inKind } = fv;
 	if (inKind?.kind !== 'stock') return [];
-	const gift: PledgeRow = { label: 'Gift', value: sharesPhrase(inKind.shares, inKind.ticker) };
+	const gift: PledgeRow = {
+		label: 'Gift',
+		value: `${sharesPhrase(inKind.shares)} of ${inKind.ticker}`
+	};
 	const { program } = config;
 	if (program === undefined) return [gift];
 	const name =

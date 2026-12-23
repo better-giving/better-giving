@@ -1629,6 +1629,12 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	border-block-start: 0;
 }
 
+/* under a stock gift's list the row stands alone, and the list's own frame is the rule above it. */
+.pledge-summary:not([hidden]) + [part~='summary'] > .row.contribution {
+	padding-block: 0;
+	border-block: 0;
+}
+
 .row.contribution > * {
 	grid-column: 1 / -1;
 }
