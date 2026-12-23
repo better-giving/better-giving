@@ -101,6 +101,18 @@ const headings = (root: HTMLElement) =>
 
 const text = (root: HTMLElement) => root.textContent ?? '';
 
+/** the tip a control points at. */
+const tipOf = (root: HTMLElement, control: Element | null | undefined) => {
+	const id = control?.getAttribute('aria-describedby') ?? control?.getAttribute('data-ds-tip');
+	return root.querySelector(`.ds-tip[id="${id}"]`);
+};
+
+/** what a tip's columns draw, less the marks only a screen reader hears. */
+const drawnRows = (tip: Element | null | undefined) =>
+	[...(tip?.querySelectorAll('.adm-tipfigures > *') ?? [])].map(
+		(cell) => cell.firstChild?.textContent
+	);
+
 describe('the dashboard mid-month', () => {
 	it('leads with what was raised this month and the recent and per-form cards', async () => {
 		const root = await dashboard(data());
@@ -129,11 +141,15 @@ describe('the dashboard mid-month', () => {
 			'12%',
 			'vs Nov'
 		]);
-		expect(text(root)).toContain('Dec 1–5: $1,286.40. Nov 1–5: $1,148.20.');
+		const compared = tipOf(root, delta?.closest('button'));
+		expect(compared?.textContent).toBe('Dec 1–5: $1,286.40. Nov 1–5: $1,148.20');
+		expect(drawnRows(compared)).toEqual(['Dec 1–5', '$1,286.40', 'Nov 1–5', '$1,148.20']);
 		expect(text(root)).toContain('Dec 1–5, 2026');
 		expect(root.querySelector('.ds-month-bars-plot')?.children).toHaveLength(12);
 		expect(root.querySelector('.ds-month-bars-bar[data-unfinished]')).not.toBe(null);
-		expect(text(root)).toContain('Dec 1–5: $1,286.40 so far');
+		const running = [...root.querySelectorAll('.ds-month-bars-hit')].at(-1);
+		expect(running?.getAttribute('aria-label')).toBe('Dec 1–5: $1,286.40');
+		expect(tipOf(root, running)?.textContent).toBe('Dec 1–5: $1,286.40');
 	});
 
 	it('draws an empty month as the axis line and a missing figure', async () => {
@@ -173,8 +189,11 @@ describe('the dashboard mid-month', () => {
 		expect(rows[2]).toContain('412');
 		expect(rows[3]).toContain('Raised all time');
 		expect(rows[3]).toContain('$46,830.12');
-		expect(text(root)).toContain('Dec 1–5: 17 gifts. Nov 1–5: 15 gifts.');
-		expect(text(root)).toContain('11 new this month');
+		const [gifts, , donors] = [...root.querySelectorAll('.adm-dash__stat')].map((row) =>
+			tipOf(root, row.querySelector('button'))
+		);
+		expect(drawnRows(gifts)).toEqual(['Dec 1–5', '17', 'Nov 1–5', '15']);
+		expect(donors?.textContent).toBe('Dec 1–5, 2026');
 	});
 
 	it('keeps its title for screen readers alone', async () => {
@@ -255,8 +274,13 @@ describe('the dashboard with a small base', () => {
 			(delta) => delta.textContent
 		);
 		expect(was).toEqual(['was$52.00', 'was2']);
-		expect(text(root)).toContain('Nov 1–5: $52.00');
-		expect(text(root)).toContain('Nov 1–5: 2 gifts');
+		const tips = [...root.querySelectorAll('.ds-delta[data-tone="was"]')].map((delta) =>
+			drawnRows(tipOf(root, delta.closest('button')))
+		);
+		expect(tips).toEqual([
+			['Dec 1–5', '$64.00', 'Nov 1–5', '$52.00'],
+			['Dec 1–5', '3', 'Nov 1–5', '2']
+		]);
 	});
 
 	it('does not flag it: a goal is not a problem', async () => {

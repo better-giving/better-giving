@@ -7,7 +7,7 @@ import { formatMinor } from '$lib/donations/money';
 import { ScreenHeading } from './crumbs';
 import { LinkBox } from './link-box';
 import { MonthBars, shareOf } from './month-bars';
-import { Tip } from './tip';
+import { Tip, TipFigures } from './tip';
 import { useTips } from './use-tips';
 import { useViewerZone } from './viewer-time.react';
 
@@ -145,7 +145,7 @@ type DeltaProps = {
 	value: string;
 	/** the one-word baseline: 'vs Nov', 'new'. */
 	baseline?: string | undefined;
-	tip: string;
+	tip: ReactNode;
 };
 
 /**
@@ -206,22 +206,27 @@ function Delta({ tone, direction, value, baseline, tip }: DeltaProps) {
 /** 'Dec 1–5' for this month so far, 'Nov 1–5' for the same days of the last. */
 const spanText = (month: string, through: number) => `${month} 1–${through}`;
 
+/** this month so far with its year, 'Dec 1–5, 2026'. */
+const spanDates = ({ span }: DashboardData) =>
+	`${spanText(span.month, span.through)}, ${span.year}`;
+
+/** the two spans a change is counted over, this month's first. */
+function comparison({ span }: DashboardData, now: string, before: string) {
+	const rows = [
+		{ label: spanText(span.month, span.through), figure: now },
+		{ label: spanText(span.previousMonth, span.previousThrough), figure: before }
+	];
+	return <TipFigures rows={rows} />;
+}
+
 /** the change in what was raised, against the same days of last month. none where neither side raised anything. */
 function raisedDelta(data: DashboardData) {
 	const { monthToDate: now, span } = data;
 	const before = now.previous.raisedMinor;
 	if (now.raisedMinor === 0 && before === 0) return null;
-	const current = spanText(span.month, span.through);
-	const previous = spanText(span.previousMonth, span.previousThrough);
-	if (now.tinyBase) {
-		return (
-			<Delta
-				tone="was"
-				value={formatMinor(before, data.currency)}
-				tip={`${previous}: ${formatMinor(before, data.currency)}`}
-			/>
-		);
-	}
+	const was = formatMinor(before, data.currency);
+	const tip = comparison(data, formatMinor(now.raisedMinor, data.currency), was);
+	if (now.tinyBase) return <Delta tone="was" value={was} tip={tip} />;
 	const percent = Math.round((Math.abs(now.raisedMinor - before) / before) * 100);
 	const flagged = isFlagged(now);
 	const direction = now.raisedMinor >= before ? 'up' : 'down';
@@ -231,7 +236,7 @@ function raisedDelta(data: DashboardData) {
 			direction={percent === 0 && !flagged ? undefined : flagged ? 'down' : direction}
 			value={`${percent}%`}
 			baseline={`vs ${span.previousMonth}`}
-			tip={`${current}: ${formatMinor(now.raisedMinor, data.currency)}. ${previous}: ${formatMinor(before, data.currency)}.`}
+			tip={tip}
 		/>
 	);
 }
@@ -239,7 +244,6 @@ function raisedDelta(data: DashboardData) {
 function RaisedCard({ data }: { data: DashboardData }) {
 	const { span, series } = data;
 	const empty = series.points.every((points) => points === 0);
-	const running = `${spanText(span.month, span.through)}: ${formatMinor(data.monthToDate.raisedMinor, data.currency)} so far`;
 	return (
 		<section className="ds-card adm-dash__card" aria-labelledby="dashboard-raised">
 			<div className="adm-dash__head">
@@ -249,10 +253,7 @@ function RaisedCard({ data }: { data: DashboardData }) {
 				</h2>
 				<span className="adm-dash__aside">{raisedDelta(data)}</span>
 			</div>
-			<Described
-				tip={`${spanText(span.month, span.through)}, ${span.year}`}
-				className="adm-dash__figure adm-num"
-			>
+			<Described tip={spanDates(data)} className="adm-dash__figure adm-num">
 				{data.raisedMonth}
 			</Described>
 			{empty ? null : (
@@ -262,13 +263,16 @@ function RaisedCard({ data }: { data: DashboardData }) {
 					bars={series.points.map((amount, i) => {
 						const month = series.labels[i] ?? '';
 						const unfinished = i === series.points.length - 1;
-						const figure = amount > 0 ? formatMinor(amount, data.currency) : MISSING;
-						return {
-							month,
-							amount,
-							unfinished,
-							text: unfinished ? running : `${month}: ${figure}`
-						};
+						const row = unfinished
+							? {
+									label: spanText(span.month, span.through),
+									figure: formatMinor(data.monthToDate.raisedMinor, data.currency)
+								}
+							: {
+									label: month,
+									figure: amount > 0 ? formatMinor(amount, data.currency) : MISSING
+								};
+						return { month, amount, unfinished, figures: { rows: [row] } };
 					})}
 				/>
 			)}
@@ -492,17 +496,12 @@ function Stat({
 	);
 }
 
-/** a count as '1 gift' or '17 gifts'. */
-const giftCount = (count: number) => `${count} ${count === 1 ? 'gift' : 'gifts'}`;
-
 function giftsDelta(data: DashboardData) {
 	const { monthToDate: now, span } = data;
 	const before = now.previous.gifts;
 	if (now.gifts === 0 && before === 0) return undefined;
-	const previous = spanText(span.previousMonth, span.previousThrough);
-	if (now.tinyBase) {
-		return <Delta tone="was" value={`${before}`} tip={`${previous}: ${giftCount(before)}`} />;
-	}
+	const tip = comparison(data, `${now.gifts}`, `${before}`);
+	if (now.tinyBase) return <Delta tone="was" value={`${before}`} tip={tip} />;
 	const change = now.gifts - before;
 	return (
 		<Delta
@@ -510,7 +509,7 @@ function giftsDelta(data: DashboardData) {
 			direction={change === 0 ? undefined : change > 0 ? 'up' : 'down'}
 			value={`${Math.abs(change)}`}
 			baseline={`vs ${span.previousMonth}`}
-			tip={`${spanText(span.month, span.through)}: ${giftCount(now.gifts)}. ${previous}: ${giftCount(before)}.`}
+			tip={tip}
 		/>
 	);
 }
@@ -541,7 +540,7 @@ function Stats({ data }: { data: DashboardData }) {
 								direction="up"
 								value={`${data.donors.thisMonth}`}
 								baseline="new"
-								tip={`${data.donors.thisMonth} new this month`}
+								tip={spanDates(data)}
 							/>
 						) : undefined
 					}

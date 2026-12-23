@@ -1,5 +1,5 @@
 import { type CSSProperties, useId } from 'react';
-import { Tip } from './tip';
+import { type Figures, figuresText, Tip, TipFigures } from './tip';
 
 /** the share of `part` in `whole`, as a percentage to two places. */
 export const shareOf = (part: number, whole: number) =>
@@ -8,8 +8,8 @@ export const shareOf = (part: number, whole: number) =>
 export type MonthBar = {
 	readonly month: string;
 	readonly amount: number;
-	/** what the bar says in words: its name to a reader, its tip to everyone else. */
-	readonly text: string;
+	/** what the bar counts: its name to a reader, its tip to everyone else. */
+	readonly figures: Figures;
 	/** a month whose money is not all in, drawn dashed. */
 	readonly unfinished: boolean;
 };
@@ -29,7 +29,7 @@ export function MonthBars({
 	return (
 		<div className="ds-month-bars">
 			<ol className="ds-month-bars-plot" aria-label={label}>
-				{bars.map(({ month, amount, text, unfinished }) => {
+				{bars.map(({ month, amount, figures, unfinished }) => {
 					const tip = `${base}-${month}`;
 					return (
 						<li
@@ -40,7 +40,7 @@ export function MonthBars({
 							<button
 								type="button"
 								className="ds-month-bars-hit"
-								aria-label={text}
+								aria-label={figuresText(figures)}
 								data-ds-tip={tip}
 								data-ds-tip-press="open"
 							>
@@ -53,7 +53,7 @@ export function MonthBars({
 								) : null}
 							</button>
 							<Tip id={tip} hidden>
-								{text}
+								<TipFigures {...figures} />
 							</Tip>
 						</li>
 					);

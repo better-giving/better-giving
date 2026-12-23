@@ -6,7 +6,7 @@ import { browserIn } from '$lib/admin/viewer-time.testing';
 import Donor, { handle } from './_app.admin.donors.$id';
 
 // what a donor's page draws from its loader's data: which plans stand on it and which wait behind a
-// press, which facts it leaves out, and how a refunded gift reads.
+// press, which facts it leaves out, how a month of its chart splits, and how a refunded gift reads.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -54,7 +54,12 @@ function screen(over: Partial<Loaded> = {}): HTMLElement {
 		},
 		lifetime: { gifts: 0, total: '$0', since: null },
 		plans: [],
-		months: MONTHS.map((month) => ({ month, amount: 0, text: `${month}: —`, unfinished: false })),
+		months: MONTHS.map((month) => ({
+			month,
+			amount: 0,
+			figures: { rows: [{ label: month, figure: '—' }] },
+			unfinished: false
+		})),
 		pending: null,
 		gifts: [],
 		...over
@@ -162,6 +167,31 @@ it('shows stopped plans outright, and no chart, when none is active', () => {
 	expect(headings(root)).toContain('Subscriptions (2 inactive)');
 	expect(chips(root)).toEqual(['$25 per month inactive', '$25 per month inactive']);
 	expect(root.querySelector('.ds-month-bars')).toBeNull();
+});
+
+it('splits a month of the chart by what became of it, a row each in its tip', () => {
+	const figures = {
+		period: 'Oct',
+		rows: [
+			{ label: 'billed', figure: '$25.00' },
+			{ label: 'pending', figure: '$1,150.00' }
+		]
+	};
+	const root = screen({
+		plans: [plan('a')],
+		months: [{ month: 'Oct', amount: 117_500, figures, unfinished: true }]
+	});
+
+	const bar = root.querySelector('.ds-month-bars-hit');
+	expect(bar?.getAttribute('aria-label')).toBe('Oct. billed: $25.00. pending: $1,150.00');
+	const cells = [...root.querySelectorAll('.ds-month-bars .adm-tipfigures > *')];
+	expect(cells.map((cell) => cell.firstChild?.textContent)).toEqual([
+		'Oct',
+		'billed',
+		'$25.00',
+		'pending',
+		'$1,150.00'
+	]);
 });
 
 it('states what is pending under the chart, and leaves it out when nothing is', () => {

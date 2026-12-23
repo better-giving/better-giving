@@ -167,7 +167,7 @@ async function load(id: string) {
 		lifetime: { gifts: number; total: string; since: string | null };
 		plans: { amount: string }[];
 		pending: { month: string; year: string } | null;
-		months: { month: string; amount: number; text: string; unfinished: boolean }[];
+		months: { month: string; amount: number; figures: unknown; unfinished: boolean }[];
 		gifts: Record<string, unknown>[];
 	};
 }
@@ -200,7 +200,7 @@ it('writes the total in whole dollars, and the first month with its year only on
 	expect((await load(longer)).lifetime.since).toBe('May 2025');
 });
 
-it('writes each gift net of its refund and fee, and each month of a plan in words', async () => {
+it('writes each gift net of its refund and fee, and each month of a plan by what became of it', async () => {
 	vi.useFakeTimers({ now: new Date('2026-10-22T12:00:00Z'), toFake: ['Date'] });
 	onTestFinished(() => void vi.useRealTimers());
 	const id = await donor();
@@ -240,10 +240,30 @@ it('writes each gift net of its refund and fee, and each month of a plan in word
 	]);
 	expect(plans.map((each) => each.amount)).toEqual(['$25.50']);
 	expect(months.slice(7, 11)).toEqual([
-		{ month: 'Aug', amount: 0, text: 'Aug: —', unfinished: false },
-		{ month: 'Sep', amount: 2_550, text: 'Sep: $25.50 billed', unfinished: false },
-		{ month: 'Oct', amount: 2_550, text: 'Oct: $25.50 pending', unfinished: true },
-		{ month: 'Nov', amount: 2_550, text: 'Nov: $25.50 expected', unfinished: true }
+		{
+			month: 'Aug',
+			amount: 0,
+			figures: { rows: [{ label: 'Aug', figure: '—' }] },
+			unfinished: false
+		},
+		{
+			month: 'Sep',
+			amount: 2_550,
+			figures: { period: 'Sep', rows: [{ label: 'billed', figure: '$25.50' }] },
+			unfinished: false
+		},
+		{
+			month: 'Oct',
+			amount: 2_550,
+			figures: { period: 'Oct', rows: [{ label: 'pending', figure: '$25.50' }] },
+			unfinished: true
+		},
+		{
+			month: 'Nov',
+			amount: 2_550,
+			figures: { period: 'Nov', rows: [{ label: 'expected', figure: '$25.50' }] },
+			unfinished: true
+		}
 	]);
 	expect(pending).toEqual({ month: '$26', year: '$77' });
 });

@@ -90,8 +90,8 @@
 	   a control drawn smaller than `--admin-touch-min`, or sized off a token that may be, is still
 	   aimed at at that floor: a transparent `::before`, at least `--admin-touch-min` square and
 	   centred on the control, out of flow, so the drawn size and the row it stands in stay what
-	   they were. a control joins this list rather than growing a target of its own, and one this
-	   square does not fit states its target beside its own rule. the holder is
+	   they were. a control joins this list rather than growing a target of its own, except one
+	   this square does not fit, which states its target beside its own rule. the holder is
 	   `position: relative`, as every `.ds-btn` is (`:where(.ds-btn)` in
 	   ../registry/styles/button-css.css) and `.adm-wellwrap` is.
 
@@ -5313,6 +5313,30 @@
 		content: '';
 		position: absolute;
 		inset: min(0px, calc((100% - var(--ds-hit-target)) / 2));
+	}
+
+	/* figures in a tip (packages/app/src/lib/admin/tip.tsx): what each one is on the leading side,
+	   the figures in one column on the other, and the period they share over them. the tip stands
+	   wherever its control does and takes the type there, so the type is stated here. */
+	.adm-tipfigures {
+		display: grid;
+		grid-template-columns: auto auto;
+		gap: var(--admin-space-2) var(--admin-space-6);
+		font-size: var(--admin-label-size);
+		font-weight: var(--admin-weight-regular);
+		color: var(--admin-ink-2);
+	}
+
+	.adm-tipfigures__period {
+		grid-column: 1 / -1;
+		font-weight: var(--admin-weight-semibold);
+		color: var(--admin-ink);
+	}
+
+	.adm-tipfigures__figure {
+		justify-self: end;
+		font-weight: var(--admin-weight-medium);
+		color: var(--admin-ink);
 	}
 
 	/* the head of a card: what it is on the leading side, and what is true of it on the other. */
