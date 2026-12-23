@@ -121,7 +121,7 @@ const matchFields = (
 const NOT_HERE = 'Only whoever set up this site can open Organization.';
 
 /** what the social block is told while no profile is saved for it to land on. */
-const NO_PROFILE = 'Save the Organization page first, then save this again.';
+const NO_PROFILE = 'Save the Organization section first, then save this again.';
 
 /**
  * one box as conform hands it over: an empty box arrives `undefined`, so a bare string would answer

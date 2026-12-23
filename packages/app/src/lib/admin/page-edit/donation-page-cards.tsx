@@ -150,6 +150,7 @@ export function DonationPageAboutCard({ seed, version }: CardProps<DonationPageA
 				name={fields.mission.name}
 				as="textarea"
 				label="Mission"
+				optional
 				placeholder="Help every nonprofit take gifts on forms it owns."
 				defaultValue={seed.boxes.mission}
 				error={firstError(form.allErrors, fields.mission.name)}
