@@ -93,6 +93,7 @@ function props(
 			socialLinks: []
 		},
 		fundraiserEntry: true,
+		sponsor: undefined,
 		donationBox: <div data-testid="box">the donation box</div>,
 		donorMessages: WIRING,
 		...over

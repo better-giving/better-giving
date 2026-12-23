@@ -1,13 +1,14 @@
 import { sponsorShortName } from '@better-giving/form/terms';
-import type { FormConfig } from '@better-giving/form/v1';
+import type { FormConfig, Sponsor } from '@better-giving/form/v1';
 
 // a fiscal sponsor's donor terms, as a page holding its form states them: the line right under the
 // form (./donate-form.tsx) and the "How your gift works" questions (./sections/gift-faq.tsx). the
 // form itself states none of it, so a hosted form and a self-hosted one are the same card, and a
 // page whose form has no sponsor states none of it either.
 //
-// the words are the ones the sponsor's own donation page shows its donors, kept to the letter so a
-// donor reads one set of terms on both. a wording is changed there first and followed here.
+// the words are the ones the sponsor's own donation page (https://better.giving/donate/<id>) shows
+// its donors, kept to the letter so a donor reads one set of terms on both. a wording is changed
+// there first and followed here.
 
 /** a run of words: plain, or a link that opens in a tab of its own. */
 export type GiftRun = string | { readonly text: string; readonly href: string };
@@ -50,7 +51,7 @@ export type GiftFaq = { readonly heading: string; readonly items: readonly GiftF
  * sponsor. the sponsor's own page answers more: its accounts, its charges and gifts by check, none
  * of which a page of the organisation's offers.
  */
-export function giftFaq(config: Pick<Terms, 'sponsor'>): GiftFaq | null {
+export function giftFaq(config: { readonly sponsor?: Sponsor | undefined }): GiftFaq | null {
 	const sponsor = config.sponsor;
 	if (sponsor === undefined) return null;
 	const name = sponsorShortName(sponsor.legalName);

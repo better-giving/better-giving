@@ -251,6 +251,7 @@ describe('a supporter’s fundraiser page', () => {
 				sharing={{ message: '', url: 'https://give.example.org/f/keep-the-pantry-trucks' }}
 				contact={{ addressLines: [], email: null, socialLinks: [] }}
 				fundraiserEntry
+				sponsor={undefined}
 				donationBox={<div data-testid="box" />}
 				donorMessages={WIRING}
 			/>

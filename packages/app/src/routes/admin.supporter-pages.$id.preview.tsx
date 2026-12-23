@@ -22,7 +22,8 @@ import type { Route } from './+types/admin.supporter-pages.$id.preview';
 //
 // it draws the live page whatever state the fundraiser is in (`readFundraiserPreview` in
 // $lib/server/supporters/view.ts) with no donation box, so nothing here can start a gift, and
-// without the messages section, whose Show more reads the public list. no cache keeps it.
+// without the messages section, whose Show more reads the public list. it reads no form either, so
+// a page whose form has a fiscal sponsor is drawn here as one without. no cache keeps it.
 
 export const middleware: Route.MiddlewareFunction[] = [staffGate];
 
@@ -85,7 +86,7 @@ export default function FundraiserPreviewRoute({ loaderData }: Route.ComponentPr
 	// drawn as a visitor sees it, whose footer holds no staff link (./root.tsx provides the marker).
 	return (
 		<StaffMarkerContext value={false}>
-			<FundraiserPage {...loaderData} donationBox={null} />
+			<FundraiserPage {...loaderData} donationBox={null} sponsor={undefined} />
 		</StaffMarkerContext>
 	);
 }

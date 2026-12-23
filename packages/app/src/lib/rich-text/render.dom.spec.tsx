@@ -70,7 +70,7 @@ describe('RichText', () => {
 			]
 		});
 		expect(draw(doc)).toBe(
-			'<p>Read our <a href="https://riverbanktrust.org/report" target="_blank" rel="noopener noreferrer nofollow">annual <strong>report</strong></a>.</p>'
+			'<p>Read our <a href="https://riverbanktrust.org/report" target="_blank" rel="noopener noreferrer nofollow" aria-label="annual report, opens in a new tab">annual <strong>report</strong></a>.</p>'
 		);
 	});
 

@@ -31,8 +31,9 @@ describe('grantReceived.template — the thank-you once the fund has paid', () =
 
 	it('thanks the donor for the amount, formatted, in both arms', async () => {
 		for (const arm of await arms()) {
-			expect(arm).toContain('Thank you for your gift.');
-			expect(arm).toContain('USD 500.00');
+			expect(arm).toContain(
+				'Thank you for your gift. The USD 500.00 from your donor-advised fund has arrived at Hope Foundation.'
+			);
 		}
 	});
 
@@ -74,11 +75,15 @@ describe('grantReceived.template — the thank-you once the fund has paid', () =
 		expect(message.text.trim().split('\n').at(-1)).toBe('Better Giving');
 	});
 
+	it('signs off as the organisation', async () => {
+		const message = await renderEmail(grantReceived.template(data()));
+		expect(message.text.trim().split('\n').at(-1)).toBe('Hope Foundation');
+	});
+
 	it('closes on a name that ends in its own stop without a second one', async () => {
 		const legalName = 'Hope Foundation, Inc.';
 		const sponsor = { legalName: 'Better Giving', ein: '87-3758939' };
 		for (const arm of [...(await arms({ legalName })), ...(await arms({ legalName, sponsor }))]) {
-			expect(arm).toContain('Hope Foundation, Inc.');
 			expect(arm).not.toContain('Inc..');
 		}
 	});

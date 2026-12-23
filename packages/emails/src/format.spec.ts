@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatDateTime, formatMoney } from './format';
+import { closed, formatDate, formatDateTime, formatMoney } from './format';
 
 describe('formatMoney', () => {
 	// the code, never the symbol: `$100.00` is four different currencies this app can hold.
@@ -82,5 +82,15 @@ describe('formatDateTime', () => {
 
 	it('uses plain spaces only', () => {
 		expect(formatDateTime(new Date('2026-09-24T15:04:00Z'))).not.toMatch(/[\u00A0\u202F]/);
+	});
+});
+
+describe('closed', () => {
+	it.each([
+		['Hope Foundation', 'Hope Foundation.'],
+		['Hope Foundation, Inc.', 'Hope Foundation, Inc.'],
+		['Hope Now!', 'Hope Now!']
+	])('ends a sentence on %s with one mark', (name, ending) => {
+		expect(closed(name)).toBe(ending);
 	});
 });

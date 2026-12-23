@@ -57,12 +57,20 @@ function inline(runs: readonly Text[]): ReactNode[] {
 		}
 		const first = index;
 		const linked: ReactNode[] = [];
+		let name = '';
 		while (index < runs.length && hrefOf(runs[index]) === href) {
 			linked.push(styled(runs[index], index));
+			name += runs[index]?.text ?? '';
 			index += 1;
 		}
 		drawn.push(
-			<a key={first} href={href} target="_blank" rel="noopener noreferrer nofollow">
+			<a
+				key={first}
+				href={href}
+				target="_blank"
+				rel="noopener noreferrer nofollow"
+				aria-label={`${name}, opens in a new tab`}
+			>
 				{linked}
 			</a>
 		);

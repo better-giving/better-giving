@@ -8,8 +8,8 @@
 
 /**
  * a name closing a sentence, whose own last mark may already close it ("Inc.", "Hope Now!"). the
- * match emails keep their own (packages/emails/src/templates/match-sponsor.ts): read from there,
- * every donor page would load the emails.
+ * emails keep their own (`closed` in packages/emails/src/format.ts): read from there, every donor
+ * page would load the emails.
  */
 function closing(name: string): string {
 	return /[.!?]$/.test(name) ? name : `${name}.`;

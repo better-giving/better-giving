@@ -372,7 +372,7 @@ export async function loadFundraiserFrame(
 		config,
 		// a fundraiser has no switches, and its page opens nothing
 		reserve: giftFormReserve(config, { programOnPage: false, openTribute: false }),
-		org: { name: config.orgLegalName, taxId: config.ein, logo },
+		org: { name: config.orgLegalName, taxId: profile?.taxId ?? null, logo },
 		look: { brandColour: profile?.brandColour ?? null },
 		money: { locale: config.locale, currency: giftCurrency(config).code },
 		contact: donorContact(profile)
@@ -495,11 +495,12 @@ function chooserPhotos(
 }
 
 /**
- * the identity and the social links the site footer states. the EIN is the served config's,
- * which the ladder has already refused without. `org_profile` holds no email, so none is drawn.
+ * the identity and the social links the site footer states. the EIN is the profile's: a config with
+ * a fiscal sponsor carries the sponsor's, which the gift is receipted under and which is not the
+ * organisation's. `org_profile` holds no email, so none is drawn.
  */
 function orgInfo(config: FormConfig, profile: OrgProfile | null): OrgInfo {
-	return { legalName: config.orgLegalName, ein: config.ein, ...donorContact(profile) };
+	return { legalName: config.orgLegalName, ein: profile?.taxId ?? null, ...donorContact(profile) };
 }
 
 /**

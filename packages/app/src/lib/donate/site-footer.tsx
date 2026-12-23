@@ -4,8 +4,8 @@ import type { OrgInfo } from './sections/types';
 import { StaffMarkerContext } from './staff-marker-context';
 
 // the foot of every donor page: the registry's compact site footer
-// (packages/operator/src/registry/styles/site-footer-css.usage.md). its lines say who the gift is
-// made to, as the organisation's legal details state it — the legal name, the EIN and the postal
+// (packages/operator/src/registry/styles/site-footer-css.usage.md). its lines say whose page it
+// is, as the organisation's legal details state it — the legal name, the EIN and the postal
 // address, each on its own line in one block at the row's start, with no joiner between them (an
 // address's own lines stay joined by commas) — and its links are the ways to reach the
 // organisation: the email, then the social links in the console's order. each detail is drawn only

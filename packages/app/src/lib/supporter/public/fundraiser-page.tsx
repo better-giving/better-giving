@@ -3,7 +3,7 @@ import registryBadge from '@better-giving/operator/registry/styles/badge-css.css
 import registryNoticeCard from '@better-giving/operator/registry/styles/notice-card-css.css?url';
 import registryProgress from '@better-giving/operator/registry/styles/progress-css.css?url';
 import { formatOffer } from '@better-giving/form/money';
-import { type GiftFaq, giftFaq } from '../../donate/gift-terms';
+import { giftFaq } from '../../donate/gift-terms';
 import { sponsorShortName } from '@better-giving/form/terms';
 import type { FormConfig, Sponsor } from '@better-giving/form/v1';
 import { type ReactNode, useId } from 'react';
@@ -104,12 +104,10 @@ export type FundraiserPageViewProps = FundraiserPageProps & {
 	/** the donation box, built by the caller: `FundraiserPageWithCard` builds the gift form. */
 	readonly donationBox: ReactNode;
 	/**
-	 * the "How your gift works" questions where the box's form has a fiscal sponsor (`giftFaq` in
-	 * $lib/donate/gift-terms.ts); null or absent where it has none, and nothing is drawn for them.
+	 * the fiscal sponsor the box's form names, undefined where it has none: the recipient card says it
+	 * takes the gift, and "How your gift works" is drawn (`giftFaq` in $lib/donate/gift-terms.ts).
 	 */
-	readonly giftFaq?: GiftFaq | null | undefined;
-	/** the fiscal sponsor the box's form names, which the recipient card says takes the gift. */
-	readonly sponsor?: Sponsor | undefined;
+	readonly sponsor: Sponsor | undefined;
 	/**
 	 * what "Messages from donors" asks for six more with; absent, the section is not drawn whatever
 	 * the fundraiser holds.
@@ -128,6 +126,7 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 	const shareHeading = useId();
 	const storyHeading = useId();
 	const first = firstName(fundraiser.name);
+	const faq = giftFaq({ sponsor: props.sponsor });
 	const messages =
 		fundraiser.messages !== null && fundraiser.messages.total > 0 ? props.donorMessages : undefined;
 	return (
@@ -208,9 +207,9 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 								shape="list"
 							/>
 						)}
-						{props.giftFaq === null || props.giftFaq === undefined ? null : (
+						{faq === null ? null : (
 							<section data-area="gift-faq">
-								<HowYourGiftWorks faq={props.giftFaq} />
+								<HowYourGiftWorks faq={faq} />
 							</section>
 						)}
 					</div>
@@ -357,7 +356,6 @@ export function FundraiserPageWithCard({
 		<FundraiserPage
 			{...page}
 			donationBox={<DonateForm config={config} reserve={reserve} />}
-			giftFaq={giftFaq(config)}
 			sponsor={config.sponsor}
 		/>
 	);
