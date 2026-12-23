@@ -28,7 +28,7 @@ const groups: ShellProps['groups'] = [
 				children: [
 					{
 						href: '/admin/settings/organisation',
-						label: 'Organisation details',
+						label: 'Organization',
 						mark: 'building-2'
 					},
 					{ href: '/admin/settings/mail', label: 'Mail', mark: 'mail' }

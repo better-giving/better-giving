@@ -187,7 +187,16 @@ describe('saveOrgProfile', () => {
 describe('a save of one block', () => {
 	/** what each block's save writes, over a profile with every block's columns filled. */
 	const details = () => {
-		const read = parseOrgDetails({ ...REQUIRED, legal_name: 'Renamed' });
+		const read = parseOrgDetails({
+			legal_name: 'Renamed',
+			tax_id: '98-7654321',
+			address_line1: '4 Nairobi Road',
+			address_line2: 'Floor 2',
+			city: 'Nairobi',
+			region: 'Nairobi County',
+			postal_code: '10100',
+			country: 'Kenya'
+		});
 		if (!read.ok) throw new Error(JSON.stringify(read.errors));
 		return read.value;
 	};
@@ -203,16 +212,40 @@ describe('a save of one block', () => {
 		if (!read.ok) throw new Error(JSON.stringify(read.errors));
 		return read.value;
 	};
-	const filled = () =>
-		saveWithPresence({
+	/** the stored row, with the two columns no block writes moved off their defaults as well. */
+	const filled = async () => {
+		await saveWithPresence({
 			mission: 'Old mission',
 			vision: 'Old vision',
 			brandColour: '#0a7c5c',
 			socialLinks: [{ platform: 'x', href: 'https://x.com/hope' }]
 		});
+		await run(
+			stmt(
+				'update org_profile set deductibility_statement = ?, supporter_fundraisers_enabled = 0',
+				'Gifts to this charity are tax-exempt.'
+			)
+		);
+		const row = await readOrgProfile(db);
+		if (row === null) throw new Error('no profile was saved');
+		return row;
+	};
 
 	it.each([
-		['details', (at: Date) => updateOrgDetails(db, at, details()), { legalName: 'Renamed' }],
+		[
+			'details',
+			(at: Date) => updateOrgDetails(db, at, details()),
+			{
+				legalName: 'Renamed',
+				taxId: '98-7654321',
+				addressLine1: '4 Nairobi Road',
+				addressLine2: 'Floor 2',
+				city: 'Nairobi',
+				region: 'Nairobi County',
+				postalCode: '10100',
+				country: 'Kenya'
+			}
+		],
 		[
 			'the page',
 			(at: Date) => updateOrgPage(db, at, page()),
@@ -228,15 +261,11 @@ describe('a save of one block', () => {
 
 		expect(await write(before.updatedAt)).toBe('saved');
 
-		const after = await readOrgProfile(db);
-		const untouched = {
-			legalName: before.legalName,
-			mission: before.mission,
-			vision: before.vision,
-			brandColour: before.brandColour,
-			socialLinks: before.socialLinks
-		};
-		expect(after).toMatchObject({ ...untouched, ...written });
+		expect(await readOrgProfile(db)).toEqual({
+			...before,
+			...written,
+			updatedAt: expect.any(Date)
+		});
 	});
 
 	it.each([
