@@ -27,8 +27,8 @@ import { SiteFooter, type SiteFooterInfo } from './site-footer';
 import { MAIN_ID, SiteNav } from './site-nav';
 
 // what every donor page route shares beyond the renderer: its stylesheets, and the plain page drawn
-// where the stored page cannot be — the donation box alone, the notice where there is no box, and
-// an ended campaign's screen.
+// where the stored page cannot be — the donation box with its sponsor's questions, the notice where
+// there is no box, and an ended campaign's screen.
 
 /**
  * the weight of red hat display a donor page's title is set at: a campaign's `.page-title` at the

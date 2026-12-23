@@ -5,8 +5,8 @@ import { Faq } from './faq';
 // "How your gift works": the questions a page answers about a gift made through the fiscal sponsor
 // its form names, worded by `giftFaq` in ../gift-terms.ts. drawn as the page's own questions are
 // (./faq.tsx), each answer one paragraph, its link drawn as a rich-text link is: in a tab of its
-// own (../../rich-text/render.tsx). never folded, in any layout: the answers are the only place a
-// donor reads who decides on the grant, so all four are stated.
+// own (../../rich-text/render.tsx). never folded, in any layout: the answers are the only place on
+// the page that says who decides on the grant, so all four are stated.
 //
 // in the letter and the feature the group is a section of the layout, after the page's own
 // questions where it has any (../page-view.tsx). in the card, the Donation page and under the

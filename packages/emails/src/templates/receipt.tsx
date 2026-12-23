@@ -333,9 +333,9 @@ interface ReceiptCopy {
  * packages/form/src/views.ts writes `Dedicate this gift` on the tick that opens the boxes. it names
  * the honoree only: the person the donor asked us to tell never appears on this document.
  *
- * `Program` is the fundraiser's own word for a cause and the word an organisation's own form offers
- * it under, and it names what the gift went to rather than which fund it posts to — the receipt
- * states the organisation's own record of the gift and never the chart of accounts.
+ * `Program` is the fundraiser's own word for a cause and the word a donor was offered on the form,
+ * and it names what the gift went to rather than which fund it posts to — the receipt states the
+ * organisation's own record of the gift and never the chart of accounts.
  */
 const RECEIPT_LEAD = 'Your receipt:';
 

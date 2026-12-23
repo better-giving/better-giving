@@ -14,8 +14,9 @@ const CORPORATE_SUFFIX =
 	/,?\s+(?:inc\.?|incorporated|corp\.?|corporation|llc|l\.l\.c\.|ltd\.?|limited)$/i;
 
 /**
- * the name a sponsor goes by on the card and the pages around it: its legal name less one closing corporate designation —
- * "Better Giving, Inc." is "Better Giving". the legal name itself where nothing is left without it.
+ * the name a sponsor goes by on the card and the pages around it: its legal name less one closing
+ * corporate designation — "Better Giving, Inc." is "Better Giving". the legal name itself where
+ * nothing is left without it.
  */
 export function sponsorShortName(legalName: string): string {
 	const name = legalName.trim();
