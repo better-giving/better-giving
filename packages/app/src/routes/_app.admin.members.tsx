@@ -71,8 +71,8 @@ const removeId = (memberId: string) => `remove-${memberId}`;
 
 /**
  * where focus goes when the row at `at` in `ids` has taken its Remove with it: the row's own Remove
- * while it stands, else the nearest standing row walking outward (after before before), else Invite
- * user.
+ * while it stands, else the nearest standing row's, the one below first where two are as near, else
+ * Invite user.
  */
 function nearestStanding(ids: readonly string[], at: number): HTMLElement | null {
 	const nearness = (i: number) => (i > at ? 2 * (i - at) - 1 : 2 * (at - i));

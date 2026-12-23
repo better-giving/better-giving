@@ -255,7 +255,8 @@ function httpsUrl(value: unknown): string | null {
 	const held = text(value);
 	if (held === null) return null;
 	try {
-		return new URL(held).protocol === 'https:' ? held : null;
+		// the parser repairs `https:host` and `https:/host`, which a link on an https page does not.
+		return /^https:\/\//i.test(held) && new URL(held).protocol === 'https:' ? held : null;
 	} catch {
 		return null;
 	}
@@ -319,8 +320,10 @@ function coins(value: unknown): readonly PayableCoin[] {
  * differs from the config's own, since two EINs on one response are two answers to who the donee is.
  * the two are compared by their digits, so `12-3456789` and `123456789` are one number written two
  * ways and not a disagreement, and the sponsor is stated with the config's `ein` as it arrived,
- * which keeps `FormConfig.sponsor.ein` equal to `FormConfig.ein` as ./v1.ts says. an absent sponsor
- * is the ordinary form.
+ * which keeps `FormConfig.sponsor.ein` equal to `FormConfig.ein` as ./v1.ts says. a sponsor whose
+ * `termsUrl` or `privacyUrl` is not an `https:` address is refused too, because the page around the
+ * form states the donor's agreement to both, and a document the donor agrees to is linked only over
+ * `https:`. an absent sponsor is the ordinary form.
  *
  * the contribution is the opposite judgement, dropped rather than refused: a form read without it
  * asks for the gift alone. it is read only beside a sponsor, because the sponsor is who receives it,
@@ -338,11 +341,17 @@ function sponsorship(
 	const source = record(sponsorValue);
 	const legalName = source === null ? null : text(source.legalName);
 	const sponsorEin = source === null ? null : text(source.ein);
-	if (legalName === null || sponsorEin === null) return null;
+	const termsUrl = source === null ? null : httpsUrl(source.termsUrl);
+	const privacyUrl = source === null ? null : httpsUrl(source.privacyUrl);
+	if (legalName === null || sponsorEin === null || termsUrl === null || privacyUrl === null)
+		return null;
 	// a number with no digits has nothing to compare, so two such strings are not the same entity.
 	const digits = sponsorEin.replace(/\D/g, '');
 	if (digits === '' || digits !== ein.replace(/\D/g, '')) return null;
-	return { sponsor: { legalName: legalName.trim(), ein }, ...contribution(contributionValue) };
+	return {
+		sponsor: { legalName: legalName.trim(), ein, termsUrl, privacyUrl },
+		...contribution(contributionValue)
+	};
 }
 
 function isRate(value: unknown): value is number {

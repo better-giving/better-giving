@@ -3,14 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { checkoutMachine, ESTIMATE_DEBOUNCE_MS } from './checkout.machine';
 import { COIN_PRICE_FAILED } from './unit';
 import type { CheckoutEvent } from './checkout.machine';
-import {
-	connect,
-	paymentReading,
-	sponsorShortName,
-	TOP_LEVEL_STATES,
-	type PropTypes
-} from './connect';
+import { connect, paymentReading, TOP_LEVEL_STATES, type PropTypes } from './connect';
 import type { CheckoutPorts } from './ports';
+import { sponsorShortName } from './terms';
 import { PAYMENT_METHODS, type FormConfig, type PaymentMethod, type QuoteRequest } from './v1';
 
 // node pool, and that is the point of the seam: prop getters are plain objects until a
@@ -1205,7 +1200,12 @@ describe('the pledge projection', () => {
 describe('the contribution projection', () => {
 	const SPONSORED: FormConfig = {
 		...CONFIG,
-		sponsor: { legalName: 'Better Giving, Inc.', ein: '12-3456789' },
+		sponsor: {
+			legalName: 'Better Giving, Inc.',
+			ein: '12-3456789',
+			termsUrl: 'https://example.org/terms-of-use/',
+			privacyUrl: 'https://example.org/privacy-policy/'
+		},
 		contribution: { options: [0.1, 0.125], startsAt: 0.1 }
 	};
 

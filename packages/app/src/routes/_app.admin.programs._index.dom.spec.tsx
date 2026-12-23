@@ -9,7 +9,7 @@ import Programs, { clientAction } from './_app.admin.programs._index';
 // what the programs list offers, and that a press on it is sent once.
 //
 // mounted rather than rendered to a string, because every way on from here is a `Link` or a form the
-// router carries. it is not the browser spec CLAUDE.md bans over a dashboard screen: nothing here
+// router carries. it is not the browser spec AGENTS.md bans over a dashboard screen: nothing here
 // reads a computed style.
 
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
