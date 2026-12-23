@@ -383,12 +383,13 @@ describe('what the screen is drawn from', () => {
 		['details', () => saveDetails({})],
 		['social', () => saveSocial({})],
 		['page', () => savePage({})]
-	])('names the %s save that just landed, on the page it lands on', async (block, save) => {
+	])('names the %s save that just landed, once, on the page it lands on', async (block, save) => {
 		const saved = await save();
 		const cookie = `${deployer}; ${saved.headers.get('set-cookie')?.split(';', 1)[0]}`;
 
-		const read = await drawn(cookie);
+		const landed = await get(cookie);
 
-		expect(read.saved).toBe(block);
+		expect(await landed.json()).toMatchObject({ saved: block });
+		expect(landed.headers.getSetCookie().join()).toMatch(/admin_saved=;.*Max-Age=0/);
 	});
 });

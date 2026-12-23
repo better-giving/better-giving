@@ -273,7 +273,7 @@ describe('the Home page edit page', () => {
 		expect(await toasts()).toEqual([]);
 	});
 
-	it('holds each Save until its card changes, and posts the card that changed', async () => {
+	it('holds each Save until its card changes, posts the card that changed, and says so in a toast', async () => {
 		await screen();
 		for (const name of ['general', 'donation settings', 'settings']) {
 			expect(held(button(`Save ${name}`))).toBe(true);

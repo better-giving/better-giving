@@ -830,7 +830,7 @@ describe('the banner', () => {
 		expect(presses()).toEqual(['Publish changes', 'Unpublish', 'View live page']);
 	});
 
-	it('posts Publish changes and Unpublish against the version drawn', async () => {
+	it('posts Publish changes and Unpublish against the version drawn, with a toast for the publish alone', async () => {
 		drawn = fixture('changed');
 		await screen();
 		answers.push({ body: { published: true, undoable: true } });
@@ -910,5 +910,6 @@ describe('the banner', () => {
 		await press(button('Publish'));
 
 		expect(document.body.textContent).toContain('the end date has passed');
+		expect(await toasts()).toEqual([]);
 	});
 });
