@@ -47,8 +47,8 @@ function listOf(trigger: Element | null): HTMLElement {
 }
 
 /**
- * the page as a browser reports it: where the funnel is in the window, how far the page is scrolled,
- * and how far its table is scrolled sideways.
+ * the page as a browser reports it: where the funnel is in the window, how tall the page is and how
+ * far it is scrolled, and how far its table is scrolled sideways.
  */
 type Page = {
 	x: number;
