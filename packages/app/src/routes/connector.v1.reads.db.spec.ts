@@ -112,6 +112,16 @@ describe('results.summary', () => {
 		expect(await after.json()).toMatchObject({ total: usd('-20.00'), gift_count: 0 });
 	});
 
+	it('counts a donor whose only gift was refunded in full', async () => {
+		const key = await connect();
+		const coats = await campaign('Winter coats');
+		await refund(h.db, await gift(h.db, coats.formId, 5_000), 5_000);
+
+		const response = await call('results', '/results', { key });
+
+		expect(await response.json()).toMatchObject({ total: usd('0.00'), donor_count: 1 });
+	});
+
 	it('narrows every figure to one campaign', async () => {
 		const key = await connect();
 		const coats = await campaign('Winter coats');

@@ -8,8 +8,8 @@ import { type PageOf, type PageQuery, pageOf, storedTimesWalk } from './paging';
 // one donor as the read API's donors list answers it (src/routes/integrations.v1.donors.ts).
 //
 // **the donors are every contact not archived**, whether or not a gift of theirs has settled. that is
-// more than /admin/donors lists: its `all` view holds only the contacts with a gift standing, and its
-// `recurring` view only those who ever subscribed (`listContacts` in ../contacts/queries.ts).
+// more than /admin/donors lists, which holds only the contacts with a settled gift standing
+// (`listContacts` in ../contacts/queries.ts).
 //
 // **the keys are permanent.** each is a field some integrator's code reads, so a rename breaks it
 // silently: add a key, never rename or drop one. every key is present on every donor, null where
