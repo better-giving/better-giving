@@ -455,7 +455,7 @@ describe('the dashboard with a problem flagged', () => {
 });
 
 describe('the dashboard’s tips', () => {
-	it('opens each figure’s tip from the keyboard: the figure is a button its tip belongs to', async () => {
+	it('opens each figure’s tip from the keyboard and by a press: the figure is a button its tip belongs to', async () => {
 		const root = await dashboard(data());
 
 		const tipped = [...root.querySelectorAll('[aria-describedby], [data-ds-tip]')];
@@ -466,6 +466,7 @@ describe('the dashboard’s tips', () => {
 				el.tagName === 'BUTTON' || el.getAttribute('tabindex') === '0',
 				`${el.outerHTML.slice(0, 80)} is not focusable`
 			).toBe(true);
+			if (el.tagName === 'BUTTON') expect(el.getAttribute('data-ds-tip-press')).toBe('open');
 			const id = el.getAttribute('aria-describedby') ?? el.getAttribute('data-ds-tip');
 			expect(root.querySelector(`.ds-tip[id="${id}"]`), `no tip for ${id}`).not.toBe(null);
 		}
@@ -516,6 +517,24 @@ describe('the dashboard’s tips', () => {
 		});
 
 		document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+		expect(tip?.hasAttribute('data-popover-open')).toBe(false);
+	});
+
+	it('opens a figure’s tip on a press, which is all a touch screen has, and the next press closes it', async () => {
+		popoverLayer();
+		const root = await dashboard(data());
+		const figure = root.querySelector<HTMLButtonElement>('button[aria-describedby]');
+		if (figure === null) throw new Error('no figure with a tip');
+		figure.getClientRects = () => [{}] as unknown as DOMRectList;
+		const tip = root.querySelector(`.ds-tip[id="${figure.getAttribute('aria-describedby')}"]`);
+
+		// as above: the first press can land before the script listens.
+		await vi.waitFor(() => {
+			figure.click();
+			expect(tip?.hasAttribute('data-popover-open')).toBe(true);
+		});
+		figure.click();
 
 		expect(tip?.hasAttribute('data-popover-open')).toBe(false);
 	});

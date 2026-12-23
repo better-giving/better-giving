@@ -2,14 +2,17 @@
 // dependency; load it once, as <script type="module" src="tooltip-css.js">.
 // a control opens the tip its aria-describedby or data-ds-tip names: on
 // mouseenter and keyboard focus, shut on mouseleave, blur, a press and Escape,
-// and when the control leaves the page, is disabled or hidden. the browser's
-// anchor positioning places the tip; where it has none, the script places it
-// from the control's box.
+// and when the control leaves the page, is disabled or hidden. on a control
+// with data-ds-tip-press="open" a press opens the tip instead, and the next
+// press, there or elsewhere, closes it. the browser's anchor positioning places
+// the tip; where it has none, the script places it from the control's box.
 const anchored = CSS.supports("position-area", "block-end");
 let open = null;
 // the control last pressed: its tip stays shut until the pointer or focus
-// leaves it
+// leaves it, or a press opens it again
 let pressed = null;
+// the last press came from a finger
+let touch = false;
 
 // a control names its tip in aria-describedby; one whose aria-label already
 // says the same words names it in data-ds-tip instead, since a description
@@ -30,6 +33,9 @@ function control_of(node) {
     if (tip_of(el)) return el;
   return null;
 }
+
+// a control that only informs opts in to a press that opens its tip
+const informs = (el) => el.getAttribute("data-ds-tip-press") === "open";
 
 // one anchor name per tip, counted, so no two tips share one whatever their
 // ids. it is added to the control's own anchor-name, never in place of it,
@@ -170,6 +176,14 @@ function show(el) {
 }
 
 function press(el) {
+  // the first press opens the tip, or keeps the one hover or focus opened
+  if (informs(el) && !(open?.el === el && open.kept)) {
+    pressed = null;
+    show(el);
+    open.kept = true;
+    open.touch = touch;
+    return;
+  }
   pressed = el;
   if (open?.el === el) hide();
 }
@@ -185,15 +199,28 @@ on("focus", (e) => e.target.matches(":focus-visible") && show(e.target));
 for (const type of ["mouseleave", "blur"])
   on(type, (e) => {
     if (pressed === e.target) pressed = null;
-    if (open?.el === e.target) hide();
+    if (open?.el !== e.target) return;
+    // a mouse resting elsewhere on a touch laptop: the browser reports it as
+    // leaving the control a finger just tapped
+    if (type === "blur" || !open.touch) hide();
   });
 // pointerdown comes before the focus and the touch tap's mouseenter, so a
-// press never flashes the tip open; click is the press from the keyboard
-for (const type of ["pointerdown", "click"])
-  on(type, (e) => {
-    const el = control_of(e.target);
-    if (el) press(el);
-  });
+// press never flashes the tip open; click is the press from the keyboard. a
+// control that informs waits for the click, so a tap counts once and a swipe
+// that starts on it opens nothing
+on("pointerdown", (e) => {
+  touch = e.pointerType === "touch";
+  // not left to blur: a tapped button takes no focus in safari
+  if (open && informs(open.el) && !open.el.contains(e.target)) hide();
+  const el = control_of(e.target);
+  if (!el) return;
+  if (informs(el)) pressed = el;
+  else press(el);
+});
+on("click", (e) => {
+  const el = control_of(e.target);
+  if (el) press(el);
+});
 on("keydown", (e) => {
   if (e.key === "Escape") hide();
 });

@@ -84,7 +84,7 @@ const isFlagged = (month: DashboardData['monthToDate']) => month.problem && !mon
 
 /**
  * a figure or a word with a tip of more words, which a screen reader hears as its description and
- * a keyboard user opens by focusing it, as a pointer user does by hovering. a
+ * anyone opens by a press, a keyboard user by focusing it too and a mouse by hovering. a
  * `named` one has no words of its own to add to: its tip is its accessible name already, so the
  * tip is hidden from a reader and nothing is said twice.
  */
@@ -104,14 +104,15 @@ function Described({
 	const id = useId();
 	return (
 		<>
-			{/* a button that does nothing when pressed, as the registry's own glyph and bar buttons are
-			    (list-row-css, month-bars-css): the tip's script opens a tip on the keyboard focus of
-			    a control, and a figure's words are one a keyboard user can reach and a screen reader
-			    hears described. */}
+			{/* a button whose press opens its tip and does nothing else, as the registry's own glyph and
+			    bar buttons are (list-row-css, month-bars-css): a tap is the only way a touch screen
+			    has to the words, keyboard focus opens them too, and a screen reader hears them
+			    described. */}
 			<button
 				type="button"
 				aria-describedby={named ? undefined : id}
 				data-ds-tip={named ? id : undefined}
+				data-ds-tip-press="open"
 				className={`adm-dash__tipped${className === undefined ? '' : ` ${className}`}`}
 				data-tone={tone}
 			>
@@ -159,7 +160,12 @@ function Delta({ tone, direction, value, baseline, tip }: DeltaProps) {
 	if (tone === 'was') {
 		return (
 			<>
-				<button type="button" className="adm-dash__tipped" aria-describedby={id}>
+				<button
+					type="button"
+					className="adm-dash__tipped"
+					aria-describedby={id}
+					data-ds-tip-press="open"
+				>
 					<span className="ds-delta" data-tone="was">
 						<span>was</span>
 						<span>{value}</span>
@@ -171,7 +177,12 @@ function Delta({ tone, direction, value, baseline, tip }: DeltaProps) {
 	}
 	return (
 		<>
-			<button type="button" className="adm-dash__tipped" aria-describedby={id}>
+			<button
+				type="button"
+				className="adm-dash__tipped"
+				aria-describedby={id}
+				data-ds-tip-press="open"
+			>
 				<span className="ds-delta" data-tone={tone}>
 					{direction === undefined ? null : (
 						<>
@@ -421,6 +432,7 @@ function RecentGifts({ data }: { data: DashboardData }) {
 													className="ds-list-row-glyph"
 													aria-label="Recurring"
 													data-ds-tip={tip}
+													data-ds-tip-press="open"
 												>
 													<Mark name="repeat" />
 												</button>

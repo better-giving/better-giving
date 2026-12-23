@@ -4,7 +4,7 @@ Registry item `tooltip-css` (files: `styles/tooltip-css.css`, `styles/tooltip-cs
 
 ## Markup contract
 
-Import `styles/variables.css` and `styles/tooltip-css.css`, and load the script once: `<script type="module" src="…/styles/tooltip-css.js"></script>`. A tip is a `popover="manual"` element with `ds-tip` and `role="tooltip"`, and its control names it:
+Import `styles/variables.css` and `styles/tooltip-css.css`, and load the script once: `<script type="module" src="…/styles/tooltip-css.js"></script>`. A bundled app imports it in browser code only, such as `import("./styles/tooltip-css.js")` in an effect: it reads the document as it loads, so importing it on a server throws. If the app's `package.json` has `sideEffects`, list `**/tooltip-css.js` there, or the production build drops a plain `import` of it. A tip is a `popover="manual"` element with `ds-tip` and `role="tooltip"`, and its control names it:
 
 ```html
 <!-- an icon-only control: its aria-label is its name, so the tip repeats nothing -->
@@ -29,13 +29,31 @@ Import `styles/variables.css` and `styles/tooltip-css.css`, and load the script 
 
 The script listens on the document, once, for every control with a tip:
 
-- Opens on `mouseenter` and on keyboard focus of the control (`focus` while it matches `:focus-visible`), so a click does not open it. Focus a closing dialog hands back to its opener opens it once the keyboard has been used in the dialog.
+- Opens on `mouseenter` and on keyboard focus of the control (`focus` while it matches `:focus-visible`), so a click does not open the tip of a control that acts. Focus a closing dialog hands back to its opener opens it once the keyboard has been used in the dialog.
 - Closes on `mouseleave`, on `blur` and on Escape (anywhere on the page). Moving from one control to another closes the first tip; a tip both controls name stays open and moves to the control that opened it.
-- A press closes it: a click, a tap, or Enter or Space on the control. It stays shut until the pointer or focus leaves the control and comes back. A tap on a touch screen therefore acts and shows no tip; there the control's visible text or `aria-label` has to carry its meaning alone.
+- A press closes it: a click, a tap, or Enter or Space on the control. It stays shut until the pointer or focus leaves the control and comes back. A tap on a touch screen therefore acts and shows no tip; there the control's visible text or `aria-label` has to carry its meaning alone. A control that only informs opts out of this, below.
 - Closes when its control is removed from the page, disabled, or hidden (`hidden`, `display: none`) while the tip is open.
 - The script writes the tip's anchor name onto the control's `anchor-name`, after any anchor name the control already has, which it keeps.
 - Placed under the control, centred on it, kept 8px from the viewport's left and right edges, and flipped above it where there is no room below. An open tip follows its control through a scroll or a resize.
 - A control with no `ds-tip` named by its `aria-describedby` or `data-ds-tip` is left alone.
+
+### A control that only informs
+
+Where a press does nothing else (a help glyph, a chart's bar), a touch reader has no way to the tip but the press. Add `data-ds-tip-press="open"` to that control:
+
+```html
+<button type="button" class="ds-icon-bare" aria-label="About refunds" aria-describedby="tip-refund-days" data-ds-tip-press="open">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">…</svg>
+</button>
+<div id="tip-refund-days" class="ds-tip" popover="manual" role="tooltip">Refunds take 3 days</div>
+```
+
+- A press (a tap, a click, Enter or Space) opens the tip. If hover or keyboard focus opened it already, the first press keeps it open.
+- The next press closes it, and so does a press anywhere else on the page.
+- Hover, focus, `mouseleave`, `blur` and Escape work as above.
+- The control is a real `<button type="button">`, so the keyboard reaches it and Enter and Space press it. Never add the attribute to a control that acts (a link, or a button that opens, saves or copies something): its tip would stay open over the result.
+
+### Placement
 
 Placement uses CSS anchor positioning (`position-area`, `position-try-fallbacks`) where the browser has it. Where it does not, the script reads the control's box (`getBoundingClientRect`) and places the tip itself with the same gap, the same flip and the same edge; the arrow is aimed the same way in both. One more thing differs: without anchor positioning, the tip closes once a scroll takes its control out of sight, out of the viewport or out of a box that clips it (the React tip closes on any scroll).
 

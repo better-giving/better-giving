@@ -42,6 +42,7 @@ export function MonthBars({
 								className="ds-month-bars-hit"
 								aria-label={text}
 								data-ds-tip={tip}
+								data-ds-tip-press="open"
 							>
 								{amount > 0 ? (
 									<span
