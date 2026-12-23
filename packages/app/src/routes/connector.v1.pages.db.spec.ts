@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { page } from '$lib/server/db/schema';
+import { readServedCampaign } from '$lib/server/pages/campaign';
 import { ensureDonationPage } from '$lib/server/pages/donation-page';
 import { connectorHarness, ORIGIN, under } from '../connector-routes.testing';
 import * as unserved from './connector.v1.$';
@@ -9,6 +10,7 @@ import * as campaignBlocks from './connector.v1.campaigns.$id.blocks';
 import * as donationBlocks from './connector.v1.donation-page.blocks';
 import * as catalog from './connector.v1.content.catalog';
 import * as campaign from './connector.v1.campaigns.$id._index';
+import * as campaignContent from './connector.v1.campaigns.$id.content';
 import * as end from './connector.v1.campaigns.$id.end';
 import * as publish from './connector.v1.campaigns.$id.publish';
 import * as campaigns from './connector.v1.campaigns._index';
@@ -17,12 +19,13 @@ import * as donationContent from './connector.v1.donation-page.content';
 import * as donationReset from './connector.v1.donation-page.reset';
 import * as hello from './connector.v1.hello';
 
-// the page actions of `/connector/v1`: Publish and End on a campaign, the donation page's read,
+// the page actions of `/connector/v1`: Publish and End on a campaign, an edit to a published one, the donation page's read,
 // content and Reset, and the content catalog a chat writes content from.
 
 const h = connectorHarness(() => ({
 	campaigns: under('campaigns', campaigns),
 	campaign: under('campaigns/:id', campaign),
+	campaignContent: under('campaigns/:id/content', campaignContent),
 	publish: under('campaigns/:id/publish', publish),
 	end: under('campaigns/:id/end', end),
 	donationPage: under('donation-page', donationPage),
@@ -44,177 +47,146 @@ async function made(key: string, title = 'Winter coats'): Promise<string> {
 	return ((await response.json()) as { id: string }).id;
 }
 
+/** the Published switch put on or off, as a chat puts it. */
+const publishAs = (key: string, id: string, body: unknown) =>
+	call('publish', `/campaigns/${id}/publish`, { method: 'POST', key, body });
+
+const served = (slug: string) => readServedCampaign(h.db, slug, Date.now());
+
 describe('campaigns.publish', () => {
-	it('makes a draft campaign live at its address, keeping its own donation settings on gifts_go_to null', async () => {
+	it('opens a campaign to donors at its address, and closes it again', async () => {
 		const key = await connect();
 		const id = await made(key);
+		expect(await served('winter-coats')).toBeNull();
 
-		const response = await call('publish', `/campaigns/${id}/publish`, {
-			method: 'POST',
-			key,
-			body: { gifts_go_to: null }
-		});
+		const on = await publishAs(key, id, { published: true });
 
-		expect(response.status).toBe(200);
-		expect(await response.json()).toMatchObject({
+		expect(on.status).toBe(200);
+		expect(await on.json()).toMatchObject({
 			id,
 			status: 'published',
-			public_url: `${ORIGIN}/winter-coats`,
-			has_unpublished_changes: false
+			public_url: `${ORIGIN}/winter-coats`
 		});
-		const read = await call('campaign', `/campaigns/${id}`, { key });
-		expect(await read.json()).toMatchObject({ status: 'published' });
-	});
+		expect(await served('winter-coats')).not.toBeNull();
 
-	it('reads an unpublished campaign as a draft, holding its slug and at no public address', async () => {
-		const key = await connect();
-		const id = await made(key);
-		await call('publish', `/campaigns/${id}/publish`, { method: 'POST', key });
-		await h.db.update(page).set({ state: 'unpublished' }).where(eq(page.id, id));
+		const off = await publishAs(key, id, { published: false });
 
-		const read = await call('campaign', `/campaigns/${id}`, { key });
-
-		expect(await read.json()).toMatchObject({
+		expect(off.status).toBe(200);
+		expect(await off.json()).toMatchObject({
+			id,
 			status: 'draft',
 			slug: 'winter-coats',
 			public_url: null
 		});
+		expect(await served('winter-coats')).toBeNull();
 	});
 
-	it('refuses a draft the page rule refuses, with the rule’s reason, and publishes nothing', async () => {
+	it('answers a campaign already so as it stands', async () => {
 		const key = await connect();
 		const id = await made(key);
-		const [row] = await h.db.select().from(page).where(eq(page.id, id));
-		const draft = JSON.parse(row?.draft ?? '{}') as Record<string, unknown>;
-		draft.endsAt = Date.now() + 86_400_000;
-		await h.db
-			.update(page)
-			.set({ draft: JSON.stringify(draft) })
-			.where(eq(page.id, id));
+		await publishAs(key, id, { published: true });
 
-		const response = await call('publish', `/campaigns/${id}/publish`, {
-			method: 'POST',
-			key,
-			body: { gifts_go_to: null }
-		});
+		const again = await publishAs(key, id, { published: true });
+
+		expect(again.status).toBe(200);
+		expect(await again.json()).toMatchObject({ status: 'published' });
+	});
+
+	it.each([
+		['no body', undefined, 'published'],
+		['an empty body', {}, 'published'],
+		['published as a string', { published: 'true' }, 'published'],
+		['a second key', { published: true, gifts_go_to: null }, 'gifts_go_to']
+	])('refuses %s, naming what it takes, and publishes nothing', async (_, body, path) => {
+		const key = await connect();
+		const id = await made(key);
+
+		const response = await publishAs(key, id, body);
 
 		expect(response.status).toBe(422);
-		const problem = (await response.json()) as { code: string; detail: string };
-		expect(problem.code).toBe('invalid');
-		expect(problem.detail).toContain('an end date names the time zone');
-		const [after] = await h.db.select().from(page).where(eq(page.id, id));
-		expect(after?.published).toBeNull();
-	});
-
-	it('makes a draft campaign live on its own donation settings where gifts_go_to is left out', async () => {
-		const key = await connect();
-		const id = await made(key);
-
-		const response = await call('publish', `/campaigns/${id}/publish`, { method: 'POST', key });
-
-		expect(response.status).toBe(200);
-		const [row] = await h.db.select().from(page).where(eq(page.id, id));
-		expect(row?.state).toBe('live');
-	});
-
-	it('refuses gifts_go_to on a campaign already published', async () => {
-		const key = await connect();
-		const id = await made(key);
-		await call('publish', `/campaigns/${id}/publish`, {
-			method: 'POST',
-			key,
-			body: { gifts_go_to: null }
-		});
-
-		const again = await call('publish', `/campaigns/${id}/publish`, {
-			method: 'POST',
-			key,
-			body: { gifts_go_to: null }
-		});
-		const plain = await call('publish', `/campaigns/${id}/publish`, { method: 'POST', key });
-
-		expect(again.status).toBe(422);
-		expect(await again.json()).toMatchObject({
-			code: 'invalid',
-			errors: [{ path: 'gifts_go_to' }]
-		});
-		expect(plain.status).toBe(200);
+		expect(await response.json()).toMatchObject({ code: 'invalid', errors: [{ path }] });
+		expect(await served('winter-coats')).toBeNull();
 	});
 
 	it('answers a campaign that is not there as not_found', async () => {
 		const key = await connect();
-		const response = await call('publish', `/campaigns/${MISSING}/publish`, {
-			method: 'POST',
-			key
-		});
+
+		const response = await publishAs(key, MISSING, { published: true });
 
 		expect(response.status).toBe(404);
 		expect(await response.json()).toMatchObject({ code: 'not_found' });
 	});
 });
 
-describe('campaigns.end', () => {
-	it('ends a published campaign', async () => {
+describe('an edit to a published campaign', () => {
+	it('is what donors see at once', async () => {
 		const key = await connect();
 		const id = await made(key);
-		await call('publish', `/campaigns/${id}/publish`, {
-			method: 'POST',
+		await publishAs(key, id, { published: true });
+
+		const edited = await call('campaignContent', `/campaigns/${id}/content`, {
+			method: 'PATCH',
 			key,
-			body: { gifts_go_to: null }
+			body: { heading: 'A coat for every child' }
 		});
 
-		const response = await call('end', `/campaigns/${id}/end`, { method: 'POST', key });
-
-		expect(response.status).toBe(200);
-		expect(await response.json()).toMatchObject({ id, status: 'ended' });
+		expect(edited.status).toBe(200);
+		expect((await served('winter-coats'))?.content).toContain('A coat for every child');
 	});
+});
 
-	it('ends an unpublished campaign, which gives its address up', async () => {
+describe('campaigns.end', () => {
+	it('ends a published campaign, which keeps its address', async () => {
 		const key = await connect();
 		const id = await made(key);
-		await call('publish', `/campaigns/${id}/publish`, { method: 'POST', key });
-		await h.db.update(page).set({ state: 'unpublished' }).where(eq(page.id, id));
+		await publishAs(key, id, { published: true });
 
 		const response = await call('end', `/campaigns/${id}/end`, { method: 'POST', key });
 
 		expect(response.status).toBe(200);
-		expect(await response.json()).toMatchObject({ id, status: 'ended' });
-		const [row] = await h.db.select().from(page).where(eq(page.id, id));
-		expect(row?.slug).toBeNull();
+		expect(await response.json()).toMatchObject({
+			id,
+			status: 'ended',
+			public_url: `${ORIGIN}/winter-coats`
+		});
+		expect(await served('winter-coats')).toMatchObject({ ended: true });
 	});
 
-	it('ends an unpublished campaign past its published end date', async () => {
+	it('ends an unpublished campaign, which stays closed to donors', async () => {
 		const key = await connect();
 		const id = await made(key);
-		await call('publish', `/campaigns/${id}/publish`, { method: 'POST', key });
-		const [row] = await h.db.select().from(page).where(eq(page.id, id));
-		const published = {
-			...JSON.parse(row?.published ?? '{}'),
-			endsAt: Date.now() - 60_000,
-			endsZone: 'America/New_York'
-		};
-		await h.db
-			.update(page)
-			.set({ state: 'unpublished', published: JSON.stringify(published) })
-			.where(eq(page.id, id));
+		await publishAs(key, id, { published: true });
+		await publishAs(key, id, { published: false });
 
 		const response = await call('end', `/campaigns/${id}/end`, { method: 'POST', key });
 
 		expect(response.status).toBe(200);
-		const [ended] = await h.db.select().from(page).where(eq(page.id, id));
-		expect([ended?.state, ended?.slug]).toEqual(['ended', null]);
+		expect(await response.json()).toMatchObject({ id, status: 'draft', public_url: null });
+		const [row] = await h.db.select().from(page).where(eq(page.id, id));
+		expect(JSON.parse(row?.content ?? '{}').endsAt).toBeLessThanOrEqual(Date.now());
+		expect(await served('winter-coats')).toBeNull();
 	});
 
-	it('refuses a draft, which only Publish takes to donors', async () => {
+	it('refuses a campaign that has ended already', async () => {
+		const key = await connect();
+		const id = await made(key);
+		await publishAs(key, id, { published: true });
+		await call('end', `/campaigns/${id}/end`, { method: 'POST', key });
+
+		const again = await call('end', `/campaigns/${id}/end`, { method: 'POST', key });
+
+		expect(again.status).toBe(422);
+		expect(await again.json()).toMatchObject({ code: 'invalid' });
+	});
+
+	it('refuses a campaign never published', async () => {
 		const key = await connect();
 		const id = await made(key);
 
 		const response = await call('end', `/campaigns/${id}/end`, { method: 'POST', key });
 
 		expect(response.status).toBe(422);
-		const problem = (await response.json()) as { code: string; detail: string };
-		expect(problem.code).toBe('invalid');
-		expect(problem.detail).toContain('only a published or unpublished campaign can be ended');
+		expect(await response.json()).toMatchObject({ code: 'invalid' });
 	});
 });
 
@@ -242,7 +214,6 @@ describe('the donation page', () => {
 		expect(read).toMatchObject({
 			status: 'published',
 			public_url: `${ORIGIN}/`,
-			has_unpublished_changes: false,
 			sharing: { message: null },
 			content: { heading: expect.any(String) },
 			updated_at: expect.any(String)
@@ -251,12 +222,13 @@ describe('the donation page', () => {
 		for (const gone of ['blocks', 'slug', 'goal', 'layout']) expect(read).not.toHaveProperty(gone);
 	});
 
-	it('takes a new heading on its draft, and Reset puts the default back live', async () => {
+	it('takes a new heading at once, and Reset puts the default back', async () => {
 		const key = await connect();
 		await ensureDonationPage(h.db);
-		const first = (await (await call('donationPage', '/donation-page', { key })).json()) as {
-			content: { heading: string };
-		};
+		type Read = { content: { heading: string } };
+		const read = async () =>
+			(await (await call('donationPage', '/donation-page', { key })).json()) as Read;
+		const first = await read();
 
 		const edited = await call('donationContent', '/donation-page/content', {
 			method: 'PATCH',
@@ -265,12 +237,9 @@ describe('the donation page', () => {
 		});
 
 		expect(edited.status).toBe(200);
-		const after = (await edited.json()) as {
-			content: { heading: string };
-			has_unpublished_changes: boolean;
-		};
-		expect(after.content.heading).toBe('Give to the Riverbank');
-		expect(after.has_unpublished_changes).toBe(true);
+		expect(((await edited.json()) as Read).content.heading).toBe('Give to the Riverbank');
+		const [row] = await h.db.select().from(page).where(eq(page.type, 'donation_page'));
+		expect(row?.content).toContain('Give to the Riverbank');
 
 		const reset = await call('donationReset', '/donation-page/reset', {
 			method: 'POST',
@@ -279,12 +248,8 @@ describe('the donation page', () => {
 		});
 
 		expect(reset.status).toBe(200);
-		const back = (await reset.json()) as {
-			content: { heading: string };
-			has_unpublished_changes: boolean;
-		};
-		expect(back.content).toEqual(first.content);
-		expect(back.has_unpublished_changes).toBe(false);
+		expect(((await reset.json()) as Read).content).toEqual(first.content);
+		expect(await read()).toMatchObject({ content: first.content });
 	});
 
 	it.each([
@@ -318,8 +283,7 @@ describe('the donation page', () => {
 			expect(problem).toMatchObject({ code: 'invalid', errors: [{ path: 'confirm' }] });
 			expect(problem.detail).toContain('ask the operator');
 			const [after] = await h.db.select().from(page).where(eq(page.type, 'donation_page'));
-			expect(after?.draft).toBe(before?.draft);
-			expect(after?.published).toBe(before?.published);
+			expect(after?.content).toBe(before?.content);
 			expect(after?.updatedAt).toEqual(before?.updatedAt);
 		}
 	);
@@ -359,7 +323,7 @@ describe('the donation page', () => {
 			expect(response.status).toBe(422);
 			expect(await response.json()).toMatchObject({ code: 'invalid', errors: [{ path: name }] });
 			const [after] = await h.db.select().from(page).where(eq(page.type, 'donation_page'));
-			expect(after?.draft).toBe(before?.draft);
+			expect(after?.content).toBe(before?.content);
 		}
 	);
 
@@ -435,7 +399,7 @@ describe('what this release serves', () => {
 		expect(actions).not.toContain('blocks.catalog');
 	});
 
-	it('answers an unpublish as unknown_action, since a live campaign leaves the air only by End', async () => {
+	it('answers an unpublish as unknown_action, since Publish takes both', async () => {
 		const key = await connect();
 		const id = await made(key);
 

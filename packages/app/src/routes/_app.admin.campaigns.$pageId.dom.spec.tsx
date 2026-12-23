@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { BENEFIT_LIMITS } from '$lib/admin/forms/benefit-fields';
 import { dismissToasts, toasts, withToasts } from '$lib/admin/toasts.testing';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
-import type { BannerState } from '$lib/page/edit-forms';
+import type { PageState } from '$lib/page/keys';
 import CampaignEditPage, { clientAction } from './_app.admin.campaigns.$pageId';
 
 // happy-dom decodes no image, so the resize is the boundary stood in for: every pick resizes at once,
@@ -29,10 +29,10 @@ vi.mock('@better-giving/operator/images/resize', async (actual) => ({
 			: Promise.resolve(RESIZED)
 }));
 
-// a campaign's edit page as the route mounts it: a plain form of section cards under the publish
-// banner, with no preview; each card's Save held until that card changes, Media's until its upload
-// lands; the four-amount cap and the label counter; and the banner's three states and their
-// presses. the loader and the server's action are stand-ins, one drawing the fixture below and the
+// a campaign's edit page as the route mounts it: a plain form of section cards under the Published
+// switch, with no preview; each card's Save held until that card changes, Media's until its upload
+// lands; the four-amount cap and the label counter; and what the switch posts, shows and says when
+// refused. the loader and the server's action are stand-ins, one drawing the fixture below and the
 // other recording each body and answering what the case scripts; what the real ones do is
 // ./_app.admin.campaigns.$pageId.db.spec.ts's. every press goes through the route's own
 // `clientAction`, as it does in a browser.
@@ -49,19 +49,18 @@ type Loaded = Extract<Drawn, { unreadable: false }>;
 
 const BLANK_STORY = { type: 'doc' as const, content: [{ type: 'paragraph' as const }] };
 
-function fixture(state: BannerState = 'not_public'): Loaded {
+function fixture(state: PageState = 'never_published'): Loaded {
 	return {
 		name: 'Winter coat drive',
 		host: 'give.example.org/',
 		version: 1,
-		banner: {
+		status: {
 			state,
+			published: state === 'live' || state === 'ended',
 			address: '/winter-coat-drive',
 			preview: '/preview/p1',
-			unpublishable: state === 'public' || state === 'changed',
-			endable: state === 'public' || state === 'changed',
-			deletable: state === 'not_public',
-			undoable: false
+			endable: state === 'live' || state === 'unpublished',
+			deletable: state === 'never_published'
 		},
 		unreadable: false,
 		seeds: {
@@ -230,6 +229,17 @@ function box(within: Element, label: string): HTMLInputElement {
 	return found;
 }
 
+/** the Published switch. */
+function published(): HTMLInputElement {
+	const found = [...document.querySelectorAll<HTMLInputElement>('input[role="switch"]')].find(
+		(one) =>
+			document.getElementById(one.getAttribute('aria-labelledby') ?? '')?.textContent ===
+			'Published'
+	);
+	if (found === undefined) throw new Error('no Published switch');
+	return found;
+}
+
 const tabs = () => [...document.querySelectorAll<HTMLElement>('[role="tab"]')];
 const chosen = () =>
 	tabs().find((tab) => tab.getAttribute('aria-selected') === 'true')?.textContent;
@@ -237,19 +247,6 @@ const panelOf = (tab: HTMLElement) =>
 	document.getElementById(tab.getAttribute('aria-controls') ?? '') as HTMLElement;
 
 describe('the edit page as it opens', () => {
-	// a campaign's banner words its press View live page; the home page's screen says Open Home page
-	// ($lib/admin/page-edit/publish-banner.tsx's `liveLink`).
-	it('opens the live page from the banner while it is public', async () => {
-		drawn = fixture('public');
-		await screen();
-
-		const banner = document.querySelector('.adm-banner') as HTMLElement;
-		const live = [...banner.querySelectorAll('a')].find(
-			(one) => one.textContent?.trim() === 'View live page'
-		);
-		expect(live?.getAttribute('href')).toBe('/winter-coat-drive');
-	});
-
 	it('is a form of section cards in order, with no preview', async () => {
 		await screen();
 
@@ -259,7 +256,7 @@ describe('the edit page as it opens', () => {
 		).toEqual(['General', 'Media', 'Goal and amounts', 'Settings', 'Delete campaign']);
 	});
 
-	it('puts each card in a tab of its own, the banner above them all', async () => {
+	it('puts each card in a tab of its own, the Published switch above them all', async () => {
 		await screen();
 
 		const tablist = document.querySelector('[role="tablist"]') as HTMLElement;
@@ -276,9 +273,9 @@ describe('the edit page as it opens', () => {
 			'false'
 		]);
 		expect(tabs().map((tab) => tab.tabIndex)).toEqual([0, -1, -1, -1]);
-		const banner = document.querySelector('.adm-banner') as HTMLElement;
-		expect(banner.compareDocumentPosition(tablist) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-		expect(tablist.contains(banner)).toBe(false);
+		expect(
+			published().compareDocumentPosition(tablist) & Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy();
 		const general = panelOf(tabs()[0] as HTMLElement);
 		expect(general.hidden).toBe(false);
 		expect(general.contains(card('General'))).toBe(true);
@@ -340,7 +337,7 @@ describe('End campaign and Delete campaign', () => {
 	};
 
 	it('asks before ending, posts End against the version drawn, and leaves focus on the heading', async () => {
-		drawn = fixture('public');
+		drawn = fixture('live');
 		await screen();
 		expect(document.body.textContent).not.toContain('Delete campaign');
 
@@ -352,7 +349,13 @@ describe('End campaign and Delete campaign', () => {
 		answers.push({ body: { finished: 'page-end' }, drawn: { ...fixture('ended'), version: 2 } });
 		await press(button('End campaign', dialog()));
 
-		expect(posted).toEqual([{ [WHICH_FORM]: 'page-end', [RECORD_VERSION]: '1' }]);
+		expect(posted).toEqual([
+			{
+				[WHICH_FORM]: 'page-end',
+				[RECORD_VERSION]: '1',
+				time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone
+			}
+		]);
 		expect(document.querySelector('dialog')).toBeNull();
 		expect(document.body.textContent).not.toContain('End campaign');
 		expect(document.activeElement).toBe(document.querySelector('h1'));
@@ -360,7 +363,7 @@ describe('End campaign and Delete campaign', () => {
 	});
 
 	it('says a campaign ended only once its question is down', async () => {
-		drawn = fixture('public');
+		drawn = fixture('live');
 		await screen();
 		await press(button('End campaign'));
 		answers.push({ body: { finished: 'page-end' } });
@@ -373,11 +376,7 @@ describe('End campaign and Delete campaign', () => {
 	});
 
 	it('says an unpublished campaign gives its address up, not that its page will say it ended', async () => {
-		const unpublished = fixture('not_public');
-		drawn = {
-			...unpublished,
-			banner: { ...unpublished.banner, endable: true, deletable: false }
-		};
+		drawn = fixture('unpublished');
 		await screen();
 		expect(document.body.textContent).not.toContain('Its page shows it has ended');
 
@@ -404,10 +403,10 @@ describe('End campaign and Delete campaign', () => {
 	});
 
 	it.each([
-		['End campaign', 'while its post is unanswered', 'public', 'hang'],
-		['End campaign', 'while its answer loads', 'public', { body: { finished: 'page-end' } }],
-		['Delete campaign', 'while its post is unanswered', 'not_public', 'hang'],
-		['Delete campaign', 'while the list it leads to loads', 'not_public', 'to the list']
+		['End campaign', 'while its post is unanswered', 'live', 'hang'],
+		['End campaign', 'while its answer loads', 'live', { body: { finished: 'page-end' } }],
+		['Delete campaign', 'while its post is unanswered', 'never_published', 'hang'],
+		['Delete campaign', 'while the list it leads to loads', 'never_published', 'to the list']
 	] as const)('holds %s %s, so a second press posts nothing', async (name, _, state, answer) => {
 		drawn = fixture(state);
 		await screen();
@@ -422,13 +421,13 @@ describe('End campaign and Delete campaign', () => {
 		expect(held(button(name, dialog()))).toBe(true);
 	});
 
-	it('offers Delete beside the notice where the draft can’t be read', async () => {
+	it('offers Delete beside the notice where the page can’t be read', async () => {
 		const { seeds: _, ...named } = fixture();
-		drawn = { ...named, unreadable: true, discardable: false };
+		drawn = { ...named, unreadable: true };
 		await screen();
 
 		expect(document.querySelector('[role="tablist"]')).toBeNull();
-		expect(document.body.textContent).toContain('This draft can’t be read');
+		expect(document.body.textContent).toContain('can’t be read');
 		await press(button('Delete campaign'));
 
 		expect(dialog().querySelector('h2')?.textContent).toBe('Delete Winter coat drive?');
@@ -453,7 +452,7 @@ describe('End campaign and Delete campaign', () => {
 	});
 
 	it('says no refusal from an earlier press when the question is asked again', async () => {
-		drawn = fixture('public');
+		drawn = fixture('live');
 		await screen();
 		const text = 'Ending this campaign failed and nothing was changed.';
 		const refused = {
@@ -817,119 +816,81 @@ describe('Media', () => {
 	});
 });
 
-describe('the banner', () => {
-	const banner = () => document.querySelector('.adm-banner') as HTMLElement;
-	const presses = () =>
-		[...banner().querySelectorAll('button, a')].map((one) => one.textContent?.trim());
+describe('the Published switch', () => {
+	/** each link under the switch that opens the campaign, by what it says. */
+	const links = () =>
+		[...document.querySelectorAll('a[target="_blank"]')].map((one) => [
+			one.textContent?.trim(),
+			one.getAttribute('href')
+		]);
+	const PREVIEW = ['Preview page', '/preview/p1'];
+	const LIVE = ['View live page', '/winter-coat-drive'];
 
-	it('says a campaign never published is not public, offering Publish and the draft’s preview', async () => {
+	it.each([
+		['never_published', false, [PREVIEW]],
+		['unpublished', false, [PREVIEW]],
+		['live', true, [LIVE]],
+		['ended', true, [PREVIEW, LIVE]]
+	] as const)('stands as a campaign that is %s does, with its links', async (state, on, opens) => {
+		drawn = fixture(state);
 		await screen();
 
-		expect(banner().textContent).toContain('Your campaign is not public yet');
-		expect(presses()).toEqual(['Publish', 'Preview page']);
-		expect(banner().querySelector('a')?.getAttribute('href')).toBe('/preview/p1');
+		expect(published().checked).toBe(on);
+		expect(links()).toEqual(opens);
 	});
 
-	it('says a public campaign is public, with its address, Unpublish and the live page', async () => {
-		drawn = fixture('public');
+	it('posts the value wanted at once, against the version drawn, and keeps the focus', async () => {
 		await screen();
+		answers.push({ body: { published: true }, drawn: { ...fixture('live'), version: 2 } });
 
-		expect(banner().textContent).toContain('Your campaign is public');
-		expect(banner().textContent).toContain('give.example.org/winter-coat-drive');
-		expect(presses()).toEqual(['Unpublish', 'View live page']);
-		const live = banner().querySelector('a');
-		expect(live?.getAttribute('href')).toBe('/winter-coat-drive');
-		expect(live?.getAttribute('target')).toBe('_blank');
-	});
+		await press(published());
 
-	it('says saved changes are not public yet, offering Publish changes and Unpublish', async () => {
-		drawn = fixture('changed');
-		await screen();
-
-		expect(banner().textContent).toContain('Changes not public yet');
-		expect(presses()).toEqual(['Publish changes', 'Unpublish', 'View live page']);
-	});
-
-	it('posts Publish changes and Unpublish against the version drawn, with a toast for the publish alone', async () => {
-		drawn = fixture('changed');
-		await screen();
-		answers.push({ body: { published: true, undoable: true } });
-
-		await press(button('Publish changes'));
-		expect(await toasts()).toEqual(['Campaign is live']);
+		expect(published().checked).toBe(true);
+		expect(document.activeElement).toBe(published());
+		expect(await toasts()).toEqual(['Campaign published']);
 		await dismissToasts();
 
-		// the banner says a page is no longer public, so nothing else does
-		answers.push({ body: { unpublished: true } });
-		await press(button('Unpublish'));
-		expect(await toasts()).toEqual([]);
+		answers.push({ body: { published: false }, drawn: { ...fixture('unpublished'), version: 3 } });
+		await press(published());
 
-		expect(posted.map((body) => [body[WHICH_FORM], body[RECORD_VERSION]])).toEqual([
-			['page-publish', '1'],
-			['page-unpublish', '1']
+		expect(published().checked).toBe(false);
+		expect(await toasts()).toEqual(['Campaign unpublished']);
+		expect(posted).toEqual([
+			{ [WHICH_FORM]: 'page-published', [RECORD_VERSION]: '1', published: 'on' },
+			{ [WHICH_FORM]: 'page-published', [RECORD_VERSION]: '2', published: 'off' }
 		]);
 	});
 
-	it('leaves focus on the heading after Unpublish, which took its press off the banner', async () => {
-		drawn = fixture('public');
+	it('shows the value on its way, and a second press posts nothing', async () => {
 		await screen();
-		answers.push({ body: { unpublished: true }, drawn: { ...fixture('not_public'), version: 2 } });
+		answers.push('hang');
 
-		await press(button('Unpublish'));
+		await press(published());
+		expect(published().checked).toBe(true);
+		expect(held(published())).toBe(true);
 
-		expect(banner().textContent).toContain('is not public yet');
-		expect(document.activeElement).toBe(document.querySelector('h1'));
+		await press(published());
+		expect(posted).toHaveLength(1);
+		expect(published().checked).toBe(true);
 	});
 
-	it('leaves focus alone when a card’s save puts changes behind the live page', async () => {
-		drawn = fixture('public');
+	it('goes back to where the campaign stands and says why where a press was refused', async () => {
 		await screen();
-		await type(box(card('General'), 'Name'), 'Spring coat drive');
+		const text = 'Nothing was changed: this page has been saved since the editor was opened.';
 		answers.push({
-			body: { saved: 'campaign-general' },
-			drawn: { ...fixture('changed'), version: 2 }
-		});
-
-		// pressed as Safari presses a button, which gives it no focus
-		await act(async () => {
-			(document.activeElement as HTMLElement | null)?.blur();
-			button('Save general').click();
-		});
-		await settle();
-
-		expect(banner().textContent).toContain('Changes not public yet');
-		expect(document.activeElement).toBe(document.body);
-	});
-
-	it('offers Undo publish once a Publish replaced a live page, and posts it against the version drawn', async () => {
-		drawn = fixture('public');
-		drawn.banner = { ...drawn.banner, undoable: true };
-		await screen();
-
-		expect(presses()).toEqual(['Undo publish', 'Unpublish', 'View live page']);
-		answers.push({ body: { undone: true } });
-		await press(button('Undo publish'));
-
-		expect(posted.map((body) => [body[WHICH_FORM], body[RECORD_VERSION]])).toEqual([
-			['page-undo', '1']
-		]);
-	});
-
-	it('says why a press was refused, beside the banner', async () => {
-		await screen();
-		answers.push({
-			status: 422,
+			status: 409,
 			body: {
-				form: {
-					id: 'page-publish',
-					result: { status: 'error', error: { '': ['the end date has passed'] } }
-				}
+				form: { id: 'page-published', result: { status: 'error', error: { '': [text] } } }
 			}
 		});
 
-		await press(button('Publish'));
+		await press(published());
 
-		expect(document.body.textContent).toContain('the end date has passed');
+		expect(published().checked).toBe(false);
+		const said = (published().getAttribute('aria-describedby') ?? '')
+			.split(' ')
+			.map((id) => document.getElementById(id)?.textContent);
+		expect(said).toContain(text);
 		expect(await toasts()).toEqual([]);
 	});
 });

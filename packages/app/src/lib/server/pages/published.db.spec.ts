@@ -153,7 +153,7 @@ describe('End campaign', () => {
 		);
 		const before = Date.now();
 
-		expect(await endCampaign(db, pageId, 'current')).toBe('ended');
+		expect(await endCampaign(db, pageId, 'current', Date.now())).toBe('ended');
 
 		const { endsAt, endsZone } = await contentOf(pageId);
 		expect(endsAt).toBeGreaterThanOrEqual(before);
@@ -166,7 +166,7 @@ describe('End campaign', () => {
 		const pageId = await campaignAt('winter-coat-drive', {}, true);
 		await setPublished(db, pageId, 'current', false);
 
-		expect(await endCampaign(db, pageId, 'current')).toBe('ended');
+		expect(await endCampaign(db, pageId, 'current', Date.now())).toBe('ended');
 		expect(await served('winter-coat-drive')).toBeNull();
 	});
 
@@ -177,14 +177,14 @@ describe('End campaign', () => {
 		const pageId = await campaignAt('winter-coat-drive', content, published);
 		const before = await stored(pageId);
 
-		expect(await endCampaign(db, pageId, 'current')).toBe('not_endable');
+		expect(await endCampaign(db, pageId, 'current', Date.now())).toBe('not_endable');
 		expect(await stored(pageId)).toEqual(before);
 	});
 
 	it('moves nothing from an editor drawn before another save', async () => {
 		const pageId = await campaignAt('winter-coat-drive', {}, true);
 
-		expect(await endCampaign(db, pageId, new Date(1))).toBe('stale');
+		expect(await endCampaign(db, pageId, new Date(1), Date.now())).toBe('stale');
 		expect(await served('winter-coat-drive')).toEqual({ ended: false });
 	});
 });
@@ -201,7 +201,7 @@ describe('an ended campaign', () => {
 		['no end', () => undefined]
 	])('opens again at its address with %s', async (_, end) => {
 		const pageId = await campaignAt('winter-coat-drive', {}, true);
-		await endCampaign(db, pageId, 'current');
+		await endCampaign(db, pageId, 'current', Date.now());
 
 		expect((await endMovedTo(pageId, end())).kind).toBe('written');
 
@@ -210,7 +210,7 @@ describe('an ended campaign', () => {
 
 	it('opens again at the next free address where another campaign took its own', async () => {
 		const pageId = await campaignAt('winter-coat-drive', {}, true);
-		await endCampaign(db, pageId, 'current');
+		await endCampaign(db, pageId, 'current', Date.now());
 		await db.update(page).set({ slug: null }).where(eq(page.id, pageId));
 		const taker = await campaignAt('winter-coat-drive', {}, true);
 

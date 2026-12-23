@@ -112,7 +112,7 @@ export async function campaignOwning(
 
 /** ends the published campaign `pageId` as End does; throws where it did not. */
 export async function endAsItStands(db: Db, pageId: string): Promise<void> {
-	const outcome = await endCampaign(db, pageId, 'current');
+	const outcome = await endCampaign(db, pageId, 'current', Date.now());
 	if (outcome !== 'ended') {
 		throw new Error(`the fixture campaign ${pageId} did not end: ${outcome}`);
 	}

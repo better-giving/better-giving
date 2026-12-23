@@ -1,11 +1,11 @@
-import { act, createElement, useState } from 'react';
+import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub } from 'react-router';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import type { BannerState } from '$lib/page/edit-forms';
-import { PublishBanner } from './publish-banner';
+import { HomePageLinks } from './home-page-links';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const URL_SHOWN = 'https://give.example.org/';
 
 function stubClipboard(writeText: (text: string) => Promise<void>) {
 	const prior = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
@@ -19,120 +19,65 @@ function stubClipboard(writeText: (text: string) => Promise<void>) {
 	});
 }
 
-type Drawn = { state: BannerState; copyUrl?: string; undoable?: boolean };
-
-function mountBanner(initial: Drawn) {
-	let setProps: ((next: Drawn) => void) | undefined;
-	function Host() {
-		const [props, updateProps] = useState(initial);
-		setProps = updateProps;
-		return createElement(PublishBanner, {
-			state: props.state,
-			version: 1,
-			noun: 'Home page',
-			livePath: '/',
-			preview: '/preview/d1',
-			unpublishable: false,
-			undoable: props.undoable ?? false,
-			liveLink: 'Open Home page',
-			copyUrl: props.copyUrl
-		});
-	}
-	const Stub = createRoutesStub([{ path: '/admin/donation-page', Component: Host }]);
+function mount() {
 	const root = document.createElement('div');
 	document.body.appendChild(root);
 	const mounted = createRoot(root);
-	act(() => mounted.render(createElement(Stub, { initialEntries: ['/admin/donation-page'] })));
+	act(() => mounted.render(<HomePageLinks url={URL_SHOWN} />));
 	onTestFinished(() => {
 		act(() => mounted.unmount());
 		root.remove();
 	});
-	return {
-		root,
-		update(next: Drawn) {
-			act(() => setProps?.(next));
-		}
-	};
+	const copy = root.querySelector<HTMLButtonElement>('button[aria-label="Copy link"]');
+	if (copy === null) throw new Error('no Copy link button');
+	return { root, copy };
 }
 
-describe('PublishBanner on the home page', () => {
-	it('draws the presses with no banner while it is public, and the banner while changes wait', () => {
-		const mounted = mountBanner({ state: 'public' });
-		expect(mounted.root.querySelector('.adm-banner')).toBeNull();
-		expect(mounted.root.querySelector('.adm-actions')?.textContent).toBe('Open Home page');
+describe('the Home page’s links', () => {
+	it('opens the live page in a new tab', () => {
+		const { root } = mount();
 
-		mounted.update({ state: 'changed' });
-		expect(mounted.root.querySelector('.adm-banner__word')?.textContent).toBe(
-			'Changes not public yet'
-		);
+		const open = root.querySelector('a');
+		expect(open?.getAttribute('href')).toBe('/');
+		expect(open?.getAttribute('target')).toBe('_blank');
 	});
 
-	it('keeps the focus on Undo publish as the banner comes and goes', () => {
-		const mounted = mountBanner({ state: 'public', undoable: true });
-		const undo = mounted.root.querySelector('button');
-		expect(undo?.textContent).toBe('Undo publish');
-		undo?.focus();
+	it('copies the page’s full address and says so', async () => {
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		stubClipboard(writeText);
+		const { root, copy } = mount();
 
-		mounted.update({ state: 'changed', undoable: true });
-		expect(mounted.root.querySelector('.adm-banner')).not.toBeNull();
-		expect(document.activeElement).toBe(undo);
+		await act(async () => {
+			copy.click();
+		});
 
-		mounted.update({ state: 'public', undoable: true });
-		expect(document.activeElement).toBe(undo);
+		expect(writeText).toHaveBeenCalledWith(URL_SHOWN);
+		expect(copy.getAttribute('aria-label')).toBe('Link copied');
+		expect(copy.getAttribute('data-done')).toBe('true');
+		expect(root.querySelector('input')).toBeNull();
 	});
-});
 
-describe('PublishBanner copy link', () => {
-	it.each(['public', 'changed'] as const)(
-		'offers Copy link beside Open Home page in %s state and copies copyUrl',
-		async (state) => {
-			const writeText = vi.fn().mockResolvedValue(undefined);
-			stubClipboard(writeText);
-
-			const { root } = mountBanner({ state, copyUrl: 'https://give.example.org/' });
-			const copyButton = root.querySelector<HTMLButtonElement>('button[aria-label="Copy link"]');
-			expect(copyButton).not.toBeNull();
-			expect(copyButton?.textContent).toContain('Copy link');
-
-			await act(async () => {
-				copyButton?.click();
-			});
-
-			expect(writeText).toHaveBeenCalledWith('https://give.example.org/');
-			expect(copyButton?.getAttribute('aria-label')).toBe('Link copied');
-			expect(copyButton?.getAttribute('data-done')).toBe('true');
-		}
-	);
-
-	it('reveals a read-only URL box, announces wayOut, and selects on focus', async () => {
+	it('shows the address to copy by hand where the clipboard is blocked, selected on focus', async () => {
 		vi.useFakeTimers();
 		onTestFinished(() => {
 			vi.useRealTimers();
 		});
-		const writeText = vi.fn().mockRejectedValue(new Error('denied'));
-		stubClipboard(writeText);
-
-		const mounted = mountBanner({ state: 'public', copyUrl: 'https://give.example.org/' });
-		const copyButton = mounted.root.querySelector<HTMLButtonElement>(
-			'button[aria-label="Copy link"]'
-		);
-		expect(copyButton).not.toBeNull();
+		stubClipboard(vi.fn().mockRejectedValue(new Error('denied')));
+		const { root, copy } = mount();
 
 		await act(async () => {
-			copyButton?.click();
+			copy.click();
 			await vi.advanceTimersByTimeAsync(10);
 		});
 
-		const shown = mounted.root.querySelector<HTMLInputElement>(
-			'input[aria-label="Home page link"]'
-		);
-		expect(shown?.value).toBe('https://give.example.org/');
+		const shown = root.querySelector<HTMLInputElement>('input[aria-label="Home page link"]');
+		expect(shown?.value).toBe(URL_SHOWN);
 		expect(shown?.readOnly).toBe(true);
-		expect(mounted.root.querySelector('[aria-live="polite"]')?.textContent).toContain(
+		expect(root.querySelector('[aria-live="polite"]')?.textContent).toContain(
 			'The link is shown below, to copy by hand.'
 		);
 		shown?.focus();
 		expect(shown?.selectionStart).toBe(0);
-		expect(shown?.selectionEnd).toBe(shown?.value.length);
+		expect(shown?.selectionEnd).toBe(URL_SHOWN.length);
 	});
 });

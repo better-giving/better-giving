@@ -108,10 +108,10 @@ async function donationPage() {
 	return row;
 }
 
-/** the videos the stored `column` holds. */
-async function storedVideos(column: 'draft' | 'published') {
+/** the videos the stored page holds. */
+async function storedVideos() {
 	const row = await donationPage();
-	const document = JSON.parse(row[column] ?? '{}') as {
+	const document = JSON.parse(row.content) as {
 		videos?: { videoId: string; posterImageId: string }[];
 	};
 	return document.videos ?? [];
@@ -154,14 +154,14 @@ function youtube(
 const add = (link: string) => post('donation-page-video-add', { video_link: link });
 
 describe('Add video', () => {
-	it('adds the video to the draft with its title and poster, and lists it on the card', async () => {
+	it('adds the video to the page with its title and poster, and lists it on the card', async () => {
 		youtube({ title: 'How a rent grant works' });
 
 		const added = await add(`https://youtu.be/${RENT}`);
 
 		expect(added.status).toBe(200);
 		expect(await added.json()).toEqual({ saved: 'donation-page-video-add', videoId: RENT });
-		const [video] = await storedVideos('draft');
+		const [video] = await storedVideos();
 		expect(video).toEqual({
 			videoId: RENT,
 			title: 'How a rent grant works',
@@ -188,7 +188,7 @@ describe('Add video', () => {
 		await add(`https://www.youtube.com/watch?v=${RENT}`);
 		await add(`https://www.youtube.com/shorts/${FOOD}`);
 
-		expect(await storedVideos('draft')).toMatchObject([{ videoId: RENT }, { videoId: FOOD }]);
+		expect(await storedVideos()).toMatchObject([{ videoId: RENT }, { videoId: FOOD }]);
 	});
 
 	it('reads the length where the deployment holds a YouTube Data API key', async () => {
@@ -197,7 +197,7 @@ describe('Add video', () => {
 
 		await add(`https://youtu.be/${RENT}`);
 
-		expect(await storedVideos('draft')).toMatchObject([{ durationSeconds: 222 }]);
+		expect(await storedVideos()).toMatchObject([{ durationSeconds: 222 }]);
 	});
 
 	it('refuses a link that is not YouTube, before asking YouTube anything', async () => {
@@ -229,7 +229,7 @@ describe('Add video', () => {
 		expect(refused.status).toBe(409);
 		expect(await refusedUnder(refused, 'video_link')).toEqual([VIDEO_REFUSALS.alreadyAdded]);
 		expect(calls).toEqual([]);
-		expect(await storedVideos('draft')).toHaveLength(1);
+		expect(await storedVideos()).toHaveLength(1);
 	});
 
 	it('refuses a seventh video, before asking YouTube', async () => {
@@ -262,7 +262,7 @@ describe('Add video', () => {
 
 		expect(refused.status).toBe(422);
 		expect(await refusedUnder(refused, 'video_link')).toEqual([VIDEO_REFUSALS.notEmbeddable]);
-		expect(await storedVideos('draft')).toEqual([]);
+		expect(await storedVideos()).toEqual([]);
 		expect(await imageCount()).toBe(images);
 	});
 
@@ -276,7 +276,7 @@ describe('Add video', () => {
 
 			expect(refused.status).toBe(422);
 			expect(await refusedUnder(refused, 'video_link')).toEqual([VIDEO_REFUSALS.notFound]);
-			expect(await storedVideos('draft')).toEqual([]);
+			expect(await storedVideos()).toEqual([]);
 			expect(await imageCount()).toBe(images);
 		}
 	);
@@ -294,7 +294,7 @@ describe('Add video', () => {
 
 		expect(refused.status).toBe(500);
 		expect(await refusedUnder(refused, 'video_link')).toEqual([VIDEO_REFUSALS.unreachable]);
-		expect(await storedVideos('draft')).toEqual([]);
+		expect(await storedVideos()).toEqual([]);
 		expect(await imageCount()).toBe(images);
 	});
 
@@ -318,7 +318,7 @@ describe('Add video', () => {
 
 		expect(refused.status).toBe(409);
 		expect(await refusedUnder(refused, 'video_link')).toEqual([VIDEO_REFUSALS.alreadyAdded]);
-		expect(await storedVideos('draft')).toHaveLength(1);
+		expect(await storedVideos()).toHaveLength(1);
 		expect(await imageCount()).toBe(images + 1);
 	});
 
@@ -338,10 +338,10 @@ describe('Add video', () => {
 		expect(await imageCount()).toBe(images);
 	});
 
-	it('lets one of two presses at once land, and frees the poster of the one the draft moved past', async () => {
+	it('lets one of two presses at once land, and frees the poster of the one the page moved past', async () => {
 		await open();
 		const images = await imageCount();
-		// each video has its own poster, and neither press writes before both have read the draft.
+		// each video has its own poster, and neither press writes before both have read the page.
 		const posters = new Map([
 			[RENT, jpegHeader(1280, 720)],
 			[FOOD, jpegHeader(640, 480)]
@@ -367,7 +367,7 @@ describe('Add video', () => {
 		]);
 
 		expect(answers.map((answer) => answer.status).sort()).toEqual([200, 409]);
-		expect(await storedVideos('draft')).toHaveLength(1);
+		expect(await storedVideos()).toHaveLength(1);
 		expect(await imageCount()).toBe(images + 1);
 	});
 });
@@ -377,20 +377,20 @@ async function imageCount(): Promise<number> {
 	return Number(counted.rows[0]?.n);
 }
 
-/** the draft holding `ids`' videos in that order, each added through the card. */
+/** the page holding `ids`' videos in that order, each added through the card. */
 async function added(...ids: string[]) {
 	youtube();
 	for (const id of ids) expect((await add(`https://youtu.be/${id}`)).status).toBe(200);
-	return storedVideos('draft');
+	return storedVideos();
 }
 
-const order = async () => (await storedVideos('draft')).map((video) => video.videoId);
+const order = async () => (await storedVideos()).map((video) => video.videoId);
 const move = (videoId: string, direction: string) =>
 	post('donation-page-video-move', { video_id: videoId, direction });
 const remove = (videoId: string) => post('donation-page-video-remove', { video_id: videoId });
 
 describe('Move up and Move down', () => {
-	it('moves a video one place, writing the draft at once and saying where it stands', async () => {
+	it('moves a video one place, writing the page at once and saying where it stands', async () => {
 		await added(RENT, FOOD, 'aaaaaaaaaa3');
 
 		const moved = await move('aaaaaaaaaa3', 'up');
@@ -457,7 +457,7 @@ describe('Move up and Move down', () => {
 });
 
 describe('Remove', () => {
-	it('takes the video off the draft and frees a poster nothing else names', async () => {
+	it('takes the video off the page and frees a poster nothing else names', async () => {
 		const [rent, food] = await added(RENT, FOOD);
 
 		const removed = await remove(RENT);
@@ -467,20 +467,6 @@ describe('Remove', () => {
 		expect(await order()).toEqual([FOOD]);
 		expect(await stored(db, rent?.posterImageId ?? '')).toEqual({ row: false, bytes: false });
 		expect(await stored(db, food?.posterImageId ?? '')).toEqual({ row: true, bytes: true });
-	});
-
-	it('keeps a published video’s poster while the live page or Undo publish can show it', async () => {
-		const [rent] = await added(RENT);
-		await post('page-publish');
-
-		await remove(RENT);
-		expect(await stored(db, rent?.posterImageId ?? '')).toEqual({ row: true, bytes: true });
-		await post('page-publish');
-
-		expect(await storedVideos('published')).toEqual([]);
-		expect(await stored(db, rent?.posterImageId ?? '')).toEqual({ row: true, bytes: true });
-		expect((await post('page-undo')).status).toBe(200);
-		expect(await storedVideos('published')).toMatchObject([{ videoId: RENT }]);
 	});
 
 	it('answers a second Remove as the first, with nothing left to take off', async () => {
@@ -495,15 +481,13 @@ describe('Remove', () => {
 });
 
 describe('Reset to default', () => {
-	it('is offered for videos alone, and takes them off both pages, freeing their posters', async () => {
+	it('is offered for videos alone, and takes them off, freeing their posters', async () => {
 		const [rent] = await added(RENT);
-		await post('page-publish');
 		expect(await open()).toMatchObject({ hasEdits: true });
 
 		expect((await post('page-reset')).status).toBe(200);
 
-		expect(await storedVideos('draft')).toEqual([]);
-		expect(await storedVideos('published')).toEqual([]);
+		expect(await storedVideos()).toEqual([]);
 		expect(await stored(db, rent?.posterImageId ?? '')).toEqual({ row: false, bytes: false });
 		expect(await open()).toMatchObject({ hasEdits: false });
 	});
@@ -545,32 +529,31 @@ async function visitDonate() {
 }
 
 describe('videos on /', () => {
-	it('shows a video only once it is published, in the published order', async () => {
-		const [rent, food] = await added(RENT, FOOD);
+	it('shows a video as soon as it is added, and a move in its new order', async () => {
 		expect((await visitDonate()).videos).toEqual([]);
+		const [rent, food] = await added(RENT, FOOD);
+		const shown = (videoId: string, posterImageId: string | undefined) => ({
+			videoId,
+			title: 'A video',
+			durationSeconds: null,
+			posterUrl: `/image/${posterImageId}`
+		});
 
-		await post('page-publish');
+		expect((await visitDonate()).videos).toEqual([
+			shown(RENT, rent?.posterImageId),
+			shown(FOOD, food?.posterImageId)
+		]);
+
 		await move(FOOD, 'up');
 
 		expect((await visitDonate()).videos).toEqual([
-			{
-				videoId: RENT,
-				title: 'A video',
-				durationSeconds: null,
-				posterUrl: `/image/${rent?.posterImageId}`
-			},
-			{
-				videoId: FOOD,
-				title: 'A video',
-				durationSeconds: null,
-				posterUrl: `/image/${food?.posterImageId}`
-			}
+			shown(FOOD, food?.posterImageId),
+			shown(RENT, rent?.posterImageId)
 		]);
 	});
 
 	it('names no YouTube host anywhere in what the page is handed', async () => {
 		await added(RENT, FOOD);
-		await post('page-publish');
 
 		const { data, videos } = await visitDonate();
 

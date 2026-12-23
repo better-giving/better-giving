@@ -29,16 +29,16 @@ const NOT_DELETABLE =
 export type EndOutcome = 'ended' | 'not_endable' | 'stale' | 'gone';
 
 /**
- * the campaign `id` ended now, while it is still `version`. `zone` is the time zone the day it
+ * the campaign `id` ended at `now`, while it is still `version`. `zone` is the time zone the day it
  * ended on is read in: the presser's, or the one its end date was chosen in.
  */
 export async function endCampaign(
 	db: Db,
 	id: string,
 	version: PageVersion,
+	now: number,
 	zone?: string
 ): Promise<EndOutcome> {
-	const now = Date.now();
 	const written = await editPage(db, { type: 'campaign', id }, version, (content, row) =>
 		row.firstPublishedAt === null || hasEnded(row, now)
 			? { ok: false, path: [], message: NOT_ENDABLE }
@@ -73,7 +73,7 @@ export async function answerFinishPress(db: Db, pageId: string, body: FormData, 
 		const refuse = (status: RejectionStatus, text: string) =>
 			invalid(status, submission.reject({ formErrors: [text] }));
 		try {
-			switch (await endCampaign(db, pageId, seen, submission.value[END_ZONE])) {
+			switch (await endCampaign(db, pageId, seen, Date.now(), submission.value[END_ZONE])) {
 				case 'ended':
 					return { finished: END_FORM_ID };
 				case 'not_endable':

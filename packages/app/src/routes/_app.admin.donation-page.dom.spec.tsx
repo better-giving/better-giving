@@ -4,13 +4,12 @@ import { createRoutesStub, useActionData, useLoaderData } from 'react-router';
 import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { toasts, withToasts } from '$lib/admin/toasts.testing';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
-import type { BannerState } from '$lib/page/edit-forms';
-import { PUBLISH_FORM_ID, RESET_FORM_ID } from '$lib/page/publish-form';
+import { RESET_FORM_ID } from '$lib/page/publish-form';
 import { VIDEO_FORMS } from '$lib/page/videos';
 import DonationPageEditPage, { clientAction, meta } from './_app.admin.donation-page';
 
 // the Home page's edit page as the route mounts it: its section cards under the presses that open
-// and copy the live page, each Save held until its card changes, no Unpublish, and Reset to default
+// and copy the live page, each Save held until its card changes, and Reset to default
 // while there is something to reset. the loader and the server's action are stand-ins; what the
 // real ones do is ./_app.admin.donation-page.db.spec.ts's.
 
@@ -19,20 +18,11 @@ import DonationPageEditPage, { clientAction, meta } from './_app.admin.donation-
 type Drawn = Parameters<typeof DonationPageEditPage>[0]['loaderData'];
 type Loaded = Extract<Drawn, { unreadable: false }>;
 
-function fixture(state: BannerState = 'public', hasEdits = false): Loaded {
+function fixture(hasEdits = false): Loaded {
 	return {
 		copyUrl: 'https://give.example.org/',
 		version: 1,
 		takingGifts: true,
-		banner: {
-			state,
-			address: '/',
-			preview: '/preview/d1',
-			unpublishable: false,
-			endable: false,
-			deletable: false,
-			undoable: false
-		},
 		unreadable: false,
 		hasEdits,
 		seeds: {
@@ -101,12 +91,8 @@ async function screen() {
 					serverAction: async () => {
 						const body = await args.request.formData();
 						posted.push(Object.fromEntries([...body].map(([k, v]) => [k, String(v)])));
-						if (body.get(WHICH_FORM) === PUBLISH_FORM_ID) {
-							drawn = fixture('public');
-							return Response.json({ published: true });
-						}
 						if (body.get(WHICH_FORM) === RESET_FORM_ID) {
-							drawn = fixture('public');
+							drawn = fixture();
 							return Response.json({ reset: true });
 						}
 						if (body.get(WHICH_FORM) === VIDEO_FORMS.move) {
@@ -145,29 +131,20 @@ async function type(box: HTMLInputElement, text: string) {
 }
 
 describe('the Home page edit page', () => {
-	it('is a form of its cards, About us after General, with no preview and no Unpublish', async () => {
+	it('is a form of its cards, About us after General, with no preview and no Published switch', async () => {
 		await screen();
 
 		expect(document.querySelector('iframe')).toBeNull();
 		expect(headings()).toEqual(['General', 'About us', 'Videos', 'Donation settings', 'Settings']);
-		// always public, so with nothing waiting the presses stand alone and no banner says it is.
 		expect(document.querySelector('.adm-banner')).toBeNull();
 		const presses = [...document.querySelectorAll('button')].map((one) => one.textContent?.trim());
 		expect(presses).toContain('Copy link');
-		expect(presses).not.toContain('Unpublish');
+		expect(document.querySelector('[role="switch"][name="published"]')).toBeNull();
 	});
 
 	// this screen is the one place on the staff surface that opens the live home page: the shell
 	// carries no way to it.
-	//
-	// the page is made live and has no Unpublish or End (`editBanner` in
-	// $lib/server/pages/section-seeds.ts reads those off campaigns only), so public and changed are
-	// the only states this loader reaches; no other state is drawn here.
-	it.each([
-		['public', 'public', false],
-		['waiting on saved changes', 'changed', true]
-	])('offers one link to the live page while it is %s', async (_, state, hasEdits) => {
-		drawn = fixture(state as BannerState, hasEdits);
+	it('offers one link to the live page', async () => {
 		await screen();
 
 		const links = [...document.querySelectorAll('a[target="_blank"]')].map((one) => [
@@ -191,26 +168,10 @@ describe('the Home page edit page', () => {
 	});
 
 	it('offers Reset to default only while the page holds edits', async () => {
-		drawn = fixture('changed', true);
+		drawn = fixture(true);
 		await screen();
 
 		expect(headings()).toContain('Reset to default');
-		expect(button('Publish changes')).toBeDefined();
-	});
-
-	it('tells a publish in a toast and moves focus to the heading, its press being gone', async () => {
-		drawn = fixture('changed', true);
-		await screen();
-
-		button('Publish changes').focus();
-		await act(async () => {
-			button('Publish changes').click();
-		});
-		await settle();
-
-		expect(document.querySelector('.adm-banner')).toBeNull();
-		expect(document.activeElement).toBe(document.querySelector('h1'));
-		expect(await toasts()).toEqual(['Home page is live']);
 	});
 
 	/** presses Reset to default inside `within`, the card or its question. */
@@ -226,7 +187,7 @@ describe('the Home page edit page', () => {
 	};
 
 	it('tells a reset in a toast and moves focus to the heading, its card being gone', async () => {
-		drawn = fixture('public', true);
+		drawn = fixture(true);
 		await screen();
 
 		await pressReset(document.body);
@@ -238,7 +199,7 @@ describe('the Home page edit page', () => {
 	});
 
 	it('says a reset only once its question is down', async () => {
-		drawn = fixture('public', true);
+		drawn = fixture(true);
 		await screen();
 		await pressReset(document.body);
 		holdLoads = true;

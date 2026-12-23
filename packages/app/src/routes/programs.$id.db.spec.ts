@@ -403,7 +403,6 @@ describe('a gift made on a program’s page', () => {
 			max_minor: '5,000',
 			'suggested_amounts[0]': '25'
 		});
-		await press('page-publish');
 		const [setting] = await db.select().from(form);
 		expect(setting?.programMode).toBe('none');
 		const stored = { page: await db.select().from(page), form: await db.select().from(form) };

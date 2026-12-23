@@ -424,7 +424,7 @@ export async function endPublishedCampaign(
 	id: string
 ): Promise<Done | Refused> {
 	if ((await readCampaign(db, origin, now, id)) === null) return missing(id);
-	switch (await endCampaign(db, id, 'current')) {
+	switch (await endCampaign(db, id, 'current', now.getTime())) {
 		case 'gone':
 			return missing(id);
 		case 'stale':
