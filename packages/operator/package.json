@@ -39,7 +39,6 @@
 		"./components/controls/Tabs": "./src/components/controls/Tabs.jsx",
 		"./components/data/CodeSlab": "./src/components/data/CodeSlab.jsx",
 		"./components/data/ColumnFilter": "./src/components/data/ColumnFilter.jsx",
-		"./components/data/CreateCard": "./src/components/data/CreateCard.jsx",
 		"./components/data/DataTable": "./src/components/data/DataTable.jsx",
 		"./components/data/Disclosure": "./src/components/data/Disclosure.jsx",
 		"./components/data/EmptyState": "./src/components/data/EmptyState.jsx",

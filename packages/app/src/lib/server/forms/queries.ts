@@ -1,14 +1,16 @@
-import { and, asc, eq, isNull, notExists } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, notExists } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { FORM_CURRENCY } from '../../forms/amounts';
 import { postableId } from '../db/accounts';
 import type { Db } from '../db/client';
+import { cutBatch, type KeysetCursor, keysetCursorText, past } from '../db/keyset-cursor';
 import { form, type Form, mintFormId, page, program, supporterPage } from '../db/schema';
 import type { Page as PageDocument } from '../../page/catalog';
 import { stateAt } from '../../page/ended';
 import { readDocument } from '../pages/document';
 import { takesGifts } from '../supporters/gifts';
 import type { PageState, PageType } from '../../page/keys';
+import type { EditableFormStatus } from '../../forms/statuses';
 import type {
 	FormRecord,
 	ParsedForm,
@@ -151,6 +153,51 @@ export async function readForms(
 		...row,
 		allowedOrigins: decodeAllowedOrigins(row.allowedOrigins)
 	}));
+}
+
+/** how many forms the list draws at a time. */
+export const FORM_LIST_LIMIT = 10;
+
+/** a form as the Forms list draws it. */
+export type FormOnList = Pick<Form, 'id' | 'name' | 'status' | 'programMode' | 'createdAt'> & {
+	/** the pinned program's name, null where the form is pinned to none. */
+	programName: string | null;
+};
+
+/**
+ * the forms `readForms` answers by default, newest first and `FORM_LIST_LIMIT` at a time, past
+ * `after` where one is given and at `statuses` alone where any are named.
+ */
+export async function listForms(
+	db: Db,
+	{ statuses }: { readonly statuses: readonly EditableFormStatus[] } = { statuses: [] },
+	after: KeysetCursor | null = null
+): Promise<{ forms: FormOnList[]; next: string | null }> {
+	const rows = await db
+		.select({
+			id: form.id,
+			name: form.name,
+			status: form.status,
+			programMode: form.programMode,
+			programName: program.name,
+			createdAt: form.createdAt
+		})
+		.from(form)
+		.leftJoin(program, eq(program.id, form.programId))
+		.where(
+			and(
+				isNull(form.archivedAt),
+				ownedByNoPage(db),
+				statuses.length === 0 ? undefined : inArray(form.status, statuses),
+				past(form.createdAt, form.id, after)
+			)
+		)
+		.orderBy(desc(form.createdAt), desc(form.id))
+		.limit(FORM_LIST_LIMIT + 1);
+	const { batch, next } = cutBatch(rows, FORM_LIST_LIMIT, (last) =>
+		keysetCursorText({ at: last.createdAt.getTime(), id: last.id })
+	);
+	return { forms: batch, next };
 }
 
 /**
