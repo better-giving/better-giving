@@ -261,7 +261,7 @@ describe('a banner refused at the profile', () => {
 
 		expect(response.status).toBe(409);
 		expect((await answerOf(response)).error).toBe(
-			'Save the Organization page first, then add the banner.'
+			'Save the Organization section first, then add the banner.'
 		);
 		expect(await db.$count(image)).toBe(before);
 	});
