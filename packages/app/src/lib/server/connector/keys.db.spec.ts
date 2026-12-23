@@ -1,14 +1,17 @@
 import { createHash } from 'node:crypto';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { beforeNextBatch } from '$lib/server/db/batch.testing';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 import { createDb, type Db } from '$lib/server/db/client';
+import { authUser } from '$lib/server/db/auth-schema';
 import { sqliteResultCode } from '$lib/server/db/rejection';
 import {
 	CONNECTOR_KEY_SHAPE,
 	SETUP_KEY_ALLOWED_BY,
 	findLiveKey,
 	issueCode,
+	listConnections,
 	readSetupKey,
 	redeemCode,
 	revokeConnectorKey,
@@ -41,12 +44,34 @@ async function setupKey(at: Date) {
 	return minted;
 }
 
-async function allowKey(at: Date) {
-	const code = await issueCode(db, 'a-staff-member', at);
+async function allowKey(at: Date, member = 'a-staff-member') {
+	const code = await issueCode(db, member, at);
 	const minted = await redeemCode(db, code, at);
 	if (!minted) throw new Error('the fixture could not redeem its code');
 	return minted;
 }
+
+it('names who allowed each live connection: setup’s own, a nameless member by email, and one whose member is gone', async () => {
+	await allowKey(new Date(NOW.getTime() - 2 * DAY));
+	await db.insert(authUser).values({
+		id: 'nameless',
+		name: ' ',
+		email: 'ada@riverbanktrust.org',
+		createdAt: NOW,
+		updatedAt: NOW
+	});
+	onTestFinished(async () => {
+		await db.delete(authUser).where(eq(authUser.id, 'nameless'));
+	});
+	await allowKey(new Date(NOW.getTime() - DAY), 'nameless');
+	await setupKey(NOW);
+
+	expect((await listConnections(db)).map((row) => row.allowedByName)).toEqual([
+		'This deployment’s setup',
+		'ada@riverbanktrust.org',
+		'A removed member'
+	]);
+});
 
 describe('the setup key', () => {
 	it('is stored as a hash, named for setup, and admits', async () => {
@@ -156,7 +181,7 @@ describe('the setup key', () => {
 		expect(await findLiveKey(db, inner.key)).toBeNull();
 	});
 
-	it('is rotated after a Disconnect: the revoked row stays revoked and one new key admits', async () => {
+	it('is rotated after a Revoke: the revoked row stays revoked and one new key admits', async () => {
 		const old = await setupKey(NOW);
 		await revokeConnectorKey(db, old.id, 'dashboard', NOW);
 

@@ -3407,14 +3407,14 @@ export const imageBytes = sqliteTable(
 // the connector: Better Giving's one central Claude and ChatGPT connector, reaching this deployment
 // on `/connector/v1` (src/routes/connector.v1.ts) with a key it was handed by the Allow screen. its
 // own tables rather than a third `api_key` kind: a connector key is refused on every other surface
-// by having no row any other surface reads, and the Allow screen, the code exchange and Disconnect
+// by having no row any other surface reads, and the Allow screen, the code exchange and Revoke
 // are the only writers. a deployment never needs any of it to work.
 // ---------------------------------------------------------------------------
 
 /**
  * one connection from the central connector: the key it holds for this deployment, stored as its
  * hash. minted only when `/connector/v1/exchange` redeems a code the Allow screen issued, and listed
- * on Integrations with Disconnect, which revokes it at once.
+ * on Integrations with Revoke, which revokes it at once.
  */
 export const connectorKey = sqliteTable(
 	'connector_key',
@@ -3432,12 +3432,12 @@ export const connectorKey = sqliteTable(
 		/** the last time a request presented this key; null until one has. */
 		lastUsedAt: at('last_used_at'),
 		/**
-		 * from this moment the key admits nothing: Disconnect, the connector letting it go, or the sweep
+		 * from this moment the key admits nothing: Revoke, the connector letting it go, or the sweep
 		 * once it has gone ninety days unused (`IDLE_KEY_REVOKE_MS` in ../connector/keys.ts).
 		 */
 		revokedAt: at('revoked_at'),
 		/**
-		 * who revoked it: `dashboard` for Disconnect, `connector` for the connector's own let-go and for
+		 * who revoked it: `dashboard` for Revoke, `connector` for the connector's own let-go and for
 		 * the sweep revoking a key the connector has stopped using.
 		 */
 		revokedBy: text('revoked_by').$type<'dashboard' | 'connector'>()
@@ -3511,7 +3511,7 @@ export const photoLink = sqliteTable(
 		 */
 		slot: text('slot'),
 		/**
-		 * the connection that asked for it; its Disconnect ends the link too. `NO ACTION`:
+		 * the connection that asked for it; its Revoke ends the link too. `NO ACTION`:
 		 * `sweepConnectorLeftovers` in ../connector/keys.ts deletes a swept key's links before the key.
 		 */
 		connectorKeyId: text('connector_key_id')

@@ -1,4 +1,3 @@
-import zapierImage from '@better-giving/operator/brand/zapier.png';
 import { PageHeading } from '@better-giving/operator/components/shell/PageHeading';
 import { Shell, type ShellProps } from '@better-giving/operator/components/shell/Shell';
 
@@ -45,13 +44,7 @@ const groups: ShellProps['groups'] = [
 		]
 	},
 	{
-		heading: 'Integrations',
-		destinations: [
-			{ href: '/admin/integrations/zapier', label: 'Zapier', mark: { src: zapierImage } },
-			{ href: '/admin/integrations/api', label: 'API', mark: 'key-round' },
-			{ href: '/admin/integrations/webhooks', label: 'Webhooks', mark: 'webhook' },
-			{ href: '/admin/integrations/connector', label: 'AI', mark: 'sparkles' }
-		]
+		destinations: [{ href: '/admin/integrations', label: 'Integrations', mark: 'plug-zap' }]
 	},
 	{ destinations: [{ href: '/admin/books', label: 'Books', mark: 'book-open' }] }
 ];

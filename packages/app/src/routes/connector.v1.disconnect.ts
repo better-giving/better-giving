@@ -5,7 +5,7 @@ import type { Route } from './+types/connector.v1.disconnect';
 
 // the connector letting its own key go — an operator revoking the connection in Claude or ChatGPT,
 // or the connector sweeping a connection it no longer holds — so the key stops admitting anything
-// here too rather than living on until someone presses Disconnect on the dashboard. outside the
+// here too rather than living on until someone presses Revoke on the dashboard. outside the
 // contract's action list (no tool calls it); answered 204, and the key is refused from then on.
 
 export async function action({ context, request }: Route.ActionArgs): Promise<Response> {

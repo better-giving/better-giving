@@ -830,48 +830,6 @@
 		animation: adm-reveal var(--admin-dur-reveal) var(--admin-ease-reveal);
 	}
 
-	/* ---------- the trigger list -------------------------------------------------------
-
-	   what an outside app is handed to act on — Zapier's triggers — one line each: a mark, the
-	   trigger's name in a fundraiser's words, and at the trailing end how many of the app's own
-	   automations are listening, when any are. packages/operator/src/components/data/TriggerList.jsx
-	   is what draws it.
-
-	   it is a list read down and not a ledger: nothing on a line asks the operator to act, so no
-	   line carries a tone, and the mark is the muted ink every name-beside-a-mark takes rather than
-	   a status. the lines are ruled apart because the count stands at the far end of its line, and
-	   a count with no rule under the line before it reads as belonging to either. the measure is the
-	   panel's, so a count never stands a table's width from the name it counts. */
-	.adm-triggers {
-		display: grid;
-		max-inline-size: var(--admin-measure-panel);
-	}
-
-	.adm-triggers > li {
-		display: flex;
-		align-items: start;
-		gap: var(--admin-space-4);
-		padding-block: var(--admin-space-3);
-	}
-
-	.adm-triggers > li + li {
-		border-block-start: var(--admin-rule);
-	}
-
-	.adm-triggers > li > .adm-mark {
-		margin-block-start: calc((1lh - var(--admin-mark-size)) / 2);
-		color: var(--admin-ink-muted);
-	}
-
-	.adm-triggers__name {
-		flex: 1;
-		min-inline-size: 0;
-	}
-
-	.adm-triggers__count {
-		color: var(--admin-ink-2);
-	}
-
 	/* ---------- the named block --------------------------------------------------------
 
 	   a section opens onto several blocks — what is set, a procedure to carry out, a form, a list
@@ -5117,7 +5075,7 @@
 
 	/* the tier between a stack's items and a section's rule, for a page that is one section of a
 	   few groups with no heading over any of them — the API page's form and the list of keys it
-	   makes, the Zapier page's two sentences and what each opens onto. `.adm-grouped` holds one
+	   makes. `.adm-grouped` holds one
 	   group's items a step closer than the stack does, and `.adm-groups` stands the groups a break
 	   step apart, so a squint reads the page as its groups: inside a group the step is
 	   `--admin-space-5`, between groups `--admin-gap-groups`, and a group's own parts — a label and
@@ -5708,6 +5666,193 @@
 	/* the Members screen's own step between its heading and its list. */
 	.adm-members__screen {
 		gap: var(--admin-space-7);
+	}
+
+	/* the Integrations screen: the live connections, one under another, each its key, its
+	   facts and the press that ends it. */
+	.adm-connections > * + * {
+		margin-block-start: var(--admin-space-6);
+		padding-block-start: var(--admin-space-6);
+		border-block-start: var(--admin-rule);
+	}
+
+	.adm-connection {
+		display: grid;
+		gap: var(--admin-space-4) var(--admin-space-6);
+		align-items: start;
+	}
+
+	.adm-connection__key {
+		font-weight: var(--admin-value-weight);
+		overflow-wrap: anywhere;
+	}
+
+	.adm-connection__facts {
+		display: grid;
+		grid-template-columns: max-content minmax(0, 1fr);
+		gap: var(--admin-space-2) var(--admin-space-5);
+		font-size: var(--admin-caption-size);
+		line-height: var(--admin-caption-lh);
+	}
+
+	.adm-connection__facts > dt {
+		color: var(--admin-ink-muted);
+	}
+
+	.adm-connection__facts > dd {
+		overflow-wrap: anywhere;
+	}
+
+	@media (min-width: 44rem) {
+		.adm-connection {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+
+		.adm-connection__press {
+			grid-column: 2;
+			grid-row: 1 / span 2;
+		}
+	}
+
+	/* a card of rows that each open a page: the whole row is the press, in the page's ink. */
+	.adm-links {
+		gap: 0;
+		padding-block: var(--admin-space-3);
+	}
+
+	.adm-links > * + * {
+		border-block-start: var(--admin-rule);
+	}
+
+	.adm-links__link,
+	.adm-links__link:visited {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--admin-space-5);
+		min-block-size: var(--admin-touch-min);
+		font-weight: var(--admin-value-weight);
+		color: var(--admin-ink);
+		text-decoration: none;
+	}
+
+	.adm-links__link:hover,
+	.adm-links__link.is-hover {
+		text-decoration: underline;
+	}
+
+	/* the Allow screen: one panel near the top of a page of its own, with the chat's mark and Better
+	   Giving's over the question, who is signed in, which organization, and the two answers. */
+	.adm-connect {
+		display: grid;
+		justify-items: center;
+		padding: var(--admin-space-10) var(--admin-space-7);
+	}
+
+	.adm-connect > .adm-panel {
+		gap: var(--admin-space-8);
+		/* raw-length-ok: a card of one short question, narrower than any panel measure. */
+		max-inline-size: 28rem;
+		padding-inline: var(--admin-space-6);
+	}
+
+	@media (min-width: 44rem) {
+		.adm-connect > .adm-panel {
+			padding-inline: var(--admin-space-8);
+		}
+	}
+
+	.adm-connect__head {
+		display: grid;
+		justify-items: center;
+		gap: var(--admin-space-8);
+		text-align: center;
+	}
+
+	.adm-connect__head > h1 {
+		/* type-ok: a question on a narrow card, between a page's title and a section's. */
+		font-size: 1.25rem;
+	}
+
+	.adm-connect__apps {
+		display: flex;
+		align-items: center;
+		gap: var(--admin-space-4);
+		color: var(--admin-ink-muted);
+	}
+
+	/* 48px, a step between avatar-css's two nearest sizes. */
+	.adm-connect__apps > span {
+		--ds-avatar: calc(var(--ds-spacing) * 12);
+	}
+
+	/* OpenAI publishes its white mark for a black ground. */
+	.adm-connect__chatgpt {
+		background: black; /* raw-colour-ok: another company's own ground, which no theme moves. */
+	}
+
+	.adm-connect__inset {
+		padding: var(--admin-space-3);
+	}
+
+	.adm-connect__account {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--admin-space-5);
+		padding: var(--admin-space-5) var(--admin-space-6);
+		background: var(--admin-surface-sunken);
+		border-radius: var(--admin-radius-plane);
+	}
+
+	/* no narrower than "Signed in as" on one line; under that the button takes a line of its own. */
+	.adm-connect__who {
+		flex: 1 1 var(--admin-space-12);
+		min-inline-size: 0;
+	}
+
+	.adm-connect__who > .adm-caption {
+		white-space: nowrap;
+	}
+
+	.adm-connect__email {
+		font-weight: var(--admin-value-weight);
+		overflow-wrap: anywhere;
+	}
+
+	.adm-connect__org {
+		display: grid;
+		gap: var(--admin-space-4);
+	}
+
+	.adm-connect__label {
+		font-size: var(--admin-subhead-size);
+		font-weight: var(--admin-label-weight-strong);
+	}
+
+	.adm-connect__name {
+		padding: var(--admin-space-5) var(--admin-space-6);
+		border: var(--admin-hairline);
+		border-radius: var(--admin-radius);
+		overflow-wrap: anywhere;
+	}
+
+	.adm-connect__refused {
+		display: grid;
+		gap: var(--admin-space-2);
+		padding: var(--admin-space-5) var(--admin-space-6);
+		border: var(--admin-border-width) dashed var(--admin-border);
+		border-radius: var(--admin-radius);
+	}
+
+	.adm-connect__answers {
+		display: grid;
+		grid-template-columns: 1fr 2fr;
+		gap: var(--admin-space-5);
+	}
+
+	.adm-connect__answers > * {
+		min-block-size: var(--admin-touch-min);
 	}
 
 	/* a donor's page (packages/app/src/routes/_app.admin.donors.$id.tsx) and the lists under Donors

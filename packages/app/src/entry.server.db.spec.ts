@@ -34,6 +34,7 @@ import { requestContext } from './request-context';
 import * as root from './root';
 import * as layout from './routes/_app';
 import * as dashboard from './routes/_app.admin._index';
+import * as allowScreen from './routes/admin.connector.allow';
 import * as campaignPage from './routes/$slug';
 import * as donorPage from './routes/_index';
 import * as fundraiserPage from './routes/f.$slug';
@@ -183,6 +184,12 @@ const handle = createRequestHandler(
 			index: true,
 			module: dashboard
 		},
+		{
+			id: 'routes/admin.connector.allow',
+			parentId: 'root',
+			path: 'admin/connector/allow',
+			module: allowScreen
+		},
 		{ id: 'routes/login', parentId: 'root', path: 'login', module: login },
 		{ id: 'routes/_index', parentId: 'root', index: true, module: donorPage },
 		{
@@ -304,18 +311,19 @@ function linkTags(html: string): string[] {
 
 /**
  * what every document carries whichever policy it is drawn under: the directives no route widens,
- * the framing header, and the policy's nonce on every script the document draws. no link the
+ * where its forms may be answered from, the framing header, and the policy's nonce on every script the document draws. no link the
  * routes declare carries it: a browser hides a nonce's value from the page, and the client, which
  * is never handed one, would hydrate every such link as a mismatch.
  */
 async function expectLocked(
 	response: Response,
 	policy: Map<string, readonly string[]>,
-	nonce: string
+	nonce: string,
+	formAction: readonly string[] = ["'self'"]
 ): Promise<void> {
 	expect(policy.get('object-src')).toEqual(["'none'"]);
 	expect(policy.get('base-uri')).toEqual(["'none'"]);
-	expect(policy.get('form-action')).toEqual(["'self'"]);
+	expect(policy.get('form-action')).toEqual(formAction);
 	expect(policy.get('frame-ancestors')).toEqual(["'none'"]);
 	expect(response.headers.get('x-frame-options')).toBe('DENY');
 
@@ -329,7 +337,10 @@ async function expectLocked(
 }
 
 /** a document answer's policy and framing headers, held to the dashboard's strict set. */
-async function expectStrictDocument(response: Response): Promise<void> {
+async function expectStrictDocument(
+	response: Response,
+	formAction?: readonly string[]
+): Promise<void> {
 	expect(response.status).toBe(200);
 	expect(response.headers.get('content-type')).toMatch(/^text\/html/);
 
@@ -342,7 +353,7 @@ async function expectStrictDocument(response: Response): Promise<void> {
 	expect(policy.has('frame-src')).toBe(false);
 	expect(youTubeSources(policy)).toEqual([]);
 	expect(response.headers.get('referrer-policy')).toBe('same-origin');
-	await expectLocked(response, policy, nonce);
+	await expectLocked(response, policy, nonce, formAction);
 }
 
 /** every directive's sources that name a youtube host, as `directive source`. */
@@ -419,6 +430,15 @@ describe('a sign-in document', () => {
 	it('names no paypal origin whatever `PAYPAL_API_URL` is', async () => {
 		await expectStrictDocument(
 			await send('/login', undefined, { PAYPAL_API_URL: 'https://api-m.payments.example' })
+		);
+	});
+});
+
+describe('the connector’s Allow document', () => {
+	it('may post its answer on to the connector, and widens nothing else', async () => {
+		await expectStrictDocument(
+			await send('/admin/connector/allow?state=st-123', { headers: { cookie: session } }),
+			["'self'", 'https://app.connect.better.giving']
 		);
 	});
 });

@@ -1,6 +1,7 @@
 import type { EntryContext } from 'react-router';
 import { challengeKind } from '$lib/server/api/challenge';
 import type { ConfigEnv } from '$lib/server/config/env';
+import { CONNECTOR_RETURN } from '$lib/server/connector/surface';
 import { PAYPAL_DEFAULT_API_URL, paypalApiOrigin, paypalSdkUrl } from '$lib/server/payments/paypal';
 
 // the content security policy and framing headers every document this deployment draws carries.
@@ -25,7 +26,8 @@ import { PAYPAL_DEFAULT_API_URL, paypalApiOrigin, paypalSdkUrl } from '$lib/serv
 //
 // every document gets the dashboard's policy unless a route it matched says otherwise through its
 // `handle`, so a screen added later is strict until someone widens it on purpose. a supporter
-// screen's handle widens the dashboard's policy by what that screen draws and no further.
+// screen's handle widens the dashboard's policy by what that screen draws and no further, and the
+// Allow screen's by the one origin its form is answered with a redirect to.
 //
 // no document may be framed. the preview of a page's draft (./routes/preview.$pageId.tsx) opens in
 // a tab of its own, under the donor page's policy, since what it draws is the donor page.
@@ -55,12 +57,27 @@ export interface SupporterPolicyHandle {
 	readonly documentPolicy: 'photo' | 'photo-and-challenge';
 }
 
+/**
+ * what the Allow screen's `handle` carries (./routes/admin.connector.allow.tsx): a browser holds
+ * `form-action` to the redirect answering a form post as well as to the post, and that screen's
+ * action redirects to the central connector.
+ */
+export interface ConnectorPolicyHandle {
+	readonly documentPolicy: 'connector-return';
+}
+
 type DocumentPolicy =
 	| 'operator'
 	| DonorPolicyHandle['documentPolicy']
-	| SupporterPolicyHandle['documentPolicy'];
+	| SupporterPolicyHandle['documentPolicy']
+	| ConnectorPolicyHandle['documentPolicy'];
 
-const HANDLE_POLICIES: readonly DocumentPolicy[] = ['donor', 'photo', 'photo-and-challenge'];
+const HANDLE_POLICIES: readonly DocumentPolicy[] = [
+	'donor',
+	'photo',
+	'photo-and-challenge',
+	'connector-return'
+];
 
 /**
  * turnstile's one origin — https://developers.cloudflare.com/turnstile/reference/content-security-policy/:
@@ -74,20 +91,24 @@ export function mintNonce(): string {
 }
 
 /** the directives every policy shares, the ones that are never widened. */
-const LOCKED = ["object-src 'none'", "base-uri 'none'", "form-action 'self'"];
+const LOCKED = ["object-src 'none'", "base-uri 'none'"];
+
+const FORM_ACTION = "form-action 'self'";
 
 /**
  * every operator document: the dashboard, sign-in, and the error page under no surface; and the
- * supporter screens, with `blob:` images where `photo` and turnstile where `turnstile`. an ALTCHA
+ * supporter screens, with `blob:` images where `photo` and turnstile where `turnstile`; and the
+ * Allow screen, whose form may be answered from the origins in `formAction`. an ALTCHA
  * check needs nothing added: its widget is the app's own module and reads its challenge from this
  * origin.
  */
 function operatorPolicy(
 	nonce: string,
-	widen: { readonly photo: boolean; readonly turnstile: boolean } = {
-		photo: false,
-		turnstile: false
-	}
+	widen: {
+		readonly photo?: boolean;
+		readonly turnstile?: boolean;
+		readonly formAction?: readonly string[];
+	} = {}
 ): string[] {
 	const turnstile = widen.turnstile ? [TURNSTILE_ORIGIN] : [];
 	return [
@@ -98,7 +119,8 @@ function operatorPolicy(
 		// `build.assetsInlineLimit`, so the built sheet carries them as `data:` urls.
 		['img-src', "'self'", 'data:', ...(widen.photo ? ['blob:'] : [])].join(' '),
 		"style-src 'self' 'unsafe-inline'",
-		...LOCKED
+		...LOCKED,
+		[FORM_ACTION, ...(widen.formAction ?? [])].join(' ')
 	];
 }
 
@@ -180,7 +202,8 @@ function donorPolicy(nonce: string, paypal: PaypalOrigins): string[] {
 		].join(' '),
 		"font-src 'self' https://cdn.givechariot.com",
 		"style-src 'self' 'unsafe-inline'",
-		...LOCKED
+		...LOCKED,
+		FORM_ACTION
 	];
 }
 
@@ -225,9 +248,11 @@ function policyFor(
 		case 'donor':
 			return donorPolicy(nonce, paypalOrigins(env.PAYPAL_API_URL));
 		case 'photo':
-			return operatorPolicy(nonce, { photo: true, turnstile: false });
+			return operatorPolicy(nonce, { photo: true });
 		case 'photo-and-challenge':
 			return operatorPolicy(nonce, { photo: true, turnstile: challengeKind(env) === 'turnstile' });
+		case 'connector-return':
+			return operatorPolicy(nonce, { formAction: [new URL(CONNECTOR_RETURN).origin] });
 	}
 }
 
