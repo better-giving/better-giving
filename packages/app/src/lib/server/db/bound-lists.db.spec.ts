@@ -119,7 +119,7 @@ describe('a list of ids of any length', () => {
 		expect(watching.mostBound()).toBeLessThanOrEqual(100);
 	});
 
-	it('is one bound value in the attempts on a batch of gifts, and reads each gift its own', async () => {
+	it('is one bound value in the attempts on a batch of gifts', async () => {
 		const receivedAt = new Date('2026-10-01T09:00:00Z');
 		const paid = { currency: 'USD', provider: 'stripe', direction: 'inbound' } as const;
 		await db
