@@ -58,7 +58,6 @@ function mailCard(drawn: Drawn): HTMLElement {
 	expect(root.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('Mail');
 	const card = root.querySelector<HTMLElement>('[role="tabpanel"] .ds-card');
 	if (card === null) throw new Error('the screen drew no card');
-	expect(card.querySelector('h2')?.textContent).toBe('Mail');
 	return card;
 }
 
@@ -113,7 +112,7 @@ describe('the mail card', () => {
 		expect(body?.previousElementSibling?.textContent).toContain(
 			'Ask whoever set up this site to add it.'
 		);
-		expect(body?.querySelector('h3')?.textContent).toBe('For whoever runs the server');
+		expect(body?.querySelector('h2')?.textContent).toBe('For whoever runs the server');
 		expect(body?.textContent).toContain('Add the mail values to .env (DEPLOY.md, Mail)');
 		expect(body?.querySelector('pre')?.textContent).toBe(
 			'docker compose up -d --force-recreate app'

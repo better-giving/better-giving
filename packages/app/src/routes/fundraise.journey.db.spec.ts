@@ -295,6 +295,10 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 
 		// the organisation switches fundraisers off: no new start, no entry card, the live page live.
 		expect((await saveSetting(staff, {})).status).toBe(303);
+		const listed = await adminScreen.get('/admin/campaigns?tab=supporters', staff);
+		expect(await listed.json()).toMatchObject({
+			supporters: { enabled: false, pages: [{ id: pageId }] }
+		});
 		expect((await call(start.loader, request('/fundraise'))).data).toMatchObject({ open: false });
 		const refused = await call(
 			start.action,

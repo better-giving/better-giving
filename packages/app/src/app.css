@@ -55,8 +55,8 @@
    variables.css and component sheets copied into src/registry/styles/ — a leaf package both this dashboard and the operator
    console import from, so a sheet has one copy and one owner rather than a fork per surface. the
    exceptions are ./lib/admin/settings/settings.css, the Settings screen's own sheet, and
-   ./lib/admin/assets/assets.css, the Assets screen's, which read only `--admin-*` aliases from
-   tokens.css.
+   ./lib/admin/assets/assets.css, the Assets screen's, which read tokens.css's `--admin-*`
+   aliases and the registry's `--ds-hit-target`.
    this file is the one place that names the import order, because that order is a fact about
    how /admin is assembled and not a fact any one sheet could state about itself.
 
