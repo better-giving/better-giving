@@ -12,11 +12,12 @@ import { Column, Section, Stack } from '@better-giving/operator/components/shell
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { StatusLedger, StatusLine } from '@better-giving/operator/components/status/StatusLine';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
+import { useToast } from '@better-giving/operator/components/status/Toasts';
 import { useSaveState } from '@better-giving/operator/save-state.react';
 import { getFormProps } from '@conform-to/react';
 import {
 	type ChangeEvent,
-	type FormEvent,
+	type MouseEvent,
 	type ReactNode,
 	useCallback,
 	useEffect,
@@ -29,8 +30,7 @@ import {
 	href,
 	redirectDocument,
 	type ShouldRevalidateFunctionArgs,
-	useFetcher,
-	useNavigation
+	useFetcher
 } from 'react-router';
 import { uuidv7 } from 'uuidv7';
 import { z } from 'zod';
@@ -38,9 +38,15 @@ import { ScreenHeading } from '$lib/admin/crumbs';
 import { batchesFrom, useLoadMore } from '$lib/admin/load-more';
 import { screenTitle } from '$lib/admin/screen-title';
 import { buttonState } from '$lib/admin/save-button-state';
-import { formPress } from '$lib/admin/unreached';
-import { boxProps, resultFor, useAdminForm, whichForm } from '$lib/admin/use-admin-form';
-import { formatMinor } from '$lib/donations/money';
+import { formPress, UNREACHED } from '$lib/admin/unreached';
+import {
+	type AdminActionData,
+	boxProps,
+	resultFor,
+	useAdminForm,
+	whichForm
+} from '$lib/admin/use-admin-form';
+import { useSending } from '$lib/admin/use-sending';
 import { FORM_CURRENCY, readAmount } from '$lib/forms/amounts';
 import { defineForm, type FormRejection, WHICH_FORM } from '$lib/forms/definition';
 import {
@@ -73,7 +79,7 @@ import { invalid, parseForm, submittedForm } from '$lib/server/conform';
 import { postableIdFromSubmitted } from '$lib/server/db/accounts';
 import { notFound } from '$lib/server/db/load-failure';
 import { postCorrection } from '$lib/server/books/correct';
-import { ACCOUNT_LABELS, listedEntry, movementOf } from '$lib/server/ledger/listed';
+import { ACCOUNT_LABELS, listedEntry } from '$lib/server/ledger/listed';
 import {
 	type EntryGroupBatch,
 	type EntryGroupListRow,
@@ -96,19 +102,18 @@ import type { Route } from './+types/_app.admin.books';
 // no arithmetic here for anyone to get wrong and no arm on which `post()`'s sums-to-zero rejection
 // is reachable. a correction that needs three lines is a decision to widen this screen out loud.
 //
-// the list is under the form rather than on a screen of its own, and it is every entry rather than
-// the corrections: a correction is aimed at what the settlement path already posted, so the entry
-// it answers has to be readable beside the boxes that answer it.
+// the entries are the page, and they are every entry rather than the corrections: a correction is
+// aimed at what the settlement path already posted, so the entry it answers is what an operator
+// comes here to read first. posting one is a press in the heading that opens a window over the list.
 //
 // **the way out of these books is not here.** the accountant's file is asked for on
 // ./_app.admin.donations.export.tsx, under Donations, because that is where the operator asking for it
 // comes from — what it holds is every entry the range covers, the corrections posted here included.
 //
-// **the press reports at the button, and the screen never navigates away.** the action answers with
-// what it did rather than with a redirect, so the boxes keep what was posted and the id it was
-// posted under stays on the page: a second press of the same correction reaches
-// `entry_group_source_idx` under the same pair and is told it is already in the books. boxes that
-// hold anything else are a different correction and take a fresh id (`postingId` below).
+// **a correction keeps one posting id until the books have answered for it.** the window posts under
+// the id it opened with, so a second press of the same correction reaches `entry_group_source_idx`
+// under the same pair and is refused there. a try whose answer never came back may have been posted
+// all the same, so its id and its boxes outlive the window that sent them (`Held` below).
 //
 // this file is deliberately thin. what a box may hold is `$lib/ledger/input-schema.ts`, what a
 // correction *is* — the source type, the currency, the sign convention and the one `batch()` — is
@@ -185,9 +190,6 @@ const START_PREVIEW_FORM = defineForm({
 });
 const START_FORM = defineForm({ id: START_ID, schema: z.object({ start_on: startOn }) });
 
-/** the address this screen answers on, and the one its form posts to. */
-const SCREEN = '/admin/books';
-
 /** where Load more asks for the entries past the ones drawn. */
 const MORE = href('/admin/books/more');
 
@@ -197,20 +199,22 @@ const MORE = href('/admin/books/more');
  * it does not claim nothing was recorded, because it cannot know: a `batch()` that commits and then
  * loses the connection is indistinguishable from one that never ran, and a sentence promising an
  * empty ledger would send the operator to post the correction a second time. what makes pressing
- * again safe is the id the page is holding — the same pair reaches
+ * again safe is the id the window is holding — the same pair reaches
  * `entry_group_source_idx`, which is what refuses the second write rather than duplicating it.
  */
 const WRITE_FAILED =
-	'Posting this correction failed. Press again — this page posts under one id, so a correction cannot be recorded twice.';
+	'This correction may not have been posted. Press again: it can’t be posted twice.';
 
 /**
- * what a press is told when the id it carried already stands for a different correction.
+ * what a press is told when the id it carried already stands for a different correction: an earlier
+ * try whose answer never came back was posted after all, and the boxes have changed since.
  *
  * nothing this press asked for was written, and the id that comes back with it is a fresh one, so
- * pressing again posts the boxes as they are.
+ * pressing again posts the boxes as they are, beside the one already there.
  */
 const ID_HELD =
-	'This press matched an earlier correction that moved different figures, so it was not posted. Press again to post it.';
+	'Your earlier try was posted with different details, so this one was not. Press again to post this one too.';
+const ID_HELD_STATUS = 409;
 
 /**
  * what an account id the seeded chart does not answer to is told, and it is one sentence for both
@@ -248,8 +252,8 @@ const SCREEN_TITLE = 'Books';
 /** the blank a picker opens on, so no account is chosen by the picker falling to the first one. */
 const CHOOSE_ACCOUNT = { value: '', label: 'Choose an account' };
 
-/** the heading over the entry list, which is what names the plane under it. */
-const ENTRIES_ID = 'books-entries';
+/** the press that opens the window, which is where focus goes back to as it closes. */
+const POST_ID = 'books-post-correction';
 
 /**
  * what each column of the entry list is worth, in the order an operator reads a row.
@@ -271,12 +275,8 @@ const COLUMNS = [
 	{ key: 'note', label: 'Note' }
 ] as const;
 
-/**
- * the boxes a press submits besides the id, which is what decides whether two presses are one
- * correction. `postingId` in the component reads it.
- */
-const CORRECTION_BOXES = ['occurred_on', 'amount', 'out_of', 'into', 'note'] as const;
-type CorrectionBoxes = Record<(typeof CORRECTION_BOXES)[number], string>;
+/** the boxes a correction is typed into, which is every one it posts besides the id. */
+type CorrectionBoxes = Record<'occurred_on' | 'amount' | 'out_of' | 'into' | 'note', string>;
 
 /** what the boxes of `form` hold, as the text a submit would carry. */
 function boxesOf(form: HTMLFormElement): CorrectionBoxes {
@@ -291,14 +291,37 @@ function boxesOf(form: HTMLFormElement): CorrectionBoxes {
 	};
 }
 
-function sameBoxes(a: CorrectionBoxes, b: CorrectionBoxes): boolean {
-	return CORRECTION_BOXES.every((name) => a[name] === b[name]);
+/**
+ * the id a window posts under, and what the last try under it said where nothing is known of it.
+ *
+ * the id is let go by a known answer about it and by nothing else: posted or already posted, which
+ * close the window, or the refusal that says it stands for a different correction. a refusal of the
+ * boxes wrote nothing and says nothing about a try before it, and an edit is no answer at all — the
+ * first try may be in the books, and the same id is what makes the books say so.
+ */
+type Held = { readonly id: string; readonly unconfirmed: string | null };
+
+/** a correction whose window was closed before anything was known of it. */
+type Unconfirmed = {
+	readonly id: string;
+	readonly unconfirmed: string;
+	readonly boxes: CorrectionBoxes;
+};
+
+function heldAfter(held: Held, answer: AdminActionData): Held {
+	// matched on the id, so an answer about an earlier one releases nothing.
+	if (answer?.releasedId === held.id && typeof answer.freshId === 'string') {
+		return { id: answer.freshId, unconfirmed: null };
+	}
+	const says = resultFor(CORRECTION_FORM, answer)?.error?.['']?.[0];
+	return says === WRITE_FAILED || says === UNREACHED ? { ...held, unconfirmed: says } : held;
 }
 
 /**
  * the operator's own calendar day, as the browser's clock and zone read it.
  *
- * the box opens on it because it is the day the operator is living in; what is stored is still the
+ * the box opens on it because it is the day the operator is living in, and it is read as the window
+ * opens, which only a browser does: a server's day would be its own zone's. what is stored is still the
  * UTC midnight of whatever day the box holds (`readAccountingDate` in `$lib/ledger/input-schema.ts`).
  */
 function localDay(at: Date): string {
@@ -340,8 +363,8 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 export async function loader({ context, request }: Route.LoaderArgs) {
 	const db = context.get(database);
 
-	// a list that could not be read is `null` rather than a failed screen: the form above it names
-	// no row of it and posts without it, and an operator whose books will not list is the one most
+	// a list that could not be read is `null` rather than a failed screen: a correction names no row
+	// of it and posts without it, and an operator whose books will not list is the one most
 	// likely to need to post a correction. `null` and never `[]`, which the table would draw as
 	// books nothing has been posted to.
 	let books: EntryGroupBatch | null = null;
@@ -354,12 +377,12 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	}
 
 	return {
-		// off the seeded chart with no read, so the pickers stand whether or not the list below them
-		// could be read.
+		// off the seeded chart with no read, so the pickers stand whether or not the list could be
+		// read.
 		accounts: [...ACCOUNT_LABELS].map(([value, label]) => ({ value, label })),
 		// the id the next correction is posted under, minted here rather than in the action — see
-		// `source_id` in `$lib/ledger/input-schema.ts` for what it buys and `postingId` in the
-		// component for when the screen holds an earlier one instead.
+		// `source_id` in `$lib/ledger/input-schema.ts` for what it buys and `Held`
+		// for when the screen keeps an earlier one instead.
 		sourceId: uuidv7(),
 		entries: books === null ? null : books.groups.map(listedEntry),
 		// the cursor past these entries, which ./_app.admin.books.more.ts reads the next ones after:
@@ -371,7 +394,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	};
 
 	// a half that could not be read is said rather than failing the page, for the list's reason:
-	// the corrections above it post without it.
+	// the entries above it stand without it.
 	async function quickbooks(): Promise<QuickbooksScreen | 'unreadable'> {
 		try {
 			const { env, deferred } = context.get(platform);
@@ -620,36 +643,28 @@ export async function action({ context, request }: Route.ActionArgs) {
 			// string, keyed to no box, because a write that failed is not something an operator can fix
 			// by editing an input.
 			console.error('posting a correction failed:', e);
-			// a fresh id rides back beside it for a press whose boxes have changed by then: a `batch()`
-			// that commits and then loses the connection is indistinguishable from one that never ran, so
-			// the id this write was sent under may already stand for it. an unchanged press keeps that id
-			// and is refusable as a duplicate.
-			return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }), { freshId: uuidv7() });
+			return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }));
 		}
+		if (posted.ok) return { outcome: { kind: 'posted' as const, sourceId } };
 
-		if (!posted.ok) {
-			// logged because it is the only signal anywhere that the guard fired: a run of these is a
-			// screen re-submitting, which is a thing to read in a log.
-			console.info('a correction was presented twice under one id:', sourceId);
-		}
+		// logged because it is the only signal anywhere that the guard fired: a run of these is a
+		// screen re-submitting, which is a thing to read in a log.
+		console.info('a correction was presented twice under one id:', sourceId);
 
-		// what the books now hold under this id, read back by its pair rather than rebuilt from the
-		// body: on `already_posted` the entry is the earlier press's, and the press is told what is in
-		// the books rather than what it asked for. a read that fails here costs the lines and not the
-		// answer — the write has already landed or already been there, and a 500 would say it had not.
+		// what the books hold under this id, which is the earlier press's entry and is checked against
+		// what this one asked for. where it cannot be read nothing is known about these boxes, so the
+		// press is answered as a write whose outcome is unknown and never as already posted.
 		let found: EntryGroupListRow | null = null;
 		try {
 			found = await findEntryGroup(db, 'adjustment', sourceId);
 		} catch (e) {
 			console.error('reading back a posted correction failed:', e);
 		}
+		if (found === null) return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }));
 
-		// the id is the screen's to hold only while the boxes hold what it was sent under, and a press
-		// that presents it over a different correction is refused rather than answered as already
-		// posted — which would tell the operator a correction is in the books that nothing wrote.
+		// a press that presents the id over a different correction is refused rather than answered as
+		// already posted, which would tell the operator a correction is in the books that nothing wrote.
 		if (
-			!posted.ok &&
-			found !== null &&
 			!isSubmitted(found, {
 				occurredAt: dated.at,
 				amountMinor: money.minor,
@@ -658,19 +673,12 @@ export async function action({ context, request }: Route.ActionArgs) {
 				note: submission.value.note
 			})
 		) {
-			return invalid(409, submission.reject({ formErrors: [ID_HELD] }), {
+			return invalid(ID_HELD_STATUS, submission.reject({ formErrors: [ID_HELD] }), {
 				freshId: uuidv7(),
 				releasedId: sourceId
 			});
 		}
-
-		return {
-			outcome: {
-				kind: posted.ok ? ('posted' as const) : ('already_posted' as const),
-				sourceId,
-				movement: found === null ? null : movementOf(found)
-			}
-		};
+		return { outcome: { kind: 'already_posted' as const, sourceId } };
 	}
 }
 
@@ -687,336 +695,97 @@ export function clientAction({ request, serverAction }: Route.ClientActionArgs) 
  * read after it would be a metered call to Intuit for the chart, and a wait on it, for the same
  * page. every other press wrote something the loader reads — a correction its entry and the next
  * posting id, a QuickBooks press the connection or the backlog — and a refused one is already left
- * unread by the router's own default.
+ * unread by the router's own default, but for the refusal that says an earlier try was posted: the
+ * entry it names is one the list does not hold yet.
  */
 export function shouldRevalidate({
 	formData,
+	actionStatus,
 	defaultShouldRevalidate
 }: ShouldRevalidateFunctionArgs) {
-	return formData?.get(WHICH_FORM) === START_PREVIEW_ID ? false : defaultShouldRevalidate;
+	const pressed = formData?.get(WHICH_FORM);
+	if (pressed === START_PREVIEW_ID) return false;
+	if (pressed === CORRECTION_ID && actionStatus === ID_HELD_STATUS) return true;
+	return defaultShouldRevalidate;
 }
 
-/** what the confirm dialog states, read off the boxes at the press that opened it. */
-type Asked = {
-	readonly amount: string;
-	readonly outOf: string;
-	readonly into: string;
-	readonly dated: string;
-};
+/** what the page says of a correction that is in the books. */
+const LANDED_WORDS = {
+	posted: 'Correction posted',
+	already_posted: 'Correction already in the books'
+} as const;
+type Outcome = { readonly kind: keyof typeof LANDED_WORDS; readonly sourceId: string };
 
-// what this page owes is a refused attempt that comes back with what was typed still in the boxes,
-// every message beside the box it is about, a press that states what it will move before it moves
-// it, and the entries the correction is aimed at readable underneath.
+/** the id an answer says the books hold a correction under, or null where it says so of none. */
+function booksHold(answer: Route.ComponentProps['actionData']): string | null {
+	if (!answer) return null;
+	if ('outcome' in answer) return answer.outcome.sourceId;
+	return 'releasedId' in answer && typeof answer.releasedId === 'string' ? answer.releasedId : null;
+}
+
 export default function Books({ loaderData, actionData }: Route.ComponentProps) {
-	const { accounts, sourceId } = loaderData;
-	const outcome = actionData && 'outcome' in actionData ? actionData.outcome : null;
-	// the last correction that landed, kept past its answer. it may be dated among the entries already
-	// read, so each one starts the list over.
-	const [landed, setLanded] = useState(outcome?.sourceId ?? '');
-	if (outcome !== null && outcome.sourceId !== landed) setLanded(outcome.sourceId);
+	const [posting, setPosting] = useState(false);
+	const [unconfirmed, setUnconfirmed] = useState<Unconfirmed | null>(null);
+	const show = useToast();
+	const closeWindow = useCallback((left: Unconfirmed | null) => {
+		setPosting(false);
+		setUnconfirmed(left);
+	}, []);
+	const onLanded = useCallback(
+		({ kind }: Outcome) => {
+			closeWindow(null);
+			show(LANDED_WORDS[kind]);
+		},
+		[closeWindow, show]
+	);
+
+	// the last correction the books said they hold, kept past its answer. it may be dated among the
+	// entries already read, so each one starts the list over.
+	const inBooks = booksHold(actionData);
+	const [landed, setLanded] = useState(inBooks ?? '');
+	if (inBooks !== null && inBooks !== landed) setLanded(inBooks);
 	const { rows: entries, more } = useLoadMore({
 		rows: loaderData.entries ?? [],
 		next: loaderData.next,
 		under: landed,
 		read: batchesFrom(MORE, '')
 	});
-
-	// the operator's own day, filled in once the page is in the browser. the server renders the box
-	// empty rather than with a day of its own: the server's clock knows nothing of the operator's
-	// zone, and a different day on the first client pass would not hydrate.
-	const [today, setToday] = useState('');
-	useEffect(() => setToday(localDay(new Date())), []);
-
-	const [form, fields] = useAdminForm(CORRECTION_FORM, actionData, {
-		// the day the box opens on, which is the day most corrections are dated. a seed and not a
-		// rule: a form seeded from a value still reports no error until it is submitted.
-		//
-		// the posting id is deliberately not seeded here — see `postingId` below for why a form
-		// layer is the wrong thing to hold it.
-		//
-		// the two pickers are seeded blank because the day filling in is a seed change, and the reset
-		// it causes writes nothing-chosen into a select the seed does not name — which then submits no
-		// value at all rather than its blank.
-		defaultValue: { occurred_on: today, out_of: '', into: '' }
-	});
-
-	const freshId =
-		actionData && 'freshId' in actionData && typeof actionData.freshId === 'string'
-			? actionData.freshId
-			: null;
-	const releasedId =
-		actionData && 'releasedId' in actionData && typeof actionData.releasedId === 'string'
-			? actionData.releasedId
-			: null;
-
-	/** what the last confirmed press submitted, and the id it was sent under. */
-	const [sent, setSent] = useState<{ readonly boxes: CorrectionBoxes; readonly id: string } | null>(
-		null
-	);
-	/** what the boxes hold now, read on every edit. */
-	const [current, setCurrent] = useState<CorrectionBoxes | null>(null);
-	const holding = sent !== null && current !== null && sameBoxes(sent.boxes, current);
-
-	/**
-	 * the id the next press posts under.
-	 *
-	 * the last press's id, while every box holds exactly what that press submitted — so a double
-	 * press, a retry after a write whose outcome could not be read, and an edit undone back all
-	 * present the pair the books may already hold, and are refused there as a duplicate. any other
-	 * press is a different correction and takes the fresh id the page holds: the one a refusal
-	 * handed back, or else the one the latest load minted. an edit made while a press is in flight
-	 * counts, because it is the values that are compared and not the moment they changed.
-	 *
-	 * the one exception is an id the action released: it stands for a different correction, so a
-	 * press over the same boxes takes the fresh id rather than meeting that refusal again.
-	 *
-	 * read off component state and the loader rather than the form layer, because this screen never
-	 * unmounts its form and conform reads its `defaultValue` once.
-	 */
-	const postingId = holding && sent.id !== releasedId ? sent.id : (freshId ?? sourceId);
-
-	const navigation = useNavigation();
-	// `!== 'idle'` and not `=== 'submitting'`: the revalidating load that follows the answer is
-	// `loading`, and a press held only through the first state is live again over boxes that still
-	// hold the correction. `formAction` is what keeps the sign-out form's own post from holding it.
-	const posting = navigation.state !== 'idle' && navigation.formAction === SCREEN;
-
-	// what a refused attempt says about the attempt as a whole. the sentences about the boxes are
-	// under the boxes and are each field's own — with one exception, and it is the hidden box: a
-	// refusal keyed to `source_id` has no control to sit under, so it is read as the form's rather
-	// than rendered nowhere.
-	const refusal = form.errors?.[0] ?? fields.source_id.errors?.[0];
-
-	/** the movement the open dialog is asking about, or `null` while no press is being confirmed. */
-	const [asking, setAsking] = useState<Asked | null>(null);
-	// set by the dialog's own press on its way to the submit it causes, which is the one submit that
-	// is not asked about again.
-	const confirmed = useRef(false);
-
-	const nameOf = (id: string) => accounts.find((a) => a.value === id)?.label ?? id;
-	const formProps = getFormProps(form);
-
-	function onSubmit(event: FormEvent<HTMLFormElement>) {
-		formProps.onSubmit(event);
-		const answering = confirmed.current;
-		confirmed.current = false;
-		// refused by the rules in the browser, which have already marked the boxes.
-		if (event.defaultPrevented) return;
-		if (answering) {
-			const boxes = boxesOf(event.currentTarget);
-			setSent({ boxes, id: postingId });
-			setCurrent(boxes);
-			setAsking(null);
-			return;
-		}
-
-		event.preventDefault();
-		const values = new FormData(event.currentTarget);
-		const text = (name: string) => String(values.get(name) ?? '');
-		const { minor } = readAmount(text(fields.amount.name), FORM_CURRENCY);
-		if (minor === null) return;
-		setAsking({
-			amount: formatMinor(minor, FORM_CURRENCY),
-			outOf: nameOf(text(fields.out_of.name)),
-			into: nameOf(text(fields.into.name)),
-			dated: text(fields.occurred_on.name)
-		});
-	}
-
-	const options = [CHOOSE_ACCOUNT, ...accounts];
 	const count = entries.length;
 
 	return (
-		// the narrow measure, not the wide one: what this screen is for is the form, and the table
-		// under it has four columns and its own scroll box, so it reads at this width where a form
-		// stretched to a table's measure does not.
-		<Column>
-			<ScreenHeading title={SCREEN_TITLE} />
-			{/* no `action` attribute, so this posts to the current url. conform's `getFormProps` puts
-			    the form's own id on the element, which is what its focus move looks the form up by
-			    — see the header of `$lib/admin/use-admin-form.ts`. `preventScrollReset` because the
-			    answer lands on this same screen, at the button that was pressed. */}
-			<Section>
-				<h2>Corrections</h2>
-				<Form
-					method="post"
-					preventScrollReset
-					{...formProps}
-					onSubmit={onSubmit}
-					onInput={(event) => setCurrent(boxesOf(event.currentTarget))}
-					onChange={(event) => setCurrent(boxesOf(event.currentTarget))}
-				>
-					<Stack>
-						{/* the id this correction is posted under, which the database is asked to refuse a
-						    second time. what it holds is `postingId` above, which is where the rule is.
-
-						    written as react's `value` rather than `defaultValue` so that the element
-						    follows it: an uncontrolled input keeps whatever it mounted with, and this box
-						    is on a screen that never remounts its form. */}
-						<input type="hidden" name={fields.source_id.name} value={postingId} />
-						<input {...whichForm(CORRECTION_FORM.id)} />
-
-						{/* the day and the figure pair up once there is room: both hold one short
-						    value, and the accounting date is what the amount is dated. */}
-						<div className="adm-pair adm-pair--side">
-							<Field
-								label={CORRECTION_FIELD_LABELS.occurred_on}
-								type="date"
-								{...boxProps(fields.occurred_on)}
-							/>
-							<Field
-								label={CORRECTION_FIELD_LABELS.amount}
-								inputMode="decimal"
-								{...boxProps(fields.amount)}
-							/>
-						</div>
-
-						{/* the two sides, side by side, because they are one decision read together —
-						    the entry is what comes out of the first and goes into the second. */}
-						<div className="adm-pair adm-pair--side">
-							<SelectWithNote
-								label={CORRECTION_FIELD_LABELS.out_of}
-								options={options}
-								{...boxProps(fields.out_of)}
-							/>
-							<SelectWithNote
-								label={CORRECTION_FIELD_LABELS.into}
-								options={options}
-								{...boxProps(fields.into)}
-							/>
-						</div>
-
-						{/* required, and the only box on this form that is not a number or a choice: a
-						    correcting entry is the one kind no record explains, so what is written here
-						    is the whole of what the books say about why it exists. */}
-						<Field
-							label={CORRECTION_FIELD_LABELS.note}
-							as="textarea"
-							rows={3}
-							{...boxProps(fields.note)}
-						/>
-
-						{/* the outcome of an attempt keyed to no box, and it sits here rather than at the
-						    top of the page: the reader is looking at the button they just pressed — a
-						    failure keyed to no box moves focus nowhere, because conform's move goes to the
-						    first box that failed and there is none. */}
-						{refusal ? (
-							// a write whose outcome could not be read is not called not posted: it may have
-							// landed and lost its answer, which is what `WRITE_FAILED` itself says.
-							<Banner
-								tone="blocker"
-								word={refusal === WRITE_FAILED ? 'Not confirmed' : 'Not posted'}
-							>
-								{refusal}
-							</Banner>
-						) : null}
-
-						<div className="adm-actions">
-							{/* held while its own post is in flight with `aria-disabled` rather than
-							    `disabled`: the dialog hands focus back to this button as it closes, and a
-							    disabled button cannot take it, which would leave the reader on the body at
-							    the moment the answer arrives beside it. */}
-							<Button
-								variant="primary"
-								type="submit"
-								aria-busy={posting}
-								aria-disabled={posting || undefined}
-								onClick={(event) => {
-									if (posting) event.preventDefault();
-								}}
-							>
-								Post correction
-							</Button>
-							{/* the answer, beside the press that caused it, in a region mounted empty so the
-							    words arriving are announced. it stands only while the boxes hold what that
-							    press sent: an answer over boxes holding something else is telling the
-							    operator their edit is in the books. */}
-							<span role="status">
-								{outcome && holding && sent.id === outcome.sourceId && !posting ? (
-									outcome.kind === 'posted' ? (
-										<StatusWord register="momentary">
-											Posted.{outcome.movement === null ? null : ` ${outcome.movement.join(' · ')}`}
-										</StatusWord>
-									) : (
-										// neither done nor refused: the books already hold this correction, from
-										// the press before this one, and nothing this press did changed them.
-										<StatusWord register="momentary" neutral>
-											Already in the books, from the earlier press.
-											{outcome.movement === null ? null : ` ${outcome.movement.join(' · ')}`}
-										</StatusWord>
-									)
-								) : null}
-							</span>
-						</div>
-					</Stack>
-
-					{/* the press, asked about in the top layer before it posts: a correction cannot be
-					    undone, because the books are append-only, and this is the one place that is said.
-					    inside the form, so the confirm is the form's own submit — `Dialog` states why the
-					    form goes around the card rather than inside its actions row. */}
-					{asking ? (
-						<Modal
-							title="Post this correction?"
-							cancel="Cancel"
-							cancelProps={{ type: 'button', onClick: () => setAsking(null) }}
-							exit="Yes, post this correction"
-							exitProps={{
-								type: 'submit',
-								onClick: () => {
-									confirmed.current = true;
-								}
-							}}
-							onDismiss={() => setAsking(null)}
+		<Column wide>
+			<ScreenHeading
+				title={SCREEN_TITLE}
+				primary={
+					<div className="adm-headpress">
+						<Button
+							variant="primary"
+							mark="plus"
+							id={POST_ID}
+							aria-haspopup="dialog"
+							onClick={() => setPosting(true)}
 						>
-							<Stack tight>
-								<p className="adm-prose">
-									{asking.amount} out of {asking.outOf}, into {asking.into}.
-								</p>
-								<p className="adm-prose">Dated {asking.dated}.</p>
-								<p className="adm-prose">
-									The books are append-only, so this cannot be undone. A mistake is answered by
-									posting another correction.
-								</p>
-							</Stack>
-						</Modal>
-					) : null}
-				</Form>
-			</Section>
-
-			{/* the list's own heading, beside the form's: the page's heading is its one `h1`, so
-			    both halves of the screen stand under it at this rank.
-			    without it the table falls under the heading about the form above it, and a reader
-			    moving by heading reaches the form half and never the list.
-
-			    it stands in the column directly, like the table under it and for the same reason —
-			    a wrapper holding the two would be the plain element between the column and the plane
-			    the comment below refuses. the stack's gap is under it either way, and the section
-			    above adds its own padding on top of that, so the heading already sits closer to what
-			    it names than to what it follows. and it is outside the two arms below because the
-			    list is named whether or not it could be read. */}
-			<h2 id={ENTRIES_ID}>Entries</h2>
+							Post correction
+						</Button>
+					</div>
+				}
+			/>
 
 			{loaderData.entries === null ? (
-				// attention and not blocker: the form above still posts, and what is missing is the
-				// list — a list that could not be read is never drawn as one with nothing in it.
+				// attention and not blocker: a correction still posts, and what is missing is the list — a
+				// list that could not be read is never drawn as one with nothing in it.
 				<Banner tone="attention" word="Entries could not be read" />
 			) : (
 				// the table sits in the column directly, and nothing wraps it: a plain element between
 				// the column and the plane is one the column can never make narrower than the whole
 				// table (./_app.admin.donations._index.tsx argues it at length).
 				<DataTable
-					// the heading above is the name, so the table takes it rather than saying the word
-					// again: with no rows the caption is the only name a plane has, and here it would be
-					// the heading's own noun read a second time.
-					namedBy={ENTRIES_ID}
-					// with rows, the sentence that says what the table holds. with none there is no count
-					// worth stating and none is drawn.
+					// with rows, the sentence that says what the table holds and is what names it. with none
+					// the word is the screen's own noun, which `DataTable` gives the plane as its name.
 					caption={
 						count === 0
-							? undefined
-							: more === null
-								? `${count} ${count === 1 ? 'entry' : 'entries'}, newest first.`
-								: `Showing ${count} entries, newest first.`
+							? 'Entries'
+							: `${more === null ? '' : 'Showing '}${count} ${count === 1 ? 'entry' : 'entries'}`
 					}
 					more={more}
 					columns={COLUMNS}
@@ -1028,11 +797,13 @@ export default function Books({ loaderData, actionData }: Route.ComponentProps) 
 						cells: {
 							dated: <time dateTime={e.datedOn}>{e.datedOn}</time>,
 							why: ENTRY_SOURCE_LABELS[e.source],
-							// the lines joined rather than stacked: every line is one account and one
-							// figure, so a run of them reads across. the registry's table never wraps a
-							// cell, so a long run, like a long note, widens the row and the frame scrolls
-							// sideways.
-							movement: e.movement.join(' · '),
+							movement: (
+								<ul>
+									{e.movement.map((line) => (
+										<li key={line}>{line}</li>
+									))}
+								</ul>
+							),
 							// a cell with nothing in it is dashed and set in the muted ink by the table
 							// itself, which is why this reaches for no fallback.
 							note: e.memo
@@ -1050,7 +821,159 @@ export default function Books({ loaderData, actionData }: Route.ComponentProps) 
 			) : loaderData.quickbooks === null ? null : (
 				<Quickbooks screen={loaderData.quickbooks} />
 			)}
+
+			{posting ? (
+				<CorrectionCard
+					accounts={loaderData.accounts}
+					sourceId={loaderData.sourceId}
+					left={unconfirmed}
+					actionData={actionData}
+					onLanded={onLanded}
+					onClose={closeWindow}
+				/>
+			) : null}
 		</Column>
+	);
+}
+
+/** the window a correction is typed into and posted from, which stands until the books take it. */
+function CorrectionCard({
+	accounts,
+	sourceId,
+	left,
+	actionData,
+	onLanded,
+	onClose
+}: {
+	readonly accounts: LoaderData['accounts'];
+	/** the id the page's last load minted, for a correction nothing has been sent of. */
+	readonly sourceId: string;
+	/** the correction the last window left with nothing known of it, which this one goes on with. */
+	readonly left: Unconfirmed | null;
+	readonly actionData: Route.ComponentProps['actionData'];
+	readonly onLanded: (outcome: Outcome) => void;
+	readonly onClose: (left: Unconfirmed | null) => void;
+}) {
+	// the answer on the page as the window opens is an earlier window's.
+	const [stale] = useState(() => actionData);
+	const answer = actionData === stale ? undefined : actionData;
+	const [held, setHeld] = useState<Held>(() => left ?? { id: sourceId, unconfirmed: null });
+	const [heard, setHeard] = useState(answer);
+	if (answer !== heard) {
+		setHeard(answer);
+		setHeld(heldAfter(held, answer));
+	}
+
+	// read once: a seed that changes under a form puts its boxes back on it.
+	const [seed] = useState<Partial<CorrectionBoxes>>(
+		() => left?.boxes ?? { occurred_on: localDay(new Date()) }
+	);
+	const [form, fields] = useAdminForm(CORRECTION_FORM, answer, { defaultValue: seed });
+	const { sending, postingOnce } = useSending(CORRECTION_FORM, actionData);
+	const boxes = useRef<HTMLFormElement>(null);
+
+	const outcome = answer && 'outcome' in answer ? answer.outcome : null;
+	const landed = !sending && outcome?.sourceId === held.id ? outcome : null;
+	useEffect(() => {
+		if (landed !== null) onLanded(landed);
+	}, [landed, onLanded]);
+
+	// what a try is told as a whole. the sentences about the boxes are each field's own, with one
+	// exception: the hidden box has no control to sit under, so its refusal is read as the form's.
+	const errors = resultFor(CORRECTION_FORM, answer)?.error;
+	const refusal = errors?.['']?.[0] ?? errors?.source_id?.[0] ?? held.unconfirmed;
+
+	function close() {
+		if (sending) return;
+		const { id, unconfirmed } = held;
+		onClose(
+			unconfirmed === null || boxes.current === null
+				? null
+				: { id, unconfirmed, boxes: boxesOf(boxes.current) }
+		);
+	}
+
+	const options = [CHOOSE_ACCOUNT, ...accounts];
+	return (
+		<Form ref={boxes} method="post" preventScrollReset {...postingOnce(getFormProps(form))}>
+			<input type="hidden" name={fields.source_id.name} value={held.id} />
+			<input {...whichForm(CORRECTION_FORM.id)} />
+			<Modal
+				title="Post correction"
+				actions="primary-last"
+				busy={sending}
+				commit="Post correction"
+				commitProps={{
+					type: 'submit',
+					'aria-disabled': sending || undefined,
+					'aria-busy': sending || undefined,
+					onClick: (event: MouseEvent<HTMLButtonElement>) => {
+						if (sending) event.preventDefault();
+					}
+				}}
+				cancel="Cancel"
+				cancelProps={{ type: 'button', 'aria-disabled': sending || undefined, onClick: close }}
+				onDismiss={close}
+				initialFocus={{
+					get current() {
+						return document.getElementById(fields.occurred_on.id);
+					}
+				}}
+				fallbackFocus={{
+					get current() {
+						return document.getElementById(POST_ID);
+					}
+				}}
+			>
+				<Stack>
+					<p className="adm-prose">
+						A correction can’t be undone. To fix a mistake in one, post another.
+					</p>
+					<div className="adm-pair adm-pair--side">
+						<Field
+							label={CORRECTION_FIELD_LABELS.occurred_on}
+							type="date"
+							{...boxProps(fields.occurred_on)}
+						/>
+						<Field
+							label={CORRECTION_FIELD_LABELS.amount}
+							inputMode="decimal"
+							{...boxProps(fields.amount)}
+						/>
+					</div>
+					{/* a row each: half the window is narrower than an account's name. */}
+					<SelectWithNote
+						label={CORRECTION_FIELD_LABELS.out_of}
+						options={options}
+						{...boxProps(fields.out_of)}
+					/>
+					<SelectWithNote
+						label={CORRECTION_FIELD_LABELS.into}
+						options={options}
+						{...boxProps(fields.into)}
+					/>
+					{/* required: a correcting entry is the one kind no record explains, so what is written
+					    here is the whole of what the books say about why it exists. */}
+					<Field
+						label={CORRECTION_FIELD_LABELS.note}
+						as="textarea"
+						rows={3}
+						{...boxProps(fields.note)}
+					/>
+					{/* taken down while a try is out, so the same refusal twice is said twice. */}
+					{refusal && !sending ? (
+						// a write whose outcome could not be read is not called not posted: it may have
+						// landed and lost its answer, which is what the sentence itself says.
+						<Banner
+							tone="blocker"
+							word={refusal === held.unconfirmed ? 'Not confirmed' : 'Not posted'}
+						>
+							{refusal}
+						</Banner>
+					) : null}
+				</Stack>
+			</Modal>
+		</Form>
 	);
 }
 

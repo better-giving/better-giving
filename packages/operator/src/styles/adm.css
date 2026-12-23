@@ -1323,6 +1323,13 @@
 		inline-size: 100%;
 	}
 
+	/* the field is as wide as its place, and a chosen name longer than that is cut at the box's end.
+	   a track sized by its content would take the name's whole width instead, and push the box past
+	   the edge of a dialog on a phone. */
+	.adm-field:has(> .adm-selectwrap) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
 	/* ---------- the range slider -------------------------------------------------------
 
 	   two thumbs along one track, marking a lower and an upper bound

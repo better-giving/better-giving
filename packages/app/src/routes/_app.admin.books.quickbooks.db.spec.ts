@@ -129,7 +129,7 @@ type Screen = Omit<Awaited<ReturnType<typeof books.loader>>, 'quickbooks'> & {
 };
 
 describe('a member’s session', () => {
-	it('draws Corrections and Entries and no QuickBooks, which the deployer is drawn', async () => {
+	it('draws the entries and posts corrections with no QuickBooks, which the deployer is drawn', async () => {
 		const member = await signInAsMember(db, { env: bindings, ...DEPLOYMENT_ORIGIN });
 
 		const theirs = await drawn(member);
@@ -801,9 +801,9 @@ describe('the date gifts sync from', () => {
 					press: 'Send gifts',
 					rank: 'exit',
 					lines: [
-						'Gifts · 2',
-						'Dated · 15 November to 10 December 2025',
-						`Company · ${REALM}`,
+						'Gifts: 2',
+						'Dated: 15 November to 10 December 2025',
+						`Company: ${REALM}`,
 						'Any of these already entered in QuickBooks by hand will appear there twice.'
 					]
 				}
@@ -822,7 +822,7 @@ describe('the date gifts sync from', () => {
 
 		expect(answered.preview.ask).toMatchObject({
 			title: 'Skip unsent gifts?',
-			lines: ['Gifts · 1', 'Dated · 1 February 2026', `These won’t be sent to ${REALM}.`]
+			lines: ['Gifts: 1', 'Dated: 1 February 2026', `These won’t be sent to ${REALM}.`]
 		});
 	});
 

@@ -18,7 +18,7 @@ import { all, client, run, stmt } from '$lib/server/db/database.testing';
 //
 // the rules about what one box may hold are `$lib/ledger/input-schema.spec.ts`, in the node pool
 // with no database at all. what is here is the half that reaches one: the write, the account id off
-// the wire, the answer a press is given, and the list the screen draws under the form.
+// the wire, the answer a press is given, and the list the screen draws.
 //
 // the chain is mounted rather than the action called, which is ../route-request.testing.ts's
 // pattern: the session gate is a `middleware` on ./_app.tsx, so an action called on its own is an
@@ -103,7 +103,7 @@ const MOVEMENT = ['5200 — Processor Fees +$4.75', '1020 — Undeposited Funds 
 
 /** what a press is answered with, on each arm this screen draws. */
 type Answer = {
-	outcome?: { kind: 'posted' | 'already_posted'; sourceId: string; movement: string[] | null };
+	outcome?: { kind: 'posted' | 'already_posted'; sourceId: string };
 	freshId?: string;
 	releasedId?: string;
 	form?: { result: { error?: Record<string, string[]> } };
@@ -169,17 +169,13 @@ async function withoutTable<T>(table: string, during: () => Promise<T>): Promise
 }
 
 describe('posting a correction', () => {
-	it('writes the read values and answers on the screen with the movement it made', async () => {
+	it('writes the read values and answers that it is in the books', async () => {
 		// what a correction *is* — the source type, the currency, the sign convention and the one
 		// `batch()` — is `$lib/server/books/correct.ts` and is covered there, against the same the database.
-		// what is this route's own is the translation, and the answer the press reports at the button.
+		// what is this route's own is the translation, and the answer the press is given.
 		const { status, answer } = await post(CORRECTION);
 		expect(status).toBe(200);
-		expect(answer.outcome).toEqual({
-			kind: 'posted',
-			sourceId: CORRECTION.source_id,
-			movement: MOVEMENT
-		});
+		expect(answer.outcome).toEqual({ kind: 'posted', sourceId: CORRECTION.source_id });
 
 		const { groups, lines } = await stored();
 		expect(groups).toHaveLength(1);
@@ -194,7 +190,7 @@ describe('posting a correction', () => {
 		expect(lines.find((line) => line.account_id === CORRECTION.out_of)?.amount_minor).toBe(-475);
 	});
 
-	it('appears in the list under the form, newest first', async () => {
+	it('appears in the list, newest first', async () => {
 		await post({ ...CORRECTION, occurred_on: '2026-03-01', note: 'the older one' });
 		await post({
 			...CORRECTION,
@@ -255,8 +251,7 @@ describe('posting a correction', () => {
 		expect(status).toBe(200);
 		expect(answer.outcome).toEqual({
 			kind: 'posted',
-			sourceId: CORRECTION.source_id,
-			movement: ['5900 — Fraud loss +$120.00', '1010 — Bank / Cash −$120.00']
+			sourceId: CORRECTION.source_id
 		});
 
 		const { lines } = await stored();
@@ -271,8 +266,8 @@ describe('posting a correction', () => {
 
 describe('a correction presented twice under one id', () => {
 	it('lands once, and the second press says it is already in the books', async () => {
-		// the page mints one id per load and the screen holds it over the answer, so a second press
-		// of the same correction presents the same `(source_type, source_id)` pair and
+		// the window holds one id until the books answer for it, so a second press of the same
+		// correction presents the same `(source_type, source_id)` pair and
 		// `entry_group_source_idx` refuses it at the database. the books are in the state the
 		// operator asked for, so the answer is neither a success nor a fault.
 		await post(CORRECTION);
@@ -281,8 +276,7 @@ describe('a correction presented twice under one id', () => {
 		expect(second.status).toBe(200);
 		expect(second.answer.outcome).toEqual({
 			kind: 'already_posted',
-			sourceId: CORRECTION.source_id,
-			movement: MOVEMENT
+			sourceId: CORRECTION.source_id
 		});
 		expect((await stored()).groups).toHaveLength(1);
 		expect((await stored()).lines).toHaveLength(2);
@@ -298,9 +292,10 @@ describe('a correction presented twice under one id', () => {
 
 describe('a different correction presented under an id the books already hold', () => {
 	it('is refused, never answered as already posted, and hands back a fresh id', async () => {
-		// the id is held by the screen only while the boxes hold what it was sent under, but a press
-		// the screen got wrong must not be swallowed: the entry read back under the id is compared
-		// with what was submitted, and a mismatch is a refusal the operator can press through.
+		// the id is held over an edit made after a try whose answer never came back, and that try may
+		// have been posted. the edited press must not be swallowed: the entry read back under the id
+		// is compared with what was submitted, and a mismatch is a refusal the operator can press
+		// through.
 		await post(CORRECTION);
 		const differing = [
 			{ ...CORRECTION, amount: '5.00' },
@@ -313,12 +308,25 @@ describe('a different correction presented under an id the books already hold', 
 			expect(status).toBe(409);
 			expect(answer.outcome).toBeUndefined();
 			const [sentence] = answer.form?.result.error?.[''] ?? [];
-			expect(sentence).toContain('matched an earlier correction');
+			expect(sentence).toContain('earlier try was posted');
 			expect(sentence).toContain('Press again');
 			expect(answer.releasedId).toBe(CORRECTION.source_id);
 			expect(answer.freshId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7/);
 		}
 		expect((await stored()).groups).toHaveLength(1);
+	});
+
+	it('is not called posted where the entry under the id cannot be read back', async () => {
+		await post(CORRECTION);
+		// the duplicate is refused at the header, before a line is written, and the read of its lines
+		// then fails: nothing is known of whether the books hold these boxes or others.
+		const { status, answer } = await withoutTable('ledger_entry', () =>
+			post({ ...CORRECTION, amount: '5.00' })
+		);
+
+		expect(status).toBe(500);
+		expect(answer.outcome).toBeUndefined();
+		expect(answer.form?.result.error?.['']?.[0]).toContain('may not have been posted');
 	});
 
 	it('posts under the fresh id it handed back', async () => {
@@ -367,17 +375,15 @@ describe('a correction a rule refuses', () => {
 });
 
 describe('a write that failed', () => {
-	it('says so without claiming nothing was recorded, and hands back a fresh id', async () => {
+	it('says so without claiming nothing was recorded, and lets go of no id', async () => {
 		const { status, answer } = await withoutTable('ledger_entry', () => post(CORRECTION));
 
 		expect(status).toBe(500);
 		const [sentence] = answer.form?.result.error?.[''] ?? [];
 		expect(sentence).toContain('Press again');
 		expect(sentence).not.toMatch(/nothing (was|has been) (recorded|posted)/i);
-		// a fresh id rides back for a press whose boxes change before it is made again: the one this
-		// write was sent under may already hold it.
-		expect(answer.freshId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7/);
-		expect(answer.freshId).not.toBe(CORRECTION.source_id);
+		// the id this write was sent under may already hold it, so nothing here offers another.
+		expect(answer.freshId).toBeUndefined();
 		// one `batch()`, so the header did not land without its lines.
 		expect((await stored()).groups).toHaveLength(0);
 	});
@@ -385,8 +391,8 @@ describe('a write that failed', () => {
 
 describe('the screen as it is served', () => {
 	it('offers every postable account and no rollup, labelled by code and name', async () => {
-		// derived from the seeded chart with no read, so the pickers stand even where the list below
-		// them could not be read.
+		// derived from the seeded chart with no read, so the pickers stand even where the list could
+		// not be read.
 		const { accounts } = await visit();
 		expect(accounts).toHaveLength(Object.keys(POSTING_ACCOUNTS).length);
 		expect(accounts[0]).toEqual({
