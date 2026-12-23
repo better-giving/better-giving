@@ -296,7 +296,7 @@ async function runLoad(configEnv?: Env, search = '') {
 			id: string;
 			donorName: string;
 			donorEmail: string | null;
-			amount: { currency: string; figure: string; quoted: string | null; frequency: string };
+			amount: { currency: string; figure: string; quoted: string | null; frequency: string | null };
 			receivedOn?: string;
 			receivedAt?: string;
 			origin: { label: string; name: string | null } | null;

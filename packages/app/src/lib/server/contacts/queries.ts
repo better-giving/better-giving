@@ -567,7 +567,7 @@ export async function searchDonors(db: Db, text: string): Promise<DonorMatch[]> 
  * read.
  *
  * `ids` is bound as one JSON value (`inPage` in ../db/id-set.ts), so a caller may pass any number:
- * the waiting pledges on Gifts are every one there is (`listWaitingPledges` in
+ * the waiting pledges on Donations are every one there is (`listWaitingPledges` in
  * ../donations/pledges.ts). an empty list is answered without a query: it would match nothing, so
  * the round trip buys nothing.
  *

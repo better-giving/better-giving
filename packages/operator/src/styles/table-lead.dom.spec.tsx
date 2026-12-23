@@ -39,6 +39,13 @@ it('states one rule taking the line away', () => {
 	expect(hides).toHaveLength(1);
 });
 
+// on a phone the triggers are the only filters: the heads there hold no funnels.
+it('takes the line away from 48rem only', () => {
+	expect(sheet('adm.css')).toMatch(
+		/@media \(min-width: 48rem\) \{\s*\.adm-tablefilters,\s*\.adm-tablelead[^{]*\{\s*display: none;/
+	);
+});
+
 it.each([
 	['the triggers alone', {}, true],
 	['a drawn caption', { captionHidden: false }, false],
