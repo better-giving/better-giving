@@ -46,7 +46,7 @@ export type GiftPageResult =
 	| { readonly intent: 'employer' | 'filed'; readonly error: string };
 
 export type GiftPageProps = {
-	/** the organisation's display name; the filing rows carry its legal name. */
+	/** the organisation's display name; the filing rows carry the legal name of the gift's recipient. */
 	readonly orgName: string;
 	readonly logo: PageLogo | null;
 	readonly look: PageLook;
@@ -407,7 +407,7 @@ function DirectCard({ sponsor }: { readonly sponsor: MatchSponsor }) {
 				{matchSponsor.directRows(sponsor).map(({ label, value }) => (
 					<div className="gift-detail" key={label}>
 						<dt>{label}</dt>
-						<dd>{value}</dd>
+						<dd className={label === matchSponsor.REFERENCE ? 'gift-mono' : undefined}>{value}</dd>
 					</div>
 				))}
 			</dl>

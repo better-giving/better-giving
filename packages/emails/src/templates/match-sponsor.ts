@@ -47,6 +47,9 @@ export const DIRECT_INTRO =
 	'Most employers pay through their giving platform, which already holds these details. If yours ' +
 	'mails a check instead, this is what they need.';
 
+/** the label of the one value here copied character by character, which the gift page sets in mono. */
+export const REFERENCE = 'Reference';
+
 /** what an employer mailing the sponsor a check needs. */
 export function directRows(
 	sponsor: Pick<MatchSponsor, 'legalName' | 'address' | 'giftId'>
@@ -54,11 +57,11 @@ export function directRows(
 	return [
 		{ label: 'Make checks payable to', value: sponsor.legalName },
 		{ label: 'Mail to', value: sponsor.address },
-		{ label: 'Reference', value: `Donation ${sponsor.giftId}` }
+		{ label: REFERENCE, value: `Donation ${sponsor.giftId}` }
 	];
 }
 
-/** a name closing a sentence: its own full stop ("Inc.") is the sentence's. */
-export function closed(name: string): string {
-	return name.endsWith('.') ? name : `${name}.`;
+/** a name closing a sentence, whose own last mark may already close it ("Inc.", "Hope Now!"). */
+function closed(name: string): string {
+	return /[.!?]$/.test(name) ? name : `${name}.`;
 }

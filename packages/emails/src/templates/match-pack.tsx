@@ -80,7 +80,8 @@ const LABELS = {
 	receipt: 'Receipt'
 } as const;
 
-const LEAD = 'Here is what the portal will ask for:';
+/** the line over the rows, ./match-reminder.tsx's too. */
+export const LEAD = 'Here is what the portal will ask for:';
 const MARK_FILED = 'When you have filed, mark it on your gift page:';
 const MARK_FILED_TO_STOP =
 	'When you have filed, mark it on your gift page so we stop reminding you:';

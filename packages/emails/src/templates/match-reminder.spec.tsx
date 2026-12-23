@@ -126,6 +126,19 @@ describe('matchReminder.template on a sponsored gift', () => {
 		expect(html).toContain('then grants it on to Greenfield Food Bank. Wherever the form asks');
 	});
 
+	it('asks for what is left of a partly refunded gift, in both arms', async () => {
+		const [text, html] = await arms({
+			sponsor: SPONSOR,
+			amountMinor: 10_000,
+			givenMinor: 15_000
+		});
+
+		expect(text).toContain(
+			'Gift amount              USD 100.00 after refunds, of USD 150.00 given'
+		);
+		expect(html).toContain('>USD 100.00 after refunds, of USD 150.00 given</strong></td>');
+	});
+
 	it('repeats no details on a gift paid straight to the nonprofit', async () => {
 		for (const arm of await arms()) {
 			expect(arm).not.toMatch(/EIN|501\(c\)\(3\)|the portal will ask for/);

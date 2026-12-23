@@ -6,6 +6,7 @@ import { employerName, singleLine } from './employer';
 import { giftAmount } from './gift-amount';
 import { GiftPageSentence, giftPageLine } from './gift-page';
 import { greetingFor } from './greeting';
+import { LEAD } from './match-pack';
 import { type MatchSponsor, sponsorNote, sponsorRows } from './match-sponsor';
 
 // the one reminder to file an employer match, sent once, three days after ./match-pack.tsx, to a
@@ -39,7 +40,6 @@ export interface MatchReminderData {
 }
 
 const MARK_IT = "If you already filed, mark it there and we won't write again.";
-const LEAD = 'Here is what the portal will ask for:';
 const ONLY_ONE = 'This is the only reminder we will send.';
 
 export function template(data: MatchReminderData): EmailTemplate {

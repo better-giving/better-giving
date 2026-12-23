@@ -74,7 +74,7 @@ export interface MatchReminderInput {
 	readonly giftPageUrl: string;
 }
 
-/** the two fields the filing block cannot be written without. */
+/** what the filing block takes from the profile; `missingFilerFields` says which a gift needs. */
 type FilerField = Extract<ReceiptField, 'legal_name' | 'tax_id'>;
 
 /** an employer that is blank once trimmed: a mail naming it would ask nobody to match. */
