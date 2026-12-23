@@ -1,16 +1,15 @@
-import type { SettingsSaveState } from '@better-giving/operator/components/shell/SettingsLayout';
+import { Button } from '@better-giving/operator/components/controls/Button';
+import { SaveButton } from '@better-giving/operator/components/controls/SaveButton';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
-import type { SaveState } from '@better-giving/operator/save-state.react';
-import { useEffect, useState } from 'react';
+import { useSaveState } from '@better-giving/operator/save-state.react';
 import { useNavigation } from 'react-router';
 import { WHICH_FORM } from '$lib/forms/definition';
 import { buttonState } from '../save-button-state';
 import { type Box, boxProps } from '../use-admin-form';
 
-// the parts of a Settings card's form, and the sentences a refused save is told. only `marked` is
-// read by both sections: Mail saves nothing, so the rest is Organization's alone
-// (../../../routes/_app.admin.settings_.mail.tsx and _app.admin.settings_.organisation.tsx).
+// what the Settings sections share: the sentences a refused save is told, and the parts of a
+// card's form (../../../routes/_app.admin.settings_.*.tsx).
 
 /** what a save from a page drawn before another save of the profile is told. */
 export const STALE_SAVE =
@@ -18,37 +17,6 @@ export const STALE_SAVE =
 
 /** what a save the database refused is told. nothing an operator types changes that. */
 export const WRITE_FAILED = 'Saving this failed and nothing was changed. Try again.';
-
-/** how long Saved stands before the row goes back to pristine (settings-layout-css). */
-const SAVED_HOLD_MS = 2000;
-
-const SAVE_ROW: Record<ReturnType<typeof buttonState>, SettingsSaveState> = {
-	pending: 'saving',
-	done: 'saved',
-	disabled: 'pristine',
-	idle: 'dirty'
-};
-
-/**
- * the state a card's `SettingsSave` draws, from the group's shared save state. the registry holds
- * Saved for two seconds, which ends before the shared state's own confirmation does
- * (packages/operator/src/save-state.ts), so the row goes back to pristine on its own clock.
- */
-export function useSettingsSave(save: SaveState): SettingsSaveState {
-	const state = SAVE_ROW[buttonState(save)];
-	const [expired, setExpired] = useState(false);
-	const [was, setWas] = useState(state);
-	if (was !== state) {
-		setWas(state);
-		setExpired(false);
-	}
-	useEffect(() => {
-		if (state !== 'saved') return;
-		const held = setTimeout(() => setExpired(true), SAVED_HOLD_MS);
-		return () => clearTimeout(held);
-	}, [state]);
-	return state === 'saved' && expired ? 'pristine' : state;
-}
 
 /**
  * whether `form`'s own submission is the one the router is carrying, through the reads after it:
@@ -70,6 +38,33 @@ export function FormRefusal({ errors }: { readonly errors: readonly string[] | u
 		<Banner tone="blocker" word="Not saved">
 			<MarkedText text={said} />
 		</Banner>
+	);
+}
+
+/** the end of a card's form: both presses closed until it changes. a landed save is told in a toast. */
+export function SaveRow({
+	form,
+	pending
+}: {
+	readonly form: { readonly dirty: boolean; readonly reset: () => void };
+	readonly pending: boolean;
+}) {
+	const state = buttonState(useSaveState({ landed: false, changed: form.dirty, pending }));
+	const closed = state !== 'idle';
+	return (
+		<div className="adm-saverow">
+			{/* `aria-disabled` rather than `disabled`, so a press that closes itself keeps the keyboard. */}
+			<Button
+				type="button"
+				aria-disabled={closed || undefined}
+				onClick={() => {
+					if (!closed) form.reset();
+				}}
+			>
+				Reset changes
+			</Button>
+			<SaveButton state={state} label="Submit changes" />
+		</div>
 	);
 }
 

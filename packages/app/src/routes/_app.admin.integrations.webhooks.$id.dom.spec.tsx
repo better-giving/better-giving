@@ -49,6 +49,7 @@ async function flow(
 		deliveries?: unknown[];
 		nextDeliveries?: string;
 		reads?: string[];
+		events?: string[];
 	}
 ): Promise<HTMLElement> {
 	let paused = start.paused;
@@ -64,7 +65,7 @@ async function flow(
 					id: 'd1',
 					url: 'https://crm.example.net/webhooks/better-giving',
 					title: 'crm.example.net/webhooks/better-giving',
-					events: ['gift.made', 'donor.added'],
+					events: start.events ?? ['gift.made', 'donor.added'],
 					signingSecret: SECRET,
 					paused,
 					held: paused ? 2 : 0,
@@ -129,6 +130,18 @@ it('holds the signing secret masked, with a press that shows it and one that cop
 
 	expect(box?.type).toBe('text');
 	expect(press(root, 'Hide signing secret')).toBeTruthy();
+});
+
+it('closes Save again once a second event is ticked and unticked on a destination taking one', async () => {
+	const root = await flow(SCREEN, { paused: false, events: ['gift.made'] });
+	const other = root.querySelector<HTMLInputElement>('input[value="donor.added"]');
+	const closed = () => press(root, 'Save').getAttribute('aria-disabled') === 'true';
+
+	await act(async () => other?.click());
+	expect(closed()).toBe(false);
+
+	await act(async () => other?.click());
+	expect(closed()).toBe(true);
 });
 
 it('says a paused destination is paused, how many events it holds, and offers Resume', async () => {

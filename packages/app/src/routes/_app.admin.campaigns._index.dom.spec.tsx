@@ -70,7 +70,8 @@ const CLOSED: Row = {
 
 /** what the loader reads for the Supporter campaigns tab, with none started. */
 const SUPPORTERS: NonNullable<Loaded['supporters']> = {
-	setting: { enabled: true, mayChange: true },
+	enabled: true,
+	settingsHref: '/admin/settings/supporter-campaigns',
 	pages: [],
 	total: 0,
 	next: null,
@@ -91,9 +92,8 @@ const SUPPORTERS: NonNullable<Loaded['supporters']> = {
 	filtered: false
 };
 
-/** what the action does with the next post: say it saved, refuse it, redirect, or never settle. */
+/** what the action does with the next post: refuse it, redirect, or never settle. */
 type Answer =
-	| { readonly saved: string }
 	| { readonly refuse: unknown; readonly status: number }
 	| {
 			readonly redirect: string;
@@ -150,7 +150,6 @@ async function answer({ request }: { request: Request }) {
 		holdLoads = next.thenHoldLoads ?? false;
 		return redirect(next.redirect);
 	}
-	if ('saved' in next) return Response.json(next);
 	return Response.json(next.refuse, { status: next.status });
 }
 
@@ -276,6 +275,9 @@ describe('the tabs', () => {
 	const chosen = (root: HTMLElement) =>
 		tabs(root).find((tab) => tab.getAttribute('aria-selected') === 'true')?.textContent;
 
+	/** the supporters' tab reads as empty here, and the campaigns' has rows. */
+	const stateTitle = (root: HTMLElement) => root.querySelector('.ds-state-card-title')?.textContent;
+
 	it('draws Your campaigns and Supporter campaigns under one heading, the first chosen where the address names none', async () => {
 		const root = await screen();
 
@@ -286,27 +288,16 @@ describe('the tabs', () => {
 		expect(chosen(root)).toBe('Your campaigns');
 		expect(root.querySelectorAll('h1')).toHaveLength(1);
 		expect(root.querySelector('h1')?.textContent).toBe('Campaigns');
-		expect(root.querySelector('input[role="switch"]')).toBeNull();
+		expect(stateTitle(root)).toBeUndefined();
 	});
 
 	it('opens the Supporter campaigns tab on `?tab=supporters`, still under the Campaigns heading', async () => {
 		const root = await screen(`${SCREEN}?tab=supporters`);
 
 		expect(chosen(root)).toBe('Supporter campaigns');
-		expect(root.querySelector('input[role="switch"]')).not.toBeNull();
+		expect(stateTitle(root)).toBe('No supporter campaigns yet');
 		expect(root.querySelectorAll('h1')).toHaveLength(1);
 		expect(root.querySelector('h1')?.textContent).toBe('Campaigns');
-	});
-
-	it('says a saved supporter setting in a toast', async () => {
-		answers = [{ saved: 'setting' }];
-		const root = await screen(`${SCREEN}?tab=supporters`);
-
-		await press(root.querySelector<HTMLElement>('input[role="switch"]') as HTMLElement);
-		await press(control('Save', root));
-
-		expect(posted).toEqual([{ [WHICH_FORM]: 'supporter-setting' }]);
-		expect(await toasts()).toEqual(['Settings updated']);
 	});
 
 	it('keeps the Supporter campaigns filter and its chip where the address’s filter matched nothing', async () => {
@@ -377,14 +368,14 @@ describe('the tabs', () => {
 		// a button's own Enter is a click, which a synthetic keydown does not make.
 		await press(document.activeElement as HTMLElement);
 		expect(chosen(root)).toBe('Supporter campaigns');
-		expect(root.querySelector('input[role="switch"]')).not.toBeNull();
+		expect(stateTitle(root)).toBe('No supporter campaigns yet');
 
 		await key('ArrowLeft');
 		expect(document.activeElement?.textContent).toBe('Your campaigns');
 		// a button's own Enter is a click, which a synthetic keydown does not make.
 		await press(document.activeElement as HTMLElement);
 		expect(chosen(root)).toBe('Your campaigns');
-		expect(root.querySelector('input[role="switch"]')).toBeNull();
+		expect(stateTitle(root)).toBeUndefined();
 	});
 
 	it('chooses a tab by a press on it', async () => {

@@ -1,4 +1,5 @@
-import { Tabs as ArkTabs } from '@ark-ui/react/tabs';
+import { Tabs as ArkTabs, useTabsContext } from '@ark-ui/react/tabs';
+import { useEffect, useRef } from 'react';
 
 /**
  * @import { KeyboardEvent, MouseEvent, ReactNode } from 'react'
@@ -26,9 +27,11 @@ import { Tabs as ArkTabs } from '@ark-ui/react/tabs';
    the tab is controlled: a screen that keeps it in its address passes `value` and
    `onValueChange`. a panel not chosen is not drawn (`lazyMount`, `unmountOnExit`), so a screen holds
    one tab's content at a time and a panel's own heading or form ids are never in the page twice.
-   the registry's `show_tab` helper is for a row wider than its box and is not used: this row holds
-   few tabs that hug their labels. the root is a stack, so the row and the panel stand one step
-   apart as any two blocks of a screen do, and so is a panel, for the blocks inside it. */
+   the root is a stack, so the row and the panel stand one step apart as any two blocks of a screen
+   do, and so is a panel, for the blocks inside it.
+
+   a row whose tabs may not fit a phone takes `scroll`: the sheet's `ds-tabs-scroll` holds it, and
+   `showTab` below is the usage note's `show_tab`. */
 
 /**
  * @typedef {object} TabsProps
@@ -57,16 +60,79 @@ export function Tabs({ value, onValueChange, children }) {
 /**
  * @typedef {object} TabListProps
  * @property {string} label the row's accessible name: what the tabs choose between.
+ * @property {boolean} [scroll] the row scrolls sideways in its own box where its tabs don't fit.
  * @property {ReactNode} [children] the `Tab`s.
  */
 
 /** @param {TabListProps} props */
-export function TabList({ label, children }) {
-	return (
+export function TabList({ label, scroll = false, children }) {
+	const list = (
 		<ArkTabs.List className="ds-tablist" aria-label={label} onClick={keepLinkInPlace}>
 			{children}
 		</ArkTabs.List>
 	);
+	return scroll ? <ScrollingRow>{list}</ScrollingRow> : list;
+}
+
+/** @param {{ children: ReactNode }} props */
+function ScrollingRow({ children }) {
+	const row = useRef(/** @type {HTMLDivElement | null} */ (null));
+	const { value } = useTabsContext();
+	const shown = useRef(value);
+
+	useEffect(() => {
+		let live = true;
+		const center = () => {
+			if (live && row.current) showTab(row.current, 'center');
+		};
+		center();
+		// the tabs widen when their face lands.
+		document.fonts?.ready.then(center);
+		return () => {
+			live = false;
+		};
+	}, []);
+
+	useEffect(() => {
+		if (shown.current === value) return;
+		shown.current = value;
+		if (row.current) showTab(row.current, 'nearest');
+	}, [value]);
+
+	return (
+		<div ref={row} className="ds-tabs-scroll">
+			{children}
+		</div>
+	);
+}
+
+/* scrolls the row and nothing else, where `scrollIntoView` would scroll the page as well. */
+/**
+ * @param {HTMLElement} row
+ * @param {'center' | 'nearest'} how
+ */
+function showTab(row, how) {
+	const tab = row.querySelector('[role="tab"][aria-selected="true"]');
+	if (tab === null || row.scrollWidth <= row.clientWidth) return;
+	const at = tab.getBoundingClientRect();
+	const start = row.getBoundingClientRect().left + row.clientLeft;
+	const end = start + row.clientWidth;
+	let delta = 0;
+	if (how === 'center') {
+		delta = (at.left + at.right) / 2 - (start + end) / 2;
+	} else {
+		// the row's scroll padding is the fade's width.
+		const { scrollPaddingLeft, scrollPaddingRight } = getComputedStyle(row);
+		const clearStart = start + (Number.parseFloat(scrollPaddingLeft) || 0);
+		const clearEnd = end - (Number.parseFloat(scrollPaddingRight) || 0);
+		if (at.left < clearStart) delta = at.left - clearStart;
+		else if (at.right > clearEnd) delta = at.right - clearEnd;
+	}
+	if (delta === 0) return;
+	row.scrollTo({
+		left: row.scrollLeft + delta,
+		behavior: how === 'center' ? 'instant' : 'auto'
+	});
 }
 
 /* bubbles here after the tab's own click handler, which is ark's and returns early on a cancelled

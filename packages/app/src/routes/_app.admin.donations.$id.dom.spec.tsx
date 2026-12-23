@@ -81,13 +81,13 @@ it('names the employer and the void’s reason in the match’s history', () => 
 	expect(card?.textContent).toContain('Reason: Donor asked us to stop');
 });
 
-it('tells a member who cannot open Settings who can save the address, with no press', () => {
+it('tells a member who cannot open the Organization page who can save the address, with no press', () => {
 	const root = screen(loaderData({ mailingAddressMissing: true, canOpenSettings: false }));
 	expect(root.textContent).toContain(
-		'Ask whoever runs this server to save the mailing address in Settings.'
+		'Ask whoever runs this server to save the mailing address on the Organization page.'
 	);
 	const links = [...root.querySelectorAll('a')].map((a) => a.textContent);
-	expect(links).not.toContain('Open Settings');
+	expect(links).not.toContain('Open Organization');
 });
 
 it('reports a refused press in the words the action answered', () => {

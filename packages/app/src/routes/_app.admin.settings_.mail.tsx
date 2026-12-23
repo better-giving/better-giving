@@ -37,7 +37,7 @@ import type { Route } from './+types/_app.admin.settings_.mail';
 // `context.get(staff).id === STAFF_USER_ID` — read by the loader and by the action alike. a
 // member's GET and POST are answered with not-found, before the body is read.
 
-const SCREEN_TITLE = 'Mail';
+const SCREEN_TITLE = 'Settings';
 
 /** the body of a member's not-found. the page the layout draws does not show it; an agent reads it. */
 const NOT_HERE =
@@ -119,11 +119,8 @@ export default function Mail({ loaderData }: Route.ComponentProps) {
 	const { mail } = loaderData;
 	return (
 		<SettingsScreen at="/admin/settings/mail">
-			<section className="ds-card" aria-labelledby="settings-mail-title">
-				<header className="ds-card-header">
-					<h2 id="settings-mail-title">Mail</h2>
-				</header>
-				<div className="ds-card-body adm-stack">
+			<div className="ds-card">
+				<div className="ds-card-body adm-setbody adm-stack">
 					{mail === null ? (
 						<MailUnset />
 					) : (
@@ -133,7 +130,7 @@ export default function Mail({ loaderData }: Route.ComponentProps) {
 						</>
 					)}
 				</div>
-			</section>
+			</div>
 		</SettingsScreen>
 	);
 }

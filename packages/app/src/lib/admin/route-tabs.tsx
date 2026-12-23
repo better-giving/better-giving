@@ -43,7 +43,7 @@ export function RouteTabs({
 				value={at}
 				onValueChange={(to) => navigate(to, { preventScrollReset: true, state: FROM_TAB })}
 			>
-				<TabList label={label}>
+				<TabList label={label} scroll>
 					{tabs.map((tab) => (
 						<Tab key={tab.href} value={tab.href} href={tab.href}>
 							{tab.label}

@@ -23,7 +23,7 @@ Pasting into a CMS content block: put the rule in the theme stylesheet and paste
 
 **Wallets** (Stripe only; PayPal and Venmo need no hostname registered): Stripe shows Apple Pay and Google Pay only on hostnames registered in Stripe's dashboard, under Settings → Payments → Payment method domains. Saving a form's sites registers the deployment's own hostname and every site listed on a form. Payments → Register all sites repairs a gap (a domain Stripe switched off, a save made while Stripe was unreachable). `www.example.org` is its own hostname: add it as its own site if donors reach the form there. Turning Link on in Stripe's dashboard does not add it to the form (`wallets.link` in `packages/form/src/embed/stripe.ts`).
 
-The form is refused until Organization has a registered name and an EIN ([Configuration](configuration.md#your-organisations-profile)).
+The form is refused until the Organization page has a registered name and an EIN ([Configuration](configuration.md#your-organisations-profile)).
 
 If the deployment uses Turnstile, the widget's hostname list has to include this site. A host the widget does not list renders the form and then refuses every gift ([the spam check](configuration.md#the-spam-check)).
 

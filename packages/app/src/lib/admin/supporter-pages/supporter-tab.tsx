@@ -1,6 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { href, useFetcher, useSearchParams, useSubmit } from 'react-router';
-import { useLandedToast } from '$lib/admin/landed-toast';
 import { batchesFrom } from '$lib/admin/load-more';
 import { useTableFilters } from '$lib/admin/table-filters';
 import { type FilterDef, filterSearch } from '$lib/table-filters';
@@ -9,27 +8,24 @@ import {
 	type RowOutcome,
 	type RowPress,
 	type SupporterPageRow,
-	SupporterPages,
-	type SupporterSetting
+	SupporterPages
 } from './supporter-pages';
 import { defineForm } from '$lib/forms/definition';
-import {
-	HIDE_SCHEMA,
-	SETTING_SCHEMA,
-	SHOW_SCHEMA,
-	SUPPORTER_PAGES_FORMS
-} from '$lib/supporters/pages-forms';
+import { HIDE_SCHEMA, SHOW_SCHEMA, SUPPORTER_PAGES_FORMS } from '$lib/supporters/pages-forms';
 
 // the Supporter campaigns tab as the Campaigns screen mounts it
 // (../../../routes/_app.admin.campaigns._index.tsx): `SupporterPages` over the fetchers its
 // presses go through. each press answers on the screen without navigating, through a fetcher of
-// its own, one per row so a press on one row cancels no other's; the setting's save has one more.
-// a fetcher posts to the route it is mounted under, which is the Campaigns route, whose action
-// reads the three forms (../../server/supporters/screen.ts).
+// its own, one per row so a press on one row cancels no other's. a fetcher posts to the route it is
+// mounted under, which is the Campaigns route, whose action reads the two forms
+// (../../server/supporters/screen.ts).
 
 /** what the route's loader reads for the tab. */
 export type SupporterTabData = {
-	readonly setting: Omit<SupporterSetting, 'pending' | 'saved' | 'refused'>;
+	/** whether supporters may start a campaign. */
+	readonly enabled: boolean;
+	/** where that is changed; null for a reader who can't open it. */
+	readonly settingsHref: string | null;
 	readonly pages: readonly SupporterPageRow[];
 	readonly total: number;
 	readonly next: string | null;
@@ -48,7 +44,6 @@ function rowOutcome(answer: AdminActionData): RowOutcome | null {
 	return refused === undefined ? null : { refused };
 }
 
-const SETTING = defineForm({ id: SUPPORTER_PAGES_FORMS.saveSetting, schema: SETTING_SCHEMA });
 const HIDE = defineForm({ id: SUPPORTER_PAGES_FORMS.hide, schema: HIDE_SCHEMA });
 const SHOW = defineForm({ id: SUPPORTER_PAGES_FORMS.show, schema: SHOW_SCHEMA });
 
@@ -60,7 +55,6 @@ const MORE = href('/admin/campaigns/supporter-pages/more');
 
 export function SupporterTab({ tab }: { readonly tab: SupporterTabData }) {
 	const submit = useSubmit();
-	const setting = useFetcher<AdminActionData>({ key: 'supporter-setting' });
 	const [pressed, setPressed] = useState<readonly string[]>([]);
 	const [presses, setPresses] = useState<Readonly<Record<string, RowPress>>>({});
 	const record = useCallback((pageId: string, state: RowPress) => {
@@ -74,9 +68,6 @@ export function SupporterTab({ tab }: { readonly tab: SupporterTabData }) {
 		setPressed((ids) => (ids.includes(pageId) ? ids : [...ids, pageId]));
 		submit(body, { method: 'post', navigate: false, fetcherKey: pressKey(pageId) });
 	};
-	const settingRefused = resultFor(SETTING, setting.data)?.error?.['']?.at(-1) ?? null;
-	const settingSaved = setting.state === 'idle' && setting.data?.saved === 'setting';
-	useLandedToast(setting.data, settingSaved ? 'Settings updated' : null);
 	const filtering = useTableFilters(tab.filters);
 	// the filter keys the first batch was read under: Load more asks under them, and the list starts
 	// over when they change.
@@ -88,11 +79,8 @@ export function SupporterTab({ tab }: { readonly tab: SupporterTabData }) {
 				<RowFetcher key={pageId} pageId={pageId} onState={record} />
 			))}
 			<SupporterPages
-				setting={{
-					...tab.setting,
-					pending: setting.state !== 'idle',
-					refused: setting.state === 'idle' ? settingRefused : null
-				}}
+				enabled={tab.enabled}
+				settingsHref={tab.settingsHref}
 				pages={tab.pages}
 				total={tab.total}
 				next={tab.next}
@@ -101,7 +89,6 @@ export function SupporterTab({ tab }: { readonly tab: SupporterTabData }) {
 				listedUnder={under}
 				onLoadMore={batchesFrom(MORE, under)}
 				presses={presses}
-				onSaveSetting={(body) => setting.submit(body, { method: 'post' })}
 				onHide={press}
 				onShow={press}
 			/>

@@ -29,11 +29,11 @@ import type { Route } from './+types/_app.admin.campaigns._index';
 
 // Campaigns holds two tabs under one heading, the chosen one kept in the address as `?tab=`
 // (absent is your campaigns): the organization's own, below, and Supporter campaigns at
-// `?tab=supporters`, the setting that lets supporters start one and every one they have started,
-// with View and Hide or Show again ($lib/admin/supporter-pages/supporter-tab.tsx). each tab's read is
-// made only where the address asks for it. the supporters' three forms post to this route's action,
-// which hands them to $lib/server/supporters/screen.ts. staff and members open both tabs alike; the
-// setting is the deployer's alone (AGENTS.md → Boundaries), and a member's save is refused there.
+// `?tab=supporters`, every one supporters have started, with View and Hide or Show again
+// ($lib/admin/supporter-pages/supporter-tab.tsx). each tab's read is made only where the address asks
+// for it. the supporters' two forms post to this route's action, which hands them to
+// $lib/server/supporters/screen.ts. whether supporters may start one is a tab of Settings
+// (./_app.admin.settings_.supporter-campaigns.tsx).
 //
 // your campaigns: every campaign newest first, the ended ones among them, each with its banner,
 // name, state, what it has raised against its goal and when it ends, and View where its public page
@@ -114,10 +114,9 @@ export async function action({ context, request }: Route.ActionArgs) {
 	const supporterForms = Object.values(SUPPORTER_PAGES_FORMS);
 	const submitted = submittedForm(body, [CREATE_FORM_ID, ...supporterForms]);
 	switch (submitted) {
-		case SUPPORTER_PAGES_FORMS.saveSetting:
 		case SUPPORTER_PAGES_FORMS.hide:
 		case SUPPORTER_PAGES_FORMS.show:
-			return writeSupporterForm(db, context.get(staff).id, body, submitted);
+			return writeSupporterForm(db, body, submitted);
 		case CREATE_FORM_ID:
 			return create(parseForm(body, CAMPAIGN_CREATE));
 	}

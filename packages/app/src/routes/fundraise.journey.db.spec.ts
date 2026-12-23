@@ -25,6 +25,7 @@ import {
 } from '../supporter-routes.testing';
 import { formBody, page, signInAsDeployer, signInAsMember } from '../webhook-routes.testing';
 import * as admin from './_app.admin.campaigns._index';
+import * as setting from './_app.admin.settings_.supporter-campaigns';
 import * as surface from './api.v1';
 import * as servedConfig from './api.v1.forms.$id.config';
 import * as donate from './_index';
@@ -198,6 +199,17 @@ function press(staff: string, fields: Record<string, string>) {
 	return adminScreen.post('/admin/campaigns', staff, formBody(fields));
 }
 
+const settingScreen = page('admin/settings/supporter-campaigns', setting);
+
+/** Submit changes on the Supporter campaigns tab of Settings, by `staff`'s session. */
+function saveSetting(staff: string, ticked: Record<string, string>) {
+	return settingScreen.post(
+		'/admin/settings/supporter-campaigns',
+		staff,
+		formBody({ [WHICH_FORM]: 'settings-supporter-campaigns', ...ticked })
+	);
+}
+
 const configEndpoint = mountRoutes([
 	{ path: 'api/v1', module: surface },
 	{ path: 'forms/:id/config', module: servedConfig }
@@ -282,8 +294,7 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		expect(await takesGifts(formId)).toBe(true);
 
 		// the organisation switches fundraisers off: no new start, no entry card, the live page live.
-		const off = await press(staff, { [WHICH_FORM]: 'supporter-setting' });
-		expect(await off.json()).toMatchObject({ saved: 'setting' });
+		expect((await saveSetting(staff, {})).status).toBe(303);
 		expect((await call(start.loader, request('/fundraise'))).data).toMatchObject({ open: false });
 		const refused = await call(
 			start.action,
@@ -296,7 +307,7 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 			kind: 'live',
 			fundraiserEntry: false
 		});
-		await press(staff, { [WHICH_FORM]: 'supporter-setting', enabled: 'on' });
+		await saveSetting(staff, { enabled: 'on' });
 		expect(await entryCardOnDonate()).toBe(true);
 
 		// the supporter ends it: the address answers 200 with the final total, and takes no gift.
@@ -322,13 +333,14 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		});
 	});
 
-	it('lets a member hide and show, and not change the setting', async () => {
+	it('lets a member hide and show, and gives them no way to the setting', async () => {
 		const { pageId } = await liveFundraiser(db, mailed);
 		const member = await signInAsMember(db);
 		const listed = await adminScreen.get('/admin/campaigns?tab=supporters', member);
 		expect(await listed.json()).toMatchObject({
 			supporters: {
-				setting: { enabled: true, mayChange: false },
+				enabled: true,
+				settingsHref: null,
 				pages: [{ id: pageId, viewHref: '/f/run-for-the-shelter' }]
 			}
 		});
@@ -343,7 +355,7 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 				pages: [{ id: pageId, viewHref: `/admin/supporter-pages/${pageId}/preview` }]
 			}
 		});
-		await press(member, { [WHICH_FORM]: 'supporter-setting' });
+		expect((await saveSetting(member, {})).status).toBe(404);
 		expect((await call(start.loader, request('/fundraise'))).data).toMatchObject({ open: true });
 	});
 

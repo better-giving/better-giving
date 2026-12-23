@@ -517,14 +517,16 @@ export function MissingAddressNotice({ canOpenSettings }: { readonly canOpenSett
 				<>
 					<p>Donors' gift pages and emails leave the address line out until it's saved.</p>
 					{canOpenSettings ? null : (
-						<p>Ask whoever runs this server to save the mailing address in Settings.</p>
+						<p>
+							Ask whoever runs this server to save the mailing address on the Organization page.
+						</p>
 					)}
 				</>
 			}
 			actions={
 				canOpenSettings ? (
 					<Button as={Link} to={href('/admin/settings/organisation')}>
-						Open Settings
+						Open Organization
 					</Button>
 				) : undefined
 			}

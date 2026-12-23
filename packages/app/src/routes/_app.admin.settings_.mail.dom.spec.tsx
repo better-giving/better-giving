@@ -51,9 +51,12 @@ function mailCard(drawn: Drawn): HTMLElement {
 		root.remove();
 	});
 	expect(root.querySelector('h1')?.textContent).toBe('Settings');
-	// Mail is the one tab there is, and a strip of one chooses nothing.
-	expect(root.querySelector('[role="tablist"]')).toBeNull();
-	const card = root.querySelector<HTMLElement>('.ds-card');
+	expect([...root.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual([
+		'Supporter campaigns',
+		'Mail'
+	]);
+	expect(root.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('Mail');
+	const card = root.querySelector<HTMLElement>('[role="tabpanel"] .ds-card');
 	if (card === null) throw new Error('the screen drew no card');
 	return card;
 }

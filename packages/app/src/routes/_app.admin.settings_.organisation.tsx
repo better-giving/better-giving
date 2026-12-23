@@ -242,7 +242,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		profile = await readOrgProfile(db);
 	} catch (error) {
 		console.error('reading the organization profile failed:', error);
-		loadFailed('Settings');
+		loadFailed('Organization');
 	}
 	// every box the forms state keyed, an absent value as an empty box: the seed is what a save
 	// button is armed against ($lib/admin/use-admin-form.ts).

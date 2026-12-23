@@ -2,10 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { rulesIn, sheet } from './sheet-rule.testing';
 
 // a field's box stands at the top of its row. in a `.adm-pair--side` from 44rem the two fields
-// subgrid one set of rows, so the box row is as tall as the taller box: the IRA (QCD) card's
-// payee name beside its three-line mailing address (packages/app/src/lib/admin/payments/
-// pledge-rails.tsx). a box stretched to that row is a single line drawn three lines tall, with
-// its text floating in the middle of it.
+// subgrid one set of rows, so the box row is as tall as the taller box: a payee's name beside a
+// three-line mailing address. a box stretched to that row is a single line drawn three lines tall,
+// with its text floating in the middle of it.
 
 const css = sheet('adm.css');
 

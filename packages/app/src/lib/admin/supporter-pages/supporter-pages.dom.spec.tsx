@@ -1,6 +1,7 @@
 import { CONFIRMATION_MS } from '@better-giving/operator/save-state';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { Batch } from '$lib/next-batch';
 import { tableFiltering } from '$lib/admin/table-filters';
@@ -8,10 +9,9 @@ import type { FilterDef } from '$lib/table-filters';
 import { WHICH_FORM } from '$lib/forms/definition';
 import { type SupporterPageRow, SupporterPages, type SupporterPagesProps } from './supporter-pages';
 
-// the Supporter campaigns tab, mounted over the Campaigns route's read and its answers: the setting for
-// the deployer and for a member, a row per status, Hide through its confirm and its note's limit,
-// Show again straight off, the moment a landed press says what happened, the empty card by what the
-// setting is, and Load more, a batch at a time, across the re-read a press brings.
+// the Supporter campaigns tab, mounted over the Campaigns route's read and its answers: a row per status, Hide through its confirm and its note's limit,
+// Show again straight off, the moment a landed press says what happened, the empty card by whether
+// supporters may start one, and Load more, a batch at a time, across the re-read a press brings.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -76,16 +76,19 @@ const STATUS: FilterDef = {
 const filteredBy = (search = '', go: (next: URLSearchParams) => void = () => {}) =>
 	tableFiltering([STATUS], new URLSearchParams(search), go);
 
+/** where the setting is changed, for a reader who may. */
+const SETTINGS = '/admin/settings/supporter-campaigns';
+
 function mount(over: Partial<SupporterPagesProps> = {}) {
 	const host = document.createElement('div');
 	document.body.appendChild(host);
 	const root = createRoot(host);
 	const props: SupporterPagesProps = {
-		setting: { enabled: true, mayChange: true, pending: false, refused: null },
+		enabled: true,
+		settingsHref: SETTINGS,
 		pages: [MAYA, JO, DANA, SAM],
 		total: 4,
 		next: null,
-		onSaveSetting: () => {},
 		onHide: () => {},
 		onShow: () => {},
 		onLoadMore: async () => null,
@@ -94,7 +97,15 @@ function mount(over: Partial<SupporterPagesProps> = {}) {
 		listedUnder: '',
 		...over
 	};
-	act(() => root.render(<SupporterPages {...props} />));
+	const draw = () =>
+		act(() =>
+			root.render(
+				<MemoryRouter>
+					<SupporterPages {...props} />
+				</MemoryRouter>
+			)
+		);
+	draw();
 	onTestFinished(() => {
 		act(() => root.unmount());
 		host.remove();
@@ -103,7 +114,7 @@ function mount(over: Partial<SupporterPagesProps> = {}) {
 		host,
 		rerender: (next: Partial<SupporterPagesProps>) => {
 			Object.assign(props, next);
-			act(() => root.render(<SupporterPages {...props} />));
+			draw();
 		}
 	};
 }
@@ -133,9 +144,6 @@ const nameOf = (el: Element | null) =>
 		.join(' ')
 		.replace(/\s+/g, ' ')
 		.trim();
-const toggle = (host: HTMLElement) => host.querySelector<HTMLInputElement>('input[role="switch"]');
-const saveButton = (host: HTMLElement) =>
-	[...host.querySelectorAll('button')].find((b) => b.textContent === 'Save') ?? null;
 const dialog = () => document.querySelector('dialog');
 const dialogButton = (label: string) =>
 	[...(dialog()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === label) ?? null;
@@ -158,99 +166,6 @@ function type(box: HTMLTextAreaElement, value: string) {
 
 afterEach(() => {
 	vi.useRealTimers();
-});
-
-describe('the setting', () => {
-	it('draws the switch on, read on Save rather than on the flip', () => {
-		const onSaveSetting = vi.fn();
-		const { host } = mount({ onSaveSetting });
-		const sw = toggle(host);
-
-		expect(sw?.checked).toBe(true);
-		expect(sw?.disabled).toBe(false);
-		expect(nameOf(sw)).toBe('Let supporters start campaigns');
-		expect(nameOf(host.querySelector('form'))).toBe('Let supporters start campaigns');
-		// the inline row: the switch is inside the row's label, after the words and before the hint.
-		const row = sw?.closest('label');
-		expect(row?.classList.contains('ds-switch-field-inline')).toBe(true);
-		expect([...(row?.children ?? [])].map((child) => child.className)).toEqual([
-			'ds-switch-label',
-			'ds-switch',
-			'ds-switch-hint'
-		]);
-		expect(saveButton(host)?.getAttribute('aria-disabled')).toBe('true');
-
-		act(() => sw?.click());
-		expect(onSaveSetting).not.toHaveBeenCalled();
-		expect(sw?.checked).toBe(false);
-		expect(saveButton(host)?.hasAttribute('aria-disabled')).toBe(false);
-
-		act(() => saveButton(host)?.click());
-		expect(onSaveSetting).toHaveBeenCalledTimes(1);
-		expect(bodyOf(onSaveSetting.mock.calls[0]?.[0])).toEqual({ [WHICH_FORM]: 'supporter-setting' });
-	});
-
-	it('posts enabled=on when turned back on from off', () => {
-		const onSaveSetting = vi.fn();
-		const { host } = mount({
-			onSaveSetting,
-			setting: { enabled: false, mayChange: true, pending: false, refused: null }
-		});
-		expect(toggle(host)?.checked).toBe(false);
-
-		act(() => toggle(host)?.click());
-		act(() => saveButton(host)?.click());
-		expect(bodyOf(onSaveSetting.mock.calls[0]?.[0])).toEqual({
-			[WHICH_FORM]: 'supporter-setting',
-			enabled: 'on'
-		});
-	});
-
-	it('takes the flip back to the stored value once a save lands', () => {
-		const { host, rerender } = mount();
-		act(() => toggle(host)?.click());
-		rerender({
-			setting: { enabled: false, mayChange: true, pending: false, refused: null }
-		});
-		expect(toggle(host)?.checked).toBe(false);
-		expect(saveButton(host)?.getAttribute('aria-disabled')).toBe('true');
-	});
-
-	it('says a refused save beside the press', () => {
-		const { host } = mount({
-			setting: {
-				enabled: true,
-				mayChange: true,
-				pending: false,
-				refused: 'Couldn’t save this setting. Try again.'
-			}
-		});
-		expect(host.querySelector('form [role="alert"]')?.textContent).toBe(
-			'Couldn’t save this setting. Try again.'
-		);
-	});
-
-	it('shows a member the switch disabled, with why, and no Save', () => {
-		const { host } = mount({
-			setting: { enabled: true, mayChange: false, pending: false, refused: null }
-		});
-		const sw = toggle(host);
-
-		expect(sw?.checked).toBe(true);
-		expect(sw?.disabled).toBe(true);
-		expect(document.getElementById(sw?.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
-			'On. Only whoever runs this server can change this.'
-		);
-		expect(saveButton(host)).toBeNull();
-		expect(host.querySelector(`input[name="${WHICH_FORM}"][value="supporter-setting"]`)).toBeNull();
-	});
-
-	it('says Off to a member while it is off', () => {
-		const { host } = mount({
-			setting: { enabled: false, mayChange: false, pending: false, refused: null }
-		});
-		expect(host.textContent).toContain('Off. Only whoever runs this server can change this.');
-	});
 });
 
 describe('the list', () => {
@@ -497,7 +412,7 @@ describe('Show again', () => {
 });
 
 describe('nothing listed', () => {
-	it('says none yet while the setting is on, and draws no list', () => {
+	it('says none yet while supporters may start one, and draws no list', () => {
 		const { host } = mount({ pages: [] });
 		const card = host.querySelector('.ds-state-card');
 
@@ -510,32 +425,28 @@ describe('nothing listed', () => {
 		);
 	});
 
-	it('says supporter campaigns are off, and how to turn them on, while the setting is off', () => {
-		const { host } = mount({
-			pages: [],
-			setting: { enabled: false, mayChange: true, pending: false, refused: null }
-		});
+	it('says supporter campaigns are off, with the way to the setting for a reader who can open it', () => {
+		const { host } = mount({ pages: [], enabled: false });
 		const card = host.querySelector('.ds-state-card');
 
 		expect(card?.querySelector('.ds-state-card-title')?.textContent).toBe(
 			'Supporter campaigns are off'
 		);
-		expect(card?.querySelector('.ds-state-card-body')?.textContent).toBe(
-			'Turn them on above to let supporters start one.'
-		);
+		const link = card?.querySelector('a');
+		expect([link?.textContent, link?.getAttribute('href')]).toEqual([
+			'Turn on in Settings',
+			SETTINGS
+		]);
 	});
 
-	it('tells a member it is off without asking them to turn it on', () => {
-		const { host } = mount({
-			pages: [],
-			setting: { enabled: false, mayChange: false, pending: false, refused: null }
-		});
+	it('draws no way there for a reader who cannot open Settings', () => {
+		const { host } = mount({ pages: [], enabled: false, settingsHref: null });
 		const card = host.querySelector('.ds-state-card');
 
 		expect(card?.querySelector('.ds-state-card-title')?.textContent).toBe(
 			'Supporter campaigns are off'
 		);
-		expect(card?.querySelector('.ds-state-card-body')).toBeNull();
+		expect(card?.querySelector('a, button')).toBeNull();
 	});
 });
 
@@ -733,7 +644,7 @@ describe('Load more', () => {
 			presses: { 'page-jo': { pending: false, outcome: { landed: 'hidden' } } }
 		});
 		act(() => vi.advanceTimersByTime(CONFIRMATION_MS));
-		// saving the setting re-reads the list, and a page started since pushes Jo out.
+		// a press re-reads the list, and a page started since pushes Jo out.
 		rerender({ pages: [NEW, MAYA], total: 6, next: 'after-maya', presses: {} });
 		expect(names(host)).toEqual([
 			'Lee Park',
