@@ -313,6 +313,21 @@ describe('the Supporter campaigns tab', () => {
 		expect(answered.status).not.toBe(400);
 		expect(await answered.json()).not.toHaveProperty('error', expect.stringContaining(WHICH_FORM));
 	});
+
+	it('refuses the setting’s save while there are no organisation details to hold it', async () => {
+		await run('delete from org_profile');
+		const body = new FormData();
+		body.set(WHICH_FORM, 'supporter-setting');
+		const answered = await request(
+			new Request(`${ORIGIN}${LIST}`, { method: 'POST', headers: { cookie: session }, body }),
+			{ env: bindings }
+		);
+
+		expect(answered.status).toBe(409);
+		expect(JSON.stringify(await answered.json())).toContain(
+			'Save the organisation details first, then turn supporter campaigns off.'
+		);
+	});
 });
 
 describe('New campaign', () => {
