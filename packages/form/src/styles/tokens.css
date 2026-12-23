@@ -594,7 +594,8 @@
 	 * stated against it, so the shape closes on itself — the thumb stands `--_switch-inset` off
 	 * every track edge, and the travel is what is left when a thumb at that inset reaches the far
 	 * end. what a donor reads is the fill and where the thumb is standing; nothing is drawn inside
-	 * the thumb. it is as tall as the tick box on the rows under it, inside the line of its words.
+	 * the thumb. the track is as tall as the tick box on the rows under it, inside the line of its
+	 * words.
 	 *
 	 * off the clamped root rather than in `em`, for the reason `--_adorn-trail` above is: it is a
 	 * drawn object standing beside words set at a size of their own, and an `em` would resolve it

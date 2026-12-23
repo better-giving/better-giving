@@ -3146,9 +3146,9 @@ button.step-dot:focus-visible .step-mark {
  * the mode forces every background to `Canvas`, so the track and the thumb vanish into each other
  * and the switch is one empty pill on and off. a system colour is the one value an author may still
  * set here: `CanvasText` draws the thumb, and `Highlight`, the mode's own word for a thing the user
- * has picked, fills the track under a thumb in the ink that goes on it. the focus ring is a shadow,
- * which the mode drops, and the track's resting edge outranks the outline that stands in for it, so
- * the switch says its own.
+ * has picked, fills the track under a thumb in `HighlightText`, the ink that goes on it. the focus
+ * ring is a shadow, which the mode drops, and the track's resting edge outranks the outline that
+ * stands in for it, so the switch says its own.
  */
 @media (forced-colors: active) {
 	.fee-decision .switch [part~='checkbox']:checked {

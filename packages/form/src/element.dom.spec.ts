@@ -856,7 +856,7 @@ describe('the upgrade lifecycle', () => {
 
 	it('draws what the first step draws, in its order', async () => {
 		// the head, the cadences, the amount tiles, the fee switch, the two optional asks and the
-		// button — what `build` in ./views.ts puts on the first step of every form. a shape
+		// button — what `build` in ./views.ts puts on the first step of the common form. a shape
 		// drawn without any of them is short by a whole control, and the card grows under a donor at
 		// the moment the configuration lands, which is what the shape is there to stop.
 		// ./styles/parts.browser.spec.ts measures the height; this holds the list.
