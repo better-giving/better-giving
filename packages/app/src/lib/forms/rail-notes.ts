@@ -17,7 +17,7 @@ import type { PaymentMethod } from '@better-giving/form/v1';
  * `OFFERED_PAYMENT_METHODS` in ./offered-rails.ts, so a rail that rejoins the offered list arrives
  * with its sentence already decided.
  *
- * `null` is the whole of "there is nothing to report", and it covers two different deployments on
+ * `null` is the whole of "there is nothing to report", and it covers two different accounts on
  * purpose: an account its processor says is approved for this way of paying, and an account nobody
  * could read.
  *

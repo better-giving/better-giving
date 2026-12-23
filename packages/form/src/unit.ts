@@ -117,9 +117,6 @@ export function coinReview(
 	};
 }
 
-/** the address screen's way back to the first step. */
-export const CHANGE_WHAT_YOU_GIVE = 'Change what you give';
-
 /** the sentence a refused coin carries in the list, under its own unchanged label. */
 export const COIN_REFUSED = 'no longer accepted';
 

@@ -1385,16 +1385,20 @@ describe('the ACH mandate', () => {
 		expect(calls.confirm[0]).toMatchObject({ method: 'ach', mandateAccepted: true });
 	});
 
-	it('treats a declined authorization as a change of rail, not a failure', async () => {
-		// refusing to let someone debit your bank account is not an error and must not be shown
-		// as one; the donor lands back on the form with a card still available.
-		const { actor } = readyToSubmit({ ...withMandate, method: 'ach' });
-		actor.send({ type: 'SUBMIT' });
-		await settle();
-		actor.send({ type: 'DECLINE_MANDATE' });
-		// back on the review step; step 1 is the way to another rail.
-		expect(actor.getSnapshot().value).toBe('give');
-	});
+	it.each(['amount', 'details'] as const)(
+		'treats leaving the authorization for the %s step as a change of gift, not a failure',
+		async (step) => {
+			// refusing to let someone debit your bank account is not an error and must not be shown
+			// as one; the intent it was about goes with it.
+			const { actor } = readyToSubmit({ ...withMandate, method: 'ach' });
+			actor.send({ type: 'SUBMIT' });
+			await settle();
+			expect(actor.getSnapshot().value).toBe('mandate');
+			actor.send({ type: 'GO_TO_STEP', step });
+			expect(actor.getSnapshot().value).toBe(step);
+			expect(actor.getSnapshot().context.quote).toBeNull();
+		}
+	);
 });
 
 describe('bank verification and its ten-day window', () => {
@@ -1547,7 +1551,7 @@ describe('3DS and the cold return', () => {
 describe('moving between the numbered steps', () => {
 	it('takes a donor on the review step back to the amount step in one event', () => {
 		// the mark on the first step stands two screens away from the third. the event names the step
-		// it goes to, which `BACK` never does: its destination is written into its transition.
+		// it goes to.
 		const { actor } = readyToSubmit();
 
 		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
@@ -1782,7 +1786,6 @@ const EVERY_EVENT: readonly CheckoutEvent[] = Object.values({
 	SET_TRIBUTE: { type: 'SET_TRIBUTE', honoree: 'Margaret Chen' },
 	TOGGLE_TRIBUTE: { type: 'TOGGLE_TRIBUTE' },
 	CONTINUE: { type: 'CONTINUE' },
-	BACK: { type: 'BACK' },
 	GO_TO_STEP: { type: 'GO_TO_STEP', step: 'amount' },
 	SET_METHOD: { type: 'SET_METHOD', method: 'card' },
 	SET_CUSTODIAN: { type: 'SET_CUSTODIAN', custodian: 'Fidelity Investments' },
@@ -1813,7 +1816,6 @@ const EVERY_EVENT: readonly CheckoutEvent[] = Object.values({
 	FUND_CLOSED: { type: 'FUND_CLOSED' },
 	CONFIRM: { type: 'CONFIRM' },
 	ACCEPT_MANDATE: { type: 'ACCEPT_MANDATE' },
-	DECLINE_MANDATE: { type: 'DECLINE_MANDATE' },
 	RETRY: { type: 'RETRY' },
 	SET_EMPLOYER: { type: 'SET_EMPLOYER', employer: 'Northwind Logistics' },
 	SEND_EMPLOYER: { type: 'SEND_EMPLOYER' },
@@ -2959,22 +2961,24 @@ describe('a crypto gift', () => {
 		expect(actor.getSnapshot().matches('awaitingDeposit')).toBe(true);
 	});
 
-	// "Change what you give": the first step, where the coin and its amount are picked.
-	it('returns to the first step with what the donor gives kept, and reads nothing more', async () => {
-		const { actor, calls, clock } = await awaitingDeposit();
+	it.each(['amount', 'details'] as const)(
+		'goes back to the %s step with what the donor gives kept, and reads nothing more',
+		async (step) => {
+			const { actor, calls, clock } = await awaitingDeposit();
 
-		actor.send({ type: 'BACK' });
-		clock.advance(DEPOSIT_POLL_MS * 3);
-		await settle();
+			actor.send({ type: 'GO_TO_STEP', step });
+			clock.advance(DEPOSIT_POLL_MS * 3);
+			await settle();
 
-		expect(actor.getSnapshot().value).toBe('amount');
-		expect(actor.getSnapshot().context.draft).toMatchObject({
-			unit: { kind: 'coin', coin: 'usdttrc20' },
-			quantity: '25'
-		});
-		expect(actor.getSnapshot().context.unitReturned).toBe(true);
-		expect(calls.status).toHaveLength(0);
-	});
+			expect(actor.getSnapshot().value).toBe(step);
+			expect(actor.getSnapshot().context.draft).toMatchObject({
+				unit: { kind: 'coin', coin: 'usdttrc20' },
+				quantity: '25'
+			});
+			expect(actor.getSnapshot().context.quote).toBeNull();
+			expect(calls.status).toHaveLength(0);
+		}
+	);
 
 	// past the address's own send-by on this device, and the server still waiting: the address is
 	// withdrawn so nobody sends to it, and the reading goes on — a coin sent in time may still land.
@@ -2990,8 +2994,8 @@ describe('a crypto gift', () => {
 		await settle();
 		expect(actor.getSnapshot().matches({ awaitingDeposit: { address: 'closed' } })).toBe(true);
 
-		// no way back to the review step from a closed address: that screen draws no control.
-		actor.send({ type: 'BACK' });
+		// no way back from a closed address: that screen draws no marks.
+		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
 		expect(actor.getSnapshot().matches({ awaitingDeposit: { address: 'closed' } })).toBe(true);
 
 		state = 'received';

@@ -4919,15 +4919,21 @@ describe('the mandate', () => {
 		expect(card.shadow.activeElement).toBe(card.find('.takeover [part~="heading"]'));
 	});
 
-	it('returns to the review step when the donor declines, rather than failing', async () => {
-		// refusing to authorize a debit is a change of rail, not an error — and the picker is the
-		// provider's own fields, which are on the review step.
-		const card = await atSubmitted({ ports: { quote: async () => MANDATE } });
-		secondary(card).click();
-		const steps = card.all('.step');
+	it.each([
+		[1, [false, true, true, true]],
+		[2, [true, false, true, true]]
+	] as const)(
+		'goes back by mark %i, the only way off besides authorizing',
+		async (step, hidden) => {
+			const card = await atSubmitted({ ports: { quote: async () => MANDATE } });
+			expect(dot(card, 3).getAttribute('aria-current')).toBe('step');
+			expect(secondary(card).hidden).toBe(true);
 
-		expect(steps.map((step) => step.hidden)).toEqual([true, true, false, true]);
-	});
+			dot(card, step).click();
+
+			expect(card.all('.step').map((node) => node.hidden)).toEqual(hidden);
+		}
+	);
 });
 
 describe('the verification screens', () => {
@@ -7535,7 +7541,7 @@ describe('what the donor gives, on the first step', () => {
 		expect(card.text('[part~="card"]')).not.toContain(CONFIG.deductibilityStatement);
 	});
 
-	it('goes back to step 1 from the address on Change what you give, with the caret on the pill', async () => {
+	it('goes back to step 1 from the address by its mark, with what the donor gives kept', async () => {
 		const card = await mount({
 			config: WITH_CRYPTO,
 			ports: { ...UNIT_PORTS, quote: async () => BTC_QUOTE }
@@ -7546,14 +7552,12 @@ describe('what the donor gives, on the first step', () => {
 		await throughDetails(card);
 		card.find('.step-give [part~="submit"]').click();
 		await settle();
-		const back = card.find('.takeover > .foot > [part~="action-quiet"]');
-		expect(back.textContent).toBe('Change what you give');
 
-		back.click();
+		dot(card, 1).click();
 		await settle();
 
 		expect(card.find('.step').hidden).toBe(false);
-		expect(card.shadow.activeElement).toBe(pill(card));
+		expect(card.shadow.activeElement).toBe(card.find('.step [part~="heading"]'));
 		expect(pill(card).getAttribute('aria-label')).toBe('Crypto: BTC');
 		expect(quantity(card).value).toBe('0.005');
 	});
@@ -8916,8 +8920,10 @@ describe('a crypto gift', () => {
 		expect(block.querySelector('.qr path')?.getAttribute('d')).toBe(
 			'M0 0h2v1h-2zM1 1h2v1h-2zM0 2h1v1h-1zM2 2h1v1h-1z'
 		);
-		expect(shows(card, '.takeover > .foot > [part~="action-quiet"]')).toBe('Change what you give');
-		// the way out and the line that makes taking it safe, as one pair under the card's own voice.
+		// the marks are the only way back: no control of the screen's own leads off it.
+		expect(card.find('.takeover .step-dots').hidden).toBe(false);
+		expect(dot(card, 3).getAttribute('aria-current')).toBe('step');
+		expect(secondary(card).hidden).toBe(true);
 		expect(card.text('.takeover > .foot > .aside')).toBe('Also sent to donor@example.org.');
 		expect(card.find('.receipt-slot').hidden).toBe(true);
 	});
@@ -9171,13 +9177,13 @@ describe('a crypto gift', () => {
 		expect(region(card)).toBe('');
 	});
 
-	it('puts the caret on the heading when the address expires under Change what you give', async () => {
+	it('puts the caret on the heading when the address expires under a mark', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		const { card } = await atAddress(USDT, 'USDT', {
 			ports: { status: async () => ({ state: 'expired' }) }
 		});
-		secondary(card).focus();
-		expect(card.shadow.activeElement).toBe(secondary(card));
+		dot(card, 1).focus();
+		expect(card.shadow.activeElement).toBe(dot(card, 1));
 
 		await vi.advanceTimersByTimeAsync(DEPOSIT_POLL_MS);
 
@@ -9320,13 +9326,15 @@ describe('a crypto gift', () => {
 		expect(quotes.map((request) => request.coin)).toEqual(['usdttrc20', 'usdttrc20']);
 	});
 
-	it('goes back to the first step for a different coin, with the caret on the pill', async () => {
+	it.each([
+		[1, [false, true, true, true]],
+		[2, [true, false, true, true]]
+	] as const)('goes back from the address by mark %i', async (step, hidden) => {
 		const { card } = await atAddress();
 
-		secondary(card).click();
+		dot(card, step).click();
 
-		expect(card.find('.step').hidden).toBe(false);
-		expect(card.shadow.activeElement).toBe(pill(card));
+		expect(card.all('.step').map((node) => node.hidden)).toEqual(hidden);
 	});
 
 	it('lands a gift below the coin’s minimum on the first step, naming the minimum', async () => {

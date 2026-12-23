@@ -432,11 +432,6 @@ export type CheckoutContext = {
 	 * prices the gift only while the coin and the canonical quantity on the draft are still these.
 	 */
 	readonly coinPrice: (CoinPricing & { readonly minor: number | null }) | null;
-	/**
-	 * the donor came back to the first step by "Change what you give" on the address screen, so a
-	 * renderer focuses the unit pill. cleared once the donor picks or leaves the step.
-	 */
-	readonly unitReturned: boolean;
 	/** the coin amount waiting to be priced, from the keystroke or pick that asked until its answer. */
 	readonly pricing: CoinPricing | null;
 	/** the read pricing `pricing`, stopped when a newer amount replaces it. */
@@ -709,16 +704,6 @@ export type CheckoutEvent =
 	| { readonly type: 'TOGGLE_TRIBUTE' }
 	| { readonly type: 'CONTINUE' }
 	/**
-	 * backing off an open deposit address, to the first step ("Change what you give").
-	 *
-	 * the step it moves to is written into the transition, so it says nothing
-	 * about where the donor came from. that is enough for a screen with one way off it and is not
-	 * enough for the step head, where a mark on the third step stands for the first: `GO_TO_STEP`
-	 * below is what names a destination, and the two sit beside each other rather than one
-	 * replacing the other.
-	 */
-	| { readonly type: 'BACK' }
-	/**
 	 * the donor pressing one of the marks on the step head to go straight to that step.
 	 *
 	 * it names its destination rather than a direction, because the marks offer every step at once
@@ -795,7 +780,6 @@ export type CheckoutEvent =
 	| { readonly type: 'FUND_CLOSED' }
 	| { readonly type: 'CONFIRM' }
 	| { readonly type: 'ACCEPT_MANDATE' }
-	| { readonly type: 'DECLINE_MANDATE' }
 	| { readonly type: 'RETRY' }
 	/** the thank-you's employer box, as the donor types it. */
 	| { readonly type: 'SET_EMPLOYER'; readonly employer: string }
@@ -1700,6 +1684,25 @@ export function giftTokenOf(context: CheckoutContext): string | null {
 	return giftToken(giftUrl);
 }
 
+/**
+ * the marks on a screen that answers the last step's press, from that step's place among them.
+ *
+ * leaving abandons the intent the screen was about, so the next press is an attempt of its own
+ * rather than a confirmation of this one under a gift the donor may have changed in between. the
+ * details step's entry drops it; the amount step has none, so its arm does.
+ */
+const BACK_FROM_THE_LAST_STEP = [
+	{
+		guard: { type: 'stepIsReachable', params: { from: 'give', to: 'amount' } },
+		target: '#checkout.amount',
+		actions: 'beginAttempt'
+	},
+	{
+		guard: { type: 'stepIsReachable', params: { from: 'give', to: 'details' } },
+		target: '#checkout.details'
+	}
+] as const;
+
 export const checkoutMachine = setup({
 	types: {
 		context: {} as CheckoutContext,
@@ -2039,8 +2042,7 @@ export const checkoutMachine = setup({
 
 		/** the one place a draft becomes the `fv` every later state is allowed to assume. */
 		commitAmount: assign({
-			fv: ({ context }) => completeAmount(context.draft, context.config, pricedMinor(context)),
-			unitReturned: false
+			fv: ({ context }) => completeAmount(context.draft, context.config, pricedMinor(context))
 		}),
 
 		/**
@@ -2086,10 +2088,10 @@ export const checkoutMachine = setup({
 		 * clears everything that belonged to the previous attempt.
 		 *
 		 * on entry to both editable steps rather than on each route back into them, because every
-		 * way back — backing out of the correction screen, declining a mandate, retrying a failure,
+		 * way back — leaving the correction screen, a mandate or a deposit address, retrying a failure,
 		 * retrying an expired verification — leaves behind an intent that is spent or abandoned and
 		 * the decisions that were made about it. One place, so a fifth route in cannot forget one.
-		 * the amount step has no entry, so the correction screen's mark for it runs this itself.
+		 * the amount step has no entry, so those three screens' mark for it runs this itself.
 		 * it is idempotent, which is what lets a donor walking from the details step to the review
 		 * step run it twice without losing anything they typed.
 		 *
@@ -2382,7 +2384,6 @@ export const checkoutMachine = setup({
 		pledgeResave: null,
 		pledgeIdRetaken: false,
 		coinPrice: null,
-		unitReturned: false,
 		pricing: null,
 		estimateRead: null,
 		wallets: [],
@@ -2553,8 +2554,7 @@ export const checkoutMachine = setup({
 									...(changed ? { quantity: undefined } : {}),
 									...(isInKind(event.unit) ? { frequency: 'one_time' as const } : {})
 								},
-								coinRefusal: changed ? null : context.coinRefusal,
-								unitReturned: false
+								coinRefusal: changed ? null : context.coinRefusal
 							};
 						}),
 						'priceTyped'
@@ -2643,8 +2643,7 @@ export const checkoutMachine = setup({
 							const changed = !sameUnit(context.draft.unit, draft.unit);
 							return {
 								draft,
-								coinRefusal: changed ? null : context.coinRefusal,
-								unitReturned: false
+								coinRefusal: changed ? null : context.coinRefusal
 							};
 						}),
 						'priceTyped'
@@ -2840,9 +2839,6 @@ export const checkoutMachine = setup({
 				},
 				/**
 				 * the marks: the amount step behind, the review step ahead.
-				 *
-				 * `BACK` is not handled here. the way back off a numbered step is a mark; `BACK` is
-				 * sent only by an open deposit address (`BACK` above).
 				 *
 				 * the backwards branch is unguarded and the forwards one asks what this step's own
 				 * Continue asks, so the pair is the same gate a donor met walking here.
@@ -3361,22 +3357,7 @@ export const checkoutMachine = setup({
 			on: {
 				// the mandate arm first, for the reason the junction above states.
 				CONFIRM: [{ guard: 'quoteRequiresMandate', target: 'mandate' }, { target: 'confirming' }],
-				// the marks, from the last step's place among them: this screen answers that step's
-				// press. leaving abandons the intent this screen was about, so the next press is an
-				// attempt of its own rather than a confirmation of this one under a gift the donor may
-				// have changed in between. the details step's entry drops it; the amount step has none,
-				// so its arm does.
-				GO_TO_STEP: [
-					{
-						guard: { type: 'stepIsReachable', params: { from: 'give', to: 'amount' } },
-						target: 'amount',
-						actions: 'beginAttempt'
-					},
-					{
-						guard: { type: 'stepIsReachable', params: { from: 'give', to: 'details' } },
-						target: 'details'
-					}
-				]
+				GO_TO_STEP: BACK_FROM_THE_LAST_STEP
 			}
 		},
 
@@ -3384,8 +3365,8 @@ export const checkoutMachine = setup({
 		 * the donor accepts the provider's own wording authorizing a debit from their bank account.
 		 *
 		 * the provider's wording, never ours — the text is a legal instrument and writing one
-		 * on the org's behalf is not something this project does. Declining returns to the form
-		 * rather than failing: refusing to authorize a debit is a change of rail, not an error.
+		 * on the org's behalf is not something this project does. a donor who will not authorize
+		 * it leaves by the marks: refusing a debit is a change of gift, not an error.
 		 */
 		mandate: {
 			on: {
@@ -3393,7 +3374,7 @@ export const checkoutMachine = setup({
 					target: 'confirming',
 					actions: assign({ mandateAccepted: () => true })
 				},
-				DECLINE_MANDATE: { target: 'give' }
+				GO_TO_STEP: BACK_FROM_THE_LAST_STEP
 			}
 		},
 
@@ -3452,8 +3433,7 @@ export const checkoutMachine = setup({
 					 * the donor had not finished the provider's own fields, so nothing was attempted.
 					 *
 					 * the one answer to a confirmation that is not an ending, and it lands back on the step
-					 * the press was made on — the same treatment `DECLINE_MANDATE` gets from `mandate`
-					 * below, for the same reason: refusing to take an unfinished form is not an error, it
+					 * the press was made on — refusing to take an unfinished form is not an error, it
 					 * is the form still being filled in. no `failure` is carried and none may be, because
 					 * the fields say which of them is unfinished in the provider's own frame and a second
 					 * sentence on the card around them is one the donor has to reconcile against the first.
@@ -3582,18 +3562,16 @@ export const checkoutMachine = setup({
 				 *
 				 * past `Deposit.validUntil` the address, the memo and every way to copy them are
 				 * withdrawn so nobody sends to an address no longer watched, and the reading goes on:
-				 * a coin sent before then may still arrive. the way back to the first step is on the open
-				 * address alone, because the closed one's screen draws no control.
+				 * a coin sent before then may still arrive. the marks lead back from the open address
+				 * alone, because the closed one's screen draws no control.
 				 */
 				address: {
 					initial: 'open',
 					states: {
-						// "Change what you give": the first step, where the coin was picked, with the pick and
-						// its amount kept and the pill to be focused (`unitReturned`).
 						open: {
 							after: { depositWindow: 'closed' },
 							on: {
-								BACK: { target: '#checkout.amount', actions: assign({ unitReturned: true }) }
+								GO_TO_STEP: BACK_FROM_THE_LAST_STEP
 							}
 						},
 						closed: {}

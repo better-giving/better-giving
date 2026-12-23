@@ -45,7 +45,6 @@ import {
 	type PledgeScreen
 } from './pledge-screen';
 import {
-	CHANGE_WHAT_YOU_GIVE,
 	CONTINUE,
 	COVER_THE_FEE,
 	coinRefusalSentence,
@@ -622,8 +621,8 @@ type Receipt = 'none' | 'charged' | 'pending';
 type Takeover = {
 	readonly heading: string;
 	/**
-	 * whether the step marks stand beside the heading, as on the last step's head. the correction
-	 * screen alone draws them; any other takeover that leads back does it by a control of its own.
+	 * whether the step marks stand beside the heading, as on the last step's head. they are the only
+	 * way back from a screen that answers that step's press.
 	 */
 	readonly marks: boolean;
 	readonly body: string;
@@ -648,8 +647,7 @@ type Takeover = {
 	/** where and how much to send a `crypto` gift, on the one screen that states it. */
 	readonly deposit: DepositScreen | null;
 	/**
-	 * the way out of the screen: beside the primary where there is one, alone where there is not.
-	 * `filled` draws it as the registry's secondary button rather than as words, which is how the
+	 * the press that starts a new card, on a screen the gift ended on. `filled` draws it as the registry's secondary button rather than as words, which is how the
 	 * pledge screens draw theirs.
 	 */
 	readonly secondary: { readonly label: string; readonly filled?: true } | null;
@@ -658,11 +656,8 @@ type Takeover = {
 	/** a link under the primary, drawn as the registry's secondary button: a pledge's instructions, emailed. */
 	readonly secondaryLink: { readonly label: string; readonly href: string } | null;
 	/**
-	 * the line under the way out, on the one screen that has one.
-	 *
-	 * it stands there rather than among the notes because of what it is for: the details are in the
-	 * donor's inbox, which is the whole reason they may close this page — so it is read under the
-	 * control that leaves, where it reads as permission rather than as a note nobody needed.
+	 * the last line of the address screen: its details are in the donor's inbox, so they may close
+	 * this page.
 	 */
 	readonly secondaryNote: string;
 	/** the thank-you's employer ask under the receipt (./employer-ask.ts), on the one screen that has it. */
@@ -979,8 +974,6 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				// rail this button is hidden and the wallet's own button stands in its place
 				// (placePayment), because only that button opens the wallet's sheet.
 				primary: { label: `Give ${money(state.quote.totalMinor)}`, submit: true },
-				// the way back: this screen answers the last step's press, so it carries that step's
-				// marks, and the two behind open the steps behind it.
 				marks: true
 			};
 		}
@@ -1000,7 +993,7 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				// stated beside the provider's text rather than inside it, so nothing here reads as
 				// part of the authorization.
 				primaryNote: `Pressing this authorizes ${org} to take ${money(state.quote.totalMinor)} from the account you entered.`,
-				secondary: { label: 'Use a different payment method' }
+				marks: true
 			};
 
 		case 'redirecting':
@@ -1068,7 +1061,7 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				...BLANK,
 				heading: 'Send your gift',
 				deposit: depositScreen(state, config, money),
-				secondary: { label: CHANGE_WHAT_YOU_GIVE },
+				marks: true,
 				secondaryNote: `Also sent to ${state.email}.`
 			};
 
@@ -1699,8 +1692,8 @@ export function createCard(
 	 * arriving on one out of context nothing. the one they are standing on is named for the screen
 	 * and stops there: it is not somewhere to go, `aria-current` already says it is where they are,
 	 * and on a numbered step the ordinal is on the head twice over already — as the count, and as
-	 * what the count describes the heading with. the correction screen's head has no count, because
-	 * its heading is not a step's name.
+	 * what the count describes the heading with. a takeover's head has no count, because its
+	 * heading is not a step's name.
 	 *
 	 * that one is a `role="img"` rather than a bare `<span>`, so a screen reader walking the card by
 	 * control finds three marks on a head that draws three. an `img` takes its name from the author
@@ -3421,15 +3414,17 @@ export function createCard(
 		hidden: true
 	});
 
-	/** what the two takeover controls do, which is a different thing on every screen. */
+	/** what the primary takeover control does, which is a different thing on every screen. */
 	let onPrimary: (() => void) | null = null;
-	let onSecondary: (() => void) | null = null;
 	primaryButton.addEventListener('click', () => onPrimary?.());
-	secondaryButton.addEventListener('click', () => onSecondary?.());
+	// `success` is terminal and is given no way out (./checkout.machine.ts), so the second gift is a
+	// new card rather than an event. it starts empty: this form is embedded on pages nobody here can
+	// see, including shared ones, and a name and email carried onto the next donor's screen is the
+	// last donor's. a told pledge's Done is the same door.
+	secondaryButton.addEventListener('click', () => restart());
 
-	// the way out and the line that makes taking it safe are one group, so the line stands under the
-	// control at the group's own step rather than a screen's step away from it. every other takeover
-	// writes no line and the group is the control alone.
+	// the screen's end: the control that starts a new card, a pledge's emailed instructions, or the
+	// address screen's line saying where its details were sent.
 	const secondaryNote = make(doc, 'p', { class: 'aside', hidden: true });
 	// a link rather than a press: what it opens is the donor's own mail client, addressed to nobody
 	// (`instructionsMailto` in ./pledge.ts). the registry's secondary button, which takes an `<a>`.
@@ -3444,7 +3439,7 @@ export function createCard(
 		secondaryNote
 	]);
 
-	// the presses read the flow at press time, as the two takeover controls above do.
+	// the presses read the flow at press time, as the takeover's primary above does.
 	const employerAsk = createEmployerAsk(doc, {
 		input: (typed) => now().employerField.onChange(typed),
 		// the patch the press asks for has been drawn by the time `onClick` returns, so the flags are
@@ -4214,22 +4209,19 @@ export function createCard(
 
 		// last, and after the step it lands in has been un-hidden: a heading inside a `hidden`
 		// subtree is not focusable, and a caret that failed to land is the defect this exists for.
-		// four arrivals put the caret somewhere other than the heading, each on the control that fixes
+		// three arrivals put the caret somewhere other than the heading, each on the control that fixes
 		// what the donor arrived about: a refusal of the amount on the box holding the figure, a coin
-		// the account no longer takes — or a way back from the address screen — on the unit pill, and
-		// a refusal of the custodian on the IRA (QCD) panel's box.
+		// the account no longer takes on the unit pill, and a refusal of the custodian on the IRA (QCD)
+		// panel's box.
 		const refusedAmount = api.state.step === 'amount' && api.state.refusal !== undefined;
 		const refusedCoin =
 			api.state.step === 'amount' && api.state.coinRefusal?.code === 'coin_not_accepted';
-		// the pill takes the caret once per return, and `returned` stands until the donor picks or
-		// leaves the step, so a later patch does not take it back from wherever they moved it.
-		const backToPill = advanced && (api.unit.returned || refusedCoin);
 		// the custodian a save named, refused by the endpoint: the donor is back on this step from the
 		// wait, and the box that fixes it is where the caret goes.
 		const backToCustodian =
 			api.state.step === 'give' && api.state.custodianRefused && stepBefore === 'working';
 		stepBefore = api.state.step;
-		if (backToPill) unitPillButton.focus();
+		if (advanced && refusedCoin) unitPillButton.focus();
 		else if (backToCustodian) iraPanel.focus();
 		else if (advanced && refusedAmount) figureControl().focus();
 		else if (advanced || replaced) headings[step].focus();
@@ -4562,25 +4554,15 @@ export function createCard(
 		);
 		pledgeBlock.update(screen.pledge);
 
-		// the two controls carry a different event on every screen, so what they send is read off
-		// the state at press time rather than bound once per node. a press that lands after the
-		// flow has moved on is an event the machine does not handle, which is where it stops.
+		// the primary carries a different event on every screen, so what it sends is read off the
+		// state at press time rather than bound once per node. a press that lands after the flow has
+		// moved on is an event the machine does not handle, which is where it stops.
 		onPrimary = () => {
 			const step = now().state.step;
 			if (step === 'confirm') now().confirmButton.onClick();
 			else if (step === 'mandate') now().acceptMandateButton.onClick();
 			else if (step === 'pledged') now().toldButton.onClick();
 			else now().retryButton.onClick();
-		};
-		onSecondary = () => {
-			const step = now().state.step;
-			if (step === 'mandate') now().declineMandateButton.onClick();
-			// `success` is terminal and is given no way out (./checkout.machine.ts), so the second
-			// gift is a new card rather than an event. it starts empty: this form is embedded on
-			// pages nobody here can see, including shared ones, and a name and email carried onto
-			// the next donor's screen is the last donor's. a told pledge's Done is the same door.
-			else if (step === 'success' || step === 'pledged') restart();
-			else now().backButton.onClick();
 		};
 	}
 

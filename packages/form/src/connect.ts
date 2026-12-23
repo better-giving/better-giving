@@ -467,15 +467,6 @@ export type EmployerAsk = {
 };
 
 /**
- * what the donor gives, as the first step draws it beyond `GiftView`. `returned` is the donor back
- * from the address screen's "Change what you give", which a renderer answers by focusing the pill
- * once, and which stands until the donor picks or leaves the step.
- */
-export type UnitView = {
-	readonly returned: boolean;
-};
-
-/**
  * the first step as the card draws it: what the gift is given in and on, and the drawer of rails.
  *
  * `currency` is the code every figure on the step is drawn in, the tiles' included. `label` heads
@@ -587,8 +578,6 @@ export type CheckoutApi<
 	T extends { button: unknown; group: unknown; field: unknown; select: unknown }
 > = {
 	readonly state: State;
-	/** what the donor gives on the first step — see `UnitView`. */
-	readonly unit: UnitView;
 	/** the first step as the card draws it — see `GiftView`. */
 	readonly gift: GiftView;
 	/**
@@ -684,8 +673,6 @@ export type CheckoutApi<
 	readonly submitButton: T['button'];
 	readonly confirmButton: T['button'];
 	readonly acceptMandateButton: T['button'];
-	readonly declineMandateButton: T['button'];
-	readonly backButton: T['button'];
 	readonly retryButton: T['button'];
 	/** the review step's offer of a one-time gift taken — see `oneTimeInstead` on that step. */
 	readonly oneTimeButton: T['button'];
@@ -1061,8 +1048,8 @@ export function toState(snapshot: CheckoutSnapshot): State {
 /**
  * which of the three numbered steps the flow is on, or `null` where it is on none of them.
  *
- * the correction screen counts as the last one, whose press it answers: its head draws the same marks
- * (`takeoverFor` in ./views.ts).
+ * the correction screen, the mandate and an open deposit address count as the last one, whose press
+ * they answer: their heads draw the same marks (`takeoverFor` in ./views.ts).
  *
  * the narrowing is a lookup in `NUMBERED_STEPS` rather than a list of its own, so the three names
  * this asks about are the three the machine moves between.
@@ -1070,7 +1057,11 @@ export function toState(snapshot: CheckoutSnapshot): State {
 function numberedStepOf(snapshot: CheckoutSnapshot): NumberedStep | null {
 	const top = topLevelStateOf(snapshot);
 	const held = pressesOnDetails(snapshot.context) ? 'details' : 'give';
-	const step = top === 'holding' ? held : top === 'confirm' ? 'give' : top;
+	const answersLastStep =
+		top === 'confirm' ||
+		top === 'mandate' ||
+		snapshot.matches({ awaitingDeposit: { address: 'open' } });
+	const step = top === 'holding' ? held : answersLastStep ? 'give' : top;
 	return (NUMBERED_STEPS as readonly string[]).includes(step) ? (step as NumberedStep) : null;
 }
 
@@ -1285,8 +1276,8 @@ export function connect<
 	const busy = isWorking(snapshot);
 	const selectedFrequency: Frequency | undefined = draft.frequency;
 	/**
-	 * which numbered step the donor is standing on, or `null` on a screen that is not one. the
-	 * correction screen counts as the last step, whose press reached it.
+	 * which numbered step the donor is standing on, or `null` on a screen that is not one. a screen
+	 * that answers the last step's press counts as that step (`numberedStepOf` above).
 	 */
 	const standingOn = numberedStepOf(snapshot);
 	const state = toState(snapshot);
@@ -1299,8 +1290,6 @@ export function connect<
 
 	return {
 		state,
-
-		unit: { returned: context.unitReturned },
 
 		gift: giftView(context),
 		giftSelect: normalize.select(giftSelectProps(context, send)),
@@ -1593,9 +1582,7 @@ export function connect<
 			text: context.quote?.mandate?.text ?? null,
 			onClick: () => send({ type: 'ACCEPT_MANDATE' })
 		}),
-		declineMandateButton: button({ onClick: () => send({ type: 'DECLINE_MANDATE' }) }),
 
-		backButton: button({ onClick: () => send({ type: 'BACK' }) }),
 		retryButton: button({ onClick: () => send({ type: 'RETRY' }) }),
 		oneTimeButton: button({ onClick: () => send({ type: 'MAKE_ONE_TIME' }) }),
 
@@ -1617,8 +1604,8 @@ export function connect<
 		// not answer the same question: `working` collapses many machine states into one screen
 		// (`toState` above), and the marks are drawn on the step underneath whichever of them the
 		// flow is passing through.
-		// every takeover but the correction screen leaves every mark unavailable, which is what no
-		// step being on screen looks like. that one counts as the last step.
+		// a takeover `numberedStepOf` does not count as the last step leaves every mark unavailable,
+		// which is what no step being on screen looks like.
 		stepButtons: NUMBERED_STEPS.map((step, at) =>
 			button({
 				step: at + 1,

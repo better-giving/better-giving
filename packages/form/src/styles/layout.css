@@ -332,13 +332,11 @@ form {
 }
 
 /*
- * the way out of a takeover and the line under it, as one group.
+ * the end of a takeover, as one group: the control that starts a new card, a pledge's emailed
+ * instructions, or the address screen's line saying where its details were sent.
  *
- * the group is drawn on every takeover and holds the control alone on all but one of them, so a
- * screen that does write the line puts it a step under the control rather than a screen's step away
- * from it. the control keeps its own `align-self: start` (`[part~='action-quiet']` in ./parts.css),
- * which is what leaves both on the card's start edge, except where it is drawn as a button: the
- * pledge screens' way out and emailed instructions take the column's width (`.foot > .ds-btn`
+ * the control keeps its own `align-self: start` (`[part~='action-quiet']` in ./parts.css), except
+ * where it is drawn as a button: the pledge screens' two take the column's width (`.foot > .ds-btn`
  * below).
  */
 .foot {
@@ -1004,7 +1002,7 @@ form {
  *
  * nothing inside this group is spaced by the column's own step. what stands between the sentence and
  * the modules is the code's own quiet zone (`.qr svg` in ./parts.css) and nothing the layout added,
- * and what separates the group from the account above and the way out below is this margin plus the
+ * and what separates the group from the account above and the line below is this margin plus the
  * column's step.
  */
 .send {

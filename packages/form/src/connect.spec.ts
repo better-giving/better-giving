@@ -1023,7 +1023,7 @@ describe('what the donor gives, projected', () => {
 		expect((get().unitSelect as { value: string }).value).toBe('stock:AAPL');
 	});
 
-	it('asks the pill to be focused once the donor comes back to change what they give', async () => {
+	it('stands an open deposit address on the last mark, with the two behind it to go back to', async () => {
 		const { actor, get } = api(undefined, {
 			config: UNITS,
 			ports: {
@@ -1059,11 +1059,14 @@ describe('what the donor gives, projected', () => {
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 		expect(get().state.step).toBe('awaitingDeposit');
-		expect(get().unit.returned).toBe(false);
+		expect(get().stepButtons).toMatchObject([
+			{ step: 1, current: false, available: true },
+			{ step: 2, current: false, available: true },
+			{ step: 3, current: true, available: false }
+		]);
 
-		(get().backButton as { onClick: () => void }).onClick();
+		(get().stepButtons[0] as { onClick: () => void }).onClick();
 		expect(get().state.step).toBe('amount');
-		expect(get().unit.returned).toBe(true);
 	});
 });
 
