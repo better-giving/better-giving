@@ -7689,6 +7689,206 @@ describe('what the donor gives, on the first step', () => {
 		expect(card.text('.takeover [part~="heading"]')).toBe('Thank you');
 	});
 
+	describe('a contribution beside a stock gift', () => {
+		const SPONSORED: FormConfig = {
+			...WITH_EVERYTHING,
+			sponsor: TERMS_SPONSOR,
+			contribution: { options: [0.1, 0.2], startsAt: 0.1 }
+		};
+		const tile = (card: Mounted, index: number) =>
+			card.all('.row.contribution [role="radiogroup"] input')[index] as HTMLInputElement;
+		const box = (card: Mounted) => card.find('#contribution-entry') as HTMLInputElement;
+		const list = (card: Mounted) =>
+			card
+				.all('.step-give .pledge-summary .pledge-row')
+				.map((row) => [row.querySelector('dt')?.textContent, row.querySelector('dd')?.textContent]);
+		/** the rows on screen under the list, by class. */
+		const under = (card: Mounted) =>
+			card
+				.all('.step-give [part~="summary"] > .row')
+				.filter((row) => row.closest('[hidden]') === null)
+				.map((row) => row.className);
+		const said = (card: Mounted) => card.text('[role="status"]');
+		const leave = (node: HTMLElement) => node.dispatchEvent(new Event('blur'));
+		const reviewing = async (shares: string, options: Options = {}) => {
+			const card = await giveStock({ config: SPONSORED, ...options });
+			type(quantity(card), shares);
+			await throughDetails(card);
+			return card;
+		};
+		/** a server that takes contributions, answering the pledge it saved. */
+		const answering = (saves: StockPledgeRequest[]): Options => ({
+			ports: {
+				...UNIT_PORTS,
+				pledges: {
+					id: () => 'pledge_1',
+					save: async (request) => {
+						saves.push(request as StockPledgeRequest);
+						return {
+							paymentToken: 'pledge_1',
+							feeMinor: 0,
+							totalMinor: 0,
+							pledge: {
+								id: 'pledge_1',
+								method: 'stock',
+								reference: 'ACME-AAPL-7Q2D',
+								receiptTo: 'donor@example.org',
+								ticker: 'AAPL',
+								shares: '55',
+								contributionShares: '5',
+								deliverTo: 'Harbor Street Securities',
+								dtcNumber: '0164',
+								accountNumber: 'Z12-345678',
+								accountName: 'Acme Relief Fund'
+							}
+						};
+					},
+					told: async () => {}
+				}
+			}
+		});
+
+		it('draws the card’s row alone under the list, nothing picked and the list the gift’s own', async () => {
+			const card = await reviewing('50', {
+				config: { ...SPONSORED, program: { mode: 'pinned', name: 'Clean water' } }
+			});
+
+			expect(under(card)).toEqual(['row contribution']);
+			expect(shows(card, '.contribution-line > .row-label')).toBe('Support free fundraising tools');
+			expect(
+				card.all('.row.contribution [part~="amount-option"]').map((option) => option.textContent)
+			).toEqual(['10%', '20%', '']);
+			expect([0, 1, 2].map((index) => tile(card, index).checked)).toEqual([false, false, false]);
+			expect(list(card)).toEqual([
+				['Gift', '50 shares of AAPL'],
+				['Program', 'Clean water']
+			]);
+		});
+
+		it('states a picked rate’s shares and the total in the list, and says both', async () => {
+			const card = await reviewing('50');
+			press(tile(card, 0));
+			await settle();
+
+			expect(list(card)).toEqual([
+				['Gift', '50 shares of AAPL'],
+				['Donation for Better Giving', '5 shares'],
+				['Total', '55 shares']
+			]);
+			expect(under(card)).toEqual(['row contribution']);
+			expect(said(card)).toBe('Contribution of 5 shares added. Total is 55 shares.');
+			expect(card.text('[part~="submit"]')).toBe('Continue');
+
+			press(tile(card, 0));
+			await settle();
+			expect(list(card)).toEqual([['Gift', '50 shares of AAPL']]);
+			expect(said(card)).toBe('Contribution removed. Total is 50 shares.');
+		});
+
+		it('takes shares in the custom box, with no currency on it and what was typed left as typed', async () => {
+			const card = await reviewing('50');
+			press(tile(card, 2));
+			await settle();
+
+			expect(box(card).placeholder).toBe('Enter number of shares');
+			expect(card.text('label[for="contribution-entry"]')).toBe('Contribution in shares');
+			expect([...(box(card).parentElement?.childNodes ?? [])]).toEqual([box(card)]);
+
+			type(box(card), '2.50');
+			leave(box(card));
+			await settle();
+			expect(box(card).value).toBe('2.50');
+			expect(box(card).getAttribute('aria-invalid')).toBeNull();
+			expect(list(card)).toEqual([
+				['Gift', '50 shares of AAPL'],
+				['Donation for Better Giving', '2.5 shares'],
+				['Total', '52.5 shares']
+			]);
+			expect(said(card)).toBe('Total is 52.5 shares.');
+		});
+
+		it.each([
+			['$5', 'Use a number above 0, like 5 or 2.5.'],
+			['9999951', 'A gift and its contribution can be up to 10,000,000 shares together.']
+		])(
+			'refuses %j in words about shares, on leaving the box and on Continue',
+			async (typed, words) => {
+				const saves: StockPledgeRequest[] = [];
+				const card = await reviewing('50', answering(saves));
+				press(tile(card, 2));
+				type(box(card), typed);
+				leave(box(card));
+				await settle();
+
+				expect(box(card).value).toBe(typed);
+				expect(box(card).getAttribute('aria-invalid')).toBe('true');
+				expect(shows(card, '#contribution-problem')).toBe(words);
+				expect(list(card)).toEqual([['Gift', '50 shares of AAPL']]);
+
+				card.find('[part~="submit"]').click();
+				await settle();
+				expect(saves).toEqual([]);
+				expect(card.shadow.activeElement).toBe(box(card));
+				expect(said(card)).toContain(words);
+			}
+		);
+
+		it('gives the box back its currency, and empty, on a gift of money', async () => {
+			const card = await reviewing('50');
+			press(tile(card, 2));
+			// neither a share count nor an amount, so no reading of it tells it from an empty box.
+			type(box(card), 'five');
+			await settle();
+			dot(card, 1).click();
+			await settle();
+			await pickRail(card, 'card');
+			proceed(card);
+			proceed(card);
+			await settle();
+
+			expect(under(card)).toEqual(['row', 'row contribution', 'row fee', 'row total']);
+			expect(tile(card, 2).checked).toBe(false);
+			press(tile(card, 2));
+			await settle();
+			expect(box(card).value).toBe('');
+			expect(box(card).placeholder).toBe('Enter contribution amount');
+			expect(card.text('label[for="contribution-entry"]')).toBe('Contribution amount');
+			expect(box(card).parentElement?.textContent).toBe('$');
+		});
+
+		it('states the total on the instructions and in the broker’s email', async () => {
+			const saves: StockPledgeRequest[] = [];
+			const card = await reviewing('50', answering(saves));
+			press(tile(card, 0));
+			await settle();
+			card.find('[part~="submit"]').click();
+			await settle();
+
+			expect(saves).toMatchObject([{ ticker: 'AAPL', shares: '50', contributionShares: '5' }]);
+			expect(card.text('.takeover [part~="heading"]')).toBe('Your stock gift is pending');
+			const stated = card.all('.pledge .pledge-row').map((row) => row.textContent ?? '');
+			expect(stated.filter((row) => row.startsWith('Shares'))).toEqual([
+				expect.stringMatching(/^Shares55(?!\d)/)
+			]);
+			const mail = card.find('.takeover > .foot > a').getAttribute('href') ?? '';
+			expect(new URL(mail).searchParams.get('body')).toContain('Shares: 55\r\n');
+		});
+
+		it.each([
+			['no sponsor', WITH_EVERYTHING],
+			[
+				'a sponsor and no contribution',
+				{ ...WITH_EVERYTHING, sponsor: SPONSORED.sponsor } as FormConfig
+			]
+		])('draws the list alone on a form with %s', async (_, config) => {
+			const card = await reviewing('50', { config });
+
+			expect(list(card)).toEqual([['Gift', '50 shares of AAPL']]);
+			expect(under(card)).toEqual([]);
+			expect(card.all('.row.contribution')).toEqual([]);
+		});
+	});
+
 	it('reads the stock review step the same with a sponsor and with none', async () => {
 		const review = async (sponsor?: FormConfig['sponsor']) => {
 			const card = await giveStock({

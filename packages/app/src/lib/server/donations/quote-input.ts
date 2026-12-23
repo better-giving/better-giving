@@ -13,7 +13,7 @@ import {
 } from '@better-giving/form/v1';
 import { EMAIL, MAX_EMAIL, MAX_NAME } from '../../contacts/input-schema';
 import { formatMinor } from '../../donations/money';
-import { MAX_SHARES, SHARE_DECIMALS, sharesFromText } from '../../donations/shares';
+import { MAX_SHARES, SHARE_DECIMALS, sharesFromText, sharesText } from '../../donations/shares';
 import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
 import {
 	parseContact,
@@ -470,10 +470,10 @@ const CONTRIBUTION_FIX =
 	`(${formatMinor(MAX_CONTRIBUTION_MINOR, 'USD')}), or send \`0\` or leave \`contributionMinor\` out for none.`;
 
 /**
- * a contribution on a stock or IRA (QCD) pledge, refused in its own words: a pledge states shares or a
- * custodian's amount and nothing is charged, so there is no charge for a contribution to sit beside
- * (`StockPledgeRequest` in packages/form/src/v1.ts carries no such field, and an IRA (QCD) request
- * is a `QuoteRequest` and is refused all the same).
+ * a contribution in money on a stock or IRA (QCD) pledge, refused in its own words: a pledge states
+ * shares or a custodian's amount and nothing is charged, so there is no charge for a contribution to
+ * sit beside (`StockPledgeRequest` in packages/form/src/v1.ts carries no such field, and an IRA (QCD)
+ * request is a `QuoteRequest` and is refused all the same).
  */
 const NO_PLEDGE_CONTRIBUTION = z
 	.literal(0, {
@@ -483,6 +483,24 @@ const NO_PLEDGE_CONTRIBUTION = z
 
 const NO_PLEDGE_CONTRIBUTION_FIX =
 	'Leave `contributionMinor` out or send `0`. A stock or IRA (QCD) pledge carries no contribution.';
+
+/**
+ * a contribution in shares on a pledge (`StockPledgeRequest.contributionShares` in
+ * packages/form/src/v1.ts), refused wherever one is present, as `mintQuote` in ./quote.ts refuses
+ * `contributionMinor`: no form here offers a contribution, and an IRA (QCD) pledge never carries one.
+ * a share count is named in the refusal and any other text by its kind, so no stranger's text is
+ * echoed.
+ */
+function refusedContributionShares(posted: Record<string, unknown>): Refusal | null {
+	const shares = posted.contributionShares;
+	if (shares === undefined) return null;
+	const millionths = typeof shares === 'string' ? sharesFromText(shares) : null;
+	const stated = millionths === null ? describe(shares) : sharesText(millionths);
+	return refusal(
+		`\`contributionShares\` is ${stated}, and this form offers no contribution.`,
+		'Leave `contributionShares` out.'
+	);
+}
 
 /**
  * the donor's consent answer, or `null` for an integrator who never asked.
@@ -1090,6 +1108,8 @@ export function parsePledgeRequest(body: unknown, config: FormConfig): PledgeInp
 	if (!contribution.success) {
 		return refusal(first(contribution.error), NO_PLEDGE_CONTRIBUTION_FIX);
 	}
+	const contributionShares = refusedContributionShares(posted);
+	if (contributionShares !== null) return contributionShares;
 
 	const giver = parseGiver(posted, config);
 	if (!giver.ok) return giver;
