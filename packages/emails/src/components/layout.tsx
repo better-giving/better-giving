@@ -13,7 +13,6 @@ import {
 	PAGE_BG,
 	PLANE_BG,
 	RADIUS_PLANE,
-	SPACE_2,
 	SPACE_6,
 	SPACE_8,
 	TEXT_BODY,
@@ -131,13 +130,6 @@ const HEADING_STYLE: CSSProperties = {
 	lineHeight: LH_HEADING
 };
 
-/* body-sized: the weight a client gives an h2 is what sets it off. */
-const SUBHEADING_STYLE: CSSProperties = {
-	margin: box(0, 0, SPACE_2),
-	fontSize: TEXT_BODY,
-	lineHeight: LH_BODY
-};
-
 const SMALL_PRINT_STYLE: CSSProperties = {
 	margin: 0,
 	color: INK_MUTED,
@@ -236,11 +228,6 @@ export function Paragraph({ children }: { readonly children: ReactNode }) {
  */
 export function Heading({ children }: { readonly children: ReactNode }) {
 	return <h1 style={HEADING_STYLE}>{children}</h1>;
-}
-
-/** the line over a second subject in a message's body. */
-export function Subheading({ children }: { readonly children: ReactNode }) {
-	return <h2 style={SUBHEADING_STYLE}>{children}</h2>;
 }
 
 /**

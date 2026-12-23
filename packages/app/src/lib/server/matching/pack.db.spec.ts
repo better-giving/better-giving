@@ -17,26 +17,6 @@ import { employerNamed, nextPackDue, PACK_TRIES, sendOwedPack, sendUnsentPacks }
 // the pack, against a real database: sent once, only for a gift in the books, and a send that did
 // not go is stamped as failed rather than thrown at the donor.
 
-/** the gifts a sponsor received; none, as `./sponsor` answers here, unless a test adds one. */
-const sponsoredGifts = vi.hoisted(() => new Set<string>());
-
-vi.mock('./sponsor', async () => {
-	const { inArray } = await import('drizzle-orm');
-	const { giftMatch } = await import('../db/schema');
-	return {
-		readMatchSponsor: async (_db: unknown, donationId: string) =>
-			sponsoredGifts.has(donationId)
-				? {
-						legalName: 'Better Giving, Inc.',
-						ein: '87-3758939',
-						address: '18 Cottekill Rd, Rosendale, NY 12472',
-						giftId: 'don_1'
-					}
-				: null,
-		sponsored: () => inArray(giftMatch.donationId, [...sponsoredGifts])
-	};
-});
-
 const CONTACT_ID = '019fb800-0000-7000-8000-000000000001';
 const NO_EMAIL_CONTACT_ID = '019fb800-0000-7000-8000-000000000002';
 const ORIGIN = 'https://give.example.org';
@@ -149,7 +129,6 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-	sponsoredGifts.clear();
 	await run(stmt('delete from org_profile'));
 	await orgProfile();
 	donationId = await gift();
@@ -189,22 +168,6 @@ describe('the pack', () => {
 		await sendOwedPack({ db, email: mail.port, giftOrigin: PINNED }, donationId, T0);
 
 		expect(mail.sent[0]?.text).toContain('USD 100.00 after refunds, of USD 150.00 given');
-	});
-
-	it('names the sponsor that received the gift, and the nonprofit on one paid straight to it', async () => {
-		sponsoredGifts.add(donationId);
-		const direct = await gift();
-		await nameEmployer(db, { donationId: direct }, 'Northwind Logistics');
-		const mail = mailer();
-		const deps = { db, email: mail.port, giftOrigin: PINNED };
-
-		await sendOwedPack(deps, donationId, T0);
-		await sendOwedPack(deps, direct, T0);
-
-		expect(mail.sent[0]?.text).toContain('87-3758939');
-		expect(mail.sent[0]?.text).not.toContain('12-3456789');
-		expect(mail.sent[1]?.text).toContain('12-3456789');
-		expect(mail.sent[1]?.text).not.toContain('87-3758939');
 	});
 
 	it('is not sent for a gift that has not reached the books', async () => {
@@ -535,21 +498,15 @@ describe('the retry of a pack that failed', () => {
 		logged.mockRestore();
 	});
 
-	it('sends a sponsored gift’s while the nonprofit’s EIN is unsaved, and no other', async () => {
+	it('is not due, and sends nothing, while only the EIN is unsaved', async () => {
 		await run(stmt('update org_profile set tax_id = null'));
 		const mail = mailer();
 		const deps = { db, email: mail.port, giftOrigin: PINNED };
-		expect(await nextPackDue(deps, at(HOUR))).toBeNull();
 
-		const sponsored = await gift();
-		await nameEmployer(db, { donationId: sponsored }, 'Northwind Logistics');
-		sponsoredGifts.add(sponsored);
-		expect(await nextPackDue(deps, at(HOUR))).toEqual(at(HOUR));
+		expect(await nextPackDue(deps, at(HOUR))).toBeNull();
 		await sendUnsentPacks(deps, at(HOUR));
 
-		expect(mail.sent).toHaveLength(1);
-		expect(await row(sponsored)).toMatchObject({ packSentAt: at(HOUR) });
-		expect(await row()).toMatchObject({ packSentAt: null, packFailedAt: T0 });
+		expect(mail.sent).toHaveLength(0);
 	});
 
 	it('leaves a donor with no email address failed, unclaimed and unlogged', async () => {

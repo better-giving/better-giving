@@ -595,14 +595,6 @@ async function atSubmitted(options: Options = {}): Promise<Mounted> {
 /** a deployment offering every rail, so a case can commit the one it is about. */
 const EVERY_RAIL: FormConfig = { ...CONFIG, paymentMethods: [...PAYMENT_METHODS] };
 
-/** a fiscal sponsor serving its donor terms and privacy policy, as the hosted deployment does. */
-const TERMS_SPONSOR = {
-	legalName: 'Better Giving, Inc.',
-	ein: CONFIG.ein,
-	termsUrl: 'https://sponsor.example/terms-of-use/',
-	privacyUrl: 'https://sponsor.example/privacy-policy/'
-} as const;
-
 /**
  * the press that spends the money, on a named rail.
  *
@@ -4323,12 +4315,7 @@ describe('the details step’s refusals', () => {
 	it('gives every field on the details and review steps an error id of its own', async () => {
 		const sponsored: FormConfig = {
 			...CONFIG,
-			sponsor: {
-				legalName: 'Better Giving, Inc.',
-				ein: '12-3456789',
-				termsUrl: 'https://example.org/terms-of-use/',
-				privacyUrl: 'https://example.org/privacy-policy/'
-			},
+			sponsor: { legalName: 'Better Giving, Inc.', ein: '12-3456789' },
 			contribution: { options: [0.1, 0.15, 0.2], startsAt: 0.1 }
 		};
 		const card = await atDetailsStep({ config: sponsored });
@@ -5418,19 +5405,6 @@ describe('the waiting screens, per rail', () => {
 		);
 		expect(said[1]).toContain('The window for verifying your bank account has closed');
 		expect(said.slice(2)).toEqual(said.slice(0, 2));
-	});
-
-	// the deposits come from the account that debits the donor, which on a sponsored form is the
-	// sponsor's, so the email to look for is the sponsor's too.
-	it('names the sponsor as who sends the microdeposit email on a sponsored form', async () => {
-		const card = await atSubmittedOn('ach', {
-			config: { ...EVERY_RAIL, sponsor: TERMS_SPONSOR },
-			ports: { confirm: async () => ({ kind: 'awaiting_microdeposits' as const }) }
-		});
-
-		expect(shows(card, '.takeover .prose')).toBe(
-			'Two small deposits are on their way to your account. They usually arrive in 1 to 2 business days. Enter the amounts using the link in the email from Better Giving to finish your gift.'
-		);
 	});
 });
 
@@ -7017,21 +6991,6 @@ describe('a donor-advised fund’s window', () => {
 		);
 	});
 
-	// the fund pays the donee, which on a sponsored form is the sponsor; the organisation is only told.
-	it('names the sponsor as who the fund pays on a sponsored form', async () => {
-		const card = await atReview({
-			config: { ...DAF_CONFIG, sponsor: TERMS_SPONSOR },
-			ports: { quote: async () => ({ paymentToken: 'grant_1', feeMinor: 200, totalMinor: 5200 }) }
-		});
-		card.fund().opened();
-		card.fund().approved({ authorizationId: 'wfs_1', authorizedMinor: 5200 });
-		await settle();
-
-		expect(shows(card, '.takeover .prose')).toBe(
-			'Your fund has your grant request and pays Better Giving directly. Acme Relief Fund has been told your gift is coming.'
-		);
-	});
-
 	it('tells the host page nothing of a grant the fund pays later', async () => {
 		const success: unknown[] = [];
 		const listener = (event: Event): void => {
@@ -7687,225 +7646,6 @@ describe('what the donor gives, on the first step', () => {
 		await settle();
 
 		expect(card.text('.takeover [part~="heading"]')).toBe('Thank you');
-	});
-
-	describe('a contribution beside a stock gift', () => {
-		const SPONSORED: FormConfig = {
-			...WITH_EVERYTHING,
-			sponsor: TERMS_SPONSOR,
-			contribution: { options: [0.1, 0.2], startsAt: 0.1 }
-		};
-		const tile = (card: Mounted, index: number) =>
-			card.all('.row.contribution [role="radiogroup"] input')[index] as HTMLInputElement;
-		const box = (card: Mounted) => card.find('#contribution-entry') as HTMLInputElement;
-		const list = (card: Mounted) =>
-			card
-				.all('.step-give .pledge-summary .pledge-row')
-				.map((row) => [row.querySelector('dt')?.textContent, row.querySelector('dd')?.textContent]);
-		/** the rows on screen under the list, by class. */
-		const under = (card: Mounted) =>
-			card
-				.all('.step-give [part~="summary"] > .row')
-				.filter((row) => row.closest('[hidden]') === null)
-				.map((row) => row.className);
-		const said = (card: Mounted) => card.text('[role="status"]');
-		const leave = (node: HTMLElement) => node.dispatchEvent(new Event('blur'));
-		const reviewing = async (shares: string, options: Options = {}) => {
-			const card = await giveStock({ config: SPONSORED, ...options });
-			type(quantity(card), shares);
-			await throughDetails(card);
-			return card;
-		};
-		/** a server that takes contributions, answering the pledge it saved. */
-		const answering = (saves: StockPledgeRequest[]): Options => ({
-			ports: {
-				...UNIT_PORTS,
-				pledges: {
-					id: () => 'pledge_1',
-					save: async (request) => {
-						saves.push(request as StockPledgeRequest);
-						return {
-							paymentToken: 'pledge_1',
-							feeMinor: 0,
-							totalMinor: 0,
-							pledge: {
-								id: 'pledge_1',
-								method: 'stock',
-								reference: 'ACME-AAPL-7Q2D',
-								receiptTo: 'donor@example.org',
-								ticker: 'AAPL',
-								shares: '55',
-								contributionShares: '5',
-								deliverTo: 'Harbor Street Securities',
-								dtcNumber: '0164',
-								accountNumber: 'Z12-345678',
-								accountName: 'Acme Relief Fund'
-							}
-						};
-					},
-					told: async () => {}
-				}
-			}
-		});
-
-		it('draws the card’s row alone under the list, nothing picked and the list the gift’s own', async () => {
-			const card = await reviewing('50', {
-				config: { ...SPONSORED, program: { mode: 'pinned', name: 'Clean water' } }
-			});
-
-			expect(under(card)).toEqual(['row contribution']);
-			expect(shows(card, '.contribution-line > .row-label')).toBe('Support free fundraising tools');
-			expect(
-				card.all('.row.contribution [part~="amount-option"]').map((option) => option.textContent)
-			).toEqual(['10%', '20%', '']);
-			expect([0, 1, 2].map((index) => tile(card, index).checked)).toEqual([false, false, false]);
-			expect(list(card)).toEqual([
-				['Gift', '50 shares of AAPL'],
-				['Program', 'Clean water']
-			]);
-		});
-
-		it('states a picked rate’s shares and the total in the list, and says both', async () => {
-			const card = await reviewing('50');
-			press(tile(card, 0));
-			await settle();
-
-			expect(list(card)).toEqual([
-				['Gift', '50 shares of AAPL'],
-				['Donation for Better Giving', '5 shares'],
-				['Total', '55 shares']
-			]);
-			expect(under(card)).toEqual(['row contribution']);
-			expect(said(card)).toBe('Contribution of 5 shares added. Total is 55 shares.');
-			expect(card.text('[part~="submit"]')).toBe('Continue');
-
-			press(tile(card, 0));
-			await settle();
-			expect(list(card)).toEqual([['Gift', '50 shares of AAPL']]);
-			expect(said(card)).toBe('Contribution removed. Total is 50 shares.');
-		});
-
-		it('takes shares in the custom box, with no currency on it and what was typed left as typed', async () => {
-			const card = await reviewing('50');
-			press(tile(card, 2));
-			await settle();
-
-			expect(box(card).placeholder).toBe('Enter number of shares');
-			expect(card.text('label[for="contribution-entry"]')).toBe('Contribution in shares');
-			expect([...(box(card).parentElement?.childNodes ?? [])]).toEqual([box(card)]);
-
-			type(box(card), '2.50');
-			leave(box(card));
-			await settle();
-			expect(box(card).value).toBe('2.50');
-			expect(box(card).getAttribute('aria-invalid')).toBeNull();
-			expect(list(card)).toEqual([
-				['Gift', '50 shares of AAPL'],
-				['Donation for Better Giving', '2.5 shares'],
-				['Total', '52.5 shares']
-			]);
-			expect(said(card)).toBe('Total is 52.5 shares.');
-		});
-
-		it.each([
-			['$5', 'Use a number above 0, like 5 or 2.5.'],
-			['9999951', 'A gift and its contribution can be up to 10,000,000 shares together.']
-		])(
-			'refuses %j in words about shares, on leaving the box and on Continue',
-			async (typed, words) => {
-				const saves: StockPledgeRequest[] = [];
-				const card = await reviewing('50', answering(saves));
-				press(tile(card, 2));
-				type(box(card), typed);
-				leave(box(card));
-				await settle();
-
-				expect(box(card).value).toBe(typed);
-				expect(box(card).getAttribute('aria-invalid')).toBe('true');
-				expect(shows(card, '#contribution-problem')).toBe(words);
-				expect(list(card)).toEqual([['Gift', '50 shares of AAPL']]);
-
-				card.find('[part~="submit"]').click();
-				await settle();
-				expect(saves).toEqual([]);
-				expect(card.shadow.activeElement).toBe(box(card));
-				expect(said(card)).toContain(words);
-			}
-		);
-
-		it('gives the box back its currency, and empty, on a gift of money', async () => {
-			const card = await reviewing('50');
-			press(tile(card, 2));
-			// neither a share count nor an amount, so no reading of it tells it from an empty box.
-			type(box(card), 'five');
-			await settle();
-			dot(card, 1).click();
-			await settle();
-			await pickRail(card, 'card');
-			proceed(card);
-			proceed(card);
-			await settle();
-
-			expect(under(card)).toEqual(['row', 'row contribution', 'row fee', 'row total']);
-			expect(tile(card, 2).checked).toBe(false);
-			press(tile(card, 2));
-			await settle();
-			expect(box(card).value).toBe('');
-			expect(box(card).placeholder).toBe('Enter contribution amount');
-			expect(card.text('label[for="contribution-entry"]')).toBe('Contribution amount');
-			expect(box(card).parentElement?.textContent).toBe('$');
-		});
-
-		it('states the total on the instructions and in the broker’s email', async () => {
-			const saves: StockPledgeRequest[] = [];
-			const card = await reviewing('50', answering(saves));
-			press(tile(card, 0));
-			await settle();
-			card.find('[part~="submit"]').click();
-			await settle();
-
-			expect(saves).toMatchObject([{ ticker: 'AAPL', shares: '50', contributionShares: '5' }]);
-			expect(card.text('.takeover [part~="heading"]')).toBe('Your stock gift is pending');
-			const stated = card.all('.pledge .pledge-row').map((row) => row.textContent ?? '');
-			expect(stated.filter((row) => row.startsWith('Shares'))).toEqual([
-				expect.stringMatching(/^Shares55(?!\d)/)
-			]);
-			const mail = card.find('.takeover > .foot > a').getAttribute('href') ?? '';
-			expect(new URL(mail).searchParams.get('body')).toContain('Shares: 55\r\n');
-		});
-
-		it.each([
-			['no sponsor', WITH_EVERYTHING],
-			[
-				'a sponsor and no contribution',
-				{ ...WITH_EVERYTHING, sponsor: SPONSORED.sponsor } as FormConfig
-			]
-		])('draws the list alone on a form with %s', async (_, config) => {
-			const card = await reviewing('50', { config });
-
-			expect(list(card)).toEqual([['Gift', '50 shares of AAPL']]);
-			expect(under(card)).toEqual([]);
-			expect(card.all('.row.contribution')).toEqual([]);
-		});
-	});
-
-	it('reads the stock review step the same with a sponsor and with none', async () => {
-		const review = async (sponsor?: FormConfig['sponsor']) => {
-			const card = await giveStock({
-				config: {
-					...WITH_EVERYTHING,
-					program: { mode: 'pinned', name: 'Clean water' },
-					...(sponsor && { sponsor })
-				}
-			});
-			type(quantity(card), '2');
-			await throughDetails(card);
-			const step = card.find('.step-give');
-			expect(step.hidden).toBe(false);
-			return { words: step.textContent, links: step.querySelectorAll('a').length };
-		};
-
-		expect(await review(TERMS_SPONSOR)).toEqual(await review());
 	});
 
 	describe('a stock press held on a widget asking the donor', () => {
@@ -8591,12 +8331,7 @@ describe('the first step’s ways to pay', () => {
 		const card = await direction({
 			config: {
 				...DIRECTION,
-				sponsor: {
-					legalName: 'Better Giving, Inc.',
-					ein: '12-3456789',
-					termsUrl: 'https://example.org/terms-of-use/',
-					privacyUrl: 'https://example.org/privacy-policy/'
-				},
+				sponsor: { legalName: 'Better Giving, Inc.', ein: '12-3456789' },
 				contribution: { options: [0.1], startsAt: 0.1 }
 			}
 		});
@@ -8725,24 +8460,6 @@ describe('a crypto gift', () => {
 		await priced();
 		return card;
 	};
-	it('reads the review step the same with a sponsor and with none', async () => {
-		const review = async (sponsor?: FormConfig['sponsor']) => {
-			const card = await onCoin('USDT', {
-				config: {
-					...CRYPTO,
-					program: { mode: 'pinned', name: 'Clean water' },
-					...(sponsor && { sponsor })
-				}
-			});
-			await throughDetails(card);
-			const step = card.find('.step-give');
-			expect(step.hidden).toBe(false);
-			return { words: step.textContent, links: step.querySelectorAll('a').length };
-		};
-
-		expect(await review(TERMS_SPONSOR)).toEqual(await review());
-	});
-
 	/** the details given and the review step's Continue pressed, which sends the quote. */
 	const throughReview = async (card: Mounted) => {
 		await throughDetails(card);
@@ -9431,38 +9148,6 @@ describe('a crypto gift', () => {
 		expect(card.find('.deposit').hidden).toBe(true);
 		// nothing on this screen goes back: the gift may already be on its way.
 		expect(card.find('.takeover .step-dots').hidden).toBe(true);
-	});
-
-	it('names the sponsor where the coins go and who has them once they arrive', async () => {
-		vi.useFakeTimers({ shouldAdvanceTime: true });
-		let state: 'waiting' | 'received' = 'waiting';
-		const { card } = await atAddress(USDT, 'USDT', {
-			config: { ...CRYPTO, sponsor: TERMS_SPONSOR },
-			ports: { status: async () => ({ state }) }
-		});
-		card.find('.deposit .caution').click();
-		expect(card.text('.deposit .attention')).toBe(
-			'Send on this network only, or your gift may not reach Better Giving.'
-		);
-
-		state = 'received';
-		await vi.advanceTimersByTimeAsync(DEPOSIT_POLL_MS);
-
-		expect(heading(card)).toBe('Thank you');
-		expect(card.text('.takeover .prose')).toBe('Your gift arrived. Better Giving has your gift.');
-	});
-
-	it('names the sponsor on the arrival that promises a receipt', async () => {
-		vi.useFakeTimers({ shouldAdvanceTime: true });
-		const { card } = await atAddress(USDT, 'USDT', {
-			config: { ...CRYPTO, sponsor: TERMS_SPONSOR, receipts: true },
-			ports: { status: async () => ({ state: 'received' }) }
-		});
-		await vi.advanceTimersByTimeAsync(DEPOSIT_POLL_MS);
-
-		expect(card.text('.takeover .prose')).toBe(
-			'Your gift arrived. A receipt is on its way to your email. Better Giving has your gift.'
-		);
 	});
 
 	it('says the address closing, and the address expiring, to a caret on the heading', async () => {
@@ -10928,19 +10613,6 @@ describe('a stock or IRA (QCD) pledge', () => {
 		expect(disabled(card)).toEqual([]);
 	});
 
-	it('names the sponsor in the subject of the emailed instructions', async () => {
-		const config: FormConfig = { ...PLEDGES, sponsor: TERMS_SPONSOR };
-		const ira = await iraPending({ config });
-		const stock = await stockPending({ config });
-
-		expect(emailLink(ira).getAttribute('href')).toMatch(
-			/^mailto:\?subject=IRA%20\(QCD\)%20gift%20to%20Better%20Giving%2C%20reference%20/
-		);
-		expect(emailLink(stock).getAttribute('href')).toMatch(
-			/^mailto:\?subject=Stock%20gift%20to%20Better%20Giving%2C%20reference%20/
-		);
-	});
-
 	it('copies a value and says so on its control and on the region', async () => {
 		const written: string[] = [];
 		vi.stubGlobal('navigator', {
@@ -11610,96 +11282,9 @@ describe('a stock or IRA (QCD) pledge', () => {
 	});
 });
 
-// a hosted form and a self-hosted one draw the same card. the sponsor's terms are the page's around
-// the form (packages/app/src/lib/donate/gift-terms.ts), so the card states none of them; it only
-// names the sponsor in the sentences that already say who is paid.
-describe('a form with a sponsor', () => {
-	// the rails that reach the review step with no stock or coin to pick; those two are held beside
-	// the tests that pick one.
-	const REVIEW_RAILS = [
-		['card', {}],
-		['ach', {}],
-		['apple_pay', { wallets: ['apple_pay'] }],
-		['google_pay', { wallets: ['google_pay'] }],
-		['paypal', {}],
-		['venmo', {}],
-		['daf', {}],
-		[
-			'ira_qcd',
-			{
-				ports: {
-					pledges: {
-						id: () => 'pledge-1',
-						save: async () => ({ paymentToken: 'pledge-1', feeMinor: 0, totalMinor: 2500 }),
-						told: async () => {}
-					}
-				}
-			}
-		]
-	] as const;
-
-	it.each(REVIEW_RAILS)('reads as one with none on the %s review step', async (method, options) => {
-		const review = async (config: FormConfig) => {
-			const card = await atReview({
-				config: { ...config, program: { mode: 'pinned', name: 'Clean water' } },
-				method,
-				...options
-			});
-			const step = card.find('.step-give');
-			expect(step.hidden).toBe(false);
-			return { words: step.textContent, links: step.querySelectorAll('a').length };
-		};
-
-		expect(await review({ ...EVERY_RAIL, sponsor: TERMS_SPONSOR })).toEqual(
-			await review(EVERY_RAIL)
-		);
-	});
-
-	it('reads as one with none on the first step, its program picker included', async () => {
-		const first = async (config: FormConfig) => {
-			const card = await mount({
-				config: {
-					...config,
-					program: { mode: 'choice', options: [{ id: 'prg_water', name: 'Clean water' }] }
-				}
-			});
-			const step = card.find('.step');
-			expect(step.querySelector('#program')).not.toBeNull();
-			return step.textContent;
-		};
-
-		expect(await first({ ...EVERY_RAIL, sponsor: TERMS_SPONSOR })).toBe(await first(EVERY_RAIL));
-	});
-
-	// the sponsor is who is paid and who holds the gift, so the sentences saying so name it, and
-	// none says the organisation already has the gift the sponsor has still to grant.
-	describe('who the card says receives the gift', () => {
-		const sponsored: FormConfig = { ...CONFIG, sponsor: TERMS_SPONSOR };
-
-		it('names the sponsor on the thank-you', async () => {
-			const thanked = await atSubmitted({ config: { ...sponsored, receipts: true } });
-
-			expect(thanked.text('.takeover .prose')).toBe(
-				'A receipt is on its way to your email. Better Giving has your gift.'
-			);
-		});
-
-		it('names the sponsor on the thank-you that promises no receipt', async () => {
-			const thanked = await atSubmitted({ config: sponsored });
-
-			expect(thanked.text('.takeover .prose')).toBe('Better Giving has your gift.');
-		});
-	});
-});
-
 describe('the contribution row', () => {
 	/** a form given through a fiscal sponsor offering a tenth and a fifth: $2.50 and $5.00 on the $25 gift. */
-	const SPONSOR = {
-		legalName: 'Better Giving, Inc.',
-		ein: '12-3456789',
-		termsUrl: 'https://example.org/terms-of-use/',
-		privacyUrl: 'https://example.org/privacy-policy/'
-	};
+	const SPONSOR = { legalName: 'Better Giving, Inc.', ein: '12-3456789' };
 	const SPONSORED: FormConfig = {
 		...CONFIG,
 		sponsor: SPONSOR,
@@ -12604,12 +12189,7 @@ describe('the chosen amount tile in forced colours', () => {
 describe('the review step, per way to pay', () => {
 	const SPONSORED: FormConfig = {
 		...EVERY_RAIL,
-		sponsor: {
-			legalName: 'Better Giving, Inc.',
-			ein: '12-3456789',
-			termsUrl: 'https://example.org/terms-of-use/',
-			privacyUrl: 'https://example.org/privacy-policy/'
-		},
+		sponsor: { legalName: 'Better Giving, Inc.', ein: '12-3456789' },
 		contribution: { options: [0.1, 0.15, 0.2], startsAt: 0.1 }
 	};
 	const PLEDGE_PORTS: Partial<CheckoutPorts> = {

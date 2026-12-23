@@ -28,26 +28,6 @@ import {
 // the one reminder, against a real database file the spec opens and reopens itself — a restart is
 // fresh handles over the same file, which is all a restarted process has.
 
-/** the gifts a sponsor received; none, as `./sponsor` answers here, unless a test adds one. */
-const sponsoredGifts = vi.hoisted(() => new Set<string>());
-
-vi.mock('./sponsor', async () => {
-	const { inArray } = await import('drizzle-orm');
-	const { giftMatch } = await import('../db/schema');
-	return {
-		readMatchSponsor: async (_db: unknown, donationId: string) =>
-			sponsoredGifts.has(donationId)
-				? {
-						legalName: 'Better Giving, Inc.',
-						ein: '87-3758939',
-						address: '18 Cottekill Rd, Rosendale, NY 12472',
-						giftId: 'don_1'
-					}
-				: null,
-		sponsored: () => inArray(giftMatch.donationId, [...sponsoredGifts])
-	};
-});
-
 const ORIGIN = 'https://give.example.org';
 /** the origin `BETTER_AUTH_URL` pins, which the background runs name too (`giftLinkOrigin`). */
 const PINNED = { origin: ORIGIN, pinned: true };
@@ -161,7 +141,6 @@ afterAll(() => {
 });
 
 beforeEach(async () => {
-	sponsoredGifts.clear();
 	await client.batch([
 		stmt('delete from gift_match'),
 		stmt('delete from payment'),
@@ -207,20 +186,6 @@ describe('the reminder sweep', () => {
 		expect(mail.sent[0]?.subject).toContain('Greenfield Food Bank');
 		expect(mail.sent[0]?.text).toContain(`${ORIGIN}/gift/`);
 		expect(await remindedAt(id)).toBe(DUE.getTime());
-	});
-
-	it('names the sponsor that received the gift, and no filer on one paid straight to the nonprofit', async () => {
-		const direct = await namedGift();
-		const mail = mailer();
-		await sendDueReminders({ db, email: mail.port, giftOrigin: PINNED }, DUE);
-		sponsoredGifts.add(await namedGift());
-		await sendDueReminders({ db, email: mail.port, giftOrigin: PINNED }, DUE);
-
-		expect(await remindedAt(direct)).toBe(DUE.getTime());
-		expect(mail.sent).toHaveLength(2);
-		expect(mail.sent[0]?.text).not.toContain('EIN');
-		expect(mail.sent[1]?.text).toContain('87-3758939');
-		expect(mail.sent[1]?.text).toContain('grants it on to Greenfield Food Bank.');
 	});
 
 	it('falls due three days after the pack, which waits for the gift to reach the books', async () => {

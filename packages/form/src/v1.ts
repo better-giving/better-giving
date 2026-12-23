@@ -129,35 +129,21 @@ export const NO_PROGRAM_LABEL = 'Where it’s needed most';
  * the sponsor is the donee, and the recipient of any `Contribution` below. where `FormConfig.sponsor`
  * is present, `FormConfig.ein` and `FormConfig.deductibilityStatement` are the sponsor's, and
  * `FormConfig.orgLegalName` stays the organisation the gift supports.
- *
- * `termsUrl` and `privacyUrl` are the sponsor's donor terms and privacy policy, as absolute
- * `https:` addresses. the gift is made under those terms, and the pages packages/app draws around
- * the form state the donor's agreement to both right under it
- * (packages/app/src/lib/donate/gift-terms.ts). the card draws neither. ./config.ts refuses a sponsor
- * missing either or giving one that is not `https:`, as it refuses one missing its name.
  */
-export type Sponsor = {
-	readonly legalName: string;
-	readonly ein: string;
-	readonly termsUrl: string;
-	readonly privacyUrl: string;
-};
+export type Sponsor = { readonly legalName: string; readonly ein: string };
 
 /**
  * a contribution to the `Sponsor` above, asked beside the gift, as rates of it.
  *
  * a deployment offers one only beside a `sponsor`, and ./config.ts drops one that arrives without
  * a sponsor. what the donor chose travels as `QuoteRequest.contributionMinor`, in minor units
- * rather than as a rate, and the quote answers it as `Quote.contributionMinor`. on a stock pledge it
- * is shares of the gift's ticker, sent as `StockPledgeRequest.contributionShares` and answered as
- * `Pledge.contributionShares`.
+ * rather than as a rate, and the quote answers it as `Quote.contributionMinor`.
  */
 export type Contribution = {
 	/**
 	 * rates of the gift, as fractions. a custom amount is always allowed beside them. the amount a
 	 * rate comes to is sent as `QuoteRequest.contributionMinor`, a whole number of minor units no
-	 * larger than `MAX_CONTRIBUTION_MINOR`; the server does not round one past it. on a stock gift a
-	 * rate comes to whole shares, rounded half up.
+	 * larger than `MAX_CONTRIBUTION_MINOR`; the server does not round one past it.
 	 */
 	readonly options: readonly number[];
 	/** the partner's suggested rate. the row starts with nothing picked whatever this says. */
@@ -424,8 +410,7 @@ export type PayableCoin = {
  * are what a tax-deductible gift is solicited under, which is why they are required strings here
  * rather than `?`, and `readFormConfig` in ./config.ts refuses a response missing one. the element
  * draws no `deductibilityStatement`, and states an EIN only in the IRA (QCD) transfer details
- * (`Pledge` below); a page around a sponsored form answers with the statement (`giftFaq` in
- * packages/app/src/lib/donate/gift-terms.ts).
+ * (`Pledge` below).
  */
 export type FormConfig = {
 	readonly formId: string;
@@ -537,8 +522,7 @@ export type FormConfig = {
 	 *
 	 * a deployment offers one only beside a `sponsor`. ./config.ts drops one that arrives without a
 	 * sponsor, or whose rates it cannot read, and the form asks for the gift alone. what a quote
-	 * takes and refuses is `QuoteRequest.contributionMinor`'s, up to `MAX_CONTRIBUTION_MINOR`, and
-	 * what a stock pledge does is `StockPledgeRequest.contributionShares`'s.
+	 * takes and refuses is `QuoteRequest.contributionMinor`'s, up to `MAX_CONTRIBUTION_MINOR`.
 	 */
 	readonly contribution?: Contribution;
 };
@@ -669,10 +653,8 @@ export type Quote = {
  * send mail (`FormConfig.receipts` not true).
  *
  * the rest is the organisation's own transfer details, as saved under Payments, and what the donor
- * pledged. `shares` is every share the donor is to transfer, the gift's and any contribution's
- * together, as decimal text of at most six places and never a number. `contributionShares` is the
- * part of them that is the contribution to `FormConfig.sponsor`, in the same text, so the gift is
- * `shares` less it. absent where the pledge carries none.
+ * pledged. `shares` is decimal text, at most six places and never a number
+ * (`StockPledgeRequest.shares`).
  * `mailingAddress` is as the organisation saved it, one line per line, separated by `\n`.
  * `ein` is `FormConfig.ein`.
  */
@@ -684,7 +666,6 @@ export type Pledge =
 			readonly receiptTo: string;
 			readonly ticker: string;
 			readonly shares: string;
-			readonly contributionShares?: string;
 			/** the brokerage the shares are delivered to, shown as "Deliver to". */
 			readonly deliverTo: string;
 			readonly dtcNumber: string;
@@ -895,9 +876,9 @@ export type QuoteRequest = {
 	 * drops one, charging the gift alone, on a rail the sponsor processes where the config would no
 	 * longer serve `contribution`: the form's own switch for asking a contribution is off, or the
 	 * sponsor states no contribution, whether that changed after the page loaded or was never so;
-	 * the quote then names no `Quote.contributionMinor`. a stock or `ira_qcd` pledge carries none:
-	 * nothing is charged on one, so the endpoint refuses a non-zero value on a pledge as its own
-	 * answer. a stock pledge's contribution is `StockPledgeRequest.contributionShares`.
+	 * the quote then names no `Quote.contributionMinor`. a stock or `ira_qcd` pledge carries none,
+	 * whatever a deployment can price: nothing is charged on one, so the endpoint refuses a non-zero
+	 * value on a pledge as its own answer.
 	 */
 	readonly contributionMinor?: number;
 };
@@ -910,17 +891,11 @@ export const MAX_CUSTODIAN = 200;
  *
  * a `QuoteRequest` with no `amountMinor`, no `currency` and no `coversFee`: the donor states shares
  * rather than an amount, the gift's value is set when the shares arrive, and a pledge carries no fee.
- * `amountMinor` sent here is refused, and `contributionMinor` is not a field of it: the contribution
- * is `contributionShares`. `ticker` is one `symbol` from
+ * `amountMinor` sent here is refused, and `contributionMinor` is not a field of it: a contribution is
+ * a share of a gift's amount and a pledge states none. `ticker` is one `symbol` from
  * `GET /api/v1/forms/:id/tickers`, refused as `ticker_not_listed` where the list does not hold it.
- * `shares` is the gift alone, as decimal text above zero, at most six decimal places and at most
- * 10,000,000: `"50"`, `"12.5"`.
- *
- * `contributionShares` is the contribution to `FormConfig.sponsor` the donor chose beside the gift,
- * in shares of the same `ticker`, absent where they chose none. it is text under the rules of
- * `shares`, and the two together are at most 10,000,000 as well. the donor transfers both, so the
- * answer's `Pledge.shares` is their sum. a deployment that takes no contribution refuses one, with
- * no `error` code, and an `ira_qcd` pledge never carries one.
+ * `shares` is decimal text above zero, at most six decimal places and at most 10,000,000: `"50"`,
+ * `"12.5"`.
  */
 export type StockPledgeRequest = Omit<
 	QuoteRequest,
@@ -930,7 +905,6 @@ export type StockPledgeRequest = Omit<
 	readonly pledgeId: string;
 	readonly ticker: string;
 	readonly shares: string;
-	readonly contributionShares?: string;
 };
 
 /**
