@@ -134,7 +134,7 @@ function majorUnits(amountMinor: number, digits: number): string {
 /**
  * text a person typed, kept from running as a formula when the file is opened in a spreadsheet.
  *
- * a cell opening with `=`, `+`, `-`, `@`, a tab or a carriage return is evaluated rather than
+ * a cell opening with `=`, `+`, `-`, `@`, a tab or a line break is evaluated rather than
  * shown by Excel, Sheets and LibreOffice, and the accountant opens this file as often as they
  * import it. the leading apostrophe is what all three read as "the rest of this is text".
  *
@@ -144,8 +144,8 @@ function majorUnits(amountMinor: number, digits: number): string {
  * cells this is for are the ones built out of `memo`: QuickBooks' `Journal/Description`, and
  * Xero's `Narration` and `Description`.
  */
-function freeText(value: string): string {
-	return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+export function freeText(value: string): string {
+	return /^[=+\-@\t\r\n]/.test(value) ? `'${value}` : value;
 }
 
 /**
@@ -220,7 +220,7 @@ function accountCode(accountId: string): string {
  * every inner quote doubled. `memo` is text an operator typed, so all three are reachable — a
  * memo with a comma in it silently shifts every column after it.
  */
-function cell(value: string): string {
+export function cell(value: string): string {
 	return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 }
 
@@ -237,7 +237,7 @@ function cell(value: string): string {
  * charset reaches a reader over the response instead, in the route's `content-type`
  * (`src/routes/_app.admin.donations.export_.journal.ts`).
  */
-const ROW_SEPARATOR = '\r\n';
+export const ROW_SEPARATOR = '\r\n';
 
 const QUICKBOOKS_HEADER = [
 	'Journal No.',

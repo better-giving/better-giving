@@ -212,6 +212,21 @@ describe('a table mounted into a document', () => {
 		expect(empty.textContent).not.toContain('Showing 2.');
 	});
 
+	it('keeps a hidden caption as the table’s name and draws no line for it', () => {
+		const root = render(DataTable, {
+			caption: '2 gifts, newest first.',
+			captionHidden: true,
+			captionId: 'gifts-caption',
+			columns: COLUMNS,
+			rows: GIFTS
+		});
+
+		expect(root.querySelector('table')?.getAttribute('aria-labelledby')).toBe('gifts-caption');
+		expect(root.querySelector('#gifts-caption')?.textContent).toBe('2 gifts, newest first.');
+		expect(root.querySelector('#gifts-caption')?.className).toBe('ds-sr-only');
+		expect(root.querySelector('.adm-tablelead')).toBeNull();
+	});
+
 	it('drops the frame’s stop once the table fits, writing no tabindex at all as the registry does', () => {
 		// a `-1` on every frame makes a press on any plain cell focus the frame, which then becomes
 		// `document.activeElement` and the start point of the next tab.

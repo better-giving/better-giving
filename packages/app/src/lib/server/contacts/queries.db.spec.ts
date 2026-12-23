@@ -16,6 +16,7 @@ import {
 	listContacts,
 	parseContactCursor,
 	readContactSummaries,
+	readDonorGiving,
 	readDonorSummary,
 	readSubscriberCount,
 	searchDonors,
@@ -253,6 +254,21 @@ describe('createContact', () => {
 describe('listContacts', () => {
 	it('returns an empty file as an empty last batch', async () => {
 		expect(await listContacts(db, newest)).toEqual({ contacts: [], next: null });
+	});
+
+	it('totals a donor without the fees they covered, which the connector’s total holds', async () => {
+		const ada = await create(individual());
+		for (const [paid, cover] of [
+			[1_054, 54],
+			[2_000, 0]
+		] as const) {
+			const id = await gift(ada.id, paid);
+			await settled(id, 'inbound', 'succeeded', paid);
+			await run(stmt('update donation set fee_minor = ? where id = ?', cover, id));
+		}
+
+		expect((await listContacts(db, newest)).contacts).toMatchObject([{ gifts: 2, given: 3_000 }]);
+		expect((await readDonorGiving(db, [ada.id])).get(ada.id)).toEqual({ gifts: 2, given: 3_054 });
 	});
 
 	it('breaks a tie by id, newest first', async () => {

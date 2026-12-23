@@ -58,14 +58,14 @@ function gift(over: Partial<Gift> = {}): Gift {
 	return {
 		id: '019fb300-0000-7000-8000-000000000001',
 		donorName: 'Ada Okafor',
-		amount: '$123.45',
+		donorEmail: null,
+		amount: { currency: 'USD', figure: '123.45', quoted: null, frequency: 'One-time' },
 		receivedAt: '2026-07-04T14:00:00.000Z',
-		source: 'Annual appeal',
+		origin: { label: 'Annual appeal', name: null },
 		note: null,
 		noteStanding: 'private',
 		status: 'completed',
-		paidWith: 'Card',
-		repeating: false,
+		method: 'Card',
 		tribute: null,
 		program: null,
 		trackingId: null,
@@ -143,18 +143,6 @@ function cell(root: HTMLElement, label: string): string {
 	return held?.textContent ?? '';
 }
 
-it('pins the donor first and the match beside it, the date after', () => {
-	const headers = [...screen([gift()]).querySelectorAll('thead th')].map((th) => th.textContent);
-	expect(headers.slice(0, 4)).toEqual(['Donor', 'Match', 'Received', 'Amount']);
-});
-
-it('links the donor’s name to the gift’s own page', () => {
-	const root = screen([gift()]);
-	const link = root.querySelector('tbody th a');
-	expect(link?.textContent).toBe('Ada Okafor');
-	expect(link?.getAttribute('href')).toBe('/admin/donations/019fb300-0000-7000-8000-000000000001');
-});
-
 it('draws the match’s word with the employer the donor named under it', () => {
 	const root = screen([gift({ match: { status: 'reminded', employer: 'Northwind' } })]);
 	expect(cell(root, 'Match')).toBe('RemindedNorthwind');
@@ -168,7 +156,7 @@ it('keeps the table, its funnels and its chips where a filter matched nothing', 
 		[...root.querySelectorAll('thead [data-filter-trigger]')].map((f) =>
 			f.getAttribute('data-filter-trigger')
 		)
-	).toEqual(['match', 'status', 'method']);
+	).toEqual(['method', 'match', 'status']);
 	expect([...root.querySelectorAll('.ds-filter-chip')].map((c) => c.textContent)).toEqual([
 		'Match: Filed'
 	]);
@@ -209,25 +197,33 @@ it('draws no press over the table but the filters', () => {
 
 	expect(root.querySelector('.adm-tablelead a')).toBe(null);
 	expect([...root.querySelectorAll('.adm-tablelead button')].map((b) => b.textContent)).toEqual([
+		'Method',
 		'Match',
-		'Status',
-		'Paid with'
+		'Status'
 	]);
 });
 
-it('says there are no gifts yet in the empty state, with no second Add donation', () => {
+it('says in the table that there are no gifts yet, with no second Add donation', () => {
 	const root = screen([]);
-	const state = root.querySelector('.ds-page-state');
 
-	expect(state?.querySelector('h2')?.textContent).toBe('No gifts yet');
-	expect(state?.textContent).toContain(
-		'Gifts show up here as soon as a donor gives, or when you add one by hand.'
-	);
-	expect(state?.querySelector('a, button')).toBe(null);
-	expect(root.querySelector('table')).toBe(null);
+	expect(root.querySelector('.adm-table__note')?.textContent).toBe('No gifts yet');
 	expect(
 		[...root.querySelectorAll('a')].filter((a) => a.textContent === 'Add donation')
 	).toHaveLength(1);
+});
+
+it('exports the gifts under the filters the table stands on, and where there is no gift yet', () => {
+	const exported = (root: HTMLElement) =>
+		[...root.querySelectorAll('a')]
+			.filter((link) => link.textContent === 'Export CSV')
+			.map((link) => link.getAttribute('href'));
+	const file = '/admin/donations/export/gifts';
+
+	expect(exported(screen([gift()]))).toEqual([file]);
+	expect(exported(screen([gift()], `${SCREEN}?status=completed&match=bogus`))).toEqual([
+		`${file}?status=completed`
+	]);
+	expect(exported(screen([]))).toEqual([file]);
 });
 
 it('says no gifts are received yet while a pledge waits to arrive above it', () => {
@@ -246,11 +242,8 @@ it('says no gifts are received yet while a pledge waits to arrive above it', () 
 			}
 		]
 	});
-	const state = root.querySelector('.ds-page-state');
 
-	expect(state?.querySelector('h2')?.textContent).toBe('No gifts received yet');
-	expect(state?.textContent).toContain('Pledges move here once you mark them received.');
-	expect(root.textContent).not.toContain('No gifts yet');
+	expect(root.querySelector('.adm-table__note')?.textContent).toBe('No gifts received yet');
 });
 
 it('says under a note where it stands on the donate page, and nothing under a private one', () => {
@@ -294,10 +287,11 @@ it('keeps the dedication out of the message the donor wrote', () => {
 	expect(cell(root, 'Dedication')).toBe('In memory of Margaret Chen');
 });
 
-it('states the cause the gift was credited to', () => {
+it('names the cause the gift was credited to, linked to its screen', () => {
 	// the name as it is stored, and no word around it: the column's header is what says what it is.
-	const root = screen([gift({ program: 'Clean water' })]);
+	const root = screen([gift({ program: { id: 'p1', name: 'Clean water' } })]);
 	expect(cell(root, 'Program')).toBe('Clean water');
+	expect(root.querySelector('a[href="/admin/programs/p1"]')?.textContent).toBe('Clean water');
 });
 
 it('leaves the cause empty on a gift credited to none', () => {
@@ -315,33 +309,22 @@ it('leaves the cell empty on a gift given for nobody', () => {
 it('prints the rail under the column headed for it', () => {
 	// the loader resolves the word, so what this reads is that the column and the cell agree on
 	// their key: a typo in either leaves a dashed column standing beside a green db spec.
-	const root = screen([gift({ paidWith: 'Venmo' })]);
-	expect(cell(root, 'Paid with')).toBe('Venmo');
-});
-
-it('draws the coin and how much of it arrived beside a crypto gift’s rail', () => {
-	const root = screen([gift({ paidWith: 'Crypto', coinReceived: '19.36121163 XRP' })]);
-	expect(cell(root, 'Paid with')).toBe('Crypto 19.36121163 XRP');
-	expect(cell(root, 'Amount')).toBe('$123.45');
-});
-
-it('draws the rail alone on a crypto gift nothing has arrived in', () => {
-	const root = screen([gift({ status: 'pending', paidWith: 'Crypto' })]);
-	expect(cell(root, 'Paid with')).toBe('Crypto');
+	const root = screen([gift({ method: 'Venmo' })]);
+	expect(cell(root, 'Method')).toBe('Venmo');
 });
 
 it('leaves the rail empty on a gift nothing has been attempted on', () => {
 	// `DataTable` dashes and mutes an empty cell itself, which is why the page reaches for no
 	// fallback — a rail invented for a gift that has none is a claim about money that never moved.
-	const root = screen([gift({ paidWith: null })]);
-	expect(cell(root, 'Paid with')).toBe('—');
+	const root = screen([gift({ method: null })]);
+	expect(cell(root, 'Method')).toBe('—');
 });
 
 it('draws a pending grant’s tracking id beside its state, as a literal to type', () => {
 	// the organisation marks the grant received in Chariot's dashboard by this id, so it is drawn as
 	// code: something an operator retypes.
 	const root = screen([
-		gift({ status: 'pending', paidWith: 'Donor-advised fund', trackingId: 'L9E182VBGP' })
+		gift({ status: 'pending', method: 'Donor-advised fund', trackingId: 'L9E182VBGP' })
 	]);
 	expect(cell(root, 'Status')).toBe('Pending Tracking ID L9E182VBGP');
 	expect(root.querySelector('tbody code')?.textContent).toBe('L9E182VBGP');
@@ -380,7 +363,7 @@ it.each([
 	'draws %s beside a grant’s tracking id in the same tone as without one',
 	(status, drawn) => {
 		const word = screen([
-			gift({ status, paidWith: 'Donor-advised fund', trackingId: 'L9E182VBGP' })
+			gift({ status, method: 'Donor-advised fund', trackingId: 'L9E182VBGP' })
 		]).querySelector('tbody .ds-badge');
 		expect(word?.className).toBe(drawn);
 	}
@@ -399,32 +382,32 @@ describe('the day a gift was received', () => {
 	it('is the viewer’s day for a gift given late at night in Manila', () => {
 		const late = [gift({ receivedAt: '2026-10-21T16:23:00.000Z' })];
 
-		expect(cell(served(late, 'Asia/Manila'), 'Received')).toBe('2026-10-22');
-		expect(cell(served(late, 'America/New_York'), 'Received')).toBe('2026-10-21');
+		expect(cell(served(late, 'Asia/Manila'), 'Date')).toBe('Oct 22, 2026');
+		expect(cell(served(late, 'America/New_York'), 'Date')).toBe('Oct 21, 2026');
 	});
 
 	it('turns at the viewer’s midnight, not at UTC’s', () => {
 		const midnight = [gift({ receivedAt: '2026-10-21T00:00:00.000Z' })];
 
-		expect(cell(served(midnight, 'Asia/Manila'), 'Received')).toBe('2026-10-21');
-		expect(cell(served(midnight, 'America/New_York'), 'Received')).toBe('2026-10-20');
+		expect(cell(served(midnight, 'Asia/Manila'), 'Date')).toBe('Oct 21, 2026');
+		expect(cell(served(midnight, 'America/New_York'), 'Date')).toBe('Oct 20, 2026');
 	});
 
 	it.each([
-		['Asia/Manila', '2026-10-22'],
-		['America/New_York', '2026-10-21']
+		['Asia/Manila', 'Oct 22, 2026'],
+		['America/New_York', 'Oct 21, 2026']
 	])('moves to the day of a browser in %s once mounted there', (zone, day) => {
 		browserIn(zone);
 		const late = [gift({ receivedAt: '2026-10-21T16:23:00.000Z' })];
 
-		expect(cell(screen(late), 'Received')).toBe(day);
+		expect(cell(screen(late), 'Date')).toBe(day);
 	});
 
 	it('keeps the day typed for money that arrived in hand, in the browser’s zone too', () => {
-		const inHand = [gift({ receivedAt: undefined, receivedOn: '2026-10-21', paidWith: 'Cash' })];
+		const inHand = [gift({ receivedAt: undefined, receivedOn: '2026-10-21', method: 'Cash' })];
 
 		browserIn('Asia/Manila');
-		expect(cell(screen(inHand), 'Received')).toBe('2026-10-21');
+		expect(cell(screen(inHand), 'Date')).toBe('Oct 21, 2026');
 	});
 
 	// a case names a gift by its donor, the one cell that says which gift a row holds.
@@ -439,7 +422,7 @@ describe('the day a gift was received', () => {
 			donorName: 'In hand',
 			receivedAt: undefined,
 			receivedOn: '2026-10-22',
-			paidWith: 'Cash'
+			method: 'Cash'
 		}),
 		gift({
 			id: '019fb300-0000-7000-8000-000000000001',
@@ -447,13 +430,13 @@ describe('the day a gift was received', () => {
 			receivedAt: '2026-10-21T13:00:00.000Z'
 		})
 	];
-	/** each row's received day and its donor, the donor being the row's `th`. */
+	/** each row's day, which is the row's `th`, and its donor. */
 	const rowsOf = (root: HTMLElement) => {
 		const headers = [...root.querySelectorAll('thead th')].map((th) => th.textContent);
-		const received = headers.indexOf('Received') - 1;
+		const donor = headers.indexOf('Donor') - 1;
 		return [...root.querySelectorAll('tbody tr')].map((tr) => [
-			tr.querySelectorAll('td')[received]?.textContent,
-			tr.querySelector('th')?.textContent
+			tr.querySelector('th')?.textContent,
+			tr.querySelectorAll('td')[donor]?.textContent
 		]);
 	};
 
@@ -462,22 +445,22 @@ describe('the day a gift was received', () => {
 		// stored at its day's UTC midnight, so the online one at 02:00Z sorts above it yet shows the
 		// 21st in New York.
 		expect(rowsOf(served(newestFirst, 'America/New_York'))).toEqual([
-			['2026-10-22', 'In hand'],
-			['2026-10-21', 'Online'],
-			['2026-10-21', 'Earlier']
+			['Oct 22, 2026', 'In hand'],
+			['Oct 21, 2026', 'Online'],
+			['Oct 21, 2026', 'Earlier']
 		]);
 		browserIn('America/New_York');
 		expect(rowsOf(screen(newestFirst))).toEqual([
-			['2026-10-22', 'In hand'],
-			['2026-10-21', 'Online'],
-			['2026-10-21', 'Earlier']
+			['Oct 22, 2026', 'In hand'],
+			['Oct 21, 2026', 'Online'],
+			['Oct 21, 2026', 'Earlier']
 		]);
 	});
 
 	it('keeps the stored order, and draws no instant, for a viewer with no zone yet', () => {
 		expect(rowsOf(served(newestFirst, null))).toEqual([
 			['', 'Online'],
-			['2026-10-22', 'In hand'],
+			['Oct 22, 2026', 'In hand'],
 			['', 'Earlier']
 		]);
 	});
@@ -504,16 +487,16 @@ describe('the day a gift was received', () => {
 		});
 
 		expect(rowsOf(host)).toEqual([
-			['2026-10-22', 'In hand'],
-			['2026-10-21', 'Online'],
-			['2026-10-21', 'Earlier']
+			['Oct 22, 2026', 'In hand'],
+			['Oct 21, 2026', 'Online'],
+			['Oct 21, 2026', 'Earlier']
 		]);
 	});
 
 	it('keeps the day typed for money that arrived in hand, in every zone', () => {
-		const inHand = [gift({ receivedAt: undefined, receivedOn: '2026-10-21', paidWith: 'Cash' })];
+		const inHand = [gift({ receivedAt: undefined, receivedOn: '2026-10-21', method: 'Cash' })];
 
-		expect(cell(served(inHand, 'Asia/Manila'), 'Received')).toBe('2026-10-21');
-		expect(cell(served(inHand, 'America/New_York'), 'Received')).toBe('2026-10-21');
+		expect(cell(served(inHand, 'Asia/Manila'), 'Date')).toBe('Oct 21, 2026');
+		expect(cell(served(inHand, 'America/New_York'), 'Date')).toBe('Oct 21, 2026');
 	});
 });

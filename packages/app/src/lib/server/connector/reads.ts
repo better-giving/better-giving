@@ -227,7 +227,7 @@ export type ConnectorDonor = ApiDonor & {
 	readonly total_given: Money;
 };
 
-/** each of a page's donors with what they have given, on the donor file's rule. */
+/** each of a page's donors with what they have given (`DonorGiving`). */
 async function withGiving(db: Db, donors: readonly ApiDonor[]) {
 	const giving = await readDonorGiving(
 		db,

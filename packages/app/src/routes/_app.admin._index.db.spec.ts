@@ -401,17 +401,18 @@ describe('/admin load — the figures a month is read for', () => {
 describe('/admin load — a read that fails on its own', () => {
 	it('draws the rest of the screen and says the recurring figure could not be read', async () => {
 		// the money figures, the gift count and the donor count fail as one and land the reader on
-		// the error boundary. the commitments are a count over a table of their own, so that read
-		// failing takes one figure off the screen and nothing else — and the slot says so rather
-		// than rendering a nought, which is a figure and would read as "none".
+		// the error boundary. the commitments are a count of their own, over a column no other
+		// read here asks for, so that read failing takes one figure off the screen and nothing else —
+		// and the slot says so rather than rendering a nought, which is a figure and would read as
+		// "none".
 		await raised(monthAt(0), 500_00);
-		await run(stmt('alter table recurring_plan rename to recurring_plan_hidden'));
+		await run(stmt('alter table recurring_plan rename column status to status_hidden'));
 		try {
 			const loaded = await runLoad();
 			expect(loaded.recurringActive).toBeNull();
 			expect(loaded.raisedMonth).toBe('$500.00');
 		} finally {
-			await run(stmt('alter table recurring_plan_hidden rename to recurring_plan'));
+			await run(stmt('alter table recurring_plan rename column status_hidden to status'));
 		}
 	});
 });
@@ -811,6 +812,13 @@ describe('/admin load — recent gifts', () => {
 		expect((await runLoad()).recentGifts).toMatchObject([
 			{ donorName: 'Via page', formName: 'Spring appeal', amountMinor: 2_500 }
 		]);
+	});
+
+	it('states a gift without the fee the donor covered, as the gifts table does', async () => {
+		const id = await settledGift(daysAgo(1), { amountMinor: 1_054 });
+		await run(stmt('update donation set fee_minor = 54 where id = ?', id));
+
+		expect((await runLoad()).recentGifts).toMatchObject([{ amountMinor: 1_000 }]);
 	});
 
 	it('leaves out a gift that has not completed', async () => {

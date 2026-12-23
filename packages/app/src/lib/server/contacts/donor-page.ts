@@ -13,9 +13,10 @@ import {
 	type RecurringInterval,
 	recurringPlan
 } from '../db/schema';
+import { giftPartOf } from '../donations/gift-amount';
 import { isDatedByDay } from '../donations/rails';
 import { planYear } from './plan-year';
-import { hasSettled, refundedInFull, succeeded, summed } from './settled-gifts';
+import { hasSettled, kept, refundedInFull, succeeded, summed } from './settled-gifts';
 
 // what /admin/donors/[id] states about one donor, in one `batch()`: the contact, their recurring
 // plans, their gifts and what the books hold as the processor's fee on each.
@@ -47,10 +48,15 @@ export type DonorGift = {
 	/** whether `receivedAt` is a day rather than an instant. */
 	readonly datedByDay: boolean;
 	readonly currency: string;
-	/** what is left of it after a refund, or all of it where every cent went back. */
+	/**
+	 * the gift without the fee the donor covered (../donations/gift-amount.ts): what is left of it
+	 * after a refund, or all of it where every cent went back.
+	 */
 	readonly amountMinor: number;
 	/** null where a processor took the gift and the books hold no fee for it. */
 	readonly feeMinor: number | null;
+	/** what the donor paid, the fee they covered in it, less `feeMinor`. null where that is. */
+	readonly netMinor: number | null;
 	readonly refunded: boolean;
 	readonly planId: string | null;
 	/** which of its plan's payments it is, the oldest being 1. null for a one-time gift. */
@@ -94,7 +100,9 @@ export async function readDonorPage(db: Db, id: string, now: Date) {
 				currency: donation.currency,
 				planId: donation.recurringId,
 				collected: summed('inbound').as('collected'),
-				taken: summed('refund').as('taken'),
+				collectedGift: giftPartOf(summed('inbound')).as('collected_gift'),
+				kept: kept().as('kept'),
+				keptGift: giftPartOf(kept()).as('kept_gift'),
 				refunded: refundedInFull(db).mapWith(Boolean).as('refunded'),
 				method:
 					sql<PaymentMethod | null>`max(case when ${succeeded('inbound')} then ${payment.method} end)`.as(
@@ -143,13 +151,15 @@ export async function readDonorPage(db: Db, id: string, now: Date) {
 	const numbers = paymentNumbers(giftRows);
 	const gifts = giftRows.map((row): DonorGift => {
 		const byProcessor = row.provider !== null && row.provider !== 'manual';
+		const feeMinor = fees.get(row.id) ?? (byProcessor ? null : 0);
 		return {
 			id: row.id,
 			receivedAt: row.receivedAt,
 			datedByDay: isDatedByDay(row.method),
 			currency: row.currency,
-			amountMinor: row.refunded ? row.collected : row.collected - row.taken,
-			feeMinor: fees.get(row.id) ?? (byProcessor ? null : 0),
+			amountMinor: row.refunded ? row.collectedGift : row.keptGift,
+			feeMinor,
+			netMinor: feeMinor === null ? null : (row.refunded ? row.collected : row.kept) - feeMinor,
 			refunded: row.refunded,
 			planId: row.planId,
 			paymentNumber: numbers.get(row.id) ?? null

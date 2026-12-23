@@ -6,7 +6,7 @@ import type { DonationListFilter } from './queries';
 import { RAIL_LABELS } from './rails';
 
 // the column filters on /admin/donations, read from the address by its loader and handed to the
-// screen whole: Paid with's words are `RAIL_LABELS`, which a component may not import.
+// screen whole: Method's words are `RAIL_LABELS`, which a component may not import.
 
 const STATUS = {
 	param: 'status',
@@ -29,15 +29,15 @@ const MATCH = {
 /** a gift nothing was attempted on has no rail, so any selection here leaves it out. */
 const METHOD = {
 	param: 'method',
-	column: 'paidWith',
-	label: 'Paid with',
+	column: 'method',
+	label: 'Method',
 	allLabel: 'All payment methods',
 	options: filterOptions(PAYMENT_METHODS, RAIL_LABELS),
 	defaultSel: []
 } as const satisfies FilterDef;
 
 /** the gifts list's filters, in the order its columns stand. */
-export const GIFT_FILTERS = [MATCH, STATUS, METHOD] as const;
+export const GIFT_FILTERS = [METHOD, MATCH, STATUS] as const;
 
 /** what `search` narrows the gifts list to. */
 export function readGiftFilter(search: URLSearchParams): Required<DonationListFilter> {

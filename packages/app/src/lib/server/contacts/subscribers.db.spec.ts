@@ -74,8 +74,9 @@ async function paid(
 	{
 		at = '2026-10-05T09:00:00Z',
 		refund = 0,
+		cover = 0,
 		status = 'succeeded'
-	}: { at?: string; refund?: number; status?: 'succeeded' | 'failed' } = {}
+	}: { at?: string; refund?: number; cover?: number; status?: 'succeeded' | 'failed' } = {}
 ) {
 	const id = uuidv7();
 	const when = new Date(at);
@@ -83,6 +84,7 @@ async function paid(
 		id,
 		contactId,
 		totalMinor: amountMinor,
+		feeMinor: cover,
 		currency: 'USD',
 		receivedAt: when,
 		recurringId: planId
@@ -152,6 +154,13 @@ describe('a donor’s figures', () => {
 		const figures = { billedMonth: 4_000, pendingMonth: 1_000, pendingYear: 13_000 };
 		expect(subscribers).toEqual([expect.objectContaining(figures)]);
 		expect(totals).toEqual(figures);
+	});
+
+	it('bill what a payment gave, without the fee the donor covered', async () => {
+		const ada = await donor('Ada Okafor');
+		await paid(ada, await plan(ada, { amountMinor: 2_600 }), 2_600, { cover: 100 });
+
+		expect((await read()).totals.billedMonth).toBe(2_500);
 	});
 
 	it('hold a yearly plan’s whole amount in the month it charges, and nothing in a year it does not', async () => {

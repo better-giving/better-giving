@@ -2,7 +2,7 @@ import type { Client, InStatement } from '@libsql/client';
 import { inArray } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { campaignsOwning } from '../connector/reads';
-import { readContactNames, readDonorGiving } from '../contacts/queries';
+import { readContactSummaries, readDonorGiving } from '../contacts/queries';
 import { readGiftsThroughForms } from '../ledger/queries';
 import { emptySupporterTables, pendingPage, STARTED_AT } from '../supporters/fundraiser.testing';
 import { PENDING_PAGE_KEEP_MS, sweepSupporterLeftovers } from '../supporters/sweep';
@@ -100,14 +100,14 @@ describe('a list of ids of any length', () => {
 		expect([...giving.keys()].sort()).toEqual([...ids].sort());
 	});
 
-	it('is one bound value in a gifts list’s donor names, and returns exactly the donors asked for', async () => {
+	it('is one bound value in a list of donors’ names, and returns exactly the donors asked for', async () => {
 		const watching = bindingCounter();
-		const names = await readContactNames(createDb(watching.client), ids);
+		const names = await readContactSummaries(createDb(watching.client), ids);
 		expect(watching.mostBound()).toBeGreaterThan(0);
 		expect(watching.mostBound()).toBeLessThanOrEqual(100);
 		expect(names.size).toBe(WANTED);
-		expect(names.get('id-0')).toBe(nameOf(0));
-		expect(names.get('id-149')).toBe(nameOf(149));
+		expect(names.get('id-0')?.displayName).toBe(nameOf(0));
+		expect(names.get('id-149')?.displayName).toBe(nameOf(149));
 		expect(names.has(`id-${WANTED}`)).toBe(false);
 	});
 

@@ -147,7 +147,10 @@ export async function readSubscriberCount(db: Db): Promise<number> {
 export type ContactListRow = Pick<Contact, 'id' | 'displayName' | 'primaryEmail'> & {
 	/** the gifts standing (./settled-gifts.ts). */
 	gifts: number;
-	/** minor units of the site's currency: what those gifts collected, less what refunds took back. */
+	/**
+	 * minor units of the site's currency: what is left of those gifts after refunds, without the fees
+	 * the donor covered (../donations/gift-amount.ts).
+	 */
 	given: number;
 };
 
@@ -159,18 +162,19 @@ export type ContactBatch = {
 };
 
 /**
- * what each donor has given, as `listContacts` states it beside their name: `standing`, one row per
- * gift that counts, to be joined on `contact.id`; and over its rows grouped by contact, `gifts` and
- * `given`.
+ * what each donor has given: `standing`, one row per gift that counts, to be joined on `contact.id`;
+ * and over its rows grouped by contact, `gifts`, `given` as `listContacts` states it beside their
+ * name, and `paid`, which holds the fees they covered too.
  */
 function givingFigures(db: Db) {
 	const standing = standingGifts(db);
 	const gifts = count(standing.contactId);
 	// `coalesce` because the sum is null for a donor with nothing in this currency. one currency, as the
 	// donor's own page totals them: a sum over two is no amount of either.
-	const given = sql<number>`coalesce(sum(case when ${standing.currency} = ${FORM_CURRENCY} then ${standing.kept} end), 0)`;
+	const totalled = (minor: typeof standing.given | typeof standing.kept) =>
+		sql<number>`coalesce(sum(case when ${standing.currency} = ${FORM_CURRENCY} then ${minor} end), 0)`;
 
-	return { standing, gifts, given };
+	return { standing, gifts, given: totalled(standing.given), paid: totalled(standing.kept) };
 }
 
 /**
@@ -238,22 +242,25 @@ export async function listContacts(
 	return { contacts: batch, next };
 }
 
-/** what one donor has given, as the donor file states it: `ContactListRow`'s two figures. */
+/**
+ * what one donor has given, for the connector: the donor file's count, and `given` with the fees
+ * they covered in it, as the `amount` it states each gift by is.
+ */
 export type DonorGiving = Pick<ContactListRow, 'gifts' | 'given'>;
 
 /**
- * what each of `ids` has given, by id, on `listContacts`'s rule. an id with no gift standing is
- * answered with zeros, and one naming no contact has no entry. the ids are bound as one JSON value
- * (`inPage` in ../db/id-set.ts), so the read binds one value however many ids a page holds.
+ * what each of `ids` has given, by id, counting the gifts `listContacts` counts. an id with no gift
+ * standing is answered with zeros, and one naming no contact has no entry. the ids are bound as one
+ * JSON value (`inPage` in ../db/id-set.ts), so the read binds one value however many ids a page holds.
  */
 export async function readDonorGiving(
 	db: Db,
 	ids: readonly string[]
 ): Promise<Map<string, DonorGiving>> {
 	if (ids.length === 0) return new Map();
-	const { gifts, given, standing } = givingFigures(db);
+	const { gifts, paid, standing } = givingFigures(db);
 	const rows = await db
-		.select({ id: contact.id, gifts, given })
+		.select({ id: contact.id, gifts, given: paid })
 		.from(contact)
 		.leftJoin(standing, eq(standing.contactId, contact.id))
 		.where(inPage(contact.id, [...new Set(ids)]))
@@ -550,55 +557,23 @@ export async function searchDonors(db: Db, text: string): Promise<DonorMatch[]> 
 }
 
 /**
- * the display name of each of these contacts, keyed by id — for a list of rows that name a donor
- * without being about donors.
+ * the two things another module's rows need about the donor they name: what to call them, and how
+ * to reach them.
  *
- * it exists so that a gifts list can say who gave, without the `contact` table object leaving this
+ * it exists so that a gifts list can say who gave without the `contact` table object leaving this
  * module. a join written in `../donations/queries.ts` would read the same rows and be the same
  * mistake `contactInsertStatement` exists to prevent one table over: the next reader looking for
  * every place `contact` is touched would have to already know to look there. the cost is one more
  * read.
  *
- * `ids` is bound as one JSON value (`inPage` in ../db/id-set.ts), so the read binds one value
- * however many ids a caller passes. the batch it passes is `DONATION_LIST_LIMIT` in
- * ../donations/queries.ts.
- *
- * an empty list is answered without a query: it would match nothing, so the round trip buys nothing.
+ * `ids` is bound as one JSON value (`inPage` in ../db/id-set.ts), so a caller may pass any number:
+ * the waiting pledges on Gifts are every one there is (`listWaitingPledges` in
+ * ../donations/pledges.ts). an empty list is answered without a query: it would match nothing, so
+ * the round trip buys nothing.
  *
  * archived contacts are included, unlike `listContacts`. a soft delete hides a donor from the donor
  * file; it does not unmake the gifts they gave, and a gift row whose donor column read `—` would be
  * one nobody can attribute.
- */
-export async function readContactNames(
-	db: Db,
-	ids: readonly string[]
-): Promise<Map<string, string>> {
-	if (ids.length === 0) return new Map();
-
-	const rows = await db
-		.select({ id: contact.id, displayName: contact.displayName })
-		.from(contact)
-		.where(inPage(contact.id, [...ids]));
-
-	return new Map(rows.map((row) => [row.id, row.displayName]));
-}
-
-/**
- * the two things another module's rows need about the donor they name: what to call them, and how
- * to reach them.
- *
- * beside `readContactNames` rather than replacing it, and the difference is a column reaching a
- * browser. the gifts list names a donor and nothing more, so widening the read above would put
- * `primary_email` into a page that renders no email — and a column reaches a browser by being
- * selected, which is the rule the projection in ../donations/queries.ts exists to keep. two reads
- * that each say what their caller needs is the shape that keeps that true as a third caller
- * arrives.
- *
- * two rules the names read is under hold here too, for the same reasons stated there: an empty list
- * is answered without a query, and archived contacts are included — a soft delete hides a donor from
- * the donor file and does not unmake the commitment they made. `ids` is bound as one parameter
- * (`inPage` in ../db/id-set.ts), so a caller may pass any number: the waiting pledges on Donations are
- * every one there is (`listWaitingPledges` in ../donations/pledges.ts).
  *
  * `primaryEmail` is `null` for a donor nobody has an address for, and that is a state /admin draws
  * rather than one it filters: a recurring gift is reachable through the deployment's own records

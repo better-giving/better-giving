@@ -6,10 +6,9 @@ import { type FilterDef, isFiltered } from '$lib/table-filters';
 import type { MatchStatus } from '$lib/matching/status';
 import { type GiftRow, GiftsTable, type GiftsTableProps } from './gifts-table';
 
-// the gifts list's Match column and column filters, drawn: the donor pinned first and linking to
-// the gift, Match beside it, each status word on its rung with the employer under it, the dash
-// where there is nothing to say, the funnels that read and set the filters on the address, and Load
-// more, which asks under them.
+// the gifts list drawn: its columns, where a gift came from, what it came to, each match word on its
+// rung with the employer under it, the dash where there is nothing to say, the funnels that read and
+// set the filters on the address, and Load more, which asks under them.
 //
 // not the browser spec AGENTS.md bans over a dashboard screen: nothing here reads a computed style.
 // a class is named only for which rung a badge stands on.
@@ -32,14 +31,14 @@ function gift(over: Partial<GiftRow> = {}): GiftRow {
 	return {
 		id: '019fb300-0000-7000-8000-000000000001',
 		donorName: 'Maya Reyes',
-		amount: '$150.00',
+		donorEmail: null,
+		amount: { currency: 'USD', figure: '150.00', quoted: null, frequency: 'One-time' },
 		receivedAt: '2026-11-12T16:12:00.000Z',
-		source: null,
+		origin: null,
 		note: null,
 		noteStanding: 'private',
 		status: 'completed',
-		paidWith: 'Card',
-		repeating: false,
+		method: 'Card',
 		tribute: null,
 		program: null,
 		trackingId: null,
@@ -81,8 +80,8 @@ const FILTERS: FilterDef[] = [
 	},
 	{
 		param: 'method',
-		column: 'paidWith',
-		label: 'Paid with',
+		column: 'method',
+		label: 'Method',
 		allLabel: 'All payment methods',
 		options: [
 			{ value: 'card', label: 'Card' },
@@ -107,6 +106,7 @@ function screen(props: Partial<GiftsTableProps> = {}, at = '/admin/donations'): 
 						next: null,
 						filters: FILTERS,
 						filtered,
+						waiting: false,
 						received: '',
 						...props
 					}),
@@ -129,12 +129,19 @@ function cell(root: HTMLElement, column: string, row = 0): HTMLElement {
 }
 
 describe('the columns', () => {
-	it('pins Donor first and puts Match beside it', () => {
-		const root = screen();
-
-		expect(heads(root).slice(0, 4)).toEqual(['Donor', 'Match', 'Received', 'Amount']);
-		// the pinned column is the row's header.
-		expect(cell(root, 'Donor').tagName).toBe('TH');
+	it('stand in the order the list is read', () => {
+		expect(heads(screen())).toEqual([
+			'Date',
+			'Program',
+			'Origin',
+			'Method',
+			'Amount',
+			'Donor',
+			'Match',
+			'Status',
+			'Dedication',
+			'Message'
+		]);
 	});
 
 	it('links the donor to the gift’s own screen', () => {
@@ -144,6 +151,65 @@ describe('the columns', () => {
 		expect(link?.getAttribute('href')).toBe(
 			'/admin/donations/019fb300-0000-7000-8000-000000000001'
 		);
+	});
+
+	it('writes the donor’s email under the name, and nothing where there is none', () => {
+		const known = screen({ donations: [gift({ donorEmail: 'maya@example.org' })] });
+
+		expect(cell(known, 'Donor').querySelector('.adm-cell__under')?.textContent).toBe(
+			'maya@example.org'
+		);
+		expect(cell(screen(), 'Donor').textContent).toBe('Maya Reyes');
+	});
+});
+
+describe('the Origin cell', () => {
+	const origin = (over: GiftRow['origin']) =>
+		cell(screen({ donations: [gift({ origin: over })] }), 'Origin');
+
+	it('says what the gift was made on, over that form’s own name', () => {
+		const made = origin({ label: 'Donation form', name: 'Year-end appeal' });
+
+		expect(made.firstChild?.textContent).toBe('Donation form');
+		expect(made.querySelector('.adm-cell__under')?.textContent).toBe('Year-end appeal');
+	});
+
+	it('says what staff typed alone, and dashes a gift nobody said it of', () => {
+		expect(origin({ label: 'Gala table', name: null }).textContent).toBe('Gala table');
+		expect(origin(null).textContent).toBe('—');
+	});
+});
+
+describe('what a gift came to', () => {
+	/** what a cell says, a space between each piece it draws. */
+	const said = (held: HTMLElement) => {
+		const words: string[] = [];
+		const walk = document.createTreeWalker(held, NodeFilter.SHOW_TEXT);
+		while (walk.nextNode()) words.push(walk.currentNode.textContent ?? '');
+		return words;
+	};
+	const row = (over: Partial<GiftRow>) => screen({ donations: [gift(over)] });
+
+	it('states the currency and the figure, over how often it is given', () => {
+		const amount = { currency: 'USD', figure: '50.00', quoted: null, frequency: 'Monthly' };
+
+		expect(said(cell(row({ amount }), 'Amount'))).toEqual(['USD', '50.00', 'Monthly']);
+	});
+
+	it('states a crypto gift in its coin, with what it was quoted at beside it', () => {
+		const amount = {
+			currency: 'XRP',
+			figure: '19.36121163',
+			quoted: '$50.00',
+			frequency: 'One-time'
+		};
+
+		expect(said(cell(row({ amount }), 'Amount'))).toEqual([
+			'XRP',
+			'19.36121163',
+			'$50.00',
+			'One-time'
+		]);
 	});
 });
 
@@ -208,13 +274,13 @@ describe('the column filters', () => {
 		return list;
 	}
 
-	it('puts a funnel in the Match, Status and Paid with heads', () => {
+	it('puts a funnel in the Method, Match and Status heads', () => {
 		const root = screen();
 		const heads = [...root.querySelectorAll('thead button[data-filter-trigger]')].map(
 			(button) => button.closest('th')?.textContent
 		);
 
-		expect(heads).toEqual(['Match', 'Status', 'Paid with']);
+		expect(heads).toEqual(['Method', 'Match', 'Status']);
 	});
 
 	it('reads the filter the list was read under off the address', () => {
@@ -262,20 +328,23 @@ describe('the column filters', () => {
 			'/admin/donations?match=filed'
 		);
 
-		expect(two.querySelector('.adm-tablecaption')?.textContent).toBe(
+		expect(two.querySelector('#gifts-caption')?.textContent).toBe(
 			'2 gifts match these filters, newest first.'
 		);
 	});
 
-	it('says there are no gifts yet where no filter is on', () => {
-		expect(screen({ donations: [] }).querySelector('.adm-table__note')?.textContent).toBe(
-			'No gifts yet.'
+	it.each([
+		['yet', false, 'No gifts yet'],
+		['received yet while a pledge waits', true, 'No gifts received yet']
+	])('says there are no gifts %s where no filter is on', (_, waiting, said) => {
+		expect(screen({ donations: [], waiting }).querySelector('.adm-table__note')?.textContent).toBe(
+			said
 		);
 	});
 });
 
 describe('Load more', () => {
-	const caption = (root: HTMLElement) => root.querySelector('.adm-tablecaption')?.textContent;
+	const caption = (root: HTMLElement) => root.querySelector('#gifts-caption')?.textContent;
 	const OLDER = gift({
 		id: '019fb300-0000-7000-8000-000000000003',
 		donorName: 'Dev Patel',

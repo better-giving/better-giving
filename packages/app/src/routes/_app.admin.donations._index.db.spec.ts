@@ -161,6 +161,8 @@ async function signIn(): Promise<string> {
 async function gift(
 	over: {
 		id?: string;
+		/** the fee the donor covered, held in the gift's 123.45. */
+		feeMinor?: number;
 		note?: string | null;
 		receivedAt?: number;
 		recurringId?: string | null;
@@ -171,6 +173,7 @@ async function gift(
 ) {
 	const {
 		id = '019fb300-0000-7000-8000-000000000002',
+		feeMinor = 0,
 		note = null,
 		receivedAt = Date.UTC(2026, 6, 4, 23, 30),
 		recurringId = null,
@@ -180,11 +183,12 @@ async function gift(
 	} = over;
 	await run(
 		stmt(
-			`insert into donation (id, contact_id, total_minor, currency, received_at, source, note,
+			`insert into donation (id, contact_id, total_minor, fee_minor, currency, received_at, source, note,
 		                       recurring_id, tribute_kind, tribute_honoree, program_id, created_at)
-		 values (?, ?, 12345, 'USD', ?, 'Annual appeal', ?, ?, ?, ?, ?, 0)`,
+		 values (?, ?, 12345, ?, 'USD', ?, 'Annual appeal', ?, ?, ?, ?, ?, 0)`,
 			id,
 			donorId,
+			feeMinor,
 			receivedAt,
 			note,
 			recurringId,
@@ -291,18 +295,17 @@ async function runLoad(configEnv?: Env, search = '') {
 		donations: {
 			id: string;
 			donorName: string;
-			amount: string;
+			donorEmail: string | null;
+			amount: { currency: string; figure: string; quoted: string | null; frequency: string };
 			receivedOn?: string;
 			receivedAt?: string;
-			source: string | null;
+			origin: { label: string; name: string | null } | null;
 			note: string | null;
 			noteStanding: string;
 			status: string;
-			paidWith: string | null;
-			coinReceived?: string;
-			repeating: boolean;
+			method: string | null;
 			tribute: { kind: string; honoree: string } | null;
-			program: string | null;
+			program: { id: string; name: string } | null;
 			trackingId: string | null;
 			match: { status: string | null; employer: string | null } | null;
 		}[];
@@ -373,7 +376,7 @@ describe('/admin/donations load', () => {
 	it('formats the amount from the minor units the column holds', async () => {
 		await gift();
 		const { donations } = await runLoad();
-		expect(donations[0]?.amount).toBe('$123.45');
+		expect(donations[0]?.amount).toMatchObject({ currency: 'USD', figure: '123.45' });
 	});
 
 	it('hands over the instant a gift was given, for the page to write in the viewer’s zone', async () => {
@@ -438,16 +441,16 @@ describe('/admin/donations load', () => {
 		const [row] = (await runLoad()).donations;
 		expect(Object.keys(row ?? {}).sort()).toEqual([
 			'amount',
+			'donorEmail',
 			'donorName',
 			'id',
 			'match',
+			'method',
 			'note',
 			'noteStanding',
-			'paidWith',
+			'origin',
 			'program',
 			'receivedAt',
-			'repeating',
-			'source',
 			'status',
 			'trackingId',
 			'tribute'
@@ -463,7 +466,7 @@ describe('/admin/donations load', () => {
 		expect(row?.tribute).toEqual({ kind: 'memory', honoree: 'Margaret Chen' });
 	});
 
-	it('names the cause a gift was credited to, and never its id', async () => {
+	it('names the cause a gift was credited to, with the id its name links to', async () => {
 		const programId = '019fb300-0000-7000-8000-0000000000b1';
 		await run(
 			stmt(
@@ -474,9 +477,7 @@ describe('/admin/donations load', () => {
 		);
 		await gift({ programId });
 
-		const loaded = await runLoad();
-		expect(loaded.donations[0]?.program).toBe('Clean water');
-		expect(JSON.stringify(loaded)).not.toContain(programId);
+		expect((await runLoad()).donations[0]?.program).toEqual({ id: programId, name: 'Clean water' });
 	});
 
 	it('leaves a gift credited to no cause with no program', async () => {
@@ -510,21 +511,90 @@ describe('/admin/donations load', () => {
 		expect(JSON.stringify(donations)).not.toContain('Iris Chen');
 	});
 
-	it('marks a charge collected under a standing commitment, and never sends its id', async () => {
-		// the mark goes beside the figure rather than into Source, which is free text a staff member
-		// typed: overloading it with a derived value would make one column mean two things. what
-		// crosses is the fact, never `recurring_id` — an id nothing renders is a column reaching a
-		// browser by accident.
+	it('says how often a repeating gift is given, and never sends its plan’s id', async () => {
 		const plan = await commitment();
 		await gift({ recurringId: plan });
 		const [row] = (await runLoad()).donations;
-		expect(row?.repeating).toBe(true);
+		expect(row?.amount.frequency).toBe('Monthly');
 		expect(JSON.stringify(row)).not.toContain(plan);
 	});
 
-	it('leaves a one-time gift unmarked', async () => {
+	it('states a card gift in its own currency, given once, and what staff typed as its origin', async () => {
 		await gift();
-		expect((await runLoad()).donations[0]?.repeating).toBe(false);
+		const [row] = (await runLoad()).donations;
+		expect(row?.amount).toEqual({
+			currency: 'USD',
+			figure: '123.45',
+			quoted: null,
+			frequency: 'One-time'
+		});
+		expect(row?.origin).toEqual({ label: 'Annual appeal', name: null });
+	});
+
+	it('states a gift without the fee the donor covered, given once or every month', async () => {
+		const plan = await commitment();
+		const once = await gift({ feeMinor: 545 });
+		const monthly = await gift({
+			id: '019fb300-0000-7000-8000-000000000003',
+			feeMinor: 545,
+			recurringId: plan
+		});
+		const uncovered = await gift({ id: '019fb300-0000-7000-8000-000000000004' });
+
+		const { donations } = await runLoad();
+
+		expect(
+			new Map(donations.map(({ id, amount }) => [id, [amount.figure, amount.frequency]]))
+		).toEqual(
+			new Map([
+				[once, ['118.00', 'One-time']],
+				[monthly, ['118.00', 'Monthly']],
+				[uncovered, ['123.45', 'One-time']]
+			])
+		);
+	});
+
+	it('states a crypto gift in the coin that arrived, with what it was quoted at', async () => {
+		// the code and never a name off NOWPayments' coin list: the loader asks the processor nothing.
+		const id = await gift();
+		await attempt(id, {
+			method: 'crypto',
+			provider: 'nowpayments',
+			coin: 'xrp',
+			coinAmount: '19.36121163'
+		});
+		const [row] = (await runLoad()).donations;
+		expect(row?.method).toBe('Crypto');
+		expect(row?.amount).toMatchObject({
+			currency: 'XRP',
+			figure: '19.36121163',
+			quoted: '$123.45'
+		});
+	});
+
+	it('states a crypto gift still waiting on its deposit in the currency it was quoted in', async () => {
+		const id = await gift();
+		await attempt(id, {
+			method: 'crypto',
+			provider: 'nowpayments',
+			status: 'pending',
+			coin: 'xrp'
+		});
+		const [row] = (await runLoad()).donations;
+		expect(row?.status).toBe('pending');
+		expect(row?.amount).toMatchObject({ currency: 'USD', figure: '123.45', quoted: null });
+	});
+
+	it('leaves the fee the donor covered out of a crypto gift’s quote, and its coin as it arrived', async () => {
+		const id = await gift({ feeMinor: 545 });
+		await attempt(id, {
+			method: 'crypto',
+			provider: 'nowpayments',
+			coin: 'xrp',
+			coinAmount: '19.36121163'
+		});
+		const [row] = (await runLoad()).donations;
+		expect(row?.amount).toMatchObject({ figure: '19.36121163', quoted: '$118.00' });
 	});
 
 	it('names the rail a card gift arrived on', async () => {
@@ -533,7 +603,7 @@ describe('/admin/donations load', () => {
 		// import — so the screen is handed what it prints.
 		const id = await gift();
 		await attempt(id);
-		expect((await runLoad()).donations[0]?.paidWith).toBe('Card');
+		expect((await runLoad()).donations[0]?.method).toBe('Card');
 	});
 
 	it('names a PayPal gift and a Venmo gift apart, on one page', async () => {
@@ -558,7 +628,7 @@ describe('/admin/donations load', () => {
 
 		// newest first, which is the order this list is read in.
 		const { donations } = await runLoad();
-		expect(donations.map((d) => d.paidWith)).toEqual(['PayPal', 'Venmo']);
+		expect(donations.map((d) => d.method)).toEqual(['PayPal', 'Venmo']);
 	});
 
 	it('never sends the processor that moved the money', async () => {
@@ -569,7 +639,7 @@ describe('/admin/donations load', () => {
 		const id = await gift();
 		await attempt(id, { method: 'venmo', provider: 'paypal' });
 		const { donations } = await runLoad();
-		expect(donations[0]?.paidWith).toBe('Venmo');
+		expect(donations[0]?.method).toBe('Venmo');
 		expect(JSON.stringify(donations)).not.toContain('paypal');
 		expect(JSON.stringify(donations)).not.toContain('stripe');
 	});
@@ -580,36 +650,8 @@ describe('/admin/donations load', () => {
 		const id = await gift();
 		await attempt(id, { method: 'check', provider: null });
 		const { donations } = await runLoad();
-		expect(donations[0]?.paidWith).toBe('Cheque');
+		expect(donations[0]?.method).toBe('Cheque');
 		expect(JSON.stringify(donations)).not.toContain('manual');
-	});
-
-	it('names the coin and how much of it arrived beside a settled crypto gift', async () => {
-		// the code and never a name off NOWPayments' coin list: the loader asks the processor nothing.
-		const id = await gift();
-		await attempt(id, {
-			method: 'crypto',
-			provider: 'nowpayments',
-			coin: 'xrp',
-			coinAmount: '19.36121163'
-		});
-		const [row] = (await runLoad()).donations;
-		expect(row?.paidWith).toBe('Crypto');
-		expect(row?.coinReceived).toBe('19.36121163 XRP');
-	});
-
-	it('names only the rail on a crypto gift still waiting on its deposit', async () => {
-		const id = await gift();
-		await attempt(id, {
-			method: 'crypto',
-			provider: 'nowpayments',
-			status: 'pending',
-			coin: 'xrp'
-		});
-		const [row] = (await runLoad()).donations;
-		expect(row?.status).toBe('pending');
-		expect(row?.paidWith).toBe('Crypto');
-		expect(row).not.toHaveProperty('coinReceived');
 	});
 
 	it('lists a repeat deposit as a gift of its own, and never the payment it followed', async () => {
@@ -639,24 +681,18 @@ describe('/admin/donations load', () => {
 		});
 
 		const { donations } = await runLoad();
-		expect(donations.map((d) => [d.id, d.coinReceived])).toEqual([
-			[repeat, '2.5 XRP'],
-			[first, '19.36121163 XRP']
+		expect(donations.map((d) => [d.id, d.amount.figure])).toEqual([
+			[repeat, '2.5'],
+			[first, '19.36121163']
 		]);
 		expect(JSON.stringify(donations)).not.toContain(firstPayment);
-	});
-
-	it('leaves the coin row out of a card gift', async () => {
-		const id = await gift();
-		await attempt(id);
-		expect((await runLoad()).donations[0]).not.toHaveProperty('coinReceived');
 	});
 
 	it('leaves a gift nothing has been attempted on with no rail', async () => {
 		// the quote is written with its own attempt, so this is a shape the app does not produce —
 		// and the page draws the absence rather than a rail nobody used, the same as a cause.
 		await gift();
-		expect((await runLoad()).donations[0]?.paidWith).toBeNull();
+		expect((await runLoad()).donations[0]?.method).toBeNull();
 	});
 
 	it('reads the tracking id of a grant still on its way from Chariot, where none is stored', async () => {
@@ -792,10 +828,10 @@ describe('/admin/donations load', () => {
 	});
 });
 
-describe('/admin/donations — the Status and Paid with filters', () => {
+describe('/admin/donations — the Status and Method filters', () => {
 	it('hands the screen its three filters in column order, each value with its word', async () => {
 		const { filters } = await runLoad();
-		expect(filters.map((f) => f.param)).toEqual(['match', 'status', 'method']);
+		expect(filters.map((f) => f.param)).toEqual(['method', 'match', 'status']);
 		const method = filters.find((f) => f.param === 'method');
 		expect(method?.options).toContainEqual({ value: 'ach', label: 'Bank transfer' });
 	});

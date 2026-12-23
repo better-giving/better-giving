@@ -50,14 +50,14 @@ const JAMES: WaitingPledge = {
 const GIFT = {
 	id: '019fb300-0000-7000-8000-000000000001',
 	donorName: 'Ada Lovelace',
-	amount: '$20.00',
+	donorEmail: null,
+	amount: { currency: 'USD', figure: '20.00', quoted: null, frequency: 'One-time' },
 	receivedAt: '2026-11-12T16:12:00.000Z',
-	source: null,
+	origin: null,
 	note: null,
 	noteStanding: 'private',
 	status: 'completed',
-	paidWith: 'Card',
-	repeating: false,
+	method: 'Card',
 	tribute: null,
 	program: null,
 	trackingId: null,
@@ -124,6 +124,7 @@ async function screen(stored: Waiting, answer: Answer, next: string | null = nul
 				next,
 				filters: [],
 				filtered: false,
+				waiting: now.total > 0,
 				received: useLastReceived()
 			}),
 			// stand-ins for the gifts table's filter and pager, which navigate the route's search.
@@ -589,7 +590,9 @@ describe('the line a landed Mark received leaves', () => {
 		vi.stubGlobal('fetch', async () => Response.json({ kind: 'rows', rows: [older], next: null }));
 		const { root, posted } = await screen(BOTH, recording, 'past-ada');
 		const donors = () =>
-			[...root.querySelectorAll(`#${GIFTS_FRAME_ID} tbody th`)].map((th) => th.textContent);
+			[...root.querySelectorAll(`#${GIFTS_FRAME_ID} tbody a[href^="/admin/donations/"]`)].map(
+				(link) => link.textContent
+			);
 		await press(button(root, 'Load more'));
 		await vi.waitFor(() => expect(donors()).toEqual(['Ada Lovelace', 'Ben Cruz']));
 

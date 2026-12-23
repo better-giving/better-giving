@@ -723,6 +723,12 @@ describe('the route surface', () => {
 		expect(await statusAt('/admin/books/journal')).toBe(404);
 	});
 
+	it('serves the gifts file, and never its address as a gift’s own page', async () => {
+		expect(await matchedFileAt('/admin/donations/export/gifts')).toBe(
+			'routes/_app.admin.donations.export_.gifts.ts'
+		);
+	});
+
 	// a gift's own page takes the segment after /admin/donations, and the named screens beside it
 	// keep theirs.
 	it('serves a gift’s own page under the gifts list, beside the screens named there', async () => {
