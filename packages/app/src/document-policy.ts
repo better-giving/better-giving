@@ -29,7 +29,7 @@ import { PAYPAL_DEFAULT_API_URL, paypalApiOrigin, paypalSdkUrl } from '$lib/serv
 // screen's handle widens the dashboard's policy by what that screen draws and no further, and the
 // Allow screen's by the one origin its form is answered with a redirect to.
 //
-// no document may be framed. the preview of a page's draft (./routes/preview.$pageId.tsx) opens in
+// no document may be framed. the preview of a page (./routes/preview.$pageId.tsx) opens in
 // a tab of its own, under the donor page's policy, since what it draws is the donor page.
 //
 // every document allows inline style, the dashboard's as well as the donor page's. operator

@@ -15,7 +15,8 @@ import { hashOf, randomToken } from './keys';
 // endpoint (src/routes/photo._index.ts) with the token in `Authorization: Bearer`. neither needs a
 // dashboard session — the token is the permission, and it is good for `PHOTO_LINK_TTL_MS`, for one
 // upload, while the connection that asked for it stands. the photo lands on the page through
-// `editPage`, where donors see it at once if it is published. only a campaign holds photos: the donation page draws one fixed layout with none.
+// `editPage`, where donors see it at once if it is published. only a campaign holds photos: the
+// donation page draws one fixed layout with none.
 
 export const PHOTO_LINK_TTL_MS = 30 * 60_000;
 

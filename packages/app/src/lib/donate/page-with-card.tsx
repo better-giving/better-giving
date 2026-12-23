@@ -32,7 +32,7 @@ export type PageWithCardProps = Omit<
 	| 'chooserLocked'
 	| 'donorMessages'
 > & {
-	/** the served configuration the form takes the gift against; in the preview, the draft's. */
+	/** the served configuration the form takes the gift against; in the preview, the loader's. */
 	readonly config: FormConfig;
 	/** the height the page holds for the form until it mounts, reckoned by the loader. */
 	readonly reserve: GiftFormReserve;

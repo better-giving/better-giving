@@ -99,7 +99,12 @@ async function campaign(
 	extra: Partial<Page> = state === 'ended' ? PAST_END : {}
 ) {
 	const published = state === 'live' || state === 'ended';
-	const pageId = await insertPage(db, 'campaign', { ...defaultCampaign(), ...extra }, { published });
+	const pageId = await insertPage(
+		db,
+		'campaign',
+		{ ...defaultCampaign(), ...extra },
+		{ published }
+	);
 	await db
 		.update(page)
 		.set({

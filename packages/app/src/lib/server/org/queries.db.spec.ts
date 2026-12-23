@@ -1,5 +1,4 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { defaultCampaign } from '../../page/defaults';
 import { createDb, type Db } from '../db/client';
 import { program } from '../db/schema';
 import { stored } from '../images/image.testing';

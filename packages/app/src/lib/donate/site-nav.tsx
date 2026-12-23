@@ -14,7 +14,7 @@ import type { PageLogo } from './page-view';
 // the top of every donor page, and of the supporter's own screens: the registry's site-nav
 // (packages/operator/src/registry/styles/site-nav-css.usage.md), its skip link first in the tab
 // order and the organisation's logo and name as the home link, then the nav's one link, Donate, to
-// `/`. `/` is the Donation page itself, so that page, and its draft preview, draws no Donate link.
+// `/`. `/` is the Donation page itself, so that page, and its preview, draws no Donate link.
 // the menu button and its panel are drawn only where there is a link or an action to fold into
 // them, so the Donation page, which no caller gives actions, is the home link alone at both widths.
 //
@@ -37,7 +37,7 @@ export type SiteNavProps = {
 	readonly name: string | null;
 	/** the organisation's logo, beside its name; null where it has none. */
 	readonly logo: PageLogo | null;
-	/** whether this is the Donation page, at `/` or its draft preview, which draws no Donate link. */
+	/** whether this is the Donation page, at `/` or its preview, which draws no Donate link. */
 	readonly current: boolean;
 	/**
 	 * the bar's actions, a signed-in supporter's account on their own screens: drawn at the bar's end

@@ -79,7 +79,7 @@ import { isWordmark, MAIN_ID, SiteNav } from './site-nav';
 //
 // the site nav (./site-nav.tsx) stands over every page, the Donation page under its profile head
 // included. on the Donation page it draws the home link and no Donate link, since `/` is that
-// page; the check is the page's `type` below, so the Donation page's draft preview, which is not at
+// page; the check is the page's `type` below, so the Donation page's preview, which is not at
 // `/`, draws none either. a program's photo stands on its chooser option. every image arrives by
 // stored image id, drawn from the deployment's own image route and never from an address a page
 // carries.
@@ -137,7 +137,7 @@ export type PageViewProps = {
 	 * the whole layout, messages included. off or absent, nothing stands in its place.
 	 */
 	readonly fundraiserEntry?: boolean | undefined;
-	/** drawn as the preview of a draft: a press reaches nothing outside `PREVIEW_LIVE`. */
+	/** drawn as the staff preview: a press reaches nothing outside `PREVIEW_LIVE`. */
 	readonly preview?: boolean;
 	/** the caller's placement of the page root. */
 	readonly className?: string;
@@ -564,13 +564,13 @@ const TAB_STOPS =
 
 /**
  * the one part of the preview a press still reaches: messages from donors, whose Show more is a read
- * of what `/` shows (../../routes/preview.$pageId.tsx), not an act on the draft.
+ * of what `/` shows (../../routes/preview.$pageId.tsx), not an act on the page.
  */
 const PREVIEW_LIVE = `[data-area='${MESSAGES_AREA}']`;
 
 /**
  * in the preview a press reaches nothing outside `PREVIEW_LIVE`: the preview is a picture of the
- * draft, so a link, a share or a pick in it is not followed, and no handler of a section's hears it.
+ * page, so a link, a share or a pick in it is not followed, and no handler of a section's hears it.
  * nothing else in it takes a tab stop either — the donation box is inert, and every other stop is
  * taken out of the order, a stop a later render adds as well.
  *

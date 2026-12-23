@@ -41,7 +41,7 @@ function storedJson(text: string): unknown {
 }
 
 /**
- * the page `row` stores, for an editor that has found it readable (`unreadableEditor` in
+ * the page `row` stores, for an editor that has found it readable (`isUnreadable` in
  * ./editor.ts) and a write that builds on it. a refusal throws: the editor drawn over content the
  * rule refuses offers no press that edits it, so a write reaching one was posted from a page drawn
  * before the rule narrowed, or by hand.

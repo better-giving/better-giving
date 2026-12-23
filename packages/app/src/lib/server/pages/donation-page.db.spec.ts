@@ -96,9 +96,9 @@ describe('the Donation page’s program, while the operator has chosen none', ()
 		general.set(WHICH_FORM, 'donation-page-general');
 		general.set(RECORD_VERSION, String((await versionNow()).getTime()));
 		general.set('heading', 'Give to Elm Street');
-		expect(
-			await saveDonationPageGeneral(db, { type: 'donation_page' }, general, 'gone')
-		).toEqual({ saved: 'donation-page-general' });
+		expect(await saveDonationPageGeneral(db, { type: 'donation_page' }, general, 'gone')).toEqual({
+			saved: 'donation-page-general'
+		});
 
 		await activePrograms('Food bank', 'Shelter');
 		expect(await ownedProgram((await ensureDonationPage(db)).formId)).toEqual({

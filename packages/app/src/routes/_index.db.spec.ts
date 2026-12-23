@@ -1,4 +1,3 @@
-import { eq } from 'drizzle-orm';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';

@@ -302,7 +302,7 @@ describe('Settings', () => {
 
 		await press(pageId, EDIT_FORMS.campaignSettings, SETTINGS_BOXES());
 
-		const { content, owned } = await stored(pageId);
+		const { content } = await stored(pageId);
 		expect([content.shareMessage, content.endsAt, content.endsZone]).toEqual([
 			undefined,
 			undefined,
@@ -445,7 +445,10 @@ describe('Media', () => {
 		);
 
 		await press(pageId, EDIT_FORMS.campaignMedia, [['hero_image_id', banner]]);
-		expect((await stored(pageId)).content.hero).toEqual({ imageId: banner, alt: 'Coats on a rail' });
+		expect((await stored(pageId)).content.hero).toEqual({
+			imageId: banner,
+			alt: 'Coats on a rail'
+		});
 
 		await press(pageId, EDIT_FORMS.campaignMedia, [['hero_image_id', '']]);
 		expect((await stored(pageId)).content.hero).toBeUndefined();
@@ -556,26 +559,29 @@ describe('General', () => {
 	it.each([
 		['published', true],
 		['unpublished', false]
-	])('asks before taking an ended, %s campaign’s link, which that one then gives up', async (_, published) => {
-		const holder = await insertPage(db, 'campaign', withPage({}), { published: true });
-		const held = fresh('coats');
-		await slugged(holder, held);
-		await setPublished(db, holder, 'current', published);
-		await endAsItStands(db, holder);
-		const pageId = await insertPage(db, 'campaign');
-		const fields = await general(pageId, { slug: held });
+	])(
+		'asks before taking an ended, %s campaign’s link, which that one then gives up',
+		async (_, published) => {
+			const holder = await insertPage(db, 'campaign', withPage({}), { published: true });
+			const held = fresh('coats');
+			await slugged(holder, held);
+			await setPublished(db, holder, 'current', published);
+			await endAsItStands(db, holder);
+			const pageId = await insertPage(db, 'campaign');
+			const fields = await general(pageId, { slug: held });
 
-		expect(await press(pageId, EDIT_FORMS.campaignGeneral, fields)).toEqual({
-			ask: { kind: 'takeover', holder: 'Winter coat drive', to: `/${held}` }
-		});
-		expect((await stored(holder)).row.slug).toBe(held);
+			expect(await press(pageId, EDIT_FORMS.campaignGeneral, fields)).toEqual({
+				ask: { kind: 'takeover', holder: 'Winter coat drive', to: `/${held}` }
+			});
+			expect((await stored(holder)).row.slug).toBe(held);
 
-		expect(
-			await press(pageId, EDIT_FORMS.campaignGeneral, [...fields, ['takeover', 'on']])
-		).toEqual({ saved: 'campaign-general' });
-		expect((await stored(pageId)).row.slug).toBe(held);
-		expect((await stored(holder)).row).toMatchObject({ slug: null, published });
-	});
+			expect(
+				await press(pageId, EDIT_FORMS.campaignGeneral, [...fields, ['takeover', 'on']])
+			).toEqual({ saved: 'campaign-general' });
+			expect((await stored(pageId)).row.slug).toBe(held);
+			expect((await stored(holder)).row).toMatchObject({ slug: null, published });
+		}
+	);
 
 	it('refuses a link another campaign holds, an unpublished one included, naming it', async () => {
 		const holder = await insertPage(db, 'campaign', withPage({}), { published: true });
@@ -707,7 +713,7 @@ describe('the Donation page’s cards', () => {
 		]);
 
 		expect(answer).toEqual({ saved: 'donation-page-settings' });
-		const { content, owned } = await stored(pageId);
+		const { content } = await stored(pageId);
 		expect(content.switches).toEqual({ openOnMonthly: false, dedicationOn: true });
 		expect(content.shareMessage).toBe('Join me');
 	});

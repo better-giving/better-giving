@@ -13,7 +13,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { NO_FORM } from '$lib/donate/copy';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import { NEW_FORM } from '$lib/forms/new-form';
-import { defaultCampaign, defaultDonationPage } from '$lib/page/defaults';
+import { defaultCampaign } from '$lib/page/defaults';
 import { createDb } from '$lib/server/db/client';
 import { page, program } from '$lib/server/db/schema';
 import { edgeCache } from '$lib/server/edge-cache.testing';
@@ -787,33 +787,30 @@ describe('a campaign its editor publishes', () => {
 	it.each([
 		['Open on monthly', 'open_on_monthly', { monthly: true }],
 		['Dedication on by default', 'dedication_on', { dedication: true }]
-	])(
-		'opens the box with “%s” from the save that ticks it',
-		async (_, box, opening) => {
-			const { pageId } = await create('Winter coat drive');
-			await press(pageId, 'page-published', { published: 'on' });
-			const opened = async () => {
-				const answered = await visit('/winter-coat-drive');
-				if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
-				return answered.data.view.opening;
-			};
-			expect(await opened()).toBeUndefined();
+	])('opens the box with “%s” from the save that ticks it', async (_, box, opening) => {
+		const { pageId } = await create('Winter coat drive');
+		await press(pageId, 'page-published', { published: 'on' });
+		const opened = async () => {
+			const answered = await visit('/winter-coat-drive');
+			if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
+			return answered.data.view.opening;
+		};
+		expect(await opened()).toBeUndefined();
 
-			await press(pageId, 'campaign-settings', {
-				program_mode: 'none',
-				program_id: '',
-				min_minor: '5',
-				max_minor: '5000',
-				benefit_description: '',
-				benefit_value_minor: '',
-				share_message: '',
-				end_date: '',
-				time_zone: '',
-				[box]: 'on'
-			});
-			expect(await opened()).toEqual(opening);
-		}
-	);
+		await press(pageId, 'campaign-settings', {
+			program_mode: 'none',
+			program_id: '',
+			min_minor: '5',
+			max_minor: '5000',
+			benefit_description: '',
+			benefit_value_minor: '',
+			share_message: '',
+			end_date: '',
+			time_zone: '',
+			[box]: 'on'
+		});
+		expect(await opened()).toEqual(opening);
+	});
 
 	it('answers nothing at its address once unpublished, and draws it again once republished', async () => {
 		const { pageId } = await create('Winter coat drive');
