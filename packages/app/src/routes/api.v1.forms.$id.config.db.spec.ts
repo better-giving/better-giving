@@ -280,7 +280,7 @@ describe('GET /api/v1/forms/:id/config', () => {
 	it('sends a draft form to Forms to set it live', async () => {
 		await run(stmt(`update form set status = 'draft' where id = ?`, FORM_ID));
 		const { fix } = (await (await get()).json()) as { fix: string };
-		expect(fix).toContain('Open Forms in /admin');
+		expect(fix).toContain('Open Donation forms in /admin');
 	});
 
 	/**

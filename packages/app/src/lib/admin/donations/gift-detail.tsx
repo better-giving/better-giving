@@ -87,7 +87,7 @@ export type GiftDetailProps = {
 	 * on a gift whose match names an employer.
 	 */
 	readonly mailingAddressMissing: boolean;
-	/** whether this viewer may open Settings ($lib/admin/destinations.ts), where the address is saved. */
+	/** whether this viewer may open Organization ($lib/admin/destinations.ts), where the address is saved. */
 	readonly canOpenSettings: boolean;
 	readonly result?: GiftMatchResult | undefined;
 };
@@ -506,7 +506,7 @@ function VoidDialog({
 
 /**
  * the profile holds no whole mailing address, so the filing details donors are given leave it out.
- * staff who may open Settings are taken there; a member is told who can.
+ * staff who may open Organization are taken there; a member is told who can.
  */
 export function MissingAddressNotice({ canOpenSettings }: { readonly canOpenSettings: boolean }) {
 	return (
