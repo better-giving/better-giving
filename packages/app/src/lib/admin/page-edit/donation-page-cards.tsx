@@ -97,7 +97,6 @@ export function DonationPageGivingCard({ seed, version }: CardProps<DonationPage
 				boxes={{ program_mode: fields.program_mode, program_id: fields.program_id }}
 				programs={seed.programs}
 				retired={seed.retired}
-				heading="h3"
 			/>
 			<FormGivingFields
 				boxes={{ min_minor: fields.min_minor, max_minor: fields.max_minor }}

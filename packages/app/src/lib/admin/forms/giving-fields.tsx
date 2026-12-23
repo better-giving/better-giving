@@ -5,17 +5,16 @@ import {
 	RepeatingRows,
 	type RowControl
 } from '@better-giving/operator/components/forms/RepeatingRows';
-import { StatedValue } from '@better-giving/operator/components/forms/StatedValue';
+import { Groups } from '@better-giving/operator/components/shell/Layout';
 import {
 	type KeyboardEvent,
 	type MouseEvent,
-	type ReactNode,
 	type SyntheticEvent,
 	useEffect,
 	useRef,
 	useState
 } from 'react';
-import { formatMinorBrief, minorUnitDigits } from '$lib/donations/money';
+import { currencySymbol, formatMinorBrief, minorUnitDigits } from '$lib/donations/money';
 import {
 	MAX_SUGGESTED_AMOUNTS,
 	majorEntry,
@@ -29,11 +28,13 @@ import { drawAmountEntry, keyInAmountBox, regroupAmountBox } from '../amount-box
 import { type Box, boxErrorId, boxProps, listPress, useHydrated } from '../use-admin-form';
 import { BENEFIT_LIMITS, BenefitFields } from './benefit-fields';
 
-// what a donor may give: the currency the figures are in, the two bounds, the amounts a donor is
-// offered as buttons, and what a donor gets back for a gift.
+// what a donor may give: the amounts a donor is offered as buttons, the two bounds, and what a
+// donor gets back for a gift.
 //
-// one of the four group components — see ./name-fields.tsx for why they are four and why each
-// takes its own boxes rather than a form.
+// one of the group components a donation form's editor mounts, two of them drawn by the page editor
+// as well (../page-edit/donation-page-cards.tsx). each takes its own boxes and never a form: the two
+// screens hold different statements, and conform's metadata satisfies `Box` in ../use-admin-form.ts
+// from either. the card around it is the mounting screen's, and so is the submit.
 //
 // these fields are one group because the rules between them are: the two bounds being the right way
 // round, a suggestion being inside them, and the smallest gift covering what the donor gets back
@@ -47,8 +48,8 @@ import { BENEFIT_LIMITS, BenefitFields } from './benefit-fields';
 // a row are the form's own controls, handed in as button props by the screen that holds the form,
 // so this group states no intent of its own and neither screen states the arithmetic twice. they
 // are drawn through `listPress` (../use-admin-form.ts), which keeps them from being the form's
-// default button: Enter in any box here presses the screen's own submit — the sheet's Done, the
-// group's Save, Create — and never Add.
+// default button: Enter in any box here presses the screen's own submit — the
+// card's Save — and never Add.
 //
 // the rows are the library's `RepeatingRows`
 // (packages/operator/src/components/forms/RepeatingRows.jsx), handed those two controls through
@@ -206,15 +207,10 @@ type FormGivingFieldsProps = {
 	readonly benefit?: { readonly benefit_description: Box; readonly benefit_value_minor: Box };
 	/** the amounts group, which is a list of boxes rather than one. */
 	readonly amounts: AmountRows;
-	/** the currency the form charges in. stated, never editable — v0 is USD-only. */
+	/** the currency the form charges in, whose mark stands before every figure. */
 	readonly currency: string;
-	/**
-	 * the group's own submit, at the foot of the group it saves. absent on the create screen, which
-	 * has one submit for all four groups.
-	 */
-	readonly footer?: ReactNode;
-	/** the group's heading level: `h2` on a form screen, `h3` in a sheet whose title is the `h2`. */
-	readonly heading?: 'h2' | 'h3' | undefined;
+	/** the group's heading, on a card that heads each of its groups. */
+	readonly heading?: 'h3' | undefined;
 };
 
 export function FormGivingFields({
@@ -222,8 +218,7 @@ export function FormGivingFields({
 	benefit,
 	amounts,
 	currency,
-	footer,
-	heading: Heading = 'h2'
+	heading: Heading
 }: FormGivingFieldsProps) {
 	const hydrated = useHydrated();
 	// the rows a press was held over at the cap. the sentence stands while they are the rows on
@@ -271,6 +266,8 @@ export function FormGivingFields({
 	// to type into one box. `majorEntry` and not the padded `majorText`, so the ghost figure is the
 	// keystrokes an operator would actually make: `50`, not `50.00`.
 	const suggestedExample = majorEntry(5000, currency);
+
+	const symbol = currencySymbol(currency);
 
 	const ladder = ladderFor(currency);
 	const stops = ladder.map((minor) => formatMinorBrief(minor, currency));
@@ -421,15 +418,50 @@ export function FormGivingFields({
 
 	return (
 		<>
-			<Heading>What a donor may give</Heading>
+			{Heading ? <Heading>What a donor may give</Heading> : null}
 
-			<div className="adm-stack">
-				{/* a value that is stated and never editable. it is not a disabled box: disabled reads
-				    as "unavailable for now, probably by mistake", which is the opposite of "fixed for
-				    this deployment". */}
-				<StatedValue label="Currency" value={currency}>
-					Every form on this deployment takes gifts in this currency.
-				</StatedValue>
+			<Groups>
+				{/* the legend names the group in the plural and each row is one amount, so a row and
+				    its Remove are named by `rowLabel` rather than the legend.
+
+				    each one is a button on a card a donor reads on a phone. how an amount is written is
+				    not stated here: one box takes one amount and the placeholder shows the shape, and
+				    `amountRule` in `$lib/forms/amounts.ts` ends every sentence one of these boxes is
+				    refused with. */}
+				<RepeatingRows
+					id={amounts.id}
+					legend={FORM_FIELD_LABELS.suggested_amounts}
+					rowLabel="suggested amount"
+					hint="A donor sees these in the order you write them, and can still give any amount between the smallest and largest gift."
+					describedBy={capError ? capErrorId : undefined}
+					placeholder={suggestedExample}
+					addLabel="Add an amount"
+					add={add}
+					rows={amounts.rows.map((row, index) => ({
+						// bound the way every other box on these screens is: the message under a row is
+						// that row's own, and the standing hint is composed in beside it rather than
+						// replacing the message's id (../use-admin-form.ts). the sentence goes over as a
+						// node for the reason the bounds' do.
+						...boxProps(row, { describedBy: suggestedHintId }),
+						prefix: symbol,
+						defaultValue: seed(row),
+						...money(),
+						key: row.key,
+						className: 'adm-num',
+						inputMode: 'decimal',
+						error: row.errors?.[0] === undefined ? undefined : <MarkedText text={row.errors[0]} />,
+						// a lone row draws no Remove: with one box left there is nothing to choose
+						// between, and a control that would leave the group empty is one the group has
+						// no state for. it comes back on every row the moment there are two.
+						remove: amounts.rows.length > 1 ? drawn(amounts.remove(index), hydrated) : undefined
+					}))}
+				/>
+
+				{capError ? (
+					<FieldMessage key={heldPresses} id={capErrorId}>
+						<MarkedText text={capError} />
+					</FieldMessage>
+				) : null}
 
 				{/* a fieldset in every state, and never only when something is wrong: the two bounds
 				    are one decision and the legend is what names it, and a group that appeared on a
@@ -476,6 +508,7 @@ export function FormGivingFields({
 							inputMode="decimal"
 							required
 							{...boxProps(boxes.min_minor)}
+							prefix={symbol}
 							defaultValue={seed(boxes.min_minor)}
 							{...money(typedLower)}
 							error={
@@ -490,6 +523,7 @@ export function FormGivingFields({
 							inputMode="decimal"
 							required
 							{...boxProps(boxes.max_minor)}
+							prefix={symbol}
 							defaultValue={seed(boxes.max_minor)}
 							{...money(typedUpper)}
 							error={
@@ -501,47 +535,6 @@ export function FormGivingFields({
 					</div>
 				</fieldset>
 
-				{/* the legend names the group in the plural and each row is one amount, so a row and
-				    its Remove are named by `rowLabel` rather than the legend.
-
-				    each one is a button on a card a donor reads on a phone. neither the unit nor how an
-				    amount is written is stated here: one box takes one amount and the placeholder
-				    shows the shape, and `amountRule` in `$lib/forms/amounts.ts` ends every sentence
-				    one of these boxes is refused with. */}
-				<RepeatingRows
-					id={amounts.id}
-					legend={FORM_FIELD_LABELS.suggested_amounts}
-					rowLabel="suggested amount"
-					hint="A donor sees these in the order you write them, and can still give any amount between the smallest and largest gift."
-					describedBy={capError ? capErrorId : undefined}
-					placeholder={suggestedExample}
-					addLabel="Add an amount"
-					add={add}
-					rows={amounts.rows.map((row, index) => ({
-						// bound the way every other box on these screens is: the message under a row is
-						// that row's own, and the standing hint is composed in beside it rather than
-						// replacing the message's id (../use-admin-form.ts). the sentence goes over as a
-						// node for the reason the bounds' do.
-						...boxProps(row, { describedBy: suggestedHintId }),
-						defaultValue: seed(row),
-						...money(),
-						key: row.key,
-						className: 'adm-num',
-						inputMode: 'decimal',
-						error: row.errors?.[0] === undefined ? undefined : <MarkedText text={row.errors[0]} />,
-						// a lone row draws no Remove: with one box left there is nothing to choose
-						// between, and a control that would leave the group empty is one the group has
-						// no state for. it comes back on every row the moment there are two.
-						remove: amounts.rows.length > 1 ? drawn(amounts.remove(index), hydrated) : undefined
-					}))}
-				/>
-
-				{capError ? (
-					<FieldMessage key={heldPresses} id={capErrorId}>
-						<MarkedText text={capError} />
-					</FieldMessage>
-				) : null}
-
 				{benefit ? (
 					<BenefitFields
 						id={`${amounts.id}-benefit`}
@@ -550,9 +543,7 @@ export function FormGivingFields({
 						hint={BENEFIT_LIMITS}
 					/>
 				) : null}
-			</div>
-
-			{footer ? <div className="adm-actions">{footer}</div> : null}
+			</Groups>
 		</>
 	);
 }

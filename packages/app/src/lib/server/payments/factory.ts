@@ -278,11 +278,14 @@ export type ServedProcessors = {
 	 * page takes its own entry by name.
 	 */
 	readonly providers: readonly Provider[];
-	/**
-	 * every processor whose credentials are set, browser half or not, in `PROCESSOR_NAMES` order —
-	 * what a refusal names as the accounts it read.
-	 */
+	/** every processor whose credentials are set, browser half or not, in `PROCESSOR_NAMES` order. */
 	readonly configured: readonly ProcessorName[];
+	/**
+	 * every processor that can settle a gift here (`settlementReady`), browser half or not, in
+	 * `PROCESSOR_NAMES` order. a form offers these processors' rails and no other's, and a refusal
+	 * names them as the accounts it read.
+	 */
+	readonly ready: readonly ProcessorName[];
 	/**
 	 * whether any processor can settle a gift on a form served here.
 	 *
@@ -328,6 +331,7 @@ export function servedProcessors(source: unknown): ServedProcessors {
 		return {
 			providers: [],
 			configured: [],
+			ready: [],
 			serves: false,
 			shortfall: 'this deployment’s configuration could not be read',
 			fix: processorSetupFix(PROCESSOR_NAMES)
@@ -345,11 +349,12 @@ export function servedProcessors(source: unknown): ServedProcessors {
 	});
 
 	const configured = PROCESSOR_NAMES.filter((name) => configuredFor(env, name));
-	const serves = PROCESSOR_NAMES.some((name) => settlementReady(env, name));
+	const ready = PROCESSOR_NAMES.filter((name) => settlementReady(env, name));
 	return {
 		providers,
 		configured,
-		serves,
+		ready,
+		serves: ready.length > 0,
 		shortfall: shortfall(env),
 		fix: processorSetupFix(startedOn(env), env)
 	};

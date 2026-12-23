@@ -1,7 +1,7 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, onTestFinished } from 'vitest';
-import { PROGRAM_MODE_NOTES } from '$lib/forms/program-modes';
+import { PROGRAM_CHOICE_NOTE } from '$lib/forms/program-modes';
 import { boxErrorId } from '../use-admin-form';
 import { FormProgramFields } from './program-fields';
 
@@ -116,21 +116,11 @@ async function choose(root: HTMLElement, mode: string): Promise<void> {
 	await act(async () => line.click());
 }
 
-it('opens with the heading its sibling groups open with', () => {
-	// the group's place in the screen's outline, which the legend below it does not take: a legend
-	// is not in the document outline, so a group whose only name was one would be a section a
-	// reader moving by heading never lands on.
-	expect(group().querySelector('h2')?.textContent).toBe('Program');
-});
-
-it('names the fieldset for its question rather than repeating the heading', () => {
-	// the legend is what a reader hears the group called, and the heading's word again is the group
-	// naming itself twice, one line under the other.
+it('says the word once, as the label of the one select', () => {
 	const root = group();
-	const legend = root.querySelector('legend')?.textContent;
 
-	expect(legend).toBe('Where a gift goes');
-	expect(legend).not.toBe(root.querySelector('h2')?.textContent);
+	expect(root.querySelector(`label[for="${MODE}"]`)?.textContent).toBe('Program');
+	expect(root.querySelector('legend, h2, h3')).toBeNull();
 });
 
 it('keeps the program box in the body while the mode names no program', () => {
@@ -158,9 +148,7 @@ it('draws the program box for a pinned form, and takes it away again', async () 
 	expect(drawn(root)).toBe(false);
 });
 
-it('names the program box for what it asks rather than for the group holding it', () => {
-	// the heading says `Program` and the legend asks where a gift goes; the box named for the group
-	// again is a control announced twice over and a label that has told a reader nothing new.
+it('names the program box for what it asks rather than by the word over it', () => {
 	const root = group({ mode: 'pinned' });
 
 	expect(root.querySelector(`label[for="${PROGRAM}"]`)?.textContent).toBe('Which program');
@@ -189,26 +177,15 @@ it('draws the program box on a form already pinned to one', () => {
 	expect(drawn(group({ mode: 'pinned' }))).toBe(true);
 });
 
-it('says what the chosen mode does to a gift, and follows the choice', async () => {
+it('explains the one choice whose name does not, and no other', async () => {
 	const root = group({ mode: 'none' });
+	const hint = () => root.querySelector(`[id="${MODE}-hint"]`)?.textContent;
 
-	// the sentence is the whole difference between the three labels, so a sentence left on the mode
-	// the screen opened with is one describing something the operator is no longer choosing.
-	expect(root.querySelector(`[id="${MODE}-hint"]`)?.textContent).toBe(PROGRAM_MODE_NOTES.none);
-
+	expect(hint()).toBeUndefined();
 	await choose(root, 'choice');
-	expect(root.querySelector(`[id="${MODE}-hint"]`)?.textContent).toBe(PROGRAM_MODE_NOTES.choice);
-	expect(root.textContent).not.toContain(PROGRAM_MODE_NOTES.none);
-});
-
-it('says the mode’s description in the quiet register, on every mode alike', () => {
-	const root = group({ mode: 'none' });
-
-	// the hint over the box rather than the standing row under it: every mode carries a
-	// description, and the standing row draws a triangle beside its words — which would put a
-	// warning against `No program`, the mode every form is saved in until somebody changes it.
-	expect(select(root, MODE).getAttribute('aria-describedby')).toBe(`${MODE}-hint`);
-	expect(root.querySelector(`[id="${MODE}-note"]`)).toBeNull();
+	expect(hint()).toBe(PROGRAM_CHOICE_NOTE);
+	await choose(root, 'pinned');
+	expect(hint()).toBeUndefined();
 });
 
 it('offers the archived program a form is still pinned to, and says it is retired', () => {

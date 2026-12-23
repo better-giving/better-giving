@@ -15,6 +15,7 @@ const ORIGIN = 'https://donations.example.workers.dev';
 const FORMS = '/admin/forms';
 const FORM_ID = 'frm_flashtransport1';
 const EDITOR = `${FORMS}/${FORM_ID}`;
+const WEBHOOK = '/admin/integrations/webhooks/whd_flashtransport1';
 
 /** a request as the browser makes it, optionally carrying what it is holding. */
 function visit(path: string, cookie?: string): Request {
@@ -88,12 +89,12 @@ describe('a flash marker', () => {
 		// the reason the two flashes have different names. both are written at `/` under a name of
 		// their own, so a create waiting to be landed on and a save waiting to be landed on are two
 		// cookies rather than one slot the second write empties.
-		const created = written(await redirectWithFlash(visit(EDITOR), CREATED_FLASH, FORMS, FORM_ID));
+		const created = written(await redirectWithFlash(visit(EDITOR), CREATED_FLASH, WEBHOOK, 'made'));
 		const saved = written(await redirectWithFlash(visit(EDITOR), SAVED_FLASH, EDITOR, 'giving'));
 		const jar = `${held(created)}; ${held(saved)}`;
 
 		expect((await takeFlash(visit(EDITOR, jar), SAVED_FLASH))?.marker).toBe('giving');
-		expect((await takeFlash(visit(FORMS, jar), CREATED_FLASH))?.marker).toBe(FORM_ID);
+		expect((await takeFlash(visit(WEBHOOK, jar), CREATED_FLASH))?.marker).toBe('made');
 	});
 
 	it('redirects to the destination it wrote the marker for', async () => {
@@ -135,12 +136,12 @@ describe('a flash marker', () => {
 		// the destination is a `Location` and a screen's address at once, and the two are not the
 		// same string: a query belongs to the redirect and never to the address a load runs for, so
 		// one stored verbatim would be a marker no screen ever matches.
-		const destination = `${FORMS}?highlight=${FORM_ID}`;
-		const sent = await redirectWithFlash(visit(EDITOR), CREATED_FLASH, destination, FORM_ID);
+		const destination = `${WEBHOOK}?tab=deliveries`;
+		const sent = await redirectWithFlash(visit(EDITOR), CREATED_FLASH, destination, 'made');
 
 		expect(sent.headers.get('Location')).toBe(destination);
-		expect((await takeFlash(visit(FORMS, held(written(sent))), CREATED_FLASH))?.marker).toBe(
-			FORM_ID
+		expect((await takeFlash(visit(WEBHOOK, held(written(sent))), CREATED_FLASH))?.marker).toBe(
+			'made'
 		);
 	});
 

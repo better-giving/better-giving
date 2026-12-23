@@ -51,7 +51,7 @@ With `NODE_ENV=production`, the server refuses to start on a `BETTER_AUTH_URL` n
 
 ## Your organisation's profile
 
-In `/admin`, Organization: find the organisation by name or EIN, which fills the registered name, EIN, and address from the IRS files, then Save. Registered name and EIN gate going live (`packages/app/src/lib/server/org/identity.ts`). A donation form can be drafted without them, and its page says what is missing. Alerts about gifts, refunds, and dispute deadlines go to every member who has joined (under Members), and only to the app's log while no member has joined.
+In `/admin`, Organization: find the organisation by name or EIN, which fills the registered name, EIN, and address from the IRS files, then Save. No donation form takes gifts until the registered name and EIN are in (`packages/app/src/lib/server/org/identity.ts`). A donation form can be created without them, and its page says what is missing. Alerts about gifts, refunds, and dispute deadlines go to every member who has joined (under Members), and only to the app's log while no member has joined.
 
 The lookup calls Better Giving's nonprofit service at `nonprofits.better.giving`. Without a key it allows a request a minute and 25 a day. `NONPROFITS_API_KEY` raises that. When it can't answer, Organization says so and the boxes save as typed.
 
@@ -76,7 +76,7 @@ Port 465 and no other, 587 included. 587 opens in the clear and upgrades only if
 
 ## Payments
 
-Each processor is the same three moves: its keys in `.env`, its payment notices registered with one command whose printed line goes in `.env` too, then one recreate. A form stays offline while any processor whose keys are set is missing its notice value, so an unset notice does not charge a donor (`packages/app/src/lib/server/forms/readiness.ts`). A donor who was charged and whose gift never reaches the books had a notice that was set and did not arrive. Payments in `/admin` shows each processor's standing and says which of those it is.
+Each processor is the same three moves: its keys in `.env`, its payment notices registered with one command whose printed line goes in `.env` too, then one recreate. A form leaves out any processor missing its notice value, and stays offline while none is ready, so an unset notice does not charge a donor (`packages/app/src/lib/server/forms/readiness.ts`). A donor who was charged and whose gift never reaches the books had a notice that was set and did not arrive. Payments in `/admin` shows each processor's standing and says which of those it is.
 
 ```sh
 docker compose run --rm app node scripts/setup-webhook.ts stripe     # or paypal, chariot
@@ -85,7 +85,7 @@ docker compose up -d --force-recreate app                            # after add
 
 The command reads `.env` and `BETTER_AUTH_URL`, registers this deployment's notice address on that processor's account, and prints the line `.env` takes (two on Chariot's first run). Everything else it says goes to stderr. It exits 1 on a missing value or a refusal, and 2 on a name it does not know (`packages/app/scripts/setup-webhook.ts`). `run --rm` reads `.env` as it is now. `docker compose exec app …` reads what the running container started with, so it needs a recreate first. From a checkout, `pnpm -s setup-webhook:<name>` does the same against `packages/app/.env`.
 
-Then, under Payments, press Set up recurring gifts on each processor that takes them, if its rows read Not set up. A form can go live once one processor can settle a gift: its keys and its payment-notice value. Keys alone leave the form offline (`packages/app/src/lib/server/forms/readiness.ts`).
+Then, under Payments, press Set up recurring gifts on each processor that takes them, if its rows read Not set up. A form can take gifts once one processor can settle a gift: its keys and its payment-notice value. Keys alone leave the form offline (`packages/app/src/lib/server/forms/readiness.ts`).
 
 On Fly.io the same command runs over SSH and the printed line is imported as a secret ([Deployment](../DEPLOY.md#flyio)).
 

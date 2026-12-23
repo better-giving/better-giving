@@ -314,7 +314,7 @@ const NO_SUCH_PROGRAM: Issue = {
 	message: 'is not a program this deployment still offers; ask the operator which program to use'
 };
 
-/** what a refusal of Live says of each line of the dashboard's block, by its job. */
+/** what a refusal of Active says of each line of the dashboard's block, by its job. */
 const WITHHELD_BY: Readonly<Record<FormReadinessJob, string>> = {
 	organisation:
 		'the organization’s details are not finished, and a form serves no donor until they are; whoever runs the server fills them in on the Organization page',
@@ -325,9 +325,9 @@ const WITHHELD_BY: Readonly<Record<FormReadinessJob, string>> = {
 };
 
 /**
- * why a form cannot be live on this deployment yet, or `null` where it can: the gate the
- * dashboard's two form screens hold Live behind (`formsReadiness`, `anyBlocker`), worded for the
- * chat by the lines that block.
+ * why a form cannot be active on this deployment yet, or `null` where it can: the gate a form's
+ * page holds Active behind (`formsReadiness`, `anyBlocker`), worded for the chat by the lines that
+ * block.
  */
 async function liveWithheld(db: Db, config: ConfigEnv): Promise<string | null> {
 	const lines = formsReadiness(await readOrgProfile(db), config);
@@ -339,9 +339,10 @@ async function liveWithheld(db: Db, config: ConfigEnv): Promise<string | null> {
 }
 
 /**
- * makes a form, through the rules and the defaults of the dashboard's Add a donation form: what the
- * body leaves out is what that screen opens on (`NEW_FORM`). a draft is made whatever the
- * deployment lacks, as that screen saves one; a live one only where nothing withholds Live.
+ * makes a form, through the rules and the defaults of the dashboard's Create form: what the body
+ * leaves out is what that starts a form on (`NEW_FORM`), except that the status stands as sent. an
+ * inactive form is made whatever the deployment lacks; an active one only where nothing withholds
+ * Active.
  */
 export async function createConnectorForm(
 	db: Db,
@@ -419,8 +420,8 @@ function reachesDonors(stored: StoredForm, body: Record<string, unknown>): boole
 function unconfirmed(stored: StoredForm): Refused {
 	const where =
 		stored.status === 'live'
-			? 'This form is live, so the edit reaches every site already embedding it'
-			: 'This edit sets the form live, so it starts serving on every site already embedding it';
+			? 'This form is active, so the edit reaches every site already embedding it'
+			: 'This edit makes the form active, so it starts serving on every site already embedding it';
 	return {
 		ok: false,
 		status: 422,
@@ -448,7 +449,7 @@ function unconfirmed(stored: StoredForm): Refused {
  * every group the body touches is checked before any is written, so a refusal changes nothing.
  * the writes then run one group at a time, each guarded on the version the form was read at just
  * before — the gifts first, so the one refusal only a write can make (a program retired since)
- * lands before anything is saved, and the name and status last, so a form goes live only once
+ * lands before anything is saved, and the name and status last, so a form turns active only once
  * everything else in the body has. a write that loses a race after an earlier one saved answers
  * 409 naming what was saved.
  */
@@ -508,10 +509,10 @@ export async function updateConnectorForm(
 		const parsed = parseFormName(values);
 		if (!parsed.ok) issues.push(...issuesOf(parsed.errors));
 		else {
-			// the editor's one refusal no box states: Live while a line of its block is a blocker.
+			// the editor's one refusal no box states: Active while a line of its block is a blocker.
 			const withheld = parsed.value.status === 'live' ? await liveWithheld(db, config) : null;
 			if (withheld !== null)
-				issues.push({ path: 'status', message: `cannot be live yet: ${withheld}` });
+				issues.push({ path: 'status', message: `cannot be active yet: ${withheld}` });
 			writes.push({
 				fields: 'name and status',
 				columns: parsed.value,

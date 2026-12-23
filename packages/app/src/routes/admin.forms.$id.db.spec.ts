@@ -1,35 +1,36 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { programChanged } from '$lib/admin/page-edit/changed';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import type { FormInputValues } from '$lib/forms/fields';
-import type { FormReadinessLine } from '$lib/forms/readiness';
-import { redact } from '$lib/redact';
+import { type FormReadinessLine, LIVE_WITHHELD } from '$lib/forms/readiness';
 import { createAuth } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { createDb, type Db } from '$lib/server/db/client';
-import { CREATED_FLASH, redirectWithFlash, SAVED_FLASH } from '$lib/server/flash';
+import { client, first, run, stmt } from '$lib/server/db/database.testing';
+import { edgeCache } from '$lib/server/edge-cache.testing';
+import { redirectWithFlash, SAVED_FLASH } from '$lib/server/flash';
 import { readForm } from '$lib/server/forms/queries';
+import { noteGift } from '$lib/server/pages/settled-gifts.testing';
 import { refusing } from '$lib/server/payments/provider';
 import { wallets } from '../form-wallets.testing';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import { signInAsMember } from '../staff-session.testing';
 import { finishSetup } from '../webhook-routes.testing';
-import * as layout from './_app';
-import * as editor from './_app.admin.forms.$id';
-import { client, first, run, stmt } from '$lib/server/db/database.testing';
+import * as editor from './admin.forms.$id';
 
 // a db spec because every case here reads or writes a row. the half of this route that never
-// reaches the database — a submission the parser rejects — is in `_app.admin.forms.$id.spec.ts`
-// beside this file.
+// reaches the database — a submission the parser rejects — is in `admin.forms.$id.spec.ts` beside
+// this file.
 //
 // the chain is mounted rather than the loader called, which is ../route-request.testing.ts's
-// pattern: the session gate is a `middleware` on ./_app.tsx and the handle is on the request
-// context, so a loader called on its own is a loader with the gate above it never run.
+// pattern: the session gate is this route's own `middleware` and the handle is on the request
+// context, so a loader called on its own is a loader with the gate never run.
 //
 // the deploy-time values ride in a per-request `env`: whether any processor's keys are set is one
-// of the two things the Live gate turns on, and the organisation's row is the other.
+// of the two things the Active gate turns on, and the organisation's row is the other.
 //
 // no case here is about adding or dropping a row. the amounts editor is the form layer's own list
-// field, so a row added or removed by the group's own controls is browser state that reaches no
+// field, so a row added or removed by the card's own controls is browser state that reaches no
 // action, and there is nothing written for a case to read. what that leaves — a moved row leaving
 // the save offering itself — is the form layer's own reading, mounted by `useAdminForm` in
 // `$lib/admin/use-admin-form.ts` and asserted over a real document in
@@ -50,10 +51,7 @@ const OTHER_FORM_ID = 'frm_otherformtest11';
 /** the address this screen answers on, which is also where its own redirects leave a marker. */
 const EDITOR_PATH = `/admin/forms/${FORM_ID}`;
 
-/** the ids the four forms on this screen answer to, as a body names the one it came from. */
-const NAME_FORM = 'form-edit-name';
-const PROGRAM_FORM = 'form-edit-program';
-const GIVING_FORM = 'form-edit-giving';
+const SETTINGS_FORM = 'form-edit-settings';
 const ORIGINS_FORM = 'form-edit-origins';
 const ARCHIVE_FORM = 'form-archive';
 
@@ -74,12 +72,7 @@ let revenueAccountId: string;
 
 beforeAll(async () => {
 	db = createDb(client);
-	// the pathless layout carries no path of its own, which is what makes the gate cover a screen
-	// without adding a segment to its address.
-	request = mountRoutes([
-		{ path: undefined, module: layout },
-		{ path: 'admin/forms/:id', module: editor }
-	]);
+	request = mountRoutes([{ path: 'admin/forms/:id', module: editor }]);
 	session = await signIn();
 
 	const row = await first<{ id: string }>(
@@ -106,8 +99,20 @@ async function signInColleague(): Promise<string> {
 }
 
 beforeEach(async () => {
-	// before the forms, because `page.form_id` and `supporter_page.form_id` point there and nothing
-	// carries an ON DELETE.
+	// a gift's rows before the forms, then `page` and `supporter_page`: each points at a form, and
+	// nothing carries an ON DELETE.
+	for (const table of [
+		'zapier_delivery',
+		'quickbooks_sync',
+		'ledger_entry',
+		'entry_group',
+		'payment',
+		'line_item',
+		'gift_match',
+		'donation'
+	]) {
+		await run(stmt(`delete from ${table}`));
+	}
 	await run(stmt('delete from page'));
 	await run(stmt('delete from supporter_page'));
 	await run(stmt('delete from supporter'));
@@ -210,7 +215,7 @@ async function withoutTable<T>(table: string, during: () => Promise<T>): Promise
 
 /**
  * the deploy-time values a fully set-up deployment holds: Stripe's keys and its notice secret
- * among them, so nothing stands in the way of Live.
+ * among them, so nothing stands in the way of Active.
  */
 const READY: Record<string, string> = {
 	STRIPE_PUBLISHABLE_KEY: 'pk_test_publishable',
@@ -234,11 +239,19 @@ function envOf(vars: Record<string, string>): Env {
 	return { ...bindings, ...vars } as Env;
 }
 
-/** the boxes one group is seeded with, as the screen is handed them. */
+/** the boxes each card is seeded with, as the screen is handed them. */
 type EditorBoxes = {
-	nameBoxes: { name: string; status: string };
-	programBoxes: { program_mode: string; program_id: string };
-	givingBoxes: { min_minor: string; max_minor: string; suggested_amounts: string[] };
+	settingsBoxes: {
+		name: string;
+		status: string;
+		program_mode: string;
+		program_id: string;
+		min_minor: string;
+		max_minor: string;
+		suggested_amounts: string[];
+		benefit_description: string;
+		benefit_value_minor: string;
+	};
 	originsBoxes: { allowed_origins: string[]; new_site: string };
 };
 
@@ -246,6 +259,9 @@ type EditorBoxes = {
 type Loaded = {
 	id: string;
 	name: string;
+	orgName: string | null;
+	raised: string;
+	preview: { kind: string; config?: { formId: string } } | null;
 	status: string;
 	currency: string;
 	archived: boolean;
@@ -262,7 +278,8 @@ type Loaded = {
 	liveOffered: boolean;
 	giftsBlocked: boolean;
 	deployer: boolean;
-	saved: 'name' | 'program' | 'giving' | 'origins' | null;
+	saved: 'settings' | 'origins' | null;
+	created: boolean;
 	archivedJustNow: boolean;
 	confirmArchive: boolean;
 	version: number;
@@ -337,36 +354,42 @@ function bodyOf(
 }
 
 /**
- * a submission for one group that parses, so each case states only what it is about.
- *
- * one object per group rather than one for the whole form, because the screen posts one group at a
- * time: an action parses its own schema and every box it states has to arrive, so a body carrying
- * keys from another group is not what any of them receives.
+ * a submission for one card that parses, so each case states only what it is about. every box a
+ * card states has to arrive, and a key from the other card is not what it receives.
  */
-const GROUP_BODIES: Record<string, () => Record<string, string | string[]>> = {
-	[NAME_FORM]: () => ({ name: 'Gala 2026', status: 'live' }),
-	[PROGRAM_FORM]: () => ({ program_mode: 'none', program_id: '' }),
-	[GIVING_FORM]: () => ({
+const CARD_BODIES: Record<string, () => Record<string, string | string[]>> = {
+	[SETTINGS_FORM]: () => ({
 		suggested_amounts: ['25.00', '50.00'],
 		min_minor: '5.00',
 		max_minor: '10000.00',
+		program_mode: 'none',
+		program_id: '',
 		benefit_description: '',
-		benefit_value_minor: ''
+		benefit_value_minor: '',
+		status: 'live',
+		name: 'Gala 2026'
 	}),
-	[ORIGINS_FORM]: () => ({ allowed_origins: ['https://acme.org'] })
+	[ORIGINS_FORM]: () => ({ allowed_origins: ['https://acme.org'], new_site: '' })
 };
 
 function submission(
 	form: string,
 	over: Record<string, string | string[]> = {}
 ): Record<string, string | string[]> {
-	return { ...(GROUP_BODIES[form]?.() ?? {}), ...over };
+	return { ...(CARD_BODIES[form]?.() ?? {}), ...over };
+}
+
+/** the settings card's submission with one box missing. */
+function without(box: string): Record<string, string | string[]> {
+	return Object.fromEntries(
+		Object.entries(submission(SETTINGS_FORM)).filter(([name]) => name !== box)
+	);
 }
 
 /**
  * what a rejected write hands back, off the response the deployment would send.
  *
- * `message` is the sentence keyed to no box, which on this screen is what a group says when the row
+ * `message` is the sentence keyed to no box, which on this screen is what a card says when the row
  * has gone or the write threw — and, for the archive, the whole of what a refusal can say. it is
  * read at every status rather than off the 500 arm alone, which is the one difference from the node
  * spec beside this file: the bodies here are complete, so nothing but the action's own sentence
@@ -400,8 +423,7 @@ type Redirected = { status: number; location: string | null; cookie: string | nu
  * posts a body at one of this screen's forms and hands back whatever it did.
  *
  * a real request through the mounted chain, because reading the body exactly once is one of the
- * things this route owes CLAUDE.md and calling the action directly would run it with the gate above
- * it never run.
+ * things this route owes, and calling the action directly would run it with the gate never run.
  */
 async function post(
 	form: string,
@@ -466,7 +488,7 @@ async function post(
  * after the transport changed shape.
  */
 async function markerFor(
-	name: typeof CREATED_FLASH | typeof SAVED_FLASH,
+	name: typeof SAVED_FLASH,
 	destination: string,
 	marker: string
 ): Promise<string> {
@@ -551,38 +573,37 @@ async function pageOwned(type: keyof typeof OWNED): Promise<string> {
 	return id;
 }
 
-/** how a refusal names the page that owns a row: the Home page by its word, a campaign by its name. */
-const OWNER_WORDS = { donation_page: 'the Home page', campaign: 'Winter coats' } as const;
+/** whose form a page-owned row is, and the screen it is edited on. */
+const OWNED_BY = {
+	donation_page: 'This form belongs to your Home page. Edit it from Home page.',
+	campaign: 'This form belongs to the campaign “Winter coats”. Edit it from Campaigns.'
+} as const;
 
 describe('/admin/forms/[id] — a page’s own donation settings', () => {
 	it.each(['donation_page', 'campaign'] as const)(
-		'404s for the row a %s owns, naming the page and its editor',
+		'404s for the row a %s owns, naming the page and its screen',
 		async (type) => {
 			const id = await pageOwned(type);
 			const response = await visit({ id });
 			expect(response.status).toBe(404);
-			const body = (await response.json()) as string;
-			expect(body).toContain(id);
-			expect(body).toContain(OWNER_WORDS[type]);
-			expect(body).toContain('editor');
+			expect(await response.json()).toBe(OWNED_BY[type]);
 		}
 	);
 });
 
 describe('/admin/forms/[id] — a write aimed at a page’s own donation settings', () => {
 	it.each(['donation_page', 'campaign'] as const)(
-		'refuses every group’s save on the row a %s owns, naming the page, and writes nothing',
+		'refuses both cards’ saves on the row a %s owns, naming the page, and writes nothing',
 		async (type) => {
 			// no screen draws these boxes for a page's row, so this is a hand-built body. the refusal
 			// is at the write's own `where`, and the sentence comes off the read after it.
 			const id = await pageOwned(type);
 			const before = await readForm(db, id);
 
-			for (const form of [NAME_FORM, PROGRAM_FORM, GIVING_FORM, ORIGINS_FORM]) {
+			for (const form of [SETTINGS_FORM, ORIGINS_FORM]) {
 				const { failure } = await post(form, id, submission(form));
 				expect(failure?.status, form).toBe(404);
-				expect(failure?.message, form).toContain(OWNER_WORDS[type]);
-				expect(failure?.message, form).toContain('editor');
+				expect(failure?.message, form).toBe(`Nothing was changed. ${OWNED_BY[type]}`);
 				expect(failure?.errors, form).toEqual({});
 			}
 			expect(await readForm(db, id)).toEqual(before);
@@ -595,17 +616,16 @@ describe('/admin/forms/[id] — a write aimed at a page’s own donation setting
 			const id = await pageOwned(type);
 			const { failure } = await post(ARCHIVE_FORM, id, {});
 			expect(failure?.status).toBe(404);
-			expect(failure?.message).toContain(OWNER_WORDS[type]);
-			expect(failure?.message).toContain('editor');
+			expect(failure?.message).toBe(`Nothing was changed. ${OWNED_BY[type]}`);
 			expect((await readForm(db, id))?.status).toBe('live');
 		}
 	);
 
-	it('saves every group and the archive of a form while leaving every page’s settings as they were', async () => {
+	it('saves both cards and the archive of a form while leaving every page’s settings as they were', async () => {
 		const owned = [await pageOwned('donation_page'), await pageOwned('campaign')];
 		const before = await Promise.all(owned.map((id) => readForm(db, id)));
 
-		for (const form of [NAME_FORM, PROGRAM_FORM, GIVING_FORM, ORIGINS_FORM, ARCHIVE_FORM]) {
+		for (const form of [SETTINGS_FORM, ORIGINS_FORM, ARCHIVE_FORM]) {
 			const { redirect } = await post(form, FORM_ID, submission(form));
 			expect(redirect?.status, form).toBe(303);
 		}
@@ -651,15 +671,15 @@ describe('/admin/forms/[id] — a supporter fundraiser’s own donation settings
 		const id = await fundraiserOwned();
 		const response = await visit({ id });
 		expect(response.status).toBe(404);
-		const body = (await response.json()) as string;
-		expect(body).toContain(id);
-		expect(body).toContain('the supporter campaign “Run for the shelter”');
+		expect(await response.json()).toBe(
+			'This form belongs to the supporter campaign “Run for the shelter” and can’t be edited here.'
+		);
 	});
 
 	it('refuses every save and the archive as the fundraiser’s, never as stale, and writes nothing', async () => {
 		const id = await fundraiserOwned();
 		const before = await readForm(db, id);
-		for (const form of [NAME_FORM, PROGRAM_FORM, GIVING_FORM, ORIGINS_FORM]) {
+		for (const form of [SETTINGS_FORM, ORIGINS_FORM]) {
 			const { failure } = await post(form, id, submission(form));
 			expect(failure?.status, form).toBe(404);
 			expect(failure?.message, form).toContain('the supporter campaign “Run for the shelter”');
@@ -668,6 +688,23 @@ describe('/admin/forms/[id] — a supporter fundraiser’s own donation settings
 		expect(failure?.status).toBe(404);
 		expect(failure?.message).toContain('the supporter campaign “Run for the shelter”');
 		expect(await readForm(db, id)).toEqual(before);
+	});
+});
+
+describe('/admin/forms/[id] with no session', () => {
+	it('sends a read and a save to sign in, and changes nothing', async () => {
+		const before = await readForm(db, FORM_ID);
+
+		// the page is outside the admin shell, so its own gate is the only one in front of it.
+		const read = await request(new Request(`${ORIGIN}${EDITOR_PATH}`), { env: envOf(READY) });
+		expect(read.status).toBe(303);
+		expect(read.headers.get('location')).toMatch(/^\/login/);
+
+		const { redirect } = await post(SETTINGS_FORM, FORM_ID, submission(SETTINGS_FORM), READY, {
+			cookie: ''
+		});
+		expect(redirect?.location).toMatch(/^\/login/);
+		expect(await readForm(db, FORM_ID)).toEqual(before);
 	});
 });
 
@@ -686,13 +723,12 @@ describe('/admin/forms/[id] load', () => {
 			max_minor: '10,000',
 			allowed_origins: ['https://acme.org']
 		});
-		// shown and never editable: an operator who cannot see the currency cannot tell what their
-		// form charges in.
+		// the mark before every amount box is read off this.
 		expect(currency).toBe('USD');
 	});
 
 	// a box opened blank over a stored benefit would wipe it at the next save of the amounts.
-	it('opens the giving boxes on the stored benefit', async () => {
+	it('opens the benefit boxes on the stored benefit', async () => {
 		await run(
 			stmt(
 				`update form set benefit_description = 'two gala tickets', benefit_value_minor = 400
@@ -701,8 +737,7 @@ describe('/admin/forms/[id] load', () => {
 			)
 		);
 
-		const { editor } = await runLoad();
-		expect(editor?.givingBoxes).toMatchObject({
+		expect((await boxes()).settingsBoxes).toMatchObject({
 			benefit_description: 'two gala tickets',
 			benefit_value_minor: '4'
 		});
@@ -714,7 +749,7 @@ describe('/admin/forms/[id] load', () => {
 		// `$lib/forms/amounts.ts` drops a row nobody typed into — so a form that stores no tiles is
 		// unchanged by opening this screen and saving it.
 		await run(stmt('update form set suggested_amounts = ? where id = ?', '[]', FORM_ID));
-		expect((await boxes()).givingBoxes.suggested_amounts).toEqual(['']);
+		expect((await boxes()).settingsBoxes.suggested_amounts).toEqual(['']);
 		// and the record an archived form renders reads the row rather than the boxes: no amounts is
 		// no amounts, not one blank.
 		expect((await runLoad()).values.suggested_amounts).toEqual([]);
@@ -724,29 +759,22 @@ describe('/admin/forms/[id] load', () => {
 		// `readForm` returns archived rows on purpose. a 404 here would tell an operator their form
 		// does not exist, when what happened is that somebody retired it.
 		await archiveInPlace();
-		const { archived, status, editor: seeded } = await runLoad();
+		const { archived, status, editor: seeded, preview, snippet } = await runLoad();
 		expect(archived).toBe(true);
 		expect(status).toBe('archived');
+		expect(preview).toBe(null);
+		expect(snippet).toBe(null);
 		// and there are no boxes at all: `updateForm*` refuses an archived row at its `where`, so a
 		// box here would be one whose button never works.
 		expect(seeded).toBe(null);
 	});
 
-	it('404s for an id no form carries, naming the whole id and where to look', async () => {
-		// the id is in the address bar, so it is echoed — through `redactPublicId`, the carve-out in
-		// the app's one echo policy: a form id is public by construction, so cutting it at `ECHO_MAX`
-		// would withhold nothing from anyone and leave an operator staring at eight characters they
-		// cannot tell apart from the id they meant. CLAUDE.md asks a 4xx to name the offending value
-		// and where to fix it, and both halves are asserted rather than the sentence.
-		const missing = 'frm_nosuchformatall';
-		const response = await visit({ id: missing });
+	it('404s for an id no form carries, and says where the forms are', async () => {
+		const response = await visit({ id: 'frm_nosuchformatall' });
 		expect(response.status).toBe(404);
-
-		const body = (await response.json()) as string;
-		expect(body).toContain(missing);
-		// and not the cut version `redact` would give it.
-		expect(body).not.toContain(`${redact(missing)}\``);
-		expect(body).toContain('/admin/forms');
+		expect(await response.json()).toBe(
+			'No donation form is at this address. Forms lists the ones you have.'
+		);
 	});
 
 	it('publishes the organisation blocker on a deployment nobody has filled anything in on', async () => {
@@ -811,6 +839,30 @@ describe('/admin/forms/[id] load', () => {
 		expect(loaded.values.name).toBe('General Fund');
 	});
 
+	it('hands over the organization, the raised figure and a preview', async () => {
+		// the methods Stripe would offer, held ahead of the read because this file's port answers none.
+		await edgeCache().put(
+			new Request(`${ORIGIN}/__offered-rails`),
+			new Response(JSON.stringify(['card']), {
+				headers: { 'content-type': 'application/json', 'cache-control': 'max-age=300' }
+			})
+		);
+		await run(stmt('delete from org_profile'));
+		expect((await runLoad()).orgName).toBe(null);
+
+		await run(
+			stmt(`insert into org_profile (id, legal_name, tax_id, created_at, updated_at)
+			 values ('default', 'Hope Shelter', '12-3456789', 0, 0)`)
+		);
+		await noteGift(db, FORM_ID, { amountMinor: 125_000 });
+		await noteGift(db, OTHER_FORM_ID, { amountMinor: 40_000 });
+
+		const { orgName, raised, preview } = await runLoad();
+		expect(orgName).toBe('Hope Shelter');
+		expect(raised).toBe('$1,250');
+		expect(preview).toMatchObject({ kind: 'form', config: { formId: FORM_ID } });
+	});
+
 	it('suggests other forms’ sites with their names and keeps this form’s own sites separate', async () => {
 		const { sites, ownSite } = await runLoad();
 		expect(sites).toEqual([
@@ -834,12 +886,7 @@ describe('/admin/forms/[id] load', () => {
 		// over boxes nobody has touched.
 		await run(stmt('update form set allowed_origins = ? where id = ?', '[]', FORM_ID));
 		const seeded = await boxes();
-		expect(Object.keys(seeded).sort()).toEqual([
-			'givingBoxes',
-			'nameBoxes',
-			'originsBoxes',
-			'programBoxes'
-		]);
+		expect(Object.keys(seeded).sort()).toEqual(['originsBoxes', 'settingsBoxes']);
 		expect(Object.keys(seeded.originsBoxes)).toEqual(['allowed_origins', 'new_site']);
 	});
 
@@ -859,40 +906,37 @@ describe('/admin/forms/[id] load', () => {
 	});
 });
 
-describe('/admin/forms/[id] — a group saves on its own', () => {
-	/**
-	 * the whole point of splitting the screen into three forms: a group's save must not write a
-	 * column that group does not own.
-	 *
-	 * each of the three is posted with values that differ from the row in every column, and the
-	 * assertion is on the row afterwards — what the group owns moved, and everything else is exactly
-	 * what the fixture stored. a partial write that leaked would show as a column the submission
-	 * never mentioned coming back changed, and a `Partial<>` argument shared by three writes is
-	 * precisely how that happens.
-	 */
-	it('writes the name group and leaves every other column alone', async () => {
+describe('/admin/forms/[id] — a card saves on its own', () => {
+	it('writes every setting in one save and leaves the sites and the fund alone', async () => {
+		await insertProgram('prg_onesavetest0001', 'Clean Water');
 		const before = await readForm(db, FORM_ID);
-		await post(NAME_FORM, FORM_ID, submission(NAME_FORM));
+		const { redirect } = await post(SETTINGS_FORM, FORM_ID, {
+			...submission(SETTINGS_FORM),
+			program_mode: 'pinned',
+			program_id: 'prg_onesavetest0001',
+			min_minor: '7'
+		});
 
-		const after = await readForm(db, FORM_ID);
-		expect(after).toMatchObject({
+		expect(redirect?.status).toBe(303);
+		expect(await readForm(db, FORM_ID)).toMatchObject({
 			name: 'Gala 2026',
 			status: 'live',
-			// the fund is not this group's to move and is not a box: the column reads what the
-			// fixture row was inserted with.
-			revenueAccountId
+			minMinor: 700,
+			maxMinor: 1_000_000,
+			suggestedAmounts: [2500, 5000],
+			programMode: 'pinned',
+			programId: 'prg_onesavetest0001',
+			// the fund is no box here: the column reads what the fixture row was inserted with.
+			revenueAccountId,
+			allowedOrigins: before?.allowedOrigins
 		});
-		expect(after?.minMinor).toBe(before?.minMinor);
-		expect(after?.maxMinor).toBe(before?.maxMinor);
-		expect(after?.suggestedAmounts).toEqual(before?.suggestedAmounts);
-		expect(after?.allowedOrigins).toEqual(before?.allowedOrigins);
 	});
 
-	it('writes the benefit with the giving group, and clears it when both boxes are blank', async () => {
+	it('writes the benefit with the settings, and clears it when both boxes are blank', async () => {
 		await post(
-			GIVING_FORM,
+			SETTINGS_FORM,
 			FORM_ID,
-			submission(GIVING_FORM, {
+			submission(SETTINGS_FORM, {
 				benefit_description: 'two gala tickets',
 				benefit_value_minor: '4.00'
 			})
@@ -902,34 +946,31 @@ describe('/admin/forms/[id] — a group saves on its own', () => {
 			benefitValueMinor: 400
 		});
 
-		await post(GIVING_FORM, FORM_ID, submission(GIVING_FORM));
+		await post(SETTINGS_FORM, FORM_ID, submission(SETTINGS_FORM));
 		expect(await readForm(db, FORM_ID)).toMatchObject({
 			benefitDescription: null,
 			benefitValueMinor: null
 		});
 	});
 
-	it('writes the giving group and leaves every other column alone', async () => {
+	it('refuses each bad box under its own name in one answer, and writes none of the rest', async () => {
 		const before = await readForm(db, FORM_ID);
-		await post(GIVING_FORM, FORM_ID, submission(GIVING_FORM));
+		const { failure } = await post(
+			SETTINGS_FORM,
+			FORM_ID,
+			submission(SETTINGS_FORM, { name: '', min_minor: 'five', program_mode: 'pinned' })
+		);
 
-		const after = await readForm(db, FORM_ID);
-		expect(after).toMatchObject({
-			minMinor: 500,
-			maxMinor: 1000000,
-			suggestedAmounts: [2500, 5000]
-		});
-		expect(after?.name).toBe(before?.name);
-		expect(after?.status).toBe(before?.status);
-		expect(after?.revenueAccountId).toBe(before?.revenueAccountId);
-		expect(after?.allowedOrigins).toEqual(before?.allowedOrigins);
+		expect(failure?.status).toBe(400);
+		expect(Object.keys(failure?.errors ?? {}).sort()).toEqual(['min_minor', 'name', 'program_id']);
+		expect(await readForm(db, FORM_ID)).toEqual(before);
 	});
 
 	it('writes amounts posted grouped the way the boxes draw them', async () => {
 		const sent = await post(
-			GIVING_FORM,
+			SETTINGS_FORM,
 			FORM_ID,
-			submission(GIVING_FORM, { max_minor: '10,000.00', suggested_amounts: ['1,000', '25'] })
+			submission(SETTINGS_FORM, { max_minor: '10,000.00', suggested_amounts: ['1,000', '25'] })
 		);
 
 		expect(sent.redirect?.status).toBe(303);
@@ -941,7 +982,11 @@ describe('/admin/forms/[id] — a group saves on its own', () => {
 
 	it('refuses a comma no box draws, saying where, and writes nothing', async () => {
 		const before = await readForm(db, FORM_ID);
-		const sent = await post(GIVING_FORM, FORM_ID, submission(GIVING_FORM, { max_minor: '25,50' }));
+		const sent = await post(
+			SETTINGS_FORM,
+			FORM_ID,
+			submission(SETTINGS_FORM, { max_minor: '25,50' })
+		);
 
 		expect(sent.failure?.errors.max_minor).toEqual([
 			'must have 3 digits after each comma, and `,50` has 2, write 25.00 for $25.00'
@@ -949,7 +994,7 @@ describe('/admin/forms/[id] — a group saves on its own', () => {
 		expect((await readForm(db, FORM_ID))?.maxMinor).toBe(before?.maxMinor);
 	});
 
-	it('writes the origins group and leaves every other column alone', async () => {
+	it('writes the sites and leaves every other column alone', async () => {
 		const before = await readForm(db, FORM_ID);
 		await post(ORIGINS_FORM, FORM_ID, {
 			allowed_origins: ['https://give.acme.org', 'https://events.acme.org']
@@ -964,14 +1009,9 @@ describe('/admin/forms/[id] — a group saves on its own', () => {
 		expect(after?.suggestedAmounts).toEqual(before?.suggestedAmounts);
 	});
 
-	it('redirects each group back naming itself, so a reload does not re-post', async () => {
-		// the marker is the group's rather than a shared flag, because it is the group's own button
-		// that reports the save — one flag would put `Saved` on all three at once. the address the
-		// browser lands on is the same for all three and carries nothing; what tells them apart is
-		// the marker, and what proves it arrived is the load.
+	it('redirects each card back naming itself, so a reload does not re-post', async () => {
 		const sections = [
-			[NAME_FORM, 'name'],
-			[GIVING_FORM, 'giving'],
+			[SETTINGS_FORM, 'settings'],
 			[ORIGINS_FORM, 'origins']
 		] as const;
 		for (const [form, section] of sections) {
@@ -982,28 +1022,28 @@ describe('/admin/forms/[id] — a group saves on its own', () => {
 		}
 	});
 
-	it('lights the button once, and nothing at all on the reload after it', async () => {
+	it('tells a save once, and nothing at all on the reload after it', async () => {
 		// the reason the marker is not in the address: a reload would confirm a save that happened
 		// once, and a bookmark would confirm one from days ago. the clearing rides on the response
 		// that publishes it, so a browser that applied it carries nothing on the next request.
-		const { redirect } = await post(GIVING_FORM, FORM_ID, submission(GIVING_FORM));
+		const { redirect } = await post(SETTINGS_FORM, FORM_ID, submission(SETTINGS_FORM));
 		const landing = await visit({ flash: held(redirect?.cookie) });
-		expect(((await landing.json()) as Loaded).saved).toBe('giving');
+		expect(((await landing.json()) as Loaded).saved).toBe('settings');
 		expect(landing.headers.get('Set-Cookie')).toMatch(/max-age=0\b/i);
 		expect((await runLoad()).saved).toBe(null);
 	});
 });
 
-describe('/admin/forms/[id] — a group that cannot be saved', () => {
-	it('refuses to write an archived form, whichever group asked, and changes nothing', async () => {
+describe('/admin/forms/[id] — a card that cannot be saved', () => {
+	it('refuses to write an archived form, whichever card asked, and changes nothing', async () => {
 		// the page never draws a save for one, so this is a tab that was open when the form was
-		// archived. every group write refuses it at the `where` — each sets columns and none clears
+		// archived. both writes refuse it at the `where` — each sets columns and neither clears
 		// `archived_at`, so a save that landed would leave a form the list hides forever and
 		// `archiveForm` answers `false` about.
 		await archiveInPlace();
 		const before = await readForm(db, FORM_ID);
 
-		for (const form of [NAME_FORM, GIVING_FORM, ORIGINS_FORM]) {
+		for (const form of [SETTINGS_FORM, ORIGINS_FORM]) {
 			const { failure } = await post(form, FORM_ID, submission(form));
 			expect(failure?.status, form).toBe(400);
 			// a banner rather than a field error: no box on this screen is what went wrong. and the
@@ -1023,25 +1063,21 @@ describe('/admin/forms/[id] — a group that cannot be saved', () => {
 		await goLive();
 		const before = await readForm(db, FORM_ID);
 
-		for (const form of [NAME_FORM, GIVING_FORM]) {
-			const { failure } = await post(form, FORM_ID, {});
-			expect(failure?.status, form).toBe(400);
-		}
+		const { failure } = await post(SETTINGS_FORM, FORM_ID, {});
+		expect(failure?.status).toBe(400);
 		expect(await readForm(db, FORM_ID)).toEqual(before);
 	});
 
 	it('leaves a live form live when the body never mentions its status', async () => {
 		// the one thing "every stated box must arrive" buys on this route that nothing else would,
-		// seen on the row. every other key in the name group is refused by its own rule when the
+		// seen on the row. every other box on the card is refused by its own rule when the
 		// schema generates it, but `status` is an enum — a generated one is its *first member*,
 		// `draft` — so a body that parses in every other respect and never mentions the status would
-		// save, and quietly unpublish a form that is taking money. `_app.admin.forms.$id.spec.ts`
+		// save, and quietly unpublish a form that is taking money. `admin.forms.$id.spec.ts`
 		// pins that the submission is refused; this pins what the refusal is protecting.
 		await goLive();
 
-		const withoutStatus = submission(NAME_FORM);
-		delete withoutStatus.status;
-		const { failure, redirect } = await post(NAME_FORM, FORM_ID, withoutStatus);
+		const { failure, redirect } = await post(SETTINGS_FORM, FORM_ID, without('status'));
 		// asserted before the failure is read, because it is the shape the failure takes: a save that
 		// went through redirects, and reading a status off `undefined` would report this as a
 		// `TypeError` rather than as the form having been unpublished.
@@ -1057,7 +1093,7 @@ describe('/admin/forms/[id] — a group that cannot be saved', () => {
 	});
 
 	it('refuses an id no form carries the same way, rather than 500ing', async () => {
-		const { failure } = await post(NAME_FORM, 'frm_nosuchformatall', submission(NAME_FORM));
+		const { failure } = await post(SETTINGS_FORM, 'frm_nosuchformatall', submission(SETTINGS_FORM));
 		expect(failure?.status).toBe(400);
 		expect(failure?.message).toBeTypeOf('string');
 		expect(failure?.valid).toBe(false);
@@ -1073,9 +1109,9 @@ describe('/admin/forms/[id] — a group that cannot be saved', () => {
 		);
 
 		const { redirect } = await post(
-			NAME_FORM,
+			SETTINGS_FORM,
 			FORM_ID,
-			submission(NAME_FORM, { revenue_account_id: rollup?.id ?? '' })
+			submission(SETTINGS_FORM, { revenue_account_id: rollup?.id ?? '' })
 		);
 		expect(redirect?.status).toBe(303);
 		expect((await readForm(db, FORM_ID))?.revenueAccountId).toBe(revenueAccountId);
@@ -1089,14 +1125,18 @@ describe('/admin/forms/[id] — a save from a page drawn before another save', (
 	it('refuses a name fix from a tab drawn while the form was a draft, and it stays live', async () => {
 		// two tabs on one form. the first was drawn while it was a draft; the second publishes it.
 		const tab = await runLoad();
-		const published = await post(NAME_FORM, FORM_ID, { name: 'General Fund', status: 'live' });
+		const published = await post(
+			SETTINGS_FORM,
+			FORM_ID,
+			submission(SETTINGS_FORM, { name: 'General Fund' })
+		);
 		expect(published.redirect?.status).toBe(303);
 
 		// the first tab fixes a typo, with its status box still reading what it was drawn with.
 		const { failure, redirect } = await post(
-			NAME_FORM,
+			SETTINGS_FORM,
 			FORM_ID,
-			{ name: 'General Fund 2026', status: 'draft' },
+			submission(SETTINGS_FORM, { name: 'General Fund 2026', status: 'draft' }),
 			READY,
 			{ version: String(tab.version) }
 		);
@@ -1115,20 +1155,21 @@ describe('/admin/forms/[id] — a save from a page drawn before another save', (
 		expect(after?.name).toBe('General Fund');
 	});
 
-	it('refuses every other group’s save from that tab too, and writes none of them', async () => {
-		// the same lost update without the status in it: a tab drawn before a colleague's save puts
-		// back whatever that save moved in the group it submits.
+	it('refuses the sites from that tab too, and writes nothing', async () => {
+		// one version is the row's, so a save of either card ages the other's.
 		const tab = await runLoad();
-		await post(NAME_FORM, FORM_ID, submission(NAME_FORM));
+		await post(SETTINGS_FORM, FORM_ID, submission(SETTINGS_FORM));
 		const before = await readForm(db, FORM_ID);
 
-		for (const form of [PROGRAM_FORM, GIVING_FORM, ORIGINS_FORM]) {
-			const { failure } = await post(form, FORM_ID, submission(form), READY, {
-				version: String(tab.version)
-			});
-			expect(failure?.status, form).toBe(409);
-			expect(failure?.message, form).toContain(STALE);
-		}
+		const { failure } = await post(
+			ORIGINS_FORM,
+			FORM_ID,
+			submission(ORIGINS_FORM, { allowed_origins: [] }),
+			READY,
+			{ version: String(tab.version) }
+		);
+		expect(failure?.status).toBe(409);
+		expect(failure?.message).toContain(STALE);
 		expect(await readForm(db, FORM_ID)).toEqual(before);
 	});
 
@@ -1136,7 +1177,7 @@ describe('/admin/forms/[id] — a save from a page drawn before another save', (
 		// both are a `where` the write missed; the archived one is the sentence an operator can act on.
 		const tab = await runLoad();
 		await archiveInPlace();
-		const { failure } = await post(NAME_FORM, FORM_ID, submission(NAME_FORM), READY, {
+		const { failure } = await post(SETTINGS_FORM, FORM_ID, submission(SETTINGS_FORM), READY, {
 			version: String(tab.version)
 		});
 		expect(failure?.status).toBe(400);
@@ -1150,7 +1191,7 @@ describe('/admin/forms/[id] — a save from a page drawn before another save', (
 				method: 'POST',
 				headers: { cookie: session },
 				body: (() => {
-					const body = bodyOf(NAME_FORM, '', submission(NAME_FORM));
+					const body = bodyOf(SETTINGS_FORM, '', submission(SETTINGS_FORM));
 					body.delete(RECORD_VERSION);
 					return body;
 				})()
@@ -1163,8 +1204,8 @@ describe('/admin/forms/[id] — a save from a page drawn before another save', (
 	});
 });
 
-describe('/admin/forms/[id] — Live while a blocker stands', () => {
-	it('does not offer Live on the screen while the identity columns are blank', async () => {
+describe('/admin/forms/[id] — Active while a blocker stands', () => {
+	it('does not offer Active on the screen while the identity columns are blank', async () => {
 		// the select renders `EDITABLE_FORM_STATUSES` filtered by this flag. a blocker means
 		// `publishedConfig` serves nothing — `readFormConfig` (packages/form/src/config.ts) drops
 		// every config without those three columns — so publishing here would produce a form that
@@ -1175,31 +1216,31 @@ describe('/admin/forms/[id] — Live while a blocker stands', () => {
 		expect(loaded.giftsBlocked).toBe(true);
 	});
 
-	it('offers Live once nothing stands', async () => {
+	it('offers Active once nothing stands', async () => {
 		const loaded = await runLoad();
 		expect(loaded.liveOffered).toBe(true);
 		expect(loaded.giftsBlocked).toBe(false);
 	});
 
-	it('does not offer Live on a deployment holding no processor’s keys', async () => {
-		// `publishedConfig` serves no form a donor could pay through, so a form set live here would
+	it('does not offer Active on a deployment holding no processor’s keys', async () => {
+		// `publishedConfig` serves no form a donor could pay through, so a form made Active here would
 		// take nothing. the snippet is still handed over: configuring a form is not gated on keys.
 		const loaded = await runLoad({ vars: NOTHING_SET });
 		expect(loaded.liveOffered).toBe(false);
 		expect(loaded.snippet).toContain(`form="${FORM_ID}"`);
 	});
 
-	it('keeps Live offered on a form that is already live while a blocker stands', async () => {
-		// a select seeded `live` with no Live option draws Draft, so the next save of the group would
-		// unpublish the form and leave it a draft once the blocker clears.
+	it('keeps Active offered on a form that is already Active while a blocker stands', async () => {
+		// a select seeded `live` with no Active option draws Inactive, so the next save of the card would
+		// turn the form off and leave it off once the blocker clears.
 		await goLive();
 		expect((await runLoad({ vars: NOTHING_SET })).liveOffered).toBe(true);
 		await clearOrgProfile();
 		expect((await runLoad()).liveOffered).toBe(true);
 	});
 
-	it('does not offer Live while a processor’s payment notices are unset', async () => {
-		// Live is withheld the same way it is while no processor can take a gift.
+	it('does not offer Active while a processor’s payment notices are unset', async () => {
+		// Active is withheld the same way it is while no processor can take a gift.
 		// `formsReadiness` in $lib/server/forms/readiness.ts.
 		const loaded = await runLoad({ vars: { ...READY, STRIPE_WEBHOOK_SECRET: '' } });
 		expect(readinessLine(loaded, 'notices').severity).toBe('blocker');
@@ -1207,51 +1248,61 @@ describe('/admin/forms/[id] — Live while a blocker stands', () => {
 		expect(loaded.liveOffered).toBe(false);
 	});
 
-	it('refuses a posted Live anyway, because a filtered option list is not a control', async () => {
+	it('withholds Active over a second processor’s unset notices, and still says forms take gifts', async () => {
+		const loaded = await runLoad({
+			vars: { ...READY, PAYPAL_CLIENT_ID: 'client', PAYPAL_CLIENT_SECRET: 'secret' }
+		});
+		expect(readinessLine(loaded, 'processor').severity).toBe('resolved');
+		expect(readinessLine(loaded, 'notices').severity).toBe('blocker');
+		expect(loaded.liveOffered).toBe(false);
+		expect(loaded.giftsBlocked).toBe(false);
+	});
+
+	it('refuses a posted Active anyway, because a filtered option list is not a control', async () => {
 		// a stale tab, a hand-built body, or a blocker that arrived between the page being drawn and
 		// the button being pressed. the check is read in the action rather than carried from the
 		// loader, so what it answers is the deployment as it stands at the moment of the write.
 		await clearOrgProfile();
-		const { failure, redirect } = await post(NAME_FORM, FORM_ID, submission(NAME_FORM));
+		const { failure, redirect } = await post(SETTINGS_FORM, FORM_ID, submission(SETTINGS_FORM));
 		expect(redirect).toBeUndefined();
 		expect(failure?.status).toBe(400);
 		// keyed to the status box, because that is the one an operator can change — and the sentence
 		// names the block above rather than a value, which the block already accounts for.
-		expect(failure?.errors).toMatchObject({ status: [expect.any(String)] });
+		expect(failure?.errors).toMatchObject({ status: [LIVE_WITHHELD] });
 		expect((await readForm(db, FORM_ID))?.status).toBe('draft');
 	});
 
-	it('lets a form on its default site alone go Live', async () => {
-		// where a form goes is not a second gate on Live: the default site is one every form is on.
+	it('lets a form on its default site alone go Active', async () => {
+		// where a form goes is not a second gate on Active: the default site is one every form is on.
 		await run(stmt('update form set allowed_origins = ? where id = ?', '[]', FORM_ID));
 
-		const { redirect } = await post(NAME_FORM, FORM_ID, submission(NAME_FORM));
+		const { redirect } = await post(SETTINGS_FORM, FORM_ID, submission(SETTINGS_FORM));
 		expect(redirect?.status).toBe(303);
 		expect((await readForm(db, FORM_ID))?.status).toBe('live');
 	});
 
-	it('still saves the name as a draft while the blocker stands', async () => {
-		// the gate is Live and not the group: everything else about a form stays editable on a
+	it('still saves the name as Inactive while the blocker stands', async () => {
+		// the gate is Active and not the card: everything else about a form stays editable on a
 		// deployment that cannot serve it, which is what makes the screen usable while somebody fills
 		// the organisation's details in in another tab.
 		await clearOrgProfile();
 		const { redirect } = await post(
-			NAME_FORM,
+			SETTINGS_FORM,
 			FORM_ID,
-			submission(NAME_FORM, { status: 'draft', name: 'Renamed while blocked' })
+			submission(SETTINGS_FORM, { status: 'draft', name: 'Renamed while blocked' })
 		);
 		expect(redirect?.status).toBe(303);
 		expect((await readForm(db, FORM_ID))?.name).toBe('Renamed while blocked');
 	});
 
-	it('renames a form that is already live while a blocker stands, and it stays live', async () => {
+	it('renames a form that is already Active while a blocker stands, and it stays Active', async () => {
 		// the box was seeded `live` and offered it, so the save posts `live` back. a blocker
-		// withholds the move to Live; it never takes Live away from a form that has it.
+		// withholds the move to Active; it never takes Active away from a form that has it.
 		await goLive();
 		const { redirect } = await post(
-			NAME_FORM,
+			SETTINGS_FORM,
 			FORM_ID,
-			submission(NAME_FORM, { name: 'Renamed while blocked', status: 'live' }),
+			submission(SETTINGS_FORM, { name: 'Renamed while blocked', status: 'live' }),
 			NOTHING_SET
 		);
 		expect(redirect?.status).toBe(303);
@@ -1261,35 +1312,35 @@ describe('/admin/forms/[id] — Live while a blocker stands', () => {
 		});
 	});
 
-	it('refuses a posted Live on a deployment holding no processor’s keys', async () => {
+	it('refuses a posted Active on a deployment holding no processor’s keys', async () => {
 		const { failure, redirect } = await post(
-			NAME_FORM,
+			SETTINGS_FORM,
 			FORM_ID,
-			submission(NAME_FORM, { status: 'live' }),
+			submission(SETTINGS_FORM, { status: 'live' }),
 			NOTHING_SET
 		);
 		expect(redirect).toBeUndefined();
 		expect(failure?.status).toBe(400);
-		expect(failure?.errors).toMatchObject({ status: [expect.any(String)] });
+		expect(failure?.errors).toMatchObject({ status: [LIVE_WITHHELD] });
 		expect((await readForm(db, FORM_ID))?.status).toBe('draft');
 	});
 
-	it('accepts a posted Live once both blockers clear, and not before', async () => {
+	it('accepts a posted Active once both blockers clear, and not before', async () => {
 		await clearOrgProfile();
-		const live = submission(NAME_FORM, { status: 'live' });
-		expect((await post(NAME_FORM, FORM_ID, live, NOTHING_SET)).failure?.status).toBe(400);
+		const live = submission(SETTINGS_FORM, { status: 'live' });
+		expect((await post(SETTINGS_FORM, FORM_ID, live, NOTHING_SET)).failure?.status).toBe(400);
 		await saveIdentity();
-		expect((await post(NAME_FORM, FORM_ID, live, NOTHING_SET)).failure?.status).toBe(400);
-		const { redirect } = await post(NAME_FORM, FORM_ID, live);
+		expect((await post(SETTINGS_FORM, FORM_ID, live, NOTHING_SET)).failure?.status).toBe(400);
+		const { redirect } = await post(SETTINGS_FORM, FORM_ID, live);
 		expect(redirect?.status).toBe(303);
 		expect((await readForm(db, FORM_ID))?.status).toBe('live');
 	});
 
-	it('refuses a posted Live while only a processor’s payment notices are unset', async () => {
+	it('refuses a posted Active while only a processor’s payment notices are unset', async () => {
 		const { failure, redirect } = await post(
-			NAME_FORM,
+			SETTINGS_FORM,
 			FORM_ID,
-			submission(NAME_FORM, { status: 'live' }),
+			submission(SETTINGS_FORM, { status: 'live' }),
 			{
 				...READY,
 				STRIPE_WEBHOOK_SECRET: ''
@@ -1297,18 +1348,18 @@ describe('/admin/forms/[id] — Live while a blocker stands', () => {
 		);
 		expect(redirect).toBeUndefined();
 		expect(failure?.status).toBe(400);
-		expect(failure?.errors).toMatchObject({ status: [expect.any(String)] });
+		expect(failure?.errors).toMatchObject({ status: [LIVE_WITHHELD] });
 		expect((await readForm(db, FORM_ID))?.status).toBe('draft');
 	});
 });
 
 describe('/admin/forms/[id] — a read a save makes that could not be answered', () => {
-	it('answers a failed Live re-check with the group’s own sentence, keeping what was typed', async () => {
+	it('answers a failed Active re-check with the card’s own sentence, keeping what was typed', async () => {
 		const { failure } = await withoutTable('org_profile', () =>
-			post(NAME_FORM, FORM_ID, { name: 'Gala 2026', status: 'live' })
+			post(SETTINGS_FORM, FORM_ID, submission(SETTINGS_FORM))
 		);
 		expect(failure?.status).toBe(500);
-		expect(failure?.message).toBe('Saving this group failed and nothing was changed. Try again.');
+		expect(failure?.message).toBe('Saving this form failed and nothing was changed. Try again.');
 		expect(failure?.typed).toMatchObject({ name: 'Gala 2026', status: 'live' });
 		expect((await readForm(db, FORM_ID))?.status).toBe('draft');
 	});
@@ -1354,11 +1405,11 @@ describe('/admin/forms/[id] — the sites field', () => {
 	});
 
 	it('takes every listed site off a form, which leaves it on its default site', async () => {
-		// this group states no rule about the empty list and neither does the status group: the default
-		// site is stored on no form, so nothing posted here can take it off.
+		// the default site is stored on no form, so nothing posted here can take it off.
 		//
-		// the group with nothing selected submits no key at all, which is the body this posts.
-		const { failure, redirect } = await post(ORIGINS_FORM, FORM_ID, {});
+		// the card with nothing selected submits no `allowed_origins` at all, which is the body this
+		// posts beside the empty site input.
+		const { failure, redirect } = await post(ORIGINS_FORM, FORM_ID, { new_site: '' });
 		expect(failure).toBeUndefined();
 		expect(redirect?.status).toBe(303);
 		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual([]);
@@ -1591,42 +1642,21 @@ describe('/admin/forms/[id] — the sites field', () => {
 	});
 });
 
-describe('/admin/forms/[id] load — which group just saved', () => {
-	it('tells the three groups apart, so one save lights one button', async () => {
-		// the whole reason the marker names a group rather than being one bare flag: each group is
-		// its own submission with its own button at its own foot, and a flag they shared would
-		// report one write on all three.
-		for (const group of ['name', 'giving', 'origins'] as const) {
-			const flash = await markerFor(SAVED_FLASH, EDITOR_PATH, group);
-			expect((await runLoad({ flash })).saved, group).toBe(group);
-		}
-	});
-
-	it('reports no save at all for a marker no group answers to', async () => {
-		// `archived` is in this list deliberately: it rides in the same marker as the three saves, so
-		// nothing but keeping it outside `SAVED_SECTIONS` stops a retired form from lighting a
-		// button. the case below is the other half of that pair.
+describe('/admin/forms/[id] load — what just landed', () => {
+	it('reports no save at all for a marker no card answers to', async () => {
+		// `archived` is in this list deliberately: it rides in the same marker as the saves, so
+		// nothing but keeping it outside `SAVED_SECTIONS` stops an archive being told as a save.
 		expect((await runLoad()).saved).toBe(null);
-		for (const marker of ['snippet', 'archived', 'giving ']) {
+		for (const marker of ['snippet', 'archived', 'settings ']) {
 			const flash = await markerFor(SAVED_FLASH, EDITOR_PATH, marker);
 			expect((await runLoad({ flash })).saved, marker).toBe(null);
 		}
 	});
 
-	it('never takes the marker a create left for the forms list', async () => {
-		// a create lands on the forms list and is reported there against the row it made —
-		// ./_app.admin.forms.new.tsx redirects to `/admin/forms`, and that list's own spec covers the
-		// landing. the cookie is written at `/`, so the browser sends it to this address too. this
-		// screen must neither report it — no button of its own performed that write — nor take it, or
-		// an operator who opened a form before the list would never see the banner at all.
-		const flash = await markerFor(CREATED_FLASH, '/admin/forms', FORM_ID);
-		const response = await visit({ flash });
-		const loaded = (await response.json()) as Loaded;
-		expect(loaded.saved).toBe(null);
-		expect(loaded.archivedJustNow).toBe(false);
-		expect('created' in loaded).toBe(false);
-		// and it is still in the jar: nothing on this response clears it.
-		expect(response.headers.get('Set-Cookie')).toBe(null);
+	it('tells a form the list just made apart from a save', async () => {
+		const flash = await markerFor(SAVED_FLASH, EDITOR_PATH, 'created');
+		expect(await runLoad({ flash })).toMatchObject({ created: true, saved: null });
+		expect((await runLoad()).created).toBe(false);
 	});
 });
 
@@ -1678,8 +1708,8 @@ describe('/admin/forms/[id] archive', () => {
 	});
 
 	it('reports the archive as an archive and never as a save', async () => {
-		// the two share one marker, so the only thing keeping an archive from lighting one of the
-		// three save buttons is `archived` being outside the list of groups.
+		// the two share one marker, so the only thing keeping an archive from being told as a save is
+		// `archived` being outside the list of cards.
 		const { redirect } = await post(ARCHIVE_FORM, FORM_ID, {});
 		const loaded = await runLoad({ flash: held(redirect?.cookie) });
 		expect(loaded.archivedJustNow).toBe(true);
@@ -1710,7 +1740,7 @@ describe('/admin/forms/[id] archive', () => {
 	it('reads no form field off the request body, so nothing on it can aim it elsewhere', async () => {
 		// the id comes from the route. a body naming another form is ignored, which is what keeps a
 		// stale tab from retiring a form nobody was looking at — the one box this submission carries
-		// says which of this screen's four forms it is and nothing about which row it acts on.
+		// says which of this screen's forms it is and nothing about which row it acts on.
 		await run(
 			stmt(
 				`insert into form (id, name, status, revenue_account_id, currency, created_at, updated_at)
@@ -1744,7 +1774,7 @@ describe('/admin/forms/[id] — the cause a form records against', () => {
 
 	it('carries the retired cause a form is already pinned to, beside the active list', async () => {
 		// a picker drawn without it would show a blank where the operator's own answer is, and the
-		// next save of any other group would go through with the pin silently gone.
+		// next save of any other setting would go through with the pin silently gone.
 		await insertProgram(WATER, 'Clean Water');
 		await insertProgram(GALA, 'Gala 2024', true);
 		await pinInPlace(GALA);
@@ -1752,31 +1782,10 @@ describe('/admin/forms/[id] — the cause a form records against', () => {
 		const loaded = await runLoad();
 		expect(loaded.retiredProgram).toEqual({ value: GALA, label: 'Gala 2024' });
 		expect(loaded.programs.map((cause) => cause.value)).not.toContain(GALA);
-		expect(loaded.editor?.programBoxes).toEqual({ program_mode: 'pinned', program_id: GALA });
-	});
-
-	it('writes the group and leaves every other column alone', async () => {
-		await insertProgram(WATER, 'Clean Water');
-		const before = await readForm(db, FORM_ID);
-		await post(PROGRAM_FORM, FORM_ID, { program_mode: 'pinned', program_id: WATER });
-
-		const after = await readForm(db, FORM_ID);
-		expect(after).toMatchObject({ programMode: 'pinned', programId: WATER });
-		expect(after?.name).toBe(before?.name);
-		expect(after?.status).toBe(before?.status);
-		expect(after?.minMinor).toBe(before?.minMinor);
-		expect(after?.allowedOrigins).toEqual(before?.allowedOrigins);
-	});
-
-	it('reports the save on its own button and on no other', async () => {
-		// the marker is the group's rather than a shared flag: one flag would put `Saved` on all
-		// four buttons at once.
-		const { redirect } = await post(PROGRAM_FORM, FORM_ID, submission(PROGRAM_FORM));
-		expect(redirect?.status).toBe(303);
-		expect(redirect?.location).toBe(EDITOR_PATH);
-
-		const loaded = await runLoad({ flash: held(redirect?.cookie) });
-		expect(loaded.saved).toBe('program');
+		expect(loaded.editor?.settingsBoxes).toMatchObject({
+			program_mode: 'pinned',
+			program_id: GALA
+		});
 	});
 
 	it('refuses a pin to a cause this deployment has retired, under the program box', async () => {
@@ -1784,13 +1793,19 @@ describe('/admin/forms/[id] — the cause a form records against', () => {
 		// screen drew. no schema can say it — what is still offered is a table, and the schema runs
 		// in a browser too — so the write is the only thing that answers.
 		await insertProgram(GALA, 'Gala 2024', true);
-		const { failure } = await post(PROGRAM_FORM, FORM_ID, {
-			program_mode: 'pinned',
-			program_id: GALA
-		});
+		const { failure } = await post(
+			SETTINGS_FORM,
+			FORM_ID,
+			submission(SETTINGS_FORM, { program_mode: 'pinned', program_id: GALA })
+		);
 		expect(failure?.status).toBe(400);
 		expect(failure?.errors.program_id?.at(-1)).toBe('Choose an active program.');
-		expect(await readForm(db, FORM_ID)).toMatchObject({ programMode: 'none', programId: null });
+		// one write holds every setting, so the name beside the refused program moved nowhere either.
+		expect(await readForm(db, FORM_ID)).toMatchObject({
+			programMode: 'none',
+			programId: null,
+			name: 'General Fund'
+		});
 	});
 
 	it('refuses a body that never mentions the mode, rather than quietly unpinning the form', async () => {
@@ -1799,7 +1814,10 @@ describe('/admin/forms/[id] — the cause a form records against', () => {
 		await insertProgram(WATER, 'Clean Water');
 		await pinInPlace(WATER);
 
-		const { failure } = await post(PROGRAM_FORM, FORM_ID, { program_id: WATER });
+		const { failure } = await post(SETTINGS_FORM, FORM_ID, {
+			...without('program_mode'),
+			program_id: WATER
+		});
 		expect(failure?.status).toBe(400);
 		expect(failure?.valid).toBe(false);
 		expect(await readForm(db, FORM_ID)).toMatchObject({ programMode: 'pinned', programId: WATER });
@@ -1807,25 +1825,26 @@ describe('/admin/forms/[id] — the cause a form records against', () => {
 
 	it('holds nothing to save once a pin is dropped, though the select still submits the old id', async () => {
 		// the select is in the tree in every mode and hidden in two of them
-		// (`$lib/admin/forms/program-fields.tsx`), so a group taken off a pin posts the id it was
+		// (`$lib/admin/forms/program-fields.tsx`), so a form taken off a pin posts the id it was
 		// pinned to and would post it again unpressed. read raw against the seed the write blanked,
-		// that id is a change nobody made: the save lands, `Saved` never draws, and the button goes on
-		// offering itself over a group with nothing in it.
+		// that id is a change nobody made: the save lands and the button goes on offering itself over
+		// a card with nothing in it.
 		await insertProgram(WATER, 'Clean Water');
 		await pinInPlace(WATER);
 
-		const { redirect } = await post(PROGRAM_FORM, FORM_ID, {
-			program_mode: 'choice',
-			program_id: WATER
-		});
+		const { redirect } = await post(
+			SETTINGS_FORM,
+			FORM_ID,
+			submission(SETTINGS_FORM, { program_mode: 'choice', program_id: WATER })
+		);
 		const loaded = await runLoad({ flash: held(redirect?.cookie) });
-		expect(loaded.saved).toBe('program');
-		expect(loaded.editor?.programBoxes).toEqual({ program_mode: 'choice', program_id: '' });
+		expect(loaded.saved).toBe('settings');
+		expect(loaded.editor?.settingsBoxes).toMatchObject({ program_mode: 'choice', program_id: '' });
 
 		// the same body a second time, from boxes nobody touched: the two sides are one submission
 		// once the id is read off the mode.
 		expect(
-			editor.programChanged(loaded.editor?.programBoxes, {
+			programChanged(loaded.editor?.settingsBoxes ?? {}, {
 				program_mode: 'choice',
 				program_id: WATER
 			})

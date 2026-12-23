@@ -3,6 +3,7 @@ import { SUGGESTED_DEDUCTIBILITY_STATEMENT } from '@better-giving/operator/deduc
 import { readFormConfig } from '@better-giving/form/config';
 import { PAYPAL_RAILS, type PledgeRail, STRIPE_RAILS } from '@better-giving/form/embed/rails';
 import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
+import { FORM_STATUS_LABELS } from '../../forms/statuses';
 import { postableFromAccount, type PostableAccountId } from '../db/postable';
 import type { OrgProfile } from '../db/schema';
 import {
@@ -121,6 +122,16 @@ const NOWPAYMENTS = {
 	NOWPAYMENTS_IPN_SECRET: 'notarealipnsecret'
 };
 
+/** a deployment with every processor ready to settle a gift. */
+const EVERY_PROCESSOR = {
+	...STRIPE,
+	...PAYPAL,
+	...NOWPAYMENTS,
+	CHARIOT_API_KEY: 'notarealchariotkey',
+	CHARIOT_CONNECT_ID: 'notarealconnectid',
+	CHARIOT_WEBHOOK_SECRET: 'notarealchariotsecret'
+};
+
 describe('publishedConfig — refusals', () => {
 	/**
 	 * an id nothing matches, which is what a mistyped `form` attribute looks like from here.
@@ -169,8 +180,9 @@ describe('publishedConfig — refusals', () => {
 		expect(result.ok).toBe(false);
 		if (result.ok) return;
 		expect(result.reason).toBe('form_not_published');
-		expect(result.error.message).toContain('draft');
+		expect(result.error.message).toContain('inactive');
 		expect(result.error.fix).toContain('Donation forms');
+		expect(result.error.fix).toContain(FORM_STATUS_LABELS.live);
 	});
 
 	it('refuses an unpublished campaign’s settings, saying it was taken down and how it comes back', () => {
@@ -216,7 +228,7 @@ describe('publishedConfig — refusals', () => {
 		expect(result.ok).toBe(false);
 		if (result.ok) return;
 		expect(result.reason).toBe('form_retired');
-		expect(result.error.fix).not.toContain('Live');
+		expect(result.error.fix).not.toContain(FORM_STATUS_LABELS.live);
 	});
 
 	/**
@@ -784,7 +796,7 @@ function served(sources: Partial<PublishedConfigSources> = {}) {
 		form: formRecord(),
 		owner: null,
 		profile: orgProfile(),
-		env: STRIPE,
+		env: EVERY_PROCESSOR,
 		...sources
 	});
 	if (!result.ok) throw new Error(`expected a config, got ${result.reason}`);
@@ -935,6 +947,48 @@ describe('publishedConfig — the config it serves', () => {
 		expect(config).not.toHaveProperty('coins');
 	});
 
+	/**
+	 * a processor with its notice value unset charges a donor and never hears of it, so its rails and
+	 * its coins are left out beside one that is ready, which is what Payments says of it.
+	 */
+	it.each([
+		['Stripe', 'STRIPE_WEBHOOK_SECRET', ['card', 'ach', 'apple_pay', 'google_pay']],
+		['PayPal', 'PAYPAL_WEBHOOK_ID', ['paypal', 'venmo']],
+		['Chariot', 'CHARIOT_WEBHOOK_SECRET', ['daf']],
+		['NOWPayments', 'NOWPAYMENTS_IPN_SECRET', ['crypto']]
+	] as const)('leaves out the rails of %s while %s is unset', (_label, notice, rails) => {
+		const { [notice]: _unset, ...env } = EVERY_PROCESSOR;
+		const config = served({ env });
+		const without: readonly PaymentMethod[] = rails;
+
+		expect(config.paymentMethods).toEqual(
+			OFFERED_PAYMENT_METHODS.filter((rail) => !without.includes(rail))
+		);
+		expect('coins' in config).toBe(notice !== 'NOWPAYMENTS_IPN_SECRET');
+	});
+
+	it('names only a ready processor where it offers no rail', () => {
+		const { NOWPAYMENTS_IPN_SECRET: _unset, ...coins } = NOWPAYMENTS;
+		const result = renderableConfig(
+			publishedConfig({
+				id: FORM_ID,
+				cadences: SERVED_CADENCES,
+				program: null,
+				rails: ['crypto'],
+				coins: [USDT],
+				form: formRecord(),
+				owner: null,
+				profile: orgProfile(),
+				env: { ...STRIPE, ...coins }
+			})
+		);
+
+		expect(result.ok).toBe(false);
+		if (result.ok) return;
+		expect(result.error.message).toContain('Stripe');
+		expect(result.error.message).not.toContain('NOWPayments');
+	});
+
 	it('serves no coin list on a deployment not offering crypto', () => {
 		expect(served({ rails: ['card'], coins: [USDT] })).not.toHaveProperty('coins');
 	});
@@ -978,7 +1032,9 @@ describe('publishedConfig — the config it serves', () => {
 	 * when the field was singular.
 	 */
 	it('names the payment provider and hands over the publishable key', () => {
-		expect(served().providers).toEqual([{ name: 'stripe', publishableKey: 'pk_test_abc' }]);
+		expect(served({ env: STRIPE }).providers).toEqual([
+			{ name: 'stripe', publishableKey: 'pk_test_abc' }
+		]);
 	});
 
 	/**

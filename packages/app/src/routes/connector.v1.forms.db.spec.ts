@@ -130,7 +130,7 @@ describe('forms.create', () => {
 		const list = await call('forms', '/forms', { key });
 		expect(((await list.json()) as { data: unknown[] }).data).toEqual([]);
 	});
-	it('makes a draft while the organisation’s EIN is missing, as Add a donation form saves one', async () => {
+	it('makes a draft while the organisation’s EIN is missing', async () => {
 		const key = await connect();
 		await h.db.run(sql`update org_profile set tax_id = null`);
 
@@ -280,6 +280,7 @@ describe('forms.update', () => {
 				errors: { path: string }[];
 			};
 			expect(problem).toMatchObject({ code: 'invalid', errors: [{ path: 'confirm' }] });
+			expect(problem.detail).toContain('This form is active');
 			expect(problem.detail).toContain('ask the operator');
 			expect(await (await call('form', `/forms/${form.id}`, { key })).json()).toEqual(before);
 
@@ -305,7 +306,11 @@ describe('forms.update', () => {
 		});
 
 		expect(refused.status).toBe(422);
-		expect(await refused.json()).toMatchObject({ code: 'invalid', errors: [{ path: 'confirm' }] });
+		expect(await refused.json()).toMatchObject({
+			code: 'invalid',
+			detail: expect.stringContaining('makes the form active'),
+			errors: [{ path: 'confirm' }]
+		});
 		const read = await call('form', `/forms/${form.id}`, { key });
 		expect(await read.json()).toMatchObject({ status: 'draft' });
 	});
@@ -328,7 +333,7 @@ describe('forms.update', () => {
 		};
 		expect(problem.code).toBe('invalid');
 		expect(problem.errors.map((e) => e.path)).toEqual(['status']);
-		expect(problem.errors[0]?.message).toMatch(/no payment processor/);
+		expect(problem.errors[0]?.message).toMatch(/^cannot be active yet: .*no payment processor/);
 		const read = await call('form', `/forms/${form.id}`, { key });
 		expect(await read.json()).toMatchObject({ status: 'draft' });
 	});

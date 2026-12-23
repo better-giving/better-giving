@@ -345,7 +345,7 @@ export default function DataDataTablePreview() {
 						cells: { name: 'Kitchen fund', raised: '£0.00', gifts: '0' }
 					}
 				]}
-				add="Add a donation form"
+				add="Create form"
 			/>
 
 			{/* the header row a press sorts by. `Given` is the column the rows are in the order of and
@@ -452,7 +452,7 @@ export default function DataDataTablePreview() {
 					},
 					{ id: 'kitchen-fund', cells: { name: 'Kitchen fund', raised: '£0.00', gifts: '0' } }
 				]}
-				press={<Button>Add a donation form</Button>}
+				press={<Button>Create form</Button>}
 			/>
 
 			{/* the same line at its longest: the second sentence of a list with rows still to load, in front of a press that
@@ -478,7 +478,7 @@ export default function DataDataTablePreview() {
 					{ key: 'gifts', label: 'Gifts', kind: 'count' }
 				]}
 				empty="No donation forms yet. The first one appears here once it is made."
-				press={<Button>Add a donation form</Button>}
+				press={<Button>Create form</Button>}
 			/>
 
 			<DataTable

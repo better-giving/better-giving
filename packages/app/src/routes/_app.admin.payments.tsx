@@ -383,7 +383,7 @@ function noticesSteps(card: Card): ServerStepsProps {
  * (`settlementReady` in $lib/server/payments/factory.ts), so no donor is charged.
  */
 function unsetNotices(label: string): string {
-	return `Donation forms stay offline until ${label} can tell this site about payments. No donor can give through ${label} yet.`;
+	return `Donation forms leave ${label} out until it can tell this site about payments.`;
 }
 
 /** unset notices are not served, so the header says gifts are not taken. every other standing is set up. */
@@ -417,8 +417,8 @@ function NoProcessor() {
 				/>
 			}
 		>
-			No donation form can go live until one is. Ask whoever set up this site to add one. The steps
-			below are for them.
+			No donation form can take gifts until one is. Ask whoever set up this site to add one. The
+			steps below are for them.
 		</Banner>
 	);
 }

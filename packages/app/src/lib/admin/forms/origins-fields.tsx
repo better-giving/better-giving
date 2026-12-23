@@ -23,7 +23,7 @@ import { OWN_SITE_LABEL } from '$lib/forms/sites';
 // (formInputValues in $lib/server/forms/form-input.ts). a member's search has no name. newSitesIn
 // in the same file checks their picks on save.
 //
-// one of the group components — see ./name-fields.tsx for why each takes its own boxes rather than
+// one of the group components — see ./giving-fields.tsx for why each takes its own boxes rather than
 // a form.
 
 type SiteUse = { site: string; forms: string[] };
@@ -43,8 +43,8 @@ type FormOriginsFieldsProps = {
 	} | null;
 	readonly sites: readonly SiteUse[];
 	readonly ownSite: string;
-	/** the edit screen saves this group separately. create has one submit for all four groups. */
-	readonly footer?: ReactNode;
+	/** the group's own submit, at the foot of the group it saves. */
+	readonly footer: ReactNode;
 };
 
 const SITES_HINT = 'The form will only load on sites listed here.';
@@ -67,13 +67,13 @@ function completeSite(query: string) {
 }
 
 export function FormOriginsFields(props: FormOriginsFieldsProps) {
-	// Validation changes the errors while the saved values stay put. Remounting on an
+	// validation changes the errors while the saved values stay put. remounting on an
 	// error would restore the old list and discard the address the operator needs to fix.
 	const seed = JSON.stringify([props.box.selected, props.newSite?.initialValue]);
 	return (
 		<>
 			<Sites key={seed} {...props} />
-			{props.footer ? <div className="adm-actions">{props.footer}</div> : null}
+			<div className="adm-cardsave">{props.footer}</div>
 		</>
 	);
 }
@@ -262,13 +262,13 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 		>
 			<div className="adm-fieldset">
 				{showInput ? (
-					<h2>
+					<h3>
 						<Combobox.Label>{FORM_FIELD_LABELS.allowed_origins}</Combobox.Label>
-					</h2>
+					</h3>
 				) : (
-					<h2 id={labelId} tabIndex={-1}>
+					<h3 id={labelId} tabIndex={-1}>
 						{FORM_FIELD_LABELS.allowed_origins}
-					</h2>
+					</h3>
 				)}
 				<p className="adm-hint" id={hintId}>
 					{member ? `${SITES_HINT} ${MEMBER_HINT}` : SITES_HINT}

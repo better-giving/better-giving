@@ -3,17 +3,19 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createAuth } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { createDb, type Db } from '$lib/server/db/client';
-import { CREATED_FLASH, redirectWithFlash, SAVED_FLASH } from '$lib/server/flash';
+import { redirectWithFlash, SAVED_FLASH, takeFlash } from '$lib/server/flash';
+import { archiveForm, readForm, readForms } from '$lib/server/forms/queries';
+import { ensureDonationPage } from '$lib/server/pages/donation-page';
 import { noteGift, refund } from '$lib/server/pages/settled-gifts.testing';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
-import { finishSetup } from '../webhook-routes.testing';
+import { finishSetup, signInAsMember } from '../webhook-routes.testing';
 import * as layout from './_app';
 import * as forms from './_app.admin.forms._index';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 
-// a db spec rather than a node one because every case here reads a row, and CLAUDE.md splits
-// the pools by what a spec needs. a form's status and its retirement are written on the
-// screens under `new` and `[id]`, each with a spec of its own. this route writes nothing.
+// a db spec rather than a node one because every case here reads or writes a row. what this route
+// writes is a new form and an active one's Disable; every other change to a form is made on its own
+// page, which has specs of its own.
 //
 // the chain is mounted rather than the loader called, which is ../route-request.testing.ts's
 // pattern: the session gate is a `middleware` on ./_app.tsx and the handle is on the request
@@ -87,7 +89,8 @@ beforeEach(async () => {
 		'donation',
 		'contact',
 		'page',
-		'form'
+		'form',
+		'program'
 	]) {
 		await run(stmt(`delete from ${table}`));
 	}
@@ -153,15 +156,20 @@ async function signIn(): Promise<string> {
 }
 
 /**
- * the four states a deployment's Stripe slots can be in. the names are this file's own, so a case
+ * the states a deployment's processor slots can be in. the names are this file's own, so a case
  * says which deployment it is standing in rather than spelling three variables per visit.
  *
  * the snippet is handed out in every one of them. `giftsBlocked` is the one reading of those slots
- * this list publishes, and these cases do not assert it. `keys-unset` takes the three back off the
+ * this list publishes. `keys-unset` takes the three back off the
  * set-up deployment's bindings, so each is stated as unset rather than left to whatever those
  * bindings hold.
  */
-type StripeSlots = 'keys-unset' | 'publishable-slot-wrong' | 'secret-slot-wrong' | 'configured';
+type StripeSlots =
+	| 'keys-unset'
+	| 'publishable-slot-wrong'
+	| 'secret-slot-wrong'
+	| 'configured'
+	| 'paypal-notices-unset';
 
 const STRIPE_KEYS: Record<StripeSlots, Record<string, string | undefined>> = {
 	'keys-unset': {
@@ -186,12 +194,23 @@ const STRIPE_KEYS: Record<StripeSlots, Record<string, string | undefined>> = {
 		STRIPE_PUBLISHABLE_KEY: 'pk_test_publishable',
 		STRIPE_SECRET_KEY: 'sk_test_secret',
 		STRIPE_WEBHOOK_SECRET: 'whsec_signing'
+	},
+	// Stripe takes gifts, and PayPal's notice value is missing beside it.
+	'paypal-notices-unset': {
+		STRIPE_PUBLISHABLE_KEY: 'pk_test_publishable',
+		STRIPE_SECRET_KEY: 'sk_test_secret',
+		STRIPE_WEBHOOK_SECRET: 'whsec_signing',
+		PAYPAL_CLIENT_ID: 'client',
+		PAYPAL_CLIENT_SECRET: 'secret'
 	}
 };
 
 /** what the screen is handed, off one request through the chain the deployment serves it under. */
 type Loaded = {
-	created: { id: string; name: string } | null;
+	creating: { newId: string; programs: { value: string; label: string }[] } | null;
+	disabling: { id: string; name: string } | null;
+	undisabled: { id: string; refusal: string } | null;
+	landed: { id: string } | null;
 	embedding: {
 		id: string;
 		name: string;
@@ -239,29 +258,6 @@ async function runLoad(
 /** the address a record's snippet press navigates to, built the way the screen builds it. */
 function embedQuestion(id: string): string {
 	return `?embed=${encodeURIComponent(id)}`;
-}
-
-/**
- * the marker the create next door leaves, as the pair a browser sends back.
- *
- * built by writing a real redirect rather than by spelling a cookie here: what has to reach this
- * loader is whatever `redirectWithFlash` produced, and a hand-written value would go on passing
- * after the transport changed shape.
- */
-async function markerFor(
-	name: typeof CREATED_FLASH | typeof SAVED_FLASH,
-	destination: string,
-	marker: string
-): Promise<string> {
-	const sent = await redirectWithFlash(
-		new Request(`${ORIGIN}/admin/forms/new`),
-		name,
-		destination,
-		marker
-	);
-	const header = sent.headers.get('Set-Cookie');
-	if (header === null) throw new Error('the redirect wrote no cookie');
-	return header.split(';')[0] ?? '';
 }
 
 /**
@@ -358,13 +354,20 @@ describe('/admin/forms load', () => {
 		]);
 	});
 
-	it('publishes the forms, the create outcome, the embed question and whether gifts are blocked, and nothing else', async () => {
+	it('publishes the forms, the questions its address asks, what just landed and whether gifts are blocked', async () => {
 		// the whole contract this screen publishes. the status ledger is not rendered here, so no
 		// readiness lines cross: `giftsBlocked` is the one boolean the status word reads, from
-		// `anyBlocker` over `formsReadiness`. a set-up deployment blocks nothing. asserted as the
-		// whole key set, so it is refused whatever puts one back.
+		// `takesNoGifts` over `formsReadiness`. a set-up deployment blocks nothing.
 		const loaded = await runLoad();
-		expect(Object.keys(loaded).sort()).toEqual(['created', 'embedding', 'forms', 'giftsBlocked']);
+		expect(Object.keys(loaded).sort()).toEqual([
+			'creating',
+			'disabling',
+			'embedding',
+			'forms',
+			'giftsBlocked',
+			'landed',
+			'undisabled'
+		]);
 		expect(loaded.giftsBlocked).toBe(false);
 	});
 
@@ -376,6 +379,11 @@ describe('/admin/forms load', () => {
 		const loaded = await runLoad();
 		expect(loaded.forms.map((f) => f.id)).toEqual([FORM_ID]);
 		expect(loaded.giftsBlocked).toBe(true);
+	});
+
+	it('says forms take gifts while one processor works and another’s notices are unset', async () => {
+		expect((await runLoad('paypal-notices-unset')).giftsBlocked).toBe(false);
+		expect((await runLoad('keys-unset')).giftsBlocked).toBe(true);
 	});
 
 	it('hands back an empty list on a deployment that has no forms yet', async () => {
@@ -398,50 +406,246 @@ describe('/admin/forms load — a page’s own donation settings', () => {
 	);
 });
 
-describe('/admin/forms load — the form the create next door just made', () => {
-	it('names the form the create next door just made', async () => {
-		// ./_app.admin.forms.new.tsx redirects here with the new form's id, because the button that
-		// was pressed is on a page that no longer exists — so the write reports as a banner where the
-		// operator lands. the name comes off the row, so what the banner says is what the database
-		// holds.
-		const held = await markerFor(CREATED_FLASH, LIST, FORM_ID);
-		expect((await runLoad('configured', held)).created).toEqual({
-			id: FORM_ID,
-			name: 'General Fund'
+const NEW_ID = 'frm_0123456789abcdef';
+const WATER = '019fb700-0000-7000-8000-000000000201';
+
+async function insertProgram(id: string, name: string, archived = false): Promise<void> {
+	await run(
+		stmt(
+			`insert into program (id, name, status, created_at, updated_at, archived_at)
+		 values (?, ?, ?, 0, 0, ?)`,
+			id,
+			name,
+			archived ? 'archived' : 'active',
+			archived ? 1 : null
+		)
+	);
+}
+
+/** one press of a form on this screen, at the address the dialog asking it stands on. */
+function press(search: string, fields: Record<string, string>, as = session): Promise<Response> {
+	const body = new FormData();
+	for (const [name, value] of Object.entries(fields)) body.set(name, value);
+	return request(
+		new Request(`${ORIGIN}${LIST}${search}`, { method: 'POST', headers: { cookie: as }, body }),
+		{ env: { ...bindings, ...STRIPE_KEYS.configured } as Env }
+	);
+}
+
+const create = (over: Record<string, string> = {}, as = session) =>
+	press(
+		'?new',
+		{
+			__form_id__: 'form-create',
+			new_id: NEW_ID,
+			program_id: '',
+			name: 'in example.org',
+			...over
+		},
+		as
+	);
+
+const disable = (id: string, as = session) =>
+	press(`?disable=${id}`, { __form_id__: 'form-disable', form_id: id }, as);
+
+type Refusal = { error?: Record<string, string[]>; initialValue?: Record<string, unknown> };
+
+async function refusal(answer: Response, status: number): Promise<Refusal> {
+	expect(answer.status).toBe(status);
+	return ((await answer.json()) as { form: { result: Refusal } }).form.result;
+}
+
+/** `during` with the `form` table out of reach, so every read and write of it fails. */
+async function withoutForms<T>(during: () => Promise<T>): Promise<T> {
+	await run(stmt('alter table form rename to form_hidden'));
+	try {
+		return await during();
+	} finally {
+		await run(stmt('alter table form_hidden rename to form'));
+	}
+}
+
+const activate = (id = FORM_ID) => run(stmt(`update form set status = 'live' where id = ?`, id));
+
+describe('Create donation form', () => {
+	it('is asked on its own address, with the programs still offered', async () => {
+		await insertProgram(WATER, 'Clean Water');
+		await insertProgram('019fb700-0000-7000-8000-000000000202', 'Legacy appeal', true);
+
+		expect((await runLoad()).creating).toBeNull();
+		const { creating } = await runLoad('configured', '', '?new');
+		expect(creating?.newId).toMatch(/^frm_/);
+		expect(creating?.programs).toEqual([{ value: WATER, label: 'Clean Water' }]);
+	});
+
+	it('makes an active form with the defaults under the id the page minted, and opens its editor', async () => {
+		await insertProgram(WATER, 'Clean Water');
+		const newId = (await runLoad('configured', '', '?new')).creating?.newId ?? '';
+
+		const answer = await create({ program_id: WATER, new_id: newId });
+
+		expect(answer.status).toBe(303);
+		expect(answer.headers.get('location')).toBe(`${LIST}/${newId}`);
+		// the editor it opens reads this marker for its toast.
+		const held = answer.headers.get('Set-Cookie')?.split(';')[0] ?? '';
+		const opened = new Request(`${ORIGIN}${LIST}/${newId}`, { headers: { cookie: held } });
+		expect((await takeFlash(opened, SAVED_FLASH))?.marker).toBe('created');
+		expect(await readForm(db, newId)).toMatchObject({
+			name: 'in example.org',
+			status: 'live',
+			programMode: 'pinned',
+			programId: WATER,
+			minMinor: 100,
+			allowedOrigins: []
 		});
 	});
 
-	it('draws the banner once, so a reload of the list announces nothing', async () => {
-		// the reason the id is not in the address. a record key in an address bar is bookmarked and
-		// shared, so a banner keyed to one re-announces a form made days ago on every reload.
-		const held = await markerFor(CREATED_FLASH, LIST, FORM_ID);
-		const landed = await visit('configured', held);
-		expect((await payload(landed)).created).not.toBe(null);
-		expect((await runLoad('configured', stillHeld(landed, held))).created).toBe(null);
+	it('makes the form on a deployment that cannot take gifts, and the list says so', async () => {
+		await run(stmt('delete from org_profile'));
+		expect((await create()).status).toBe(303);
+		const { forms: listed, giftsBlocked } = await runLoad();
+		expect(listed.find((form) => form.id === NEW_ID)?.status).toBe('live');
+		expect(giftsBlocked).toBe(true);
 	});
 
-	it('reports nothing for an id no form on this list answers to', async () => {
-		// the id is matched against the list rather than printed, so a marker nothing answers to costs
-		// a banner rather than putting a sentence about a form that does not exist on the screen. the
-		// live case is a form archived between the create and the landing: it is off this list, so the
-		// banner it would have drawn is the one about a form that is no longer here.
-		expect((await runLoad()).created).toBe(null);
-		for (const marker of ['', 'frm_nosuchform']) {
-			const held = await markerFor(CREATED_FLASH, LIST, marker);
-			expect((await runLoad('configured', held)).created, marker || '(empty)').toBe(null);
+	it('makes one form of two presses', async () => {
+		expect((await create()).status).toBe(303);
+		expect((await create()).status).toBe(303);
+		expect((await readForms(db)).map((form) => form.id)).toEqual([FORM_ID, NEW_ID]);
+	});
+
+	it('keeps the program chosen when the tag is refused, and writes nothing', async () => {
+		await insertProgram(WATER, 'Clean Water');
+		const result = await refusal(await create({ name: '  ', program_id: WATER }), 400);
+		expect(Object.keys(result.error ?? {})).toEqual(['name']);
+		expect(result.initialValue).toMatchObject({ program_id: WATER });
+		expect(await readForm(db, NEW_ID)).toBeNull();
+	});
+
+	it('refuses a program no longer offered at its box, and keeps the tag', async () => {
+		await insertProgram(WATER, 'Clean Water', true);
+		const result = await refusal(await create({ program_id: WATER }), 400);
+		expect(result.error).toEqual({ program_id: ['Choose an active program.'] });
+		expect(result.initialValue).toMatchObject({ name: 'in example.org' });
+		expect(await readForm(db, NEW_ID)).toBeNull();
+	});
+
+	it('refuses a press that carried no id, in words over the form', async () => {
+		const result = await refusal(await create({ new_id: '' }), 400);
+		expect(result.error?.['']?.[0]).toContain('Reload it');
+		expect((await readForms(db)).map((form) => form.id)).toEqual([FORM_ID]);
+	});
+
+	it('keeps what was typed when the write fails, and says nothing was saved', async () => {
+		const result = await refusal(await withoutForms(() => create()), 500);
+		expect(result.error?.['']?.[0]).toContain('nothing was saved');
+		expect(result.initialValue).toMatchObject({ name: 'in example.org', new_id: NEW_ID });
+	});
+});
+
+describe('Disable', () => {
+	it('asks about an active form without writing, and says why about any other', async () => {
+		await activate();
+		expect(await runLoad('configured', '', `?disable=${FORM_ID}`)).toMatchObject({
+			disabling: { id: FORM_ID, name: 'General Fund' },
+			undisabled: null
+		});
+		// the question is a page somebody opened, so opening it leaves the form as it was.
+		expect((await readForm(db, FORM_ID))?.status).toBe('live');
+
+		await create();
+		await archiveForm(db, NEW_ID);
+		const { formId } = await ensureDonationPage(db);
+		await run(stmt(`update form set status = 'draft' where id = ?`, FORM_ID));
+		const gone = 'this form has been archived, or it no longer exists.';
+		for (const [id, why] of [
+			[FORM_ID, 'this form is already inactive.'],
+			[formId, 'belongs to your Home page'],
+			[NEW_ID, gone],
+			['frm_nosuchform', gone]
+		] as const) {
+			expect(await runLoad('configured', '', `?disable=${id}`), id).toMatchObject({
+				disabling: null,
+				undisabled: { id, refusal: expect.stringContaining(why) }
+			});
 		}
 	});
 
-	it('leaves the editor’s own marker alone, at an address the list’s marker also reaches', async () => {
-		// a cookie set at `/admin/forms` is sent to `/admin/forms/<id>` as well, which is why the
-		// create's marker and the editor's have different names. this list must not take the editor's:
-		// an operator who saved a group and then came here would otherwise lose the confirmation
-		// before ever landing on the button that earned it.
-		const held = await markerFor(SAVED_FLASH, `/admin/forms/${FORM_ID}`, 'giving');
+	it('turns the form off, keeps it on the list, and says so once', async () => {
+		await activate();
+		const answer = await disable(FORM_ID);
+		expect(answer.status).toBe(303);
+		expect(answer.headers.get('location')).toBe(LIST);
+
+		const held = answer.headers.get('Set-Cookie')?.split(';')[0] ?? '';
 		const landed = await visit('configured', held);
-		expect((await payload(landed)).created).toBe(null);
-		expect(stillHeld(landed, held)).toBe(held);
+		const loaded = await payload(landed);
+		expect(loaded.landed).toEqual({ id: FORM_ID });
+		// the list is the way back to the page that turns a form on again.
+		expect(loaded.forms.map(({ id, status }) => [id, status])).toEqual([[FORM_ID, 'draft']]);
+		expect((await runLoad('configured', stillHeld(landed, held))).landed).toBeNull();
 	});
+
+	it('refuses a form that is gone, archived or owned by a page, in words', async () => {
+		await archiveForm(db, FORM_ID);
+		const { formId } = await ensureDonationPage(db);
+
+		for (const id of ['frm_nosuchform', FORM_ID]) {
+			const result = await refusal(await disable(id), 400);
+			expect(result.error?.['']?.[0], id).toContain('Nothing was disabled');
+		}
+		const owned = await refusal(await disable(formId), 404);
+		expect(owned.error?.['']?.[0]).toContain('belongs to your Home page');
+		expect((await readForm(db, formId))?.status).toBe('live');
+	});
+
+	it('says so when the write fails, and leaves the form active', async () => {
+		await activate();
+		const result = await refusal(await withoutForms(() => disable(FORM_ID)), 500);
+		expect(result.error?.['']?.[0]).toContain('nothing was changed');
+		expect((await readForm(db, FORM_ID))?.status).toBe('live');
+	});
+
+	it('keeps the marker for the next load when the list can’t be read', async () => {
+		await activate();
+		const held = (await disable(FORM_ID)).headers.get('Set-Cookie')?.split(';')[0] ?? '';
+		const failed = await withoutForms(() => visit('configured', held));
+		expect(failed.status).toBe(500);
+		expect(stillHeld(failed, held)).toBe(held);
+	});
+});
+
+it('lets a member create a form and disable it', async () => {
+	const member = await signInAsMember(db);
+	expect((await create({}, member)).status).toBe(303);
+	expect((await readForm(db, NEW_ID))?.status).toBe('live');
+	expect((await disable(NEW_ID, member)).status).toBe(303);
+	expect((await readForm(db, NEW_ID))?.status).toBe('draft');
+});
+
+it('sends a create and a disable with no session to sign in, and writes nothing', async () => {
+	await activate();
+	const made = await press('?new', { __form_id__: 'form-create', new_id: NEW_ID, name: 'x' }, '');
+	const disabled = await disable(FORM_ID, '');
+	for (const answer of [made, disabled]) {
+		expect(answer.headers.get('location')).toMatch(/^\/login/);
+	}
+	expect((await readForms(db)).map(({ id, status }) => [id, status])).toEqual([[FORM_ID, 'live']]);
+});
+
+it('leaves a marker the editor is waiting on where it is', async () => {
+	// a cookie set at `/admin/forms` is sent to `/admin/forms/<id>` as well, so this list must not
+	// take the editor's: the confirmation would be spent before the page that draws it.
+	const sent = await redirectWithFlash(
+		new Request(`${ORIGIN}${LIST}`),
+		SAVED_FLASH,
+		`${LIST}/${FORM_ID}`,
+		'created'
+	);
+	const held = sent.headers.get('Set-Cookie')?.split(';')[0] ?? '';
+	const landed = await visit('configured', held);
+	expect((await payload(landed)).landed).toBeNull();
+	expect(stillHeld(landed, held)).toBe(held);
 });
 
 describe('/admin/forms load — the form the address asks to embed', () => {
@@ -485,9 +689,8 @@ describe('/admin/forms load — the form the address asks to embed', () => {
 	});
 
 	it('reports nothing for an id no form on this list answers to', async () => {
-		// the id is matched against the list rather than printed, for the reason the create's marker
-		// is: a card titled with an id nothing answers to would be a snippet for a form that does not
-		// exist. the live case is a form archived between the press and the landing — `readForms`
+		// the id is matched against the list rather than printed, because a card titled with an id nothing answers to would be a snippet for a form that does
+		// not exist. the live case is a form archived between the press and the landing — `readForms`
 		// leaves an archived row off the list, so the card closes rather than handing over a snippet
 		// for a form staff have retired.
 		for (const id of ['', 'frm_nosuchform']) {

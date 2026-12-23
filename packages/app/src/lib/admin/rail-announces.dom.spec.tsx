@@ -9,7 +9,7 @@ import { currentDestination, DESTINATION_GROUPS } from './destinations';
 // for the resolver, packages/operator/src/components/shell/Shell.dom.spec.tsx for the shell — and
 // neither can see that what one returns is what the other takes.
 //
-// a page under a row marks that row as the row's own page does, so /admin/forms/new still says
+// a page under a row marks that row as the row's own page does, so /admin/donors/dnr_1 still says
 // which section the reader is in.
 
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
@@ -88,9 +88,9 @@ it('claims nothing anywhere when the address is under none of the destinations',
 });
 
 it('claims the page on the row a screen one level down sits under', () => {
-	const root = railAt('/admin/forms/new');
+	const root = railAt('/admin/donors/dnr_1');
 
-	expect(claim(root, 'Donation forms')).toBe('page');
+	expect(claim(root, 'Donors')).toBe('page');
 });
 
 it('claims the page on Settings at a screen of its own, and nothing on Organization beside it', () => {

@@ -2,8 +2,8 @@
 // and the parser may import from.
 //
 // not under `$lib/server/**`, for the reason `$lib/contacts/kinds.ts` and ./statuses.ts are not:
-// these names are what the markup writes into `name=` attributes, what `FORM_INPUT_FORM` in
-// ./input-schema.ts names its keys after so the parser finds them in a submitted body, and what
+// these names are what the markup writes into `name=` attributes, what the schemas in
+// ./input-schema.ts name their keys after so the parser finds them in a submitted body, and what
 // every error is keyed by — and a component may not import from `$lib/server/**`. keeping
 // them there would mean the create and edit screens re-declaring the shape of what they render,
 // with nothing tying the two lists together.
@@ -72,19 +72,17 @@ export const FORM_FIELD_LABELS: Record<FormInputField, string> = {
 	name: 'Name',
 	status: 'Status',
 	suggested_amounts: 'Suggested amounts',
-	// the unit is not in either bound's label. it is one fact about three boxes, so it is stated
-	// once — in the hint inside the gift-bounds fieldset and in the hint over the suggested
-	// amounts — rather than three times in three labels a fundraiser reads as three settings.
+	// the unit is not in either bound's label: each amount box draws the currency's mark before its
+	// figure.
 	min_minor: 'Smallest gift',
 	max_minor: 'Largest gift',
 	// one answer in two boxes, both filled or both blank (./benefit.ts). the value's words are the
 	// receipt's own, and the ones a tax adviser uses.
 	benefit_description: 'Benefit',
 	benefit_value_minor: 'Fair market value',
-	// the pair is one decision and the two words say which half each box holds: the mode is how
-	// many causes the form asks about, and the program is the one a pinned form names. neither
-	// says `cause`, which is the schema's word for the table and not a fundraiser's.
-	program_mode: 'Mode',
+	// the pair is one decision, so both halves are refused under the one word. neither says `cause`,
+	// which is the schema's word for the table and not a fundraiser's.
+	program_mode: 'Program',
 	program_id: 'Program',
 	allowed_origins: 'Sites'
 };

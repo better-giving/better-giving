@@ -358,11 +358,11 @@ describe('the Organization page', () => {
 		expect(save?.getAttribute('aria-disabled')).not.toBe('true');
 	});
 
-	it('says right over the name that every receipt carries these, and no form goes live until the EIN and registered name are in', () => {
+	it('says right over the name that every receipt carries these, and no form takes gifts until the EIN and registered name are in', () => {
 		const swap = card(screen({}).root, 'Organization').querySelector('.adm-findswap');
 
 		expect(swap?.previousElementSibling?.textContent).toBe(
-			'Every receipt carries these. Filled from the IRS list; check the name’s capitals. No form goes live until the EIN and registered name are in.'
+			'Every receipt carries these. Filled from the IRS list; check the name’s capitals. No form takes gifts until the EIN and registered name are in.'
 		);
 	});
 });

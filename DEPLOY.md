@@ -6,7 +6,7 @@ How to run a deployment. What each environment value means is [Configuration](do
 
 - **Docker with Compose**, on a machine whose disk is local. The database is one SQLite file in WAL mode, and WAL needs shared memory that a network filesystem does not provide ([Architecture](docs/architecture.md))
 - **An `https` address in front of the container.** The app serves plain HTTP on port 3000. With Compose, a proxy you run ends TLS. On Fly, Fly's proxy ends TLS (`force_https` in `fly.toml`). PayPal, Chariot, NOWPayments, and Intuit deliver to `https` only. [Behind a proxy](#behind-a-proxy) has the one setting Compose needs
-- **A payment processor account: Stripe, PayPal, Chariot, NOWPayments, or any mix**, before a form can go live. What each one needs is [Configuration](docs/configuration.md#payments)
+- **A payment processor account: Stripe, PayPal, Chariot, NOWPayments, or any mix**, before a form can take gifts. What each one needs is [Configuration](docs/configuration.md#payments)
 - **An SMTP account on port 465**, for receipts ([Mail](docs/configuration.md#mail))
 
 One install serves one organisation. A second organisation is another install, with its own database ([Architecture](docs/architecture.md)).
@@ -128,7 +128,7 @@ docker compose up -d
 
 Upstream owns every file, so a clean fork merges fast-forward. A conflict means you edited a tracked file. **Read the diff of `packages/app/migrations/` before migrating**, the irreversible part. A release that squashed the chain shows that whole directory rewritten and applies nothing: migrations are recorded by filename, so `0000_initial_schema.sql` is skipped on a database that already ran it. Meet anything doubtful on a rehearsal first.
 
-A form stays offline while any processor whose keys are set is missing its notice value ([Payments](docs/configuration.md#payments)).
+A form leaves out any processor missing its notice value, and stays offline while none is ready ([Payments](docs/configuration.md#payments)).
 
 ## Refunds and disputes
 

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { amountsChanged, programChanged, storyKey, textsChanged, ticksChanged } from './changed';
+import {
+	amountsChanged,
+	originsChanged,
+	programChanged,
+	storyKey,
+	textsChanged,
+	ticksChanged
+} from './changed';
 
 // a card offers its Save only where its save would write something: each box is compared as the
 // save stores it, so a box that only looks different is no change.
@@ -74,6 +81,22 @@ describe('the program group', () => {
 				{ program_mode: 'pinned', program_id: 'p2' }
 			)
 		).toBe(true);
+	});
+});
+
+describe('the sites group', () => {
+	const seed = { allowed_origins: ['https://acme.org'], new_site: '' };
+
+	it('is no change where the one saved site is held as a bare string', () => {
+		expect(originsChanged(seed, { allowed_origins: 'https://acme.org' })).toBe(false);
+	});
+
+	it.each([
+		['a site removed', {}],
+		['a site added', { allowed_origins: ['https://acme.org', 'https://give.acme.org'] }],
+		['an address typed', { allowed_origins: 'https://acme.org', new_site: 'give.acme.org' }]
+	])('is a change with %s', (_what, held) => {
+		expect(originsChanged(seed, held)).toBe(true);
 	});
 });
 

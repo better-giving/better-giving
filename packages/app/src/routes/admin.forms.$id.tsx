@@ -1,0 +1,1301 @@
+import { formSnippet } from '@better-giving/form/embed/snippet';
+import { Modal } from '@better-giving/operator/behaviour/Dialog';
+import { Button } from '@better-giving/operator/components/controls/Button';
+import { SaveButton } from '@better-giving/operator/components/controls/SaveButton';
+import { CodeChip, CodeSlab } from '@better-giving/operator/components/data/CodeSlab';
+import { Field } from '@better-giving/operator/components/forms/Field';
+import { SelectWithNote } from '@better-giving/operator/components/forms/SelectWithNote';
+import { Groups, Section } from '@better-giving/operator/components/shell/Layout';
+import { RouteProgress } from '@better-giving/operator/components/shell/RouteProgress';
+import { Banner } from '@better-giving/operator/components/status/Banner';
+import { Mark } from '@better-giving/operator/components/status/Mark';
+import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
+import { ToastProvider } from '@better-giving/operator/components/status/Toasts';
+import { MarkedText } from '@better-giving/operator/marked-text.react';
+import { siteLabel } from '@better-giving/operator/origins';
+import { useSaveState } from '@better-giving/operator/save-state.react';
+import { getFormProps } from '@conform-to/react';
+import { type ReactNode, useEffect, useRef } from 'react';
+import {
+	data,
+	Form,
+	href,
+	Link,
+	useFormAction,
+	useLocation,
+	useNavigate,
+	useNavigation
+} from 'react-router';
+import { z } from 'zod';
+import { FormGivingFields } from '$lib/admin/forms/giving-fields';
+import { FormOriginsFields } from '$lib/admin/forms/origins-fields';
+import { FormProgramFields } from '$lib/admin/forms/program-fields';
+import { FormsReadiness } from '$lib/admin/forms/readiness';
+import { useLandedToast } from '$lib/admin/landed-toast';
+import { operatorLinks } from '$lib/admin/operator-links';
+import {
+	amountsChanged,
+	originsChanged,
+	programChanged,
+	textsChanged
+} from '$lib/admin/page-edit/changed';
+import { buttonState } from '$lib/admin/save-button-state';
+import { savedSection } from '$lib/admin/saved-section';
+import { titleFor } from '$lib/admin/screen-title';
+import { formStatusWord } from '$lib/admin/status-tones';
+import {
+	type AdminActionData,
+	boxProps,
+	insertWhenValid,
+	recordVersion,
+	resultFor,
+	useAdminForm,
+	whichForm
+} from '$lib/admin/use-admin-form';
+import { DonateForm } from '$lib/donate/donate-form';
+import { formatMinor, formatMinorBrief } from '$lib/donations/money';
+import { readAmount } from '$lib/forms/amounts';
+import { defineForm, WHICH_FORM } from '$lib/forms/definition';
+import {
+	FORM_FIELD_LABELS,
+	FORM_TEXT_FIELDS,
+	type FormInputFieldErrors,
+	type FormInputValues,
+	ORIGINS_FORM_ID
+} from '$lib/forms/fields';
+import {
+	FORM_ORIGINS_INPUT,
+	FORM_ORIGINS_MEMBER_INPUT,
+	FORM_SETTINGS_INPUT
+} from '$lib/forms/input-schema';
+import { PROGRAM_MODE_LABELS } from '$lib/forms/program-modes';
+import { LIVE_WITHHELD, liveOffered, takesNoGifts } from '$lib/forms/readiness';
+import { formSites, OWN_SITE_LABEL } from '$lib/forms/sites';
+import {
+	EDITABLE_FORM_STATUSES,
+	type EditableFormStatus,
+	FORM_STATUS_LABELS
+} from '$lib/forms/statuses';
+import { publishedOrigin, readAuthEnv, readPin, STAFF_USER_ID } from '$lib/server/auth';
+import { staffGate } from '$lib/server/auth/gate';
+import { readConfigEnv } from '$lib/server/config/env';
+import { invalid, parseForm, submittedForm, submittedVersion, unread } from '$lib/server/conform';
+import { loadFailed, notFound } from '$lib/server/db/load-failure';
+import { redirectWithFlash, SAVED_FLASH, takeFlash } from '$lib/server/flash';
+import {
+	formInputValues,
+	formInputValuesFrom,
+	newSitesIn,
+	parseFormOrigins,
+	parseFormSettings
+} from '$lib/server/forms/form-input';
+import { readFormPreview } from '$lib/server/forms/preview';
+import {
+	archiveForm,
+	type FormSave,
+	type ProgramSave,
+	readForm,
+	readFormSites,
+	readOwningPage,
+	readSiteUses,
+	updateFormOrigins,
+	updateFormSettings
+} from '$lib/server/forms/queries';
+import { formsReadiness } from '$lib/server/forms/readiness';
+import { NO_SUCH_PROGRAM, ownedElsewhere, pageOwnedRefusal } from '$lib/server/forms/refusals';
+import { readRaisedThroughForm } from '$lib/server/ledger/queries';
+import { readOrgProfile } from '$lib/server/org/queries';
+import { levelFormWallets } from '$lib/server/payments/form-wallets';
+import { readActivePrograms, readProgram } from '$lib/server/programs/queries';
+import { database, platform, staff } from '../context';
+import type { Route } from './+types/admin.forms.$id';
+
+// one donation form: read as a loader, written by the action below. everything that
+// reaches the database goes through that action and nothing else.
+//
+// the page stands outside ./_app.tsx, whose sidebar would be drawn around it, so it mounts that
+// layout's session gate itself, links the operator sheets and draws its own toasts and the line a
+// page load runs. an error under it is the root's unframed page.
+//
+// what a form may be lives in `$lib/forms/input-schema.ts`, `@better-giving/operator/origins` and
+// `$lib/server/forms/form-input.ts`, and what reaches the database lives in that folder's
+// `queries.ts`; the only job here is turning a request into the first and a failure into a
+// sentence.
+//
+// **three submissions and one `action`, which is the whole of what react router gives a route.** the
+// settings are one card and one write, all of it or none. the sites are a card and a write of their
+// own, since saving them also registers them for Apple Pay and Google Pay. what tells the three apart is
+// the box `whichForm` writes into each `<form>` (`$lib/server/conform.ts`'s header).
+//
+// how often a gift may repeat and what a donor may pay by are the deployment's, so neither is a
+// setting here. the sites are this form's own: the field suggests sites other forms use, and a save
+// changes this form's list and no other (`$lib/admin/forms/origins-fields.tsx`).
+//
+// a landed write is told in a toast: a save's, and the create ./_app.admin.forms._index.tsx sends
+// here with the form it made.
+
+/**
+ * the ids this screen's forms answer to: literals, since a screen carrying more than one form
+ * matches every result by id, and each a `const` the action's switch narrows on.
+ */
+const SETTINGS_FORM_ID = 'form-edit-settings';
+const ARCHIVE_FORM_ID = 'form-archive';
+
+const FORM_EDIT_SETTINGS = defineForm({ id: SETTINGS_FORM_ID, schema: FORM_SETTINGS_INPUT });
+const FORM_EDIT_ORIGINS = defineForm({ id: ORIGINS_FORM_ID, schema: FORM_ORIGINS_INPUT });
+/**
+ * the same group as a member submits it: the selected sites alone, since a member can only pick.
+ * `saveOrigins` answers a member's site no form uses yet with not found.
+ */
+const FORM_EDIT_ORIGINS_MEMBER = defineForm({
+	id: ORIGINS_FORM_ID,
+	schema: FORM_ORIGINS_MEMBER_INPUT
+});
+const FORM_ARCHIVE = defineForm({ id: ARCHIVE_FORM_ID, schema: z.object({}) });
+
+const SCREEN_FORMS = [SETTINGS_FORM_ID, ORIGINS_FORM_ID, ARCHIVE_FORM_ID] as const;
+
+const SAVED_SECTIONS = ['settings', 'origins'] as const;
+
+/** the marker an archive leaves, outside `SAVED_SECTIONS` so it is never told as a save. */
+const ARCHIVED = 'archived';
+
+/** the marker the list's create leaves on the form it made. */
+const CREATED = 'created';
+
+/**
+ * the sentence a save answers with when the row is not there to be written.
+ *
+ * one string for both saves: `updateForm*` refuses an archived row as well as a missing one at its
+ * `where`, and the page never offers a save for either — so this is a tab that was open when the
+ * form was archived, or a bookmark to one that is gone. it is a rejected save an operator can read
+ * rather than an error page, and it is answered by the update's own `returning()` rather than by a
+ * select ahead of it: `Db` has no `transaction()`, so a check-then-write would be two commits with a
+ * race between them, and the write already knows.
+ */
+const ROW_GONE =
+	'Nothing was saved: this form has been archived, or it no longer exists. Reload the page to ' +
+	'see how it stands.';
+
+/**
+ * the sentence a save answers with when the form has been saved since its page was drawn.
+ *
+ * answered at a 409 and keyed to no box: nothing typed is wrong, and the same body is refused
+ * until the page is redrawn, which is the one move it names.
+ */
+const STALE_SAVE =
+	'Nothing was saved: this form has changed since this page was opened. Reload the page to see ' +
+	'how it stands, then make this change again.';
+
+/**
+ * the sentence a save answers with when the write itself threw.
+ *
+ * nothing that reaches it is a user error — the values have been accepted — so the cause goes to
+ * the log and the page gets a fixed string, keyed to no box.
+ */
+const WRITE_FAILED = 'Saving this form failed and nothing was changed. Try again.';
+
+/**
+ * the body of a member's not-found on a sites save, which the error page draws
+ * ($lib/error-state.tsx).
+ */
+const NOT_HERE = 'Only whoever set up this site can add a new site to a form.';
+
+/** what a refused archive says when the write threw. */
+const ARCHIVE_FAILED = 'Archiving this form failed and nothing was changed. Try again.';
+
+/**
+ * what a refused archive says when there was nothing to archive.
+ *
+ * no such form, or one that already is. the second is a double click or a stale tab, and refusing
+ * it is what keeps the timestamp that records when it happened from being overwritten.
+ */
+const ARCHIVE_GONE =
+	'Nothing was archived: this form is already archived, or it no longer exists. Reload the page ' +
+	'to see how it stands.';
+
+/**
+ * whether a field a parser rejected is one this action keys a message by.
+ *
+ * the two list fields are skipped, and with conform that is a decision rather than a limit: a
+ * repeated input's message is keyed by the input's own name (`$lib/server/conform.ts`), so either
+ * one *could* be keyed. what it would cost is the amounts.
+ *
+ * each list field's rule in the parser is the same one the schema states — `readOriginList` for the
+ * sites and `readSuggestedAmounts` for the amounts — over the same rows: the parser's clean stage
+ * trims and takes nothing out, so neither reader is handed a list the other did not see. the parser
+ * therefore objects to a list in a subset of the cases the schema already objected to, and the
+ * schema's message is already on the rejection when it does. the amounts are the one list where the schema is silent and the parser is not — zod
+ * skips an object check over a value whose bound aborted, while `parseFormGiving` measures every
+ * amount whatever the bounds did — and in that case the ruler is the thing that could not be read,
+ * so telling an operator their amounts are out of a range nobody set is a sentence about the wrong
+ * box.
+ *
+ * read off `FORM_TEXT_FIELDS` rather than written out, so a field added as a list in
+ * `$lib/forms/fields.ts` is skipped here without anyone having to remember to.
+ */
+function isTextField(field: string): field is (typeof FORM_TEXT_FIELDS)[number] {
+	return (FORM_TEXT_FIELDS as readonly string[]).includes(field);
+}
+
+/** a parser's messages, keyed by the boxes this action may file one under. */
+function keyed(errors: FormInputFieldErrors): Record<string, string[]> {
+	const fieldErrors: Record<string, string[]> = {};
+	for (const [field, sentence] of Object.entries(errors)) {
+		if (isTextField(field)) fieldErrors[field] = [sentence];
+	}
+	return fieldErrors;
+}
+
+function isEditableStatus(value: string): value is EditableFormStatus {
+	return (EDITABLE_FORM_STATUSES as readonly string[]).includes(value);
+}
+
+/**
+ * the boxes each card is seeded with, or `null` for a form that draws no editor: an archived one,
+ * whose status is neither of the two an operator may choose between.
+ *
+ * one seed per form and never one for both: a landed save puts its own form back on its new seed
+ * (`useAdminForm` in `$lib/admin/use-admin-form.ts`) and leaves what is typed in the other.
+ *
+ * the amounts open on one blank row where the form suggests none, and the blank is not a value:
+ * `readSuggestedAmounts` in `$lib/forms/amounts.ts` drops a row nobody typed into.
+ */
+function editorBoxes(values: FormInputValues) {
+	const status = values.status;
+	if (status === undefined || !isEditableStatus(status)) return null;
+
+	const amounts = values.suggested_amounts ?? [];
+	return {
+		settingsBoxes: {
+			name: values.name ?? '',
+			status,
+			program_mode: values.program_mode ?? 'none',
+			program_id: values.program_id ?? '',
+			min_minor: values.min_minor ?? '',
+			max_minor: values.max_minor ?? '',
+			suggested_amounts: amounts.length > 0 ? [...amounts] : [''],
+			benefit_description: values.benefit_description ?? '',
+			benefit_value_minor: values.benefit_value_minor ?? ''
+		},
+		originsBoxes: { allowed_origins: [...(values.allowed_origins ?? [])], new_site: '' }
+	};
+}
+
+/** the section this page belongs to: the back link's list, and the tab where there is no form. */
+const SECTION = 'Donation forms';
+
+export const middleware: Route.MiddlewareFunction[] = [staffGate];
+
+export const links = operatorLinks;
+
+export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
+	return [{ title: titleFor(loaderData?.name ?? SECTION, loaderData?.orgName ?? null) }];
+}
+
+export async function loader({ context, params, request }: Route.LoaderArgs) {
+	const db = context.get(database);
+	const url = new URL(request.url);
+
+	let record: Awaited<ReturnType<typeof readForm>>;
+	let owner: Awaited<ReturnType<typeof readOwningPage>>;
+	let sites: Awaited<ReturnType<typeof readSiteUses>>;
+	let programs: Awaited<ReturnType<typeof readActivePrograms>>;
+	let org: Awaited<ReturnType<typeof readOrgProfile>>;
+	let raised: Awaited<ReturnType<typeof readRaisedThroughForm>>;
+
+	try {
+		[record, sites, programs, owner, org, raised] = await Promise.all([
+			readForm(db, params.id),
+			readSiteUses(db, params.id),
+			readActivePrograms(db),
+			readOwningPage(db, params.id, Date.now()),
+			readOrgProfile(db),
+			readRaisedThroughForm(db, params.id)
+		]);
+	} catch (e) {
+		console.error('reading a donation form failed:', e);
+		loadFailed('This donation form');
+	}
+
+	if (record === null) {
+		notFound('No donation form is at this address. Forms lists the ones you have.');
+	}
+
+	if (owner !== null) {
+		notFound(ownedElsewhere(owner));
+	}
+
+	const archived = record.status === 'archived';
+
+	// the cause this form names, where it names one the active list no longer holds — a cause
+	// retired after this form was pinned to it. a read of its own, because it takes the row's own
+	// `program_id` and there is nothing to read until the ones above have landed; it
+	// is skipped on every form that is not in that state, which is every form on a deployment that
+	// has retired nothing.
+	//
+	// it is read rather than left out because the select has to carry it: a form already pinned to a
+	// retired cause has to keep the pin while its other settings are saved, and a picker drawn without
+	// it would show a blank where the operator's own answer is.
+	let retired: Awaited<ReturnType<typeof readProgram>> = null;
+	if (record.programId !== null && !programs.some((cause) => cause.id === record.programId)) {
+		try {
+			retired = await readProgram(db, record.programId);
+		} catch (e) {
+			console.error('reading the cause a donation form is pinned to failed:', e);
+			loadFailed('This donation form');
+		}
+	}
+
+	// the cause the record names, whichever of the two lists it came out of. `null` on a form that
+	// pins none, which is what the read-only record renders the mode's own word for.
+	const pinned =
+		record.programId === null
+			? null
+			: (programs.find((cause) => cause.id === record.programId) ?? retired);
+
+	// read once and used twice, in two shapes: as the editor's seed, and as the record an archived
+	// form renders. `formInputValuesFrom` is what owns the amounts grammar both readings depend on.
+	const values = formInputValuesFrom(record);
+
+	const { env } = context.get(platform);
+	const ownSite = publishedOrigin(url, readPin(readAuthEnv(env)));
+
+	// an archived form takes no gift on any site, so it draws neither the preview, the snippet nor
+	// what stands between it and a gift.
+	const preview = archived ? null : await readFormPreview(db, env, params.id, ownSite);
+	const lines = formsReadiness(org, readConfigEnv(env));
+
+	const landed = await takeFlash(request, SAVED_FLASH);
+
+	return data(
+		{
+			id: record.id,
+			name: record.name,
+			orgName: org?.legalName || null,
+			raised: formatMinorBrief(raised?.raisedMinor ?? 0, record.currency),
+			preview,
+			status: record.status,
+			currency: record.currency,
+			archived,
+			editor: archived ? null : editorBoxes(values),
+			values,
+			snippet: archived ? null : formSnippet(ownSite, record.id),
+			readiness: archived ? null : lines,
+			sites,
+			// the deployment's own address, shown as a fixed chip: a form loads
+			// there whatever it holds.
+			ownSite,
+			programs: programs.map((cause) => ({ value: cause.id, label: cause.name })),
+			retiredProgram: retired && { value: retired.id, label: retired.name },
+			programMode: record.programMode,
+			pinnedProgram: pinned?.name ?? null,
+			// a filtered `<option>` list is not a control, so the settings save reads this again.
+			liveOffered: !archived && liveOffered(record.status, lines),
+			giftsBlocked: takesNoGifts(lines),
+			// only the deployer adds a site no form is on yet, and `saveOrigins` holds it.
+			deployer: context.get(staff).id === STAFF_USER_ID,
+			saved: savedSection(landed?.marker ?? null, SAVED_SECTIONS),
+			created: landed?.marker === CREATED,
+			archivedJustNow: landed?.marker === ARCHIVED,
+			confirmArchive: !archived && url.searchParams.get('confirm') === 'archive',
+			version: record.updatedAt.getTime()
+		},
+		landed === null ? {} : { headers: { 'Set-Cookie': landed.clear } }
+	);
+}
+
+/**
+ * every write this screen performs.
+ *
+ * **the request body is read exactly once, here, by the action that owns it** — `parseForm` reads
+ * what it returns and nothing above this route may.
+ */
+export async function action(args: Route.ActionArgs) {
+	const body = await args.request.formData();
+
+	switch (submittedForm(body, SCREEN_FORMS)) {
+		case SETTINGS_FORM_ID:
+			return saveSettings(args, body);
+		case ORIGINS_FORM_ID:
+			return saveOrigins(args, body);
+		case ARCHIVE_FORM_ID:
+			return archive(args);
+	}
+
+	// the arms are declared inside the action rather than beside it, and it is not a style
+	// choice: react router strips a route's `action` from the bundle it ships and strips nothing
+	// else, so a module-scope helper reaching `$lib/server/**` puts the database driver and this
+	// site's server bindings into the browser — with the export that used it dropped and the helper
+	// still there.
+	// ../routes.spec.ts is what holds that, over the module graph rather than over a rule.
+
+	/**
+	 * save everything but the sites, in one write against the version the page loaded: all of it or
+	 * none.
+	 */
+	async function saveSettings({ context, params, request }: Route.ActionArgs, body: FormData) {
+		const id = params.id;
+		// every box this form states has to arrive, and the sharp ones are the two selects: absent, the
+		// schema would stand each in as its first member, so a body that never mentioned the status
+		// would turn an active form off. `$lib/server/conform.ts`'s header argues it.
+		const submission = parseForm(body, FORM_EDIT_SETTINGS);
+
+		// run whether or not the schema was happy, so every offending box comes back together.
+		const parsed = parseFormSettings(formInputValues(body));
+
+		// `!submission.ok` is not redundant: the parser reads a blank box and an absent one alike.
+		if (!parsed.ok || !submission.ok) {
+			return invalid(
+				400,
+				submission.reject({ fieldErrors: parsed.ok ? {} : keyed(parsed.errors) })
+			);
+		}
+
+		const db = context.get(database);
+
+		if (parsed.value.status === 'live') {
+			// a blocker withholds the move to Active and never takes it from a form that has it, so the
+			// stored status is read beside the block. it can stand in for the status the submitted version
+			// was drawn from: a status that has moved since has moved the version, and the write is stale.
+			let org: Awaited<ReturnType<typeof readOrgProfile>>;
+			let stored: Awaited<ReturnType<typeof readForm>>;
+			try {
+				[org, stored] = await Promise.all([readOrgProfile(db), readForm(db, id)]);
+			} catch (e) {
+				console.error('reading whether a donation form may be active failed:', e);
+				return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }));
+			}
+
+			// a missing row is left to the write below, which answers it as gone.
+			const lines = formsReadiness(org, readConfigEnv(context.get(platform).env));
+			if (stored !== null && !liveOffered(stored.status, lines)) {
+				return invalid(400, submission.reject({ fieldErrors: { status: [LIVE_WITHHELD] } }));
+			}
+		}
+
+		const version = submittedVersion(body);
+		let saved: ProgramSave;
+		try {
+			saved = await updateFormSettings(db, id, version, parsed.value);
+		} catch (e) {
+			console.error('saving a donation form’s settings failed:', e);
+			return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }));
+		}
+
+		// the cause is the one an operator can fix without leaving the page, so it is keyed to the box
+		// they pick in rather than banner-ed.
+		if (saved === 'unknown_program') {
+			return invalid(400, submission.reject({ fieldErrors: { program_id: [NO_SUCH_PROGRAM] } }));
+		}
+		if (typeof saved === 'object') {
+			return invalid(404, submission.reject({ formErrors: [pageOwnedRefusal(saved.ownedBy)] }));
+		}
+		if (saved === 'gone') return invalid(400, submission.reject({ formErrors: [ROW_GONE] }));
+		if (saved === 'stale') {
+			return invalid(409, submission.reject({ formErrors: [STALE_SAVE] }));
+		}
+
+		// POST-redirect-GET, so a reload does not re-post: the body in the browser's reload buffer
+		// carries the version this write moved past, so a re-post would be refused as stale.
+		return redirectWithFlash(request, SAVED_FLASH, screen(id), 'settings');
+	}
+
+	/**
+	 * save the sites this form may be loaded from, then register every form's sites for Apple Pay and
+	 * Google Pay.
+	 *
+	 * a member picks from the sites some form already uses. a site no form is on yet is the deployer's
+	 * to add, the predicate ./_app.admin.payments.tsx gates on, so a member's save carrying one gets
+	 * the not-found rather than a refusal naming a box.
+	 */
+	async function saveOrigins({ context, params, request }: Route.ActionArgs, body: FormData) {
+		const id = params.id;
+		const db = context.get(database);
+		const { env } = context.get(platform);
+		const deployer = context.get(staff).id === STAFF_USER_ID;
+		const submission = deployer
+			? parseForm(body, FORM_EDIT_ORIGINS)
+			: parseForm(body, FORM_EDIT_ORIGINS_MEMBER);
+		// a site typed in `new_site` is in here already (`formInputValues`), so a member's typed site
+		// is read against the known ones like a selected one.
+		const ownSite = publishedOrigin(new URL(request.url), readPin(readAuthEnv(env)));
+		const values = formInputValues(body, ownSite);
+
+		if (!deployer && (values.allowed_origins ?? []).length > 0) {
+			let known: string[];
+			try {
+				known = await readFormSites(db);
+			} catch (e) {
+				console.error('reading the sites a member may pick failed:', e);
+				return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }));
+			}
+			if (newSitesIn(values.allowed_origins ?? [], known).length > 0) notFound(NOT_HERE);
+		}
+
+		const parsed = parseFormOrigins(values);
+		if (!parsed.ok || !submission.ok) return invalid(400, submission.reject());
+
+		const version = submittedVersion(body);
+		let saved: FormSave;
+		try {
+			saved = await updateFormOrigins(db, id, version, parsed.value);
+		} catch (e) {
+			console.error('saving where a donation form may be used failed:', e);
+			return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }));
+		}
+
+		if (typeof saved === 'object') {
+			return invalid(404, submission.reject({ formErrors: [pageOwnedRefusal(saved.ownedBy)] }));
+		}
+		if (saved === 'gone') return invalid(400, submission.reject({ formErrors: [ROW_GONE] }));
+		if (saved === 'stale') {
+			return invalid(409, submission.reject({ formErrors: [STALE_SAVE] }));
+		}
+		// the sites are saved whatever the processor says: `levelFormWallets` logs what did not land.
+		await levelFormWallets(env, db, request.url);
+		return redirectWithFlash(request, SAVED_FLASH, screen(id), 'origins');
+	}
+
+	/**
+	 * retire this form.
+	 *
+	 * its own submission rather than a status a `<select>` could write, because `FORM_STATUSES` and
+	 * `archived_at` are two representations of one fact and a form holding one without the other reads
+	 * archived on a screen and active to the forms list. `archiveForm` sets both in one statement.
+	 *
+	 * the form is not deleted and there is no undo here: a pasted snippet outlives the row, sitting in
+	 * someone else's HTML on a site we cannot reach.
+	 *
+	 * it rejects through `unread`, which is what a refusal with no submission behind it looks like: the
+	 * body carried no value to reply from, so nothing comes back in it and there is no box for a
+	 * message to sit under. the rejection carries this form's own id, which is what keeps a refused
+	 * archive off the two save buttons.
+	 */
+	async function archive({ context, params, request }: Route.ActionArgs) {
+		const id = params.id;
+		let archived: Awaited<ReturnType<typeof archiveForm>>;
+		try {
+			archived = await archiveForm(context.get(database), id);
+		} catch (e) {
+			console.error('archiving a donation form failed:', e);
+			return invalid(500, unread(FORM_ARCHIVE, ARCHIVE_FAILED));
+		}
+
+		if (typeof archived === 'object') {
+			return invalid(404, unread(FORM_ARCHIVE, pageOwnedRefusal(archived.ownedBy)));
+		}
+		if (!archived) return invalid(400, unread(FORM_ARCHIVE, ARCHIVE_GONE));
+
+		return redirectWithFlash(request, SAVED_FLASH, screen(id), ARCHIVED);
+	}
+}
+
+/** where every write on this screen sends the browser back to. */
+function screen(id: string): string {
+	return href('/admin/forms/:id', { id });
+}
+
+/** the page, under the toasts ./_app.tsx would have drawn over it. */
+export default function DonationForm(props: Route.ComponentProps) {
+	return (
+		<ToastProvider>
+			<FormPage {...props} />
+		</ToastProvider>
+	);
+}
+
+function FormPage({ loaderData, actionData }: Route.ComponentProps) {
+	const { archived, archivedJustNow, created, editor, id, name, saved, snippet, status } =
+		loaderData;
+
+	useLandedToast(loaderData, saved !== null ? 'Form updated' : created ? 'Form created' : null);
+
+	// whether the archive's own outcome is on the screen. dropped the moment a later attempt comes
+	// back rejected: a confirmation sitting above a failure reads as one confused sentence.
+	const announcing = archivedJustNow && !actionData;
+
+	// the notice arrives already holding its text, which no reader announces, and focus is still on
+	// `<body>` after a press made at the foot of the page. so a reader is moved to it instead
+	// (WCAG 4.1.3). the attributes are on a block around the banner because `Banner` takes neither a
+	// ref nor a `tabIndex`.
+	//
+	// keyed to the flag rather than to mount: the archive redirects to this same address, so this
+	// component is never unmounted and a mount-only effect would run on the visit before the press.
+	const notice = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (announcing) notice.current?.focus();
+	}, [announcing]);
+
+	// what a refused save said about the submission as a whole — a write that threw, a row that has
+	// gone. an action answers one request, so only one of the two can have an outcome to report.
+	const saveRefusal = [FORM_EDIT_SETTINGS, FORM_EDIT_ORIGINS]
+		.map((form) => formRefusal(form, actionData))
+		.find((sentence) => sentence !== undefined);
+
+	// what a refused archive said. one node and two places: it belongs inside the dialog the press was
+	// made on, and a form archived from somewhere else has no dialog left for it to stand in.
+	const archiveRefusal = formRefusal(FORM_ARCHIVE, actionData);
+	const notArchived = archiveRefusal ? (
+		<Banner tone="blocker" word="Not archived">
+			<MarkedText text={archiveRefusal} />
+		</Banner>
+	) : null;
+
+	// whether the question is on the screen, which is what decides where that refusal is read.
+	const asking = !archived && loaderData.confirmArchive;
+
+	const standing = formStatusWord(status, loaderData.giftsBlocked);
+
+	// a move to another page and no press on this one, which reports at its own control.
+	const { pathname } = useLocation();
+	const { location: bound } = useNavigation();
+
+	return (
+		<main className="adm-formedit">
+			<RouteProgress busy={bound !== undefined && bound.pathname !== pathname} />
+			<div>
+				<Link className="adm-formedit__back" to={href('/admin/forms')}>
+					<Mark name="chevron-left" />
+					Forms
+				</Link>
+				<div className="adm-formedit__tag">
+					<Mark name="tag" />
+					<h1>{name}</h1>
+					{/* the settings card says it on a form that can still be changed. */}
+					{archived ? <StatusWord tone={standing.tone}>{standing.word}</StatusWord> : null}
+				</div>
+			</div>
+
+			{announcing ? (
+				<div ref={notice} tabIndex={-1}>
+					<Banner tone="note" word="Archived">
+						{name} is off the donation forms list.
+					</Banner>
+				</div>
+			) : null}
+			{saveRefusal ? (
+				<Banner tone="blocker" word="Not saved">
+					<MarkedText text={saveRefusal} />
+				</Banner>
+			) : null}
+			{/* while the question is asked, its refusal is read inside it: the dialog is a modal, so a
+			    banner up here is behind an inert page. */}
+			{asking ? null : notArchived}
+
+			<FormsReadiness lines={loaderData.readiness} deployer={loaderData.deployer} />
+
+			<Section card>
+				<div className="adm-formedit__summary">
+					<div className="adm-formedit__who">
+						{loaderData.orgName === null ? null : (
+							<p className="adm-formedit__org">{loaderData.orgName}</p>
+						)}
+						{loaderData.pinnedProgram === null ? null : (
+							<p className="adm-formedit__program">
+								<StatusWord>Program</StatusWord>
+								{loaderData.pinnedProgram}
+							</p>
+						)}
+					</div>
+					<p className="adm-formedit__raised adm-num">{`${loaderData.raised} raised`}</p>
+				</div>
+			</Section>
+
+			{/* settings, snippet, preview, archive: the order one column reads in, and the order a
+			    keyboard meets them in at every width. */}
+			<div className="adm-formedit__columns">
+				<div className="adm-formedit__settings">
+					{editor === null ? (
+						<StoredRecord data={loaderData} />
+					) : (
+						<Editor data={loaderData} editor={editor} actionData={actionData} />
+					)}
+				</div>
+
+				{snippet === null ? null : (
+					<div className="adm-formedit__site">
+						<section className="adm-formedit__snippet" aria-labelledby={SNIPPET_ID}>
+							<h2 id={SNIPPET_ID}>Copy snippet below and paste into your website</h2>
+							<CodeSlab label="Snippet" record={name} content={snippet} copyable />
+							<p className="adm-hint">
+								For another form on the same page, add only its{' '}
+								<CodeChip>&lt;bg-donate-form&gt;</CodeChip> line.
+							</p>
+						</section>
+
+						{loaderData.preview === null ? null : (
+							<Preview
+								preview={loaderData.preview}
+								disabled={status !== 'live'}
+								blocked={loaderData.giftsBlocked}
+								deployer={loaderData.deployer}
+							/>
+						)}
+					</div>
+				)}
+
+				{archived ? null : (
+					<ArchiveSection
+						id={id}
+						name={name}
+						confirming={loaderData.confirmArchive}
+						refusal={notArchived}
+					/>
+				)}
+			</div>
+		</main>
+	);
+}
+
+const SNIPPET_ID = 'form-snippet';
+const PREVIEW_ID = 'form-preview';
+
+type Refused = Extract<
+	NonNullable<Route.ComponentProps['loaderData']['preview']>,
+	{ readonly kind: 'refused' }
+>;
+
+/** why the preview has no payment method to draw, worded for who can act on it. */
+function NoMethodSays({
+	why,
+	deployer
+}: {
+	readonly why: NonNullable<Refused['noMethod']>;
+	readonly deployer: boolean;
+}) {
+	const payments = <Link to={href('/admin/payments')}>Payments</Link>;
+	if (why === 'benefit') {
+		return (
+			<>
+				No payment processor set up here can take gifts on a form with a benefit. Take the benefit
+				off, or{' '}
+				{deployer ? (
+					<>set up Stripe or PayPal in {payments}</>
+				) : (
+					'ask whoever set up this site to add Stripe or PayPal'
+				)}
+				.
+			</>
+		);
+	}
+	if (!deployer) return 'No payment method is ready for this form. Ask whoever set up this site.';
+	if (why === 'coins') {
+		return (
+			<>
+				NOWPayments has no coin ready for this form. Switch one on in its dashboard. If one is on
+				already, {payments} shows whether the account can be read.
+			</>
+		);
+	}
+	return <>No payment method is ready for this form. {payments} shows where each one stands.</>;
+}
+
+/**
+ * the form as its saved settings draw it. a picture: `inert` keeps every press, key and reader out,
+ * since nothing in it acts, and `DonateForm`'s preview calls the server for nothing.
+ */
+function Preview({
+	preview,
+	disabled,
+	blocked,
+	deployer
+}: {
+	readonly preview: NonNullable<Route.ComponentProps['loaderData']['preview']>;
+	readonly disabled: boolean;
+	/** whether the band over the page already lists why there is no form to draw. */
+	readonly blocked: boolean;
+	/** only the deployer can open Payments. */
+	readonly deployer: boolean;
+}) {
+	return (
+		<section className="adm-formedit__preview" aria-labelledby={PREVIEW_ID}>
+			<h2 id={PREVIEW_ID}>
+				<Mark name="eye" />
+				Live form preview
+			</h2>
+			{preview.kind === 'refused' ? (
+				blocked ? (
+					<p className="adm-hint">The preview shows once the items above are done.</p>
+				) : (
+					<Banner tone="attention">
+						{preview.noMethod === null ? (
+							<MarkedText text={preview.message} />
+						) : (
+							<NoMethodSays why={preview.noMethod} deployer={deployer} />
+						)}
+					</Banner>
+				)
+			) : (
+				<div className={`adm-formedit__frame${disabled ? ' adm-formedit__frame--off' : ''}`}>
+					<div className="adm-formedit__picture" inert>
+						{/* keyed by what it draws: the element reads its config once, as it is mounted. */}
+						<DonateForm
+							key={JSON.stringify(preview.config)}
+							config={preview.config}
+							reserve={preview.reserve}
+							preview
+						/>
+					</div>
+					{disabled ? <p className="adm-formedit__off">This form has been disabled</p> : null}
+				</div>
+			)}
+		</section>
+	);
+}
+
+/** the sentence a form was refused with that belongs to no box, or nothing where there is none. */
+function formRefusal(
+	form: { readonly id: string },
+	actionData: AdminActionData
+): string | undefined {
+	return resultFor(form, actionData)?.error?.['']?.at(-1);
+}
+
+/** the statuses the box offers. Active comes off while `liveOffered` withholds it. */
+function statusOptions(live: boolean) {
+	return EDITABLE_FORM_STATUSES.filter((status) => live || status !== 'live').map((status) => ({
+		value: status,
+		label: FORM_STATUS_LABELS[status]
+	}));
+}
+
+/** the settings and the sites, each its own `<form>` in its own card. */
+function Editor({
+	data,
+	editor,
+	actionData
+}: {
+	readonly data: Route.ComponentProps['loaderData'];
+	readonly editor: NonNullable<Route.ComponentProps['loaderData']['editor']>;
+	readonly actionData: AdminActionData;
+}) {
+	const [settingsForm, settings] = useAdminForm(FORM_EDIT_SETTINGS, actionData, {
+		defaultValue: editor.settingsBoxes
+	});
+	const [originsForm, origins] = useAdminForm(FORM_EDIT_ORIGINS, actionData, {
+		defaultValue: editor.originsBoxes
+	});
+
+	// the link in a form's snippet card on the forms list lands on the sites. the router scrolls to a
+	// fragment and leaves focus on `<body>`, so the field takes it, or the heading where a member has
+	// nothing to pick and no field is drawn. a frame later, because strict mode's second mount restarts
+	// the picker, which then ignores the keyboard under a focus it took before that.
+	const { hash } = useLocation();
+	const originsCard = useRef<HTMLFormElement>(null);
+	useEffect(() => {
+		if (hash !== `#${ORIGINS_FORM_ID}`) return;
+		const frame = requestAnimationFrame(() =>
+			originsCard.current
+				?.querySelector<HTMLElement>('input:not([type="hidden"]), h3[tabindex]')
+				?.focus({ preventScroll: true })
+		);
+		return () => cancelAnimationFrame(frame);
+	}, [hash]);
+
+	// whether a save from this screen is in flight, over the whole navigation the press started and
+	// not its `submitting` half. `useFormAction` is the address
+	// these forms post to, query included, and it stays on the navigation through the loading phase
+	// the redirect starts.
+	//
+	// it holds both presses and not only the pressed one. the version the forms carry is the
+	// row's, so any second press before the landing renders carries the version the first moved past
+	// and is refused as stale — and that 4xx cuts off the landing's revalidation, leaving the screen
+	// on the old seed and the old version until a reload.
+	const navigation = useNavigation();
+	const here = useFormAction();
+	const writing = navigation.state !== 'idle' && navigation.formAction === here;
+
+	// which card that save is, read off the body the router is carrying.
+	const submitting = writing ? navigation.formData?.get(WHICH_FORM) : null;
+
+	// a landed save is told in a toast, so the button draws no confirmation of its own.
+	const held: Record<string, unknown> = settingsForm.value ?? {};
+	const seed = editor.settingsBoxes;
+	const settingsSave = useSaveState({
+		landed: false,
+		changed:
+			programChanged(seed, held) ||
+			textsChanged(seed, held, ['name', 'status', 'benefit_description']) ||
+			amountsChanged(
+				seed,
+				held,
+				['min_minor', 'max_minor', 'suggested_amounts', 'benefit_value_minor'],
+				data.currency
+			),
+		pending: submitting === FORM_EDIT_SETTINGS.id
+	});
+	const originsSave = useSaveState({
+		landed: false,
+		changed: originsChanged(editor.originsBoxes, originsForm.value),
+		pending: submitting === FORM_EDIT_ORIGINS.id
+	});
+
+	const nameError = settings.name.errors?.[0];
+	const statusError = settings.status.errors?.[0];
+
+	return (
+		<>
+			{/* no `action` attribute, so each posts to the address the operator is standing on and
+			    leaves whatever is in its query alone. */}
+			<Form method="post" {...getFormProps(settingsForm)}>
+				<input {...whichForm(FORM_EDIT_SETTINGS.id)} />
+				<input {...recordVersion(data.version)} />
+				<Section card>
+					<h2 className="adm-vh">Settings</h2>
+					<Groups>
+						<FormGivingFields
+							boxes={{ min_minor: settings.min_minor, max_minor: settings.max_minor }}
+							amounts={{
+								id: settings.suggested_amounts.id,
+								errors: settings.suggested_amounts.errors,
+								rows: settings.suggested_amounts.getFieldList(),
+								add: insertWhenValid(
+									settingsForm,
+									FORM_EDIT_SETTINGS,
+									settings.suggested_amounts.name
+								),
+								remove: (index) =>
+									settingsForm.remove.getButtonProps({
+										name: settings.suggested_amounts.name,
+										index
+									})
+							}}
+							currency={data.currency}
+							benefit={{
+								benefit_description: settings.benefit_description,
+								benefit_value_minor: settings.benefit_value_minor
+							}}
+						/>
+						<FormProgramFields
+							boxes={{ program_mode: settings.program_mode, program_id: settings.program_id }}
+							programs={data.programs}
+							retired={data.retiredProgram}
+						/>
+						<SelectWithNote
+							id={settings.status.id}
+							name={settings.status.name}
+							label={FORM_FIELD_LABELS.status}
+							defaultValue={settings.status.defaultValue}
+							options={statusOptions(data.liveOffered)}
+							hint={
+								data.liveOffered
+									? undefined
+									: 'Active is unavailable until the items above are done.'
+							}
+							error={statusError === undefined ? undefined : <MarkedText text={statusError} />}
+						/>
+						<Field
+							label="Tag"
+							required
+							hint="A meaningful label to help you identify this form."
+							placeholder="e.g. in mywebsite.com"
+							{...boxProps(settings.name)}
+							error={nameError === undefined ? undefined : <MarkedText text={nameError} />}
+						/>
+					</Groups>
+					<div className="adm-cardsave">
+						<SaveButton label="Save" state={buttonState(settingsSave)} disabled={writing} />
+					</div>
+				</Section>
+			</Form>
+
+			<Form method="post" {...getFormProps(originsForm)} ref={originsCard}>
+				<input {...whichForm(FORM_EDIT_ORIGINS.id)} />
+				<input {...recordVersion(data.version)} />
+				<Section card>
+					<h2>Advanced Settings</h2>
+					<FormOriginsFields
+						box={{
+							id: origins.allowed_origins.id,
+							name: origins.allowed_origins.name,
+							errors: origins.allowed_origins.errors,
+							selected: selectedSites(origins.allowed_origins.initialValue)
+						}}
+						// a member picks from the sites a form already uses; only the deployer adds one.
+						newSite={
+							data.deployer
+								? {
+										id: origins.new_site.id,
+										name: origins.new_site.name,
+										errors: origins.new_site.errors,
+										initialValue: origins.new_site.initialValue
+									}
+								: null
+						}
+						sites={data.sites}
+						ownSite={data.ownSite}
+						footer={<SaveButton label="Save" state={buttonState(originsSave)} disabled={writing} />}
+					/>
+				</Section>
+			</Form>
+		</>
+	);
+}
+
+/**
+ * the selected sites, as conform holds them after a submission.
+ *
+ * a group of one selected site arrives as the bare string rather than as a list of one, and a group
+ * with none arrives absent — so both are read back as the list the chips are drawn from.
+ */
+function selectedSites(value: string | (string | undefined)[] | undefined): string[] {
+	if (value === undefined) return [];
+	if (typeof value === 'string') return [value];
+	return value.filter((site): site is string => typeof site === 'string');
+}
+
+/**
+ * an archived form, read-only, with no save to be found.
+ *
+ * `updateForm*` refuses an archived row at the `where`, so a box on this screen would be one whose
+ * button never works — and there is no un-archive: it is not a screen this version has.
+ *
+ * it reads the row rather than a form's boxes, which is the whole point of there being two: this is
+ * a record of what is stored, and a form object would carry values the database refused.
+ *
+ * the record vocabulary and deliberately not `FORM_FIELD_LABELS`: those are the questions the
+ * editor's boxes ask, and these are the answers stated flat in a column two words wide — the same
+ * reading the donation forms list gives a record. the tag and the status are the heading above
+ * rather than rows in here.
+ *
+ * what a donor may pay by and how often a gift may repeat are not in here and are not facts about a
+ * form: both are the deployment's, and a retired form was served whatever the deployment offered on
+ * the day it was asked for.
+ */
+function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderData'] }) {
+	const { currency, id, values } = data;
+
+	/**
+	 * one of the record's amounts, as money rather than as the boxes hold it.
+	 *
+	 * every amount on this row arrives as the text an editor box takes — `formInputValuesFrom` writes
+	 * those boxes and this record reads that same object — so it is major units, grouped as the box
+	 * draws them and with no symbol, which is text for a parser rather than a figure for a person.
+	 * `readAmount` is the same rule a save is parsed by, and `$lib/donations/money.ts` is the one
+	 * place the integer it hands back becomes a shown figure.
+	 *
+	 * a value that rule cannot read is printed as it is stored. it is unreachable — this text was
+	 * written by the inverse of that parser — and is answered rather than asserted away, because a
+	 * record of a retired form is the last screen anyone can check it against.
+	 */
+	const money = (major: string) => {
+		const { minor } = readAmount(major, currency);
+		return minor === null ? major : formatMinor(minor, currency);
+	};
+
+	// the empty string is a column that is null, which is a bound this form never had: it reads
+	// `None` below rather than a figure. it is the only falsy value these keys hold —
+	// `form_min_minor_check` in `$lib/server/db/schema.ts` allows `0`, and a bound of zero is one
+	// somebody set, so it arrives as `'0'` and is drawn as a figure like any other.
+	const min = values.min_minor ? money(values.min_minor) : null;
+	const max = values.max_minor ? money(values.max_minor) : null;
+	const amounts = (values.suggested_amounts ?? []).map(money);
+	const benefitValue = values.benefit_value_minor ? money(values.benefit_value_minor) : null;
+	const [ownSite, ...sites] = formSites(data.ownSite, values.allowed_origins ?? []);
+
+	return (
+		<Section card>
+			<h2>How this form was configured</h2>
+			<p className="adm-hint">
+				An archived form takes no new gifts and can’t be changed or brought back.
+			</p>
+			<dl>
+				<div className="adm-setting">
+					<dt className="adm-setting__label">Form id</dt>
+					<dd className="adm-setting__value">
+						<CodeChip>{id}</CodeChip>
+					</dd>
+				</div>
+
+				{/* the mode's own word where the form asked about no cause or left it to the donor,
+				    and the cause's name where it named one. a retired form is the one screen that
+				    still says which cause its gifts went to, so the name is read rather than the id
+				    it is stored as. */}
+				<div className="adm-setting">
+					<dt className="adm-setting__label">Program</dt>
+					<dd className="adm-setting__value">
+						{data.programMode === 'pinned'
+							? (data.pinnedProgram ?? 'None')
+							: PROGRAM_MODE_LABELS[data.programMode]}
+					</dd>
+				</div>
+
+				{/* `None` rather than a sentence: nothing follows from a bound this form never had, and
+				    it is now history. `.adm-num` is what compares a figure down its own column. */}
+				<div className="adm-setting">
+					<dt className="adm-setting__label">Smallest gift</dt>
+					<dd className="adm-setting__value adm-num">{min ?? 'None'}</dd>
+				</div>
+
+				<div className="adm-setting">
+					<dt className="adm-setting__label">Largest gift</dt>
+					<dd className="adm-setting__value adm-num">{max ?? 'None'}</dd>
+				</div>
+
+				<div className="adm-setting">
+					<dt className="adm-setting__label">Suggested amounts</dt>
+					{amounts.length === 0 ? (
+						<dd className="adm-setting__value">None</dd>
+					) : amounts.length === 1 ? (
+						<dd className="adm-setting__value adm-num">{amounts[0]}</dd>
+					) : (
+						<dd className="adm-setting__value adm-num">
+							<ul>
+								{amounts.map((amount) => (
+									<li key={amount}>{amount}</li>
+								))}
+							</ul>
+						</dd>
+					)}
+				</div>
+
+				{benefitValue && (
+					<>
+						<div className="adm-setting">
+							<dt className="adm-setting__label">Benefit</dt>
+							<dd className="adm-setting__value adm-setting__value--wrap">
+								{values.benefit_description}
+							</dd>
+						</div>
+						<div className="adm-setting">
+							<dt className="adm-setting__label">Fair market value</dt>
+							<dd className="adm-setting__value adm-num">{benefitValue}</dd>
+						</div>
+					</>
+				)}
+
+				<div className="adm-setting">
+					<dt className="adm-setting__label">Sites</dt>
+					{/* a list and never the joined text, however few there are: an origin is an
+					    identifier, and a comma between two of them reads as part of one. */}
+					<dd className="adm-setting__value">
+						<ul>
+							<li title={ownSite}>
+								{OWN_SITE_LABEL}
+								<span className="ds-sr-only">, default, {ownSite}</span>
+							</li>
+							{sites.map((origin) => (
+								<li key={origin}>
+									<CodeChip>{siteLabel(origin)}</CodeChip>
+								</li>
+							))}
+						</ul>
+					</dd>
+				</div>
+			</dl>
+		</Section>
+	);
+}
+
+/**
+ * retiring a form, in two steps.
+ *
+ * archiving cannot be undone from here, so the first step is a link and the state it puts the
+ * screen into is a state of the URL — which is what makes it shareable, reloadable and reachable
+ * with the browser's own Back.
+ *
+ * the second step is a dialog, which is what every destructive confirmation on an operator surface
+ * takes — `.adm-dialog__surface` in packages/operator/src/styles/adm.css states it.
+ *
+ * the `<form>` stands around the whole dialog rather than around the control that submits it, which
+ * is the rule packages/operator/src/components/shell/Dialog.jsx's header states: its actions row
+ * holds controls and never a `form`, and a submit belongs to the form enclosing it whether or not
+ * the element is painted in the top layer.
+ */
+function ArchiveSection({
+	id,
+	name,
+	confirming,
+	refusal
+}: {
+	readonly id: string;
+	readonly name: string;
+	readonly confirming: boolean;
+	/** what the last press was refused with, or nothing where there was no press. */
+	readonly refusal: ReactNode;
+}) {
+	const navigate = useNavigate();
+
+	// held for the whole navigation the press started: a second press during the redirect's loading
+	// phase is refused as already archived, and that refusal is not revalidated, so it would stand
+	// above a form still drawn as editable.
+	const navigation = useNavigation();
+	const here = useFormAction();
+	const archiving =
+		navigation.state !== 'idle' &&
+		navigation.formAction === here &&
+		navigation.formData?.get(WHICH_FORM) === FORM_ARCHIVE.id;
+
+	// where the answer lands when the question is left. moving focus in is the card's own and is not
+	// written here; handing it back cannot be the card's, because the link that asked is off the
+	// page by the time the shell reads what to return to. so this is the return leg alone: cancel,
+	// Escape and a press on the ground are one navigation to this same address, and a navigation
+	// carrying nothing puts focus at the top of the document — while the link that asks is at the
+	// foot of the page. `preventScrollReset` on each keeps the page where it is; this is the other
+	// half, and without it a reader being read to is returned to the masthead by a press they made
+	// at the bottom of the page (WCAG 2.4.3).
+	//
+	// the landing after an archive is neither leg and cannot be: it redirects onto a record with no
+	// archive section left on it, and the banner reporting it takes focus in the screen component
+	// above.
+	//
+	// only when the state changes, so a page opened straight at `?confirm=archive` — a reload, an
+	// address somebody pasted — lands where the browser puts it rather than being moved by a press
+	// nobody made.
+	const ask = useRef<HTMLAnchorElement>(null);
+	const wasConfirming = useRef(confirming);
+	useEffect(() => {
+		if (confirming === wasConfirming.current) return;
+		wasConfirming.current = confirming;
+		if (!confirming) ask.current?.focus();
+	}, [confirming]);
+
+	return (
+		<div className="adm-formedit__archive">
+			{confirming ? (
+				<Form method="post">
+					<input {...whichForm(FORM_ARCHIVE.id)} />
+					<Modal
+						title={`Archive ${name}?`}
+						danger="Yes, archive this form"
+						dangerProps={{
+							'aria-disabled': archiving,
+							'aria-busy': archiving,
+							onClick: (event) => {
+								if (archiving) event.preventDefault();
+							}
+						}}
+						// a `Link` rather than an anchor, so leaving the card is a navigation the router
+						// handles rather than a full document load. it takes the secondary rank the
+						// library pairs a danger control with, and states no `variant` of its own to get
+						// it.
+						cancel="Cancel"
+						cancelProps={{ as: Link, to: screen(id), preventScrollReset: true }}
+						// Escape and a press on the ground mean what the way out means, and the state
+						// they are dismissing is on the address rather than in this component.
+						onDismiss={() => navigate(screen(id), { preventScrollReset: true })}
+					>
+						<p className="adm-prose">
+							Archiving takes this form off the donation forms list and stops it taking gifts on
+							every site its snippet is on. The gifts it has taken stay in the books. This cannot be
+							undone.
+						</p>
+						{refusal}
+					</Modal>
+				</Form>
+			) : (
+				// a link dressed as a button, because it writes nothing: it asks.
+				<Button
+					as={Link}
+					variant="quiet"
+					preventScrollReset
+					ref={ask}
+					to={`${screen(id)}?confirm=archive`}
+				>
+					Archive this form
+				</Button>
+			)}
+		</div>
+	);
+}

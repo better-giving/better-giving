@@ -58,12 +58,12 @@ import { redact } from '../../redact';
 // from, because the console applies them in front of the person typing as well — before a first
 // deploy makes a Turnstile widget out of hosts this deployment would then refuse to serve.
 //
-// four groups, four parsers, and `parseFormInput` composes them. the screen that edits a form
-// saves one group at a time — four forms, four writes that can each fail on their own — so each
-// group needs its own parse, and the screen that makes a form needs all four at once. every
-// cross-field rule this file keeps is inside one group (the two bounds, and the benefit and the
-// suggested amounts measured against them, are the giving group), which is what makes the
-// composition sound rather than convenient: no rule is lost by parsing a group alone.
+// four groups, four parsers, and `parseFormInput` composes them. each group has its own write in
+// ./queries.ts that can fail on its own, so each needs its own parse, and the screen that makes a
+// form needs all four at once. every cross-field rule this file keeps is inside one group (the two
+// bounds, and the benefit and the suggested amounts measured against them, are the giving group),
+// which is what makes the composition sound rather than convenient: no rule is lost by parsing a
+// group alone.
 //
 // the two amount bounds are parsed on their own rather than as part of `FIELD_LIMITS`, and it
 // is the same reason the clean stage is separate from the limits stage rather than piped onto
@@ -183,6 +183,9 @@ export type ParsedFormName = Parsed<FormNameValues>;
 export type ParsedFormGiving = Parsed<FormGivingValues>;
 export type ParsedFormOrigins = Parsed<FormOriginsValues>;
 export type ParsedFormProgram = Parsed<FormProgramValues>;
+
+/** what the editor's first card saves: everything but the sites. */
+export type ParsedFormSettings = Parsed<FormNameValues & FormProgramValues & FormGivingValues>;
 
 /**
  * a form's whole configuration, which is what the screen that makes one submits.
@@ -414,8 +417,8 @@ export function parseFormGiving(values: FormInputValues): ParseResult<ParsedForm
 	// answered by its own box's message on the screen and by this call at the boundary that decides
 	// what may be written.
 	//
-	// the rows are folded back into one string, because this map is keyed by field and the two form
-	// routes drop this key on purpose — `isTextField` in `src/routes/_app.admin.forms.new.tsx` says
+	// the rows are folded back into one string, because this map is keyed by field and the form's
+	// editor drops this key on purpose — `isTextField` in `src/routes/admin.forms.$id.tsx` says
 	// why. so the sentence has left the boxes and has to name which one it is about: each row's
 	// problem carries the text that row held, through ../../redact.ts, the app's one echo policy.
 	const suggested = readSuggestedAmounts(clean.suggested_amounts, minMinor, maxMinor);
@@ -468,8 +471,8 @@ const PROGRAM_LIMITS = z
  * control nobody can see is a refusal with no way out of it.
  *
  * whether the cause named is one this deployment still offers is not decidable here and is not
- * this module's — it is a table, and `createForm` and `updateFormProgram` in ./queries.ts are
- * where a form is held to an active one.
+ * this module's — it is a table, and `createForm` and the two writes of a program in ./queries.ts
+ * are where a form is held to an active one.
  */
 export function parseFormProgram(values: FormInputValues): ParseResult<ParsedFormProgram> {
 	const clean = CLEAN_PROGRAM_FIELDS.parse(values);
@@ -504,11 +507,38 @@ export function parseFormOrigins(values: FormInputValues): ParseResult<ParsedFor
 }
 
 /**
- * validates a whole submitted form, which is what the screen that makes one posts.
+ * validates the editor's first card, the three groups run together and their refusals merged, as
+ * `parseFormInput` below merges all four.
+ */
+export function parseFormSettings(values: FormInputValues): ParseResult<ParsedFormSettings> {
+	const name = parseFormName(values);
+	const program = parseFormProgram(values);
+	const giving = parseFormGiving(values);
+	if (!name.ok || !program.ok || !giving.ok) {
+		return {
+			ok: false,
+			errors: {
+				...(name.ok ? {} : name.errors),
+				...(program.ok ? {} : program.errors),
+				...(giving.ok ? {} : giving.errors)
+			}
+		};
+	}
+	return {
+		ok: true,
+		value: {
+			...name.value,
+			...program.value,
+			...giving.value
+		} as unknown as ParsedFormSettings
+	};
+}
+
+/**
+ * validates a whole form, which is what making one stores.
  *
  * the four groups run whatever each other did, and their error maps are merged — one problem per
- * round trip is how a form takes as many submissions as it has inputs, and a create screen is
- * where that is worst because every box is blank at once.
+ * round trip is how a form takes as many submissions as it has inputs.
  *
  * composed rather than written out, so no rule is stated a second time. it is sound because every
  * cross-field rule this module keeps lives inside one group: nothing the whole form knows is
@@ -677,7 +707,7 @@ export function formInputValues(body: FormData, ownSite?: string): FormInputValu
  * the origins no form of this deployment allows. CORS checks the scheme and port as well as the host.
  *
  * what a member's save is read against: a member picks from the sites any form already uses and
- * adds none (`saveOrigins` in src/routes/_app.admin.forms.$id.tsx and the create action beside it).
+ * adds none (`saveOrigins` in src/routes/admin.forms.$id.tsx).
  */
 export function newSitesIn(list: readonly string[], known: readonly string[]): string[] {
 	return list.filter((site) => !known.some((each) => sameOrigin(each, site)));

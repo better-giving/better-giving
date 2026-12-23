@@ -27,9 +27,10 @@ import { UnframedError } from '../unframed-error';
 import type { Route } from './+types/_app';
 
 // the layout every screen behind the login sits under, and where the session gate is mounted for
-// all of them. the routes behind the login outside it are the previews (./preview.$pageId.tsx) and
-// the connector's Allow screen (./admin.connector.allow.tsx), which mount the session gate
-// themselves because this frame would be drawn around them.
+// all of them. the routes behind the login outside it are the previews (./preview.$pageId.tsx), a
+// donation form's page (./admin.forms.$id.tsx) and the connector's Allow screen
+// (./admin.connector.allow.tsx), which mount the session gate themselves because this frame would be
+// drawn around them.
 //
 // pathless: the `_` prefix keeps the segment out of the URL, so /admin is /admin and this file is
 // what decides that reaching it needs a session. **being under this route is what makes a route

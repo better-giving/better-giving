@@ -177,8 +177,14 @@ const PREVIEW_PAGES: readonly string[] = [PREVIEW_PAGE, FUNDRAISER_PREVIEW_PAGE]
  */
 const ALLOW_SCREEN = 'routes/admin.connector.allow.tsx';
 
+/**
+ * a donation form's page, outside the layout so its sidebar is not drawn around it, and in the
+ * operator's sheets as the screens under the layout are.
+ */
+const FORM_PAGE = 'routes/admin.forms.$id.tsx';
+
 /** the routes outside the protected layout that mount its gate themselves. */
-const SELF_GATED: readonly string[] = [...PREVIEW_PAGES, ALLOW_SCREEN];
+const SELF_GATED: readonly string[] = [...PREVIEW_PAGES, ALLOW_SCREEN, FORM_PAGE];
 
 /**
  * every route file that is deliberately served to anonymous callers.
@@ -780,6 +786,7 @@ describe('the route surface', () => {
 		{ address: '/reset', file: 'routes/reset.tsx' },
 		{ address: GOOGLE_CALLBACK_PATH, file: 'routes/auth.google.callback.ts' },
 		{ address: '/admin', file: 'routes/_app.admin._index.tsx' },
+		{ address: '/admin/forms/0198c1d2-0000-7000-8000-000000000001', file: FORM_PAGE },
 		{ address: '/', file: DONOR_PAGE },
 		{ address: '/donate', file: DONOR_PAGE_REDIRECT },
 		{ address: '/donate/messages', file: DONOR_MESSAGES },
