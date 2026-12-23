@@ -162,8 +162,7 @@ describe('parseOrgProfile — optional fields', () => {
 		expect(parsed(MINIMAL)).toMatchObject({
 			addressLine2: null,
 			region: null,
-			postalCode: null,
-			notificationEmail: null
+			postalCode: null
 		});
 	});
 
@@ -237,24 +236,6 @@ describe('parseOrgProfile — country', () => {
 	});
 });
 
-describe('parseOrgProfile — notification email', () => {
-	it('accepts an address with a plus tag', () => {
-		expect(
-			parsed({ ...MINIMAL, notification_email: 'giving+ops@example.org' }).notificationEmail
-		).toBe('giving+ops@example.org');
-	});
-
-	it('rejects a value that is plainly not an address', () => {
-		expect(
-			rejected({ ...MINIMAL, notification_email: 'Hope Foundation' }).notification_email
-		).toBeDefined();
-	});
-
-	it('leaves the address optional', () => {
-		expect(parsed({ ...MINIMAL, notification_email: '' }).notificationEmail).toBeNull();
-	});
-});
-
 describe('parseOrgProfile — reporting', () => {
 	it('reports every offending field at once, not the first', () => {
 		// a form that reports one problem per round trip is how a ten-field save takes
@@ -262,14 +243,14 @@ describe('parseOrgProfile — reporting', () => {
 		const errors = rejected({
 			...MINIMAL,
 			legal_name: '',
-			notification_email: 'not-an-address',
+			tax_id: 'not-an-ein',
 			city: 'x'.repeat(5000)
 		});
-		expect(Object.keys(errors).sort()).toEqual(['city', 'legal_name', 'notification_email']);
+		expect(Object.keys(errors).sort()).toEqual(['city', 'legal_name', 'tax_id']);
 	});
 
 	it('keys every error to a field name that exists', () => {
-		const errors = rejected({ notification_email: 'nope' });
+		const errors = rejected({ tax_id: 'nope' });
 		for (const key of Object.keys(errors)) {
 			expect(ORG_PROFILE_FIELDS).toContain(key);
 		}
@@ -318,17 +299,6 @@ describe('parseOrgProfile — length limits', () => {
 	it('accepts a postal code of exactly 20 characters and refuses 21', () => {
 		expect(parsed({ ...MINIMAL, postal_code: 'x'.repeat(20) }).postalCode).toHaveLength(20);
 		expect(rejected({ ...MINIMAL, postal_code: 'x'.repeat(21) }).postal_code).toBeDefined();
-	});
-
-	it('accepts an email of exactly 320 characters and refuses 321', () => {
-		// 320 is the RFC 5321 maximum for an address, so this is the one limit that is a real
-		// number rather than round-number headroom.
-		const domain = '@example.org';
-		const at320 = 'x'.repeat(320 - domain.length) + domain;
-		expect(parsed({ ...MINIMAL, notification_email: at320 }).notificationEmail).toHaveLength(320);
-		expect(
-			rejected({ ...MINIMAL, notification_email: `x${at320}` }).notification_email
-		).toBeDefined();
 	});
 
 	it('measures the trimmed value, not what was typed', () => {

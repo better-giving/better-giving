@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "a83efa83-87c0-41e0-9861-c6607d7fcd1c",
+  "id": "893efb06-1365-4607-b829-30e27547e673",
   "prevId": "3da5e852-cfeb-484b-ae89-1a12a827b988",
   "tables": {
     "account": {
@@ -898,13 +898,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "benefit_description": {
-          "name": "benefit_description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -1301,20 +1294,6 @@
         "program_id": {
           "name": "program_id",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "benefit_description": {
-          "name": "benefit_description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "benefit_value_minor": {
-          "name": "benefit_value_minor",
-          "type": "integer",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -4075,72 +4054,6 @@
         "recurring_plan_ended_at_check": {
           "name": "recurring_plan_ended_at_check",
           "value": "(\"recurring_plan\".\"status\" = 'active' and \"recurring_plan\".\"ended_at\" is null) or (\"recurring_plan\".\"status\" <> 'active' and \"recurring_plan\".\"ended_at\" is not null)"
-        }
-      }
-    },
-    "site": {
-      "name": "site",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "origin": {
-          "name": "origin",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "site_origin_idx": {
-          "name": "site_origin_idx",
-          "columns": [
-            "origin"
-          ],
-          "isUnique": true
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "site_origin_scheme_check": {
-          "name": "site_origin_scheme_check",
-          "value": "substr(\"site\".\"origin\", 1, 8) = 'https://' or substr(\"site\".\"origin\", 1, 7) = 'http://'"
-        },
-        "site_origin_not_blank_check": {
-          "name": "site_origin_not_blank_check",
-          "value": "trim(\"site\".\"origin\", char(32, 9, 10, 11, 12, 13, 160)) <> ''"
-        },
-        "site_position_check": {
-          "name": "site_position_check",
-          "value": "\"site\".\"position\" >= 0"
         }
       }
     },

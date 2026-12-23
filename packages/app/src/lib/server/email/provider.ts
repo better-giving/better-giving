@@ -39,7 +39,10 @@ export interface RenderedEmail {
 
 /** a rendered message with somewhere to go. */
 export interface EmailMessage extends RenderedEmail {
-	/** one recipient. a receipt has one donor and an alert has one operator; there is no bulk send here. */
+	/**
+	 * one recipient per send. a receipt has one donor and an alert sends one message per member;
+	 * there is no bulk send here.
+	 */
 	readonly to: string;
 }
 

@@ -817,14 +817,6 @@ describe('/ where the served config refuses', () => {
 	});
 });
 
-describe('a deployment with no website', () => {
-	it('answers / with no site row', async () => {
-		await run(stmt('delete from site'));
-
-		expect((await visit()).status).toBe(200);
-	});
-});
-
 describe('/ after the editor’s presses', () => {
 	const editorRoute = mountRoutes([
 		{ path: undefined, module: layout },

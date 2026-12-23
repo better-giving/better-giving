@@ -2367,6 +2367,17 @@
 		margin-block-start: var(--admin-gap-inside);
 	}
 
+	/* a group named by a heading (packages/app/src/lib/admin/forms/origins-fields.tsx) keeps the
+	   heading's size, so it cannot take the legend's class, but its sentence belongs to it the same
+	   way: close under the name, and the head's close step down to what it describes. */
+	.adm-fieldset > h2 + .adm-hint {
+		margin-block-start: var(--admin-space-1);
+	}
+
+	.adm-fieldset > h2 + .adm-hint + * {
+		margin-block-start: var(--admin-gap-inside);
+	}
+
 	/* a group standing among other questions is moated, and the moat is what tells a reader where
 	   it ends. `.adm-stack` gaps its items by `--admin-space-6` and this group steps its own children
 	   by `--admin-gap-items`, a step wider — so without one the last row of a group and the name of
@@ -3004,8 +3015,8 @@
 	}
 
 	/* the chip as a press. what stands at the foot of a record is the literal the rule above draws
-	   with something to do about it — a site the form is served on, opening the embed card aimed at
-	   that site; where the form itself answers, opening the page. so the element under it is a link
+	   with something to do about it — a site the form is served on, opening the form's embed card;
+	   where the form itself answers, opening the page. so the element under it is a link
 	   where it navigates and a button where it does not, and both wear this class and are drawn the
 	   same, which is what the ring below is restated for.
 
@@ -3062,49 +3073,6 @@
 	.adm-press__arrow {
 		inline-size: 0.75em;
 		block-size: 0.75em;
-	}
-
-	/* ---------- a read-only list of literals ----------------------------------------------
-
-	   literals a reader checks and cannot change, one per row inside one hairline box, a rule
-	   between rows: the sites a member reads on the forms list
-	   (packages/app/src/routes/_app.admin.forms._index.tsx). each row is a bare `<code>` rather
-	   than a chip, because the box and the rules already set one literal off the next and a chip's
-	   ground inside a ruled row is a box drawn inside a box.
-
-	   the fixed row is one the deployment holds rather than the list — the donation page — and it
-	   leads on the sunken ground with its word at the far end, as the deployer's editable list leads
-	   with it as a locked box. it wraps at any glyph for `.adm-chip`'s reason above. */
-	.adm-literals {
-		display: grid;
-		border: var(--admin-hairline);
-		border-radius: var(--admin-radius);
-		overflow: hidden;
-	}
-
-	.adm-literals > li {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: var(--admin-space-4);
-		padding: var(--admin-space-4) var(--admin-space-5);
-		font-size: var(--admin-code-size);
-		overflow-wrap: anywhere;
-	}
-
-	.adm-literals > li + li {
-		border-block-start: var(--admin-rule);
-	}
-
-	.adm-literals__fixed {
-		background: var(--admin-surface-sunken);
-	}
-
-	.adm-literals__aside {
-		flex: none;
-		font-size: var(--admin-caption-size);
-		font-weight: var(--admin-aside-weight);
-		color: var(--admin-ink-2);
 	}
 
 	/* ---------- the code slab ----------------------------------------------------------
@@ -3438,6 +3406,14 @@
 	.adm-record__foot {
 		gap: var(--admin-space-4);
 		margin-block-start: var(--admin-space-10);
+	}
+
+	/* a donation form's sites under its head on the forms list
+	   (packages/app/src/routes/_app.admin.forms._index.tsx). the head over them holds a name and a
+	   status word and nothing else, so the sites read as that head's own line rather than as a
+	   section after facts, and the step is shorter than the foot's. */
+	.adm-record__foot--sites {
+		margin-block-start: var(--admin-space-6);
 	}
 
 	/* a campaign on its list: the facts under the head — its goal and end date, in figures that line
@@ -3937,6 +3913,14 @@
 	   the registry's outline on focus, and ./base.css's shadow ring would stand a second ring around
 	   it; the toolbar trigger is a `ds-btn` and takes `.adm-btn` for the same reason. */
 	.adm-filterpress {
+		box-shadow: none;
+	}
+
+	/* the sites field and the × on each of its chips (packages/app/src/lib/admin/forms/origins-fields.tsx):
+	   the registry outlines the field's box and the press, so ./base.css's shadow ring would stand a
+	   second ring inside the one and around the other. */
+	.adm-siteinput,
+	.adm-chipremove {
 		box-shadow: none;
 	}
 
@@ -4754,9 +4738,9 @@
 @layer layout {
 	/* the measured column, the panel route and the page's sections — and the two widths at which
 	   any of it changes. exactly two breakpoints, middle 44rem and wide 64rem, and two is a
-	   ceiling. a media condition cannot read a custom property, so those two numbers are the only
-	   values in this system spelled as literals at a call site. the one exception is a screen drawn
-	   to a registry part's own 40rem, which says so in a `raw-length-ok:` note above its query.
+	   ceiling. a media condition cannot read a custom property, so those two numbers are spelled as
+	   literals at a call site. a query at any other width is an exception, and gives its reason in a
+	   `raw-length-ok:` note above it.
 
 	   both queries are stated once, here, for every element that reflows. a screen carrying a
 	   pair or a setting row writes no query of its own, and a reader checking what happens at
@@ -4808,7 +4792,8 @@
 	   page's reference link and its agent prompt copy under the key form — and the quiet rank draws
 	   no ground, so what a reader takes for the start of the control is the first letter of its
 	   label, and that sits inside the inline padding and the edge. the pull is exactly those two,
-	   which puts the word on the column's edge under the labels' own first letters.
+	   which puts the word on the column's edge under the labels' own first letters. a dashboard card's
+	   row is pulled the same, under the card's own words.
 
 	   it spends `--admin-space-5`, what the registry's small ghost press pads itself by, and
 	   `--ds-btn-edge`, the transparent edge every registry rank draws (the note at the rule). a
@@ -4827,13 +4812,14 @@
 	   `--ds-btn-edge` is declared on the press (`.ds-btn`), so the row cannot read it: the row is
 	   pulled by the padding and each of its controls is set back by its own edge, which moves every
 	   line's word together and leaves the gaps between controls as they were. */
-	.adm-grouped > .adm-actions:not(:has(> :not(.adm-btn--quiet.adm-btn--sm, .adm-vh))) {
+	:is(.adm-grouped, .adm-dash__card)
+	> .adm-actions:not(:has(> :not(.adm-btn--quiet.adm-btn--sm, .adm-vh))) {
 		/* the registry's ghost small press is three of its spacing steps in from its word
 		   (`.ds-btn-sm`, ../registry/styles/button-css.css), which is this step. */
 		margin-inline-start: calc(-1 * var(--admin-space-5));
 	}
 
-	.adm-grouped
+	:is(.adm-grouped, .adm-dash__card)
 		> .adm-actions:not(:has(> :not(.adm-btn--quiet.adm-btn--sm, .adm-vh)))
 		> .adm-btn--quiet.adm-btn--sm {
 		/* a `.ds-btn` is `position: relative` (`:where(.ds-btn)` in ../registry/styles/button-css.css),
@@ -4959,6 +4945,12 @@
 		gap: var(--admin-space-4);
 	}
 
+	/* a block of the page an address names in its fragment. under 48rem the shell's bar is sticky
+	   and would cover its top, so it stops a gap under the bar. */
+	.adm-anchor {
+		scroll-margin-block-start: calc(var(--ds-bar-h, 0px) + var(--admin-space-6));
+	}
+
 	/* a labelled box on the closer stack, and whatever stands next to it. `.adm-stack--tight` gaps
 	   its items by `--admin-space-4` and a field steps its own parts by `--admin-space-3` — one rung
 	   of the scale apart, so two fields on that stack stand as far from each other as a label stands
@@ -5045,28 +5037,23 @@
 
 	/* ---------- the dashboard ------------------------------------------------------------
 
-	   the dashboard is two columns of registry cards (card-css's `ds-card`, state-card-css's empty
-	   card, list-row-css's rows, split-bar-css's track, month-bars-css and delta-css), and what
-	   is written here is only how they are arranged: the columns, the head of each card, the stat
-	   rows and By form's ranked row. nothing here redraws a part the registry draws. one column at
-	   the floor and two from the wide breakpoint, stated in the query at the foot of this layer,
-	   where the left column takes the larger share.
+	   the dashboard is two columns of registry cards (card-css's `ds-card`, list-row-css's rows,
+	   split-bar-css's track, month-bars-css and delta-css), and what is written here is only how they
+	   are arranged: the grid, the head of each card, the stat rows and By form's ranked row.
+	   nothing here redraws a part the registry draws. one column at the floor and two from
+	   80rem, stated in the query at the foot of this layer, where the left column takes the larger
+	   share.
 
 	   the card's own padding is the card body's step, and its gap the step between blocks. */
 	.adm-dash {
 		display: grid;
 		gap: var(--admin-space-6);
-		align-items: start;
 	}
 
-	.adm-dash__col {
-		display: grid;
-		gap: var(--admin-space-6);
-		min-inline-size: 0;
-	}
-
+	/* a card is as tall as the taller one in its row, and what it holds stays at its top. */
 	.adm-dash__card {
 		display: grid;
+		align-content: start;
 		gap: var(--admin-space-6);
 		padding: var(--admin-space-7);
 		min-inline-size: 0;
@@ -5136,50 +5123,20 @@
 		color: var(--admin-tone-attention-ink);
 	}
 
-	/* the header's two presses in the one slot the page header gives its primary, which stretches
-	   its single child across the row under 40rem: the presses stay their own width at its end. */
-	.adm-dash__actions {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: flex-end;
-		gap: var(--admin-space-4);
-	}
-
 	/* where the clipboard refused, the address on a line of its own at the width of what it stands
-	   in: under a header, or under the press of an empty card. nothing in the row of the press that
-	   was refused moves or is covered. */
+	   in: under a card's head, a page editor's presses, or the press of an empty card. nothing in
+	   the row of the press that was refused moves or is covered. */
 	.adm-dash__link {
 		inline-size: 100%;
 		min-inline-size: 0;
 	}
 
 	/* a mark-only copy press is the registry's square icon button, and a refused copy swaps its mark
-	   for the words "Copy blocked", which a square cannot hold: they ran past the box, and past the
-	   page's edge from the header. with no mark in it the press takes the width its words need. */
-	:is(.adm-dash__actions, .adm-dash__aside) .adm-btn--quiet.adm-btn--sm:not(:has(> svg)) {
+	   for the words "Copy blocked", which a square cannot hold: they ran past the box. with no mark
+	   in it the press takes the width its words need. */
+	.adm-dash__aside .adm-btn--quiet.adm-btn--sm:not(:has(> svg)) {
 		inline-size: auto;
 		padding-inline: var(--admin-space-4);
-	}
-
-	/* the registry state card centres its action at the action's own width, which is the press's.
-	   an action holding the box takes the card's width so the address is not squeezed to the press,
-	   and is then a centred column of its own: the press keeps the place and the look it had before
-	   it was refused, and the box stands under it a gap away, the one the card puts between its title
-	   and its action. */
-	.adm-dash__action:has(> .adm-dash__link) {
-		inline-size: 100%;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: var(--admin-space-4);
-	}
-
-	/* the refused words stand over the resting face, which is wider, and start at its leading edge as
-	   the tick does: in a centred action that reads as the words jumping left. they centre in the
-	   press instead, where the resting words were. */
-	.adm-dash__action .adm-copyface__outcome:not(:has(> svg)) {
-		justify-self: center;
 	}
 
 	.adm-dash__flag {
@@ -5580,16 +5537,24 @@
 	}
 
 	@media (min-width: 64rem) {
-		/* the dashboard's two columns, the larger share to the chart and By form. */
-		.adm-dash {
-			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-		}
-
 		/* the one arrangement on a page that waits for this width rather than the middle one: two
 		   cards abreast are worth having only once the page has the width of a desk. both tracks may
 		   shrink past their content, so a long row inside either card wraps instead of pushing the
 		   pair wider than the page. */
 		.adm-cardpair {
+			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+		}
+	}
+
+	/* the dashboard's two columns, the larger share to the chart and By form. the cards fill one
+	   column and then the other, over two rows both columns share, so the cards in a row start and
+	   end on the same line.
+	   raw-length-ok: 80rem, because from the wide breakpoint to there the side rail leaves the
+	   smaller column too narrow for a donor's name beside its date and amount. */
+	@media (min-width: 80rem) {
+		.adm-dash {
+			grid-auto-flow: column;
+			grid-template-rows: repeat(2, auto);
 			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 		}
 	}

@@ -129,11 +129,16 @@ beforeEach(async () => {
 			CONTACT_ID
 		)
 	);
+	await run(stmt('delete from auth_user'));
+	await run(
+		stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+		 values ('01900000-0000-7000-8000-00000000a001', 'Hope Ops', 'ops@hope.example', 1, 0, 0)`)
+	);
 	await run(
 		stmt(`insert into org_profile (id, legal_name, tax_id, deductibility_statement, address_line1,
-		                          city, country, notification_email, created_at, updated_at)
+		                          city, country, created_at, updated_at)
 		 values ('default', 'Hope Foundation', '12-3456789', 'No goods or services were provided.',
-		         '1 Main St', 'Springfield', 'US', 'ops@hope.example', 0, 0)`)
+		         '1 Main St', 'Springfield', 'US', 0, 0)`)
 	);
 });
 
@@ -2298,7 +2303,7 @@ describe('settleDelivery() — the notice that a repeating gift started', () => 
 		await authorizeGift();
 	});
 
-	/** the operational mail, which is every message that went to the notification address. */
+	/** the operational mail, which is every message that went to the joined member. */
 	const noticesIn = (sent: readonly EmailMessage[]) =>
 		sent.filter((m) => m.to === 'ops@hope.example');
 

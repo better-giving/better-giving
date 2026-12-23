@@ -81,7 +81,6 @@ function orgProfile(overrides: Partial<OrgProfile> = {}): OrgProfile {
 		region: 'IL',
 		postalCode: '62701',
 		country: 'US',
-		notificationEmail: 'ops@acme.org',
 		deductibilityStatement: 'No goods or services were provided in exchange for this gift.',
 		mission: null,
 		vision: null,

@@ -18,7 +18,6 @@ const ORG: OrgProfile = {
 	region: 'IL',
 	postalCode: '62701',
 	country: 'United States',
-	notificationEmail: 'staff@example.org',
 	createdAt: new Date('2026-01-01T00:00:00Z'),
 	updatedAt: new Date('2026-01-01T00:00:00Z'),
 	// set because this fixture stands for a fully configured org, not because the receipt reads

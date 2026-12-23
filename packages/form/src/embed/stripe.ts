@@ -14,9 +14,8 @@
 // what the group is created *for* is `mode`, and it follows the cadence the donor commits to: a
 // gift collected once is `payment`, one collected again is `subscription`. the group renders the
 // terms a schedule is authorized under only in the second, so a repeat confirmed on the first is a
-// donor committed to something they were never shown — see `cadence` below. the confirmation
-// itself is the same call either way, because a commitment's first collection hands back a payment
-// intent's own secret, and `confirmPayment` and `retrievePaymentIntent` need no branch for it.
+// donor committed to something they were never shown — see `cadence` below. which intent the
+// server minted is a separate question, and ./intent.ts answers it from the secret.
 //
 // what this module never does is decide an amount. `quoted` takes the server's own total and
 // echoes it into the element group, where it is display copy for wallet and pay-later surfaces
@@ -33,6 +32,7 @@ import type { Failure } from '../checkout.machine';
 import { giftCurrency } from '../currency';
 import type { CheckoutPorts, ConfirmOutcome, PaymentReading } from '../ports';
 import { resolveAppearance, resolveLength } from '../styles/resolve';
+import { confirmIntent, type IntentConfirmer, type IntentReader, readIntent } from './intent';
 import { INJECTING_NONCE } from './nonce';
 import { isStripeRail, RAILS, type StripeRail } from './rails';
 import { stampReturnUrl } from './resume';
@@ -56,7 +56,6 @@ import {
 	outcomeOf,
 	outcomeOfConfirmation,
 	UNCONFIRMABLE,
-	type ConfirmResult,
 	type StripeErrorLike
 } from './outcome';
 
@@ -303,11 +302,10 @@ export type ElementsLike = {
 	submit(): Promise<{ error?: StripeErrorLike | null }>;
 };
 
-export type StripeLike = {
-	elements(options: Record<string, unknown>): ElementsLike;
-	confirmPayment(options: Record<string, unknown>): Promise<ConfirmResult>;
-	retrievePaymentIntent(clientSecret: string): Promise<ConfirmResult>;
-};
+export type StripeLike = IntentConfirmer &
+	IntentReader & {
+		elements(options: Record<string, unknown>): ElementsLike;
+	};
 
 /**
  * everything the provider built for this card, once it is built at all.
@@ -733,7 +731,7 @@ export function createPaymentSurface(
 			// https://docs.stripe.com/js/elements_object/create_payment_element).
 			//
 			// on a surface whose fields are the picker, a donor picking one of them gets an *option*
-			// rather than a button: the sheet opens inside `confirmPayment` below, so the press is the
+			// rather than a button: the sheet opens inside `confirm` below, so the press is the
 			// form's own Donate, the quote is minted before it, and a total the server moved is
 			// corrected on this app's own screen while nothing has yet been authorized. where the rail
 			// is the first step's pick (`wallet`), the two wallets are `never` here and are the
@@ -982,9 +980,8 @@ export function createPaymentSurface(
 			await offer([RAILS[method]]);
 			if (unshaped) return { kind: 'declined', message: UNSHAPED };
 
-			const result = await live.stripe.confirmPayment({
+			const result = await confirmIntent(live.stripe, paymentToken, {
 				elements: live.elements,
-				clientSecret: paymentToken,
 				confirmParams: {
 					// back to the page the form is on, whichever page that is: this package holds
 					// no address of its own and is handed one. the provider appends the payment
@@ -1006,7 +1003,10 @@ export function createPaymentSurface(
 			// can be read at all.
 			if (result.error && !donorsOwn(result.error)) report(UNCONFIRMED, result.error);
 
-			const outcome = outcomeOfConfirmation(result);
+			const answered = outcomeOfConfirmation(result);
+			// a setup intent succeeds once the bank account is saved, and the debit takes days.
+			const outcome: ConfirmOutcome =
+				method === 'ach' && answered.kind === 'succeeded' ? { kind: 'processing' } : answered;
 			// the narrowing above lasts one attempt. a refusal and an unfinished form are the two
 			// outcomes ../ports.ts describes as another try on this page load, and the picker that try
 			// is made in is the provider's own — so the rails this form offers come back with the form.
@@ -1045,7 +1045,7 @@ export function createPaymentSurface(
 		const live = await ready;
 		if (live === null) return { kind: 'indeterminate' };
 		try {
-			return outcomeOf(await live.stripe.retrievePaymentIntent(paymentToken));
+			return outcomeOf(await readIntent(live.stripe, paymentToken));
 		} catch (thrown) {
 			report(UNREADABLE, thrown);
 			return { kind: 'indeterminate' };
@@ -1112,7 +1112,7 @@ export function createPaymentSurface(
 		 * the cadence the gift is committed to, which is what the provider's own fields are drawn
 		 * for.
 		 *
-		 * a repeat is confirmed against the first collection of a commitment, and a group told it is
+		 * a repeat commits the donor to a schedule, and a group told it is
 		 * collecting once renders none of the terms a schedule is authorized under and collects a
 		 * method that may not be chargeable again. the rail that legally requires those terms refuses
 		 * outright; a card confirms anyway, which leaves a donor committed to a repeating gift they

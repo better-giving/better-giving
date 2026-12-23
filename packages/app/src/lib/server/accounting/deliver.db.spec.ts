@@ -65,11 +65,16 @@ beforeEach(async () => {
 	]) {
 		await run(stmt(`delete from ${table}`));
 	}
+	await run(stmt('delete from auth_user'));
+	await run(
+		stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+		 values ('01900000-0000-7000-8000-00000000a001', 'Hope Ops', 'ops@hope.example', 1, 0, 0)`)
+	);
 	await run(
 		stmt(`insert into org_profile (id, legal_name, tax_id, deductibility_statement, address_line1,
-		                          city, country, notification_email, created_at, updated_at)
+		                          city, country, created_at, updated_at)
 		 values ('default', 'Hope Foundation', '12-3456789', 'No goods or services were provided.',
-		         '1 Main St', 'Springfield', 'US', 'ops@hope.example', 0, 0)`)
+		         '1 Main St', 'Springfield', 'US', 0, 0)`)
 	);
 });
 
@@ -984,7 +989,7 @@ describe('the notice for a run that could not send anything', () => {
 		expect(mail.sent).toHaveLength(1);
 		expect(mail.sent[0]?.text).toContain('The refresh token was rejected.');
 		expect(mail.sent[0]?.text).toContain('Gifts waiting: 2');
-		// the notification address is one a member may read, and a member's Books has no QuickBooks
+		// operational alerts go to joined members, and a member's Books has no QuickBooks
 		// section: the address is absolute because a mail client cannot resolve a path.
 		expect(mail.sent[0]?.text).toContain(
 			'What to do: Go to QuickBooks under Books, at ' +

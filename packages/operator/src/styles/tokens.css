@@ -80,8 +80,8 @@
    units are rem, and media queries. /admin owns its own document root; the donation form
    is a guest in someone else's, which is why the form's own tokens.css uses em instead.
    exactly two breakpoints, and two is a ceiling: middle 44rem, wide 64rem. a media
-   condition cannot read a custom property, so those two numbers are the only values in
-   this system spelled as literals at their call sites.
+   condition cannot read a custom property, so those two numbers are spelled as literals at
+   their call sites. a query at any other width gives its reason in a `raw-length-ok:` note.
 
    no opacity is ever used as a lightener: every shade is its own solid step. alpha is for
    genuine translucency, and `--admin-scrim` is the one colour in /admin that is any: it is the

@@ -150,7 +150,9 @@ function kit(answers: Answers = {}): Kit {
 		retrievePaymentIntent: (secret) => {
 			retrieved.push(secret);
 			return Promise.resolve({ paymentIntent: { status: 'succeeded' } });
-		}
+		},
+		confirmSetup: () => Promise.reject(new Error('no case here confirms a setup intent')),
+		retrieveSetupIntent: () => Promise.reject(new Error('no case here reads a setup intent'))
 	};
 
 	const eligible = answers.eligible ?? ['paypal', 'venmo'];

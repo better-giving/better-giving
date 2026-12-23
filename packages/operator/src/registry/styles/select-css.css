@@ -1,13 +1,15 @@
 /* the registry's select as plain css, no tailwind: a native <select> on the
-   field look, and the trigger, popup and rows of a listbox. reads only the
-   variables the `variables` item declares, plus .ds-field-input from
-   field-css for the control itself. select-css.test.tsx renders the React
-   `NativeSelect` and `Select` beside it and asserts the same computed look in
-   light and dark, for the default and example themes.
+   field look, the trigger, popup and rows of a listbox, and an editable
+   combobox field over the same popup. reads only the variables the
+   `variables` item declares, plus .ds-field-input and
+   .ds-field-input-container from field-css for the control itself.
+   select-css.test.tsx renders the React `NativeSelect` and `Select` beside it
+   and asserts the same computed look in light and dark, for the default and
+   example themes.
 
-   the spacing step, the type ladder, the font weight and the easing live only
-   in tailwind's theme; they are declared here under ds- names with the same
-   values, and the test holds them equal. */
+   the spacing step, the type ladder, the font weight, the easing and the
+   floating layer's z-index live only in tailwind's theme; they are declared
+   here under ds- names with the same values, and the test holds them equal. */
 
 /* the chevron, in the native select and the listbox trigger alike */
 .ds-select-chevron {
@@ -109,7 +111,23 @@
   transition-duration: var(--duration-fast);
   transition-timing-function: var(--ds-ease-in-out);
 }
-.ds-select-trigger[aria-expanded="true"] > .ds-select-chevron {
+/* the chevron takes no pointer, so a press on it lands on the input. it sits
+   where the select's does: the wrapper's 1px edge is outside the box it is
+   placed in, so the inset gives that pixel back */
+.ds-select-combo > .ds-select-chevron {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: calc(var(--ds-spacing) * 2.5 - 1px);
+  translate: 0 -50%;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ds-select-combo > .ds-select-chevron {
+    transition: rotate var(--duration-fast) var(--ds-ease-in-out);
+  }
+}
+.ds-select-trigger[aria-expanded="true"] > .ds-select-chevron,
+.ds-select-combo:has(> input[aria-expanded="true"]) > .ds-select-chevron {
   rotate: 180deg;
 }
 
@@ -224,4 +242,38 @@
     outline: 2px solid CanvasText;
     outline-offset: -2px;
   }
+}
+
+/* the editable combobox: field-css's .ds-field-input-container, which draws
+   the one edge, the hover, the ring, invalid, read-only and disabled, holding
+   a text <input role="combobox">, the chevron, and the .ds-listbox under it.
+   exactly the field height, as the select and the trigger are */
+.ds-select-combo {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-field-size: calc(var(--ds-spacing) * 10 + 2px);
+  --ds-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  position: relative;
+  block-size: var(--ds-field-size);
+}
+.ds-select-combo > input[role="combobox"] {
+  block-size: 100%;
+  text-overflow: ellipsis;
+  padding-inline-end: calc(var(--ds-spacing) * 9.5);
+}
+/* the suggestions: 4px under the field, at its full width edge to edge (the
+   -1px reaches over the wrapper's own edge), over what follows it. closed is
+   the hidden attribute */
+.ds-select-combo > .ds-listbox {
+  --ds-z-index-floating: 60;
+  position: absolute;
+  inset-block-start: calc(100% + 1px + var(--ds-spacing));
+  inset-inline: -1px;
+  z-index: var(--ds-z-index-floating);
+}
+.ds-select-combo > .ds-listbox[hidden] {
+  display: none;
+}
+/* a long address or search query must fit the popup on a phone */
+.ds-select-combo .ds-option {
+  overflow-wrap: anywhere;
 }

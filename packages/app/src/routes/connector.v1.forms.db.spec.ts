@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { page } from '$lib/server/db/schema';
 import { archiveForm } from '$lib/server/forms/queries';
 import { createCampaign } from '$lib/server/pages/campaign';
-import { connectorHarness, under } from '../connector-routes.testing';
+import { wallets } from '../form-wallets.testing';
+import { connectorHarness, ORIGIN, under } from '../connector-routes.testing';
 import * as form from './connector.v1.forms.$id';
 import * as forms from './connector.v1.forms._index';
 import * as hello from './connector.v1.hello';
@@ -264,9 +265,6 @@ describe('forms.update', () => {
 		'refuses changing %s on a live form until confirm is true, then saves',
 		async (_, edit, saved) => {
 			const key = await connect();
-			await h.db.run(
-				sql`insert into site (id, origin, position, created_at, updated_at) values ('site-1', 'https://www.example.org', 0, 0, 0)`
-			);
 			const form = await made(key, {
 				status: 'live',
 				allowed_origins: ['https://www.example.org']
@@ -366,12 +364,12 @@ describe('forms.update', () => {
 		]);
 	});
 
-	it('sets the sites a form loads on, out of the deployment’s listed ones', async () => {
+	it('sets the sites a form loads on, and registers every form’s sites for wallets', async () => {
 		const key = await connect();
 		const form = await made(key);
-		await h.db.run(
-			sql`insert into site (id, origin, position, created_at, updated_at) values ('site-1', 'https://www.example.org', 0, 0, 0)`
-		);
+		expect(wallets.registered).toEqual([]);
+		await made(key, { name: 'Other', allowed_origins: ['https://events.example.org'] });
+		wallets.registered = [];
 
 		const response = await call('form', `/forms/${form.id}`, {
 			method: 'PATCH',
@@ -381,6 +379,31 @@ describe('forms.update', () => {
 
 		expect(response.status).toBe(200);
 		expect(await response.json()).toMatchObject({ allowed_origins: ['https://www.example.org'] });
+		expect(wallets.registered).toEqual([
+			new URL(ORIGIN).hostname,
+			'events.example.org',
+			'www.example.org'
+		]);
+	});
+
+	it('registers nothing for a write that names no sites', async () => {
+		const key = await connect();
+		const form = await made(key);
+
+		const response = await call('form', `/forms/${form.id}`, {
+			method: 'PATCH',
+			key,
+			body: { name: 'Spring appeal 2027' }
+		});
+
+		expect(response.status).toBe(200);
+		expect(wallets.registered).toEqual([]);
+	});
+
+	it('registers every form’s sites for wallets when a new form names one', async () => {
+		const key = await connect();
+		await made(key, { allowed_origins: ['https://www.example.org'] });
+		expect(wallets.registered).toEqual([new URL(ORIGIN).hostname, 'www.example.org']);
 	});
 
 	it('writes nothing when one field of several is refused, naming it', async () => {
@@ -394,7 +417,7 @@ describe('forms.update', () => {
 			body: {
 				name: 'Renamed',
 				suggested_amounts: [usd('30')],
-				allowed_origins: ['https://not-listed.example']
+				allowed_origins: ['http://www.example.org']
 			}
 		});
 

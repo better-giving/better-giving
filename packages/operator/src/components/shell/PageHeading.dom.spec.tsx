@@ -75,8 +75,8 @@ describe('a page with a sidebar entry', () => {
 	it('is what a single crumb draws, which names no page above', () => {
 		windowNarrow(false);
 		const root = render(PageHeading, {
-			title: 'Notifications',
-			crumbs: [{ href: '/admin/settings/notifications', label: 'Notifications' }]
+			title: 'Mail',
+			crumbs: [{ href: '/admin/settings/mail', label: 'Mail' }]
 		});
 
 		expect(root.querySelector('nav')).toBeNull();

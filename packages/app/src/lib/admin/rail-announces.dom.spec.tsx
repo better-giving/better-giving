@@ -100,12 +100,11 @@ it('claims only containment on the row a screen one level down sits under', () =
 });
 
 it('opens Settings over its sections and claims the page on the section the reader is at', () => {
-	const root = railAt('/admin/settings/notifications');
+	const root = railAt('/admin/settings/mail');
 
 	expect(row(root, 'Settings').getAttribute('aria-expanded')).toBe('true');
-	expect(claim(root, 'Notifications')).toBe('page');
+	expect(claim(root, 'Mail')).toBe('page');
 	expect(claim(root, 'Organisation details')).toBe(null);
-	expect(claim(root, 'Mail')).toBe(null);
 });
 
 it('keeps Settings shut away from its sections', () => {

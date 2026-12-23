@@ -93,9 +93,12 @@ beforeEach(async () => {
 	mail.throws = 0;
 	await client.batch([
 		stmt('delete from pledge'),
+		stmt('delete from auth_user'),
 		stmt('delete from org_profile'),
-		stmt(`insert into org_profile (id, legal_name, tax_id, notification_email, created_at, updated_at)
-		      values ('default', 'Cedar Fork Community Pantry Inc.', '47-3829105', 'staff@cedarfork.org', 0, 0)`),
+		stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+		      values ('01900000-0000-7000-8000-00000000a001', 'Cedar Fork Staff', 'staff@cedarfork.org', 1, 0, 0)`),
+		stmt(`insert into org_profile (id, legal_name, tax_id, created_at, updated_at)
+		      values ('default', 'Cedar Fork Community Pantry Inc.', '47-3829105', 0, 0)`),
 		stmt(
 			`insert into pledge (id, method, contact_id, currency, reference, ticker, shares_millionths, form_id, created_at)
 			 values (?, 'stock', ?, 'USD', 'CFCP-AAPL-7Q2D', 'AAPL', 50000000, ?, 0)`,
@@ -304,6 +307,23 @@ describe('telling the organisation', () => {
 		}
 	);
 
+	it('says nothing more to the members it reached when one member’s send throws', async () => {
+		await run(
+			stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+			      values ('01900000-0000-7000-8000-00000000a002', 'Amara Diallo', 'amara@cedarfork.org', 1, 0, 0)`)
+		);
+		mail.throws = 1;
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const { response, settled } = press();
+		expect((await response).status).toBe(200);
+		await settled();
+
+		expect(mail.sent.map((m) => [m.to, m.subject])).toEqual([
+			['staff@cedarfork.org', 'Maya Okafor says 50 shares of AAPL are on the way']
+		]);
+	});
+
 	it('still answers ok when the transport throws, and alerts the operator with the reason', async () => {
 		mail.throws = 1;
 		vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -328,8 +348,8 @@ describe('telling the organisation', () => {
 		expect(logged).toHaveBeenCalledWith(`${HEADLINE}:`, expect.stringContaining('CFCP-AAPL-7Q2D'));
 	});
 
-	it('mails nobody where no notification address is saved, and the alert reaches the log', async () => {
-		await run(stmt('update org_profile set notification_email = null'));
+	it('mails nobody where no members have joined, and logs the pledge', async () => {
+		await run(stmt('delete from auth_user'));
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 
 		const { response, settled } = press();

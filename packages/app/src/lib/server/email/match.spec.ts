@@ -21,7 +21,6 @@ const ORG: OrgProfile = {
 	region: 'OH',
 	postalCode: '45202',
 	country: 'United States',
-	notificationEmail: 'staff@example.org',
 	createdAt: new Date('2026-01-01T00:00:00Z'),
 	updatedAt: new Date('2026-01-01T00:00:00Z'),
 	deductibilityStatement: 'No goods or services were provided in exchange for this gift.',

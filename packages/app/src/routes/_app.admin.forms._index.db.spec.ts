@@ -12,8 +12,7 @@ import { client, first, run, stmt } from '$lib/server/db/database.testing';
 
 // a db spec rather than a node one because every case here reads a row, and CLAUDE.md splits
 // the pools by what a spec needs. a form's sites, its status and its retirement are written on the
-// screens under `new` and `[id]`, each with a spec of its own. the one write this route takes, the
-// deployment's site list, is ./_app.admin.forms._index.sites.db.spec.ts's.
+// screens under `new` and `[id]`, each with a spec of its own. this route writes nothing.
 //
 // the chain is mounted rather than the loader called, which is ../route-request.testing.ts's
 // pattern: the session gate is a `middleware` on ./_app.tsx and the handle is on the request
@@ -43,7 +42,7 @@ const FORM_ID = 'frm_adminformstest1';
 
 let db: Db;
 let request: RouteRequester;
-/** the bindings of a deployment whose five set-up jobs are done. */
+/** the bindings of a deployment whose four set-up jobs are done. */
 let bindings: Env;
 let session: string;
 
@@ -184,7 +183,6 @@ type Loaded = {
 		name: string;
 		runtime: string;
 		element: string;
-		site: string | null;
 	} | null;
 	forms: {
 		id: string;
@@ -224,12 +222,11 @@ async function runLoad(
 }
 
 /**
- * the address a press at the foot of a record navigates to, built the way the screen builds it: the
- * form the card is drawn over, and the site it is aimed at when the press was a site's.
+ * the address a site's press at the foot of a record navigates to, built the way the screen builds
+ * it.
  */
-function embedQuestion(id: string, site?: string): string {
-	const embed = `?embed=${encodeURIComponent(id)}`;
-	return site === undefined ? embed : `${embed}&site=${encodeURIComponent(site)}`;
+function embedQuestion(id: string): string {
+	return `?embed=${encodeURIComponent(id)}`;
 }
 
 /**
@@ -329,19 +326,13 @@ describe('/admin/forms load', () => {
 		expect(Object.keys(form ?? {}).sort()).toEqual(['id', 'name', 'origins', 'status']);
 	});
 
-	it('publishes the forms, the create outcome, the embed question, the sites card and whether gifts are blocked, and nothing else', async () => {
+	it('publishes the forms, the create outcome, the embed question and whether gifts are blocked, and nothing else', async () => {
 		// the whole contract this screen publishes. the status ledger is not rendered here, so no
 		// readiness lines cross: `giftsBlocked` is the one boolean the status word reads, from
 		// `anyBlocker` over `formsReadiness`. a set-up deployment blocks nothing. asserted as the
 		// whole key set, so it is refused whatever puts one back.
 		const loaded = await runLoad();
-		expect(Object.keys(loaded).sort()).toEqual([
-			'created',
-			'embedding',
-			'forms',
-			'giftsBlocked',
-			'sites'
-		]);
+		expect(Object.keys(loaded).sort()).toEqual(['created', 'embedding', 'forms', 'giftsBlocked']);
 		expect(loaded.giftsBlocked).toBe(false);
 	});
 
@@ -430,13 +421,7 @@ describe('/admin/forms load — the form the address asks to embed', () => {
 		const { embedding } = await runLoad('configured', '', embedQuestion(FORM_ID));
 		expect(embedding?.id).toBe(FORM_ID);
 		expect(embedding?.name).toBe('General Fund');
-		expect(Object.keys(embedding ?? {}).sort()).toEqual([
-			'element',
-			'id',
-			'name',
-			'runtime',
-			'site'
-		]);
+		expect(Object.keys(embedding ?? {}).sort()).toEqual(['element', 'id', 'name', 'runtime']);
 	});
 
 	it('hands the card the two placements, built against this request’s own origin', async () => {
@@ -474,41 +459,5 @@ describe('/admin/forms load — the form the address asks to embed', () => {
 			stmt('update form set archived_at = 1, status = ? where id = ?', 'archived', FORM_ID)
 		);
 		expect((await runLoad('configured', '', embedQuestion(FORM_ID))).embedding).toBe(null);
-	});
-	it('aims the card at the site the press carried, when that form lists it', async () => {
-		// a press at the foot of a record is one of that form's own sites, so the card names where the
-		// snippet is going rather than leaving an operator to match it up themselves.
-		const site = 'https://acme.org';
-		await run(
-			stmt('update form set allowed_origins = ? where id = ?', JSON.stringify([site]), FORM_ID)
-		);
-
-		const { embedding } = await runLoad('configured', '', embedQuestion(FORM_ID, site));
-		expect(embedding?.site).toBe(site);
-	});
-
-	it('aims the card at nothing when the address names a site the form does not list', async () => {
-		// a card naming a site the form does not list would be telling an operator to paste into a
-		// page the served config refuses. the address is anybody's to type, so the site is kept only
-		// when the matched form's own origins hold that exact string.
-		await run(
-			stmt(
-				'update form set allowed_origins = ? where id = ?',
-				JSON.stringify(['https://acme.org']),
-				FORM_ID
-			)
-		);
-
-		for (const site of ['https://elsewhere.org', 'acme.org', '']) {
-			const { embedding } = await runLoad('configured', '', embedQuestion(FORM_ID, site));
-			expect(embedding?.site, site || '(empty)').toBe(null);
-		}
-	});
-
-	it('aims the card at nothing when the address asks for no site at all', async () => {
-		// the reading a card keeps when the operator reached it by any route but a site's press: the
-		// closing sentence names the list rather than one site.
-		const { embedding } = await runLoad('configured', '', embedQuestion(FORM_ID));
-		expect(embedding?.site).toBe(null);
 	});
 });

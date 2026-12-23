@@ -51,8 +51,8 @@ const TEST_EMAIL_FORM_ID = 'settings-test-email';
 const NOT_AN_ADDRESS = 'That is not an address this deployment can send to. Nothing was sent.';
 
 /**
- * the test send's destination. the caller's own and not the organisation's row, so a mail host is
- * checked against an inbox somebody is watching ($lib/server/email/test-send.ts).
+ * the test send's destination. the caller's own, so a mail host is checked against an inbox
+ * somebody is watching ($lib/server/email/test-send.ts).
  */
 const TEST_EMAIL_FORM = defineForm({
 	id: TEST_EMAIL_FORM_ID,
@@ -79,8 +79,6 @@ export async function loader({ context }: Route.LoaderArgs) {
 	const config = readConfigEnv(env);
 	const mailSet = state.lines.find((line) => line.id === 'smtp')?.state === 'ready';
 	return {
-		// the test send's box is seeded with it.
-		notificationEmail: state.profile?.notificationEmail ?? null,
 		mail: mailSet
 			? { from: config.MAIL_FROM ?? '', host: config.SMTP_HOST ?? '', delivers: mailDelivers(env) }
 			: null
@@ -119,7 +117,7 @@ export function clientAction({ request, serverAction }: Route.ClientActionArgs) 
 }
 
 export default function Mail({ loaderData }: Route.ComponentProps) {
-	const { mail, notificationEmail } = loaderData;
+	const { mail } = loaderData;
 	return (
 		<>
 			<ScreenHeading title={SCREEN_TITLE} />
@@ -134,7 +132,7 @@ export default function Mail({ loaderData }: Route.ComponentProps) {
 						) : (
 							<>
 								{mail.delivers ? null : <MailPlaceholders />}
-								<MailSet mail={mail} to={notificationEmail} />
+								<MailSet mail={mail} />
 							</>
 						)}
 					</div>
@@ -166,8 +164,8 @@ function MailUnset() {
 				</>
 			}
 		>
-			Donors get no receipt and you get no notice of their gifts until mail is set up. Ask whoever
-			set up this site to add it. The steps below are for them.
+			Donors get no receipt and members get no notice of gifts until mail is set up. Ask whoever set
+			up this site to add it. The steps below are for them.
 		</Banner>
 	);
 }
@@ -203,10 +201,10 @@ type TestAnswer = { readonly form?: FormRejection; readonly testSend?: TestSendR
 
 type MailValues = NonNullable<Route.ComponentProps['loaderData']['mail']>;
 
-function MailSet({ mail, to }: { readonly mail: MailValues; readonly to: string | null }) {
+function MailSet({ mail }: { readonly mail: MailValues }) {
 	const fetcher = useFetcher<TestAnswer>();
 	const [form, fields] = useAdminForm(TEST_EMAIL_FORM, fetcher.data, {
-		defaultValue: { to: to ?? '' }
+		defaultValue: { to: '' }
 	});
 	const sending = fetcher.state !== 'idle';
 	// the answer to the last press, and nothing while the next one is away: the outcome of the send,
@@ -221,7 +219,9 @@ function MailSet({ mail, to }: { readonly mail: MailValues; readonly to: string 
 				<StatedValue label="Mail host" value={mail.host} />
 			</div>
 			{mail.delivers ? (
-				<p className="adm-hint">Receipts to donors and notices to you go out from this address.</p>
+				<p className="adm-hint">
+					Receipts to donors and notices to members go out from this address.
+				</p>
 			) : null}
 			<fetcher.Form method="post" {...getFormProps(form)}>
 				<input {...whichForm(TEST_EMAIL_FORM.id)} />

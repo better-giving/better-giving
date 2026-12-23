@@ -12,8 +12,22 @@
     {
       "idx": 1,
       "version": "6",
-      "when": 1797985195151,
-      "tag": "0001_benefit_gifts",
+      "when": 1797836168381,
+      "tag": "0001_drop_site_list",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797936554231,
+      "tag": "0002_drop_notification_email",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797986772309,
+      "tag": "0003_benefit_gifts",
       "breakpoints": true
     }
   ]

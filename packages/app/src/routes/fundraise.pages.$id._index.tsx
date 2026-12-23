@@ -61,8 +61,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 				// Show more gifts asks ./fundraise.pages.$id.gifts.ts for the batch after this.
 				giftNext: page.giftNext
 			},
-			// `org_profile` holds no address meant for the public; its notification address is
-			// operational (`notification_email` in $lib/server/db/schema.ts).
+			// `org_profile` holds no email address.
 			orgContactEmail: null,
 			justPublished: landed?.marker === 'published',
 			backHref: href('/fundraise/pages'),

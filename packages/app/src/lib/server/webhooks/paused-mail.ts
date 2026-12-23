@@ -6,8 +6,8 @@ import {
 	type WebhookDeliveryDeps
 } from './deliver';
 
-// the mail a pause sends: `onPaused` for ./deliver.ts, to the address every operational alert goes
-// to (`mailOperator` in ../email/alert.ts).
+// the mail a pause sends: `onPaused` for ./deliver.ts, to every joined member (`mailOperator` in
+// ../email/alert.ts).
 //
 // once per pause, and a send that did not go is logged and never retried: ./deliver.ts tells the
 // hook of each pause once, and a retry here would be the second mail that rule exists to prevent.
@@ -42,10 +42,7 @@ export function mailPause(
 			})
 		);
 		if (sent !== 'no_address' && sent.ok) return;
-		const why =
-			sent === 'no_address'
-				? 'no notifications address is saved'
-				: `${sent.reason}: ${sent.detail}`;
+		const why = sent === 'no_address' ? 'no members to notify' : `${sent.reason}: ${sent.detail}`;
 		console.error(
 			`the mail saying destination ${destination.id} was paused was not sent, and is not retried — ${why}`
 		);

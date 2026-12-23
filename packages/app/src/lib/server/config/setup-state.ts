@@ -7,15 +7,15 @@ import { readConfigEnv } from './env';
 import type { SetupLine } from './readiness';
 import { setupReadiness } from './readiness';
 
-// the five jobs read off this running deployment, and the organisation's row they are read from.
+// the four jobs read off this running deployment, and the organisation's row they are read from.
 //
-// **a read that did not land answers `null`.** the five are a reading of rows and values, and the
+// **a read that did not land answers `null`.** the four are a reading of rows and values, and the
 // row is also where everything that names this deployment takes the registered name from — the
-// protected layout's top bar (../../../routes/_app.tsx), and the screens and mail outside
+// protected layout's shell (../../../routes/_app.tsx), and the screens and mail outside
 // it. a throw there would replace those screens with a bare error on exactly the deployment whose
 // database is not answering, so the failure is logged and each caller goes on without the name.
 
-/** the five, and the row this deployment is named from. `null` where a read threw. */
+/** the four, and the row this deployment is named from. `null` where a read threw. */
 export type SetupState = {
 	readonly lines: SetupLine[];
 	readonly profile: OrgProfile | null;

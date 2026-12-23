@@ -1,9 +1,10 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 import { replaceTickers } from '$lib/server/donations/tickers';
 import { disablePledgeRail, enablePledgeRail } from '$lib/server/payments/pledge-rails';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
+import { createDeferredWork } from '$lib/server/runtime/deferred';
 import { readEnv } from '$lib/server/runtime/env';
 import { specRateLimiters } from '$lib/server/runtime/rate-limiter.testing';
 import { mountRoutes } from '../route-request.testing';
@@ -149,6 +150,29 @@ describe('GET /api/v1/forms/:id/tickers', () => {
 		expect(response.status).toBe(200);
 		expect(response.headers.get('access-control-allow-origin')).toBe(ALLOWED);
 		expect(await response.json()).toEqual([]);
+	});
+
+	it('refreshes a day-old list behind the answer, giving sec.gov MAIL_FROM as the contact', async () => {
+		await run(stmt('update ticker set replaced_at = 0'));
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const asked = vi
+			.spyOn(globalThis, 'fetch')
+			.mockImplementation(async () => new Response(null, { status: 403 }));
+		onTestFinished(() => {
+			vi.restoreAllMocks();
+		});
+		const deferred = createDeferredWork();
+
+		const response = await surfaceRoutes(get('aapl'), {
+			env: readEnv({ MAIL_FROM: 'giving@acme.org' }, specRateLimiters()),
+			deferred
+		});
+		await deferred.settled();
+
+		expect(response.status).toBe(200);
+		expect(new Headers(asked.mock.calls[0]?.[1]?.headers).get('user-agent')).toBe(
+			'better-giving giving@acme.org'
+		);
 	});
 });
 

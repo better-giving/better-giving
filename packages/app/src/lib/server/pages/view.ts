@@ -45,7 +45,7 @@ import { type GiftFormReserve, giftFormReserve } from './reserve';
 // draft's amount labels. the gift itself goes through `/api/v1/forms/:id/donations` like any
 // form's, same-origin, and this deployment's own origin is accepted off that request
 // (`corsHeaders` in ../api/cors.ts, `acceptableHostnames` in ../donations/quote.ts) — a donor page
-// is on no `site` row and on no form's `allowed_origins`, so unticking a site never takes one down.
+// is on no form's `allowed_origins`, so removing a site never takes one down.
 //
 // the box opens where the drawn document's switches say — the published one for a donor, the draft
 // in the preview — so a switch saved in the editor reaches donors at Publish, with the rest of the
@@ -496,8 +496,7 @@ function chooserPhotos(
 
 /**
  * the identity and the social links the site footer states. the EIN is the served config's,
- * which the ladder has already refused without. `org_profile` holds no donor-facing email — its
- * `notification_email` is operational — so none is drawn.
+ * which the ladder has already refused without. `org_profile` holds no email, so none is drawn.
  */
 function orgInfo(config: FormConfig, profile: OrgProfile | null): OrgInfo {
 	return { legalName: config.orgLegalName, ein: config.ein, ...donorContact(profile) };

@@ -18,7 +18,7 @@ import {
 	quietWindow,
 	sameDaysWindows
 } from '$lib/server/dashboard/comparison';
-import { holdsAnyForm, readFormNames } from '$lib/server/forms/queries';
+import { readFormNames } from '$lib/server/forms/queries';
 import { readRaisedByFormWithin, readRaisedByMonth } from '$lib/server/ledger/queries';
 import { monthStart, overMonths, runMonths } from '$lib/server/months';
 import { readActiveRecurringCount } from '$lib/server/recurring/queries';
@@ -40,12 +40,11 @@ import type { Route } from './+types/_app.admin._index';
 //
 // two failure modes, which is the one thing on this screen that is not a projection. every
 // database read but one is the screen: the money, the gifts, the donor summary, the donor count,
-// whether any form exists, the month so far against the same days of last month, the newest
-// completed gifts, the quiet-week instants and the per-form split fail as one and land the reader
-// on the error boundary, because a card of noughts over a deployment that has taken gifts is a
-// figure an operator would act on. the commitments are a count over a table of their own and are
-// guarded alone — that read failing costs one figure, and the screen says which rather than
-// drawing a nought in its place.
+// the month so far against the same days of last month, the newest completed gifts, the quiet-week
+// instants and the per-form split fail as one and land the reader on the error boundary, because a
+// card of noughts over a deployment that has taken gifts is a figure an operator would act on. the
+// commitments are a count over a table of their own and are guarded alone — that read failing costs
+// one figure, and the screen says which rather than drawing a nought in its place.
 
 /**
  * the month the headline names, spelled out — 'September'.
@@ -88,7 +87,6 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		readGiftsByMonth(db),
 		readDonorSummary(db, now),
 		readUnarchivedContactCount(db),
-		holdsAnyForm(db),
 		Promise.all([
 			readRaisedByFormWithin(db, current),
 			readGiftsByFormWithin(db, current),
@@ -114,25 +112,14 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	let gifts: Awaited<ReturnType<typeof readGiftsByMonth>>;
 	let donors: Awaited<ReturnType<typeof readDonorSummary>>;
 	let donorCount: number;
-	let hasForms: boolean;
-	let sameDays: Awaited<typeof screen>[5];
-	let recent: Awaited<typeof screen>[6];
-	let collectedTimes: Awaited<typeof screen>[7];
-	let byFormRaised: Awaited<typeof screen>[8];
-	let formNames: Awaited<typeof screen>[9];
+	let sameDays: Awaited<typeof screen>[4];
+	let recent: Awaited<typeof screen>[5];
+	let collectedTimes: Awaited<typeof screen>[6];
+	let byFormRaised: Awaited<typeof screen>[7];
+	let formNames: Awaited<typeof screen>[8];
 	try {
-		[
-			raised,
-			gifts,
-			donors,
-			donorCount,
-			hasForms,
-			sameDays,
-			recent,
-			collectedTimes,
-			byFormRaised,
-			formNames
-		] = await screen;
+		[raised, gifts, donors, donorCount, sameDays, recent, collectedTimes, byFormRaised, formNames] =
+			await screen;
 	} catch (e) {
 		console.error('loading the dashboard failed:', e);
 		loadFailed('The dashboard');
@@ -214,8 +201,8 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 			previousMonth: SHORT_MONTH.format(monthStart(now, -1)),
 			previousThrough: Math.min(now.getUTCDate(), daysInMonth(monthStart(now, -1)))
 		},
-		// the donation page's address, which the header's copy control and the empty gifts card copy:
-		// `/` on the published origin, never the request's own, which is plain http behind a
+		// the donation page's address, which Recent gifts copies while it is empty or quiet: `/` on
+		// the published origin, never the request's own, which is plain http behind a
 		// TLS-terminating proxy (`publishedOrigin` in $lib/server/auth/env.ts).
 		donateUrl: new URL('/', publishedOrigin(new URL(request.url), readPin(readAuthEnv(env)))).href,
 		// total is every unarchived contact, the donors screen's All donors count
@@ -223,10 +210,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		// is that figure without reading `recurring_plan`). the two screens never state a
 		// different count of the same thing (./_app.admin.donors._index.tsx). new this month
 		// is donors whose first settled gift falls in the month (`readDonorSummary`).
-		donors: { total: donorCount, thisMonth: donors.thisMonth },
-		// the Donation forms list's own rows: an archived form, and the one a page owns, count for
-		// nothing here as they are listed nowhere there.
-		hasForms
+		donors: { total: donorCount, thisMonth: donors.thisMonth }
 	};
 }
 

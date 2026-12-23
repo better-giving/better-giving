@@ -2,7 +2,7 @@ import { parseArgs } from 'node:util';
 import { RECREATE_APP } from '@better-giving/operator/deploy-split';
 import type { ConfigEnv } from '../config/env';
 import { openDatabase } from '../db/open.ts';
-import { type DirectoryIdentity, readDirectoryIdentity } from '../org/directory-identity.ts';
+import { readDirectoryEin } from '../org/directory-ein.ts';
 import {
 	CHARIOT_LIVE_API_URL,
 	type ChariotDirectory,
@@ -148,17 +148,19 @@ function deliverableOrigin(
 
 const LOCAL_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
 
-/** what Chariot's run reads and asks before the subscription: the profile, and Chariot's directory. */
+/**
+ * what Chariot's run reads and asks before the subscription: the saved EIN, and Chariot's directory.
+ */
 export type ChariotOnboarding = {
-	readonly readIdentity: (env: Env) => Promise<DirectoryIdentity>;
+	readonly readEin: (env: Env) => Promise<string | null>;
 	readonly directory: (env: Env) => ChariotDirectory;
 };
 
 const CHARIOT_ONBOARDING: ChariotOnboarding = {
-	async readIdentity(env) {
+	async readEin(env) {
 		const client = await openDatabase(env.DATABASE_URL ?? '');
 		try {
-			return await readDirectoryIdentity(client);
+			return await readDirectoryEin(client);
 		} finally {
 			client.close();
 		}
@@ -178,16 +180,16 @@ type Step =
 
 /**
  * the organisation found in Chariot's directory by the EIN the profile holds, and its Connect, made
- * with the profile's notification address as its contact, as the `CHARIOT_CONNECT_ID` line.
+ * with `MAIL_FROM` as its contact, as the `CHARIOT_CONNECT_ID` line.
  *
  * one organisation or none: a Connect made for one of several candidates is a Connect for an
  * organisation nobody chose. a re-run keeps the Connect, because Chariot answers a second create
  * with the one it holds (`ChariotConnect.existing` in ./chariot.ts).
  */
 async function connectOrganisation(env: Env, onboarding: ChariotOnboarding): Promise<Step> {
-	let identity: DirectoryIdentity;
+	let saved: string | null;
 	try {
-		identity = await onboarding.readIdentity(env);
+		saved = await onboarding.readEin(env);
 	} catch (error) {
 		return {
 			ok: false,
@@ -196,7 +198,7 @@ async function connectOrganisation(env: Env, onboarding: ChariotOnboarding): Pro
 				(error instanceof Error ? error.message : String(error))
 		};
 	}
-	const ein = identity.ein?.replaceAll('-', '') ?? '';
+	const ein = saved?.replaceAll('-', '') ?? '';
 	if (!/^\d{9}$/.test(ein)) {
 		return {
 			ok: false,
@@ -204,13 +206,13 @@ async function connectOrganisation(env: Env, onboarding: ChariotOnboarding): Pro
 				'No EIN is saved for your organisation. Add the EIN in Settings, then run this again.'
 		};
 	}
-	const contact = identity.notificationEmail;
-	if (contact === null) {
+	const contact = env.MAIL_FROM?.trim();
+	if (!contact) {
 		return {
 			ok: false,
 			message:
-				'Chariot keeps your notification address as the contact for your organisation’s Connect, ' +
-				'and none is saved. Add the notification address in Settings, then run this again.'
+				'Chariot keeps MAIL_FROM as the contact for your organisation’s Connect, and it is not set ' +
+				'in .env. Add it, then run this again.'
 		};
 	}
 
@@ -222,7 +224,7 @@ async function connectOrganisation(env: Env, onboarding: ChariotOnboarding): Pro
 		return {
 			ok: false,
 			message:
-				`Your EIN, ${identity.ein}, isn’t in Chariot’s directory. Check it in Settings, or ask ` +
+				`Your EIN, ${saved}, isn’t in Chariot’s directory. Check it in Settings, or ask ` +
 				`${CHARIOT_SUPPORT} to add you.`
 		};
 	}
@@ -294,8 +296,9 @@ export async function setupWebhook(
 	const url = webhookAddress(name, address.origin);
 
 	// before the subscription, so a refusal here leaves the one already delivering untouched. a
-	// deployment that holds its Connect skips it: the profile and the directory bear on the Connect,
-	// never on the subscription, and a re-run is the repair for a subscription (DEPLOY.md).
+	// deployment that holds its Connect skips it: the profile, `MAIL_FROM` and the directory bear on
+	// the Connect, never on the subscription, and a re-run is the repair for a subscription
+	// (DEPLOY.md).
 	const connectsFirst = name === 'chariot' && !env.CHARIOT_CONNECT_ID?.trim();
 	const before = connectsFirst ? await connectOrganisation(env, chariot) : null;
 	if (before?.ok === false) return { ok: false, status: 1, message: before.message };

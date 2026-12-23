@@ -14,9 +14,9 @@ import { Divider, Heading, Layout, Paragraph, SmallPrint } from '../components/l
 import type { EmailTemplate } from '../template';
 import { FOOTER } from './admin-alert';
 
-// the mail that tells the people who run this deployment a webhook destination was paused.
+// the mail that tells every joined member a webhook destination was paused.
 //
-// sent once per pause, to the same address as ./admin-alert.tsx and in the same voice.
+// sent once per pause, to the same people as ./admin-alert.tsx and in the same voice.
 //
 // the destination is named by its URL in a code chip, never in quote marks: the operator pasted
 // that address, and the chip is how an operator screen sets a literal off inside a sentence

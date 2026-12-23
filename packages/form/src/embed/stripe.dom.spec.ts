@@ -79,12 +79,16 @@ type Recorder = {
 	readonly createOptions: Record<string, unknown>[];
 	readonly updates: Record<string, unknown>[];
 	readonly confirmations: Record<string, unknown>[];
+	/** every confirmation made on a setup intent. */
+	readonly setups: Record<string, unknown>[];
 	readonly mounted: HTMLElement[];
 	/** the type of every element created from the group, in order. */
 	readonly created: string[];
 	/** every change asked of the wallet button. */
 	readonly expressUpdates: Record<string, unknown>[];
 	readonly retrieved: string[];
+	/** every setup intent read. */
+	readonly retrievedSetups: string[];
 	/** every event the adapter unsubscribed from, in the order it let each one go. */
 	readonly offs: string[];
 	/** one entry per element group the adapter destroyed. */
@@ -117,10 +121,12 @@ function recorder(answers: Answers = {}): Recorder {
 	const createOptions: Record<string, unknown>[] = [];
 	const updates: Record<string, unknown>[] = [];
 	const confirmations: Record<string, unknown>[] = [];
+	const setups: Record<string, unknown>[] = [];
 	const mounted: HTMLElement[] = [];
 	const created: string[] = [];
 	const expressUpdates: Record<string, unknown>[] = [];
 	const retrieved: string[] = [];
+	const retrievedSetups: string[] = [];
 	const listeners: ((event: PaymentChangeLike) => void)[] = [];
 	const readies: (() => void)[] = [];
 	const loadErrors: ((event: PaymentLoadErrorLike) => void)[] = [];
@@ -226,6 +232,18 @@ function recorder(answers: Answers = {}): Recorder {
 				return answers.retrieve === undefined
 					? { paymentIntent: { status: 'succeeded' } }
 					: answers.retrieve();
+			},
+			confirmSetup: async (options) => {
+				setups.push(options);
+				return answers.confirm === undefined
+					? { setupIntent: { status: 'succeeded' } }
+					: answers.confirm();
+			},
+			retrieveSetupIntent: async (secret) => {
+				retrievedSetups.push(secret);
+				return answers.retrieve === undefined
+					? { setupIntent: { status: 'succeeded' } }
+					: answers.retrieve();
 			}
 		},
 		elementsOptions,
@@ -234,8 +252,10 @@ function recorder(answers: Answers = {}): Recorder {
 		expressUpdates,
 		updates,
 		confirmations,
+		setups,
 		mounted,
 		retrieved,
+		retrievedSetups,
 		offs,
 		destroyed,
 		expressDestroyed,
@@ -603,11 +623,11 @@ describe('the element group this adapter asks for', () => {
 	});
 });
 
-// a repeat is confirmed against the first collection of a commitment, and the element group has to
-// be drawn for that: the mandate a donor authorizes a schedule under is rendered by the provider's
-// own fields, and only a group told it is collecting for a repeat renders one. the loud failure is
-// a rail that refuses without displayed terms; the quiet one is a card, which confirms anyway and
-// leaves a donor subscribed to something they were never shown.
+// a repeat commits the donor to a schedule, and the element group has to be drawn for that: the
+// mandate a donor authorizes a schedule under is rendered by the provider's own fields, and only a
+// group told it is collecting for a repeat renders one. the loud failure is a rail that refuses
+// without displayed terms; the quiet one is a card, which confirms anyway and leaves a donor
+// subscribed to something they were never shown.
 describe('the cadence the donor committed to', () => {
 	it('draws a gift collected once until a repeat is committed', async () => {
 		const kit = recorder();
@@ -874,9 +894,10 @@ describe('confirming', () => {
 		expect(kit.updates).toEqual([]);
 	});
 
-	it('confirms the intent the flow named and nothing it worked out itself', async () => {
+	it('confirms a repeat on the payment intent the flow named', async () => {
 		const kit = recorder();
 		const surface = surfaceOn(box(), kit);
+		surface.cadence('monthly');
 		await settle();
 
 		await surface.confirm({
@@ -886,6 +907,43 @@ describe('confirming', () => {
 		});
 
 		expect(kit.confirmations[0]).toMatchObject({ clientSecret: 'pi_1_secret_x' });
+	});
+
+	// a server that saves the card first and collects after hands back a setup intent's secret, and
+	// the provider throws on `confirmPayment` for one before anything leaves the page.
+	it('confirms a setup intent as one', async () => {
+		const kit = recorder();
+		const surface = surfaceOn(box(), kit);
+		surface.cadence('monthly');
+		await settle();
+
+		const outcome = await surface.confirm({
+			paymentToken: 'seti_1_secret_x',
+			method: 'card',
+			mandateAccepted: false
+		});
+
+		expect(outcome).toEqual({ kind: 'succeeded' });
+		expect(kit.setups).toEqual([
+			expect.objectContaining({ clientSecret: 'seti_1_secret_x', redirect: 'if_required' })
+		]);
+		expect(kit.confirmations).toEqual([]);
+	});
+
+	// the setup intent succeeds as soon as the bank account is saved, and the debit takes days.
+	it('says a bank gift is on its way where the account was only saved', async () => {
+		const kit = recorder();
+		const surface = surfaceOn(box(), kit);
+		surface.cadence('monthly');
+		await settle();
+
+		const outcome = await surface.confirm({
+			paymentToken: 'seti_1_secret_x',
+			method: 'ach',
+			mandateAccepted: true
+		});
+
+		expect(outcome).toEqual({ kind: 'processing' });
 	});
 
 	// the donor comes back to the page they left, whichever page that is: this package is handed
@@ -1357,6 +1415,18 @@ describe('resuming', () => {
 
 		expect(kit.retrieved).toEqual(['pi_1_secret_x']);
 		expect(kit.confirmations).toEqual([]);
+		expect(outcome).toEqual({ kind: 'succeeded' });
+	});
+
+	it('reads a setup intent as one', async () => {
+		const kit = recorder();
+		const surface = surfaceOn(box(), kit);
+		await settle();
+
+		const outcome = await surface.resume({ paymentToken: 'seti_1_secret_x' });
+
+		expect(kit.retrievedSetups).toEqual(['seti_1_secret_x']);
+		expect(kit.retrieved).toEqual([]);
 		expect(outcome).toEqual({ kind: 'succeeded' });
 	});
 

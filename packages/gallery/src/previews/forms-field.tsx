@@ -118,7 +118,7 @@ export default function FormsFieldPreview() {
 				label="Thank-you message"
 				error="A thank-you message cannot be blank."
 			/>
-			<Field id="forms-field-email" type="email" label="Notification address" optional />
+			<Field id="forms-field-email" type="email" label="Contact email" optional />
 			<Field
 				id="forms-field-beside"
 				label="To"
