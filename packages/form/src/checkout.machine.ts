@@ -2179,7 +2179,10 @@ export const checkoutMachine = setup({
 		/** undoes a pick the decided gift no longer offers (`standingContribution` above). */
 		standContribution: assign({ contribution: ({ context }) => standingContribution(context) }),
 
-		/** the contribution box left, or the step's button pressed over it (`committedContribution` above). */
+		/**
+		 * the contribution box left, or the step's button pressed over it (`committedContribution`
+		 * above).
+		 */
 		commitContribution: assign({
 			contribution: ({ context }) =>
 				context.contribution === null ? null : committedContribution(context, context.contribution)
