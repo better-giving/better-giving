@@ -1,6 +1,6 @@
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { PanelRoute } from '@better-giving/operator/components/shell/PanelRoute';
-import { data, redirect } from 'react-router';
+import { data, href, redirect } from 'react-router';
 import { operatorLinks } from '$lib/admin/operator-links';
 import {
 	carriesConnectLink,
@@ -20,7 +20,7 @@ import type { Route } from './+types/quickbooks.connect';
 // Intuit's consent screen.
 //
 // **it is public, and the guard is on the address rather than on the surface.** the deployer's
-// press on ./_app.admin.books.tsx starts the trip behind the deployer's session, so it mints a
+// press on ./_app.admin.integrations.quickbooks.tsx starts the trip behind the deployer's session, so it mints a
 // short-lived signed address and this route checks it
 // ($lib/server/accounting/connect-link.ts), and ../routes.spec.ts holds the file on the public list
 // with that reason beside it.
@@ -113,25 +113,22 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	return redirect(started.value, { headers: { 'set-cookie': connectStateCookie(state) } });
 }
 
-/** where every page of the round trip leads back to: the Books screen, at its QuickBooks half. */
-const BOOKS = '/admin/books#quickbooks';
+/** where every page of the round trip leads back to: the QuickBooks page in Integrations. */
+const QUICKBOOKS_PAGE = href('/admin/integrations/quickbooks');
 
 /**
- * the page a browser that was not sent on is left looking at, and the way back to Books — where
+ * the page a browser that was not sent on is left looking at, and the way back to QuickBooks — where
  * the press that starts the trip is.
  */
 export default function QuickbooksConnect({ loaderData }: Route.ComponentProps) {
 	if (loaderData.refusal === 'setup') {
 		// reached only where the server's Intuit values changed within a start link's life: the press
-		// that mints one is drawn once every value is usable, and Books is where the server steps are.
+		// that mints one is drawn once every value is usable, and the QuickBooks page is where the server steps are.
 		return (
 			<PanelRoute>
 				<h1>QuickBooks can’t be connected</h1>
-				<p className="adm-prose">
-					Some of the server’s Intuit settings are missing or in the wrong form, and Books names
-					them.
-				</p>
-				<BackToBooks />
+				<p className="adm-prose">Some of the server’s Intuit settings are missing or incorrect.</p>
+				<BackToQuickBooks />
 			</PanelRoute>
 		);
 	}
@@ -139,8 +136,7 @@ export default function QuickbooksConnect({ loaderData }: Route.ComponentProps) 
 	return (
 		<PanelRoute>
 			<h1>This link has expired</h1>
-			<p className="adm-prose">Start again from Books.</p>
-			<BackToBooks />
+			<BackToQuickBooks />
 		</PanelRoute>
 	);
 }
@@ -149,11 +145,11 @@ export default function QuickbooksConnect({ loaderData }: Route.ComponentProps) 
  * the one control every page of the round trip carries: a whole-document load, since this page
  * stands outside the dashboard's layout and its session.
  */
-function BackToBooks() {
+function BackToQuickBooks() {
 	return (
 		<div className="adm-actions">
-			<Button as="a" href={BOOKS}>
-				Back to Books
+			<Button as="a" href={QUICKBOOKS_PAGE}>
+				Back to QuickBooks
 			</Button>
 		</div>
 	);

@@ -247,7 +247,7 @@ describe('where Intuit sends the browser back', () => {
 	});
 });
 
-describe('the shared-return values Books names', () => {
+describe('the shared-return values QuickBooks names', () => {
 	const SHARED = 'https://give.example.net/quickbooks/callback';
 
 	it('names none where neither is set, or both are usable', () => {

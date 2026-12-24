@@ -334,7 +334,7 @@ describe('GET /quickbooks/callback', () => {
 		// the accounts are filled from the chart on the way through, so the page sends nobody to pick them.
 		const page = markup(answered.data);
 		expect(page).toContain('Hope Foundation is connected');
-		expect(page).toContain('Back to Books');
+		expect(page).toContain('Back to QuickBooks');
 		expect(page).not.toContain('choose which accounts');
 	});
 
@@ -609,7 +609,6 @@ describe('GET /quickbooks/callback', () => {
 		const page = markup(answered.data);
 		// the same page a refreshed success tab draws, since the cookie is spent by then.
 		expect(page).toContain('This link has already been used or has expired');
-		expect(page).toContain('Start again from Books.');
 		expect(stub.exchanges).toBe(0);
 		expect(await readQuickbooksConnection(db)).toBeNull();
 	});
@@ -712,7 +711,6 @@ describe('GET /quickbooks/callback', () => {
 		expect(answered.data).toMatchObject({ outcome: 'refused', refusal: 'cancelled' });
 		const page = markup(answered.data);
 		expect(page).toContain('You cancelled at Intuit.');
-		expect(page).toContain('Try again from Books.');
 		expect(stub.exchanges).toBe(0);
 	});
 
@@ -740,7 +738,7 @@ describe('GET /quickbooks/callback', () => {
 			expect(answered.data).toEqual({ outcome: 'refused', refusal: 'unavailable' });
 			const page = markup(answered.data);
 			expect(page).toContain('Intuit is having trouble.');
-			expect(page).toContain('Try again from Books in a few minutes.');
+			expect(page).toContain('Try again in a few minutes.');
 			expect(stub.exchanges).toBe(0);
 		}
 	);

@@ -36,7 +36,7 @@ import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.integrations._index';
 
 // the ways a system outside this deployment reaches it: Zapier's one key, the connections made from
-// Claude and ChatGPT, and a row each to the API keys and the webhooks, which have pages of their own.
+// Claude and ChatGPT, and a row each to QuickBooks, API keys and webhooks, which have pages of their own.
 //
 // Zapier's key is made and replaced here, shown once, and after that shown only by its head and
 // tail — with the other thing Zapier asks for when an account connects (this address) once there is
@@ -313,8 +313,9 @@ export default function Integrations({ loaderData, actionData }: Route.Component
 	);
 }
 
-/** the two integrations with pages of their own. */
+/** the integrations with pages of their own. */
 const PAGES = [
+	{ to: href('/admin/integrations/quickbooks'), name: 'QuickBooks' },
 	{ to: href('/admin/integrations/api'), name: 'API keys' },
 	{ to: href('/admin/integrations/webhooks'), name: 'Webhooks' }
 ];

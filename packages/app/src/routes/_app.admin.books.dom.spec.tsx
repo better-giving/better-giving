@@ -96,7 +96,6 @@ function loaderData(over: Partial<LoaderData> = {}): LoaderData {
 		sourceId: SOURCE_ID,
 		entries: [],
 		next: null,
-		quickbooks: null,
 		...over
 	} as LoaderData;
 }

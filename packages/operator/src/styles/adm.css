@@ -3261,14 +3261,6 @@
 		gap: var(--admin-space-4);
 	}
 
-	.adm-company-head {
-		justify-content: flex-start;
-	}
-
-	.adm-company-head > button {
-		overflow-wrap: anywhere;
-	}
-
 	/* the head with a mark at its leading edge: three tracks — the mark, the name, the status —
 	   rather than the two ends the rule above holds apart. a mark is a third thing, and in a row
 	   spaced from both ends it lands against the name with the gap left in the wrong place.
@@ -5775,6 +5767,22 @@
 	/* a program's two presses stand as far apart as the rest of its row. */
 	.adm-record__lead + .adm-actions {
 		gap: var(--admin-space-6);
+	}
+
+	/* a company name can take several lines in the page header's one-line status slot. */
+	.ds-page-title-row:has(.adm-company-head) {
+		flex-wrap: wrap;
+		column-gap: var(--admin-space-4);
+	}
+
+	.ds-lead-1lh:has(> .adm-company-head) {
+		max-inline-size: 100%;
+		block-size: auto;
+	}
+
+	.adm-company-head > button {
+		overflow-wrap: anywhere;
+		text-align: start;
 	}
 
 	/* what holds a screen's main press in the page header, whose slot under 40rem stretches its child:

@@ -3,7 +3,7 @@
 // **an unguarded start address is a stranger's company connected to this deployment.** whoever
 // opens `/quickbooks/connect` is sent to Intuit and comes back with a company connected — so left
 // open, an outsider connects *their* books and every gift this organisation takes is posted into
-// them. the deployer's Books screen is already behind a credential, so it is what mints the
+// them. the deployer's QuickBooks screen is already behind a credential, so it is what mints the
 // address; this module is where that address is minted and read, so the two halves cannot come to
 // disagree about what is signed.
 //
@@ -27,7 +27,7 @@
 // `QUICKBOOKS_SITE_LABEL`, read together by {@link readConnectReturn}). the forwarder handles no
 // token and checks nothing this deployment relies on: the cookie, the signature and the label are
 // all checked here, by the deployment the browser lands on. the cookie is this host's alone, so the
-// host the forwarder sends a browser to has to be the one Books started it on: a deployment pinned
+// host the forwarder sends a browser to has to be the one QuickBooks started it on: a deployment pinned
 // to any other address gets every trip back refused.
 //
 // **single use belongs to the cookie rather than to the link.** nothing is spendable-once without
@@ -49,15 +49,15 @@ import { secretEquals } from '../secret-compare';
 /** where a browser begins, and where Intuit sends it back. both are addresses on this deployment. */
 export const QUICKBOOKS_CONNECT_PATH = '/quickbooks/connect';
 export const QUICKBOOKS_CALLBACK_PATH = '/quickbooks/callback';
-/** the QuickBooks part of Books, drawn for the deployer alone (../../../routes/_app.admin.books.tsx). */
-export const QUICKBOOKS_SECTION_PATH = '/admin/books#quickbooks';
+/** the QuickBooks page, drawn for the deployer alone (../../../routes/_app.admin.integrations.quickbooks.tsx). */
+export const QUICKBOOKS_PAGE_PATH = '/admin/integrations/quickbooks';
 
 /**
  * the address this deployment answers on, as every spelling of those two paths is built from.
  *
- * Intuit compares every one of them byte for byte against what is registered: Books mints the start
+ * Intuit compares every one of them byte for byte against what is registered: QuickBooks mints the start
  * address and prints the callback for an operator to register there
- * (`src/routes/_app.admin.books.tsx`), `src/routes/quickbooks.connect.tsx` sends a `redirect_uri`
+ * (`src/routes/_app.admin.integrations.quickbooks.tsx`), `src/routes/quickbooks.connect.tsx` sends a `redirect_uri`
  * with the consent screen, and `src/routes/quickbooks.callback.tsx` sends the same one again on the
  * exchange. a deployment reachable on two hostnames derives a different answer per request, and
  * what reports the disagreement is Intuit's own sentence about a mismatch rather than one of ours
@@ -174,7 +174,7 @@ export function readConnectReturn(
 /**
  * how long a start address is good for, and how long the cookie beside it lives.
  *
- * ten minutes: the operator presses Choose a company on Books and the browser opens the address
+ * ten minutes: the operator presses Choose a company on QuickBooks and the browser opens the address
  * immediately, so the only thing this length has to survive is one consent screen at Intuit. a
  * fresh address is one press, which is what makes the short life cost nothing.
  */
@@ -233,7 +233,7 @@ export function carriesConnectLink(url: URL): boolean {
  * whether an address is one this deployment minted and is still good for.
  *
  * one bit, deliberately. absent, altered and expired are the same answer to whoever is holding it —
- * start again from Books — and telling an altered signature apart from an expired
+ * start again from QuickBooks — and telling an altered signature apart from an expired
  * one in the answer would be this deployment reporting on a forgery attempt to the forger.
  */
 export async function readConnectLink(input: {

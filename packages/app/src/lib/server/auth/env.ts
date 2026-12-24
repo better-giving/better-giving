@@ -89,7 +89,7 @@ export type PinReading =
  * `localhost:8787` parses as a scheme called `localhost` whose `.origin` is the string "null", and
  * better-auth refuses such a `baseURL` itself — reading it off `process.env` when it
  * is passed none — so no caller may read it as unset. the message quotes the value and marks names
- * with backticks for the QuickBooks part of Books, which draws it; a caller who may be anonymous
+ * with backticks for the QuickBooks page, which draws it; a caller who may be anonymous
  * is answered `PIN_UNUSABLE` (./pin.ts) and the message is logged.
  */
 export function readPin(env: AuthEnv): PinReading {

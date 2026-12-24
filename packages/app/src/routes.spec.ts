@@ -293,7 +293,7 @@ const PUBLIC_ROUTE_FILES: readonly string[] = [
 	// is parsed — which is also why none is under a layout at all, held below.
 	...Object.keys(PROCESSOR_CALLBACKS),
 	// where connecting a QuickBooks company begins, opened by the deployer's own browser from an
-	// address the Connect press on Books minted. what stops an outsider connecting their own books
+	// address the Connect press on the QuickBooks page minted. what stops an outsider connecting their own books
 	// and taking this organisation's gifts into them is the session on the press that mints the
 	// address; the signature is how that check reaches this route
 	// ($lib/server/accounting/connect-link.ts). nothing downstream adds a second one — whoever opens

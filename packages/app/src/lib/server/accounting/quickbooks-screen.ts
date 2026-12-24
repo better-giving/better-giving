@@ -20,8 +20,8 @@ import {
 } from './provider';
 import { fitsRole } from './quickbooks-accounts';
 
-// where this deployment's books stand at QuickBooks, as the deployer's half of the dashboard's
-// Books screen draws it (../../../routes/_app.admin.books.tsx): the keys, the redirect address to
+// where this deployment's books stand at QuickBooks, as the dashboard's
+// QuickBooks screen draws it (../../../routes/_app.admin.integrations.quickbooks.tsx): the keys, the redirect address to
 // register at Intuit, the company, the chart its accounts are picked from, and the gifts that
 // did not sync.
 //
@@ -106,8 +106,7 @@ type QuickbooksBacklogLine = {
 /**
  * how long the screen waits on Intuit for the chart before it draws the "can't be reached" state.
  * the adapter gives each call 20 seconds (`TIMEOUT_MS` in ./quickbooks.ts), and a read that renews
- * the credential first is two calls; the Books loader that waits on this also draws the ledger,
- * which needs nothing from Intuit.
+ * the credential first is two calls.
  */
 const CHART_WAIT_MS = 5_000;
 

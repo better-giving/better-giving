@@ -4,18 +4,18 @@ import { createRoutesStub } from 'react-router';
 import { expect, it, onTestFinished } from 'vitest';
 import { withToasts } from '$lib/admin/toasts.testing';
 import type { QuickbooksScreen } from '$lib/server/accounting/quickbooks-screen';
-import Books from './_app.admin.books';
+import QuickBooks, { handle } from './_app.admin.integrations.quickbooks';
 
-// the QuickBooks half of the Books screen, drawn. ./_app.admin.books.quickbooks.db.spec.ts drives
+// the QuickBooks screen, drawn. ./_app.admin.integrations.quickbooks.db.spec.ts drives
 // the loader and every press against a real database and renders nothing; this is the half that
 // reads what the screen composes out of that: which step says what, what each press posts, and
 // what is asked before a press that cannot be taken back.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const SCREEN = '/admin/books';
+const SCREEN = '/admin/integrations/quickbooks';
 
-type LoaderData = Parameters<typeof Books>[0]['loaderData'];
+type LoaderData = Parameters<typeof QuickBooks>[0]['loaderData'];
 
 const CALLBACK = 'https://give.example/quickbooks/callback';
 
@@ -103,17 +103,12 @@ function screen(
 	answer: (body: FormData) => unknown = () => new Promise<never>(() => {})
 ): { root: HTMLElement; posted: FormData[] } {
 	const posted: FormData[] = [];
-	const loaderData = {
-		accounts: [],
-		sourceId: '019fb0d2-7d57-7c5e-a7df-baed1f27b405',
-		entries: [],
-		next: null,
-		quickbooks
-	} as unknown as LoaderData;
+	const loaderData: LoaderData = { quickbooks };
 	const Stub = createRoutesStub([
 		{
 			path: SCREEN,
-			Component: () => createElement(Books as never, { loaderData, params: {}, matches: [] }),
+			handle,
+			Component: () => createElement(QuickBooks as never, { loaderData, params: {}, matches: [] }),
 			action: async ({ request }) => {
 				const body = await request.formData();
 				posted.push(body);
@@ -126,7 +121,7 @@ function screen(
 
 /** the setup step or connected section that owns these controls. */
 function step(root: HTMLElement, label: string): HTMLElement {
-	const heading = [...root.querySelectorAll('h3')].find((h) => h.textContent?.includes(label));
+	const heading = [...root.querySelectorAll('h2')].find((h) => h.textContent?.includes(label));
 	const line = heading?.closest('details, li, .adm-status, section[aria-labelledby]');
 	if (line == null) throw new Error(`no step reads "${label}"`);
 	return line as HTMLElement;
@@ -165,11 +160,10 @@ async function chooseAccount(root: HTMLElement, label: string, name: string) {
 	expect(picker.textContent).toBe(name);
 }
 
-it('draws no QuickBooks for a member’s session', () => {
-	const { root } = screen(null);
-
-	expect(root.querySelector('#quickbooks')).toBeNull();
-	expect(root.textContent).not.toContain('QuickBooks');
+it('points back to Integrations even when the connection cannot be read', () => {
+	const { root } = screen('unreadable');
+	expect(root.querySelector('a')?.getAttribute('href')).toBe('/admin/integrations');
+	expect(root.textContent).toContain('QuickBooks could not be read');
 });
 
 it('gives a deployment without Intuit’s keys the server steps and the address to register', () => {
@@ -180,7 +174,7 @@ it('gives a deployment without Intuit’s keys the server steps and the address 
 	});
 	const setup = step(root, 'Setup');
 
-	expect(root.querySelector('#quickbooks')?.textContent).toBe('QuickBooks');
+	expect(root.querySelector('h1')?.textContent).toBe('QuickBooks');
 	expect(setup.textContent).toContain('Needs an Intuit app’s keys on the server');
 	expect(setup.textContent).toContain('Ask whoever set up this site to add it.');
 	expect(setup.textContent).toContain('For whoever runs the server');
@@ -367,20 +361,17 @@ it.each([
 
 it('opens directly on account choices and sync settings for a connected company', () => {
 	const { root } = screen(SYNCING);
-	const quickbooks = root.querySelector('#quickbooks')?.closest('section');
-	if (!quickbooks) throw new Error('Missing QuickBooks section');
-	expect(quickbooks.textContent).not.toContain(CALLBACK);
-	const headings = [...quickbooks.querySelectorAll('h3')].map((h) => h.textContent);
+	expect(root.textContent).not.toContain(CALLBACK);
+	const headings = [...root.querySelectorAll('h2')].map((h) => h.textContent);
 	expect(headings).not.toContain('Setup');
 	expect(headings).not.toContain('Connect');
-	expect(button(step(quickbooks, 'Accounts'), 'Save accounts').closest('details')).toBeNull();
-	expect(button(step(quickbooks, 'Sync'), 'Try these again').closest('details')).toBeNull();
+	expect(button(step(root, 'Accounts'), 'Save accounts').closest('details')).toBeNull();
+	expect(button(step(root, 'Sync'), 'Try these again').closest('details')).toBeNull();
 });
 
 it('asks before disconnecting from the company menu and posts only on confirmation', async () => {
 	const { root, posted } = screen(SYNCING);
-	const quickbooks = root.querySelector('#quickbooks')?.closest('section');
-	expect(quickbooks?.textContent?.match(/Riverbank Trust/g)).toEqual(['Riverbank Trust']);
+	expect(root.textContent?.match(/Riverbank Trust/g)).toEqual(['Riverbank Trust']);
 	const company = button(root, 'Connected to Riverbank Trust');
 	const ask = async () => {
 		act(() => company.focus());

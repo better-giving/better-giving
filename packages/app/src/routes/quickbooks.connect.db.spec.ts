@@ -164,7 +164,7 @@ describe('GET /quickbooks/connect', () => {
 		).toBe(true);
 	});
 
-	it('sends a deployment holding only half of the shared return back to Books', async () => {
+	it('sends a deployment holding only half of the shared return back to QuickBooks', async () => {
 		const answered = await open(link, { ...INTUIT, QUICKBOOKS_REDIRECT_URI: SHARED });
 		if ('redirect' in answered) throw new Error('a half-set shared return redirected');
 
@@ -173,7 +173,7 @@ describe('GET /quickbooks/connect', () => {
 		expect(answered.headers.get('set-cookie')).toBeNull();
 	});
 
-	it('sends a deployment whose site label is not a DNS label back to Books', async () => {
+	it('sends a deployment whose site label is not a DNS label back to QuickBooks', async () => {
 		const answered = await open(link, {
 			...INTUIT,
 			QUICKBOOKS_REDIRECT_URI: SHARED,
@@ -195,7 +195,6 @@ describe('GET /quickbooks/connect', () => {
 		expect(answered.headers.get('set-cookie')).toBeNull();
 		const page = markup(answered.data);
 		expect(page).toContain('This link has expired');
-		expect(page).toContain('Start again from Books.');
 	});
 
 	it('refuses an address carrying no signature at all', async () => {
@@ -223,15 +222,15 @@ describe('GET /quickbooks/connect', () => {
 		});
 	});
 
-	it('sends a deployment that no longer holds an Intuit client id back to Books', async () => {
+	it('sends a deployment that no longer holds an Intuit client id back to QuickBooks', async () => {
 		const answered = await open(link, { ...INTUIT, QUICKBOOKS_CLIENT_ID: undefined });
 		if ('redirect' in answered) throw new Error('a deployment with no client id redirected');
 
 		expect(answered.status).toBe(409);
 		expect(answered.data.refusal).toBe('setup');
 		const page = markup(answered.data);
-		expect(page).toContain('Some of the server’s Intuit settings are missing or in the wrong form');
-		expect(page).toContain('href="/admin/books#quickbooks"');
+		expect(page).toContain('Some of the server’s Intuit settings are missing or incorrect.');
+		expect(page).toContain('href="/admin/integrations/quickbooks"');
 	});
 
 	/**

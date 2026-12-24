@@ -21,7 +21,7 @@ import type { AuthEnv } from './env';
  * `auth_session` row it names. but it also signs the short-lived address that begins a
  * QuickBooks connection, under a purpose label of its own so the two can never be read
  * as each other (`$lib/server/accounting/connect-link.ts`), and that address is minted
- * on Books for the deployer's session alone. whoever can forge one
+ * on the QuickBooks page for the deployer's session alone. whoever can forge one
  * connects **their own** company, and every gift this organisation takes is posted into
  * books they control. signing in at Intuit is not a second gate: the person signing in
  * is the one who forged the address. so the carve-out above is about where the value

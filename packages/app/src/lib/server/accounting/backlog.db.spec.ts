@@ -15,7 +15,7 @@ import { post, postingStatements } from '../ledger/posting';
 import { readQuickbooksBacklog, retryFailedEntries } from './backlog';
 import { client, run, stmt } from '$lib/server/db/database.testing';
 
-// what Books says about the queue, and the one press that acts on it — against a real database,
+// what QuickBooks says about the queue, and the one press that acts on it — against a real database,
 // because both are `quickbooks_sync` and standing in for it would prove the stand-in (CLAUDE.md).
 //
 // nothing here sends anything: ./deliver.db.spec.ts is the run. what is asserted is the
@@ -188,7 +188,7 @@ async function settledUpOnGift(giftGroup: string): Promise<string> {
 	return id;
 }
 
-describe('the backlog Books reads', () => {
+describe('the backlog QuickBooks reads', () => {
 	it('counts what was given up on and dates the oldest gift still owed', async () => {
 		await queued({ status: 'failed', minutesAgo: 90 });
 		await queued({ status: 'pending', minutesAgo: 200 });

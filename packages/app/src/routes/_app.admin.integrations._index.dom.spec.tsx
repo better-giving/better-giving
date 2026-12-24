@@ -520,9 +520,10 @@ it('says each revoke once it has landed, and not while it is under way', async (
 	await revoke('bgc_7Qm2…a1b2');
 });
 
-it('opens the API keys and the webhooks on pages of their own', () => {
+it('opens QuickBooks, API keys and webhooks on pages of their own', () => {
 	const root = screen(reading());
 
+	expect(named(root, 'QuickBooks').getAttribute('href')).toBe('/admin/integrations/quickbooks');
 	expect(named(root, 'API keys').getAttribute('href')).toBe('/admin/integrations/api');
 	expect(named(root, 'Webhooks').getAttribute('href')).toBe('/admin/integrations/webhooks');
 });
