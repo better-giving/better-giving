@@ -4976,6 +4976,18 @@
 		display: none;
 	}
 	@media (max-width: 48rem) {
+		.adm-edit-header .ds-crumbs a {
+			display: inline-flex;
+			align-items: center;
+			min-block-size: var(--admin-touch-min);
+		}
+		.adm-edit-card .adm-datebox__chunk[role='spinbutton'] {
+			min-inline-size: var(--admin-touch-min);
+			padding-block: max(var(--admin-space-1), (var(--admin-touch-min) - 1lh) / 2);
+		}
+		.adm-edit-card .adm-videoadd .adm-actions > .adm-btn {
+			min-block-size: var(--admin-touch-min);
+		}
 		.adm-edit-header {
 			display: grid;
 			grid-template-columns: minmax(0, 1fr);

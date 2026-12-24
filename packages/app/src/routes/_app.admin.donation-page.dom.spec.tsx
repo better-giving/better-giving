@@ -1,7 +1,7 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, useActionData, useLoaderData } from 'react-router';
-import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { toasts, withToasts } from '$lib/admin/toasts.testing';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import { RESET_FORM_ID } from '$lib/page/publish-form';
@@ -163,7 +163,13 @@ describe('the Home page edit page', () => {
 			one.getAttribute('aria-label')
 		);
 		expect(presses).toContain('Copy page link');
-		expect(document.querySelector('[role="switch"][name="published"]')).toBeNull();
+		const switches = [...document.querySelectorAll('input[role="switch"]')];
+		expect(
+			switches.map(
+				(control) =>
+					document.getElementById(control.getAttribute('aria-labelledby') ?? '')?.textContent
+			)
+		).not.toContain('Published');
 	});
 
 	it('adds and removes a suggested amount before any save, without posting the card', async () => {
@@ -279,8 +285,14 @@ describe('the Home page edit page', () => {
 		title.focus();
 		await type(title, 'Give to Elm Street');
 		expect(held(button('Save changes'))).toBe(false);
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
 		await act(async () => button('Save changes').click());
-		await settle();
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(0);
+		});
 
 		expect(posted).toEqual([
 			{
@@ -292,10 +304,10 @@ describe('the Home page edit page', () => {
 			}
 		]);
 		expect(button('Saved').form).toBe(title.form);
-		expect(await toasts()).toEqual([]);
 		await act(async () => {
-			await new Promise((resolve) => setTimeout(resolve, 2050));
+			await vi.advanceTimersByTimeAsync(2000);
 		});
+		expect(document.querySelector('.ds-toast:not([hidden])')).toBeNull();
 		expect(title.form?.querySelector('footer')).toBeNull();
 		expect(document.activeElement).toBe(title);
 		await type(title, 'Next edit');

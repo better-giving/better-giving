@@ -573,7 +573,18 @@ describe('a section’s Save', () => {
 			}
 		});
 
-		await press(button('Save changes', card('Story')));
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+		const save = button('Save changes', card('Story'));
+		await act(async () => {
+			save.focus();
+			save.click();
+		});
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(0);
+		});
 
 		expect(posted).toHaveLength(1);
 		expect(posted[0]).toMatchObject({
@@ -584,10 +595,10 @@ describe('a section’s Save', () => {
 		expect(box(card('General'), 'Name').value).toBe('Winter mittens');
 		expect(held(button('Save changes', card('General')))).toBe(false);
 		expect(document.activeElement).toBe(button('Saved', card('Story')));
-		expect(await toasts()).toEqual([]);
 		await act(async () => {
-			await new Promise((resolve) => setTimeout(resolve, 2050));
+			await vi.advanceTimersByTimeAsync(2000);
 		});
+		expect(document.querySelector('.ds-toast:not([hidden])')).toBeNull();
 		expect(document.activeElement).toBe(button('Saved', card('Story')));
 		await act(async () => box(card('General'), 'Name').focus());
 		expect(card('Story').querySelector('footer')).toBeNull();
