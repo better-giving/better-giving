@@ -231,12 +231,18 @@ describe('a start refused', () => {
 });
 
 describe('the setting', () => {
-	it('reads on for a deployment with no profile, and cannot be switched off without one', async () => {
+	it('stops and restarts new fundraisers before the organization is set up', async () => {
 		await run(stmt('delete from org_profile'));
-		expect(await setSupporterFundraisersEnabled(db, false)).toBe('no-profile');
+		const { deps, mailed, settled } = startDeps(db);
+		expect(await setSupporterFundraisersEnabled(db, false)).toBe('saved');
+		expect(await startFundraiser(deps, startInput())).toEqual({ ok: false, reason: 'closed' });
+		await settled();
+		expect(mailed).toEqual([]);
+
 		expect(await setSupporterFundraisersEnabled(db, true)).toBe('saved');
-		const { deps } = startDeps(db);
 		expect((await startFundraiser(deps, startInput())).ok).toBe(true);
+		await settled();
+		expect(mailed).toHaveLength(1);
 	});
 });
 
