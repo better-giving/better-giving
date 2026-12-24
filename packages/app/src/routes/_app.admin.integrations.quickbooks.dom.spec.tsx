@@ -239,21 +239,38 @@ it('tells a server holding every Intuit key to fix its shared return values, not
 	});
 	const setup = step(root, 'Setup');
 
-	expect(setup.textContent).toContain('Needs the Intuit return address fixed on the server');
+	expect(setup.textContent).toContain('Check the shared Intuit settings on the server');
 	expect(setup.textContent).toContain('Set these lines in .env');
 	expect(setup.textContent).toContain('QUICKBOOKS_REDIRECT_URI=<value>');
 	expect(setup.textContent).toContain('QUICKBOOKS_SITE_LABEL=<value>');
 	expect(setup.textContent).not.toContain('Intuit Developer');
 });
 
-it('names the `.env` line of each key the server is short of, and none it holds', () => {
+it('asks for the missing API address without sending the deployer to create an Intuit app', () => {
 	const { root } = screen({ ...UNCONNECTED, unsetKeys: ['QUICKBOOKS_API_URL'], appKeysSet: false });
 	const setup = step(root, 'Setup');
 
+	expect(setup.textContent).toContain('QuickBooks API address');
+	expect(setup.textContent).not.toContain('Intuit Developer');
 	expect(setup.textContent).toContain('QUICKBOOKS_API_URL=<value>');
 	expect(setup.textContent).not.toContain('QUICKBOOKS_CLIENT_ID');
 	expect(setup.textContent).not.toContain('QUICKBOOKS_CLIENT_SECRET');
 	expect(setup.textContent).toContain('docker compose up -d --force-recreate app');
+});
+
+it('points to the shared app’s operator when only its API address is missing', () => {
+	const { root } = screen({
+		...UNCONNECTED,
+		unsetKeys: ['QUICKBOOKS_API_URL'],
+		appKeysSet: false,
+		shared: true,
+		callback: null
+	});
+	const setup = step(root, 'Setup');
+
+	expect(setup.textContent).toContain('whoever runs the shared Intuit app');
+	expect(setup.textContent).toContain('QuickBooks API address');
+	expect(setup.textContent).not.toContain('Intuit Developer');
 });
 
 it('says the keys are on the server, and stands nothing else in Setup’s place', () => {
@@ -292,9 +309,7 @@ it('asks for the shared app’s keys behind a usable shared address whose label 
 	expect(setup.textContent).toContain('QUICKBOOKS_SITE_LABEL=<value>');
 });
 
-// with no usable shared address there is none to register either, so the steps send whoever runs
-// the server to create an app and draw no address.
-it('tells a server short of a key and of a usable shared address to create an app, naming no address', () => {
+it('points to Intuit Developer without a redirect URI when the shared address is unusable', () => {
 	const { root } = screen({
 		...UNCONNECTED,
 		unsetKeys: ['QUICKBOOKS_CLIENT_SECRET', 'QUICKBOOKS_REDIRECT_URI'],
@@ -335,7 +350,12 @@ it('shows how to restore a missing key before a connected company can sync', () 
 		chart: { state: 'unreadable', recourse: null, detail: 'Missing client secret' }
 	});
 
-	expect(step(root, 'Setup').textContent).toContain('QUICKBOOKS_CLIENT_SECRET=<value>');
+	const setup = step(root, 'Setup');
+	expect(setup.textContent).toContain('Open your existing app at Intuit Developer');
+	expect(setup.textContent).toContain('Create one only if you don’t have one');
+	expect(setup.textContent).toContain('matching client ID and secret');
+	expect(setup.textContent).toContain('QUICKBOOKS_CLIENT_SECRET=<value>');
+	expect(setup.textContent).not.toContain('QUICKBOOKS_CLIENT_ID');
 	expectNoSync(root);
 });
 
@@ -524,9 +544,8 @@ it('keeps sync on hold until the new company’s accounts are saved', async () =
 		company: { ...company, awaitingAccounts: true, picks: NOTHING_PICKED }
 	});
 
-	expect(step(root, 'Accounts').textContent).toContain(
-		'This connection moved to Riverbank Trust, and nothing is sent to QuickBooks until its accounts are saved.'
-	);
+	const hold = 'The company changed. Sync is paused until you save accounts.';
+	expect(step(root, 'Accounts').textContent).toContain(hold);
 	expectNoSync(root);
 
 	await chooseAccount(root, 'Income', 'Contributions');
@@ -534,6 +553,8 @@ it('keeps sync on hold until the new company’s accounts are saved', async () =
 	expectNoSync(root);
 	await press(button(step(root, 'Accounts'), 'Save accounts'));
 
+	expect(step(root, 'Accounts').textContent).toContain(hold);
+	expectNoSync(root);
 	expect(posted).toHaveLength(1);
 	expect(Object.fromEntries(posted[0] as FormData)).toEqual({
 		__form_id__: 'quickbooks-accounts',
@@ -547,11 +568,16 @@ it('keeps sync on hold until the new company’s accounts are saved', async () =
 	});
 });
 
-it('says how many gifts did not sync and how far behind, and retries them', async () => {
-	const { root, posted } = screen(SYNCING);
+it('distinguishes failed entries from adjustments waiting on a gift and retries the failures', async () => {
+	const { root, posted } = screen({
+		...SYNCING,
+		backlog: { failed: 2, behind: '3 days', held: { refunds: 1, gifts: 1 } }
+	});
 	const sync = step(root, 'Sync');
 
-	expect(sync.textContent).toContain('2 gifts didn’t sync. QuickBooks is 3 days behind.');
+	expect(sync.textContent).toContain('2 entries didn’t sync. QuickBooks is 3 days behind.');
+	expect(sync.textContent).toContain('1 adjustment is waiting on a gift that didn’t sync.');
+	expect(sync.textContent).toContain('any related refunds or dispute adjustments');
 	await press(button(sync, 'Try these again'));
 
 	expect(posted.map((body) => body.get('__form_id__'))).toEqual(['quickbooks-retry']);

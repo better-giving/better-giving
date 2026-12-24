@@ -1819,10 +1819,14 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	font-variant-numeric: tabular-nums lining-nums;
 }
 
-[part~='action'].ds-btn-lg {
+[part~='action'].ds-btn-lg,
+.foot > [part~='action-quiet'].ds-btn-lg {
 	white-space: normal;
 	text-wrap: balance;
 	overflow-wrap: anywhere;
+}
+
+[part~='action'].ds-btn-lg {
 	padding-inline: calc(var(--_sp4) + var(--ds-spacing) * 5 + var(--_sp2));
 }
 

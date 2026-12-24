@@ -123,7 +123,7 @@ const NOT_HERE = 'Only whoever set up this site can manage QuickBooks.';
 const NOT_CONNECTED = 'No QuickBooks company is connected. Connect one, then try again.';
 
 /** what a pick the company's chart no longer holds is told. */
-const NOT_IN_CHART = 'isn’t in the company’s chart of accounts any more. Choose again.';
+const NOT_IN_CHART = 'choose an account still in the company’s chart of accounts';
 
 /**
  * what a pick whose type does not fit its role is told, completing the picker's label. the pickers
@@ -359,7 +359,7 @@ type MoveAnswer = Refused & { readonly moved?: string };
 const formRefusal = (form: { readonly id: string }, answer: Refused | undefined) =>
 	resultFor(form, answer)?.error?.['']?.[0];
 
-/** where an operator creates the Intuit app whose keys go in `.env`. */
+/** where an operator finds the Intuit app’s keys for `.env` (docs/configuration.md). */
 const INTUIT_DEVELOPER = 'https://developer.intuit.com/';
 
 /** what each picker is called. */
@@ -386,9 +386,8 @@ const PICK_ROLES = [
 /** what a chart that could not be read says, by what the operator does about it. */
 function chartSays(recourse: 'reconnect' | 'wait' | null): string {
 	if (recourse === 'reconnect') return 'QuickBooks turned this connection down.';
-	if (recourse === 'wait')
-		return 'QuickBooks can’t be reached right now. This deployment keeps trying.';
-	return 'This deployment couldn’t read your chart of accounts.';
+	if (recourse === 'wait') return 'QuickBooks didn’t respond. Reload the page to try again.';
+	return 'Couldn’t load the chart of accounts. Reload the page to try again.';
 }
 
 /** one step: its word, its line, its mark, and what it opens onto. */
@@ -532,29 +531,33 @@ export default function QuickBooks({ loaderData: { quickbooks: screen } }: Route
 }
 
 /**
- * what Setup is short of: `return` where every Intuit key is set and only the shared-return values
- * are wrong, `shared` where the keys are missing behind a usable shared address, whatever state the
- * label is in (so they are the shared app's own, and a new app's would not match the address it
- * registered), `app` otherwise.
+ * `appKeysSet` includes the API address. a usable shared return address determines whose
+ * credentials and API address to use even if the site label needs fixing (docs/configuration.md).
  */
-type SetupFault = 'app' | 'shared' | 'return';
+type SetupFault = 'app' | 'shared' | 'api' | 'sharedApi' | 'return';
 
-function setupFault(screen: Pick<QuickbooksRead, 'appKeysSet' | 'shared'>): SetupFault {
+function setupFault(
+	screen: Pick<QuickbooksRead, 'appKeysSet' | 'shared' | 'unsetKeys'>
+): SetupFault {
 	if (screen.appKeysSet) return 'return';
-	return screen.shared ? 'shared' : 'app';
+	const missingCredentials =
+		screen.unsetKeys.includes('QUICKBOOKS_CLIENT_ID') ||
+		screen.unsetKeys.includes('QUICKBOOKS_CLIENT_SECRET');
+	if (missingCredentials) return screen.shared ? 'shared' : 'app';
+	return screen.shared ? 'sharedApi' : 'api';
 }
 
 const SETUP_NOTE: Record<SetupFault, string> = {
 	app: 'Needs an Intuit app’s keys on the server',
 	shared: 'Needs the shared Intuit app’s keys on the server',
-	return: 'Needs the Intuit return address fixed on the server'
+	api: 'Needs the QuickBooks API address on the server',
+	sharedApi: 'Ask whoever runs the shared Intuit app for the QuickBooks API address',
+	return: 'Check the shared Intuit settings on the server'
 };
 
 /**
- * the steps for a deployment short of Intuit's keys, since no box here sets a key. the `.env`
- * lines are the named values' alone, so a deployment short of one is told that one, and "set"
- * covers a value that is missing and one that is there in the wrong form. only an `app` fault is
- * told to create an app.
+ * "set" covers both missing and malformed values. the client ID and secret must come from
+ * the same pair even when only one needs restoring (docs/configuration.md).
  */
 function ServerSteps({
 	unset,
@@ -575,7 +578,8 @@ function ServerSteps({
 			<p className="adm-prose">
 				{fault === 'app' ? (
 					<>
-						Create an app at <a href={INTUIT_DEVELOPER}>Intuit Developer</a>.{' '}
+						Open your existing app at <a href={INTUIT_DEVELOPER}>Intuit Developer</a>. Create one
+						only if you don’t have one. Use a matching client ID and secret.{' '}
 					</>
 				) : fault === 'shared' ? (
 					'Use the shared Intuit app’s keys, from whoever runs it, not a new app’s. '
@@ -721,8 +725,7 @@ function Accounts({
 }) {
 	const moved = company.awaitingAccounts ? (
 		<FieldMessage tone="needed">
-			This connection moved to {company.name}, and nothing is sent to QuickBooks until its accounts
-			are saved.
+			The company changed. Sync is paused until you save accounts.
 		</FieldMessage>
 	) : null;
 
@@ -863,10 +866,7 @@ function AccountsForm({
 	);
 }
 
-/**
- * the gifts that were given up on, the refunds waiting behind them, and the press that queues the
- * gifts again — which reports what it queued beside itself.
- */
+/** retry queues failed entries. adjustments waiting on a gift stay pending until it syncs. */
 function Backlog({ backlog }: { readonly backlog: QuickbooksRead['backlog'] }) {
 	const fetcher = useFetcher<RetryAnswer>({ key: RETRY_FORM.id });
 	const busy = fetcher.state !== 'idle';
@@ -879,7 +879,7 @@ function Backlog({ backlog }: { readonly backlog: QuickbooksRead['backlog'] }) {
 			<input {...whichForm(RETRY_FORM.id)} />
 			{backlog === null ? null : (
 				<FieldMessage tone="needed">
-					{backlog.failed === 1 ? '1 gift didn’t sync' : `${backlog.failed} gifts didn’t sync`}.
+					{backlog.failed === 1 ? '1 entry didn’t sync' : `${backlog.failed} entries didn’t sync`}.
 					{backlog.behind === null ? null : ` QuickBooks is ${backlog.behind} behind.`}
 				</FieldMessage>
 			)}
@@ -903,8 +903,8 @@ function Backlog({ backlog }: { readonly backlog: QuickbooksRead['backlog'] }) {
 }
 
 /**
- * the refunds waiting behind a gift given up on. a held refund is tried only once its gift is sent,
- * so a gift recorded in QuickBooks by hand rather than tried again sends none of its refunds.
+ * the count named `refunds` includes dispute adjustments (accounting/backlog.ts).
+ * a gift entered by hand never unblocks the adjustments waiting for it to sync.
  */
 function heldSays({
 	refunds,
@@ -913,11 +913,10 @@ function heldSays({
 	readonly refunds: number;
 	readonly gifts: number;
 }): string {
-	const waiting = refunds === 1 ? '1 refund is waiting' : `${refunds} refunds are waiting`;
+	const waiting = refunds === 1 ? '1 adjustment is waiting' : `${refunds} adjustments are waiting`;
 	const on = gifts === 1 ? 'a gift' : 'gifts';
 	const which = gifts === 1 ? 'that gift' : 'one of those gifts';
-	const its = refunds === 1 ? 'its refund' : 'its refunds';
-	return `${waiting} on ${on} that didn’t sync. If you record ${which} in QuickBooks by hand, record ${its} there by hand too.`;
+	return `${waiting} on ${on} that didn’t sync. If you enter ${which} in QuickBooks by hand, include any related refunds or dispute adjustments.`;
 }
 
 /**

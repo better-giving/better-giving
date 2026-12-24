@@ -554,18 +554,4 @@ describe('the root size', () => {
 
 		expect(unresolved).toEqual([]);
 	});
-
-	// the switch is the one drawn shape whose parts have to add up, so its geometry has to close on
-	// itself at every root a host can force it to: a thumb at its inset, its own width, and the
-	// travel to the far end have to come to exactly the track. off by a fraction and the thumb
-	// stands proud of the end it travelled to, which is the one thing a switch may not do.
-	it('keeps the switch closed on itself at the smallest root a host can force', () => {
-		document.documentElement.style.fontSize = '10px';
-		const px = (token: string) => parseFloat(lengthOf(token));
-
-		expect(px('--_switch-inset') * 2 + px('--_switch-thumb') + px('--_switch-travel')).toBeCloseTo(
-			px('--_switch-inline'),
-			5
-		);
-	});
 });

@@ -3192,8 +3192,14 @@ describe('the target under the fee decision', () => {
 	// travels is the one thing about this control that a mirrored document can get wrong — and it
 	// gets it wrong by carrying the thumb off the end of its own track, which no computed style
 	// reports and only a laid-out box shows.
-	it.each([['ltr'], ['rtl']])('keeps the thumb inside its track in a %s document', async (dir) => {
+	it.each([
+		['ltr', '16px'],
+		['rtl', '16px'],
+		['ltr', '10px'],
+		['rtl', '10px']
+	])('keeps the thumb inside its track in a %s document at %s', async (dir, root) => {
 		document.documentElement.setAttribute('dir', dir);
+		document.documentElement.style.fontSize = root;
 		const { shadow } = await mount();
 		await atReview(shadow);
 		const track = shadow.querySelector('.fee-decision [part~="checkbox"]') as HTMLInputElement;
@@ -3201,12 +3207,14 @@ describe('the target under the fee decision', () => {
 
 		// on by default, which is the end the travel is spent reaching.
 		expect(track.checked).toBe(true);
-		expect(thumb.getBoundingClientRect().left).toBeGreaterThanOrEqual(
-			track.getBoundingClientRect().left
-		);
-		expect(thumb.getBoundingClientRect().right).toBeLessThanOrEqual(
-			track.getBoundingClientRect().right
-		);
+		const knob = thumb.getBoundingClientRect();
+		const bounds = track.getBoundingClientRect();
+		expect(knob.width).toBeGreaterThan(0);
+		expect(knob.height).toBeGreaterThan(0);
+		expect(knob.left).toBeGreaterThanOrEqual(bounds.left);
+		expect(knob.right).toBeLessThanOrEqual(bounds.right);
+		expect(knob.top).toBeGreaterThanOrEqual(bounds.top);
+		expect(knob.bottom).toBeLessThanOrEqual(bounds.bottom);
 	});
 });
 

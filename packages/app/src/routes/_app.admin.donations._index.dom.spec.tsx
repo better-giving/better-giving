@@ -24,9 +24,6 @@ import Donations from './_app.admin.donations._index';
 // it also holds the column apart from the message beside it. a dedication is a structured fact the
 // organisation reports on and a message is free text a donor wrote, and the whole argument for a
 // seventh column is that folding one into the other re-fuses them.
-//
-// it is not the browser spec CLAUDE.md bans over a dashboard screen: nothing here reads a computed
-// style. what a case names a class for is where a thing is drawn — which line the press stands on.
 
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

@@ -134,6 +134,17 @@ describe('a member’s session', () => {
 	});
 });
 
+it('keeps the QuickBooks page open when the backlog cannot be read', async () => {
+	await run(stmt('alter table entry_group rename to entry_group_hidden'));
+	try {
+		const response = await get(deployer);
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({ quickbooks: 'unreadable' });
+	} finally {
+		await run(stmt('alter table entry_group_hidden rename to entry_group'));
+	}
+});
+
 describe('the setup step', () => {
 	it('says the keys are not on the server, and names the address to register at Intuit', async () => {
 		const screen = await drawn(deployer, envWith());
