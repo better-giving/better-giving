@@ -143,6 +143,29 @@ describe('an action menu', () => {
 		const settle = () =>
 			act(async () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
 
+		it.each(['Tab', 'Shift+Tab'])('closes on %s without following a link', async (key) => {
+			const { root, button } = await opened(vi.fn());
+			const clicks = clicksOnLinks();
+			const panel = root.querySelector('[role="menu"]');
+			await vi.waitFor(() => expect(document.activeElement).toBe(panel));
+			const links = [...root.querySelectorAll('a')];
+			const tab = new KeyboardEvent('keydown', {
+				key: 'Tab',
+				shiftKey: key === 'Shift+Tab',
+				bubbles: true,
+				cancelable: true
+			});
+
+			await act(async () => {
+				document.activeElement?.dispatchEvent(tab);
+			});
+
+			expect(button?.getAttribute('aria-expanded')).toBe('false');
+			expect(document.activeElement).toBe(button);
+			expect(links.map((link) => link.tabIndex)).toEqual([-1, -1]);
+			expect(clicks).toHaveLength(0);
+		});
+
 		it('routes an internal row on a press, through the caller’s link', async () => {
 			const routed = vi.fn();
 			const { root, button } = await opened(routed);

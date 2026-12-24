@@ -97,16 +97,10 @@ export function FilterChips({ chips, onRemove, onClear, className }) {
 }
 
 /**
- * the trigger of a filter that is on screen: a table mounts two per filter and column-filter-css
- * hides one by width, so the one drawn is the one not `display: none`.
- *
  * @param {string | undefined} group
- * @returns {HTMLElement | undefined}
+ * @returns {HTMLElement | null}
  */
 function filterControl(group) {
-	if (group === undefined) return undefined;
-	const triggers = /** @type {HTMLElement[]} */ ([
-		...document.querySelectorAll(`[data-filter-trigger="${CSS.escape(group)}"]`)
-	]);
-	return triggers.find((el) => getComputedStyle(el).display !== 'none') ?? triggers[0];
+	if (group === undefined) return null;
+	return document.querySelector(`[data-filter-trigger="${CSS.escape(group)}"]`);
 }

@@ -1,8 +1,8 @@
-import { Menu as ArkMenu } from '@ark-ui/react/menu';
+import { Menu as ArkMenu, useMenuContext } from '@ark-ui/react/menu';
 import { Mark } from '../status/Mark.jsx';
 
 /**
- * @import { AnchorHTMLAttributes, ComponentType, ReactElement } from 'react'
+ * @import { AnchorHTMLAttributes, ComponentType, ReactElement, ReactNode } from 'react'
  * @import { MarkName } from '../status/Mark.jsx'
  */
 
@@ -49,7 +49,7 @@ import { Mark } from '../status/Mark.jsx';
 
 /* a press and the panel it opens, drawn with menu-css. the machine is ark's menu, and what it
    answers for is left to it: the `menu` and `menuitem` roles, Enter, Space and ArrowDown opening it
-   on the first row, the arrows, Home, End and typeahead inside, Escape, Tab and a press outside
+   on the first row, the arrows, Home, End and typeahead inside, Escape and a press outside
    closing it, and focus handed back to the press. it marks the row it is on `data-highlighted`,
    which is the attribute menu-css paints.
 
@@ -74,7 +74,7 @@ export function ActionMenu({ trigger, runs, header, placement, link, open }) {
 		>
 			<ArkMenu.Trigger asChild>{trigger}</ArkMenu.Trigger>
 			<ArkMenu.Positioner>
-				<ArkMenu.Content className="ds-menu">
+				<Panel>
 					{header ? (
 						<>
 							<div className="ds-menu-header" role="presentation">
@@ -87,9 +87,25 @@ export function ActionMenu({ trigger, runs, header, placement, link, open }) {
 					{filled.map((run, at) => (
 						<Run key={run[0]?.label} run={run} apart={at > 0} Internal={Internal} />
 					))}
-				</ArkMenu.Content>
+				</Panel>
 			</ArkMenu.Positioner>
 		</ArkMenu.Root>
+	);
+}
+
+/* ark keeps Tab inside the panel. menu-css asks it to close instead, with the trigger focused. */
+/** @param {{ children: ReactNode }} props */
+function Panel({ children }) {
+	const menu = useMenuContext();
+	return (
+		<ArkMenu.Content
+			className="ds-menu"
+			onKeyDown={(event) => {
+				if (event.key === 'Tab') menu.setOpen(false);
+			}}
+		>
+			{children}
+		</ArkMenu.Content>
 	);
 }
 
@@ -140,7 +156,7 @@ function Run({ run, apart, Internal }) {
 				const Anchor = item.internal ? Internal : 'a';
 				return (
 					<ArkMenu.Item key={item.label} value={item.label} asChild>
-						<Anchor className={className} href={item.href}>
+						<Anchor className={className} href={item.href} tabIndex={-1}>
 							{face}
 						</Anchor>
 					</ArkMenu.Item>
