@@ -469,12 +469,12 @@ describe('a connected company', () => {
 		expect(quickbooks?.chart).toEqual({
 			state: 'read',
 			accounts: [
-				{ id: '79', label: 'Contributions — Income', roles: ['income'] },
-				{ id: '80', label: 'Merchant fees — Expense', roles: ['fee'] },
-				{ id: '35', label: 'Checking — Bank', roles: [] },
+				{ id: '79', label: 'Contributions', roles: ['income'] },
+				{ id: '80', label: 'Merchant fees', roles: ['fee'] },
+				{ id: '35', label: 'Checking', roles: [] },
 				{
 					id: '140',
-					label: 'Stripe balance — Other Current Asset',
+					label: 'Stripe balance',
 					roles: [
 						'stripeBalance',
 						'paypalBalance',
@@ -483,7 +483,7 @@ describe('a connected company', () => {
 						'undepositedFunds'
 					]
 				},
-				{ id: '4', label: 'Undeposited Funds — Other Current Asset', roles: ['undepositedFunds'] }
+				{ id: '4', label: 'Undeposited Funds', roles: ['undepositedFunds'] }
 			]
 		});
 	});

@@ -30,7 +30,7 @@ import { fitsRole } from './quickbooks-accounts';
 // a chart that could not be read is a state of the screen and never a failed page, with the port's
 // sentence beside it.
 
-/** an account in the company's chart as a picker offers it: `name — type`, and the roles it fits. */
+/** the picker shows the account name. its type determines which roles it fits. */
 type ChartLine = {
 	readonly id: string;
 	readonly label: string;
@@ -187,7 +187,7 @@ export async function readQuickbooksScreen(
 					state: 'read',
 					accounts: chart.value.map((account) => ({
 						id: account.id,
-						label: `${account.name} — ${account.type}`,
+						label: account.name,
 						roles: ACCOUNT_ROLES.filter((role) => fitsRole(account, role))
 					}))
 				}

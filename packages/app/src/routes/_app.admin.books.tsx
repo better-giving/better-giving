@@ -1048,59 +1048,6 @@ const PICK_ROLES = [
 	'undepositedFunds'
 ] as const satisfies readonly Role[];
 
-/** the four parts of connecting the books, in the order the code takes them. */
-type StepName = 'setup' | 'connect' | 'accounts' | 'sync';
-
-type Standing = {
-	readonly done: boolean;
-	readonly trouble: boolean;
-	readonly locked: boolean;
-	readonly open: boolean;
-};
-
-/**
- * where each step stands. Connect is locked until the keys are on the server, Accounts until a
- * company is connected, and Sync is drawn only once income and fees are picked and a moved
- * connection's accounts saved, since nothing is sent before. the first unfinished step is open, a
- * finished one shut, and trouble opens its step — Sync's is a gift that did not sync.
- */
-function stepsStand(screen: QuickbooksRead): Readonly<Record<StepName, Standing>> & {
-	readonly synced: boolean;
-} {
-	const { company, chart } = screen;
-	const lapsed = chart?.state === 'unreadable' && chart.recourse === 'reconnect';
-	const setup = screen.unsetKeys.length === 0;
-	const connect = company !== null;
-	const accounts =
-		company !== null &&
-		!company.awaitingAccounts &&
-		company.picks.income !== null &&
-		company.picks.fee !== null;
-	// sync is never the step to take next: once drawn it is done, or in trouble over a gift.
-	const done = { setup, connect, accounts, sync: setup && connect && accounts };
-	const trouble = {
-		setup: false,
-		connect: lapsed,
-		accounts: chart?.state === 'unreadable' && !lapsed,
-		sync: screen.backlog !== null
-	};
-	const locked = { setup: false, connect: !done.setup, accounts: !done.connect, sync: false };
-	const current = (['setup', 'connect', 'accounts'] as const).find((name) => !done[name]);
-	const step = (name: StepName): Standing => ({
-		done: done[name],
-		trouble: trouble[name],
-		locked: locked[name],
-		open: !locked[name] && (name === current || trouble[name])
-	});
-	return {
-		setup: step('setup'),
-		connect: step('connect'),
-		accounts: step('accounts'),
-		sync: step('sync'),
-		synced: done.sync
-	};
-}
-
 /** what a chart that could not be read says, by what the operator does about it. */
 function chartSays(recourse: 'reconnect' | 'wait' | null): string {
 	if (recourse === 'reconnect') return 'QuickBooks turned this connection down.';
@@ -1117,35 +1064,46 @@ function Step({
 	standing,
 	children
 }: {
-	readonly name: StepName;
+	readonly name: 'setup' | 'connect' | 'accounts';
 	readonly label: string;
 	readonly note?: string | undefined;
-	readonly standing: Standing;
+	readonly standing: 'done' | 'current' | 'trouble' | 'locked';
 	readonly children: ReactNode;
 }) {
+	const trouble = standing === 'trouble';
+	const done = standing === 'done';
+	const open = standing === 'current' || trouble;
 	return (
 		<StatusLine
 			id={`quickbooks-${name}`}
 			label={label}
 			note={note}
-			word={standing.trouble ? 'Needs attention' : standing.done ? 'Done' : 'To do'}
+			word={trouble ? 'Needs attention' : done ? 'Done' : 'To do'}
 			wordOnMark
 			labelAs="h3"
-			tone={standing.trouble ? 'blocker' : standing.done ? 'done' : 'note'}
+			tone={trouble ? 'blocker' : done ? 'done' : 'note'}
 			// a step not yet done is the unfilled outline, which the note tone would draw as `info`.
-			mark={standing.trouble || standing.done ? undefined : 'circle-dashed'}
-			locked={standing.locked}
-			open={standing.open}
-			openFor={standing.open ? ['current'] : []}
+			mark={trouble || done ? undefined : 'circle-dashed'}
+			locked={standing === 'locked'}
+			open={open}
+			openFor={open ? ['current'] : []}
 			beneath={children}
 		/>
 	);
 }
 
-/** the deployer's half of Books: once connected, the company menu replaces the Connect step. */
+/** a connected company still needs Setup if the server has lost its keys. */
 function Quickbooks({ screen }: { readonly screen: QuickbooksRead }) {
 	const { company, chart } = screen;
-	const steps = stepsStand(screen);
+	const configured = screen.unsetKeys.length === 0;
+	const lapsed = chart?.state === 'unreadable' && chart.recourse === 'reconnect';
+	const showSetup = company === null || !configured;
+	const canSync =
+		configured &&
+		company !== null &&
+		!company.awaitingAccounts &&
+		company.picks.income !== null &&
+		company.picks.fee !== null;
 	return (
 		<Section>
 			<div className="adm-record__head adm-company-head">
@@ -1153,69 +1111,79 @@ function Quickbooks({ screen }: { readonly screen: QuickbooksRead }) {
 				{company === null ? (
 					<StatusWord secondary>Not connected</StatusWord>
 				) : (
-					<CompanyMenu company={company} lapsed={steps.connect.trouble} />
+					<CompanyMenu company={company} lapsed={lapsed} />
 				)}
 			</div>
-			<StatusLedger sections>
-				<Step
-					name="setup"
-					label="Setup"
-					note={
-						steps.setup.done
-							? company !== null
-								? undefined
-								: screen.shared
-									? 'The shared Intuit app’s keys are on the server.'
-									: 'Your Intuit app’s keys are on the server.'
-							: SETUP_NOTE[setupFault(screen)]
-					}
-					standing={steps.setup}
-				>
-					{/* done behind a shared return address leaves nothing to show, and any element
-					    here would draw a caret that opens onto nothing. */}
-					{steps.setup.done && screen.callback === null ? null : (
-						<Stack>
-							{steps.setup.done ? null : (
-								<ServerSteps
-									unset={screen.unsetKeys}
-									fault={setupFault(screen)}
-									register={screen.callback !== null}
-								/>
+			{showSetup || lapsed ? (
+				<StatusLedger sections>
+					{showSetup ? (
+						<Step
+							name="setup"
+							label="Setup"
+							note={
+								configured
+									? screen.shared
+										? 'The shared Intuit app’s keys are on the server.'
+										: 'Your Intuit app’s keys are on the server.'
+									: SETUP_NOTE[setupFault(screen)]
+							}
+							standing={configured ? 'done' : 'current'}
+						>
+							{/* done behind a shared return address leaves nothing to show, and any element
+							    here would draw a caret that opens onto nothing. */}
+							{configured && screen.callback === null ? null : (
+								<Stack>
+									{configured ? null : (
+										<ServerSteps
+											unset={screen.unsetKeys}
+											fault={setupFault(screen)}
+											register={screen.callback !== null}
+										/>
+									)}
+									{screen.callback === null ? null : <RedirectAddress address={screen.callback} />}
+								</Stack>
 							)}
-							{screen.callback === null ? null : <RedirectAddress address={screen.callback} />}
-						</Stack>
-					)}
-				</Step>
-				{company === null || steps.connect.trouble ? (
-					<Step name="connect" label="Connect" standing={steps.connect}>
-						{company === null ? (
-							<NotConnected />
-						) : (
-							<Stack tight>
-								<FieldMessage>{chartSays('reconnect')}</FieldMessage>
-								<ConnectPress label="Sign in again" />
-							</Stack>
-						)}
-					</Step>
-				) : null}
-				<Step name="accounts" label="Accounts" standing={steps.accounts}>
-					{company === null || chart === null ? (
-						// locked until a company is connected, so never opened; a fold with nothing
-						// beneath it draws no caret and no lock.
-						<Stack />
-					) : (
-						<Accounts company={company} chart={chart} holdings={screen.holdings} />
-					)}
-				</Step>
-				{steps.synced && company !== null ? (
-					<Step name="sync" label="Sync" standing={steps.sync}>
-						<Stack>
-							<Backlog backlog={screen.backlog} />
-							<StartDate company={company} />
-						</Stack>
-					</Step>
-				) : null}
-			</StatusLedger>
+						</Step>
+					) : null}
+					{company === null || lapsed ? (
+						<Step
+							name="connect"
+							label="Connect"
+							standing={!configured ? 'locked' : lapsed ? 'trouble' : 'current'}
+						>
+							{company === null ? (
+								<NotConnected />
+							) : (
+								<Stack tight>
+									<FieldMessage>{chartSays('reconnect')}</FieldMessage>
+									<ConnectPress label="Sign in again" />
+								</Stack>
+							)}
+						</Step>
+					) : null}
+					{company === null ? (
+						<Step name="accounts" label="Accounts" standing="locked">
+							{/* a fold with nothing beneath it draws no caret and no lock. */}
+							<Stack />
+						</Step>
+					) : null}
+				</StatusLedger>
+			) : null}
+			{company !== null && chart !== null ? (
+				<section className="adm-named" aria-labelledby="quickbooks-accounts">
+					<h3 id="quickbooks-accounts">Accounts</h3>
+					<Accounts company={company} chart={chart} holdings={screen.holdings} />
+				</section>
+			) : null}
+			{canSync ? (
+				<section className="adm-named" aria-labelledby="quickbooks-sync">
+					<h3 id="quickbooks-sync">Sync</h3>
+					<Stack>
+						<Backlog backlog={screen.backlog} />
+						<StartDate company={company} />
+					</Stack>
+				</section>
+			) : null}
 		</Section>
 	);
 }

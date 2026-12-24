@@ -62,14 +62,14 @@ const SYNCING: QuickbooksScreen = {
 	chart: {
 		state: 'read',
 		accounts: [
-			{ id: '79', label: 'Contributions — Income', roles: ['income'] },
-			{ id: '80', label: 'Merchant fees — Expense', roles: ['fee'] },
+			{ id: '79', label: 'Contributions', roles: ['income'] },
+			{ id: '80', label: 'Merchant fees', roles: ['fee'] },
 			{
 				id: '140',
-				label: 'Stripe balance — Other Current Asset',
+				label: 'Stripe balance',
 				roles: ['stripeBalance', 'undepositedFunds']
 			},
-			{ id: '4', label: 'Undeposited Funds — Other Current Asset', roles: ['undepositedFunds'] }
+			{ id: '4', label: 'Undeposited Funds', roles: ['undepositedFunds'] }
 		]
 	},
 	holdings: ['undepositedFunds'],
@@ -118,10 +118,10 @@ function screen(
 	return { root: mount(createElement(Stub, { initialEntries: [SCREEN] })), posted };
 }
 
-/** the step whose label reads `label`, as the element holding its line and what it opens onto. */
+/** the setup step or connected section that owns these controls. */
 function step(root: HTMLElement, label: string): HTMLElement {
 	const heading = [...root.querySelectorAll('h3')].find((h) => h.textContent?.includes(label));
-	const line = heading?.closest('details, li, .adm-status');
+	const line = heading?.closest('details, li, .adm-status, section[aria-labelledby]');
 	if (line == null) throw new Error(`no step reads "${label}"`);
 	return line as HTMLElement;
 }
@@ -284,13 +284,22 @@ it('offers sign-in again when QuickBooks rejects the connection', async () => {
 	expect(posted.map((body) => body.get('__form_id__'))).toEqual(['quickbooks-connect']);
 });
 
+it('opens directly on account choices and sync settings for a connected company', () => {
+	const { root } = screen(SYNCING);
+	const quickbooks = root.querySelector('#quickbooks')?.closest('section');
+	if (!quickbooks) throw new Error('Missing QuickBooks section');
+	expect(quickbooks.textContent).not.toContain(CALLBACK);
+	const headings = [...quickbooks.querySelectorAll('h3')].map((h) => h.textContent);
+	expect(headings).not.toContain('Setup');
+	expect(headings).not.toContain('Connect');
+	expect(button(step(quickbooks, 'Accounts'), 'Save accounts').closest('details')).toBeNull();
+	expect(button(step(quickbooks, 'Sync'), 'Try these again').closest('details')).toBeNull();
+});
+
 it('asks before disconnecting from the company menu and posts only on confirmation', async () => {
 	const { root, posted } = screen(SYNCING);
 	const quickbooks = root.querySelector('#quickbooks')?.closest('section');
 	expect(quickbooks?.textContent?.match(/Riverbank Trust/g)).toEqual(['Riverbank Trust']);
-	expect([...root.querySelectorAll('h3')].some((h) => h.textContent?.includes('Connect'))).toBe(
-		false
-	);
 	const company = button(root, 'Connected to Riverbank Trust');
 	const ask = async () => {
 		act(() => company.focus());
