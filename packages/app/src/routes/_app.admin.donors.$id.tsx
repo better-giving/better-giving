@@ -87,10 +87,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
 				: { receivedAt: gift.receivedAt.toISOString() }),
 			amount: formatMinor(gift.amountMinor, gift.currency),
 			fees: gift.feeMinor === null ? null : formatMinor(gift.feeMinor, gift.currency),
-			net:
-				gift.feeMinor === null
-					? null
-					: formatMinor(gift.amountMinor - gift.feeMinor, gift.currency),
+			net: gift.netMinor === null ? null : formatMinor(gift.netMinor, gift.currency),
 			refunded: gift.refunded,
 			paymentNumber: gift.paymentNumber
 		}))

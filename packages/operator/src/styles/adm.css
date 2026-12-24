@@ -3751,6 +3751,39 @@
 		margin-block-start: var(--admin-space-2);
 	}
 
+	/* the gifts table leads with a date, which is a cell like the others and not the row's name: the
+	   resting weight, one line, and its own width on a phone, where the registry holds a pinned
+	   column of names to 11rem. */
+	.adm-gift__date {
+		/* type-ok: the resting weight, stated to take back the bold a row's header hands it. */
+		font-weight: var(--admin-weight-regular);
+		white-space: nowrap;
+	}
+
+	.adm-tableframe:has(.adm-gift__date) :is(th, td):first-child:not([colspan]) {
+		min-inline-size: 0;
+	}
+
+	/* a gift's figure in the gifts table: the currency's code ahead of it, on its baseline. */
+	.adm-gift__sum {
+		display: inline-flex;
+		align-items: baseline;
+		gap: var(--admin-space-3);
+	}
+
+	.adm-gift__code {
+		font-size: var(--admin-caption-size);
+		font-weight: var(--admin-label-weight);
+		color: var(--admin-ink-muted);
+	}
+
+	.adm-gift__tag {
+		inline-size: var(--admin-space-5);
+		block-size: var(--admin-space-5);
+		margin-inline-end: var(--admin-space-2);
+		vertical-align: -0.125em;
+	}
+
 	/* a row's words set back to the quiet ink while the record stands aside — a message hidden from
 	   the donate page (packages/app/src/lib/admin/messages/public-messages.tsx). the frame is the
 	   registry's `--card`, gray step 2 (../registry/styles/colors.css), which the quiet ink is read
@@ -3988,10 +4021,12 @@
 	}
 
 	/* column-filter-css hides every toolbar trigger from 48rem, where the funnels in the heads take
-	   over; the line goes with them, so an empty line leaves no gap in the lead.
+	   over; the line goes with them, and the lead too where it holds nothing else, so neither leaves
+	   a gap.
 	   raw-length-ok: 48rem is column-filter-css's switch, written out in its media queries. */
 	@media (min-width: 48rem) {
-		.adm-tablefilters {
+		.adm-tablefilters,
+		.adm-tablelead:not(:has(> :not(.adm-tablefilters))) {
 			display: none;
 		}
 	}
@@ -5289,8 +5324,11 @@
 		gap: var(--admin-space-4) var(--admin-space-6);
 	}
 
-	/* the figure a card is read for, at the rank kept for it. */
+	/* the figure a card is read for, at the rank kept for it. it is one word, so on a phone at
+	   enlarged text it breaks inside itself rather than run off its card. */
 	.adm-dash__figure {
+		min-inline-size: 0;
+		overflow-wrap: anywhere;
 		font-size: var(--admin-headline-size);
 		font-weight: var(--admin-headline-weight);
 		line-height: var(--admin-headline-lh);
@@ -5576,8 +5614,8 @@
 		gap: var(--admin-space-6);
 	}
 
-	/* what holds a screen's main press in the page header, whose slot under 40rem stretches its child:
-	   the press stays its own width at the row's end. */
+	/* what holds a press at its row's end, its own width: a screen's main press in the page header,
+	   whose slot under 40rem stretches its child, and the gifts table's Export CSV. */
 	.adm-headpress {
 		display: flex;
 		justify-content: flex-end;

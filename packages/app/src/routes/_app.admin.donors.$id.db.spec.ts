@@ -56,7 +56,10 @@ async function donor(over: Partial<typeof contact.$inferInsert> = {}): Promise<s
 }
 
 type GiftOver = {
+	/** the part of the amount the donor added to cover the fee. */
+	coverMinor?: number;
 	refundMinor?: number;
+	/** what the processor kept. */
 	feeMinor?: number;
 	planId?: string;
 	method?: PaymentMethod;
@@ -66,13 +69,14 @@ async function gift(
 	contactId: string,
 	amountMinor: number,
 	at: Date,
-	{ refundMinor, feeMinor, planId, method = 'card' }: GiftOver = {}
+	{ coverMinor = 0, refundMinor, feeMinor, planId, method = 'card' }: GiftOver = {}
 ): Promise<void> {
 	const id = uuidv7();
 	await db.insert(donation).values({
 		id,
 		contactId,
 		totalMinor: amountMinor,
+		feeMinor: coverMinor,
 		currency: 'USD',
 		receivedAt: at,
 		recurringId: planId ?? null
@@ -206,7 +210,7 @@ it('writes the total in whole dollars, and the first month with its year only on
 	expect((await load(longer)).lifetime.since).toBe('May 2025');
 });
 
-it('writes each gift net of its refund and fee, and each month of a plan by what became of it', async () => {
+it('writes each gift without its covered fee, net of its refund and fee, and each month of a plan by what became of it', async () => {
 	vi.useFakeTimers({ now: new Date('2026-10-22T12:00:00Z'), toFake: ['Date'] });
 	onTestFinished(() => void vi.useRealTimers());
 	const id = await donor();
@@ -215,11 +219,20 @@ it('writes each gift net of its refund and fee, and each month of a plan by what
 	await gift(id, 7_500, new Date('2026-09-20T00:00:00Z'), { method: 'check' });
 	await gift(id, 5_000, new Date('2026-10-01T09:00:00Z'));
 	await gift(id, 10_000, new Date('2026-10-02T09:00:00Z'), { refundMinor: 4_000, feeMinor: 320 });
+	await gift(id, 1_054, new Date('2026-10-03T09:00:00Z'), { coverMinor: 54, feeMinor: 61 });
 
 	const { gifts, months, pending, plans } = await load(id);
 
 	const words = { refunded: false, paymentNumber: null };
 	expect(gifts.map(({ id: _id, ...gift }) => gift)).toEqual([
+		// $10.54 was paid, and what the processor kept comes out of that.
+		{
+			...words,
+			receivedAt: '2026-10-03T09:00:00.000Z',
+			amount: '$10.00',
+			fees: '$0.61',
+			net: '$9.93'
+		},
 		{
 			...words,
 			receivedAt: '2026-10-02T09:00:00.000Z',

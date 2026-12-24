@@ -2306,7 +2306,7 @@ describe('mintQuote() — a gift from a donor-advised fund', () => {
 	 * records the gift against the grant Chariot holds. staff match that gift on what the donations
 	 * screen shows, never on the session, which no screen here draws.
 	 */
-	it('tells an operator to match a gift here by the amount as the dashboard prints it, the day and the donor', async () => {
+	it('tells an operator to match a gift here by the amount without a covered fee, the day and the donor', async () => {
 		await seedOperatorMember();
 		const mail = mailer();
 		const port = chariotProvider([{ ok: false, reason: 'unreachable', detail: 'no answer' }]);
@@ -2314,17 +2314,18 @@ describe('mintQuote() — a gift from a donor-advised fund', () => {
 		const before = new Date().toISOString().slice(0, 10);
 		await mint(
 			chariotDeps(port.port, { email: mail.port }),
-			fundGift({ authorizedMinor: 150_000 })
+			fundGift({ authorizedMinor: 150_000, coversFee: true })
 		);
 		const after = new Date().toISOString().slice(0, 10);
 
 		const text = (mail.sent[0]?.text ?? '').replace(/\s+/g, ' ');
 		const action = text.slice(text.indexOf('What to do:'));
-		expect(action).toContain('$1,500.00');
+		expect(text.slice(0, text.indexOf('What to do:'))).toContain('$1,500.00');
+		expect(action).toContain('fund gift of $1,456.00 from');
 		expect([before, after].some((day) => action.includes(day))).toBe(true);
 		expect(action).toContain('Ada Okafor');
 		expect(action).toContain('ada@example.org');
-		expect(action).toContain('Export');
+		expect(action).toContain('Export CSV');
 	});
 
 	it('tells no operator anything when Chariot answered that it created no grant', async () => {

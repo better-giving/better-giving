@@ -616,6 +616,10 @@ describe('settleDelivery() — a settlement the gift’s lines cannot account fo
 		expect(mail.sent.map((m) => m.to)).toEqual(['ops@hope.example']);
 		expect(mail.sent[0]?.text).toContain(gift.paymentId);
 		expect(mail.sent[0]?.text).toContain('Amount: USD 60.00');
+		// Donations leaves out a covered fee, so the figure to hold beside the processor's is the alert's.
+		expect(mail.sent[0]?.text).toContain(
+			'Compare the amount above with the payment in your Stripe'
+		);
 	});
 
 	it('corrects the payment row it refused to post', async () => {
@@ -2105,6 +2109,8 @@ describe('settleDelivery() — a crypto gift valued at what arrived', () => {
 
 		expect(result).toMatchObject({ ok: true, outcome: 'already_posted' });
 		expect(mail.sent.map((m) => m.to)).toEqual(['ops@hope.example']);
+		expect(mail.sent[0]?.text).toContain('Recorded as: 19.36121163 xrp, USD 80.00');
+		expect(mail.sent[0]?.text).toContain('with the recorded amount above');
 		const [row] = await db.select().from(donation).where(eq(donation.id, gift.donationId));
 		expect(row?.totalMinor).toBe(8_000);
 	});

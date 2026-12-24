@@ -15,9 +15,10 @@ import {
 	sql
 } from 'drizzle-orm';
 import { alias, type SQLiteColumn } from 'drizzle-orm/sqlite-core';
-import { readContactNames, readContactSummaries } from '../contacts/queries';
+import { readContactSummaries } from '../contacts/queries';
 import { refundStands } from '../contacts/settled-gifts';
 import type { Db } from '../db/client';
+import { inPage } from '../db/id-set';
 import { cutBatch, type KeysetCursor, keysetCursorText, past } from '../db/keyset-cursor';
 import { type TimeWindow, withinWindow } from '../ledger/queries';
 import {
@@ -25,14 +26,19 @@ import {
 	donation,
 	form,
 	giftMatch,
+	page,
 	payment,
 	program,
+	recurringPlan,
+	supporterPage,
 	type Donation,
-	type Payment
+	type Payment,
+	type RecurringInterval
 } from '../db/schema';
 import { matchFilterWhere } from '../matching/match';
 import { type Benefit, benefitOf } from '../../forms/benefit';
 import { type MatchFilter, type MatchStatus, matchStatus } from '../../matching/status';
+import type { PageType } from '../../page/keys';
 import type { DonationStatus } from '../../donations/statuses';
 import { projectTribute } from '../../donations/tributes';
 
@@ -45,6 +51,8 @@ import { projectTribute } from '../../donations/tributes';
 // page, at no second round trip. ../programs/queries.ts owns every write of that table and every
 // read that has a rule in it. `gift_match` is named the same way, as a left join for the list's
 // match word and its filter; ../matching/match.ts owns every write of it and the filter's rule.
+// `form`, `page`, `supporter_page` and `recurring_plan` are named the same way, for what a gift was
+// made through and how often its plan charges.
 //
 // the exceptions are `listContacts`, `readDonorSummary`, `readDonorGiving`, `countDonorsWithin` and
 // `findPaymentDonor` in ../contacts/queries.ts. all but the last read `donation` and `payment` to
@@ -73,7 +81,7 @@ import { projectTribute } from '../../donations/tributes';
 //
 // no writes. a gift is written by ./record.ts, which composes four tables in one `batch()` and is
 // named for that; this file is the other half the name left room for. `contact` is not read here
-// either, even though the list names the donor: `readContactNames` in ../contacts/queries.ts is
+// either, even though the list names the donor: `readContactSummaries` in ../contacts/queries.ts is
 // what reads it, for the reason stated there.
 
 /**
@@ -322,24 +330,20 @@ function decidingAttempt<T extends SettlementAttempt>(attempts: readonly T[]): T
 	return latestOf(inbound.filter((a) => a.status === 'succeeded')) ?? latestOf(inbound);
 }
 
-/**
- * how many gifts `listDonations` hands over at a time.
- *
- * the batch's ids are bound into the attempts read, one parameter per id (the contact-name read
- * binds them as one JSON value), and SQLite refuses a statement past `SQLITE_MAX_VARIABLE_NUMBER`
- * (32766, https://www.sqlite.org/limits.html). a limit raised past that does not read slowly, it
- * fails the query; the batch's size is otherwise a reading choice.
- */
+/** how many gifts `listDonations` hands over at a time, unless a caller asks for another number. */
 export const DONATION_LIST_LIMIT = 50;
 
+/** how many gifts one read of the list's file takes. each read is three queries. */
+export const DONATION_EXPORT_BATCH = 500;
+
 /**
- * the columns of `donation` this page renders, and `contact_id`, which it does not — that one is
- * how the donor's name is looked up.
+ * the columns of `donation` the gifts list and its file are made from, and `contact_id`, which is
+ * how the donor's name and email are looked up.
  *
  * derived from `Donation` rather than written out, for the reason `FormListRow` is in
  * ../forms/queries.ts: a column renamed or retyped is a compile error here rather than a field that
- * silently stops arriving. everything else on the row stays out — the receipt timestamps, the fee
- * and tax splits, the attribution columns — because a column reaches a browser by being selected,
+ * silently stops arriving. everything else on the row stays out — the receipt timestamps, the tax
+ * split, the attribution columns — because a column reaches a browser by being selected,
  * and a projection is the only thing that stops the next one added from doing so by default.
  */
 type DonationRow = Pick<
@@ -347,28 +351,38 @@ type DonationRow = Pick<
 	| 'id'
 	| 'contactId'
 	| 'totalMinor'
+	| 'feeMinor'
 	| 'currency'
 	| 'receivedAt'
 	| 'source'
 	| 'note'
-	| 'recurringId'
+	| 'formId'
 	| 'tributeKind'
 	| 'tributeHonoree'
 >;
 
 /**
- * the row plus the one column that is not on it: what the cause this gift went to is called, or
- * `null` where it went to none.
+ * the row plus the columns that are not on it, each off a left join and `null` where the gift has
+ * no such row: what its cause is called, what it was made through, and how often its plan charges.
  *
  * kept apart from `DonationRow` above because that type is derived from `Donation`, and a key no
  * column of that table carries would have to be written out and so could not be checked against
  * anything.
  *
- * the name and never `program_id`, which is the same call `DonationListRow.repeating` below makes
- * about `recurring_id`: a pointer in a browser payload that nothing renders is a column reaching a
- * browser by accident. the pointer is not selected at all — the join is what answers this.
+ * the words and never `recurring_id` or `supporter_page_id`: a pointer in a browser payload that
+ * nothing renders is a column reaching a browser by accident. those are not selected at all — the
+ * joins are what answer. a cause's id is, because its name in the gifts table links to it.
  */
-type DonationSelection = DonationRow & { readonly programName: string | null };
+type DonationSelection = DonationRow & {
+	readonly programId: string | null;
+	readonly programName: string | null;
+	readonly formName: string | null;
+	/** the donation page or campaign the form belongs to, where a page owns it. */
+	readonly pageType: PageType | null;
+	readonly pageName: string | null;
+	readonly supporterPageTitle: string | null;
+	readonly interval: RecurringInterval | null;
+};
 
 /**
  * the columns above, as drizzle needs them named.
@@ -380,20 +394,27 @@ const DONATION_COLUMNS = {
 	id: donation.id,
 	contactId: donation.contactId,
 	totalMinor: donation.totalMinor,
+	feeMinor: donation.feeMinor,
 	currency: donation.currency,
 	receivedAt: donation.receivedAt,
 	source: donation.source,
 	note: donation.note,
-	recurringId: donation.recurringId,
+	formId: donation.formId,
 	// the two columns a dedication is stated from, and not the two beside them: who the donor asked
 	// us to tell is operational state the notification owns, and `tribute_notified_at` — the column
 	// that would report it — is written by nothing yet. a third party's address selected for no
 	// screen is exactly what this projection exists to stop.
 	tributeKind: donation.tributeKind,
 	tributeHonoree: donation.tributeHonoree,
-	// off the join below rather than off `donation`, which is the whole reason `DonationSelection`
-	// exists beside `DonationRow`: the row carries `program_id` and the page renders a name.
-	programName: program.name
+	// off the joins below rather than off `donation`, which is the whole reason `DonationSelection`
+	// exists beside `DonationRow`: the row carries ids and the page renders names.
+	programId: donation.programId,
+	programName: program.name,
+	formName: form.name,
+	pageType: page.type,
+	pageName: page.name,
+	supporterPageTitle: supporterPage.title,
+	interval: recurringPlan.interval
 } satisfies Record<keyof DonationSelection, SQLiteColumn>;
 
 /**
@@ -454,13 +475,34 @@ const ATTEMPT_COLUMNS = {
 		sql<boolean>`${dispute.paymentId} is not null and ${dispute.outcome} is null`.mapWith(Boolean)
 } satisfies Record<keyof AttemptRow, SQLiteColumn | SQL<boolean>>;
 
+/**
+ * what an online gift was made through. `name` is what staff call it: the form's name, a
+ * campaign's, or a supporter page's title; `null` for the donation page, which has none.
+ */
+export type GiftOrigin = {
+	readonly kind: 'form' | PageType | 'supporter_page';
+	readonly name: string | null;
+};
+
+/** `null` on a gift made through no form, which is one staff entered. */
+function projectOrigin(row: DonationSelection): GiftOrigin | null {
+	if (row.supporterPageTitle !== null) {
+		return { kind: 'supporter_page', name: row.supporterPageTitle };
+	}
+	if (row.pageType !== null) return { kind: row.pageType, name: row.pageName };
+	return row.formId === null ? null : { kind: 'form', name: row.formName };
+}
+
 /** one gift as a screen shows it: the row, the donor it came from, and the state it is in. */
 export type DonationListRow = Omit<
 	DonationSelection,
-	'contactId' | 'recurringId' | 'tributeKind' | 'tributeHonoree'
+	'contactId' | 'tributeKind' | 'tributeHonoree' | 'pageType' | 'pageName' | 'supporterPageTitle'
 > & {
 	/** always populated — `contact.display_name` is denormalized so no list branches on kind. */
 	donorName: string;
+	donorEmail: string | null;
+	/** see `projectOrigin`. */
+	origin: GiftOrigin | null;
 	/** derived, never stored. see `projectStatus`. */
 	status: DonationStatus;
 	/**
@@ -485,16 +527,6 @@ export type DonationListRow = Omit<
 	providerReference: Payment['providerReference'];
 	/** what a crypto gift received, or `null` where nothing has. see `projectCoinReceived`. */
 	coinReceived: CoinReceived | null;
-	/**
-	 * whether this charge was collected under a standing commitment.
-	 *
-	 * a boolean and never `recurring_id` itself. the id is selected because it is the only thing
-	 * that answers the question, and it stops here: an id in a browser payload that nothing renders
-	 * is a column reaching a browser by accident, which is the whole reason `DONATION_COLUMNS` above
-	 * is a projection rather than a `select()`. the screen next door is where a commitment is read
-	 * by id, and it is reached by donor rather than from a gift.
-	 */
-	repeating: boolean;
 	/**
 	 * who the gift is given in honor or in memory of, or `null` where it is given for nobody.
 	 *
@@ -537,11 +569,11 @@ export type DonationBatch = {
  * settlement attempts — the latest inbound one, and what succeeded refunds add up to — and every
  * one of those is a correlated subquery per row if it is asked in SQL. reading the batch first and
  * then the `payment` rows for exactly those gifts answers all of them at once, in TypeScript, where
- * `projectStatus` above can be read and tested on its own. the third read is the donor names, which
- * is a separate read rather than a join for a reason about module boundaries rather than cost — see
- * `readContactNames` in ../contacts/queries.ts.
+ * `projectStatus` above can be read and tested on its own. the third read is the donors' names and
+ * emails, which is a separate read rather than a join for a reason about module boundaries rather
+ * than cost — see `readContactSummaries` in ../contacts/queries.ts.
  *
- * a status or Paid with filter is the exception: it has to be decided before the cap, so it asks the
+ * a status or Method filter is the exception: it has to be decided before the cap, so it asks the
  * state or the rail in SQL, as a correlated subquery per row walked (`giftStatus`, `giftRail`), and
  * the kept rows are still projected in TypeScript.
  *
@@ -560,7 +592,8 @@ export type DonationBatch = {
 export async function listDonations(
 	db: Db,
 	filter: DonationListFilter = {},
-	after: KeysetCursor | null = null
+	after: KeysetCursor | null = null,
+	limit = DONATION_LIST_LIMIT
 ): Promise<DonationBatch> {
 	const { matches = [], statuses = [], methods = [] } = filter;
 	const rows = await selectDonations(
@@ -571,9 +604,9 @@ export async function listDonations(
 			methods.length === 0 ? undefined : inArray(giftRail(db), [...methods]),
 			past(donation.receivedAt, donation.id, after)
 		),
-		DONATION_LIST_LIMIT + 1
+		limit + 1
 	);
-	const { batch, next } = cutBatch(rows, DONATION_LIST_LIMIT, (last) =>
+	const { batch, next } = cutBatch(rows, limit, (last) =>
 		keysetCursorText({ at: last.receivedAt.getTime(), id: last.id })
 	);
 
@@ -590,8 +623,15 @@ function selectDonations(db: Db, where: SQL | undefined, limit: number) {
 			// answer with a page holding only the gifts that name one. a cause something names
 			// is never deleted (../programs/queries.ts), so a gift naming one always finds its name.
 			.leftJoin(program, eq(donation.programId, program.id))
-			// left for the same reason: a gift recorded before matching has no row. one per gift at most
-			// (`gift_match_donation_id_idx`), so the join adds no row.
+			// left for the same reason, and each on a unique key, so no join adds a row: a gift staff
+			// entered names no form, most forms are no page's (`page_form_id_idx`), and a one-time gift
+			// has no plan. none asks whether the form is archived: a gift through one still shows its name.
+			.leftJoin(form, eq(donation.formId, form.id))
+			.leftJoin(page, eq(page.formId, donation.formId))
+			.leftJoin(supporterPage, eq(donation.supporterPageId, supporterPage.id))
+			.leftJoin(recurringPlan, eq(donation.recurringId, recurringPlan.id))
+			// a gift recorded before matching has no row, and one per gift at most
+			// (`gift_match_donation_id_idx`).
 			.leftJoin(giftMatch, eq(giftMatch.donationId, donation.id))
 			.where(where)
 			.orderBy(desc(donation.receivedAt), desc(donation.id))
@@ -604,8 +644,8 @@ type SelectedDonation = Awaited<ReturnType<typeof selectDonations>>[number];
 
 /**
  * `rows` as a screen shows them, in the order given — the other two of `listDonations`' reads. the
- * ids bound into them are as many as `rows`, which is what keeps a caller under
- * `SQLITE_MAX_VARIABLE_NUMBER` (see `DONATION_LIST_LIMIT`).
+ * ids are bound as one parameter each time (`inPage` in ../db/id-set.ts), so the batch may be of
+ * any size.
  */
 async function projectDonations(
 	db: Db,
@@ -614,13 +654,13 @@ async function projectDonations(
 	if (rows.length === 0) return [];
 
 	const ids = rows.map((row) => row.id);
-	const [attempts, names] = await Promise.all([
+	const [attempts, donors] = await Promise.all([
 		db
 			.select(ATTEMPT_COLUMNS)
 			.from(payment)
 			.leftJoin(dispute, eq(dispute.paymentId, payment.id))
-			.where(inArray(payment.donationId, ids)),
-		readContactNames(
+			.where(inPage(payment.donationId, ids)),
+		readContactSummaries(
 			db,
 			rows.map((row) => row.contactId)
 		)
@@ -633,22 +673,34 @@ async function projectDonations(
 		else byDonation.set(attempt.donationId, [attempt]);
 	}
 
-	return rows.map(({ contactId, recurringId, tributeKind, tributeHonoree, match, ...row }) => {
+	return rows.map((selected) => {
+		const {
+			contactId,
+			tributeKind,
+			tributeHonoree,
+			pageType: _pageType,
+			pageName: _pageName,
+			supporterPageTitle: _supporterPageTitle,
+			match,
+			...row
+		} = selected;
 		const attempts = byDonation.get(row.id) ?? [];
 		const deciding = decidingAttempt(attempts);
+		const donor = donors.get(contactId);
 		return {
 			...row,
 			// a gift whose donor row is missing is unreachable — `donation.contact_id` is NOT NULL
 			// and its foreign key is `NO ACTION`, so the parent cannot be deleted out from under it.
 			// the fallback is here because the lookup is a `Map`, and a blank cell would be a worse
 			// answer to a state that cannot happen than a word saying so.
-			donorName: names.get(contactId) ?? 'Unknown donor',
+			donorName: donor?.displayName ?? 'Unknown donor',
+			donorEmail: donor?.primaryEmail ?? null,
+			origin: projectOrigin(selected),
 			status: projectStatus(attempts),
 			rail: projectRail(attempts),
 			providerTxnId: deciding?.providerTxnId ?? null,
 			providerReference: deciding?.providerReference ?? null,
 			coinReceived: projectCoinReceived(attempts),
-			repeating: recurringId !== null,
 			tribute: projectTribute(tributeKind, tributeHonoree),
 			match: match === null ? null : { status: matchStatus(match), employer: match.employer }
 		};
@@ -728,7 +780,7 @@ function giftStatus(db: Db): SQL<DonationStatus> {
 /**
  * the outer `donation` row's rail as `projectRail` above reads it, said in SQL: the method of the
  * latest succeeded inbound attempt, or of the latest inbound one where none succeeded, and null
- * where nothing was attempted. `listDonations() — the Paid with filter` in ./queries.db.spec.ts
+ * where nothing was attempted. `listDonations() — the Method filter` in ./queries.db.spec.ts
  * holds the two together.
  */
 function giftRail(db: Db): SQL<Payment['method'] | null> {
@@ -745,34 +797,12 @@ function giftRail(db: Db): SQL<Payment['method'] | null> {
  * (`completedGift` above) rather than off `listDonations`' page, so any number of newer gifts that
  * did not complete — a burst of declines, abandoned crypto invoices, open pledges — cannot crowd
  * them out.
- *
- * the same read as `selectDonations`, plus the form's name, which only the dashboard renders: the
- * gifts list joins no `form` for a name it would drop.
  */
-export async function readRecentGifts(db: Db): Promise<RecentGift[]> {
-	const rows = await db
-		.select({ ...DONATION_COLUMNS, formName: form.name, match: MATCH_COLUMNS })
-		.from(donation)
-		// left on all three, as `selectDonations` argues for the first and last; a gift staff entered
-		// as money in hand names no form (`donation.form_id`). the join does not ask whether the form
-		// is archived or a page's, so a gift through one still shows its name.
-		.leftJoin(program, eq(donation.programId, program.id))
-		.leftJoin(form, eq(donation.formId, form.id))
-		.leftJoin(giftMatch, eq(giftMatch.donationId, donation.id))
-		.where(completedGift(db))
-		.orderBy(desc(donation.receivedAt), desc(donation.id))
-		.limit(RECENT_GIFT_LIMIT);
+export async function readRecentGifts(db: Db): Promise<DonationListRow[]> {
+	const rows = await selectDonations(db, completedGift(db), RECENT_GIFT_LIMIT);
 	const gifts = await projectDonations(db, rows);
-	return gifts.flatMap((gift, i) =>
-		gift.status === 'completed' ? [{ ...gift, formName: rows[i]?.formName ?? null }] : []
-	);
+	return gifts.filter((gift) => gift.status === 'completed');
 }
-
-/** one of the dashboard's recent gifts: a gifts-list row and the name of the form it came through. */
-export type RecentGift = DonationListRow & {
-	/** what the form the gift was made through is called, or `null` for a gift made through none. */
-	readonly formName: string | null;
-};
 
 /**
  * when each gift whose money first moved inside `window` did so, in epoch milliseconds: the gifts
@@ -923,7 +953,7 @@ export async function findRecordedGift(db: Db, id: string): Promise<RecordedGift
 /** one gift as its employer match reads it: the paperwork's figures, the donor, and its standing. */
 export type MatchGift = Pick<
 	Donation,
-	'id' | 'formId' | 'totalMinor' | 'currency' | 'receivedAt' | 'receiptSentAt'
+	'id' | 'formId' | 'totalMinor' | 'feeMinor' | 'currency' | 'receivedAt' | 'receiptSentAt'
 > & {
 	readonly donorName: string;
 	readonly donorEmail: string | null;
@@ -956,6 +986,7 @@ export async function readMatchGift(db: Db, id: string): Promise<MatchGift | nul
 			id: donation.id,
 			formId: donation.formId,
 			totalMinor: donation.totalMinor,
+			feeMinor: donation.feeMinor,
 			currency: donation.currency,
 			receivedAt: donation.receivedAt,
 			receiptSentAt: donation.receiptSentAt,

@@ -109,6 +109,8 @@ const WORN = {
 /**
  * @typedef {object} DataTableProps
  * @property {ReactNode} [caption]
+ * @property {boolean | undefined} [captionHidden] the caption still names the table, and is not
+ *   drawn.
  * @property {ReactNode} [capNote] how many of the rows the caption counts are drawn, while `more` has
  *   rows still to bring.
  * @property {readonly Column[] | undefined} [columns]
@@ -258,6 +260,7 @@ export function useTableFrame() {
 /** @param {DataTableProps} props */
 export function DataTable({
 	caption,
+	captionHidden = false,
 	capNote,
 	columns = [],
 	rows = [],
@@ -300,16 +303,18 @@ export function DataTable({
 		namedFrom !== undefined || named !== undefined
 			? { role: 'region', 'aria-labelledby': namedFrom, 'aria-label': named }
 			: {};
+	const sentence = counted ? (
+		<p className={captionHidden ? 'ds-sr-only' : 'adm-tablecaption'} id={captionedBy}>
+			{caption}
+			{capNote ? <> {capNote}</> : null}
+		</p>
+	) : null;
 	return (
 		<>
-			{counted || pressed || filtering ? (
+			{captionHidden ? sentence : null}
+			{(counted && !captionHidden) || pressed || filtering ? (
 				<div className="adm-tablelead">
-					{counted ? (
-						<p className="adm-tablecaption" id={captionedBy}>
-							{caption}
-							{capNote ? <> {capNote}</> : null}
-						</p>
-					) : null}
+					{captionHidden ? null : sentence}
 					{press}
 					{filtering ? (
 						<>

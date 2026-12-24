@@ -1,14 +1,15 @@
-import { and, eq, gte, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, eq, gte, isNotNull, isNull } from 'drizzle-orm';
 import type { SubscriberSort } from '../../contacts/sorts';
 import { FORM_CURRENCY } from '../../forms/amounts';
 import type { Db } from '../db/client';
 import { contact, donation, payment, type RecurringPlan, recurringPlan } from '../db/schema';
 import { cursorText, cutBatch } from '../db/keyset-cursor';
+import { giftPartOf } from '../donations/gift-amount';
 import { monthStart, runMonths } from '../months';
 import type { ListOrder } from './list-order';
 import { planYear } from './plan-year';
 import { CONTACT_LIST_LIMIT, type ContactCursor } from './queries';
-import { hasSettled, summed } from './settled-gifts';
+import { hasSettled, kept } from './settled-gifts';
 
 // what /admin/donors/subscribers states: the donors who ever signed up to give on a schedule, and what
 // all their plans bring in a month.
@@ -112,7 +113,7 @@ function readGifts(db: Db, now: Date) {
 		.select({
 			planId: donation.recurringId,
 			receivedAt: donation.receivedAt,
-			amountMinor: sql<number>`${summed('inbound')} - ${summed('refund')}`.as('kept')
+			amountMinor: giftPartOf(kept()).as('given')
 		})
 		.from(donation)
 		.innerJoin(payment, eq(payment.donationId, donation.id))

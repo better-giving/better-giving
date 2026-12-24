@@ -307,11 +307,12 @@ describe('Mark received', () => {
 		expect(screen.donations).toEqual([
 			expect.objectContaining({
 				donorName: 'Maya Okafor',
-				amount: '$9,512.40',
+				amount: expect.objectContaining({ currency: 'USD', figure: '9,512.40' }),
 				receivedOn: '2026-11-18',
 				status: 'completed',
-				paidWith: 'Stocks',
-				program: 'Food pantry',
+				method: 'Stocks',
+				program: expect.objectContaining({ name: 'Food pantry' }),
+				origin: { label: 'Donation form', name: 'General Fund' },
 				note: 'For the pantry.',
 				tribute: { kind: 'memory', honoree: 'Ruth Hale' }
 			})
@@ -563,14 +564,14 @@ describe('Mark received', () => {
 		expect(await count('donation')).toBe(0);
 	});
 
-	it('records an IRA (QCD) gift at the value the check is for, paid with IRA (QCD)', async () => {
+	it('records an IRA (QCD) gift at the value the check is for, by the IRA (QCD) method', async () => {
 		await markReceived({ pledge_id: IRA_PLEDGE, value: '4800.00', received_on: '2026-11-17' });
 
 		const screen = await drawn();
 		expect(screen.donations).toEqual([
 			expect.objectContaining({
-				amount: '$4,800.00',
-				paidWith: 'IRA (QCD)',
+				amount: expect.objectContaining({ figure: '4,800.00' }),
+				method: 'IRA (QCD)',
 				receivedOn: '2026-11-17'
 			})
 		]);

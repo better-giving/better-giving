@@ -3,6 +3,7 @@ import { and, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
 import { authUser } from '../db/auth-schema';
 import type { Db } from '../db/client';
 import { type GiftMatch, giftMatch } from '../db/schema';
+import { giftMinor } from '../donations/gift-amount';
 import { type MatchGift, readMatchGift } from '../donations/queries';
 import { mailingAddress } from '../email/match';
 import { readOrgProfile } from '../org/queries';
@@ -182,7 +183,10 @@ export type StaffMatchView = {
 		| 'method'
 		| 'status'
 		| 'receiptSentAt'
-	> & { readonly amountMinor: number };
+	> & {
+		/** without the fee the donor covered, as the gifts table states it (../donations/gift-amount.ts). */
+		readonly amountMinor: number;
+	};
 	/** `null` on a gift recorded before matching, which has no row and shows no match. */
 	readonly match: {
 		readonly status: MatchStatus | null;
@@ -205,7 +209,7 @@ export async function readStaffMatch(db: Db, donationId: string): Promise<StaffM
 		gift: {
 			donorName: gift.donorName,
 			donorEmail: gift.donorEmail,
-			amountMinor: gift.totalMinor,
+			amountMinor: giftMinor(gift),
 			currency: gift.currency,
 			benefit: gift.benefit,
 			receivedAt: gift.receivedAt,

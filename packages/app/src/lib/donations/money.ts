@@ -59,6 +59,18 @@ export function formatMinor(amountMinor: number, currency: string): string {
 }
 
 /**
+ * `formatMinor`'s figure without its currency mark, for a cell that names the currency beside it.
+ */
+export function formatMinorBare(amountMinor: number, currency: string): string {
+	const digits = minorUnitDigits(currency);
+	const format = new Intl.NumberFormat(DISPLAY_LOCALE, {
+		minimumFractionDigits: digits,
+		maximumFractionDigits: digits
+	});
+	return format.format(amountMinor / 10 ** digits);
+}
+
+/**
  * a stored amount as an operator wrote it: the currency's full width when there are minor units,
  * and none when there are not — `$20` for what was typed as `20`, `$20.50` for `20.50`.
  *

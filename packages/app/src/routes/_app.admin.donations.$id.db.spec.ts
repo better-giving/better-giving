@@ -206,6 +206,12 @@ describe('the gift and its match, as the page is handed them', () => {
 		});
 	});
 
+	it('states the gift without the fee the donor covered', async () => {
+		await run(stmt('update donation set fee_minor = 500 where id = ?', GIFT_ID));
+
+		expect((await load(deployer)).gift.amountMinor).toBe(14_500);
+	});
+
 	it('hands over what the donor got back for the gift', async () => {
 		await run(
 			stmt(
