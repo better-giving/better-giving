@@ -92,10 +92,7 @@ export const SUPPORTER_SIGN_IN_INPUT = z.object({ email: EMAIL });
 /** staff hiding a page, with a note for staff. */
 export const SUPPORTER_HIDE_INPUT = z.object({ note: optionalText(SUPPORTER_HIDE_NOTE_MAX) });
 
-/**
- * the organisation setting: a checkbox, which posts `on` ticked and no key unticked. a boolean, which
- * conform reads `on` into and `defineForm` ($lib/forms/definition.ts) lets arrive absent.
- */
+/** The campaign switch sends `on` when checked and omits the field when unchecked. */
 export const SUPPORTER_SETTING_INPUT = z.object({ enabled: z.boolean().default(false) });
 
 /** the id that setting's form posts in its `whichForm` box. */

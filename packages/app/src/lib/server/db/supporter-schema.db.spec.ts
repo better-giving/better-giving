@@ -8,7 +8,7 @@ import { all, client, run, stmt } from './database.testing';
 import { rejectionCode } from './rejection.testing';
 
 // supporter fundraisers: `supporter`, `supporter_page`, `supporter_link`, `supporter_session`,
-// `donation.supporter_page_id`, and `org_profile.supporter_fundraisers_enabled`.
+// `donation.supporter_page_id`, and `supporter_campaign_settings`.
 
 const SQLITE_CONSTRAINT_CHECK = 'SQLITE_CONSTRAINT_CHECK';
 const SQLITE_CONSTRAINT_UNIQUE = 'SQLITE_CONSTRAINT_UNIQUE';

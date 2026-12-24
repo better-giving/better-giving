@@ -46,8 +46,6 @@ export const DESTINATION_GROUPS = [
 				deployer: true
 			},
 			{ href: '/admin/programs', label: 'Programs', mark: 'list-check' },
-			// `/admin/settings` itself redirects to the screen that holds them
-			// (../../routes/_app.admin.settings.tsx).
 			{ href: '/admin/settings', label: 'Settings', mark: 'settings', deployer: true },
 			{ href: '/admin/members', label: 'Members', mark: 'users-round' },
 			{

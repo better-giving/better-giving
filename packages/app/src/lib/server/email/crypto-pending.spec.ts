@@ -24,8 +24,7 @@ const ORG: OrgProfile = {
 	brandColour: null,
 	socialLinks: [],
 	logoImageId: null,
-	bannerImageId: null,
-	supporterFundraisersEnabled: true
+	bannerImageId: null
 };
 
 function input(overrides: Partial<CryptoPendingInput> = {}): CryptoPendingInput {

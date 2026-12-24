@@ -8,7 +8,8 @@ import {
 	type RowOutcome,
 	type RowPress,
 	type SupporterPageRow,
-	SupporterPages
+	SupporterPages,
+	type SupporterPagesProps
 } from './supporter-pages';
 import { defineForm } from '$lib/forms/definition';
 import { HIDE_SCHEMA, SHOW_SCHEMA, SUPPORTER_PAGES_FORMS } from '$lib/supporters/pages-forms';
@@ -17,15 +18,15 @@ import { HIDE_SCHEMA, SHOW_SCHEMA, SUPPORTER_PAGES_FORMS } from '$lib/supporters
 // (../../../routes/_app.admin.campaigns._index.tsx): `SupporterPages` over the fetchers its
 // presses go through. each press answers on the screen without navigating, through a fetcher of
 // its own, one per row so a press on one row cancels no other's. a fetcher posts to the route it is
-// mounted under, which is the Campaigns route, whose action reads the two forms
+// mounted under, which is the Campaigns route, whose action handles the row forms
 // (../../server/supporters/screen.ts).
 
 /** what the route's loader reads for the tab. */
 export type SupporterTabData = {
 	/** whether supporters may start a campaign. */
 	readonly enabled: boolean;
-	/** where that is changed; null for a reader who can't open it. */
-	readonly settingsHref: string | null;
+	/** Whether the reader may change the setting. */
+	readonly mayManage: boolean;
 	readonly pages: readonly SupporterPageRow[];
 	readonly total: number;
 	readonly next: string | null;
@@ -53,7 +54,13 @@ const pressKey = (pageId: string) => `supporter-page-press-${pageId}`;
 /** where Load more asks for the batch after the last one the screen holds. */
 const MORE = href('/admin/campaigns/supporter-pages/more');
 
-export function SupporterTab({ tab }: { readonly tab: SupporterTabData }) {
+export function SupporterTab({
+	tab,
+	setting
+}: {
+	readonly tab: SupporterTabData;
+	readonly setting: SupporterPagesProps['setting'];
+}) {
 	const submit = useSubmit();
 	const [pressed, setPressed] = useState<readonly string[]>([]);
 	const [presses, setPresses] = useState<Readonly<Record<string, RowPress>>>({});
@@ -80,7 +87,7 @@ export function SupporterTab({ tab }: { readonly tab: SupporterTabData }) {
 			))}
 			<SupporterPages
 				enabled={tab.enabled}
-				settingsHref={tab.settingsHref}
+				setting={setting}
 				pages={tab.pages}
 				total={tab.total}
 				next={tab.next}

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { eq } from 'drizzle-orm';
+import { createStaticHandler, type LoaderFunction, type MiddlewareFunction } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	createAuth,
@@ -32,7 +33,7 @@ import { createDeferredWork } from '$lib/server/runtime/deferred';
 import { readEnv } from '$lib/server/runtime/env';
 import { specRateLimiters } from '$lib/server/runtime/rate-limiter.testing';
 import { requestContext } from '../request-context';
-import { mountRoutes } from '../route-request.testing';
+import { mountRoutes, queryDocument } from '../route-request.testing';
 import * as appLayout from './_app';
 import * as membersRoute from './_app.admin.members';
 import * as passwordRoute from './_app.admin.members_.password';
@@ -995,7 +996,33 @@ describe('Google auth callback route', () => {
 		expect(fake.lastStartOrigin).toBe('https://donate.example.org');
 	});
 
-	it('hides ownPassword on /admin/members and blocks /admin/members/password for Google-only members', async () => {
+	const membersPage = createStaticHandler([
+		{
+			id: 'app',
+			middleware: appLayout.middleware as unknown as MiddlewareFunction[],
+			loader: appLayout.loader as unknown as LoaderFunction,
+			children: [
+				{
+					id: 'members',
+					path: 'admin/members',
+					loader: membersRoute.loader as unknown as LoaderFunction
+				}
+			]
+		}
+	]);
+
+	async function visitMembers(cookie: string, env: Env) {
+		const page = await queryDocument(
+			membersPage,
+			new Request(`${ORIGIN}/admin/members`, { headers: { cookie } }),
+			requestContext({ env, deferred: createDeferredWork(), client })
+		);
+		expect(page.statusCode).toBe(200);
+		expect(page.loaderData.members).toMatchObject({ mayManage: false });
+		return page.loaderData.app;
+	}
+
+	it('hides the account menu link and blocks password changes for Google-only members', async () => {
 		await run(
 			stmt(
 				`insert into org_profile (id, legal_name, tax_id, created_at, updated_at)
@@ -1046,18 +1073,7 @@ describe('Google auth callback route', () => {
 		);
 		const sessionCookie = cookiePairFrom(cbRes, '__Host-better-auth.session_token');
 
-		const membersRequest = mountRoutes([
-			{ path: undefined, module: appLayout },
-			{ path: 'admin/members', module: membersRoute }
-		]);
-		const membersRes = await membersRequest(
-			new Request(`${ORIGIN}/admin/members`, { headers: { cookie: sessionCookie } }),
-			{ env }
-		);
-		expect(membersRes.status).toBe(200);
-		const membersData = (await membersRes.json()) as { mayManage: boolean; ownPassword: boolean };
-		expect(membersData.mayManage).toBe(false);
-		expect(membersData.ownPassword).toBe(false);
+		expect(await visitMembers(sessionCookie, env)).toMatchObject({ ownPassword: false });
 
 		const passwordRequest = mountRoutes([
 			{ path: undefined, module: appLayout },
@@ -1090,7 +1106,7 @@ describe('Google auth callback route', () => {
 		);
 	});
 
-	it('keeps ownPassword true on /admin/members and allows /admin/members/password for dual-auth members', async () => {
+	it('offers and allows password changes for members who use both sign-in methods', async () => {
 		await run(
 			stmt(
 				`insert into org_profile (id, legal_name, tax_id, created_at, updated_at)
@@ -1136,18 +1152,7 @@ describe('Google auth callback route', () => {
 		expect(accounts.map((a) => a.providerId).sort()).toEqual(['credential', 'google']);
 
 		const sessionCookie = cookiePairFrom(cbRes, '__Host-better-auth.session_token');
-		const membersRequest = mountRoutes([
-			{ path: undefined, module: appLayout },
-			{ path: 'admin/members', module: membersRoute }
-		]);
-		const membersRes = await membersRequest(
-			new Request(`${ORIGIN}/admin/members`, { headers: { cookie: sessionCookie } }),
-			{ env }
-		);
-		expect(membersRes.status).toBe(200);
-		const membersData = (await membersRes.json()) as { mayManage: boolean; ownPassword: boolean };
-		expect(membersData.mayManage).toBe(false);
-		expect(membersData.ownPassword).toBe(true);
+		expect(await visitMembers(sessionCookie, env)).toMatchObject({ ownPassword: true });
 
 		const passwordRequest = mountRoutes([
 			{ path: undefined, module: appLayout },

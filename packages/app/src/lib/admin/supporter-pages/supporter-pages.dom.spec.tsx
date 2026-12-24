@@ -76,16 +76,13 @@ const STATUS: FilterDef = {
 const filteredBy = (search = '', go: (next: URLSearchParams) => void = () => {}) =>
 	tableFiltering([STATUS], new URLSearchParams(search), go);
 
-/** where the setting is changed, for a reader who may. */
-const SETTINGS = '/admin/settings/supporter-campaigns';
-
 function mount(over: Partial<SupporterPagesProps> = {}) {
 	const host = document.createElement('div');
 	document.body.appendChild(host);
 	const root = createRoot(host);
 	const props: SupporterPagesProps = {
 		enabled: true,
-		settingsHref: SETTINGS,
+		setting: null,
 		pages: [MAYA, JO, DANA, SAM],
 		total: 4,
 		next: null,
@@ -241,12 +238,8 @@ describe('the list', () => {
 		}
 	});
 
-	it('says whose campaigns these are and what can be done with them, and counts none', () => {
+	it('names the list for screen readers', () => {
 		const { host } = mount();
-		expect(host.querySelector('.adm-tablelead')?.textContent).toContain(
-			'These are campaigns people started for your nonprofit. You can hide any that shouldn’t be public.'
-		);
-		expect(host.textContent).not.toContain('4 supporter campaigns');
 		expect(host.querySelector('ul[role="list"]')?.getAttribute('aria-label')).toBe(
 			'Supporter campaigns'
 		);
@@ -414,49 +407,15 @@ describe('Show again', () => {
 describe('nothing listed', () => {
 	it('says none yet while supporters may start one, and draws no list', () => {
 		const { host } = mount({ pages: [] });
-		const card = host.querySelector('.ds-state-card');
 
 		expect(host.querySelector('ul')).toBeNull();
-		expect(card?.querySelector('.ds-state-card-title')?.textContent).toBe(
-			'No supporter campaigns yet'
-		);
-		expect(card?.querySelector('.ds-state-card-body')?.textContent).toBe(
-			'Campaigns people start for your nonprofit will show up here.'
-		);
-	});
-
-	it('says supporter campaigns are off, with the way to the setting for a reader who can open it', () => {
-		const { host } = mount({ pages: [], enabled: false });
-		const card = host.querySelector('.ds-state-card');
-
-		expect(card?.querySelector('.ds-state-card-title')?.textContent).toBe(
-			'Supporter campaigns are off'
-		);
-		const link = card?.querySelector('a');
-		expect([link?.textContent, link?.getAttribute('href')]).toEqual([
-			'Turn on in Settings',
-			SETTINGS
-		]);
-	});
-
-	it('says who can turn them on to a reader who cannot open Settings', () => {
-		const { host } = mount({ pages: [], enabled: false, settingsHref: null });
-		const card = host.querySelector('.ds-state-card');
-
-		expect(card?.querySelector('.ds-state-card-title')?.textContent).toBe(
-			'Supporter campaigns are off'
-		);
-		expect(card?.querySelector('.ds-state-card-body')?.textContent).toBe(
-			'Ask whoever set up this site to turn them on.'
-		);
-		expect(card?.querySelector('a, button')).toBeNull();
+		expect(host.textContent).toContain('No supporter campaigns yet.');
 	});
 
 	it('still lists the campaigns people started once they are off', () => {
 		const { host } = mount({ enabled: false });
 
 		expect(host.querySelectorAll('ul > li')).toHaveLength(4);
-		expect(host.querySelector('.ds-state-card')).toBeNull();
 	});
 });
 
@@ -464,12 +423,11 @@ describe('the Status filter', () => {
 	const chips = (host: HTMLElement) =>
 		[...host.querySelectorAll('.ds-filter-chip')].map((chip) => chip.textContent);
 
-	it('puts its press over the list', () => {
-		const presses = [...mount().host.querySelectorAll('button[data-filter-trigger]')];
-
-		expect(presses.map((f) => f.getAttribute('aria-label') ?? f.textContent)).toEqual([
-			'Status filter: All statuses'
-		]);
+	it('names the filter and announces the selected status', () => {
+		const { host } = mount({ filtering: filteredBy('status=live'), filtered: true });
+		const button = host.querySelector('button[data-filter-trigger]');
+		expect(button?.getAttribute('aria-label')).toBe('Filter by status');
+		expect(button?.getAttribute('aria-description')).toBe('Status filter: Live');
 	});
 
 	it('draws a chip for each status the address names, the group named on its first', () => {
@@ -510,7 +468,6 @@ describe('the Status filter', () => {
 			filtered: true
 		});
 
-		expect(host.querySelector('.ds-state-card')).toBeNull();
 		expect(host.querySelector('button[data-filter-trigger]')).not.toBeNull();
 		expect(chips(host)).toEqual(['Status: Pending']);
 		expect(host.querySelector('.adm-table__note')?.textContent).toBe(

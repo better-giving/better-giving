@@ -29,8 +29,7 @@ const ORG: OrgProfile = {
 	brandColour: null,
 	socialLinks: [],
 	logoImageId: null,
-	bannerImageId: null,
-	supporterFundraisersEnabled: true
+	bannerImageId: null
 };
 
 const URL = 'https://giving.example.org/gift/7Qk3-mVx9Lr2NpA4';

@@ -295,12 +295,16 @@
   }
 }
 
-/* the disclosure panel, hung under the bar. `hidden` closes it. */
+/* the disclosure panel, hung under the bar and no taller than the screen left
+   under it; it scrolls when its rows need more. `hidden` closes it. */
 .ds-site-nav-menu {
   box-sizing: border-box;
   position: absolute;
   inset-inline: 0;
   inset-block-start: 100%;
+  max-block-size: calc(100dvh - var(--ds-bar-h));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding-block: calc(var(--ds-spacing) * 2);
   border-block-end: 1px solid var(--hairline);
   background-color: var(--popover);

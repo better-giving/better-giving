@@ -133,8 +133,8 @@
   }
 }
 
-/* the sidebar: the full height beside the bar, the page and the footer, on
-   --card with a hairline end edge; under 48rem it is the drawer instead */
+/* the sidebar: the full height beside the page and the footer, on --card
+   with a hairline end edge; under 48rem it is the drawer instead */
 .ds-shell-sidebar {
   position: sticky;
   inset-block-start: 0;

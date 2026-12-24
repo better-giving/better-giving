@@ -8,14 +8,15 @@
 
    the spacing step, the type sizes, the weight and the easing live only in
    tailwind's theme; they are declared here under ds- names with the same
-   values, and the test holds them equal. each size sets --ds-avatar, which a
-   group reads for the quarter each avatar overlaps the one before it. */
+   values, and the test holds them equal. a group reads --ds-avatar-overlap for
+   how far each avatar sits over the one before it. */
 .ds-avatar {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
   --ds-avatar-ring-w: 2px;
   --ds-text-xs: calc(0.75 * var(--ds-rem, 1rem));
   --ds-font-weight-bold: 700;
   --ds-avatar: calc(var(--ds-spacing) * 8);
+  --ds-avatar-overlap: calc(var(--ds-avatar) * 0.25);
   position: relative;
   box-sizing: border-box;
   display: inline-grid;
@@ -41,8 +42,12 @@
   --ds-avatar-ring-w: 1.5px;
   --ds-avatar: calc(var(--ds-spacing) * 3.5);
 }
+/* two letters need more room than this size has, so a group overlaps it by an
+   eighth, not a quarter, and draws them at 10px */
 .ds-avatar-sm {
+  --ds-text-2xs: calc(0.625 * var(--ds-rem, 1rem));
   --ds-avatar: calc(var(--ds-spacing) * 6);
+  --ds-avatar-overlap: calc(var(--ds-avatar) * 0.125);
 }
 .ds-avatar-lg {
   --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
@@ -149,8 +154,8 @@
   }
 }
 
-/* the stack: each avatar a quarter over the one before, a ring of the
-   surface it sits on between them, --ds-avatar-ring-w wide. the ring reads
+/* the stack: each avatar --ds-avatar-overlap over the one before, a ring of
+   the surface it sits on between them, --ds-avatar-ring-w wide. the ring reads
    --ds-avatar-ring-on, which the host sets (a pill, a primary button whose
    fill changes by state) or the group sets to --card on a card; unset it is
    --background. --ds-avatar-ring, the name before, still works as the
@@ -165,7 +170,16 @@
     var(--ds-avatar-ring-on, var(--ds-avatar-ring, var(--background)));
 }
 .ds-avatar-group > .ds-avatar:not(:first-child) {
-  margin-inline-start: calc(var(--ds-avatar) * -0.25);
+  margin-inline-start: calc(var(--ds-avatar-overlap) * -1);
+}
+/* initials and glyphs center in the part the next avatar leaves uncovered */
+.ds-avatar-group
+  > .ds-avatar:not(:last-child, .ds-avatar-xs)
+  > :not(.ds-avatar-img) {
+  margin-inline-end: calc(var(--ds-avatar-overlap) + var(--ds-avatar-ring-w));
+}
+.ds-avatar-group > .ds-avatar-sm {
+  font-size: var(--ds-text-2xs);
 }
 /* forced colors drop the shadow: each avatar gets a 1px outline instead
    (a focus or held-open outline above is more specific and wins) */

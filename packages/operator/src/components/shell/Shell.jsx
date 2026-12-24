@@ -41,6 +41,7 @@ import { RouteProgress } from './RouteProgress.jsx';
  * @property {readonly NavGroup[]} groups
  * @property {ShellCurrent | undefined} [current]
  * @property {{ name: string; email: string }} staff who is signed in.
+ * @property {string | undefined} [passwordHref] where this account can change its password, if eligible.
  * @property {() => void} onSignOut
  * @property {boolean | undefined} [navigating] a navigation is running; draws the route-progress
  *   line across the top of the page.
@@ -134,6 +135,7 @@ export function Shell({
 	groups,
 	current,
 	staff,
+	passwordHref,
 	onSignOut,
 	navigating,
 	link,
@@ -221,7 +223,15 @@ export function Shell({
 		return () => measured.disconnect();
 	}, [footed]);
 
-	const account = <Account orgName={orgName} staff={staff} onSignOut={onSignOut} />;
+	const account = (
+		<Account
+			orgName={orgName}
+			staff={staff}
+			passwordHref={passwordHref}
+			link={link}
+			onSignOut={onSignOut}
+		/>
+	);
 
 	const mark = (
 		<div className="ds-shell-mark">
@@ -443,21 +453,31 @@ function Glyph({ mark }) {
 }
 
 /**
- * @typedef {object} AccountProps
- * @property {string} orgName
- * @property {{ name: string; email: string }} staff
- * @property {() => void} onSignOut
+ * @typedef {Pick<ShellProps, 'orgName' | 'staff' | 'passwordHref' | 'link' | 'onSignOut'>} AccountProps
  */
 
 /* the sidebar's foot: who is signed in, opening the account menu above it, starts aligned. */
 /** @param {AccountProps} props */
-function Account({ orgName, staff, onSignOut }) {
+function Account({ orgName, staff, passwordHref, link, onSignOut }) {
 	return (
 		<div className="ds-shell-account">
 			<ActionMenu
 				placement="above-start"
 				header={{ title: staff.name, meta: staff.email }}
-				runs={[[{ label: 'Log out', mark: 'log-out', onSelect: onSignOut }]]}
+				link={link}
+				runs={[
+					passwordHref
+						? [
+								{
+									label: 'Change your password',
+									mark: 'key-round',
+									href: passwordHref,
+									internal: true
+								}
+							]
+						: [],
+					[{ label: 'Log out', mark: 'log-out', onSelect: onSignOut }]
+				]}
 				trigger={
 					<button type="button" className="ds-shell-account-btn">
 						<span className="ds-avatar" aria-hidden="true">

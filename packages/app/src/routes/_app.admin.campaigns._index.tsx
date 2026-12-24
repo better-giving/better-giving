@@ -4,25 +4,46 @@ import { Tab, TabList, TabPanel, Tabs } from '@better-giving/operator/components
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { Column } from '@better-giving/operator/components/shell/Layout';
 import { Banner } from '@better-giving/operator/components/status/Banner';
+import { useToast } from '@better-giving/operator/components/status/Toasts';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import { getFormProps } from '@conform-to/react';
 import { type ComponentProps, type MouseEvent, useEffect } from 'react';
-import { data, Form, href, Link, redirect, useNavigate, useNavigation } from 'react-router';
+import {
+	data,
+	Form,
+	href,
+	Link,
+	redirect,
+	useFetcher,
+	useNavigate,
+	useNavigation
+} from 'react-router';
 import type { z } from 'zod';
 import { CampaignRow, CampaignRows, ViewCampaign } from '$lib/admin/campaign-row';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { useLandedToast } from '$lib/admin/landed-toast';
 import { screenTitle } from '$lib/admin/screen-title';
 import { SupporterTab } from '$lib/admin/supporter-pages/supporter-tab';
-import { boxProps, useAdminForm, whichForm } from '$lib/admin/use-admin-form';
+import { formPress } from '$lib/admin/unreached';
+import {
+	type AdminActionData,
+	boxProps,
+	resultFor,
+	useAdminForm,
+	whichForm
+} from '$lib/admin/use-admin-form';
 import { FORM_CURRENCY } from '$lib/forms/amounts';
 import { defineForm, WHICH_FORM } from '$lib/forms/definition';
 import { NEW_CAMPAIGN_SCHEMA } from '$lib/page/new-campaign';
+import { STAFF_USER_ID } from '$lib/server/auth';
 import { invalid, type ParsedForm, parseForm, submittedForm } from '$lib/server/conform';
+import { notFound } from '$lib/server/db/load-failure';
 import { SAVED_FLASH, takeFlash } from '$lib/server/flash';
+import { setSupporterFundraisersEnabled } from '$lib/server/org/queries';
 import { createCampaign } from '$lib/server/pages/campaign';
 import { readCampaignsTab } from '$lib/server/pages/campaigns-tab';
 import { readSupporterTab, writeSupporterForm } from '$lib/server/supporters/screen';
+import { SUPPORTER_SETTING_FORM_ID, SUPPORTER_SETTING_INPUT } from '$lib/supporters/input';
 import { SUPPORTER_PAGES_FORMS } from '$lib/supporters/pages-forms';
 import { database, staff } from '../context';
 import type { Route } from './+types/_app.admin.campaigns._index';
@@ -31,9 +52,8 @@ import type { Route } from './+types/_app.admin.campaigns._index';
 // (absent is your campaigns): the organization's own, below, and Supporter campaigns at
 // `?tab=supporters`, every one supporters have started, with View and Hide or Show again
 // ($lib/admin/supporter-pages/supporter-tab.tsx). each tab's read is made only where the address asks
-// for it. the supporters' two forms post to this route's action, which hands them to
-// $lib/server/supporters/screen.ts. whether supporters may start one is a tab of Settings
-// (./_app.admin.settings_.supporter-campaigns.tsx).
+// for it. any member may hide or show a campaign through $lib/server/supporters/screen.ts.
+// only the deployer may change whether supporters can start new campaigns.
 //
 // your campaigns: every campaign newest first, the ended ones among them, each with its banner,
 // name, state, what it has raised against its goal and when it ends, and View where its public page
@@ -72,11 +92,13 @@ const CREATE_ACTION = `${ASKING}&index`;
 /** a campaign's editor, which the create opens. */
 const editorOf = (pageId: string) => `${SCREEN}/${encodeURIComponent(pageId)}`;
 
+const SETTING_FAILED = 'Couldn’t save the supporter campaign setting. Try again.';
 const WRITE_FAILED = 'Making this campaign failed and nothing was saved. Try again.';
 
 const CREATE_FORM_ID = 'campaign-create';
 
 const CAMPAIGN_CREATE = defineForm({ id: CREATE_FORM_ID, schema: NEW_CAMPAIGN_SCHEMA });
+const SETTING = defineForm({ id: SUPPORTER_SETTING_FORM_ID, schema: SUPPORTER_SETTING_INPUT });
 
 /** what the editor's Delete says it did, in the flash it redirects here with. */
 const DELETED = 'deleted';
@@ -112,8 +134,26 @@ export async function action({ context, request }: Route.ActionArgs) {
 	const body = await request.formData();
 	const db = context.get(database);
 	const supporterForms = Object.values(SUPPORTER_PAGES_FORMS);
-	const submitted = submittedForm(body, [CREATE_FORM_ID, ...supporterForms]);
+	const submitted = submittedForm(body, [
+		CREATE_FORM_ID,
+		SUPPORTER_SETTING_FORM_ID,
+		...supporterForms
+	]);
 	switch (submitted) {
+		case SUPPORTER_SETTING_FORM_ID: {
+			if (context.get(staff).id !== STAFF_USER_ID) {
+				notFound('Only whoever set up this site can change this setting.');
+			}
+			const submission = parseForm(body, SETTING);
+			if (!submission.ok) return invalid(400, submission.reject());
+			try {
+				await setSupporterFundraisersEnabled(db, submission.value.enabled);
+			} catch (error) {
+				console.error('saving the supporter campaigns setting failed:', error);
+				return invalid(500, submission.reject({ formErrors: [SETTING_FAILED] }));
+			}
+			return null;
+		}
 		case SUPPORTER_PAGES_FORMS.hide:
 		case SUPPORTER_PAGES_FORMS.show:
 			return writeSupporterForm(db, body, submitted);
@@ -136,6 +176,11 @@ export async function action({ context, request }: Route.ActionArgs) {
 	}
 }
 
+export async function clientAction({ request, serverAction }: Route.ClientActionArgs) {
+	const body = await request.clone().formData();
+	return body.get(WHICH_FORM) === SETTING.id ? formPress(request, serverAction) : serverAction();
+}
+
 type Row = NonNullable<Route.ComponentProps['loaderData']['campaigns']>[number];
 
 const STATES = {
@@ -148,6 +193,20 @@ const STATES = {
 export default function Campaigns({ loaderData, actionData }: Route.ComponentProps) {
 	const { tab, supporters, campaigns, asking, landed } = loaderData;
 	const navigate = useNavigate();
+	const setting = useFetcher<AdminActionData>();
+	const show = useToast();
+	const refusal = resultFor(SETTING, setting.data);
+	useEffect(() => {
+		const message = refusal?.error?.['']?.at(-1);
+		if (message) show(message, 'error');
+	}, [refusal, show]);
+
+	function change(enabled: boolean) {
+		const body = new FormData();
+		body.set(WHICH_FORM, SETTING.id);
+		if (enabled) body.set('enabled', 'on');
+		setting.submit(body, { method: 'post', preventScrollReset: true });
+	}
 
 	// the editor's Delete lands here, its own screen gone with the press that held focus. keyed to
 	// the flash's own object, which is new on the load it redirected to and null on every load after:
@@ -219,7 +278,19 @@ export default function Campaigns({ loaderData, actionData }: Route.ComponentPro
 					)}
 				</TabPanel>
 				<TabPanel value={SUPPORTERS_TAB}>
-					{supporters === null ? null : <SupporterTab tab={supporters} />}
+					{supporters === null ? null : (
+						<SupporterTab
+							tab={supporters}
+							setting={
+								supporters.mayManage
+									? {
+											pendingEnabled: setting.formData?.has('enabled'),
+											onChange: change
+										}
+									: null
+							}
+						/>
+					)}
 				</TabPanel>
 			</Tabs>
 
