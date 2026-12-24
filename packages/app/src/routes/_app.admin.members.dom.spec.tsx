@@ -2,6 +2,7 @@ import { act, createElement, Fragment, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, data, Link, Outlet, redirect, ScrollRestoration } from 'react-router';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { popoverLayer } from '$lib/admin/popover.testing';
 import { dismissToasts, toasts, withToasts } from '$lib/admin/toasts.testing';
 import Members, { shouldRevalidate } from './_app.admin.members';
 
@@ -280,6 +281,33 @@ describe('Members screen basics and password link', () => {
 		const withPassword = await screen({ mayManage: false, members: [THABO], ownPassword: true });
 		expect(withPassword.querySelector('a[href="/admin/members/password"]')?.textContent).toBe(
 			'Change your password'
+		);
+	});
+
+	it('opens the More tooltip on a direct phone visit and offers the member’s password link', async () => {
+		popoverLayer();
+		vi.stubGlobal('matchMedia', (query: string) => ({
+			matches: query === '(width < 40rem)',
+			addEventListener: () => {},
+			removeEventListener: () => {}
+		}));
+		const root = await screen({ mayManage: false, members: [THABO], ownPassword: true });
+		const more = root.querySelector<HTMLButtonElement>('button[aria-label="More actions"]');
+		if (!more) throw new Error('Missing More actions');
+		// happy-dom has no layout. the tooltip closes if its trigger has no box.
+		more.getClientRects = () => [{}] as unknown as DOMRectList;
+		await vi.waitFor(() => {
+			more.blur();
+			more.focus();
+			expect(root.querySelector('[role="tooltip"][data-popover-open]')?.textContent).toBe(
+				'More actions'
+			);
+		});
+
+		await act(async () => more.click());
+		expect(more.getAttribute('aria-expanded')).toBe('true');
+		expect(root.querySelector('[role="menuitem"]')?.getAttribute('href')).toBe(
+			'/admin/members/password'
 		);
 	});
 

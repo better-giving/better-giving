@@ -8,7 +8,7 @@ import { batchesFrom, useLoadMore } from '$lib/admin/load-more';
 import { GiftNote } from '$lib/admin/messages/gift-note';
 import { byDayShown, type Received } from '$lib/admin/received-order';
 import { DONATION_STATUS_TONES, MATCH_STATUS_TONES } from '$lib/admin/status-tones';
-import { useTableFilters } from '$lib/admin/table-filters';
+import type { Filtering } from '$lib/admin/table-filters';
 import { type FilterDef, filterSearch } from '$lib/table-filters';
 import { formatInstant } from '$lib/admin/viewer-time';
 import { LocalTime, useViewerZone } from '$lib/admin/viewer-time.react';
@@ -97,6 +97,7 @@ export type GiftsTableProps = {
 	readonly next: string | null;
 	/** the column filters, whose selections are read off the address. */
 	readonly filters: readonly FilterDef[];
+	readonly filtering: Filtering;
 	/** whether any filter narrowed the rows. */
 	readonly filtered: boolean;
 	/** whether a pledge stands over the table, waiting to become a row here. */
@@ -109,6 +110,7 @@ export function GiftsTable({
 	donations,
 	next,
 	filters,
+	filtering,
 	filtered,
 	waiting,
 	received
@@ -124,7 +126,6 @@ export function GiftsTable({
 	const count = rows.length;
 	// the zone each row's day is shown in, which is the zone the rows are ordered by.
 	const zone = useViewerZone();
-	const filtering = useTableFilters(filters);
 
 	return (
 		<DataTable

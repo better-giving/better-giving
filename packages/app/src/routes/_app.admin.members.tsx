@@ -24,6 +24,7 @@ import {
 	whichForm
 } from '$lib/admin/use-admin-form';
 import { useSending } from '$lib/admin/use-sending';
+import { useTips } from '$lib/admin/use-tips';
 import { defineForm, type RejectionStatus } from '$lib/forms/definition';
 import { inviteMember, listMembers, removeMember, STAFF_USER_ID } from '$lib/server/auth';
 import { hasPasswordCredential } from '$lib/server/auth/google';
@@ -272,6 +273,7 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
 	const closeInvite = useCallback(() => setAdding(false), []);
 	const { frame, wide } = useTableFrame();
 
+	useTips();
 	useLandedToast(loaderData, landed === null ? null : LANDED_WORDS[landed]);
 
 	const removeRefusal = resultFor(REMOVE_FORM, actionData)?.error?.['']?.[0];

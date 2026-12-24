@@ -47,7 +47,7 @@ import { StatusWord } from '@better-giving/operator/components/status/StatusWord
  *
  * two planes are filtered from their heads, as the gifts screen is: Status with a funnel of its
  * own, Method with its funnel beside a sort link, and the chips of the filter off its default under
- * the caption. the funnels show from 48rem and the toolbar triggers above the plane under it. the
+ * the caption. the funnels scroll with their columns at every width. the
  * second is the same plane with nothing matching, which keeps its header, triggers and chips and
  * says so in the one span row, rather than swapping to a state card.
  *

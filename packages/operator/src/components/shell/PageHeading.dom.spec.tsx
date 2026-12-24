@@ -10,8 +10,8 @@ import { PageHeading, type PageHeadingProps } from './PageHeading.jsx';
 
 // a page's header in page-header-css's two shapes: a page with a sidebar entry has a hidden h1 and
 // at most a row of actions; a nested page's h1 is the last item of its trail, with the status on
-// its first line. More is drawn only where it has rows — under 40rem, for a page with secondary
-// actions.
+// its first line. More is drawn only where it has rows: a page's own at every width, and its
+// secondary actions under 40rem.
 
 /** a window `width < 40rem` answers for, or not. */
 function windowNarrow(narrow: boolean) {
@@ -36,7 +36,8 @@ const primary = (
 		Add donation
 	</a>
 );
-const more = (root: HTMLElement) => root.querySelector('button[aria-label="More actions"]');
+const more = (root: HTMLElement) =>
+	root.querySelector<HTMLButtonElement>('button[aria-label="More actions"]');
 const giftCrumbs = [
 	{ href: '/admin/donations', label: 'Gifts' },
 	{ href: '/admin/donations/1', label: 'Maya Reyes' }
@@ -56,20 +57,17 @@ describe('a page with a sidebar entry', () => {
 		]);
 	});
 
-	it('draws one row holding only the actions under the hidden h1', () => {
+	it('names the page and offers its actions without a breadcrumb', () => {
 		windowNarrow(false);
 		const root = render(PageHeading, { title: 'Gifts', primary, secondary });
 
-		const header = root.querySelector('header.ds-page-header');
-		expect([...(header?.children ?? [])].map((child) => child.className)).toEqual([
-			'ds-sr-only',
-			'ds-page-header-row'
+		expect(root.querySelector('h1')?.textContent).toBe('Gifts');
+		expect(root.querySelector('nav, [aria-current]')).toBeNull();
+		expect([...root.querySelectorAll('a')].map((link) => link.textContent)).toEqual([
+			'Export',
+			'Public messages',
+			'Add donation'
 		]);
-		expect(header?.firstElementChild?.tagName).toBe('H1');
-		expect(header?.firstElementChild?.textContent).toBe('Gifts');
-		const row = root.querySelector('.ds-page-header-row');
-		expect([...(row?.children ?? [])].map((child) => child.className)).toEqual(['ds-page-actions']);
-		expect(root.querySelector('nav, [aria-current], .ds-page-title, .ds-page-desc')).toBeNull();
 	});
 
 	it('is what a single crumb draws, which names no page above', () => {
@@ -162,24 +160,19 @@ describe('a nested page', () => {
 		expect(document.activeElement).toBe(title);
 	});
 
-	it('keeps its actions beside the trail block, and draws none without them', () => {
+	it('keeps the parent link with or without page actions', () => {
 		windowNarrow(false);
-		const withActions = render(PageHeading, {
-			title: 'Maya Reyes, $250.00',
-			crumbs: giftCrumbs,
-			primary,
-			secondary
-		});
-		const row = withActions.querySelector('.ds-page-header-row');
-		expect([...(row?.children ?? [])].map((child) => child.className)).toEqual([
-			'ds-page-header-text',
-			'ds-page-actions'
-		]);
+		const page = { title: 'Maya Reyes, $250.00', crumbs: giftCrumbs };
+		const links = (root: HTMLElement) =>
+			[...root.querySelectorAll('a')].map((link) => link.getAttribute('href'));
 
-		const bare = render(PageHeading, { title: 'Maya Reyes, $250.00', crumbs: giftCrumbs });
-		expect(bare.querySelector('.ds-page-actions')).toBeNull();
-		expect(bare.querySelector('.ds-page-desc')).toBeNull();
-		expect(bare.querySelector('.ds-page-title-row')?.children.length).toBe(1);
+		expect(links(render(PageHeading, { ...page, primary, secondary }))).toEqual([
+			'/admin/donations',
+			'/admin/donations/export',
+			'/admin/donations/messages',
+			'/admin/donations/new'
+		]);
+		expect(links(render(PageHeading, page))).toEqual(['/admin/donations']);
 	});
 });
 
@@ -253,7 +246,51 @@ describe('a nested page’s title long enough to wrap, with a status', () => {
 	});
 });
 
+/** More's rows once it is opened from the keyboard. */
+async function openedRows(root: HTMLElement) {
+	const button = more(root);
+	if (!button) throw new Error('missing More actions');
+	act(() => button.focus());
+	expect(button.getAttribute('aria-expanded')).toBe('false');
+	await act(async () => {
+		button.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+	});
+	expect(button.getAttribute('aria-expanded')).toBe('true');
+	const menu = root.querySelector('[role="menu"]');
+	expect(menu?.id).toBe(button.getAttribute('aria-controls'));
+	return [...(menu?.querySelectorAll('[role="menuitem"]') ?? [])].map((row) => [
+		row.textContent,
+		row.getAttribute('href')
+	]);
+}
+
 describe('More', () => {
+	it.each([false, true])('keeps the export in More with narrow=%s', async (narrow) => {
+		windowNarrow(narrow);
+		const root = render(PageHeading, {
+			title: 'Gifts',
+			primary,
+			more: [{ label: 'Export CSV', href: '/gifts.csv' }]
+		});
+
+		expect(await openedRows(root)).toEqual([['Export CSV', '/gifts.csv']]);
+	});
+
+	it('puts the secondary actions over the page’s own rows under 40rem', async () => {
+		windowNarrow(true);
+		const root = render(PageHeading, {
+			title: 'Gifts',
+			secondary,
+			more: [{ label: 'Export CSV', href: '/gifts.csv' }]
+		});
+
+		expect(await openedRows(root)).toEqual([
+			['Export', '/admin/donations/export'],
+			['Public messages', '/admin/donations/messages'],
+			['Export CSV', '/gifts.csv']
+		]);
+	});
+
 	it('is not drawn on a wide window, where the secondary actions are buttons', () => {
 		windowNarrow(false);
 		const root = render(PageHeading, { title: 'Gifts', primary, secondary });
@@ -272,12 +309,11 @@ describe('More', () => {
 
 		const button = more(root);
 		expect(button?.getAttribute('aria-haspopup')).toBe('menu');
-		expect(button?.className).toBe('ds-btn ds-btn-secondary ds-btn-icon');
-		await act(async () => {
-			button?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
-		});
-		const rows = [...root.querySelectorAll('[role="menuitem"]')];
-		expect(rows.map((item) => [item.textContent, item.getAttribute('href')])).toEqual([
+		const tip = root.querySelector('[role="tooltip"]');
+		expect(tip?.id).toBe(button?.getAttribute('data-ds-tip'));
+		expect(tip?.textContent).toBe('More actions');
+		expect(tip?.getAttribute('aria-hidden')).toBe('true');
+		expect(await openedRows(root)).toEqual([
 			['Export', '/admin/donations/export'],
 			['Public messages', '/admin/donations/messages']
 		]);

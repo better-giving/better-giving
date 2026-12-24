@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { createRoutesStub } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { DashboardData } from '$lib/admin/dashboard';
+import { popoverLayer } from '$lib/admin/popover.testing';
 import Dashboard, { meta } from './_app.admin._index';
 
 // what the dashboard draws from what the loader hands it, state by state: a site mid-month, a site
@@ -520,31 +521,6 @@ describe('the dashboard’s tips', () => {
 			expect(root.querySelector(`.ds-tip[id="${id}"]`), `no tip for ${id}`).not.toBe(null);
 		}
 	});
-
-	/**
-	 * the platform's popover, which happy-dom has none of: `showPopover` and `hidePopover` mark the
-	 * tip the way the browser's top layer would, and `:popover-open` answers from that mark.
-	 */
-	function popoverLayer() {
-		const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
-		const matches = Element.prototype.matches;
-		proto.showPopover = function (this: HTMLElement) {
-			this.setAttribute('data-popover-open', '');
-		};
-		proto.hidePopover = function (this: HTMLElement) {
-			this.removeAttribute('data-popover-open');
-		};
-		Element.prototype.matches = function (this: Element, selector: string) {
-			return selector === ':popover-open'
-				? this.hasAttribute('data-popover-open')
-				: matches.call(this, selector);
-		} as typeof Element.prototype.matches;
-		onTestFinished(() => {
-			Reflect.deleteProperty(proto, 'showPopover');
-			Reflect.deleteProperty(proto, 'hidePopover');
-			Element.prototype.matches = matches;
-		});
-	}
 
 	it('opens a figure’s tip when keyboard focus reaches it, and Escape closes it', async () => {
 		popoverLayer();
