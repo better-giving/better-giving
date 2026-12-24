@@ -67,12 +67,18 @@ const SYNCING: QuickbooksScreen = {
 			{
 				id: '140',
 				label: 'Stripe balance',
-				roles: ['stripeBalance', 'undepositedFunds']
+				roles: [
+					'stripeBalance',
+					'paypalBalance',
+					'chariotBalance',
+					'nowpaymentsBalance',
+					'undepositedFunds'
+				]
 			},
 			{ id: '4', label: 'Undeposited Funds', roles: ['undepositedFunds'] }
 		]
 	},
-	holdings: ['undepositedFunds'],
+	holdings: ['stripeBalance', 'undepositedFunds'],
 	backlog: { failed: 2, behind: '3 days', held: null }
 };
 
@@ -141,6 +147,22 @@ async function press(control: HTMLButtonElement): Promise<void> {
 function expectNoSync(root: HTMLElement) {
 	expect(root.querySelector('input[name="start_on"]')).toBeNull();
 	expect(root.textContent).not.toContain('Try these again');
+}
+
+async function chooseAccount(root: HTMLElement, label: string, name: string) {
+	const field = [...step(root, 'Accounts').querySelectorAll('label')].find(
+		(item) => item.textContent === label
+	);
+	const picker = field && document.getElementById(field.htmlFor);
+	if (!picker) throw new Error(`no picker for ${label}`);
+	expect(picker.textContent).toBe('Choose an account');
+	await act(async () => picker.click());
+	const option = [...root.querySelectorAll<HTMLElement>('[role="option"]')].find(
+		(item) => item.textContent === name
+	);
+	if (!option) throw new Error(`no account named ${name}`);
+	await act(async () => option.click());
+	expect(picker.textContent).toBe(name);
 }
 
 it('draws no QuickBooks for a member’s session', () => {
@@ -301,21 +323,47 @@ it('shows how to restore a missing key before a connected company can sync', () 
 	expectNoSync(root);
 });
 
-it('offers account selection before sync when no accounts have been picked', () => {
-	const { root } = screen({
-		...UNCONNECTED,
-		company: {
-			name: 'Riverbank Trust',
-			awaitingAccounts: false,
-			startOn: '2026-01-01',
-			picks: NOTHING_PICKED
-		},
-		chart: SYNCING.chart
-	});
+it.each([
+	{
+		missing: 'Income',
+		choice: 'General revenue',
+		income: null,
+		fee: { id: '80', name: 'Merchant fees' }
+	},
+	{
+		missing: 'Processing fees',
+		choice: 'Bank costs',
+		income: { id: '79', name: 'Contributions' },
+		fee: null
+	}
+])(
+	'withholds sync when auto-fill leaves $missing blank',
+	async ({ missing, choice, income, fee }) => {
+		const { root, posted } = screen({
+			...UNCONNECTED,
+			company: {
+				name: 'Riverbank Trust',
+				awaitingAccounts: false,
+				startOn: '2026-01-01',
+				picks: { ...NOTHING_PICKED, income, fee }
+			},
+			chart: {
+				state: 'read',
+				accounts: [
+					{ id: '79', label: income?.name ?? choice, roles: ['income'] },
+					{ id: '80', label: fee?.name ?? choice, roles: ['fee'] }
+				]
+			}
+		});
 
-	expect(step(root, 'Accounts').textContent).toContain('Choose an account');
-	expectNoSync(root);
-});
+		expectNoSync(root);
+		await chooseAccount(root, missing, choice);
+		expectNoSync(root);
+		await press(button(step(root, 'Accounts'), 'Save accounts'));
+		expect(posted[0]?.get('income')).toBe('79');
+		expect(posted[0]?.get('fee')).toBe('80');
+	}
+);
 
 it('opens directly on account choices and sync settings for a connected company', () => {
 	const { root } = screen(SYNCING);
@@ -360,18 +408,22 @@ it('asks before disconnecting from the company menu and posts only on confirmati
 	expect(posted.map((body) => body.get('__form_id__'))).toEqual(['quickbooks-disconnect']);
 });
 
-it('posts every role with an accounts save, a holding with no picker carrying what is stored', async () => {
-	// a connection that moved is a save over picks identical to the stored ones: the save is what
-	// releases it.
+it('keeps sync on hold until the new company’s accounts are saved', async () => {
 	const company = SYNCING.company;
 	if (company === null) throw new Error('the fixture holds a company');
-	const { root, posted } = screen({ ...SYNCING, company: { ...company, awaitingAccounts: true } });
+	const { root, posted } = screen({
+		...SYNCING,
+		company: { ...company, awaitingAccounts: true, picks: NOTHING_PICKED }
+	});
 
 	expect(step(root, 'Accounts').textContent).toContain(
 		'This connection moved to Riverbank Trust, and nothing is sent to QuickBooks until its accounts are saved.'
 	);
 	expectNoSync(root);
 
+	await chooseAccount(root, 'Income', 'Contributions');
+	await chooseAccount(root, 'Processing fees', 'Merchant fees');
+	expectNoSync(root);
 	await press(button(step(root, 'Accounts'), 'Save accounts'));
 
 	expect(posted).toHaveLength(1);
@@ -379,11 +431,11 @@ it('posts every role with an accounts save, a holding with no picker carrying wh
 		__form_id__: 'quickbooks-accounts',
 		income: '79',
 		fee: '80',
-		stripeBalance: '140',
+		stripeBalance: '',
 		paypalBalance: '',
 		chariotBalance: '',
 		nowpaymentsBalance: '',
-		undepositedFunds: '4'
+		undepositedFunds: ''
 	});
 });
 
