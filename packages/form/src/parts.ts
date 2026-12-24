@@ -22,10 +22,8 @@
 // `action` and `action-quiet` is a button. the addition was decided with the employer-matching
 // thank-you, and a further name needs the same argument made again.
 //
-// `body` is the second, and it is the padded interior inside `card`: the deployment's own card
-// layout stands the form in a panel that already carries an inset, and the form's own inside it put
-// the controls two insets deep with no name that reached the second. naming it hands a host the
-// inset and the surface, and none of its children is named. it is also a layout container, the
+// `body` is the second, the padded interior inside `card`. a host can adjust that inset without
+// changing the card's edge or reaching any of the controls. it is also a layout container, the
 // grid whose one shrinking column holds every step to the card's width (`.card-body` in
 // ./styles/layout.css), and the paragraph below applies to it: a host's rule outranks that column
 // like any other, so custom-elements.json says a host may pad it and must not regrid it, and "the

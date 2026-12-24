@@ -82,9 +82,6 @@ export const GIFT_FORM_COLUMN = '[data-gift-form]';
 /** the container ./page.css makes the column, which the steps query. */
 export const GIFT_FORM_CONTAINER = 'gift-form';
 
-/** the panel's height, which ./page.css takes the card's edge and inset off on the card layout. */
-export const RESERVE_PANEL_PROPERTY = '--page-form-reserve-panel';
-
 /**
  * the form's published reserve, `RESERVE_PROPERTY` in packages/form/src/embed/reservation.ts, whose
  * module reads the form's sheets and so is no import of a donor page's script.
@@ -93,17 +90,15 @@ export const BOX_RESERVE_PROPERTY = '--donate-reserve';
 
 /** the loader's steps as a sheet: each `--donate-reserve` from its card width on, in `name`'s column. */
 function reserveSheet(name: string, reserve: GiftFormReserve): string {
-	const column = `[data-gift-form="${name}"]`;
-	const box = `${column} > :is([data-gift-form-reserve], bg-donate-form)`;
-	return [
-		`${column} { ${RESERVE_PANEL_PROPERTY}: ${reserve.panel}px; }`,
-		...reserve.steps.map(({ from, height }, at) => {
+	const box = `[data-gift-form="${name}"] > :is([data-gift-form-reserve], bg-donate-form)`;
+	return reserve.steps
+		.map(({ from, height }, at) => {
 			const rule = `${box} { ${BOX_RESERVE_PROPERTY}: ${height}px; }`;
 			return at === 0
 				? rule
 				: `@container ${GIFT_FORM_CONTAINER} (min-width: ${from}px) { ${rule} }`;
 		})
-	].join('\n');
+		.join('\n');
 }
 
 /** each previewed form's config as last drawn, by form id. the browser's alone. */

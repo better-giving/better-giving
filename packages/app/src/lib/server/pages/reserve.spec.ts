@@ -7,7 +7,6 @@ import {
 	type GiftFormReserve,
 	giftFormReserve,
 	NARROWEST_CARD_PX,
-	PANEL_CARD_PX,
 	RESERVES_HELD,
 	WIDEST_CARD_PX
 } from './reserve';
@@ -120,13 +119,6 @@ describe('the gift form’s reserve', () => {
 		expect(steps[2]?.from).toBeLessThanOrEqual(332);
 	});
 
-	it('reckons the card layout’s panel at the card its column is the content of', () => {
-		for (const [, config] of SHAPES)
-			expect(giftFormReserve(config, PLAIN).panel).toBe(
-				firstStepHeight(config, PLAIN, PANEL_CARD_PX)
-			);
-	});
-
 	it('leaves the program select out where the page holds the program', () => {
 		const config = { ...FOUR, program: PROGRAMS };
 		const choices = { ...PLAIN, programOnPage: true };
@@ -144,7 +136,9 @@ describe('the gift form’s reserve', () => {
 		expect(
 			WIDTHS.filter((card) => heldAt(opened, card) !== firstStepHeight(FOUR, choices, card))
 		).toEqual([]);
-		expect(opened.panel).toBeGreaterThan(giftFormReserve(FOUR, PLAIN).panel);
+		const closed = giftFormReserve(FOUR, PLAIN);
+		for (const { from, height } of opened.steps)
+			expect(height).toBeGreaterThan(heldAt(closed, from) ?? Number.POSITIVE_INFINITY);
 	});
 });
 
@@ -200,7 +194,11 @@ describe('the reserve a page request reuses', () => {
 		const held = giftFormReserve(base, PLAIN);
 		const reserve = giftFormReserve(changed as FormConfig, choices);
 		expect(reserve).not.toBe(held);
-		expect(reserve.panel).toBe(firstStepHeight(changed as FormConfig, choices, PANEL_CARD_PX));
+		expect(
+			WIDTHS.filter(
+				(card) => heldAt(reserve, card) !== firstStepHeight(changed as FormConfig, choices, card)
+			)
+		).toEqual([]);
 	});
 
 	it('holds a bounded number, dropping the one reckoned longest ago', () => {

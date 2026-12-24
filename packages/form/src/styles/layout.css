@@ -164,7 +164,7 @@ form {
  * `createSkeleton` in ../views.ts) and stands taller than a form offering one cadence, so left to
  * its content the wait would outgrow the page's box and give it back as the step lands. so the card
  * stops at the supplied height and its paint is cut there. `contain` rather than `overflow`: a host's
- * `::part(card)` may set `overflow: visible`, as the deployment's own card layout does, and the cut
+ * `::part(card)` may set `overflow: visible`, and the cut
  * skeleton would then paint over the page under the card. with nothing supplied there is no
  * ceiling, and a host's taller `slot="loading"` content grows the card as before. the paint
  * containment is on either way: what the wait's content paints outside its box (a shadow, a

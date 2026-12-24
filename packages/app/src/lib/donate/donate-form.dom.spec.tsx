@@ -8,8 +8,7 @@ import {
 	DonateForm,
 	type DonateFormProps,
 	GIFT_FORM_COLUMN,
-	GIFT_FORM_CONTAINER,
-	RESERVE_PANEL_PROPERTY
+	GIFT_FORM_CONTAINER
 } from './donate-form';
 import {
 	elementAttributes,
@@ -18,7 +17,7 @@ import {
 	RESERVE_HEIGHTS,
 	servedConfig
 } from './hydrate-form.testing';
-import { blocks, declared } from './page-colour.testing';
+import { blocks } from './page-colour.testing';
 
 // the one place a donor page mounts the gift form (./donate-form.tsx): the reserved box the server
 // writes in the element's place, at the steps the loader hands it, the element and its attributes
@@ -46,37 +45,26 @@ const BOX = { config: CONFIG, reserve: RESERVE_HEIGHTS } as const;
 const BOXES = ':is([data-gift-form-reserve], bg-donate-form)';
 
 /**
- * what the column's sheet hands its box: the panel's height on the column, and `--donate-reserve`
- * at each card width the sheet names, the first under no condition.
+ * the `--donate-reserve` the column's sheet hands its box at each card width it names, the first
+ * under no condition.
  */
-function heldBy(holder: ParentNode): {
-	panel: string | undefined;
-	steps: [string, string | undefined][];
-} {
+function heldBy(holder: ParentNode): [string, string | undefined][] {
 	const column = holder.querySelector(GIFT_FORM_COLUMN);
 	const sheet = column?.querySelector(':scope > style');
 	if (!column || !sheet) throw new Error('no column holding a sheet');
-	const at = `[data-gift-form="${column.getAttribute('data-gift-form')}"]`;
-	const box = `${at} > ${BOXES}`;
-	const read = blocks(sheet.textContent ?? '');
-	return {
-		panel: declared(read, at)[RESERVE_PANEL_PROPERTY],
-		steps: read.flatMap(({ at: [outer, inner], decls }) => {
-			if (outer === box && inner === undefined) return [['', decls['--donate-reserve']]];
-			const from = new RegExp(`^@container ${GIFT_FORM_CONTAINER} \\(min-width: (.+)\\)$`).exec(
-				outer ?? ''
-			)?.[1];
-			return from !== undefined && inner === box ? [[from, decls['--donate-reserve']]] : [];
-		})
-	};
+	const box = `[data-gift-form="${column.getAttribute('data-gift-form')}"] > ${BOXES}`;
+	return blocks(sheet.textContent ?? '').flatMap(({ at: [outer, inner], decls }) => {
+		if (outer === box && inner === undefined) return [['', decls['--donate-reserve']]];
+		const from = new RegExp(`^@container ${GIFT_FORM_CONTAINER} \\(min-width: (.+)\\)$`).exec(
+			outer ?? ''
+		)?.[1];
+		return from !== undefined && inner === box ? [[from, decls['--donate-reserve']]] : [];
+	});
 }
 
 /** what `heldBy` reads where the column holds `reserve`. */
 function holding(reserve: GiftFormReserve): ReturnType<typeof heldBy> {
-	return {
-		panel: `${reserve.panel}px`,
-		steps: reserve.steps.map((step, at) => [at === 0 ? '' : `${step.from}px`, `${step.height}px`])
-	};
+	return reserve.steps.map((step, at) => [at === 0 ? '' : `${step.from}px`, `${step.height}px`]);
 }
 
 function served(props: DonateFormProps): HTMLElement {
@@ -129,10 +117,9 @@ describe('the server’s first html', () => {
 				{ from: 240, height: 557.84375 },
 				{ from: 258.984375, height: 535.34375 },
 				{ from: 416, height: 551.34375 }
-			],
-			panel: 551.34375
+			]
 		},
-		{ steps: [{ from: 240, height: 499.5 }], panel: 441.5 }
+		{ steps: [{ from: 240, height: 499.5 }] }
 	])('draws the box at the loader’s steps, by the card’s width', (reserve) => {
 		expect(heldBy(served({ config: CONFIG, reserve }))).toEqual(holding(reserve));
 	});
@@ -142,7 +129,7 @@ describe('the server’s first html', () => {
 		holder.innerHTML = renderToString(
 			<>
 				<DonateForm {...BOX} />
-				<DonateForm config={CONFIG} reserve={{ ...RESERVE_HEIGHTS, panel: 1 }} />
+				<DonateForm config={CONFIG} reserve={{ steps: [{ from: 240, height: 1 }] }} />
 			</>
 		);
 		const columns = [...holder.querySelectorAll(GIFT_FORM_COLUMN)];

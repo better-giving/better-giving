@@ -19,8 +19,7 @@ export const RESERVE_HEIGHTS: GiftFormReserve = {
 		{ from: 240, height: 465.5 },
 		{ from: 258.984375, height: 447.5 },
 		{ from: 416, height: 463.5 }
-	],
-	panel: 463.5
+	]
 };
 
 const RULE = { percent: 0.029, fixedMinor: 30 };

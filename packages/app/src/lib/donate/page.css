@@ -114,11 +114,11 @@
  * panel, which on a phone holds the cover, the title, the lede and the goal, the letter's cover
  * frame, a tier card, and the donation box, which the form draws — is
  * `--page-plane`, slate 1, inside a `--_border` edge of `--page-plane-edge`, slate 6, at the corner
- * `--page-plane-radius`, and flat: its face and its edge are what set it apart from the wash. no
- * plane stands in another: the one that could, the box on the card's panel from 60rem, draws no fill,
- * edge or corner of its own there and reads as part of the panel, which already groups it; on
- * a phone, under the panel rather than in it, it is a plane again. the site nav and the site footer
- * stand off the ground and paint the registry's own `--background` and `--hairline`.
+ * `--page-plane-radius`, and flat: its face and its edge are what set it apart from the wash. the
+ * donation box is the one plane that stands in another, on the card's panel from 60rem, and it keeps
+ * its edge, corner and inset there: the box is a container of its own on every page and never reads
+ * as part of what holds it. the site nav and the site footer stand off the ground and paint the
+ * registry's own `--background` and `--hairline`.
  *
  * the wash. `--page-wash` is two soft radial tints laid over the solid ground, brand step 2,
  * `--accent-2`, at the first screen's start and brand step 3, `--accent-3`, at the page's far
@@ -715,9 +715,8 @@ body {
 	min-block-size: var(--donate-reserve);
 }
 
-/* the donation box on the page's own ground, the plain page's included, is a plane like the rest:
-   the plane's step-6 edge and the plane's corner; the form draws its slate-1 face. in a plane it is
-   none of these (the card layout's panel, below).
+/* the donation box is a plane of its own on every page, the card layout's panel included: the
+   plane's step-6 edge and the plane's corner; the form draws its slate-1 face.
    `card` is one of the form's public `::part()` names (packages/form/custom-elements.json), the
    dress any integrator can give it. the card clips to its own corner, so its insides follow. */
 .page bg-donate-form::part(card) {
@@ -731,7 +730,7 @@ body {
    plane is the layout's `::before`, laid over the rows from the cover's to `close`, the plane's
    inset under its last line: an area left out takes its row to nothing, so the plane closes on
    whichever of them stands last. wide, the page is one panel, a plane: the cover across its top,
-   and under it the words beside the box. */
+   and under it the words beside the box, which keeps its own edge there. */
 .page[data-layout='card'] .page-layout {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -847,39 +846,6 @@ body {
 
 	.page[data-layout='card'] [data-area='box'] {
 		margin-block-start: var(--page-card-inset);
-	}
-
-	/* the box on the panel is part of the plane it stands in: no fill, edge or corner of its own,
-	   and no inset of its own either. the form's inset is on its `body` part
-	   (packages/form/custom-elements.json), so the content stands on the panel's inset alone rather
-	   than two insets deep. with no corner drawn there is nothing to clip to, and a focus ring at the
-	   box's edge paints into the panel's inset rather than being cut off. */
-	.page[data-layout='card'] .page-layout bg-donate-form::part(card) {
-		background: transparent;
-		border: 0;
-		border-radius: 0;
-		overflow: visible;
-	}
-
-	.page[data-layout='card'] .page-layout bg-donate-form::part(body) {
-		padding: 0;
-	}
-
-	/* the reserve takes the same edge and inset off the panel's height: that step is reckoned for a
-	   card drawn with both whose content is the column, at the wide inset its body takes
-	   (`.card-body` in packages/form/src/styles/layout.css), and this rule outranks the column's
-	   steps. */
-	.page[data-layout='card']
-		.page-layout
-		[data-gift-form]
-		> :is([data-gift-form-reserve], bg-donate-form) {
-		--donate-reserve: calc(
-			var(--page-form-reserve-panel) -
-			2 *
-			var(--_border) -
-			2 *
-			var(--_inset-wide)
-		);
 	}
 }
 

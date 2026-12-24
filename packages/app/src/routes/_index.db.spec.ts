@@ -220,7 +220,7 @@ describe('GET / on a fresh deployment', () => {
 		const at = (programOnPage: boolean) =>
 			giftFormReserve(config, { programOnPage, openTribute: false });
 		expect(reserve).toEqual(at(true));
-		expect(reserve.panel).toBeLessThan(at(false).panel);
+		expect(reserve.steps[0]?.height).toBeLessThan(at(false).steps[0]?.height ?? 0);
 		const box = area(markup(answered.data), 'box');
 		for (const { height } of reserve.steps) expect(box).toContain(`--donate-reserve: ${height}px;`);
 	});

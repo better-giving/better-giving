@@ -13,12 +13,7 @@ import { RESERVE_PROPERTY } from '@better-giving/form/embed/reservation';
 import { brandScaleCss, generateBrandScale } from '@better-giving/form/styles/radix-scale';
 import { afterAll, describe, expect, it } from 'vitest';
 import { LAYOUTS } from '../page/shape';
-import {
-	BOX_RESERVE_PROPERTY,
-	GIFT_FORM_COLUMN,
-	GIFT_FORM_CONTAINER,
-	RESERVE_PANEL_PROPERTY
-} from './donate-form';
+import { BOX_RESERVE_PROPERTY, GIFT_FORM_COLUMN, GIFT_FORM_CONTAINER } from './donate-form';
 import { blocks, declared, type Scope, steps, substitute } from './page-colour.testing';
 import { PageRoot } from './page-root';
 import { Glyph } from './sections/glyph';
@@ -227,8 +222,8 @@ describe('the names ./page.css reads and writes', () => {
 		]);
 	});
 
-	it('reads every `--page-*` name from itself, the page root, or the gift form’s reserve', () => {
-		const inline = [...Object.keys(root().inline), RESERVE_PANEL_PROPERTY];
+	it('reads every `--page-*` name from itself or the page root', () => {
+		const inline = Object.keys(root().inline);
 		const own = declares(pageText, '--page-');
 		expect(
 			[...reads(pageText, '--page-')].filter((n) => !own.has(n) && !inline.includes(n))
@@ -252,7 +247,6 @@ describe('the names ./page.css reads and writes', () => {
 // steps are the sheet ./donate-form.tsx writes, held by ./donate-form.dom.spec.tsx; what this sheet
 // owes them is a column as wide as the card to query.
 describe('the gift form’s reserve', () => {
-	const SHAPES = ':is([data-gift-form-reserve], bg-donate-form)';
 	const holding = (decls: Scope) => decls['min-block-size'];
 
 	it('makes the form’s column the container its steps query', () => {
@@ -271,25 +265,13 @@ describe('the gift form’s reserve', () => {
 		expect(sizing.map(({ at }) => at.join(' » '))).toEqual([]);
 	});
 
-	it('hands it the panel’s height less its edge and inset on the card layout’s panel', () => {
-		expect(
-			declared(
-				page,
-				'@container page (min-width: 60rem)',
-				`.page[data-layout='card'] .page-layout ${GIFT_FORM_COLUMN} > ${SHAPES}`
-			)[RESERVE_PROPERTY]
-		).toBe(`calc( var(${RESERVE_PANEL_PROPERTY}) - 2 * var(--_border) - 2 * var(--_inset-wide) )`);
-	});
-
 	it('hands the column’s steps to the form’s published reserve', () => {
 		expect(BOX_RESERVE_PROPERTY).toBe(RESERVE_PROPERTY);
 	});
 
-	it('picks no height but the panel’s, the column’s steps picking the rest', () => {
+	it('picks no height of its own, the column’s steps picking every one', () => {
 		const picking = page.filter(({ decls }) => RESERVE_PROPERTY in decls);
-		expect(picking.map(({ at }) => at.join(' » '))).toEqual([
-			`@container page (min-width: 60rem) » .page[data-layout='card'] .page-layout ${GIFT_FORM_COLUMN} > ${SHAPES}`
-		]);
+		expect(picking.map(({ at }) => at.join(' » '))).toEqual([]);
 	});
 
 	it('holds the box and the undefined element at what it hands the element, and nowhere else', () => {
@@ -1079,17 +1061,7 @@ describe('the card layout', () => {
 		expect(ordered).toEqual([]);
 	});
 
-	it('draws the box on the wide panel as part of the panel: no fill, edge or corner of its own', () => {
-		expect(declared(page, WIDE, `${CARD} .page-layout bg-donate-form::part(card)`)).toEqual({
-			background: 'transparent',
-			border: '0',
-			'border-radius': '0',
-			overflow: 'visible'
-		});
-		// and its interior stands on the panel's own inset, not one inset deeper.
-		expect(declared(page, WIDE, `${CARD} .page-layout bg-donate-form::part(body)`)).toEqual({
-			padding: '0'
-		});
+	it('stands the words and the box one inset under the wide panel’s top', () => {
 		expect(declared(page, WIDE, `${CARD} [data-area='title']`).margin).toBe(
 			'var(--page-card-inset) 0 0'
 		);
@@ -1099,60 +1071,31 @@ describe('the card layout', () => {
 	});
 });
 
-describe('no card inside a card', () => {
-	// a plane is a step-1 card on the wash, and its step-6 edge is what makes it one; a plane standing
-	// in another is an edge inside an edge, grouping drawn twice. the box is the one plane the form
-	// draws, and it stands in `.page-layout` in every layout, so wherever a layout paints
-	// `.page-layout` itself as a plane, the box there draws none of a plane's dress.
+describe('the donation box is its own container', () => {
+	// on every page and at every width the box shows its own edge and its own fill, so it never reads
+	// as part of what it stands on: the wash, or the card layout's panel, the one plane that holds it.
 	// happy-dom does no layout, so where the box stands is read off the sheet.
 	const WIDE = '@container page (min-width: 60rem)';
-	const WIDTHS: readonly (readonly string[])[] = [[], [WIDE]];
-	const layouts = [...LAYOUTS, 'donation'] as const;
 	const PLANE = 'var(--page-plane)';
 	const EDGE = 'var(--_border) solid var(--page-plane-edge)';
-	const at = (inside: readonly string[], selector: string) =>
-		page.filter((b) => b.at.join(' » ') === [...inside, selector].join(' » '));
 
-	const holding = layouts.flatMap((layout) =>
-		WIDTHS.flatMap((inside) =>
-			at(inside, `.page[data-layout='${layout}'] .page-layout`).some(
-				({ decls }) => decls.background === PLANE
-			)
-				? [{ layout, inside }]
-				: []
-		)
-	);
-
-	it('finds the plane that holds the box: the card’s panel from 60rem', () => {
-		expect(holding).toEqual([{ layout: 'card', inside: [WIDE] }]);
-	});
-
-	it.each(
-		holding.map(({ layout, inside }) => [layout, inside.join(' ') || 'phone', inside] as const)
-	)('the box in the %s layout’s plane (%s) draws no fill or edge', (layout, _, inside) => {
-		const box = at(
-			inside,
-			`.page[data-layout='${layout}'] .page-layout bg-donate-form::part(card)`
-		);
-		expect(box).toHaveLength(1);
-		expect(box[0]?.decls).toMatchObject({ background: 'transparent', border: '0' });
-	});
-
-	it('keeps the box a card where it stands on the wash, the phone’s card layout included', () => {
-		expect(declared(page, '.page bg-donate-form::part(card)')).toMatchObject({
+	it('draws the plane’s edge and corner on the box', () => {
+		expect(declared(page, '.page bg-donate-form::part(card)')).toEqual({
 			'border-color': 'var(--page-plane-edge)',
 			'border-radius': 'var(--page-plane-radius)'
 		});
-		const unset = page.filter(
-			({ at: [first, ...rest], decls }) =>
-				rest.length === 0 &&
-				first?.includes('::part(card)') === true &&
-				(decls.border !== undefined || decls.background !== undefined)
-		);
-		expect(unset).toEqual([]);
 	});
 
-	it('edges every plane on the wash in step 6, and the box is the one a plane holds', () => {
+	it('keeps the form’s border, fill and padding in every layout at every width', () => {
+		const dressing = page.filter(
+			({ at, decls }) =>
+				/::part\((card|body)\)/.test(at.at(-1) ?? '') &&
+				Object.keys(decls).some((key) => /^(background|border|padding)(-|$)/.test(key))
+		);
+		expect(dressing.map(({ at }) => at.join(' » '))).toEqual(['.page bg-donate-form::part(card)']);
+	});
+
+	it('edges every plane on the wash in step 6', () => {
 		const planes = page
 			.filter(({ decls }) => decls.background === PLANE)
 			.map(({ at, decls }) => [at.join(' » '), decls.border ?? decls['border-block-end']]);
