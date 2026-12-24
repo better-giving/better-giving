@@ -207,24 +207,29 @@ describe('the donation box in a preview', () => {
 		expect(config.currencies[0].suggestedAmountsMinor).toEqual([2500, 5000, 10000]);
 	});
 
-	it('is drawn for a live campaign past its end date', async () => {
-		const campaign = await neverPublishedCampaign(defaultCampaign());
-		const content = { ...defaultCampaign(), endsAt: Date.now() - 1_000, endsZone: 'UTC' };
-		await db.batch([
-			db
-				.update(pageTable)
-				.set({
-					published: true,
-					firstPublishedAt: new Date(),
-					content: JSON.stringify(content)
-				})
-				.where(eq(pageTable.id, campaign.id)),
-			db.update(form).set({ status: 'live' }).where(eq(form.id, campaign.formId))
-		]);
+	it.each([false, true])(
+		'shows the ended page past the end date (published %s)',
+		async (published) => {
+			const campaign = await neverPublishedCampaign(defaultCampaign());
+			const content = { ...defaultCampaign(), endsAt: Date.now() - 1_000, endsZone: 'UTC' };
+			await db.batch([
+				db
+					.update(pageTable)
+					.set({
+						published,
+						firstPublishedAt: new Date(),
+						content: JSON.stringify(content)
+					})
+					.where(eq(pageTable.id, campaign.id)),
+				db
+					.update(form)
+					.set({ status: published ? 'live' : 'draft' })
+					.where(eq(form.id, campaign.formId))
+			]);
 
-		const { config } = await open(campaign.id);
-		expect(config.formId).toBe(campaign.formId);
-	});
+			expect(await load(campaign.id)).toMatchObject({ kind: 'ended', name: 'Winter coat drive' });
+		}
+	);
 
 	it('carries the campaign’s amount labels', async () => {
 		const campaign = await neverPublishedCampaign({

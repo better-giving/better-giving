@@ -98,6 +98,7 @@ function DonationPageGeneralCardFields({ seed, version }: CardProps<DonationPage
 					middle, so keep faces and words there.
 				</p>
 				<BannerPicker
+					noun="photo"
 					src={banner.photo?.src}
 					state={banner.state}
 					onCropping={banner.onCropping}

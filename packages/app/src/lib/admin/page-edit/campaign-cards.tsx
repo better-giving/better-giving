@@ -665,7 +665,12 @@ function EndDateCardFields({
 	ended,
 	children
 }: CardProps<CampaignEndSeed> & { ended: boolean; children: ReactNode }) {
-	const [form, fields] = useAdminForm(END, useScreenAnswer(), { defaultValue: { ...seed.boxes } });
+	const answer = useScreenAnswer();
+	const [form, fields] = useAdminForm(END, answer, { defaultValue: { ...seed.boxes } });
+	// Ending today can leave the saved day unchanged. Drop any date still being typed.
+	useEffect(() => {
+		if (answer?.finished === 'page-end') document.forms.namedItem(form.id)?.reset();
+	}, [answer, form.id]);
 	// set after hydration: the server does not know the browser's today.
 	const [earliest, setEarliest] = useState<string | undefined>(undefined);
 	useEffect(() => setEarliest(today()), []);
@@ -686,6 +691,7 @@ function EndDateCardFields({
 			}}
 		>
 			<DateField
+				key={String(ended)}
 				id={fields.end_date.id}
 				name={fields.end_date.name}
 				label="End date"

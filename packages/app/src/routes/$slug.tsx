@@ -14,10 +14,9 @@ import { shareImage } from '$lib/page/image-src';
 import { checkSlug } from '$lib/page/slug';
 import { meterDonorPage } from '$lib/server/api/meter';
 import { donorPageRateLimitRefusal } from '$lib/server/api/rate-limit';
-import { readOrgProfile, readOrgProfileLogo } from '$lib/server/org/queries';
 import { readServedCampaign } from '$lib/server/pages/campaign';
 import {
-	endedFooter,
+	loadEndedCampaign,
 	loadPageView,
 	refusedPage,
 	withFundraiserEntry
@@ -71,18 +70,9 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	const campaign = await readServedCampaign(db, address.slug, now);
 	if (campaign === null) return refusedPage();
 	if (campaign.ended) {
-		const [profile, logo] = await Promise.all([readOrgProfile(db), readOrgProfileLogo(db)]);
-		return data(
-			{
-				kind: 'ended',
-				name: campaign.name,
-				orgName: profile?.legalName ?? null,
-				look: { brandColour: profile?.brandColour ?? null },
-				logo,
-				footer: endedFooter(profile)
-			} as const,
-			{ headers: { 'cache-control': 'no-store' } }
-		);
+		return data(await loadEndedCampaign(db, campaign.name), {
+			headers: { 'cache-control': 'no-store' }
+		});
 	}
 	const loaded = await loadPageView(
 		db,

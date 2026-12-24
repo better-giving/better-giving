@@ -187,12 +187,7 @@ export default function CampaignEditPage({ loaderData }: Route.ComponentProps) {
 								<div className="adm-stack">
 									<SettingsCard seed={loaderData.seeds.settings} version={version} />
 									<BenefitCard seed={loaderData.seeds.benefit} version={version} />
-									<EndDateCard
-										key={String(status.ended)}
-										seed={loaderData.seeds.end}
-										version={version}
-										ended={status.ended}
-									>
+									<EndDateCard seed={loaderData.seeds.end} version={version} ended={status.ended}>
 										{status.endable ? finish : null}
 									</EndDateCard>
 									{status.deletable ? finish : null}

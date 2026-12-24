@@ -166,6 +166,16 @@ describe('the Home page edit page', () => {
 		expect(document.querySelector('[role="switch"][name="published"]')).toBeNull();
 	});
 
+	it('adds and removes a suggested amount before any save, without posting the card', async () => {
+		await screen();
+		const amounts = () => document.querySelectorAll('[name^="suggested_amounts["]');
+		await act(async () => button('Add an amount').click());
+		expect(amounts()).toHaveLength(2);
+		await act(async () => button('Remove suggested amount 2').click());
+		expect(amounts()).toHaveLength(1);
+		expect(posted).toEqual([]);
+	});
+
 	// this screen is the one place on the staff surface that opens the live home page: the shell
 	// carries no way to it.
 	it('offers one link to the live page', async () => {

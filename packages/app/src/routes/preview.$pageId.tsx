@@ -3,6 +3,7 @@ import { DonateNotice } from '$lib/donate/notice';
 import { PageWithCard, type PageWithCardProps } from '$lib/donate/page-with-card';
 import {
 	donorPageLinks,
+	EndedCampaignPage,
 	FORM_LOOK,
 	PlainDonationPage,
 	PlainPage,
@@ -11,8 +12,15 @@ import {
 import { useShowMoreMessages } from '$lib/donate/show-more';
 import { StaffMarkerContext } from '$lib/donate/staff-marker-context';
 import { staffGate } from '$lib/server/auth/gate';
+import { hasEnded } from '$lib/page/ended';
+import { campaignName } from '$lib/server/pages/page-writer';
 import { readPage } from '$lib/server/pages/queries';
-import { loadPageView, refusedPage, withFundraiserEntry } from '$lib/server/pages/view';
+import {
+	loadEndedCampaign,
+	loadPageView,
+	refusedPage,
+	withFundraiserEntry
+} from '$lib/server/pages/view';
 import { database, platform } from '../context';
 import type { DonorPolicyHandle } from '../document-policy';
 import type { Route } from './+types/preview.$pageId';
@@ -27,8 +35,8 @@ import type { Route } from './+types/preview.$pageId';
 // other.
 //
 // **what it draws is the page as it is stored, published or not**: a campaign that is not published
-// opens for staff here and for nobody at its address, and draws its box though its settings row
-// takes no gift ($lib/server/pages/view.ts).
+// opens for staff here and for nobody at its address, and draws its box unless the campaign
+// has ended ($lib/server/pages/view.ts).
 //
 // **nothing in it acts.** the renderer's preview mode lets no press through outside the messages
 // from donors and draws the donation box inert, so no gift can start here
@@ -46,6 +54,9 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	const page = await readPage(db, params.pageId);
 	if (page === null) throw data(null, { status: 404 });
 	const now = Date.now();
+	if (page.type === 'campaign' && hasEnded(page, now)) {
+		return loadEndedCampaign(db, campaignName(page));
+	}
 	const loaded = await loadPageView(
 		db,
 		env,
@@ -74,7 +85,7 @@ export function headers(): Headers {
 export const handle: DonorPolicyHandle = { documentPolicy: 'donor' };
 
 export function links(): Route.LinkDescriptors {
-	return donorPageLinks(STORED_PAGE_SHEETS);
+	return donorPageLinks(STORED_PAGE_SHEETS, [], 600);
 }
 
 // the preview is what a donor sees, and a donor carries no returning-staff marker: the footer is
@@ -89,6 +100,8 @@ export default function PagePreview(props: Route.ComponentProps) {
 
 function PreviewBody({ loaderData }: Route.ComponentProps) {
 	switch (loaderData.kind) {
+		case 'ended':
+			return <EndedCampaignPage {...loaderData} />;
 		case 'page':
 			return <CardPage {...loaderData.view} profile={loaderData.profile} now={loaderData.now} />;
 		case 'plain':

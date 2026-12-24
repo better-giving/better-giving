@@ -209,6 +209,11 @@ export function SectionCard({
 	const retry =
 		refusal === UNREACHED || refusal === 'Saving failed and nothing was changed. Try again.';
 	const submit = (event: SubmitEvent<HTMLFormElement>) => {
+		// Conform posts Add and Remove locally, even on an untouched card.
+		if (event.nativeEvent.submitter?.getAttribute('name') === '__intent__') {
+			form.onSubmit(event);
+			return;
+		}
 		if (writing || !changed || held) {
 			event.preventDefault();
 			return;

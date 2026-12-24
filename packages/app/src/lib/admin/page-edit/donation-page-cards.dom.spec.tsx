@@ -187,7 +187,7 @@ describe('the title card', () => {
 
 	it('discards both a removed banner and a replacement along with unsaved text', async () => {
 		const { root, saves } = card(STORED);
-		await act(async () => button(root, 'Remove the banner').click());
+		await act(async () => button(root, 'Remove the photo').click());
 		await act(async () => button(root, 'Discard').click());
 		expect(art(root)?.getAttribute('src')).toBe('/image/img_1');
 		type(root, 'heading');
@@ -205,7 +205,7 @@ describe('the title card', () => {
 		const { root, saves } = card(STORED);
 		expect(art(root)?.getAttribute('src')).toBe('/image/img_1');
 
-		await act(async () => button(root, 'Remove the banner').click());
+		await act(async () => button(root, 'Remove the photo').click());
 
 		expect(art(root)).toBeNull();
 		expect(saves).toEqual([]);
@@ -216,7 +216,7 @@ describe('the title card', () => {
 
 	it('holds a changed card’s Save while a banner is uploading', async () => {
 		const { root, uploads } = card(STORED, () => new Promise(() => {}));
-		await act(async () => button(root, 'Remove the banner').click());
+		await act(async () => button(root, 'Remove the photo').click());
 		expect(held(root)).toBe(false);
 
 		await pickAndCrop(root);
@@ -228,7 +228,7 @@ describe('the title card', () => {
 	it('holds a changed card’s Save while a banner is being cut, before its upload starts', async () => {
 		cropBanner.mockImplementationOnce(() => new Promise(() => {}));
 		const { root, uploads } = card(STORED);
-		await act(async () => button(root, 'Remove the banner').click());
+		await act(async () => button(root, 'Remove the photo').click());
 		expect(held(root)).toBe(false);
 
 		await pickAndCrop(root);

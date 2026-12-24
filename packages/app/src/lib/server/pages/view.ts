@@ -454,6 +454,18 @@ function orgInfo(config: FormConfig, profile: OrgProfile | null): OrgInfo {
 	return { legalName: config.orgLegalName, ein: config.ein, ...donorContact(profile) };
 }
 
+export async function loadEndedCampaign(db: Db, name: string) {
+	const [profile, logo] = await Promise.all([readOrgProfile(db), readOrgProfileLogo(db)]);
+	return {
+		kind: 'ended',
+		name,
+		orgName: profile?.legalName ?? null,
+		look: { brandColour: profile?.brandColour ?? null },
+		logo,
+		footer: endedFooter(profile)
+	} as const;
+}
+
 /**
  * the site footer of an ended page, which serves no config: the legal name and EIN off the profile,
  * the columns the served config copies them from (`readPublishedConfig` in

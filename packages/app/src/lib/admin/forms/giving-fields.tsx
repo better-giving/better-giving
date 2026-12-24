@@ -256,6 +256,7 @@ export function FormGivingFields({
 			hydrated
 		),
 		id: addId,
+		hidden: homePage && amounts.rows.length >= MAX_SUGGESTED_AMOUNTS,
 		...(capError ? { 'aria-describedby': capErrorId } : {})
 	};
 	const suggestedHintId = `${amounts.id}-hint`;
