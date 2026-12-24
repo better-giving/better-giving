@@ -1,11 +1,11 @@
 import { and, eq, gt, isNull } from 'drizzle-orm';
 import { PHOTOS_MAX, type Page as PageDocument } from '../../page/catalog';
-import { readDocument } from '../pages/document';
+import { readContent } from '../pages/document';
 import type { Db } from '../db/client';
 import { connectorKey, photoLink, type PhotoLink } from '../db/schema';
 import { freeImageStatements } from '../images/free';
 import { readPostedPhoto } from '../images/intake';
-import { editPageDraft } from '../pages/draft-writer';
+import { editPage } from '../pages/page-writer';
 import { readPage } from '../pages/queries';
 import { hashOf, randomToken } from './keys';
 
@@ -14,8 +14,9 @@ import { hashOf, randomToken } from './keys';
 // it on their phone (src/routes/photo.$token.tsx), or a server caller posts to the token-free
 // endpoint (src/routes/photo._index.ts) with the token in `Authorization: Bearer`. neither needs a
 // dashboard session — the token is the permission, and it is good for `PHOTO_LINK_TTL_MS`, for one
-// upload, while the connection that asked for it stands. the photo lands in the draft only, through
-// `editPageDraft`. only a campaign holds photos: the donation page draws one fixed layout with none.
+// upload, while the connection that asked for it stands. the photo lands on the page through
+// `editPage`, where donors see it at once if it is published. only a campaign holds photos: the
+// donation page draws one fixed layout with none.
 
 export const PHOTO_LINK_TTL_MS = 30 * 60_000;
 
@@ -96,11 +97,11 @@ export async function makePhotoLink(
 		};
 	}
 	const slot = typeof input.slot === 'string' ? input.slot : null;
-	const draft = readDocument(row, 'draft', row.draft);
+	const read = readContent(row);
 	if (
-		draft.ok &&
-		placeOf(draft.page, slot) === 'added' &&
-		(draft.page.photos ?? []).length >= PHOTOS_MAX
+		read.ok &&
+		placeOf(read.page, slot) === 'added' &&
+		(read.page.photos ?? []).length >= PHOTOS_MAX
 	) {
 		return {
 			ok: false,
@@ -190,11 +191,11 @@ export async function placePostedPhoto(
 		await db.batch(freeImageStatements(db, photo.id));
 		return { ok: false, status: 404, error: 'The page this photo was for is gone.' };
 	}
-	const written = await editPageDraft(
+	const written = await editPage(
 		db,
 		target.type === 'campaign' ? { type: 'campaign', id: target.id } : { type: 'donation_page' },
 		'current',
-		(draft) => ({ ok: true, draft: withPhoto(draft, link.slot, photo.id) })
+		(held) => ({ ok: true, content: withPhoto(held, link.slot, photo.id) })
 	);
 	if (written.kind === 'written') return { ok: true };
 	console.error(`placing photo ${photo.id} from link ${link.id} failed: ${written.kind}`);
@@ -211,25 +212,25 @@ export async function placePostedPhoto(
 type Place = 'cover' | { readonly replaces: number } | 'added';
 
 /**
- * where a photo for `slot` lands on `draft`: the cover, or the place of a photo beside it where the
- * draft holds one; `new` after the rest; with none named, or a place it does not hold, the cover
+ * where a photo for `slot` lands on `page`: the cover, or the place of a photo beside it where the
+ * page holds one; `new` after the rest; with none named, or a place it does not hold, the cover
  * where there is none, else after the rest. a slot read as nothing — a link made before slots,
  * naming a block — is none named.
  */
-function placeOf(draft: PageDocument, slot: string | null): Place {
+function placeOf(page: PageDocument, slot: string | null): Place {
 	const read = slot === null ? null : parseSlot(slot);
 	if (read?.kind === 'cover') return 'cover';
 	if (read?.kind === 'new') return 'added';
-	if (read?.kind === 'photo' && read.at < (draft.photos ?? []).length) return { replaces: read.at };
-	return draft.hero === undefined ? 'cover' : 'added';
+	if (read?.kind === 'photo' && read.at < (page.photos ?? []).length) return { replaces: read.at };
+	return page.hero === undefined ? 'cover' : 'added';
 }
 
-/** `draft` with `imageId` where `placeOf` puts a photo for `slot`. */
-export function withPhoto(draft: PageDocument, slot: string | null, imageId: string): PageDocument {
+/** `page` with `imageId` where `placeOf` puts a photo for `slot`. */
+export function withPhoto(page: PageDocument, slot: string | null, imageId: string): PageDocument {
 	const photo = { imageId, alt: null };
-	const photos = draft.photos ?? [];
-	const place = placeOf(draft, slot);
-	if (place === 'cover') return { ...draft, hero: photo };
-	if (place === 'added') return { ...draft, photos: [...photos, photo] };
-	return { ...draft, photos: photos.map((one, at) => (at === place.replaces ? photo : one)) };
+	const photos = page.photos ?? [];
+	const place = placeOf(page, slot);
+	if (place === 'cover') return { ...page, hero: photo };
+	if (place === 'added') return { ...page, photos: [...photos, photo] };
+	return { ...page, photos: photos.map((one, at) => (at === place.replaces ? photo : one)) };
 }

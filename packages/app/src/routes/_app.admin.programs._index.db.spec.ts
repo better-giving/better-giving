@@ -105,8 +105,7 @@ async function refusing(write: 'insert' | 'delete', press: () => Promise<Respons
 
 /** a campaign whose donation form is pinned to `programId`. */
 const campaignFor = (programId: string) =>
-	insertPage(db, 'campaign', {
-		...defaultCampaign(),
+	insertPage(db, 'campaign', defaultCampaign(), {
 		settings: { ...SETTINGS, programMode: 'pinned', programId }
 	});
 

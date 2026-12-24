@@ -1,32 +1,34 @@
 import { groupedEntry } from '../../forms/amounts';
 import type {
-	BannerState,
 	CampaignGeneralSeed,
 	CampaignGoalSeed,
+	CampaignGivingSeed,
+	CampaignBenefitSeed,
+	CampaignEndSeed,
 	CampaignMediaSeed,
 	CampaignSettingsSeed,
 	DonationPageAboutSeed,
 	DonationPageGeneralSeed,
 	DonationPageGivingSeed,
 	DonationPageSettingsSeed,
-	EditBanner,
+	PageStatus,
 	PlacedPhoto
 } from '../../page/edit-forms';
 import { endDayOf } from '../../page/end-date';
-import { stateAt } from '../../page/ended';
+import { hasEnded, stateAt } from '../../page/ended';
 import { imageSrc } from '../../page/image-src';
 import { shownVideos, type VideoCardSeed, VIDEOS_MAX } from '../../page/videos';
 import type { RichTextDocument } from '../../rich-text/document';
 import type { Db } from '../db/client';
 import type { Page } from '../db/schema';
-import { readableDraft } from './document';
+import { readableContent } from './document';
 import { readEditorSettings } from './editor';
+import { readOwnedRow } from './queries';
 
 // what a page's edit screen is drawn with: each section card's seed ($lib/page/edit-forms.ts) and
-// the banner over them, read from the page row as it stands. the cards' seeds read the draft, which
-// is what every card writes; the banner reads where the page stands against what donors see.
+// where the page stands, read from the page row and the settings row it owns.
 //
-// the seeds read a draft the read rule passes, so a loader asks `unreadableEditor` in ./editor.ts
+// the seeds read content the read rule passes, so a loader asks `isUnreadable` in ./editor.ts
 // first and draws its notice in their place where the rule refuses it.
 
 const BLANK_STORY: RichTextDocument = { type: 'doc', content: [{ type: 'paragraph' }] };
@@ -37,7 +39,7 @@ const placed = (imageId: string | undefined): PlacedPhoto | null =>
 	imageId === undefined ? null : { imageId, src: imageSrc(imageId) };
 
 /**
- * a campaign's four cards' seeds. whether monthly is offered is read as the box's served config
+ * a campaign's cards' seeds. whether monthly is offered is read as the box's served config
  * reads it, off `origin`, the origin the request arrived on (`readEditorSettings`).
  */
 export async function readCampaignEditSeeds(
@@ -49,51 +51,70 @@ export async function readCampaignEditSeeds(
 	general: CampaignGeneralSeed;
 	media: CampaignMediaSeed;
 	goal: CampaignGoalSeed;
+	giving: CampaignGivingSeed;
+	benefit: CampaignBenefitSeed;
+	end: CampaignEndSeed;
 	settings: CampaignSettingsSeed;
 }> {
-	const draft = readableDraft(row);
+	const content = readableContent(row);
 	const read = await readEditorSettings(db, env, row, origin);
-	const amounts = draft.settings?.suggestedAmounts ?? [];
-	const labelOf = new Map((draft.amountLabels ?? []).map((each) => [each.amountMinor, each.label]));
+	const { suggestedAmounts: amounts } = await readOwnedRow(db, row);
+	const labelOf = new Map(
+		(content.amountLabels ?? []).map((each) => [each.amountMinor, each.label])
+	);
 	return {
 		general: {
-			// what General last saved, which Publish takes live: the draft's, else the row's.
-			boxes: { name: draft.name ?? row.name ?? '', slug: draft.slug ?? row.slug ?? '' },
-			story: draft.story ?? BLANK_STORY
+			boxes: { name: row.name ?? '', slug: row.slug ?? '' }
 		},
 		media: {
 			boxes: {
-				hero_image_id: draft.hero?.imageId ?? ''
+				hero_image_id: content.hero?.imageId ?? '',
+				share_message: content.shareMessage ?? ''
 			},
-			hero: placed(draft.hero?.imageId)
+			hero: placed(content.hero?.imageId),
+			story: content.story ?? BLANK_STORY
 		},
 		goal: {
 			boxes: {
-				goal_mode: draft.goalMinor === undefined ? 'none' : 'fixed',
+				goal_mode: content.goalMinor === undefined ? 'none' : 'fixed',
 				goal_amount:
-					draft.goalMinor === undefined ? '' : groupedEntry(draft.goalMinor, read.currency),
+					content.goalMinor === undefined ? '' : groupedEntry(content.goalMinor, read.currency)
+			},
+			currency: read.currency
+		},
+		giving: {
+			boxes: {
+				min_minor: read.boxes.min_minor,
+				max_minor: read.boxes.max_minor,
 				amount: amounts.map((minor) => groupedEntry(minor, read.currency)),
 				amount_label: amounts.map((minor) => labelOf.get(minor) ?? '')
 			},
 			currency: read.currency
 		},
-		settings: {
+		settings: { ...donationBox(read), hasBenefit: read.boxes.benefit_value_minor !== '' },
+		benefit: {
 			boxes: {
-				program_mode: read.boxes.program_mode,
-				program_id: read.boxes.program_id,
-				min_minor: read.boxes.min_minor,
-				max_minor: read.boxes.max_minor,
 				benefit_description: read.boxes.benefit_description,
-				benefit_value_minor: read.boxes.benefit_value_minor,
-				...read.switches,
-				share_message: draft.shareMessage ?? '',
-				end_date: endDayOf(draft) ?? ''
+				benefit_value_minor: read.boxes.benefit_value_minor
 			},
-			currency: read.currency,
-			programs: read.programs,
-			retired: read.retired,
-			monthlyOffered: read.monthlyOffered
-		}
+			currency: read.currency
+		},
+		end: { boxes: { end_date: endDayOf(content) ?? '' } }
+	};
+}
+
+function donationBox(
+	read: Awaited<ReturnType<typeof readEditorSettings>>
+): DonationPageSettingsSeed {
+	return {
+		boxes: {
+			program_mode: read.boxes.program_mode,
+			program_id: read.boxes.program_id,
+			...read.switches
+		},
+		programs: read.programs,
+		retired: read.retired,
+		monthlyOffered: read.monthlyOffered
 	};
 }
 
@@ -110,60 +131,48 @@ export async function readDonationPageEditSeeds(
 	settings: DonationPageSettingsSeed;
 	videos: VideoCardSeed;
 }> {
-	const draft = readableDraft(row);
-	const videos = shownVideos(draft.videos);
+	const content = readableContent(row);
+	const videos = shownVideos(content.videos);
 	const read = await readEditorSettings(db, env, row, origin);
 	return {
-		general: { boxes: { heading: draft.heading } },
-		about: {
+		general: {
 			boxes: {
-				mission: draft.mission ?? '',
-				vision: draft.vision ?? '',
-				banner_image_id: draft.bannerImageId ?? ''
+				heading: content.heading,
+				banner_image_id: content.bannerImageId ?? '',
+				share_message: content.shareMessage ?? ''
 			},
-			banner: placed(draft.bannerImageId)
+			banner: placed(content.bannerImageId)
 		},
+		about: { boxes: { mission: content.mission ?? '', vision: content.vision ?? '' } },
 		giving: {
-			boxes: read.boxes,
-			currency: read.currency,
-			programs: read.programs,
-			retired: read.retired
+			boxes: {
+				min_minor: read.boxes.min_minor,
+				max_minor: read.boxes.max_minor,
+				suggested_amounts: read.boxes.suggested_amounts
+			},
+			currency: read.currency
 		},
-		settings: {
-			boxes: { ...read.switches, share_message: draft.shareMessage ?? '' },
-			monthlyOffered: read.monthlyOffered
-		},
+		settings: donationBox(read),
 		videos: { videos, count: videos.length, cap: VIDEOS_MAX }
 	};
 }
 
-/**
- * the banner over a page's edit screen as of `now`: a campaign past its published end reads ended
- * (../../page/ended.ts). Unpublish is offered on a public campaign, End on one live or unpublished,
- * and Delete on one never published.
- */
-export function editBanner(row: Page, now: number): EditBanner {
+/** where a page stands as of `now` (../../page/ended.ts), for the presses its editor draws. */
+export function pageStatus(row: Page, now: number): PageStatus {
 	const state = stateAt(row, now);
-	const campaign = row.type === 'campaign';
+	const ended = row.published ? state === 'ended' : hasEnded(row, now);
 	return {
-		state: bannerState(state, row),
-		address: campaign ? (row.slug === null ? null : `/${row.slug}`) : DONATION_PAGE_ADDRESS,
+		state,
+		ended,
+		published: row.published,
+		address:
+			row.type === 'donation_page'
+				? DONATION_PAGE_ADDRESS
+				: row.slug === null
+					? null
+					: `/${row.slug}`,
 		preview: `/preview/${row.id}`,
-		unpublishable: campaign && state === 'live',
-		endable: campaign && (state === 'live' || state === 'unpublished'),
-		deletable: campaign && state === 'never_published',
-		undoable: state === 'live' && row.lastPublished !== null
+		endable: row.type === 'campaign' && row.firstPublishedAt !== null && !ended,
+		deletable: row.type === 'campaign' && row.firstPublishedAt === null
 	};
-}
-
-function bannerState(state: Page['state'], row: Page): BannerState {
-	switch (state) {
-		case 'never_published':
-		case 'unpublished':
-			return 'not_public';
-		case 'ended':
-			return 'ended';
-		case 'live':
-			return row.draft === row.published ? 'public' : 'changed';
-	}
 }

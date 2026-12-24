@@ -53,7 +53,6 @@ type Drawn = {
 	takingGifts: boolean;
 	unreadable: boolean;
 	hasEdits: boolean;
-	banner: { state: string; preview: string; address: string | null; unpublishable: boolean };
 	seeds: {
 		general: { boxes: { heading: string } };
 		giving: { boxes: Record<string, unknown>; currency: string };
@@ -117,20 +116,20 @@ async function refusedUnder(response: Response, box: string): Promise<unknown> {
 	return answer.form?.result?.error?.[box];
 }
 
-describe('whether the published Donation page is taking gifts', () => {
-	it('is taking gifts while the published page would be drawn', async () => {
-		expect(await open()).toMatchObject({ banner: { state: 'public' }, takingGifts: true });
+describe('whether the Donation page is taking gifts', () => {
+	it('is taking gifts while the page would be drawn', async () => {
+		expect(await open()).toMatchObject({ takingGifts: true });
 	});
 
-	it('is not taking gifts while the published page would be refused', async () => {
+	it('is not taking gifts while the page would be refused', async () => {
 		// an account approved for no rail is the served-config refusal `loadPageView` returns
-		// (`renderableConfig` in $lib/server/forms/published-config.ts). the page row is still live.
+		// (`renderableConfig` in $lib/server/forms/published-config.ts). the page row is still published.
 		await rails([]);
 
-		expect(await open()).toMatchObject({ banner: { state: 'public' }, takingGifts: false });
+		expect(await open()).toMatchObject({ takingGifts: false });
 	});
 
-	it('reads none of the donors’ messages the published page lists', async () => {
+	it('reads none of the donors’ messages the page lists', async () => {
 		messagesRead.calls = 0;
 
 		expect(await open()).toMatchObject({ takingGifts: true });
@@ -139,20 +138,14 @@ describe('whether the published Donation page is taking gifts', () => {
 });
 
 describe('the Donation page edit page', () => {
-	it('makes the Donation page on a fresh deployment, public from the start, with no Unpublish', async () => {
+	it('makes the Donation page on a fresh deployment, public from the start', async () => {
 		const drawn = await open();
 
 		const made = await donationPage();
-		expect(made).not.toBeNull();
+		expect(made?.published).toBe(true);
 		expect(drawn).toMatchObject({
 			copyUrl: 'https://donations.example.workers.dev/',
 			unreadable: false,
-			banner: {
-				state: 'public',
-				address: '/',
-				preview: `/preview/${made?.id}`,
-				unpublishable: false
-			},
 			seeds: { general: { boxes: { heading: '' } } }
 		});
 	});
@@ -171,70 +164,70 @@ describe('the Donation page edit page', () => {
 });
 
 describe('a section’s Save', () => {
-	it('writes a title to the draft alone, and the banner says changes are not public yet', async () => {
+	it('writes a title to the page itself', async () => {
 		const { version } = await open();
-		const live = (await donationPage())?.published;
 
-		const saved = await post('donation-page-general', version, { heading: 'Give to Elm Street' });
+		const saved = await post('donation-page-general', version, {
+			banner_image_id: '',
+			share_message: '',
+			heading: 'Give to Elm Street'
+		});
 
 		expect(saved.status).toBe(200);
 		expect(await saved.json()).toEqual({ saved: 'donation-page-general' });
-		expect((await donationPage())?.published).toBe(live);
+		expect(JSON.parse((await donationPage())?.content ?? '')).toMatchObject({
+			heading: 'Give to Elm Street'
+		});
 		expect(await open()).toMatchObject({
-			banner: { state: 'changed' },
 			seeds: { general: { boxes: { heading: 'Give to Elm Street' } } }
 		});
 	});
 
-	it('writes the donation settings to the draft, the settings row a gift is charged against staying', async () => {
+	it('writes the donation settings to the settings row a gift is charged against', async () => {
 		const { version } = await open();
-		const made = await donationPage();
-		const [before] = await db
-			.select()
-			.from(form)
-			.where(eq(form.id, made?.formId ?? ''));
 
 		const saved = await post('donation-page-giving', version, {
-			program_mode: 'none',
-			program_id: '',
 			min_minor: '5',
 			max_minor: '5,000',
 			'suggested_amounts[0]': '1,000'
 		});
 
 		expect(saved.status).toBe(200);
-		const [after] = await db
+		const [row] = await db
 			.select()
 			.from(form)
-			.where(eq(form.id, made?.formId ?? ''));
-		expect(after).toEqual(before);
+			.where(eq(form.id, (await donationPage())?.formId ?? ''));
+		expect(row).toMatchObject({ minMinor: 500, maxMinor: 500_000 });
 		expect(await open()).toMatchObject({
 			seeds: { giving: { boxes: { suggested_amounts: ['1,000'] } } }
 		});
 	});
 
-	it('ticks and unticks the switches, and sets and clears the share message', async () => {
-		let { version } = await open();
-
-		await post('donation-page-settings', version, {
-			open_on_monthly: 'on',
+	it('ticks and unticks the switches, keeping the share message saved with the title', async () => {
+		const { version } = await open();
+		await post('donation-page-general', version, {
+			heading: '',
+			banner_image_id: '',
 			share_message: 'I gave to Elm Street.'
+		});
+		await post('donation-page-settings', (await open()).version, {
+			program_mode: 'none',
+			program_id: '',
+			open_on_monthly: 'on'
 		});
 		const ticked = await open();
 		expect(ticked.seeds.settings.boxes).toMatchObject({
 			open_on_monthly: true,
-			dedication_on: false,
-			share_message: 'I gave to Elm Street.'
+			dedication_on: false
 		});
-
-		version = ticked.version;
-		await post('donation-page-settings', version, { share_message: '' });
-		expect((await open()).seeds.settings.boxes).toMatchObject({
-			open_on_monthly: false,
-			share_message: ''
+		await post('donation-page-settings', ticked.version, { program_mode: 'none', program_id: '' });
+		expect(await open()).toMatchObject({
+			seeds: {
+				general: { boxes: { share_message: 'I gave to Elm Street.' } },
+				settings: { boxes: { open_on_monthly: false } }
+			}
 		});
 	});
-
 	it('refuses a campaign’s card, which the Donation page does not carry, writing nothing', async () => {
 		const { version } = await open();
 		const before = await donationPage();
@@ -247,73 +240,43 @@ describe('a section’s Save', () => {
 
 	it('refuses a save drawn before the page last moved, at 409, writing nothing', async () => {
 		const { version } = await open();
-		await post('donation-page-general', version, { heading: 'First' });
+		await post('donation-page-general', version, {
+			banner_image_id: '',
+			share_message: '',
+			heading: 'First'
+		});
 		const between = await donationPage();
 
-		const refused = await post('donation-page-general', version, { heading: 'Second' });
+		const refused = await post('donation-page-general', version, {
+			banner_image_id: '',
+			share_message: '',
+			heading: 'Second'
+		});
 
 		expect(refused.status).toBe(409);
 		expect(await donationPage()).toEqual(between);
 	});
 });
 
-describe('Publish changes and Discard changes', () => {
-	it('makes saved changes live at Publish changes', async () => {
-		await post('donation-page-general', (await open()).version, { heading: 'Give to Elm Street' });
+it('takes no Published switch: the Donation page is always public', async () => {
+	const refused = await post('page-published', (await open()).version, { published: 'off' });
 
-		const published = await post('page-publish', (await open()).version);
-
-		expect(published.status).toBe(200);
-		const row = await donationPage();
-		expect(row?.published).toBe(row?.draft);
-		expect(await open()).toMatchObject({ banner: { state: 'public' } });
-	});
-
-	it('discards changes: the draft is the live page again', async () => {
-		await post('donation-page-general', (await open()).version, { heading: 'Give to Elm Street' });
-
-		const discarded = await post('page-discard', (await open()).version);
-
-		expect(discarded.status).toBe(200);
-		const row = await donationPage();
-		expect(row?.draft).toBe(row?.published);
-	});
-
-	it('refuses Unpublish, which the Donation page does not have', async () => {
-		const refused = await post('page-unpublish', (await open()).version);
-
-		expect(refused.status).toBe(400);
-		expect((await donationPage())?.state).toBe('live');
-	});
+	expect(refused.status).toBe(400);
+	expect((await donationPage())?.published).toBe(true);
 });
 
-describe('a draft the page rule refuses', () => {
-	/** the Donation page's `column` with a key the rule no longer knows, as a narrowed rule reads it. */
-	async function unreadable(column: 'draft' | 'published') {
+describe('content the page rule refuses', () => {
+	it('opens the page saying so, and is repaired by Reset to default', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		await open();
 		const made = await donationPage();
 		if (made === null) throw new Error('the edit page made no Donation page');
-		const document = JSON.parse(made[column] ?? '{}');
+		// a key the rule no longer knows, as a narrowed rule reads it.
 		await db
 			.update(page)
-			.set({ [column]: JSON.stringify({ ...document, blocks: [] }) })
+			.set({ content: JSON.stringify({ ...JSON.parse(made.content), blocks: [] }) })
 			.where(eq(page.id, made.id));
-	}
-
-	it('opens the page saying so, offering Discard changes and Reset to default', async () => {
-		await open();
-		await unreadable('draft');
-
 		expect(await open()).toMatchObject({ unreadable: true, hasEdits: true });
-		expect(await refusedUnder(await post('page-discard', (await open()).version), '')).toBe(
-			undefined
-		);
-		expect(await open()).toMatchObject({ unreadable: false });
-	});
-
-	it('is repaired by Reset to default where the live page fails the rule too', async () => {
-		await open();
-		await unreadable('published');
-		await unreadable('draft');
 
 		const reset = await post('page-reset', (await open()).version);
 
@@ -323,65 +286,50 @@ describe('a draft the page rule refuses', () => {
 });
 
 describe('Reset to default', () => {
-	async function press(which: string, version: number) {
-		const body = new FormData();
-		body.set(WHICH_FORM, which);
-		body.set(RECORD_VERSION, String(version));
-		return request(
-			new Request(`${ORIGIN}${EDITOR}`, { method: 'POST', headers: { cookie: session }, body }),
-			{ env: bindings }
-		);
-	}
-
-	/** the Donation page's draft given a heading of its own. */
-	async function editDraft() {
+	/** the Donation page given a heading of its own. */
+	async function editPage() {
 		const made = await donationPage();
 		if (made === null) throw new Error('the editor made no Donation page');
 		await db
 			.update(page)
 			.set({
-				draft: JSON.stringify({ ...JSON.parse(made.draft), heading: 'Give to Elm Street' }),
+				content: JSON.stringify({ ...JSON.parse(made.content), heading: 'Give to Elm Street' }),
 				updatedAt: new Date(made.updatedAt.getTime() + 1_000)
 			})
 			.where(eq(page.id, made.id));
 	}
 
-	const refusal = async (response: Response) =>
-		((await response.json()) as { form?: { result?: { error?: Record<string, string[]> } } }).form
-			?.result?.error?.[''];
-
 	it('is not offered on a Donation page with no edits, and is offered once it has some', async () => {
 		expect(await open()).toMatchObject({ hasEdits: false });
 
-		await editDraft();
+		await editPage();
 
 		expect(await open()).toMatchObject({ hasEdits: true });
 	});
 
-	it('brings the default back after edits and a Publish', async () => {
+	it('brings the default back after edits', async () => {
 		await open();
-		await editDraft();
-		await press('page-publish', (await open()).version);
+		await editPage();
 
-		const response = await press('page-reset', (await open()).version);
+		const response = await post('page-reset', (await open()).version);
 
 		expect(response.status).toBe(200);
 		expect(await response.json()).toEqual({ reset: true });
-		expect(await open()).toMatchObject({ banner: { state: 'public' }, hasEdits: false });
+		expect(await open()).toMatchObject({ hasEdits: false });
 	});
 
 	it('is refused on a Donation page with no edits, saying so', async () => {
-		const response = await press('page-reset', (await open()).version);
+		const response = await post('page-reset', (await open()).version);
 
 		expect(response.status).toBe(422);
-		expect(await refusal(response)).toEqual([
+		expect(await refusedUnder(response, '')).toEqual([
 			'Nothing was reset: the Home page is already the default.'
 		]);
 	});
 
 	it('answers a press carrying no version 400, naming the box, and nothing changes', async () => {
 		await open();
-		await editDraft();
+		await editPage();
 		const written = await donationPage();
 		const body = new FormData();
 		body.set(WHICH_FORM, 'page-reset');
@@ -398,13 +346,13 @@ describe('Reset to default', () => {
 
 	it('is refused when pressed on a page drawn before it last moved, and nothing changes', async () => {
 		const { version } = await open();
-		await editDraft();
+		await editPage();
 		const written = await donationPage();
 
-		const response = await press('page-reset', version);
+		const response = await post('page-reset', version);
 
 		expect(response.status).toBe(409);
-		expect(await refusal(response)).toEqual([
+		expect(await refusedUnder(response, '')).toEqual([
 			'Nothing was changed: this page has been saved since the editor was opened. Reload it, then try again.'
 		]);
 		expect(await donationPage()).toEqual(written);

@@ -36,10 +36,9 @@ export type DonateProfile = {
 	 */
 	readonly messages: DonorMessages;
 	/**
-	 * the drawn document's videos in its order, none where it holds none: the published page's for a
-	 * donor, the draft's in the preview. each poster is served from this deployment, and nothing
-	 * here names a YouTube address: the player's is built from `videoId` once a donor presses play
-	 * (`youTubeEmbedUrl` in ../page/videos.ts).
+	 * the drawn document's videos in its order, none where it holds none. each poster is served
+	 * from this deployment, and nothing here names a YouTube address: the player's is built from
+	 * `videoId` once a donor presses play (`youTubeEmbedUrl` in ../page/videos.ts).
 	 */
 	readonly videos: readonly ShownVideo[];
 };

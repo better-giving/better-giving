@@ -561,8 +561,8 @@ async function pageOwned(type: keyof typeof OWNED): Promise<string> {
 	const campaign = type === 'campaign';
 	await run(
 		stmt(
-			`insert into page (id, type, name, slug, state, form_id, draft, published, created_at, updated_at)
-		 values (?, ?, ?, ?, 'live', ?, '{}', '{}', 0, 0)`,
+			`insert into page (id, type, name, slug, form_id, content, published, first_published_at, created_at, updated_at)
+		 values (?, ?, ?, ?, ?, '{}', 1, 0, 0, 0)`,
 			`pge_${id}`,
 			type,
 			campaign ? 'Winter coats' : null,

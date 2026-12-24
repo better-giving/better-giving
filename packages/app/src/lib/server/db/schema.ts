@@ -22,7 +22,7 @@ import type { Frequency } from '@better-giving/form/v1';
 import type { SocialLink } from '@better-giving/operator/console/org';
 import { PROGRAM_MODES, type ProgramMode } from '../../forms/program-modes';
 import { CAMPAIGN_TYPES, type CampaignType } from '../../page/campaign-types';
-import { PAGE_KEYS, PAGE_STATES, PAGE_TYPES, type PageState, type PageType } from '../../page/keys';
+import { PAGE_KEYS, PAGE_TYPES, type PageType } from '../../page/keys';
 import { FORM_STATUSES, type FormStatus } from '../../forms/statuses';
 import { PROGRAM_STATUSES, type ProgramStatus } from '../../programs/statuses';
 import { RECURRING_PLAN_STATUSES, type RecurringPlanStatus } from '../../recurring/statuses';
@@ -97,8 +97,7 @@ import type { PostableAccountId } from './postable';
 //             import from `$lib/server/**` at all. the page document's key names live in
 //             ../../page/keys.ts, since the page catalog reads the keys the checks here do,
 //             and `PAGE_TYPES` joined them there because the catalog reads a page by its type
-//             (../../page/catalog.ts), and `PAGE_STATES` because ../../page/ended.ts reads
-//             whether a page has ended. `CAMPAIGN_TYPES` was born beside them
+//             (../../page/catalog.ts). `CAMPAIGN_TYPES` was born beside them
 //             (../../page/campaign-types.ts), for a campaign's kind, which nothing in this
 //             release writes.
 //             this list is every vocabulary that has left, and a move not added to it makes
@@ -3205,7 +3204,7 @@ export const webhookDelivery = sqliteTable(
 // the pages this deployment serves on its own address: `page`.
 //
 // each page is held as a JSON document whose shape is the parse boundary's, and the database reads
-// two keys out of them with `json_extract`, `goalMinor` and `endsAt`. a key a check reads is pinned
+// two keys out of it with `json_extract`, `goalMinor` and `endsAt`. a key a check reads is pinned
 // by that check: rename it in the document and the check reads null, which it accepts. so every
 // such key is named once, in ../../page/keys.ts, for the checks here and the page catalog's parser
 // alike.
@@ -3228,41 +3227,49 @@ const noCampaignSettings = (doc: SQLiteColumn) =>
  * campaign at `/<slug>`. there is no third kind.
  *
  * **a page owns one `form` row** — `form_id`, unique, so no two pages share one — and that row is
- * its live donation settings, the same shape an embedded form has. the donation box, the served
- * config and the books read it unchanged, and a gift through a page names it in `donation.form_id`
- * exactly as a gift through a form does. "page-owned" is this reference and nothing else: no flag
- * on `form` says it, so a `form` row is page-owned exactly when a page names it.
+ * its donation settings, the same shape an embedded form has: the one place its fund, bounds,
+ * suggested amounts, program and benefit are held, so what the page offers and what a gift is
+ * charged against are one read. a gift through a page names it in `donation.form_id` exactly as a
+ * gift through a form does. "page-owned" is this reference and nothing else: no flag on `form`
+ * says it, so a `form` row is page-owned exactly when a page names it.
  *
- * **three documents, in the page format.** `draft` is what the editor changes; `published` is what
- * donors are served, present exactly once the page has been live; `last_published` is the page
- * `published` replaced, kept for undo. the page's content, its share message, its two switches
- * ("Open on monthly", "Dedication on by default"), a campaign's goal and end date, and its
- * donation settings are keys inside those documents and never columns — so nothing is live that
- * publish did not put there, and a draft's donation settings reach the owned row, and so what
- * donors are charged, only when publish writes them in the same `batch()` as `published`. a
- * published document keeps the settings it went live with, so undo puts those back on the owned
- * row alongside the page.
+ * **one document, in the page format.** `content` is what the editor saves and what donors are
+ * served: the page's words and photos, its share message, its monthly giving and
+ * dedication defaults, the labels beside its suggested amounts, and a campaign's goal and end
+ * date. ../pages/page-writer.ts handles every write.
  *
- * the database reads two of those keys, named in ../../page/keys.ts: `goalMinor` and `endsAt` are
- * refused on the donation page in all three documents (`page_campaign_only_settings_check`). the
- * header over this section says what reading a key pins.
+ * **published is one fact**: `published` is whether donors may open the page, and nothing else.
+ * `first_published_at` is when a campaign was first published, null where it never was, and stays
+ * once set: it is what refuses the campaign's delete and asks before its link moves. the donation
+ * page is always published.
+ *
+ * **ended is the end date's**, never stored apart: a campaign has ended once `content`'s `endsAt`
+ * has come (../../page/ended.ts), published or not, and "End campaign" sets that date to now.
+ *
+ * the database reads two of the document's keys, named in ../../page/keys.ts: `goalMinor` and
+ * `endsAt` are refused on the donation page (`page_campaign_only_settings_check`), and `endsAt`
+ * is what lets a campaign hold no slug (`page_slug_check`). the header over this section says what
+ * reading a key pins.
  *
  * **one donation page**, held by `page_one_donation_page_idx` rather than by any read. no row is
  * seeded, for the reason `form` gives; the app makes the donation page on first need, and two
  * first needs at once are settled by that index: the losing `batch()` fails whole, its owned
- * `form` insert with it, and the loser then reads the winner's row. the donation page is always
- * `live`, and has no name (screens call it "Home page"), no slug, no goal and no end date.
+ * `form` insert with it, and the loser then reads the winner's row. the donation page has no name
+ * (screens call it "Home page"), no slug, no goal and no end date. `follows_programs` is its
+ * alone: true until someone saves its donation settings, and while true a gift is asked which
+ * program it goes to exactly where a program is active (../pages/donation-page.ts).
  *
- * **a campaign** is named, and holds a slug from creation, unique among the slugs held — a
- * never-published campaign's included. an ended campaign keeps its slug until another campaign
- * takes it, which sets the ended one's to null in the same write; it is the one campaign that may
- * hold none. the slug's spelling, and the routes it may not shadow, are the parse's. its
- * `campaign_type` is one of `CAMPAIGN_TYPES`, or null, which every campaign holds while nothing
- * writes one; the donation page holds none.
+ * **a campaign** is named, and holds a slug from creation, unique among the slugs held. the
+ * slug's spelling, and the routes it may not shadow, are the parse's. **a campaign whose end has
+ * come, published or not, may lose its slug to another campaign that asks for it**, which sets
+ * its slug to null in the same write; no other campaign's slug is given up, and none is without
+ * one. a write that moves the end back out of the past gives a campaign without a slug a free one.
+ * its `campaign_type` is one of `CAMPAIGN_TYPES`, or null, which every campaign holds while
+ * nothing writes one; the donation page holds none.
  *
- * **a page that has been live is never deleted**: a gift may point at its owned row. ending is
- * `state`, and there is no `archived_at`. the one delete is a never-published campaign's, with its
- * owned row, in ../pages/queries.ts, gated by ../pages/sole-deleter.spec.ts.
+ * **a page that has been published is never deleted**: a gift may point at its owned row. there is
+ * no `archived_at`. the one delete is a never-published campaign's, with its owned row, in
+ * ../pages/queries.ts, gated by ../pages/sole-deleter.spec.ts.
  */
 export const page = sqliteTable(
 	'page',
@@ -3273,55 +3280,48 @@ export const page = sqliteTable(
 		name: text('name'),
 		/** a campaign's address under the deployment's own origin; null on the donation page. */
 		slug: text('slug'),
-		state: text('state').$type<PageState>().notNull(),
 		/** no `ON DELETE` action — see the `ON DELETE` note over `program`. */
 		formId: text('form_id')
 			.notNull()
 			.references(() => form.id),
-		draft: text('draft').notNull(),
-		published: text('published'),
-		lastPublished: text('last_published'),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
-		campaignType: text('campaign_type').$type<CampaignType>()
+		campaignType: text('campaign_type').$type<CampaignType>(),
+		content: text('content').notNull(),
+		published: integer('published', { mode: 'boolean' }).notNull(),
+		firstPublishedAt: at('first_published_at'),
+		followsPrograms: integer('follows_programs', { mode: 'boolean' }).notNull().default(false)
 		// append new columns below this line — see rule 1 at the top of this file.
 	},
 	(t) => [
 		check('page_type_check', enumCheck(t.type, PAGE_TYPES)),
-		check('page_state_check', enumCheck(t.state, PAGE_STATES)),
+		check('page_published_bool_check', boolCheck(t.published)),
+		check('page_follows_programs_bool_check', boolCheck(t.followsPrograms)),
+		check(
+			'page_first_published_check',
+			sql`${t.published} = 0 or ${t.firstPublishedAt} is not null`
+		),
 		// each rule keyed on a type is written as an implication, so an off-list type is refused by
 		// `page_type_check` alone and names it.
 		check(
-			'page_donation_page_live_check',
-			sql`${t.type} <> 'donation_page' or ${t.state} = 'live'`
+			'page_donation_page_published_check',
+			sql`${t.type} <> 'donation_page' or ${t.published} = 1`
 		),
+		check('page_follows_programs_check', sql`${t.type} <> 'campaign' or ${t.followsPrograms} = 0`),
 		check(
 			'page_name_check',
 			sql`(${t.type} <> 'donation_page' or ${t.name} is null) and (${t.type} <> 'campaign' or (${t.name} is not null and ${notBlank(t.name)}))`
 		),
+		// the object check comes before the two that call `json_extract`, which would raise a
+		// malformed-JSON error of their own on a document it refuses.
+		check('page_content_object_check', jsonObject(t.content)),
 		check(
 			'page_slug_check',
-			sql`(${t.type} <> 'donation_page' or ${t.slug} is null) and (${t.type} <> 'campaign' or ${t.slug} is not null or ${t.state} = 'ended')`
-		),
-		check('page_published_check', sql`(${t.published} is null) = (${t.state} = 'never_published')`),
-		check(
-			'page_last_published_check',
-			sql`${t.lastPublished} is null or ${t.published} is not null`
-		),
-		// the three object checks come before the campaign-only check, which calls `json_extract` and
-		// would raise a malformed-JSON error of its own on a document these refuse.
-		check('page_draft_object_check', jsonObject(t.draft)),
-		check(
-			'page_published_object_check',
-			sql`${t.published} is null or (${jsonObject(t.published)})`
-		),
-		check(
-			'page_last_published_object_check',
-			sql`${t.lastPublished} is null or (${jsonObject(t.lastPublished)})`
+			sql`(${t.type} <> 'donation_page' or ${t.slug} is null) and (${t.type} <> 'campaign' or ${t.slug} is not null or json_extract(${t.content}, ${jsonPath(PAGE_KEYS.endsAt)}) is not null)`
 		),
 		check(
 			'page_campaign_only_settings_check',
-			sql`${t.type} <> 'donation_page' or (${noCampaignSettings(t.draft)} and ${noCampaignSettings(t.published)} and ${noCampaignSettings(t.lastPublished)})`
+			sql`${t.type} <> 'donation_page' or (${noCampaignSettings(t.content)})`
 		),
 		check(
 			'page_campaign_type_check',

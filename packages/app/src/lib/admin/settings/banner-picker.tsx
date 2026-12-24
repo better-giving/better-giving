@@ -6,6 +6,7 @@ import type { CropRect, Cropped } from './crop-image';
 import { LOGO_ACCEPT } from './logo-crop';
 
 export type BannerPickerProps = {
+	readonly noun?: 'photo' | 'banner';
 	/** the banner as it is served; absent while none is stored. */
 	readonly src: string | undefined;
 	/**
@@ -26,7 +27,14 @@ export type BannerPickerProps = {
  * (./logo-picker.tsx) at the banner's shape. Cancel posts nothing; Save crops the file to the band
  * and resizes it here (./banner-image.ts), and hands the result to the route.
  */
-export function BannerPicker({ src, state, onCropping, onCropped, onRemove }: BannerPickerProps) {
+export function BannerPicker({
+	noun = 'banner',
+	src,
+	state,
+	onCropping,
+	onCropped,
+	onRemove
+}: BannerPickerProps) {
 	const [chosen, setChosen] = useState<File | null>(null);
 	const [cropping, setCropping] = useState(false);
 
@@ -44,7 +52,7 @@ export function BannerPicker({ src, state, onCropping, onCropped, onRemove }: Ba
 	return (
 		<>
 			<ReplacePhotoControl
-				noun="banner"
+				noun={noun}
 				imageSrc={src}
 				describe={false}
 				frame="banner"

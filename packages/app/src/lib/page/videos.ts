@@ -1,7 +1,7 @@
 // the Donation page's videos as the dashboard and the donor page share them: which pasted link is a
 // YouTube video and its id, the Videos card's three forms and their boxes, what each refusal says,
 // and a video as a page draws it. the stored entry is `video` in ./catalog.ts; the server half,
-// which asks YouTube and writes the draft, is $lib/server/pages/videos.ts.
+// which asks YouTube and writes the page, is $lib/server/pages/videos.ts.
 //
 // a video is held by its 11-character id and nothing else from the link, so every YouTube address
 // this app builds — the ones the server fetches, the player, the "Watch on YouTube" link — is built
@@ -136,7 +136,7 @@ export function shownVideos(videos: readonly Video[] | undefined): ShownVideo[] 
 	}));
 }
 
-/** the Videos card's seed: the draft's videos, and how many it holds of how many it may. */
+/** the Videos card's seed: the page's videos, and how many it holds of how many it may. */
 export type VideoCardSeed = {
 	readonly videos: readonly ShownVideo[];
 	readonly count: number;

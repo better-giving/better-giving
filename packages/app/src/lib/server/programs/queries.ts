@@ -300,16 +300,16 @@ function inUse(id: string): SQL {
 	return sql`(exists (select 1 from ${form} where ${form.programId} = ${id})
 		or exists (select 1 from ${donation} where ${donation.programId} = ${id})
 		or exists (select 1 from ${pledge} where ${pledge.programId} = ${id})
-		or exists (select 1 from ${page} where instr(${page.draft}, ${id}) > 0 or instr(${page.published}, ${id}) > 0 or instr(${page.lastPublished}, ${id}) > 0))`;
+		or exists (select 1 from ${page} where instr(${page.content}, ${id}) > 0))`;
 }
 
 /**
- * a settings row's program is the automatic one: the row is the Donation page's, and the live page
- * carries no donation settings, so its program follows the active ones and no staff member chose it
+ * a settings row's program is the automatic one: the row is the Donation page's, and the page
+ * is marked as following the active programs, no staff member having chosen one
  * (`followActivePrograms` in ../pages/donation-page.ts). for a statement over `form`.
  */
 export function followsActivePrograms(): SQL {
-	return sql`exists (select 1 from ${page} where ${page.type} = 'donation_page' and ${page.formId} = ${form.id} and json_type(${page.published}, '$.settings') is null)`;
+	return sql`exists (select 1 from ${page} where ${page.formId} = ${form.id} and ${page.followsPrograms} = 1)`;
 }
 
 /** what Delete did. `kept` is a cause in use that was archived already, so nothing moved. */

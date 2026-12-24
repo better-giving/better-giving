@@ -4,7 +4,8 @@ import { connectorJson, connectorProblem, unknownAction } from '$lib/server/conn
 import { database, platform } from '../context';
 import type { Route } from './+types/connector.v1.campaigns.$id.content';
 
-// `campaigns.update_content` (PATCH): the campaign's draft only, through the dashboard's own guarded writer.
+// `campaigns.update_content` (PATCH), through the dashboard's own guarded writer: donors see it at once where the
+// campaign is published.
 
 export async function action({ context, params, request }: Route.ActionArgs): Promise<Response> {
 	if (request.method !== 'PATCH')

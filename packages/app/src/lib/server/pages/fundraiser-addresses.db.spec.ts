@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { defaultCampaign } from '../../page/defaults';
+import { RECORD_VERSION, WHICH_FORM } from '../../forms/definition';
+import { EDIT_FORMS } from '../../page/edit-forms';
 import { RESERVED_SEGMENTS } from '../../page/slug';
 import { createDb, type Db } from '../db/client';
 import { rejectionCode } from '../db/rejection.testing';
@@ -10,9 +11,9 @@ import { emptySupporterTables, pendingPage } from '../supporters/fundraiser.test
 import { client } from '$lib/server/db/database.testing';
 import { createCampaign } from './campaign';
 import { ensureDonationPage } from './donation-page';
-import { insertPage, SETTINGS } from './page-row.testing';
-import { publishPage } from './publish';
+import { insertPage } from './page-row.testing';
 import { planSlugMove } from './queries';
+import { saveCampaignGeneral } from './section-saves';
 
 // the address rule run the other way from `startFundraiser` (../supporters/start.ts): a campaign's
 // address, made or moved, refuses one a supporter's fundraiser holds, and the words the supporter
@@ -117,29 +118,30 @@ describe('a campaign’s address beside supporters’ fundraisers', () => {
 		}
 	);
 
-	it('is refused at Publish where a fundraiser started in the same instant took the drafted link', async () => {
+	it('is refused at the save where a fundraiser started in the same instant took the link', async () => {
 		await ensureDonationPage(db);
-		const drafted = { ...defaultCampaign(), settings: SETTINGS };
-		const pageId = await insertPage(
-			db,
-			'campaign',
-			{ ...drafted, slug: 'run-for-the-shelter' },
-			drafted
-		);
+		const pageId = await insertPage(db, 'campaign');
 		const [before] = await db.select().from(page).where(eq(page.id, pageId));
 		if (!before) throw new Error('the campaign was not written');
+		const body = new FormData();
+		body.set(WHICH_FORM, EDIT_FORMS.campaignGeneral);
+		body.set(RECORD_VERSION, String(before.updatedAt.getTime()));
+		body.set('name', 'Spring appeal');
+		body.set('slug', 'run-for-the-shelter');
+		body.set('story', JSON.stringify({ type: 'doc', content: [{ type: 'paragraph' }] }));
 
 		const [early, late] = readBothThenWrite(db);
-		const [, published] = await Promise.all([
+		const [, answer] = await Promise.all([
 			pendingPage(early, { title: 'Run for the shelter' }),
-			publishPage(late, { type: 'campaign', id: pageId }, before.updatedAt, { now: Date.now() })
+			saveCampaignGeneral(late, { type: 'campaign', id: pageId }, body, 'gone')
 		]);
 
-		expect(published).toMatchObject({ kind: 'refused' });
-		expect(JSON.stringify(published)).toContain(
-			'the link /run-for-the-shelter is taken by a supporter campaign'
-		);
-		expect(await slugOf(pageId)).toBe(before.slug);
+		expect(answer).toMatchObject({
+			data: { form: { result: { error: { slug: ['taken by a supporter campaign'] } } } },
+			init: { status: 409 }
+		});
+		const [after] = await db.select().from(page).where(eq(page.id, pageId));
+		expect(after).toEqual(before);
 	});
 
 	it('cannot be moved onto an address a fundraiser holds', async () => {

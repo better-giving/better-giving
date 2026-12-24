@@ -146,35 +146,27 @@ describe('the Videos card', () => {
 		const list = host.querySelector('ol');
 		expect(list?.getAttribute('aria-label')).toBe('Videos on your Home page');
 		const rows = [...(list?.querySelectorAll('li') ?? [])];
-		expect(rows.map((row) => row.querySelector('.adm-video__title')?.textContent)).toEqual([
-			RENT.title,
-			PANTRY.title,
-			DRIVERS.title
-		]);
+		expect(
+			rows.map((row) => row.querySelector('.adm-video__title a')?.firstChild?.textContent)
+		).toEqual([RENT.title, PANTRY.title, DRIVERS.title]);
 		expect(rows[0]?.querySelector('img')?.getAttribute('src')).toBe('/images/poster-9bZkp7q19f0');
 		expect(rows[0]?.querySelector('img')?.getAttribute('alt')).toBe('');
 		expect(rows[0]?.querySelector('.adm-video__meta span')?.textContent).toBe('1:48');
-		expect(rows[2]?.querySelector('.adm-video__meta')?.textContent).toBe(
-			'Watch on YouTube: “Meet our volunteer drivers” (opens in a new tab)'
-		);
+		expect(rows[2]?.querySelector('.adm-video__meta span')).toBeNull();
 		const link = rows[0]?.querySelector('a');
 		expect(link?.getAttribute('href')).toBe('https://www.youtube.com/watch?v=9bZkp7q19f0');
 		expect(link?.getAttribute('target')).toBe('_blank');
 		expect(link?.getAttribute('rel')).toBe('noopener');
 		// named for its video, so a list of links reads each row apart.
-		expect(link?.textContent).toBe(
-			'Watch on YouTube: “How a rent grant works” (opens in a new tab)'
-		);
+		expect(link?.textContent).toBe('How a rent grant works, watch on YouTube in a new tab');
 	});
 
-	it('counts what is added in the link box’s hint, under its label', async () => {
+	it('describes the video limit under the field label', async () => {
 		const host = await mount();
 		const box = linkBox(host);
 		expect(host.querySelector(`label[for="${box.id}"]`)?.textContent).toBe('YouTube link');
 		const hint = document.getElementById(`${box.id}-hint`);
-		expect(hint?.textContent).toBe(
-			'Paste the address of a public or unlisted video. 3 of 6 added.'
-		);
+		expect(hint?.textContent).toBe('Public or unlisted, up to 6 videos.');
 		expect(box.getAttribute('aria-describedby')).toContain(hint?.id);
 		expect(box.disabled).toBe(false);
 	});
@@ -187,37 +179,27 @@ describe('the Videos card', () => {
 		expect(down.getAttribute('aria-disabled')).toBe('true');
 		expect(named(host, `Move “${RENT.title}” down`).getAttribute('aria-disabled')).toBeNull();
 		expect(named(host, `Move “${PANTRY.title}” up`).getAttribute('aria-disabled')).toBeNull();
-		expect(named(host, `Remove “${PANTRY.title}”`).textContent).toBe('Remove');
+		expect(named(host, `Remove “${PANTRY.title}”`).disabled).toBe(false);
 		await press(up);
 		expect(posted).toEqual([]);
 	});
 
-	it('says what to do with no video, in place of the list', async () => {
+	it('starts with the link field when there are no videos', async () => {
 		seed = seedOf([]);
 		const host = await mount();
 		expect(host.querySelector('ol')).toBeNull();
-		expect(host.textContent).toContain(
-			'No videos yet. Add a YouTube link and donors will see it between About us and Messages from donors.'
-		);
 		expect(document.getElementById(`${linkBox(host).id}-hint`)?.textContent).toContain(
-			'0 of 6 added.'
+			'Public or unlisted, up to 6 videos.'
 		);
 	});
 
-	it('closes the box and the press at the cap and says why in the hint, with nothing refused', async () => {
+	it('leaves the full list in place of the add form at the cap', async () => {
 		seed = seedOf(
 			Array.from({ length: 6 }, (_, at) => video(`video-00${at}xx`, `Video ${at}`, 60))
 		);
 		const host = await mount();
-		const box = linkBox(host);
-		expect(box.disabled).toBe(true);
-		expect(document.getElementById(`${box.id}-hint`)?.textContent).toBe(
-			'6 of 6 added. A page shows at most 6 videos. Remove one to add another.'
-		);
-		const add = named(host, 'Add video');
-		expect(add.getAttribute('aria-disabled')).toBe('true');
-		await press(add);
-		expect(posted).toEqual([]);
+		expect(host.querySelector('input[name="video_link"]')).toBeNull();
+		expect(host.querySelectorAll('ol li')).toHaveLength(6);
 		expect(alerts(host)).toEqual([]);
 	});
 });
@@ -287,7 +269,7 @@ describe('Add video', () => {
 		expect(host.querySelectorAll('li')).toHaveLength(4);
 		expect(status(host)?.textContent).toBe('Added “Thank you, 2025 donors”.');
 		expect(document.getElementById(`${linkBox(host).id}-hint`)?.textContent).toContain(
-			'4 of 6 added.'
+			'Public or unlisted, up to 6 videos.'
 		);
 		expect(alerts(host)).toEqual([]);
 	});
@@ -311,7 +293,7 @@ describe('Add video', () => {
 		await settle();
 		await settle();
 		expect(posted).toHaveLength(1);
-		expect(linkBox(host).disabled).toBe(true);
+		expect(host.querySelector('input[name="video_link"]')).toBeNull();
 		// the box closes at the cap, so focus goes to the video it just added.
 		expect(document.activeElement).toBe(named(host, `Remove “${added.title}”`));
 		expect(status(host)?.textContent).toBe('Added “Thank you, 2025 donors”.');

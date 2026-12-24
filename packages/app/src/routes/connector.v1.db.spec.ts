@@ -672,7 +672,7 @@ describe('campaign edits', () => {
 		expect(await response.json()).toMatchObject({ code: 'invalid', errors: [{ path: 'title' }] });
 	});
 
-	it('sets the goal, end date and sharing on the draft alone', async () => {
+	it('sets the goal, end date and sharing, publishing nothing', async () => {
 		const key = await connect();
 		const id = await made(key);
 
@@ -696,7 +696,7 @@ describe('campaign edits', () => {
 			status: 'draft'
 		});
 		const [row] = await h.db.select().from(page).where(eq(page.id, id));
-		expect(row?.published).toBeNull();
+		expect(row?.published).toBe(false);
 	});
 
 	it('asks for a time zone before it sets a first end date', async () => {
@@ -753,7 +753,7 @@ describe('campaign edits', () => {
 		expect(after.content).not.toHaveProperty('tiers');
 		expect(after.content).toMatchObject({ heading: 'Warm coats for winter', story });
 		const [row] = await h.db.select().from(page).where(eq(page.id, id));
-		expect(row?.published).toBeNull();
+		expect(row?.published).toBe(false);
 	});
 
 	it('clears a heading sent null to the empty string, the one key a page cannot be without', async () => {
@@ -805,7 +805,7 @@ describe('campaign edits', () => {
 			expect(problem).toMatchObject({ code: 'invalid', errors: [{ path: name }] });
 			expect(problem.detail).toContain('picks its whole layout from its content');
 			const [after] = await h.db.select().from(page).where(eq(page.id, id));
-			expect(after?.draft).toBe(before?.draft);
+			expect(after?.content).toBe(before?.content);
 		}
 	);
 
@@ -862,7 +862,7 @@ describe('campaign edits', () => {
 			expect(response.status).toBe(422);
 			expect(await response.json()).toMatchObject({ code: 'invalid', errors: [{ path }] });
 			const [after] = await h.db.select().from(page).where(eq(page.id, id));
-			expect(after?.draft).toBe(before?.draft);
+			expect(after?.content).toBe(before?.content);
 			expect(after?.updatedAt).toEqual(before?.updatedAt);
 		}
 	);
@@ -1079,13 +1079,13 @@ describe('the photo link', () => {
 				alt: null
 			});
 			const full = {
-				...JSON.parse(row?.draft ?? '{}'),
+				...JSON.parse(row?.content ?? '{}'),
 				hero: stored(99),
 				photos: Array.from({ length: PHOTOS_MAX }, (_, at) => stored(at))
 			};
 			await h.db
 				.update(page)
-				.set({ draft: JSON.stringify(full) })
+				.set({ content: JSON.stringify(full) })
 				.where(eq(page.id, id));
 
 			const { response } = await linkTo(key, id, extra);
@@ -1166,7 +1166,7 @@ describe('the photo link', () => {
 		expect(await response.json()).toMatchObject({ errors: [{ path: 'photos' }] });
 	});
 
-	it('is refused past its thirty minutes, and no photo lands in the draft', async () => {
+	it('is refused past its thirty minutes, and no photo lands on the page', async () => {
 		const key = await connect();
 		const { id, url } = await linked(key);
 		await h.db.update(photoLink).set({ expiresAt: new Date(Date.now() - 1) });
@@ -1241,7 +1241,7 @@ describe('the photo link', () => {
 
 	const NON_EMPTY = /\S/;
 
-	it('returns url, token and expires_at, and places a photo on the draft via POST /photo with Bearer auth, once', async () => {
+	it('returns url, token and expires_at, and places a photo on the page via POST /photo with Bearer auth, once', async () => {
 		const key = await connect();
 		const id = (
 			(await (
@@ -1271,7 +1271,7 @@ describe('the photo link', () => {
 		const read = await contentOf(key, id);
 		expect(read.hero?.imageId).toMatch(NON_EMPTY);
 		const [row] = await h.db.select().from(page).where(eq(page.id, id));
-		expect(row?.published).toBeNull();
+		expect(row?.published).toBe(false);
 
 		const second = await uploadBearer(`Bearer ${payload.token}`);
 		expect(second.status).toBe(410);

@@ -1,12 +1,13 @@
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WHICH_FORM } from '$lib/forms/definition';
+import type { Page } from '$lib/page/catalog';
 import { defaultCampaign } from '$lib/page/defaults';
 import { imageSrc } from '$lib/page/image-src';
 import { slugFromTitle } from '$lib/page/slug';
 import { createDb, type Db } from '$lib/server/db/client';
 import { page } from '$lib/server/db/schema';
-import { insertPage, SETTINGS } from '$lib/server/pages/page-row.testing';
+import { insertPage } from '$lib/server/pages/page-row.testing';
 import { gift } from '$lib/server/pages/settled-gifts.testing';
 import { ORIGIN, signIn } from '../program-routes.testing';
 import { finishedDeployment } from '../page-routes.testing';
@@ -84,23 +85,34 @@ async function load(): Promise<Row[]> {
 	return ((await response.json()) as { campaigns: Row[] }).campaigns;
 }
 
-/** a campaign in `state`, made `at` ms, its draft carrying `extra`. */
+/** the end a campaign made `ended` has unless its content says one: the end of 31 December 2025. */
+const PAST_END = {
+	endsAt: Date.parse('2026-01-01T05:00:00Z') - 1,
+	endsZone: 'America/New_York'
+};
+
+/** a campaign in `state`, made `at` ms, its content carrying `extra`. */
 async function campaign(
 	name: string,
 	state: 'never_published' | 'live' | 'unpublished' | 'ended',
 	at: number,
-	extra: object = {}
+	extra: Partial<Page> = state === 'ended' ? PAST_END : {}
 ) {
-	const document = { ...defaultCampaign(), settings: SETTINGS, ...extra };
+	const published = state === 'live' || state === 'ended';
 	const pageId = await insertPage(
 		db,
 		'campaign',
-		document,
-		state === 'never_published' ? null : document
+		{ ...defaultCampaign(), ...extra },
+		{ published }
 	);
 	await db
 		.update(page)
-		.set({ name, slug: slugFromTitle(name), state, createdAt: new Date(at) })
+		.set({
+			name,
+			slug: slugFromTitle(name),
+			createdAt: new Date(at),
+			firstPublishedAt: state === 'never_published' ? null : new Date(at)
+		})
 		.where(eq(page.id, pageId));
 	return pageId;
 }
@@ -110,15 +122,6 @@ const COATS = '019fb602-0000-7000-8000-000000000001';
 
 const DAY = 86_400_000;
 const NOW = Date.now();
-
-/** the day `at` falls on in new york, as the list words it. */
-const newYorkDay = (at: number) =>
-	new Intl.DateTimeFormat('en-US', {
-		timeZone: 'America/New_York',
-		month: 'short',
-		day: 'numeric',
-		year: 'numeric'
-	}).format(at);
 
 /** a deployment whose set-up is finished. */
 let bindings: Env;
@@ -178,49 +181,21 @@ describe('the Campaigns list', () => {
 			endsZone: 'America/Los_Angeles'
 		});
 		await campaign('Spring gala appeal', 'never_published', NOW - DAY);
-		const past = {
-			endsAt: Date.parse('2026-01-01T05:00:00Z') - 1,
-			endsZone: 'America/New_York'
-		};
-		await campaign('Food bank week', 'unpublished', NOW - 3 * DAY, past);
-		// both are stored as ended, on a day not stored, one's end date since come.
-		await campaign('Summer camp fund', 'ended', NOW - 4 * DAY, past);
-		await campaign('Flood relief', 'ended', NOW - 5 * DAY, {
-			endsAt: NOW + DAY,
-			endsZone: 'America/New_York'
-		});
+		await campaign('Food bank week', 'unpublished', NOW - 3 * DAY, PAST_END);
+		await campaign('Summer camp fund', 'ended', NOW - 4 * DAY);
 
 		expect((await load()).map(({ name, ends }) => [name, ends])).toEqual([
 			['Winter coat drive', 'Ends Dec 31, 2099'],
 			['Spring gala appeal', 'No end date'],
 			['Food bank week', 'Ended Dec 31, 2025'],
-			['Summer camp fund', null],
-			['Flood relief', null]
+			['Summer camp fund', 'Ended Dec 31, 2025']
 		]);
 	});
 
-	it('says no end date is set in every state but ended, which says nothing', async () => {
-		await campaign('Winter coat drive', 'live', NOW);
-		await campaign('Spring gala appeal', 'never_published', NOW - DAY);
-		await campaign('Food bank week', 'unpublished', NOW - 2 * DAY);
-		await campaign('Summer camp fund', 'ended', NOW - 3 * DAY);
-
-		expect((await load()).map(({ state, ends }) => [state, ends])).toEqual([
-			['live', 'No end date'],
-			['never_published', 'No end date'],
-			['unpublished', 'No end date'],
-			['ended', null]
-		]);
-	});
-
-	it('lists a campaign whose draft its rule refuses by name, state and published end alone', async () => {
+	it('lists a campaign whose content its rule refuses by name, state and link alone', async () => {
 		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-		const broken = await campaign('Winter coat drive', 'live', NOW, {
-			goalMinor: 1_500_000,
-			endsAt: NOW + DAY,
-			endsZone: 'America/New_York'
-		});
-		await run(stmt(`update page set draft = '{}' where id = ?`, broken));
+		const broken = await campaign('Winter coat drive', 'live', NOW, { goalMinor: 1_500_000 });
+		await run(stmt(`update page set content = '{}' where id = ?`, broken));
 		await campaign('Spring gala appeal', 'live', NOW - DAY, { goalMinor: 500_000 });
 
 		expect(await load()).toEqual([
@@ -232,7 +207,7 @@ describe('the Campaigns list', () => {
 				viewHref: '/winter-coat-drive',
 				raisedMinor: 0,
 				goalMinor: null,
-				ends: `Ends ${newYorkDay(NOW + DAY)}`
+				ends: null
 			},
 			expect.objectContaining({ name: 'Spring gala appeal', goalMinor: 500_000 })
 		]);
@@ -240,25 +215,6 @@ describe('the Campaigns list', () => {
 			expect.stringContaining(`page ${broken}`),
 			expect.anything()
 		);
-	});
-
-	it('says nothing of when a campaign ends where its draft is refused and no published end tells', async () => {
-		vi.spyOn(console, 'error').mockImplementation(() => {});
-		const ending = { endsAt: NOW + DAY, endsZone: 'America/New_York' };
-		for (const pageId of [
-			await campaign('Spring gala appeal', 'never_published', NOW, ending),
-			await campaign('Winter coat drive', 'live', NOW - DAY),
-			// its published end is not the day End was pressed, which is not stored.
-			await campaign('Flood relief', 'ended', NOW - 2 * DAY, ending)
-		]) {
-			await run(stmt(`update page set draft = '{}' where id = ?`, pageId));
-		}
-
-		expect((await load()).map(({ name, ends }) => [name, ends])).toEqual([
-			['Spring gala appeal', null],
-			['Winter coat drive', null],
-			['Flood relief', null]
-		]);
 	});
 });
 
@@ -332,10 +288,7 @@ describe('New campaign', () => {
 		expect(response.status).toBe(302);
 		const [made] = await db.select().from(page).where(eq(page.type, 'campaign'));
 		expect(made).toMatchObject({ name: 'Winter coat drive', campaignType: null });
-		expect(JSON.parse(made?.draft ?? 'null')).toMatchObject({
-			...defaultCampaign(),
-			name: 'Winter coat drive'
-		});
+		expect(JSON.parse(made?.content ?? 'null')).toEqual(defaultCampaign());
 		expect(response.headers.get('Location')).toBe(`${LIST}/${made?.id}`);
 	});
 
@@ -368,7 +321,7 @@ function clockAt(now: number) {
 	vi.setSystemTime(now);
 }
 
-describe('a live campaign at its published end date', () => {
+describe('a published campaign at its end date', () => {
 	afterEach(() => {
 		vi.useRealTimers();
 	});
@@ -381,37 +334,5 @@ describe('a live campaign at its published end date', () => {
 
 		clockAt(ENDS_AT);
 		expect((await load()).map((row) => row.state)).toEqual(['ended']);
-	});
-
-	it.each([
-		['later', 7 * DAY],
-		['earlier', -3 * DAY]
-	])('dates it by the end it ended on, its draft’s end since moved %s', async (_, moved) => {
-		const pageId = await campaign('Winter coat drive', 'live', NOW, ENDING);
-		await db
-			.update(page)
-			.set({
-				draft: JSON.stringify({
-					...defaultCampaign(),
-					settings: SETTINGS,
-					...ENDING,
-					endsAt: ENDS_AT + moved
-				})
-			})
-			.where(eq(page.id, pageId));
-		clockAt(ENDS_AT);
-
-		expect((await load()).map(({ ends }) => ends)).toEqual([`Ended ${newYorkDay(ENDS_AT)}`]);
-	});
-
-	it('stays live for an end date only its draft holds, however long past', async () => {
-		const pageId = await campaign('Winter coat drive', 'live', NOW);
-		await db
-			.update(page)
-			.set({ draft: JSON.stringify({ ...defaultCampaign(), settings: SETTINGS, ...ENDING }) })
-			.where(eq(page.id, pageId));
-		clockAt(ENDS_AT + 2 * 3_600_000);
-
-		expect((await load()).map((row) => row.state)).toEqual(['live']);
 	});
 });

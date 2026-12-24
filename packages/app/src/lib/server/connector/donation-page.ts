@@ -1,20 +1,10 @@
-import { stateAt } from '../../page/ended';
 import type { Db } from '../db/client';
 import type { Page as PageRow } from '../db/schema';
-import { readDocument } from '../pages/document';
-import { editPageDraft } from '../pages/draft-writer';
+import { readContent } from '../pages/document';
+import { editPage } from '../pages/page-writer';
 import { readTarget } from '../pages/queries';
 import { resetDonationPage } from '../pages/reset';
-import {
-	type CampaignStatus,
-	type Content,
-	contentEdit,
-	contentOf,
-	invalid,
-	pathText,
-	type Refused,
-	statusOf
-} from './campaigns';
+import { type Content, contentEdit, contentOf, invalid, pathText, type Refused } from './campaigns';
 
 // the donation page's actions of `/connector/v1`: its read, its content and its Reset to default.
 // the connector never makes the donation page: the dashboard's loaders are the ones that do
@@ -23,18 +13,16 @@ import {
 //
 // the donation page draws one fixed layout — its title, the program chooser, the donation box, About
 // us, the share buttons and the footer — and of it the connector reads and writes the heading alone.
-// a content edit is the draft only, as a campaign's is, and keeps every other key the draft holds.
-// Reset writes the draft and the live page together (../pages/reset.ts), so donors see the default
-// at once; on a page already the default it writes nothing and answers the page as it stands. with
-// no Publish step between it and donors, Reset takes `confirm: true` in its body, the JSON boolean
-// and nothing else, which the chat sends only once the operator has said yes; without it Reset is
-// refused and writes nothing.
+// the page is always published, so an edit and a Reset are what donors see at once. an edit keeps
+// every other key the page holds. Reset replaces them all (../pages/reset.ts), and on a page already
+// the default writes nothing and answers the page as it stands; it takes `confirm: true` in its body,
+// the JSON boolean and nothing else, which the chat sends only once the operator has said yes, and
+// without it is refused and writes nothing.
 
 /** the donation page as `donation_page.get` answers it. */
 export type DonationPage = {
-	readonly status: CampaignStatus;
-	readonly public_url: string | null;
-	readonly has_unpublished_changes: boolean;
+	readonly status: 'published';
+	readonly public_url: string;
 	readonly sharing: { readonly message: string | null };
 	readonly content: Content;
 	readonly updated_at: string;
@@ -61,36 +49,33 @@ const CHANGED: Refused = {
 };
 
 /** the donation page, or the refusal where the dashboard has not made it yet. */
-export async function readDonationPage(db: Db, origin: string, now: Date): Promise<Done | Refused> {
+export async function readDonationPage(db: Db, origin: string): Promise<Done | Refused> {
 	const row = await readTarget(db, TARGET);
-	return row === null ? NOT_OPENED : { ok: true, page: pageOf(row, origin, now) };
+	return row === null ? NOT_OPENED : { ok: true, page: pageOf(row, origin) };
 }
 
-function pageOf(row: PageRow, origin: string, now: Date): DonationPage {
-	const draft = readDocument(row, 'draft', row.draft);
-	// a draft no longer passing the rule is repaired by Reset, in the dashboard or here.
-	if (!draft.ok) throw new Error(`the donation page's draft fails its rule: ${draft.message}`);
-	const status = statusOf(stateAt(row, now.getTime()));
+function pageOf(row: PageRow, origin: string): DonationPage {
+	const read = readContent(row);
+	// a page no longer passing the rule is repaired by Reset, in the dashboard or here.
+	if (!read.ok) throw new Error(`the donation page fails its rule: ${read.message}`);
 	return {
-		status,
-		public_url: status === 'published' ? `${origin}/` : null,
-		has_unpublished_changes: row.published !== null && row.published !== row.draft,
-		sharing: { message: draft.page.shareMessage ?? null },
-		content: contentOf(draft.page, 'donation_page'),
+		status: 'published',
+		public_url: `${origin}/`,
+		sharing: { message: read.page.shareMessage ?? null },
+		content: contentOf(read.page, 'donation_page'),
 		updated_at: row.updatedAt.toISOString()
 	};
 }
 
-/** writes the donation page's heading, as `body` names it, over its draft. */
+/** writes the donation page's heading, as `body` names it, over its own. */
 export async function updateDonationContent(
 	db: Db,
 	origin: string,
-	now: Date,
 	body: unknown
 ): Promise<Done | Refused> {
 	const edit = contentEdit(db, body, 'donation_page');
 	if (typeof edit !== 'function') return edit;
-	const written = await editPageDraft(db, TARGET, 'current', edit);
+	const written = await editPage(db, TARGET, 'current', edit);
 	switch (written.kind) {
 		case 'gone':
 			return NOT_OPENED;
@@ -99,7 +84,7 @@ export async function updateDonationContent(
 		case 'refused':
 			return invalid(pathText(written.path), written.message);
 		case 'written':
-			return readDonationPage(db, origin, now);
+			return readDonationPage(db, origin);
 	}
 }
 
@@ -108,24 +93,23 @@ const RESET_UNCONFIRMED: Refused = {
 	status: 422,
 	code: 'invalid',
 	detail:
-		'Nothing was reset: Reset replaces the live donation page donors see with the default, at once, with no Publish step. First ask the operator, saying so, and reset again with confirm set to true only once they agree.',
+		'Nothing was reset: Reset replaces the donation page donors see with the default, at once. First ask the operator, saying so, and reset again with confirm set to true only once they agree.',
 	errors: [
 		{
 			path: 'confirm',
 			message:
-				'is true, sent once the operator has agreed to replace the live donation page with the default'
+				'is true, sent once the operator has agreed to replace the donation page with the default'
 		}
 	]
 };
 
 /**
- * the donation page back to the default, draft and live page alike; its donation settings stay.
+ * the donation page back to the default; its donation settings stay.
  * `body` is a JSON object holding `confirm: true`, or Reset is refused.
  */
 export async function resetToDefault(
 	db: Db,
 	origin: string,
-	now: Date,
 	body: unknown
 ): Promise<Done | Refused> {
 	if (body !== undefined && (typeof body !== 'object' || body === null))
@@ -134,7 +118,7 @@ export async function resetToDefault(
 		return RESET_UNCONFIRMED;
 	const row = await readTarget(db, TARGET);
 	if (row === null) return NOT_OPENED;
-	const outcome = await resetDonationPage(db, row.updatedAt);
+	const outcome = await resetDonationPage(db, 'current');
 	switch (outcome.kind) {
 		case 'gone':
 			return NOT_OPENED;
@@ -142,6 +126,6 @@ export async function resetToDefault(
 			return CHANGED;
 		case 'nothing':
 		case 'reset':
-			return readDonationPage(db, origin, now);
+			return readDonationPage(db, origin);
 	}
 }

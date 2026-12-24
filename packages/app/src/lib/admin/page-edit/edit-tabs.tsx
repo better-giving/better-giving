@@ -10,25 +10,28 @@ import {
 	useState
 } from 'react';
 
-// a page's edit screen as one tab per section card: the tablist, and every panel mounted at once,
+// a page's edit screen as tabs with one or more section cards: the tablist, and every panel mounted at once,
 // the ones not chosen `hidden`, so a card keeps what is typed in it while another tab is open and
 // each card's Save still posts its own form (./section-card.tsx).
 //
 // the tablist follows the WAI-ARIA tabs pattern (https://www.w3.org/WAI/ARIA/apg/patterns/tabs/):
 // one tab stop, the chosen tab; Left and Right move along the tabs and choose the one moved to,
-// wrapping at the ends, and Home and End go to the first and last. a tab whose card holds unsaved
+// wrapping at the ends, and Home and End go to the first and last. a tab whose cards hold unsaved
 // edits carries a dot, and says so in its name. on a narrow screen the tablist scrolls sideways
 // (`.adm-tabs` in packages/operator/src/styles/adm.css), and the chosen tab is scrolled into view.
 
 /** a card reporting whether it holds unsaved edits, to the tab it stands in. */
-const ReportChanged = createContext<((changed: boolean) => void) | null>(null);
+const ReportChanged = createContext<((id: string, changed: boolean) => void) | null>(null);
 
 /** tells the tab a card stands in whether the card holds unsaved edits; outside tabs, nothing. */
 export function useReportChanged(changed: boolean): void {
 	const report = useContext(ReportChanged);
+	const id = useId();
 	useEffect(() => {
-		report?.(changed);
-	}, [report, changed]);
+		if (!changed || !report) return;
+		report(id, true);
+		return () => report(id, false);
+	}, [report, changed, id]);
 }
 
 export type EditTab = {
@@ -51,7 +54,15 @@ function Panel({
 	readonly chosen: boolean;
 	readonly onChanged: (id: string, changed: boolean) => void;
 }) {
-	const report = useCallback((changed: boolean) => onChanged(tab.id, changed), [onChanged, tab.id]);
+	const edited = useRef(new Set<string>());
+	const report = useCallback(
+		(id: string, changed: boolean) => {
+			if (changed) edited.current.add(id);
+			else edited.current.delete(id);
+			onChanged(tab.id, edited.current.size > 0);
+		},
+		[onChanged, tab.id]
+	);
 	return (
 		<div
 			role="tabpanel"

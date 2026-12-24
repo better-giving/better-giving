@@ -171,7 +171,7 @@ export function PlainDonationPage({
 	readonly look: PageLook;
 	/** the site footer under the box, as `PlainPage` draws it; none leaves the page bare. */
 	readonly footer?: ReactNode;
-	/** the editor's preview of a draft: the form is handed `config` in place of its own read. */
+	/** the staff preview: the form is handed `config` in place of its own read. */
 	readonly preview?: boolean;
 }) {
 	return (

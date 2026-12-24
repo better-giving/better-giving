@@ -13,7 +13,6 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
 	const done = await resetToDefault(
 		context.get(database),
 		connectorOrigin(new URL(request.url), context.get(platform).env),
-		new Date(),
 		await jsonBody(request)
 	);
 	if (!done.ok)

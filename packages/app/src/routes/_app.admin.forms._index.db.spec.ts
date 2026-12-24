@@ -12,6 +12,7 @@ import {
 	readForm,
 	readForms
 } from '$lib/server/forms/queries';
+import { createCampaign } from '$lib/server/pages/campaign';
 import { ensureDonationPage } from '$lib/server/pages/donation-page';
 import { noteGift } from '$lib/server/pages/settled-gifts.testing';
 import {
@@ -178,6 +179,7 @@ describe('the rows', () => {
 		const newest = await made({ program_mode: 'pinned', program_id: WATER }, 3);
 		await archiveForm(db, await made({ name: 'Retired' }, 4));
 		await ensureDonationPage(db);
+		await createCampaign(db, { name: 'Winter coats' });
 		await noteGift(db, oldest, { amountMinor: 100_000 });
 		await noteGift(db, oldest, { amountMinor: 25_000 });
 

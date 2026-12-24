@@ -1,7 +1,7 @@
 import type { FormConfig } from '@better-giving/form/v1';
 import type { Db } from '../db/client';
 import { type GiftFormReserve, giftFormReserve } from '../pages/reserve';
-import { asPublished, readServedConfig } from '../pages/view';
+import { readServedConfig } from '../pages/view';
 import {
 	type PublishedConfigResult,
 	processorsForForm,
@@ -39,7 +39,7 @@ export async function readFormPreview(
 	try {
 		const served = await readServedConfig(db, env, id, origin, {
 			now: Date.now(),
-			drafted: (form) => asPublished(form, undefined)
+			preview: true
 		});
 		const result = renderableConfig(served);
 		// the config alone: `result.form` holds the sites, which the card beside it reads for itself.

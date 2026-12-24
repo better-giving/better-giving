@@ -1,4 +1,3 @@
-import { eq } from 'drizzle-orm';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -229,11 +228,8 @@ describe('GET / on a fresh deployment', () => {
 describe('the organisation’s mission and vision on /', () => {
 	const VISION = 'No family on Elm Street goes hungry.';
 
-	it('are the published page’s, drawn in About us', async () => {
+	it('are the page’s, drawn in About us', async () => {
 		await donationPageShowing(db, { mission: MISSION, vision: VISION });
-		await db
-			.update(page)
-			.set({ draft: JSON.stringify({ ...defaultDonationPage(), mission: 'Not public yet.' }) });
 
 		const answered = await visit();
 		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
@@ -241,7 +237,6 @@ describe('the organisation’s mission and vision on /', () => {
 		const about = area(markup(answered.data), 'about');
 		expect(about).toContain(MISSION);
 		expect(about).toContain(VISION);
-		expect(about).not.toContain('Not public yet.');
 	});
 
 	it('leave a vision the page holds none of out', async () => {
@@ -499,7 +494,7 @@ describe('messages from donors on /', () => {
 	});
 
 	it.each([
-		{ why: 'the stored page fails the read rule', breakPage: publishUnreadable },
+		{ why: 'the stored page fails the read rule', breakPage: storeUnreadable },
 		{
 			why: 'the served config refuses',
 			breakPage: () => run(stmt('delete from org_profile')).then(() => undefined)
@@ -674,14 +669,14 @@ describe('the organisation’s social links on /', () => {
 describe('the share message / sends', () => {
 	it('is the page’s own where it holds one', async () => {
 		await visit();
-		const row = await first<{ published: string }>(
-			stmt(`select published from page where type = 'donation_page'`)
+		const row = await first<{ content: string }>(
+			stmt(`select content from page where type = 'donation_page'`)
 		);
 		if (!row) throw new Error('the Donation page was not made');
 		await run(
 			stmt(
-				`update page set published = ? where type = 'donation_page'`,
-				JSON.stringify({ ...JSON.parse(row.published), shareMessage: 'Warm a family tonight.' })
+				`update page set content = ? where type = 'donation_page'`,
+				JSON.stringify({ ...JSON.parse(row.content), shareMessage: 'Warm a family tonight.' })
 			)
 		);
 		const answered = await visit();
@@ -708,11 +703,11 @@ describe('the colour / is drawn in', () => {
 	});
 });
 
-describe('a published Donation page the read rule refuses', () => {
-	async function publish(document: unknown): Promise<string> {
+describe('a Donation page the read rule refuses', () => {
+	async function store(document: unknown): Promise<string> {
 		await visit();
 		await run(
-			stmt(`update page set published = ? where type = 'donation_page'`, JSON.stringify(document))
+			stmt(`update page set content = ? where type = 'donation_page'`, JSON.stringify(document))
 		);
 		const row = await first<{
 			form_id: string;
@@ -733,7 +728,7 @@ describe('a published Donation page the read rule refuses', () => {
 			document: { ...defaultDonationPage(), lede: 'only a campaign has a lede' }
 		}
 	])('draws the donation box alone when $why, and logs it', async ({ document }) => {
-		const formId = await publish(document);
+		const formId = await store(document);
 		const log = logged();
 
 		const answered = await visit();
@@ -750,7 +745,7 @@ describe('a published Donation page the read rule refuses', () => {
 	});
 
 	it('shows a donor no staff link under the donation box drawn alone', async () => {
-		await publish({});
+		await store({});
 		logged();
 		const answered = await visit();
 		expect(answered.data.kind).toBe('plain');
@@ -857,34 +852,13 @@ describe('/ after the editor’s presses', () => {
 		expect(response.status).toBe(200);
 	}
 
-	/** the draft's donation settings saved from the edit page's Donation settings card: $200 to $20,000. */
+	/** the donation settings saved from the edit page's Gift amounts card: $200 to $20,000. */
 	const saveSettings = () =>
 		press('donation-page-giving', {
-			program_mode: 'none',
-			program_id: '',
 			min_minor: '200',
 			max_minor: '20000',
 			'suggested_amounts[0]': '250'
 		});
-
-	async function documents() {
-		const [row] = await db.select().from(page);
-		if (!row) throw new Error('there is no Donation page to read');
-		return { draft: JSON.parse(row.draft), published: JSON.parse(row.published ?? 'null') };
-	}
-
-	/** the draft's share message, as the editor's share message sheet leaves it. */
-	async function draftMessage(message: string) {
-		const [row] = await db.select().from(page);
-		if (!row) throw new Error('there is no Donation page to write');
-		await db
-			.update(page)
-			.set({
-				draft: JSON.stringify({ ...JSON.parse(row.draft), shareMessage: message }),
-				updatedAt: new Date(row.updatedAt.getTime() + 1_000)
-			})
-			.where(eq(page.id, row.id));
-	}
 
 	async function drawn() {
 		const answered = await visit();
@@ -927,12 +901,13 @@ describe('/ after the editor’s presses', () => {
 		return { status: response.status, message };
 	}
 
-	it('draws the draft only once it is published', async () => {
-		await visit();
-		await draftMessage('Keep Elm Street warm this winter.');
+	it('draws what a save wrote at once', async () => {
 		expect((await drawn()).sharing.message).toBe('Donate to Hope Foundation');
-
-		await press('page-publish');
+		await press('donation-page-general', {
+			heading: '',
+			banner_image_id: '',
+			share_message: 'Keep Elm Street warm this winter.'
+		});
 		expect((await drawn()).sharing.message).toBe('Keep Elm Street warm this winter.');
 	});
 
@@ -957,41 +932,22 @@ describe('/ after the editor’s presses', () => {
 		);
 	}
 
-	it('shows the draft’s heading in the preview, and on / only once published', async () => {
+	it('shows a saved heading in the preview and on / alike', async () => {
 		await visit();
-		const [row] = await db.select().from(page);
-		if (!row) throw new Error('there is no Donation page to write');
-		await db
-			.update(page)
-			.set({
-				draft: JSON.stringify({ ...JSON.parse(row.draft), heading: 'Give to Elm Street' }),
-				updatedAt: new Date(row.updatedAt.getTime() + 1_000)
-			})
-			.where(eq(page.id, row.id));
+		await press('donation-page-general', {
+			heading: 'Give to Elm Street',
+			banner_image_id: '',
+			share_message: ''
+		});
 		// the heading is the donation box's own under the profile head, the name the page's title.
 		expect(area(await previewed(), 'box')).toContain('>Give to Elm Street</h2>');
 		expect(area(await previewed(), 'title')).toContain('>Hope Foundation</h1>');
-		expect(area(markup((await visit()).data), 'box')).not.toContain('Give to Elm Street');
-
-		await press('page-publish');
 		expect(area(markup((await visit()).data), 'box')).toContain('>Give to Elm Street</h2>');
 	});
 
-	it('keeps drawing the published page through Discard changes', async () => {
+	it('serves the donation settings a save wrote at once', async () => {
 		await visit();
-		await draftMessage('Keep Elm Street warm this winter.');
-
-		await press('page-discard');
-
-		expect((await drawn()).sharing.message).toBe('Donate to Hope Foundation');
-	});
-
-	it('serves the draft’s donation settings only once published', async () => {
-		const opened = (await drawn()).config;
 		await saveSettings();
-		expect((await drawn()).config).toEqual(opened);
-
-		await press('page-publish');
 		expect((await drawn()).config).toMatchObject({
 			minAmountMinor: 20_000,
 			maxAmountMinor: 2_000_000,
@@ -1002,20 +958,11 @@ describe('/ after the editor’s presses', () => {
 	it('draws the current default, with no heading of its own and sharing its title, after Reset', async () => {
 		await saveProfile(db, { brand_colour: '#225588' });
 		await visit();
-		const [row] = await db.select().from(page);
-		if (!row) throw new Error('there is no Donation page to write');
-		await db
-			.update(page)
-			.set({
-				draft: JSON.stringify({
-					...JSON.parse(row.draft),
-					heading: 'Give to Elm Street',
-					shareMessage: 'Keep Elm Street warm this winter.'
-				}),
-				updatedAt: new Date(row.updatedAt.getTime() + 1_000)
-			})
-			.where(eq(page.id, row.id));
-		await press('page-publish');
+		await press('donation-page-general', {
+			heading: 'Give to Elm Street',
+			banner_image_id: '',
+			share_message: 'Keep Elm Street warm this winter.'
+		});
 		expect((await drawn()).page.heading).toBe('Give to Elm Street');
 		expect((await drawn()).sharing.message).toBe('Keep Elm Street warm this winter.');
 
@@ -1028,38 +975,16 @@ describe('/ after the editor’s presses', () => {
 	});
 
 	it.each([
-		[
-			'Open on monthly',
-			'open_on_monthly',
-			{ openOnMonthly: true, dedicationOn: false },
-			{ monthly: true }
-		],
-		[
-			'Dedication on by default',
-			'dedication_on',
-			{ openOnMonthly: false, dedicationOn: true },
-			{ dedication: true }
-		]
-	])(
-		'opens the box with “%s” only once a save ticking it is published',
-		async (_, box, switches, opening) => {
-			await visit();
-			await press('donation-page-settings', { share_message: '', [box]: 'on' });
+		['Open on monthly', 'open_on_monthly', { monthly: true }],
+		['Dedication on by default', 'dedication_on', { dedication: true }]
+	])('opens the box with “%s” from the save that ticks it', async (_, box, opening) => {
+		expect((await drawn()).opening).toBeUndefined();
+		await press('donation-page-settings', { program_mode: 'none', program_id: '', [box]: 'on' });
+		expect((await drawn()).opening).toEqual(opening);
+	});
 
-			const saved = await documents();
-			expect(saved.draft.switches).toEqual(switches);
-			expect(saved.published.switches).toEqual({ openOnMonthly: false, dedicationOn: false });
-			expect((await drawn()).opening).toBeUndefined();
-
-			await press('page-publish');
-			expect((await drawn()).opening).toEqual(opening);
-		}
-	);
-
-	it('checks a gift against the published donation settings, never the draft’s', async () => {
-		await visit();
-		await saveSettings();
-		// $50 is inside the live $1–$10,000 and under the draft's $200; $15,000 the other way round.
+	it('checks a gift against the settings / serves, before a save and after it', async () => {
+		// $50 is inside the opening $1–$10,000 and under the saved $200; $15,000 the other way round.
 		// a gift inside the bounds goes on to the spam check, which refuses it: this env sets no
 		// turnstile keys, so the check is ALTCHA, and the gift carries no solution.
 		const passedBounds = { status: 403, message: expect.stringContaining('`altchaPayload`') };
@@ -1070,8 +995,12 @@ describe('/ after the editor’s presses', () => {
 		expect(await giftOf(5_000)).toEqual(passedBounds);
 		expect(await giftOf(1_500_000)).toEqual(outside(1_500_000, '100 to 1000000'));
 
-		await press('page-publish');
+		await saveSettings();
 
+		expect((await drawn()).config).toMatchObject({
+			minAmountMinor: 20_000,
+			maxAmountMinor: 2_000_000
+		});
 		expect(await giftOf(5_000)).toEqual(outside(5_000, '20000 to 2000000'));
 		expect(await giftOf(1_500_000)).toEqual(passedBounds);
 	});
@@ -1120,10 +1049,10 @@ async function donationFormId(): Promise<string> {
 	return row.form_id;
 }
 
-/** publishes a document the read rule refuses, so / draws the donation box alone. */
-async function publishUnreadable(): Promise<void> {
+/** stores a document the read rule refuses, so / draws the donation box alone. */
+async function storeUnreadable(): Promise<void> {
 	await visit();
-	await run(stmt(`update page set published = '{}' where type = 'donation_page'`));
+	await run(stmt(`update page set content = '{}' where type = 'donation_page'`));
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 }
 
@@ -1137,7 +1066,7 @@ describe('what / lets be kept', () => {
 	});
 
 	it('lets nothing keep the donation box drawn alone', async () => {
-		await publishUnreadable();
+		await storeUnreadable();
 		const answered = await visit();
 		expect(answered.data.kind).toBe('plain');
 		expect(answered.headers.get('cache-control')).toBe('no-store');
@@ -1171,7 +1100,7 @@ describe('a donor back on / from authorizing their gift', () => {
 
 	it('draws that form on the donation box drawn alone', async () => {
 		const formId = await donationFormId();
-		await publishUnreadable();
+		await storeUnreadable();
 		const answered = await visit(STRIPE, {}, `?${RESUME_FORM_PARAM}=${formId}&token=abc`);
 		expect(answered.data).toMatchObject({ kind: 'plain', config: { formId } });
 	});

@@ -75,11 +75,11 @@ function Page() {
 
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
-async function preview() {
+async function preview(data: Loaded = LOADED) {
 	const Stub = createRoutesStub([
 		{
 			path: '/preview/:pageId',
-			loader: () => LOADED,
+			loader: () => data,
 			HydrateFallback: () => null,
 			Component: Page,
 			ErrorBoundary: () => createElement('p', { id: 'boundary' }, 'the preview failed')
@@ -95,6 +95,7 @@ async function preview() {
 	});
 	await settle();
 	return {
+		host,
 		press: async () => {
 			await act(() => host.querySelector('button')?.click());
 			await settle();
@@ -102,6 +103,25 @@ async function preview() {
 		boundary: () => host.querySelector('#boundary')
 	};
 }
+
+it('keeps the ended message readable without following the donation link in preview', async () => {
+	const { host } = await preview({
+		kind: 'ended',
+		name: 'Coat drive',
+		orgName: 'Harbor Light',
+		look: { brandColour: null },
+		logo: null,
+		footer: { legalName: 'Harbor Light', ein: null, addressLines: [], email: null, socialLinks: [] }
+	});
+	const heading = host.querySelector('main h1');
+	expect(heading?.textContent).toContain('Coat drive');
+	expect(heading?.closest('[inert]')).toBeNull();
+	const link = host.querySelector<HTMLAnchorElement>('main a[href="/"]');
+	expect(link?.tabIndex).toBe(-1);
+	expect(link?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))).toBe(
+		false
+	);
+});
 
 describe('Show more messages in the preview', () => {
 	it('asks the read / asks, and hands its page to the section', async () => {

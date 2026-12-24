@@ -1747,8 +1747,8 @@ describe('mintQuote() — the cause the gift is credited to', () => {
 		beforeEach(async () => {
 			await run(
 				stmt(
-					`insert into page (id, type, state, form_id, draft, published, created_at, updated_at)
-				 values ('pge_donationpage', 'donation_page', 'live', ?, '{}', '{}', 0, 0)`,
+					`insert into page (id, type, form_id, content, published, first_published_at, created_at, updated_at)
+				 values ('pge_donationpage', 'donation_page', ?, '{}', 1, 0, 0, 0)`,
 					FORM_ID
 				)
 			);
@@ -1793,8 +1793,8 @@ describe('mintQuote() — the cause the gift is credited to', () => {
 			);
 			await run(
 				stmt(
-					`insert into page (id, type, name, slug, state, form_id, draft, published, created_at, updated_at)
-				 values ('pge_springappeal', 'campaign', 'Spring appeal', 'spring-appeal', 'live', ?, '{}', '{}', 0, 0)`,
+					`insert into page (id, type, name, slug, form_id, content, published, first_published_at, created_at, updated_at)
+				 values ('pge_springappeal', 'campaign', 'Spring appeal', 'spring-appeal', ?, '{}', 1, 0, 0, 0)`,
 					OTHER_FORM_ID
 				)
 			);
@@ -2807,17 +2807,17 @@ describe('mintQuote() — a gift from a donor-facing page on this deployment’s
 		await run(stmt('delete from program'));
 	});
 
-	const ownedBy = (type: 'donation_page' | 'campaign', published: string) =>
+	const ownedBy = (type: 'donation_page' | 'campaign', content: string) =>
 		run(
 			stmt(
-				`insert into page (id, type, name, slug, state, form_id, draft, published, created_at, updated_at)
-			 values (?, ?, ?, ?, 'live', ?, '{}', ?, 0, 0)`,
+				`insert into page (id, type, name, slug, form_id, content, published, first_published_at, created_at, updated_at)
+			 values (?, ?, ?, ?, ?, ?, 1, 0, 0, 0)`,
 				crypto.randomUUID(),
 				type,
 				type === 'campaign' ? 'Winter coat drive' : null,
 				type === 'campaign' ? 'winter-coats' : null,
 				FORM_ID,
-				published
+				content
 			)
 		);
 
