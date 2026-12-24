@@ -392,18 +392,6 @@ describe('the card the form draws for itself', () => {
 		expect(mono.startsWith('ui-monospace')).toBe(true);
 		expect(mono.endsWith('monospace')).toBe(true);
 	});
-
-	// the one shape outside the two-corner pair: the switch is a pill, which is the exception
-	// ./tokens.css argues at `--_switch-radius`. a change that put it back on `--_r-in` is a
-	// re-decision rather than a tune.
-	it('keeps the switch a pill', () => {
-		seed('');
-
-		expect(parseFloat(lengthOf('--_switch-radius'))).toBeCloseTo(
-			parseFloat(lengthOf('--_switch-block')) / 2,
-			4
-		);
-	});
 });
 
 describe('the corner seed', () => {

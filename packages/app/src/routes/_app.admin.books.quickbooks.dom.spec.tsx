@@ -277,6 +277,8 @@ it('sends the connect press as the form it is', async () => {
 it('asks before it disconnects, naming the company and what is forgotten, and posts once answered', async () => {
 	const { root, posted } = screen(SYNCING);
 	const connect = step(root, 'Connect');
+	const quickbooks = root.querySelector('#quickbooks')?.closest('section');
+	expect(quickbooks?.textContent?.match(/Riverbank Trust/g)).toEqual(['Riverbank Trust']);
 
 	await press(button(connect, 'Disconnect'));
 

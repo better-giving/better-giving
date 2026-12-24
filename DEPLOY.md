@@ -124,14 +124,25 @@ unpublished edits and older versions. Campaigns that have never been published k
 Before publishing, check the link, program and gift limits. The migration skips links already in
 use, archived programs and invalid limits.
 
-[Back up the database](#backups).
-The previous app cannot use the migrated database. To roll back, restore both the app and the database.
-After the upgrade, each section you save on Home page goes live immediately.
+The previous app cannot use the migrated database. Pause incoming traffic before stopping
+the app and resume it only after checking the upgraded site. If no new writes have occurred
+since the backup, you can roll back by restoring both the previous app and
+its database. **Never restore over newer gifts.** A restore would erase their records here
+and leave the charges with the payment processor.
+
+After the upgrade, saving a section of the Home page publishes it immediately.
 
 ```sh
 git remote add upstream https://github.com/better-giving/better-giving.git   # once
 git fetch upstream && git merge upstream/main
 docker compose build
+docker compose stop app
+```
+
+With the app stopped, back up the `data` volume, including any `-wal` and `-shm` files beside
+`better-giving.db`. Verify the backup before continuing.
+
+```sh
 docker compose run --rm migrate
 docker compose up -d
 ```
