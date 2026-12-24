@@ -360,7 +360,6 @@ export default function DonationForms({ loaderData, actionData }: Route.Componen
 				<NotDisabled refusal={disableRefusal} />
 			)}
 			<div className="adm-forms__lead">
-				<p>Add a donation form to your website</p>
 				<Button as={Link} to={listAt(under, NEW_PARAM)} preventScrollReset variant="primary">
 					Create form
 				</Button>

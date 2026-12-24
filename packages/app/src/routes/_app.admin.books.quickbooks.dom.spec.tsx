@@ -292,20 +292,29 @@ it('asks before disconnecting from the company menu and posts only on confirmati
 		false
 	);
 	const company = button(root, 'Connected to Riverbank Trust');
-	act(() => company.focus());
-	for (const key of ['ArrowDown', 'Enter']) {
-		await act(async () => {
-			document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
-		});
-		if (key === 'ArrowDown')
-			expect(root.querySelector('[role="menuitem"]')?.textContent).toBe('Disconnect');
-	}
-	const dialog = root.querySelector('dialog');
+	const ask = async () => {
+		act(() => company.focus());
+		for (const key of ['ArrowDown', 'Enter']) {
+			await act(async () => {
+				document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+			});
+			if (key === 'ArrowDown')
+				expect(root.querySelector('[role="menuitem"]')?.textContent).toBe('Disconnect');
+		}
+		const dialog = root.querySelector<HTMLDialogElement>('dialog[open]');
+		if (!dialog) throw new Error('Missing disconnect confirmation');
+		return dialog;
+	};
+	const dialog = await ask();
 	expect(posted).toHaveLength(0);
-	expect(dialog?.textContent).toContain('Disconnect Riverbank Trust?');
-	expect(dialog?.textContent).toContain('Gifts stop syncing');
-	expect(dialog?.textContent).toContain('sync start date');
-	await press(button(dialog as HTMLElement, 'Disconnect'));
+	expect(dialog.textContent).toContain('Disconnect Riverbank Trust?');
+	expect(dialog.textContent).toContain('Gifts won’t sync');
+	expect(dialog.textContent).toContain('sync start date');
+	await press(button(dialog, 'Cancel'));
+	expect(root.querySelector('dialog[open]')).toBeNull();
+	expect(posted).toHaveLength(0);
+
+	await press(button(await ask(), 'Disconnect'));
 	expect(posted.map((body) => body.get('__form_id__'))).toEqual(['quickbooks-disconnect']);
 });
 

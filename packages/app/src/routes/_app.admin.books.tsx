@@ -1390,7 +1390,7 @@ function CompanyMenu({ company, lapsed }: { readonly company: Company; readonly 
 						cancelProps={{ type: 'button' as const, onClick: dismiss }}
 					>
 						<p className="adm-prose">
-							Gifts stop syncing. Your account choices and sync start date will be cleared.
+							Gifts won’t sync. The sync start date and any saved account choices will be cleared.
 						</p>
 					</Modal>
 				</fetcher.Form>

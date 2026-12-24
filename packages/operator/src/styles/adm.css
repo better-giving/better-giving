@@ -3255,9 +3255,7 @@
 		gap: var(--admin-space-4);
 	}
 
-	/* The company name appears on both the menu trigger and the confirmation. */
-	.adm-company-head > button,
-	.adm-company-head .adm-dialog__surface > h2 {
+	.adm-company-head > button {
 		overflow-wrap: anywhere;
 	}
 
@@ -4144,6 +4142,11 @@
 		display: grid;
 		gap: var(--admin-space-5);
 		--_ground: var(--admin-surface);
+	}
+
+	/* a confirmation can name a form or company with no spaces. */
+	.adm-dialog__surface > h2 {
+		overflow-wrap: anywhere;
 	}
 
 	/* the presentation of a dialog the server rendered open, held until the attachment lifts the
@@ -6339,15 +6342,9 @@
 		text-align: center;
 	}
 
-	/* the sentence and the Create form button over the Donation forms list
-	   (packages/app/src/routes/_app.admin.forms._index.tsx). where the two do not fit on one line,
-	   the button takes the next. */
 	.adm-forms__lead {
 		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--admin-space-5) var(--admin-space-6);
+		justify-content: flex-end;
 		margin-block-end: var(--admin-space-4);
 	}
 
@@ -6358,11 +6355,6 @@
 		.adm-forms__lead {
 			margin-block-end: calc(-1 * var(--admin-space-4));
 		}
-	}
-
-	.adm-forms__lead > p {
-		font-size: var(--admin-subhead-size);
-		font-weight: var(--admin-value-weight);
 	}
 
 	.adm-forms__name {
