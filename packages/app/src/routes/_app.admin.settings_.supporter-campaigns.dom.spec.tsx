@@ -7,8 +7,6 @@ import { toasts, withToasts } from '$lib/admin/toasts.testing';
 import { UNREACHED } from '$lib/admin/unreached';
 import SupporterCampaigns from './_app.admin.settings_.supporter-campaigns';
 
-// The switch saves each change immediately. Only a rejected change needs a message.
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const SCREEN = '/admin/settings/supporter-campaigns';
