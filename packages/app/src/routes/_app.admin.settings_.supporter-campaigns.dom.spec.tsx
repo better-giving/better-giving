@@ -93,8 +93,11 @@ describe('the Supporter campaigns tab of Settings', () => {
 
 	it('shows the requested state, keeps focus and ignores another press while saving', async () => {
 		const { box, posted } = screen({}, new Promise(() => {}));
+		const status = box.parentElement?.querySelector('[role="status"]');
+		expect(status?.textContent).toBe('');
 		box.focus();
 		await press(box);
+		expect(status?.textContent).toBe('Saving…');
 		expect(box.checked).toBe(false);
 		expect(box.getAttribute('aria-disabled')).toBe('true');
 

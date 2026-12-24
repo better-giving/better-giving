@@ -348,6 +348,15 @@ it('keeps a toast up over the move that follows its press', async () => {
 	expect(await toasts()).toEqual(['Program created']);
 });
 
+it('offers only Log out to a member who signs in with Google alone', async () => {
+	const root = await frameAt('/admin/forms', false);
+	const sidebar = root.querySelector('.ds-shell-sidebar');
+	const account = sidebar?.querySelector<HTMLButtonElement>('.ds-shell-account-btn');
+	await act(async () => account?.click());
+	const items = sidebar?.querySelectorAll('[role="menuitem"]') ?? [];
+	expect(Array.from(items, (item) => item.textContent)).toEqual(['Log out']);
+});
+
 it('opens the password screen from a member’s account menu', async () => {
 	const root = await frameAt('/admin/forms', false, { ...drawnFor(false), ownPassword: true });
 	const account = root.querySelector<HTMLButtonElement>('.ds-shell-sidebar .ds-shell-account-btn');

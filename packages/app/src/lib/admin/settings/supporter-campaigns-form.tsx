@@ -48,6 +48,9 @@ export function SupporterCampaignsForm({
 			<span className="ds-switch-hint" id={`${id}-hint`}>
 				Turning this off stops new campaigns. Live campaigns stay live.
 			</span>
+			<span role="status" className="ds-sr-only">
+				{saving ? 'Saving…' : ''}
+			</span>
 		</label>
 	);
 }
