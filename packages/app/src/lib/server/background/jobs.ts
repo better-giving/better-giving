@@ -138,8 +138,8 @@ export function createJobs(env: Env): Jobs {
 
 /**
  * the address the books' failure notice links to. a pin that names no origin costs that link and
- * not the notice, which names the page by its path instead: Books shows the deployer the pin's own
- * refusal (`readPin` in ../auth/env.ts).
+ * not the notice, which names the page by its path instead. the dashboard's gate is what
+ * refuses such a pin (`requirePin` in ../auth/pin.ts).
  */
 function booksOrigin(env: Env): string | null {
 	const pin = readPin(readAuthEnv(env));

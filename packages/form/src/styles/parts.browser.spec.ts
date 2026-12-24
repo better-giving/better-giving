@@ -3143,7 +3143,7 @@ describe('a payment row drawn beside the provider’s frame', () => {
 });
 
 // a used size rather than a declared one, which is the other thing only a real engine hands back:
-// the switch is a drawn track a little over an em tall, and what carries it to a target is the label
+// the switch is a drawn track shorter than a line of text, and what carries it to a target is the label
 // around it — whose height is a line of text against a stated floor, and which of the two wins is a
 // layout only a real engine performs.
 describe('the target under the fee decision', () => {

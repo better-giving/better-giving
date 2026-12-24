@@ -156,7 +156,7 @@ One Intuit app can serve many deployments through a shared return address. Intui
 
 Choose all the required accounts on the QuickBooks page before syncing gifts. A reconnect keeps the start date even if you change companies. Disconnecting clears the accounts and the date.
 
-By default, only gifts made from the moment you first connect are eligible to sync. If you change the start date, sync begins at midnight UTC on the date you choose. Moving it back queues newly eligible gifts and unsent corrections in date order. New gifts take priority, so a long history can take time to send. See [Background work](../DEPLOY.md#background-work).
+By default, only gifts made after you connect a company are eligible to sync. If you change the start date, sync begins at midnight UTC on the date you choose. Moving it back queues newly eligible gifts and unsent corrections in date order. New gifts take priority, so a long history can take time to send. See [Background work](../DEPLOY.md#background-work).
 
 Moving the date forward removes earlier gifts and corrections from the queue only if the site hasn’t tried to send them yet. Gifts and corrections the site has already tried to send can still sync. See [outbox.ts](../packages/app/src/lib/server/accounting/outbox.ts) for how the start date applies to gifts.
 

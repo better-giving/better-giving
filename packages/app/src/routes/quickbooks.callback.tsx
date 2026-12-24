@@ -56,9 +56,9 @@ import type { Route } from './+types/quickbooks.callback';
 // **the accounts are filled from the company's own chart, afterwards and on the same terms.** an
 // operator connecting books has nothing picked, and a connection with nothing picked sends nothing;
 // so each role the chart names an account for ($lib/server/accounting/quickbooks-accounts.ts) is
-// saved and the pickers on QuickBooks open on it, and each processor this deployment takes gifts
+// saved and the pickers on the QuickBooks page open on it, and each processor this deployment takes gifts
 // through whose holding the chart names none for is given one ($lib/server/accounting/connection.ts).
-// a role left unpicked holds the gifts that need it until the operator picks it on QuickBooks. a
+// a role left unpicked holds the gifts that need it until the operator picks it on the QuickBooks page. a
 // chart that could not be read, or a fault anywhere in the fill, leaves every role unpicked and logs
 // why. a reconnect to the same company keeps what was picked before, and nothing overwrites it.
 //
@@ -67,13 +67,13 @@ import type { Route } from './+types/quickbooks.callback';
 // and addresses among them — out of books nobody has yet said are the right ones. filling them from
 // the new chart would release that backlog within a minute of a wrong pick in Intuit's company
 // list. so the move is stored, the page names both companies, and sending waits for an operator
-// to choose on QuickBooks — across every reconnect in between, since the move is written on the
+// to choose on the QuickBooks page — across every reconnect in between, since the move is written on the
 // row and only an operator's save clears it. a reconnect while it stands draws the same page, with
 // no previous company to name.
 //
-// **it ends on a page rather than a redirect into QuickBooks.** what happened at Intuit — a different
+// **it ends on a page rather than a redirect to the QuickBooks page.** what happened at Intuit — a different
 // company, a cancel, a refusal — is said once, here, where the trip ended, and every arm leads back
-// to QuickBooks, where whatever is left to do is.
+// to the QuickBooks page, where whatever is left to do is.
 
 export const links = operatorLinks;
 

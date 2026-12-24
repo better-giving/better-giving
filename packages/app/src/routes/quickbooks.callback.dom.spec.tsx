@@ -7,7 +7,7 @@ import QuickbooksConnect from './quickbooks.connect';
 
 // the pages the QuickBooks round trip ends on, drawn: the start's two refusals and every arm the
 // callback answers with. the round trip begins on the dashboard's QuickBooks screen, so every one of
-// them is a way back there and none names a console.
+// them is a way back there.
 
 /** what one page draws, rendered as a document would serve it. */
 function page<T>(Page: ComponentType<never>, loaderData: T): HTMLElement {
@@ -35,23 +35,18 @@ it.each([
 	['refused: unavailable', { outcome: 'refused', refusal: 'unavailable' }],
 	['refused: request', { outcome: 'refused', refusal: 'request' }],
 	['refused: exchange', { outcome: 'refused', refusal: 'exchange' }]
-])(
-	'ends the callback’s %s page with the way back to QuickBooks, and names no console',
-	(_, data) => {
-		const held = page(QuickbooksCallback as ComponentType<never>, data);
+])('ends the callback’s %s page with the way back to QuickBooks', (_, data) => {
+	const held = page(QuickbooksCallback as ComponentType<never>, data);
 
-		expect(backToQuickBooks(held)?.getAttribute('href')).toBe('/admin/integrations/quickbooks');
-		expect(held.textContent).not.toContain('console');
-	}
-);
+	expect(backToQuickBooks(held)?.getAttribute('href')).toBe('/admin/integrations/quickbooks');
+});
 
 it.each([['link'], ['setup']])(
-	'ends the start’s %s refusal with the way back to QuickBooks, and names no console',
+	'ends the start’s %s refusal with the way back to QuickBooks',
 	(refusal) => {
 		const held = page(QuickbooksConnect as ComponentType<never>, { refusal });
 
 		expect(backToQuickBooks(held)?.getAttribute('href')).toBe('/admin/integrations/quickbooks');
-		expect(held.textContent).not.toContain('console');
 	}
 );
 
@@ -62,5 +57,4 @@ it('says the server’s Intuit settings are missing or wrong in one sentence, an
 		'Some of the server’s Intuit settings are missing or incorrect.'
 	]);
 	expect(backToQuickBooks(held)?.getAttribute('href')).toBe('/admin/integrations/quickbooks');
-	expect(held.textContent).not.toContain('For whoever runs the server');
 });

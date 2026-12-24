@@ -71,7 +71,7 @@ import { readSendable } from './record';
 // the three statuses, and every one a *run* writes is written here.
 //
 // the one other writer is ./backlog.ts, and it writes one transition: `failed` back to `pending`,
-// when an operator presses retry on QuickBooks. so a status moves by a run or by a person and by
+// when an operator presses retry on the QuickBooks page. so a status moves by a run or by a person and by
 // nothing else. moving the start date (./outbox.ts) adds `pending` rows and removes rows no run
 // has ever sent, a connect adds the reversals it owes (`queueOwedReversals` there), and neither
 // changes the status of any.
@@ -399,7 +399,7 @@ export function blockedNoticeOf(reason: AccountingFailureReason): BlockedNotice 
 /**
  * what an operator does about a run stopped by `reason`, for the three reasons
  * {@link BLOCKED_NOTICE_OF} emails about — a reason moved off `never` there needs its own line here.
- * the press and the step are named as the QuickBooks page names them
+ * the presses are named as the QuickBooks page names them
  * (../../../routes/_app.admin.integrations.quickbooks.tsx).
  */
 function blockedAction(reason: AccountingFailureReason, origin: string | null): string {
@@ -459,7 +459,7 @@ export type QueuedEntryResult =
  * `now` is the run's start and is what the row's `updated_at` is set to, so the backoff is
  * measured against the clock the next run reads rather than against whenever the write landed.
  *
- * the sweep below is what calls it. a retry on QuickBooks does not: ./backlog.ts puts every
+ * the sweep below is what calls it. a retry on the QuickBooks page does not: ./backlog.ts puts every
  * given-up row back to `pending`, and the next sweep is what sends them.
  */
 export async function sendQueuedEntry(

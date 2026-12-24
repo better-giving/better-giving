@@ -379,22 +379,6 @@ const PICK_LABEL: Record<Role, string> = {
 	undepositedFunds: 'Gifts recorded by hand'
 };
 
-/**
- * the line over each holding's picker: what the bookkeeper does when the money moves on. this
- * deployment hears no payout, so the money leaving a holding is recorded off the bank feed.
- */
-const HOLDING_HINT: Record<Holding, string> = {
-	stripeBalance: payoutHint('Stripe'),
-	paypalBalance: payoutHint('PayPal'),
-	chariotBalance: payoutHint('Chariot'),
-	nowpaymentsBalance: payoutHint('NOWPayments'),
-	undepositedFunds: 'Record each deposit from your bank feed as a transfer out of this account.'
-};
-
-function payoutHint(processor: string): string {
-	return `Record each ${processor} payout from your bank feed as a transfer out of this account.`;
-}
-
 const PICK_ROLES = [
 	'income',
 	'fee',
@@ -451,6 +435,9 @@ function Step({
 
 /** a connected company still needs Setup if the server has lost its keys. */
 export default function QuickBooks({ loaderData: { quickbooks: screen } }: Route.ComponentProps) {
+	// held here because the company menu goes as the disconnect's answer lands, and a fetcher nothing
+	// holds loses its answer before `NotConnected` can read it.
+	useFetcher({ key: DISCONNECT_FORM.id });
 	if (screen === 'unreadable') {
 		return (
 			<Stack>
@@ -573,11 +560,10 @@ const SETUP_NOTE: Record<SetupFault, string> = {
 };
 
 /**
- * the setup a deployment short of Intuit's keys needs, in two parts for two readers: the staff
- * sentence, and under it the steps for whoever runs the server, since no box here sets a key. the
- * `.env` lines are the named values' alone, so a deployment short of one is told that one, and
- * "set" covers a value that is missing and one that is there in the wrong form. only an `app`
- * fault is told to create an app. `register` is false behind a shared return address, which is
+ * the steps for a deployment short of Intuit's keys, since no box here sets a key. the `.env`
+ * lines are the named values' alone, so a deployment short of one is told that one, and "set"
+ * covers a value that is missing and one that is there in the wrong form. only an `app` fault is
+ * told to create an app. `register` is false behind a shared return address, which is
  * registered on an app this server does not hold, and while that pair is half set or malformed,
  * so the steps name no address to add.
  */
@@ -593,35 +579,25 @@ function ServerSteps({
 	const lines = unset.length === 1 ? 'this line' : 'these lines';
 	const setLines = (
 		<>
-			Set {lines} in <InlineCode>.env</InlineCode> (DEPLOY.md, QuickBooks), then recreate the app:
+			Set {lines} in <InlineCode>.env</InlineCode> (docs/configuration.md, QuickBooks), then
+			recreate the app:
 		</>
 	);
 	return (
 		<>
 			<p className="adm-prose">
-				{fault === 'return'
-					? 'To send gifts to QuickBooks, this site’s return address for Intuit needs fixing. Ask whoever set up this site to fix it.'
-					: fault === 'shared'
-						? 'To send gifts to QuickBooks, this site needs the keys of the Intuit app it shares. Ask whoever set up this site to add them.'
-						: 'To send gifts to QuickBooks, this site needs an Intuit app. Ask whoever set up this site to add it.'}{' '}
-				The steps below are for them.
+				{fault === 'app' ? (
+					<>
+						Create an app at <a href={INTUIT_DEVELOPER}>Intuit Developer</a>
+						{register ? ' and add the address below to its redirect URIs' : ''}.{' '}
+					</>
+				) : fault === 'shared' ? (
+					'Use the shared Intuit app’s keys, from whoever runs it, not a new app’s. '
+				) : null}
+				{setLines}
 			</p>
-			<div className="adm-named">
-				<h3>For whoever runs the server</h3>
-				<p className="adm-prose">
-					{fault === 'app' ? (
-						<>
-							Create an app at <a href={INTUIT_DEVELOPER}>Intuit Developer</a>
-							{register ? ' and add the address below to its redirect URIs' : ''}.{' '}
-						</>
-					) : fault === 'shared' ? (
-						'Use the shared Intuit app’s keys, from whoever runs it, not a new app’s. '
-					) : null}
-					{setLines}
-				</p>
-				<CodeSlab label=".env" content={unset.map(envLine).join('\n')} copyable />
-				<CodeSlab oneline content={RECREATE_APP} copyable copyLabel="Copy the command" />
-			</div>
+			<CodeSlab label=".env" content={unset.map(envLine).join('\n')} copyable />
+			<CodeSlab oneline content={RECREATE_APP} copyable copyLabel="Copy the command" />
 		</>
 	);
 }
@@ -682,8 +658,8 @@ function NotConnected() {
 					<FieldMessage>Intuit didn’t confirm the disconnect.</FieldMessage>
 					<p className="adm-prose">{unrevoked.detail}</p>
 					<p className="adm-prose">
-						This deployment no longer holds the connection, but Intuit may still list the app as
-						connected. In QuickBooks Online, open Apps, then My Apps, and disconnect it there.
+						Intuit may still list the app as connected. In QuickBooks Online, open Apps, then My
+						Apps, and disconnect it there.
 					</p>
 				</>
 			)}
@@ -790,13 +766,7 @@ function Accounts({
 	return (
 		<Stack>
 			{moved}
-			{/* keyed on what is stored, so the read after a save remounts the pickers on it. */}
-			<AccountsForm
-				key={PICK_ROLES.map((role) => company.picks[role]?.id ?? '').join('|')}
-				company={company}
-				chart={chart.accounts}
-				holdings={holdings}
-			/>
+			<AccountsForm company={company} chart={chart.accounts} holdings={holdings} />
 		</Stack>
 	);
 }
@@ -834,7 +804,7 @@ function AccountsForm({
 	 * moves where gifts are posted. income and fees open on a blank while nothing is chosen; a
 	 * holding offers None always, since it holds that processor's gifts and nothing else.
 	 */
-	const picker = (role: Role, hint?: string) => {
+	const picker = (role: Role) => {
 		const options = chart
 			.filter((account) => account.roles.includes(role))
 			.map((account) => ({ value: account.id, label: account.label }));
@@ -852,7 +822,6 @@ function AccountsForm({
 				id={`${id}-${role}`}
 				name={role}
 				label={PICK_LABEL[role]}
-				hint={hint}
 				options={[...empty, ...options]}
 				retired={
 					offered
@@ -888,11 +857,16 @@ function AccountsForm({
 					{picker('fee')}
 				</div>
 			</fieldset>
-			<fieldset className="adm-fieldset">
+			<fieldset className="adm-fieldset" aria-describedby={`${id}-holdings`}>
 				<legend className="adm-fieldset__legend">
 					Where money waits before it reaches your bank
 				</legend>
-				{holdings.map((role) => picker(role, HOLDING_HINT[role]))}
+				{/* this deployment hears no payout, so the bookkeeper records the money leaving. */}
+				<p className="adm-hint" id={`${id}-holdings`}>
+					Record each payout or deposit from your bank feed as a transfer out of the account chosen
+					below.
+				</p>
+				{holdings.map(picker)}
 			</fieldset>
 			{refused === undefined ? null : <FieldMessage>{refused}</FieldMessage>}
 			<div className="adm-actions">

@@ -27,8 +27,8 @@
 // `QUICKBOOKS_SITE_LABEL`, read together by {@link readConnectReturn}). the forwarder handles no
 // token and checks nothing this deployment relies on: the cookie, the signature and the label are
 // all checked here, by the deployment the browser lands on. the cookie is this host's alone, so the
-// host the forwarder sends a browser to has to be the one QuickBooks started it on: a deployment pinned
-// to any other address gets every trip back refused.
+// host the forwarder sends a browser to has to be the one the QuickBooks page started it on: a
+// deployment pinned to any other address gets every trip back refused.
 //
 // **single use belongs to the cookie rather than to the link.** nothing is spendable-once without
 // storage, and the only store here is the database — a table for a value with a ten-minute life
@@ -55,8 +55,8 @@ export const QUICKBOOKS_PAGE_PATH = '/admin/integrations/quickbooks';
 /**
  * the address this deployment answers on, as every spelling of those two paths is built from.
  *
- * Intuit compares every one of them byte for byte against what is registered: QuickBooks mints the start
- * address and prints the callback for an operator to register there
+ * Intuit compares every one of them byte for byte against what is registered: the QuickBooks page mints the
+ * start address and prints the callback for an operator to register there
  * (`src/routes/_app.admin.integrations.quickbooks.tsx`), `src/routes/quickbooks.connect.tsx` sends a `redirect_uri`
  * with the consent screen, and `src/routes/quickbooks.callback.tsx` sends the same one again on the
  * exchange. a deployment reachable on two hostnames derives a different answer per request, and
@@ -174,8 +174,8 @@ export function readConnectReturn(
 /**
  * how long a start address is good for, and how long the cookie beside it lives.
  *
- * ten minutes: the operator presses Choose a company on QuickBooks and the browser opens the address
- * immediately, so the only thing this length has to survive is one consent screen at Intuit. a
+ * ten minutes: the operator presses Choose a company on the QuickBooks page and the browser opens the
+ * address immediately, so the only thing this length has to survive is one consent screen at Intuit. a
  * fresh address is one press, which is what makes the short life cost nothing.
  */
 export const CONNECT_LINK_LIFETIME_MS = 10 * 60_000;
@@ -233,7 +233,7 @@ export function carriesConnectLink(url: URL): boolean {
  * whether an address is one this deployment minted and is still good for.
  *
  * one bit, deliberately. absent, altered and expired are the same answer to whoever is holding it —
- * start again from QuickBooks — and telling an altered signature apart from an expired
+ * start again from the QuickBooks page — and telling an altered signature apart from an expired
  * one in the answer would be this deployment reporting on a forgery attempt to the forger.
  */
 export async function readConnectLink(input: {

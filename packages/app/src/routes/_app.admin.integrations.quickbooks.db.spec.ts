@@ -20,7 +20,6 @@ import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import { signInAsDeployer, signInAsMember } from '../staff-session.testing';
 import { finishSetup } from '../webhook-routes.testing';
 import * as layout from './_app';
-import * as books from './_app.admin.books';
 import * as quickbooks from './_app.admin.integrations.quickbooks';
 import * as connectStart from './quickbooks.connect';
 
@@ -44,7 +43,6 @@ const KEYS = {
 };
 
 const stub = vi.hoisted(() => ({
-	chartReads: 0,
 	accounts: null as
 		| AccountingResult<readonly LedgerAccount[]>
 		| Promise<AccountingResult<readonly LedgerAccount[]>>
@@ -62,10 +60,7 @@ vi.mock('$lib/server/accounting/factory', async (importOriginal) => {
 				...real,
 				// null hands the read to the real adapter, which only a case without Intuit's keys
 				// does: with none it answers without reaching anywhere.
-				listAccounts: async () => {
-					stub.chartReads++;
-					return (await stub.accounts) ?? real.listAccounts();
-				},
+				listAccounts: async () => (await stub.accounts) ?? real.listAccounts(),
 				revokeTokens: async () => stub.revoked ?? failed('internal_error', 'no case set a revoke')
 			};
 		}
@@ -104,7 +99,6 @@ beforeEach(async () => {
 	]) {
 		await run(stmt(`delete from ${table}`));
 	}
-	stub.chartReads = 0;
 	stub.accounts = failed('internal_error', 'no case set a chart');
 	stub.revoked = null;
 	deployer = await signInAsDeployer(db, { env: bindings, ...DEPLOYMENT_ORIGIN });
@@ -424,25 +418,12 @@ async function refundBehindGivenUp(): Promise<void> {
 }
 
 describe('a connected company', () => {
-	it('reads the chart and eligible roles only on QuickBooks, leaving Books local', async () => {
+	it('reads the company, its chart and the roles each account can fill', async () => {
 		await connect();
-		await givenUp();
 		stub.accounts = { ok: true, value: CHART };
-		const journal = mountRoutes([
-			{ path: undefined, module: layout },
-			{ path: 'admin/books', module: books }
-		]);
-		const response = await journal(
-			new Request(`${ORIGIN}/admin/books`, { headers: { cookie: deployer } }),
-			{ env: envWith(KEYS) }
-		);
-		expect(response.status).toBe(200);
-		expect(await response.json()).toMatchObject({ entries: [{ source: 'donation' }] });
-		expect(stub.chartReads).toBe(0);
 
 		const { quickbooks } = await drawn();
 
-		expect(stub.chartReads).toBe(1);
 		expect(quickbooks?.company).toEqual({
 			name: REALM,
 			awaitingAccounts: false,

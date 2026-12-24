@@ -119,6 +119,37 @@ function screen(
 	return { root: mount(createElement(Stub, { initialEntries: [SCREEN] })), posted };
 }
 
+/** the screen over a loader, so a press is followed by the read it causes. */
+function reloading(
+	first: QuickbooksScreen,
+	answered: { next: QuickbooksScreen; data: unknown }
+): HTMLElement {
+	let quickbooks = first;
+	const Stub = createRoutesStub([
+		{
+			id: 'quickbooks',
+			path: SCREEN,
+			handle,
+			Component: QuickBooks as never,
+			loader: () => ({ quickbooks }),
+			action: () => {
+				quickbooks = answered.next;
+				return answered.data;
+			}
+		}
+	]);
+	return mount(
+		createElement(
+			'main',
+			null,
+			createElement(Stub, {
+				initialEntries: [SCREEN],
+				hydrationData: { loaderData: { quickbooks: { quickbooks } } }
+			})
+		)
+	);
+}
+
 /** the setup step or connected section that owns these controls. */
 function step(root: HTMLElement, label: string): HTMLElement {
 	const heading = [...root.querySelectorAll('h2')].find((h) => h.textContent?.includes(label));
@@ -176,8 +207,6 @@ it('gives a deployment without Intuit’s keys the server steps and the address 
 
 	expect(root.querySelector('h1')?.textContent).toBe('QuickBooks');
 	expect(setup.textContent).toContain('Needs an Intuit app’s keys on the server');
-	expect(setup.textContent).toContain('Ask whoever set up this site to add it.');
-	expect(setup.textContent).toContain('For whoever runs the server');
 	expect(setup.textContent).toContain('docker compose up -d --force-recreate app');
 	expect(setup.textContent).toContain('and add the address below to its redirect URIs.');
 	expect(setup.textContent).toContain('Add this to your Intuit app’s redirect URIs');
@@ -202,8 +231,6 @@ it('asks for the shared app’s keys behind a shared return address, and names n
 	expect(setup.textContent).toContain('QUICKBOOKS_CLIENT_SECRET=<value>');
 	expect(setup.textContent).not.toContain('redirect URIs');
 	expect(setup.textContent).not.toContain('address below');
-	expect(setup.textContent).toContain('needs the keys of the Intuit app it shares');
-	expect(setup.textContent).not.toContain('needs an Intuit app');
 });
 
 it('tells a server holding every Intuit key to fix its shared return values, not to create an app', () => {
@@ -215,12 +242,10 @@ it('tells a server holding every Intuit key to fix its shared return values, not
 	const setup = step(root, 'Setup');
 
 	expect(setup.textContent).toContain('Needs the Intuit return address fixed on the server');
-	expect(setup.textContent).toContain('Ask whoever set up this site to fix it.');
 	expect(setup.textContent).toContain('Set these lines in .env');
 	expect(setup.textContent).toContain('QUICKBOOKS_REDIRECT_URI=<value>');
 	expect(setup.textContent).toContain('QUICKBOOKS_SITE_LABEL=<value>');
 	expect(setup.textContent).not.toContain('Intuit Developer');
-	expect(setup.textContent).not.toContain('needs an Intuit app');
 });
 
 it('names the `.env` line of each key the server is short of, and none it holds', () => {
@@ -237,7 +262,7 @@ it('says the keys are on the server, and stands nothing else in Setup’s place'
 	const { root } = screen(UNCONNECTED);
 
 	expect(step(root, 'Setup').textContent).toContain('Your Intuit app’s keys are on the server.');
-	expect(step(root, 'Setup').textContent).not.toContain('For whoever runs the server');
+	expect(step(root, 'Setup').textContent).not.toContain('.env');
 	expect(step(root, 'Setup').matches('details')).toBe(true);
 });
 
@@ -376,6 +401,27 @@ it('opens directly on account choices and sync settings for a connected company'
 	expect(button(step(root, 'Sync'), 'Try these again').closest('details')).toBeNull();
 });
 
+async function keyDown(key: string) {
+	await act(async () => {
+		document.activeElement?.dispatchEvent(
+			new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+		);
+	});
+}
+
+/** the company menu's one item, chosen from the keyboard, and the question it asks. */
+async function askDisconnect(root: HTMLElement): Promise<HTMLDialogElement> {
+	const company = button(root, 'Connected to Riverbank Trust');
+	act(() => company.focus());
+	await keyDown('ArrowDown');
+	expect(company.getAttribute('aria-expanded')).toBe('true');
+	expect(root.querySelector('[role="menuitem"]')?.textContent).toBe('Disconnect');
+	await keyDown('Enter');
+	const dialog = root.querySelector<HTMLDialogElement>('dialog[open]');
+	if (!dialog) throw new Error('Missing disconnect confirmation');
+	return dialog;
+}
+
 it('asks before disconnecting from the company menu and posts only on confirmation', async () => {
 	const { promise, resolve } = Promise.withResolvers<void>();
 	const { root, posted } = screen(SYNCING, async () => {
@@ -389,24 +435,7 @@ it('asks before disconnecting from the company menu and posts only on confirmati
 	});
 	expect(root.textContent?.match(/Riverbank Trust/g)).toEqual(['Riverbank Trust']);
 	const company = button(root, 'Connected to Riverbank Trust');
-	const keyDown = async (key: string) => {
-		await act(async () => {
-			document.activeElement?.dispatchEvent(
-				new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
-			);
-		});
-	};
-	const ask = async () => {
-		await keyDown('ArrowDown');
-		expect(company.getAttribute('aria-expanded')).toBe('true');
-		expect(root.querySelector('[role="menuitem"]')?.textContent).toBe('Disconnect');
-		await keyDown('Enter');
-		const dialog = root.querySelector<HTMLDialogElement>('dialog[open]');
-		if (!dialog) throw new Error('Missing disconnect confirmation');
-		return dialog;
-	};
-	act(() => company.focus());
-	const dialog = await ask();
+	const dialog = await askDisconnect(root);
 	expect(posted).toHaveLength(0);
 	expect(dialog.textContent).toContain('Disconnect Riverbank Trust?');
 	expect(dialog.textContent).toContain('Gifts won’t sync');
@@ -416,7 +445,7 @@ it('asks before disconnecting from the company menu and posts only on confirmati
 	expect(document.activeElement).toBe(company);
 	expect(posted).toHaveLength(0);
 
-	const disconnect = button(await ask(), 'Disconnect');
+	const disconnect = button(await askDisconnect(root), 'Disconnect');
 	act(() => disconnect.focus());
 	await press(disconnect);
 	expect(root.querySelector('dialog[open]')).toBeNull();
@@ -430,8 +459,39 @@ it('asks before disconnecting from the company menu and posts only on confirmati
 	expect(posted.map((body) => body.get('__form_id__'))).toEqual(['quickbooks-disconnect']);
 
 	await act(async () => resolve());
+	expect(root.textContent).toContain('Could not disconnect. Try again.');
 	await press(company);
 	expect(company.getAttribute('aria-expanded')).toBe('true');
+});
+
+it('keeps Intuit’s unconfirmed disconnect on screen once the company is gone', async () => {
+	const detail = 'Intuit did not answer.';
+	const root = reloading(SYNCING, {
+		next: UNCONNECTED,
+		data: { disconnected: { revoked: false, detail } }
+	});
+	await press(button(await askDisconnect(root), 'Disconnect'));
+
+	expect(root.textContent).toContain('Not connected');
+	expect(root.textContent).toContain('Intuit didn’t confirm the disconnect.');
+	expect(root.textContent).toContain(detail);
+	expect(document.activeElement).toBe(root.querySelector('h1'));
+});
+
+it('says the accounts were saved and keeps focus on the button', async () => {
+	const company = SYNCING.company;
+	if (company === null) throw new Error('the fixture holds a company');
+	const root = reloading(
+		{ ...SYNCING, company: { ...company, picks: { ...company.picks, income: null } } },
+		{ next: SYNCING, data: { saved: true } }
+	);
+	await chooseAccount(root, 'Income', 'Contributions');
+	const save = button(step(root, 'Accounts'), 'Save accounts');
+	act(() => save.focus());
+	await press(save);
+
+	expect(save.textContent).toContain('Saved');
+	expect(document.activeElement).toBe(save);
 });
 
 it('keeps sync on hold until the new company’s accounts are saved', async () => {

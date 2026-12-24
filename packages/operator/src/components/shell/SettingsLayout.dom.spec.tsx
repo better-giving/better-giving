@@ -22,8 +22,7 @@ describe('the settings layout', () => {
 		expect(root.querySelector('nav')).toBeNull();
 	});
 
-	// the class ../../styles/adm.css holds a card to the column and wraps its footer by
-	// (../../styles/settings-card-fits.spec.ts).
+	// the class ../../styles/adm.css holds a card to the column and wraps its footer by.
 	it('wears the operator class beside the registry’s grid', () => {
 		const root = render(SettingsLayout, { children: <section className="ds-card">Card</section> });
 

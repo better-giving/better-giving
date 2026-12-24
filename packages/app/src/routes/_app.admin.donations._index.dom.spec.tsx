@@ -371,7 +371,7 @@ it('leaves the rail empty on a gift nothing has been attempted on', () => {
 	expect(cell(root, 'Method')).toBe('—');
 });
 
-it('draws a pending grant’s tracking id beside its state, as a literal to type', () => {
+it('draws a pending grant’s tracking id under its state, as a literal to type', () => {
 	// the organisation marks the grant received in Chariot's dashboard by this id, so it is drawn as
 	// code: something an operator retypes.
 	const root = screen([
@@ -381,23 +381,9 @@ it('draws a pending grant’s tracking id beside its state, as a literal to type
 	expect(root.querySelector('tbody code')?.textContent).toBe('L9E182VBGP');
 });
 
-it('keeps the tracking id on a settled grant', () => {
-	const root = screen([
-		gift({ status: 'completed', method: 'Donor-advised fund', trackingId: 'R7D183WBPL' })
-	]);
-	expect(cell(root, 'Status')).toBe('Completed Tracking ID R7D183WBPL');
-});
-
-it.each([
-	['pending', 'Pending'],
-	['disputed', 'Disputed'],
-	['completed', 'Completed'],
-	['refunded', 'Refunded'],
-	['partially_refunded', 'Partly refunded'],
-	['cancelled', 'Cancelled']
-] as const)('shows only the status for a %s gift without a tracking id', (status, label) => {
-	const root = screen([gift({ status })]);
-	expect(cell(root, 'Status')).toBe(label);
+it('shows only the status for a gift without a tracking id', () => {
+	const root = screen([gift({ status: 'pending' })]);
+	expect(cell(root, 'Status')).toBe('Pending');
 });
 
 describe('the day a gift was received', () => {

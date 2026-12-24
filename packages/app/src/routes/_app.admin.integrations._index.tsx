@@ -35,7 +35,7 @@ import { countListening } from '$lib/server/zapier/subscriptions';
 import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.integrations._index';
 
-// the ways a system outside this deployment reaches it: Zapier's one key, the connections made from
+// the outside systems this deployment works with: Zapier's one key, the connections made from
 // Claude and ChatGPT, and a row each to QuickBooks, API keys and webhooks, which have pages of their own.
 //
 // Zapier's key is made and replaced here, shown once, and after that shown only by its head and
