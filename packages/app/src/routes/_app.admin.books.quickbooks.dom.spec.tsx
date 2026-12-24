@@ -138,6 +138,11 @@ async function press(control: HTMLButtonElement): Promise<void> {
 	});
 }
 
+function expectNoSync(root: HTMLElement) {
+	expect(root.querySelector('input[name="start_on"]')).toBeNull();
+	expect(root.textContent).not.toContain('Try these again');
+}
+
 it('draws no QuickBooks for a member’s session', () => {
 	const { root } = screen(null);
 
@@ -284,6 +289,34 @@ it('offers sign-in again when QuickBooks rejects the connection', async () => {
 	expect(posted.map((body) => body.get('__form_id__'))).toEqual(['quickbooks-connect']);
 });
 
+it('shows how to restore a missing key before a connected company can sync', () => {
+	const { root } = screen({
+		...SYNCING,
+		unsetKeys: ['QUICKBOOKS_CLIENT_SECRET'],
+		appKeysSet: false,
+		chart: { state: 'unreadable', recourse: null, detail: 'Missing client secret' }
+	});
+
+	expect(step(root, 'Setup').textContent).toContain('QUICKBOOKS_CLIENT_SECRET=<value>');
+	expectNoSync(root);
+});
+
+it('offers account selection before sync when no accounts have been picked', () => {
+	const { root } = screen({
+		...UNCONNECTED,
+		company: {
+			name: 'Riverbank Trust',
+			awaitingAccounts: false,
+			startOn: '2026-01-01',
+			picks: NOTHING_PICKED
+		},
+		chart: SYNCING.chart
+	});
+
+	expect(step(root, 'Accounts').textContent).toContain('Choose an account');
+	expectNoSync(root);
+});
+
 it('opens directly on account choices and sync settings for a connected company', () => {
 	const { root } = screen(SYNCING);
 	const quickbooks = root.querySelector('#quickbooks')?.closest('section');
@@ -337,6 +370,7 @@ it('posts every role with an accounts save, a holding with no picker carrying wh
 	expect(step(root, 'Accounts').textContent).toContain(
 		'This connection moved to Riverbank Trust, and nothing is sent to QuickBooks until its accounts are saved.'
 	);
+	expectNoSync(root);
 
 	await press(button(step(root, 'Accounts'), 'Save accounts'));
 
@@ -404,8 +438,8 @@ it('previews a move earlier, asks before sending past gifts, and moves once answ
 	]);
 });
 
-it('moves straight on where the preview found nothing to ask about', async () => {
-	const { root, posted } = screen(SYNCING, (body) =>
+it('can change the sync date with no failed gifts and no confirmation needed', async () => {
+	const { root, posted } = screen({ ...SYNCING, backlog: null }, (body) =>
 		body.get('__form_id__') === 'quickbooks-start-date-preview'
 			? { preview: { startOn: body.get('start_on'), ask: null } }
 			: { moved: body.get('start_on') }
@@ -415,8 +449,8 @@ it('moves straight on where the preview found nothing to ask about', async () =>
 	await press(button(step(root, 'Sync'), 'Save'));
 
 	expect(root.querySelector('dialog')).toBeNull();
-	expect(posted.map((body) => body.get('__form_id__'))).toEqual([
-		'quickbooks-start-date-preview',
-		'quickbooks-start-date'
+	expect(posted.map((body) => [body.get('__form_id__'), body.get('start_on')])).toEqual([
+		['quickbooks-start-date-preview', '2026-03-01'],
+		['quickbooks-start-date', '2026-03-01']
 	]);
 });

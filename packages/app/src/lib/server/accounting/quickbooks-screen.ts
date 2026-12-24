@@ -30,7 +30,7 @@ import { fitsRole } from './quickbooks-accounts';
 // a chart that could not be read is a state of the screen and never a failed page, with the port's
 // sentence beside it.
 
-/** the picker shows the account name. its type determines which roles it fits. */
+/** the picker shows the account name. fitsRole checks the type and subtype. */
 type ChartLine = {
 	readonly id: string;
 	readonly label: string;
