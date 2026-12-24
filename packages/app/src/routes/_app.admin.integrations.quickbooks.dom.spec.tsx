@@ -488,19 +488,23 @@ it.each([
 	expect(document.activeElement).toBe(root.querySelector('h1'));
 });
 
-it('says the accounts were saved and keeps focus on the button', async () => {
+it('asks for a missing account until it is saved, keeping focus on the button', async () => {
 	const company = SYNCING.company;
 	if (company === null) throw new Error('the fixture holds a company');
 	const root = reloading(
 		{ ...SYNCING, company: { ...company, picks: { ...company.picks, income: null } } },
 		{ next: SYNCING, data: { saved: true } }
 	);
+	const ask = 'Choose accounts for Income and Processing fees to start syncing gifts.';
+	expect(step(root, 'Accounts').textContent).toContain(ask);
+	expectNoSync(root);
 	await chooseAccount(root, 'Income', 'Contributions');
 	const save = button(step(root, 'Accounts'), 'Save accounts');
 	act(() => save.focus());
 	await press(save);
 
 	expect(save.textContent).toContain('Saved');
+	expect(root.textContent).not.toContain(ask);
 	expect(document.activeElement).toBe(save);
 });
 

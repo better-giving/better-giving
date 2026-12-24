@@ -116,7 +116,7 @@ const START_PREVIEW_FORM = defineForm({
 });
 const START_FORM = defineForm({ id: START_ID, schema: z.object({ start_on: startOn }) });
 
-/** what a member's session is told about a QuickBooks press, which is the deployer's alone. */
+/** what a member's session is told on opening or pressing anything on the deployer's page. */
 const NOT_HERE = 'Only whoever set up this site can manage QuickBooks.';
 
 /** what a press that needs a company is told where none is connected. */
@@ -427,7 +427,6 @@ function Step({
 	);
 }
 
-/** a connected company still needs Setup if the server has lost its keys. */
 export default function QuickBooks({ loaderData: { quickbooks: screen } }: Route.ComponentProps) {
 	// held here because the company menu goes as the disconnect's answer lands, and a fetcher nothing
 	// holds loses its answer before `UnconfirmedDisconnect` can read it.
@@ -443,6 +442,7 @@ export default function QuickBooks({ loaderData: { quickbooks: screen } }: Route
 	const { company, chart } = screen;
 	const configured = screen.unsetKeys.length === 0;
 	const lapsed = chart?.state === 'unreadable' && chart.recourse === 'reconnect';
+	// a connected company still needs Setup if the server has lost its keys.
 	const showSetup = company === null || !configured;
 	const canSync =
 		configured &&
@@ -639,8 +639,8 @@ function UnconfirmedDisconnect() {
 	if (data?.disconnected?.revoked !== false) return null;
 	return (
 		<Banner tone="attention" word="Intuit didn’t confirm the disconnect.">
-			Intuit may still list the app as connected. In QuickBooks Online, open Apps, then My Apps, and
-			disconnect it there.
+			Intuit may still list the app as connected. In QuickBooks Online, open Integrations, then
+			Manage integrations, and disconnect it there.
 		</Banner>
 	);
 }
@@ -742,7 +742,12 @@ function Accounts({
 
 	return (
 		<Stack>
-			{moved}
+			{moved ??
+				(company.picks.income === null || company.picks.fee === null ? (
+					<FieldMessage tone="needed">
+						Choose accounts for {PICK_LABEL.income} and {PICK_LABEL.fee} to start syncing gifts.
+					</FieldMessage>
+				) : null)}
 			<AccountsForm company={company} chart={chart.accounts} holdings={holdings} />
 		</Stack>
 	);
