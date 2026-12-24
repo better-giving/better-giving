@@ -1442,6 +1442,12 @@
 		z-index: 1;
 	}
 
+	/* a pending keyboard move can refocus a menu after Escape returns focus to the trigger
+	   but before the next frame sets `hidden`. */
+	[data-scope='menu'][data-part='content'][data-state='closed'] {
+		display: none;
+	}
+
 	/* the positioner is `pointer-events: none`, so that the ground beside a floating list stays
 	   live; the list takes them back at its own rule below. */
 
@@ -5750,11 +5756,24 @@
 		gap: var(--admin-space-6);
 	}
 
-	/* what holds a press at its row's end, its own width: a screen's main press in the page header,
-	   whose slot under 40rem stretches its child, and the gifts table's Export CSV. */
+	/* what holds a screen's main press in the page header, whose slot under 40rem stretches its child:
+	   the press stays its own width at the row's end. */
 	.adm-headpress {
 		display: flex;
 		justify-content: flex-end;
+	}
+
+	/* the menu opens below its trigger, so the trigger spans the row's height. leave its
+	   invisible target clear of the primary action, even on touch. */
+	.adm-headmore {
+		align-self: stretch;
+		block-size: auto;
+		min-block-size: var(--ds-hit-target);
+		margin-inline: calc((var(--ds-hit-target) - var(--ds-icon)) / 2);
+	}
+
+	.adm-headmore > svg {
+		block-size: var(--ds-icon);
 	}
 
 	/* a box on the row with the press that acts on it — one destination and one send, rather than a

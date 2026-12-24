@@ -109,7 +109,9 @@ function stubbed(donations: Gift[], at = SCREEN, waiting: Waiting = NOTHING_WAIT
 					params: {},
 					matches: []
 				})
-		}
+		},
+		{ path: '/admin/donations/export', Component: () => <p>Accounting export</p> },
+		{ path: '/admin/donations/messages', Component: () => <p>Public messages</p> }
 	]);
 	return createElement(Stub, { initialEntries: [at] });
 }
@@ -167,29 +169,41 @@ it('names the page Donations in its heading', () => {
 	expect(screen([gift({})]).querySelector('.ds-page-header h1')?.textContent).toBe('Donations');
 });
 
-/** the presses the page's heading holds, in the order it draws them. */
-const headingPresses = (root: HTMLElement) =>
-	[...root.querySelectorAll('.ds-page-header a')].map((a) => [
-		a.textContent,
-		a.getAttribute('href')
-	]);
-
-it('adds a donation from the heading, as its one primary action', () => {
+it('keeps Add donation as the only heading link outside More', () => {
 	const root = screen([gift()]);
-	const add = root.querySelector('.ds-page-header .ds-ph-primary a');
-
-	expect([add?.textContent, add?.getAttribute('href')]).toEqual([
-		'Add donation',
-		'/admin/donations/new'
+	const links = [...root.querySelectorAll('header a:not([role="menuitem"])')];
+	expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+		['Add donation', '/admin/donations/new']
 	]);
 });
 
-it('opens the accountant’s export and Public messages from the heading, before Add donation', () => {
-	expect(headingPresses(screen([gift()]))).toEqual([
-		['Export', '/admin/donations/export'],
-		['Public messages', '/admin/donations/messages'],
-		['Add donation', '/admin/donations/new']
-	]);
+it.each([
+	['Export CSV', 0, null],
+	['Export for QuickBooks or Xero', 1, 'Accounting export'],
+	['Public messages', 2, 'Public messages']
+] as const)('opens %s from More', async (label, index, destination) => {
+	const root = screen([gift()], `${SCREEN}?status=completed`);
+	const more = root.querySelector<HTMLButtonElement>('button[aria-label="More actions"]');
+	await act(async () => more?.click());
+	expect(more?.getAttribute('aria-expanded')).toBe('true');
+	const row = root.querySelectorAll('header [role="menuitem"]')[index];
+	if (!row) throw new Error(`missing ${label}`);
+	expect(row.textContent).toBe(label);
+
+	// let the router handle the click before stopping a real download in the test window.
+	let routed = false;
+	const observe = (event: MouseEvent) => {
+		routed = event.defaultPrevented;
+		event.preventDefault();
+	};
+	window.addEventListener('click', observe, { once: true });
+	onTestFinished(() => window.removeEventListener('click', observe));
+	await act(async () => {
+		row.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+	});
+	expect(routed).toBe(destination !== null);
+	if (destination !== null) expect(root.textContent).toBe(destination);
+	else expect(row.getAttribute('href')).toBe('/admin/donations/export/gifts?status=completed');
 });
 
 it('draws no press over the table but the filters', () => {

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useId, useSyncExternalStore } from 'react';
 import { ActionMenu } from '../controls/ActionMenu.jsx';
 import { Mark } from '../status/Mark.jsx';
 
@@ -27,6 +27,8 @@ import { Mark } from '../status/Mark.jsx';
  * @property {ReactNode} [primary] the page's one primary action, a `ds-btn-primary` press or link.
  * @property {readonly ActionMenuItem[] | undefined} [secondary] the page's other actions. drawn as
  *   secondary buttons from 40rem; under it they leave and a More button opens them as a menu.
+ * @property {readonly ActionMenuItem[] | undefined} [more] actions shown in More at every width.
+ *   below 40rem, secondary actions come first in the menu.
  * @property {ComponentType<ShellLinkProps> | undefined} [link] what a crumb and an `internal`
  *   action are drawn as.
  */
@@ -41,7 +43,7 @@ function subscribeNarrow(changed) {
 	return () => query.removeEventListener('change', changed);
 }
 const narrowNow = () => matchMedia(NARROW).matches;
-// the server draws the wide header; a phone's More arrives with the first client render.
+// the server draws the wide header. on a phone the secondary actions move into More on hydration.
 const narrowOnServer = () => false;
 
 /* a page's header in page-header-css's two shapes (its usage note, "No visible page title"). a
@@ -49,11 +51,20 @@ const narrowOnServer = () => false;
    them; with none it is the h1 alone, so main's gap adds no stray row. a nested page's title is
    the last item of its trail, with the status on its first line and the description under it. */
 /** @param {PageHeadingProps} props */
-export function PageHeading({ title, status, description, crumbs, primary, secondary = [], link }) {
+export function PageHeading({
+	title,
+	status,
+	description,
+	crumbs,
+	primary,
+	secondary = [],
+	more = [],
+	link
+}) {
 	const narrow = useSyncExternalStore(subscribeNarrow, narrowNow, narrowOnServer);
-	const hasActions = secondary.length > 0 || primary !== undefined;
+	const hasActions = secondary.length > 0 || more.length > 0 || primary !== undefined;
 	const actions = hasActions ? (
-		<Actions primary={primary} secondary={secondary} link={link} narrow={narrow} />
+		<Actions primary={primary} secondary={secondary} more={more} link={link} narrow={narrow} />
 	) : null;
 
 	if (crumbs === undefined || crumbs.length < 2) {
@@ -102,18 +113,19 @@ export function PageHeading({ title, status, description, crumbs, primary, secon
 	);
 }
 
-/* the secondary buttons, the primary, and More, which is drawn only where it has rows: under
-   40rem, and only for a page with secondary actions, which page-header-css hides there. */
 /**
  * @param {{
  *   primary: ReactNode;
  *   secondary: readonly ActionMenuItem[];
+ *   more: readonly ActionMenuItem[];
  *   link: ComponentType<ShellLinkProps> | undefined;
  *   narrow: boolean;
  * }} props
  */
-function Actions({ primary, secondary, link, narrow }) {
+function Actions({ primary, secondary, more, link, narrow }) {
+	const tip = useId();
 	const Link = link ?? 'a';
+	const runs = narrow ? [secondary, more] : [more];
 	return (
 		<div className="ds-page-actions">
 			{secondary.map((action) => {
@@ -142,21 +154,27 @@ function Actions({ primary, secondary, link, narrow }) {
 				);
 			})}
 			{primary === undefined ? null : <div className="ds-ph-primary">{primary}</div>}
-			{narrow && secondary.length > 0 ? (
-				<ActionMenu
-					placement="below-end"
-					link={link}
-					runs={[secondary]}
-					trigger={
-						<button
-							type="button"
-							className="ds-btn ds-btn-secondary ds-btn-icon"
-							aria-label="More actions"
-						>
-							<Mark name="ellipsis" />
-						</button>
-					}
-				/>
+			{runs.some((run) => run.length > 0) ? (
+				<>
+					<ActionMenu
+						placement="below-end"
+						link={link}
+						runs={runs}
+						trigger={
+							<button
+								type="button"
+								className="ds-icon-bare ds-icon-bare-sm adm-headmore"
+								data-ds-tip={tip}
+								aria-label="More actions"
+							>
+								<Mark name="ellipsis" />
+							</button>
+						}
+					/>
+					<span id={tip} className="ds-tip" popover="manual" role="tooltip" aria-hidden="true">
+						More actions
+					</span>
+				</>
 			) : null}
 		</div>
 	);

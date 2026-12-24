@@ -48,12 +48,6 @@ import type { Route } from './+types/_app.admin.donations._index';
 /** the screen's name, in its heading and in the document title. */
 const SCREEN_TITLE = 'Donations';
 
-/** the ways off the list beside adding a gift: the accountant's export, and the notes donors show. */
-const HEADING_LINKS = [
-	{ label: 'Export', href: href('/admin/donations/export'), internal: true },
-	{ label: 'Public messages', href: href('/admin/donations/messages'), internal: true }
-] as const;
-
 export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];
 }
@@ -196,6 +190,7 @@ export default function Donations({ loaderData }: Route.ComponentProps) {
 	// the gifts under the filters the table stands on, as a file.
 	const [search] = useSearchParams();
 	const exported = filterSearch(search, loaderData.filters).toString();
+	const file = `${href('/admin/donations/export/gifts')}${exported === '' ? '' : `?${exported}`}`;
 	return (
 		// one column, the wide measure, because a table plane is what it exists for. the table sits in
 		// the column directly, and nothing wraps it. a grid item's automatic minimum size is its
@@ -213,19 +208,18 @@ export default function Donations({ loaderData }: Route.ComponentProps) {
 						Add donation
 					</Button>
 				}
-				secondary={HEADING_LINKS}
+				more={[
+					{ label: 'Export CSV', href: file },
+					{
+						label: 'Export for QuickBooks or Xero',
+						href: href('/admin/donations/export'),
+						internal: true
+					},
+					{ label: 'Public messages', href: href('/admin/donations/messages'), internal: true }
+				]}
 			/>
 			<MarkedReceived />
 			{waiting ? <WaitingCard waiting={loaderData.waiting} /> : null}
-			<div className="adm-headpress">
-				<Button
-					as="a"
-					href={`${href('/admin/donations/export/gifts')}${exported === '' ? '' : `?${exported}`}`}
-					mark="arrow-down-to-line"
-				>
-					Export CSV
-				</Button>
-			</div>
 			<GiftsTable {...loaderData} waiting={waiting} received={received} />
 		</Column>
 	);

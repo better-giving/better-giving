@@ -1,10 +1,10 @@
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { PageHeading } from '@better-giving/operator/components/shell/PageHeading';
+import '@better-giving/operator/registry/styles/tooltip-css.js';
 
 /*
- * the page header on page-header-css, in its two shapes. Donations has a sidebar entry: its h1 is
- * hidden and the header is one end-aligned row of two secondary actions and the primary; under
- * 40rem the secondaries leave and More holds them beside the primary, which fills the row.
+ * Donations has a sidebar entry, so its h1 is hidden. Add donation and More share one row at
+ * every width. on a gift, Send receipt again moves into More below 40rem.
  * Dashboard has a sidebar entry and nothing to act on, so it draws only its hidden h1 (nothing
  * shows). the two gifts are nested pages: the trail ends in the h1, with the status on its first
  * line and the line under the trail, and the long one shows that line holding when the name
@@ -20,8 +20,13 @@ export default function ShellPageHeadingPreview() {
 						Add donation
 					</Button>
 				}
-				secondary={[
-					{ label: 'Export', href: '/admin/donations/export', internal: true },
+				more={[
+					{ label: 'Export CSV', href: '/admin/donations/export/gifts' },
+					{
+						label: 'Export for QuickBooks or Xero',
+						href: '/admin/donations/export',
+						internal: true
+					},
 					{ label: 'Public messages', href: '/admin/donations/messages', internal: true }
 				]}
 			/>
