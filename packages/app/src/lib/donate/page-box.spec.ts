@@ -10,20 +10,16 @@ const read = (url: string) => readFileSync(new URL(url, import.meta.url), 'utf8'
 const pageCss = read('./page.css');
 const layoutCss = read('../../../../form/src/styles/layout.css');
 
-/** the card's root is clamped to [15px, 16px] (`--_root-size`, packages/form/src/styles/tokens.css). */
-const ROOT_CEILING_PX = 16;
-
 describe('--page-box', () => {
-	it('is at least as wide as the card’s breakpoint, its two 1px hairlines taken off', () => {
+	it('fits the wide card including both hairlines at a 16px root', () => {
 		const breakpoint = /@container donate \(min-width: calc\((\d+(?:\.\d+)?)em - 2px\)\)/.exec(
 			layoutCss
 		);
 		const box = /--page-box:\s*(\d+(?:\.\d+)?)rem;/.exec(pageCss);
 		if (!breakpoint?.[1] || !box?.[1]) throw new Error('the breakpoint or --page-box moved');
 
-		// the breakpoint is widest in rem terms where the root is: 26em less 2px, at the ceiling.
-		const breakpointRem = Number(breakpoint[1]) - 2 / ROOT_CEILING_PX;
-
-		expect(Number(box[1])).toBeGreaterThanOrEqual(breakpointRem);
+		// the query subtracts the two hairlines to measure the content. the column holds the whole
+		// card, and at a 16px root the card's em matches the page's rem.
+		expect(Number(box[1])).toBeGreaterThanOrEqual(Number(breakpoint[1]));
 	});
 });

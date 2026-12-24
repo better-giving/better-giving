@@ -247,8 +247,6 @@ describe('the names ./page.css reads and writes', () => {
 // steps are the sheet ./donate-form.tsx writes, held by ./donate-form.dom.spec.tsx; what this sheet
 // owes them is a column as wide as the card to query.
 describe('the gift form’s reserve', () => {
-	const holding = (decls: Scope) => decls['min-block-size'];
-
 	it('makes the form’s column the container its steps query', () => {
 		expect(declared(page, `.page ${GIFT_FORM_COLUMN}`).container).toBe(
 			`${GIFT_FORM_CONTAINER} / inline-size`
@@ -274,14 +272,23 @@ describe('the gift form’s reserve', () => {
 		expect(picking.map(({ at }) => at.join(' » '))).toEqual([]);
 	});
 
-	it('holds the box and the undefined element at what it hands the element, and nowhere else', () => {
-		const reserving = page.filter(({ at }) =>
-			/data-gift-form-reserve|bg-donate-form:not\(:defined\)/.test(at.at(-1) ?? '')
-		);
-		expect(reserving.map(({ decls }) => holding(decls)).filter(Boolean)).toEqual([
-			`var(${RESERVE_PROPERTY})`
-		]);
-	});
+	it.each(['.page [data-gift-form-reserve]', '.page bg-donate-form:not(:defined)'])(
+		'holds %s at the height it hands the form at every width',
+		(selector) => {
+			const rules = page.filter(
+				({ at, decls }) =>
+					'min-block-size' in decls &&
+					at
+						.at(-1)
+						?.split(',')
+						.some((one) => one.trim() === selector)
+			);
+			expect(rules).toHaveLength(1);
+			expect(rules[0]?.at).toHaveLength(1);
+			expect(rules[0]?.decls['min-block-size']).toBe(`var(${RESERVE_PROPERTY})`);
+			if (selector.includes(':defined')) expect(rules[0]?.decls.display).toBe('block');
+		}
+	);
 });
 
 describe('the values ./page.css writes', () => {
