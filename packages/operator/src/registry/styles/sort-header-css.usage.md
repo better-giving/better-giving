@@ -53,7 +53,7 @@ Import `styles/variables.css`, `styles/field-css.css` and `styles/sort-header-cs
 - Hover, only where the pointer can hover (`@media (hover: hover) and (pointer: fine)`): `--gray-12`, or `--accent-12` sorted. Pressed: the same ink, 1px down. Focus: a 2px `--ring` outline 2px out.
 - `aria-disabled="true"` while a load runs: opacity .6, a not-allowed cursor, no hover or press look. The button keeps focus; the page's script ignores the press.
 - The hit area runs 12px above and below the button, over the table's cell padding, and 4px at each side.
-- `ds-sort-head`: a header cell's sort button and its column filter funnel in one row, centred, the sort button first. The gap grows from 8px to 20px on a coarse pointer so a tap on the arrow still sorts. Under 48rem the funnel is hidden (`column-filter-css`) and the cell holds the sort button alone.
+- `ds-sort-head`: a header cell's sort button and its column filter funnel in one row, centred, the sort button first. The gap grows from 8px to 20px on a coarse pointer so a tap on the arrow still sorts.
 - `ds-sr-only` (from `field-css`) on the status region, right after the button and outside it, empty in the markup.
 - A column that cannot be sorted keeps its plain text header: no button, no mark.
 

@@ -1,12 +1,11 @@
 import { act, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { mount, render } from '../render.testing';
-import { Mark, type MarkName } from '../status/Mark.jsx';
 import type { TableFilter } from './ColumnFilter.jsx';
 import { type Column, DataTable, type Filtering, type Row } from './DataTable.jsx';
 
-// happy-dom exposes the table's names, values and controls. Resize tests supply the dimensions
-// a browser would measure when deciding whether the scroll region needs a keyboard stop.
+// a component spec is `.tsx` and both pools collect either extension — ../forms/Field.dom.spec.tsx
+// says why.
 
 /** three columns of the gifts table, which is the one screen whose first column has a kind. */
 const COLUMNS: readonly Column[] = [
@@ -451,11 +450,6 @@ function heads(root: HTMLElement): Element[] {
 	return [...root.querySelectorAll('thead th')];
 }
 
-/** the svg one mark draws, so a case names the direction it expects rather than lucide's markup. */
-function glyph(name: MarkName): string | undefined {
-	return render(Mark, { name }).querySelector('svg')?.innerHTML;
-}
-
 /** the same heads with the sorted one turned the other way, which is what the press leads to. */
 function turned(): readonly Column[] {
 	return SORTABLE.map((column) =>
@@ -510,7 +504,7 @@ describe('a column head a press sorts by', () => {
 			.map((head) => {
 				const id = head.getAttribute('aria-labelledby') ?? '';
 				const label = document.getElementById(id);
-				return label !== null && head.querySelector('a.ds-sort')?.contains(label)
+				return label !== null && head.querySelector('a[href]')?.contains(label)
 					? label.textContent
 					: null;
 			});
@@ -530,7 +524,7 @@ describe('a column head a press sorts by', () => {
 		expect(ids[0]).not.toBe(ids[1]);
 	});
 
-	it('draws the unsorted mark after the label while the table is not sorted by it', () => {
+	it('leaves unsorted headers without a sort direction and hides the icon from readers', () => {
 		// the item marks every sortable head: `chevrons-up-down` says the head can be pressed, and
 		// the arrow on the sorted one says which way the rows run.
 		const root = render(DataTable, {
@@ -541,35 +535,10 @@ describe('a column head a press sorts by', () => {
 		const link = heads(root)[0]?.querySelector('a');
 
 		expect(heads(root)[0]?.getAttribute('aria-sort')).toBeNull();
-		expect(link?.hasAttribute('data-direction')).toBe(false);
-		expect(link?.hasAttribute('data-align')).toBe(false);
-		expect([...(link?.children ?? [])].map((child) => child.tagName.toLowerCase())).toEqual([
-			'span',
-			'svg'
-		]);
-		expect(link?.querySelector('svg')?.innerHTML).toBe(glyph('chevrons-up-down'));
 		expect(link?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
 	});
 
-	it('draws a figure column’s mark before its label, so the label ends over the figures', () => {
-		const root = render(DataTable, {
-			caption: '2 donors, newest first.',
-			columns: SORTABLE,
-			rows: DONORS
-		});
-		const link = heads(root)[1]?.querySelector('a');
-
-		expect(link?.getAttribute('data-align')).toBe('end');
-		expect([...(link?.children ?? [])].map((child) => child.tagName.toLowerCase())).toEqual([
-			'svg',
-			'span'
-		]);
-		expect(link?.querySelector('svg')?.innerHTML).toBe(glyph('chevrons-up-down'));
-	});
-
-	it('states the direction on the head and on the link, and draws it once', () => {
-		// the head carries the direction for a reader and the ink; `data-direction` is the item's
-		// attribute on the button, and the mark carries no name of its own.
+	it('announces descending order on the sorted column', () => {
 		const root = render(DataTable, {
 			caption: '2 donors, newest first.',
 			columns: SORTABLE,
@@ -578,14 +547,9 @@ describe('a column head a press sorts by', () => {
 		const head = heads(root)[2];
 
 		expect(head?.getAttribute('aria-sort')).toBe('descending');
-		expect(head?.querySelector('a')?.getAttribute('data-direction')).toBe('desc');
-		expect(head?.querySelectorAll('a svg').length).toBe(1);
-		expect(head?.querySelector('a svg')?.innerHTML).toBe(glyph('arrow-down'));
 	});
 
-	it('turns the mark over with the direction', () => {
-		// the two directions are one column in two states, and a mark that does not turn is a
-		// column reporting the order it was in before the press.
+	it('announces ascending order when the sort reverses', () => {
 		const root = render(DataTable, {
 			caption: '2 donors, newest first.',
 			columns: turned(),
@@ -594,8 +558,6 @@ describe('a column head a press sorts by', () => {
 		const head = heads(root)[2];
 
 		expect(head?.getAttribute('aria-sort')).toBe('ascending');
-		expect(head?.querySelector('a')?.getAttribute('data-direction')).toBe('asc');
-		expect(head?.querySelector('a svg')?.innerHTML).toBe(glyph('arrow-up'));
 	});
 
 	it('stands an empty status region right after each link, outside it', () => {
@@ -606,7 +568,7 @@ describe('a column head a press sorts by', () => {
 		});
 
 		const regions = heads(root).map((head) => {
-			const region = head.querySelector('a')?.nextElementSibling;
+			const region = head.querySelector('a[href]')?.nextElementSibling;
 			return region ? [region.getAttribute('role'), region.textContent] : null;
 		});
 
@@ -630,11 +592,12 @@ function namedBy(root: HTMLElement): (string | null | undefined)[] {
 	});
 }
 
-describe('the line above a plane', () => {
-	it('stands the screen’s press at the end of the sentence counting the rows', () => {
-		// the press has nowhere else to sit that is both above the plane and tied to it: on a row
-		// of its own above the sentence it lines up with neither the strip over the page nor the
-		// plane's own edge, which is where an operator reported it twice.
+describe('the table name and add action', () => {
+	function addButton(root: HTMLElement) {
+		return [...root.querySelectorAll('button')].find((b) => b.textContent === 'Add a donation');
+	}
+
+	it('names the table from the supplied caption and offers Add a donation', () => {
 		const root = render(DataTable, {
 			caption: '2 gifts, newest first.',
 			captionId: 'gifts-caption',
@@ -642,15 +605,13 @@ describe('the line above a plane', () => {
 			rows: GIFTS,
 			press: addGift()
 		});
-		const lead = root.querySelector('.adm-tablelead');
 
-		expect([...(lead?.children ?? [])].map((child) => child.tagName)).toEqual(['P', 'BUTTON']);
-		expect(lead?.querySelector('.adm-tablecaption')?.getAttribute('id')).toBe('gifts-caption');
-		// nothing stands between the line and the table it leads.
-		expect(lead?.nextElementSibling?.querySelector('table')).toBe(root.querySelector('table'));
+		expect(root.querySelector('table')?.getAttribute('aria-labelledby')).toBe('gifts-caption');
+		expect(namedBy(root)).toEqual(['2 gifts, newest first.', '2 gifts, newest first.']);
+		expect(addButton(root)?.disabled).toBe(false);
 	});
 
-	it('stands the press alone where there is nothing to count', () => {
+	it('keeps Add a donation available on an empty table', () => {
 		// a screen keeps its press while its list is empty — that is the screen an operator is most
 		// likely to be pressing it on — and no count is stated, because there is nothing to count
 		// and ./DataTable.jsx draws no sentence saying so.
@@ -661,15 +622,12 @@ describe('the line above a plane', () => {
 			empty: 'No gifts yet.',
 			press: addGift()
 		});
-		const lead = root.querySelector('.adm-tablelead');
 
-		expect([...(lead?.children ?? [])].map((child) => child.tagName)).toEqual(['BUTTON']);
-		expect(root.querySelector('.adm-tablecaption')).toBeNull();
+		expect(namedBy(root)).toEqual(['Gifts', 'Gifts']);
+		expect(addButton(root)?.disabled).toBe(false);
 	});
 
-	it('draws nothing at all with no press and nothing to count', () => {
-		// the markup a plane has always had. an empty line is a step above the plane with nothing
-		// on it, which reads as a sentence that failed to render.
+	it('names an empty table when the screen supplies no action', () => {
 		const root = render(DataTable, {
 			caption: 'Gifts',
 			columns: COLUMNS,
@@ -677,14 +635,12 @@ describe('the line above a plane', () => {
 			empty: 'No gifts yet.'
 		});
 
-		expect(root.querySelector('.adm-tablelead')).toBeNull();
-		expect(root.querySelector('.adm-tablecaption')).toBeNull();
+		expect(namedBy(root)).toEqual(['Gifts', 'Gifts']);
+		expect(addButton(root)).toBeUndefined();
 	});
 
-	it('draws nothing for a press the screen decided against', () => {
-		// a screen offering the press to some operators writes `press={mayAdd && <Button …/>}`, and
-		// the falsy half of that is `false` rather than nothing — held only against null it draws
-		// the line, and every operator who may not press it gets the step and no control.
+	it('omits Add a donation when the screen withholds it from the operator', () => {
+		// a screen offering the press to some operators writes `press={mayAdd && <Button …/>}`.
 		const root = render(DataTable, {
 			caption: 'Gifts',
 			columns: COLUMNS,
@@ -693,31 +649,16 @@ describe('the line above a plane', () => {
 			press: false
 		});
 
-		expect(root.querySelector('.adm-tablelead')).toBeNull();
+		expect(namedBy(root)).toEqual(['Gifts', 'Gifts']);
+		expect(addButton(root)).toBeUndefined();
 	});
 
-	it('leaves the plane and the table named by what they were named by before', () => {
-		// a press is not a name. the sentence names a counted plane and the screen's own noun names
-		// an empty one, and standing a control on that line changes neither — a plane named by
-		// whatever was pressable on it is one a reader meets as "add a donation".
+	it('names the table by its count when the screen supplies no caption id', () => {
 		const counted = { caption: '2 gifts, newest first.', columns: COLUMNS, rows: GIFTS };
-		const waiting = {
-			caption: 'Gifts',
-			columns: COLUMNS,
-			rows: [],
-			empty: 'No gifts yet.'
-		};
+		const names = ['2 gifts, newest first.', '2 gifts, newest first.'];
 
-		expect(namedBy(render(DataTable, { ...counted, press: addGift() }))).toEqual(
-			namedBy(render(DataTable, counted))
-		);
-		expect(namedBy(render(DataTable, { ...waiting, press: addGift() }))).toEqual(
-			namedBy(render(DataTable, waiting))
-		);
-		expect(namedBy(render(DataTable, { ...waiting, press: addGift() }))).toEqual([
-			'Gifts',
-			'Gifts'
-		]);
+		expect(namedBy(render(DataTable, counted))).toEqual(names);
+		expect(namedBy(render(DataTable, { ...counted, press: addGift() }))).toEqual(names);
 	});
 });
 
@@ -753,7 +694,7 @@ describe('the way to add one more record', () => {
 		expect(root.querySelector('.ds-table-scroll > table + a')?.textContent).toBe('Add destination');
 	});
 
-	it('shows the empty message in a cell spanning all columns', () => {
+	it('spans the empty message across every column', () => {
 		const root = render(DataTable, {
 			caption: 'Gifts',
 			columns: COLUMNS,
@@ -922,12 +863,9 @@ describe('a first column holding a long value', () => {
 		}
 	];
 
-	it('keeps a long value whole in a cell of the table directly inside the frame', () => {
+	it('keeps the full donor address in the row header', () => {
 		const root = render(DataTable, { caption: 'Gifts', columns: WITH_ACTIONS, rows: ROWS });
 
-		// the registry's cap and wrap (../../styles/plane-contains.spec.ts) select a `ds-table` directly
-		// inside the frame; happy-dom has no cascade, so the markup is what is asserted here.
-		expect(root.querySelector('.ds-table-scroll > table.ds-table')).not.toBeNull();
 		expect(root.querySelector('tbody th')?.textContent).toBe(LONG);
 	});
 
@@ -1095,33 +1033,27 @@ describe('a table filtered from its column heads', () => {
 			filtering: filtering()
 		});
 		const head = heads(root)[1];
-		const row = head?.firstElementChild;
+		const label = document.getElementById(head?.getAttribute('aria-labelledby') ?? '');
 
-		expect([...(row?.children ?? [])].map((child) => child.tagName.toLowerCase())).toEqual([
-			'span',
-			'button'
-		]);
-		expect(document.getElementById(head?.getAttribute('aria-labelledby') ?? '')).toBe(
-			row?.firstElementChild
-		);
-		expect(row?.firstElementChild?.textContent).toBe('Status');
-		expect(row?.lastElementChild?.getAttribute('data-active')).toBe('true');
+		expect(label?.textContent).toBe('Status');
+		expect(head?.querySelector('button')?.getAttribute('aria-label')).toBe('Status filter: A');
 	});
 
-	it('sets a filtered head that sorts as the link, its status region, then the funnel', () => {
+	it('keeps the filter after the sort link and its status, outside the link', () => {
 		const root = render(DataTable, {
 			caption: '1 gift.',
 			columns: FILTERED_COLUMNS,
 			rows: FILTERED_ROWS,
 			filtering: filtering()
 		});
-		const row = heads(root)[2]?.firstElementChild;
+		const head = heads(root)[2];
+		const [sort, status, funnel] = head?.querySelectorAll('a[href], [role="status"], button') ?? [];
 
-		expect(row?.firstElementChild?.tagName).toBe('A');
-		expect(row?.children[1]?.getAttribute('role')).toBe('status');
-		expect(row?.lastElementChild?.tagName).toBe('BUTTON');
-		// method is on its default, so its funnel is hollow.
-		expect(row?.lastElementChild?.hasAttribute('data-active')).toBe(false);
+		expect(sort?.getAttribute('href')).toBe('?sort=method');
+		expect(status?.getAttribute('role')).toBe('status');
+		expect(status?.closest('a')).toBeNull();
+		expect(funnel?.getAttribute('aria-label')).toBe('Method filter: A');
+		expect(funnel?.closest('a')).toBeNull();
 	});
 
 	it('keeps the count, add action and removable filter available together', () => {

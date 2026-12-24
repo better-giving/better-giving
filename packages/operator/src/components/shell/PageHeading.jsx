@@ -1,4 +1,4 @@
-import { useId, useSyncExternalStore } from 'react';
+import { useId, useRef, useSyncExternalStore } from 'react';
 import { ActionMenu } from '../controls/ActionMenu.jsx';
 import { Mark } from '../status/Mark.jsx';
 
@@ -124,10 +124,11 @@ export function PageHeading({
  */
 function Actions({ primary, secondary, more, link, narrow }) {
 	const tip = useId();
+	const row = useRef(/** @type {HTMLDivElement | null} */ (null));
 	const Link = link ?? 'a';
 	const runs = narrow ? [secondary, more] : [more];
 	return (
-		<div className="ds-page-actions adm-pageactions">
+		<div ref={row} className="ds-page-actions adm-pageactions">
 			{secondary.map((action) => {
 				if (action.href === undefined)
 					return (
@@ -158,12 +159,13 @@ function Actions({ primary, secondary, more, link, narrow }) {
 				<>
 					<ActionMenu
 						placement="below-end"
+						getPageAnchor={() => (narrowNow() ? row.current : null)}
 						link={link}
 						runs={runs}
 						trigger={
 							<button
 								type="button"
-								className="ds-icon-bare ds-icon-bare-sm adm-headmore"
+								className="ds-btn ds-btn-secondary ds-btn-icon adm-btn"
 								data-ds-tip={tip}
 								aria-label="More actions"
 							>

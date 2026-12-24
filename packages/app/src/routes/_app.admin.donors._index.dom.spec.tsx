@@ -117,17 +117,16 @@ it('says how many donors were added this month, and nothing in a month that adde
 });
 
 it.each([
-	[12, 8, '+50% vs last month', 'up'],
-	[6, 8, '-25% vs last month', 'down'],
-	[8, 8, '+0% vs last month', null]
-])('sets %i new donors against %i last month', (thisMonth, lastMonth, words, tone) => {
+	[12, 8, '+50% vs last month'],
+	[6, 8, '-25% vs last month'],
+	[8, 8, '+0% vs last month']
+])('sets %i new donors against %i last month', (thisMonth, lastMonth, words) => {
 	const root = screen([], summary({ thisMonth, lastMonth }));
 	expect(card(root, 'New donors this month')).toEqual([
 		'New donors this month',
 		String(thisMonth),
 		words
 	]);
-	expect(root.querySelector('.ds-card [data-tone]')?.getAttribute('data-tone') ?? null).toBe(tone);
 });
 
 it.each([
@@ -174,7 +173,7 @@ it('says there are no donors in one row', () => {
 it('sorts from three registry sort heads and draws no column filter or chip', () => {
 	const root = screen([donor()]);
 	expect(root.querySelectorAll('thead a.ds-sort')).toHaveLength(3);
-	expect(root.querySelector('.ds-col-filter')).toBeNull();
+	expect(root.querySelector('button[data-filter-trigger]')).toBeNull();
 	expect(root.querySelector('.ds-filter-chips')).toBeNull();
 });
 

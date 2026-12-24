@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/operator/src/registry",
-  "registryVersion": "9.0.0",
+  "registryVersion": "10.0.0",
   "items": {
     "app-shell-css": {
       "version": "4.0.1",
@@ -60,10 +60,10 @@
       }
     },
     "column-filter-css": {
-      "version": "1.0.2",
+      "version": "2.0.0",
       "files": {
-        "styles/column-filter-css.css": "de5f808cce70de731aa82900ed3d62e32b9e4b4ef7cc28644e590d8134a50242",
-        "styles/column-filter-css.usage.md": "7ff561ea24b4e414b1f5ca2f468baf12f74eb162aee2b55bd7f8d9f547e4c685"
+        "styles/column-filter-css.css": "e99e2be7e82af4f9325545d4a7d94e506ecc8e8c692482dccd59819fb251be46",
+        "styles/column-filter-css.usage.md": "c5fa0ecd1469973eadda0b6a74f1adb802a9abe49d10288409b4eebe86237f1e"
       }
     },
     "delta-css": {
@@ -165,10 +165,10 @@
       }
     },
     "page-header-css": {
-      "version": "2.0.2",
+      "version": "2.1.0",
       "files": {
-        "styles/page-header-css.css": "ea3dc20cbe54d23c445b23054f097ecfeb0ffffd917f78cce9658bdc7c6d5302",
-        "styles/page-header-css.usage.md": "d325366478a4c8de333cebf3dae6a1e2cb3e197a429851c3e1bd9785e998ef38"
+        "styles/page-header-css.css": "4edf34a824489240fcc267dc5b0a4c626bf959b9d533190ffaddffbfd7ff0ab9",
+        "styles/page-header-css.usage.md": "526253f59cef3915ba6ec4a1c37c57596c3fe74f8086bdb3e71afdd88b877ae4"
       }
     },
     "page-state-css": {
@@ -233,10 +233,10 @@
       }
     },
     "sort-header-css": {
-      "version": "1.0.3",
+      "version": "1.0.4",
       "files": {
         "styles/sort-header-css.css": "a365de786fbaab87d159e7eba4d5fd9bd2d25388c6590938644b3c42a3124cb7",
-        "styles/sort-header-css.usage.md": "02ccf99b5ef3f45830c1645ebcfe5f2e6200e850122f8faa3a72979234ce0675"
+        "styles/sort-header-css.usage.md": "67b02e68fb731e604941e0a50286f067cf2507ad42e5e895b2d8d847a3fcc98c"
       }
     },
     "spam-check-css": {
@@ -282,10 +282,10 @@
       }
     },
     "table-css": {
-      "version": "1.2.7",
+      "version": "1.2.9",
       "files": {
         "styles/table-css.css": "0ff7e2f77a079267bbda2aa649114a6a895103d0e98d9237d10a853cd429a164",
-        "styles/table-css.usage.md": "1bc52130ccd4273fa812431db671fee72eb1554dbd8150d7f1b35ce7422d7194"
+        "styles/table-css.usage.md": "bb60fd353033c0d75ad500484aaf50dfaa8400a4146312066aed8c577dc7daea"
       }
     },
     "tabs-css": {

@@ -42,6 +42,8 @@ import { Mark } from '../status/Mark.jsx';
  * @property {'below-end' | 'above-start'} placement where the panel stands against the press, as
  *   menu-css's note puts it: under it with the ends aligned for a row's or a header's More, above
  *   it with the starts aligned for an account button at the foot of a sidebar.
+ * @property {(() => HTMLElement | null) | undefined} [getPageAnchor] for a page header's More:
+ *   the actions row on a phone, otherwise null for the trigger. ark reads it again on resize.
  * @property {ComponentType<ShellLinkProps> | undefined} [link] what an `internal` row is drawn
  *   as. this package declares no router, so the surface that has one hands it in.
  * @property {boolean | undefined} [open] the panel held open: a specimen's prop.
@@ -58,7 +60,7 @@ import { Mark } from '../status/Mark.jsx';
    only a transformed ancestor could; inside the shell's drawer it is what keeps the panel inside
    the modal `<dialog>`, which leaves the rest of the page inert. */
 /** @param {ActionMenuProps} props */
-export function ActionMenu({ trigger, runs, header, placement, link, open }) {
+export function ActionMenu({ trigger, runs, header, placement, getPageAnchor, link, open }) {
 	const Internal = link ?? 'a';
 	const filled = runs.filter((run) => run.length > 0);
 	return (
@@ -69,12 +71,13 @@ export function ActionMenu({ trigger, runs, header, placement, link, open }) {
 				placement: placement === 'below-end' ? 'bottom-end' : 'top-start',
 				// menu-css: the panel stands 4px from its press.
 				gutter: 4,
-				strategy: 'fixed'
+				strategy: 'fixed',
+				...(getPageAnchor && { getAnchorElement: getPageAnchor, slide: false })
 			}}
 		>
 			<ArkMenu.Trigger asChild>{trigger}</ArkMenu.Trigger>
 			<ArkMenu.Positioner>
-				<Panel>
+				<Panel page={getPageAnchor !== undefined}>
 					{header ? (
 						<>
 							<div className="ds-menu-header" role="presentation">
@@ -94,12 +97,12 @@ export function ActionMenu({ trigger, runs, header, placement, link, open }) {
 }
 
 /* ark keeps Tab inside the panel. menu-css asks it to close instead, with the trigger focused. */
-/** @param {{ children: ReactNode }} props */
-function Panel({ children }) {
+/** @param {{ children: ReactNode; page: boolean }} props */
+function Panel({ children, page }) {
 	const menu = useMenuContext();
 	return (
 		<ArkMenu.Content
-			className="ds-menu"
+			className={page ? 'ds-menu ds-page-more' : 'ds-menu'}
 			onKeyDown={(event) => {
 				if (event.key === 'Tab') menu.setOpen(false);
 			}}

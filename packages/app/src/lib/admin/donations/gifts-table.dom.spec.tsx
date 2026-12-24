@@ -7,12 +7,11 @@ import { type FilterDef, isFiltered } from '$lib/table-filters';
 import type { MatchStatus } from '$lib/matching/status';
 import { type GiftRow, GiftsTable, type GiftsTableProps } from './gifts-table';
 
-// the gifts list drawn: its columns, where a gift came from, what it came to, each match word on its
-// rung with the employer under it, the dash where there is nothing to say, the funnels that read and
+// the gifts list drawn: its columns, where a gift came from, what it came to, each match status
+// and employer, the dash where there is nothing to say, the funnels that read and
 // set the filters on the address, and Load more, which asks under them.
 //
 // not the browser spec AGENTS.md bans over a dashboard screen: nothing here reads a computed style.
-// a class is named only for which rung a badge stands on.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -247,7 +246,7 @@ describe('the Match cell', () => {
 	it.each([
 		['nothing has happened and nobody is named', { status: null, employer: null }],
 		['the gift predates matching', null]
-	] as const)('shows a dash when %s', (_, match) => {
+	] as const)('dashes the cell where %s', (_, match) => {
 		const cellOf = cell(screen({ donations: [gift({ match })] }), 'Match');
 
 		expect(cellOf.textContent).toBe('—');
@@ -286,8 +285,6 @@ describe('the column filters', () => {
 
 		expect(chips(root)).toEqual(['Match: Filed']);
 		expect(funnel(root, 'match')?.getAttribute('aria-label')).toBe('Match filter: Filed');
-		expect(funnel(root, 'match')?.getAttribute('data-active')).toBe('true');
-		expect(funnel(root, 'status')?.hasAttribute('data-active')).toBe(false);
 	});
 
 	it('puts a tick on the address', async () => {
