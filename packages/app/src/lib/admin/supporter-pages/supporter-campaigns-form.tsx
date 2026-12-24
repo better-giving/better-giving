@@ -1,30 +1,19 @@
-import { useToast } from '@better-giving/operator/components/status/Toasts';
-import { useEffect, useId } from 'react';
-import { type AdminActionData, resultFor } from '$lib/admin/use-admin-form';
-import { SUPPORTER_SETTING_FORM_ID } from '$lib/supporters/input';
+import { useId } from 'react';
 
-// the Supporter campaigns tab of Settings: whether people may start campaigns for the organisation.
+// The Campaigns tab keeps the last saved setting while the switch shows the requested value.
+
+export type SupporterSetting = {
+	readonly pendingEnabled: boolean | undefined;
+	readonly onChange: (enabled: boolean) => void;
+};
 
 export function SupporterCampaignsForm({
 	enabled,
 	pendingEnabled,
-	onChange,
-	actionData
-}: {
-	readonly enabled: boolean;
-	readonly pendingEnabled: boolean | undefined;
-	readonly onChange: (enabled: boolean) => void;
-	readonly actionData: AdminActionData;
-}) {
+	onChange
+}: SupporterSetting & { readonly enabled: boolean }) {
 	const id = useId();
 	const saving = pendingEnabled !== undefined;
-	const show = useToast();
-	const refusal = resultFor({ id: SUPPORTER_SETTING_FORM_ID }, actionData);
-
-	useEffect(() => {
-		const message = refusal?.error?.['']?.at(-1);
-		if (message) show(message, 'error');
-	}, [refusal, show]);
 
 	return (
 		<label className="ds-switch-field ds-switch-field-inline">

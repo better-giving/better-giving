@@ -31,7 +31,6 @@ import * as programsModule from '../../routes/_app.admin.programs._index';
 import { handle as recurringHandle } from '../../routes/_app.admin.recurring.$id';
 import * as mailModule from '../../routes/_app.admin.settings_.mail';
 import * as organisationModule from '../../routes/_app.admin.settings_.organisation';
-import * as supporterCampaignsModule from '../../routes/_app.admin.settings_.supporter-campaigns';
 import { ScreenHeading } from './crumbs';
 import { currentDestination, DESTINATIONS } from './destinations';
 import { FROM_SUBSCRIBERS } from './donors/opened-from';
@@ -296,12 +295,6 @@ const PAGES = [
 	['/admin/books', booksModule]
 ] as const;
 
-/** each tab of Settings by its address, with the route module that draws it. */
-const SETTINGS = [
-	['/admin/settings/supporter-campaigns', supporterCampaignsModule],
-	['/admin/settings/mail', mailModule]
-] as const;
-
 /** the heading a page with a sidebar entry draws: its h1 hidden, and no trail. */
 async function expectSidebarShape(at: string, module: object) {
 	const root = await screen({ path: at, at, handle: handleOf(module) });
@@ -316,13 +309,11 @@ describe('a page with a sidebar entry', () => {
 		await expectSidebarShape(at, module);
 	});
 
-	it.each(SETTINGS)(
-		'%s, a tab of Settings, draws its h1 hidden and no trail',
-		async (at, module) => {
-			expect(currentDestination(at)).toEqual({ label: 'Settings' });
-			await expectSidebarShape(at, module);
-		}
-	);
+	it('keeps Settings selected on the Mail screen', async () => {
+		const at = '/admin/settings/mail';
+		expect(currentDestination(at)).toEqual({ label: 'Settings' });
+		await expectSidebarShape(at, mailModule);
+	});
 
 	it('/admin/donors/subscribers, a tab of Donors, draws its h1 hidden and no trail', async () => {
 		await expectSidebarShape('/admin/donors/subscribers', subscribersModule);

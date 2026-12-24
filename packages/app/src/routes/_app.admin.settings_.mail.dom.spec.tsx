@@ -4,7 +4,7 @@ import { createRoutesStub, useLoaderData } from 'react-router';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import Mail from './_app.admin.settings_.mail';
 
-// what the Mail card says about the one thing a deployment can be missing without any box on it
+// what the Mail screen says about the one thing a deployment can be missing without any box on it
 // being wrong — the mail values, which are set in `.env` — mounted inside a stub because its test
 // send is a fetcher, which does not render without a router.
 
@@ -18,8 +18,7 @@ type Drawn = {
 	} | null;
 };
 
-/** the screen drawn from `drawn`, and its card. */
-function mailCard(drawn: Drawn): HTMLElement {
+function mailScreen(drawn: Drawn): HTMLElement {
 	const Stub = createRoutesStub([
 		{
 			id: 'mail',
@@ -51,14 +50,8 @@ function mailCard(drawn: Drawn): HTMLElement {
 		root.remove();
 	});
 	expect(root.querySelector('h1')?.textContent).toBe('Settings');
-	expect([...root.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual([
-		'Supporter campaigns',
-		'Mail'
-	]);
-	expect(root.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('Mail');
-	const card = root.querySelector<HTMLElement>('[role="tabpanel"] .ds-card');
-	if (card === null) throw new Error('the screen drew no card');
-	return card;
+	expect(root.querySelector('h2')?.textContent).toBe('Mail');
+	return root;
 }
 
 const SET = {
@@ -67,9 +60,9 @@ const SET = {
 	delivers: true
 };
 
-describe('the mail card', () => {
+describe('the Mail screen', () => {
 	it('says receipts are not going out, and what the server runner does about it, with no mail set', () => {
-		const mail = mailCard({ mail: null });
+		const mail = mailScreen({ mail: null });
 
 		expect(mail.querySelector('[role="status"]')?.textContent).toContain(
 			'Receipts aren’t being sent'
@@ -80,7 +73,7 @@ describe('the mail card', () => {
 	});
 
 	it('says receipts are not going out when the mail values are still the placeholders from .env.example', () => {
-		const mail = mailCard({
+		const mail = mailScreen({
 			mail: { from: 'donations@example.org', host: 'smtp.example.org', delivers: false }
 		});
 		const banner = mail.querySelector<HTMLElement>('.adm-banner');
@@ -104,7 +97,7 @@ describe('the mail card', () => {
 	});
 
 	it('holds the steps for whoever runs the server inside the banner, under the staff sentence', () => {
-		const mail = mailCard({ mail: null });
+		const mail = mailScreen({ mail: null });
 		const banner = mail.querySelector<HTMLElement>('.adm-banner');
 		const body = banner?.querySelector<HTMLElement>('.adm-banner__body');
 
@@ -112,7 +105,7 @@ describe('the mail card', () => {
 		expect(body?.previousElementSibling?.textContent).toContain(
 			'Ask whoever set up this site to add it.'
 		);
-		expect(body?.querySelector('h2')?.textContent).toBe('For whoever runs the server');
+		expect(body?.querySelector('h3')?.textContent).toBe('For whoever runs the server');
 		expect(body?.textContent).toContain('Add the mail values to .env (DEPLOY.md, Mail)');
 		expect(body?.querySelector('pre')?.textContent).toBe(
 			'docker compose up -d --force-recreate app'
@@ -121,17 +114,8 @@ describe('the mail card', () => {
 		expect(banner?.nextElementSibling).toBeNull();
 	});
 
-	it.each([
-		['with no mail set', null],
-		['with mail set', SET]
-	])('stands the card’s rows one step apart, its body being a stack, %s', (_, mail) => {
-		const body = mailCard({ mail }).querySelector('.ds-card-body');
-
-		expect(body?.classList.contains('adm-stack')).toBe(true);
-	});
-
 	it('states the sender and the host, and offers a test send box, with mail set', () => {
-		const mail = mailCard({ mail: SET });
+		const mail = mailScreen({ mail: SET });
 
 		expect(mail.textContent).toContain('giving@riverbanktrust.org');
 		expect(mail.textContent).toContain('smtp.riverbanktrust.org');

@@ -1,11 +1,7 @@
-import { Button } from '@better-giving/operator/components/controls/Button';
-import { SaveButton } from '@better-giving/operator/components/controls/SaveButton';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
-import { useSaveState } from '@better-giving/operator/save-state.react';
 import { useNavigation } from 'react-router';
 import { WHICH_FORM } from '$lib/forms/definition';
-import { buttonState } from '../save-button-state';
 import { type Box, boxProps } from '../use-admin-form';
 
 // what the Settings sections share: the sentences a refused save is told, and the parts of a
@@ -38,33 +34,6 @@ export function FormRefusal({ errors }: { readonly errors: readonly string[] | u
 		<Banner tone="blocker" word="Not saved">
 			<MarkedText text={said} />
 		</Banner>
-	);
-}
-
-/** the end of a card's form: both presses closed until it changes. a landed save is told in a toast. */
-export function SaveRow({
-	form,
-	pending
-}: {
-	readonly form: { readonly dirty: boolean; readonly reset: () => void };
-	readonly pending: boolean;
-}) {
-	const state = buttonState(useSaveState({ landed: false, changed: form.dirty, pending }));
-	const closed = state !== 'idle';
-	return (
-		<div className="adm-saverow">
-			{/* `aria-disabled` rather than `disabled`, so a press that closes itself keeps the keyboard. */}
-			<Button
-				type="button"
-				aria-disabled={closed || undefined}
-				onClick={() => {
-					if (!closed) form.reset();
-				}}
-			>
-				Reset changes
-			</Button>
-			<SaveButton state={state} label="Submit changes" />
-		</div>
 	);
 }
 

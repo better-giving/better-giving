@@ -2,6 +2,8 @@ import { Button } from '@better-giving/operator/components/controls/Button';
 import { CodeSlab } from '@better-giving/operator/components/data/CodeSlab';
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { StatedValue } from '@better-giving/operator/components/forms/StatedValue';
+import { Stack } from '@better-giving/operator/components/shell/Layout';
+import { SettingsLayout } from '@better-giving/operator/components/shell/SettingsLayout';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { EMAIL, MAX_EMAIL, REQUIRED } from '@better-giving/operator/console/org-rules';
 import type { TestSendReport } from '@better-giving/operator/console/test-send';
@@ -11,7 +13,7 @@ import { useFetcher } from 'react-router';
 import { z } from 'zod';
 import { screenTitle } from '$lib/admin/screen-title';
 import { marked } from '$lib/admin/settings/settings-card';
-import { SettingsScreen } from '$lib/admin/settings/settings-screen';
+import { ScreenHeading } from '$lib/admin/crumbs';
 import { formPress } from '$lib/admin/unreached';
 import { useAdminForm, whichForm } from '$lib/admin/use-admin-form';
 import { defineForm, type FormRejection } from '$lib/forms/definition';
@@ -27,11 +29,11 @@ import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.settings_.mail';
 
 // what this deployment sends with. **mail is the deployment's `.env` and nothing here writes it.**
-// the card states the sender and the host, never the username or the password. values present is
+// the screen states the sender and the host, never the username or the password. values present is
 // the setup reading's `smtp` line ($lib/server/config/readiness.ts); whether anything is delivered
 // is `mailDelivers` ($lib/server/email/delivers.ts), which is false for the placeholders
 // `.env.example` ships. the test send answers on this screen through a fetcher, since it writes
-// nothing and an outcome is all it has to report, so the card has no save row.
+// nothing and an outcome is all it has to report, so the screen has no save row.
 //
 // **only the deployer's session reaches this page**, the predicate ./_app.admin.members.tsx reads —
 // `context.get(staff).id === STAFF_USER_ID` — read by the loader and by the action alike. a
@@ -116,9 +118,11 @@ export function clientAction({ request, serverAction }: Route.ClientActionArgs) 
 export default function Mail({ loaderData }: Route.ComponentProps) {
 	const { mail } = loaderData;
 	return (
-		<SettingsScreen at="/admin/settings/mail">
-			<div className="ds-card">
-				<div className="ds-card-body adm-setbody adm-stack">
+		<>
+			<ScreenHeading title={SCREEN_TITLE} />
+			<SettingsLayout>
+				<Stack>
+					<h2 className="adm-cardtitle">Mail</h2>
 					{mail === null ? (
 						<MailUnset />
 					) : (
@@ -127,9 +131,9 @@ export default function Mail({ loaderData }: Route.ComponentProps) {
 							<MailSet mail={mail} />
 						</>
 					)}
-				</div>
-			</div>
-		</SettingsScreen>
+				</Stack>
+			</SettingsLayout>
+		</>
 	);
 }
 
@@ -137,7 +141,7 @@ export default function Mail({ loaderData }: Route.ComponentProps) {
 const RECREATE_APP = 'docker compose up -d --force-recreate app';
 
 /**
- * the card with no mail values, one banner in two parts for two readers: the staff sentence, and
+ * the screen with no mail values, one banner in two parts for two readers: the staff sentence, and
  * under it the steps for whoever runs the server, since no box on this screen sets a mail value.
  */
 function MailUnset() {
@@ -147,7 +151,7 @@ function MailUnset() {
 			word="Receipts aren’t being sent"
 			body={
 				<>
-					<h2 className="adm-banner__head">For whoever runs the server</h2>
+					<h3 className="adm-banner__head">For whoever runs the server</h3>
 					<p>
 						<MarkedText text="Add the mail values to `.env` (DEPLOY.md, Mail), then recreate the app:" />
 					</p>
@@ -173,7 +177,7 @@ function MailPlaceholders() {
 			word="Receipts aren’t being sent"
 			body={
 				<>
-					<h2 className="adm-banner__head">For whoever runs the server</h2>
+					<h3 className="adm-banner__head">For whoever runs the server</h3>
 					<p>
 						<MarkedText text="Replace the placeholders from `.env.example`, then recreate the app:" />
 					</p>

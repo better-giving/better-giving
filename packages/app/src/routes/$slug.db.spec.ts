@@ -77,6 +77,7 @@ beforeEach(async () => {
 		stmt('delete from donation'),
 		stmt('delete from page'),
 		stmt('delete from form'),
+		stmt('delete from supporter_campaign_settings'),
 		stmt('delete from org_profile')
 	]);
 	await writeOrgRow(client, { tax_id: '12-3456789' });

@@ -7,8 +7,10 @@ import { imageSrc } from '$lib/page/image-src';
 import { slugFromTitle } from '$lib/page/slug';
 import { createDb, type Db } from '$lib/server/db/client';
 import { page } from '$lib/server/db/schema';
+import { supporterFundraisersEnabled } from '$lib/server/org/queries';
 import { insertPage } from '$lib/server/pages/page-row.testing';
 import { gift } from '$lib/server/pages/settled-gifts.testing';
+import { SUPPORTER_SETTING_FORM_ID } from '$lib/supporters/input';
 import { ORIGIN, signIn } from '../program-routes.testing';
 import { finishedDeployment } from '../page-routes.testing';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
@@ -250,17 +252,64 @@ describe('the Supporter campaigns tab', () => {
 
 		const asked = (await (await at('?tab=supporters')).json()) as {
 			tab: string;
-			supporters: { settingsHref: string | null; pages: unknown[]; total: number };
+			supporters: { mayManage: boolean; pages: unknown[]; total: number };
 			campaigns: unknown;
 		};
 		expect(asked.tab).toBe('supporters');
 		expect(asked.supporters).toMatchObject({
 			enabled: true,
-			settingsHref: '/admin/settings/supporter-campaigns',
+			mayManage: true,
 			pages: [],
 			total: 0
 		});
 		expect(asked.campaigns).toBeNull();
+	});
+
+	function switchTo(enabled: boolean) {
+		const body = new FormData();
+		body.set(WHICH_FORM, SUPPORTER_SETTING_FORM_ID);
+		if (enabled) body.set('enabled', 'on');
+		return request(
+			new Request(`${ORIGIN}${LIST}?tab=supporters&index`, {
+				method: 'POST',
+				headers: { cookie: session, origin: ORIGIN },
+				body
+			}),
+			{ env: bindings }
+		);
+	}
+
+	it('saves both choices before an organization profile exists', async () => {
+		await run(stmt('delete from org_profile'));
+		expect((await switchTo(false)).status).toBe(200);
+		expect(await (await at('?tab=supporters')).json()).toMatchObject({
+			supporters: { enabled: false }
+		});
+		expect((await switchTo(true)).status).toBe(200);
+		expect(await supporterFundraisersEnabled(db)).toBe(true);
+	});
+
+	it('reports a refused write to the switch and keeps the saved choice', async () => {
+		const enabled = await supporterFundraisersEnabled(db);
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		await run(
+			stmt(`create trigger switch_refuses before insert on supporter_campaign_settings
+			 begin select raise(abort, 'refused by the test'); end`)
+		);
+		try {
+			const refused = await switchTo(!enabled);
+			expect(refused.status).toBe(500);
+			expect(await refused.json()).toMatchObject({
+				form: {
+					id: SUPPORTER_SETTING_FORM_ID,
+					result: { error: { '': ['Couldn’t save the supporter campaign setting. Try again.'] } }
+				}
+			});
+			expect(await supporterFundraisersEnabled(db)).toBe(enabled);
+		} finally {
+			logged.mockRestore();
+			await run(stmt('drop trigger switch_refuses'));
+		}
 	});
 });
 

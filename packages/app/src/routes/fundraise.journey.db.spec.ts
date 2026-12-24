@@ -25,7 +25,6 @@ import {
 } from '../supporter-routes.testing';
 import { formBody, page, signInAsDeployer, signInAsMember } from '../webhook-routes.testing';
 import * as admin from './_app.admin.campaigns._index';
-import * as setting from './_app.admin.settings_.supporter-campaigns';
 import * as surface from './api.v1';
 import * as servedConfig from './api.v1.forms.$id.config';
 import * as donate from './_index';
@@ -199,12 +198,10 @@ function press(staff: string, fields: Record<string, string>) {
 	return adminScreen.post('/admin/campaigns', staff, formBody(fields));
 }
 
-const settingScreen = page('admin/settings/supporter-campaigns', setting);
-
-/** Submit changes on the Supporter campaigns tab of Settings, by `staff`'s session. */
+/** Switch supporter campaigns on or off from their tab, by `staff`'s session. */
 function saveSetting(staff: string, ticked: Record<string, string>) {
-	return settingScreen.post(
-		'/admin/settings/supporter-campaigns',
+	return adminScreen.post(
+		'/admin/campaigns?tab=supporters&index',
 		staff,
 		formBody({ [WHICH_FORM]: 'settings-supporter-campaigns', ...ticked })
 	);
@@ -344,7 +341,7 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		expect(await listed.json()).toMatchObject({
 			supporters: {
 				enabled: true,
-				settingsHref: null,
+				mayManage: false,
 				pages: [{ id: pageId, viewHref: '/f/run-for-the-shelter' }]
 			}
 		});

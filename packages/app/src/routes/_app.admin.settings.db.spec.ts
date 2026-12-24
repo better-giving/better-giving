@@ -6,8 +6,6 @@ import * as layout from './_app';
 import * as screen from './_app.admin.settings';
 import { client, run, stmt } from '$lib/server/db/database.testing';
 
-// /admin/settings, which is no page of its own: each tab of Settings is a route beside it.
-
 const ORIGIN = 'https://give.example';
 const PASSWORD = 'a-very-long-random-staff-password';
 const DEPLOYMENT = { env: deployedBindings(PASSWORD), password: PASSWORD, origin: ORIGIN };
@@ -40,14 +38,14 @@ function get(cookie: string): Promise<Response> {
 }
 
 describe('/admin/settings', () => {
-	it('sends the deployer on to the first tab', async () => {
+	it('opens Mail for the deployer', async () => {
 		const response = await get(await signInAsDeployer(db, DEPLOYMENT));
 
 		expect(response.status).toBe(302);
-		expect(response.headers.get('location')).toBe('/admin/settings/supporter-campaigns');
+		expect(response.headers.get('location')).toBe('/admin/settings/mail');
 	});
 
-	it('is not-found for a member, as every tab is', async () => {
+	it('refuses members before redirecting', async () => {
 		await signInAsDeployer(db, DEPLOYMENT);
 		const member = await signInAsMember(db, DEPLOYMENT);
 

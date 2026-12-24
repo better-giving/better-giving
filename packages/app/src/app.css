@@ -46,17 +46,13 @@
 @import '@better-giving/operator/styles/tokens.css';
 @import '@better-giving/operator/styles/base.css';
 @import '@better-giving/operator/styles/adm.css';
-/* two screens' own sheets, each wrapping itself in `layout`. */
 @import './lib/admin/assets/assets.css';
-@import './lib/admin/settings/settings.css';
 
 /* the whole of /admin's css, and the order it is read in. the sheets themselves live in
    packages/operator — fonts.css, tokens.css, base.css and adm.css in src/styles/, and the registry's
    variables.css and component sheets copied into src/registry/styles/ — a leaf package both this dashboard and the operator
    console import from, so a sheet has one copy and one owner rather than a fork per surface. the
-   exceptions are ./lib/admin/settings/settings.css, the Settings screen's own sheet, and
-   ./lib/admin/assets/assets.css, the Assets screen's, which read tokens.css's `--admin-*`
-   aliases and the registry's `--ds-hit-target`.
+   exception is the Assets screen’s own sheet, ./lib/admin/assets/assets.css.
    this file is the one place that names the import order, because that order is a fact about
    how /admin is assembled and not a fact any one sheet could state about itself.
 

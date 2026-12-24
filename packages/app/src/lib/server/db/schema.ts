@@ -71,8 +71,8 @@ import type { PostableAccountId } from './postable';
 //             exceptions: `form.id` is a prefixed random string, for the reasons on the
 //             `formId` helper; `pledge.id` is the uuid the donor's form minted, which the
 //             gift a received pledge becomes takes as its `donation.id`
-//             (../donations/receive-pledge.ts); `org_profile` and `quickbooks_connection`
-//             are singletons with a fixed id; `dispute`,
+//             (../donations/receive-pledge.ts); `org_profile`, `supporter_campaign_settings`
+//             and `quickbooks_connection` are singletons with a fixed id; `dispute`,
 //             `quickbooks_sync` and `image_bytes` are keyed by their parent row's id; and
 //             `webhook_delivery`, `supporter_link`, `supporter_session`, `pledge_rail` and
 //             `ticker` are keyed by a value of their own (a `msg_` id, a token hash, a
@@ -2410,14 +2410,7 @@ export const orgProfile = sqliteTable(
 		 * freed where nothing else names it, by the logo writes in ../org/queries.ts.
 		 */
 		logoImageId: text('logo_image_id').references(() => image.id),
-		bannerImageId: text('banner_image_id').references(() => image.id),
-		/**
-		 * whether supporters may start a fundraiser for this organisation; on unless the deployer turns
-		 * it off. a deployment with no profile row yet has said nothing, which reads as on.
-		 */
-		supporterFundraisersEnabled: integer('supporter_fundraisers_enabled', { mode: 'boolean' })
-			.notNull()
-			.default(true)
+		bannerImageId: text('banner_image_id').references(() => image.id)
 	},
 	(t) => [
 		// the singleton constraint. `auth_signing_key_id_check` is the precedent.
@@ -2447,11 +2440,7 @@ export const orgProfile = sqliteTable(
 			'org_profile_brand_colour_check',
 			sql`${t.brandColour} is null or ${t.brandColour} glob '#[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'`
 		),
-		check('org_profile_social_links_array_check', jsonArray(t.socialLinks)),
-		check(
-			'org_profile_supporter_fundraisers_enabled_bool_check',
-			boolCheck(t.supporterFundraisersEnabled)
-		)
+		check('org_profile_social_links_array_check', jsonArray(t.socialLinks))
 	]
 );
 
@@ -3536,6 +3525,22 @@ export const photoLink = sqliteTable(
 // their own. a supporter signs in by a link mailed to them and holds a session of their own; none of
 // it is better-auth's, whose tables (./auth-schema.ts) are staff's alone.
 // ---------------------------------------------------------------------------
+
+/**
+ * the deployer can turn off new campaigns before the organisation has a legal name.
+ * with no row, `supporterFundraisersEnabled` in ../org/queries.ts allows new campaigns.
+ */
+export const supporterCampaignSettings = sqliteTable(
+	'supporter_campaign_settings',
+	{
+		id: text('id').primaryKey(),
+		enabled: integer('enabled', { mode: 'boolean' }).notNull()
+	},
+	(t) => [
+		check('supporter_campaign_settings_id_check', sql`${t.id} = 'default'`),
+		check('supporter_campaign_settings_enabled_bool_check', boolCheck(t.enabled))
+	]
+);
 
 /** a member of the public who has started a fundraiser, known by the address they sign in with. */
 export const supporter = sqliteTable(
