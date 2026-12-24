@@ -130,6 +130,19 @@
 .ds-spam-check-by a {
   color: var(--link);
   font-weight: var(--ds-font-weight-semibold);
+  text-decoration-line: none;
+  text-underline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ds-spam-check-by a:hover {
+    color: var(--link-hover);
+    text-decoration-line: underline;
+  }
+}
+.ds-spam-check-by a:focus-visible {
+  text-decoration-line: underline;
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 @media (width < 48rem) {
   .ds-spam-check {

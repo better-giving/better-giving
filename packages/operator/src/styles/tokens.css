@@ -210,8 +210,8 @@
 
    a text link takes no ring. a rectangle drawn around a run of words frames the text rather
    than the control, and in a dense ledger it collides with the lines above and below, so a
-   focused link takes the accent tint bled `--admin-focus-bleed` past its own box plus a
-   heavier underline. both forms are drawn as a `box-shadow` over a `transparent` `outline`, so
+   focused link takes the accent tint bled `--admin-focus-bleed` past its own box plus its
+   underline. both forms are drawn as a `box-shadow` over a `transparent` `outline`, so
    under forced colours the shadow drops and the reader's own colours paint the outline, and
    nothing has to be spelled out.
 

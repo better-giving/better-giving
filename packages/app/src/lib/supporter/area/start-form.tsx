@@ -218,10 +218,7 @@ function StartLayout({
 					</p>
 				</div>
 				<p className="sa-quiet">
-					Already started one?{' '}
-					<a className="sa-link" href={signInHref}>
-						Get a sign-in link
-					</a>
+					Already started one? <a href={signInHref}>Get a sign-in link</a>
 				</p>
 			</Form>
 		</div>

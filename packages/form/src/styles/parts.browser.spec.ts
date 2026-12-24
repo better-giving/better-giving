@@ -4717,13 +4717,15 @@ describe('what is underlined', () => {
 		(shadow.querySelector('[aria-controls="tribute-notify"]') as HTMLElement).click();
 		await settle();
 
-		// the control: a link standing in the card keeps the engine's underline, so the sweep below
+		// the control: a link standing in the card is underlined under the pointer, so the sweep below
 		// is reading a card that can underline and a blanket `none` could not pass it.
 		const link = document.createElement('a');
 		link.href = '#terms';
 		link.textContent = 'Terms';
 		shadow.querySelector('.step:not([hidden])')?.appendChild(link);
+		await userEvent.hover(link);
 		expect(getComputedStyle(link).textDecorationLine).toContain('underline');
+		await userEvent.unhover(link);
 
 		const sweep = async (stepName: string) => {
 			const everything = Array.from(shadow.querySelectorAll('*')).filter(
@@ -4911,14 +4913,13 @@ describe('the employer ask on the thank-you', () => {
 		expect(drawn.color).toBe(used(shadow, '--gray-12'));
 	});
 
-	it('draws the gift page link in the link ink, underlined, with the card’s ring', async () => {
+	it('draws the gift page link in the link ink, with the card’s ring', async () => {
 		const shadow = await thanked('1440px');
 		skip(shadow).click();
 		await settle();
 		const link = shadow.querySelector("[part~='link']") as HTMLElement;
 		const drawn = getComputedStyle(link);
 		expect(drawn.color).toBe(used(shadow, '--link'));
-		expect(drawn.textDecorationLine).toContain('underline');
 
 		const ringed = await caretOn(link);
 		expect(ringed.boxShadow).toContain(used(shadow, '--_focus-ring'));

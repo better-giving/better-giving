@@ -111,14 +111,6 @@
 	overflow-wrap: anywhere;
 }
 
-.sa-link {
-	text-decoration: underline;
-}
-
-.sa-link:hover {
-	color: var(--link-hover);
-}
-
 .sa-optional {
 	font-weight: var(--_w-normal);
 	color: var(--page-quiet);
@@ -311,16 +303,6 @@
 	font-size: var(--_t-xl);
 	line-height: var(--_lh-tight);
 	font-weight: var(--page-w-display);
-}
-
-.sa-card-title a {
-	color: var(--_n12);
-	text-decoration: none;
-}
-
-.sa-card-title a:hover {
-	color: var(--link-hover);
-	text-decoration: underline;
 }
 
 .sa-stat {

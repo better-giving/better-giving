@@ -69,9 +69,9 @@ describe('the values ./fundraiser.css writes', () => {
 	});
 
 	it('changes layout at no container width but the profile head’s 60rem', () => {
-		const widths = [...stripComments(sheetText).matchAll(/@(?:container|media)[^{]*/g)].map((m) =>
-			m[0].trim()
-		);
+		const widths = [...stripComments(sheetText).matchAll(/@(?:container|media)[^{]*/g)]
+			.map((m) => m[0].trim())
+			.filter((at) => at !== '@media (hover: hover) and (pointer: fine)');
 		expect(widths.length).toBeGreaterThan(0);
 		expect(widths.filter((at) => at !== '@container page (min-width: 60rem)')).toEqual([]);
 	});

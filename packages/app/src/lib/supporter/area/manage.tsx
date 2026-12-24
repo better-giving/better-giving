@@ -113,11 +113,7 @@ export function ManageFundraiser({
 					{orgContactEmail === null ? null : (
 						<>
 							{' '}
-							To ask about it, write to{' '}
-							<a className="sa-link" href={`mailto:${orgContactEmail}`}>
-								{orgContactEmail}
-							</a>
-							.
+							To ask about it, write to <a href={`mailto:${orgContactEmail}`}>{orgContactEmail}</a>.
 						</>
 					)}
 				</NoticeCard>

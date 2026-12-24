@@ -543,34 +543,16 @@
 	   sentence are about a thing with no state, and a row where only the mark had gone muted still
 	   reads as a row reporting one.
 
-	   a link inside the label is spelled because ./base.css gives an anchor a colour of its own,
-	   which no ink set on a parent reaches. it is the resting link that goes muted, its visited
-	   colour with it: a row where one word had stayed lit because somebody once followed it reports
-	   a difference between the two lines that is about the reader and not about the deployment. */
+	   a link inside the label keeps ./base.css's ink, which is all that tells it from the words
+	   around it. */
 	.adm-status--dim .adm-status__label,
-	.adm-status--dim .adm-status__note,
-	.adm-status--dim .adm-status__label a {
+	.adm-status--dim .adm-status__note {
 		color: var(--admin-ink-muted);
 	}
 
 	.adm-status--dim.adm-status .adm-status__mark,
 	.adm-status--dim.adm-status .adm-status__word {
 		color: var(--admin-ink-muted);
-	}
-
-	/* the link's two states are handed straight back, because they are the reader's own doing
-	   rather than the row's: the words are still operable while the thing they are about is still
-	   nothing. each ink is ./base.css's for that state — the focused one especially, which is the
-	   ink that sheet pairs with the tint the ring paints, and a muted word on that tint is a pair
-	   this system has never drawn. */
-	.adm-status--dim .adm-status__label a:hover,
-	.adm-status--dim .adm-status__label a.is-hover {
-		color: var(--admin-link-hover);
-	}
-
-	.adm-status--dim .adm-status__label a:focus-visible,
-	.adm-status--dim .adm-status__label a.is-focus {
-		color: var(--admin-accent-ink-hover);
 	}
 
 	/* ---------- the steps under the line that is working -------------------------------
@@ -3335,23 +3317,6 @@
 		line-height: var(--admin-subhead-lh);
 	}
 
-	/* a record's name is a link and keeps the link's colour, but not its rule at rest: a run of
-	   words at heading weight with a line under it reads as prose that happens to have a link in
-	   it, and the head of the card is what says this one is a title. the line comes back under a
-	   pointer and under the keyboard, where an affordance is what is being asked for. it is set as
-	   `text-decoration-line` and never as the shorthand, so the thickness ./base.css gives each of
-	   those states is what draws it. */
-	.adm-record__title a {
-		text-decoration-line: none;
-	}
-
-	.adm-record__title a:hover,
-	.adm-record__title a.is-hover,
-	.adm-record__title a:focus-visible,
-	.adm-record__title a.is-focus {
-		text-decoration-line: underline;
-	}
-
 	.adm-record__origins {
 		display: flex;
 		flex-wrap: wrap;
@@ -3876,13 +3841,6 @@
 		font-size: var(--admin-caption-size);
 		line-height: var(--admin-caption-lh);
 		color: var(--admin-ink-2);
-	}
-
-	.adm-video__meta a {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--admin-space-2);
-		color: inherit;
 	}
 
 	.adm-video__actions {
@@ -6569,21 +6527,13 @@
 		block-size: 4rem;
 	}
 
-	/* underlined only under a pointer or the keyboard, as `.adm-record__title a` is. */
 	.adm-donors__name {
 		font-weight: var(--admin-label-weight);
-		color: var(--admin-ink);
-		text-decoration-line: none;
 	}
 
-	.adm-donors__name:hover,
-	.adm-donors__name.is-hover,
-	.adm-donors__name:focus-visible,
-	.adm-donors__name.is-focus {
-		text-decoration-line: underline;
-	}
-
-	/* a subscriber's cell is all link, over its own padding too, and tells itself by the row's hover. */
+	/* a subscriber's cell is all link, over its own padding too. the donor's name in it is drawn as
+	   ./base.css draws a link, and every figure is a second way to the same page in the figure's
+	   own ink. */
 	.adm-donors__cell {
 		display: block;
 		margin-block: calc(-1 * var(--admin-space-4));
@@ -6595,5 +6545,25 @@
 	/* a figure of nothing, and every cell of a donor whose plans have all stopped. */
 	.adm-donors__cell[data-muted='true'] {
 		color: var(--admin-ink-muted);
+	}
+
+	.adm-donors__cell .adm-donors__label {
+		color: var(--admin-link);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.adm-donors__cell:hover .adm-donors__label,
+		.adm-donors__cell.is-hover .adm-donors__label {
+			color: var(--admin-link-hover);
+			text-decoration-line: underline;
+			text-decoration-thickness: var(--admin-border-width-strong);
+		}
+	}
+
+	.adm-donors__cell:focus-visible .adm-donors__label,
+	.adm-donors__cell.is-focus .adm-donors__label {
+		color: var(--admin-accent-ink-hover);
+		text-decoration-line: underline;
+		text-decoration-thickness: var(--admin-border-width-strong);
 	}
 }

@@ -240,9 +240,11 @@
 		gap: var(--admin-space-2);
 	}
 
+	/* a link is told by its ink, and is underlined under a mouse or the keyboard only. a tap leaves
+	   `:hover` on the link it hit, so hover is drawn only where a fine pointer can. */
 	a {
 		color: var(--admin-link);
-		text-decoration: underline;
+		text-decoration-line: none;
 		/* raw-length-ok: the distance an underline is set below its own baseline is a
 		   property of the face rather than a step of the spacing scale. */
 		text-underline-offset: 0.15em;
@@ -258,10 +260,13 @@
 	/* carried-ok: .is-hover .is-focus — the twin beside each state pseudo, here and below. no
 	   screen writes one: it is what lets a specimen pin a state without a pointer on the
 	   element. */
-	a:hover,
-	a.is-hover {
-		color: var(--admin-link-hover);
-		text-decoration-thickness: var(--admin-border-width-strong);
+	@media (hover: hover) and (pointer: fine) {
+		a:hover,
+		a.is-hover {
+			color: var(--admin-link-hover);
+			text-decoration-line: underline;
+			text-decoration-thickness: var(--admin-border-width-strong);
+		}
 	}
 
 	/* one ring for the whole surface, on :focus-visible only — a mouse click on a button
@@ -298,7 +303,7 @@
 	/* a text link takes no ring. a rectangle drawn around a run of words frames the text
 	   rather than the control, and in a dense ledger it collides with the lines above and
 	   below — so a focused link takes the accent tint bled `--admin-focus-bleed` past its own
-	   box plus a heavier underline. the same accent, learned once, spent as emphasis instead
+	   box plus its underline. the same accent, learned once, spent as emphasis instead
 	   of as a frame. */
 	a:focus-visible,
 	a.is-focus {
@@ -306,6 +311,7 @@
 		box-shadow: 0 0 0 var(--admin-focus-bleed) var(--admin-accent-tint);
 		background: var(--admin-accent-tint);
 		color: var(--admin-accent-ink-hover);
+		text-decoration-line: underline;
 		text-decoration-thickness: var(--admin-border-width-strong);
 		/* raw-length-ok: as the resting offset above, and a step further out because the
 		   underline is thicker. */
