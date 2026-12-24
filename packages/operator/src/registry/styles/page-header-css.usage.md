@@ -30,10 +30,9 @@ Import `styles/variables.css`, `styles/lead-css.css`, `styles/top-bar-css.css` (
       <p class="ds-page-desc">Ends 30 Nov · 13 supporters</p>
     </div>
     <div class="ds-page-actions">
-      <a class="ds-btn ds-btn-secondary ds-ph-secondary" href="/campaigns/spring/preview">Preview</a>
       <div class="ds-ph-primary"><button type="button" class="ds-btn ds-btn-primary">Publish</button></div>
       <button type="button" class="ds-btn ds-btn-secondary ds-btn-icon" aria-label="More actions"
-              aria-haspopup="menu" aria-expanded="false">…</button>
+              aria-haspopup="menu" aria-expanded="false" aria-controls="page-more">…</button>
     </div>
   </div>
   <div class="ds-page-tabs">
@@ -43,6 +42,14 @@ Import `styles/variables.css`, `styles/lead-css.css`, `styles/top-bar-css.css` (
     </div>
   </div>
 </header>
+
+<!-- More's menu: every other action, the destructive one last -->
+<div class="ds-menu ds-page-more" id="page-more" role="menu" tabindex="-1" aria-label="More actions" popover>
+  <a class="ds-menu-item" role="menuitem" tabindex="-1" href="/campaigns/spring/preview">…<span>Preview</span></a>
+  <button type="button" class="ds-menu-item" role="menuitem" tabindex="-1">…<span>Share</span></button>
+  <hr class="ds-menu-separator">
+  <button type="button" class="ds-menu-item ds-menu-item-destructive" role="menuitem" tabindex="-1">…<span>Delete campaign</span></button>
+</div>
 
 <!-- a page with a sidebar entry: no visible title -->
 <header class="ds-page-header">
@@ -64,7 +71,8 @@ With no actions and no tabs a page with a sidebar entry has no header at all: on
 - `ds-page-title`: the `h1` in the trail, the body face at 600 in `--gray-12`, wrapping and never cut.
 - `ds-page-desc`: the status line under the trail, 14px in `--gray-11`.
 - `ds-sr-only` (from `field-css`): the hidden `h1` of a page with a sidebar entry.
-- `ds-page-actions`: the secondary buttons (`ds-ph-secondary`), the primary in a `ds-ph-primary` wrapper, and More, a secondary icon button (`ds-btn ds-btn-secondary ds-btn-icon`, lucide's `ellipsis`) that opens a `ds-menu`. Under 40rem the `ds-ph-secondary` buttons leave (the hide is scoped to `.ds-page-actions`, so it holds whichever stylesheet loads last) and the primary fills the row beside More: list those actions first in the More menu, above its own rows and ahead of the destructive one, and show More whenever it has rows.
+- `ds-page-actions`: the secondary buttons (`ds-ph-secondary`), the primary in a `ds-ph-primary` wrapper, and More, a secondary icon button (`ds-btn ds-btn-secondary ds-btn-icon`, lucide's `ellipsis`) that opens a `ds-menu`. Under 40rem the `ds-ph-secondary` buttons leave (the hide is scoped to `.ds-page-actions`, so it holds whichever stylesheet loads last) and the primary fills the row beside More: list those actions first in the More menu, above its own rows and ahead of the destructive one, and show More whenever it has rows. Keep a secondary button for one other action. A page with a primary and several other actions shows the primary beside More and lists the rest in More's menu, at every width: a row of equal buttons hides which one matters.
+- `ds-page-more`, on More's `ds-menu` panel: under 40rem the panel is as wide as `--ds-page-more-inline`, which the page sets to the width of the `ds-page-actions` row, without the 20rem cap of a plain `ds-menu`. From 40rem, or with the variable unset, it is a plain `ds-menu`. See *More on a phone*.
 - `ds-page-tabs`, holding a `ds-page-tablist` of `ds-page-tab` buttons: the page's sections, 16px under the row of actions or the trail (the header's 12px gap and 4px more). The selected tab (`aria-selected="true"`) is underlined 2px in `--primary` and inked `--accent-11`; the others are `--gray-11`, `--gray-12` hovered where the pointer can hover; a disabled one is at opacity .6. The row scrolls sideways when it runs out of room, and under 40rem its end fades out over 28px (the left end under `dir="rtl"`). The row is padded 4px (negative margins take it back), so a tab's ring is drawn whole. Its hairline is the header's only rule. Each tab's hit area is `--ds-hit-target` tall and at least that wide, centered on the tab (44px on a coarse pointer), the drawn size unchanged. This is the React `tabs` item's look, held to it by this item's test; for a tab row of its own, see `tabs-css`.
 
 ## Migrating from 1.x
@@ -73,11 +81,19 @@ With no actions and no tabs a page with a sidebar entry has no header at all: on
 
 - Pages with a sidebar entry: replace the title row, the line under it and any `nav` with `<h1 class="ds-sr-only">` and, if there are actions, a `ds-page-header-row` holding only `ds-page-actions`; drop the status.
 - Nested pages: move the `<nav class="ds-crumbs">` from above `ds-page-header-row` into `ds-page-header-text`, add `ds-crumbs-heading`, and replace the current page's `<li><span aria-current="page">` with an `<li>` holding the title row, so the `h1` is the current crumb (`aria-current="page"` on it). Drop the old title row and the 30px sizes; the status line `ds-page-desc` stays under the trail.
-- When the page header shows the trail, the top bar shows only its `ds-topbar-title`: drop the `<nav class="ds-crumbs">` and `ds-topbar-narrow` from `ds-topbar-lead`. A 3.x page that kept both has two `Breadcrumb` navs, the page's name twice and two back controls on a phone.
+- When the page header shows the trail, a bar above it shows none: drop the `<nav class="ds-crumbs">` and `ds-topbar-narrow` from `ds-topbar-lead`. A page from registry 3.x that kept both trails has two `Breadcrumb` navs, the page's name twice and two back controls on a phone. From `app-shell-css` 4.0 the shell has no bar at 48rem and up.
 
 ## Behavior
 
 No script ships with the item. The tab row is the WAI-ARIA tabs pattern: one tab stop on the selected tab, the arrow keys move between tabs and skip a disabled one, each `tabpanel` named by its tab. The More menu's behavior and its portal are the page's, as the `menu-css` note says; under 40rem (`matchMedia("(width < 40rem)")`) put the secondary actions in it.
+
+### More on a phone
+
+Under 40rem More's menu takes the width of the row of actions, both its edges on the row's edges and 4px under it, so it lines up with the page's content whatever the gutter is. The panel can be inside the header, or in the top layer or at the end of `<body>`: the width comes from the variable, not from the panel's container.
+
+- Each time the menu opens, and when the window resizes while it is open, set `--ds-page-more-inline` on the panel to the row's `getBoundingClientRect().width` in px, and place the panel with its left edge at the row's left and its top 4px under the row's bottom. Measure the row, not the page's padding.
+- On Ark's menu, let the positioner do both. In `positioning`, `getAnchorElement` returns the row under 40rem and `null`, which means the trigger, from 40rem up, with `slide: false` under 40rem and `gutter: 4`; on the panel, `style="--ds-page-more-inline: var(--reference-width)"`.
+- From 40rem place the panel as any row's menu, its end on More's end.
 
 ## Accessibility
 

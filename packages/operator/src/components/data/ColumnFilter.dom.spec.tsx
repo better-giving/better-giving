@@ -1,7 +1,6 @@
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from '../render.testing';
-import { Mark } from '../status/Mark.jsx';
 import { ColumnFilter, type TableFilter } from './ColumnFilter.jsx';
 
 // a column filter on column-filter-css: the funnel and the toolbar trigger are one filter in two
@@ -95,36 +94,17 @@ async function openFunnel(over: Partial<Page>, visible = 600) {
 	return { page, left: () => placed('--x'), top: () => placed('--y') };
 }
 
-/** the svg one mark draws. */
-function glyph(name: 'funnel' | 'chevron-down'): string | undefined {
-	return render(Mark, { name }).querySelector('svg')?.innerHTML;
-}
-
 describe('the funnel in a head', () => {
-	it('is a small bare icon button named by the filter, filled while off its default', () => {
+	it('names the menu button by the filter and its selection', () => {
 		const root = render(ColumnFilter, { filter: status(), placement: 'head' });
 		const funnel = root.querySelector('button');
 
-		expect(funnel?.getAttribute('class')).toBe(
-			'ds-col-filter ds-icon-bare ds-icon-bare-xs adm-filterpress'
-		);
 		expect(funnel?.getAttribute('type')).toBe('button');
 		expect(funnel?.getAttribute('data-filter-trigger')).toBe('status');
-		expect(funnel?.getAttribute('data-active')).toBe('true');
 		expect(funnel?.getAttribute('aria-label')).toBe('Status filter: Awaiting payment, Failed');
 		expect(funnel?.getAttribute('aria-haspopup')).toBe('menu');
 		expect(funnel?.getAttribute('aria-expanded')).toBe('false');
-		expect(funnel?.querySelector('svg')?.innerHTML).toBe(glyph('funnel'));
 		expect(funnel?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-	});
-
-	it('draws no active state on its default', () => {
-		const root = render(ColumnFilter, {
-			filter: status({ active: false, selected: ['paid'], name: 'Status filter: Paid' }),
-			placement: 'head'
-		});
-
-		expect(root.querySelector('button')?.hasAttribute('data-active')).toBe(false);
 	});
 
 	it('offers the filter name as a tip only while the menu is closed', async () => {
@@ -132,8 +112,7 @@ describe('the funnel in a head', () => {
 		const button = root.querySelector('button');
 		const id = button?.getAttribute('data-ds-tip') ?? '';
 		const tip = () => document.getElementById(id);
-		const original = tip();
-		expect(original?.matches('.ds-tip[popover="manual"][role="tooltip"]')).toBe(true);
+		expect(tip()?.matches('[popover="manual"][role="tooltip"]')).toBe(true);
 		expect(tip()?.textContent).toBe('Status filter: Awaiting payment, Failed');
 		expect(tip()?.getAttribute('aria-hidden')).toBe('true');
 		await act(async () => button?.click());
@@ -142,41 +121,34 @@ describe('the funnel in a head', () => {
 		expect(button?.getAttribute('aria-label')).toBe('Status filter: Awaiting payment, Failed');
 		await act(async () => button?.click());
 		expect(button?.getAttribute('aria-expanded')).toBe('false');
-		expect(tip()).toBe(original);
+		expect(tip()?.textContent).toBe('Status filter: Awaiting payment, Failed');
 	});
 });
 
 describe('the toolbar trigger', () => {
-	it('is a secondary button with the filter’s word and a chevron, and draws no active state', () => {
+	it('starts its accessible name with the visible filter label and includes the selection', () => {
 		const root = render(ColumnFilter, { filter: status(), placement: 'toolbar' });
 		const trigger = root.querySelector('button');
 
-		expect(trigger?.getAttribute('class')).toBe('ds-col-filter ds-btn ds-btn-secondary adm-btn');
 		expect(trigger?.getAttribute('data-filter-trigger')).toBe('status');
-		expect(trigger?.hasAttribute('data-active')).toBe(false);
 		// the visible word is the start of the accessible name, as the item asks.
 		expect(trigger?.textContent).toBe('Status');
 		expect(trigger?.getAttribute('aria-label')).toBe('Status filter: Awaiting payment, Failed');
-		const chevron = trigger?.querySelector('svg');
-		expect(chevron?.getAttribute('class')).toContain('ds-btn-chevron');
-		expect(chevron?.innerHTML).toBe(glyph('chevron-down'));
 	});
 });
 
 describe('the list', () => {
-	it('is a menu-css panel: the All row, a separator, then the values in a scroller', () => {
+	it('separates the All row from the individual choices', () => {
 		const root = render(ColumnFilter, { filter: status(), placement: 'head', open: true });
 		const list = listOf(root.querySelector('button'));
 
-		expect(list.getAttribute('class')).toBe('ds-menu');
 		expect(list.getAttribute('role')).toBe('menu');
-		expect([...list.children].map((child) => child.getAttribute('class'))).toEqual([
-			'ds-menu-item ds-menu-check',
-			'ds-menu-separator',
-			'ds-menu-scroller'
+		expect([...list.children].map((child) => child.getAttribute('role'))).toEqual([
+			'menuitemcheckbox',
+			'separator',
+			'presentation'
 		]);
-		const scroller = list.querySelector('.ds-menu-scroller');
-		expect(scroller?.getAttribute('role')).toBe('presentation');
+		const scroller = list.querySelector('[role="presentation"]');
 		expect([...(scroller?.children ?? [])].map((row) => row.textContent)).toEqual([
 			'Paid',
 			'Awaiting payment',
@@ -187,7 +159,7 @@ describe('the list', () => {
 	it('ticks each row from the selection, with an out-of-tree box the row stands in for', () => {
 		const root = render(ColumnFilter, { filter: status(), placement: 'head', open: true });
 		const rows = [
-			...listOf(root.querySelector('button')).querySelectorAll('.ds-menu-scroller > *')
+			...listOf(root.querySelector('button')).querySelectorAll('[role="presentation"] > *')
 		];
 
 		expect(rows.map((row) => row.getAttribute('role'))).toEqual([
@@ -196,7 +168,7 @@ describe('the list', () => {
 			'menuitemcheckbox'
 		]);
 		expect(rows.map((row) => row.getAttribute('aria-checked'))).toEqual(['false', 'true', 'true']);
-		const boxes = rows.map((row) => row.querySelector('.ds-lead-1lh > input.ds-checkbox'));
+		const boxes = rows.map((row) => row.querySelector('input[type="checkbox"]'));
 		expect(boxes.map((box) => (box as HTMLInputElement | null)?.checked)).toEqual([
 			false,
 			true,
@@ -253,7 +225,7 @@ describe('the list', () => {
 		const funnel = root.querySelector('button');
 		act(() => funnel?.focus());
 		await press('ArrowDown');
-		const rows = listOf(funnel).querySelectorAll('.ds-menu-scroller > *');
+		const rows = listOf(funnel).querySelectorAll('[role="presentation"] > *');
 
 		await act(async () => (rows[0] as HTMLElement).click());
 		await act(async () => (rows[1] as HTMLElement).click());

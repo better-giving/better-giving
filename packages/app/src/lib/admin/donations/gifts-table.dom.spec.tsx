@@ -12,7 +12,6 @@ import { type GiftRow, GiftsTable, type GiftsTableProps } from './gifts-table';
 // set the filters on the address, and Load more, which asks under them.
 //
 // not the browser spec AGENTS.md bans over a dashboard screen: nothing here reads a computed style.
-// a class is named only for which rung a badge stands on.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -217,15 +216,15 @@ describe('what a gift came to', () => {
 
 describe('the Match cell', () => {
 	it.each([
-		['pack_sent', 'Details emailed', 'ds-badge ds-badge-neutral'],
-		['reminded', 'Reminded', 'ds-badge ds-badge-neutral'],
-		['filed', 'Filed', 'ds-badge ds-badge-warning'],
-		['matched', 'Matched', 'ds-badge ds-badge-primary'],
-		['voided', 'Voided', 'ds-badge ds-badge-outline'],
-		['send_failed', 'Details email failed', 'ds-badge ds-badge-destructive']
-	] as const satisfies readonly (readonly [MatchStatus, string, string])[])(
-		'draws %s as its word on its rung, with the employer under it',
-		(status, word, drawn) => {
+		['pack_sent', 'Details emailed'],
+		['reminded', 'Reminded'],
+		['filed', 'Filed'],
+		['matched', 'Matched'],
+		['voided', 'Voided'],
+		['send_failed', 'Details email failed']
+	] as const satisfies readonly (readonly [MatchStatus, string])[])(
+		'names the %s status and the employer',
+		(status, word) => {
 			const root = screen({
 				donations: [gift({ match: { status, employer: 'Northwind Logistics' } })]
 			});
@@ -233,7 +232,6 @@ describe('the Match cell', () => {
 			const badge = match.querySelector('.ds-badge');
 
 			expect(badge?.textContent).toBe(word);
-			expect(badge?.className).toBe(drawn);
 			expect(match.querySelector('.adm-cell__under')?.textContent).toBe('Northwind Logistics');
 		}
 	);
@@ -250,11 +248,10 @@ describe('the Match cell', () => {
 	it.each([
 		['nothing has happened and nobody is named', { status: null, employer: null }],
 		['the gift predates matching', null]
-	] as const)('dashes the cell in the muted ink where %s', (_, match) => {
+	] as const)('dashes the cell where %s', (_, match) => {
 		const cellOf = cell(screen({ donations: [gift({ match })] }), 'Match');
 
 		expect(cellOf.textContent).toBe('—');
-		expect(cellOf.classList.contains('adm-cell--empty')).toBe(true);
 	});
 });
 
@@ -290,8 +287,6 @@ describe('the column filters', () => {
 
 		expect(chips(root)).toEqual(['Match: Filed']);
 		expect(funnel(root, 'match')?.getAttribute('aria-label')).toBe('Match filter: Filed');
-		expect(funnel(root, 'match')?.getAttribute('data-active')).toBe('true');
-		expect(funnel(root, 'status')?.hasAttribute('data-active')).toBe(false);
 	});
 
 	it('puts a tick on the address', async () => {

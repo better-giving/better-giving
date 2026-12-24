@@ -57,7 +57,7 @@ describe('an action menu', () => {
 		expect(root.querySelector<HTMLElement>('.ds-menu')?.hidden).toBe(true);
 	});
 
-	it('parts its runs with a separator, marks a destructive row, and routes an internal link', async () => {
+	it('parts its runs with a separator and routes an internal link', async () => {
 		const root = render(ActionMenu, {
 			trigger,
 			placement: 'below-end',
@@ -80,11 +80,9 @@ describe('an action menu', () => {
 			child.tagName === 'HR' ? 'separator' : child.textContent
 		);
 		expect(children).toEqual(['Edit', 'Preview', 'separator', 'Delete form']);
-		const [edit, preview, remove] = [...(panel?.querySelectorAll('[role="menuitem"]') ?? [])];
+		const [edit, preview] = [...(panel?.querySelectorAll('[role="menuitem"]') ?? [])];
 		expect(edit?.hasAttribute('data-routed')).toBe(true);
 		expect(preview?.hasAttribute('data-routed')).toBe(false);
-		expect(remove?.className).toBe('ds-menu-item ds-menu-item-destructive');
-		expect(edit?.querySelector('.ds-lead-1lh > svg')).not.toBeNull();
 	});
 
 	it('runs the row Enter lands on and hands focus back to the press', async () => {

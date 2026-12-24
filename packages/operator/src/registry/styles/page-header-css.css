@@ -154,7 +154,8 @@
 
 /* under 40rem: the secondary buttons leave
    (the page lists them first in its More menu), the primary fills the row
-   beside More, and the tabs scroll under a 28px fade at the end */
+   beside More, More's panel is as wide as the row, and the tabs scroll under a
+   28px fade at the end */
 @media (width < 40rem) {
   .ds-page-actions {
     inline-size: 100%;
@@ -169,6 +170,20 @@
   }
   .ds-ph-primary > * {
     inline-size: 100%;
+  }
+  /* More's panel, as wide as the row of actions: the page measures the row
+     into --ds-page-more-inline and puts the panel on the row's edges, wherever
+     the panel is in the document. until it does, menu-css's own width. the
+     pair of classes outranks .ds-menu whichever sheet loads last */
+  .ds-menu.ds-page-more {
+    inline-size: var(--ds-page-more-inline, max-content);
+    max-inline-size: var(
+      --ds-page-more-inline,
+      min(
+        calc(var(--ds-spacing) * 80),
+        calc(100vw - calc(var(--ds-spacing) * 4))
+      )
+    );
   }
   .ds-page-tabs {
     mask-image: linear-gradient(

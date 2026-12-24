@@ -2,14 +2,8 @@ import type { TableFilter } from '@better-giving/operator/components/data/Column
 import { ColumnFilter } from '@better-giving/operator/components/data/ColumnFilter';
 
 /*
- * one filter in both of its placements, at each state its All row takes. column-filter-css shows
- * the funnel from 48rem and the toolbar trigger under it, so at any one width only one of each
- * pair is drawn here: narrow the page past 48rem to see the other.
- *
- * the first pair is off its default with part of the list ticked, so the funnel is filled and the
- * All row is mixed; the second is a filter whose default is every value, so its All row is ticked
- * and nothing else is. the third is that list held open, a panel being the one state no press
- * reaches on a page that has to stay readable, with its values in the scroller under the All row.
+ * a card list has a labelled status button. a table keeps the method funnel in its header at
+ * every width. only the last example holds its list open to show the choices under All methods.
  */
 
 const STATUS: TableFilter = {
@@ -61,16 +55,13 @@ export default function DataColumnFilterPreview() {
 	return (
 		<div className="adm-stack">
 			<div className="adm-actions">
-				<ColumnFilter filter={STATUS} placement="head" />
 				<ColumnFilter filter={STATUS} placement="toolbar" />
 			</div>
 			<div className="adm-actions">
 				<ColumnFilter filter={METHOD} placement="head" />
-				<ColumnFilter filter={METHOD} placement="toolbar" />
 			</div>
 			<div className="adm-actions">
 				<ColumnFilter filter={METHOD} placement="head" open />
-				<ColumnFilter filter={METHOD} placement="toolbar" open />
 			</div>
 		</div>
 	);

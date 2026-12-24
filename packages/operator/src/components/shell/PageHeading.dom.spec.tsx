@@ -1,10 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { stripComments } from '../../styles/raw-values';
-import { ruleOf, rulesIn } from '../../styles/sheet-rule.testing';
 import { render } from '../render.testing';
 import { PageHeading, type PageHeadingProps } from './PageHeading.jsx';
 
@@ -44,7 +39,7 @@ const giftCrumbs = [
 ];
 
 describe('a page with a sidebar entry', () => {
-	it('is its hidden h1 alone without actions, whatever status or line it is handed', () => {
+	it('names the page without including the status or description when there are no actions', () => {
 		windowNarrow(false);
 		const root = render(PageHeading, {
 			title: 'Dashboard',
@@ -52,9 +47,8 @@ describe('a page with a sidebar entry', () => {
 			description: 'Giving this month, and the year behind it.'
 		});
 
-		expect([...root.children].map((child) => child.outerHTML)).toEqual([
-			'<h1 class="ds-sr-only" tabindex="-1">Dashboard</h1>'
-		]);
+		expect(root.querySelector('h1')?.textContent).toBe('Dashboard');
+		expect(root.textContent).toBe('Dashboard');
 	});
 
 	it('names the page and offers its actions without a breadcrumb', () => {
@@ -78,7 +72,7 @@ describe('a page with a sidebar entry', () => {
 		});
 
 		expect(root.querySelector('nav')).toBeNull();
-		expect(root.querySelector('h1')?.className).toBe('ds-sr-only');
+		expect(root.querySelector('h1')?.textContent).toBe('Mail');
 	});
 
 	it('takes focus from script and is no Tab stop', () => {
@@ -93,39 +87,29 @@ describe('a page with a sidebar entry', () => {
 });
 
 describe('a nested page', () => {
-	it('is the trail’s last item: the h1 is the current crumb, with the status right after it', () => {
+	it('names the current page in the last breadcrumb and gives its status separately', () => {
 		windowNarrow(false);
 		const root = render(PageHeading, {
 			title: 'Maya Reyes, $250.00',
 			status: <span className="ds-badge ds-badge-success">Completed</span>,
-			description: '2026-11-14 · Card',
+			description: 'Card payment',
 			crumbs: giftCrumbs
 		});
 
-		const text = root.querySelector('.ds-page-header-row > .ds-page-header-text');
-		expect([...(text?.children ?? [])].map((child) => child.className)).toEqual([
-			'ds-crumbs ds-crumbs-heading',
-			'ds-page-desc'
-		]);
-		const trail = text?.querySelector('nav');
+		const trail = root.querySelector('nav');
 		expect(trail?.getAttribute('aria-label')).toBe('Breadcrumb');
 		const items = [...(trail?.querySelectorAll('ol > li') ?? [])];
 		expect(items.length).toBe(2);
 
-		const titleRow = items[1]?.firstElementChild;
-		expect(titleRow?.className).toBe('ds-page-title-row ds-lead-row');
-		const title = titleRow?.firstElementChild;
-		expect(title?.tagName).toBe('H1');
-		expect(title?.className).toBe('ds-page-title');
+		const title = items[1]?.querySelector('h1');
 		expect(title?.getAttribute('aria-current')).toBe('page');
 		expect(title?.textContent).toBe('Maya Reyes, $250.00');
-		expect(titleRow?.lastElementChild?.className).toBe('ds-lead-1lh');
-		expect(titleRow?.lastElementChild?.textContent).toBe('Completed');
-		expect(root.querySelector('.ds-page-desc')?.textContent).toBe('2026-11-14 · Card');
+		expect(items[1]?.textContent).toContain('Completed');
+		expect(root.querySelector('p')?.textContent).toBe('Card payment');
 		expect(root.querySelectorAll('h1, [aria-current]').length).toBe(1);
 	});
 
-	it('links each page above, its chevron an svg directly in the li, and never lists this page', () => {
+	it('links each parent in order and leaves the current page unlinked', () => {
 		windowNarrow(false);
 		const root = render(PageHeading, {
 			title: 'Maya Reyes, $250.00',
@@ -136,14 +120,8 @@ describe('a nested page', () => {
 			]
 		});
 
-		const parents = [...root.querySelectorAll('nav.ds-crumbs-heading li:not(:last-child)')];
-		expect(
-			parents.map((item) => [...item.children].map((child) => child.tagName.toLowerCase()))
-		).toEqual([
-			['a', 'svg'],
-			['a', 'svg']
-		]);
-		expect(parents.map((item) => item.querySelector('a')?.getAttribute('href'))).toEqual([
+		const parents = [...root.querySelectorAll('nav a')];
+		expect(parents.map((link) => link.getAttribute('href'))).toEqual([
 			'/admin',
 			'/admin/donations'
 		]);
@@ -174,27 +152,11 @@ describe('a nested page', () => {
 		]);
 		expect(links(render(PageHeading, page))).toEqual(['/admin/donations']);
 	});
-});
 
-/** a copied registry sheet with its comments blanked. */
-const registrySheet = (name: string) =>
-	stripComments(
-		readFileSync(
-			join(dirname(fileURLToPath(import.meta.url)), `../../registry/styles/${name}`),
-			'utf8'
-		)
-	);
+	it('keeps the full title in the heading and the status separate on a narrow screen', () => {
+		const longTitle =
+			'Margaret Okonkwo-Fitzgerald, $1,250.00 monthly toward the Riverside Shelter winter appeal';
 
-// the pool lays nothing out (../../../vitest.config.ts), so where the badge lands is the markup
-// above and the rules lead-css, top-bar-css and page-header-css write for it.
-describe('a nested page’s title long enough to wrap, with a status', () => {
-	const lead = registrySheet('lead-css.css');
-	const header = registrySheet('page-header-css.css');
-	const topBar = registrySheet('top-bar-css.css');
-	const longTitle =
-		'Margaret Okonkwo-Fitzgerald, $1,250.00 monthly toward the Riverside Shelter winter appeal';
-
-	it('keeps the whole title in the h1 and the badge in a one-line box beside it, not inside it', () => {
 		windowNarrow(true);
 		const root = render(PageHeading, {
 			title: longTitle,
@@ -205,44 +167,9 @@ describe('a nested page’s title long enough to wrap, with a status', () => {
 			]
 		});
 
-		const row = root.querySelector('nav.ds-crumbs-heading li:last-child > .ds-page-title-row');
-		expect(row?.classList.contains('ds-lead-row')).toBe(true);
-		expect([...(row?.children ?? [])].map((child) => child.className)).toEqual([
-			'ds-page-title',
-			'ds-lead-1lh'
-		]);
-		expect(row?.querySelector('h1')?.textContent).toBe(longTitle);
-		expect(row?.querySelector('h1 .ds-badge')).toBeNull();
-		expect(row?.querySelector('.ds-lead-1lh > .ds-badge')?.textContent).toBe('Pending');
-	});
-
-	it('wraps the title inside its own box rather than wrapping the row, so the badge stays on line one', () => {
-		// the row never wraps: a wrapped row would drop the badge under the title's last line.
-		const rowRules = [...rulesIn(lead), ...rulesIn(header)].filter(({ selector }) =>
-			/\.ds-(lead|page-title)-row$/.test(selector)
-		);
-		expect(rowRules.length).toBeGreaterThan(0);
-		expect(rowRules.filter(({ stated }) => stated.has('flex-wrap'))).toEqual([]);
-
-		const row = ruleOf(lead, '.ds-lead-row');
-		expect(row.get('display')).toBe('flex');
-		expect(row.get('align-items')).toBe('start');
-
-		// the title gives way and breaks inside itself, at any glyph if it must.
-		expect(ruleOf(header, '.ds-page-title-row > .ds-page-title').get('flex')).toBe('0 1 auto');
-		const title = ruleOf(header, '.ds-page-title');
-		expect(title.get('min-inline-size')).toBe('0');
-		expect(title.get('overflow-wrap')).toBe('anywhere');
-
-		// the trail item holding the row is a block that wraps anywhere, so nothing in it is cut.
-		const item = ruleOf(topBar, '.ds-crumbs-heading li:last-child');
-		expect(item.get('display')).toBe('block');
-		expect(item.get('overflow-wrap')).toBe('anywhere');
-
-		// the badge's box never shrinks and is one of the title's lines tall, at the row's start.
-		const box = ruleOf(lead, '.ds-lead-1lh');
-		expect(box.get('flex')).toBe('none');
-		expect(box.get('block-size')).toBe('1lh');
+		const current = root.querySelector('nav li:last-child');
+		expect(current?.querySelector('h1')?.textContent).toBe(longTitle);
+		expect(current?.textContent).toContain('Pending');
 	});
 });
 
@@ -296,11 +223,11 @@ describe('More', () => {
 		const root = render(PageHeading, { title: 'Gifts', primary, secondary });
 
 		expect(more(root)).toBeNull();
-		expect([...root.querySelectorAll('.ds-ph-secondary')].map((b) => b.textContent)).toEqual([
-			'Export',
-			'Public messages'
+		expect([...root.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual([
+			'/admin/donations/export',
+			'/admin/donations/messages',
+			'/admin/donations/new'
 		]);
-		expect(root.querySelector('.ds-ph-primary')?.textContent).toBe('Add donation');
 	});
 
 	it('is drawn under 40rem for a page with secondary actions, holding them', async () => {

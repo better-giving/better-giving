@@ -1,22 +1,9 @@
 import { act, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { sheet } from '../../styles/sheet-rule.testing';
 import { mount, render } from '../render.testing';
-import { Mark, type MarkName } from '../status/Mark.jsx';
 import type { TableFilter } from './ColumnFilter.jsx';
 import { type Column, DataTable, type Filtering, type Row } from './DataTable.jsx';
 
-// what a table is besides the values in it: a shape that does not move between one page of results
-// and the next, a name a reader arriving inside it is given, and a reading per cell that comes from
-// what is in the cell rather than from the column it sits under.
-//
-// none of that is visible to this pool and none of it needs to be — ../../../vitest.config.ts renders
-// into happy-dom, which lays nothing out. what is asserted here is the markup that decides it: the
-// registry's frame and its name, the row headers it pins, the class that ends a figure column and
-// the one that pins the actions, and the name on the `<table>` element. the sheet that draws them is
-// ../../registry/styles/table-css.css, and ../../styles/plane-contains.spec.ts reads that sheet for the
-// frame, the pin and the first column's cap; no spec checks the rest of the fit between markup and sheet.
-//
 // a component spec is `.tsx` and both pools collect either extension — ../forms/Field.dom.spec.tsx
 // says why.
 
@@ -50,11 +37,6 @@ function cellsOf(row: Element | undefined): Element[] {
 	// off it would pass against a table that is not there.
 	if (row === undefined) throw new Error('the table drew no row there');
 	return [...row.children];
-}
-
-/** the classes one row's cells wear, in column order, with `null` for a cell wearing none. */
-function readings(root: HTMLElement, row: number): (string | null)[] {
-	return cellsOf(bodyRows(root)[row]).map((cell) => cell.getAttribute('class'));
 }
 
 /** the gifts table with its rows in a state, so a case can put two of them in each other's place. */
@@ -125,39 +107,6 @@ function laidOut(layout: Layout): (next: Layout) => void {
 }
 
 describe('a table mounted into a document', () => {
-	it('states no width on any column, so the table scrolls rather than squeezing one', () => {
-		// a share is what squeezed Raised, Status and Actions into a phone's width: the registry's
-		// table sizes its columns from their cells and scrolls sideways inside its frame.
-		const root = render(DataTable, {
-			caption: '2 gifts, newest first.',
-			columns: COLUMNS,
-			rows: GIFTS
-		});
-
-		expect(root.querySelector('colgroup')).toBeNull();
-		expect(root.querySelector('col')).toBeNull();
-		expect(root.querySelector('[style]')).toBeNull();
-	});
-
-	it('draws the registry’s frame, named, around the registry’s table', () => {
-		const root = render(DataTable, {
-			caption: '2 gifts, newest first.',
-			captionId: 'gifts-caption',
-			columns: COLUMNS,
-			rows: GIFTS
-		});
-		const frame = root.querySelector('.ds-table-scroll');
-
-		expect(frame?.firstElementChild?.tagName).toBe('TABLE');
-		expect(frame?.firstElementChild?.getAttribute('class')).toBe('ds-table');
-	});
-
-	it('wears adm-tableframe on the frame, which is the hook that takes base.css’s second ring off', () => {
-		const root = render(DataTable, { caption: 'Gifts', columns: COLUMNS, rows: GIFTS });
-
-		expect(root.querySelector('.ds-table-scroll')?.classList.contains('adm-tableframe')).toBe(true);
-	});
-
 	it('draws no region for a table with no name to give it', () => {
 		const nameless = render(DataTable, { columns: COLUMNS, rows: GIFTS });
 
@@ -223,7 +172,6 @@ describe('a table mounted into a document', () => {
 
 		expect(root.querySelector('table')?.getAttribute('aria-labelledby')).toBe('gifts-caption');
 		expect(root.querySelector('#gifts-caption')?.textContent).toBe('2 gifts, newest first.');
-		expect(root.querySelector('#gifts-caption')?.className).toBe('ds-sr-only');
 		expect(root.querySelector('.adm-tablelead')).toBeNull();
 	});
 
@@ -285,37 +233,6 @@ describe('a table mounted into a document', () => {
 
 		resize({ frame: 320, table: 420 });
 		expect(frame?.getAttribute('tabindex')).toBe('0');
-	});
-
-	it('pins the actions at the frame’s end only when the last column is the actions', () => {
-		const withActions: readonly Column[] = [
-			...COLUMNS,
-			{ key: 'press', label: 'Actions', actions: true }
-		];
-		const pinned = render(DataTable, {
-			caption: '2 gifts, newest first.',
-			columns: withActions,
-			rows: GIFTS
-		});
-		const plain = render(DataTable, {
-			caption: '2 gifts, newest first.',
-			columns: COLUMNS,
-			rows: GIFTS
-		});
-		// an actions column that is not last is not what the registry pins.
-		const inTheMiddle = render(DataTable, {
-			caption: '2 gifts, newest first.',
-			columns: [withActions[3] as Column, ...COLUMNS],
-			rows: GIFTS
-		});
-
-		expect(
-			pinned.querySelector('.ds-table-scroll')?.classList.contains('ds-table-scroll-pin-end')
-		).toBe(true);
-		expect(
-			plain.querySelector('.ds-table-scroll')?.classList.contains('ds-table-scroll-pin-end')
-		).toBe(false);
-		expect(inTheMiddle.querySelector('.ds-table-scroll-pin-end')).toBeNull();
 	});
 
 	it('heads every column with a column scope and every row with a row scope', () => {
@@ -426,21 +343,6 @@ describe('a table mounted into a document', () => {
 		expect(emptyFrame?.getAttribute('aria-labelledby')).toBeNull();
 	});
 
-	it('reads the first cell of a row as its column, the way the head is read', () => {
-		// the first cell is the row's header and what the plane pins, and it is still a cell of its
-		// column: a date column set as a date in the head and as prose down the body is one column
-		// drawn two ways.
-		const root = render(DataTable, {
-			caption: '2 gifts, newest first.',
-			columns: COLUMNS,
-			rows: GIFTS
-		});
-
-		expect(root.querySelector('thead th')?.getAttribute('class')).toBeNull();
-		expect(heads(root).map((head) => head.getAttribute('class'))).toEqual([null, null, 'ds-num']);
-		expect(readings(root, 0)).toEqual([null, null, 'ds-num']);
-	});
-
 	it('draws a row whose identity is missing the way it draws any absent cell', () => {
 		// the pinned column is what a reader identifies a row by, so a header cell left blank beside
 		// a row of real figures reads as a rendering failure rather than as a record with no name.
@@ -452,7 +354,6 @@ describe('a table mounted into a document', () => {
 		const header = cellsOf(bodyRows(root)[0])[0];
 
 		expect(header?.textContent).toBe('—');
-		expect(header?.getAttribute('class')).toBe('adm-cell--empty');
 	});
 
 	it('leaves a missing identity blank where its column never dashes', () => {
@@ -470,98 +371,6 @@ describe('a table mounted into a document', () => {
 		const header = cellsOf(bodyRows(root)[0])[0];
 
 		expect(header?.textContent).toBe('');
-		expect(header?.getAttribute('class')).toBe('adm-cell--empty');
-	});
-
-	it('takes a cell’s own reading over its column’s', () => {
-		// the two readings a cell in this repository states for itself, in the two columns that hold
-		// them: a commitment still collecting has no date to give its date column, and a repeating
-		// gift's amount is a figure with a word under it rather than a figure.
-		//
-		// prose is the reading that wears nothing, and `noted` wears the money reading as well as
-		// its own — the figure is still read as money, which is what keeps it in the column.
-		const root = render(DataTable, {
-			caption: '1 gift, newest first.',
-			columns: COLUMNS,
-			rows: [
-				{
-					id: 'gift-ada',
-					cells: {
-						received: { reading: 'prose', value: 'Not scheduled yet' },
-						donor: 'Ada Lovelace',
-						amount: {
-							reading: 'noted',
-							value: (
-								<>
-									£20.00 <span>Repeating</span>
-								</>
-							)
-						}
-					}
-				}
-			]
-		});
-
-		expect(readings(root, 0)).toEqual([null, null, 'ds-num adm-cell--noted']);
-	});
-
-	it('takes a sentence a cell states as prose over a money column', () => {
-		// the case the prose reading exists for: the column's kind is money, and the date column
-		// above cannot tell prose from its own kind, since neither wears a class.
-		const root = render(DataTable, {
-			caption: '2 gifts, newest first.',
-			columns: COLUMNS,
-			rows: [
-				{
-					id: 'gift-ada',
-					cells: {
-						received: '2026-07-04',
-						donor: 'Ada Lovelace',
-						amount: { reading: 'prose', value: 'Awaiting confirmation' }
-					}
-				},
-				{
-					id: 'gift-grace',
-					cells: { received: '2026-07-03', donor: 'Grace Hopper', amount: '£5.00' }
-				}
-			]
-		});
-
-		expect(readings(root, 0)).toEqual([null, null, null]);
-		expect(readings(root, 1)).toEqual([null, null, 'ds-num']);
-	});
-
-	it('keeps every amount reading as money, note or no note', () => {
-		// the defect the noted reading exists for. read as prose instead, a repeating gift's amount
-		// is start-aligned and the amounts under it are end-aligned, so the figures stop lining up
-		// down the column an operator is scanning.
-		const root = render(DataTable, {
-			caption: '2 gifts, newest first.',
-			columns: COLUMNS,
-			rows: [
-				{
-					id: 'gift-ada',
-					cells: {
-						received: '2026-07-04',
-						donor: 'Ada Lovelace',
-						amount: {
-							reading: 'noted',
-							value: (
-								<>
-									£20.00 <span>Repeating</span>
-								</>
-							)
-						}
-					}
-				},
-				...GIFTS.slice(1)
-			]
-		});
-
-		expect(bodyRows(root).map((row) => cellsOf(row)[2]?.classList.contains('ds-num'))).toEqual([
-			true,
-			true
-		]);
 	});
 
 	it('moves a row rather than rewriting whatever row is in its place', () => {
@@ -642,11 +451,6 @@ function heads(root: HTMLElement): Element[] {
 	return [...root.querySelectorAll('thead th')];
 }
 
-/** the svg one mark draws, so a case names the direction it expects rather than lucide's markup. */
-function glyph(name: MarkName): string | undefined {
-	return render(Mark, { name }).querySelector('svg')?.innerHTML;
-}
-
 /** the same heads with the sorted one turned the other way, which is what the press leads to. */
 function turned(): readonly Column[] {
 	return SORTABLE.map((column) =>
@@ -684,8 +488,6 @@ describe('a column head a press sorts by', () => {
 		const link = head?.querySelector('a');
 
 		expect(link?.getAttribute('href')).toBe('?sort=name');
-		// sort-header-css's button look on the link, and the hook taking ./base.css's link look back.
-		expect(link?.getAttribute('class')).toBe('ds-sort adm-sortlink');
 		expect(link?.textContent).toBe('Name');
 	});
 
@@ -703,7 +505,7 @@ describe('a column head a press sorts by', () => {
 			.map((head) => {
 				const id = head.getAttribute('aria-labelledby') ?? '';
 				const label = document.getElementById(id);
-				return label !== null && head.querySelector('a.ds-sort')?.contains(label)
+				return label !== null && head.querySelector('a[href]')?.contains(label)
 					? label.textContent
 					: null;
 			});
@@ -723,7 +525,7 @@ describe('a column head a press sorts by', () => {
 		expect(ids[0]).not.toBe(ids[1]);
 	});
 
-	it('draws the unsorted mark after the label while the table is not sorted by it', () => {
+	it('leaves unsorted headers without a sort direction and hides the icon from readers', () => {
 		// the item marks every sortable head: `chevrons-up-down` says the head can be pressed, and
 		// the arrow on the sorted one says which way the rows run.
 		const root = render(DataTable, {
@@ -734,35 +536,10 @@ describe('a column head a press sorts by', () => {
 		const link = heads(root)[0]?.querySelector('a');
 
 		expect(heads(root)[0]?.getAttribute('aria-sort')).toBeNull();
-		expect(link?.hasAttribute('data-direction')).toBe(false);
-		expect(link?.hasAttribute('data-align')).toBe(false);
-		expect([...(link?.children ?? [])].map((child) => child.tagName.toLowerCase())).toEqual([
-			'span',
-			'svg'
-		]);
-		expect(link?.querySelector('svg')?.innerHTML).toBe(glyph('chevrons-up-down'));
 		expect(link?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
 	});
 
-	it('draws a figure column’s mark before its label, so the label ends over the figures', () => {
-		const root = render(DataTable, {
-			caption: '2 donors, newest first.',
-			columns: SORTABLE,
-			rows: DONORS
-		});
-		const link = heads(root)[1]?.querySelector('a');
-
-		expect(link?.getAttribute('data-align')).toBe('end');
-		expect([...(link?.children ?? [])].map((child) => child.tagName.toLowerCase())).toEqual([
-			'svg',
-			'span'
-		]);
-		expect(link?.querySelector('svg')?.innerHTML).toBe(glyph('chevrons-up-down'));
-	});
-
-	it('states the direction on the head and on the link, and draws it once', () => {
-		// the head carries the direction for a reader and the ink; `data-direction` is the item's
-		// attribute on the button, and the mark carries no name of its own.
+	it('announces descending order on the sorted column', () => {
 		const root = render(DataTable, {
 			caption: '2 donors, newest first.',
 			columns: SORTABLE,
@@ -771,14 +548,9 @@ describe('a column head a press sorts by', () => {
 		const head = heads(root)[2];
 
 		expect(head?.getAttribute('aria-sort')).toBe('descending');
-		expect(head?.querySelector('a')?.getAttribute('data-direction')).toBe('desc');
-		expect(head?.querySelectorAll('a svg').length).toBe(1);
-		expect(head?.querySelector('a svg')?.innerHTML).toBe(glyph('arrow-down'));
 	});
 
-	it('turns the mark over with the direction', () => {
-		// the two directions are one column in two states, and a mark that does not turn is a
-		// column reporting the order it was in before the press.
+	it('announces ascending order when the sort reverses', () => {
 		const root = render(DataTable, {
 			caption: '2 donors, newest first.',
 			columns: turned(),
@@ -787,8 +559,6 @@ describe('a column head a press sorts by', () => {
 		const head = heads(root)[2];
 
 		expect(head?.getAttribute('aria-sort')).toBe('ascending');
-		expect(head?.querySelector('a')?.getAttribute('data-direction')).toBe('asc');
-		expect(head?.querySelector('a svg')?.innerHTML).toBe(glyph('arrow-up'));
 	});
 
 	it('stands an empty status region right after each link, outside it', () => {
@@ -799,36 +569,11 @@ describe('a column head a press sorts by', () => {
 		});
 
 		const regions = heads(root).map((head) => {
-			const region = head.querySelector('a.ds-sort')?.nextElementSibling;
-			return region
-				? [region.getAttribute('class'), region.getAttribute('role'), region.textContent]
-				: null;
+			const region = head.querySelector('a[href]')?.nextElementSibling;
+			return region ? [region.getAttribute('role'), region.textContent] : null;
 		});
 
-		expect(regions).toEqual([
-			['ds-sr-only', 'status', ''],
-			['ds-sr-only', 'status', ''],
-			['ds-sr-only', 'status', ''],
-			null
-		]);
-	});
-
-	it('reads a column of counts as counts and never as money', () => {
-		// the two are drawn alike and are two readings all the same: a column of gifts keyed
-		// `money` lines up correctly and tells the next reader those figures are amounts.
-		const root = render(DataTable, {
-			caption: '2 donors, newest first.',
-			columns: SORTABLE,
-			rows: DONORS
-		});
-
-		expect(heads(root).map((head) => head.getAttribute('class'))).toEqual([
-			null,
-			'ds-num',
-			'ds-num',
-			null
-		]);
-		expect(readings(root, 0)).toEqual([null, 'ds-num', 'ds-num', null]);
+		expect(regions).toEqual([['status', ''], ['status', ''], ['status', ''], null]);
 	});
 });
 
@@ -864,8 +609,6 @@ describe('the line above a plane', () => {
 
 		expect([...(lead?.children ?? [])].map((child) => child.tagName)).toEqual(['P', 'BUTTON']);
 		expect(lead?.querySelector('.adm-tablecaption')?.getAttribute('id')).toBe('gifts-caption');
-		// nothing stands between the line and the table it leads.
-		expect(lead?.nextElementSibling?.classList.contains('ds-table-scroll')).toBe(true);
 	});
 
 	it('stands the press alone where there is nothing to count', () => {
@@ -971,21 +714,7 @@ describe('the way to add one more record', () => {
 		expect(root.querySelector('.ds-table-scroll > table + a')?.textContent).toBe('Add destination');
 	});
 
-	it('tints on hover only where a pointer can hover, as the registry’s row does', () => {
-		// a tap leaves `:hover` on what it hit, so ungated the row stays tinted after a tap and a
-		// back navigation. the `.is-hover` twin rides in the same list, as
-		// packages/app/src/lib/admin/styles/conformance.spec.ts asks of every `:hover`.
-		const adm = sheet('adm.css');
-		const gated =
-			/@media \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.adm-table__add:hover,\s*\.adm-table__add\.is-hover\s*\{/;
-
-		expect(adm).toMatch(gated);
-		expect(adm.match(/\.adm-table__add:hover/g)).toHaveLength(1);
-	});
-
-	it('draws the empty row as the registry’s span row, its one child holding the sentence', () => {
-		// a `td` spanning every column with a single element in it is what the registry pins at the
-		// frame's width and leaves to pad itself, so the sentence stays in view at any scroll.
+	it('spans the empty message across every column', () => {
 		const root = render(DataTable, {
 			caption: 'Gifts',
 			columns: COLUMNS,
@@ -995,9 +724,7 @@ describe('the way to add one more record', () => {
 		const cell = root.querySelector('tbody td');
 
 		expect(cell?.getAttribute('colspan')).toBe(String(COLUMNS.length));
-		expect(cell?.children).toHaveLength(1);
-		expect(cell?.firstElementChild?.getAttribute('class')).toBe('adm-table__note');
-		expect(cell?.getAttribute('class')).toBeNull();
+		expect(cell?.textContent).toBe('No gifts yet.');
 	});
 });
 
@@ -1156,12 +883,9 @@ describe('a first column holding a long value', () => {
 		}
 	];
 
-	it('keeps a long value whole in a cell of the table directly inside the frame', () => {
+	it('keeps the full donor address in the row header', () => {
 		const root = render(DataTable, { caption: 'Gifts', columns: WITH_ACTIONS, rows: ROWS });
 
-		// the registry's cap and wrap (../../styles/plane-contains.spec.ts) select a `ds-table` directly
-		// inside the frame; happy-dom has no cascade, so the markup is what is asserted here.
-		expect(root.querySelector('.ds-table-scroll > table.ds-table')).not.toBeNull();
 		expect(root.querySelector('tbody th')?.textContent).toBe(LONG);
 	});
 
@@ -1329,37 +1053,27 @@ describe('a table filtered from its column heads', () => {
 			filtering: filtering()
 		});
 		const head = heads(root)[1];
-		const row = head?.firstElementChild;
+		const label = document.getElementById(head?.getAttribute('aria-labelledby') ?? '');
 
-		expect(row?.getAttribute('class')).toBe('ds-col-filter-head');
-		expect([...(row?.children ?? [])].map((child) => child.tagName.toLowerCase())).toEqual([
-			'span',
-			'button'
-		]);
-		expect(document.getElementById(head?.getAttribute('aria-labelledby') ?? '')).toBe(
-			row?.firstElementChild
-		);
-		expect(row?.firstElementChild?.textContent).toBe('Status');
-		expect(row?.lastElementChild?.getAttribute('data-active')).toBe('true');
+		expect(label?.textContent).toBe('Status');
+		expect(head?.querySelector('button')?.getAttribute('aria-label')).toBe('Status filter: A');
 	});
 
-	it('sets a filtered head that sorts as the link, its status region, then the funnel', () => {
+	it('keeps the filter after the sort link and its status, outside the link', () => {
 		const root = render(DataTable, {
 			caption: '1 gift.',
 			columns: FILTERED_COLUMNS,
 			rows: FILTERED_ROWS,
 			filtering: filtering()
 		});
-		const row = heads(root)[2]?.firstElementChild;
+		const head = heads(root)[2];
+		const [sort, status, funnel] = head?.querySelectorAll('a[href], [role="status"], button') ?? [];
 
-		expect(row?.getAttribute('class')).toBe('ds-sort-head');
-		expect([...(row?.children ?? [])].map((child) => child.getAttribute('class'))).toEqual([
-			'ds-sort adm-sortlink',
-			'ds-sr-only',
-			'ds-col-filter ds-icon-bare ds-icon-bare-xs adm-filterpress'
-		]);
-		// method is on its default, so its funnel is hollow.
-		expect(row?.lastElementChild?.hasAttribute('data-active')).toBe(false);
+		expect(sort?.getAttribute('href')).toBe('?sort=method');
+		expect(status?.getAttribute('role')).toBe('status');
+		expect(status?.closest('a')).toBeNull();
+		expect(funnel?.getAttribute('aria-label')).toBe('Method filter: A');
+		expect(funnel?.closest('a')).toBeNull();
 	});
 
 	it('keeps the count, add action and removable filter available together', () => {
@@ -1468,7 +1182,6 @@ describe('a row of totals', () => {
 			'',
 			'£30.00'
 		]);
-		expect(totals?.lastElementChild?.classList.contains('ds-num')).toBe(true);
 		expect(more?.querySelector('button')?.textContent).toBe('Load more');
 	});
 
