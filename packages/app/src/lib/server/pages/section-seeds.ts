@@ -2,6 +2,9 @@ import { groupedEntry } from '../../forms/amounts';
 import type {
 	CampaignGeneralSeed,
 	CampaignGoalSeed,
+	CampaignGivingSeed,
+	CampaignBenefitSeed,
+	CampaignEndSeed,
 	CampaignMediaSeed,
 	CampaignSettingsSeed,
 	DonationPageAboutSeed,
@@ -36,7 +39,7 @@ const placed = (imageId: string | undefined): PlacedPhoto | null =>
 	imageId === undefined ? null : { imageId, src: imageSrc(imageId) };
 
 /**
- * a campaign's four cards' seeds. whether monthly is offered is read as the box's served config
+ * a campaign's cards' seeds. whether monthly is offered is read as the box's served config
  * reads it, off `origin`, the origin the request arrived on (`readEditorSettings`).
  */
 export async function readCampaignEditSeeds(
@@ -48,6 +51,9 @@ export async function readCampaignEditSeeds(
 	general: CampaignGeneralSeed;
 	media: CampaignMediaSeed;
 	goal: CampaignGoalSeed;
+	giving: CampaignGivingSeed;
+	benefit: CampaignBenefitSeed;
+	end: CampaignEndSeed;
 	settings: CampaignSettingsSeed;
 }> {
 	const content = readableContent(row);
@@ -58,42 +64,57 @@ export async function readCampaignEditSeeds(
 	);
 	return {
 		general: {
-			boxes: { name: row.name ?? '', slug: row.slug ?? '' },
-			story: content.story ?? BLANK_STORY
+			boxes: { name: row.name ?? '', slug: row.slug ?? '' }
 		},
 		media: {
 			boxes: {
-				hero_image_id: content.hero?.imageId ?? ''
+				hero_image_id: content.hero?.imageId ?? '',
+				share_message: content.shareMessage ?? ''
 			},
-			hero: placed(content.hero?.imageId)
+			hero: placed(content.hero?.imageId),
+			story: content.story ?? BLANK_STORY
 		},
 		goal: {
 			boxes: {
 				goal_mode: content.goalMinor === undefined ? 'none' : 'fixed',
 				goal_amount:
-					content.goalMinor === undefined ? '' : groupedEntry(content.goalMinor, read.currency),
+					content.goalMinor === undefined ? '' : groupedEntry(content.goalMinor, read.currency)
+			},
+			currency: read.currency
+		},
+		giving: {
+			boxes: {
+				min_minor: read.boxes.min_minor,
+				max_minor: read.boxes.max_minor,
 				amount: amounts.map((minor) => groupedEntry(minor, read.currency)),
 				amount_label: amounts.map((minor) => labelOf.get(minor) ?? '')
 			},
 			currency: read.currency
 		},
-		settings: {
+		settings: { ...donationBox(read), hasBenefit: read.boxes.benefit_value_minor !== '' },
+		benefit: {
 			boxes: {
-				program_mode: read.boxes.program_mode,
-				program_id: read.boxes.program_id,
-				min_minor: read.boxes.min_minor,
-				max_minor: read.boxes.max_minor,
 				benefit_description: read.boxes.benefit_description,
-				benefit_value_minor: read.boxes.benefit_value_minor,
-				...read.switches,
-				share_message: content.shareMessage ?? '',
-				end_date: endDayOf(content) ?? ''
+				benefit_value_minor: read.boxes.benefit_value_minor
 			},
-			currency: read.currency,
-			programs: read.programs,
-			retired: read.retired,
-			monthlyOffered: read.monthlyOffered
-		}
+			currency: read.currency
+		},
+		end: { boxes: { end_date: endDayOf(content) ?? '' } }
+	};
+}
+
+function donationBox(
+	read: Awaited<ReturnType<typeof readEditorSettings>>
+): DonationPageSettingsSeed {
+	return {
+		boxes: {
+			program_mode: read.boxes.program_mode,
+			program_id: read.boxes.program_id,
+			...read.switches
+		},
+		programs: read.programs,
+		retired: read.retired,
+		monthlyOffered: read.monthlyOffered
 	};
 }
 
@@ -114,33 +135,35 @@ export async function readDonationPageEditSeeds(
 	const videos = shownVideos(content.videos);
 	const read = await readEditorSettings(db, env, row, origin);
 	return {
-		general: { boxes: { heading: content.heading } },
-		about: {
+		general: {
 			boxes: {
-				mission: content.mission ?? '',
-				vision: content.vision ?? '',
-				banner_image_id: content.bannerImageId ?? ''
+				heading: content.heading,
+				banner_image_id: content.bannerImageId ?? '',
+				share_message: content.shareMessage ?? ''
 			},
 			banner: placed(content.bannerImageId)
 		},
+		about: { boxes: { mission: content.mission ?? '', vision: content.vision ?? '' } },
 		giving: {
-			boxes: read.boxes,
-			currency: read.currency,
-			programs: read.programs,
-			retired: read.retired
+			boxes: {
+				min_minor: read.boxes.min_minor,
+				max_minor: read.boxes.max_minor,
+				suggested_amounts: read.boxes.suggested_amounts
+			},
+			currency: read.currency
 		},
-		settings: {
-			boxes: { ...read.switches, share_message: content.shareMessage ?? '' },
-			monthlyOffered: read.monthlyOffered
-		},
+		settings: donationBox(read),
 		videos: { videos, count: videos.length, cap: VIDEOS_MAX }
 	};
 }
 
 /** where a page stands as of `now` (../../page/ended.ts), for the presses its editor draws. */
 export function pageStatus(row: Page, now: number): PageStatus {
+	const state = stateAt(row, now);
+	const ended = row.published ? state === 'ended' : hasEnded(row, now);
 	return {
-		state: stateAt(row, now),
+		state,
+		ended,
 		published: row.published,
 		address:
 			row.type === 'donation_page'
@@ -149,7 +172,7 @@ export function pageStatus(row: Page, now: number): PageStatus {
 					? null
 					: `/${row.slug}`,
 		preview: `/preview/${row.id}`,
-		endable: row.type === 'campaign' && row.firstPublishedAt !== null && !hasEnded(row, now),
+		endable: row.type === 'campaign' && row.firstPublishedAt !== null && !ended,
 		deletable: row.type === 'campaign' && row.firstPublishedAt === null
 	};
 }

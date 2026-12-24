@@ -250,6 +250,8 @@ describe('a photo the page places', () => {
 		body.set(WHICH_FORM, 'campaign-media');
 		body.set(RECORD_VERSION, String(row.updatedAt.getTime()));
 		body.set('hero_image_id', photo);
+		body.set('share_message', '');
+		body.set('story', JSON.stringify({ type: 'doc', content: [{ type: 'paragraph' }] }));
 		expect(
 			await saveCampaignMedia(db, { type: 'campaign', id: campaign.id }, body, 'gone')
 		).toEqual({ saved: 'campaign-media' });

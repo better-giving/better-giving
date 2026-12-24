@@ -57,17 +57,24 @@ describe('a campaign’s card seeds', () => {
 		const seeds = await readCampaignEditSeeds(db, {}, await row(pageId), ORIGIN);
 
 		expect(seeds.general).toEqual({
-			boxes: { name: 'Winter coat drive', slug: (await row(pageId)).slug },
-			story
+			boxes: { name: 'Winter coat drive', slug: (await row(pageId)).slug }
 		});
 		expect(seeds.media).toEqual({
-			boxes: { hero_image_id: IMAGE },
+			story,
+			boxes: { hero_image_id: IMAGE, share_message: 'Keep a child warm' },
 			hero: { imageId: IMAGE, src: `/image/${IMAGE}` }
 		});
 		expect(seeds.goal).toEqual({
 			boxes: {
 				goal_mode: 'fixed',
-				goal_amount: '15,000',
+				goal_amount: '15,000'
+			},
+			currency: 'USD'
+		});
+		expect(seeds.giving).toEqual({
+			boxes: {
+				min_minor: '5',
+				max_minor: '1,000',
 				amount: ['25', '50'],
 				amount_label: ['', 'Two coats']
 			},
@@ -77,18 +84,17 @@ describe('a campaign’s card seeds', () => {
 			boxes: {
 				program_mode: 'none',
 				program_id: '',
-				min_minor: '5',
-				max_minor: '1,000',
-				benefit_description: 'two gala tickets',
-				benefit_value_minor: '4',
 				open_on_monthly: false,
-				dedication_on: false,
-				share_message: 'Keep a child warm',
-				end_date: '2099-12-31'
+				dedication_on: false
 			},
-			currency: 'USD',
+			hasBenefit: true,
 			retired: null
 		});
+		expect(seeds.benefit).toEqual({
+			boxes: { benefit_description: 'two gala tickets', benefit_value_minor: '4' },
+			currency: 'USD'
+		});
+		expect(seeds.end).toEqual({ boxes: { end_date: '2099-12-31' } });
 	});
 
 	it('seeds No goal and no amounts as blank boxes', async () => {
@@ -96,11 +102,13 @@ describe('a campaign’s card seeds', () => {
 			settings: { suggestedAmounts: '[]' }
 		});
 
-		const { goal } = await readCampaignEditSeeds(db, {}, await row(pageId), ORIGIN);
+		const { goal, giving } = await readCampaignEditSeeds(db, {}, await row(pageId), ORIGIN);
 
 		expect(goal.boxes).toEqual({
 			goal_mode: 'none',
-			goal_amount: '',
+			goal_amount: ''
+		});
+		expect(giving.boxes).toMatchObject({
 			amount: [],
 			amount_label: []
 		});
@@ -121,17 +129,17 @@ describe('the Donation page’s card seeds', () => {
 
 		const seeds = await readDonationPageEditSeeds(db, {}, await row(pageId), ORIGIN);
 
-		expect(seeds.general).toEqual({ boxes: { heading: 'Give today' } });
-		expect(seeds.about).toEqual({
-			boxes: { mission: 'Clean water.', vision: '', banner_image_id: BANNER },
+		expect(seeds.general).toEqual({
+			boxes: { heading: 'Give today', share_message: 'Join me', banner_image_id: BANNER },
 			banner: { imageId: BANNER, src: `/image/${BANNER}` }
 		});
+		expect(seeds.about).toEqual({ boxes: { mission: 'Clean water.', vision: '' } });
 		expect(seeds.giving).toMatchObject({
 			boxes: { min_minor: '5', max_minor: '1,000', suggested_amounts: ['25', '50'] },
 			currency: 'USD'
 		});
 		expect(seeds.settings).toMatchObject({
-			boxes: { open_on_monthly: false, dedication_on: true, share_message: 'Join me' }
+			boxes: { open_on_monthly: false, dedication_on: true, program_mode: 'none', program_id: '' }
 		});
 	});
 });
@@ -145,6 +153,7 @@ describe('where a page stands', () => {
 		expect(pageStatus(await row(pageId), NOW)).toEqual({
 			state: 'never_published',
 			published: false,
+			ended: false,
 			address: `/${(await row(pageId)).slug}`,
 			preview: `/preview/${pageId}`,
 			endable: false,
@@ -175,18 +184,30 @@ describe('where a page stands', () => {
 
 		expect(pageStatus(await row(pageId), NOW)).toMatchObject({
 			state: 'ended',
+			ended: true,
 			published: true,
 			endable: false,
 			deletable: false
 		});
 	});
 
+	it('retains the ended tag after unpublishing', async () => {
+		const pageId = await insertPage(db, 'campaign', past, { published: true });
+		await db.update(page).set({ published: false }).where(eq(page.id, pageId));
+		expect(pageStatus(await row(pageId), NOW)).toMatchObject({
+			state: 'unpublished',
+			published: false,
+			ended: true,
+			endable: false
+		});
+	});
 	it('gives the Home page its address, always published', async () => {
 		const pageId = await insertPage(db, 'donation_page');
 
 		expect(pageStatus(await row(pageId), NOW)).toEqual({
 			state: 'live',
 			published: true,
+			ended: false,
 			address: '/',
 			preview: `/preview/${pageId}`,
 			endable: false,

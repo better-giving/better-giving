@@ -408,13 +408,13 @@ describe('the list', () => {
 		]);
 		expect(root.querySelector('details')).toBeNull();
 		expect(shownIn(root, 'Winter coat drive')).toEqual({
-			badge: 'Live',
+			badge: 'Published',
 			money: ['$3,200 Raised', '$15,000 Goal'],
 			bar: '21% of goal',
 			presses: ['View', 'Edit']
 		});
 		expect(shownIn(root, 'Spring gala')).toEqual({
-			badge: 'Draft',
+			badge: 'Not published',
 			money: ['$0 Raised'],
 			bar: null,
 			presses: ['Edit']
@@ -426,7 +426,7 @@ describe('the list', () => {
 			presses: ['View', 'Edit']
 		});
 		expect(shownIn(root, 'Flood relief')).toEqual({
-			badge: 'Closed',
+			badge: 'Not published',
 			money: ['$40 Raised'],
 			bar: null,
 			presses: ['Edit']

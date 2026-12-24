@@ -4,10 +4,10 @@ import { createRoot } from 'react-dom/client';
 import { createRoutesStub, redirect, useActionData, useLoaderData } from 'react-router';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { BENEFIT_LIMITS } from '$lib/admin/forms/benefit-fields';
-import { dismissToasts, toasts, withToasts } from '$lib/admin/toasts.testing';
+import { toasts, withToasts } from '$lib/admin/toasts.testing';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import type { PageState } from '$lib/page/keys';
-import CampaignEditPage, { clientAction } from './_app.admin.campaigns.$pageId';
+import CampaignEditPage, { clientAction, handle } from './_app.admin.campaigns.$pageId';
 
 // happy-dom decodes no image, so the resize is the boundary stood in for: every pick resizes at once,
 // unless a case holds it, when the pick waits in `heldResize` until the case lets it go.
@@ -30,7 +30,7 @@ vi.mock('@better-giving/operator/images/resize', async (actual) => ({
 }));
 
 // a campaign's edit page as the route mounts it: a plain form of section cards under the Published
-// switch, with no preview; each card's Save held until that card changes, Media's until its upload
+// switch and preview link; each card's Save offered on a change, Story's held until its upload
 // lands; the four-amount cap and the label counter; and what the switch posts, shows and says when
 // refused. the loader and the server's action are stand-ins, one drawing the fixture below and the
 // other recording each body and answering what the case scripts; what the real ones do is
@@ -53,9 +53,11 @@ function fixture(state: PageState = 'never_published'): Loaded {
 	return {
 		name: 'Winter coat drive',
 		host: 'give.example.org/',
+		origin: 'https://give.example.org',
 		version: 1,
 		status: {
 			state,
+			ended: state === 'ended',
 			published: state === 'live' || state === 'ended',
 			address: '/winter-coat-drive',
 			preview: '/preview/p1',
@@ -64,33 +66,27 @@ function fixture(state: PageState = 'never_published'): Loaded {
 		},
 		unreadable: false,
 		seeds: {
-			general: {
-				boxes: { name: 'Winter coat drive', slug: 'winter-coat-drive' },
-				story: BLANK_STORY
-			},
-			media: { boxes: { hero_image_id: '' }, hero: null },
-			goal: {
-				boxes: { goal_mode: 'none', goal_amount: '', amount: ['25'], amount_label: [''] },
+			general: { boxes: { name: 'Winter coat drive', slug: 'winter-coat-drive' } },
+			media: { boxes: { hero_image_id: '', share_message: '' }, hero: null, story: BLANK_STORY },
+			goal: { boxes: { goal_mode: 'none', goal_amount: '' }, currency: 'USD' },
+			giving: {
+				boxes: { min_minor: '1', max_minor: '10,000', amount: ['25'], amount_label: [''] },
 				currency: 'USD'
 			},
 			settings: {
 				boxes: {
 					program_mode: 'none',
 					program_id: '',
-					min_minor: '1',
-					max_minor: '10,000',
-					benefit_description: '',
-					benefit_value_minor: '',
 					open_on_monthly: false,
-					dedication_on: true,
-					share_message: '',
-					end_date: ''
+					dedication_on: true
 				},
-				currency: 'USD',
 				programs: [],
 				retired: null,
-				monthlyOffered: true
-			}
+				monthlyOffered: true,
+				hasBenefit: false
+			},
+			benefit: { boxes: { benefit_description: '', benefit_value_minor: '' }, currency: 'USD' },
+			end: { boxes: { end_date: '' } }
 		}
 	};
 }
@@ -141,6 +137,7 @@ async function screen() {
 	const Stub = createRoutesStub([
 		{
 			path: '/admin/campaigns/:pageId',
+			handle,
 			loader: () => (holdLoads ? never() : drawn),
 			action: (args) =>
 				clientAction({
@@ -192,9 +189,9 @@ function button(name: string, within: Element | Document = document): HTMLButton
 
 /** the card headed `title`. */
 function card(title: string): HTMLElement {
-	const found = [...document.querySelectorAll<HTMLElement>('section.adm-card')].find(
-		(one) => one.querySelector('h2')?.textContent === title
-	);
+	const found = [
+		...document.querySelectorAll<HTMLElement>('section.ds-card, section.adm-card')
+	].find((one) => one.querySelector('h2')?.textContent === title);
 	if (found === undefined) throw new Error(`no card is headed ${title}`);
 	return found;
 }
@@ -252,35 +249,43 @@ describe('the edit page as it opens', () => {
 
 		expect(document.querySelector('iframe')).toBeNull();
 		expect(
-			[...document.querySelectorAll('section.adm-card h2')].map((one) => one.textContent)
-		).toEqual(['General', 'Media', 'Goal and amounts', 'Settings', 'Delete campaign']);
+			[...document.querySelectorAll('section.ds-card h2, section.adm-card h2')].map(
+				(one) => one.textContent
+			)
+		).toEqual([
+			'General',
+			'Story',
+			'Goal',
+			'Gift amounts',
+			'Donation box',
+			'What the donor gets back',
+			'End date'
+		]);
 	});
 
-	it('puts each card in a tab of its own, the Published switch above them all', async () => {
+	it('groups the cards by task, the Published switch above them all', async () => {
 		await screen();
 
 		const tablist = document.querySelector('[role="tablist"]') as HTMLElement;
 		expect(tabs().map((tab) => tab.textContent)).toEqual([
 			'General',
-			'Media',
 			'Goal and amounts',
 			'Settings'
 		]);
 		expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual([
 			'true',
 			'false',
-			'false',
 			'false'
 		]);
-		expect(tabs().map((tab) => tab.tabIndex)).toEqual([0, -1, -1, -1]);
+		expect(tabs().map((tab) => tab.tabIndex)).toEqual([0, -1, -1]);
 		expect(
 			published().compareDocumentPosition(tablist) & Node.DOCUMENT_POSITION_FOLLOWING
 		).toBeTruthy();
 		const general = panelOf(tabs()[0] as HTMLElement);
 		expect(general.hidden).toBe(false);
 		expect(general.contains(card('General'))).toBe(true);
-		expect(panelOf(tabs()[3] as HTMLElement).contains(card('Delete campaign'))).toBe(true);
-		expect(panelOf(tabs()[3] as HTMLElement).hidden).toBe(true);
+		expect(panelOf(tabs()[2] as HTMLElement).contains(button('Delete campaign'))).toBe(true);
+		expect(panelOf(tabs()[2] as HTMLElement).hidden).toBe(true);
 	});
 
 	it('moves between tabs with the arrow keys, Home and End', async () => {
@@ -292,7 +297,7 @@ describe('the edit page as it opens', () => {
 			});
 
 		await key('ArrowRight');
-		expect(chosen()).toBe('Media');
+		expect(chosen()).toBe('Goal and amounts');
 		expect(document.activeElement).toBe(tabs()[1]);
 		expect(panelOf(tabs()[1] as HTMLElement).hidden).toBe(false);
 		expect(panelOf(tabs()[0] as HTMLElement).hidden).toBe(true);
@@ -308,24 +313,39 @@ describe('the edit page as it opens', () => {
 	it('marks a tab whose card holds unsaved edits, and only that one', async () => {
 		await screen();
 
-		await type(box(card('Settings'), 'Share message'), 'Join me');
+		await type(box(card('Story'), 'Share message'), 'Join me');
 
 		expect(tabs().map((tab) => tab.querySelector('.adm-tabs__dot') !== null)).toEqual([
+			true,
 			false,
-			false,
-			false,
-			true
+			false
 		]);
-		expect(tabs()[3]?.textContent).toBe('Settings, unsaved changes');
+		expect(chosen()).toBe('General, unsaved changes');
 	});
 
-	it('offers every Save held, until its card changes', async () => {
+	it('has no save footer before a change', async () => {
 		await screen();
-
-		for (const name of ['general', 'media', 'goal and amounts', 'settings']) {
-			expect(held(button(`Save ${name}`))).toBe(true);
+		for (const title of [
+			'General',
+			'Story',
+			'Goal',
+			'Gift amounts',
+			'Donation box',
+			'What the donor gets back',
+			'End date'
+		]) {
+			expect(card(title).querySelector('footer')).toBeNull();
 		}
-		expect(document.body.textContent).not.toContain('Unsaved changes');
+	});
+
+	it('keeps a tab marked until the last edited card in it is discarded', async () => {
+		await screen();
+		await type(box(card('General'), 'Name'), 'Elm Street');
+		await type(box(card('Story'), 'Share message'), 'Warm meals');
+		await press(button('Discard', card('General')));
+		expect(chosen()).toBe('General, unsaved changes');
+		await press(button('Discard', card('Story')));
+		expect(chosen()).toBe('General');
 	});
 });
 
@@ -359,10 +379,10 @@ describe('End campaign and Delete campaign', () => {
 		expect(document.querySelector('dialog')).toBeNull();
 		expect(document.body.textContent).not.toContain('End campaign');
 		expect(document.activeElement).toBe(document.querySelector('h1'));
-		expect(await toasts()).toEqual(['Campaign ended']);
+		expect(document.querySelector('header')?.textContent).toContain('Ended');
 	});
 
-	it('says a campaign ended only once its question is down', async () => {
+	it('keeps the question open while ending', async () => {
 		drawn = fixture('live');
 		await screen();
 		await press(button('End campaign'));
@@ -375,7 +395,7 @@ describe('End campaign and Delete campaign', () => {
 		expect(await toasts()).toEqual([]);
 	});
 
-	it('says an unpublished campaign gives its address up, not that its page will say it ended', async () => {
+	it('keeps the page closed when ending an unpublished campaign', async () => {
 		drawn = fixture('unpublished');
 		await screen();
 		expect(document.body.textContent).not.toContain('Its page shows it has ended');
@@ -383,7 +403,7 @@ describe('End campaign and Delete campaign', () => {
 		await press(button('End campaign'));
 
 		expect(dialog().querySelector('.adm-prose')?.textContent).toBe(
-			'It stays off your site. Another campaign can then take /winter-coat-drive. Monthly gifts started on it keep charging until they’re stopped.'
+			'Its page stays closed. Monthly gifts started on it keep charging until they’re stopped.'
 		);
 	});
 
@@ -473,77 +493,191 @@ describe('End campaign and Delete campaign', () => {
 });
 
 describe('a section’s Save', () => {
-	it('is offered on the card that changed alone, saying it holds unsaved changes', async () => {
+	it('offers a footer on the changed card only and restores its fields and focus on Discard', async () => {
 		await screen();
-
 		await type(box(card('General'), 'Name'), 'Warm hands winter');
-
-		expect(held(button('Save general'))).toBe(false);
-		expect(card('General').textContent).toContain('Unsaved changes');
-		expect(held(button('Save settings'))).toBe(true);
-		expect(card('Settings').textContent).not.toContain('Unsaved changes');
+		expect(held(button('Save changes', card('General')))).toBe(false);
+		expect(card('Donation box').querySelector('footer')).toBeNull();
+		await press(button('Discard', card('General')));
+		const name = box(card('General'), 'Name');
+		expect(name.value).toBe('Winter coat drive');
+		expect(document.activeElement).toBe(name);
+		expect(posted).toEqual([]);
+		expect(card('General').querySelector('footer')).toBeNull();
 	});
 
-	it('is held again once the card is put back as it was', async () => {
+	it('keeps both buttons closed during a save without losing focus', async () => {
+		await screen();
+		await type(box(card('General'), 'Name'), 'Winter mittens');
+		answers.push('hang');
+		await press(button('Save changes'));
+		expect(held(button('Discard'))).toBe(true);
+		const saving = button('Saving…');
+		expect(document.activeElement).toBe(saving);
+		expect(held(saving)).toBe(true);
+		expect(saving.getAttribute('aria-busy')).toBe('true');
+		await press(saving);
+		expect(posted).toHaveLength(1);
+	});
+
+	it('keeps the edit for a retry and shows a conflict in that footer', async () => {
+		await screen();
+		const name = box(card('General'), 'Name');
+		await type(name, 'New coats');
+		const refuse = (text: string, status: number) =>
+			answers.push({
+				status,
+				body: {
+					form: { id: 'campaign-general', result: { status: 'error', error: { '': [text] } } }
+				}
+			});
+		refuse('Saving failed and nothing was changed. Try again.', 500);
+		await press(button('Save changes'));
+		expect(name.value).toBe('New coats');
+		expect(card('General').querySelector('footer')?.textContent).toContain('Not saved. Try again.');
+		const conflict =
+			'Nothing was saved: this page has been saved since the editor was opened. Reload it, then make this change again.';
+		refuse(conflict, 409);
+		await press(button('Try again'));
+		expect(posted[1]?.name).toBe('New coats');
+		expect(card('General').querySelector('footer')?.textContent).toContain(conflict);
+	});
+
+	it('disappears again once the card is put back as it was', async () => {
 		await screen();
 		const name = box(card('General'), 'Name');
 
 		await type(name, 'Warm hands winter');
 		await type(name, 'Winter coat drive');
 
-		expect(held(button('Save general'))).toBe(true);
+		expect(card('General').querySelector('footer')).toBeNull();
 	});
 
-	it('posts its own card, against the version drawn, and says it saved in a toast', async () => {
+	it('posts its own card, against the version drawn, without clearing another card’s edits', async () => {
 		await screen();
-		await type(box(card('Settings'), 'Share message'), 'I gave to keep a child warm.');
+		await type(box(card('General'), 'Name'), 'Winter mittens');
+		await type(box(card('Story'), 'Share message'), 'I gave to keep a child warm.');
 		const saved = fixture();
 		answers.push({
-			body: { saved: 'campaign-settings' },
+			body: { saved: 'campaign-media' },
 			drawn: {
 				...saved,
 				version: 2,
 				seeds: {
 					...saved.seeds,
-					settings: {
-						...saved.seeds.settings,
-						boxes: { ...saved.seeds.settings.boxes, share_message: 'I gave to keep a child warm.' }
+					media: {
+						...saved.seeds.media,
+						boxes: { ...saved.seeds.media.boxes, share_message: 'I gave to keep a child warm.' }
 					}
 				}
 			}
 		});
 
-		await press(button('Save settings'));
+		await press(button('Save changes', card('Story')));
 
 		expect(posted).toHaveLength(1);
 		expect(posted[0]).toMatchObject({
-			[WHICH_FORM]: 'campaign-settings',
+			[WHICH_FORM]: 'campaign-media',
 			[RECORD_VERSION]: '1',
 			share_message: 'I gave to keep a child warm.'
 		});
-		expect(held(button('Save settings'))).toBe(true);
-		expect(await toasts()).toEqual(['Campaign saved']);
+		expect(box(card('General'), 'Name').value).toBe('Winter mittens');
+		expect(held(button('Save changes', card('General')))).toBe(false);
+		expect(document.activeElement).toBe(button('Saved', card('Story')));
+		expect(await toasts()).toEqual([]);
+		await act(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 2050));
+		});
+		expect(document.activeElement).toBe(button('Saved', card('Story')));
+		await act(async () => box(card('General'), 'Name').focus());
+		expect(card('Story').querySelector('footer')).toBeNull();
 	});
 
+	it('keeps the stored monthly preference and submits a blank program id when the campaign has a benefit but no programs', async () => {
+		const page = fixture();
+		drawn = {
+			...page,
+			seeds: {
+				...page.seeds,
+				settings: {
+					...page.seeds.settings,
+					hasBenefit: true,
+					boxes: { ...page.seeds.settings.boxes, open_on_monthly: true }
+				},
+				benefit: {
+					...page.seeds.benefit,
+					boxes: { benefit_description: 'A ticket', benefit_value_minor: '40' }
+				}
+			}
+		};
+		await screen();
+		const boxCard = card('Donation box');
+		expect(boxCard.textContent).not.toContain('Start on monthly gifts');
+		expect(
+			[...boxCard.querySelectorAll('select[name="program_mode"] option')].map(
+				(option) => option.textContent
+			)
+		).toContain('No program');
+		expect(boxCard.textContent).not.toContain('One program');
+		await press(boxCard.querySelector('input[name="dedication_on"]') as HTMLInputElement);
+		answers.push({ body: { saved: 'campaign-settings' } });
+		await press(button('Save changes', boxCard));
+		expect(posted[0]).toMatchObject({
+			[WHICH_FORM]: 'campaign-settings',
+			program_mode: 'none',
+			program_id: '',
+			open_on_monthly: 'on'
+		});
+	});
+	it('clears the fair market value with the benefit and posts both fields blank', async () => {
+		const page = fixture();
+		drawn = {
+			...page,
+			seeds: {
+				...page.seeds,
+				benefit: {
+					...page.seeds.benefit,
+					boxes: { benefit_description: 'A ticket', benefit_value_minor: '40' }
+				}
+			}
+		};
+		await screen();
+		const benefit = card('What the donor gets back');
+		const description = box(benefit, 'Benefit');
+		await type(description, '');
+		await type(description, 'A new ticket');
+		expect(box(benefit, 'Fair market value').value).toBe('');
+		await type(description, '');
+		answers.push({ body: { saved: 'campaign-benefit' }, drawn: fixture() });
+		await press(button('Save changes', benefit));
+		expect(posted[0]).toMatchObject({
+			[WHICH_FORM]: 'campaign-benefit',
+			benefit_description: '',
+			benefit_value_minor: ''
+		});
+	});
 	it('posts what the donor gets back, whose value names its currency', async () => {
 		await screen();
-		const settings = card('Settings');
+		const settings = card('What the donor gets back');
 		const benefit = box(settings, 'Benefit');
+		expect(settings.querySelector('[name=benefit_value_minor]')?.getAttribute('type')).toBe(
+			'hidden'
+		);
+		await type(benefit, 'two gala tickets');
 		const value = box(settings, 'Fair market value');
-		expect(value.closest('.adm-affixed')?.textContent).toBe('USD');
+		expect(value.closest('.adm-affixed')?.textContent).toBe('$');
 		expect(
 			document.getElementById(benefit.getAttribute('aria-describedby') ?? '')?.textContent
 		).toBe(BENEFIT_LIMITS);
 
-		await type(benefit, 'two gala tickets');
 		await type(value, '40');
-		await type(box(settings, 'Smallest gift'), '40');
-		expect(held(button('Save settings'))).toBe(false);
-		answers.push({ body: { saved: 'campaign-settings' }, drawn: fixture() });
-		await press(button('Save settings'));
+
+		expect(held(button('Save changes', card('What the donor gets back')))).toBe(false);
+		answers.push({ body: { saved: 'campaign-benefit' }, drawn: fixture() });
+		await press(button('Save changes', card('What the donor gets back')));
 
 		expect(posted[0]).toMatchObject({
-			[WHICH_FORM]: 'campaign-settings',
+			[WHICH_FORM]: 'campaign-benefit',
 			benefit_description: 'two gala tickets',
 			benefit_value_minor: '40'
 		});
@@ -553,52 +687,42 @@ describe('a section’s Save', () => {
 describe('Goal and amounts', () => {
 	it('asks how much to raise only for a fixed goal', async () => {
 		await screen();
-		const goal = card('Goal and amounts');
-		expect(goal.textContent).not.toContain('How much money do you want to raise?');
+		const goal = card('Goal');
+		expect(goal.textContent).not.toContain('How much do you want to raise?');
 
 		const fixed = [...goal.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find(
 			(one) => one.value === 'fixed'
 		);
 		await press(fixed as HTMLInputElement);
 
-		expect(goal.textContent).toContain('How much money do you want to raise?');
-		expect(held(button('Save goal and amounts'))).toBe(false);
+		expect(goal.textContent).toContain('How much do you want to raise?');
+		expect(held(button('Save changes', card('Goal')))).toBe(false);
 	});
 
-	it('counts the amounts beside Add, and holds Add at four', async () => {
+	it('hides Add at four suggestions and offers it again after removing one', async () => {
 		await screen();
 		const add = button('Add an amount');
-		const count = () => document.getElementById(add.getAttribute('aria-describedby') ?? '');
-		expect(count()?.textContent).toBe('1 of 4 amounts');
-
 		for (let n = 0; n < 3; n += 1) await press(add);
-
-		expect(card('Goal and amounts').querySelectorAll('input[aria-label^="Amount "]')).toHaveLength(
-			4
-		);
-		expect(held(add)).toBe(true);
-		expect(count()?.textContent).toBe('4 of 4 amounts');
-		await press(add);
-		expect(card('Goal and amounts').querySelectorAll('input[aria-label^="Amount "]')).toHaveLength(
-			4
-		);
+		expect(card('Gift amounts').querySelectorAll('input[aria-label^="Amount "]')).toHaveLength(4);
+		expect(add.isConnected).toBe(false);
+		await press(button('Remove amount 1'));
+		expect(button('Add an amount').isConnected).toBe(true);
 	});
-
 	it('counts a label’s characters against its forty', async () => {
 		await screen();
-		const label = box(card('Goal and amounts'), 'Label for amount 1');
+		const label = box(card('Gift amounts'), 'Label for amount 1');
 		const counter = document.getElementById(`${label.id}-count`);
 		expect(counter?.textContent).toBe('0/40');
 
 		await type(label, 'A scarf');
 
 		expect(counter?.textContent).toBe('7/40');
-		expect(held(button('Save goal and amounts'))).toBe(false);
+		expect(held(button('Save changes', card('Gift amounts')))).toBe(false);
 	});
 
 	it('counts a label without the spaces it ends in', async () => {
 		await screen();
-		const label = box(card('Goal and amounts'), 'Label for amount 1');
+		const label = box(card('Gift amounts'), 'Label for amount 1');
 
 		await type(label, 'A scarf   ');
 
@@ -611,10 +735,10 @@ describe('Goal and amounts', () => {
 			...base,
 			seeds: {
 				...base.seeds,
-				goal: {
-					...base.seeds.goal,
+				giving: {
+					...base.seeds.giving,
 					boxes: {
-						...base.seeds.goal.boxes,
+						...base.seeds.giving.boxes,
 						amount: ['10', '20', '30', '40', '50', '60'],
 						amount_label: ['', '', '', '', '', '']
 					}
@@ -623,51 +747,33 @@ describe('Goal and amounts', () => {
 		};
 		await screen();
 
-		expect(card('Goal and amounts').textContent).toContain('Remove 2 amounts to save');
-		const add = button('Add an amount');
-		expect(held(add)).toBe(true);
-		expect(document.getElementById(add.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
-			'6 amounts, 2 over the limit of 4'
-		);
-
+		expect(card('Gift amounts').textContent).toContain('Remove 2 amounts to save');
 		await press(button('Remove amount 1'));
 		await press(button('Remove amount 1'));
-		expect(card('Goal and amounts').textContent).not.toContain('to save');
-		expect(document.getElementById(add.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
-			'4 of 4 amounts'
-		);
+		expect(card('Gift amounts').textContent).not.toContain('to save');
 	});
-
-	it('says how many amounts it takes, and how they sit with the gift limits', async () => {
+	it('posts the amounts and their limits without changing the goal', async () => {
 		await screen();
+		await type(box(card('Gift amounts'), 'Label for amount 1'), 'A scarf');
+		answers.push({ body: { saved: 'campaign-giving' } });
 
-		expect(card('Goal and amounts').textContent).toContain(
-			'You can suggest up to 4 amounts. Donors see these in this order and can still give any amount between the smallest and largest gift.'
-		);
-	});
-
-	it('posts every box it states, an empty goal among them where there is none', async () => {
-		await screen();
-		await type(box(card('Goal and amounts'), 'Label for amount 1'), 'A scarf');
-		answers.push({ body: { saved: 'campaign-goal' } });
-
-		await press(button('Save goal and amounts'));
+		await press(button('Save changes', card('Gift amounts')));
 
 		expect(posted[0]).toEqual({
-			[WHICH_FORM]: 'campaign-goal',
+			[WHICH_FORM]: 'campaign-giving',
 			[RECORD_VERSION]: '1',
-			goal_mode: 'none',
-			goal_amount: '',
+			min_minor: '1',
+			max_minor: '10,000',
 			'amount[0]': '25',
 			'amount_label[0]': 'A scarf'
 		});
 	});
 });
 
-describe('Settings', () => {
+describe('Gift amounts', () => {
 	it('sets the smallest and largest gift in two boxes, with no currency line and no slider', async () => {
 		await screen();
-		const settings = card('Settings');
+		const settings = card('Gift amounts');
 
 		expect(box(settings, 'Smallest gift').value).toBe('1');
 		expect(box(settings, 'Largest gift').value).toBe('10,000');
@@ -680,24 +786,24 @@ describe('Settings', () => {
 describe('the suggested amount cards', () => {
 	it('heads each card with its amount, typed in place, and its remove press', async () => {
 		await screen();
-		const goal = card('Goal and amounts');
+		const goal = card('Gift amounts');
 		const amount = goal.querySelector<HTMLInputElement>('.adm-amount input[aria-label="Amount 1"]');
 		expect(amount?.value).toBe('25');
 
 		await type(amount as HTMLInputElement, '1500');
 		expect(amount?.value).toBe('1,500');
-		expect(held(button('Save goal and amounts'))).toBe(false);
+		expect(held(button('Save changes', card('Gift amounts')))).toBe(false);
 
 		await press(button('Remove amount 1'));
 		expect(goal.querySelectorAll('.adm-amount')).toHaveLength(0);
 	});
 });
 
-describe('Media', () => {
+describe('Story', () => {
 	/** a photo picked through the banner's Replace, as the device's picker hands it back. */
 	async function pickBanner() {
 		vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
-		const input = card('Media').querySelector('input[type="file"]') as HTMLInputElement;
+		const input = card('Story').querySelector('input[type="file"]') as HTMLInputElement;
 		Object.defineProperty(input, 'files', {
 			configurable: true,
 			value: [new File(['jpg'], 'coats.jpg', { type: 'image/jpeg' })]
@@ -716,17 +822,16 @@ describe('Media', () => {
 	}
 
 	const heroBox = () =>
-		card('Media').querySelector<HTMLInputElement>('input[name="hero_image_id"]')?.value;
+		card('Story').querySelector<HTMLInputElement>('input[name="hero_image_id"]')?.value;
 
-	it('holds the banner alone, with Reset banner held while nothing is changed', async () => {
+	it('holds the banner and share message together', async () => {
 		await screen();
 
-		expect(card('Media').querySelectorAll('input[type="file"]')).toHaveLength(1);
-		expect(card('Media').textContent).not.toMatch(/logo/i);
-		expect(held(button('Reset banner'))).toBe(true);
+		expect(card('Story').querySelectorAll('input[type="file"]')).toHaveLength(1);
+		expect(box(card('Story'), 'Share message').value).toBe('');
 	});
 
-	it('holds Save media while a picked photo resizes', async () => {
+	it('hides the footer while a picked photo resizes', async () => {
 		holdResize = true;
 		await screen();
 
@@ -734,40 +839,42 @@ describe('Media', () => {
 
 		expect(heldResize).not.toBeNull();
 		expect(upload).toBeNull();
-		expect(held(button('Save media'))).toBe(true);
-		expect(held(button('Reset banner'))).toBe(true);
+		expect(card('Story').querySelector('footer')).toBeNull();
 	});
 
-	it('holds Save media while a photo uploads, then posts the photo it landed', async () => {
+	it('hides the footer while a photo uploads, then posts the photo it landed', async () => {
 		await screen();
 		await pickBanner();
 
 		expect(upload).not.toBeNull();
-		expect(held(button('Save media'))).toBe(true);
+		expect(card('Story').querySelector('footer')).toBeNull();
 
 		await answerUpload({ id: 'img1', width: 1600, height: 400 });
 
-		expect(held(button('Save media'))).toBe(false);
+		expect(held(button('Save changes', card('Story')))).toBe(false);
 		expect(heroBox()).toBe('img1');
-		expect(held(button('Reset banner'))).toBe(false);
+		expect(held(button('Discard'))).toBe(false);
 
 		answers.push({ body: { saved: 'campaign-media' } });
-		await press(button('Save media'));
+		await press(button('Save changes', card('Story')));
 		expect(posted[0]).toEqual({
 			[WHICH_FORM]: 'campaign-media',
 			[RECORD_VERSION]: '1',
-			hero_image_id: 'img1'
+			hero_image_id: 'img1',
+			share_message: '',
+			story: JSON.stringify(BLANK_STORY)
 		});
 	});
 
-	it('puts the saved banner back at Reset banner, and holds Save media again', async () => {
+	it('puts the saved banner back at Discard', async () => {
 		const saved = fixture();
 		drawn = {
 			...saved,
 			seeds: {
 				...saved.seeds,
 				media: {
-					boxes: { hero_image_id: 'saved1' },
+					story: BLANK_STORY,
+					boxes: { hero_image_id: 'saved1', share_message: '' },
 					hero: { imageId: 'saved1', src: '/image/saved1' }
 				}
 			}
@@ -777,22 +884,22 @@ describe('Media', () => {
 		await answerUpload({ id: 'img1', width: 1600, height: 400 });
 		expect(heroBox()).toBe('img1');
 
-		await press(button('Reset banner'));
+		await press(button('Discard'));
 
 		expect(heroBox()).toBe('saved1');
-		expect(card('Media').querySelector('img')?.getAttribute('src')).toBe('/image/saved1');
-		expect(held(button('Save media'))).toBe(true);
+		expect(card('Story').querySelector('img')?.getAttribute('src')).toBe('/image/saved1');
+		expect(card('Story').querySelector('footer')).toBeNull();
 	});
 
-	it('says an upload that failed, keeping the photo it had and Save media held', async () => {
+	it('says an upload that failed, keeping the photo it had and the footer hidden', async () => {
 		await screen();
 		await pickBanner();
 
 		await answerUpload({ error: 'the upload failed', reason: 'failed' }, 500);
 
-		expect(card('Media').textContent).toContain('The photo didn’t upload. Choose it again.');
+		expect(card('Story').textContent).toContain('The photo didn’t upload. Choose it again.');
 		expect(heroBox()).toBe('');
-		expect(held(button('Save media'))).toBe(true);
+		expect(card('Story').querySelector('footer')).toBeNull();
 	});
 
 	it('says why its save refused the banner', async () => {
@@ -810,9 +917,9 @@ describe('Media', () => {
 			status: 400
 		});
 
-		await press(button('Save media'));
+		await press(button('Save changes', card('Story')));
 
-		expect(card('Media').textContent).toContain(text);
+		expect(card('Story').textContent).toContain(text);
 	});
 });
 
@@ -823,14 +930,14 @@ describe('the Published switch', () => {
 			one.textContent?.trim(),
 			one.getAttribute('href')
 		]);
-	const PREVIEW = ['Preview page', '/preview/p1'];
-	const LIVE = ['View live page', '/winter-coat-drive'];
+	const PREVIEW = ['Preview', '/preview/p1'];
+	const LIVE = ['View page', '/winter-coat-drive'];
 
 	it.each([
 		['never_published', false, [PREVIEW]],
 		['unpublished', false, [PREVIEW]],
 		['live', true, [LIVE]],
-		['ended', true, [PREVIEW, LIVE]]
+		['ended', true, [LIVE]]
 	] as const)('stands as a campaign that is %s does, with its links', async (state, on, opens) => {
 		drawn = fixture(state);
 		await screen();
@@ -841,20 +948,21 @@ describe('the Published switch', () => {
 
 	it('posts the value wanted at once, against the version drawn, and keeps the focus', async () => {
 		await screen();
+		await type(box(card('General'), 'Name'), 'Warm mittens');
 		answers.push({ body: { published: true }, drawn: { ...fixture('live'), version: 2 } });
 
 		await press(published());
 
 		expect(published().checked).toBe(true);
 		expect(document.activeElement).toBe(published());
-		expect(await toasts()).toEqual(['Campaign published']);
-		await dismissToasts();
+		expect(box(card('General'), 'Name').value).toBe('Warm mittens');
+		expect(links()).toEqual([LIVE]);
 
 		answers.push({ body: { published: false }, drawn: { ...fixture('unpublished'), version: 3 } });
 		await press(published());
 
 		expect(published().checked).toBe(false);
-		expect(await toasts()).toEqual(['Campaign unpublished']);
+		expect(links()).toEqual([PREVIEW]);
 		expect(posted).toEqual([
 			{ [WHICH_FORM]: 'page-published', [RECORD_VERSION]: '1', published: 'on' },
 			{ [WHICH_FORM]: 'page-published', [RECORD_VERSION]: '2', published: 'off' }
@@ -890,7 +998,7 @@ describe('the Published switch', () => {
 		const said = (published().getAttribute('aria-describedby') ?? '')
 			.split(' ')
 			.map((id) => document.getElementById(id)?.textContent);
-		expect(said).toContain(text);
+		expect(said).toContain('Not changed. Try again.');
 		expect(await toasts()).toEqual([]);
 	});
 });

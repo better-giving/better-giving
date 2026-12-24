@@ -88,12 +88,17 @@ function refusal(answer: unknown) {
 	};
 }
 
-const GOAL_BOXES = (
+const GOAL_BOXES = (mode: string, value: string): [string, string][] => [
+	['goal_mode', mode],
+	['goal_amount', value]
+];
+const GIVING_BOXES = (
 	amounts: [string, string][],
-	goal: [string, string] = ['none', '']
+	min = '5',
+	max = '1,000'
 ): [string, string][] => [
-	['goal_mode', goal[0]],
-	['goal_amount', goal[1]],
+	['min_minor', min],
+	['max_minor', max],
 	...amounts.flatMap(([amount, label], at): [string, string][] => [
 		[`amount[${at}]`, amount],
 		[`amount_label[${at}]`, label]
@@ -101,22 +106,21 @@ const GOAL_BOXES = (
 ];
 
 describe('Goal and amounts', () => {
-	it('writes the goal, the amounts and their labels to the page', async () => {
+	it('saves gift amounts with their labels without clearing the saved goal', async () => {
 		const pageId = await insertPage(db, 'campaign', withPage({}), { published: true });
-
+		expect(await press(pageId, EDIT_FORMS.campaignGoal, GOAL_BOXES('fixed', '15,000'))).toEqual({
+			saved: 'campaign-goal'
+		});
+		expect((await stored(pageId)).owned.suggestedAmounts).toEqual([2500, 5000]);
 		const answer = await press(
 			pageId,
-			EDIT_FORMS.campaignGoal,
-			GOAL_BOXES(
-				[
-					['25', 'A coat'],
-					['100', '']
-				],
-				['fixed', '15,000']
-			)
+			EDIT_FORMS.campaignGiving,
+			GIVING_BOXES([
+				['25', 'A coat'],
+				['100', '']
+			])
 		);
-
-		expect(answer).toEqual({ saved: 'campaign-goal' });
+		expect(answer).toEqual({ saved: 'campaign-giving' });
 		const { content, owned } = await stored(pageId);
 		expect(content.goalMinor).toBe(1_500_000);
 		expect(owned.suggestedAmounts).toEqual([2500, 10_000]);
@@ -128,8 +132,8 @@ describe('Goal and amounts', () => {
 
 		const answer = await press(
 			pageId,
-			EDIT_FORMS.campaignGoal,
-			GOAL_BOXES([
+			EDIT_FORMS.campaignGiving,
+			GIVING_BOXES([
 				['10', ''],
 				['20', ''],
 				['30', ''],
@@ -147,8 +151,8 @@ describe('Goal and amounts', () => {
 
 		const answer = await press(
 			pageId,
-			EDIT_FORMS.campaignGoal,
-			GOAL_BOXES([
+			EDIT_FORMS.campaignGiving,
+			GIVING_BOXES([
 				['25', 'fine'],
 				['50', 'x'.repeat(41)]
 			])
@@ -165,8 +169,8 @@ describe('Goal and amounts', () => {
 
 		await press(
 			pageId,
-			EDIT_FORMS.campaignGoal,
-			GOAL_BOXES([
+			EDIT_FORMS.campaignGiving,
+			GIVING_BOXES([
 				['25', 'A coat'],
 				['', 'Two coats']
 			])
@@ -180,7 +184,7 @@ describe('Goal and amounts', () => {
 	it('holds each amount to the smallest and largest gift the campaign takes', async () => {
 		const pageId = await insertPage(db, 'campaign');
 
-		const answer = await press(pageId, EDIT_FORMS.campaignGoal, GOAL_BOXES([['2', '']]));
+		const answer = await press(pageId, EDIT_FORMS.campaignGiving, GIVING_BOXES([['2', '']]));
 
 		expect(refusal(answer)).toMatchObject({
 			status: 400,
@@ -191,7 +195,7 @@ describe('Goal and amounts', () => {
 	it('clears the goal on No goal', async () => {
 		const pageId = await insertPage(db, 'campaign', withPage({ goalMinor: 500_000 }));
 
-		await press(pageId, EDIT_FORMS.campaignGoal, GOAL_BOXES([['25', '']], ['none', '']));
+		await press(pageId, EDIT_FORMS.campaignGoal, GOAL_BOXES('none', ''));
 
 		expect((await stored(pageId)).content.goalMinor).toBeUndefined();
 	});
@@ -199,7 +203,7 @@ describe('Goal and amounts', () => {
 	it('refuses a fixed goal with no amount under its box', async () => {
 		const pageId = await insertPage(db, 'campaign');
 
-		const answer = await press(pageId, EDIT_FORMS.campaignGoal, GOAL_BOXES([], ['fixed', '']));
+		const answer = await press(pageId, EDIT_FORMS.campaignGoal, GOAL_BOXES('fixed', ''));
 
 		expect(refusal(answer)).toMatchObject({ status: 400, error: { goal_amount: ['required'] } });
 	});
@@ -209,11 +213,7 @@ describe('Goal and amounts', () => {
 		async (goal) => {
 			const pageId = await insertPage(db, 'campaign', withPage({ goalMinor: 500_000 }));
 
-			const answer = await press(
-				pageId,
-				EDIT_FORMS.campaignGoal,
-				GOAL_BOXES([['25', '']], ['fixed', goal])
-			);
+			const answer = await press(pageId, EDIT_FORMS.campaignGoal, GOAL_BOXES('fixed', goal));
 
 			expect(refusal(answer)).toMatchObject({
 				status: 400,
@@ -226,11 +226,16 @@ describe('Goal and amounts', () => {
 	it('refuses a press drawn before another save, and writes nothing', async () => {
 		const pageId = await insertPage(db, 'campaign');
 		const drawn = (await stored(pageId)).row.updatedAt.getTime();
-		await press(pageId, EDIT_FORMS.campaignGoal, GOAL_BOXES([['30', '']]));
+		await press(pageId, EDIT_FORMS.campaignGiving, GIVING_BOXES([['30', '']]));
 
-		const answer = await press(pageId, EDIT_FORMS.campaignGoal, GOAL_BOXES([['40', '']]), drawn);
+		const answer = await press(
+			pageId,
+			EDIT_FORMS.campaignGiving,
+			GIVING_BOXES([['40', '']]),
+			drawn
+		);
 
-		expect(refusal(answer)).toMatchObject({ status: 409, form: 'campaign-goal' });
+		expect(refusal(answer)).toMatchObject({ status: 409, form: 'campaign-giving' });
 		expect((await stored(pageId)).owned.suggestedAmounts).toEqual([3000]);
 	});
 });
@@ -246,36 +251,49 @@ const SETTINGS_BOXES = (over: Record<string, string> = {}): [string, string][] =
 	Object.entries({
 		program_mode: 'none',
 		program_id: '',
-		min_minor: '5',
-		max_minor: '1,000',
-		benefit_description: '',
-		benefit_value_minor: '',
-		share_message: '',
-		end_date: '',
-		time_zone: '',
 		...over
 	});
 
 describe('Settings', () => {
-	it('writes the program, the bounds, the switches, the share message and the end date to the page', async () => {
-		const pageId = await insertPage(db, 'campaign', withPage({}), { published: true });
+	it('keeps monthly hidden by a benefit when the program changes, leaving amounts and end intact', async () => {
+		const pageId = await insertPage(
+			db,
+			'campaign',
+			withPage({ switches: { openOnMonthly: true, dedicationOn: false } }),
+			{ published: true }
+		);
 		const coats = await aProgram('Winter coats');
-
-		const answer = await press(pageId, EDIT_FORMS.campaignSettings, [
-			...SETTINGS_BOXES({
-				program_mode: 'pinned',
-				program_id: coats,
-				min_minor: '10',
-				max_minor: '2,000',
-				benefit_description: 'two gala tickets',
-				benefit_value_minor: '10',
-				share_message: 'Keep a child warm',
-				end_date: '2099-12-31',
-				time_zone: 'America/New_York'
-			}),
-			['open_on_monthly', 'on']
-		]);
-
+		expect(
+			await press(
+				pageId,
+				EDIT_FORMS.campaignGiving,
+				GIVING_BOXES(
+					[
+						['25', ''],
+						['50', '']
+					],
+					'10',
+					'2,000'
+				)
+			)
+		).toEqual({ saved: 'campaign-giving' });
+		expect(
+			await press(pageId, EDIT_FORMS.campaignBenefit, [
+				['benefit_description', 'two gala tickets'],
+				['benefit_value_minor', '10']
+			])
+		).toEqual({ saved: 'campaign-benefit' });
+		expect(
+			await press(pageId, EDIT_FORMS.campaignEnd, [
+				['end_date', '2099-12-31'],
+				['time_zone', 'America/New_York']
+			])
+		).toEqual({ saved: 'campaign-end' });
+		const answer = await press(
+			pageId,
+			EDIT_FORMS.campaignSettings,
+			SETTINGS_BOXES({ program_mode: 'pinned', program_id: coats, dedication_on: 'on' })
+		);
 		expect(answer).toEqual({ saved: 'campaign-settings' });
 		const { content, owned } = await stored(pageId);
 		expect(owned).toMatchObject({
@@ -287,61 +305,90 @@ describe('Settings', () => {
 			benefitDescription: 'two gala tickets',
 			benefitValueMinor: 1000
 		});
-		expect(content.switches).toEqual({ openOnMonthly: true, dedicationOn: false });
-		expect(content.shareMessage).toBe('Keep a child warm');
+		expect(content.switches).toEqual({ openOnMonthly: true, dedicationOn: true });
 		expect(content.endsZone).toBe('America/New_York');
 		expect(content.endsAt).toBeGreaterThan(Date.parse('2099-12-31T00:00:00Z'));
+		await press(pageId, EDIT_FORMS.campaignBenefit, [
+			['benefit_description', ''],
+			['benefit_value_minor', '']
+		]);
+		const after = await stored(pageId);
+		expect(after.owned).toMatchObject({ benefitDescription: null, benefitValueMinor: null });
+		expect(after.content.switches.openOnMonthly).toBe(true);
 	});
 
-	it('clears the end date and the share message when their boxes are blank', async () => {
+	it('clears the end date without changing the share message', async () => {
 		const pageId = await insertPage(
 			db,
 			'campaign',
 			withPage({ shareMessage: 'Old', endsAt: Date.parse('2099-01-01'), endsZone: 'UTC' })
 		);
-
-		await press(pageId, EDIT_FORMS.campaignSettings, SETTINGS_BOXES());
-
+		await press(pageId, EDIT_FORMS.campaignEnd, [
+			['end_date', ''],
+			['time_zone', '']
+		]);
 		const { content } = await stored(pageId);
 		expect([content.shareMessage, content.endsAt, content.endsZone]).toEqual([
-			undefined,
+			'Old',
 			undefined,
 			undefined
 		]);
 	});
 
-	it('refuses a smallest gift above an amount the campaign suggests, naming where those are', async () => {
+	it('refuses a smallest gift above a suggestion under its amount', async () => {
 		const pageId = await insertPage(db, 'campaign');
-
-		const answer = await press(
-			pageId,
-			EDIT_FORMS.campaignSettings,
-			SETTINGS_BOXES({ min_minor: '30' })
-		);
-
+		const answer = await press(pageId, EDIT_FORMS.campaignGiving, GIVING_BOXES([['25', '']], '30'));
 		expect(refusal(answer)).toMatchObject({
 			status: 400,
-			error: { '': [expect.stringContaining('Goal and amounts')] }
+			error: { 'amount[0]': [expect.stringContaining('$30')] }
 		});
 		expect((await stored(pageId)).owned.minMinor).toBe(500);
 	});
 
-	it('refuses a smallest gift below what the donor gets back, under the smallest gift', async () => {
-		const pageId = await insertPage(db, 'campaign');
-
-		const answer = await press(
-			pageId,
-			EDIT_FORMS.campaignSettings,
-			SETTINGS_BOXES({ benefit_description: 'two gala tickets', benefit_value_minor: '50' })
-		);
-
+	it('refuses a smallest gift below the saved benefit under the smallest gift', async () => {
+		const pageId = await insertPage(db, 'campaign', withPage({}), {
+			settings: {
+				minMinor: 8000,
+				benefitDescription: 'gala tickets',
+				benefitValueMinor: 8000,
+				suggestedAmounts: '[]'
+			}
+		});
+		const answer = await press(pageId, EDIT_FORMS.campaignGiving, GIVING_BOXES([], '25'));
 		expect(refusal(answer)).toMatchObject({
 			status: 400,
-			error: { min_minor: ['must be at least fair market value of $50'] }
+			error: { min_minor: ['Must be at least the benefit’s fair market value, $80.'] }
+		});
+		expect((await stored(pageId)).owned.minMinor).toBe(8000);
+	});
+
+	it('refuses a benefit over the saved smallest gift under fair market value', async () => {
+		const pageId = await insertPage(db, 'campaign');
+		const answer = await press(pageId, EDIT_FORMS.campaignBenefit, [
+			['benefit_description', 'tickets'],
+			['benefit_value_minor', '10']
+		]);
+		expect(refusal(answer)).toMatchObject({
+			status: 400,
+			error: {
+				benefit_value_minor: [
+					'Must be no more than the smallest gift, $5. Change that in Goal and amounts first.'
+				]
+			}
 		});
 		expect((await stored(pageId)).owned.benefitDescription).toBeNull();
 	});
-
+	it('refuses a benefit with no value', async () => {
+		const pageId = await insertPage(db, 'campaign');
+		const answer = await press(pageId, EDIT_FORMS.campaignBenefit, [
+			['benefit_description', 'tickets'],
+			['benefit_value_minor', '']
+		]);
+		expect(refusal(answer)).toMatchObject({
+			status: 400,
+			error: { benefit_value_minor: ['required'] }
+		});
+	});
 	it('refuses a program no longer offered under the program box', async () => {
 		const pageId = await insertPage(db, 'campaign');
 
@@ -362,19 +409,12 @@ describe('Settings', () => {
 		await endAsItStands(db, pageId);
 		const ended = (await stored(pageId)).content;
 
-		const answer = await press(
-			pageId,
-			EDIT_FORMS.campaignSettings,
-			SETTINGS_BOXES({
-				end_date: endDayOf(ended) ?? '',
-				time_zone: 'Asia/Tokyo',
-				share_message: 'Thank you'
-			})
-		);
-
-		expect(answer).toEqual({ saved: 'campaign-settings' });
+		const answer = await press(pageId, EDIT_FORMS.campaignEnd, [
+			['end_date', endDayOf(ended) ?? ''],
+			['time_zone', 'Asia/Tokyo']
+		]);
+		expect(answer).toEqual({ saved: 'campaign-end' });
 		const { content } = await stored(pageId);
-		expect(content.shareMessage).toBe('Thank you');
 		expect([content.endsAt, content.endsZone]).toEqual([ended.endsAt, ended.endsZone]);
 	});
 
@@ -405,11 +445,10 @@ describe('Settings', () => {
 	it('refuses an end date already over under its box', async () => {
 		const pageId = await insertPage(db, 'campaign');
 
-		const answer = await press(
-			pageId,
-			EDIT_FORMS.campaignSettings,
-			SETTINGS_BOXES({ end_date: '2001-01-01', time_zone: 'UTC' })
-		);
+		const answer = await press(pageId, EDIT_FORMS.campaignEnd, [
+			['end_date', '2001-01-01'],
+			['time_zone', 'UTC']
+		]);
 
 		expect(refusal(answer)).toMatchObject({
 			status: 400,
@@ -425,12 +464,29 @@ const upload = () =>
 		new Uint8Array([1, 2, 3])
 	);
 
+const MEDIA = (id: string, text = 'Warm by May.', share = 'Join us'): [string, string][] => [
+	['hero_image_id', id],
+	['story', story(text)],
+	['share_message', share]
+];
 describe('Media', () => {
+	it('refuses a description over 3,000 characters under its box, and leaves the share message alone', async () => {
+		const pageId = await insertPage(db, 'campaign');
+
+		const answer = await press(pageId, EDIT_FORMS.campaignMedia, MEDIA('', 'x'.repeat(3001)));
+
+		expect(refusal(answer)).toMatchObject({
+			status: 400,
+			error: { story: ['at most 3,000 characters'] }
+		});
+		expect((await stored(pageId)).content.shareMessage).toBeUndefined();
+	});
+
 	it('places the banner by its upload’s id', async () => {
 		const pageId = await insertPage(db, 'campaign', withPage({}), { published: true });
 		const banner = await upload();
 
-		const answer = await press(pageId, EDIT_FORMS.campaignMedia, [['hero_image_id', banner]]);
+		const answer = await press(pageId, EDIT_FORMS.campaignMedia, MEDIA(banner));
 
 		expect(answer).toEqual({ saved: 'campaign-media' });
 		expect((await stored(pageId)).content.hero).toEqual({ imageId: banner, alt: null });
@@ -444,13 +500,13 @@ describe('Media', () => {
 			withPage({ hero: { imageId: banner, alt: 'Coats on a rail' } })
 		);
 
-		await press(pageId, EDIT_FORMS.campaignMedia, [['hero_image_id', banner]]);
+		await press(pageId, EDIT_FORMS.campaignMedia, MEDIA(banner));
 		expect((await stored(pageId)).content.hero).toEqual({
 			imageId: banner,
 			alt: 'Coats on a rail'
 		});
 
-		await press(pageId, EDIT_FORMS.campaignMedia, [['hero_image_id', '']]);
+		await press(pageId, EDIT_FORMS.campaignMedia, MEDIA(''));
 		expect((await stored(pageId)).content.hero).toBeUndefined();
 		expect(await imageStored(db, banner)).toEqual({ row: false, bytes: false });
 	});
@@ -463,8 +519,8 @@ describe('Media', () => {
 			await insertPage(db, 'campaign', heroShowing(shared), { published: true })
 		];
 
-		await press(first, EDIT_FORMS.campaignMedia, [['hero_image_id', await upload()]]);
-		await press(second, EDIT_FORMS.campaignMedia, [['hero_image_id', await upload()]]);
+		await press(first, EDIT_FORMS.campaignMedia, MEDIA(await upload()));
+		await press(second, EDIT_FORMS.campaignMedia, MEDIA(await upload()));
 
 		expect(await imageStored(db, alone)).toEqual({ row: false, bytes: false });
 		expect(await imageStored(db, shared)).toEqual({ row: true, bytes: true });
@@ -474,7 +530,7 @@ describe('Media', () => {
 		const pageId = await insertPage(db, 'campaign');
 		const missing = crypto.randomUUID();
 
-		const answer = await press(pageId, EDIT_FORMS.campaignMedia, [['hero_image_id', missing]]);
+		const answer = await press(pageId, EDIT_FORMS.campaignMedia, MEDIA(missing));
 
 		expect(refusal(answer)).toMatchObject({
 			status: 400,
@@ -489,12 +545,9 @@ const story = (text: string) =>
 		content: [{ type: 'paragraph', content: [{ type: 'text', text }] }]
 	});
 
-const GENERAL = (
-	over: { name?: string; slug?: string; story?: string } = {}
-): [string, string][] => [
+const GENERAL = (over: { name?: string; slug?: string } = {}): [string, string][] => [
 	['name', over.name ?? 'Winter coat drive'],
-	['slug', over.slug ?? ''],
-	['story', over.story ?? story('Every child warm by December.')]
+	['slug', over.slug ?? '']
 ];
 
 /** General's boxes as the card draws them over `pageId`, with `over` typed in. */
@@ -512,18 +565,19 @@ async function slugged(pageId: string, slug: string) {
 }
 
 describe('General', () => {
-	it('writes the name, the link and the description at once, the name reaching its settings row', async () => {
+	it('renames the campaign and its settings row and changes the link without losing its description', async () => {
 		const pageId = await insertPage(db, 'campaign');
 		const [from, to] = [fresh('coats'), fresh('spring-coats')];
 		await slugged(pageId, from);
-
+		expect(await press(pageId, EDIT_FORMS.campaignMedia, MEDIA(''))).toEqual({
+			saved: 'campaign-media'
+		});
 		const answer = await press(
 			pageId,
 			EDIT_FORMS.campaignGeneral,
 			await general(pageId, {
 				name: 'Spring coat drive',
-				slug: to,
-				story: story('Warm by May.')
+				slug: to
 			})
 		);
 
@@ -532,6 +586,7 @@ describe('General', () => {
 		expect(row).toMatchObject({ name: 'Spring coat drive', slug: to });
 		expect(owned.name).toBe('Spring coat drive');
 		expect(content.story).toEqual(JSON.parse(story('Warm by May.')));
+		expect(content.shareMessage).toBe('Join us');
 	});
 
 	it.each([
@@ -611,26 +666,10 @@ describe('General', () => {
 		expect(refusal(answer)).toMatchObject({ status: 400, error: { slug: [said] } });
 	});
 
-	it('refuses a description over 3,000 characters under its box, and renames nothing', async () => {
-		const pageId = await insertPage(db, 'campaign');
-
-		const answer = await press(
-			pageId,
-			EDIT_FORMS.campaignGeneral,
-			await general(pageId, { name: 'Renamed', story: story('x'.repeat(3001)) })
-		);
-
-		expect(refusal(answer)).toMatchObject({
-			status: 400,
-			error: { story: ['at most 3,000 characters'] }
-		});
-		expect((await stored(pageId)).row.name).toBe('Winter coat drive');
-	});
-
 	it('refuses a press drawn before another save, and renames nothing', async () => {
 		const pageId = await insertPage(db, 'campaign');
 		const drawn = (await stored(pageId)).row.updatedAt.getTime();
-		await press(pageId, EDIT_FORMS.campaignGoal, GOAL_BOXES([['30', '']]));
+		await press(pageId, EDIT_FORMS.campaignGiving, GIVING_BOXES([['30', '']]));
 
 		const answer = await press(
 			pageId,
@@ -653,16 +692,21 @@ describe('the Donation page’s cards', () => {
 		...extra
 	});
 
+	const HOME = (banner: string): [string, string][] => [
+		['heading', 'Give today'],
+		['banner_image_id', banner],
+		['share_message', 'Join me']
+	];
 	it('writes the title to the page', async () => {
 		const pageId = await insertPage(db, 'donation_page', donationPage());
 
-		const answer = await press(pageId, EDIT_FORMS.donationPageGeneral, [['heading', 'Give today']]);
+		const answer = await press(pageId, EDIT_FORMS.donationPageGeneral, HOME(''));
 
 		expect(answer).toEqual({ saved: 'donation-page-general' });
 		expect((await stored(pageId)).content.heading).toBe('Give today');
 	});
 
-	it('writes the program, the bounds and up to twelve suggested amounts to the settings row, switches kept', async () => {
+	it('writes the bounds and up to twelve suggested amounts to the settings row, switches kept', async () => {
 		const pageId = await insertPage(
 			db,
 			'donation_page',
@@ -671,8 +715,6 @@ describe('the Donation page’s cards', () => {
 		const amounts = Array.from({ length: 12 }, (_, at) => String((at + 1) * 10));
 
 		const answer = await press(pageId, EDIT_FORMS.donationPageGiving, [
-			['program_mode', 'none'],
-			['program_id', ''],
 			['min_minor', '5'],
 			['max_minor', '1,000'],
 			...amounts.map((amount, at): [string, string] => [`suggested_amounts[${at}]`, amount])
@@ -691,8 +733,6 @@ describe('the Donation page’s cards', () => {
 		const amounts = Array.from({ length: 13 }, (_, at) => String((at + 1) * 10));
 
 		const answer = await press(pageId, EDIT_FORMS.donationPageGiving, [
-			['program_mode', 'none'],
-			['program_id', ''],
 			['min_minor', '5'],
 			['max_minor', '1,000'],
 			...amounts.map((amount, at): [string, string] => [`suggested_amounts[${at}]`, amount])
@@ -704,13 +744,17 @@ describe('the Donation page’s cards', () => {
 		});
 	});
 
-	it('writes the switches and the share message to the page', async () => {
+	it('saves the program and switches while keeping the share message', async () => {
 		const pageId = await insertPage(db, 'donation_page', donationPage());
 
-		const answer = await press(pageId, EDIT_FORMS.donationPageSettings, [
-			['dedication_on', 'on'],
-			['share_message', 'Join me']
-		]);
+		await press(pageId, EDIT_FORMS.donationPageGeneral, HOME(''));
+		const id = await aProgram('School books');
+		const answer = await press(
+			pageId,
+			EDIT_FORMS.donationPageSettings,
+			SETTINGS_BOXES({ program_mode: 'pinned', program_id: id, dedication_on: 'on' })
+		);
+		expect((await stored(pageId)).owned.programId).toBe(id);
 
 		expect(answer).toEqual({ saved: 'donation-page-settings' });
 		const { content } = await stored(pageId);
@@ -724,22 +768,20 @@ describe('the Donation page’s cards', () => {
 			{ kind: 'photo', contentType: 'image/webp', width, height, alt: null },
 			new Uint8Array([1, 2, 3])
 		);
-	const ABOUT = (
-		over: { mission?: string; vision?: string; banner?: string } = {}
-	): [string, string][] => [
+	const ABOUT = (over: { mission?: string; vision?: string } = {}): [string, string][] => [
 		['mission', over.mission ?? ''],
-		['vision', over.vision ?? ''],
-		['banner_image_id', over.banner ?? '']
+		['vision', over.vision ?? '']
 	];
 
-	it('writes the mission, the vision and the banner to the page, and blank boxes take them off', async () => {
+	it('writes and clears the mission and vision without changing the banner', async () => {
 		const pageId = await insertPage(db, 'donation_page', donationPage());
 		const id = await banner();
+		await press(pageId, EDIT_FORMS.donationPageGeneral, HOME(id));
 
 		const answer = await press(
 			pageId,
 			EDIT_FORMS.donationPageAbout,
-			ABOUT({ mission: ' Clean water.\r\nFor everyone. ', vision: 'No one thirsty.', banner: id })
+			ABOUT({ mission: ' Clean water.\r\nFor everyone. ', vision: 'No one thirsty.' })
 		);
 
 		expect(answer).toEqual({ saved: 'donation-page-about' });
@@ -747,12 +789,16 @@ describe('the Donation page’s cards', () => {
 			donationPage({
 				mission: 'Clean water.\nFor everyone.',
 				vision: 'No one thirsty.',
-				bannerImageId: id
+				bannerImageId: id,
+				heading: 'Give today',
+				shareMessage: 'Join me'
 			})
 		);
 
 		await press(pageId, EDIT_FORMS.donationPageAbout, ABOUT());
-		expect((await stored(pageId)).content).toEqual(donationPage());
+		expect((await stored(pageId)).content).toEqual(
+			donationPage({ bannerImageId: id, heading: 'Give today', shareMessage: 'Join me' })
+		);
 	});
 
 	it('refuses a mission over 2,000 characters under its box, writing nothing', async () => {
@@ -775,15 +821,11 @@ describe('the Donation page’s cards', () => {
 		const pageId = await insertPage(db, 'donation_page', donationPage());
 		const missing = crypto.randomUUID();
 
-		const unknown = await press(
-			pageId,
-			EDIT_FORMS.donationPageAbout,
-			ABOUT({ mission: 'Clean water.', banner: missing })
-		);
+		const unknown = await press(pageId, EDIT_FORMS.donationPageGeneral, HOME(missing));
 		const square = await press(
 			pageId,
-			EDIT_FORMS.donationPageAbout,
-			ABOUT({ mission: 'Clean water.', banner: await banner(1600, 1600) })
+			EDIT_FORMS.donationPageGeneral,
+			HOME(await banner(1600, 1600))
 		);
 
 		expect(refusal(unknown)).toMatchObject({
@@ -799,8 +841,7 @@ describe('the Donation page’s cards', () => {
 
 	it('frees a banner the page no longer places', async () => {
 		const pageId = await insertPage(db, 'donation_page', donationPage());
-		const place = (id: string) =>
-			press(pageId, EDIT_FORMS.donationPageAbout, ABOUT({ banner: id }));
+		const place = (id: string) => press(pageId, EDIT_FORMS.donationPageGeneral, HOME(id));
 		const [first, second] = [await banner(), await banner()];
 		await place(first);
 

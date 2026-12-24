@@ -766,14 +766,7 @@ describe('a campaign its editor publishes', () => {
 
 		await press(pageId, 'campaign-settings', {
 			program_mode: 'pinned',
-			program_id: coats?.id ?? '',
-			min_minor: '5',
-			max_minor: '5000',
-			benefit_description: '',
-			benefit_value_minor: '',
-			share_message: '',
-			end_date: '',
-			time_zone: ''
+			program_id: coats?.id ?? ''
 		});
 		await press(pageId, 'page-published', { published: 'on' });
 
@@ -800,13 +793,7 @@ describe('a campaign its editor publishes', () => {
 		await press(pageId, 'campaign-settings', {
 			program_mode: 'none',
 			program_id: '',
-			min_minor: '5',
-			max_minor: '5000',
-			benefit_description: '',
-			benefit_value_minor: '',
-			share_message: '',
-			end_date: '',
-			time_zone: '',
+
 			[box]: 'on'
 		});
 		expect(await opened()).toEqual(opening);
@@ -831,16 +818,14 @@ describe('a campaign its editor publishes', () => {
 
 		await press(pageId, 'campaign-settings', {
 			program_mode: 'pinned',
-			program_id: coats?.id ?? '',
+			program_id: coats?.id ?? ''
+		});
+		await press(pageId, 'campaign-giving', {
 			min_minor: '15',
 			max_minor: '5000',
-			benefit_description: '',
-			benefit_value_minor: '',
-			share_message: '',
-			end_date: '',
-			time_zone: ''
+			'amount[0]': '25',
+			'amount_label[0]': ''
 		});
-
 		const after = await drawn();
 		expect(after).toMatchObject({
 			formId: before.formId,
@@ -876,22 +861,12 @@ describe('a campaign its editor publishes', () => {
 		await press(taker, 'campaign-general', {
 			name: 'Coats for kids',
 			slug: 'winter-coat-drive',
-			story: JSON.stringify({ type: 'doc', content: [{ type: 'paragraph' }] }),
+
 			takeover: 'on'
 		});
 		await press(taker, 'page-published', { published: 'on' });
 
-		await press(ended, 'campaign-settings', {
-			program_mode: 'none',
-			program_id: '',
-			min_minor: '5',
-			max_minor: '5000',
-			benefit_description: '',
-			benefit_value_minor: '',
-			share_message: '',
-			end_date: '',
-			time_zone: ''
-		});
+		await press(ended, 'campaign-end', { end_date: '', time_zone: '' });
 
 		const back = await visit('/winter-coat-drive-2');
 		expect(back.status).toBe(200);

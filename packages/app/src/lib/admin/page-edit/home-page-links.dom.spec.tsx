@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { HomePageLinks } from './home-page-links';
+import { PageLinks } from './home-page-links';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -23,13 +23,13 @@ function mount() {
 	const root = document.createElement('div');
 	document.body.appendChild(root);
 	const mounted = createRoot(root);
-	act(() => mounted.render(<HomePageLinks url={URL_SHOWN} />));
+	act(() => mounted.render(<PageLinks href="/" url={URL_SHOWN} />));
 	onTestFinished(() => {
 		act(() => mounted.unmount());
 		root.remove();
 	});
-	const copy = root.querySelector<HTMLButtonElement>('button[aria-label="Copy link"]');
-	if (copy === null) throw new Error('no Copy link button');
+	const copy = root.querySelector<HTMLButtonElement>('button[aria-label="Copy page link"]');
+	if (copy === null) throw new Error('no Copy page link button');
 	return { root, copy };
 }
 
@@ -52,8 +52,8 @@ describe('the Home page’s links', () => {
 		});
 
 		expect(writeText).toHaveBeenCalledWith(URL_SHOWN);
-		expect(copy.getAttribute('aria-label')).toBe('Link copied');
-		expect(copy.getAttribute('data-done')).toBe('true');
+		expect(copy.getAttribute('aria-label')).toBe('Copied');
+
 		expect(root.querySelector('input')).toBeNull();
 	});
 
@@ -70,12 +70,10 @@ describe('the Home page’s links', () => {
 			await vi.advanceTimersByTimeAsync(10);
 		});
 
-		const shown = root.querySelector<HTMLInputElement>('input[aria-label="Home page link"]');
+		const shown = root.querySelector<HTMLInputElement>('input[aria-label="Page link"]');
 		expect(shown?.value).toBe(URL_SHOWN);
 		expect(shown?.readOnly).toBe(true);
-		expect(root.querySelector('[aria-live="polite"]')?.textContent).toContain(
-			'The link is shown below, to copy by hand.'
-		);
+		expect(root.querySelector('[aria-live="polite"]')?.textContent).toContain('Copy blocked');
 		shown?.focus();
 		expect(shown?.selectionStart).toBe(0);
 		expect(shown?.selectionEnd).toBe(URL_SHOWN.length);

@@ -254,6 +254,16 @@ export async function readTarget(db: Db, target: SettingsTarget): Promise<Page |
 	return row ?? null;
 }
 
+export async function programAvailable(
+	db: Db,
+	owned: Pick<StoredForm, 'programId'>,
+	program: ParsedFormProgram
+): Promise<boolean> {
+	if (program.programId === null || program.programId === owned.programId) return true;
+	const offered = await readActivePrograms(db);
+	return offered.some((cause) => cause.id === program.programId);
+}
+
 /**
  * the program, the bounds, the benefit and the suggested amounts as `owned` is to hold them, each
  * already read by a form's own rules (../forms/form-input.ts). a program newly pinned must be one
@@ -265,10 +275,7 @@ export async function ownedSettingsAfter(
 	input: { readonly program: ParsedFormProgram; readonly giving: ParsedFormGiving }
 ): Promise<OwnedSettings | 'unknown_program'> {
 	const { programMode, programId } = input.program;
-	if (programId !== null && programId !== owned.programId) {
-		const offered = await readActivePrograms(db);
-		if (!offered.some((cause) => cause.id === programId)) return 'unknown_program';
-	}
+	if (!(await programAvailable(db, owned, input.program))) return 'unknown_program';
 	return {
 		programMode,
 		programId,

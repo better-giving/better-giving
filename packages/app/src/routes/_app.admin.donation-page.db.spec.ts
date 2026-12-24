@@ -167,7 +167,11 @@ describe('a section’s Save', () => {
 	it('writes a title to the page itself', async () => {
 		const { version } = await open();
 
-		const saved = await post('donation-page-general', version, { heading: 'Give to Elm Street' });
+		const saved = await post('donation-page-general', version, {
+			banner_image_id: '',
+			share_message: '',
+			heading: 'Give to Elm Street'
+		});
 
 		expect(saved.status).toBe(200);
 		expect(await saved.json()).toEqual({ saved: 'donation-page-general' });
@@ -183,8 +187,6 @@ describe('a section’s Save', () => {
 		const { version } = await open();
 
 		const saved = await post('donation-page-giving', version, {
-			program_mode: 'none',
-			program_id: '',
 			min_minor: '5',
 			max_minor: '5,000',
 			'suggested_amounts[0]': '1,000'
@@ -201,28 +203,31 @@ describe('a section’s Save', () => {
 		});
 	});
 
-	it('ticks and unticks the switches, and sets and clears the share message', async () => {
-		let { version } = await open();
-
-		await post('donation-page-settings', version, {
-			open_on_monthly: 'on',
+	it('ticks and unticks the switches, keeping the share message saved with the title', async () => {
+		const { version } = await open();
+		await post('donation-page-general', version, {
+			heading: '',
+			banner_image_id: '',
 			share_message: 'I gave to Elm Street.'
+		});
+		await post('donation-page-settings', (await open()).version, {
+			program_mode: 'none',
+			program_id: '',
+			open_on_monthly: 'on'
 		});
 		const ticked = await open();
 		expect(ticked.seeds.settings.boxes).toMatchObject({
 			open_on_monthly: true,
-			dedication_on: false,
-			share_message: 'I gave to Elm Street.'
+			dedication_on: false
 		});
-
-		version = ticked.version;
-		await post('donation-page-settings', version, { share_message: '' });
-		expect((await open()).seeds.settings.boxes).toMatchObject({
-			open_on_monthly: false,
-			share_message: ''
+		await post('donation-page-settings', ticked.version, { program_mode: 'none', program_id: '' });
+		expect(await open()).toMatchObject({
+			seeds: {
+				general: { boxes: { share_message: 'I gave to Elm Street.' } },
+				settings: { boxes: { open_on_monthly: false } }
+			}
 		});
 	});
-
 	it('refuses a campaign’s card, which the Donation page does not carry, writing nothing', async () => {
 		const { version } = await open();
 		const before = await donationPage();
@@ -235,10 +240,18 @@ describe('a section’s Save', () => {
 
 	it('refuses a save drawn before the page last moved, at 409, writing nothing', async () => {
 		const { version } = await open();
-		await post('donation-page-general', version, { heading: 'First' });
+		await post('donation-page-general', version, {
+			banner_image_id: '',
+			share_message: '',
+			heading: 'First'
+		});
 		const between = await donationPage();
 
-		const refused = await post('donation-page-general', version, { heading: 'Second' });
+		const refused = await post('donation-page-general', version, {
+			banner_image_id: '',
+			share_message: '',
+			heading: 'Second'
+		});
 
 		expect(refused.status).toBe(409);
 		expect(await donationPage()).toEqual(between);

@@ -211,6 +211,7 @@ type FormGivingFieldsProps = {
 	readonly currency: string;
 	/** the group's heading, on a card that heads each of its groups. */
 	readonly heading?: 'h3' | undefined;
+	readonly homePage?: boolean;
 };
 
 export function FormGivingFields({
@@ -218,6 +219,7 @@ export function FormGivingFields({
 	benefit,
 	amounts,
 	currency,
+	homePage = false,
 	heading: Heading
 }: FormGivingFieldsProps) {
 	const hydrated = useHydrated();
@@ -432,7 +434,11 @@ export function FormGivingFields({
 					id={amounts.id}
 					legend={FORM_FIELD_LABELS.suggested_amounts}
 					rowLabel="suggested amount"
-					hint="A donor sees these in the order you write them, and can still give any amount between the smallest and largest gift."
+					hint={
+						homePage
+							? 'Donors see them in this order and can still type their own.'
+							: 'A donor sees these in the order you write them, and can still give any amount between the smallest and largest gift.'
+					}
 					describedBy={capError ? capErrorId : undefined}
 					placeholder={suggestedExample}
 					addLabel="Add an amount"
@@ -467,21 +473,23 @@ export function FormGivingFields({
 				    are one decision and the legend is what names it, and a group that appeared on a
 				    failed save would be a page re-arranging itself around a mistake. */}
 				<fieldset className="adm-fieldset" ref={bounds}>
-					<legend className="adm-fieldset__legend">Gift bounds</legend>
+					<legend className={homePage ? 'adm-vh' : 'adm-fieldset__legend'}>Gift bounds</legend>
 
 					{/* each thumb is named by its box's own label and read out as its box's figure, so
 					    a screen reader hears the thumbs and the boxes as the same two bounds — $30 and
 					    not the $25 stop a box holding $30 stands its thumb on. */}
-					<RangeSlider
-						stops={stops}
-						value={[marks[0].stop, marks[1].stop]}
-						readings={[
-							formatMinorBrief(marks[0].minor, currency),
-							formatMinorBrief(marks[1].minor, currency)
-						]}
-						onValueChange={moved}
-						thumbLabels={[FORM_FIELD_LABELS.min_minor, FORM_FIELD_LABELS.max_minor]}
-					/>
+					{homePage ? null : (
+						<RangeSlider
+							stops={stops}
+							value={[marks[0].stop, marks[1].stop]}
+							readings={[
+								formatMinorBrief(marks[0].minor, currency),
+								formatMinorBrief(marks[1].minor, currency)
+							]}
+							onValueChange={moved}
+							thumbLabels={[FORM_FIELD_LABELS.min_minor, FORM_FIELD_LABELS.max_minor]}
+						/>
+					)}
 
 					{/* the two bounds are one decision read together, so they sit side by side once
 					    there is room for them to. the pair layout without a fieldset, because a

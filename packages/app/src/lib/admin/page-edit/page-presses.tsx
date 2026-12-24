@@ -1,5 +1,4 @@
 import { Button } from '@better-giving/operator/components/controls/Button';
-import { Section } from '@better-giving/operator/components/shell/Layout';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { useState } from 'react';
 import { useSubmit } from 'react-router';
@@ -24,11 +23,12 @@ function usePagePress(
 	boxes: () => Readonly<Record<string, string>> = () => ({})
 ) {
 	const submit = useSubmit();
-	const { posted } = useScreenWrite();
+	const { posted, writing } = useScreenWrite();
 	const answer = useScreenAnswer();
 	const [question, setQuestion] = useState<{ readonly over: typeof answer } | null>(null);
 	return {
 		asking: question !== null,
+		held: writing,
 		ask: () => setQuestion({ over: answer }),
 		cancel: () => setQuestion(null),
 		busy: posted === id,
@@ -67,14 +67,17 @@ export function UnreadablePage({
 export function ResetCard({ version }: { readonly version: number }) {
 	const reset = usePagePress(RESET_FORM_ID, version);
 	return (
-		<Section card>
-			<h2>Reset to default</h2>
-			<p className="adm-prose">Puts the Home page back to the default. Donors see it at once.</p>
-			<div className="adm-actions">
-				<Button type="button" variant="danger" onClick={reset.ask}>
-					Reset to default
-				</Button>
-			</div>
+		<div className="adm-actions adm-edit-final">
+			<Button
+				type="button"
+				variant="quiet"
+				aria-disabled={reset.held || undefined}
+				onClick={() => {
+					if (!reset.held) reset.ask();
+				}}
+			>
+				Reset to default
+			</Button>
 			{reset.asking ? (
 				<ResetConfirm
 					resetting={reset.busy}
@@ -83,7 +86,7 @@ export function ResetCard({ version }: { readonly version: number }) {
 					refusal={reset.refusal}
 				/>
 			) : null}
-		</Section>
+		</div>
 	);
 }
 
@@ -103,20 +106,17 @@ export function EndCard({
 		[END_ZONE]: Intl.DateTimeFormat().resolvedOptions().timeZone
 	}));
 	return (
-		<Section card>
-			<div className="adm-rowcard">
-				<div>
-					<h2>End campaign</h2>
-					<p className="adm-hint">
-						{isPublic
-							? 'Its page shows it has ended and takes no more gifts. Gifts already made are kept.'
-							: 'It stays off your site, and another campaign can take its link. Gifts already made are kept.'}
-					</p>
-				</div>
-				<Button type="button" variant="danger" onClick={end.ask}>
-					End campaign
-				</Button>
-			</div>
+		<div className="adm-actions adm-edit-final">
+			<Button
+				type="button"
+				variant="quiet"
+				aria-disabled={end.held || undefined}
+				onClick={() => {
+					if (!end.held) end.ask();
+				}}
+			>
+				End campaign
+			</Button>
 			{end.asking ? (
 				<EndConfirm
 					name={name}
@@ -128,7 +128,7 @@ export function EndCard({
 					refusal={end.refusal}
 				/>
 			) : null}
-		</Section>
+		</div>
 	);
 }
 
@@ -136,13 +136,17 @@ export function EndCard({
 export function DeleteCard({ name, version }: { readonly name: string; readonly version: number }) {
 	const remove = usePagePress(DELETE_FORM_ID, version);
 	return (
-		<Section card>
-			<div className="adm-rowcard">
-				<h2>Delete campaign</h2>
-				<Button type="button" variant="danger" onClick={remove.ask}>
-					Delete campaign
-				</Button>
-			</div>
+		<div className="adm-actions adm-edit-final">
+			<Button
+				type="button"
+				variant="quiet"
+				aria-disabled={remove.held || undefined}
+				onClick={() => {
+					if (!remove.held) remove.ask();
+				}}
+			>
+				Delete campaign
+			</Button>
 			{remove.asking ? (
 				<DeleteConfirm
 					name={name}
@@ -152,6 +156,6 @@ export function DeleteCard({ name, version }: { readonly name: string; readonly 
 					refusal={remove.refusal}
 				/>
 			) : null}
-		</Section>
+		</div>
 	);
 }

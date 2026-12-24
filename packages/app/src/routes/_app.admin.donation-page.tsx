@@ -1,7 +1,6 @@
 import { Column } from '@better-giving/operator/components/shell/Layout';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { ScreenHeading } from '$lib/admin/crumbs';
-import { useLandedToast } from '$lib/admin/landed-toast';
 import {
 	DonationPageAboutCard,
 	DonationPageGeneralCard,
@@ -10,11 +9,9 @@ import {
 } from '$lib/admin/page-edit/donation-page-cards';
 import { DonationPageVideosCard } from '$lib/admin/page-edit/videos-card';
 import { ResetCard, UnreadablePage } from '$lib/admin/page-edit/page-presses';
-import { HomePageLinks } from '$lib/admin/page-edit/home-page-links';
-import { useScreenWrite } from '$lib/admin/page-edit/section-card';
+import { PageLinks } from '$lib/admin/page-edit/home-page-links';
 import { screenTitle } from '$lib/admin/screen-title';
 import { formPress } from '$lib/admin/unreached';
-import type { AdminActionData } from '$lib/admin/use-admin-form';
 import { DONATION_PAGE_EDIT_FORM_IDS } from '$lib/page/edit-forms';
 import { VIDEO_FORM_IDS, VIDEO_FORMS } from '$lib/page/videos';
 import { RESET_FORM_ID } from '$lib/page/publish-form';
@@ -33,10 +30,10 @@ import { database, platform } from '../context';
 import type { Route } from './+types/_app.admin.donation-page';
 
 // the home page's edit page, reached from the rail's Home page row
-// ($lib/admin/destinations.ts): a plain form of section cards — General, About us, Videos,
-// Donation settings, Settings — under the presses that open and copy the live page, and Reset to
+// ($lib/admin/destinations.ts): a plain form of section cards — Title, About us, Videos,
+// Gift amounts, Donation box — under the presses that open and copy the live page, and Reset to
 // default at the foot while there is something to reset. the page is always at the deployment's own
-// address (`/`) and always published, so it has no name, no link and no switch. its Open Home page
+// address (`/`) and always published, so it has no name, no link and no switch. its View page link
 // opens the live page in a new tab, the one press on this surface that does: the shell carries no
 // way to it (@better-giving/operator's Shell.jsx).
 //
@@ -46,7 +43,7 @@ import type { Route } from './+types/_app.admin.donation-page';
 //
 // **every Save writes the page**, a card at a time ($lib/server/pages/section-saves.ts, and the
 // Videos card's presses in $lib/server/pages/videos.ts), and donors see it at once. until Donation
-// settings is saved, the program follows the active programs ($lib/server/pages/donation-page.ts).
+// box is saved, the program follows the active programs ($lib/server/pages/donation-page.ts).
 //
 // **a page the read rule refuses** ($lib/server/pages/document.ts) opens on a notice in the cards'
 // place, with Reset to default, which repairs it ($lib/server/pages/reset.ts).
@@ -119,22 +116,12 @@ export function clientAction({ request, serverAction }: Route.ClientActionArgs) 
 	return formPress(request, serverAction);
 }
 
-/** what a press that landed says, or null for one the page shows itself, as a video's own card does. */
-function landedWords(answer: AdminActionData): string | null {
-	if (answer?.reset === true) return 'Home page reset';
-	const section = DONATION_PAGE_EDIT_FORM_IDS.some((form) => form === answer?.saved);
-	return section ? 'Home page saved' : null;
-}
-
-export default function DonationPageEditPage({ loaderData, actionData }: Route.ComponentProps) {
+export default function DonationPageEditPage({ loaderData }: Route.ComponentProps) {
 	const { copyUrl, version, takingGifts } = loaderData;
-	// once the page is read again, which takes Reset's question down: a toast is unreadable under it.
-	const { writing } = useScreenWrite();
-	useLandedToast(actionData, writing ? null : landedWords(actionData));
 	return (
 		<Column>
 			<ScreenHeading title={SCREEN_TITLE} />
-			<HomePageLinks url={copyUrl} />
+			<PageLinks href="/" url={copyUrl} />
 			{takingGifts ? null : (
 				<Banner tone="attention" word="Not taking gifts">
 					Donors who open the page are told it can’t take a gift right now.

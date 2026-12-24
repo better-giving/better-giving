@@ -113,7 +113,7 @@ async function general(pageId: string, fields: Record<string, string>, drawn?: s
 		{
 			name: row.name ?? '',
 			slug: row.slug ?? '',
-			story: story('Coats for every child.'),
+
 			...fields
 		},
 		drawn
@@ -146,6 +146,7 @@ describe('the edit page', () => {
 			unreadable: false,
 			name: 'Winter coat drive',
 			host: 'donations.example.workers.dev/',
+			origin: ORIGIN,
 			version: (await stored(pageId)).updatedAt.getTime(),
 			status: {
 				state: 'never_published',
@@ -187,29 +188,48 @@ describe('a section’s Save', () => {
 	it('is what donors of a published campaign see at once', async () => {
 		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'live');
 
-		const saved = await general(pageId, { story: story('Every child warm this winter.') });
+		const saved = await post(pageId, 'campaign-media', {
+			hero_image_id: '',
+			share_message: '',
+			story: story('Every child warm this winter.')
+		});
 
 		expect(saved.status).toBe(200);
-		expect(await saved.json()).toEqual({ saved: 'campaign-general' });
+		expect(await saved.json()).toEqual({ saved: 'campaign-media' });
 		const served = await readServedCampaign(db, 'winter-coat-drive', Date.now());
 		expect(served?.content).toContain('Every child warm this winter.');
 	});
 
-	it('keeps an unpublished campaign from donors', async () => {
-		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'unpublished');
+	it('keeps edits private while off and shows the latest save at the same link when switched back on', async () => {
+		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'live');
+		expect((await post(pageId, 'page-published', { published: 'off' })).status).toBe(200);
 
-		expect((await general(pageId, { story: story('Not for donors.') })).status).toBe(200);
-
-		expect((await stored(pageId)).content).toContain('Not for donors.');
+		const saved = await post(pageId, 'campaign-media', {
+			hero_image_id: '',
+			share_message: '',
+			story: story('Coats are available on Friday.')
+		});
+		expect(saved.status).toBe(200);
+		const { content } = await stored(pageId);
+		expect(content).toContain('Coats are available on Friday.');
 		expect(await readServedCampaign(db, 'winter-coat-drive', Date.now())).toBeNull();
+
+		expect((await post(pageId, 'page-published', { published: 'on' })).status).toBe(200);
+		const served = await readServedCampaign(db, 'winter-coat-drive', Date.now());
+		expect(served?.content).toBe(content);
 	});
 
 	it('saves suggested amounts with their labels, up to four', async () => {
 		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'never_published');
 
-		const saved = await post(pageId, 'campaign-goal', {
+		const goal = await post(pageId, 'campaign-goal', {
 			goal_mode: 'fixed',
-			goal_amount: '5,000',
+			goal_amount: '5,000'
+		});
+		expect(goal.status).toBe(200);
+		const saved = await post(pageId, 'campaign-giving', {
+			min_minor: '5',
+			max_minor: '5000',
 			'amount[0]': '25',
 			'amount_label[0]': 'A scarf',
 			'amount[1]': '100',
@@ -222,11 +242,30 @@ describe('a section’s Save', () => {
 				goal: {
 					boxes: {
 						goal_mode: 'fixed',
-						goal_amount: '5,000',
-						amount: ['25', '100'],
-						amount_label: ['A scarf', '']
+						goal_amount: '5,000'
 					}
-				}
+				},
+				giving: { boxes: { amount: ['25', '100'], amount_label: ['A scarf', ''] } }
+			}
+		});
+	});
+
+	it('loads the saved benefit with the monthly choice hidden but preserved', async () => {
+		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'live');
+		await post(pageId, 'campaign-settings', {
+			program_mode: 'none',
+			program_id: '',
+			open_on_monthly: 'on'
+		});
+		const saved = await post(pageId, 'campaign-benefit', {
+			benefit_description: 'A scarf',
+			benefit_value_minor: '1'
+		});
+		expect(saved.status).toBe(200);
+		expect(await (await open(pageId)).json()).toMatchObject({
+			seeds: {
+				benefit: { boxes: { benefit_description: 'A scarf', benefit_value_minor: '1' } },
+				settings: { hasBenefit: true, boxes: { open_on_monthly: true } }
 			}
 		});
 	});
@@ -238,7 +277,11 @@ describe('a section’s Save', () => {
 			['10', '20', '30', '40', '50'].map((amount, at) => [`amount[${at}]`, amount])
 		);
 
-		const refused = await post(pageId, 'campaign-goal', { goal_mode: 'none', ...fields });
+		const refused = await post(pageId, 'campaign-giving', {
+			min_minor: '5',
+			max_minor: '5,000',
+			...fields
+		});
 
 		expect(refused.status).toBe(400);
 		expect(await refusedUnder(refused, 'amount')).toEqual(['at most 4']);
@@ -248,10 +291,19 @@ describe('a section’s Save', () => {
 	it('refuses a save drawn before another save landed, writing nothing', async () => {
 		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'live');
 		const drawn = await version(pageId);
-		await general(pageId, { story: story('First.') });
+		await post(pageId, 'campaign-media', {
+			hero_image_id: '',
+			share_message: '',
+			story: story('First.')
+		});
 		const between = (await stored(pageId)).content;
 
-		const refused = await general(pageId, { story: story('Second.') }, drawn);
+		const refused = await post(
+			pageId,
+			'campaign-media',
+			{ hero_image_id: '', share_message: '', story: story('Second.') },
+			drawn
+		);
 
 		expect(refused.status).toBe(409);
 		expect((await stored(pageId)).content).toBe(between);
@@ -303,7 +355,11 @@ describe('the Published switch', () => {
 	it('refuses a press drawn before the campaign was last saved, moving nothing', async () => {
 		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'live');
 		const drawn = await version(pageId);
-		await general(pageId, { story: story('Saved since.') });
+		await post(pageId, 'campaign-media', {
+			hero_image_id: '',
+			share_message: '',
+			story: story('Saved since.')
+		});
 
 		const refused = await post(pageId, 'page-published', { published: 'off' }, drawn);
 
@@ -345,17 +401,7 @@ describe('End campaign and Delete campaign', () => {
 		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'live');
 		await post(pageId, 'page-end', {});
 
-		const cleared = await post(pageId, 'campaign-settings', {
-			program_mode: 'none',
-			program_id: '',
-			min_minor: '5',
-			max_minor: '5000',
-			benefit_description: '',
-			benefit_value_minor: '',
-			share_message: '',
-			end_date: '',
-			time_zone: ''
-		});
+		const cleared = await post(pageId, 'campaign-end', { end_date: '', time_zone: '' });
 
 		expect(cleared.status).toBe(200);
 		expect(await (await open(pageId)).json()).toMatchObject({
@@ -414,7 +460,11 @@ describe('End campaign and Delete campaign', () => {
 	] as const)('refuses %s drawn before the campaign was last saved', async (press, state) => {
 		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', state);
 		const drawn = await version(pageId);
-		await general(pageId, { story: story('Saved since.') });
+		await post(pageId, 'campaign-media', {
+			hero_image_id: '',
+			share_message: '',
+			story: story('Saved since.')
+		});
 
 		const refused = await post(pageId, press, { time_zone: 'UTC' }, drawn);
 

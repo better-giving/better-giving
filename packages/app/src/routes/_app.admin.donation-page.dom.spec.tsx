@@ -26,22 +26,25 @@ function fixture(hasEdits = false): Loaded {
 		unreadable: false,
 		hasEdits,
 		seeds: {
-			general: { boxes: { heading: '' } },
-			about: { boxes: { mission: '', vision: '', banner_image_id: '' }, banner: null },
+			general: { banner: null, boxes: { banner_image_id: '', share_message: '', heading: '' } },
+			about: { boxes: { mission: '', vision: '' } },
 			giving: {
 				boxes: {
-					program_mode: 'none',
-					program_id: '',
 					min_minor: '1',
 					max_minor: '10,000',
 					suggested_amounts: ['25']
 				},
-				currency: 'USD',
-				programs: [],
-				retired: null
+				currency: 'USD'
 			},
 			settings: {
-				boxes: { open_on_monthly: false, dedication_on: false, share_message: '' },
+				programs: [],
+				retired: null,
+				boxes: {
+					open_on_monthly: false,
+					dedication_on: false,
+					program_mode: 'none',
+					program_id: ''
+				},
 				monthlyOffered: true
 			},
 			videos: { videos: [], count: 0, cap: 6 }
@@ -98,6 +101,23 @@ async function screen() {
 						if (body.get(WHICH_FORM) === VIDEO_FORMS.move) {
 							return Response.json({ saved: VIDEO_FORMS.move, position: 2, count: 2 });
 						}
+						if (body.get(WHICH_FORM) === 'donation-page-general') {
+							drawn = {
+								...drawn,
+								version: 2,
+								seeds: {
+									...drawn.seeds,
+									general: {
+										banner: null,
+										boxes: {
+											banner_image_id: '',
+											share_message: '',
+											heading: String(body.get('heading'))
+										}
+									}
+								}
+							};
+						}
 						return Response.json({ saved: body.get(WHICH_FORM) });
 					}
 				} as never),
@@ -121,7 +141,9 @@ function button(name: string): HTMLButtonElement {
 
 const held = (press: HTMLElement) => press.getAttribute('aria-disabled') === 'true';
 const headings = () =>
-	[...document.querySelectorAll('section.adm-card h2')].map((one) => one.textContent);
+	[...document.querySelectorAll('section.ds-card h2, section.adm-card h2')].map(
+		(one) => one.textContent
+	);
 
 async function type(box: HTMLInputElement, text: string) {
 	await act(async () => {
@@ -131,14 +153,16 @@ async function type(box: HTMLInputElement, text: string) {
 }
 
 describe('the Home page edit page', () => {
-	it('is a form of its cards, About us after General, with no preview and no Published switch', async () => {
+	it('is a form of its cards, About us after Title, with no preview and no Published switch', async () => {
 		await screen();
 
 		expect(document.querySelector('iframe')).toBeNull();
-		expect(headings()).toEqual(['General', 'About us', 'Videos', 'Donation settings', 'Settings']);
+		expect(headings()).toEqual(['Title', 'About us', 'Videos', 'Gift amounts', 'Donation box']);
 		expect(document.querySelector('.adm-banner')).toBeNull();
-		const presses = [...document.querySelectorAll('button')].map((one) => one.textContent?.trim());
-		expect(presses).toContain('Copy link');
+		const presses = [...document.querySelectorAll('button')].map((one) =>
+			one.getAttribute('aria-label')
+		);
+		expect(presses).toContain('Copy page link');
 		expect(document.querySelector('[role="switch"][name="published"]')).toBeNull();
 	});
 
@@ -152,7 +176,7 @@ describe('the Home page edit page', () => {
 			one.getAttribute('href'),
 			one.getAttribute('target')
 		]);
-		expect(links).toEqual([['Open Home page', '/', '_blank']]);
+		expect(links).toEqual([['View page', '/', '_blank']]);
 	});
 
 	it('is titled Home page, heading and tab alike', async () => {
@@ -171,7 +195,7 @@ describe('the Home page edit page', () => {
 		drawn = fixture(true);
 		await screen();
 
-		expect(headings()).toContain('Reset to default');
+		expect(button('Reset to default')).toBeTruthy();
 	});
 
 	/** presses Reset to default inside `within`, the card or its question. */
@@ -186,19 +210,19 @@ describe('the Home page edit page', () => {
 		await settle();
 	};
 
-	it('tells a reset in a toast and moves focus to the heading, its card being gone', async () => {
+	it('moves focus to the heading after resetting', async () => {
 		drawn = fixture(true);
 		await screen();
 
 		await pressReset(document.body);
 		await pressReset(document.querySelector('dialog'));
 
-		expect(headings()).not.toContain('Reset to default');
+		expect(document.body.textContent).not.toContain('Reset to default');
 		expect(document.activeElement).toBe(document.querySelector('h1'));
-		expect(await toasts()).toEqual(['Home page reset']);
+		expect(await toasts()).toEqual([]);
 	});
 
-	it('says a reset only once its question is down', async () => {
+	it('keeps the reset question open while refreshing the page', async () => {
 		drawn = fixture(true);
 		await screen();
 		await pressReset(document.body);
@@ -237,29 +261,35 @@ describe('the Home page edit page', () => {
 		expect(await toasts()).toEqual([]);
 	});
 
-	it('holds each Save until its card changes, posts the card that changed, and says so in a toast', async () => {
+	it('posts only its edited card, then clears the confirmation without moving focus', async () => {
 		await screen();
-		for (const name of ['general', 'about us', 'donation settings', 'settings']) {
-			expect(held(button(`Save ${name}`))).toBe(true);
-		}
-
-		const title = document.querySelector<HTMLInputElement>('input[name="heading"]');
-		await type(title as HTMLInputElement, 'Give to Elm Street');
-		expect(held(button('Save general'))).toBe(false);
-		expect(held(button('Save donation settings'))).toBe(true);
-
-		await act(async () => {
-			button('Save general').click();
-		});
+		const title = document.querySelector<HTMLInputElement>(
+			'input[name="heading"]'
+		) as HTMLInputElement;
+		title.focus();
+		await type(title, 'Give to Elm Street');
+		expect(held(button('Save changes'))).toBe(false);
+		await act(async () => button('Save changes').click());
 		await settle();
 
 		expect(posted).toEqual([
 			{
 				[WHICH_FORM]: 'donation-page-general',
 				[RECORD_VERSION]: '1',
-				heading: 'Give to Elm Street'
+				heading: 'Give to Elm Street',
+				banner_image_id: '',
+				share_message: ''
 			}
 		]);
-		expect(await toasts()).toEqual(['Home page saved']);
+		expect(button('Saved').form).toBe(title.form);
+		expect(await toasts()).toEqual([]);
+		await act(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 2050));
+		});
+		expect(title.form?.querySelector('footer')).toBeNull();
+		expect(document.activeElement).toBe(title);
+		await type(title, 'Next edit');
+		await type(title, 'Give to Elm Street');
+		expect(title.form?.querySelector('footer')).toBeNull();
 	});
 });

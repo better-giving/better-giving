@@ -86,6 +86,16 @@ describe('the Published switch', () => {
 		expect(await settingsStatus(pageId)).toBe('draft');
 	});
 
+	it('publishes an ended campaign at the next free address after its address was taken', async () => {
+		const pageId = await campaignAt('winter-coat-drive', { endsAt: 1, endsZone: 'UTC' }, true);
+		await press(pageId, 'off');
+		await db.update(page).set({ slug: null }).where(eq(page.id, pageId));
+		const taker = await campaignAt('winter-coat-drive', {}, true);
+		expect(await press(pageId, 'on')).toEqual({ published: true });
+		expect((await stored(pageId)).slug).toBe('winter-coat-drive-2');
+		expect(await served('winter-coat-drive-2')).toEqual({ ended: true });
+		expect((await stored(taker)).slug).toBe('winter-coat-drive');
+	});
 	it('changes nothing the page says, and keeps its address', async () => {
 		const pageId = await campaignAt('winter-coat-drive', { heading: 'Warm coats' }, true);
 		const before = await stored(pageId);

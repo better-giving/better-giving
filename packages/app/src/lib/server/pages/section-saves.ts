@@ -1,9 +1,11 @@
 import {
-	groupedEntry,
+	FORM_CURRENCY,
 	readAmount,
 	readSuggestedAmounts,
 	suggestedEntries
 } from '../../forms/amounts';
+import { formatMinorBrief } from '../../donations/money';
+import { readBenefit } from '../../forms/benefit';
 import { FORM_TEXT_FIELDS, type FormInputFieldErrors } from '../../forms/fields';
 import { defineForm, type FormRejection } from '../../forms/definition';
 import { bannerRefusal } from '../../org/banner';
@@ -11,6 +13,9 @@ import { type Page, photo as photoRule } from '../../page/catalog';
 import {
 	CAMPAIGN_GENERAL_INPUT,
 	CAMPAIGN_GOAL_INPUT,
+	CAMPAIGN_GIVING_INPUT,
+	CAMPAIGN_END_INPUT,
+	CAMPAIGN_BENEFIT_INPUT,
 	CAMPAIGN_MEDIA_INPUT,
 	CAMPAIGN_SETTINGS_INPUT,
 	DONATION_PAGE_ABOUT_INPUT,
@@ -29,14 +34,19 @@ import { isEmptyDocument, parseRichText } from '../../rich-text/document';
 import { invalid, parseForm, type RejectionReasons, submittedVersion } from '../conform';
 import type { Db } from '../db/client';
 import type { Page as PageRow } from '../db/schema';
-import { formInputValues, parseFormGiving, parseFormProgram } from '../forms/form-input';
+import {
+	formInputValues,
+	MIN_AMOUNT_MINOR,
+	parseFormGiving,
+	parseFormProgram
+} from '../forms/form-input';
 import { encodeSuggestedAmounts } from '../forms/form-json';
 import { firstMissingImage, readImageSize } from '../images/queries';
 import { readEndDay } from './page-settings';
 import { editPage, type PageAlongside } from './page-writer';
 import {
 	ownedName,
-	ownedSettingsAfter,
+	programAvailable,
 	planSlugMove,
 	readOwnedRow,
 	readTarget,
@@ -195,7 +205,7 @@ function slugPredicate(refused: Exclude<SlugCheck, { ok: true }>): string {
 }
 
 /**
- * General: the name, the link and the description, in one write, the name reaching the campaign's
+ * General: the name and link, in one write, the name reaching the campaign's
  * settings row with it. a link that would stop a published campaign's address working, or take an
  * ended campaign's, is answered with the question and nothing is written; the resubmission ticks
  * `move` or `takeover`. a link another campaign holds and has not ended is refused.
@@ -208,7 +218,7 @@ export async function saveCampaignGeneral(
 ) {
 	const submission = parseForm(body, CAMPAIGN_GENERAL);
 	if (!submission.ok) return invalid(400, submission.reject());
-	const { name, slug: posted, story, move, takeover } = submission.value;
+	const { name, slug: posted, move, takeover } = submission.value;
 	const checked = checkSlug(posted);
 	if (!checked.ok) {
 		return invalid(
@@ -216,21 +226,6 @@ export async function saveCampaignGeneral(
 			submission.reject({ fieldErrors: { [EDIT_BOXES.slug]: [slugPredicate(checked)] } })
 		);
 	}
-	let json: unknown;
-	try {
-		json = JSON.parse(story);
-	} catch {
-		return invalid(
-			400,
-			submission.reject({
-				fieldErrors: {
-					[EDIT_BOXES.story]: ['couldn’t be read. Reload the page and enter the description again.']
-				}
-			})
-		);
-	}
-	const read = parseRichText(json);
-	const description = (read.ok && isEmptyDocument(read.doc) ? undefined : json) as Page['story'];
 	const seen = submittedVersion(body);
 	const confirmed = { move: move === true, takeover: takeover === true };
 	const to = `/${checked.slug}`;
@@ -253,7 +248,7 @@ export async function saveCampaignGeneral(
 		try {
 			return await writeSection(db, target, seen, async (content) => ({
 				ok: true,
-				content: { ...content, story: description },
+				content,
 				alongside: {
 					columns: { name, slug: checked.slug },
 					owned: { name: ownedName(name) },
@@ -268,12 +263,6 @@ export async function saveCampaignGeneral(
 
 const CAMPAIGN_GOAL = defineForm({ id: EDIT_FORMS.campaignGoal, schema: CAMPAIGN_GOAL_INPUT });
 
-/**
- * Goal and amounts: the goal, the suggested amounts onto the settings row, and a label beside each
- * into `amountLabels`, in one write. each amount is held to the smallest and largest gift that row
- * holds, by the rule a form's amounts are (`readSuggestedAmounts`); a label
- * beside a blank amount, or a repeat of one, is dropped.
- */
 export async function saveCampaignGoal(
 	db: Db,
 	target: CampaignTarget,
@@ -282,11 +271,44 @@ export async function saveCampaignGoal(
 ) {
 	const submission = parseForm(body, CAMPAIGN_GOAL);
 	if (!submission.ok) return invalid(400, submission.reject());
-	const { goal_mode, goal_amount, amount: rows, amount_label: labels } = submission.value;
+	const { goal_mode, goal_amount } = submission.value;
 	return answer(EDIT_FORMS.campaignGoal, submission, gone, () =>
+		writeSection(db, target, submittedVersion(body), async (content) => {
+			let goalMinor: number | undefined;
+			if (goal_mode === 'fixed') {
+				const goal = readAmount(goal_amount ?? '', FORM_CURRENCY);
+				if (goal.minor === null) return refusedUnder(EDIT_BOXES.goalAmount, goal.problem);
+				goalMinor = goal.minor;
+			}
+
+			return { ok: true, content: { ...content, goalMinor } };
+		})
+	);
+}
+
+const CAMPAIGN_GIVING = defineForm({
+	id: EDIT_FORMS.campaignGiving,
+	schema: CAMPAIGN_GIVING_INPUT
+});
+
+/** rows and labels share an index. a label beside a blank amount, or a repeat of one, is dropped. */
+async function saveCampaignGiving(db: Db, target: CampaignTarget, body: FormData, gone: string) {
+	const submission = parseForm(body, CAMPAIGN_GIVING);
+	if (!submission.ok) return invalid(400, submission.reject());
+	const { min_minor, max_minor, amount: rows, amount_label: labels } = submission.value;
+	const bounds = parseFormGiving({ min_minor, max_minor, suggested_amounts: [] });
+	if (!bounds.ok) return invalid(400, submission.reject({ fieldErrors: boxErrors(bounds.errors) }));
+	const { minMinor, maxMinor } = bounds.value;
+	return answer(EDIT_FORMS.campaignGiving, submission, gone, () =>
 		writeSection(db, target, submittedVersion(body), async (content, row) => {
-			const owned = await readOwnedRow(db, row);
-			const read = readSuggestedAmounts(rows, owned.minMinor, owned.maxMinor);
+			const { benefitValueMinor, currency } = await readOwnedRow(db, row);
+			if (benefitValueMinor !== null && minMinor < benefitValueMinor) {
+				return refusedUnder(
+					EDIT_BOXES.minMinor,
+					`Must be at least the benefit’s fair market value, ${formatMinorBrief(benefitValueMinor, currency)}.`
+				);
+			}
+			const read = readSuggestedAmounts(rows, minMinor, maxMinor);
 			if (read.problems.length > 0) {
 				return {
 					ok: false,
@@ -306,20 +328,15 @@ export async function saveCampaignGoal(
 				const amountMinor = read.amounts[kept];
 				return label === '' || amountMinor === undefined ? [] : [{ amountMinor, label }];
 			});
-			let goalMinor: number | undefined;
-			if (goal_mode === 'fixed') {
-				const goal = readAmount(goal_amount ?? '', owned.currency);
-				if (goal.minor === null) return refusedUnder(EDIT_BOXES.goalAmount, goal.problem);
-				goalMinor = goal.minor;
-			}
 			return {
 				ok: true,
 				content: {
 					...content,
-					goalMinor,
 					amountLabels: amountLabels.length === 0 ? undefined : amountLabels
 				},
-				alongside: { owned: { suggestedAmounts: encodeSuggestedAmounts(read.amounts) } }
+				alongside: {
+					owned: { minMinor, maxMinor, suggestedAmounts: encodeSuggestedAmounts(read.amounts) }
+				}
 			};
 		})
 	);
@@ -342,51 +359,80 @@ function boxErrors(errors: FormInputFieldErrors): Record<string, string[]> {
 	return keyed;
 }
 
-/**
- * Settings: where gifts go, the smallest and largest gift, the switches, the share message and the
- * end date, as one write. the program and the bounds are held to a form's program and
- * giving rules (`parseFormProgram`, `parseFormGiving`) with the amounts the settings row
- * suggests, which Goal and amounts sets, so bounds that would leave one of them outside are refused
- * naming that card; the end date is held to `readEndDay`'s rule.
- */
-export async function saveCampaignSettings(
-	db: Db,
-	target: CampaignTarget,
-	body: FormData,
-	gone: string
-) {
-	const submission = parseForm(body, CAMPAIGN_SETTINGS);
+async function saveDonationBox(db: Db, target: SettingsTarget, body: FormData, gone: string) {
+	const campaign = target.type === 'campaign';
+	const submission = parseForm(body, campaign ? CAMPAIGN_SETTINGS : DONATION_PAGE_SETTINGS);
 	if (!submission.ok) return invalid(400, submission.reject());
-	const { open_on_monthly, dedication_on, share_message, end_date, time_zone } = submission.value;
-	const values = formInputValues(body);
-	return answer(EDIT_FORMS.campaignSettings, submission, gone, () =>
-		writeSection(db, target, submittedVersion(body), async (content, row) => {
-			const held = await readOwnedRow(db, row);
-			const program = parseFormProgram(values);
-			const giving = parseFormGiving({
-				...values,
-				suggested_amounts: held.suggestedAmounts.map((minor) => groupedEntry(minor, held.currency))
-			});
-			if (!program.ok || !giving.ok) {
-				const errors = {
-					...(program.ok ? {} : program.errors),
-					...(giving.ok ? {} : giving.errors)
-				};
-				const amounts = errors.suggested_amounts;
+	const { open_on_monthly, dedication_on } = submission.value;
+	const program = parseFormProgram(formInputValues(body));
+	if (!program.ok)
+		return invalid(400, submission.reject({ fieldErrors: boxErrors(program.errors) }));
+	return answer(
+		campaign ? EDIT_FORMS.campaignSettings : EDIT_FORMS.donationPageSettings,
+		submission,
+		gone,
+		() =>
+			writeSection(db, target, submittedVersion(body), async (content, row) => {
+				const held = await readOwnedRow(db, row);
+				if (!(await programAvailable(db, held, program.value)))
+					return refusedUnder(EDIT_BOXES.programId, NO_SUCH_PROGRAM);
+				// a benefit hides the monthly checkbox. keep its setting for when the benefit is removed.
+				const openOnMonthly =
+					campaign && held.benefitValueMinor !== null
+						? content.switches.openOnMonthly
+						: open_on_monthly;
 				return {
-					ok: false,
-					refusal: {
-						fieldErrors: boxErrors(errors),
-						...(amounts === undefined
-							? {}
-							: {
-									formErrors: [
-										`Nothing was saved: under Goal and amounts, ${amounts}. Change those amounts, or the smallest or largest gift here, then save.`
-									]
-								})
+					ok: true,
+					content: { ...content, switches: { openOnMonthly, dedicationOn: dedication_on } },
+					alongside: {
+						owned: program.value,
+						...(campaign ? {} : { columns: { followsPrograms: false } })
 					}
 				};
+			})
+	);
+}
+
+const CAMPAIGN_BENEFIT = defineForm({
+	id: EDIT_FORMS.campaignBenefit,
+	schema: CAMPAIGN_BENEFIT_INPUT
+});
+async function saveCampaignBenefit(db: Db, target: CampaignTarget, body: FormData, gone: string) {
+	const submission = parseForm(body, CAMPAIGN_BENEFIT);
+	if (!submission.ok) return invalid(400, submission.reject());
+	const { benefit_description, benefit_value_minor } = submission.value;
+	const { benefit } = readBenefit(benefit_description, benefit_value_minor);
+	return answer(EDIT_FORMS.campaignBenefit, submission, gone, () =>
+		writeSection(db, target, submittedVersion(body), async (content, row) => {
+			const { minMinor: minimum, currency } = await readOwnedRow(db, row);
+			const minMinor = minimum ?? MIN_AMOUNT_MINOR;
+			if (benefit !== null && benefit.valueMinor > minMinor) {
+				return refusedUnder(
+					EDIT_BOXES.benefitValue,
+					`Must be no more than the smallest gift, ${formatMinorBrief(minMinor, currency)}. Change that in Goal and amounts first.`
+				);
 			}
+			return {
+				ok: true,
+				content,
+				alongside: {
+					owned: {
+						benefitDescription: benefit?.description ?? null,
+						benefitValueMinor: benefit?.valueMinor ?? null
+					}
+				}
+			};
+		})
+	);
+}
+
+const CAMPAIGN_END = defineForm({ id: EDIT_FORMS.campaignEnd, schema: CAMPAIGN_END_INPUT });
+async function saveCampaignEnd(db: Db, target: CampaignTarget, body: FormData, gone: string) {
+	const submission = parseForm(body, CAMPAIGN_END);
+	if (!submission.ok) return invalid(400, submission.reject());
+	const { end_date, time_zone } = submission.value;
+	return answer(EDIT_FORMS.campaignEnd, submission, gone, () =>
+		writeSection(db, target, submittedVersion(body), async (content) => {
 			const ends = readEndDay(end_date, time_zone, Date.now(), content);
 			if (!ends.ok) {
 				return {
@@ -398,24 +444,8 @@ export async function saveCampaignSettings(
 					}
 				};
 			}
-			const owned = await ownedSettingsAfter(db, held, {
-				program: program.value,
-				giving: giving.value
-			});
-			if (owned === 'unknown_program') {
-				return refusedUnder(EDIT_BOXES.programId, NO_SUCH_PROGRAM);
-			}
-			const said = share_message ?? '';
-			return {
-				ok: true,
-				content: {
-					...content,
-					switches: { openOnMonthly: open_on_monthly, dedicationOn: dedication_on },
-					shareMessage: said === '' ? undefined : said,
-					...ends.keys
-				},
-				alongside: { owned }
-			};
+
+			return { ok: true, content: { ...content, ...ends.keys } };
 		})
 	);
 }
@@ -436,11 +466,28 @@ export async function saveCampaignMedia(
 ) {
 	const submission = parseForm(body, CAMPAIGN_MEDIA);
 	if (!submission.ok) return invalid(400, submission.reject());
-	const id = submission.value.hero_image_id ?? '';
+	const { story, share_message, hero_image_id } = submission.value;
+	let json: unknown;
+	try {
+		json = JSON.parse(story);
+	} catch {
+		return invalid(
+			400,
+			submission.reject({
+				fieldErrors: {
+					[EDIT_BOXES.story]: ['couldn’t be read. Reload the page and enter the description again.']
+				}
+			})
+		);
+	}
+	const read = parseRichText(json);
+	const description = (read.ok && isEmptyDocument(read.doc) ? undefined : json) as Page['story'];
+	const id = hero_image_id ?? '';
 	const box = EDIT_BOXES.heroImageId;
 	return answer(EDIT_FORMS.campaignMedia, submission, gone, () =>
 		writeSection(db, target, submittedVersion(body), async (content) => {
-			if (id === '') return { ok: true, content: { ...content, hero: undefined } };
+			const next = { ...content, story: description, shareMessage: share_message || undefined };
+			if (id === '') return { ok: true, content: { ...next, hero: undefined } };
 			const checked = photoRule.safeParse({
 				imageId: id,
 				alt: content.hero?.imageId === id ? content.hero.alt : null
@@ -449,7 +496,7 @@ export async function saveCampaignMedia(
 			if ((await firstMissingImage(db, [id])) !== null) {
 				return refusedUnder(box, NOT_STORED);
 			}
-			return { ok: true, content: { ...content, hero: checked.data } };
+			return { ok: true, content: { ...next, hero: checked.data } };
 		})
 	);
 }
@@ -471,7 +518,10 @@ const DONATION_PAGE_SETTINGS = defineForm({
 	schema: DONATION_PAGE_SETTINGS_INPUT
 });
 
-/** the Donation page's General: its title; blank draws "Donate to" and the organisation's name. */
+/**
+ * a banner newly placed is held to the banner's shape (`bannerRefusal`), since the images route
+ * its upload went to takes a photo of any. a banner the page lets go of is freed in the same write.
+ */
 export async function saveDonationPageGeneral(
 	db: Db,
 	target: DonationPageTarget,
@@ -480,21 +530,29 @@ export async function saveDonationPageGeneral(
 ) {
 	const submission = parseForm(body, DONATION_PAGE_GENERAL);
 	if (!submission.ok) return invalid(400, submission.reject());
-	const heading = submission.value.heading ?? '';
+	const { heading, share_message, banner_image_id: banner } = submission.value;
 	return answer(EDIT_FORMS.donationPageGeneral, submission, gone, () =>
-		writeSection(db, target, submittedVersion(body), async (content) => ({
-			ok: true,
-			content: { ...content, heading }
-		}))
+		writeSection(db, target, submittedVersion(body), async (content) => {
+			const bannerImageId = banner || undefined;
+			if (bannerImageId !== undefined && bannerImageId !== content.bannerImageId) {
+				const size = await readImageSize(db, bannerImageId);
+				const refused = size === null ? NOT_STORED : bannerRefusal(size.width, size.height);
+				if (refused !== null) return refusedUnder(EDIT_BOXES.bannerImageId, refused);
+			}
+
+			return {
+				ok: true,
+				content: {
+					...content,
+					heading: heading ?? '',
+					shareMessage: share_message || undefined,
+					bannerImageId
+				}
+			};
+		})
 	);
 }
 
-/**
- * the Donation page's About us: the organisation's mission and vision, and the banner by the id its
- * upload was answered with; a blank box takes each off. a banner newly placed is held to the
- * banner's shape (`bannerRefusal`), since the images route its upload went to takes a photo of any.
- * a banner the page lets go of is freed in the same write.
- */
 export async function saveDonationPageAbout(
 	db: Db,
 	target: DonationPageTarget,
@@ -503,33 +561,15 @@ export async function saveDonationPageAbout(
 ) {
 	const submission = parseForm(body, DONATION_PAGE_ABOUT);
 	if (!submission.ok) return invalid(400, submission.reject());
-	const { mission, vision, banner_image_id: banner } = submission.value;
+	const { mission, vision } = submission.value;
 	return answer(EDIT_FORMS.donationPageAbout, submission, gone, () =>
-		writeSection(db, target, submittedVersion(body), async (content) => {
-			const bannerImageId = banner || undefined;
-			if (bannerImageId !== undefined && bannerImageId !== content.bannerImageId) {
-				const size = await readImageSize(db, bannerImageId);
-				const refused = size === null ? NOT_STORED : bannerRefusal(size.width, size.height);
-				if (refused !== null) return refusedUnder(EDIT_BOXES.bannerImageId, refused);
-			}
-			return {
-				ok: true,
-				content: {
-					...content,
-					mission: mission || undefined,
-					vision: vision || undefined,
-					bannerImageId
-				}
-			};
-		})
+		writeSection(db, target, submittedVersion(body), async (content) => ({
+			ok: true,
+			content: { ...content, mission: mission || undefined, vision: vision || undefined }
+		}))
 	);
 }
 
-/**
- * the Donation page's Donation settings: where gifts go, the smallest and largest gift and its
- * suggested amounts, under a form's program and giving rules, to its settings row. the program is the
- * operator's own choice from here on, and stops following the active programs (./donation-page.ts).
- */
 export async function saveDonationPageGiving(
 	db: Db,
 	target: DonationPageTarget,
@@ -537,49 +577,16 @@ export async function saveDonationPageGiving(
 	gone: string
 ) {
 	const submission = parseForm(body, DONATION_PAGE_GIVING);
-	const values = formInputValues(body);
-	const program = parseFormProgram(values);
-	const giving = parseFormGiving(values);
-	if (!submission.ok || !program.ok || !giving.ok) {
-		const errors = { ...(program.ok ? {} : program.errors), ...(giving.ok ? {} : giving.errors) };
-		return invalid(400, submission.reject({ fieldErrors: boxErrors(errors) }));
-	}
-	return answer(EDIT_FORMS.donationPageGiving, submission, gone, () =>
-		writeSection(db, target, submittedVersion(body), async (content, row) => {
-			const owned = await ownedSettingsAfter(db, await readOwnedRow(db, row), {
-				program: program.value,
-				giving: giving.value
-			});
-			if (owned === 'unknown_program') {
-				return refusedUnder(EDIT_BOXES.programId, NO_SUCH_PROGRAM);
-			}
-			return {
-				ok: true,
-				content,
-				alongside: { columns: { followsPrograms: false }, owned }
-			};
-		})
-	);
-}
-
-/** the Donation page's Settings: where its box opens, and the share message. */
-export async function saveDonationPageSettings(
-	db: Db,
-	target: DonationPageTarget,
-	body: FormData,
-	gone: string
-) {
-	const submission = parseForm(body, DONATION_PAGE_SETTINGS);
 	if (!submission.ok) return invalid(400, submission.reject());
-	const { open_on_monthly, dedication_on, share_message } = submission.value;
-	const said = share_message ?? '';
-	return answer(EDIT_FORMS.donationPageSettings, submission, gone, () =>
+	const giving = parseFormGiving(submission.value);
+	if (!giving.ok) return invalid(400, submission.reject({ fieldErrors: boxErrors(giving.errors) }));
+	const { minMinor, maxMinor, suggestedAmounts } = giving.value;
+	return answer(EDIT_FORMS.donationPageGiving, submission, gone, () =>
 		writeSection(db, target, submittedVersion(body), async (content) => ({
 			ok: true,
-			content: {
-				...content,
-				switches: { openOnMonthly: open_on_monthly, dedicationOn: dedication_on },
-				shareMessage: said === '' ? undefined : said
+			content,
+			alongside: {
+				owned: { minMinor, maxMinor, suggestedAmounts: encodeSuggestedAmounts(suggestedAmounts) }
 			}
 		}))
 	);
@@ -598,10 +605,16 @@ export async function saveCampaignSection(
 			return saveCampaignGeneral(db, target, body, gone);
 		case EDIT_FORMS.campaignMedia:
 			return saveCampaignMedia(db, target, body, gone);
+		case EDIT_FORMS.campaignGiving:
+			return saveCampaignGiving(db, target, body, gone);
 		case EDIT_FORMS.campaignGoal:
 			return saveCampaignGoal(db, target, body, gone);
+		case EDIT_FORMS.campaignEnd:
+			return saveCampaignEnd(db, target, body, gone);
+		case EDIT_FORMS.campaignBenefit:
+			return saveCampaignBenefit(db, target, body, gone);
 		case EDIT_FORMS.campaignSettings:
-			return saveCampaignSettings(db, target, body, gone);
+			return saveDonationBox(db, target, body, gone);
 	}
 }
 
@@ -621,6 +634,6 @@ export async function saveDonationPageSection(
 		case EDIT_FORMS.donationPageGiving:
 			return saveDonationPageGiving(db, target, body, gone);
 		case EDIT_FORMS.donationPageSettings:
-			return saveDonationPageSettings(db, target, body, gone);
+			return saveDonationBox(db, target, body, gone);
 	}
 }

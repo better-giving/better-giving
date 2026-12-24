@@ -1,12 +1,10 @@
 import { Modal } from '@better-giving/operator/behaviour/Dialog';
-import { SettingRow } from '@better-giving/operator/components/data/SettingRow';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { useId } from 'react';
 
 // the edit screens' questions, each a card over the screen that the caller puts up and takes down.
 //
-// each stops or destroys something, so each is the danger card: Reset to default lists what the press
-// replaces, End campaign and Delete campaign say what follows. the act
+// each stops or destroys something, so each is the danger card: Reset to default says what the press replaces, End campaign and Delete campaign say what follows. the act
 // stands first, and Escape or a press on the ground is the way out the card names.
 //
 // the act holds its focus while it is in flight — `aria-disabled` and the press turned away, never
@@ -70,10 +68,7 @@ export function ResetConfirm({ resetting, onReset, onCancel, refusal }: ResetCon
 			fallbackFocus={SCREEN_HEADING}
 			onDismiss={onCancel}
 		>
-			<div>
-				<SettingRow label="Your Home page" value="Replaced" />
-			</div>
-			<p className="adm-prose">This can’t be undone.</p>
+			<p className="adm-prose">Donors see the default page at once. This can’t be undone.</p>
 			<Refusal id={refusalId} text={refusal} />
 		</Modal>
 	);
@@ -115,14 +110,10 @@ export function EndConfirm({
 			<p className="adm-prose">
 				{isPublic ? (
 					<>
-						<code className="adm-chip">{address}</code> will say the campaign has ended and link to{' '}
-						<code className="adm-chip">/</code>.
+						<code className="adm-chip">{address}</code> will say the campaign has ended.
 					</>
 				) : (
-					<>
-						It stays off your site. Another campaign can then take{' '}
-						<code className="adm-chip">{address}</code>.
-					</>
+					'Its page stays closed.'
 				)}{' '}
 				Monthly gifts started on it keep charging until they’re stopped.
 			</p>

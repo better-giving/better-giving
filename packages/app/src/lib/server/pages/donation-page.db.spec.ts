@@ -7,7 +7,11 @@ import { rejectionCode } from '../db/rejection.testing';
 import { form, page, program } from '../db/schema';
 import { writeOrgRow } from '../org/org-row.testing';
 import { ensureDonationPage } from './donation-page';
-import { saveDonationPageGeneral, saveDonationPageGiving } from './section-saves';
+import {
+	saveDonationPageGeneral,
+	saveDonationPageGiving,
+	saveDonationPageSection
+} from './section-saves';
 import { client, stmt } from '$lib/server/db/database.testing';
 
 // the donation page made on first need: no migration seeds it, and whichever reader asks first makes
@@ -95,6 +99,8 @@ describe('the Donation page’s program, while the operator has chosen none', ()
 		const general = new FormData();
 		general.set(WHICH_FORM, 'donation-page-general');
 		general.set(RECORD_VERSION, String((await versionNow()).getTime()));
+		general.set('share_message', '');
+		general.set('banner_image_id', '');
 		general.set('heading', 'Give to Elm Street');
 		expect(await saveDonationPageGeneral(db, { type: 'donation_page' }, general, 'gone')).toEqual({
 			saved: 'donation-page-general'
@@ -125,14 +131,28 @@ describe('the Donation page’s program, while the operator has chosen none', ()
 		const body = new FormData();
 		body.set(WHICH_FORM, 'donation-page-giving');
 		body.set(RECORD_VERSION, String((await versionNow()).getTime()));
-		body.set('program_mode', 'none');
-		body.set('program_id', '');
+
 		body.set('min_minor', '1');
 		body.set('max_minor', '10000');
 		body.set('suggested_amounts[0]', '25');
 		expect(await saveDonationPageGiving(db, { type: 'donation_page' }, body, 'gone')).toEqual({
 			saved: 'donation-page-giving'
 		});
+		expect((await ensureDonationPage(db)).followsPrograms).toBe(true);
+		const settings = new FormData();
+		settings.set(WHICH_FORM, 'donation-page-settings');
+		settings.set(RECORD_VERSION, String((await versionNow()).getTime()));
+		settings.set('program_mode', 'none');
+		settings.set('program_id', '');
+		expect(
+			await saveDonationPageSection(
+				db,
+				{ type: 'donation_page' },
+				'donation-page-settings',
+				settings,
+				'gone'
+			)
+		).toEqual({ saved: 'donation-page-settings' });
 
 		await activePrograms('Food bank', 'Shelter');
 

@@ -4362,7 +4362,7 @@
 	   what a page's edit screen draws beyond the library's fields and cards: a confirm's refusal,
 	   and a box with its unit or address stated on it (packages/app/src/lib/admin/page-edit/). */
 
-	/* one tab per section card (packages/app/src/lib/admin/page-edit/edit-tabs.tsx): a row of tabs
+	/* one tab per section (packages/app/src/lib/admin/page-edit/edit-tabs.tsx): a row of tabs
 	   over a hairline, the chosen one in the accent ink and underlined on the hairline itself. a row
 	   wider than the screen scrolls sideways rather than wrapping, with no scrollbar drawn, so a
 	   phone keeps one line. */
@@ -4421,89 +4421,10 @@
 		border-radius: var(--admin-radius-pill);
 	}
 
-	/* the suggested amounts as cards: one to a row on a phone, two from the middle width. each is the
-	   amount as its heading, typed in place, with its code and its remove press on that line, and its
-	   label under it. */
-	.adm-amounts {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		gap: var(--admin-space-3);
-	}
-
-	@media (min-width: 44rem) {
-		.adm-amounts {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-	}
-
-	.adm-amount {
-		display: grid;
-		gap: var(--admin-space-2);
-		align-content: start;
-		padding: var(--admin-space-4);
-		background: var(--admin-surface-sunken);
-		border: var(--admin-hairline);
-		border-radius: var(--admin-radius);
-	}
-
-	.adm-amount__head {
-		display: flex;
-		align-items: center;
-		gap: var(--admin-space-2);
-	}
-
-	.adm-amount__figure {
-		display: flex;
-		flex: 1 1 auto;
-		align-items: center;
-		gap: var(--admin-space-1);
-		min-inline-size: 0;
-		font-size: var(--admin-subhead-size);
-		font-weight: var(--admin-subhead-weight);
-	}
-
-	.adm-amount__input {
-		flex: 1 1 auto;
-		min-inline-size: 0;
-		padding: var(--admin-space-1);
-		background: none;
-		border: 0;
-		border-radius: var(--admin-radius);
-		color: var(--admin-ink);
-		font-family: inherit;
-		font-size: var(--admin-subhead-size);
-		font-weight: var(--admin-subhead-weight);
-	}
-
-	.adm-amount__input:focus-visible,
-	.adm-amount__input.is-focus {
-		outline: var(--admin-focus-width) solid var(--admin-focus-ring);
-	}
-
-	.adm-amount__input[aria-invalid='true'] {
-		outline: var(--admin-border-width) solid var(--admin-field-border-invalid);
-	}
-
-	.adm-amount__unit {
-		color: var(--admin-ink-muted);
-		font-size: var(--admin-hint-size);
-		font-weight: var(--admin-label-weight);
-	}
-
 	/* how many characters a box holds against its limit, at the box's end edge. */
 	.adm-counter {
 		justify-self: end;
 		text-align: end;
-	}
-
-	/* a card that is one row: what it does at the start, its one press at the end, wrapping under
-	   on a phone. */
-	.adm-rowcard {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--admin-space-4);
 	}
 
 	/* the refusal an edit screen confirm's act came back with, last in the card's body. it is there before
@@ -4950,6 +4871,207 @@
 }
 
 @layer layout {
+	.adm-edit-card {
+		--admin-field-height: calc(var(--admin-touch-min) + var(--admin-space-3));
+		min-inline-size: 0;
+	}
+	/* the row can grow a second line for a refusal. let its content set the open height. */
+	@media (prefers-reduced-motion: no-preference) {
+		.adm-edit-footer {
+			display: grid;
+			grid-template-rows: minmax(0, 1fr);
+			overflow: clip;
+			animation: adm-footer-open var(--duration-fast) var(--admin-ease-reveal);
+		}
+		.adm-edit-footer[inert] {
+			animation: adm-footer-close calc(var(--duration-fast) * 0.8) var(--admin-ease-reveal) forwards;
+		}
+		@keyframes adm-footer-open {
+			from {
+				grid-template-rows: minmax(0, 0fr);
+				opacity: 0;
+			}
+		}
+		@keyframes adm-footer-close {
+			to {
+				grid-template-rows: minmax(0, 0fr);
+				opacity: 0;
+			}
+		}
+	}
+	.adm-edit-card .adm-field,
+	.adm-edit-card .adm-amount > .adm-stack {
+		min-inline-size: 0;
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.adm-edit-card .adm-affixed__unit {
+		max-inline-size: 55%;
+		overflow-wrap: anywhere;
+	}
+	.adm-edit-card input.adm-field__box,
+	.adm-edit-card .adm-input,
+	.adm-edit-card .adm-affixed {
+		box-sizing: border-box;
+		min-block-size: var(--admin-field-height);
+	}
+	.adm-edit-card .adm-placed:has(.adm-placed__empty) > .adm-actions,
+	.adm-edit-card .adm-placed__empty {
+		grid-area: 1 / 1;
+		align-self: center;
+		justify-content: center;
+	}
+	.adm-edit-card .adm-placed__empty,
+	.adm-edit-card .adm-placed__art--banner {
+		inline-size: 100%;
+		max-inline-size: none;
+	}
+	.adm-edit-header > header {
+		flex: 1 1 0;
+		min-inline-size: 0;
+	}
+	.adm-edit-header > .adm-edit-actions {
+		flex: 0 1 auto;
+		min-inline-size: 0;
+	}
+	@media (min-width: 48rem) {
+		.adm-tabs {
+			gap: var(--admin-space-7);
+		}
+	}
+	.adm-edit-header,
+	.adm-edit-actions,
+	.adm-edit-links {
+		display: flex;
+		align-items: center;
+		gap: var(--admin-space-8);
+		justify-content: space-between;
+	}
+	.adm-edit-actions {
+		flex-wrap: wrap;
+		row-gap: var(--admin-space-4);
+	}
+	.adm-edit-actions > [role='status'] {
+		order: 1;
+		flex-basis: 100%;
+	}
+	.adm-edit-actions > label {
+		padding-block: var(--admin-space-4);
+		align-items: center;
+	}
+	.adm-edit-actions [role='switch'] {
+		order: -1;
+	}
+	.adm-edit-links {
+		gap: var(--admin-space-4);
+		justify-content: flex-start;
+	}
+	.adm-edit-links a,
+	.adm-edit-actions > a {
+		display: inline-flex;
+		align-items: center;
+	}
+	.adm-stack:has(> form > .adm-edit-card),
+	.adm-edit-card > .adm-stack,
+	.adm-edit-card .adm-groups {
+		gap: var(--admin-space-8);
+		min-inline-size: 0;
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.adm-edit-card > .adm-stack > .adm-fieldset,
+	.adm-edit-card > .adm-stack > .adm-fieldset + * {
+		margin-block-start: 0;
+	}
+	.adm-edit-card .adm-cardtitle {
+		font-family: var(--admin-font-display);
+		font-size: var(--admin-section-size);
+	}
+	.adm-edit-card .adm-placed {
+		gap: var(--admin-space-4);
+	}
+	.adm-home-banner .adm-placed__art--banner,
+	.adm-home-banner .adm-placed__empty {
+		aspect-ratio: 3 / 1;
+		max-inline-size: 100%;
+	}
+	.adm-edit-card .adm-checkgroup {
+		gap: var(--admin-space-5);
+	}
+	.adm-edit-card .adm-pair--side:has(input[inputmode='decimal']) {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.adm-edit-card .adm-rows {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--admin-space-5);
+	}
+	.adm-edit-card .adm-rows__row {
+		grid-column: auto;
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+	.adm-edit-card .adm-rows__row > .adm-rows__remove {
+		padding-inline: 0;
+	}
+	.adm-amounts {
+		display: grid;
+		gap: var(--admin-space-5);
+	}
+	.adm-amount {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr) var(--admin-touch-min);
+		align-items: start;
+		gap: var(--admin-space-4);
+	}
+	.adm-amount > * {
+		min-inline-size: 0;
+	}
+	.adm-amount > .adm-btn {
+		align-self: center;
+	}
+	.adm-stack:not(:focus-within) > .adm-counter:not([data-over]) {
+		display: none;
+	}
+	@media (max-width: 48rem) {
+		.adm-edit-header {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr);
+			gap: var(--admin-space-4);
+		}
+		.adm-edit-card .adm-choicechips:not(.adm-choicechips--cards) > .adm-choicechip {
+			min-block-size: var(--admin-touch-min);
+		}
+		.adm-edit-card [role='toolbar'] {
+			flex-wrap: wrap;
+		}
+		.adm-edit-actions > label {
+			min-block-size: var(--admin-touch-min);
+		}
+		.adm-edit-actions {
+			width: 100%;
+			gap: var(--admin-space-4);
+		}
+		.adm-edit-links a,
+		.adm-edit-actions > a,
+		.adm-edit-links button,
+		.adm-edit-card button,
+		.adm-edit-final button,
+		.adm-edit-card .adm-check,
+		.adm-tabs__tab {
+			min-block-size: var(--admin-touch-min);
+		}
+		.adm-edit-links button,
+		.adm-edit-card button,
+		.adm-amount > .adm-btn,
+		.adm-edit-card .adm-rows__remove {
+			min-inline-size: var(--admin-touch-min);
+		}
+		.adm-edit-card .adm-cardtitle,
+		.adm-edit-card > .adm-stack {
+			padding-inline: var(--admin-space-6);
+		}
+		.adm-tabs {
+			justify-content: space-between;
+		}
+	}
+
 	/* the measured column, the panel route and the page's sections — and the two widths at which
 	   any of it changes. exactly two breakpoints, middle 44rem and wide 64rem, and two is a
 	   ceiling. a media condition cannot read a custom property, so those two numbers are spelled as
@@ -5110,8 +5232,7 @@
 
 	/* the heading over a card's contents, a step under the title of a settings card below. */
 	.adm-card > h2:not(.adm-cardtitle),
-	.adm-card > :is(.adm-record__head, .adm-rowcard, .adm-switchhead) > h2,
-	.adm-card > .adm-rowcard > div > h2 {
+	.adm-card > :is(.adm-record__head, .adm-switchhead) > h2 {
 		font-size: var(--admin-cardhead-size);
 		line-height: var(--admin-cardhead-lh);
 	}
@@ -5712,6 +5833,18 @@
 	.adm-findorg > .adm-actions > .adm-btn,
 	.adm-field > .adm-actions > .adm-btn {
 		min-block-size: var(--ds-field-size);
+	}
+
+	/* At phone widths "Save changes" plus the button’s full padding exceeds its half
+	   of the row. Let the registry split the space evenly and keep both touch targets.
+	   raw-length-ok: 48rem is where settings-layout-css splits the row in half. */
+	@media (width < 48rem) {
+		.adm-edit-footer button {
+			min-inline-size: 0;
+			min-block-size: var(--admin-touch-min);
+			padding-inline: var(--admin-space-4);
+			white-space: normal;
+		}
 	}
 
 	/* a card's footer of presses, each on its own form or a link (the employer match card,

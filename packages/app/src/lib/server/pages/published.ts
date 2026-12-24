@@ -2,11 +2,12 @@ import { and, eq, exists, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { defineForm, type RejectionStatus } from '../../forms/definition';
 import { PUBLISHED, PUBLISHED_FORM_ID } from '../../page/publish-form';
+import { freeSlug } from '../../page/slug';
 import { invalid, parseForm, submittedVersion } from '../conform';
 import type { Db } from '../db/client';
 import { form, page } from '../db/schema';
-import { type PageVersion, STALE } from './page-writer';
-import { readTarget } from './queries';
+import { campaignName, type PageVersion, STALE } from './page-writer';
+import { heldAddresses, readTarget } from './queries';
 
 // the Published switch of a campaign: whether donors can open its page, one stored fact set to the
 // value the press posts, whatever the page holds — every save passed the page rule already
@@ -32,6 +33,11 @@ export async function setPublished(
 	if (row.published === wanted) return 'set';
 	const at = version === 'current' ? row.updatedAt : version;
 	const drawn = and(eq(page.id, id), eq(page.updatedAt, at), eq(page.published, !wanted));
+	// an ended campaign may have given its address to another one. publishing still needs a link.
+	const address =
+		wanted && row.slug === null
+			? { slug: freeSlug(campaignName(row), await heldAddresses(db)) }
+			: {};
 	const [, set] = await db.batch([
 		db
 			.update(form)
@@ -42,6 +48,7 @@ export async function setPublished(
 		db
 			.update(page)
 			.set({
+				...address,
 				published: wanted,
 				...(wanted
 					? { firstPublishedAt: sql`coalesce(${page.firstPublishedAt}, ${Date.now()})` }

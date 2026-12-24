@@ -852,11 +852,9 @@ describe('/ after the editor’s presses', () => {
 		expect(response.status).toBe(200);
 	}
 
-	/** the donation settings saved from the edit page's Donation settings card: $200 to $20,000. */
+	/** the donation settings saved from the edit page's Gift amounts card: $200 to $20,000. */
 	const saveSettings = () =>
 		press('donation-page-giving', {
-			program_mode: 'none',
-			program_id: '',
 			min_minor: '200',
 			max_minor: '20000',
 			'suggested_amounts[0]': '250'
@@ -905,7 +903,11 @@ describe('/ after the editor’s presses', () => {
 
 	it('draws what a save wrote at once', async () => {
 		expect((await drawn()).sharing.message).toBe('Donate to Hope Foundation');
-		await press('donation-page-settings', { share_message: 'Keep Elm Street warm this winter.' });
+		await press('donation-page-general', {
+			heading: '',
+			banner_image_id: '',
+			share_message: 'Keep Elm Street warm this winter.'
+		});
 		expect((await drawn()).sharing.message).toBe('Keep Elm Street warm this winter.');
 	});
 
@@ -932,7 +934,11 @@ describe('/ after the editor’s presses', () => {
 
 	it('shows a saved heading in the preview and on / alike', async () => {
 		await visit();
-		await press('donation-page-general', { heading: 'Give to Elm Street' });
+		await press('donation-page-general', {
+			heading: 'Give to Elm Street',
+			banner_image_id: '',
+			share_message: ''
+		});
 		// the heading is the donation box's own under the profile head, the name the page's title.
 		expect(area(await previewed(), 'box')).toContain('>Give to Elm Street</h2>');
 		expect(area(await previewed(), 'title')).toContain('>Hope Foundation</h1>');
@@ -952,8 +958,11 @@ describe('/ after the editor’s presses', () => {
 	it('draws the current default, with no heading of its own and sharing its title, after Reset', async () => {
 		await saveProfile(db, { brand_colour: '#225588' });
 		await visit();
-		await press('donation-page-general', { heading: 'Give to Elm Street' });
-		await press('donation-page-settings', { share_message: 'Keep Elm Street warm this winter.' });
+		await press('donation-page-general', {
+			heading: 'Give to Elm Street',
+			banner_image_id: '',
+			share_message: 'Keep Elm Street warm this winter.'
+		});
 		expect((await drawn()).page.heading).toBe('Give to Elm Street');
 		expect((await drawn()).sharing.message).toBe('Keep Elm Street warm this winter.');
 
@@ -970,7 +979,7 @@ describe('/ after the editor’s presses', () => {
 		['Dedication on by default', 'dedication_on', { dedication: true }]
 	])('opens the box with “%s” from the save that ticks it', async (_, box, opening) => {
 		expect((await drawn()).opening).toBeUndefined();
-		await press('donation-page-settings', { share_message: '', [box]: 'on' });
+		await press('donation-page-settings', { program_mode: 'none', program_id: '', [box]: 'on' });
 		expect((await drawn()).opening).toEqual(opening);
 	});
 

@@ -1,20 +1,21 @@
+import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { Column } from '@better-giving/operator/components/shell/Layout';
 import { href } from 'react-router';
 import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
 import {
 	GeneralCard,
+	GivingCard,
+	BenefitCard,
+	EndDateCard,
 	GoalCard,
 	MediaCard,
 	SettingsCard
 } from '$lib/admin/page-edit/campaign-cards';
-import { useLandedToast } from '$lib/admin/landed-toast';
 import { EditTabs } from '$lib/admin/page-edit/edit-tabs';
 import { PublishedSwitch } from '$lib/admin/page-edit/published-switch';
 import { DeleteCard, EndCard, UnreadablePage } from '$lib/admin/page-edit/page-presses';
-import { useScreenWrite } from '$lib/admin/page-edit/section-card';
 import { screenTitle } from '$lib/admin/screen-title';
 import { formPress } from '$lib/admin/unreached';
-import type { AdminActionData } from '$lib/admin/use-admin-form';
 import { CAMPAIGN_EDIT_FORM_IDS } from '$lib/page/edit-forms';
 import { DELETE_FORM_ID, END_FORM_ID, PUBLISHED_FORM_ID } from '$lib/page/publish-form';
 import { submittedForm } from '$lib/server/conform';
@@ -30,11 +31,11 @@ import { pageStatus, readCampaignEditSeeds } from '$lib/server/pages/section-see
 import { database, platform } from '../context';
 import type { Route } from './+types/_app.admin.campaigns.$pageId';
 
-// a campaign's edit page, reached from its card on the Campaigns list: one tab per section card —
-// General, Media, Goal and amounts, Settings ($lib/admin/page-edit/edit-tabs.tsx) — under the
+// a campaign's edit page, reached from its card on the Campaigns list: three tabs —
+// General, Goal and amounts, Settings ($lib/admin/page-edit/edit-tabs.tsx) — under the
 // Published switch ($lib/admin/page-edit/published-switch.tsx), which stays above the tabs on every
 // tab, and End campaign, or Delete campaign for one never published, at the foot of Settings. no
-// preview is drawn; Preview page opens one in a tab of its own.
+// preview is drawn; Preview opens one in a tab of its own.
 //
 // **every Save writes the page**, a card at a time ($lib/server/pages/section-saves.ts), and donors
 // see it at once where the campaign is published. a link that would stop a published campaign's
@@ -90,6 +91,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	const named = {
 		name: row.name,
 		host: `${url.host}/`,
+		origin: url.origin,
 		version: row.updatedAt.getTime(),
 		status: pageStatus(row, now)
 	};
@@ -128,19 +130,8 @@ export function clientAction({ request, serverAction }: Route.ClientActionArgs) 
 	return formPress(request, serverAction);
 }
 
-/** what a press that landed says, or null for one the page shows itself. */
-function landedWords(answer: AdminActionData): string | null {
-	if (answer?.published === true) return 'Campaign published';
-	if (answer?.published === false) return 'Campaign unpublished';
-	if (answer?.finished === END_FORM_ID) return 'Campaign ended';
-	return typeof answer?.saved === 'string' ? 'Campaign saved' : null;
-}
-
-export default function CampaignEditPage({ loaderData, actionData }: Route.ComponentProps) {
-	const { name, host, version, status } = loaderData;
-	// once the page is read again, which takes End's question down: a toast is unreadable under it.
-	const { writing } = useScreenWrite();
-	useLandedToast(actionData, writing ? null : landedWords(actionData));
+export default function CampaignEditPage({ loaderData }: Route.ComponentProps) {
+	const { name, host, origin, version, status } = loaderData;
 	const finish = status.endable ? (
 		<EndCard name={name} address={status.address} isPublic={status.published} version={version} />
 	) : status.deletable ? (
@@ -148,8 +139,13 @@ export default function CampaignEditPage({ loaderData, actionData }: Route.Compo
 	) : null;
 	return (
 		<Column>
-			<ScreenHeading title={name} />
-			<PublishedSwitch status={status} version={version} host={host} />
+			<div className="adm-edit-header">
+				<ScreenHeading
+					title={name}
+					status={status.ended ? <StatusWord tone="note">Ended</StatusWord> : undefined}
+				/>
+				<PublishedSwitch status={status} version={version} origin={origin} />
+			</div>
 			{loaderData.unreadable ? (
 				<>
 					<UnreadablePage noun="campaign" />
@@ -162,17 +158,27 @@ export default function CampaignEditPage({ loaderData, actionData }: Route.Compo
 						{
 							id: 'general',
 							label: 'General',
-							panel: <GeneralCard seed={loaderData.seeds.general} version={version} host={host} />
-						},
-						{
-							id: 'media',
-							label: 'Media',
-							panel: <MediaCard seed={loaderData.seeds.media} version={version} />
+							panel: (
+								<div className="adm-stack">
+									<GeneralCard
+										seed={loaderData.seeds.general}
+										version={version}
+										host={host}
+										wasPublished={!status.deletable}
+									/>
+									<MediaCard seed={loaderData.seeds.media} version={version} />
+								</div>
+							)
 						},
 						{
 							id: 'goal',
 							label: 'Goal and amounts',
-							panel: <GoalCard seed={loaderData.seeds.goal} version={version} />
+							panel: (
+								<div className="adm-stack">
+									<GoalCard seed={loaderData.seeds.goal} version={version} />
+									<GivingCard seed={loaderData.seeds.giving} version={version} />
+								</div>
+							)
 						},
 						{
 							id: 'settings',
@@ -180,7 +186,16 @@ export default function CampaignEditPage({ loaderData, actionData }: Route.Compo
 							panel: (
 								<div className="adm-stack">
 									<SettingsCard seed={loaderData.seeds.settings} version={version} />
-									{finish}
+									<BenefitCard seed={loaderData.seeds.benefit} version={version} />
+									<EndDateCard
+										key={String(status.ended)}
+										seed={loaderData.seeds.end}
+										version={version}
+										ended={status.ended}
+									>
+										{status.endable ? finish : null}
+									</EndDateCard>
+									{status.deletable ? finish : null}
 								</div>
 							)
 						}

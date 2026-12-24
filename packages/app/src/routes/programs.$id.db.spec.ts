@@ -396,9 +396,8 @@ describe('a gift made on a program’s page', () => {
 	it('lists the gift in Donations under the program, the Home page set to “No program” and left so', async () => {
 		const coats = await activeProgram();
 		await activeProgram({ name: 'Food pantry' });
+		await press('donation-page-settings', { program_mode: 'none', program_id: '' });
 		await press('donation-page-giving', {
-			program_mode: 'none',
-			program_id: '',
 			min_minor: '5',
 			max_minor: '5,000',
 			'suggested_amounts[0]': '25'

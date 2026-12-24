@@ -139,10 +139,10 @@ export async function action({ context, request }: Route.ActionArgs) {
 type Row = NonNullable<Route.ComponentProps['loaderData']['campaigns']>[number];
 
 const STATES = {
-	live: { tone: 'done', children: 'Live' },
-	never_published: { children: 'Draft' },
+	live: { tone: 'done', children: 'Published' },
+	never_published: { children: 'Not published' },
 	ended: { tone: 'note', children: 'Ended' },
-	unpublished: { tone: 'blocker', children: 'Closed' }
+	unpublished: { children: 'Not published' }
 } as const satisfies Record<Row['state'], ComponentProps<typeof CampaignRow>['status']>;
 
 export default function Campaigns({ loaderData, actionData }: Route.ComponentProps) {

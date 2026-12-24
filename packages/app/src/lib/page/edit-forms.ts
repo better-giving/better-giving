@@ -9,7 +9,7 @@
 // each schema is flat (AGENTS.md → Forms). a row editor posts two lists side by side — `amount[i]`
 // beside `amount_label[i]` — and an emptied one posts no key. what a schema can say without the
 // page in hand it says here, so the browser says it before a round trip: a box's shape, its length,
-// how many rows. what needs the stored page — an amount inside the stored bounds, a photo that was
+// how many rows. what needs the stored page — the benefit’s value against the smallest gift, a photo
 // stored, a link nobody else holds — is the save's.
 //
 // pure and not under `$lib/server/**`: a component imports every name here.
@@ -17,7 +17,6 @@ import { z } from 'zod';
 import { FORM_CURRENCY, readAmount, suggestedEntries } from '../forms/amounts';
 import {
 	amountBound,
-	benefitRule,
 	boundsRule,
 	FORM_BENEFIT_FIELDS,
 	FORM_GIVING_FIELDS,
@@ -27,6 +26,7 @@ import {
 	REQUIRED,
 	suggestedAmountsRule
 } from '../forms/input-schema';
+import { readBenefit } from '../forms/benefit';
 import type { ProgramMode } from '../forms/program-modes';
 import { plainText, type RichTextDocument, richTextDocument } from '../rich-text/document';
 import {
@@ -41,7 +41,7 @@ import type { PageState } from './keys';
 
 export { AMOUNT_LABEL_MAX, CAMPAIGN_AMOUNTS_MAX };
 
-/** a campaign's description, in characters of its plain text: General's rule, never `parsePage`'s. */
+/** a campaign's description, in characters of its plain text: the editor's rule, never `parsePage`'s. */
 export const STORY_MAX = 3000;
 
 /** each card's form id, which its body names under `WHICH_FORM` and its rejection travels back on. */
@@ -49,6 +49,9 @@ export const EDIT_FORMS = {
 	campaignGeneral: 'campaign-general',
 	campaignMedia: 'campaign-media',
 	campaignGoal: 'campaign-goal',
+	campaignGiving: 'campaign-giving',
+	campaignBenefit: 'campaign-benefit',
+	campaignEnd: 'campaign-end',
 	campaignSettings: 'campaign-settings',
 	donationPageGeneral: 'donation-page-general',
 	donationPageAbout: 'donation-page-about',
@@ -60,6 +63,9 @@ export const CAMPAIGN_EDIT_FORM_IDS = [
 	EDIT_FORMS.campaignGeneral,
 	EDIT_FORMS.campaignMedia,
 	EDIT_FORMS.campaignGoal,
+	EDIT_FORMS.campaignGiving,
+	EDIT_FORMS.campaignBenefit,
+	EDIT_FORMS.campaignEnd,
 	EDIT_FORMS.campaignSettings
 ] as const;
 export type CampaignEditFormId = (typeof CAMPAIGN_EDIT_FORM_IDS)[number];
@@ -140,7 +146,7 @@ function storyLength(posted: string): string | null {
 }
 
 /**
- * General: the name, the link and the description. `move` and `takeover` are absent until the save
+ * General: the name and the link. `move` and `takeover` are absent until the save
  * has asked its question, and the resubmission ticks the one answered yes. the link's case is
  * repaired rather than refused: the router matches an address in any case.
  */
@@ -151,38 +157,30 @@ export const CAMPAIGN_GENERAL_INPUT = z.object({
 		.min(1, REQUIRED)
 		.max(HEADING_MAX, atMost(HEADING_MAX)),
 	[EDIT_BOXES.slug]: z.string(REQUIRED).trim().toLowerCase(),
-	[EDIT_BOXES.story]: z.string(REQUIRED).check((ctx) => {
-		const said = storyLength(ctx.value);
-		if (said !== null) ctx.issues.push({ code: 'custom', input: ctx.value, message: said });
-	}),
 	[EDIT_BOXES.move]: z.boolean().optional(),
 	[EDIT_BOXES.takeover]: z.boolean().optional()
 });
 
-/** Media: the banner (the cover photo), by its upload's id; blank is none. */
+/** Media: the description, share message, and banner by its upload's id. */
 export const CAMPAIGN_MEDIA_INPUT = z.object({
+	[EDIT_BOXES.story]: z.string(REQUIRED).check((ctx) => {
+		const said = storyLength(ctx.value);
+		if (said !== null) ctx.issues.push({ code: 'custom', input: ctx.value, message: said });
+	}),
+	[EDIT_BOXES.shareMessage]: shareMessageBox,
 	[EDIT_BOXES.heroImageId]: z.string().trim().optional()
 });
 
 /** an amount box's text read in the form currency: its problem, or null where it reads. */
 const amountProblem = (text: string) => readAmount(text.trim(), FORM_CURRENCY).problem;
 
-/**
- * Goal and amounts: no goal or a fixed one, and up to `CAMPAIGN_AMOUNTS_MAX` suggested amounts,
- * each with a label beside it. a row with no amount drops its label; whether an amount sits inside
- * the smallest and largest gift is the save's, since those are Settings'.
- */
 export const CAMPAIGN_GOAL_INPUT = z
 	.object({
 		[EDIT_BOXES.goalMode]: z.enum(GOAL_MODES, { error: REQUIRED }),
-		[EDIT_BOXES.goalAmount]: z.string().trim().optional(),
-		[EDIT_BOXES.amount]: z.array(z.string().default('')).prefault([]),
-		[EDIT_BOXES.amountLabel]: z
-			.array(z.string().trim().max(AMOUNT_LABEL_MAX, atMost(AMOUNT_LABEL_MAX)).default(''))
-			.prefault([])
+		[EDIT_BOXES.goalAmount]: z.string().trim().optional()
 	})
 	.check((ctx) => {
-		const { goal_mode, goal_amount, amount } = ctx.value;
+		const { goal_mode, goal_amount } = ctx.value;
 		if (goal_mode === 'fixed') {
 			const said =
 				goal_amount === undefined || goal_amount === ''
@@ -201,6 +199,20 @@ export const CAMPAIGN_GOAL_INPUT = z
 				});
 			}
 		}
+	});
+
+export const CAMPAIGN_GIVING_INPUT = z
+	.object({
+		[EDIT_BOXES.minMinor]: amountBound(),
+		[EDIT_BOXES.maxMinor]: amountBound(),
+		[EDIT_BOXES.amount]: z.array(z.string().default('')).prefault([]),
+		[EDIT_BOXES.amountLabel]: z
+			.array(z.string().trim().max(AMOUNT_LABEL_MAX, atMost(AMOUNT_LABEL_MAX)).default(''))
+			.prefault([])
+	})
+	.check(boundsRule)
+	.check((ctx) => {
+		const { amount } = ctx.value;
 		if (suggestedEntries(amount).length > CAMPAIGN_AMOUNTS_MAX) {
 			ctx.issues.push({
 				code: 'custom',
@@ -225,28 +237,39 @@ export const CAMPAIGN_GOAL_INPUT = z
 		});
 	});
 
-/**
- * Settings: where gifts go, the smallest and largest gift, what a donor gets back, the two
- * switches, the share message and the end date. the end date posts the day and the IANA zone of the
- * browser that chose it, both blank for none, as $lib/server/pages/page-settings.ts reads them.
- */
 export const CAMPAIGN_SETTINGS_INPUT = z
-	.object({
-		...FORM_PROGRAM_FIELDS,
-		[EDIT_BOXES.minMinor]: amountBound(),
-		[EDIT_BOXES.maxMinor]: amountBound(),
-		...FORM_BENEFIT_FIELDS,
-		...PAGE_SWITCH_FIELDS,
-		[EDIT_BOXES.shareMessage]: shareMessageBox,
-		[EDIT_BOXES.endDate]: z.string().trim().optional(),
-		[EDIT_BOXES.timeZone]: z.string().trim().optional()
-	})
-	.check(pinnedProgramRule)
-	.check(boundsRule)
-	.check(benefitRule);
+	.object({ ...FORM_PROGRAM_FIELDS, ...PAGE_SWITCH_FIELDS })
+	.check(pinnedProgramRule);
 
-/** the Donation page's General: its title over the donation box, blank for none. */
+export const CAMPAIGN_BENEFIT_INPUT = z.object(FORM_BENEFIT_FIELDS).check((ctx) => {
+	const { benefit_description, benefit_value_minor } = ctx.value;
+	const { problems } = readBenefit(benefit_description, benefit_value_minor);
+	if (problems.description)
+		ctx.issues.push({
+			code: 'custom',
+			input: benefit_description,
+			path: [EDIT_BOXES.benefitDescription],
+			message: problems.description
+		});
+	if (problems.value)
+		ctx.issues.push({
+			code: 'custom',
+			input: benefit_value_minor,
+			path: [EDIT_BOXES.benefitValue],
+			message: problems.value
+		});
+});
+
+/** the chosen day and the IANA zone of the browser that chose it, both blank for none. */
+export const CAMPAIGN_END_INPUT = z.object({
+	[EDIT_BOXES.endDate]: z.string().trim().optional(),
+	[EDIT_BOXES.timeZone]: z.string().trim().optional()
+});
+
+/** the Donation page's General: its banner, share message and title over the donation box. */
 export const DONATION_PAGE_GENERAL_INPUT = z.object({
+	[EDIT_BOXES.bannerImageId]: z.string().trim().optional(),
+	[EDIT_BOXES.shareMessage]: shareMessageBox,
 	[EDIT_BOXES.heading]: z.string().trim().max(HEADING_MAX, atMost(HEADING_MAX)).optional()
 });
 
@@ -261,36 +284,26 @@ const statementBox = z
 	.max(STATEMENT_MAX, atMost(STATEMENT_MAX))
 	.optional();
 
-/** the Donation page's About us: the mission, the vision, and the banner by its upload's id. */
+/** the Donation page's About us: the mission and the vision. */
 export const DONATION_PAGE_ABOUT_INPUT = z.object({
 	[EDIT_BOXES.mission]: statementBox,
-	[EDIT_BOXES.vision]: statementBox,
-	[EDIT_BOXES.bannerImageId]: z.string().trim().optional()
+	[EDIT_BOXES.vision]: statementBox
 });
 
-/**
- * the Donation page's Donation settings: a form's program and giving groups under both groups'
- * rules, its suggested amounts up to `MAX_SUGGESTED_AMOUNTS` and with no labels. what a donor gets
- * back is not among them (`FORM_BENEFIT_FIELDS`).
- */
+/** up to `MAX_SUGGESTED_AMOUNTS` suggestions with no labels. */
 export const DONATION_PAGE_GIVING_INPUT = z
-	.object({ ...FORM_PROGRAM_FIELDS, ...FORM_GIVING_FIELDS })
-	.check(pinnedProgramRule)
+	.object(FORM_GIVING_FIELDS)
 	.check(boundsRule)
 	.check(suggestedAmountsRule);
 
-/** the Donation page's Settings: the two switches and the share message. */
-export const DONATION_PAGE_SETTINGS_INPUT = z.object({
-	...PAGE_SWITCH_FIELDS,
-	[EDIT_BOXES.shareMessage]: shareMessageBox
-});
+export const DONATION_PAGE_SETTINGS_INPUT = CAMPAIGN_SETTINGS_INPUT;
 
 /** what a card's Save answers once its write lands: the card it was. */
 export type SectionSaved = { readonly saved: EditFormId };
 
 type ProgramOption = { readonly value: string; readonly label: string };
 
-/** the program select's choices, as Settings and the Donation page's Donation settings draw them. */
+/** the choices in either page's program select. */
 export type ProgramChoices = {
 	/** every active program. */
 	readonly programs: readonly ProgramOption[];
@@ -303,19 +316,25 @@ export type PlacedPhoto = { readonly imageId: string; readonly src: string };
 
 export type CampaignGeneralSeed = {
 	readonly boxes: { readonly name: string; readonly slug: string };
+};
+export type CampaignMediaSeed = {
+	readonly boxes: { readonly hero_image_id: string; readonly share_message: string };
+	readonly hero: PlacedPhoto | null;
 	/** the description's document, for the rich-text box; it posts the JSON of what it holds. */
 	readonly story: RichTextDocument;
-};
-
-export type CampaignMediaSeed = {
-	readonly boxes: { readonly hero_image_id: string };
-	readonly hero: PlacedPhoto | null;
 };
 
 export type CampaignGoalSeed = {
 	readonly boxes: {
 		readonly goal_mode: GoalMode;
 		readonly goal_amount: string;
+	};
+	readonly currency: string;
+};
+export type CampaignGivingSeed = {
+	readonly boxes: {
+		readonly min_minor: string;
+		readonly max_minor: string;
 		readonly amount: readonly string[];
 		readonly amount_label: readonly string[];
 	};
@@ -323,40 +342,31 @@ export type CampaignGoalSeed = {
 	readonly currency: string;
 };
 
-export type CampaignSettingsSeed = ProgramChoices & {
-	readonly boxes: {
-		readonly program_mode: ProgramMode;
-		readonly program_id: string;
-		readonly min_minor: string;
-		readonly max_minor: string;
-		readonly benefit_description: string;
-		readonly benefit_value_minor: string;
-		readonly open_on_monthly: boolean;
-		readonly dedication_on: boolean;
-		readonly share_message: string;
-		/** `YYYY-MM-DD` in the zone it was chosen in, or `''` for none. */
-		readonly end_date: string;
-	};
+export type CampaignBenefitSeed = {
+	readonly boxes: { readonly benefit_description: string; readonly benefit_value_minor: string };
 	readonly currency: string;
-	/** whether this deployment offers monthly gifts now; Open on monthly is saved either way. */
-	readonly monthlyOffered: boolean;
 };
 
-export type DonationPageGeneralSeed = { readonly boxes: { readonly heading: string } };
+export type CampaignEndSeed = {
+	/** `YYYY-MM-DD` in the zone it was chosen in, or `''` for none. */
+	readonly boxes: { readonly end_date: string };
+};
 
-export type DonationPageAboutSeed = {
+export type DonationPageGeneralSeed = {
 	readonly boxes: {
-		readonly mission: string;
-		readonly vision: string;
+		readonly heading: string;
 		readonly banner_image_id: string;
+		readonly share_message: string;
 	};
 	readonly banner: PlacedPhoto | null;
 };
 
-export type DonationPageGivingSeed = ProgramChoices & {
+export type DonationPageAboutSeed = {
+	readonly boxes: { readonly mission: string; readonly vision: string };
+};
+
+export type DonationPageGivingSeed = {
 	readonly boxes: {
-		readonly program_mode: ProgramMode;
-		readonly program_id: string;
 		readonly min_minor: string;
 		readonly max_minor: string;
 		readonly suggested_amounts: readonly string[];
@@ -364,20 +374,26 @@ export type DonationPageGivingSeed = ProgramChoices & {
 	readonly currency: string;
 };
 
-export type DonationPageSettingsSeed = {
+export type DonationPageSettingsSeed = ProgramChoices & {
 	readonly boxes: {
+		readonly program_mode: ProgramMode;
+		readonly program_id: string;
 		readonly open_on_monthly: boolean;
 		readonly dedication_on: boolean;
-		readonly share_message: string;
 	};
+	/** whether this deployment offers monthly gifts now. the choice is saved either way. */
 	readonly monthlyOffered: boolean;
 };
+
+export type CampaignSettingsSeed = DonationPageSettingsSeed & { readonly hasBenefit: boolean };
 
 /** where a page stands, for the presses its editor draws ($lib/server/pages/section-seeds.ts). */
 export type PageStatus = {
 	readonly state: PageState;
 	/** a campaign's Published switch, as stored: on for one that has ended too. */
 	readonly published: boolean;
+	/** the date still applies while the campaign is unpublished. */
+	readonly ended: boolean;
 	/** where donors reach the page — `/winter-coats`, `/` — or null where it holds no address. */
 	readonly address: string | null;
 	/** the preview route. */
