@@ -1294,25 +1294,32 @@ describe('a table filtered from its column heads', () => {
 		]);
 	});
 
-	it('keeps the focused filter visible when clearing it brings back wider rows', async () => {
-		const resize = laidOut({ frame: 320, table: 600 });
-		const root = render(DataTable, {
-			caption: 'Gifts',
-			columns: FILTERED_COLUMNS,
-			rows: [],
-			filtering: filtering()
-		});
-		const trigger = root.querySelector<HTMLButtonElement>('thead [data-filter-trigger="status"]');
-		if (!trigger) throw new Error('No Status filter');
-		const reveal = vi.spyOn(trigger, 'scrollIntoView').mockImplementation(() => {});
+	it.each([true, false])(
+		'reveals the cleared filter after wider rows arrive (keyboard=%s)',
+		async (keyboard) => {
+			const resize = laidOut({ frame: 320, table: 600 });
+			const root = render(DataTable, {
+				caption: 'Gifts',
+				columns: FILTERED_COLUMNS,
+				rows: [],
+				filtering: filtering()
+			});
+			const trigger = root.querySelector<HTMLButtonElement>('thead [data-filter-trigger="status"]');
+			if (!trigger) throw new Error('No Status filter');
+			const matches = trigger.matches.bind(trigger);
+			vi.spyOn(trigger, 'matches').mockImplementation((selector) =>
+				selector === ':focus-visible' ? keyboard : matches(selector)
+			);
+			const reveal = vi.spyOn(trigger, 'scrollIntoView').mockImplementation(() => {});
 
-		await act(async () => root.querySelector<HTMLButtonElement>('[data-clear]')?.click());
-		expect(document.activeElement).toBe(trigger);
-		reveal.mockClear();
-		resize({ frame: 320, table: 1200 });
+			await act(async () => root.querySelector<HTMLButtonElement>('[data-clear]')?.click());
+			expect(document.activeElement).toBe(trigger);
+			reveal.mockClear();
+			resize({ frame: 320, table: 1200 });
 
-		expect(reveal).toHaveBeenCalled();
-	});
+			expect(reveal).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+		}
+	);
 
 	it('sets a filtered head that does not sort as the label and its funnel, named by the label', () => {
 		const root = render(DataTable, {
@@ -1355,7 +1362,7 @@ describe('a table filtered from its column heads', () => {
 		expect(row?.lastElementChild?.hasAttribute('data-active')).toBe(false);
 	});
 
-	it('keeps the caption, action and active filters together above the table', () => {
+	it('keeps the count, add action and removable filter available together', () => {
 		const root = render(DataTable, {
 			caption: '1 gift.',
 			columns: FILTERED_COLUMNS,
@@ -1363,13 +1370,12 @@ describe('a table filtered from its column heads', () => {
 			press: addGift(),
 			filtering: filtering()
 		});
-		const lead = root.querySelector('.adm-tablelead');
 
-		expect([...(lead?.children ?? [])].map((child) => child.getAttribute('class'))).toEqual([
-			'adm-tablecaption',
-			null,
-			'ds-filter-chips adm-tablechips'
-		]);
+		expect(namedBy(root)).toEqual(['1 gift.', '1 gift.']);
+		expect(
+			[...root.querySelectorAll('button')].some((b) => b.textContent === 'Add a donation')
+		).toBe(true);
+		expect(root.querySelector('button[aria-label="Remove filter: A"]')).not.toBeNull();
 	});
 
 	it('hands a chip’s × to the filter it belongs to, and Clear filters to the screen', () => {

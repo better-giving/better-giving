@@ -686,7 +686,8 @@ function HeadInfo({ id, children }) {
 function revealFocused(event) {
 	const { target, currentTarget } = event;
 	if (!(target instanceof HTMLElement) || !(currentTarget instanceof HTMLElement)) return;
-	if (target !== currentTarget) revealControl(currentTarget, target);
+	if (target !== currentTarget && target.matches(':focus-visible'))
+		revealControl(currentTarget, target);
 }
 
 /**
@@ -694,7 +695,6 @@ function revealFocused(event) {
  * @param {HTMLElement} target
  */
 function revealControl(currentTarget, target) {
-	if (!target.matches(':focus-visible')) return;
 	const row = target.closest('tr');
 	const cells = row === null ? [] : row.cells;
 	currentTarget.style.scrollPaddingInlineStart = pinnedWidth(cells[0], target);

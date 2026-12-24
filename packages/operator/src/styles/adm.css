@@ -5764,6 +5764,7 @@
 	/* the menu opens below its trigger, so the trigger spans the row's height. leave its
 	   invisible target clear of the primary action, even on touch. */
 	.adm-headmore {
+		box-shadow: none;
 		align-self: stretch;
 		block-size: auto;
 		min-block-size: var(--ds-hit-target);
@@ -6369,6 +6370,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--admin-space-5) var(--admin-space-6);
+		/* with no active filters the table lead is empty. keep the same gap as below the chips. */
 		margin-block-end: calc(-1 * var(--admin-space-4));
 	}
 

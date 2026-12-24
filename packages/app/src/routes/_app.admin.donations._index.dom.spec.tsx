@@ -179,7 +179,7 @@ it('keeps Add donation as the only heading link outside More', () => {
 
 it.each([
 	['Export CSV', 0, null],
-	['Export for QuickBooks or Xero', 1, 'Accounting export'],
+	['Export for QuickBooks Online or Xero', 1, 'Accounting export'],
 	['Public messages', 2, 'Public messages']
 ] as const)('opens %s from More', async (label, index, destination) => {
 	const root = screen([gift()], `${SCREEN}?status=completed`);
@@ -238,6 +238,45 @@ it('exports the gifts under the filters the table stands on, and where there is 
 		`${file}?status=completed`
 	]);
 	expect(exported(screen([]))).toEqual([file]);
+});
+
+it('exports the new selection while the matching rows are still loading', async () => {
+	const { promise, resolve } = Promise.withResolvers<null>();
+	const Stub = createRoutesStub([
+		{
+			id: 'donations',
+			path: SCREEN,
+			loader: () => promise,
+			Component: () =>
+				createElement(Donations as never, {
+					loaderData: {
+						donations: [gift()],
+						next: null,
+						filters: GIFT_FILTERS,
+						filtered: true,
+						waiting: NOTHING_WAITING
+					}
+				})
+		}
+	]);
+	const root = mount(
+		<Stub
+			initialEntries={[`${SCREEN}?method=paypal&status=completed`]}
+			hydrationData={{ loaderData: { donations: null } }}
+		/>
+	);
+	const remove = root.querySelector<HTMLButtonElement>(
+		'button[data-chip-remove][aria-label*="PayPal"]'
+	);
+	if (!remove) throw new Error('Missing PayPal filter');
+	await act(async () => remove.click());
+	expect(root.querySelector('button[data-chip-remove]')?.getAttribute('aria-label')).toContain(
+		'Completed'
+	);
+	expect(root.querySelector('a[href*="/export/gifts"]')?.getAttribute('href')).toBe(
+		'/admin/donations/export/gifts?status=completed'
+	);
+	await act(async () => resolve(null));
 });
 
 it('says no gifts are received yet while a pledge waits to arrive above it', () => {

@@ -1,9 +1,10 @@
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { Column } from '@better-giving/operator/components/shell/Layout';
-import { href, Link, useSearchParams } from 'react-router';
+import { href, Link } from 'react-router';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { GiftsTable } from '$lib/admin/donations/gifts-table';
 import { MarkedReceived, useLastReceived, WaitingCard } from '$lib/admin/donations/waiting-pledges';
+import { useTableFilters } from '$lib/admin/table-filters';
 import { screenTitle } from '$lib/admin/screen-title';
 import { filterSearch, isFiltered } from '$lib/table-filters';
 import { formPress } from '$lib/admin/unreached';
@@ -187,9 +188,9 @@ const MARK_RECEIVED_REFUSALS = {
 export default function Donations({ loaderData }: Route.ComponentProps) {
 	const waiting = loaderData.waiting.total > 0;
 	const received = useLastReceived();
-	// the gifts under the filters the table stands on, as a file.
-	const [search] = useSearchParams();
-	const exported = filterSearch(search, loaderData.filters).toString();
+	// the CSV follows the selected filters even while the matching rows are loading.
+	const filtering = useTableFilters(loaderData.filters);
+	const exported = filterSearch(filtering.search, loaderData.filters).toString();
 	const file = `${href('/admin/donations/export/gifts')}${exported === '' ? '' : `?${exported}`}`;
 	return (
 		// one column, the wide measure, because a table plane is what it exists for. the table sits in
@@ -211,7 +212,7 @@ export default function Donations({ loaderData }: Route.ComponentProps) {
 				more={[
 					{ label: 'Export CSV', href: file },
 					{
-						label: 'Export for QuickBooks or Xero',
+						label: 'Export for QuickBooks Online or Xero',
 						href: href('/admin/donations/export'),
 						internal: true
 					},
@@ -220,7 +221,7 @@ export default function Donations({ loaderData }: Route.ComponentProps) {
 			/>
 			<MarkedReceived />
 			{waiting ? <WaitingCard waiting={loaderData.waiting} /> : null}
-			<GiftsTable {...loaderData} waiting={waiting} received={received} />
+			<GiftsTable {...loaderData} filtering={filtering} waiting={waiting} received={received} />
 		</Column>
 	);
 }

@@ -1,6 +1,7 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, useLocation } from 'react-router';
+import { useTableFilters } from '$lib/admin/table-filters';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { type FilterDef, isFiltered } from '$lib/table-filters';
 import type { MatchStatus } from '$lib/matching/status';
@@ -105,6 +106,7 @@ function screen(props: Partial<GiftsTableProps> = {}, at = '/admin/donations'): 
 						donations: [gift()],
 						next: null,
 						filters: FILTERS,
+						filtering: useTableFilters(FILTERS),
 						filtered,
 						waiting: false,
 						received: '',

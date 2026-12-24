@@ -57,20 +57,17 @@ describe('a page with a sidebar entry', () => {
 		]);
 	});
 
-	it('draws one row holding only the actions under the hidden h1', () => {
+	it('names the page and offers its actions without a breadcrumb', () => {
 		windowNarrow(false);
 		const root = render(PageHeading, { title: 'Gifts', primary, secondary });
 
-		const header = root.querySelector('header.ds-page-header');
-		expect([...(header?.children ?? [])].map((child) => child.className)).toEqual([
-			'ds-sr-only',
-			'ds-page-header-row'
+		expect(root.querySelector('h1')?.textContent).toBe('Gifts');
+		expect(root.querySelector('nav, [aria-current]')).toBeNull();
+		expect([...root.querySelectorAll('a')].map((link) => link.textContent)).toEqual([
+			'Export',
+			'Public messages',
+			'Add donation'
 		]);
-		expect(header?.firstElementChild?.tagName).toBe('H1');
-		expect(header?.firstElementChild?.textContent).toBe('Gifts');
-		const row = root.querySelector('.ds-page-header-row');
-		expect(row?.querySelector(':scope > .ds-page-actions:only-child')).toBeTruthy();
-		expect(root.querySelector('nav, [aria-current], .ds-page-title, .ds-page-desc')).toBeNull();
 	});
 
 	it('is what a single crumb draws, which names no page above', () => {
@@ -163,21 +160,19 @@ describe('a nested page', () => {
 		expect(document.activeElement).toBe(title);
 	});
 
-	it('keeps its actions beside the trail block, and draws none without them', () => {
+	it('keeps the parent link with or without page actions', () => {
 		windowNarrow(false);
-		const withActions = render(PageHeading, {
-			title: 'Maya Reyes, $250.00',
-			crumbs: giftCrumbs,
-			primary,
-			secondary
-		});
-		const row = withActions.querySelector('.ds-page-header-row');
-		expect(row?.querySelector(':scope > .ds-page-header-text + .ds-page-actions')).toBeTruthy();
+		const page = { title: 'Maya Reyes, $250.00', crumbs: giftCrumbs };
+		const links = (root: HTMLElement) =>
+			[...root.querySelectorAll('a')].map((link) => link.getAttribute('href'));
 
-		const bare = render(PageHeading, { title: 'Maya Reyes, $250.00', crumbs: giftCrumbs });
-		expect(bare.querySelector('.ds-page-actions')).toBeNull();
-		expect(bare.querySelector('.ds-page-desc')).toBeNull();
-		expect(bare.querySelector('.ds-page-title-row')?.children.length).toBe(1);
+		expect(links(render(PageHeading, { ...page, primary, secondary }))).toEqual([
+			'/admin/donations',
+			'/admin/donations/export',
+			'/admin/donations/messages',
+			'/admin/donations/new'
+		]);
+		expect(links(render(PageHeading, page))).toEqual(['/admin/donations']);
 	});
 });
 
