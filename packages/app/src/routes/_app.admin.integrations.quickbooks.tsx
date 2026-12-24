@@ -873,13 +873,16 @@ function Backlog({ backlog }: { readonly backlog: QuickbooksRead['backlog'] }) {
 		<fetcher.Form method="post" className="adm-stack">
 			<input {...whichForm(RETRY_FORM.id)} />
 			{backlog === null ? null : (
-				<FieldMessage tone="needed">
-					{backlog.failed === 1 ? '1 entry didn’t sync' : `${backlog.failed} entries didn’t sync`}.
-					{backlog.behind === null ? null : ` QuickBooks is ${backlog.behind} behind.`}
-				</FieldMessage>
-			)}
-			{backlog?.held == null ? null : (
-				<FieldMessage tone="needed">{heldSays(backlog.held)}</FieldMessage>
+				// one press answers both, so they stand together on the step each message keeps above it.
+				<div>
+					<FieldMessage tone="needed">
+						{backlog.failed === 1 ? '1 entry didn’t sync' : `${backlog.failed} entries didn’t sync`}
+						.{backlog.behind === null ? null : ` QuickBooks is ${backlog.behind} behind.`}
+					</FieldMessage>
+					{backlog.held === null ? null : (
+						<FieldMessage tone="needed">{heldSays(backlog.held)}</FieldMessage>
+					)}
+				</div>
 			)}
 			<div className="adm-actions">
 				{backlog === null ? null : <HeldButton busy={busy}>Try these again</HeldButton>}
