@@ -139,10 +139,8 @@ async function stored() {
 }
 
 /** what the screen is handed, off one visit through the chain the deployment serves it under. */
-async function visit() {
-	const response = await request(
-		new Request(`${ORIGIN}${SCREEN}`, { headers: { cookie: session } })
-	);
+async function visit(cookie = session) {
+	const response = await request(new Request(`${ORIGIN}${SCREEN}`, { headers: { cookie } }));
 	expect(response.status).toBe(200);
 	return (await response.json()) as {
 		accounts: { value: string; label: string }[];
@@ -168,11 +166,16 @@ async function withoutTable<T>(table: string, during: () => Promise<T>): Promise
 }
 
 describe('posting a correction', () => {
-	it('accepts a correction from a member', async () => {
+	it('lets a member open the books and post a correction', async () => {
 		const member = await signInAsMember(db, { env: bindings, password: PASSWORD, origin: ORIGIN });
-		const { status, answer } = await post(CORRECTION, member);
+		const { accounts, sourceId } = await visit(member);
+		const choices = accounts.map((account) => account.value);
+		expect(choices).toContain(CORRECTION.out_of);
+		expect(choices).toContain(CORRECTION.into);
+
+		const { status, answer } = await post({ ...CORRECTION, source_id: sourceId }, member);
 		expect(status).toBe(200);
-		expect(answer.outcome).toEqual({ kind: 'posted', sourceId: CORRECTION.source_id });
+		expect(answer.outcome).toEqual({ kind: 'posted', sourceId });
 	});
 
 	it('writes the read values and answers that it is in the books', async () => {

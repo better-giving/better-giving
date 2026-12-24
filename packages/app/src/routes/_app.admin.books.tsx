@@ -380,7 +380,7 @@ export function clientAction({ request, serverAction }: Route.ClientActionArgs) 
 }
 
 /**
- * A refused correction can point at a previous posting the list does not hold yet.
+ * a refused correction can point at a previous posting the list does not hold yet.
  */
 export function shouldRevalidate({
 	formData,

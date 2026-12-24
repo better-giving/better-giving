@@ -5767,18 +5767,13 @@
 		gap: var(--admin-space-6);
 	}
 
-	/* a company name can take several lines in the page header's one-line status slot. */
-	.ds-page-title-row:has(.adm-company-head) {
-		flex-wrap: wrap;
-		column-gap: var(--admin-space-4);
+	/* let the short title use its own width so the company wraps before the breadcrumb does. */
+	.adm-company-head nav li:last-child {
+		flex-basis: auto;
 	}
 
-	.ds-lead-1lh:has(> .adm-company-head) {
-		max-inline-size: 100%;
-		block-size: auto;
-	}
-
-	.adm-company-head > button {
+	.adm-company-trigger {
+		min-inline-size: 0;
 		overflow-wrap: anywhere;
 		text-align: start;
 	}

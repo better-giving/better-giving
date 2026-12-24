@@ -407,7 +407,7 @@ function blockedAction(reason: AccountingFailureReason, origin: string | null): 
 		case 'reconnect_needed':
 			return `Go to QuickBooks under Integrations, at ${quickbooksPage(origin)}, and press Sign in again.${FORWARD_IF_HIDDEN}`;
 		case 'accounts_not_chosen':
-			return `Go to QuickBooks under Integrations, at ${quickbooksPage(origin)}, and choose every account under Accounts.${FORWARD_IF_HIDDEN}`;
+			return `Go to QuickBooks under Integrations, at ${quickbooksPage(origin)}, and choose the required accounts. Press Save accounts.${FORWARD_IF_HIDDEN}`;
 		default:
 			return 'Nothing. Gifts sync once QuickBooks can be reached again.';
 	}

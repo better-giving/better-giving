@@ -60,7 +60,7 @@ import { notFound } from '$lib/server/db/load-failure';
 import { auth, database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.integrations.quickbooks';
 
-// The keys are set in .env and no box here takes one. The deployer's screen reads
+// the keys are set in .env and no box here takes one. the deployer's screen reads
 // `$lib/server/accounting/quickbooks-screen.ts`, and the round trip to Intuit leaves from a press
 // here and comes back through ./quickbooks.connect.tsx and ./quickbooks.callback.tsx.
 
@@ -329,9 +329,8 @@ export function clientAction({ request, serverAction }: Route.ClientActionArgs) 
 }
 
 /**
- * the loader is read again after every press but the start-date preview, which writes nothing: a
- * read after it would be a metered call to Intuit for the chart, and a wait on it, for the same
- * page. The router reads back successful changes to the connection or backlog.
+ * the start-date preview writes nothing. reloading would spend a metered call to Intuit for the
+ * same chart.
  */
 export function shouldRevalidate({
 	formData,
@@ -456,7 +455,7 @@ export default function QuickBooks({ loaderData: { quickbooks: screen } }: Route
 		return (
 			<Stack>
 				<ScreenHeading title={SCREEN_TITLE} />
-				<Banner tone="attention" word="QuickBooks could not be read" />
+				<Banner tone="attention" word="Couldn’t load QuickBooks settings. Reload the page." />
 			</Stack>
 		);
 	}
@@ -472,18 +471,14 @@ export default function QuickBooks({ loaderData: { quickbooks: screen } }: Route
 		company.picks.fee !== null;
 	return (
 		<Stack>
-			<ScreenHeading
-				title={SCREEN_TITLE}
-				status={
-					<span className="adm-company-head">
-						{company === null ? (
-							<StatusWord secondary>Not connected</StatusWord>
-						) : (
-							<CompanyMenu company={company} lapsed={lapsed} />
-						)}
-					</span>
-				}
-			/>
+			<div className="adm-actions adm-company-head">
+				<ScreenHeading title={SCREEN_TITLE} />
+				{company === null ? (
+					<StatusWord secondary>Not connected</StatusWord>
+				) : (
+					<CompanyMenu company={company} lapsed={lapsed} />
+				)}
+			</div>
 			{showSetup || lapsed ? (
 				<StatusLedger sections>
 					{showSetup ? (
@@ -673,6 +668,12 @@ function ConnectPress({ label }: { readonly label: string }) {
  */
 function NotConnected() {
 	const { data } = useFetcher<DisconnectAnswer>({ key: DISCONNECT_FORM.id });
+	useEffect(() => {
+		// disconnecting removes the company button that held focus.
+		if (data?.disconnected && document.activeElement === document.body) {
+			document.querySelector<HTMLElement>('main h1')?.focus();
+		}
+	}, [data?.disconnected]);
 	const unrevoked = data?.disconnected?.revoked === false ? data.disconnected : null;
 	return (
 		<Stack tight>
@@ -706,8 +707,17 @@ function CompanyMenu({ company, lapsed }: { readonly company: Company; readonly 
 					<button
 						ref={trigger}
 						type="button"
-						className="ds-text-btn ds-text-btn-primary ds-text-btn-sm"
-						disabled={busy}
+						className="ds-text-btn ds-text-btn-primary ds-text-btn-sm adm-company-trigger"
+						aria-busy={busy || undefined}
+						aria-disabled={busy || undefined}
+						// the dialog returns focus here. block activation before the menu handles it.
+						onClickCapture={(event) => {
+							if (busy) event.preventDefault();
+						}}
+						onKeyDownCapture={(event) => {
+							if (busy && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key))
+								event.preventDefault();
+						}}
 					>
 						{busy ? 'Disconnecting…' : lapsed ? company.name : `Connected to ${company.name}`}
 					</button>

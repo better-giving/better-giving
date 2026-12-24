@@ -163,7 +163,7 @@ async function chooseAccount(root: HTMLElement, label: string, name: string) {
 it('points back to Integrations even when the connection cannot be read', () => {
 	const { root } = screen('unreadable');
 	expect(root.querySelector('a')?.getAttribute('href')).toBe('/admin/integrations');
-	expect(root.textContent).toContain('QuickBooks could not be read');
+	expect(root.textContent).toContain('Couldn’t load QuickBooks settings. Reload the page.');
 });
 
 it('gives a deployment without Intuit’s keys the server steps and the address to register', () => {
@@ -331,7 +331,7 @@ it.each([
 		fee: null
 	}
 ])(
-	'withholds sync when auto-fill leaves $missing blank',
+	'withholds sync when auto-fill leaves $missing blank and keeps the selected holding on save',
 	async ({ missing, choice, income, fee }) => {
 		const { root, posted } = screen({
 			...UNCONNECTED,
@@ -339,13 +339,19 @@ it.each([
 				name: 'Riverbank Trust',
 				awaitingAccounts: false,
 				startOn: '2026-01-01',
-				picks: { ...NOTHING_PICKED, income, fee }
+				picks: {
+					...NOTHING_PICKED,
+					income,
+					fee,
+					undepositedFunds: { id: '4', name: 'Undeposited Funds' }
+				}
 			},
 			chart: {
 				state: 'read',
 				accounts: [
 					{ id: '79', label: income?.name ?? choice, roles: ['income'] },
-					{ id: '80', label: fee?.name ?? choice, roles: ['fee'] }
+					{ id: '80', label: fee?.name ?? choice, roles: ['fee'] },
+					{ id: '4', label: 'Undeposited Funds', roles: ['undepositedFunds'] }
 				]
 			}
 		});
@@ -356,6 +362,7 @@ it.each([
 		await press(button(step(root, 'Accounts'), 'Save accounts'));
 		expect(posted[0]?.get('income')).toBe('79');
 		expect(posted[0]?.get('fee')).toBe('80');
+		expect(posted[0]?.get('undepositedFunds')).toBe('4');
 	}
 );
 
@@ -370,22 +377,35 @@ it('opens directly on account choices and sync settings for a connected company'
 });
 
 it('asks before disconnecting from the company menu and posts only on confirmation', async () => {
-	const { root, posted } = screen(SYNCING);
+	const { promise, resolve } = Promise.withResolvers<void>();
+	const { root, posted } = screen(SYNCING, async () => {
+		await promise;
+		return {
+			form: {
+				id: 'quickbooks-disconnect',
+				result: { status: 'error', error: { '': ['Could not disconnect. Try again.'] } }
+			}
+		};
+	});
 	expect(root.textContent?.match(/Riverbank Trust/g)).toEqual(['Riverbank Trust']);
 	const company = button(root, 'Connected to Riverbank Trust');
+	const keyDown = async (key: string) => {
+		await act(async () => {
+			document.activeElement?.dispatchEvent(
+				new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+			);
+		});
+	};
 	const ask = async () => {
-		act(() => company.focus());
-		for (const key of ['ArrowDown', 'Enter']) {
-			await act(async () => {
-				document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
-			});
-			if (key === 'ArrowDown')
-				expect(root.querySelector('[role="menuitem"]')?.textContent).toBe('Disconnect');
-		}
+		await keyDown('ArrowDown');
+		expect(company.getAttribute('aria-expanded')).toBe('true');
+		expect(root.querySelector('[role="menuitem"]')?.textContent).toBe('Disconnect');
+		await keyDown('Enter');
 		const dialog = root.querySelector<HTMLDialogElement>('dialog[open]');
 		if (!dialog) throw new Error('Missing disconnect confirmation');
 		return dialog;
 	};
+	act(() => company.focus());
 	const dialog = await ask();
 	expect(posted).toHaveLength(0);
 	expect(dialog.textContent).toContain('Disconnect Riverbank Trust?');
@@ -393,10 +413,25 @@ it('asks before disconnecting from the company menu and posts only on confirmati
 	expect(dialog.textContent).toContain('sync start date');
 	await press(button(dialog, 'Cancel'));
 	expect(root.querySelector('dialog[open]')).toBeNull();
+	expect(document.activeElement).toBe(company);
 	expect(posted).toHaveLength(0);
 
-	await press(button(await ask(), 'Disconnect'));
+	const disconnect = button(await ask(), 'Disconnect');
+	act(() => disconnect.focus());
+	await press(disconnect);
+	expect(root.querySelector('dialog[open]')).toBeNull();
+	expect(document.activeElement).toBe(company);
+	for (const key of ['ArrowDown', 'ArrowUp', 'Enter', ' ']) {
+		await keyDown(key);
+		expect(company.getAttribute('aria-expanded')).toBe('false');
+	}
+	await press(company);
+	expect(company.getAttribute('aria-expanded')).toBe('false');
 	expect(posted.map((body) => body.get('__form_id__'))).toEqual(['quickbooks-disconnect']);
+
+	await act(async () => resolve());
+	await press(company);
+	expect(company.getAttribute('aria-expanded')).toBe('true');
 });
 
 it('keeps sync on hold until the new company’s accounts are saved', async () => {

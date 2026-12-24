@@ -1034,8 +1034,8 @@ describe('the notice for a run that could not send anything', () => {
 		expect(mail.sent[0]?.text).toContain('No account is chosen for a gift’s income.');
 		expect(mail.sent[0]?.text).toContain(
 			'What to do: Go to QuickBooks under Integrations, at ' +
-				'https://donate.example.org/admin/integrations/quickbooks, and choose every account under ' +
-				'Accounts. Only whoever set up this site can open that page, so if you can’t see it, ' +
+				'https://donate.example.org/admin/integrations/quickbooks, and choose the required accounts. ' +
+				'Press Save accounts. Only whoever set up this site can open that page, so if you can’t see it, ' +
 				'forward this email to them.'
 		);
 		expect((await row(entryGroupId)).notifiedAt).toEqual(NOW);
