@@ -34,7 +34,7 @@ export default function ShellPageHeadingPreview() {
 			<PageHeading
 				title="Maya Reyes, $250.00"
 				status={<span className="ds-badge ds-badge-success">Completed</span>}
-				description="2026-11-14 · Card"
+				description="2026-11-14"
 				crumbs={[
 					{ href: '/admin/donations', label: 'Donations' },
 					{ href: '/admin/donations/1', label: 'Maya Reyes' }
@@ -44,7 +44,7 @@ export default function ShellPageHeadingPreview() {
 			<PageHeading
 				title="Margarethe Van Der Aalst-Whitmore, $1,250.00 for the winter coat drive"
 				status={<span className="ds-badge ds-badge-warning">Pending</span>}
-				description="2026-11-13 · DAF grant"
+				description="2026-11-13"
 				crumbs={[
 					{ href: '/admin/donations', label: 'Donations' },
 					{ href: '/admin/donations/2', label: 'Margarethe Van Der Aalst-Whitmore' }

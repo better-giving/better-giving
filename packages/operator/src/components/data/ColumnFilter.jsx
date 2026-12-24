@@ -105,7 +105,7 @@ export function ColumnFilter({ filter, placement, open, toolbarLabel }) {
 				) : (
 					<button
 						type="button"
-						className="ds-col-filter ds-btn ds-btn-secondary adm-btn"
+						className="ds-btn ds-btn-secondary adm-btn"
 						data-filter-trigger={filter.param}
 						aria-label={toolbarLabel ?? filter.name}
 						aria-description={toolbarLabel ? filter.name : undefined}
