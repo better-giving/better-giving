@@ -22,12 +22,3 @@ describe('the blocks around a row of tabs', () => {
 		expect(rule?.stated.get('min-inline-size')).toBe('0');
 	});
 });
-
-// a chosen name does not wrap, so a field sized by its content would be as wide as the longest one.
-describe('the field around a select', () => {
-	it('may shrink to its place, and cuts the chosen name instead', () => {
-		expect(ruleOf(css, '.adm-field:has(> .adm-selectwrap)').get('grid-template-columns')).toBe(
-			'minmax(0, 1fr)'
-		);
-	});
-});

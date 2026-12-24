@@ -993,9 +993,10 @@ describe('the Published switch', () => {
 		expect(published().checked).toBe(true);
 	});
 
-	it('goes back to where the campaign stands and says why where a press was refused', async () => {
+	it('restores the switch and tells staff to reload when the campaign changed elsewhere', async () => {
 		await screen();
-		const text = 'Nothing was changed: this page has been saved since the editor was opened.';
+		const text =
+			'Nothing was changed: this page has been saved since the editor was opened. Reload it, then try again.';
 		answers.push({
 			status: 409,
 			body: {
@@ -1009,7 +1010,7 @@ describe('the Published switch', () => {
 		const said = (published().getAttribute('aria-describedby') ?? '')
 			.split(' ')
 			.map((id) => document.getElementById(id)?.textContent);
-		expect(said).toContain('Not changed. Try again.');
+		expect(said).toContain(text);
 		expect(await toasts()).toEqual([]);
 	});
 });

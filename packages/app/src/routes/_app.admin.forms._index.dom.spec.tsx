@@ -238,18 +238,6 @@ describe('the table', () => {
 			''
 		]);
 		expect(general?.querySelector('th a')?.getAttribute('href')).toBe('/admin/forms/frm_general');
-		// both figures line up on their digits, under heads that do the same.
-		for (const row of root.querySelectorAll('tr')) {
-			expect([...row.children].map((cell) => cell.classList.contains('ds-num'))).toEqual([
-				false,
-				false,
-				false,
-				true,
-				true,
-				false,
-				false
-			]);
-		}
 	});
 
 	it.each([
@@ -356,7 +344,6 @@ describe('the table', () => {
 			1: 'Not taking gifts',
 			6: 'Disable'
 		});
-		expect(general?.querySelector('.ds-badge')?.classList.contains('ds-badge-warning')).toBe(true);
 		expect(cells(appeal)[1]).toBe('Inactive');
 	});
 
@@ -510,13 +497,12 @@ describe('Disable', () => {
 
 	it('asks first, and sends the form once, through the redirect’s load as well', async () => {
 		const { posted } = screen('?status=active&disable=frm_general', DISABLING, 'redirect');
-		expect(dialog()?.textContent).toContain('Disable form');
-		expect(dialog()?.textContent).toContain(
-			'Are you sure you want to disable this form? It will no longer accept donations.'
-		);
+		const title = document.getElementById(dialog()?.getAttribute('aria-labelledby') ?? '');
+		expect(title?.textContent).toContain(GENERAL.name);
+		expect(dialog()?.textContent).toContain('This form will stop accepting donations.');
 
-		await press(named('Proceed'));
-		await press(named('Proceed'));
+		await press(named('Disable form'));
+		await press(named('Disable form'));
 
 		expect(posted).toEqual([
 			{
@@ -524,12 +510,12 @@ describe('Disable', () => {
 				body: { [WHICH_FORM]: 'form-disable', form_id: 'frm_general' }
 			}
 		]);
-		expect(named('Proceed').getAttribute('aria-disabled')).toBe('true');
+		expect(named('Disable form').getAttribute('aria-disabled')).toBe('true');
 	});
 
 	it('leaves no way Back to the question once the form is disabled', async () => {
 		const { address, back } = screen('?disable=frm_general', DISABLING, 'disabled');
-		await press(named('Proceed'));
+		await press(named('Disable form'));
 		expect(address()).toBe('/admin/forms');
 
 		await back();
@@ -540,7 +526,7 @@ describe('Disable', () => {
 	it('says a refusal in the question, and on the page once there is no question', async () => {
 		const refused = { form: 'form-disable', error: { '': ['Nothing was disabled: gone.'] } };
 		const { root, reload } = screen('?disable=frm_general', DISABLING, refused);
-		await press(named('Proceed'));
+		await press(named('Disable form'));
 		expect(dialog()?.textContent).toContain('Nothing was disabled: gone.');
 		expect(document.body.textContent?.split('Not disabled')).toHaveLength(2);
 

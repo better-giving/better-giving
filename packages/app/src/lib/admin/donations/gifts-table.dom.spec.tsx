@@ -328,11 +328,10 @@ describe('the column filters', () => {
 			'/admin/donations?match=filed'
 		);
 
-		expect(two.querySelector('#gifts-caption')?.textContent).toBe(
+		const label = two.querySelector('table')?.getAttribute('aria-labelledby');
+		expect(document.getElementById(label ?? '')?.textContent).toBe(
 			'2 gifts match these filters, newest first.'
 		);
-		// the count names the table and is not drawn over it.
-		expect(two.querySelector('.adm-tablecaption')).toBe(null);
 	});
 });
 

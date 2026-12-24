@@ -118,6 +118,16 @@ The app has no test mode and cannot tell which deployment it runs as. Do not pas
 
 ## Upgrading
 
+**Before applying `0004_one_page_document.sql`**, copy any unpublished edits you want to keep.
+For pages published at least once, the migration keeps the last published content and removes
+unpublished edits and older versions. Campaigns that have never been published keep their draft content.
+Before publishing, check the link, program and gift limits. The migration skips links already in
+use, archived programs and invalid limits.
+
+[Back up the database](#backups).
+The previous app cannot use the migrated database. To roll back, restore both the app and the database.
+After the upgrade, each section you save on Home page goes live immediately.
+
 ```sh
 git remote add upstream https://github.com/better-giving/better-giving.git   # once
 git fetch upstream && git merge upstream/main

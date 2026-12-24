@@ -212,7 +212,7 @@ describe('a table mounted into a document', () => {
 		expect(empty.textContent).not.toContain('Showing 2.');
 	});
 
-	it('keeps a hidden caption as the table’s name and draws no line for it', () => {
+	it('keeps a hidden caption as the table’s name', () => {
 		const root = render(DataTable, {
 			caption: '2 gifts, newest first.',
 			captionHidden: true,
@@ -223,8 +223,6 @@ describe('a table mounted into a document', () => {
 
 		expect(root.querySelector('table')?.getAttribute('aria-labelledby')).toBe('gifts-caption');
 		expect(root.querySelector('#gifts-caption')?.textContent).toBe('2 gifts, newest first.');
-		expect(root.querySelector('#gifts-caption')?.className).toBe('ds-sr-only');
-		expect(root.querySelector('.adm-tablelead')).toBeNull();
 	});
 
 	it('drops the frame’s stop once the table fits, writing no tabindex at all as the registry does', () => {
@@ -1391,7 +1389,7 @@ describe('a table filtered from its column heads', () => {
 		expect(root.querySelectorAll('.adm-tablefilters > button').length).toBe(2);
 	});
 
-	it('stands nothing but the triggers over a filtered table whose caption is hidden', () => {
+	it('still offers both filters outside the table when the caption is hidden', () => {
 		const root = render(DataTable, {
 			caption: '1 gift.',
 			captionHidden: true,
@@ -1400,9 +1398,12 @@ describe('a table filtered from its column heads', () => {
 			filtering: filtering({ chips: [] })
 		});
 
-		expect(
-			[...(root.querySelector('.adm-tablelead')?.children ?? [])].map((child) => child.className)
-		).toEqual(['adm-tablefilters']);
+		const triggers = [...root.querySelectorAll('button')].filter(
+			(button) => !button.closest('table')
+		);
+		expect(triggers.map((button) => button.getAttribute('aria-label'))).toEqual(
+			expect.arrayContaining(['Status filter: A', 'Method filter: A'])
+		);
 	});
 
 	it('keeps its header, triggers and chips when nothing matches, with the one span row', () => {

@@ -182,18 +182,19 @@ export function GiftsTable({
 					),
 					match: matchCell(d.match),
 					// a grant carries the id the organisation marks it received by in Chariot's
-					// dashboard, beside its state. code, because an operator retypes it.
-					status: d.trackingId ? (
+					// dashboard, under its state. code, because an operator retypes it.
+					status: (
 						<>
 							<StatusWord tone={DONATION_STATUS_TONES[d.status]}>
 								{DONATION_STATUS_LABELS[d.status]}
-							</StatusWord>{' '}
-							Tracking ID <code className="adm-code adm-code--unbroken">{d.trackingId}</code>
+							</StatusWord>
+							{d.trackingId === null ? null : (
+								<span className="adm-cell__under adm-caption">
+									{' '}
+									Tracking ID <code className="adm-code adm-code--unbroken">{d.trackingId}</code>
+								</span>
+							)}
 						</>
-					) : (
-						<StatusWord tone={DONATION_STATUS_TONES[d.status]}>
-							{DONATION_STATUS_LABELS[d.status]}
-						</StatusWord>
 					),
 					dedication: d.tribute
 						? `${TRIBUTE_KIND_LABELS[d.tribute.kind]} ${d.tribute.honoree}`

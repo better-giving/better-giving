@@ -592,7 +592,8 @@
 
 	/*
 	 * the switch: the one control on this card drawn as a shape rather than painted by the
-	 * platform, and the whole of its geometry. the track's block size is the base and the rest is
+	 * platform, and the whole of its geometry. the track matches the label's type size
+	 * (`--_t-sm` on `.row-label` in ./parts.css) and the rest is
 	 * stated against it, so the shape closes on itself — the thumb stands `--_switch-inset` off
 	 * every track edge, and the travel is what is left when a thumb at that inset reaches the far
 	 * end. what a donor reads is the fill and where the thumb is standing; nothing is drawn inside
@@ -619,9 +620,9 @@
 	 * the thumb travels on `translate` over `--_dur-fast` — the step a control answering a press
 	 * already moves at, and one that collapses with everything else under `reduce` below.
 	 */
-	--_switch-inline: calc(var(--_root-size) * 2.25);
-	--_switch-block: calc(var(--_root-size) * 1.25);
-	--_switch-thumb: calc(var(--_root-size) * 0.875);
+	--_switch-block: calc(var(--_root-size) * 0.875);
+	--_switch-inline: calc(var(--_switch-block) * 1.8);
+	--_switch-thumb: calc(var(--_switch-block) * 0.7);
 	--_switch-inset: calc((var(--_switch-block) - var(--_switch-thumb)) / 2);
 	--_switch-travel: calc(var(--_switch-inline) - var(--_switch-block));
 

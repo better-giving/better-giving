@@ -1186,7 +1186,7 @@ function Quickbooks({ screen }: { readonly screen: QuickbooksRead }) {
 				<Step
 					name="connect"
 					label="Connect"
-					note={company === null ? 'Connect to your app' : `Connected to ${company.name}`}
+					note={company === null ? 'Connect to your app' : undefined}
 					standing={steps.connect}
 				>
 					{company === null ? (
@@ -1367,7 +1367,7 @@ function NotConnected() {
 	);
 }
 
-/** the company gifts sync to, the way back in where its credential lapsed, and the way out. */
+/** the way back in where the credential lapsed, and the way out. */
 function Connected({ company, lapsed }: { readonly company: Company; readonly lapsed: boolean }) {
 	const fetcher = useFetcher<DisconnectAnswer>({ key: DISCONNECT_FORM.id });
 	const busy = fetcher.state !== 'idle';
@@ -1377,7 +1377,6 @@ function Connected({ company, lapsed }: { readonly company: Company; readonly la
 	const confirmed = useRef(false);
 	return (
 		<Stack>
-			<p className="adm-prose">Gifts sync to {company.name}.</p>
 			{lapsed ? (
 				<Stack tight>
 					<FieldMessage>{chartSays('reconnect')}</FieldMessage>

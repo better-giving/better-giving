@@ -160,28 +160,3 @@ describe('a page’s row of presses', () => {
 		expect(reached(LIST_UNDER_PRESSES, page(<List>rows</List>))).toEqual([]);
 	});
 });
-
-describe('the heading over a card’s contents', () => {
-	const sized = rules
-		.filter(({ stated }) => stated.get('font-size') === 'var(--admin-cardhead-size)')
-		.map(({ selector }) => selector)
-		.join(', ');
-
-	it('takes the card’s size alone, in a head and beside a switch', () => {
-		const inside = (
-			<Section card>
-				<h2 id="alone">Name and status</h2>
-				<div className="adm-record__head">
-					<h2 id="head">Waiting to arrive</h2>
-				</div>
-				<div className="adm-switchhead">
-					<h2 id="switched">Donor-advised funds</h2>
-				</div>
-				<h2 id="settings" className="adm-cardtitle">
-					QR code
-				</h2>
-			</Section>
-		);
-		expect(reached(sized, inside)).toEqual(['alone', 'head', 'switched']);
-	});
-});

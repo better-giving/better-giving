@@ -360,7 +360,7 @@ export default function DonationForms({ loaderData, actionData }: Route.Componen
 				<NotDisabled refusal={disableRefusal} />
 			)}
 			<div className="adm-forms__lead">
-				<p>Accept donations from your website today!</p>
+				<p>Add a donation form to your website</p>
 				<Button as={Link} to={listAt(under, NEW_PARAM)} preventScrollReset variant="primary">
 					Create form
 				</Button>
@@ -586,17 +586,15 @@ function DisableConfirm({
 			<input {...whichForm(FORM_DISABLE.id)} />
 			<input type="hidden" name={FORM_ID} value={form.id} />
 			<Modal
-				title="Disable form"
-				danger="Proceed"
+				title={`Disable ${form.name}?`}
+				danger="Disable form"
 				dangerProps={{ type: 'submit', ...held }}
 				cancel="Cancel"
 				cancelProps={{ as: Link, to: list, preventScrollReset: true }}
 				onDismiss={() => navigate(list, { preventScrollReset: true })}
 			>
 				<div className="adm-stack">
-					<p className="adm-prose">
-						Are you sure you want to disable this form? It will no longer accept donations.
-					</p>
+					<p className="adm-prose">This form will stop accepting donations.</p>
 					{refusal === undefined ? null : <NotDisabled refusal={refusal} />}
 				</div>
 			</Modal>

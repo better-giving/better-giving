@@ -66,7 +66,7 @@ export function PublishedSwitch({ status, version, origin }: PublishedSwitchProp
 			>
 				{refusal === null || moving ? null : (
 					<StatusWord register="momentary" blocked mark="circle-alert">
-						Not changed. Try again.
+						{refusal}
 					</StatusWord>
 				)}
 			</p>
