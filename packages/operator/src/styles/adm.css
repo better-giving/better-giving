@@ -5758,11 +5758,6 @@
 		gap: var(--admin-space-6);
 	}
 
-	/* let the short title use its own width so the company wraps before the breadcrumb does. */
-	.adm-company-head nav li:last-child {
-		flex-basis: auto;
-	}
-
 	.adm-company-trigger {
 		min-inline-size: 0;
 		overflow-wrap: anywhere;

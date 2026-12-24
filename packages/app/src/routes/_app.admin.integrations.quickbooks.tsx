@@ -439,7 +439,7 @@ export default function QuickBooks({ loaderData: { quickbooks: screen } }: Route
 		company.picks.fee !== null;
 	return (
 		<Stack>
-			<div className="adm-actions adm-company-head">
+			<div className="adm-actions">
 				<ScreenHeading title={SCREEN_TITLE} />
 				{company === null ? (
 					<StatusWord secondary>Not connected</StatusWord>

@@ -226,7 +226,7 @@ export async function provisionSite(
 	};
 }
 
-/** the key as the Integrations screen lists it: the prefix and the last four, which is all it shows. */
+/** the key as the Claude & ChatGPT page lists it: the prefix and the last four, which is all it shows. */
 function masked(key: Pick<ListedConnection, 'prefix' | 'lastFour'>): string {
 	return `${key.prefix}…${key.lastFour}`;
 }

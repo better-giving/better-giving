@@ -18,7 +18,7 @@ import type { Route } from './+types/_app.admin.integrations.connector';
 
 // the connections made from Claude and ChatGPT, each with the press that ends its key at once
 // ($lib/server/connector/keys.ts). a connection is made from the chat, through
-// ./admin.connector.allow.tsx, or by the deployment's own setup (`setupKeyInsert` in that file),
+// ./admin.connector.allow.tsx, or by the deployment's own setup (`setupKeyInsert` in keys.ts),
 // never here.
 //
 // **only the deployer's session reaches this page**, as every page under Integrations: a member's

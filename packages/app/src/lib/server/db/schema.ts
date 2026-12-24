@@ -3399,7 +3399,7 @@ export const imageBytes = sqliteTable(
 /**
  * one connection from the central connector: the key it holds for this deployment, stored as its
  * hash. minted only when `/connector/v1/exchange` redeems a code the Allow screen issued, and listed
- * on Integrations with Revoke, which revokes it at once.
+ * on the Claude & ChatGPT page with Revoke, which revokes it at once.
  */
 export const connectorKey = sqliteTable(
 	'connector_key',
