@@ -4,6 +4,7 @@ import { ColumnFilter } from '@better-giving/operator/components/data/ColumnFilt
 import type { More } from '@better-giving/operator/components/data/DataTable';
 import { FilterChips } from '@better-giving/operator/components/data/FilterChips';
 import { Field } from '@better-giving/operator/components/forms/Field';
+import { Stack } from '@better-giving/operator/components/shell/Layout';
 import { Mark } from '@better-giving/operator/components/status/Mark';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { CONFIRMATION_MS } from '@better-giving/operator/save-state';
@@ -225,33 +226,8 @@ export function SupporterPages({
 
 	const empty = pages.length === 0 && !filtered;
 	return (
-		<>
-			{(setting || !empty) && (
-				<div className="adm-tablelead">
-					{setting && (
-						<div className="adm-tablecaption">
-							<SupporterCampaignsForm enabled={enabled} {...setting} />
-						</div>
-					)}
-					{!empty && (
-						<>
-							<div className="adm-cardfilters">
-								{filtering.filters.map((filter) => (
-									<ColumnFilter key={filter.param} filter={filter} placement="toolbar" />
-								))}
-							</div>
-							<FilterChips
-								className="adm-tablechips"
-								chips={filtering.chips}
-								onRemove={(chip) =>
-									filtering.filters.find((f) => f.param === chip.group)?.onRemove(chip.value)
-								}
-								onClear={filtering.onClear}
-							/>
-						</>
-					)}
-				</div>
-			)}
+		<Stack>
+			{setting && <SupporterCampaignsForm enabled={enabled} {...setting} />}
 			{empty ? (
 				<p className="adm-table__note">
 					{!enabled && setting === null
@@ -259,7 +235,24 @@ export function SupporterPages({
 						: 'No supporter campaigns yet.'}
 				</p>
 			) : (
-				<>
+				<Stack tight>
+					<div className="adm-cardfilters">
+						{filtering.filters.map((filter) => (
+							<ColumnFilter
+								key={filter.param}
+								filter={filter}
+								placement="toolbar"
+								toolbarLabel="Filter by status"
+							/>
+						))}
+					</div>
+					<FilterChips
+						chips={filtering.chips}
+						onRemove={(chip) =>
+							filtering.filters.find((f) => f.param === chip.group)?.onRemove(chip.value)
+						}
+						onClear={filtering.onClear}
+					/>
 					{pages.length === 0 ? (
 						<p className="adm-table__note">
 							<Mark name="info" />
@@ -306,7 +299,7 @@ export function SupporterPages({
 					<span className="adm-vh" role="alert">
 						{more?.state === 'failed' ? LOAD_WORDS.failed : ''}
 					</span>
-				</>
+				</Stack>
 			)}
 			<p className="adm-vh" role="status">
 				{announced === null ? '' : LANDED_WORDS[announced.landed]}
@@ -325,7 +318,7 @@ export function SupporterPages({
 					onCancel={() => setConfirming(null)}
 				/>
 			)}
-		</>
+		</Stack>
 	);
 }
 

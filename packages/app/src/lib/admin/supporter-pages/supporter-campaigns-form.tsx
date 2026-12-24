@@ -16,7 +16,7 @@ export function SupporterCampaignsForm({
 	return (
 		<label className="ds-switch-field ds-switch-field-inline">
 			<span className="ds-switch-label" id={`${id}-label`}>
-				Allow supporter campaigns
+				Let supporters create fundraisers on your behalf
 			</span>
 			<input
 				type="checkbox"
@@ -24,7 +24,6 @@ export function SupporterCampaignsForm({
 				role="switch"
 				className="ds-switch"
 				aria-labelledby={`${id}-label`}
-				aria-describedby={`${id}-hint`}
 				aria-busy={saving || undefined}
 				aria-disabled={saving || undefined}
 				checked={pendingEnabled ?? enabled}
@@ -32,9 +31,6 @@ export function SupporterCampaignsForm({
 					if (!saving) onChange(event.currentTarget.checked);
 				}}
 			/>
-			<span className="ds-switch-hint" id={`${id}-hint`}>
-				Turning this off stops new campaigns. Live campaigns stay live.
-			</span>
 			<span role="status" className="ds-sr-only">
 				{saving ? 'Saving…' : ''}
 			</span>

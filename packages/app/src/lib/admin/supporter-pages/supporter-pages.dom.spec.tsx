@@ -423,12 +423,11 @@ describe('the Status filter', () => {
 	const chips = (host: HTMLElement) =>
 		[...host.querySelectorAll('.ds-filter-chip')].map((chip) => chip.textContent);
 
-	it('puts its press over the list', () => {
-		const presses = [...mount().host.querySelectorAll('button[data-filter-trigger]')];
-
-		expect(presses.map((f) => f.getAttribute('aria-label') ?? f.textContent)).toEqual([
-			'Status filter: All statuses'
-		]);
+	it('names the filter and announces the selected status', () => {
+		const { host } = mount({ filtering: filteredBy('status=live'), filtered: true });
+		const button = host.querySelector('button[data-filter-trigger]');
+		expect(button?.getAttribute('aria-label')).toBe('Filter by status');
+		expect(button?.getAttribute('aria-description')).toBe('Status filter: Live');
 	});
 
 	it('draws a chip for each status the address names, the group named on its first', () => {

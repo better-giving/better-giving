@@ -291,10 +291,7 @@ describe('who can start supporter campaigns', () => {
 		const root = await screen(address);
 		const input = toggle(root);
 		expect(document.getElementById(input.getAttribute('aria-labelledby') ?? '')?.textContent).toBe(
-			'Allow supporter campaigns'
-		);
-		expect(describedBy(input)).toBe(
-			'Turning this off stops new campaigns. Live campaigns stay live.'
+			'Let supporters create fundraisers on your behalf'
 		);
 	});
 
