@@ -1,5 +1,6 @@
 import { data } from 'react-router';
 import { DonateNotice } from '$lib/donate/notice';
+import { usePreviewStill } from '$lib/donate/page-view';
 import { PageWithCard, type PageWithCardProps } from '$lib/donate/page-with-card';
 import {
 	donorPageLinks,
@@ -99,6 +100,7 @@ export default function PagePreview(props: Route.ComponentProps) {
 }
 
 function PreviewBody({ loaderData }: Route.ComponentProps) {
+	usePreviewStill(loaderData.kind === 'ended');
 	switch (loaderData.kind) {
 		case 'ended':
 			return <EndedCampaignPage {...loaderData} />;
