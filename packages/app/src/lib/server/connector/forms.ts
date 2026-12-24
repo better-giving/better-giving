@@ -426,7 +426,7 @@ function unconfirmed(stored: StoredForm): Refused {
 		ok: false,
 		status: 422,
 		code: 'invalid',
-		detail: `Nothing was changed: ${where} at once, with no Publish step. First ask the operator, saying so, and send the edit again with confirm set to true only once they agree.`,
+		detail: `Nothing was changed: ${where} at once. First ask the operator, saying so, and send the edit again with confirm set to true only once they agree.`,
 		errors: [
 			{
 				path: 'confirm',

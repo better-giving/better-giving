@@ -593,7 +593,7 @@ export default function AddDonation({ loaderData, actionData }: Route.ComponentP
 	const holding = sent !== null && sent.for === donationId && sent.boxes === current;
 
 	/**
-	 * the ids the next press adds the gift under — `postingId` in ./_app.admin.books.tsx, for two ids.
+	 * the ids the next press adds the gift under.
 	 *
 	 * the last press's pair, while every box holds exactly what that press submitted — so a double
 	 * press, a retry after a write whose outcome could not be read, and an edit undone back all present

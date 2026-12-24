@@ -1,6 +1,6 @@
-// the one rule for a donor page as it is stored: what `page.draft`, `published` and
-// `last_published` hold. parsed on the way into the database and again on the way out, the way
-// ../rich-text/document.ts is, and `parsePage` is the only parser of that document there is.
+// the one rule for a donor page as it is stored: what `page.content` holds. parsed on
+// the way into the database and again on the way out, the way ../rich-text/document.ts is, and
+// `parsePage` is the only parser of that document there is.
 //
 // the document is flat, ours, and content only: the words, the photos, the tiers and the questions
 // a page holds, and nothing that says how they are drawn. there is no layout, no colour, no block
@@ -11,11 +11,11 @@
 //
 // a campaign holds every key but the Donation page's own: `videos`, and the organisation's
 // `mission`, `vision` and `bannerImageId`. the Donation page draws one fixed layout and holds only
-// those, its heading, its share message, its switches and its settings, so a key only the other
-// holds is refused on each. a section with nothing in it — no tiers, a blank story, no goal —
-// is accepted and leaves itself out at render. top-level keys the database reads are ./keys.ts's;
-// `$lib/server/db/schema.ts` checks the same names. `settings` is the draft donation settings publish copies onto the page's owned
-// form row, read by ./settings.ts's rule.
+// those, its heading, its share message and its switches, so a key only the other holds is refused
+// on each. a section with nothing in it — no tiers, a blank story, no goal — is accepted and leaves
+// itself out at render. top-level keys the database reads are ./keys.ts's;
+// `$lib/server/db/schema.ts` checks the same names. a page's donation settings, a campaign's name
+// and its link are not here: they are the owned form row's columns and the page row's.
 //
 // the rule reads shape only and never the page's data: nothing here looks up a program, a goal's
 // progress or the organisation.
@@ -25,7 +25,6 @@ import { z } from 'zod';
 import { richTextDocument } from '../rich-text/document';
 import { isTimeZone } from './end-date';
 import { PAGE_KEYS, type PageType } from './keys';
-import { draftSettings } from './settings';
 import { VIDEOS_MAX, YOUTUBE_VIDEO_ID } from './videos';
 
 export { VIDEOS_MAX };
@@ -155,8 +154,6 @@ const CAMPAIGN_ONLY = [
 	['photos', 'photos'],
 	['tiers', 'impact tiers'],
 	['faq', 'questions'],
-	[PAGE_KEYS.name, 'name'],
-	[PAGE_KEYS.slug, 'link'],
 	[PAGE_KEYS.goalMinor, 'goal'],
 	[PAGE_KEYS.endsAt, 'end date'],
 	[PAGE_KEYS.endsZone, 'end date'],
@@ -183,7 +180,7 @@ const LABEL_AMOUNT = 'a labelled amount is a whole number of minor units above z
 
 /**
  * a label beside each of a campaign's suggested amounts, by the amount it stands beside. one whose
- * amount the draft settings' `suggestedAmounts` no longer holds is dropped on save and drawn
+ * amount the page's donation settings no longer suggest is dropped on save and drawn
  * nowhere; the rule here reads shape only.
  */
 const amountLabels = z
@@ -214,21 +211,6 @@ const pageDocument = (type: PageType) =>
 				.optional(),
 			amountLabels: amountLabels.optional(),
 			switches: z.strictObject({ openOnMonthly: z.boolean(), dedicationOn: z.boolean() }),
-			[PAGE_KEYS.name]: z
-				.string()
-				.trim()
-				.min(1, { error: 'a campaign name holds words' })
-				.max(HEADING_MAX, { error: `a campaign name holds at most ${HEADING_MAX} characters` })
-				.optional(),
-			// the shape alone: whether the link clashes with a route or another campaign is the save's
-			// and Publish's ($lib/page/slug.ts's `checkSlug`, which reads the route tree).
-			[PAGE_KEYS.slug]: z
-				.string()
-				.regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, {
-					error: 'a link holds lowercase letters, numbers and single hyphens between words'
-				})
-				.max(60, { error: 'a link holds at most 60 characters' })
-				.optional(),
 			[PAGE_KEYS.goalMinor]: z.int({ error: GOAL }).positive({ error: GOAL }).optional(),
 			[PAGE_KEYS.endsAt]: z.int({ error: END }).positive({ error: END }).optional(),
 			[PAGE_KEYS.endsZone]: z
@@ -237,7 +219,6 @@ const pageDocument = (type: PageType) =>
 					error: (issue) => `${JSON.stringify(issue.input)} is not a time zone`
 				})
 				.optional(),
-			settings: draftSettings.optional(),
 			// array order is the order the page draws them in.
 			videos: z
 				.array(video)

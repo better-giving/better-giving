@@ -396,14 +396,12 @@ describe('a gift made on a program’s page', () => {
 	it('lists the gift in Donations under the program, the Home page set to “No program” and left so', async () => {
 		const coats = await activeProgram();
 		await activeProgram({ name: 'Food pantry' });
+		await press('donation-page-settings', { program_mode: 'none', program_id: '' });
 		await press('donation-page-giving', {
-			program_mode: 'none',
-			program_id: '',
 			min_minor: '5',
 			max_minor: '5,000',
 			'suggested_amounts[0]': '25'
 		});
-		await press('page-publish');
 		const [setting] = await db.select().from(form);
 		expect(setting?.programMode).toBe('none');
 		const stored = { page: await db.select().from(page), form: await db.select().from(form) };
@@ -455,10 +453,13 @@ describe('a gift made on a program’s page', () => {
 		);
 		expect(listed.status).toBe(200);
 		const { donations } = (await listed.json()) as {
-			donations: { donorName: string; program: string | null }[];
+			donations: { donorName: string; program: { name: string } | null }[];
 		};
 		expect(donations).toEqual([
-			expect.objectContaining({ donorName: 'Ada Okafor', program: 'Winter coats' })
+			expect.objectContaining({
+				donorName: 'Ada Okafor',
+				program: expect.objectContaining({ name: 'Winter coats' })
+			})
 		]);
 		expect({ page: await db.select().from(page), form: await db.select().from(form) }).toEqual(
 			stored

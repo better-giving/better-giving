@@ -13,7 +13,7 @@
 // ../../../routes/api.v1.forms.$id.config.ts), so a read begun before an edit can put after a
 // fresher read's entry and replace it. an answer can therefore trail a change to the database for
 // up to 60 seconds plus the longest read and put in flight when it changed: an edited form or
-// `allowed_origins`, a campaign's amount labels republished, a publish still answered 409 as a
+// `allowed_origins`, a campaign's amount labels saved, a publish still answered 409 as a
 // draft, an unpublish, retirement or ended campaign still answered 200, and a 503 for unset
 // processor keys or an unsaved profile still answered after `.env` is fixed and the server
 // restarted, since the build in the key does not change. the processor-sourced parts (cadences,

@@ -496,17 +496,9 @@ describe('removeProgram', () => {
 			);
 		},
 		'a campaign not published': (programId) =>
-			insertPage(db, 'campaign', {
-				...defaultCampaign(),
-				settings: { ...SETTINGS, programMode: 'pinned', programId }
-			}),
-		// what Undo publish puts back, named by neither the draft nor the live page.
-		'a campaign’s last published page': async (programId) => {
-			const plain = { ...defaultCampaign(), settings: SETTINGS };
-			const id = await insertPage(db, 'campaign', plain, plain);
-			const last = { ...plain, settings: { ...SETTINGS, programMode: 'pinned', programId } };
-			await run(stmt('update page set last_published = ? where id = ?', JSON.stringify(last), id));
-		}
+			insertPage(db, 'campaign', defaultCampaign(), {
+				settings: { programMode: 'pinned', programId }
+			})
 	};
 
 	it.each(Object.keys(HOLDERS))(
@@ -548,19 +540,9 @@ describe('removeProgram', () => {
 
 	it('archives a cause staff pinned the Donation page to, and keeps their pin', async () => {
 		const cause = await made('Clean Water');
-		const pageId = await insertPage(db, 'donation_page', {
-			...defaultDonationPage(),
-			settings: { ...SETTINGS, programMode: 'pinned', programId: cause.id }
+		await insertPage(db, 'donation_page', defaultDonationPage(), {
+			settings: { programMode: 'pinned', programId: cause.id }
 		});
-		// a publish copies the choice onto the settings row.
-		await run(
-			stmt(
-				`update form set program_mode = 'pinned', program_id = ?
-				 where id = (select form_id from page where id = ?)`,
-				cause.id,
-				pageId
-			)
-		);
 
 		expect(await removeProgram(db, cause.id)).toBe('archived');
 		expect(await donationPagePin()).toEqual({ program_mode: 'pinned', program_id: cause.id });

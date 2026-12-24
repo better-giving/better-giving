@@ -1,12 +1,10 @@
 import { Modal } from '@better-giving/operator/behaviour/Dialog';
-import { SettingRow } from '@better-giving/operator/components/data/SettingRow';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { useId } from 'react';
 
 // the edit screens' questions, each a card over the screen that the caller puts up and takes down.
 //
-// each stops or destroys something, so each is the danger card: Reset to default and Discard changes
-// list only what the press replaces, End campaign and Delete campaign say what follows. the act
+// each stops or destroys something, so each is the danger card: Reset to default says what the press replaces, End campaign and Delete campaign say what follows. the act
 // stands first, and Escape or a press on the ground is the way out the card names.
 //
 // the act holds its focus while it is in flight — `aria-disabled` and the press turned away, never
@@ -57,7 +55,6 @@ const SCREEN_HEADING = {
 	}
 };
 
-/** the Home page's Reset to default: what it replaces, one row each, and that it is final. */
 export function ResetConfirm({ resetting, onReset, onCancel, refusal }: ResetConfirmProps) {
 	const refusalId = useId();
 	return (
@@ -70,38 +67,7 @@ export function ResetConfirm({ resetting, onReset, onCancel, refusal }: ResetCon
 			fallbackFocus={SCREEN_HEADING}
 			onDismiss={onCancel}
 		>
-			<div>
-				<SettingRow label="Your draft" value="Replaced" />
-				<SettingRow label="The published page" value="Replaced" />
-			</div>
-			<p className="adm-prose">This can’t be undone.</p>
-			<Refusal id={refusalId} text={refusal} />
-		</Modal>
-	);
-}
-
-type DiscardConfirmProps = {
-	readonly discarding: boolean;
-	readonly onDiscard: () => void;
-	readonly onCancel: () => void;
-	readonly refusal?: string | null | undefined;
-};
-
-/** Discard changes: the draft goes back to what is live. */
-export function DiscardConfirm({ discarding, onDiscard, onCancel, refusal }: DiscardConfirmProps) {
-	const refusalId = useId();
-	return (
-		<Modal
-			title="Discard changes?"
-			danger="Discard changes"
-			dangerProps={held(discarding, onDiscard, refusal ? refusalId : undefined)}
-			cancel="Cancel"
-			cancelProps={{ type: 'button', onClick: onCancel }}
-			onDismiss={onCancel}
-		>
-			<div>
-				<SettingRow label="Your draft" value="Back to the live page" />
-			</div>
+			<p className="adm-prose">Donors see the default page at once. This can’t be undone.</p>
 			<Refusal id={refusalId} text={refusal} />
 		</Modal>
 	);
@@ -111,7 +77,7 @@ type EndConfirmProps = {
 	readonly name: string;
 	/** where donors reach the campaign, `/winter-coats`. */
 	readonly address: string | null;
-	/** whether donors reach it there now; an unpublished campaign gives the address up on End. */
+	/** whether donors reach it there now. */
 	readonly isPublic: boolean;
 	readonly ending: boolean;
 	readonly onEnd: () => void;
@@ -143,14 +109,10 @@ export function EndConfirm({
 			<p className="adm-prose">
 				{isPublic ? (
 					<>
-						<code className="adm-chip">{address}</code> will say the campaign has ended and link to{' '}
-						<code className="adm-chip">/</code>.
+						<code className="adm-chip">{address}</code> will say the campaign has ended.
 					</>
 				) : (
-					<>
-						It stays off your site. Another campaign can then take{' '}
-						<code className="adm-chip">{address}</code>.
-					</>
+					'Its page stays closed.'
 				)}{' '}
 				Monthly gifts started on it keep charging until they’re stopped.
 			</p>

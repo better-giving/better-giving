@@ -1,12 +1,19 @@
-import { SaveButton } from '@better-giving/operator/components/controls/SaveButton';
-import { Section } from '@better-giving/operator/components/shell/Layout';
-import { Banner } from '@better-giving/operator/components/status/Banner';
+import { SettingsSave } from '@better-giving/operator/components/shell/SettingsLayout';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
-import { useSaveState } from '@better-giving/operator/save-state.react';
 import type { getFormProps } from '@conform-to/react';
-import { type ReactNode, type SubmitEvent, useState } from 'react';
+import {
+	type ComponentType,
+	createContext,
+	type ReactNode,
+	type SubmitEvent,
+	useContext,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState
+} from 'react';
 import { Form, useActionData, useFormAction, useNavigation } from 'react-router';
-import { buttonState } from '../save-button-state';
+import { UNREACHED } from '../unreached';
 import { useReportChanged } from './edit-tabs';
 import { type AdminActionData, recordVersion, resultFor, whichForm } from '../use-admin-form';
 import { WHICH_FORM } from '$lib/forms/definition';
@@ -14,34 +21,66 @@ import { WHICH_FORM } from '$lib/forms/definition';
 // one section card on a page's edit screen: its own `<form>`, its heading, its boxes, and its own
 // Save at its foot. every card posts to the screen's one action under its form id
 // ($lib/page/edit-forms.ts), against the version the screen was drawn at, and the save writes the
-// draft alone ($lib/server/pages/section-saves.ts).
+// page ($lib/server/pages/section-saves.ts).
 //
 // the Save is offered only while the card holds something its save would write (`changed`, read by
 // the card as the save stores each box, ./changed.ts) and nothing holds it (`held`: a photo still
-// being resized, cut or uploaded). beside an offered Save stands "Unsaved changes". while any write
-// from the screen is in flight every card's Save is held: the version each card carries is the
+// being resized, cut or uploaded). while any write from the screen is in flight every card's
+// Save is held: the version each card carries is the
 // page's, so a second press before the first lands would carry the version the first moved past and
 // be refused.
 //
 // a card standing in a tab tells it whether it holds unsaved edits, which draws the tab's dot.
-//
-// a save that landed answers `{ saved: <form id> }`, which the screen tells in a toast, and the
-// publish banner over the cards says the draft is ahead of the live page. the Save's name
-// carries the card's — "Save general" — in words a reader hears and the eye skips, so the name
-// always holds what the button shows.
 
-/** the screen's writes as the cards read them: whether one is in flight, and which form posted it. */
+/** the screen's writes as the cards read them: whether one is in flight, which form posted it, and what. */
 export function useScreenWrite() {
 	const navigation = useNavigation();
 	const here = useFormAction();
 	const writing = navigation.state !== 'idle' && navigation.formAction === here;
-	const posted = writing ? navigation.formData?.get(WHICH_FORM) : null;
-	return { writing, posted: typeof posted === 'string' ? posted : null };
+	const body = writing ? navigation.formData : undefined;
+	const posted = body?.get(WHICH_FORM);
+	return { writing, posted: typeof posted === 'string' ? posted : null, body };
+}
+
+const CardReset = createContext<{
+	readonly afterDiscard: boolean;
+	readonly discarded: AdminActionData;
+	readonly discard: (id: string) => void;
+} | null>(null);
+
+/** Discard remounts just the owner of the card's controlled fields, photo and conform state.
+ * The route still carries the last rejection until another press, so leave it off the new form. */
+export function editableCard<Props extends object>(Fields: ComponentType<Props>) {
+	return function EditableCard(props: Props) {
+		const answer = useScreenAnswer();
+		const [reset, setReset] = useState({ key: 0, id: '', discarded: undefined as AdminActionData });
+		useLayoutEffect(() => {
+			if (!reset.id) return;
+			const form = document.forms.namedItem(reset.id);
+			form
+				?.querySelector<HTMLElement>(
+					'input:not([type="hidden"], [type="file"], [disabled]), textarea, select, [contenteditable="true"], button:not([disabled])'
+				)
+				?.focus();
+		}, [reset]);
+		return (
+			<CardReset.Provider
+				value={{
+					afterDiscard: !!reset.id,
+					discarded: reset.discarded,
+					discard: (id) => setReset({ key: reset.key + 1, id, discarded: answer })
+				}}
+			>
+				<Fields key={reset.key} {...props} />
+			</CardReset.Provider>
+		);
+	};
 }
 
 /** the answer the screen's action came back with. */
 export function useScreenAnswer(): AdminActionData {
-	return useActionData() as AdminActionData;
+	const answer = useActionData() as AdminActionData;
+	return useContext(CardReset)?.discarded === answer ? undefined : answer;
 }
 
 /** the last answer's refusal of `form` that no box carries, or null. */
@@ -89,10 +128,8 @@ type SectionCardProps = {
 	/** conform's form props (`getFormProps`), for the form the card mounted through `useAdminForm`. */
 	readonly form: ReturnType<typeof getFormProps>;
 	readonly title: string;
-	/** the title is read and not drawn: a tab already names the card on the screen (./edit-tabs.tsx). */
+	/** the title is read and not drawn: the first field names this card. */
 	readonly titleHidden?: boolean | undefined;
-	/** the word the Save is named by: "general" names it "Save general". */
-	readonly saveName: string;
 	/** the page's version the screen was drawn at. */
 	readonly version: number;
 	/** the card holds something its save would write. */
@@ -109,7 +146,6 @@ export function SectionCard({
 	form,
 	title,
 	titleHidden = false,
-	saveName,
 	version,
 	changed,
 	held = false,
@@ -120,45 +156,111 @@ export function SectionCard({
 	const { writing, posted } = useScreenWrite();
 	const answer = useScreenAnswer();
 	const pending = posted === form.id;
-	const save = useSaveState({
-		landed: false,
-		changed: changed && !held,
-		pending
+	const reset = useContext(CardReset);
+	const footer = useRef<HTMLElement>(null);
+	const [confirmation, setConfirmation] = useState<{ answer: AdminActionData; shown: boolean }>({
+		answer: undefined,
+		shown: false
 	});
-	const state = buttonState(save);
+	// The router keeps the action result even after the next edit is undone.
+	if (!pending && !changed && answer?.saved === form.id && answer !== confirmation.answer) {
+		setConfirmation({ answer, shown: true });
+	} else if (changed && confirmation.shown) {
+		setConfirmation({ ...confirmation, shown: false });
+	}
+	useEffect(() => {
+		if (!confirmation.shown) return;
+		const row = footer.current;
+		const expire = () => setConfirmation({ ...confirmation, shown: false });
+		const timer = setTimeout(() => {
+			// Saved is the row's only remaining focus target.
+			if (row?.contains(document.activeElement))
+				row.addEventListener('focusout', expire, { once: true });
+			else expire();
+		}, 2000);
+		return () => {
+			clearTimeout(timer);
+			row?.removeEventListener('focusout', expire);
+		};
+	}, [confirmation]);
+	const saved = confirmation.shown;
+	const open = changed || pending || saved;
+	// Discard remounts the fields. the new card starts with the old row closing.
+	const [row, setRow] = useState<'dirty' | 'saved' | null>(reset?.afterDiscard ? 'dirty' : null);
+	const label = saved ? 'saved' : 'dirty';
+	if (open && row !== label) setRow(label);
+	useLayoutEffect(() => {
+		if (open || !row) return;
+		const exit = footer.current?.getAnimations?.()[0];
+		if (!exit) {
+			setRow(null);
+			return;
+		}
+		const remove = () => setRow(null);
+		exit.addEventListener('finish', remove);
+		exit.addEventListener('cancel', remove);
+		return () => {
+			exit.removeEventListener('finish', remove);
+			exit.removeEventListener('cancel', remove);
+		};
+	}, [open, row]);
 	useReportChanged(changed);
 	const refusal = formRefusal(form, answer);
+	const retry =
+		refusal === UNREACHED || refusal === 'Saving failed and nothing was changed. Try again.';
 	const submit = (event: SubmitEvent<HTMLFormElement>) => {
+		// Conform posts Add and Remove locally, even on an untouched card.
+		if (event.nativeEvent.submitter?.getAttribute('name') === '__intent__') {
+			form.onSubmit(event);
+			return;
+		}
+		if (writing || !changed || held) {
+			event.preventDefault();
+			return;
+		}
 		beforeSubmit?.(event.currentTarget);
 		form.onSubmit(event);
 	};
 
 	return (
-		<Form method="post" {...form} onSubmit={submit}>
+		<Form method="post" {...form} onSubmit={submit} preventScrollReset>
 			<input {...whichForm(form.id)} />
 			<input {...recordVersion(version)} />
-			<Section card>
-				<h2 className={titleHidden ? 'adm-vh' : undefined}>{title}</h2>
-				{hint ? <p className="adm-hint">{hint}</p> : null}
-				{children}
-				{refusal === null ? null : (
-					<Banner tone="blocker" word="Not saved">
-						<MarkedText text={refusal} />
-					</Banner>
-				)}
-				<div className="adm-actions">
-					<SaveButton
-						label={
-							<>
-								Save<span className="adm-vh"> {saveName}</span>
-							</>
-						}
-						state={state}
-						disabled={writing && !pending}
-					/>
-					{state === 'idle' ? <p className="adm-hint">Unsaved changes</p> : null}
+			<section className="ds-card adm-edit-card" aria-labelledby={`${form.id}-title`}>
+				<h2
+					id={`${form.id}-title`}
+					className={titleHidden ? 'adm-vh' : 'ds-card-header adm-cardtitle'}
+				>
+					{title}
+				</h2>
+				<div className="ds-card-body adm-stack">
+					{hint ? <p className="adm-hint">{hint}</p> : null}
+					{children}
 				</div>
-			</Section>
+				{row ? (
+					<footer ref={footer} inert={!open} className="adm-edit-footer">
+						<div className="ds-card-footer adm-actions">
+							{refusal && !pending ? (
+								<p className="adm-momentary adm-momentary--blocked" role="alert">
+									{retry ? (
+										<>
+											Not saved.<span className="adm-vh"> Try again.</span>
+										</>
+									) : (
+										<MarkedText text={refusal} />
+									)}
+								</p>
+							) : null}
+							<SettingsSave
+								form={form.id}
+								state={pending ? 'saving' : changed && (writing || held) ? 'pristine' : row}
+								saveLabel={retry ? 'Try again' : 'Save changes'}
+								onDiscard={() => reset?.discard(form.id)}
+							/>
+						</div>
+					</footer>
+				) : null}
+			</section>
 		</Form>
 	);
 }

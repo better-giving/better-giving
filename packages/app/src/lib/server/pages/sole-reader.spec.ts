@@ -2,18 +2,18 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// the guard on "./document.ts is the only module that reads a page row's stored documents".
+// the guard on "./document.ts is the only module that reads a page row's stored document".
 //
 // written the way ./sole-deleter.spec.ts is. a stored document is read under today's page rule, so
 // one written before the rule narrowed comes back refused, and ./document.ts is where the policy for
 // that lives: logged, handed back, never thrown. a reader parsing the column itself has a policy of
-// its own, and one that throws on such a draft leaves the editor that could repair it unopenable.
+// its own, and one that throws on such a page leaves the editor that could repair it unopenable.
 //
 // a source scan, so it reads text: the rule applied to a stored column's parsed text, and the column
 // handed straight to `JSON.parse`. the page rule run over a document a write has just built is not a
 // read and is not matched.
 //
-// ../../page/ended.ts is let through: it reads the live page's end by its one key and no rule, so
+// ../../page/ended.ts is let through: it reads the page's end by its one key and no rule, so
 // a campaign whose end has passed reads as ended whether or not the rest of its page still reads.
 
 const SRC = resolve(import.meta.dirname, '../../..');
@@ -49,16 +49,16 @@ const READS: { label: string; re: RegExp }[] = [
 	{ label: 'the page rule over parsed text', re: /\bparsePage\s*\([^()]*,\s*JSON\.parse\s*\(/ },
 	{
 		label: 'a document column parsed',
-		re: /\bJSON\.parse\s*\(\s*[\w.]*\.(?:published|lastPublished|document)\s*\)/
+		re: /\bJSON\.parse\s*\(\s*[\w.]*\.(?:content|document)\s*\)/
 	}
 ];
 
-describe('pages/document.ts is the only reader of a page’s stored documents', () => {
+describe('pages/document.ts is the only reader of a page’s stored document', () => {
 	const files = sourceFiles(SRC);
 
 	it('finds source files to scan at all', () => {
 		const names = files.map((f) => relative(SRC, f));
-		expect(names).toContain('lib/server/pages/publish.ts');
+		expect(names).toContain('lib/server/pages/published.ts');
 		expect(names.length).toBeGreaterThan(10);
 	});
 
@@ -72,12 +72,12 @@ describe('pages/document.ts is the only reader of a page’s stored documents', 
 		}
 		expect(
 			offenders,
-			`these modules read a page's stored document themselves: ${offenders.join(', ')}. read it through \`readDocument\` or \`readableDraft\` in src/lib/server/pages/document.ts, whose policy is that a document the rule now refuses is handed back rather than thrown.`
+			`these modules read a page's stored document themselves: ${offenders.join(', ')}. read it through \`readContent\` or \`readableContent\` in src/lib/server/pages/document.ts, whose policy is that a document the rule now refuses is handed back rather than thrown.`
 		).toEqual([]);
 	});
 
 	it('matches both shapes a reader takes', () => {
-		expect(READS[0]?.re.test('parsePage(row.type, JSON.parse(row.draft))')).toBe(true);
-		expect(READS[1]?.re.test('JSON.parse(row.published)')).toBe(true);
+		expect(READS[0]?.re.test('parsePage(row.type, JSON.parse(row.content))')).toBe(true);
+		expect(READS[1]?.re.test('JSON.parse(row.content)')).toBe(true);
 	});
 });

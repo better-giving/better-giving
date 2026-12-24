@@ -1,6 +1,6 @@
 import type { ProgramMode } from '../forms/program-modes';
 
-// a page's donation settings as its draft holds them, read by $lib/server/pages/editor.ts for the
+// a page's donation settings as it holds them now, read by $lib/server/pages/editor.ts for the
 // edit screens' seeds ($lib/server/pages/section-seeds.ts), and the names its two switches are
 // drawn under ($lib/admin/page-edit/).
 
@@ -21,9 +21,9 @@ export type SettingsSeed = {
 	readonly currency: string;
 	/** every active program, as the program select lists them. */
 	readonly programs: readonly ProgramOption[];
-	/** the archived program the draft is still pinned to, which the select carries until changed. */
+	/** the archived program the page is still pinned to, which the select carries until changed. */
 	readonly retired: ProgramOption | null;
-	/** the page's two switches as the draft holds them, under the boxes' names. */
+	/** the page's two switches, under the boxes' names. */
 	readonly switches: { readonly open_on_monthly: boolean; readonly dedication_on: boolean };
 	/**
 	 * whether this deployment offers monthly gifts now. Open on monthly is saved either way and opens

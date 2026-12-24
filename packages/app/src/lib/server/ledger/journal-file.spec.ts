@@ -164,10 +164,10 @@ describe('journalFile(), whichever target', () => {
 	it('prefixes a note a spreadsheet would run as a formula, whichever character opens it', () => {
 		// a correction note is free text an operator typed, and the accountant opens this file in a
 		// spreadsheet as often as they import it. a cell beginning `=`, `+`, `-`, `@`, a tab or a
-		// carriage return is evaluated there rather than read — a formula running on their machine
+		// line break is evaluated there rather than read — a formula running on their machine
 		// off a file this app handed them. the leading apostrophe is what every spreadsheet reads
 		// as "the rest of this is text".
-		for (const memo of ['=2+3', '+2', '@SUM(A1)', '\tcheque', '\rcheque']) {
+		for (const memo of ['=2+3', '+2', '@SUM(A1)', '\tcheque', '\rcheque', '\ncheque']) {
 			expect(rowsOf(csvOf('quickbooks', [entry({ memo })]))[1]).toContain(`'${memo}`);
 			expect(rowsOf(csvOf('xero', [entry({ memo })]))[1]).toContain(`'${memo}`);
 		}

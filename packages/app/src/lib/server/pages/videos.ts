@@ -16,29 +16,28 @@ import { invalid, parseForm } from '../conform';
 import type { Db } from '../db/client';
 import { checkPhotoBytes } from '../images/intake';
 import { freeImageStatements } from '../images/free';
-import { readableDraft } from './document';
-import { type DraftCommand, editPageDraft } from './draft-writer';
-import { STALE } from './publish';
+import { readableContent } from './document';
+import { editPage, type PageCommand, STALE } from './page-writer';
 import { readTarget } from './queries';
 import { readYouTubeVideo } from './youtube';
 
 // the Videos card's presses on the Donation page's edit page ($lib/page/videos.ts): Add video,
-// Move up, Move down and Remove, each written to the draft at once through `editPageDraft`
-// (./draft-writer.ts), and reaching donors at Publish changes with the rest of the page.
+// Move up, Move down and Remove, each written to the page at once through `editPage`
+// (./page-writer.ts), which donors read next.
 //
-// each press names a video by its YouTube id and is applied to the draft as it stands when the
+// each press names a video by its YouTube id and is applied to the page as it stands when the
 // write lands, rather than against the version the card was drawn at: a second press on Move up
 // before the card redraws moves the video again rather than being refused as stale, and a second
 // Remove finds the video gone and answers as the first did.
 //
 // **Add video asks YouTube only for a link that can be added**: one that is no YouTube video, one
-// the draft already holds and one past `VIDEOS_MAX` are refused before any request. the poster's
+// the page already holds and one past `VIDEOS_MAX` are refused before any request. the poster's
 // bytes are held to the rule a posted photo is (`checkPhotoBytes` in ../images/intake.ts) and land
-// in the draft's own `batch()`, so a video is never saved without its poster and a poster never
+// in the page's own `batch()`, so a video is never saved without its poster and a poster never
 // without its video. a poster YouTube serves that is no image refuses the add as unreachable.
 //
-// a poster let go of — a removed video's — is freed in the draft's write where nothing else names
-// it (../images/free.ts): the live page keeps naming it until a Publish lets it go too.
+// a poster let go of — a removed video's — is freed in the page's write where nothing else names
+// it (../images/free.ts).
 
 type DonationPage = { readonly type: 'donation_page' };
 
@@ -48,12 +47,12 @@ const ADD = defineForm({ id: VIDEO_FORMS.add, schema: VIDEO_ADD_INPUT });
 const MOVE = defineForm({ id: VIDEO_FORMS.move, schema: VIDEO_MOVE_INPUT });
 const REMOVE = defineForm({ id: VIDEO_FORMS.remove, schema: VIDEO_REMOVE_INPUT });
 
-/** why the draft takes no video `videoId`, or null where it does. */
+/** why the page takes no video `videoId`, or null where it does. */
 function addRefusal(
-	draft: Page,
+	content: Page,
 	videoId: string
 ): { status: RejectionStatus; sentence: string } | null {
-	const videos = draft.videos ?? [];
+	const videos = content.videos ?? [];
 	if (videos.some((video) => video.videoId === videoId)) {
 		return { status: 409, sentence: VIDEO_REFUSALS.alreadyAdded };
 	}
@@ -82,7 +81,7 @@ export async function addDonationPageVideo(
 	try {
 		const row = await readTarget(db, target);
 		if (row === null) return invalid(404, submission.reject({ formErrors: [gone] }));
-		const early = addRefusal(readableDraft(row), videoId);
+		const early = addRefusal(readableContent(row), videoId);
 		if (early !== null) return refuse(early.status, early.sentence);
 
 		const read = await readYouTubeVideo(videoId, apiKey);
@@ -109,12 +108,12 @@ export async function addDonationPageVideo(
 		};
 		// a video added or the cap reached between the read above and the write.
 		const late: { refusal: ReturnType<typeof addRefusal> } = { refusal: null };
-		const written = await editPageDraft(db, target, 'current', (draft) => {
-			late.refusal = addRefusal(draft, videoId);
+		const written = await editPage(db, target, 'current', (content) => {
+			late.refusal = addRefusal(content, videoId);
 			if (late.refusal !== null) return { ok: false, path: [], message: late.refusal.sentence };
 			return {
 				ok: true,
-				draft: { ...draft, videos: [...(draft.videos ?? []), video] },
+				content: { ...content, videos: [...(content.videos ?? []), video] },
 				alongside: { before: () => poster.statements }
 			};
 		});
@@ -138,27 +137,27 @@ export async function addDonationPageVideo(
 	}
 }
 
-/** what a move or a remove made of the draft's list, or that it changes nothing. */
+/** what a move or a remove made of the page's list, or that it changes nothing. */
 type ListEdit = { readonly videos: Video[] } | { readonly unchanged: true };
 
-/** the draft with `edit` applied to its videos, written; a list `edit` leaves as it was is not. */
+/** the page with `edit` applied to its videos, written; a list `edit` leaves as it was is not. */
 async function editVideos(
 	db: Db,
 	edit: (videos: Video[]) => ListEdit
 ): Promise<'written' | 'unchanged' | 'stale' | 'gone'> {
 	let unchanged = false;
-	const command: DraftCommand = (draft) => {
-		const edited = edit([...(draft.videos ?? [])]);
+	const command: PageCommand = (content) => {
+		const edited = edit([...(content.videos ?? [])]);
 		if ('unchanged' in edited) {
 			unchanged = true;
 			return { ok: false, path: [], message: 'unchanged' };
 		}
 		return {
 			ok: true,
-			draft: { ...draft, videos: edited.videos.length === 0 ? undefined : edited.videos }
+			content: { ...content, videos: edited.videos.length === 0 ? undefined : edited.videos }
 		};
 	};
-	const written = await editPageDraft(db, { type: 'donation_page' }, 'current', command);
+	const written = await editPage(db, { type: 'donation_page' }, 'current', command);
 	if (written.kind === 'refused') {
 		if (unchanged) return 'unchanged';
 		throw new Error(`the page rule refused a video list edit: ${written.message}`);
@@ -198,7 +197,7 @@ export async function moveDonationPageVideo(db: Db, body: FormData, gone: string
 	}
 }
 
-/** Remove: the video off the draft, its poster freed where nothing else names it. */
+/** Remove: the video off the page, its poster freed where nothing else names it. */
 export async function removeDonationPageVideo(db: Db, body: FormData, gone: string) {
 	const submission = parseForm(body, REMOVE);
 	if (!submission.ok) return invalid(400, submission.reject());

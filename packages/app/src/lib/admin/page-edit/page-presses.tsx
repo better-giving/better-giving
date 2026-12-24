@@ -1,35 +1,34 @@
 import { Button } from '@better-giving/operator/components/controls/Button';
-import { Section } from '@better-giving/operator/components/shell/Layout';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { useState } from 'react';
 import { useSubmit } from 'react-router';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
-import {
-	DELETE_FORM_ID,
-	DISCARD_FORM_ID,
-	END_FORM_ID,
-	RESET_FORM_ID
-} from '$lib/page/publish-form';
-import { DeleteConfirm, DiscardConfirm, EndConfirm, ResetConfirm } from './confirms';
+import { DELETE_FORM_ID, END_FORM_ID, END_ZONE, RESET_FORM_ID } from '$lib/page/publish-form';
+import { DeleteConfirm, EndConfirm, ResetConfirm } from './confirms';
 import { formRefusal, useScreenAnswer, useScreenWrite } from './section-card';
 
-// the presses on a whole page that ask first: Discard changes, which puts the draft back to the
-// live page, the Donation page's Reset to default, and a campaign's End and Delete. each posts to
-// the screen's action under its form id ($lib/page/publish-form.ts) against the version the screen
-// was drawn at, from its card.
+// the presses on a whole page that ask first: the Donation page's Reset to default, and a campaign's
+// End and Delete. each posts to the screen's action under its form id ($lib/page/publish-form.ts)
+// against the version the screen was drawn at, from its card.
 
 /**
- * a press posting `id` and nothing else, against `version`, and the question it asks first. the
+ * a press posting `id` against `version`, with `boxes` as they read at the press, and the question
+ * it asks first. the
  * screen keeps its last answer until the next navigation, so the question holds the answer it opened
  * or was last pressed over, and says a refusal only from a later one.
  */
-function usePagePress(id: string, version: number) {
+function usePagePress(
+	id: string,
+	version: number,
+	boxes: () => Readonly<Record<string, string>> = () => ({})
+) {
 	const submit = useSubmit();
-	const { posted } = useScreenWrite();
+	const { posted, writing } = useScreenWrite();
 	const answer = useScreenAnswer();
 	const [question, setQuestion] = useState<{ readonly over: typeof answer } | null>(null);
 	return {
 		asking: question !== null,
+		held: writing,
 		ask: () => setQuestion({ over: answer }),
 		cancel: () => setQuestion(null),
 		busy: posted === id,
@@ -39,51 +38,28 @@ function usePagePress(id: string, version: number) {
 			const body = new FormData();
 			body.set(WHICH_FORM, id);
 			body.set(RECORD_VERSION, String(version));
+			for (const [name, value] of Object.entries(boxes())) body.set(name, value);
 			submit(body, { method: 'post' });
 		}
 	};
 }
 
 /**
- * the notice in the cards' place over a draft the read rule refuses ($lib/server/pages/document.ts),
- * with Discard changes where the live page reads.
+ * the notice in the cards' place over a page the read rule refuses ($lib/server/pages/document.ts).
+ * `repair` is the way out the screen offers, where it offers one.
  */
-export function UnreadableDraft({
-	version,
-	discardable,
-	noun
+export function UnreadablePage({
+	noun,
+	repair
 }: {
-	readonly version: number;
-	readonly discardable: boolean;
 	readonly noun: 'campaign' | 'Home page';
+	readonly repair?: string;
 }) {
-	const discard = usePagePress(DISCARD_FORM_ID, version);
 	return (
-		<>
-			<Banner
-				tone="blocker"
-				word="This draft can’t be read"
-				actions={
-					discardable ? (
-						<Button type="button" variant="danger" onClick={discard.ask}>
-							Discard changes
-						</Button>
-					) : undefined
-				}
-			>
-				{discardable
-					? `It has content the ${noun} no longer supports. Discard changes to go back to the live page.`
-					: `It has content the ${noun} no longer supports, and there is no live page to go back to.`}
-			</Banner>
-			{discard.asking ? (
-				<DiscardConfirm
-					discarding={discard.busy}
-					onDiscard={discard.press}
-					onCancel={discard.cancel}
-					refusal={discard.refusal}
-				/>
-			) : null}
-		</>
+		<Banner tone="blocker" word={`This ${noun} can’t be read`}>
+			{`It has content the ${noun} no longer supports, so it can’t be edited here.`}
+			{repair === undefined ? null : ` ${repair}`}
+		</Banner>
 	);
 }
 
@@ -91,14 +67,17 @@ export function UnreadableDraft({
 export function ResetCard({ version }: { readonly version: number }) {
 	const reset = usePagePress(RESET_FORM_ID, version);
 	return (
-		<Section card>
-			<h2>Reset to default</h2>
-			<p className="adm-prose">Resets the draft and the live page to the default.</p>
-			<div className="adm-actions">
-				<Button type="button" variant="danger" onClick={reset.ask}>
-					Reset to default
-				</Button>
-			</div>
+		<div className="adm-actions adm-edit-final">
+			<Button
+				type="button"
+				variant="quiet"
+				aria-disabled={reset.held || undefined}
+				onClick={() => {
+					if (!reset.held) reset.ask();
+				}}
+			>
+				Reset to default
+			</Button>
 			{reset.asking ? (
 				<ResetConfirm
 					resetting={reset.busy}
@@ -107,11 +86,11 @@ export function ResetCard({ version }: { readonly version: number }) {
 					refusal={reset.refusal}
 				/>
 			) : null}
-		</Section>
+		</div>
 	);
 }
 
-/** End campaign, offered while the campaign is live or unpublished. */
+/** End campaign, offered while a campaign that has been published has not ended. */
 export function EndCard({
 	name,
 	address,
@@ -123,22 +102,21 @@ export function EndCard({
 	readonly isPublic: boolean;
 	readonly version: number;
 }) {
-	const end = usePagePress(END_FORM_ID, version);
+	const end = usePagePress(END_FORM_ID, version, () => ({
+		[END_ZONE]: Intl.DateTimeFormat().resolvedOptions().timeZone
+	}));
 	return (
-		<Section card>
-			<div className="adm-rowcard">
-				<div>
-					<h2>End campaign</h2>
-					<p className="adm-hint">
-						{isPublic
-							? 'Its page shows it has ended and takes no more gifts. Gifts already made are kept.'
-							: 'It stays off your site and gives up its address. Gifts already made are kept.'}
-					</p>
-				</div>
-				<Button type="button" variant="danger" onClick={end.ask}>
-					End campaign
-				</Button>
-			</div>
+		<div className="adm-actions adm-edit-final">
+			<Button
+				type="button"
+				variant="quiet"
+				aria-disabled={end.held || undefined}
+				onClick={() => {
+					if (!end.held) end.ask();
+				}}
+			>
+				End campaign
+			</Button>
 			{end.asking ? (
 				<EndConfirm
 					name={name}
@@ -150,7 +128,7 @@ export function EndCard({
 					refusal={end.refusal}
 				/>
 			) : null}
-		</Section>
+		</div>
 	);
 }
 
@@ -158,13 +136,17 @@ export function EndCard({
 export function DeleteCard({ name, version }: { readonly name: string; readonly version: number }) {
 	const remove = usePagePress(DELETE_FORM_ID, version);
 	return (
-		<Section card>
-			<div className="adm-rowcard">
-				<h2>Delete campaign</h2>
-				<Button type="button" variant="danger" onClick={remove.ask}>
-					Delete campaign
-				</Button>
-			</div>
+		<div className="adm-actions adm-edit-final">
+			<Button
+				type="button"
+				variant="quiet"
+				aria-disabled={remove.held || undefined}
+				onClick={() => {
+					if (!remove.held) remove.ask();
+				}}
+			>
+				Delete campaign
+			</Button>
 			{remove.asking ? (
 				<DeleteConfirm
 					name={name}
@@ -174,6 +156,6 @@ export function DeleteCard({ name, version }: { readonly name: string; readonly 
 					refusal={remove.refusal}
 				/>
 			) : null}
-		</Section>
+		</div>
 	);
 }

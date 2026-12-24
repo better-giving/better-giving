@@ -1,6 +1,5 @@
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { Field } from '@better-giving/operator/components/forms/Field';
-import { Section } from '@better-giving/operator/components/shell/Layout';
 import { Mark } from '@better-giving/operator/components/status/Mark';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { getFormProps } from '@conform-to/react';
@@ -14,7 +13,6 @@ import {
 	VIDEO_ADD_INPUT,
 	VIDEO_BOXES,
 	VIDEO_FORMS,
-	VIDEO_REFUSALS,
 	type VideoCardSeed,
 	type VideoDirection,
 	type VideoSaved,
@@ -22,17 +20,17 @@ import {
 } from '$lib/page/videos';
 import { formRefusal, useScreenAnswer } from './section-card';
 
-// Videos, on the Donation page's edit screen between General and Donation settings: the YouTube
+// Videos, on the Donation page's edit screen between About us and Gift amounts: the YouTube
 // videos the page shows, in order. unlike the section cards (./section-card.tsx) it has no Save:
 // Add video, Move up, Move down and Remove each post to the screen's one action at once
-// ($lib/server/pages/videos.ts) and write the draft, which donors see at Publish changes.
+// ($lib/server/pages/videos.ts) and write the page, which donors see at once.
 //
 // Add video is a conform form, so a link that is no YouTube video is refused before it is sent;
 // the server's refusals come back under the same box. while it is out the box is read-only and the
 // press busy; a refused link stays in the box, and one that landed empties it.
 //
 // a move or a remove is a press the card submits itself. every press is held while any write from
-// the screen is in flight, since each one acts on the draft as the last one left it. focus is put
+// the screen is in flight, since each one acts on the list as the last one left it. focus is put
 // back once the answer has landed and the list redrawn: on the move press just used, or the row's
 // other move press where that one has just reached an end; after a remove, on the next row's
 // Remove, or the link box where no row follows. what landed is said in the status line under the
@@ -43,8 +41,6 @@ import { formRefusal, useScreenAnswer } from './section-card';
 // only the refused row's presses name it as their description.
 
 const ADD = defineForm({ id: VIDEO_FORMS.add, schema: VIDEO_ADD_INPUT });
-
-const LINK_HINT = 'Paste the address of a public or unlisted video.';
 
 /** what the card needs to say and do once the answer to a press lands. */
 type Press =
@@ -115,7 +111,7 @@ export function DonationPageVideosCard({ seed }: { readonly seed: VideoCardSeed 
 		if (press.form === VIDEO_FORMS.add) {
 			if (landed?.saved === VIDEO_FORMS.add) {
 				const added = videos.find((video) => video.videoId === landed.videoId);
-				form.reset();
+				if (!full) form.reset();
 				setSaid(added === undefined ? '' : `Added “${added.title}”.`);
 				const active = document.activeElement;
 				const box = document.getElementById(fields.video_link.id);
@@ -170,126 +166,128 @@ export function DonationPageVideosCard({ seed }: { readonly seed: VideoCardSeed 
 
 	const holdAdd = full || (write.writing && !adding);
 	return (
-		<Section card>
-			<h2>Videos</h2>
-			<p className="adm-hint">
-				YouTube videos shown on your Home page, in this order. Donors see a picture first, and the
-				video loads only when they press play.
-			</p>
-			<Form
-				method="post"
-				preventScrollReset
-				className="adm-videoadd"
-				{...getFormProps(form)}
-				onSubmit={(event) => {
-					if (holdAdd || adding) {
-						event.preventDefault();
-						return;
-					}
-					form.onSubmit(event);
-					if (event.defaultPrevented) return;
-					pressed.current = { form: VIDEO_FORMS.add };
-					setSaid('');
-				}}
-			>
-				<input {...whichForm(form.id)} />
-				<Field
-					id={fields.video_link.id}
-					name={fields.video_link.name}
-					label="YouTube link"
-					hint={
-						full
-							? `${count} of ${cap} added. ${VIDEO_REFUSALS.atCap}`
-							: `${LINK_HINT} ${count} of ${cap} added.`
-					}
-					type="url"
-					inputMode="url"
-					placeholder="https://www.youtube.com/watch?v="
-					defaultValue=""
-					readOnly={adding}
-					disabled={full}
-					error={full ? undefined : linkError}
-					beside={
-						<Button
-							type="submit"
-							mark={adding ? undefined : 'plus'}
-							aria-busy={adding || undefined}
-							aria-disabled={holdAdd || adding || undefined}
-						>
-							{adding ? (
-								<>
-									<Mark name="grip-vertical" className="adm-dots" />
-									Adding video
-								</>
-							) : (
-								'Add video'
-							)}
-						</Button>
-					}
-				/>
-			</Form>
-			<p className={said === '' ? 'adm-vh' : 'adm-momentary'} role="status">
-				{said === '' ? null : (
-					<>
-						<Mark name="check" />
-						{said}
-					</>
-				)}
-			</p>
-			<p className={pressRefusal === null ? 'adm-vh' : undefined} id={`${id}-refused`} role="alert">
-				{pressRefusal === null ? null : (
-					<StatusWord register="momentary" blocked mark="circle-alert">
-						{pressRefusal}
-					</StatusWord>
-				)}
-			</p>
-			{videos.length === 0 ? (
-				<p>
-					No videos yet. Add a YouTube link and donors will see it between About us and Messages
-					from donors.
+		<section className="ds-card adm-edit-card" aria-labelledby={`${id}-videos`}>
+			<h2 className="ds-card-header adm-cardtitle" id={`${id}-videos`}>
+				Videos
+			</h2>
+			<div className="ds-card-body adm-stack">
+				<p className={said === '' ? 'adm-vh' : 'adm-momentary'} role="status">
+					{said === '' ? null : (
+						<>
+							<Mark name="check" />
+							{said}
+						</>
+					)}
 				</p>
-			) : (
-				<ol className="adm-videos" aria-label="Videos on your Home page">
-					{videos.map((video, at) => (
-						<VideoRow
-							key={video.videoId}
-							video={video}
-							first={at === 0}
-							last={at === videos.length - 1}
-							held={write.writing}
-							busy={write.videoId === video.videoId ? write.form : null}
-							describedBy={
-								pressRefusal !== null && refusedRow === video.videoId ? `${id}-refused` : undefined
+				<p
+					className={pressRefusal === null ? 'adm-vh' : undefined}
+					id={`${id}-refused`}
+					role="alert"
+				>
+					{pressRefusal === null ? null : (
+						<StatusWord register="momentary" blocked mark="circle-alert">
+							{pressRefusal}
+						</StatusWord>
+					)}
+				</p>
+				{videos.length === 0 ? null : (
+					<ol className="adm-videos" aria-label="Videos on your Home page">
+						{videos.map((video, at) => (
+							<VideoRow
+								key={video.videoId}
+								video={video}
+								first={at === 0}
+								last={at === videos.length - 1}
+								held={write.writing}
+								busy={write.videoId === video.videoId ? write.form : null}
+								describedBy={
+									pressRefusal !== null && refusedRow === video.videoId
+										? `${id}-refused`
+										: undefined
+								}
+								press={(dir) => (node) => {
+									const key = `${video.videoId}:${dir}`;
+									if (node === null) presses.current.delete(key);
+									else presses.current.set(key, node);
+								}}
+								onMove={(event, direction) => {
+									const body = new FormData();
+									body.set(VIDEO_BOXES.videoId, video.videoId);
+									body.set(VIDEO_BOXES.direction, direction);
+									press(
+										event,
+										{
+											form: VIDEO_FORMS.move,
+											videoId: video.videoId,
+											title: video.title,
+											direction
+										},
+										body
+									);
+								}}
+								onRemove={(event) => {
+									const body = new FormData();
+									body.set(VIDEO_BOXES.videoId, video.videoId);
+									press(
+										event,
+										{ form: VIDEO_FORMS.remove, videoId: video.videoId, title: video.title, at },
+										body
+									);
+								}}
+							/>
+						))}
+					</ol>
+				)}
+				{full ? null : (
+					<Form
+						method="post"
+						preventScrollReset
+						className="adm-videoadd"
+						{...getFormProps(form)}
+						onSubmit={(event) => {
+							if (holdAdd || adding) {
+								event.preventDefault();
+								return;
 							}
-							press={(dir) => (node) => {
-								const key = `${video.videoId}:${dir}`;
-								if (node === null) presses.current.delete(key);
-								else presses.current.set(key, node);
-							}}
-							onMove={(event, direction) => {
-								const body = new FormData();
-								body.set(VIDEO_BOXES.videoId, video.videoId);
-								body.set(VIDEO_BOXES.direction, direction);
-								press(
-									event,
-									{ form: VIDEO_FORMS.move, videoId: video.videoId, title: video.title, direction },
-									body
-								);
-							}}
-							onRemove={(event) => {
-								const body = new FormData();
-								body.set(VIDEO_BOXES.videoId, video.videoId);
-								press(
-									event,
-									{ form: VIDEO_FORMS.remove, videoId: video.videoId, title: video.title, at },
-									body
-								);
-							}}
+							form.onSubmit(event);
+							if (event.defaultPrevented) return;
+							pressed.current = { form: VIDEO_FORMS.add };
+							setSaid('');
+						}}
+					>
+						<input {...whichForm(form.id)} />
+						<Field
+							id={fields.video_link.id}
+							name={fields.video_link.name}
+							label="YouTube link"
+							hint={`Public or unlisted, up to ${cap} videos.`}
+							type="url"
+							inputMode="url"
+							placeholder="https://www.youtube.com/watch?v="
+							defaultValue=""
+							readOnly={adding}
+							error={linkError}
+							beside={
+								<Button
+									type="submit"
+									aria-busy={adding || undefined}
+									aria-disabled={holdAdd || adding || undefined}
+								>
+									{adding ? (
+										<>
+											<Mark name="grip-vertical" className="adm-dots" />
+											Adding video
+										</>
+									) : (
+										'Add video'
+									)}
+								</Button>
+							}
 						/>
-					))}
-				</ol>
-			)}
-		</Section>
+					</Form>
+				)}
+			</div>
+		</section>
 	);
 }
 
@@ -340,13 +338,14 @@ function VideoRow({
 		<li className="adm-video">
 			<img className="adm-video__poster" src={video.posterUrl} alt="" loading="lazy" />
 			<div className="adm-video__words">
-				<p className="adm-video__title">{title}</p>
+				<p className="adm-video__title">
+					<a href={youTubeWatchUrl(video.videoId)} target="_blank" rel="noopener">
+						{title}
+						<span className="adm-vh">, watch on YouTube in a new tab</span>
+					</a>
+				</p>
 				<p className="adm-video__meta">
 					{durationSeconds === null ? null : <span>{clock(durationSeconds)}</span>}
-					<a href={youTubeWatchUrl(video.videoId)} target="_blank" rel="noopener">
-						<Mark name="external-link" />
-						Watch on YouTube<span className="adm-vh">: “{title}” (opens in a new tab)</span>
-					</a>
 				</p>
 			</div>
 			<div className="adm-video__actions">
@@ -362,9 +361,7 @@ function VideoRow({
 					aria-busy={busy === VIDEO_FORMS.remove || undefined}
 					aria-describedby={describedBy}
 					onClick={onRemove}
-				>
-					Remove
-				</Button>
+				/>
 			</div>
 		</li>
 	);

@@ -1,8 +1,8 @@
 // the one address a page's photo or video poster has: the deployment's own image route, by the
-// image's id (src/routes/image.$id.ts). each is held by id and never a URL, so nothing a draft
+// image's id (src/routes/image.$id.ts). each is held by id and never a URL, so nothing a page
 // carries can point a donor's browser at another host.
 //
-// pure and not under `$lib/server/**`: the route that renders a page and the editor's preview
+// pure and not under `$lib/server/**`: the route that renders a page and the staff preview
 // build the same address.
 import type { Page } from './catalog';
 

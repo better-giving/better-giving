@@ -1,15 +1,15 @@
-import { endLiveCampaign } from '$lib/server/connector/campaigns';
+import { endPublishedCampaign } from '$lib/server/connector/campaigns';
 import { connectorOrigin } from '$lib/server/connector/origin';
 import { connectorJson, connectorProblem, unknownAction } from '$lib/server/connector/surface';
 import { database, platform } from '../context';
 import type { Route } from './+types/connector.v1.campaigns.$id.end';
 
-// `campaigns.end` (POST): the dashboard's own End, which takes a live campaign off the air.
+// `campaigns.end` (POST): the dashboard's own End, which sets the campaign's end to now.
 
 export async function action({ context, params, request }: Route.ActionArgs): Promise<Response> {
 	if (request.method !== 'POST')
 		return unknownAction(new URL(request.url).pathname, request.method);
-	const done = await endLiveCampaign(
+	const done = await endPublishedCampaign(
 		context.get(database),
 		connectorOrigin(new URL(request.url), context.get(platform).env),
 		new Date(),

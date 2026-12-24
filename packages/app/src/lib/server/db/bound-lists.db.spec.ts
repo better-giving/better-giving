@@ -2,14 +2,15 @@ import type { Client, InStatement } from '@libsql/client';
 import { inArray } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { campaignsOwning } from '../connector/reads';
-import { readContactNames, readDonorGiving } from '../contacts/queries';
+import { readContactSummaries, readDonorGiving } from '../contacts/queries';
+import { listDonations } from '../donations/queries';
 import { readGiftsThroughForms } from '../ledger/queries';
 import { emptySupporterTables, pendingPage, STARTED_AT } from '../supporters/fundraiser.testing';
 import { PENDING_PAGE_KEEP_MS, sweepSupporterLeftovers } from '../supporters/sweep';
 import { insertPage } from '../pages/page-row.testing';
 import { createDb, type Db } from './client';
 import { all, client, run, stmt } from './database.testing';
-import { contact } from './schema';
+import { contact, donation, payment } from './schema';
 
 // each read or sweep that takes a list of ids of any length binds it as one JSON value (`inPage` in
 // ./id-set.ts), so a statement binds one value however long the list. each case hands one
@@ -51,7 +52,7 @@ const nameOf = (n: number) => `Donor ${n}`;
 
 /** `WANTED` contacts a read asks for and `UNWANTED` it does not, ids returned for the first group. */
 async function seedContacts(): Promise<string[]> {
-	await run(stmt('delete from contact'));
+	for (const table of ['payment', 'donation', 'contact']) await run(stmt(`delete from ${table}`));
 	const rows = Array.from({ length: WANTED + UNWANTED }, (_, n) => ({
 		id: `id-${n}`,
 		kind: 'individual' as const,
@@ -100,14 +101,14 @@ describe('a list of ids of any length', () => {
 		expect([...giving.keys()].sort()).toEqual([...ids].sort());
 	});
 
-	it('is one bound value in a gifts list’s donor names, and returns exactly the donors asked for', async () => {
+	it('is one bound value in a list of donors’ names, and returns exactly the donors asked for', async () => {
 		const watching = bindingCounter();
-		const names = await readContactNames(createDb(watching.client), ids);
+		const names = await readContactSummaries(createDb(watching.client), ids);
 		expect(watching.mostBound()).toBeGreaterThan(0);
 		expect(watching.mostBound()).toBeLessThanOrEqual(100);
 		expect(names.size).toBe(WANTED);
-		expect(names.get('id-0')).toBe(nameOf(0));
-		expect(names.get('id-149')).toBe(nameOf(149));
+		expect(names.get('id-0')?.displayName).toBe(nameOf(0));
+		expect(names.get('id-149')?.displayName).toBe(nameOf(149));
 		expect(names.has(`id-${WANTED}`)).toBe(false);
 	});
 
@@ -116,6 +117,35 @@ describe('a list of ids of any length', () => {
 		await readGiftsThroughForms(createDb(watching.client), ids);
 		expect(watching.mostBound()).toBeGreaterThan(0);
 		expect(watching.mostBound()).toBeLessThanOrEqual(100);
+	});
+
+	it('is one bound value in the attempts on a batch of gifts', async () => {
+		const receivedAt = new Date('2026-10-01T09:00:00Z');
+		const paid = { currency: 'USD', provider: 'stripe', direction: 'inbound' } as const;
+		await db
+			.insert(donation)
+			.values(
+				ids.map((id) => ({ id, contactId: id, totalMinor: 1_000, currency: 'USD', receivedAt }))
+			);
+		await db.insert(payment).values(
+			ids.map((id) => ({
+				...paid,
+				id: `pay-${id}`,
+				donationId: id,
+				providerTxnId: `txn-${id}`,
+				amountMinor: 1_000,
+				method: 'card' as const,
+				status: 'succeeded' as const,
+				occurredAt: receivedAt
+			}))
+		);
+		const watching = bindingCounter();
+
+		const { donations } = await listDonations(createDb(watching.client), {}, null, WANTED);
+
+		expect(watching.mostBound()).toBeGreaterThan(0);
+		expect(watching.mostBound()).toBeLessThanOrEqual(100);
+		expect(donations.map((gift) => gift.rail?.method)).toEqual(Array(WANTED).fill('card'));
 	});
 
 	it('is one bound value in a connector page’s campaigns, and names each campaign its own', async () => {

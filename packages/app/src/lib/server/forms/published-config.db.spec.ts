@@ -3,7 +3,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { OFFERED_PAYMENT_METHODS } from '$lib/forms/offered-rails';
 import type { Page } from '$lib/page/catalog';
 import { defaultCampaign } from '$lib/page/defaults';
-import { SETTINGS } from '$lib/server/pages/page-row.testing';
 import { createDb, type Db } from '$lib/server/db/client';
 import { readPublishedConfig } from '$lib/server/forms/published-config';
 import { replaceTickers } from '$lib/server/donations/tickers';
@@ -366,7 +365,7 @@ describe('readPublishedConfig', () => {
 	 * retired cause, and a choice offering one.
 	 */
 	/**
-	 * a campaign's captions under its suggested amounts are in its published document and nowhere on
+	 * a campaign's captions under its suggested amounts are in its document and nowhere on
 	 * the row, and the form element draws them off the served config (`FormConfig.amountLabels` in
 	 * packages/form/src/v1.ts), so a page mounting the element reads them where any embed would.
 	 */
@@ -378,31 +377,28 @@ describe('readPublishedConfig', () => {
 		function campaign(labels: Page['amountLabels']): Page {
 			return {
 				...defaultCampaign(),
-				settings: SETTINGS,
 				...(labels === undefined ? {} : { amountLabels: labels })
 			};
 		}
 
-		async function ownedBy(published: Page | string, draft: Page = campaign(undefined)) {
+		async function ownedBy(content: Page | string) {
 			await run(
 				stmt(
-					`insert into page (id, type, name, slug, state, form_id, draft, published, created_at, updated_at)
-				 values (?, 'campaign', 'Winter coat drive', 'winter-coats', 'live', ?, ?, ?, 0, 0)`,
+					`insert into page (id, type, name, slug, form_id, content, published, first_published_at, created_at, updated_at)
+				 values (?, 'campaign', 'Winter coat drive', 'winter-coats', ?, ?, 1, 0, 0, 0)`,
 					crypto.randomUUID(),
 					FORM_ID,
-					JSON.stringify(draft),
-					typeof published === 'string' ? published : JSON.stringify(published)
+					typeof content === 'string' ? content : JSON.stringify(content)
 				)
 			);
 		}
 
-		it('serves the published labels by amount in minor units, never the draft’s', async () => {
+		it('serves the labels by amount in minor units', async () => {
 			await ownedBy(
 				campaign([
 					{ amountMinor: 2500, label: 'A warm coat' },
 					{ amountMinor: 5000, label: 'Coats for a family' }
-				]),
-				campaign([{ amountMinor: 2500, label: 'Not published yet' }])
+				])
 			);
 			const result = await readPublishedConfig(db, FORM_ID, STRIPE, READY, BOTH_RAILS, NO_COINS);
 			expect(result.ok && result.config.amountLabels).toEqual({
@@ -411,14 +407,14 @@ describe('readPublishedConfig', () => {
 			});
 		});
 
-		it('omits the key where the published page labels no amount', async () => {
+		it('omits the key where the page labels no amount', async () => {
 			await ownedBy(campaign([]));
 			const result = await readPublishedConfig(db, FORM_ID, STRIPE, READY, BOTH_RAILS, NO_COINS);
 			expect(result.ok).toBe(true);
 			expect(result.ok && 'amountLabels' in result.config).toBe(false);
 		});
 
-		it('serves the form without labels where the published page fails the page rule', async () => {
+		it('serves the form without labels where the page fails the page rule', async () => {
 			await ownedBy('{"switches":"on"}');
 			const result = await readPublishedConfig(db, FORM_ID, STRIPE, READY, BOTH_RAILS, NO_COINS);
 			expect(result.ok).toBe(true);

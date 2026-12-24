@@ -1,16 +1,15 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, useActionData, useLoaderData } from 'react-router';
-import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { toasts, withToasts } from '$lib/admin/toasts.testing';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
-import type { BannerState } from '$lib/page/edit-forms';
-import { PUBLISH_FORM_ID, RESET_FORM_ID } from '$lib/page/publish-form';
+import { RESET_FORM_ID } from '$lib/page/publish-form';
 import { VIDEO_FORMS } from '$lib/page/videos';
 import DonationPageEditPage, { clientAction, meta } from './_app.admin.donation-page';
 
 // the Home page's edit page as the route mounts it: its section cards under the presses that open
-// and copy the live page, each Save held until its card changes, no Unpublish, and Reset to default
+// and copy the live page, each Save held until its card changes, and Reset to default
 // while there is something to reset. the loader and the server's action are stand-ins; what the
 // real ones do is ./_app.admin.donation-page.db.spec.ts's.
 
@@ -19,39 +18,33 @@ import DonationPageEditPage, { clientAction, meta } from './_app.admin.donation-
 type Drawn = Parameters<typeof DonationPageEditPage>[0]['loaderData'];
 type Loaded = Extract<Drawn, { unreadable: false }>;
 
-function fixture(state: BannerState = 'public', hasEdits = false): Loaded {
+function fixture(hasEdits = false): Loaded {
 	return {
 		copyUrl: 'https://give.example.org/',
 		version: 1,
 		takingGifts: true,
-		banner: {
-			state,
-			address: '/',
-			preview: '/preview/d1',
-			unpublishable: false,
-			endable: false,
-			deletable: false,
-			undoable: false
-		},
 		unreadable: false,
 		hasEdits,
 		seeds: {
-			general: { boxes: { heading: '' } },
-			about: { boxes: { mission: '', vision: '', banner_image_id: '' }, banner: null },
+			general: { banner: null, boxes: { banner_image_id: '', share_message: '', heading: '' } },
+			about: { boxes: { mission: '', vision: '' } },
 			giving: {
 				boxes: {
-					program_mode: 'none',
-					program_id: '',
 					min_minor: '1',
 					max_minor: '10,000',
 					suggested_amounts: ['25']
 				},
-				currency: 'USD',
-				programs: [],
-				retired: null
+				currency: 'USD'
 			},
 			settings: {
-				boxes: { open_on_monthly: false, dedication_on: false, share_message: '' },
+				programs: [],
+				retired: null,
+				boxes: {
+					open_on_monthly: false,
+					dedication_on: false,
+					program_mode: 'none',
+					program_id: ''
+				},
 				monthlyOffered: true
 			},
 			videos: { videos: [], count: 0, cap: 6 }
@@ -101,16 +94,29 @@ async function screen() {
 					serverAction: async () => {
 						const body = await args.request.formData();
 						posted.push(Object.fromEntries([...body].map(([k, v]) => [k, String(v)])));
-						if (body.get(WHICH_FORM) === PUBLISH_FORM_ID) {
-							drawn = fixture('public');
-							return Response.json({ published: true });
-						}
 						if (body.get(WHICH_FORM) === RESET_FORM_ID) {
-							drawn = fixture('public');
+							drawn = fixture();
 							return Response.json({ reset: true });
 						}
 						if (body.get(WHICH_FORM) === VIDEO_FORMS.move) {
 							return Response.json({ saved: VIDEO_FORMS.move, position: 2, count: 2 });
+						}
+						if (body.get(WHICH_FORM) === 'donation-page-general') {
+							drawn = {
+								...drawn,
+								version: 2,
+								seeds: {
+									...drawn.seeds,
+									general: {
+										banner: null,
+										boxes: {
+											banner_image_id: '',
+											share_message: '',
+											heading: String(body.get('heading'))
+										}
+									}
+								}
+							};
 						}
 						return Response.json({ saved: body.get(WHICH_FORM) });
 					}
@@ -135,7 +141,9 @@ function button(name: string): HTMLButtonElement {
 
 const held = (press: HTMLElement) => press.getAttribute('aria-disabled') === 'true';
 const headings = () =>
-	[...document.querySelectorAll('section.adm-card h2')].map((one) => one.textContent);
+	[...document.querySelectorAll('section.ds-card h2, section.adm-card h2')].map(
+		(one) => one.textContent
+	);
 
 async function type(box: HTMLInputElement, text: string) {
 	await act(async () => {
@@ -145,29 +153,38 @@ async function type(box: HTMLInputElement, text: string) {
 }
 
 describe('the Home page edit page', () => {
-	it('is a form of its cards, About us after General, with no preview and no Unpublish', async () => {
+	it('is a form of its cards, About us after Title, with no preview and no Published switch', async () => {
 		await screen();
 
 		expect(document.querySelector('iframe')).toBeNull();
-		expect(headings()).toEqual(['General', 'About us', 'Videos', 'Donation settings', 'Settings']);
-		// always public, so with nothing waiting the presses stand alone and no banner says it is.
+		expect(headings()).toEqual(['Title', 'About us', 'Videos', 'Gift amounts', 'Donation box']);
 		expect(document.querySelector('.adm-banner')).toBeNull();
-		const presses = [...document.querySelectorAll('button')].map((one) => one.textContent?.trim());
-		expect(presses).toContain('Copy link');
-		expect(presses).not.toContain('Unpublish');
+		const presses = [...document.querySelectorAll('button')].map((one) =>
+			one.getAttribute('aria-label')
+		);
+		expect(presses).toContain('Copy page link');
+		const switches = [...document.querySelectorAll('input[role="switch"]')];
+		expect(
+			switches.map(
+				(control) =>
+					document.getElementById(control.getAttribute('aria-labelledby') ?? '')?.textContent
+			)
+		).not.toContain('Published');
+	});
+
+	it('adds and removes a suggested amount before any save, without posting the card', async () => {
+		await screen();
+		const amounts = () => document.querySelectorAll('[name^="suggested_amounts["]');
+		await act(async () => button('Add an amount').click());
+		expect(amounts()).toHaveLength(2);
+		await act(async () => button('Remove suggested amount 2').click());
+		expect(amounts()).toHaveLength(1);
+		expect(posted).toEqual([]);
 	});
 
 	// this screen is the one place on the staff surface that opens the live home page: the shell
 	// carries no way to it.
-	//
-	// the page is made live and has no Unpublish or End (`editBanner` in
-	// $lib/server/pages/section-seeds.ts reads those off campaigns only), so public and changed are
-	// the only states this loader reaches; no other state is drawn here.
-	it.each([
-		['public', 'public', false],
-		['waiting on saved changes', 'changed', true]
-	])('offers one link to the live page while it is %s', async (_, state, hasEdits) => {
-		drawn = fixture(state as BannerState, hasEdits);
+	it('offers one link to the live page', async () => {
 		await screen();
 
 		const links = [...document.querySelectorAll('a[target="_blank"]')].map((one) => [
@@ -175,7 +192,7 @@ describe('the Home page edit page', () => {
 			one.getAttribute('href'),
 			one.getAttribute('target')
 		]);
-		expect(links).toEqual([['Open Home page', '/', '_blank']]);
+		expect(links).toEqual([['View page', '/', '_blank']]);
 	});
 
 	it('is titled Home page, heading and tab alike', async () => {
@@ -191,26 +208,10 @@ describe('the Home page edit page', () => {
 	});
 
 	it('offers Reset to default only while the page holds edits', async () => {
-		drawn = fixture('changed', true);
+		drawn = fixture(true);
 		await screen();
 
-		expect(headings()).toContain('Reset to default');
-		expect(button('Publish changes')).toBeDefined();
-	});
-
-	it('tells a publish in a toast and moves focus to the heading, its press being gone', async () => {
-		drawn = fixture('changed', true);
-		await screen();
-
-		button('Publish changes').focus();
-		await act(async () => {
-			button('Publish changes').click();
-		});
-		await settle();
-
-		expect(document.querySelector('.adm-banner')).toBeNull();
-		expect(document.activeElement).toBe(document.querySelector('h1'));
-		expect(await toasts()).toEqual(['Home page is live']);
+		expect(button('Reset to default')).toBeTruthy();
 	});
 
 	/** presses Reset to default inside `within`, the card or its question. */
@@ -225,20 +226,20 @@ describe('the Home page edit page', () => {
 		await settle();
 	};
 
-	it('tells a reset in a toast and moves focus to the heading, its card being gone', async () => {
-		drawn = fixture('public', true);
+	it('moves focus to the heading after resetting', async () => {
+		drawn = fixture(true);
 		await screen();
 
 		await pressReset(document.body);
 		await pressReset(document.querySelector('dialog'));
 
-		expect(headings()).not.toContain('Reset to default');
+		expect(document.body.textContent).not.toContain('Reset to default');
 		expect(document.activeElement).toBe(document.querySelector('h1'));
-		expect(await toasts()).toEqual(['Home page reset']);
+		expect(await toasts()).toEqual([]);
 	});
 
-	it('says a reset only once its question is down', async () => {
-		drawn = fixture('public', true);
+	it('keeps the reset question open while refreshing the page', async () => {
+		drawn = fixture(true);
 		await screen();
 		await pressReset(document.body);
 		holdLoads = true;
@@ -276,29 +277,41 @@ describe('the Home page edit page', () => {
 		expect(await toasts()).toEqual([]);
 	});
 
-	it('holds each Save until its card changes, posts the card that changed, and says so in a toast', async () => {
+	it('posts only its edited card, then clears the confirmation without moving focus', async () => {
 		await screen();
-		for (const name of ['general', 'about us', 'donation settings', 'settings']) {
-			expect(held(button(`Save ${name}`))).toBe(true);
-		}
-
-		const title = document.querySelector<HTMLInputElement>('input[name="heading"]');
-		await type(title as HTMLInputElement, 'Give to Elm Street');
-		expect(held(button('Save general'))).toBe(false);
-		expect(held(button('Save donation settings'))).toBe(true);
-
-		await act(async () => {
-			button('Save general').click();
+		const title = document.querySelector<HTMLInputElement>(
+			'input[name="heading"]'
+		) as HTMLInputElement;
+		title.focus();
+		await type(title, 'Give to Elm Street');
+		expect(held(button('Save changes'))).toBe(false);
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		onTestFinished(() => {
+			vi.useRealTimers();
 		});
-		await settle();
+		await act(async () => button('Save changes').click());
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(0);
+		});
 
 		expect(posted).toEqual([
 			{
 				[WHICH_FORM]: 'donation-page-general',
 				[RECORD_VERSION]: '1',
-				heading: 'Give to Elm Street'
+				heading: 'Give to Elm Street',
+				banner_image_id: '',
+				share_message: ''
 			}
 		]);
-		expect(await toasts()).toEqual(['Home page saved']);
+		expect(button('Saved').form).toBe(title.form);
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(2000);
+		});
+		expect(document.querySelector('.ds-toast:not([hidden])')).toBeNull();
+		expect(title.form?.querySelector('footer')).toBeNull();
+		expect(document.activeElement).toBe(title);
+		await type(title, 'Next edit');
+		await type(title, 'Give to Elm Street');
+		expect(title.form?.querySelector('footer')).toBeNull();
 	});
 });

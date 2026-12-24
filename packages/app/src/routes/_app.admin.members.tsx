@@ -8,23 +8,8 @@ import { Stack } from '@better-giving/operator/components/shell/Layout';
 import { Mark } from '@better-giving/operator/components/status/Mark';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { getFormProps } from '@conform-to/react';
-import {
-	type FormEvent,
-	type MouseEvent,
-	useCallback,
-	useEffect,
-	useId,
-	useRef,
-	useState
-} from 'react';
-import {
-	data,
-	Form,
-	Link,
-	type ShouldRevalidateFunctionArgs,
-	useNavigate,
-	useNavigation
-} from 'react-router';
+import { type MouseEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { data, Form, Link, type ShouldRevalidateFunctionArgs, useNavigate } from 'react-router';
 import { z } from 'zod';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { useLandedToast } from '$lib/admin/landed-toast';
@@ -38,14 +23,14 @@ import {
 	useAdminForm,
 	whichForm
 } from '$lib/admin/use-admin-form';
-import { defineForm, type RejectionStatus, WHICH_FORM } from '$lib/forms/definition';
+import { useSending } from '$lib/admin/use-sending';
+import { defineForm, type RejectionStatus } from '$lib/forms/definition';
 import { inviteMember, listMembers, removeMember, STAFF_USER_ID } from '$lib/server/auth';
 import { hasPasswordCredential } from '$lib/server/auth/google';
 import { readSetupState } from '$lib/server/config/setup-state';
 import { invalid, parseForm, submittedForm, unread } from '$lib/server/conform';
 import { createEmailProvider } from '$lib/server/email/factory';
 import { redirectWithFlash, SAVED_FLASH, takeFlash } from '$lib/server/flash';
-import { usePressOnce } from '$lib/supporter/area/use-press-once';
 import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.members';
 
@@ -366,36 +351,6 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
 			) : null}
 		</div>
 	);
-}
-
-/** a dialog's post, sent once however often its submit is pressed. */
-function useSending(form: { readonly id: string }, actionData: AdminActionData) {
-	const navigation = useNavigation();
-	const [atPress, setAtPress] = useState<{ readonly answer: AdminActionData } | null>(null);
-	const posting = navigation.formData?.get(WHICH_FORM) === form.id;
-	const answered =
-		atPress !== null && actionData !== atPress.answer && resultFor(form, actionData) !== undefined;
-	const sending = posting && !answered;
-	const press = usePressOnce(sending, actionData);
-	return {
-		sending,
-		postingOnce<P extends { readonly onSubmit?: (event: FormEvent<HTMLFormElement>) => void }>(
-			props: P
-		): P {
-			return {
-				...props,
-				onSubmit: (event: FormEvent<HTMLFormElement>) => {
-					if (!press.claim()) {
-						event.preventDefault();
-						return;
-					}
-					setAtPress({ answer: actionData });
-					props.onSubmit?.(event);
-					if (event.defaultPrevented) press.release();
-				}
-			};
-		}
-	};
 }
 
 function MemberRowView({

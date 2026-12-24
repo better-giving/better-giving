@@ -448,8 +448,8 @@ describe('POST /api/v1/forms/:id/donations — the status each refusal carries',
 			);
 			await run(
 				stmt(
-					`insert into page (id, type, state, form_id, draft, published, created_at, updated_at)
-				 values ('pge_donationpage', 'donation_page', 'live', ?, '{}', '{}', 0, 0)`,
+					`insert into page (id, type, form_id, content, published, first_published_at, created_at, updated_at)
+				 values ('pge_donationpage', 'donation_page', ?, '{}', 1, 0, 0, 0)`,
 					FORM_ID
 				)
 			);
@@ -466,8 +466,8 @@ describe('POST /api/v1/forms/:id/donations — the status each refusal carries',
 			// the other form is a live campaign's own, so a page owns it as a page owns FORM_ID.
 			await run(
 				stmt(
-					`insert into page (id, type, name, slug, state, form_id, draft, published, created_at, updated_at)
-				 values ('pge_springappeal', 'campaign', 'Spring appeal', 'spring-appeal', 'live', ?, '{}', '{}', 0, 0)`,
+					`insert into page (id, type, name, slug, form_id, content, published, first_published_at, created_at, updated_at)
+				 values ('pge_springappeal', 'campaign', 'Spring appeal', 'spring-appeal', ?, '{}', 1, 0, 0, 0)`,
 					OTHER_FORM_ID
 				)
 			);

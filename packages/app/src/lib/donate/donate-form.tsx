@@ -18,10 +18,10 @@ import * as copy from './copy';
 // policy's script-src (../../document-policy.ts) is what lets both load. react hoists the async
 // script into the head and draws it once however many forms a page holds.
 //
-// a draft has no served configuration: `GET /api/v1/forms/:id/config` refuses an unpublished form.
-// so the editors' previews define the element on their own document instead, with a runtime whose
-// config read answers the loader's draft (`createFormRuntime` in
-// packages/form/src/embed/runtime.ts), and load no script. the definition is the document's and the
+// a page not published has no served configuration: `GET /api/v1/forms/:id/config` refuses its form.
+// so the preview of a page defines the element on its own document instead, with a runtime whose
+// config read answers the loader's config (`createFormRuntime` in
+// packages/form/src/embed/runtime.ts), and loads no script. the definition is the document's and the
 // first one stands, so the read answers from what was last drawn (`PREVIEWED` below), and a preview
 // redraws by mounting its element again.
 //
@@ -112,7 +112,7 @@ const onServer = () => false;
 export type DonateFormProps = {
 	/**
 	 * the served config of the settings row the form takes gifts against, whose `formId` the element
-	 * names; in the preview, the draft's.
+	 * names; in the preview, the loader's.
 	 */
 	readonly config: FormConfig;
 	/**

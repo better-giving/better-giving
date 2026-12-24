@@ -2,12 +2,12 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type Db } from '../db/client';
 import { pngHeader } from '../images/headers.testing';
 import { createImage, stored } from '../images/image.testing';
-import { editPageDraft } from './draft-writer';
 import { heroShowing, insertPage } from './page-row.testing';
+import { editPage } from './page-writer';
 import { readPage } from './queries';
 import { client, stmt } from '$lib/server/db/database.testing';
 
-// the one writer of a page's draft: what it writes, what it refuses and with which path, a write
+// the one writer of an edit to a page: what it writes, what it refuses and with which path, a write
 // against a version that moved, a page that is gone, and the photo a write lets go of.
 
 let db: Db;
@@ -31,40 +31,40 @@ async function versionOf(id: string): Promise<Date> {
 	return row.updatedAt;
 }
 
-describe('editPageDraft', () => {
-	it('writes what the command makes of the draft, and answers the new version', async () => {
+describe('editPage', () => {
+	it('writes what the command makes of the page, and answers the new version', async () => {
 		const id = await insertPage(db, 'campaign');
-		const written = await editPageDraft(
+		const written = await editPage(
 			db,
 			{ type: 'campaign', id },
 			await versionOf(id),
-			(draft) => ({
+			(content) => ({
 				ok: true,
-				draft: { ...draft, goalMinor: 500_000 }
+				content: { ...content, goalMinor: 500_000 }
 			})
 		);
 
 		expect(written.kind).toBe('written');
 		const row = await readPage(db, id);
-		expect(JSON.parse(row?.draft ?? '{}').goalMinor).toBe(500_000);
-		expect(row?.published).toBeNull();
+		expect(JSON.parse(row?.content ?? '{}').goalMinor).toBe(500_000);
+		expect(row?.published).toBe(false);
 	});
 
-	it('refuses a draft the page rule refuses, with the path it names, and writes nothing', async () => {
+	it('refuses a page the page rule refuses, with the path it names, and writes nothing', async () => {
 		const id = await insertPage(db, 'campaign');
-		const before = (await readPage(db, id))?.draft;
-		const written = await editPageDraft(db, { type: 'campaign', id }, 'current', (draft) => ({
+		const before = (await readPage(db, id))?.content;
+		const written = await editPage(db, { type: 'campaign', id }, 'current', (content) => ({
 			ok: true,
-			draft: { ...draft, goalMinor: -1 }
+			content: { ...content, goalMinor: -1 }
 		}));
 
 		expect(written).toMatchObject({ kind: 'refused', path: ['goalMinor'] });
-		expect((await readPage(db, id))?.draft).toBe(before);
+		expect((await readPage(db, id))?.content).toBe(before);
 	});
 
 	it('passes on a refusal the command makes itself', async () => {
 		const id = await insertPage(db, 'campaign');
-		const written = await editPageDraft(db, { type: 'campaign', id }, 'current', () => ({
+		const written = await editPage(db, { type: 'campaign', id }, 'current', () => ({
 			ok: false,
 			path: ['blocks', 0],
 			message: 'no'
@@ -75,26 +75,26 @@ describe('editPageDraft', () => {
 
 	it('writes nothing against a version the page has moved past', async () => {
 		const id = await insertPage(db, 'campaign');
-		const written = await editPageDraft(db, { type: 'campaign', id }, new Date(1), (draft) => ({
+		const written = await editPage(db, { type: 'campaign', id }, new Date(1), (content) => ({
 			ok: true,
-			draft
+			content
 		}));
 
 		expect(written).toEqual({ kind: 'stale' });
 	});
 
 	it('answers gone for a campaign that is not there', async () => {
-		const written = await editPageDraft(
+		const written = await editPage(
 			db,
 			{ type: 'campaign', id: '019fb300-0000-7000-8000-000000000999' },
 			'current',
-			(draft) => ({ ok: true, draft })
+			(content) => ({ ok: true, content })
 		);
 
 		expect(written).toEqual({ kind: 'gone' });
 	});
 
-	it('frees the photo the old draft placed and the new one does not', async () => {
+	it('frees the photo the old page placed and the new one does not', async () => {
 		const imageId = await createImage(
 			db,
 			{ kind: 'photo', contentType: 'image/png', width: 4, height: 3, alt: null },
@@ -102,9 +102,9 @@ describe('editPageDraft', () => {
 		);
 		const id = await insertPage(db, 'campaign', heroShowing(imageId));
 
-		await editPageDraft(db, { type: 'campaign', id }, 'current', (draft) => ({
+		await editPage(db, { type: 'campaign', id }, 'current', (content) => ({
 			ok: true,
-			draft: { ...draft, hero: undefined }
+			content: { ...content, hero: undefined }
 		}));
 
 		expect(await stored(db, imageId)).toEqual({ row: false, bytes: false });

@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { defaultDonationPage } from '../../page/defaults';
+import { defaultCampaign, defaultDonationPage } from '../../page/defaults';
 import { postableId } from '../db/accounts';
 import { createDb, type Db } from '../db/client';
 import { donation, form, page } from '../db/schema';
@@ -34,10 +34,10 @@ beforeAll(async () => {
 		type: 'campaign',
 		name: 'Winter coat drive',
 		slug: 'winter-coat-drive',
-		state: 'live',
 		formId: ownedId,
-		draft: '{}',
-		published: '{}'
+		content: JSON.stringify(defaultCampaign()),
+		published: true,
+		firstPublishedAt: new Date()
 	});
 });
 
@@ -52,13 +52,13 @@ describe('a gift against a page-owned settings row', () => {
 
 	it('records a dedication through a page with Dedication on by default, kind and honoree as a form’s', async () => {
 		const made = await ensureDonationPage(db);
-		const published = {
+		const content = {
 			...defaultDonationPage(),
 			switches: { openOnMonthly: false, dedicationOn: true }
 		};
 		await db
 			.update(page)
-			.set({ published: JSON.stringify(published) })
+			.set({ content: JSON.stringify(content) })
 			.where(eq(page.id, made.id));
 
 		const donationId = await expectRecordedAsAForm(db, made.formId, {

@@ -1,19 +1,20 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { renderToString } from 'react-dom/server';
 import { createRoutesStub, data, useActionData, useLoaderData } from 'react-router';
 import { expect, it, onTestFinished, vi } from 'vitest';
+import { localDay } from '$lib/admin/local-day';
+import { toasts, withToasts } from '$lib/admin/toasts.testing';
+import { UNREACHED } from '$lib/admin/unreached';
 import { SAME_ACCOUNT, ZERO_AMOUNT } from '$lib/ledger/input-schema';
-import Books from './_app.admin.books';
+import Books, { shouldRevalidate } from './_app.admin.books';
 
 // the Books screen, drawn.
 //
 // what it covers is everything the db spec beside it cannot reach. that file drives the
 // `loader` and the `action` through a real chain against a real database, and never renders anything —
-// so the markup this screen composes has no reader at all: which boxes exist, what the two pickers
-// open on, where a refusal is drawn, what the confirm states, where the answer lands and which id the
-// next press carries. this is the one screen on the dashboard whose button being wrong is a money
-// defect, since the boxes still hold the correction after it posts.
+// so the markup this screen composes has no reader at all: what stands before a press, which boxes
+// the window holds, where a refusal is drawn, when the window closes and which id the next press
+// carries. a press that carries the wrong one puts a correction in the books twice.
 //
 // mounted rather than rendered to a string, and that is why this file is in the dom pool:
 // `useNavigation()` is idle in a server render, so the in-flight arm of the submit is unrenderable
@@ -39,7 +40,7 @@ function mount(tree: ReactNode): HTMLElement {
 	const root = document.createElement('div');
 	document.body.appendChild(root);
 	const mounted = createRoot(root);
-	act(() => mounted.render(tree));
+	act(() => mounted.render(withToasts(tree)));
 	onTestFinished(() => {
 		act(() => mounted.unmount());
 		root.remove();
@@ -53,15 +54,19 @@ type Entry = NonNullable<LoaderData['entries']>[number];
 /** the id the `loader` minted for the next correction, which the hidden box carries. */
 const SOURCE_ID = '019fb0d2-7d57-7c5e-a7df-baed1f27b405';
 
-/** an id a later load minted, which a case expects the box either to take or to ignore. */
+/** the id the load after a posting minted, which the next correction goes under. */
 const LATER_ID = '019fb0d2-7d57-7c5e-a7df-000000000999';
 
-/** the id a refusal hands back for a press whose boxes no longer match what was sent. */
+/** the id handed back by the refusal that says the held one stands for a different correction. */
 const FRESH_ID = '019fb0d2-7d57-7c5e-a7df-000000000777';
 
 /** what a write whose outcome could not be read is told, as the action words it. */
 const WRITE_FAILED =
-	'Posting this correction failed. Press again — this page posts under one id, so a correction cannot be recorded twice.';
+	'This correction may not have been posted. Press again: it can’t be posted twice.';
+
+/** what an edited try is told once the books turn out to hold the one before it. */
+const ID_HELD =
+	'Your earlier try was posted with different details. Press again to post this one too.';
 
 /** the chart, as the pickers are handed it. */
 const ACCOUNTS = [
@@ -70,7 +75,7 @@ const ACCOUNTS = [
 	{ value: 'acc_5200', label: '5200 — Processor Fees' }
 ];
 
-/** the two lines the correction every case posts moves, as the action reads them back. */
+/** the two lines of the entry most cases list. */
 const MOVEMENT = ['5200 — Processor Fees +$4.75', '1020 — Undeposited Funds −$4.75'];
 
 /** one entry as the loader hands it over. */
@@ -99,7 +104,7 @@ function loaderData(over: Partial<LoaderData> = {}): LoaderData {
 
 /** the answer the action gives a press that reached the books, on either arm. */
 function answered(kind: 'posted' | 'already_posted', sourceId = SOURCE_ID) {
-	return { outcome: { kind, sourceId, movement: MOVEMENT } };
+	return { outcome: { kind, sourceId } };
 }
 
 /**
@@ -224,8 +229,7 @@ function unboxed(root: HTMLElement): string[] {
  * the correction's own form, found by the hidden box it carries.
  *
  * the box rather than the element, because what makes the form the right one is the id it posts
- * under: `press` below reads its actions row off this, and a `<form>` found by position would be
- * whichever one the screen drew first.
+ * under, and a `<form>` found by position would be whichever one the screen drew first.
  */
 function correctionForm(root: HTMLElement): HTMLFormElement {
 	const found = [...root.querySelectorAll('form')].find(
@@ -235,14 +239,34 @@ function correctionForm(root: HTMLElement): HTMLFormElement {
 	return found;
 }
 
-/** the press at the foot of the correction form, which is never the dialog's own. */
-function press(root: HTMLElement): HTMLButtonElement {
-	const found = correctionForm(root).querySelector('.adm-actions button[type="submit"]');
-	if (found === null) throw new Error('the screen drew no press');
-	return found as HTMLButtonElement;
+/** the button in the page's heading that opens the window. */
+function opener(root: HTMLElement): HTMLButtonElement {
+	const found = [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+		(b) => b.textContent === 'Post correction' && b.closest('dialog') === null
+	);
+	if (found === undefined) throw new Error('the heading drew no Post correction');
+	return found;
 }
 
-/** the confirm dialog, or null while none is open. */
+/** opens the window the way a pointer does, which leaves focus on the button pressed. */
+async function open(root: HTMLElement): Promise<void> {
+	await act(async () => {
+		opener(root).focus();
+		opener(root).click();
+	});
+}
+
+/** the window's own submit. */
+function press(root: HTMLElement): HTMLButtonElement {
+	return dialogButton(root, 'Post correction');
+}
+
+/** closes the window by its Cancel. */
+async function cancel(root: HTMLElement): Promise<void> {
+	await act(async () => dialogButton(root, 'Cancel').click());
+}
+
+/** the window a correction is posted from, or null while it is closed. */
 function dialog(root: HTMLElement): HTMLDialogElement | null {
 	return root.querySelector('dialog');
 }
@@ -273,7 +297,7 @@ function fill(control: HTMLElement, value: string): void {
 	control.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-/** fills every box a correction needs. the date carries the loader's day already and the id is hidden. */
+/** fills every box a correction needs. the date carries the operator's day already and the id is hidden. */
 async function fillCorrection(root: HTMLElement): Promise<void> {
 	await act(async () => {
 		fill(box(root, 'amount'), '4.75');
@@ -283,23 +307,53 @@ async function fillCorrection(root: HTMLElement): Promise<void> {
 	});
 }
 
-/** presses the correction form's own submit, which asks before it posts. */
+/** presses the window's submit, and stops while the post it makes is still out. */
 async function pressPost(root: HTMLElement): Promise<void> {
-	const form = correctionForm(root);
-	await act(async () => {
-		form.requestSubmit(press(root));
-	});
+	await act(async () => press(root).click());
 }
 
-/** answers the open dialog yes. */
-async function confirmPost(root: HTMLElement): Promise<void> {
-	await act(async () => {
-		dialogButton(root, 'Yes, post this correction').click();
-	});
-}
+it('shows the entries with no form open, and one press that opens the window', () => {
+	const { root } = screen({ entries: [entry()] });
 
-it('draws every box a correction needs, each one labelled', () => {
+	expect(root.querySelector('table')).not.toBeNull();
+	expect(root.querySelector('form')).toBeNull();
+	expect(dialog(root)).toBeNull();
+	expect(opener(root).getAttribute('aria-haspopup')).toBe('dialog');
+});
+
+it('opens the window on its first box, and closes it back to the press, posting nothing', async () => {
+	const { root, posted } = screen();
+	await open(root);
+
+	expect(dialog(root)?.open).toBe(true);
+	expect(document.activeElement).toBe(box(root, 'occurred_on'));
+
+	await fillCorrection(root);
+	await cancel(root);
+
+	expect(dialog(root)).toBeNull();
+	expect(document.activeElement).toBe(opener(root));
+	expect(posted).toHaveLength(0);
+
+	// a correction that was never sent leaves nothing behind.
+	await open(root);
+	expect(box<HTMLInputElement>(root, 'amount').value).toBe('');
+	expect(box<HTMLInputElement>(root, 'note').value).toBe('');
+});
+
+it('says once in the window that a correction stands and what fixes a mistake', async () => {
 	const { root } = screen();
+	expect(root.textContent).not.toContain('undone');
+	await open(root);
+
+	expect(dialog(root)?.textContent).toContain(
+		'A correction can’t be undone. To fix a mistake in one, post another.'
+	);
+});
+
+it('draws every box a correction needs, each one labelled', async () => {
+	const { root } = screen();
+	await open(root);
 
 	expect(labelOf(root, 'occurred_on')).toBe('Dated');
 	expect(labelOf(root, 'amount')).toBe('Amount');
@@ -308,39 +362,16 @@ it('draws every box a correction needs, each one labelled', () => {
 	expect(labelOf(root, 'note')).toBe('Note');
 });
 
-/** the operator's own calendar day, as the browser's clock and zone read it. */
-function localDay(at = new Date()): string {
-	const pad = (n: number) => String(n).padStart(2, '0');
-	return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
-}
-
-it('opens the date box on the operator’s own calendar day', () => {
+it('opens the date box on the operator’s own calendar day', async () => {
 	const { root } = screen();
-	expect(box<HTMLInputElement>(root, 'occurred_on').value).toBe(localDay());
+	await open(root);
+	expect(box<HTMLInputElement>(root, 'occurred_on').value).toBe(localDay(new Date()));
 	expect(box<HTMLInputElement>(root, 'occurred_on').type).toBe('date');
 });
 
-it('renders no clock into the server’s markup, so hydration has nothing to disagree with', () => {
-	// the server's zone is not the operator's, so the day is filled in once the page is in the
-	// browser. a day rendered on the server would be the server's own, and a different day
-	// rendered on the first client pass would be a hydration mismatch.
-	const Stub = createRoutesStub([
-		{
-			id: STUB_ROUTE,
-			path: SCREEN,
-			Component: () =>
-				createElement(Books as never, { loaderData: loaderData(), params: {}, matches: [] })
-		}
-	]);
-	const markup = renderToString(createElement(Stub, { initialEntries: [SCREEN] }));
-	const held = document.createElement('div');
-	held.innerHTML = markup;
-
-	expect(held.querySelector<HTMLInputElement>('[name="occurred_on"]')?.value).toBe('');
-});
-
-it('offers the chart it was handed on both sides, and opens on neither', () => {
+it('offers the chart it was handed on both sides, and opens on neither', async () => {
 	const { root } = screen();
+	await open(root);
 
 	for (const name of ['out_of', 'into']) {
 		const picker = box<HTMLSelectElement>(root, name);
@@ -358,6 +389,7 @@ it('offers the chart it was handed on both sides, and opens on neither', () => {
 
 it('opens a picker by its visible box and takes the row pressed, as the hidden select does', async () => {
 	const { root } = screen();
+	await open(root);
 	expect(held(root, 'into')).toBe('');
 
 	await act(async () => face(root, 'into').click());
@@ -377,6 +409,7 @@ it('opens a picker by its visible box and takes the row pressed, as the hidden s
 
 it('opens a picker from the keyboard and takes the row it lands on', async () => {
 	const { root } = screen();
+	await open(root);
 	act(() => face(root, 'out_of').focus());
 
 	// the list opens on its blank line, so one more arrow lands on the first account.
@@ -389,25 +422,30 @@ it('opens a picker from the keyboard and takes the row it lands on', async () =>
 	expect(held(root, 'into')).toBe('');
 });
 
-it('carries the id the loader minted, in a box nobody can edit', () => {
-	const held = box<HTMLInputElement>(screen().root, 'source_id');
+it('carries the id the loader minted, in a box nobody can edit', async () => {
+	const { root } = screen();
+	await open(root);
+	const held = box<HTMLInputElement>(root, 'source_id');
 	expect(held.type).toBe('hidden');
 	expect(held.value).toBe(SOURCE_ID);
 });
 
-it('names the list under a heading of its own, beside the form’s', () => {
-	const { root } = screen({ entries: [entry()] });
+it('names the list by how many entries it holds, and by its noun when it holds none', () => {
+	const named = (root: HTMLElement) => {
+		const table = root.querySelector('table');
+		const by = table?.getAttribute('aria-labelledby');
+		return by == null
+			? table?.getAttribute('aria-label')
+			: root.querySelector(`[id="${by}"]`)?.textContent;
+	};
 
-	// the page's heading is its one `h1`, so both halves of the screen are `h2`s under it. without
-	// its own, the list falls under a heading about the form above it and a reader moving by
-	// heading never reaches it.
-	expect(
-		[...root.querySelectorAll('h1, h2, h3')].map((held) => [held.tagName, held.textContent])
-	).toEqual([
-		['H1', 'Books'],
-		['H2', 'Corrections'],
-		['H2', 'Entries']
-	]);
+	expect(named(screen({ entries: [entry()] }).root)).toBe('1 entry');
+	expect(named(screen({ entries: [entry(), entry({ id: 'b' })] }).root)).toBe('2 entries');
+	expect(named(screen().root)).toBe('Entries');
+
+	const capped = screen({ entries: [entry(), entry({ id: 'b' })], next: 'past-these' });
+	expect(named(capped.root)).toBe('Showing 2 entries');
+	expect(capped.root.querySelector('tfoot button')?.textContent).toBe('Load more');
 });
 
 it('says what a deployment with empty books is waiting for', () => {
@@ -417,17 +455,18 @@ it('says what a deployment with empty books is waiting for', () => {
 	expect(root.querySelector('tbody th')).toBeNull();
 });
 
-it('says the entries could not be read rather than drawing a list with nothing in it', () => {
+it('says the entries could not be read rather than drawing a list with nothing in it', async () => {
 	const { root } = screen({ entries: null });
 
 	expect(unboxed(root).join(' ')).toContain('Entries could not be read');
 	expect(root.textContent).not.toContain('Nothing has been posted to the books yet.');
 	expect(root.querySelector('table')).toBeNull();
-	// and the form still stands: the pickers are the chart's, which needed no read.
+	// and a correction still posts: the pickers are the chart's, which needed no read.
+	await open(root);
 	expect(box<HTMLSelectElement>(root, 'out_of').options).toHaveLength(4);
 });
 
-it('lists an entry as its date, its cause and its lines, newest first as handed', () => {
+it('lists an entry as its date, its cause and each account it moves on a line of its own', () => {
 	const { root } = screen({
 		entries: [entry(), entry({ id: 'older', datedOn: '2026-03-01', source: 'fee', memo: null })]
 	});
@@ -439,23 +478,35 @@ it('lists an entry as its date, its cause and its lines, newest first as handed'
 		'2026-03-31',
 		// the word a fundraiser says, never the column value.
 		'Correction',
-		'5200 — Processor Fees +$4.75 · 1020 — Undeposited Funds −$4.75',
+		MOVEMENT.join(''),
 		'Stripe fee for payment pi_123 that never posted.'
 	]);
+	expect([...root.querySelectorAll('tbody tr:first-child li')].map((li) => li.textContent)).toEqual(
+		MOVEMENT
+	);
 	expect(rows[1]?.[0]).toBe('2026-03-01');
 	expect(rows[1]?.[1]).toBe('Processor fee');
 });
 
-it('names how many entries there are, and says when it is showing only some', () => {
-	expect(screen({ entries: [entry()] }).root.textContent).toContain('1 entry, newest first.');
+it('lists both lines of a gift that credits one account the same amount twice', () => {
+	const complained = vi.spyOn(console, 'error');
+	onTestFinished(() => complained.mockRestore());
+	const credit = '4110 — Tax-Deductible Donations −$25.00';
+	const { root } = screen({
+		entries: [entry({ movement: ['1200 — Accounts Receivable +$50.00', credit, credit] })]
+	});
 
-	const capped = screen({ entries: [entry(), entry({ id: 'b' })], next: 'past-these' });
-	expect(capped.root.textContent).toContain('Showing 2 entries, newest first.');
-	expect(capped.root.querySelector('tfoot button')?.textContent).toBe('Load more');
+	expect([...root.querySelectorAll('tbody li')].map((li) => li.textContent)).toEqual([
+		'1200 — Accounts Receivable +$50.00',
+		credit,
+		credit
+	]);
+	expect(complained).not.toHaveBeenCalled();
 });
 
 it('marks every refusal at its box from the first press, and posts nothing', async () => {
 	const { root, posted } = screen();
+	await open(root);
 	await act(async () => {
 		fill(box(root, 'amount'), '0');
 		fill(box(root, 'out_of'), 'acc_1020');
@@ -468,12 +519,14 @@ it('marks every refusal at its box from the first press, and posts nothing', asy
 	expect(messageUnder(root, 'note')).toBe('required');
 	// the box the refusal is not about carries nothing, so an operator fixes one thing.
 	expect(messageUnder(root, 'out_of')).toBeNull();
-	expect(dialog(root)).toBeNull();
+	expect(document.activeElement).toBe(box(root, 'amount'));
+	expect(dialog(root)).not.toBeNull();
 	expect(posted).toHaveLength(0);
 });
 
-it('clears a refusal the moment its box is fixed, without another press', async () => {
-	const { root } = screen();
+it('clears a refusal the moment its box is fixed, and posts at the next press', async () => {
+	const { root, posted } = screen();
+	await open(root);
 	await act(async () => {
 		fill(box(root, 'amount'), '0');
 		fill(box(root, 'out_of'), 'acc_1020');
@@ -490,98 +543,64 @@ it('clears a refusal the moment its box is fixed, without another press', async 
 	expect(messageUnder(root, 'into')).toBeNull();
 	// and the one still wrong stays marked.
 	expect(messageUnder(root, 'note')).toBe('required');
+
+	await act(async () => fill(box(root, 'note'), 'Stripe fee that never posted.'));
+	await pressPost(root);
+	expect(posted).toHaveLength(1);
 });
 
-/** a rejection as `invalid()` puts it on the wire, for the boxes named. */
-function refused(errors: Record<string, string[]>, values: Record<string, string> = {}) {
-	return {
-		form: {
-			id: 'correction',
-			result: {
-				status: 'error' as const,
-				initialValue: { source_id: SOURCE_ID, ...values },
-				error: errors
-			}
-		}
-	};
-}
-
-/**
- * the write that failed, as its own arm of the action puts it on the wire.
- *
- * `freshId` rides beside it for a press whose boxes change before it is made again: a `batch()`
- * that commits and then loses the connection reads exactly like one that never ran, so the id the
- * failed write was sent under may already stand for it.
- */
-function writeFailed() {
-	return {
-		...refused({ '': [WRITE_FAILED] }),
-		freshId: FRESH_ID
-	};
-}
-
-it('asks before it posts, stating the amount, both accounts and the date', async () => {
+it('posts every box the form states, under the id the page is holding, at the one press', async () => {
 	const { root, posted } = screen();
+	await open(root);
 	await fillCorrection(root);
 	await pressPost(root);
-
-	const asked = dialog(root);
-	expect(asked?.textContent).toContain('Post this correction?');
-	expect(asked?.textContent).toContain(
-		'$4.75 out of 1020 — Undeposited Funds, into 5200 — Processor Fees.'
-	);
-	expect(asked?.textContent).toContain(`Dated ${localDay()}.`);
-	expect(posted).toHaveLength(0);
-});
-
-it('posts nothing when the question is answered no', async () => {
-	const { root, posted } = screen();
-	await fillCorrection(root);
-	await pressPost(root);
-
-	await act(async () => {
-		dialogButton(root, 'Cancel').click();
-	});
-
-	expect(dialog(root)).toBeNull();
-	expect(posted).toHaveLength(0);
-});
-
-it('posts every box the form states, under the id the page is holding, once answered yes', async () => {
-	const { root, posted } = screen();
-	await fillCorrection(root);
-	await pressPost(root);
-	await confirmPost(root);
 
 	expect(posted).toHaveLength(1);
 	const [body] = posted;
 	expect(body?.get('source_id')).toBe(SOURCE_ID);
-	expect(body?.get('occurred_on')).toBe(localDay());
+	expect(body?.get('occurred_on')).toBe(localDay(new Date()));
 	expect(body?.get('amount')).toBe('4.75');
 	expect(body?.get('out_of')).toBe('acc_1020');
 	expect(body?.get('into')).toBe('acc_5200');
 	expect(body?.get('note')).toBe('Stripe fee that never posted.');
-	expect(dialog(root)).toBeNull();
+	expect(document.querySelectorAll('dialog')).toHaveLength(1);
+});
+
+it('posts once for a press made twice before the first is drawn', async () => {
+	const { root, posted } = screen();
+	await open(root);
+	await fillCorrection(root);
+	const form = correctionForm(root);
+	await act(async () => {
+		form.requestSubmit(press(root));
+		form.requestSubmit(press(root));
+	});
+
+	expect(posted).toHaveLength(1);
 });
 
 it('holds the press while the correction is in flight', async () => {
-	const { root } = screen();
+	const { root, posted } = screen();
+	await open(root);
 	expect(press(root).getAttribute('aria-disabled')).toBeNull();
 
 	await fillCorrection(root);
 	await pressPost(root);
-	await confirmPost(root);
 
-	// one operator intent is one write. held with `aria-disabled` rather than `disabled`, so the
-	// dialog can hand focus back to it as it closes.
 	expect(press(root).getAttribute('aria-disabled')).toBe('true');
 	expect(press(root).getAttribute('aria-busy')).toBe('true');
+
+	// neither a second press nor Cancel gets past it: a window closed here would lose the answer.
+	await pressPost(root);
+	await cancel(root);
+	expect(posted).toHaveLength(1);
+	expect(dialog(root)).not.toBeNull();
 });
 
-it('keeps the press held through the load that follows the answer', async () => {
-	// the window `navigation.state === 'submitting'` misses: the action answers, the loaders
+it('keeps the window up and its press held through the load that follows the answer', async () => {
+	// the stretch `navigation.state === 'submitting'` misses: the action answers, the loaders
 	// revalidate, and a press held only through the first state is live again for the whole of the
-	// second — with the boxes still holding the correction.
+	// second — with the boxes still holding the correction, over a list that does not.
 	const Stub = createRoutesStub([
 		{
 			id: STUB_ROUTE,
@@ -590,7 +609,7 @@ it('keeps the press held through the load that follows the answer', async () => 
 			Component: () =>
 				createElement(Books as never, {
 					loaderData: loaderData(),
-					actionData: undefined,
+					actionData: useActionData(),
 					params: {},
 					matches: []
 				}),
@@ -603,46 +622,46 @@ it('keeps the press held through the load that follows the answer', async () => 
 			hydrationData: { loaderData: { [STUB_ROUTE]: null } }
 		})
 	);
+	await open(root);
 	await fillCorrection(root);
 	await pressPost(root);
-	await confirmPost(root);
 
+	await settled();
+
+	expect(dialog(root)).not.toBeNull();
 	expect(press(root).getAttribute('aria-disabled')).toBe('true');
 });
 
-it('draws nothing about a posting on a plain visit', () => {
+it('says nothing about a posting on a plain visit', async () => {
 	expect(unboxed(screen().root)).toEqual([]);
+	expect(await toasts()).toEqual([]);
 });
-
-/** a promise a case settles by hand, so it can act while a press is still in flight. */
-function deferred<T>(): { promise: Promise<T>; settle: (value: T) => void } {
-	let settle: (value: T) => void = () => {};
-	const promise = new Promise<T>((resolve) => {
-		settle = resolve;
-	});
-	return { promise, settle };
-}
 
 /**
  * the screen under a router that answers its presses, revalidates after them, and hands the answer
  * back as the route's own action data — the whole loop a press goes round, which is what the id and
- * the answer beside the press are decided over.
+ * when the window closes are decided over.
  *
  * `answer` is handed each body and returns what the action would; a load after an answer that
  * revalidates takes the next id off `ids`, the way the real loader mints one per request. `over` is
- * what every load hands over besides.
+ * what every load hands over besides, and no load after a press answers before `hold` does.
  */
 function liveScreen(
 	answer: (body: FormData) => unknown,
 	ids: string[] = [LATER_ID],
-	over: Partial<LoaderData> = {}
+	over: Partial<LoaderData> = {},
+	hold?: Promise<void>
 ): { root: HTMLElement; posted: FormData[] } {
 	const posted: FormData[] = [];
 	const Stub = createRoutesStub([
 		{
 			id: STUB_ROUTE,
 			path: SCREEN,
-			loader: () => loaderData({ ...over, sourceId: ids.shift() ?? LATER_ID }),
+			shouldRevalidate,
+			loader: async () => {
+				await hold;
+				return loaderData({ ...over, sourceId: ids.shift() ?? LATER_ID });
+			},
 			action: async ({ request }) => {
 				const body = await request.formData();
 				posted.push(body);
@@ -671,13 +690,17 @@ function answeredFor(kind: 'posted' | 'already_posted') {
 	return (body: FormData) => answered(kind, String(body.get('source_id')));
 }
 
-/** fills, presses, answers the dialog yes, and lets the router settle. */
-async function postThrough(root: HTMLElement): Promise<void> {
-	await pressPost(root);
-	await confirmPost(root);
+/** lets the router answer and load. */
+async function settled(): Promise<void> {
 	await act(async () => {
 		await new Promise((resolve) => setTimeout(resolve, 0));
 	});
+}
+
+/** presses the window's submit and lets the router settle. */
+async function postThrough(root: HTMLElement): Promise<void> {
+	await pressPost(root);
+	await settled();
 }
 
 it('brings the next entries, and starts them over once a correction lands', async () => {
@@ -702,10 +725,11 @@ it('brings the next entries, and starts them over once a correction lands', asyn
 		headers: { accept: 'application/json' }
 	});
 	expect(dated()).toEqual(['2026-03-31', '2026-03-01']);
-	expect(root.textContent).toContain('2 entries, newest first.');
+	expect(root.textContent).toContain('2 entries');
 	expect(loadMore()).toBeNull();
 
 	// the correction may be dated among the entries already read, so they are read again from the top.
+	await open(root);
 	await fillCorrection(root);
 	await postThrough(root);
 
@@ -713,134 +737,40 @@ it('brings the next entries, and starts them over once a correction lands', asyn
 	expect(loadMore()).not.toBeNull();
 });
 
-it('says a correction was posted beside the press, naming the movement', async () => {
-	const { root } = liveScreen(answeredFor('posted'));
-	await fillCorrection(root);
-	await postThrough(root);
-
-	const said = unboxed(root).join(' ');
-	expect(said).toContain('Posted.');
-	expect(said).toContain('5200 — Processor Fees +$4.75 · 1020 — Undeposited Funds −$4.75');
-	// beside the press, not at the head of the page.
-	expect(press(root).parentElement?.textContent).toContain('Posted.');
-});
-
-it('presses the same correction twice under one id, and says the second is already in the books', async () => {
-	let presses = 0;
-	const { root, posted } = liveScreen((body) =>
-		answered(presses++ === 0 ? 'posted' : 'already_posted', String(body.get('source_id')))
+it('closes once the correction is posted, over the entry it made, and says so from the page', async () => {
+	const listed: Entry[] = [];
+	const { root } = liveScreen(
+		(body) => {
+			listed.push(entry());
+			return answeredFor('posted')(body);
+		},
+		[LATER_ID],
+		{ entries: listed }
 	);
+	await open(root);
 	await fillCorrection(root);
 	await postThrough(root);
-	await postThrough(root);
 
-	expect(posted.map((b) => b.get('source_id'))).toEqual([SOURCE_ID, SOURCE_ID]);
-	const said = unboxed(root).join(' ');
-	expect(said).toContain('Already in the books');
-	expect(said).not.toContain('Posted.');
-	expect(said).not.toMatch(/fail|error|not posted/i);
+	expect(dialog(root)).toBeNull();
+	expect(document.activeElement).toBe(opener(root));
+	expect(root.querySelectorAll('tbody time')).toHaveLength(1);
+	expect(await toasts()).toEqual(['Correction posted']);
 });
 
-it('reuses the id when an edit is undone back to what was sent', async () => {
+it('opens empty under a new id for the correction after one that posted', async () => {
 	const { root, posted } = liveScreen(answeredFor('posted'));
+	await open(root);
 	await fillCorrection(root);
 	await postThrough(root);
 
-	await act(async () => {
-		fill(box(root, 'note'), 'Stripe fee that never posted!');
-		fill(box(root, 'note'), 'Stripe fee that never posted.');
-	});
-	// the boxes hold what was sent, so the answer still stands beside the press.
-	expect(unboxed(root).join(' ')).toContain('Posted.');
-	await postThrough(root);
-
-	expect(posted.map((b) => b.get('source_id'))).toEqual([SOURCE_ID, SOURCE_ID]);
-});
-
-it('takes the page’s fresh id for a correction edited after it posted, and drops the answer', async () => {
-	const { root, posted } = liveScreen(answeredFor('posted'));
+	await open(root);
+	expect(box<HTMLInputElement>(root, 'amount').value).toBe('');
+	expect(box<HTMLInputElement>(root, 'note').value).toBe('');
 	await fillCorrection(root);
-	await postThrough(root);
-
-	await act(async () => {
-		fill(box(root, 'amount'), '5.00');
-	});
-	expect(unboxed(root)).toEqual([]);
 	await postThrough(root);
 
 	expect(posted.map((b) => b.get('source_id'))).toEqual([SOURCE_ID, LATER_ID]);
-});
-
-it('takes a fresh id for a correction edited while its post was in flight', async () => {
-	// the edit lands before the answer does, so the boxes no longer hold what the answer is about:
-	// holding the answered id would present the edited correction under the first one's pair.
-	const flight = deferred<unknown>();
-	let presses = 0;
-	const { root, posted } = liveScreen((body) =>
-		presses++ === 0 ? flight.promise : answered('posted', String(body.get('source_id')))
-	);
-	await fillCorrection(root);
-	await pressPost(root);
-	await confirmPost(root);
-
-	await act(async () => {
-		fill(box(root, 'amount'), '5.00');
-	});
-	await act(async () => {
-		flight.settle(answered('posted', SOURCE_ID));
-		await new Promise((resolve) => setTimeout(resolve, 0));
-	});
-	expect(unboxed(root)).toEqual([]);
-	await postThrough(root);
-
-	expect(posted.map((b) => b.get('source_id'))).toEqual([SOURCE_ID, LATER_ID]);
-});
-
-it('retries a failed write under its own id, and a changed one under the fresh id it handed back', async () => {
-	let presses = 0;
-	const { root, posted } = liveScreen((body) =>
-		presses++ < 2
-			? data(writeFailed(), { status: 500 })
-			: answered('posted', String(body.get('source_id')))
-	);
-	await fillCorrection(root);
-	await postThrough(root);
-	expect(unboxed(root).join(' ')).toContain('Posting this correction failed.');
-
-	// pressed again unchanged: the write may have landed, so it goes under the same id.
-	await postThrough(root);
-	// then with the amount fixed: a different correction, which the failed id may not stand for.
-	await act(async () => {
-		fill(box(root, 'amount'), '5.00');
-	});
-	await postThrough(root);
-
-	expect(posted.map((b) => b.get('source_id'))).toEqual([SOURCE_ID, SOURCE_ID, FRESH_ID]);
-});
-
-it('takes the fresh id after the books refuse a different correction under the held one', async () => {
-	let presses = 0;
-	const { root, posted } = liveScreen((body) =>
-		presses++ === 0
-			? data(
-					{
-						...refused({
-							'': ['This press matched an earlier correction. Press again to post it.']
-						}),
-						freshId: FRESH_ID,
-						releasedId: SOURCE_ID
-					},
-					{ status: 409 }
-				)
-			: answered('posted', String(body.get('source_id')))
-	);
-	await fillCorrection(root);
-	await postThrough(root);
-	expect(unboxed(root).join(' ')).toContain('matched an earlier correction');
-
-	await postThrough(root);
-
-	expect(posted.map((b) => b.get('source_id'))).toEqual([SOURCE_ID, FRESH_ID]);
+	expect(dialog(root)).toBeNull();
 });
 
 /** a rejection for the boxes named, on the wire with the status the action puts on it. */
@@ -862,58 +792,238 @@ function refusedWith(status: number, errors: Record<string, string[]>, extra: ob
 		);
 }
 
-it('keeps what was typed, and puts the refusal under its box, when the action refuses a press', async () => {
+/** a press that never reached the server, as `formPress` answers it in the browser. */
+function unreached() {
+	return data(
+		{ form: { id: 'correction', result: { status: 'error', error: { '': [UNREACHED] } } } },
+		{ status: 503 }
+	);
+}
+
+const writeFailed = refusedWith(500, { '': [WRITE_FAILED] });
+
+/** the refusal that says the books hold an earlier try under the id the page was loaded with. */
+const idHeld = refusedWith(409, { '': [ID_HELD] }, { freshId: FRESH_ID, releasedId: SOURCE_ID });
+
+/** gives each press the next answer, and every press past them a posting under its own id. */
+function inTurn(...answers: ((body: FormData) => unknown)[]) {
+	return (body: FormData) => (answers.shift() ?? answeredFor('posted'))(body);
+}
+
+it('keeps the window and what was typed, and puts the refusal under its box', async () => {
 	const { root } = liveScreen(
 		refusedWith(400, { out_of: ['That account is not one this deployment can post to.'] })
 	);
+	await open(root);
 	await fillCorrection(root);
 	await postThrough(root);
 
-	expect(box<HTMLInputElement>(root, 'occurred_on').value).toBe(localDay());
+	expect(dialog(root)?.open).toBe(true);
+	expect(box<HTMLInputElement>(root, 'occurred_on').value).toBe(localDay(new Date()));
 	expect(box<HTMLInputElement>(root, 'amount').value).toBe('4.75');
 	expect(box<HTMLSelectElement>(root, 'out_of').value).toBe('acc_1020');
 	expect(box<HTMLSelectElement>(root, 'into').value).toBe('acc_5200');
+	expect(box<HTMLInputElement>(root, 'note').value).toBe('Stripe fee that never posted.');
 	expect(messageUnder(root, 'out_of')).toBe('That account is not one this deployment can post to.');
+	expect(await toasts()).toEqual([]);
+
+	// and a window closed over a known refusal opens clean.
+	await cancel(root);
+	await open(root);
+	expect(box<HTMLInputElement>(root, 'amount').value).toBe('');
+	expect(messageUnder(root, 'out_of')).toBeNull();
 });
 
-it('draws a write that failed as the form’s own, without calling it not posted', async () => {
-	const { root } = liveScreen(refusedWith(500, { '': [WRITE_FAILED] }, { freshId: FRESH_ID }));
+it.each([
+	['a write that failed', writeFailed, WRITE_FAILED],
+	['a server that was never reached', unreached, UNREACHED]
+])('says of %s that it is not confirmed, never that it was not posted', async (_, answer, says) => {
+	const { root } = liveScreen(answer);
+	await open(root);
 	await fillCorrection(root);
 	await postThrough(root);
 
 	const said = unboxed(root).join(' ');
-	expect(said).toContain('Posting this correction failed.');
-	expect(said).toContain('Press again');
+	expect(said).toContain('Not confirmed');
+	expect(said).toContain(says);
 	// the write may have landed and lost its answer, so nothing on the screen may say it did not.
 	expect(said).not.toMatch(/not posted|nothing (was|has been) (recorded|posted)/i);
+	expect(box<HTMLInputElement>(root, 'amount').value).toBe('4.75');
+});
+
+it.each([
+	['a write that failed', writeFailed],
+	['a server that was never reached', unreached]
+])('retries %s under its own id, with the boxes changed or not', async (_, answer) => {
+	const { root, posted } = liveScreen(inTurn(answer, answer));
+	await open(root);
+	await fillCorrection(root);
+	await postThrough(root);
+	await postThrough(root);
+	// the first try may be in the books, and only the same id makes them say so.
+	await act(async () => fill(box(root, 'amount'), '5.00'));
+	await postThrough(root);
+
+	expect(posted.map((b) => b.get('source_id'))).toEqual([SOURCE_ID, SOURCE_ID, SOURCE_ID]);
+	expect(posted.map((b) => b.get('amount'))).toEqual(['4.75', '4.75', '5.00']);
+});
+
+it.each([
+	['a write that failed', writeFailed, WRITE_FAILED],
+	['a server that was never reached', unreached, UNREACHED]
+])('goes on with %s when the window is closed and opened again', async (_, answer, says) => {
+	const { root, posted } = liveScreen(inTurn(answer));
+	await open(root);
+	await fillCorrection(root);
+	await postThrough(root);
+	// typed after the try, so it is in no answer: what is kept is what the boxes hold.
+	await act(async () => fill(box(root, 'note'), 'Stripe fee, corrected.'));
+	await cancel(root);
+	expect(dialog(root)).toBeNull();
+
+	await open(root);
+	expect(box<HTMLInputElement>(root, 'occurred_on').value).toBe(localDay(new Date()));
+	expect(box<HTMLInputElement>(root, 'amount').value).toBe('4.75');
+	expect(held(root, 'out_of')).toBe('acc_1020');
+	expect(held(root, 'into')).toBe('acc_5200');
+	expect(box<HTMLInputElement>(root, 'note').value).toBe('Stripe fee, corrected.');
+	expect(unboxed(root).join(' ')).toContain(says);
+	await postThrough(root);
+
+	expect(posted.map((b) => b.get('source_id'))).toEqual([SOURCE_ID, SOURCE_ID]);
+
+	// that one was answered, so the next correction is a new one.
+	await open(root);
+	expect(box<HTMLInputElement>(root, 'amount').value).toBe('');
+	expect(held(root, 'source_id')).toBe(LATER_ID);
+	expect(unboxed(root)).toEqual([]);
+});
+
+it('holds the id of an unconfirmed try through a refusal of the boxes after it', async () => {
+	// the refusal wrote nothing and says nothing about the try before it.
+	const { root, posted } = liveScreen(
+		inTurn(writeFailed, refusedWith(400, { note: ['must be at most 500 characters'] }))
+	);
+	await open(root);
+	await fillCorrection(root);
+	await postThrough(root);
+	await postThrough(root);
+	expect(messageUnder(root, 'note')).toBe('must be at most 500 characters');
+	expect(unboxed(root).join(' ')).toContain(WRITE_FAILED);
+
+	await cancel(root);
+	await open(root);
+	await postThrough(root);
+
+	expect(posted.map((b) => b.get('source_id'))).toEqual([SOURCE_ID, SOURCE_ID, SOURCE_ID]);
+});
+
+it('takes a failed try’s words down while the next one is out, so the same words are news again', async () => {
+	const { root } = liveScreen(inTurn(writeFailed, () => new Promise<never>(() => {})));
+	await open(root);
+	await fillCorrection(root);
+	await postThrough(root);
+	expect(unboxed(root).join(' ')).toContain(WRITE_FAILED);
+
+	await pressPost(root);
+	expect(unboxed(root)).toEqual([]);
+});
+
+it('says a retry was already in the books, and closes', async () => {
+	const { root, posted } = liveScreen(inTurn(writeFailed, answeredFor('already_posted')));
+	await open(root);
+	await fillCorrection(root);
+	await postThrough(root);
+	await postThrough(root);
+
+	expect(posted.map((b) => b.get('source_id'))).toEqual([SOURCE_ID, SOURCE_ID]);
+	expect(dialog(root)).toBeNull();
+	expect(await toasts()).toEqual(['Correction already in the books']);
+});
+
+it('takes the fresh id once the books say the held one is a different correction', async () => {
+	const { root, posted } = liveScreen(inTurn(writeFailed, idHeld));
+	await open(root);
+	await fillCorrection(root);
+	await postThrough(root);
+	await act(async () => fill(box(root, 'amount'), '5.00'));
+	await postThrough(root);
+
+	const said = unboxed(root).join(' ');
+	expect(said).toContain('Not posted');
+	expect(said).toContain(ID_HELD);
+	expect(box<HTMLInputElement>(root, 'amount').value).toBe('5.00');
+
+	await postThrough(root);
+	expect(posted.map((b) => b.get('source_id'))).toEqual([SOURCE_ID, SOURCE_ID, FRESH_ID]);
+});
+
+it('starts the entries over once the books say they hold an earlier try', async () => {
+	// that try may be dated among the entries already read, and the refusal sends the operator to it.
+	vi.stubGlobal('fetch', async () =>
+		Response.json({ kind: 'rows', rows: [entry({ id: 'older' })], next: null })
+	);
+	const { root } = liveScreen(idHeld, undefined, { entries: [entry()], next: 'past-these' });
+	const rows = () => root.querySelectorAll('tbody tr').length;
+	await act(async () => root.querySelector<HTMLButtonElement>('tfoot button')?.click());
+	expect(rows()).toBe(2);
+
+	await open(root);
+	await fillCorrection(root);
+	await postThrough(root);
+
+	expect(rows()).toBe(1);
+});
+
+it('keeps a refusal up over an edit made while the entries are read again', async () => {
+	const { root } = liveScreen(idHeld, undefined, {}, new Promise(() => {}));
+	await open(root);
+	await fillCorrection(root);
+	await postThrough(root);
+	await act(async () => fill(box(root, 'amount'), '5.00'));
+
+	expect(unboxed(root).join(' ')).toContain(ID_HELD);
+	expect(press(root).getAttribute('aria-disabled')).toBeNull();
+});
+
+it('opens the next window on the fresh id before the entries are read again', async () => {
+	// the id the page was loaded with is one the books have just said they hold.
+	const { root } = liveScreen(idHeld, undefined, {}, new Promise(() => {}));
+	await open(root);
+	await fillCorrection(root);
+	await postThrough(root);
+	await cancel(root);
+	await open(root);
+
+	expect(held(root, 'source_id')).toBe(FRESH_ID);
+	await cancel(root);
+	expect(dialog(root)).toBeNull();
+});
+
+it('neither closes over an answer about an earlier id nor lets go of its own for one', async () => {
+	const { root, posted } = liveScreen(
+		inTurn(
+			() => answered('posted', 'an-earlier-id'),
+			refusedWith(409, { '': [ID_HELD] }, { freshId: FRESH_ID, releasedId: 'an-earlier-id' })
+		)
+	);
+	await open(root);
+	await fillCorrection(root);
+	await postThrough(root);
+
+	expect(dialog(root)).not.toBeNull();
+	expect(await toasts()).toEqual([]);
+	await postThrough(root);
+	await postThrough(root);
+
+	expect(posted.map((b) => b.get('source_id'))).toEqual([SOURCE_ID, SOURCE_ID, SOURCE_ID]);
 });
 
 it('draws the hidden box’s refusal as the form’s own, since it has no control to sit under', async () => {
 	const { root } = liveScreen(refusedWith(400, { source_id: ['This page did not submit an id.'] }));
+	await open(root);
 	await fillCorrection(root);
 	await postThrough(root);
 
 	expect(unboxed(root).join(' ')).toContain('This page did not submit an id.');
-});
-
-it('opens both account boxes on their blank, and sends them, after the date fills in', async () => {
-	// the day is filled in by an effect after mount, which changes the form's seed and resets it: a
-	// select the seed names nothing for is left with nothing chosen and submits no value at all.
-	const { root, posted } = screen();
-
-	for (const name of ['out_of', 'into']) {
-		expect(box<HTMLSelectElement>(root, name).selectedIndex).toBe(0);
-	}
-	await act(async () => {
-		fill(box(root, 'amount'), '4.75');
-		fill(box(root, 'note'), 'Stripe fee that never posted.');
-	});
-	await pressPost(root);
-
-	// refused in the browser for the two unchosen accounts, and never posted — but refused as blank
-	// boxes, which only a select still holding its blank can be.
-	const body = new FormData(correctionForm(root));
-	expect(body.get('out_of')).toBe('');
-	expect(body.get('into')).toBe('');
-	expect(posted).toHaveLength(0);
 });

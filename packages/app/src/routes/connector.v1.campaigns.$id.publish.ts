@@ -4,8 +4,8 @@ import { connectorJson, connectorProblem, unknownAction } from '$lib/server/conn
 import { database, platform } from '../context';
 import type { Route } from './+types/connector.v1.campaigns.$id.publish';
 
-// `campaigns.publish` (POST, `{ gifts_go_to? }`): the dashboard's own Publish, so what goes live
-// meets the same rules.
+// `campaigns.publish` (POST, `{ published: true | false }`): the dashboard's Published switch, which
+// opens a campaign's page to donors or closes it.
 
 export async function action({ context, params, request }: Route.ActionArgs): Promise<Response> {
 	if (request.method !== 'POST')

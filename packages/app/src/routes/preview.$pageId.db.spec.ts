@@ -110,6 +110,15 @@ describe('a signed-out request for a preview', () => {
 			`/login?next=${encodeURIComponent(`/preview/${page.id}`)}`
 		);
 	});
+
+	it('is told nothing of a campaign not published, which staff can preview', async () => {
+		const campaign = await neverPublishedCampaign(defaultCampaign());
+		const answered = await request(new Request(`${ORIGIN}/preview/${campaign.id}`));
+		expect(answered.status).toBe(303);
+		expect(await answered.text()).not.toContain('Winter coat drive');
+
+		expect((await open(campaign.id)).pageName).toBe('Winter coat drive');
+	});
 });
 
 type LoaderData = Route.ComponentProps['loaderData'];
@@ -132,28 +141,28 @@ async function open(pageId: string): Promise<DrawnPage> {
 	return data.view;
 }
 
-describe('the preview of a page whose draft is not what is published', () => {
-	it('draws the draft, in preview', async () => {
+describe('the preview of a page', () => {
+	it('draws its content, in preview', async () => {
 		const page = await ensureDonationPage(db);
-		const draft = { ...defaultDonationPage(), heading: 'Coats before the first frost' };
-		await run(stmt('update page set draft = ? where id = ?', JSON.stringify(draft), page.id));
+		const content = { ...defaultDonationPage(), heading: 'Coats before the first frost' };
+		await run(stmt('update page set content = ? where id = ?', JSON.stringify(content), page.id));
 
 		const view = await open(page.id);
 		expect(view.page.heading).toBe('Coats before the first frost');
 		expect(view.preview).toBe(true);
 	});
 
-	it('opens the box as the draft’s switches say, where the published page’s are off', async () => {
+	it('opens the box as its switches say', async () => {
 		const page = await ensureDonationPage(db);
-		const draft = {
+		const content = {
 			...defaultDonationPage(),
 			switches: { openOnMonthly: true, dedicationOn: true }
 		};
-		await run(stmt('update page set draft = ? where id = ?', JSON.stringify(draft), page.id));
+		await run(stmt('update page set content = ? where id = ?', JSON.stringify(content), page.id));
 
 		const view = await open(page.id);
 		expect(view.opening).toEqual({ monthly: true, dedication: true });
-		// the draft's dedication stands open, so the box holds its opened body too
+		// the dedication stands open, so the box holds its opened body too
 		const at = (openTribute: boolean) =>
 			giftFormReserve(view.config, { programOnPage: false, openTribute });
 		expect(view.reserve).toEqual(at(true));
@@ -163,7 +172,7 @@ describe('the preview of a page whose draft is not what is published', () => {
 
 /**
  * a campaign nobody has published: its settings row is made as a new form is, in `draft`, so it
- * takes no gift until the first Publish.
+ * takes no gift until it is published.
  */
 async function neverPublishedCampaign(document: unknown): Promise<{ id: string; formId: string }> {
 	const settings = parseFormInput({ ...NEW_FORM, name: 'Winter coat drive' });
@@ -178,9 +187,9 @@ async function neverPublishedCampaign(document: unknown): Promise<{ id: string; 
 				type: 'campaign',
 				name: 'Winter coat drive',
 				slug: 'winter-coat-drive',
-				state: 'never_published',
 				formId: owned.id,
-				draft: JSON.stringify(document)
+				content: JSON.stringify(document),
+				published: false
 			})
 			.returning({ id: pageTable.id })
 	]);
@@ -198,134 +207,41 @@ describe('the donation box in a preview', () => {
 		expect(config.currencies[0].suggestedAmountsMinor).toEqual([2500, 5000, 10000]);
 	});
 
-	it('is drawn for a live campaign past its published end date, as for one End ended', async () => {
-		const campaign = await neverPublishedCampaign(defaultCampaign());
-		const published = { ...defaultCampaign(), endsAt: Date.now() - 1_000, endsZone: 'UTC' };
-		await db.batch([
-			db
-				.update(pageTable)
-				.set({ state: 'live', published: JSON.stringify(published) })
-				.where(eq(pageTable.id, campaign.id)),
-			db.update(form).set({ status: 'live' }).where(eq(form.id, campaign.formId))
-		]);
+	it.each([false, true])(
+		'shows the ended page past the end date (published %s)',
+		async (published) => {
+			const campaign = await neverPublishedCampaign(defaultCampaign());
+			const content = { ...defaultCampaign(), endsAt: Date.now() - 1_000, endsZone: 'UTC' };
+			await db.batch([
+				db
+					.update(pageTable)
+					.set({
+						published,
+						firstPublishedAt: new Date(),
+						content: JSON.stringify(content)
+					})
+					.where(eq(pageTable.id, campaign.id)),
+				db
+					.update(form)
+					.set({ status: published ? 'live' : 'draft' })
+					.where(eq(form.id, campaign.formId))
+			]);
 
-		const { config } = await open(campaign.id);
-		expect(config.formId).toBe(campaign.formId);
-	});
+			expect(await load(campaign.id)).toMatchObject({ kind: 'ended', name: 'Winter coat drive' });
+		}
+	);
 
-	it('offers the donation settings the draft holds, over the row’s', async () => {
-		const campaign = await neverPublishedCampaign(defaultCampaign());
-		const row = await readForm(db, campaign.formId);
-		if (row === null) throw new Error('the fixture campaign has no settings row');
-		await run(
-			stmt(
-				'update page set draft = ? where id = ?',
-				JSON.stringify({
-					...defaultCampaign(),
-					settings: {
-						revenueAccountId: row.revenueAccountId,
-						minMinor: 500,
-						maxMinor: 50_000,
-						currency: 'USD',
-						programMode: 'none',
-						programId: null,
-						suggestedAmounts: [1500, 4000],
-						allowedOrigins: []
-					}
-				}),
-				campaign.id
-			)
-		);
-
-		const { config } = await open(campaign.id);
-		expect(config.currencies[0].suggestedAmountsMinor).toEqual([1500, 4000]);
-		expect(config.minAmountMinor).toBe(500);
-		expect(config.maxAmountMinor).toBe(50_000);
-	});
-
-	it('says what the draft gives back, and offers one-time gifts alone', async () => {
-		const campaign = await neverPublishedCampaign(defaultCampaign());
-		const row = await readForm(db, campaign.formId);
-		if (row === null) throw new Error('the fixture campaign has no settings row');
-		const plain = (await open(campaign.id)).config;
-		await run(
-			stmt(
-				'update page set draft = ? where id = ?',
-				JSON.stringify({
-					...defaultCampaign(),
-					settings: {
-						revenueAccountId: row.revenueAccountId,
-						minMinor: 500,
-						maxMinor: 50_000,
-						currency: 'USD',
-						programMode: 'none',
-						programId: null,
-						suggestedAmounts: [1500],
-						allowedOrigins: [],
-						benefitDescription: 'two gala tickets',
-						benefitValueMinor: 400
-					}
-				}),
-				campaign.id
-			)
-		);
-
-		const { config } = await open(campaign.id);
-		expect(plain.frequencies).toEqual(['one_time', 'yearly']);
-		expect(config.frequencies).toEqual(['one_time']);
-		expect(plain.deductibilityStatement).not.toContain('gala');
-		expect(config.deductibilityStatement).toContain('two gala tickets');
-		expect(config.deductibilityStatement).toContain('fair market value of $4.');
-	});
-
-	// the preview's config is what the form element is handed in place of its own read, so the
-	// captions it draws are the draft's, as Publish would serve them.
-	it('carries the draft’s amount labels, never the published page’s', async () => {
-		const campaign = await neverPublishedCampaign(defaultCampaign());
-		const published = {
-			...defaultCampaign(),
-			amountLabels: [{ amountMinor: 2500, label: 'Published caption' }]
-		};
-		const draft = {
+	it('carries the campaign’s amount labels', async () => {
+		const campaign = await neverPublishedCampaign({
 			...defaultCampaign(),
 			amountLabels: [{ amountMinor: 5000, label: 'A coat for a child' }]
-		};
-		await db.batch([
-			db
-				.update(pageTable)
-				.set({
-					state: 'live',
-					published: JSON.stringify(published),
-					draft: JSON.stringify(draft)
-				})
-				.where(eq(pageTable.id, campaign.id)),
-			db.update(form).set({ status: 'live' }).where(eq(form.id, campaign.formId))
-		]);
-
+		});
 		const { config } = await open(campaign.id);
 		expect(config.amountLabels).toEqual({ '5000': 'A coat for a child' });
 	});
-
-	it('carries no amount labels where the draft labels none, whatever is published', async () => {
-		const campaign = await neverPublishedCampaign(defaultCampaign());
-		const published = {
-			...defaultCampaign(),
-			amountLabels: [{ amountMinor: 2500, label: 'Published caption' }]
-		};
-		await db.batch([
-			db
-				.update(pageTable)
-				.set({ state: 'live', published: JSON.stringify(published) })
-				.where(eq(pageTable.id, campaign.id)),
-			db.update(form).set({ status: 'live' }).where(eq(form.id, campaign.formId))
-		]);
-
-		const { config } = await open(campaign.id);
-		expect('amountLabels' in config).toBe(false);
-	});
 });
 
-describe('a photo the draft places', () => {
+describe('a photo the page places', () => {
 	it('is drawn as the cover by its id', async () => {
 		const campaign = await neverPublishedCampaign(defaultCampaign());
 		const row = await readPage(db, campaign.id);
@@ -339,6 +255,8 @@ describe('a photo the draft places', () => {
 		body.set(WHICH_FORM, 'campaign-media');
 		body.set(RECORD_VERSION, String(row.updatedAt.getTime()));
 		body.set('hero_image_id', photo);
+		body.set('share_message', '');
+		body.set('story', JSON.stringify({ type: 'doc', content: [{ type: 'paragraph' }] }));
 		expect(
 			await saveCampaignMedia(db, { type: 'campaign', id: campaign.id }, body, 'gone')
 		).toEqual({ saved: 'campaign-media' });
@@ -404,8 +322,6 @@ describe('donors’ messages in the preview of the Donation page', () => {
 			}),
 			{ env: DEPLOYED }
 		);
-		// a settings row not yet live is /'s 404: it lists nothing
-		if (answered.status === 404) return null;
 		expect(answered.status).toBe(200);
 		const data = (await answered.json()) as {
 			kind: string;
@@ -442,62 +358,25 @@ describe('donors’ messages in the preview of the Donation page', () => {
 		}
 	}
 
-	it.each([
-		{ why: 'the page is whole', listed: 6, breakPage: async () => {} },
-		{
-			why: 'the published page fails the read rule while the draft passes it',
-			listed: 0,
-			breakPage: async () => {
-				vi.spyOn(console, 'error').mockImplementation(() => {});
-				await run(stmt(`update page set published = '{}' where type = 'donation_page'`));
-			}
-		},
-		{
-			why: 'the settings row takes no gift until Publish',
-			listed: 0,
-			breakPage: () =>
-				run(
-					stmt(
-						`update form set status = 'draft' where id = (select form_id from page where type = 'donation_page')`
-					)
-				).then(() => undefined)
-		}
-	])(
-		'lists what / lists ($listed messages), and Show more the same next six, where $why',
-		async ({ breakPage, listed }) => {
-			await notes();
-			await breakPage();
-			const page = await ensureDonationPage(db);
+	it('are the ones / lists, and Show more the same next ones', async () => {
+		await notes();
+		const page = await ensureDonationPage(db);
 
-			const loaded = await load(page.id);
-			if (loaded.kind !== 'page' || loaded.profile === null) {
-				throw new Error(`the preview drew ${loaded.kind} with no profile`);
-			}
-			const shown = loaded.profile.messages;
-			const donateShown = await donateAnswers(null);
-			expect(shown.messages).toHaveLength(listed);
-			expect(shown).toEqual(donateShown);
-			// /'s own loader gates the page itself; Show more and the preview share one read past
-			// that gate.
-			const onDonate = await donateProfileMessages();
-			if (listed === 0) {
-				expect((onDonate as { messages: unknown[] } | null)?.messages ?? []).toEqual([]);
-			} else {
-				expect(onDonate).toEqual(shown);
-			}
-			if (listed === 0) {
-				expect(shown.next).toBeNull();
-				return;
-			}
-			expect(shown.next).not.toBeNull();
-			const more = await donateAnswers(shown.next);
-			expect((more as typeof shown).messages).toHaveLength(2);
-			expect(more).toEqual(await donateAnswers((donateShown as typeof shown).next));
+		const loaded = await load(page.id);
+		if (loaded.kind !== 'page' || loaded.profile === null) {
+			throw new Error(`the preview drew ${loaded.kind} with no profile`);
 		}
-	);
+		const shown = loaded.profile.messages;
+		expect(shown.messages).toHaveLength(6);
+		expect(shown).toEqual(await donateProfileMessages());
+		expect(shown).toEqual(await donateAnswers(null));
+		expect(shown.next).not.toBeNull();
+		const more = await donateAnswers(shown.next);
+		expect((more as typeof shown).messages).toHaveLength(2);
+	});
 });
 
-describe('a draft the read rule refuses', () => {
+describe('content the read rule refuses', () => {
 	it('draws its donation box alone, and inert', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const campaign = await neverPublishedCampaign({});

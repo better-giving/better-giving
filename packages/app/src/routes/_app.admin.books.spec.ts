@@ -9,7 +9,11 @@ import { shouldRevalidate } from './_app.admin.books';
 const SCREEN = new URL('https://give.example/admin/books');
 
 /** the arguments the router hands over after a press of the form `formId`. */
-function pressed(formId: string, defaultShouldRevalidate = true): ShouldRevalidateFunctionArgs {
+function pressed(
+	formId: string,
+	defaultShouldRevalidate = true,
+	actionStatus = 200
+): ShouldRevalidateFunctionArgs {
 	const formData = new FormData();
 	formData.set('__form_id__', formId);
 	return {
@@ -20,7 +24,7 @@ function pressed(formId: string, defaultShouldRevalidate = true): ShouldRevalida
 		formMethod: 'POST',
 		formAction: SCREEN.pathname,
 		formData,
-		actionStatus: 200,
+		actionStatus,
 		defaultShouldRevalidate
 	};
 }
@@ -41,6 +45,10 @@ describe('shouldRevalidate', () => {
 	});
 
 	it('leaves a refused press to the router, which reads nothing again after one', () => {
-		expect(shouldRevalidate(pressed('correction', false))).toBe(false);
+		expect(shouldRevalidate(pressed('correction', false, 400))).toBe(false);
+	});
+
+	it('reads the entries again when a correction is told its earlier try was posted', () => {
+		expect(shouldRevalidate(pressed('correction', false, 409))).toBe(true);
 	});
 });

@@ -98,17 +98,17 @@ describe('the local seed', () => {
 		await applySeed();
 
 		const pages = await client.execute(
-			"select slug, state, published from page where type = 'campaign' order by slug"
+			"select slug, published, content from page where type = 'campaign' order by slug"
 		);
 		const layouts = pages.rows.map((row) => {
-			const read = parsePage('campaign', JSON.parse(String(row.published)));
+			const read = parsePage('campaign', JSON.parse(String(row.content)));
 			if (!read.ok) throw new Error(`${String(row.slug)}: ${read.message}`);
-			return [row.slug, row.state, campaignShape(read.page, { logoImageId: null }).layout];
+			return [row.slug, row.published, campaignShape(read.page, { logoImageId: null }).layout];
 		});
 		expect(layouts).toEqual([
-			['coat-drive', 'live', 'card'],
-			['saturday-market', 'live', 'feature'],
-			['winter-pantry', 'live', 'letter']
+			['coat-drive', 1, 'card'],
+			['saturday-market', 1, 'feature'],
+			['winter-pantry', 1, 'letter']
 		]);
 	});
 
@@ -116,8 +116,8 @@ describe('the local seed', () => {
 		await applySeed();
 		await applySeed();
 
-		const { published } = await ensureDonationPage(db);
-		const read = parsePage('donation_page', JSON.parse(published ?? '{}'));
+		const { content } = await ensureDonationPage(db);
+		const read = parsePage('donation_page', JSON.parse(content));
 		if (!read.ok) throw new Error(read.message);
 		expect(read.page.mission).toContain('good food to every family');
 		expect(read.page.vision).toContain('next meal');
@@ -129,21 +129,21 @@ describe('the local seed', () => {
 
 		await applySeed();
 
-		expect(await ensureDonationPage(db)).toMatchObject({ id: made.id, draft: made.draft });
+		expect(await ensureDonationPage(db)).toMatchObject({ id: made.id, content: made.content });
 	});
 
 	it('stores every photo the campaigns place', async () => {
 		await applySeed();
 
 		const placed = await client.execute(
-			`select json_extract(value, '$.imageId') from page, json_each(page.published, '$.photos') union
-			 select json_extract(page.published, '$.hero.imageId') from page where json_extract(page.published, '$.hero.imageId') is not null`
+			`select json_extract(value, '$.imageId') from page, json_each(page.content, '$.photos') union
+			 select json_extract(page.content, '$.hero.imageId') from page where json_extract(page.content, '$.hero.imageId') is not null`
 		);
 		expect(placed.rows.length).toBeGreaterThan(0);
 
 		const missing = await client.execute(
-			`select json_extract(value, '$.imageId') from page, json_each(page.published, '$.photos') union
-			 select json_extract(page.published, '$.hero.imageId') from page where json_extract(page.published, '$.hero.imageId') is not null
+			`select json_extract(value, '$.imageId') from page, json_each(page.content, '$.photos') union
+			 select json_extract(page.content, '$.hero.imageId') from page where json_extract(page.content, '$.hero.imageId') is not null
 			 except select image_id from image_bytes`
 		);
 		expect(missing.rows).toEqual([]);

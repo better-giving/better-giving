@@ -4,7 +4,7 @@ import { connectorJson, connectorProblem, unknownAction } from '$lib/server/conn
 import { database, platform } from '../context';
 import type { Route } from './+types/connector.v1.donation-page.content';
 
-// `donation_page.update_content` (PATCH): the donation page's draft only, through the dashboard's own guarded writer.
+// `donation_page.update_content` (PATCH), through the dashboard's own guarded writer: donors see it at once.
 
 export async function action({ context, request }: Route.ActionArgs): Promise<Response> {
 	if (request.method !== 'PATCH')
@@ -12,7 +12,6 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
 	const done = await updateDonationContent(
 		context.get(database),
 		connectorOrigin(new URL(request.url), context.get(platform).env),
-		new Date(),
 		await jsonBody(request)
 	);
 	if (!done.ok)

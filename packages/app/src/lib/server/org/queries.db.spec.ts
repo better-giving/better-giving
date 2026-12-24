@@ -1,10 +1,9 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { defaultCampaign } from '../../page/defaults';
 import { createDb, type Db } from '../db/client';
 import { program } from '../db/schema';
 import { stored } from '../images/image.testing';
 import { newImageStatements } from '../images/queries';
-import { heroShowing, insertPage, SETTINGS } from '../pages/page-row.testing';
+import { heroShowing, insertPage } from '../pages/page-row.testing';
 import {
 	parseOrgDetails,
 	parseOrgProfile,
@@ -521,25 +520,10 @@ describe('the profile logo', () => {
 			'a cause’s photo',
 			(id) => db.insert(program).values({ name: `Clean water ${id}`, imageId: id })
 		],
-		['a page’s draft', (id) => insertPage(db, 'campaign', heroShowing(id))],
+		['a campaign’s, not published', (id) => insertPage(db, 'campaign', heroShowing(id))],
 		[
-			'a page’s published document',
-			(id) =>
-				insertPage(db, 'campaign', { ...defaultCampaign(), settings: SETTINGS }, heroShowing(id))
-		],
-		[
-			'a page’s last published document',
-			async (id) => {
-				const plain = { ...defaultCampaign(), settings: SETTINGS };
-				const pageId = await insertPage(db, 'campaign', plain, plain);
-				await run(
-					stmt(
-						'update page set last_published = ? where id = ?',
-						JSON.stringify(heroShowing(id)),
-						pageId
-					)
-				);
-			}
+			'a campaign’s, published',
+			(id) => insertPage(db, 'campaign', heroShowing(id), { published: true })
 		],
 		['the profile’s banner', (id) => run(stmt('update org_profile set banner_image_id = ?', id))]
 	];

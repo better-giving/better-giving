@@ -1,6 +1,7 @@
 import { and, eq, isNull, not, notExists, notInArray, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { dispute, donation, payment } from '../db/schema';
+import { giftPartOf } from '../donations/gift-amount';
 
 // which gifts count as a donor's, for the donor list (./queries.ts), the subscribers list
 // (./subscribers.ts) and the donor's own page (./donor-page.ts) alike. it is `projectStatus`'s rule
@@ -47,13 +48,20 @@ export function refundStands(db: Db, row: typeof payment) {
 export const refundedInFull = (db: Db) =>
 	sql<number>`coalesce(sum(case when ${refundStands(db, payment)} then ${payment.amountMinor} end), 0) >= ${summed('inbound')}`;
 
-/** one row per standing gift: whose it is, what is left of it, and when its money first moved. */
+/** what is left of what a gift collected, after what was sent back or withdrawn. */
+export const kept = () => sql<number>`(${summed('inbound')} - ${summed('refund')})`;
+
+/**
+ * one row per standing gift: whose it is, what is left of what was paid (`kept`) and the gift's part
+ * of that (`given`), and when its money first moved.
+ */
 export function standingGifts(db: Db) {
 	return db
 		.select({
 			contactId: donation.contactId,
 			currency: donation.currency,
-			kept: sql<number>`${summed('inbound')} - ${summed('refund')}`.as('kept'),
+			kept: kept().as('kept'),
+			given: giftPartOf(kept()).as('given'),
 			firstAt:
 				sql<number>`min(case when ${succeeded('inbound')} then ${payment.occurredAt} end)`.as(
 					'first_at'

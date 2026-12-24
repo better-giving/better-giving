@@ -272,7 +272,7 @@ export function startDateAsk(
 				rank: 'exit',
 				lines: [
 					...counted(side),
-					`Company · ${company}`,
+					`Company: ${company}`,
 					'Any of these already entered in QuickBooks by hand will appear there twice.'
 				]
 			}
@@ -290,11 +290,11 @@ const stopped = (text: string): string => (text.endsWith('.') ? text : `${text}.
 /** a side's counts, a line each and none for a zero, then the dates its gifts and corrections span. */
 function counted(side: StartAtMoveSide): string[] {
 	return [
-		side.gifts > 0 ? `Gifts · ${side.gifts}` : null,
-		side.corrections > 0 ? `Corrections · ${side.corrections}` : null,
-		side.reversals > 0 ? `Refunds and disputes · ${side.reversals}` : null,
+		side.gifts > 0 ? `Gifts: ${side.gifts}` : null,
+		side.corrections > 0 ? `Corrections: ${side.corrections}` : null,
+		side.reversals > 0 ? `Refunds and disputes: ${side.reversals}` : null,
 		side.earliest !== null && side.latest !== null
-			? `Dated · ${datedSays(side.earliest, side.latest)}`
+			? `Dated: ${datedSays(side.earliest, side.latest)}`
 			: null
 	].filter((line): line is string => line !== null);
 }

@@ -13,7 +13,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { NO_FORM } from '$lib/donate/copy';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import { NEW_FORM } from '$lib/forms/new-form';
-import { defaultCampaign, defaultDonationPage } from '$lib/page/defaults';
+import { defaultCampaign } from '$lib/page/defaults';
 import { createDb } from '$lib/server/db/client';
 import { page, program } from '$lib/server/db/schema';
 import { edgeCache } from '$lib/server/edge-cache.testing';
@@ -97,17 +97,18 @@ type Campaign = {
 	readonly name?: string;
 	readonly slug?: string | null;
 	readonly state?: 'never_published' | 'live' | 'unpublished' | 'ended';
-	readonly published?: unknown;
+	readonly content?: unknown;
 };
 
-/** a campaign and the live settings row it owns, as publish leaves them; its owned form's id. */
+/** a campaign and the live settings row it owns, in `state`; its owned form's id. */
 async function campaign({
 	name = 'Winter coat drive',
 	slug = SLUG,
 	state = 'live',
-	published = defaultCampaign()
+	content = defaultCampaign()
 }: Campaign = {}): Promise<string> {
-	const settings = parseFormInput({ ...NEW_FORM, name, status: 'live' });
+	const published = state === 'live' || state === 'ended';
+	const settings = parseFormInput({ ...NEW_FORM, name, status: published ? 'live' : 'draft' });
 	if (!settings.ok)
 		throw new Error(`the fixture settings did not parse: ${JSON.stringify(settings)}`);
 	const owned = ownedFormInsert(db, settings.value);
@@ -117,10 +118,12 @@ async function campaign({
 			type: 'campaign',
 			name,
 			slug,
-			state,
 			formId: owned.id,
-			draft: JSON.stringify(defaultCampaign()),
-			published: state === 'never_published' ? null : JSON.stringify(published)
+			content: JSON.stringify(
+				state === 'ended' ? { ...(content as object), endsAt: 1, endsZone: 'UTC' } : content
+			),
+			published,
+			firstPublishedAt: state === 'never_published' ? null : new Date()
 		})
 	]);
 	return owned.id;
@@ -201,7 +204,7 @@ describe('a published campaign at its address', () => {
 
 	it('reserves the opened dedication where the page’s switch opens it', async () => {
 		await campaign({
-			published: { ...defaultCampaign(), switches: { openOnMonthly: false, dedicationOn: true } }
+			content: { ...defaultCampaign(), switches: { openOnMonthly: false, dedicationOn: true } }
 		});
 
 		const answered = await visit();
@@ -247,7 +250,7 @@ describe('a published campaign at its address', () => {
 
 	it('names its cover photo, by id, as its share image', async () => {
 		const photo = '0192a4c1-0000-7000-8000-000000000001';
-		await campaign({ published: { ...defaultCampaign(), hero: { imageId: photo, alt: null } } });
+		await campaign({ content: { ...defaultCampaign(), hero: { imageId: photo, alt: null } } });
 		const answered = await visit();
 		expect(campaignPage.meta({ loaderData: answered.data } as unknown as Route.MetaArgs)).toEqual([
 			{ title: 'Winter coat drive' },
@@ -258,7 +261,7 @@ describe('a published campaign at its address', () => {
 	it('names no share image without a cover photo, a photo beside the story included', async () => {
 		const photo = '0192a4c1-0000-7000-8000-000000000001';
 		await campaign({
-			published: { ...defaultCampaign(), photos: [{ imageId: photo, alt: null }] }
+			content: { ...defaultCampaign(), photos: [{ imageId: photo, alt: null }] }
 		});
 		const answered = await visit();
 		expect(campaignPage.meta({ loaderData: answered.data } as unknown as Route.MetaArgs)).toEqual([
@@ -288,16 +291,12 @@ describe('the organisation’s mission and vision on a published campaign', () =
 		tiers: [1, 2, 3, 4].map((each) => ({ amountMinor: each * 1000, buys: `gift ${each}` }))
 	};
 
-	it('are the published Donation page’s, drawn in About us', async () => {
-		await campaign({ published: withAboutUs });
+	it('are the Home page’s, drawn in About us', async () => {
+		await campaign({ content: withAboutUs });
 		await donationPageShowing(db, {
 			mission: 'Warm coats for every child.',
 			vision: 'A warm town.'
 		});
-		await db
-			.update(page)
-			.set({ draft: JSON.stringify({ ...defaultDonationPage(), mission: 'Not public yet.' }) })
-			.where(eq(page.type, 'donation_page'));
 
 		const answered = await visit();
 		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
@@ -308,11 +307,10 @@ describe('the organisation’s mission and vision on a published campaign', () =
 		const about = area(markup(answered.data), 'about');
 		expect(about).toContain('Warm coats for every child.');
 		expect(about).toContain('A warm town.');
-		expect(about).not.toContain('Not public yet.');
 	});
 
 	it('draw no About us where no Donation page has been made', async () => {
-		await campaign({ published: withAboutUs });
+		await campaign({ content: withAboutUs });
 
 		const answered = await visit();
 		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
@@ -376,7 +374,7 @@ describe('the organisation’s logo atop a published campaign', () => {
 describe('a published campaign with a goal', () => {
 	it('draws its goal bar with what has settled through it, against the goal, to the day chosen', async () => {
 		const owned = await campaign({
-			published: {
+			content: {
 				...defaultCampaign(),
 				goalMinor: 500_000,
 				// the end of 31 December in los angeles, on PST by then, UTC-8
@@ -397,13 +395,13 @@ describe('a published campaign with a goal', () => {
 
 describe('a published campaign the read rule refuses', () => {
 	it.each([
-		{ why: 'missing its shape', published: {} },
+		{ why: 'missing its shape', content: {} },
 		{
 			why: 'naming a key it does not know',
-			published: { ...defaultCampaign(), blocks: [] }
+			content: { ...defaultCampaign(), blocks: [] }
 		}
-	])('draws its own donation box alone when $why, and logs it', async ({ published }) => {
-		const formId = await campaign({ published });
+	])('draws its own donation box alone when $why, and logs it', async ({ content }) => {
+		const formId = await campaign({ content });
 		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
 
 		const answered = await visit();
@@ -453,17 +451,6 @@ describe('an ended campaign at its address', () => {
 		expect(html).toMatch(/^<div[^>]*data-donate-root/);
 		expect(html).not.toContain('data-area="title"');
 		expect(html).not.toContain('$25');
-	});
-
-	it('names the campaign as donors were last shown it, not by a rename since', async () => {
-		const formId = await endedCampaign({
-			published: { ...defaultCampaign(), name: 'Coats for every child' }
-		});
-		await db.update(page).set({ name: 'Renamed since' }).where(eq(page.formId, formId));
-
-		const html = markup((await visit()).data);
-		expect(element(html, 'h1', '')).toContain('Ended: Coats for every child');
-		expect(html).not.toContain('Renamed since');
 	});
 
 	it('names the organisation atop the screen, as / does', async () => {
@@ -522,11 +509,11 @@ describe('an ended campaign at its address', () => {
 /** the end of Dec 31, 2026 in New York: the instant a campaign ending that day ends. */
 const ENDS_AT = Date.parse('2027-01-01T04:59:59.999Z');
 
-/** a live campaign whose published page ends at `ENDS_AT`; its owned form's id. */
+/** a published campaign ending at `ENDS_AT`; its owned form's id. */
 function endingCampaign(fixture: Campaign = {}): Promise<string> {
 	return campaign({
 		...fixture,
-		published: { ...defaultCampaign(), endsAt: ENDS_AT, endsZone: 'America/New_York' }
+		content: { ...defaultCampaign(), endsAt: ENDS_AT, endsZone: 'America/New_York' }
 	});
 }
 
@@ -536,7 +523,7 @@ function clockAt(now: number) {
 	vi.setSystemTime(now);
 }
 
-describe('a live campaign at its published end date', () => {
+describe('a published campaign at its end date', () => {
 	afterEach(() => {
 		vi.useRealTimers();
 		vi.restoreAllMocks();
@@ -584,23 +571,6 @@ describe('a live campaign at its published end date', () => {
 		expect(answers).toEqual(await giftAnswers(byEnd));
 	});
 
-	it('ends nothing by an end date only its draft holds, however long past', async () => {
-		const formId = await campaign();
-		await db
-			.update(page)
-			.set({
-				draft: JSON.stringify({
-					...defaultCampaign(),
-					endsAt: ENDS_AT,
-					endsZone: 'America/New_York'
-				})
-			})
-			.where(eq(page.formId, formId));
-		clockAt(ENDS_AT + 365 * 86_400_000);
-		expect((await visit()).data.kind).toBe('page');
-		expect((await giftAnswers(formId)).config.status).toBe(200);
-	});
-
 	it('never ends by itself with no end date', async () => {
 		const formId = await campaign();
 		clockAt(Date.parse('2100-01-01T00:00:00Z'));
@@ -631,7 +601,7 @@ function nextCaller(): string {
 }
 
 /** what the card on a donor page here is answered for `formId`: its config, then a gift. */
-async function giftAnswers(formId: string) {
+async function giftAnswers(formId: string, amountMinor = 5_000) {
 	const headers = () =>
 		new Headers({
 			origin: OWN,
@@ -649,7 +619,7 @@ async function giftAnswers(formId: string) {
 			headers: headers(),
 			body: JSON.stringify({
 				formId,
-				amountMinor: 5_000,
+				amountMinor,
 				currency: 'USD',
 				frequency: 'one_time',
 				method: 'card',
@@ -683,8 +653,23 @@ describe('an address no published campaign answers', () => {
 	}
 
 	it('refuses a campaign never published', async () => {
-		await campaign({ state: 'never_published' });
+		const formId = await campaign({ state: 'never_published' });
 		expectRefused(await visit());
+		expect(await giftAnswers(formId)).toEqual({
+			config: { status: 409, error: 'form_not_published' },
+			gift: { status: 409, error: 'form_not_published' }
+		});
+	});
+
+	it('refuses an unpublished campaign, and one whose end has come too', async () => {
+		await campaign({ state: 'unpublished' });
+		await campaign({
+			slug: 'ended-and-unpublished',
+			state: 'unpublished',
+			content: { ...defaultCampaign(), endsAt: 1, endsZone: 'UTC' }
+		});
+		expectRefused(await visit());
+		expectRefused(await visit('/ended-and-unpublished'));
 	});
 
 	it('refuses a slug no campaign holds', async () => {
@@ -720,7 +705,7 @@ describe('an address no campaign could hold', () => {
 	);
 });
 
-describe('a campaign after its editor’s Publish', () => {
+describe('a campaign its editor publishes', () => {
 	const editorRoute = mountRoutes([
 		{ path: undefined, module: layout },
 		{ path: 'admin/campaigns/:pageId', module: editor }
@@ -777,16 +762,9 @@ describe('a campaign after its editor’s Publish', () => {
 
 		await press(pageId, 'campaign-settings', {
 			program_mode: 'pinned',
-			program_id: coats?.id ?? '',
-			min_minor: '5',
-			max_minor: '5000',
-			benefit_description: '',
-			benefit_value_minor: '',
-			share_message: '',
-			end_date: '',
-			time_zone: ''
+			program_id: coats?.id ?? ''
 		});
-		await press(pageId, 'page-publish');
+		await press(pageId, 'page-published', { published: 'on' });
 
 		const answered = await visit('/winter-coat-drive');
 		expect(answered.status).toBe(200);
@@ -798,66 +776,93 @@ describe('a campaign after its editor’s Publish', () => {
 	it.each([
 		['Open on monthly', 'open_on_monthly', { monthly: true }],
 		['Dedication on by default', 'dedication_on', { dedication: true }]
-	])(
-		'opens the box with “%s” only once a save ticking it is published',
-		async (_, box, opening) => {
-			const { pageId } = await create('Winter coat drive');
-			await press(pageId, 'page-publish');
-			const opened = async () => {
-				const answered = await visit('/winter-coat-drive');
-				if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
-				return answered.data.view.opening;
-			};
-
-			await press(pageId, 'campaign-settings', {
-				program_mode: 'none',
-				program_id: '',
-				min_minor: '5',
-				max_minor: '5000',
-				benefit_description: '',
-				benefit_value_minor: '',
-				share_message: '',
-				end_date: '',
-				time_zone: '',
-				[box]: 'on'
-			});
-			expect(await opened()).toBeUndefined();
-
-			await press(pageId, 'page-publish');
-			expect(await opened()).toEqual(opening);
-		}
-	);
-
-	it('answers nothing at its address after Unpublish, and draws it again once republished', async () => {
+	])('opens the box with “%s” from the save that ticks it', async (_, box, opening) => {
 		const { pageId } = await create('Winter coat drive');
-		await press(pageId, 'page-publish');
+		await press(pageId, 'page-published', { published: 'on' });
+		const opened = async () => {
+			const answered = await visit('/winter-coat-drive');
+			if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
+			return answered.data.view.opening;
+		};
+		expect(await opened()).toBeUndefined();
+
+		await press(pageId, 'campaign-settings', {
+			program_mode: 'none',
+			program_id: '',
+
+			[box]: 'on'
+		});
+		expect(await opened()).toEqual(opening);
+	});
+
+	it('holds the next gift to the settings the page then draws, from the save that changes them', async () => {
+		const [coats] = await db
+			.insert(program)
+			.values({ name: 'Winter coats' })
+			.returning({ id: program.id });
+		const { pageId } = await create('Winter coat drive');
+		await press(pageId, 'page-published', { published: 'on' });
+		const drawn = async () => {
+			const answered = await visit('/winter-coat-drive');
+			if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
+			return answered.data.view.config;
+		};
+		// a $10 gift is one the page takes at first, so what stops it is the bot check.
+		const before = await drawn();
+		expect(before.minAmountMinor).toBeLessThanOrEqual(1_000);
+		expect((await giftAnswers(before.formId, 1_000)).gift.error).toBe('challenge_failed');
+
+		await press(pageId, 'campaign-settings', {
+			program_mode: 'pinned',
+			program_id: coats?.id ?? ''
+		});
+		await press(pageId, 'campaign-giving', {
+			min_minor: '15',
+			max_minor: '5000',
+			'amount[0]': '25',
+			'amount_label[0]': ''
+		});
+		const after = await drawn();
+		expect(after).toMatchObject({
+			formId: before.formId,
+			minAmountMinor: 1_500,
+			program: { mode: 'pinned', name: 'Winter coats' }
+		});
+		// refused for the amount itself, before the bot check.
+		expect((await giftAnswers(after.formId, 1_000)).gift.status).toBe(400);
+		expect((await giftAnswers(after.formId, 1_500)).gift.error).toBe('challenge_failed');
+	});
+
+	it('answers nothing at its address once unpublished, and draws it again once republished', async () => {
+		const { pageId } = await create('Winter coat drive');
+		await press(pageId, 'page-published', { published: 'on' });
 		expect((await visit('/winter-coat-drive')).status).toBe(200);
 
-		await press(pageId, 'page-unpublish');
+		await press(pageId, 'page-published', { published: 'off' });
 		const down = await visit('/winter-coat-drive');
 		expect(down.status).toBe(404);
 		expect(down.data).toEqual({ kind: 'refused' });
 
-		await press(pageId, 'page-publish');
+		await press(pageId, 'page-published', { published: 'on' });
 		const back = await visit('/winter-coat-drive');
 		expect(back.status).toBe(200);
 		expect(back.data.kind).toBe('page');
 	});
 
-	it('brings an ended campaign back at the next free address when its own was taken', async () => {
+	it('brings a campaign whose end is cleared back at the next free address when its own was taken', async () => {
 		const { pageId: ended } = await create('Winter coat drive');
-		await press(ended, 'page-publish');
+		await press(ended, 'page-published', { published: 'on' });
 		await endAsItStands(db, ended);
 		const { pageId: taker } = await create('Coats for kids');
 		await press(taker, 'campaign-general', {
 			name: 'Coats for kids',
 			slug: 'winter-coat-drive',
-			story: JSON.stringify({ type: 'doc', content: [{ type: 'paragraph' }] }),
+
 			takeover: 'on'
 		});
-		await press(taker, 'page-publish');
+		await press(taker, 'page-published', { published: 'on' });
 
-		await press(ended, 'page-publish');
+		await press(ended, 'campaign-end', { end_date: '', time_zone: '' });
 
 		const back = await visit('/winter-coat-drive-2');
 		expect(back.status).toBe(200);
@@ -904,7 +909,7 @@ describe('what a live campaign lets be kept', () => {
 	});
 
 	it('lets nothing keep the donation box drawn alone', async () => {
-		await campaign({ published: {} });
+		await campaign({ content: {} });
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const answered = await visit();
 		expect(answered.data.kind).toBe('plain');
@@ -921,7 +926,7 @@ describe('a donor back at a campaign from authorizing their gift', () => {
 	});
 
 	it('draws that form on the donation box drawn alone', async () => {
-		const formId = await campaign({ published: {} });
+		const formId = await campaign({ content: {} });
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const answered = await visit(`/${SLUG}?${RESUME_FORM_PARAM}=${formId}&token=abc`);
 		expect(answered.data).toMatchObject({ kind: 'plain', config: { formId } });
