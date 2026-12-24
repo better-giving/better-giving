@@ -361,7 +361,9 @@ function boxErrors(errors: FormInputFieldErrors): Record<string, string[]> {
 
 async function saveDonationBox(db: Db, target: SettingsTarget, body: FormData, gone: string) {
 	const campaign = target.type === 'campaign';
-	const submission = parseForm(body, campaign ? CAMPAIGN_SETTINGS : DONATION_PAGE_SETTINGS);
+	const submission = campaign
+		? parseForm(body, CAMPAIGN_SETTINGS)
+		: parseForm(body, DONATION_PAGE_SETTINGS);
 	if (!submission.ok) return invalid(400, submission.reject());
 	const { open_on_monthly, dedication_on } = submission.value;
 	const program = parseFormProgram(formInputValues(body));

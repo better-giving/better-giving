@@ -4976,12 +4976,12 @@
 		display: none;
 	}
 	@media (max-width: 48rem) {
-		.adm-edit-header .ds-crumbs a {
+		.adm-edit-header nav a {
 			display: inline-flex;
 			align-items: center;
 			min-block-size: var(--admin-touch-min);
 		}
-		.adm-edit-header .ds-crumbs li > svg {
+		.adm-edit-header nav li > svg {
 			margin-block: auto;
 		}
 		.adm-edit-card .adm-datebox__chunk[role='spinbutton'] {

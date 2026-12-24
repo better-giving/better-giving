@@ -86,7 +86,7 @@ export function headers(): Headers {
 export const handle: DonorPolicyHandle = { documentPolicy: 'donor' };
 
 export function links(): Route.LinkDescriptors {
-	return donorPageLinks(STORED_PAGE_SHEETS, [], 600);
+	return donorPageLinks(STORED_PAGE_SHEETS);
 }
 
 // the preview is what a donor sees, and a donor carries no returning-staff marker: the footer is
