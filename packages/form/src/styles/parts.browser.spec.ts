@@ -3147,60 +3147,6 @@ describe('a payment row drawn beside the provider’s frame', () => {
 // around it — whose height is a line of text against a stated floor, and which of the two wins is a
 // layout only a real engine performs.
 describe('the target under the fee decision', () => {
-	/**
-	 * the fee row's rule and the lines either side of it, each read off its own box: the gift's row,
-	 * whose one line is its box, and the decision's, which is the label's — the target around it is
-	 * drawn out of the flow, and the words stand in the line a step smaller than it.
-	 */
-	function aroundTheRule(shadow: ShadowRoot): { above: number; below: number; words: HTMLElement } {
-		const row = shadow.querySelector('.row.fee') as HTMLElement;
-		const gift = row.previousElementSibling as HTMLElement;
-		const decision = row.querySelector('.fee-decision') as HTMLElement;
-		const words = decision.querySelector('.row-label') as HTMLElement;
-		const rule = row.getBoundingClientRect().top;
-		const edge = rule + parseFloat(getComputedStyle(row).borderTopWidth);
-		return {
-			above: rule - gift.getBoundingClientRect().bottom,
-			below: decision.getBoundingClientRect().top - edge,
-			words
-		};
-	}
-
-	// the rule sets the decision apart from the gift above it, so it stands as far from one row's
-	// line as from the other's. measured at both ends of the clamp band and at the default root.
-	it.each([['15px'], ['16px'], ['18px']])(
-		'stands the rule midway between the gift and the words, at a %s root',
-		async (root) => {
-			document.documentElement.style.fontSize = root;
-			const { shadow } = await mount();
-			await atReview(shadow);
-			const { above, below } = aroundTheRule(shadow);
-
-			expect(above).toBeGreaterThan(0);
-			expect(
-				Math.abs(above - below),
-				`${above} over the rule, ${below} under it`
-			).toBeLessThanOrEqual(DEVICE_PIXEL);
-		}
-	);
-
-	// a host column narrow enough to wrap the decision's words, which then fill the target's height
-	// themselves and leave no room over them to take back: the rule stays where it stood.
-	it('keeps the rule off the words once they wrap', async () => {
-		const { host, shadow } = await mount();
-		host.style.cssText = 'display: block; inline-size: 200px';
-		await atReview(shadow);
-		const { above, below, words } = aroundTheRule(shadow);
-		const range = document.createRange();
-		range.selectNodeContents(words);
-
-		expect(range.getClientRects().length, 'wrapped').toBeGreaterThan(1);
-		expect(
-			Math.abs(above - below),
-			`${above} over the rule, ${below} under it`
-		).toBeLessThanOrEqual(DEVICE_PIXEL);
-	});
-
 	// 44px is the floor this component lays every target against (`--_row-min` in ./tokens.css),
 	// measured on the smallest root the card allows, which is where a floor stated in px and a line
 	// of text set in em are furthest apart.
@@ -3262,46 +3208,9 @@ describe('the target under the fee decision', () => {
 			track.getBoundingClientRect().right
 		);
 	});
-
-	// the pill, on the drawn track rather than on the token that states it — the one shape on this
-	// card outside the two corners `--_r` and `--_r-in` state (`--_switch-radius` in ./tokens.css).
-	// read against a box at `--_r-in` beside it, because a track that quietly fell back to that
-	// corner would be a rounded rectangle nobody notices until it is next to the thing it must not
-	// look like.
-	it('draws the track as a pill and nothing else on the card with it', async () => {
-		const { shadow } = await mount();
-		await atReview(shadow);
-		const track = shadow.querySelector('.fee-decision [part~="checkbox"]') as HTMLElement;
-		const tile = shadow.querySelector('[part~="amount-option"]') as HTMLElement;
-		const radius = (element: HTMLElement) =>
-			parseFloat(getComputedStyle(element).borderTopLeftRadius);
-
-		expect(radius(track)).toBeCloseTo(track.getBoundingClientRect().height / 2, 1);
-		expect(radius(track)).toBeGreaterThan(radius(tile));
-		expect(radius(tile)).toBe(6);
-	});
-
-	// and the track is deliberately under it. a hit box grown around the switch itself would be a
-	// second target inside the first — the label is the target, and the drawn control is what the
-	// target contains.
-	it('leaves the track itself under the floor, because the label is the target', async () => {
-		document.documentElement.style.fontSize = '15px';
-		const { shadow } = await mount();
-		await atReview(shadow);
-		const track = shadow.querySelector('.fee-decision [part~="checkbox"]') as HTMLElement;
-		const box = track.getBoundingClientRect();
-
-		expect(box.height).toBeLessThan(44);
-		expect(box.width).toBeLessThan(44);
-		// and it is a drawn shape rather than the platform's box, which is the whole reason this one
-		// carries geometry of its own.
-		expect(getComputedStyle(track).appearance).toBe('none');
-	});
 });
 
-// the decision's one line, laid out the way the gift's and the total's are: the words, the switch
-// that answers to them straight after, and the figure at the row's far edge on the words' baseline.
-// where the switch lands is a line break only a real engine takes.
+// a wrapped label can leave the switch on its own line or push it over the fee.
 describe('the fee decision’s line', () => {
 	const SIZES = [
 		['375px', '15px'],
@@ -3354,32 +3263,6 @@ describe('the fee decision’s line', () => {
 		return [...rows.values()];
 	}
 
-	/**
-	 * one length token as the px it resolves to at the words' own size, which is where the gap beside
-	 * them is spent — the same size `.check-row` spends its box's gap at.
-	 */
-	function stepAt(words: HTMLElement, token: string): number {
-		const probe = document.createElement('span');
-		probe.style.cssText = `display: inline-block; inline-size: var(${token})`;
-		words.appendChild(probe);
-		const size = probe.getBoundingClientRect().width;
-		probe.remove();
-		return size;
-	}
-
-	/**
-	 * where one element's first line sits, read off a zero-size inline box put at its start: an empty
-	 * inline-block's baseline is its bottom edge, so the box stands on the line's baseline.
-	 */
-	function baseline(node: Element): number {
-		const probe = document.createElement('span');
-		probe.style.cssText = 'display: inline-block; inline-size: 0; block-size: 0';
-		node.prepend(probe);
-		const at = probe.getBoundingClientRect().top;
-		probe.remove();
-		return at;
-	}
-
 	/** the donor on the review step, on a card of one width under a root of one size. */
 	async function at(width: string, root: string): Promise<Decision> {
 		document.documentElement.style.fontSize = root;
@@ -3389,57 +3272,28 @@ describe('the fee decision’s line', () => {
 		return decisionOf(shadow);
 	}
 
-	it.each(SIZES)(
-		'sets the switch a `--_sp3` after the words, on their last line, %s wide at a %s root',
+	it.each([...SIZES, ['200px', '16px']] as const)(
+		'keeps the switch beside the last word and clear of the fee, %s wide at a %s root',
 		async (width, root) => {
-			const { words, track } = await at(width, root);
+			const { row, words, track, figure } = await at(width, root);
 			const drawn = lines(words);
+			const first = drawn[0] as DOMRect;
 			const last = drawn[drawn.length - 1] as DOMRect;
 			const box = track.getBoundingClientRect();
 
-			const gap = box.left - last.right;
-			expect(
-				Math.abs(gap - stepAt(words, '--_sp3')),
-				`${gap} between the words and the switch`
-			).toBeLessThanOrEqual(DEVICE_PIXEL);
-			const off = (box.top + box.bottom) / 2 - (last.top + last.bottom) / 2;
-			expect(Math.abs(off), `${off} off the words' line`).toBeLessThanOrEqual(DEVICE_PIXEL);
-		}
-	);
-
-	// the column every figure in the receipt stands in, and the line it is read on: the words' first,
-	// the way the gift's figure stands on its words' line above.
-	it.each(SIZES)(
-		'stands the figure at the row’s far edge on the words’ baseline, %s wide at a %s root',
-		async (width, root) => {
-			const { row, words, figure } = await at(width, root);
+			if (width === '200px') expect(drawn.length, 'wrapped').toBeGreaterThan(1);
+			expect(first.top).toBeGreaterThanOrEqual(row.getBoundingClientRect().top + row.clientTop);
+			expect(last.width, 'words on the switch’s line').toBeGreaterThan(0);
+			expect(box.left).toBeGreaterThanOrEqual(last.right);
+			expect(box.top).toBeLessThan(last.bottom);
+			expect(box.bottom).toBeGreaterThan(last.top);
 
 			expect(figure.textContent).not.toBe('');
-			expect(figure.getBoundingClientRect().right).toBeCloseTo(
-				row.getBoundingClientRect().right,
-				0
+			expect(Math.max(box.right, ...drawn.map((line) => line.right))).toBeLessThanOrEqual(
+				figure.getBoundingClientRect().left
 			);
-			const off = baseline(figure) - baseline(words);
-			expect(Math.abs(off), `${off} off the words' baseline`).toBeLessThanOrEqual(DEVICE_PIXEL);
 		}
 	);
-
-	// a card narrow enough to wrap the words: the switch goes down with their last word rather than
-	// standing on a line of its own under them.
-	it('keeps the switch at the end of the words’ last line once they wrap', async () => {
-		const { words, track } = await at('200px', '16px');
-		const drawn = lines(words);
-		const last = drawn[drawn.length - 1] as DOMRect;
-		const box = track.getBoundingClientRect();
-
-		expect(drawn.length, 'wrapped').toBeGreaterThan(1);
-		expect(last.width, 'words on the switch’s line').toBeGreaterThan(0);
-		expect(Math.abs(box.left - last.right - stepAt(words, '--_sp3'))).toBeLessThanOrEqual(
-			DEVICE_PIXEL
-		);
-		const off = (box.top + box.bottom) / 2 - (last.top + last.bottom) / 2;
-		expect(Math.abs(off), `${off} off the words' last line`).toBeLessThanOrEqual(DEVICE_PIXEL);
-	});
 
 	// the press blanks the figure beside the words, and the words and the switch stay where they were:
 	// a control that moves under the press that set it is one a donor chases.

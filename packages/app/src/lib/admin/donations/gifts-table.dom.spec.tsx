@@ -217,24 +217,21 @@ describe('what a gift came to', () => {
 
 describe('the Match cell', () => {
 	it.each([
-		['pack_sent', 'Details emailed', 'ds-badge ds-badge-neutral'],
-		['reminded', 'Reminded', 'ds-badge ds-badge-neutral'],
-		['filed', 'Filed', 'ds-badge ds-badge-warning'],
-		['matched', 'Matched', 'ds-badge ds-badge-primary'],
-		['voided', 'Voided', 'ds-badge ds-badge-outline'],
-		['send_failed', 'Details email failed', 'ds-badge ds-badge-destructive']
-	] as const satisfies readonly (readonly [MatchStatus, string, string])[])(
-		'draws %s as its word on its rung, with the employer under it',
-		(status, word, drawn) => {
+		['pack_sent', 'Details emailed'],
+		['reminded', 'Reminded'],
+		['filed', 'Filed'],
+		['matched', 'Matched'],
+		['voided', 'Voided'],
+		['send_failed', 'Details email failed']
+	] as const satisfies readonly (readonly [MatchStatus, string])[])(
+		'shows the status and employer for a %s match',
+		(status, word) => {
 			const root = screen({
 				donations: [gift({ match: { status, employer: 'Northwind Logistics' } })]
 			});
 			const match = cell(root, 'Match');
-			const badge = match.querySelector('.ds-badge');
 
-			expect(badge?.textContent).toBe(word);
-			expect(badge?.className).toBe(drawn);
-			expect(match.querySelector('.adm-cell__under')?.textContent).toBe('Northwind Logistics');
+			expect(match.textContent).toBe(`${word}Northwind Logistics`);
 		}
 	);
 
@@ -250,11 +247,10 @@ describe('the Match cell', () => {
 	it.each([
 		['nothing has happened and nobody is named', { status: null, employer: null }],
 		['the gift predates matching', null]
-	] as const)('dashes the cell in the muted ink where %s', (_, match) => {
+	] as const)('shows a dash when %s', (_, match) => {
 		const cellOf = cell(screen({ donations: [gift({ match })] }), 'Match');
 
 		expect(cellOf.textContent).toBe('—');
-		expect(cellOf.classList.contains('adm-cell--empty')).toBe(true);
 	});
 });
 

@@ -41,14 +41,11 @@ it.each([
 	expect(backToQuickBooks(held)?.getAttribute('href')).toBe('/admin/integrations/quickbooks');
 });
 
-it.each([['link'], ['setup']])(
-	'ends the start’s %s refusal with the way back to QuickBooks',
-	(refusal) => {
-		const held = page(QuickbooksConnect as ComponentType<never>, { refusal });
+it('links back to QuickBooks when the sign-in link is refused', () => {
+	const held = page(QuickbooksConnect as ComponentType<never>, { refusal: 'link' });
 
-		expect(backToQuickBooks(held)?.getAttribute('href')).toBe('/admin/integrations/quickbooks');
-	}
-);
+	expect(backToQuickBooks(held)?.getAttribute('href')).toBe('/admin/integrations/quickbooks');
+});
 
 it('says the server’s Intuit settings are missing or wrong in one sentence, and leaves the steps to the QuickBooks page', () => {
 	const held = page(QuickbooksConnect as ComponentType<never>, { refusal: 'setup' });

@@ -381,9 +381,13 @@ it('draws a pending grant’s tracking id under its state, as a literal to type'
 	expect(root.querySelector('tbody code')?.textContent).toBe('L9E182VBGP');
 });
 
-it('shows only the status for a gift without a tracking id', () => {
-	const root = screen([gift({ status: 'pending' })]);
-	expect(cell(root, 'Status')).toBe('Pending');
+it.each([
+	['pending', 'Pending'],
+	['disputed', 'Disputed'],
+	['completed', 'Completed']
+] as const)('shows only the status for a %s gift without a tracking id', (status, label) => {
+	const root = screen([gift({ status })]);
+	expect(cell(root, 'Status')).toBe(label);
 });
 
 describe('the day a gift was received', () => {

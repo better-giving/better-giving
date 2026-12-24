@@ -700,6 +700,15 @@ function CompanyMenu({ company, lapsed }: { readonly company: Company; readonly 
 	);
 }
 
+function missingAccounts({ income, fee }: Company['picks']): string | null {
+	if (income === null && fee === null)
+		return `Save accounts for ${PICK_LABEL.income} and ${PICK_LABEL.fee} to start syncing gifts.`;
+	if (income === null) return `Save an account for ${PICK_LABEL.income} to start syncing gifts.`;
+	if (fee === null)
+		return `Save an account for ${PICK_LABEL.fee}. Gifts without fees may have already synced.`;
+	return null;
+}
+
 /** where a gift is posted, picked out of the company's own chart. */
 function Accounts({
 	company,
@@ -740,14 +749,10 @@ function Accounts({
 		);
 	}
 
+	const missing = missingAccounts(company.picks);
 	return (
 		<Stack>
-			{moved ??
-				(company.picks.income === null || company.picks.fee === null ? (
-					<FieldMessage tone="needed">
-						Choose accounts for {PICK_LABEL.income} and {PICK_LABEL.fee} to start syncing gifts.
-					</FieldMessage>
-				) : null)}
+			{moved ?? (missing === null ? null : <FieldMessage tone="needed">{missing}</FieldMessage>)}
 			<AccountsForm company={company} chart={chart.accounts} holdings={holdings} />
 		</Stack>
 	);

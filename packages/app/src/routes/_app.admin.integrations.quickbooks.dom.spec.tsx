@@ -342,19 +342,21 @@ it('shows how to restore a missing key before a connected company can sync', () 
 it.each([
 	{
 		missing: 'Income',
+		guidance: 'Save an account for Income to start syncing gifts.',
 		choice: 'General revenue',
 		income: null,
 		fee: { id: '80', name: 'Merchant fees' }
 	},
 	{
 		missing: 'Processing fees',
+		guidance: 'Save an account for Processing fees. Gifts without fees may have already synced.',
 		choice: 'Bank costs',
 		income: { id: '79', name: 'Contributions' },
 		fee: null
 	}
 ])(
-	'withholds sync when auto-fill leaves $missing blank and keeps the selected holding on save',
-	async ({ missing, choice, income, fee }) => {
+	'explains what can sync until $missing is saved and keeps the selected holding on save',
+	async ({ missing, guidance, choice, income, fee }) => {
 		const { root, posted } = screen({
 			...UNCONNECTED,
 			company: {
@@ -378,8 +380,10 @@ it.each([
 			}
 		});
 
+		expect(step(root, 'Accounts').textContent).toContain(guidance);
 		expectNoSync(root);
 		await chooseAccount(root, missing, choice);
+		expect(step(root, 'Accounts').textContent).toContain(guidance);
 		expectNoSync(root);
 		await press(button(step(root, 'Accounts'), 'Save accounts'));
 		expect(posted[0]?.get('income')).toBe('79');
@@ -488,23 +492,27 @@ it.each([
 	expect(document.activeElement).toBe(root.querySelector('h1'));
 });
 
-it('asks for a missing account until it is saved, keeping focus on the button', async () => {
+it('shows the sync date once both accounts are saved, keeping focus on the button', async () => {
 	const company = SYNCING.company;
 	if (company === null) throw new Error('the fixture holds a company');
 	const root = reloading(
-		{ ...SYNCING, company: { ...company, picks: { ...company.picks, income: null } } },
+		{ ...SYNCING, company: { ...company, picks: { ...company.picks, income: null, fee: null } } },
 		{ next: SYNCING, data: { saved: true } }
 	);
-	const ask = 'Choose accounts for Income and Processing fees to start syncing gifts.';
+	const ask = 'Save accounts for Income and Processing fees to start syncing gifts.';
 	expect(step(root, 'Accounts').textContent).toContain(ask);
 	expectNoSync(root);
 	await chooseAccount(root, 'Income', 'Contributions');
+	await chooseAccount(root, 'Processing fees', 'Merchant fees');
+	expectNoSync(root);
 	const save = button(step(root, 'Accounts'), 'Save accounts');
 	act(() => save.focus());
 	await press(save);
 
 	expect(save.textContent).toContain('Saved');
 	expect(root.textContent).not.toContain(ask);
+	const date = step(root, 'Sync').querySelector<HTMLInputElement>('input[name="start_on"]');
+	expect(date?.value).toBe('2026-01-01');
 	expect(document.activeElement).toBe(save);
 });
 
