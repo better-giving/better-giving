@@ -127,7 +127,7 @@ function Actions({ primary, secondary, more, link, narrow }) {
 	const Link = link ?? 'a';
 	const runs = narrow ? [secondary, more] : [more];
 	return (
-		<div className="ds-page-actions">
+		<div className="ds-page-actions adm-pageactions">
 			{secondary.map((action) => {
 				if (action.href === undefined)
 					return (

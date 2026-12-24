@@ -156,7 +156,7 @@ const WORN = {
 
 /**
  * @typedef {object} Filtering
- * @property {readonly TableFilter[]} filters in the order their triggers stand above the table.
+ * @property {readonly TableFilter[]} filters matched to the column each one controls.
  * @property {readonly FilterChip[]} chips
  * @property {() => void} onClear Clear filters: every filter back to its default.
  */
@@ -188,6 +188,16 @@ export function useTableFrame() {
 			// an unlaid-out frame (no width at all) says nothing about the table, so it keeps its stop.
 			if (el.clientWidth === 0) return;
 			setWide(el.scrollWidth > el.clientWidth);
+			// Clear filters focuses the header before the new rows arrive. wider columns can
+			// then push that same button out of view without another focus event.
+			const focused = document.activeElement;
+			if (
+				focused instanceof HTMLElement &&
+				focused.hasAttribute('data-filter-trigger') &&
+				el.contains(focused)
+			) {
+				revealControl(el, focused);
+			}
 		};
 		const sizes = new ResizeObserver(measure);
 		sizes.observe(el);
@@ -230,10 +240,8 @@ export function useTableFrame() {
    own edge. the wrapper is drawn where there is either thing to hold, so a plane with a caption
    and no press keeps the sentence it already had, and a plane with neither draws nothing at all.
 
-   a filtered plane draws the wrapper at every length, because its filters are not a count: under
-   the sentence and the press, a line of the toolbar triggers column-filter-css shows under 48rem,
-   then the chips, each a full line of the wrapper. the funnels in the heads are the same filters
-   from 48rem, so the plane is never left with no way to change one, rows or none.
+   each filter stays in its column header as the table scrolls. keep FilterChips mounted
+   when its last chip goes so it can return focus to the header. an empty lead takes no space.
 
    the frame is a region and the table inside it is named too, from the same sentence. they are two
    elements a reader arrives at separately — the frame by tabbing to it, the table by entering it —
@@ -317,21 +325,14 @@ export function DataTable({
 					{captionHidden ? null : sentence}
 					{press}
 					{filtering ? (
-						<>
-							<div className="adm-tablefilters">
-								{filtering.filters.map((f) => (
-									<ColumnFilter key={f.param} filter={f} placement="toolbar" />
-								))}
-							</div>
-							<FilterChips
-								className="adm-tablechips"
-								chips={filtering.chips}
-								onRemove={(chip) =>
-									filtering.filters.find((f) => f.param === chip.group)?.onRemove(chip.value)
-								}
-								onClear={filtering.onClear}
-							/>
-						</>
+						<FilterChips
+							className="adm-tablechips"
+							chips={filtering.chips}
+							onRemove={(chip) =>
+								filtering.filters.find((f) => f.param === chip.group)?.onRemove(chip.value)
+							}
+							onClear={filtering.onClear}
+						/>
 					) : null}
 				</div>
 			) : null}
@@ -685,7 +686,15 @@ function HeadInfo({ id, children }) {
 function revealFocused(event) {
 	const { target, currentTarget } = event;
 	if (!(target instanceof HTMLElement) || !(currentTarget instanceof HTMLElement)) return;
-	if (target === currentTarget || !target.matches(':focus-visible')) return;
+	if (target !== currentTarget) revealControl(currentTarget, target);
+}
+
+/**
+ * @param {HTMLElement} currentTarget
+ * @param {HTMLElement} target
+ */
+function revealControl(currentTarget, target) {
+	if (!target.matches(':focus-visible')) return;
 	const row = target.closest('tr');
 	const cells = row === null ? [] : row.cells;
 	currentTarget.style.scrollPaddingInlineStart = pinnedWidth(cells[0], target);

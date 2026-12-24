@@ -1279,7 +1279,7 @@ function filtering(over: Partial<Filtering> = {}): Filtering {
 }
 
 describe('a table filtered from its column heads', () => {
-	it('mounts both triggers of each filter: the funnel in its head and the button above the table', () => {
+	it('offers each filter once, in its column header', () => {
 		const root = render(DataTable, {
 			caption: '1 gift.',
 			columns: FILTERED_COLUMNS,
@@ -1287,17 +1287,31 @@ describe('a table filtered from its column heads', () => {
 			filtering: filtering()
 		});
 
-		const placed = [...root.querySelectorAll('[data-filter-trigger]')].map((trigger) => [
-			trigger.getAttribute('data-filter-trigger'),
-			trigger.closest('th') ? 'head' : trigger.closest('.adm-tablefilters') ? 'toolbar' : 'nowhere'
+		const filters = [...root.querySelectorAll('[data-filter-trigger]')];
+		expect(filters.map((button) => button.closest('th')?.textContent)).toEqual([
+			'Status',
+			'Method'
 		]);
+	});
 
-		expect(placed).toEqual([
-			['status', 'toolbar'],
-			['method', 'toolbar'],
-			['status', 'head'],
-			['method', 'head']
-		]);
+	it('keeps the focused filter visible when clearing it brings back wider rows', async () => {
+		const resize = laidOut({ frame: 320, table: 600 });
+		const root = render(DataTable, {
+			caption: 'Gifts',
+			columns: FILTERED_COLUMNS,
+			rows: [],
+			filtering: filtering()
+		});
+		const trigger = root.querySelector<HTMLButtonElement>('thead [data-filter-trigger="status"]');
+		if (!trigger) throw new Error('No Status filter');
+		const reveal = vi.spyOn(trigger, 'scrollIntoView').mockImplementation(() => {});
+
+		await act(async () => root.querySelector<HTMLButtonElement>('[data-clear]')?.click());
+		expect(document.activeElement).toBe(trigger);
+		reveal.mockClear();
+		resize({ frame: 320, table: 1200 });
+
+		expect(reveal).toHaveBeenCalled();
 	});
 
 	it('sets a filtered head that does not sort as the label and its funnel, named by the label', () => {
@@ -1341,7 +1355,7 @@ describe('a table filtered from its column heads', () => {
 		expect(row?.lastElementChild?.hasAttribute('data-active')).toBe(false);
 	});
 
-	it('stands the triggers and then the chips under the sentence and the press', () => {
+	it('keeps the caption, action and active filters together above the table', () => {
 		const root = render(DataTable, {
 			caption: '1 gift.',
 			columns: FILTERED_COLUMNS,
@@ -1354,7 +1368,6 @@ describe('a table filtered from its column heads', () => {
 		expect([...(lead?.children ?? [])].map((child) => child.getAttribute('class'))).toEqual([
 			'adm-tablecaption',
 			null,
-			'adm-tablefilters',
 			'ds-filter-chips adm-tablechips'
 		]);
 	});
@@ -1388,21 +1401,7 @@ describe('a table filtered from its column heads', () => {
 		});
 
 		expect(root.querySelector('.ds-filter-chips')).toBeNull();
-		expect(root.querySelectorAll('.adm-tablefilters > button').length).toBe(2);
-	});
-
-	it('stands nothing but the triggers over a filtered table whose caption is hidden', () => {
-		const root = render(DataTable, {
-			caption: '1 gift.',
-			captionHidden: true,
-			columns: FILTERED_COLUMNS,
-			rows: FILTERED_ROWS,
-			filtering: filtering({ chips: [] })
-		});
-
-		expect(
-			[...(root.querySelector('.adm-tablelead')?.children ?? [])].map((child) => child.className)
-		).toEqual(['adm-tablefilters']);
+		expect(root.querySelectorAll('thead [data-filter-trigger]').length).toBe(2);
 	});
 
 	it('keeps its header, triggers and chips when nothing matches, with the one span row', () => {
@@ -1422,7 +1421,7 @@ describe('a table filtered from its column heads', () => {
 			'Method',
 			'Amount'
 		]);
-		expect(root.querySelectorAll('.adm-tablefilters > button').length).toBe(2);
+		expect(root.querySelectorAll('thead [data-filter-trigger]').length).toBe(2);
 		expect(root.querySelector('.ds-filter-chips')?.textContent).toContain('Status: A');
 		// nothing is counted, so no sentence is drawn.
 		expect(root.querySelector('.adm-tablecaption')).toBeNull();

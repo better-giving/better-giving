@@ -69,7 +69,7 @@ describe('a page with a sidebar entry', () => {
 		expect(header?.firstElementChild?.tagName).toBe('H1');
 		expect(header?.firstElementChild?.textContent).toBe('Gifts');
 		const row = root.querySelector('.ds-page-header-row');
-		expect([...(row?.children ?? [])].map((child) => child.className)).toEqual(['ds-page-actions']);
+		expect(row?.querySelector(':scope > .ds-page-actions:only-child')).toBeTruthy();
 		expect(root.querySelector('nav, [aria-current], .ds-page-title, .ds-page-desc')).toBeNull();
 	});
 
@@ -172,10 +172,7 @@ describe('a nested page', () => {
 			secondary
 		});
 		const row = withActions.querySelector('.ds-page-header-row');
-		expect([...(row?.children ?? [])].map((child) => child.className)).toEqual([
-			'ds-page-header-text',
-			'ds-page-actions'
-		]);
+		expect(row?.querySelector(':scope > .ds-page-header-text + .ds-page-actions')).toBeTruthy();
 
 		const bare = render(PageHeading, { title: 'Maya Reyes, $250.00', crumbs: giftCrumbs });
 		expect(bare.querySelector('.ds-page-actions')).toBeNull();

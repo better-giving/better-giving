@@ -206,11 +206,11 @@ it.each([
 	else expect(row.getAttribute('href')).toBe('/admin/donations/export/gifts?status=completed');
 });
 
-it('draws no press over the table but the filters', () => {
+it('offers Method, Match and Status once each in their column headers', () => {
 	const root = screen([gift()]);
+	const filters = [...root.querySelectorAll('button[data-filter-trigger]')];
 
-	expect(root.querySelector('.adm-tablelead a')).toBe(null);
-	expect([...root.querySelectorAll('.adm-tablelead button')].map((b) => b.textContent)).toEqual([
+	expect(filters.map((button) => button.closest('th')?.textContent)).toEqual([
 		'Method',
 		'Match',
 		'Status'

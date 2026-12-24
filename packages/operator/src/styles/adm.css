@@ -4017,28 +4017,26 @@
 		font-size: var(--admin-caption-size);
 	}
 
-	/* the toolbar triggers' line in `.adm-tablelead`, under the sentence and the press, 8px apart as
-	   filter-chips-css sets its chips. */
-	.adm-tablefilters {
-		display: flex;
-		flex-wrap: wrap;
-		flex-basis: 100%;
-		gap: var(--admin-space-4);
+	/* keep each filter in its column as the table scrolls, including on a phone. */
+	.adm-tableframe thead [data-filter-trigger] {
+		display: inline-grid;
 	}
 
-	/* column-filter-css hides every toolbar trigger from 48rem, where the funnels in the heads take
-	   over; the line goes with them, and the lead too where it holds nothing else, so neither leaves
-	   a gap.
-	   raw-length-ok: 48rem is column-filter-css's switch, written out in its media queries. */
-	@media (min-width: 48rem) {
-		.adm-tablefilters,
-		.adm-tablelead:not(:has(> :not(.adm-tablefilters))) {
-			display: none;
+	/* keep keyboard focus below the sticky bar when tabbing between the heading and table.
+	   raw-length-ok: app-shell-css shows the bar below 48rem. */
+	@media (width < 48rem) {
+		.adm-tableframe,
+		.adm-filterpress,
+		.adm-pageactions :is(button, a) {
+			scroll-margin-block-start: calc(var(--ds-bar-h) + var(--admin-space-5));
 		}
 	}
 
-	/* the same line over a list of cards, which has no heads to hold the funnels: the triggers stay
-	   at every width. */
+	.adm-tablelead:empty {
+		display: none;
+	}
+
+	/* a list of cards has no heads, so its buttons stay above the cards at every width. */
 	.adm-cardfilters {
 		display: flex;
 		flex-wrap: wrap;
@@ -4049,7 +4047,7 @@
 		display: inline-flex;
 	}
 
-	/* the chips' row, a full line of the lead under the triggers. */
+	/* the chips take a full line under the caption and any action. */
 	.adm-tablechips {
 		flex-basis: 100%;
 	}
@@ -5769,11 +5767,31 @@
 		align-self: stretch;
 		block-size: auto;
 		min-block-size: var(--ds-hit-target);
-		margin-inline: calc((var(--ds-hit-target) - var(--ds-icon)) / 2);
+		inline-size: var(--ds-hit-target);
 	}
 
 	.adm-headmore > svg {
+		inline-size: var(--ds-icon);
 		block-size: var(--ds-icon);
+	}
+
+	/* returning the pointer to More must not cover an open menu with its tooltip. */
+	.adm-headmore[aria-expanded='true'] ~ [role='tooltip'] {
+		visibility: hidden;
+	}
+
+	/* fit the menu to the action row between the page gutters, even with a scrollbar.
+	   raw-length-ok: page-header-css gives the row the full width below 40rem. */
+	@media (width < 40rem) {
+		.adm-pageactions {
+			container-type: inline-size;
+		}
+
+		.adm-pageactions [role='menu'] {
+			inline-size: 100cqi;
+			min-inline-size: 0;
+			max-inline-size: none;
+		}
 	}
 
 	/* a box on the row with the press that acts on it — one destination and one send, rather than a
@@ -6351,16 +6369,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--admin-space-5) var(--admin-space-6);
-		margin-block-end: var(--admin-space-4);
-	}
-
-	/* the table's own line under this one holds nothing until a filter is on, and its gap is the
-	   step to the table.
-	   raw-length-ok: 48rem is column-filter-css's switch, which empties that line. */
-	@media (min-width: 48rem) {
-		.adm-forms__lead {
-			margin-block-end: calc(-1 * var(--admin-space-4));
-		}
+		margin-block-end: calc(-1 * var(--admin-space-4));
 	}
 
 	.adm-forms__lead > p {
