@@ -4872,7 +4872,8 @@
 		max-inline-size: none;
 	}
 	.adm-edit-header > header {
-		flex: 1 1 0;
+		/* a publish refusal can otherwise take the whole row from the campaign name. */
+		flex: 1 0 50%;
 		min-inline-size: 0;
 	}
 	.adm-edit-header > .adm-edit-actions {
