@@ -86,7 +86,7 @@ export const GIFT_FORM_CONTAINER = 'gift-form';
  * the form's published reserve, `RESERVE_PROPERTY` in packages/form/src/embed/reservation.ts, whose
  * module reads the form's sheets and so is no import of a donor page's script.
  */
-export const BOX_RESERVE_PROPERTY = '--donate-reserve';
+const BOX_RESERVE_PROPERTY = '--donate-reserve';
 
 /** the loader's steps as a sheet: each `--donate-reserve` from its card width on, in `name`'s column. */
 function reserveSheet(name: string, reserve: GiftFormReserve): string {
