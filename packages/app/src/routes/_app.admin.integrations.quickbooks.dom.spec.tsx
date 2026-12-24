@@ -208,7 +208,6 @@ it('gives a deployment without Intuit’s keys the server steps and the address 
 	expect(root.querySelector('h1')?.textContent).toBe('QuickBooks');
 	expect(setup.textContent).toContain('Needs an Intuit app’s keys on the server');
 	expect(setup.textContent).toContain('docker compose up -d --force-recreate app');
-	expect(setup.textContent).toContain('and add the address below to its redirect URIs.');
 	expect(setup.textContent).toContain('Add this to your Intuit app’s redirect URIs');
 	expect(setup.textContent).toContain(CALLBACK);
 	expect(root.textContent).toContain('Not connected');
@@ -230,7 +229,6 @@ it('asks for the shared app’s keys behind a shared return address, and names n
 	expect(setup.textContent).not.toContain('Intuit Developer');
 	expect(setup.textContent).toContain('QUICKBOOKS_CLIENT_SECRET=<value>');
 	expect(setup.textContent).not.toContain('redirect URIs');
-	expect(setup.textContent).not.toContain('address below');
 });
 
 it('tells a server holding every Intuit key to fix its shared return values, not to create an app', () => {
@@ -295,7 +293,7 @@ it('asks for the shared app’s keys behind a usable shared address whose label 
 });
 
 // with no usable shared address there is none to register either, so the steps send whoever runs
-// the server to create an app without pointing at an address below that is not there.
+// the server to create an app and draw no address.
 it('tells a server short of a key and of a usable shared address to create an app, naming no address', () => {
 	const { root } = screen({
 		...UNCONNECTED,
@@ -309,7 +307,6 @@ it('tells a server short of a key and of a usable shared address to create an ap
 	expect(setup.textContent).toContain('Intuit Developer');
 	expect(setup.textContent).toContain('Set these lines in .env');
 	expect(setup.textContent).not.toContain('redirect URIs');
-	expect(setup.textContent).not.toContain('address below');
 });
 
 it('sends the connect press as the form it is', async () => {
@@ -464,17 +461,30 @@ it('asks before disconnecting from the company menu and posts only on confirmati
 	expect(company.getAttribute('aria-expanded')).toBe('true');
 });
 
-it('keeps Intuit’s unconfirmed disconnect on screen once the company is gone', async () => {
-	const detail = 'Intuit did not answer.';
+// a missing key locks the Connect step shut, so nothing drawn inside it can be read.
+it.each([
+	{ server: 'holds Intuit’s keys', next: UNCONNECTED },
+	{
+		server: 'is missing one',
+		next: {
+			...UNCONNECTED,
+			unsetKeys: ['QUICKBOOKS_CLIENT_SECRET'],
+			appKeysSet: false
+		} satisfies QuickbooksScreen
+	}
+])('shows Intuit’s unconfirmed disconnect while the server $server', async ({ next }) => {
 	const root = reloading(SYNCING, {
-		next: UNCONNECTED,
-		data: { disconnected: { revoked: false, detail } }
+		next,
+		data: { disconnected: { revoked: false } }
 	});
 	await press(button(await askDisconnect(root), 'Disconnect'));
 
 	expect(root.textContent).toContain('Not connected');
-	expect(root.textContent).toContain('Intuit didn’t confirm the disconnect.');
-	expect(root.textContent).toContain(detail);
+	const warning = [...root.querySelectorAll('p')].find((line) =>
+		line.textContent?.includes('Intuit didn’t confirm the disconnect.')
+	);
+	expect(warning).toBeDefined();
+	expect(warning?.closest('details:not([open])')).toBeNull();
 	expect(document.activeElement).toBe(root.querySelector('h1'));
 });
 

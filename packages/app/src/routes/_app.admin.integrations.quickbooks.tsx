@@ -218,11 +218,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 		const db = context.get(database);
 		const revoked = await createAccountingProvider(context.get(platform).env, db).revokeTokens();
 		await disconnectQuickbooks(db);
-		return {
-			disconnected: revoked.ok
-				? { revoked: true as const }
-				: { revoked: false as const, detail: revoked.detail }
-		};
+		return { disconnected: { revoked: revoked.ok } };
 	}
 
 	/** every gift given up on, queued again — for a company that is there to take them. */
@@ -350,9 +346,7 @@ type Holding = QuickbooksRead['holdings'][number];
 /** a press's answer where the server refused it, or where it never reached the server. */
 type Refused = { readonly form?: FormRejection };
 type DisconnectAnswer = Refused & {
-	readonly disconnected?:
-		| { readonly revoked: true }
-		| { readonly revoked: false; readonly detail: string };
+	readonly disconnected?: { readonly revoked: boolean };
 };
 type RetryAnswer = Refused & { readonly retried?: number };
 type AccountsAnswer = Refused & { readonly saved?: true };
@@ -436,7 +430,7 @@ function Step({
 /** a connected company still needs Setup if the server has lost its keys. */
 export default function QuickBooks({ loaderData: { quickbooks: screen } }: Route.ComponentProps) {
 	// held here because the company menu goes as the disconnect's answer lands, and a fetcher nothing
-	// holds loses its answer before `NotConnected` can read it.
+	// holds loses its answer before `UnconfirmedDisconnect` can read it.
 	useFetcher({ key: DISCONNECT_FORM.id });
 	if (screen === 'unreadable') {
 		return (
@@ -466,6 +460,7 @@ export default function QuickBooks({ loaderData: { quickbooks: screen } }: Route
 					<CompanyMenu company={company} lapsed={lapsed} />
 				)}
 			</div>
+			{company === null ? <UnconfirmedDisconnect /> : null}
 			{showSetup || lapsed ? (
 				<StatusLedger sections>
 					{showSetup ? (
@@ -486,11 +481,7 @@ export default function QuickBooks({ loaderData: { quickbooks: screen } }: Route
 							{configured && screen.callback === null ? null : (
 								<Stack>
 									{configured ? null : (
-										<ServerSteps
-											unset={screen.unsetKeys}
-											fault={setupFault(screen)}
-											register={screen.callback !== null}
-										/>
+										<ServerSteps unset={screen.unsetKeys} fault={setupFault(screen)} />
 									)}
 									{screen.callback === null ? null : <RedirectAddress address={screen.callback} />}
 								</Stack>
@@ -504,7 +495,7 @@ export default function QuickBooks({ loaderData: { quickbooks: screen } }: Route
 							standing={!configured ? 'locked' : lapsed ? 'trouble' : 'current'}
 						>
 							{company === null ? (
-								<NotConnected />
+								<ConnectPress label="Choose a company" />
 							) : (
 								<Stack tight>
 									<FieldMessage>{chartSays('reconnect')}</FieldMessage>
@@ -563,18 +554,14 @@ const SETUP_NOTE: Record<SetupFault, string> = {
  * the steps for a deployment short of Intuit's keys, since no box here sets a key. the `.env`
  * lines are the named values' alone, so a deployment short of one is told that one, and "set"
  * covers a value that is missing and one that is there in the wrong form. only an `app` fault is
- * told to create an app. `register` is false behind a shared return address, which is
- * registered on an app this server does not hold, and while that pair is half set or malformed,
- * so the steps name no address to add.
+ * told to create an app.
  */
 function ServerSteps({
 	unset,
-	fault,
-	register
+	fault
 }: {
 	readonly unset: QuickbooksRead['unsetKeys'];
 	readonly fault: SetupFault;
-	readonly register: boolean;
 }) {
 	const lines = unset.length === 1 ? 'this line' : 'these lines';
 	const setLines = (
@@ -588,8 +575,7 @@ function ServerSteps({
 			<p className="adm-prose">
 				{fault === 'app' ? (
 					<>
-						Create an app at <a href={INTUIT_DEVELOPER}>Intuit Developer</a>
-						{register ? ' and add the address below to its redirect URIs' : ''}.{' '}
+						Create an app at <a href={INTUIT_DEVELOPER}>Intuit Developer</a>.{' '}
 					</>
 				) : fault === 'shared' ? (
 					'Use the shared Intuit app’s keys, from whoever runs it, not a new app’s. '
@@ -639,10 +625,10 @@ function ConnectPress({ label }: { readonly label: string }) {
 }
 
 /**
- * the way in, under what the last disconnect could not confirm: a revoke Intuit did not take leaves
- * the app among the company's connected apps, which is somewhere this screen cannot show.
+ * a revoke Intuit did not take leaves the app among the company's connected apps, which is somewhere
+ * this screen cannot show. outside the Connect step, which is locked shut while a key is missing.
  */
-function NotConnected() {
+function UnconfirmedDisconnect() {
 	const { data } = useFetcher<DisconnectAnswer>({ key: DISCONNECT_FORM.id });
 	useEffect(() => {
 		// disconnecting removes the company button that held focus.
@@ -650,21 +636,12 @@ function NotConnected() {
 			document.querySelector<HTMLElement>('main h1')?.focus();
 		}
 	}, [data?.disconnected]);
-	const unrevoked = data?.disconnected?.revoked === false ? data.disconnected : null;
+	if (data?.disconnected?.revoked !== false) return null;
 	return (
-		<Stack tight>
-			{unrevoked === null ? null : (
-				<>
-					<FieldMessage>Intuit didn’t confirm the disconnect.</FieldMessage>
-					<p className="adm-prose">{unrevoked.detail}</p>
-					<p className="adm-prose">
-						Intuit may still list the app as connected. In QuickBooks Online, open Apps, then My
-						Apps, and disconnect it there.
-					</p>
-				</>
-			)}
-			<ConnectPress label="Choose a company" />
-		</Stack>
+		<Banner tone="attention" word="Intuit didn’t confirm the disconnect.">
+			Intuit may still list the app as connected. In QuickBooks Online, open Apps, then My Apps, and
+			disconnect it there.
+		</Banner>
 	);
 }
 

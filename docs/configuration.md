@@ -156,13 +156,13 @@ One Intuit app can serve many deployments through a shared return address. Intui
 
 Choose all the required accounts on the QuickBooks page before syncing gifts. A reconnect keeps the start date even if you change companies. Disconnecting clears the accounts and the date.
 
-By default, only gifts made after you connect a company are eligible to sync. If you change the start date, sync begins at midnight UTC on the date you choose. Moving it back queues newly eligible gifts and unsent corrections in date order. New gifts take priority, so a long history can take time to send. See [Background work](../DEPLOY.md#background-work).
+By default, only gifts made after you connect a company are eligible to sync. Gifts still waiting when you disconnect go to the next company you connect. If you change the start date, sync begins at midnight UTC on the date you choose. Moving it back queues newly eligible gifts and unsent corrections in date order. New gifts take priority, so a long history can take time to send. See [Background work](../DEPLOY.md#background-work).
 
 Moving the date forward removes earlier gifts and corrections from the queue only if the site hasn’t tried to send them yet. Gifts and corrections the site has already tried to send can still sync. See [outbox.ts](../packages/app/src/lib/server/accounting/outbox.ts) for how the start date applies to gifts.
 
 A refund or dispute goes over only after its gift, and only to the company its gift went to. A refund of a gift QuickBooks received is sent after that gift, whatever day the refund lands. One of a gift the connected company never got, because it was dated before the start date or went to a company since disconnected, is never sent: those books hold nothing for it to take back. A dispute goes over the same way: the money leaving, the money put back if it is won, and any fee or amount its close corrects, won or lost.
 
-When it stops. A gift that could not be sent is retried on its own, and one email arrives per outage rather than per gift. Gifts given up on show as a failed count with a Try these again press beside it. A credential Intuit has stopped honouring shows Sign in again: reconnecting keeps the accounts and the start date, and flushes whatever is waiting. An Intuit outage says so and offers no press, because the deployment keeps trying without you.
+When it stops. A gift that could not be sent is retried on its own, and an email arrives at most once a day while the problem lasts, not once per gift. Gifts given up on show as a failed count with a Try these again press beside it. A credential Intuit has stopped honouring shows Sign in again: reconnecting keeps the accounts and the start date, and flushes whatever is waiting. An Intuit outage says so and offers no press, because the deployment keeps trying without you.
 
 Disconnect revokes the credential at Intuit and drops the connection here. Nothing already in the books is touched, and nothing further is sent.
 

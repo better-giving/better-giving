@@ -641,16 +641,14 @@ describe('the disconnect press', () => {
 		expect(await readQuickbooksConnection(db)).toBeNull();
 	});
 
-	it('forgets the company even where Intuit refused the revoke, and says what Intuit said', async () => {
+	it('forgets the company even where Intuit refused the revoke, and says it was not confirmed', async () => {
 		await connect();
 		stub.revoked = failed('unreachable', 'Intuit did not answer.');
 
 		const answered = await press('quickbooks-disconnect');
 
 		expect(answered.status).toBe(200);
-		expect(await answered.json()).toEqual({
-			disconnected: { revoked: false, detail: 'Intuit did not answer.' }
-		});
+		expect(await answered.json()).toEqual({ disconnected: { revoked: false } });
 		expect(await readQuickbooksConnection(db)).toBeNull();
 	});
 });
