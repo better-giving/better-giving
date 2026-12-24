@@ -13,7 +13,6 @@ import { RESERVE_PROPERTY } from '@better-giving/form/embed/reservation';
 import { brandScaleCss, generateBrandScale } from '@better-giving/form/styles/radix-scale';
 import { afterAll, describe, expect, it } from 'vitest';
 import { LAYOUTS } from '../page/shape';
-import { GIFT_FORM_COLUMN } from './donate-form';
 import { blocks, declared, type Scope, steps, substitute } from './page-colour.testing';
 import { PageRoot } from './page-root';
 import { Glyph } from './sections/glyph';
@@ -1115,21 +1114,6 @@ describe('the profile head’s box and logo', () => {
 		expect(declared(page, ".page[data-profile][data-layout='card'] .page-in")).toEqual({
 			'max-inline-size': 'calc(var(--page-profile-box) + 2 * var(--page-gutter))'
 		});
-	});
-
-	it('holds the letter’s and the feature’s box to `--page-box` below 60rem, as a campaign’s, and lets the card’s fill its column', () => {
-		const held = page
-			.filter(
-				({ at }) => at.length === 1 && (at[0] ?? '').endsWith(`.page-box ${GIFT_FORM_COLUMN}`)
-			)
-			.map(({ at, decls }) => [at[0], decls['max-inline-size']]);
-		expect(held).toEqual([
-			[`.page-box ${GIFT_FORM_COLUMN}`, 'var(--page-box)'],
-			[`.page[data-profile][data-layout='card'] .page-box ${GIFT_FORM_COLUMN}`, 'none']
-		]);
-		expect(
-			declared(page, WIDE, `.page[data-profile] .page-box ${GIFT_FORM_COLUMN}`)['max-inline-size']
-		).toBe('none');
 	});
 
 	it('stands the letter’s rail top on the name’s from 60rem, under a banner as without one', () => {

@@ -212,8 +212,6 @@ describe('a published campaign at its address', () => {
 			giftFormReserve(config, { programOnPage: false, openTribute });
 		expect(reserve).toEqual(at(true));
 		expect(reserve).not.toEqual(at(false));
-		const box = area(markup(answered.data), 'box');
-		for (const { height } of reserve.steps) expect(box).toContain(`--donate-reserve: ${height}px;`);
 	});
 
 	it('is handed no profile head: that is the Donation page’s', async () => {

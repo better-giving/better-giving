@@ -147,7 +147,7 @@
  * the focus ring.
  *
  * corners. a page panel uses `--page-plane-radius`, 12px. the donation form uses its own
- * corner preset (`soft` is 8px and 4px). the card layout's cover stands
+ * corner preset. the card layout's cover stands
  * inside the panel's edge and takes the panel's corner less that edge at its top two at every
  * width, so it runs to the panel's corners without the panel clipping it: wide, the panel is an
  * ancestor of the box, which no rule clips. a mark round by nature is a circle and no preset moves
