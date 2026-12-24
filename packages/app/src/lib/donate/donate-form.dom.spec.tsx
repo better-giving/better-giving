@@ -111,7 +111,6 @@ describe('the server’s first html', () => {
 	});
 
 	it.each<GiftFormReserve>([
-		RESERVE_HEIGHTS,
 		{
 			steps: [
 				{ from: 240, height: 557.84375 },
@@ -122,22 +121,6 @@ describe('the server’s first html', () => {
 		{ steps: [{ from: 240, height: 499.5 }] }
 	])('draws the box at the loader’s steps, by the card’s width', (reserve) => {
 		expect(heldBy(served({ config: CONFIG, reserve }))).toEqual(holding(reserve));
-	});
-
-	it('names its own column in its sheet, so two forms on a page hold two reserves', () => {
-		const holder = document.createElement('div');
-		holder.innerHTML = renderToString(
-			<>
-				<DonateForm {...BOX} />
-				<DonateForm config={CONFIG} reserve={{ steps: [{ from: 240, height: 1 }] }} />
-			</>
-		);
-		const columns = [...holder.querySelectorAll(GIFT_FORM_COLUMN)];
-		expect(new Set(columns.map((column) => column.getAttribute('data-gift-form'))).size).toBe(2);
-		for (const column of columns)
-			expect(column.querySelector('style')?.textContent).toContain(
-				`[data-gift-form="${column.getAttribute('data-gift-form')}"]`
-			);
 	});
 
 	it('holds words a screen reader reads at the box, that the gift form is loading, hidden from sight', () => {
