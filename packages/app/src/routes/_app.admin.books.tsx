@@ -1,5 +1,6 @@
 import { Modal } from '@better-giving/operator/behaviour/Dialog';
 import { envLine, RECREATE_APP } from '@better-giving/operator/deploy-split';
+import { ActionMenu } from '@better-giving/operator/components/controls/ActionMenu';
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { SaveButton } from '@better-giving/operator/components/controls/SaveButton';
 import { CodeSlab, InlineCode } from '@better-giving/operator/components/data/CodeSlab';
@@ -124,8 +125,8 @@ import type { Route } from './+types/_app.admin.books';
 // what keeps a second poster — a backfill, a repair script — from copying the sign
 // convention out of a screen.
 //
-// **below the books, the deployer's way to QuickBooks** — keys, connect, accounts and sync, as four
-// steps. a member's Books is the ledger alone: the loader reads none of it for them and every
+// **below the books, the deployer's way to QuickBooks** — keys, connect, accounts and sync.
+// a member's Books is the ledger alone: the loader reads none of it for them and every
 // QuickBooks press answers them not-found, while a correction posts for both. the keys are
 // `.env`'s and no box here takes one; what this half reads is
 // `$lib/server/accounting/quickbooks-screen.ts`, and the round trip to Intuit leaves from a press
@@ -1141,18 +1142,18 @@ function Step({
 	);
 }
 
-/** the deployer's half of Books: the books' way to QuickBooks, as four steps. */
+/** the deployer's half of Books: once connected, the company menu replaces the Connect step. */
 function Quickbooks({ screen }: { readonly screen: QuickbooksRead }) {
 	const { company, chart } = screen;
 	const steps = stepsStand(screen);
 	return (
 		<Section>
-			<div className="adm-record__head">
+			<div className="adm-record__head adm-company-head">
 				<h2 id={QUICKBOOKS_ID}>QuickBooks</h2>
 				{company === null ? (
 					<StatusWord secondary>Not connected</StatusWord>
 				) : (
-					<StatusWord tone="done">Connected to {company.name}</StatusWord>
+					<CompanyMenu company={company} lapsed={steps.connect.trouble} />
 				)}
 			</div>
 			<StatusLedger sections>
@@ -1161,9 +1162,11 @@ function Quickbooks({ screen }: { readonly screen: QuickbooksRead }) {
 					label="Setup"
 					note={
 						steps.setup.done
-							? screen.shared
-								? 'The shared Intuit app’s keys are on the server.'
-								: 'Your Intuit app’s keys are on the server.'
+							? company !== null
+								? undefined
+								: screen.shared
+									? 'The shared Intuit app’s keys are on the server.'
+									: 'Your Intuit app’s keys are on the server.'
 							: SETUP_NOTE[setupFault(screen)]
 					}
 					standing={steps.setup}
@@ -1183,31 +1186,19 @@ function Quickbooks({ screen }: { readonly screen: QuickbooksRead }) {
 						</Stack>
 					)}
 				</Step>
-				<Step
-					name="connect"
-					label="Connect"
-					note={company === null ? 'Connect to your app' : undefined}
-					standing={steps.connect}
-				>
-					{company === null ? (
-						<NotConnected />
-					) : (
-						<Connected
-							company={company}
-							lapsed={chart?.state === 'unreadable' && chart.recourse === 'reconnect'}
-						/>
-					)}
-				</Step>
-				<Step
-					name="accounts"
-					label="Accounts"
-					note={
-						company === null
-							? undefined
-							: 'What a gift is recorded as, and where money waits before it reaches your bank'
-					}
-					standing={steps.accounts}
-				>
+				{company === null || steps.connect.trouble ? (
+					<Step name="connect" label="Connect" standing={steps.connect}>
+						{company === null ? (
+							<NotConnected />
+						) : (
+							<Stack tight>
+								<FieldMessage>{chartSays('reconnect')}</FieldMessage>
+								<ConnectPress label="Sign in again" />
+							</Stack>
+						)}
+					</Step>
+				) : null}
+				<Step name="accounts" label="Accounts" standing={steps.accounts}>
 					{company === null || chart === null ? (
 						// locked until a company is connected, so never opened; a fold with nothing
 						// beneath it draws no caret and no lock.
@@ -1217,12 +1208,7 @@ function Quickbooks({ screen }: { readonly screen: QuickbooksRead }) {
 					)}
 				</Step>
 				{steps.synced && company !== null ? (
-					<Step
-						name="sync"
-						label="Sync"
-						note="Sync gifts from a date you pick"
-						standing={steps.sync}
-					>
+					<Step name="sync" label="Sync" standing={steps.sync}>
 						<Stack>
 							<Backlog backlog={screen.backlog} />
 							<StartDate company={company} />
@@ -1367,68 +1353,51 @@ function NotConnected() {
 	);
 }
 
-/** the way back in where the credential lapsed, and the way out. */
-function Connected({ company, lapsed }: { readonly company: Company; readonly lapsed: boolean }) {
+function CompanyMenu({ company, lapsed }: { readonly company: Company; readonly lapsed: boolean }) {
 	const fetcher = useFetcher<DisconnectAnswer>({ key: DISCONNECT_FORM.id });
 	const busy = fetcher.state !== 'idle';
 	const refused = busy ? undefined : formRefusal(DISCONNECT_FORM, fetcher.data);
 	const [asking, setAsking] = useState(false);
-	// set by the confirm's own press on its way to the submit it causes, the one not asked again.
-	const confirmed = useRef(false);
+	const trigger = useRef<HTMLButtonElement>(null);
+	const dismiss = () => setAsking(false);
 	return (
-		<Stack>
-			{lapsed ? (
-				<Stack tight>
-					<FieldMessage>{chartSays('reconnect')}</FieldMessage>
-					<ConnectPress label="Sign in again" />
-				</Stack>
-			) : null}
-			<fetcher.Form
-				method="post"
-				onSubmit={(event) => {
-					if (confirmed.current) {
-						confirmed.current = false;
-						setAsking(false);
-						return;
-					}
-					event.preventDefault();
-					setAsking(true);
-				}}
-			>
-				<input {...whichForm(DISCONNECT_FORM.id)} />
-				<div className="adm-actions">
-					<HeldButton busy={busy}>Disconnect</HeldButton>
-				</div>
-				{refused === undefined ? null : <FieldMessage>{refused}</FieldMessage>}
-				{asking ? (
+		<>
+			<ActionMenu
+				placement="below-end"
+				trigger={
+					<button
+						ref={trigger}
+						type="button"
+						className="ds-text-btn ds-text-btn-primary ds-text-btn-sm"
+						disabled={busy}
+					>
+						{busy ? 'Disconnecting…' : lapsed ? company.name : `Connected to ${company.name}`}
+					</button>
+				}
+				runs={[[{ label: 'Disconnect', destructive: true, onSelect: () => setAsking(true) }]]}
+			/>
+			{refused === undefined ? null : <FieldMessage>{refused}</FieldMessage>}
+			{asking ? (
+				<fetcher.Form method="post" onSubmit={dismiss}>
+					<input {...whichForm(DISCONNECT_FORM.id)} />
 					<Modal
 						title={`Disconnect ${company.name}?`}
-						onDismiss={() => setAsking(false)}
+						fallbackFocus={trigger}
+						onDismiss={dismiss}
 						danger="Disconnect"
-						dangerProps={{
-							type: 'submit' as const,
-							onClick: () => {
-								confirmed.current = true;
-							}
-						}}
-						cancel="Go back"
-						cancelProps={{ type: 'button' as const, onClick: () => setAsking(false) }}
+						dangerProps={{ type: 'submit' as const }}
+						cancel="Cancel"
+						cancelProps={{ type: 'button' as const, onClick: dismiss }}
 					>
-						<Stack tight>
-							<p className="adm-prose">{stopped(`Gifts stop syncing to ${company.name}`)}</p>
-							<p className="adm-prose">
-								This deployment forgets the company, its accounts and the day gifts sync from.
-							</p>
-						</Stack>
+						<p className="adm-prose">
+							Gifts stop syncing. Your account choices and sync start date will be cleared.
+						</p>
 					</Modal>
-				) : null}
-			</fetcher.Form>
-		</Stack>
+				</fetcher.Form>
+			) : null}
+		</>
 	);
 }
-
-/** a sentence ending on a name that already ends in a stop takes no second one. */
-const stopped = (text: string): string => (text.endsWith('.') ? text : `${text}.`);
 
 /** where a gift is posted, picked out of the company's own chart. */
 function Accounts({

@@ -535,8 +535,7 @@ describe('a section’s Save', () => {
 		await press(button('Save changes'));
 		expect(name.value).toBe('New coats');
 		expect(card('General').querySelector('footer')?.textContent).toContain('Not saved. Try again.');
-		const conflict =
-			'Nothing was saved: this page has been saved since the editor was opened. Reload it, then make this change again.';
+		const conflict = 'Page changed. Copy your edits before reloading.';
 		refuse(conflict, 409);
 		await press(button('Try again'));
 		expect(posted[1]?.name).toBe('New coats');
@@ -995,8 +994,7 @@ describe('the Published switch', () => {
 
 	it('restores the switch and tells staff to reload when the campaign changed elsewhere', async () => {
 		await screen();
-		const text =
-			'Nothing was changed: this page has been saved since the editor was opened. Reload it, then try again.';
+		const text = 'Page changed. Reload and try again.';
 		answers.push({
 			status: 409,
 			body: {

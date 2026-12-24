@@ -274,24 +274,38 @@ it('sends the connect press as the form it is', async () => {
 	expect(posted.map((body) => body.get('__form_id__'))).toEqual(['quickbooks-connect']);
 });
 
-it('asks before it disconnects, naming the company and what is forgotten, and posts once answered', async () => {
+it('offers sign-in again when QuickBooks rejects the connection', async () => {
+	const { root, posted } = screen({
+		...SYNCING,
+		chart: { state: 'unreadable', recourse: 'reconnect', detail: 'Expired' }
+	});
+	expect(root.textContent).not.toContain('Connected to Riverbank Trust');
+	await press(button(root, 'Sign in again'));
+	expect(posted.map((body) => body.get('__form_id__'))).toEqual(['quickbooks-connect']);
+});
+
+it('asks before disconnecting from the company menu and posts only on confirmation', async () => {
 	const { root, posted } = screen(SYNCING);
-	const connect = step(root, 'Connect');
 	const quickbooks = root.querySelector('#quickbooks')?.closest('section');
 	expect(quickbooks?.textContent?.match(/Riverbank Trust/g)).toEqual(['Riverbank Trust']);
-
-	await press(button(connect, 'Disconnect'));
-
+	expect([...root.querySelectorAll('h3')].some((h) => h.textContent?.includes('Connect'))).toBe(
+		false
+	);
+	const company = button(root, 'Connected to Riverbank Trust');
+	act(() => company.focus());
+	for (const key of ['ArrowDown', 'Enter']) {
+		await act(async () => {
+			document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+		});
+		if (key === 'ArrowDown')
+			expect(root.querySelector('[role="menuitem"]')?.textContent).toBe('Disconnect');
+	}
 	const dialog = root.querySelector('dialog');
 	expect(posted).toHaveLength(0);
 	expect(dialog?.textContent).toContain('Disconnect Riverbank Trust?');
-	expect(dialog?.textContent).toContain('Gifts stop syncing to Riverbank Trust.');
-	expect(dialog?.textContent).toContain(
-		'This deployment forgets the company, its accounts and the day gifts sync from.'
-	);
-
+	expect(dialog?.textContent).toContain('Gifts stop syncing');
+	expect(dialog?.textContent).toContain('sync start date');
 	await press(button(dialog as HTMLElement, 'Disconnect'));
-
 	expect(posted.map((body) => body.get('__form_id__'))).toEqual(['quickbooks-disconnect']);
 });
 

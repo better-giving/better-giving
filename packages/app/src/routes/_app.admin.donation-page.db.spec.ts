@@ -352,9 +352,7 @@ describe('Reset to default', () => {
 		const response = await post('page-reset', version);
 
 		expect(response.status).toBe(409);
-		expect(await refusedUnder(response, '')).toEqual([
-			'Nothing was changed: this page has been saved since the editor was opened. Reload it, then try again.'
-		]);
+		expect(await refusedUnder(response, '')).toEqual(['Page changed. Reload and try again.']);
 		expect(await donationPage()).toEqual(written);
 	});
 });

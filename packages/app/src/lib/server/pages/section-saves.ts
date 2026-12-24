@@ -88,8 +88,7 @@ type SectionWrite =
 	/** another campaign holds the link and keeps it. */
 	| { readonly kind: 'taken'; readonly by: string };
 
-const STALE =
-	'Nothing was saved: this page has been saved since the editor was opened. Reload it, then make this change again.';
+const STALE = 'Page changed. Copy your edits before reloading.';
 const FAILED = 'Saving failed and nothing was changed. Try again.';
 
 /** the box a refusal by `parsePage` at a top-level key goes under, on whichever card posts it. */

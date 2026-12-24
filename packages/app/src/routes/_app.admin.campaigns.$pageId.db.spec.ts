@@ -469,9 +469,7 @@ describe('End campaign and Delete campaign', () => {
 		const refused = await post(pageId, press, { time_zone: 'UTC' }, drawn);
 
 		expect(refused.status).toBe(409);
-		expect(await refusedUnder(refused, '')).toEqual([
-			expect.stringContaining('has been saved since')
-		]);
+		expect(await refusedUnder(refused, '')).toEqual([expect.stringContaining('Reload')]);
 		expect(await (await open(pageId)).json()).toMatchObject({ status: { state } });
 	});
 
