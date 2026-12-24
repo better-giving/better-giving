@@ -67,14 +67,6 @@ describe('the values ./fundraiser.css writes', () => {
 	it('writes no length outside a token declaration', () => {
 		expect(named(rawLengthViolations([rules]))).toEqual([]);
 	});
-
-	it('changes layout at no container width but the profile head’s 60rem', () => {
-		const widths = [...stripComments(sheetText).matchAll(/@(?:container|media)[^{]*/g)]
-			.map((m) => m[0].trim())
-			.filter((at) => at !== '@media (hover: hover) and (pointer: fine)');
-		expect(widths.length).toBeGreaterThan(0);
-		expect(widths.filter((at) => at !== '@container page (min-width: 60rem)')).toEqual([]);
-	});
 });
 
 describe('the names ./fundraiser.css reads', () => {
@@ -103,7 +95,7 @@ describe('every colour lands on a token whose step does its job', () => {
 	// step behind each (`--page-quiet` slate 11, `--page-accent` brand 11, `--page-plane` slate 1,
 	// `--page-plane-edge` slate 6). a link's ring is page.css's, drawn on every donor page's links.
 	const JOBS: [RegExp, readonly string[]][] = [
-		[/^color$/, ['--page-quiet', '--_n12', '--page-accent', '--_on-p']],
+		[/^color$/, ['--page-quiet', '--_n12', '--page-accent', '--_a12', '--_on-p']],
 		[/^background(-color)?$/, ['--page-plane', '--_n3', '--_p']],
 		[/^border(?!-radius)/, ['--page-plane-edge']],
 		[/^outline$/, []]

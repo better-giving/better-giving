@@ -333,10 +333,6 @@
 	text-decoration: none;
 }
 
-.sa-back:hover {
-	color: var(--link-hover);
-}
-
 .sa-title-block {
 	display: grid;
 	gap: var(--_sp2);

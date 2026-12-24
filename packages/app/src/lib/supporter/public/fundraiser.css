@@ -104,6 +104,7 @@
 
 @media (hover: hover) and (pointer: fine) {
 	.fundraiser-for:hover .fundraiser-for-name {
+		color: var(--_a12);
 		text-decoration-line: underline;
 	}
 }

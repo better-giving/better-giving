@@ -160,7 +160,7 @@ export default function StatusStatusLinePreview() {
 					word="Not deployed"
 					tone="attention"
 					dim
-					note="A dimmed line whose label is a link: the resting link goes muted with the rest of the row and stays operable."
+					note="A dimmed line whose label is a link: the link keeps its ink while the rest of the row goes muted, and stays operable."
 				/>
 				<StatusLine
 					labelAs="span"

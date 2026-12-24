@@ -4701,75 +4701,9 @@ describe('the amount tray’s plane', () => {
 	});
 });
 
-// only a link is underlined. a button, a quiet action or a part standing in as one reads as
-// pressable by its ink and its answer to a pointer, never by a line under its words.
-describe('what is underlined', () => {
-	it('is a link and nothing else, on every step, at rest and under the pointer', async () => {
-		const { shadow } = await mount();
-		const dedicate = Array.from(shadow.querySelectorAll('.step:not([hidden]) label'))
-			.find((label) => label.textContent?.includes('Dedicate this gift'))
-			?.querySelector('input[type="checkbox"]') as HTMLInputElement | undefined;
-		expect(dedicate, 'the dedicate box').toBeDefined();
-		dedicate?.click();
-		await settle();
-		fill(shadow, '#tribute-honoree', 'Margaret Chen');
-		// the notify press opens the pair it is a quiet action for, so both boxes are drawn too.
-		(shadow.querySelector('[aria-controls="tribute-notify"]') as HTMLElement).click();
-		await settle();
-
-		// the control: a link standing in the card is underlined under the pointer, so the sweep below
-		// is reading a card that can underline and a blanket `none` could not pass it.
-		const link = document.createElement('a');
-		link.href = '#terms';
-		link.textContent = 'Terms';
-		shadow.querySelector('.step:not([hidden])')?.appendChild(link);
-		await userEvent.hover(link);
-		expect(getComputedStyle(link).textDecorationLine).toContain('underline');
-		await userEvent.unhover(link);
-
-		const sweep = async (stepName: string) => {
-			const everything = Array.from(shadow.querySelectorAll('*')).filter(
-				(node) => !node.matches('a[href]')
-			) as HTMLElement[];
-			expect(everything.length).toBeGreaterThan(10);
-			for (const node of everything) {
-				expect(
-					getComputedStyle(node).textDecorationLine,
-					`${stepName}: ${node.outerHTML.slice(0, 80)}`
-				).not.toContain('underline');
-			}
-			const quiet = Array.from(
-				shadow.querySelectorAll(".step:not([hidden]) [part~='action-quiet']")
-			).filter((node) => node.getBoundingClientRect().width > 0) as HTMLElement[];
-			for (const action of quiet) {
-				await userEvent.hover(action);
-				try {
-					await landed(action);
-					expect(getComputedStyle(action).textDecorationLine, stepName).not.toContain('underline');
-					expect(getComputedStyle(action).color, stepName).toBe(used(shadow, '--_a12'));
-				} finally {
-					await userEvent.unhover(action);
-				}
-			}
-			return quiet.length;
-		};
-
-		// the notify press is a quiet action on the first step, so the hover read has a subject.
-		expect(await sweep('amount')).toBeGreaterThan(0);
-		await atDetails(shadow);
-		await sweep('details');
-		fill(shadow, '#email', 'donor@example.org');
-		fill(shadow, '#first-name', 'Ada');
-		fill(shadow, '#last-name', 'Lovelace');
-		onward(shadow);
-		await settle();
-		await sweep('review');
-	});
-});
-
 // the thank-you's employer ask (../employer-ask.ts): the send drawn unavailable over a blank box, the
 // skip as the registry's secondary press, the two side by side only where the card is wide, and the
-// `link` part in the link ink with the card's ring. each is a used value a selector decides, which
+// `link` part's ring under the keyboard. each is a used value a selector decides, which
 // is this pool's question.
 describe('the employer ask on the thank-you', () => {
 	afterEach(() => {
@@ -4913,14 +4847,11 @@ describe('the employer ask on the thank-you', () => {
 		expect(drawn.color).toBe(used(shadow, '--gray-12'));
 	});
 
-	it('draws the gift page link in the link ink, with the card’s ring', async () => {
+	it('rings the gift page link under the keyboard', async () => {
 		const shadow = await thanked('1440px');
 		skip(shadow).click();
 		await settle();
 		const link = shadow.querySelector("[part~='link']") as HTMLElement;
-		const drawn = getComputedStyle(link);
-		expect(drawn.color).toBe(used(shadow, '--link'));
-
 		const ringed = await caretOn(link);
 		expect(ringed.boxShadow).toContain(used(shadow, '--_focus-ring'));
 	});

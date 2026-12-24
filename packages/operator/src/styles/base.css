@@ -313,8 +313,8 @@
 		color: var(--admin-accent-ink-hover);
 		text-decoration-line: underline;
 		text-decoration-thickness: var(--admin-border-width-strong);
-		/* raw-length-ok: as the resting offset above, and a step further out because the
-		   underline is thicker. */
+		/* raw-length-ok: a property of the face, as the offset on `a` above is, and a step
+		   further out than it. */
 		text-underline-offset: 0.18em;
 	}
 

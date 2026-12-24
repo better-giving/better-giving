@@ -3004,7 +3004,7 @@
 	}
 
 	/* the ring is stated here rather than left to the focused-link treatment in ./base.css: that
-	   one is a tint fill, a thicker underline and a bleed of the
+	   one is a tint fill, an underline and a bleed of the
 	   same tint, and the chip's own ground and this rule's missing underline override the first two
 	   in this layer — which leaves the bleed alone, a halo of tint with no edge to it. the hugging
 	   ring is also what the button form takes from that sheet's general rule, so restating it here
@@ -3785,8 +3785,8 @@
 	}
 
 	/* the Donation page's videos in the order donors see them
-	   (packages/app/src/lib/admin/page-edit/videos-card.tsx): a row is the stored poster, the title
-	   over its length and a link out, and the row's presses. the list is edged on the card's own
+	   (packages/app/src/lib/admin/page-edit/videos-card.tsx): a row is the stored poster, the title,
+	   which is the link out, over its length, and the row's presses. the list is edged on the card's own
 	   surface rather than filled, so the quiet meta line stands on step 1. a row of this shape is
 	   no operator part yet — `RepeatingRows` holds boxes, not a picture — so it is drawn here. under
 	   the middle breakpoint the presses drop under the row, at its end. */
@@ -4022,8 +4022,9 @@
 
 	/* the summary is the press, so it is drawn in the ink every other pressable run of words on
 	   these surfaces is: `--admin-link` in ./tokens.css, which the state below already steps to
-	   under a pointer. it takes no rule under it, unlike a link — the caret is what says the line
-	   opens, and an underline as well would be the same statement in a second notation. */
+	   under a pointer. it takes no rule under it in any state, where a link takes one under a mouse
+	   or the keyboard — the caret is what says the line opens, and an underline as well would be
+	   the same statement in a second notation. */
 	.adm-disclosure > summary {
 		display: flex;
 		align-items: center;
@@ -6542,7 +6543,8 @@
 		text-decoration-line: none;
 	}
 
-	/* a figure of nothing, and every cell of a donor whose plans have all stopped. */
+	/* a figure of nothing, and every cell of a donor whose plans have all stopped. there
+	   the name alone keeps the link ink. */
 	.adm-donors__cell[data-muted='true'] {
 		color: var(--admin-ink-muted);
 	}

@@ -619,7 +619,8 @@ body {
 /* a link drawn as the registry's secondary press anywhere under the ground (the entry card's, the
    supporter area's) takes back
    `ds-btn-secondary`'s ink, gray 12, which the form names `--_n12`.
-   level with the rule above and after it, so the registry's disabled and busy gray still outrank it. */
+   level with `.page-ground a` and its hover ink above and after both, so the registry's disabled and
+   busy gray still outrank it. */
 .page-ground a:where(.ds-btn-secondary) {
 	color: var(--_n12);
 }
