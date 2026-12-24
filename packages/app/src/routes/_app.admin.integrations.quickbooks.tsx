@@ -22,14 +22,9 @@ import {
 	useRef,
 	useState
 } from 'react';
-import {
-	href,
-	redirectDocument,
-	type ShouldRevalidateFunctionArgs,
-	useFetcher
-} from 'react-router';
+import { redirectDocument, type ShouldRevalidateFunctionArgs, useFetcher } from 'react-router';
 import { z } from 'zod';
-import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
+import { ScreenHeading } from '$lib/admin/crumbs';
 import { screenTitle } from '$lib/admin/screen-title';
 import { buttonState } from '$lib/admin/save-button-state';
 import { formPress } from '$lib/admin/unreached';
@@ -136,13 +131,6 @@ const misfitSays = (role: AccountRole): string =>
 
 /** the screen's name, in its heading and in the document title. */
 const SCREEN_TITLE = 'QuickBooks';
-
-export const handle = {
-	crumbs: ({ pathname }) => [
-		{ href: href('/admin/integrations'), label: 'Integrations' },
-		{ href: pathname, label: SCREEN_TITLE }
-	]
-} satisfies CrumbHandle;
 
 export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];
@@ -514,7 +502,12 @@ export default function QuickBooks({ loaderData: { quickbooks: screen } }: Route
 			{company !== null && chart !== null ? (
 				<section className="adm-named" aria-labelledby="quickbooks-accounts">
 					<h2 id="quickbooks-accounts">Accounts</h2>
-					<Accounts company={company} chart={chart} holdings={screen.holdings} />
+					<Accounts
+						company={company}
+						chart={chart}
+						holdings={screen.holdings}
+						keysSet={screen.appKeysSet}
+					/>
 				</section>
 			) : null}
 			{canSync ? (
@@ -717,11 +710,13 @@ function missingAccounts({ income, fee }: Company['picks']): string | null {
 function Accounts({
 	company,
 	chart,
-	holdings
+	holdings,
+	keysSet
 }: {
 	readonly company: Company;
 	readonly chart: NonNullable<QuickbooksRead['chart']>;
 	readonly holdings: readonly Holding[];
+	readonly keysSet: boolean;
 }) {
 	const moved = company.awaitingAccounts ? (
 		<FieldMessage tone="needed">
@@ -730,8 +725,8 @@ function Accounts({
 	) : null;
 
 	if (chart.state === 'unreadable') {
-		// what is wrong is said at the step it blocks: a lapsed credential at Connect, anything else
-		// here. the picks stand as stored, and no box takes an id typed by hand.
+		// what is wrong is said at the step it blocks: missing keys at Setup, a lapsed credential at
+		// Connect, anything else here. the picks stand as stored, and no box takes an id typed by hand.
 		return (
 			<Stack>
 				{moved}
@@ -745,7 +740,7 @@ function Accounts({
 						}
 					/>
 				))}
-				{chart.recourse === 'reconnect' ? null : (
+				{!keysSet || chart.recourse === 'reconnect' ? null : (
 					<FieldMessage>{chartSays(chart.recourse)}</FieldMessage>
 				)}
 			</Stack>

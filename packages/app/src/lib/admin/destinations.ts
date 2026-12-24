@@ -1,7 +1,10 @@
+import quickbooksImage from '@better-giving/operator/brand/quickbooks.png';
+import zapierImage from '@better-giving/operator/brand/zapier.png';
+
 /**
- * every destination the staff surface has, in the two groups the rail draws them in and in that
- * order: the dashboard and the records of giving, then `Manage`, what the organization is, runs and
- * connects. the groups are the shape `Shell` takes as `groups`; `DESTINATIONS` is the same rows
+ * every destination the staff surface has, in the three groups the rail draws them in and in that
+ * order: the dashboard and the records of giving, then `Manage`, what the organization is and runs,
+ * then `Integrations`, the systems outside that it connects. the groups are the shape `Shell` takes as `groups`; `DESTINATIONS` is the same rows
  * flat, which is what a match against an address walks.
  *
  * a `label` is the word a fundraiser says and a path is the word the domain uses, and the two need
@@ -14,7 +17,8 @@
  * answers a member with not-found, and a row leading there would be a way to a refusal.
  *
  * `mark` is the glyph drawn before a label, a name from
- * packages/operator/src/components/status/glyphs.js.
+ * packages/operator/src/components/status/glyphs.js, or, for a row named after another company's
+ * product, that company's image as packages/operator publishes it, `{ src }`.
  */
 export const DESTINATION_GROUPS = [
 	{
@@ -48,14 +52,33 @@ export const DESTINATION_GROUPS = [
 			{ href: '/admin/programs', label: 'Programs', mark: 'list-check' },
 			{ href: '/admin/settings', label: 'Settings', mark: 'settings', deployer: true },
 			{ href: '/admin/members', label: 'Members', mark: 'users-round' },
-			{
-				href: '/admin/integrations',
-				label: 'Integrations',
-				mark: 'plug-zap',
-				deployer: true
-			},
 			{ href: '/admin/payments', label: 'Payments', mark: 'credit-card', deployer: true },
 			{ href: '/admin/books', label: 'Books', mark: 'book-open' }
+		]
+	},
+	{
+		heading: 'Integrations',
+		destinations: [
+			{ href: '/admin/integrations/api', label: 'API', mark: 'key-round', deployer: true },
+			{ href: '/admin/integrations/webhooks', label: 'Webhooks', mark: 'webhook', deployer: true },
+			{
+				href: '/admin/integrations/quickbooks',
+				label: 'QuickBooks',
+				mark: { src: quickbooksImage },
+				deployer: true
+			},
+			{
+				href: '/admin/integrations/zapier',
+				label: 'Zapier',
+				mark: { src: zapierImage },
+				deployer: true
+			},
+			{
+				href: '/admin/integrations/connector',
+				label: 'Claude & ChatGPT',
+				mark: 'sparkles',
+				deployer: true
+			}
 		]
 	}
 ] as const;
@@ -72,13 +95,16 @@ interface DrawnGroup {
 	readonly destinations: readonly Destination[];
 }
 
-/** the rail drawn for a session: every row for the deployer, and none marked `deployer` for a member. */
+/**
+ * the rail drawn for a session: every row for the deployer, and none marked `deployer` for a member,
+ * nor the heading of a group that leaves empty.
+ */
 export function destinationGroupsFor(deployer: boolean): readonly DrawnGroup[] {
 	if (deployer) return DESTINATION_GROUPS;
 	return DESTINATION_GROUPS.map((group) => ({
 		...group,
 		destinations: group.destinations.filter((destination) => !('deployer' in destination))
-	}));
+	})).filter((group) => group.destinations.length > 0);
 }
 
 /** the staff surface's own address, which is the dashboard's and is under no other destination. */

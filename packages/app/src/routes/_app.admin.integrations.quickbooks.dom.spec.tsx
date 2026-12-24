@@ -4,7 +4,7 @@ import { createRoutesStub } from 'react-router';
 import { expect, it, onTestFinished } from 'vitest';
 import { withToasts } from '$lib/admin/toasts.testing';
 import type { QuickbooksScreen } from '$lib/server/accounting/quickbooks-screen';
-import QuickBooks, { handle } from './_app.admin.integrations.quickbooks';
+import QuickBooks from './_app.admin.integrations.quickbooks';
 
 // the QuickBooks screen, drawn. ./_app.admin.integrations.quickbooks.db.spec.ts drives
 // the loader and every press against a real database and renders nothing; this is the half that
@@ -107,7 +107,6 @@ function screen(
 	const Stub = createRoutesStub([
 		{
 			path: SCREEN,
-			handle,
 			Component: () => createElement(QuickBooks as never, { loaderData, params: {}, matches: [] }),
 			action: async ({ request }) => {
 				const body = await request.formData();
@@ -129,7 +128,6 @@ function reloading(
 		{
 			id: 'quickbooks',
 			path: SCREEN,
-			handle,
 			Component: QuickBooks as never,
 			loader: () => ({ quickbooks }),
 			action: () => {
@@ -191,9 +189,8 @@ async function chooseAccount(root: HTMLElement, label: string, name: string) {
 	expect(picker.textContent).toBe(name);
 }
 
-it('points back to Integrations even when the connection cannot be read', () => {
+it('says so when the connection cannot be read', () => {
 	const { root } = screen('unreadable');
-	expect(root.querySelector('a')?.getAttribute('href')).toBe('/admin/integrations');
 	expect(root.textContent).toContain('Couldn’t load QuickBooks settings. Reload the page.');
 });
 
@@ -356,6 +353,8 @@ it('shows how to restore a missing key before a connected company can sync', () 
 	expect(setup.textContent).toContain('matching client ID and secret');
 	expect(setup.textContent).toContain('QUICKBOOKS_CLIENT_SECRET=<value>');
 	expect(setup.textContent).not.toContain('QUICKBOOKS_CLIENT_ID');
+	// a reload can't bring the accounts back before the key is set.
+	expect(root.textContent).not.toContain('Reload the page');
 	expectNoSync(root);
 });
 

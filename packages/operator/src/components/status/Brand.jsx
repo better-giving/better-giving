@@ -35,7 +35,12 @@
 
    a further brand is a decision made out loud: a name added to `BrandName`, a rule added to the
    sheet, and a member added to each of the two maps below. dropping a file into that folder does
-   nothing at all. */
+   nothing at all.
+
+   the dashboard's sidebar rows for QuickBooks and Zapier are not this part's: ../shell/Shell.jsx
+   draws each as an image from a url (`{ src }`), so package.json's exports publish quickbooks.png
+   and zapier.png under `./brand/` to be imported. zapier.png names Zapier's own app and no sheet
+   draws it; the trademark sentence above holds for it as well. */
 /** @param {BrandProps} props */
 export function Brand({ name, label, className = '' }) {
 	/* one node per brand, chosen by name rather than assembled into a class. the class list has to

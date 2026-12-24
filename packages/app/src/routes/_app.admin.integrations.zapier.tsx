@@ -5,13 +5,11 @@ import { CodeSlab } from '@better-giving/operator/components/data/CodeSlab';
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { FieldMessage } from '@better-giving/operator/components/forms/FieldMessage';
 import { StatedValue } from '@better-giving/operator/components/forms/StatedValue';
-import { Grouped, Section, Stack } from '@better-giving/operator/components/shell/Layout';
+import { Column, Grouped, Groups } from '@better-giving/operator/components/shell/Layout';
 import { Banner } from '@better-giving/operator/components/status/Banner';
-import { Mark } from '@better-giving/operator/components/status/Mark';
 import { type RefObject, useEffect, useRef } from 'react';
 import {
 	Form,
-	href,
 	Link,
 	type ShouldRevalidateFunctionArgs,
 	useNavigate,
@@ -19,30 +17,23 @@ import {
 } from 'react-router';
 import { z } from 'zod';
 import { ScreenHeading } from '$lib/admin/crumbs';
-import { useLandedToast } from '$lib/admin/landed-toast';
 import { screenTitle } from '$lib/admin/screen-title';
 import { type AdminActionData, resultFor, whichForm } from '$lib/admin/use-admin-form';
-import { LocalTime } from '$lib/admin/viewer-time.react';
 import type { ZapierPressReport, ZapierReport } from '$lib/zapier/report';
 import { defineForm, WHICH_FORM } from '$lib/forms/definition';
 import { publishedOrigin, readAuthEnv, readPin, STAFF_USER_ID } from '$lib/server/auth';
 import { invalid, parseForm, submittedForm, unread } from '$lib/server/conform';
-import { listConnections, revokeConnectorKey } from '$lib/server/connector/keys';
 import { notFound } from '$lib/server/db/load-failure';
 import { makeZapierKey, readZapierKey, replaceZapierKey } from '$lib/server/zapier/key';
 import { readZapierDeliveries } from '$lib/server/zapier/report';
 import { countListening } from '$lib/server/zapier/subscriptions';
 import { database, platform, staff } from '../context';
-import type { Route } from './+types/_app.admin.integrations._index';
+import type { Route } from './+types/_app.admin.integrations.zapier';
 
-// the outside systems this deployment works with: Zapier's one key, the connections made from
-// Claude and ChatGPT, and a row each to QuickBooks, API keys and webhooks, which have pages of their own.
-//
-// Zapier's key is made and replaced here, shown once, and after that shown only by its head and
-// tail — with the other thing Zapier asks for when an account connects (this address) once there is
-// a key to paste beside it, and a strip over a feed that stopped reaching the Zaps. a connection is
-// made from the chat, through ./admin.connector.allow.tsx, or by the deployment's own setup
-// (`setupKeyInsert` in $lib/server/connector/keys.ts), never here; Revoke ends its key at once.
+// the one key Zapier presents to this deployment: made and replaced here, shown once, and after
+// that shown only by its head and tail, with the other thing Zapier asks for when an account
+// connects (this address) once there is a key to paste beside it, and a strip over a feed that
+// stopped reaching the Zaps.
 //
 // what the key is and why nothing can show it twice is `$lib/server/zapier/key.ts`'s header; what
 // a replace does to the Zaps on the old key is `replaceZapierKey` there. this route turns a press
@@ -50,7 +41,7 @@ import type { Route } from './+types/_app.admin.integrations._index';
 //
 // **only the deployer's session reaches this page**, the predicate ./_app.admin.members.tsx reads
 // — `context.get(staff).id === STAFF_USER_ID` — read here by the loader and by the action alike, and
-// by ./_app.tsx to leave the rail's Integrations row out for anyone else. a member's GET and
+// by ./_app.tsx to leave the rail's Integrations group out for anyone else. a member's GET and
 // POST alike are answered with the dashboard's not-found (`notFound` in
 // $lib/server/db/load-failure.ts); its body, which the error page draws, says who can open
 // this page.
@@ -70,20 +61,19 @@ import type { Route } from './+types/_app.admin.integrations._index';
 // the key over in the clear.
 
 /** the screen's name, in its heading and in the document title. */
-const SCREEN_TITLE = 'Integrations';
+const SCREEN_TITLE = 'Zapier';
 
 /** the address this screen answers on, and the one every press posts to. */
-const SCREEN = '/admin/integrations';
+const SCREEN = '/admin/integrations/zapier';
 
 /** the operator's own list of Zaps on Zapier, where an erroring or switched-off Zap is found. */
 const YOUR_ZAPS = 'https://zapier.com/app/zaps';
 
-const NOT_HERE = 'Only whoever set up this site can open Integrations.';
+const NOT_HERE = 'Only whoever set up this site can open Zapier.';
 
 const MAKE_FORM_ID = 'zapier-key-make';
 const REPLACE_FORM_ID = 'zapier-key-replace';
-const REVOKE_FORM_ID = 'connection-revoke';
-const SCREEN_FORMS = [MAKE_FORM_ID, REPLACE_FORM_ID, REVOKE_FORM_ID] as const;
+const SCREEN_FORMS = [MAKE_FORM_ID, REPLACE_FORM_ID] as const;
 
 /** what a box the request did not carry is told. */
 const MISSING = 'required';
@@ -91,21 +81,15 @@ const MISSING = 'required';
 /** the make states no box; the body says which form it came from, and nothing else. */
 const MAKE_FORM = defineForm({ id: MAKE_FORM_ID, schema: z.object({}) });
 
-/** the id of the row a press acts on, as its hidden box posts it. */
-const ROW_ID = z
-	.string({ error: MISSING })
-	.min(1, { error: MISSING })
-	.max(64, { error: 'must be at most 64 characters' });
-
 /** the replace states the id of the key the question was asked about; the header says why. */
 const REPLACE_FORM = defineForm({
 	id: REPLACE_FORM_ID,
-	schema: z.object({ key_id: ROW_ID })
-});
-
-const REVOKE_FORM = defineForm({
-	id: REVOKE_FORM_ID,
-	schema: z.object({ connection_id: ROW_ID })
+	schema: z.object({
+		key_id: z
+			.string({ error: MISSING })
+			.min(1, { error: MISSING })
+			.max(64, { error: 'must be at most 64 characters' })
+	})
 });
 
 /** what each refusal `makeZapierKey` and `replaceZapierKey` can answer with says, under the key. */
@@ -128,11 +112,10 @@ export async function loader({ context, url }: Route.LoaderArgs) {
 
 	const db = context.get(database);
 	const now = new Date();
-	const [key, listening, deliveries, connections] = await Promise.all([
+	const [key, listening, deliveries] = await Promise.all([
 		readZapierKey(db),
 		countListening(db),
-		readZapierDeliveries(db, now),
-		listConnections(db)
+		readZapierDeliveries(db, now)
 	]);
 	const report: ZapierReport = {
 		key:
@@ -158,19 +141,12 @@ export async function loader({ context, url }: Route.LoaderArgs) {
 		address: publishedOrigin(url, readPin(readAuthEnv(context.get(platform).env))),
 		report,
 		late,
-		replacing: key !== null && url.searchParams.get('confirm') === 'replace',
-		connections: connections.map((row) => ({
-			id: row.id,
-			key: `${row.prefix}…${row.lastFour}`,
-			allowedBy: row.allowedByName,
-			createdAt: row.createdAt.toISOString(),
-			lastUsedAt: row.lastUsedAt?.toISOString() ?? null
-		}))
+		replacing: key !== null && url.searchParams.get('confirm') === 'replace'
 	};
 }
 
 /**
- * every press this screen takes. **the request body is read exactly once, here** — and not at all
+ * both presses this screen takes. **the request body is read exactly once, here** — and not at all
  * for a member, who is answered before it.
  */
 export async function action(args: Route.ActionArgs) {
@@ -182,8 +158,6 @@ export async function action(args: Route.ActionArgs) {
 			return make(args, body);
 		case REPLACE_FORM_ID:
 			return replace(args, body);
-		case REVOKE_FORM_ID:
-			return revoke(args, body);
 	}
 
 	// the arms are declared inside the action for the reason ./_app.admin.integrations.api.tsx gives:
@@ -222,19 +196,10 @@ export async function action(args: Route.ActionArgs) {
 		};
 		return { made: report };
 	}
-
-	/** a connection that had already ended answers as one ended now: either way its key is dead. */
-	async function revoke({ context }: Route.ActionArgs, body: FormData) {
-		const submission = parseForm(body, REVOKE_FORM);
-		if (!submission.ok) return invalid(400, submission.reject());
-
-		await revokeConnectorKey(context.get(database), submission.value.connection_id, 'dashboard');
-		return { revoked: true };
-	}
 }
 
 /**
- * the page is read again after a refused press on Zapier's key, which react router skips for a
+ * the page is read again after this screen's own refused press, which react router skips for a
  * 4xx by default: a 409 here means the key changed under the page, and the sentence it answers
  * with names the key the row now shows.
  */
@@ -244,14 +209,14 @@ export function shouldRevalidate({
 	defaultShouldRevalidate
 }: ShouldRevalidateFunctionArgs) {
 	const form = formData?.get(WHICH_FORM);
-	const keyPress = form === MAKE_FORM_ID || form === REPLACE_FORM_ID;
-	return actionStatus === 409 && keyPress ? true : defaultShouldRevalidate;
+	const ours = SCREEN_FORMS.some((id) => id === form);
+	return actionStatus === 409 && ours ? true : defaultShouldRevalidate;
 }
 
 type Listening = ZapierReport['listening'];
 
-export default function Integrations({ loaderData, actionData }: Route.ComponentProps) {
-	const { address, report, late, replacing, connections } = loaderData;
+export default function Zapier({ loaderData, actionData }: Route.ComponentProps) {
+	const { address, report, late, replacing } = loaderData;
 	const made = actionData && 'made' in actionData ? actionData.made : undefined;
 	const [shown, done] = useShownOnce(made?.key);
 
@@ -267,11 +232,10 @@ export default function Integrations({ loaderData, actionData }: Route.Component
 	}, [refused, shownKey]);
 
 	return (
-		<Stack>
+		<Column>
 			<ScreenHeading title={SCREEN_TITLE} />
 			<FeedStrips deliveries={report.deliveries} late={late} />
-			<Section card labelledBy="integrations-zapier">
-				<h2 id="integrations-zapier">Zapier</h2>
+			<Groups>
 				<KeyRow held={report.key} refused={refused} press={press} />
 				{report.key === null ? null : (
 					<StatedValue
@@ -280,21 +244,7 @@ export default function Integrations({ loaderData, actionData }: Route.Component
 						block={<CodeSlab content={address} oneline copyable copyLabel="Copy address" />}
 					/>
 				)}
-			</Section>
-			<Connections
-				connections={connections}
-				answer={actionData !== undefined && 'revoked' in actionData ? actionData : null}
-			/>
-			<ul className="adm-card adm-links">
-				{PAGES.map(({ to, name }) => (
-					<li key={to}>
-						<Link to={to} className="adm-links__link">
-							{name}
-							<Mark name="chevron-right" />
-						</Link>
-					</li>
-				))}
-			</ul>
+			</Groups>
 			{replacing && report.key !== null ? (
 				<ReplaceCard held={report.key} listening={report.listening} press={press} />
 			) : null}
@@ -309,100 +259,7 @@ export default function Integrations({ loaderData, actionData }: Route.Component
 					{made?.press === 'replace' && made.disconnected > 0 ? <Disconnected made={made} /> : null}
 				</ShownOnce>
 			) : null}
-		</Stack>
-	);
-}
-
-/** the integrations with pages of their own. */
-const PAGES = [
-	{ to: href('/admin/integrations/quickbooks'), name: 'QuickBooks' },
-	{ to: href('/admin/integrations/api'), name: 'API keys' },
-	{ to: href('/admin/integrations/webhooks'), name: 'Webhooks' }
-];
-
-type Connection = Route.ComponentProps['loaderData']['connections'][number];
-
-/**
- * every live connection, each with the press that ends it. a revoke takes its row and the press on
- * it off the page, so the heading takes the focus and a toast says what happened.
- */
-function Connections({
-	connections,
-	answer
-}: {
-	readonly connections: readonly Connection[];
-	/** the last press's answer where it was a revoke that landed. */
-	readonly answer: { readonly revoked: boolean } | null;
-}) {
-	const heading = useRef<HTMLHeadingElement>(null);
-	const navigation = useNavigation();
-	// not while another revoke is under way, and not before the list has been read again.
-	const landed =
-		answer !== null &&
-		(navigation.state === 'idle' || navigation.formData?.get(WHICH_FORM) !== REVOKE_FORM.id);
-	useEffect(() => {
-		if (landed && document.activeElement === document.body) heading.current?.focus();
-	}, [landed]);
-	useLandedToast(answer, landed ? 'Connection revoked' : null);
-
-	return (
-		<Section card labelledBy="integrations-connections">
-			<h2 id="integrations-connections" ref={heading} tabIndex={-1}>
-				Claude & ChatGPT connections
-			</h2>
-			{connections.length === 0 ? (
-				<p className="adm-hint">No connections yet.</p>
-			) : (
-				<ul className="adm-connections">
-					{connections.map((connection) => (
-						<ConnectionRow key={connection.id} connection={connection} />
-					))}
-				</ul>
-			)}
-		</Section>
-	);
-}
-
-function ConnectionRow({ connection }: { readonly connection: Connection }) {
-	const navigation = useNavigation();
-	const revoking =
-		navigation.state !== 'idle' && navigation.formData?.get('connection_id') === connection.id;
-	return (
-		<li className="adm-connection">
-			<p className="adm-connection__key">{connection.key}</p>
-			<dl className="adm-connection__facts">
-				<dt>Allowed by</dt>
-				<dd>{connection.allowedBy}</dd>
-				<dt>Created</dt>
-				<dd>
-					<LocalTime at={connection.createdAt} style="day-time" />
-				</dd>
-				<dt>Last used</dt>
-				<dd>
-					{connection.lastUsedAt === null ? (
-						'Never'
-					) : (
-						<LocalTime at={connection.lastUsedAt} style="day-time" />
-					)}
-				</dd>
-			</dl>
-			<Form method="post" preventScrollReset className="adm-connection__press">
-				<input {...whichForm(REVOKE_FORM.id)} />
-				<input type="hidden" name="connection_id" value={connection.id} />
-				<Button
-					type="submit"
-					variant="danger"
-					aria-label={`Revoke ${connection.key}`}
-					aria-busy={revoking}
-					aria-disabled={revoking || undefined}
-					onClick={(event) => {
-						if (revoking) event.preventDefault();
-					}}
-				>
-					Revoke
-				</Button>
-			</Form>
-		</li>
+		</Column>
 	);
 }
 

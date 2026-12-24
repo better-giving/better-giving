@@ -179,7 +179,7 @@ function rail(root: HTMLElement): string[] {
 	].map((node) => node.textContent ?? '');
 }
 
-it('draws the deployer’s rows in order, under one heading', async () => {
+it('draws the deployer’s rows in order, under two headings', async () => {
 	const root = await frameAt('/admin/forms');
 
 	expect(rail(root)).toEqual([
@@ -195,9 +195,14 @@ it('draws the deployer’s rows in order, under one heading', async () => {
 		'Programs',
 		'Settings',
 		'Members',
-		'Integrations',
 		'Payments',
-		'Books'
+		'Books',
+		'Integrations',
+		'API',
+		'Webhooks',
+		'QuickBooks',
+		'Zapier',
+		'Claude & ChatGPT'
 	]);
 });
 

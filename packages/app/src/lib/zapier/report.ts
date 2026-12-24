@@ -1,5 +1,5 @@
 // the one key Zapier presents to this deployment, and the Zaps listening on it, as the dashboard's
-// Integrations page (../../routes/_app.admin.integrations._index.tsx) reads them and its presses answer.
+// Zapier page (../../routes/_app.admin.integrations.zapier.tsx) reads them and its presses answer.
 //
 // a leaf that imports nothing, so $lib/server/zapier/ can build the reading to this shape and the
 // page can draw it.

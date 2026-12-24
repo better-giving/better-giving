@@ -132,6 +132,8 @@
 			"types": "./src/registry-types/filter-params.d.ts",
 			"default": "./src/registry/helpers/filter-params.ts"
 		},
+		"./brand/quickbooks.png": "./src/styles/brand/quickbooks.png",
+		"./brand/zapier.png": "./src/styles/brand/zapier.png",
 		"./styles/fonts.css": "./src/styles/fonts.css",
 		"./styles/fonts/RedHatDisplay-SemiBold.woff2": "./src/styles/fonts/RedHatDisplay-SemiBold.woff2",
 		"./styles/fonts/RedHatDisplay-Bold.woff2": "./src/styles/fonts/RedHatDisplay-Bold.woff2",

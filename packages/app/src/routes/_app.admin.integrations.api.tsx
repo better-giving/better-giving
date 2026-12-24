@@ -9,9 +9,9 @@ import { Field } from '@better-giving/operator/components/forms/Field';
 import { Column, Grouped, Groups } from '@better-giving/operator/components/shell/Layout';
 import { getFormProps } from '@conform-to/react';
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { data, Form, href, Link, useNavigate, useNavigation } from 'react-router';
+import { data, Form, Link, useNavigate, useNavigation } from 'react-router';
 import { z } from 'zod';
-import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
+import { ScreenHeading } from '$lib/admin/crumbs';
 import { screenTitle } from '$lib/admin/screen-title';
 import { LocalTime } from '$lib/admin/viewer-time.react';
 import { type AdminActionData, boxProps, useAdminForm, whichForm } from '$lib/admin/use-admin-form';
@@ -40,7 +40,7 @@ import type { Route } from './+types/_app.admin.integrations.api';
 //
 // **only the deployer's session reaches this page**, the predicate ./_app.admin.members.tsx reads
 // — `context.get(staff).id === STAFF_USER_ID` — read here by the loader and by the action alike, and
-// by ./_app.tsx to leave the rail's Integrations row out for anyone else. a member's GET and
+// by ./_app.tsx to leave the rail's Integrations group out for anyone else. a member's GET and
 // POST alike are answered with the dashboard's not-found (`notFound` in
 // $lib/server/db/load-failure.ts), the panel an address nothing serves draws, since the rail
 // offers them no way here; its body, which that panel draws, says who can open this page.
@@ -65,7 +65,7 @@ import type { Route } from './+types/_app.admin.integrations.api';
 // one control that stands through both answers.
 
 /** the screen's name, in its heading and in the document title. */
-const SCREEN_TITLE = 'API keys';
+const SCREEN_TITLE = 'API';
 
 /** the address this screen answers on, and the one a revoke redirects back to. */
 const SCREEN = '/admin/integrations/api';
@@ -108,13 +108,6 @@ const REVOKE_FORM = defineForm({
 
 /** what a member who opens this page reads: the error page draws it ($lib/error-state.tsx). */
 const NOT_HERE = 'Only whoever set up this site can open API keys.';
-
-export const handle = {
-	crumbs: ({ pathname }) => [
-		{ href: href('/admin/integrations'), label: 'Integrations' },
-		{ href: pathname, label: SCREEN_TITLE }
-	]
-} satisfies CrumbHandle;
 
 export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];

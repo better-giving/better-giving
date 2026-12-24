@@ -27,7 +27,7 @@ import { connectorHarness, DEPLOYMENT, ORIGIN, under } from '../connector-routes
 import { mountRoutes } from '../route-request.testing';
 import { signInAsMember } from '../staff-session.testing';
 import * as layout from './_app';
-import * as connections from './_app.admin.integrations._index';
+import * as connections from './_app.admin.integrations.connector';
 import * as integrationsSurface from './integrations.v1';
 import * as integrationsGifts from './integrations.v1.gifts';
 import * as zapierSurface from './zapier';
@@ -59,7 +59,7 @@ const h = connectorHarness(() => ({
 	unserved: under('*', unserved),
 	connections: mountRoutes([
 		{ path: undefined, module: layout },
-		{ path: 'admin/integrations', module: connections }
+		{ path: 'admin/integrations/connector', module: connections }
 	]),
 	photo: mountRoutes([{ path: 'photo/:token', module: photo }]),
 	photoBearer: mountRoutes([{ path: 'photo', module: photoBearer }]),
@@ -597,7 +597,7 @@ describe('Revoke on the dashboard', () => {
 		const short = `${key.slice(0, 8)}…${key.slice(-4)}`;
 		const listed = (await (
 			await route('connections')(
-				new Request(`${ORIGIN}/admin/integrations`, { headers: { cookie: h.deployer } }),
+				new Request(`${ORIGIN}/admin/integrations/connector`, { headers: { cookie: h.deployer } }),
 				{ env: DEPLOYMENT.env }
 			)
 		).json()) as { connections: { id: string; key: string; allowedBy: string }[] };
@@ -610,7 +610,7 @@ describe('Revoke on the dashboard', () => {
 		body.set('__form_id__', 'connection-revoke');
 		body.set('connection_id', shown?.id ?? '');
 		const pressed = await route('connections')(
-			new Request(`${ORIGIN}/admin/integrations`, {
+			new Request(`${ORIGIN}/admin/integrations/connector`, {
 				method: 'POST',
 				headers: { cookie: h.deployer, origin: ORIGIN, 'sec-fetch-site': 'same-origin' },
 				body

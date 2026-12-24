@@ -18,11 +18,13 @@ import { handle as donorHandle } from '../../routes/_app.admin.donors.$id';
 import * as donorsModule from '../../routes/_app.admin.donors._index';
 import * as subscribersModule from '../../routes/_app.admin.donors.subscribers._index';
 import * as formsModule from '../../routes/_app.admin.forms._index';
-import * as integrationsModule from '../../routes/_app.admin.integrations._index';
-import { handle as apiHandle } from '../../routes/_app.admin.integrations.api';
+import * as apiModule from '../../routes/_app.admin.integrations.api';
+import * as connectorModule from '../../routes/_app.admin.integrations.connector';
+import * as quickbooksModule from '../../routes/_app.admin.integrations.quickbooks';
 import { handle as destinationHandle } from '../../routes/_app.admin.integrations.webhooks.$id';
-import { handle as webhooksHandle } from '../../routes/_app.admin.integrations.webhooks._index';
+import * as webhooksModule from '../../routes/_app.admin.integrations.webhooks._index';
 import { handle as newDestinationHandle } from '../../routes/_app.admin.integrations.webhooks.new';
+import * as zapierModule from '../../routes/_app.admin.integrations.zapier';
 import * as membersModule from '../../routes/_app.admin.members';
 import { handle as passwordHandle } from '../../routes/_app.admin.members_.password';
 import * as paymentsModule from '../../routes/_app.admin.payments';
@@ -204,36 +206,15 @@ const NESTED: readonly (readonly [string, Screen & { section: string }, string])
 		'Campaigns'
 	],
 	[
-		'the API keys',
-		{
-			path: '/admin/integrations/api',
-			at: '/admin/integrations/api',
-			handle: apiHandle,
-			section: '/admin/integrations'
-		},
-		'Integrations'
-	],
-	[
-		'the webhooks',
-		{
-			path: '/admin/integrations/webhooks',
-			at: '/admin/integrations/webhooks',
-			handle: webhooksHandle,
-			section: '/admin/integrations'
-		},
-		'Integrations'
-	],
-	[
 		'a webhook destination',
 		{
 			path: '/admin/integrations/webhooks/:id',
 			at: '/admin/integrations/webhooks/1',
 			handle: destinationHandle,
 			loaderData: { title: 'crm.example.net/webhooks/better-giving' },
-			section: '/admin/integrations',
-			between: { label: 'Webhooks', href: '/admin/integrations/webhooks' }
+			section: '/admin/integrations/webhooks'
 		},
-		'Integrations'
+		'Webhooks'
 	],
 	[
 		'a new webhook destination',
@@ -241,10 +222,9 @@ const NESTED: readonly (readonly [string, Screen & { section: string }, string])
 			path: '/admin/integrations/webhooks/new',
 			at: '/admin/integrations/webhooks/new',
 			handle: newDestinationHandle,
-			section: '/admin/integrations',
-			between: { label: 'Webhooks', href: '/admin/integrations/webhooks' }
+			section: '/admin/integrations/webhooks'
 		},
-		'Integrations'
+		'Webhooks'
 	],
 	[
 		'your password',
@@ -291,8 +271,12 @@ const PAGES = [
 	['/admin/settings/organisation', organisationModule],
 	['/admin/members', membersModule],
 	['/admin/payments', paymentsModule],
-	['/admin/integrations', integrationsModule],
-	['/admin/books', booksModule]
+	['/admin/books', booksModule],
+	['/admin/integrations/api', apiModule],
+	['/admin/integrations/webhooks', webhooksModule],
+	['/admin/integrations/quickbooks', quickbooksModule],
+	['/admin/integrations/zapier', zapierModule],
+	['/admin/integrations/connector', connectorModule]
 ] as const;
 
 /** the heading a page with a sidebar entry draws: its h1 hidden, and no trail. */

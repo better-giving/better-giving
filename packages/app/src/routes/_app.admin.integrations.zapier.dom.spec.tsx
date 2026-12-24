@@ -1,16 +1,13 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, data } from 'react-router';
-import { renderToString } from 'react-dom/server';
 import { expect, it, onTestFinished } from 'vitest';
-import { dismissToasts, toasts, withToasts } from '$lib/admin/toasts.testing';
-import { browserIn } from '$lib/admin/viewer-time.testing';
-import Integrations, { shouldRevalidate } from './_app.admin.integrations._index';
+import { withToasts } from '$lib/admin/toasts.testing';
+import Zapier, { shouldRevalidate } from './_app.admin.integrations.zapier';
 
-// what the Integrations page draws from its reading and does with the answers its presses get: the
-// key shown once in the card, a refusal said under the key, the question a replace asks, the strip
-// over a feed that stopped, and the live connections with the press that ends each. the server half
-// is ./_app.admin.integrations._index.db.spec.ts; what is asserted here is words, focus and which
+// what the Zapier page draws from its reading and does with the answers its presses get: the key
+// shown once in the card, a refusal said under the key, the question a replace asks, and the strip
+// over a feed that stopped. the server half is ./_app.admin.integrations.zapier.db.spec.ts; what is asserted here is words, focus and which
 // element is on the page, never a class or a computed style.
 
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
@@ -29,7 +26,7 @@ function mount(tree: ReactNode): HTMLElement {
 	return root;
 }
 
-const SCREEN = '/admin/integrations';
+const SCREEN = '/admin/integrations/zapier';
 const KEY = 'bgz_7Qm2Xc9Lr4Tz8Vh1Nw6Pd3Ks5Yb0EjRaQm2Xc9LpEjRa';
 const ADDRESS = 'https://give.riverbanktrust.org';
 
@@ -42,15 +39,6 @@ type Reading = {
 	};
 	late: boolean;
 	replacing: boolean;
-	connections: Connection[];
-};
-
-type Connection = {
-	id: string;
-	key: string;
-	allowedBy: string;
-	createdAt: string;
-	lastUsedAt: string | null;
 };
 
 const NOBODY = { newGift: 0, newDonor: 0, giftRefunded: 0 };
@@ -67,7 +55,6 @@ function reading(over: Partial<Reading> = {}, report: Partial<Reading['report']>
 		address: ADDRESS,
 		late: false,
 		replacing: false,
-		connections: [],
 		...over,
 		report: { key: null, listening: NOBODY, deliveries: QUIET, ...report }
 	};
@@ -83,7 +70,7 @@ function page(loaderData: Reading, actionData?: object): ReactNode {
 		{
 			path: SCREEN,
 			Component: () =>
-				createElement(Integrations as never, { loaderData, actionData, params: {}, matches: [] })
+				createElement(Zapier as never, { loaderData, actionData, params: {}, matches: [] })
 		}
 	]);
 	return createElement(Stub, { initialEntries: [SCREEN] });
@@ -157,7 +144,7 @@ async function flow(
 	const Stub = createRoutesStub([
 		{
 			path: SCREEN,
-			Component: Integrations as never,
+			Component: Zapier as never,
 			shouldRevalidate,
 			loader: async ({ request }) => {
 				if (posted.length > 0) await round.reload;
@@ -403,127 +390,4 @@ it('re-reads the page after its own refused press, and otherwise takes the defau
 	expect(shouldRevalidate(args('zapier-key-replace', 409))).toBe(true);
 	expect(shouldRevalidate(args('zapier-key-replace', 400))).toBe(false);
 	expect(shouldRevalidate(args('sign-out', 409))).toBe(false);
-});
-
-const CONNECTED: Connection = {
-	id: 'c1',
-	key: 'bgc_7Qm2…a1b2',
-	allowedBy: 'Ada Okafor',
-	// late on 21 Oct UTC, which is already 22 Oct in Manila.
-	createdAt: '2026-10-21T16:23:00.000Z',
-	lastUsedAt: '2026-10-25T16:00:00.000Z'
-};
-
-/** each fact of the first connection on the page, by its name. */
-const facts = (root: Element) =>
-	Object.fromEntries(
-		[...root.querySelectorAll('dl dt')].map((dt) => [
-			dt.textContent,
-			dt.nextElementSibling?.textContent
-		])
-	);
-
-it('states who allowed a connection, and when it was made and last used in the viewer’s zone', () => {
-	browserIn('Asia/Manila');
-
-	const root = screen(reading({ connections: [CONNECTED] }));
-
-	expect(root.textContent).toContain('bgc_7Qm2…a1b2');
-	expect(facts(root)).toEqual({
-		'Allowed by': 'Ada Okafor',
-		Created: '22 Oct 2026, 00:23',
-		'Last used': '26 Oct 2026, 00:00'
-	});
-	expect(root.textContent).not.toContain('No connections yet.');
-});
-
-it('says Never for a connection nothing has used, and says so where there is no connection', () => {
-	expect(
-		facts(screen(reading({ connections: [{ ...CONNECTED, lastUsedAt: null }] })))['Last used']
-	).toBe('Never');
-	expect(screen(reading()).textContent).toContain('No connections yet.');
-});
-
-it('leaves a connection’s times out of the server’s markup until the viewer’s zone is known', () => {
-	// no `admin_zone` cookie, so no ViewerZoneProvider names a zone above the screen.
-	const held = document.createElement('div');
-	held.innerHTML = renderToString(withToasts(page(reading({ connections: [CONNECTED] }))));
-
-	expect(facts(held)).toEqual({ 'Allowed by': 'Ada Okafor', Created: '', 'Last used': '' });
-});
-
-it('revokes the connection pressed, says so and leaves the focus on the list’s heading', async () => {
-	let connections = [CONNECTED, { ...CONNECTED, id: 'c2', key: 'bgc_9Lr4…c3d4' }];
-	const Stub = createRoutesStub([
-		{
-			path: SCREEN,
-			Component: Integrations as never,
-			shouldRevalidate,
-			loader: () => reading({ connections }),
-			action: async ({ request }) => {
-				const body = await request.formData();
-				expect(body.get('__form_id__')).toBe('connection-revoke');
-				connections = connections.filter(({ id }) => id !== body.get('connection_id'));
-				return { revoked: true };
-			}
-		}
-	]);
-	const root = mount(createElement(Stub, { initialEntries: [SCREEN] }));
-	await settle();
-
-	const press = named(root, 'Revoke bgc_9Lr4…c3d4');
-	press.focus();
-	await act(async () => press.click());
-	await settle();
-
-	expect(root.textContent).not.toContain('bgc_9Lr4…c3d4');
-	expect(root.textContent).toContain('bgc_7Qm2…a1b2');
-	expect(await toasts()).toEqual(['Connection revoked']);
-	expect(document.activeElement?.textContent).toBe('Claude & ChatGPT connections');
-});
-
-it('says each revoke once it has landed, and not while it is under way', async () => {
-	let connections = [CONNECTED, { ...CONNECTED, id: 'c2', key: 'bgc_9Lr4…c3d4' }];
-	let answer = () => {};
-	const Stub = createRoutesStub([
-		{
-			path: SCREEN,
-			Component: Integrations as never,
-			shouldRevalidate,
-			loader: () => reading({ connections }),
-			action: async ({ request }) => {
-				const body = await request.formData();
-				await new Promise<void>((resolve) => {
-					answer = resolve;
-				});
-				connections = connections.filter(({ id }) => id !== body.get('connection_id'));
-				return { revoked: true };
-			}
-		}
-	]);
-	const root = mount(createElement(Stub, { initialEntries: [SCREEN] }));
-	await settle();
-
-	const revoke = async (key: string) => {
-		const press = named(root, `Revoke ${key}`);
-		press.focus();
-		await act(async () => press.click());
-		await settle();
-		expect(await toasts()).toEqual([]);
-		answer();
-		await settle();
-		expect(await toasts()).toEqual(['Connection revoked']);
-		expect(document.activeElement?.textContent).toBe('Claude & ChatGPT connections');
-		await dismissToasts();
-	};
-	await revoke('bgc_9Lr4…c3d4');
-	await revoke('bgc_7Qm2…a1b2');
-});
-
-it('opens QuickBooks, API keys and webhooks on pages of their own', () => {
-	const root = screen(reading());
-
-	expect(named(root, 'QuickBooks').getAttribute('href')).toBe('/admin/integrations/quickbooks');
-	expect(named(root, 'API keys').getAttribute('href')).toBe('/admin/integrations/api');
-	expect(named(root, 'Webhooks').getAttribute('href')).toBe('/admin/integrations/webhooks');
 });

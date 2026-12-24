@@ -5984,7 +5984,7 @@
 		gap: var(--admin-space-7);
 	}
 
-	/* the Integrations screen: the live connections, one under another, each its key, its
+	/* the Claude & ChatGPT screen: the live connections, one under another, each its key, its
 	   facts and the press that ends it. */
 	.adm-connections > * + * {
 		margin-block-start: var(--admin-space-6);
@@ -6028,33 +6028,6 @@
 			grid-column: 2;
 			grid-row: 1 / span 2;
 		}
-	}
-
-	/* a card of rows that each open a page: the whole row is the press, in the page's ink. */
-	.adm-links {
-		gap: 0;
-		padding-block: var(--admin-space-3);
-	}
-
-	.adm-links > * + * {
-		border-block-start: var(--admin-rule);
-	}
-
-	.adm-links__link,
-	.adm-links__link:visited {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--admin-space-5);
-		min-block-size: var(--admin-touch-min);
-		font-weight: var(--admin-value-weight);
-		color: var(--admin-ink);
-		text-decoration: none;
-	}
-
-	.adm-links__link:hover,
-	.adm-links__link.is-hover {
-		text-decoration: underline;
 	}
 
 	/* the Allow screen: one panel near the top of a page of its own, with the chat's mark and Better

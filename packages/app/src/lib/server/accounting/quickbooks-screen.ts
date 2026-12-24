@@ -104,7 +104,7 @@ type QuickbooksBacklogLine = {
 };
 
 /**
- * how long the screen waits on Intuit for the chart before it draws the "can't be reached" state.
+ * how long the screen waits on Intuit for the chart before it draws the "didn’t respond" state.
  * the adapter gives each call 20 seconds (`TIMEOUT_MS` in ./quickbooks.ts), and a read that renews
  * the credential first is two calls.
  */

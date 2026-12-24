@@ -172,7 +172,7 @@ Disconnect revokes the credential at Intuit and drops the connection here. Nothi
 
 Optional. It starts a Zap on three events: a settled gift (each charge of a recurring gift included), a donor's first settled gift, and money from a gift going back to the donor, which is a refund or a dispute the organisation lost. A refund the processor reports as failed after its event was queued is dropped if that event has not gone out yet. One already sent has reached your Zaps, and no event follows to say the money came back. A gift refunded before its New Gift delivery went out is still delivered. Each reaches your Zaps within about a minute. A burst goes over at the delivery pace under [Background work](../DEPLOY.md#background-work).
 
-On your dashboard, under Integrations, press Generate in the Zapier card. The key is shown once: copy it then. Afterwards the card shows the two things Zapier asks for, this deployment's address and the key, with only the key's first and last characters. A key that is lost is replaced, never shown again.
+On your dashboard, under Integrations → Zapier, press Generate. The key is shown once: copy it then. Afterwards the page shows the two things Zapier asks for, this deployment's address and the key, with only the key's first and last characters. A key that is lost is replaced, never shown again.
 
 Then open the Better Giving Zapier app, reached through the invite link Zapier gives whoever pushed it from `packages/zapier`. Connect an account with the address and the key, and build Zaps on New Gift, New Donor, or Gift Refunded.
 
@@ -182,4 +182,4 @@ When it stops. A delivery Zapier turns away is retried with a growing wait, and 
 
 ## Your own systems
 
-The read API and the webhooks are described at your deployment's address followed by `/integrations/openapi.json`. `/integrations/agent-prompt.md` says the same as instructions for an AI coding agent. Both are served without a key, and the dashboard's Integrations → API keys page links the first and copies the second.
+The read API and the webhooks are described at your deployment's address followed by `/integrations/openapi.json`. `/integrations/agent-prompt.md` says the same as instructions for an AI coding agent. Both are served without a key, and the dashboard's Integrations → API page links the first and copies the second.
