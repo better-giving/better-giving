@@ -55,7 +55,6 @@ const SCREEN_HEADING = {
 	}
 };
 
-/** the Home page's Reset to default: what it replaces, one row each, and that it is final. */
 export function ResetConfirm({ resetting, onReset, onCancel, refusal }: ResetConfirmProps) {
 	const refusalId = useId();
 	return (

@@ -242,7 +242,13 @@ export function SectionCard({
 						<div className="ds-card-footer adm-actions">
 							{refusal && !pending ? (
 								<p className="adm-momentary adm-momentary--blocked" role="alert">
-									<MarkedText text={retry ? 'Not saved. Try again.' : refusal} />
+									{retry ? (
+										<>
+											Not saved.<span className="adm-vh"> Try again.</span>
+										</>
+									) : (
+										<MarkedText text={refusal} />
+									)}
 								</p>
 							) : null}
 							<SettingsSave

@@ -357,7 +357,7 @@ describe('Settings', () => {
 		const answer = await press(pageId, EDIT_FORMS.campaignGiving, GIVING_BOXES([], '25'));
 		expect(refusal(answer)).toMatchObject({
 			status: 400,
-			error: { min_minor: ['Must be at least the benefit’s fair market value, $80.'] }
+			error: { min_minor: ['at least $80 to cover the benefit’s fair market value'] }
 		});
 		expect((await stored(pageId)).owned.minMinor).toBe(8000);
 	});
@@ -372,7 +372,7 @@ describe('Settings', () => {
 			status: 400,
 			error: {
 				benefit_value_minor: [
-					'Must be no more than the smallest gift, $5. Change that in Goal and amounts first.'
+					'no more than $5 unless you raise the smallest gift in Goal and amounts first'
 				]
 			}
 		});

@@ -46,8 +46,8 @@ import { type GiftFormReserve, giftFormReserve } from './reserve';
 // ../donations/quote.ts) — a donor page is on no form's `allowed_origins`, so removing a site never
 // takes one down.
 //
-// the box opens where the document's switches say. whether monthly is offered at all stays the
-// served config's: "Open on monthly" on a deployment offering none opens as today.
+// the page sets the monthly giving and dedication defaults. when monthly gifts are unavailable,
+// the box opens on a one-time gift even if the page requests monthly giving.
 //
 // the stored document is read under ./document.ts's policy. one the rule now refuses draws the
 // plain page — the donation box alone — so a page broken by a narrowed rule still takes gifts while

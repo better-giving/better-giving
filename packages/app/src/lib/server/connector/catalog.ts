@@ -43,7 +43,7 @@ export function contentCatalog() {
 		},
 		publishing: {
 			description:
-				'A page holds one version. An edit to a published campaign, or to the donation page, which is always published, is live at once: donors see it as soon as it is written, and nothing undoes it. An edit to a campaign that is not published is seen by nobody but staff. campaigns.publish with published true opens a campaign’s page to donors as it stands, and with published false closes it.'
+				'A page holds one version. Saved edits go live immediately on the donation page and on published campaigns that have not ended. Only staff can see unpublished campaigns. Set published to true or false with campaigns.publish to show or hide a campaign. When a published campaign ends, donors see its closing message.'
 		}
 	};
 }

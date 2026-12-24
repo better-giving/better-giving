@@ -390,7 +390,7 @@ export type CampaignSettingsSeed = DonationPageSettingsSeed & { readonly hasBene
 /** where a page stands, for the presses its editor draws ($lib/server/pages/section-seeds.ts). */
 export type PageStatus = {
 	readonly state: PageState;
-	/** a campaign's Published switch, as stored: on for one that has ended too. */
+	/** a campaign's Published switch, independent of its end date. */
 	readonly published: boolean;
 	/** the date still applies while the campaign is unpublished. */
 	readonly ended: boolean;

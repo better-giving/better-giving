@@ -305,7 +305,7 @@ async function saveCampaignGiving(db: Db, target: CampaignTarget, body: FormData
 			if (benefitValueMinor !== null && minMinor < benefitValueMinor) {
 				return refusedUnder(
 					EDIT_BOXES.minMinor,
-					`Must be at least the benefit’s fair market value, ${formatMinorBrief(benefitValueMinor, currency)}.`
+					`at least ${formatMinorBrief(benefitValueMinor, currency)} to cover the benefit’s fair market value`
 				);
 			}
 			const read = readSuggestedAmounts(rows, minMinor, maxMinor);
@@ -409,7 +409,7 @@ async function saveCampaignBenefit(db: Db, target: CampaignTarget, body: FormDat
 			if (benefit !== null && benefit.valueMinor > minMinor) {
 				return refusedUnder(
 					EDIT_BOXES.benefitValue,
-					`Must be no more than the smallest gift, ${formatMinorBrief(minMinor, currency)}. Change that in Goal and amounts first.`
+					`no more than ${formatMinorBrief(minMinor, currency)} unless you raise the smallest gift in Goal and amounts first`
 				);
 			}
 			return {
@@ -475,7 +475,7 @@ export async function saveCampaignMedia(
 			400,
 			submission.reject({
 				fieldErrors: {
-					[EDIT_BOXES.story]: ['couldn’t be read. Reload the page and enter the description again.']
+					[EDIT_BOXES.story]: ['reload the page and enter the description again']
 				}
 			})
 		);
