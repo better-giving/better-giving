@@ -52,9 +52,9 @@ import { Mark } from './Mark.jsx';
  *   stating that rule a second time, in a module that cannot see the mark it also decides.
  * @property {boolean | undefined} [dim] a line whose subject does not exist yet. it composes with
  *   the tone rather than replacing it — the line already carries the tone it will read as once the
- *   thing is real — and takes the whole row back to muted ink: the label and any link inside it and
- *   the sentence, as well as the mark and the word. a run of lines lit one at a time is what a
- *   chain making those things reports as it reaches each one.
+ *   thing is real — and takes the whole row back to muted ink: the label and the sentence, as
+ *   well as the mark and the word. a link inside the label keeps the link ink. a run of lines lit
+ *   one at a time is what a chain making those things reports as it reaches each one.
  * @property {boolean | undefined} [locked] a section whose step cannot be taken until the one
  *   before it is done. it is drawn as `dim` is and shut, and the summary refuses to open by pointer
  *   and by keyboard alike and says so with `aria-disabled` — a fold that opened onto a form nothing

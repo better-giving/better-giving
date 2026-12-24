@@ -577,7 +577,8 @@ body {
  * profile head's included: a box that a later step grows past the screen's height scrolls with the
  * page, so its lower edge and what stands under it can always be reached.
  *
- * ink. `--page-accent` is what a link and a listed tier's amount are drawn in, brand 11.
+ * ink. `--page-accent` is what a link and a listed tier's amount are drawn in, brand 11, and a
+ * link steps to brand 12 under a mouse.
  * `--page-ring` is the focus ring, `--_n1` on the feature's scrim and the form's elsewhere. a tier
  * card on its plane, a share press, and a program option on its control ground, each sets its own
  * ink.
@@ -594,10 +595,32 @@ body {
 	text-underline-offset: 0.15em; /* raw-length-ok: a text metric, so it follows the words' own size. */
 }
 
+/* a link is told by its ink, and is underlined under a mouse or the keyboard only. a tap leaves
+   `:hover` on the link it hit, so hover is drawn only where a fine pointer can. the line is stated
+   at no weight, so a press drawn on an `<a>` keeps its own. */
+:where(.page-ground a) {
+	text-decoration-line: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.page-ground a:where(:hover) {
+		color: var(--_a12);
+	}
+
+	:where(.page-ground a:hover) {
+		text-decoration-line: underline;
+	}
+}
+
+:where(.page-ground a:focus-visible) {
+	text-decoration-line: underline;
+}
+
 /* a link drawn as the registry's secondary press anywhere under the ground (the entry card's, the
    supporter area's) takes back
    `ds-btn-secondary`'s ink, gray 12, which the form names `--_n12`.
-   level with the rule above and after it, so the registry's disabled and busy gray still outrank it. */
+   level with `.page-ground a` and its hover ink above and after both, so the registry's disabled and
+   busy gray still outrank it. */
 .page-ground a:where(.ds-btn-secondary) {
 	color: var(--_n12);
 }
@@ -1907,7 +1930,6 @@ body {
 .page-video-error a {
 	font-size: var(--_t-sm);
 	line-height: var(--page-profile-lh-small);
-	text-decoration: underline;
 }
 
 .page-video-caption {

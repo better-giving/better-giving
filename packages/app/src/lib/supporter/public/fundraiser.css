@@ -85,8 +85,7 @@
 }
 
 /* the line over the title: the organisation's logo and name, a way to the donation page. the name
-   is the text ink, the lead-in the quiet one; under the pointer the name takes the page's link
-   ink. */
+   is drawn as the page's links are and the lead-in in the quiet ink. */
 .page-ground a.fundraiser-for {
 	display: inline-flex;
 	align-items: center;
@@ -100,12 +99,18 @@
 
 .fundraiser-for-name {
 	font-weight: var(--_w-bold);
-	color: var(--_n12);
+	color: var(--page-accent);
 }
 
-.page-ground a.fundraiser-for:hover .fundraiser-for-name {
-	color: var(--page-accent);
-	text-decoration: underline;
+@media (hover: hover) and (pointer: fine) {
+	.fundraiser-for:hover .fundraiser-for-name {
+		color: var(--_a12);
+		text-decoration-line: underline;
+	}
+}
+
+.fundraiser-for:focus-visible .fundraiser-for-name {
+	text-decoration-line: underline;
 }
 
 .fundraiser-for-logo,

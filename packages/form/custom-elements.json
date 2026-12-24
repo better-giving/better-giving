@@ -175,7 +175,7 @@
 						},
 						{
 							"name": "link",
-							"description": "The text link on the thank-you, `Open your gift page`, to the gift's own page in the same tab: the details an employer's matching portal asks for, and the employer field for a donor who names one later. It is drawn only on a thank-you whose deployment has the gift page and its mail, in place of the employer ask once that ask is sent or skipped. The element draws it as words with no fill, no edge and no padding, in the registry's link ink at the card's quiet type size and its labels' weight, underlined as every link on the card is, a step darker under a pointer, with the card's focus ring. It is an `<a href>`, so a `::part(link)` rule setting `display: none` takes away the one place this card names the gift page; the receipt email names it too."
+							"description": "The text link on the thank-you, `Open your gift page`, to the gift's own page in the same tab: the details an employer's matching portal asks for, and the employer field for a donor who names one later. It is drawn only on a thank-you whose deployment has the gift page and its mail, in place of the employer ask once that ask is sent or skipped. The element draws it as words with no fill, no edge and no padding, in the registry's link ink at the card's quiet type size and its labels' weight, a step darker and underlined under a mouse, and underlined inside the card's focus ring on keyboard focus, as every link on the card is. It is an `<a href>`, so a `::part(link)` rule setting `display: none` takes away the one place this card names the gift page; the receipt email names it too."
 						}
 					],
 					"slots": [

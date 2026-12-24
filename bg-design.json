@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/operator/src/registry",
-  "registryVersion": "10.0.0",
+  "registryVersion": "10.1.0",
   "items": {
     "app-shell-css": {
       "version": "4.0.1",
@@ -240,10 +240,10 @@
       }
     },
     "spam-check-css": {
-      "version": "1.0.1",
+      "version": "1.1.0",
       "files": {
-        "styles/spam-check-css.css": "cfa03e5c60318e6dd9246b3ebe03231050955834097ba5420fa9c5f7aa4b5209",
-        "styles/spam-check-css.usage.md": "9c627e55b491bbdfd9fcc412c354f56dedff4cc429ca64c8acea315bbf6c4809"
+        "styles/spam-check-css.css": "9ba609283c004dbcc457807db81fa4e1a8e24578392a4ad9151dd2784e56a664",
+        "styles/spam-check-css.usage.md": "af1cd35229acb3ea1716e41cf894ef72064f3b70ec72829387470ae238e9dd1a"
       }
     },
     "sparkline-css": {
@@ -282,10 +282,10 @@
       }
     },
     "table-css": {
-      "version": "1.2.9",
+      "version": "1.2.10",
       "files": {
         "styles/table-css.css": "0ff7e2f77a079267bbda2aa649114a6a895103d0e98d9237d10a853cd429a164",
-        "styles/table-css.usage.md": "bb60fd353033c0d75ad500484aaf50dfaa8400a4146312066aed8c577dc7daea"
+        "styles/table-css.usage.md": "916cf5e17cf1de6928494bf4139a1d3bc56020fe852a7229c20edb1f05d5ef55"
       }
     },
     "tabs-css": {

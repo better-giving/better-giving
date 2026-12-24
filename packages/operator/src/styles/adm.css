@@ -543,34 +543,16 @@
 	   sentence are about a thing with no state, and a row where only the mark had gone muted still
 	   reads as a row reporting one.
 
-	   a link inside the label is spelled because ./base.css gives an anchor a colour of its own,
-	   which no ink set on a parent reaches. it is the resting link that goes muted, its visited
-	   colour with it: a row where one word had stayed lit because somebody once followed it reports
-	   a difference between the two lines that is about the reader and not about the deployment. */
+	   a link inside the label keeps ./base.css's ink, which is all that tells it from the words
+	   around it. */
 	.adm-status--dim .adm-status__label,
-	.adm-status--dim .adm-status__note,
-	.adm-status--dim .adm-status__label a {
+	.adm-status--dim .adm-status__note {
 		color: var(--admin-ink-muted);
 	}
 
 	.adm-status--dim.adm-status .adm-status__mark,
 	.adm-status--dim.adm-status .adm-status__word {
 		color: var(--admin-ink-muted);
-	}
-
-	/* the link's two states are handed straight back, because they are the reader's own doing
-	   rather than the row's: the words are still operable while the thing they are about is still
-	   nothing. each ink is ./base.css's for that state — the focused one especially, which is the
-	   ink that sheet pairs with the tint the ring paints, and a muted word on that tint is a pair
-	   this system has never drawn. */
-	.adm-status--dim .adm-status__label a:hover,
-	.adm-status--dim .adm-status__label a.is-hover {
-		color: var(--admin-link-hover);
-	}
-
-	.adm-status--dim .adm-status__label a:focus-visible,
-	.adm-status--dim .adm-status__label a.is-focus {
-		color: var(--admin-accent-ink-hover);
 	}
 
 	/* ---------- the steps under the line that is working -------------------------------
@@ -3022,7 +3004,7 @@
 	}
 
 	/* the ring is stated here rather than left to the focused-link treatment in ./base.css: that
-	   one is a tint fill, a thicker underline and a bleed of the
+	   one is a tint fill, an underline and a bleed of the
 	   same tint, and the chip's own ground and this rule's missing underline override the first two
 	   in this layer — which leaves the bleed alone, a halo of tint with no edge to it. the hugging
 	   ring is also what the button form takes from that sheet's general rule, so restating it here
@@ -3333,23 +3315,6 @@
 		font-size: var(--admin-subhead-size);
 		font-weight: var(--admin-subhead-weight);
 		line-height: var(--admin-subhead-lh);
-	}
-
-	/* a record's name is a link and keeps the link's colour, but not its rule at rest: a run of
-	   words at heading weight with a line under it reads as prose that happens to have a link in
-	   it, and the head of the card is what says this one is a title. the line comes back under a
-	   pointer and under the keyboard, where an affordance is what is being asked for. it is set as
-	   `text-decoration-line` and never as the shorthand, so the thickness ./base.css gives each of
-	   those states is what draws it. */
-	.adm-record__title a {
-		text-decoration-line: none;
-	}
-
-	.adm-record__title a:hover,
-	.adm-record__title a.is-hover,
-	.adm-record__title a:focus-visible,
-	.adm-record__title a.is-focus {
-		text-decoration-line: underline;
 	}
 
 	.adm-record__origins {
@@ -3820,8 +3785,8 @@
 	}
 
 	/* the Donation page's videos in the order donors see them
-	   (packages/app/src/lib/admin/page-edit/videos-card.tsx): a row is the stored poster, the title
-	   over its length and a link out, and the row's presses. the list is edged on the card's own
+	   (packages/app/src/lib/admin/page-edit/videos-card.tsx): a row is the stored poster, the title,
+	   which is the link out, over its length, and the row's presses. the list is edged on the card's own
 	   surface rather than filled, so the quiet meta line stands on step 1. a row of this shape is
 	   no operator part yet — `RepeatingRows` holds boxes, not a picture — so it is drawn here. under
 	   the middle breakpoint the presses drop under the row, at its end. */
@@ -3876,13 +3841,6 @@
 		font-size: var(--admin-caption-size);
 		line-height: var(--admin-caption-lh);
 		color: var(--admin-ink-2);
-	}
-
-	.adm-video__meta a {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--admin-space-2);
-		color: inherit;
 	}
 
 	.adm-video__actions {
@@ -4064,8 +4022,9 @@
 
 	/* the summary is the press, so it is drawn in the ink every other pressable run of words on
 	   these surfaces is: `--admin-link` in ./tokens.css, which the state below already steps to
-	   under a pointer. it takes no rule under it, unlike a link — the caret is what says the line
-	   opens, and an underline as well would be the same statement in a second notation. */
+	   under a pointer. it takes no rule under it in any state, where a link takes one under a mouse
+	   or the keyboard — the caret is what says the line opens, and an underline as well would be
+	   the same statement in a second notation. */
 	.adm-disclosure > summary {
 		display: flex;
 		align-items: center;
@@ -6569,21 +6528,13 @@
 		block-size: 4rem;
 	}
 
-	/* underlined only under a pointer or the keyboard, as `.adm-record__title a` is. */
 	.adm-donors__name {
 		font-weight: var(--admin-label-weight);
-		color: var(--admin-ink);
-		text-decoration-line: none;
 	}
 
-	.adm-donors__name:hover,
-	.adm-donors__name.is-hover,
-	.adm-donors__name:focus-visible,
-	.adm-donors__name.is-focus {
-		text-decoration-line: underline;
-	}
-
-	/* a subscriber's cell is all link, over its own padding too, and tells itself by the row's hover. */
+	/* a subscriber's cell is all link, over its own padding too. the donor's name in it is drawn as
+	   ./base.css draws a link, and every figure is a second way to the same page in the figure's
+	   own ink. */
 	.adm-donors__cell {
 		display: block;
 		margin-block: calc(-1 * var(--admin-space-4));
@@ -6592,8 +6543,29 @@
 		text-decoration-line: none;
 	}
 
-	/* a figure of nothing, and every cell of a donor whose plans have all stopped. */
+	/* a figure of nothing, and every cell of a donor whose plans have all stopped. there
+	   the name alone keeps the link ink. */
 	.adm-donors__cell[data-muted='true'] {
 		color: var(--admin-ink-muted);
+	}
+
+	.adm-donors__cell .adm-donors__label {
+		color: var(--admin-link);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.adm-donors__cell:hover .adm-donors__label,
+		.adm-donors__cell.is-hover .adm-donors__label {
+			color: var(--admin-link-hover);
+			text-decoration-line: underline;
+			text-decoration-thickness: var(--admin-border-width-strong);
+		}
+	}
+
+	.adm-donors__cell:focus-visible .adm-donors__label,
+	.adm-donors__cell.is-focus .adm-donors__label {
+		color: var(--admin-accent-ink-hover);
+		text-decoration-line: underline;
+		text-decoration-thickness: var(--admin-border-width-strong);
 	}
 }

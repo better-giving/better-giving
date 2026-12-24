@@ -1882,9 +1882,9 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * the quiet actions drawn as the registry's secondary button — the employer ask's Skip, beside its
  * Send (../employer-ask.ts), and a pledge screen's Done and emailed instructions (../views.ts) —
  * are the registry's to draw, so both rules here leave out whatever carries its class. it is a
- * button, and the card underlines a link `<a href>` and nothing else (`what is underlined` in
- * ./parts.browser.spec.ts), so what says it is pressable is the brand drawn as ink, step 11, the
- * pointer's step to 12 below, and the card's focus ring.
+ * button, and the card underlines a link `<a href>` and nothing else, under a mouse or the
+ * keyboard, so what says it is pressable is the brand drawn as ink, step 11, the pointer's step to
+ * 12 below, and the card's focus ring.
  */
 [part~='action-quiet']:where(:not(.ds-btn)) {
 	display: inline-flex;
@@ -2169,16 +2169,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	font-size: var(--_t-md);
 }
 
-/* the stopped program's way on, in the sentence: the link ink of `[part~='link']` below, underlined. */
-.stopped a {
-	color: var(--_a11);
-	border-radius: var(--_r-in);
-}
-
-.stopped a:hover {
-	color: var(--_a12);
-}
-
 /*
  * on a pledge's pending screen the sentence introduces the lists under it rather than being the
  * screen's news, so it steps down to the small size in the quiet ink, at the registry's own leading
@@ -2223,20 +2213,33 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the link to the gift page: the registry's link ink (`--link` is accent 11) at the quiet size and
- * the labels' weight, underlined as every link on the card is (`what is underlined` in
- * ./parts.browser.spec.ts), stepping to 12 under the pointer as the quiet action does.
+ * every link on the card: the registry's link ink (`--link` is accent 11), stepping to 12 and taking
+ * its underline under a mouse, and underlined on the keyboard's focus. a tap leaves `:hover` on the
+ * link it hit, so hover is drawn only where a fine pointer can. at no weight, so an `<a>` drawn as a
+ * button keeps its own look.
  */
-[part~='link'] {
-	align-self: start;
+:where(a[href]) {
 	color: var(--_a11);
-	font-size: var(--_t-sm);
-	font-weight: var(--_w-bold);
 	border-radius: var(--_r-in);
+	text-decoration-line: none;
 }
 
-[part~='link']:hover {
-	color: var(--_a12);
+@media (hover: hover) and (pointer: fine) {
+	:where(a[href]:hover) {
+		color: var(--_a12);
+		text-decoration-line: underline;
+	}
+}
+
+:where(a[href]:focus-visible) {
+	text-decoration-line: underline;
+}
+
+/* the link to the gift page, at the quiet size and the labels' weight. */
+[part~='link'] {
+	align-self: start;
+	font-size: var(--_t-sm);
+	font-weight: var(--_w-bold);
 }
 
 /*

@@ -70,6 +70,28 @@ Import `styles/variables.css`, `styles/table-css.css` and, for the status badge,
 - Inside `ds-table-scroll`, a `<tbody>` or `<tfoot>` row of a single cell spanning more than one column (`<td colspan>` across every column) is a span, with no class to add. A span needs two or more columns: in a one-column table the empty row is a plain cell (`<td>` with no `colspan`), padded and pinned like any other. A span's cell is left out of the pinned columns, the first and the last (no edge either), loses its padding, and its one child (the load-more `<button>`, or the empty row's title and hint, padded itself) is pinned to the frame's start at the frame's visible width (`100cqi`; the frame is an inline-size container). The button stays whole and clickable on a phone, at the start of the scroll and at the end, and the scroll ends at the table's last column. A footer row with more than one cell (a totals row) keeps its first cell pinned like every other row. A single cell holding text alone (a note such as "Showing 20 of 140") keeps its padding and scrolls with the table; it is still left out of the pinned columns. The pinned button sits flush with the frame's edges, which clip an outer ring, so its keyboard ring is drawn inside it: 2px in `--ring`, 2px in from its edges. Outside a scroll frame, give the load-more cell `padding: 0` so the button runs to the table's edges.
 - Inside a `ds-dialog-surface` (the `dialog-css` dialog), a `ds-sheet` (the `sheet-css` sheet) or a `[role="dialog"]`, the table and its scroller drop the fill, edge and corner: they are content of that overlay surface, and the pinned columns paint `--popover` via `--ds-table-pin-fill`. Outside a dialog or sheet, the table keeps its own card shell and pinned cells paint `--card`. Set `--ds-table-pin-fill` on a wrapper of your own to pin on another surface's fill.
 - A status cell holds a badge-css badge.
+- A link in a cell is a plain `<a>` told by its color, with no underline at rest; hover and keyboard focus underline it. The browser underlines every `<a>`, so set this once in your base styles; `:where()` keeps the rules weaker than any class, so a button or a menu row that is an `<a>`, and a link inside `prose-css`, keep their own look:
+
+  ```css
+  :where(a) {
+    color: var(--link);
+    text-decoration-line: none;
+    text-underline-offset: 2px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    :where(a:hover) {
+      color: var(--link-hover);
+      text-decoration-line: underline;
+    }
+  }
+  :where(a:focus-visible) {
+    text-decoration-line: underline;
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  ```
+
+  A link to another site is an `ext-link-css` link.
 - A sortable column's header holds the `sort-header-css` button, and the sorted header cell carries `aria-sort`; a column that cannot be sorted keeps its plain text header.
 
 ## States

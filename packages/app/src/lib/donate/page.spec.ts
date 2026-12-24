@@ -457,6 +457,8 @@ describe('every colour lands on the radix step for its job', () => {
 				'.notice | color': 'slate-11',
 				'.ended p | color': 'slate-11',
 				'.page-ground a | color': 'brand-11',
+				'@media (hover: hover) and (pointer: fine) » .page-ground a:where(:hover) | color':
+					'brand-12',
 				'.page-label | color': 'slate-11',
 				'.page-lede | color': 'slate-11',
 				".page-tiers[data-shape='cards'] .page-tier | color": 'slate-11',

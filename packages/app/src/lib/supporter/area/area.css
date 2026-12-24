@@ -111,14 +111,6 @@
 	overflow-wrap: anywhere;
 }
 
-.sa-link {
-	text-decoration: underline;
-}
-
-.sa-link:hover {
-	color: var(--link-hover);
-}
-
 .sa-optional {
 	font-weight: var(--_w-normal);
 	color: var(--page-quiet);
@@ -313,16 +305,6 @@
 	font-weight: var(--page-w-display);
 }
 
-.sa-card-title a {
-	color: var(--_n12);
-	text-decoration: none;
-}
-
-.sa-card-title a:hover {
-	color: var(--link-hover);
-	text-decoration: underline;
-}
-
 .sa-stat {
 	display: flex;
 	flex-wrap: wrap;
@@ -349,10 +331,6 @@
 	font-size: var(--_t-sm);
 	font-weight: var(--_w-bold);
 	text-decoration: none;
-}
-
-.sa-back:hover {
-	color: var(--link-hover);
 }
 
 .sa-title-block {
