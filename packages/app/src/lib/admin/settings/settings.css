@@ -21,12 +21,6 @@
 		}
 	}
 
-	.adm-setform {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		gap: var(--admin-space-8);
-	}
-
 	/* the two presses that end the form: under each other on a phone, each the card's width. */
 	.adm-saverow {
 		display: flex;
