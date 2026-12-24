@@ -200,7 +200,6 @@ describe('a published campaign at its address', () => {
 		for (const { from } of reserve.steps.slice(1))
 			expect(box).toContain(`@container gift-form (min-width: ${from}px) { [data-gift-form="`);
 		for (const { height } of reserve.steps) expect(box).toContain(`--donate-reserve: ${height}px;`);
-		expect(box).toContain(`--page-form-reserve-panel: ${reserve.panel}px;`);
 	});
 
 	it('reserves the opened dedication where the page’s switch opens it', async () => {
@@ -215,10 +214,7 @@ describe('a published campaign at its address', () => {
 		const at = (openTribute: boolean) =>
 			giftFormReserve(config, { programOnPage: false, openTribute });
 		expect(reserve).toEqual(at(true));
-		expect(reserve.panel).toBeGreaterThan(at(false).panel);
-		expect(area(markup(answered.data), 'box')).toContain(
-			`--page-form-reserve-panel: ${reserve.panel}px;`
-		);
+		expect(reserve).not.toEqual(at(false));
 	});
 
 	it('is handed no profile head: that is the Donation page’s', async () => {

@@ -25,12 +25,6 @@ export type ReserveStep = {
 export type GiftFormReserve = {
 	/** narrowest first, each `from` wider than the one before and each height unlike its neighbours'. */
 	readonly steps: readonly ReserveStep[];
-	/**
-	 * the card layout's panel from the page's `60rem`, where the card draws no edge and no inset of
-	 * its own: the step reckoned for `PANEL_CARD_PX`, which ../../donate/page.css takes the edge and
-	 * the wide inset off.
-	 */
-	readonly panel: number;
 };
 
 /**
@@ -45,16 +39,6 @@ export const NARROWEST_CARD_PX = 240;
  * than. a wider card takes the last step's height.
  */
 export const WIDEST_CARD_PX = 960;
-
-/** `--page-box` in ../../donate/page.css at a 16px root: the panel's column. */
-export const WIDE_CARD_PX = 416;
-
-/**
- * the card whose content box is the panel's column: `WIDE_CARD_PX` with the card's hairline
- * (`--_border`) and wide inset (`--_inset-wide`, packages/form/src/styles/tokens.css) on each side,
- * at a 16px root. ../../donate/page-box.spec.ts reads all three.
- */
-export const PANEL_CARD_PX = 474;
 
 /**
  * the gap between the widths the scan reads before narrowing in on a change. a change that starts
@@ -136,5 +120,5 @@ function reckonReserve(config: FormConfig, choices: PageChoices): GiftFormReserv
 		narrow = wide;
 		before = after;
 	}
-	return { steps, panel: at(PANEL_CARD_PX) };
+	return { steps };
 }

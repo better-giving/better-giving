@@ -7,8 +7,8 @@
  * steps, the space steps and the corners are the card's, and the sections around the gift form read
  * the same ones, so the form and the page cannot come apart. the form is the `<bg-donate-form>`
  * element (./donate-form.tsx), which declares its own from the same file inside its shadow root and
- * names no text face, so it inherits `.page-ground`'s; no rule here reaches inside it but its
- * `::part(card)`. what the card has no use for — display type, a page's widths, the space between
+ * names no text face, so it inherits the face from `.page-ground`.
+ * what the card has no use for — display type, a page's widths, the space between
  * sections, the cover's heights, the about band's ground and the three faces — is a `--page-*` name
  * declared in this file and nowhere else.
  * the operator's tokens, base and element sheets are
@@ -112,13 +112,9 @@
  *
  * the page ground, `--page-ground`, is slate 2 under a wash. a plane — the card's
  * panel, which on a phone holds the cover, the title, the lede and the goal, the letter's cover
- * frame, a tier card, and the donation box, which the form draws — is
- * `--page-plane`, slate 1, inside a `--_border` edge of `--page-plane-edge`, slate 6, at the corner
- * `--page-plane-radius`, and flat: its face and its edge are what set it apart from the wash. no
- * plane stands in another: the one that could, the box on the card's panel from 60rem, draws no fill,
- * edge or corner of its own there and reads as part of the panel, which already groups it; on
- * a phone, under the panel rather than in it, it is a plane again. the site nav and the site footer
- * stand off the ground and paint the registry's own `--background` and `--hairline`.
+ * frame or a tier card — is `--page-plane`, slate 1, with a slate 6 edge and rounded corners.
+ * the form draws its own card. the site nav and the site footer use the
+ * registry's own `--background` and `--hairline`.
  *
  * the wash. `--page-wash` is two soft radial tints laid over the solid ground, brand step 2,
  * `--accent-2`, at the first screen's start and brand step 3, `--accent-3`, at the page's far
@@ -150,9 +146,8 @@
  * bar's Share and a tier's amount — and 12 is that word under the pointer. 8 is a brand edge and
  * the focus ring.
  *
- * corners. a plane is `--page-plane-radius`, 12px, a step rounder than the card's `--_r`, and the
- * donation box takes it too wherever it is a plane; what stands on a plane is the card's `--_r` or
- * `--_r-in`, the form's corner preset (`soft` is 8px and 4px). the card layout's cover stands
+ * corners. a page panel uses `--page-plane-radius`, 12px. the donation form uses its own
+ * corner preset. the card layout's cover stands
  * inside the panel's edge and takes the panel's corner less that edge at its top two at every
  * width, so it runs to the panel's corners without the panel clipping it: wide, the panel is an
  * ancestor of the box, which no rule clips. a mark round by nature is a circle and no preset moves
@@ -715,23 +710,13 @@ body {
 	min-block-size: var(--donate-reserve);
 }
 
-/* the donation box on the page's own ground, the plain page's included, is a plane like the rest:
-   the plane's step-6 edge and the plane's corner; the form draws its slate-1 face. in a plane it is
-   none of these (the card layout's panel, below).
-   `card` is one of the form's public `::part()` names (packages/form/custom-elements.json), the
-   dress any integrator can give it. the card clips to its own corner, so its insides follow. */
-.page bg-donate-form::part(card) {
-	border-color: var(--page-plane-edge);
-	border-radius: var(--page-plane-radius);
-}
-
 /* the card. on a phone the cover, the title, the lede and the goal stand together in one plane
    inside the gutter, the cover under the plane's top corners, and the box follows as a plane of its
    own, then the story. the sections keep their source order and the grid's areas place them. the
    plane is the layout's `::before`, laid over the rows from the cover's to `close`, the plane's
    inset under its last line: an area left out takes its row to nothing, so the plane closes on
    whichever of them stands last. wide, the page is one panel, a plane: the cover across its top,
-   and under it the words beside the box. */
+   and under it the words beside the box, which keeps its own edge there. */
 .page[data-layout='card'] .page-layout {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -847,39 +832,6 @@ body {
 
 	.page[data-layout='card'] [data-area='box'] {
 		margin-block-start: var(--page-card-inset);
-	}
-
-	/* the box on the panel is part of the plane it stands in: no fill, edge or corner of its own,
-	   and no inset of its own either. the form's inset is on its `body` part
-	   (packages/form/custom-elements.json), so the content stands on the panel's inset alone rather
-	   than two insets deep. with no corner drawn there is nothing to clip to, and a focus ring at the
-	   box's edge paints into the panel's inset rather than being cut off. */
-	.page[data-layout='card'] .page-layout bg-donate-form::part(card) {
-		background: transparent;
-		border: 0;
-		border-radius: 0;
-		overflow: visible;
-	}
-
-	.page[data-layout='card'] .page-layout bg-donate-form::part(body) {
-		padding: 0;
-	}
-
-	/* the reserve takes the same edge and inset off the panel's height: that step is reckoned for a
-	   card drawn with both whose content is the column, at the wide inset its body takes
-	   (`.card-body` in packages/form/src/styles/layout.css), and this rule outranks the column's
-	   steps. */
-	.page[data-layout='card']
-		.page-layout
-		[data-gift-form]
-		> :is([data-gift-form-reserve], bg-donate-form) {
-		--donate-reserve: calc(
-			var(--page-form-reserve-panel) -
-			2 *
-			var(--_border) -
-			2 *
-			var(--_inset-wide)
-		);
 	}
 }
 

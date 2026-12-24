@@ -1,7 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { firstStepHeight } from '@better-giving/form/embed/reservation';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAuth } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
@@ -15,7 +14,7 @@ import { createImage } from '$lib/server/images/image.testing';
 import { saveCampaignMedia } from '$lib/server/pages/section-saves';
 import { ensureDonationPage } from '$lib/server/pages/donation-page';
 import { readPage } from '$lib/server/pages/queries';
-import { PANEL_CARD_PX } from '$lib/server/pages/reserve';
+import { giftFormReserve } from '$lib/server/pages/reserve';
 import { noteGift } from '$lib/server/pages/settled-gifts.testing';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
@@ -164,9 +163,10 @@ describe('the preview of a page', () => {
 		const view = await open(page.id);
 		expect(view.opening).toEqual({ monthly: true, dedication: true });
 		// the dedication stands open, so the box holds its opened body too
-		expect(view.reserve.panel).toBe(
-			firstStepHeight(view.config, { programOnPage: false, openTribute: true }, PANEL_CARD_PX)
-		);
+		const at = (openTribute: boolean) =>
+			giftFormReserve(view.config, { programOnPage: false, openTribute });
+		expect(view.reserve).toEqual(at(true));
+		expect(view.reserve).not.toEqual(at(false));
 	});
 });
 

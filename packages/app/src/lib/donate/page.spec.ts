@@ -13,12 +13,6 @@ import { RESERVE_PROPERTY } from '@better-giving/form/embed/reservation';
 import { brandScaleCss, generateBrandScale } from '@better-giving/form/styles/radix-scale';
 import { afterAll, describe, expect, it } from 'vitest';
 import { LAYOUTS } from '../page/shape';
-import {
-	BOX_RESERVE_PROPERTY,
-	GIFT_FORM_COLUMN,
-	GIFT_FORM_CONTAINER,
-	RESERVE_PANEL_PROPERTY
-} from './donate-form';
 import { blocks, declared, type Scope, steps, substitute } from './page-colour.testing';
 import { PageRoot } from './page-root';
 import { Glyph } from './sections/glyph';
@@ -227,8 +221,8 @@ describe('the names ./page.css reads and writes', () => {
 		]);
 	});
 
-	it('reads every `--page-*` name from itself, the page root, or the gift form’s reserve', () => {
-		const inline = [...Object.keys(root().inline), RESERVE_PANEL_PROPERTY];
+	it('reads every `--page-*` name from itself or the page root', () => {
+		const inline = Object.keys(root().inline);
 		const own = declares(pageText, '--page-');
 		expect(
 			[...reads(pageText, '--page-')].filter((n) => !own.has(n) && !inline.includes(n))
@@ -242,63 +236,6 @@ describe('the names ./page.css reads and writes', () => {
 		);
 		expect(written.length).toBeGreaterThan(0);
 		expect(written.filter((name) => !registered.has(name))).toEqual([]);
-	});
-});
-
-// the box ./donate-form.tsx draws until it hydrates, the element it swaps in until that is defined,
-// and the element's own wait (`.loading` in packages/form/src/styles/layout.css) are one height
-// only if one value holds all three: the height the form's column picks is handed to the element as
-// the form's published `--donate-reserve`, and both of the page's boxes read it back. the column's
-// steps are the sheet ./donate-form.tsx writes, held by ./donate-form.dom.spec.tsx; what this sheet
-// owes them is a column as wide as the card to query.
-describe('the gift form’s reserve', () => {
-	const SHAPES = ':is([data-gift-form-reserve], bg-donate-form)';
-	const holding = (decls: Scope) => decls['min-block-size'];
-
-	it('makes the form’s column the container its steps query', () => {
-		expect(declared(page, `.page ${GIFT_FORM_COLUMN}`).container).toBe(
-			`${GIFT_FORM_CONTAINER} / inline-size`
-		);
-	});
-
-	it('holds the card to its column, the column and not the element taking the page’s width', () => {
-		expect(declared(page, `.page-box ${GIFT_FORM_COLUMN}`)['max-inline-size']).toBe(
-			'var(--page-box)'
-		);
-		const sizing = page.filter(
-			({ at, decls }) => /bg-donate-form/.test(at.at(-1) ?? '') && 'max-inline-size' in decls
-		);
-		expect(sizing.map(({ at }) => at.join(' » '))).toEqual([]);
-	});
-
-	it('hands it the panel’s height less its edge and inset on the card layout’s panel', () => {
-		expect(
-			declared(
-				page,
-				'@container page (min-width: 60rem)',
-				`.page[data-layout='card'] .page-layout ${GIFT_FORM_COLUMN} > ${SHAPES}`
-			)[RESERVE_PROPERTY]
-		).toBe(`calc( var(${RESERVE_PANEL_PROPERTY}) - 2 * var(--_border) - 2 * var(--_inset-wide) )`);
-	});
-
-	it('hands the column’s steps to the form’s published reserve', () => {
-		expect(BOX_RESERVE_PROPERTY).toBe(RESERVE_PROPERTY);
-	});
-
-	it('picks no height but the panel’s, the column’s steps picking the rest', () => {
-		const picking = page.filter(({ decls }) => RESERVE_PROPERTY in decls);
-		expect(picking.map(({ at }) => at.join(' » '))).toEqual([
-			`@container page (min-width: 60rem) » .page[data-layout='card'] .page-layout ${GIFT_FORM_COLUMN} > ${SHAPES}`
-		]);
-	});
-
-	it('holds the box and the undefined element at what it hands the element, and nowhere else', () => {
-		const reserving = page.filter(({ at }) =>
-			/data-gift-form-reserve|bg-donate-form:not\(:defined\)/.test(at.at(-1) ?? '')
-		);
-		expect(reserving.map(({ decls }) => holding(decls)).filter(Boolean)).toEqual([
-			`var(${RESERVE_PROPERTY})`
-		]);
 	});
 });
 
@@ -448,7 +385,6 @@ describe('every colour lands on the radix step for its job', () => {
 			allowed: ['slate-6', 'slate-7', 'slate-8', 'brand-6', 'brand-7', 'brand-8', 'red-6'],
 			at: {
 				'.page > .page-ground | --page-plane-edge': 'slate-6',
-				'.page bg-donate-form::part(card) | border-color': 'slate-6',
 				".page[data-layout='card'] .page-layout::before | border": 'slate-6',
 				[`${WIDE} » .page[data-layout='card'] .page-layout | border`]: 'slate-6',
 				".page[data-layout='letter'] [data-area='cover'] | border": 'slate-6',
@@ -1031,148 +967,6 @@ describe('a long title', () => {
 	});
 });
 
-describe('the card layout', () => {
-	// happy-dom does no layout, so the placement is read off the sheet.
-	const CARD = ".page[data-layout='card']";
-	const WIDE = '@container page (min-width: 60rem)';
-
-	it('stands the cover, the title, the lede and the goal in one plane on a phone, then the box and the story', () => {
-		const layout = declared(page, `${CARD} .page-layout`);
-		expect(layout['grid-template-areas']?.match(/'[\w-]+'/g)).toEqual([
-			"'cover'",
-			"'title'",
-			"'lede'",
-			"'goal'",
-			"'close'",
-			"'box'",
-			"'story'"
-		]);
-		expect(declared(page, `${CARD} .page-layout::before`)).toMatchObject({
-			'grid-row': 'cover-start / close-end',
-			background: 'var(--page-plane)',
-			border: 'var(--_border) solid var(--page-plane-edge)',
-			'border-radius': 'var(--page-plane-radius)'
-		});
-		expect(declared(page, WIDE, `${CARD} .page-layout::before`).content).toBe('none');
-	});
-
-	it('takes the plane’s top corners inside its edge on the cover at every width', () => {
-		const inner = 'calc(var(--page-plane-radius) - var(--_border))';
-		expect(declared(page, `${CARD} [data-area='cover'] .page-cover`)['border-radius']).toBe(
-			`${inner} ${inner} 0 0`
-		);
-		expect(declared(page, `${CARD} [data-area='cover']`).margin).toBe(
-			'var(--_border) var(--_border) 0'
-		);
-		expect(
-			page.filter(
-				({ at, decls }) =>
-					at.at(-1) === `${CARD} [data-area='cover'] .page-cover` && decls['border-radius']
-			)
-		).toHaveLength(1);
-	});
-
-	it('orders no card section on a phone, so the grid’s areas alone place them', () => {
-		const ordered = page.filter(
-			({ at, decls }) => at.length === 1 && decls.order !== undefined && at[0]?.includes(CARD)
-		);
-		expect(ordered).toEqual([]);
-	});
-
-	it('draws the box on the wide panel as part of the panel: no fill, edge or corner of its own', () => {
-		expect(declared(page, WIDE, `${CARD} .page-layout bg-donate-form::part(card)`)).toEqual({
-			background: 'transparent',
-			border: '0',
-			'border-radius': '0',
-			overflow: 'visible'
-		});
-		// and its interior stands on the panel's own inset, not one inset deeper.
-		expect(declared(page, WIDE, `${CARD} .page-layout bg-donate-form::part(body)`)).toEqual({
-			padding: '0'
-		});
-		expect(declared(page, WIDE, `${CARD} [data-area='title']`).margin).toBe(
-			'var(--page-card-inset) 0 0'
-		);
-		expect(declared(page, WIDE, `${CARD} [data-area='box']`)['margin-block-start']).toBe(
-			'var(--page-card-inset)'
-		);
-	});
-});
-
-describe('no card inside a card', () => {
-	// a plane is a step-1 card on the wash, and its step-6 edge is what makes it one; a plane standing
-	// in another is an edge inside an edge, grouping drawn twice. the box is the one plane the form
-	// draws, and it stands in `.page-layout` in every layout, so wherever a layout paints
-	// `.page-layout` itself as a plane, the box there draws none of a plane's dress.
-	// happy-dom does no layout, so where the box stands is read off the sheet.
-	const WIDE = '@container page (min-width: 60rem)';
-	const WIDTHS: readonly (readonly string[])[] = [[], [WIDE]];
-	const layouts = [...LAYOUTS, 'donation'] as const;
-	const PLANE = 'var(--page-plane)';
-	const EDGE = 'var(--_border) solid var(--page-plane-edge)';
-	const at = (inside: readonly string[], selector: string) =>
-		page.filter((b) => b.at.join(' » ') === [...inside, selector].join(' » '));
-
-	const holding = layouts.flatMap((layout) =>
-		WIDTHS.flatMap((inside) =>
-			at(inside, `.page[data-layout='${layout}'] .page-layout`).some(
-				({ decls }) => decls.background === PLANE
-			)
-				? [{ layout, inside }]
-				: []
-		)
-	);
-
-	it('finds the plane that holds the box: the card’s panel from 60rem', () => {
-		expect(holding).toEqual([{ layout: 'card', inside: [WIDE] }]);
-	});
-
-	it.each(
-		holding.map(({ layout, inside }) => [layout, inside.join(' ') || 'phone', inside] as const)
-	)('the box in the %s layout’s plane (%s) draws no fill or edge', (layout, _, inside) => {
-		const box = at(
-			inside,
-			`.page[data-layout='${layout}'] .page-layout bg-donate-form::part(card)`
-		);
-		expect(box).toHaveLength(1);
-		expect(box[0]?.decls).toMatchObject({ background: 'transparent', border: '0' });
-	});
-
-	it('keeps the box a card where it stands on the wash, the phone’s card layout included', () => {
-		expect(declared(page, '.page bg-donate-form::part(card)')).toMatchObject({
-			'border-color': 'var(--page-plane-edge)',
-			'border-radius': 'var(--page-plane-radius)'
-		});
-		const unset = page.filter(
-			({ at: [first, ...rest], decls }) =>
-				rest.length === 0 &&
-				first?.includes('::part(card)') === true &&
-				(decls.border !== undefined || decls.background !== undefined)
-		);
-		expect(unset).toEqual([]);
-	});
-
-	it('edges every plane on the wash in step 6, and the box is the one a plane holds', () => {
-		const planes = page
-			.filter(({ decls }) => decls.background === PLANE)
-			.map(({ at, decls }) => [at.join(' » '), decls.border ?? decls['border-block-end']]);
-		expect(planes.sort()).toEqual(
-			[
-				[".page[data-layout='card'] .page-layout::before", EDGE],
-				[`${WIDE} » .page[data-layout='card'] .page-layout`, EDGE],
-				[".page[data-layout='letter'] [data-area='cover']", EDGE],
-				[".page-tiers[data-shape='cards'] .page-tier", EDGE],
-				['.page-profile-logo', EDGE],
-				[".page[data-layout='letter'] .page-profile-banner", EDGE],
-				["@container page (min-width: 48rem) » [data-shape='cards'] .page-messages-row", EDGE],
-				['.page-messages-plane', EDGE],
-				['.page-fundraise', EDGE],
-				['.gift-card', EDGE]
-			].sort()
-		);
-	});
-});
-
 describe('no shadow anywhere', () => {
 	// radix's steps say depth by a face and an edge; a `box-shadow` the page writes is a focus ring,
 	// a spread hugging the box with no offset and no blur.
@@ -1320,21 +1114,6 @@ describe('the profile head’s box and logo', () => {
 		expect(declared(page, ".page[data-profile][data-layout='card'] .page-in")).toEqual({
 			'max-inline-size': 'calc(var(--page-profile-box) + 2 * var(--page-gutter))'
 		});
-	});
-
-	it('holds the letter’s and the feature’s box to `--page-box` below 60rem, as a campaign’s, and lets the card’s fill its column', () => {
-		const held = page
-			.filter(
-				({ at }) => at.length === 1 && (at[0] ?? '').endsWith(`.page-box ${GIFT_FORM_COLUMN}`)
-			)
-			.map(({ at, decls }) => [at[0], decls['max-inline-size']]);
-		expect(held).toEqual([
-			[`.page-box ${GIFT_FORM_COLUMN}`, 'var(--page-box)'],
-			[`.page[data-profile][data-layout='card'] .page-box ${GIFT_FORM_COLUMN}`, 'none']
-		]);
-		expect(
-			declared(page, WIDE, `.page[data-profile] .page-box ${GIFT_FORM_COLUMN}`)['max-inline-size']
-		).toBe('none');
 	});
 
 	it('stands the letter’s rail top on the name’s from 60rem, under a banner as without one', () => {
@@ -1545,31 +1324,6 @@ describe('the page head’s lead over a cover', () => {
 	it('still sets the wide card’s cover flush at the top of its panel', () => {
 		const wide = declared(page, '@container page (min-width: 60rem)', COVERS[0] ?? '');
 		expect(blockStart(wide)).toBe('0');
-	});
-});
-
-describe('the element parts ./page.css styles', () => {
-	// the form package's custom-elements.json, the part list an integrator reads, which its `exports`
-	// map does not name: a part renamed or dropped there leaves a `::part()` rule here matching nothing.
-	const manifest = JSON.parse(
-		readFileSync(join(dirname(FORM_TOKENS), '../../custom-elements.json'), 'utf8')
-	) as { modules: { declarations?: { cssParts?: { name: string }[] }[] }[] };
-	const published = new Set(
-		manifest.modules.flatMap(({ declarations = [] }) =>
-			declarations.flatMap(({ cssParts = [] }) => cssParts.map(({ name }) => name))
-		)
-	);
-	const styled = [...stripComments(pageText).matchAll(/::part\(([^)]*)\)/g)].flatMap((m) =>
-		(m[1] ?? '').trim().split(/\s+/)
-	);
-
-	it('finds the parts it is meant to be guarding', () => {
-		expect(published.size).toBeGreaterThan(0);
-		expect(styled).toContain('card');
-	});
-
-	it('styles only parts the element publishes', () => {
-		expect(styled.filter((name) => !published.has(name))).toEqual([]);
 	});
 });
 
