@@ -4,6 +4,7 @@ import { ColumnFilter } from '@better-giving/operator/components/data/ColumnFilt
 import type { More } from '@better-giving/operator/components/data/DataTable';
 import { FilterChips } from '@better-giving/operator/components/data/FilterChips';
 import { Field } from '@better-giving/operator/components/forms/Field';
+import { Stack } from '@better-giving/operator/components/shell/Layout';
 import { Mark } from '@better-giving/operator/components/status/Mark';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { CONFIRMATION_MS } from '@better-giving/operator/save-state';
@@ -16,7 +17,7 @@ import {
 	useRef,
 	useState
 } from 'react';
-import { href, Link } from 'react-router';
+import { href } from 'react-router';
 import { CampaignRow, CampaignRows, ViewCampaign } from '$lib/admin/campaign-row';
 import { useLoadMore } from '$lib/admin/load-more';
 import type { Batch } from '$lib/next-batch';
@@ -27,12 +28,13 @@ import { formatMinor } from '$lib/donations/money';
 import { PAGE_ID_FIELD, SUPPORTER_PAGES_FORMS } from '$lib/supporters/pages-forms';
 import { SUPPORTER_HIDE_INPUT } from '$lib/supporters/input';
 import { SUPPORTER_PAGE_STATUS_WORDS as STATUS_WORDS } from '$lib/supporters/page-status';
+import { SupporterCampaignsForm, type SupporterSetting } from './supporter-campaigns-form';
 
 // the Supporter campaigns tab of the Campaigns screen (/admin/campaigns?tab=supporters): every
 // campaign supporters have started, newest first, drawn as the organization's own are
 // (../campaign-row.tsx), each with View and Hide or Show again.
 //
-// the Campaigns route owns the reads and the writes. every write is a real `<form method="post">`
+// the Campaigns route owns the reads and the writes. each row action is a real `<form method="post">`
 // carrying its form's id in the `whichForm` box (`SUPPORTER_PAGES_FORMS`, read by `submittedForm` in
 // $lib/server/conform.ts), so the body a callback is handed is the body a browser would post
 // without script; the callback is where the route hands it to a fetcher.
@@ -47,9 +49,6 @@ import { SUPPORTER_PAGE_STATUS_WORDS as STATUS_WORDS } from '$lib/supporters/pag
 // the list comes a batch at a time, newest first (../load-more.ts). a re-read after a press does
 // not reach the rows past the first batch, so those are drawn with the way their own last press
 // landed (`withLanding`).
-//
-// the empty list, with no filter on, is the registry's state card (state-card-css.usage.md), titled
-// by whether supporters may start one, since with that off no list can start.
 
 /** where a supporter's page stands on its own lifecycle, as the server lists it. */
 export type SupporterPageLifecycle = 'pending' | 'live' | 'ended';
@@ -84,8 +83,8 @@ export type RowPress = { readonly pending: boolean; readonly outcome: RowOutcome
 export type SupporterPagesProps = {
 	/** whether supporters may start a campaign. */
 	readonly enabled: boolean;
-	/** where that is changed; null for a reader who can't open it. */
-	readonly settingsHref: string | null;
+	/** Only the deployer can change whether supporters may start a campaign. */
+	readonly setting: SupporterSetting | null;
 	/** newest first: the first batch. */
 	readonly pages: readonly SupporterPageRow[];
 	/** every supporter's page, listed or not. */
@@ -136,7 +135,7 @@ function withLanding(page: SupporterPageRow, landed: Landed | undefined): Suppor
 
 export function SupporterPages({
 	enabled,
-	settingsHref,
+	setting,
 	pages: firstBatch,
 	total,
 	next,
@@ -225,32 +224,35 @@ export function SupporterPages({
 
 	const { list, drawn, load } = useArrivals(pages, more);
 
+	const empty = pages.length === 0 && !filtered;
 	return (
-		<>
-			{/* a filter that matched nothing keeps the filters, which are the way back out of it. */}
-			{pages.length === 0 && !filtered ? (
-				<EmptyCard enabled={enabled} settingsHref={settingsHref} />
+		<Stack>
+			{setting && <SupporterCampaignsForm enabled={enabled} {...setting} />}
+			{empty ? (
+				<p className="adm-table__note">
+					{!enabled && setting === null
+						? 'Supporter campaigns are off. Ask whoever set up this site to turn them on.'
+						: 'No supporter campaigns yet.'}
+				</p>
 			) : (
-				<>
-					<div className="adm-tablelead">
-						<p className="adm-tablecaption">
-							These are campaigns people started for your nonprofit. You can hide any that shouldn’t
-							be public.
-						</p>
-						<div className="adm-cardfilters">
-							{filtering.filters.map((filter) => (
-								<ColumnFilter key={filter.param} filter={filter} placement="toolbar" />
-							))}
-						</div>
-						<FilterChips
-							className="adm-tablechips"
-							chips={filtering.chips}
-							onRemove={(chip) =>
-								filtering.filters.find((f) => f.param === chip.group)?.onRemove(chip.value)
-							}
-							onClear={filtering.onClear}
-						/>
+				<Stack tight>
+					<div className="adm-cardfilters">
+						{filtering.filters.map((filter) => (
+							<ColumnFilter
+								key={filter.param}
+								filter={filter}
+								placement="toolbar"
+								toolbarLabel="Filter by status"
+							/>
+						))}
 					</div>
+					<FilterChips
+						chips={filtering.chips}
+						onRemove={(chip) =>
+							filtering.filters.find((f) => f.param === chip.group)?.onRemove(chip.value)
+						}
+						onClear={filtering.onClear}
+					/>
 					{pages.length === 0 ? (
 						<p className="adm-table__note">
 							<Mark name="info" />
@@ -297,7 +299,7 @@ export function SupporterPages({
 					<span className="adm-vh" role="alert">
 						{more?.state === 'failed' ? LOAD_WORDS.failed : ''}
 					</span>
-				</>
+				</Stack>
 			)}
 			<p className="adm-vh" role="status">
 				{announced === null ? '' : LANDED_WORDS[announced.landed]}
@@ -316,7 +318,7 @@ export function SupporterPages({
 					onCancel={() => setConfirming(null)}
 				/>
 			)}
-		</>
+		</Stack>
 	);
 }
 
@@ -381,37 +383,6 @@ function statusOf({ hidden, status }: SupporterPageRow) {
 	if (status === 'live') return { tone: 'done', children: STATUS_WORDS.live } as const;
 	if (status === 'ended') return { tone: 'note', children: STATUS_WORDS.ended } as const;
 	return { children: STATUS_WORDS.pending };
-}
-
-/** no list yet, and why. */
-function EmptyCard({
-	enabled,
-	settingsHref
-}: {
-	readonly enabled: boolean;
-	readonly settingsHref: string | null;
-}) {
-	const titleId = useId();
-	return (
-		<section className="ds-state-card" aria-labelledby={titleId}>
-			<h2 className="ds-state-card-title" id={titleId}>
-				{enabled ? 'No supporter campaigns yet' : 'Supporter campaigns are off'}
-			</h2>
-			{enabled ? (
-				<p className="ds-state-card-body">
-					Campaigns people start for your nonprofit will show up here.
-				</p>
-			) : settingsHref === null ? (
-				<p className="ds-state-card-body">Ask whoever set up this site to turn them on.</p>
-			) : (
-				<div className="ds-state-card-action">
-					<Button as={Link} to={settingsHref}>
-						Turn on in Settings
-					</Button>
-				</div>
-			)}
-		</section>
-	);
 }
 
 function SupporterCampaign({

@@ -203,7 +203,7 @@ describe('a save of one block', () => {
 		if (!read.ok) throw new Error(JSON.stringify(read.errors));
 		return read.value;
 	};
-	/** the stored row, with the two columns no block writes moved off their defaults as well. */
+	/** the stored row, with the deductibility statement changed as well. */
 	const filled = async () => {
 		await saveWithPresence({
 			brandColour: '#0a7c5c',
@@ -211,7 +211,7 @@ describe('a save of one block', () => {
 		});
 		await run(
 			stmt(
-				'update org_profile set deductibility_statement = ?, supporter_fundraisers_enabled = 0',
+				'update org_profile set deductibility_statement = ?',
 				'Gifts to this charity are tax-exempt.'
 			)
 		);

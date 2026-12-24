@@ -21,6 +21,7 @@ import { ErrorState, errorTitle, readAnswer } from '$lib/error-state';
 import { imageSrc } from '$lib/page/image-src';
 import { STAFF_USER_ID } from '$lib/server/auth';
 import { staffGate } from '$lib/server/auth/gate';
+import { hasPasswordCredential } from '$lib/server/auth/google';
 import { readSetupState } from '$lib/server/config/setup-state';
 import { database, platform, staff } from '../context';
 import { UnframedError } from '../unframed-error';
@@ -61,12 +62,18 @@ export const links = operatorLinks;
 // here with no loader of its own would be entered without the gate having run for it. one loader
 // on this route makes every navigation into the protected surface a request the gate sees.
 export async function loader({ request, context }: Route.LoaderArgs) {
+	const db = context.get(database);
+	const user = context.get(staff);
+	const deployer = user.id === STAFF_USER_ID;
+	const [state, ownPassword] = await Promise.all([
+		readSetupState(db, context.get(platform).env),
+		!deployer && hasPasswordCredential(db, user.id)
+	]);
+
 	// the shell's head draws the organization's logo and name: `null` where there is no row or the
 	// read did not land, and the shell then says what the software is instead.
-	const state = await readSetupState(context.get(database), context.get(platform).env);
 	const profile = state?.profile ?? null;
 	const logo = profile?.logoImageId ?? null;
-	const user = context.get(staff);
 
 	// an explicit projection, because everything returned here is serialized into the page: a
 	// column a later better-auth or a wider org profile adds is not published by accident. the
@@ -89,7 +96,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 		// the logo at the address the app serves every image from (./image.$id.ts).
 		orgLogo: logo === null ? null : imageSrc(logo),
 		staff: { name: user.name, email: user.email },
-		deployer: user.id === STAFF_USER_ID,
+		ownPassword,
+		deployer,
 		viewerZone: parseViewerZone(cookieValue(request.headers, VIEWER_ZONE_COOKIE)),
 		railCollapsed: parseRail(request.headers.get('cookie'))
 	};
@@ -128,6 +136,7 @@ function Frame({ data, children }: { readonly data: LayoutData; readonly childre
 			groups={destinationGroupsFor(data.deployer)}
 			current={currentDestination(pathname)}
 			staff={data.staff}
+			passwordHref={data.ownPassword ? '/admin/members/password' : undefined}
 			// a form post and not a call: writes are actions in this app (AGENTS.md → Boundaries). the
 			// action is a route of its own (./_app.admin.sign-out.ts) because the way out is on every
 			// screen and only one of them would have it.

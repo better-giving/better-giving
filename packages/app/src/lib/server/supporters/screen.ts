@@ -1,4 +1,3 @@
-import { href } from 'react-router';
 import { STAFF_USER_ID } from '$lib/server/auth';
 import { invalid, type ParsedForm, parseForm } from '$lib/server/conform';
 import { loadFailed } from '$lib/server/db/load-failure';
@@ -29,8 +28,8 @@ import {
 // ./admin.ts's; the tab is drawn by $lib/admin/supporter-pages/.
 //
 // any signed-in member may both hide and show: moderation of what the public sees, as Public
-// messages is (../../../routes/_app.admin.donations.messages.tsx). Settings is the deployer's alone
-// (AGENTS.md → Boundaries), so only they are handed the way to it.
+// messages is (../../../routes/_app.admin.donations.messages.tsx). only the deployer decides
+// whether supporters may start new campaigns.
 
 const HIDE = defineForm({ id: SUPPORTER_PAGES_FORMS.hide, schema: HIDE_SCHEMA });
 const SHOW = defineForm({ id: SUPPORTER_PAGES_FORMS.show, schema: SHOW_SCHEMA });
@@ -54,7 +53,7 @@ export async function readSupporterTab(db: Db, staffId: string, search: URLSearc
 		]);
 		return {
 			enabled,
-			settingsHref: staffId === STAFF_USER_ID ? href('/admin/settings/supporter-campaigns') : null,
+			mayManage: staffId === STAFF_USER_ID,
 			pages: pages.pages.map(listedRow),
 			total: pages.total,
 			// Load more asks ../../../routes/_app.admin.campaigns.supporter-pages.more.ts for the batch

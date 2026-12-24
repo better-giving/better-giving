@@ -2,6 +2,8 @@ import { Button } from '@better-giving/operator/components/controls/Button';
 import { CodeSlab } from '@better-giving/operator/components/data/CodeSlab';
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { StatedValue } from '@better-giving/operator/components/forms/StatedValue';
+import { Stack } from '@better-giving/operator/components/shell/Layout';
+import { SettingsLayout } from '@better-giving/operator/components/shell/SettingsLayout';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { EMAIL, MAX_EMAIL, REQUIRED } from '@better-giving/operator/console/org-rules';
 import type { TestSendReport } from '@better-giving/operator/console/test-send';
@@ -11,7 +13,7 @@ import { useFetcher } from 'react-router';
 import { z } from 'zod';
 import { screenTitle } from '$lib/admin/screen-title';
 import { marked } from '$lib/admin/settings/settings-card';
-import { SettingsScreen } from '$lib/admin/settings/settings-screen';
+import { ScreenHeading } from '$lib/admin/crumbs';
 import { formPress } from '$lib/admin/unreached';
 import { useAdminForm, whichForm } from '$lib/admin/use-admin-form';
 import { defineForm, type FormRejection } from '$lib/forms/definition';
@@ -27,11 +29,11 @@ import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.settings_.mail';
 
 // what this deployment sends with. **mail is the deployment's `.env` and nothing here writes it.**
-// the card states the sender and the host, never the username or the password. values present is
+// the screen states the sender and the host, never the username or the password. values present is
 // the setup reading's `smtp` line ($lib/server/config/readiness.ts); whether anything is delivered
 // is `mailDelivers` ($lib/server/email/delivers.ts), which is false for the placeholders
 // `.env.example` ships. the test send answers on this screen through a fetcher, since it writes
-// nothing and an outcome is all it has to report, so the card has no save row.
+// nothing and an outcome is all it has to report, so the screen has no save row.
 //
 // **only the deployer's session reaches this page**, the predicate ./_app.admin.members.tsx reads —
 // `context.get(staff).id === STAFF_USER_ID` — read by the loader and by the action alike. a
@@ -116,74 +118,44 @@ export function clientAction({ request, serverAction }: Route.ClientActionArgs) 
 export default function Mail({ loaderData }: Route.ComponentProps) {
 	const { mail } = loaderData;
 	return (
-		<SettingsScreen at="/admin/settings/mail">
-			<div className="ds-card">
-				<div className="ds-card-body adm-setbody adm-stack">
-					{mail === null ? (
-						<MailUnset />
-					) : (
-						<>
-							{mail.delivers ? null : <MailPlaceholders />}
-							<MailSet mail={mail} />
-						</>
-					)}
-				</div>
-			</div>
-		</SettingsScreen>
+		<>
+			<ScreenHeading title={SCREEN_TITLE} />
+			<SettingsLayout>
+				<Stack>
+					<h2 className="adm-cardtitle">Mail</h2>
+					{!mail?.delivers && <MailSetup placeholders={mail !== null} />}
+					{mail && <MailSet mail={mail} />}
+				</Stack>
+			</SettingsLayout>
+		</>
 	);
 }
 
-/** the command both mail banners hand whoever runs the server. */
-const RECREATE_APP = 'docker compose up -d --force-recreate app';
-
-/**
- * the card with no mail values, one banner in two parts for two readers: the staff sentence, and
- * under it the steps for whoever runs the server, since no box on this screen sets a mail value.
- */
-function MailUnset() {
+function MailSetup({ placeholders }: { readonly placeholders: boolean }) {
 	return (
 		<Banner
 			tone="attention"
-			word="Receipts aren’t being sent"
+			word="Receipts and member alerts aren’t being sent"
 			body={
 				<>
-					<h2 className="adm-banner__head">For whoever runs the server</h2>
 					<p>
-						<MarkedText text="Add the mail values to `.env` (DEPLOY.md, Mail), then recreate the app:" />
+						<MarkedText
+							text={
+								placeholders
+									? 'Replace the placeholders from `.env.example` in `.env`, then recreate the app.'
+									: 'Add the mail settings to `.env` using the Mail section of `docs/configuration.md`, then recreate the app.'
+							}
+						/>
 					</p>
-					<CodeSlab oneline content={RECREATE_APP} copyable copyLabel="Copy the command" />
+					<CodeSlab
+						oneline
+						content="docker compose up -d --force-recreate app"
+						copyable
+						copyLabel="Copy the command"
+					/>
 				</>
 			}
-		>
-			Donors get no receipt and members get no notice of gifts until mail is set up. Ask whoever set
-			up this site to add it. The steps below are for them.
-		</Banner>
-	);
-}
-
-/**
- * the banner when the mail values are still the placeholders `.env.example` ships. the pair under
- * it stays, so the operator can see the values; nothing is delivered until they are replaced.
- * the steps below are for whoever set the site up.
- */
-function MailPlaceholders() {
-	return (
-		<Banner
-			tone="attention"
-			word="Receipts aren’t being sent"
-			body={
-				<>
-					<h2 className="adm-banner__head">For whoever runs the server</h2>
-					<p>
-						<MarkedText text="Replace the placeholders from `.env.example`, then recreate the app:" />
-					</p>
-					<CodeSlab oneline content={RECREATE_APP} copyable copyLabel="Copy the command" />
-				</>
-			}
-		>
-			<MarkedText text="These are still the placeholders from `.env.example`. Nothing is delivered until they are replaced and the app is recreated." />{' '}
-			Ask whoever set up this site to replace them. The steps below are for them.
-		</Banner>
+		/>
 	);
 }
 

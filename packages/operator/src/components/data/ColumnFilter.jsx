@@ -44,6 +44,7 @@ import { heldAnchor, readAnchor } from './held-anchor.js';
  * @property {TableFilter} filter
  * @property {'head' | 'toolbar'} placement the funnel in a table header or the labelled
  *   button above a list of cards. each stays in place at every width.
+ * @property {string | undefined} [toolbarLabel] action label for a list without column headings.
  * @property {boolean | undefined} [open] the list held open: a specimen's prop.
  */
 
@@ -62,7 +63,7 @@ import { heldAnchor, readAnchor } from './held-anchor.js';
 
    it stays where it opened while ticks move the table under it (./held-anchor.js). */
 /** @param {ColumnFilterProps} props */
-export function ColumnFilter({ filter, placement, open }) {
+export function ColumnFilter({ filter, placement, open, toolbarLabel }) {
 	const tip = useId();
 	const [expanded, setExpanded] = useState(false);
 	const visible = open ?? expanded;
@@ -106,9 +107,10 @@ export function ColumnFilter({ filter, placement, open }) {
 						type="button"
 						className="ds-col-filter ds-btn ds-btn-secondary adm-btn"
 						data-filter-trigger={filter.param}
-						aria-label={filter.name}
+						aria-label={toolbarLabel ?? filter.name}
+						aria-description={toolbarLabel ? filter.name : undefined}
 					>
-						{filter.label}
+						{toolbarLabel ?? filter.label}
 						<Mark name="chevron-down" className="ds-btn-chevron" />
 					</button>
 				)}

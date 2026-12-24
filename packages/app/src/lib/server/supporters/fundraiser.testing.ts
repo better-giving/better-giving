@@ -29,6 +29,7 @@ const SUPPORTER_TABLES = [
 	'supporter',
 	'page',
 	'form',
+	'supporter_campaign_settings',
 	'org_profile'
 ] as const;
 
