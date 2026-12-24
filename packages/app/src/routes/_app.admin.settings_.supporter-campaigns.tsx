@@ -1,16 +1,13 @@
-import { data } from 'react-router';
-import { useLandedToast } from '$lib/admin/landed-toast';
-import { savedSection } from '$lib/admin/saved-section';
+import { useNavigation, useSubmit } from 'react-router';
 import { screenTitle } from '$lib/admin/screen-title';
 import { WRITE_FAILED } from '$lib/admin/settings/settings-card';
 import { SettingsScreen } from '$lib/admin/settings/settings-screen';
 import { SupporterCampaignsForm } from '$lib/admin/settings/supporter-campaigns-form';
 import { formPress } from '$lib/admin/unreached';
-import { defineForm } from '$lib/forms/definition';
+import { defineForm, WHICH_FORM } from '$lib/forms/definition';
 import { STAFF_USER_ID } from '$lib/server/auth';
 import { invalid, parseForm, submittedForm } from '$lib/server/conform';
 import { loadFailed, notFound } from '$lib/server/db/load-failure';
-import { redirectWithFlash, SAVED_FLASH, takeFlash } from '$lib/server/flash';
 import {
 	setSupporterFundraisersEnabled,
 	supporterFundraisersEnabled
@@ -30,8 +27,6 @@ const SCREEN = '/admin/settings/supporter-campaigns';
 /** what a member who opens this page reads: the error page draws it ($lib/error-state.tsx). */
 const NOT_HERE = 'Only whoever set up this site can open Settings.';
 
-const SECTION = 'supporter-campaigns';
-
 const NO_PROFILE = 'Save the Organization page first, then turn supporter campaigns off.';
 
 const SETTING_FORM = defineForm({ id: SUPPORTER_SETTING_FORM_ID, schema: SUPPORTER_SETTING_INPUT });
@@ -40,22 +35,15 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];
 }
 
-export async function loader({ context, request }: Route.LoaderArgs) {
+export async function loader({ context }: Route.LoaderArgs) {
 	if (context.get(staff).id !== STAFF_USER_ID) notFound(NOT_HERE);
 
-	let enabled: boolean;
 	try {
-		enabled = await supporterFundraisersEnabled(context.get(database));
+		return { enabled: await supporterFundraisersEnabled(context.get(database)) };
 	} catch (error) {
 		console.error('reading the supporter campaigns setting failed:', error);
 		loadFailed('Settings');
 	}
-
-	const landed = await takeFlash(request, SAVED_FLASH);
-	return data(
-		{ enabled, saved: savedSection(landed?.marker ?? null, [SECTION] as const) },
-		landed === null ? {} : { headers: { 'Set-Cookie': landed.clear } }
-	);
 }
 
 /** saves whether supporters may start campaigns. a member is answered before the body is read. */
@@ -77,7 +65,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 	if (saved === 'no-profile') {
 		return invalid(409, submission.reject({ formErrors: [NO_PROFILE] }));
 	}
-	return redirectWithFlash(request, SAVED_FLASH, SCREEN, SECTION);
+	return null;
 }
 
 export function clientAction({ request, serverAction }: Route.ClientActionArgs) {
@@ -85,11 +73,28 @@ export function clientAction({ request, serverAction }: Route.ClientActionArgs) 
 }
 
 export default function SupporterCampaigns({ loaderData, actionData }: Route.ComponentProps) {
-	const { enabled, saved } = loaderData;
-	useLandedToast(loaderData, saved === null ? null : 'Settings updated');
+	const submit = useSubmit();
+	const { formData } = useNavigation();
+	const pendingEnabled =
+		formData?.get(WHICH_FORM) === SUPPORTER_SETTING_FORM_ID
+			? formData.get('enabled') === 'on'
+			: undefined;
+
+	function change(enabled: boolean) {
+		const body = new FormData();
+		body.set(WHICH_FORM, SUPPORTER_SETTING_FORM_ID);
+		if (enabled) body.set('enabled', 'on');
+		submit(body, { method: 'post', preventScrollReset: true, replace: true });
+	}
+
 	return (
 		<SettingsScreen at={SCREEN}>
-			<SupporterCampaignsForm enabled={enabled} actionData={actionData} />
+			<SupporterCampaignsForm
+				enabled={loaderData.enabled}
+				pendingEnabled={pendingEnabled}
+				onChange={change}
+				actionData={actionData}
+			/>
 		</SettingsScreen>
 	);
 }

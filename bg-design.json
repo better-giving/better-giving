@@ -1,20 +1,20 @@
 {
   "schemaVersion": 1,
   "dir": "packages/operator/src/registry",
-  "registryVersion": "8.11.0",
+  "registryVersion": "9.0.0",
   "items": {
     "app-shell-css": {
-      "version": "4.0.0",
+      "version": "4.0.1",
       "files": {
-        "styles/app-shell-css.css": "95c220da00ab26945321887d7201f0e9ab00ddd59e51be4efe6a0c7327ac1b0f",
+        "styles/app-shell-css.css": "0fbc36e80be938dc5c9be4a41d74a0ef86b6cf2674ec089a631e46239bbc3952",
         "styles/app-shell-css.usage.md": "6a3df045c288cefba72df8a9e006afd83f771d9302eac28f574b1393da57b6dc"
       }
     },
     "avatar-css": {
-      "version": "1.2.1",
+      "version": "1.2.2",
       "files": {
-        "styles/avatar-css.css": "708ccb2b75f8a29ece7488819839746d45f0c8a7e4c6defe016e269dd388c39c",
-        "styles/avatar-css.usage.md": "7531730871107c894908fc0dfea880551f2c247e511f47a3f6f1ae7063604672"
+        "styles/avatar-css.css": "04af0883c950b83acb41d23b932b6194ee67087034a95449e997acafb59a9d4e",
+        "styles/avatar-css.usage.md": "965a1f2586bdac427feb9c7ce25cc5b345329fc801d3eedd07f4da57fc6ac073"
       }
     },
     "badge-css": {
@@ -219,10 +219,10 @@
       }
     },
     "site-nav-css": {
-      "version": "1.4.0",
+      "version": "1.4.2",
       "files": {
-        "styles/site-nav-css.css": "47dfb3b445bbb5546710e1486acacaf1c51818ed9246f3d3e5691fabe34321e4",
-        "styles/site-nav-css.usage.md": "54c505e45284930224be931882aec6d1c5c1ed5cfba96fa1a0e41d461933d7c9"
+        "styles/site-nav-css.css": "f7f3a5e7917b81cb11cc5951401566d063351e25124483e354e3adca8b9719e7",
+        "styles/site-nav-css.usage.md": "497219252b80bbd73327b5e15c7ec6567bbc720bbf87445a61250dbc0f9d17ba"
       }
     },
     "skeleton-css": {

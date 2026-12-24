@@ -192,7 +192,6 @@ async function visit(
 	mail: Record<string, string> = MAIL_CONFIGURED
 ): Promise<{
 	mayManage: boolean;
-	ownPassword: boolean;
 	members: Row[];
 	landed: 'invited' | 'removed' | null;
 	removing: Row | null;
@@ -240,7 +239,6 @@ describe('GET /admin/members — who may invite and remove', () => {
 		const screen = await visit(staffSession);
 
 		expect(screen.mayManage).toBe(true);
-		expect(screen.ownPassword).toBe(false);
 	});
 
 	/**
@@ -254,7 +252,6 @@ describe('GET /admin/members — who may invite and remove', () => {
 		const screen = await visit(memberSession);
 
 		expect(screen.mayManage).toBe(false);
-		expect(screen.ownPassword).toBe(true);
 		expect(screen.members.map((m) => m.email)).toEqual(['nadia@riverbanktrust.org']);
 	});
 });

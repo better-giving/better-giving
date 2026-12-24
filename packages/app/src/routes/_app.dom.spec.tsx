@@ -52,6 +52,7 @@ const drawnFor = (
 	orgLogo,
 	staff: { name: 'Nadia Hart', email: 'nadia@riverbanktrust.org' },
 	deployer,
+	ownPassword: false,
 	viewerZone: null,
 	railCollapsed
 });
@@ -345,6 +346,17 @@ it('keeps a toast up over the move that follows its press', async () => {
 
 	expect(root.querySelector('main')?.textContent).toBe('the list');
 	expect(await toasts()).toEqual(['Program created']);
+});
+
+it('opens the password screen from a member’s account menu', async () => {
+	const root = await frameAt('/admin/forms', false, { ...drawnFor(false), ownPassword: true });
+	const account = root.querySelector<HTMLButtonElement>('.ds-shell-sidebar .ds-shell-account-btn');
+	await act(async () => account?.click());
+	const password = root.querySelector<HTMLAnchorElement>(
+		'[role="menuitem"][href="/admin/members/password"]'
+	);
+	await act(async () => password?.click());
+	expect(root.querySelector('main h1')?.textContent).toBe('Your password');
 });
 
 // the way out, which is a form post to its own route (./_app.admin.sign-out.ts).

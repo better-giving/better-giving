@@ -306,8 +306,8 @@ describe('the rail’s tooltip', () => {
 describe('the phone’s drawer', () => {
 	const menu = (root: HTMLElement) => button(root, '.ds-shell-bar button');
 
-	function opened() {
-		const root = render(Shell, props({ current: { label: 'Donations' } }));
+	function opened(over: Partial<ShellProps> = {}) {
+		const root = render(Shell, props({ current: { label: 'Donations' }, ...over }));
 		act(() => menu(root).click());
 		return root;
 	}
@@ -360,22 +360,49 @@ describe('the phone’s drawer', () => {
 				document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
 			});
 		}
-		async function accountOpened() {
-			const root = opened();
+		async function accountOpened(over: Partial<ShellProps> = {}) {
+			const root = opened(over);
 			act(() => button(drawer(root), '.ds-shell-account-btn').focus());
 			await press('ArrowDown');
 			return root;
 		}
 
-		it('offers no donation page row, only Log out', async () => {
+		it('offers only Log out without a password link', async () => {
 			const root = await accountOpened();
-			expect(drawer(root).querySelector('[data-highlighted]')?.textContent).toBe('Log out');
 			const labels = [...drawer(root).querySelectorAll('[role="menuitem"]')].map(
 				(item) => item.textContent
 			);
 			expect(labels).toEqual(['Log out']);
-			expect(drawer(root).querySelector('a[role="menuitem"], [role="menuitem"] a')).toBeNull();
-			expect(labels.join(' ')).not.toMatch(/donation page/i);
+		});
+
+		it('follows the password link from the keyboard and closes the drawer', async () => {
+			const visits: string[] = [];
+			const root = await accountOpened({
+				passwordHref: '/admin/members/password',
+				link: ({ href, onClick, ...rest }) => (
+					<a
+						{...rest}
+						href={href}
+						onClick={(event) => {
+							onClick?.(event);
+							if (event.defaultPrevented) return;
+							event.preventDefault();
+							visits.push(href);
+						}}
+					/>
+				)
+			});
+
+			expect(drawer(root).querySelector('[data-highlighted]')?.textContent).toBe(
+				'Change your password'
+			);
+			await press('Enter');
+
+			expect(visits).toEqual(['/admin/members/password']);
+			expect(drawer(root).open).toBe(false);
+			expect(button(drawer(root), '.ds-shell-account-btn').getAttribute('aria-expanded')).toBe(
+				'false'
+			);
 		});
 	});
 
@@ -458,12 +485,18 @@ describe('the account menu', () => {
 		expect(panel(root)?.querySelector('[data-highlighted]')?.textContent).toBe('Log out');
 	});
 
-	it('signs out from the keyboard and hands focus back to the button', async () => {
+	it('signs out from the collapsed rail with the keyboard and returns focus', async () => {
 		const onSignOut = vi.fn();
-		const root = render(Shell, props({ onSignOut }));
+		const root = render(
+			Shell,
+			props({ onSignOut, initialCollapsed: true, passwordHref: '/admin/members/password' })
+		);
 		act(() => account(root).focus());
 
 		await press('ArrowDown');
+		expect(panel(root)?.querySelector('[data-highlighted]')?.textContent).toBe(
+			'Change your password'
+		);
 		await press('End');
 		await press('Enter');
 		await act(async () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));

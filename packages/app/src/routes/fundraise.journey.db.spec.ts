@@ -294,7 +294,7 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		expect(await takesGifts(formId)).toBe(true);
 
 		// the organisation switches fundraisers off: no new start, no entry card, the live page live.
-		expect((await saveSetting(staff, {})).status).toBe(303);
+		expect((await saveSetting(staff, {})).status).toBe(200);
 		const listed = await adminScreen.get('/admin/campaigns?tab=supporters', staff);
 		expect(await listed.json()).toMatchObject({
 			supporters: { enabled: false, pages: [{ id: pageId }] }

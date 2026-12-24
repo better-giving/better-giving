@@ -90,24 +90,15 @@ describe('a member’s session', () => {
 });
 
 describe('saving whether supporters may start campaigns', () => {
-	it('turns it off with the box unticked and on again with it ticked', async () => {
-		expect(await drawn()).toMatchObject({ enabled: true, saved: null });
+	it('turns it off and on in place, with each read showing the saved choice', async () => {
+		expect(await drawn()).toMatchObject({ enabled: true });
 
 		const off = await post(deployer, false);
-		expect([off.status, off.headers.get('location')]).toEqual([303, SCREEN]);
+		expect(off.status).toBe(200);
 		expect(await drawn()).toMatchObject({ enabled: false });
 
-		expect((await post(deployer, true)).status).toBe(303);
+		expect((await post(deployer, true)).status).toBe(200);
 		expect(await drawn()).toMatchObject({ enabled: true });
-	});
-
-	it('says a landed save once, on the load it redirects to', async () => {
-		const saved = await post(deployer, false);
-		const flash = saved.headers.get('set-cookie')?.split(';')[0] ?? '';
-
-		const landed = await get(`${deployer}; ${flash}`);
-		expect(await landed.json()).toMatchObject({ saved: 'supporter-campaigns' });
-		expect(landed.headers.get('set-cookie')).toContain('Max-Age=0');
 	});
 
 	it('refuses before the organization is saved, and says where to go first', async () => {

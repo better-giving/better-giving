@@ -194,6 +194,7 @@ describe('who is signed in', () => {
 			orgName: null,
 			orgLogo: null,
 			staff: { name: 'Nadia Hart', email: 'nadia@riverbanktrust.org' },
+			ownPassword: true,
 			deployer: false,
 			viewerZone: null,
 			railCollapsed: false
@@ -205,6 +206,7 @@ describe('who is signed in', () => {
 
 		expect(page.loaderData.app).toMatchObject({
 			staff: { email: STAFF_USER_EMAIL },
+			ownPassword: false,
 			deployer: true
 		});
 	});

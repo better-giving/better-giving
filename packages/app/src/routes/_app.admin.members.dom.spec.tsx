@@ -63,7 +63,6 @@ const PRIYA: Member = {
 type View = {
 	members: Member[];
 	mayManage?: boolean;
-	ownPassword?: boolean;
 	removing?: Member | null;
 	landed?: 'invited' | 'removed' | null;
 };
@@ -120,7 +119,6 @@ async function screen(
 				return {
 					members: now.members,
 					mayManage: now.mayManage ?? true,
-					ownPassword: now.ownPassword ?? false,
 					landed: now.landed ?? null,
 					removing: now.removing ?? null
 				};
@@ -156,7 +154,6 @@ async function flow(at: string, rows: Member[]): Promise<HTMLElement> {
 						landed = null;
 						return {
 							mayManage: true,
-							ownPassword: false,
 							members,
 							landed: reported,
 							removing: members.find((member) => member.id === asked) ?? null
@@ -272,17 +269,7 @@ async function pressGround(): Promise<void> {
 	await act(async () => node.dispatchEvent(new MouseEvent('click', outside)));
 }
 
-describe('Members screen basics and password link', () => {
-	it('shows Change your password only when ownPassword is true', async () => {
-		const googleOnly = await screen({ mayManage: false, members: [THABO] });
-		expect(googleOnly.textContent).not.toContain('Change your password');
-
-		const withPassword = await screen({ mayManage: false, members: [THABO], ownPassword: true });
-		expect(withPassword.querySelector('a[href="/admin/members/password"]')?.textContent).toBe(
-			'Change your password'
-		);
-	});
-
+describe('Members screen basics', () => {
 	it('gives the deployer Invite user and a Remove on every row, and a member neither', async () => {
 		const deployer = await screen({ members: [MARIA, DANA] });
 		expect(deployer.querySelector('h1')?.textContent).toBe('Manage members');

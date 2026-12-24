@@ -26,7 +26,6 @@ import {
 import { useSending } from '$lib/admin/use-sending';
 import { defineForm, type RejectionStatus } from '$lib/forms/definition';
 import { inviteMember, listMembers, removeMember, STAFF_USER_ID } from '$lib/server/auth';
-import { hasPasswordCredential } from '$lib/server/auth/google';
 import { readSetupState } from '$lib/server/config/setup-state';
 import { invalid, parseForm, submittedForm, unread } from '$lib/server/conform';
 import { createEmailProvider } from '$lib/server/email/factory';
@@ -69,8 +68,6 @@ function nearestStanding(ids: readonly string[], at: number): HTMLElement | null
 		.find((el) => el !== null);
 	return standing ?? document.getElementById(INVITE_ID);
 }
-
-const PASSWORD_SCREEN = `${SCREEN}/password`;
 
 const MISSING = 'required';
 
@@ -138,12 +135,10 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 
 export async function loader({ context, request, url }: Route.LoaderArgs) {
 	const db = context.get(database);
-	const viewer = context.get(staff).id;
-	const mayManage = viewer === STAFF_USER_ID;
-	const [members, flash, ownPassword] = await Promise.all([
+	const mayManage = context.get(staff).id === STAFF_USER_ID;
+	const [members, flash] = await Promise.all([
 		listMembers(db, new Date()),
-		takeFlash(request, SAVED_FLASH),
-		mayManage ? false : hasPasswordCredential(db, viewer)
+		takeFlash(request, SAVED_FLASH)
 	]);
 	const init = flash === null ? {} : { headers: { 'Set-Cookie': flash.clear } };
 
@@ -153,7 +148,6 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 	return data(
 		{
 			mayManage,
-			ownPassword,
 			members,
 			landed: savedSection(flash?.marker ?? null, LANDINGS),
 			removing: members.find((row) => row.id === asked) ?? null
@@ -267,7 +261,7 @@ const listName = (count: number) =>
 	count > 0 ? `${count} ${count === 1 ? 'member' : 'members'}.` : SCREEN_TITLE;
 
 export default function Members({ loaderData, actionData }: Route.ComponentProps) {
-	const { mayManage, ownPassword, members, landed, removing } = loaderData;
+	const { mayManage, members, landed, removing } = loaderData;
 	const [adding, setAdding] = useState(false);
 	const closeInvite = useCallback(() => setAdding(false), []);
 	const { frame, wide } = useTableFrame();
@@ -294,11 +288,6 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
 							</Button>
 						</div>
 					) : undefined
-				}
-				secondary={
-					ownPassword
-						? [{ label: 'Change your password', href: PASSWORD_SCREEN, internal: true }]
-						: []
 				}
 			/>
 			<Stack tight>
