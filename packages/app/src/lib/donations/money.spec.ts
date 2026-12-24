@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatMinor, formatMinorBrief, formatMinorWhole } from './money';
+import { formatMinor, formatMinorBare, formatMinorBrief, formatMinorWhole } from './money';
 
 // node pool, no database: formatting is a pure function of an integer and a currency code.
 
@@ -32,6 +32,13 @@ describe('echoing a stored amount as it was written', () => {
 
 	it('is the plain figure for a currency with no minor unit', () => {
 		expect(formatMinorBrief(2500, 'JPY')).toBe('¥2,500');
+	});
+});
+
+describe('a figure whose currency is named beside it', () => {
+	it('keeps the currency’s own decimals and drops its mark', () => {
+		expect(formatMinorBare(1_234_567, 'USD')).toBe('12,345.67');
+		expect(formatMinorBare(10_000, 'JPY')).toBe('10,000');
 	});
 });
 

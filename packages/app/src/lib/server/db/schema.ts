@@ -1114,9 +1114,9 @@ export const form = sqliteTable(
 			'form_program_pinned_check',
 			sql`(${t.programId} is not null) = (${t.programMode} = 'pinned')`
 		)
-		// no index. a deployment has forms in the low tens and every read of this table is
-		// either by primary key or a full list — and unlike a check, an index is a free
-		// `CREATE INDEX` the day a read proves slow.
+		// no index. a deployment has forms in the low tens, so a read that is not by primary key
+		// may scan them all — and unlike a check, an index is a free `CREATE INDEX` the day a read
+		// proves slow.
 	]
 );
 
@@ -1191,7 +1191,7 @@ export const donation = sqliteTable(
 			.references(() => contact.id),
 		totalMinor: integer('total_minor').notNull(),
 		currency: text('currency').notNull(),
-		/** processor fee, expensed gross so the gift is recorded at face value. */
+		/** the part of `total_minor` the donor added to cover the processing fee; 0 where they didn't. */
 		feeMinor: integer('fee_minor').notNull().default(0),
 		taxMinor: integer('tax_minor').notNull().default(0),
 		/**

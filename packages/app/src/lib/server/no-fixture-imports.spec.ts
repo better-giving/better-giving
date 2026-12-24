@@ -73,7 +73,7 @@ describe('fixture modules', () => {
 			expect(shipped).toContain(join('app', 'vite', 'route-files.ts'));
 			expect(shipped).toContain(join('app', 'vite.config.ts'));
 			expect(shipped.some((file) => file.startsWith(`${join('app', 'server')}${sep}`))).toBe(true);
-			expect(shipped).toContain(join('operator', 'src', 'components', 'data', 'CreateCard.jsx'));
+			expect(shipped).toContain(join('operator', 'src', 'components', 'data', 'RecordCard.jsx'));
 			expect(shipped).toContain(join('emails', 'src', 'render.ts'));
 			expect(shipped).toContain(join('form', 'vite.embed.config.ts'));
 		});

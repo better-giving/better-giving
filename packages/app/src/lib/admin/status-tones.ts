@@ -51,8 +51,7 @@ export const FORM_STATUS_TONES: Record<FormStatus, Tone | undefined> = {
 // a form stored `live` while `giftsBlocked` is true is not taking gifts: `takesNoGifts` in
 // `$lib/forms/readiness.ts` is that boolean, and `publishedConfig` in
 // `$lib/server/forms/published-config.ts` serves nothing while it holds. Active would say the form
-// is taking gifts. inactive and archived keep their own words. the forms list's sample card is not a
-// stored form and does not call this.
+// is taking gifts. inactive and archived keep their own words.
 export function formStatusWord(
 	status: FormStatus,
 	giftsBlocked: boolean

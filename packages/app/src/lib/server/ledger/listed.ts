@@ -4,9 +4,9 @@ import type { EntryGroupListRow } from './queries';
 
 /**
  * every account a line may name, keyed by id, each with what it is called on /admin/books: in the
- * picker that chose it, in the dialog that states the press, and on every line it names.
+ * picker that chose it and on every line it names.
  *
- * one spelling for all three, so an account reads identically in the box that chose it and in the
+ * one spelling for both, so an account reads identically in the box that chose it and in the
  * entry it produced. the code leads because it is what an accountant reconciles by.
  */
 export const ACCOUNT_LABELS: ReadonlyMap<string, string> = new Map(
@@ -34,7 +34,7 @@ function line(label: string, amountMinor: number, currency: string): string {
  * unreachable and is the id rather than a word — a name invented for an account that is not there
  * would be the one thing on this screen nobody could check.
  */
-export function movementOf(group: EntryGroupListRow): string[] {
+function movementOf(group: EntryGroupListRow): string[] {
 	return group.lines.map((l) =>
 		line(ACCOUNT_LABELS.get(l.accountId) ?? l.accountId, l.amountMinor, group.currency)
 	);

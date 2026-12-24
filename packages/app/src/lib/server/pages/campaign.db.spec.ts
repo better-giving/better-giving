@@ -4,7 +4,7 @@ import { defaultCampaign } from '../../page/defaults';
 import { SLUG_MAX_LENGTH } from '../../page/slug';
 import { createDb, type Db } from '../db/client';
 import { form, page, program } from '../db/schema';
-import { readForms } from '../forms/queries';
+import { listForms } from '../forms/queries';
 import { createCampaign } from './campaign';
 import { ensureDonationPage } from './donation-page';
 import { insertPage } from './page-row.testing';
@@ -181,6 +181,6 @@ describe('a new campaign’s donation settings', () => {
 	it('are the campaign’s own row, which the Forms list never shows', async () => {
 		await create('Winter coat drive');
 
-		expect(await readForms(db)).toEqual([]);
+		expect((await listForms(db)).forms).toEqual([]);
 	});
 });

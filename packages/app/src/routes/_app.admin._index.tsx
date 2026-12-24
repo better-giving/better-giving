@@ -5,6 +5,7 @@ import { FORM_CURRENCY } from '$lib/forms/amounts';
 import { publishedOrigin, readAuthEnv, readPin } from '$lib/server/auth';
 import { readDonorSummary } from '$lib/server/contacts/queries';
 import { loadFailed } from '$lib/server/db/load-failure';
+import { giftMinor } from '$lib/server/donations/gift-amount';
 import {
 	readGiftCollectedTimesWithin,
 	readGiftsByFormWithin,
@@ -156,9 +157,9 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 			donorName: gift.donorName,
 			formName: gift.formName,
 			receivedAt: gift.receivedAt.toISOString(),
-			amountMinor: gift.totalMinor,
+			amountMinor: giftMinor(gift),
 			currency: gift.currency,
-			repeating: gift.repeating
+			repeating: gift.interval !== null
 		})),
 		noGiftInSevenDays: noGiftInSevenDays(collectedTimes, now),
 		// raised over `byFormWindow` ($lib/server/dashboard/comparison.ts) by form. a gift through

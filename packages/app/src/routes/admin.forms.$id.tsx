@@ -877,7 +877,7 @@ function Editor({
 		defaultValue: editor.originsBoxes
 	});
 
-	// the link in a form's snippet card on the forms list lands on the sites. the router scrolls to a
+	// the link in a form's snippet dialog on the forms list lands on the sites. the router scrolls to a
 	// fragment and leaves focus on `<body>`, so the field takes it, or the heading where a member has
 	// nothing to pick and no field is drawn. a frame later, because strict mode's second mount restarts
 	// the picker, which then ignores the keyboard under a focus it took before that.
@@ -1055,9 +1055,8 @@ function selectedSites(value: string | (string | undefined)[] | undefined): stri
  * a record of what is stored, and a form object would carry values the database refused.
  *
  * the record vocabulary and deliberately not `FORM_FIELD_LABELS`: those are the questions the
- * editor's boxes ask, and these are the answers stated flat in a column two words wide — the same
- * reading the donation forms list gives a record. the tag and the status are the heading above
- * rather than rows in here.
+ * editor's boxes ask, and these are the answers stated flat in a column two words wide. the tag
+ * and the status are the heading above rather than rows in here.
  *
  * what a donor may pay by and how often a gift may repeat are not in here and are not facts about a
  * form: both are the deployment's, and a retired form was served whatever the deployment offered on

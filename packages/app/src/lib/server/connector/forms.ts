@@ -116,7 +116,7 @@ export async function readConnectorForm(
 /**
  * every form that is not archived, oldest first, from `from` for `limit`; and whether any follow.
  *
- * a page's own row is one of them (`readForms` with `include`). a campaign's answers with that
+ * a page's own row is one of them (`readForms`). a campaign's answers with that
  * campaign's id, the same way `readConnectorForm` does, and the donation page's answers with none.
  */
 export async function listConnectorForms(
@@ -125,7 +125,7 @@ export async function listConnectorForms(
 	from: number,
 	limit: number
 ): Promise<{ data: ConnectorForm[]; more: boolean }> {
-	const listed = await readForms(db, 'include');
+	const listed = await readForms(db);
 	const records = await Promise.all(
 		listed.slice(from, from + limit).map(async (row) => {
 			const record = await readForm(db, row.id);

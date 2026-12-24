@@ -1,8 +1,11 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type Db } from '../db/client';
 import { parseKeysetCursor } from '../db/keyset-cursor';
 import type { DonationStatus } from '../../donations/statuses';
 import { DONATION_LIST_LIMIT, listDonations, readGiftsByMonth } from './queries';
+import { ensureDonationPage } from '../pages/donation-page';
+import { CAMPAIGN_NAME, insertPage } from '../pages/page-row.testing';
+import { emptySupporterTables, pendingPage } from '../supporters/fundraiser.testing';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 
 // the gifts list, against a real database over the committed migrations.
@@ -76,6 +79,8 @@ type GiftOptions = {
 	tributeKind?: string | null;
 	tributeHonoree?: string | null;
 	programId?: string | null;
+	formId?: string | null;
+	supporterPageId?: string | null;
 };
 
 /**
@@ -124,13 +129,16 @@ async function gift(contactId: string, over: GiftOptions = {}): Promise<string> 
 		recurringId = null,
 		tributeKind = null,
 		tributeHonoree = null,
-		programId = null
+		programId = null,
+		formId = null,
+		supporterPageId = null
 	} = over;
 	await run(
 		stmt(
 			`insert into donation (id, contact_id, total_minor, currency, received_at, source, note,
-		                       recurring_id, tribute_kind, tribute_honoree, program_id, created_at)
-		 values (?, ?, ?, 'USD', ?, ?, ?, ?, ?, ?, ?, 0)`,
+		                       recurring_id, tribute_kind, tribute_honoree, program_id, form_id,
+		                       supporter_page_id, created_at)
+		 values (?, ?, ?, 'USD', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
 			id,
 			contactId,
 			totalMinor,
@@ -140,7 +148,9 @@ async function gift(contactId: string, over: GiftOptions = {}): Promise<string> 
 			recurringId,
 			tributeKind,
 			tributeHonoree,
-			programId
+			programId,
+			formId,
+			supporterPageId
 		)
 	);
 	return id;
@@ -271,19 +281,16 @@ describe('the gifts list', () => {
 		expect(ids).toEqual([...made].reverse().concat(backdated));
 	});
 
-	it('says a charge came from a standing commitment, without publishing which one', async () => {
-		// a boolean and never the id: an id in a browser payload that nothing renders is a column
-		// reaching a browser by accident, which the projection exists to prevent. what the screen
-		// needs is the fact, beside the figure.
+	it('says how often a charge’s plan runs, without publishing which plan', async () => {
 		const ada = await donor('Ada Okafor');
 		const plan = await commitment(ada);
 		const collected = await gift(ada, { receivedAt: 2_000, recurringId: plan });
 		const oneOff = await gift(ada, { receivedAt: 1_000 });
 
 		const { donations } = await listDonations(db);
-		expect(donations.map((d) => [d.id, d.repeating])).toEqual([
-			[collected, true],
-			[oneOff, false]
+		expect(donations.map((d) => [d.id, d.interval])).toEqual([
+			[collected, 'monthly'],
+			[oneOff, null]
 		]);
 		expect(Object.keys(donations[0] ?? {})).not.toContain('recurringId');
 	});
@@ -321,8 +328,6 @@ describe('the gifts list', () => {
 	});
 
 	it('names the cause a gift was credited to', async () => {
-		// the name and not `program_id`: a pointer in a browser payload is a column reaching a
-		// browser for no screen, which is what the projection exists to stop.
 		const programId = nextId();
 		await run(
 			stmt(
@@ -335,8 +340,7 @@ describe('the gifts list', () => {
 		await gift(ada, { programId });
 
 		const { donations } = await listDonations(db);
-		expect(donations[0]?.programName).toBe('Clean water');
-		expect(JSON.stringify(donations)).not.toContain(programId);
+		expect(donations[0]).toMatchObject({ programId, programName: 'Clean water' });
 	});
 
 	// the join is left, because a gift credited to no cause is the ordinary one — an inner join
@@ -352,6 +356,43 @@ describe('the gifts list', () => {
 
 	it('hands back an empty list on a deployment that has taken no gifts', async () => {
 		expect(await listDonations(db)).toEqual({ donations: [], next: null });
+	});
+});
+
+describe('listDonations() — what a gift was made through', () => {
+	afterEach(emptySupporterTables);
+
+	/** the settings row the page `pageId` owns. */
+	async function formOf(pageId: string): Promise<string> {
+		const row = await first<{ form_id: string }>(
+			stmt('select form_id from page where id = ?', pageId)
+		);
+		if (!row) throw new Error(`the fixture page ${pageId} is missing`);
+		return row.form_id;
+	}
+
+	it('names the form, the campaign or the supporter page, and the donation page by its kind alone', async () => {
+		const ada = await donor('Ada Okafor');
+		const plan = await first<{ form_id: string }>(
+			stmt('select form_id from recurring_plan where id = ?', await commitment(ada))
+		);
+		const campaign = await formOf(await insertPage(db, 'campaign'));
+		const { pageId: supporterPageId } = await pendingPage(db, { title: 'Run for the shelter' });
+		const donationPage = await formOf((await ensureDonationPage(db)).id);
+		const throughs: [GiftOptions, unknown][] = [
+			[{ formId: plan?.form_id ?? null }, { kind: 'form', name: 'General Fund' }],
+			[{ formId: donationPage }, { kind: 'donation_page', name: null }],
+			[{ formId: campaign }, { kind: 'campaign', name: CAMPAIGN_NAME }],
+			[
+				{ formId: donationPage, supporterPageId },
+				{ kind: 'supporter_page', name: 'Run for the shelter' }
+			],
+			[{ source: 'Gala table' }, null]
+		];
+		for (const [through] of throughs) await gift(ada, through);
+
+		const { donations } = await listDonations(db);
+		expect(donations.map((d) => d.origin).reverse()).toEqual(throughs.map(([, origin]) => origin));
 	});
 });
 
@@ -444,7 +485,7 @@ describe('listDonations() — the status filter', () => {
 	});
 });
 
-describe('listDonations() — the Paid with filter', () => {
+describe('listDonations() — the Method filter', () => {
 	it('keeps the gifts whose rail is one asked for, read off the attempt `projectRail` reads', async () => {
 		const ada = await donor('Ada Okafor');
 		const card = await gift(ada);

@@ -14,6 +14,8 @@ import {
 	archiveForm,
 	createForm,
 	disableForm,
+	FORM_LIST_LIMIT,
+	listForms,
 	readForm,
 	updateFormProgram,
 	readFormOrigins,
@@ -26,6 +28,7 @@ import {
 	updateFormSettings
 } from './queries';
 import { ensureDonationPage } from '../pages/donation-page';
+import { parseKeysetCursor } from '../db/keyset-cursor';
 import { rejectionCode } from '$lib/server/db/rejection.testing';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 
@@ -153,7 +156,7 @@ describe('readForms', () => {
 		expect((await readForms(db)).map((f) => f.id)).toEqual([PRIMARY_FORM_ID]);
 	});
 
-	it('selects the four columns this page needs and no others', async () => {
+	it('selects four columns and no others', async () => {
 		// pinned on the query, not on the route's projection. `form` carries three JSON columns
 		// and `copy` has no decode — so a `select()` of the whole row hands `suggested_amounts`
 		// and `copy` out as raw JSON strings, which is exactly what ./form-json.ts says never
@@ -294,6 +297,56 @@ async function rawColumn(id: string, column: string): Promise<unknown> {
 async function at(id: string): Promise<Date> {
 	return new Date(Number((await rawColumn(id, 'updated_at')) ?? 0));
 }
+
+describe('listForms', () => {
+	it('is newest first, each form with its program’s name', async () => {
+		await insertProgram(WATER, 'Clean Water');
+		await insertSecondForm();
+		const pinned = await created(submitted({ program_mode: 'pinned', program_id: WATER }));
+
+		const { forms, next } = await listForms(db);
+
+		expect(forms.map((f) => [f.id, f.programMode, f.programName])).toEqual([
+			[pinned.id, 'pinned', 'Clean Water'],
+			[PRIMARY_FORM_ID, 'none', null],
+			['frm_secondformtest1', 'none', null]
+		]);
+		expect(next).toBeNull();
+	});
+
+	it('leaves out an archived form and a page’s own', async () => {
+		await ensureDonationPage(db);
+		const retired = await created(submitted());
+		await archiveForm(db, retired.id);
+
+		expect((await listForms(db)).forms.map((f) => f.id)).toEqual([PRIMARY_FORM_ID]);
+	});
+
+	it('narrows to the statuses asked for', async () => {
+		const live = await created(submitted({ status: 'live' }));
+
+		const ids = async (statuses: Parameters<typeof listForms>[1]) =>
+			(await listForms(db, statuses)).forms.map((f) => f.id);
+		expect(await ids({ statuses: ['live'] })).toEqual([live.id]);
+		expect(await ids({ statuses: ['draft'] })).toEqual([PRIMARY_FORM_ID]);
+	});
+
+	it('comes a batch at a time, forms made in one instant among them, each once', async () => {
+		for (let n = 0; n < FORM_LIST_LIMIT + 1; n++) {
+			await insertForm(`frm_batchtest${String(n).padStart(4, '0')}`, `Form ${n}`, 5000);
+		}
+
+		const first = await listForms(db);
+		expect(first.forms).toHaveLength(FORM_LIST_LIMIT);
+		const rest = await listForms(db, undefined, parseKeysetCursor(first.next ?? ''));
+
+		expect(rest.next).toBeNull();
+		expect([...first.forms, ...rest.forms].map((f) => f.name)).toEqual([
+			...Array.from({ length: FORM_LIST_LIMIT + 1 }, (_, n) => `Form ${FORM_LIST_LIMIT - n}`),
+			'General Fund'
+		]);
+	});
+});
 
 describe('createForm', () => {
 	it('mints a public id the length check accepts, prefixed so a human can place it', async () => {
@@ -455,8 +508,7 @@ describe('readFormSites', () => {
 	});
 
 	it('takes in a campaign’s own form, which copies the donation page’s sites', async () => {
-		// `readForms` leaves a page's form out by default; a campaign's form loads on those sites
-		// too (../pages/campaign.ts), so they stay suggested on every form and registered for wallets.
+		// a campaign's form loads on those sites too (../pages/campaign.ts), so they stay suggested on every form and registered for wallets.
 		const campaignForm = await insertSecondForm();
 		await storeRawOrigins(PRIMARY_FORM_ID, '["https://acme.org"]');
 		await storeRawOrigins(campaignForm, '["https://coats.acme.org"]');

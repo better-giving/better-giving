@@ -239,9 +239,9 @@ async function giftsList() {
 		(await response.json()) as {
 			donations: {
 				status: string;
-				paidWith: string | null;
-				source: string | null;
-				program: string | null;
+				method: string | null;
+				origin: { label: string; name: string | null } | null;
+				program: { name: string } | null;
 				note: string | null;
 			}[];
 		}
@@ -261,10 +261,10 @@ describe('recording a gift under a donor on file', () => {
 
 		const [row] = await giftsList();
 		expect(row?.status).toBe('completed');
-		expect(row?.paidWith).toBe('Cheque');
-		expect(row?.program).toBe('Winter Shelter');
-		// the operator's words are the gift's source, never the donor's message.
-		expect(row?.source).toBe(GIFT.source);
+		expect(row?.method).toBe('Cheque');
+		expect(row?.program?.name).toBe('Winter Shelter');
+		// the operator's words are the gift's origin, never the donor's message.
+		expect(row?.origin).toEqual({ label: GIFT.source, name: null });
 		expect(row?.note).toBeNull();
 
 		const served = await visit(flashOf(response));

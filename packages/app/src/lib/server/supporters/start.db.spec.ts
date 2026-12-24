@@ -4,7 +4,7 @@ import { slugFromTitle } from '../../page/slug';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client, run, stmt } from '$lib/server/db/database.testing';
 import { form, page, supporter, supporterPage } from '$lib/server/db/schema';
-import { readForms } from '$lib/server/forms/queries';
+import { listForms } from '$lib/server/forms/queries';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
 import { setSupporterFundraisersEnabled } from '$lib/server/org/queries';
 import { insertPage } from '$lib/server/pages/page-row.testing';
@@ -144,7 +144,7 @@ describe('starting a fundraiser', () => {
 	it('leaves its settings row off the Forms list', async () => {
 		const { pageId } = await pendingPage(db);
 		const owned = (await pageRow(pageId)).formId;
-		expect((await readForms(db)).map((row) => row.id)).not.toContain(owned);
+		expect((await listForms(db)).forms.map((row) => row.id)).not.toContain(owned);
 	});
 
 	it('takes an address no campaign, route or other fundraiser holds', async () => {

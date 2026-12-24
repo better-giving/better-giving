@@ -80,6 +80,8 @@ async function plan(over: Partial<typeof recurringPlan.$inferInsert> = {}): Prom
 type GiftOver = {
 	at?: string;
 	amount?: number;
+	/** the fee the donor covered, held in `amount`. */
+	cover?: number;
 	refund?: number;
 	/** the refund is what a dispute withdrew, and how the dispute stands. */
 	dispute?: 'open' | 'lost';
@@ -99,6 +101,7 @@ async function gift(over: GiftOver = {}): Promise<string> {
 		id,
 		contactId: donorId,
 		totalMinor: amount,
+		feeMinor: over.cover ?? 0,
 		currency: 'USD',
 		receivedAt: at,
 		recurringId: over.planId ?? null
@@ -225,6 +228,22 @@ describe('the gifts', () => {
 			{ id: newer, amountMinor: 3_000, refunded: false },
 			{ id: older, amountMinor: 8_000, refunded: true }
 		]);
+	});
+
+	it('leave out the fee the donor covered, a refund’s share of it too, and net what was paid', async () => {
+		const covered = { amount: 10_300, cover: 300, fee: 330 } as const;
+		const whole = await gift({ ...covered, at: '2026-04-03T09:00:00Z' });
+		const half = await gift({ ...covered, refund: 5_150, at: '2026-04-02T09:00:00Z' });
+		const none = await gift({ ...covered, refund: 10_300, at: '2026-04-01T09:00:00Z' });
+
+		const { gifts, lifetime } = await page();
+
+		expect(gifts.map(({ id, amountMinor, netMinor }) => ({ id, amountMinor, netMinor }))).toEqual([
+			{ id: whole, amountMinor: 10_000, netMinor: 9_970 },
+			{ id: half, amountMinor: 5_000, netMinor: 4_820 },
+			{ id: none, amountMinor: 10_000, netMinor: 9_970 }
+		]);
+		expect(lifetime).toMatchObject({ gifts: 2, totalMinor: 15_000 });
 	});
 
 	it('are refunded by a dispute only once it is lost, and hold none of what it withdrew until then', async () => {

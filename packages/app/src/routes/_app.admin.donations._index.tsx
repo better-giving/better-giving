@@ -1,12 +1,11 @@
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { Column } from '@better-giving/operator/components/shell/Layout';
-import { PageState } from '@better-giving/operator/components/shell/PageState';
-import { href, Link } from 'react-router';
+import { href, Link, useSearchParams } from 'react-router';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { GiftsTable } from '$lib/admin/donations/gifts-table';
 import { MarkedReceived, useLastReceived, WaitingCard } from '$lib/admin/donations/waiting-pledges';
 import { screenTitle } from '$lib/admin/screen-title';
-import { isFiltered } from '$lib/table-filters';
+import { filterSearch, isFiltered } from '$lib/table-filters';
 import { formPress } from '$lib/admin/unreached';
 import { formatMinor } from '$lib/donations/money';
 import {
@@ -36,8 +35,9 @@ import type { Route } from './+types/_app.admin.donations._index';
 // gift given online is recorded by the public endpoint under `/api/v1` and settled by the payment
 // processor's webhook, and one that arrived in hand is added on ./_app.admin.donations.new.tsx,
 // which this screen links to. the one write here is Mark received, which turns a waiting pledge
-// into its gift (`receivePledge` in $lib/server/donations/receive-pledge.ts). the way out of the
-// list is ./_app.admin.donations.export.tsx, which this screen links to as well.
+// into its gift (`receivePledge` in $lib/server/donations/receive-pledge.ts). the ways out
+// of the list are ./_app.admin.donations.export.tsx, the accountant's, and
+// ./_app.admin.donations.export_.gifts.ts, the table as a file.
 //
 // this file is deliberately thin. what a gift's state is lives in
 // `$lib/server/donations/queries.ts`, what each state is called lives in
@@ -191,13 +191,11 @@ const MARK_RECEIVED_REFUSALS = {
 // what this page owes is that every gift a deployment has taken can be read: who gave, how much,
 // when, what state it is in, what they wrote, and where its employer match stands.
 export default function Donations({ loaderData }: Route.ComponentProps) {
-	// a deployment with no gifts at all, which is not a filter that matched nothing: that one keeps
-	// the table, whose filter is the way back out of it.
-	const none = loaderData.donations.length === 0 && !loaderData.filtered;
-	// "No gifts yet" under a card of pledges reads as a contradiction: a pledge is a gift to come,
-	// and it becomes a row here at Mark received.
 	const waiting = loaderData.waiting.total > 0;
 	const received = useLastReceived();
+	// the gifts under the filters the table stands on, as a file.
+	const [search] = useSearchParams();
+	const exported = filterSearch(search, loaderData.filters).toString();
 	return (
 		// one column, the wide measure, because a table plane is what it exists for. the table sits in
 		// the column directly, and nothing wraps it. a grid item's automatic minimum size is its
@@ -219,24 +217,16 @@ export default function Donations({ loaderData }: Route.ComponentProps) {
 			/>
 			<MarkedReceived />
 			{waiting ? <WaitingCard waiting={loaderData.waiting} /> : null}
-			{none ? (
-				// the heading's Add donation is the way in, so the state offers no second one.
-				waiting ? (
-					<PageState
-						variant="empty"
-						title="No gifts received yet"
-						body="Pledges move here once you mark them received."
-					/>
-				) : (
-					<PageState
-						variant="empty"
-						title="No gifts yet"
-						body="Gifts show up here as soon as a donor gives, or when you add one by hand."
-					/>
-				)
-			) : (
-				<GiftsTable {...loaderData} received={received} />
-			)}
+			<div className="adm-headpress">
+				<Button
+					as="a"
+					href={`${href('/admin/donations/export/gifts')}${exported === '' ? '' : `?${exported}`}`}
+					mark="arrow-down-to-line"
+				>
+					Export CSV
+				</Button>
+			</div>
+			<GiftsTable {...loaderData} waiting={waiting} received={received} />
 		</Column>
 	);
 }
