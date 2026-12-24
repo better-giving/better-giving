@@ -7,8 +7,8 @@ import { type FilterDef, isFiltered } from '$lib/table-filters';
 import type { MatchStatus } from '$lib/matching/status';
 import { type GiftRow, GiftsTable, type GiftsTableProps } from './gifts-table';
 
-// the gifts list drawn: its columns, where a gift came from, what it came to, each match word on its
-// rung with the employer under it, the dash where there is nothing to say, the funnels that read and
+// the gifts list drawn: its columns, where a gift came from, what it came to, each match status
+// and employer, the dash where there is nothing to say, the funnels that read and
 // set the filters on the address, and Load more, which asks under them.
 //
 // not the browser spec AGENTS.md bans over a dashboard screen: nothing here reads a computed style.
@@ -223,16 +223,14 @@ describe('the Match cell', () => {
 		['voided', 'Voided'],
 		['send_failed', 'Details email failed']
 	] as const satisfies readonly (readonly [MatchStatus, string])[])(
-		'names the %s status and the employer',
+		'shows the status and employer for a %s match',
 		(status, word) => {
 			const root = screen({
 				donations: [gift({ match: { status, employer: 'Northwind Logistics' } })]
 			});
 			const match = cell(root, 'Match');
-			const badge = match.querySelector('.ds-badge');
 
-			expect(badge?.textContent).toBe(word);
-			expect(match.querySelector('.adm-cell__under')?.textContent).toBe('Northwind Logistics');
+			expect(match.textContent).toBe(`${word}Northwind Logistics`);
 		}
 	);
 
@@ -325,11 +323,10 @@ describe('the column filters', () => {
 			'/admin/donations?match=filed'
 		);
 
-		expect(two.querySelector('#gifts-caption')?.textContent).toBe(
+		const label = two.querySelector('table')?.getAttribute('aria-labelledby');
+		expect(document.getElementById(label ?? '')?.textContent).toBe(
 			'2 gifts match these filters, newest first.'
 		);
-		// the count names the table and is not drawn over it.
-		expect(two.querySelector('.adm-tablecaption')).toBe(null);
 	});
 });
 

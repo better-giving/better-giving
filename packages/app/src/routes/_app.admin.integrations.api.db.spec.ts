@@ -312,7 +312,7 @@ describe('POST /admin/integrations/api — revoking a key', () => {
 });
 
 describe('a member’s session', () => {
-	it('is drawn no Integrations row, which the deployer is', async () => {
+	it('is drawn no Integrations group, which the deployer is', async () => {
 		const member = await signInAsMember(db, DEPLOYMENT);
 		const read = async (cookie: string) =>
 			(await (

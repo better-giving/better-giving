@@ -20,8 +20,8 @@ import {
 } from './provider';
 import { fitsRole } from './quickbooks-accounts';
 
-// where this deployment's books stand at QuickBooks, as the deployer's half of the dashboard's
-// Books screen draws it (../../../routes/_app.admin.books.tsx): the keys, the redirect address to
+// where this deployment's books stand at QuickBooks, as the dashboard's
+// QuickBooks screen draws it (../../../routes/_app.admin.integrations.quickbooks.tsx): the keys, the redirect address to
 // register at Intuit, the company, the chart its accounts are picked from, and the gifts that
 // did not sync.
 //
@@ -30,7 +30,7 @@ import { fitsRole } from './quickbooks-accounts';
 // a chart that could not be read is a state of the screen and never a failed page, with the port's
 // sentence beside it.
 
-/** an account in the company's chart as a picker offers it: `name — type`, and the roles it fits. */
+/** the picker shows the account name. fitsRole checks the type and subtype. */
 type ChartLine = {
 	readonly id: string;
 	readonly label: string;
@@ -104,10 +104,9 @@ type QuickbooksBacklogLine = {
 };
 
 /**
- * how long the screen waits on Intuit for the chart before it draws the "can't be reached" state.
+ * how long the screen waits on Intuit for the chart before it draws the "didn’t respond" state.
  * the adapter gives each call 20 seconds (`TIMEOUT_MS` in ./quickbooks.ts), and a read that renews
- * the credential first is two calls; the Books loader that waits on this also draws the ledger,
- * which needs nothing from Intuit.
+ * the credential first is two calls.
  */
 const CHART_WAIT_MS = 5_000;
 
@@ -187,7 +186,7 @@ export async function readQuickbooksScreen(
 					state: 'read',
 					accounts: chart.value.map((account) => ({
 						id: account.id,
-						label: `${account.name} — ${account.type}`,
+						label: account.name,
 						roles: ACCOUNT_ROLES.filter((role) => fitsRole(account, role))
 					}))
 				}

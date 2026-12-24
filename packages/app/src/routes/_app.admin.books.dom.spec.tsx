@@ -2,7 +2,6 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, data, useActionData, useLoaderData } from 'react-router';
 import { expect, it, onTestFinished, vi } from 'vitest';
-import { localDay } from '$lib/admin/local-day';
 import { toasts, withToasts } from '$lib/admin/toasts.testing';
 import { UNREACHED } from '$lib/admin/unreached';
 import { SAME_ACCOUNT, ZERO_AMOUNT } from '$lib/ledger/input-schema';
@@ -97,7 +96,6 @@ function loaderData(over: Partial<LoaderData> = {}): LoaderData {
 		sourceId: SOURCE_ID,
 		entries: [],
 		next: null,
-		quickbooks: null,
 		...over
 	} as LoaderData;
 }
@@ -297,9 +295,10 @@ function fill(control: HTMLElement, value: string): void {
 	control.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-/** fills every box a correction needs. the date carries the operator's day already and the id is hidden. */
+/** fills every box a correction needs, including a date the operator chose. */
 async function fillCorrection(root: HTMLElement): Promise<void> {
 	await act(async () => {
+		fill(box(root, 'occurred_on'), '2026-03-31');
 		fill(box(root, 'amount'), '4.75');
 		fill(box(root, 'note'), 'Stripe fee that never posted.');
 		fill(box(root, 'out_of'), 'acc_1020');
@@ -363,9 +362,17 @@ it('draws every box a correction needs, each one labelled', async () => {
 });
 
 it('opens the date box on the operator’s own calendar day', async () => {
+	vi.stubEnv('TZ', 'America/Los_Angeles');
+	vi.useFakeTimers({ toFake: ['Date'] });
+	vi.setSystemTime(new Date('2026-11-19T02:30:00Z'));
+	onTestFinished(() => {
+		vi.useRealTimers();
+		vi.unstubAllEnvs();
+	});
+
 	const { root } = screen();
 	await open(root);
-	expect(box<HTMLInputElement>(root, 'occurred_on').value).toBe(localDay(new Date()));
+	expect(box<HTMLInputElement>(root, 'occurred_on').value).toBe('2026-11-18');
 	expect(box<HTMLInputElement>(root, 'occurred_on').type).toBe('date');
 });
 
@@ -558,7 +565,7 @@ it('posts every box the form states, under the id the page is holding, at the on
 	expect(posted).toHaveLength(1);
 	const [body] = posted;
 	expect(body?.get('source_id')).toBe(SOURCE_ID);
-	expect(body?.get('occurred_on')).toBe(localDay(new Date()));
+	expect(body?.get('occurred_on')).toBe('2026-03-31');
 	expect(body?.get('amount')).toBe('4.75');
 	expect(body?.get('out_of')).toBe('acc_1020');
 	expect(body?.get('into')).toBe('acc_5200');
@@ -819,7 +826,7 @@ it('keeps the window and what was typed, and puts the refusal under its box', as
 	await postThrough(root);
 
 	expect(dialog(root)?.open).toBe(true);
-	expect(box<HTMLInputElement>(root, 'occurred_on').value).toBe(localDay(new Date()));
+	expect(box<HTMLInputElement>(root, 'occurred_on').value).toBe('2026-03-31');
 	expect(box<HTMLInputElement>(root, 'amount').value).toBe('4.75');
 	expect(box<HTMLSelectElement>(root, 'out_of').value).toBe('acc_1020');
 	expect(box<HTMLSelectElement>(root, 'into').value).toBe('acc_5200');
@@ -882,7 +889,7 @@ it.each([
 	expect(dialog(root)).toBeNull();
 
 	await open(root);
-	expect(box<HTMLInputElement>(root, 'occurred_on').value).toBe(localDay(new Date()));
+	expect(box<HTMLInputElement>(root, 'occurred_on').value).toBe('2026-03-31');
 	expect(box<HTMLInputElement>(root, 'amount').value).toBe('4.75');
 	expect(held(root, 'out_of')).toBe('acc_1020');
 	expect(held(root, 'into')).toBe('acc_5200');

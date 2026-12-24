@@ -26,7 +26,7 @@ import type {
 	SendAttempt,
 	Sendable
 } from './provider';
-import { QUICKBOOKS_SECTION_PATH } from './connect-link';
+import { QUICKBOOKS_PAGE_PATH } from './connect-link';
 import { unsetQuickbooksKeys } from './factory';
 import { awaitingWhatItAnswers, CONNECTED_REALM } from './outbox';
 import { readSendable } from './record';
@@ -71,7 +71,7 @@ import { readSendable } from './record';
 // the three statuses, and every one a *run* writes is written here.
 //
 // the one other writer is ./backlog.ts, and it writes one transition: `failed` back to `pending`,
-// when an operator presses retry on Books. so a status moves by a run or by a person and by
+// when an operator presses retry on the QuickBooks page. so a status moves by a run or by a person and by
 // nothing else. moving the start date (./outbox.ts) adds `pending` rows and removes rows no run
 // has ever sent, a connect adds the reversals it owes (`queueOwedReversals` there), and neither
 // changes the status of any.
@@ -82,7 +82,7 @@ import { readSendable } from './record';
 //             with nothing to point at; a row holding one is never sent again, whatever an
 //             accountant does to that record afterwards (../db/schema.ts).
 //   failed  — given up on, and reached only from a row-level terminal refusal. it is what the
-//             Books screen counts, and a retry there is that row put back to `pending`.
+//             QuickBooks screen counts, and a retry there is that row put back to `pending`.
 //
 // ---------------------------------------------------------------------------
 // where a refusal lands, and it is not `retryable` alone.
@@ -134,7 +134,7 @@ import { readSendable } from './record';
 // three of the six reasons say nothing here: a throttled provider clears itself within a run or
 // two, a credential that could not be stored is renewed again by the next run while the one held
 // still renews — and once it stops, that refusal is a dead credential, which says so at once —
-// and a deployment nobody has connected is a deliberate act the QuickBooks part of Books
+// and a deployment nobody has connected is a deliberate act the QuickBooks page
 // already shows. a provider that could not be reached waits an hour, so a blip between two runs
 // costs no email.
 //
@@ -149,7 +149,7 @@ export type AccountingDeliveryDeps = {
 	readonly email: EmailProvider;
 	/**
 	 * where this deployment answers, or null where nothing states it — a background run has no request to
-	 * read one off — and the notice then names the QuickBooks part of Books by its path.
+	 * read one off — and the notice then names the QuickBooks page by its path.
 	 */
 	readonly origin: string | null;
 };
@@ -365,7 +365,7 @@ export function landingOf(reason: AccountingFailureReason): FailureLanding {
  *                   backlog nobody will otherwise notice.
  *   after_a_while — worth an email only once the oldest gift has waited out {@link BLIP_GRACE_MS}.
  *   never         — a throttled provider comes back on its own, and a deployment nobody has
- *                   connected is a deliberate act the QuickBooks part of Books shows.
+ *                   connected is a deliberate act the QuickBooks page shows.
  */
 export type BlockedNotice = 'at_once' | 'after_a_while' | 'never';
 
@@ -399,36 +399,36 @@ export function blockedNoticeOf(reason: AccountingFailureReason): BlockedNotice 
 /**
  * what an operator does about a run stopped by `reason`, for the three reasons
  * {@link BLOCKED_NOTICE_OF} emails about — a reason moved off `never` there needs its own line here.
- * the press and the step are named as the QuickBooks part of Books names them
- * (../../../routes/_app.admin.books.tsx).
+ * the presses are named as the QuickBooks page names them
+ * (../../../routes/_app.admin.integrations.quickbooks.tsx).
  */
 function blockedAction(reason: AccountingFailureReason, origin: string | null): string {
 	switch (reason) {
 		case 'reconnect_needed':
-			return `Go to QuickBooks under Books, at ${quickbooksSection(origin)}, and press Sign in again.${FORWARD_IF_HIDDEN}`;
+			return `Go to QuickBooks under Integrations, at ${quickbooksPage(origin)}, and press Sign in again.${FORWARD_IF_HIDDEN}`;
 		case 'accounts_not_chosen':
-			return `Go to QuickBooks under Books, at ${quickbooksSection(origin)}, and choose every account under Accounts.${FORWARD_IF_HIDDEN}`;
+			return `Go to QuickBooks under Integrations, at ${quickbooksPage(origin)}, and choose the required accounts. Press Save accounts.${FORWARD_IF_HIDDEN}`;
 		default:
 			return 'Nothing. Gifts sync once QuickBooks can be reached again.';
 	}
 }
 
 /**
- * where the QuickBooks part of Books is, absolute where the origin is known. with none it is named
+ * where the QuickBooks page is, absolute where the origin is known. with none it is named
  * by its path, since a relative address is broken in every inbox.
  */
-function quickbooksSection(origin: string | null): string {
+function quickbooksPage(origin: string | null): string {
 	return origin === null
-		? `${QUICKBOOKS_SECTION_PATH} on your dashboard`
-		: `${origin}${QUICKBOOKS_SECTION_PATH}`;
+		? `${QUICKBOOKS_PAGE_PATH} on your dashboard`
+		: `${origin}${QUICKBOOKS_PAGE_PATH}`;
 }
 
 /**
- * the notice goes to every joined member, and a member's Books has no QuickBooks part
+ * the notice goes to every joined member, and only the deployer can open QuickBooks
  * (`STAFF_USER_ID`, AGENTS.md → Boundaries) — so it says who can act on it.
  */
 const FORWARD_IF_HIDDEN =
-	' Only whoever set up this site can open that section, so if you can’t see it, forward this ' +
+	' Only whoever set up this site can open that page, so if you can’t see it, forward this ' +
 	'email to them.';
 
 /**
@@ -459,7 +459,7 @@ export type QueuedEntryResult =
  * `now` is the run's start and is what the row's `updated_at` is set to, so the backoff is
  * measured against the clock the next run reads rather than against whenever the write landed.
  *
- * the sweep below is what calls it. a retry on Books does not: ./backlog.ts puts every
+ * the sweep below is what calls it. a retry on the QuickBooks page does not: ./backlog.ts puts every
  * given-up row back to `pending`, and the next sweep is what sends them.
  */
 export async function sendQueuedEntry(
@@ -754,11 +754,11 @@ async function notifyFailing(deps: AccountingDeliveryDeps, now: Date): Promise<v
 		],
 		action:
 			tally.givenUp > 0
-				? `Go to QuickBooks under Books, at ${quickbooksSection(deps.origin)}. Fix what the ` +
+				? `Go to QuickBooks under Integrations, at ${quickbooksPage(deps.origin)}. Fix what the ` +
 					`latest reason says, then press Try these again.${FORWARD_IF_HIDDEN}`
 				: 'There’s nothing to do unless the latest reason asks you to fix something: these ' +
-					'gifts are tried again automatically. If it does, go to QuickBooks under Books, at ' +
-					`${quickbooksSection(deps.origin)}, and fix it.${FORWARD_IF_HIDDEN}`
+					'gifts are tried again automatically. If it does, go to QuickBooks under Integrations, at ' +
+					`${quickbooksPage(deps.origin)}, and fix it.${FORWARD_IF_HIDDEN}`
 	});
 
 	await stamp(deps.db, failing(now), now);

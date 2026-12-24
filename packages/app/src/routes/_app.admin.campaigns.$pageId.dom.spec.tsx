@@ -535,8 +535,7 @@ describe('a section’s Save', () => {
 		await press(button('Save changes'));
 		expect(name.value).toBe('New coats');
 		expect(card('General').querySelector('footer')?.textContent).toContain('Not saved. Try again.');
-		const conflict =
-			'Nothing was saved: this page has been saved since the editor was opened. Reload it, then make this change again.';
+		const conflict = 'Page changed. Copy your edits before reloading.';
 		refuse(conflict, 409);
 		await press(button('Try again'));
 		expect(posted[1]?.name).toBe('New coats');
@@ -993,9 +992,9 @@ describe('the Published switch', () => {
 		expect(published().checked).toBe(true);
 	});
 
-	it('goes back to where the campaign stands and says why where a press was refused', async () => {
+	it('restores the switch and tells staff to reload when the campaign changed elsewhere', async () => {
 		await screen();
-		const text = 'Nothing was changed: this page has been saved since the editor was opened.';
+		const text = 'Page changed. Reload and try again.';
 		answers.push({
 			status: 409,
 			body: {
@@ -1009,7 +1008,7 @@ describe('the Published switch', () => {
 		const said = (published().getAttribute('aria-describedby') ?? '')
 			.split(' ')
 			.map((id) => document.getElementById(id)?.textContent);
-		expect(said).toContain('Not changed. Try again.');
+		expect(said).toContain(text);
 		expect(await toasts()).toEqual([]);
 	});
 });

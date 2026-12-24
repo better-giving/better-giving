@@ -12,7 +12,7 @@ import {
 import { endSubscriptionStatements, type PauseOutcome, pauseZaps } from './subscriptions';
 
 // the one key Zapier presents on every call it makes to this deployment: made and replaced from
-// the dashboard's Integrations page, and checked on every `/zapier` request.
+// the dashboard's Zapier page, and checked on every `/zapier` request.
 //
 // the key is a `zapier` row of `api_key`, minted and hashed by ../integrations/keys.ts, whose
 // header holds for it too: the plaintext exists only in what make and replace answer with, and a

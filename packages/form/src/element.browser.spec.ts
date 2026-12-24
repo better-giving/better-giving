@@ -1977,21 +1977,25 @@ describe('the first step’s pill, Continue and drawer', () => {
 		});
 	}
 
-	it('draws a full-width 52px Continue naming the rail, with the trigger 12px below', async () => {
-		const root = shadow(await mount(WITH_STOCK, { ports: PLEDGES }));
+	it('keeps the chosen payment method inside Continue on a narrow card', async () => {
+		const host = await mount({ ...CONFIG, paymentMethods: ['card', 'daf'] });
+		host.style.inlineSize = '320px';
+		const root = shadow(host);
 		const button = root.querySelector('.next > [part~="action"]') as HTMLElement;
-		const box = button.getBoundingClientRect();
-		const trigger = (
-			root.querySelector('.ds-avatar-trigger') as HTMLElement
-		).getBoundingClientRect();
-		const step = (root.querySelector('.step') as HTMLElement).getBoundingClientRect();
-
 		expect(button.textContent).toBe('Continue with card');
-		expect(box.height).toBe(52);
-		expect(Math.round(box.width)).toBe(Math.round(step.width));
-		expect(trigger.top - box.bottom).toBe(12);
-		// the box is its words' line or its 20px marks, and no taller (./styles/seams.css).
-		expect(trigger.height).toBeLessThan(28);
+
+		await pickRail(root, 'daf');
+		await document.fonts.ready;
+		expect(button.textContent).toBe('Continue with donor-advised fund');
+		const words = document.createRange();
+		words.selectNodeContents(button.querySelector('.action-label') as HTMLElement);
+		const text = words.getBoundingClientRect();
+		const box = button.getBoundingClientRect();
+		expect(text.width).toBeGreaterThan(0);
+		expect(text.left).toBeGreaterThanOrEqual(box.left);
+		expect(text.right).toBeLessThanOrEqual(box.right);
+		expect(text.top).toBeGreaterThanOrEqual(box.top);
+		expect(text.bottom).toBeLessThanOrEqual(box.bottom);
 	});
 
 	// the 44px a coarse pointer is given (`--ds-hit-target` in ./registry/styles/variables.css) is an

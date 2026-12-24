@@ -111,7 +111,6 @@ const screen = (id: string) => href('/admin/integrations/webhooks/:id', { id });
 
 export const handle = {
 	crumbs: ({ pathname, loaderData }) => [
-		{ href: href('/admin/integrations'), label: 'Integrations' },
 		{ href: href('/admin/integrations/webhooks'), label: 'Webhooks' },
 		{ href: pathname, label: loaderData?.title ?? 'Destination' }
 	]
@@ -559,7 +558,7 @@ function ResumeCard({
 				exit="Resume"
 				exitProps={{
 					type: 'submit',
-					// the press's own `formaction`, for the reason ./_app.admin.integrations._index.tsx
+					// the press's own `formaction`, for the reason ./_app.admin.integrations.zapier.tsx
 					// gives: the form takes no `action` attribute.
 					formAction: screen(id),
 					'aria-busy': resuming,

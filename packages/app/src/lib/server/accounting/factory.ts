@@ -92,8 +92,8 @@ function unconfigured(unset: readonly (keyof ConfigEnv)[]): AccountingProvider {
 	const refusal = failed(
 		'not_connected',
 		`This deployment cannot reach QuickBooks: \`${unset.join('` and `')}\` ` +
-			`${one ? 'is' : 'are'} not set. Put ${one ? 'it' : 'them'} in \`.env\` (DEPLOY.md, ` +
-			'QuickBooks) and recreate the app.'
+			`${one ? 'is' : 'are'} not set. Put ${one ? 'it' : 'them'} in \`.env\` ` +
+			'(docs/configuration.md, QuickBooks) and recreate the app.'
 	);
 	return {
 		readCompany: async () => refusal,

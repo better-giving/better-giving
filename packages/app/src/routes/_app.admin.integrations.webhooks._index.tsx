@@ -4,7 +4,7 @@ import { Column } from '@better-giving/operator/components/shell/Layout';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { data, href, Link } from 'react-router';
 import { useAfterPaint } from '$lib/admin/after-paint';
-import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
+import { ScreenHeading } from '$lib/admin/crumbs';
 import { screenTitle } from '$lib/admin/screen-title';
 import { WEBHOOK_EVENT_TYPES } from '$lib/webhooks/catalog';
 import { STAFF_USER_ID } from '$lib/server/auth';
@@ -35,13 +35,6 @@ import type { Route } from './+types/_app.admin.integrations.webhooks._index';
 const SCREEN_TITLE = 'Webhooks';
 
 const NOT_HERE = 'Only whoever set up this site can open Webhooks.';
-
-export const handle = {
-	crumbs: ({ pathname }) => [
-		{ href: href('/admin/integrations'), label: 'Integrations' },
-		{ href: pathname, label: SCREEN_TITLE }
-	]
-} satisfies CrumbHandle;
 
 export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];

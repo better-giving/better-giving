@@ -5,6 +5,7 @@ import { POSTING_ACCOUNTS, ROLLUPS } from '$lib/server/db/accounts';
 import { createDb, type Db } from '$lib/server/db/client';
 import { ENTRY_GROUP_LIST_LIMIT } from '$lib/server/ledger/queries';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
+import { signInAsMember } from '../staff-session.testing';
 import { finishSetup } from '../webhook-routes.testing';
 import * as layout from './_app';
 import * as books from './_app.admin.books';
@@ -110,14 +111,13 @@ type Answer = {
 };
 
 /** posts a body at the screen and reports what it answered with. */
-async function post(fields: Record<string, string>) {
+async function post(fields: Record<string, string>, cookie = session) {
 	const body = new FormData();
-	// the screen carries the QuickBooks presses beside this form, so a body names the one it is.
 	body.append('__form_id__', 'correction');
 	for (const [field, value] of Object.entries(fields)) body.append(field, value);
 
 	const response = await request(
-		new Request(`${ORIGIN}${SCREEN}`, { method: 'POST', body, headers: { cookie: session } })
+		new Request(`${ORIGIN}${SCREEN}`, { method: 'POST', body, headers: { cookie } })
 	);
 	return { status: response.status, answer: (await response.json()) as Answer };
 }
@@ -139,17 +139,14 @@ async function stored() {
 }
 
 /** what the screen is handed, off one visit through the chain the deployment serves it under. */
-async function visit() {
-	const response = await request(
-		new Request(`${ORIGIN}${SCREEN}`, { headers: { cookie: session } })
-	);
+async function visit(cookie = session) {
+	const response = await request(new Request(`${ORIGIN}${SCREEN}`, { headers: { cookie } }));
 	expect(response.status).toBe(200);
 	return (await response.json()) as {
 		accounts: { value: string; label: string }[];
 		sourceId: string;
 		entries: { datedOn: string; source: string; movement: string[]; memo: string | null }[] | null;
 		next: string | null;
-		quickbooks: unknown;
 	};
 }
 
@@ -169,6 +166,18 @@ async function withoutTable<T>(table: string, during: () => Promise<T>): Promise
 }
 
 describe('posting a correction', () => {
+	it('lets a member open the books and post a correction', async () => {
+		const member = await signInAsMember(db, { env: bindings, password: PASSWORD, origin: ORIGIN });
+		const { accounts, sourceId } = await visit(member);
+		const choices = accounts.map((account) => account.value);
+		expect(choices).toContain(CORRECTION.out_of);
+		expect(choices).toContain(CORRECTION.into);
+
+		const { status, answer } = await post({ ...CORRECTION, source_id: sourceId }, member);
+		expect(status).toBe(200);
+		expect(answer.outcome).toEqual({ kind: 'posted', sourceId });
+	});
+
 	it('writes the read values and answers that it is in the books', async () => {
 		// what a correction *is* — the source type, the currency, the sign convention and the one
 		// `batch()` — is `$lib/server/books/correct.ts` and is covered there, against the same the database.
@@ -421,7 +430,5 @@ describe('the screen as it is served', () => {
 
 		expect(served.entries).toBe(null);
 		expect(served.accounts).toHaveLength(Object.keys(POSTING_ACCOUNTS).length);
-		// the deployer's QuickBooks half reads the same table, and says so rather than failing the page.
-		expect(served.quickbooks).toBe('unreadable');
 	});
 });

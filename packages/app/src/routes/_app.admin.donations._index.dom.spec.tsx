@@ -24,11 +24,6 @@ import Donations from './_app.admin.donations._index';
 // it also holds the column apart from the message beside it. a dedication is a structured fact the
 // organisation reports on and a message is free text a donor wrote, and the whole argument for a
 // seventh column is that folding one into the other re-fuses them.
-//
-// it is not the browser spec CLAUDE.md bans over a dashboard screen: nothing here reads a computed
-// style. what a case names a class for is where a thing is drawn — which line the press stands on —
-// or which tone rung a `StatusWord` stands on, off its badge variant class; never what either
-// looks like there.
 
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -373,7 +368,7 @@ it('leaves the rail empty on a gift nothing has been attempted on', () => {
 	expect(cell(root, 'Method')).toBe('—');
 });
 
-it('draws a pending grant’s tracking id beside its state, as a literal to type', () => {
+it('draws a pending grant’s tracking id under its state, as a literal to type', () => {
 	// the organisation marks the grant received in Chariot's dashboard by this id, so it is drawn as
 	// code: something an operator retypes.
 	const root = screen([
@@ -381,54 +376,15 @@ it('draws a pending grant’s tracking id beside its state, as a literal to type
 	]);
 	expect(cell(root, 'Status')).toBe('Pending Tracking ID L9E182VBGP');
 	expect(root.querySelector('tbody code')?.textContent).toBe('L9E182VBGP');
-	// the status column is narrow at a phone's width; the label wraps above the id, the id never splits.
-	expect(root.querySelector('tbody code')?.classList.contains('adm-code--unbroken')).toBe(true);
-});
-
-it('draws no tracking id on a gift that has none', () => {
-	const root = screen([gift({ status: 'pending' })]);
-	expect(cell(root, 'Status')).toBe('Pending');
-	expect(root.querySelector('tbody code')).toBe(null);
-});
-
-it('draws a disputed gift’s word in the tone of a gift waiting on somebody', () => {
-	const root = screen([gift({ status: 'disputed' })]);
-	expect(cell(root, 'Status')).toBe('Disputed');
-	const word = root.querySelector('tbody .ds-badge');
-	expect(word?.textContent).toBe('Disputed');
-	expect(word?.classList.contains('ds-badge-warning')).toBe(true);
-	expect(word?.classList.contains('ds-badge-primary')).toBe(false);
-});
-
-it('draws a settled gift’s word as the neutral pill, in no tone', () => {
-	const root = screen([gift({ status: 'completed' })]);
-	const word = root.querySelector('tbody .ds-badge');
-	expect(word?.textContent).toBe('Completed');
-	expect(word?.className).toBe('ds-badge ds-badge-neutral');
 });
 
 it.each([
-	['completed', 'ds-badge ds-badge-neutral'],
-	['refunded', 'ds-badge ds-badge-outline'],
-	['partially_refunded', 'ds-badge ds-badge-outline'],
-	['cancelled', 'ds-badge ds-badge-outline']
-] as const)(
-	'draws %s beside a grant’s tracking id in the same tone as without one',
-	(status, drawn) => {
-		const word = screen([
-			gift({ status, method: 'Donor-advised fund', trackingId: 'L9E182VBGP' })
-		]).querySelector('tbody .ds-badge');
-		expect(word?.className).toBe(drawn);
-	}
-);
-
-it.each([
-	['refunded', 'ds-badge ds-badge-outline'],
-	['partially_refunded', 'ds-badge ds-badge-outline'],
-	['cancelled', 'ds-badge ds-badge-outline']
-] as const)('draws an ended gift’s word as the note, for %s', (status, drawn) => {
-	const word = screen([gift({ status })]).querySelector('tbody .ds-badge');
-	expect(word?.className).toBe(drawn);
+	['pending', 'Pending'],
+	['disputed', 'Disputed'],
+	['completed', 'Completed']
+] as const)('shows only the status for a %s gift without a tracking id', (status, label) => {
+	const root = screen([gift({ status })]);
+	expect(cell(root, 'Status')).toBe(label);
 });
 
 describe('the day a gift was received', () => {

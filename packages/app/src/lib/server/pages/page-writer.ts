@@ -35,8 +35,7 @@ import {
 //     meanwhile, is given the first link free from its name (`page_slug_check`).
 
 /** what a press on a page saved since its editor was drawn is told. */
-export const STALE =
-	'Nothing was changed: this page has been saved since the editor was opened. Reload it, then try again.';
+export const STALE = 'Page changed. Reload and try again.';
 
 /** what lands beside the document in its write, under the guard its update is under. */
 export type PageAlongside = {

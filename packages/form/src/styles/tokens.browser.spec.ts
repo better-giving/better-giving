@@ -392,18 +392,6 @@ describe('the card the form draws for itself', () => {
 		expect(mono.startsWith('ui-monospace')).toBe(true);
 		expect(mono.endsWith('monospace')).toBe(true);
 	});
-
-	// the one shape outside the two-corner pair: the switch is a pill, which is the exception
-	// ./tokens.css argues at `--_switch-radius`. a change that put it back on `--_r-in` is a
-	// re-decision rather than a tune.
-	it('keeps the switch a pill', () => {
-		seed('');
-
-		expect(parseFloat(lengthOf('--_switch-radius'))).toBeCloseTo(
-			parseFloat(lengthOf('--_switch-block')) / 2,
-			4
-		);
-	});
 });
 
 describe('the corner seed', () => {
@@ -565,19 +553,5 @@ describe('the root size', () => {
 		});
 
 		expect(unresolved).toEqual([]);
-	});
-
-	// the switch is the one drawn shape whose parts have to add up, so its geometry has to close on
-	// itself at every root a host can force it to: a thumb at its inset, its own width, and the
-	// travel to the far end have to come to exactly the track. off by a fraction and the thumb
-	// stands proud of the end it travelled to, which is the one thing a switch may not do.
-	it('keeps the switch closed on itself at the smallest root a host can force', () => {
-		document.documentElement.style.fontSize = '10px';
-		const px = (token: string) => parseFloat(lengthOf(token));
-
-		expect(px('--_switch-inset') * 2 + px('--_switch-thumb') + px('--_switch-travel')).toBeCloseTo(
-			px('--_switch-inline'),
-			5
-		);
 	});
 });

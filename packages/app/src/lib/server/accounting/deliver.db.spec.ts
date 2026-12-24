@@ -821,9 +821,9 @@ describe('the failure notice', () => {
 		// Try these again stands beside gifts given up on, and there are none.
 		expect(mail.sent[0]?.text).toContain(
 			'What to do: There’s nothing to do unless the latest reason asks you to fix something: ' +
-				'these gifts are tried again automatically. If it does, go to QuickBooks under Books, at ' +
-				'https://donate.example.org/admin/books#quickbooks, and fix it. Only whoever set up this ' +
-				'site can open that section, so if you can’t see it, forward this email to them.'
+				'these gifts are tried again automatically. If it does, go to QuickBooks under Integrations, at ' +
+				'https://donate.example.org/admin/integrations/quickbooks, and fix it. Only whoever set up this ' +
+				'site can open that page, so if you can’t see it, forward this email to them.'
 		);
 	});
 
@@ -839,9 +839,9 @@ describe('the failure notice', () => {
 		// the press retries the given-up gifts alone, so their reason is the one to fix first.
 		expect(mail.sent[0]?.text).toMatch(/^Latest reason: Intuit refused the payload\.$/m);
 		expect(mail.sent[0]?.text).toContain(
-			'What to do: Go to QuickBooks under Books, at ' +
-				'https://donate.example.org/admin/books#quickbooks. Fix what the latest reason says, ' +
-				'then press Try these again. Only whoever set up this site can open that section, so if ' +
+			'What to do: Go to QuickBooks under Integrations, at ' +
+				'https://donate.example.org/admin/integrations/quickbooks. Fix what the latest reason says, ' +
+				'then press Try these again. Only whoever set up this site can open that page, so if ' +
 				'you can’t see it, forward this email to them.'
 		);
 	});
@@ -989,12 +989,12 @@ describe('the notice for a run that could not send anything', () => {
 		expect(mail.sent).toHaveLength(1);
 		expect(mail.sent[0]?.text).toContain('The refresh token was rejected.');
 		expect(mail.sent[0]?.text).toContain('Gifts waiting: 2');
-		// operational alerts go to joined members, and a member's Books has no QuickBooks
-		// section: the address is absolute because a mail client cannot resolve a path.
+		// operational alerts go to joined members, and only the deployer can open QuickBooks.
+		// the address is absolute because a mail client cannot resolve a path.
 		expect(mail.sent[0]?.text).toContain(
-			'What to do: Go to QuickBooks under Books, at ' +
-				'https://donate.example.org/admin/books#quickbooks, and press Sign in again. Only ' +
-				'whoever set up this site can open that section, so if you can’t see it, forward this ' +
+			'What to do: Go to QuickBooks under Integrations, at ' +
+				'https://donate.example.org/admin/integrations/quickbooks, and press Sign in again. Only ' +
+				'whoever set up this site can open that page, so if you can’t see it, forward this ' +
 				'email to them.'
 		);
 		for (const entryGroupId of [first, second]) {
@@ -1008,14 +1008,14 @@ describe('the notice for a run that could not send anything', () => {
 		}
 	});
 
-	it('names the QuickBooks section by its path where the deployment’s address is unknown', async () => {
+	it('names the QuickBooks page by its path where the deployment’s address is unknown', async () => {
 		await queuedGift();
 		const mail = mailer();
 
 		await sendDueEntries(deps(provider(DEAD).port, mail.port, null), NOW);
 
 		expect(mail.sent[0]?.text).toContain(
-			'What to do: Go to QuickBooks under Books, at /admin/books#quickbooks on your dashboard, ' +
+			'What to do: Go to QuickBooks under Integrations, at /admin/integrations/quickbooks on your dashboard, ' +
 				'and press Sign in again.'
 		);
 		expect(mail.sent[0]?.text).not.toContain('http');
@@ -1033,9 +1033,9 @@ describe('the notice for a run that could not send anything', () => {
 		expect(mail.sent).toHaveLength(1);
 		expect(mail.sent[0]?.text).toContain('No account is chosen for a gift’s income.');
 		expect(mail.sent[0]?.text).toContain(
-			'What to do: Go to QuickBooks under Books, at ' +
-				'https://donate.example.org/admin/books#quickbooks, and choose every account under ' +
-				'Accounts. Only whoever set up this site can open that section, so if you can’t see it, ' +
+			'What to do: Go to QuickBooks under Integrations, at ' +
+				'https://donate.example.org/admin/integrations/quickbooks, and choose the required accounts. ' +
+				'Press Save accounts. Only whoever set up this site can open that page, so if you can’t see it, ' +
 				'forward this email to them.'
 		);
 		expect((await row(entryGroupId)).notifiedAt).toEqual(NOW);
@@ -1159,7 +1159,7 @@ describe('the notice for a run that could not send anything', () => {
 
 		await sendDueEntries(deps(qb.port, mail.port), NOW);
 
-		// disconnecting is something somebody did, and the QuickBooks part of Books shows it.
+		// disconnecting is something somebody did, and the QuickBooks page shows it.
 		expect(mail.sent).toEqual([]);
 		expect((await row(entryGroupId)).notifiedAt).toBeNull();
 	});

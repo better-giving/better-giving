@@ -20,18 +20,18 @@ import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import { signInAsDeployer, signInAsMember } from '../staff-session.testing';
 import { finishSetup } from '../webhook-routes.testing';
 import * as layout from './_app';
-import * as books from './_app.admin.books';
+import * as quickbooks from './_app.admin.integrations.quickbooks';
 import * as connectStart from './quickbooks.connect';
 
-// the QuickBooks half of the Books screen, against a real database and through the protected
-// layout, since who is signed in is what decides whether the half is there at all.
+// the QuickBooks screen, against a real database and through the protected
+// layout, since who is signed in is what decides whether the screen opens.
 //
 // Intuit is stood in for at the port and nowhere nearer: a refusal is the port's own `failed(...)`.
 // the arms a case does not script delegate to the real adapter, which is what lets the connect case
 // follow the round trip as far as Intuit's own address.
 
 const ORIGIN = 'https://give.example';
-const SCREEN = '/admin/books';
+const SCREEN = '/admin/integrations/quickbooks';
 const PASSWORD = 'a-very-long-random-staff-password';
 const DEPLOYMENT_ORIGIN = { password: PASSWORD, origin: ORIGIN };
 
@@ -78,7 +78,7 @@ beforeAll(async () => {
 	bindings = await finishSetup(PASSWORD);
 	request = mountRoutes([
 		{ path: undefined, module: layout },
-		{ path: 'admin/books', module: books }
+		{ path: 'admin/integrations/quickbooks', module: quickbooks }
 	]);
 	connectRoute = mountRoutes([{ path: 'quickbooks/connect', module: connectStart }]);
 });
@@ -123,43 +123,26 @@ async function drawn(cookie: string = deployer, env?: Env): Promise<Screen> {
 	return (await response.json()) as Screen;
 }
 
-/** the loader's answer, with the QuickBooks half drawn rather than refused: no case here refuses it. */
-type Screen = Omit<Awaited<ReturnType<typeof books.loader>>, 'quickbooks'> & {
-	quickbooks: QuickbooksScreen | null;
-};
+type Screen = { quickbooks: QuickbooksScreen };
 
 describe('a member’s session', () => {
-	it('draws the books with no QuickBooks, which the deployer is drawn', async () => {
+	it('keeps the QuickBooks page private to the deployer', async () => {
 		const member = await signInAsMember(db, { env: bindings, ...DEPLOYMENT_ORIGIN });
-
-		const theirs = await drawn(member);
-		const ours = await drawn(deployer);
-
-		expect(theirs.quickbooks).toBeNull();
-		expect(theirs.accounts.length).toBeGreaterThan(0);
-		expect(ours.quickbooks).not.toBeNull();
+		const response = await get(member);
+		expect(response.status).toBe(404);
+		expect(await response.json()).toBe('Only whoever set up this site can manage QuickBooks.');
 	});
+});
 
-	it('posts a correction', async () => {
-		const member = await signInAsMember(db, { env: bindings, ...DEPLOYMENT_ORIGIN });
-		const sourceId = '019fb0d2-7d57-7c5e-a7df-baed1f27b405';
-
-		const answered = await press(
-			'correction',
-			{
-				source_id: sourceId,
-				occurred_on: '2026-03-31',
-				amount: '4.75',
-				out_of: postableId('undepositedFunds'),
-				into: postableId('processorFees'),
-				note: 'Stripe fee that never posted.'
-			},
-			member
-		);
-
-		expect(answered.status).toBe(200);
-		expect(await answered.json()).toEqual({ outcome: { kind: 'posted', sourceId } });
-	});
+it('keeps the QuickBooks page open when the backlog cannot be read', async () => {
+	await run(stmt('alter table entry_group rename to entry_group_hidden'));
+	try {
+		const response = await get(deployer);
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({ quickbooks: 'unreadable' });
+	} finally {
+		await run(stmt('alter table entry_group_hidden rename to entry_group'));
+	}
 });
 
 describe('the setup step', () => {
@@ -181,7 +164,7 @@ describe('the setup step', () => {
 			envWith({ ...KEYS, BETTER_AUTH_URL: 'https://donate.example.org' })
 		);
 
-		expect(screen.quickbooks?.callback).toBe('https://donate.example.org/quickbooks/callback');
+		expect(screen.quickbooks.callback).toBe('https://donate.example.org/quickbooks/callback');
 	});
 
 	// a shared return address is registered on an app this deployment's operator does not hold.
@@ -246,7 +229,7 @@ describe('the setup step', () => {
 		});
 	});
 
-	// connect would refuse it, so Books names it rather than drawing the press.
+	// connect would refuse it, so the QuickBooks page names it rather than drawing the press.
 	it('names a site label that is not a DNS label', async () => {
 		const screen = await drawn(
 			deployer,
@@ -446,7 +429,7 @@ async function refundBehindGivenUp(): Promise<void> {
 }
 
 describe('a connected company', () => {
-	it('is drawn beside the chart its accounts are picked from, each account with the roles it fits', async () => {
+	it('reads the company, its chart and the roles each account can fill', async () => {
 		await connect();
 		stub.accounts = { ok: true, value: CHART };
 
@@ -469,12 +452,12 @@ describe('a connected company', () => {
 		expect(quickbooks?.chart).toEqual({
 			state: 'read',
 			accounts: [
-				{ id: '79', label: 'Contributions — Income', roles: ['income'] },
-				{ id: '80', label: 'Merchant fees — Expense', roles: ['fee'] },
-				{ id: '35', label: 'Checking — Bank', roles: [] },
+				{ id: '79', label: 'Contributions', roles: ['income'] },
+				{ id: '80', label: 'Merchant fees', roles: ['fee'] },
+				{ id: '35', label: 'Checking', roles: [] },
 				{
 					id: '140',
-					label: 'Stripe balance — Other Current Asset',
+					label: 'Stripe balance',
 					roles: [
 						'stripeBalance',
 						'paypalBalance',
@@ -483,7 +466,7 @@ describe('a connected company', () => {
 						'undepositedFunds'
 					]
 				},
-				{ id: '4', label: 'Undeposited Funds — Other Current Asset', roles: ['undepositedFunds'] }
+				{ id: '4', label: 'Undeposited Funds', roles: ['undepositedFunds'] }
 			]
 		});
 	});
@@ -493,15 +476,15 @@ describe('a connected company', () => {
 		stub.accounts = { ok: true, value: CHART };
 
 		// the bindings hold Stripe's pair and no other processor's.
-		expect((await drawn()).quickbooks?.holdings).toEqual(['stripeBalance', 'undepositedFunds']);
+		expect((await drawn()).quickbooks.holdings).toEqual(['stripeBalance', 'undepositedFunds']);
 	});
 
 	it('says a lapsed credential is one to connect again, and a provider out of reach one to wait on', async () => {
 		await connect();
 		stub.accounts = failed('reconnect_needed', 'The stored credential was refused.');
-		const lapsed = (await drawn()).quickbooks?.chart;
+		const lapsed = (await drawn()).quickbooks.chart;
 		stub.accounts = failed('unreachable', 'Intuit did not answer.');
-		const away = (await drawn()).quickbooks?.chart;
+		const away = (await drawn()).quickbooks.chart;
 
 		expect(lapsed).toEqual({
 			state: 'unreadable',
@@ -526,7 +509,7 @@ describe('a connected company', () => {
 		const response = get(deployer, envWith(KEYS), deferred);
 		while (vi.getTimerCount() === 0) await new Promise((next) => setImmediate(next));
 		await vi.advanceTimersByTimeAsync(5_000);
-		const chart = ((await (await response).json()) as Screen).quickbooks?.chart;
+		const chart = ((await (await response).json()) as Screen).quickbooks.chart;
 
 		expect(chart).toMatchObject({ state: 'unreadable', recourse: 'wait' });
 		expect(deferred.pending()).toBe(1);
@@ -539,7 +522,7 @@ describe('a connected company', () => {
 		await connect();
 		stub.accounts = null;
 
-		const chart = (await drawn(deployer, envWith())).quickbooks?.chart;
+		const chart = (await drawn(deployer, envWith())).quickbooks.chart;
 
 		expect(chart).toMatchObject({ state: 'unreadable', recourse: null });
 		const detail = chart?.state === 'unreadable' ? chart.detail : '';
@@ -549,11 +532,11 @@ describe('a connected company', () => {
 
 	it('counts the gifts that did not sync, and only while a company is connected', async () => {
 		await givenUp();
-		const alone = (await drawn()).quickbooks?.backlog;
+		const alone = (await drawn()).quickbooks.backlog;
 		await connect();
 		stub.accounts = { ok: true, value: CHART };
 
-		const backlog = (await drawn()).quickbooks?.backlog;
+		const backlog = (await drawn()).quickbooks.backlog;
 
 		expect(alone).toBeNull();
 		expect(backlog).toMatchObject({ failed: 1, held: null });
@@ -565,7 +548,7 @@ describe('a connected company', () => {
 		await connect();
 		stub.accounts = { ok: true, value: CHART };
 
-		const backlog = (await drawn()).quickbooks?.backlog;
+		const backlog = (await drawn()).quickbooks.backlog;
 
 		expect(backlog).toMatchObject({ failed: 1, held: { refunds: 1, gifts: 1 } });
 	});
@@ -669,16 +652,14 @@ describe('the disconnect press', () => {
 		expect(await readQuickbooksConnection(db)).toBeNull();
 	});
 
-	it('forgets the company even where Intuit refused the revoke, and says what Intuit said', async () => {
+	it('forgets the company even where Intuit refused the revoke, and says it was not confirmed', async () => {
 		await connect();
 		stub.revoked = failed('unreachable', 'Intuit did not answer.');
 
 		const answered = await press('quickbooks-disconnect');
 
 		expect(answered.status).toBe(200);
-		expect(await answered.json()).toEqual({
-			disconnected: { revoked: false, detail: 'Intuit did not answer.' }
-		});
+		expect(await answered.json()).toEqual({ disconnected: { revoked: false } });
 		expect(await readQuickbooksConnection(db)).toBeNull();
 	});
 });
@@ -748,12 +729,12 @@ describe('the accounts press', () => {
 	it('ends the hold a move to another company put on sending', async () => {
 		await connect();
 		await connect('9130357744');
-		const held = (await drawn()).quickbooks?.company?.awaitingAccounts;
+		const held = (await drawn()).quickbooks.company?.awaitingAccounts;
 
 		await press('quickbooks-accounts', PICKS);
 
 		expect(held).toBe(true);
-		expect((await drawn()).quickbooks?.company?.awaitingAccounts).toBe(false);
+		expect((await drawn()).quickbooks.company?.awaitingAccounts).toBe(false);
 	});
 
 	it('says the chart could not be read, and stores nothing', async () => {

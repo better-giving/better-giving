@@ -18,7 +18,7 @@ import DonationPageEditPage, { clientAction, meta } from './_app.admin.donation-
 type Drawn = Parameters<typeof DonationPageEditPage>[0]['loaderData'];
 type Loaded = Extract<Drawn, { unreadable: false }>;
 
-function fixture(hasEdits = false): Loaded {
+function fixture(hasEdits = false, suggested = ['25']): Loaded {
 	return {
 		copyUrl: 'https://give.example.org/',
 		version: 1,
@@ -32,7 +32,7 @@ function fixture(hasEdits = false): Loaded {
 				boxes: {
 					min_minor: '1',
 					max_minor: '10,000',
-					suggested_amounts: ['25']
+					suggested_amounts: suggested
 				},
 				currency: 'USD'
 			},
@@ -172,13 +172,24 @@ describe('the Home page edit page', () => {
 		).not.toContain('Published');
 	});
 
-	it('adds and removes a suggested amount before any save, without posting the card', async () => {
+	it('stops offering Add at twelve suggested amounts and offers it again after removal, without posting', async () => {
+		drawn = fixture(
+			false,
+			Array.from({ length: 11 }, (_, i) => String(i + 1))
+		);
 		await screen();
 		const amounts = () => document.querySelectorAll('[name^="suggested_amounts["]');
+		const offersAdd = () =>
+			[...document.querySelectorAll('button')].some(
+				(b) => !b.hidden && b.textContent?.trim() === 'Add an amount'
+			);
+		expect(offersAdd()).toBe(true);
 		await act(async () => button('Add an amount').click());
-		expect(amounts()).toHaveLength(2);
-		await act(async () => button('Remove suggested amount 2').click());
-		expect(amounts()).toHaveLength(1);
+		expect(amounts()).toHaveLength(12);
+		expect(offersAdd()).toBe(false);
+		await act(async () => button('Remove suggested amount 12').click());
+		expect(amounts()).toHaveLength(11);
+		expect(offersAdd()).toBe(true);
 		expect(posted).toEqual([]);
 	});
 

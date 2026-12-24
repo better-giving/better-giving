@@ -59,7 +59,6 @@ import {
 	PanelLeft,
 	Paperclip,
 	Pencil,
-	PlugZap,
 	Plus,
 	Redo2,
 	RefreshCw,
@@ -67,6 +66,7 @@ import {
 	Search,
 	Server,
 	Settings,
+	Sparkles,
 	Tag,
 	Trash2,
 	TriangleAlert,
@@ -75,6 +75,7 @@ import {
 	Users,
 	UsersRound,
 	Wallet,
+	Webhook,
 	X
 } from 'lucide-react';
 
@@ -155,7 +156,6 @@ export const GLYPHS = {
 	'panel-left': PanelLeft,
 	paperclip: Paperclip,
 	pencil: Pencil,
-	'plug-zap': PlugZap,
 	plus: Plus,
 	'redo-2': Redo2,
 	'refresh-cw': RefreshCw,
@@ -163,6 +163,7 @@ export const GLYPHS = {
 	search: Search,
 	server: Server,
 	settings: Settings,
+	sparkles: Sparkles,
 	tag: Tag,
 	'trash-2': Trash2,
 	'triangle-alert': TriangleAlert,
@@ -171,5 +172,6 @@ export const GLYPHS = {
 	users: Users,
 	'users-round': UsersRound,
 	wallet: Wallet,
+	webhook: Webhook,
 	x: X
 };

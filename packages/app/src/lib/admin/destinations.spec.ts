@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { currentDestination, DESTINATION_GROUPS, destinationGroupsFor } from './destinations';
 
 describe('the rail', () => {
-	it('opens on the dashboard and the records of giving, then what the organization manages', () => {
+	it('opens on the dashboard and the records of giving, then what the organization manages and connects', () => {
 		expect(
 			DESTINATION_GROUPS.map((group) => [
 				'heading' in group ? group.heading : undefined,
@@ -28,9 +28,18 @@ describe('the rail', () => {
 					['Programs', '/admin/programs'],
 					['Settings', '/admin/settings'],
 					['Members', '/admin/members'],
-					['Integrations', '/admin/integrations'],
 					['Payments', '/admin/payments'],
 					['Books', '/admin/books']
+				]
+			],
+			[
+				'Integrations',
+				[
+					['API', '/admin/integrations/api'],
+					['Webhooks', '/admin/integrations/webhooks'],
+					['QuickBooks', '/admin/integrations/quickbooks'],
+					['Zapier', '/admin/integrations/zapier'],
+					['Claude & ChatGPT', '/admin/integrations/connector']
 				]
 			]
 		]);
@@ -42,7 +51,7 @@ describe('who the rail is drawn for', () => {
 		expect(destinationGroupsFor(true)).toEqual(DESTINATION_GROUPS);
 	});
 
-	it('leaves the rows a member may not open out, and nothing else', () => {
+	it('leaves out the rows a member may not open, and a group with none left', () => {
 		expect(
 			destinationGroupsFor(false).map((group) => [
 				group.heading,
@@ -78,8 +87,8 @@ describe('the destination a page belongs to', () => {
 		expect(currentDestination('/admin/donors/dnr_1')).toEqual({
 			label: 'Donors'
 		});
-		expect(currentDestination('/admin/integrations/api')).toEqual({
-			label: 'Integrations'
+		expect(currentDestination('/admin/integrations/webhooks/new')).toEqual({
+			label: 'Webhooks'
 		});
 	});
 

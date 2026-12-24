@@ -662,7 +662,7 @@ export function openApiDocument(origin: string) {
 					scheme: 'bearer',
 					bearerFormat: `API key matching ${API_KEY_SHAPE.source}`,
 					description:
-						'An API key, sent as `Authorization: Bearer <key>` on every request. The organization makes one per system on its dashboard, under Integrations → API keys, and it is shown once. It reads donors’ names and email addresses: keep it on a server, never in a browser or an app. This API sends no CORS headers.'
+						'An API key, sent as `Authorization: Bearer <key>` on every request. The organization makes one per system on its dashboard, under Integrations → API, and it is shown once. It reads donors’ names and email addresses: keep it on a server, never in a browser or an app. This API sends no CORS headers.'
 				}
 			},
 			parameters: { ...LIST_PARAMETERS, ...WEBHOOK_HEADERS },

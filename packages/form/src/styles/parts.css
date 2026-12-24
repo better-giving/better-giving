@@ -1801,10 +1801,9 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * ../registry/styles/button-css.css), which paints it, sizes it and draws its hover, press, busy
  * and focus. what is the form's is that it spans the column, that the spinner is placed against it
  * out of flow (a registry gap the head of ./tokens.css lists), and that its figures are tabular, so
- * a total in its label never reflows as it changes. on `[part~='submit']` (the review step's press,
- * outside the first step's reserved height in ../embed/reservation.ts), longer labels such as
- * `Donate $26.42 with PayPal` wrap cleanly (`white-space: normal; text-wrap: balance`) and reserve
- * symmetric inline space so wrapped lines clear the out-of-flow spinner. the registry's flex gap
+ * a total in its label never reflows as it changes. a payment method can lengthen the label on
+ * either Continue or Donate (../views.ts). both reserve the same room on each side so wrapped
+ * lines stay centred and clear the out-of-flow spinner. the registry's flex gap
  * between a mark and its words goes unused: the label is the action's only in-flow child. "is not
  * restated on a press by the form’s sheets" in ./press-gap.spec.ts keeps the form from stating a
  * gap of its own.
@@ -1820,10 +1819,21 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	font-variant-numeric: tabular-nums lining-nums;
 }
 
-[part~='submit'].ds-btn-lg {
+[part~='action'].ds-btn-lg,
+.foot > [part~='action-quiet'].ds-btn-lg {
 	white-space: normal;
 	text-wrap: balance;
+	overflow-wrap: anywhere;
+}
+
+[part~='action'].ds-btn-lg {
 	padding-inline: calc(var(--_sp4) + var(--ds-spacing) * 5 + var(--_sp2));
+}
+
+/* two lines of Continue fit the first step's reserved button height (../embed/reservation.ts). */
+.next > [part~='action'].ds-btn-lg {
+	line-height: var(--_lh-tight);
+	padding-block: var(--_sp1);
 }
 
 /*

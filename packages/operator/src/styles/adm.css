@@ -4135,6 +4135,11 @@
 		--_ground: var(--admin-surface);
 	}
 
+	/* a confirmation can name a form or company with no spaces. */
+	.adm-dialog__surface > h2 {
+		overflow-wrap: anywhere;
+	}
+
 	/* the presentation of a dialog the server rendered open, held until the attachment lifts the
 	   same element into the top layer: the card standing exactly where the lifted one will, over the
 	   page, on the same ground.
@@ -4867,19 +4872,29 @@
 		max-inline-size: none;
 	}
 	.adm-edit-header > header {
-		flex: 1 1 0;
+		/* a publish refusal can otherwise take the whole row from the campaign name. */
+		flex: 0 0 50%;
 		min-inline-size: 0;
 	}
 	.adm-edit-header > .adm-edit-actions {
-		flex: 0 1 auto;
+		flex: 1 1 0;
 		min-inline-size: 0;
+	}
+	@media (width > 48rem) {
+		.adm-edit-header > header {
+			padding-block: var(--admin-space-4);
+		}
 	}
 	@media (min-width: 48rem) {
 		.adm-tabs {
 			gap: var(--admin-space-7);
 		}
 	}
-	.adm-edit-header,
+	.adm-edit-header {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--admin-space-8);
+	}
 	.adm-edit-actions,
 	.adm-edit-links {
 		display: flex;
@@ -5743,6 +5758,12 @@
 		gap: var(--admin-space-6);
 	}
 
+	.adm-company-trigger {
+		min-inline-size: 0;
+		overflow-wrap: anywhere;
+		text-align: start;
+	}
+
 	/* what holds a screen's main press in the page header, whose slot under 40rem stretches its child:
 	   the press stays its own width at the row's end. */
 	.adm-headpress {
@@ -5958,7 +5979,7 @@
 		gap: var(--admin-space-7);
 	}
 
-	/* the Integrations screen: the live connections, one under another, each its key, its
+	/* the Claude & ChatGPT screen: the live connections, one under another, each its key, its
 	   facts and the press that ends it. */
 	.adm-connections > * + * {
 		margin-block-start: var(--admin-space-6);
@@ -6002,33 +6023,6 @@
 			grid-column: 2;
 			grid-row: 1 / span 2;
 		}
-	}
-
-	/* a card of rows that each open a page: the whole row is the press, in the page's ink. */
-	.adm-links {
-		gap: 0;
-		padding-block: var(--admin-space-3);
-	}
-
-	.adm-links > * + * {
-		border-block-start: var(--admin-rule);
-	}
-
-	.adm-links__link,
-	.adm-links__link:visited {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--admin-space-5);
-		min-block-size: var(--admin-touch-min);
-		font-weight: var(--admin-value-weight);
-		color: var(--admin-ink);
-		text-decoration: none;
-	}
-
-	.adm-links__link:hover,
-	.adm-links__link.is-hover {
-		text-decoration: underline;
 	}
 
 	/* the Allow screen: one panel near the top of a page of its own, with the chat's mark and Better
@@ -6326,22 +6320,11 @@
 		text-align: center;
 	}
 
-	/* the sentence and the Create form button over the Donation forms list
-	   (packages/app/src/routes/_app.admin.forms._index.tsx). where the two do not fit on one line,
-	   the button takes the next. */
 	.adm-forms__lead {
 		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--admin-space-5) var(--admin-space-6);
+		justify-content: flex-end;
 		/* with no active filters the table lead is empty. keep the same gap as below the chips. */
 		margin-block-end: calc(-1 * var(--admin-space-4));
-	}
-
-	.adm-forms__lead > p {
-		font-size: var(--admin-subhead-size);
-		font-weight: var(--admin-value-weight);
 	}
 
 	.adm-forms__name {

@@ -161,7 +161,7 @@ describe('a table mounted into a document', () => {
 		expect(empty.textContent).not.toContain('Showing 2.');
 	});
 
-	it('keeps a hidden caption as the table’s name and draws no line for it', () => {
+	it('keeps a hidden caption as the table’s name', () => {
 		const root = render(DataTable, {
 			caption: '2 gifts, newest first.',
 			captionHidden: true,
@@ -172,7 +172,6 @@ describe('a table mounted into a document', () => {
 
 		expect(root.querySelector('table')?.getAttribute('aria-labelledby')).toBe('gifts-caption');
 		expect(root.querySelector('#gifts-caption')?.textContent).toBe('2 gifts, newest first.');
-		expect(root.querySelector('.adm-tablelead')).toBeNull();
 	});
 
 	it('drops the frame’s stop once the table fits, writing no tabindex at all as the registry does', () => {
@@ -593,11 +592,12 @@ function namedBy(root: HTMLElement): (string | null | undefined)[] {
 	});
 }
 
-describe('the line above a plane', () => {
-	it('stands the screen’s press at the end of the sentence counting the rows', () => {
-		// the press has nowhere else to sit that is both above the plane and tied to it: on a row
-		// of its own above the sentence it lines up with neither the strip over the page nor the
-		// plane's own edge, which is where an operator reported it twice.
+describe('the table name and add action', () => {
+	function addButton(root: HTMLElement) {
+		return [...root.querySelectorAll('button')].find((b) => b.textContent === 'Add a donation');
+	}
+
+	it('names the table from the supplied caption and offers Add a donation', () => {
 		const root = render(DataTable, {
 			caption: '2 gifts, newest first.',
 			captionId: 'gifts-caption',
@@ -605,13 +605,13 @@ describe('the line above a plane', () => {
 			rows: GIFTS,
 			press: addGift()
 		});
-		const lead = root.querySelector('.adm-tablelead');
 
-		expect([...(lead?.children ?? [])].map((child) => child.tagName)).toEqual(['P', 'BUTTON']);
-		expect(lead?.querySelector('.adm-tablecaption')?.getAttribute('id')).toBe('gifts-caption');
+		expect(root.querySelector('table')?.getAttribute('aria-labelledby')).toBe('gifts-caption');
+		expect(namedBy(root)).toEqual(['2 gifts, newest first.', '2 gifts, newest first.']);
+		expect(addButton(root)?.disabled).toBe(false);
 	});
 
-	it('stands the press alone where there is nothing to count', () => {
+	it('keeps Add a donation available on an empty table', () => {
 		// a screen keeps its press while its list is empty — that is the screen an operator is most
 		// likely to be pressing it on — and no count is stated, because there is nothing to count
 		// and ./DataTable.jsx draws no sentence saying so.
@@ -622,15 +622,12 @@ describe('the line above a plane', () => {
 			empty: 'No gifts yet.',
 			press: addGift()
 		});
-		const lead = root.querySelector('.adm-tablelead');
 
-		expect([...(lead?.children ?? [])].map((child) => child.tagName)).toEqual(['BUTTON']);
-		expect(root.querySelector('.adm-tablecaption')).toBeNull();
+		expect(namedBy(root)).toEqual(['Gifts', 'Gifts']);
+		expect(addButton(root)?.disabled).toBe(false);
 	});
 
-	it('draws nothing at all with no press and nothing to count', () => {
-		// the markup a plane has always had. an empty line is a step above the plane with nothing
-		// on it, which reads as a sentence that failed to render.
+	it('names an empty table when the screen supplies no action', () => {
 		const root = render(DataTable, {
 			caption: 'Gifts',
 			columns: COLUMNS,
@@ -638,14 +635,12 @@ describe('the line above a plane', () => {
 			empty: 'No gifts yet.'
 		});
 
-		expect(root.querySelector('.adm-tablelead')).toBeNull();
-		expect(root.querySelector('.adm-tablecaption')).toBeNull();
+		expect(namedBy(root)).toEqual(['Gifts', 'Gifts']);
+		expect(addButton(root)).toBeUndefined();
 	});
 
-	it('draws nothing for a press the screen decided against', () => {
-		// a screen offering the press to some operators writes `press={mayAdd && <Button …/>}`, and
-		// the falsy half of that is `false` rather than nothing — held only against null it draws
-		// the line, and every operator who may not press it gets the step and no control.
+	it('omits Add a donation when the screen withholds it from the operator', () => {
+		// a screen offering the press to some operators writes `press={mayAdd && <Button …/>}`.
 		const root = render(DataTable, {
 			caption: 'Gifts',
 			columns: COLUMNS,
@@ -654,31 +649,16 @@ describe('the line above a plane', () => {
 			press: false
 		});
 
-		expect(root.querySelector('.adm-tablelead')).toBeNull();
+		expect(namedBy(root)).toEqual(['Gifts', 'Gifts']);
+		expect(addButton(root)).toBeUndefined();
 	});
 
-	it('leaves the plane and the table named by what they were named by before', () => {
-		// a press is not a name. the sentence names a counted plane and the screen's own noun names
-		// an empty one, and standing a control on that line changes neither — a plane named by
-		// whatever was pressable on it is one a reader meets as "add a donation".
+	it('names the table by its count when the screen supplies no caption id', () => {
 		const counted = { caption: '2 gifts, newest first.', columns: COLUMNS, rows: GIFTS };
-		const waiting = {
-			caption: 'Gifts',
-			columns: COLUMNS,
-			rows: [],
-			empty: 'No gifts yet.'
-		};
+		const names = ['2 gifts, newest first.', '2 gifts, newest first.'];
 
-		expect(namedBy(render(DataTable, { ...counted, press: addGift() }))).toEqual(
-			namedBy(render(DataTable, counted))
-		);
-		expect(namedBy(render(DataTable, { ...waiting, press: addGift() }))).toEqual(
-			namedBy(render(DataTable, waiting))
-		);
-		expect(namedBy(render(DataTable, { ...waiting, press: addGift() }))).toEqual([
-			'Gifts',
-			'Gifts'
-		]);
+		expect(namedBy(render(DataTable, counted))).toEqual(names);
+		expect(namedBy(render(DataTable, { ...counted, press: addGift() }))).toEqual(names);
 	});
 });
 

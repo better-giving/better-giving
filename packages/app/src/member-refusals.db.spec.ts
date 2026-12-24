@@ -3,12 +3,13 @@ import { client } from '$lib/server/db/database.testing';
 import { createDb } from '$lib/server/db/client';
 import { type MountedRoute, mountRoutes } from './route-request.testing';
 import * as layout from './routes/_app';
-import * as integrations from './routes/_app.admin.integrations._index';
 import * as apiKeys from './routes/_app.admin.integrations.api';
+import * as connector from './routes/_app.admin.integrations.connector';
 import * as webhook from './routes/_app.admin.integrations.webhooks.$id';
 import * as deliveries from './routes/_app.admin.integrations.webhooks.$id_.deliveries';
 import * as webhooks from './routes/_app.admin.integrations.webhooks._index';
 import * as addWebhook from './routes/_app.admin.integrations.webhooks.new';
+import * as zapier from './routes/_app.admin.integrations.zapier';
 import * as payments from './routes/_app.admin.payments';
 import * as settings from './routes/_app.admin.settings';
 import * as logo from './routes/_app.admin.settings_.logo';
@@ -54,12 +55,13 @@ it.each([
 	['/admin/settings/nonprofits', nonprofits, 'look up an organization'],
 	['/admin/settings/nonprofits/530196605', nonprofit, 'look up an organization'],
 	['/admin/payments', payments, 'open Payments'],
-	['/admin/integrations', integrations, 'open Integrations'],
 	['/admin/integrations/api', apiKeys, 'open API keys'],
 	['/admin/integrations/webhooks', webhooks, 'open Webhooks'],
 	['/admin/integrations/webhooks/new', addWebhook, 'open Webhooks'],
 	['/admin/integrations/webhooks/some-id', webhook, 'open Webhooks'],
-	['/admin/integrations/webhooks/some-id/deliveries', deliveries, 'open Webhooks']
+	['/admin/integrations/webhooks/some-id/deliveries', deliveries, 'open Webhooks'],
+	['/admin/integrations/zapier', zapier, 'open Zapier'],
+	['/admin/integrations/connector', connector, 'open Claude & ChatGPT']
 ])('tells a member at %s who can open it', async (address, module, act) => {
 	const answered = await ask(address, module);
 

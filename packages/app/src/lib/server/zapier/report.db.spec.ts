@@ -7,7 +7,7 @@ import { readZapierDeliveries } from './report';
 import { subscribe } from './subscriptions';
 import { client, run, stmt } from '$lib/server/db/database.testing';
 
-// the queue as the dashboard's Integrations page reads it, against a real database. rows are queued by
+// the queue as the dashboard's Zapier page reads it, against a real database. rows are queued by
 // `zapierStatements`, the statement the money path splices in, and put into the state a case needs
 // by a plain update.
 
