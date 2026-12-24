@@ -2,6 +2,7 @@ import { DataTable } from '@better-giving/operator/components/data/DataTable';
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, data, Link, useLoaderData, useLocation } from 'react-router';
+import { useTableFilters } from '$lib/admin/table-filters';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { MARK_RECEIVED_FORM_ID } from '$lib/donations/pledge-forms';
 import { WHICH_FORM } from '$lib/forms/definition';
@@ -123,6 +124,7 @@ async function screen(stored: Waiting, answer: Answer, next: string | null = nul
 				donations: [GIFT],
 				next,
 				filters: [],
+				filtering: useTableFilters([]),
 				filtered: false,
 				waiting: now.total > 0,
 				received: useLastReceived()

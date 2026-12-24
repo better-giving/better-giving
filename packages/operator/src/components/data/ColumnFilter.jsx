@@ -23,7 +23,7 @@ import { heldAnchor, readAnchor } from './held-anchor.js';
  * history) and this package declares no router.
  *
  * @typedef {object} TableFilter
- * @property {string} param the address key, "status". it also marks both triggers
+ * @property {string} param the address key, "status". it also marks the trigger
  *   (`data-filter-trigger`), which is how focus finds this filter's control after its last chip goes.
  * @property {string} column the key of the column whose head holds the funnel.
  * @property {string} label the column's name, "Status": the toolbar trigger's word.
@@ -31,7 +31,7 @@ import { heldAnchor, readAnchor } from './held-anchor.js';
  * @property {readonly FilterChoice[]} options
  * @property {readonly string[]} selected
  * @property {boolean} active whether the filter is off its default: the funnel is filled.
- * @property {string} name the triggers' accessible name, "Status filter: Awaiting payment, Failed".
+ * @property {string} name the trigger's accessible name, "Status filter: Awaiting payment, Failed".
  * @property {boolean | 'mixed'} all the All row's tick.
  * @property {(value: string, next: boolean) => void} onToggle a row ticked (`next`) or unticked.
  * @property {() => void} onAll the All row pressed.
@@ -42,9 +42,8 @@ import { heldAnchor, readAnchor } from './held-anchor.js';
 /**
  * @typedef {object} ColumnFilterProps
  * @property {TableFilter} filter
- * @property {'head' | 'toolbar'} placement the funnel in the column's head, or the button above the
- *   table. column-filter-css shows the first from 48rem and the second under it, so a table mounts
- *   both and only one is ever in the tab order.
+ * @property {'head' | 'toolbar'} placement the funnel in a table header or the labelled
+ *   button above a list of cards. each stays in place at every width.
  * @property {string | undefined} [toolbarLabel] action label for a list without column headings.
  * @property {boolean | undefined} [open] the list held open: a specimen's prop.
  */

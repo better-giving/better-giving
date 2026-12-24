@@ -84,7 +84,9 @@ export function tableFiltering(
  * with nothing held, a navigation to this same screen that is still loading (Back, say) is read
  * in place of the current address. a submission is not a filter change and is read past.
  */
-export function useTableFilters(defs: readonly FilterDef[]): Filtering {
+export function useTableFilters(
+	defs: readonly FilterDef[]
+): Filtering & { search: URLSearchParams } {
 	useTips();
 	const [search] = useSearchParams();
 	const { pathname } = useLocation();
@@ -97,9 +99,11 @@ export function useTableFilters(defs: readonly FilterDef[]): Filtering {
 		navigation.location.pathname === pathname
 			? new URLSearchParams(navigation.location.search)
 			: null;
-	return tableFiltering(defs, held ?? pending ?? search, async (next) => {
+	const selection = held ?? pending ?? search;
+	const filtering = tableFiltering(defs, selection, async (next) => {
 		setHeld(next);
 		await navigate(`?${next}`, { replace: true, preventScrollReset: true });
 		startTransition(() => setHeld((now) => (now === next ? null : now)));
 	});
+	return { ...filtering, search: selection };
 }

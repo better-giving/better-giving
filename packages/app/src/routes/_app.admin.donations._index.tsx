@@ -1,9 +1,10 @@
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { Column } from '@better-giving/operator/components/shell/Layout';
-import { href, Link, useSearchParams } from 'react-router';
+import { href, Link } from 'react-router';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { GiftsTable } from '$lib/admin/donations/gifts-table';
 import { MarkedReceived, useLastReceived, WaitingCard } from '$lib/admin/donations/waiting-pledges';
+import { useTableFilters } from '$lib/admin/table-filters';
 import { screenTitle } from '$lib/admin/screen-title';
 import { filterSearch, isFiltered } from '$lib/table-filters';
 import { formPress } from '$lib/admin/unreached';
@@ -47,12 +48,6 @@ import type { Route } from './+types/_app.admin.donations._index';
 
 /** the screen's name, in its heading and in the document title. */
 const SCREEN_TITLE = 'Donations';
-
-/** the ways off the list beside adding a gift: the accountant's export, and the notes donors show. */
-const HEADING_LINKS = [
-	{ label: 'Export', href: href('/admin/donations/export'), internal: true },
-	{ label: 'Public messages', href: href('/admin/donations/messages'), internal: true }
-] as const;
 
 export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];
@@ -193,9 +188,10 @@ const MARK_RECEIVED_REFUSALS = {
 export default function Donations({ loaderData }: Route.ComponentProps) {
 	const waiting = loaderData.waiting.total > 0;
 	const received = useLastReceived();
-	// the gifts under the filters the table stands on, as a file.
-	const [search] = useSearchParams();
-	const exported = filterSearch(search, loaderData.filters).toString();
+	// the CSV follows the selected filters even while the matching rows are loading.
+	const filtering = useTableFilters(loaderData.filters);
+	const exported = filterSearch(filtering.search, loaderData.filters).toString();
+	const file = `${href('/admin/donations/export/gifts')}${exported === '' ? '' : `?${exported}`}`;
 	return (
 		// one column, the wide measure, because a table plane is what it exists for. the table sits in
 		// the column directly, and nothing wraps it. a grid item's automatic minimum size is its
@@ -213,20 +209,19 @@ export default function Donations({ loaderData }: Route.ComponentProps) {
 						Add donation
 					</Button>
 				}
-				secondary={HEADING_LINKS}
+				more={[
+					{ label: 'Export CSV', href: file },
+					{
+						label: 'Export for QuickBooks Online or Xero',
+						href: href('/admin/donations/export'),
+						internal: true
+					},
+					{ label: 'Public messages', href: href('/admin/donations/messages'), internal: true }
+				]}
 			/>
 			<MarkedReceived />
 			{waiting ? <WaitingCard waiting={loaderData.waiting} /> : null}
-			<div className="adm-headpress">
-				<Button
-					as="a"
-					href={`${href('/admin/donations/export/gifts')}${exported === '' ? '' : `?${exported}`}`}
-					mark="arrow-down-to-line"
-				>
-					Export CSV
-				</Button>
-			</div>
-			<GiftsTable {...loaderData} waiting={waiting} received={received} />
+			<GiftsTable {...loaderData} filtering={filtering} waiting={waiting} received={received} />
 		</Column>
 	);
 }
