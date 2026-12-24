@@ -5,7 +5,7 @@ import { CodeSlab } from '@better-giving/operator/components/data/CodeSlab';
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { FieldMessage } from '@better-giving/operator/components/forms/FieldMessage';
 import { StatedValue } from '@better-giving/operator/components/forms/StatedValue';
-import { Column, Grouped, Groups } from '@better-giving/operator/components/shell/Layout';
+import { Column, Grouped, Groups, Stack } from '@better-giving/operator/components/shell/Layout';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { type RefObject, useEffect, useRef } from 'react';
 import {
@@ -465,8 +465,9 @@ function FeedStrips({
 		</Button>
 	);
 	const { failed, waiting } = deliveries;
+	if (failed === 0 && !late) return null;
 	return (
-		<>
+		<Stack tight>
 			{failed > 0 ? (
 				<Banner tone="blocker" word="Deliveries given up" actions={toZaps}>
 					{failed} {failed === 1 ? 'delivery' : 'deliveries'} to your Zaps{' '}
@@ -480,6 +481,6 @@ function FeedStrips({
 					an hour. A Zap that is off or erroring is the usual cause.
 				</Banner>
 			) : null}
-		</>
+		</Stack>
 	);
 }
