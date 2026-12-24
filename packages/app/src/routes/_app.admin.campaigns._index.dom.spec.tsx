@@ -7,7 +7,7 @@ import { SUPPORTER_SETTING_FORM_ID } from '$lib/supporters/input';
 import { toasts, withToasts } from '$lib/admin/toasts.testing';
 import { isFiltered } from '$lib/table-filters';
 import { WHICH_FORM } from '$lib/forms/definition';
-import Campaigns from './_app.admin.campaigns._index';
+import Campaigns, { clientAction } from './_app.admin.campaigns._index';
 
 // the Campaigns list as the route mounts it: the row each state draws, both tabs, New campaign, held
 // from its post through the redirect's load, and what the editor's Delete says on landing here. the
@@ -102,6 +102,7 @@ type Answer =
 			readonly thenHoldLoads?: boolean;
 	  }
 	| 'saved'
+	| 'offline'
 	| 'hang';
 
 let rows: Row[];
@@ -152,6 +153,7 @@ async function answer({ request }: { request: Request }) {
 		supporters = { ...supporters, enabled: posted.at(-1)?.enabled === 'on' };
 		return null;
 	}
+	if (next === 'offline') throw new TypeError('Failed to fetch');
 	if (next === 'hang') return never();
 	if ('redirect' in next) {
 		holdLoads = next.thenHoldLoads ?? false;
@@ -189,7 +191,7 @@ async function screen(at = SCREEN): Promise<HTMLElement> {
 				{
 					path: SCREEN,
 					loader: load,
-					action: answer,
+					action: (args) => clientAction({ ...args, serverAction: () => answer(args) } as never),
 					HydrateFallback: () => null,
 					Component: List
 				}
@@ -348,15 +350,17 @@ describe('who can start supporter campaigns', () => {
 	])('restores the setting after a $status refusal', async ({ enabled, said, status }) => {
 		supporters = { ...SUPPORTERS, enabled };
 		answers = [
-			{
-				status,
-				refuse: {
-					form: {
-						id: SUPPORTER_SETTING_FORM_ID,
-						result: { status: 'error', error: { '': [said] } }
+			status === 503
+				? 'offline'
+				: {
+						status,
+						refuse: {
+							form: {
+								id: SUPPORTER_SETTING_FORM_ID,
+								result: { status: 'error', error: { '': [said] } }
+							}
+						}
 					}
-				}
-			}
 		];
 		const root = await screen(address);
 		await press(toggle(root));

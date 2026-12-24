@@ -82,7 +82,7 @@ export type RowPress = { readonly pending: boolean; readonly outcome: RowOutcome
 export type SupporterPagesProps = {
 	/** whether supporters may start a campaign. */
 	readonly enabled: boolean;
-	/** Only the site owner can change whether supporters may start a campaign. */
+	/** Only the deployer can change whether supporters may start a campaign. */
 	readonly setting: SupporterSetting | null;
 	/** newest first: the first batch. */
 	readonly pages: readonly SupporterPageRow[];
@@ -233,7 +233,6 @@ export function SupporterPages({
 							<SupporterCampaignsForm enabled={enabled} {...setting} />
 						</div>
 					)}
-					{/* Keep the filters available even when they match no campaigns. */}
 					{!empty && (
 						<>
 							<div className="adm-cardfilters">

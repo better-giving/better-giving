@@ -123,71 +123,39 @@ export default function Mail({ loaderData }: Route.ComponentProps) {
 			<SettingsLayout>
 				<Stack>
 					<h2 className="adm-cardtitle">Mail</h2>
-					{mail === null ? (
-						<MailUnset />
-					) : (
-						<>
-							{mail.delivers ? null : <MailPlaceholders />}
-							<MailSet mail={mail} />
-						</>
-					)}
+					{!mail?.delivers && <MailSetup placeholders={mail !== null} />}
+					{mail && <MailSet mail={mail} />}
 				</Stack>
 			</SettingsLayout>
 		</>
 	);
 }
 
-/** the command both mail banners hand whoever runs the server. */
-const RECREATE_APP = 'docker compose up -d --force-recreate app';
-
-/**
- * the screen with no mail values, one banner in two parts for two readers: the staff sentence, and
- * under it the steps for whoever runs the server, since no box on this screen sets a mail value.
- */
-function MailUnset() {
+function MailSetup({ placeholders }: { readonly placeholders: boolean }) {
 	return (
 		<Banner
 			tone="attention"
-			word="Receipts aren’t being sent"
+			word="Receipts and member alerts aren’t being sent"
 			body={
 				<>
-					<h3 className="adm-banner__head">For whoever runs the server</h3>
 					<p>
-						<MarkedText text="Add the mail values to `.env` (DEPLOY.md, Mail), then recreate the app:" />
+						<MarkedText
+							text={
+								placeholders
+									? 'Replace the placeholders from `.env.example` in `.env`, then recreate the app.'
+									: 'Add the mail settings to `.env` using the Mail section of `docs/configuration.md`, then recreate the app.'
+							}
+						/>
 					</p>
-					<CodeSlab oneline content={RECREATE_APP} copyable copyLabel="Copy the command" />
+					<CodeSlab
+						oneline
+						content="docker compose up -d --force-recreate app"
+						copyable
+						copyLabel="Copy the command"
+					/>
 				</>
 			}
-		>
-			Donors get no receipt and members get no notice of gifts until mail is set up. Ask whoever set
-			up this site to add it. The steps below are for them.
-		</Banner>
-	);
-}
-
-/**
- * the banner when the mail values are still the placeholders `.env.example` ships. the pair under
- * it stays, so the operator can see the values; nothing is delivered until they are replaced.
- * the steps below are for whoever set the site up.
- */
-function MailPlaceholders() {
-	return (
-		<Banner
-			tone="attention"
-			word="Receipts aren’t being sent"
-			body={
-				<>
-					<h3 className="adm-banner__head">For whoever runs the server</h3>
-					<p>
-						<MarkedText text="Replace the placeholders from `.env.example`, then recreate the app:" />
-					</p>
-					<CodeSlab oneline content={RECREATE_APP} copyable copyLabel="Copy the command" />
-				</>
-			}
-		>
-			<MarkedText text="These are still the placeholders from `.env.example`. Nothing is delivered until they are replaced and the app is recreated." />{' '}
-			Ask whoever set up this site to replace them. The steps below are for them.
-		</Banner>
+		/>
 	);
 }
 

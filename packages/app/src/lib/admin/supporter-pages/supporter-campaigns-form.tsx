@@ -1,7 +1,5 @@
 import { useId } from 'react';
 
-// The Campaigns tab keeps the last saved setting while the switch shows the requested value.
-
 export type SupporterSetting = {
 	readonly pendingEnabled: boolean | undefined;
 	readonly onChange: (enabled: boolean) => void;
