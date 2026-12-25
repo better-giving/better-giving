@@ -1,6 +1,6 @@
 // the brand scale on one element's card: the design registry's accent variables, written from the
-// seed the host computes into a constructed sheet the shadow root adopts after the shared ones
-// (`sheetsFor` in ../element.ts).
+// seed the host computes, or the form's saved colour where the page sets none, into a constructed
+// sheet the shadow root adopts after the shared ones (`sheetsFor` in ../element.ts).
 //
 // the registry ships its scales as generated literals and no way to make one at runtime — no
 // generator and no seed hook, only its CLI's `theme:generate` (../registry/styles/variables.usage.md

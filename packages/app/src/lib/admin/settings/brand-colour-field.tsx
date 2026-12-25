@@ -1,12 +1,20 @@
 import { Field, type FieldProps } from '@better-giving/operator/components/forms/Field';
 import { BRAND_COLOUR } from '@better-giving/operator/console/org-rules';
-import { type ChangeEvent, useState } from 'react';
+import { type ChangeEvent, useEffect, useState } from 'react';
 
 export type BrandColourFieldProps = Pick<
 	FieldProps,
-	'name' | 'optional' | 'hint' | 'placeholder' | 'error' | 'aria-describedby' | 'aria-invalid'
+	| 'name'
+	| 'label'
+	| 'optional'
+	| 'hint'
+	| 'placeholder'
+	| 'error'
+	| 'aria-describedby'
+	| 'aria-invalid'
 > & {
-	readonly label: string;
+	/** the well's name, "Pick the brand color". */
+	readonly wellLabel: string;
 	/** the box's id, which the well writes a picked colour into. */
 	readonly id: string;
 	/** what the box is drawn with: the stored colour, or empty. */
@@ -23,7 +31,7 @@ export type BrandColourFieldProps = Pick<
  * (`.adm-swatch--well[data-empty]` in packages/operator/src/styles/adm.css) and is described as
  * empty in words the screen does not draw.
  */
-export function BrandColourField({ defaultValue, label, ...box }: BrandColourFieldProps) {
+export function BrandColourField({ defaultValue, wellLabel, ...box }: BrandColourFieldProps) {
 	const [typed, setTyped] = useState(defaultValue);
 	// a new seed — the save landed, the form was put back on it — is what the box holds again.
 	const [seed, setSeed] = useState(defaultValue);
@@ -31,7 +39,17 @@ export function BrandColourField({ defaultValue, label, ...box }: BrandColourFie
 		setSeed(defaultValue);
 		setTyped(defaultValue);
 	}
-	const hex = BRAND_COLOUR.test(typed);
+	// a reset empties the box with no `input`, and leaves the seed alone where only another box's moved.
+	useEffect(() => {
+		const field = document.getElementById(box.id);
+		const form = field instanceof HTMLInputElement ? field.form : null;
+		const back = () => setTyped(defaultValue);
+		form?.addEventListener('reset', back);
+		return () => form?.removeEventListener('reset', back);
+	}, [box.id, defaultValue]);
+	// the rule reads the box trimmed, so the well does
+	const colour = typed.trim();
+	const hex = BRAND_COLOUR.test(colour);
 	const emptyId = `${box.id}-colour-empty`;
 
 	const picked = (event: ChangeEvent<HTMLInputElement>) => {
@@ -44,7 +62,6 @@ export function BrandColourField({ defaultValue, label, ...box }: BrandColourFie
 	return (
 		<Field
 			{...box}
-			label={label}
 			defaultValue={defaultValue}
 			spellCheck={false}
 			onInput={(event) => setTyped(event.currentTarget.value)}
@@ -56,9 +73,9 @@ export function BrandColourField({ defaultValue, label, ...box }: BrandColourFie
 						<input
 							type="color"
 							className="adm-swatch adm-swatch--well"
-							aria-label={`Pick the ${label.toLowerCase()}`}
+							aria-label={wellLabel}
 							aria-describedby={hex ? undefined : emptyId}
-							value={hex ? typed.toLowerCase() : '#000000'}
+							value={hex ? colour.toLowerCase() : '#000000'}
 							data-empty={hex ? undefined : true}
 							onChange={picked}
 						/>

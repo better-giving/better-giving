@@ -1,4 +1,4 @@
-import { act, createElement, type ReactNode } from 'react';
+import { act, createElement, type ReactNode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, redirect, useLoaderData } from 'react-router';
 import { expect, it, onTestFinished, vi } from 'vitest';
@@ -28,8 +28,8 @@ import DonationForm from './admin.forms.$id';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // the preview defines the gift form's element on the document; what it defines is donate-form's.
-const element = vi.hoisted(() => ({ createFormRuntime: vi.fn(), defineDonateForm: vi.fn() }));
-vi.mock('@better-giving/form/element', () => element);
+const gift = vi.hoisted(() => ({ createFormRuntime: vi.fn(), defineDonateForm: vi.fn() }));
+vi.mock('@better-giving/form/element', () => gift);
 
 /**
  * mounts `tree` into a document that lives as long as the case, and hands back its root element.
@@ -627,7 +627,7 @@ it('leaves the reason to the band over the page where that is why there is no pr
 	expect(root.textContent).not.toContain('The preview could not be loaded.');
 });
 
-it('draws the preview in the colour the box holds, before a save, on the element already up', () => {
+it('draws the preview in the colour the box holds, before a save, on the element already up', async () => {
 	const base = drawn({ ...servedConfig(FORM_ID), brandColour: '#0f766e' });
 	const seeded = record(false);
 	if (seeded.editor === null) throw new Error('the record drew no editor');
@@ -650,6 +650,63 @@ it('draws the preview in the colour the box holds, before a save, on the element
 	type(root, 'brand_colour', '');
 	expect(seed()).toBe('');
 	expect(root.querySelector('bg-donate-form')).toBe(element);
+
+	// the stored colour is not in the form's own config, which would draw it once the box is empty
+	await vi.waitFor(() => expect(gift.createFormRuntime).toHaveBeenCalled());
+	const read = gift.createFormRuntime.mock.lastCall?.[2] as (id: string) => Promise<unknown>;
+	expect(await read(FORM_ID)).toMatchObject({ formId: FORM_ID });
+	expect(await read(FORM_ID)).not.toHaveProperty('brandColour');
+});
+
+/** the well beside the colour's box. */
+const well = (root: HTMLElement) =>
+	root.querySelector<HTMLInputElement>('input[aria-label="Pick the color"]');
+
+it('offers no save for the stored colour typed in capitals or with a space around it', () => {
+	const { editor } = record(false);
+	if (editor === null) throw new Error('the record drew no editor');
+	const settingsBoxes = { ...editor.settingsBoxes, brand_colour: '#ff5a1f' };
+	const { root } = screen({ over: { editor: { ...editor, settingsBoxes } } });
+
+	type(root, 'brand_colour', ' #FF5A1F ');
+	expect(saveIn(root, 'settings').getAttribute('aria-disabled')).toBe('true');
+	expect(well(root)?.value).toBe('#ff5a1f');
+	type(root, 'brand_colour', '#FF5A1E');
+	expect(saveIn(root, 'settings').getAttribute('aria-disabled')).not.toBe('true');
+});
+
+it('puts the well back with its box when another setting changed elsewhere, and on another form', async () => {
+	const { editor } = record(false);
+	if (editor === null) throw new Error('the record drew no editor');
+	let show: (over: Partial<Loaded>) => void = () => {};
+	const Page = () => {
+		const [over, setOver] = useState<Partial<Loaded>>({});
+		show = setOver;
+		return createElement(DonationForm as never, {
+			loaderData: { ...record(false), ...over },
+			actionData: undefined,
+			params: { id: FORM_ID },
+			matches: []
+		});
+	};
+	const Stub = createRoutesStub([{ path: '/admin/forms/:id', Component: Page }]);
+	const root = mount(createElement(Stub, { initialEntries: [RECORD] }));
+	const box = () => root.querySelector<HTMLInputElement>('input[name="brand_colour"]')?.value;
+
+	type(root, 'brand_colour', '#ff5a1f');
+	expect(well(root)?.value).toBe('#ff5a1f');
+	const settingsBoxes = { ...editor.settingsBoxes, goal_minor: '900' };
+	const held = root.querySelector('input[name="brand_colour"]');
+	await act(async () => show({ editor: { ...editor, settingsBoxes } }));
+	// the same box, so a save pressed from it leaves the keyboard in it
+	expect(root.querySelector('input[name="brand_colour"]')).toBe(held);
+	expect(box()).toBe('');
+	expect(well(root)?.hasAttribute('data-empty')).toBe(true);
+
+	type(root, 'brand_colour', '#ff5a1f');
+	await act(async () => show({ id: 'frm_another', editor: { ...editor, settingsBoxes } }));
+	expect(box()).toBe('');
+	expect(well(root)?.hasAttribute('data-empty')).toBe(true);
 });
 
 it('draws the preview again on the settings a save has just stored', async () => {

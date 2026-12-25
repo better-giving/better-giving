@@ -600,7 +600,7 @@ function readableStep9([color, ink]: [Coords, Coords], ground: Coords): [Coords,
 	};
 	while (nine[0] > 0 && !reads()) {
 		nine = [nine[0] - 0.005, C, H];
-		on = getTextColor(nine);
+		on = getTextColor(painted(nine));
 	}
 	return [nine, on];
 }
@@ -764,7 +764,7 @@ export function generateBrandScale(seed: string): BrandScale | null {
 
 	const [accent9Color, accentContrastColor] = readableStep9(
 		getStep9Colors(accentScaleColors, accentBaseColor),
-		nth(grayScaleColors(), 2)
+		painted(nth(grayScaleColors(), 2))
 	);
 	accentScaleColors[8] = accent9Color;
 	accentScaleColors[9] = getButtonHoverColor(accent9Color, [accentScaleColors]);

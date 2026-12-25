@@ -722,6 +722,7 @@ function FormPage({ loaderData, actionData }: Route.ComponentProps) {
 						<StoredRecord data={loaderData} />
 					) : (
 						<Editor
+							key={loaderData.id}
 							data={loaderData}
 							editor={editor}
 							actionData={actionData}
@@ -948,17 +949,13 @@ function Editor({
 	// a landed save is told in a toast, so the button draws no confirmation of its own.
 	const held: Record<string, unknown> = settingsForm.value ?? {};
 	const seed = editor.settingsBoxes;
+	const colour = typeof held.brand_colour === 'string' ? held.brand_colour.trim() : '';
 	const settingsSave = useSaveState({
 		landed: false,
 		changed:
 			programChanged(seed, held) ||
-			textsChanged(seed, held, [
-				'name',
-				'status',
-				'benefit_description',
-				'landing_url',
-				'brand_colour'
-			]) ||
+			textsChanged(seed, held, ['name', 'status', 'benefit_description', 'landing_url']) ||
+			colour.toLowerCase() !== seed.brand_colour ||
 			labelledAmountsChanged(seed, held, data.currency) ||
 			amountsChanged(
 				seed,
@@ -968,7 +965,6 @@ function Editor({
 			),
 		pending: submitting === FORM_EDIT_SETTINGS.id
 	});
-	const colour = typeof held.brand_colour === 'string' ? held.brand_colour.trim() : '';
 	useEffect(() => {
 		if (colour === '' || BRAND_COLOUR.test(colour)) onColour(colour);
 	}, [colour, onColour]);
@@ -1133,9 +1129,7 @@ function selectedSites(value: string | (string | undefined)[] | undefined): stri
  * it reads the row rather than a form's boxes, which is the whole point of there being two: this is
  * a record of what is stored, and a form object would carry values the database refused.
  *
- * the record vocabulary and deliberately not `FORM_FIELD_LABELS`: those are the questions the
- * editor's boxes ask, and these are the answers stated flat in a column two words wide. the tag
- * and the status are the heading above rather than rows in here.
+ * the tag and the status are the heading above rather than rows in here.
  *
  * what a donor may pay by and how often a gift may repeat are not in here and are not facts about a
  * form: both are the deployment's, and a retired form was served whatever the deployment offered on

@@ -139,7 +139,25 @@ describe('a colour whose solid would not read on the card', () => {
 			const solid = port?.steps[8] ?? '';
 
 			expect(lc(TRACK, solid)).toBeGreaterThanOrEqual(30);
+			expect(lc(TRACK, port?.steps[9] ?? '')).toBeGreaterThanOrEqual(30);
 			expect(lc(solid, port?.contrast ?? '')).toBeGreaterThanOrEqual(60);
+		}
+	);
+
+	it.each([
+		['a very pale yellow', '#fff9c4'],
+		['cyan', '#00ffff'],
+		['an orange that takes white words', '#ff8a00']
+	])(
+		'goes no deeper than it has to, and keeps the side its words are on, for %s',
+		(_name, seed) => {
+			const radix = generateRadixColors({ ...RADIX_INPUTS, accent: seed });
+			const port = generateBrandScale(seed);
+			const [solid = '', ink = ''] = [port?.steps[8], port?.contrast];
+			const white = longHex(radix.accentContrast) === '#ffffff';
+
+			expect(ink === '#ffffff').toBe(white);
+			expect(white ? lc(solid, ink) - 60 : lc(TRACK, solid) - 30).toBeLessThan(2);
 		}
 	);
 });

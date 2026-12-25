@@ -58,6 +58,7 @@ export function FormAppealFields({
 			/>
 			<BrandColourField
 				label={FORM_FIELD_LABELS.brand_colour}
+				wellLabel="Pick the color"
 				optional
 				placeholder="#1f6feb"
 				{...boxProps(colour)}
