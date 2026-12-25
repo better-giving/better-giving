@@ -88,6 +88,7 @@ function reserveKey(config: FormConfig, choices: PageChoices): string {
 		gift.code,
 		gift.suggestedAmountsMinor,
 		config.amountLabels ?? null,
+		config.goal ?? null,
 		config.program?.mode ?? null,
 		config.paymentMethods,
 		(config.coins?.length ?? 0) > 0,

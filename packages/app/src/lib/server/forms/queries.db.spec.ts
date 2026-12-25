@@ -157,7 +157,7 @@ describe('readForms', () => {
 	});
 
 	it('selects four columns and no others', async () => {
-		// pinned on the query, not on the route's projection. `form` carries three JSON columns
+		// pinned on the query, not on the route's projection. `form` carries four JSON columns
 		// and `copy` has no decode — so a `select()` of the whole row hands `suggested_amounts`
 		// and `copy` out as raw JSON strings, which is exactly what ./form-json.ts says never
 		// leaves this seam. the route dropping them today is luck, and this is the assertion that
@@ -249,8 +249,11 @@ function settingsOf(over: Partial<FormInputValues> = {}): ParsedFormSettings {
 		min_minor: '10.00',
 		max_minor: '250.00',
 		suggested_amounts: ['20.00', '40.00'],
+		amount_labels: ['', 'A coat'],
 		benefit_description: 'two gala tickets',
 		benefit_value_minor: '4.00',
+		goal_minor: '5,000',
+		landing_url: 'https://acme.org/thank-you',
 		...over
 	});
 	if (!result.ok) throw new Error(`fixture did not parse: ${JSON.stringify(result.errors)}`);
@@ -445,17 +448,20 @@ describe('disableForm', () => {
 
 describe('readForm', () => {
 	it('hands back one form with every JSON column decoded and no raw JSON on it', async () => {
-		// the same seam `readForms` keeps for the list: `form` holds three JSON columns as plain
-		// text, so a `select()` of the row would put two JSON strings in an edit page. `copy` is
+		// the same seam `readForms` keeps for the list: `form` holds four JSON columns as plain
+		// text, so a `select()` of the row would put three JSON strings in an edit page. `copy` is
 		// absent because this folder owns no decode for it.
 		const made = await created(submitted());
 		const found = await readForm(db, made.id);
 		expect(Object.keys(found ?? {}).sort()).toEqual([
 			'allowedOrigins',
+			'amountLabels',
 			'benefitDescription',
 			'benefitValueMinor',
 			'currency',
+			'goalMinor',
 			'id',
+			'landingUrl',
 			'maxMinor',
 			'minMinor',
 			'name',
@@ -559,7 +565,7 @@ describe('readFormOrigins', () => {
 	 * the one column the public api's preflight needs, and the whole of what it may know about a
 	 * form before a browser has been allowed to ask anything.
 	 *
-	 * it exists so that answering a preflight is not a `readForm` — a whole record and two JSON
+	 * it exists so that answering a preflight is not a `readForm` — a whole record and three JSON
 	 * decodes to reach one list, on an unauthenticated path anybody may aim at, handing the route a
 	 * whole form record it has no business holding.
 	 */
@@ -985,8 +991,11 @@ describe('updateFormSettings', () => {
 			minMinor: 1000,
 			maxMinor: 25000,
 			suggestedAmounts: [2000, 4000],
+			amountLabels: [{ amountMinor: 4000, label: 'A coat' }],
 			benefitDescription: 'two gala tickets',
 			benefitValueMinor: 400,
+			goalMinor: 500_000,
+			landingUrl: 'https://acme.org/thank-you',
 			allowedOrigins: ['https://acme.org', 'https://give.acme.org']
 		});
 	});

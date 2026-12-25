@@ -61,6 +61,9 @@ type ServedConfig = {
 	readonly deductibilityStatement: string;
 	readonly program?: Program;
 	readonly coins?: readonly PayableCoin[];
+	readonly amountLabels?: Readonly<Record<number, string>>;
+	readonly goal?: { readonly goalMinor: number; readonly raisedMinor: number };
+	readonly landingUrl?: string;
 	/** currencies served after `currency`, each at `feeRules` with presets of its own. */
 	readonly also?: readonly {
 		readonly code: string;
@@ -163,6 +166,19 @@ const MANY: ServedConfig = {
 	feeCoverage: 'optional',
 	feeRules: RULES,
 	...IDENTITY
+};
+
+/** what a charity sets for one appeal, over every rail so each one's way to `landingUrl` can be walked. */
+const APPEAL: ServedConfig = {
+	...MANY,
+	formId: 'frm_appeal',
+	amountLabels: {
+		2500: 'A week of lunches',
+		10000: 'Fresh groceries for a family of four now',
+		25000: 'Stocks a shelf'
+	},
+	goal: { goalMinor: 500_000, raisedMinor: 125_000 },
+	landingUrl: 'https://example.org/thank-you'
 };
 
 /**
@@ -399,6 +415,7 @@ export const FIXTURE_NAMES = [
 	'minimal',
 	'settled',
 	'many',
+	'appeal',
 	'pinned',
 	'choice',
 	'crypto',
@@ -442,6 +459,11 @@ export const FIXTURES: Readonly<Record<FixtureName, Fixture>> = {
 		formId: MANY.formId,
 		note: 'Every frequency and rail the config parser accepts, and four suggested amounts.',
 		load: async () => MANY
+	},
+	appeal: {
+		formId: APPEAL.formId,
+		note: 'Every rail, a label on each suggested amount but one, a goal, and a page of the site’s own after the gift.',
+		load: async () => APPEAL
 	},
 	pinned: {
 		formId: PINNED.formId,

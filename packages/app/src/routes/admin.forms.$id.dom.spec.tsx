@@ -99,8 +99,11 @@ function record(
 				min_minor: '5',
 				max_minor: '100',
 				suggested_amounts: ['25'],
+				amount_labels: [''],
 				benefit_description: 'two gala tickets',
-				benefit_value_minor: '4'
+				benefit_value_minor: '4',
+				goal_minor: '',
+				landing_url: ''
 			},
 			originsBoxes: { allowed_origins: ['https://example.org'], new_site: '' }
 		},
@@ -296,6 +299,25 @@ it.each([
 		change: async (root: HTMLElement) => type(root, 'benefit_description', 'a tote bag'),
 		field: 'benefit_description',
 		posts: 'a tote bag'
+	},
+	{
+		what: 'goal',
+		change: async (root: HTMLElement) => type(root, 'goal_minor', '250'),
+		field: 'goal_minor',
+		posts: '250'
+	},
+	{
+		what: 'landing page',
+		change: async (root: HTMLElement) =>
+			type(root, 'landing_url', 'https://www.example.org/thank-you'),
+		field: 'landing_url',
+		posts: 'https://www.example.org/thank-you'
+	},
+	{
+		what: 'amount’s label',
+		change: async (root: HTMLElement) => type(root, 'amount_labels[0]', 'A meal'),
+		field: 'amount_labels[0]',
+		posts: 'A meal'
 	}
 ])(
 	'opens the settings’ save on the $what alone, and posts it',
@@ -684,6 +706,22 @@ it('says a refused program under its own box, with the choices that were posted'
 	expect(root.textContent).not.toContain('Not saved');
 });
 
+it('says a refused label under its own box on an amount added since the page loaded', async () => {
+	const { root, bodies } = screen();
+	await press(buttonReading(root, 'Add an amount'));
+	type(root, 'suggested_amounts[1]', '50');
+	type(root, 'amount_labels[1]', 'a'.repeat(41));
+	await press(saveIn(root, 'settings'));
+
+	expect(bodies).toHaveLength(0);
+	const box = root.querySelector('input[name="amount_labels[1]"]');
+	expect(box?.getAttribute('aria-invalid')).toBe('true');
+	const described = box?.getAttribute('aria-describedby')?.split(' ') ?? [];
+	expect(described.map((id) => document.getElementById(id)?.textContent)).toContain(
+		'must be at most 40 characters'
+	);
+});
+
 it.each(['form-edit-settings', 'form-edit-origins'])(
 	'says a save of %s refused as a whole over the cards',
 	(form) => {
@@ -728,7 +766,13 @@ it('draws an archived form as a record, with why it cannot change and nothing to
 			archived: true,
 			editor: null,
 			snippet: null,
-			preview: null
+			preview: null,
+			values: {
+				...record(false).values,
+				amount_labels: ['A meal'],
+				goal_minor: '2,500',
+				landing_url: 'https://www.example.org/thank-you'
+			}
 		}
 	});
 
@@ -740,7 +784,9 @@ it('draws an archived form as a record, with why it cannot change and nothing to
 		'No program',
 		'$5.00',
 		'$100.00',
-		'$25.00',
+		'$25.00A meal',
+		'$2,500.00',
+		'https://www.example.org/thank-you',
 		'two gala tickets',
 		'$4.00',
 		'Home page, default, https://donations.example.orgexample.org'
@@ -748,6 +794,27 @@ it('draws an archived form as a record, with why it cannot change and nothing to
 	expect(root.querySelector('form, button, bg-donate-form')).toBeNull();
 	expect(root.textContent).not.toContain('Copy snippet');
 	expect(root.textContent).not.toContain('Archive this form');
+});
+
+it('draws each label of an archived form under its own amount', () => {
+	const { root } = screen({
+		over: {
+			status: 'archived',
+			archived: true,
+			editor: null,
+			snippet: null,
+			preview: null,
+			values: {
+				...record(false).values,
+				suggested_amounts: ['25', '50'],
+				amount_labels: ['', 'A meal']
+			}
+		}
+	});
+
+	const dt = [...root.querySelectorAll('dt')].find((it) => it.textContent === 'Suggested amounts');
+	const amounts = [...(dt?.nextElementSibling?.querySelectorAll('li') ?? [])];
+	expect(amounts.map((it) => it.textContent)).toEqual(['$25.00', '$50.00A meal']);
 });
 
 /** the hint under the status box, read through the box's own description. */

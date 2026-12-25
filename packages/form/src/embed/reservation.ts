@@ -2,10 +2,12 @@
 // one module they reach that imports a sheet.
 /// <reference types="vite/client" />
 import { giftCurrency } from '../currency';
+import { goalReading } from '../goal';
 import { type MethodTrigger, methodRows, methodTrigger } from '../methods';
 import avatarTriggerSheet from '../registry/styles/avatar-trigger-css.css?raw';
 import buttonSheet from '../registry/styles/button-css.css?raw';
 import fieldSheet from '../registry/styles/field-css.css?raw';
+import progressSheet from '../registry/styles/progress-css.css?raw';
 import textButtonSheet from '../registry/styles/text-button-css.css?raw';
 import layoutSheet from '../styles/layout.css?raw';
 import { conditionsOf, declarations, declared, firstOf, lastOf, px } from '../styles/lengths';
@@ -80,7 +82,7 @@ import { FACE_SIZE, type FaceWeight, isFaceWeight, TRIGGER_LABEL_WIDTH, textWidt
  * a gap under a card the donor is looking at; a page that moves *down* pushes what they were
  * reading out from under them, which is why the taller end is the one fitted. the rest of the range
  * is the deployment's own configuration and settles once, when the card replaces the wait: more
- * suggestions or a program to pick (`program.mode: 'choice'`) stand taller
+ * suggestions, labels under them, a goal or a program to pick (`program.mode: 'choice'`) stand taller
  * and move the page down by the difference; a form offering one-time alone, or card alone, stands
  * shorter and the page comes up.
  * a pasted snippet keeps whatever number it was copied with, so a change here reaches only the
@@ -143,12 +145,12 @@ export type PageChoices = {
  * every length but the width of a word is read out of the sheets the card is drawn with
  * (../styles/lengths.ts), so a step moved there moves this; the words, the page's captions and the
  * trigger's, are measured in red hat text, the face the deployment's donor pages set the card in
- * (./face.ts). the step's own order is `amountStep` in ../views.ts: the head, the cadences where
- * there is more than one, the amount with its tiles' captions, the program where the form draws one,
- * the note and the dedication (its body too where the page opens it), and the button with the
- * other-methods trigger under it, wrapped onto a second line, its marks after the last word, where
- * the card is too narrow for the words and the marks on one. one thing it takes as given: no wallet,
- * whose rows only a device that supports one draws.
+ * (./face.ts). the step's own order is `amountStep` in ../views.ts: the head, the goal where the form
+ * has one, the cadences where there is more than one, the amount with its tiles' captions, the
+ * program where the form draws one, the note and the dedication (its body too where the page opens
+ * it), and the button with the other-methods trigger under it, wrapped onto a second line, its marks
+ * after the last word, where the card is too narrow for the words and the marks on one. one thing it
+ * takes as given: no wallet, whose rows only a device that supports one draws.
  * "the first step’s height, reckoned before it mounts" in ../element.browser.spec.ts holds it to
  * the mounted card.
  *
@@ -165,6 +167,7 @@ export function firstStepHeight(
 	const trigger = triggerOf(config);
 	const rows = [
 		sheet.head,
+		...goalHeight(sheet, config, card.content),
 		...(config.frequencies.length > 1
 			? [cadenceHeight(sheet, config.frequencies.length, card.content)]
 			: []),
@@ -276,6 +279,7 @@ function readSheets() {
 		if (!isFaceWeight(weight)) throw new Error(`no advances at weight ${weight}`);
 		return weight;
 	};
+	const goalSize = length(declared(partSheet, '.goal-figures', 'font-size'));
 	/** the trigger's own custom properties and its marks', over the card's. */
 	const triggerScope = registryScope(
 		avatarTriggerSheet,
@@ -309,6 +313,14 @@ function readSheets() {
 		head: length(declared(layoutSheet, '.step-dots', 'block-size')),
 		labelLine,
 		groupGap: ownGap('.group'),
+		goalGap: ownGap('.goal'),
+		goalSize,
+		goalLine: goalSize * leading,
+		goalWeight: weightOf('.goal-figures'),
+		goalTrack: length(
+			declared(progressSheet, '.ds-progress-track', 'block-size'),
+			registryScope(progressSheet, '.ds-progress')
+		),
 		trayChrome: 2 * trayEdge + 2 * trayPad,
 		cadence: length(declared(partSheet, "[part~='frequency-option']", 'min-block-size')),
 		cadenceLeast: length(cadenceLeast),
@@ -381,6 +393,15 @@ function cardShape(
 	const box = width - 2 * sheet.cardBorder;
 	const inset = box >= sheet.wideFrom ? sheet.insetWide : sheet.inset;
 	return { inset, box, content: box - 2 * inset };
+}
+
+/** the goal: its line, which wraps where the card is too narrow for the figures, then the bar. */
+function goalHeight(sheet: SheetLengths, config: FormConfig, content: number): readonly number[] {
+	const goal = goalReading(config);
+	if (goal === null) return [];
+	const words = `${goal.raised} ${goal.rest}`;
+	const lines = captionLines(words, content, sheet.goalSize, sheet.goalWeight);
+	return [lines * sheet.goalLine + sheet.goalGap + sheet.goalTrack];
 }
 
 /** the How often group: its legend's line, then the track, which wraps where the card is too narrow. */
@@ -460,21 +481,38 @@ function amountHeight(sheet: SheetLengths, config: FormConfig, content: number):
 	);
 }
 
+/** the break a hyphen between two letters or digits allows, just after it. */
+const AFTER_HYPHEN = /(?<=[\p{L}\p{N}]-)(?=[\p{L}\p{N}])/u;
+
 /**
- * the lines `words` wraps to in `room` px at `size` px and `weight`, broken at spaces as the tile
- * breaks them; a word wider than the room stands on a line of its own rather than breaking.
+ * the lines `words` wraps to in `room` px at `size` px and `weight`, broken at spaces and after a
+ * hyphen between two letters or digits. a piece between breaks that is wider than the room starts a
+ * line and breaks between characters, each line taking all that fit, and the next piece follows what
+ * is left of it, as `overflow-wrap: anywhere` breaks a tile's caption (`.amount-label` in
+ * ../styles/parts.css).
  */
 function captionLines(words: string, room: number, size: number, weight: FaceWeight): number {
 	const width = (text: string) => (textWidth(text, weight) * size) / FACE_SIZE;
-	const space = width(' ');
 	let lines = 1;
-	let used = 0;
+	let line = '';
 	for (const word of words.split(/\s+/).filter((part) => part !== '')) {
-		if (used === 0) used = width(word);
-		else if (used + space + width(word) <= room) used += space + width(word);
-		else {
-			lines += 1;
-			used = width(word);
+		let joint = line === '' ? '' : ' ';
+		for (const piece of word.split(AFTER_HYPHEN)) {
+			const joined = line + joint + piece;
+			joint = '';
+			if (width(joined) <= room) {
+				line = joined;
+				continue;
+			}
+			if (line !== '') lines += 1;
+			line = '';
+			for (const char of piece) {
+				if (line !== '' && width(line + char) > room) {
+					lines += 1;
+					line = '';
+				}
+				line += char;
+			}
 		}
 	}
 	return lines;

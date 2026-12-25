@@ -27,6 +27,7 @@ import {
 	useNavigation
 } from 'react-router';
 import { z } from 'zod';
+import { FormAppealFields } from '$lib/admin/forms/appeal-fields';
 import { FormGivingFields } from '$lib/admin/forms/giving-fields';
 import { FormOriginsFields } from '$lib/admin/forms/origins-fields';
 import { FormProgramFields } from '$lib/admin/forms/program-fields';
@@ -35,6 +36,7 @@ import { useLandedToast } from '$lib/admin/landed-toast';
 import { operatorLinks } from '$lib/admin/operator-links';
 import {
 	amountsChanged,
+	labelledAmountsChanged,
 	originsChanged,
 	programChanged,
 	textsChanged
@@ -45,6 +47,7 @@ import { titleFor } from '$lib/admin/screen-title';
 import { formStatusWord } from '$lib/admin/status-tones';
 import {
 	type AdminActionData,
+	type Box,
 	boxProps,
 	insertWhenValid,
 	recordVersion,
@@ -217,19 +220,19 @@ const ARCHIVE_GONE =
 /**
  * whether a field a parser rejected is one this action keys a message by.
  *
- * the two list fields are skipped, and with conform that is a decision rather than a limit: a
- * repeated input's message is keyed by the input's own name (`$lib/server/conform.ts`), so either
+ * the list fields are skipped, and with conform that is a decision rather than a limit: a
+ * repeated input's message is keyed by the input's own name (`$lib/server/conform.ts`), so any
  * one *could* be keyed. what it would cost is the amounts.
  *
  * each list field's rule in the parser is the same one the schema states — `readOriginList` for the
- * sites and `readSuggestedAmounts` for the amounts — over the same rows: the parser's clean stage
- * trims and takes nothing out, so neither reader is handed a list the other did not see. the parser
- * therefore objects to a list in a subset of the cases the schema already objected to, and the
- * schema's message is already on the rejection when it does. the amounts are the one list where the schema is silent and the parser is not — zod
- * skips an object check over a value whose bound aborted, while `parseFormGiving` measures every
- * amount whatever the bounds did — and in that case the ruler is the thing that could not be read,
- * so telling an operator their amounts are out of a range nobody set is a sentence about the wrong
- * box.
+ * sites, `readSuggestedAmounts` for the amounts, one schema for their labels — over the same rows:
+ * the parser's clean stage trims and takes nothing out, so neither reader is handed a list the other
+ * did not see. the parser therefore objects to a list in a subset of the cases the schema already
+ * objected to, and the schema's message is already on the rejection when it does. the amounts are
+ * the one list where the schema is silent and the parser is not — zod skips an object check over a
+ * value whose bound aborted, while `parseFormGiving` measures every amount whatever the bounds did —
+ * and in that case the ruler is the thing that could not be read, so telling an operator their
+ * amounts are out of a range nobody set is a sentence about the wrong box.
  *
  * read off `FORM_TEXT_FIELDS` rather than written out, so a field added as a list in
  * `$lib/forms/fields.ts` is skipped here without anyone having to remember to.
@@ -275,8 +278,11 @@ function editorBoxes(values: FormInputValues) {
 			min_minor: values.min_minor ?? '',
 			max_minor: values.max_minor ?? '',
 			suggested_amounts: amounts.length > 0 ? [...amounts] : [''],
+			amount_labels: amounts.length > 0 ? [...(values.amount_labels ?? [])] : [''],
 			benefit_description: values.benefit_description ?? '',
-			benefit_value_minor: values.benefit_value_minor ?? ''
+			benefit_value_minor: values.benefit_value_minor ?? '',
+			goal_minor: values.goal_minor ?? '',
+			landing_url: values.landing_url ?? ''
 		},
 		originsBoxes: { allowed_origins: [...(values.allowed_origins ?? [])], new_site: '' }
 	};
@@ -916,11 +922,12 @@ function Editor({
 		landed: false,
 		changed:
 			programChanged(seed, held) ||
-			textsChanged(seed, held, ['name', 'status', 'benefit_description']) ||
+			textsChanged(seed, held, ['name', 'status', 'benefit_description', 'landing_url']) ||
+			labelledAmountsChanged(seed, held, data.currency) ||
 			amountsChanged(
 				seed,
 				held,
-				['min_minor', 'max_minor', 'suggested_amounts', 'benefit_value_minor'],
+				['min_minor', 'max_minor', 'benefit_value_minor', 'goal_minor'],
 				data.currency
 			),
 		pending: submitting === FORM_EDIT_SETTINGS.id
@@ -950,6 +957,7 @@ function Editor({
 								id: settings.suggested_amounts.id,
 								errors: settings.suggested_amounts.errors,
 								rows: settings.suggested_amounts.getFieldList(),
+								label: (index) => labelBox(settings.amount_labels, index),
 								add: insertWhenValid(
 									settingsForm,
 									FORM_EDIT_SETTINGS,
@@ -966,6 +974,10 @@ function Editor({
 								benefit_description: settings.benefit_description,
 								benefit_value_minor: settings.benefit_value_minor
 							}}
+						/>
+						<FormAppealFields
+							boxes={{ goal_minor: settings.goal_minor, landing_url: settings.landing_url }}
+							currency={data.currency}
 						/>
 						<FormProgramFields
 							boxes={{ program_mode: settings.program_mode, program_id: settings.program_id }}
@@ -1034,6 +1046,29 @@ function Editor({
 }
 
 /**
+ * the label box of the amount at `index`.
+ *
+ * built from the list's name where the list holds no such row: Add grows the amounts alone, and the
+ * save reads a label, and refuses it, by the position in its name.
+ */
+function labelBox(
+	labels: Pick<Box, 'id' | 'name'> & {
+		readonly allErrors: Readonly<Record<string, string[]>>;
+		readonly getFieldList: () => readonly Box[];
+	},
+	index: number
+): Box {
+	const name = `${labels.name}[${index}]`;
+	return (
+		labels.getFieldList()[index] ?? {
+			id: `${labels.id}-${index}`,
+			name,
+			errors: labels.allErrors[name]
+		}
+	);
+}
+
+/**
  * the selected sites, as conform holds them after a submission.
  *
  * a group of one selected site arrives as the bare string rather than as a list of one, and a group
@@ -1089,7 +1124,16 @@ function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderDat
 	// somebody set, so it arrives as `'0'` and is drawn as a figure like any other.
 	const min = values.min_minor ? money(values.min_minor) : null;
 	const max = values.max_minor ? money(values.max_minor) : null;
-	const amounts = (values.suggested_amounts ?? []).map(money);
+	const goal = values.goal_minor ? money(values.goal_minor) : null;
+	const amounts = (values.suggested_amounts ?? []).map((major, index) => {
+		const label = values.amount_labels?.[index];
+		return (
+			<span key={major}>
+				{money(major)}
+				{label && <span className="adm-cell__under adm-hint">{label}</span>}
+			</span>
+		);
+	});
 	const benefitValue = values.benefit_value_minor ? money(values.benefit_value_minor) : null;
 	const [ownSite, ...sites] = formSites(data.ownSite, values.allowed_origins ?? []);
 
@@ -1140,14 +1184,28 @@ function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderDat
 						<dd className="adm-setting__value adm-num">{amounts[0]}</dd>
 					) : (
 						<dd className="adm-setting__value adm-num">
-							<ul>
+							<ul className={values.amount_labels?.some(Boolean) ? 'adm-list' : undefined}>
 								{amounts.map((amount) => (
-									<li key={amount}>{amount}</li>
+									<li key={amount.key}>{amount}</li>
 								))}
 							</ul>
 						</dd>
 					)}
 				</div>
+
+				{goal && (
+					<div className="adm-setting">
+						<dt className="adm-setting__label">{FORM_FIELD_LABELS.goal_minor}</dt>
+						<dd className="adm-setting__value adm-num">{goal}</dd>
+					</div>
+				)}
+
+				{values.landing_url && (
+					<div className="adm-setting">
+						<dt className="adm-setting__label">{FORM_FIELD_LABELS.landing_url}</dt>
+						<dd className="adm-setting__value adm-setting__value--wrap">{values.landing_url}</dd>
+					</div>
+				)}
 
 				{benefitValue && (
 					<>

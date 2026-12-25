@@ -27,6 +27,7 @@ import type { ContributionRefusal } from './checkout.machine';
 import { asPriced } from './currency';
 import { createSelect } from './select';
 import { glyph } from './glyph';
+import { goalReading } from './goal';
 import { createEmployerAsk, type EmployerAskScreen } from './employer-ask';
 import {
 	coinDifference,
@@ -2634,6 +2635,7 @@ export function createCard(
 	const amountHead = stepHead();
 	const amountStep = make(doc, 'section', { class: 'step' }, [
 		amountHead.head,
+		...goalBlock(doc, config),
 		...(chooses ? [frequencyGroup] : []),
 		amountGroup,
 		...(choosesProgram ? [programField] : []),
@@ -4809,6 +4811,47 @@ export function createCard(
 			repositioning = 0;
 		}
 	};
+}
+
+/**
+ * what the form is raising toward and how far it is, on the registry's bar
+ * (./registry/styles/progress-css.usage.md), or nothing on a form with no goal.
+ *
+ * drawn once: the figures are the ones the config was read with, so nothing on the card moves them.
+ */
+function goalBlock(doc: Document, config: FormConfig): HTMLElement[] {
+	const goal = goalReading(config);
+	if (goal === null) return [];
+	const { raised, rest, percent } = goal;
+	const filled = Math.min(percent, 100);
+	const state = percent >= 100 ? 'met' : percent === 0 ? 'empty' : null;
+	const fill = make(doc, 'div', { class: 'ds-progress-fill' });
+	fill.style.inlineSize = `${filled}%`;
+	return [
+		make(doc, 'div', { class: 'goal' }, [
+			make(doc, 'p', { class: 'goal-figures' }, [
+				make(doc, 'span', { class: 'goal-raised' }, [raised]),
+				` ${rest}`
+			]),
+			make(doc, 'div', { class: 'ds-progress' }, [
+				make(
+					doc,
+					'div',
+					{
+						class: 'ds-progress-track',
+						...(state === null ? {} : { 'data-state': state }),
+						role: 'progressbar',
+						'aria-label': 'Progress toward the goal',
+						'aria-valuemin': '0',
+						'aria-valuemax': '100',
+						'aria-valuenow': String(filled),
+						'aria-valuetext': `${percent}% of the goal`
+					},
+					[fill]
+				)
+			])
+		])
+	];
 }
 
 /**

@@ -4,7 +4,9 @@ import type { ConfigCache, ConfigCacheEntry } from '$lib/server/api/config-cache
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { edgeCache } from '$lib/server/edge-cache.testing';
 import { defaultCampaign } from '$lib/page/defaults';
+import { createDb } from '$lib/server/db/client';
 import { campaignOwning } from '$lib/server/pages/page-row.testing';
+import { noteGift } from '$lib/server/pages/settled-gifts.testing';
 import { mountRoutes } from '../route-request.testing';
 import * as config from './api.v1.forms.$id.config';
 import * as surface from './api.v1';
@@ -75,6 +77,16 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+	// children first: the gift the goal counts names the form it was given through.
+	for (const table of [
+		'ledger_entry',
+		'entry_group',
+		'line_item',
+		'payment',
+		'gift_match',
+		'donation'
+	])
+		await run(stmt(`delete from ${table}`));
 	await run(stmt('delete from page'));
 	await run(stmt('delete from form'));
 	await run(stmt('delete from org_profile'));
@@ -192,6 +204,17 @@ function preflight(
 	});
 	return surfaceRoutes(request, { env: envWith(vars) });
 }
+
+/** labels, a goal and a landing page on the fixture form. */
+const ask = () =>
+	run(
+		stmt(
+			`update form set amount_labels = ?, goal_minor = 500000,
+			                 landing_url = 'https://acme.org/thank-you' where id = ?`,
+			JSON.stringify([{ amountMinor: 5000, label: 'Feeds a family for a week' }]),
+			FORM_ID
+		)
+	);
 
 describe('GET /api/v1/forms/:id/config', () => {
 	it('serves the form’s config to a site the form names', async () => {
@@ -444,6 +467,24 @@ describe('GET /api/v1/forms/:id/config', () => {
 		const response = await get();
 		expect(response.status).toBe(200);
 		expect(await response.json()).not.toHaveProperty('program');
+	});
+
+	it('serves the labels, the goal with what was given toward it, and the landing page', async () => {
+		await ask();
+		await noteGift(createDb(client), FORM_ID, { amountMinor: 12_500 });
+
+		expect(await (await get()).json()).toMatchObject({
+			amountLabels: { '5000': 'Feeds a family for a week' },
+			goal: { goalMinor: 500_000, raisedMinor: 12_500 },
+			landingUrl: 'https://acme.org/thank-you'
+		});
+	});
+
+	it('says none of the three for a form that sets none', async () => {
+		const served = await (await get()).json();
+		for (const key of ['amountLabels', 'goal', 'landingUrl']) {
+			expect(served).not.toHaveProperty(key);
+		}
 	});
 });
 
@@ -895,6 +936,14 @@ describe('GET /api/v1/forms/:id/config — with a config cache', () => {
 		});
 		expect(put?.ttlSeconds).toBeGreaterThanOrEqual(45);
 		expect(put?.ttlSeconds).toBeLessThanOrEqual(60);
+	});
+
+	// what a form has raised is summed on every read of it, so an answer holding it is never kept.
+	it('stores nothing for a form with a goal', async () => {
+		await ask();
+		const cache = memoryCache();
+		expect((await read(cache)).status).toBe(200);
+		expect(cache.puts).toHaveLength(0);
 	});
 
 	it('serves a hit uncharged, echoing each request’s own origin', async () => {

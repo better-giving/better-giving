@@ -395,6 +395,9 @@ export type PayableCoin = {
 	readonly stablecoin?: boolean;
 };
 
+/** a form's goal and what has been given toward it, both in minor units. */
+export type FormGoal = { readonly goalMinor: number; readonly raisedMinor: number };
+
 /**
  * `GET /api/v1/forms/:id/config` — everything the form cannot know and the backend owns.
  *
@@ -480,14 +483,32 @@ export type FormConfig = {
 	readonly altchaChallengeUrl?: string;
 	readonly monthlyAsk?: MonthlyAsk;
 	/**
-	 * the words the page that owns this form draws under a suggested amount, keyed by that amount in
-	 * minor units written as a whole number (`'2500'`), absent where the page labels none.
+	 * the words drawn under a suggested amount, keyed by that amount in minor units written as a whole
+	 * number (`'2500'`), absent where none is labelled.
 	 *
 	 * a caption on the tile whose amount matches, in whichever currency the pill holds, and nothing
 	 * else: a tile with no entry draws its figure alone. ./config.ts drops an entry whose key is not a
 	 * whole positive number or whose words are blank, and an empty map as none.
 	 */
 	readonly amountLabels?: Readonly<Record<string, string>>;
+	/**
+	 * what this form is raising toward and what it has raised so far, in the first currency's minor
+	 * units, absent on a form with no goal.
+	 *
+	 * `raisedMinor` is read off the books for each response, so it is as old as the config the form
+	 * booted on and no older. ./config.ts drops a goal it cannot read whole: the form takes the same
+	 * gifts without it.
+	 */
+	readonly goal?: FormGoal;
+	/**
+	 * the page a donor is sent to once their part of the gift is done, absent where the form's own last
+	 * screen is the end.
+	 *
+	 * an absolute `https:` address, followed as it is written: nothing about the gift or the donor is
+	 * added to it. ./config.ts drops anything else. which screens it follows is `donorIsDone` in
+	 * ./landing.ts.
+	 */
+	readonly landingUrl?: string;
 	/** the cause this form's gifts are credited to, absent where it has none. */
 	readonly program?: Program;
 	/**

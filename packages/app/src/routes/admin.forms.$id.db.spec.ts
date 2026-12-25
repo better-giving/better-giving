@@ -249,8 +249,11 @@ type EditorBoxes = {
 		min_minor: string;
 		max_minor: string;
 		suggested_amounts: string[];
+		amount_labels: string[];
 		benefit_description: string;
 		benefit_value_minor: string;
+		goal_minor: string;
+		landing_url: string;
 	};
 	originsBoxes: { allowed_origins: string[]; new_site: string };
 };
@@ -366,6 +369,8 @@ const CARD_BODIES: Record<string, () => Record<string, string | string[]>> = {
 		program_id: '',
 		benefit_description: '',
 		benefit_value_minor: '',
+		goal_minor: '',
+		landing_url: '',
 		status: 'live',
 		name: 'Gala 2026'
 	}),
@@ -950,6 +955,35 @@ describe('/admin/forms/[id] — a card saves on its own', () => {
 		expect(await readForm(db, FORM_ID)).toMatchObject({
 			benefitDescription: null,
 			benefitValueMinor: null
+		});
+	});
+
+	it('writes the labels, the goal and the landing page, opens on them, and clears them blank', async () => {
+		const { failure } = await post(SETTINGS_FORM, FORM_ID, {
+			...submission(SETTINGS_FORM, {
+				goal_minor: '12,500',
+				landing_url: 'www.acme.org/thank-you'
+			}),
+			'amount_labels[0]': '',
+			'amount_labels[1]': 'Feeds a family for a week'
+		});
+		expect(failure).toBeUndefined();
+		expect(await readForm(db, FORM_ID)).toMatchObject({
+			amountLabels: [{ amountMinor: 5000, label: 'Feeds a family for a week' }],
+			goalMinor: 1_250_000,
+			landingUrl: 'https://www.acme.org/thank-you'
+		});
+		expect((await boxes()).settingsBoxes).toMatchObject({
+			amount_labels: ['', 'Feeds a family for a week'],
+			goal_minor: '12,500',
+			landing_url: 'https://www.acme.org/thank-you'
+		});
+
+		await post(SETTINGS_FORM, FORM_ID, submission(SETTINGS_FORM));
+		expect(await readForm(db, FORM_ID)).toMatchObject({
+			amountLabels: [],
+			goalMinor: null,
+			landingUrl: null
 		});
 	});
 

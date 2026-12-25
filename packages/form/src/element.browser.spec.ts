@@ -513,6 +513,14 @@ describe('the first step’s height, reckoned before it mounts', () => {
 			}
 		},
 		{
+			name: 'four presets, a goal over them',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(4) }],
+				goal: { goalMinor: 500_000, raisedMinor: 125_000 }
+			}
+		},
+		{
 			name: 'three presets, one-time, card alone',
 			config: {
 				...CONFIG,
@@ -610,6 +618,25 @@ describe('the first step’s height, reckoned before it mounts', () => {
 					'10000': 'A winter coat and boots for a child',
 					'50000': 'Keeps the pantry open a whole day'
 				}
+			}
+		},
+		{
+			// one caption to a row, each with a word wider than its tile on a phone, so no taller tile
+			// beside it hides a line the reckoning misses.
+			name: 'four presets, captions with a word wider than the tile',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(4) }],
+				amountLabels: { '5000': 'Free transportation', '25000': 'Neighborhood rides' }
+			}
+		},
+		{
+			// one caption to a row again, each with a word that breaks after its hyphen on a phone.
+			name: 'four presets, captions with a hyphenated word',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(4) }],
+				amountLabels: { '5000': 'Self-defense class', '25000': 'One-on-one tutoring' }
 			}
 		}
 	];

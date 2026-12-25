@@ -22,12 +22,13 @@
 //
 // pure and not under `$lib/server/**`: a component renders what this returns.
 import { z } from 'zod';
+import { AMOUNT_LABEL_MAX, GOAL_MINOR_MAX } from '../forms/amounts';
 import { richTextDocument } from '../rich-text/document';
 import { isTimeZone } from './end-date';
 import { PAGE_KEYS, type PageType } from './keys';
 import { VIDEOS_MAX, YOUTUBE_VIDEO_ID } from './videos';
 
-export { VIDEOS_MAX };
+export { AMOUNT_LABEL_MAX, GOAL_MINOR_MAX, VIDEOS_MAX };
 
 /** holds "Donate to " and the longest legal name, so the default Donation page always fits. */
 export const HEADING_MAX = 250;
@@ -40,8 +41,6 @@ export const QUESTION_MAX = 200;
 export const PHOTOS_MAX = 8;
 export const SHARE_MESSAGE_MAX = 280;
 export const ALT_MAX = 250;
-/** what a label beside a campaign's suggested amount holds. */
-export const AMOUNT_LABEL_MAX = 40;
 /** the suggested amounts a campaign offers, and so the labels it holds at most. */
 export const CAMPAIGN_AMOUNTS_MAX = 4;
 /** a video's title as YouTube states it, cut to this at add time; YouTube's own cap is 100. */
@@ -142,8 +141,6 @@ export const PAGE_NAMES: Record<PageType, string> = {
 };
 
 const GOAL = 'a goal is a whole number of minor units above zero';
-/** the largest goal a campaign is set to: fifteen digits of minor units, short of 2^53. */
-export const GOAL_MINOR_MAX = 999_999_999_999_999;
 const END = 'an end date is a whole number of milliseconds since 1970';
 
 /** the keys only a campaign holds, as a refusal names each. */

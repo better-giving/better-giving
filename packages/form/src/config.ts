@@ -37,6 +37,7 @@ import {
 	type FeeRule,
 	type FeeRules,
 	type FormConfig,
+	type FormGoal,
 	type FormCurrency,
 	type Frequency,
 	type PayableCoin,
@@ -246,10 +247,10 @@ function program(value: unknown): Pick<FormConfig, 'program'> | null {
 /**
  * an absolute `https:` url, and `null` for everything else.
  *
- * the coin's logo is drawn into a page this project does not own, so a relative path would resolve
- * against the host's own origin and ask a stranger's site for an image it does not serve; `http:` is
- * refused with it, because an image fetched over it is blocked as mixed content on the pages this
- * element is pasted into and the row would degrade there and nowhere else.
+ * a processor's script, a coin's logo and the page a donor lands on are all read on a page this
+ * project does not own, so a relative one would resolve against the host's own origin. `http:` is
+ * refused with it: a script or an image fetched over it is blocked as mixed content there, and a
+ * donor is not sent to a page that isn't secure.
  */
 function httpsUrl(value: unknown): string | null {
 	const held = text(value);
@@ -390,6 +391,15 @@ function amountLabels(value: unknown): Pick<FormConfig, 'amountLabels'> {
 	return Object.keys(labels).length === 0 ? {} : { amountLabels: labels };
 }
 
+/** the goal as a config carries it, and `null` where either figure is unreadable or it aims at nothing. */
+function goal(value: unknown): FormGoal | null {
+	const source = record(value);
+	if (source === null) return null;
+	const goalMinor = wholeAtLeast(source.goalMinor, 1);
+	const raisedMinor = wholeAtLeast(source.raisedMinor, 0);
+	return goalMinor === null || raisedMinor === null ? null : { goalMinor, raisedMinor };
+}
+
 /**
  * the response as a config the flow may be started on, or `null` when it is not one.
  *
@@ -431,6 +441,8 @@ export function readFormConfig(value: unknown): FormConfig | null {
 
 	const turnstileSiteKey = text(source.turnstileSiteKey);
 	const altchaChallengeUrl = text(source.altchaChallengeUrl);
+	const raising = goal(source.goal);
+	const landingUrl = httpsUrl(source.landingUrl);
 	// two fields refuse the whole config rather than falling back when they are unreadable: this one,
 	// for the reason written on `program` above, and the sponsor below, for the one on `sponsorship`.
 	const cause = program(source.program);
@@ -455,6 +467,8 @@ export function readFormConfig(value: unknown): FormConfig | null {
 		// the config still parses (./views.ts reads this on the thank-you).
 		...(source.receipts === true ? { receipts: true } : {}),
 		...amountLabels(source.amountLabels),
+		...(raising === null ? {} : { goal: raising }),
+		...(landingUrl === null ? {} : { landingUrl }),
 		...cause,
 		...(turnstileSiteKey === null ? {} : { turnstileSiteKey }),
 		...(altchaChallengeUrl === null ? {} : { altchaChallengeUrl }),

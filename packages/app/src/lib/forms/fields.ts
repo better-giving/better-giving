@@ -24,19 +24,22 @@ export const FORM_TEXT_FIELDS = [
 	'min_minor',
 	'max_minor',
 	'benefit_description',
-	'benefit_value_minor'
+	'benefit_value_minor',
+	'goal_minor',
+	'landing_url'
 ] as const;
 
 /**
  * the fields submitted once per control, so each arrives as a list.
  *
  * each is a group of controls rather than one box: one `<input>` per value, read with `getAll` —
- * a hidden checkbox per selected site for the first, a repeating row editor for the second.
- * either way the message belongs to the group and not to a row, so each rule emits its own issue
- * from inside the schema, keyed by the box's own name (`$lib/server/conform.ts`). see
- * `@better-giving/operator/origins` and `$lib/forms/amounts.ts`.
+ * a hidden checkbox per selected site for the first, a repeating row editor for the other two,
+ * where a row's label sits at its amount's own index.
+ * a refused site is keyed by the group's name, since its controls share one. a refused amount or
+ * label is keyed by its own row (`suggested_amounts[1]`), and only too many amounts is keyed by the
+ * group. see `@better-giving/operator/origins` and `$lib/forms/amounts.ts`.
  */
-export const FORM_LIST_FIELDS = ['allowed_origins', 'suggested_amounts'] as const;
+export const FORM_LIST_FIELDS = ['allowed_origins', 'suggested_amounts', 'amount_labels'] as const;
 
 export const FORM_INPUT_FIELDS = [...FORM_TEXT_FIELDS, ...FORM_LIST_FIELDS] as const;
 export type FormInputField = (typeof FORM_INPUT_FIELDS)[number];
@@ -72,6 +75,7 @@ export const FORM_FIELD_LABELS: Record<FormInputField, string> = {
 	name: 'Name',
 	status: 'Status',
 	suggested_amounts: 'Suggested amounts',
+	amount_labels: 'Label',
 	// the unit is not in either bound's label: each amount box draws the currency's mark before its
 	// figure.
 	min_minor: 'Smallest gift',
@@ -80,6 +84,8 @@ export const FORM_FIELD_LABELS: Record<FormInputField, string> = {
 	// receipt's own, and the ones a tax adviser uses.
 	benefit_description: 'Benefit',
 	benefit_value_minor: 'Fair market value',
+	goal_minor: 'Goal',
+	landing_url: 'Page after giving',
 	// the pair is one decision, so both halves are refused under the one word. neither says `cause`,
 	// which is the schema's word for the table and not a fundraiser's.
 	program_mode: 'Program',

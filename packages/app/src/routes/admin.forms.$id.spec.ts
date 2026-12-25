@@ -42,7 +42,9 @@ const SETTINGS: Record<string, string | string[]> = {
 	max_minor: '10000.00',
 	suggested_amounts: ['25.00'],
 	benefit_description: '',
-	benefit_value_minor: ''
+	benefit_value_minor: '',
+	goal_minor: '',
+	landing_url: ''
 };
 
 /**

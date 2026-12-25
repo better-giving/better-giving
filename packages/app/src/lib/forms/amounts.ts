@@ -67,6 +67,12 @@ import { redact } from '../redact.ts';
  */
 export const FORM_CURRENCY = 'USD';
 
+/** what the label beside a suggested amount holds, on a donation form and on a campaign. */
+export const AMOUNT_LABEL_MAX = 40;
+
+/** the largest goal either is set to: fifteen digits of minor units, short of 2^53. */
+export const GOAL_MINOR_MAX = 999_999_999_999_999;
+
 /**
  * what an amount box holds, or the one sentence saying why it holds nothing.
  *

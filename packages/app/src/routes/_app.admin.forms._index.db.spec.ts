@@ -108,6 +108,7 @@ type Row = {
 	status: string;
 	program: string | null;
 	raised: string;
+	goal: string | null;
 	donations: number;
 	createdAt: string;
 };
@@ -172,7 +173,7 @@ async function refusal(answer: Response, status: number): Promise<Refused['form'
 }
 
 describe('the rows', () => {
-	it('are every form no page owns, newest first, with what each raised', async () => {
+	it('are every form no page owns, newest first, with what each raised and its goal', async () => {
 		await program(WATER);
 		const oldest = await made({ name: 'General Fund' }, 1);
 		const middle = await made({ program_mode: 'choice', status: 'live' }, 2);
@@ -182,6 +183,7 @@ describe('the rows', () => {
 		await createCampaign(db, { name: 'Winter coats' });
 		await noteGift(db, oldest, { amountMinor: 100_000 });
 		await noteGift(db, oldest, { amountMinor: 25_000 });
+		await run(stmt('update form set goal_minor = 500000 where id = ?', oldest));
 
 		const { rows, next } = await load();
 
@@ -193,6 +195,7 @@ describe('the rows', () => {
 				status: 'draft',
 				program: 'Clean Water',
 				raised: '$0.00',
+				goal: null,
 				donations: 0,
 				createdAt: '2026-01-01T00:00:03.000Z'
 			},
@@ -202,6 +205,7 @@ describe('the rows', () => {
 				status: 'live',
 				program: 'Donor chooses',
 				raised: '$0.00',
+				goal: null,
 				donations: 0,
 				createdAt: '2026-01-01T00:00:02.000Z'
 			},
@@ -211,6 +215,7 @@ describe('the rows', () => {
 				status: 'draft',
 				program: null,
 				raised: '$1,250.00',
+				goal: '$5,000.00',
 				donations: 2,
 				createdAt: '2026-01-01T00:00:01.000Z'
 			}

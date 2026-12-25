@@ -199,6 +199,19 @@
 	font-size: var(--_t-lg);
 }
 
+/* the goal's one line over its bar, the raised figure in the strong ink (`goalBlock` in ../views.ts). */
+.goal-figures {
+	margin: 0;
+	font-size: var(--_t-sm);
+	font-weight: var(--_w-normal);
+	color: var(--_n11);
+	font-variant-numeric: tabular-nums;
+}
+
+.goal-raised {
+	color: var(--_n12);
+}
+
 [part~='label']:where(:not(.ds-input-group-legend, .ds-float-label)) {
 	display: block;
 	margin: 0;
@@ -1088,6 +1101,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 .amount-label {
 	color: var(--_n11);
 	font-size: var(--_t-sm);
+	overflow-wrap: anywhere;
 }
 
 [part~='amount-option']:active {

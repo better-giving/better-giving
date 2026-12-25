@@ -2141,6 +2141,33 @@ describe('the amount step', () => {
 	});
 });
 
+describe('the goal on the first step', () => {
+	const raising = (goalMinor: number, raisedMinor: number) =>
+		mount({ config: { ...CONFIG, goal: { goalMinor, raisedMinor } } });
+
+	it('says what has been raised toward it, and how far that is', async () => {
+		const card = await raising(1_000_000, 425_000);
+		expect(card.text('.goal-figures')).toBe('$4,250 raised of $10,000 goal');
+		const bar = card.find('.goal [role="progressbar"]');
+		expect(bar.getAttribute('aria-valuenow')).toBe('42');
+		expect(bar.getAttribute('aria-valuetext')).toBe('42% of the goal');
+		expect(card.find('.goal .ds-progress-fill').style.inlineSize).toBe('42%');
+	});
+
+	it('says the whole figure once the goal is passed, on a full bar', async () => {
+		const card = await raising(1_000_000, 1_550_000);
+		expect(card.text('.goal-figures')).toBe('$15,500 raised of $10,000 goal');
+		const bar = card.find('.goal [role="progressbar"]');
+		expect(bar.getAttribute('aria-valuenow')).toBe('100');
+		expect(bar.getAttribute('aria-valuetext')).toBe('155% of the goal');
+		expect(card.find('.goal .ds-progress-fill').style.inlineSize).toBe('100%');
+	});
+
+	it('is absent from a form with none', async () => {
+		expect((await mount()).all('.goal')).toEqual([]);
+	});
+});
+
 // the note is optional until the donor says otherwise, and ticking the box is them saying it. the
 // tick is a value the flow holds — `note: ''` against an absent one — so which control is marked
 // here is `state.missing`'s answer like every other refusal on this step, and never the checkbox's
@@ -7010,6 +7037,22 @@ describe('a donor-advised fund’s window', () => {
 		expect(success).toEqual([]);
 	});
 
+	it('sends the donor to the form’s landing page once the grant is requested', async () => {
+		const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+		onTestFinished(() => assign.mockRestore());
+		const landingUrl = 'https://www.example.org/thank-you';
+		const card = await atReview({
+			config: { ...DAF_CONFIG, landingUrl },
+			ports: { quote: async () => ({ paymentToken: 'grant_1', feeMinor: 200, totalMinor: 5200 }) }
+		});
+		card.fund().opened();
+		expect(assign).not.toHaveBeenCalled();
+		card.fund().approved({ authorizationId: 'wfs_1', authorizedMinor: 5200 });
+		await settle();
+
+		expect(assign.mock.calls).toEqual([[landingUrl]]);
+	});
+
 	// the fund's own button is drawn off the flow's own reading, told on every patch: on the review
 	// step of a one-time gift, and not once the donor has left it.
 	it('tells the payment surface whether a fund is offered on every reading', async () => {
@@ -9079,6 +9122,25 @@ describe('a crypto gift', () => {
 		expect(card.shadow.activeElement).toBe(card.find('.takeover [part~="heading"]'));
 	});
 
+	it('keeps the address on screen until the coin arrives, then sends the donor on', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+		onTestFinished(() => assign.mockRestore());
+		let state: 'waiting' | 'received' = 'waiting';
+		const landingUrl = 'https://www.example.org/thank-you';
+		const { card } = await atAddress(USDT, 'USDT', {
+			config: { ...CRYPTO, landingUrl },
+			ports: { status: async () => ({ state }) }
+		});
+		await vi.advanceTimersByTimeAsync(DEPOSIT_POLL_MS);
+		expect(heading(card)).toBe('Send your gift');
+		expect(assign).not.toHaveBeenCalled();
+
+		state = 'received';
+		await vi.advanceTimersByTimeAsync(DEPOSIT_POLL_MS);
+		expect(assign.mock.calls).toEqual([[landingUrl]]);
+	});
+
 	it('says a receipt is on its way when the config promises one', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		let state: 'waiting' | 'received' = 'waiting';
@@ -10008,6 +10070,80 @@ describe('the events a host page hears', () => {
 
 		expect([...names].sort()).toEqual([...(listed ?? [])].sort());
 		expect(names.size).toBe(4);
+	});
+});
+
+describe('a form with a page of its own to land on', () => {
+	const THANKS = 'https://www.example.org/thank-you?from=form';
+	const lands = <C extends FormConfig>(config: C) => ({ ...config, landingUrl: THANKS });
+
+	/** every address the page was sent to, and the gifts the host had heard of by then. */
+	function sent(): { to: string; heard: number }[] {
+		const calls: { to: string; heard: number }[] = [];
+		let heard = 0;
+		const listener = () => {
+			heard += 1;
+		};
+		document.addEventListener('bg-donate:success', listener);
+		const spy = vi.spyOn(window.location, 'assign').mockImplementation((to) => {
+			calls.push({ to: String(to), heard });
+		});
+		onTestFinished(() => {
+			document.removeEventListener('bg-donate:success', listener);
+			spy.mockRestore();
+		});
+		return calls;
+	}
+
+	it('sends the donor there once, after the host heard of the gift, with nothing added', async () => {
+		const calls = sent();
+		const card = await atSubmitted({ config: lands(CONFIG) });
+		await settle();
+
+		expect(calls).toEqual([{ to: THANKS, heard: 1 }]);
+		expect(card.text('.takeover [part~="heading"]')).toBe('Thank you');
+	});
+
+	it('sends a donor back from their bank there', async () => {
+		const calls = sent();
+		await mount({
+			config: lands(CONFIG),
+			resume: { paymentToken: 'pi_1_secret_x' },
+			ports: { resume: async () => ({ kind: 'succeeded' as const }) }
+		});
+		await settle();
+
+		expect(calls).toEqual([{ to: THANKS, heard: 1 }]);
+	});
+
+	it.each(['ach', 'paypal', 'venmo'] as const)(
+		'sends a donor there while their %s gift is still settling',
+		async (method) => {
+			const calls = sent();
+			await atSubmittedOn(method, {
+				config: lands(EVERY_RAIL),
+				ports: { confirm: async () => ({ kind: 'processing' as const }) }
+			});
+
+			expect(calls.map(({ to }) => to)).toEqual([THANKS]);
+		}
+	);
+
+	it('keeps a donor whose card was declined on the form', async () => {
+		const calls = sent();
+		await atSubmitted({
+			config: lands(CONFIG),
+			ports: { confirm: async () => ({ kind: 'declined' as const, message: 'Declined.' }) }
+		});
+
+		expect(calls).toEqual([]);
+	});
+
+	it('keeps a donor on the thank-you of a form that names no page', async () => {
+		const calls = sent();
+		await atSubmitted();
+
+		expect(calls).toEqual([]);
 	});
 });
 
@@ -10966,6 +11102,19 @@ describe('a stock or IRA (QCD) pledge', () => {
 			}
 		]);
 		expect(shows(card, '.takeover > [part~="action"] .action-label')).toBe('Try again');
+	});
+
+	it('sends the donor on to the form’s own page once told, and not before', async () => {
+		const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+		onTestFinished(() => assign.mockRestore());
+		const landingUrl = 'https://www.example.org/thank-you';
+		const card = await iraPending({ config: { ...PLEDGES, landingUrl } });
+		expect(assign).not.toHaveBeenCalled();
+
+		primary(card).click();
+		await settle();
+
+		expect(assign.mock.calls).toEqual([[landingUrl]]);
 	});
 
 	it('thanks the donor once the organisation is told, and Done starts a new gift', async () => {

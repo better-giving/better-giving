@@ -2,6 +2,7 @@ import type { FormConfig } from '@better-giving/form/v1';
 import type { Db } from '../db/client';
 import { type GiftFormReserve, giftFormReserve } from '../pages/reserve';
 import { readServedConfig } from '../pages/view';
+import { withGoal } from './form-goal';
 import {
 	type PublishedConfigResult,
 	processorsForForm,
@@ -42,9 +43,10 @@ export async function readFormPreview(
 			preview: true
 		});
 		const result = renderableConfig(served);
-		// the config alone: `result.form` holds the sites, which the card beside it reads for itself.
+		// the config alone goes out: `result.form` holds the sites, which the card beside it reads for
+		// itself.
 		if (result.ok) {
-			const { config } = result;
+			const config = await withGoal(db, result.form, result.config);
 			return {
 				kind: 'form',
 				config,

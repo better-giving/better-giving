@@ -11,7 +11,6 @@ import { PLEDGE_RAILS, type PledgeRail } from '@better-giving/form/embed/rails';
 import { IDENTITY_FOLD } from '@better-giving/operator/setup-folds';
 import { benefitOf, takesBenefit } from '../../forms/benefit';
 import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
-import type { Page } from '../../page/catalog';
 import { repeatsAGift } from './offered-rails';
 import { challengeKind } from '../api/challenge';
 import { readConfigEnv, type ConfigEnv } from '../config/env';
@@ -29,6 +28,7 @@ import { PROCESSOR_LABELS, processorOf, type ProcessorName } from '../payments/p
 import { readActivePrograms, readProgram } from '../programs/queries';
 import { redactPublicId } from '../../redact';
 import type { FormRecord } from './form-input';
+import type { AmountLabel } from './form-json';
 import { ONE_TIME_ONLY } from './offered-cadences';
 import { formFillOf, formFillStatements, type OwningPage } from './queries';
 
@@ -676,7 +676,9 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		...(paymentMethods.includes('crypto') ? { coins } : {}),
 		// true only when this deployment can deliver mail (`mailDelivers` in ../email/delivers.ts).
 		// the placeholders `.env.example` ships count as set and still do not deliver.
-		receipts: mailDelivers(sources.env)
+		receipts: mailDelivers(sources.env),
+		// omitted rather than sent empty: absent is the form's own thank-you screen.
+		...(form.landingUrl === null ? {} : { landingUrl: form.landingUrl })
 		// `monthlyAsk` stays declared on the contract in packages/form/src/v1.ts because `v1` is
 		// add-never-rename (CLAUDE.md), and nothing on either side touches it: no code here
 		// sets it and no code in packages/form/src/ reads it.
@@ -688,18 +690,22 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 			processors: processors.ready,
 			coinsRead: sources.coins !== null
 		},
-		config: withAmountLabels(config, owner?.type === 'campaign' ? owner.amountLabels : undefined)
+		config: withAmountLabels(
+			config,
+			owner?.type === 'campaign' ? owner.amountLabels : form.amountLabels
+		)
 	};
 }
 
 /**
- * `config` carrying a page document's captions under its suggested amounts, keyed by the amount in
+ * `config` carrying the captions under its suggested amounts, a campaign's from its page document
+ * and any other form's from its own row, keyed by the amount in
  * minor units as `FormConfig.amountLabels` in packages/form/src/v1.ts reads them, and with no key
- * where the document labels none.
+ * where none is labelled.
  */
 function withAmountLabels(
 	config: FormConfig,
-	labels: Page['amountLabels'] | undefined
+	labels: readonly AmountLabel[] | undefined
 ): FormConfig {
 	if (labels === undefined || labels.length === 0) return config;
 	return {

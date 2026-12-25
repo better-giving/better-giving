@@ -728,7 +728,7 @@ it('moves focus to Add once the bound a first save was refused by is fixed', asy
 // layer holds, not by that flag.
 
 /** the group under `<Form>` in a data router whose action keeps what it was posted. */
-function routed(rows: string[], min = '5') {
+function routed(rows: string[], min = '5', labels?: string[]) {
 	const posted: FormData[] = [];
 	function Screen() {
 		const [form, fields] = useAdminForm(GIVING, undefined, {
@@ -744,7 +744,16 @@ function routed(rows: string[], min = '5') {
 						rows: fields.suggested_amounts.getFieldList(),
 						add: insertWhenValid(form, GIVING, fields.suggested_amounts.name),
 						remove: (index) =>
-							form.remove.getButtonProps({ name: fields.suggested_amounts.name, index })
+							form.remove.getButtonProps({ name: fields.suggested_amounts.name, index }),
+						...(labels === undefined
+							? {}
+							: {
+									label: (index: number) => ({
+										id: `labels-${index}`,
+										name: `amount_labels[${index}]`,
+										defaultValue: labels[index] ?? ''
+									})
+								})
 					}}
 					currency="USD"
 				/>
@@ -819,6 +828,39 @@ it('drops the row its Remove was pressed on, and posts the others as typed', asy
 
 	await group.press(remove(2) as HTMLButtonElement);
 	expect(group.root.querySelector('[aria-label^="Remove "]')).toBeNull();
+});
+
+it('keeps each label beside its amount when a row above is removed', async () => {
+	const group = routed(['10', '20', '30'], '5', ['A meal', 'A coat', 'A bed']);
+	const labels = () => [
+		...group.root.querySelectorAll<HTMLInputElement>('input[name^="amount_labels"]')
+	];
+	await type(labels()[2] as HTMLInputElement, 'A warm bed');
+
+	const remove = group.root.querySelector('[aria-label^="Remove"]');
+	await group.press(remove as HTMLButtonElement);
+	await group.press(group.save());
+
+	const posted = [...(group.posted[0] ?? [])].filter(([name]) => name.includes('['));
+	expect(Object.fromEntries(posted)).toEqual({
+		'suggested_amounts[0]': '20',
+		'amount_labels[0]': 'A coat',
+		'suggested_amounts[1]': '30',
+		'amount_labels[1]': 'A warm bed'
+	});
+});
+
+it('opens a row added after a Remove with an empty label', async () => {
+	// `routed` hands back the saved label at each position whatever was removed, as `labelBox` in
+	// `admin.forms.$id.tsx` does: 'A bed' is still the third one when the third row is a new one.
+	const group = routed(['10', '20', '30'], '5', ['A meal', 'A coat', 'A bed']);
+	const remove = group.root.querySelector('[aria-label^="Remove"]');
+
+	await group.press(remove as HTMLButtonElement);
+	await group.press(group.add());
+
+	const labels = group.root.querySelectorAll<HTMLInputElement>('input[name^="amount_labels"]');
+	expect([...labels].map((box) => box.value)).toEqual(['A coat', 'A bed', '']);
 });
 
 it('under the router form, leaves focus on a bound the same save refused', async () => {
