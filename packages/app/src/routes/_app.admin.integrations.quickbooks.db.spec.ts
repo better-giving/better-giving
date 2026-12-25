@@ -317,7 +317,7 @@ const CHART: readonly LedgerAccount[] = [
 	}
 ];
 
-async function connect(realmId = REALM): Promise<void> {
+async function connect(realmId = REALM, startAt = CONNECTED_FROM): Promise<void> {
 	await connectQuickbooks(db, {
 		realmId,
 		tokens: {
@@ -326,7 +326,7 @@ async function connect(realmId = REALM): Promise<void> {
 			refreshToken: 'refresh-one',
 			refreshTokenExpiresAt: null
 		},
-		startAt: CONNECTED_FROM
+		startAt
 	});
 }
 
@@ -836,6 +836,19 @@ describe('the date gifts sync from', () => {
 		).json()) as Preview;
 
 		expect(answered.preview).toEqual({ startOn: '2026-03-01', ask: null });
+	});
+
+	// midnight on the 25th in Auckland, still the 24th in UTC.
+	it('reads a start before midnight UTC as the day it begins, and asks before moving back from it', async () => {
+		await connect(REALM, new Date('2026-12-24T11:00:00.000Z'));
+		await owed('2026-12-24T09:00:00.000Z', false);
+
+		expect((await drawn()).quickbooks?.company?.startOn).toBe('2026-12-25');
+
+		const answered = (await (
+			await press('quickbooks-start-date-preview', { start_on: '2026-12-24' })
+		).json()) as Preview;
+		expect(answered.preview.ask).toMatchObject({ title: 'Send past gifts?' });
 	});
 
 	it('moves the date to the first instant of the day in UTC', async () => {

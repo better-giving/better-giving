@@ -20,7 +20,7 @@ import {
 import { connectQuickbooks, disconnectQuickbooks, saveQuickbooksAccounts } from './connection';
 import { sendDueEntries } from './deliver';
 import { createAccountingProvider } from './factory';
-import { moveQuickbooksStartAt, previewQuickbooksStartAt, queueOwedReversals } from './outbox';
+import { moveQuickbooksStartAt, previewQuickbooksStartAt, queueOwedOnConnect } from './outbox';
 import { QUICKBOOKS_SANDBOX_URL } from './quickbooks';
 import { all, client, run, stmt } from '$lib/server/db/database.testing';
 
@@ -919,10 +919,8 @@ describe('sending a reversal', () => {
 		expect(preview.queues).toMatchObject({ reversals: 0 });
 	});
 
-	it('queues on a connect to the same company every reversal made while it was disconnected', async () => {
+	it('queues on a connect to the same company every reversal made while it was disconnected, of a gift still waiting', async () => {
 		await settledGift();
-		intuit();
-		await runDelivery();
 		await disconnectQuickbooks(db);
 		await reversed(refund());
 		await reversed({
@@ -934,10 +932,10 @@ describe('sending a reversal', () => {
 		});
 		await connect(new Date());
 
-		await queueOwedReversals(db, new Date());
+		await queueOwedOnConnect(db, new Date());
 
 		expect(await queued()).toEqual([
-			{ source_type: 'payment', direction: 'inbound', status: 'sent' },
+			{ source_type: 'payment', direction: 'inbound', status: 'pending' },
 			{ source_type: 'refund', direction: 'refund', status: 'pending' },
 			{ source_type: 'payment', direction: 'refund', status: 'pending' }
 		]);
@@ -951,7 +949,7 @@ describe('sending a reversal', () => {
 		await reversed(won({ feeKeptMinor: 1_500 }));
 		await connect(new Date());
 
-		await queueOwedReversals(db, new Date());
+		await queueOwedOnConnect(db, new Date());
 
 		expect(await queued()).toEqual([
 			{ source_type: 'payment', direction: 'inbound', status: 'sent' },
@@ -967,7 +965,7 @@ describe('sending a reversal', () => {
 		await reversed(refund());
 		await movedToAnotherCompany();
 
-		await queueOwedReversals(db, new Date());
+		await queueOwedOnConnect(db, new Date());
 
 		expect(await queued()).toEqual([
 			{ source_type: 'payment', direction: 'inbound', status: 'sent' }

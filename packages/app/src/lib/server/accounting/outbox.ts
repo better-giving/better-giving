@@ -77,6 +77,9 @@ import type { Posting } from '../ledger/posting';
 //
 // **a kept row is still sent.** delivery does not read `start_at` (./deliver.ts), so a tried or held
 // row dated before the new date goes over like any other — the move only stops it being dropped.
+// a connect queues from its start date by the same rule and drops nothing (`queueOwedOnConnect`
+// below), so a gift still waiting when another company is connected goes to that company, whatever
+// the date it starts from.
 //
 // what is owed is read off the posting rather than off the call site, so a new poster gets the
 // right answer without a line of its own. `payment` is a gift that reached the organisation,
@@ -313,9 +316,9 @@ export function awaitingWhatItAnswers(entryGroupId: typeof quickbooksSync.entryG
  * every column in table order: an insert-select names them all, and drizzle refuses a select whose
  * keys differ. the timestamps are `$defaultFn`s, so nothing in sqlite fills them.
  *
- * `createdAt` is what tells the delivery a gift queued as it settled from history a move queued
- * (./deliver.ts's `dueRows`): a settlement's row copies its entry group's own `created_at`, written
- * earlier in the same batch, and a move's row is stamped with the move's time, which is after it.
+ * `createdAt` is what tells the delivery a gift queued as it settled from history a move or a connect
+ * queued (./deliver.ts's `dueRows`): a settlement's row copies its entry group's own `created_at`,
+ * written earlier in the same batch, and theirs is stamped with their own time, which is after it.
  */
 function pendingRow(entryGroupId: SQL | typeof entryGroup.id, createdAt: SQL | Date, now: Date) {
 	return {
@@ -392,6 +395,16 @@ function unqueuedFrom(boundary: SQL, now: Date): SQL {
 		and ${owedFrom(boundary, now)}`;
 }
 
+/** a queue row for each entry group owed from the stored start date on that holds none. */
+function queueFromStartDate(db: Db, now: Date) {
+	return db.insert(quickbooksSync).select((qb) =>
+		qb
+			.select(pendingRow(entryGroup.id, now, now))
+			.from(entryGroup)
+			.where(unqueuedFrom(STORED_START_AT, now))
+	);
+}
+
 /** queue rows a move to `boundary` drops: untouched at `now`, and no longer owed. */
 function droppedBy(boundary: SQL, now: Date): SQL {
 	return sql`${untouched(now)}
@@ -414,28 +427,28 @@ export async function moveQuickbooksStartAt(db: Db, startAt: Date, now: Date): P
 			.update(quickbooksConnection)
 			.set({ startAt })
 			.where(eq(quickbooksConnection.id, CONNECTION_ID)),
-		db.insert(quickbooksSync).select((qb) =>
-			qb
-				.select(pendingRow(entryGroup.id, now, now))
-				.from(entryGroup)
-				.where(unqueuedFrom(STORED_START_AT, now))
-		),
+		queueFromStartDate(db, now),
 		db.delete(quickbooksSync).where(droppedBy(STORED_START_AT, now))
 	]);
 }
 
 /**
- * every reversal owed to the company connected now that holds no queue row: each one whose answered
- * group holds this company's row, in any status — the rule a reversal is queued by as it lands.
+ * everything owed to the company connected now that holds no queue row, for a connect to catch up
+ * on: what the books already hold from the start date on, and every reversal whose answered group
+ * holds this company's row, in any status — the rules a posting is queued by as it lands.
  *
- * for a connect. a refund that lands while no company is connected is queued nowhere, and a
- * reconnect writes the connection alone (./connection.ts), so without this a refund of a gift the
- * company already holds is never sent. against another company it queues nothing a gift sent to the
- * first one answers, because that row names the first company. two passes in one `batch()`, because
- * a chain of reversals is two deep at most ({@link ANSWERED_BY_SOURCE_TYPE}): the second reaches
- * what puts back or settles up a withdrawal the first just queued.
+ * a connect writes the connection alone (./connection.ts). without this a gift from earlier on the
+ * day a company is connected, or a refund that landed while none was, is never sent. against
+ * another company it queues no reversal of a gift sent to the first one, because that gift's row
+ * names the first company. it drops nothing: a gift still waiting from before the start date goes to
+ * the company connected now.
+ *
+ * the two passes are for the reversals of a gift still waiting from before the start date, which the
+ * statement ahead of them leaves out. two, because a chain of reversals is two deep at most
+ * ({@link ANSWERED_BY_SOURCE_TYPE}): the second reaches what puts back or settles up a withdrawal the
+ * first just queued.
  */
-export async function queueOwedReversals(db: Db, now: Date): Promise<void> {
+export async function queueOwedOnConnect(db: Db, now: Date): Promise<void> {
 	const pass = () =>
 		db.insert(quickbooksSync).select((qb) =>
 			qb
@@ -448,7 +461,7 @@ export async function queueOwedReversals(db: Db, now: Date): Promise<void> {
 						and ${answeredIsQueued(entryGroup.sourceType, entryGroup.sourceId)}`
 				)
 		);
-	await db.batch([pass(), pass()]);
+	await db.batch([queueFromStartDate(db, now), pass(), pass()]);
 }
 
 /**

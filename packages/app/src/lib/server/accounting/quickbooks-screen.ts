@@ -19,6 +19,7 @@ import {
 	type LedgerAccount
 } from './provider';
 import { fitsRole } from './quickbooks-accounts';
+import { startDayOf } from './start-day';
 
 // where this deployment's books stand at QuickBooks, as the dashboard's
 // QuickBooks screen draws it (../../../routes/_app.admin.integrations.quickbooks.tsx): the keys, the redirect address to
@@ -178,7 +179,7 @@ export async function readQuickbooksScreen(
 		company: {
 			name: connection.companyName ?? connection.realmId,
 			awaitingAccounts: connection.movedAt !== null,
-			startOn: dayOf(connection.startAt),
+			startOn: startDayOf(connection.startAt),
 			picks: connection.accounts
 		},
 		chart: chart.ok
@@ -215,11 +216,6 @@ function recourseFor(reason: AccountingFailureReason): ChartRecourse {
 	if (reason === 'reconnect_needed') return 'reconnect';
 	if (reason === 'unreachable') return 'wait';
 	return null;
-}
-
-/** an instant as the calendar day it falls on in UTC, where business dates are stored. */
-export function dayOf(at: Date): string {
-	return at.toISOString().slice(0, 10);
 }
 
 const HOUR = 60 * 60_000;

@@ -114,7 +114,7 @@ describe('connecting a company', () => {
 		});
 	});
 
-	it('forgets the previous company’s accounts where a different company is connected', async () => {
+	it('forgets the previous company’s accounts and start date where a different company is connected', async () => {
 		await connect();
 		await saveQuickbooksCompanyName(db, 'Riverside Shelter');
 		await moveQuickbooksStartAt(db, new Date('2025-07-01T00:00:00.000Z'), new Date());
@@ -133,10 +133,8 @@ describe('connecting a company', () => {
 			realmId: '9999999999',
 			companyName: null,
 			accounts: NONE_PICKED,
-			movedAt: new Date('2026-05-01T00:00:00.000Z'),
-			// the operator's own answer rather than the company's, and as true of the books they have
-			// just connected as of the ones they left.
-			startAt: new Date('2025-07-01T00:00:00.000Z')
+			movedAt: expect.any(Date),
+			startAt: new Date('2026-05-01T00:00:00.000Z')
 		});
 	});
 
@@ -148,6 +146,7 @@ describe('connecting a company', () => {
 			startAt: new Date('2026-05-01T00:00:00.000Z')
 		};
 		await connectQuickbooks(db, moved);
+		const movedAt = (await readQuickbooksConnection(db))?.movedAt;
 
 		const replaced = await connectQuickbooks(db, {
 			...moved,
@@ -155,8 +154,9 @@ describe('connecting a company', () => {
 			startAt: new Date('2026-06-01T00:00:00.000Z')
 		});
 
-		expect(replaced).toMatchObject({ realmId: '9999999999', movedAt: moved.startAt });
-		expect((await readQuickbooksConnection(db))?.movedAt).toEqual(moved.startAt);
+		expect(movedAt).toBeInstanceOf(Date);
+		expect(replaced).toMatchObject({ realmId: '9999999999', movedAt });
+		expect(await readQuickbooksConnection(db)).toMatchObject({ startAt: moved.startAt, movedAt });
 	});
 
 	it('ends a move once an operator saves the new company’s accounts', async () => {

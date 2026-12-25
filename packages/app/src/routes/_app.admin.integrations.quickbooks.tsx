@@ -44,11 +44,11 @@ import { moveQuickbooksStartAt, previewQuickbooksStartAt } from '$lib/server/acc
 import { ACCOUNT_ROLES, type AccountRole } from '$lib/server/accounting/provider';
 import { fitsRole } from '$lib/server/accounting/quickbooks-accounts';
 import {
-	dayOf,
 	readQuickbooksScreen,
 	type StartDateAsk,
 	startDateAsk
 } from '$lib/server/accounting/quickbooks-screen';
+import { startDayOf } from '$lib/server/accounting/start-day';
 import { readAuthEnv, STAFF_USER_ID } from '$lib/server/auth';
 import { invalid, parseForm, submittedForm } from '$lib/server/conform';
 import { notFound } from '$lib/server/db/load-failure';
@@ -238,7 +238,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 				startOn: submission.value.start_on,
 				ask: startDateAsk(
 					move,
-					dayOf(connection.startAt),
+					startDayOf(connection.startAt),
 					submission.value.start_on,
 					connection.companyName ?? connection.realmId
 				)

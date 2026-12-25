@@ -2539,8 +2539,9 @@ export const quickbooksConnection = sqliteTable(
 		 *
 		 * the same encoding `entry_group.occurred_at` carries, because it is compared against
 		 * that column and nothing else: a gift whose entry occurred before this instant is
-		 * never sent. business time on both sides, so a backdated gift is judged by when the
-		 * money moved rather than by when the row was written.
+		 * never queued. one already queued still goes. business time on both sides, so a
+		 * backdated gift is judged by when the money moved rather than by when the row was
+		 * written.
 		 */
 		startAt: at('start_at').notNull(),
 
@@ -2676,7 +2677,8 @@ export type QuickbooksSyncStatus = (typeof QUICKBOOKS_SYNC_STATUSES)[number];
  *
  * a row is written in the same `batch()` as the posting it belongs to, so a posting that lands
  * without its outbox row is not a state this schema has. moving the connection's start date writes
- * and removes rows too, in its own `batch()` with the date (../accounting/outbox.ts).
+ * and removes rows too, in its own `batch()` with the date, and a connect writes the ones it owes
+ * (../accounting/outbox.ts).
  */
 export const quickbooksSync = sqliteTable(
 	'quickbooks_sync',

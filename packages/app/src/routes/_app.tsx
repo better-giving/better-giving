@@ -14,7 +14,7 @@ import { currentDestination, destinationGroupsFor } from '$lib/admin/destination
 import { operatorLinks } from '$lib/admin/operator-links';
 import { RouterLink } from '$lib/admin/router-link';
 import { titleFor } from '$lib/admin/screen-title';
-import { parseViewerZone, VIEWER_ZONE_COOKIE } from '$lib/admin/viewer-time';
+import { viewerZoneFrom } from '$lib/admin/viewer-time';
 import { ViewerZoneProvider } from '$lib/admin/viewer-time.react';
 import { APP_NAME } from '$lib/app-name';
 import { ErrorState, errorTitle, readAnswer } from '$lib/error-state';
@@ -98,21 +98,9 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 		staff: { name: user.name, email: user.email },
 		ownPassword,
 		deployer,
-		viewerZone: parseViewerZone(cookieValue(request.headers, VIEWER_ZONE_COOKIE)),
+		viewerZone: viewerZoneFrom(request.headers),
 		railCollapsed: parseRail(request.headers.get('cookie'))
 	};
-}
-
-/**
- * the raw value of the cookie `name`, or null where the request carries none. not react router's
- * `createCookie`, which reads a value it signed or encoded itself: the browser writes this one as is.
- */
-function cookieValue(headers: Headers, name: string): string | null {
-	for (const element of headers.get('cookie')?.split(';') ?? []) {
-		const at = element.indexOf('=');
-		if (at !== -1 && element.slice(0, at).trim() === name) return element.slice(at + 1).trim();
-	}
-	return null;
 }
 
 type LayoutData = Route.ComponentProps['loaderData'];

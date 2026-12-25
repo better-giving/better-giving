@@ -199,7 +199,7 @@ describe('the date a connection starts from', () => {
 		expect(await queued()).toEqual([]);
 	});
 
-	it('queues a posting dated at the instant the company was connected', async () => {
+	it('queues a posting dated exactly at the start date', async () => {
 		const startAt = new Date('2026-04-01T00:00:00.000Z');
 		await connect(startAt);
 		const entry = posting({ occurredAt: startAt });

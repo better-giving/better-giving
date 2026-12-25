@@ -2,6 +2,7 @@ import { Button } from '@better-giving/operator/components/controls/Button';
 import { PanelRoute } from '@better-giving/operator/components/shell/PanelRoute';
 import { data, href } from 'react-router';
 import { operatorLinks } from '$lib/admin/operator-links';
+import { viewerZoneFrom } from '$lib/admin/viewer-time';
 import {
 	CLEARED_CONNECT_STATE_COOKIE,
 	connectStateFrom,
@@ -15,7 +16,8 @@ import {
 	saveQuickbooksCompanyName
 } from '$lib/server/accounting/connection';
 import { createAccountingProvider } from '$lib/server/accounting/factory';
-import { queueOwedReversals } from '$lib/server/accounting/outbox';
+import { queueOwedOnConnect } from '$lib/server/accounting/outbox';
+import { startOfDayAt } from '$lib/server/accounting/start-day';
 import { readAuthEnv, resolveAuthSecret } from '$lib/server/auth';
 import { SIGNING_KEY_UNREADABLE } from '$lib/server/auth/signing-key';
 import { servedProcessors } from '$lib/server/payments/factory';
@@ -43,10 +45,16 @@ import type { Route } from './+types/quickbooks.callback';
 // ($lib/server/accounting/provider.ts), so the order is fixed: check the `state`, take the realm off
 // the redirect, exchange, write. what comes after is the queue and a label.
 //
-// **a refund or dispute the books took while nothing was connected is queued once the connection
-// is written.** its own gate found no company, so a reconnect to the company holding its gift is the
-// moment it is owed there ($lib/server/accounting/outbox.ts's `queueOwedReversals`); against any
-// other company it queues nothing, because that company's books do not hold the gift.
+// **sending starts with the whole day of the connect, on a first connection and on one to another
+// company.** the day is the operator's own, off the zone cookie the dashboard keeps
+// ($lib/admin/viewer-time.ts), and UTC without one. a reconnect to the company still connected keeps
+// its date.
+//
+// **what this company is owed and the queue lacks is queued once the connection is written.** each
+// entry's own gate found no company, or a later start date, so this is the moment it is owed
+// ($lib/server/accounting/outbox.ts's `queueOwedOnConnect`): every gift and correction from the start
+// date on, and a refund or dispute of a gift that is queued for this company or already in its
+// books. one of a gift another company holds is never queued here.
 //
 // **the company's name is read afterwards and its failure changes nothing.** the connection is the
 // tokens and the realm; the name is what an operator reads to tell they connected the books they
@@ -199,9 +207,9 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	const before = await connectQuickbooks(db, {
 		realmId,
 		tokens: tokens.value,
-		startAt: connectedAt
+		startAt: startOfDayAt(connectedAt, viewerZoneFrom(request.headers))
 	});
-	await queueOwedReversals(db, connectedAt);
+	await queueOwedOnConnect(db, connectedAt);
 
 	const company = await provider.readCompany();
 	if (company.ok) await saveQuickbooksCompanyName(db, company.value.companyName);

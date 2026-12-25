@@ -101,10 +101,10 @@ export type NewConnection = {
 	readonly realmId: string;
 	readonly tokens: TokenPair;
 	/**
-	 * where a first connection starts sending from. the caller has nobody to ask at that moment, so
-	 * it is the instant the connection was made; `moveQuickbooksStartAt` in ./outbox.ts is where the
-	 * operator answers it afterwards, and a reconnect keeps whatever that answer was. a move to
-	 * another company is dated by it too.
+	 * where a first connection, or one to another company, starts sending from. the caller has nobody
+	 * to ask at that moment, so it is the start of the day the connection was made (./start-day.ts);
+	 * `moveQuickbooksStartAt` in ./outbox.ts is where the operator answers it afterwards, and a
+	 * reconnect to the same company keeps whatever that answer was.
 	 */
 	readonly startAt: Date;
 };
@@ -128,8 +128,8 @@ export type NewConnection = {
  * set across any number of reconnects until an operator saves accounts — so a second trip through
  * Intuit's consent screen after a move is not a first connect that fills itself.
  *
- * `start_at` is untouched on both arms. it is the operator's own answer rather than the company's,
- * and it is as true of the books they have just connected as of the ones they left.
+ * **`start_at` is kept for the same company and starts again for another.** it says how much of the
+ * history a company's books are sent, and a company just connected is sent what a first one is.
  *
  * answers with the company the row held before, or null where none was connected. it is read in
  * the same `batch()` as the write, so it is the row this write replaced and not one a second
@@ -175,7 +175,8 @@ export async function connectQuickbooks(
 					...credential,
 					...accountsKept,
 					companyName: keptForTheSameCompany(quickbooksConnection.companyName),
-					movedAt: sql`case when ${sameCompany} then ${quickbooksConnection.movedAt} else ${connection.startAt.getTime()} end`
+					startAt: sql`case when ${sameCompany} then ${quickbooksConnection.startAt} else ${connection.startAt.getTime()} end`,
+					movedAt: sql`case when ${sameCompany} then ${quickbooksConnection.movedAt} else ${Date.now()} end`
 				}
 			})
 	]);

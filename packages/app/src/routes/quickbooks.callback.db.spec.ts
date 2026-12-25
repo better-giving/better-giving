@@ -1,15 +1,18 @@
+import { eq } from 'drizzle-orm';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createStaticHandler, isRouteErrorResponse, type LoaderFunction } from 'react-router';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONNECT_LINK_LIFETIME_MS, mintConnectState } from '$lib/server/accounting/connect-link';
 import {
 	readQuickbooksConnection,
 	saveQuickbooksAccounts
 } from '$lib/server/accounting/connection';
+import { outboxStatements } from '$lib/server/accounting/outbox';
+import { postCorrection } from '$lib/server/books/correct';
 import { postableId } from '$lib/server/db/accounts';
 import { createDb, type Db } from '$lib/server/db/client';
-import { contact, donation, payment, quickbooksSync } from '$lib/server/db/schema';
+import { contact, donation, entryGroup, payment, quickbooksSync } from '$lib/server/db/schema';
 import { post, postingStatements } from '$lib/server/ledger/posting';
 import { requiredCredentials } from '$lib/server/payments/factory';
 import {
@@ -754,6 +757,134 @@ describe('GET /quickbooks/callback', () => {
 		expect(answered.status).toBe(400);
 		expect(markup(answered.data)).toContain('Intuit turned the connection down.');
 		expect(stub.exchanges).toBe(0);
+	});
+});
+
+describe('the day a company is connected', () => {
+	// one clock from the `state` that goes out to the last assertion: a `state` lasts ten minutes, and
+	// the day a connect starts from is read off the same clock.
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T17:05:00.000Z') });
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	/** the trip back made at `at`, by a browser whose `admin_zone` cookie holds `zone`. */
+	async function connectAt(at: string, zone: string | null, realmId = REALM) {
+		vi.setSystemTime(new Date(at));
+		const state = await mintConnectState({ secret: SECRET, label: null, now: new Date() });
+		const zoned = zone === null ? '' : `; admin_zone=${zone}`;
+		return back({ code: 'intuit-code', realmId, state }, `${carrying(state)}${zoned}`);
+	}
+
+	/**
+	 * a gift the books hold, named by `memo`: an online one at the moment it was paid, one recorded by
+	 * hand at midnight UTC of its day.
+	 */
+	async function gift(memo: string, occurredAt: string): Promise<void> {
+		const entry = post({
+			sourceType: 'payment',
+			sourceId: crypto.randomUUID(),
+			currency: 'USD',
+			occurredAt: new Date(occurredAt),
+			memo,
+			lines: [
+				{ accountId: postableId('undepositedFunds'), amountMinor: 10_000 },
+				{ accountId: postableId('donationsDeductible'), amountMinor: -10_000 }
+			]
+		});
+		await db.batch([...postingStatements(db, entry), ...outboxStatements(db, [entry])]);
+	}
+
+	/** a correction posted by hand and dated `day`, named by `note`. */
+	async function correction(note: string, day: string): Promise<void> {
+		await postCorrection(db, {
+			sourceId: crypto.randomUUID(),
+			occurredAt: new Date(`${day}T00:00:00.000Z`),
+			amountMinor: 100,
+			outOf: postableId('donationsDeductible'),
+			into: postableId('undepositedFunds'),
+			note
+		});
+	}
+
+	/** what is queued for QuickBooks, by name, one for each queue row. */
+	async function queued(): Promise<(string | null)[]> {
+		const rows = await db
+			.select({ memo: entryGroup.memo })
+			.from(quickbooksSync)
+			.innerJoin(entryGroup, eq(entryGroup.id, quickbooksSync.entryGroupId));
+		return rows.map((row) => row.memo).sort();
+	}
+
+	it('queues once each everything the books hold for that day, and nothing from the day before', async () => {
+		await correction('correction that day', '2026-12-25');
+		await gift('hand gift that day', '2026-12-25T00:00:00.000Z');
+		await gift('online gift that morning', '2026-12-25T09:30:00.000Z');
+		await gift('online gift the night before', '2026-12-24T23:59:59.999Z');
+		await correction('correction the day before', '2026-12-24');
+
+		await connectAt('2026-12-25T17:05:00.000Z', 'UTC');
+
+		const thatDay = ['correction that day', 'hand gift that day', 'online gift that morning'];
+		expect(await queued()).toEqual(thatDay);
+
+		await connectAt('2026-12-25T17:10:00.000Z', 'UTC');
+
+		expect(await queued()).toEqual(thatDay);
+	});
+
+	// 20:05 on the 24th in New York is already the 25th in UTC.
+	it('covers the date of an evening connect in the US', async () => {
+		await correction('before that evening', '2026-12-24');
+		await correction('the day before', '2026-12-23');
+
+		await connectAt('2026-12-25T01:05:00.000Z', 'America/New_York');
+		await correction('after that evening', '2026-12-24');
+
+		expect(await queued()).toEqual(['after that evening', 'before that evening']);
+	});
+
+	// 06:00 on the 25th in Manila is still the 24th in UTC, and the 25th's midnight UTC is two hours
+	// off.
+	it('covers the gifts either side of a morning connect east of UTC, and not the day before', async () => {
+		await gift('an hour before', '2026-12-24T21:00:00.000Z');
+		await gift('late the night before', '2026-12-24T15:59:59.999Z');
+		await correction('correction the day before', '2026-12-24');
+
+		await connectAt('2026-12-24T22:00:00.000Z', 'Asia/Manila');
+		await gift('an hour after', '2026-12-24T23:00:00.000Z');
+		await correction('correction that day', '2026-12-25');
+
+		expect(await queued()).toEqual(['an hour after', 'an hour before', 'correction that day']);
+	});
+
+	it('takes the day in UTC where the browser has written no zone', async () => {
+		await connectAt('2026-12-25T01:05:00.000Z', null);
+
+		expect((await readQuickbooksConnection(db))?.startAt).toEqual(
+			new Date('2026-12-25T00:00:00.000Z')
+		);
+	});
+
+	it('starts another company from the day it is connected, with no accounts picked, and keeps what was waiting', async () => {
+		stub.accounts = { ok: true, value: CHART };
+		await connectAt('2026-12-20T17:05:00.000Z', 'UTC');
+		await gift('still waiting', '2026-12-21T09:00:00.000Z');
+
+		await connectAt('2026-12-25T17:05:00.000Z', 'UTC', OTHER_REALM);
+		await correction('that day', '2026-12-25');
+		await correction('the day before', '2026-12-24');
+
+		expect(await readQuickbooksConnection(db)).toMatchObject({
+			realmId: OTHER_REALM,
+			startAt: new Date('2026-12-25T00:00:00.000Z'),
+			movedAt: new Date('2026-12-25T17:05:00.000Z'),
+			accounts: NONE_PICKED
+		});
+		// a gift nothing has sent goes to the company connected next, whatever its day.
+		expect(await queued()).toEqual(['still waiting', 'that day']);
 	});
 });
 

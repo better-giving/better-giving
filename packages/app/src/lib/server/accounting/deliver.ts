@@ -73,8 +73,8 @@ import { readSendable } from './record';
 // the one other writer is ./backlog.ts, and it writes one transition: `failed` back to `pending`,
 // when an operator presses retry on the QuickBooks page. so a status moves by a run or by a person and by
 // nothing else. moving the start date (./outbox.ts) adds `pending` rows and removes rows no run
-// has ever sent, a connect adds the reversals it owes (`queueOwedReversals` there), and neither
-// changes the status of any.
+// has ever sent, a connect adds what it owes (`queueOwedOnConnect` there), and neither changes the
+// status of any.
 //
 //   pending — owed and not finished, whether or not it has failed before. `attempts` counts the
 //             tries and `last_error` holds the last one's words.
@@ -678,17 +678,17 @@ export async function sendDueEntries(deps: AccountingDeliveryDeps, now: Date): P
 }
 
 /**
- * whether a row was queued by its own settlement rather than by a start-date move.
+ * whether a row was queued by its own settlement rather than by a start-date move or a connect.
  *
- * a settlement's row copies its entry group's `created_at` and a move's is stamped later
+ * a settlement's row copies its entry group's `created_at` and theirs is stamped later
  * (./outbox.ts's `pendingRow`), so equality is the whole test.
  */
 const QUEUED_AS_SETTLED = sql`${quickbooksSync.createdAt} = ${entryGroup.createdAt}`;
 
 /**
  * what one run reads: at most `sends` entry groups nobody is holding whose wait is over. gifts
- * queued as they settled come first, oldest queued first, then the history a move queued, in date
- * order.
+ * queued as they settled come first, oldest queued first, then the history a move or a connect
+ * queued, in date order.
  *
  * gifts first because a move earlier can queue the whole of a deployment's history, sent a run's
  * pace at a time, and a gift that settles after it would otherwise wait for all of it. the sort is
