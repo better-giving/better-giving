@@ -41,6 +41,7 @@ import * as fundraiserPage from './routes/f.$slug';
 import * as stripeWebhook from './routes/api.stripe.webhook';
 import * as publicApi from './routes/api.v1';
 import * as servedConfig from './routes/api.v1.forms.$id.config';
+import * as donations from './routes/api.v1.forms.$id.donations';
 import * as startFundraiser from './routes/fundraise._index';
 import * as editFundraiser from './routes/fundraise.pages.$id.edit';
 import * as giftPage from './routes/gift.$token';
@@ -221,6 +222,12 @@ const handle = createRequestHandler(
 			parentId: 'routes/api.v1',
 			path: 'forms/:id/config',
 			module: servedConfig
+		},
+		{
+			id: 'routes/api.v1.forms.$id.donations',
+			parentId: 'routes/api.v1',
+			path: 'forms/:id/donations',
+			module: donations
 		},
 		{
 			id: 'routes/api.stripe.webhook',
@@ -984,5 +991,19 @@ describe('a sign-in posted from another origin', () => {
 		const answer = await postSignIn(ORIGIN);
 		expect(answer.status).toBe(303);
 		expect(answer.headers.getSetCookie().some((value) => value.includes('session'))).toBe(true);
+	});
+});
+
+describe('a gift posted from the website a form is embedded in', () => {
+	// react router runs its origin check on a route with a page and on no resource route. a donations
+	// route given a page, or a check widened to resource routes, would turn every embedded gift away.
+	it('reaches the action', async () => {
+		const response = await send('/api/v1/forms/frm_nosuchform/donations', {
+			method: 'POST',
+			headers: { origin: 'https://acme.org', 'content-type': 'application/json' },
+			body: '{}'
+		});
+		expect(response.headers.get('content-type')).toMatch(/json/);
+		expect(await response.text()).toContain('form_not_found');
 	});
 });

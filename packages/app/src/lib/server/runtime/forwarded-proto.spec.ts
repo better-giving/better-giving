@@ -8,7 +8,7 @@ function arrived(headers: Record<string, string>, init: RequestInit = {}) {
 }
 
 describe('the scheme a request is read with', () => {
-	it('is the connection’s when no proxy header is configured, whatever the caller sends', () => {
+	it('is the connection’s when no proxy header is configured, whatever x-forwarded-proto says', () => {
 		const request = withForwardedProto(arrived({ 'x-forwarded-proto': 'https' }), undefined);
 
 		expect(request.url).toBe('http://donate.example.org/login?next=%2Fadmin');
@@ -57,17 +57,18 @@ describe('the scheme a request is read with', () => {
 		expect(request.url).toBe('http://donate.example.org/login?next=%2Fadmin');
 	});
 
-	it.each([undefined, 'fly-client-ip'])(
-		'is https for a post from an https page on its own host, with the proxy header %j',
-		(trustedHeader) => {
-			const request = withForwardedProto(
-				arrived({ origin: 'https://donate.example.org' }, { method: 'POST' }),
-				trustedHeader
-			);
+	it.each([
+		['no trusted proxy', undefined, {}],
+		['a proxy that forwards no scheme', 'fly-client-ip', {}],
+		['a second proxy that forwards its own http', 'fly-client-ip', { 'x-forwarded-proto': 'http' }]
+	])('is https for a post from an https page on its own host, behind %s', (_, trusted, sent) => {
+		const request = withForwardedProto(
+			arrived({ origin: 'https://donate.example.org', ...sent }, { method: 'POST' }),
+			trusted
+		);
 
-			expect(request.url).toBe('https://donate.example.org/login?next=%2Fadmin');
-		}
-	);
+		expect(request.url).toBe('https://donate.example.org/login?next=%2Fadmin');
+	});
 
 	it.each(['https://evil.example', 'https://donate.example.org:8443', 'null'])(
 		'is the connection’s for a post whose origin is %j',

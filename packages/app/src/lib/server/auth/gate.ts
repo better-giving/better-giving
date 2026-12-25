@@ -167,7 +167,7 @@ function returnTo(request: Request, url: URL): string | null {
  * from any page on that site.
  *
  * a route with a page is already covered there: react-router refuses a document or `.data` action
- * whose `Origin` host is not the request's host (`throwIfPotentialCSRFAttack`, called from its
+ * whose `Origin` is not the request's scheme and host (`throwIfPotentialCSRFAttack`, called from its
  * server runtime's `handleDocumentRequest` and `singleFetchAction`), and a sibling subdomain is
  * another host. a resource route is not — react-router runs that check on no endpoint, nor on a
  * POST with no `Origin` at all. so what this adds is the endpoints beneath the gate, the ones with

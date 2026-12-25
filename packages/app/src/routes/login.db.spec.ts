@@ -446,7 +446,7 @@ describe('POST /login — where a sign-in ends up', () => {
 		expect(marker).not.toContain('session');
 	});
 
-	// behind a TLS proxy the request's own scheme reads `http:`, and the entry stamps the pinned
+	// behind a TLS proxy the request's own scheme can read `http:`, and the entry stamps the pinned
 	// scheme instead ($lib/server/runtime/cookie-scheme.ts): the marker follows that, not the url.
 	it.each([
 		['https:', true],

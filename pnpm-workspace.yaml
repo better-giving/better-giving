@@ -37,8 +37,9 @@ catalog:
   # them equal structurally rather than by review.
   #
   # `zod` and the `@conform-to/*` pair carry a coupling worth stating: `@conform-to/zod` is
-  # version-locked to `@conform-to/react`, and both are read against the `zod` major — packages/app
-  # alone declares them today; they stay catalogued so the pair and the `zod` major move together.
+  # version-locked to `@conform-to/react`, and both are read against the `zod` major. packages/app
+  # alone declares the pair, and packages/operator declares `zod` beside it; the pair stays
+  # catalogued so it and the `zod` major move together.
   #
   # the `@tiptap/*` set earns its catalog entry on a different rule from the rest: packages/app
   # alone declares it, but it is one block: `@tiptap/core`, `@tiptap/pm` and `@tiptap/react` peer on each

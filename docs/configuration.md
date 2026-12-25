@@ -37,7 +37,7 @@ One install serves one organisation. The profile below is that organisation's. A
 
 The server refuses to start without `ADMIN_PASSWORD` or `BETTER_AUTH_SECRET`, or on a password under 12 characters, and says why. `ADMIN_PASSWORD` is the deployer's credential. Keep it in a password manager: recovery is whoever holds `.env`. Colleagues are invited from `/admin/members`, set their own, and reset a forgotten one from the sign-in page. That reset never reaches this credential. A colleague sees forms, gifts, donors, and the books. Organization, Settings, Integrations, Payments, and QuickBooks are the deployer's alone (`packages/app/src/lib/admin/destinations.ts`), and so is adding a new site to a form: a colleague can select sites already used by a form.
 
-To let invited members sign in with Google, create a Web application OAuth 2.0 client in Google Cloud, add `<your-origin>/auth/google/callback` (using `BETTER_AUTH_URL` when set) as an authorized redirect URI, and set both `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`, then recreate the app. Google sign-in stays invite-only: only existing members and addresses with a live invitation can sign in, and the deployer's `admin` account remains password-only. While either variable is unset, the button stays hidden and `/auth/google/callback` answers 404.
+To let invited members sign in with Google, create a Web application OAuth 2.0 client in Google Cloud, add `<your-origin>/auth/google/callback` (using `BETTER_AUTH_URL` when set) as an authorized redirect URI, and set both `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`, then recreate the app. Behind an `https` proxy, set `BETTER_AUTH_URL` too, or Google sign-in may not finish. Google sign-in stays invite-only: only existing members and addresses with a live invitation can sign in, and the deployer's `admin` account remains password-only. While either variable is unset, the button stays hidden and `/auth/google/callback` answers 404.
 
 ## Your address
 
@@ -45,7 +45,7 @@ To let invited members sign in with Google, create a Web application OAuth 2.0 c
 
 With `TRUSTED_PROXY_HEADER` unset, the client address is the TCP peer (`packages/app/src/lib/server/runtime/client-ip.ts`). Behind a proxy that peer is the proxy, and every donor shares one rate-limit bucket. Set the variable to the header your proxy writes the client address into, such as `x-forwarded-for` (its right-most entry is read). The app also reads `x-forwarded-proto` for the scheme once a proxy header is set. Set it only when every request passes through that proxy.
 
-The proxy must pass the original `Host` header. A form is accepted only from a page on the host the request names, so a proxy that sends its own `Host`, as nginx does by default, has every form refused, sign-in included.
+The proxy must pass the original `Host` header. The app's own pages take a form only from the host the request names, so behind a proxy that sends its own `Host`, as nginx does by default, sign-in, dashboard saves and supporter forms are refused.
 
 The session cookie is `Secure` unless `NODE_ENV` is not `production` and the origin is loopback (`isLoopbackHost` in `packages/app/src/lib/server/auth/env.ts`: `localhost`, a host ending in `.localhost`, `127.x` or `[::1]`). The image sets `NODE_ENV=production`, so a deployment's cookie is always `Secure`: a browser served the page over plain `http` may drop it, and sign-in returns to the form with no error. Serve the deployment over `https`.
 

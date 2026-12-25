@@ -207,12 +207,13 @@ export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
 	 *
 	 * two checks stand in their place, and both bound other origins only. the first is
 	 * react-router's: on a document or `.data` POST it answers 400, ahead of every middleware and
-	 * the action, when the `Origin` host differs from the request's (`throwIfPotentialCSRFAttack`
-	 * in its server runtime; react-router.config.ts sets no `allowedActionOrigins`). `Origin: null`
-	 * is refused too. a request with no `Origin` passes, and `Referer` is not read. it covers
-	 * `/login`, `/join`, `/forgot` and `/reset`, and not `/admin/sign-out`, a resource route the
-	 * check never runs on (../../../routes/_app.admin.sign-out.ts). it only ever refuses: a matching
-	 * `Origin` grants nothing, and the session is what authorizes (CLAUDE.md → Bans). the cases under
+	 * the action, when the `Origin` differs from the request's in scheme or host
+	 * (`throwIfPotentialCSRFAttack` in its server runtime; react-router.config.ts sets no
+	 * `allowedActionOrigins`). `Origin: null` is refused too. a request with no `Origin` passes, and
+	 * `Referer` is not read. it covers `/login`, `/join`, `/forgot` and `/reset`, and not
+	 * `/admin/sign-out`, a resource route the check never runs on
+	 * (../../../routes/_app.admin.sign-out.ts). it only ever refuses: a matching `Origin` grants
+	 * nothing, and the session is what authorizes (AGENTS.md → Boundaries → Routes). the cases under
 	 * "a sign-in posted from another origin" in ../../../entry.server.db.spec.ts hold it.
 	 *
 	 * the second is `refuseWriteFromAnotherOrigin` (./gate.ts), which refuses any method but GET and

@@ -147,7 +147,8 @@ const FLAT_NAME = /^[^.[\]]+(?:\[(\d+)\])?$/;
  * `__state__`, and a body carrying it is refused. `__intent__` is a row editor's Add or Remove,
  * which the button posts until the screen hydrates, so `pressedList` lets those two through and
  * every other intent is refused: one conform can read is no safer than one it cannot, since
- * `update` writes to any path it names, past `MAX_ROW_INDEX`.
+ * `update` writes whatever value it carries to any path it names, a list longer than
+ * `MAX_ROW_INDEX` included.
  */
 const INTENT = '__intent__';
 const STATE = '__state__';
@@ -253,8 +254,8 @@ export function submittedVersion(body: FormData): Date {
  * name that reaches inside another value, a name conform reserves, a row index past the bound, a
  * list that skips a row, or a box the form states and the body does not carry. the one reserved
  * name it reads is `__intent__` carrying a row editor's Add or Remove on a list this form states,
- * with the list's rows spelled one index each as the editor draws them; that parse has no `value` and comes back not `ok`, so
- * the action's rejection returns the typed boxes with the list redrawn.
+ * with the list's rows spelled one index each as the editor draws them; that parse has no `value`
+ * and comes back not `ok`, so the action's rejection returns the typed boxes with the list redrawn.
  */
 export function parseForm<S extends z.ZodObject>(
 	body: FormData,

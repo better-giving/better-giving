@@ -33,7 +33,8 @@ export function hasStaffMarker(headers: Headers): boolean {
 /**
  * the `Set-Cookie` value that leaves the marker. `secure` is the caller's `cookiesSecure(request)`
  * ($lib/server/runtime/cookie-scheme.ts), the decision every other cookie this app writes takes: the
- * scheme `request.url` carries is the connection's and reads `http:` behind a TLS proxy.
+ * scheme `request.url` carries on a page load is the connection's and can read `http:` behind a TLS
+ * proxy.
  */
 export function staffMarkerCookie(secure: boolean): string {
 	return `${STAFF_MARKER_COOKIE}=${STAFF_MARKER_VALUE}; Path=/; Max-Age=${STAFF_MARKER_MAX_AGE}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;

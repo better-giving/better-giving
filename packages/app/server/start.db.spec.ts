@@ -71,7 +71,8 @@ describe('the server', () => {
 		const other = await post('https://elsewhere.example');
 
 		expect(await own.text()).toContain('name="identifier"');
-		expect(await other.text()).not.toContain('name="identifier"');
+		expect(other.status).toBe(400);
+		expect(await other.text()).toBe('Bad Request');
 	});
 
 	it('serves /embed.js from the static directory with the headers _headers gives it', async () => {

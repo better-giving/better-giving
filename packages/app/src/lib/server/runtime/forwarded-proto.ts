@@ -5,8 +5,9 @@ import { cloneRequest } from './clone-request';
 // connection's, and `x-forwarded-proto` is never read. with it set, the first `x-forwarded-proto`
 // value is taken where it is `http` or `https`, and anything else leaves the connection's.
 //
-// one case needs no trust: an `Origin` of `https` on the request's own host. a browser sends it from
-// a page this deployment served over TLS, so a proxy ended that TLS whether or not a header says so.
+// one case comes first and needs no trust: an `Origin` of `https` on the request's own host. a
+// browser sends it from a page this deployment served over TLS, so a proxy ended that TLS whatever
+// the header says: where one proxy ends TLS and a second forwards its own scheme, it says `http`.
 // react router refuses an action whose `Origin` differs from `request.url` in scheme or host
 // (`throwIfPotentialCSRFAttack` in react-router/dist/development/lib/actions.js), so read as `http:`
 // every form such a page posts would be refused, sign-in included. another host's `Origin` changes
@@ -36,12 +37,12 @@ function pageScheme(request: Request, url: URL) {
 
 /**
  * `request`, or a copy of it whose URL carries the scheme the caller's browser used, where the
- * proxy or the page's own `Origin` states one. `trustedHeader` is `TRUSTED_PROXY_HEADER` as
+ * page's own `Origin` or the proxy states one. `trustedHeader` is `TRUSTED_PROXY_HEADER` as
  * configured, unset or blank meaning none.
  */
 export function withForwardedProto(request: Request, trustedHeader: string | undefined): Request {
 	const url = new URL(request.url);
-	const scheme = forwardedScheme(request, trustedHeader) ?? pageScheme(request, url);
+	const scheme = pageScheme(request, url) ?? forwardedScheme(request, trustedHeader);
 	if (scheme === null || url.protocol === `${scheme}:`) return request;
 	url.protocol = scheme;
 	return cloneRequest(request, { url });
