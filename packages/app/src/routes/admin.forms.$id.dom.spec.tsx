@@ -299,6 +299,25 @@ it.each([
 		change: async (root: HTMLElement) => type(root, 'benefit_description', 'a tote bag'),
 		field: 'benefit_description',
 		posts: 'a tote bag'
+	},
+	{
+		what: 'goal',
+		change: async (root: HTMLElement) => type(root, 'goal_minor', '250'),
+		field: 'goal_minor',
+		posts: '250'
+	},
+	{
+		what: 'landing page',
+		change: async (root: HTMLElement) =>
+			type(root, 'landing_url', 'https://www.example.org/thank-you'),
+		field: 'landing_url',
+		posts: 'https://www.example.org/thank-you'
+	},
+	{
+		what: 'amount’s label',
+		change: async (root: HTMLElement) => type(root, 'amount_labels[0]', 'A meal'),
+		field: 'amount_labels[0]',
+		posts: 'A meal'
 	}
 ])(
 	'opens the settings’ save on the $what alone, and posts it',
@@ -731,7 +750,13 @@ it('draws an archived form as a record, with why it cannot change and nothing to
 			archived: true,
 			editor: null,
 			snippet: null,
-			preview: null
+			preview: null,
+			values: {
+				...record(false).values,
+				amount_labels: ['A meal'],
+				goal_minor: '2,500',
+				landing_url: 'https://www.example.org/thank-you'
+			}
 		}
 	});
 
@@ -743,7 +768,9 @@ it('draws an archived form as a record, with why it cannot change and nothing to
 		'No program',
 		'$5.00',
 		'$100.00',
-		'$25.00',
+		'$25.00A meal',
+		'$2,500.00',
+		'https://www.example.org/thank-you',
 		'two gala tickets',
 		'$4.00',
 		'Home page, default, https://donations.example.orgexample.org'

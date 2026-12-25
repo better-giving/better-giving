@@ -805,7 +805,8 @@ describe('a goal', () => {
 		expect(parsedForm(complete({ goal_minor: ' ' })).goalMinor).toBeNull();
 	});
 
-	it.each(['0', 'lots', '-5'])('refuses `%s`', (goal_minor) => {
+	// the last is one cent over `GOAL_MINOR_MAX`.
+	it.each(['0', 'lots', '-5', '10000000000000'])('refuses `%s`', (goal_minor) => {
 		expect(Object.keys(rejectedForm(complete({ goal_minor })))).toEqual(['goal_minor']);
 	});
 });
@@ -827,7 +828,9 @@ describe('where a donor lands', () => {
 		'javascript:alert(1)//example.org',
 		'data:text/html,example.org',
 		'https://ada:secret@example.org/',
-		'https://thanks'
+		'https://thanks',
+		// one character past the longest address stored.
+		'https://www.example.org/'.padEnd(2049, 'a')
 	])('refuses `%s`', (landing_url) => {
 		expect(Object.keys(rejectedForm(complete({ landing_url })))).toEqual(['landing_url']);
 	});

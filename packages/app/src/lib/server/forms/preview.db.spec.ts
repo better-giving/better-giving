@@ -51,11 +51,14 @@ beforeEach(async () => {
 });
 
 it('draws an inactive form from its saved settings', async () => {
+	await run(stmt(`update form set goal_minor = 500000`));
+
 	expect(await readFormPreview(db, env, FORM_ID, ORIGIN)).toMatchObject({
 		kind: 'form',
 		config: {
 			formId: FORM_ID,
-			currencies: [{ code: 'USD', suggestedAmountsMinor: [2500, 5000] }]
+			currencies: [{ code: 'USD', suggestedAmountsMinor: [2500, 5000] }],
+			goal: { goalMinor: 500_000, raisedMinor: 0 }
 		}
 	});
 });

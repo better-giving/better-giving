@@ -181,6 +181,7 @@ describe('the reserve a page request reuses', () => {
 			PLAIN
 		],
 		['a cause to pick', FOUR, { ...FOUR, program: PROGRAMS }, PLAIN],
+		['a goal', FOUR, { ...FOUR, goal: { goalMinor: 500_000, raisedMinor: 125_000 } }, PLAIN],
 		['other ways to give', FOUR, { ...FOUR, paymentMethods: ['card'] }, PLAIN],
 		['a coin to pay in', CRYPTO, { ...CRYPTO, coins: [COIN] }, PLAIN],
 		[

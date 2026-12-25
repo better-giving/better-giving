@@ -7035,6 +7035,22 @@ describe('a donor-advised fund’s window', () => {
 		expect(success).toEqual([]);
 	});
 
+	it('sends the donor to the form’s landing page once the grant is requested', async () => {
+		const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+		onTestFinished(() => assign.mockRestore());
+		const landingUrl = 'https://www.example.org/thank-you';
+		const card = await atReview({
+			config: { ...DAF_CONFIG, landingUrl },
+			ports: { quote: async () => ({ paymentToken: 'grant_1', feeMinor: 200, totalMinor: 5200 }) }
+		});
+		card.fund().opened();
+		expect(assign).not.toHaveBeenCalled();
+		card.fund().approved({ authorizationId: 'wfs_1', authorizedMinor: 5200 });
+		await settle();
+
+		expect(assign.mock.calls).toEqual([[landingUrl]]);
+	});
+
 	// the fund's own button is drawn off the flow's own reading, told on every patch: on the review
 	// step of a one-time gift, and not once the donor has left it.
 	it('tells the payment surface whether a fund is offered on every reading', async () => {

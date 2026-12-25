@@ -82,7 +82,7 @@ import { FACE_SIZE, type FaceWeight, isFaceWeight, TRIGGER_LABEL_WIDTH, textWidt
  * a gap under a card the donor is looking at; a page that moves *down* pushes what they were
  * reading out from under them, which is why the taller end is the one fitted. the rest of the range
  * is the deployment's own configuration and settles once, when the card replaces the wait: more
- * suggestions or a program to pick (`program.mode: 'choice'`) stand taller
+ * suggestions, labels under them, a goal or a program to pick (`program.mode: 'choice'`) stand taller
  * and move the page down by the difference; a form offering one-time alone, or card alone, stands
  * shorter and the page comes up.
  * a pasted snippet keeps whatever number it was copied with, so a change here reaches only the

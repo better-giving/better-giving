@@ -7,8 +7,9 @@ import { MAX_SUGGESTED_AMOUNTS } from '../../forms/amounts';
 // `$type<>` — so it surfaces to TypeScript as a `string`, and the only structural promise
 // anything makes about it is the db check `form_allowed_origins_array_check`, which asserts
 // `json_valid` and `json_type = 'array'` and nothing about the elements. the same holds for
-// `suggested_amounts` and `amount_labels`, so each of the three array columns read here gets a pair
-// below and each decode fails closed the same way.
+// `suggested_amounts`. `amount_labels` is stored the same way but has no db check, so only its decode
+// guards what is read. each of the three array columns read here gets a pair below and each decode
+// fails closed the same way.
 //
 // how often a gift may repeat is read off this deployment's processor account (`offeredCadences` in
 // ./offered-cadences.ts), and no column holds it.

@@ -973,8 +973,8 @@ export const form = sqliteTable(
 		// deployment's processor accounts can charge (`offeredRails` in ../forms/offered-rails.ts),
 		// and how often a gift may repeat from what they can collect (`offeredCadences` in
 		// ../forms/offered-cadences.ts). a column for either here is a second copy of one of those.
-		// withdrawing one costs a table rebuild: sqlite will not `DROP COLUMN` a column named in a
-		// table CHECK, and every JSON column here is named in one.
+		// withdrawing `suggested_amounts`, `allowed_origins` or `copy` costs a table rebuild: sqlite
+		// will not `DROP COLUMN` a column named in a table CHECK, and all three are.
 		suggestedAmounts: text('suggested_amounts').notNull().default('[]'),
 		minMinor: integer('min_minor'),
 		maxMinor: integer('max_minor'),

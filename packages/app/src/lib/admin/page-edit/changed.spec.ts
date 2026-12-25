@@ -51,7 +51,8 @@ describe('the amounts with what each does', () => {
 		['a blank row added', ['25', '50', ''], ['', 'A coat', ''], false],
 		['a label beside no amount', ['25', '50', ''], ['', 'A coat', 'A meal'], false],
 		['a label written', ['25', '50'], ['A meal', 'A coat'], true],
-		['the labels swapped', ['25', '50'], ['A coat', ''], true]
+		['the labels swapped', ['25', '50'], ['A coat', ''], true],
+		['an amount changed', ['20', '50'], ['', 'A coat'], true]
 	])('is a change where the save stores another: %s', (_what, amounts, labels, changed) => {
 		const held = { suggested_amounts: amounts, amount_labels: labels };
 		expect(labelledAmountsChanged(seed, held, 'USD')).toBe(changed);

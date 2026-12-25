@@ -1122,7 +1122,12 @@ function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderDat
 	const goal = values.goal_minor ? money(values.goal_minor) : null;
 	const amounts = (values.suggested_amounts ?? []).map((major, index) => {
 		const label = values.amount_labels?.[index];
-		return label ? `${money(major)} ${label}` : money(major);
+		return (
+			<span key={major}>
+				{money(major)}
+				{label && <span className="adm-cell__under adm-hint">{label}</span>}
+			</span>
+		);
 	});
 	const benefitValue = values.benefit_value_minor ? money(values.benefit_value_minor) : null;
 	const [ownSite, ...sites] = formSites(data.ownSite, values.allowed_origins ?? []);
@@ -1174,9 +1179,9 @@ function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderDat
 						<dd className="adm-setting__value adm-num">{amounts[0]}</dd>
 					) : (
 						<dd className="adm-setting__value adm-num">
-							<ul>
+							<ul className={values.amount_labels?.some(Boolean) ? 'adm-list' : undefined}>
 								{amounts.map((amount) => (
-									<li key={amount}>{amount}</li>
+									<li key={amount.key}>{amount}</li>
 								))}
 							</ul>
 						</dd>

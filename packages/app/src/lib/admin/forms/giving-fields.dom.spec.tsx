@@ -850,6 +850,19 @@ it('keeps each label beside its amount when a row above is removed', async () =>
 	});
 });
 
+it('opens a row added after a Remove with an empty label', async () => {
+	// `routed` hands back the saved label at each position whatever was removed, as `labelBox` in
+	// `admin.forms.$id.tsx` does: 'A bed' is still the third one when the third row is a new one.
+	const group = routed(['10', '20', '30'], '5', ['A meal', 'A coat', 'A bed']);
+	const remove = group.root.querySelector('[aria-label^="Remove"]');
+
+	await group.press(remove as HTMLButtonElement);
+	await group.press(group.add());
+
+	const labels = group.root.querySelectorAll<HTMLInputElement>('input[name^="amount_labels"]');
+	expect([...labels].map((box) => box.value)).toEqual(['A coat', 'A bed', '']);
+});
+
 it('under the router form, leaves focus on a bound the same save refused', async () => {
 	const group = routed(figures(MAX_SUGGESTED_AMOUNTS + 1), '600');
 

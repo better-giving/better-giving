@@ -17,6 +17,7 @@ import {
 } from 'react';
 import { currencySymbol, formatMinorBrief, minorUnitDigits } from '$lib/donations/money';
 import {
+	AMOUNT_LABEL_MAX,
 	MAX_SUGGESTED_AMOUNTS,
 	majorEntry,
 	readAmount,
@@ -26,6 +27,7 @@ import {
 import { FORM_FIELD_LABELS } from '$lib/forms/fields';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import { drawAmountEntry, keyInAmountBox, regroupAmountBox } from '../amount-box';
+import { Counter } from '../page-edit/page-fields';
 import { type Box, boxErrorId, boxProps, listPress, useHydrated } from '../use-admin-form';
 import { BENEFIT_LIMITS, BenefitFields } from './benefit-fields';
 
@@ -91,10 +93,10 @@ import { BENEFIT_LIMITS, BenefitFields } from './benefit-fields';
 // box whose label it names, the two bounds being the right way round included. every box in this
 // group is bound the same way, the amounts' rows included.
 //
-// every box here is a money box (../amount-box.ts): its digits are grouped as they are typed, and
-// its seed is drawn grouped in the server markup and after it alike. what is posted is the text
-// each box draws, grouped, which `readAmount` in `$lib/forms/amounts.ts` reads on both sides of the
-// wire — so a post made without script is the same text.
+// every box here that takes an amount is a money box (../amount-box.ts): its digits are grouped as
+// they are typed, and its seed is drawn grouped in the server markup and after it alike. what is
+// posted is the text each box draws, grouped, which `readAmount` in `$lib/forms/amounts.ts` reads on
+// both sides of the wire — so a post made without script is the same text.
 
 /**
  * the stops the bounds slider moves along, in major units, lowest first.
@@ -177,10 +179,29 @@ function drawn(press: RowPress, hydrated: boolean) {
 /**
  * the box saying what one amount does. seeded once, where it mounts: what the form holds at this
  * position is another row's label after a Remove, and a changed seed redraws a box nobody typed in.
+ *
+ * its count is drawn only while the text is past the limit. one drawn while the box has focus goes as
+ * a press on Add or a Remove takes that focus, and the control moves out from under the press.
  */
-function LabelBox({ defaultValue, ...field }: ComponentProps<typeof Field>) {
+function LabelBox({ id, defaultValue, ...field }: ComponentProps<typeof Field> & { id: string }) {
 	const [seed] = useState(defaultValue);
-	return <Field {...field} placeholder="Feeds a family for a week" defaultValue={seed} />;
+	const [text, setText] = useState(String(seed ?? ''));
+	const countId = `${id}-count`;
+	const count = text.trim().length;
+	const over = count > AMOUNT_LABEL_MAX;
+	return (
+		<div className="adm-stack adm-stack--tight">
+			<Field
+				{...field}
+				id={id}
+				placeholder="Feeds a family for a week"
+				defaultValue={seed}
+				aria-describedby={over ? countId : undefined}
+				onChange={(event) => setText(event.currentTarget.value)}
+			/>
+			{over && <Counter id={countId} count={count} max={AMOUNT_LABEL_MAX} />}
+		</div>
+	);
 }
 
 /** one amount box, plus the identity the form minted for its row when the row appeared. */
@@ -499,6 +520,9 @@ export function FormGivingFields({
 									<Field {...amount} placeholder={suggestedExample} aria-label={amountName} />
 									<LabelBox
 										{...boxProps(label)}
+										// a row Add made has no amount seed, and after a Remove the label the form
+										// holds at its position is another row's.
+										defaultValue={row.defaultValue === undefined ? undefined : label.defaultValue}
 										aria-label={labelName}
 										error={
 											label.errors?.[0] === undefined ? undefined : (
