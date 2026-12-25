@@ -665,19 +665,25 @@ it('leaves a form on the organization’s color where the color picked is the on
 
 	expect(colourBox(root)?.value).toBe('');
 	expect(saveIn(root, 'settings').getAttribute('aria-disabled')).toBe('true');
+
+	await pickColour(root, '#0f766d');
+	expect(colourBox(root)?.value).toBe('#0f766d');
 });
 
 it('opens on the color the form was saved with, and clears it to go back', async () => {
 	const { editor } = record(false);
 	if (editor === null) throw new Error('the record drew no editor');
 	const settingsBoxes = { ...editor.settingsBoxes, brand_colour: '#ff5a1f' };
-	const { root } = screen({ over: { orgColour: '#0f766e', editor: { ...editor, settingsBoxes } } });
+	const { root, bodies } = screen({
+		over: { orgColour: '#0f766e', editor: { ...editor, settingsBoxes } }
+	});
 	expect(colourShown(root)).toBe('#FF5A1F');
 	expect(colourBox(root)?.value).toBe('#ff5a1f');
 
 	await press(buttonReading(root, 'Use organization color'));
-	expect(colourBox(root)?.value).toBe('');
 	expect(document.activeElement).toBe(root.querySelector('.adm-colour button'));
+	await press(saveIn(root, 'settings'));
+	expect(bodies[0]?.get('brand_colour')).toBe('');
 });
 
 it('closes the color picker on the field the keyboard moves to', async () => {
@@ -690,6 +696,41 @@ it('closes the color picker on the field the keyboard moves to', async () => {
 
 	expect(root.querySelector('.adm-colour button')?.getAttribute('aria-expanded')).toBe('false');
 	expect(document.activeElement).toBe(name);
+});
+
+it('closes the color picker on a press that takes no keyboard', async () => {
+	const { root } = screen();
+	await openPicker(root);
+	// ark starts listening for a press on a timer, once the picker is open.
+	await act(() => new Promise<void>((done) => setTimeout(done)));
+	const save = saveIn(root, 'settings');
+	await act(async () => save.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })));
+
+	await vi.waitFor(() =>
+		expect(root.querySelector('.adm-colour button')?.getAttribute('aria-expanded')).toBe('false')
+	);
+});
+
+it('keeps the hex box out of the form, whose refused save puts the keyboard on a nameless box', async () => {
+	const { root } = screen();
+	const hex = (await openPicker(root)).querySelector<HTMLInputElement>('[aria-label="Hex code"]');
+	// what a browser reads as no form at all; this file's document reads it as the form around the box.
+	expect(hex?.getAttribute('form')).toBe('');
+});
+
+it('keeps the hue a gray was left on through the hex box', async () => {
+	const { root } = screen({ over: { orgColour: '#808080' } });
+	const panel = await openPicker(root);
+	const hue = panel.querySelector('[role="slider"][aria-label="hue"]');
+	const hex = panel.querySelector<HTMLInputElement>('[aria-label="Hex code"]');
+	await act(async () =>
+		hue?.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp', bubbles: true }))
+	);
+	await act(async () => hex?.focus());
+	await act(async () => hex?.blur());
+
+	expect(hue?.getAttribute('aria-valuenow')).toBe('10');
+	expect(colourBox(root)?.value).toBe('');
 });
 
 it('moves the hue a little on Page Up and Page Down', async () => {
@@ -723,10 +764,13 @@ it('puts the color back when another setting changed elsewhere, and on another f
 	};
 	const Stub = createRoutesStub([{ path: '/admin/forms/:id', Component: Page }]);
 	const root = mount(createElement(Stub, { initialEntries: [RECORD] }));
+	const control = root.querySelector('.adm-colour button');
 	await pickColour(root, '#ff5a1f');
 	expect(colourBox(root)?.value).toBe('#ff5a1f');
 	const settingsBoxes = { ...editor.settingsBoxes, goal_minor: '900' };
 	await act(async () => show({ editor: { ...editor, settingsBoxes } }));
+	// the same control, so the keyboard stays on it.
+	expect(root.querySelector('.adm-colour button')).toBe(control);
 	expect(colourBox(root)?.value).toBe('');
 	expect(colourShown(root)).toBe('Default color');
 

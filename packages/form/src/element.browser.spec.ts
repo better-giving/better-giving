@@ -1585,13 +1585,13 @@ describe('the brand scale the element generates', () => {
 		paints(host, expected(seed));
 	});
 
-	it('paints the form’s own colour on a page that sets none', async () => {
+	it('paints the config’s colour on a page that sets none', async () => {
 		const host = await mount({ ...CONFIG, brandColour: '#8e4ec6' });
 
 		paints(host, expected('#8e4ec6'));
 	});
 
-	it('paints the page’s colour over the form’s own, and the form’s once the page drops it', async () => {
+	it('paints the page’s colour over the config’s, and the config’s once the page drops it', async () => {
 		seedAbove('#e5484d');
 		const host = await mount({ ...CONFIG, brandColour: '#8e4ec6' });
 		paints(host, expected('#e5484d'));

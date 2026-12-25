@@ -182,6 +182,10 @@ const ROLES: Record<string, string> = {
 	'--admin-scrim': 'var(--overlay)'
 };
 
+// the alias that reads a translucent step, for a ring drawn over a colour somebody picked: a ladder
+// step is opaque and would show as a line of its own on a dark one.
+const TRANSLUCENT: Record<string, string> = { '--admin-swatch-ring': 'var(--gray-a6)' };
+
 // the aliases that read a registry variable directly and are no colour: the three faces and the two
 // radii, which tokens.spec.ts pins to their targets.
 const NON_COLOUR_REGISTRY_READS = [
@@ -203,6 +207,11 @@ describe('every colour alias reads the step radix names for its job', () => {
 		expect(stated).toEqual(ROLES);
 	});
 
+	it('reads a translucent step for a ring over a picked colour', () => {
+		const stated = Object.fromEntries(Object.keys(TRANSLUCENT).map((name) => [name, token(name)]));
+		expect(stated).toEqual(TRANSLUCENT);
+	});
+
 	it('draws the wash as step 2 under the accent’s 2 and 3', () => {
 		expect(token('--admin-page-wash')).toBe(
 			'radial-gradient(80% 65% at 15% 30%, var(--admin-accent-2), transparent 70%), radial-gradient(65% 65% at 95% 90%, var(--admin-accent-3), transparent 70%), var(--admin-neutral-2)'
@@ -210,8 +219,8 @@ describe('every colour alias reads the step radix names for its job', () => {
 	});
 
 	it('places every colour alias tokens.css declares', () => {
-		// a colour alias is a declaration whose value is one ladder step. the wash, the roles above and
-		// the ladders themselves are not aliases.
+		// a colour alias is a declaration whose value is one ladder step. the wash, the roles and the
+		// translucent ring above and the ladders themselves are not aliases.
 		const aliases = [
 			...tokens.matchAll(
 				/(--admin-[\w-]+)\s*:\s*var\(--admin-(?:neutral|accent|blocker|attention)-\d+\)\s*;/g
@@ -224,8 +233,8 @@ describe('every colour alias reads the step radix names for its job', () => {
 
 	it('names every alias that reads a registry variable instead of a ladder step', () => {
 		// an alias onto a registry variable is in no job above, so without this it is checked by
-		// nothing: it is a role or one of the non-colour reads, or it fails here. the ladders' own
-		// rungs read the registry by design and are held by the first cases.
+		// nothing: it is a role, the translucent ring or one of the non-colour reads, or it fails here.
+		// the ladders' own rungs read the registry by design and are held by the first cases.
 		const rungs = Object.keys(LADDERS).flatMap((ladder) =>
 			Array.from({ length: 12 }, (_, index) => `--admin-${ladder}-${index + 1}`)
 		);
@@ -233,7 +242,11 @@ describe('every colour alias reads the step radix names for its job', () => {
 			.filter(([, , value]) => /var\(\s*--(?!admin-)/.test(value ?? ''))
 			.map(([, name]) => name ?? '')
 			.filter((name) => !rungs.includes(name));
-		const named = new Set([...Object.keys(ROLES), ...NON_COLOUR_REGISTRY_READS]);
+		const named = new Set([
+			...Object.keys(ROLES),
+			...Object.keys(TRANSLUCENT),
+			...NON_COLOUR_REGISTRY_READS
+		]);
 		expect(direct.filter((name) => !named.has(name))).toEqual([]);
 		expect([...named].filter((name) => !direct.includes(name))).toEqual([]);
 	});
@@ -293,7 +306,8 @@ describe('every colour alias still draws under .dark', () => {
 		const aliases = [
 			...rungs,
 			...Object.values(JOBS).flatMap((group) => Object.keys(group)),
-			...Object.keys(ROLES)
+			...Object.keys(ROLES),
+			...Object.keys(TRANSLUCENT)
 		];
 		expect(aliases.length).toBeGreaterThanOrEqual(rungs.length);
 		const unresolved = aliases.filter((name) => {

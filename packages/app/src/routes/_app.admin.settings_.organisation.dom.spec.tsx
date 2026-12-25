@@ -548,6 +548,12 @@ describe('the brand color', () => {
 		expect(box(root)?.value).toBe('');
 		expect(colourShown(details(root))).toBe('Default color');
 	});
+
+	it('opens on the color the organization was saved with', () => {
+		const { root } = screen({ details: { brand_colour: '#1f6feb' } });
+		expect(colourShown(details(root))).toBe('#1F6FEB');
+		expect(box(root)?.value).toBe('#1f6feb');
+	});
 });
 
 describe('the social media boxes', () => {

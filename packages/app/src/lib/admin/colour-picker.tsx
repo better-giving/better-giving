@@ -26,7 +26,8 @@ const hexOf = (colour: ReturnType<typeof parseColor>) => colour.toString('hex').
 
 /**
  * a colour, picked. the control shows it and opens ark's picker: the square, the hue and the hex.
- * nothing here posts, so the hex box is kept out of the form around it.
+ * nothing here posts, and the hex box is kept out of the form around it (`form=""`) because conform
+ * puts the keyboard on the first nameless box of a form whose save was refused as a whole.
  *
  * the picker's own colour is held beside `colour` because a hex keeps less: a grey has no hue, so a
  * picker drawn from the hex alone would put the hue back to red at every step.
@@ -60,15 +61,19 @@ export function ColourPicker({
 		format: 'hsba',
 		value: shown,
 		onValueChange: (details) => take(details.value),
-		// where the press takes the keyboard, `left` closes the picker behind it.
+		// ark closes on this press by taking the keyboard back off what was pressed, so it is closed here
+		// without that. a frame later, once the hex box has handed over what was typed in it, and not left
+		// to `left` alone: safari gives a pressed button no focus.
 		onInteractOutside: (event) => {
-			if (event.detail.focusable) event.preventDefault();
+			if (!event.detail.focusable) return;
+			event.preventDefault();
+			requestAnimationFrame(() => picker.setOpen(false));
 		},
 		positioning: { placement: 'bottom-start', gutter: 4 }
 	});
 
-	// closed once the keyboard is elsewhere on the page. left to itself ark takes it back off the first
-	// field pressed, and on a device with a touch screen stays open when it is tabbed out of.
+	// closed once the keyboard is elsewhere on the page: on a device with a touch screen ark stays open
+	// when it is tabbed out of.
 	const left = (event: FocusEvent) => {
 		if (event.relatedTarget === null || event.currentTarget.contains(event.relatedTarget)) return;
 		picker.setOpen(false);

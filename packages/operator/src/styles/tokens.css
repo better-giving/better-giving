@@ -182,7 +182,8 @@
    `--hairline`, `--overlay`, `--primary-fg` again for the ring inside a solid fill and `--link`
    again for a visited link), where the job is the registry's to place: a theme sets `--ring`, `--link`,
    `--link-hover` and `--hairline` in each of its blocks (../registry/styles/variables.usage.md →
-   Themes), so a fixed step here would stop following it.
+   Themes), so a fixed step here would stop following it. the ring on a colour swatch reads the
+   gray's translucent step 6 (`--gray-a6`), because it is drawn over a colour somebody picked.
 
    ---------- legibility ----------
 
