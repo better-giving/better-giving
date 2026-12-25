@@ -1,7 +1,6 @@
-import { ColorPicker, parseColor } from '@ark-ui/react/color-picker';
-import { Portal } from '@ark-ui/react/portal';
+import { ColorPicker, parseColor, useColorPicker } from '@ark-ui/react/color-picker';
 import { Mark } from '@better-giving/operator/components/status/Mark';
-import { useState } from 'react';
+import { type FocusEvent, type KeyboardEvent, useState } from 'react';
 
 type ColourPickerProps = {
 	/** the control's own id, which its label names. */
@@ -20,14 +19,20 @@ type ColourPickerProps = {
 	readonly refused?: boolean | undefined;
 };
 
+/** how far Page Up and Page Down move the hue, in degrees. */
+const HUE_PAGE = 10;
+
 const hexOf = (colour: ReturnType<typeof parseColor>) => colour.toString('hex').toLowerCase();
 
 /**
  * a colour, picked. the control shows it and opens ark's picker: the square, the hue and the hex.
- * nothing here posts.
+ * nothing here posts, so the hex box is kept out of the form around it.
  *
  * the picker's own colour is held beside `colour` because a hex keeps less: a grey has no hue, so a
  * picker drawn from the hex alone would put the hue back to red at every step.
+ *
+ * the panel is drawn beside the control rather than in a portal, so tab goes from its last box to the
+ * page's next one.
  */
 export function ColourPicker({
 	id,
@@ -43,21 +48,42 @@ export function ColourPicker({
 	const shown = hexOf(held) === colour ? held : parseColor(colour).toFormat('hsba');
 
 	const take = (next: typeof held) => {
-		setHeld(next.toFormat('hsba'));
 		const picked = hexOf(next);
+		// the hex box hands its colour back on every blur, with the hue a grey has lost.
+		if (next.getFormat() !== 'hsba' && picked === hexOf(shown)) return;
+		setHeld(next.toFormat('hsba'));
 		if (picked !== colour) onPick(picked);
 	};
 
+	const picker = useColorPicker({
+		ids: { trigger: id, label: labelId },
+		format: 'hsba',
+		value: shown,
+		onValueChange: (details) => take(details.value),
+		// where the press takes the keyboard, `left` closes the picker behind it.
+		onInteractOutside: (event) => {
+			if (event.detail.focusable) event.preventDefault();
+		},
+		positioning: { placement: 'bottom-start', gutter: 4 }
+	});
+
+	// closed once the keyboard is elsewhere on the page. left to itself ark takes it back off the first
+	// field pressed, and on a device with a touch screen stays open when it is tabbed out of.
+	const left = (event: FocusEvent) => {
+		if (event.relatedTarget === null || event.currentTarget.contains(event.relatedTarget)) return;
+		picker.setOpen(false);
+	};
+
+	// ark sends these two keys with no distance, which lands the hue on red.
+	const pageHue = (event: KeyboardEvent) => {
+		if (event.key !== 'PageUp' && event.key !== 'PageDown') return;
+		event.preventDefault();
+		event.stopPropagation();
+		take(shown.incrementChannel('hue', event.key === 'PageUp' ? HUE_PAGE : -HUE_PAGE));
+	};
+
 	return (
-		<ColorPicker.Root
-			className="adm-colour"
-			ids={{ trigger: id, label: labelId }}
-			format="hsba"
-			value={shown}
-			onValueChange={(details) => take(details.value)}
-			positioning={{ placement: 'bottom-start', gutter: 4 }}
-			lazyMount
-		>
+		<ColorPicker.RootProvider value={picker} className="adm-colour" lazyMount onBlur={left}>
 			<ColorPicker.Trigger
 				className="ds-field-input ds-select-trigger"
 				data-placeholder-shown={words === undefined ? undefined : ''}
@@ -73,25 +99,28 @@ export function ColourPicker({
 					<Mark name="chevron-down" size="lg" />
 				</span>
 			</ColorPicker.Trigger>
-			<Portal>
-				<ColorPicker.Positioner>
-					<ColorPicker.Content className="adm-colour__panel" aria-label={label}>
-						<ColorPicker.Area className="adm-colour__area">
-							<ColorPicker.AreaBackground className="adm-colour__ground" />
-							<ColorPicker.AreaThumb className="adm-colour__thumb" />
-						</ColorPicker.Area>
-						<ColorPicker.ChannelSlider channel="hue" className="adm-colour__hue">
-							<ColorPicker.ChannelSliderTrack className="adm-colour__track" />
-							<ColorPicker.ChannelSliderThumb className="adm-colour__thumb" />
-						</ColorPicker.ChannelSlider>
-						<ColorPicker.ChannelInput
-							channel="hex"
-							className="ds-field-input ds-field-input-mono"
-							aria-label="Hex code"
-						/>
-					</ColorPicker.Content>
-				</ColorPicker.Positioner>
-			</Portal>
-		</ColorPicker.Root>
+			<ColorPicker.Positioner>
+				<ColorPicker.Content className="adm-colour__panel" aria-label={label}>
+					<ColorPicker.Area className="adm-colour__area">
+						<ColorPicker.AreaBackground className="adm-colour__ground" />
+						<ColorPicker.AreaThumb className="adm-colour__thumb" />
+					</ColorPicker.Area>
+					<ColorPicker.ChannelSlider
+						channel="hue"
+						className="adm-colour__hue"
+						onKeyDownCapture={pageHue}
+					>
+						<ColorPicker.ChannelSliderTrack className="adm-colour__track" />
+						<ColorPicker.ChannelSliderThumb className="adm-colour__thumb" />
+					</ColorPicker.ChannelSlider>
+					<ColorPicker.ChannelInput
+						channel="hex"
+						className="ds-field-input ds-field-input-mono"
+						aria-label="Hex code"
+						form=""
+					/>
+				</ColorPicker.Content>
+			</ColorPicker.Positioner>
+		</ColorPicker.RootProvider>
 	);
 }

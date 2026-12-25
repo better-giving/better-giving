@@ -1,13 +1,19 @@
 import { act } from 'react';
 
-/** picks a colour in the picker under `root`: opens it, puts the hex in its box and presses Enter. */
-export async function pickColour(root: HTMLElement, hex: string): Promise<void> {
+/** opens the picker under `root` and hands back its panel. */
+export async function openPicker(root: HTMLElement): Promise<HTMLElement> {
 	const control = root.querySelector<HTMLButtonElement>('.adm-colour button');
 	if (control === null) throw new Error('the screen drew no color picker');
 	if (control.getAttribute('aria-expanded') !== 'true') await act(async () => control.click());
 	const panel = document.getElementById(control.getAttribute('aria-controls') ?? '');
-	const box = panel?.querySelector<HTMLInputElement>('input[aria-label="Hex code"]');
-	if (!box) throw new Error('the color picker did not open');
+	if (panel === null || panel.hidden) throw new Error('the color picker did not open');
+	return panel;
+}
+
+/** picks a colour in the picker under `root`: opens it, puts the hex in its box and presses Enter. */
+export async function pickColour(root: HTMLElement, hex: string): Promise<void> {
+	const box = (await openPicker(root)).querySelector<HTMLInputElement>('[aria-label="Hex code"]');
+	if (box === null) throw new Error('the color picker drew no hex box');
 	await act(async () => {
 		box.value = hex;
 		box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));

@@ -490,7 +490,7 @@ describe('GET /api/v1/forms/:id/config', () => {
 		expect(await (await get()).json()).toMatchObject({ brandColour: '#ff5a1f' });
 	});
 
-	it('says none of the four for a form that sets none', async () => {
+	it('says none of the four where the form sets none and the organisation has no colour', async () => {
 		const served = await (await get()).json();
 		for (const key of ['amountLabels', 'goal', 'landingUrl', 'brandColour']) {
 			expect(served).not.toHaveProperty(key);

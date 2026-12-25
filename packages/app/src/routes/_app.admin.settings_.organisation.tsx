@@ -433,7 +433,7 @@ function DetailsCard({ data: { details, countries, logo, version }, actionData }
 				label="Brand color"
 				defaultValue={fields.brand_colour.defaultValue ?? ''}
 				fallback={REGISTRY_COLOUR}
-				error={fields.brand_colour.errors?.[0]}
+				error={marked(fields.brand_colour).error}
 			/>
 			<p className="adm-hint">
 				Every receipt carries these. Filled from the IRS list; check the name’s capitals. No form

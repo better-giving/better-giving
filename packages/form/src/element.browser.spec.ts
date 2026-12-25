@@ -1499,7 +1499,7 @@ describe('the consent to show the note, as a screen reader reads it', () => {
 });
 
 // the brand scale is radix's custom-palette generator (./styles/radix-scale.ts) run on the seed the
-// host computes, or on the form's own colour where the page sets none, written as the registry's
+// host computes, or on the config's colour where the page sets none, written as the registry's
 // accent variables on the card's root before first paint and again when either moves. read as painted
 // bytes on both sides, so the hex block and the display-p3 block are each held to the generator's
 // output for whichever one this screen takes.

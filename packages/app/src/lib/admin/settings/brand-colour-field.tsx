@@ -29,7 +29,8 @@ export type BrandColourFieldProps = {
  *
  * what posts is a text box nobody sees rather than the picker's own hidden one, which always holds a
  * colour. a pick is written into it the way typing it would be, so the form counts it and a reset puts
- * it back.
+ * it back. a browser going back to the page would fill the box with a colour the control does not show,
+ * so it is told not to.
  */
 export function BrandColourField({
 	id,
@@ -69,22 +70,24 @@ export function BrandColourField({
 
 	return (
 		<div className="adm-field">
-			<label className="ds-label" id={labelId} htmlFor={id}>
-				{label}
-			</label>
-			{set ? (
-				<button
-					type="button"
-					className="ds-text-btn ds-text-btn-primary ds-text-btn-sm adm-colour__back"
-					onClick={() => {
-						write('');
-						// the press goes away with the colour it cleared.
-						document.getElementById(id)?.focus();
-					}}
-				>
-					Use {fallback.words.toLowerCase()}
-				</button>
-			) : null}
+			<div className="adm-colour__head">
+				<label className="ds-label" id={labelId} htmlFor={id}>
+					{label}
+				</label>
+				{set ? (
+					<button
+						type="button"
+						className="ds-text-btn ds-text-btn-primary ds-text-btn-sm"
+						onClick={() => {
+							write('');
+							// the press goes away with the colour it cleared.
+							document.getElementById(id)?.focus();
+						}}
+					>
+						Use {fallback.words.toLowerCase()}
+					</button>
+				) : null}
+			</div>
 			<ColourPicker
 				id={id}
 				labelId={labelId}
@@ -95,7 +98,14 @@ export function BrandColourField({
 				describedBy={error ? errorId : undefined}
 				refused={Boolean(error)}
 			/>
-			<input ref={box} type="text" hidden name={name} defaultValue={defaultValue} />
+			<input
+				ref={box}
+				type="text"
+				hidden
+				name={name}
+				defaultValue={defaultValue}
+				autoComplete="off"
+			/>
 			{error ? <FieldMessage id={errorId}>{error}</FieldMessage> : null}
 		</div>
 	);

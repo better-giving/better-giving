@@ -4160,7 +4160,7 @@
 	   packages/app/src/lib/admin/colour-picker.tsx draws it. the control is the registry's select
 	   trigger (../registry/styles/select-css.css) with the colour ahead of its words; the machine is
 	   ark's color picker, which paints the square, the hue track and both thumbs inline and places
-	   the thumbs, so nothing here does either. */
+	   the thumbs. it leaves the hue's thumb uncentred on its point, so the rule here centres it. */
 	.adm-colour {
 		min-inline-size: 0;
 	}
@@ -4181,22 +4181,24 @@
 		inline-size: var(--admin-space-7);
 		block-size: var(--admin-space-7);
 		border-radius: var(--admin-radius);
-		box-shadow: inset 0 0 0 var(--admin-border-width) var(--gray-a6);
+		box-shadow: inset 0 0 0 var(--admin-border-width) var(--admin-swatch-ring);
 	}
 
-	/* the way back to the colour a field stands on without its own, on the label's line: two parts in
-	   one row, so the column is stated or the second would open another. */
-	.adm-field:has(> .adm-colour) > * {
-		grid-column: 1;
+	/* the label, and across from it the way back to the colour a field stands on without its own. */
+	.adm-colour__head {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		column-gap: var(--admin-space-4);
 	}
 
-	.adm-field > .adm-colour__back {
-		grid-row: 1;
-		justify-self: end;
-		margin-block-start: 0;
+	/* the control hugs its words, so a colour dragged through would resize it and move what stands
+	   beside it on the row. */
+	.adm-actions > .adm-colour {
+		inline-size: calc(var(--admin-space-12) * 2.5);
 	}
 
-	/* portalled, so it stands over the page by its step, as `.adm-cal` does. */
+	/* it stands over the page by its step, as `.adm-cal` does. */
 	.adm-colour__panel {
 		z-index: 3;
 		display: grid;
@@ -5006,11 +5008,12 @@
 
 	   **the stacking ladder.** what paints over whatever scrolls beneath it is settled by its step
 	   rather than by the order of the markup: a pinned table column and an open select list at 1, a
-	   date field's calendar and a question the server drew before the script lifts it
-	   (`.adm-dialog--inline`) at 3. the calendar is portalled to the body, so it too is settled by its
-	   step and not by where it stands in the document. the shell around the page is the registry's
-	   and states its own steps (../registry/styles/app-shell-css.css, top-bar-css.css). a modal is in
-	   the top layer and is over all of them without asking for a step at all. */
+	   date field's calendar, the colour picker's panel and a question the server drew before the
+	   script lifts it (`.adm-dialog--inline`) at 3. the calendar is portalled to the body, so it too
+	   is settled by its step and not by where it stands in the document.
+	   the shell around the page is the registry's and states its own steps
+	   (../registry/styles/app-shell-css.css, top-bar-css.css). a modal is in the top layer and is
+	   over all of them without asking for a step at all. */
 
 	/* the measured reading column. prose, forms and ledgers are read at the narrow one; a
 	   table plane is what the wide one exists for. */

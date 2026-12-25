@@ -160,7 +160,7 @@ describe('what floats over the flow is flat, with the step-6 edge', () => {
 		expect(token('--admin-overlay-border')).toBe('var(--admin-neutral-6)');
 	});
 
-	it.each(['.adm-menulist, .adm-selectlist', '.adm-cal', '.adm-colour__panel'])(
+	it.each(['.adm-menulist, .adm-selectlist', '.adm-cal'])(
 		'%s draws the overlay edge and no shadow',
 		(selector) => {
 			const rule = rulesIn(css).find((one) => one.selector === selector)?.stated;

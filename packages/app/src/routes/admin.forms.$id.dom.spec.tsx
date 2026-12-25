@@ -2,7 +2,7 @@ import { act, createElement, type ReactNode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, redirect, useLoaderData } from 'react-router';
 import { expect, it, onTestFinished, vi } from 'vitest';
-import { colourShown, pickColour } from '$lib/admin/colour-picker.testing';
+import { colourShown, openPicker, pickColour } from '$lib/admin/colour-picker.testing';
 import { toasts } from '$lib/admin/toasts.testing';
 import { RESERVE_HEIGHTS, servedConfig } from '$lib/donate/hydrate-form.testing';
 import { WHICH_FORM } from '$lib/forms/definition';
@@ -652,19 +652,59 @@ it('draws the preview in the colour the field shows, before a save, on the eleme
 	expect(saveIn(root, 'settings').getAttribute('aria-disabled')).toBe('true');
 	expect(root.querySelector('bg-donate-form')).toBe(element);
 
-	// the stored colour is not in the form's own config, which would draw it once the box is empty
+	// the served colour is not in the form's own config, which would draw it where the page sets none
 	await vi.waitFor(() => expect(gift.createFormRuntime).toHaveBeenCalled());
 	const read = gift.createFormRuntime.mock.lastCall?.[2] as (id: string) => Promise<unknown>;
 	expect(await read(FORM_ID)).toMatchObject({ formId: FORM_ID });
 	expect(await read(FORM_ID)).not.toHaveProperty('brandColour');
 });
 
-it('leaves a form on the organization’s color where the picker is only looked at', async () => {
+it('leaves a form on the organization’s color where the color picked is the one it shows', async () => {
 	const { root } = screen({ over: { orgColour: '#0f766e' } });
 	await pickColour(root, '#0F766E');
 
 	expect(colourBox(root)?.value).toBe('');
 	expect(saveIn(root, 'settings').getAttribute('aria-disabled')).toBe('true');
+});
+
+it('opens on the color the form was saved with, and clears it to go back', async () => {
+	const { editor } = record(false);
+	if (editor === null) throw new Error('the record drew no editor');
+	const settingsBoxes = { ...editor.settingsBoxes, brand_colour: '#ff5a1f' };
+	const { root } = screen({ over: { orgColour: '#0f766e', editor: { ...editor, settingsBoxes } } });
+	expect(colourShown(root)).toBe('#FF5A1F');
+	expect(colourBox(root)?.value).toBe('#ff5a1f');
+
+	await press(buttonReading(root, 'Use organization color'));
+	expect(colourBox(root)?.value).toBe('');
+	expect(document.activeElement).toBe(root.querySelector('.adm-colour button'));
+});
+
+it('closes the color picker on the field the keyboard moves to', async () => {
+	const { root } = screen();
+	const hex = (await openPicker(root)).querySelector<HTMLInputElement>('[aria-label="Hex code"]');
+	const name = root.querySelector<HTMLInputElement>('input[name="name"]');
+	await act(async () => hex?.focus());
+	await act(async () => name?.focus());
+	await act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+
+	expect(root.querySelector('.adm-colour button')?.getAttribute('aria-expanded')).toBe('false');
+	expect(document.activeElement).toBe(name);
+});
+
+it('moves the hue a little on Page Up and Page Down', async () => {
+	const { root } = screen({ over: { orgColour: '#0f766e' } });
+	const hue = (await openPicker(root)).querySelector('[role="slider"][aria-label="hue"]');
+	const at = () => Number(hue?.getAttribute('aria-valuenow'));
+	const key = (name: string) =>
+		act(async () => hue?.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })));
+	const from = at();
+
+	await key('PageUp');
+	expect(at() - from).toBeCloseTo(10, 0);
+	await key('PageDown');
+	await key('PageDown');
+	expect(at() - from).toBeCloseTo(-10, 0);
 });
 
 it('puts the color back when another setting changed elsewhere, and on another form', async () => {

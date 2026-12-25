@@ -410,6 +410,7 @@
 		--admin-control-border-hover: var(--admin-neutral-8);
 		--admin-control-border-active: var(--admin-neutral-8);
 		--admin-control-border-disabled: var(--admin-neutral-6);
+		--admin-swatch-ring: var(--gray-a6);
 		/* the ground of a control whose whole boundary is that ground: a press standing on a band
 		   it shares with the value it acts on. it takes the neutral button's rest and hover steps, so
 		   the two ranks answer a pointer alike and differ by the edge alone, and it names its own so

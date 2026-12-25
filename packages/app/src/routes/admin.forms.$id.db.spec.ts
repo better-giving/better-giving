@@ -264,6 +264,7 @@ type Loaded = {
 	id: string;
 	name: string;
 	orgName: string | null;
+	orgColour: string | null;
 	raised: string;
 	preview: { kind: string; config?: { formId: string } } | null;
 	status: string;
@@ -855,17 +856,18 @@ describe('/admin/forms/[id] load', () => {
 			})
 		);
 		await run(stmt('delete from org_profile'));
-		expect((await runLoad()).orgName).toBe(null);
+		expect(await runLoad()).toMatchObject({ orgName: null, orgColour: null });
 
 		await run(
-			stmt(`insert into org_profile (id, legal_name, tax_id, created_at, updated_at)
-			 values ('default', 'Hope Shelter', '12-3456789', 0, 0)`)
+			stmt(`insert into org_profile (id, legal_name, tax_id, brand_colour, created_at, updated_at)
+			 values ('default', 'Hope Shelter', '12-3456789', '#0f766e', 0, 0)`)
 		);
 		await noteGift(db, FORM_ID, { amountMinor: 125_000 });
 		await noteGift(db, OTHER_FORM_ID, { amountMinor: 40_000 });
 
-		const { orgName, raised, preview } = await runLoad();
+		const { orgName, orgColour, raised, preview } = await runLoad();
 		expect(orgName).toBe('Hope Shelter');
+		expect(orgColour).toBe('#0f766e');
 		expect(raised).toBe('$1,250');
 		expect(preview).toMatchObject({ kind: 'form', config: { formId: FORM_ID } });
 	});
