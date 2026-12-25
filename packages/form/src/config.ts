@@ -391,7 +391,7 @@ function amountLabels(value: unknown): Pick<FormConfig, 'amountLabels'> {
 	return Object.keys(labels).length === 0 ? {} : { amountLabels: labels };
 }
 
-/** a colour as the deployment stores one, the one spelling `brandColour` is served in. */
+/** `#` and six hex digits, in either case. the deployment serves `brandColour` in lowercase. */
 const HEX_COLOUR = /^#[0-9a-f]{6}$/i;
 
 /** the goal as a config carries it, and `null` where either figure is unreadable or it aims at nothing. */

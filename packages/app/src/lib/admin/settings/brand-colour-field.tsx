@@ -21,6 +21,9 @@ export type BrandColourFieldProps = Pick<
 	readonly defaultValue: string;
 };
 
+/** what the well holds while the box has no colour: a shade off black, so black is free to pick. */
+const NONE = '#000001';
+
 /**
  * a brand colour's box, the organisation's or one form's, with its well beside it, each following the
  * other: a hex typed in the box shows in the well, and a colour picked in the well is written into the
@@ -28,8 +31,9 @@ export type BrandColourFieldProps = Pick<
  * posts; the well has no name and belongs to no form (`form=""`), because conform puts the keyboard on
  * the first nameless control of a form whose save was refused as a whole.
  *
- * a colour input always holds a colour, and picking the one it already holds sends no event. so an
- * empty well holds a shade off black, which leaves black free to pick. an empty well draws no fill
+ * a colour input always holds a colour, and picking the one it already holds sends no event, so an
+ * empty well holds `NONE`. chrome's picker sends that back when a pick is backed out of with Escape,
+ * and the box is emptied again. an empty well draws no fill
  * (`.adm-swatch--well[data-empty]` in packages/operator/src/styles/adm.css) and is described as
  * empty in words the screen does not draw.
  */
@@ -58,7 +62,8 @@ export function BrandColourField({ defaultValue, wellLabel, ...box }: BrandColou
 	const picked = (event: ChangeEvent<HTMLInputElement>) => {
 		const field = event.currentTarget.ownerDocument.getElementById(box.id);
 		if (!(field instanceof HTMLInputElement)) return;
-		field.value = event.currentTarget.value;
+		const sent = event.currentTarget.value;
+		field.value = sent === NONE ? '' : sent;
 		field.dispatchEvent(new Event('input', { bubbles: true }));
 	};
 
@@ -79,7 +84,7 @@ export function BrandColourField({ defaultValue, wellLabel, ...box }: BrandColou
 							className="adm-swatch adm-swatch--well"
 							aria-label={wellLabel}
 							aria-describedby={hex ? undefined : emptyId}
-							value={hex ? colour.toLowerCase() : '#000001'}
+							value={hex ? colour.toLowerCase() : NONE}
 							data-empty={hex ? undefined : true}
 							onChange={picked}
 						/>

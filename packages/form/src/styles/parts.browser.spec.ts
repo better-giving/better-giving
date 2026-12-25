@@ -2190,10 +2190,10 @@ describe('the step marks as laid out', () => {
 		await userEvent.unhover(button);
 	});
 
-	// a pale seed the generator does not read is filled as written (`APPROXIMATED` in ./brand.ts), near
-	// the card's own face, where the fill alone does not separate solid from hollow. so the current
-	// mark carries the ink the fill takes, `--_on-p`, as a rim: a dark tint of the seed on a pale one,
-	// and a near-white that vanishes into the card on a seed dark enough to carry white.
+	// the current mark carries the ink its fill takes, `--_on-p`, as a rim: a dark tint of a light seed,
+	// as here, and a near-white that vanishes into the card on a seed dark enough to carry white. it
+	// matters most on a pale seed the generator does not read, which is filled as written
+	// (`APPROXIMATED` in ./brand.ts), near the card's own face.
 	it('rims the current mark in the ink its fill takes, so a pale seed still reads solid', async () => {
 		const { host, shadow } = await mount();
 		await reseed(host, '--donate-primary: #ffe629;');

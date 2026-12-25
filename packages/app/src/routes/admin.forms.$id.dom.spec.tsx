@@ -830,21 +830,51 @@ it('keeps the color well out of the form, where a save refused as a whole would 
 	expect(well(screen().root)?.getAttribute('form')).toBe('');
 });
 
-it('takes black picked in the well while its box is empty', () => {
-	const { root } = screen();
+/** picks a color in the well, as its picker reports one. */
+async function pick(root: HTMLElement, colour: string): Promise<void> {
 	const picker = well(root);
 	if (picker === null) throw new Error('the screen drew no color well');
-
-	act(() => {
-		Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
-			picker,
-			'#000000'
-		);
+	await act(async () => {
+		Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(picker, colour);
 		picker.dispatchEvent(new Event('input', { bubbles: true }));
 	});
+}
 
-	expect(root.querySelector<HTMLInputElement>('input[name="brand_colour"]')?.value).toBe('#000000');
+const colourBox = (root: HTMLElement) =>
+	root.querySelector<HTMLInputElement>('input[name="brand_colour"]');
+
+it('takes black picked in the well while its box is empty', async () => {
+	const { root } = screen();
+	await pick(root, '#000000');
+
+	expect(colourBox(root)?.value).toBe('#000000');
 	expect(saveIn(root, 'settings').getAttribute('aria-disabled')).not.toBe('true');
+});
+
+it('empties the box again when a pick begun on an empty well is backed out of', async () => {
+	const { root } = screen();
+	const opened = well(root)?.value ?? '';
+	await pick(root, '#ff5a1f');
+	expect(colourBox(root)?.value).toBe('#ff5a1f');
+
+	// Escape in chrome's picker reports the color it was opened on.
+	await pick(root, opened);
+	expect(colourBox(root)?.value).toBe('');
+	expect(well(root)?.hasAttribute('data-empty')).toBe(true);
+	expect(saveIn(root, 'settings').getAttribute('aria-disabled')).toBe('true');
+});
+
+it('says under its box what a color has to be, and posts nothing', async () => {
+	const { root, posted } = screen();
+	type(root, 'brand_colour', 'red');
+	await press(saveIn(root, 'settings'));
+
+	expect(posted).toEqual([]);
+	expect(colourBox(root)?.getAttribute('aria-invalid')).toBe('true');
+	const described = colourBox(root)?.getAttribute('aria-describedby')?.split(' ') ?? [];
+	expect(described.map((id) => document.getElementById(id)?.textContent)).toContain(
+		'A # and six hex digits, like #1f6feb.'
+	);
 });
 
 it('says a refused archive in the question while it is asked, and on the page once it is not', () => {
