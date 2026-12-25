@@ -3,7 +3,7 @@ import { cloneRequest } from './clone-request';
 // whether a cookie this app writes may claim `Secure`: the scheme of the origin `BETTER_AUTH_URL`
 // pins, stamped on each request by the server entry. the scheme `request.url` carries is the
 // connection's, and DEPLOY.md ends TLS at a proxy, so with `TRUSTED_PROXY_HEADER` unset
-// (./forwarded-proto.ts) every request reads as `http:` and a cookie keyed on it is never `Secure`.
+// (./forwarded-proto.ts) a page load reads as `http:` and a cookie keyed on it is not `Secure`.
 // with no usable pin the request's scheme decides, so `pnpm dev` over plain http keeps cookies a
 // browser stores.
 //

@@ -47,8 +47,8 @@ catalog:
   # minimal set for bold, italic, bullet and numbered lists, and links — `@tiptap/extension-list`
   # carries `BulletList`, `OrderedList` and `ListItem`.
   '@ark-ui/react': 5.39.2
-  '@conform-to/react': 1.21.1
-  '@conform-to/zod': 1.21.1
+  '@conform-to/react': 1.21.5
+  '@conform-to/zod': 1.21.5
   '@react-router/dev': 8.5.5
   '@react-router/fs-routes': 8.5.5
   '@tiptap/core': 3.31.3

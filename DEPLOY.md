@@ -46,6 +46,8 @@ Put the `https` proxy in front, then set `BETTER_AUTH_URL` to the public origin 
 
 ### Behind a proxy
 
+The proxy must pass the original `Host` header (in nginx, `proxy_set_header Host $http_host;`). Without it, every form is refused, sign-in included.
+
 Set `TRUSTED_PROXY_HEADER` to the header your proxy writes the client address into, such as `x-forwarded-for`. Unset, every donor shares the proxy's one rate-limit bucket ([Your address](docs/configuration.md#your-address)).
 
 ## 3. Organisation, mail, payments

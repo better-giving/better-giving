@@ -45,6 +45,8 @@ To let invited members sign in with Google, create a Web application OAuth 2.0 c
 
 With `TRUSTED_PROXY_HEADER` unset, the client address is the TCP peer (`packages/app/src/lib/server/runtime/client-ip.ts`). Behind a proxy that peer is the proxy, and every donor shares one rate-limit bucket. Set the variable to the header your proxy writes the client address into, such as `x-forwarded-for` (its right-most entry is read). The app also reads `x-forwarded-proto` for the scheme once a proxy header is set. Set it only when every request passes through that proxy.
 
+The proxy must pass the original `Host` header. A form is accepted only from a page on the host the request names, so a proxy that sends its own `Host`, as nginx does by default, has every form refused, sign-in included.
+
 The session cookie is `Secure` unless `NODE_ENV` is not `production` and the origin is loopback (`isLoopbackHost` in `packages/app/src/lib/server/auth/env.ts`: `localhost`, a host ending in `.localhost`, `127.x` or `[::1]`). The image sets `NODE_ENV=production`, so a deployment's cookie is always `Secure`: a browser served the page over plain `http` may drop it, and sign-in returns to the form with no error. Serve the deployment over `https`.
 
 With `NODE_ENV=production`, the server refuses to start on a `BETTER_AUTH_URL` naming a loopback host, because every link it builds, mailed sign-in links included, would name the server's own machine (`loopbackPinRefusal` in the same file). `pnpm dev` and any other `NODE_ENV` take it.

@@ -10,11 +10,11 @@ catalogs:
       specifier: 5.39.2
       version: 5.39.2
     '@conform-to/react':
-      specifier: 1.21.1
-      version: 1.21.1
+      specifier: 1.21.5
+      version: 1.21.5
     '@conform-to/zod':
-      specifier: 1.21.1
-      version: 1.21.1
+      specifier: 1.21.5
+      version: 1.21.5
     '@react-router/dev':
       specifier: 8.5.5
       version: 8.5.5
@@ -130,10 +130,10 @@ importers:
         version: link:../operator
       '@conform-to/react':
         specifier: 'catalog:'
-        version: 1.21.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        version: 1.21.5(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@conform-to/zod':
         specifier: 'catalog:'
-        version: 1.21.1(zod@4.6.7)
+        version: 1.21.5(zod@4.6.7)
       '@libsql/client':
         specifier: 0.18.0
         version: 0.18.0
@@ -851,17 +851,17 @@ packages:
     resolution: {integrity: sha512-ooWCrlZP11i8GImSjTHYHLkvFDP48nS4+204nGb1RiX/WXYHmJA2III9/e2DWVabCESdW7hBAEzHRqUn9OUVvQ==}
     engines: {node: '>=0.1.90'}
 
-  '@conform-to/dom@1.21.1':
-    resolution: {integrity: sha512-pYnhrJoM1xDbAx36rVxxm4643TFWwquTDoI8abtgnC40XIHDZDUhy3pIrZrv+QjwtLEgSWGP5GX/LqJ+IDfe/Q==}
+  '@conform-to/dom@1.21.5':
+    resolution: {integrity: sha512-HMQ4Jt0sg7K4puW/JFCDBqahHz3+INAbmyGSMs0BrPDFpzHAfwl6AhbqZztrZjefTopDlTFnXvMFgIHrmfwJyg==}
 
-  '@conform-to/react@1.21.1':
-    resolution: {integrity: sha512-q0kzC5dEHL4okfmdbih95OfuelXw6xlLeN9WvtxQ7CP047D6A5lRK+0DykZZHCFP4idsQzC8NUBQd/tkKXPukg==}
+  '@conform-to/react@1.21.5':
+    resolution: {integrity: sha512-gRsqCNswfUgFhU28TpV+LSTKbYmWiqCS2u7G+WulZdD4elcaDEyFQxTMk3edsKlHzth0Gf0KEItrNQ1+ac231w==}
     peerDependencies:
       react: '>=18'
       react-dom: '>=18'
 
-  '@conform-to/zod@1.21.1':
-    resolution: {integrity: sha512-VqMuYoUVtZJ57P1EYD4tDuOyOaN5jiep1Ui6BRl7aP1m6tA8Do+mKioR7WXkGKULiNsjgPR7/FyWLtMUmtJNHg==}
+  '@conform-to/zod@1.21.5':
+    resolution: {integrity: sha512-dR2xlyepUTaYOZY+g67gYajCHxz4108F5chkO/yKVKs8Iheu7vRzlJGB9qeh4ww9jEQ2qMBqPWEWpJkedX1/RA==}
     peerDependencies:
       zod: ^3.21.0 || ^4.0.0
 
@@ -7200,17 +7200,17 @@ snapshots:
   '@colors/colors@1.5.0':
     optional: true
 
-  '@conform-to/dom@1.21.1': {}
+  '@conform-to/dom@1.21.5': {}
 
-  '@conform-to/react@1.21.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@conform-to/react@1.21.5(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
-      '@conform-to/dom': 1.21.1
+      '@conform-to/dom': 1.21.5
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
 
-  '@conform-to/zod@1.21.1(zod@4.6.7)':
+  '@conform-to/zod@1.21.5(zod@4.6.7)':
     dependencies:
-      '@conform-to/dom': 1.21.1
+      '@conform-to/dom': 1.21.5
       zod: 4.6.7
 
   '@drizzle-team/brocli@0.10.2': {}

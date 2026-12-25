@@ -57,6 +57,27 @@ describe('the scheme a request is read with', () => {
 		expect(request.url).toBe('http://donate.example.org/login?next=%2Fadmin');
 	});
 
+	it.each([undefined, 'fly-client-ip'])(
+		'is https for a post from an https page on its own host, with the proxy header %j',
+		(trustedHeader) => {
+			const request = withForwardedProto(
+				arrived({ origin: 'https://donate.example.org' }, { method: 'POST' }),
+				trustedHeader
+			);
+
+			expect(request.url).toBe('https://donate.example.org/login?next=%2Fadmin');
+		}
+	);
+
+	it.each(['https://evil.example', 'https://donate.example.org:8443', 'null'])(
+		'is the connection’s for a post whose origin is %j',
+		(origin) => {
+			const request = withForwardedProto(arrived({ origin }, { method: 'POST' }), undefined);
+
+			expect(request.url).toBe('http://donate.example.org/login?next=%2Fadmin');
+		}
+	);
+
 	it('keeps the method, the headers and the body', async () => {
 		const request = withForwardedProto(
 			arrived(

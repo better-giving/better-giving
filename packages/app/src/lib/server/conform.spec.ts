@@ -122,8 +122,7 @@ describe('a submitted form', () => {
 	});
 
 	it('refuses a row index past the bound on a body’s shape', async () => {
-		// the index is the client's to choose and conform builds a sparse array up to it, so an
-		// unbounded one is a worker's cpu spent assembling a rejection nobody asked for.
+		// the index is the client's to choose, and nothing this app renders holds a list that long.
 		const body = complete();
 		body.append('allowed_origins[100000]', 'https://example.org');
 
@@ -136,6 +135,26 @@ describe('a submitted form', () => {
 
 		expect((thrown as Response).status).toBe(400);
 		await expect((thrown as Response).text()).resolves.toContain('allowed_origins[100000]');
+	});
+
+	it('refuses a list that skips a row, and a box sent thousands of times', async () => {
+		const skipped = complete();
+		skipped.delete('allowed_origins');
+		skipped.append('allowed_origins[0]', 'https://example.org');
+		skipped.append('allowed_origins[2]', 'https://example.com');
+		const repeated = complete();
+		for (let i = 0; i < 10_000; i++) repeated.append('name', 'Spring appeal');
+
+		let thrown: unknown;
+		try {
+			parseForm(skipped, FORM);
+		} catch (raised) {
+			thrown = raised;
+		}
+
+		expect((thrown as Response).status).toBe(400);
+		await expect((thrown as Response).text()).resolves.toContain('`allowed_origins` skips a row');
+		expect(parseForm(repeated, FORM).ok).toBe(false);
 	});
 
 	it('refuses a bracketed name that is not a row', async () => {
