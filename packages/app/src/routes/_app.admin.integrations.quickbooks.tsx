@@ -33,7 +33,7 @@ import { formPress } from '$lib/admin/unreached';
 import { resultFor, whichForm } from '$lib/admin/use-admin-form';
 import { defineForm, type FormRejection, WHICH_FORM } from '$lib/forms/definition';
 import { readAccountingDate } from '$lib/ledger/input-schema';
-import { retryFailedEntries } from '$lib/server/accounting/backlog';
+import { forgetWaitingReasons, retryFailedEntries } from '$lib/server/accounting/backlog';
 import { connectFlowOrigin, mintConnectLink } from '$lib/server/accounting/connect-link';
 import {
 	type ChosenAccount,
@@ -282,7 +282,15 @@ export async function action({ context, request }: Route.ActionArgs) {
 			return invalid(409, submission.reject({ formErrors: [NOT_CONNECTED] }));
 		}
 		const chart = await createAccountingProvider(context.get(platform).env, db).listAccounts();
-		if (!chart.ok) return invalid(500, submission.reject({ formErrors: [saysWhy(chart.detail)] }));
+		if (!chart.ok) {
+			// a refused save leaves the page as it was loaded, so the sign-in shows only on a reload.
+			const { fix } = chart.detail;
+			const detail =
+				chart.reason === 'reconnect_needed' && fix === null
+					? { ...chart.detail, fix: 'Reload the page, then sign in again.' }
+					: chart.detail;
+			return invalid(500, submission.reject({ formErrors: [saysWhy(detail)] }));
+		}
 
 		const refused: Record<string, string[]> = {};
 		const chosen: Partial<Record<AccountRole, ChosenAccount | null>> = {};
@@ -310,6 +318,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 			nowpaymentsBalance: chosen.nowpaymentsBalance ?? null,
 			undepositedFunds: chosen.undepositedFunds ?? null
 		});
+		await forgetWaitingReasons(db);
 		return { saved: true as const };
 	}
 }
@@ -891,7 +900,7 @@ function Backlog({ backlog }: { readonly backlog: QuickbooksRead['backlog'] }) {
 		<fetcher.Form method="post" className="adm-stack">
 			<input {...whichForm(RETRY_FORM.id)} />
 			{backlog === null ? null : (
-				// one press answers both, so they stand together on the step each message keeps above it.
+				// one press answers both, so they stand together.
 				<>
 					<div>
 						<h3 className="adm-sync-lead adm-sync-lead--needed">
@@ -973,7 +982,7 @@ function Reasons({
 	if (first === undefined) return null;
 	if (rest.length === 0) return <Reason why={first.reason} />;
 	return (
-		<dl className="ds-dl adm-reasons adm-column">
+		<dl className="ds-dl adm-column">
 			{reasons.map(({ reason, entries }) => (
 				<div key={JSON.stringify(reason)} className="ds-dl-row adm-reasons__row">
 					<dt className="ds-dl-term">{entriesSay(entries)}</dt>

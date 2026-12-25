@@ -59,7 +59,7 @@ import type { ProcessorName } from '../payments/provider';
  *                         come back without somebody re-authorising it.
  *   not_found           — nothing in the books carries the id handed over.
  *   unmapped_account    — a posting names one of this app's accounts that no role covers, so there
- *                         is no account in the company's books to put it in. `detail` names it.
+ *                         is no account in the company's books to put it in.
  *   invalid_record      — the provider refused the payload. the same payload is refused the same
  *                         way every time, until the data or the mapping changes.
  *   rate_limited        — the provider is shedding load.
@@ -144,9 +144,12 @@ export type RefusalWords = {
 	readonly problem: string;
 	/** what an operator does about it, or null where there is nothing to do. */
 	readonly fix: string | null;
-	/** the ledger's own message, word for word but for what a donor sent, or null where it gave none. */
+	/** the ledger's own message, cut short and less what a donor sent, or null where it gave none. */
 	readonly message: string | null;
-	/** the ledger's own code for the refusal, which its support asks for, or null where it gave none. */
+	/**
+	 * the ledger's own code for the refusal, which its support asks for, or null where it gave none.
+	 * a refused payload that came back with neither code nor message holds the HTTP status instead.
+	 */
 	readonly code: string | null;
 };
 

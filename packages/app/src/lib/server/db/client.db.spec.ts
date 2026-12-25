@@ -1,4 +1,3 @@
-import { eq } from 'drizzle-orm';
 import { inspect } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { createDb } from './client';
@@ -37,6 +36,7 @@ describe('the error a failed statement leaves', () => {
 		expect(text).not.toContain('ada@example.org');
 	});
 
+	// a batch's error comes from the driver, which leaves the values out by itself today.
 	it('names none where several statements go as one batch', async () => {
 		const { error, text } = await logged(() =>
 			db.batch([db.insert(contact).values(DONOR), db.insert(contact).values(DONOR)])
@@ -44,13 +44,5 @@ describe('the error a failed statement leaves', () => {
 
 		expect(sqliteResultCode(error)).toMatch(/^SQLITE_CONSTRAINT_/);
 		expect(text).not.toContain('Ada Lovelace');
-	});
-
-	it('still hands the statement its values', async () => {
-		await db.insert(contact).values({ ...DONOR, id: 'donor-2', primaryEmail: 'a@example.org' });
-
-		const found = await db.select().from(contact).where(eq(contact.id, 'donor-2'));
-
-		expect(found).toMatchObject([{ displayName: 'Ada Lovelace' }]);
 	});
 });

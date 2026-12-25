@@ -774,9 +774,7 @@ export function createQuickbooksProvider(
 			return failed(
 				'invalid_record',
 				'The money would move out of and back into the same QuickBooks account.',
-				{
-					fix: 'Choose separate accounts under Accounts, or record it in QuickBooks by hand.'
-				}
+				{ fix: 'Record it in QuickBooks by hand, if you keep separate accounts for it there.' }
 			);
 		}
 
@@ -1192,9 +1190,9 @@ type Keyed = { readonly key: string; readonly revision: string };
  * was and for a period it does not publish — so a gift refused, and retried once somebody fixed the
  * cause, would be refused again by the replay. the body moves the id when the fix was here (another
  * account picked); the revision moves it when the fix was inside QuickBooks (books reopened, an
- * account made active), because every refusal recorded on the row moves it. a call that never
- * answered and a run that died write nothing, so their retry repeats the id and Intuit answers it
- * with the record it made. 36 + 1 + 12 fits the 50 characters Intuit allows outside a batch.
+ * account made active), because every row-level refusal moves it. a call that never answered and a
+ * run that died leave it where it was, so their retry repeats the id and Intuit answers it with the
+ * record it made. 36 + 1 + 12 fits the 50 characters Intuit allows outside a batch.
  */
 async function requestIdFor(keyed: Keyed, json: unknown): Promise<string> {
 	const digest = await crypto.subtle.digest(
@@ -1279,7 +1277,7 @@ function classify(answer: Answer): AccountingFailure {
 	const closedPeriod = faultCoded(answer.body, CLOSED_PERIOD_FAULT);
 	const said = faultWords(answer, companyFault ?? closedPeriod ?? faults(answer.body)[0]);
 	if (answer.status === 429) return failed('rate_limited', THROTTLED);
-	if (answer.status >= 500) return failed('provider_error', ITS_SIDE);
+	if (answer.status >= 500) return failed('provider_error', ITS_SIDE, said);
 	if (answer.status === 401) return failed('reconnect_needed', TURNED_DOWN, said);
 	// the whole run stops on it like a dead credential, but the repair is at Intuit rather than a
 	// reconnect: the connected user's role, or the company's subscription.
@@ -1287,7 +1285,10 @@ function classify(answer: Answer): AccountingFailure {
 		return failed(
 			'reconnect_needed',
 			'The person who connected QuickBooks isn’t allowed to add entries, or the subscription doesn’t include it.',
-			{ ...said, fix: 'Give them permission in QuickBooks, or change the subscription.' }
+			{
+				...said,
+				fix: 'Give them permission in QuickBooks, connect as someone who has it, or change the subscription.'
+			}
 		);
 	}
 	if (answer.status === 404) {
@@ -1332,7 +1333,10 @@ function classify(answer: Answer): AccountingFailure {
  * the record and a value it repeats in any other spelling than the one sent is not struck.
  */
 function faultWords(answer: Answer, fault: unknown): Pick<RefusalWords, 'message' | 'code'> {
-	const message = redacted(stringField(fault, 'Message'), answer.sent);
+	const message = redacted(
+		stringField(fault, 'Message') ?? stringField(fault, 'message'),
+		answer.sent
+	);
 	return {
 		message: message?.slice(0, PROVIDER_QUOTE_MAX) ?? null,
 		code: stringField(fault, 'code')
@@ -1353,8 +1357,17 @@ function faultCoded(body: unknown, code: string): unknown {
 }
 
 function faults(body: unknown): unknown[] {
-	const errors = field(field(body, 'Fault'), 'Error');
+	const fault = faultOf(body);
+	const errors = field(fault, 'Error') ?? field(fault, 'error');
 	return Array.isArray(errors) ? errors : [];
+}
+
+/**
+ * the fault in a refusal. the Accounting API spells its keys with capitals, and Intuit's gateway,
+ * which refuses a sign-in or an app before the API sees the call, spells them without.
+ */
+function faultOf(body: unknown): unknown {
+	return field(body, 'Fault') ?? field(body, 'fault');
 }
 
 /**
@@ -1429,11 +1442,11 @@ function numberField(body: unknown, key: string): number | null {
 }
 
 /**
- * Intuit's own words about a refusal, bounded and stripped of anything token-shaped.
+ * Intuit's own words about a refused credential, cut to {@link PROVIDER_QUOTE_MAX}.
  *
- * the sentence is read by an operator and lands in `quickbooks_sync.last_error`, and a refused
- * credential is described by quoting the credential — so the quote carries the code and the
- * message, never the body whole.
+ * an operator reads them on the QuickBooks page, and one that stops a run is kept in
+ * `quickbooks_connection.stopped_reason`. a refused credential can be described by quoting the
+ * credential, so they are one field's sentence or code, never the body whole.
  */
 function quoted(body: unknown): string | null {
 	const words =
@@ -1453,7 +1466,7 @@ function quoted(body: unknown): string | null {
  * page alone.
  */
 function refused(failure: AccountingFailure, response: Response, body: unknown): AccountingFailure {
-	const type = stringField(field(body, 'Fault'), 'type');
+	const type = stringField(faultOf(body), 'type');
 	const codes = faults(body).map((fault) => stringField(fault, 'code'));
 	console.error(
 		'QuickBooks refused a call:',

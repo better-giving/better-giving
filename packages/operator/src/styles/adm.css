@@ -1139,6 +1139,11 @@
 		line-height: var(--admin-lh-snug);
 	}
 
+	/* centred on the first line, as the mark in a message is. */
+	.adm-sync-lead > .adm-mark {
+		margin-block-start: calc((1lh - var(--admin-mark-size)) / 2);
+	}
+
 	.adm-sync-lead--needed {
 		color: var(--admin-tone-attention-ink);
 	}

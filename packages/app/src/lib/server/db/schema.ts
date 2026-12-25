@@ -2585,9 +2585,9 @@ export const quickbooksConnection = sqliteTable(
 		 * why QuickBooks refuses everything this deployment sends, as JSON, or null where it does not:
 		 * a dead credential, a missing permission or an ended subscription.
 		 *
-		 * here and not on a queue row, because a stopped run marks no row
-		 * (../accounting/deliver.ts). written and cleared by each run that tried to send, and
-		 * cleared by a connect.
+		 * here and not on a queue row, because a run it stops marks no row
+		 * (../accounting/deliver.ts). written by each run it stops, and cleared by a run that tried an
+		 * entry and was not stopped, and by a connect.
 		 */
 		stoppedReason: text('stopped_reason', { mode: 'json' }).$type<RefusalWords>()
 	},
@@ -2712,7 +2712,10 @@ export const quickbooksSync = sqliteTable(
 		 */
 		remoteId: text('remote_id'),
 
-		/** why the last send failed, as JSON, so the QuickBooks page can show it without a log. */
+		/**
+		 * why the last send failed, as JSON, so the QuickBooks page can show it without a log. null
+		 * again once it is sent, or once somebody acts on the reason (../accounting/backlog.ts).
+		 */
 		lastError: text('last_error', { mode: 'json' }).$type<RefusalWords>(),
 
 		/**

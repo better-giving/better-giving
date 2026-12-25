@@ -1408,7 +1408,7 @@ describe('sending a correction', () => {
 			retryable: false,
 			detail: {
 				problem: 'The money would move out of and back into the same QuickBooks account.',
-				fix: expect.stringContaining('by hand')
+				fix: 'Record it in QuickBooks by hand, if you keep separate accounts for it there.'
 			}
 		});
 	});
@@ -1575,7 +1575,7 @@ describe('sending a reversal', () => {
 			retryable: false,
 			detail: {
 				problem: 'The money would move out of and back into the same QuickBooks account.',
-				fix: expect.stringContaining('by hand')
+				fix: 'Record it in QuickBooks by hand, if you keep separate accounts for it there.'
 			}
 		});
 	});
@@ -1730,6 +1730,36 @@ describe('what a refusal leaves in the log', () => {
 		});
 		expect(lines()).toEqual([
 			'QuickBooks refused a call: reason=invalid_record status=400 type=ValidationFault code=6210 intuit_tid=1-6750a1b2-0123456789abcdef'
+		]);
+	});
+
+	it('keeps the code Intuit’s gateway refuses with, for the page and the log', async () => {
+		const lines = logging();
+		// the gateway answers ahead of the Accounting API, and spells the fault's keys without capitals.
+		serving(() => ({
+			status: 403,
+			headers,
+			json: {
+				fault: {
+					error: [
+						{
+							message: 'message=ApplicationAuthorizationFailed; errorCode=003100; statusCode=403',
+							code: '3100'
+						}
+					],
+					type: 'SERVICE'
+				}
+			}
+		}));
+
+		const refused = await createQuickbooksProvider(CREDENTIALS, store()).listAccounts();
+
+		expect(refused).toMatchObject({
+			ok: false,
+			detail: { message: expect.stringContaining('ApplicationAuthorizationFailed'), code: '3100' }
+		});
+		expect(lines()).toEqual([
+			'QuickBooks refused a call: reason=reconnect_needed status=403 type=SERVICE code=3100 intuit_tid=1-6750a1b2-0123456789abcdef'
 		]);
 	});
 

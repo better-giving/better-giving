@@ -24,8 +24,8 @@ import { startDayOf } from './start-day';
 
 // where this deployment's books stand at QuickBooks, as the dashboard's
 // QuickBooks screen draws it (../../../routes/_app.admin.integrations.quickbooks.tsx): the keys, the redirect address to
-// register at Intuit, the company, the chart its accounts are picked from, and the gifts that
-// did not sync.
+// register at Intuit, the company, the chart its accounts are picked from, and the entries held up,
+// with why.
 //
 // read-only, and every fact is assembled here so the screen is handed plain values: the chart is
 // Intuit's and is read through the port with the deployment's own keys, and the rest are rows.
@@ -88,11 +88,17 @@ export type QuickbooksScreen = {
 	 * chart was refused as well: the Connect step says why there.
 	 */
 	readonly stopped: RefusalWords | null;
-	/** how far behind the books are, in words, or null where nothing below says entries are held up. */
+	/**
+	 * how far behind the books are, in words, or null where {@link stopped}, {@link backlog} and
+	 * {@link retried} all are.
+	 */
 	readonly behind: string | null;
 	/** the entries given up on, or null where none was or no company is connected to retry them for. */
 	readonly backlog: QuickbooksBacklogLine | null;
-	/** the entries refused at least once and sent again by themselves, or null where nothing is sent. */
+	/**
+	 * the entries refused at least once and sent again by themselves, or null where there are none or
+	 * nothing is being sent.
+	 */
 	readonly retried: QuickbooksRetriedLine | null;
 };
 
@@ -186,7 +192,7 @@ export async function readQuickbooksScreen(
 	const chart = await chartWithin(createAccountingProvider(env, db).listAccounts(), deferred);
 	const lapsed = !chart.ok && chart.reason === 'reconnect_needed';
 	const waiting = backlog.oldestWaitingAt !== null;
-	const stopped = chart.ok && waiting ? connection.stoppedReason : null;
+	const stopped = waiting && !lapsed ? connection.stoppedReason : null;
 	const retriedEntries = backlog.retriedReasons.reduce((sum, line) => sum + line.entries, 0);
 	// nothing is sent again by itself while the connection is refused.
 	const retried =

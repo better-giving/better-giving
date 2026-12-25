@@ -11,6 +11,7 @@ import type { EmailMessage, EmailProvider } from '../email/provider';
 import { PACE } from '../outbox/budget';
 import { post, postingStatements, type Posting } from '../ledger/posting';
 import type { Settlement } from '../payments/provider';
+import { readQuickbooksBacklog, retryFailedEntries } from './backlog';
 import { connectQuickbooks, readQuickbooksConnection } from './connection';
 import { dueRows, sendDueEntries, sendQueuedEntry } from './deliver';
 import {
@@ -523,6 +524,10 @@ describe('the due backlog', () => {
 			leasedUntil: null,
 			attempts: 1
 		});
+		// the notice counts the row from here, so the page it links to says why.
+		expect((await readQuickbooksBacklog(db, NOW)).retriedReasons).toMatchObject([
+			{ reason: { problem: 'QuickBooks could not be reached (TimeoutError).' }, entries: 1 }
+		]);
 	});
 
 	it.each([
@@ -838,6 +843,7 @@ describe('the failure notice', () => {
 
 		// a refusal quotes Intuit, whose words name what is in the company's books.
 		expect(JSON.stringify(mail.sent[0])).not.toContain('Intuit refused the payload.');
+		expect(JSON.stringify(mail.sent[0])).not.toContain('The books are closed');
 		expect(JSON.stringify(mail.sent[0])).not.toContain('QuickBooks answered 502.');
 		expect(mail.sent[0]?.text).toContain(
 			'What to do: Open your QuickBooks settings to see why, at ' +
@@ -944,6 +950,16 @@ describe('the failure notice', () => {
 		expect(qb.asked).toEqual([]);
 		expect(mail.sent).toEqual([]);
 		expect(await row(sent)).toEqual(before);
+	});
+
+	it('says nothing about gifts somebody has just asked to be tried again', async () => {
+		await givenUpOn(await queuedGift(), 2 * 24 * 60 * MINUTE);
+		await retryFailedEntries(db);
+		const mail = mailer();
+
+		await sendDueEntries(deps(provider().port, mail.port), new Date());
+
+		expect(mail.sent).toEqual([]);
 	});
 
 	it('counts a gift whose run died holding it, once the lease is out', async () => {

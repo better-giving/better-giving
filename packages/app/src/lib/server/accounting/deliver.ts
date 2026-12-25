@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { entryGroup, quickbooksConnection, quickbooksSync } from '../db/schema';
 import { alert } from '../email/alert';
@@ -65,12 +65,13 @@ import { readSendable } from './record';
 // status of any.
 //
 //   pending — owed and not finished, whether or not it has failed before. `attempts` counts the
-//             tries and `last_error` holds the last one's words.
+//             tries and `last_error` says why the last one was refused, until somebody acts on it
+//             (./backlog.ts).
 //   sent    — finished. `remote_id` is written by the same statement, so a row cannot read as sent
 //             with nothing to point at; a row holding one is never sent again, whatever an
 //             accountant does to that record afterwards (../db/schema.ts).
 //   failed  — given up on, and reached only from a row-level terminal refusal. it is what the
-//             QuickBooks screen counts, and a retry there is that row put back to `pending`.
+//             QuickBooks page offers to retry, and a retry is that row put back to `pending`.
 //
 // ---------------------------------------------------------------------------
 // where a refusal lands, and it is not `retryable` alone.
@@ -83,7 +84,7 @@ import { readSendable } from './record';
 // would leave an operator repairing rows instead of the one thing that is wrong. the one exception
 // is the attempt on a provider that could not be reached, which stays, because that call may have
 // created the record before the wait ran out — and `attempts` is what the next send reads to know
-// it has to look before it posts (./quickbooks.ts).
+// it has to look before it posts (./quickbooks.ts). that row keeps the reason as well.
 //
 // four are about this row and no later run answers them differently — an id nothing carries, an
 // account no role stands for, a payload the provider refused, a record this app should never have
@@ -114,13 +115,15 @@ import { readSendable } from './record';
 //
 // **rows failing.** a run that ends with rows given up on, or waiting after a failure, reports the
 // whole of that set. a row that reaches `sent` leaves it, so a backlog that clears and then fails
-// again is a fresh outage and is reported whatever the cooldown says.
+// again is a fresh outage and is reported whatever the cooldown says. a row whose reason somebody
+// acted on leaves it too, until it is refused again (`failing` below).
 //
 // **the run blocked.** a run that stopped has failed no row, so row state says nothing at all
 // about a backlog piling up behind a dead credential — which is the outage most worth an email. it
 // is reported off the blocking reason instead, over every unfinished row and stamped the same way.
-// a refusal only a person can lift is kept on the connection for the QuickBooks page
-// (`stoppedReason` in ../db/schema.ts); the page finds the others for itself, or they clear.
+// a connection QuickBooks refuses (`reconnect_needed`) is kept for the QuickBooks page
+// (`stoppedReason` in ../db/schema.ts); the page shows a missing company or account for itself, and
+// the other reasons clear.
 // three of the six reasons say nothing here: a throttled provider clears itself within a run or
 // two, a credential that could not be stored is renewed again by the next run while the one held
 // still renews — and once it stops, that refusal is a dead credential, which says so at once —
@@ -296,9 +299,11 @@ function unclaimed(now: Date) {
  * the rows an operator is told about at `now`: given up on, or waiting after a failure.
  *
  * a `pending` row with no attempt behind it is a gift queued a moment ago and is nobody's problem,
- * which is what keeps an ordinary minute's gifts out of an outage's count. a row under a live claim
- * is not waiting either: the claim counted its attempt before any answer came, so it is a send in
- * flight. once that lease is out, the run holding it died, and the row is counted.
+ * which is what keeps an ordinary minute's gifts out of an outage's count. so is a row tried before
+ * with no refusal standing on it, as where somebody acted on the last one and it has not been tried
+ * since (./backlog.ts). a row under a live claim is not waiting either: the claim counted its
+ * attempt before any answer came, so it is a send in flight. once that lease is out, the run holding
+ * it died, and the row is counted.
  */
 export function failing(now: Date) {
 	return or(
@@ -306,7 +311,10 @@ export function failing(now: Date) {
 		and(
 			eq(quickbooksSync.status, 'pending'),
 			gt(quickbooksSync.attempts, 0),
-			or(isNull(quickbooksSync.leasedUntil), lte(quickbooksSync.leasedUntil, now))
+			or(
+				and(isNull(quickbooksSync.leasedUntil), isNotNull(quickbooksSync.lastError)),
+				lte(quickbooksSync.leasedUntil, now)
+			)
 		)
 	);
 }
@@ -322,7 +330,7 @@ const UNFINISHED = inArray(quickbooksSync.status, ['pending', 'failed']);
 /**
  * where a refusal lands.
  *
- *   run     — the whole backlog is behind this one fault. no row is touched and the run ends.
+ *   run     — the whole backlog is behind this one fault. no row changes status and the run ends.
  *   row     — this row will be refused the same way forever. it becomes `failed`.
  *   attempt — worth asking again. the row stays `pending` and waits out its backoff.
  */
@@ -606,12 +614,14 @@ async function land(
 			}
 		: addressed;
 	if (landing === 'run') {
-		// the row is left exactly as it stands, minus the claim: nothing about it is why the run
-		// stopped, and the next run has to be free to read it again.
+		// the row is left as it stands, minus the claim: nothing about it is why the run stopped, and
+		// the next run has to be free to read it again. one that keeps its attempt says why, since it
+		// is counted as waiting after a failure from here ({@link failing}).
 		await db
 			.update(quickbooksSync)
 			.set({
 				...claimLeaves,
+				...(givesBack ? {} : { lastError: failure.detail }),
 				leasedUntil: null,
 				updatedAt: sql`${quickbooksSync.updatedAt}`
 			})

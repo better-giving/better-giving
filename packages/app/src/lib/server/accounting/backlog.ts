@@ -18,6 +18,8 @@ import type { RefusalWords } from './provider';
 // offering.** a row that was given up on is one no later run reads (`failed` in ./deliver.ts), so
 // something has to put it back — and what is being repaired is never the row itself but the mapping
 // or the connection behind it, which the operator has just fixed on the screen this press sits on.
+// saving the accounts there also clears the reasons off waiting rows (`forgetWaitingReasons` below),
+// and changes nothing else about them.
 // no press here deletes a row and none marks one sent: a gift owed to the books stays owed, and a
 // row claiming a record that was never created is a gift nothing will ever find. the one thing that
 // removes a row is moving the start date later (./outbox.ts), and only a row no run has ever sent:
@@ -71,8 +73,8 @@ const giftRow = alias(quickbooksSync, 'gift_row');
 /**
  * the queue as it stands at `now`, in one batch: two aggregates over the index the sweep already
  * has, the reasons on the rows an operator is told about (`failing` in ./deliver.ts), and the
- * reversals held behind a gift given up on — each keyed on the gift's own payment row or a refund of it
- * (`giftOf` in ./outbox.ts).
+ * reversals held behind a gift given up on — each keyed on the gift's own payment row or a refund
+ * of it (`giftOf` in ./outbox.ts).
  */
 export async function readQuickbooksBacklog(db: Db, now: Date): Promise<QuickbooksBacklog> {
 	const waitsOn = giftOf(entryGroup.sourceId);
@@ -136,6 +138,9 @@ export async function readQuickbooksBacklog(db: Db, now: Date): Promise<Quickboo
  * already reported — and the next failure behind it, on rows an operator has just asked to be tried
  * again, would go out to nobody.
  *
+ * **the reason goes too.** somebody has just acted on it, and a row waiting with no reason is one the
+ * page and the notice leave alone (`failing` in ./deliver.ts) until it is refused again.
+ *
  * `attempts` is left where it is. above zero it says a send may have reached QuickBooks, so the
  * next one looks before it posts and a start-date move never drops the row (./deliver.ts,
  * ./outbox.ts) — zeroing it here would post a gift already in the books a second time. the backoff
@@ -146,8 +151,22 @@ export async function readQuickbooksBacklog(db: Db, now: Date): Promise<Quickboo
 export async function retryFailedEntries(db: Db): Promise<number> {
 	const retried = await db
 		.update(quickbooksSync)
-		.set({ status: 'pending', notifiedAt: null })
+		.set({ status: 'pending', notifiedAt: null, lastError: null })
 		.where(eq(quickbooksSync.status, 'failed'))
 		.returning({ entryGroupId: quickbooksSync.entryGroupId });
 	return retried.length;
+}
+
+/**
+ * drops the reasons off the rows a run tries again by itself, once the accounts are saved: a reason
+ * naming a missing account would stand under the picker that now holds one until the row's next try.
+ *
+ * `updated_at` is held, since the wait and the request id are both read off it (./deliver.ts,
+ * ./quickbooks.ts).
+ */
+export async function forgetWaitingReasons(db: Db): Promise<void> {
+	await db
+		.update(quickbooksSync)
+		.set({ lastError: null, updatedAt: sql`${quickbooksSync.updatedAt}` })
+		.where(and(eq(quickbooksSync.status, 'pending'), isNotNull(quickbooksSync.lastError)));
 }

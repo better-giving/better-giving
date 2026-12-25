@@ -597,9 +597,22 @@ describe('a connected company', () => {
 		const waiting = (await drawn()).quickbooks;
 
 		expect(idle.stopped).toBeNull();
+		expect(idle.behind).toBeNull();
 		expect(waiting.stopped).toEqual(STOPPED);
 		expect(waiting.retried).toBeNull();
 		expect(waiting.behind).toMatch(/days$/);
+	});
+
+	it('still says nothing is being sent where the chart can’t be read either', async () => {
+		await connect();
+		await saveQuickbooksStop(db, STOPPED);
+		await refused('pending');
+		stub.accounts = failed('unreachable', 'QuickBooks couldn’t be reached.');
+
+		const screen = (await drawn()).quickbooks;
+
+		expect(screen.stopped).toEqual(STOPPED);
+		expect(screen.retried).toBeNull();
 	});
 
 	it('counts the refunds held behind a gift that did not sync, and the gifts they wait on', async () => {
@@ -807,6 +820,29 @@ describe('the accounts press', () => {
 		expect((await readQuickbooksConnection(db))?.accounts.income).toBeNull();
 	});
 
+	it('says to sign in again where QuickBooks has turned the connection down', async () => {
+		await connect();
+		stub.accounts = failed('reconnect_needed', 'QuickBooks turned this connection down.');
+
+		expect(await refusedBoxes(await press('quickbooks-accounts', PICKS))).toEqual({
+			'': ['QuickBooks turned this connection down. Reload the page, then sign in again.']
+		});
+	});
+
+	it('drops the reasons gifts were waiting for, which the save may have answered', async () => {
+		await connect();
+		await refused('pending');
+		stub.accounts = { ok: true, value: CHART };
+		const [before] = await db.select().from(quickbooksSync);
+
+		await press('quickbooks-accounts', PICKS);
+
+		expect((await drawn()).quickbooks.retried).toBeNull();
+		// the wait and the request id are both read off when the row last changed.
+		const [after] = await db.select().from(quickbooksSync);
+		expect(after?.updatedAt).toEqual(before?.updatedAt);
+	});
+
 	it('refuses the press where no company is connected', async () => {
 		expect((await press('quickbooks-accounts', PICKS)).status).toBe(409);
 	});
@@ -953,6 +989,17 @@ describe('the retry press', () => {
 			.select({ status: quickbooksSync.status, notifiedAt: quickbooksSync.notifiedAt })
 			.from(quickbooksSync);
 		expect(row).toEqual({ status: 'pending', notifiedAt: null });
+	});
+
+	it('leaves no reason on the page for what was just acted on', async () => {
+		await connect();
+		await givenUp();
+		stub.accounts = { ok: true, value: CHART };
+
+		await press('quickbooks-retry');
+
+		const { backlog, retried } = (await drawn()).quickbooks;
+		expect({ backlog, retried }).toEqual({ backlog: null, retried: null });
 	});
 
 	it('refuses the press where no company is connected, and repairs nothing', async () => {

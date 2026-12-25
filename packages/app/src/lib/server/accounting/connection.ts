@@ -358,7 +358,7 @@ export async function readQuickbooksConnection(db: Db): Promise<QuickbooksConnec
 	};
 }
 
-/** keeps why everything sent is refused, or null once something gets through. */
+/** keeps why everything sent is refused, or null once a run is no longer stopped by it. */
 export async function saveQuickbooksStop(db: Db, reason: RefusalWords | null): Promise<void> {
 	await db
 		.update(quickbooksConnection)
