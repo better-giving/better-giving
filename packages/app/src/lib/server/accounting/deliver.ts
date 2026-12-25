@@ -680,7 +680,7 @@ export async function sendDueEntries(deps: AccountingDeliveryDeps, now: Date): P
 /**
  * whether a row was queued by its own settlement rather than by a start-date move or a connect.
  *
- * a settlement's row copies its entry group's `created_at` and theirs is stamped later
+ * a settlement's row copies its entry group's `created_at` and theirs carries their own time
  * (./outbox.ts's `pendingRow`), so equality is the whole test.
  */
 const QUEUED_AS_SETTLED = sql`${quickbooksSync.createdAt} = ${entryGroup.createdAt}`;

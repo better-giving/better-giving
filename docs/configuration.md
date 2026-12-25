@@ -164,7 +164,7 @@ Moving the date forward removes earlier gifts and corrections from the queue onl
 
 A refund or dispute goes over only after its gift, and only to the company its gift went to. A refund of a gift QuickBooks received is sent after that gift, whatever day the refund lands. One of a gift the connected company never got, because it was dated before the start date or went to a company since disconnected, is never sent: those books hold nothing for it to take back. A dispute goes over the same way: the money leaving, the money put back if it is won, and any fee or amount its close corrects, won or lost.
 
-The site retries temporary sync failures automatically and emails you at most once a day while the problem lasts. If Intuit rejects the connection, choose **Sign in again**. Reconnecting to the same company keeps your accounts and start date. If you switch companies, the start date becomes the day you switch. Choose the new company’s accounts and select **Save accounts** before sync can resume.
+The site retries temporary sync failures automatically and emails you at most once a day while the problem lasts. If Intuit rejects the connection, choose **Sign in again**. Reconnecting to the same company keeps your accounts and start date. If you switch companies, the start date becomes the day you switch, but anything already sent to the old company isn’t sent to the new one. Choose the new company’s accounts and select **Save accounts** before sync can resume.
 
 Once the problem is fixed, choose **Try these again** for entries marked as failed. Reconnecting alone won’t resend them.
 

@@ -81,7 +81,7 @@ export type ChosenAccounts = Readonly<Record<AccountRole, ChosenAccount | null>>
  * the connection as the screen that made it reads it back.
  *
  * no token on it, and that is the whole shape: a screen renders the company, the accounts and the
- * date gifts are sent from, and none of those is a credential. the adapter's own read is
+ * date gifts are queued from, and none of those is a credential. the adapter's own read is
  * {@link quickbooksStore} and is the only one that carries tokens at all.
  */
 export type QuickbooksConnectionView = {
@@ -128,8 +128,8 @@ export type NewConnection = {
  * set across any number of reconnects until an operator saves accounts — so a second trip through
  * Intuit's consent screen after a move is not a first connect that fills itself.
  *
- * **`start_at` is kept for the same company and starts again for another.** it says how much of the
- * history a company's books are sent, and a company just connected is sent what a first one is.
+ * **`start_at` is kept for the same company and starts again for another.** it says how far back
+ * the history is queued for one company's books, so another starts from its own connect's day.
  *
  * answers with the company the row held before, or null where none was connected. it is read in
  * the same `batch()` as the write, so it is the row this write replaced and not one a second

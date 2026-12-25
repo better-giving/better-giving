@@ -51,10 +51,10 @@ import type { Route } from './+types/quickbooks.callback';
 // its date.
 //
 // **what this company is owed and the queue lacks is queued last.** each entry's own gate found no
-// company, or a later start date, so a connect is when it is owed
+// company, another company, or a later start date, so a connect is when it is owed
 // ($lib/server/accounting/outbox.ts's `queueOwedOnConnect`): every gift and correction from the start
 // date on, and a refund or dispute of a gift that is queued for this company or already in its
-// books. one of a gift another company holds is never queued here. last, because a queue write
+// books. one of a gift another company holds is never sent here. last, because a queue write
 // starts a delivery run at once, and one that finds no income account emails every member that sync
 // has stopped: the accounts are filled first, below.
 //

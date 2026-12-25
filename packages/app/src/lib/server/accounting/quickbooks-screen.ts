@@ -91,7 +91,7 @@ type QuickbooksCompanyLine = {
 	readonly name: string;
 	/** whether the connection moved to this company and nobody has saved its accounts since. */
 	readonly awaitingAccounts: boolean;
-	/** the earliest business date a gift is queued from, as the box holds it: `YYYY-MM-DD`. */
+	/** the day the start date stands for (./start-day.ts), as the box holds it: `YYYY-MM-DD`. */
 	readonly startOn: string;
 	readonly picks: Readonly<Record<AccountRole, ChosenAccount | null>>;
 };

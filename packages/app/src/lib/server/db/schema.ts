@@ -2675,8 +2675,8 @@ export type QuickbooksSyncStatus = (typeof QUICKBOOKS_SYNC_STATUSES)[number];
  * no column says which kind of QuickBooks record was created. `entry_group.source_type` already
  * says it, and a second copy is what would disagree.
  *
- * a row is written in the same `batch()` as the posting it belongs to, so a posting that lands
- * without its outbox row is not a state this schema has. moving the connection's start date writes
+ * a posting owed as it lands gets its row in the same `batch()`, so one that lands owed and without
+ * its outbox row is not a state this schema has. moving the connection's start date writes
  * and removes rows too, in its own `batch()` with the date, and a connect writes the ones it owes
  * (../accounting/outbox.ts).
  */

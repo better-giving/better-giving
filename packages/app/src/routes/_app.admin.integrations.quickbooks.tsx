@@ -918,7 +918,7 @@ function heldSays({
 }
 
 /**
- * the earliest date a gift may carry to reach the books.
+ * the box for the earliest date a gift is queued from.
  *
  * **the save asks the deployment what the move touches before it makes it.** a move earlier queues
  * every gift owed from the new day on and a move later skips the unsent ones before it, so the

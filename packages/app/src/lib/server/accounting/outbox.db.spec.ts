@@ -190,7 +190,7 @@ describe('what a posting has to be to be owed', () => {
 });
 
 describe('the date a connection starts from', () => {
-	it('queues nothing dated before the company was connected', async () => {
+	it('queues nothing dated before the start date', async () => {
 		await connect(new Date('2026-04-01T00:00:00.000Z'));
 
 		await commit([posting({ occurredAt: new Date('2026-03-31T23:59:59.999Z') })]);

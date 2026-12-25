@@ -318,7 +318,7 @@ export function awaitingWhatItAnswers(entryGroupId: typeof quickbooksSync.entryG
  *
  * `createdAt` is what tells the delivery a gift queued as it settled from history a move or a connect
  * queued (./deliver.ts's `dueRows`): a settlement's row copies its entry group's own `created_at`,
- * written earlier in the same batch, and theirs is stamped with their own time, which is after it.
+ * written earlier in the same batch, and theirs is stamped with their own time.
  */
 function pendingRow(entryGroupId: SQL | typeof entryGroup.id, createdAt: SQL | Date, now: Date) {
 	return {
@@ -438,10 +438,10 @@ export async function moveQuickbooksStartAt(db: Db, startAt: Date, now: Date): P
  * holds this company's row, in any status — the rules a posting is queued by as it lands.
  *
  * a connect writes the connection alone (./connection.ts). without this a gift from earlier on the
- * day a company is connected, or a refund that landed while none was, is never sent. against
- * another company it queues no reversal of a gift sent to the first one, because that gift's row
- * names the first company. it drops nothing: a gift still waiting from before the start date goes to
- * the company connected now.
+ * day a company is connected, or a refund that landed while none was, is sent only if somebody
+ * moves the start date. against another company it queues nothing that answers a gift sent to the
+ * first one, because that gift's row names the first company. it drops nothing: a gift still
+ * waiting from before the start date goes to the company connected now.
  *
  * the two passes are for the reversals of a gift still waiting from before the start date, which the
  * statement ahead of them leaves out. two, because a chain of reversals is two deep at most
