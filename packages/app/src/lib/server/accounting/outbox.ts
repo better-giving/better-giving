@@ -43,7 +43,7 @@ import type { Posting } from '../ledger/posting';
 // fault.
 //
 // **on or after the connection's own start date — or, for a reversal, behind a queued gift.**
-// `start_at` is the earliest business date this deployment sends a gift or a correction from,
+// `start_at` is the earliest business date this deployment queues a gift or a correction from,
 // compared against the entry group's `occurred_at` — business time on both sides, so a backdated
 // gift is judged by when the money moved. inclusive at the start: an entry dated exactly at
 // `start_at` is queued.

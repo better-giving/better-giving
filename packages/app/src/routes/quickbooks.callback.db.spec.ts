@@ -8,6 +8,8 @@ import {
 	readQuickbooksConnection,
 	saveQuickbooksAccounts
 } from '$lib/server/accounting/connection';
+import { sendDueEntries } from '$lib/server/accounting/deliver';
+import { createAccountingProvider } from '$lib/server/accounting/factory';
 import { outboxStatements } from '$lib/server/accounting/outbox';
 import { postCorrection } from '$lib/server/books/correct';
 import { postableId } from '$lib/server/db/accounts';
@@ -119,6 +121,8 @@ const stub = vi.hoisted(() => ({
 	/** a chart read that throws rather than answering, as a database or network fault would. */
 	chartThrows: false,
 	chartReads: 0,
+	/** what else happens in the deployment while Intuit is answering the chart read. */
+	duringChartRead: null as (() => Promise<void>) | null,
 	/** the names of the holding accounts the fill asked the company to make. */
 	made: [] as string[],
 	exchanges: 0,
@@ -141,6 +145,7 @@ vi.mock('$lib/server/accounting/factory', () => ({
 			readCompany: async () => stub.company ?? failed('internal_error', 'no case set a company'),
 			listAccounts: async () => {
 				stub.chartReads += 1;
+				await stub.duringChartRead?.();
 				if (stub.chartThrows) throw new Error('D1_ERROR: the chart read fell over');
 				return stub.accounts ?? failed('internal_error', 'no case set a chart');
 			},
@@ -178,7 +183,8 @@ beforeEach(async () => {
 		'payment',
 		'gift_match',
 		'donation',
-		'contact'
+		'contact',
+		'auth_user'
 	]) {
 		await run(stmt(`delete from ${table}`));
 	}
@@ -187,6 +193,7 @@ beforeEach(async () => {
 	stub.accounts = null;
 	stub.chartThrows = false;
 	stub.chartReads = 0;
+	stub.duringChartRead = null;
 	stub.made = [];
 	stub.exchanges = 0;
 	stub.redirectUri = null;
@@ -804,7 +811,7 @@ describe('the day a company is connected', () => {
 			occurredAt: new Date(`${day}T00:00:00.000Z`),
 			amountMinor: 100,
 			outOf: postableId('donationsDeductible'),
-			into: postableId('undepositedFunds'),
+			into: postableId('bankCash'),
 			note
 		});
 	}
@@ -825,13 +832,15 @@ describe('the day a company is connected', () => {
 		await gift('online gift the night before', '2026-12-24T23:59:59.999Z');
 		await correction('correction the day before', '2026-12-24');
 
-		await connectAt('2026-12-25T17:05:00.000Z', 'UTC');
+		// no zone cookie, so the day is the one in UTC.
+		await connectAt('2026-12-25T17:05:00.000Z', null);
 
 		const thatDay = ['correction that day', 'hand gift that day', 'online gift that morning'];
 		expect(await queued()).toEqual(thatDay);
 
-		await connectAt('2026-12-25T17:10:00.000Z', 'UTC');
+		const again = await connectAt('2026-12-25T17:10:00.000Z', null);
 
+		expect(again.data).toMatchObject({ outcome: 'connected' });
 		expect(await queued()).toEqual(thatDay);
 	});
 
@@ -860,12 +869,43 @@ describe('the day a company is connected', () => {
 		expect(await queued()).toEqual(['an hour after', 'an hour before', 'correction that day']);
 	});
 
-	it('takes the day in UTC where the browser has written no zone', async () => {
-		await connectAt('2026-12-25T01:05:00.000Z', null);
-
-		expect((await readQuickbooksConnection(db))?.startAt).toEqual(
-			new Date('2026-12-25T00:00:00.000Z')
+	// a queue write starts a delivery run at once, and a run that finds a queued entry and no income
+	// account emails every member that sync has stopped.
+	it('mails nobody about missing accounts while a first connect is still filling them', async () => {
+		await run(
+			stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+			 values ('01900000-0000-7000-8000-00000000a001', 'Hope Ops', 'ops@hope.example', 1, 0, 0)`)
 		);
+		stub.accounts = { ok: true, value: CHART };
+		await correction('that day', '2026-12-25');
+		const mailed: string[] = [];
+		const deliver = () =>
+			sendDueEntries(
+				{
+					db,
+					provider: {
+						...createAccountingProvider(env, db),
+						sendCorrection: async () => failed('accounts_not_chosen', 'no income account')
+					},
+					email: {
+						send: async (message) => {
+							mailed.push(message.subject);
+							return { ok: true };
+						}
+					},
+					origin: OWN
+				},
+				new Date()
+			);
+		stub.duringChartRead = deliver;
+
+		await connectAt('2026-12-25T17:05:00.000Z', 'UTC');
+
+		expect(stub.chartReads).toBe(1);
+		expect(mailed).toEqual([]);
+		// the same run mails once the entry is queued, so the silence above is the queue's.
+		await deliver();
+		expect(mailed).toHaveLength(1);
 	});
 
 	it('starts another company from the day it is connected, with no accounts picked, and keeps what was waiting', async () => {

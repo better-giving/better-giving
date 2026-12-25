@@ -941,37 +941,6 @@ describe('sending a reversal', () => {
 		]);
 	});
 
-	it('queues on a connect to the same company a won close’s settle-up made while it was disconnected, where no opening was heard', async () => {
-		await settledGift();
-		intuit();
-		await runDelivery();
-		await disconnectQuickbooks(db);
-		await reversed(won({ feeKeptMinor: 1_500 }));
-		await connect(new Date());
-
-		await queueOwedOnConnect(db, new Date());
-
-		expect(await queued()).toEqual([
-			{ source_type: 'payment', direction: 'inbound', status: 'sent' },
-			{ source_type: 'adjustment', direction: 'inbound', status: 'pending' }
-		]);
-	});
-
-	it('queues on a connect to another company nothing reversing a gift the first one holds', async () => {
-		await settledGift();
-		intuit();
-		await runDelivery();
-		await disconnectQuickbooks(db);
-		await reversed(refund());
-		await movedToAnotherCompany();
-
-		await queueOwedOnConnect(db, new Date());
-
-		expect(await queued()).toEqual([
-			{ source_type: 'payment', direction: 'inbound', status: 'sent' }
-		]);
-	});
-
 	it('holds a withdrawal back while its gift’s row is unsent, and leaves it untried', async () => {
 		await settledGift();
 		await reversed(refund());

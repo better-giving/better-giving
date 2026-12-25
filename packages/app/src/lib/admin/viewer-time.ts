@@ -3,6 +3,9 @@
 // same day (./viewer-time.react.tsx writes it). a value that is a date in its own right, such as a
 // book entry's day or a manual gift's received day, is not an instant and never comes through here.
 //
+// the cookie decides more than what a screen shows: the day a QuickBooks connect starts sending from
+// is that zone's day (../server/accounting/start-day.ts).
+//
 // pure and not under `$lib/server/**`: a loader reads the cookie and a component formats.
 
 /** the cookie the browser writes its IANA zone to, and {@link viewerZoneFrom} reads. */
@@ -20,9 +23,9 @@ export function parseViewerZone(raw: string | null | undefined): string | null {
 }
 
 /**
- * the zone the request's `admin_zone` cookie names, or null where it carries none or no zone. not
- * react router's `createCookie`, which reads a value it signed or encoded itself: the browser writes
- * this one as is.
+ * the zone the request's `admin_zone` cookie names, or null where the cookie is absent or names
+ * no zone. not react router's `createCookie`, which reads a value it signed or encoded itself: the
+ * browser writes this one as is.
  */
 export function viewerZoneFrom(headers: Headers): string | null {
 	for (const element of headers.get('cookie')?.split(';') ?? []) {

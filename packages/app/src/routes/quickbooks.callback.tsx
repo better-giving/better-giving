@@ -43,18 +43,20 @@ import type { Route } from './+types/quickbooks.callback';
 // **the code is exchanged once and the connection is written before anything else is asked.** a
 // code presented twice can invalidate the tokens it already issued
 // ($lib/server/accounting/provider.ts), so the order is fixed: check the `state`, take the realm off
-// the redirect, exchange, write. what comes after is the queue and a label.
+// the redirect, exchange, write. what comes after is a label, the accounts and the queue.
 //
 // **sending starts with the whole day of the connect, on a first connection and on one to another
 // company.** the day is the operator's own, off the zone cookie the dashboard keeps
 // ($lib/admin/viewer-time.ts), and UTC without one. a reconnect to the company still connected keeps
 // its date.
 //
-// **what this company is owed and the queue lacks is queued once the connection is written.** each
-// entry's own gate found no company, or a later start date, so this is the moment it is owed
+// **what this company is owed and the queue lacks is queued last.** each entry's own gate found no
+// company, or a later start date, so a connect is when it is owed
 // ($lib/server/accounting/outbox.ts's `queueOwedOnConnect`): every gift and correction from the start
 // date on, and a refund or dispute of a gift that is queued for this company or already in its
-// books. one of a gift another company holds is never queued here.
+// books. one of a gift another company holds is never queued here. last, because a queue write
+// starts a delivery run at once, and one that finds no income account emails every member that sync
+// has stopped: the accounts are filled first, below.
 //
 // **the company's name is read afterwards and its failure changes nothing.** the connection is the
 // tokens and the realm; the name is what an operator reads to tell they connected the books they
@@ -209,13 +211,18 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		tokens: tokens.value,
 		startAt: startOfDayAt(connectedAt, viewerZoneFrom(request.headers))
 	});
-	await queueOwedOnConnect(db, connectedAt);
 
 	const company = await provider.readCompany();
 	if (company.ok) await saveQuickbooksCompanyName(db, company.value.companyName);
 	const companyName = company.ok ? company.value.companyName : null;
 
-	if (before !== null && (before.realmId !== realmId || before.movedAt !== null)) {
+	const moved = before !== null && (before.realmId !== realmId || before.movedAt !== null);
+	if (!moved) {
+		await fillAccountsFromChart(db, provider, realmId, servedProcessors(env).configured);
+	}
+	await queueOwedOnConnect(db, connectedAt);
+
+	if (moved) {
 		const previousCompanyName = before.realmId === realmId ? null : before.companyName;
 		return data(
 			{ outcome: 'switched' as const, previousCompanyName, companyName },
@@ -223,7 +230,6 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		);
 	}
 
-	await fillAccountsFromChart(db, provider, realmId, servedProcessors(env).configured);
 	return data({ outcome: 'connected' as const, companyName }, { headers: spent });
 }
 

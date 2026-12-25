@@ -2534,14 +2534,14 @@ export const quickbooksConnection = sqliteTable(
 		feeAccountName: text('fee_account_name'),
 
 		/**
-		 * the earliest business date a gift may be sent from — the operator's answer to "how
+		 * the earliest business date a gift is queued from — the operator's answer to "how
 		 * much of our history goes over".
 		 *
 		 * the same encoding `entry_group.occurred_at` carries, because it is compared against
 		 * that column and nothing else: a gift whose entry occurred before this instant is
-		 * never queued. one already queued still goes. business time on both sides, so a
-		 * backdated gift is judged by when the money moved rather than by when the row was
-		 * written.
+		 * never queued. one already queued still goes, unless moving this date drops it
+		 * (../accounting/outbox.ts). business time on both sides, so a backdated gift is judged
+		 * by when the money moved rather than by when the row was written.
 		 */
 		startAt: at('start_at').notNull(),
 

@@ -100,7 +100,7 @@ const ACCOUNTS_FORM = defineForm({
 	})
 });
 
-/** the earliest day a gift is sent from, read as that day's first instant in UTC. */
+/** the earliest day a gift is queued from, read as that day's first instant in UTC. */
 const startOn = z.string({ error: 'required' }).superRefine((text, ctx) => {
 	const { problem } = readAccountingDate(text);
 	if (problem !== null) ctx.addIssue({ code: 'custom', message: problem });

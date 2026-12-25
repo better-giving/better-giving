@@ -91,7 +91,7 @@ export type QuickbooksConnectionView = {
 	readonly accounts: ChosenAccounts;
 	/** when the connection moved to this company, while nobody has saved its accounts since. */
 	readonly movedAt: Date | null;
-	/** the earliest business date a gift may be sent from. */
+	/** the earliest business date a gift is queued from. */
 	readonly startAt: Date;
 };
 
