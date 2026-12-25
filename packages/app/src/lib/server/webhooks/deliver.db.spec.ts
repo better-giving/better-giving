@@ -854,19 +854,21 @@ describe('mailPause() — the paused-destination mail', () => {
 			to: 'ops@hope.example',
 			subject: 'A webhook destination was paused'
 		});
-		expect(sent[0]?.text).toContain(`Every delivery to ${target.url} has failed for 3 days`);
+		expect(sent[0]?.text).toContain(
+			'Every delivery to the destination crm.example.org has failed for 3 days'
+		);
 		expect(sent[0]?.text).toContain(`${ORIGIN}/admin/integrations/webhooks/${target.id}`);
 	});
 
 	it('says a destination that answered 410 no longer exists', async () => {
-		const target = await destination();
+		await destination();
 		await settle();
 		const { sent, onPaused } = mailbox();
 
 		await runAt(START, receivers(() => new Response('', { status: 410 })).fetch, onPaused);
 
 		expect(sent).toHaveLength(1);
-		expect(sent[0]?.text).toContain(`${target.url} answered that it no longer exists`);
+		expect(sent[0]?.text).toContain('crm.example.org answered that it no longer exists');
 	});
 
 	it('logs a send that throws, keeps the pause, and mails no second time', async () => {

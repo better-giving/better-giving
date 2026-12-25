@@ -16,12 +16,17 @@ import { FOOTER } from './admin-alert';
 
 // the mail that tells every joined member a webhook destination was paused.
 //
-// sent once per pause, to the same people as ./admin-alert.tsx and in the same voice.
+// sent once per pause, to the same people as ./admin-alert.tsx and in the same voice. only whoever
+// set up the site can open the destination's page (`STAFF_USER_ID`, AGENTS.md → Boundaries), so the
+// mail tells anyone else to forward it.
 //
-// the destination is named by its URL in a code chip, never in quote marks: the operator pasted
-// that address, and the chip is how an operator screen sets a literal off inside a sentence
-// (`.adm-code` in packages/operator/src/styles/base.css). "destination" is the one word for it,
-// in this mail as on every screen.
+// the destination is named by its host alone. the path or query of a webhook address can hold a
+// secret, as Slack's does
+// (https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/), and no member can
+// open the page that shows the whole address. the host is set in the code face on a tint, never in
+// quote marks, as an operator screen sets a literal off inside a sentence (`.adm-code` in
+// packages/operator/src/styles/base.css).
+// "destination" is the one word for it, in this mail as on every screen.
 //
 // pure, the same as the alert: a model in, a subject and a body out. the address of the
 // destination's own page, where it is resumed, is handed in as a path and the origin it sits on,
@@ -34,7 +39,7 @@ export type PauseCause =
 	| { readonly reason: 'gone' };
 
 export interface DestinationPausedData {
-	/** the destination's address, as the organisation gave it. */
+	/** the destination's address as stored, a parsed https URL. the mail prints only its host. */
 	readonly url: string;
 	/** why it was paused; `days` is how long every delivery to it failed first. */
 	readonly cause: PauseCause;
@@ -53,7 +58,9 @@ export function template(data: DestinationPausedData): EmailTemplate {
 		node: (
 			<Layout title={SUBJECT}>
 				<Heading>{SUBJECT}</Heading>
-				<Paragraph>{why(data.cause, <code style={CODE_STYLE}>{data.url}</code>)}</Paragraph>
+				<Paragraph>
+					{why(data.cause, <code style={CODE_STYLE}>{new URL(data.url).host}</code>)}
+				</Paragraph>
 				<Paragraph>
 					While it is paused nothing is sent to it. New events for it are held, not lost.
 				</Paragraph>
@@ -69,6 +76,10 @@ export function template(data: DestinationPausedData): EmailTemplate {
 				) : (
 					<DestinationLink href={`${data.origin}${data.destinationPath}`} />
 				)}
+				<Paragraph>
+					Only whoever set up this site can open that page, so if you can’t see it, forward this
+					email to them.
+				</Paragraph>
 				<Divider />
 				<SmallPrint>{FOOTER}</SmallPrint>
 			</Layout>
@@ -79,8 +90,8 @@ export function template(data: DestinationPausedData): EmailTemplate {
 function why(cause: PauseCause, destination: ReactNode): ReactNode {
 	return cause.reason === 'failing' ? (
 		<>
-			Every delivery to {destination}
-			{` has failed for ${cause.days} days, so the destination has been paused.`}
+			Every delivery to the destination {destination}
+			{` has failed for ${cause.days} days, so it has been paused.`}
 		</>
 	) : (
 		<>The destination {destination} answered that it no longer exists, so it has been paused.</>
@@ -106,7 +117,8 @@ const CODE_STYLE: CSSProperties = {
 	color: CODE_INK,
 	borderRadius: RADIUS,
 	padding: box(SPACE_1, 0),
-	wordBreak: 'break-all'
+	overflowWrap: 'anywhere',
+	wordBreak: 'break-word'
 };
 
 const LINK_STYLE: CSSProperties = { margin: box(0, 0, SPACE_6), wordBreak: 'break-all' };
