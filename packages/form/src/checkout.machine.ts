@@ -1400,7 +1400,7 @@ function openingCoin(context: CheckoutContext): string {
 	const { draft, config } = context;
 	if (draft.unit?.kind === 'coin') return draft.unit.coin;
 	const coins = [...(config.coins ?? [])].sort((a, b) => a.ticker.localeCompare(b.ticker));
-	return (coins.find((coin) => coin.ticker === 'btc') ?? coins[0])?.coin ?? '';
+	return (coins.find((coin) => coin.ticker.toLowerCase() === 'btc') ?? coins[0])?.coin ?? '';
 }
 
 /** whether two picks name the same unit. */

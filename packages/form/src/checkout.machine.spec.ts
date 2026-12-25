@@ -5232,6 +5232,18 @@ describe('the method picked on the first step', () => {
 		expect(actor.getSnapshot().context.draft.quantity).toBeUndefined();
 	});
 
+	it.each(['btc', 'BTC'])('opens crypto on Bitcoin served as %s, not the first coin', (ticker) => {
+		const coins = [
+			{ coin: '1inch', ticker: '1inch', name: '1inch', network: 'eth', memoRequired: false },
+			{ coin: 'btc', ticker, name: 'Bitcoin', network: 'btc', memoRequired: false }
+		];
+		const { actor } = harness({ config: { ...DIRECTION, coins } });
+
+		actor.send({ type: 'PICK_METHOD', method: 'crypto' });
+
+		expect(actor.getSnapshot().context.draft.unit).toEqual({ kind: 'coin', coin: 'btc' });
+	});
+
 	it('blanks the share count for stocks, with no ticker until the donor names one', () => {
 		const { actor } = harness({ config: DIRECTION });
 		actor.send({ type: 'PICK_METHOD', method: 'crypto' });
