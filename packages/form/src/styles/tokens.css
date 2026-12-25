@@ -58,9 +58,9 @@
  * element runs the radix generator the registry's scales were made with (./radix-scale.ts) on the
  * seed and writes all twelve `--accent-*` steps and `--accent-contrast` onto the card's root
  * (./brand.ts), so the registry's roles — `--primary`, `--ring`, the form slots — follow the seed
- * without this file naming them. on a page that sets no seed the form's saved colour is one
- * (`brandColour` in ../v1.ts), and with neither the card writes nothing and is the registry's default
- * theme.
+ * without this file naming them. on a page that sets no seed the colour the form's config
+ * carries is one (`brandColour` in ../v1.ts), and with neither the card writes nothing and is the
+ * registry's default theme.
  * the registry gap: it ships its themes as generated literals, made by its CLI's `theme:generate`,
  * and no runtime generator or seed hook, so the form keeps the generator's port to theme a seed a
  * host sets at runtime. ../styles/radix-scale.spec.ts holds the port to the registry — the registry's

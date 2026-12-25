@@ -9,6 +9,7 @@ import {
 	useLoaderData
 } from 'react-router';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { colourShown, pickColour } from '$lib/admin/colour-picker.testing';
 import { type CropSquare, LOGO_REFUSED } from '$lib/admin/settings/logo-crop';
 import type { Squared } from '$lib/admin/settings/logo-square';
 import { toasts, withToasts } from '$lib/admin/toasts.testing';
@@ -291,10 +292,9 @@ describe('the Organization page', () => {
 		const org = card(screen({}).root, 'Organization');
 
 		const names = [...org.querySelectorAll('legend, label')].map((named) => named.textContent);
-		// the color well's own label holds no words.
-		expect(names.filter((name) => name !== '')).toEqual([
+		expect(names).toEqual([
 			'Logo of your organization',
-			'Brand color (optional)',
+			'Brand color',
 			'Registered name',
 			'EIN',
 			'Headquarters',
@@ -342,7 +342,7 @@ describe('the headquarters', () => {
 	const held = (root: HTMLElement) =>
 		card(root, 'Organization').querySelector<HTMLSelectElement>('select[name="country"]');
 	const trigger = (root: HTMLElement) =>
-		card(root, 'Organization').querySelector<HTMLElement>('.ds-select-trigger');
+		card(root, 'Organization').querySelector<HTMLElement>('.adm-selectwrap .ds-select-trigger');
 
 	it('names a country stored as a code, and changes nothing by drawing it', () => {
 		const { root } = screen({ details: { country: 'US' } });
@@ -535,52 +535,24 @@ describe('the brand color', () => {
 	const details = (root: HTMLElement) => card(root, 'Organization');
 	const box = (root: HTMLElement) =>
 		details(root).querySelector<HTMLInputElement>('input[name="brand_colour"]');
-	const well = (root: HTMLElement) =>
-		details(root).querySelector<HTMLInputElement>('input[aria-label="Pick the brand color"]');
 
-	it('draws the stored color in the well beside its box', () => {
-		const { root } = screen({
-			details: { brand_colour: '#1F6FEB' }
-		});
-
-		expect(well(root)?.type).toBe('color');
-		expect(well(root)?.value).toBe('#1f6feb');
-		expect(well(root)?.hasAttribute('data-empty')).toBe(false);
-	});
-
-	it('says no color is set while the box holds none', () => {
+	it('holds the color picked, and none once it is put back on the default', async () => {
 		const { root } = screen({});
-		const said = well(root)?.getAttribute('aria-describedby');
+		expect(colourShown(details(root))).toBe('Default color');
 
-		expect(well(root)?.hasAttribute('data-empty')).toBe(true);
-		expect(said).toBeTruthy();
-		expect(root.ownerDocument.getElementById(said ?? '')?.textContent).toBe('No color set');
-	});
-
-	it('shows a hex typed in the box in the well', () => {
-		const { root } = screen({});
-		const typed = box(root);
-		if (typed === null) throw new Error('no brand color box');
-
-		type(typed, '#2A9D8F');
-
-		expect(well(root)?.value).toBe('#2a9d8f');
-		expect(well(root)?.hasAttribute('data-empty')).toBe(false);
-		type(typed, '#2A9');
-		expect(well(root)?.hasAttribute('data-empty')).toBe(true);
-	});
-
-	it('writes a color picked in the well into the box, as typing it would', () => {
-		const { root } = screen({
-			details: { brand_colour: '#1f6feb' }
-		});
-		const picker = well(root);
-		if (picker === null) throw new Error('no brand color well');
-
-		type(picker, '#e76f51');
-
+		await pickColour(details(root), '#e76f51');
 		expect(box(root)?.value).toBe('#e76f51');
-		expect(well(root)?.value).toBe('#e76f51');
+		expect(colourShown(details(root))).toBe('#E76F51');
+
+		await press(details(root), 'Use default color');
+		expect(box(root)?.value).toBe('');
+		expect(colourShown(details(root))).toBe('Default color');
+	});
+
+	it('opens on the color the organization was saved with', () => {
+		const { root } = screen({ details: { brand_colour: '#1f6feb' } });
+		expect(colourShown(details(root))).toBe('#1F6FEB');
+		expect(box(root)?.value).toBe('#1f6feb');
 	});
 });
 
@@ -1159,9 +1131,9 @@ describe('find your charity', () => {
 			postal_code: '92504',
 			country: 'United States'
 		});
-		expect(details(root).querySelector('.ds-select-trigger')?.textContent).toContain(
-			'United States'
-		);
+		expect(
+			details(root).querySelector('.adm-selectwrap .ds-select-trigger')?.textContent
+		).toContain('United States');
 		expect(note(root)).toBe('Filled from the IRS list. Not listed as tax-deductible');
 		expect(asked.saves).toEqual([]);
 		expect(

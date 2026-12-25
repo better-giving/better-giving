@@ -744,7 +744,7 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 		#brand: CSSStyleSheet | null = null;
 		#brandFrom: string | null = null;
 		/**
-		 * the colour saved for the form last read, drawn where the page sets none (`brandSeedOf` in
+		 * the colour the config last read carries, drawn where the page sets none (`brandSeedOf` in
 		 * ./styles/brand.ts). the element's rather than the boot's, so a card saying a later read failed
 		 * draws its Try again in it too.
 		 */
@@ -1025,7 +1025,7 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 		}
 
 		/**
-		 * the brand scale for the page's seed as it computes now, or for the form's own colour where the
+		 * the brand scale for the page's seed as it computes now, or for the config's colour where the
 		 * page sets none, set unless it is the one already set.
 		 *
 		 * an unseeded card sets a sheet with no scale in it, which leaves the registry's default theme

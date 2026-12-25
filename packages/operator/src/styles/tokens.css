@@ -82,16 +82,17 @@
    their call sites. a query at any other width gives its reason in a `raw-length-ok:` note.
 
    no opacity is ever used as a lightener: every shade is its own solid step. alpha is for
-   genuine translucency, and `--admin-scrim` is the one colour in /admin that is any: it is the
+   genuine translucency, and two colours in /admin are drawn with it. `--admin-scrim` is the
    ground a modal dialog is read against, so what is under it has to go on being seen as under
-   it. the one other exception is the wash: `--admin-page-wash` fades two tints to `transparent`
+   it. `--admin-swatch-ring` edges a colour somebody picked, whatever that colour is. the one
+   other exception is the wash: `--admin-page-wash` fades two tints to `transparent`
    over an opaque `--admin-neutral-2` painted under them in the same declaration, so what reaches
    the screen is opaque at every point and the `transparent` stops are how a tint ends rather than
    a shade of their own.
 
-   flat. no surface /admin draws casts a shadow: a plane, a menu, a list and the calendar are each
-   told from what they stand on by a step-6 edge and nothing else. a
-   `box-shadow` in ./adm.css is a focus ring, a link's bleed or the scrim's spread, and never
+   flat. no surface /admin draws casts a shadow: a plane, a menu, a list, the calendar and the
+   color picker are each told from what they stand on by a step-6 edge and nothing else. a
+   `box-shadow` in ./adm.css is a ring, a link's bleed or the scrim's spread, and never
    depth. the dialog is the registry's (`ds-dialog`, ../registry/styles/dialog-css.css), and it
    keeps the registry's floating shadow over its step-6 edge.
 
@@ -182,7 +183,8 @@
    `--hairline`, `--overlay`, `--primary-fg` again for the ring inside a solid fill and `--link`
    again for a visited link), where the job is the registry's to place: a theme sets `--ring`, `--link`,
    `--link-hover` and `--hairline` in each of its blocks (../registry/styles/variables.usage.md →
-   Themes), so a fixed step here would stop following it.
+   Themes), so a fixed step here would stop following it. the ring on a colour swatch reads the
+   gray's translucent step 6 (`--gray-a6`), because it is drawn over a colour somebody picked.
 
    ---------- legibility ----------
 
@@ -328,7 +330,8 @@
 		--admin-surface-sunken: var(--admin-neutral-3);
 		--admin-surface-fill: var(--admin-neutral-3);
 		/* step 6, the subtle border: every rule, inside a plane or on the page, and the edge of
-		   every surface that is not a control — a plane, a menu, a list and the calendar. */
+		   every surface that is not a control — a plane, a menu, a list, the calendar and the color
+		   picker. */
 		--admin-divider: var(--hairline);
 		--admin-border: var(--admin-neutral-7);
 		--admin-ink: var(--admin-neutral-12);
@@ -410,6 +413,7 @@
 		--admin-control-border-hover: var(--admin-neutral-8);
 		--admin-control-border-active: var(--admin-neutral-8);
 		--admin-control-border-disabled: var(--admin-neutral-6);
+		--admin-swatch-ring: var(--gray-a6);
 		/* the ground of a control whose whole boundary is that ground: a press standing on a band
 		   it shares with the value it acts on. it takes the neutral button's rest and hover steps, so
 		   the two ranks answer a pointer alike and differ by the edge alone, and it names its own so
@@ -720,7 +724,8 @@
 		   worn by whatever reaches for it turns into decoration. a new wearer joins this list and
 		   ./adm.css in one change, never by itself.
 		     - controls round by nature: a choice chip in a wrapping row, the range slider's thumb,
-		       track and fill, and the calendar's two steps and its days.
+		       track and fill, the color picker's thumbs and hue track, and the calendar's two steps and
+		       its days.
 		   the descriptive status word is round too, and its corner is the registry badge's own
 		   rather than this one.
 		   the two kinds cannot be confused, and the edge is what keeps them apart: a control is
@@ -739,8 +744,9 @@
 		/* ---- borders and rules ---------------------------------------------------------
 
 		   1px is structure and 2px is state, which is what makes border weight meaningful
-		   rather than decorative: an invalid field, a needed field and a selected row are the
-		   only things that carry the strong one. */
+		   rather than decorative: a refused date box and the chosen tab carry the strong one. a crop's
+		   selection and a color picker's thumb wear it as well, as the rim that parts each from the
+		   image or the color under it. */
 		--admin-border-width: 1px;
 		--admin-border-width-strong: 2px;
 		--admin-rule: var(--admin-border-width) solid var(--admin-divider);
@@ -759,7 +765,7 @@
 		/* ---- edges ----------------------------------------------------------------------
 
 		   what ./adm.css draws casts no shadow. what floats over the flow — a menu, a select's list,
-		   a finder's list and the calendar — is told
+		   a finder's list, the calendar and the color picker — is told
 		   from what it covers by this step-6 edge, the same subtle border a plane wears on the page.
 		   depth is a change of surface or a rule and nothing else. the dialog is the registry's, and
 		   its elevation is the registry's too (the head of this file). */

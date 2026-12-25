@@ -319,7 +319,7 @@ export const FORM_FIELD_RULES = {
 				ctx.issues.push({ code: 'custom', input: ctx.value, message: problem, continue: true });
 			}
 		}),
-	/** the form's own accent, held to the organisation's rule, and blank for the registry's. */
+	/** the form's own accent, held to the organisation's rule, and blank for the organisation's own. */
 	brand_colour: ORG_PROFILE_FIELD_RULES.brand_colour.prefault('')
 } as const;
 

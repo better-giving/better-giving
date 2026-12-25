@@ -12,7 +12,6 @@ import { Banner } from '@better-giving/operator/components/status/Banner';
 import { Mark } from '@better-giving/operator/components/status/Mark';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { ToastProvider } from '@better-giving/operator/components/status/Toasts';
-import { BRAND_COLOUR } from '@better-giving/operator/console/org-rules';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import { siteLabel } from '@better-giving/operator/origins';
 import { useSaveState } from '@better-giving/operator/save-state.react';
@@ -382,6 +381,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			id: record.id,
 			name: record.name,
 			orgName: org?.legalName || null,
+			orgColour: org?.brandColour ?? null,
 			raised: formatMinorBrief(raised?.raisedMinor ?? 0, record.currency),
 			preview,
 			status: record.status,
@@ -620,7 +620,7 @@ function FormPage({ loaderData, actionData }: Route.ComponentProps) {
 
 	useLandedToast(loaderData, saved !== null ? 'Form updated' : created ? 'Form created' : null);
 
-	// the colour in the settings card's box, which the preview beside it is drawn in before a save.
+	// the form's own colour as its field holds it, which the preview beside it is drawn in before a save.
 	const [colour, setColour] = useState(editor?.settingsBoxes.brand_colour ?? '');
 
 	// whether the archive's own outcome is on the screen. dropped the moment a later attempt comes
@@ -745,7 +745,7 @@ function FormPage({ loaderData, actionData }: Route.ComponentProps) {
 						{loaderData.preview === null ? null : (
 							<Preview
 								preview={loaderData.preview}
-								colour={colour}
+								colour={colour || (loaderData.orgColour ?? '')}
 								disabled={status !== 'live'}
 								blocked={loaderData.giftsBlocked}
 								deployer={loaderData.deployer}
@@ -811,7 +811,7 @@ function NoMethodSays({
 }
 
 /**
- * the form as its saved settings draw it, in the colour its box holds. a picture: `inert` keeps every
+ * the form as its saved settings draw it, in the colour its field shows. a picture: `inert` keeps every
  * press, key and reader out, since nothing in it acts, and `DonateForm`'s preview calls the server for
  * nothing.
  *
@@ -905,7 +905,7 @@ function Editor({
 	readonly data: Route.ComponentProps['loaderData'];
 	readonly editor: NonNullable<Route.ComponentProps['loaderData']['editor']>;
 	readonly actionData: AdminActionData;
-	/** told the colour box's value each time it holds a colour or nothing, and not while one is half typed. */
+	/** told the form's own colour each time it changes, empty where it has none. */
 	readonly onColour: (colour: string) => void;
 }) {
 	const [settingsForm, settings] = useAdminForm(FORM_EDIT_SETTINGS, actionData, {
@@ -950,13 +950,13 @@ function Editor({
 	// a landed save is told in a toast, so the button draws no confirmation of its own.
 	const held: Record<string, unknown> = settingsForm.value ?? {};
 	const seed = editor.settingsBoxes;
-	const colour = typeof held.brand_colour === 'string' ? held.brand_colour.trim() : '';
+	const colour = typeof held.brand_colour === 'string' ? held.brand_colour : '';
 	const settingsSave = useSaveState({
 		landed: false,
 		changed:
 			programChanged(seed, held) ||
 			textsChanged(seed, held, ['name', 'status', 'benefit_description', 'landing_url']) ||
-			colour.toLowerCase() !== seed.brand_colour ||
+			colour !== seed.brand_colour ||
 			labelledAmountsChanged(seed, held, data.currency) ||
 			amountsChanged(
 				seed,
@@ -966,9 +966,7 @@ function Editor({
 			),
 		pending: submitting === FORM_EDIT_SETTINGS.id
 	});
-	useEffect(() => {
-		if (colour === '' || BRAND_COLOUR.test(colour)) onColour(colour);
-	}, [colour, onColour]);
+	useEffect(() => onColour(colour), [colour, onColour]);
 	const originsSave = useSaveState({
 		landed: false,
 		changed: originsChanged(editor.originsBoxes, originsForm.value),
@@ -1019,6 +1017,7 @@ function Editor({
 								brand_colour: settings.brand_colour
 							}}
 							currency={data.currency}
+							orgColour={data.orgColour}
 						/>
 						<FormProgramFields
 							boxes={{ program_mode: settings.program_mode, program_id: settings.program_id }}

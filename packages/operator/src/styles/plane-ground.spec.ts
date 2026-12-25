@@ -28,6 +28,10 @@ const NOT_A_GROUND = new Map([
 	['.adm-menulist, .adm-selectlist', "a menu's and a select's list, which hold rows and no field"],
 	['.adm-cal', 'the calendar a date field opens, which holds day presses and no field'],
 	[
+		'.adm-colour__panel',
+		'the color picker, which holds its own square, slider and hex and no date'
+	],
+	[
 		".adm-cropper__handle:is( [data-position='nw'], [data-position='ne'], [data-position='sw'], [data-position='se'] )",
 		"a crop handle's grip, which holds nothing"
 	]

@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { pickColour } from '../colour-picker.testing';
 import { QrCode, type QrCodeProps } from './qr-code';
 import { qrPng, qrShape } from './qr-png';
 
@@ -92,15 +93,7 @@ describe('Download', () => {
 
 	it('follows the picked color and the logo’s box', async () => {
 		const { root, find, press } = mount();
-		const well = find<HTMLInputElement>('input[type="color"]');
-		act(() => {
-			// react tracks the value it set, so the pick goes in through the element's own setter.
-			Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
-				well,
-				'#aa3300'
-			);
-			well.dispatchEvent(new Event('input', { bubbles: true }));
-		});
+		await pickColour(root, '#aa3300');
 		act(() => find<HTMLInputElement>('input[type="checkbox"]').click());
 
 		expect(find('path').getAttribute('fill')).toBe('#aa3300');

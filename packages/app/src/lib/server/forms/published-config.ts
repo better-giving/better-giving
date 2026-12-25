@@ -542,6 +542,7 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	const { profile } = sources;
 	const processors = servedProcessors(sources.env);
 	const legalName = profile?.legalName ?? null;
+	const brandColour = form.brandColour ?? profile?.brandColour ?? null;
 	const taxId = profile?.taxId ?? null;
 	// what the form gives back where it gives anything, else the organisation's own wording where it
 	// holds one and the standard sentence otherwise, so a served config always carries one
@@ -679,8 +680,8 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		receipts: mailDelivers(sources.env),
 		// omitted rather than sent empty: absent is the form's own thank-you screen.
 		...(form.landingUrl === null ? {} : { landingUrl: form.landingUrl }),
-		// absent is the design registry's own accent.
-		...(form.brandColour === null ? {} : { brandColour: form.brandColour })
+		// the form's own colour, or the organisation's. absent is the design registry's own accent.
+		...(brandColour === null ? {} : { brandColour })
 		// `monthlyAsk` stays declared on the contract in packages/form/src/v1.ts because `v1` is
 		// add-never-rename (CLAUDE.md), and nothing on either side touches it: no code here
 		// sets it and no code in packages/form/src/ reads it.

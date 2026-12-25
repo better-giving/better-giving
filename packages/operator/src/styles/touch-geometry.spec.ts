@@ -311,25 +311,6 @@ const MEMBERS: Record<string, Member> = {
 			];
 		}
 	},
-	// the label round the brand colour's well hugs it, and draws no border of its own.
-	'.adm-wellwrap': {
-		holder: '.adm-wellwrap',
-		drawn: () => {
-			const well = ruleOf(css, '.adm-swatch--well');
-			return {
-				inline: evaluate(well.get('inline-size')),
-				block: evaluate(well.get('block-size')),
-				border: widthOf(ruleOf(css, '.adm-wellwrap').get('border'))
-			};
-		},
-		neighbours: () => [
-			[
-				'its box',
-				beyond('.adm-wellwrap').inlineStart,
-				evaluate(ruleOf(css, '.adm-field > .adm-actions:has(> .adm-wellwrap)').get('gap'))
-			]
-		]
-	},
 	// a choice chip in a wrapping row, drawn at the small control's height and never narrower than
 	// the floor: the `<label>` round the radio or checkbox is the holder, and a press on it is a
 	// press on the box inside.
@@ -460,13 +441,6 @@ describe('a control drawn under the floor takes a target at it', () => {
 			expect(reach, `${member} toward ${what}`).toBeLessThanOrEqual(room);
 		}
 	});
-
-	it('shows the closed pointer over a closed well, on the label a pointer lands on', () => {
-		const closed = ruleOf(css, '.adm-wellwrap:has(> :disabled)').get('cursor');
-
-		expect(closed).toBeDefined();
-		expect(closed).not.toBe(ruleOf(css, '.adm-wellwrap').get('cursor'));
-	});
 });
 
 // words drawn as text take the registry's hit target (24px, 44px on a coarse pointer) rather than the
@@ -595,9 +569,7 @@ describe("every box in a form stands at the registry box's height", () => {
 
 	it.each([
 		// a row's Remove, square beside its box.
-		[ROW_REMOVE, 'min-block-size'],
-		// the brand colour's well, square beside its box.
-		['.adm-swatch--well', 'block-size']
+		[ROW_REMOVE, 'min-block-size']
 	])('%s, beside a box, stands at it', (member, property) => {
 		expect(ruleOf(css, member).get(property)).toBe('var(--admin-field-height)');
 	});

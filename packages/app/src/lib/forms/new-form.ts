@@ -44,7 +44,7 @@ export const NEW_FORM = {
 	goal_minor: '',
 	// blank is the form's own thank-you screen.
 	landing_url: '',
-	// blank is the design registry's own accent.
+	// blank is the organisation's colour.
 	brand_colour: '',
 	allowed_origins: [] as string[]
 } as const satisfies FormInputValues;

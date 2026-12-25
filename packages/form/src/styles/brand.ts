@@ -1,6 +1,6 @@
 // the brand scale on one element's card: the design registry's accent variables, written from the
-// seed the host computes, or the form's saved colour where the page sets none, into a constructed
-// sheet the shadow root adopts after the shared ones (`sheetsFor` in ../element.ts).
+// seed the host computes, or the colour the form's config carries where the page sets none, into a
+// constructed sheet the shadow root adopts after the shared ones (`sheetsFor` in ../element.ts).
 //
 // the registry ships its scales as generated literals and no way to make one at runtime — no
 // generator and no seed hook, only its CLI's `theme:generate` (../registry/styles/variables.usage.md
@@ -28,7 +28,7 @@ import { brandScaleCss, generateBrandScale } from './radix-scale';
  * ../registry/styles/themes/default.css). "the seed's default is the registry's accent 9" in
  * ./brand.spec.ts holds the three equal.
  *
- * a page whose own value computes to this reads as one that sets none, and the form's own colour is
+ * a page whose own value computes to this reads as one that sets none, and the config's colour is
  * drawn (`brandSeedOf` below). the same blue written as a hex or as `rgb()` computes to `rgb()`, and
  * is the page's own.
  */
@@ -44,8 +44,8 @@ export const BRAND_TOKENS = [
 const CARD_ROOT = ':host > [data-theme]';
 
 /**
- * the seed the card is drawn from: the page's, or `own`, the form's saved colour, where the page sets
- * none, and nothing where neither does.
+ * the seed the card is drawn from: the page's, or `own`, the colour the form's config carries,
+ * where the page sets none, and nothing where neither does.
  *
  * `--donate-primary` is registered (./tokens.css), so the computed value is a colour an engine has
  * already serialized — `rgb()` for any legacy sRGB form or keyword, the function as written for the

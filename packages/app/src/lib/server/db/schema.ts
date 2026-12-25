@@ -1064,8 +1064,8 @@ export const form = sqliteTable(
 
 		/**
 		 * the accent the form is drawn in where the page around it sets none, `#rrggbb` lowercase, and
-		 * null for the design registry's own. null on a form a page owns, which is drawn in the
-		 * organisation's. its shape is the parse's (`parseFormAppeal` in ../forms/form-input.ts): drizzle-kit
+		 * null for the organisation's, `org_profile.brand_colour`. always null on a form a page owns.
+		 * its shape is the parse's (`parseFormAppeal` in ../forms/form-input.ts): drizzle-kit
 		 * generates a check added here as a table rebuild.
 		 */
 		brandColour: text('brand_colour')

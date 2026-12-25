@@ -511,8 +511,9 @@ export type FormConfig = {
 	readonly landingUrl?: string;
 	/**
 	 * the accent the card is drawn in, `#rrggbb`, on a page that sets no `--donate-primary` of its own:
-	 * a page that sets one is drawn in the page's. absent where the form has none, and the card is the
-	 * design registry's default theme. ./config.ts drops anything else.
+	 * a page that sets one is drawn in the page's. it is the form's own colour, or the organisation's
+	 * where the form has none; absent where neither is set, and the card is the design registry's
+	 * default theme. ./config.ts drops anything else.
 	 */
 	readonly brandColour?: string;
 	/** the cause this form's gifts are credited to, absent where it has none. */

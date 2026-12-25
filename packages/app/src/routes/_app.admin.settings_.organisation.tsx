@@ -17,7 +17,7 @@ import { useLandedToast } from '$lib/admin/landed-toast';
 import { buttonState } from '$lib/admin/save-button-state';
 import { savedSection } from '$lib/admin/saved-section';
 import { screenTitle } from '$lib/admin/screen-title';
-import { BrandColourField } from '$lib/admin/settings/brand-colour-field';
+import { BrandColourField, REGISTRY_COLOUR } from '$lib/admin/settings/brand-colour-field';
 import type { Cropped } from '$lib/admin/settings/crop-image';
 import { LogoPicker } from '$lib/admin/settings/logo-picker';
 import { FILLED, PICK_ANOTHER } from '$lib/admin/settings/nonprofit-finder';
@@ -428,13 +428,12 @@ function DetailsCard({ data: { details, countries, logo, version }, actionData }
 			<LogoControl logo={logo} />
 			<BrandColourField
 				key={fields.brand_colour.key}
-				{...marked(fields.brand_colour)}
-				defaultValue={fields.brand_colour.defaultValue ?? ''}
+				id={fields.brand_colour.id}
+				name={fields.brand_colour.name}
 				label="Brand color"
-				wellLabel="Pick the brand color"
-				optional
-				hint="A # and six hex digits, like #1f6feb."
-				placeholder="#1f6feb"
+				defaultValue={fields.brand_colour.defaultValue ?? ''}
+				fallback={REGISTRY_COLOUR}
+				error={marked(fields.brand_colour).error}
 			/>
 			<p className="adm-hint">
 				Every receipt carries these. Filled from the IRS list; check the name’s capitals. No form

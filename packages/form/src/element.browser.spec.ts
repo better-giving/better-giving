@@ -1499,7 +1499,7 @@ describe('the consent to show the note, as a screen reader reads it', () => {
 });
 
 // the brand scale is radix's custom-palette generator (./styles/radix-scale.ts) run on the seed the
-// host computes, or on the form's own colour where the page sets none, written as the registry's
+// host computes, or on the config's colour where the page sets none, written as the registry's
 // accent variables on the card's root before first paint and again when either moves. read as painted
 // bytes on both sides, so the hex block and the display-p3 block are each held to the generator's
 // output for whichever one this screen takes.
@@ -1585,13 +1585,13 @@ describe('the brand scale the element generates', () => {
 		paints(host, expected(seed));
 	});
 
-	it('paints the form’s own colour on a page that sets none', async () => {
+	it('paints the config’s colour on a page that sets none', async () => {
 		const host = await mount({ ...CONFIG, brandColour: '#8e4ec6' });
 
 		paints(host, expected('#8e4ec6'));
 	});
 
-	it('paints the page’s colour over the form’s own, and the form’s once the page drops it', async () => {
+	it('paints the page’s colour over the config’s, and the config’s once the page drops it', async () => {
 		seedAbove('#e5484d');
 		const host = await mount({ ...CONFIG, brandColour: '#8e4ec6' });
 		paints(host, expected('#e5484d'));
