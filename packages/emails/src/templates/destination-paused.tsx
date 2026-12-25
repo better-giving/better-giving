@@ -23,8 +23,8 @@ import { FOOTER } from './admin-alert';
 // the destination is named by its host alone. the path or query of a webhook address can hold a
 // secret, as Slack's does
 // (https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/), and no member can
-// open the page that shows the whole address. the host sits in a code chip, never in quote marks:
-// the chip is how an operator screen sets a literal off inside a sentence (`.adm-code` in
+// open the page that shows the whole address. the host is set in the code face on a tint, never in
+// quote marks, as an operator screen sets a literal off inside a sentence (`.adm-code` in
 // packages/operator/src/styles/base.css).
 // "destination" is the one word for it, in this mail as on every screen.
 //
@@ -39,7 +39,7 @@ export type PauseCause =
 	| { readonly reason: 'gone' };
 
 export interface DestinationPausedData {
-	/** the destination's address, as the organisation gave it. the mail prints only its host. */
+	/** the destination's address as stored, a parsed https URL. the mail prints only its host. */
 	readonly url: string;
 	/** why it was paused; `days` is how long every delivery to it failed first. */
 	readonly cause: PauseCause;
@@ -91,7 +91,7 @@ function why(cause: PauseCause, destination: ReactNode): ReactNode {
 	return cause.reason === 'failing' ? (
 		<>
 			Every delivery to the destination {destination}
-			{` has failed for ${cause.days} days, so the destination has been paused.`}
+			{` has failed for ${cause.days} days, so it has been paused.`}
 		</>
 	) : (
 		<>The destination {destination} answered that it no longer exists, so it has been paused.</>
@@ -117,7 +117,8 @@ const CODE_STYLE: CSSProperties = {
 	color: CODE_INK,
 	borderRadius: RADIUS,
 	padding: box(SPACE_1, 0),
-	overflowWrap: 'break-word'
+	overflowWrap: 'anywhere',
+	wordBreak: 'break-word'
 };
 
 const LINK_STYLE: CSSProperties = { margin: box(0, 0, SPACE_6), wordBreak: 'break-all' };
