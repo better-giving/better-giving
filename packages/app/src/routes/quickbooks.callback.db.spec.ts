@@ -43,9 +43,9 @@ const env = readEnv({ BETTER_AUTH_SECRET: SECRET }, specRateLimiters());
 
 // the trip back from Intuit, answered against a real database.
 //
-// a db spec because what every case here is about is the row: that a refused round trip writes
-// nothing at all, and that one that landed leaves a connection carrying the realm Intuit named. the
-// provider is stood in for because nothing here is about Intuit's wire —
+// a db spec because what these cases are about is rows: that a refused round trip writes nothing at
+// all, that one that landed leaves a connection carrying the realm Intuit named, and what that
+// connect queues. the provider is stood in for because nothing here is about Intuit's wire —
 // $lib/server/accounting/quickbooks.spec.ts holds that side — and a refusal is handed over as the
 // port's own `failed(...)` so the two cannot disagree about what a reason is called.
 //
@@ -825,7 +825,7 @@ describe('the day a company is connected', () => {
 		return rows.map((row) => row.memo).sort();
 	}
 
-	it('queues once each everything the books hold for that day, and nothing from the day before', async () => {
+	it('queues every gift and correction the books hold for that day once each, and nothing from the day before', async () => {
 		await correction('correction that day', '2026-12-25');
 		await gift('hand gift that day', '2026-12-25T00:00:00.000Z');
 		await gift('online gift that morning', '2026-12-25T09:30:00.000Z');
@@ -923,7 +923,7 @@ describe('the day a company is connected', () => {
 			movedAt: new Date('2026-12-25T17:05:00.000Z'),
 			accounts: NONE_PICKED
 		});
-		// a gift nothing has sent goes to the company connected next, whatever its day.
+		// a queued gift nothing has sent goes to the company connected next, whatever its day.
 		expect(await queued()).toEqual(['still waiting', 'that day']);
 	});
 });

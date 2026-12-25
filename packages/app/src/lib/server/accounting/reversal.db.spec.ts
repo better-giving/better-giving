@@ -95,7 +95,7 @@ function deps(settlement: Settlement | null = null): SettleDeps {
 	return { db, provider, processors: soleProcessor(provider), email: quietMail };
 }
 
-/** a company connected, sending from `startAt`. */
+/** a company connected, queueing from `startAt`. */
 async function connect(startAt: Date): Promise<void> {
 	await connectQuickbooks(db, {
 		realmId: '4620816365',
@@ -263,14 +263,14 @@ describe('a refund', () => {
 		expect(await queued()).toEqual([]);
 	});
 
-	it('queues nothing where its gift settled before any company was connected', async () => {
+	it('queues nothing where its gift holds no queue row, though the gift is dated after the start date', async () => {
 		await settledGift();
 		await connect(new Date('2026-01-01T00:00:00.000Z'));
 
 		await reversed(refund());
 
-		// the gift's own date is after the start date; it holds no row because nothing was
-		// connected when it settled, and a move is what would queue it.
+		// the gift settled before the company was connected, and `connect` here writes the connection
+		// alone: the callback's `queueOwedOnConnect` (./outbox.ts), or a move, is what would queue it.
 		expect(await queued()).toEqual([]);
 	});
 });

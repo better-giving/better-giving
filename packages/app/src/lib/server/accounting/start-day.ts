@@ -1,7 +1,7 @@
 import { dayOf, endOfDay } from '../../page/end-date';
 
-// the day a connection starts sending from, between the calendar day a person means and the instant
-// `quickbooks_connection.start_at` holds.
+// the day a connection starts queueing from, between the calendar day a person means and the
+// instant `quickbooks_connection.start_at` holds.
 //
 // two kinds of entry are judged against that one instant. a correction and a gift recorded by hand
 // are dated midnight UTC of their day, and an online gift is dated the moment it was paid. so a day

@@ -18,7 +18,7 @@ import type { Posting } from '../ledger/posting';
 // outbox a later delivery reads — and the one property that matters is that the row lands in the
 // same `batch()` as the entry it is about. a posting that committed without its queue row is a
 // gift in the books, owed to QuickBooks, with nothing anywhere recording that it is owed: the
-// sweep that recovers lost work reads this table, so a missing row is never recovered. that table's
+// sweep that recovers lost work reads this table, so it never finds a missing row. that table's
 // header in ../db/schema.ts argues the idempotency this leans on, and states the same guarantee
 // from the schema's side.
 //
@@ -395,7 +395,7 @@ function unqueuedFrom(boundary: SQL, now: Date): SQL {
 		and ${owedFrom(boundary, now)}`;
 }
 
-/** a queue row for each entry group owed from the stored start date on that holds none. */
+/** a queue row for each entry group {@link unqueuedFrom} finds at the stored start date. */
 function queueFromStartDate(db: Db, now: Date) {
 	return db.insert(quickbooksSync).select((qb) =>
 		qb
@@ -434,7 +434,7 @@ export async function moveQuickbooksStartAt(db: Db, startAt: Date, now: Date): P
 
 /**
  * everything owed to the company connected now that holds no queue row, for a connect to catch up
- * on: what the books already hold from the start date on, and every reversal whose answered group
+ * on: every gift and correction from the start date on, and every reversal whose answered group
  * holds this company's row, in any status — the rules a posting is queued by as it lands.
  *
  * a connect writes the connection alone (./connection.ts). without this a gift from earlier on the
@@ -443,10 +443,10 @@ export async function moveQuickbooksStartAt(db: Db, startAt: Date, now: Date): P
  * first one, because that gift's row names the first company. it drops nothing: a gift still
  * waiting from before the start date goes to the company connected now.
  *
- * the two passes are for the reversals of a gift still waiting from before the start date, which the
- * statement ahead of them leaves out. two, because a chain of reversals is two deep at most
- * ({@link ANSWERED_BY_SOURCE_TYPE}): the second reaches what puts back or settles up a withdrawal the
- * first just queued.
+ * the two passes are for the reversals of a queued gift from before the start date that no run has
+ * tried, which the statement ahead of them leaves out. two, because a chain of reversals is two
+ * deep at most ({@link ANSWERED_BY_SOURCE_TYPE}): the second reaches what puts back or settles up a
+ * withdrawal the first just queued.
  */
 export async function queueOwedOnConnect(db: Db, now: Date): Promise<void> {
 	const pass = () =>

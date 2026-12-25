@@ -45,18 +45,18 @@ import type { Route } from './+types/quickbooks.callback';
 // ($lib/server/accounting/provider.ts), so the order is fixed: check the `state`, take the realm off
 // the redirect, exchange, write. what comes after is a label, the accounts and the queue.
 //
-// **sending starts with the whole day of the connect, on a first connection and on one to another
+// **queueing starts with the whole day of the connect, on a first connection and on one to another
 // company.** the day is the operator's own, off the zone cookie the dashboard keeps
 // ($lib/admin/viewer-time.ts), and UTC without one. a reconnect to the company still connected keeps
 // its date.
 //
 // **what this company is owed and the queue lacks is queued last.** each entry's own gate found no
-// company, another company, or a later start date, so a connect is when it is owed
-// ($lib/server/accounting/outbox.ts's `queueOwedOnConnect`): every gift and correction from the start
-// date on, and a refund or dispute of a gift that is queued for this company or already in its
-// books. one of a gift another company holds is never sent here. last, because a queue write
-// starts a delivery run at once, and one that finds no income account emails every member that sync
-// has stopped: the accounts are filled first, below.
+// company, another company or a later start date, or a move of that date dropped its row, so a
+// connect is when it is owed ($lib/server/accounting/outbox.ts's `queueOwedOnConnect`): every gift
+// and correction from the start date on, and a refund or dispute of a gift that is queued for this
+// company or already in its books. one of a gift another company holds is never sent here. last,
+// because a queue write starts a delivery run at once, and one that finds no income account emails
+// every member that sync has stopped: any fill of the accounts goes first, below.
 //
 // **the company's name is read afterwards and its failure changes nothing.** the connection is the
 // tokens and the realm; the name is what an operator reads to tell they connected the books they

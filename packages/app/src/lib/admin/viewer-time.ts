@@ -3,8 +3,8 @@
 // same day (./viewer-time.react.tsx writes it). a value that is a date in its own right, such as a
 // book entry's day or a manual gift's received day, is not an instant and never comes through here.
 //
-// the cookie decides more than what a screen shows: the day a QuickBooks connect starts sending from
-// is that zone's day (../server/accounting/start-day.ts).
+// the cookie decides more than what a screen shows: the day a QuickBooks connect starts queueing
+// from is that zone's day (../server/accounting/start-day.ts).
 //
 // pure and not under `$lib/server/**`: a loader reads the cookie and a component formats.
 

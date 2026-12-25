@@ -101,10 +101,10 @@ export type NewConnection = {
 	readonly realmId: string;
 	readonly tokens: TokenPair;
 	/**
-	 * where a first connection, or one to another company, starts sending from. the caller has nobody
-	 * to ask at that moment, so it is the start of the day the connection was made (./start-day.ts);
-	 * `moveQuickbooksStartAt` in ./outbox.ts is where the operator answers it afterwards, and a
-	 * reconnect to the same company keeps whatever that answer was.
+	 * where a first connection, or one to another company, starts queueing from. the caller has
+	 * nobody to ask at that moment, so it is the start of the day the connection was made
+	 * (./start-day.ts); `moveQuickbooksStartAt` in ./outbox.ts is where the operator answers it
+	 * afterwards, and a reconnect to the same company keeps whatever that answer was.
 	 */
 	readonly startAt: Date;
 };
