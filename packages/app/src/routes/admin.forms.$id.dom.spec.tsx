@@ -706,6 +706,22 @@ it('says a refused program under its own box, with the choices that were posted'
 	expect(root.textContent).not.toContain('Not saved');
 });
 
+it('says a refused label under its own box on an amount added since the page loaded', async () => {
+	const { root, bodies } = screen();
+	await press(buttonReading(root, 'Add an amount'));
+	type(root, 'suggested_amounts[1]', '50');
+	type(root, 'amount_labels[1]', 'a'.repeat(41));
+	await press(saveIn(root, 'settings'));
+
+	expect(bodies).toHaveLength(0);
+	const box = root.querySelector('input[name="amount_labels[1]"]');
+	expect(box?.getAttribute('aria-invalid')).toBe('true');
+	const described = box?.getAttribute('aria-describedby')?.split(' ') ?? [];
+	expect(described.map((id) => document.getElementById(id)?.textContent)).toContain(
+		'must be at most 40 characters'
+	);
+});
+
 it.each(['form-edit-settings', 'form-edit-origins'])(
 	'says a save of %s refused as a whole over the cards',
 	(form) => {
@@ -778,6 +794,27 @@ it('draws an archived form as a record, with why it cannot change and nothing to
 	expect(root.querySelector('form, button, bg-donate-form')).toBeNull();
 	expect(root.textContent).not.toContain('Copy snippet');
 	expect(root.textContent).not.toContain('Archive this form');
+});
+
+it('draws each label of an archived form under its own amount', () => {
+	const { root } = screen({
+		over: {
+			status: 'archived',
+			archived: true,
+			editor: null,
+			snippet: null,
+			preview: null,
+			values: {
+				...record(false).values,
+				suggested_amounts: ['25', '50'],
+				amount_labels: ['', 'A meal']
+			}
+		}
+	});
+
+	const dt = [...root.querySelectorAll('dt')].find((it) => it.textContent === 'Suggested amounts');
+	const amounts = [...(dt?.nextElementSibling?.querySelectorAll('li') ?? [])];
+	expect(amounts.map((it) => it.textContent)).toEqual(['$25.00', '$50.00A meal']);
 });
 
 /** the hint under the status box, read through the box's own description. */

@@ -1049,16 +1049,21 @@ function Editor({
  * the label box of the amount at `index`.
  *
  * built from the list's name where the list holds no such row: Add grows the amounts alone, and the
- * save reads a label by the position in its name.
+ * save reads a label, and refuses it, by the position in its name.
  */
 function labelBox(
-	labels: Pick<Box, 'id' | 'name'> & { readonly getFieldList: () => readonly Box[] },
+	labels: Pick<Box, 'id' | 'name'> & {
+		readonly allErrors: Readonly<Record<string, string[]>>;
+		readonly getFieldList: () => readonly Box[];
+	},
 	index: number
 ): Box {
+	const name = `${labels.name}[${index}]`;
 	return (
 		labels.getFieldList()[index] ?? {
 			id: `${labels.id}-${index}`,
-			name: `${labels.name}[${index}]`
+			name,
+			errors: labels.allErrors[name]
 		}
 	);
 }

@@ -619,6 +619,16 @@ describe('the first step’s height, reckoned before it mounts', () => {
 					'50000': 'Keeps the pantry open a whole day'
 				}
 			}
+		},
+		{
+			// one caption to a row, each with a word wider than its tile on a phone, so no taller tile
+			// beside it hides a line the reckoning misses.
+			name: 'four presets, captions with a word wider than the tile',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(4) }],
+				amountLabels: { '5000': 'Free transportation', '25000': 'Neighborhood rides' }
+			}
 		}
 	];
 	// donor page widths span the breaks for the trigger, cadences and dedication. the trigger's

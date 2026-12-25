@@ -157,7 +157,7 @@ describe('readForms', () => {
 	});
 
 	it('selects four columns and no others', async () => {
-		// pinned on the query, not on the route's projection. `form` carries three JSON columns
+		// pinned on the query, not on the route's projection. `form` carries four JSON columns
 		// and `copy` has no decode — so a `select()` of the whole row hands `suggested_amounts`
 		// and `copy` out as raw JSON strings, which is exactly what ./form-json.ts says never
 		// leaves this seam. the route dropping them today is luck, and this is the assertion that
@@ -565,7 +565,7 @@ describe('readFormOrigins', () => {
 	 * the one column the public api's preflight needs, and the whole of what it may know about a
 	 * form before a browser has been allowed to ask anything.
 	 *
-	 * it exists so that answering a preflight is not a `readForm` — a whole record and two JSON
+	 * it exists so that answering a preflight is not a `readForm` — a whole record and three JSON
 	 * decodes to reach one list, on an unauthenticated path anybody may aim at, handing the route a
 	 * whole form record it has no business holding.
 	 */

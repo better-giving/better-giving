@@ -482,8 +482,10 @@ function amountHeight(sheet: SheetLengths, config: FormConfig, content: number):
 }
 
 /**
- * the lines `words` wraps to in `room` px at `size` px and `weight`, broken at spaces as the tile
- * breaks them; a word wider than the room stands on a line of its own rather than breaking.
+ * the lines `words` wraps to in `room` px at `size` px and `weight`, broken at spaces. a word wider
+ * than the room starts a line and breaks between characters, each line taking all that fit, and the
+ * next word follows its last piece, as `overflow-wrap: anywhere` breaks a tile's caption
+ * (`.amount-label` in ../styles/parts.css).
  */
 function captionLines(words: string, room: number, size: number, weight: FaceWeight): number {
 	const width = (text: string) => (textWidth(text, weight) * size) / FACE_SIZE;
@@ -491,12 +493,20 @@ function captionLines(words: string, room: number, size: number, weight: FaceWei
 	let lines = 1;
 	let used = 0;
 	for (const word of words.split(/\s+/).filter((part) => part !== '')) {
-		if (used === 0) used = width(word);
-		else if (used + space + width(word) <= room) used += space + width(word);
-		else {
-			lines += 1;
-			used = width(word);
+		if (used > 0 && used + space + width(word) <= room) {
+			used += space + width(word);
+			continue;
 		}
+		if (used > 0) lines += 1;
+		let piece = '';
+		for (const char of word) {
+			if (piece !== '' && width(piece + char) > room) {
+				lines += 1;
+				piece = '';
+			}
+			piece += char;
+		}
+		used = width(piece);
 	}
 	return lines;
 }
