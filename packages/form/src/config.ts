@@ -247,10 +247,10 @@ function program(value: unknown): Pick<FormConfig, 'program'> | null {
 /**
  * an absolute `https:` url, and `null` for everything else.
  *
- * a coin's logo and the page a donor lands on are both read on a page this project does not own, so
- * a relative one would resolve against the host's own origin. `http:` is refused with it: an image
- * fetched over it is blocked as mixed content there, and a donor is not sent to a page that isn't
- * secure.
+ * a processor's script, a coin's logo and the page a donor lands on are all read on a page this
+ * project does not own, so a relative one would resolve against the host's own origin. `http:` is
+ * refused with it: a script or an image fetched over it is blocked as mixed content there, and a
+ * donor is not sent to a page that isn't secure.
  */
 function httpsUrl(value: unknown): string | null {
 	const held = text(value);

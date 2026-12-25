@@ -481,32 +481,39 @@ function amountHeight(sheet: SheetLengths, config: FormConfig, content: number):
 	);
 }
 
+/** the break a hyphen between two letters or digits allows, just after it. */
+const AFTER_HYPHEN = /(?<=[\p{L}\p{N}]-)(?=[\p{L}\p{N}])/u;
+
 /**
- * the lines `words` wraps to in `room` px at `size` px and `weight`, broken at spaces. a word wider
- * than the room starts a line and breaks between characters, each line taking all that fit, and the
- * next word follows its last piece, as `overflow-wrap: anywhere` breaks a tile's caption
- * (`.amount-label` in ../styles/parts.css).
+ * the lines `words` wraps to in `room` px at `size` px and `weight`, broken at spaces and after a
+ * hyphen between two letters or digits. a piece between breaks that is wider than the room starts a
+ * line and breaks between characters, each line taking all that fit, and the next piece follows what
+ * is left of it, as `overflow-wrap: anywhere` breaks a tile's caption (`.amount-label` in
+ * ../styles/parts.css).
  */
 function captionLines(words: string, room: number, size: number, weight: FaceWeight): number {
 	const width = (text: string) => (textWidth(text, weight) * size) / FACE_SIZE;
-	const space = width(' ');
 	let lines = 1;
-	let used = 0;
+	let line = '';
 	for (const word of words.split(/\s+/).filter((part) => part !== '')) {
-		if (used > 0 && used + space + width(word) <= room) {
-			used += space + width(word);
-			continue;
-		}
-		if (used > 0) lines += 1;
-		let piece = '';
-		for (const char of word) {
-			if (piece !== '' && width(piece + char) > room) {
-				lines += 1;
-				piece = '';
+		let joint = line === '' ? '' : ' ';
+		for (const piece of word.split(AFTER_HYPHEN)) {
+			const joined = line + joint + piece;
+			joint = '';
+			if (width(joined) <= room) {
+				line = joined;
+				continue;
 			}
-			piece += char;
+			if (line !== '') lines += 1;
+			line = '';
+			for (const char of piece) {
+				if (line !== '' && width(line + char) > room) {
+					lines += 1;
+					line = '';
+				}
+				line += char;
+			}
 		}
-		used = width(piece);
 	}
 	return lines;
 }

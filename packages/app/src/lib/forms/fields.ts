@@ -35,9 +35,9 @@ export const FORM_TEXT_FIELDS = [
  * each is a group of controls rather than one box: one `<input>` per value, read with `getAll` —
  * a hidden checkbox per selected site for the first, a repeating row editor for the other two,
  * where a row's label sits at its amount's own index.
- * either way the message belongs to the group and not to a row, so each rule emits its own issue
- * from inside the schema, keyed by the box's own name (`$lib/server/conform.ts`). see
- * `@better-giving/operator/origins` and `$lib/forms/amounts.ts`.
+ * a refused site is keyed by the group's name, since its controls share one. a refused amount or
+ * label is keyed by its own row (`suggested_amounts[1]`), and only too many amounts is keyed by the
+ * group. see `@better-giving/operator/origins` and `$lib/forms/amounts.ts`.
  */
 export const FORM_LIST_FIELDS = ['allowed_origins', 'suggested_amounts', 'amount_labels'] as const;
 

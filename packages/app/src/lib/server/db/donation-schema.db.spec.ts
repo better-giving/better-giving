@@ -1104,7 +1104,7 @@ describe('the shape `form` is in, off the applied migrations', () => {
 		}
 	});
 
-	it('still refuses a non-array in each of the two array columns left', async () => {
+	it('still refuses a non-array in each of the two checked array columns', async () => {
 		// the group both dropped checks belonged to, and it is exercised only by this file's
 		// successes otherwise — every form inserted above omits the JSON columns, so the passing
 		// tests write the `DEFAULT` literals through the checks and never a value that should be

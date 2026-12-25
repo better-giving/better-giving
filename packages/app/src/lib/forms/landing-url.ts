@@ -11,7 +11,8 @@ const MAX_LANDING_URL = 2048;
  * the form's own thank-you screen.
  *
  * `https` alone, with an address typed without a scheme taken as one, and a host with a dot in it,
- * since a single word parses as a host and is nobody's page.
+ * since a single word parses as a host and is nobody's page. text starting with `/` or `.` is a
+ * relative path and refused, since its first segment would parse as the host.
  */
 export function readLandingUrl(
 	typed: string
@@ -21,7 +22,7 @@ export function readLandingUrl(
 	if (url !== null && url.protocol !== 'https:') {
 		return { url: null, problem: 'must start with https://' };
 	}
-	if (url === null || !url.hostname.includes('.')) {
+	if (url === null || !url.hostname.includes('.') || /^[/.]/.test(typed.trim())) {
 		return { url: null, problem: 'must be a web address, like www.example.org/thank-you' };
 	}
 	if (carriesCredentials(typed)) {

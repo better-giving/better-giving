@@ -629,6 +629,15 @@ describe('the first step’s height, reckoned before it mounts', () => {
 				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(4) }],
 				amountLabels: { '5000': 'Free transportation', '25000': 'Neighborhood rides' }
 			}
+		},
+		{
+			// one caption to a row again, each with a word that breaks after its hyphen on a phone.
+			name: 'four presets, captions with a hyphenated word',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(4) }],
+				amountLabels: { '5000': 'Self-defense class', '25000': 'One-on-one tutoring' }
+			}
 		}
 	];
 	// donor page widths span the breaks for the trigger, cadences and dedication. the trigger's

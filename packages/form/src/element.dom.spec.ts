@@ -2141,10 +2141,6 @@ describe('the amount step', () => {
 	});
 });
 
-// the note is optional until the donor says otherwise, and ticking the box is them saying it. the
-// tick is a value the flow holds — `note: ''` against an absent one — so which control is marked
-// here is `state.missing`'s answer like every other refusal on this step, and never the checkbox's
-// own `checked`.
 describe('the goal on the first step', () => {
 	const raising = (goalMinor: number, raisedMinor: number) =>
 		mount({ config: { ...CONFIG, goal: { goalMinor, raisedMinor } } });
@@ -2155,6 +2151,7 @@ describe('the goal on the first step', () => {
 		const bar = card.find('.goal [role="progressbar"]');
 		expect(bar.getAttribute('aria-valuenow')).toBe('42');
 		expect(bar.getAttribute('aria-valuetext')).toBe('42% of the goal');
+		expect(card.find('.goal .ds-progress-fill').style.inlineSize).toBe('42%');
 	});
 
 	it('says the whole figure once the goal is passed, on a full bar', async () => {
@@ -2163,6 +2160,7 @@ describe('the goal on the first step', () => {
 		const bar = card.find('.goal [role="progressbar"]');
 		expect(bar.getAttribute('aria-valuenow')).toBe('100');
 		expect(bar.getAttribute('aria-valuetext')).toBe('155% of the goal');
+		expect(card.find('.goal .ds-progress-fill').style.inlineSize).toBe('100%');
 	});
 
 	it('is absent from a form with none', async () => {
@@ -2170,6 +2168,10 @@ describe('the goal on the first step', () => {
 	});
 });
 
+// the note is optional until the donor says otherwise, and ticking the box is them saying it. the
+// tick is a value the flow holds — `note: ''` against an absent one — so which control is marked
+// here is `state.missing`'s answer like every other refusal on this step, and never the checkbox's
+// own `checked`.
 describe('the note the donor asked to write', () => {
 	/** the disclosure, which is the first of the card's two checkboxes. */
 	function disclosure(card: Mounted): HTMLElement {

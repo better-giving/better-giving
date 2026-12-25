@@ -829,6 +829,8 @@ describe('where a donor lands', () => {
 		'data:text/html,example.org',
 		'https://ada:secret@example.org/',
 		'https://thanks',
+		'/thank-you.html',
+		'../thank-you.html',
 		// one character past the longest address stored.
 		'https://www.example.org/'.padEnd(2049, 'a')
 	])('refuses `%s`', (landing_url) => {
