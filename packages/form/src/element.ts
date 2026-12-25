@@ -37,6 +37,7 @@ import {
 	type Failure
 } from './checkout.machine';
 import { connect, paymentReading, type State } from './connect';
+import { donorIsDone } from './landing';
 import { readFormConfig } from './config';
 import { CARD_THEME, SLOT_NAMES } from './parts';
 import {
@@ -66,6 +67,7 @@ import buttonStyles from './registry/styles/button-css.css?inline';
 import checkboxStyles from './registry/styles/checkbox-css.css?inline';
 import fieldStyles from './registry/styles/field-css.css?inline';
 import inputGroupStyles from './registry/styles/input-group-css.css?inline';
+import progressStyles from './registry/styles/progress-css.css?inline';
 import spinnerStyles from './registry/styles/spinner-css.css?inline';
 import noticeStyles from './registry/styles/notice-card-css.css?inline';
 import optionRowStyles from './registry/styles/option-row-css.css?inline';
@@ -506,7 +508,7 @@ function sheetsFor(doc: Document): readonly CSSStyleSheet[] {
 	const shadow = [
 		build(tokens),
 		build(
-			`${buttonStyles}\n${fieldStyles}\n${inputGroupStyles}\n${checkboxStyles}\n${spinnerStyles}\n${noticeStyles}\n${avatarStyles}\n${badgeStyles}\n${bareIconStyles}\n${bottomSheetStyles}\n${optionRowStyles}\n${textButtonStyles}\n${avatarTriggerStyles}`
+			`${buttonStyles}\n${fieldStyles}\n${inputGroupStyles}\n${checkboxStyles}\n${progressStyles}\n${spinnerStyles}\n${noticeStyles}\n${avatarStyles}\n${badgeStyles}\n${bareIconStyles}\n${bottomSheetStyles}\n${optionRowStyles}\n${textButtonStyles}\n${avatarTriggerStyles}`
 		),
 		build(partStyles),
 		build(seamStyles),
@@ -1570,6 +1572,8 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			let resaving = false;
 			/** whether the last reading waited to send a pledge again under a fresh id. */
 			let retaking = false;
+			/** whether the donor's part was over on the last reading, so they are sent on once a gift. */
+			let wasDone = false;
 			// the cadence goes out before the card is patched, so the provider's own fields and the
 			// figures beside them are never a frame apart on what gift is being made. it is told on
 			// every reading rather than on a change: this element holds no memory of what it last
@@ -1681,6 +1685,13 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 					this.#tell(DONATE_FORM_EVENTS.success, successDetail(snapshot.context));
 				}
 				if (ready) tellProgram();
+				// after `success`, so a host page counting gifts hears of this one before it is left.
+				const done = donorIsDone(api.state);
+				const finished = done && !wasDone;
+				wasDone = done;
+				if (finished && config.landingUrl !== undefined) {
+					this.ownerDocument.defaultView?.location.assign(config.landingUrl);
+				}
 			};
 			this.#follow = render;
 

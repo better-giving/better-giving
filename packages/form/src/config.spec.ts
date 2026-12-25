@@ -193,6 +193,29 @@ describe('reading a usable response', () => {
 			expect(readFormConfig(withField('amountLabels', value))).toEqual(RESPONSE);
 		}
 	});
+
+	it('carries a goal and what it has raised, and drops one it cannot read', () => {
+		const goal = { goalMinor: 500_000, raisedMinor: 0 };
+		expect(readFormConfig({ ...RESPONSE, goal })).toEqual({ ...RESPONSE, goal });
+		for (const value of [
+			undefined,
+			null,
+			500_000,
+			{ goalMinor: 0, raisedMinor: 100 },
+			{ goalMinor: 500_000 },
+			{ goalMinor: 500_000, raisedMinor: -1 }
+		]) {
+			expect(readFormConfig(withField('goal', value))).toEqual(RESPONSE);
+		}
+	});
+
+	it('carries the page a donor lands on over https alone', () => {
+		const landingUrl = 'https://www.example.org/thank-you?from=form';
+		expect(readFormConfig({ ...RESPONSE, landingUrl })).toEqual({ ...RESPONSE, landingUrl });
+		for (const value of [undefined, '', 'http://example.org', 'javascript:alert(1)', '/thanks']) {
+			expect(readFormConfig(withField('landingUrl', value))).toEqual(RESPONSE);
+		}
+	});
 });
 
 describe('a response the form cannot solicit a gift on', () => {

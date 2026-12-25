@@ -145,13 +145,16 @@ const WIRE_PATH: Record<FormInputField, string> = {
 	name: 'name',
 	status: 'status',
 	suggested_amounts: 'suggested_amounts',
+	amount_labels: 'amount_labels',
 	min_minor: 'minimum.amount',
 	max_minor: 'maximum.amount',
 	allowed_origins: 'allowed_origins',
 	program_mode: 'gifts_go_to.mode',
 	program_id: 'gifts_go_to.program_id',
 	benefit_description: 'benefit.description',
-	benefit_value_minor: 'benefit.value.amount'
+	benefit_value_minor: 'benefit.value.amount',
+	goal_minor: 'goal_minor',
+	landing_url: 'landing_url'
 };
 
 type Issue = { readonly path: string; readonly message: string };

@@ -2,10 +2,12 @@
 // one module they reach that imports a sheet.
 /// <reference types="vite/client" />
 import { giftCurrency } from '../currency';
+import { goalReading } from '../goal';
 import { type MethodTrigger, methodRows, methodTrigger } from '../methods';
 import avatarTriggerSheet from '../registry/styles/avatar-trigger-css.css?raw';
 import buttonSheet from '../registry/styles/button-css.css?raw';
 import fieldSheet from '../registry/styles/field-css.css?raw';
+import progressSheet from '../registry/styles/progress-css.css?raw';
 import textButtonSheet from '../registry/styles/text-button-css.css?raw';
 import layoutSheet from '../styles/layout.css?raw';
 import { conditionsOf, declarations, declared, firstOf, lastOf, px } from '../styles/lengths';
@@ -143,12 +145,12 @@ export type PageChoices = {
  * every length but the width of a word is read out of the sheets the card is drawn with
  * (../styles/lengths.ts), so a step moved there moves this; the words, the page's captions and the
  * trigger's, are measured in red hat text, the face the deployment's donor pages set the card in
- * (./face.ts). the step's own order is `amountStep` in ../views.ts: the head, the cadences where
- * there is more than one, the amount with its tiles' captions, the program where the form draws one,
- * the note and the dedication (its body too where the page opens it), and the button with the
- * other-methods trigger under it, wrapped onto a second line, its marks after the last word, where
- * the card is too narrow for the words and the marks on one. one thing it takes as given: no wallet,
- * whose rows only a device that supports one draws.
+ * (./face.ts). the step's own order is `amountStep` in ../views.ts: the head, the goal where the form
+ * has one, the cadences where there is more than one, the amount with its tiles' captions, the
+ * program where the form draws one, the note and the dedication (its body too where the page opens
+ * it), and the button with the other-methods trigger under it, wrapped onto a second line, its marks
+ * after the last word, where the card is too narrow for the words and the marks on one. one thing it
+ * takes as given: no wallet, whose rows only a device that supports one draws.
  * "the first step’s height, reckoned before it mounts" in ../element.browser.spec.ts holds it to
  * the mounted card.
  *
@@ -165,6 +167,7 @@ export function firstStepHeight(
 	const trigger = triggerOf(config);
 	const rows = [
 		sheet.head,
+		...goalHeight(sheet, config, card.content),
 		...(config.frequencies.length > 1
 			? [cadenceHeight(sheet, config.frequencies.length, card.content)]
 			: []),
@@ -276,6 +279,7 @@ function readSheets() {
 		if (!isFaceWeight(weight)) throw new Error(`no advances at weight ${weight}`);
 		return weight;
 	};
+	const goalSize = length(declared(partSheet, '.goal-figures', 'font-size'));
 	/** the trigger's own custom properties and its marks', over the card's. */
 	const triggerScope = registryScope(
 		avatarTriggerSheet,
@@ -309,6 +313,14 @@ function readSheets() {
 		head: length(declared(layoutSheet, '.step-dots', 'block-size')),
 		labelLine,
 		groupGap: ownGap('.group'),
+		goalGap: ownGap('.goal'),
+		goalSize,
+		goalLine: goalSize * leading,
+		goalWeight: weightOf('.goal-figures'),
+		goalTrack: length(
+			declared(progressSheet, '.ds-progress-track', 'block-size'),
+			registryScope(progressSheet, '.ds-progress')
+		),
 		trayChrome: 2 * trayEdge + 2 * trayPad,
 		cadence: length(declared(partSheet, "[part~='frequency-option']", 'min-block-size')),
 		cadenceLeast: length(cadenceLeast),
@@ -381,6 +393,15 @@ function cardShape(
 	const box = width - 2 * sheet.cardBorder;
 	const inset = box >= sheet.wideFrom ? sheet.insetWide : sheet.inset;
 	return { inset, box, content: box - 2 * inset };
+}
+
+/** the goal: its line, which wraps where the card is too narrow for the figures, then the bar. */
+function goalHeight(sheet: SheetLengths, config: FormConfig, content: number): readonly number[] {
+	const goal = goalReading(config);
+	if (goal === null) return [];
+	const words = `${goal.raised} ${goal.rest}`;
+	const lines = captionLines(words, content, sheet.goalSize, sheet.goalWeight);
+	return [lines * sheet.goalLine + sheet.goalGap + sheet.goalTrack];
 }
 
 /** the How often group: its legend's line, then the track, which wraps where the card is too narrow. */

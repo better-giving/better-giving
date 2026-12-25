@@ -37,13 +37,13 @@
  * which is the one variation the radix page the registry's scales come from states.
  *
  * the button, the text box, the inset floating-label input group, the box a donor ticks, the busy
- * ring, a saved pledge's notice card and the unit pill's discs are the registry's own controls
- * (`ds-btn`, `ds-field-input`, `ds-input-group`, `ds-float-box`, `ds-checkbox`, `ds-spinner`,
- * `ds-notice-card`, `ds-avatar`), drawn by its copied component sheets, and so is the What you give
- * panel, a coin's network badge included (`ds-combobox` on select-css's `ds-option` rows, in its own
- * shadow root: ../unit-panel.ts and ./units.css); ./parts.css draws the controls the registry has
- * none of — the amount tiles and chips, the cadence tray, the fee switch, the step marks — from the
- * aliases below.
+ * ring, the bar under a goal, a saved pledge's notice card and the unit pill's discs are the
+ * registry's own controls (`ds-btn`, `ds-field-input`, `ds-input-group`, `ds-float-box`,
+ * `ds-checkbox`, `ds-spinner`, `ds-progress`, `ds-notice-card`, `ds-avatar`), drawn by its copied
+ * component sheets, and so is the What you give panel, a coin's network badge included
+ * (`ds-combobox` on select-css's `ds-option` rows, in its own shadow root: ../unit-panel.ts and
+ * ./units.css); ./parts.css draws the controls the registry has none of — the amount tiles and
+ * chips, the cadence tray, the fee switch, the step marks — from the aliases below.
  *
  * two public seeds are what a host page sets, and there is no third. `--donate-primary` takes a
  * value — the brand colour — and `--donate-corner` takes a preset: one of three corner pairs, so a

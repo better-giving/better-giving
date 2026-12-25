@@ -45,6 +45,7 @@ const GENERAL: Row = {
 	status: 'live',
 	program: 'Riverbank wells',
 	raised: '$1,250.00',
+	goal: '$5,000.00',
 	donations: 12,
 	createdAt: '2026-12-24T03:00:00.000Z'
 };
@@ -54,6 +55,7 @@ const APPEAL: Row = {
 	status: 'draft',
 	program: null,
 	raised: '$0.00',
+	goal: null,
 	donations: 0,
 	createdAt: '2026-12-01T15:00:00.000Z'
 };
@@ -214,6 +216,7 @@ describe('the table', () => {
 			'Status',
 			'Program',
 			'Raised',
+			'Goal',
 			'Donations',
 			'Created',
 			'Actions'
@@ -224,6 +227,7 @@ describe('the table', () => {
 			'Active',
 			'Riverbank wells',
 			'$1,250.00',
+			'$5,000.00',
 			'12',
 			'Dec 23, 2026',
 			'Disable'
@@ -233,6 +237,7 @@ describe('the table', () => {
 			'Inactive',
 			'—',
 			'$0.00',
+			'—',
 			'0',
 			'Dec 1, 2026',
 			''
@@ -249,7 +254,7 @@ describe('the table', () => {
 		const note = root.querySelector('tbody td');
 		expect(note?.textContent).toContain(title);
 		expect(note?.textContent).toContain(line);
-		expect(root.querySelectorAll('thead th')).toHaveLength(7);
+		expect(root.querySelectorAll('thead th')).toHaveLength(8);
 		expect(root.querySelector('thead th button')).not.toBeNull();
 	});
 
@@ -282,7 +287,7 @@ describe('the table', () => {
 		reload({ landed: { id: GALA.id } });
 
 		const row = root.querySelectorAll('tbody tr')[1];
-		expect(cells(row)).toMatchObject({ 0: 'Spring Gala', 1: 'Inactive', 6: '' });
+		expect(cells(row)).toMatchObject({ 0: 'Spring Gala', 1: 'Inactive', 7: '' });
 		expect(document.activeElement).toBe(root.querySelector('#form-name-frm_gala'));
 	});
 
@@ -296,7 +301,7 @@ describe('the table', () => {
 		expect(said).toContain('It is inactive.');
 		expect(document.activeElement).toBe(root.querySelector('h1'));
 		const row = root.querySelectorAll('tbody tr')[1];
-		expect(cells(row)).toMatchObject({ 0: 'Spring Gala', 1: 'Inactive', 6: '' });
+		expect(cells(row)).toMatchObject({ 0: 'Spring Gala', 1: 'Inactive', 7: '' });
 
 		reload({ undisabled: { id: GALA.id, inactive: false, refusal: 'It is gone.' } });
 		expect(names(root)).toEqual(['General Fund']);
@@ -342,7 +347,7 @@ describe('the table', () => {
 		const [general, appeal] = root.querySelectorAll('tbody tr');
 		expect(cells(general)).toMatchObject({
 			1: 'Not taking gifts',
-			6: 'Disable'
+			7: 'Disable'
 		});
 		expect(cells(appeal)[1]).toBe('Inactive');
 	});

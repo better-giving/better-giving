@@ -2,6 +2,7 @@ import { type ConfigCacheEntry, configCacheTtl } from '$lib/server/api/config-ca
 import { corsHeaders, preflightResponse } from '$lib/server/api/cors';
 import { readCachedCadences } from '$lib/server/forms/cadence-cache';
 import { cachedCoins } from '$lib/server/forms/coin-cache';
+import { withGoal } from '$lib/server/forms/form-goal';
 import {
 	readPublishedConfig,
 	renderableConfig,
@@ -27,8 +28,9 @@ import type { Route } from './+types/api.v1.forms.$id.config';
 // what is decided here and what is not. the body is `readPublishedConfig`'s
 // ($lib/server/forms/published-config.ts) — the config, or a refusal that already names the
 // offending value and the screen that changes it, which is CLAUDE.md's rule for a 4xx read by an
-// agent rather than by a person at a terminal. this file owns two things on top of it: which
-// status each refusal answers with, and which callers are allowed to read the answer.
+// agent rather than by a person at a terminal. this file owns three things on top of it: which
+// status each refusal answers with, which callers are allowed to read the answer, and the goal a
+// form with one states ($lib/server/forms/form-goal.ts).
 //
 // the `form` row is read once, and it is the row the headers are built from.
 // `readPublishedConfig` carries it out on every branch, refusals included, precisely so this
@@ -151,13 +153,15 @@ export async function loader({ context, params, request }: Route.LoaderArgs): Pr
 	);
 	const entry: ConfigCacheEntry = {
 		status: result.ok ? 200 : REFUSAL_STATUS[result.reason],
-		body: JSON.stringify(result.ok ? result.config : result.error),
+		body: JSON.stringify(result.ok ? await withGoal(db, result.form, result.config) : result.error),
 		allowedOrigins: result.form?.allowedOrigins ?? []
 	};
 	// every decision is kept but `form_not_found`, which names no form whose save could turn it over
 	// and would let a caller fill the host's cache with ids nothing matches, and one built on a failed
-	// processor read (`processorsRead` above). a fault throws past here.
-	if (probe && processorsRead && (result.ok || result.reason !== 'form_not_found')) {
+	// processor read (`processorsRead` above). nor is one stating a goal, whose raised figure is read
+	// off the books for every donor. a fault throws past here.
+	const holdsTotal = result.ok && result.form.goalMinor !== null;
+	if (probe && processorsRead && !holdsTotal && (result.ok || result.reason !== 'form_not_found')) {
 		const { cache, key } = probe;
 		context
 			.get(platform)

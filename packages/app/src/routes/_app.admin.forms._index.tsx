@@ -59,7 +59,8 @@ import { filterSearch } from '$lib/table-filters';
 import { database, platform } from '../context';
 import type { Route } from './+types/_app.admin.forms._index';
 
-// every donation form that isn't archived and no page owns, newest first, with what it has raised.
+// every donation form that isn't archived and no page owns, newest first, with what it has raised
+// and its goal.
 // Create form asks in a dialog on `?new` and opens the form it makes, a row's snippet opens on
 // `?embed={id}`, and Disable asks on `?disable={id}`. each keeps the list's filter in the address.
 //
@@ -113,6 +114,7 @@ const COLUMNS = [
 	{ key: 'status', label: 'Status' },
 	{ key: 'program', label: 'Program' },
 	{ key: 'raised', label: 'Raised', kind: 'money' },
+	{ key: 'goal', label: 'Goal', kind: 'money' },
 	{ key: 'donations', label: 'Donations', kind: 'count' },
 	{ key: 'created', label: 'Created' },
 	{
@@ -388,6 +390,7 @@ export default function DonationForms({ loaderData, actionData }: Route.Componen
 							status: <StatusWord tone={tone}>{word}</StatusWord>,
 							program: row.program,
 							raised: row.raised,
+							goal: row.goal,
 							donations: row.donations,
 							created: <LocalTime at={row.createdAt} style="us-day" />,
 							actions: (

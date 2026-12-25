@@ -7,6 +7,7 @@ import {
 } from '@better-giving/operator/components/forms/RepeatingRows';
 import { Groups } from '@better-giving/operator/components/shell/Layout';
 import {
+	type ComponentProps,
 	type KeyboardEvent,
 	type MouseEvent,
 	type SyntheticEvent,
@@ -56,6 +57,11 @@ import { BENEFIT_LIMITS, BenefitFields } from './benefit-fields';
 // `listPress`, and each row the `key` the form minted for it: a row's id is its position, so the
 // key is what keeps a half-typed figure on its own row as rows are removed above it. where focus
 // lands after either press is that component's too.
+//
+// on a form's own screen a row is a pair, the amount and what it does, its label's box named for the
+// same position. the form's Remove drops the amount and names no other list, so a label's box is
+// kept on its row by that row's `key` and drawn from what it was mounted with (`LabelBox` below): it
+// goes with the row, and one below it carries what is typed in it to its new name.
 //
 // a row is a box with a name of its own, so it is refused under itself. `suggestedAmountsRule` in
 // `$lib/forms/input-schema.ts` keys an offending amount to `suggested_amounts[1]`, which is the
@@ -168,6 +174,15 @@ function drawn(press: RowPress, hydrated: boolean) {
 	return as.type === 'submit' ? { ...press, type: as.type } : { ...press, ...as };
 }
 
+/**
+ * the box saying what one amount does. seeded once, where it mounts: what the form holds at this
+ * position is another row's label after a Remove, and a changed seed redraws a box nobody typed in.
+ */
+function LabelBox({ defaultValue, ...field }: ComponentProps<typeof Field>) {
+	const [seed] = useState(defaultValue);
+	return <Field {...field} placeholder="Feeds a family for a week" defaultValue={seed} />;
+}
+
 /** one amount box, plus the identity the form minted for its row when the row appeared. */
 type AmountRow = Box & {
 	readonly key: string | undefined;
@@ -184,6 +199,8 @@ type AmountRows = {
 	readonly errors?: string[] | undefined;
 	/** one box per amount, in the order a donor sees them. */
 	readonly rows: readonly AmountRow[];
+	/** what each row's amount does, on a screen that labels them: the box at each position. */
+	readonly label?: (index: number) => Box;
 	/**
 	 * the control that adds an empty row at the end, as the form states it — and the press it is
 	 * withheld on, `insertWhenValid` in ../use-admin-form.ts. a press at the cap is held here, ahead
@@ -441,27 +458,58 @@ export function FormGivingFields({
 							: 'A donor sees these in the order you write them, and can still give any amount between the smallest and largest gift.'
 					}
 					describedBy={capError ? capErrorId : undefined}
+					columns={amounts.label === undefined ? undefined : ['Amount', 'What it does (optional)']}
 					placeholder={suggestedExample}
 					addLabel="Add an amount"
 					add={add}
-					rows={amounts.rows.map((row, index) => ({
+					rows={amounts.rows.map((row, index) => {
 						// bound the way every other box on these screens is: the message under a row is
 						// that row's own, and the standing hint is composed in beside it rather than
 						// replacing the message's id (../use-admin-form.ts). the sentence goes over as a
 						// node for the reason the bounds' do.
-						...boxProps(row, { describedBy: suggestedHintId }),
-						prefix: symbol,
-						defaultValue: seed(row),
-						...money(),
-						key: row.key,
-						className: 'adm-num',
-						inputMode: 'decimal',
-						error: row.errors?.[0] === undefined ? undefined : <MarkedText text={row.errors[0]} />,
+						const amount = {
+							...boxProps(row, { describedBy: suggestedHintId }),
+							prefix: symbol,
+							defaultValue: seed(row),
+							...money(),
+							className: 'adm-num',
+							inputMode: 'decimal' as const,
+							error: row.errors?.[0] === undefined ? undefined : <MarkedText text={row.errors[0]} />
+						};
 						// a lone row draws no Remove: with one box left there is nothing to choose
 						// between, and a control that would leave the group empty is one the group has
 						// no state for. it comes back on every row the moment there are two.
-						remove: amounts.rows.length > 1 ? drawn(amounts.remove(index), hydrated) : undefined
-					}))}
+						const removable = amounts.rows.length > 1;
+						const label = amounts.label?.(index);
+						if (label === undefined) {
+							return {
+								...amount,
+								key: row.key,
+								remove: removable ? drawn(amounts.remove(index), hydrated) : undefined
+							};
+						}
+						return {
+							id: row.id,
+							key: row.key,
+							// no submit before hydration, unlike a lone box's: the form would drop the amount
+							// and leave every label below it one row out.
+							remove: removable ? drawn(amounts.remove(index), true) : undefined,
+							boxes: ({ names: [amountName, labelName] }) => (
+								<>
+									<Field {...amount} placeholder={suggestedExample} aria-label={amountName} />
+									<LabelBox
+										{...boxProps(label)}
+										aria-label={labelName}
+										error={
+											label.errors?.[0] === undefined ? undefined : (
+												<MarkedText text={label.errors[0]} />
+											)
+										}
+									/>
+								</>
+							)
+						};
+					})}
 				/>
 
 				{capError ? (

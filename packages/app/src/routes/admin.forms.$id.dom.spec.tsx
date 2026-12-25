@@ -99,8 +99,11 @@ function record(
 				min_minor: '5',
 				max_minor: '100',
 				suggested_amounts: ['25'],
+				amount_labels: [''],
 				benefit_description: 'two gala tickets',
-				benefit_value_minor: '4'
+				benefit_value_minor: '4',
+				goal_minor: '',
+				landing_url: ''
 			},
 			originsBoxes: { allowed_origins: ['https://example.org'], new_site: '' }
 		},

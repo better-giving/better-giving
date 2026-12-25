@@ -37,8 +37,12 @@ export const NEW_FORM = {
 	// three suggestions rather than none, which is what a new form's tray shows before anyone
 	// thinks about it; the operator edits or clears them in the row editor.
 	suggested_amounts: ['25', '50', '100'],
+	amount_labels: [] as string[],
 	// nothing given back, which is what most forms are.
 	benefit_description: '',
 	benefit_value_minor: '',
+	goal_minor: '',
+	// blank is the form's own thank-you screen.
+	landing_url: '',
 	allowed_origins: [] as string[]
 } as const satisfies FormInputValues;

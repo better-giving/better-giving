@@ -22,8 +22,10 @@ import type {
 } from './form-input';
 import {
 	decodeAllowedOrigins,
+	decodeAmountLabels,
 	decodeSuggestedAmounts,
 	encodeAllowedOrigins,
+	encodeAmountLabels,
 	encodeSuggestedAmounts
 } from './form-json';
 
@@ -64,8 +66,8 @@ export { mintFormId };
 /**
  * a form as everything outside this module sees it.
  *
- * one of the three JSON columns is decoded and the other two are not selected, and the list is
- * narrow: `suggested_amounts` and the bounds are read on the screen that edits one form, which is
+ * one of the JSON columns is decoded and the others are not selected, and the list is narrow:
+ * `suggested_amounts`, its labels and the bounds are read on the screen that edits one form, which is
  * what `FormRecord` (./form-input.ts) is for. how often a gift may repeat is not here and is no
  * column: `offeredCadences` in ./offered-cadences.ts decides it, and a form that gives something
  * back is cut to one-time (./published-config.ts). selecting the whole row instead would hand
@@ -150,7 +152,10 @@ export async function readForms(db: Db): Promise<FormListRow[]> {
 export const FORM_LIST_LIMIT = 10;
 
 /** a form as the Forms list draws it. */
-export type FormOnList = Pick<Form, 'id' | 'name' | 'status' | 'programMode' | 'createdAt'> & {
+export type FormOnList = Pick<
+	Form,
+	'id' | 'name' | 'status' | 'programMode' | 'goalMinor' | 'createdAt'
+> & {
 	/** the pinned program's name, null where the form is pinned to none. */
 	programName: string | null;
 };
@@ -172,6 +177,7 @@ export async function listForms(
 			status: form.status,
 			programMode: form.programMode,
 			programName: program.name,
+			goalMinor: form.goalMinor,
 			createdAt: form.createdAt
 		})
 		.from(form)
@@ -281,13 +287,16 @@ const FORM_DETAIL_COLUMNS = {
 	programId: form.programId,
 	benefitDescription: form.benefitDescription,
 	benefitValueMinor: form.benefitValueMinor,
+	amountLabels: form.amountLabels,
+	goalMinor: form.goalMinor,
+	landingUrl: form.landingUrl,
 	updatedAt: form.updatedAt
 } satisfies Record<keyof StoredForm, SQLiteColumn>;
 
-/** the selected row with its two JSON columns decoded — the one place that mapping lives. */
+/** the selected row with its three JSON columns decoded — the one place that mapping lives. */
 function toRecord(
 	row: {
-		[K in keyof StoredForm]: K extends 'suggestedAmounts' | 'allowedOrigins'
+		[K in keyof StoredForm]: K extends 'suggestedAmounts' | 'amountLabels' | 'allowedOrigins'
 			? string
 			: StoredForm[K];
 	}
@@ -295,6 +304,7 @@ function toRecord(
 	return {
 		...row,
 		suggestedAmounts: decodeSuggestedAmounts(row.suggestedAmounts),
+		amountLabels: decodeAmountLabels(row.amountLabels),
 		allowedOrigins: decodeAllowedOrigins(row.allowedOrigins)
 	};
 }
@@ -311,7 +321,10 @@ function toColumns(input: ParsedForm) {
 		programMode: input.programMode,
 		programId: input.programId,
 		benefitDescription: input.benefitDescription,
-		benefitValueMinor: input.benefitValueMinor
+		benefitValueMinor: input.benefitValueMinor,
+		amountLabels: encodeAmountLabels(input.amountLabels),
+		goalMinor: input.goalMinor,
+		landingUrl: input.landingUrl
 	};
 }
 
@@ -578,7 +591,7 @@ export function formFillOf([forms, fundraisers, pages]: FormFillRows, now: numbe
  *
  * a query of its own rather than a `readForm` at the call site, and the narrowness is the point: a
  * CORS preflight is answered from this column alone, so reading every column a form record holds
- * and decoding two JSON ones to reach it would hand an unauthenticated path a whole form record —
+ * and decoding three JSON ones to reach it would hand an unauthenticated path a whole form record —
  * the amounts, the revenue account — that it has nothing to do with. `/api/v1` gets one door here,
  * not two.
  *
@@ -843,7 +856,10 @@ export async function updateFormSettings(
 			maxMinor: input.maxMinor,
 			suggestedAmounts: encodeSuggestedAmounts(input.suggestedAmounts),
 			benefitDescription: input.benefitDescription,
-			benefitValueMinor: input.benefitValueMinor
+			benefitValueMinor: input.benefitValueMinor,
+			amountLabels: encodeAmountLabels(input.amountLabels),
+			goalMinor: input.goalMinor,
+			landingUrl: input.landingUrl
 		})
 		.where(writable(db, id, version))
 		.returning({ id: form.id });

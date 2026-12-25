@@ -31,6 +31,7 @@ export async function readListedForms(
 				status: form.status,
 				program: programOf(form),
 				raised: formatMinor(raisedMinor, FORM_CURRENCY),
+				goal: form.goalMinor === null ? null : formatMinor(form.goalMinor, FORM_CURRENCY),
 				donations,
 				createdAt: form.createdAt.toISOString()
 			};

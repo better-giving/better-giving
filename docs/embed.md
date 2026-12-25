@@ -51,6 +51,8 @@ The element dispatches four events. Each bubbles, so a listener on the element, 
 
 `amountMinor` is `null` where the form does not know the amount. A donor who left for their bank to approve a card comes back to a page that remembers only the gift's payment, so on that return `frequency` is `null` too. A crypto gift is valued at what arrives, so it carries no amount either. No event carries the donor's name or email.
 
+A form can also send the donor to a page of yours once they have given: open the form under Donation forms in `/admin` and fill in **Page after giving**. The donor leaves for it right after `success` fires, so start anything you count a gift with inside the listener, and send it with `navigator.sendBeacon` or `fetch` with `keepalive`. A gift that is still processing after the donor's part is over lands there too, with no `success` event: PayPal, Venmo, a bank debit, a gift from a donor-advised fund, and a stock or IRA gift the donor has said they sent. A crypto donor stays with the deposit address until the coin arrives, and a declined gift stays on the form. The address is opened as you wrote it, with nothing about the donor or the gift added.
+
 Events and their details grow: ignore a `bg-donate:*` event you do not know, a `frequency` other than `one_time`, `monthly`, and `yearly`, and a `detail` field you do not know.
 
 ## If your site sends a Content-Security-Policy

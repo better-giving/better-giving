@@ -513,6 +513,14 @@ describe('the first step’s height, reckoned before it mounts', () => {
 			}
 		},
 		{
+			name: 'four presets, a goal over them',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(4) }],
+				goal: { goalMinor: 500_000, raisedMinor: 125_000 }
+			}
+		},
+		{
 			name: 'three presets, one-time, card alone',
 			config: {
 				...CONFIG,

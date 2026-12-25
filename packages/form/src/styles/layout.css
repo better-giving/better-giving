@@ -434,6 +434,14 @@ form {
 	gap: var(--_column-gap);
 }
 
+/* the goal: its line of figures and the bar under it, spaced as a label is off the box it names. */
+.goal {
+	display: flex;
+	flex-direction: column;
+	--_column-gap: var(--_gap-inside);
+	gap: var(--_column-gap);
+}
+
 /*
  * the payment list under the receipt: the grouping step between two groups, 32px with the step's
  * own gap (the grouping steps beside `--_gap-inside` in ./tokens.css), because the rails below it

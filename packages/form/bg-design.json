@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/form/src/registry",
-  "registryVersion": "8.2.0",
+  "registryVersion": "10.2.0",
   "items": {
     "avatar-css": {
       "version": "1.2.1",
@@ -98,6 +98,13 @@
         "styles/payment-logos/google.svg": "0f5195cd03de435d94fa54b57ce5627a9f378aeb85559c1898304a1d0cb0ea9d",
         "styles/payment-logos/paypal.svg": "9ef42e9249b7824d5d8b317a6ab5da5364a4a8d4e14540253f22fac6bb813c45",
         "styles/payment-logos/venmo.svg": "0af744a6d3bb1ba3a3aaa23f5d7a3f79d48e713bbb2c48898d5f7ab7616682e6"
+      }
+    },
+    "progress-css": {
+      "version": "1.2.0",
+      "files": {
+        "styles/progress-css.css": "8799ee0ba70a285432f05cf429d8e967f7468cc75428a814049cafd494c82b73",
+        "styles/progress-css.usage.md": "cd6c7be51362be9143668c37eb09601d2551abe309b76a7fdfcb40611d5c291f"
       }
     },
     "radio-css": {

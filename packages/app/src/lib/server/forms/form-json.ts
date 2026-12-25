@@ -7,12 +7,11 @@ import { MAX_SUGGESTED_AMOUNTS } from '../../forms/amounts';
 // `$type<>` — so it surfaces to TypeScript as a `string`, and the only structural promise
 // anything makes about it is the db check `form_allowed_origins_array_check`, which asserts
 // `json_valid` and `json_type = 'array'` and nothing about the elements. the same holds for
-// `suggested_amounts`, so each of the two array columns read here gets a pair below and each
-// decode fails closed the same way.
+// `suggested_amounts` and `amount_labels`, so each of the three array columns read here gets a pair
+// below and each decode fails closed the same way.
 //
-// there is no third pair, because there is no third array column. how often a gift may repeat is
-// read off this deployment's processor account (`offeredCadences` in ./offered-cadences.ts), and no
-// column holds it.
+// how often a gift may repeat is read off this deployment's processor account (`offeredCadences` in
+// ./offered-cadences.ts), and no column holds it.
 //
 // so the conversion is the caller's job. it lives beside ./form-input.ts rather than in
 // ./queries.ts because the rules about what may be in one of these columns are the rules
@@ -21,10 +20,10 @@ import { MAX_SUGGESTED_AMOUNTS } from '../../forms/amounts';
 //
 // its own file rather than the bottom of ./form-input.ts, because the callers are disjoint:
 // ./queries.ts is the only module that encodes or decodes, and a route imports the parse.
-// four `encode*`/`decode*` names on the module a route reaches for are four ways to write
+// the `encode*`/`decode*` names on the module a route reaches for are so many ways to write
 // a conversion the query layer has already done.
 //
-// `copy` is the third JSON column and has no pair, deliberately. it is an object rather than
+// `copy` is the one other JSON column and has no pair, deliberately. it is an object rather than
 // an array, nothing reads it and nothing writes it, and its shape belongs to whatever first
 // renders a form's headline — inventing one here would fix an encoding against no consumer.
 // ---------------------------------------------------------------------------
@@ -89,6 +88,25 @@ export function decodeSuggestedAmounts(stored: string): number[] {
 				typeof entry === 'number' && Number.isSafeInteger(entry) && entry >= 0
 		)
 		.slice(0, MAX_SUGGESTED_AMOUNTS);
+}
+
+/** what one suggested amount does, in the organisation's words. */
+export type AmountLabel = { readonly amountMinor: number; readonly label: string };
+
+/** the amounts that have words, and the words, as the column stores them. */
+export function encodeAmountLabels(labels: readonly AmountLabel[]): string {
+	return JSON.stringify(labels.map(({ amountMinor, label }) => ({ amountMinor, label })));
+}
+
+/** the column as a list of labels, failing closed entry by entry like `decodeSuggestedAmounts`. */
+export function decodeAmountLabels(stored: string): AmountLabel[] {
+	return storedArray(stored).flatMap((entry) => {
+		if (typeof entry !== 'object' || entry === null) return [];
+		const { amountMinor, label } = entry as Partial<Record<keyof AmountLabel, unknown>>;
+		return Number.isSafeInteger(amountMinor) && typeof label === 'string' && label.trim() !== ''
+			? [{ amountMinor: amountMinor as number, label }]
+			: [];
+	});
 }
 
 /** the stored text as whatever array it holds, or none — the shared fail-closed half. */

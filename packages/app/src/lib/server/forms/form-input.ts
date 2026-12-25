@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { formatMinorBrief } from '../../donations/money';
-import { FORM_CURRENCY, groupedEntry, readAmount, readSuggestedAmounts } from '../../forms/amounts';
+import {
+	FORM_CURRENCY,
+	groupedEntry,
+	readAmount,
+	readSuggestedAmounts,
+	suggestedEntries
+} from '../../forms/amounts';
 import {
 	FORM_INPUT_FIELDS,
 	FORM_TEXT_FIELDS,
@@ -8,11 +14,18 @@ import {
 	type FormInputValues
 } from '../../forms/fields';
 import { floorProblem, readBenefit } from '../../forms/benefit';
-import { FORM_FIELD_RULES, INVERTED_BOUNDS, pinnedProgramRule } from '../../forms/input-schema';
+import {
+	FORM_FIELD_RULES,
+	INVERTED_BOUNDS,
+	pinnedProgramRule,
+	readGoal
+} from '../../forms/input-schema';
+import { readLandingUrl } from '../../forms/landing-url';
 import type { ProgramMode } from '../../forms/program-modes';
 import { readOriginList, sameOrigin, sameSite } from '@better-giving/operator/origins';
 import type { EditableFormStatus } from '../../forms/statuses';
 import type { Form } from '../db/schema';
+import type { AmountLabel } from './form-json';
 import { fieldErrorsFrom } from '@better-giving/operator/zod-issues';
 import { redact } from '../../redact';
 
@@ -58,12 +71,12 @@ import { redact } from '../../redact';
 // from, because the console applies them in front of the person typing as well — before a first
 // deploy makes a Turnstile widget out of hosts this deployment would then refuse to serve.
 //
-// four groups, four parsers, and `parseFormInput` composes them. each group has its own write in
-// ./queries.ts that can fail on its own, so each needs its own parse, and the screen that makes a
-// form needs all four at once. every cross-field rule this file keeps is inside one group (the two
-// bounds, and the benefit and the suggested amounts measured against them, are the giving group),
-// which is what makes the composition sound rather than convenient: no rule is lost by parsing a
-// group alone.
+// five groups, five parsers, and `parseFormInput` composes them. the screen that makes a form needs
+// all of them at once, the editor's first card needs all but the sites, and the donation page needs
+// the giving group alone, so each is its own parse. every cross-field rule this file keeps is inside
+// one group (the two bounds, and the benefit and the suggested amounts measured against them, are the
+// giving group), which is what makes the composition sound rather than convenient: no rule is lost by
+// parsing a group alone.
 //
 // the two amount bounds are parsed on their own rather than as part of `FIELD_LIMITS`, and it
 // is the same reason the clean stage is separate from the limits stage rather than piped onto
@@ -136,7 +149,7 @@ const money = (amountMinor: number) => formatMinorBrief(amountMinor, FORM_CURREN
  * compile-time no-op which returns its input untouched, so it marks a value as checked wherever
  * it is written, including in front of nothing.
  *
- * one symbol for all five shapes below rather than five, because the shapes already tell them
+ * one symbol for every shape below rather than one each, because the shapes already tell them
  * apart: a `ParsedFormName` has two fields and a `ParsedFormGiving` has five different ones,
  * so neither is assignable where the other is wanted. what the brand answers is the only question
  * a caller could otherwise get wrong — whether the object came from a parser at all.
@@ -179,24 +192,37 @@ export type FormProgramValues = {
 	readonly programId: string | null;
 };
 
+/**
+ * the appeal group's columns: what each amount does, what the form is raising, and where a donor
+ * lands after giving. every label names an amount the form suggests.
+ */
+export type FormAppealValues = {
+	readonly amountLabels: readonly AmountLabel[];
+	readonly goalMinor: number | null;
+	readonly landingUrl: string | null;
+};
+
 export type ParsedFormName = Parsed<FormNameValues>;
 export type ParsedFormGiving = Parsed<FormGivingValues>;
 export type ParsedFormOrigins = Parsed<FormOriginsValues>;
 export type ParsedFormProgram = Parsed<FormProgramValues>;
+export type ParsedFormAppeal = Parsed<FormAppealValues>;
 
 /** what the editor's first card saves: everything but the sites. */
-export type ParsedFormSettings = Parsed<FormNameValues & FormProgramValues & FormGivingValues>;
+export type ParsedFormSettings = Parsed<
+	FormNameValues & FormProgramValues & FormGivingValues & FormAppealValues
+>;
 
 /**
  * a form's whole configuration, which is what the screen that makes one submits.
  *
- * the four groups together and nothing else. `currency` is absent because it is not an input — see
+ * the five groups together and nothing else. `currency` is absent because it is not an input — see
  * `FORM_CURRENCY` in ../../forms/amounts.ts. so is how often a gift may repeat: `offeredCadences`
  * in ./offered-cadences.ts reads it off the processor account, and a form that gives something back
  * is cut to one-time (./published-config.ts).
  */
 export type ParsedForm = Parsed<
-	FormNameValues & FormProgramValues & FormGivingValues & FormOriginsValues
+	FormNameValues & FormProgramValues & FormGivingValues & FormAppealValues & FormOriginsValues
 >;
 
 export type ParseResult<T> =
@@ -207,7 +233,7 @@ export type FormParseResult = ParseResult<ParsedForm>;
 
 /**
  * a form as the screen that edits one sees it: every column an operator configures, with the
- * two array columns already decoded.
+ * three array columns already decoded.
  *
  * it lives beside `ParsedForm` rather than with the query that reads it, because the two are
  * the same edit read in opposite directions — `parseFormInput` turns the boxes into a row and
@@ -238,8 +264,11 @@ export type FormRecord = Pick<
 	| 'programId'
 	| 'benefitDescription'
 	| 'benefitValueMinor'
+	| 'goalMinor'
+	| 'landingUrl'
 > & {
 	suggestedAmounts: number[];
+	amountLabels: AmountLabel[];
 	allowedOrigins: string[];
 };
 
@@ -292,6 +321,13 @@ const CLEAN_GIVING_FIELDS = z.object({
 	max_minor: cleanText,
 	benefit_description: cleanText,
 	benefit_value_minor: cleanText
+});
+
+const CLEAN_APPEAL_FIELDS = z.object({
+	suggested_amounts: cleanList,
+	amount_labels: cleanList,
+	goal_minor: cleanText,
+	landing_url: cleanText
 });
 
 const CLEAN_ORIGINS_FIELDS = z.object({
@@ -445,6 +481,39 @@ export function parseFormGiving(values: FormInputValues): ParseResult<ParsedForm
 }
 
 /**
+ * validates the appeal group: what each amount does, the goal, and where a donor lands.
+ *
+ * a label sits at its amount's own row, and one whose row holds no amount the form keeps — blank, a
+ * repeat, or not a figure — goes with it. the amounts are read here for that alone: whether one may
+ * be suggested is the giving group's to refuse.
+ */
+export function parseFormAppeal(values: FormInputValues): ParseResult<ParsedFormAppeal> {
+	const clean = CLEAN_APPEAL_FIELDS.parse(values);
+	const errors: FormInputFieldErrors = {};
+
+	const labels = FORM_FIELD_RULES.amount_labels.safeParse(clean.amount_labels);
+	if (!labels.success) errors.amount_labels = labels.error.issues[0]?.message ?? '';
+	const goal = readGoal(clean.goal_minor);
+	if (goal.problem !== null) errors.goal_minor = goal.problem;
+	const landing = readLandingUrl(clean.landing_url);
+	if (landing.problem !== null) errors.landing_url = landing.problem;
+	if (Object.keys(errors).length > 0) return { ok: false, errors };
+
+	return {
+		ok: true,
+		value: {
+			amountLabels: suggestedEntries(clean.suggested_amounts).flatMap(({ row, text }) => {
+				const label = clean.amount_labels[row] ?? '';
+				const amountMinor = readAmount(text, FORM_CURRENCY).minor;
+				return label === '' || amountMinor === null ? [] : [{ amountMinor, label }];
+			}),
+			goalMinor: goal.goalMinor,
+			landingUrl: landing.url
+		} as unknown as ParsedFormAppeal
+	};
+}
+
+/**
  * the check stage for the program group: the mode, the cause, and the one rule that reads both.
  *
  * the rules are `FORM_FIELD_RULES`' and `pinnedProgramRule`'s in ../../forms/input-schema.ts,
@@ -507,20 +576,22 @@ export function parseFormOrigins(values: FormInputValues): ParseResult<ParsedFor
 }
 
 /**
- * validates the editor's first card, the three groups run together and their refusals merged, as
- * `parseFormInput` below merges all four.
+ * validates the editor's first card, its groups run together and their refusals merged, as
+ * `parseFormInput` below merges all of them.
  */
 export function parseFormSettings(values: FormInputValues): ParseResult<ParsedFormSettings> {
 	const name = parseFormName(values);
 	const program = parseFormProgram(values);
 	const giving = parseFormGiving(values);
-	if (!name.ok || !program.ok || !giving.ok) {
+	const appeal = parseFormAppeal(values);
+	if (!name.ok || !program.ok || !giving.ok || !appeal.ok) {
 		return {
 			ok: false,
 			errors: {
 				...(name.ok ? {} : name.errors),
 				...(program.ok ? {} : program.errors),
-				...(giving.ok ? {} : giving.errors)
+				...(giving.ok ? {} : giving.errors),
+				...(appeal.ok ? {} : appeal.errors)
 			}
 		};
 	}
@@ -529,7 +600,8 @@ export function parseFormSettings(values: FormInputValues): ParseResult<ParsedFo
 		value: {
 			...name.value,
 			...program.value,
-			...giving.value
+			...giving.value,
+			...appeal.value
 		} as unknown as ParsedFormSettings
 	};
 }
@@ -537,7 +609,7 @@ export function parseFormSettings(values: FormInputValues): ParseResult<ParsedFo
 /**
  * validates a whole form, which is what making one stores.
  *
- * the four groups run whatever each other did, and their error maps are merged — one problem per
+ * the groups run whatever each other did, and their error maps are merged — one problem per
  * round trip is how a form takes as many submissions as it has inputs.
  *
  * composed rather than written out, so no rule is stated a second time. it is sound because every
@@ -548,15 +620,17 @@ export function parseFormInput(values: FormInputValues): FormParseResult {
 	const name = parseFormName(values);
 	const program = parseFormProgram(values);
 	const giving = parseFormGiving(values);
+	const appeal = parseFormAppeal(values);
 	const origins = parseFormOrigins(values);
 
-	if (!name.ok || !program.ok || !giving.ok || !origins.ok) {
+	if (!name.ok || !program.ok || !giving.ok || !appeal.ok || !origins.ok) {
 		return {
 			ok: false,
 			errors: {
 				...(name.ok ? {} : name.errors),
 				...(program.ok ? {} : program.errors),
 				...(giving.ok ? {} : giving.errors),
+				...(appeal.ok ? {} : appeal.errors),
 				...(origins.ok ? {} : origins.errors)
 			}
 		};
@@ -564,12 +638,13 @@ export function parseFormInput(values: FormInputValues): FormParseResult {
 
 	return {
 		ok: true,
-		// the one place a whole `ParsedForm` comes into existence. spread from four values that are
+		// the one place a whole `ParsedForm` comes into existence. spread from values that are
 		// each already branded, so the assertion re-mints rather than skips a check.
 		value: {
 			...name.value,
 			...program.value,
 			...giving.value,
+			...appeal.value,
 			...origins.value
 		} as unknown as ParsedForm
 	};
@@ -595,8 +670,8 @@ function onlyMessage(error: z.ZodError): string {
  * so a page that rendered one some other way would render something its own parser refuses and
  * nothing else in the repo would notice.
  *
- * nothing is joined here at all. the sites and the suggested amounts are one `<input>` per value,
- * so each list crosses as a list and there is no separator grammar for this function and the
+ * nothing is joined here at all. the sites, the suggested amounts and their labels are one `<input>`
+ * per value, so each list crosses as a list and there is no separator grammar for this function and the
  * parser to agree about.
  *
  * every amount is written in major units and grouped, as the box draws it: `groupedEntry` in
@@ -613,10 +688,12 @@ function onlyMessage(error: z.ZodError): string {
  * as `0` and is a figure like any other.
  */
 export function formInputValuesFrom(record: FormRecord): FormInputValues {
+	const labels = new Map(record.amountLabels.map((each) => [each.amountMinor, each.label]));
 	return {
 		name: record.name,
 		status: record.status,
 		suggested_amounts: record.suggestedAmounts.map((amount) => groupedEntry(amount, FORM_CURRENCY)),
+		amount_labels: record.suggestedAmounts.map((amount) => labels.get(amount) ?? ''),
 		min_minor: record.minMinor === null ? '' : groupedEntry(record.minMinor, FORM_CURRENCY),
 		max_minor: record.maxMinor === null ? '' : groupedEntry(record.maxMinor, FORM_CURRENCY),
 		benefit_description: record.benefitDescription ?? '',
@@ -624,6 +701,8 @@ export function formInputValuesFrom(record: FormRecord): FormInputValues {
 			record.benefitValueMinor === null
 				? ''
 				: groupedEntry(record.benefitValueMinor, FORM_CURRENCY),
+		goal_minor: record.goalMinor === null ? '' : groupedEntry(record.goalMinor, FORM_CURRENCY),
+		landing_url: record.landingUrl ?? '',
 		allowed_origins: record.allowedOrigins,
 		program_mode: record.programMode,
 		// the blank is the select's first line, which carries a word rather than nothing: a form
@@ -634,13 +713,14 @@ export function formInputValuesFrom(record: FormRecord): FormInputValues {
 }
 
 /**
- * one row of the amounts editor, as conform names it in a submitted body.
+ * one box of the amounts editor, as conform names it in a submitted body: a row's amount or its
+ * label.
  *
- * `suggested_amounts[0]` is the one bracket a body may carry — `../conform.ts` bounds the index
+ * an index is the one bracket a body may carry — `../conform.ts` bounds the index
  * rather than refusing it, precisely so a repeating row editor can submit — and the index is what
  * puts the rows back in the order they were typed.
  */
-const AMOUNT_ROW = /^suggested_amounts\[(\d+)\]$/;
+const AMOUNT_ROW = /^(suggested_amounts|amount_labels)\[(\d+)\]$/;
 
 /**
  * the submitted body as the parsers above take it: a string per text box, a list per group.
@@ -676,10 +756,11 @@ export function formInputValues(body: FormData, ownSite?: string): FormInputValu
 
 	// the rows in the order their indices name, with a gap read as an empty box: a body may skip an
 	// index, and a hole handed to a parser would be `undefined` where it expects a string.
-	const rows: string[] = [];
+	const rows = { suggested_amounts: [] as string[], amount_labels: [] as string[] };
 	for (const [key, value] of body.entries()) {
 		const at = AMOUNT_ROW.exec(key);
-		if (at?.[1] !== undefined && typeof value === 'string') rows[Number(at[1])] = value;
+		if (at === null || typeof value !== 'string') continue;
+		rows[at[1] as keyof typeof rows][Number(at[2])] = value;
 	}
 
 	// one site selected twice is stored once, the first of them kept: on a form screen a repeat is not
@@ -699,7 +780,8 @@ export function formInputValues(body: FormData, ownSite?: string): FormInputValu
 	return {
 		...text,
 		allowed_origins: adding ? [...selected, typed.trim()] : selected,
-		suggested_amounts: Array.from(rows, (row) => row ?? '')
+		suggested_amounts: Array.from(rows.suggested_amounts, (row) => row ?? ''),
+		amount_labels: Array.from(rows.amount_labels, (row) => row ?? '')
 	};
 }
 

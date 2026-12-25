@@ -1043,7 +1043,24 @@ export const form = sqliteTable(
 		benefitDescription: text('benefit_description'),
 
 		/** what that is worth in minor units, the part of each gift the donor can't deduct. */
-		benefitValueMinor: integer('benefit_value_minor')
+		benefitValueMinor: integer('benefit_value_minor'),
+
+		/**
+		 * what each suggested amount pays for, as `{ amountMinor, label }`: "feeds a family for a
+		 * week". only amounts with words are in it, and words under an amount `suggested_amounts` no
+		 * longer holds are drawn nowhere. empty on a form a page owns, whose words a campaign keeps on
+		 * its own row.
+		 */
+		amountLabels: text('amount_labels').notNull().default('[]'),
+
+		/**
+		 * what the form is raising toward, in minor units, and null on a form with no goal. what it
+		 * has raised is a sum over the ledger at read time and is never stored.
+		 */
+		goalMinor: integer('goal_minor'),
+
+		/** the `https` page a donor lands on once they have given, and null for the form's own thanks. */
+		landingUrl: text('landing_url')
 	},
 	(t) => [
 		/**

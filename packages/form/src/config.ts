@@ -37,6 +37,7 @@ import {
 	type FeeRule,
 	type FeeRules,
 	type FormConfig,
+	type FormGoal,
 	type FormCurrency,
 	type Frequency,
 	type PayableCoin,
@@ -390,6 +391,15 @@ function amountLabels(value: unknown): Pick<FormConfig, 'amountLabels'> {
 	return Object.keys(labels).length === 0 ? {} : { amountLabels: labels };
 }
 
+/** the goal as a config carries it, and `null` where either figure is unreadable or it aims at nothing. */
+function goal(value: unknown): FormGoal | null {
+	const source = record(value);
+	if (source === null) return null;
+	const goalMinor = wholeAtLeast(source.goalMinor, 1);
+	const raisedMinor = wholeAtLeast(source.raisedMinor, 0);
+	return goalMinor === null || raisedMinor === null ? null : { goalMinor, raisedMinor };
+}
+
 /**
  * the response as a config the flow may be started on, or `null` when it is not one.
  *
@@ -431,6 +441,8 @@ export function readFormConfig(value: unknown): FormConfig | null {
 
 	const turnstileSiteKey = text(source.turnstileSiteKey);
 	const altchaChallengeUrl = text(source.altchaChallengeUrl);
+	const raising = goal(source.goal);
+	const landingUrl = httpsUrl(source.landingUrl);
 	// two fields refuse the whole config rather than falling back when they are unreadable: this one,
 	// for the reason written on `program` above, and the sponsor below, for the one on `sponsorship`.
 	const cause = program(source.program);
@@ -455,6 +467,8 @@ export function readFormConfig(value: unknown): FormConfig | null {
 		// the config still parses (./views.ts reads this on the thank-you).
 		...(source.receipts === true ? { receipts: true } : {}),
 		...amountLabels(source.amountLabels),
+		...(raising === null ? {} : { goal: raising }),
+		...(landingUrl === null ? {} : { landingUrl }),
 		...cause,
 		...(turnstileSiteKey === null ? {} : { turnstileSiteKey }),
 		...(altchaChallengeUrl === null ? {} : { altchaChallengeUrl }),

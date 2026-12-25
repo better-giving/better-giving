@@ -67,6 +67,9 @@ function formRecord(overrides: Partial<FormRecord> = {}): FormRecord {
 		programId: null,
 		benefitDescription: null,
 		benefitValueMinor: null,
+		amountLabels: [],
+		goalMinor: null,
+		landingUrl: null,
 		...overrides
 	};
 }

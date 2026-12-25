@@ -4,8 +4,8 @@ import { postableId } from '../db/accounts';
 import { redact } from '../../redact';
 import { MAX_ALLOWED_ORIGINS, MAX_ORIGIN_LENGTH } from '@better-giving/operator/origins';
 import { formatMinor } from '../../donations/money';
-import { MAX_SUGGESTED_AMOUNTS } from '../../forms/amounts';
-import { MAX_FORM_NAME, REQUIRED } from '../../forms/input-schema';
+import { AMOUNT_LABEL_MAX, MAX_SUGGESTED_AMOUNTS } from '../../forms/amounts';
+import { LABEL_TOO_LONG, MAX_FORM_NAME, REQUIRED } from '../../forms/input-schema';
 import {
 	MIN_AMOUNT_MINOR,
 	formInputValues,
@@ -273,7 +273,10 @@ describe('parseFormInput', () => {
 			programMode: 'none',
 			programId: null,
 			benefitDescription: null,
-			benefitValueMinor: null
+			benefitValueMinor: null,
+			amountLabels: [],
+			goalMinor: null,
+			landingUrl: null
 		});
 	});
 
@@ -516,7 +519,10 @@ describe('formInputValuesFrom', () => {
 		programMode: 'none',
 		programId: null,
 		benefitDescription: null,
-		benefitValueMinor: null
+		benefitValueMinor: null,
+		amountLabels: [],
+		goalMinor: null,
+		landingUrl: null
 	};
 
 	it('draws what a donor gets back into its two boxes, and blanks both where it is nothing', () => {
@@ -537,14 +543,29 @@ describe('formInputValuesFrom', () => {
 			name: 'General Fund',
 			status: 'live',
 			suggested_amounts: ['25', '50', '100'],
+			amount_labels: ['', '', ''],
 			min_minor: '5',
 			max_minor: '10,000',
 			benefit_description: '',
 			benefit_value_minor: '',
+			goal_minor: '',
+			landing_url: '',
 			allowed_origins: ['https://acme.org', 'https://give.acme.org'],
 			program_mode: 'none',
 			program_id: ''
 		});
+	});
+
+	it('re-parses the labels, the goal and the landing page to what is stored', () => {
+		const stored = {
+			amountLabels: [{ amountMinor: 5000, label: 'Feeds a family for a week' }],
+			goalMinor: 1_250_050,
+			landingUrl: 'https://www.example.org/thank-you'
+		};
+		const boxes = formInputValuesFrom({ ...record, ...stored });
+
+		expect(boxes.amount_labels).toEqual(['', 'Feeds a family for a week', '']);
+		expect(parsedForm(boxes)).toMatchObject(stored);
 	});
 
 	it('re-parses to the values it was rendered from', () => {
@@ -563,7 +584,10 @@ describe('formInputValuesFrom', () => {
 			programMode: record.programMode,
 			programId: record.programId,
 			benefitDescription: record.benefitDescription,
-			benefitValueMinor: record.benefitValueMinor
+			benefitValueMinor: record.benefitValueMinor,
+			amountLabels: record.amountLabels,
+			goalMinor: record.goalMinor,
+			landingUrl: record.landingUrl
 		});
 	});
 
@@ -649,7 +673,10 @@ describe('the program group', () => {
 		programMode: 'none',
 		programId: null,
 		benefitDescription: null,
-		benefitValueMinor: null
+		benefitValueMinor: null,
+		amountLabels: [],
+		goalMinor: null,
+		landingUrl: null
 	};
 
 	it('stores the mode a form asks nothing with, and no cause under it', () => {
@@ -744,6 +771,65 @@ describe('what a donor gets back', () => {
 		expect(rejectedForm(complete({ benefit_value_minor: '5' }))).toEqual({
 			benefit_description: REQUIRED
 		});
+	});
+});
+
+describe('what an amount does', () => {
+	it('stays with the amount it was typed beside, and goes with a row that stores none', () => {
+		expect(
+			parsedForm(
+				complete({
+					suggested_amounts: ['25', '', '50', '25', '100'],
+					amount_labels: ['A meal', 'Beside nothing', '', 'Said twice', '  A coat ']
+				})
+			)
+		).toMatchObject({
+			suggestedAmounts: [2500, 5000, 10000],
+			amountLabels: [
+				{ amountMinor: 2500, label: 'A meal' },
+				{ amountMinor: 10000, label: 'A coat' }
+			]
+		});
+	});
+
+	it('is refused past the length a campaign’s label takes', () => {
+		const labels = (length: number) => complete({ amount_labels: ['a'.repeat(length)] });
+		expect(parsedForm(labels(AMOUNT_LABEL_MAX)).amountLabels).toHaveLength(1);
+		expect(rejectedForm(labels(AMOUNT_LABEL_MAX + 1)).amount_labels).toBe(LABEL_TOO_LONG);
+	});
+});
+
+describe('a goal', () => {
+	it('is an amount, or none at all', () => {
+		expect(parsedForm(complete({ goal_minor: ' 12,500 ' })).goalMinor).toBe(1_250_000);
+		expect(parsedForm(complete({ goal_minor: ' ' })).goalMinor).toBeNull();
+	});
+
+	it.each(['0', 'lots', '-5'])('refuses `%s`', (goal_minor) => {
+		expect(Object.keys(rejectedForm(complete({ goal_minor })))).toEqual(['goal_minor']);
+	});
+});
+
+describe('where a donor lands', () => {
+	it.each([
+		['https://www.example.org/thank-you?from=form', 'https://www.example.org/thank-you?from=form'],
+		[' www.example.org/thank-you ', 'https://www.example.org/thank-you']
+	])('takes `%s`', (landing_url, landingUrl) => {
+		expect(parsedForm(complete({ landing_url })).landingUrl).toBe(landingUrl);
+	});
+
+	it('is the form’s own thank-you with nothing typed', () => {
+		expect(parsedForm(complete({ landing_url: '  ' })).landingUrl).toBeNull();
+	});
+
+	it.each([
+		'http://www.example.org/thank-you',
+		'javascript:alert(1)//example.org',
+		'data:text/html,example.org',
+		'https://ada:secret@example.org/',
+		'https://thanks'
+	])('refuses `%s`', (landing_url) => {
+		expect(Object.keys(rejectedForm(complete({ landing_url })))).toEqual(['landing_url']);
 	});
 });
 

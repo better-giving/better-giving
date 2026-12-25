@@ -1,7 +1,15 @@
 import { z } from 'zod';
-import { AMOUNT_TEXT, FORM_CURRENCY, readAmount, readSuggestedAmounts } from './amounts';
+import {
+	AMOUNT_LABEL_MAX,
+	AMOUNT_TEXT,
+	FORM_CURRENCY,
+	GOAL_MINOR_MAX,
+	readAmount,
+	readSuggestedAmounts
+} from './amounts';
 import { floorProblem, readBenefit } from './benefit';
 import { ORIGIN_PROBLEMS, readOriginList } from '@better-giving/operator/origins';
+import { readLandingUrl } from './landing-url';
 import { PROGRAM_MODES, type ProgramMode } from './program-modes';
 import { EDITABLE_FORM_STATUSES } from './statuses';
 
@@ -74,7 +82,7 @@ import { EDITABLE_FORM_STATUSES } from './statuses';
 //
 // `.default()` never runs the checks above it and `.prefault()` does: a trivially conformant
 // literal may be defaulted, and anything a rule could refuse must be prefaulted. the live case
-// is the two row editors below, argued on the field blocks. and no `z.coerce.*` anywhere —
+// is the row editors below, argued on the field blocks. and no `z.coerce.*` anywhere —
 // it is javascript coercion, and the values it silently accepts are exactly the ones a form
 // sends: the string `'false'` coerces to true, an empty box to 0.
 // ---------------------------------------------------------------------------
@@ -163,6 +171,22 @@ export function siteSentence(problem: string): string {
  * exported so ./input-schema.spec.ts asserts the sentence rather than a copy of it.
  */
 export const REQUIRED = 'required';
+
+/** what an amount's label over its limit is told. */
+export const LABEL_TOO_LONG = `must be at most ${AMOUNT_LABEL_MAX} characters`;
+
+/** a goal box read as the amount it stores, null for a blank one, or what it must be. */
+export function readGoal(
+	typed: string
+): { goalMinor: number | null; problem: null } | { goalMinor: null; problem: string } {
+	const text = typed.trim();
+	if (text === '') return { goalMinor: null, problem: null };
+	const read = readAmount(text, FORM_CURRENCY);
+	if (read.problem !== null) return { goalMinor: null, problem: read.problem };
+	if (read.minor === 0) return { goalMinor: null, problem: 'must be more than $0' };
+	if (read.minor > GOAL_MINOR_MAX) return { goalMinor: null, problem: 'must be a smaller amount' };
+	return { goalMinor: read.minor, problem: null };
+}
 
 /**
  * one rule per box, and the only place either stage states one.
@@ -267,7 +291,33 @@ export const FORM_FIELD_RULES = {
 	 * key a body never carried: this row arrived, empty, and empty is what a row editor's spare box
 	 * is. what happens to it is `readSuggestedAmounts` in ./amounts.ts, which drops it.
 	 */
-	suggested_amounts: z.array(z.string().default(''))
+	suggested_amounts: z.array(z.string().default('')),
+	/**
+	 * what each amount does, one box to a row at its amount's own index, blank where it says
+	 * nothing. the length is the campaign's (`AMOUNT_LABEL_MAX` in ./amounts.ts).
+	 */
+	amount_labels: z.array(
+		z.string().trim().max(AMOUNT_LABEL_MAX, { error: LABEL_TOO_LONG }).default('')
+	),
+	/** what the form is raising, blank on a form with no goal. */
+	goal_minor: z
+		.string()
+		.prefault('')
+		.check((ctx) => {
+			const { problem } = readGoal(ctx.value);
+			if (problem !== null) {
+				ctx.issues.push({ code: 'custom', input: ctx.value, message: problem, continue: true });
+			}
+		}),
+	landing_url: z
+		.string()
+		.prefault('')
+		.check((ctx) => {
+			const { problem } = readLandingUrl(ctx.value);
+			if (problem !== null) {
+				ctx.issues.push({ code: 'custom', input: ctx.value, message: problem, continue: true });
+			}
+		})
 } as const;
 
 /**
@@ -518,17 +568,17 @@ export function newSiteRule(ctx: z.core.ParsePayload<OriginBoxes>): void {
  *
  * `.default('')` on one of them would be the failure that arrangement exists to avoid — it hands
  * its value back without ever running the check above it, so a body carrying no name would
- * validate as a form called nothing. the one `.default('')` in this file is a row of the amounts
- * editor rather than a box, argued on its own field block above.
+ * validate as a form called nothing. the `.default('')`s in this file are rows of the amounts
+ * editor rather than boxes, argued on its own field block above.
  *
- * the two list fields take `.prefault([])` and not `.default([])`, and the difference is the whole
+ * the list fields take `.prefault([])` and not `.default([])`, and the difference is the whole
  * rule. a group with nothing in it — no selected site, no typed row — is absent from a submitted body
  * rather than empty, so something has to stand in; but `.default()` hands its value back without
  * ever running the check above it, so a rule that could refuse the empty list would never see it.
  * `.prefault([])` feeds it through the same check a rendered page's empty group meets.
  *
- * neither list refuses its empty value: a form suggesting no amounts is an ordinary form, and a form
- * that lists no site is on its default one (./sites.ts). so what `.prefault` buys on both is that
+ * none refuses its empty value: a form suggesting no amounts is an ordinary form, and a form
+ * that lists no site is on its default one (./sites.ts). so what `.prefault` buys on each is that
  * the empty list is answered by the field's own rule rather than by this line.
  */
 const FORM_NAME_FIELDS = {
@@ -556,6 +606,13 @@ export const FORM_GIVING_FIELDS = {
 export const FORM_BENEFIT_FIELDS = {
 	benefit_description: FORM_FIELD_RULES.benefit_description,
 	benefit_value_minor: FORM_FIELD_RULES.benefit_value_minor
+} as const;
+
+/** the labels, the goal and the landing page, which a page's own settings row never holds. */
+const FORM_APPEAL_FIELDS = {
+	amount_labels: FORM_FIELD_RULES.amount_labels.prefault([]),
+	goal_minor: FORM_FIELD_RULES.goal_minor,
+	landing_url: FORM_FIELD_RULES.landing_url
 } as const;
 
 const FORM_ORIGINS_FIELDS = {
@@ -594,7 +651,8 @@ export const FORM_SETTINGS_INPUT = z
 		...FORM_NAME_FIELDS,
 		...FORM_PROGRAM_FIELDS,
 		...FORM_GIVING_FIELDS,
-		...FORM_BENEFIT_FIELDS
+		...FORM_BENEFIT_FIELDS,
+		...FORM_APPEAL_FIELDS
 	})
 	.check(pinnedProgramRule)
 	.check(boundsRule)

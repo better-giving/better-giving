@@ -48,6 +48,24 @@ export function amountsChanged(
 	);
 }
 
+/** each amount the save stores with what its row's label says, one to a line. */
+function labelledOf(held: Readonly<Record<string, Held>>, currency: string): string {
+	const list = (box: Held) => (Array.isArray(box) ? box : [box]).map(text);
+	const labels = list(held.amount_labels);
+	return suggestedEntries(list(held.suggested_amounts))
+		.map((entry) => `${amountOf(entry.text, currency)}|${(labels[entry.row] ?? '').trim()}`)
+		.join('\n');
+}
+
+/** whether a form's suggested amounts, or what any of them is labelled, read differently. */
+export function labelledAmountsChanged(
+	seed: Readonly<Record<string, Held>>,
+	held: Readonly<Record<string, Held>>,
+	currency: string
+): boolean {
+	return labelledOf(seed, currency) !== labelledOf(held, currency);
+}
+
 /** whether the checkboxes named `names` stand differently on the two sides. */
 export function ticksChanged(
 	seed: Readonly<Record<string, Held>>,
