@@ -65,7 +65,13 @@ export function FormAppealFields({
 				label={FORM_FIELD_LABELS.brand_colour}
 				defaultValue={colour.defaultValue ?? ''}
 				fallback={
-					orgColour === null ? REGISTRY_COLOUR : { colour: orgColour, words: 'Organization color' }
+					orgColour === null
+						? REGISTRY_COLOUR
+						: {
+								colour: orgColour,
+								words: 'Organization color',
+								back: 'Use organization color'
+							}
 				}
 				error={message(colour)}
 			/>

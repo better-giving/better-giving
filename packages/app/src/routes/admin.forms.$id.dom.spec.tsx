@@ -709,21 +709,41 @@ it.each([
 	}
 );
 
-it('closes the color picker on a press that takes no keyboard, and keeps the hex typed', async () => {
+it('closes the color picker on a press on plain page, keeps the hex typed, and leaves the keyboard off the control', async () => {
 	const { root } = screen();
 	const hex = (await openPicker(root)).querySelector<HTMLInputElement>('[aria-label="Hex code"]');
 	await act(async () => hex?.focus());
 	if (hex !== null) hex.value = '#ff5a1f';
+	const plain = root.querySelector('h1');
+	if (plain === null) throw new Error('the screen drew no heading');
 
-	// ark starts listening for a press a moment after the picker opens.
+	// ark starts listening for a press a moment after the picker opens. the keyboard stays in the box
+	// through the press, as it does on a page's scrollbar.
 	await vi.waitFor(async () => {
-		await act(async () => {
-			saveIn(root, 'settings').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
-			hex?.blur();
-		});
+		await act(async () => plain.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })));
 		expect(root.querySelector('.adm-colour button')?.getAttribute('aria-expanded')).toBe('false');
 	});
 	expect(colourBox(root)?.value).toBe('#ff5a1f');
+	// ark's own close puts the keyboard on the control a frame or two after.
+	await act(() => new Promise((done) => setTimeout(done, 60)));
+	expect(document.activeElement).not.toBe(root.querySelector('.adm-colour button'));
+});
+
+it('starts a drag on the hue from the hex typed before it', async () => {
+	const { root } = screen({ over: { orgColour: '#0f766e' } });
+	const panel = await openPicker(root);
+	const hex = panel.querySelector<HTMLInputElement>('[aria-label="Hex code"]');
+	const hue = panel.querySelector<HTMLElement>('.adm-colour__track');
+	if (hue === null) throw new Error('the color picker drew no hue');
+	vi.spyOn(hue, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 360, 10));
+	await act(async () => hex?.focus());
+	if (hex !== null) hex.value = '#804040';
+	await act(async () =>
+		hue.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 240 }))
+	);
+
+	// the typed color's depth at the hue pressed.
+	expect(colourBox(root)?.value).toBe('#404080');
 });
 
 it('keeps the hex box out of the form, whose refused save puts the keyboard on a nameless box', async () => {

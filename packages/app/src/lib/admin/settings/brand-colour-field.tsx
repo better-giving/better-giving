@@ -3,14 +3,24 @@ import { BRAND_COLOUR } from '@better-giving/operator/console/org-rules';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { ColourPicker } from '../colour-picker';
 
-/** what a colour nobody set is drawn in, and what the control says it is. */
-export type ColourFallback = { readonly colour: string; readonly words: string };
+/** what a colour nobody set is drawn in. */
+export type ColourFallback = {
+	readonly colour: string;
+	/** what the control reads as while it shows it. */
+	readonly words: string;
+	/** the words on the press that goes back to it. */
+	readonly back: string;
+};
 
 /**
  * the design registry's own accent, `--accent-9` in its default theme: what a page or a form is drawn in
  * where no colour is set.
  */
-export const REGISTRY_COLOUR: ColourFallback = { colour: '#1e6dab', words: 'Default color' };
+export const REGISTRY_COLOUR: ColourFallback = {
+	colour: '#1e6dab',
+	words: 'Default color',
+	back: 'Use default color'
+};
 
 export type BrandColourFieldProps = {
 	readonly id: string;
@@ -86,7 +96,7 @@ export function BrandColourField({
 						document.getElementById(id)?.focus();
 					}}
 				>
-					Use {fallback.words.toLowerCase()}
+					{fallback.back}
 				</button>
 			</div>
 			<ColourPicker

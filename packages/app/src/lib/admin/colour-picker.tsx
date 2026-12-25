@@ -1,6 +1,7 @@
 import { ColorPicker, parseColor, useColorPicker } from '@ark-ui/react/color-picker';
 import { Mark } from '@better-giving/operator/components/status/Mark';
-import { type FocusEvent, type KeyboardEvent, useState } from 'react';
+import { type FocusEvent, type KeyboardEvent, type PointerEvent, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 type ColourPickerProps = {
 	/** the control's own id, which its label names. */
@@ -18,6 +19,9 @@ type ColourPickerProps = {
 	readonly describedBy?: string | undefined;
 	readonly refused?: boolean | undefined;
 };
+
+/** a hex as the box takes it: three digits or six, and one or two more for an alpha. */
+const TYPED_HEX = /^#?((?:[\da-f]{3}){1,2}|[\da-f]{4}|[\da-f]{8})$/i;
 
 /** how far Page Up and Page Down move the hue, in degrees. */
 const HUE_PAGE = 10;
@@ -56,20 +60,23 @@ export function ColourPicker({
 		if (picked !== colour) onPick(picked);
 	};
 
+	const panel = useRef<HTMLDivElement>(null);
 	const picker = useColorPicker({
 		ids: { trigger: id, label: labelId },
 		format: 'hsba',
 		value: shown,
 		onValueChange: (details) => take(details.value),
-		// ark closes by putting the keyboard back on the control, which would take it off anything
-		// focusable pressed or tabbed to, or off a field whose label was pressed. closed here for those
-		// without that, and a frame later, once the hex box has handed over what was typed in it.
+		// ark closes by putting the keyboard back on the control, which would take it off whatever was
+		// pressed or tabbed to. closed here without that, and a frame later, once the hex box has handed
+		// over what was typed in it. a press on the page's scrollbar leaves the keyboard in the box, which
+		// hands over only as it leaves.
 		onInteractOutside: (event) => {
-			const pressed = event.detail.target;
-			const onLabel = pressed instanceof Element && pressed.closest('label') !== null;
-			if (!event.detail.focusable && !onLabel) return;
 			event.preventDefault();
-			requestAnimationFrame(() => picker.setOpen(false));
+			requestAnimationFrame(() => {
+				const at = document.activeElement;
+				if (at instanceof HTMLElement && panel.current?.contains(at)) at.blur();
+				picker.setOpen(false);
+			});
 		},
 		positioning: { placement: 'bottom-start', gutter: 4 }
 	});
@@ -82,6 +89,18 @@ export function ColourPicker({
 		const to = event.relatedTarget;
 		if (!(to instanceof HTMLElement) || to.tabIndex < 0 || event.currentTarget.contains(to)) return;
 		picker.setOpen(false);
+	};
+
+	// ark starts a drag from the colour it holds and only then takes the keyboard off the hex box, whose
+	// colour it no longer reads by then. taken here first, and drawn at once, so the drag starts from it.
+	const typedFirst = (event: PointerEvent) => {
+		const box = document.activeElement;
+		if (!(box instanceof HTMLInputElement) || box === event.target) return;
+		const typed = event.currentTarget.contains(box) ? TYPED_HEX.exec(box.value)?.[1] : undefined;
+		if (typed !== undefined) {
+			const colour = parseColor(`#${typed}`).withChannelValue('alpha', 1);
+			flushSync(() => take(colour));
+		}
 	};
 
 	// ark sends these two keys with no distance, which lands the hue on red.
@@ -110,7 +129,12 @@ export function ColourPicker({
 				</span>
 			</ColorPicker.Trigger>
 			<ColorPicker.Positioner>
-				<ColorPicker.Content className="adm-colour__panel" aria-label={label}>
+				<ColorPicker.Content
+					ref={panel}
+					className="adm-colour__panel"
+					aria-label={label}
+					onPointerDownCapture={typedFirst}
+				>
 					<ColorPicker.Area className="adm-colour__area">
 						<ColorPicker.AreaBackground className="adm-colour__ground" />
 						<ColorPicker.AreaThumb className="adm-colour__thumb" />
