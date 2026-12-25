@@ -378,8 +378,8 @@ describe('a published campaign with a goal', () => {
 			content: {
 				...defaultCampaign(),
 				goalMinor: 500_000,
-				// the end of 31 December in los angeles, on PST by then, UTC-8
-				endsAt: Date.parse('2027-01-01T08:00:00Z') - 1,
+				// the end of 31 December 2099 in los angeles, on PST by then, UTC-8
+				endsAt: Date.parse('2100-01-01T08:00:00Z') - 1,
 				endsZone: 'America/Los_Angeles'
 			}
 		});
