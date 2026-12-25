@@ -54,9 +54,10 @@ import type { ProcessorName } from '../payments/provider';
  *                         is not. it is that party's records waiting and nobody else's: a
  *                         processor an organisation never took a gift through needs no account.
  *                         `detail` names the holding.
- *   reconnect_needed    — the credential is dead. a refresh the provider rejected, or a call still
- *                         refused after one. retrying spends attempts on a connection that cannot
- *                         come back without somebody re-authorising it.
+ *   reconnect_needed    — the provider turns the whole connection down: a refresh it rejected, a
+ *                         call still refused after one, a missing permission or an ended
+ *                         subscription. retrying spends attempts on a connection that cannot come
+ *                         back until somebody acts.
  *   not_found           — nothing in the books carries the id handed over.
  *   unmapped_account    — a posting names one of this app's accounts that no role covers, so there
  *                         is no account in the company's books to put it in.
@@ -142,7 +143,10 @@ export function isRetryable(reason: AccountingFailureReason): boolean {
 export type RefusalWords = {
 	/** what is wrong, in this app's own sentence. */
 	readonly problem: string;
-	/** what an operator does about it, or null where there is nothing to do. */
+	/**
+	 * what an operator does about it, or null where there is nothing to do or the page offers the
+	 * sign-in itself.
+	 */
 	readonly fix: string | null;
 	/** the ledger's own message, cut short and less what a donor sent, or null where it gave none. */
 	readonly message: string | null;
@@ -227,8 +231,9 @@ export const ACCOUNT_ROLES = ['income', 'fee', ...HOLDING_ROLES] as const;
 export type AccountRole = (typeof ACCOUNT_ROLES)[number];
 
 /**
- * what an operator-facing sentence calls each role, and the name an account made for a processor's
- * holding is given in the company's chart.
+ * each role's name, which an account made for a processor's holding is given in the company's chart.
+ * the QuickBooks page and its reasons take theirs from `PICKER_LABELS` in
+ * ../../accounting/picker-labels.ts.
  */
 export const ROLE_LABELS: Readonly<Record<AccountRole, string>> = {
 	income: 'income',
@@ -468,7 +473,7 @@ export interface AccountingProvider {
 	 * one gift into the company's books, keyed on {@link GiftRecord.key} so a retry lands once.
 	 *
 	 * `revision` is the queue row's `updated_at` as the send's claim read it: it holds across a call
-	 * that never answered and a run that died, and moves once a refusal is recorded on the row, so
+	 * that never answered and a run that died, and moves once a row-level refusal is written, so
 	 * an adapter can repeat a request exactly where the last one may have landed and ask afresh
 	 * where it was answered.
 	 */

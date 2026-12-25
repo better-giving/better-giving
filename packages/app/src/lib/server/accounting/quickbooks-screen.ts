@@ -96,8 +96,8 @@ export type QuickbooksScreen = {
 	/** the entries given up on, or null where none was or no company is connected to retry them for. */
 	readonly backlog: QuickbooksBacklogLine | null;
 	/**
-	 * the entries refused at least once and sent again by themselves, or null where there are none or
-	 * nothing is being sent.
+	 * the entries sent again by themselves that a refusal still stands on, or null where there are none
+	 * or nothing is being sent.
 	 */
 	readonly retried: QuickbooksRetriedLine | null;
 };

@@ -1072,7 +1072,6 @@
 		gap: var(--admin-space-2);
 		min-inline-size: 0;
 		max-inline-size: var(--admin-measure-prose);
-		overflow-wrap: anywhere;
 	}
 
 	.adm-reason__wrong {
@@ -1091,7 +1090,6 @@
 		display: grid;
 		gap: var(--admin-space-1);
 		max-inline-size: var(--admin-measure-prose);
-		overflow-wrap: anywhere;
 		font-size: var(--admin-caption-size);
 		line-height: var(--admin-lh-body);
 		color: var(--admin-ink-2);
@@ -1109,7 +1107,9 @@
 		color: var(--admin-ink);
 	}
 
+	/* set here and not on what holds it, where the base's rule for a `p` would win. */
 	.adm-said__words {
+		overflow-wrap: anywhere;
 		font-family: var(--admin-font-mono);
 	}
 

@@ -121,9 +121,9 @@ import { readSendable } from './record';
 // **the run blocked.** a run that stopped has failed no row, so row state says nothing at all
 // about a backlog piling up behind a dead credential — which is the outage most worth an email. it
 // is reported off the blocking reason instead, over every unfinished row and stamped the same way.
-// a connection QuickBooks refuses (`reconnect_needed`) is kept for the QuickBooks page
+// why QuickBooks refuses a connection (`reconnect_needed`) is kept for the QuickBooks page
 // (`stoppedReason` in ../db/schema.ts); the page shows a missing company or account for itself, and
-// the other reasons clear.
+// the other reasons clear on their own.
 // three of the six reasons say nothing here: a throttled provider clears itself within a run or
 // two, a credential that could not be stored is renewed again by the next run while the one held
 // still renews — and once it stops, that refusal is a dead credential, which says so at once —
@@ -135,8 +135,8 @@ import { readSendable } from './record';
 // the company's books, and mail leaves this deployment for good. the notice counts and links to the
 // QuickBooks page, where the reasons are.
 //
-// one notice a run, never two. a blocked run marked nothing, so whatever the failing-set arm would
-// have said is about a backlog some earlier run has already reported.
+// one notice a run, never two. a blocked run sends its own or none, and whatever the failing-set arm
+// would have said waits for a run that is not stopped.
 
 /** everything one run needs, all per request: the books, the company to send to, and the mail. */
 export type AccountingDeliveryDeps = {
@@ -323,7 +323,7 @@ export function failing(now: Date) {
  * the backlog: every row still owed to QuickBooks, whatever it has been through.
  *
  * `in` rather than "not sent", so the read is one the status index can answer. it is what a blocked
- * run counts, because such a run marked nothing and row state says nothing about what is stuck.
+ * run counts, because such a run changes no row's status and row state does not say what is stuck.
  */
 const UNFINISHED = inArray(quickbooksSync.status, ['pending', 'failed']);
 
@@ -584,7 +584,8 @@ async function unclaimable(db: Db, entryGroupId: string): Promise<QueuedEntryRes
 }
 
 /**
- * the refusal written where it belongs, or left alone where it is not about this row.
+ * the refusal written where it belongs, or left off the row where it is not about it. a send that
+ * was never answered is the exception: its row keeps the attempt, and so the reason.
  *
  * `unsent` is a refusal from before anything was handed to the provider. a run or row landing
  * gives the claim's attempt back for it, since nothing left for Intuit; a waiting row keeps it,

@@ -134,7 +134,7 @@ export type NewConnection = {
  * **`start_at` is kept for the same company and starts again for another.** it says how far back
  * the history is queued for one company's books, so another starts from its own connect's day.
  *
- * **what stopped the last run is cleared**, since it was said about the credential this replaces.
+ * **what stopped the last run is cleared**, since it was said about the connection this replaces.
  *
  * answers with the company the row held before, or null where none was connected. it is read in
  * the same `batch()` as the write, so it is the row this write replaced and not one a second

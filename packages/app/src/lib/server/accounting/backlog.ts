@@ -49,7 +49,7 @@ export interface QuickbooksBacklog {
 	readonly heldBehindFailed: readonly HeldReversal[];
 	/** why the gifts given up on were refused, the reason holding the most first. */
 	readonly failedReasons: readonly HeldReason[];
-	/** the same for the gifts a run tries again by itself, those refused at least once. */
+	/** the same for the gifts a run tries again by itself, those a refusal still stands on. */
 	readonly retriedReasons: readonly HeldReason[];
 }
 

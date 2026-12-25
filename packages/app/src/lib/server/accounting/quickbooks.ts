@@ -1270,7 +1270,8 @@ function queryRows(body: unknown, entity: string): unknown[] {
  *
  * the split that matters is retryable against terminal: a throttle and a fault of Intuit's own are
  * worth the same call later, and a payload Intuit refuses is refused identically every time until
- * the data or the mapping changes. a 401 reaches here only after the refresh above did not fix it.
+ * the data or the mapping changes. a 401 is a call's final answer only where the refresh above did
+ * not fix it; the first one is read here for the line `send` logs and nothing else.
  */
 function classify(answer: Answer): AccountingFailure {
 	const companyFault = faultCoded(answer.body, COMPANY_STATUS_FAULT);

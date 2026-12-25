@@ -1092,6 +1092,33 @@ describe('what a refusal costs the queued entry', () => {
 		expect(said).not.toContain('ada@example.org');
 	});
 
+	it('keeps the code of a fault on QuickBooks’ side, with the donor’s name struck out', async () => {
+		servingCompany((statement, path) =>
+			statement.startsWith('select * from Customer')
+				? { status: 200, json: { QueryResponse: { Customer: [{ Id: '12' }] } } }
+				: path.endsWith('/journalentry')
+					? {
+							status: 500,
+							json: {
+								Fault: {
+									type: 'SystemFault',
+									Error: [{ Message: 'Could not post for Ada Lovelace', code: '10000' }]
+								}
+							}
+						}
+					: undefined
+		);
+		const provider = createQuickbooksProvider(CREDENTIALS, store());
+
+		const result = await provider.sendGift(GIFT, 'first', REVISION);
+
+		expect(result).toMatchObject({
+			reason: 'provider_error',
+			detail: { code: '10000', message: expect.stringContaining('Could not post for') }
+		});
+		expect(JSON.stringify(result)).not.toContain('Lovelace');
+	});
+
 	it('strikes the donor’s name alone out of a refused journal entry’s message', async () => {
 		servingCompany((statement, path) =>
 			statement.startsWith('select * from Customer')
@@ -1162,7 +1189,7 @@ describe('what a refusal costs the queued entry', () => {
 		expect(result).toMatchObject({
 			detail: {
 				problem: expect.stringContaining('isn’t allowed'),
-				fix: expect.stringContaining('subscription')
+				fix: 'Give them permission in QuickBooks, connect as someone who has it, or change the subscription.'
 			}
 		});
 	});
@@ -1772,8 +1799,13 @@ describe('what a refusal leaves in the log', () => {
 		}));
 		const lapsed = store({ accessTokenExpiresAt: new Date(NOW.getTime() - 1) });
 
-		await createQuickbooksProvider(CREDENTIALS, lapsed).listAccounts();
+		const refused = await createQuickbooksProvider(CREDENTIALS, lapsed).listAccounts();
 
+		// the page is given what the log leaves out.
+		expect(refused).toMatchObject({
+			ok: false,
+			detail: { message: 'Token of Riverside Food Pantry invalid' }
+		});
 		expect(lines()).toEqual([
 			'QuickBooks refused a call: reason=reconnect_needed status=400 type=none code=invalid_grant intuit_tid=1-6750a1b2-0123456789abcdef'
 		]);

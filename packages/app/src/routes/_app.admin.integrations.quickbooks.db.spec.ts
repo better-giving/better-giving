@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { QUICKBOOKS_PRODUCTION_URL } from '$lib/server/accounting/quickbooks';
 import type { QuickbooksScreen } from '$lib/server/accounting/quickbooks-screen';
@@ -595,12 +596,24 @@ describe('a connected company', () => {
 		const idle = (await drawn()).quickbooks;
 		await refused('pending');
 		const waiting = (await drawn()).quickbooks;
+		stub.accounts = failed('reconnect_needed', 'QuickBooks turned this connection down.');
+		const lapsed = (await drawn()).quickbooks;
 
 		expect(idle.stopped).toBeNull();
-		expect(idle.behind).toBeNull();
 		expect(waiting.stopped).toEqual(STOPPED);
 		expect(waiting.retried).toBeNull();
 		expect(waiting.behind).toMatch(/days$/);
+		// the sign-in step gives its own reason.
+		expect(lapsed.stopped).toBeNull();
+	});
+
+	it('leaves out how far behind the books are for a gift nothing has held up', async () => {
+		await connect();
+		await refused('pending');
+		await db.update(quickbooksSync).set({ attempts: 0, lastError: null });
+		stub.accounts = { ok: true, value: CHART };
+
+		expect((await drawn()).quickbooks.behind).toBeNull();
 	});
 
 	it('still says nothing is being sent where the chart can’t be read either', async () => {
@@ -829,17 +842,32 @@ describe('the accounts press', () => {
 		});
 	});
 
+	it('gives the next step a refusal names for itself', async () => {
+		await connect();
+		stub.accounts = failed('reconnect_needed', STOPPED.problem, STOPPED);
+
+		expect(await refusedBoxes(await press('quickbooks-accounts', PICKS))).toEqual({
+			'': ['The QuickBooks subscription has ended. Resubscribe in QuickBooks.']
+		});
+	});
+
 	it('drops the reasons gifts were waiting for, which the save may have answered', async () => {
 		await connect();
 		await refused('pending');
-		stub.accounts = { ok: true, value: CHART };
 		const [before] = await db.select().from(quickbooksSync);
+		await givenUp();
 
 		await press('quickbooks-accounts', PICKS);
 
-		expect((await drawn()).quickbooks.retried).toBeNull();
+		const { retried, backlog } = (await drawn()).quickbooks;
+		expect(retried).toBeNull();
+		// nothing sends a gift given up on until somebody asks, so its reason still stands.
+		expect(backlog?.reasons).toEqual([{ reason: CLOSED, entries: 1 }]);
 		// the wait and the request id are both read off when the row last changed.
-		const [after] = await db.select().from(quickbooksSync);
+		const [after] = await db
+			.select()
+			.from(quickbooksSync)
+			.where(eq(quickbooksSync.status, 'pending'));
 		expect(after?.updatedAt).toEqual(before?.updatedAt);
 	});
 
