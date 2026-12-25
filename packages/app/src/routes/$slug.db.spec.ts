@@ -373,18 +373,23 @@ describe('the organisation’s logo atop a published campaign', () => {
 });
 
 describe('a published campaign with a goal', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
 	it('draws its goal bar with what has settled through it, against the goal, to the day chosen', async () => {
 		const owned = await campaign({
 			content: {
 				...defaultCampaign(),
 				goalMinor: 500_000,
-				// the end of 31 December 2099 in los angeles, on PST by then, UTC-8
-				endsAt: Date.parse('2100-01-01T08:00:00Z') - 1,
+				// the end of 31 December in los angeles, on PST by then, UTC-8
+				endsAt: Date.parse('2027-01-01T08:00:00Z') - 1,
 				endsZone: 'America/Los_Angeles'
 			}
 		});
 		await gift(db, owned, 12_500);
 		await gift(db, owned, 40_000, false);
+		clockAt(Date.parse('2026-12-01T00:00:00Z'));
 
 		const answered = await visit();
 
