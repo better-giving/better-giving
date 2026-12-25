@@ -3,7 +3,7 @@ import { renderEmail } from '../render';
 import * as destinationPaused from './destination-paused';
 import type { DestinationPausedData } from './destination-paused';
 
-const ADDRESS = 'https://crm.example.org/hooks/gifts';
+const ADDRESS = 'https://hooks.example.org/services/T024/path-secret?key=query-secret';
 const PATH = '/admin/integrations/webhooks/01926f3a-5b2c-7d4e-8f90-1a2b3c4d5e6f';
 const LINK = `https://donate.example.org${PATH}`;
 
@@ -45,13 +45,14 @@ describe('destinationPaused.template', () => {
 		}
 	});
 
-	it('names the destination by its URL in a mono chip, never in quote marks', async () => {
-		const message = await rendered();
-		expect(message.html).toMatch(
-			new RegExp(`<code style="[^"]*font-family:[^"]*Red Hat Mono[^"]*">${ADDRESS}</code>`)
-		);
-		for (const arm of [message.text, message.html]) {
-			expect(arm).not.toMatch(/["“”‘’']https:\/\/crm/);
+	it('names the destination by its host, and prints no secret its path or query holds', async () => {
+		for (const cause of [{ reason: 'failing', days: 3 }, { reason: 'gone' }] as const) {
+			const message = await rendered({ cause });
+			for (const arm of [message.text, message.html]) {
+				expect(arm).toContain('hooks.example.org');
+				expect(arm).not.toContain('path-secret');
+				expect(arm).not.toContain('query-secret');
+			}
 		}
 	});
 
@@ -86,11 +87,5 @@ describe('destinationPaused.template', () => {
 			expect(arm).toContain(PATH);
 			expect(arm).toContain('under Integrations, then Webhooks');
 		}
-	});
-
-	it('escapes the ADDRESS in the HTML arm', async () => {
-		const message = await rendered({ url: 'https://x.example/<b>&' });
-		expect(message.html).toContain('https://x.example/&lt;b&gt;&amp;');
-		expect(message.html).not.toContain('<b>&');
 	});
 });
