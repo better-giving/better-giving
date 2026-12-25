@@ -1,8 +1,10 @@
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import type { Db } from '../db/client';
 import { entryGroup, quickbooksSync } from '../db/schema';
+import { failing } from './deliver';
 import { giftOf, isReversal } from './outbox';
+import type { RefusalWords } from './provider';
 
 // what the console says about the queue, and the one press an operator has over it.
 //
@@ -43,6 +45,16 @@ export interface QuickbooksBacklog {
 	 * waiting for good — a refund to record there by hand too.
 	 */
 	readonly heldBehindFailed: readonly HeldReversal[];
+	/** why the gifts given up on were refused, the reason holding the most first. */
+	readonly failedReasons: readonly HeldReason[];
+	/** the same for the gifts a run tries again by itself, those refused at least once. */
+	readonly retriedReasons: readonly HeldReason[];
+}
+
+/** one reason as the last refusal left it on the row, and how many entries it holds. */
+export interface HeldReason {
+	readonly reason: RefusalWords;
+	readonly entries: number;
 }
 
 /** a reversal's queue row, by its entry group, and the gift's entry group it waits on. */
@@ -57,13 +69,15 @@ const UNFINISHED = inArray(quickbooksSync.status, ['pending', 'failed']);
 const giftRow = alias(quickbooksSync, 'gift_row');
 
 /**
- * the queue, in one batch: two aggregates over the index the sweep already has, and the reversals
- * held behind a gift given up on — each keyed on the gift's own payment row or a refund of it
+ * the queue as it stands at `now`, in one batch: two aggregates over the index the sweep already
+ * has, the reasons on the rows an operator is told about (`failing` in ./deliver.ts), and the
+ * reversals held behind a gift given up on — each keyed on the gift's own payment row or a refund of it
  * (`giftOf` in ./outbox.ts).
  */
-export async function readQuickbooksBacklog(db: Db): Promise<QuickbooksBacklog> {
+export async function readQuickbooksBacklog(db: Db, now: Date): Promise<QuickbooksBacklog> {
 	const waitsOn = giftOf(entryGroup.sourceId);
-	const [[row], held] = await db.batch([
+	const entries = sql<number>`count(*)`.as('entries');
+	const [[row], held, reasons] = await db.batch([
 		db
 			.select({
 				failed: sql<number>`coalesce(sum(case when ${eq(quickbooksSync.status, 'failed')} then 1 else 0 end), 0)`,
@@ -88,13 +102,29 @@ export async function readQuickbooksBacklog(db: Db): Promise<QuickbooksBacklog> 
 					eq(giftRow.status, 'failed')
 				)
 			)
-			.orderBy(asc(quickbooksSync.entryGroupId))
+			.orderBy(asc(quickbooksSync.entryGroupId)),
+		db
+			.select({
+				status: quickbooksSync.status,
+				reason: quickbooksSync.lastError,
+				entries
+			})
+			.from(quickbooksSync)
+			.where(and(failing(now), isNotNull(quickbooksSync.lastError)))
+			.groupBy(quickbooksSync.status, quickbooksSync.lastError)
+			.orderBy(desc(entries), asc(quickbooksSync.lastError))
 	]);
+	const reasonsOf = (status: 'failed' | 'pending') =>
+		reasons
+			.filter((line) => line.status === status)
+			.flatMap(({ reason, entries: held }) => (reason === null ? [] : [{ reason, entries: held }]));
 
 	return {
 		failed: row?.failed ?? 0,
 		oldestWaitingAt: row?.oldestWaitingAt == null ? null : new Date(row.oldestWaitingAt),
-		heldBehindFailed: held
+		heldBehindFailed: held,
+		failedReasons: reasonsOf('failed'),
+		retriedReasons: reasonsOf('pending')
 	};
 }
 

@@ -694,7 +694,7 @@ describe('GET /quickbooks/callback', () => {
 		expect(await readQuickbooksConnection(db)).toBeNull();
 	});
 
-	it('writes nothing where the code could not be exchanged, and shows none of what the port said', async () => {
+	it('writes nothing where the code could not be exchanged, and neither logs nor shows what Intuit said', async () => {
 		stub.exchanged = failed('reconnect_needed', 'Intuit refused the authorization code.');
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 
@@ -703,7 +703,7 @@ describe('GET /quickbooks/callback', () => {
 		const line = logged.mock.calls[0]?.join(' ') ?? '';
 		logged.mockRestore();
 		expect(line).toContain('reconnect_needed');
-		expect(line).toContain('Intuit refused the authorization code.');
+		expect(line).not.toContain('Intuit refused the authorization code.');
 		expect(line).not.toContain('intuit-code');
 		expect(answered.status).toBe(502);
 		expect(answered.data).toEqual({ outcome: 'refused', refusal: 'exchange' });

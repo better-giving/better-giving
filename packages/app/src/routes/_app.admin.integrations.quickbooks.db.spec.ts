@@ -8,7 +8,11 @@ import {
 	type LedgerAccount
 } from '$lib/server/accounting/provider';
 import { readConnectLink } from '$lib/server/accounting/connect-link';
-import { connectQuickbooks, readQuickbooksConnection } from '$lib/server/accounting/connection';
+import {
+	connectQuickbooks,
+	readQuickbooksConnection,
+	saveQuickbooksStop
+} from '$lib/server/accounting/connection';
 import { postableId } from '$lib/server/db/accounts';
 import { readAuthEnv, resolveAuthSecret } from '$lib/server/auth';
 import { createDb, type Db } from '$lib/server/db/client';
@@ -330,8 +334,29 @@ async function connect(realmId = REALM, startAt = CONNECTED_FROM): Promise<void>
 	});
 }
 
+/** a refusal with every part it can have. */
+const CLOSED = {
+	problem: 'The books are closed for this period.',
+	fix: 'Change the closing date in QuickBooks.',
+	message: 'Account Period Closed',
+	code: '6210'
+};
+
+/** a refusal that stops every gift. */
+const STOPPED = {
+	problem: 'The QuickBooks subscription has ended.',
+	fix: 'Resubscribe in QuickBooks.',
+	message: 'Invalid Company Status',
+	code: '6190'
+};
+
 /** one gift given up on, so the backlog and the retry press have something to act on. */
 async function givenUp(): Promise<void> {
+	await refused('failed');
+}
+
+/** one gift QuickBooks refused: given up on, or still sent again by itself. */
+async function refused(status: 'failed' | 'pending'): Promise<void> {
 	const at = new Date('2026-02-01T00:00:00.000Z');
 	// through `post()`: a group written straight in has no lines, which
 	// $lib/server/ledger/sole-writer.spec.ts exists to refuse.
@@ -352,10 +377,10 @@ async function givenUp(): Promise<void> {
 		...postingStatements(db, entry),
 		db.insert(quickbooksSync).values({
 			entryGroupId: id,
-			status: 'failed',
-			attempts: 3,
-			lastError: 'Intuit refused the payload.',
-			notifiedAt: at,
+			status,
+			attempts: status === 'failed' ? 3 : 1,
+			lastError: CLOSED,
+			notifiedAt: status === 'failed' ? at : null,
 			createdAt: at,
 			updatedAt: at
 		})
@@ -420,7 +445,7 @@ async function refundBehindGivenUp(): Promise<void> {
 			entryGroupId: giftGroup,
 			status: 'failed',
 			attempts: 3,
-			lastError: 'Intuit refused the payload.',
+			lastError: CLOSED,
 			createdAt: at,
 			updatedAt: at
 		}),
@@ -489,7 +514,7 @@ describe('a connected company', () => {
 		expect(lapsed).toEqual({
 			state: 'unreadable',
 			recourse: 'reconnect',
-			detail: 'The stored credential was refused.'
+			why: { problem: 'The stored credential was refused.', fix: null, message: null, code: null }
 		});
 		expect(away).toMatchObject({ state: 'unreadable', recourse: 'wait' });
 	});
@@ -525,9 +550,9 @@ describe('a connected company', () => {
 		const chart = (await drawn(deployer, envWith())).quickbooks.chart;
 
 		expect(chart).toMatchObject({ state: 'unreadable', recourse: null });
-		const detail = chart?.state === 'unreadable' ? chart.detail : '';
-		expect(detail).toContain('`.env`');
-		expect(detail).not.toContain('console');
+		const why = JSON.stringify(chart?.state === 'unreadable' ? chart.why : '');
+		expect(why).toContain('`.env`');
+		expect(why).not.toContain('console');
 	});
 
 	it('counts the gifts that did not sync, and only while a company is connected', async () => {
@@ -536,11 +561,45 @@ describe('a connected company', () => {
 		await connect();
 		stub.accounts = { ok: true, value: CHART };
 
-		const backlog = (await drawn()).quickbooks.backlog;
+		const { backlog, behind } = (await drawn()).quickbooks;
 
 		expect(alone).toBeNull();
-		expect(backlog).toMatchObject({ failed: 1, held: null });
-		expect(backlog?.behind).toMatch(/days$/);
+		expect(backlog).toEqual({
+			failed: 1,
+			reasons: [{ reason: CLOSED, entries: 1 }],
+			held: null
+		});
+		expect(behind).toMatch(/days$/);
+	});
+
+	it('gives the reason for a gift being sent again, unless the connection is refused', async () => {
+		await refused('pending');
+		await connect();
+		stub.accounts = { ok: true, value: CHART };
+
+		const sending = (await drawn()).quickbooks;
+		stub.accounts = failed('reconnect_needed', 'QuickBooks turned this connection down.');
+		const lapsed = (await drawn()).quickbooks;
+
+		expect(sending.backlog).toBeNull();
+		expect(sending.retried).toEqual({ entries: 1, reasons: [{ reason: CLOSED, entries: 1 }] });
+		// nothing goes out again by itself until somebody signs in.
+		expect(lapsed.retried).toBeNull();
+	});
+
+	it('gives the reason nothing is being sent while a gift waits on it', async () => {
+		await connect();
+		await saveQuickbooksStop(db, STOPPED);
+		stub.accounts = { ok: true, value: CHART };
+
+		const idle = (await drawn()).quickbooks;
+		await refused('pending');
+		const waiting = (await drawn()).quickbooks;
+
+		expect(idle.stopped).toBeNull();
+		expect(waiting.stopped).toEqual(STOPPED);
+		expect(waiting.retried).toBeNull();
+		expect(waiting.behind).toMatch(/days$/);
 	});
 
 	it('counts the refunds held behind a gift that did not sync, and the gifts they wait on', async () => {

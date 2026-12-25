@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { createRoutesStub } from 'react-router';
 import { expect, it, onTestFinished } from 'vitest';
 import { withToasts } from '$lib/admin/toasts.testing';
+import type { HeldReason } from '$lib/server/accounting/backlog';
 import type { QuickbooksScreen } from '$lib/server/accounting/quickbooks-screen';
 import QuickBooks from './_app.admin.integrations.quickbooks';
 
@@ -29,6 +30,22 @@ const NOTHING_PICKED = {
 	undepositedFunds: null
 };
 
+/** a refusal with every part it can have. */
+const CLOSED = {
+	problem: 'The books are closed for this period.',
+	fix: 'Change the closing date in QuickBooks.',
+	message: 'Account Period Closed',
+	code: '6210'
+} satisfies HeldReason['reason'];
+
+/** a refusal a later run may clear, so there is nothing to do about it. */
+const BUSY = {
+	problem: 'QuickBooks had a problem on its side.',
+	fix: null,
+	message: null,
+	code: null
+} satisfies HeldReason['reason'];
+
 /** a deployment holding Intuit's keys and no company. */
 const UNCONNECTED: QuickbooksScreen = {
 	unsetKeys: [],
@@ -37,8 +54,11 @@ const UNCONNECTED: QuickbooksScreen = {
 	callback: CALLBACK,
 	company: null,
 	chart: null,
+	stopped: null,
+	behind: null,
 	holdings: ['undepositedFunds'],
-	backlog: null
+	backlog: null,
+	retried: null
 };
 
 /** a company connected, its chart read, and every account it needs picked. */
@@ -79,7 +99,10 @@ const SYNCING: QuickbooksScreen = {
 		]
 	},
 	holdings: ['stripeBalance', 'undepositedFunds'],
-	backlog: { failed: 2, behind: '3 days', held: null }
+	stopped: null,
+	behind: '3 days',
+	backlog: { failed: 2, reasons: [{ reason: CLOSED, entries: 2 }], held: null },
+	retried: null
 };
 
 function mount(tree: ReactNode): HTMLElement {
@@ -332,8 +355,20 @@ it('sends the connect press as the form it is', async () => {
 it('offers sign-in again when QuickBooks rejects the connection', async () => {
 	const { root, posted } = screen({
 		...SYNCING,
-		chart: { state: 'unreadable', recourse: 'reconnect', detail: 'Expired' }
+		chart: {
+			state: 'unreadable',
+			recourse: 'reconnect',
+			why: {
+				problem: 'QuickBooks turned this connection down.',
+				fix: null,
+				message: 'Token expired',
+				code: '3200'
+			}
+		}
 	});
+	expect(root.textContent).toContain('QuickBooks turned this connection down.');
+	expect(root.textContent).toContain('Token expired');
+	expect(root.textContent).toContain('3200');
 	expect(root.textContent).not.toContain('Connected to Riverbank Trust');
 	await press(button(root, 'Sign in again'));
 	expect(posted.map((body) => body.get('__form_id__'))).toEqual(['quickbooks-connect']);
@@ -344,7 +379,7 @@ it('shows how to restore a missing key before a connected company can sync', () 
 		...SYNCING,
 		unsetKeys: ['QUICKBOOKS_CLIENT_SECRET'],
 		appKeysSet: false,
-		chart: { state: 'unreadable', recourse: null, detail: 'Missing client secret' }
+		chart: { state: 'unreadable', recourse: null, why: BUSY }
 	});
 
 	const setup = step(root, 'Setup');
@@ -570,16 +605,94 @@ it('keeps sync on hold until the new company’s accounts are saved', async () =
 it('distinguishes failed entries from adjustments waiting on a gift and retries the failures', async () => {
 	const { root, posted } = screen({
 		...SYNCING,
-		backlog: { failed: 2, behind: '3 days', held: { refunds: 1, gifts: 1 } }
+		backlog: {
+			failed: 2,
+			reasons: [{ reason: CLOSED, entries: 2 }],
+			held: { refunds: 1, gifts: 1 }
+		}
 	});
 	const sync = step(root, 'Sync');
 
-	expect(sync.textContent).toContain('2 entries didn’t sync. QuickBooks is 3 days behind.');
+	expect(sync.textContent).toContain('2 entries didn’t sync');
+	expect(sync.textContent).toContain('QuickBooks is 3 days behind.');
 	expect(sync.textContent).toContain('1 adjustment is waiting on a gift that didn’t sync.');
 	expect(sync.textContent).toContain('any related refunds or dispute adjustments');
 	await press(button(sync, 'Try these again'));
 
 	expect(posted.map((body) => body.get('__form_id__'))).toEqual(['quickbooks-retry']);
+});
+
+it('gives the reason entries didn’t sync, what to do, and the error QuickBooks’ support asks for', () => {
+	const sync = step(screen(SYNCING).root, 'Sync');
+
+	for (const part of Object.values(CLOSED)) expect(sync.textContent).toContain(part);
+});
+
+it('says how many entries each reason holds where there are several', () => {
+	const { root } = screen({
+		...SYNCING,
+		backlog: {
+			failed: 3,
+			reasons: [
+				{ reason: CLOSED, entries: 2 },
+				{ reason: BUSY, entries: 1 }
+			],
+			held: null
+		}
+	});
+
+	const rows = [...step(root, 'Sync').querySelectorAll('dl > div')].map((row) => [
+		row.querySelector('dt')?.textContent,
+		row.querySelector('dd p')?.textContent
+	]);
+	expect(rows).toEqual([
+		['2 entries', CLOSED.problem],
+		['1 entry', BUSY.problem]
+	]);
+});
+
+it('says entries will be sent again, and why they wait, with no press to make', () => {
+	const { root } = screen({
+		...SYNCING,
+		backlog: null,
+		retried: { entries: 1, reasons: [{ reason: BUSY, entries: 1 }] }
+	});
+	const sync = step(root, 'Sync');
+
+	expect(sync.textContent).toContain('1 entry will be sent again automatically within an hour');
+	expect(sync.textContent).toContain(BUSY.problem);
+	expect(sync.textContent).not.toContain('didn’t sync');
+	expect(sync.textContent).not.toContain('Try these again');
+});
+
+it('counts entries being sent again apart from the ones that didn’t sync', () => {
+	const { root } = screen({
+		...SYNCING,
+		retried: { entries: 4, reasons: [{ reason: BUSY, entries: 4 }] }
+	});
+	const sync = step(root, 'Sync');
+
+	expect(sync.textContent).toContain('2 entries didn’t sync');
+	expect(sync.textContent).toContain('4 more entries will be sent again automatically');
+});
+
+it('says nothing is being sent, and why, without offering a sign-in that would not fix it', () => {
+	const { root } = screen({
+		...SYNCING,
+		backlog: null,
+		stopped: {
+			problem: 'The QuickBooks subscription has ended.',
+			fix: 'Resubscribe in QuickBooks.',
+			message: 'Invalid Company Status',
+			code: '6190'
+		}
+	});
+
+	expect(root.textContent).toContain('Nothing is being sent to QuickBooks');
+	expect(root.textContent).toContain('The QuickBooks subscription has ended.');
+	expect(root.textContent).toContain('Resubscribe in QuickBooks.');
+	expect(root.textContent).toContain('6190');
+	expect(root.textContent).not.toContain('Sign in again');
 });
 
 /** the start-date box, typed into the way a keystroke does. */

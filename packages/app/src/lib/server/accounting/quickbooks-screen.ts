@@ -2,7 +2,7 @@ import { readAuthEnv } from '../auth/env';
 import type { Db } from '../db/client';
 import { servedProcessors } from '../payments/factory';
 import type { Deferred } from '../runtime/deferred';
-import { readQuickbooksBacklog } from './backlog';
+import { type HeldReason, readQuickbooksBacklog } from './backlog';
 import { readConnectReturn, sharedAddressSet, unusableReturnKeys } from './connect-link';
 import { type ChosenAccount, readQuickbooksConnection } from './connection';
 import { createAccountingProvider, type QuickbooksKeyName, unsetQuickbooksKeys } from './factory';
@@ -16,7 +16,8 @@ import {
 	HOLDING_OF,
 	HOLDING_ROLES,
 	type HoldingRole,
-	type LedgerAccount
+	type LedgerAccount,
+	type RefusalWords
 } from './provider';
 import { fitsRole } from './quickbooks-accounts';
 import { startDayOf } from './start-day';
@@ -28,8 +29,8 @@ import { startDayOf } from './start-day';
 //
 // read-only, and every fact is assembled here so the screen is handed plain values: the chart is
 // Intuit's and is read through the port with the deployment's own keys, and the rest are rows.
-// a chart that could not be read is a state of the screen and never a failed page, with the port's
-// sentence beside it.
+// a chart that could not be read is a state of the screen and never a failed page, with why beside
+// it.
 
 /** the picker shows the account name. fitsRole checks the type and subtype. */
 type ChartLine = {
@@ -74,7 +75,7 @@ export type QuickbooksScreen = {
 	/** null where no company is connected, since there is no chart to have. */
 	readonly chart:
 		| { readonly state: 'read'; readonly accounts: readonly ChartLine[] }
-		| { readonly state: 'unreadable'; readonly recourse: ChartRecourse; readonly detail: string }
+		| { readonly state: 'unreadable'; readonly recourse: ChartRecourse; readonly why: RefusalWords }
 		| null;
 	/**
 	 * the holdings a picker is drawn for: gifts recorded by hand always, each processor this
@@ -82,8 +83,17 @@ export type QuickbooksScreen = {
 	 * says where the books post today, and the picker is how a pick comes off.
 	 */
 	readonly holdings: readonly HoldingRole[];
-	/** the gifts given up on, or null where none was or no company is connected to retry them for. */
+	/**
+	 * why nothing is sent until somebody acts, or null where nothing waits on it. null too where the
+	 * chart was refused as well: the Connect step says why there.
+	 */
+	readonly stopped: RefusalWords | null;
+	/** how far behind the books are, in words, or null where nothing below says entries are held up. */
+	readonly behind: string | null;
+	/** the entries given up on, or null where none was or no company is connected to retry them for. */
 	readonly backlog: QuickbooksBacklogLine | null;
+	/** the entries refused at least once and sent again by themselves, or null where nothing is sent. */
+	readonly retried: QuickbooksRetriedLine | null;
 };
 
 type QuickbooksCompanyLine = {
@@ -98,10 +108,14 @@ type QuickbooksCompanyLine = {
 
 type QuickbooksBacklogLine = {
 	readonly failed: number;
-	/** how far behind the books are, in words, or null where the oldest wait could not be read. */
-	readonly behind: string | null;
+	readonly reasons: readonly HeldReason[];
 	/** the refunds waiting behind those gifts and how many gifts they wait on, or null for none. */
 	readonly held: { readonly refunds: number; readonly gifts: number } | null;
+};
+
+type QuickbooksRetriedLine = {
+	readonly entries: number;
+	readonly reasons: readonly HeldReason[];
 };
 
 /**
@@ -128,10 +142,7 @@ async function chartWithin(
 		const chart = await Promise.race([read, late]);
 		if (chart !== null) return chart;
 		deferred.waitUntil(read);
-		return failed(
-			'unreachable',
-			`QuickBooks did not answer within ${CHART_WAIT_MS / 1000} seconds.`
-		);
+		return failed('unreachable', 'QuickBooks didn’t respond.');
 	} finally {
 		clearTimeout(timer);
 	}
@@ -146,7 +157,7 @@ export async function readQuickbooksScreen(
 ): Promise<QuickbooksScreen> {
 	const [connection, backlog] = await Promise.all([
 		readQuickbooksConnection(db),
-		readQuickbooksBacklog(db)
+		readQuickbooksBacklog(db, now)
 	]);
 	const back = readConnectReturn(env, readAuthEnv(env), new URL(requestUrl));
 	const callback = back === null || back.label !== null ? null : back.redirectUri;
@@ -164,12 +175,25 @@ export async function readQuickbooksScreen(
 			company: null,
 			chart: null,
 			holdings: ['undepositedFunds'],
+			stopped: null,
+			behind: null,
 			// a gift given up on and a company gone is a press nothing can answer, so it is not drawn.
-			backlog: null
+			backlog: null,
+			retried: null
 		};
 	}
 
 	const chart = await chartWithin(createAccountingProvider(env, db).listAccounts(), deferred);
+	const lapsed = !chart.ok && chart.reason === 'reconnect_needed';
+	const waiting = backlog.oldestWaitingAt !== null;
+	const stopped = chart.ok && waiting ? connection.stoppedReason : null;
+	const retriedEntries = backlog.retriedReasons.reduce((sum, line) => sum + line.entries, 0);
+	// nothing is sent again by itself while the connection is refused.
+	const retried =
+		retriedEntries === 0 || lapsed || stopped !== null
+			? null
+			: { entries: retriedEntries, reasons: backlog.retriedReasons };
+	const held = backlog.failed > 0 || retried !== null || stopped !== null;
 	const taken = new Set(servedProcessors(env).configured.map((name) => HOLDING_OF[name]));
 	return {
 		unsetKeys,
@@ -191,16 +215,19 @@ export async function readQuickbooksScreen(
 						roles: ACCOUNT_ROLES.filter((role) => fitsRole(account, role))
 					}))
 				}
-			: { state: 'unreadable', recourse: recourseFor(chart.reason), detail: chart.detail },
+			: { state: 'unreadable', recourse: recourseFor(chart.reason), why: chart.detail },
 		holdings: HOLDING_ROLES.filter(
 			(role) => role === 'undepositedFunds' || taken.has(role) || connection.accounts[role] !== null
 		),
+		stopped,
+		behind: held ? behindBy(backlog.oldestWaitingAt, now) : null,
+		retried,
 		backlog:
 			backlog.failed < 1
 				? null
 				: {
 						failed: backlog.failed,
-						behind: behindBy(backlog.oldestWaitingAt, now),
+						reasons: backlog.failedReasons,
 						held:
 							backlog.heldBehindFailed.length === 0
 								? null

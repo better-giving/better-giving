@@ -1062,6 +1062,93 @@
 		color: var(--admin-tone-done-deep);
 	}
 
+	/* ---------- why entries didn't reach QuickBooks -----------------------------------
+
+	   the parts of one reason are told apart by size, colour and face, and each has a line of its
+	   own: what is wrong, what to do, then QuickBooks' own code and message, which its support
+	   asks for and most readers pass over. */
+	.adm-reason {
+		display: grid;
+		gap: var(--admin-space-2);
+		min-inline-size: 0;
+		max-inline-size: var(--admin-measure-prose);
+		overflow-wrap: anywhere;
+	}
+
+	.adm-reason__wrong {
+		font-size: var(--admin-value-size);
+		line-height: var(--admin-lh-snug);
+		color: var(--admin-ink);
+	}
+
+	.adm-reason__do {
+		font-size: var(--admin-body-size);
+		line-height: var(--admin-lh-snug);
+		color: var(--admin-ink-2);
+	}
+
+	.adm-said {
+		display: grid;
+		gap: var(--admin-space-1);
+		max-inline-size: var(--admin-measure-prose);
+		overflow-wrap: anywhere;
+		font-size: var(--admin-caption-size);
+		line-height: var(--admin-lh-body);
+		color: var(--admin-ink-2);
+	}
+
+	.adm-reason > .adm-said {
+		margin-block-start: var(--admin-space-4);
+	}
+
+	.adm-said__code {
+		font-weight: var(--admin-label-weight);
+	}
+
+	.adm-said__code span {
+		color: var(--admin-ink);
+	}
+
+	.adm-said__words {
+		font-family: var(--admin-font-mono);
+	}
+
+	/* the quiet ink is too faint on the blocker's tint at this size. */
+	.adm-banner .adm-said__words {
+		color: var(--admin-ink);
+	}
+
+	.adm-reasons__row {
+		align-items: first baseline;
+	}
+
+	/* how far behind the books are, under the Sync heading and clear of what follows it. */
+	.adm-sync-behind {
+		margin-block: calc(var(--admin-space-2) - var(--admin-space-4)) var(--admin-space-4);
+	}
+
+	/* the count over a run of reasons. it states its face and size because an `h3` would take the
+	   subhead's, the size of the reasons under it. */
+	.adm-sync-lead {
+		display: flex;
+		gap: var(--admin-space-2);
+		align-items: flex-start;
+		font-family: var(--admin-font-sans);
+		font-size: var(--admin-body-size);
+		font-weight: var(--admin-label-weight-strong);
+		line-height: var(--admin-lh-snug);
+	}
+
+	.adm-sync-lead--needed {
+		color: var(--admin-tone-attention-ink);
+	}
+
+	/* a message's second sentence, on a line of its own and quieter: what to do about the first. */
+	.adm-then {
+		display: block;
+		color: var(--admin-ink-2);
+	}
+
 	/* ---------- fields ----------------------------------------------------------------
 
 	   label above the box, message below it, and no placeholder standing in for a label.

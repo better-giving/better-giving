@@ -1,17 +1,4 @@
-import {
-	and,
-	asc,
-	desc,
-	eq,
-	gt,
-	inArray,
-	isNotNull,
-	isNull,
-	lte,
-	or,
-	sql,
-	type SQL
-} from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { entryGroup, quickbooksConnection, quickbooksSync } from '../db/schema';
 import { alert } from '../email/alert';
@@ -27,6 +14,7 @@ import type {
 	Sendable
 } from './provider';
 import { QUICKBOOKS_PAGE_PATH } from './connect-link';
+import { saveQuickbooksStop } from './connection';
 import { unsetQuickbooksKeys } from './factory';
 import { awaitingWhatItAnswers, CONNECTED_REALM } from './outbox';
 import { readSendable } from './record';
@@ -131,12 +119,18 @@ import { readSendable } from './record';
 // **the run blocked.** a run that stopped has failed no row, so row state says nothing at all
 // about a backlog piling up behind a dead credential — which is the outage most worth an email. it
 // is reported off the blocking reason instead, over every unfinished row and stamped the same way.
+// a refusal only a person can lift is kept on the connection for the QuickBooks page
+// (`stoppedReason` in ../db/schema.ts); the page finds the others for itself, or they clear.
 // three of the six reasons say nothing here: a throttled provider clears itself within a run or
 // two, a credential that could not be stored is renewed again by the next run while the one held
 // still renews — and once it stops, that refusal is a dead credential, which says so at once —
 // and a deployment nobody has connected is a deliberate act the QuickBooks page
 // already shows. a provider that could not be reached waits an hour, so a blip between two runs
 // costs no email.
+//
+// **a notice quotes no reason.** a refusal's detail carries Intuit's sentence, which names what is in
+// the company's books, and mail leaves this deployment for good. the notice counts and links to the
+// QuickBooks page, where the reasons are.
 //
 // one notice a run, never two. a blocked run marked nothing, so whatever the failing-set arm would
 // have said is about a backlog some earlier run has already reported.
@@ -306,7 +300,7 @@ function unclaimed(now: Date) {
  * is not waiting either: the claim counted its attempt before any answer came, so it is a send in
  * flight. once that lease is out, the run holding it died, and the row is counted.
  */
-function failing(now: Date) {
+export function failing(now: Date) {
 	return or(
 		eq(quickbooksSync.status, 'failed'),
 		and(
@@ -405,7 +399,9 @@ export function blockedNoticeOf(reason: AccountingFailureReason): BlockedNotice 
 function blockedAction(reason: AccountingFailureReason, origin: string | null): string {
 	switch (reason) {
 		case 'reconnect_needed':
-			return `Go to QuickBooks under Integrations, at ${quickbooksPage(origin)}, and press Sign in again.${FORWARD_IF_HIDDEN}`;
+			// not always a sign-in: an ended subscription and a missing permission stop a run under
+			// this reason too, and the page says which (`classify` in ./quickbooks.ts).
+			return `${seeWhy(quickbooksPage(origin))}${FORWARD_IF_HIDDEN}`;
 		case 'accounts_not_chosen':
 			return `Go to QuickBooks under Integrations, at ${quickbooksPage(origin)}, and choose the required accounts. Press Save accounts.${FORWARD_IF_HIDDEN}`;
 		default:
@@ -421,6 +417,16 @@ function quickbooksPage(origin: string | null): string {
 	return origin === null
 		? `${QUICKBOOKS_PAGE_PATH} on your dashboard`
 		: `${origin}${QUICKBOOKS_PAGE_PATH}`;
+}
+
+/** the way to the reason, which no notice quotes. */
+function seeWhy(page: string): string {
+	return `Open your QuickBooks settings to see why, at ${page}.`;
+}
+
+/** the part of the QuickBooks page that says why entries didn't sync. */
+function syncSection(origin: string | null): string {
+	return origin === null ? quickbooksPage(origin) : `${quickbooksPage(origin)}#quickbooks-sync`;
 }
 
 /**
@@ -653,15 +659,17 @@ export async function sendDueEntries(deps: AccountingDeliveryDeps, now: Date): P
 
 	const deadline = now.getTime() + RUN_DEADLINE_MS;
 	let blocked: AccountingFailure | null = null;
+	let tried = false;
 	for (const { entryGroupId } of due) {
 		if (Date.now() >= deadline) break;
 		try {
 			const result = await sendQueuedEntry(deps, entryGroupId, now);
 			if (result.disposition === 'blocked') {
 				blocked = result.failure;
-				report('the QuickBooks delivery stopped:', result.failure.detail);
+				report('the QuickBooks delivery stopped:', result.failure.reason);
 				break;
 			}
+			tried ||= result.disposition !== 'nothing_owed';
 		} catch (error) {
 			// the row is left as the claim wrote it, lease and attempt: what throws here is the
 			// database or a defect in the adapter, either can come after the post landed, and the row
@@ -671,9 +679,11 @@ export async function sendDueEntries(deps: AccountingDeliveryDeps, now: Date): P
 	}
 
 	if (blocked !== null) {
+		if (blocked.reason === 'reconnect_needed') await saveQuickbooksStop(deps.db, blocked.detail);
 		await notifyBlocked(deps, blocked, now);
 		return;
 	}
+	if (tried) await saveQuickbooksStop(deps.db, null);
 	await notifyFailing(deps, now);
 }
 
@@ -728,37 +738,19 @@ async function notifyFailing(deps: AccountingDeliveryDeps, now: Date): Promise<v
 	if (tally === undefined || tally.waiting + tally.givenUp === 0) return;
 	if (tally.reported > 0) return;
 
-	// a given-up gift's reason first: Try these again retries those alone, so it is the one to fix.
-	const [latest] = await deps.db
-		.select({ lastError: quickbooksSync.lastError })
-		.from(quickbooksSync)
-		.where(and(failing(now), isNotNull(quickbooksSync.lastError)))
-		.orderBy(
-			sql`case when ${quickbooksSync.status} = 'failed' then 0 else 1 end`,
-			desc(quickbooksSync.updatedAt)
-		)
-		.limit(1);
-
 	await alert(deps, {
-		headline: 'Some gifts didn’t sync to QuickBooks',
+		headline: 'Some entries couldn’t be sent to QuickBooks',
 		body:
-			'QuickBooks turned down some gifts. They’re safe in your donations app; only QuickBooks is ' +
-			'missing them. Gifts being retried are sent again automatically, but if the reason below ' +
-			'asks you to do something, they won’t get through until you do. Gifts that need you stay ' +
-			'out of QuickBooks until you press Try these again. This email comes at most once a day ' +
-			'for the same problem, not once per gift.',
+			'They’re safe in your donations app; only QuickBooks is missing them. This email comes at ' +
+			'most once a day for the same problem, not once per entry.',
 		facts: [
 			{ label: 'Being retried automatically', value: String(tally.waiting) },
-			{ label: 'Need you to retry', value: String(tally.givenUp) },
-			{ label: 'Latest reason', value: latest?.lastError ?? 'none given' }
+			{ label: 'Need you to retry', value: String(tally.givenUp) }
 		],
 		action:
 			tally.givenUp > 0
-				? `Go to QuickBooks under Integrations, at ${quickbooksPage(deps.origin)}. Fix what the ` +
-					`latest reason says, then press Try these again.${FORWARD_IF_HIDDEN}`
-				: 'There’s nothing to do unless the latest reason asks you to fix something: these ' +
-					'gifts are tried again automatically. If it does, go to QuickBooks under Integrations, at ' +
-					`${quickbooksPage(deps.origin)}, and fix it.${FORWARD_IF_HIDDEN}`
+				? `${seeWhy(syncSection(deps.origin))} Fix what it says, then press Try these again.${FORWARD_IF_HIDDEN}`
+				: `${seeWhy(syncSection(deps.origin))} Unless it asks you to fix something, there’s nothing to do.${FORWARD_IF_HIDDEN}`
 	});
 
 	await stamp(deps.db, failing(now), now);
@@ -799,7 +791,6 @@ async function notifyBlocked(
 			'in your donations app, and all of them sync once it’s fixed. This email repeats once a ' +
 			'day until then.',
 		facts: [
-			{ label: 'Reason', value: failure.detail },
 			{ label: 'Gifts waiting', value: String(backlog.waiting) },
 			{ label: 'Oldest waiting for', value: waited(now.getTime() - backlog.oldest) }
 		],

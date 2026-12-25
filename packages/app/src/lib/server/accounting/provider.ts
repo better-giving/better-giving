@@ -134,6 +134,23 @@ export function isRetryable(reason: AccountingFailureReason): boolean {
 }
 
 /**
+ * why a call did not succeed, in the parts the QuickBooks page shows apart.
+ *
+ * kept whole in `quickbooks_sync.last_error` and `quickbooks_connection.stopped_reason`. it never
+ * carries a credential: a token is described, never quoted.
+ */
+export type RefusalWords = {
+	/** what is wrong, in this app's own sentence. */
+	readonly problem: string;
+	/** what an operator does about it, or null where there is nothing to do. */
+	readonly fix: string | null;
+	/** the ledger's own message, word for word but for what a donor sent, or null where it gave none. */
+	readonly message: string | null;
+	/** the ledger's own code for the refusal, which its support asks for, or null where it gave none. */
+	readonly code: string | null;
+};
+
+/**
  * why a call did not succeed, and whether to try it again.
  *
  * `retryable` is a field rather than something the caller derives: it is set from the reason by
@@ -141,14 +158,11 @@ export function isRetryable(reason: AccountingFailureReason): boolean {
  * about it. it answers whether the identical call is worth making again and nothing more — where a
  * refusal *lands* is the delivery's own table (`LANDING_OF` in ./deliver.ts), which is finer than
  * this partition and deliberately disagrees with it on two reasons.
- *
- * `detail` is read by an operator in the console and is written into `quickbooks_sync.last_error`.
- * it never carries a credential: a token is described, never quoted.
  */
 export type AccountingFailure = {
 	readonly ok: false;
 	readonly reason: AccountingFailureReason;
-	readonly detail: string;
+	readonly detail: RefusalWords;
 	readonly retryable: boolean;
 	/**
 	 * the company a send addressed before it was refused, where it got as far as naming one: the
@@ -158,8 +172,18 @@ export type AccountingFailure = {
 };
 
 /** a refusal, with `retryable` taken off the partition above. */
-export function failed(reason: AccountingFailureReason, detail: string): AccountingFailure {
-	return { ok: false, reason, detail, retryable: isRetryable(reason) };
+export function failed(
+	reason: AccountingFailureReason,
+	problem: string,
+	{ fix = null, message = null, code = null }: Partial<Omit<RefusalWords, 'problem'>> = {}
+): AccountingFailure {
+	// one order of keys whatever a caller passed: rows are grouped by these words as stored.
+	return {
+		ok: false,
+		reason,
+		detail: { problem, fix, message, code },
+		retryable: isRetryable(reason)
+	};
 }
 
 /** a discriminated pair, so a caller cannot reach the value without having checked `ok`. */

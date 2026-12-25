@@ -218,7 +218,7 @@ describe('a received pledge', () => {
 			{
 				status: 'pending',
 				remote_id: null,
-				last_error: expect.stringContaining('Undeposited Funds')
+				last_error: expect.stringContaining('No account is chosen for Gifts recorded by hand.')
 			}
 		]);
 

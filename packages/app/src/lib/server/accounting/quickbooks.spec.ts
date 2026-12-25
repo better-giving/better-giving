@@ -29,7 +29,12 @@ type Recorded = {
 	readonly body: string;
 };
 
-type Answer = { readonly status: number; readonly json?: unknown; readonly text?: string };
+type Answer = {
+	readonly status: number;
+	readonly json?: unknown;
+	readonly text?: string;
+	readonly headers?: Record<string, string>;
+};
 
 const NOW = new Date('2026-09-19T12:00:00.000Z');
 
@@ -49,8 +54,9 @@ function serving(
 		});
 		const answer = route(request.method, url, body);
 		if (answer === undefined) throw new Error(`unscripted request: ${request.method} ${url}`);
-		if (answer.text !== undefined) return new Response(answer.text, { status: answer.status });
-		return Response.json(answer.json ?? null, { status: answer.status });
+		const answering = { status: answer.status, headers: answer.headers ?? {} };
+		if (answer.text !== undefined) return new Response(answer.text, answering);
+		return Response.json(answer.json ?? null, answering);
 	});
 	return calls;
 }
@@ -141,7 +147,7 @@ describe('starting the connection', () => {
 			state: 'a-minted-state'
 		});
 
-		if (!started.ok) throw new Error(`refused: ${started.detail}`);
+		if (!started.ok) throw new Error(`refused: ${started.detail.problem}`);
 		const sent = new URL(started.value);
 		expect(sent.origin).toBe(new URL(INTUIT_AUTHORIZE_URL).origin);
 		expect(sent.searchParams.get('client_id')).toBe(CREDENTIALS.clientId);
@@ -366,7 +372,7 @@ describe('the access token', () => {
 			ok: false,
 			reason: 'credential_unsaved',
 			retryable: true,
-			detail: expect.not.stringContaining('connected again')
+			detail: { problem: 'The QuickBooks sign-in couldn’t be renewed.', fix: null }
 		});
 
 		expect(await createQuickbooksProvider(CREDENTIALS, held).readCompany()).toMatchObject({
@@ -640,8 +646,8 @@ describe('sending a gift', () => {
 		// a company with multicurrency off holds one currency, and a GBP figure posted into USD
 		// books is a wrong amount nothing downstream reads as wrong.
 		expect(result).toMatchObject({ ok: false, reason: 'invalid_record', retryable: false });
-		expect(result).toMatchObject({ detail: expect.stringContaining('GBP') });
-		expect(result).toMatchObject({ detail: expect.stringContaining('USD') });
+		expect(result).toMatchObject({ detail: { problem: expect.stringMatching(/GBP/i) } });
+		expect(result).toMatchObject({ detail: { problem: expect.stringMatching(/USD/i) } });
 		expect(calls.some(isCreate)).toBe(false);
 	});
 
@@ -673,8 +679,8 @@ describe('sending a gift', () => {
 		const result = await provider.sendGift(GIFT, 'first', REVISION);
 
 		expect(result).toMatchObject({ ok: false, reason: 'accounts_not_chosen', retryable: false });
-		expect(result).toMatchObject({ detail: expect.stringContaining('income') });
-		expect(result).toMatchObject({ detail: expect.stringContaining('fee') });
+		expect(result).toMatchObject({ detail: { problem: expect.stringMatching(/income/i) } });
+		expect(result).toMatchObject({ detail: { problem: expect.stringMatching(/fee/i) } });
 	});
 });
 
@@ -696,7 +702,9 @@ describe('a holding nobody has picked', () => {
 		// its own reason rather than `accounts_not_chosen`, which stops a whole run: this is one party's
 		// gifts waiting, and the rows behind it are another's.
 		expect(stripe).toMatchObject({ ok: false, reason: 'holding_not_chosen', retryable: true });
-		expect(stripe).toMatchObject({ detail: expect.stringContaining('Stripe balance') });
+		expect(stripe).toMatchObject({
+			detail: { problem: expect.stringContaining('Stripe balance') }
+		});
 		expect(paypal).toEqual({ ok: true, value: { remoteId: '1200', companyId: '4620816365' } });
 		expect(calls.filter((call) => call.url.pathname.endsWith('/journalentry'))).toHaveLength(1);
 	});
@@ -1046,13 +1054,13 @@ describe('what a refusal costs the queued entry', () => {
 		const result = await provider.sendGift(GIFT, 'first', REVISION);
 
 		expect(result).toMatchObject({ ok: false, reason: 'invalid_record', retryable: false });
-		const detail = result.ok ? '' : result.detail;
-		expect(detail).toContain('(donor)');
-		expect(detail).not.toContain('Lovelace');
-		expect(detail).not.toContain('ada@example.org');
+		const said = JSON.stringify(result);
+		expect(said).toContain('the donor’s name');
+		expect(said).not.toContain('Lovelace');
+		expect(said).not.toContain('ada@example.org');
 	});
 
-	it('reports a fault by its type and message with the values this request sent struck out', async () => {
+	it('keeps a fault’s message with the values this request sent struck out', async () => {
 		servingCompany((_statement, path) =>
 			path.endsWith('/customer')
 				? {
@@ -1076,11 +1084,12 @@ describe('what a refusal costs the queued entry', () => {
 		const result = await provider.sendGift(GIFT, 'first', REVISION);
 
 		expect(result).toMatchObject({ ok: false, reason: 'invalid_record' });
-		const detail = result.ok ? '' : result.detail;
-		expect(detail).toContain('could not be saved');
-		expect(detail).toContain('(ValidationFault)');
-		expect(detail).not.toContain('Lovelace');
-		expect(detail).not.toContain('ada@example.org');
+		expect(result).toMatchObject({
+			detail: { message: expect.stringContaining('could not be saved') }
+		});
+		const said = JSON.stringify(result);
+		expect(said).not.toContain('Lovelace');
+		expect(said).not.toContain('ada@example.org');
 	});
 
 	it('strikes the donor’s name alone out of a refused journal entry’s message', async () => {
@@ -1103,9 +1112,10 @@ describe('what a refusal costs the queued entry', () => {
 
 		const result = await provider.sendGift(GIFT, 'first', REVISION);
 
-		const detail = result.ok ? '' : result.detail;
-		expect(detail).toContain('who cannot be posted to');
-		expect(detail).not.toContain('Lovelace');
+		expect(result).toMatchObject({
+			detail: { message: expect.stringContaining('who cannot be posted to') }
+		});
+		expect(JSON.stringify(result)).not.toContain('Lovelace');
 	});
 
 	it('strikes the values a refused lookup asked for out of its message', async () => {
@@ -1130,12 +1140,13 @@ describe('what a refusal costs the queued entry', () => {
 			REVISION
 		);
 
-		const detail = result.ok ? '' : result.detail;
-		expect(detail).toContain('Error parsing query near');
-		expect(detail).not.toContain('Hara');
+		expect(result).toMatchObject({
+			detail: { message: expect.stringContaining('Error parsing query near') }
+		});
+		expect(JSON.stringify(result)).not.toContain('Hara');
 	});
 
-	it('stops on a 403 with the permission it lacks, which connecting again as the same user does not give', async () => {
+	it('stops on a 403 with the permission or subscription it lacks', async () => {
 		servingCompany((statement) =>
 			statement.startsWith('select * from Customer')
 				? { status: 200, json: { QueryResponse: { Customer: [{ Id: '12' }] } } }
@@ -1148,10 +1159,12 @@ describe('what a refusal costs the queued entry', () => {
 		const result = await provider.sendGift(GIFT, 'first', REVISION);
 
 		expect(result).toMatchObject({ ok: false, reason: 'reconnect_needed', retryable: false });
-		const detail = result.ok ? '' : result.detail;
-		expect(detail).toContain('subscription');
-		expect(detail).toContain('permission');
-		expect(detail).toContain('as the same user will not fix it');
+		expect(result).toMatchObject({
+			detail: {
+				problem: expect.stringContaining('isn’t allowed'),
+				fix: expect.stringContaining('subscription')
+			}
+		});
 	});
 
 	it('stops on a company whose subscription has lapsed rather than failing the gift', async () => {
@@ -1175,9 +1188,13 @@ describe('what a refusal costs the queued entry', () => {
 		const result = await provider.sendGift(GIFT, 'first', REVISION);
 
 		expect(result).toMatchObject({ ok: false, reason: 'reconnect_needed', retryable: false });
-		const detail = result.ok ? '' : result.detail;
-		expect(detail).toContain('subscription');
-		expect(detail).toContain('6190');
+		expect(result).toMatchObject({
+			detail: {
+				problem: expect.stringContaining('subscription'),
+				message: 'Invalid Company Status',
+				code: '6190'
+			}
+		});
 	});
 
 	it('fails only the gift on a refusal that lists faults about the record alone', async () => {
@@ -1204,8 +1221,59 @@ describe('what a refusal costs the queued entry', () => {
 		const result = await provider.sendGift(GIFT, 'first', REVISION);
 
 		expect(result).toMatchObject({ ok: false, reason: 'invalid_record', retryable: false });
-		const detail = result.ok ? '' : result.detail;
-		expect(detail).toContain('2020');
+		expect(result).toMatchObject({
+			detail: { message: 'Required param missing', code: '2020' }
+		});
+	});
+
+	it('says the books are closed, and where that is changed, wherever Intuit lists it', async () => {
+		servingCompany((statement) =>
+			statement.startsWith('select * from Customer')
+				? { status: 200, json: { QueryResponse: { Customer: [{ Id: '12' }] } } }
+				: statement === ''
+					? {
+							status: 400,
+							json: {
+								Fault: {
+									type: 'ValidationFault',
+									Error: [
+										{ Message: 'A business validation error has occurred', code: '6000' },
+										{ Message: 'Account Period Closed', code: '6210' }
+									]
+								}
+							}
+						}
+					: undefined
+		);
+		const provider = createQuickbooksProvider(CREDENTIALS, store());
+
+		expect(await provider.sendGift(GIFT, 'first', REVISION)).toMatchObject({
+			ok: false,
+			reason: 'invalid_record',
+			detail: {
+				problem: 'The books are closed for this period.',
+				fix: 'Change the closing date in QuickBooks.',
+				message: 'Account Period Closed',
+				code: '6210'
+			}
+		});
+	});
+
+	it('gives the status as the code where a refusal came with no words of its own', async () => {
+		servingCompany((statement) =>
+			statement.startsWith('select * from Customer')
+				? { status: 200, json: { QueryResponse: { Customer: [{ Id: '12' }] } } }
+				: statement === ''
+					? { status: 400, json: {} }
+					: undefined
+		);
+		const provider = createQuickbooksProvider(CREDENTIALS, store());
+
+		expect(await provider.sendGift(GIFT, 'first', REVISION)).toMatchObject({
+			ok: false,
+			reason: 'invalid_record',
+			detail: { problem: 'QuickBooks gave no reason.', message: null, code: '400' }
+		});
 	});
 
 	it('stops on a lapsed subscription that Intuit lists behind another fault', async () => {
@@ -1232,9 +1300,9 @@ describe('what a refusal costs the queued entry', () => {
 		const result = await provider.sendGift(GIFT, 'first', REVISION);
 
 		expect(result).toMatchObject({ ok: false, reason: 'reconnect_needed', retryable: false });
-		const detail = result.ok ? '' : result.detail;
-		expect(detail).toContain('Invalid Company Status');
-		expect(detail).toContain('6190');
+		expect(result).toMatchObject({
+			detail: { message: 'Invalid Company Status', code: '6190' }
+		});
 	});
 
 	it('reports a call that never answered as worth making again', async () => {
@@ -1338,8 +1406,10 @@ describe('sending a correction', () => {
 			ok: false,
 			reason: 'invalid_record',
 			retryable: false,
-			detail:
-				'This correction moves money between two accounts that are both sent to the same QuickBooks account, so it would post an entry that changes nothing. Correct it in QuickBooks instead.'
+			detail: {
+				problem: 'The money would move out of and back into the same QuickBooks account.',
+				fix: expect.stringContaining('by hand')
+			}
 		});
 	});
 });
@@ -1503,8 +1573,10 @@ describe('sending a reversal', () => {
 			ok: false,
 			reason: 'invalid_record',
 			retryable: false,
-			detail:
-				'This refund or dispute moves money between accounts that are all sent to the same QuickBooks account, so it would post an entry that changes nothing. Record it in QuickBooks instead.'
+			detail: {
+				problem: 'The money would move out of and back into the same QuickBooks account.',
+				fix: expect.stringContaining('by hand')
+			}
 		});
 	});
 });
@@ -1624,8 +1696,79 @@ describe('the chart of accounts', () => {
 		expect(await provider.createHoldingAccount('Stripe balance')).toMatchObject({
 			ok: false,
 			reason: 'invalid_record',
-			detail: expect.stringContaining('6240')
+			detail: { code: '6240' }
 		});
+	});
+});
+
+describe('what a refusal leaves in the log', () => {
+	/** what the adapter logged, one string a line. */
+	function logging(): () => string[] {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		return () => logged.mock.calls.map((line) => line.join(' '));
+	}
+	const headers = { intuit_tid: '1-6750a1b2-0123456789abcdef' };
+
+	it('names a refused call by reason, status, type, code and Intuit’s id, and quotes nothing', async () => {
+		const lines = logging();
+		serving(() => ({
+			status: 400,
+			headers,
+			json: {
+				Fault: {
+					type: 'ValidationFault',
+					Error: [{ code: '6210', Message: 'Riverside Checking is closed', Detail: 'Account 35' }]
+				}
+			}
+		}));
+
+		const refused = await createQuickbooksProvider(CREDENTIALS, store()).listAccounts();
+
+		expect(refused).toMatchObject({
+			ok: false,
+			detail: { message: expect.stringContaining('Riverside Checking is closed') }
+		});
+		expect(lines()).toEqual([
+			'QuickBooks refused a call: reason=invalid_record status=400 type=ValidationFault code=6210 intuit_tid=1-6750a1b2-0123456789abcdef'
+		]);
+	});
+
+	it('names a refused renewal the same way', async () => {
+		const lines = logging();
+		serving(() => ({
+			status: 400,
+			headers,
+			json: { error: 'invalid_grant', error_description: 'Token of Riverside Food Pantry invalid' }
+		}));
+		const lapsed = store({ accessTokenExpiresAt: new Date(NOW.getTime() - 1) });
+
+		await createQuickbooksProvider(CREDENTIALS, lapsed).listAccounts();
+
+		expect(lines()).toEqual([
+			'QuickBooks refused a call: reason=reconnect_needed status=400 type=none code=invalid_grant intuit_tid=1-6750a1b2-0123456789abcdef'
+		]);
+	});
+
+	it('names a refused revoke the same way', async () => {
+		const lines = logging();
+		serving(() => ({ status: 503, headers, text: 'Riverside Food Pantry is unavailable' }));
+
+		await createQuickbooksProvider(CREDENTIALS, store()).revokeTokens();
+
+		expect(lines()).toEqual([
+			'QuickBooks refused a call: reason=provider_error status=503 type=none code=none intuit_tid=1-6750a1b2-0123456789abcdef'
+		]);
+	});
+
+	it('never carries a sentence sent where a code belongs', async () => {
+		const lines = logging();
+		serving(() => ({ status: 400, json: { error: 'Riverside Food Pantry is closed' } }));
+
+		await createQuickbooksProvider(CREDENTIALS, store()).revokeTokens();
+
+		expect(lines()).toEqual([
+			'QuickBooks refused a call: reason=reconnect_needed status=400 type=none code=unreadable intuit_tid=none'
+		]);
 	});
 });
 

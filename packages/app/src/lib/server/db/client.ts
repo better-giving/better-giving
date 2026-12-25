@@ -40,5 +40,32 @@ export type Db = Omit<LibSQLDatabase<typeof schema>, 'transaction' | '$client'>;
  * of the server, and nothing here applies one.
  */
 export function createDb(client: Client): Db {
-	return drizzle(client, { schema });
+	const db = drizzle(client, { schema });
+	withholdValues((db as unknown as { session: PreparingSession }).session);
+	return db;
+}
+
+/** the part of drizzle's session and prepared query that {@link withholdValues} reaches, neither in its types. */
+type PreparingSession = { prepareQuery(...args: unknown[]): RunsQuery };
+type RunsQuery = {
+	queryWithCache<T>(text: string, params: unknown[], query: () => Promise<T>): Promise<T>;
+};
+
+/**
+ * keeps the values a statement was given out of the error it fails with.
+ *
+ * drizzle writes them into that error's message and its `params`, and callers log the error whole,
+ * so a donor's name or a credential would reach the log. the statement's text and the driver's
+ * error, as `cause`, stay. drizzle hands the values to `queryWithCache` for that error and for a
+ * query cache's key, and no cache is configured here; the statement itself runs with its own copy.
+ * `batch()` fails with the driver's error alone, which holds none.
+ */
+function withholdValues(session: PreparingSession): void {
+	const prepareQuery = session.prepareQuery.bind(session);
+	session.prepareQuery = (...args) => {
+		const prepared = prepareQuery(...args);
+		const queryWithCache = prepared.queryWithCache.bind(prepared);
+		prepared.queryWithCache = (text, _params, query) => queryWithCache(text, [], query);
+		return prepared;
+	};
 }

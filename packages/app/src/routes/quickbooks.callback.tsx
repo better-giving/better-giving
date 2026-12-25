@@ -113,8 +113,8 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
  *   unavailable — Intuit came back with `temporarily_unavailable` or `server_error`: its trouble,
  *                 and a later try is the whole of the fix.
  *   request     — Intuit came back with any other `error`, or sent no code, or named no company.
- *   exchange    — the code could not be exchanged. the port's reason and detail are logged; neither
- *                 is shown, because this page is read by whoever holds the tab.
+ *   exchange    — the code could not be exchanged. the port's reason is logged and not shown,
+ *                 because this page is read by whoever holds the tab.
  *
  * every refusal but a cancel is logged with the `error` Intuit sent: a cancel is the operator's own
  * choice, and every other one is something whoever runs the deployment may be asked about.
@@ -202,7 +202,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	// 502 rather than 400: the code was Intuit's to issue and this deployment's to spend, and
 	// nothing the browser carried is what went wrong.
 	if (!tokens.ok) {
-		return refused('exchange', 502, tokens.reason, tokens.detail);
+		return refused('exchange', 502, tokens.reason);
 	}
 
 	const connectedAt = new Date();
