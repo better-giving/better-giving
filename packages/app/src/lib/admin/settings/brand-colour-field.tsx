@@ -13,7 +13,7 @@ export type BrandColourFieldProps = Pick<
 	| 'aria-describedby'
 	| 'aria-invalid'
 > & {
-	/** the well's name, "Pick the brand color". */
+	/** the well's accessible name, such as "Pick the brand color". */
 	readonly wellLabel: string;
 	/** the box's id, which the well writes a picked colour into. */
 	readonly id: string;
@@ -39,7 +39,8 @@ export function BrandColourField({ defaultValue, wellLabel, ...box }: BrandColou
 		setSeed(defaultValue);
 		setTyped(defaultValue);
 	}
-	// a reset empties the box with no `input`, and leaves the seed alone where only another box's moved.
+	// a reset puts the box back on its seed with no `input` event, and where only another box's seed
+	// moved, this one's is unchanged and the check above does not run.
 	useEffect(() => {
 		const field = document.getElementById(box.id);
 		const form = field instanceof HTMLInputElement ? field.form : null;

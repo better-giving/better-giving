@@ -28,9 +28,9 @@ import { brandScaleCss, generateBrandScale } from './radix-scale';
  * ../registry/styles/themes/default.css). "the seed's default is the registry's accent 9" in
  * ./brand.spec.ts holds the three equal.
  *
- * so this value on a host page is a page that sets none, and the form's own colour is drawn over it
- * (`brandSeedOf` below). only this spelling is: the same blue written as a hex or as `rgb()` computes
- * to `rgb()`, and is the page's own.
+ * a page whose own value computes to this reads as one that sets none, and the form's own colour is
+ * drawn (`brandSeedOf` below). the same blue written as a hex or as `rgb()` computes to `rgb()`, and
+ * is the page's own.
  */
 export const UNSEEDED = 'oklch(0.5198 0.1225 247.31)';
 

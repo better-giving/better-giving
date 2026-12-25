@@ -745,8 +745,8 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 		#brandFrom: string | null = null;
 		/**
 		 * the colour saved for the form last read, drawn where the page sets none (`brandSeedOf` in
-		 * ./styles/brand.ts). the element's rather than the boot's, so a second gift on the same form
-		 * waits in its own colour.
+		 * ./styles/brand.ts). the element's rather than the boot's, so a card saying a later read failed
+		 * draws its Try again in it too.
 		 */
 		#ownColour: string | null = null;
 		/**

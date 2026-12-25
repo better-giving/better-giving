@@ -859,7 +859,8 @@ function Preview({
 						inert
 						style={colour === '' ? undefined : ({ '--donate-primary': colour } as CSSProperties)}
 					>
-						{/* keyed by what it draws: the element reads its config once, as it is mounted. */}
+						{/* keyed by what it draws but the colour: the element reads its config once, as it is
+						    mounted. */}
 						<DonateForm
 							key={JSON.stringify(withoutColour(preview.config))}
 							config={withoutColour(preview.config)}

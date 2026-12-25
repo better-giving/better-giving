@@ -131,7 +131,7 @@ const PICKED: readonly (readonly [string, string])[] = [
 	['a plain blue', '#1f6feb']
 ];
 
-describe('a colour whose solid would not read on the card', () => {
+describe('a solid that reads on the card', () => {
 	it.each(PICKED)(
 		'draws a solid that stands off the goal bar’s track, with words that read on it, for %s',
 		(_name, seed) => {
@@ -141,6 +141,8 @@ describe('a colour whose solid would not read on the card', () => {
 			expect(lc(TRACK, solid)).toBeGreaterThanOrEqual(30);
 			expect(lc(TRACK, port?.steps[9] ?? '')).toBeGreaterThanOrEqual(30);
 			expect(lc(solid, port?.contrast ?? '')).toBeGreaterThanOrEqual(60);
+			// a wide-gamut screen is given its own step 9: outside sRGB it reads up to a point lower
+			expect(lc(TRACK, port?.stepsWideGamut[8] ?? '')).toBeGreaterThanOrEqual(29);
 		}
 	);
 
@@ -149,7 +151,7 @@ describe('a colour whose solid would not read on the card', () => {
 		['cyan', '#00ffff'],
 		['an orange that takes white words', '#ff8a00']
 	])(
-		'goes no deeper than it has to, and keeps the side its words are on, for %s',
+		'goes no deeper than it has to, and keeps its hue and the side its words are on, for %s',
 		(_name, seed) => {
 			const radix = generateRadixColors({ ...RADIX_INPUTS, accent: seed });
 			const port = generateBrandScale(seed);
@@ -158,6 +160,8 @@ describe('a colour whose solid would not read on the card', () => {
 
 			expect(ink === '#ffffff').toBe(white);
 			expect(white ? lc(solid, ink) - 60 : lc(TRACK, solid) - 30).toBeLessThan(2);
+			const hue = (step = '') => new Color(step).to('oklch').coords[2];
+			expect(hue(port?.stepsWideGamut[8])).toBeCloseTo(hue(radix.accentScaleWideGamut[8]), 0);
 		}
 	);
 });

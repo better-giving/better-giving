@@ -582,10 +582,10 @@ function painted(color: Coords): Coords {
  * step 9 and its ink, step 9 moved down in lightness to the first value that reads: a goal bar, a
  * ticked box and a button apart from the ground behind them, and white words on it.
  *
- * the generator leaves a pale or bright seed where it is, so a yellow goal bar is drawn at its own
- * track's lightness, and it takes white ink from Lc 40. the ground is the track under a goal bar, the
- * registry's `--panel`, grey 3, which is the darkest step 9 is drawn on. the dark ink needs no floor
- * of its own: on a step 9 this far off that ground it reads at `LABEL_LC` already.
+ * the generator leaves a pale or bright seed where it is, which would draw a yellow goal bar at its
+ * own track's lightness, and it picks white ink from Lc 40. `ground` is the track under a goal bar,
+ * the registry's `--panel`, grey 3, which is the darkest ground step 9 is drawn on. the dark ink needs
+ * no floor of its own: on a step 9 this far off that ground it reads at `LABEL_LC` already.
  */
 function readableStep9([color, ink]: [Coords, Coords], ground: Coords): [Coords, Coords] {
 	const [, C, H] = color;
@@ -657,7 +657,7 @@ const FUNCTIONS: Readonly<Record<string, { readonly space: Space; readonly full:
  * registered `<color>` to — `rgb()` or `rgba()` for every legacy sRGB form and keyword, and the
  * function as written for `oklch()`, `oklab()` and `color(srgb | srgb-linear | display-p3 …)`.
  * any other notation — `lab()`, `lch()`, `color(rec2020 …)` and the rest — is `null`, and the card
- * keeps ./tokens.css's fallback scale.
+ * takes the approximated scale in ./brand.ts.
  *
  * two readings depart from the generator, which keeps a seed's alpha in step 9 and reads colorjs.io's
  * `none` as a grey: alpha is dropped, because the card paints step 9 opaque, and `none` is zero, as
@@ -724,7 +724,8 @@ const BACKGROUND: Coords = toOklch('srgb', [1, 1, 1]);
 /**
  * the grey the registry's default theme was generated with (`--gray` in the head of
  * ../registry/styles/themes/default.css), the generator's `gray` input. it reaches a pure white or
- * black seed, which takes the grey scale's tint, and is the ground `readableStep9` reads a solid on.
+ * black seed, which takes the grey scale's tint, and step 3 of its scale is the ground `readableStep9`
+ * reads a solid on.
  */
 export const REGISTRY_GRAY_SEED = '#e2e8f0';
 
