@@ -20,7 +20,7 @@ import {
 import { connectQuickbooks, disconnectQuickbooks, saveQuickbooksAccounts } from './connection';
 import { sendDueEntries } from './deliver';
 import { createAccountingProvider } from './factory';
-import { moveQuickbooksStartAt, previewQuickbooksStartAt, queueOwedReversals } from './outbox';
+import { moveQuickbooksStartAt, previewQuickbooksStartAt, queueOwedOnConnect } from './outbox';
 import { QUICKBOOKS_SANDBOX_URL } from './quickbooks';
 import { all, client, run, stmt } from '$lib/server/db/database.testing';
 
@@ -95,7 +95,7 @@ function deps(settlement: Settlement | null = null): SettleDeps {
 	return { db, provider, processors: soleProcessor(provider), email: quietMail };
 }
 
-/** a company connected, sending from `startAt`. */
+/** a company connected, queueing from `startAt`. */
 async function connect(startAt: Date): Promise<void> {
 	await connectQuickbooks(db, {
 		realmId: '4620816365',
@@ -263,14 +263,14 @@ describe('a refund', () => {
 		expect(await queued()).toEqual([]);
 	});
 
-	it('queues nothing where its gift settled before any company was connected', async () => {
+	it('queues nothing where its gift holds no queue row, though the gift is dated after the start date', async () => {
 		await settledGift();
 		await connect(new Date('2026-01-01T00:00:00.000Z'));
 
 		await reversed(refund());
 
-		// the gift's own date is after the start date; it holds no row because nothing was
-		// connected when it settled, and a move is what would queue it.
+		// the gift settled before the company was connected, and `connect` here writes the connection
+		// alone: the callback's `queueOwedOnConnect` (./outbox.ts), or a move, is what would queue it.
 		expect(await queued()).toEqual([]);
 	});
 });
@@ -919,10 +919,8 @@ describe('sending a reversal', () => {
 		expect(preview.queues).toMatchObject({ reversals: 0 });
 	});
 
-	it('queues on a connect to the same company every reversal made while it was disconnected', async () => {
+	it('queues on a connect to the same company every reversal made while it was disconnected, of a gift still waiting', async () => {
 		await settledGift();
-		intuit();
-		await runDelivery();
 		await disconnectQuickbooks(db);
 		await reversed(refund());
 		await reversed({
@@ -934,43 +932,12 @@ describe('sending a reversal', () => {
 		});
 		await connect(new Date());
 
-		await queueOwedReversals(db, new Date());
+		await queueOwedOnConnect(db, new Date());
 
 		expect(await queued()).toEqual([
-			{ source_type: 'payment', direction: 'inbound', status: 'sent' },
+			{ source_type: 'payment', direction: 'inbound', status: 'pending' },
 			{ source_type: 'refund', direction: 'refund', status: 'pending' },
 			{ source_type: 'payment', direction: 'refund', status: 'pending' }
-		]);
-	});
-
-	it('queues on a connect to the same company a won close’s settle-up made while it was disconnected, where no opening was heard', async () => {
-		await settledGift();
-		intuit();
-		await runDelivery();
-		await disconnectQuickbooks(db);
-		await reversed(won({ feeKeptMinor: 1_500 }));
-		await connect(new Date());
-
-		await queueOwedReversals(db, new Date());
-
-		expect(await queued()).toEqual([
-			{ source_type: 'payment', direction: 'inbound', status: 'sent' },
-			{ source_type: 'adjustment', direction: 'inbound', status: 'pending' }
-		]);
-	});
-
-	it('queues on a connect to another company nothing reversing a gift the first one holds', async () => {
-		await settledGift();
-		intuit();
-		await runDelivery();
-		await disconnectQuickbooks(db);
-		await reversed(refund());
-		await movedToAnotherCompany();
-
-		await queueOwedReversals(db, new Date());
-
-		expect(await queued()).toEqual([
-			{ source_type: 'payment', direction: 'inbound', status: 'sent' }
 		]);
 	});
 

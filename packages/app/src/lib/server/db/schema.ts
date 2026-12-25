@@ -2534,13 +2534,14 @@ export const quickbooksConnection = sqliteTable(
 		feeAccountName: text('fee_account_name'),
 
 		/**
-		 * the earliest business date a gift may be sent from — the operator's answer to "how
+		 * the earliest business date a gift is queued from — the operator's answer to "how
 		 * much of our history goes over".
 		 *
 		 * the same encoding `entry_group.occurred_at` carries, because it is compared against
 		 * that column and nothing else: a gift whose entry occurred before this instant is
-		 * never sent. business time on both sides, so a backdated gift is judged by when the
-		 * money moved rather than by when the row was written.
+		 * never queued. one already queued still goes, unless moving this date drops it
+		 * (../accounting/outbox.ts). business time on both sides, so a backdated gift is judged
+		 * by when the money moved rather than by when the row was written.
 		 */
 		startAt: at('start_at').notNull(),
 
@@ -2674,9 +2675,10 @@ export type QuickbooksSyncStatus = (typeof QUICKBOOKS_SYNC_STATUSES)[number];
  * no column says which kind of QuickBooks record was created. `entry_group.source_type` already
  * says it, and a second copy is what would disagree.
  *
- * a row is written in the same `batch()` as the posting it belongs to, so a posting that lands
- * without its outbox row is not a state this schema has. moving the connection's start date writes
- * and removes rows too, in its own `batch()` with the date (../accounting/outbox.ts).
+ * a posting owed as it lands gets its row in the same `batch()`, so one that lands owed and without
+ * its outbox row is not a state this schema has. moving the connection's start date writes
+ * and removes rows too, in its own `batch()` with the date, and a connect writes the ones it owes
+ * (../accounting/outbox.ts).
  */
 export const quickbooksSync = sqliteTable(
 	'quickbooks_sync',

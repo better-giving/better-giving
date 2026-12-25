@@ -1,15 +1,20 @@
+import { eq } from 'drizzle-orm';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createStaticHandler, isRouteErrorResponse, type LoaderFunction } from 'react-router';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONNECT_LINK_LIFETIME_MS, mintConnectState } from '$lib/server/accounting/connect-link';
 import {
 	readQuickbooksConnection,
 	saveQuickbooksAccounts
 } from '$lib/server/accounting/connection';
+import { sendDueEntries } from '$lib/server/accounting/deliver';
+import { createAccountingProvider } from '$lib/server/accounting/factory';
+import { outboxStatements } from '$lib/server/accounting/outbox';
+import { postCorrection } from '$lib/server/books/correct';
 import { postableId } from '$lib/server/db/accounts';
 import { createDb, type Db } from '$lib/server/db/client';
-import { contact, donation, payment, quickbooksSync } from '$lib/server/db/schema';
+import { contact, donation, entryGroup, payment, quickbooksSync } from '$lib/server/db/schema';
 import { post, postingStatements } from '$lib/server/ledger/posting';
 import { requiredCredentials } from '$lib/server/payments/factory';
 import {
@@ -38,9 +43,9 @@ const env = readEnv({ BETTER_AUTH_SECRET: SECRET }, specRateLimiters());
 
 // the trip back from Intuit, answered against a real database.
 //
-// a db spec because what every case here is about is the row: that a refused round trip writes
-// nothing at all, and that one that landed leaves a connection carrying the realm Intuit named. the
-// provider is stood in for because nothing here is about Intuit's wire —
+// a db spec because what these cases are about is rows: that a refused round trip writes nothing at
+// all, that one that landed leaves a connection carrying the realm Intuit named, and what that
+// connect queues. the provider is stood in for because nothing here is about Intuit's wire —
 // $lib/server/accounting/quickbooks.spec.ts holds that side — and a refusal is handed over as the
 // port's own `failed(...)` so the two cannot disagree about what a reason is called.
 //
@@ -116,6 +121,8 @@ const stub = vi.hoisted(() => ({
 	/** a chart read that throws rather than answering, as a database or network fault would. */
 	chartThrows: false,
 	chartReads: 0,
+	/** what else happens in the deployment while Intuit is answering the chart read. */
+	duringChartRead: null as (() => Promise<void>) | null,
 	/** the names of the holding accounts the fill asked the company to make. */
 	made: [] as string[],
 	exchanges: 0,
@@ -138,6 +145,7 @@ vi.mock('$lib/server/accounting/factory', () => ({
 			readCompany: async () => stub.company ?? failed('internal_error', 'no case set a company'),
 			listAccounts: async () => {
 				stub.chartReads += 1;
+				await stub.duringChartRead?.();
 				if (stub.chartThrows) throw new Error('D1_ERROR: the chart read fell over');
 				return stub.accounts ?? failed('internal_error', 'no case set a chart');
 			},
@@ -175,7 +183,8 @@ beforeEach(async () => {
 		'payment',
 		'gift_match',
 		'donation',
-		'contact'
+		'contact',
+		'auth_user'
 	]) {
 		await run(stmt(`delete from ${table}`));
 	}
@@ -184,6 +193,7 @@ beforeEach(async () => {
 	stub.accounts = null;
 	stub.chartThrows = false;
 	stub.chartReads = 0;
+	stub.duringChartRead = null;
 	stub.made = [];
 	stub.exchanges = 0;
 	stub.redirectUri = null;
@@ -754,6 +764,167 @@ describe('GET /quickbooks/callback', () => {
 		expect(answered.status).toBe(400);
 		expect(markup(answered.data)).toContain('Intuit turned the connection down.');
 		expect(stub.exchanges).toBe(0);
+	});
+});
+
+describe('the day a company is connected', () => {
+	// one clock from the `state` that goes out to the last assertion: a `state` lasts ten minutes, and
+	// the day a connect starts from is read off the same clock.
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T17:05:00.000Z') });
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	/** the trip back made at `at`, by a browser whose `admin_zone` cookie holds `zone`. */
+	async function connectAt(at: string, zone: string | null, realmId = REALM) {
+		vi.setSystemTime(new Date(at));
+		const state = await mintConnectState({ secret: SECRET, label: null, now: new Date() });
+		const zoned = zone === null ? '' : `; admin_zone=${zone}`;
+		return back({ code: 'intuit-code', realmId, state }, `${carrying(state)}${zoned}`);
+	}
+
+	/**
+	 * a gift the books hold, named by `memo`: an online one at the moment it was paid, one recorded by
+	 * hand at midnight UTC of its day.
+	 */
+	async function gift(memo: string, occurredAt: string): Promise<void> {
+		const entry = post({
+			sourceType: 'payment',
+			sourceId: crypto.randomUUID(),
+			currency: 'USD',
+			occurredAt: new Date(occurredAt),
+			memo,
+			lines: [
+				{ accountId: postableId('undepositedFunds'), amountMinor: 10_000 },
+				{ accountId: postableId('donationsDeductible'), amountMinor: -10_000 }
+			]
+		});
+		await db.batch([...postingStatements(db, entry), ...outboxStatements(db, [entry])]);
+	}
+
+	/** a correction posted by hand and dated `day`, named by `note`. */
+	async function correction(note: string, day: string): Promise<void> {
+		await postCorrection(db, {
+			sourceId: crypto.randomUUID(),
+			occurredAt: new Date(`${day}T00:00:00.000Z`),
+			amountMinor: 100,
+			outOf: postableId('donationsDeductible'),
+			into: postableId('bankCash'),
+			note
+		});
+	}
+
+	/** what is queued for QuickBooks, by name, one for each queue row. */
+	async function queued(): Promise<(string | null)[]> {
+		const rows = await db
+			.select({ memo: entryGroup.memo })
+			.from(quickbooksSync)
+			.innerJoin(entryGroup, eq(entryGroup.id, quickbooksSync.entryGroupId));
+		return rows.map((row) => row.memo).sort();
+	}
+
+	it('queues every gift and correction the books hold for that day once each, and nothing from the day before', async () => {
+		await correction('correction that day', '2026-12-25');
+		await gift('hand gift that day', '2026-12-25T00:00:00.000Z');
+		await gift('online gift that morning', '2026-12-25T09:30:00.000Z');
+		await gift('online gift the night before', '2026-12-24T23:59:59.999Z');
+		await correction('correction the day before', '2026-12-24');
+
+		// no zone cookie, so the day is the one in UTC.
+		await connectAt('2026-12-25T17:05:00.000Z', null);
+
+		const thatDay = ['correction that day', 'hand gift that day', 'online gift that morning'];
+		expect(await queued()).toEqual(thatDay);
+
+		const again = await connectAt('2026-12-25T17:10:00.000Z', null);
+
+		expect(again.data).toMatchObject({ outcome: 'connected' });
+		expect(await queued()).toEqual(thatDay);
+	});
+
+	// 20:05 on the 24th in New York is already the 25th in UTC.
+	it('covers the date of an evening connect in the US', async () => {
+		await correction('before that evening', '2026-12-24');
+		await correction('the day before', '2026-12-23');
+
+		await connectAt('2026-12-25T01:05:00.000Z', 'America/New_York');
+		await correction('after that evening', '2026-12-24');
+
+		expect(await queued()).toEqual(['after that evening', 'before that evening']);
+	});
+
+	// 06:00 on the 25th in Manila is still the 24th in UTC, and the 25th's midnight UTC is two hours
+	// off.
+	it('covers the gifts either side of a morning connect east of UTC, and not the day before', async () => {
+		await gift('an hour before', '2026-12-24T21:00:00.000Z');
+		await gift('late the night before', '2026-12-24T15:59:59.999Z');
+		await correction('correction the day before', '2026-12-24');
+
+		await connectAt('2026-12-24T22:00:00.000Z', 'Asia/Manila');
+		await gift('an hour after', '2026-12-24T23:00:00.000Z');
+		await correction('correction that day', '2026-12-25');
+
+		expect(await queued()).toEqual(['an hour after', 'an hour before', 'correction that day']);
+	});
+
+	// a queue write starts a delivery run at once, and a run that finds a queued entry and no income
+	// account emails every member that sync has stopped.
+	it('mails nobody about missing accounts while a first connect is still filling them', async () => {
+		await run(
+			stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+			 values ('01900000-0000-7000-8000-00000000a001', 'Hope Ops', 'ops@hope.example', 1, 0, 0)`)
+		);
+		stub.accounts = { ok: true, value: CHART };
+		await correction('that day', '2026-12-25');
+		const mailed: string[] = [];
+		const deliver = () =>
+			sendDueEntries(
+				{
+					db,
+					provider: {
+						...createAccountingProvider(env, db),
+						sendCorrection: async () => failed('accounts_not_chosen', 'no income account')
+					},
+					email: {
+						send: async (message) => {
+							mailed.push(message.subject);
+							return { ok: true };
+						}
+					},
+					origin: OWN
+				},
+				new Date()
+			);
+		stub.duringChartRead = deliver;
+
+		await connectAt('2026-12-25T17:05:00.000Z', 'UTC');
+
+		expect(stub.chartReads).toBe(1);
+		expect(mailed).toEqual([]);
+		// the same run mails once the entry is queued, so the silence above is the queue's.
+		await deliver();
+		expect(mailed).toHaveLength(1);
+	});
+
+	it('starts another company from the day it is connected, with no accounts picked, and keeps what was waiting', async () => {
+		stub.accounts = { ok: true, value: CHART };
+		await connectAt('2026-12-20T17:05:00.000Z', 'UTC');
+		await gift('still waiting', '2026-12-21T09:00:00.000Z');
+
+		await connectAt('2026-12-25T17:05:00.000Z', 'UTC', OTHER_REALM);
+		await correction('that day', '2026-12-25');
+		await correction('the day before', '2026-12-24');
+
+		expect(await readQuickbooksConnection(db)).toMatchObject({
+			realmId: OTHER_REALM,
+			startAt: new Date('2026-12-25T00:00:00.000Z'),
+			movedAt: new Date('2026-12-25T17:05:00.000Z'),
+			accounts: NONE_PICKED
+		});
+		// a queued gift nothing has sent goes to the company connected next, whatever its day.
+		expect(await queued()).toEqual(['still waiting', 'that day']);
 	});
 });
 

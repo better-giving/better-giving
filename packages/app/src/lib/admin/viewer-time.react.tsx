@@ -44,7 +44,8 @@ export function ViewerZoneProvider({
 			const secure = location.protocol === 'https:' ? '; Secure' : '';
 			// every character of an IANA name is a valid cookie octet, so the value is written as is.
 			// `Path=/`, not `/admin`: react router asks for the layout loader of exactly /admin as
-			// /admin.data, which a `Path=/admin` cookie is not sent to (RFC 6265 §5.1.4).
+			// /admin.data, which a `Path=/admin` cookie is not sent to (RFC 6265 §5.1.4), and the trip
+			// back from Intuit reads it at /quickbooks/callback.
 			// biome-ignore lint/suspicious/noDocumentCookie: the Cookie Store API the rule points at is not in every browser an operator opens /admin in, and it writes only in a secure context.
 			document.cookie = `${VIEWER_ZONE_COOKIE}=${zone}; Path=/; Max-Age=${YEAR_SECONDS}; SameSite=Lax${secure}`;
 		}

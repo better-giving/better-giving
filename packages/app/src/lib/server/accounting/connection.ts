@@ -81,7 +81,7 @@ export type ChosenAccounts = Readonly<Record<AccountRole, ChosenAccount | null>>
  * the connection as the screen that made it reads it back.
  *
  * no token on it, and that is the whole shape: a screen renders the company, the accounts and the
- * date gifts are sent from, and none of those is a credential. the adapter's own read is
+ * date gifts are queued from, and none of those is a credential. the adapter's own read is
  * {@link quickbooksStore} and is the only one that carries tokens at all.
  */
 export type QuickbooksConnectionView = {
@@ -91,7 +91,7 @@ export type QuickbooksConnectionView = {
 	readonly accounts: ChosenAccounts;
 	/** when the connection moved to this company, while nobody has saved its accounts since. */
 	readonly movedAt: Date | null;
-	/** the earliest business date a gift may be sent from. */
+	/** the earliest business date a gift is queued from. */
 	readonly startAt: Date;
 };
 
@@ -101,10 +101,10 @@ export type NewConnection = {
 	readonly realmId: string;
 	readonly tokens: TokenPair;
 	/**
-	 * where a first connection starts sending from. the caller has nobody to ask at that moment, so
-	 * it is the instant the connection was made; `moveQuickbooksStartAt` in ./outbox.ts is where the
-	 * operator answers it afterwards, and a reconnect keeps whatever that answer was. a move to
-	 * another company is dated by it too.
+	 * where a first connection, or one to another company, starts queueing from. the caller has
+	 * nobody to ask at that moment, so it is the start of the day the connection was made
+	 * (./start-day.ts); `moveQuickbooksStartAt` in ./outbox.ts is where the operator answers it
+	 * afterwards, and a reconnect to the same company keeps whatever that answer was.
 	 */
 	readonly startAt: Date;
 };
@@ -128,8 +128,8 @@ export type NewConnection = {
  * set across any number of reconnects until an operator saves accounts — so a second trip through
  * Intuit's consent screen after a move is not a first connect that fills itself.
  *
- * `start_at` is untouched on both arms. it is the operator's own answer rather than the company's,
- * and it is as true of the books they have just connected as of the ones they left.
+ * **`start_at` is kept for the same company and starts again for another.** it says how far back
+ * the history is queued for one company's books, so another starts from its own connect's day.
  *
  * answers with the company the row held before, or null where none was connected. it is read in
  * the same `batch()` as the write, so it is the row this write replaced and not one a second
@@ -175,7 +175,8 @@ export async function connectQuickbooks(
 					...credential,
 					...accountsKept,
 					companyName: keptForTheSameCompany(quickbooksConnection.companyName),
-					movedAt: sql`case when ${sameCompany} then ${quickbooksConnection.movedAt} else ${connection.startAt.getTime()} end`
+					startAt: sql`case when ${sameCompany} then ${quickbooksConnection.startAt} else ${connection.startAt.getTime()} end`,
+					movedAt: sql`case when ${sameCompany} then ${quickbooksConnection.movedAt} else ${Date.now()} end`
 				}
 			})
 	]);

@@ -70,7 +70,7 @@ async function refundRow(): Promise<string> {
 
 const CONNECTED_FROM = new Date('2026-01-01T00:00:00.000Z');
 
-/** the company connected, sending everything posted on or after `startAt`. */
+/** the company connected, queueing each gift and correction dated on or after `startAt`. */
 async function connect(startAt: Date = CONNECTED_FROM): Promise<void> {
 	await run(
 		stmt(
@@ -190,16 +190,16 @@ describe('what a posting has to be to be owed', () => {
 });
 
 describe('the date a connection starts from', () => {
-	it('queues nothing dated before the company was connected', async () => {
+	it('queues nothing dated before the start date', async () => {
 		await connect(new Date('2026-04-01T00:00:00.000Z'));
 
 		await commit([posting({ occurredAt: new Date('2026-03-31T23:59:59.999Z') })]);
 
-		// a gift dated before the start date reaches the queue only by the date moving over it.
+		// a gift dated before the start date reaches the queue only once an earlier date replaces it.
 		expect(await queued()).toEqual([]);
 	});
 
-	it('queues a posting dated at the instant the company was connected', async () => {
+	it('queues a posting dated exactly at the start date', async () => {
 		const startAt = new Date('2026-04-01T00:00:00.000Z');
 		await connect(startAt);
 		const entry = posting({ occurredAt: startAt });

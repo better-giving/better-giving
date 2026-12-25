@@ -44,11 +44,11 @@ import { moveQuickbooksStartAt, previewQuickbooksStartAt } from '$lib/server/acc
 import { ACCOUNT_ROLES, type AccountRole } from '$lib/server/accounting/provider';
 import { fitsRole } from '$lib/server/accounting/quickbooks-accounts';
 import {
-	dayOf,
 	readQuickbooksScreen,
 	type StartDateAsk,
 	startDateAsk
 } from '$lib/server/accounting/quickbooks-screen';
+import { startDayOf } from '$lib/server/accounting/start-day';
 import { readAuthEnv, STAFF_USER_ID } from '$lib/server/auth';
 import { invalid, parseForm, submittedForm } from '$lib/server/conform';
 import { notFound } from '$lib/server/db/load-failure';
@@ -100,7 +100,7 @@ const ACCOUNTS_FORM = defineForm({
 	})
 });
 
-/** the earliest day a gift is sent from, read as that day's first instant in UTC. */
+/** the earliest day a gift is queued from, read as that day's first instant in UTC. */
 const startOn = z.string({ error: 'required' }).superRefine((text, ctx) => {
 	const { problem } = readAccountingDate(text);
 	if (problem !== null) ctx.addIssue({ code: 'custom', message: problem });
@@ -238,7 +238,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 				startOn: submission.value.start_on,
 				ask: startDateAsk(
 					move,
-					dayOf(connection.startAt),
+					startDayOf(connection.startAt),
 					submission.value.start_on,
 					connection.companyName ?? connection.realmId
 				)
@@ -918,7 +918,7 @@ function heldSays({
 }
 
 /**
- * the earliest date a gift may carry to reach the books.
+ * the box for the earliest date a gift is queued from.
  *
  * **the save asks the deployment what the move touches before it makes it.** a move earlier queues
  * every gift owed from the new day on and a move later skips the unsent ones before it, so the
