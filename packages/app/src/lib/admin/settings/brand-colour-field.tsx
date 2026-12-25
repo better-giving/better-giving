@@ -74,19 +74,20 @@ export function BrandColourField({
 				<label className="ds-label" id={labelId} htmlFor={id}>
 					{label}
 				</label>
-				{set ? (
-					<button
-						type="button"
-						className="ds-text-btn ds-text-btn-primary ds-text-btn-sm"
-						onClick={() => {
-							write('');
-							// the press goes away with the colour it cleared.
-							document.getElementById(id)?.focus();
-						}}
-					>
-						Use {fallback.words.toLowerCase()}
-					</button>
-				) : null}
+				{/* hidden and not taken out: the open picker reads a tap once it is over, and passes over one
+				    on a press that is no longer on the page. */}
+				<button
+					type="button"
+					className="ds-text-btn ds-text-btn-primary ds-text-btn-sm"
+					hidden={!set}
+					onClick={() => {
+						write('');
+						// the press goes away with the colour it cleared.
+						document.getElementById(id)?.focus();
+					}}
+				>
+					Use {fallback.words.toLowerCase()}
+				</button>
 			</div>
 			<ColourPicker
 				id={id}

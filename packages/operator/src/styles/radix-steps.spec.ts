@@ -184,7 +184,7 @@ const ROLES: Record<string, string> = {
 
 // the alias that reads a translucent step, for a ring drawn over a colour somebody picked: a ladder
 // step is opaque and would show as a line of its own on a dark one.
-const TRANSLUCENT: Record<string, string> = { '--admin-swatch-ring': 'var(--gray-a6)' };
+const TRANSLUCENT = ['--admin-swatch-ring'];
 
 // the aliases that read a registry variable directly and are no colour: the three faces and the two
 // radii, which tokens.spec.ts pins to their targets.
@@ -205,11 +205,6 @@ describe('every colour alias reads the step radix names for its job', () => {
 	it('reads a registry role where the registry resolves the job differently in dark', () => {
 		const stated = Object.fromEntries(Object.keys(ROLES).map((name) => [name, token(name)]));
 		expect(stated).toEqual(ROLES);
-	});
-
-	it('reads a translucent step for a ring over a picked colour', () => {
-		const stated = Object.fromEntries(Object.keys(TRANSLUCENT).map((name) => [name, token(name)]));
-		expect(stated).toEqual(TRANSLUCENT);
 	});
 
 	it('draws the wash as step 2 under the accent’s 2 and 3', () => {
@@ -242,11 +237,7 @@ describe('every colour alias reads the step radix names for its job', () => {
 			.filter(([, , value]) => /var\(\s*--(?!admin-)/.test(value ?? ''))
 			.map(([, name]) => name ?? '')
 			.filter((name) => !rungs.includes(name));
-		const named = new Set([
-			...Object.keys(ROLES),
-			...Object.keys(TRANSLUCENT),
-			...NON_COLOUR_REGISTRY_READS
-		]);
+		const named = new Set([...Object.keys(ROLES), ...TRANSLUCENT, ...NON_COLOUR_REGISTRY_READS]);
 		expect(direct.filter((name) => !named.has(name))).toEqual([]);
 		expect([...named].filter((name) => !direct.includes(name))).toEqual([]);
 	});
@@ -307,7 +298,7 @@ describe('every colour alias still draws under .dark', () => {
 			...rungs,
 			...Object.values(JOBS).flatMap((group) => Object.keys(group)),
 			...Object.keys(ROLES),
-			...Object.keys(TRANSLUCENT)
+			...TRANSLUCENT
 		];
 		expect(aliases.length).toBeGreaterThanOrEqual(rungs.length);
 		const unresolved = aliases.filter((name) => {

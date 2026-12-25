@@ -680,35 +680,50 @@ it('opens on the color the form was saved with, and clears it to go back', async
 	expect(colourShown(root)).toBe('#FF5A1F');
 	expect(colourBox(root)?.value).toBe('#ff5a1f');
 
-	await press(buttonReading(root, 'Use organization color'));
+	const back = buttonReading(root, 'Use organization color');
+	expect(back.hidden).toBe(false);
+	await press(back);
+	expect(back.hidden).toBe(true);
 	expect(document.activeElement).toBe(root.querySelector('.adm-colour button'));
 	await press(saveIn(root, 'settings'));
 	expect(bodies[0]?.get('brand_colour')).toBe('');
 });
 
-it('closes the color picker on the field the keyboard moves to', async () => {
+it.each([
+	['a mouse', 0],
+	['a touch screen', 5]
+])(
+	'closes the color picker on the field the keyboard moves to, on a device with %s',
+	async (_with, points) => {
+		vi.spyOn(navigator, 'maxTouchPoints', 'get').mockReturnValue(points);
+		const { root } = screen();
+		const hex = (await openPicker(root)).querySelector<HTMLInputElement>('[aria-label="Hex code"]');
+		const name = root.querySelector<HTMLInputElement>('input[name="name"]');
+		await act(async () => hex?.focus());
+		await act(async () => name?.focus());
+
+		await vi.waitFor(() =>
+			expect(root.querySelector('.adm-colour button')?.getAttribute('aria-expanded')).toBe('false')
+		);
+		expect(document.activeElement).toBe(name);
+	}
+);
+
+it('closes the color picker on a press that takes no keyboard, and keeps the hex typed', async () => {
 	const { root } = screen();
 	const hex = (await openPicker(root)).querySelector<HTMLInputElement>('[aria-label="Hex code"]');
-	const name = root.querySelector<HTMLInputElement>('input[name="name"]');
 	await act(async () => hex?.focus());
-	await act(async () => name?.focus());
-	await act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+	if (hex !== null) hex.value = '#ff5a1f';
 
-	expect(root.querySelector('.adm-colour button')?.getAttribute('aria-expanded')).toBe('false');
-	expect(document.activeElement).toBe(name);
-});
-
-it('closes the color picker on a press that takes no keyboard', async () => {
-	const { root } = screen();
-	await openPicker(root);
-	// ark starts listening for a press on a timer, once the picker is open.
-	await act(() => new Promise<void>((done) => setTimeout(done)));
-	const save = saveIn(root, 'settings');
-	await act(async () => save.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })));
-
-	await vi.waitFor(() =>
-		expect(root.querySelector('.adm-colour button')?.getAttribute('aria-expanded')).toBe('false')
-	);
+	// ark starts listening for a press a moment after the picker opens.
+	await vi.waitFor(async () => {
+		await act(async () => {
+			saveIn(root, 'settings').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+			hex?.blur();
+		});
+		expect(root.querySelector('.adm-colour button')?.getAttribute('aria-expanded')).toBe('false');
+	});
+	expect(colourBox(root)?.value).toBe('#ff5a1f');
 });
 
 it('keeps the hex box out of the form, whose refused save puts the keyboard on a nameless box', async () => {
@@ -716,6 +731,11 @@ it('keeps the hex box out of the form, whose refused save puts the keyboard on a
 	const hex = (await openPicker(root)).querySelector<HTMLInputElement>('[aria-label="Hex code"]');
 	// what a browser reads as no form at all; this file's document reads it as the form around the box.
 	expect(hex?.getAttribute('form')).toBe('');
+});
+
+it('tells the browser not to fill the color in on the way back to the page', () => {
+	// filled in, the box would post a color left unsaved that the control does not show.
+	expect(colourBox(screen().root)?.autocomplete).toBe('off');
 });
 
 it('keeps the hue a gray was left on through the hex box', async () => {
@@ -775,6 +795,7 @@ it('puts the color back when another setting changed elsewhere, and on another f
 	expect(colourShown(root)).toBe('Default color');
 
 	await pickColour(root, '#ff5a1f');
+	expect(colourBox(root)?.value).toBe('#ff5a1f');
 	await act(async () => show({ id: 'frm_another', editor: { ...editor, settingsBoxes } }));
 	expect(colourBox(root)?.value).toBe('');
 	expect(colourShown(root)).toBe('Default color');

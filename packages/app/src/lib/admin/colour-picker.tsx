@@ -61,21 +61,26 @@ export function ColourPicker({
 		format: 'hsba',
 		value: shown,
 		onValueChange: (details) => take(details.value),
-		// ark closes on this press by taking the keyboard back off what was pressed, so it is closed here
-		// without that. a frame later, once the hex box has handed over what was typed in it, and not left
-		// to `left` alone: safari gives a pressed button no focus.
+		// ark closes by putting the keyboard back on the control, which would take it off anything
+		// focusable pressed or tabbed to, or off a field whose label was pressed. closed here for those
+		// without that, and a frame later, once the hex box has handed over what was typed in it.
 		onInteractOutside: (event) => {
-			if (!event.detail.focusable) return;
+			const pressed = event.detail.target;
+			const onLabel = pressed instanceof Element && pressed.closest('label') !== null;
+			if (!event.detail.focusable && !onLabel) return;
 			event.preventDefault();
 			requestAnimationFrame(() => picker.setOpen(false));
 		},
 		positioning: { placement: 'bottom-start', gutter: 4 }
 	});
 
-	// closed once the keyboard is elsewhere on the page: on a device with a touch screen ark stays open
-	// when it is tabbed out of.
+	// on a device with a touch screen ark stays open when the keyboard moves on, by tab or by the arrows
+	// over ios's own keyboard. only a stop the keyboard can move to counts: in safari a press on the
+	// control hands the focus to the page's `<main>`, and closing on that would have the same press open
+	// the picker again.
 	const left = (event: FocusEvent) => {
-		if (event.relatedTarget === null || event.currentTarget.contains(event.relatedTarget)) return;
+		const to = event.relatedTarget;
+		if (!(to instanceof HTMLElement) || to.tabIndex < 0 || event.currentTarget.contains(to)) return;
 		picker.setOpen(false);
 	};
 
