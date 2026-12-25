@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import * as RadixColors from '@radix-ui/colors';
+import Color from 'colorjs.io';
 import { describe, expect, it } from 'vitest';
 import { generateRadixColors } from './radix-generator.testing';
 import { brandScaleCss, generateBrandScale, REGISTRY_GRAY_SEED } from './radix-scale';
@@ -10,7 +11,8 @@ import { brandScaleCss, generateBrandScale, REGISTRY_GRAY_SEED } from './radix-s
 // port, and every output the card paints must come back identical — the twelve steps as sRGB hex,
 // the twelve as wide-gamut `oklch()`, and the ink on the solid. identical is the tolerance: zero, at
 // the precision the generator itself serializes (eight bits a channel; four significant digits of
-// chroma and hue, lightness to a tenth of a percent).
+// chroma and hue, lightness to a tenth of a percent). the solid, its hover and its ink are held to it
+// where the generator's own read on the card (`solidReads` below), and to what reads where they do not.
 
 /** the generator's inputs other than the seed: light, the registry's grey seed, a white page. */
 const RADIX_INPUTS = {
@@ -89,6 +91,17 @@ const SEEDS: readonly (readonly [string, string])[] = [
 	['a seed just over it', 'oklch(0.74 0.15 25)']
 ];
 
+/** the ground the lightest solid has to stand off: the registry's `--panel`, a goal bar's track. */
+const TRACK = '#ecf1f7';
+
+const lc = (ground: string, over: string): number =>
+	Math.abs(new Color(ground).contrast(new Color(over), 'APCA'));
+
+/** whether a solid stands off that track, and white words on it read: the registry's own two bars. */
+function solidReads(solid: string, ink: string): boolean {
+	return lc(TRACK, solid) >= 30 && (longHex(ink) !== '#ffffff' || lc(solid, ink) >= 60);
+}
+
 describe('the brand scale against radix’s own generator', () => {
 	it('covers forty seeds or more', () => {
 		expect(SEEDS.length).toBeGreaterThanOrEqual(40);
@@ -99,10 +112,60 @@ describe('the brand scale against radix’s own generator', () => {
 		const port = generateBrandScale(seed);
 
 		expect(port).not.toBeNull();
-		expect(port?.steps).toEqual(radix.accentScale.map(longHex));
-		expect(port?.stepsWideGamut).toEqual(radix.accentScaleWideGamut);
-		expect(port?.contrast).toEqual(longHex(radix.accentContrast));
+		const reads = solidReads(radix.accentScale[8] ?? '', radix.accentContrast);
+		// steps 9 and 10 are the two a deeper solid moves
+		const held = (steps: readonly string[] = []) =>
+			reads ? steps : steps.filter((_step, i) => i !== 8 && i !== 9);
+		expect(held(port?.steps)).toEqual(held(radix.accentScale.map(longHex)));
+		expect(held(port?.stepsWideGamut)).toEqual(held(radix.accentScaleWideGamut));
+		if (reads) expect(port?.contrast).toEqual(longHex(radix.accentContrast));
 	});
+});
+
+const PICKED: readonly (readonly [string, string])[] = [
+	...SEEDS,
+	['a very pale yellow', '#fff9c4'],
+	['a pure yellow', '#ffff00'],
+	['an orange that takes white words', '#ff8a00'],
+	['a bright orange', '#ff5a1f'],
+	['a plain blue', '#1f6feb']
+];
+
+describe('a solid that reads on the card', () => {
+	it.each(PICKED)(
+		'draws a solid that stands off the goal bar’s track, with words that read on it, for %s',
+		(_name, seed) => {
+			const port = generateBrandScale(seed);
+			const solid = port?.steps[8] ?? '';
+
+			expect(lc(TRACK, solid)).toBeGreaterThanOrEqual(30);
+			expect(lc(TRACK, port?.steps[9] ?? '')).toBeGreaterThanOrEqual(30);
+			expect(lc(solid, port?.contrast ?? '')).toBeGreaterThanOrEqual(60);
+			// a wide-gamut screen is given its own step 9: outside sRGB it reads up to a point lower
+			expect(lc(TRACK, port?.stepsWideGamut[8] ?? '')).toBeGreaterThanOrEqual(29);
+		}
+	);
+
+	it.each([
+		['a very pale yellow', '#fff9c4'],
+		['cyan', '#00ffff'],
+		['an orange that takes white words', '#ff8a00']
+	])(
+		'goes no deeper than it has to, and keeps its hue, its strength and the side its words are on, for %s',
+		(_name, seed) => {
+			const radix = generateRadixColors({ ...RADIX_INPUTS, accent: seed });
+			const port = generateBrandScale(seed);
+			const [solid = '', ink = ''] = [port?.steps[8], port?.contrast];
+			const white = longHex(radix.accentContrast) === '#ffffff';
+
+			expect(ink === '#ffffff').toBe(white);
+			expect(white ? lc(solid, ink) - 60 : lc(TRACK, solid) - 30).toBeLessThan(2);
+			const [, chroma = 0, hue = 0] = new Color(port?.stepsWideGamut[8] ?? '').to('oklch').coords;
+			const picked = new Color(radix.accentScaleWideGamut[8] ?? '').to('oklch').coords;
+			expect(chroma).toBeCloseTo(picked[1], 2);
+			expect(hue).toBeCloseTo(picked[2], 0);
+		}
+	);
 });
 
 /** a display-p3 seed from @radix-ui/colors' light p3 table, by scale and step. */

@@ -193,13 +193,15 @@ export type FormProgramValues = {
 };
 
 /**
- * the appeal group's columns: what each amount does, what the form is raising, and where a donor
- * lands after giving. every label names an amount the form suggests.
+ * the appeal group's columns: what each amount does, what the form is raising, where a donor lands
+ * after giving, and the accent it is drawn in. every label names an amount the form suggests.
  */
 export type FormAppealValues = {
 	readonly amountLabels: readonly AmountLabel[];
 	readonly goalMinor: number | null;
 	readonly landingUrl: string | null;
+	/** lowercase `#rrggbb`. */
+	readonly brandColour: string | null;
 };
 
 export type ParsedFormName = Parsed<FormNameValues>;
@@ -266,6 +268,7 @@ export type FormRecord = Pick<
 	| 'benefitValueMinor'
 	| 'goalMinor'
 	| 'landingUrl'
+	| 'brandColour'
 > & {
 	suggestedAmounts: number[];
 	amountLabels: AmountLabel[];
@@ -327,7 +330,8 @@ const CLEAN_APPEAL_FIELDS = z.object({
 	suggested_amounts: cleanList,
 	amount_labels: cleanList,
 	goal_minor: cleanText,
-	landing_url: cleanText
+	landing_url: cleanText,
+	brand_colour: cleanText
 });
 
 const CLEAN_ORIGINS_FIELDS = z.object({
@@ -481,7 +485,7 @@ export function parseFormGiving(values: FormInputValues): ParseResult<ParsedForm
 }
 
 /**
- * validates the appeal group: what each amount does, the goal, and where a donor lands.
+ * validates the appeal group: what each amount does, the goal, where a donor lands, and the colour.
  *
  * a label sits at its amount's own row, and one whose row holds no amount the form keeps — blank, a
  * repeat, or not a figure — goes with it. the amounts are read here for that alone: whether one may
@@ -497,6 +501,8 @@ export function parseFormAppeal(values: FormInputValues): ParseResult<ParsedForm
 	if (goal.problem !== null) errors.goal_minor = goal.problem;
 	const landing = readLandingUrl(clean.landing_url);
 	if (landing.problem !== null) errors.landing_url = landing.problem;
+	const colour = FORM_FIELD_RULES.brand_colour.safeParse(clean.brand_colour);
+	if (!colour.success) errors.brand_colour = onlyMessage(colour.error);
 	if (Object.keys(errors).length > 0) return { ok: false, errors };
 
 	return {
@@ -508,7 +514,8 @@ export function parseFormAppeal(values: FormInputValues): ParseResult<ParsedForm
 				return label === '' || amountMinor === null ? [] : [{ amountMinor, label }];
 			}),
 			goalMinor: goal.goalMinor,
-			landingUrl: landing.url
+			landingUrl: landing.url,
+			brandColour: colour.data || null
 		} as unknown as ParsedFormAppeal
 	};
 }
@@ -703,6 +710,7 @@ export function formInputValuesFrom(record: FormRecord): FormInputValues {
 				: groupedEntry(record.benefitValueMinor, FORM_CURRENCY),
 		goal_minor: record.goalMinor === null ? '' : groupedEntry(record.goalMinor, FORM_CURRENCY),
 		landing_url: record.landingUrl ?? '',
+		brand_colour: record.brandColour ?? '',
 		allowed_origins: record.allowedOrigins,
 		program_mode: record.programMode,
 		// the blank is the select's first line, which carries a word rather than nothing: a form

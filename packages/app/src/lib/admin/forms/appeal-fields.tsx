@@ -3,21 +3,27 @@ import { MarkedText } from '@better-giving/operator/marked-text.react';
 import type { SyntheticEvent } from 'react';
 import { currencySymbol } from '$lib/donations/money';
 import { FORM_FIELD_LABELS } from '$lib/forms/fields';
+import { BrandColourField } from '../settings/brand-colour-field';
 import { drawAmountEntry, keyInAmountBox, regroupAmountBox } from '../amount-box';
 import { type Box, boxProps } from '../use-admin-form';
 
-// what a donation form is raising, and where it leaves a donor who has given: the two optional boxes
-// of a form that stands on a site of its own. the rules are `readGoal` in `$lib/forms/input-schema.ts`
-// and `readLandingUrl` in `$lib/forms/landing-url.ts`.
+// what a donation form is raising, where it leaves a donor who has given, and the colour it is drawn
+// in: the optional boxes of a form that stands on a site of its own. the rules are `readGoal` and
+// `FORM_FIELD_RULES.brand_colour` in `$lib/forms/input-schema.ts` and `readLandingUrl` in
+// `$lib/forms/landing-url.ts`.
 
 export function FormAppealFields({
 	boxes,
 	currency
 }: {
-	readonly boxes: { readonly goal_minor: Box; readonly landing_url: Box };
+	readonly boxes: {
+		readonly goal_minor: Box;
+		readonly landing_url: Box;
+		readonly brand_colour: Box;
+	};
 	readonly currency: string;
 }) {
-	const { goal_minor: goal, landing_url: landing } = boxes;
+	const { goal_minor: goal, landing_url: landing, brand_colour: colour } = boxes;
 	const regroup = (event: SyntheticEvent<HTMLInputElement | HTMLTextAreaElement>) => {
 		regroupAmountBox(event, currency);
 	};
@@ -49,6 +55,15 @@ export function FormAppealFields({
 				placeholder="https://www.example.org/thank-you"
 				{...boxProps(landing)}
 				error={message(landing)}
+			/>
+			<BrandColourField
+				label={FORM_FIELD_LABELS.brand_colour}
+				wellLabel="Pick the color"
+				optional
+				placeholder="#1f6feb"
+				{...boxProps(colour)}
+				defaultValue={colour.defaultValue ?? ''}
+				error={message(colour)}
 			/>
 		</>
 	);

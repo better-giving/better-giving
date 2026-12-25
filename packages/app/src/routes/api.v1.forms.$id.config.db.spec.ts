@@ -205,12 +205,13 @@ function preflight(
 	return surfaceRoutes(request, { env: envWith(vars) });
 }
 
-/** labels, a goal and a landing page on the fixture form. */
+/** labels, a goal, a landing page and a colour on the fixture form. */
 const ask = () =>
 	run(
 		stmt(
 			`update form set amount_labels = ?, goal_minor = 500000,
-			                 landing_url = 'https://acme.org/thank-you' where id = ?`,
+			                 landing_url = 'https://acme.org/thank-you',
+			                 brand_colour = '#ff5a1f' where id = ?`,
 			JSON.stringify([{ amountMinor: 5000, label: 'Feeds a family for a week' }]),
 			FORM_ID
 		)
@@ -469,20 +470,21 @@ describe('GET /api/v1/forms/:id/config', () => {
 		expect(await response.json()).not.toHaveProperty('program');
 	});
 
-	it('serves the labels, the goal with what was given toward it, and the landing page', async () => {
+	it('serves the labels, the goal with what was given toward it, the landing page and the colour', async () => {
 		await ask();
 		await noteGift(createDb(client), FORM_ID, { amountMinor: 12_500 });
 
 		expect(await (await get()).json()).toMatchObject({
 			amountLabels: { '5000': 'Feeds a family for a week' },
 			goal: { goalMinor: 500_000, raisedMinor: 12_500 },
-			landingUrl: 'https://acme.org/thank-you'
+			landingUrl: 'https://acme.org/thank-you',
+			brandColour: '#ff5a1f'
 		});
 	});
 
-	it('says none of the three for a form that sets none', async () => {
+	it('says none of the four for a form that sets none', async () => {
 		const served = await (await get()).json();
-		for (const key of ['amountLabels', 'goal', 'landingUrl']) {
+		for (const key of ['amountLabels', 'goal', 'landingUrl', 'brandColour']) {
 			expect(served).not.toHaveProperty(key);
 		}
 	});

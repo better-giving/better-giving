@@ -216,6 +216,14 @@ describe('reading a usable response', () => {
 			expect(readFormConfig(withField('landingUrl', value))).toEqual(RESPONSE);
 		}
 	});
+
+	it('carries the form’s colour, and drops one it cannot draw', () => {
+		const brandColour = '#ff5a1f';
+		expect(readFormConfig({ ...RESPONSE, brandColour })).toEqual({ ...RESPONSE, brandColour });
+		for (const value of [undefined, null, '', 'red', '#f50', '#ff5a1f; color: red']) {
+			expect(readFormConfig(withField('brandColour', value))).toEqual(RESPONSE);
+		}
+	});
 });
 
 describe('a response the form cannot solicit a gift on', () => {

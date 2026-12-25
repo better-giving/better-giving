@@ -154,7 +154,8 @@ const WIRE_PATH: Record<FormInputField, string> = {
 	benefit_description: 'benefit.description',
 	benefit_value_minor: 'benefit.value.amount',
 	goal_minor: 'goal_minor',
-	landing_url: 'landing_url'
+	landing_url: 'landing_url',
+	brand_colour: 'brand_colour'
 };
 
 type Issue = { readonly path: string; readonly message: string };

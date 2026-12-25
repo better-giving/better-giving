@@ -49,7 +49,7 @@ describe('the seed’s default is the registry’s accent 9', () => {
 	});
 
 	it('writes no scale for an unseeded card, which keeps the registry’s', () => {
-		expect(brandCss(UNSEEDED)).not.toContain('--accent-');
+		expect(brandCss('')).not.toContain('--accent-');
 	});
 });
 

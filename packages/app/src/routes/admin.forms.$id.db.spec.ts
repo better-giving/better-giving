@@ -254,6 +254,7 @@ type EditorBoxes = {
 		benefit_value_minor: string;
 		goal_minor: string;
 		landing_url: string;
+		brand_colour: string;
 	};
 	originsBoxes: { allowed_origins: string[]; new_site: string };
 };
@@ -371,6 +372,7 @@ const CARD_BODIES: Record<string, () => Record<string, string | string[]>> = {
 		benefit_value_minor: '',
 		goal_minor: '',
 		landing_url: '',
+		brand_colour: '',
 		status: 'live',
 		name: 'Gala 2026'
 	}),
@@ -958,11 +960,12 @@ describe('/admin/forms/[id] — a card saves on its own', () => {
 		});
 	});
 
-	it('writes the labels, the goal and the landing page, opens on them, and clears them blank', async () => {
+	it('writes the labels, the goal, the landing page and the colour, opens on them, and clears them blank', async () => {
 		const { failure } = await post(SETTINGS_FORM, FORM_ID, {
 			...submission(SETTINGS_FORM, {
 				goal_minor: '12,500',
-				landing_url: 'www.acme.org/thank-you'
+				landing_url: 'www.acme.org/thank-you',
+				brand_colour: '#FF5A1F'
 			}),
 			'amount_labels[0]': '',
 			'amount_labels[1]': 'Feeds a family for a week'
@@ -971,19 +974,22 @@ describe('/admin/forms/[id] — a card saves on its own', () => {
 		expect(await readForm(db, FORM_ID)).toMatchObject({
 			amountLabels: [{ amountMinor: 5000, label: 'Feeds a family for a week' }],
 			goalMinor: 1_250_000,
-			landingUrl: 'https://www.acme.org/thank-you'
+			landingUrl: 'https://www.acme.org/thank-you',
+			brandColour: '#ff5a1f'
 		});
 		expect((await boxes()).settingsBoxes).toMatchObject({
 			amount_labels: ['', 'Feeds a family for a week'],
 			goal_minor: '12,500',
-			landing_url: 'https://www.acme.org/thank-you'
+			landing_url: 'https://www.acme.org/thank-you',
+			brand_colour: '#ff5a1f'
 		});
 
 		await post(SETTINGS_FORM, FORM_ID, submission(SETTINGS_FORM));
 		expect(await readForm(db, FORM_ID)).toMatchObject({
 			amountLabels: [],
 			goalMinor: null,
-			landingUrl: null
+			landingUrl: null,
+			brandColour: null
 		});
 	});
 

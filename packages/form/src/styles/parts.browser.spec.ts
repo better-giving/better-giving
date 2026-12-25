@@ -2190,10 +2190,10 @@ describe('the step marks as laid out', () => {
 		await userEvent.unhover(button);
 	});
 
-	// a pale seed's fill is near the card's own face, so the fill alone no longer separates solid from
-	// hollow: the current mark carries the ink the fill takes, `--_on-p`, as a rim — the generator's
-	// dark tint of the seed there, and a near-white that vanishes into the card on a seed dark enough
-	// to carry white.
+	// the current mark carries the ink its fill takes, `--_on-p`, as a rim: a dark tint of a light seed,
+	// as here, and a near-white that vanishes into the card on a seed dark enough to carry white. it
+	// matters most on a pale seed the generator does not read, which is filled as written
+	// (`APPROXIMATED` in ./brand.ts), near the card's own face.
 	it('rims the current mark in the ink its fill takes, so a pale seed still reads solid', async () => {
 		const { host, shadow } = await mount();
 		await reseed(host, '--donate-primary: #ffe629;');
@@ -4066,9 +4066,9 @@ describe('a node focused only to be announced', () => {
 	});
 });
 
-// the tick is the ink the fill takes rather than a hole the card shows through, so a pale seed —
-// whose `--_on-p` is its step 12 — gets a dark tick on its pale fill. read off painted pixels: a tick
-// cut out of the fill and one drawn in an ink compute alike on every property an engine reports.
+// the tick is the ink the fill takes rather than a hole the card shows through, so a pale seed,
+// whose `--_on-p` is the generator's dark tint of it, gets a dark tick. read off painted pixels: a
+// tick cut out of the fill and one drawn in an ink compute alike on every property an engine reports.
 describe('the tick in a ticked box, as painted', () => {
 	let held: readonly [number, number] = [0, 0];
 
@@ -4134,7 +4134,7 @@ describe('the tick in a ticked box, as painted', () => {
 
 		// the stroke is under two pixels wide at this size, so its middle is antialiased: what is read
 		// is that the pixel is the ink's within that blur and nearer it than the fill — a hole shows the
-		// card, which on a pale seed is a near-white where the ink is step 12.
+		// card, which on a pale seed is a near-white where the ink is dark.
 		expect(apart('--_on-p')).toBeLessThanOrEqual(24);
 		expect(apart('--_on-p')).toBeLessThan(apart('--_p'));
 	});

@@ -254,6 +254,7 @@ function settingsOf(over: Partial<FormInputValues> = {}): ParsedFormSettings {
 		benefit_value_minor: '4.00',
 		goal_minor: '5,000',
 		landing_url: 'https://acme.org/thank-you',
+		brand_colour: '#ff5a1f',
 		...over
 	});
 	if (!result.ok) throw new Error(`fixture did not parse: ${JSON.stringify(result.errors)}`);
@@ -458,6 +459,7 @@ describe('readForm', () => {
 			'amountLabels',
 			'benefitDescription',
 			'benefitValueMinor',
+			'brandColour',
 			'currency',
 			'goalMinor',
 			'id',
@@ -996,6 +998,7 @@ describe('updateFormSettings', () => {
 			benefitValueMinor: 400,
 			goalMinor: 500_000,
 			landingUrl: 'https://acme.org/thank-you',
+			brandColour: '#ff5a1f',
 			allowedOrigins: ['https://acme.org', 'https://give.acme.org']
 		});
 	});

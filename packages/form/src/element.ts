@@ -744,6 +744,12 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 		#brand: CSSStyleSheet | null = null;
 		#brandFrom: string | null = null;
 		/**
+		 * the colour saved for the form last read, drawn where the page sets none (`brandSeedOf` in
+		 * ./styles/brand.ts). the element's rather than the boot's, so a card saying a later read failed
+		 * draws its Try again in it too.
+		 */
+		#ownColour: string | null = null;
+		/**
 		 * whether nothing has been said through the region since it reached the tree.
 		 *
 		 * the one sentence that has to wait a task — see `#announce` below, which is where the whole
@@ -1019,7 +1025,8 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 		}
 
 		/**
-		 * the brand scale for the seed the host computes now, set unless it is the one already set.
+		 * the brand scale for the page's seed as it computes now, or for the form's own colour where the
+		 * page sets none, set unless it is the one already set.
 		 *
 		 * an unseeded card sets a sheet with no scale in it, which leaves the registry's default theme
 		 * standing.
@@ -1028,7 +1035,7 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			const root = this.shadowRoot;
 			const view = this.ownerDocument.defaultView;
 			if (root === null || view === null) return;
-			const from = brandSeedOf(this);
+			const from = brandSeedOf(this, this.#ownColour);
 			if (this.#brand !== null && from === this.#brandFrom) return;
 			if (this.#brand === null) {
 				this.#brand = new view.CSSStyleSheet();
@@ -1357,6 +1364,9 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 				);
 				return;
 			}
+			// ahead of the first card with an accent on it: the one up while the config is read has none.
+			this.#ownColour = config.brandColour ?? null;
+			this.#paintBrand();
 			this.#start(configFor(config, asked), asked);
 		}
 

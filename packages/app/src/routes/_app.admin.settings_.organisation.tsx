@@ -431,6 +431,7 @@ function DetailsCard({ data: { details, countries, logo, version }, actionData }
 				{...marked(fields.brand_colour)}
 				defaultValue={fields.brand_colour.defaultValue ?? ''}
 				label="Brand color"
+				wellLabel="Pick the brand color"
 				optional
 				hint="A # and six hex digits, like #1f6feb."
 				placeholder="#1f6feb"
