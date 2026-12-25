@@ -34,12 +34,11 @@ import {
 // `a[b]` as paths and assembles an object out of either, so a nested name posted against a flat
 // schema is discarded and the form still validates. nothing this app renders writes such a name,
 // so a body carrying one is a client this app did not write and is answered as a bad request
-// rather than parsed. a row index is the one bracket a body may carry and it is bounded: the index
-// is the client's to choose and conform builds an array up to it, so an unbounded one is a
-// worker's cpu spent assembling a rejection nobody asked for. the schema is held to the same shape
-// by `$lib/forms/definition.ts`'s own type, so a nested one is refused by the type check rather
-// than at the first submission — and by `defineForm` at module load, for the arm a cast walks
-// past.
+// rather than parsed. a row index is the one bracket a body may carry. it is bounded, and a list's
+// rows run from 0 with none skipped, as every editor here numbers them. the schema is held to the
+// same shape by `$lib/forms/definition.ts`'s own type, so a nested one is refused by the type check
+// rather than at the first submission — and by `defineForm` at module load, for the arm a cast
+// walks past.
 //
 // **a form id is stated, never derived.** a screen can carry more than one form — the two
 // groups on /admin/forms/[id] do — and each action's result has to reach the one form it belongs
@@ -148,7 +147,8 @@ const FLAT_NAME = /^[^.[\]]+(?:\[(\d+)\])?$/;
  * `__state__`, and a body carrying it is refused. `__intent__` is a row editor's Add or Remove,
  * which the button posts until the screen hydrates, so `pressedList` lets those two through and
  * every other intent is refused: one conform can read is no safer than one it cannot, since
- * `update` writes to any path it names, past `MAX_ROW_INDEX`.
+ * `update` writes whatever value it carries to any path it names, a list longer than
+ * `MAX_ROW_INDEX` included.
  */
 const INTENT = '__intent__';
 const STATE = '__state__';
@@ -158,9 +158,8 @@ const STATE = '__state__';
  *
  * a bound on the shape of a body and not a rule about how many rows a form may hold — the product
  * caps are `MAX_ALLOWED_ORIGINS` in `@better-giving/operator/origins` and `MAX_SUGGESTED_AMOUNTS`
- * in `$lib/forms/amounts.ts`, and this sits well above both. what it stops is an index nothing
- * rendered: conform builds an array up to whatever number arrives, so `origins[100000]` is a
- * hundred thousand entries assembled and then reported on.
+ * in `$lib/forms/amounts.ts`, and this sits well above both. what it stops is a list nothing
+ * rendered, assembled whole and then reported on.
  */
 const MAX_ROW_INDEX = 100;
 
@@ -252,11 +251,11 @@ export function submittedVersion(body: FormData): Date {
  * parse a submitted body against the form that states it.
  *
  * refuses before the schema runs where the body is not one this app's markup could have sent: a
- * name that reaches inside another value, a name conform reserves, a row index past the bound, or a
- * box the form states and the body does not carry. the one reserved name it reads is `__intent__`
- * carrying a row editor's Add or Remove on a list this form states, with the list's rows spelled
- * one index each as the editor draws them; that parse has no `value` and comes back not `ok`, so
- * the action's rejection returns the typed boxes with the list redrawn.
+ * name that reaches inside another value, a name conform reserves, a row index past the bound, a
+ * list that skips a row, or a box the form states and the body does not carry. the one reserved
+ * name it reads is `__intent__` carrying a row editor's Add or Remove on a list this form states,
+ * with the list's rows spelled one index each as the editor draws them; that parse has no `value`
+ * and comes back not `ok`, so the action's rejection returns the typed boxes with the list redrawn.
  */
 export function parseForm<S extends z.ZodObject>(
 	body: FormData,
@@ -271,6 +270,7 @@ export function parseForm<S extends z.ZodObject>(
 		);
 	}
 
+	const rows = new Map<string, Set<number>>();
 	for (const key of body.keys()) {
 		if (key === INTENT && pressed !== null) continue;
 		if (key === INTENT) {
@@ -296,6 +296,19 @@ export function parseForm<S extends z.ZodObject>(
 				status: 400
 			});
 		}
+		if (shape[1] !== undefined) {
+			const list = key.slice(0, key.indexOf('['));
+			rows.set(list, (rows.get(list) ?? new Set()).add(Number(shape[1])));
+		}
+	}
+
+	for (const [list, sent] of rows) {
+		// distinct indexes from 0 with none skipped end at one below their count.
+		if (Math.max(...sent) === sent.size - 1) continue;
+		throw new Response(
+			`\`${list}\` skips a row; number its rows from \`${list}[0]\` with none missing.`,
+			{ status: 400 }
+		);
 	}
 
 	const absent = form.mustArrive.filter((key) => !body.has(key));

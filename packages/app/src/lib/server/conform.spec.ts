@@ -7,9 +7,9 @@ import { invalid, parseForm, submittedForm } from './conform';
 //
 // every case here is a submission conform would otherwise report as valid: an absent box that a
 // schema default fills in, an absent `<select>` that an enum stands in for, a value posted under a
-// nested name — or one conform would throw on, a value posted under one of its reserved names. the
-// schema below is deliberately the shape those failures need — a defaulted text box, a defaulted
-// enum, a list — rather than a copy of any real form's.
+// nested name — or one conform would throw on, a value posted under one of its reserved names or a
+// list that skips a row. the schema below is deliberately the shape those failures need — a
+// defaulted text box, a defaulted enum, a list — rather than a copy of any real form's.
 //
 // what a form's own shape decides is asked once when the form is stated rather than here, so the
 // cases about a schema that nests and a credential a form must withhold are
@@ -122,8 +122,7 @@ describe('a submitted form', () => {
 	});
 
 	it('refuses a row index past the bound on a body’s shape', async () => {
-		// the index is the client's to choose and conform builds a sparse array up to it, so an
-		// unbounded one is a worker's cpu spent assembling a rejection nobody asked for.
+		// the index is the client's to choose, and nothing this app renders holds a list that long.
 		const body = complete();
 		body.append('allowed_origins[100000]', 'https://example.org');
 
@@ -136,6 +135,22 @@ describe('a submitted form', () => {
 
 		expect((thrown as Response).status).toBe(400);
 		await expect((thrown as Response).text()).resolves.toContain('allowed_origins[100000]');
+	});
+
+	it.each([[[0, 2]], [[1]]])('refuses a list whose rows are %j, which skip one', async (rows) => {
+		const skipped = complete();
+		skipped.delete('allowed_origins');
+		for (const row of rows) skipped.append(`allowed_origins[${row}]`, 'https://example.org');
+
+		let thrown: unknown;
+		try {
+			parseForm(skipped, FORM);
+		} catch (raised) {
+			thrown = raised;
+		}
+
+		expect((thrown as Response).status).toBe(400);
+		await expect((thrown as Response).text()).resolves.toContain('`allowed_origins` skips a row');
 	});
 
 	it('refuses a bracketed name that is not a row', async () => {

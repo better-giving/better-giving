@@ -5,7 +5,7 @@ How to run a deployment. What each environment value means is [Configuration](do
 ## Requirements
 
 - **Docker with Compose**, on a machine whose disk is local. The database is one SQLite file in WAL mode, and WAL needs shared memory that a network filesystem does not provide ([Architecture](docs/architecture.md))
-- **An `https` address in front of the container.** The app serves plain HTTP on port 3000. With Compose, a proxy you run ends TLS. On Fly, Fly's proxy ends TLS (`force_https` in `fly.toml`). PayPal, Chariot, NOWPayments, and Intuit deliver to `https` only. [Behind a proxy](#behind-a-proxy) has the one setting Compose needs
+- **An `https` address in front of the container.** The app serves plain HTTP on port 3000. With Compose, a proxy you run ends TLS. On Fly, Fly's proxy ends TLS (`force_https` in `fly.toml`). PayPal, Chariot, NOWPayments, and Intuit deliver to `https` only. [Behind a proxy](#behind-a-proxy) has what that proxy must pass and the one setting Compose needs
 - **A payment processor account: Stripe, PayPal, Chariot, NOWPayments, or any mix**, before a form can take gifts. What each one needs is [Configuration](docs/configuration.md#payments)
 - **An SMTP account on port 465**, for receipts ([Mail](docs/configuration.md#mail))
 
@@ -45,6 +45,8 @@ Build on the machine that runs it. `compose.yaml` builds from your checkout and 
 Put the `https` proxy in front, then set `BETTER_AUTH_URL` to the public origin and recreate ([Your address](docs/configuration.md#your-address)).
 
 ### Behind a proxy
+
+The proxy must pass the original `Host` header (in nginx, `proxy_set_header Host $http_host;`). Without it, sign-in, dashboard saves and supporter forms are refused.
 
 Set `TRUSTED_PROXY_HEADER` to the header your proxy writes the client address into, such as `x-forwarded-for`. Unset, every donor shares the proxy's one rate-limit bucket ([Your address](docs/configuration.md#your-address)).
 

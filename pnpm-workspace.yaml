@@ -12,7 +12,7 @@ catalog:
   #
   # `react` carries a second reason on top of that one: a second copy in one tree is a second
   # runtime — a component resolved against its own react dispatcher — so the pin is what keeps
-  # every package on one. its floor is react-router's, which peers `react >= 19.2.7` at 8.3.0. the
+  # every package on one. its floor is react-router's, which peers `react >= 19.2.7` at 8.5.5. the
   # react-router family carries it too, and more sharply: `react-router` holds the router's own
   # module state, so two copies in one tree are two routers, and `@react-router/dev` writes the
   # types the other two are read against — the three move together or not at all.
@@ -37,8 +37,9 @@ catalog:
   # them equal structurally rather than by review.
   #
   # `zod` and the `@conform-to/*` pair carry a coupling worth stating: `@conform-to/zod` is
-  # version-locked to `@conform-to/react`, and both are read against the `zod` major — packages/app
-  # alone declares them today; they stay catalogued so the pair and the `zod` major move together.
+  # version-locked to `@conform-to/react`, and both are read against the `zod` major. packages/app
+  # alone declares the pair, and packages/operator declares `zod` beside it; the pair stays
+  # catalogued so it and the `zod` major move together.
   #
   # the `@tiptap/*` set earns its catalog entry on a different rule from the rest: packages/app
   # alone declares it, but it is one block: `@tiptap/core`, `@tiptap/pm` and `@tiptap/react` peer on each
@@ -47,10 +48,10 @@ catalog:
   # minimal set for bold, italic, bullet and numbered lists, and links — `@tiptap/extension-list`
   # carries `BulletList`, `OrderedList` and `ListItem`.
   '@ark-ui/react': 5.39.2
-  '@conform-to/react': 1.21.1
-  '@conform-to/zod': 1.21.1
-  '@react-router/dev': 8.3.0
-  '@react-router/fs-routes': 8.3.0
+  '@conform-to/react': 1.21.5
+  '@conform-to/zod': 1.21.5
+  '@react-router/dev': 8.5.5
+  '@react-router/fs-routes': 8.5.5
   '@tiptap/core': 3.31.3
   '@tiptap/extension-bold': 3.31.3
   '@tiptap/extension-document': 3.31.3
@@ -70,12 +71,12 @@ catalog:
   happy-dom: 20.11.1
   react: 19.2.8
   react-dom: 19.2.8
-  react-router: 8.3.0
+  react-router: 8.5.5
   typescript: 6.0.3
   vite: 8.1.5
   vitest: 4.1.10
   xstate: 5.32.5
-  zod: 4.4.3
+  zod: 4.6.7
 # a machine installs the bindings for its own os and cpu. `libc: [glibc]` filters only packages
 # that declare a `libc` field, and @libsql's musl bindings declare none, so
 # `ignoredOptionalDependencies` below is what keeps them out of the glibc image. it applies to every

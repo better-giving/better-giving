@@ -119,8 +119,9 @@ describe('a start where no origin is pinned', () => {
 });
 
 /**
- * a request as the server entry hands it on behind a TLS-ending proxy with `TRUSTED_PROXY_HEADER`
- * unset: plain `http:` on the pinned host, stamped with the scheme the pin names.
+ * a request with no `Origin` as the server entry hands it on behind a TLS-ending proxy with
+ * `TRUSTED_PROXY_HEADER` unset: plain `http:` on the pinned host, stamped with the scheme the pin
+ * names.
  */
 function behindProxy(path: string, init: { cookie?: string; body?: FormData } = {}): Request {
 	const headers = new Headers({

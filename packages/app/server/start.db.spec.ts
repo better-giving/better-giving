@@ -58,6 +58,23 @@ describe('the server', () => {
 		expect(await response.text()).toContain('<form');
 	});
 
+	it('takes a form from an https page on its own host, and refuses one from another', async () => {
+		// the listener speaks plain http, as it does behind a proxy that ends TLS.
+		const post = (origin: string) =>
+			get('/login', {
+				method: 'POST',
+				headers: { origin },
+				body: new URLSearchParams({ identifier: 'admin', password: '' })
+			});
+
+		const own = await post(`https://${new URL(started.url).host}`);
+		const other = await post('https://elsewhere.example');
+
+		expect(await own.text()).toContain('name="identifier"');
+		expect(other.status).toBe(400);
+		expect(await other.text()).toBe('Bad Request');
+	});
+
 	it('serves /embed.js from the static directory with the headers _headers gives it', async () => {
 		const response = await get('/embed.js');
 
