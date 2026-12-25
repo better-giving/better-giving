@@ -151,7 +151,7 @@ describe('a solid that reads on the card', () => {
 		['cyan', '#00ffff'],
 		['an orange that takes white words', '#ff8a00']
 	])(
-		'goes no deeper than it has to, and keeps its hue and the side its words are on, for %s',
+		'goes no deeper than it has to, and keeps its hue, its strength and the side its words are on, for %s',
 		(_name, seed) => {
 			const radix = generateRadixColors({ ...RADIX_INPUTS, accent: seed });
 			const port = generateBrandScale(seed);
@@ -160,8 +160,10 @@ describe('a solid that reads on the card', () => {
 
 			expect(ink === '#ffffff').toBe(white);
 			expect(white ? lc(solid, ink) - 60 : lc(TRACK, solid) - 30).toBeLessThan(2);
-			const hue = (step = '') => new Color(step).to('oklch').coords[2];
-			expect(hue(port?.stepsWideGamut[8])).toBeCloseTo(hue(radix.accentScaleWideGamut[8]), 0);
+			const [, chroma = 0, hue = 0] = new Color(port?.stepsWideGamut[8] ?? '').to('oklch').coords;
+			const picked = new Color(radix.accentScaleWideGamut[8] ?? '').to('oklch').coords;
+			expect(chroma).toBeCloseTo(picked[1], 2);
+			expect(hue).toBeCloseTo(picked[2], 0);
 		}
 	);
 });

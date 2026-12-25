@@ -823,6 +823,30 @@ it.each(['form-edit-settings', 'form-edit-origins'])(
 	}
 );
 
+// conform puts the keyboard on the first nameless field of a form whose save was refused as a whole.
+// happy-dom keeps a nested field in its form whatever its `form` says, so what is read is the
+// attribute a browser goes by.
+it('keeps the color well out of the form, where a save refused as a whole would take the keyboard to it', () => {
+	expect(well(screen().root)?.getAttribute('form')).toBe('');
+});
+
+it('takes black picked in the well while its box is empty', () => {
+	const { root } = screen();
+	const picker = well(root);
+	if (picker === null) throw new Error('the screen drew no color well');
+
+	act(() => {
+		Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+			picker,
+			'#000000'
+		);
+		picker.dispatchEvent(new Event('input', { bubbles: true }));
+	});
+
+	expect(root.querySelector<HTMLInputElement>('input[name="brand_colour"]')?.value).toBe('#000000');
+	expect(saveIn(root, 'settings').getAttribute('aria-disabled')).not.toBe('true');
+});
+
 it('says a refused archive in the question while it is asked, and on the page once it is not', () => {
 	const actionData = refused('form-archive', { '': ['This form is already archived.'] });
 	const said = (root: HTMLElement) =>

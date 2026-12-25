@@ -25,9 +25,11 @@ export type BrandColourFieldProps = Pick<
  * a brand colour's box, the organisation's or one form's, with its well beside it, each following the
  * other: a hex typed in the box shows in the well, and a colour picked in the well is written into the
  * box the way typing it would be, so the form counts it and validates it as typed. the box is what
- * posts; the well has no name.
+ * posts; the well has no name and belongs to no form (`form=""`), because conform puts the keyboard on
+ * the first nameless control of a form whose save was refused as a whole.
  *
- * a colour input always holds a colour, black where none was given, so an empty well draws no fill
+ * a colour input always holds a colour, and picking the one it already holds sends no event. so an
+ * empty well holds a shade off black, which leaves black free to pick. an empty well draws no fill
  * (`.adm-swatch--well[data-empty]` in packages/operator/src/styles/adm.css) and is described as
  * empty in words the screen does not draw.
  */
@@ -73,10 +75,11 @@ export function BrandColourField({ defaultValue, wellLabel, ...box }: BrandColou
 					<label className="adm-wellwrap">
 						<input
 							type="color"
+							form=""
 							className="adm-swatch adm-swatch--well"
 							aria-label={wellLabel}
 							aria-describedby={hex ? undefined : emptyId}
-							value={hex ? colour.toLowerCase() : '#000000'}
+							value={hex ? colour.toLowerCase() : '#000001'}
 							data-empty={hex ? undefined : true}
 							onChange={picked}
 						/>
