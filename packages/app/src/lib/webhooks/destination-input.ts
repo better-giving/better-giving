@@ -6,8 +6,8 @@ import { WEBHOOK_EVENT_TYPES } from './catalog';
 // `destinationAddress` in $lib/server/webhooks/destinations.ts, which every path to the table
 // goes through; this states that one was typed, and that it carries no user name or password,
 // which the write refuses by the same rule ({@link carriesCredentials}) before any other: the
-// address is shown on the dashboard and in the mail a pause sends, so a credential in it would be
-// shown there too. the write refuses no events too.
+// address is shown on the dashboard, so a credential in it would be shown there too. the write
+// refuses no events too.
 
 /** what a destination taking no events is told, here and by the write that refuses one. */
 export const NO_EVENTS = 'choose at least one';

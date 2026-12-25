@@ -854,7 +854,9 @@ describe('mailPause() — the paused-destination mail', () => {
 			to: 'ops@hope.example',
 			subject: 'A webhook destination was paused'
 		});
-		expect(sent[0]?.text).toContain('Every delivery to crm.example.org has failed for 3 days');
+		expect(sent[0]?.text).toContain(
+			'Every delivery to the destination crm.example.org has failed for 3 days'
+		);
 		expect(sent[0]?.text).toContain(`${ORIGIN}/admin/integrations/webhooks/${target.id}`);
 	});
 

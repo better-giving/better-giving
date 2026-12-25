@@ -17,12 +17,15 @@ import { FOOTER } from './admin-alert';
 // the mail that tells every joined member a webhook destination was paused.
 //
 // sent once per pause, to the same people as ./admin-alert.tsx and in the same voice. only whoever
-// set up the site can open the destination's page, so the mail tells anyone else to forward it.
+// set up the site can open the destination's page (`STAFF_USER_ID`, AGENTS.md → Boundaries), so the
+// mail tells anyone else to forward it.
 //
 // the destination is named by its host alone. the path or query of a webhook address can hold a
-// secret, as Slack's and Zapier's do, and most members cannot open the page that shows the whole
-// address. the host sits in a code chip, never in quote marks: the chip is how an operator screen
-// sets a literal off inside a sentence (`.adm-code` in packages/operator/src/styles/base.css).
+// secret, as Slack's does
+// (https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/), and no member can
+// open the page that shows the whole address. the host sits in a code chip, never in quote marks:
+// the chip is how an operator screen sets a literal off inside a sentence (`.adm-code` in
+// packages/operator/src/styles/base.css).
 // "destination" is the one word for it, in this mail as on every screen.
 //
 // pure, the same as the alert: a model in, a subject and a body out. the address of the
@@ -87,7 +90,7 @@ export function template(data: DestinationPausedData): EmailTemplate {
 function why(cause: PauseCause, destination: ReactNode): ReactNode {
 	return cause.reason === 'failing' ? (
 		<>
-			Every delivery to {destination}
+			Every delivery to the destination {destination}
 			{` has failed for ${cause.days} days, so the destination has been paused.`}
 		</>
 	) : (
@@ -114,7 +117,7 @@ const CODE_STYLE: CSSProperties = {
 	color: CODE_INK,
 	borderRadius: RADIUS,
 	padding: box(SPACE_1, 0),
-	wordBreak: 'break-all'
+	overflowWrap: 'break-word'
 };
 
 const LINK_STYLE: CSSProperties = { margin: box(0, 0, SPACE_6), wordBreak: 'break-all' };
