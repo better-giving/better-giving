@@ -69,7 +69,7 @@ export function ColourPicker({
 		// ark closes by putting the keyboard back on the control, which would take it off whatever was
 		// pressed or tabbed to. closed here without that, and a frame later, once the hex box has handed
 		// over what was typed in it. a press on the page's scrollbar leaves the keyboard in the box, which
-		// hands over only as it leaves.
+		// hands the hex over once the keyboard is taken off it here.
 		onInteractOutside: (event) => {
 			event.preventDefault();
 			requestAnimationFrame(() => {
