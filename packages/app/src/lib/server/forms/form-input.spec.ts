@@ -276,7 +276,8 @@ describe('parseFormInput', () => {
 			benefitValueMinor: null,
 			amountLabels: [],
 			goalMinor: null,
-			landingUrl: null
+			landingUrl: null,
+			brandColour: null
 		});
 	});
 
@@ -522,7 +523,8 @@ describe('formInputValuesFrom', () => {
 		benefitValueMinor: null,
 		amountLabels: [],
 		goalMinor: null,
-		landingUrl: null
+		landingUrl: null,
+		brandColour: null
 	};
 
 	it('draws what a donor gets back into its two boxes, and blanks both where it is nothing', () => {
@@ -550,17 +552,19 @@ describe('formInputValuesFrom', () => {
 			benefit_value_minor: '',
 			goal_minor: '',
 			landing_url: '',
+			brand_colour: '',
 			allowed_origins: ['https://acme.org', 'https://give.acme.org'],
 			program_mode: 'none',
 			program_id: ''
 		});
 	});
 
-	it('re-parses the labels, the goal and the landing page to what is stored', () => {
+	it('re-parses the labels, the goal, the landing page and the colour to what is stored', () => {
 		const stored = {
 			amountLabels: [{ amountMinor: 5000, label: 'Feeds a family for a week' }],
 			goalMinor: 1_250_050,
-			landingUrl: 'https://www.example.org/thank-you'
+			landingUrl: 'https://www.example.org/thank-you',
+			brandColour: '#ff5a1f'
 		};
 		const boxes = formInputValuesFrom({ ...record, ...stored });
 
@@ -587,7 +591,8 @@ describe('formInputValuesFrom', () => {
 			benefitValueMinor: record.benefitValueMinor,
 			amountLabels: record.amountLabels,
 			goalMinor: record.goalMinor,
-			landingUrl: record.landingUrl
+			landingUrl: record.landingUrl,
+			brandColour: record.brandColour
 		});
 	});
 
@@ -676,7 +681,8 @@ describe('the program group', () => {
 		benefitValueMinor: null,
 		amountLabels: [],
 		goalMinor: null,
-		landingUrl: null
+		landingUrl: null,
+		brandColour: null
 	};
 
 	it('stores the mode a form asks nothing with, and no cause under it', () => {
@@ -836,6 +842,22 @@ describe('where a donor lands', () => {
 	])('refuses `%s`', (landing_url) => {
 		expect(Object.keys(rejectedForm(complete({ landing_url })))).toEqual(['landing_url']);
 	});
+});
+
+describe('a colour', () => {
+	it('is stored in one spelling, or as none at all', () => {
+		expect(parsedForm(complete({ brand_colour: ' #1F6FEB ' })).brandColour).toBe('#1f6feb');
+		expect(parsedForm(complete({ brand_colour: ' ' })).brandColour).toBeNull();
+	});
+
+	it.each(['1f6feb', '#1f6', 'orange', '#1f6feb80'])(
+		'refuses `%s`, saying what to write instead',
+		(brand_colour) => {
+			expect(rejectedForm(complete({ brand_colour }))).toEqual({
+				brand_colour: 'A `#` and six hex digits, like `#1f6feb`.'
+			});
+		}
+	);
 });
 
 /** a body as the sites group posts it: one entry per selected site, then the site input. */

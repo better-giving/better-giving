@@ -64,6 +64,7 @@ type ServedConfig = {
 	readonly amountLabels?: Readonly<Record<number, string>>;
 	readonly goal?: { readonly goalMinor: number; readonly raisedMinor: number };
 	readonly landingUrl?: string;
+	readonly brandColour?: string;
 	/** currencies served after `currency`, each at `feeRules` with presets of its own. */
 	readonly also?: readonly {
 		readonly code: string;
@@ -178,7 +179,8 @@ const APPEAL: ServedConfig = {
 		25000: 'Stocks a shelf'
 	},
 	goal: { goalMinor: 500_000, raisedMinor: 125_000 },
-	landingUrl: 'https://example.org/thank-you'
+	landingUrl: 'https://example.org/thank-you',
+	brandColour: '#0f766e'
 };
 
 /**
@@ -462,7 +464,7 @@ export const FIXTURES: Readonly<Record<FixtureName, Fixture>> = {
 	},
 	appeal: {
 		formId: APPEAL.formId,
-		note: 'Every rail, a label on each suggested amount but one, a goal, and a page of the site’s own after the gift.',
+		note: 'Every rail, a label on each suggested amount but one, a goal, a colour, and a page of the site’s own after the gift.',
 		load: async () => APPEAL
 	},
 	pinned: {

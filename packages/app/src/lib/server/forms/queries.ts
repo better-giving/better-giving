@@ -290,6 +290,7 @@ const FORM_DETAIL_COLUMNS = {
 	amountLabels: form.amountLabels,
 	goalMinor: form.goalMinor,
 	landingUrl: form.landingUrl,
+	brandColour: form.brandColour,
 	updatedAt: form.updatedAt
 } satisfies Record<keyof StoredForm, SQLiteColumn>;
 
@@ -324,7 +325,8 @@ function toColumns(input: ParsedForm) {
 		benefitValueMinor: input.benefitValueMinor,
 		amountLabels: encodeAmountLabels(input.amountLabels),
 		goalMinor: input.goalMinor,
-		landingUrl: input.landingUrl
+		landingUrl: input.landingUrl,
+		brandColour: input.brandColour
 	};
 }
 
@@ -859,7 +861,8 @@ export async function updateFormSettings(
 			benefitValueMinor: input.benefitValueMinor,
 			amountLabels: encodeAmountLabels(input.amountLabels),
 			goalMinor: input.goalMinor,
-			landingUrl: input.landingUrl
+			landingUrl: input.landingUrl,
+			brandColour: input.brandColour
 		})
 		.where(writable(db, id, version))
 		.returning({ id: form.id });

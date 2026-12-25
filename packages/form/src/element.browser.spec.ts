@@ -1584,6 +1584,25 @@ describe('the brand scale the element generates', () => {
 		paints(host, expected(seed));
 	});
 
+	it('paints the form’s own colour on a page that sets none', async () => {
+		const host = await mount({ ...CONFIG, brandColour: '#8e4ec6' });
+
+		paints(host, expected('#8e4ec6'));
+	});
+
+	it('paints the page’s colour over the form’s own, and the form’s once the page drops it', async () => {
+		seedAbove('#e5484d');
+		const host = await mount({ ...CONFIG, brandColour: '#8e4ec6' });
+		paints(host, expected('#e5484d'));
+
+		document.body.style.removeProperty('--donate-primary');
+		const own = expected('#8e4ec6');
+		await vi.waitFor(() => {
+			expect(bytes(host, '--accent-8')).toEqual(bytes(host, own['--accent-8'] as string));
+		});
+		paints(host, own);
+	});
+
 	it('follows a seed the host changes after mount', async () => {
 		const host = await mount();
 		host.style.setProperty('--donate-primary', '#e5484d');

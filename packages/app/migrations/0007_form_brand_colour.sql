@@ -1,0 +1,1 @@
+ALTER TABLE `form` ADD `brand_colour` text;

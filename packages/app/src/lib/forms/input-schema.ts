@@ -8,6 +8,7 @@ import {
 	readSuggestedAmounts
 } from './amounts';
 import { floorProblem, readBenefit } from './benefit';
+import { ORG_PROFILE_FIELD_RULES } from '@better-giving/operator/console/org-rules';
 import { ORIGIN_PROBLEMS, readOriginList } from '@better-giving/operator/origins';
 import { readLandingUrl } from './landing-url';
 import { PROGRAM_MODES, type ProgramMode } from './program-modes';
@@ -317,7 +318,9 @@ export const FORM_FIELD_RULES = {
 			if (problem !== null) {
 				ctx.issues.push({ code: 'custom', input: ctx.value, message: problem, continue: true });
 			}
-		})
+		}),
+	/** the form's own accent, held to the organisation's rule, and blank for the registry's. */
+	brand_colour: ORG_PROFILE_FIELD_RULES.brand_colour.prefault('')
 } as const;
 
 /**
@@ -608,11 +611,12 @@ export const FORM_BENEFIT_FIELDS = {
 	benefit_value_minor: FORM_FIELD_RULES.benefit_value_minor
 } as const;
 
-/** the labels, the goal and the landing page, which a page's own settings row never holds. */
+/** the labels, the goal, the landing page and the colour, which a page's own settings row never holds. */
 const FORM_APPEAL_FIELDS = {
 	amount_labels: FORM_FIELD_RULES.amount_labels.prefault([]),
 	goal_minor: FORM_FIELD_RULES.goal_minor,
-	landing_url: FORM_FIELD_RULES.landing_url
+	landing_url: FORM_FIELD_RULES.landing_url,
+	brand_colour: FORM_FIELD_RULES.brand_colour
 } as const;
 
 const FORM_ORIGINS_FIELDS = {

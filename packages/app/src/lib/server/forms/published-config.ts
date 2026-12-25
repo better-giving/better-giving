@@ -678,7 +678,9 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		// the placeholders `.env.example` ships count as set and still do not deliver.
 		receipts: mailDelivers(sources.env),
 		// omitted rather than sent empty: absent is the form's own thank-you screen.
-		...(form.landingUrl === null ? {} : { landingUrl: form.landingUrl })
+		...(form.landingUrl === null ? {} : { landingUrl: form.landingUrl }),
+		// absent is the design registry's own accent.
+		...(form.brandColour === null ? {} : { brandColour: form.brandColour })
 		// `monthlyAsk` stays declared on the contract in packages/form/src/v1.ts because `v1` is
 		// add-never-rename (CLAUDE.md), and nothing on either side touches it: no code here
 		// sets it and no code in packages/form/src/ reads it.

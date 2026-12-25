@@ -391,6 +391,9 @@ function amountLabels(value: unknown): Pick<FormConfig, 'amountLabels'> {
 	return Object.keys(labels).length === 0 ? {} : { amountLabels: labels };
 }
 
+/** a colour as the deployment stores one, the one spelling `brandColour` is served in. */
+const HEX_COLOUR = /^#[0-9a-f]{6}$/i;
+
 /** the goal as a config carries it, and `null` where either figure is unreadable or it aims at nothing. */
 function goal(value: unknown): FormGoal | null {
 	const source = record(value);
@@ -443,6 +446,7 @@ export function readFormConfig(value: unknown): FormConfig | null {
 	const altchaChallengeUrl = text(source.altchaChallengeUrl);
 	const raising = goal(source.goal);
 	const landingUrl = httpsUrl(source.landingUrl);
+	const brandColour = text(source.brandColour);
 	// two fields refuse the whole config rather than falling back when they are unreadable: this one,
 	// for the reason written on `program` above, and the sponsor below, for the one on `sponsorship`.
 	const cause = program(source.program);
@@ -469,6 +473,7 @@ export function readFormConfig(value: unknown): FormConfig | null {
 		...amountLabels(source.amountLabels),
 		...(raising === null ? {} : { goal: raising }),
 		...(landingUrl === null ? {} : { landingUrl }),
+		...(brandColour !== null && HEX_COLOUR.test(brandColour) ? { brandColour } : {}),
 		...cause,
 		...(turnstileSiteKey === null ? {} : { turnstileSiteKey }),
 		...(altchaChallengeUrl === null ? {} : { altchaChallengeUrl }),

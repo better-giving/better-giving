@@ -103,7 +103,8 @@ function record(
 				benefit_description: 'two gala tickets',
 				benefit_value_minor: '4',
 				goal_minor: '',
-				landing_url: ''
+				landing_url: '',
+				brand_colour: ''
 			},
 			originsBoxes: { allowed_origins: ['https://example.org'], new_site: '' }
 		},
@@ -312,6 +313,12 @@ it.each([
 			type(root, 'landing_url', 'https://www.example.org/thank-you'),
 		field: 'landing_url',
 		posts: 'https://www.example.org/thank-you'
+	},
+	{
+		what: 'color',
+		change: async (root: HTMLElement) => type(root, 'brand_colour', '#ff5a1f'),
+		field: 'brand_colour',
+		posts: '#ff5a1f'
 	},
 	{
 		what: 'amount’s label',
@@ -620,6 +627,31 @@ it('leaves the reason to the band over the page where that is why there is no pr
 	expect(root.textContent).not.toContain('The preview could not be loaded.');
 });
 
+it('draws the preview in the colour the box holds, before a save, on the element already up', () => {
+	const base = drawn({ ...servedConfig(FORM_ID), brandColour: '#0f766e' });
+	const seeded = record(false);
+	if (seeded.editor === null) throw new Error('the record drew no editor');
+	const { settingsBoxes } = seeded.editor;
+	const { root } = screen({
+		over: {
+			...base,
+			editor: { ...seeded.editor, settingsBoxes: { ...settingsBoxes, brand_colour: '#0f766e' } }
+		}
+	});
+	const element = root.querySelector('bg-donate-form');
+	const seed = () =>
+		element?.closest<HTMLElement>('[inert]')?.style.getPropertyValue('--donate-primary');
+	expect(seed()).toBe('#0f766e');
+
+	type(root, 'brand_colour', '#ff5a');
+	expect(seed()).toBe('#0f766e');
+	type(root, 'brand_colour', '#ff5a1f');
+	expect(seed()).toBe('#ff5a1f');
+	type(root, 'brand_colour', '');
+	expect(seed()).toBe('');
+	expect(root.querySelector('bg-donate-form')).toBe(element);
+});
+
 it('draws the preview again on the settings a save has just stored', async () => {
 	let config = servedConfig(FORM_ID);
 	const Stub = createRoutesStub([
@@ -771,7 +803,8 @@ it('draws an archived form as a record, with why it cannot change and nothing to
 				...record(false).values,
 				amount_labels: ['A meal'],
 				goal_minor: '2,500',
-				landing_url: 'https://www.example.org/thank-you'
+				landing_url: 'https://www.example.org/thank-you',
+				brand_colour: '#ff5a1f'
 			}
 		}
 	});
@@ -787,6 +820,7 @@ it('draws an archived form as a record, with why it cannot change and nothing to
 		'$25.00A meal',
 		'$2,500.00',
 		'https://www.example.org/thank-you',
+		'#ff5a1f',
 		'two gala tickets',
 		'$4.00',
 		'Home page, default, https://donations.example.orgexample.org'

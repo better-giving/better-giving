@@ -1,4 +1,5 @@
 import { formSnippet } from '@better-giving/form/embed/snippet';
+import type { FormConfig } from '@better-giving/form/v1';
 import { Modal } from '@better-giving/operator/behaviour/Dialog';
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { SaveButton } from '@better-giving/operator/components/controls/SaveButton';
@@ -11,11 +12,12 @@ import { Banner } from '@better-giving/operator/components/status/Banner';
 import { Mark } from '@better-giving/operator/components/status/Mark';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { ToastProvider } from '@better-giving/operator/components/status/Toasts';
+import { BRAND_COLOUR } from '@better-giving/operator/console/org-rules';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import { siteLabel } from '@better-giving/operator/origins';
 import { useSaveState } from '@better-giving/operator/save-state.react';
 import { getFormProps } from '@conform-to/react';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
 import {
 	data,
 	Form,
@@ -282,7 +284,8 @@ function editorBoxes(values: FormInputValues) {
 			benefit_description: values.benefit_description ?? '',
 			benefit_value_minor: values.benefit_value_minor ?? '',
 			goal_minor: values.goal_minor ?? '',
-			landing_url: values.landing_url ?? ''
+			landing_url: values.landing_url ?? '',
+			brand_colour: values.brand_colour ?? ''
 		},
 		originsBoxes: { allowed_origins: [...(values.allowed_origins ?? [])], new_site: '' }
 	};
@@ -617,6 +620,9 @@ function FormPage({ loaderData, actionData }: Route.ComponentProps) {
 
 	useLandedToast(loaderData, saved !== null ? 'Form updated' : created ? 'Form created' : null);
 
+	// the colour in the settings card's box, which the preview beside it is drawn in before a save.
+	const [colour, setColour] = useState(editor?.settingsBoxes.brand_colour ?? '');
+
 	// whether the archive's own outcome is on the screen. dropped the moment a later attempt comes
 	// back rejected: a confirmation sitting above a failure reads as one confused sentence.
 	const announcing = archivedJustNow && !actionData;
@@ -715,7 +721,12 @@ function FormPage({ loaderData, actionData }: Route.ComponentProps) {
 					{editor === null ? (
 						<StoredRecord data={loaderData} />
 					) : (
-						<Editor data={loaderData} editor={editor} actionData={actionData} />
+						<Editor
+							data={loaderData}
+							editor={editor}
+							actionData={actionData}
+							onColour={setColour}
+						/>
 					)}
 				</div>
 
@@ -733,6 +744,7 @@ function FormPage({ loaderData, actionData }: Route.ComponentProps) {
 						{loaderData.preview === null ? null : (
 							<Preview
 								preview={loaderData.preview}
+								colour={colour}
 								disabled={status !== 'live'}
 								blocked={loaderData.giftsBlocked}
 								deployer={loaderData.deployer}
@@ -798,16 +810,23 @@ function NoMethodSays({
 }
 
 /**
- * the form as its saved settings draw it. a picture: `inert` keeps every press, key and reader out,
- * since nothing in it acts, and `DonateForm`'s preview calls the server for nothing.
+ * the form as its saved settings draw it, in the colour its box holds. a picture: `inert` keeps every
+ * press, key and reader out, since nothing in it acts, and `DonateForm`'s preview calls the server for
+ * nothing.
+ *
+ * the colour is the page's seed around the form and not the config's, so a colour picked or cleared
+ * redraws the form that is up rather than mounting another.
  */
 function Preview({
 	preview,
+	colour,
 	disabled,
 	blocked,
 	deployer
 }: {
 	readonly preview: NonNullable<Route.ComponentProps['loaderData']['preview']>;
+	/** `#rrggbb`, or empty for none. */
+	readonly colour: string;
 	readonly disabled: boolean;
 	/** whether the band over the page already lists why there is no form to draw. */
 	readonly blocked: boolean;
@@ -834,11 +853,15 @@ function Preview({
 				)
 			) : (
 				<div className={`adm-formedit__frame${disabled ? ' adm-formedit__frame--off' : ''}`}>
-					<div className="adm-formedit__picture" inert>
+					<div
+						className="adm-formedit__picture"
+						inert
+						style={colour === '' ? undefined : ({ '--donate-primary': colour } as CSSProperties)}
+					>
 						{/* keyed by what it draws: the element reads its config once, as it is mounted. */}
 						<DonateForm
-							key={JSON.stringify(preview.config)}
-							config={preview.config}
+							key={JSON.stringify(withoutColour(preview.config))}
+							config={withoutColour(preview.config)}
 							reserve={preview.reserve}
 							preview
 						/>
@@ -848,6 +871,10 @@ function Preview({
 			)}
 		</section>
 	);
+}
+
+function withoutColour({ brandColour: _drawnAround, ...config }: FormConfig): FormConfig {
+	return config;
 }
 
 /** the sentence a form was refused with that belongs to no box, or nothing where there is none. */
@@ -870,11 +897,14 @@ function statusOptions(live: boolean) {
 function Editor({
 	data,
 	editor,
-	actionData
+	actionData,
+	onColour
 }: {
 	readonly data: Route.ComponentProps['loaderData'];
 	readonly editor: NonNullable<Route.ComponentProps['loaderData']['editor']>;
 	readonly actionData: AdminActionData;
+	/** told the colour box's value each time it holds a colour or nothing, and not while one is half typed. */
+	readonly onColour: (colour: string) => void;
 }) {
 	const [settingsForm, settings] = useAdminForm(FORM_EDIT_SETTINGS, actionData, {
 		defaultValue: editor.settingsBoxes
@@ -922,7 +952,13 @@ function Editor({
 		landed: false,
 		changed:
 			programChanged(seed, held) ||
-			textsChanged(seed, held, ['name', 'status', 'benefit_description', 'landing_url']) ||
+			textsChanged(seed, held, [
+				'name',
+				'status',
+				'benefit_description',
+				'landing_url',
+				'brand_colour'
+			]) ||
 			labelledAmountsChanged(seed, held, data.currency) ||
 			amountsChanged(
 				seed,
@@ -932,6 +968,10 @@ function Editor({
 			),
 		pending: submitting === FORM_EDIT_SETTINGS.id
 	});
+	const colour = typeof held.brand_colour === 'string' ? held.brand_colour.trim() : '';
+	useEffect(() => {
+		if (colour === '' || BRAND_COLOUR.test(colour)) onColour(colour);
+	}, [colour, onColour]);
 	const originsSave = useSaveState({
 		landed: false,
 		changed: originsChanged(editor.originsBoxes, originsForm.value),
@@ -976,7 +1016,11 @@ function Editor({
 							}}
 						/>
 						<FormAppealFields
-							boxes={{ goal_minor: settings.goal_minor, landing_url: settings.landing_url }}
+							boxes={{
+								goal_minor: settings.goal_minor,
+								landing_url: settings.landing_url,
+								brand_colour: settings.brand_colour
+							}}
 							currency={data.currency}
 						/>
 						<FormProgramFields
@@ -1204,6 +1248,13 @@ function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderDat
 					<div className="adm-setting">
 						<dt className="adm-setting__label">{FORM_FIELD_LABELS.landing_url}</dt>
 						<dd className="adm-setting__value adm-setting__value--wrap">{values.landing_url}</dd>
+					</div>
+				)}
+
+				{values.brand_colour && (
+					<div className="adm-setting">
+						<dt className="adm-setting__label">{FORM_FIELD_LABELS.brand_colour}</dt>
+						<dd className="adm-setting__value">{values.brand_colour}</dd>
 					</div>
 				)}
 

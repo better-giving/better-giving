@@ -4,15 +4,9 @@ import { type ChangeEvent, useState } from 'react';
 
 export type BrandColourFieldProps = Pick<
 	FieldProps,
-	| 'name'
-	| 'label'
-	| 'optional'
-	| 'hint'
-	| 'placeholder'
-	| 'error'
-	| 'aria-describedby'
-	| 'aria-invalid'
+	'name' | 'optional' | 'hint' | 'placeholder' | 'error' | 'aria-describedby' | 'aria-invalid'
 > & {
+	readonly label: string;
 	/** the box's id, which the well writes a picked colour into. */
 	readonly id: string;
 	/** what the box is drawn with: the stored colour, or empty. */
@@ -20,16 +14,16 @@ export type BrandColourFieldProps = Pick<
 };
 
 /**
- * the brand colour's box with its well beside it, each following the other: a hex typed in the box
- * shows in the well, and a colour picked in the well is written into the box the way typing it
- * would be, so the form counts it and validates it as typed. the box is what posts; the well has no
- * name.
+ * a brand colour's box, the organisation's or one form's, with its well beside it, each following the
+ * other: a hex typed in the box shows in the well, and a colour picked in the well is written into the
+ * box the way typing it would be, so the form counts it and validates it as typed. the box is what
+ * posts; the well has no name.
  *
  * a colour input always holds a colour, black where none was given, so an empty well draws no fill
  * (`.adm-swatch--well[data-empty]` in packages/operator/src/styles/adm.css) and is described as
  * empty in words the screen does not draw.
  */
-export function BrandColourField({ defaultValue, ...box }: BrandColourFieldProps) {
+export function BrandColourField({ defaultValue, label, ...box }: BrandColourFieldProps) {
 	const [typed, setTyped] = useState(defaultValue);
 	// a new seed — the save landed, the form was put back on it — is what the box holds again.
 	const [seed, setSeed] = useState(defaultValue);
@@ -50,6 +44,7 @@ export function BrandColourField({ defaultValue, ...box }: BrandColourFieldProps
 	return (
 		<Field
 			{...box}
+			label={label}
 			defaultValue={defaultValue}
 			spellCheck={false}
 			onInput={(event) => setTyped(event.currentTarget.value)}
@@ -61,7 +56,7 @@ export function BrandColourField({ defaultValue, ...box }: BrandColourFieldProps
 						<input
 							type="color"
 							className="adm-swatch adm-swatch--well"
-							aria-label="Pick the brand color"
+							aria-label={`Pick the ${label.toLowerCase()}`}
 							aria-describedby={hex ? undefined : emptyId}
 							value={hex ? typed.toLowerCase() : '#000000'}
 							data-empty={hex ? undefined : true}

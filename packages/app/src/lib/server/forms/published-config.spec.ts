@@ -70,6 +70,7 @@ function formRecord(overrides: Partial<FormRecord> = {}): FormRecord {
 		amountLabels: [],
 		goalMinor: null,
 		landingUrl: null,
+		brandColour: null,
 		...overrides
 	};
 }

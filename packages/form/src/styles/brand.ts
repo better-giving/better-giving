@@ -27,6 +27,10 @@ import { brandScaleCss, generateBrandScale } from './radix-scale';
  * registers, which is the registry's default accent step 9 (`--accent-9` in
  * ../registry/styles/themes/default.css). "the seed's default is the registry's accent 9" in
  * ./brand.spec.ts holds the three equal.
+ *
+ * so this value on a host page is a page that sets none, and the form's own colour is drawn over it
+ * (`brandSeedOf` below). only this spelling is: the same blue written as a hex or as `rgb()` computes
+ * to `rgb()`, and is the page's own.
  */
 export const UNSEEDED = 'oklch(0.5198 0.1225 247.31)';
 
@@ -40,16 +44,18 @@ export const BRAND_TOKENS = [
 const CARD_ROOT = ':host > [data-theme]';
 
 /**
- * the seed as the host computes it.
+ * the seed the card is drawn from: the page's, or `own`, the form's saved colour, where the page sets
+ * none, and nothing where neither does.
  *
  * `--donate-primary` is registered (./tokens.css), so the computed value is a colour an engine has
  * already serialized — `rgb()` for any legacy sRGB form or keyword, the function as written for the
  * rest — or the registered initial value where nothing above the element sets one.
  */
-export function brandSeedOf(host: Element): string {
+export function brandSeedOf(host: Element, own: string | null = null): string {
 	const view = host.ownerDocument.defaultView;
 	if (view === null) return '';
-	return view.getComputedStyle(host).getPropertyValue('--donate-primary').trim();
+	const set = view.getComputedStyle(host).getPropertyValue('--donate-primary').trim();
+	return set === UNSEEDED || set === '' ? (own ?? '') : set;
 }
 
 /** the keyframes `seedWatch` below runs, which change nothing; only the run is wanted. */
@@ -105,7 +111,7 @@ const APPROXIMATED = (() => {
  * card, which keeps the registry's own.
  */
 export function brandCss(seed: string): string {
-	if (seed === UNSEEDED || seed === '') return WATCH_KEYFRAMES;
+	if (seed === '') return WATCH_KEYFRAMES;
 	const scale = generateBrandScale(seed);
 	return `${WATCH_KEYFRAMES}\n${scale === null ? APPROXIMATED : brandScaleCss(CARD_ROOT, scale)}`;
 }

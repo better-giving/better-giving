@@ -26,7 +26,8 @@ export const FORM_TEXT_FIELDS = [
 	'benefit_description',
 	'benefit_value_minor',
 	'goal_minor',
-	'landing_url'
+	'landing_url',
+	'brand_colour'
 ] as const;
 
 /**
@@ -86,6 +87,7 @@ export const FORM_FIELD_LABELS: Record<FormInputField, string> = {
 	benefit_value_minor: 'Fair market value',
 	goal_minor: 'Goal',
 	landing_url: 'Page after giving',
+	brand_colour: 'Color',
 	// the pair is one decision, so both halves are refused under the one word. neither says `cause`,
 	// which is the schema's word for the table and not a fundraiser's.
 	program_mode: 'Program',

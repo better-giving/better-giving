@@ -17,8 +17,9 @@
 // mapping, APCA) and the curve it borrows from bezier-easing 2.1.0 are ported beside it, operation
 // for operation, so a step comes out bit for bit what the generator writes —
 // ./radix-scale.spec.ts runs the original on its own dependencies against this and holds every
-// output identical. it departs in three places, each held by a spec of its own: a seed's alpha and
-// a `none` channel (`parseSeed`), and a seed with no triangle to mix by (`mixRatio`). the radix
+// output identical. it departs in four places, each held by a spec of its own: a seed's alpha and
+// a `none` channel (`parseSeed`), a seed with no triangle to mix by (`mixRatio`), and a seed whose
+// solid would not read on the card, which is drawn deeper (`readableStep9`). the radix
 // light scales the generator searches are @radix-ui/colors 3.0.0's display-p3 values, copied below.
 //
 // nothing here touches a document. the element runs it in the browser (./brand.ts) and the
@@ -566,6 +567,44 @@ function getStep9Colors(scale: Scale, accentBaseColor: Coords): [Coords, Coords]
 	return [accentBaseColor, getTextColor(accentBaseColor)];
 }
 
+/** the Lc a button's words need on their fill (../registry/styles/colors.css). */
+const LABEL_LC = 60;
+
+/** the Lc the edge of a shape needs on what is around it (../registry/styles/colors.css). */
+const SHAPE_LC = 30;
+
+/** a colour as the eight-bit sRGB hex paints it, which is what a contrast is read off. */
+function painted(color: Coords): Coords {
+	return toOklch('srgb', srgbBytes(color).map((byte) => byte / 255) as Coords);
+}
+
+/**
+ * step 9 and its ink, step 9 moved down in lightness to the first value that reads: a goal bar, a
+ * ticked box and a button apart from the ground behind them, and white words on it.
+ *
+ * the generator leaves a pale or bright seed where it is, so a yellow goal bar is drawn at its own
+ * track's lightness, and it takes white ink from Lc 40. the ground is the track under a goal bar, the
+ * registry's `--panel`, grey 3, which is the darkest step 9 is drawn on. the dark ink needs no floor
+ * of its own: on a step 9 this far off that ground it reads at `LABEL_LC` already.
+ */
+function readableStep9([color, ink]: [Coords, Coords], ground: Coords): [Coords, Coords] {
+	const [, C, H] = color;
+	let nine = color;
+	let on = ink;
+	const reads = () => {
+		const fill = painted(nine);
+		return (
+			Math.abs(contrastAPCA(ground, fill)) >= SHAPE_LC &&
+			(on[0] < 1 || Math.abs(contrastAPCA(fill, on)) >= LABEL_LC)
+		);
+	};
+	while (nine[0] > 0 && !reads()) {
+		nine = [nine[0] - 0.005, C, H];
+		on = getTextColor(nine);
+	}
+	return [nine, on];
+}
+
 /** the generator's `getButtonHoverColor`: step 9 moved in lightness, its chroma and hue a step's. */
 function getButtonHoverColor(source: Coords, scales: readonly Scale[]): Coords {
 	const [L, C, H] = source;
@@ -684,8 +723,8 @@ const BACKGROUND: Coords = toOklch('srgb', [1, 1, 1]);
 
 /**
  * the grey the registry's default theme was generated with (`--gray` in the head of
- * ../registry/styles/themes/default.css), the generator's `gray` input. it reaches only a pure white
- * or black seed, which takes the grey scale's tint.
+ * ../registry/styles/themes/default.css), the generator's `gray` input. it reaches a pure white or
+ * black seed, which takes the grey scale's tint, and is the ground `readableStep9` reads a solid on.
  */
 export const REGISTRY_GRAY_SEED = '#e2e8f0';
 
@@ -707,8 +746,8 @@ function grayScaleColors(): Scale {
 
 /**
  * the brand scale for one seed, the generator's `generateRadixColors` with `appearance: 'light'`,
- * the seed as `accent`, `REGISTRY_GRAY_SEED` as `gray` and `#ffffff` as `background`. `null` for a
- * seed `parseSeed` above does not read.
+ * the seed as `accent`, `REGISTRY_GRAY_SEED` as `gray` and `#ffffff` as `background`, its solid held
+ * to what reads on the card (`readableStep9`). `null` for a seed `parseSeed` above does not read.
  */
 export function generateBrandScale(seed: string): BrandScale | null {
 	const parsed = parseSeed(seed);
@@ -723,7 +762,10 @@ export function generateBrandScale(seed: string): BrandScale | null {
 		accentScaleColors = grayScaleColors().map((color): Coords => [...color]);
 	}
 
-	const [accent9Color, accentContrastColor] = getStep9Colors(accentScaleColors, accentBaseColor);
+	const [accent9Color, accentContrastColor] = readableStep9(
+		getStep9Colors(accentScaleColors, accentBaseColor),
+		nth(grayScaleColors(), 2)
+	);
 	accentScaleColors[8] = accent9Color;
 	accentScaleColors[9] = getButtonHoverColor(accent9Color, [accentScaleColors]);
 
