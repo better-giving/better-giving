@@ -2,6 +2,7 @@ import { Button } from '@better-giving/operator/components/controls/Button';
 import { CheckboxGroup } from '@better-giving/operator/components/forms/CheckboxGroup';
 import { Section } from '@better-giving/operator/components/shell/Layout';
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { ColourPicker } from '../colour-picker';
 import buildingMark from './org-building.svg';
 import { qrPng, qrShape } from './qr-png';
 
@@ -79,19 +80,16 @@ export function QrCode({ name, address, fileId, logo }: QrCodeProps) {
 					</p>
 				</div>
 				<div className="adm-actions">
-					<label className="adm-field__label" htmlFor={`${id}-color`}>
+					<label className="adm-field__label" id={`${id}-color-label`} htmlFor={`${id}-color`}>
 						Color
 					</label>
-					{/* carries the well's target (`.adm-wellwrap` in packages/operator/src/styles/adm.css). */}
-					<label className="adm-wellwrap">
-						<input
-							id={`${id}-color`}
-							type="color"
-							className="adm-swatch adm-swatch--well"
-							value={color}
-							onChange={(event) => setColor(event.currentTarget.value)}
-						/>
-					</label>
+					<ColourPicker
+						id={`${id}-color`}
+						labelId={`${id}-color-label`}
+						label="Color"
+						colour={color}
+						onPick={setColor}
+					/>
 					<CheckboxGroup
 						id={`${id}-logo`}
 						items={[

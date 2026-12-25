@@ -28,6 +28,10 @@ const NOT_A_GROUND = new Map([
 	['.adm-menulist, .adm-selectlist', "a menu's and a select's list, which hold rows and no field"],
 	['.adm-cal', 'the calendar a date field opens, which holds day presses and no field'],
 	[
+		'.adm-colour__panel',
+		'the color picker, which holds its own square, slider and hex and no date'
+	],
+	[
 		".adm-cropper__handle:is( [data-position='nw'], [data-position='ne'], [data-position='sw'], [data-position='se'] )",
 		"a crop handle's grip, which holds nothing"
 	]
@@ -156,7 +160,7 @@ describe('what floats over the flow is flat, with the step-6 edge', () => {
 		expect(token('--admin-overlay-border')).toBe('var(--admin-neutral-6)');
 	});
 
-	it.each(['.adm-menulist, .adm-selectlist', '.adm-cal'])(
+	it.each(['.adm-menulist, .adm-selectlist', '.adm-cal', '.adm-colour__panel'])(
 		'%s draws the overlay edge and no shadow',
 		(selector) => {
 			const rule = rulesIn(css).find((one) => one.selector === selector)?.stated;

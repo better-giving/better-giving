@@ -2,6 +2,7 @@ import { act, createElement, type ReactNode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, redirect, useLoaderData } from 'react-router';
 import { expect, it, onTestFinished, vi } from 'vitest';
+import { colourShown, pickColour } from '$lib/admin/colour-picker.testing';
 import { toasts } from '$lib/admin/toasts.testing';
 import { RESERVE_HEIGHTS, servedConfig } from '$lib/donate/hydrate-form.testing';
 import { WHICH_FORM } from '$lib/forms/definition';
@@ -90,6 +91,7 @@ function record(
 		status,
 		currency: 'USD',
 		archived: false,
+		orgColour: null,
 		editor: {
 			settingsBoxes: {
 				name: values.name,
@@ -316,7 +318,7 @@ it.each([
 	},
 	{
 		what: 'color',
-		change: async (root: HTMLElement) => type(root, 'brand_colour', '#ff5a1f'),
+		change: (root: HTMLElement) => pickColour(root, '#ff5a1f'),
 		field: 'brand_colour',
 		posts: '#ff5a1f'
 	},
@@ -627,28 +629,27 @@ it('leaves the reason to the band over the page where that is why there is no pr
 	expect(root.textContent).not.toContain('The preview could not be loaded.');
 });
 
-it('draws the preview in the colour the box holds, before a save, on the element already up', async () => {
+const colourBox = (root: HTMLElement) =>
+	root.querySelector<HTMLInputElement>('input[name="brand_colour"]');
+
+it('draws the preview in the colour the field shows, before a save, on the element already up', async () => {
 	const base = drawn({ ...servedConfig(FORM_ID), brandColour: '#0f766e' });
-	const seeded = record(false);
-	if (seeded.editor === null) throw new Error('the record drew no editor');
-	const { settingsBoxes } = seeded.editor;
-	const { root } = screen({
-		over: {
-			...base,
-			editor: { ...seeded.editor, settingsBoxes: { ...settingsBoxes, brand_colour: '#0f766e' } }
-		}
-	});
+	const { root } = screen({ over: { ...base, orgColour: '#0f766e' } });
 	const element = root.querySelector('bg-donate-form');
 	const seed = () =>
 		element?.closest<HTMLElement>('[inert]')?.style.getPropertyValue('--donate-primary');
+	expect(colourShown(root)).toBe('Organization color');
 	expect(seed()).toBe('#0f766e');
 
-	type(root, 'brand_colour', '#ff5a');
-	expect(seed()).toBe('#0f766e');
-	type(root, 'brand_colour', '#ff5a1f');
+	await pickColour(root, '#ff5a1f');
+	expect(colourShown(root)).toBe('#FF5A1F');
 	expect(seed()).toBe('#ff5a1f');
-	type(root, 'brand_colour', '');
-	expect(seed()).toBe('');
+
+	await press(buttonReading(root, 'Use organization color'));
+	expect(colourShown(root)).toBe('Organization color');
+	expect(seed()).toBe('#0f766e');
+	expect(colourBox(root)?.value).toBe('');
+	expect(saveIn(root, 'settings').getAttribute('aria-disabled')).toBe('true');
 	expect(root.querySelector('bg-donate-form')).toBe(element);
 
 	// the stored colour is not in the form's own config, which would draw it once the box is empty
@@ -658,24 +659,15 @@ it('draws the preview in the colour the box holds, before a save, on the element
 	expect(await read(FORM_ID)).not.toHaveProperty('brandColour');
 });
 
-/** the well beside the colour's box. */
-const well = (root: HTMLElement) =>
-	root.querySelector<HTMLInputElement>('input[aria-label="Pick the color"]');
+it('leaves a form on the organization’s color where the picker is only looked at', async () => {
+	const { root } = screen({ over: { orgColour: '#0f766e' } });
+	await pickColour(root, '#0F766E');
 
-it('offers no save for the stored colour typed in capitals or with a space around it', () => {
-	const { editor } = record(false);
-	if (editor === null) throw new Error('the record drew no editor');
-	const settingsBoxes = { ...editor.settingsBoxes, brand_colour: '#ff5a1f' };
-	const { root } = screen({ over: { editor: { ...editor, settingsBoxes } } });
-
-	type(root, 'brand_colour', ' #FF5A1F ');
+	expect(colourBox(root)?.value).toBe('');
 	expect(saveIn(root, 'settings').getAttribute('aria-disabled')).toBe('true');
-	expect(well(root)?.value).toBe('#ff5a1f');
-	type(root, 'brand_colour', '#FF5A1E');
-	expect(saveIn(root, 'settings').getAttribute('aria-disabled')).not.toBe('true');
 });
 
-it('puts the well back with its box when another setting changed elsewhere, and on another form', async () => {
+it('puts the color back when another setting changed elsewhere, and on another form', async () => {
 	const { editor } = record(false);
 	if (editor === null) throw new Error('the record drew no editor');
 	let show: (over: Partial<Loaded>) => void = () => {};
@@ -691,22 +683,17 @@ it('puts the well back with its box when another setting changed elsewhere, and 
 	};
 	const Stub = createRoutesStub([{ path: '/admin/forms/:id', Component: Page }]);
 	const root = mount(createElement(Stub, { initialEntries: [RECORD] }));
-	const box = () => root.querySelector<HTMLInputElement>('input[name="brand_colour"]')?.value;
-
-	type(root, 'brand_colour', '#ff5a1f');
-	expect(well(root)?.value).toBe('#ff5a1f');
+	await pickColour(root, '#ff5a1f');
+	expect(colourBox(root)?.value).toBe('#ff5a1f');
 	const settingsBoxes = { ...editor.settingsBoxes, goal_minor: '900' };
-	const held = root.querySelector('input[name="brand_colour"]');
 	await act(async () => show({ editor: { ...editor, settingsBoxes } }));
-	// the same box, so a save pressed from it leaves the keyboard in it
-	expect(root.querySelector('input[name="brand_colour"]')).toBe(held);
-	expect(box()).toBe('');
-	expect(well(root)?.hasAttribute('data-empty')).toBe(true);
+	expect(colourBox(root)?.value).toBe('');
+	expect(colourShown(root)).toBe('Default color');
 
-	type(root, 'brand_colour', '#ff5a1f');
+	await pickColour(root, '#ff5a1f');
 	await act(async () => show({ id: 'frm_another', editor: { ...editor, settingsBoxes } }));
-	expect(box()).toBe('');
-	expect(well(root)?.hasAttribute('data-empty')).toBe(true);
+	expect(colourBox(root)?.value).toBe('');
+	expect(colourShown(root)).toBe('Default color');
 });
 
 it('draws the preview again on the settings a save has just stored', async () => {
@@ -822,60 +809,6 @@ it.each(['form-edit-settings', 'form-edit-origins'])(
 		expect(root.textContent).toContain('This form has changed. Reload the page.');
 	}
 );
-
-// conform puts the keyboard on the first nameless field of a form whose save was refused as a whole.
-// happy-dom keeps a nested field in its form whatever its `form` says, so what is read is the
-// attribute a browser goes by.
-it('keeps the color well out of the form, where a save refused as a whole would take the keyboard to it', () => {
-	expect(well(screen().root)?.getAttribute('form')).toBe('');
-});
-
-/** picks a color in the well, as its picker reports one. */
-async function pick(root: HTMLElement, colour: string): Promise<void> {
-	const picker = well(root);
-	if (picker === null) throw new Error('the screen drew no color well');
-	await act(async () => {
-		Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(picker, colour);
-		picker.dispatchEvent(new Event('input', { bubbles: true }));
-	});
-}
-
-const colourBox = (root: HTMLElement) =>
-	root.querySelector<HTMLInputElement>('input[name="brand_colour"]');
-
-it('takes black picked in the well while its box is empty', async () => {
-	const { root } = screen();
-	await pick(root, '#000000');
-
-	expect(colourBox(root)?.value).toBe('#000000');
-	expect(saveIn(root, 'settings').getAttribute('aria-disabled')).not.toBe('true');
-});
-
-it('empties the box again when a pick begun on an empty well is backed out of', async () => {
-	const { root } = screen();
-	const opened = well(root)?.value ?? '';
-	await pick(root, '#ff5a1f');
-	expect(colourBox(root)?.value).toBe('#ff5a1f');
-
-	// Escape in chrome's picker reports the color it was opened on.
-	await pick(root, opened);
-	expect(colourBox(root)?.value).toBe('');
-	expect(well(root)?.hasAttribute('data-empty')).toBe(true);
-	expect(saveIn(root, 'settings').getAttribute('aria-disabled')).toBe('true');
-});
-
-it('says under its box what a color has to be, and posts nothing', async () => {
-	const { root, posted } = screen();
-	type(root, 'brand_colour', 'red');
-	await press(saveIn(root, 'settings'));
-
-	expect(posted).toEqual([]);
-	expect(colourBox(root)?.getAttribute('aria-invalid')).toBe('true');
-	const described = colourBox(root)?.getAttribute('aria-describedby')?.split(' ') ?? [];
-	expect(described.map((id) => document.getElementById(id)?.textContent)).toContain(
-		'A # and six hex digits, like #1f6feb.'
-	);
-});
 
 it('says a refused archive in the question while it is asked, and on the page once it is not', () => {
 	const actionData = refused('form-archive', { '': ['This form is already archived.'] });

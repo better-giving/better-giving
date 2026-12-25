@@ -482,6 +482,14 @@ describe('GET /api/v1/forms/:id/config', () => {
 		});
 	});
 
+	it('serves the organisation’s colour to a form with none, and the form’s own once it has one', async () => {
+		await client.execute("update org_profile set brand_colour = '#0f766e'");
+		expect(await (await get()).json()).toMatchObject({ brandColour: '#0f766e' });
+
+		await ask();
+		expect(await (await get()).json()).toMatchObject({ brandColour: '#ff5a1f' });
+	});
+
 	it('says none of the four for a form that sets none', async () => {
 		const served = await (await get()).json();
 		for (const key of ['amountLabels', 'goal', 'landingUrl', 'brandColour']) {

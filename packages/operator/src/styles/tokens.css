@@ -720,7 +720,8 @@
 		   worn by whatever reaches for it turns into decoration. a new wearer joins this list and
 		   ./adm.css in one change, never by itself.
 		     - controls round by nature: a choice chip in a wrapping row, the range slider's thumb,
-		       track and fill, and the calendar's two steps and its days.
+		       track and fill, the color picker's thumbs and hue track, and the calendar's two steps and
+		       its days.
 		   the descriptive status word is round too, and its corner is the registry badge's own
 		   rather than this one.
 		   the two kinds cannot be confused, and the edge is what keeps them apart: a control is
@@ -759,7 +760,7 @@
 		/* ---- edges ----------------------------------------------------------------------
 
 		   what ./adm.css draws casts no shadow. what floats over the flow — a menu, a select's list,
-		   a finder's list and the calendar — is told
+		   a finder's list, the calendar and the color picker — is told
 		   from what it covers by this step-6 edge, the same subtle border a plane wears on the page.
 		   depth is a change of surface or a rule and nothing else. the dialog is the registry's, and
 		   its elevation is the registry's too (the head of this file). */

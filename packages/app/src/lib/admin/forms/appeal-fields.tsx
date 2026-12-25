@@ -3,7 +3,7 @@ import { MarkedText } from '@better-giving/operator/marked-text.react';
 import type { SyntheticEvent } from 'react';
 import { currencySymbol } from '$lib/donations/money';
 import { FORM_FIELD_LABELS } from '$lib/forms/fields';
-import { BrandColourField } from '../settings/brand-colour-field';
+import { BrandColourField, REGISTRY_COLOUR } from '../settings/brand-colour-field';
 import { drawAmountEntry, keyInAmountBox, regroupAmountBox } from '../amount-box';
 import { type Box, boxProps } from '../use-admin-form';
 
@@ -14,7 +14,8 @@ import { type Box, boxProps } from '../use-admin-form';
 
 export function FormAppealFields({
 	boxes,
-	currency
+	currency,
+	orgColour
 }: {
 	readonly boxes: {
 		readonly goal_minor: Box;
@@ -22,6 +23,8 @@ export function FormAppealFields({
 		readonly brand_colour: Box;
 	};
 	readonly currency: string;
+	/** the organisation's colour, which a form with none of its own is drawn in. */
+	readonly orgColour: string | null;
 }) {
 	const { goal_minor: goal, landing_url: landing, brand_colour: colour } = boxes;
 	const regroup = (event: SyntheticEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -57,12 +60,13 @@ export function FormAppealFields({
 				error={message(landing)}
 			/>
 			<BrandColourField
+				id={colour.id}
+				name={colour.name}
 				label={FORM_FIELD_LABELS.brand_colour}
-				wellLabel="Pick the color"
-				optional
-				placeholder="#1f6feb"
-				{...boxProps(colour)}
 				defaultValue={colour.defaultValue ?? ''}
+				fallback={
+					orgColour === null ? REGISTRY_COLOUR : { colour: orgColour, words: 'Organization color' }
+				}
 				error={message(colour)}
 			/>
 		</>
