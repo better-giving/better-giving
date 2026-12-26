@@ -547,10 +547,14 @@ const DISABLED = 'This form has been disabled';
 const drawn = (config = servedConfig(FORM_ID)) =>
 	({ preview: { kind: 'form', config, reserve: RESERVE_HEIGHTS } }) as unknown as Partial<Loaded>;
 
-it('draws the form as a picture nothing can press, and says so where it takes no gifts', () => {
+it('draws the form as a picture nothing can press, and says so where it takes no gifts', async () => {
 	const { root: draft } = screen({ over: drawn() });
 	expect(draft.querySelector('bg-donate-form')?.closest('[inert]')).not.toBeNull();
 	expect(draft.textContent).toContain(DISABLED);
+
+	// each preview imports the gift form. a second import begun while the first is unanswered gets the
+	// real module and not the mock, and loads the whole form behind the cases after this one.
+	await vi.dynamicImportSettled();
 
 	const { root: live } = screen({ status: 'live', over: drawn() });
 	expect(live.querySelector('bg-donate-form')).not.toBeNull();
