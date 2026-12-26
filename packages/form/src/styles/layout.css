@@ -1079,8 +1079,9 @@ form {
 }
 
 /*
- * one list, one bordered box, one row per value with space between rows. a row is its label and
- * its value, and the control that copies the value at the row's end where it has one.
+ * one list, one bordered box, one row per value. the list holds the space: its rows stand further
+ * apart than they stand from its edge, so each reads alone with no line between. a row is its label
+ * and its value, and the control that copies the value at the row's end where it has one.
  *
  * the summary reads across — the label at the start and the value at the end of one line — and the
  * details read down, the label over the value it names, because a details value is what a donor
@@ -1089,8 +1090,9 @@ form {
 .pledge-list {
 	display: flex;
 	flex-direction: column;
+	row-gap: var(--_sp5);
 	margin: 0;
-	padding: 0 var(--_sp4);
+	padding: var(--_sp4);
 }
 
 .pledge-row {
@@ -1098,17 +1100,6 @@ form {
 	grid-template-columns: minmax(0, 1fr) auto;
 	align-items: center;
 	column-gap: var(--_sp3);
-	padding-block: var(--_sp3);
-}
-
-/*
- * on the pending screen, the takeover whose shown pledge block draws its details list, the
- * lists are long and read down, so a row stands tighter than the thank-you's: the registry's
- * spacing step (`--ds-spacing`, a quarter of `--ds-rem`) two and a half times over, which it
- * declares on its classes alone and ./tokens.css lists as a registry gap.
- */
-.takeover:has(> .pledge:not([hidden])):has(.pledge-details:not([hidden])) .pledge-row {
-	padding-block: calc(var(--ds-rem) * 0.25 * 2.5);
 }
 
 /*
@@ -1121,7 +1112,10 @@ form {
 	align-items: baseline;
 }
 
-/* a detail's label stands half a registry spacing step over its value (the step as above). */
+/*
+ * a detail's label stands half a registry spacing step over its value (`--ds-spacing`, a quarter of
+ * `--ds-rem`, which the registry declares on its classes alone and ./tokens.css lists as a gap).
+ */
 .pledge-details .pledge-row {
 	row-gap: calc(var(--ds-rem) * 0.25 * 0.5);
 }

@@ -189,7 +189,7 @@ export function GiftDetail({
 				<header className="ds-card-header">
 					<h2 id="gift-card-title">Gift</h2>
 				</header>
-				<div className="ds-card-body adm-record__body">
+				<div className="ds-card-body">
 					<dl>
 						<Row label="Donor">{gift.donorName}</Row>
 						<Row label="Email">{gift.donorEmail ?? 'None'}</Row>

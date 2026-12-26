@@ -16,7 +16,7 @@ describe('a stacked setting row', () => {
 		const rules = rulesIn(css);
 		const wide = rules.findIndex(
 			({ selector, stated }) =>
-				selector === '.adm-setting' && stated.get('grid-template-columns')?.includes('20rem')
+				selector === '.adm-setting' && stated.get('grid-template-columns')?.includes('14rem')
 		);
 		const stacked = rules.findIndex(({ selector }) => selector === '.adm-setting--stacked');
 		expect(wide).toBeGreaterThan(-1);

@@ -205,8 +205,8 @@ export default function DataRecordCardPreview() {
 					</>
 				}
 			/>
-			{/* a card with rows attached under the origins: the setting rows drop their own rule inside
-			    a card, so the card's border is the only line. */}
+			{/* a card with rows attached under the origins: the setting rows draw no line, so the card's
+			    border is the only one. */}
 			<RecordCard
 				titleAs="h3"
 				title="Winter appeal"

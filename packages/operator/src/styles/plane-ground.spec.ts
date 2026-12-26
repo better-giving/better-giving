@@ -216,14 +216,3 @@ describe('no shadow is depth', () => {
 		expect(tokens.match(/--admin-elevation-[\w-]+/g) ?? []).toEqual([]);
 	});
 });
-
-describe('a rule drawn inside a plane is the page’s own', () => {
-	it('declares one rule colour, with no quieter one for a plane', () => {
-		expect(tokens.match(/--admin-(divider-plane|rule-plane)\b/g) ?? []).toEqual([]);
-		expect(
-			rulesIn(css).filter(({ stated }) =>
-				/divider-plane|rule-plane/.test([...stated.values()].join(' '))
-			)
-		).toEqual([]);
-	});
-});

@@ -2721,10 +2721,10 @@ export function createCard(
 	});
 
 	// the contribution to the sponsor, where the card asks one: on the review step a group with a
-	// step of its own over and under it, one line with the ask at its start and the chips at its end, the custom
-	// box under it while the pencil chip is picked, then the refusal and the platform's line. what a
-	// pick comes to is the summary's sponsor row (`sponsorRow` below), on every screen that charges
-	// one.
+	// step of its own over and under it, one line with the ask at its start and the chips at its end,
+	// the custom box under it while the pencil chip is picked, then the refusal and the platform's
+	// line. what a pick comes to is the summary's sponsor row (`sponsorRow` below), on every screen
+	// that charges one.
 	// whether the group stands at all is `contribution` on the projection (./connect.ts).
 	const sponsorShort = sponsorShortName(config.sponsor?.legalName ?? '');
 	const contributionName = make(doc, 'span', { class: 'row-label', id: 'contribution-label' }, [

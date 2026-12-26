@@ -24,7 +24,7 @@ import './app.css';
  * gutter (six and five of its quarter-rem steps). the gutter is load-bearing rather than
  * decoration — with none a full-width specimen sits flush against the viewport edge, which is a
  * width no screen puts it at and a state the specimen is then wrong about. `.adm-section`
- * (packages/operator/src/styles/adm.css) on each preview is the rule between one component's
+ * (packages/operator/src/styles/adm.css) on each preview is the space between one component's
  * specimens and the next's, without which a page of dozens runs together and a reader cannot tell
  * whose state they are looking at.
  */

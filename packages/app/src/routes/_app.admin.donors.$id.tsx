@@ -167,7 +167,7 @@ export default function Donor({ loaderData }: Route.ComponentProps) {
 				empty="No donations yet"
 			/>
 
-			<dl className="ds-dl ds-dl-cols">
+			<dl className="ds-dl ds-dl-cols adm-donor__facts">
 				<Fact term="Kind">{facts.kind}</Fact>
 				{facts.phone ? <Fact term="Phone">{facts.phone}</Fact> : null}
 				{facts.mayContact ? <Fact term="May contact">{facts.mayContact}</Fact> : null}

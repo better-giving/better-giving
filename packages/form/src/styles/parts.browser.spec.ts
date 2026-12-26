@@ -3232,7 +3232,6 @@ describe('the fee decision’s line', () => {
 	] as const;
 
 	type Decision = {
-		readonly row: HTMLElement;
 		readonly words: HTMLElement;
 		readonly track: HTMLElement;
 		readonly figure: HTMLElement;
@@ -3240,7 +3239,6 @@ describe('the fee decision’s line', () => {
 
 	function decisionOf(shadow: ShadowRoot): Decision {
 		return {
-			row: shadow.querySelector('.row.fee') as HTMLElement,
 			words: shadow.querySelector('.fee-decision > .row-label') as HTMLElement,
 			track: shadow.querySelector('.fee-decision [part~="checkbox"]') as HTMLElement,
 			figure: shadow.querySelector('.row.fee .figure') as HTMLElement
@@ -3285,14 +3283,12 @@ describe('the fee decision’s line', () => {
 	it.each([...SIZES, ['200px', '16px']] as const)(
 		'keeps the switch beside the last word and clear of the fee, %s wide at a %s root',
 		async (width, root) => {
-			const { row, words, track, figure } = await at(width, root);
+			const { words, track, figure } = await at(width, root);
 			const drawn = lines(words);
-			const first = drawn[0] as DOMRect;
 			const last = drawn[drawn.length - 1] as DOMRect;
 			const box = track.getBoundingClientRect();
 
 			if (width === '200px') expect(drawn.length, 'wrapped').toBeGreaterThan(1);
-			expect(first.top).toBeGreaterThanOrEqual(row.getBoundingClientRect().top + row.clientTop);
 			expect(last.width, 'words on the switch’s line').toBeGreaterThan(0);
 			expect(box.left).toBeGreaterThanOrEqual(last.right);
 			expect(box.top).toBeLessThan(last.bottom);
@@ -3480,7 +3476,7 @@ describe('the surfaces a donor operates', () => {
 		expect(drawn.backgroundColor).toBe('rgba(0, 0, 0, 0)');
 		expect(Number.parseFloat(drawn.borderTopWidth)).toBe(0);
 		expect(Number.parseFloat(drawn.paddingLeft)).toBe(0);
-		// the rules inside it are not the frame and stay: the block is read as a statement of account.
+		// the rule over the total is no part of a frame: it is what the block is read against.
 		const total = shadow.querySelector('.row.total') as HTMLElement;
 		expect(Number.parseFloat(getComputedStyle(total).borderTopWidth)).toBe(1);
 	});

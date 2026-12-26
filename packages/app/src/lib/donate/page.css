@@ -288,8 +288,8 @@ body {
 	--page-fundraise-width: 44rem;
 	--page-fundraise-inset: 1.25rem 1.5rem;
 	/* a program's page (./program-page.tsx), at a phone's sizes; the wide ones are under 60rem
-	   below. `--page-program-lead` is the site nav to the photo and `--page-program-photo-gap` the space
-	   under the photo. */
+	   below. `--page-program-lead` is the site nav to the photo and `--page-program-photo-gap` the
+	   space under the photo. */
 	--page-program-lead: 1.5rem;
 	--page-program-photo-gap: 1.5rem;
 	/* the gift page's details from 30rem: the label column's floor, so the longest label stands a
@@ -457,8 +457,8 @@ body {
 	color: var(--page-quiet);
 }
 
-/* each pair is told from the next by space alone: a value stands close to its label, and the pairs a
-   step further apart than two lines of one value. */
+/* each pair is told from the next by space alone: the pairs stand further apart than a value stands
+   from the label over it. */
 .gift-details {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -1627,9 +1627,9 @@ body {
 }
 
 /* Messages from donors (./sections/messages.tsx): a heading over a plane that clips its list, each
-   message a row of its own, told from the next by space, and a band under the list counting what is shown.
-   the plane is the page's plane recipe; the band is slate 2 rather than the drawn slate 3 panel,
-   because the count on it is the quiet ink, which stands only on slate 1 and 2 (build-2.md,
+   message a row of its own, told from the next by space, and a band under the list counting what is
+   shown. the plane is the page's plane recipe; the band is slate 2 rather than the drawn slate 3
+   panel, because the count on it is the quiet ink, which stands only on slate 1 and 2 (build-2.md,
    registry notes). */
 .page-messages-heading,
 .page-videos-heading {
@@ -2004,7 +2004,6 @@ body {
 		margin-block-start: var(--page-gap-item);
 		padding: 0;
 		background: none;
-		border: 0;
 	}
 }
 

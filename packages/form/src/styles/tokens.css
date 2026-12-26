@@ -145,9 +145,8 @@
  * the registry states its spacing step and its small and extra-small leadings on its classes alone
  * (`--ds-spacing`, `--ds-text-sm-lh` and `--ds-text-xs-lh` in ../registry/styles/button-css.css), as
  * no variable a rule outside them can read, so a saved pledge's pending screen restates them off
- * `--ds-rem` and as the registry's own ratios (`.pledge-row`'s padding and the details' row gap in
- * ./layout.css; the lead, the details' labels and the benefits panel's gaps and leadings in
- * ./parts.css) — a tenth.
+ * `--ds-rem` and as the registry's own ratios (the details' row gap in ./layout.css; the lead, the
+ * details' labels and the benefits panel's gaps and leadings in ./parts.css) — a tenth.
  *
  * the registry declares `--shadow-floating` and `--duration-fast` on `:root` alone
  * (../registry/styles/variables.css), not on `[data-theme]` beside its scales, and a shadow tree has

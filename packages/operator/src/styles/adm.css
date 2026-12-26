@@ -1116,8 +1116,8 @@
 	   own: what is wrong, what to do, what waits behind it, then QuickBooks' own code and message,
 	   which its support asks for and most readers pass over.
 
-	   one step holds the parts of a group and twice it holds two groups apart: what needs the
-	   reader and the date gifts sync from. */
+	   the date gifts sync from is a group of its own, further off the press over it than one reason
+	   stands from the next. */
 	.adm-sync {
 		display: grid;
 		gap: var(--admin-space-4);
@@ -1127,7 +1127,7 @@
 	.adm-sync__from {
 		display: grid;
 		gap: var(--admin-space-4);
-		margin-block-start: var(--admin-space-4);
+		margin-block-start: var(--admin-space-8);
 	}
 
 	.adm-sync > .adm-sync__from:first-child {
@@ -1214,10 +1214,10 @@
 	}
 
 	/* a closed row for each reason. a row carries its own room above and below its label, which the
-	   list takes back where it meets the count over it. the press under it is for every row, so it stands
-	   further off the last one than the rows stand apart. */
+	   list takes back where it meets the count over it. the press under it is for every row, so it
+	   stands further off the last one than the rows stand apart. */
 	.adm-reasons {
-		margin-block: calc(-1 * var(--admin-space-2)) var(--admin-space-2);
+		margin-block: calc(-1 * var(--admin-space-2)) var(--admin-space-7);
 	}
 
 	/* no press under the last row, so all of that row's own room goes. */
@@ -1271,7 +1271,8 @@
 		margin-block-start: var(--admin-space-4);
 	}
 
-	/* the press is for every reason, so it stands as far off the last one as the reasons stand apart. */
+	/* the press is for every reason, so it stands as far off the last one as the reasons stand
+	   apart. */
 	.adm-sync-fold > .adm-disclosure__body {
 		display: grid;
 		gap: var(--admin-space-8);
@@ -3713,8 +3714,8 @@
 	   one column at the floor and two from the middle breakpoint, which the layer below
 	   states: a label track and its value side by side on a phone leaves neither enough room
 	   to be read. a run of rows draws no line: the padding stands one row off the next, further than
-	   a stacked label stands from its value. a mark on the label says the row is at fault; a mark on the value says
-	   there is something here worth acting on. */
+	   a stacked label stands from its value. a mark on the label says the row is at fault; a mark on
+	   the value says there is something here worth acting on. */
 
 	.adm-setting {
 		display: grid;
@@ -5398,8 +5399,8 @@
 	   page reads as one run rather than as two kinds of block. a screen whose divisions are read
 	   as one page keeps the space-divided section above.
 
-	   two cards take no space of their own: the column spaces them (`.adm-stack` below), and a card spacing
-	   itself would be a second answer to the same gap. */
+	   two cards take no space of their own: the column spaces them (`.adm-stack` below), and a card
+	   spacing itself would be a second answer to the same gap. */
 	.adm-card {
 		--_ground: var(--admin-card);
 		display: grid;
@@ -5531,15 +5532,15 @@
 		margin-block-start: var(--admin-space-4);
 	}
 
-	/* the tier between a stack's items and two sections, for a page that is one section of a
-	   few groups with no heading over any of them — the API page's form and the list of keys it
-	   makes. `.adm-grouped` holds one
-	   group's items a step closer than the stack does, and `.adm-groups` stands the groups a break
-	   step apart, so a squint reads the page as its groups: inside a group the step is
-	   `--admin-space-5`, between groups `--admin-gap-groups`, and a group's own parts — a label and
-	   its box — stay the `--admin-space-3` a field already spends. a group that stands in a
-	   `.adm-stack` rather than in `.adm-groups` — a page header and the banner that qualifies it —
-	   is held together the same way and stands off the rest by the stack's own gap.
+	/* the tier between the step a stack's items take and the space two sections keep, for a page that
+	   is one section of a few groups with no heading over any of them — the API page's form and the
+	   list of keys it makes. `.adm-grouped` holds one group's items a step closer than the stack
+	   does, and `.adm-groups` stands the groups a break step apart, so a squint reads the page as
+	   its groups: inside a group the step is `--admin-space-5`, between groups
+	   `--admin-gap-groups`, and a group's own parts — a label and its box — stay the
+	   `--admin-space-3` a field already spends. a group that stands in a `.adm-stack` rather than
+	   in `.adm-groups` — a page header and the banner that qualifies it — is held together the same
+	   way and stands off the rest by the stack's own gap.
 
 	   neither draws an edge: a group named in a band is `.adm-group` in the layer above, and these
 	   are the groups with nothing to write there. */
@@ -5869,10 +5870,10 @@
 	   on the route's own measure. the rule is what separates a strip from the page the panel floats
 	   on: the strip and the page are one ground with nothing else between them, so without it an
 	   identity and a line of small print read as loose items on the page rather than as the edges of
-	   the route. `--admin-rule` is what these strips divide one ground with, and `--admin-hairline` is a box's own
-	   edge and belongs to the panel. the block step is the strip's own and is written on the side
-	   the rule is: the other side is this route's padding, so
-	   a step there would be a step counted twice.
+	   the route. `--admin-rule` is what these strips divide one ground with, and `--admin-hairline`
+	   is a box's own edge and belongs to the panel. the block step is the strip's own and is written
+	   on the side the rule is: the other side is this route's padding, so a step there would be a
+	   step counted twice.
 
 	   the head is a slot and the surface fills it: what stands in it is the calling surface's.
 
@@ -6055,6 +6056,17 @@
 		inline-size: 100%;
 	}
 
+	/* where a run opens or closes the box it stands in, its outer row takes no room of its own there:
+	   the box has its inset. under a heading or a sentence the row keeps it. stated in this layer
+	   because the wide rows below state their padding here. */
+	:first-child > .adm-setting:first-child {
+		padding-block-start: 0;
+	}
+
+	:last-child > .adm-setting:last-child {
+		padding-block-end: 0;
+	}
+
 	@media (min-width: 44rem) {
 		.adm-cardpresses {
 			flex-direction: row;
@@ -6106,8 +6118,8 @@
 
 		.adm-setting {
 			/* raw-length-ok: a track bound rather than a measure — the label column stops
-			   growing before it takes the width its own value needs to be read in. */
-			grid-template-columns: minmax(12rem, 20rem) minmax(0, 1fr);
+			   growing while a short label still stands close enough to its value to read as one row. */
+			grid-template-columns: minmax(12rem, 14rem) minmax(0, 1fr);
 			padding-block: var(--admin-space-4);
 		}
 
@@ -6149,8 +6161,8 @@
 		}
 	}
 
-	/* sign-in and invitation method stack: Google sign-in, the word between them and the
-	   password form, a field step apart. */
+	/* sign-in and invitation method stack: Google sign-in, the word `or` and the password form, a
+	   field step apart. */
 	.adm-auth-methods {
 		display: grid;
 		gap: var(--admin-space-6);
@@ -6632,7 +6644,8 @@
 		padding-block: var(--admin-space-8) var(--admin-space-4);
 	}
 
-	.adm-section:has(> .adm-donor__heading) ~ .adm-tableframe {
+	.adm-section:has(> .adm-donor__heading) ~ .adm-tableframe,
+	.adm-donor__facts {
 		margin-block-start: var(--admin-space-9);
 	}
 

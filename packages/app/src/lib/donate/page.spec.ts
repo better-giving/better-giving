@@ -332,7 +332,7 @@ describe('every colour lands on the radix step for its job', () => {
 	const OVER_FILL = `${FEATURE} .page-layout[data-cover='logo'] .page-hero-words, ${FEATURE} .page-layout[data-cover='none'] .page-hero-words`;
 	const IDLE = ":not(:has(:checked, [aria-disabled='true']))";
 	const BORDER =
-		'6, 7 and 8: a separator, a control’s edge, that edge under the pointer, a brand edge and red 6 round a failure';
+		'6, 7 and 8: a plane’s edge, a control’s edge, that edge under the pointer, a brand edge and red 6 round a failure';
 	const RING =
 		'8: the focus ring, the registry’s ring step, in a step-1 gap where it rings a control';
 	const ON_FILL = 'the ink on a solid fill: the form’s `--_on-p`';
