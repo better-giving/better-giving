@@ -21,11 +21,13 @@ const OFFER: SiteOfferDrawn = {
 
 /**
  * the block over what `read` answers each time the screen reads itself, beside a card with a press
- * of its own, each save handed to `answer`, which may hold it as long as it likes.
+ * of its own, each save handed to `answer` and each press of the card's to `press`, which may hold it
+ * as long as they like.
  */
 function screenOver(
 	read: (nth: number) => SiteOfferDrawn | Promise<SiteOfferDrawn>,
-	answer: (body: FormData) => unknown = saved
+	answer: (body: FormData) => unknown = saved,
+	press: () => unknown = () => ({})
 ) {
 	const posted: FormData[] = [];
 	const reads = { count: 0 };
@@ -39,7 +41,7 @@ function screenOver(
 			HydrateFallback: () => null,
 			action: async ({ request }) => {
 				const body = await request.formData();
-				if (body.get('card') !== null) return {};
+				if (body.get('card') !== null) return press();
 				posted.push(body);
 				return answer(body);
 			},
@@ -190,12 +192,6 @@ describe('what it draws', () => {
 		expect(root.querySelector('input[value="monthly"]')).toBeNull();
 	});
 
-	it('holds the grip of a method with nowhere to go', () => {
-		const { root } = screen({ ...OFFER, methods: ['card'] });
-
-		expect(root.querySelector('li button')?.hasAttribute('disabled')).toBe(true);
-	});
-
 	it('refuses nothing it was handed: a choice short of a method is told of once it is changed', async () => {
 		const { root } = screen({
 			...OFFER,
@@ -267,6 +263,32 @@ describe('the screen reading itself again', () => {
 		expect(reads.count).toBe(1);
 	});
 
+	it('is asked for by a save sent while another press is out, which can land over that one’s read', async () => {
+		const pressed: (() => void)[] = [];
+		const saves: (() => void)[] = [];
+		const reads: (() => void)[] = [];
+		const withStock = { ...OFFER, methods: [...OFFER.methods, 'stock'] } as const;
+		const { root } = screenOver(
+			(nth) => (nth === 1 ? OFFER : new Promise((resolve) => reads.push(() => resolve(withStock)))),
+			() => new Promise((resolve) => saves.push(() => resolve(saved()))),
+			() => new Promise((resolve) => pressed.push(() => resolve({})))
+		);
+		await settle();
+
+		await act(async () => root.querySelector<HTMLButtonElement>('#card')?.click());
+		await tick(root, 'Venmo');
+		await settle();
+		// the press lands, and its read is still out when the save does.
+		for (const landing of [pressed, saves, reads]) {
+			await act(async () => {
+				for (const land of landing) land();
+			});
+			await settle();
+		}
+
+		expect(names(root)).toContain('Stocks');
+	});
+
 	it('draws a method turned on below it, and keeps a tick made meanwhile', async () => {
 		// each read after the first waits, and answers what was saved before the tick below.
 		const waiting: (() => void)[] = [];
@@ -295,6 +317,26 @@ describe('the screen reading itself again', () => {
 		await settle();
 		expect(chosen(posted[1]).methods).toEqual(['card', 'paypal', 'crypto', 'stock']);
 	});
+});
+
+it('leaves a method that cannot be taken today in its place, while others are moved or unticked', async () => {
+	const { root, posted } = screen({
+		...OFFER,
+		choice: { paymentMethods: ['paypal', 'ach', 'card', 'venmo'], frequencies: ['one_time'] }
+	});
+	const order = async () => {
+		await settle();
+		return posted.at(-1)?.getAll('payment_methods_order').slice(0, 4);
+	};
+
+	await tick(root, 'PayPal');
+	expect(await order()).toEqual(['paypal', 'ach', 'card', 'venmo']);
+
+	await tick(root, 'PayPal');
+	await move(root, 'Card', 'ArrowUp');
+	expect(names(root).slice(0, 2)).toEqual(['Card', 'PayPal']);
+	await move(root, 'Card', 'ArrowDown');
+	expect(await order()).toEqual(['paypal', 'ach', 'card', 'venmo']);
 });
 
 describe('a choice that cannot stand', () => {
@@ -342,8 +384,9 @@ describe('a choice that cannot stand', () => {
 		expect(box(root, 'Venmo').checked).toBe(false);
 		expect(box(root, 'Venmo').getAttribute('aria-invalid')).toBe('true');
 
-		// another tick is still a change over the one that stopped it.
+		// another tick is still a change over the one that stopped it, and the reason stands meanwhile.
 		await tick(root, 'Yearly');
+		expect(root.querySelector('[role="alert"]')?.textContent).toBe(said?.textContent);
 		await settle();
 		expect(box(root, 'Venmo').getAttribute('aria-invalid')).toBe('true');
 		expect(box(root, 'Yearly').hasAttribute('aria-invalid')).toBe(false);

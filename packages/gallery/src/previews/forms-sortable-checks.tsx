@@ -22,7 +22,7 @@ function Live({ id, rows: seed }: { id: string; rows: readonly SortableCheck[] }
 		<SortableChecks
 			id={id}
 			labelledBy={`${id}-name`}
-			errorId={`${id}-err`}
+			errorId={seed.some((row) => row.invalid) ? `${id}-err` : undefined}
 			rows={rows}
 			onCheck={(value, checked) =>
 				setRows((now) => now.map((row) => (row.value === value ? { ...row, checked } : row)))

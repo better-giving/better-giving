@@ -97,7 +97,7 @@ export const TRIBUTE_KIND_LABELS: Record<TributeKind, string> = {
  *
  * `choice` carries the ids, because there the donor picks and the pick has to travel. the options
  * are the form's own list in the org's own order, which is the order they are drawn in: this is a
- * set of causes rather than a vocabulary, so unlike `PAYMENT_METHODS` above there is nothing here
+ * set of causes rather than a vocabulary, so unlike `FREQUENCIES` above there is nothing here
  * for a client to order it against.
  *
  * an empty `options` is read as no program at all (./config.ts): a select drawn over nothing is a
@@ -448,7 +448,7 @@ export type FormConfig = {
 	/**
 	 * the rails a donor may pick here, in the order they are shown. the first that takes the gift is
 	 * the one the first step's button starts with, a wallet passed over since only some devices have
-	 * one, and its drawer lists the rest as they stand here.
+	 * one, and its drawer lists them all as they stand here.
 	 *
 	 * `stock` and `ira_qcd` are listed only where the organisation has turned each on under Payments,
 	 * and never on a form that gives the donor something back. `stock` also needs a ticker list held

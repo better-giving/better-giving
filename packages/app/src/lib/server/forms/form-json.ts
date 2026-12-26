@@ -19,9 +19,8 @@ import { CHOOSABLE_METHODS, type GivingChoice } from '../../forms/giving-choice'
 // that file already owns — which means the invariant worth having is cheap to state: a raw
 // JSON string never reaches a route or a component.
 //
-// its own file rather than the bottom of ./form-input.ts, because the callers are disjoint:
-// ./queries.ts and ../payments/giving-choice.ts are the only modules that encode or decode, and a
-// route imports the parse.
+// its own file rather than the bottom of ./form-input.ts, because the callers are disjoint: the
+// modules that write or read the columns encode and decode, and a route imports the parse.
 // the `encode*`/`decode*` names on the module a route reaches for are so many ways to write
 // a conversion the query layer has already done.
 //

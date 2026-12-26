@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { page } from '$lib/server/db/schema';
 import { archiveForm } from '$lib/server/forms/queries';
 import { createCampaign } from '$lib/server/pages/campaign';
+import { saveGivingChoice } from '$lib/server/payments/giving-choice';
 import { wallets } from '../form-wallets.testing';
 import { connectorHarness, ORIGIN, under } from '../connector-routes.testing';
 import * as form from './connector.v1.forms.$id';
@@ -248,6 +249,24 @@ describe('forms.update', () => {
 			status: 200,
 			body: { benefit: { description: 'a mug' } }
 		});
+	});
+
+	it('refuses a benefit where the site leaves the form only ways to give a benefit rules out', async () => {
+		const key = await connect();
+		const form = await made(key);
+		await saveGivingChoice(h.db, { paymentMethods: ['daf'], frequencies: ['one_time'] });
+		await h.db.run(
+			sql`update form set payment_methods = '["daf","card"]', frequencies = '["one_time"]' where id = ${form.id}`
+		);
+
+		const response = await call('form', `/forms/${form.id}`, {
+			method: 'PATCH',
+			key,
+			body: { benefit: { description: 'a mug', value: usd('0.50') } }
+		});
+		expect(response.status).toBe(422);
+		const read = await call('form', `/forms/${form.id}`, { key });
+		expect(await read.json()).toMatchObject({ benefit: null });
 	});
 
 	it('replaces the suggested amounts and the bounds', async () => {

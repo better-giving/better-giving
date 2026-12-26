@@ -1332,10 +1332,12 @@ describe('the payment methods and frequencies for the whole site', () => {
 	});
 
 	it('keeps the order saved, and the methods it could not draw', async () => {
-		await save({ payment_methods: ['ach', 'card'] });
+		await save({
+			payment_methods: ['ach', 'card'],
+			payment_methods_order: ['ach', 'paypal', 'card', 'venmo', 'daf', 'crypto', 'stock', 'ira_qcd']
+		});
 		const saved = await readGivingChoice(db);
-		expect(saved?.paymentMethods.slice(0, 2)).toEqual(['ach', 'card']);
-		expect(saved?.paymentMethods).toContain('paypal');
+		expect(saved?.paymentMethods.slice(0, 3)).toEqual(['ach', 'paypal', 'card']);
 	});
 
 	it('refuses One-time with Monthly over methods that give once, and writes nothing', async () => {

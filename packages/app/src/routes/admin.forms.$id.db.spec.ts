@@ -1005,6 +1005,7 @@ describe('/admin/forms/[id] — a card saves on its own', () => {
 				giving_choice: 'own',
 				payment_methods_shown: ['card', 'ach', 'venmo'],
 				payment_methods: ['ach', 'card'],
+				payment_methods_order: ['ach', 'card', 'venmo'],
 				frequencies_shown: ['one_time', 'monthly'],
 				frequencies: ['one_time', 'monthly'],
 				...over
@@ -1032,6 +1033,34 @@ describe('/admin/forms/[id] — a card saves on its own', () => {
 			expect((await readForm(db, FORM_ID))?.givingChoice).toEqual({
 				paymentMethods: ['ach', 'card'],
 				frequencies: ['one_time', 'monthly', 'yearly']
+			});
+		});
+
+		it('keep what the screen did not draw, in its place', async () => {
+			await post(
+				SETTINGS_FORM,
+				FORM_ID,
+				own({
+					payment_methods_shown: ['card', 'ach', 'paypal'],
+					payment_methods: ['card', 'ach', 'paypal'],
+					payment_methods_order: ['paypal', 'ach', 'card'],
+					frequencies: 'one_time'
+				})
+			);
+			await post(
+				SETTINGS_FORM,
+				FORM_ID,
+				own({
+					payment_methods_shown: ['card', 'paypal'],
+					payment_methods: ['paypal'],
+					payment_methods_order: ['paypal', 'ach', 'card'],
+					frequencies_shown: [],
+					frequencies: []
+				})
+			);
+			expect((await readForm(db, FORM_ID))?.givingChoice).toEqual({
+				paymentMethods: ['paypal', 'ach'],
+				frequencies: ['one_time']
 			});
 		});
 
@@ -1073,6 +1102,37 @@ describe('/admin/forms/[id] — a card saves on its own', () => {
 			);
 			expect(Object.keys(failure?.errors ?? {})).toEqual(['frequencies']);
 			expect((await readForm(db, FORM_ID))?.benefitDescription).toBeNull();
+		});
+
+		it('are kept beside a benefit the form had already, whatever can be taken today', async () => {
+			const benefit = { benefit_description: 'two gala tickets', benefit_value_minor: '4.00' };
+			await post(
+				SETTINGS_FORM,
+				FORM_ID,
+				own({
+					...benefit,
+					payment_methods_shown: ['card', 'daf'],
+					payment_methods: ['card', 'daf'],
+					frequencies: 'one_time'
+				})
+			);
+			const { failure } = await post(
+				SETTINGS_FORM,
+				FORM_ID,
+				own({
+					...benefit,
+					giving_choice: 'kept',
+					name: 'Gala dinner',
+					payment_methods_shown: ['daf'],
+					payment_methods: ['daf'],
+					frequencies: 'one_time'
+				})
+			);
+			expect(failure).toBeUndefined();
+			expect(await readForm(db, FORM_ID)).toMatchObject({
+				name: 'Gala dinner',
+				givingChoice: { paymentMethods: ['card', 'daf'], frequencies: ['one_time'] }
+			});
 		});
 
 		it('are refused for One-time with Monthly over methods that give once, saving nothing', async () => {

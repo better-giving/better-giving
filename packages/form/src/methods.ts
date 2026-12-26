@@ -79,7 +79,8 @@ export function methodRows(
  * what `method` costs the donor beside card at the amount on the draft, priced at the currency's
  * rules: "No fee" where its rule takes nothing and card's takes something, and otherwise the
  * difference in the fee the donor covers. a donor who does not cover the fee pays the gift on every
- * rail, so no difference is stated then. `null` where there is nothing to state.
+ * rail, and one whose drawer lists no card has nothing to set it beside, so no difference is stated
+ * then. `null` where there is nothing to state.
  *
  * a difference is stated only from one major unit of the currency up (`oneMajorUnit` in
  * ./money.ts): under it the rail changes what the donor pays by nothing they would weigh, and a row
@@ -99,7 +100,7 @@ function costBesideCard(
 	const card = fee('card');
 	if (own === null || card === null || own === card) return null;
 	if (own === 0) return { kind: 'none', words: 'No fee' };
-	if (!standing.coversFee) return null;
+	if (!standing.coversFee || !standing.offered.includes('card')) return null;
 	const difference = Math.abs(own - card);
 	if (difference < oneMajorUnit(config.locale, currency)) return null;
 	const money = formatMinor(difference, config.locale, currency);

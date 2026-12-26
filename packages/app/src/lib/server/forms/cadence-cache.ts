@@ -59,10 +59,9 @@ const CACHE_PATH = '/__recurring-cadences';
  * this deployment does not own.
  *
  * a standing that could not be read is answered and never stored: a failure kept for five minutes
- * is a blip turned into a form that has stopped offering Monthly, with nothing on either side able
- * to clear it early. every other standing is stored, including the two that offer one-time alone —
- * those are answers, and re-asking for them costs a donor the same wait as re-asking for a ready
- * one.
+ * is a blip turned into a form that has stopped offering Monthly. every other standing is stored,
+ * including the two that offer one-time alone — those are answers, and re-asking for them costs a
+ * donor the same wait as re-asking for a ready one.
  *
  * never throws and never rejects: the read below turns every failing arm of the port into a state.
  */

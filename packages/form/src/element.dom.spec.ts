@@ -532,7 +532,7 @@ async function pickRail(card: Mounted, method: PaymentMethod): Promise<void> {
 /**
  * the donor at the details step, with an amount and a frequency decided, on the rail `method` names
  * where the options name one and on the one the first step rests on where they do not. `card` is
- * never pressed for, so a config that lists another rail first names that one.
+ * never pressed for, so on a config that lists another rail first, `method: 'card'` stays on that one.
  */
 async function atDetailsStep(options: Options = {}): Promise<Mounted> {
 	const card = await mount(options);
@@ -8446,6 +8446,20 @@ describe('the first step’s ways to pay', () => {
 		expect(monthly.getAttribute('aria-label')).toBe('Monthly, not available for crypto gifts');
 		expect(card.text('[part~="card"]')).not.toContain('one-time only');
 		expect(action(card).textContent).toBe('Continue with crypto');
+	});
+
+	it('offers Monthly on a form that opens in a coin, and names the first method that repeats', async () => {
+		const card = await direction({
+			config: { ...DIRECTION, paymentMethods: ['crypto', 'card'] }
+		});
+		expect(action(card).textContent).toBe('Continue with crypto');
+		const monthly = card.find('[part~="frequency-option"] input[value="monthly"]');
+		expect(monthly.hasAttribute('aria-disabled')).toBe(false);
+		expect(monthly.hasAttribute('aria-label')).toBe(false);
+
+		press(monthly);
+		await settle();
+		expect(action(card).textContent).toBe('Continue with card');
 	});
 
 	it('labels the stock box How many shares', async () => {

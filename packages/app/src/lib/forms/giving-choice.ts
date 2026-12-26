@@ -12,7 +12,7 @@ import { takesBenefit } from './benefit';
 
 /**
  * the methods staff choose between, in the order a site that has saved none offers them. `card`
- * stands for both wallets too (`railsOf`), which ride the card rail and are drawn by the device.
+ * stands for both wallets too (`CHOSEN_AS`), which ride the card rail and are drawn by the device.
  */
 export const CHOOSABLE_METHODS = [
 	'card',
@@ -156,41 +156,31 @@ export function leavesNoGift(choice: GivingChoice, givesBack: boolean): boolean 
 	return givesBack || choice.frequencies.length === 0 || !methods.some(repeatsAGift);
 }
 
-/** what one screen drew and what staff ticked on it, methods in the order they stood. */
+/** what one screen drew, what staff ticked on it, and the order it held every method in. */
 export type SubmittedChoice = {
 	readonly shown: GivingChoice;
 	readonly ticked: GivingChoice;
+	/** every method, the ones not drawn where they stand between the others. */
+	readonly order: readonly ChoosableMethod[];
 };
 
 /**
  * the choice to store: what was ticked, and every member of `prior` the screen did not draw, so a
- * method or a cadence the deployment cannot take today is not dropped by a save made without it.
- *
- * a method not drawn stays behind every method it stood behind, and behind one `prior` left out
- * where that one is ahead of it in `CHOOSABLE_METHODS`.
+ * method or a cadence the deployment cannot take today is neither dropped nor moved by a save made
+ * without it.
  */
-export function withUndrawn(prior: GivingChoice, { shown, ticked }: SubmittedChoice): GivingChoice {
-	const paymentMethods = [...ticked.paymentMethods];
-	prior.paymentMethods.forEach((method, at) => {
-		if (shown.paymentMethods.includes(method)) return;
-		const ahead = prior.paymentMethods.slice(0, at);
-		const behind = 1 + paymentMethods.findLastIndex((kept) => ahead.includes(kept));
-		const next = paymentMethods
-			.slice(behind)
-			.findIndex((kept) => prior.paymentMethods.includes(kept) || !byDefaultBefore(kept, method));
-		paymentMethods.splice(next === -1 ? paymentMethods.length : behind + next, 0, method);
-	});
-	const kept = prior.frequencies.filter((frequency) => !shown.frequencies.includes(frequency));
+export function withUndrawn(
+	prior: GivingChoice,
+	{ shown, ticked, order }: SubmittedChoice
+): GivingChoice {
 	return {
-		paymentMethods,
-		frequencies: FREQUENCIES.filter(
-			(frequency) => ticked.frequencies.includes(frequency) || kept.includes(frequency)
+		paymentMethods: order.filter((method) =>
+			(shown.paymentMethods.includes(method) ? ticked : prior).paymentMethods.includes(method)
+		),
+		frequencies: FREQUENCIES.filter((frequency) =>
+			(shown.frequencies.includes(frequency) ? ticked : prior).frequencies.includes(frequency)
 		)
 	};
-}
-
-function byDefaultBefore(method: ChoosableMethod, other: ChoosableMethod): boolean {
-	return CHOOSABLE_METHODS.indexOf(method) < CHOOSABLE_METHODS.indexOf(other);
 }
 
 /** the choice a site that has saved none stands on: everything, in the default order. */
@@ -203,8 +193,8 @@ export const EVERY_WAY_TO_GIVE: GivingChoice = {
 export type ChoiceRow = { readonly method: ChoosableMethod; readonly on: boolean };
 
 /**
- * the rows a screen draws for `available`: what `choice` keeps first and in its order, then the rest
- * unticked. every one ticked where nothing is chosen yet.
+ * a row for each of `available`: what `choice` keeps first and in its order, then the rest unticked.
+ * every one ticked where nothing is chosen yet.
  */
 export function choiceRows(
 	available: readonly ChoosableMethod[],

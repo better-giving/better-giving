@@ -1,12 +1,9 @@
-import { FREQUENCIES } from '@better-giving/form/v1';
 import { FieldMessage } from '@better-giving/operator/components/forms/FieldMessage';
 import { useEffect, useId, useRef, useState } from 'react';
 import { href, Link, useFetcher, useFetchers } from 'react-router';
 import type { FormRejection } from '$lib/forms/definition';
 import {
-	CHOOSABLE_METHODS,
 	drawsChoice,
-	drawsFrequencies,
 	type GivingChoice,
 	type SubmittedChoice,
 	type Wallet
@@ -21,7 +18,7 @@ import { resultFor, whichForm } from '../use-admin-form';
 import {
 	asSubmitted,
 	CadenceChecks,
-	type HeldChoice,
+	drawnOf,
 	heldChoice,
 	MethodChecks,
 	Refusal
@@ -54,49 +51,36 @@ type ChoiceAnswer = {
 };
 
 export function SiteWaysToGive({ offer }: { readonly offer: SiteOfferDrawn }) {
-	const available = { paymentMethods: offer.methods, frequencies: offer.frequencies };
-	return drawsChoice(available, offer.choice) ? <Choice offer={offer} /> : null;
+	return drawsChoice(takenBy(offer), offer.choice) ? <Choice offer={offer} /> : null;
 }
 
-/**
- * every method and cadence there is, as `choice` left them. what the site can take changes under the
- * screen, as when a pledge rail is turned on below it, so what is held is all of them and what is
- * drawn is `drawnOf`.
- */
-const everyOne = (choice: GivingChoice | null) =>
-	heldChoice({ methods: CHOOSABLE_METHODS, frequencies: FREQUENCIES }, choice);
-
-/** what of `held` the site can take today. */
-function drawnOf({ rows, cadences }: HeldChoice, offer: SiteOfferDrawn): HeldChoice {
-	const drawn = drawsFrequencies(offer.frequencies, offer.choice) ? offer.frequencies : [];
-	return {
-		rows: rows.filter(({ method }) => offer.methods.includes(method)),
-		cadences: cadences.filter(({ frequency }) => drawn.includes(frequency))
-	};
-}
+/** what the site can take today, whatever staff chose. */
+const takenBy = ({ methods, frequencies }: SiteOfferDrawn): GivingChoice => ({
+	paymentMethods: methods,
+	frequencies
+});
 
 function Choice({ offer }: { readonly offer: SiteOfferDrawn }) {
 	const id = useId();
 	const save = useFetcher<ChoiceAnswer>({ key: SITE_CHOICE_FORM_ID });
-	const rereading = useFetchers().some(
-		({ key, state }) => key !== SITE_CHOICE_FORM_ID && state === 'loading'
-	);
-	const [held, setHeld] = useState(() => everyOne(offer.choice));
+	const pressed = useFetchers().some(({ key }) => key !== SITE_CHOICE_FORM_ID);
+	const [held, setHeld] = useState(() => heldChoice(offer.choice));
 	// the last choice the server stored, and the one the last save sent.
 	const [stored, setStored] = useState(held);
 	const sent = useRef(held);
 	const answered = useRef<ChoiceAnswer | undefined>(undefined);
 
-	const drawn = drawnOf(held, offer);
+	const drawn = drawnOf(held, takenBy(offer), offer.choice);
 	const submitted = asSubmitted(drawn);
 	// a choice stored before a method lapsed can be one that no longer stands, and is not the
 	// screen's to refuse until it is changed.
 	const problem = held === stored ? null : submittedProblem(submitted);
 	const waiting = save.state === 'submitting';
-	const errors = waiting ? undefined : resultFor({ id: SITE_CHOICE_FORM_ID }, save.data)?.error;
+	// the last answer stands while the next save is out, so a refusal does not blink away and back.
+	const errors = resultFor({ id: SITE_CHOICE_FORM_ID }, save.data)?.error;
 	const unreached = errors?.['']?.[0];
 	const refusal = problem ?? refusalIn(errors);
-	const stopped = problem === null && !waiting ? save.data?.stopped : undefined;
+	const stopped = problem === null ? save.data?.stopped : undefined;
 
 	useEffect(() => {
 		if (waiting) return;
@@ -112,10 +96,10 @@ function Choice({ offer }: { readonly offer: SiteOfferDrawn }) {
 		}
 		if (problem !== null || held === sent.current) return;
 		sent.current = held;
-		// the screen reads every processor's account again after a save, which this one changes nothing
-		// of. a save that lands while the screen is reading again for another press ends that read, so
-		// it asks for its own.
-		save.submit(choiceBody(submitted), { method: 'post', defaultShouldRevalidate: rereading });
+		// the screen reads every processor's account again after a save. this one changes nothing on
+		// them, so it skips that read, except while another press on the screen is out: landing after
+		// that press, it would end the read the press asked for, so it asks for its own.
+		save.submit(choiceBody(submitted), { method: 'post', defaultShouldRevalidate: pressed });
 	});
 
 	const refusedBox = refusal?.box;
@@ -124,10 +108,12 @@ function Choice({ offer }: { readonly offer: SiteOfferDrawn }) {
 			? []
 			: stopped === undefined
 				? ticksRefused(refusedBox, submitted)
-				: untickedSince(asSubmitted(drawnOf(stored, offer)), submitted)[LISTS[refusedBox]];
+				: untickedSince(asSubmitted(drawnOf(stored, takenBy(offer), offer.choice)), submitted)[
+						LISTS[refusedBox]
+					];
 	const errorId = `${id}-refusal`;
 	const list = (box: ChoiceRefusal['box']) => ({
-		held: drawn,
+		drawn,
 		onChange: setHeld,
 		refused,
 		errorId: refusedBox === box ? errorId : undefined
@@ -206,13 +192,14 @@ function untickedSince(stored: SubmittedChoice, now: SubmittedChoice): GivingCho
 }
 
 /** the choice as SITE_CHOICE_INPUT reads it. */
-function choiceBody({ shown, ticked }: SubmittedChoice): FormData {
+function choiceBody({ shown, ticked, order }: SubmittedChoice): FormData {
 	const body = new FormData();
 	const which = whichForm(SITE_CHOICE_FORM_ID);
 	body.set(which.name, which.value);
 	for (const [name, values] of [
 		['payment_methods_shown', shown.paymentMethods],
 		['payment_methods', ticked.paymentMethods],
+		['payment_methods_order', order],
 		['frequencies_shown', shown.frequencies],
 		['frequencies', ticked.frequencies]
 	] as const) {

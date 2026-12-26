@@ -171,7 +171,7 @@
  * enough cadences, and a chip crossing rows would travel diagonally across two other options on its
  * way — so a move between rows is written with the attribute absent and the chip is simply
  * somewhere else on the next frame. neither half of that is knowable from here: the cadence count is
- * the deployment's and the width is the host page's.
+ * the config's and the width is the host page's.
  *
  * the press is on the chip as well as on the word above it, and the two are one movement rather
  * than two: the chip is what a donor reads as the control now, and a word that flinched while the

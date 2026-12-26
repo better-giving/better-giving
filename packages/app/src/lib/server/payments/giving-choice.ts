@@ -3,8 +3,8 @@ import type { Db } from '../db/client';
 import { givingChoice } from '../db/schema';
 import { decodeGivingChoice, encodeGivingChoice } from '../forms/form-json';
 
-// the site's own choice of payment methods and cadences, for every form that has none of its own,
-// read and written.
+// the site's own choice of payment methods and cadences, read and written: a form with none of its
+// own follows it, and one that has its own is narrowed by it.
 //
 // every read and write of `giving_choice` is here, so the table object never leaves this file. the
 // database holds each list to a non-empty JSON array (`givingChoice` in ../db/schema.ts); which

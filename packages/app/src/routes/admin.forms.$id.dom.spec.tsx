@@ -1177,7 +1177,27 @@ describe('the ways to give', () => {
 			frequencies: ['one_time', 'monthly']
 		});
 		expect(bodies[0]?.getAll('payment_methods_shown')).toEqual(['paypal', 'card', 'venmo']);
+		expect(bodies[0]?.getAll('payment_methods_order').slice(0, 3)).toEqual([
+			'paypal',
+			'card',
+			'venmo'
+		]);
 		expect(bodies[0]?.getAll('frequencies_shown')).toEqual(['one_time', 'monthly', 'yearly']);
+	});
+
+	it('posts the place of a method it does not draw', async () => {
+		const own = { paymentMethods: ['paypal', 'ach', 'card'], frequencies: ['one_time'] } as const;
+		const { root, bodies } = screen({ over: { giving: { ...OFFERED, own } } });
+
+		await press(pick(root, 'Venmo'));
+		await press(saveIn(root, 'settings'));
+
+		expect(bodies[0]?.getAll('payment_methods_shown')).toEqual(['paypal', 'card', 'venmo']);
+		expect(bodies[0]?.getAll('payment_methods_order').slice(0, 3)).toEqual([
+			'paypal',
+			'ach',
+			'card'
+		]);
 	});
 
 	it('opens Save on a move alone, and rests it once the row is back', () => {

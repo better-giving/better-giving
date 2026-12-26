@@ -307,7 +307,7 @@ describe('the amount step', () => {
 	it('opens with a cadence already chosen', () => {
 		// a card that opened on an empty track asked the donor to answer a question that has an
 		// obvious answer, and refused every press until they did. one-time is the answer wherever a
-		// deployment offers it, and the first cadence it does offer where it does not — which is one
+		// form offers it, and the first cadence it does offer where it does not — which is one
 		// expression, because `FREQUENCIES` (./v1.ts) puts one-time first and the card draws the
 		// cadences in that same order.
 		expect(harness().actor.getSnapshot().context.draft.frequency).toBe('one_time');
@@ -589,6 +589,12 @@ describe('the rail the step opens on', () => {
 			unit: { kind: 'coin', coin: 'btc' },
 			frequency: 'one_time'
 		});
+	});
+
+	it('is one that takes dollars once the donor switches a crypto-first form to them', () => {
+		const actor = opened(['crypto', 'card']);
+		actor.send({ type: 'SET_UNIT', unit: { kind: 'currency' } });
+		expect(pickedMethod(actor.getSnapshot().context)).toBe('card');
 	});
 
 	it('asks for shares where stock is listed first', () => {
@@ -2209,6 +2215,15 @@ describe('a repeating gift no processor still up can take', () => {
 		expect(oneTimeIsOfferedInstead(snapshot)).toBe(false);
 		expect(fundIsOffered(snapshot)).toBe(true);
 		expect(venmoIsOffered(snapshot)).toBe(true);
+	});
+
+	it('keeps the donor on the method they were on, whatever the form lists first', () => {
+		const { actor } = monthlyAtGive({ ...FUND_CONFIG, paymentMethods: ['daf', 'venmo', 'card'] });
+		actor.send({ type: 'REPEATING_UNAVAILABLE' });
+		actor.send({ type: 'MAKE_ONE_TIME' });
+
+		expect(pickedMethod(actor.getSnapshot().context)).toBe('card');
+		expect(actor.getSnapshot().context.payerDraft.method).toBe('card');
 	});
 
 	it('takes no such press while a repeating gift can still be paid', () => {

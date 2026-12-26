@@ -16,6 +16,8 @@ import {
 import {
 	asSubmitted,
 	CadenceChecks,
+	type DrawnChoice,
+	drawnOf,
 	type HeldChoice,
 	heldChoice,
 	MethodChecks,
@@ -52,26 +54,24 @@ export function FormWaysToGive(props: FormWaysToGiveProps) {
 }
 
 const NAMES = {
-	methods: { ticked: 'payment_methods', shown: 'payment_methods_shown' },
+	methods: {
+		ticked: 'payment_methods',
+		shown: 'payment_methods_shown',
+		order: 'payment_methods_order'
+	},
 	cadences: { ticked: 'frequencies', shown: 'frequencies_shown' }
 } as const;
 
 function Choice({ giving: { offered, wallets, own }, errors, onChanged }: FormWaysToGiveProps) {
 	const id = useId();
 	const [source, setSource] = useState<'site' | 'own'>(own === null ? 'site' : 'own');
-	const [seed] = useState(() =>
-		heldChoice(
-			{
-				methods: offered.paymentMethods,
-				frequencies: drawsFrequencies(offered.frequencies, own) ? offered.frequencies : []
-			},
-			own
-		)
-	);
+	const [seed] = useState(() => heldChoice(own, offered.paymentMethods));
 	const [held, setHeld] = useState(seed);
+	const drawn = drawnOf(held, offered, own);
 
 	const saved = own === null ? 'site' : 'own';
-	const changed = source !== saved || (source === 'own' && !sameTicks(held, seed));
+	const changed =
+		source !== saved || (source === 'own' && !sameTicks(drawn, drawnOf(seed, offered, own)));
 	const submitted: ChoiceSource = source === 'own' && !changed ? 'kept' : source;
 	useEffect(() => {
 		onChanged(changed);
@@ -80,9 +80,9 @@ function Choice({ giving: { offered, wallets, own }, errors, onChanged }: FormWa
 
 	const errorId = `${id}-refusal`;
 	const list = (box: ChoiceRefusal['box']) => ({
-		held,
+		drawn,
 		onChange: (next: (now: HeldChoice) => HeldChoice) => setHeld(next),
-		refused: errors[box] === undefined ? [] : ticksRefused(box, asSubmitted(held)),
+		refused: errors[box] === undefined ? [] : ticksRefused(box, asSubmitted(drawn)),
 		errorId: errors[box] === undefined ? undefined : `${errorId}-${box}`
 	});
 	const refusalUnder = (box: ChoiceRefusal['box']) => {
@@ -144,7 +144,7 @@ function Choice({ giving: { offered, wallets, own }, errors, onChanged }: FormWa
 						/>
 						{refusalUnder('payment_methods')}
 					</div>
-					{held.cadences.length === 0 ? null : (
+					{drawn.cadences.length === 0 ? null : (
 						<div className="adm-ways__group">
 							<p className="ds-label" id={`${id}-often-name`}>
 								How often
@@ -164,6 +164,6 @@ function Choice({ giving: { offered, wallets, own }, errors, onChanged }: FormWa
 }
 
 /** whether two choices tick the same methods in the same order, and the same cadences. */
-function sameTicks(left: HeldChoice, right: HeldChoice): boolean {
+function sameTicks(left: DrawnChoice, right: DrawnChoice): boolean {
 	return JSON.stringify(asSubmitted(left).ticked) === JSON.stringify(asSubmitted(right).ticked);
 }

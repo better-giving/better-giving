@@ -19,7 +19,7 @@ import {
 // each list is two repeated inputs: every member the screen drew, and the ones ticked. an unticked
 // box submits nothing, so the ticks alone cannot tell a method staff turned off from one the
 // deployment cannot take today, which the save has to leave as it was (`withUndrawn` in
-// ./giving-choice.ts).
+// ./giving-choice.ts). the methods have a third, the order the screen holds every one of them in.
 //
 // pure and not under `$lib/server/**`, so the browser runs the same rule before a save.
 
@@ -27,9 +27,10 @@ const methods = () => z.array(z.enum(CHOOSABLE_METHODS)).prefault([]);
 const cadences = () => z.array(z.enum(FREQUENCIES)).prefault([]);
 
 export const GIVING_CHOICE_FIELDS = {
-	/** in the order the rows stand, which is the order donors get. */
 	payment_methods: methods(),
 	payment_methods_shown: methods(),
+	/** the order donors get, with the methods the screen did not draw where they stand in it. */
+	payment_methods_order: methods(),
 	frequencies: cadences(),
 	/** empty where the screen drew no cadences, as where nothing here can repeat a gift. */
 	frequencies_shown: cadences()
@@ -38,6 +39,7 @@ export const GIVING_CHOICE_FIELDS = {
 export type GivingChoiceBoxes = {
 	readonly payment_methods: readonly ChoosableMethod[];
 	readonly payment_methods_shown: readonly ChoosableMethod[];
+	readonly payment_methods_order: readonly ChoosableMethod[];
 	readonly frequencies: readonly Frequency[];
 	readonly frequencies_shown: readonly Frequency[];
 };
@@ -48,11 +50,13 @@ export function submittedChoice(boxes: GivingChoiceBoxes): SubmittedChoice {
 		paymentMethods: [...new Set(boxes.payment_methods_shown)],
 		frequencies: [...new Set(boxes.frequencies_shown)]
 	};
+	const order = [...new Set([...boxes.payment_methods_order, ...CHOOSABLE_METHODS])];
 	return {
 		shown,
+		order,
 		ticked: {
-			paymentMethods: [...new Set(boxes.payment_methods)].filter((method) =>
-				shown.paymentMethods.includes(method)
+			paymentMethods: order.filter(
+				(method) => boxes.payment_methods.includes(method) && shown.paymentMethods.includes(method)
 			),
 			frequencies: FREQUENCIES.filter(
 				(frequency) =>
@@ -91,8 +95,11 @@ export function refusalErrors({ box, message, fix }: ChoiceRefusal): Record<stri
 	return { [box]: fix === undefined ? [message] : [message, fix] };
 }
 
+/** what a refusal is read off, which the order has no part in. */
+type Ticks = Pick<SubmittedChoice, 'shown' | 'ticked'>;
+
 /** what a repeating cadence is refused with while every method ticked gives once. */
-function nothingRepeats({ shown, ticked }: SubmittedChoice): ChoiceRefusal {
+function nothingRepeats({ shown, ticked }: Ticks): ChoiceRefusal {
 	const repeating = ticked.frequencies.filter((frequency) => frequency !== 'one_time');
 	const named = allOf.format(repeating.map((frequency) => FREQUENCY_LABELS[frequency]));
 	const methods = shown.paymentMethods.filter(repeatsAGift);
@@ -107,7 +114,7 @@ function nothingRepeats({ shown, ticked }: SubmittedChoice): ChoiceRefusal {
 }
 
 /** what a submitted choice is refused with on its own, or null. */
-export function submittedProblem({ shown, ticked }: SubmittedChoice): ChoiceRefusal | null {
+export function submittedProblem({ shown, ticked }: Ticks): ChoiceRefusal | null {
 	const judged =
 		shown.frequencies.length === 0 ? { ...ticked, frequencies: ['one_time' as const] } : ticked;
 	switch (choiceProblem(judged)) {
@@ -132,7 +139,7 @@ export function submittedProblem({ shown, ticked }: SubmittedChoice): ChoiceRefu
  */
 export function ticksRefused(
 	box: ChoiceRefusal['box'],
-	{ shown, ticked }: SubmittedChoice
+	{ shown, ticked }: Ticks
 ): readonly string[] {
 	if (box === 'payment_methods') {
 		return ticked.paymentMethods.length === 0 ? [] : shown.paymentMethods.filter(takesBenefit);
@@ -255,6 +262,6 @@ export function ownChoiceProblem(
 	return {
 		box: 'frequencies',
 		message: 'A form with a benefit takes one-time gifts only',
-		fix: 'Tick One-time.'
+		fix: shown.frequencies.includes('one_time') ? 'Tick One-time.' : 'Take the benefit off.'
 	};
 }

@@ -429,7 +429,11 @@ async function benefitStops(db: Db, { givingChoice }: StoredForm): Promise<boole
 	return !leavesNoGift(choice, false) && leavesNoGift(choice, true);
 }
 
-/** the dashboard refuses the same save (`ownChoiceProblem` in ../../forms/giving-choice-input.ts). */
+/**
+ * the dashboard refuses a benefit for this too, but on what the form can be given by today
+ * (`ownChoiceProblem` in ../../forms/giving-choice-input.ts): here it is on what the form chose and
+ * the site's choice still offers, whatever the accounts can take.
+ */
 const NO_WAY_WITH_BENEFIT: Issue = {
 	path: 'benefit',
 	message:

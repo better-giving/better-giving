@@ -75,6 +75,12 @@ describe('the drawer rows', () => {
 		expect(words(false)).toMatchObject({ ach: null, paypal: null, stock: 'No fee' });
 	});
 
+	it('states no difference from a card the drawer does not list', () => {
+		const rows = methodRows(CONFIG, at({ offered: ['ach', 'paypal', 'stock'] }));
+
+		expect(rows.map((row) => row.cost?.words ?? null)).toEqual([null, null, 'No fee']);
+	});
+
 	it('states no cost before there is an amount', () => {
 		const rows = methodRows(CONFIG, at({ amountMinor: undefined }));
 		expect(rows).toHaveLength(EVERY.length);

@@ -30,8 +30,8 @@ export type SettingsSeed = {
 };
 
 /**
- * why donors are offered no monthly gift now: no connected account collects one, or staff left it
- * out of the site's ways to give.
+ * why donors are offered no monthly gift now: no connected account collects one, or the site's ways
+ * to give leave it out, with Monthly unticked or no method ticked that repeats.
  */
 export type MonthlyOff = 'no_account' | 'not_chosen';
 

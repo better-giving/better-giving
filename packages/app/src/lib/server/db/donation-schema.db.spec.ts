@@ -1086,10 +1086,8 @@ describe('the shape `form` is in, off the applied migrations', () => {
 	});
 
 	it('still refuses a non-array in each of the two checked array columns', async () => {
-		// the group both dropped checks belonged to, and it is exercised only by this file's
-		// successes otherwise — every form inserted above omits the JSON columns, so the passing
-		// tests write the `DEFAULT` literals through the checks and never a value that should be
-		// refused. one rejection each is what makes the survival of these two a claim.
+		// every form inserted above omits the JSON columns, so the passing tests write the `DEFAULT`
+		// literals through the checks and never a value that should be refused.
 		for (const column of ['suggested_amounts', 'allowed_origins']) {
 			const message = await rejectionCode(() =>
 				run(

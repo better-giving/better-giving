@@ -137,4 +137,14 @@ describe('ownChoiceProblem', () => {
 		});
 		expect(ownChoiceProblem(null, choice(['card']), benefit)).toBeNull();
 	});
+
+	it('tells of a One-time box only where the screen drew one', () => {
+		const fix = (frequencies: GivingChoice['frequencies']) =>
+			ownChoiceProblem(null, choice(['card'], ['monthly']), {
+				givesBack: true,
+				shown: choice(['card'], frequencies)
+			});
+		expect(fix(['one_time', 'monthly'])).toMatchObject({ fix: 'Tick One-time.' });
+		expect(fix(['monthly', 'yearly'])).toMatchObject({ fix: 'Take the benefit off.' });
+	});
 });

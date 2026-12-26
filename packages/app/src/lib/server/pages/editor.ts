@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { groupedEntry } from '../../forms/amounts';
+import { repeatsAGift } from '../../forms/giving-choice';
 import type { SettingsSeed } from '../../page/settings-form';
 import type { Db } from '../db/client';
 import { type Page, program } from '../db/schema';
@@ -59,9 +60,10 @@ export async function readEditorSettings(
 		switches: switchBoxes(row),
 		monthlyOff: !cadences.includes('monthly')
 			? 'no_account'
-			: choice !== null && !choice.frequencies.includes('monthly')
-				? 'not_chosen'
-				: null
+			: choice === null ||
+					(choice.frequencies.includes('monthly') && choice.paymentMethods.some(repeatsAGift))
+				? null
+				: 'not_chosen'
 	};
 }
 

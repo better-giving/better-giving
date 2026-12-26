@@ -249,6 +249,10 @@ describe('a section’s Save', () => {
 
 		await saveGivingChoice(db, { paymentMethods: ['card'], frequencies: ['one_time'] });
 		expect(await reason()).toBe('not_chosen');
+
+		// monthly kept over methods that give once, as from before an account here could repeat a gift.
+		await saveGivingChoice(db, { paymentMethods: ['venmo'], frequencies: ['one_time', 'monthly'] });
+		expect(await reason()).toBe('not_chosen');
 	});
 
 	it('refuses a campaign’s card, which the Donation page does not carry, writing nothing', async () => {

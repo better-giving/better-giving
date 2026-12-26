@@ -375,19 +375,6 @@ describe('parseFormInput', () => {
 		expect(message).toBe('must be larger than smallest gift');
 	});
 
-	/**
-	 * neither the rails nor the cadences are this parser's.
-	 *
-	 * a submission with nothing to say about them parses, and a value carrying either field would be one
-	 * this parser had invented: a form's own choice of both is read by `submittedChoice` in
-	 * ../../forms/giving-choice-input.ts and handed to `updateFormSettings` in ./queries.ts beside what
-	 * this parser returns.
-	 */
-	it('takes no rails and no cadences from a submission, and hands neither back', () => {
-		expect(parsedForm(complete())).not.toHaveProperty('paymentMethods');
-		expect(parsedForm(complete())).not.toHaveProperty('frequencies');
-	});
-
 	it('takes each box as one amount, in the order they were written', () => {
 		// one `<input name="suggested_amounts">` per amount, read with `getAll`. the order is the
 		// operator's — it is the order the buttons appear in on the card — and a comma is never a

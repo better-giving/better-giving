@@ -945,7 +945,7 @@ describe('mintQuote() — a rail the account has stopped offering', () => {
 			expect(result.ok && result.quote.paymentToken).toBe('pi_secret_1');
 			expect(port.requests).toHaveLength(1);
 
-			// and so is one on a rail staff chose, which the account's lapse is no word of theirs on.
+			// and so is one on a rail staff chose: an account lapsing is not staff turning the rail off.
 			await run(stmt(`update form set payment_methods = '["card"]', frequencies = '["one_time"]'`));
 			expect((await mint(deps({ provider: port.port }))).ok).toBe(true);
 		} finally {

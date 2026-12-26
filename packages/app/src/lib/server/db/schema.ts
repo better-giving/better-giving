@@ -4140,7 +4140,8 @@ export const jobDoorbell = sqliteTable('job_doorbell', {
 
 /**
  * which payment methods this site's donors get, in what order, and how often a gift may repeat:
- * staff's choice on /admin/payments, for every form with none of its own (`form.payment_methods`).
+ * staff's choice on /admin/payments. a form with none of its own (`form.payment_methods`) follows it,
+ * and one that has its own is narrowed by it.
  * at most one row, and no row is every method and cadence the deployment can take, in the default
  * order. ../payments/giving-choice.ts is every read and write.
  *

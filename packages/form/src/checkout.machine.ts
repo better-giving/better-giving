@@ -176,7 +176,7 @@ export type CheckoutInput = {
  * the amount draft a fresh flow starts on where the page asks for nothing (`openingDraft` below):
  * a cadence already chosen, and nothing else.
  *
- * one-time wherever the deployment offers it, and the first cadence it does offer where it does
+ * one-time wherever the form offers it, and the first cadence it does offer where it does
  * not. that is one expression rather than two, because `FREQUENCIES` (./v1.ts) puts one-time first
  * and ./connect.ts draws the cadences in that same order — so this is also the leftmost option on
  * the track, and a donor who reads nothing sees the chip standing where they would have put it.
@@ -186,7 +186,7 @@ export type CheckoutInput = {
  * refused for an amount they were never shown a default for. a form suggesting nothing seeds
  * nothing, because there is no figure the org offered to stand in.
  *
- * this is also how a deployment that enabled one cadence is served, and it is the same line rather
+ * this is also how a form that offers one cadence is served, and it is the same line rather
  * than a case of its own: there is nothing for such a donor to pick between, the card draws no
  * frequency control at all (`chooses` in ./views.ts), and the value that would have come back from
  * one comes from here. `AmountDraft.frequency` and `FormValue.frequency` are unchanged either way —
@@ -216,11 +216,11 @@ function settledDraft(config: FormConfig): AmountDraft {
  * monthly is taken only where the form offers it, because a cadence the deployment cannot charge is
  * never offered (CLAUDE.md, repeating gifts) — so the flag is dropped rather than seeding a chip the
  * card does not draw. the dedication opens exactly as `TOGGLE_TRIBUTE` opens it, on
- * `OPENED_TRIBUTE` with nothing typed. a form that lists a coin or stock first opens as the drawer's
- * pick of it would leave the step (`draftOnMethod`), since either is counted in a box of its own, but
- * for the pick, which is the donor's to make (`givesOnce` in ./value.ts).
- * each is a starting point the donor changes with the same
- * events as ever, and nothing past this step can tell it from their own choice.
+ * `OPENED_TRIBUTE` with nothing typed. where the rail the step rests on at that cadence
+ * (`restingRail` in ./value.ts) is a coin or stock, it opens as the drawer's pick of it would leave
+ * the step (`draftOnMethod`), since either is counted in a box of its own, but for the pick, which is
+ * the donor's to make (`givesOnce` in ./value.ts). each is a starting point the donor changes with the
+ * same events as ever, and nothing past this step can tell it from their own choice.
  *
  * a resumed flow takes it the same as a fresh one: the page load a bank returns to remembers
  * neither the donor's choice nor the page's, so a declined return that hands them the card again
@@ -2524,7 +2524,7 @@ export const checkoutMachine = setup({
 				},
 				// a gift in kind is one-time only, so a repeating cadence is refused while one is picked:
 				// the track draws each repeating cadence `aria-disabled` and still sends this. one the step
-				// only opened on goes with the cadence instead, and the count typed under it.
+				// only opened on gives way to the cadence instead, and the count typed under it goes too.
 				SET_FREQUENCY: {
 					guard: 'cadenceIsOpen',
 					actions: [
@@ -2987,14 +2987,19 @@ export const checkoutMachine = setup({
 				 * the donor taking the offer of a one-time gift in place of the repeating one no
 				 * processor still up can take. the step is entered again, so the attempt is begun
 				 * afresh and the estimate restated, and the one-time rails stand on it from this
-				 * reading on.
+				 * reading on. the rail stays the one the first step named: left unset, a one-time gift
+				 * would start over on the first in the form's order.
 				 */
 				MAKE_ONE_TIME: {
 					guard: 'repeatingIsRefused',
 					target: 'give',
 					reenter: true,
 					actions: assign({
-						draft: ({ context }) => ({ ...context.draft, frequency: 'one_time' }),
+						draft: ({ context }) => ({
+							...context.draft,
+							frequency: 'one_time',
+							method: pickedMethod(context)
+						}),
 						fv: ({ context }) => context.fv && { ...context.fv, frequency: 'one_time' }
 					})
 				},

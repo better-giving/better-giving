@@ -105,7 +105,8 @@ export type AmountDraft = {
 	 */
 	readonly programId?: string | undefined;
 	/**
-	 * what the donor gives, absent until they pick from the unit panel: absent is the deployment's own
+	 * what the donor gives, absent until they pick it from the unit panel or the drawer, or the step
+	 * opens on a coin or stock (`openingDraft` in ./checkout.machine.ts): absent is the deployment's own
 	 * currency, the default, and a pick of that currency again is present, which is the one difference
 	 * between the pill's initial and picked states.
 	 */
@@ -129,8 +130,9 @@ export type AmountDraft = {
 	 */
 	readonly method?: PaymentMethod | undefined;
 	/**
-	 * the cadence a pick of a one-time rail displaced (`givesOnce`), which picking a rail that repeats
-	 * again restores. set by that pick and dropped by the pick that restores it.
+	 * the cadence a one-time rail picked from the drawer displaced (`draftOnMethod` in
+	 * ./checkout.machine.ts), which picking a rail that repeats there restores. a step that opened on a
+	 * coin or stock holds one-time here, the cadence it opened at.
 	 */
 	readonly displacedCadence?: Frequency | undefined;
 };

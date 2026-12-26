@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SUGGESTED_DEDUCTIBILITY_STATEMENT } from '@better-giving/operator/deductibility';
 import { readFormConfig } from '@better-giving/form/config';
 import { PAYPAL_RAILS, type PledgeRail, STRIPE_RAILS } from '@better-giving/form/embed/rails';
-import type { GivingChoice } from '../../forms/giving-choice';
+import { EVERY_WAY_TO_GIVE, type GivingChoice } from '../../forms/giving-choice';
 import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
 import { FORM_STATUS_LABELS } from '../../forms/statuses';
 import { postableFromAccount, type PostableAccountId } from '../db/postable';
@@ -15,7 +15,7 @@ import {
 } from '../payments/fees';
 import type { FormRecord } from './form-input';
 import { publishedConfig, renderableConfig, type PublishedConfigSources } from './published-config';
-import type { PayableCoin, PaymentMethod } from '@better-giving/form/v1';
+import { type PayableCoin, type PaymentMethod, WALLET_METHODS } from '@better-giving/form/v1';
 
 // the refusals, every one of them decidable without a database. the composer that reads the two
 // rows is in `published-config.db.spec.ts`; everything here is the judgement it wraps.
@@ -1398,6 +1398,14 @@ describe('the payment methods and frequencies staff chose', () => {
 			frequencies: SERVED_CADENCES,
 			renders: true
 		});
+	});
+
+	it('stand in the same order once everything is ticked as where nothing is saved', () => {
+		const inOrder = (choice: GivingChoice | null) =>
+			served(choice).paymentMethods.filter(
+				(method) => !WALLET_METHODS.some((wallet) => wallet === method)
+			);
+		expect(inOrder(EVERY_WAY_TO_GIVE)).toEqual(inOrder(null));
 	});
 
 	it('reach donors in the site’s order, the wallets beside card', () => {
