@@ -1646,7 +1646,7 @@ function attribution(notice: RecurringGiftNotice, processor: string): Attributio
 				`A payment on a recurring gift went through, but its ${processor} subscription charges ` +
 				'on a schedule your donations app can’t record, so the money isn’t in your records.',
 			facts: [
-				{ label: 'Schedule', value: stated === '' ? 'None reported' : stated },
+				{ label: 'Schedule', value: stated === '' ? 'Unknown' : stated },
 				{ label: 'Schedules that can be recorded', value: RECURRING_INTERVALS.join(' or ') },
 				{ label: 'Subscription field', value: INTERVAL_METADATA_KEY }
 			],
