@@ -703,7 +703,10 @@ describe('a holding nobody has picked', () => {
 		// gifts waiting, and the rows behind it are another's.
 		expect(stripe).toMatchObject({ ok: false, reason: 'holding_not_chosen', retryable: true });
 		expect(stripe).toMatchObject({
-			detail: { problem: expect.stringContaining('Stripe balance') }
+			detail: {
+				problem: 'No account is chosen for Stripe balance.',
+				fix: 'Choose one under Accounts.'
+			}
 		});
 		expect(paypal).toEqual({ ok: true, value: { remoteId: '1200', companyId: '4620816365' } });
 		expect(calls.filter((call) => call.url.pathname.endsWith('/journalentry'))).toHaveLength(1);
@@ -1114,7 +1117,7 @@ describe('what a refusal costs the queued entry', () => {
 
 		expect(result).toMatchObject({
 			reason: 'provider_error',
-			detail: { code: '10000', message: expect.stringContaining('Could not post for') }
+			detail: { fix: null, code: '10000', message: expect.stringContaining('Could not post for') }
 		});
 		expect(JSON.stringify(result)).not.toContain('Lovelace');
 	});
@@ -1138,6 +1141,32 @@ describe('what a refusal costs the queued entry', () => {
 		const provider = createQuickbooksProvider(CREDENTIALS, store());
 
 		const result = await provider.sendGift(GIFT, 'first', REVISION);
+
+		expect(result).toMatchObject({
+			detail: { message: expect.stringContaining('who cannot be posted to') }
+		});
+		expect(JSON.stringify(result)).not.toContain('Lovelace');
+	});
+
+	it('strikes the donor’s name alone out of a refused reversal’s message', async () => {
+		servingCompany((statement, path) =>
+			statement === READS_THE_GIFT
+				? giftEntry('12')
+				: path.endsWith('/journalentry')
+					? {
+							status: 400,
+							json: {
+								Fault: {
+									type: 'ValidationFault',
+									Error: [{ Message: 'Line 1 names Ada Lovelace, who cannot be posted to' }]
+								}
+							}
+						}
+					: undefined
+		);
+		const provider = createQuickbooksProvider(CREDENTIALS, store());
+
+		const result = await provider.sendReversal(REVERSAL, 'first', REVISION);
 
 		expect(result).toMatchObject({
 			detail: { message: expect.stringContaining('who cannot be posted to') }
@@ -1253,38 +1282,41 @@ describe('what a refusal costs the queued entry', () => {
 		});
 	});
 
-	it('says the books are closed, and where that is changed, wherever Intuit lists it', async () => {
-		servingCompany((statement) =>
-			statement.startsWith('select * from Customer')
-				? { status: 200, json: { QueryResponse: { Customer: [{ Id: '12' }] } } }
-				: statement === ''
-					? {
-							status: 400,
-							json: {
-								Fault: {
-									type: 'ValidationFault',
-									Error: [
-										{ Message: 'A business validation error has occurred', code: '6000' },
-										{ Message: 'Account Period Closed', code: '6210' }
-									]
+	it.each(['6200', '6210'])(
+		'says the books are closed, and where that is changed, wherever Intuit lists a %s',
+		async (code) => {
+			servingCompany((statement) =>
+				statement.startsWith('select * from Customer')
+					? { status: 200, json: { QueryResponse: { Customer: [{ Id: '12' }] } } }
+					: statement === ''
+						? {
+								status: 400,
+								json: {
+									Fault: {
+										type: 'ValidationFault',
+										Error: [
+											{ Message: 'A business validation error has occurred', code: '6000' },
+											{ Message: 'Account Period Closed', code }
+										]
+									}
 								}
 							}
-						}
-					: undefined
-		);
-		const provider = createQuickbooksProvider(CREDENTIALS, store());
+						: undefined
+			);
+			const provider = createQuickbooksProvider(CREDENTIALS, store());
 
-		expect(await provider.sendGift(GIFT, 'first', REVISION)).toMatchObject({
-			ok: false,
-			reason: 'invalid_record',
-			detail: {
-				problem: 'The books are closed for this period.',
-				fix: 'Change the closing date in QuickBooks.',
-				message: 'Account Period Closed',
-				code: '6210'
-			}
-		});
-	});
+			expect(await provider.sendGift(GIFT, 'first', REVISION)).toMatchObject({
+				ok: false,
+				reason: 'invalid_record',
+				detail: {
+					problem: 'The books are closed for this period.',
+					fix: 'Change the closing date in QuickBooks.',
+					message: 'Account Period Closed',
+					code
+				}
+			});
+		}
+	);
 
 	it('gives the status as the code where a refusal came with no words of its own', async () => {
 		servingCompany((statement) =>

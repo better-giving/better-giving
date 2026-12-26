@@ -2585,7 +2585,7 @@ export const quickbooksConnection = sqliteTable(
 		 * why QuickBooks refuses everything this deployment sends, as JSON, or null where it does not:
 		 * a dead credential, a missing permission or an ended subscription.
 		 *
-		 * here and not on a queue row, because a run it stops marks no row
+		 * here and not on a queue row, because such a refusal marks no row
 		 * (../accounting/deliver.ts). written by each run it stops, and cleared by a run that tried an
 		 * entry and was not stopped, and by a connect.
 		 */

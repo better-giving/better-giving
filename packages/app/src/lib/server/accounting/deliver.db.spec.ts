@@ -816,20 +816,62 @@ describe('the failure notice', () => {
 		);
 	});
 
-	it('asks for no press where every gift is still being retried', async () => {
+	it('says there’s nothing to do where every entry is retried by itself', async () => {
 		await queuedGift();
 		const mail = mailer();
 		const faulting = provider(() => failed('provider_error', 'QuickBooks answered 502.'));
 
 		await sendDueEntries(deps(faulting.port, mail.port), NOW);
 
-		// Try these again stands beside gifts given up on, and there are none.
 		expect(mail.sent[0]?.text).toContain(
-			'What to do: Open your QuickBooks settings to see why, at ' +
-				'https://donate.example.org/admin/integrations/quickbooks#quickbooks-sync. Unless it asks you to fix something, ' +
-				'there’s nothing to do. Only whoever set up this site can open that page, so if you can’t see ' +
-				'it, forward this email to them.'
+			'What to do: There’s nothing to do. Your QuickBooks settings show how many are waiting, at ' +
+				'https://donate.example.org/admin/integrations/quickbooks#quickbooks-sync. ' +
+				'Only whoever set up this site can open that page, so if you can’t see it, forward this ' +
+				'email to them.'
 		);
+	});
+
+	it('counts an entry waiting on an account as needing help, and asks for no retry', async () => {
+		await queuedGift();
+		const waiting = await queuedGift();
+		const mail = mailer();
+		const qb = provider((key) =>
+			key === waiting
+				? failed('holding_not_chosen', 'No account is chosen for Stripe balance.', {
+						fix: 'Choose one under Accounts.'
+					})
+				: failed('provider_error', 'QuickBooks answered 502.')
+		);
+
+		await sendDueEntries(deps(qb.port, mail.port), NOW);
+
+		expect(mail.sent[0]?.text).toContain('Being retried automatically: 1');
+		expect(mail.sent[0]?.text).toContain('Need your help: 1');
+		expect(mail.sent[0]?.text).toContain(
+			'https://donate.example.org/admin/integrations/quickbooks#quickbooks-sync. Fix what it says. ' +
+				'Those entries are then sent again automatically. Only whoever set up this site'
+		);
+		expect(JSON.stringify(mail.sent[0])).not.toContain('No account is chosen');
+	});
+
+	it('counts an entry given up on with one waiting on an account, and asks for the retry', async () => {
+		await givenUpOn(await queuedGift(), 2 * 24 * 60 * MINUTE);
+		const waiting = await queuedGift();
+		await queuedGift();
+		const mail = mailer();
+		const qb = provider((key) =>
+			key === waiting
+				? failed('holding_not_chosen', 'No account is chosen for Stripe balance.', {
+						fix: 'Choose one under Accounts.'
+					})
+				: failed('provider_error', 'QuickBooks answered 502.')
+		);
+
+		await sendDueEntries(deps(qb.port, mail.port), NOW);
+
+		expect(mail.sent[0]?.text).toContain('Being retried automatically: 1');
+		expect(mail.sent[0]?.text).toContain('Need your help: 2');
+		expect(mail.sent[0]?.text).toContain('Fix what it says, then try those entries again.');
 	});
 
 	it('links to the page for the reason and quotes none of it', async () => {
@@ -848,7 +890,7 @@ describe('the failure notice', () => {
 		expect(mail.sent[0]?.text).toContain(
 			'What to do: Open your QuickBooks settings to see why, at ' +
 				'https://donate.example.org/admin/integrations/quickbooks#quickbooks-sync. Fix what it says, ' +
-				'then press Try these again. Only whoever set up this site can open that page, so if ' +
+				'then try those entries again. Only whoever set up this site can open that page, so if ' +
 				'you can’t see it, forward this email to them.'
 		);
 	});
@@ -865,7 +907,7 @@ describe('the failure notice', () => {
 
 		expect((await row(givenUp)).status).toBe('failed');
 		expect(mail.sent[0]?.text).toContain('Being retried automatically: 1');
-		expect(mail.sent[0]?.text).toContain('Need you to retry: 1');
+		expect(mail.sent[0]?.text).toContain('Need your help: 1');
 	});
 
 	it('stamps a row without putting off the next attempt on it', async () => {
@@ -1061,7 +1103,10 @@ describe('what a stopped run leaves for the QuickBooks page', () => {
 });
 
 describe('the notice for a run that could not send anything', () => {
-	const DEAD = () => failed('reconnect_needed', 'The refresh token was rejected.');
+	const DEAD = () =>
+		failed('reconnect_needed', 'The refresh token was rejected.', {
+			message: 'Token of Riverside Food Pantry invalid'
+		});
 
 	it('tells an operator as soon as a dead credential has a backlog behind it', async () => {
 		const first = await queuedGift();
@@ -1072,6 +1117,7 @@ describe('the notice for a run that could not send anything', () => {
 
 		expect(mail.sent).toHaveLength(1);
 		expect(JSON.stringify(mail.sent[0])).not.toContain('The refresh token was rejected.');
+		expect(JSON.stringify(mail.sent[0])).not.toContain('Riverside Food Pantry');
 		expect(mail.sent[0]?.text).toContain('Gifts waiting: 2');
 		// operational alerts go to joined members, and only the deployer can open QuickBooks.
 		// the address is absolute because a mail client cannot resolve a path.
@@ -1103,6 +1149,7 @@ describe('the notice for a run that could not send anything', () => {
 				'/admin/integrations/quickbooks on your dashboard.'
 		);
 		expect(mail.sent[0]?.text).not.toContain('http');
+		expect(JSON.stringify(mail.sent[0])).not.toContain('Riverside Food Pantry');
 	});
 
 	it('tells an operator as soon as the accounts are unpicked with a backlog behind them', async () => {

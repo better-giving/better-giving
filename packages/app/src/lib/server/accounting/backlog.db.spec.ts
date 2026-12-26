@@ -31,6 +31,13 @@ const CLOSED = {
 	code: '6210'
 };
 
+/** a stored refusal as the reason the page reads, with the one answer QuickBooks gave for it. */
+const asReason = ({ problem, fix, code, message }: typeof CLOSED) => ({
+	problem,
+	fix,
+	said: [{ code, message }]
+});
+
 let db: Db;
 
 beforeAll(() => {
@@ -95,9 +102,7 @@ async function queued(input: {
  * row written the way the settlement and the refund write them, down to the payment rows the
  * refund is keyed on.
  */
-async function refundedGift(
-	giftStatus: 'failed' | 'sent'
-): Promise<{ gift: string; refund: string }> {
+async function refundedGift(giftStatus: 'failed' | 'sent'): Promise<string> {
 	const contactId = uuidv7();
 	const donationId = uuidv7();
 	const giftId = uuidv7();
@@ -156,20 +161,21 @@ async function refundedGift(
 			entryGroupId: giftGroup,
 			status: giftStatus,
 			attempts: 1,
+			lastError: giftStatus === 'failed' ? CLOSED : null,
 			remoteId: giftStatus === 'sent' ? '42' : null,
 			createdAt: at,
 			updatedAt: at
 		}),
 		db.insert(quickbooksSync).values({ entryGroupId: refundGroup, createdAt: at, updatedAt: at })
 	]);
-	return { gift: giftGroup, refund: refundGroup };
+	return giftGroup;
 }
 
 /**
  * the settle-up of a dispute won whose opening was never recorded, on the gift in `giftGroup`:
  * the fee the processor kept, keyed on the gift's own payment row, queued and waiting.
  */
-async function settledUpOnGift(giftGroup: string): Promise<string> {
+async function settledUpOnGift(giftGroup: string): Promise<void> {
 	const [giftRow] = await db
 		.select({ sourceId: entryGroup.sourceId })
 		.from(entryGroup)
@@ -192,51 +198,106 @@ async function settledUpOnGift(giftGroup: string): Promise<string> {
 		...postingStatements(db, settleUp),
 		db.insert(quickbooksSync).values({ entryGroupId: id, createdAt: NOW, updatedAt: NOW })
 	]);
-	return id;
+}
+
+/** a queued entry QuickBooks refused with `why`. */
+async function refused(
+	status: 'failed' | 'pending',
+	why: Partial<typeof CLOSED>,
+	leased = false
+): Promise<void> {
+	const entryGroupId = await queued({ status, minutesAgo: 10 });
+	await db
+		.update(quickbooksSync)
+		.set({
+			attempts: 1,
+			lastError: { ...CLOSED, ...why },
+			leasedUntil: leased ? new Date(NOW.getTime() + MINUTE) : null
+		})
+		.where(eq(quickbooksSync.entryGroupId, entryGroupId));
 }
 
 describe('the backlog the QuickBooks page reads', () => {
-	it('counts what was given up on and dates the oldest gift still owed', async () => {
+	it('counts what was given up on and says a gift is still owed', async () => {
 		await queued({ status: 'failed', minutesAgo: 90 });
 		await queued({ status: 'pending', minutesAgo: 200 });
 		await queued({ status: 'sent', minutesAgo: 500 });
 
 		expect(await readQuickbooksBacklog(db, NOW)).toEqual({
 			failed: 1,
-			oldestWaitingAt: new Date(NOW.getTime() - 200 * MINUTE),
-			heldBehindFailed: [],
-			failedReasons: [{ reason: CLOSED, entries: 1 }],
+			owed: true,
+			failedReasons: [{ reason: asReason(CLOSED), entries: 1, held: null }],
 			retriedReasons: []
 		});
 	});
 
+	it('says a gift is still owed where it only waits for a run', async () => {
+		await queued({ status: 'pending', minutesAgo: 1 });
+
+		expect(await readQuickbooksBacklog(db, NOW)).toMatchObject({ failed: 0, owed: true });
+	});
+
 	it('groups the entries behind each reason, those given up on apart from those tried again', async () => {
-		const refused = async (status: 'failed' | 'pending', problem: string, leased = false) => {
-			const entryGroupId = await queued({ status, minutesAgo: 10 });
-			await db
-				.update(quickbooksSync)
-				.set({
-					attempts: 1,
-					lastError: { ...CLOSED, problem },
-					leasedUntil: leased ? new Date(NOW.getTime() + MINUTE) : null
-				})
-				.where(eq(quickbooksSync.entryGroupId, entryGroupId));
-		};
-		await refused('failed', 'multicurrency is off');
-		await refused('failed', 'period closed');
-		await refused('failed', 'period closed');
-		await refused('pending', 'answered 502');
+		await refused('failed', { problem: 'multicurrency is off' });
+		await refused('failed', { problem: 'period closed' });
+		await refused('failed', { problem: 'period closed' });
+		await refused('pending', { problem: 'answered 502' });
 		// a send in flight: its answer is about to replace what the row says.
-		await refused('pending', 'answered 503', true);
+		await refused('pending', { problem: 'answered 503' }, true);
 		await queued({ status: 'pending', minutesAgo: 1 });
 
 		expect(await readQuickbooksBacklog(db, NOW)).toMatchObject({
 			failedReasons: [
-				{ reason: { ...CLOSED, problem: 'period closed' }, entries: 2 },
-				{ reason: { ...CLOSED, problem: 'multicurrency is off' }, entries: 1 }
+				{ reason: asReason({ ...CLOSED, problem: 'period closed' }), entries: 2 },
+				{ reason: asReason({ ...CLOSED, problem: 'multicurrency is off' }), entries: 1 }
 			],
-			retriedReasons: [{ reason: { ...CLOSED, problem: 'answered 502' }, entries: 1 }]
+			retriedReasons: [{ reason: asReason({ ...CLOSED, problem: 'answered 502' }), entries: 1 }]
 		});
+	});
+
+	it('makes one reason of refusals with the same problem and fix, whatever QuickBooks gave for each', async () => {
+		await refused('failed', { problem: 'multicurrency is off' });
+		await refused('failed', { problem: 'multicurrency is off' });
+		await refused('failed', { code: '6240', message: 'Duplicate Name' });
+		await refused('failed', { code: '6240', message: 'Duplicate Name' });
+		await refused('failed', {});
+
+		const { failedReasons } = await readQuickbooksBacklog(db, NOW);
+
+		expect(failedReasons).toEqual([
+			{
+				reason: {
+					problem: CLOSED.problem,
+					fix: CLOSED.fix,
+					said: [
+						{ code: '6240', message: 'Duplicate Name' },
+						{ code: '6210', message: 'Account Period Closed' }
+					]
+				},
+				entries: 3,
+				held: null
+			},
+			{
+				reason: asReason({ ...CLOSED, problem: 'multicurrency is off' }),
+				entries: 2,
+				held: null
+			}
+		]);
+	});
+
+	it('puts a reason first on the entries it holds in all, not on its largest answer', async () => {
+		await refused('failed', { problem: 'multicurrency is off' });
+		await refused('failed', { problem: 'multicurrency is off' });
+		await refused('failed', { code: '6240' });
+		await refused('failed', { code: '6241' });
+		await refused('failed', { code: '6242' });
+
+		const { failedReasons } = await readQuickbooksBacklog(db, NOW);
+
+		expect(failedReasons.map(({ reason, entries }) => [reason.problem, entries])).toEqual([
+			[CLOSED.problem, 3],
+			['multicurrency is off', 2]
+		]);
 	});
 
 	it('reads a queue with nothing owed as nothing owed', async () => {
@@ -244,35 +305,46 @@ describe('the backlog the QuickBooks page reads', () => {
 
 		expect(await readQuickbooksBacklog(db, NOW)).toEqual({
 			failed: 0,
-			oldestWaitingAt: null,
-			heldBehindFailed: [],
+			owed: false,
 			failedReasons: [],
 			retriedReasons: []
 		});
 	});
 
-	it('names each refund waiting on a gift that was given up on, and the gift it waits on', async () => {
-		const failedGift = await refundedGift('failed');
+	it('counts the refunds waiting on gifts given up on, on the reason those gifts hold', async () => {
+		await refused('failed', { problem: 'multicurrency is off' });
+		await refundedGift('failed');
+		await refundedGift('failed');
 		// a refund behind a gift that went over is sent by the next run, and waits on nobody.
 		await refundedGift('sent');
 
-		const backlog = await readQuickbooksBacklog(db, NOW);
+		const { failedReasons } = await readQuickbooksBacklog(db, NOW);
 
-		expect(backlog.heldBehindFailed).toEqual([
-			{ entryGroupId: failedGift.refund, waitsOn: failedGift.gift }
+		expect(failedReasons).toMatchObject([
+			{ reason: { problem: CLOSED.problem }, held: { refunds: 2, gifts: 2 } },
+			{ reason: { problem: 'multicurrency is off' }, held: null }
 		]);
 	});
 
-	it('names a won dispute’s settle-up keyed on the gift itself as waiting on a gift given up on', async () => {
-		const failedGift = await refundedGift('failed');
-		const settleUp = await settledUpOnGift(failedGift.gift);
+	it('counts a gift once where its refund and a won dispute’s settle-up both wait on it', async () => {
+		await settledUpOnGift(await refundedGift('failed'));
 
-		const backlog = await readQuickbooksBacklog(db, NOW);
+		const { failedReasons } = await readQuickbooksBacklog(db, NOW);
 
-		expect(backlog.heldBehindFailed).toEqual([
-			{ entryGroupId: failedGift.refund, waitsOn: failedGift.gift },
-			{ entryGroupId: settleUp, waitsOn: failedGift.gift }
-		]);
+		expect(failedReasons).toMatchObject([{ held: { refunds: 2, gifts: 1 } }]);
+	});
+
+	it('counts what waits behind a reason whichever answer QuickBooks gave for the gift', async () => {
+		await refundedGift('failed');
+		const other = await refundedGift('failed');
+		await db
+			.update(quickbooksSync)
+			.set({ lastError: { ...CLOSED, code: '6240' } })
+			.where(eq(quickbooksSync.entryGroupId, other));
+
+		const { failedReasons } = await readQuickbooksBacklog(db, NOW);
+
+		expect(failedReasons).toMatchObject([{ entries: 2, held: { refunds: 2, gifts: 2 } }]);
 	});
 });
 

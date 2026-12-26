@@ -1,10 +1,11 @@
 import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
+import { PICKER_LABELS } from '../../accounting/picker-labels';
 import type { Db } from '../db/client';
 import { entryGroup, quickbooksSync } from '../db/schema';
 import { failing } from './deliver';
 import { giftOf, isReversal } from './outbox';
-import type { RefusalWords } from './provider';
+import type { AccountRole, RefusalWords } from './provider';
 
 // what the console says about the queue, and the one press an operator has over it.
 //
@@ -18,8 +19,8 @@ import type { RefusalWords } from './provider';
 // offering.** a row that was given up on is one no later run reads (`failed` in ./deliver.ts), so
 // something has to put it back — and what is being repaired is never the row itself but the mapping
 // or the connection behind it, which the operator has just fixed on the screen this press sits on.
-// saving the accounts there also clears the reasons off waiting rows (`forgetWaitingReasons` below),
-// and changes nothing else about them.
+// saving the accounts there also clears the reasons off waiting rows, bar those naming an account
+// still unpicked (`forgetWaitingReasons` below), and changes nothing else about them.
 // no press here deletes a row and none marks one sent: a gift owed to the books stays owed, and a
 // row claiming a record that was never created is a gift nothing will ever find. the one thing that
 // removes a row is moving the start date later (./outbox.ts), and only a row no run has ever sent:
@@ -31,38 +32,37 @@ import type { RefusalWords } from './provider';
 export interface QuickbooksBacklog {
 	/** how many gifts were given up on. what a retry acts on, and nothing else. */
 	readonly failed: number;
+	/** whether any gift is still owed to the books: waiting for a run, or given up on. */
+	readonly owed: boolean;
+	/** why the gifts given up on were refused, the reason holding the most first. */
+	readonly failedReasons: readonly FailedReason[];
+	/** the same for the gifts a run tries again by itself, those a refusal still stands on. */
+	readonly retriedReasons: readonly HeldReason[];
+}
+
+/**
+ * one reason and how many entries it holds. refusals whose problem and fix read the same are one
+ * reason, whatever QuickBooks gave for each.
+ */
+export interface HeldReason {
+	readonly reason: Pick<RefusalWords, 'problem' | 'fix'> & {
+		/** each different code and message QuickBooks gave, the pair on the most entries first. */
+		readonly said: readonly Pick<RefusalWords, 'code' | 'message'>[];
+	};
+	readonly entries: number;
+}
+
+/** a reason gifts were given up on for, and what waits behind those gifts. */
+export interface FailedReason extends HeldReason {
 	/**
-	 * when the oldest gift still owed to the books was queued, or null where none is.
-	 *
-	 * every unfinished row counts, `pending` as well as `failed`: what it answers is how far behind
-	 * the books are, and a gift waiting on a backoff is as far behind as one given up on.
-	 */
-	readonly oldestWaitingAt: Date | null;
-	/**
-	 * every refund, dispute, what puts one back or settles one up that waits on a gift given up on,
-	 * with that gift.
+	 * the refunds and disputes waiting on those gifts, what puts one back or settles one up counted
+	 * with them, and how many gifts they wait on. null for none.
 	 *
 	 * none of them is tried until the gift is sent (./deliver.ts), so none has an error of its own to
 	 * show, and a gift an operator recorded in QuickBooks by hand instead of retrying leaves each one
 	 * waiting for good — a refund to record there by hand too.
 	 */
-	readonly heldBehindFailed: readonly HeldReversal[];
-	/** why the gifts given up on were refused, the reason holding the most first. */
-	readonly failedReasons: readonly HeldReason[];
-	/** the same for the gifts a run tries again by itself, those a refusal still stands on. */
-	readonly retriedReasons: readonly HeldReason[];
-}
-
-/** one reason as the last refusal left it on the row, and how many entries it holds. */
-export interface HeldReason {
-	readonly reason: RefusalWords;
-	readonly entries: number;
-}
-
-/** a reversal's queue row, by its entry group, and the gift's entry group it waits on. */
-export interface HeldReversal {
-	readonly entryGroupId: string;
-	readonly waitsOn: string;
+	readonly held: { readonly refunds: number; readonly gifts: number } | null;
 }
 
 /** every status that is not finished. `sent` is the one terminal state and is never read back. */
@@ -70,29 +70,53 @@ const UNFINISHED = inArray(quickbooksSync.status, ['pending', 'failed']);
 
 const giftRow = alias(quickbooksSync, 'gift_row');
 
+/** a reason's identity: what an operator reads of it before opening it. */
+const reasonKey = ({ problem, fix }: Pick<RefusalWords, 'problem' | 'fix'>): string =>
+	JSON.stringify([problem, fix]);
+
+/** the stored refusals as reasons, from lines each holding a different one, the most entries first. */
+function merged(
+	lines: readonly { readonly reason: RefusalWords | null; readonly entries: number }[]
+): HeldReason[] {
+	const byKey = new Map<string, HeldReason>();
+	for (const { reason: stored, entries } of lines) {
+		if (stored === null) continue;
+		const { problem, fix, code, message } = stored;
+		const key = reasonKey(stored);
+		const already = byKey.get(key);
+		const said = already?.reason.said ?? [];
+		byKey.set(key, {
+			reason: {
+				problem,
+				fix,
+				said: code === null && message === null ? said : [...said, { code, message }]
+			},
+			entries: (already?.entries ?? 0) + entries
+		});
+	}
+	return [...byKey.values()].sort((a, b) => b.entries - a.entries);
+}
+
 /**
  * the queue as it stands at `now`, in one batch: two aggregates over the index the sweep already
- * has, the reasons on the rows an operator is told about (`failing` in ./deliver.ts), and the
- * reversals held behind a gift given up on — each keyed on the gift's own payment row or a refund
- * of it (`giftOf` in ./outbox.ts).
+ * has, the reasons on the rows an operator is told about (`failing` in ./deliver.ts), and each gift
+ * given up on with reversals held behind it — each reversal keyed on the gift's own payment row or
+ * a refund of it (`giftOf` in ./outbox.ts).
  */
 export async function readQuickbooksBacklog(db: Db, now: Date): Promise<QuickbooksBacklog> {
 	const waitsOn = giftOf(entryGroup.sourceId);
 	const entries = sql<number>`count(*)`.as('entries');
-	const [[row], held, reasons] = await db.batch([
+	const [[row], waitedOn, reasons] = await db.batch([
 		db
 			.select({
 				failed: sql<number>`coalesce(sum(case when ${eq(quickbooksSync.status, 'failed')} then 1 else 0 end), 0)`,
-				oldestWaitingAt: sql<
-					number | null
-				>`min(case when ${UNFINISHED} then ${quickbooksSync.createdAt} end)`
+				owed: sql<number>`count(case when ${UNFINISHED} then 1 end)`
 			})
 			.from(quickbooksSync),
 		db
 			.select({
-				entryGroupId: quickbooksSync.entryGroupId,
-				// aliased: a batch reads a row back by column name, and both of these are `entry_group_id`.
-				waitsOn: sql<string>`${giftRow.entryGroupId}`.as('waits_on')
+				reason: giftRow.lastError,
+				refunds: sql<number>`count(*)`.as('refunds')
 			})
 			.from(quickbooksSync)
 			.innerJoin(entryGroup, eq(entryGroup.id, quickbooksSync.entryGroupId))
@@ -104,7 +128,7 @@ export async function readQuickbooksBacklog(db: Db, now: Date): Promise<Quickboo
 					eq(giftRow.status, 'failed')
 				)
 			)
-			.orderBy(asc(quickbooksSync.entryGroupId)),
+			.groupBy(giftRow.entryGroupId),
 		db
 			.select({
 				status: quickbooksSync.status,
@@ -117,15 +141,20 @@ export async function readQuickbooksBacklog(db: Db, now: Date): Promise<Quickboo
 			.orderBy(desc(entries), asc(quickbooksSync.lastError))
 	]);
 	const reasonsOf = (status: 'failed' | 'pending') =>
-		reasons
-			.filter((line) => line.status === status)
-			.flatMap(({ reason, entries: held }) => (reason === null ? [] : [{ reason, entries: held }]));
+		merged(reasons.filter((line) => line.status === status));
+	const heldFor = (reason: HeldReason['reason']): FailedReason['held'] => {
+		const gifts = waitedOn.filter(
+			(gift) => gift.reason !== null && reasonKey(gift.reason) === reasonKey(reason)
+		);
+		return gifts.length === 0
+			? null
+			: { refunds: gifts.reduce((sum, gift) => sum + gift.refunds, 0), gifts: gifts.length };
+	};
 
 	return {
 		failed: row?.failed ?? 0,
-		oldestWaitingAt: row?.oldestWaitingAt == null ? null : new Date(row.oldestWaitingAt),
-		heldBehindFailed: held,
-		failedReasons: reasonsOf('failed'),
+		owed: (row?.owed ?? 0) > 0,
+		failedReasons: reasonsOf('failed').map((line) => ({ ...line, held: heldFor(line.reason) })),
 		retriedReasons: reasonsOf('pending')
 	};
 }
@@ -160,13 +189,27 @@ export async function retryFailedEntries(db: Db): Promise<number> {
 /**
  * drops the reasons off the rows a run tries again by itself, once the accounts are saved: a reason
  * naming a missing account would stand under the picker that now holds one until the row's next try.
+ * a reason naming one of `unpicked`, the pickers saved empty, still stands. it names each by its
+ * `PICKER_LABELS` entry (`chosenAccounts` in ./quickbooks.ts), which no other reason carries.
  *
  * `updated_at` is held, since the wait and the request id are both read off it (./deliver.ts,
  * ./quickbooks.ts).
  */
-export async function forgetWaitingReasons(db: Db): Promise<void> {
+export async function forgetWaitingReasons(
+	db: Db,
+	unpicked: readonly AccountRole[]
+): Promise<void> {
 	await db
 		.update(quickbooksSync)
 		.set({ lastError: null, updatedAt: sql`${quickbooksSync.updatedAt}` })
-		.where(and(eq(quickbooksSync.status, 'pending'), isNotNull(quickbooksSync.lastError)));
+		.where(
+			and(
+				eq(quickbooksSync.status, 'pending'),
+				isNotNull(quickbooksSync.lastError),
+				...unpicked.map(
+					(role) =>
+						sql`instr(json_extract(${quickbooksSync.lastError}, '$.problem'), ${PICKER_LABELS[role]}) = 0`
+				)
+			)
+		);
 }

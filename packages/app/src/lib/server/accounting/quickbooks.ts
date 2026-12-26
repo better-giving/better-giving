@@ -152,8 +152,11 @@ const DUPLICATE_NAME_FAULT = '6240';
  */
 const COMPANY_STATUS_FAULT = '6190';
 
-/** the fault a record dated before the company's closing date is refused with. */
-const CLOSED_PERIOD_FAULT = '6210';
+/**
+ * the faults a record dated before the company's closing date is refused with: closed outright, and
+ * closed behind a password.
+ */
+const CLOSED_PERIOD_FAULTS = ['6200', '6210'];
 
 /** what an operator is told of a refusal several calls answer with. */
 const TURNED_DOWN = 'QuickBooks turned this connection down.';
@@ -795,21 +798,27 @@ export function createQuickbooksProvider(
 
 		return createdRecord(
 			answered(
-				await create(auth, 'journalentry', keyed, {
-					TxnDate: txnDate,
-					CurrencyRef: { value: currency.value },
-					PrivateNote: privateNote(record.key, record.memo),
-					Line: record.lines.map((line) =>
-						journalLine(
-							line.posting,
-							line.amountMinor,
-							record.currency,
-							accounts.value[line.role],
-							record.memo,
-							line.role === 'fee' ? undefined : customer
+				await create(
+					auth,
+					'journalentry',
+					keyed,
+					{
+						TxnDate: txnDate,
+						CurrencyRef: { value: currency.value },
+						PrivateNote: privateNote(record.key, record.memo),
+						Line: record.lines.map((line) =>
+							journalLine(
+								line.posting,
+								line.amountMinor,
+								record.currency,
+								accounts.value[line.role],
+								record.memo,
+								line.role === 'fee' ? undefined : customer
+							)
 						)
-					)
-				})
+					},
+					reversal === null ? [] : donorValuesOf(reversal.donor)
+				)
 			)
 		);
 	}
@@ -1190,9 +1199,10 @@ type Keyed = { readonly key: string; readonly revision: string };
  * was and for a period it does not publish — so a gift refused, and retried once somebody fixed the
  * cause, would be refused again by the replay. the body moves the id when the fix was here (another
  * account picked); the revision moves it when the fix was inside QuickBooks (books reopened, an
- * account made active), because every row-level refusal moves it. a call that never answered and a
- * run that died leave it where it was, so their retry repeats the id and Intuit answers it with the
- * record it made. 36 + 1 + 12 fits the 50 characters Intuit allows outside a batch.
+ * account made active), because every row-level refusal moves it. a call that never answered, a
+ * stopped run and a run that died leave it where it was, so their retry repeats the id and Intuit
+ * answers it as it did the first time. 36 + 1 + 12 fits the 50 characters Intuit allows outside a
+ * batch.
  */
 async function requestIdFor(keyed: Keyed, json: unknown): Promise<string> {
 	const digest = await crypto.subtle.digest(
@@ -1275,7 +1285,7 @@ function queryRows(body: unknown, entity: string): unknown[] {
  */
 function classify(answer: Answer): AccountingFailure {
 	const companyFault = faultCoded(answer.body, COMPANY_STATUS_FAULT);
-	const closedPeriod = faultCoded(answer.body, CLOSED_PERIOD_FAULT);
+	const closedPeriod = faultCoded(answer.body, ...CLOSED_PERIOD_FAULTS);
 	const said = faultWords(answer, companyFault ?? closedPeriod ?? faults(answer.body)[0]);
 	if (answer.status === 429) return failed('rate_limited', THROTTLED);
 	if (answer.status >= 500) return failed('provider_error', ITS_SIDE, said);
@@ -1350,11 +1360,11 @@ function redacted(words: string | null, sent: readonly string[]): string | null 
 }
 
 /**
- * the fault carrying `code` wherever Intuit listed it — the code is the only part of a fault
+ * the fault carrying one of `codes` wherever Intuit listed it — the code is the only part of a fault
  * anything branches on, and one refusal can list several faults in any order.
  */
-function faultCoded(body: unknown, code: string): unknown {
-	return faults(body).find((fault) => stringField(fault, 'code') === code);
+function faultCoded(body: unknown, ...codes: readonly string[]): unknown {
+	return faults(body).find((fault) => codes.includes(stringField(fault, 'code') ?? ''));
 }
 
 function faults(body: unknown): unknown[] {
@@ -1493,7 +1503,7 @@ function unreachable(error: unknown): AccountingFailure {
 	return failed('unreachable', 'QuickBooks couldn’t be reached.');
 }
 
-/** what threw, in the one word an operator can carry to a log — never the message it came with. */
+/** what threw, by its name alone, for the log — never the message it came with. */
 function faultName(error: unknown): string {
 	return error instanceof Error ? error.name : 'an unnamed fault';
 }

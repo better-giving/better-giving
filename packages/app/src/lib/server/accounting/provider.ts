@@ -137,8 +137,8 @@ export function isRetryable(reason: AccountingFailureReason): boolean {
 /**
  * why a call did not succeed, in the parts the QuickBooks page shows apart.
  *
- * kept whole in `quickbooks_sync.last_error` and `quickbooks_connection.stopped_reason`. it never
- * carries a credential: a token is described, never quoted.
+ * kept whole in `quickbooks_sync.last_error` and `quickbooks_connection.stopped_reason`. this app
+ * puts no credential in it, and keeps one field of a refused token request, never the body whole.
  */
 export type RefusalWords = {
 	/** what is wrong, in this app's own sentence. */
@@ -148,10 +148,10 @@ export type RefusalWords = {
 	 * sign-in itself.
 	 */
 	readonly fix: string | null;
-	/** the ledger's own message, cut short and less what a donor sent, or null where it gave none. */
+	/** the ledger's own message, cut short and less what a donor sent, or null where none is kept. */
 	readonly message: string | null;
 	/**
-	 * the ledger's own code for the refusal, which its support asks for, or null where it gave none.
+	 * the ledger's own code for the refusal, which its support asks for, or null where none is kept.
 	 * a refused payload that came back with neither code nor message holds the HTTP status instead.
 	 */
 	readonly code: string | null;

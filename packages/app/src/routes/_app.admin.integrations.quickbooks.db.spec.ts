@@ -6,7 +6,8 @@ import {
 	failed,
 	type AccountingProvider,
 	type AccountingResult,
-	type LedgerAccount
+	type LedgerAccount,
+	type RefusalWords
 } from '$lib/server/accounting/provider';
 import { readConnectLink } from '$lib/server/accounting/connect-link';
 import {
@@ -343,6 +344,29 @@ const CLOSED = {
 	code: '6210'
 };
 
+/** a refusal a later run may clear, so there is nothing to do about it. */
+const BUSY = {
+	problem: 'QuickBooks had a problem on its side.',
+	fix: null,
+	message: null,
+	code: null
+};
+
+/** a gift waiting on an account nobody has picked, which is sent by itself once somebody has. */
+const UNPICKED = {
+	problem: 'No account is chosen for Stripe balance.',
+	fix: 'Choose one under Accounts.',
+	message: null,
+	code: null
+};
+
+/** a stored refusal as the page reads it, with the one answer QuickBooks gave for it. */
+const asReason = ({ problem, fix, code, message }: typeof CLOSED) => ({
+	problem,
+	fix,
+	said: [{ code, message }]
+});
+
 /** a refusal that stops every gift. */
 const STOPPED = {
 	problem: 'The QuickBooks subscription has ended.',
@@ -353,11 +377,11 @@ const STOPPED = {
 
 /** one gift given up on, so the backlog and the retry press have something to act on. */
 async function givenUp(): Promise<void> {
-	await refused('failed');
+	await refused('failed', CLOSED);
 }
 
-/** one gift QuickBooks refused: given up on, or still sent again by itself. */
-async function refused(status: 'failed' | 'pending'): Promise<void> {
+/** one gift QuickBooks refused with `why`: given up on, or still sent again by itself. */
+async function refused(status: 'failed' | 'pending', why: RefusalWords): Promise<void> {
 	const at = new Date('2026-02-01T00:00:00.000Z');
 	// through `post()`: a group written straight in has no lines, which
 	// $lib/server/ledger/sole-writer.spec.ts exists to refuse.
@@ -380,7 +404,7 @@ async function refused(status: 'failed' | 'pending'): Promise<void> {
 			entryGroupId: id,
 			status,
 			attempts: status === 'failed' ? 3 : 1,
-			lastError: CLOSED,
+			lastError: why,
 			notifiedAt: status === 'failed' ? at : null,
 			createdAt: at,
 			updatedAt: at
@@ -562,19 +586,19 @@ describe('a connected company', () => {
 		await connect();
 		stub.accounts = { ok: true, value: CHART };
 
-		const { backlog, behind } = (await drawn()).quickbooks;
+		const { backlog } = (await drawn()).quickbooks;
 
 		expect(alone).toBeNull();
 		expect(backlog).toEqual({
 			failed: 1,
-			reasons: [{ reason: CLOSED, entries: 1 }],
-			held: null
+			reasons: [{ reason: asReason(CLOSED), entries: 1, held: null }]
 		});
-		expect(behind).toMatch(/days$/);
 	});
 
-	it('gives the reason for a gift being sent again, unless the connection is refused', async () => {
-		await refused('pending');
+	it('tells gifts waiting on an account apart from those sent again with nothing to do', async () => {
+		await refused('pending', UNPICKED);
+		await refused('pending', BUSY);
+		await refused('pending', BUSY);
 		await connect();
 		stub.accounts = { ok: true, value: CHART };
 
@@ -583,9 +607,12 @@ describe('a connected company', () => {
 		const lapsed = (await drawn()).quickbooks;
 
 		expect(sending.backlog).toBeNull();
-		expect(sending.retried).toEqual({ entries: 1, reasons: [{ reason: CLOSED, entries: 1 }] });
+		expect(sending.unpicked).toEqual([
+			{ reason: { problem: UNPICKED.problem, fix: UNPICKED.fix, said: [] }, entries: 1 }
+		]);
+		expect(sending.retried).toBe(2);
 		// nothing goes out again by itself until somebody signs in.
-		expect(lapsed.retried).toBeNull();
+		expect(lapsed).toMatchObject({ unpicked: [], retried: 0 });
 	});
 
 	it('gives the reason nothing is being sent while a gift waits on it', async () => {
@@ -594,38 +621,28 @@ describe('a connected company', () => {
 		stub.accounts = { ok: true, value: CHART };
 
 		const idle = (await drawn()).quickbooks;
-		await refused('pending');
+		await refused('pending', BUSY);
 		const waiting = (await drawn()).quickbooks;
 		stub.accounts = failed('reconnect_needed', 'QuickBooks turned this connection down.');
 		const lapsed = (await drawn()).quickbooks;
 
 		expect(idle.stopped).toBeNull();
 		expect(waiting.stopped).toEqual(STOPPED);
-		expect(waiting.retried).toBeNull();
-		expect(waiting.behind).toMatch(/days$/);
+		expect(waiting.retried).toBe(0);
 		// the sign-in step gives its own reason.
 		expect(lapsed.stopped).toBeNull();
-	});
-
-	it('leaves out how far behind the books are for a gift nothing has held up', async () => {
-		await connect();
-		await refused('pending');
-		await db.update(quickbooksSync).set({ attempts: 0, lastError: null });
-		stub.accounts = { ok: true, value: CHART };
-
-		expect((await drawn()).quickbooks.behind).toBeNull();
 	});
 
 	it('still says nothing is being sent where the chart can’t be read either', async () => {
 		await connect();
 		await saveQuickbooksStop(db, STOPPED);
-		await refused('pending');
+		await refused('pending', BUSY);
 		stub.accounts = failed('unreachable', 'QuickBooks couldn’t be reached.');
 
 		const screen = (await drawn()).quickbooks;
 
 		expect(screen.stopped).toEqual(STOPPED);
-		expect(screen.retried).toBeNull();
+		expect(screen.retried).toBe(0);
 	});
 
 	it('counts the refunds held behind a gift that did not sync, and the gifts they wait on', async () => {
@@ -635,7 +652,7 @@ describe('a connected company', () => {
 
 		const backlog = (await drawn()).quickbooks.backlog;
 
-		expect(backlog).toMatchObject({ failed: 1, held: { refunds: 1, gifts: 1 } });
+		expect(backlog).toMatchObject({ failed: 1, reasons: [{ held: { refunds: 1, gifts: 1 } }] });
 	});
 });
 
@@ -853,22 +870,52 @@ describe('the accounts press', () => {
 
 	it('drops the reasons gifts were waiting for, which the save may have answered', async () => {
 		await connect();
-		await refused('pending');
+		await refused('pending', UNPICKED);
 		const [before] = await db.select().from(quickbooksSync);
 		await givenUp();
 
 		await press('quickbooks-accounts', PICKS);
 
-		const { retried, backlog } = (await drawn()).quickbooks;
-		expect(retried).toBeNull();
+		const { unpicked, backlog } = (await drawn()).quickbooks;
+		expect(unpicked).toEqual([]);
 		// nothing sends a gift given up on until somebody asks, so its reason still stands.
-		expect(backlog?.reasons).toEqual([{ reason: CLOSED, entries: 1 }]);
+		expect(backlog?.reasons).toMatchObject([{ reason: asReason(CLOSED), entries: 1 }]);
 		// the wait and the request id are both read off when the row last changed.
 		const [after] = await db
 			.select()
 			.from(quickbooksSync)
 			.where(eq(quickbooksSync.status, 'pending'));
 		expect(after?.updatedAt).toEqual(before?.updatedAt);
+	});
+
+	it('keeps the reason on a gift whose account the save left unpicked', async () => {
+		const byHand = {
+			...UNPICKED,
+			problem: 'No account is chosen for Gifts recorded by hand.'
+		};
+		await connect();
+		await refused('pending', UNPICKED);
+		await refused('pending', byHand);
+		await refused('pending', BUSY);
+
+		await press('quickbooks-accounts', { ...PICKS, undepositedFunds: '' });
+
+		const { unpicked, retried } = (await drawn()).quickbooks;
+		expect(unpicked).toMatchObject([{ reason: { problem: byHand.problem }, entries: 1 }]);
+		// a wait that is about no account is cleared by any save.
+		expect(retried).toBe(0);
+	});
+
+	it('keeps the reason a gift waits for where the save is refused', async () => {
+		await connect();
+		await refused('pending', UNPICKED);
+
+		const answered = await press('quickbooks-accounts', { ...PICKS, stripeBalance: '35' });
+
+		expect(answered.status).toBe(400);
+		expect((await drawn()).quickbooks.unpicked).toMatchObject([
+			{ reason: { problem: UNPICKED.problem }, entries: 1 }
+		]);
 	});
 
 	it('refuses the press where no company is connected', async () => {
@@ -1026,8 +1073,8 @@ describe('the retry press', () => {
 
 		await press('quickbooks-retry');
 
-		const { backlog, retried } = (await drawn()).quickbooks;
-		expect({ backlog, retried }).toEqual({ backlog: null, retried: null });
+		const { backlog, unpicked, retried } = (await drawn()).quickbooks;
+		expect({ backlog, unpicked, retried }).toEqual({ backlog: null, unpicked: [], retried: 0 });
 	});
 
 	it('refuses the press where no company is connected, and repairs nothing', async () => {

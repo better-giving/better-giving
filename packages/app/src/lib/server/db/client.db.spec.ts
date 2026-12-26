@@ -1,5 +1,6 @@
 import { inspect } from 'node:util';
-import { describe, expect, it } from 'vitest';
+import { eq, sql } from 'drizzle-orm';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { createDb } from './client';
 import { client } from './database.testing';
 import { sqliteResultCode } from './rejection';
@@ -25,15 +26,33 @@ const DONOR = {
 } as const;
 
 describe('the error a failed statement leaves', () => {
-	it('names the statement and the database’s own reason, and none of the values', async () => {
+	beforeAll(async () => {
 		await db.insert(contact).values(DONOR);
+	});
 
+	it('names the statement and the database’s own reason, and none of the values', async () => {
 		const { error, text } = await logged(() => db.insert(contact).values(DONOR));
 
 		expect(sqliteResultCode(error)).toMatch(/^SQLITE_CONSTRAINT_/);
 		expect(text).toContain('insert into "contact"');
 		expect(text).not.toContain('Ada Lovelace');
 		expect(text).not.toContain('ada@example.org');
+	});
+
+	it('names none where a select or a write read back fails', async () => {
+		const selected = await logged(() =>
+			db
+				.select({ id: sql`json_extract(${contact.displayName}, '$.x')` })
+				.from(contact)
+				.where(eq(contact.primaryEmail, DONOR.primaryEmail))
+		);
+		const returned = await logged(() => db.insert(contact).values(DONOR).returning());
+
+		expect(selected.text).toContain('from "contact"');
+		expect(selected.text).not.toContain('ada@example.org');
+		expect(returned.text).toContain('returning');
+		expect(returned.text).not.toContain('Ada Lovelace');
+		expect(returned.text).not.toContain('ada@example.org');
 	});
 
 	// a batch's error comes from the driver, which leaves the values out by itself today.

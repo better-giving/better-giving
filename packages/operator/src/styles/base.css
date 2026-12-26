@@ -293,7 +293,7 @@
 	   box that arrived with the keyboard. ./adm.css takes the shadow back off the two
 	   controls that draw theirs inset, and ./tokens.css holds the arithmetic that makes them
 	   the two. it takes it off a page state's title too, which script focuses and which is no
-	   control. */
+	   control, and draws a fold's inside its row. */
 	:focus-visible,
 	.is-focus {
 		outline: var(--admin-focus-width) solid transparent;

@@ -695,21 +695,25 @@ describe('GET /quickbooks/callback', () => {
 	});
 
 	it('writes nothing where the code could not be exchanged, and neither logs nor shows what Intuit said', async () => {
-		stub.exchanged = failed('reconnect_needed', 'Intuit refused the authorization code.');
+		stub.exchanged = failed('reconnect_needed', 'Intuit refused the authorization code.', {
+			message: 'Token of Riverside Food Pantry invalid'
+		});
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 
 		const answered = await back();
 
-		const line = logged.mock.calls[0]?.join(' ') ?? '';
+		const line = logged.mock.calls.flat().join(' ');
 		logged.mockRestore();
 		expect(line).toContain('reconnect_needed');
 		expect(line).not.toContain('Intuit refused the authorization code.');
+		expect(line).not.toContain('Riverside Food Pantry');
 		expect(line).not.toContain('intuit-code');
 		expect(answered.status).toBe(502);
 		expect(answered.data).toEqual({ outcome: 'refused', refusal: 'exchange' });
 		const page = markup(answered.data);
 		expect(page).toContain('Intuit turned the connection down.');
 		expect(page).not.toContain('authorization code');
+		expect(page).not.toContain('Riverside Food Pantry');
 		expect(await readQuickbooksConnection(db)).toBeNull();
 	});
 

@@ -1,9 +1,10 @@
-import { act, createElement, type ReactNode } from 'react';
+import { act, createElement, Fragment, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub } from 'react-router';
-import { expect, it, onTestFinished } from 'vitest';
+import { createRoutesStub, ScrollRestoration } from 'react-router';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { withToasts } from '$lib/admin/toasts.testing';
 import type { HeldReason } from '$lib/server/accounting/backlog';
+import type { RefusalWords } from '$lib/server/accounting/provider';
 import type { QuickbooksScreen } from '$lib/server/accounting/quickbooks-screen';
 import QuickBooks from './_app.admin.integrations.quickbooks';
 
@@ -34,8 +35,21 @@ const NOTHING_PICKED = {
 const CLOSED = {
 	problem: 'The books are closed for this period.',
 	fix: 'Change the closing date in QuickBooks.',
-	message: 'Account Period Closed',
-	code: '6210'
+	said: [{ code: '6210', message: 'Account Period Closed' }]
+} satisfies HeldReason['reason'];
+
+/** a second one, with no code or message of QuickBooks' own. */
+const EURO = {
+	problem: 'QuickBooks is set to USD only.',
+	fix: 'Turn on multicurrency in QuickBooks.',
+	said: []
+} satisfies HeldReason['reason'];
+
+/** an account nobody has picked, which entries wait on. */
+const UNPICKED = {
+	problem: 'No account is chosen for Stripe balance.',
+	fix: 'Choose one under Accounts.',
+	said: []
 } satisfies HeldReason['reason'];
 
 /** a refusal a later run may clear, so there is nothing to do about it. */
@@ -44,7 +58,27 @@ const BUSY = {
 	fix: null,
 	message: null,
 	code: null
-} satisfies HeldReason['reason'];
+} satisfies RefusalWords;
+
+/** a refusal that stops every gift. */
+const ENDED = {
+	problem: 'The QuickBooks subscription has ended.',
+	fix: 'Resubscribe in QuickBooks.',
+	message: 'Invalid Company Status',
+	code: '6190'
+} satisfies RefusalWords;
+
+/** QuickBooks refusing the connection itself, which a sign-in answers. */
+const LAPSED = {
+	state: 'unreadable',
+	recourse: 'reconnect',
+	why: {
+		problem: 'QuickBooks turned this connection down.',
+		fix: null,
+		message: 'Token expired',
+		code: '3200'
+	}
+} satisfies QuickbooksScreen['chart'];
 
 /** a deployment holding Intuit's keys and no company. */
 const UNCONNECTED: QuickbooksScreen = {
@@ -55,10 +89,10 @@ const UNCONNECTED: QuickbooksScreen = {
 	company: null,
 	chart: null,
 	stopped: null,
-	behind: null,
 	holdings: ['undepositedFunds'],
 	backlog: null,
-	retried: null
+	unpicked: [],
+	retried: 0
 };
 
 /** a company connected, its chart read, and every account it needs picked. */
@@ -100,9 +134,9 @@ const SYNCING: QuickbooksScreen = {
 	},
 	holdings: ['stripeBalance', 'undepositedFunds'],
 	stopped: null,
-	behind: '3 days',
-	backlog: { failed: 2, reasons: [{ reason: CLOSED, entries: 2 }], held: null },
-	retried: null
+	backlog: { failed: 2, reasons: [{ reason: CLOSED, entries: 2, held: null }] },
+	unpicked: [],
+	retried: 0
 };
 
 function mount(tree: ReactNode): HTMLElement {
@@ -119,18 +153,26 @@ function mount(tree: ReactNode): HTMLElement {
 
 /**
  * the screen holding `quickbooks`, and every body a press posted. `answer` is what the action
- * gives each body; by default it never settles, which holds the press in flight.
+ * gives each body; by default it never settles, which holds the press in flight. `beside` is
+ * drawn after the screen, on the same router.
  */
 function screen(
 	quickbooks: LoaderData['quickbooks'],
-	answer: (body: FormData) => unknown = () => new Promise<never>(() => {})
+	answer: (body: FormData) => unknown = () => new Promise<never>(() => {}),
+	beside: ReactNode = null
 ): { root: HTMLElement; posted: FormData[] } {
 	const posted: FormData[] = [];
 	const loaderData: LoaderData = { quickbooks };
 	const Stub = createRoutesStub([
 		{
 			path: SCREEN,
-			Component: () => createElement(QuickBooks as never, { loaderData, params: {}, matches: [] }),
+			Component: () =>
+				createElement(
+					Fragment,
+					null,
+					createElement(QuickBooks as never, { loaderData, params: {}, matches: [] }),
+					beside
+				),
 			action: async ({ request }) => {
 				const body = await request.formData();
 				posted.push(body);
@@ -180,12 +222,20 @@ function step(root: HTMLElement, label: string): HTMLElement {
 }
 
 function button(within: HTMLElement, label: string): HTMLButtonElement {
-	const found = [...within.querySelectorAll('button')].find((b) => b.textContent === label);
+	const found = [...within.querySelectorAll('button')].find((b) => named(b) === label);
 	if (found === undefined) throw new Error(`no button reads "${label}"`);
 	return found;
 }
 
-async function press(control: HTMLButtonElement): Promise<void> {
+/** what a control is called: its label, or the words on it. */
+const named = (control: Element): string | null =>
+	control.getAttribute('aria-label') ?? control.textContent;
+
+/** the words a control points at as its description. */
+const described = (control: Element): string | null | undefined =>
+	document.getElementById(control.getAttribute('aria-describedby') ?? '')?.textContent;
+
+async function press(control: HTMLElement): Promise<void> {
 	await act(async () => {
 		control.click();
 	});
@@ -194,6 +244,20 @@ async function press(control: HTMLButtonElement): Promise<void> {
 function expectNoSync(root: HTMLElement) {
 	expect(root.querySelector('input[name="start_on"]')).toBeNull();
 	expect(root.textContent).not.toContain('Try these again');
+}
+
+/** the way to the accounts inside a reason that waits on one. */
+function accountsLink(root: HTMLElement): HTMLAnchorElement {
+	const link = step(root, 'Sync').querySelector<HTMLAnchorElement>('li a');
+	if (link === null) throw new Error('no reason links anywhere');
+	return link;
+}
+
+/** the rows under the warning in Sync, each a reason's words and the entries it holds. */
+function reasons(root: HTMLElement): (string | null)[][] {
+	return [...step(root, 'Sync').querySelectorAll('li summary')].map((row) =>
+		[...row.querySelectorAll('span')].map((part) => part.textContent)
+	);
 }
 
 async function chooseAccount(root: HTMLElement, label: string, name: string) {
@@ -355,23 +419,28 @@ it('sends the connect press as the form it is', async () => {
 it('offers sign-in again when QuickBooks rejects the connection', async () => {
 	const { root, posted } = screen({
 		...SYNCING,
-		chart: {
-			state: 'unreadable',
-			recourse: 'reconnect',
-			why: {
-				problem: 'QuickBooks turned this connection down.',
-				fix: null,
-				message: 'Token expired',
-				code: '3200'
-			}
-		}
+		chart: LAPSED
 	});
-	expect(root.textContent).toContain('QuickBooks turned this connection down.');
+	expect(root.querySelector('[role="alert"]')?.textContent).toBe(LAPSED.why.problem);
 	expect(root.textContent).toContain('Token expired');
 	expect(root.textContent).toContain('3200');
-	expect(root.textContent).not.toContain('Connected to Riverbank Trust');
+	expect(root.textContent).toContain('Riverbank Trust');
+	expect(root.textContent).not.toContain('Connected to');
 	await press(button(root, 'Sign in again'));
 	expect(posted.map((body) => body.get('__form_id__'))).toEqual(['quickbooks-connect']);
+});
+
+it('gives the next step a refused connection names, beside the sign-in', () => {
+	const { root } = screen({
+		...SYNCING,
+		chart: { ...LAPSED, why: { ...LAPSED.why, fix: 'Give them permission in QuickBooks.' } }
+	});
+
+	const connect = step(root, 'Connect');
+	expect(connect.querySelector('[role="alert"]')?.textContent).toContain(
+		'Give them permission in QuickBooks.'
+	);
+	button(connect, 'Sign in again');
 });
 
 it('shows how to restore a missing key before a connected company can sync', () => {
@@ -390,6 +459,7 @@ it('shows how to restore a missing key before a connected company can sync', () 
 	expect(setup.textContent).not.toContain('QUICKBOOKS_CLIENT_ID');
 	// a reload can't bring the accounts back before the key is set.
 	expect(root.textContent).not.toContain('Reload the page');
+	expect(root.textContent).not.toContain('Connected to');
 	expectNoSync(root);
 });
 
@@ -466,7 +536,7 @@ async function keyDown(key: string) {
 
 /** the company menu's one item, chosen from the keyboard, and the question it asks. */
 async function askDisconnect(root: HTMLElement): Promise<HTMLDialogElement> {
-	const company = button(root, 'Connected to Riverbank Trust');
+	const company = button(root, 'More actions');
 	act(() => company.focus());
 	await keyDown('ArrowDown');
 	expect(company.getAttribute('aria-expanded')).toBe('true');
@@ -489,7 +559,8 @@ it('asks before disconnecting from the company menu and posts only on confirmati
 		};
 	});
 	expect(root.textContent?.match(/Riverbank Trust/g)).toEqual(['Riverbank Trust']);
-	const company = button(root, 'Connected to Riverbank Trust');
+	const company = button(root, 'More actions');
+	expect(described(company)).toBe('Connected to Riverbank Trust');
 	const dialog = await askDisconnect(root);
 	expect(posted).toHaveLength(0);
 	expect(dialog.textContent).toContain('Disconnect Riverbank Trust?');
@@ -505,6 +576,7 @@ it('asks before disconnecting from the company menu and posts only on confirmati
 	await press(disconnect);
 	expect(root.querySelector('dialog[open]')).toBeNull();
 	expect(document.activeElement).toBe(company);
+	expect(described(company)).toBe('Disconnecting…');
 	for (const key of ['ArrowDown', 'ArrowUp', 'Enter', ' ']) {
 		await keyDown(key);
 		expect(company.getAttribute('aria-expanded')).toBe('false');
@@ -602,97 +674,260 @@ it('keeps sync on hold until the new company’s accounts are saved', async () =
 	});
 });
 
-it('distinguishes failed entries from adjustments waiting on a gift and retries the failures', async () => {
-	const { root, posted } = screen({
-		...SYNCING,
-		backlog: {
-			failed: 2,
-			reasons: [{ reason: CLOSED, entries: 2 }],
-			held: { refunds: 1, gifts: 1 }
-		}
-	});
+it('gives one reason as one closed row, holding what to do and the error QuickBooks’ support asks for', async () => {
+	const { root, posted } = screen(SYNCING);
 	const sync = step(root, 'Sync');
 
-	expect(sync.textContent).toContain('2 entries didn’t sync');
-	expect(sync.textContent).toContain('QuickBooks is 3 days behind.');
-	expect(sync.textContent).toContain('1 adjustment is waiting on a gift that didn’t sync.');
-	expect(sync.textContent).toContain('any related refunds or dispute adjustments');
-	await press(button(sync, 'Try these again'));
+	expect(sync.querySelector('h3')?.textContent).toBe('2 entries need your help to sync');
+	// the count over it is this row's own.
+	expect(reasons(root)).toEqual([[CLOSED.problem]]);
+	const row = sync.querySelector('li details');
+	expect(row?.hasAttribute('open')).toBe(false);
+	expect(row?.textContent).toContain(CLOSED.fix);
+	expect(row?.textContent).toContain('QuickBooks error 6210');
+	expect(row?.textContent).toContain('Account Period Closed');
 
+	await press(button(sync, 'Try these again'));
 	expect(posted.map((body) => body.get('__form_id__'))).toEqual(['quickbooks-retry']);
 });
 
-it('gives the reason entries didn’t sync, what to do, and the error QuickBooks’ support asks for', () => {
-	const sync = step(screen(SYNCING).root, 'Sync');
-
-	for (const part of Object.values(CLOSED)) expect(sync.textContent).toContain(part);
-});
-
-it('says how many entries each reason holds where there are several', () => {
+it('says which adjustments wait on the gifts behind a reason, on that reason’s own row', () => {
 	const { root } = screen({
 		...SYNCING,
 		backlog: {
 			failed: 3,
 			reasons: [
-				{ reason: CLOSED, entries: 2 },
-				{ reason: BUSY, entries: 1 }
-			],
-			held: null
+				{ reason: CLOSED, entries: 2, held: { refunds: 2, gifts: 1 } },
+				{ reason: EURO, entries: 1, held: null }
+			]
 		}
 	});
 
-	const rows = [...step(root, 'Sync').querySelectorAll('dl > div')].map((row) => [
-		row.querySelector('dt')?.textContent,
-		row.querySelector('dd p')?.textContent
-	]);
-	expect(rows).toEqual([
-		['2 entries', CLOSED.problem],
-		['1 entry', BUSY.problem]
-	]);
+	const [closed, euro] = step(root, 'Sync').querySelectorAll('li');
+	expect(closed?.textContent).toContain('2 adjustments are waiting on a gift that didn’t sync.');
+	expect(closed?.textContent).toContain('any related refunds or dispute adjustments');
+	expect(euro?.textContent).not.toContain('waiting on a gift');
 });
 
-it('says entries will be sent again, and why they wait, with no press to make', () => {
+it('counts the entries of each reason, and offers a retry for those given up on alone', () => {
+	const { root } = screen({
+		...SYNCING,
+		backlog: {
+			failed: 3,
+			reasons: [
+				{ reason: CLOSED, entries: 2, held: null },
+				{ reason: EURO, entries: 1, held: null }
+			]
+		},
+		unpicked: [{ reason: UNPICKED, entries: 2 }],
+		retried: 1
+	});
+	const sync = step(root, 'Sync');
+
+	expect(sync.querySelector('h3')?.textContent).toBe('5 entries need your help to sync');
+	expect(reasons(root)).toEqual([
+		[CLOSED.problem, '2 entries'],
+		[EURO.problem, '1 entry'],
+		[UNPICKED.problem, '2 entries']
+	]);
+	button(sync, 'Try 3 entries again');
+	expect(sync.textContent).toContain(
+		'1 more entry will be sent again automatically within an hour.'
+	);
+});
+
+it('asks for an account alone with a way to the accounts, and no retry to press', () => {
 	const { root } = screen({
 		...SYNCING,
 		backlog: null,
-		retried: { entries: 1, reasons: [{ reason: BUSY, entries: 1 }] }
+		unpicked: [{ reason: UNPICKED, entries: 1 }]
 	});
+	const sync = step(root, 'Sync');
+
+	expect(sync.querySelector('h3')?.textContent).toBe('1 entry needs your help to sync');
+	expect(sync.querySelector('li')?.textContent).toContain('Choose one under Accounts.');
+	expect(sync.querySelector('li')?.textContent).toContain(
+		'The entry is then sent again automatically within an hour.'
+	);
+	expect(root.querySelector(accountsLink(root).hash)?.textContent).toBe('Accounts');
+	expect([...sync.querySelectorAll('button')].map(named)).toEqual(['Save']);
+});
+
+it('goes to the Accounts heading on every press of a reason’s link, and takes focus with it', async () => {
+	const scrolledTo: (string | null)[] = [];
+	const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
+		this: Element
+	) {
+		scrolledTo.push(this.textContent);
+	});
+	onTestFinished(() => scroll.mockRestore());
+	const { root } = screen(
+		{ ...SYNCING, backlog: null, unpicked: [{ reason: UNPICKED, entries: 1 }] },
+		undefined,
+		createElement(ScrollRestoration)
+	);
+
+	for (const pressed of [1, 2]) {
+		const link = accountsLink(root);
+		act(() => link.focus());
+		await press(link);
+		expect(scrolledTo).toEqual(Array(pressed).fill('Accounts'));
+		expect(document.activeElement?.textContent).toBe('Accounts');
+		// what lets a browser focus a heading.
+		expect(document.activeElement?.getAttribute('tabindex')).toBe('-1');
+	}
+});
+
+it('lists every answer QuickBooks gave for one reason inside its one row', () => {
+	const { root } = screen({
+		...SYNCING,
+		backlog: {
+			failed: 3,
+			reasons: [
+				{
+					reason: {
+						...CLOSED,
+						said: [...CLOSED.said, { code: '6240', message: 'Duplicate Name' }]
+					},
+					entries: 3,
+					held: null
+				}
+			]
+		}
+	});
+
+	const rows = step(root, 'Sync').querySelectorAll('li');
+	expect(rows).toHaveLength(1);
+	for (const part of ['6210', 'Account Period Closed', '6240', 'Duplicate Name'])
+		expect(rows[0]?.textContent).toContain(part);
+});
+
+it('gives QuickBooks’ message without a code where it gave none', () => {
+	const { root } = screen({
+		...SYNCING,
+		backlog: {
+			failed: 1,
+			reasons: [
+				{
+					reason: { ...CLOSED, said: [{ code: null, message: 'Account Period Closed' }] },
+					entries: 1,
+					held: null
+				}
+			]
+		}
+	});
+	const sync = step(root, 'Sync');
+
+	expect(sync.textContent).toContain('QuickBooks error');
+	expect(sync.textContent).not.toMatch(/QuickBooks error\s*\d/);
+	expect(sync.textContent).toContain('Account Period Closed');
+	expect(sync.querySelector('h3')?.textContent).toBe('1 entry needs your help to sync');
+	expect(reasons(root)).toEqual([[CLOSED.problem]]);
+	button(sync, 'Try 1 entry again');
+});
+
+it('says entries will be sent again with no press to make', () => {
+	const { root } = screen({ ...SYNCING, backlog: null, retried: 1 });
 	const sync = step(root, 'Sync');
 
 	expect(sync.textContent).toContain('1 entry will be sent again automatically within an hour');
-	expect(sync.textContent).toContain(BUSY.problem);
-	expect(sync.textContent).not.toContain('didn’t sync');
-	expect(sync.textContent).not.toContain('Try these again');
-});
-
-it('counts entries being sent again apart from the ones that didn’t sync', () => {
-	const { root } = screen({
-		...SYNCING,
-		retried: { entries: 4, reasons: [{ reason: BUSY, entries: 4 }] }
-	});
-	const sync = step(root, 'Sync');
-
-	expect(sync.textContent).toContain('2 entries didn’t sync');
-	expect(sync.textContent).toContain('4 more entries will be sent again automatically');
+	expect(sync.textContent).not.toContain('need');
+	expect([...sync.querySelectorAll('button')].map(named)).toEqual(['Save']);
 });
 
 it('says nothing is being sent, and why, without offering a sign-in that would not fix it', () => {
-	const { root } = screen({
-		...SYNCING,
-		backlog: null,
-		stopped: {
-			problem: 'The QuickBooks subscription has ended.',
-			fix: 'Resubscribe in QuickBooks.',
-			message: 'Invalid Company Status',
-			code: '6190'
-		}
-	});
+	const { root } = screen({ ...SYNCING, backlog: null, stopped: ENDED });
 
 	expect(root.textContent).toContain('Nothing is being sent to QuickBooks');
-	expect(root.textContent).toContain('The QuickBooks subscription has ended.');
-	expect(root.textContent).toContain('Resubscribe in QuickBooks.');
-	expect(root.textContent).toContain('6190');
+	expect(root.textContent).toContain(ENDED.problem);
+	expect(root.textContent).toContain(ENDED.fix);
+	expect(root.textContent).toContain(ENDED.code);
+	expect(root.textContent).toContain(ENDED.message);
 	expect(root.textContent).not.toContain('Sign in again');
+	// the notice is read before the company it is about.
+	const said = root.textContent ?? '';
+	expect(said.indexOf('Nothing is being sent')).toBeLessThan(said.indexOf('Connected to'));
+});
+
+it.each([
+	{ refused: 'every gift is stopped', on: { stopped: ENDED } },
+	{ refused: 'the connection has lapsed', on: { chart: LAPSED } }
+])(
+	'folds away the entries given up on while $refused, and warns of nothing else',
+	async ({ on }) => {
+		const { root, posted } = screen(
+			{
+				...SYNCING,
+				...on,
+				backlog: {
+					failed: 3,
+					reasons: [
+						{ reason: CLOSED, entries: 2, held: null },
+						{ reason: EURO, entries: 1, held: null }
+					]
+				}
+			},
+			() => ({ retried: 3 })
+		);
+		const sync = step(root, 'Sync');
+
+		expect(sync.textContent).not.toContain('your help to sync');
+		const fold = sync.querySelector('details');
+		expect(fold?.hasAttribute('open')).toBe(false);
+		expect(fold?.querySelector('summary')?.textContent).toBe('3 entries didn’t sync');
+		expect([...(fold?.querySelectorAll('li') ?? [])].map((line) => line.textContent)).toEqual([
+			expect.stringContaining(`${CLOSED.problem}2 entries${CLOSED.fix}`),
+			expect.stringContaining(`${EURO.problem}1 entry${EURO.fix}`)
+		]);
+
+		await press(button(sync, 'Try these again'));
+		expect(posted.map((body) => body.get('__form_id__'))).toEqual(['quickbooks-retry']);
+		const answer = sync.querySelector('[role="status"]');
+		expect(answer?.textContent).toBe('3 queued to sync again.');
+		// a fold closed after the press would hide it.
+		expect(answer?.closest('details')).toBeNull();
+	}
+);
+
+it('moves focus to the Sync heading once a retry leaves nothing to press, and says what was queued', async () => {
+	const root = reloading(SYNCING, {
+		next: { ...SYNCING, backlog: null },
+		data: { retried: 2 }
+	});
+	const announcer = step(root, 'Sync').querySelector('[role="status"]');
+	const retry = button(step(root, 'Sync'), 'Try these again');
+	act(() => retry.focus());
+	await press(retry);
+
+	expect(document.activeElement?.textContent).toBe('Sync');
+	// what lets a browser focus a heading.
+	expect(document.activeElement?.getAttribute('tabindex')).toBe('-1');
+	// the line that was there before the press, so the words arriving in it are announced.
+	expect(step(root, 'Sync').querySelector('[role="status"]')).toBe(announcer);
+	expect(announcer?.textContent).toBe('2 queued to sync again.');
+});
+
+it('says why a retry was refused, and leaves it to press again', async () => {
+	const { root } = screen(SYNCING, () => ({
+		form: {
+			id: 'quickbooks-retry',
+			result: { status: 'error', error: { '': ['Could not queue these. Try again.'] } }
+		}
+	}));
+	const sync = step(root, 'Sync');
+	await press(button(sync, 'Try these again'));
+
+	expect(sync.textContent).toContain('Could not queue these. Try again.');
+	button(sync, 'Try these again');
+});
+
+it('leaves focus on the retry while there is still something to press it for', async () => {
+	const root = reloading(SYNCING, { next: SYNCING, data: { retried: 1 } });
+	const retry = button(step(root, 'Sync'), 'Try these again');
+	act(() => retry.focus());
+	await press(retry);
+
+	expect(document.activeElement).toBe(retry);
 });
 
 /** the start-date box, typed into the way a keystroke does. */

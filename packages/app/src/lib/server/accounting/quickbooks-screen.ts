@@ -2,7 +2,7 @@ import { readAuthEnv } from '../auth/env';
 import type { Db } from '../db/client';
 import { servedProcessors } from '../payments/factory';
 import type { Deferred } from '../runtime/deferred';
-import { type HeldReason, readQuickbooksBacklog } from './backlog';
+import { type FailedReason, type HeldReason, readQuickbooksBacklog } from './backlog';
 import { readConnectReturn, sharedAddressSet, unusableReturnKeys } from './connect-link';
 import { type ChosenAccount, readQuickbooksConnection } from './connection';
 import { createAccountingProvider, type QuickbooksKeyName, unsetQuickbooksKeys } from './factory';
@@ -88,18 +88,18 @@ export type QuickbooksScreen = {
 	 * chart was refused as well: the Connect step says why there.
 	 */
 	readonly stopped: RefusalWords | null;
-	/**
-	 * how far behind the books are, in words, or null where {@link stopped}, {@link backlog} and
-	 * {@link retried} all are.
-	 */
-	readonly behind: string | null;
 	/** the entries given up on, or null where none was or no company is connected to retry them for. */
 	readonly backlog: QuickbooksBacklogLine | null;
 	/**
-	 * the entries sent again by themselves that a refusal still stands on, or null where there are none
-	 * or nothing is being sent.
+	 * why entries are waiting on an account nobody has picked: each is sent again by itself once
+	 * somebody has. empty where none is or the connection is refused.
 	 */
-	readonly retried: QuickbooksRetriedLine | null;
+	readonly unpicked: readonly HeldReason[];
+	/**
+	 * how many more entries a refusal stands on are sent again by themselves, with nothing to do about
+	 * them. zero where there are none or the connection is refused.
+	 */
+	readonly retried: number;
 };
 
 type QuickbooksCompanyLine = {
@@ -114,14 +114,7 @@ type QuickbooksCompanyLine = {
 
 type QuickbooksBacklogLine = {
 	readonly failed: number;
-	readonly reasons: readonly HeldReason[];
-	/** the refunds waiting behind those gifts and how many gifts they wait on, or null for none. */
-	readonly held: { readonly refunds: number; readonly gifts: number } | null;
-};
-
-type QuickbooksRetriedLine = {
-	readonly entries: number;
-	readonly reasons: readonly HeldReason[];
+	readonly reasons: readonly FailedReason[];
 };
 
 /**
@@ -182,24 +175,21 @@ export async function readQuickbooksScreen(
 			chart: null,
 			holdings: ['undepositedFunds'],
 			stopped: null,
-			behind: null,
 			// a gift given up on and a company gone is a press nothing can answer, so it is not drawn.
 			backlog: null,
-			retried: null
+			unpicked: [],
+			retried: 0
 		};
 	}
 
 	const chart = await chartWithin(createAccountingProvider(env, db).listAccounts(), deferred);
 	const lapsed = !chart.ok && chart.reason === 'reconnect_needed';
-	const waiting = backlog.oldestWaitingAt !== null;
-	const stopped = waiting && !lapsed ? connection.stoppedReason : null;
-	const retriedEntries = backlog.retriedReasons.reduce((sum, line) => sum + line.entries, 0);
+	const stopped = backlog.owed && !lapsed ? connection.stoppedReason : null;
 	// nothing is sent again by itself while the connection is refused.
-	const retried =
-		retriedEntries === 0 || lapsed || stopped !== null
-			? null
-			: { entries: retriedEntries, reasons: backlog.retriedReasons };
-	const held = backlog.failed > 0 || retried !== null || stopped !== null;
+	const retried = lapsed || stopped !== null ? [] : backlog.retriedReasons;
+	// an unpicked account is the one reason an entry waits on that has a fix (`LANDING_OF` in
+	// ./deliver.ts): what QuickBooks faults on by itself has none.
+	const unpicked = retried.filter((line) => line.reason.fix !== null);
 	const taken = new Set(servedProcessors(env).configured.map((name) => HOLDING_OF[name]));
 	return {
 		unsetKeys,
@@ -226,22 +216,11 @@ export async function readQuickbooksScreen(
 			(role) => role === 'undepositedFunds' || taken.has(role) || connection.accounts[role] !== null
 		),
 		stopped,
-		behind: held ? behindBy(backlog.oldestWaitingAt, now) : null,
-		retried,
-		backlog:
-			backlog.failed < 1
-				? null
-				: {
-						failed: backlog.failed,
-						reasons: backlog.failedReasons,
-						held:
-							backlog.heldBehindFailed.length === 0
-								? null
-								: {
-										refunds: backlog.heldBehindFailed.length,
-										gifts: new Set(backlog.heldBehindFailed.map((line) => line.waitsOn)).size
-									}
-					}
+		backlog: backlog.failed < 1 ? null : { failed: backlog.failed, reasons: backlog.failedReasons },
+		unpicked,
+		retried: retried
+			.filter((line) => line.reason.fix === null)
+			.reduce((sum, line) => sum + line.entries, 0)
 	};
 }
 
@@ -249,24 +228,6 @@ function recourseFor(reason: AccountingFailureReason): ChartRecourse {
 	if (reason === 'reconnect_needed') return 'reconnect';
 	if (reason === 'unreachable') return 'wait';
 	return null;
-}
-
-const HOUR = 60 * 60_000;
-const DAY = 24 * HOUR;
-
-/**
- * how long the oldest gift still owed has waited. a figure and its unit are joined by a no-break
- * space, so "3 hours" never splits across two lines.
- */
-function behindBy(since: Date | null, now: Date): string | null {
-	if (since === null) return null;
-	const waited = now.getTime() - since.getTime();
-	if (waited < HOUR) return 'under an hour';
-	if (waited < 2 * DAY) {
-		const hours = Math.floor(waited / HOUR);
-		return hours === 1 ? 'an hour' : `${hours} hours`;
-	}
-	return `${Math.floor(waited / DAY)} days`;
 }
 
 /** the confirm a move of the start date puts up, or null where the move touches nothing to agree to. */

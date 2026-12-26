@@ -79,8 +79,8 @@ import { readSendable } from './record';
 // six of the port's reasons are one fault the whole backlog is behind — no company connected, the
 // income and fee accounts not picked, a dead credential, a renewed credential that could not be stored, a
 // throttled provider, a provider that cannot be reached. none of them is about the row being sent,
-// so none of them marks a row: the claim and its attempt are given back, nothing else is written,
-// and the backlog is read again next time. marking a hundred gifts over one revoked credential
+// so none of them marks a row: the claim and its attempt are given back, the reason is not kept
+// on it, and the backlog is read again next time. marking a hundred gifts over one revoked credential
 // would leave an operator repairing rows instead of the one thing that is wrong. the one exception
 // is the attempt on a provider that could not be reached, which stays, because that call may have
 // created the record before the wait ran out — and `attempts` is what the next send reads to know
@@ -118,7 +118,7 @@ import { readSendable } from './record';
 // again is a fresh outage and is reported whatever the cooldown says. a row whose reason somebody
 // acted on leaves it too, until it is refused again (`failing` below).
 //
-// **the run blocked.** a run that stopped has failed no row, so row state says nothing at all
+// **the run blocked.** what stops a run fails no row, so row state says nothing at all
 // about a backlog piling up behind a dead credential — which is the outage most worth an email. it
 // is reported off the blocking reason instead, over every unfinished row and stamped the same way.
 // why QuickBooks refuses a connection (`reconnect_needed`) is kept for the QuickBooks page
@@ -133,7 +133,7 @@ import { readSendable } from './record';
 //
 // **a notice quotes no reason.** a refusal's detail carries Intuit's sentence, which names what is in
 // the company's books, and mail leaves this deployment for good. the notice counts and links to the
-// QuickBooks page, where the reasons are.
+// QuickBooks page, which gives the reason for each entry that needs somebody.
 //
 // one notice a run, never two. a blocked run sends its own or none, and whatever the failing-set arm
 // would have said waits for a run that is not stopped.
@@ -323,7 +323,7 @@ export function failing(now: Date) {
  * the backlog: every row still owed to QuickBooks, whatever it has been through.
  *
  * `in` rather than "not sent", so the read is one the status index can answer. it is what a blocked
- * run counts, because such a run changes no row's status and row state does not say what is stuck.
+ * run counts, because a stop changes no row's status and row state does not say what is stuck.
  */
 const UNFINISHED = inArray(quickbooksSync.status, ['pending', 'failed']);
 
@@ -432,7 +432,7 @@ function seeWhy(page: string): string {
 	return `Open your QuickBooks settings to see why, at ${page}.`;
 }
 
-/** the part of the QuickBooks page that says why entries didn't sync. */
+/** the part of the QuickBooks page about the entries that didn't sync. */
 function syncSection(origin: string | null): string {
 	return origin === null ? quickbooksPage(origin) : `${quickbooksPage(origin)}#quickbooks-sync`;
 }
@@ -739,15 +739,28 @@ export function dueRows(db: Db, now: Date, sends: number) {
 async function notifyFailing(deps: AccountingDeliveryDeps, now: Date): Promise<void> {
 	const [tally] = await deps.db
 		.select({
-			waiting: sql<number>`count(case when ${quickbooksSync.status} = 'pending' then 1 end)`,
+			rows: sql<number>`count(*)`,
 			givenUp: sql<number>`count(case when ${quickbooksSync.status} = 'failed' then 1 end)`,
+			// a waiting row whose reason names a fix is one an operator acts on, as on the QuickBooks
+			// page (./quickbooks-screen.ts).
+			toFix: sql<number>`count(case when ${quickbooksSync.status} = 'pending'
+				and json_extract(${quickbooksSync.lastError}, '$.fix') is not null then 1 end)`,
 			reported: reportedSince(now)
 		})
 		.from(quickbooksSync)
 		.where(failing(now));
 
-	if (tally === undefined || tally.waiting + tally.givenUp === 0) return;
+	if (tally === undefined || tally.rows === 0) return;
 	if (tally.reported > 0) return;
+
+	const needed = tally.givenUp + tally.toFix;
+	const page = syncSection(deps.origin);
+	const action =
+		tally.givenUp > 0
+			? `${seeWhy(page)} Fix what it says, then try those entries again.`
+			: needed > 0
+				? `${seeWhy(page)} Fix what it says. Those entries are then sent again automatically.`
+				: `There’s nothing to do. Your QuickBooks settings show how many are waiting, at ${page}.`;
 
 	await alert(deps, {
 		headline: 'Some entries couldn’t be sent to QuickBooks',
@@ -755,13 +768,10 @@ async function notifyFailing(deps: AccountingDeliveryDeps, now: Date): Promise<v
 			'They’re safe in your donations app; only QuickBooks is missing them. This email comes at ' +
 			'most once a day for the same problem, not once per entry.',
 		facts: [
-			{ label: 'Being retried automatically', value: String(tally.waiting) },
-			{ label: 'Need you to retry', value: String(tally.givenUp) }
+			{ label: 'Being retried automatically', value: String(tally.rows - needed) },
+			{ label: 'Need your help', value: String(needed) }
 		],
-		action:
-			tally.givenUp > 0
-				? `${seeWhy(syncSection(deps.origin))} Fix what it says, then press Try these again.${FORWARD_IF_HIDDEN}`
-				: `${seeWhy(syncSection(deps.origin))} Unless it asks you to fix something, there’s nothing to do.${FORWARD_IF_HIDDEN}`
+		action: `${action}${FORWARD_IF_HIDDEN}`
 	});
 
 	await stamp(deps.db, failing(now), now);
