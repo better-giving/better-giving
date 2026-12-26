@@ -248,8 +248,8 @@ export type DeductedFee = {
  * believed they had covered; this number is charged to nobody and checked against nothing, so
  * neither direction is a shortfall and nearest is the reading wrong by the least. a half unit goes
  * up, which is stated rather than left to be worked out — it is also the direction that never
- * overstates what the org receives. a rule with a `roundUpMinor` step rounds up instead, because
- * that is the price the rail states.
+ * overstates what the org receives. a rule with a `roundUpMinor` step rounds up to it instead, so a
+ * covered total splits back into the gift and the fee `estimateFee` grossed it up by.
  *
  * returns `null` where the deduction would leave nothing, and this is the one withholding
  * `estimateFee` above does not share — see `isPriceable`. at a gift smaller than the flat charge

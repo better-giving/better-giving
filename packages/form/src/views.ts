@@ -2005,6 +2005,7 @@ export function createCard(
 	// precision nobody set.
 	const amountProblem = () =>
 		`Enter an amount between ${offer(config.minAmountMinor)} and ${offer(config.maxAmountMinor)}`;
+	const CENTS_PROBLEM = 'Enter whole dollars for a donor-advised fund';
 	const amountMessage = make(doc, 'p', { class: 'message', id: 'amount-problem', hidden: true }, [
 		amountProblem()
 	]);
@@ -2604,7 +2605,8 @@ export function createCard(
 	 * a missing amount is always the entry and never a tile. on a tray with tiles the amount can
 	 * only go missing through the other tile, which opens the box in the tiles' place
 	 * (`setHidden(entryTile, …)` in `update` below), and on a bare tray the box is the whole amount
-	 * block — so it is the one control a refused amount has to send the caret to either way.
+	 * block. an amount refused for its cents can be a tile's own, so that one goes to whichever control
+	 * holds the figure.
 	 *
 	 * the cadences are not among the destinations. the track opens with one chosen and offers no way
 	 * back to none, so no press is ever refused for it (`AmountDecision` in ./value.ts).
@@ -2615,7 +2617,7 @@ export function createCard(
 		const box = tributeBoxes.find((entry) => entry.key === first);
 		if (box !== undefined) return box.field;
 		if (first === 'unit') return unitPillButton;
-		return now().gift.entry === null ? entryInput : quantityInput;
+		return figureControl();
 	}
 
 	/** a coin gift's refusal, as the predicate under `How much` (./unit.ts). */
@@ -2665,9 +2667,9 @@ export function createCard(
 	// name are the platform's, and only the paint is ours.
 	const feeBox = make(doc, 'input', { part: part('checkbox'), type: 'checkbox' });
 	// Enter here submits the form the box sits in, and on this step the form's default button is
-	// Donate: a donor reaching for the fee decision with the keyboard would spend the money instead.
-	// a checkbox is operated with Space, so the keystroke has nothing to do on this control and
-	// everything to do on the one it would otherwise reach.
+	// Donate, where it is drawn: a donor reaching for the fee decision with the keyboard would spend
+	// the money instead. a checkbox is operated with Space, so the keystroke has nothing to do on this
+	// control and everything to do on the one it would otherwise reach.
 	feeBox.addEventListener('keydown', (event) => {
 		if (event.key === 'Enter') event.preventDefault();
 	});
@@ -2713,8 +2715,9 @@ export function createCard(
 		// and what is said is the figure that moved, so a decision that moved none is not news. the row
 		// prices the rail the donor is on, and the first rail on offer before they have chosen one
 		// (`displayRail` in ./checkout.machine.ts), so the two readings total the same only where the
-		// config publishes no rule to price either by. the box reports its own new setting either way,
-		// which is the half a donor is owed here — the total is the half nothing else would tell them.
+		// config publishes no rule to price either by, or where a rail's step rounds both to the same
+		// total. the box reports its own new setting either way, which is the half a donor is owed here —
+		// the total is the half nothing else would tell them.
 		if (now().submitButton.totalMinor === before) return;
 		flipped = true;
 		update(now());
@@ -3919,7 +3922,8 @@ export function createCard(
 		// reports every one it is missing rather than the first. a press held for the coin's price is not
 		// refused yet, so nothing is reported while it waits, whatever an earlier press asked.
 		const missing = asked && !busy ? missingDecisions(api) : [];
-		const missingAmount = missing.includes('amount');
+		const cents = missing.includes('cents');
+		const missingAmount = cents || missing.includes('amount');
 		// the note is one of them, and the same rule governs it: the mark appears on the press that
 		// was refused for it, clears on the keystroke that satisfies it, and clears again the moment
 		// the donor unticks — which is what takes the decision out of `state.missing` altogether.
@@ -3933,7 +3937,9 @@ export function createCard(
 		// bounds are said only of an amount that priced, so the two never stand together.
 		const unpriced = api.state.step === 'amount' ? (api.gift.entry?.unpriced ?? null) : null;
 		const amountWords = missingAmount
-			? amountProblem()
+			? cents
+				? CENTS_PROBLEM
+				: amountProblem()
 			: coinRefusal !== undefined
 				? coinRefusalWords(coinRefusal)
 				: (unpriced ?? '');
@@ -3956,7 +3962,7 @@ export function createCard(
 			toggleAttribute(
 				control,
 				'aria-describedby',
-				refusal === undefined || inKind ? null : 'amount-problem'
+				(refusal === undefined && !cents) || inKind ? null : 'amount-problem'
 			);
 		}
 		toggleAttribute(entryInput, 'aria-describedby', tilesRefused ? 'amount-problem' : null);
@@ -4730,11 +4736,16 @@ export function createCard(
 		const coin = coinReviewOf(state);
 
 		// beside a contribution the account holds two gifts, so each names who receives it, and the
-		// nonprofit's name alone is set a step heavier than the words around it.
+		// nonprofit's name alone is set a step heavier than the words around it. a repeating gift says
+		// so here, because the thank-you says it nowhere else.
 		if (coin === undefined && contributed > 0) {
-			if (giftLabel.querySelector('.recipient')?.textContent !== config.orgLegalName) {
+			const words =
+				fv.frequency === 'one_time'
+					? 'Donation for '
+					: `${FREQUENCY_LABELS[fv.frequency]} donation for `;
+			if (giftLabel.textContent !== `${words}${config.orgLegalName}`) {
 				giftLabel.replaceChildren(
-					'Donation for ',
+					words,
 					make(doc, 'span', { class: 'recipient' }, [config.orgLegalName])
 				);
 			}

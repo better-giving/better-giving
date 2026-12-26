@@ -265,10 +265,10 @@ describe('estimateDeductedFee', () => {
 		});
 	});
 
-	it('charges a covered total no more than the gift it was grossed up from', () => {
-		// the covered total is itself a gift the processor prices, and what it keeps of that total
-		// must be the gift the donor chose — a rounded fee that crossed another step on the larger
-		// total would leave the org short by a whole step.
+	it('splits a covered total back into the gift it was grossed up from', () => {
+		// the quote endpoint records a fund's grant from its total alone (`splitGrant` in the app's
+		// src/lib/server/donations/quote.ts), so a rounded fee that crossed another step on the larger
+		// total would record the gift a whole step short.
 		for (let amountMinor = 100; amountMinor <= 20_000; amountMinor += 37) {
 			const { totalMinor } = estimated(amountMinor, DAF);
 			expect(estimateDeductedFee(totalMinor, DAF)?.netMinor).toBe(amountMinor);
@@ -434,11 +434,11 @@ describe('a gift with a contribution to the sponsor beside it', () => {
 			contributionFeeMinor: 0,
 			totalMinor: 5181
 		});
-		// $999.99 from a fund: a fee of 2987 rounded up to 3000, and the gift's cents left on the total.
-		expect(estimateWithContribution(99_999, 0, DAF)).toStrictEqual({
+		// $1000.00 from a fund: 100 000 / 0.971 = 102 986.6, a fee of 2987 rounded up to 3000.
+		expect(estimateWithContribution(100_000, 0, DAF)).toStrictEqual({
 			giftFeeMinor: 3000,
 			contributionFeeMinor: 0,
-			totalMinor: 102_999
+			totalMinor: 103_000
 		});
 	});
 
