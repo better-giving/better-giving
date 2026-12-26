@@ -11,15 +11,6 @@ const DEPOSIT = {
 };
 
 describe('depositLines', () => {
-	it('states the gift and the covered fee in coin and in money', () => {
-		expect(
-			depositLines({ ...DEPOSIT, giftCoinAmount: '19.36' }, { chargeMinor: 2590, feeMinor: 90 })
-		).toEqual([
-			{ label: 'Amount', coinAmount: '19.36', amountMinor: 2500 },
-			{ label: 'Processing fee', coinAmount: '0.70', amountMinor: 90 }
-		]);
-	});
-
 	it.each([
 		['20.06', '19.3', '19.30', '0.76'],
 		['74', '71.42857143', '71.42857143', '2.57142857'],

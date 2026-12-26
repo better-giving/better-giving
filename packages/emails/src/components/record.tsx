@@ -85,18 +85,28 @@ function wraps({ label, sum }: PanelRow): boolean {
 	return sum === 'part' && label.length > ONE_LINE_LABEL;
 }
 
-/** a total's label takes the full ink, so it is told from its parts by more than its value. */
+/**
+ * a total's label takes the full ink, so it is told from its parts by more than its value.
+ *
+ * this and `valueCell` name their object before returning it, because ../raw-values.spec.ts reads a
+ * style only where it is assigned to a `CSSProperties`.
+ */
 function labelCell(row: PanelRow, below: number): CSSProperties {
-	return {
+	const style: CSSProperties = {
 		padding: box(0, SPACE_6, below, 0),
 		...LABEL_CELL_STYLE,
 		...(row.sum === 'total' ? { color: INK } : {}),
 		...(wraps(row) ? { whiteSpace: 'normal' } : {})
 	};
+	return style;
 }
 
 function valueCell(below: number): CSSProperties {
-	return { padding: below === 0 ? 0 : box(0, 0, below), verticalAlign: 'baseline' };
+	const style: CSSProperties = {
+		padding: below === 0 ? 0 : box(0, 0, below),
+		verticalAlign: 'baseline'
+	};
+	return style;
 }
 
 /**

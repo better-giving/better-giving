@@ -924,8 +924,8 @@ form {
  * one grid for the block and every row on its columns with `subgrid`, so one figure's width sets the
  * same edge on every row: the label, the coin figure, and what it is worth. the figures take their own
  * width and the label the rest, so a long label wraps on a narrow card. the separation between
- * rows belongs to the block's own row gap — no row carries vertical padding of its own or a height
- * it is propped open to, so every baseline stands the same distance from the last.
+ * rows belongs to the block's own row gap: no row is held to a height, and only the total carries
+ * padding of its own, under the rule drawn over it (`.entry.total` in ./parts.css).
  */
 .summary {
 	display: grid;

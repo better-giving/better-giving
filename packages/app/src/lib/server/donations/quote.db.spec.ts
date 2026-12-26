@@ -2546,7 +2546,7 @@ describe('mintQuote() — a gift sent in crypto', () => {
 		expect(result.quote.deposit?.qr.rows[0]).toMatch(/^1111111[01]*1111111$/);
 	});
 
-	it('states what the coin is made of where the donor covered the fee, on the quote and in the email', async () => {
+	it('states what the payment is made of where the donor covered the fee, on the quote and in the email', async () => {
 		const mail = mailer();
 		const port = nowpaymentsProvider([minted({ giftCoinAmount: '40.923071' })]);
 

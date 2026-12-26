@@ -12,9 +12,8 @@ const DAY = 24 * HOUR;
 /**
  * a card's words for the figure the block picked, spelled bare.
  *
- * what the two surfaces write is a sentence (`expiresIn` in ./views.ts and in
- * packages/app/src/lib/donate/copy.ts) and each is read on its own screen; what is asserted here is
- * the pair the block chose, which a sentence would only hide.
+ * what the card writes is a sentence (`expiresIn` in ./views.ts), read in ./element.dom.spec.ts; what
+ * is asserted here is the pair the block chose, which a sentence would only hide.
  */
 const words = (left: number, unit: string): string => `${left} ${unit}`;
 

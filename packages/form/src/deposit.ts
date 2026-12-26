@@ -3,9 +3,10 @@
 //
 // built once and patched, for the reason ./views.ts is: the takeover it stands in is the same section
 // for every full-card screen, and this is the part of that column no other screen has. the words are
-// the card's (`takeoverFor` in ./views.ts) but for the labels; what is here is the order they are
-// read in, the Copy controls, the QR, and the one line the card cannot write — the send-by, which
-// counts down here because it goes on changing while nothing else on the screen does.
+// the card's (`takeoverFor` in ./views.ts) but for the labels, which are this file's or, on a line of
+// the payment, the quote's; what is here is the order they are read in, the Copy controls, the QR, and
+// the one line the card cannot write — the send-by, which counts down here because it goes on changing
+// while nothing else on the screen does.
 //
 // two blocks in one column (`.deposit` in ./styles/layout.css). the summary states the account — the
 // network, what the payment is made of where the quote says, and the total that has to arrive — and
@@ -42,7 +43,7 @@ export type DepositScreen = {
 	readonly networkWarning: string;
 	/** what the payment is made of, in order, or none where the account is the total alone. */
 	readonly lines: readonly DepositLineEntry[];
-	/** what has to arrive: the figure the sentence names, the code encodes and the row totals to. */
+	/** what has to arrive: the figure the sentence names and the last row of the account states. */
 	readonly total: DepositEntry;
 	/**
 	 * the one sentence the screen is for, as the runs of words between the values it names.

@@ -21,7 +21,7 @@ import {
 	type StockPledgeRequest
 } from '../src/v1';
 
-// the fourteen configurations ./main.ts can put the element on, and the runtime that serves them.
+// the configurations ./main.ts can put the element on, and the runtime that serves them.
 //
 // nothing here reaches the network, and that is the whole premise of the page rather than a
 // convenience: `loadConfig` answers from this file, `checkout` never lets Stripe.js be asked for —
