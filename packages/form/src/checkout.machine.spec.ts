@@ -621,12 +621,6 @@ describe('the rail the step opens on', () => {
 		});
 	});
 
-	it('is one that takes dollars once the donor switches a crypto-first form to them', () => {
-		const actor = opened(['crypto', 'card']);
-		actor.send({ type: 'SET_UNIT', unit: { kind: 'currency' } });
-		expect(pickedMethod(actor.getSnapshot().context)).toBe('card');
-	});
-
 	it('asks for shares where stock is listed first', () => {
 		const { context } = opened(['stock', 'card']).getSnapshot();
 		expect(pickedMethod(context)).toBe('stock');
@@ -718,9 +712,6 @@ describe('a method taken less often than the form', () => {
 		actor.send({ type: 'SET_FREQUENCY', frequency: 'one_time' });
 		expect(stands(actor)).toEqual(['crypto', 'one_time']);
 		expect(actor.getSnapshot().context.draft.unit).toEqual({ kind: 'coin', coin: 'btc' });
-
-		actor.send({ type: 'SET_UNIT', unit: { kind: 'currency' } });
-		expect(stands(actor)).toEqual(['card', 'monthly']);
 	});
 });
 

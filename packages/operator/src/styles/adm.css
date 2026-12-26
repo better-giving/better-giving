@@ -1432,8 +1432,9 @@
 	}
 
 	/* the registry draws a refusal in body ink because the box over it turns red. a message with no
-	   refused box beside it, such as an account that could not be read, carries the red itself. */
-	:not(:has([aria-invalid='true'])) > .adm-field__error {
+	   red box beside it carries the red itself: an account that could not be read, or a group of
+	   checkboxes or radios, which keep their own edge when they are refused. */
+	:not(:has([aria-invalid='true']:not([type='checkbox'], [type='radio']))) > .adm-field__error {
 		color: var(--admin-tone-blocker-ink);
 	}
 
@@ -6401,17 +6402,14 @@
 		color: var(--admin-ink-muted);
 	}
 
-	/* 48px, a step between avatar-css's two nearest sizes. */
-	.adm-connect__apps > span {
-		--ds-avatar: calc(var(--ds-spacing) * 12);
-	}
-
 	/* OpenAI publishes its white mark for a black ground. */
 	.adm-connect__chatgpt {
 		background: black; /* raw-colour-ok: another company's own ground, which no theme moves. */
 	}
 
+	/* avatar-css sizes a logo's image without its padding, which would grow it past its tile. */
 	.adm-connect__inset {
+		box-sizing: border-box;
 		padding: var(--admin-space-3);
 	}
 

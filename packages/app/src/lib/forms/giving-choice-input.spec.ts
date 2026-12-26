@@ -62,13 +62,19 @@ describe('a change to the site’s choice', () => {
 		}
 	});
 
-	it('names a campaign as one, and every way to give it stands on', () => {
-		const lists = { forms: [dinner], shown };
-		expect(siteChoiceProblem(null, chosen(['daf']), lists)).toBe(
-			'One-time gifts by Card, Bank account and PayPal are all the Dinner campaign takes. Add another way to give first.'
-		);
-		expect(siteChoiceProblem(null, chosen(['card']), lists)).toBeNull();
-	});
+	it.each([
+		['campaign', dinner],
+		['form', { ...dinner, campaignId: null }]
+	])(
+		'names every way to give a %s that follows the site stands on, and sends nobody to it',
+		(kind, form) => {
+			const lists = { forms: [form], shown };
+			expect(siteChoiceProblem(null, chosen(['daf']), lists)).toBe(
+				`One-time gifts by Card, Bank account and PayPal are all the Dinner ${kind} takes. Add another way to give first.`
+			);
+			expect(siteChoiceProblem(null, chosen(['card']), lists)).toBeNull();
+		}
+	);
 
 	it('counts nothing the screen did not draw as a way left to give', () => {
 		const drawn = { forms: [dinner], shown: chosen(['card', 'daf']) };

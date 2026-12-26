@@ -536,10 +536,14 @@ export function FormGivingFields({
 					})}
 				/>
 
+				{/* in a box of its own: the message is red only where no refused box stands beside it, and
+				    this one is about none of the boxes. */}
 				{capError ? (
-					<FieldMessage key={heldPresses} id={capErrorId}>
-						<MarkedText text={capError} />
-					</FieldMessage>
+					<div>
+						<FieldMessage key={heldPresses} id={capErrorId}>
+							<MarkedText text={capError} />
+						</FieldMessage>
+					</div>
 				) : null}
 
 				{/* a fieldset in every state, and never only when something is wrong: the two bounds

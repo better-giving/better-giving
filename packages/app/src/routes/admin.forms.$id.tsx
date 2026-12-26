@@ -1067,7 +1067,9 @@ function Editor({
 								giving={data.giving}
 								givesBack={givesBack}
 								error={settings.ways_to_give.errors?.[0]}
+								answer={resultFor(FORM_EDIT_SETTINGS, actionData)}
 								onChanged={setGivingChanged}
+								onAnswered={() => settingsForm.validate({ name: settings.ways_to_give.name })}
 							/>
 						)}
 						<FormGivingFields

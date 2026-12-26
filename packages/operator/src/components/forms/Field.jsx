@@ -429,7 +429,7 @@ export function Field({
    the refusal is the registry's `ds-field-err` and the standing row its `ds-field-warn`
    (../../registry/styles/field-css.css), the message that does not block, with its mark on the
    first line. `.adm-field__error` and `.adm-field__needed` beside them are ../../styles/adm.css's
-   rows for them and draw nothing else.
+   rows for them, where an error with no red box beside it is drawn red.
 
    the `<p>` is returned with nothing around it. adm.css places `.adm-field > .adm-field__error` and
    `.adm-field > .adm-field__needed` in the field's own grid rows, and a wrapper between the field

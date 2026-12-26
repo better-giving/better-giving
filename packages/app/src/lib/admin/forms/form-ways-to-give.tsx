@@ -1,7 +1,7 @@
 import { type Frequency, PAYMENT_METHOD_LABELS } from '@better-giving/form/v1';
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { FieldMessage } from '@better-giving/operator/components/forms/FieldMessage';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
 	type ChoosableMethod,
 	drawsChoice,
@@ -31,8 +31,12 @@ export type FormWaysToGiveProps = {
 	readonly givesBack: boolean;
 	/** what the settings form refused the choice with. */
 	readonly error: string | undefined;
-	/** told whether what is on the screen differs from what is saved. */
+	/** what the last save was refused with, a new one each time, and undefined where it was not. */
+	readonly answer: object | undefined;
+	/** told whether a save would store something else than what is saved. */
 	readonly onChanged: (changed: boolean) => void;
+	/** told of a change to a refused choice, which the refusal is no longer about. */
+	readonly onAnswered: () => void;
 };
 
 /** drawn afresh on what a save stored, as the settings' other boxes are reset onto it. */
@@ -44,13 +48,15 @@ export function FormWaysToGive(props: FormWaysToGiveProps) {
 	return <Choice key={JSON.stringify([offered, own])} {...props} />;
 }
 
-function Choice({ giving, givesBack, error, onChanged }: FormWaysToGiveProps) {
+function Choice({ giving, givesBack, error, answer, onChanged, onAnswered }: FormWaysToGiveProps) {
 	const { offered, wallets, own } = giving;
 	const id = useId();
 	const siteOrder = offered.map(({ method }) => method);
 	const [seed] = useState(() => heldChoice(own, siteOrder));
 	const [held, setHeld] = useState(seed);
 	const [placed, setPlaced] = useState(0);
+	/** whether the list stands as a press on Org default left it. */
+	const [put, setPut] = useState(false);
 
 	/** what decides whether Org default is drawn pressed, which leaves out a box a benefit holds. */
 	const stated = (choice: GivingChoice) =>
@@ -63,27 +69,48 @@ function Choice({ giving, givesBack, error, onChanged }: FormWaysToGiveProps) {
 	// a box a benefit holds counts here: a choice of the form's own that differs from the site's only
 	// there is what donors get back once the benefit is off.
 	const matches = boxes === JSON.stringify(drawnOf(offered, offered));
-	const source: ChoiceSource = !changed
-		? own === null
-			? 'site'
-			: 'kept'
-		: matches
-			? 'site'
-			: 'own';
+	const source: ChoiceSource = put
+		? 'site'
+		: !changed
+			? own === null
+				? 'site'
+				: 'kept'
+			: matches
+				? 'site'
+				: 'own';
+	// a choice of the form's own can stand just as the site's does, so a press on Org default is a
+	// change to save even where every box is back as it was.
+	const unsaved = changed || (put && own !== null);
 	useEffect(() => {
-		onChanged(changed);
+		onChanged(unsaved);
 		return () => onChanged(false);
-	}, [changed, onChanged]);
+	}, [unsaved, onChanged]);
 
 	const holds = (method: ChoosableMethod, frequency: Frequency): HeldBox | null =>
 		!givesBack || takesWithBenefit(method, frequency)
 			? null
 			: { why: withBenefit(method, frequency), off: true };
 
+	// a changed choice always has a tick here, so it is refused only for what the form gives back.
+	const refused = givesBack ? error : undefined;
 	const errorId = `${id}-refusal`;
+	const group = useRef<HTMLDivElement>(null);
+	// conform moves focus to a refused box by its name, and the boxes named here are hidden. a save is
+	// pressed well below the list, so the reader is brought back to it, the message in view: to the
+	// first box they can change, or the first where a benefit holds every one.
+	useEffect(() => {
+		if (refused === undefined || answer === undefined) return;
+		const all = [...(group.current?.querySelectorAll<HTMLElement>('input[type="checkbox"]') ?? [])];
+		(all.find((box) => box.getAttribute('aria-disabled') !== 'true') ?? all[0])?.focus();
+		document.getElementById(errorId)?.scrollIntoView({ block: 'nearest' });
+	}, [refused, answer, errorId]);
+
+	const edited = () => {
+		if (error !== undefined) onAnswered();
+	};
 	const submitted = submittedBoxes(held, offered);
 	return (
-		<div className="adm-ways">
+		<div className="adm-ways" ref={group}>
 			<div className="adm-ways__head">
 				<p className="adm-fieldset__legend" id={`${id}-name`}>
 					Ways to give
@@ -97,6 +124,8 @@ function Choice({ giving, givesBack, error, onChanged }: FormWaysToGiveProps) {
 						if (onSite) return;
 						setHeld(heldChoice(null, siteOrder));
 						setPlaced((times) => times + 1);
+						setPut(true);
+						edited();
 					}}
 				>
 					Org default
@@ -111,15 +140,19 @@ function Choice({ giving, givesBack, error, onChanged }: FormWaysToGiveProps) {
 			<WaysToGiveList
 				id={id}
 				labelledBy={`${id}-name`}
-				errorId={error === undefined ? undefined : errorId}
+				errorId={refused === undefined ? undefined : errorId}
 				held={held}
 				available={offered}
 				wallets={wallets}
 				placed={placed}
 				holds={holds}
-				onChange={setHeld}
+				onChange={(next) => {
+					setHeld(next);
+					setPut(false);
+					edited();
+				}}
 			/>
-			{error === undefined ? null : <FieldMessage id={errorId}>{error}</FieldMessage>}
+			{refused === undefined ? null : <FieldMessage id={errorId}>{refused}</FieldMessage>}
 		</div>
 	);
 }

@@ -221,7 +221,8 @@ const GRANT = { methods: 'GET, OPTIONS', headers: null, maxAge: '600' } as const
  *   form can be taken now. 4xx would
  *   blame the caller for a value they cannot see and very likely cannot reach, and monitoring
  *   that treats 5xx as an outage is right to: a donation form no one can give through is one.
- *   no `Retry-After` — nothing here comes true with time, only when a person sets a value.
+ *   no `Retry-After` — most of these end only when a person sets a value, and nothing here says
+ *   when a processor that did not answer will.
  *
  * both 503s sit behind the 404 in `publishedConfig`'s own order, so reaching either takes a form
  * id that exists, which comes off a snippet the organisation published itself.

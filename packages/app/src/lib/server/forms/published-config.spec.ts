@@ -1484,7 +1484,7 @@ describe('the payment methods and frequencies staff chose', () => {
 			chosen(['card'], ['monthly']),
 			{ cadences: ['one_time'] }
 		]
-	] as const)('draw no form where %s, and say where to change it', (_, choice, over) => {
+	] as const)('draw no form where %s, and say the choice is why', (_, choice, over) => {
 		const result = publishedConfig({
 			id: FORM_ID,
 			cadences: SERVED_CADENCES,

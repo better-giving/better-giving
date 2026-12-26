@@ -1439,7 +1439,7 @@ function draftOnMethod(
 
 /**
  * `draft` with a cadence some rail of money takes, once the donor is back on money from a coin or
- * stock: the one it holds where there is one, else the form's first that is.
+ * stock: the one it holds where such a rail takes it, else the form's first that one takes.
  */
 function onMoney(config: FormConfig, draft: AmountDraft): AmountDraft {
 	const taken = (frequency: AmountDraft['frequency']) =>
@@ -2664,10 +2664,11 @@ export const checkoutMachine = setup({
 				},
 				/**
 				 * a unit picked. a different unit drops the typed quantity, which was a count of the old
-				 * one; picking the currency again restores no cadence the coin or stock displaced. the same
-				 * coin picked again over an amount no read has priced asks again (`priceTyped`). a ticker
-				 * named for a stock picked with none keeps the count typed under it. the drawer's pick
-				 * follows the unit, so a coin or stock picked here is the rail the step's button names.
+				 * one; picking the currency again restores no cadence the coin or stock displaced, which the
+				 * next drawer pick taken at it does. the same coin picked again over an amount no read has
+				 * priced asks again (`priceTyped`). a ticker named for a stock picked with none keeps the
+				 * count typed under it. the drawer's pick follows the unit, so a coin or stock picked here
+				 * is the rail the step's button names.
 				 */
 				SET_UNIT: {
 					guard: 'unitIsOffered',

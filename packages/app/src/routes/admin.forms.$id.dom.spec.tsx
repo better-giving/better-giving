@@ -1137,9 +1137,10 @@ describe('the ways to give', () => {
 	const NO_BENEFIT = { benefit_description: '', benefit_value_minor: '' };
 
 	/** the form over `giving`, giving something back where `benefit` says so. */
-	const formOver = (giving: Partial<Giving> = {}, benefit = false) => {
+	const formOver = (giving: Partial<Giving> = {}, benefit = false, actionData?: Answered) => {
 		const { editor } = record(false, 'draft', {});
 		return screen({
+			actionData,
 			over: {
 				giving: { ...OFFERED, ...giving },
 				...(benefit || editor === null
@@ -1241,6 +1242,32 @@ describe('the ways to give', () => {
 		expect(bodies[0]?.get('giving_choice')).toBe('site');
 	});
 
+	it('take a press on the default to save where the form’s own already stands as the site’s does', async () => {
+		// the form turned stocks off, which the site can't take today.
+		const { root, bodies } = formOver({ own: heldOff('stock') });
+
+		await press(box(root, 'Crypto'));
+		await press(buttonReading(root, 'Org default'));
+		await press(saveIn(root, 'settings'));
+
+		expect(bodies[0]?.get('giving_choice')).toBe('site');
+	});
+
+	it('bring the reader to a box they can change when a save is refused for them, and let the refusal go once they do', async () => {
+		const why = 'A form with a benefit needs one-time gifts by Card or PayPal';
+		const { root } = formOver(
+			{ own: chosen(['crypto']) },
+			true,
+			refused('form-edit-settings', { ways_to_give: [why] }, record(false).editor?.settingsBoxes)
+		);
+
+		expect(root.textContent).toContain(why);
+		expect(document.activeElement).toBe(box(root, 'Card'));
+
+		await press(box(root, 'Card'));
+		expect(root.textContent).not.toContain(why);
+	});
+
 	it('post the place of a method not drawn', async () => {
 		const { root, bodies } = formOver({ own: chosen(['paypal', 'ach', 'card']) });
 
@@ -1285,6 +1312,7 @@ describe('the ways to give', () => {
 			const { root, bodies } = formOver({ own }, benefit);
 			expect(onDefault(root)).toBe(true);
 
+			await press(buttonReading(root, 'Org default'));
 			type(root, 'name', 'Gala 2026');
 			await press(saveIn(root, 'settings'));
 

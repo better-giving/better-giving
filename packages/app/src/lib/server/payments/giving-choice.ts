@@ -12,7 +12,10 @@ import { decodeGivingChoice, encodeGivingChoice } from '../forms/form-json';
 
 const ID = 'giving_choice';
 
-/** the site's choice, or null where none is saved: every way to give the deployment can take. */
+/**
+ * the site's choice, or null where none is saved, or none that can be read: every way to give the
+ * deployment can take.
+ */
 export async function readGivingChoice(db: Db): Promise<GivingChoice | null> {
 	return givingChoiceOf(await givingChoiceStatement(db));
 }

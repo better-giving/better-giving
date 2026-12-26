@@ -1246,7 +1246,10 @@ function oneTimeOfferWords(frequency: 'monthly' | 'yearly'): string {
 	return `This gift cannot be made ${frequency} right now. You can make it a one-time gift instead.`;
 }
 
-/** what the region says once the offer is taken, which moves the caret to the box or to Donate. */
+/**
+ * what the region says once the offer is taken. the press moves the caret to the box, to Donate, or
+ * to the amount where the first step refuses it.
+ */
 const MADE_ONE_TIME = 'This is now a one-time gift.';
 
 /** whether the review step is offering a one-time gift in place of the repeating one chosen. */

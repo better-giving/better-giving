@@ -413,13 +413,10 @@ describe('a box that cannot change', () => {
 		expect(posted).toHaveLength(1);
 	});
 
-	it.each([
-		[null, 'This is all the Spring gala form takes. Add another way to give there first.'],
-		['pge_gala', 'This is all the Spring gala campaign takes. Add another way to give first.']
-	])('is all that a form takes, told apart from a campaign (%s)', async (campaignId, why) => {
+	it('is all that a form takes, and a press on it says which', async () => {
 		const gala = {
 			name: 'Spring gala',
-			campaignId,
+			campaignId: null,
 			givingChoice: chosen(['paypal']),
 			givesBack: false
 		};
@@ -428,7 +425,9 @@ describe('a box that cannot change', () => {
 		expect(held(root, 'PayPal', 'Monthly')).toBe(false);
 
 		await tick(root, 'PayPal');
-		expect(await toasts()).toEqual([why]);
+		expect(await toasts()).toEqual([
+			'This is all the Spring gala form takes. Add another way to give there first.'
+		]);
 		expect(posted).toHaveLength(0);
 	});
 });

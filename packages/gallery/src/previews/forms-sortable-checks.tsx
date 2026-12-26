@@ -9,7 +9,7 @@ import { useState } from 'react';
  * rows ticked in columns and put in order, live: a grip drags, and the arrow keys move the row it is
  * on. a row with no box ticked is off, its grip too, and a cell with no box is a choice that row does
  * not have. the first row's Yearly can't change, and a press on it says why. the second list has one
- * column, which keeps one layout at every width.
+ * column. on a narrow screen both lists are cards.
  */
 const COLUMNS = [
 	{ value: 'one_time', label: 'One-time' },

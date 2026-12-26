@@ -1406,8 +1406,8 @@ export function connect<
 		}),
 
 		// the whole vocabulary, in ./v1.ts's order, each with the words a donor reads. no filter over
-		// the config: a kind is a fact about the gift rather than a capability of the deployment, so
-		// unlike the frequencies above there is no per-deployment list to intersect with.
+		// the config: a kind is a fact about the gift rather than a choice made for the form, so
+		// unlike the frequencies above there is no list of the form's to intersect with.
 		//
 		// `value` falls back to the kind an opened tribute is seeded with, which is the same constant
 		// `TOGGLE_TRIBUTE` assigns — so a closed disclosure projects the control's own resting state
