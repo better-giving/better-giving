@@ -106,8 +106,9 @@ function isPriceable(amountMinor: number, rule: FeeRule | undefined): rule is Fe
 	return true;
 }
 
-function roundUp(feeMinor: number, step: number | undefined): number {
-	return step === undefined ? feeMinor : Math.ceil(feeMinor / step) * step;
+/** an amount rounded up to a rule's `roundUpMinor`, or as it is where the rule states none. */
+export function roundUp(minor: number, step: number | undefined): number {
+	return step === undefined ? minor : Math.ceil(minor / step) * step;
 }
 
 /**
@@ -167,8 +168,9 @@ export function estimateFee(amountMinor: number, rule: FeeRule | undefined): Fee
  * a covered fee split between a gift and the contribution charged beside it, and the total that
  * carries both, all in minor units.
  *
- * the two parts sum to the fee `estimateFee` charges on gift and contribution together, which is
- * the one fee the processor takes. `QuoteRequest.contributionMinor` in ./v1.ts is what this prices.
+ * the two parts sum to the one covered fee on gift and contribution together, any rounding up
+ * (`FeeRule.roundUpMinor` in ./v1.ts) included. `QuoteRequest.contributionMinor` there is what this
+ * prices.
  */
 export type ContributionEstimate = {
 	readonly giftFeeMinor: number;
@@ -185,10 +187,12 @@ export type ContributionEstimate = {
  * splitting the sum's fee in proportion would move the gift's line every time the contribution
  * moved. at a contribution of 0 this is `estimateFee` with a zero second part.
  *
+ * on a rule with a `roundUpMinor` step the total is what lands on it, where `estimateFee` rounds the
+ * fee: a contribution can hold cents, and they would be left on what the rail is asked for. a small
+ * one can fill what the gift alone rounded up, so the fee on the sum can be under the gift's own; it
+ * is then all the gift's part, and neither part is negative.
+ *
  * `null` where either estimate is, and on a contribution that is not a whole non-negative amount.
- * no part it returns is negative, and that needs no check of its own: the fee `estimateFee` states
- * never falls as the amount grows, under a cap and a rounding step alike, so the sum's fee is never
- * under the gift's.
  */
 export function estimateWithContribution(
 	giftMinor: number,
@@ -197,13 +201,17 @@ export function estimateWithContribution(
 ): ContributionEstimate | null {
 	if (!Number.isInteger(contributionMinor) || contributionMinor < 0) return null;
 	const gift = estimateFee(giftMinor, rule);
-	const whole = estimateFee(giftMinor + contributionMinor, rule);
-	if (gift === null || whole === null) return null;
-	return {
-		giftFeeMinor: gift.feeMinor,
-		contributionFeeMinor: whole.feeMinor - gift.feeMinor,
-		totalMinor: whole.totalMinor
-	};
+	if (gift === null || rule === undefined) return null;
+	if (contributionMinor === 0) {
+		return { giftFeeMinor: gift.feeMinor, contributionFeeMinor: 0, totalMinor: gift.totalMinor };
+	}
+	const { roundUpMinor, ...unstepped } = rule;
+	const whole = estimateFee(giftMinor + contributionMinor, unstepped);
+	if (whole === null) return null;
+	const totalMinor = roundUp(whole.totalMinor, roundUpMinor);
+	const feeMinor = totalMinor - giftMinor - contributionMinor;
+	const giftFeeMinor = Math.min(gift.feeMinor, feeMinor);
+	return { giftFeeMinor, contributionFeeMinor: feeMinor - giftFeeMinor, totalMinor };
 }
 
 /**

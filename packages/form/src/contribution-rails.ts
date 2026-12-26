@@ -1,4 +1,4 @@
-import type { PaymentMethod } from './v1';
+import type { Frequency, PaymentMethod } from './v1';
 
 /**
  * the rails that take no contribution: a fund's grant, a coin and the two pledges
@@ -14,3 +14,6 @@ export const RAILS_WITHOUT_CONTRIBUTION: readonly PaymentMethod[] = [
 	'stock',
 	'ira_qcd'
 ];
+
+/** the cadences that take no contribution, a list here for the same reason. */
+export const CADENCES_WITHOUT_CONTRIBUTION: readonly Frequency[] = ['monthly', 'yearly'];

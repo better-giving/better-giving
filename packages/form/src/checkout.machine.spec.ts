@@ -4954,7 +4954,8 @@ describe('the contribution row', () => {
 	const SPONSORED: FormConfig = {
 		...CONFIG,
 		sponsor: { legalName: 'Better Giving, Inc.', ein: '12-3456789' },
-		contribution: { options: [0.1, 0.2], startsAt: 0.1 }
+		contribution: { options: [0.1, 0.2], startsAt: 0.1 },
+		frequencies: ['one_time', 'monthly', 'yearly']
 	};
 
 	function contributing(config: FormConfig = SPONSORED, options: HarnessOptions = {}) {
@@ -5213,19 +5214,23 @@ describe('the contribution row', () => {
 		expect(calls.quote[0]).not.toHaveProperty('contributionMinor');
 	});
 
-	it('neither counts nor sends a contribution beside a repeating gift', async () => {
-		const { actor, calls } = contributing();
-		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
-		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
-		actor.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
-		actor.send({ type: 'CONTINUE' });
-		actor.send({ type: 'CONTINUE' });
-		expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 106, totalMinor: 2606 });
+	it.each(['monthly', 'yearly'] as const)(
+		'neither counts nor sends a contribution beside a %s gift',
+		async (frequency) => {
+			const { actor, calls } = contributing();
+			actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
+			actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+			actor.send({ type: 'SET_FREQUENCY', frequency });
+			actor.send({ type: 'CONTINUE' });
+			actor.send({ type: 'CONTINUE' });
+			expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 106, totalMinor: 2606 });
 
-		actor.send({ type: 'SUBMIT' });
-		await settle();
-		expect(calls.quote[0]).not.toHaveProperty('contributionMinor');
-	});
+			actor.send({ type: 'SUBMIT' });
+			await settle();
+			expect(calls.quote).toHaveLength(1);
+			expect(calls.quote[0]).not.toHaveProperty('contributionMinor');
+		}
+	);
 
 	// the other two rails without one are a coin gift, whose review step `coinReview` holds, and a
 	// stock gift, whose review step takes a holding rather than an amount.
@@ -5242,6 +5247,19 @@ describe('the contribution row', () => {
 			expect(actor.getSnapshot().context.contribution).toMatchObject({ pick: null });
 		}
 	);
+
+	it('leaves the cents of a fund’s gift as they are where nothing is contributed', () => {
+		const { actor } = contributing(
+			{ ...CONFIG, paymentMethods: ['card', 'daf'] },
+			{ method: 'daf' }
+		);
+		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+		actor.send({ type: 'SET_AMOUNT', amountMinor: 2550 });
+		actor.send({ type: 'CONTINUE' });
+		actor.send({ type: 'CONTINUE' });
+		actor.send({ type: 'TOGGLE_FEE_COVERAGE' });
+		expect(openFund(actor)).toMatchObject({ amountMinor: 2550 });
+	});
 
 	it('drops the contribution for good where the quote leaves out the one it was sent', async () => {
 		const { actor } = contributing(SPONSORED, {
