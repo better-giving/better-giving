@@ -82,7 +82,9 @@ function Choice({ offer, forms }: SiteWaysToGiveProps) {
 			// a later change waiting to go is sent as it stands, and answered for itself.
 			if (held === sent.current) {
 				sent.current = now;
-				setHeld(now);
+				// a press can land before this runs and be drawn after it: that change stands, and is
+				// sent next.
+				setHeld((drawn) => (drawn === held ? now : drawn));
 				return;
 			}
 		}

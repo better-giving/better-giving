@@ -33,7 +33,7 @@ import { useToast } from '../status/Toasts.jsx';
  * @property {ReactNode} [mark] drawn ahead of the name, and hidden from a screen reader.
  * @property {ReactNode} [beside] what comes with the choice, after its name and no part of it.
  * @property {Readonly<Partial<Record<string, SortableTick>>>} ticks by column. a column it has none
- *   in is an empty cell.
+ *   in is an empty cell, or nothing where the list is narrow.
  */
 
 /**
@@ -139,6 +139,9 @@ export function SortableChecks({
 													onCheck(value, column.value, event.currentTarget.checked);
 												}}
 											/>
+											<span className="ds-sortable-word" aria-hidden="true">
+												{column.label}
+											</span>
 										</label>
 									);
 								})}

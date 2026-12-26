@@ -3044,13 +3044,6 @@
 		--ds-sortable-overlap: 0.8125rem; /* raw-length-ok: a shape, measured off the heading. */
 	}
 
-	@container ds-sortable (width < 24rem) {
-		.adm-sortchecks {
-			--ds-sortable-overlap: var(--admin-space-6);
-		}
-	}
-
-	/* one column of boxes keeps its layout at every width. */
 	.adm-sortchecks--one {
 		--ds-sortable-overlap: var(--admin-space-5);
 	}
@@ -6632,6 +6625,19 @@
 	.adm-formedit__settings > *,
 	.adm-formedit__site > * {
 		min-inline-size: 0;
+	}
+
+	/* on a phone each way to give is a card with a 16px name, and a heading over them set at the
+	   body's 14px would read as smaller than what it names.
+	   raw-length-ok: 48rem is the breakpoint the other phone rules in this file share. */
+	@media (width < 48rem) {
+		.adm-formedit__settings :is(.adm-fieldset__legend, h3) {
+			font-family: var(--admin-font-display);
+			font-size: var(--admin-subhead-size);
+			font-weight: var(--admin-cardtitle-weight);
+			line-height: 1.5;
+			letter-spacing: normal;
+		}
 	}
 
 	.adm-formedit__archive {

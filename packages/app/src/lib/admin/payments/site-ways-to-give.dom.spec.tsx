@@ -1,4 +1,4 @@
-import { act, createElement } from 'react';
+import { act, createElement, useLayoutEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, data, useFetcher, useLoaderData } from 'react-router';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -247,6 +247,38 @@ describe('a change', () => {
 			posted[1]?.getAll('ways_to_give_order').filter((method) => drawn.includes(method))
 		).toEqual(['card', 'crypto', 'paypal', 'venmo']);
 		expect(names(root)).toEqual(['Card', 'Crypto', 'PayPal', 'Venmo']);
+	});
+
+	it('made as the answer to a save lands is kept and saved', async () => {
+		const posted: FormData[] = [];
+		let pressed = false;
+		const Stub = createRoutesStub([
+			{
+				path: '/admin/payments',
+				action: async ({ request }) => {
+					posted.push(await request.formData());
+					return saved();
+				},
+				Component: () => {
+					const { data: answer } = useFetcher({ key: SITE_CHOICE_FORM_ID });
+					// runs once the answer is drawn and before the block has read it.
+					useLayoutEffect(() => {
+						if (answer === undefined || pressed) return;
+						pressed = true;
+						box(document.body, 'Crypto').click();
+					});
+					return createElement(SiteWaysToGive, { offer: OFFER, forms: [] });
+				}
+			}
+		]);
+		const { root } = mount(Stub);
+
+		await tick(root, 'Venmo');
+		await settle();
+
+		expect(rows(root).slice(2)).toEqual([['Venmo'], ['Crypto']]);
+		expect(posted).toHaveLength(2);
+		expect(sent(posted[1])).not.toContain('crypto:one_time');
 	});
 });
 
