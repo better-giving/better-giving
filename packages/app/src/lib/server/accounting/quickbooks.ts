@@ -1,8 +1,8 @@
+import { PICKER_LABELS } from '../../accounting/picker-labels';
 import { majorText } from '../../forms/amounts';
 import {
 	failed,
 	isHoldingRole,
-	ROLE_LABELS,
 	type AccountingFailure,
 	type AccountingProvider,
 	type AccountRole,
@@ -14,6 +14,7 @@ import {
 	type Donor,
 	type GiftRecord,
 	type LedgerAccount,
+	type RefusalWords,
 	type RemoteRecord,
 	type ReversalRecord,
 	type SendAttempt,
@@ -151,7 +152,19 @@ const DUPLICATE_NAME_FAULT = '6240';
  */
 const COMPANY_STATUS_FAULT = '6190';
 
-/** how much of a sentence Intuit wrote a message of ours may repeat. */
+/**
+ * the faults a record dated on or before the company's closing date is refused with: closed
+ * outright, and closed behind a password.
+ */
+const CLOSED_PERIOD_FAULTS = ['6200', '6210'];
+
+/** what an operator is told of a refusal several calls answer with. */
+const TURNED_DOWN = 'QuickBooks turned this connection down.';
+const ITS_SIDE = 'QuickBooks had a problem on its side.';
+const THROTTLED = 'QuickBooks is limiting how fast entries can be sent.';
+const ASK_SUPPORT = 'Ask QuickBooks support about this error.';
+
+/** how much of a sentence Intuit wrote is kept. */
 const PROVIDER_QUOTE_MAX = 200;
 
 /** what the adapter needs before any company is named. */
@@ -293,23 +306,21 @@ export function createQuickbooksProvider(
 		}
 
 		const body = await readJson(response);
+		if (response.ok) return tokenPairOf(body);
 		if (response.status === 429) {
-			return failed('rate_limited', 'Intuit is throttling this app’s token requests.');
+			return refused(failed('rate_limited', THROTTLED), response, body);
 		}
 		if (response.status >= 500) {
-			return failed('provider_error', `Intuit answered ${response.status} on a token request.`);
+			return refused(failed('provider_error', ITS_SIDE), response, body);
 		}
-		if (!response.ok) {
-			// a 4xx here is the credential itself: a code already spent, a refresh token retired or
-			// rotated past, or keys the app no longer holds. none of them is answered differently by
-			// asking again, and an attempt spent on one is an attempt not spent on the next gift.
-			return failed(
-				'reconnect_needed',
-				`Intuit refused the credential (${response.status}${quoted(body)}). The QuickBooks company has to be connected again.`
-			);
-		}
-
-		return tokenPairOf(body);
+		// a 4xx here is the credential itself: a code already spent, a refresh token retired or
+		// rotated past, or keys the app no longer holds. none of them is answered differently by
+		// asking again, and an attempt spent on one is an attempt not spent on the next gift.
+		return refused(
+			failed('reconnect_needed', TURNED_DOWN, { message: quoted(body) }),
+			response,
+			body
+		);
 	}
 
 	/**
@@ -358,19 +369,14 @@ export function createQuickbooksProvider(
 		try {
 			save = await store.saveTokens(presented, issued);
 		} catch (error) {
-			return failed(
-				'credential_unsaved',
-				`QuickBooks issued this deployment a new credential and it could not be stored (${faultName(error)}). The one already stored still renews, so the next call tries again.`
-			);
+			console.error('a renewed QuickBooks credential could not be stored:', faultName(error));
+			return failed('credential_unsaved', 'The QuickBooks sign-in couldn’t be renewed.');
 		}
 		if (save === 'stored') return { ok: true, value: issued };
 
 		const stored = await store.read();
 		if (stored === null) {
-			return failed(
-				'not_connected',
-				'The QuickBooks company was disconnected while this deployment was renewing its credential, so there is nothing to send to.'
-			);
+			return failed('not_connected', 'No QuickBooks company is connected.');
 		}
 		return { ok: true, value: stored };
 	}
@@ -381,10 +387,7 @@ export function createQuickbooksProvider(
 	> {
 		const connection = await store.read();
 		if (connection === null) {
-			return failed(
-				'not_connected',
-				'No QuickBooks company is connected to this deployment, so there is nothing to send to.'
-			);
+			return failed('not_connected', 'No QuickBooks company is connected.');
 		}
 		if (connection.accessTokenExpiresAt.getTime() - EXPIRY_SKEW_MS > Date.now()) {
 			return { ok: true, value: { connection, accessToken: connection.accessToken } };
@@ -402,6 +405,9 @@ export function createQuickbooksProvider(
 	 *
 	 * `donorValues` are what the caller knows of the donor beyond what the body spells whole — a
 	 * journal line carries the name inside a sentence — and are struck from a refusal with the rest.
+	 *
+	 * every refusal is logged here, one the caller recovers from included: a token renewed after a
+	 * 401 ({@link answerFor}), a name already taken ({@link customerNamed}).
 	 */
 	async function send(
 		accessToken: string,
@@ -426,11 +432,13 @@ export function createQuickbooksProvider(
 		} catch (error) {
 			return unreachable(error);
 		}
-		return {
+		const answer: Answer = {
 			status: response.status,
 			body: await readJson(response),
 			sent: sentValues(body, donorValues)
 		};
+		if (!response.ok) refused(classify(answer), response, answer.body);
+		return answer;
 	}
 
 	/**
@@ -611,7 +619,7 @@ export function createQuickbooksProvider(
 		}
 		const id = stringField(field(answer.body, 'Customer'), 'Id');
 		return id === null
-			? failed('provider_error', 'QuickBooks created a customer and named no id for it.')
+			? failed('provider_error', 'QuickBooks created the customer but gave no ID for it.')
 			: { ok: true, value: id };
 	}
 
@@ -625,8 +633,8 @@ export function createQuickbooksProvider(
 	 * where the name is taken, the donor is given one of their own — Intuit's own remedy for a
 	 * collision across the three name lists — and it is looked for before it is created, because a
 	 * donor with no email finds their way back to it on no other reading. where both names are
-	 * taken the refusal names neither, because its detail reaches `quickbooks_sync.last_error`, the
-	 * console and the failure notice email.
+	 * taken the refusal names neither, because its detail reaches `quickbooks_sync.last_error` and the
+	 * QuickBooks page.
 	 */
 	async function customerFor(
 		auth: { connection: ConnectionSnapshot; accessToken: string },
@@ -657,10 +665,9 @@ export function createQuickbooksProvider(
 		const own = await customerNamed(auth, keyed, ownName, donor.email);
 		if (!own.ok) return own;
 		return own.value === null
-			? failed(
-					'invalid_record',
-					'The QuickBooks company already uses both this donor’s display name and that name followed by “(donor)” for other records, so there is no customer to record the gift against. Rename one of them in QuickBooks and retry this gift.'
-				)
+			? failed('invalid_record', 'Another record in QuickBooks already has the donor’s name.', {
+					fix: 'Rename that record in QuickBooks.'
+				})
 			: { ok: true, value: own.value };
 	}
 
@@ -713,7 +720,8 @@ export function createQuickbooksProvider(
 		}
 		return failed(
 			'invalid_record',
-			`This gift is in ${currency} and the QuickBooks company keeps its books in ${homeCurrency}, with multicurrency switched off, so there is nowhere to put a ${currency} figure. Switch multicurrency on in QuickBooks and retry this gift, or record it there by hand.`
+			`QuickBooks is set to ${homeCurrency} only, so it can’t take gifts in ${currency}.`,
+			{ fix: 'Turn on multicurrency in QuickBooks, or enter those gifts there by hand.' }
 		);
 	}
 
@@ -745,13 +753,11 @@ export function createQuickbooksProvider(
 
 	/**
 	 * a journal entry of named sides, against the customer `reversal` answers where one is given.
-	 * `movesNothing` is what an operator is told where every side lands in one QuickBooks account.
 	 */
 	async function sendJournal(
 		auth: { connection: ConnectionSnapshot; accessToken: string },
 		record: CorrectionRecord,
 		reversal: ReversalRecord | null,
-		movesNothing: string,
 		attempt: SendAttempt,
 		revision: string
 	): Promise<AccountingResult<string>> {
@@ -768,7 +774,11 @@ export function createQuickbooksProvider(
 			// non-deductible funds are both `income`, and an operator may pick one account for two
 			// roles. an entry naming the same account on both sides balances and moves nothing, and
 			// it reads as a correction or a refund recorded.
-			return failed('invalid_record', movesNothing);
+			return failed(
+				'invalid_record',
+				'The money would move out of and back into the same QuickBooks account.',
+				{ fix: 'Record it in QuickBooks by hand, if you keep separate accounts for it there.' }
+			);
 		}
 
 		const currency = await acceptedCurrency(auth, record.currency);
@@ -788,21 +798,27 @@ export function createQuickbooksProvider(
 
 		return createdRecord(
 			answered(
-				await create(auth, 'journalentry', keyed, {
-					TxnDate: txnDate,
-					CurrencyRef: { value: currency.value },
-					PrivateNote: privateNote(record.key, record.memo),
-					Line: record.lines.map((line) =>
-						journalLine(
-							line.posting,
-							line.amountMinor,
-							record.currency,
-							accounts.value[line.role],
-							record.memo,
-							line.role === 'fee' ? undefined : customer
+				await create(
+					auth,
+					'journalentry',
+					keyed,
+					{
+						TxnDate: txnDate,
+						CurrencyRef: { value: currency.value },
+						PrivateNote: privateNote(record.key, record.memo),
+						Line: record.lines.map((line) =>
+							journalLine(
+								line.posting,
+								line.amountMinor,
+								record.currency,
+								accounts.value[line.role],
+								record.memo,
+								line.role === 'fee' ? undefined : customer
+							)
 						)
-					)
-				})
+					},
+					reversal === null ? [] : donorValuesOf(reversal.donor)
+				)
 			)
 		);
 	}
@@ -918,7 +934,10 @@ export function createQuickbooksProvider(
 			const [info] = queryRows(answered.value, 'CompanyInfo');
 			const companyName = stringField(info, 'CompanyName');
 			if (companyName === null) {
-				return failed('provider_error', 'QuickBooks named no company for this connection.');
+				return failed(
+					'provider_error',
+					'QuickBooks didn’t say which company this connection is for.'
+				);
 			}
 			return { ok: true, value: { companyId: auth.value.connection.companyId, companyName } };
 		},
@@ -950,16 +969,7 @@ export function createQuickbooksProvider(
 			attempt: SendAttempt,
 			revision: string
 		): Promise<AccountingResult<RemoteRecord>> {
-			return addressed((auth) =>
-				sendJournal(
-					auth,
-					correction,
-					null,
-					'This correction moves money between two accounts that are both sent to the same QuickBooks account, so it would post an entry that changes nothing. Correct it in QuickBooks instead.',
-					attempt,
-					revision
-				)
-			);
+			return addressed((auth) => sendJournal(auth, correction, null, attempt, revision));
 		},
 
 		/**
@@ -971,16 +981,7 @@ export function createQuickbooksProvider(
 			attempt: SendAttempt,
 			revision: string
 		): Promise<AccountingResult<RemoteRecord>> {
-			return addressed((auth) =>
-				sendJournal(
-					auth,
-					reversal,
-					reversal,
-					'This refund or dispute moves money between accounts that are all sent to the same QuickBooks account, so it would post an entry that changes nothing. Record it in QuickBooks instead.',
-					attempt,
-					revision
-				)
-			);
+			return addressed((auth) => sendJournal(auth, reversal, reversal, attempt, revision));
 		},
 
 		async listAccounts(): Promise<AccountingResult<readonly LedgerAccount[]>> {
@@ -1023,14 +1024,14 @@ export function createQuickbooksProvider(
 			if (!created.ok) return created;
 			const account = ledgerAccountOf(field(created.value, 'Account'));
 			return account === null
-				? failed('provider_error', 'QuickBooks created an account and named no id for it.')
+				? failed('provider_error', 'QuickBooks created the account but gave no ID for it.')
 				: { ok: true, value: account };
 		},
 
 		async revokeTokens(): Promise<AccountingResult<null>> {
 			const connection = await store.read();
 			if (connection === null) {
-				return failed('not_connected', 'No QuickBooks company is connected, so nothing is held.');
+				return failed('not_connected', 'No QuickBooks company is connected.');
 			}
 
 			let response: Response;
@@ -1051,17 +1052,19 @@ export function createQuickbooksProvider(
 			}
 
 			if (response.ok) return { ok: true, value: null };
+			const body = await readJson(response);
 			if (response.status === 429) {
-				return failed('rate_limited', 'Intuit is throttling this app’s token requests.');
+				return refused(failed('rate_limited', THROTTLED), response, body);
 			}
 			if (response.status >= 500) {
-				return failed('provider_error', `Intuit answered ${response.status} on the revoke.`);
+				return refused(failed('provider_error', ITS_SIDE), response, body);
 			}
 			// a credential Intuit will not revoke is one it no longer recognises, which is the state
 			// the revoke was for. the caller deletes the stored row either way.
-			return failed(
-				'reconnect_needed',
-				`Intuit refused the revoke (${response.status}${quoted(await readJson(response))}).`
+			return refused(
+				failed('reconnect_needed', TURNED_DOWN, { message: quoted(body) }),
+				response,
+				body
 			);
 		}
 	};
@@ -1083,10 +1086,11 @@ function chosenAccounts(
 ): AccountingResult<Readonly<Record<AccountRole, string>>> {
 	const missing = [...new Set(roles)].filter((role) => connection.accounts[role] === null);
 	if (missing.length > 0) {
-		const named = missing.map((role) => ROLE_LABELS[role]).join(' or ');
+		const one = missing.length === 1;
 		return failed(
 			missing.every(isHoldingRole) ? 'holding_not_chosen' : 'accounts_not_chosen',
-			`No QuickBooks account is chosen for ${named}. Pick one on the QuickBooks screen, and this is sent again once it is.`
+			`No account is chosen for ${missing.map((role) => PICKER_LABELS[role]).join(' or ')}.`,
+			{ fix: one ? 'Choose one under Accounts.' : 'Choose one for each under Accounts.' }
 		);
 	}
 	// a record reads only the roles it asked for, and every one of those is set.
@@ -1161,7 +1165,7 @@ function createdRecord(result: AccountingResult<unknown>): AccountingResult<stri
 	if (!result.ok) return result;
 	const remoteId = stringField(field(result.value, 'JournalEntry'), 'Id');
 	return remoteId === null
-		? failed('provider_error', 'QuickBooks created a JournalEntry and named no id for it.')
+		? failed('provider_error', 'QuickBooks created the entry but gave no ID for it.')
 		: { ok: true, value: remoteId };
 }
 
@@ -1195,9 +1199,10 @@ type Keyed = { readonly key: string; readonly revision: string };
  * was and for a period it does not publish — so a gift refused, and retried once somebody fixed the
  * cause, would be refused again by the replay. the body moves the id when the fix was here (another
  * account picked); the revision moves it when the fix was inside QuickBooks (books reopened, an
- * account made active), because every refusal recorded on the row moves it. a call that never
- * answered and a run that died write nothing, so their retry repeats the id and Intuit answers it
- * with the record it made. 36 + 1 + 12 fits the 50 characters Intuit allows outside a batch.
+ * account made active), because every row-level refusal moves it. a call that never answered, a
+ * stopped run and a run that died leave it where it was, so their retry repeats the id and Intuit
+ * answers it as it did the first time. 36 + 1 + 12 fits the 50 characters Intuit allows outside a
+ * batch.
  */
 async function requestIdFor(keyed: Keyed, json: unknown): Promise<string> {
 	const digest = await crypto.subtle.digest(
@@ -1275,62 +1280,78 @@ function queryRows(body: unknown, entity: string): unknown[] {
  *
  * the split that matters is retryable against terminal: a throttle and a fault of Intuit's own are
  * worth the same call later, and a payload Intuit refuses is refused identically every time until
- * the data or the mapping changes. a 401 reaches here only after the refresh above did not fix it.
+ * the data or the mapping changes. a 401 is a call's final answer only where the refresh above did
+ * not fix it; the first one is read here for the line `send` logs and nothing else.
  */
 function classify(answer: Answer): AccountingFailure {
 	const companyFault = faultCoded(answer.body, COMPANY_STATUS_FAULT);
-	const words = faultWords(answer.body, answer.sent, companyFault ?? faults(answer.body)[0]);
-	if (answer.status === 429) {
-		return failed('rate_limited', 'QuickBooks is throttling this deployment’s calls.');
-	}
-	if (answer.status >= 500) {
-		return failed('provider_error', `QuickBooks answered ${answer.status}${words}.`);
-	}
-	if (answer.status === 401) {
-		return failed(
-			'reconnect_needed',
-			`QuickBooks refused the credential (401${words}). The company has to be connected again.`
-		);
-	}
+	const closedPeriod = faultCoded(answer.body, ...CLOSED_PERIOD_FAULTS);
+	const said = faultWords(answer, companyFault ?? closedPeriod ?? faults(answer.body)[0]);
+	if (answer.status === 429) return failed('rate_limited', THROTTLED);
+	if (answer.status >= 500) return failed('provider_error', ITS_SIDE, said);
+	if (answer.status === 401) return failed('reconnect_needed', TURNED_DOWN, said);
 	// the whole run stops on it like a dead credential, but the repair is at Intuit rather than a
 	// reconnect: the connected user's role, or the company's subscription.
 	if (answer.status === 403) {
 		return failed(
 			'reconnect_needed',
-			`QuickBooks refused this action (403${words}). The Intuit user who connected the company, or the company’s QuickBooks subscription, lacks permission for it. Connecting again as the same user will not fix it: give that user the permission in QuickBooks, connect as a user who has it, or move the company to a QuickBooks subscription that includes it.`
+			'The person who connected QuickBooks isn’t allowed to add entries, or the subscription doesn’t include it.',
+			{
+				...said,
+				fix: 'Give them permission in QuickBooks, connect as someone who has it, or change the subscription.'
+			}
 		);
 	}
 	if (answer.status === 404) {
-		return failed('not_found', `QuickBooks holds no such record (404${words}).`);
+		return failed('not_found', 'QuickBooks can’t find a record this entry needs.', {
+			...said,
+			fix: ASK_SUPPORT
+		});
 	}
 	// stops the run like the 403 above: every gift behind this one is refused the same way.
 	if (companyFault !== undefined) {
 		return failed(
 			'reconnect_needed',
-			`QuickBooks refused to add anything to this company (${answer.status}${words}). Its QuickBooks trial or subscription has ended, was cancelled, or has a billing problem. Connecting again will not fix it: resubscribe or settle the billing in QuickBooks, then retry the waiting gifts.`
+			'The QuickBooks trial or subscription has ended, was cancelled, or has a billing problem.',
+			{ ...said, fix: 'Resubscribe or settle the bill in QuickBooks.' }
 		);
 	}
-	return failed('invalid_record', `QuickBooks refused the request (${answer.status}${words}).`);
+	if (closedPeriod !== undefined) {
+		return failed('invalid_record', 'The books are closed for this period.', {
+			...said,
+			fix: 'Change the closing date in QuickBooks.'
+		});
+	}
+	if (said.message === null && said.code === null) {
+		// the status is the one thing left for its support to go on.
+		return failed('invalid_record', 'QuickBooks gave no reason.', {
+			code: String(answer.status),
+			fix: ASK_SUPPORT
+		});
+	}
+	return failed('invalid_record', 'QuickBooks found a problem in the details.', {
+		...said,
+		fix: ASK_SUPPORT
+	});
 }
 
 /**
- * which refusal Intuit answered with: its type, and the code and message of the one `fault` named.
+ * the message and code of the one `fault` named, for the QuickBooks page to show as Intuit's own.
  *
- * the type, code and message are what let an operator act on `quickbooks_sync.last_error` without a
- * log, and `last_error` reaches the console and the failure notice email, so nothing a donor sent
- * may ride in it. the message is carried with every value the request sent struck out of it
- * ({@link sentValues}); the fault's `Detail` is never carried, because it is free text about the
- * record and a value it repeats in any other spelling than the one sent is not struck.
+ * they are what let an operator act on `quickbooks_sync.last_error` without a log, so nothing a
+ * donor sent may ride in them: the message is carried with every value the request sent struck out
+ * of it ({@link sentValues}); the fault's `Detail` is never carried, because it is free text about
+ * the record and a value it repeats in any other spelling than the one sent is not struck.
  */
-function faultWords(body: unknown, sent: readonly string[], fault: unknown): string {
-	const message = redacted(stringField(fault, 'Message'), sent);
-	const named = [stringField(field(body, 'Fault'), 'type'), stringField(fault, 'code')]
-		.filter((part) => part !== null)
-		.join(' ');
-	const words = [message?.slice(0, PROVIDER_QUOTE_MAX) ?? null, named === '' ? null : `(${named})`]
-		.filter((part) => part !== null)
-		.join(' ');
-	return words === '' ? '' : `: ${words}`;
+function faultWords(answer: Answer, fault: unknown): Pick<RefusalWords, 'message' | 'code'> {
+	const message = redacted(
+		stringField(fault, 'Message') ?? stringField(fault, 'message'),
+		answer.sent
+	);
+	return {
+		message: message?.slice(0, PROVIDER_QUOTE_MAX) ?? null,
+		code: stringField(fault, 'code')
+	};
 }
 
 function redacted(words: string | null, sent: readonly string[]): string | null {
@@ -1339,16 +1360,25 @@ function redacted(words: string | null, sent: readonly string[]): string | null 
 }
 
 /**
- * the fault carrying `code` wherever Intuit listed it — the code is the only part of a fault
+ * the fault carrying one of `codes` wherever Intuit listed it — the code is the only part of a fault
  * anything branches on, and one refusal can list several faults in any order.
  */
-function faultCoded(body: unknown, code: string): unknown {
-	return faults(body).find((fault) => stringField(fault, 'code') === code);
+function faultCoded(body: unknown, ...codes: readonly string[]): unknown {
+	return faults(body).find((fault) => codes.includes(stringField(fault, 'code') ?? ''));
 }
 
 function faults(body: unknown): unknown[] {
-	const errors = field(field(body, 'Fault'), 'Error');
+	const fault = faultOf(body);
+	const errors = field(fault, 'Error') ?? field(fault, 'error');
 	return Array.isArray(errors) ? errors : [];
+}
+
+/**
+ * the fault in a refusal. the Accounting API spells its keys with capitals, and Intuit's gateway,
+ * which refuses a sign-in or an app before the API sees the call, spells them without.
+ */
+function faultOf(body: unknown): unknown {
+	return field(body, 'Fault') ?? field(body, 'fault');
 }
 
 /**
@@ -1423,26 +1453,57 @@ function numberField(body: unknown, key: string): number | null {
 }
 
 /**
- * Intuit's own words about a refusal, bounded and stripped of anything token-shaped.
+ * Intuit's own words about a refused credential, cut to {@link PROVIDER_QUOTE_MAX}.
  *
- * the sentence is read by an operator and lands in `quickbooks_sync.last_error`, and a refused
- * credential is described by quoting the credential — so the quote carries the code and the
- * message, never the body whole.
+ * an operator reads them on the QuickBooks page, and one that stops a run is kept in
+ * `quickbooks_connection.stopped_reason`. a refused credential can be described by quoting the
+ * credential, so they are one field's sentence or code, never the body whole.
  */
-function quoted(body: unknown): string {
+function quoted(body: unknown): string | null {
 	const words =
 		stringField(body, 'error_description') ??
 		stringField(body, 'error') ??
 		stringField(body, 'Message');
-	return words === null ? '' : `: ${words.slice(0, PROVIDER_QUOTE_MAX)}`;
+	return words?.slice(0, PROVIDER_QUOTE_MAX) ?? null;
+}
+
+/**
+ * a refusal Intuit answered with, logged and handed back.
+ *
+ * the log names it by this app's reason, the status, Intuit's own type and codes, and the
+ * `intuit_tid` its support asks for
+ * (https://developer.intuit.com/app/developer/qbo/docs/learn/rest-api-features).
+ * Intuit's sentence stays out: it can quote the company's records, and is kept for the QuickBooks
+ * page alone.
+ */
+function refused(failure: AccountingFailure, response: Response, body: unknown): AccountingFailure {
+	const type = stringField(faultOf(body), 'type');
+	const codes = faults(body).map((fault) => stringField(fault, 'code'));
+	console.error(
+		'QuickBooks refused a call:',
+		`reason=${failure.reason}`,
+		`status=${response.status}`,
+		`type=${bareWord(type)}`,
+		// the token endpoints name a refusal in `error` (RFC 6749 §5.2) and carry no `Fault`.
+		`code=${codes.length === 0 ? bareWord(stringField(body, 'error')) : codes.map(bareWord).join(',')}`,
+		`intuit_tid=${bareWord(response.headers.get('intuit_tid'))}`
+	);
+	return failure;
+}
+
+/** a value that is one identifier, as it came; `none` where there is none, and never a sentence. */
+function bareWord(value: string | null): string {
+	if (value === null) return 'none';
+	return /^[\w.-]{1,64}$/.test(value) ? value : 'unreadable';
 }
 
 /** no answer settled whether the call took effect. */
 function unreachable(error: unknown): AccountingFailure {
-	return failed('unreachable', `QuickBooks could not be reached (${faultName(error)}).`);
+	console.error('QuickBooks could not be reached:', faultName(error));
+	return failed('unreachable', 'QuickBooks couldn’t be reached.');
 }
 
-/** what threw, in the one word an operator can carry to a log — never the message it came with. */
+/** what threw, by its name alone, for the log — never the message it came with. */
 function faultName(error: unknown): string {
 	return error instanceof Error ? error.name : 'an unnamed fault';
 }

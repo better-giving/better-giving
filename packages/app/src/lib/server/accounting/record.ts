@@ -104,6 +104,9 @@ const BY_ACCOUNT_ID = new Map<
 	])
 );
 
+/** what an operator does about an entry this app can't put in the company's books itself. */
+const BY_HAND = { fix: 'Record it in QuickBooks by hand.' };
+
 /**
  * what a queued entry group is to be sent as, or why it cannot be.
  *
@@ -118,10 +121,7 @@ export async function readSendable(
 ): Promise<AccountingResult<Sendable>> {
 	const group = await findEntryGroupById(db, entryGroupId);
 	if (group === null) {
-		return failed(
-			'not_found',
-			`No journal entry carries the id ${entryGroupId}, so there is nothing to send for it.`
-		);
+		return failed('not_found', 'The entry is no longer in your books.');
 	}
 
 	if (await answersAnotherGroup(db, group.id)) {
@@ -135,7 +135,8 @@ export async function readSendable(
 	// something upstream queued an entry group by a rule of its own.
 	return failed(
 		'internal_error',
-		`A ${group.sourceType} journal entry was handed to the QuickBooks delivery, which sends gifts, corrections and reversals only. Nothing was sent.`
+		'Only gifts, corrections, refunds and disputes are sent to QuickBooks.',
+		BY_HAND
 	);
 }
 
@@ -157,14 +158,16 @@ async function reversalOf(db: Db, group: EntryGroupListRow): Promise<AccountingR
 		// unreachable through the delivery, which takes a reversal only once what it answers is sent.
 		return failed(
 			'internal_error',
-			`The journal entry ${group.id} reverses one QuickBooks holds no record of, so there is nothing in its books to take it off. Nothing was sent.`
+			'QuickBooks has no record of the gift that was refunded or disputed.',
+			BY_HAND
 		);
 	}
 	const donor = await findPaymentDonor(db, group.sourceId);
 	if (donor === null) {
 		return failed(
 			'internal_error',
-			`The books hold a reversal against payment ${group.sourceId} and no gift behind it names a donor, so there is nobody to take it off. Nothing was sent.`
+			'The gift that was refunded or disputed names no donor.',
+			BY_HAND
 		);
 	}
 	const lines = sidesOf(
@@ -173,7 +176,8 @@ async function reversalOf(db: Db, group: EntryGroupListRow): Promise<AccountingR
 			? { ok: true, value: HOLDING_OF[donor.provider] }
 			: failed(
 					'unmapped_account',
-					`The journal entry ${group.id} moves money through Undeposited Funds against a refund no processor made, so there is no processor account in QuickBooks to take it from. Nothing was sent.`
+					'The refund didn’t go through a payment processor, so no QuickBooks account matches it.',
+					BY_HAND
 				)
 	);
 	if (!lines.ok) return lines;
@@ -207,7 +211,8 @@ async function giftOf(db: Db, group: EntryGroupListRow): Promise<AccountingResul
 	if (income.value <= 0) {
 		return failed(
 			'internal_error',
-			`The journal entry ${group.id} credits no income account, so there is no gift in it to send.`
+			'The entry records no income, so there’s no gift in it to send.',
+			BY_HAND
 		);
 	}
 
@@ -220,10 +225,7 @@ async function giftOf(db: Db, group: EntryGroupListRow): Promise<AccountingResul
 
 	const donor = await findPaymentDonor(db, group.sourceId);
 	if (donor === null) {
-		return failed(
-			'internal_error',
-			`The books hold a gift against payment ${group.sourceId} and no payment row carries that id, so there is no donor to name on it.`
-		);
+		return failed('internal_error', 'The gift names no donor.', BY_HAND);
 	}
 
 	const holding = holdingOf(group, donor.provider);
@@ -264,16 +266,14 @@ function holdingOf(
 				? { ok: true, value: HOLDING_OF[provider] }
 				: failed(
 						'unmapped_account',
-						`The journal entry ${group.id} holds a gift in Undeposited Funds against a payment no processor settled, so there is no processor account in QuickBooks to put it in. Nothing was sent.`
+						'The gift didn’t go through a payment processor, so no QuickBooks account matches it.',
+						BY_HAND
 					);
 		}
 		if (role !== undefined && role !== null && isHoldingRole(role))
 			return { ok: true, value: role };
 	}
-	return failed(
-		'internal_error',
-		`The journal entry ${group.id} credits income and debits no account the money is held in, which nothing in this app posts.`
-	);
+	return failed('internal_error', 'The entry doesn’t say which account holds the money.', BY_HAND);
 }
 
 /** a correcting entry, one line per line, each in the role its account maps to. */
@@ -282,7 +282,8 @@ function correctionOf(group: EntryGroupListRow): AccountingResult<Sendable> {
 		group,
 		failed(
 			'unmapped_account',
-			`The journal entry moves money through ${POSTING_ACCOUNTS.undepositedFunds.name}, which this app holds for every processor at once, and a correction names no payment to tell which processor's QuickBooks account it belongs in. Post this correction in QuickBooks instead.`
+			`${POSTING_ACCOUNTS.undepositedFunds.name} covers several QuickBooks accounts, and a correction doesn’t say which one it belongs in.`,
+			BY_HAND
 		)
 	);
 	if (!lines.ok) return lines;
@@ -327,10 +328,7 @@ function sidesOf(
 	if (first === undefined || second === undefined) {
 		// unreachable: `post()` refuses an entry group with fewer than two lines, so this is the
 		// tuple being a tuple rather than a state the books can hold.
-		return failed(
-			'internal_error',
-			`The journal entry ${group.id} has fewer than two lines, which nothing in this app can post.`
-		);
+		return failed('internal_error', 'The entry has fewer than two lines.', BY_HAND);
 	}
 	return { ok: true, value: [first, second, ...rest] };
 }
@@ -365,13 +363,15 @@ function roleOf(line: EntryLine): AccountingResult<AccountRole | 'processor'> {
 	if (known === undefined) {
 		return failed(
 			'unmapped_account',
-			`The journal entry names the account ${line.accountId}, which is not one this deployment's chart of accounts holds. Nothing was sent.`
+			'The entry uses an account that isn’t in your chart of accounts.',
+			BY_HAND
 		);
 	}
 	if (known.role === null) {
 		return failed(
 			'unmapped_account',
-			`The journal entry moves money through ${POSTING_ACCOUNTS[known.key].name}, and only income, processor fees and the accounts gifts are held in are sent to QuickBooks. Post this correction in QuickBooks instead.`
+			`${POSTING_ACCOUNTS[known.key].name} isn’t sent to QuickBooks.`,
+			BY_HAND
 		);
 	}
 	return { ok: true, value: known.role };

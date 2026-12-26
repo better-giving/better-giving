@@ -57,6 +57,13 @@
       "when": 1798177519779,
       "tag": "0007_form_brand_colour",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798210631916,
+      "tag": "0008_quickbooks_stopped_reason",
+      "breakpoints": true
     }
   ]
 }

@@ -1,17 +1,4 @@
-import {
-	and,
-	asc,
-	desc,
-	eq,
-	gt,
-	inArray,
-	isNotNull,
-	isNull,
-	lte,
-	or,
-	sql,
-	type SQL
-} from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { entryGroup, quickbooksConnection, quickbooksSync } from '../db/schema';
 import { alert } from '../email/alert';
@@ -27,6 +14,7 @@ import type {
 	Sendable
 } from './provider';
 import { QUICKBOOKS_PAGE_PATH } from './connect-link';
+import { saveQuickbooksStop } from './connection';
 import { unsetQuickbooksKeys } from './factory';
 import { awaitingWhatItAnswers, CONNECTED_REALM } from './outbox';
 import { readSendable } from './record';
@@ -77,12 +65,13 @@ import { readSendable } from './record';
 // status of any.
 //
 //   pending — owed and not finished, whether or not it has failed before. `attempts` counts the
-//             tries and `last_error` holds the last one's words.
+//             tries and `last_error` says why the last one was refused, until somebody acts on it
+//             (./backlog.ts).
 //   sent    — finished. `remote_id` is written by the same statement, so a row cannot read as sent
 //             with nothing to point at; a row holding one is never sent again, whatever an
 //             accountant does to that record afterwards (../db/schema.ts).
 //   failed  — given up on, and reached only from a row-level terminal refusal. it is what the
-//             QuickBooks screen counts, and a retry there is that row put back to `pending`.
+//             QuickBooks page offers to retry, and a retry is that row put back to `pending`.
 //
 // ---------------------------------------------------------------------------
 // where a refusal lands, and it is not `retryable` alone.
@@ -90,12 +79,12 @@ import { readSendable } from './record';
 // six of the port's reasons are one fault the whole backlog is behind — no company connected, the
 // income and fee accounts not picked, a dead credential, a renewed credential that could not be stored, a
 // throttled provider, a provider that cannot be reached. none of them is about the row being sent,
-// so none of them marks a row: the claim and its attempt are given back, nothing else is written,
-// and the backlog is read again next time. marking a hundred gifts over one revoked credential
+// so none of them marks a row: the claim and its attempt are given back, the reason is not kept
+// on it, and the backlog is read again next time. marking a hundred gifts over one revoked credential
 // would leave an operator repairing rows instead of the one thing that is wrong. the one exception
 // is the attempt on a provider that could not be reached, which stays, because that call may have
 // created the record before the wait ran out — and `attempts` is what the next send reads to know
-// it has to look before it posts (./quickbooks.ts).
+// it has to look before it posts (./quickbooks.ts). that row keeps the reason as well.
 //
 // four are about this row and no later run answers them differently — an id nothing carries, an
 // account no role stands for, a payload the provider refused, a record this app should never have
@@ -126,11 +115,15 @@ import { readSendable } from './record';
 //
 // **rows failing.** a run that ends with rows given up on, or waiting after a failure, reports the
 // whole of that set. a row that reaches `sent` leaves it, so a backlog that clears and then fails
-// again is a fresh outage and is reported whatever the cooldown says.
+// again is a fresh outage and is reported whatever the cooldown says. a row whose reason somebody
+// acted on leaves it too, until it is refused again (`failing` below).
 //
-// **the run blocked.** a run that stopped has failed no row, so row state says nothing at all
+// **the run blocked.** what stops a run fails no row, so row state says nothing at all
 // about a backlog piling up behind a dead credential — which is the outage most worth an email. it
 // is reported off the blocking reason instead, over every unfinished row and stamped the same way.
+// why QuickBooks refuses a connection (`reconnect_needed`) is kept for the QuickBooks page
+// (`stoppedReason` in ../db/schema.ts); the page shows a missing company or account for itself, and
+// the other reasons clear on their own.
 // three of the six reasons say nothing here: a throttled provider clears itself within a run or
 // two, a credential that could not be stored is renewed again by the next run while the one held
 // still renews — and once it stops, that refusal is a dead credential, which says so at once —
@@ -138,8 +131,13 @@ import { readSendable } from './record';
 // already shows. a provider that could not be reached waits an hour, so a blip between two runs
 // costs no email.
 //
-// one notice a run, never two. a blocked run marked nothing, so whatever the failing-set arm would
-// have said is about a backlog some earlier run has already reported.
+// **a notice quotes no reason.** a refusal's detail carries Intuit's sentence, which names what is in
+// the company's books, and mail leaves this deployment for good. the notice counts, and links to the
+// QuickBooks page, which gives the reason for each entry that needs somebody. the one for a provider
+// that could not be reached links nowhere, since there is nothing to do about it.
+//
+// one notice a run, never two. a blocked run sends its own or none, and whatever the failing-set arm
+// would have said waits for a run that is not stopped.
 
 /** everything one run needs, all per request: the books, the company to send to, and the mail. */
 export type AccountingDeliveryDeps = {
@@ -302,17 +300,22 @@ function unclaimed(now: Date) {
  * the rows an operator is told about at `now`: given up on, or waiting after a failure.
  *
  * a `pending` row with no attempt behind it is a gift queued a moment ago and is nobody's problem,
- * which is what keeps an ordinary minute's gifts out of an outage's count. a row under a live claim
- * is not waiting either: the claim counted its attempt before any answer came, so it is a send in
- * flight. once that lease is out, the run holding it died, and the row is counted.
+ * which is what keeps an ordinary minute's gifts out of an outage's count. so is a row tried before
+ * with no refusal standing on it, as where somebody acted on the last one and it has not been tried
+ * since (./backlog.ts). a row under a live claim is not waiting either: the claim counted its
+ * attempt before any answer came, so it is a send in flight. once that lease is out, the run holding
+ * it died, and the row is counted.
  */
-function failing(now: Date) {
+export function failing(now: Date) {
 	return or(
 		eq(quickbooksSync.status, 'failed'),
 		and(
 			eq(quickbooksSync.status, 'pending'),
 			gt(quickbooksSync.attempts, 0),
-			or(isNull(quickbooksSync.leasedUntil), lte(quickbooksSync.leasedUntil, now))
+			or(
+				and(isNull(quickbooksSync.leasedUntil), isNotNull(quickbooksSync.lastError)),
+				lte(quickbooksSync.leasedUntil, now)
+			)
 		)
 	);
 }
@@ -321,14 +324,14 @@ function failing(now: Date) {
  * the backlog: every row still owed to QuickBooks, whatever it has been through.
  *
  * `in` rather than "not sent", so the read is one the status index can answer. it is what a blocked
- * run counts, because such a run marked nothing and row state says nothing about what is stuck.
+ * run counts, because a stop changes no row's status and row state does not say what is stuck.
  */
 const UNFINISHED = inArray(quickbooksSync.status, ['pending', 'failed']);
 
 /**
  * where a refusal lands.
  *
- *   run     — the whole backlog is behind this one fault. no row is touched and the run ends.
+ *   run     — the whole backlog is behind this one fault. no row changes status and the run ends.
  *   row     — this row will be refused the same way forever. it becomes `failed`.
  *   attempt — worth asking again. the row stays `pending` and waits out its backoff.
  */
@@ -405,7 +408,9 @@ export function blockedNoticeOf(reason: AccountingFailureReason): BlockedNotice 
 function blockedAction(reason: AccountingFailureReason, origin: string | null): string {
 	switch (reason) {
 		case 'reconnect_needed':
-			return `Go to QuickBooks under Integrations, at ${quickbooksPage(origin)}, and press Sign in again.${FORWARD_IF_HIDDEN}`;
+			// not always a sign-in: an ended subscription and a missing permission stop a run under
+			// this reason too, and the page says which (`classify` in ./quickbooks.ts).
+			return `${seeWhy(quickbooksPage(origin))}${FORWARD_IF_HIDDEN}`;
 		case 'accounts_not_chosen':
 			return `Go to QuickBooks under Integrations, at ${quickbooksPage(origin)}, and choose the required accounts. Press Save accounts.${FORWARD_IF_HIDDEN}`;
 		default:
@@ -421,6 +426,16 @@ function quickbooksPage(origin: string | null): string {
 	return origin === null
 		? `${QUICKBOOKS_PAGE_PATH} on your dashboard`
 		: `${origin}${QUICKBOOKS_PAGE_PATH}`;
+}
+
+/** the way to the reason, which no notice quotes. */
+function seeWhy(page: string): string {
+	return `Open your QuickBooks settings to see why, at ${page}.`;
+}
+
+/** the part of the QuickBooks page about the entries that didn't sync. */
+function syncSection(origin: string | null): string {
+	return origin === null ? quickbooksPage(origin) : `${quickbooksPage(origin)}#quickbooks-sync`;
 }
 
 /**
@@ -570,7 +585,8 @@ async function unclaimable(db: Db, entryGroupId: string): Promise<QueuedEntryRes
 }
 
 /**
- * the refusal written where it belongs, or left alone where it is not about this row.
+ * the refusal written where it belongs, or left off the row where it is not about it. a send that
+ * was never answered is the exception: its row keeps the attempt, and so the reason.
  *
  * `unsent` is a refusal from before anything was handed to the provider. a run or row landing
  * gives the claim's attempt back for it, since nothing left for Intuit; a waiting row keeps it,
@@ -600,12 +616,14 @@ async function land(
 			}
 		: addressed;
 	if (landing === 'run') {
-		// the row is left exactly as it stands, minus the claim: nothing about it is why the run
-		// stopped, and the next run has to be free to read it again.
+		// the row is left as it stands, minus the claim: nothing about it is why the run stopped, and
+		// the next run has to be free to read it again. one that keeps its attempt says why, since it
+		// is counted as waiting after a failure from here ({@link failing}).
 		await db
 			.update(quickbooksSync)
 			.set({
 				...claimLeaves,
+				...(givesBack ? {} : { lastError: failure.detail }),
 				leasedUntil: null,
 				updatedAt: sql`${quickbooksSync.updatedAt}`
 			})
@@ -653,15 +671,17 @@ export async function sendDueEntries(deps: AccountingDeliveryDeps, now: Date): P
 
 	const deadline = now.getTime() + RUN_DEADLINE_MS;
 	let blocked: AccountingFailure | null = null;
+	let tried = false;
 	for (const { entryGroupId } of due) {
 		if (Date.now() >= deadline) break;
 		try {
 			const result = await sendQueuedEntry(deps, entryGroupId, now);
 			if (result.disposition === 'blocked') {
 				blocked = result.failure;
-				report('the QuickBooks delivery stopped:', result.failure.detail);
+				report('the QuickBooks delivery stopped:', result.failure.reason);
 				break;
 			}
+			tried ||= result.disposition !== 'nothing_owed';
 		} catch (error) {
 			// the row is left as the claim wrote it, lease and attempt: what throws here is the
 			// database or a defect in the adapter, either can come after the post landed, and the row
@@ -671,9 +691,11 @@ export async function sendDueEntries(deps: AccountingDeliveryDeps, now: Date): P
 	}
 
 	if (blocked !== null) {
+		if (blocked.reason === 'reconnect_needed') await saveQuickbooksStop(deps.db, blocked.detail);
 		await notifyBlocked(deps, blocked, now);
 		return;
 	}
+	if (tried) await saveQuickbooksStop(deps.db, null);
 	await notifyFailing(deps, now);
 }
 
@@ -718,47 +740,39 @@ export function dueRows(db: Db, now: Date, sends: number) {
 async function notifyFailing(deps: AccountingDeliveryDeps, now: Date): Promise<void> {
 	const [tally] = await deps.db
 		.select({
-			waiting: sql<number>`count(case when ${quickbooksSync.status} = 'pending' then 1 end)`,
+			rows: sql<number>`count(*)`,
 			givenUp: sql<number>`count(case when ${quickbooksSync.status} = 'failed' then 1 end)`,
+			// a waiting row whose reason names a fix is one an operator acts on, as on the QuickBooks
+			// page (./quickbooks-screen.ts).
+			toFix: sql<number>`count(case when ${quickbooksSync.status} = 'pending'
+				and json_extract(${quickbooksSync.lastError}, '$.fix') is not null then 1 end)`,
 			reported: reportedSince(now)
 		})
 		.from(quickbooksSync)
 		.where(failing(now));
 
-	if (tally === undefined || tally.waiting + tally.givenUp === 0) return;
+	if (tally === undefined || tally.rows === 0) return;
 	if (tally.reported > 0) return;
 
-	// a given-up gift's reason first: Try these again retries those alone, so it is the one to fix.
-	const [latest] = await deps.db
-		.select({ lastError: quickbooksSync.lastError })
-		.from(quickbooksSync)
-		.where(and(failing(now), isNotNull(quickbooksSync.lastError)))
-		.orderBy(
-			sql`case when ${quickbooksSync.status} = 'failed' then 0 else 1 end`,
-			desc(quickbooksSync.updatedAt)
-		)
-		.limit(1);
+	const needed = tally.givenUp + tally.toFix;
+	const page = syncSection(deps.origin);
+	const action =
+		tally.givenUp > 0
+			? `${seeWhy(page)} Fix what it says, then try those entries again.`
+			: needed > 0
+				? `${seeWhy(page)} Fix what it says. Those entries are then sent again automatically.`
+				: `There’s nothing to do. Your QuickBooks settings show how many are waiting, at ${page}.`;
 
 	await alert(deps, {
-		headline: 'Some gifts didn’t sync to QuickBooks',
+		headline: 'Some entries couldn’t be sent to QuickBooks',
 		body:
-			'QuickBooks turned down some gifts. They’re safe in your donations app; only QuickBooks is ' +
-			'missing them. Gifts being retried are sent again automatically, but if the reason below ' +
-			'asks you to do something, they won’t get through until you do. Gifts that need you stay ' +
-			'out of QuickBooks until you press Try these again. This email comes at most once a day ' +
-			'for the same problem, not once per gift.',
+			'They’re safe in your donations app; only QuickBooks is missing them. This email comes at ' +
+			'most once a day for the same problem, not once per entry.',
 		facts: [
-			{ label: 'Being retried automatically', value: String(tally.waiting) },
-			{ label: 'Need you to retry', value: String(tally.givenUp) },
-			{ label: 'Latest reason', value: latest?.lastError ?? 'none given' }
+			{ label: 'Being retried automatically', value: String(tally.rows - needed) },
+			{ label: 'Need your help', value: String(needed) }
 		],
-		action:
-			tally.givenUp > 0
-				? `Go to QuickBooks under Integrations, at ${quickbooksPage(deps.origin)}. Fix what the ` +
-					`latest reason says, then press Try these again.${FORWARD_IF_HIDDEN}`
-				: 'There’s nothing to do unless the latest reason asks you to fix something: these ' +
-					'gifts are tried again automatically. If it does, go to QuickBooks under Integrations, at ' +
-					`${quickbooksPage(deps.origin)}, and fix it.${FORWARD_IF_HIDDEN}`
+		action: `${action}${FORWARD_IF_HIDDEN}`
 	});
 
 	await stamp(deps.db, failing(now), now);
@@ -799,7 +813,6 @@ async function notifyBlocked(
 			'in your donations app, and all of them sync once it’s fixed. This email repeats once a ' +
 			'day until then.',
 		facts: [
-			{ label: 'Reason', value: failure.detail },
 			{ label: 'Gifts waiting', value: String(backlog.waiting) },
 			{ label: 'Oldest waiting for', value: waited(now.getTime() - backlog.oldest) }
 		],

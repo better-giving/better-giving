@@ -9,14 +9,15 @@ import { Mark } from '../status/Mark.jsx';
  * @property {boolean | undefined} [open]
  * @property {ReactNode} [children]
  * @property {PointerState | undefined} [state]
+ * @property {string | undefined} [className]
  */
 
 /* the state sits on the summary rather than on the `details`, because that is where
    packages/operator/src/styles/adm.css draws it: the caret and the ring are the summary's. */
 /** @param {DisclosureProps} props */
-export function Disclosure({ summary, open, children, state }) {
+export function Disclosure({ summary, open, children, state, className = '' }) {
 	return (
-		<details className="adm-disclosure" open={open}>
+		<details className={`adm-disclosure ${className}`} open={open}>
 			<summary className={state ? `is-${state}` : undefined}>
 				<Mark name="chevron-right" />
 				{summary}
