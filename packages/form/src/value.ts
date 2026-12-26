@@ -125,8 +125,10 @@ export type AmountDraft = {
 	readonly currency?: string | undefined;
 	/**
 	 * the rail the donor picked from the first step's drawer or its pill, absent while they stand on
-	 * the one the step opened or rests on (`pickedMethod` in ./checkout.machine.ts). kept from that
-	 * step to the review step, and the details step writes nothing here.
+	 * the one the step opened or rests on (`pickedMethod` in ./checkout.machine.ts). a currency that
+	 * rail does not take sets it too, and so does a repeating gift made one-time (`SET_CURRENCY` and
+	 * `MAKE_ONE_TIME` there). kept from that step to the review step, and the details step writes
+	 * nothing here.
 	 */
 	readonly method?: PaymentMethod | undefined;
 	/**

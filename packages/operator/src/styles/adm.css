@@ -2754,8 +2754,8 @@
 	/* a few short choices on one line, each box beside its word
 	   (packages/operator/src/components/forms/InlineChoices.jsx). the boxes are the registry's
 	   `ds-checkbox` and `ds-radio`; this places them, at three times a box's gap from its own word. on a
-	   phone each choice is as tall as a finger's target, and the group gives back what that adds
-	   above and below the words. */
+	   phone each choice is as tall as a finger's target, and the group gives back part of
+	   what that adds above and below the words. */
 	.adm-inlinechoices {
 		display: flex;
 		flex-wrap: wrap;

@@ -125,11 +125,11 @@ export async function loader({ context, params, request }: Route.LoaderArgs): Pr
 	// none either: a blip there is a widened rail list, a missing Monthly, or crypto withdrawn.
 	let processorsRead = true;
 	// `renderableConfig` is this route's own judgement and not the ladder's, which is why it is
-	// composed here rather than folded into the reader: a config offering no rail is one
-	// `readFormConfig` in `packages/form/src/config.ts` drops, and only a caller that is about to hand a body
-	// to that reader has a reason to refuse over it. the donation path shares the reader and must go
-	// on charging a gift already in flight — its own header states the rule and CLAUDE.md is where it
-	// comes from.
+	// composed here rather than folded into the reader: a config offering no rail or no
+	// cadence is one `readFormConfig` in `packages/form/src/config.ts` drops, and only a caller that
+	// is about to hand a body to that reader has a reason to refuse over it. the donation path shares
+	// the reader and must go on charging a gift already in flight — its own header states the rule and
+	// CLAUDE.md is where it comes from.
 	const result = renderableConfig(
 		await readPublishedConfig(
 			db,

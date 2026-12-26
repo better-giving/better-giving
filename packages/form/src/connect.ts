@@ -599,9 +599,10 @@ export type CheckoutApi<
 	/** the one box a coin amount or share count is typed in, as decimal text. */
 	readonly quantityField: T['field'];
 	/**
-	 * the cadences, each with whether the flow takes it now: `unavailable` is a repeating cadence on
-	 * a gift in kind, drawn `aria-disabled` and named why by `gift.cadenceNames`, with no note beside it,
-	 * and its press is refused.
+	 * the cadences, each with whether the flow takes it now: `unavailable` is a repeating cadence
+	 * while the rail the donor picked takes one-time gifts only (`givesOnce` in ./value.ts), drawn
+	 * `aria-disabled` and named why by `gift.cadenceNames`, with no note beside it, and its press is
+	 * refused.
 	 */
 	readonly frequencyGroup: T['group'];
 	readonly amountGroup: T['group'];

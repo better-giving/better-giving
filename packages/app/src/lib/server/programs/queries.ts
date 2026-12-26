@@ -26,9 +26,10 @@ import type { ParsedProgram } from './program-input';
 // rule from the table's side, which is why nothing referencing it carries an `ON DELETE` action.
 //
 // no decode step, unlike `../forms/queries.ts`. that folder owns `form`'s JSON columns and
-// a `toRecord` that decodes them; this table has no JSON column, so the projections below
-// are the whole of the boundary. the omission is worth naming rather than noticing later: a JSON
-// column added here needs the decode added with it, or a raw JSON string reaches a route.
+// a `toRecord` that decodes every one it selects; this table has no JSON column, so the
+// projections below are the whole of the boundary. the omission is worth naming rather than noticing
+// later: a JSON column added here needs the decode added with it, or a raw JSON string reaches a
+// route.
 //
 // ---------------------------------------------------------------------------
 // execute, or return statements.

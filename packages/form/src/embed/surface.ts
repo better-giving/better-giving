@@ -186,9 +186,10 @@ const PINNED =
 /**
  * every processor this form can take a gift through, behind one surface.
  *
- * the adapters are built in the order they are read here and that order is what a donor sees: the
- * inline fields, then the hosted window's buttons under them, the fund and the IRA (QCD) option. a
- * coin or stock is picked on the first step and has no adapter here.
+ * the adapters are built in the order they are read here, which is the order their nodes stand in the
+ * box, whatever order the form lists its rails in: the inline fields, then the hosted window's buttons
+ * under them, the fund and the IRA (QCD) option. a coin or stock is picked on the first step and has
+ * no adapter here.
  */
 export function createPaymentSurface(
 	config: FormConfig,
@@ -236,9 +237,8 @@ export function createPaymentSurface(
 	 *
 	 * a form whose card box works and whose PayPal button did not is a form a donor can give on, so
 	 * the report is withheld until every processor has either said so or takes no gift the form
-	 * offers. the first sentence rather than the last is the one said, because the adapters are built
-	 * in the order a donor reads them and the first is the one they were looking at. it is said once:
-	 * the flow answers it by leaving the box for good.
+	 * offers. the first sentence is the one said, and once: the flow answers it by leaving the box for
+	 * good.
 	 *
 	 * short of that, the processors still up may all be ones that take a one-time gift only, which on
 	 * a form offering a repeating one is a gift the donor can make once and not again. that is said
@@ -318,7 +318,7 @@ export function createPaymentSurface(
 		onRail(rail);
 	};
 
-	/** every row drawn outside the provider's frame, in the order a donor reads them. */
+	/** every row drawn outside the provider's frame, in the order the adapters are built. */
 	const drawnRows = (): Row[] => parts.flatMap((part) => [...(part.rows?.current() ?? [])]);
 
 	/** the provider's own rails closed, where this form has any. */
@@ -502,8 +502,9 @@ export function createPaymentSurface(
 		offerVenmo = (offered) => paypal.offerVenmo(offered);
 	}
 
-	// last, because a fund's rail is listed last. it reports no rail: its own button's press is the
-	// rail chosen and the window opened in one go, and that press reaches the flow through `fund`.
+	// after the hosted window's buttons, so it stands under them. it reports no rail: its own button's
+	// press is the rail chosen and the window opened in one go, and that press reaches the flow through
+	// `fund`.
 	let offerFund: (offered: boolean) => void = () => {};
 	if (config.paymentMethods.some(isChariotRail)) {
 		const node = open();
@@ -523,7 +524,7 @@ export function createPaymentSurface(
 		offerFund = (offered) => chariot.offer(offered);
 	}
 
-	// after the fund, which is where the card lists it. no processor stands behind it: the donor's
+	// after the fund, so it stands under it. no processor stands behind it: the donor's
 	// custodian sends the gift. stock, the other pledge rail, gets no adapter — it has no row.
 	let offerIra: (offered: boolean) => void = () => {};
 	if (ira !== undefined && config.paymentMethods.includes('ira_qcd')) {
