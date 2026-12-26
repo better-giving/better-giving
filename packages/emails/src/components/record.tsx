@@ -34,9 +34,9 @@ const PANEL_STYLE: CSSProperties = {
 
 const LEAD_STYLE: CSSProperties = { margin: box(0, 0, SPACE_6) };
 const TABLE_STYLE: CSSProperties = { margin: 0, borderCollapse: 'collapse' };
-/* a label is smaller than the value beside it and in the muted ink, so neither reads as part of the
-   other. it keeps to one line, so `Gift amount` never breaks in two, and both cells sit on the first
-   line's baseline, so a value that wraps hangs under its own first line. */
+/* a label is smaller than body text and in the muted ink, so it does not read as part of the value
+   beside it. it keeps to one line, so `Gift amount` never breaks in two, and both cells sit on the
+   first line's baseline, so the label stays level with the first line of a value that wraps. */
 const LABEL_CELL_STYLE: CSSProperties = {
 	padding: box(0, SPACE_6, SPACE_4, 0),
 	color: INK_MUTED,
@@ -52,10 +52,10 @@ const LAST_LABEL_CELL_STYLE: CSSProperties = {
 };
 const LAST_VALUE_CELL_STYLE: CSSProperties = { ...VALUE_CELL_STYLE, padding: 0 };
 /* the values are set in the system's monospace stack, so the column reads down. the labels do not
-   take it: a label set like a figure reads as another figure. on a `<code>`, the one element Outlook
-   for Windows keeps in monospace. a value with no space in it breaks inside the cell rather than
-   widening the table past a phone; `word-break: break-word` is the same break for a client that
-   predates `overflow-wrap: anywhere`. */
+   take it: a label set like a figure reads as another figure. each value sits in a `<code>`, which
+   ./layout.tsx keeps in monospace in Outlook for Windows. a value with no space in it breaks inside
+   the cell rather than widening the table past a phone; `word-break: break-word` is the same break
+   for a client that predates `overflow-wrap: anywhere`. */
 const VALUE_STYLE: CSSProperties = {
 	fontFamily: FONT_MONO,
 	fontSize: TEXT_BODY,

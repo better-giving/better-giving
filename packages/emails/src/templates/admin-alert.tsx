@@ -116,8 +116,8 @@ const FACT_STYLE: CSSProperties = {
 };
 const LAST_FACT_STYLE: CSSProperties = { ...FACT_STYLE, margin: box(0, 0, SPACE_6) };
 const FACT_LABEL_STYLE: CSSProperties = { color: INK_MUTED };
-/* on a `<code>`, the one element Outlook for Windows keeps in monospace. a value with no space in it
-   breaks inside the line rather than widening the mail past a phone. */
+/* on a `<code>`, which ../components/layout.tsx keeps in monospace in Outlook for Windows. a value
+   with no space in it breaks inside the line rather than widening the mail past a phone. */
 const FACT_VALUE_STYLE: CSSProperties = {
 	fontFamily: FONT_MONO,
 	fontSize: TEXT_CODE,

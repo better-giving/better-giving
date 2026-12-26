@@ -47,7 +47,7 @@ export function template(data: PledgeToldData): EmailTemplate {
 				<Facts
 					facts={[
 						{ label: 'Reference', value: data.reference },
-						...(data.donorEmail === null ? [] : [{ label: 'Email', value: data.donorEmail }])
+						...(data.donorEmail === null ? [] : [{ label: 'Donor email', value: data.donorEmail }])
 					]}
 					emphasised={['Reference']}
 				/>

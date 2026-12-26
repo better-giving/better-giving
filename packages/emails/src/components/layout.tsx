@@ -51,9 +51,9 @@ import {
  * of an inline `font-family` list and sets Times New Roman when it is not installed, so the inline
  * list stays as it is for every other client and this block sets a system face over it, with
  * `!important` because an inline declaration outranks a sheet otherwise. the second rule is for
- * `<code>` and `<pre>`; a cell the templates set in the mono stack takes the sans face here, since
- * Word's selectors reach elements and not inline values. `mso-font-alt` states the same face for
- * Word's own substitution.
+ * `<code>` and `<pre>`, and the templates set every monospace value in a `<code>`, since Word's
+ * selectors reach elements and not inline values. `mso-font-alt` names the face for Word's own
+ * substitution: Arial, and Courier New for `<code>` and `<pre>`.
  */
 const OUTLOOK_FONT_BLOCK =
 	'<!--[if mso]><style>' +

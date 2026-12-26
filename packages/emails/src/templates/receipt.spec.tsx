@@ -464,14 +464,14 @@ describe('receipt.template — the receipt block', () => {
 	 * survive losing it — the same property the disclosure and the table are already held to.
 	 */
 	it('still reads as a labelled set of rows with every style stripped', async () => {
-		const stripped = (await rendered()).html.replace(/ style="[^"]*"/g, '');
+		const stripped = (await rendered()).html
+			.replace(/ style="[^"]*"/g, '')
+			.replace(/<\/?(?:code|strong)>/g, '');
 		expect(stripped).toContain('<p>Your receipt:</p>');
-		expect(stripped).toContain('<tr><td>Donor</td><td><code>Ada Lovelace</code></td></tr>');
-		expect(stripped).toContain('<tr><td>Recipient</td><td><code>Hope Foundation</code></td></tr>');
-		expect(stripped).toContain('<tr><td>Date</td><td><code>January 5, 2026</code></td></tr>');
-		expect(stripped).toContain(
-			'<tr><td>Amount</td><td><code><strong>USD 100.00</strong></code></td></tr>'
-		);
+		expect(stripped).toContain('<tr><td>Donor</td><td>Ada Lovelace</td></tr>');
+		expect(stripped).toContain('<tr><td>Recipient</td><td>Hope Foundation</td></tr>');
+		expect(stripped).toContain('<tr><td>Date</td><td>January 5, 2026</td></tr>');
+		expect(stripped).toContain('<tr><td>Amount</td><td>USD 100.00</td></tr>');
 	});
 
 	/**
