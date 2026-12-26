@@ -124,7 +124,7 @@ type Mounted = {
 	/** a press of the wallet's own button, answering whether the card took it. */
 	pressWallet(): boolean;
 	/** the payment surface saying no processor still up takes a repeating gift. */
-	repeatingUnavailable(): void;
+	repeatingUnavailable(up: readonly PaymentMethod[]): void;
 	/** an event sent through the runtime's hold on the flow (`FormCheckout.steer` in ./element.ts). */
 	steer(event: CheckoutEvent): void;
 };
@@ -252,7 +252,7 @@ async function mount(options: Options = {}): Promise<Mounted> {
 	let interacting: (needed: boolean) => void = () => {};
 	let reports: FundReports | null = null;
 	let pressing: () => boolean = () => false;
-	let repeating: () => void = () => {};
+	let repeating: (up: readonly PaymentMethod[]) => void = () => {};
 	let steering: (event: CheckoutEvent) => void = () => {};
 	defineDonateForm(
 		{
@@ -377,7 +377,7 @@ async function mount(options: Options = {}): Promise<Mounted> {
 			return reports;
 		},
 		pressWallet: () => pressing(),
-		repeatingUnavailable: () => repeating(),
+		repeatingUnavailable: (up) => repeating(up),
 		steer: (event) => steering(event)
 	};
 }
@@ -6585,7 +6585,7 @@ describe('where a payment provider paints', () => {
 					offers: (offered) => void offers.push(offered)
 				}
 			);
-			card.repeatingUnavailable();
+			card.repeatingUnavailable(['daf']);
 
 			expect(card.find('.step-give').hidden).toBe(false);
 			expect(card.find('.takeover').hidden).toBe(true);
@@ -6601,14 +6601,15 @@ describe('where a payment provider paints', () => {
 			expect(offers.at(-1)).toBe(true);
 			expect(shows(card, '.step-give .attention')).toBe('');
 			expect(card.find('[part~="payment"]').closest('.group')?.hasAttribute('hidden')).toBe(false);
-			expect(card.find('[part~="submit"]').hidden).toBe(false);
+			// the fund's own button, in the box, is the press.
+			expect(card.find('[part~="submit"]').hidden).toBe(true);
 		});
 
 		// the offer arrives whenever the processors fail and nothing moves the caret to it, so the
 		// region is its one channel — and a reading landing a moment later says nothing to replace it.
 		it('keeps saying the offer through a reading that has nothing to say', async () => {
 			const card = await atMonthlyReview({ paymentMethods: ['card', 'daf'] });
-			card.repeatingUnavailable();
+			card.repeatingUnavailable(['daf']);
 			await settle();
 			expect(card.text('[role="status"]')).toBe(OFFER);
 
@@ -6622,7 +6623,7 @@ describe('where a payment provider paints', () => {
 		// own schedule — a reading that can land as the sentence is said, with nothing of its own.
 		it('keeps saying the gift is one-time through a reading that has nothing to say', async () => {
 			const card = await atMonthlyReview({ paymentMethods: ['card', 'daf'] });
-			card.repeatingUnavailable();
+			card.repeatingUnavailable(['daf']);
 			makeOneTime(card).click();
 			await settle();
 			expect(card.text('[role="status"]')).toBe('This is now a one-time gift.');
@@ -6641,7 +6642,7 @@ describe('where a payment provider paints', () => {
 			type(card.find('#first-name'), 'Ada');
 			type(card.find('#last-name'), 'Lovelace');
 			proceed(card);
-			card.repeatingUnavailable();
+			card.repeatingUnavailable(['daf']);
 
 			expect(shows(card, '.step-give .attention')).toBe(
 				'This gift cannot be made yearly right now. You can make it a one-time gift instead.'
@@ -6650,7 +6651,7 @@ describe('where a payment provider paints', () => {
 
 		it('says nothing over a one-time gift, which the processors still up can take', async () => {
 			const card = await atReview({ config: { ...CONFIG, paymentMethods: ['card', 'daf'] } });
-			card.repeatingUnavailable();
+			card.repeatingUnavailable(['daf']);
 
 			expect(shows(card, '.step-give .attention')).toBe('');
 			expect(card.find('[part~="submit"]').hidden).toBe(false);

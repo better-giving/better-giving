@@ -1,12 +1,10 @@
 import { eq } from 'drizzle-orm';
 import { groupedEntry } from '../../forms/amounts';
-import { repeatsAGift } from '../../forms/giving-choice';
+import { repeatsAGift, siteOffers } from '../../forms/giving-choice';
 import type { SettingsSeed } from '../../page/settings-form';
 import type { Db } from '../db/client';
 import { type Page, program } from '../db/schema';
-import { cachedCadences } from '../forms/cadence-cache';
-import { createPaymentProviders } from '../payments/factory';
-import { readGivingChoice } from '../payments/giving-choice';
+import { readSiteOffer } from '../payments/site-offer';
 import type { StoredForm } from '../forms/queries';
 import { readActivePrograms } from '../programs/queries';
 import { readableContent, readContent } from './document';
@@ -27,8 +25,8 @@ export function isUnreadable(row: Page): boolean {
 
 /**
  * the donation settings as the edit screen's cards are seeded with them. whether monthly is offered
- * is read as the box's served config reads it: what the accounts can take (../forms/cadence-cache.ts),
- * off `origin`, the origin the request arrived on, and what staff chose for the site.
+ * is read as the box's served config reads it: what the site can take, off `origin`, the origin the
+ * request arrived on, less what staff left out.
  */
 export async function readEditorSettings(
 	db: Db,
@@ -36,11 +34,10 @@ export async function readEditorSettings(
 	row: Page,
 	origin: string
 ): Promise<SettingsSeed> {
-	const [settings, active, cadences, choice] = await Promise.all([
+	const [settings, active, offer] = await Promise.all([
 		readOwnedRow(db, row),
 		readActivePrograms(db),
-		cachedCadences(createPaymentProviders(env), origin),
-		readGivingChoice(db)
+		readSiteOffer(db, env, origin)
 	]);
 	const programs = active.map((cause) => ({ value: cause.id, label: cause.name }));
 	const pinned = settings.programId;
@@ -52,16 +49,16 @@ export async function readEditorSettings(
 			.where(eq(program.id, pinned));
 		retired = held ?? null;
 	}
+	const kept = siteOffers(offer);
 	return {
 		boxes: settingsBoxes(settings),
 		currency: settings.currency,
 		programs,
 		retired,
 		switches: switchBoxes(row),
-		monthlyOff: !cadences.includes('monthly')
+		monthlyOff: !offer.frequencies.includes('monthly')
 			? 'no_account'
-			: choice === null ||
-					(choice.frequencies.includes('monthly') && choice.paymentMethods.some(repeatsAGift))
+			: kept.frequencies.includes('monthly') && kept.paymentMethods.some(repeatsAGift)
 				? null
 				: 'not_chosen'
 	};

@@ -200,8 +200,8 @@ const STALE_SAVE =
 
 /** the sentence a form's own choice answers with when the site's no longer leaves it a way to give. */
 const SITE_CHOICE_MOVED =
-	'Nothing was saved: the ways to give for the whole site have changed since this page was ' +
-	'opened. Reload the page to see them.';
+	'Nothing was saved: together with what the whole site allows, these choices leave no way to give ' +
+	'on this form. Reload the page to see what the site allows.';
 
 /**
  * the sentence a save answers with when the write itself threw.

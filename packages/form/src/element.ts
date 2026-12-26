@@ -211,14 +211,15 @@ export type FormCheckout = {
 	readonly searchTickers?: (query: string, signal: AbortSignal) => Promise<readonly TickerMatch[]>;
 	/**
 	 * `listener` called once no processor still up takes a repeating gift while one taking a
-	 * one-time gift is — now, where that has already happened, or when it does.
+	 * one-time gift is — now, where that has already happened, or when it does — handed the rails
+	 * whose processor is still up, in the form's order.
 	 *
 	 * not `onUnavailable`: that is a form with no way to pay at all, and this is one the donor can
 	 * still give on, once. the card turns it into a `REPEATING_UNAVAILABLE`, and the review step of
 	 * a repeating gift offers the gift as one-time (`oneTimeIsOfferedInstead` in
 	 * ./checkout.machine.ts).
 	 */
-	readonly repeatingUnavailable: (listener: () => void) => void;
+	readonly repeatingUnavailable: (listener: (up: readonly PaymentMethod[]) => void) => void;
 	/**
 	 * `listener` handed the wallets this device can pay with, now where they are known and on every
 	 * change. the first step's drawer lists Apple Pay and Google Pay only once reported here
@@ -1552,7 +1553,7 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 				}
 			});
 			stop = (failure) => actor.send({ type: 'PAYMENT_UNAVAILABLE', failure });
-			checkout.repeatingUnavailable(() => actor.send({ type: 'REPEATING_UNAVAILABLE' }));
+			checkout.repeatingUnavailable((up) => actor.send({ type: 'REPEATING_UNAVAILABLE', up }));
 			checkout.wallets?.((wallets) => actor.send({ type: 'SET_WALLETS', wallets }));
 			checkout.walletPressed?.(() =>
 				walletPressed(

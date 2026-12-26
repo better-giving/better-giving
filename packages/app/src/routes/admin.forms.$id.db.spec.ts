@@ -1052,14 +1052,14 @@ describe('/admin/forms/[id] — a card saves on its own', () => {
 				FORM_ID,
 				own({
 					payment_methods_shown: ['card', 'paypal'],
-					payment_methods: ['paypal'],
+					payment_methods: ['card'],
 					payment_methods_order: ['paypal', 'ach', 'card'],
 					frequencies_shown: [],
 					frequencies: []
 				})
 			);
 			expect((await readForm(db, FORM_ID))?.givingChoice).toEqual({
-				paymentMethods: ['paypal', 'ach'],
+				paymentMethods: ['ach', 'card'],
 				frequencies: ['one_time']
 			});
 		});
@@ -1070,7 +1070,6 @@ describe('/admin/forms/[id] — a card saves on its own', () => {
 				FORM_ID,
 				own({ payment_methods: ['venmo'], frequencies: 'one_time' })
 			);
-			const saved = (await readForm(db, FORM_ID))?.givingChoice;
 			const { failure } = await post(
 				SETTINGS_FORM,
 				FORM_ID,
@@ -1084,7 +1083,7 @@ describe('/admin/forms/[id] — a card saves on its own', () => {
 			expect(failure).toBeUndefined();
 			expect(await readForm(db, FORM_ID)).toMatchObject({
 				name: 'Venmo appeal',
-				givingChoice: saved
+				givingChoice: { paymentMethods: ['venmo'], frequencies: ['one_time'] }
 			});
 		});
 

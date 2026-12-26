@@ -767,8 +767,8 @@ describe('the details step', () => {
 describe('the review step', () => {
 	it('states an estimated fee on card where the first step picked nothing', () => {
 		// the fee line is a stated amount rather than an abstract toggle, so a number has to exist
-		// before the intent does. $25.00 at card's 2.9% + 30c grosses up to $26.06, and card is what
-		// the first step rests on (`pickedMethod`).
+		// before the intent does. $25.00 at card's 2.9% + 30c grosses up to $26.06, and card,
+		// listed first here, is what the first step rests on (`pickedMethod`).
 		const { actor } = atDetails();
 		expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 106, totalMinor: 2606 });
 	});
@@ -1883,7 +1883,7 @@ const EVERY_EVENT: readonly CheckoutEvent[] = Object.values({
 		type: 'CHALLENGE_UNAVAILABLE',
 		failure: { message: 'The security check could not be shown.' }
 	},
-	REPEATING_UNAVAILABLE: { type: 'REPEATING_UNAVAILABLE' },
+	REPEATING_UNAVAILABLE: { type: 'REPEATING_UNAVAILABLE', up: ['daf'] },
 	MAKE_ONE_TIME: { type: 'MAKE_ONE_TIME' },
 	SET_CONTACT: { type: 'SET_CONTACT', email: 'donor@example.org' },
 	TOGGLE_FEE_COVERAGE: { type: 'TOGGLE_FEE_COVERAGE' },
@@ -2193,7 +2193,7 @@ describe('a repeating gift no processor still up can take', () => {
 	// form with no way to pay at all, which `PAYMENT_UNAVAILABLE` reports.
 	it('keeps the donor on the review step and offers the gift as one-time instead', () => {
 		const { actor } = monthlyAtGive();
-		actor.send({ type: 'REPEATING_UNAVAILABLE' });
+		actor.send({ type: 'REPEATING_UNAVAILABLE', up: ['daf'] });
 
 		expect(actor.getSnapshot().value).toBe('give');
 		expect(oneTimeIsOfferedInstead(actor.getSnapshot())).toBe(true);
@@ -2205,7 +2205,7 @@ describe('a repeating gift no processor still up can take', () => {
 			...FUND_CONFIG,
 			paymentMethods: ['card', 'daf', 'venmo']
 		});
-		actor.send({ type: 'REPEATING_UNAVAILABLE' });
+		actor.send({ type: 'REPEATING_UNAVAILABLE', up: ['daf'] });
 		actor.send({ type: 'MAKE_ONE_TIME' });
 
 		const snapshot = actor.getSnapshot();
@@ -2217,13 +2217,24 @@ describe('a repeating gift no processor still up can take', () => {
 		expect(venmoIsOffered(snapshot)).toBe(true);
 	});
 
-	it('keeps the donor on the method they were on, whatever the form lists first', () => {
-		const { actor } = monthlyAtGive({ ...FUND_CONFIG, paymentMethods: ['daf', 'venmo', 'card'] });
-		actor.send({ type: 'REPEATING_UNAVAILABLE' });
+	it.each([
+		['keeps the donor on a method that is still up', ['daf', 'venmo', 'paypal'], 'paypal'],
+		[
+			'moves the donor off a method that is down, to the first that is up',
+			['venmo', 'daf'],
+			'venmo'
+		]
+	] as const)('%s', (_, up, method) => {
+		const { actor } = monthlyAtGive({
+			...FUND_CONFIG,
+			paymentMethods: ['venmo', 'daf', 'paypal', 'card']
+		});
+		expect(pickedMethod(actor.getSnapshot().context)).toBe('paypal');
+		actor.send({ type: 'REPEATING_UNAVAILABLE', up });
 		actor.send({ type: 'MAKE_ONE_TIME' });
 
-		expect(pickedMethod(actor.getSnapshot().context)).toBe('card');
-		expect(actor.getSnapshot().context.payerDraft.method).toBe('card');
+		expect(pickedMethod(actor.getSnapshot().context)).toBe(method);
+		expect(actor.getSnapshot().context.payerDraft.method).toBe(method);
 	});
 
 	it('takes no such press while a repeating gift can still be paid', () => {
@@ -2238,7 +2249,7 @@ describe('a repeating gift no processor still up can take', () => {
 	// commit to a repeating gift after the report rather than before it.
 	it('offers it on a repeating gift committed after the report arrived', () => {
 		const h = harness({ config: FUND_CONFIG });
-		h.actor.send({ type: 'REPEATING_UNAVAILABLE' });
+		h.actor.send({ type: 'REPEATING_UNAVAILABLE', up: ['daf'] });
 		expect(oneTimeIsOfferedInstead(h.actor.getSnapshot())).toBe(false);
 
 		h.actor.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });

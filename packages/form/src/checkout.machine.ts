@@ -380,11 +380,12 @@ export type CheckoutContext = {
 	 */
 	readonly refusedCoins: readonly string[];
 	/**
-	 * every processor that takes a repeating gift has said it never came up, while one taking a
-	 * one-time gift has not — `repeatingUnavailable` on the surface in ./embed/surface.ts, which says
-	 * it once. kept for the card's life: a processor that never came up does not come up later.
+	 * every processor that takes a repeating gift has said it never came up, or that it cannot start
+	 * one here, while one taking a one-time gift is still up — `repeatingUnavailable` on the surface
+	 * in ./embed/surface.ts, which says it once: the rails still up, in the form's order, and `null`
+	 * until it does. kept for the card's life: neither answer changes later.
 	 */
-	readonly repeatingUnavailable: boolean;
+	readonly repeatingUnavailable: readonly PaymentMethod[] | null;
 	/**
 	 * the payment surface's report that it never came up, held on a form whose first step also offers
 	 * a coin or stock (`unitsOffered`): the box carries money alone, so a gift in kind is still one to
@@ -742,7 +743,7 @@ export type CheckoutEvent =
 	| { readonly type: 'TELL_ORGANIZATION' }
 	| { readonly type: 'PAYMENT_UNAVAILABLE'; readonly failure: Failure }
 	| { readonly type: 'CHALLENGE_UNAVAILABLE'; readonly failure: Failure }
-	| { readonly type: 'REPEATING_UNAVAILABLE' }
+	| { readonly type: 'REPEATING_UNAVAILABLE'; readonly up: readonly PaymentMethod[] }
 	/** a payment surface's report of the wallets this device can pay with (`CheckoutContext.wallets`). */
 	| { readonly type: 'SET_WALLETS'; readonly wallets: readonly WalletMethod[] }
 	| { readonly type: 'MAKE_ONE_TIME' }
@@ -1442,7 +1443,19 @@ export function oneTimeIsOfferedInstead(snapshot: {
 /** a repeating gift committed to that no processor still up can take. */
 function repeatingIsRefused(context: CheckoutContext): boolean {
 	const frequency = context.fv?.frequency;
-	return context.repeatingUnavailable && frequency !== undefined && frequency !== 'one_time';
+	return (
+		context.repeatingUnavailable !== null && frequency !== undefined && frequency !== 'one_time'
+	);
+}
+
+/**
+ * the rail a repeating gift is made one-time on: the one the donor is on while its processor is up,
+ * and otherwise the first in the form's order whose processor is.
+ */
+function railStillUp(context: CheckoutContext): PaymentMethod | undefined {
+	const up = context.repeatingUnavailable ?? [];
+	const picked = pickedMethod(context);
+	return up.find((rail) => rail === picked) ?? up[0];
 }
 
 /** the coin amount on the draft as one estimate prices it, or `null` on any other draft. */
@@ -2378,7 +2391,7 @@ export const checkoutMachine = setup({
 		heldChallenge: null,
 		coinRefusal: null,
 		refusedCoins: [],
-		repeatingUnavailable: false,
+		repeatingUnavailable: null,
 		paymentUnavailable: null,
 		employer: '',
 		employerRefusal: null,
@@ -2432,7 +2445,7 @@ export const checkoutMachine = setup({
 		 * review step reads it against whichever one they do (`oneTimeIsOfferedInstead`).
 		 */
 		REPEATING_UNAVAILABLE: {
-			actions: assign({ repeatingUnavailable: true })
+			actions: assign({ repeatingUnavailable: ({ event }) => event.up })
 		},
 		/** a surface's report of the device's wallets, which moves nothing. */
 		SET_WALLETS: {
@@ -2986,9 +2999,8 @@ export const checkoutMachine = setup({
 				/**
 				 * the donor taking the offer of a one-time gift in place of the repeating one no
 				 * processor still up can take. the step is entered again, so the attempt is begun
-				 * afresh and the estimate restated, and the one-time rails stand on it from this
-				 * reading on. the rail stays the one the first step named: left unset, a one-time gift
-				 * would start over on the first in the form's order.
+				 * afresh and the estimate restated. the box stands the picked rail alone, so the gift
+				 * moves off one whose processor is down (`railStillUp`).
 				 */
 				MAKE_ONE_TIME: {
 					guard: 'repeatingIsRefused',
@@ -2998,7 +3010,7 @@ export const checkoutMachine = setup({
 						draft: ({ context }) => ({
 							...context.draft,
 							frequency: 'one_time',
-							method: pickedMethod(context)
+							method: railStillUp(context)
 						}),
 						fv: ({ context }) => context.fv && { ...context.fv, frequency: 'one_time' }
 					})

@@ -250,8 +250,11 @@ describe('a section’s Save', () => {
 		await saveGivingChoice(db, { paymentMethods: ['card'], frequencies: ['one_time'] });
 		expect(await reason()).toBe('not_chosen');
 
-		// monthly kept over methods that give once, as from before an account here could repeat a gift.
-		await saveGivingChoice(db, { paymentMethods: ['venmo'], frequencies: ['one_time', 'monthly'] });
+		// PayPal kept from a screen that did not draw it, on a site holding no PayPal account.
+		await saveGivingChoice(db, {
+			paymentMethods: ['paypal', 'daf'],
+			frequencies: ['one_time', 'monthly']
+		});
 		expect(await reason()).toBe('not_chosen');
 	});
 

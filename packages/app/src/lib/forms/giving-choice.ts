@@ -131,7 +131,7 @@ export function choiceTakes(
 	);
 }
 
-/** what is wrong with a choice, and the list the message belongs under. */
+/** what is wrong with a choice. */
 export type ChoiceProblem = 'no_method' | 'no_frequency' | 'nothing_repeats';
 
 /**

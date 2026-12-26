@@ -455,6 +455,14 @@ const NO_BUTTON =
 	'again.';
 
 /**
+ * what a donor is told where PayPal is up, will not start a repeating gift, and the form takes no
+ * other: ./surface.ts says it only then, since a form taking a one-time gift offers that instead.
+ */
+const NO_REPEAT =
+	'PayPal cannot take monthly or yearly gifts on this form right now, and nothing was charged. ' +
+	'Reload the page to try again.';
+
+/**
  * what whoever embedded the form is told, which is the whole of what this end knows about why.
  *
  * ../ports.ts is the donor's vocabulary and has no room for an origin or a code — rightly, because
@@ -678,13 +686,14 @@ function sharedInstance(
  * carries no session, PayPal's own read answered no or failed, or that read was still out at its
  * deadline. ./surface.ts counts it toward `repeatingUnavailable`, which the flow latches — so a late
  * answer is dropped rather than read, and the row never comes back on a repeat it already said no to.
+ * `onUnrepeatable` is handed `NO_REPEAT`, the sentence for a form that takes no other gift.
  */
 export function createPaymentSurface(
 	config: FormConfig,
 	mount: HTMLElement,
 	onRail: (rail: PaymentMethod | null) => void,
 	onUnavailable: (failure: Failure) => void,
-	onUnrepeatable: () => void,
+	onUnrepeatable: (failure: Failure) => void,
 	seam?: PaypalSeam
 ): PaypalPaymentSurface {
 	/** the rails on offer that this processor settles, and never the whole offered list. */
@@ -752,8 +761,8 @@ export function createPaymentSurface(
 	 *
 	 * both rails come and go — Venmo with the flow's offer, PayPal with a repeating gift it cannot
 	 * start — and a rail coming back in is put in ahead of the first row standing after it in the
-	 * served order (`PAYPAL_RAILS` in ./rails.ts), so a row already standing is never redrawn and one
-	 * a donor has open stays open. a press is taken back with its row, so a donor who pressed a rail
+	 * served order (`FormConfig.paymentMethods` in ../v1.ts), so a row already standing is never
+	 * redrawn and one a donor has open stays open. a press is taken back with its row, so a donor who pressed a rail
 	 * and then picked a cadence it cannot approve is not left holding it.
 	 */
 	function place(): void {
@@ -947,7 +956,7 @@ export function createPaymentSurface(
 		if (unrepeatable || stopped) return;
 		unrepeatable = true;
 		if (reason !== undefined) report(UNREPEATABLE, reason);
-		onUnrepeatable();
+		onUnrepeatable({ message: NO_REPEAT });
 	}
 
 	/**

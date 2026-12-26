@@ -905,7 +905,8 @@ describe('publishedConfig — the config it serves', () => {
 	});
 
 	/**
-	 * which rails are served is the deployment's answer and never the repository's constant.
+	 * with nothing chosen, which rails are served is the deployment's answer and never the
+	 * repository's constant.
 	 *
 	 * the same shape the cadences are held to above, and the defect it closes is the one
 	 * ../payments/rail-chargeability.ts's header names: the processor enforces none of the operator's
@@ -913,8 +914,8 @@ describe('publishedConfig — the config it serves', () => {
 	 * is a donor picking Bank and meeting a failure at the last step, on a page nobody here can see.
 	 * `offeredRails` in ./offered-rails.ts is what reads it.
 	 *
-	 * over rows differing on every axis this function reads, because a single fixture would pass this
-	 * whatever the source was.
+	 * over rows differing on another axis this function reads, because a single fixture would pass
+	 * this whatever the source was.
 	 */
 	it.each([
 		{ label: 'both rails', rails: OFFERED_PAYMENT_METHODS },

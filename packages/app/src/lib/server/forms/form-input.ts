@@ -210,7 +210,10 @@ export type ParsedFormOrigins = Parsed<FormOriginsValues>;
 export type ParsedFormProgram = Parsed<FormProgramValues>;
 export type ParsedFormAppeal = Parsed<FormAppealValues>;
 
-/** what the editor's first card saves: everything but the sites. */
+/**
+ * what the editor's first card saves: everything but the sites. the form's own ways to give are saved
+ * with it and are not in here (`updateFormSettings` in ./queries.ts).
+ */
 export type ParsedFormSettings = Parsed<
 	FormNameValues & FormProgramValues & FormGivingValues & FormAppealValues
 >;

@@ -867,7 +867,7 @@ export function renderableConfig(result: PublishedConfigResult): PublishedConfig
 			result.form,
 			'payments_not_configured',
 			'The payment methods and frequencies chosen for this form leave no way to give on it right now.',
-			'Under Payments in /admin, tick a method and a frequency that are ready, or give this form others under Donation forms.'
+			'Under Payments in /admin, tick a method and a frequency that are ready. If this form has ways to give of its own, change them under Donation forms.'
 		);
 	}
 	const processors = processorsForForm(result);

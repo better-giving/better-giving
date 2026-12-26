@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { RECORD_VERSION, WHICH_FORM } from '../../forms/definition';
 import { type Page, parsePage } from '../../page/catalog';
 import { defaultCampaign } from '../../page/defaults';
@@ -14,6 +14,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { page, program } from '../db/schema';
 import { readForm } from '../forms/queries';
 import { createImage, stored as imageStored } from '../images/image.testing';
+import { saveGivingChoice } from '../payments/giving-choice';
 import { endAsItStands, heroShowing, insertPage } from './page-row.testing';
 import { setPublished } from './published';
 import { readPage } from './queries';
@@ -378,6 +379,25 @@ describe('Settings', () => {
 		});
 		expect((await stored(pageId)).owned.benefitDescription).toBeNull();
 	});
+
+	it.each([
+		['no method a benefit takes', { paymentMethods: ['daf', 'crypto'], frequencies: ['one_time'] }],
+		['no one-time gift', { paymentMethods: ['card'], frequencies: ['monthly'] }]
+	] as const)('refuses a new benefit where the site leaves %s', async (_, choice) => {
+		onTestFinished(async () => void (await client.execute('delete from giving_choice')));
+		await saveGivingChoice(db, choice);
+		const pageId = await insertPage(db, 'campaign');
+		const answer = await press(pageId, EDIT_FORMS.campaignBenefit, [
+			['benefit_description', 'tickets'],
+			['benefit_value_minor', '1']
+		]);
+		expect(refusal(answer)).toMatchObject({
+			status: 400,
+			error: { benefit_description: [expect.stringContaining('under Payments')] }
+		});
+		expect((await stored(pageId)).owned.benefitDescription).toBeNull();
+	});
+
 	it('refuses a benefit with no value', async () => {
 		const pageId = await insertPage(db, 'campaign');
 		const answer = await press(pageId, EDIT_FORMS.campaignBenefit, [

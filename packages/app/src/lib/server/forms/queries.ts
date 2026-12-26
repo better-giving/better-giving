@@ -303,9 +303,10 @@ export async function readFormChoices(db: Db): Promise<FormWithChoice[]> {
 // ---------------------------------------------------------------------------
 // one form, whole: making it, reading it back to edit, editing it and retiring it.
 //
-// the writes below take a `ParsedForm` and nothing else. everything an operator configures is
-// decidable from the submitted text and is decided by `parseFormInput` (./form-input.ts),
-// carried by the brand on that value.
+// the writes below take a `ParsedForm`, or one group of it: decidable from the submitted text,
+// decided by the parsers in ./form-input.ts and carried by the brand on that value. a form's own
+// ways to give stand outside it, since whether they may be saved rests on the site's
+// (`ownChoiceProblem` in ../../forms/giving-choice-input.ts).
 //
 // `revenue_account_id` is not among those things and is not an input on any screen: every form
 // holds `4110 Tax-Deductible Donations`, written by `createForm` below from `postableId` in

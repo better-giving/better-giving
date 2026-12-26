@@ -5,9 +5,10 @@ import {
 	suggestedEntries
 } from '../../forms/amounts';
 import { formatMinorBrief } from '../../donations/money';
-import { readBenefit } from '../../forms/benefit';
+import { benefitOf, readBenefit } from '../../forms/benefit';
 import { FORM_TEXT_FIELDS, type FormInputFieldErrors } from '../../forms/fields';
 import { defineForm, type FormRejection } from '../../forms/definition';
+import { leavesNoGift } from '../../forms/giving-choice';
 import { bannerRefusal } from '../../org/banner';
 import { type Page, photo as photoRule } from '../../page/catalog';
 import {
@@ -42,6 +43,7 @@ import {
 } from '../forms/form-input';
 import { encodeSuggestedAmounts } from '../forms/form-json';
 import { firstMissingImage, readImageSize } from '../images/queries';
+import { readGivingChoice } from '../payments/giving-choice';
 import { readEndDay } from './page-settings';
 import { editPage, type PageAlongside } from './page-writer';
 import {
@@ -394,6 +396,10 @@ async function saveDonationBox(db: Db, target: SettingsTarget, body: FormData, g
 	);
 }
 
+/** a benefit the site's ways to give leave no gift for, which would take the campaign off its address. */
+const NO_WAY_WITH_BENEFIT =
+	'needs One-time and one of Card, Bank account, PayPal or Venmo ticked under Payments';
+
 const CAMPAIGN_BENEFIT = defineForm({
 	id: EDIT_FORMS.campaignBenefit,
 	schema: CAMPAIGN_BENEFIT_INPUT
@@ -405,7 +411,13 @@ async function saveCampaignBenefit(db: Db, target: CampaignTarget, body: FormDat
 	const { benefit } = readBenefit(benefit_description, benefit_value_minor);
 	return answer(EDIT_FORMS.campaignBenefit, submission, gone, () =>
 		writeSection(db, target, submittedVersion(body), async (content, row) => {
-			const { minMinor: minimum, currency } = await readOwnedRow(db, row);
+			const held = await readOwnedRow(db, row);
+			const { minMinor: minimum, currency } = held;
+			if (benefit !== null && benefitOf(held) === null) {
+				const site = await readGivingChoice(db);
+				if (site !== null && leavesNoGift(site, true))
+					return refusedUnder(EDIT_BOXES.benefitDescription, NO_WAY_WITH_BENEFIT);
+			}
 			const minMinor = minimum ?? MIN_AMOUNT_MINOR;
 			if (benefit !== null && benefit.valueMinor > minMinor) {
 				return refusedUnder(

@@ -7,7 +7,7 @@ import { useState } from 'react';
 /*
  * a list ticked and put in order, live: a grip drags, and the arrow keys move the row it is on. the
  * first row carries a note, which is beside its name and no part of it. an unticked row's grip is
- * off. the second list is refused, with the edge on the one box its sentence names.
+ * off. the second list is refused, with the edge on one box and the sentence under it.
  */
 const METHODS: readonly SortableCheck[] = [
 	{ value: 'card', label: 'Card', note: 'with Apple Pay and Google Pay', checked: true },
