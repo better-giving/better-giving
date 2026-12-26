@@ -467,14 +467,21 @@ describe('a gift with a contribution to the sponsor beside it', () => {
 			2000,
 			{ gift: 330, contribution: 60, total: 12_390 }
 		],
-		// 10 000 / 0.971 = 10 298.7 → 10 299, a fee of 299 rounded up to 300; 10 050 / 0.971 = 10 350.2 →
-		// 10 351, a fee of 301 rounded up to 400, so a contribution of 50 moves the fee a whole step
+		// 10 000 / 0.971 = 10 298.7 → 10 300; 10 050 / 0.971 = 10 350.2 → 10 400
 		[
-			'a small contribution that carries the fee over a step',
+			'a contribution holding cents, its total rounded up to the step',
 			DAF,
 			10_000,
 			50,
-			{ gift: 300, contribution: 100, total: 10_450 }
+			{ gift: 300, contribution: 50, total: 10_400 }
+		],
+		// 2500 / 0.971 = 2574.7 → 2600; 2510 / 0.971 = 2585 → 2600, whose fee is 90 against the gift's 100
+		[
+			'a contribution that fills what the gift alone rounded up',
+			DAF,
+			2500,
+			10,
+			{ gift: 90, contribution: 0, total: 2600 }
 		]
 	])('splits the fee under %s', (_, rule, gift, contribution, expected) => {
 		expect(estimateWithContribution(gift, contribution, rule)).toStrictEqual({
@@ -489,20 +496,26 @@ describe('a gift with a contribution to the sponsor beside it', () => {
 		['a percentage and a flat charge', CARD],
 		['a capped percentage', ACH],
 		['a fee rounded up to a step', DAF]
-	])('charges under %s exactly the one fee on gift and contribution together', (_, rule) => {
+	])('charges under %s one fee on gift and contribution together', (_, rule) => {
 		for (const gift of [100, 2500, 5000, 99_999, 1_000_000]) {
-			for (const contribution of [0, 1, 250, 1500, 75_000]) {
+			const alone = estimated(gift, rule);
+			expect(estimateWithContribution(gift, 0, rule)).toStrictEqual({
+				giftFeeMinor: alone.feeMinor,
+				contributionFeeMinor: 0,
+				totalMinor: alone.totalMinor
+			});
+			for (const contribution of [1, 250, 1500, 75_000]) {
 				const split = estimateWithContribution(gift, contribution, rule);
-				const whole = estimated(gift + contribution, rule);
+				const unstepped = estimated(gift + contribution, { ...rule, roundUpMinor: undefined });
+				const step = rule.roundUpMinor ?? 1;
+				const totalMinor = Math.ceil(unstepped.totalMinor / step) * step;
+				const feeMinor = totalMinor - gift - contribution;
 
-				expect(split?.giftFeeMinor).toBe(estimated(gift, rule).feeMinor);
-				expect(split && split.giftFeeMinor + split.contributionFeeMinor).toBe(whole.feeMinor);
-				expect(split?.totalMinor).toBe(whole.totalMinor);
-				expect(split?.contributionFeeMinor).toBeGreaterThanOrEqual(0);
-				// the total is the gift, the contribution and both covers, whatever `estimateFee` says.
-				expect(split?.totalMinor).toBe(
-					gift + contribution + (split?.giftFeeMinor ?? 0) + (split?.contributionFeeMinor ?? 0)
-				);
+				expect(split).toStrictEqual({
+					giftFeeMinor: Math.min(alone.feeMinor, feeMinor),
+					contributionFeeMinor: feeMinor - Math.min(alone.feeMinor, feeMinor),
+					totalMinor
+				});
 			}
 		}
 	});

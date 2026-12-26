@@ -86,13 +86,14 @@ import {
 	type Actor,
 	type ActorRefFrom
 } from 'xstate';
-import { RAILS_WITHOUT_CONTRIBUTION } from './contribution-rails';
+import { CADENCES_WITHOUT_CONTRIBUTION, RAILS_WITHOUT_CONTRIBUTION } from './contribution-rails';
 import {
 	depositIsUsable,
 	estimateWithContribution,
 	feeRuleIn,
 	quoteIsUsable,
 	reconcile,
+	roundUp,
 	type FeeEstimate,
 	type Reconciliation
 } from './fee';
@@ -523,15 +524,16 @@ export function contributionRates(
 }
 
 /**
- * whether the review step draws the contribution row: the card asks one, the gift is one-time, and
- * the rail is one a quote takes a contribution beside. the rail is the one the fee row prices
- * (`currentEstimate` below). off this, the draft is kept and nothing is counted.
+ * whether the review step draws the contribution row: the card asks one, and the gift's cadence and
+ * rail are ones a quote takes a contribution beside (./contribution-rails.ts). the rail is the one
+ * the fee row prices (`currentEstimate` below). off this, the draft is kept and nothing is counted.
  */
 export function contributionIsAsked(context: CheckoutContext): boolean {
 	const method = context.payerDraft.method ?? pickedMethod(context);
 	return (
 		context.contribution !== null &&
-		context.fv?.frequency === 'one_time' &&
+		context.fv !== null &&
+		!CADENCES_WITHOUT_CONTRIBUTION.includes(context.fv.frequency) &&
 		method !== undefined &&
 		!RAILS_WITHOUT_CONTRIBUTION.includes(method)
 	);
@@ -543,8 +545,20 @@ export function contributionIsAsked(context: CheckoutContext): boolean {
  * otherwise. a box empty or at 0, an amount still being typed past the cap, and a refused one all
  * count as nothing. it is what the quote is sent (`quoteRequest`) and what the total states
  * (`shownTotalMinor`).
+ *
+ * on a rail whose total lands on a step (`FeeRule.roundUpMinor` in ./v1.ts), a donor who leaves the
+ * fee out has no fee line to take the rounding, so the contribution takes it: 2.50 beside a fund's
+ * grant of 25.00 counts as 3.00.
  */
 export function contributionMinor(context: CheckoutContext): number {
+	const { fv } = context;
+	const chosen = chosenContributionMinor(context);
+	if (fv === null || chosen === 0 || payerCoversFee(context.payerDraft)) return chosen;
+	return roundUp(fv.amountMinor + chosen, standingRule(context)?.roundUpMinor) - fv.amountMinor;
+}
+
+/** the picked rate's or the typed amount, before any rounding. */
+function chosenContributionMinor(context: CheckoutContext): number {
 	const draft = context.contribution;
 	if (draft === null || draft.pick === null || context.fv === null) return 0;
 	if (!contributionIsAsked(context)) return 0;
@@ -1108,6 +1122,17 @@ function displayRail(config: FormConfig): PaymentMethod | undefined {
 }
 
 /**
+ * the price of the payer's rail, or of the first step's pick before it, in the currency given in.
+ * `undefined` where there is no rail yet or the config states no rule for it: `feeRules` is untrusted
+ * JSON keyed by rail, and the type saying every rail has a rule does not make the response carry one.
+ */
+function standingRule(context: CheckoutContext): FeeRule | undefined {
+	const method = context.payerDraft.method ?? pickedMethod(context);
+	if (method === undefined) return undefined;
+	return feeRuleIn(context.config.currencies, pickedCurrency(context).code, method);
+}
+
+/**
  * the fee the donor is shown before authority has spoken, or `null` when there is none to show: on
  * the gift and any contribution beside it together, which is the one fee the processor takes.
  *
@@ -1122,18 +1147,13 @@ function displayRail(config: FormConfig): PaymentMethod | undefined {
  * add up.
  */
 function currentEstimate(context: CheckoutContext): FeeEstimate | null {
-	const { fv, config, payerDraft } = context;
-	const method = payerDraft.method ?? pickedMethod(context);
-	if (fv === null || method === undefined) return null;
-	if (!payerCoversFee(payerDraft)) return null;
-	// `feeRules` is untrusted JSON keyed by rail, and the type saying every rail has a rule does
-	// not make the response carry one.
-	const rule: FeeRule | undefined = feeRuleIn(
-		config.currencies,
-		pickedCurrency(context).code,
-		method
+	const { fv, payerDraft } = context;
+	if (fv === null || !payerCoversFee(payerDraft)) return null;
+	const priced = estimateWithContribution(
+		fv.amountMinor,
+		contributionMinor(context),
+		standingRule(context)
 	);
-	const priced = estimateWithContribution(fv.amountMinor, contributionMinor(context), rule);
 	return priced === null
 		? null
 		: {

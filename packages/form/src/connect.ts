@@ -368,7 +368,7 @@ export type State =
 			 *
 			 * the server's figures rather than the form's: the donor may change the amount inside the
 			 * fund's window, and the grant is recorded from what the fund approved. `giftMinor` is the
-			 * total less the covered fee, which is what the org receives.
+			 * total less the covered fee and any contribution, which is what the org receives.
 			 */
 			readonly granted?: {
 				readonly giftMinor: number;
@@ -919,7 +919,10 @@ export function toState(snapshot: CheckoutSnapshot): State {
 						step: 'processing',
 						...rail,
 						granted: {
-							giftMinor: context.quote.totalMinor - context.quote.feeMinor,
+							giftMinor:
+								context.quote.totalMinor -
+								context.quote.feeMinor -
+								(context.quote.contributionMinor ?? 0),
 							feeMinor: context.quote.feeMinor,
 							totalMinor: context.quote.totalMinor
 						}
