@@ -189,7 +189,7 @@ export function GiftDetail({
 				<header className="ds-card-header">
 					<h2 id="gift-card-title">Gift</h2>
 				</header>
-				<div className="ds-card-body adm-record__body">
+				<div className="ds-card-body">
 					<dl>
 						<Row label="Donor">{gift.donorName}</Row>
 						<Row label="Email">{gift.donorEmail ?? 'None'}</Row>
@@ -305,30 +305,32 @@ function MatchCard({
 				<dl>
 					<Row label="Employer">{match.employer ?? 'None named'}</Row>
 				</dl>
-				<h3>History</h3>
-				{match.history.length === 0 ? (
-					<p className="adm-hint">Nothing has happened on this match yet.</p>
-				) : (
-					// biome-ignore lint/a11y/noRedundantRoles: ./base.css takes `list-style` off every list, which stops a browser reporting this one as a list.
-					<ol role="list">
-						{match.history.map((row) => (
-							<li className="adm-setting" key={`${row.event}-${row.at}`}>
-								<div className="adm-setting__label">
-									<div>
-										<p>{EVENT_LABELS[row.event]}</p>
-										<p className="adm-caption">By {row.who}</p>
-										{row.reason === undefined ? null : (
-											<p className="adm-caption">Reason: {row.reason}</p>
-										)}
+				<div className="adm-named">
+					<h3>History</h3>
+					{match.history.length === 0 ? (
+						<p className="adm-hint">Nothing has happened on this match yet.</p>
+					) : (
+						// biome-ignore lint/a11y/noRedundantRoles: ./base.css takes `list-style` off every list, which stops a browser reporting this one as a list.
+						<ol role="list">
+							{match.history.map((row) => (
+								<li className="adm-setting" key={`${row.event}-${row.at}`}>
+									<div className="adm-setting__label">
+										<div>
+											<p>{EVENT_LABELS[row.event]}</p>
+											<p className="adm-caption">By {row.who}</p>
+											{row.reason === undefined ? null : (
+												<p className="adm-caption">Reason: {row.reason}</p>
+											)}
+										</div>
 									</div>
-								</div>
-								<div className="adm-setting__value">
-									<LocalTime at={row.at} style="day-time" />
-								</div>
-							</li>
-						))}
-					</ol>
-				)}
+									<div className="adm-setting__value">
+										<LocalTime at={row.at} style="day-time" />
+									</div>
+								</li>
+							))}
+						</ol>
+					)}
+				</div>
 			</div>
 			{/* the presses, while there is a claim left to act on: none once the employer's money
 			    arrived or the match was closed. Mark filed goes once it is filed — pressed again it

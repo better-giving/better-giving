@@ -83,10 +83,9 @@ export function Stack({ tight = false, children }) {
 	);
 }
 
-/* a division of a screen. two adjacent sections take a rule between them from the sheet, so the
-   divider is never written: the second section is what draws it, and one added by hand is a
-   single boundary drawn twice. `card` is the same division drawn as a box instead, and which of the
-   two a division wears is chosen by the screen mounting it — `.adm-card` in
+/* a division of a screen. two adjacent sections are told apart by the space each pads itself with,
+   so no divider is written between them. `card` is the same division drawn as a box instead, and
+   which of the two a division wears is chosen by the screen mounting it — `.adm-card` in
    packages/operator/src/styles/adm.css argues the choice. */
 /** @param {SectionProps} props */
 export function Section({ card = false, labelledBy, children }) {

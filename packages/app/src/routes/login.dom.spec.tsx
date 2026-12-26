@@ -214,7 +214,7 @@ it('ignores a second press while the sign-in redirect is loading', async () => {
 	expect(posted).toEqual(['sign-in']);
 });
 
-it('draws Continue with Google, an or divider, and keeps Username or email address with admin hint when Google sign-in is enabled', () => {
+it('draws Continue with Google, the word or, and keeps Username or email address with admin hint when Google sign-in is enabled', () => {
 	const Stub = createRoutesStub([
 		{
 			path: '/login',
@@ -240,7 +240,7 @@ it('draws Continue with Google, an or divider, and keeps Username or email addre
 	expect(buttons[0]?.textContent).toBe('Continue with Google');
 	expect(buttons[0]?.classList.contains('ds-btn-field')).toBe(true);
 	expect(buttons[0]?.classList.contains('ds-btn-full')).toBe(true);
-	expect(root.querySelector('.adm-divider')?.textContent).toBe('or');
+	expect(root.querySelector('.adm-auth-or')?.textContent).toBe('or');
 	expect(buttons[1]?.textContent).toBe('Sign in');
 	expect(buttons[1]?.classList.contains('ds-btn-field')).toBe(true);
 	expect(buttons[1]?.classList.contains('ds-btn-full')).toBe(true);

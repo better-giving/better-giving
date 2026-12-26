@@ -127,12 +127,11 @@ export function RecordCard({
 			    taken ones are the footer, which stands last, under whatever the screen put in the
 			    body. a card with neither a reading nor anything handed in draws no body. */}
 			{foot && children === undefined ? null : (
-				<div className="ds-card-body adm-record__body">
+				<div className="ds-card-body">
 					{origins ? (
 						// the origins as a labelled value and not a run: what they are is the one fact a list
 						// of records is scanned for, and a row of identifiers under a title says nothing
-						// about which of the record's facts it is. ../../styles/adm.css drops the row's rule
-						// inside a card, so the card's own border is the only line.
+						// about which of the record's facts it is.
 						<dl>
 							<div className="adm-setting">
 								<dt className="adm-setting__label" id={labelId}>

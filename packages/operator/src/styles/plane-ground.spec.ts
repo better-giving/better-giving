@@ -216,25 +216,3 @@ describe('no shadow is depth', () => {
 		expect(tokens.match(/--admin-elevation-[\w-]+/g) ?? []).toEqual([]);
 	});
 });
-
-describe('a rule drawn inside a plane is the page’s own', () => {
-	// the rules standing between rows or divisions inside a plane or the dialog. each draws
-	// `--admin-rule`, step 6, inside a card or out, and nothing re-colours it where it stands.
-	const INSIDE = ['.adm-section + .adm-section', '.adm-setting', '.adm-disclosure[open]'];
-
-	it.each(INSIDE)('%s draws the page’s rule', (selector) => {
-		const own = rulesIn(css)
-			.filter((rule) => rule.selector === selector)
-			.flatMap(({ stated }) => [stated.get('border-block-start'), stated.get('border-block-end')]);
-		expect(own, selector).toContain('var(--admin-rule)');
-	});
-
-	it('declares one rule colour, with no quieter one for a plane', () => {
-		expect(tokens.match(/--admin-(divider-plane|rule-plane)\b/g) ?? []).toEqual([]);
-		expect(
-			rulesIn(css).filter(({ stated }) =>
-				/divider-plane|rule-plane/.test([...stated.values()].join(' '))
-			)
-		).toEqual([]);
-	});
-});

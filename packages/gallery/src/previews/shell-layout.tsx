@@ -43,13 +43,12 @@ import {
  * presses under it, then the list the form adds to — and the second group is a lone block standing
  * as a group of its own, which is how a table plane with its caption sits in one.
  *
- * `Section` is the one arrangement whose rule is drawn by the element rather than written: two
- * adjacent sections take a rule between them and a lone section takes none
- * (`.adm-section + .adm-section` in packages/operator/src/styles/adm.css), so three in a row is the
- * least that shows both — the first has nothing above it and the two after it each draw one.
+ * `Section` is told from the next by the space it pads itself with (`.adm-section` in
+ * packages/operator/src/styles/adm.css), so three in a row show that space twice, with a heading
+ * standing nearer its own words than the section over it.
  *
  * `card` is the same division drawn as a box, and two of them are the least that shows what a card
- * settles: what stands between them is the stack's own step and no rule at all, so a run of them
+ * settles: what stands between them is the stack's own step, so a run of them
  * reads as blocks that each end rather than as one page divided.
  *
  * `Column` is a measure and measures only read against content that would otherwise be wider, so
@@ -119,15 +118,15 @@ export default function ShellLayoutPreview() {
 			<div>
 				<Section>
 					<h2>Donations</h2>
-					<p>The first section has nothing above it, so it draws no rule.</p>
+					<p>Every gift, newest first.</p>
 				</Section>
 				<Section>
 					<h2>Receipts</h2>
-					<p>The second draws the rule between itself and the first.</p>
+					<p>Sent the moment a gift succeeds.</p>
 				</Section>
 				<Section>
 					<h2>Recurring gifts</h2>
-					<p>And the third draws its own, which is what makes the divider the section&rsquo;s.</p>
+					<p>Charged on the day of the month the donor started.</p>
 				</Section>
 			</div>
 
