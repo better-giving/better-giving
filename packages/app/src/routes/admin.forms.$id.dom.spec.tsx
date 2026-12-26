@@ -547,10 +547,15 @@ const DISABLED = 'This form has been disabled';
 const drawn = (config = servedConfig(FORM_ID)) =>
 	({ preview: { kind: 'form', config, reserve: RESERVE_HEIGHTS } }) as unknown as Partial<Loaded>;
 
-it('draws the form as a picture nothing can press, and says so where it takes no gifts', () => {
+it('draws the form as a picture nothing can press, and says so where it takes no gifts', async () => {
 	const { root: draft } = screen({ over: drawn() });
-	expect(draft.querySelector('bg-donate-form')?.closest('[inert]')).not.toBeNull();
+	expect(draft.querySelector('[inert] bg-donate-form')).not.toBeNull();
 	expect(draft.textContent).toContain(DISABLED);
+
+	// each preview imports the gift form. in vitest 4 a second import begun while the first is
+	// unanswered can get the real module, not the mock, and the whole form loads behind the cases
+	// after this one (https://github.com/vitest-dev/vitest/issues/7040).
+	await vi.dynamicImportSettled();
 
 	const { root: live } = screen({ status: 'live', over: drawn() });
 	expect(live.querySelector('bg-donate-form')).not.toBeNull();
@@ -633,6 +638,8 @@ const colourBox = (root: HTMLElement) =>
 	root.querySelector<HTMLInputElement>('input[name="brand_colour"]');
 
 it('draws the preview in the colour the field shows, before a save, on the element already up', async () => {
+	// the wait below is for this preview's import, not one an earlier case left counted.
+	gift.createFormRuntime.mockClear();
 	const base = drawn({ ...servedConfig(FORM_ID), brandColour: '#0f766e' });
 	const { root } = screen({ over: { ...base, orgColour: '#0f766e' } });
 	const element = root.querySelector('bg-donate-form');
