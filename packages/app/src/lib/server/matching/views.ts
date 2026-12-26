@@ -34,7 +34,8 @@ export type FilingDetails = {
 	readonly amountMinor: number;
 	/**
 	 * what was given, the receipt's figure (`MatchGift.totalMinor`): where `amountMinor` is less,
-	 * the amount is stated as both (`giftAmountRows` and `amountAfterRefunds` in @better-giving/emails).
+	 * the amount is stated as both (`giftAmountRows` and `amountAfterRefunds` in
+	 * @better-giving/emails/gift-amount).
 	 */
 	readonly givenMinor: number;
 	readonly currency: string;

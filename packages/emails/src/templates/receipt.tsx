@@ -201,7 +201,7 @@ export interface ReceiptData {
 	 */
 	readonly program: string | null;
 	/**
-	 * the coin and amount a crypto gift arrived as, or `null` on every other rail.
+	 * the coin, its network and the amount a crypto gift arrived as, or `null` on every other rail.
 	 *
 	 * a required key with a nullable value, for `tribute`'s reason: a caller that forgot it would
 	 * print a crypto gift as a bare dollar amount, and a donor holding a wallet record of coins

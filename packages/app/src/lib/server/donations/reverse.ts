@@ -464,11 +464,13 @@ async function withdraw(
 		});
 	}
 	const capped =
-		reportedMinor > amountMinor ? cappedFact(deps, reportedMinor, reversal.currency) : null;
+		reportedMinor > amountMinor ? cappedFacts(deps, reportedMinor, reversal.currency) : null;
 	if (typeof posting === 'string') {
 		return refundNotPosted(deps, reversal, reversed, refundId, amountMinor, posting, capped);
 	}
-	if (capped !== null) await refundCapped(deps, reversal, reversed, refundId, amountMinor, capped);
+	if (capped !== null) {
+		await refundCapped(deps, reversal, reversed, refundId, amountMinor, capped[0]);
+	}
 	if (feeBack !== null && feeBack.bookedMinor < feeBack.reportedMinor) {
 		console.warn(
 			'a refund gave back more of its gift’s fee than the books still held, and only what they held was booked:',
@@ -502,23 +504,23 @@ async function disputeRefused(
 			: `${processor} reported a dispute that can’t be recorded, so nothing was changed: the gift ` +
 				'and the donor’s total still count the money.',
 		facts: [
-			{ label: `${processor} dispute ID`, value: reversal.providerReversalId },
-			{ label: `${processor} payment ID`, value: reversal.reversedTxnId },
-			{ label: 'Gift ID', value: reversed.donationId },
 			{ label: 'Why it wasn’t recorded', value: problem },
+			...(reversal.dashboardUrl === null
+				? []
+				: [{ label: 'Dispute link', value: reversal.dashboardUrl }]),
 			reversal.feeMinor === null
 				? { label: 'Dispute fee', value: 'None reported' }
 				: {
 						label: 'Dispute fee not recorded',
 						value: alertMoney(reversal.feeMinor, reversal.currency)
 					},
+			{ label: `${processor} dispute ID`, value: reversal.providerReversalId },
+			{ label: `${processor} payment ID`, value: reversal.reversedTxnId },
+			{ label: 'Gift ID', value: reversed.donationId },
 			{
 				label: 'Recurring gift',
 				value: stop === null ? 'None' : stopSentence(stop.outcome, processor)
-			},
-			...(reversal.dashboardUrl === null
-				? []
-				: [{ label: 'Dispute link', value: reversal.dashboardUrl }])
+			}
 		],
 		action: nothingLeft
 			? `If ${processor} charged a dispute fee, post a correction for it on the Books page: into ` +
@@ -799,7 +801,7 @@ async function disputeWithdrew(
 		facts: [
 			{ label: 'Amount', value: money(withdrawn.amountMinor) },
 			...(withdrawn.reportedMinor > withdrawn.amountMinor
-				? [cappedFact(deps, withdrawn.reportedMinor, reversal.currency)]
+				? cappedFacts(deps, withdrawn.reportedMinor, reversal.currency)
 				: []),
 			...(reversal.kind === 'dispute_opened' && reversal.respondBy !== null
 				? [{ label: 'Respond by', value: formatDateTime(reversal.respondBy) }]
@@ -892,7 +894,9 @@ async function planNotStopped(deps: SettleDeps, stop: NonNullable<PlanStop>): Pr
 			`automatically. ${processor} may keep charging the card that’s disputing it.`,
 		facts: [
 			{ label: 'Recurring gift ID', value: stop.planId },
-			{ label: 'What happened', value: stopSentence(stop.outcome, processor) },
+			stop.outcome.outcome === 'refused'
+				? { label: 'Why it wasn’t stopped', value: stop.outcome.detail }
+				: { label: 'What happened', value: stopSentence(stop.outcome, processor) },
 			{ label: 'Gift’s page', value: `/admin/recurring/${stop.planId}` }
 		],
 		action: `Cancel the subscription in your ${processor} dashboard, then stop the gift on its own page in your dashboard, at the address above.`
@@ -974,14 +978,22 @@ async function refundRefused(
 
 type Fact = Parameters<typeof alert>[1]['facts'][number];
 
-/** an alert's fact that a withdrawal took less than the processor reported, because less was left. */
-function cappedFact(deps: SettleDeps, reportedMinor: number, currency: string): Fact {
-	return {
-		label: 'Limited to what was left',
-		value:
-			`${processorLabel(deps)} reported ${alertMoney(reportedMinor, currency)}, but earlier refunds ` +
-			'and disputes had already taken the rest of the gift, so only what was left was taken off.'
-	};
+/** an alert's facts where a withdrawal took less than the processor reported, because less was left. */
+function cappedFacts(
+	deps: SettleDeps,
+	reportedMinor: number,
+	currency: string
+): readonly [reported: Fact, why: Fact] {
+	return [
+		{
+			label: `Amount ${processorLabel(deps)} reported`,
+			value: alertMoney(reportedMinor, currency)
+		},
+		{
+			label: 'Why less was taken off',
+			value: 'Earlier refunds and disputes had already taken the rest of the gift.'
+		}
+	];
 }
 
 /** staff told, on the delivery that wrote it, that a refund took less than the processor reported. */
@@ -991,7 +1003,8 @@ async function refundCapped(
 	reversed: Payment,
 	refundId: string,
 	amountMinor: number,
-	capped: Fact
+	/** what the processor reported. why less was taken off is in the body already. */
+	reported: Fact
 ): Promise<void> {
 	const processor = processorLabel(deps);
 	await tellStaff(deps, {
@@ -1003,8 +1016,8 @@ async function refundCapped(
 			{ label: 'Refund ID', value: refundId },
 			{ label: 'Gift ID', value: reversed.donationId },
 			{ label: `${processor} refund ID`, value: reversal.providerReversalId },
-			{ label: 'Amount', value: alertMoney(amountMinor, reversal.currency) },
-			capped
+			{ label: 'Amount recorded', value: alertMoney(amountMinor, reversal.currency) },
+			reported
 		],
 		action:
 			`Compare this gift’s refunds and disputes in your ${processor} dashboard with the ones in ` +
@@ -1088,7 +1101,7 @@ async function refundNotPosted(
 	refundId: string,
 	amountMinor: number,
 	problem: string,
-	capped: Fact | null
+	capped: readonly Fact[] | null
 ): Promise<SettleResult> {
 	const processor = processorLabel(deps);
 	await tellStaff(deps, {
@@ -1102,7 +1115,7 @@ async function refundNotPosted(
 			{ label: 'Gift ID', value: reversed.donationId },
 			{ label: `${processor} refund ID`, value: reversal.providerReversalId },
 			{ label: 'Amount', value: alertMoney(amountMinor, reversal.currency) },
-			...(capped === null ? [] : [capped]),
+			...(capped ?? []),
 			{ label: 'Why it wasn’t added', value: problem }
 		],
 		action:

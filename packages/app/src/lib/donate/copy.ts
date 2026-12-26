@@ -3,8 +3,8 @@
 // one file, so a wording is changed in one place and a screen cannot come to say two things about
 // the same decision. the gift form itself is the `<bg-donate-form>` element, and its words are its
 // own (packages/form/src/views.ts): no sentence the form states belongs under this directory. the
-// match emails' wording of an amount after refunds is read from @better-giving/emails by
-// ./gift-page.tsx.
+// labels of the gift's amount, and its wording after refunds, are read from
+// @better-giving/emails/gift-amount by ./gift-page.tsx.
 
 // ── the page ─────────────────────────────────────────────────────────────────────────────────
 
@@ -76,7 +76,10 @@ export const FILING_HEADING = 'Details to ask your employer to match';
 export function filingHint(org: string): string {
 	return `Your employer’s giving portal asks for these. ${org} is the nonprofit you file for.`;
 }
-/** the rows' labels, in the order `filingDetailsText` in $lib/server/matching/views.ts copies them. */
+/**
+ * the rows' labels but the amount's, which `giftAmountRows` in @better-giving/emails/gift-amount
+ * gives, in the order `filingDetailsText` in $lib/server/matching/views.ts copies them.
+ */
 export const FILING_LABELS = {
 	nonprofit: 'Nonprofit',
 	ein: 'EIN',

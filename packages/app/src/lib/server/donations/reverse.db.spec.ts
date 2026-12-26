@@ -1399,9 +1399,9 @@ describe('recordReversal() — a refund of more than is left of the gift', () =>
 		expect(await asAdminReads(gift.donationId)).toEqual({ status: 'refunded', given: 0 });
 		const alerts = staffMail(mail.sent);
 		expect(alerts).toHaveLength(1);
-		expect(alerts[0]?.text).toMatch(/Limited to what was left/);
-		expect(alerts[0]?.text).toContain('USD 60.00');
-		expect(alerts[0]?.text).not.toContain('(minor units)');
+		expect(alerts[0]?.text).toMatch(
+			/Amount recorded: USD 40\.00\n+Amount Stripe reported: USD 60\.00\n/
+		);
 	});
 
 	it('writes nothing where nothing is left, answers 200, and tells staff once', async () => {
@@ -1639,9 +1639,11 @@ describe('recordReversal() — a dispute opened on a monthly gift', () => {
 		expect(await planStatus()).toBe('active');
 		const stopAlerts = mail.sent.filter((m) => /couldn’t be stopped/i.test(m.subject));
 		expect(stopAlerts).toHaveLength(1);
-		expect(stopAlerts[0]?.text).toContain('acct_9');
+		expect(stopAlerts[0]?.text).toContain(
+			'Why it wasn’t stopped: No such subscription owner: acct_9'
+		);
 		// the one way to the gift's page an alert has: it is on no list, and its donor is not named.
-		expect(stopAlerts[0]?.text).toMatch(/^Gift’s page: \/admin\/recurring\/[\w-]+$/m);
+		expect(stopAlerts[0]?.text).toContain(`Gift’s page: /admin/recurring/${PLAN_ID}`);
 	});
 });
 
@@ -2793,9 +2795,8 @@ describe('recordReversal() — a dispute of the whole charge after a partial ref
 		});
 		expect(await asAdminReads(gift.donationId)).toEqual({ status: 'refunded', given: 0 });
 		expect(mail.sent).toHaveLength(1);
-		expect(mail.sent[0]?.text).toContain('USD 70.00');
 		expect(mail.sent[0]?.text).toMatch(
-			/USD 100\.00.*only\s+what\s+was\s+left\s+was\s+taken\s+off/s
+			/Amount: USD 70\.00\n+Amount Stripe reported: USD 100\.00\n+Why less was taken off: /
 		);
 		expect(mail.sent[0]?.text).not.toContain('(minor units)');
 	});
@@ -2861,8 +2862,7 @@ describe('recordReversal() — a dispute the books cannot take, on a monthly gif
 		expect(await planStatus()).toBe('cancelled');
 		expect(mail.sent.map((m) => m.to)).toEqual(['ops@hope.example']);
 		const text = mail.sent[0]?.text ?? '';
-		expect(text).toContain('USD 15.00');
-		expect(text).not.toContain('(minor units)');
+		expect(text).toContain('Dispute fee not recorded: USD 15.00');
 		expect(text).toContain('Stopped. No more payments will be taken.');
 		expect(text).not.toMatch(/for\s+what\s+it\s+took/i);
 	});
@@ -2919,7 +2919,7 @@ describe('recordReversal() — what the donor is told of a refund', () => {
 		expect(notices).toHaveLength(1);
 		expect(notices[0]?.subject).toBe('Your gift to Hope Foundation has been refunded');
 		expect(notices[0]?.text).toMatch(/This refund +USD 100\.00\n/);
-		expect(notices[0]?.text).toMatch(/Deductible amount +USD 0\.00\n/);
+		expect(notices[0]?.text).toMatch(/Deductible +USD 0\.00\n/);
 	});
 
 	it('names each partial refund’s own amount and the remainder after it', async () => {
@@ -2936,11 +2936,12 @@ describe('recordReversal() — what the donor is told of a refund', () => {
 
 		const [one] = toDonor(first.sent);
 		expect(one?.subject).toBe('Part of your gift to Hope Foundation has been refunded');
+		expect(one?.text).toMatch(/Gift amount +USD 100\.00\n/);
 		expect(one?.text).toMatch(/This refund +USD 25\.00\n/);
-		expect(one?.text).toMatch(/Deductible amount +USD 75\.00\n/);
+		expect(one?.text).toMatch(/Deductible +USD 75\.00\n/);
 		const [two] = toDonor(second.sent);
 		expect(two?.text).toMatch(/This refund +USD 50\.00\n/);
-		expect(two?.text).toMatch(/Deductible amount +USD 25\.00\n/);
+		expect(two?.text).toMatch(/Deductible +USD 25\.00\n/);
 	});
 
 	it('tells the donor nothing more when the refund is delivered again', async () => {

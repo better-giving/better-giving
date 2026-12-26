@@ -51,8 +51,8 @@ export interface AdminAlertData {
 	 */
 	readonly facts: readonly AlertFact[];
 	/**
-	 * what to do about it, or `null` when there is nothing to do. a command between backticks is set as
-	 * a literal (../components/literal.tsx), and the backticks are not printed.
+	 * what to do about it, or `null` when there is nothing to do. a command or an address between
+	 * backticks is set as a literal (../components/literal.tsx), and the backticks are not printed.
 	 */
 	readonly action: string | null;
 }
@@ -84,11 +84,23 @@ export function template(data: AdminAlertData): EmailTemplate {
 	};
 }
 
-/** the text with each part between backticks set as a literal. */
+/**
+ * a part between a pair of backticks. the first of the pair starts the text or follows a space, so a
+ * backtick inside a word somebody typed is printed as typed.
+ */
+const LITERAL = /(?<!\S)`([^`]+)`/g;
+
+/** the text with each literal in it set as one, without its backticks. */
 function literalsSet(text: string): ReactNode[] {
-	return text
-		.split('`')
-		.map((part, index) => (index % 2 === 1 ? <Literal key={`${index}`}>{part}</Literal> : part));
+	return text.split(LITERAL).map((part, index) =>
+		index % 2 === 1 ? (
+			<Literal key={`${index}`} onTint>
+				{part}
+			</Literal>
+		) : (
+			part
+		)
+	);
 }
 
 /** why it arrived, said on every message: a member is reading it in their own inbox. */
@@ -110,14 +122,21 @@ export function Facts({
 	/** the labels whose values are set in bold. */
 	readonly emphasised: readonly string[];
 }) {
-	return facts.map(({ label, value }, index) => (
-		<p key={`${label}: ${value}`} style={index === facts.length - 1 ? LAST_FACT_STYLE : FACT_STYLE}>
-			<span style={FACT_LABEL_STYLE}>{label}:</span>{' '}
-			<code style={FACT_VALUE_STYLE}>
-				{emphasised.includes(label) ? <strong>{value}</strong> : value}
-			</code>
-		</p>
-	));
+	return facts.map(({ label, value }, index) => {
+		// a command quoted in a value needs no backticks: the whole value is already in the code face.
+		const shown = value.replace(LITERAL, '$1');
+		return (
+			<p
+				key={`${label}: ${value}`}
+				style={index === facts.length - 1 ? LAST_FACT_STYLE : FACT_STYLE}
+			>
+				<span style={FACT_LABEL_STYLE}>{label}:</span>{' '}
+				<code style={FACT_VALUE_STYLE}>
+					{emphasised.includes(label) ? <strong>{shown}</strong> : shown}
+				</code>
+			</p>
+		);
+	});
 }
 
 const FACT_STYLE: CSSProperties = {

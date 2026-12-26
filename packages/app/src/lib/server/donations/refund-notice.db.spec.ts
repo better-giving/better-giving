@@ -169,7 +169,7 @@ describe('sendRefundNotice()', () => {
 
 		await sendRefundNotice(deps(mail.port), target());
 
-		expect(mail.sent[0]?.text).toMatch(/Deductible amount +USD 60\.00\n/);
+		expect(mail.sent[0]?.text).toMatch(/Deductible +USD 60\.00\n/);
 	});
 
 	it('states nothing deductible, never below it, once the refunds and the part never deductible reach the gift', async () => {
@@ -180,7 +180,7 @@ describe('sendRefundNotice()', () => {
 
 		await sendRefundNotice(deps(mail.port), target({ refundedMinor: 8_000 }));
 
-		expect(mail.sent[0]?.text).toMatch(/Deductible amount +USD 0\.00\n/);
+		expect(mail.sent[0]?.text).toMatch(/Deductible +USD 0\.00\n/);
 	});
 
 	it('says the whole gift was refunded once nothing of it is left', async () => {

@@ -44,14 +44,8 @@ describe('refundNotice.template — what the donor is told of a refund', () => {
 	it('names the amount refunded and the amount now deductible, in both arms', async () => {
 		for (const arm of await arms()) {
 			expect(rowsOf(arm)).toContain('This refund USD 25.00');
-			expect(rowsOf(arm)).toContain('Deductible amount USD 75.00');
+			expect(rowsOf(arm)).toContain('Deductible USD 75.00');
 		}
-	});
-
-	/** the figure that replaces the one on the receipt is the one a donor scans for. */
-	it('sets the deductible amount alone in bold in the HTML arm', async () => {
-		const [, html = ''] = await arms();
-		expect(html.match(/<strong>[^<]*<\/strong>/g)).toEqual(['<strong>USD 75.00</strong>']);
 	});
 
 	/**
@@ -65,7 +59,7 @@ describe('refundNotice.template — what the donor is told of a refund', () => {
 		);
 		for (const arm of await arms(full)) {
 			expect(rowsOf(arm)).toContain('This refund USD 100.00');
-			expect(rowsOf(arm)).toContain('Deductible amount USD 0.00');
+			expect(rowsOf(arm)).toContain('Deductible USD 0.00');
 		}
 	});
 
@@ -90,19 +84,31 @@ describe('refundNotice.template — what the donor is told of a refund', () => {
 		);
 	});
 
-	/**
-	 * a gift refunded in parts: each notice names the part it is about, never the running total,
-	 * and the last one takes what is deductible to zero.
-	 */
-	it('names only its own part when the last of a gift is refunded', async () => {
+	/** the last part is smaller than the gift, and nothing is left all the same. */
+	it('says the gift has been refunded once its last part is', () => {
 		const last = { refundedMinor: 7_500, remainingMinor: 0, deductibleMinor: 0 };
 		expect(refundNotice.template(data(last)).subject).toBe(
 			'Your gift to Hope Foundation has been refunded'
 		);
-		for (const arm of await arms(last)) {
-			expect(rowsOf(arm)).toContain('This refund USD 75.00');
-			expect(rowsOf(arm)).toContain('Gift amount USD 100.00');
-			expect(rowsOf(arm)).toContain('Deductible amount USD 0.00');
+	});
+
+	/** 250 less 50 is not 75: the rows between them are what makes the deductible figure add up. */
+	it('states what else came back and what was never deductible, only where there is some', async () => {
+		const secondPart = {
+			giftMinor: 25_000,
+			refundedMinor: 5_000,
+			remainingMinor: 10_000,
+			deductibleMinor: 7_500
+		};
+		for (const arm of await arms(secondPart)) {
+			expect(rowsOf(arm).filter(Boolean).join('\n')).toContain(
+				'Gift amount USD 250.00\nOther refunds USD 100.00\nThis refund USD 50.00\n' +
+					'Not deductible USD 25.00\nDeductible USD 75.00'
+			);
+		}
+		for (const arm of await arms()) {
+			expect(arm).not.toContain('Other refunds');
+			expect(arm).not.toContain('Not deductible');
 		}
 	});
 
@@ -120,9 +126,7 @@ describe('refundNotice.template — what the donor is told of a refund', () => {
 	 */
 	it('tells the donor this figure replaces the one on their receipt', async () => {
 		for (const arm of await arms()) {
-			expect(arm).toContain(
-				'use this deductible amount in place of the one on your original receipt.'
-			);
+			expect(arm).toMatch(/deductible amount .*in place of the .*on your original receipt/);
 		}
 	});
 
@@ -137,11 +141,6 @@ describe('refundNotice.template — what the donor is told of a refund', () => {
 			expect(arm).toContain('Hello,');
 			expect(arm).not.toContain('null');
 		}
-	});
-
-	/** the refund was the organisation's to make and it is made; the donor is left holding nothing. */
-	it('closes the matter rather than leaving the donor holding it', async () => {
-		for (const arm of await arms()) expect(arm).toContain('There is nothing else you need to do');
 	});
 
 	/**

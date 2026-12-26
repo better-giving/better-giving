@@ -698,7 +698,7 @@ async function openCommitment(
 ): Promise<SettleResult | 'duplicate'> {
 	const processor = processorLabel(deps);
 	const named = attribution(notice, processor);
-	if ('missing' in named) {
+	if ('facts' in named) {
 		await alert(deps, {
 			headline: named.headline,
 			body: named.body,
@@ -710,7 +710,7 @@ async function openCommitment(
 					label: 'Amount',
 					value: alertMoney(settlement.amountMinor, settlement.currency)
 				},
-				...named.missing
+				...named.facts
 			],
 			action: `Find this payment in your ${processor} dashboard and record the gift yourself.`
 		});
@@ -1593,9 +1593,9 @@ type Attribution = {
 type Unattributable = {
 	readonly headline: string;
 	readonly body: string;
-	/** which fact is missing, as the alert's own. */
-	readonly missing: readonly { readonly label: string; readonly value: string }[];
-	/** the same for the log. */
+	/** what the subscription lacks or states that can't be recorded, as the alert's own rows. */
+	readonly facts: readonly { readonly label: string; readonly value: string }[];
+	/** the same, for the delivery's answer. */
 	readonly detail: string;
 };
 
@@ -1631,11 +1631,7 @@ function attribution(notice: RecurringGiftNotice, processor: string): Attributio
 			body:
 				`A payment on a recurring gift went through, but its ${processor} subscription doesn’t ` +
 				'say which gift it belongs to, so the money isn’t in your records.',
-			missing: [
-				{ label: 'What’s missing', value: 'Which gift it’s for' },
-				{ label: 'Subscription field', value: DONATION_METADATA_KEY },
-				{ label: 'Its value', value: 'None' }
-			],
+			facts: [{ label: 'Missing subscription field', value: DONATION_METADATA_KEY }],
 			detail: `the subscription has no \`${DONATION_METADATA_KEY}\`.`
 		};
 	}
@@ -1649,11 +1645,10 @@ function attribution(notice: RecurringGiftNotice, processor: string): Attributio
 			body:
 				`A payment on a recurring gift went through, but its ${processor} subscription charges ` +
 				'on a schedule your donations app can’t record, so the money isn’t in your records.',
-			missing: [
-				{ label: 'What’s missing', value: 'How often it charges' },
-				{ label: 'Subscription field', value: INTERVAL_METADATA_KEY },
-				{ label: 'Its value', value: stated === '' ? 'None' : stated },
-				{ label: 'Values that can be recorded', value: RECURRING_INTERVALS.join(' or ') }
+			facts: [
+				{ label: 'Schedule', value: stated === '' ? 'None reported' : stated },
+				{ label: 'Schedules that can be recorded', value: RECURRING_INTERVALS.join(' or ') },
+				{ label: 'Subscription field', value: INTERVAL_METADATA_KEY }
 			],
 			detail: `the subscription’s \`${INTERVAL_METADATA_KEY}\` is ${JSON.stringify(stated)}.`
 		};

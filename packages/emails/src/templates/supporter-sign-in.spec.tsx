@@ -97,7 +97,7 @@ describe('supporterSignIn.template, the sign-in page address', () => {
 
 	it('is its own paragraph in the HTML arm, with nothing after it', async () => {
 		const message = await rendered();
-		expect(message.html).toMatch(new RegExp(`<p[^>]*><code[^>]*>${SIGN_IN}</code></p>`));
+		expect(message.html).toMatch(new RegExp(`<p[^>]*>(?:<[^>]+>)*${SIGN_IN}(?:</[^>]+>)*</p>`));
 	});
 });
 

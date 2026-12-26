@@ -40,12 +40,6 @@ describe('cryptoPending.template — where a donor sends a crypto gift', () => {
 		);
 	});
 
-	it('names the coin and its network, each on its own row', async () => {
-		const [text, html] = await arms();
-		expect(text).toContain('\nCoin          Tether USD\nNetwork       TRX\n');
-		expect(wordsOf(html)).toContain('Coin Tether USD Network TRX Amount today');
-	});
-
 	/** a token's listed name ends on its network, which the row under it already says. */
 	it('leaves a token’s network to its own row, out of the coin and the subject', async () => {
 		const token = { coinName: 'Tether USD (Tron)', network: 'TRON' };

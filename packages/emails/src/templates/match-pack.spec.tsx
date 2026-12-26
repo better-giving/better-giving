@@ -88,16 +88,15 @@ describe('matchPack.template — the details a donor files with their employer',
 		for (const label of ['Nonprofit', 'EIN', 'Address', 'Gift amount', 'Gift date', 'Receipt']) {
 			expect(html).toContain(`>${label}</td>`);
 		}
-		expect(html).toContain('<strong>USD 150.00</strong>');
 	});
 
-	/** the receipt states what was given; what is left to match is a figure of its own, in bold. */
-	it('states what was given and what is left after refunds on a row each, in both arms', async () => {
+	/** a portal asks for one amount, so the one to file leads, and what was given is named apart. */
+	it('states the amount to file, then what was given, where refunds took part, in both arms', async () => {
 		const [text, html] = await arms({ amountMinor: 10_000, givenMinor: 15_000 });
-		expect(text).toContain('\nGift amount    USD 150.00\nAfter refunds  USD 100.00\n');
-		expect(html).toContain('>After refunds</td>');
-		expect(html).toContain('<strong>USD 100.00</strong>');
-		expect(html).not.toContain('<strong>USD 150.00</strong>');
+		expect(text).toContain('\nAmount to file  USD 100.00\nAmount given    USD 150.00\n');
+		expect(html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).toContain(
+			'Amount to file USD 100.00 Amount given USD 150.00'
+		);
 	});
 
 	/** never invent an address: a profile without one drops the row in both arms. */

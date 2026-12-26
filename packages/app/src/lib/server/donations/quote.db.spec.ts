@@ -2323,7 +2323,7 @@ describe('mintQuote() — a gift from a donor-advised fund', () => {
 		const facts = text.slice(0, text.indexOf('What to do:'));
 		expect(facts).toContain('Grant amount: $1,500.00');
 		expect(facts).toContain('Gift amount: $1,456.00');
-		expect([before, after].some((day) => facts.includes(`Given on: ${day}`))).toBe(true);
+		expect([before, after].some((day) => facts.includes(`Gift date: ${day}`))).toBe(true);
 		expect(action).toContain('Ada Okafor');
 		expect(action).toContain('ada@example.org');
 		expect(action).toContain('Export CSV');

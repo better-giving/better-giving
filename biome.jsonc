@@ -176,7 +176,7 @@
 									},
 									{
 										"group": ["**/packages/emails/src/**", "**/emails/src/**"],
-										"message": "reach @better-giving/emails only through its published exports (@better-giving/emails, /render) — a relative path into packages/emails/src bypasses the package boundary."
+										"message": "reach @better-giving/emails only through its published exports (@better-giving/emails, /gift-amount, /render) — a relative path into packages/emails/src bypasses the package boundary."
 									},
 									{
 										"group": ["**/packages/gallery/src/**", "**/gallery/src/**"],
@@ -374,7 +374,7 @@
 								"patterns": [
 									{
 										"group": ["**/packages/emails/src/**", "**/emails/src/**"],
-										"message": "reach @better-giving/emails only through its published exports (@better-giving/emails, /render) — a relative path into packages/emails/src bypasses the package boundary."
+										"message": "reach @better-giving/emails only through its published exports (@better-giving/emails, /gift-amount, /render) — a relative path into packages/emails/src bypasses the package boundary."
 									},
 									{
 										"group": [

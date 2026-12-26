@@ -1100,8 +1100,9 @@ async function mintGrant(
 		// since the same session answers the grant it holds; one who leaves does not, and the
 		// settlement path answers a grant no row names quietly (./settle.ts).
 		if (created.reason === 'unreachable') {
-			// what the donations screen's Amount and Date columns tell a gift by: the amount without a
-			// covered fee, and the day.
+			// the facts a gift is told by on the donations screen, in its Amount and Date columns: the
+			// amount without a covered fee, and the day. the donor's name and email stay in the action,
+			// since every fact also goes to the server's log (../email/alert.ts).
 			const givenOn = new Date().toISOString().slice(0, 10);
 			const { displayName, primaryEmail } = submission.donor;
 			later(
@@ -1117,14 +1118,14 @@ async function mintGrant(
 						{ label: 'Chariot session', value: authorization.id },
 						{ label: 'Grant amount', value: formatMinor(total, 'USD') },
 						{ label: 'Gift amount', value: formatMinor(gift, 'USD') },
-						{ label: 'Given on', value: givenOn },
+						{ label: 'Gift date', value: givenOn },
 						{ label: 'Reason', value: created.detail }
 					],
 					action:
 						'Look for a grant on this session in your Chariot dashboard. If there is one, check ' +
 						`Donations in your dashboard for a donor-advised fund gift from ${displayName} for the ` +
-						'gift amount above, received on that day or later. ' +
-						(primaryEmail === null ? '' : `The donor’s email is ${primaryEmail}. `) +
+						'gift amount above, with the gift date above or a later one. ' +
+						(primaryEmail === null ? '' : `The donor’s email is \`${primaryEmail}\`. `) +
 						'Donations shows the newest gifts; use Export CSV for older ones. Record the gift yourself only if it isn’t there.'
 				})
 			);

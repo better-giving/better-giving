@@ -1464,8 +1464,7 @@ describe('settleDelivery() — a collection this deployment cannot attribute', (
 			'A payment on a recurring gift went through, but its Stripe subscription doesn’t say ' +
 				'which gift it belongs to, so the money isn’t in your records.'
 		);
-		expect(alerted?.text).toContain('What’s missing: Which gift it’s for');
-		expect(alerted?.text).toContain('Subscription field: donation_id');
+		expect(alerted?.text).toContain('Missing subscription field: donation_id');
 	});
 
 	it.each(unattributable)('writes nothing at all for a commitment with %s', async (_, metadata) => {
@@ -2068,6 +2067,7 @@ describe('settleDelivery() — a collection the books cannot take', () => {
 	});
 
 	it('answers a commitment the table itself refuses', async () => {
+		await authorizeGift();
 		const mail = mailer();
 
 		const result = await settleDelivery(
@@ -2082,7 +2082,10 @@ describe('settleDelivery() — a collection the books cannot take', () => {
 		// identically on every redelivery — so it is answered rather than held open for three days.
 		expect(result).toMatchObject({ ok: true, outcome: 'unmatched' });
 		expect(mail.sent.map((m) => m.to)).toEqual(['ops@hope.example']);
-		expect(await db.select().from(donation)).toHaveLength(0);
+		expect(mail.sent[0]?.text).toContain(`Donor ID: ${CONTACT_ID}`);
+		expect(mail.sent[0]?.text).toContain(`Form ID: ${FORM_ID}`);
+		expect(await db.select().from(recurringPlan)).toHaveLength(0);
+		expect(await db.select().from(entryGroup)).toHaveLength(0);
 	});
 });
 
@@ -2280,7 +2283,7 @@ describe('settleDelivery() — a commitment whose cadence the metadata does not 
 			DELIVERY
 		);
 
-		// the subscription does name the gift here, so the alert says what it is missing instead.
+		// the subscription does name the gift here, so the alert says what is wrong with its schedule instead.
 		const alerted = mail.sent[0];
 		expect(alerted?.subject).toBe(
 			'A recurring gift payment came in on a schedule that can’t be recorded'
@@ -2289,10 +2292,9 @@ describe('settleDelivery() — a commitment whose cadence the metadata does not 
 			'A payment on a recurring gift went through, but its Stripe subscription charges on a ' +
 				'schedule your donations app can’t record, so the money isn’t in your records.'
 		);
-		expect(alerted?.text).toContain('What’s missing: How often it charges');
+		expect(alerted?.text).toContain('Schedule: weekly');
+		expect(alerted?.text).toContain('Schedules that can be recorded: monthly or yearly');
 		expect(alerted?.text).toContain('Subscription field: interval');
-		expect(alerted?.text).toContain('Its value: weekly');
-		expect(alerted?.text).toContain('Values that can be recorded: monthly or yearly');
 		expect(alerted?.text).not.toContain('which gift');
 	});
 });

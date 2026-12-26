@@ -3,7 +3,7 @@ import { RecordPanel, type RecordRow, recordLines } from '../components/record';
 import { formatDate, formatMoney } from '../format';
 import type { EmailTemplate } from '../template';
 import { EMPLOYER_SUBJECT_MAX, employerName, singleLine } from './employer';
-import { AFTER_REFUNDS_LABEL, GIFT_AMOUNT_LABEL, giftAmountRows } from './gift-amount';
+import { giftAmountRows } from './gift-amount';
 import { GiftPageSentence, giftPageLine } from './gift-page';
 import { greetingFor } from './greeting';
 
@@ -38,9 +38,12 @@ export interface MatchPackData {
 	/** the employer the donor named, as typed. capped and kept to one line here. */
 	readonly employer: string;
 	readonly filer: MatchFiler;
-	/** minor units — what is left of the gift after the refunds that stand on it, on its own row where that is less. */
+	/**
+	 * minor units — what is left of the gift after the refunds that stand on it: the amount to file, on
+	 * a row of its own where it is less than `givenMinor`.
+	 */
 	readonly amountMinor: number;
-	/** minor units — what was given, the receipt's figure, which the amount row states. */
+	/** minor units — what was given, the receipt's figure, printed in either case. */
 	readonly givenMinor: number;
 	/** ISO-4217, uppercase. */
 	readonly currency: string;
@@ -60,7 +63,7 @@ export interface MatchPackData {
 	readonly reminds: boolean;
 }
 
-/** the block's labels, in one place so the two arms cannot word the record differently. */
+/** the block's labels but the amount's, which `giftAmountRows` gives. */
 const LABELS = {
 	nonprofit: 'Nonprofit',
 	ein: 'EIN',
@@ -101,8 +104,8 @@ export function template(data: MatchPackData): EmailTemplate {
 	];
 	/** the text arm's label column, wide enough for the longest label printed and two spaces. */
 	const labelWidth = Math.max(...rows.map(({ label }) => label.length)) + 2;
-	/** the amount in bold is what is left to match. */
-	const emphasised = [amounts.length === 1 ? GIFT_AMOUNT_LABEL : AFTER_REFUNDS_LABEL];
+	/** the amount in bold is the one to file. */
+	const emphasised = [amounts[0].label];
 
 	return {
 		subject,

@@ -124,6 +124,24 @@ describe('adminAlert.template', () => {
 		expect(message.text).toContain('Run docker compose logs app. Then reply.');
 	});
 
+	/** a donor types their own name, and a backtick in it is not the start of a literal. */
+	it('prints a backtick inside a name as it was typed, beside a literal set without its own', async () => {
+		const message = await rendered({
+			facts: [
+				{ label: 'Donor', value: 'Dana O`Neil' },
+				{ label: 'Reason', value: 'The log has the cause: `docker compose logs app`.' }
+			],
+			action: 'Find the gift from Dana O`Neil. The donor’s email is `dana@example.org`. Then reply.'
+		});
+		for (const line of [
+			'Donor: Dana O`Neil',
+			'Reason: The log has the cause: docker compose logs app.',
+			'Find the gift from Dana O`Neil. The donor’s email is dana@example.org. Then reply.'
+		]) {
+			expect(message.text).toContain(line);
+		}
+	});
+
 	// a fact's value is frequently something a third party sent — an error string off a
 	// webhook, a host's SMTP reply — and it lands in markup.
 	it('escapes every value in the HTML arm', async () => {

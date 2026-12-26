@@ -1027,7 +1027,7 @@ function restatement(db: Db, target: Target, settlement: Settlement): BatchItem<
 }
 
 /**
- * the coin and amount a settled crypto payment received, as its receipt prints them, or null.
+ * the coin, network and amount a settled crypto payment received, as its receipt prints them, or null.
  *
  * the coin is named off the list the donor picked it from (`SettleDeps.payableCoins`). a coin that
  * list does not hold — enabled since it was cached, or a deposit in a coin nobody picked — is named
@@ -1317,13 +1317,13 @@ async function revalued(deps: SettleDeps, target: Target, settlement: Settlement
 			{ label: 'Gift ID', value: target.donation.id },
 			{ label: `${processor} payment ID`, value: settlement.providerTxnId },
 			{ label: 'Recorded amount', value: coinsSaid(target.payment) },
+			{ label: 'Reported amount', value: coinsSaid(settlement.arrival) },
 			{
 				label: 'Recorded value',
 				value: alertMoney(target.payment.amountMinor, target.payment.currency)
 			},
-			{ label: 'Amount now reported', value: coinsSaid(settlement.arrival) },
 			{
-				label: 'Value now reported',
+				label: 'Reported value',
 				value: alertMoney(settlement.amountMinor, settlement.currency)
 			}
 		],
@@ -1508,10 +1508,7 @@ async function unmatchedDeposit(
 			{ label: `${processor} event ID`, value: eventId },
 			{ label: `${processor} payment ID`, value: settlement.providerTxnId },
 			{ label: 'Sent to the address of payment', value: repeatOf },
-			{
-				label: 'Received',
-				value: `${settlement.arrival?.coinAmount ?? ''} ${settlement.arrival?.coin ?? ''}`
-			},
+			{ label: 'Received', value: coinsSaid(settlement.arrival) },
 			{ label: 'Amount', value: alertMoney(settlement.amountMinor, settlement.currency) }
 		],
 		action: `Find both payments in your ${processor} dashboard and record the gift yourself.`

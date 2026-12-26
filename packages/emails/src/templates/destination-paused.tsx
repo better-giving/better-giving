@@ -14,7 +14,8 @@ import { FOOTER } from './admin-alert';
 // the destination is named by its host alone. the path or query of a webhook address can hold a
 // secret, as Slack's does
 // (https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/), and no member can
-// open the page that shows the whole address. the host is set as a ../components/literal.tsx.
+// open the page that shows the whole address. the host is set as a literal
+// (../components/literal.tsx).
 // "destination" is the one word for it, in this mail as on every screen.
 //
 // pure, the same as the alert: a model in, a subject and a body out. the address of the

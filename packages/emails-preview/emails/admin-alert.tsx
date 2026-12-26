@@ -13,7 +13,7 @@ export default function AdminAlert() {
 			{ label: 'Status', value: '500' }
 		],
 		action:
-			'Replay the event from the Stripe dashboard. If it fails again, the app’s log has the cause: ' +
-			'`docker compose logs app`.'
+			'Replay the event from the Stripe dashboard. If it fails again, the command ' +
+			'`docker compose logs app` shows the cause in the app’s log.'
 	}).node;
 }
