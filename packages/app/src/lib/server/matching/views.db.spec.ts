@@ -152,7 +152,7 @@ describe('the gift page', () => {
 			refundedAt: null,
 			filing: { amountMinor: 10_000, givenMinor: 15_000 }
 		});
-		expect(page?.copyText).toContain('Gift amount: USD 100.00 after refunds, of USD 150.00 given');
+		expect(page?.copyText).toContain('Amount to file: USD 100.00\nAmount given: USD 150.00\n');
 	});
 
 	it('takes nothing off for a dispute still open, and calls a lost one no refund', async () => {

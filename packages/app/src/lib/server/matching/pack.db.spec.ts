@@ -167,7 +167,7 @@ describe('the pack', () => {
 
 		await sendOwedPack({ db, email: mail.port, giftOrigin: PINNED }, donationId, T0);
 
-		expect(mail.sent[0]?.text).toContain('USD 100.00 after refunds, of USD 150.00 given');
+		expect(mail.sent[0]?.text).toMatch(/Amount to file +USD 100\.00\nAmount given +USD 150\.00\n/);
 	});
 
 	it('is not sent for a gift that has not reached the books', async () => {

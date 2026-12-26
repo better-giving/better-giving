@@ -17,6 +17,7 @@ import {
 	TEXT_CODE,
 	TEXT_SMALL
 } from '../tokens';
+import { withoutNetwork } from './coin-name';
 import { greetingFor } from './greeting';
 
 // the donor's "here is where to send your crypto gift", sent when they are shown an address.
@@ -140,17 +141,6 @@ const TOTAL_VALUED =
 
 /** nothing has arrived, so nothing may read as receipted. */
 export const NOT_A_RECEIPT = 'This email is not a receipt. Nothing has arrived yet.';
-
-/**
- * the coin's name without the `(network)` it ends on, where that names this payment's network: the
- * network has a row of its own.
- */
-function withoutNetwork(coinName: string, network: string): string {
-	const bracketed = ` (${network})`;
-	return coinName.toLowerCase().endsWith(bracketed.toLowerCase())
-		? coinName.slice(0, -bracketed.length)
-		: coinName;
-}
 
 interface Row extends RecordRow {
 	/**

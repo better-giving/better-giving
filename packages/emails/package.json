@@ -5,6 +5,7 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
+		"./gift-amount": "./src/templates/gift-amount.ts",
 		"./render": "./src/render.ts"
 	},
 	"scripts": {

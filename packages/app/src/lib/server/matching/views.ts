@@ -1,4 +1,4 @@
-import { formatDate, giftAmount } from '@better-giving/emails';
+import { formatDate, formatMoney, giftAmountRows } from '@better-giving/emails';
 import { and, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
 import { authUser } from '../db/auth-schema';
 import type { Db } from '../db/client';
@@ -34,7 +34,8 @@ export type FilingDetails = {
 	readonly amountMinor: number;
 	/**
 	 * what was given, the receipt's figure (`MatchGift.totalMinor`): where `amountMinor` is less,
-	 * the amount is stated as both (`giftAmount` and `amountAfterRefunds` in @better-giving/emails).
+	 * the amount is stated as both (`giftAmountRows` and `amountAfterRefunds` in
+	 * @better-giving/emails/gift-amount).
 	 */
 	readonly givenMinor: number;
 	readonly currency: string;
@@ -147,7 +148,9 @@ export function filingDetailsText(filing: FilingDetails): string {
 		['Nonprofit', filing.nonprofit],
 		['EIN', filing.ein],
 		['Mailing address', filing.mailingAddress],
-		['Gift amount', giftAmount(filing.amountMinor, filing.givenMinor, filing.currency)],
+		...giftAmountRows(filing.amountMinor, filing.givenMinor, (minor) =>
+			formatMoney(minor, filing.currency)
+		).map(({ label, value }): [string, string] => [label, value]),
 		['Gift date', formatDate(filing.givenAt)],
 		['Receipt', receipt]
 	];

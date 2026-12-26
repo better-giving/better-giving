@@ -1577,10 +1577,8 @@ describe('settleDelivery() — a send that faults after the delivery was dealt w
 		await settleDelivery(deps({ email: mail.port, provider: failedAch() }), DELIVERY);
 
 		const report = mail.sent.find((m) => m.subject.includes('Emails about a payment failed'));
-		expect(report?.text).toContain(
-			'If the test works, send this email to whoever set up this site. The app’s log has the ' +
-				'cause: `docker compose logs app`.'
-		);
+		expect(report?.text).toContain('send this email to whoever set up this site');
+		expect(report?.text).toMatch(/[^`]docker compose logs app[^`]/);
 		expect(report?.text).not.toContain('pnpm');
 	});
 
@@ -2018,24 +2016,37 @@ describe('settleDelivery() — a crypto gift valued at what arrived', () => {
 		expect(charge?.lines.map((l) => l.amountMinor).sort((a, b) => a - b)).toEqual([-8_000, 8_000]);
 	});
 
-	it('receipts the coin by the name the donor picked it by, with the amount received and its value', async () => {
-		await pendingCrypto();
+	it('receipts the coin by the name the donor picked it by, with its network, the amount received and its value', async () => {
+		const usdt = { coin: 'usdttrc20', network: 'Tron' };
+		await pendingCrypto({
+			deposit: { ...usdt, validUntil: new Date('2026-08-08T09:00:00.000Z') }
+		});
 		const mail = mailer();
 
 		await settleDelivery(
 			deps({
-				provider: nowpayments(),
+				provider: nowpayments(
+					arrived({
+						arrival: {
+							coin: usdt.coin,
+							coinAmount: '19.36121163',
+							valuedBy: 'arrival_rate',
+							repeatOf: null
+						}
+					})
+				),
 				email: mail.port,
 				payableCoins: async () => [
-					{ coin: 'xrp', name: 'Ripple', network: 'xrp', ticker: 'xrp', memoRequired: true }
+					{ ...usdt, name: 'Tether USD (Tron)', ticker: 'usdt', memoRequired: false }
 				]
 			}),
 			DELIVERY
 		);
 
 		const receipt = mail.sent.find((m) => m.to === 'ada@example.org');
-		expect(receipt?.text).toContain('Ripple');
-		expect(receipt?.text).toContain('19.36121163');
+		expect(receipt?.text).toMatch(
+			/Coin +Tether USD\nNetwork +Tron\nAmount received +19\.36121163\n/
+		);
 		expect(receipt?.text).toContain('80.00');
 	});
 
@@ -2109,7 +2120,14 @@ describe('settleDelivery() — a crypto gift valued at what arrived', () => {
 
 		expect(result).toMatchObject({ ok: true, outcome: 'already_posted' });
 		expect(mail.sent.map((m) => m.to)).toEqual(['ops@hope.example']);
-		expect(mail.sent[0]?.text).toContain('Recorded as: 19.36121163 xrp, USD 80.00');
+		for (const fact of [
+			'Recorded amount: 19.36121163 XRP',
+			'Recorded value: USD 80.00',
+			'Reported amount: 19.5 XRP',
+			'Reported value: USD 81.00'
+		]) {
+			expect(mail.sent[0]?.text.split('\n')).toContain(fact);
+		}
 		expect(mail.sent[0]?.text).toContain('with the recorded amount above');
 		const [row] = await db.select().from(donation).where(eq(donation.id, gift.donationId));
 		expect(row?.totalMinor).toBe(8_000);

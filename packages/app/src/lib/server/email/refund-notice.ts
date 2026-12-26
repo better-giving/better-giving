@@ -26,8 +26,8 @@ export interface RefundNoticeInput {
 	readonly refundedMinor: number;
 	/**
 	 * minor units — what the gift collected less every refund of it that stands, this one included;
-	 * zero once the whole gift is refunded, and what the subject is read from. a dispute still open
-	 * takes nothing off it.
+	 * zero once the whole gift is refunded. a dispute still open takes nothing off it. the subject,
+	 * the other refunds and the part never deductible are worked out from it.
 	 */
 	readonly remainingMinor: number;
 	/**

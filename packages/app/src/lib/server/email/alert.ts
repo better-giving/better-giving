@@ -59,8 +59,8 @@ export const TEST_THE_SMTP_SETTINGS =
  * is in the app's log, which the person reading the alert may not be the one able to read.
  */
 export const SEND_THIS_TO_WHOEVER_SET_IT_UP =
-	' If the test works, send this email to whoever set up this site. The app’s log has the cause: ' +
-	'`docker compose logs app`.';
+	' If the test works, send this email to whoever set up this site. The command ' +
+	'`docker compose logs app` shows the cause in the app’s log.';
 
 /** how an action ends where an email did not go and nothing sends it again. */
 export const NO_RESEND =

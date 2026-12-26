@@ -237,16 +237,13 @@ describe('the cards a gift’s stamps stand', () => {
 		expect(root.textContent).not.toContain('after refunds');
 	});
 
-	it('states what is left beside what was given after a partial refund, as the copied details do', async () => {
-		const partial = view({ filing: { amountMinor: 10000 } });
-		const { root } = await page(partial);
+	it('states the amount to file beside what was given after a partial refund', async () => {
+		const { root } = await page(view({ filing: { amountMinor: 10000 } }));
 
-		expect(rows(root)).toContainEqual(['Gift amount', '$100.00 after refunds, of $150.00 given']);
+		expect(rows(root)).toContainEqual(['Amount to file', '$100.00']);
+		expect(rows(root)).toContainEqual(['Amount given', '$150.00']);
 		expect(root.querySelector('.gift-sum')?.textContent).toBe(
 			'$100.00 after refunds, of $150.00 given on November 12, 2026'
-		);
-		expect(partial.copyText).toContain(
-			'Gift amount: USD 100.00 after refunds, of USD 150.00 given'
 		);
 	});
 

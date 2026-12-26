@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import {
 	BANNER_BG,
 	box,
@@ -11,6 +11,7 @@ import {
 	TEXT_CODE
 } from '../tokens';
 import { Divider, Heading, Layout, Paragraph, SmallPrint } from '../components/layout';
+import { Literal } from '../components/literal';
 import type { EmailTemplate } from '../template';
 
 // operational mail to the people who run this deployment — a webhook that stopped arriving, a send
@@ -49,7 +50,10 @@ export interface AdminAlertData {
 	 * "there is nothing to show" is something a caller said instead of something it forgot.
 	 */
 	readonly facts: readonly AlertFact[];
-	/** what to do about it, or `null` when there is nothing to do. */
+	/**
+	 * what to do about it, or `null` when there is nothing to do. a command or an address between
+	 * backticks is set as a literal (../components/literal.tsx), and the backticks are not printed.
+	 */
 	readonly action: string | null;
 }
 
@@ -70,7 +74,7 @@ export function template(data: AdminAlertData): EmailTemplate {
 				{data.facts.length === 0 ? null : <Facts facts={data.facts} emphasised={[]} />}
 				{data.action === null ? null : (
 					<p style={ACTION_STYLE}>
-						<strong>What to do:</strong> {data.action}
+						<strong>What to do:</strong> {literalsSet(data.action)}
 					</p>
 				)}
 				<Divider />
@@ -78,6 +82,25 @@ export function template(data: AdminAlertData): EmailTemplate {
 			</Layout>
 		)
 	};
+}
+
+/**
+ * a part between a pair of backticks. the first of the pair starts the text or follows a space, so a
+ * backtick inside a word somebody typed is printed as typed.
+ */
+const LITERAL = /(?<!\S)`([^`]+)`/g;
+
+/** the text with each literal in it set as one, without its backticks. */
+function literalsSet(text: string): ReactNode[] {
+	return text.split(LITERAL).map((part, index) =>
+		index % 2 === 1 ? (
+			<Literal key={`${index}`} onTint>
+				{part}
+			</Literal>
+		) : (
+			part
+		)
+	);
 }
 
 /** why it arrived, said on every message: a member is reading it in their own inbox. */
@@ -99,14 +122,21 @@ export function Facts({
 	/** the labels whose values are set in bold. */
 	readonly emphasised: readonly string[];
 }) {
-	return facts.map(({ label, value }, index) => (
-		<p key={`${label}: ${value}`} style={index === facts.length - 1 ? LAST_FACT_STYLE : FACT_STYLE}>
-			<span style={FACT_LABEL_STYLE}>{label}:</span>{' '}
-			<code style={FACT_VALUE_STYLE}>
-				{emphasised.includes(label) ? <strong>{value}</strong> : value}
-			</code>
-		</p>
-	));
+	return facts.map(({ label, value }, index) => {
+		// a command quoted in a value needs no backticks: the whole value is already in the code face.
+		const shown = value.replace(LITERAL, '$1');
+		return (
+			<p
+				key={`${label}: ${value}`}
+				style={index === facts.length - 1 ? LAST_FACT_STYLE : FACT_STYLE}
+			>
+				<span style={FACT_LABEL_STYLE}>{label}:</span>{' '}
+				<code style={FACT_VALUE_STYLE}>
+					{emphasised.includes(label) ? <strong>{shown}</strong> : shown}
+				</code>
+			</p>
+		);
+	});
 }
 
 const FACT_STYLE: CSSProperties = {

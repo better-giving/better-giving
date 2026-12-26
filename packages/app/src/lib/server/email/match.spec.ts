@@ -78,15 +78,6 @@ describe('renderMatchPack', () => {
 		}
 	});
 
-	it('states what is left after refunds beside what was given, in both arms', async () => {
-		const result = await renderMatchPack(pack({ amountMinor: 10_000 }));
-
-		if (!result.ok) throw new Error(result.detail);
-		for (const arm of [result.message.text, result.message.html]) {
-			expect(arm).toContain('USD 100.00 after refunds, of USD 150.00 given');
-		}
-	});
-
 	it('joins an address with no second line, region or postcode', async () => {
 		const result = await renderMatchPack(
 			pack({ org: { ...ORG, addressLine2: null, region: null, postalCode: null } })

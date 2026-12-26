@@ -1,9 +1,9 @@
 import { Divider, Heading, Layout, Paragraph, SmallPrint } from '../components/layout';
 import { RecordPanel, type RecordRow, recordLines } from '../components/record';
-import { formatDate } from '../format';
+import { formatDate, formatMoney } from '../format';
 import type { EmailTemplate } from '../template';
 import { EMPLOYER_SUBJECT_MAX, employerName, singleLine } from './employer';
-import { giftAmount } from './gift-amount';
+import { giftAmountRows } from './gift-amount';
 import { GiftPageSentence, giftPageLine } from './gift-page';
 import { greetingFor } from './greeting';
 
@@ -38,9 +38,12 @@ export interface MatchPackData {
 	/** the employer the donor named, as typed. capped and kept to one line here. */
 	readonly employer: string;
 	readonly filer: MatchFiler;
-	/** minor units — what is left of the gift after the refunds that stand on it. */
+	/**
+	 * minor units — what is left of the gift after the refunds that stand on it: the amount to file, on
+	 * a row of its own where it is less than `givenMinor`.
+	 */
 	readonly amountMinor: number;
-	/** minor units — what was given, the receipt's figure; the amount row states it where it is more. */
+	/** minor units — what was given, the receipt's figure, printed in either case. */
 	readonly givenMinor: number;
 	/** ISO-4217, uppercase. */
 	readonly currency: string;
@@ -60,18 +63,14 @@ export interface MatchPackData {
 	readonly reminds: boolean;
 }
 
-/** the block's labels, in one place so the two arms cannot word the record differently. */
+/** the block's labels but the amount's, which `giftAmountRows` gives. */
 const LABELS = {
 	nonprofit: 'Nonprofit',
 	ein: 'EIN',
 	address: 'Address',
-	amount: 'Gift amount',
 	date: 'Gift date',
 	receipt: 'Receipt'
 } as const;
-
-/** the text arm's label column, wide enough for the longest label and two spaces. */
-const LABEL_WIDTH = Math.max(...Object.values(LABELS).map((label) => label.length)) + 2;
 
 const LEAD = 'Here is what the portal will ask for:';
 const MARK_FILED = 'When you have filed, mark it on your gift page:';
@@ -90,16 +89,23 @@ export function template(data: MatchPackData): EmailTemplate {
 		`Thank you for naming your employer. If ${employer} matches gifts, you claim the match ` +
 		"yourself through its giving portal. We can't say whether it matches or how much; its " +
 		'portal or HR team can.';
+	const amounts = giftAmountRows(data.amountMinor, data.givenMinor, (minor) =>
+		formatMoney(minor, data.currency)
+	);
 	const rows: readonly RecordRow[] = [
 		{ label: LABELS.nonprofit, value: data.filer.legalName },
 		{ label: LABELS.ein, value: data.filer.ein },
 		...(data.filer.address === null ? [] : [{ label: LABELS.address, value: data.filer.address }]),
-		{ label: LABELS.amount, value: giftAmount(data.amountMinor, data.givenMinor, data.currency) },
+		...amounts,
 		{ label: LABELS.date, value: formatDate(data.givenAt) },
 		...(data.receiptSentAt === null
 			? []
 			: [{ label: LABELS.receipt, value: `Emailed to you on ${formatDate(data.receiptSentAt)}` }])
 	];
+	/** the text arm's label column, wide enough for the longest label printed and two spaces. */
+	const labelWidth = Math.max(...rows.map(({ label }) => label.length)) + 2;
+	/** the amount in bold is the one to file. */
+	const emphasised = [amounts[0].label];
 
 	return {
 		subject,
@@ -112,7 +118,7 @@ export function template(data: MatchPackData): EmailTemplate {
 			'',
 			LEAD,
 			'',
-			...recordLines(rows, LABEL_WIDTH),
+			...recordLines(rows, labelWidth),
 			'',
 			giftPageLine(markFiled, data.giftPageUrl),
 			...(data.reminds ? ['', '--', ONE_REMINDER] : [])
@@ -123,7 +129,7 @@ export function template(data: MatchPackData): EmailTemplate {
 				<Paragraph>{greeting}</Paragraph>
 				<Paragraph>{thanks}</Paragraph>
 				<Paragraph>{LEAD}</Paragraph>
-				<RecordPanel lead={null} rows={rows} emphasised={[LABELS.amount]} />
+				<RecordPanel lead={null} rows={rows} emphasised={emphasised} />
 				<GiftPageSentence lead={markFiled} url={data.giftPageUrl} />
 				{data.reminds ? (
 					<>
