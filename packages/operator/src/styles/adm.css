@@ -6242,50 +6242,121 @@
 		gap: var(--admin-space-7);
 	}
 
-	/* the Claude & ChatGPT screen: the live connections, one under another, each its key, its
-	   facts and the press that ends it. */
-	.adm-connections > * + * {
-		margin-block-start: var(--admin-space-6);
-		padding-block-start: var(--admin-space-6);
-		border-block-start: var(--admin-rule);
+	/* the AI screen's connected assistants (packages/app/src/lib/admin/connector/connections.tsx):
+	   the table where the list's own column has room for every fact on one row, and one block per
+	   connection where it hasn't. */
+	.adm-connections {
+		container: connections / inline-size;
+	}
+
+	.adm-connections__table {
+		display: none;
+	}
+
+	.adm-connections__stack {
+		/* raw-length-ok: the width a connection's name and its press still read as one line at. */
+		max-inline-size: 40rem;
+	}
+
+	/* raw-length-ok: the table's six columns on one row, with the longest usual name in them. */
+	@container connections (min-width: 56rem) {
+		.adm-connections__table {
+			display: block;
+		}
+
+		.adm-connections__stack {
+			display: none;
+		}
 	}
 
 	.adm-connection {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
 		gap: var(--admin-space-4) var(--admin-space-6);
 		align-items: start;
+		padding-block: var(--admin-space-6);
 	}
 
-	.adm-connection__key {
-		font-weight: var(--admin-value-weight);
+	.adm-connection:first-child {
+		padding-block-start: 0;
+	}
+
+	.adm-connection + .adm-connection {
+		border-block-start: var(--admin-rule);
+	}
+
+	.adm-connection__name {
+		font-size: var(--admin-subhead-size);
+		font-weight: var(--admin-subhead-weight);
+		line-height: var(--admin-subhead-lh);
 		overflow-wrap: anywhere;
 	}
 
-	.adm-connection__facts {
-		display: grid;
-		grid-template-columns: max-content minmax(0, 1fr);
-		gap: var(--admin-space-2) var(--admin-space-5);
-		font-size: var(--admin-caption-size);
-		line-height: var(--admin-caption-lh);
+	.adm-connection > .adm-pairs {
+		grid-column: 1 / -1;
 	}
 
-	.adm-connection__facts > dt {
+	/* an assistant's logo and its name. the logo is the size of the letters and stands on the name's
+	   first line. taken by its top, since its baseline is the logo's foot, and a row's other words
+	   would stand lower than the name. */
+	.adm-assistant {
+		display: inline-flex;
+		align-items: start;
+		vertical-align: top;
+		gap: var(--admin-space-4);
+	}
+
+	/* raw-length-ok: 1em — the logo is sized to the letters it stands with. */
+	.adm-assistant__logo,
+	.adm-assistant__general {
+		flex: none;
+		inline-size: 1em;
+		block-size: 1em;
+		margin-block-start: calc((1lh - 1em) / 2);
+	}
+
+	.adm-assistant__logo {
+		border-radius: 22%;
+	}
+
+	/* OpenAI publishes its white mark for a black ground. */
+	.adm-assistant__logo--chatgpt {
+		background: black; /* raw-colour-ok: another company's own ground, which no theme moves. */
+	}
+
+	.adm-assistant__general {
 		color: var(--admin-ink-muted);
 	}
 
-	.adm-connection__facts > dd {
+	/* short facts under the thing they are about, each term in a narrow column before its value. */
+	.adm-pairs {
+		display: grid;
+		/* raw-length-ok: the longest of the terms these lists hold, on one line. */
+		grid-template-columns: 6rem minmax(0, 1fr);
+		gap: var(--admin-space-2) 0;
+		font-size: var(--admin-body-size);
+		line-height: var(--admin-aside-lh);
+	}
+
+	.adm-pairs > dt {
+		color: var(--admin-ink-muted);
+	}
+
+	.adm-pairs > dd {
 		overflow-wrap: anywhere;
 	}
 
-	@media (min-width: 44rem) {
-		.adm-connection {
-			grid-template-columns: minmax(0, 1fr) auto;
-		}
+	/* a press's words, holding the width of the longest thing the press ever says. */
+	.adm-steady {
+		display: inline-grid;
+		justify-items: center;
+	}
 
-		.adm-connection__press {
-			grid-column: 2;
-			grid-row: 1 / span 2;
-		}
+	.adm-steady::after {
+		content: attr(data-widest);
+		block-size: 0;
+		overflow: hidden;
+		visibility: hidden;
 	}
 
 	/* the Allow screen: one panel near the top of a page of its own, with the chat's mark and Better

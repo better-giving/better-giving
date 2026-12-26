@@ -251,7 +251,7 @@ describe('the Allow screen', () => {
 
 describe('the code exchange', () => {
 	it('mints a connector key once, and refuses the code a second time', async () => {
-		const code = await issueCode(h.db, 'staff');
+		const code = await issueCode(h.db, 'staff', null);
 		const first = await call('exchange', '/exchange', { method: 'POST', body: { code } });
 		const second = await call('exchange', '/exchange', { method: 'POST', body: { code } });
 
@@ -281,8 +281,19 @@ describe('the code exchange', () => {
 		expect(await refused.json()).toMatchObject({ code: 'key_refused' });
 	});
 
+	it.each([
+		['claude', 'claude'],
+		['Claude%20Pro', null]
+	])('keeps the assistant Allow was asked for, %s, on the key as %s', async (client, app) => {
+		const allowed = await pressAllow(h.deployer, 'allow', `st-123&client=${client}`);
+		const code = new URL(allowed.headers.get('location') ?? '').searchParams.get('code');
+		await call('exchange', '/exchange', { method: 'POST', body: { code } });
+
+		expect((await listConnections(h.db)).map((row) => row.app)).toEqual([app]);
+	});
+
 	it('mints one key between two redemptions of one code racing each other', async () => {
-		const code = await issueCode(h.db, 'staff');
+		const code = await issueCode(h.db, 'staff', null);
 
 		const minted = await Promise.all([redeemCode(h.db, code), redeemCode(h.db, code)]);
 
@@ -293,7 +304,7 @@ describe('the code exchange', () => {
 	});
 
 	it('refuses a code past its ten minutes', async () => {
-		const code = await issueCode(h.db, 'staff', new Date(Date.now() - CODE_TTL_MS - 1));
+		const code = await issueCode(h.db, 'staff', null, new Date(Date.now() - CODE_TTL_MS - 1));
 		const response = await call('exchange', '/exchange', { method: 'POST', body: { code } });
 
 		expect(response.status).toBe(400);
@@ -472,7 +483,7 @@ describe('revoke and cleanup from the connector', () => {
 			key,
 			body: { target: { kind: 'campaign', id } }
 		});
-		await issueCode(h.db, 'staff');
+		await issueCode(h.db, 'staff', null);
 		const later = new Date(Date.now() + LEFTOVER_KEEP_MS + 60 * 60_000);
 
 		await sweepConnectorLeftovers(h.db, later);
@@ -618,7 +629,7 @@ describe('Revoke on the dashboard', () => {
 			{ env: DEPLOYMENT.env }
 		);
 
-		expect(await pressed.json()).toEqual({ revoked: true });
+		expect(pressed.status).toBe(303);
 		const after = await call('campaigns', '/campaigns', { key });
 		expect(after.status).toBe(401);
 		expect(await after.json()).toMatchObject({ code: 'key_refused' });

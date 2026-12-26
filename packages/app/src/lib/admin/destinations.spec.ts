@@ -39,7 +39,7 @@ describe('the rail', () => {
 					['Webhooks', '/admin/integrations/webhooks'],
 					['QuickBooks', '/admin/integrations/quickbooks'],
 					['Zapier', '/admin/integrations/zapier'],
-					['Claude & ChatGPT', '/admin/integrations/connector']
+					['AI', '/admin/integrations/connector']
 				]
 			]
 		]);

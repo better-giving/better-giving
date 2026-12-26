@@ -13,6 +13,7 @@ import {
 import type { AnySQLiteColumn, SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { uuidv7 } from 'uuidv7';
 import { ACCOUNT_TYPES, type AccountType } from '../../accounts/types';
+import type { Assistant } from '../../connector/assistants';
 import { CONTACT_KINDS, type ContactKind } from '../../contacts/kinds';
 // type-only, so there is no runtime edge at all — and packages/form/src/v1.ts imports nothing, by
 // its own permanent rule, so no back-edge into this file is possible either. see
@@ -3442,7 +3443,7 @@ export const imageBytes = sqliteTable(
 /**
  * one connection from the central connector: the key it holds for this deployment, stored as its
  * hash. minted only when `/connector/v1/exchange` redeems a code the Allow screen issued, and listed
- * on the Claude & ChatGPT page with Revoke, which revokes it at once.
+ * on the AI page with Revoke, which revokes it at once.
  */
 export const connectorKey = sqliteTable(
 	'connector_key',
@@ -3468,8 +3469,13 @@ export const connectorKey = sqliteTable(
 		 * who revoked it: `dashboard` for Revoke, `connector` for the connector's own let-go and for
 		 * the sweep revoking a key the connector has stopped using.
 		 */
-		revokedBy: text('revoked_by').$type<'dashboard' | 'connector'>()
+		revokedBy: text('revoked_by').$type<'dashboard' | 'connector'>(),
 		// append new columns below this line — see rule 1 at the top of this file.
+		/**
+		 * the assistant this connection is from, off the code it was redeemed for. a label only: it
+		 * grants nothing. null for a request that named none this app knows, and for a setup key.
+		 */
+		app: text('app').$type<Assistant>()
 	},
 	(t) => [
 		uniqueIndex('connector_key_key_hash_idx').on(t.keyHash),
@@ -3503,8 +3509,10 @@ export const connectorCode = sqliteTable(
 		/** past this the code redeems nothing. */
 		expiresAt: at('expires_at').notNull(),
 		/** set by the one redemption that took it. */
-		usedAt: at('used_at')
+		usedAt: at('used_at'),
 		// append new columns below this line — see rule 1 at the top of this file.
+		/** the assistant the Allow screen named, which the key it becomes keeps (`connectorKey.app`). */
+		app: text('app').$type<Assistant>()
 	},
 	(t) => [
 		uniqueIndex('connector_code_code_hash_idx').on(t.codeHash),
