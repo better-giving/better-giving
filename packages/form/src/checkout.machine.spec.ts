@@ -377,6 +377,14 @@ describe('the amount step', () => {
 		expect(actor.getSnapshot().value).toBe('details');
 	});
 
+	it('refuses cents where a fund is the form’s first method and the donor picked none', () => {
+		const { actor } = harness({ config: { ...CONFIG, paymentMethods: ['daf', 'card'] } });
+		actor.send({ type: 'SET_AMOUNT', amountMinor: 2550 });
+		actor.send({ type: 'CONTINUE' });
+
+		expect(actor.getSnapshot().value).toBe('amount');
+	});
+
 	it('takes the amount back out of the draft when the donor withdraws it', () => {
 		// a donor who deletes what they typed has un-decided the amount, and the draft is where
 		// that has to land: an amount left in it is a gift the next press would carry into the
@@ -2258,10 +2266,10 @@ describe('a repeating gift no processor still up can take', () => {
 		paymentMethods: ['card', 'daf']
 	};
 
-	/** the review step of a $25 monthly gift, with the details behind it filled in. */
-	function monthlyAtGive(config: FormConfig = FUND_CONFIG) {
+	/** the review step of a monthly gift, $25 unless given, with the details behind it filled in. */
+	function monthlyAtGive(config: FormConfig = FUND_CONFIG, amountMinor = 2500) {
 		const h = harness({ config });
-		h.actor.send({ type: 'SET_AMOUNT', amountMinor: 2500 });
+		h.actor.send({ type: 'SET_AMOUNT', amountMinor });
 		h.actor.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
 		h.actor.send({ type: 'CONTINUE' });
 		h.actor.send({
@@ -2320,6 +2328,32 @@ describe('a repeating gift no processor still up can take', () => {
 
 		expect(pickedMethod(actor.getSnapshot().context)).toBe(method);
 		expect(actor.getSnapshot().context.payerDraft.method).toBe(method);
+	});
+
+	// a fund grants whole dollars, so its window would open on less than the review step states.
+	it('moves a gift with cents past a fund, to a method that takes it', () => {
+		const { actor } = monthlyAtGive(
+			{ ...FUND_CONFIG, paymentMethods: ['card', 'daf', 'venmo'] },
+			2550
+		);
+		actor.send({ type: 'REPEATING_UNAVAILABLE', up: ['daf', 'venmo'] });
+		actor.send({ type: 'MAKE_ONE_TIME' });
+
+		const { value, context } = actor.getSnapshot();
+		expect(value).toBe('give');
+		expect(context.payerDraft.method).toBe('venmo');
+		expect(context.fv).toMatchObject({ amountMinor: 2550, frequency: 'one_time' });
+	});
+
+	it('sends a gift with cents back to the first step where only a fund is up', () => {
+		const { actor } = monthlyAtGive(FUND_CONFIG, 2550);
+		actor.send({ type: 'REPEATING_UNAVAILABLE', up: ['daf'] });
+		actor.send({ type: 'MAKE_ONE_TIME' });
+
+		const { value, context } = actor.getSnapshot();
+		expect(value).toBe('amount');
+		expect(pickedMethod(context)).toBe('daf');
+		expect(context.draft).toMatchObject({ amountMinor: 2550, frequency: 'one_time' });
 	});
 
 	it('takes no such press while a repeating gift can still be paid', () => {

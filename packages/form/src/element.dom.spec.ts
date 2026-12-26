@@ -6611,11 +6611,16 @@ describe('where a payment provider paints', () => {
 		/** the donor at the review step of a monthly gift, on a form offering `rails`. */
 		async function atMonthlyReview(
 			rails: Pick<FormConfig, 'paymentMethods' | 'coins'>,
-			options: Options = {}
+			options: Options = {},
+			amount?: string
 		): Promise<Mounted> {
 			const card = await mount({ config: { ...CONFIG, ...rails }, ...options });
 			press(card.all('[part~="frequency-option"] input')[1] as HTMLElement);
 			press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
+			if (amount !== undefined) {
+				withdraw(card);
+				type(card.find('#amount-entry'), amount);
+			}
 			proceed(card);
 			type(card.find('#email'), 'donor@example.org');
 			type(card.find('#first-name'), 'Ada');
@@ -6657,6 +6662,17 @@ describe('where a payment provider paints', () => {
 			expect(card.find('[part~="payment"]').closest('.group')?.hasAttribute('hidden')).toBe(false);
 			// the fund's own button, in the box, is the press.
 			expect(card.find('[part~="submit"]').hidden).toBe(true);
+		});
+
+		it('asks for whole dollars where only a fund is up and the gift holds cents', async () => {
+			const card = await atMonthlyReview({ paymentMethods: ['card', 'daf'] }, {}, '25.50');
+			card.repeatingUnavailable(['daf']);
+			makeOneTime(card).click();
+
+			const entry = card.find('#amount-entry');
+			expect(card.find('.step-give').hidden).toBe(true);
+			expect(shows(card, '#amount-problem')).toBe('Enter whole dollars for a donor-advised fund');
+			expect(card.shadow.activeElement).toBe(entry);
 		});
 
 		// the press hides its own button, and PayPal draws nothing in the box, so Donate is next.

@@ -71,6 +71,13 @@
       "when": 1798295309206,
       "tag": "0009_connector_app",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798302454786,
+      "tag": "0010_giving_choice",
+      "breakpoints": true
     }
   ]
 }

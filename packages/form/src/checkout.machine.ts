@@ -1493,14 +1493,27 @@ function repeatingIsRefused(context: CheckoutContext): boolean {
 	);
 }
 
+/** the step `rail` grants a gift in the picked currency in, `undefined` where it takes the minor unit. */
+function grantStep(context: CheckoutContext, rail: PaymentMethod): number | undefined {
+	return feeRuleIn(context.config.currencies, pickedCurrency(context).code, rail)?.roundUpMinor;
+}
+
+/** whether `rail` takes the committed amount as it is, which a fund does not where it holds cents. */
+function takesAmount(context: CheckoutContext, rail: PaymentMethod): boolean {
+	const amountMinor = context.fv?.amountMinor ?? 0;
+	return roundUp(amountMinor, grantStep(context, rail)) === amountMinor;
+}
+
 /**
- * the rail a repeating gift is made one-time on: the one the donor is on while its processor is up,
- * and otherwise the first in the form's order whose processor is.
+ * the rail a repeating gift is made one-time on, of the ones whose processor is up: the one the donor
+ * is on, else the first in the form's order. one that takes the amount goes ahead of one that does not.
  */
 function railStillUp(context: CheckoutContext): PaymentMethod | undefined {
 	const up = context.repeatingUnavailable ?? [];
+	const able = up.filter((rail) => takesAmount(context, rail));
+	const rails = able.length > 0 ? able : up;
 	const picked = pickedMethod(context);
-	return up.find((rail) => rail === picked) ?? up[0];
+	return rails.find((rail) => rail === picked) ?? rails[0];
 }
 
 /** the coin amount on the draft as one estimate prices it, or `null` on any other draft. */
@@ -1566,15 +1579,11 @@ function heldOutOfBounds(context: CheckoutContext): number | null {
  */
 export function missingAmount(context: CheckoutContext): readonly AmountDecision[] {
 	const method = pickedMethod(context);
-	const rule =
-		method === undefined
-			? undefined
-			: feeRuleIn(context.config.currencies, pickedCurrency(context).code, method);
 	const missing = missingAmountDecisions(
 		context.draft,
 		context.config,
 		pricedMinor(context) ?? heldOutOfBounds(context),
-		rule?.roundUpMinor
+		method === undefined ? undefined : grantStep(context, method)
 	);
 	const { unit } = context.draft;
 	// a coin the account refused on this card is refused again (`refusedCoins`), so its amount is not
@@ -1948,6 +1957,12 @@ export const checkoutMachine = setup({
 		/** the review step offering the gift as one-time — see `oneTimeIsOfferedInstead`. */
 		repeatingIsRefused: ({ context }) => repeatingIsRefused(context),
 
+		/** the same offer, where every rail still up grants whole dollars and the amount holds cents. */
+		oneTimeNeedsAnotherAmount: ({ context }) => {
+			const rail = railStillUp(context);
+			return repeatingIsRefused(context) && rail !== undefined && !takesAmount(context, rail);
+		},
+
 		/**
 		 * the donor on a fund's rail may open its window: a one-time gift of money and every field the
 		 * receipt needs. a fund's grant repeats nowhere this deployment can match, so a repeating gift
@@ -2163,6 +2178,16 @@ export const checkoutMachine = setup({
 
 		/** a rate pick the gift moved out of the row undone (`standingContribution` above). */
 		standContribution: assign({ contribution: ({ context }) => standingContribution(context) }),
+
+		/** the gift committed to made one-time, on the rail it can be paid by (`railStillUp` above). */
+		makeOneTime: assign({
+			draft: ({ context }) => ({
+				...context.draft,
+				frequency: 'one_time',
+				method: railStillUp(context)
+			}),
+			fv: ({ context }) => context.fv && { ...context.fv, frequency: 'one_time' }
+		}),
 
 		/** the contribution box left, or a press made over it (`committedContribution` above). */
 		commitContribution: assign({
@@ -3102,21 +3127,18 @@ export const checkoutMachine = setup({
 				 * the donor taking the offer of a one-time gift in place of the repeating one no
 				 * processor still up can take. the step is entered again, so the attempt is begun
 				 * afresh and the estimate restated. the box stands the picked rail alone, so the gift
-				 * moves off one whose processor is down (`railStillUp`).
+				 * moves off one whose processor is down (`railStillUp`). an amount no rail still up takes
+				 * goes back to the first step, which refuses it.
 				 */
-				MAKE_ONE_TIME: {
-					guard: 'repeatingIsRefused',
-					target: 'give',
-					reenter: true,
-					actions: assign({
-						draft: ({ context }) => ({
-							...context.draft,
-							frequency: 'one_time',
-							method: railStillUp(context)
-						}),
-						fv: ({ context }) => context.fv && { ...context.fv, frequency: 'one_time' }
-					})
-				},
+				MAKE_ONE_TIME: [
+					{ guard: 'oneTimeNeedsAnotherAmount', target: 'amount', actions: 'makeOneTime' },
+					{
+						guard: 'repeatingIsRefused',
+						target: 'give',
+						reenter: true,
+						actions: 'makeOneTime'
+					}
+				],
 				/**
 				 * the marks, and from the last step every move they offer is backwards and so
 				 * unconditional.

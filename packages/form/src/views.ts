@@ -3249,6 +3249,11 @@ export function createCard(
 	oneTimeButton.addEventListener('click', () => {
 		madeOneTime = true;
 		now().oneTimeButton.onClick();
+		// the first step refuses the amount on the rail the gift moved to, and says why as its own press does.
+		if (now().state.step === 'amount') {
+			continueButton.click();
+			return;
+		}
 		// this button is hidden by the press, so the caret goes to the box, or to Donate where the rail
 		// draws nothing in the box.
 		(paymentGroup.hidden ? submitButton : payment).focus();
