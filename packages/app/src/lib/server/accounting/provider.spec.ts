@@ -32,7 +32,7 @@ describe('a failure', () => {
 		expect(failed('provider_error', 'QuickBooks answered 502.')).toEqual({
 			ok: false,
 			reason: 'provider_error',
-			detail: 'QuickBooks answered 502.',
+			detail: { problem: 'QuickBooks answered 502.', fix: null, message: null, code: null },
 			retryable: true
 		});
 	});

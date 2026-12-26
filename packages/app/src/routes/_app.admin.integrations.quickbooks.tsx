@@ -4,12 +4,14 @@ import { ActionMenu } from '@better-giving/operator/components/controls/ActionMe
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { SaveButton } from '@better-giving/operator/components/controls/SaveButton';
 import { CodeSlab, InlineCode } from '@better-giving/operator/components/data/CodeSlab';
+import { Disclosure } from '@better-giving/operator/components/data/Disclosure';
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { FieldMessage } from '@better-giving/operator/components/forms/FieldMessage';
 import { SelectWithNote } from '@better-giving/operator/components/forms/SelectWithNote';
 import { StatedValue } from '@better-giving/operator/components/forms/StatedValue';
 import { Stack } from '@better-giving/operator/components/shell/Layout';
 import { Banner } from '@better-giving/operator/components/status/Banner';
+import { Mark } from '@better-giving/operator/components/status/Mark';
 import { StatusLedger, StatusLine } from '@better-giving/operator/components/status/StatusLine';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { useSaveState } from '@better-giving/operator/save-state.react';
@@ -22,8 +24,14 @@ import {
 	useRef,
 	useState
 } from 'react';
-import { redirectDocument, type ShouldRevalidateFunctionArgs, useFetcher } from 'react-router';
+import {
+	Link,
+	redirectDocument,
+	type ShouldRevalidateFunctionArgs,
+	useFetcher
+} from 'react-router';
 import { z } from 'zod';
+import { PICKER_LABELS } from '$lib/accounting/picker-labels';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { screenTitle } from '$lib/admin/screen-title';
 import { buttonState } from '$lib/admin/save-button-state';
@@ -31,7 +39,7 @@ import { formPress } from '$lib/admin/unreached';
 import { resultFor, whichForm } from '$lib/admin/use-admin-form';
 import { defineForm, type FormRejection, WHICH_FORM } from '$lib/forms/definition';
 import { readAccountingDate } from '$lib/ledger/input-schema';
-import { retryFailedEntries } from '$lib/server/accounting/backlog';
+import { forgetWaitingReasons, retryFailedEntries } from '$lib/server/accounting/backlog';
 import { connectFlowOrigin, mintConnectLink } from '$lib/server/accounting/connect-link';
 import {
 	type ChosenAccount,
@@ -41,7 +49,11 @@ import {
 } from '$lib/server/accounting/connection';
 import { createAccountingProvider } from '$lib/server/accounting/factory';
 import { moveQuickbooksStartAt, previewQuickbooksStartAt } from '$lib/server/accounting/outbox';
-import { ACCOUNT_ROLES, type AccountRole } from '$lib/server/accounting/provider';
+import {
+	ACCOUNT_ROLES,
+	type AccountRole,
+	type RefusalWords
+} from '$lib/server/accounting/provider';
 import { fitsRole } from '$lib/server/accounting/quickbooks-accounts';
 import {
 	readQuickbooksScreen,
@@ -113,6 +125,10 @@ const START_FORM = defineForm({ id: START_ID, schema: z.object({ start_on: start
 
 /** what a member's session is told on opening or pressing anything on the deployer's page. */
 const NOT_HERE = 'Only whoever set up this site can manage QuickBooks.';
+
+/** a refusal's own two sentences as one, for a form's message. */
+const saysWhy = ({ problem, fix }: RefusalWords): string =>
+	fix === null ? problem : `${problem} ${fix}`;
 
 /** what a press that needs a company is told where none is connected. */
 const NOT_CONNECTED = 'No QuickBooks company is connected. Connect one, then try again.';
@@ -272,7 +288,15 @@ export async function action({ context, request }: Route.ActionArgs) {
 			return invalid(409, submission.reject({ formErrors: [NOT_CONNECTED] }));
 		}
 		const chart = await createAccountingProvider(context.get(platform).env, db).listAccounts();
-		if (!chart.ok) return invalid(500, submission.reject({ formErrors: [chart.detail] }));
+		if (!chart.ok) {
+			// a refused save leaves the page as it was loaded, so the sign-in shows only on a reload.
+			const { fix } = chart.detail;
+			const detail =
+				chart.reason === 'reconnect_needed' && fix === null
+					? { ...chart.detail, fix: 'Reload the page, then sign in again.' }
+					: chart.detail;
+			return invalid(500, submission.reject({ formErrors: [saysWhy(detail)] }));
+		}
 
 		const refused: Record<string, string[]> = {};
 		const chosen: Partial<Record<AccountRole, ChosenAccount | null>> = {};
@@ -300,6 +324,10 @@ export async function action({ context, request }: Route.ActionArgs) {
 			nowpaymentsBalance: chosen.nowpaymentsBalance ?? null,
 			undepositedFunds: chosen.undepositedFunds ?? null
 		});
+		await forgetWaitingReasons(
+			db,
+			ACCOUNT_ROLES.filter((role) => chosen[role] == null)
+		);
 		return { saved: true as const };
 	}
 }
@@ -330,6 +358,9 @@ type QuickbooksRead = Exclude<LoaderData['quickbooks'], 'unreadable'>;
 type Company = NonNullable<QuickbooksRead['company']>;
 type Role = keyof Company['picks'];
 type Holding = QuickbooksRead['holdings'][number];
+/** a reason entries were given up on for, and one entries wait on an account for. */
+type GivenUp = NonNullable<QuickbooksRead['backlog']>['reasons'][number];
+type Unpicked = QuickbooksRead['unpicked'][number];
 
 /** a press's answer where the server refused it, or where it never reached the server. */
 type Refused = { readonly form?: FormRejection };
@@ -350,17 +381,6 @@ const formRefusal = (form: { readonly id: string }, answer: Refused | undefined)
 /** where an operator finds the Intuit app’s keys for `.env` (docs/configuration.md). */
 const INTUIT_DEVELOPER = 'https://developer.intuit.com/';
 
-/** what each picker is called. */
-const PICK_LABEL: Record<Role, string> = {
-	income: 'Income',
-	fee: 'Processing fees',
-	stripeBalance: 'Stripe balance',
-	paypalBalance: 'PayPal balance',
-	chariotBalance: 'Chariot balance',
-	nowpaymentsBalance: 'NOWPayments balance',
-	undepositedFunds: 'Gifts recorded by hand'
-};
-
 const PICK_ROLES = [
 	'income',
 	'fee',
@@ -372,8 +392,7 @@ const PICK_ROLES = [
 ] as const satisfies readonly Role[];
 
 /** what a chart that could not be read says, by what the operator does about it. */
-function chartSays(recourse: 'reconnect' | 'wait' | null): string {
-	if (recourse === 'reconnect') return 'QuickBooks turned this connection down.';
+function chartSays(recourse: 'wait' | null): string {
 	if (recourse === 'wait') return 'QuickBooks didn’t respond. Reload the page to try again.';
 	return 'Couldn’t load the chart of accounts. Reload the page to try again.';
 }
@@ -428,7 +447,9 @@ export default function QuickBooks({ loaderData: { quickbooks: screen } }: Route
 	}
 	const { company, chart } = screen;
 	const configured = screen.unsetKeys.length === 0;
-	const lapsed = chart?.state === 'unreadable' && chart.recourse === 'reconnect';
+	const turnedDown =
+		chart?.state === 'unreadable' && chart.recourse === 'reconnect' ? chart.why : null;
+	const lapsed = turnedDown !== null;
 	// a connected company still needs Setup if the server has lost its keys.
 	const showSetup = company === null || !configured;
 	const canSync =
@@ -439,15 +460,34 @@ export default function QuickBooks({ loaderData: { quickbooks: screen } }: Route
 		company.picks.fee !== null;
 	return (
 		<Stack>
-			<div className="adm-actions">
-				<ScreenHeading title={SCREEN_TITLE} />
-				{company === null ? (
+			{company === null ? (
+				<div className="adm-actions">
+					<ScreenHeading title={SCREEN_TITLE} />
 					<StatusWord secondary>Not connected</StatusWord>
-				) : (
-					<CompanyMenu company={company} lapsed={lapsed} />
-				)}
-			</div>
-			{company === null ? <UnconfirmedDisconnect /> : null}
+				</div>
+			) : (
+				<ScreenHeading title={SCREEN_TITLE} />
+			)}
+			{screen.stopped === null ? null : (
+				<Banner
+					tone="blocker"
+					word="Nothing is being sent to QuickBooks"
+					body={
+						<div className="adm-reason">
+							<p className="adm-reason__wrong">{screen.stopped.problem}</p>
+							{screen.stopped.fix === null ? null : (
+								<p className="adm-reason__do">{screen.stopped.fix}</p>
+							)}
+							<FoldedAnswer why={screen.stopped} />
+						</div>
+					}
+				/>
+			)}
+			{company === null ? (
+				<UnconfirmedDisconnect />
+			) : (
+				<CompanyStrip company={company} connected={!lapsed && screen.appKeysSet} />
+			)}
 			{showSetup || lapsed ? (
 				<StatusLedger sections>
 					{showSetup ? (
@@ -481,12 +521,18 @@ export default function QuickBooks({ loaderData: { quickbooks: screen } }: Route
 							label="Connect"
 							standing={!configured ? 'locked' : lapsed ? 'trouble' : 'current'}
 						>
-							{company === null ? (
+							{turnedDown === null ? (
 								<ConnectPress label="Choose a company" />
 							) : (
 								<Stack tight>
-									<FieldMessage>{chartSays('reconnect')}</FieldMessage>
+									<div className="adm-reason" role="alert">
+										<p className="adm-reason__wrong">{turnedDown.problem}</p>
+										{turnedDown.fix === null ? null : (
+											<p className="adm-reason__do">{turnedDown.fix}</p>
+										)}
+									</div>
 									<ConnectPress label="Sign in again" />
+									<FoldedAnswer why={turnedDown} />
 								</Stack>
 							)}
 						</Step>
@@ -501,7 +547,9 @@ export default function QuickBooks({ loaderData: { quickbooks: screen } }: Route
 			) : null}
 			{company !== null && chart !== null ? (
 				<section className="adm-named" aria-labelledby="quickbooks-accounts">
-					<h2 id="quickbooks-accounts">Accounts</h2>
+					<h2 id="quickbooks-accounts" tabIndex={-1}>
+						Accounts
+					</h2>
 					<Accounts
 						company={company}
 						chart={chart}
@@ -512,11 +560,26 @@ export default function QuickBooks({ loaderData: { quickbooks: screen } }: Route
 			) : null}
 			{canSync ? (
 				<section className="adm-named" aria-labelledby="quickbooks-sync">
-					<h2 id="quickbooks-sync">Sync</h2>
-					<Stack>
-						<Backlog backlog={screen.backlog} />
+					<h2 id="quickbooks-sync" tabIndex={-1}>
+						Sync
+					</h2>
+					<div className="adm-sync">
+						<HeldUp
+							backlog={screen.backlog}
+							unpicked={screen.unpicked}
+							refused={lapsed || screen.stopped !== null}
+						/>
+						{screen.retried === 0 ? null : (
+							<p className="adm-hint">
+								{entriesSay(
+									screen.retried,
+									screen.backlog !== null || screen.unpicked.length > 0 ? 'more ' : ''
+								)}{' '}
+								will be sent again automatically within an hour.
+							</p>
+						)}
 						<StartDate company={company} />
-					</Stack>
+					</div>
 				</section>
 			) : null}
 		</Stack>
@@ -628,7 +691,7 @@ function ConnectPress({ label }: { readonly label: string }) {
 function UnconfirmedDisconnect() {
 	const { data } = useFetcher<DisconnectAnswer>({ key: DISCONNECT_FORM.id });
 	useEffect(() => {
-		// disconnecting removes the company button that held focus.
+		// disconnecting removes the company menu's button, which held focus.
 		if (data?.disconnected && document.activeElement === document.body) {
 			document.querySelector<HTMLElement>('main h1')?.focus();
 		}
@@ -642,38 +705,61 @@ function UnconfirmedDisconnect() {
 	);
 }
 
-function CompanyMenu({ company, lapsed }: { readonly company: Company; readonly lapsed: boolean }) {
+/**
+ * the company gifts sync to, and the menu that disconnects it. it reads as connected, also while
+ * nothing is being sent, unless Intuit refuses to read the chart or the server is missing the app's
+ * keys.
+ */
+function CompanyStrip({
+	company,
+	connected
+}: {
+	readonly company: Company;
+	readonly connected: boolean;
+}) {
 	const fetcher = useFetcher<DisconnectAnswer>({ key: DISCONNECT_FORM.id });
 	const busy = fetcher.state !== 'idle';
 	const refused = busy ? undefined : formRefusal(DISCONNECT_FORM, fetcher.data);
 	const [asking, setAsking] = useState(false);
 	const trigger = useRef<HTMLButtonElement>(null);
+	const state = `${useId()}-state`;
 	const dismiss = () => setAsking(false);
 	return (
-		<>
-			<ActionMenu
-				placement="below-end"
-				trigger={
-					<button
-						ref={trigger}
-						type="button"
-						className="ds-text-btn ds-text-btn-primary ds-text-btn-sm adm-company-trigger"
-						aria-busy={busy || undefined}
-						aria-disabled={busy || undefined}
-						// the dialog returns focus here. block activation before the menu handles it.
-						onClickCapture={(event) => {
-							if (busy) event.preventDefault();
-						}}
-						onKeyDownCapture={(event) => {
-							if (busy && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key))
-								event.preventDefault();
-						}}
-					>
-						{busy ? 'Disconnecting…' : lapsed ? company.name : `Connected to ${company.name}`}
-					</button>
-				}
-				runs={[[{ label: 'Disconnect', destructive: true, onSelect: () => setAsking(true) }]]}
-			/>
+		<div>
+			<div className={connected ? 'adm-company' : 'adm-company adm-company--lapsed'}>
+				<Mark name={connected ? 'link' : 'unplug'} />
+				<p id={state}>
+					{busy ? 'Disconnecting…' : connected ? `Connected to ${company.name}` : company.name}
+				</p>
+				{/* holds the open panel, which would otherwise take a cell of the strip's grid. */}
+				<div>
+					<ActionMenu
+						placement="below-end"
+						trigger={
+							<button
+								ref={trigger}
+								type="button"
+								className="ds-icon-bare"
+								aria-label="More actions"
+								aria-describedby={state}
+								aria-busy={busy || undefined}
+								aria-disabled={busy || undefined}
+								// the dialog returns focus here. block activation before the menu handles it.
+								onClickCapture={(event) => {
+									if (busy) event.preventDefault();
+								}}
+								onKeyDownCapture={(event) => {
+									if (busy && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key))
+										event.preventDefault();
+								}}
+							>
+								<Mark name="ellipsis" />
+							</button>
+						}
+						runs={[[{ label: 'Disconnect', destructive: true, onSelect: () => setAsking(true) }]]}
+					/>
+				</div>
+			</div>
 			{refused === undefined ? null : <FieldMessage>{refused}</FieldMessage>}
 			{asking ? (
 				<fetcher.Form method="post" onSubmit={dismiss}>
@@ -693,16 +779,16 @@ function CompanyMenu({ company, lapsed }: { readonly company: Company; readonly 
 					</Modal>
 				</fetcher.Form>
 			) : null}
-		</>
+		</div>
 	);
 }
 
 function missingAccounts({ income, fee }: Company['picks']): string | null {
 	if (income === null && fee === null)
-		return `Save accounts for ${PICK_LABEL.income} and ${PICK_LABEL.fee} to start syncing gifts.`;
-	if (income === null) return `Save an account for ${PICK_LABEL.income} to start syncing gifts.`;
+		return `Save accounts for ${PICKER_LABELS.income} and ${PICKER_LABELS.fee} to start syncing gifts.`;
+	if (income === null) return `Save an account for ${PICKER_LABELS.income} to start syncing gifts.`;
 	if (fee === null)
-		return `Save an account for ${PICK_LABEL.fee}. Gifts without fees may have already synced.`;
+		return `Save an account for ${PICKER_LABELS.fee}. Gifts without fees may have already synced.`;
 	return null;
 }
 
@@ -733,7 +819,7 @@ function Accounts({
 				{(['income', 'fee', ...holdings] as const).map((role) => (
 					<StatedValue
 						key={role}
-						label={PICK_LABEL[role]}
+						label={PICKER_LABELS[role]}
 						value={
 							company.picks[role]?.name ??
 							(role === 'income' || role === 'fee' ? 'Not picked' : 'None')
@@ -806,7 +892,7 @@ function AccountsForm({
 				key={role}
 				id={`${id}-${role}`}
 				name={role}
-				label={PICK_LABEL[role]}
+				label={PICKER_LABELS[role]}
 				options={[...empty, ...options]}
 				retired={
 					offered
@@ -861,42 +947,223 @@ function AccountsForm({
 	);
 }
 
-/** retry queues failed entries. adjustments waiting on a gift stay pending until it syncs. */
-function Backlog({ backlog }: { readonly backlog: QuickbooksRead['backlog'] }) {
+/**
+ * the entries that need the reader, and the press that queues the ones given up on again. an entry
+ * waiting on an account goes by itself once one is picked, and an adjustment waiting on a gift once
+ * the gift syncs, so the press is for neither.
+ *
+ * while the connection is refused, that is what the page warns of, and these are folded away.
+ */
+function HeldUp({
+	backlog,
+	unpicked,
+	refused
+}: {
+	readonly backlog: QuickbooksRead['backlog'];
+	readonly unpicked: QuickbooksRead['unpicked'];
+	readonly refused: boolean;
+}) {
 	const fetcher = useFetcher<RetryAnswer>({ key: RETRY_FORM.id });
 	const busy = fetcher.state !== 'idle';
 	const answer = busy ? undefined : fetcher.data;
-	const refused = formRefusal(RETRY_FORM, answer);
+	const failure = formRefusal(RETRY_FORM, answer);
 	const retried = answer?.retried;
-	if (backlog === null && retried === undefined && refused === undefined) return null;
+	const needs = `${useId()}-needs`;
+	const failed = backlog?.failed ?? 0;
+	useEffect(() => {
+		// a retry that leaves nothing given up on removes the button that held focus.
+		if (retried !== undefined && failed === 0 && document.activeElement === document.body) {
+			document.querySelector<HTMLElement>('#quickbooks-sync')?.focus();
+		}
+	}, [retried, failed]);
+
+	const total = failed + unpicked.reduce((sum, line) => sum + line.entries, 0);
+	if (total === 0 && answer === undefined) return null;
+	const press = (
+		<HeldButton busy={busy}>
+			{failed === 1
+				? 'Try 1 entry again'
+				: failed === total
+					? 'Try these again'
+					: `Try ${failed} entries again`}
+		</HeldButton>
+	);
+	const queued =
+		retried === undefined
+			? null
+			: retried === 0
+				? 'Nothing was left to send.'
+				: `${retried} queued to sync again.`;
+
 	return (
-		<fetcher.Form method="post" className="adm-stack">
+		<fetcher.Form method="post" className="adm-sync__held">
 			<input {...whichForm(RETRY_FORM.id)} />
-			{backlog === null ? null : (
-				// one press answers both, so they stand together on the step each message keeps above it.
-				<div>
-					<FieldMessage tone="needed">
-						{backlog.failed === 1 ? '1 entry didn’t sync' : `${backlog.failed} entries didn’t sync`}
-						.{backlog.behind === null ? null : ` QuickBooks is ${backlog.behind} behind.`}
-					</FieldMessage>
-					{backlog.held === null ? null : (
-						<FieldMessage tone="needed">{heldSays(backlog.held)}</FieldMessage>
+			{refused ? (
+				<>
+					{backlog === null ? null : (
+						<Disclosure
+							className="adm-sync-fold"
+							summary={<span>{entriesSay(failed)} didn’t sync</span>}
+						>
+							<ReasonsInFull reasons={backlog.reasons} />
+							<div className="adm-actions">{press}</div>
+						</Disclosure>
 					)}
-				</div>
+					{/* outside the fold, which would hide it once closed. */}
+					<p className="adm-hint" role="status">
+						{queued}
+					</p>
+				</>
+			) : (
+				<>
+					{total === 0 ? null : (
+						<>
+							<h3 className="adm-sync-lead adm-sync-lead--needed" id={needs}>
+								<Mark name="triangle-alert" />
+								<span>
+									{entriesSay(total)} {total === 1 ? 'needs' : 'need'} your help to sync
+								</span>
+							</h3>
+							<Reasons reasons={backlog?.reasons ?? []} unpicked={unpicked} labelledBy={needs} />
+						</>
+					)}
+					{failed === 0 && retried === undefined ? null : (
+						<div className="adm-actions">
+							{failed === 0 ? null : press}
+							{/* mounted with the press, so the sentence arriving in it is announced. */}
+							<span className="adm-hint" role="status">
+								{queued}
+							</span>
+						</div>
+					)}
+				</>
 			)}
-			<div className="adm-actions">
-				{backlog === null ? null : <HeldButton busy={busy}>Try these again</HeldButton>}
-				{/* mounted in every state, so the sentence arriving in it is announced. */}
-				<span className="adm-hint" role="status">
-					{retried === undefined
-						? null
-						: retried === 0
-							? 'Nothing was left to send.'
-							: `${retried} queued to sync again.`}
-				</span>
-			</div>
-			{refused === undefined ? null : <FieldMessage>{refused}</FieldMessage>}
+			{failure === undefined ? null : <FieldMessage>{failure}</FieldMessage>}
 		</fetcher.Form>
+	);
+}
+
+const entriesSay = (count: number, more = ''): string =>
+	count === 1 ? `1 ${more}entry` : `${count} ${more}entries`;
+
+/** what tells one reason from the next on the page. */
+const reasonKey = ({ reason }: Unpicked): string => JSON.stringify([reason.problem, reason.fix]);
+
+/** a closed row for each reason, with the entries it holds where another row holds some too. */
+function Reasons({
+	reasons,
+	unpicked,
+	labelledBy
+}: {
+	readonly reasons: readonly GivenUp[];
+	readonly unpicked: readonly Unpicked[];
+	readonly labelledBy: string;
+}) {
+	const several = reasons.length + unpicked.length > 1;
+	const row = (line: Unpicked, body: ReactNode) => {
+		const label = (
+			<>
+				<span className="adm-reasons__what">{line.reason.problem}</span>
+				{several ? <span className="adm-reasons__count">{entriesSay(line.entries)}</span> : null}
+			</>
+		);
+		return (
+			<li key={reasonKey(line)}>
+				{body === null ? (
+					<p className="adm-reasons__only">{label}</p>
+				) : (
+					<Disclosure summary={label}>
+						<div className="adm-reason">{body}</div>
+					</Disclosure>
+				)}
+			</li>
+		);
+	};
+	return (
+		// biome-ignore lint/a11y/noRedundantRoles: base.css takes the marker off every list, which stops a browser reporting this as one.
+		<ul className="adm-reasons adm-column" role="list" aria-labelledby={labelledBy}>
+			{reasons.map((line) => {
+				const { fix, said } = line.reason;
+				const opens = fix !== null || line.held !== null || said.length > 0;
+				return row(line, opens ? <Remedy line={line} /> : null);
+			})}
+			{unpicked.map((line) =>
+				row(
+					line,
+					<>
+						<p className="adm-reason__do">
+							<AccountsLinked fix={line.reason.fix} />
+						</p>
+						<p className="adm-reason__more">
+							{line.entries === 1 ? 'The entry is' : 'Entries are'} then sent again automatically
+							within an hour.
+						</p>
+					</>
+				)
+			)}
+		</ul>
+	);
+}
+
+/** each reason unfolded, inside the one fold that holds them all. */
+function ReasonsInFull({ reasons }: { readonly reasons: readonly GivenUp[] }) {
+	return (
+		// biome-ignore lint/a11y/noRedundantRoles: base.css takes the marker off every list, which stops a browser reporting this as one.
+		<ul className="adm-sync-fold__reasons" role="list">
+			{reasons.map((line) => (
+				<li key={reasonKey(line)} className="adm-reason">
+					<p className="adm-reason__wrong">
+						<span className="adm-reasons__what">{line.reason.problem}</span>
+						{reasons.length > 1 ? (
+							<span className="adm-reasons__count">{entriesSay(line.entries)}</span>
+						) : null}
+					</p>
+					<Remedy line={line} />
+				</li>
+			))}
+		</ul>
+	);
+}
+
+/** what to do about a reason, what waits behind it, then QuickBooks' own codes and messages. */
+function Remedy({ line: { reason, held } }: { readonly line: GivenUp }) {
+	return (
+		<>
+			{reason.fix === null ? null : <p className="adm-reason__do">{reason.fix}</p>}
+			{held === null ? null : <HeldBehind held={held} />}
+			{reason.said.map(({ code, message }) => (
+				<div key={JSON.stringify([code, message])} className="adm-said">
+					<p className="adm-said__code">
+						QuickBooks error{code === null ? null : <span> {code}</span>}
+					</p>
+					{message === null ? null : <p className="adm-said__words">{message}</p>}
+				</div>
+			))}
+		</>
+	);
+}
+
+/**
+ * a fix that names the Accounts section, linking to it. the words are stored plain. the press takes
+ * focus to the heading, so Tab goes on from there, and leaves the scroll to the router.
+ */
+function AccountsLinked({ fix }: { readonly fix: string | null }) {
+	const [before, after] = (fix ?? '').split('Accounts');
+	return (
+		<>
+			{before}
+			<Link
+				to="#quickbooks-accounts"
+				onClick={() =>
+					document
+						.querySelector<HTMLElement>('#quickbooks-accounts')
+						?.focus({ preventScroll: true })
+				}
+			>
+				Accounts
+			</Link>
+			{after}
+		</>
 	);
 }
 
@@ -904,17 +1171,39 @@ function Backlog({ backlog }: { readonly backlog: QuickbooksRead['backlog'] }) {
  * the count named `refunds` includes dispute adjustments (accounting/backlog.ts).
  * a gift entered by hand never unblocks the adjustments waiting for it to sync.
  */
-function heldSays({
-	refunds,
-	gifts
-}: {
-	readonly refunds: number;
-	readonly gifts: number;
-}): string {
+function HeldBehind({ held: { refunds, gifts } }: { readonly held: NonNullable<GivenUp['held']> }) {
 	const waiting = refunds === 1 ? '1 adjustment is waiting' : `${refunds} adjustments are waiting`;
-	const on = gifts === 1 ? 'a gift' : 'gifts';
-	const which = gifts === 1 ? 'that gift' : 'one of those gifts';
-	return `${waiting} on ${on} that didn’t sync. If you enter ${which} in QuickBooks by hand, include any related refunds or dispute adjustments.`;
+	return (
+		<div className="adm-reason__held">
+			<p className="adm-reason__more">
+				{waiting} on {gifts === 1 ? 'a gift' : 'gifts'} that didn’t sync.
+			</p>
+			<p className="adm-reason__more">
+				If you enter {gifts === 1 ? 'that gift' : 'one of those gifts'} in QuickBooks by hand,
+				include any related refunds or dispute adjustments.
+			</p>
+		</div>
+	);
+}
+
+/** what QuickBooks itself answered, folded away for its support to ask for, or nothing where none is kept. */
+function FoldedAnswer({ why: { code, message } }: { readonly why: RefusalWords }) {
+	if (code === null && message === null) return null;
+	const holds = [code === null ? null : 'code', message === null ? null : 'message'];
+	return (
+		<Disclosure
+			summary={<span>QuickBooks error {holds.filter((part) => part !== null).join(' and ')}</span>}
+		>
+			<div className="adm-said">
+				{code === null ? null : (
+					<p className="adm-said__code">
+						Code <span>{code}</span>
+					</p>
+				)}
+				{message === null ? null : <p className="adm-said__words">{message}</p>}
+			</div>
+		</Disclosure>
+	);
 }
 
 /**
@@ -963,7 +1252,7 @@ function StartDate({ company }: { readonly company: Company }) {
 	const id = useId();
 
 	return (
-		<preview.Form method="post" className="adm-stack adm-break" onSubmit={() => setAsked(day)}>
+		<preview.Form method="post" className="adm-sync__from" onSubmit={() => setAsked(day)}>
 			<input {...whichForm(START_PREVIEW_FORM.id)} />
 			<Field
 				id={`${id}-start`}

@@ -54,12 +54,13 @@ import type { ProcessorName } from '../payments/provider';
  *                         is not. it is that party's records waiting and nobody else's: a
  *                         processor an organisation never took a gift through needs no account.
  *                         `detail` names the holding.
- *   reconnect_needed    — the credential is dead. a refresh the provider rejected, or a call still
- *                         refused after one. retrying spends attempts on a connection that cannot
- *                         come back without somebody re-authorising it.
+ *   reconnect_needed    — the provider turns the whole connection down: a refresh it rejected, a
+ *                         call still refused after one, a missing permission or an ended
+ *                         subscription. retrying spends attempts on a connection that cannot come
+ *                         back until somebody acts.
  *   not_found           — nothing in the books carries the id handed over.
  *   unmapped_account    — a posting names one of this app's accounts that no role covers, so there
- *                         is no account in the company's books to put it in. `detail` names it.
+ *                         is no account in the company's books to put it in.
  *   invalid_record      — the provider refused the payload. the same payload is refused the same
  *                         way every time, until the data or the mapping changes.
  *   rate_limited        — the provider is shedding load.
@@ -134,6 +135,29 @@ export function isRetryable(reason: AccountingFailureReason): boolean {
 }
 
 /**
+ * why a call did not succeed, in the parts the QuickBooks page shows apart.
+ *
+ * kept whole in `quickbooks_sync.last_error` and `quickbooks_connection.stopped_reason`. this app
+ * puts no credential in it, and keeps one field of a refused token request, never the body whole.
+ */
+export type RefusalWords = {
+	/** what is wrong, in this app's own sentence. */
+	readonly problem: string;
+	/**
+	 * what an operator does about it, or null where there is nothing to do or the page offers the
+	 * sign-in itself.
+	 */
+	readonly fix: string | null;
+	/** the ledger's own message, cut short and less what a donor sent, or null where none is kept. */
+	readonly message: string | null;
+	/**
+	 * the ledger's own code for the refusal, which its support asks for, or null where none is kept.
+	 * a refused payload that came back with neither code nor message holds the HTTP status instead.
+	 */
+	readonly code: string | null;
+};
+
+/**
  * why a call did not succeed, and whether to try it again.
  *
  * `retryable` is a field rather than something the caller derives: it is set from the reason by
@@ -141,14 +165,11 @@ export function isRetryable(reason: AccountingFailureReason): boolean {
  * about it. it answers whether the identical call is worth making again and nothing more — where a
  * refusal *lands* is the delivery's own table (`LANDING_OF` in ./deliver.ts), which is finer than
  * this partition and deliberately disagrees with it on two reasons.
- *
- * `detail` is read by an operator in the console and is written into `quickbooks_sync.last_error`.
- * it never carries a credential: a token is described, never quoted.
  */
 export type AccountingFailure = {
 	readonly ok: false;
 	readonly reason: AccountingFailureReason;
-	readonly detail: string;
+	readonly detail: RefusalWords;
 	readonly retryable: boolean;
 	/**
 	 * the company a send addressed before it was refused, where it got as far as naming one: the
@@ -158,8 +179,18 @@ export type AccountingFailure = {
 };
 
 /** a refusal, with `retryable` taken off the partition above. */
-export function failed(reason: AccountingFailureReason, detail: string): AccountingFailure {
-	return { ok: false, reason, detail, retryable: isRetryable(reason) };
+export function failed(
+	reason: AccountingFailureReason,
+	problem: string,
+	{ fix = null, message = null, code = null }: Partial<Omit<RefusalWords, 'problem'>> = {}
+): AccountingFailure {
+	// one order of keys whatever a caller passed: rows are grouped by these words as stored.
+	return {
+		ok: false,
+		reason,
+		detail: { problem, fix, message, code },
+		retryable: isRetryable(reason)
+	};
 }
 
 /** a discriminated pair, so a caller cannot reach the value without having checked `ok`. */
@@ -200,8 +231,9 @@ export const ACCOUNT_ROLES = ['income', 'fee', ...HOLDING_ROLES] as const;
 export type AccountRole = (typeof ACCOUNT_ROLES)[number];
 
 /**
- * what an operator-facing sentence calls each role, and the name an account made for a processor's
- * holding is given in the company's chart.
+ * each role's name, which an account made for a processor's holding is given in the company's chart.
+ * the QuickBooks page and its reasons take theirs from `PICKER_LABELS` in
+ * ../../accounting/picker-labels.ts.
  */
 export const ROLE_LABELS: Readonly<Record<AccountRole, string>> = {
 	income: 'income',
@@ -441,9 +473,9 @@ export interface AccountingProvider {
 	 * one gift into the company's books, keyed on {@link GiftRecord.key} so a retry lands once.
 	 *
 	 * `revision` is the queue row's `updated_at` as the send's claim read it: it holds across a call
-	 * that never answered and a run that died, and moves once a refusal is recorded on the row, so
-	 * an adapter can repeat a request exactly where the last one may have landed and ask afresh
-	 * where it was answered.
+	 * that never answered, a stopped run and a run that died, and moves once a row-level refusal is
+	 * written or somebody retries the row, so an adapter can repeat a request that may have landed
+	 * and ask afresh once the row itself was refused.
 	 */
 	sendGift(
 		gift: GiftRecord,

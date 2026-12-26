@@ -1062,6 +1062,267 @@
 		color: var(--admin-tone-done-deep);
 	}
 
+	/* a banner's word is the body's size, and a step up only where a reason at that step stands
+	   under it. */
+	.adm-banner:has(.adm-reason) :is(.adm-banner__word, .adm-banner__mark) {
+		font-size: var(--admin-value-size);
+	}
+
+	/* ---------- the company QuickBooks is connected to --------------------------------
+
+	   a strip on the banner's own padding, with a mark sized to its text and a step from it, as the
+	   marks beside the words under it are. a banner's mark is larger and stands further off, so the
+	   two texts share no edge. the tint is the done tone while connected and the note's while not. */
+	.adm-company {
+		display: grid;
+		grid-template-columns: var(--admin-mark-size) minmax(0, 1fr) auto;
+		gap: var(--admin-space-2);
+		align-items: start;
+		padding: var(--admin-space-5) var(--admin-space-6);
+		border: var(--admin-border-width) solid transparent;
+		border-radius: var(--admin-radius);
+		background: var(--admin-tone-done-tint);
+	}
+
+	/* centred on the text's first line, which is as tall as the press at the strip's end. */
+	.adm-company > .adm-mark {
+		display: block;
+		margin-block-start: calc((var(--admin-mark-size-lg) - var(--admin-mark-size)) / 2);
+		color: var(--admin-tone-done-mark);
+	}
+
+	.adm-company > p {
+		font-size: var(--admin-body-size);
+		font-weight: var(--admin-label-weight);
+		line-height: var(--admin-mark-size-lg);
+		color: var(--admin-tone-done-deep);
+		overflow-wrap: anywhere;
+	}
+
+	/* a grid, so its press stands on no line box, which is taller than the press. it keeps a further
+	   step from the name than the mark does. */
+	.adm-company > div {
+		display: grid;
+		margin-inline-start: var(--admin-space-2);
+	}
+
+	.adm-company--lapsed {
+		background: var(--admin-tone-note-tint);
+	}
+
+	.adm-company--lapsed > .adm-mark {
+		color: var(--admin-tone-note-mark);
+	}
+
+	.adm-company--lapsed > p {
+		color: var(--admin-tone-note-deep);
+	}
+
+	/* ---------- why entries didn't reach QuickBooks -----------------------------------
+
+	   the parts of one reason are told apart by size, colour and face, and each has a line of its
+	   own: what is wrong, what to do, what waits behind it, then QuickBooks' own code and message,
+	   which its support asks for and most readers pass over.
+
+	   one step holds the parts of a group and twice it holds two groups apart: what needs the
+	   reader and the date gifts sync from. */
+	.adm-sync {
+		display: grid;
+		gap: var(--admin-space-4);
+		min-inline-size: 0;
+	}
+
+	.adm-sync__from {
+		display: grid;
+		gap: var(--admin-space-4);
+		margin-block-start: var(--admin-space-4);
+	}
+
+	.adm-sync > .adm-sync__from:first-child {
+		margin-block-start: 0;
+	}
+
+	.adm-sync__held > .adm-field__error {
+		margin-block-start: var(--admin-space-4);
+	}
+
+	.adm-reason {
+		display: grid;
+		gap: var(--admin-space-2);
+		min-inline-size: 0;
+		max-inline-size: var(--admin-measure-prose);
+	}
+
+	.adm-reason__wrong {
+		font-size: var(--admin-value-size);
+		line-height: var(--admin-lh-snug);
+		color: var(--admin-ink);
+	}
+
+	.adm-reason__do {
+		font-size: var(--admin-body-size);
+		/* raw-length-ok: a whole 20px line, which no line-height step gives at this size. */
+		line-height: 1.25rem;
+		color: var(--admin-ink-2);
+	}
+
+	/* in a row the problem is the row's own label, so the fix is what the opened row leads with. */
+	:is(.adm-reasons, .adm-banner) .adm-reason__do {
+		color: var(--admin-ink);
+	}
+
+	.adm-reason__more {
+		font-size: var(--admin-body-size);
+		/* raw-length-ok: a whole 20px line, which no line-height step gives at this size. */
+		line-height: 1.25rem;
+		color: var(--admin-ink-2);
+	}
+
+	.adm-reason__held {
+		display: grid;
+		gap: var(--admin-space-2);
+		margin-block-start: var(--admin-space-2);
+	}
+
+	/* the problem at the Connect step stands further off the press under it than that stack's gap. */
+	.adm-status__panel .adm-reason {
+		margin-block-end: var(--admin-space-2);
+	}
+
+	.adm-said {
+		display: grid;
+		gap: var(--admin-space-1);
+		max-inline-size: var(--admin-measure-prose);
+		font-size: var(--admin-caption-size);
+		line-height: var(--admin-lh-body);
+		color: var(--admin-ink-2);
+	}
+
+	.adm-reason > .adm-said {
+		margin-block-start: var(--admin-space-2);
+	}
+
+	.adm-said__code {
+		font-weight: var(--admin-label-weight);
+	}
+
+	.adm-said__code span {
+		color: var(--admin-ink);
+	}
+
+	/* set here and not on what holds it, where the reset's rule for a `p` in ./base.css would win. */
+	.adm-said__words {
+		overflow-wrap: anywhere;
+		font-family: var(--admin-font-mono);
+	}
+
+	/* the quiet ink is too faint on the blocker's tint at this size. */
+	.adm-banner .adm-said__words {
+		color: var(--admin-ink);
+	}
+
+	/* a closed row for each reason. a row carries its own room above and below its label, which the
+	   list takes back where it meets the count over it and the press under it. */
+	.adm-reasons {
+		margin-block: calc(-1 * var(--admin-space-2));
+	}
+
+	/* no press under the last row, so all of that row's own room goes. */
+	.adm-reasons:last-child {
+		margin-block-end: calc(-1 * var(--admin-space-5));
+	}
+
+	.adm-reasons > li + li {
+		border-block-start: var(--admin-rule);
+	}
+
+	.adm-reasons__what {
+		min-inline-size: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.adm-reasons__count {
+		flex: none;
+		padding-inline-start: var(--admin-space-4);
+		/* type-ok: beside a label, and not part of it. */
+		font-weight: var(--admin-weight-regular);
+		color: var(--admin-ink-2);
+		white-space: nowrap;
+	}
+
+	/* raw-length-ok: under this width a count stands in a column of its own at the row's end. */
+	@media (width < 40rem) {
+		.adm-reasons__count {
+			margin-inline-start: auto;
+		}
+	}
+
+	/* a reason with nothing to open, on the text edge the rows that open share. */
+	.adm-reasons__only {
+		display: flex;
+		padding-block: var(--admin-space-5);
+		padding-inline-start: var(--admin-space-7);
+		font-size: var(--admin-body-size);
+		font-weight: var(--admin-label-weight);
+		/* raw-length-ok: a whole 20px line, which no line-height step gives at this size. */
+		line-height: 1.25rem;
+	}
+
+	/* the same reasons while a refused connection is what the page warns of: one fold under the
+	   heading, each reason in full inside it. */
+	.adm-sync-fold {
+		margin-block: calc(-1 * var(--admin-space-5)) 0;
+	}
+
+	.adm-sync-fold:not([open]) {
+		margin-block-end: calc(-1 * var(--admin-space-5));
+	}
+
+	.adm-sync-fold ~ .adm-hint:not(:empty) {
+		margin-block-start: var(--admin-space-4);
+	}
+
+	.adm-sync-fold > .adm-disclosure__body {
+		display: grid;
+		gap: var(--admin-space-4);
+		padding-block-end: 0;
+	}
+
+	.adm-sync-fold__reasons > li + li {
+		margin-block-start: var(--admin-space-5);
+		padding-block-start: var(--admin-space-5);
+		border-block-start: var(--admin-rule);
+	}
+
+	.adm-sync-fold .adm-reason__wrong {
+		display: flex;
+		font-size: var(--admin-body-size);
+		font-weight: var(--admin-label-weight);
+		/* raw-length-ok: a whole 20px line, which no line-height step gives at this size. */
+		line-height: 1.25rem;
+	}
+
+	/* the count over a run of reasons, a step up from the rows under it. it states its face because
+	   an `h3` would take the display face. */
+	.adm-sync-lead {
+		display: flex;
+		gap: var(--admin-space-2);
+		align-items: flex-start;
+		font-family: var(--admin-font-sans);
+		font-size: var(--admin-value-size);
+		font-weight: var(--admin-label-weight-strong);
+		line-height: var(--admin-lh-snug);
+	}
+
+	/* centred on the first line, as the mark in a message is. */
+	.adm-sync-lead > .adm-mark {
+		margin-block-start: calc((1lh - var(--admin-mark-size)) / 2);
+	}
+
+	.adm-sync-lead--needed {
+		color: var(--admin-tone-attention-ink);
+	}
+
 	/* ---------- fields ----------------------------------------------------------------
 
 	   label above the box, message below it, and no placeholder standing in for a label.
@@ -3969,9 +4230,17 @@
 		font-size: var(--admin-caption-size);
 	}
 
-	/* keep keyboard focus below the sticky bar when tabbing between the heading and table.
+	/* a link that leads to a section leaves its heading, and the ring round it, clear of the window's
+	   edge. */
+	.adm-named > h2 {
+		scroll-margin-block-start: var(--admin-space-5);
+	}
+
+	/* keep keyboard focus below the sticky bar when tabbing between the heading and table, and a
+	   section's heading below it when a link leads there.
 	   raw-length-ok: app-shell-css shows the bar below 48rem. */
 	@media (width < 48rem) {
+		.adm-named > h2,
 		.adm-tableframe,
 		.adm-filterpress,
 		.adm-pageactions :is(button, a) {
@@ -4021,11 +4290,14 @@
 	   the same statement in a second notation. */
 	.adm-disclosure > summary {
 		display: flex;
-		align-items: center;
-		gap: var(--admin-space-4);
+		align-items: flex-start;
+		gap: var(--admin-space-2);
 		padding-block: var(--admin-space-5);
 		min-block-size: var(--admin-touch-min);
+		font-size: var(--admin-body-size);
 		font-weight: var(--admin-control-weight);
+		/* raw-length-ok: a whole 20px line, which no line-height step gives at this size. */
+		line-height: 1.25rem;
 		color: var(--admin-link);
 		cursor: pointer;
 		list-style: none;
@@ -4040,12 +4312,29 @@
 		color: var(--admin-link-hover);
 	}
 
+	/* the ring stands inside the row's own room: at the row's edge it would run through the text
+	   closed up over and under it. */
 	.adm-disclosure > summary:focus-visible,
 	.adm-disclosure > summary.is-focus {
+		position: relative;
 		border-radius: var(--admin-radius);
+		box-shadow: none;
 	}
 
+	.adm-disclosure > summary:focus-visible::after,
+	.adm-disclosure > summary.is-focus::after {
+		position: absolute;
+		inset: var(--admin-space-3) calc(-1 * var(--admin-space-2));
+		border-radius: inherit;
+		box-shadow: 0 0 0 var(--admin-focus-width) var(--admin-focus-ring);
+		content: '';
+	}
+
+	/* on the label's first line, a step in from the row's edge. the end margin takes the step back,
+	   so it moves nothing but the mark. */
 	.adm-disclosure > summary .adm-mark {
+		margin-block-start: var(--admin-space-1);
+		margin-inline: var(--admin-space-1) calc(-1 * var(--admin-space-1));
 		transition: transform var(--admin-dur-reveal) var(--admin-ease-reveal);
 	}
 
@@ -4053,10 +4342,36 @@
 		transform: rotate(90deg);
 	}
 
-	/* a body that appears with no movement reads as a repaint rather than as an opening. */
+	/* a body that appears with no movement reads as a repaint rather than as an opening. it stands on
+	   the label's text edge, past the caret. */
 	.adm-disclosure__body {
-		padding-block-end: var(--admin-space-6);
+		margin-block-start: calc(-1 * var(--admin-space-2));
+		padding-block-end: var(--admin-space-5);
+		padding-inline-start: var(--admin-space-7);
 		animation: adm-reveal var(--admin-dur-reveal) var(--admin-ease-reveal);
+	}
+
+	/* no rule under an opened fold in a list of reasons, which rules its own rows, nor in a banner, a
+	   step or the Sync section. */
+	:is(.adm-reasons, .adm-banner, .adm-status) .adm-disclosure[open],
+	.adm-sync-fold[open] {
+		border-block-end: 0;
+	}
+
+	/* a quiet fold: what only support asks for, under what the reader acts on. */
+	:is(.adm-banner, .adm-status) .adm-disclosure > summary {
+		font-size: var(--admin-hint-size);
+		/* type-ok: quieter than a fold that holds something to act on. */
+		font-weight: var(--admin-weight-regular);
+	}
+
+	.adm-banner .adm-disclosure > summary {
+		/* the link ink is too faint on the blocker's tint at this size. */
+		color: var(--admin-link-hover);
+	}
+
+	:is(.adm-banner, .adm-status) .adm-disclosure:not([open]) {
+		margin-block-end: calc(-1 * var(--admin-space-4));
 	}
 
 	@keyframes adm-reveal {
@@ -5710,12 +6025,6 @@
 	/* a program's two presses stand as far apart as the rest of its row. */
 	.adm-record__lead + .adm-actions {
 		gap: var(--admin-space-6);
-	}
-
-	.adm-company-trigger {
-		min-inline-size: 0;
-		overflow-wrap: anywhere;
-		text-align: start;
 	}
 
 	/* what holds a screen's main press in the page header, whose slot under 40rem stretches its child:

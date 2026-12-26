@@ -277,7 +277,9 @@ describe('a correction', () => {
 
 		// 1020 holds every processor's money at once, and each has its own holding in QuickBooks.
 		expect(sendable).toMatchObject({ ok: false, reason: 'unmapped_account', retryable: false });
-		expect(sendable).toMatchObject({ detail: expect.stringContaining('Undeposited Funds') });
+		expect(sendable).toMatchObject({
+			detail: { problem: expect.stringContaining('Undeposited Funds') }
+		});
 	});
 
 	it('refuses one that names an account no QuickBooks account stands for', async () => {
@@ -299,7 +301,9 @@ describe('a correction', () => {
 		// three accounts are picked on the connection screen and this app's chart has more, so an
 		// entry outside the three has nowhere to land — named, rather than posted somewhere plausible.
 		expect(sendable).toMatchObject({ ok: false, reason: 'unmapped_account', retryable: false });
-		expect(sendable).toMatchObject({ detail: expect.stringContaining('Sales Tax Payable') });
+		expect(sendable).toMatchObject({
+			detail: { problem: expect.stringContaining('Sales Tax Payable') }
+		});
 	});
 
 	it('refuses a loss booked out of the bank, which stays posted in these books', async () => {
@@ -322,10 +326,10 @@ describe('a correction', () => {
 			ok: false,
 			reason: 'unmapped_account',
 			retryable: false,
-			detail: expect.stringContaining('Fraud loss')
+			detail: { problem: expect.stringContaining('Fraud loss') }
 		});
 		expect(sendable).toMatchObject({
-			detail: expect.stringContaining('Post this correction in QuickBooks instead.')
+			detail: { fix: 'Record it in QuickBooks by hand.' }
 		});
 		expect(
 			await all(

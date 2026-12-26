@@ -7,7 +7,8 @@ import {
 	quickbooksStore,
 	readQuickbooksConnection,
 	saveQuickbooksAccounts,
-	saveQuickbooksCompanyName
+	saveQuickbooksCompanyName,
+	saveQuickbooksStop
 } from './connection';
 import { moveQuickbooksStartAt } from './outbox';
 import { all, client, run, stmt } from '$lib/server/db/database.testing';
@@ -74,6 +75,7 @@ describe('connecting a company', () => {
 			companyName: null,
 			accounts: NONE_PICKED,
 			movedAt: null,
+			stoppedReason: null,
 			startAt: CONNECTED_FROM
 		});
 	});
@@ -93,6 +95,20 @@ describe('connecting a company', () => {
 		expect(results).toEqual([{ realm_id: '9999999999', refresh_token: 'refresh-two' }]);
 	});
 
+	it('drops what stopped the connection before it', async () => {
+		await connect();
+		await saveQuickbooksStop(db, {
+			problem: 'QuickBooks turned this connection down.',
+			fix: null,
+			message: null,
+			code: null
+		});
+
+		await connect();
+
+		expect((await readQuickbooksConnection(db))?.stoppedReason).toBeNull();
+	});
+
 	it('keeps every answer already given when a dead credential is reconnected', async () => {
 		await connect();
 		await saveQuickbooksCompanyName(db, 'Riverside Shelter');
@@ -110,6 +126,7 @@ describe('connecting a company', () => {
 			companyName: 'Riverside Shelter',
 			accounts: PICKED,
 			movedAt: null,
+			stoppedReason: null,
 			startAt: new Date('2025-07-01T00:00:00.000Z')
 		});
 	});
@@ -134,6 +151,7 @@ describe('connecting a company', () => {
 			companyName: null,
 			accounts: NONE_PICKED,
 			movedAt: expect.any(Date),
+			stoppedReason: null,
 			startAt: new Date('2026-05-01T00:00:00.000Z')
 		});
 	});

@@ -164,9 +164,9 @@ Moving the date forward removes earlier gifts and corrections from the queue onl
 
 A refund or dispute goes over only after its gift, and only to the company its gift went to. A refund of a gift QuickBooks received is sent after that gift, whatever day the refund lands. One of a gift the connected company never got, because it was dated before the start date or went to another company, isn’t sent: the connected company’s books hold nothing for it to take back. A dispute goes over the same way: the money leaving, the money put back if it is won, and any fee or amount its close corrects, won or lost.
 
-The site retries temporary sync failures automatically and emails you at most once a day while the problem lasts. If Intuit rejects the connection, choose **Sign in again**. Reconnecting to the same company keeps your accounts and start date, unless you disconnected first. If you switch companies, the start date becomes the day you switch, but anything already sent to the old company isn’t sent to the new one. If you switch without disconnecting first, choose the new company’s accounts and select **Save accounts** before sync can resume.
+The site retries temporary sync failures automatically and emails you at most once a day while the problem lasts. If Intuit rejects the connection, the QuickBooks page says why and what to do, such as **Sign in again**. Reconnecting to the same company keeps your accounts and start date, unless you disconnected first. If you switch companies, the start date becomes the day you switch, but anything already sent to the old company isn’t sent to the new one. If you switch without disconnecting first, choose the new company’s accounts and select **Save accounts** before sync can resume.
 
-Once the problem is fixed, choose **Try these again** for entries marked as failed. Reconnecting alone won’t resend them.
+Once the problem is fixed, use the button in the page’s **Sync** section to retry the entries the site gave up on. Reconnecting alone won’t resend those. Entries that were only waiting for the connection are sent automatically, and so are entries waiting for an account choice after you save it.
 
 Disconnect revokes the credential at Intuit and drops the connection here. Nothing already in the books is touched, and nothing further is sent.
 
