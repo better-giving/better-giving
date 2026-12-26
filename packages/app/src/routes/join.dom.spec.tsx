@@ -147,7 +147,7 @@ it('draws Accept your invitation and Continue with Google when Google sign-in is
 	expect(buttons[0]?.textContent).toBe('Continue with Google');
 	expect(buttons[0]?.classList.contains('ds-btn-field')).toBe(true);
 	expect(buttons[0]?.classList.contains('ds-btn-full')).toBe(true);
-	expect(root.querySelector('.adm-divider')?.textContent).toBe('or');
+	expect(root.querySelector('.adm-auth-or')?.textContent).toBe('or');
 	expect(buttons[1]?.textContent).toBe('Set password and sign in');
 	expect(buttons[1]?.classList.contains('ds-btn-field')).toBe(true);
 	expect(buttons[1]?.classList.contains('ds-btn-full')).toBe(true);

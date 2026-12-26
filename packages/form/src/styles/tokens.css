@@ -447,8 +447,9 @@
 	 *     two rows of fields in the payment provider's frame, handed over as its `gridRowSpacing`.
 	 *   5 the step's own gap — the rhythm from one ask to the next, and the whole reason a rule
 	 *     that cancels it or pays it back names this token rather than a length (`.disclosure +
-	 *     .disclosure` in ./layout.css). it is also the gap between one payment rail and the next,
-	 *     handed to the provider as `accordionItemSpacing`.
+	 *     .disclosure` in ./layout.css). it is also the gap between a pledge list's rows, which no
+	 *     line tells apart (`.pledge-list` in ./layout.css), and between one payment rail and the
+	 *     next, handed to the provider as `accordionItemSpacing`.
 	 *
 	 * the ladder stops at 5 and the card's own interior is not on it. the two insets below are
 	 * lengths of the card rather than of whatever box a rule lands on, so they are stated off the

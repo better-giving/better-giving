@@ -1628,9 +1628,8 @@ body {
 
 /* Messages from donors (./sections/messages.tsx): a heading over a plane that clips its list, each
    message a row of its own, told from the next by space, and a band under the list counting what is
-   shown. the plane is the page's plane recipe; the band is slate 2 rather than the drawn slate 3
-   panel, because the count on it is the quiet ink, which stands only on slate 1 and 2 (build-2.md,
-   registry notes). */
+   shown. the plane is the page's plane recipe; the band is slate 2, because the count on it is the
+   quiet ink, which stands only on slate 1 and 2. */
 .page-messages-heading,
 .page-videos-heading {
 	margin-block-end: var(--_sp3);

@@ -1214,8 +1214,8 @@
 	}
 
 	/* a closed row for each reason. a row carries its own room above and below its label, which the
-	   list takes back where it meets the count over it. the press under it is for every row, so it
-	   stands further off the last one than the rows stand apart. */
+	   list takes back where it meets the count over it. the press under it is the list's and not its
+	   last row's, so it stands further off that row than the rows stand apart. */
 	.adm-reasons {
 		margin-block: calc(-1 * var(--admin-space-2)) var(--admin-space-7);
 	}
@@ -3733,6 +3733,12 @@
 		color: var(--admin-ink);
 	}
 
+	/* a label with lines of its own, as a match's history has, may hold a reason somebody typed: a
+	   long word in it breaks at the column's edge rather than running over the value. */
+	.adm-setting__label > div {
+		min-inline-size: 0;
+	}
+
 	.adm-setting__label .adm-mark {
 		color: var(--admin-tone-blocker-ink);
 	}
@@ -5870,10 +5876,9 @@
 	   on the route's own measure. the rule is what separates a strip from the page the panel floats
 	   on: the strip and the page are one ground with nothing else between them, so without it an
 	   identity and a line of small print read as loose items on the page rather than as the edges of
-	   the route. `--admin-rule` is what these strips divide one ground with, and `--admin-hairline`
-	   is a box's own edge and belongs to the panel. the block step is the strip's own and is written
-	   on the side the rule is: the other side is this route's padding, so a step there would be a
-	   step counted twice.
+	   the route. `--admin-rule` is what these strips divide one ground with. the block step is the
+	   strip's own and is written on the side the rule is: the other side is this route's padding, so
+	   a step there would be a step counted twice.
 
 	   the head is a slot and the surface fills it: what stands in it is the calling surface's.
 
@@ -6175,7 +6180,7 @@
 		display: block;
 	}
 
-	.adm-divider {
+	.adm-auth-or {
 		text-align: center;
 		font-size: var(--admin-caption-size);
 		font-weight: var(--admin-label-weight);
