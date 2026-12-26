@@ -7552,7 +7552,6 @@ describe('what the donor gives, on the first step', () => {
 			coin: 'btc',
 			network: 'Bitcoin',
 			coinAmount: '0.005',
-			giftCoinAmount: '0.005',
 			validUntil: '2023-11-21T12:00:00.000Z',
 			qr: { rows: ['110', '011', '101'] }
 		}
@@ -8479,7 +8478,10 @@ describe('a crypto gift', () => {
 			coin: 'usdttrc20',
 			network: 'Tron',
 			coinAmount: '25.004187',
-			giftCoinAmount: '24.756622',
+			lines: [
+				{ label: 'Amount', coinAmount: '24.756622', amountMinor: 2500 },
+				{ label: 'Processing fee', coinAmount: '0.247565', amountMinor: 25 }
+			],
 			validUntil: VALID_UNTIL,
 			qr: { rows: ['110', '011', '101'] }
 		}
@@ -8493,7 +8495,10 @@ describe('a crypto gift', () => {
 			coin: 'xrp',
 			network: 'Ripple',
 			coinAmount: '19.36121163',
-			giftCoinAmount: '18.68949000'
+			lines: [
+				{ label: 'Amount', coinAmount: '19.16951646', amountMinor: 2500 },
+				{ label: 'Processing fee', coinAmount: '0.19169517', amountMinor: 25 }
+			]
 		}
 	};
 
@@ -9002,8 +9007,6 @@ describe('a crypto gift', () => {
 			'24.756622 USDT',
 			'$25.00',
 			'Processing fee',
-			// the fee is the difference between the two figures either side of it rather than a third
-			// figure off the wire, so the three agree.
 			'0.247565 USDT',
 			'$0.25',
 			'Total',
@@ -9090,25 +9093,14 @@ describe('a crypto gift', () => {
 		);
 	});
 
-	it('states the total alone where the quote names no gift it can read', async () => {
-		const unreadable: Quote = {
-			...USDT,
-			deposit: {
-				...(USDT.deposit as NonNullable<Quote['deposit']>),
-				// untrusted json: a figure that is not a decimal is one no row can state, and the screen
-				// drops the entry rather than printing it beside a dollar figure it does not match.
-				giftCoinAmount: '25,00'
-			}
-		};
-		const { card } = await atAddress(unreadable);
-		const labels = [...card.find('.deposit').querySelectorAll<HTMLElement>('.entry')]
-			.filter((row) => !row.hidden)
-			.map((row) => row.querySelector('[part~="label"]')?.textContent);
+	it('states the total alone where the donor did not cover the fee', async () => {
+		const { lines: _, ...deposit } = USDT.deposit as NonNullable<Quote['deposit']>;
+		const { card } = await atAddress({ ...USDT, feeMinor: 0, totalMinor: 2500, deposit });
+		const labels = [...card.find('.deposit').querySelectorAll<HTMLElement>('.entry')].map(
+			(row) => row.querySelector('[part~="label"]')?.textContent
+		);
 
 		expect(labels).toEqual(['Network', 'Total']);
-		expect(card.text('.deposit .instruction')).toBe(
-			'Send 25.004187 USDT to this address TbdBAaeHZo9WeEtpitUFqfEuUXDRfLpjeV'
-		);
 	});
 
 	it('leaves the QR out where the quote’s matrix cannot be drawn, and the rest as it was', async () => {
@@ -11374,7 +11366,6 @@ describe('a stock or IRA (QCD) pledge', () => {
 				coin: 'btc',
 				network: 'Bitcoin',
 				coinAmount: '0.00072',
-				giftCoinAmount: '0.00071',
 				validUntil: '2023-11-21T12:00:00.000Z',
 				qr: { rows: ['110', '011', '101'] }
 			}

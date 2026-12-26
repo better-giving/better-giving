@@ -86,6 +86,7 @@ import {
 	type Actor,
 	type ActorRefFrom
 } from 'xstate';
+import { RAILS_WITHOUT_CONTRIBUTION } from './contribution-rails';
 import {
 	depositIsUsable,
 	estimateWithContribution,
@@ -492,12 +493,6 @@ export type ContributionDraft = {
 };
 
 const UNPICKED: ContributionDraft = { pick: null, typedMinor: null, refusal: null };
-
-/**
- * the rails that take no contribution: a fund's grant, a coin and the two pledges
- * (`QuoteRequest.contributionMinor` in ./v1.ts).
- */
-const RAILS_WITHOUT_CONTRIBUTION: readonly PaymentMethod[] = ['daf', 'crypto', 'stock', 'ira_qcd'];
 
 /** the refusal an amount earns, or `null` for one a quote takes: a cent up to the cap. */
 function contributionRefusalOf(minor: number | null): ContributionRefusal | null {

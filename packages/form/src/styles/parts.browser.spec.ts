@@ -2447,8 +2447,10 @@ describe('the address screen', () => {
 			ticker: 'XRP',
 			network: 'Ripple',
 			networkWarning: 'Send on this network only, or your gift may not reach Acme Relief Fund.',
-			gift: { figure: '19.36', worth: '$25.00' },
-			fee: { figure: '0.70', worth: '$0.90' },
+			lines: [
+				{ label: 'Amount', figure: '19.36', worth: '$25.00' },
+				{ label: 'Processing fee', figure: '0.70', worth: '$0.90' }
+			],
 			total: { figure: '20.06', worth: '$25.90' },
 			instruction: {
 				lead: 'Send ',

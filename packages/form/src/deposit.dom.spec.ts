@@ -1,10 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import {
-	coinDifference,
-	createDepositBlock,
-	type DepositScreen,
-	type DepositView
-} from './deposit';
+import { createDepositBlock, type DepositScreen, type DepositView } from './deposit';
 
 // the dom pool: the address block's own behaviour — the one line it writes itself. everything else
 // on the block is words the card hands it and is read whole on the card in ./element.dom.spec.ts;
@@ -27,8 +22,10 @@ const SCREEN: DepositScreen = {
 	ticker: 'XRP',
 	network: 'Ripple',
 	networkWarning: 'Send on this network only.',
-	gift: { figure: '19.36', worth: '$25.00' },
-	fee: { figure: '0.70', worth: '$0.90' },
+	lines: [
+		{ label: 'Amount', figure: '19.36', worth: '$25.00' },
+		{ label: 'Processing fee', figure: '0.70', worth: '$0.90' }
+	],
 	total: { figure: '20.06', worth: '$25.90' },
 	instruction: { lead: 'Send ', toAddress: ' to this address ', andMemo: ' and include memo ' },
 	address: 'rLJsrwVTayaqCnQZnxLLLvcz6kS3LwqhkX',
@@ -55,24 +52,6 @@ afterEach(() => {
 		block.root.remove();
 	}
 	vi.useRealTimers();
-});
-
-it('states the fee as what the two figures beside it differ by, on the digits', () => {
-	expect([
-		// the fee row is exactly the remainder of the two figures either side of it, so the three
-		// agree however each was rounded on the way here.
-		coinDifference('20.06', '19.36'),
-		// the places are the wider of the two, so nothing is cut off a figure that carries more.
-		coinDifference('20.06', '19.3'),
-		coinDifference('74', '71.42857143'),
-		// a fee that rounds away at the places the figures are shown to, and a gift the fee was
-		// declined on: no difference to state, and no row for it.
-		coinDifference('25', '25'),
-		// a total under its own gift is a quote that cannot be read, not a negative fee.
-		coinDifference('19.36', '20.06'),
-		coinDifference('20.06', '1e3'),
-		coinDifference('20.06', '')
-	]).toEqual(['0.70', '0.76', '2.57142857', null, null, null, null]);
 });
 
 it('keeps the network’s caution behind its mark, and closes it again on the next address', () => {
@@ -104,17 +83,13 @@ it('keeps the network’s caution behind its mark, and closes it again on the ne
 	expect(caution.textContent).toBe('Send on this network only.');
 });
 
-it('states the entries the quote gave it, and no row for one it did not', () => {
+it('states the lines the quote gave it in their order, and the total alone where it gave none', () => {
 	const { block } = mounted();
 	const entries = () =>
-		[...block.root.querySelectorAll<HTMLElement>('.entry')]
-			.filter((row) => !row.hidden)
-			.map((row) => row.textContent);
+		[...block.root.querySelectorAll<HTMLElement>('.entry')].map((row) => row.textContent);
 
 	const whole = entries();
-	// no gift figure in coin is no fee either: a fee beside a gift no figure names is a deduction
-	// from nothing.
-	block.update({ ...SCREEN, gift: null, fee: null });
+	block.update({ ...SCREEN, address: 'rSECONDxADDRESSxFORxTHExSAMExGIFT', lines: [] });
 
 	expect(whole).toEqual([
 		'NetworkRippleSend on this network only.',

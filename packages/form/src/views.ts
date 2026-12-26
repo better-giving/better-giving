@@ -29,13 +29,7 @@ import { createSelect } from './select';
 import { glyph } from './glyph';
 import { goalReading } from './goal';
 import { createEmployerAsk, type EmployerAskScreen } from './employer-ask';
-import {
-	coinDifference,
-	createDepositBlock,
-	type DepositScreen,
-	type ExpiryUnit,
-	isFigure
-} from './deposit';
+import { createDepositBlock, type DepositScreen, type ExpiryUnit } from './deposit';
 import { createIraPanel } from './ira-panel';
 import { instructionsMailto, pledgeDetails, pledgeSummary } from './pledge';
 import {
@@ -858,11 +852,6 @@ function depositScreen(
 	const { deposit } = state;
 	const org = config.orgLegalName;
 	const coin = config.coins?.find((offered) => offered.coin === deposit.coin);
-	// the gift in coin is stated only where the quote stated it. the fee is then the difference
-	// between the two figures rather than a third one, so the three rows cannot disagree.
-	const stated = deposit.giftCoinAmount;
-	const gift = stated !== undefined && isFigure(stated) ? stated : null;
-	const fee = gift === null ? null : coinDifference(deposit.coinAmount, gift);
 	return {
 		// the processor's ticker where the served list names the coin, and its own code where it does
 		// not: a figure with no unit beside it is not one a donor can type into a wallet.
@@ -873,9 +862,11 @@ function depositScreen(
 		networkWarning:
 			`Send on this network only, or your gift may not reach ${org}.` +
 			(deposit.memo === null ? '' : ' Include the memo, or it cannot be matched to you.'),
-		gift: gift === null ? null : { figure: gift, worth: money(state.totalMinor - state.feeMinor) },
-		fee:
-			fee === null || state.feeMinor === 0 ? null : { figure: fee, worth: money(state.feeMinor) },
+		lines: (deposit.lines ?? []).map(({ label, coinAmount, amountMinor }) => ({
+			label,
+			figure: coinAmount,
+			worth: money(amountMinor)
+		})),
 		total: { figure: deposit.coinAmount, worth: money(state.totalMinor) },
 		instruction: { lead: 'Send ', toAddress: ' to this address ', andMemo: ' and include memo ' },
 		address: deposit.address,
