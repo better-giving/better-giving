@@ -45,7 +45,7 @@ async function setupKey(at: Date) {
 }
 
 async function allowKey(at: Date, member = 'a-staff-member') {
-	const code = await issueCode(db, member, at);
+	const code = await issueCode(db, member, null, at);
 	const minted = await redeemCode(db, code, at);
 	if (!minted) throw new Error('the fixture could not redeem its code');
 	return minted;

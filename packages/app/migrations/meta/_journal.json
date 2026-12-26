@@ -64,6 +64,13 @@
       "when": 1798210631916,
       "tag": "0008_quickbooks_stopped_reason",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798295309206,
+      "tag": "0009_connector_app",
+      "breakpoints": true
     }
   ]
 }

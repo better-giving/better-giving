@@ -202,7 +202,7 @@ it('draws the deployer’s rows in order, under two headings', async () => {
 		'Webhooks',
 		'QuickBooks',
 		'Zapier',
-		'Claude & ChatGPT'
+		'AI'
 	]);
 });
 

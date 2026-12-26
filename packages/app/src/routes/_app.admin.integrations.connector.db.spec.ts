@@ -1,5 +1,5 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { findLiveKey, setupKeyInsert } from '$lib/server/connector/keys';
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { findLiveKey, issueCode, redeemCode, setupKeyInsert } from '$lib/server/connector/keys';
 import { client, run, stmt } from '$lib/server/db/database.testing';
 import { createDb, type Db } from '$lib/server/db/client';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
@@ -7,7 +7,7 @@ import { deployedBindings, signInAsDeployer, signInAsMember } from '../staff-ses
 import * as layout from './_app';
 import * as screen from './_app.admin.integrations.connector';
 
-// the Claude & ChatGPT page's server half, against a real database, through the protected layout
+// the AI page's server half, against a real database, through the protected layout
 // (../route-request.testing.ts). what a revoked connection is refused with, and who the list says
 // allowed one, is ./connector.v1.db.spec.ts's.
 
@@ -57,6 +57,12 @@ function post(cookie: string, body: FormData): Promise<Response> {
 	);
 }
 
+function visit(cookie: string): Promise<Response> {
+	return request(new Request(`${ORIGIN}${SCREEN}`, { headers: { cookie } }), {
+		env: DEPLOYMENT.env
+	});
+}
+
 /** a revoke of the connection `id`, or one naming none. */
 function revoke(id?: string): FormData {
 	const body = new FormData();
@@ -71,12 +77,27 @@ describe('a member’s session', () => {
 		const connection = setupKeyInsert(db, new Date());
 		await connection.statement;
 
-		const read = await request(new Request(`${ORIGIN}${SCREEN}`, { headers: { cookie: member } }), {
-			env: DEPLOYMENT.env
-		});
-		expect(read.status).toBe(404);
+		expect((await visit(member)).status).toBe(404);
 		expect((await post(member, revoke(connection.id))).status).toBe(404);
 		expect(await findLiveKey(db, connection.key)).not.toBeNull();
+	});
+});
+
+describe('GET /admin/integrations/connector', () => {
+	it('names the assistant each connection is from, and none for one that says none', async () => {
+		for (const [at, app] of [
+			[1, 'gemini'],
+			[2, null]
+		] as const) {
+			await redeemCode(db, await issueCode(db, 'staff', app, new Date(at)), new Date(at));
+		}
+
+		expect(await (await visit(deployer)).json()).toMatchObject({
+			connections: [
+				{ app: null, name: null },
+				{ app: 'gemini', name: 'Gemini' }
+			]
+		});
 	});
 });
 
@@ -84,15 +105,41 @@ describe('POST /admin/integrations/connector — revoking a connection', () => {
 	it('answers a connection that had already ended as it does one it ends', async () => {
 		const connection = setupKeyInsert(db, new Date());
 		await connection.statement;
-		const revoking = revoke(connection.id);
 
-		const first = await post(deployer, revoking);
-		expect(await first.json()).toEqual({ revoked: true });
-		expect(await findLiveKey(db, connection.key)).toBeNull();
+		for (const press of ['first', 'again']) {
+			const answer = await post(deployer, revoke(connection.id));
+			expect([press, answer.status, answer.headers.get('location')]).toEqual([press, 303, SCREEN]);
+			expect(await findLiveKey(db, connection.key)).toBeNull();
+		}
+	});
 
-		const again = await post(deployer, revoking);
-		expect(again.status).toBe(200);
-		expect(await again.json()).toEqual({ revoked: true });
+	it('says a revoke landed on the list it lands on, once', async () => {
+		const answer = await post(deployer, revoke('a-connection'));
+		const flash = answer.headers.getSetCookie().map((value) => value.split(';', 1)[0]);
+
+		const landed = await visit(`${deployer}; ${flash.join('; ')}`);
+		expect(await landed.json()).toMatchObject({ revoked: true });
+		expect(landed.headers.getSetCookie().join()).toMatch(/admin_saved=;.*Max-Age=0/);
+	});
+
+	it('answers a revoke the database refused on the form, with the key still live', async () => {
+		const connection = setupKeyInsert(db, new Date());
+		await connection.statement;
+		await run(
+			stmt(`create trigger refuse_revoke before update of revoked_at on connector_key
+			 begin select raise(abort, 'refused'); end`)
+		);
+		onTestFinished(async () => {
+			await run(stmt('drop trigger refuse_revoke'));
+		});
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const answer = await post(deployer, revoke(connection.id));
+
+		expect(answer.status).toBe(500);
+		expect(await answer.json()).toMatchObject({ form: { id: 'connection-revoke' } });
+		expect(logged).toHaveBeenCalledWith(expect.stringContaining(connection.id), expect.any(Error));
+		expect(await findLiveKey(db, connection.key)).not.toBeNull();
 	});
 
 	it('refuses a revoke that names no connection', async () => {
