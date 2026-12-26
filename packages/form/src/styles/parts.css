@@ -16,9 +16,9 @@
  *     at `--_t-sm`, so the step documented as 12px draws at 10.5px and lower — the floor is what
  *     stops the compounding, and the token is what the size still follows above it. the press, the
  *     pledge's detail labels and the benefits panel's fine print compound against nothing and take
- *     the floor for the clamp band alone. the registry's badge text (`.ds-badge`), its floated
- *     field label (`.ds-float-label`) and the words of a label inside its box (`.inset-label`)
- *     take the same floor over their own step off the root, for the same band.
+ *     the floor for the clamp band alone. the registry's badge text (`.ds-badge`) and its floated
+ *     field label (`.ds-float-label`) take the same floor over their own step off the root, for the
+ *     same band.
  *   - `min-block-size: 5em` on the textarea. how many lines the box opens at, which is a shape of
  *     that box and not a measure anything else on the card shares.
  *   - `overflow-clip-margin: 6px` on `.disclosure-inner`. the room a focus ring painted outside a
@@ -429,56 +429,6 @@ textarea[part~='field'] {
 		background: Highlight;
 		color: HighlightText;
 	}
-}
-
-/*
- * a closed choice whose label stands inside its box, small, over the value: the program box
- * (`programField` in ../views.ts). the registry's field and select
- * (../registry/styles/field-css.usage.md, select-css.usage.md) draw a label over the box and nothing
- * else this element copies draws one inside it, so the construction is the form's own and the label
- * is still the `<label>` the box is named by.
- *
- * the words are the step every small name on the card takes, `0.75` of the root with the card's 12px
- * floor (this file's header), at the base label rule's weight and ink. they stand at the registry
- * field's own inline inset, its spacing step two and a half times over (`.ds-field-input` in
- * field-css.css), so their first letter is the value's. the box keeps the words' line and a step and
- * a half of the spacing step over the value, and the same step and a half under it; the two lengths
- * are on the row so the words and the box read one figure.
- *
- * the size and the line are on the words' own block span (./select.ts) and off the root rather than
- * an `em`, so a host's `::part(label)` size or leading, which outranks every rule here, reaches the
- * part and not the line the box keeps room for. a host's ink still reaches the words.
- *
- * the label takes no pointer. it stands over the top of the box, and a press there is a press on the
- * box, which opens the list and puts the caret on the box as a press anywhere else on it does.
- */
-.inset-label {
-	/* raw-length-ok: the card's 12px floor for small print, as `.ds-badge` above states it. */
-	--_inset-label-size: max(12px, calc(var(--ds-rem) * 0.75));
-	--_inset-label-block: calc(var(--ds-rem) * 0.25 * 1.5);
-}
-
-.inset-label > [part~='label'] {
-	position: absolute;
-	/* the box's own row of the grid ./layout.css makes of this one. */
-	grid-row: 1 / 2;
-	inset-block-start: calc(var(--_border) + var(--_inset-label-block));
-	inset-inline: calc(var(--_border) + var(--ds-rem) * 0.25 * 2.5);
-	pointer-events: none;
-}
-
-.inset-label > [part~='label'] > .label-words {
-	display: block;
-	font-size: var(--_inset-label-size);
-	line-height: var(--_lh-tight);
-	overflow: hidden;
-	white-space: nowrap;
-	text-overflow: ellipsis;
-}
-
-.inset-label > [part~='field'] {
-	padding-block: calc(var(--_inset-label-block) + var(--_inset-label-size) * var(--_lh-tight))
-		var(--_inset-label-block);
 }
 
 /*

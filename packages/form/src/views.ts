@@ -64,7 +64,6 @@ import { CARD_THEME, part, partWhen, REGISTRY_CLASS } from './parts';
 import {
 	FREQUENCY_LABELS,
 	MAX_CONTRIBUTION_MINOR,
-	NO_PROGRAM_LABEL,
 	PAYMENT_METHOD_LABELS,
 	type FormConfig,
 	type Frequency,
@@ -2285,9 +2284,6 @@ export function createCard(
 	// a visible label, unlike the tribute's select below it. that control says `In honor of` on its
 	// face and this one rests on `Where it’s needed most`, which says where the gift goes and not
 	// what the box is for — so the words are on the card rather than only in the accessible name.
-	// they are drawn inside the box, small, over the value (`.inset-label` in ./styles/layout.css
-	// and ./styles/parts.css), and are still the `<label>` that names the box; a press on them is a
-	// press on the box.
 	//
 	// the box carries `part('field')` and the keyboard, the list and its dismissal are zag's
 	// (./select.ts), the same as the tribute's.
@@ -2296,7 +2292,7 @@ export function createCard(
 	const choosesProgram = config.program?.mode === 'choice';
 
 	const programSelect = createSelect(doc, 'program', 'Program');
-	const programField = make(doc, 'div', { class: 'field-row program inset-label' }, [
+	const programField = make(doc, 'div', { class: 'field-row program' }, [
 		programSelect.label,
 		programSelect.trigger,
 		programSelect.list
@@ -2960,15 +2956,15 @@ export function createCard(
 	// where the gift goes, restated on the screen the donor authorizes it from — a pin they were
 	// never asked about, or the choice they made two steps ago and are being asked to confirm.
 	//
-	// it is in the receipt on every form that carries a program, choice and pin alike, because the
-	// question the block answers is what this gift is: the cause is as much a part of that as the
-	// cadence on the line above it.
+	// it is in the receipt wherever the gift has a cause, chosen or pinned, because the question the
+	// block answers is what this gift is: the cause is as much a part of that as the cadence on the
+	// line above it. a donor who chose none gave to no program, and the line is hidden.
 	//
 	// the name rather than the id, and it is the only line here holding words. the pinned name is
 	// written once at build — nothing in the flow can move it — and the chosen one is patched
 	// (`updateSummary` below), which is the same division `giftLabel` is under.
 	const programName = make(doc, 'span', { class: 'program-name' }, [
-		config.program?.mode === 'pinned' ? config.program.name : NO_PROGRAM_LABEL
+		config.program?.mode === 'pinned' ? config.program.name : ''
 	]);
 	const programLine = make(doc, 'div', { class: 'row program' }, [
 		make(doc, 'span', { class: 'row-label' }, ['Program']),
@@ -3221,8 +3217,8 @@ export function createCard(
 	});
 	const paymentGroup = make(doc, 'div', { class: 'group' }, [payment]);
 
-	// a stock gift's gift and program, listed the way the pledge screens list what was pledged
-	// (`stockSummary` in ./connect.ts), in place of the receipt.
+	// a stock gift, and its program where it has one, listed the way the pledge screens list what was
+	// pledged (`stockSummary` in ./connect.ts), in place of the receipt.
 	const stockSummary = createPledgeList(doc, 'pledge-summary', 'review-summary');
 	stockSummary.set(null);
 	// built empty, because the sentence it carries is the rail's own decline, which `updatePayment`
@@ -4706,8 +4702,8 @@ export function createCard(
 			(state.step === 'give' || state.step === 'working') &&
 			(state.method === 'ira_qcd' || state.method === 'stock');
 		const changeable = state.step === 'give' && !pledging;
-		// a coin gift's review step words every line of this block itself, each figure "about" because
-		// the coin is valued when it arrives (`coinReview` in ./unit.ts); only the rows are this file's.
+		// a coin gift's review step words every line of this block itself (`coinReview` in ./unit.ts);
+		// only the rows are this file's.
 		const coin = coinReviewOf(state);
 
 		// beside a contribution the account holds two gifts, so each names who receives it, and the
@@ -4722,11 +4718,11 @@ export function createCard(
 		} else setText(giftLabel, coin?.giftLabel ?? `${FREQUENCY_LABELS[fv.frequency]} gift`);
 		setText(giftFigure, coin?.gift ?? money(fv.amountMinor));
 		// the cause the donor chose, named. only a choice moves this line — a pinned name is the
-		// config's and was written at build — and a donor who chose none is told where the gift goes
-		// rather than shown a blank, because choosing none is an answer.
+		// config's and was written at build — and a gift with none chosen has no program to name.
 		if (config.program?.mode === 'choice') {
 			const chosen = config.program.options.find((option) => option.id === fv.programId);
-			setText(programName, chosen?.name ?? NO_PROGRAM_LABEL);
+			setHidden(programLine, chosen === undefined);
+			setText(programName, chosen?.name ?? '');
 		}
 		setHidden(feeRow, pledging || (!feeShown && !changeable));
 		setHidden(totalRow, pledging);

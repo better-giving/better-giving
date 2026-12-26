@@ -234,7 +234,7 @@ describe('a coin refusal beside the entry', () => {
 });
 
 describe('a coin gift’s review step', () => {
-	it('states the gift, the fee it adds and the total, each as about, with the switch on', () => {
+	it('states the gift, the fee it adds and the total, with the switch on', () => {
 		expect(
 			coinReview(CONFIG, {
 				quantity: '0.025',
@@ -246,12 +246,12 @@ describe('a coin gift’s review step', () => {
 			})
 		).toEqual({
 			heading: 'Review',
-			giftLabel: '0.025 BTC gift',
-			gift: 'About $2,250.00',
+			giftLabel: '0.025 BTC',
+			gift: '$2,250.00',
 			feeSwitch: 'Cover the processing fee',
-			fee: '+ about $22.73',
+			fee: '+ $22.73',
 			totalLabel: 'Total',
-			total: 'About $2,272.73',
+			total: '$2,272.73',
 			action: 'Continue'
 		});
 	});
@@ -268,7 +268,7 @@ describe('a coin gift’s review step', () => {
 			})
 		).toMatchObject({
 			fee: null,
-			total: 'About $2,250.00'
+			total: '$2,250.00'
 		});
 	});
 
@@ -282,6 +282,6 @@ describe('a coin gift’s review step', () => {
 				feeMinor: null,
 				totalMinor: 225_000
 			})
-		).toMatchObject({ fee: null, total: 'About $2,250.00' });
+		).toMatchObject({ fee: null, total: '$2,250.00' });
 	});
 });

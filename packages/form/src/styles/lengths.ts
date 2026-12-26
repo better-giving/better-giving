@@ -106,11 +106,6 @@ export function firstOf(shorthand: string): string {
 	return valuesOf(shorthand)[0] ?? shorthand;
 }
 
-/** a shorthand's last value: a `gap`'s column gap, which is its row gap where it states one. */
-export function lastOf(shorthand: string): string {
-	return valuesOf(shorthand).at(-1) ?? shorthand;
-}
-
 /** the values a shorthand lists, split on the spaces no parenthesis holds. */
 function valuesOf(shorthand: string): string[] {
 	const found: string[] = [];

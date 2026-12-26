@@ -670,7 +670,8 @@ export type PayableCoin = {
 	readonly network: string;
 	/**
 	 * NOWPayments' `ticker`, lowercased (`usdt`). names the base asset, so the same asset on several
-	 * chains shares one: for display and search only, never to identify the coin — `coin` does.
+	 * chains shares one: for display, search and finding Bitcoin to open on, never to identify the
+	 * coin — `coin` does.
 	 */
 	readonly ticker: string;
 	/**

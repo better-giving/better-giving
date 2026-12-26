@@ -10,7 +10,7 @@ import fieldSheet from '../registry/styles/field-css.css?raw';
 import progressSheet from '../registry/styles/progress-css.css?raw';
 import textButtonSheet from '../registry/styles/text-button-css.css?raw';
 import layoutSheet from '../styles/layout.css?raw';
-import { conditionsOf, declarations, declared, firstOf, lastOf, px } from '../styles/lengths';
+import { conditionsOf, declarations, declared, firstOf, px } from '../styles/lengths';
 import partSheet from '../styles/parts.css?raw';
 import seamSheet from '../styles/seams.css?raw';
 import tokenSheet from '../styles/tokens.css?raw';
@@ -224,22 +224,12 @@ function readSheets() {
 	const trayEdge = length(declared(partSheet, '.tiles:not(.bare)', 'border'));
 	const trayPad = length(declared(partSheet, '.tiles:not(.bare)', 'padding'));
 	const fieldScope = registryScope(fieldSheet, '.ds-field-input');
-	const fieldFloor = length(declared(fieldSheet, '.ds-field-input', 'min-block-size'), fieldScope);
-	/** the field's value line and its two edges, which every box on the step draws. */
-	const fieldLineAndEdges =
-		length(declared(partSheet, '.ds-field-input', 'font-size')) *
-			length(declared(fieldSheet, '.ds-field-input', 'line-height'), fieldScope) +
-		2 * length(declared(fieldSheet, '.ds-field-input', 'border'), fieldScope);
 	const fieldBox = Math.max(
-		fieldFloor,
-		2 * length(declared(fieldSheet, '.ds-field-input', 'padding'), fieldScope) + fieldLineAndEdges
-	);
-	/** the program box, its label inside it over the value (`.inset-label` in ../styles/parts.css). */
-	const insetScope = { ...host, ...declarations(partSheet, '.inset-label') };
-	const insetPadding = declared(partSheet, ".inset-label > [part~='field']", 'padding-block');
-	const insetBox = Math.max(
-		fieldFloor,
-		length(insetPadding, insetScope) + length(lastOf(insetPadding), insetScope) + fieldLineAndEdges
+		length(declared(fieldSheet, '.ds-field-input', 'min-block-size'), fieldScope),
+		2 * length(declared(fieldSheet, '.ds-field-input', 'padding'), fieldScope) +
+			length(declared(partSheet, '.ds-field-input', 'font-size')) *
+				length(declared(fieldSheet, '.ds-field-input', 'line-height'), fieldScope) +
+			2 * length(declared(fieldSheet, '.ds-field-input', 'border'), fieldScope)
 	);
 	/** the width of the container condition whose block restates `property` on `selector`. */
 	const turnOf = (selector: string, property: string): string => {
@@ -339,7 +329,7 @@ function readSheets() {
 		tileGap: length(declared(layoutSheet, '.tiles', 'gap')),
 		tileColumns: repeatCount(declared(layoutSheet, '.tiles', 'grid-template-columns')),
 		entry: length(declared(partSheet, "[part~='amount-input']", 'min-block-size')),
-		program: insetBox,
+		program: labelLine + ownGap('.field-row') + fieldBox,
 		fieldBox,
 		// the breakpoint whose block stands the honoree's name beside the kind of dedication.
 		dedicationLineFrom: length(turnOf('.dedication > input', 'grid-column')),

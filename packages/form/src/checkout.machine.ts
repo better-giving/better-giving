@@ -1373,7 +1373,7 @@ export function methodIsPickable(context: CheckoutContext, method: PaymentMethod
  * the draft once the drawer picks `method`. every other choice on the step stands. a coin or stock is
  * counted in a box of its own, which opens empty, and the gift is one-time while one is picked; the
  * amount of money is never touched by either, so the way back to money finds it, and the cadence the
- * pick displaced, as they were. the coin opens on the one the pill last held, else Bitcoin where it is
+ * pick displaced, as they were. the coin opens on the one the pill holds, else Bitcoin where it is
  * served, else the first by ticker; a stock opens naming no ticker (`'unit'` in ./value.ts).
  */
 function draftOnMethod(context: CheckoutContext, method: PaymentMethod): AmountDraft {
@@ -1876,7 +1876,7 @@ export const checkoutMachine = setup({
 		 * after it, because the donor sends the coin from their own wallet.
 		 *
 		 * `quoteIsUsable` and `depositIsUsable` both, because the address screen states the total as
-		 * well as the address — `About {total} today` — and neither is checked again.
+		 * well as the address, and neither is checked again.
 		 */
 		quoteIsDeposit: ({ context }, params: { quote: Quote }): boolean =>
 			context.payer?.method === 'crypto' &&
