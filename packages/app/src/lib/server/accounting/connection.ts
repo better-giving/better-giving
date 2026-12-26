@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import type { Db } from '../db/client';
 import { quickbooksConnection } from '../db/schema';
@@ -7,6 +7,7 @@ import {
 	ACCOUNT_ROLES,
 	HOLDING_OF,
 	ROLE_LABELS,
+	type RefusalWords,
 	type AccountingProvider,
 	type AccountRole,
 	type ConnectionSnapshot,
@@ -93,6 +94,8 @@ export type QuickbooksConnectionView = {
 	readonly movedAt: Date | null;
 	/** the earliest business date a gift is queued from. */
 	readonly startAt: Date;
+	/** why everything sent is refused until somebody acts, or null where it is not. */
+	readonly stoppedReason: RefusalWords | null;
 };
 
 /** what a fresh connection is written from: the redirect's realm and the exchange's first pair. */
@@ -130,6 +133,8 @@ export type NewConnection = {
  *
  * **`start_at` is kept for the same company and starts again for another.** it says how far back
  * the history is queued for one company's books, so another starts from its own connect's day.
+ *
+ * **what stopped the last run is cleared**, since it was said about the connection this replaces.
  *
  * answers with the company the row held before, or null where none was connected. it is read in
  * the same `batch()` as the write, so it is the row this write replaced and not one a second
@@ -176,6 +181,7 @@ export async function connectQuickbooks(
 					...accountsKept,
 					companyName: keptForTheSameCompany(quickbooksConnection.companyName),
 					startAt: sql`case when ${sameCompany} then ${quickbooksConnection.startAt} else ${connection.startAt.getTime()} end`,
+					stoppedReason: null,
 					movedAt: sql`case when ${sameCompany} then ${quickbooksConnection.movedAt} else ${Date.now()} end`
 				}
 			})
@@ -347,8 +353,22 @@ export async function readQuickbooksConnection(db: Db): Promise<QuickbooksConnec
 		companyName: row.companyName,
 		accounts: rolesOf(row, (id, name) => (id === null ? null : { id, name: name ?? id })),
 		movedAt: row.movedAt,
-		startAt: row.startAt
+		startAt: row.startAt,
+		stoppedReason: row.stoppedReason
 	};
+}
+
+/** keeps why everything sent is refused, or null once a run is no longer stopped by it. */
+export async function saveQuickbooksStop(db: Db, reason: RefusalWords | null): Promise<void> {
+	await db
+		.update(quickbooksConnection)
+		.set({ stoppedReason: reason })
+		.where(
+			and(
+				eq(quickbooksConnection.id, CONNECTION_ID),
+				reason === null ? isNotNull(quickbooksConnection.stoppedReason) : undefined
+			)
+		);
 }
 
 /**

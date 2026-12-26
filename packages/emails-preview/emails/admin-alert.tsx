@@ -12,6 +12,8 @@ export default function AdminAlert() {
 			{ label: 'Type', value: 'payment_intent.succeeded' },
 			{ label: 'Status', value: '500' }
 		],
-		action: 'Replay the event from the Stripe dashboard.'
+		action:
+			'Replay the event from the Stripe dashboard. If it fails again, the command ' +
+			'`docker compose logs app` shows the cause in the app’s log.'
 	}).node;
 }

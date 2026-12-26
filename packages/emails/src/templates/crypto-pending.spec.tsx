@@ -14,6 +14,7 @@ function data(overrides: Partial<CryptoPendingData> = {}): CryptoPendingData {
 		coinName: 'Tether USD',
 		network: 'TRX',
 		coinAmount: '50.123456789012345678',
+		lines: [],
 		address: 'TXYZabcdefghijklmnopqrstuvwxyz1234',
 		memo: null,
 		memoRequired: false,
@@ -23,10 +24,15 @@ function data(overrides: Partial<CryptoPendingData> = {}): CryptoPendingData {
 }
 
 /** renders, and hands back both arms. */
-async function arms(overrides: Partial<CryptoPendingData> = {}): Promise<string[]> {
+async function arms(
+	overrides: Partial<CryptoPendingData> = {}
+): Promise<readonly [string, string]> {
 	const message = await renderEmail(cryptoPending.template(data(overrides)));
 	return [message.text, message.html];
 }
+
+/** what a reader of the HTML arm sees, past the tags that set a value apart. */
+const wordsOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 describe('cryptoPending.template — where a donor sends a crypto gift', () => {
 	it('names the coin and the organisation in the subject', () => {
@@ -35,8 +41,26 @@ describe('cryptoPending.template — where a donor sends a crypto gift', () => {
 		);
 	});
 
-	it('names the coin with its network beside it, in both arms', async () => {
-		for (const arm of await arms()) expect(arm).toContain('Tether USD (TRX network)');
+	/** a token's listed name ends on its network, which the row under it already says. */
+	it('leaves a token’s network to its own row, out of the coin and the subject', async () => {
+		const token = { coinName: 'Tether USD (Tron)', network: 'TRON' };
+		expect(cryptoPending.template(data(token)).subject).toBe(
+			'Send your Tether USD gift to Hope Foundation'
+		);
+		const [text, html] = await arms(token);
+		expect(text).toContain('\nCoin          Tether USD\nNetwork       TRON\n');
+		expect(wordsOf(html)).toContain('Coin Tether USD Network TRON Amount today');
+	});
+
+	it('keeps a bracket that names the network by another name', async () => {
+		for (const arm of await arms({ coinName: 'Tether USD (BNB Chain)', network: 'BSC' })) {
+			expect(arm).toContain('Tether USD (BNB Chain)');
+		}
+	});
+
+	it('opens the text arm on what the donor is asked to do', async () => {
+		const [text] = await arms();
+		expect(text).toMatch(/^Send your Tether USD gift to Hope Foundation\n/);
 	});
 
 	/** a decimal string survives a float by nothing: past 17 digits a parse would round it. */
@@ -45,6 +69,24 @@ describe('cryptoPending.template — where a donor sends a crypto gift', () => {
 			expect(arm).toContain('50.123456789012345678');
 			expect(arm).toContain('Amount today');
 		}
+	});
+
+	it('states what the amount is made of above the total it adds up to', async () => {
+		const lines = [
+			{ label: 'Amount', coinAmount: '49.5' },
+			{ label: 'Processing fee', coinAmount: '0.623456789012345678' }
+		];
+		const [text, html] = await arms({ lines });
+		expect(text).toContain(
+			'\nAmount          49.5\n' +
+				'Processing fee  0.623456789012345678\n' +
+				'Total to send   50.123456789012345678\n'
+		);
+		for (const { label, coinAmount } of lines) {
+			expect(html).toContain(label);
+			expect(html).toContain(coinAmount);
+		}
+		expect(html).toContain('Total to send');
 	});
 
 	/** a stripper would glue the address to its label; the text arm keeps it clean to copy. */
@@ -59,8 +101,11 @@ describe('cryptoPending.template — where a donor sends a crypto gift', () => {
 	});
 
 	it('warns that another network cannot be received', async () => {
-		for (const arm of await arms()) {
-			expect(arm).toContain('Send on the TRX network only.');
+		const [text, html] = await arms();
+		for (const arm of [text, html.replace(/<[^>]+>/g, '')]) {
+			expect(arm).toContain(
+				'Send on the TRX network only. Coins sent on any other network cannot be received.'
+			);
 		}
 	});
 
@@ -111,9 +156,9 @@ describe('cryptoPending.template — the memo', () => {
 	});
 
 	/** the address rows sit in order, the memo after the address it belongs to. */
-	it('orders coin, amount, address, memo, send-by in both arms', async () => {
+	it('orders coin, network, amount, address, memo, send-by in both arms', async () => {
 		for (const arm of await arms({ memo: '104729', memoRequired: true })) {
-			const order = ['Coin', 'Amount today', 'Address', 'Memo', 'Send by'].map((label) =>
+			const order = ['Coin', 'Network', 'Amount today', 'Address', 'Memo', 'Send by'].map((label) =>
 				arm.indexOf(label)
 			);
 			expect(order).toEqual([...order].sort((a, b) => a - b));

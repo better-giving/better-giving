@@ -1,16 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
-import {
-	box,
-	CODE_BG,
-	CODE_INK,
-	FONT_MONO,
-	LINK,
-	RADIUS,
-	SPACE_1,
-	SPACE_6,
-	TEXT_CODE
-} from '../tokens';
+import { box, LINK, SPACE_6 } from '../tokens';
 import { Divider, Heading, Layout, Paragraph, SmallPrint } from '../components/layout';
+import { Literal } from '../components/literal';
 import type { EmailTemplate } from '../template';
 import { FOOTER } from './admin-alert';
 
@@ -23,9 +14,8 @@ import { FOOTER } from './admin-alert';
 // the destination is named by its host alone. the path or query of a webhook address can hold a
 // secret, as Slack's does
 // (https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/), and no member can
-// open the page that shows the whole address. the host is set in the code face on a tint, never in
-// quote marks, as an operator screen sets a literal off inside a sentence (`.adm-code` in
-// packages/operator/src/styles/base.css).
+// open the page that shows the whole address. the host is set as a literal
+// (../components/literal.tsx).
 // "destination" is the one word for it, in this mail as on every screen.
 //
 // pure, the same as the alert: a model in, a subject and a body out. the address of the
@@ -58,9 +48,7 @@ export function template(data: DestinationPausedData): EmailTemplate {
 		node: (
 			<Layout title={SUBJECT}>
 				<Heading>{SUBJECT}</Heading>
-				<Paragraph>
-					{why(data.cause, <code style={CODE_STYLE}>{new URL(data.url).host}</code>)}
-				</Paragraph>
+				<Paragraph>{why(data.cause, <Literal>{new URL(data.url).host}</Literal>)}</Paragraph>
 				<Paragraph>
 					While it is paused nothing is sent to it. New events for it are held, not lost.
 				</Paragraph>
@@ -71,7 +59,7 @@ export function template(data: DestinationPausedData): EmailTemplate {
 				{data.origin === null ? (
 					<Paragraph>
 						That page is under Integrations, then Webhooks, at{' '}
-						<code style={CODE_STYLE}>{data.destinationPath}</code> on your dashboard.
+						<Literal>{data.destinationPath}</Literal> on your dashboard.
 					</Paragraph>
 				) : (
 					<DestinationLink href={`${data.origin}${data.destinationPath}`} />
@@ -108,18 +96,6 @@ function DestinationLink({ href }: { readonly href: string }) {
 		</p>
 	);
 }
-
-/** `.adm-code`'s treatment, converted: the code face and ground, the system's corner. */
-const CODE_STYLE: CSSProperties = {
-	fontFamily: FONT_MONO,
-	fontSize: TEXT_CODE,
-	background: CODE_BG,
-	color: CODE_INK,
-	borderRadius: RADIUS,
-	padding: box(SPACE_1, 0),
-	overflowWrap: 'anywhere',
-	wordBreak: 'break-word'
-};
 
 const LINK_STYLE: CSSProperties = { margin: box(0, 0, SPACE_6), wordBreak: 'break-all' };
 

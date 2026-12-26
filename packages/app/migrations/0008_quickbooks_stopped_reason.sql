@@ -1,0 +1,1 @@
+ALTER TABLE `quickbooks_connection` ADD `stopped_reason` text;

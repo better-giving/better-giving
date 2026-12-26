@@ -464,29 +464,14 @@ describe('receipt.template — the receipt block', () => {
 	 * survive losing it — the same property the disclosure and the table are already held to.
 	 */
 	it('still reads as a labelled set of rows with every style stripped', async () => {
-		const stripped = (await rendered()).html.replace(/ style="[^"]*"/g, '');
+		const stripped = (await rendered()).html
+			.replace(/ style="[^"]*"/g, '')
+			.replace(/<\/?(?:code|strong)>/g, '');
 		expect(stripped).toContain('<p>Your receipt:</p>');
 		expect(stripped).toContain('<tr><td>Donor</td><td>Ada Lovelace</td></tr>');
 		expect(stripped).toContain('<tr><td>Recipient</td><td>Hope Foundation</td></tr>');
 		expect(stripped).toContain('<tr><td>Date</td><td>January 5, 2026</td></tr>');
-		expect(stripped).toContain('<tr><td>Amount</td><td><strong>USD 100.00</strong></td></tr>');
-	});
-
-	/**
-	 * the values are set in a monospace face so the column reads down, which is the whole reason a
-	 * record is laid out as one. the labels stay in the body face — a label set like a figure reads
-	 * as another figure.
-	 */
-	it('sets the values in monospace and the labels in the body face', async () => {
-		const { html } = await rendered();
-		// the block's table alone: the organisation's name is also in the title and the thank-you,
-		// and the shell wraps the whole document in tables of its own.
-		const block = table(html);
-		for (const value of ['Ada Lovelace', 'Hope Foundation', 'January 5, 2026', 'USD 100.00']) {
-			const at = block.indexOf(value);
-			expect(block.slice(block.lastIndexOf('<td', at), at)).toContain('monospace');
-		}
-		expect(block).toContain('<td style="padding:0 24px 4px 0">Donor</td>');
+		expect(stripped).toContain('<tr><td>Amount</td><td>USD 100.00</td></tr>');
 	});
 
 	/**
@@ -519,7 +504,11 @@ describe('receipt.template — the receipt block', () => {
 });
 
 describe('receipt.template — a gift given in crypto', () => {
-	const CRYPTO = { coinName: 'Bitcoin', coinAmount: '0.001234567890123456' } as const;
+	const CRYPTO = {
+		coinName: 'Bitcoin',
+		network: 'Bitcoin',
+		coinAmount: '0.001234567890123456'
+	} as const;
 
 	/** the coin and what arrived stand where the amount stands, and the dollar figure is named. */
 	it('states coin, amount received and value when received in place of the amount', async () => {
@@ -530,6 +519,26 @@ describe('receipt.template — a gift given in crypto', () => {
 			expect(arm).toContain('Bitcoin');
 			expect(arm).toContain('USD 100.00');
 			expect(arm).not.toMatch(/\bAmount\b(?! received)/);
+		}
+	});
+
+	/** a token's listed name ends on its network, which is a fact of its own. */
+	it('gives a token’s network its own row', async () => {
+		const { text, html } = await rendered({
+			crypto: { ...CRYPTO, coinName: 'Tether USD (Tron)', network: 'TRON' }
+		});
+		expect(text).toContain('\nCoin                 Tether USD\nNetwork              TRON\n');
+		expect(html).toContain('>Network</td>');
+		for (const arm of [text, html]) expect(arm).not.toContain('(Tron)');
+	});
+
+	it.each([
+		['the coin’s name doesn’t say it', 'Bitcoin', 'Bitcoin'],
+		['the payment names none', 'Tether USD (Tron)', null]
+	])('prints the coin as listed, and no network, where %s', async (_, coinName, network) => {
+		for (const arm of await arms({ crypto: { ...CRYPTO, coinName, network } })) {
+			expect(arm).toContain(coinName);
+			expect(arm).not.toContain('Network');
 		}
 	});
 

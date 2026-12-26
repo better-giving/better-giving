@@ -4,6 +4,7 @@ import { RecordPanel, type RecordRow, recordLines } from '../components/record';
 import { formatDate, formatMoney } from '../format';
 import type { EmailTemplate } from '../template';
 import { BLOCK_BG, BORDER_WIDTH_STRONG, box, INK, SPACE_4, SPACE_6, WEIGHT_BOLD } from '../tokens';
+import { withoutNetwork } from './coin-name';
 import { GiftPageSentence, giftPageLine } from './gift-page';
 import { greetingFor } from './greeting';
 
@@ -146,8 +147,10 @@ export interface Dedication {
  * and never as an appraisal.
  */
 export interface CryptoReceived {
-	/** the coin as a donor reads it — `Bitcoin`, never the processor's code. */
+	/** the coin's name as the processor lists it, or its code, uppercased, where the list lacks it. */
 	readonly coinName: string;
+	/** the network it travelled on, or `null` where the payment names none. */
+	readonly network: string | null;
 	/** a canonical decimal string, printed verbatim: never parsed, so never rounded. */
 	readonly coinAmount: string;
 }
@@ -198,7 +201,7 @@ export interface ReceiptData {
 	 */
 	readonly program: string | null;
 	/**
-	 * the coin and amount a crypto gift arrived as, or `null` on every other rail.
+	 * the coin, its network and the amount a crypto gift arrived as, or `null` on every other rail.
 	 *
 	 * a required key with a nullable value, for `tribute`'s reason: a caller that forgot it would
 	 * print a crypto gift as a bare dollar amount, and a donor holding a wallet record of coins
@@ -212,9 +215,9 @@ export interface ReceiptData {
 	readonly pledge?: PledgeReceived;
 	/**
 	 * the address of the donor's own page for this gift, where the filing details an employer's
-	 * giving portal asks for are printed. given, the receipt closes on `MATCH_NOTE`; absent, it is
-	 * the receipt it was before the note existed, byte for byte. a stock receipt drops both: the page
-	 * states the gift's amount, and a stock receipt states no dollar value.
+	 * giving portal asks for are printed. given, the receipt closes on `MATCH_NOTE`; absent, it prints
+	 * no note. a stock receipt drops both: the page states the gift's amount, and a stock receipt
+	 * states no dollar value.
 	 */
 	readonly giftPageUrl?: string;
 }
@@ -349,13 +352,15 @@ const RECEIPT_LABELS = {
 } as const;
 
 /**
- * a crypto gift's amount, in three rows where every other gift has one, in the same place.
+ * a crypto gift's amount, in three rows where every other gift has one, in the same place. a coin
+ * listed under its network, `Tether USD (Tron)`, has the network in a fourth.
  *
  * `Value when received` is the dollar figure, named for what it is: the coins' value at the moment
  * they arrived, not an appraisal.
  */
 const CRYPTO_LABELS = {
 	coin: 'Coin',
+	network: 'Network',
 	amountReceived: 'Amount received',
 	valueWhenReceived: 'Value when received'
 } as const;
@@ -381,15 +386,19 @@ function labelWidth(rows: readonly RecordRow[]): number {
 	return Math.max(...labels.map((label) => label.length)) + 2;
 }
 
-/** the amount row, or a crypto gift's three in its place. */
+/** the amount row, or a crypto gift's own in its place. */
 function amountRows(crypto: CryptoReceived | null, amount: string): RecordRow[] {
-	return crypto === null
-		? [{ label: RECEIPT_LABELS.amount, value: amount }]
-		: [
-				{ label: CRYPTO_LABELS.coin, value: crypto.coinName },
-				{ label: CRYPTO_LABELS.amountReceived, value: crypto.coinAmount },
-				{ label: CRYPTO_LABELS.valueWhenReceived, value: amount }
-			];
+	if (crypto === null) return [{ label: RECEIPT_LABELS.amount, value: amount }];
+	const { coinName, network, coinAmount } = crypto;
+	const coin = network === null ? coinName : withoutNetwork(coinName, network);
+	return [
+		{ label: CRYPTO_LABELS.coin, value: coin },
+		...(network === null || coin === coinName
+			? []
+			: [{ label: CRYPTO_LABELS.network, value: network }]),
+		{ label: CRYPTO_LABELS.amountReceived, value: coinAmount },
+		{ label: CRYPTO_LABELS.valueWhenReceived, value: amount }
+	];
 }
 
 /**
@@ -527,7 +536,7 @@ function ReceiptDocument(copy: ReceiptCopy & { readonly subject: string }) {
 		<Layout title={copy.subject}>
 			<Paragraph>{copy.greeting}</Paragraph>
 			<Paragraph>{copy.thanks}</Paragraph>
-			<RecordPanel lead={RECEIPT_LEAD} rows={copy.rows} emphasised={EMPHASISED} pinLabels={false} />
+			<RecordPanel lead={RECEIPT_LEAD} rows={copy.rows} emphasised={EMPHASISED} />
 			{copy.discloses ? <Disclosure /> : null}
 			<Paragraph>{copy.closing}</Paragraph>
 			{copy.giftPageUrl === null ? null : (

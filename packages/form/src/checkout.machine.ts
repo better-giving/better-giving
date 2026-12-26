@@ -86,6 +86,7 @@ import {
 	type Actor,
 	type ActorRefFrom
 } from 'xstate';
+import { RAILS_WITHOUT_CONTRIBUTION } from './contribution-rails';
 import {
 	depositIsUsable,
 	estimateWithContribution,
@@ -445,6 +446,12 @@ export type CheckoutContext = {
 	/** the read pricing `pricing`, stopped when a newer amount replaces it. */
 	readonly estimateRead: ActorRefFrom<typeof readEstimate> | null;
 	/**
+	 * a `CONTINUE` pressed on the first step with nothing missing but the price `pricing` waits for
+	 * (`awaitsOnlyItsPrice`), made again when that answers. any amount typed or unit picked before then
+	 * forgets it.
+	 */
+	readonly continueHeld: boolean;
+	/**
 	 * where the pledge stands after a told press was refused `pledge_not_found`: `needed` until a
 	 * save made again lands, since the endpoint holds nothing under `pledgeId` (a fresh one, minted by
 	 * the refusal), so each press saves the same request again instead of telling; and `done` once
@@ -494,12 +501,6 @@ export type ContributionDraft = {
 };
 
 const UNPICKED: ContributionDraft = { pick: null, typedMinor: null, refusal: null };
-
-/**
- * the rails that take no contribution: a fund's grant, a coin and the two pledges
- * (`QuoteRequest.contributionMinor` in ./v1.ts).
- */
-const RAILS_WITHOUT_CONTRIBUTION: readonly PaymentMethod[] = ['daf', 'crypto', 'stock', 'ira_qcd'];
 
 /** the refusal an amount earns, or `null` for one a quote takes: a cent up to the cap. */
 function contributionRefusalOf(minor: number | null): ContributionRefusal | null {
@@ -1514,9 +1515,10 @@ function heldOutOfBounds(context: CheckoutContext): number | null {
 }
 
 /**
- * the amount step's decisions a press would still be refused for — `missingAmountDecisions` in
- * ./value.ts over the draft and the estimate of its coin amount. exported for ./connect.ts, so the
- * refusal a screen names and the guard on `CONTINUE` are one reading.
+ * the amount step's decisions still missing — `missingAmountDecisions` in ./value.ts over the draft
+ * and the estimate of its coin amount. a press is refused for them, or held where the price on its way
+ * is all it lacks (`awaitsOnlyItsPrice`). exported for ./connect.ts, so the refusal a screen names and
+ * the guards on `CONTINUE` are one reading.
  */
 export function missingAmount(context: CheckoutContext): readonly AmountDecision[] {
 	const missing = missingAmountDecisions(
@@ -1536,6 +1538,17 @@ function amountIsDecided(context: CheckoutContext): boolean {
 	return (
 		missingAmount(context).length === 0 &&
 		completeAmount(context.draft, context.config, pricedMinor(context)) !== null
+	);
+}
+
+/** the price on its way is all the amount step still lacks, so a press is held for it, not refused. */
+function awaitsOnlyItsPrice(context: CheckoutContext): boolean {
+	const { unit } = context.draft;
+	return (
+		unit?.kind === 'coin' &&
+		!context.refusedCoins.includes(unit.coin) &&
+		samePricing(context.pricing, coinPricingOf(context.draft)) &&
+		missingAmount(context).length === 1
 	);
 }
 
@@ -1571,8 +1584,8 @@ function stockCanPledge(context: CheckoutContext): boolean {
  * always return to — a completeness test there would strand somebody who emptied a field on their
  * way past it.
  *
- * forwards is allowed only through steps that are complete, and it asks exactly the two predicates
- * above, which are the two the step's own Continue is guarded on. reaching the review screen past
+ * forwards is allowed only through steps that are complete, and it asks exactly `amountIsDecided` and
+ * `payerFieldsAreGiven` above, which a step's own Continue goes on by. reaching the review screen past
  * its own gate is a donor in front of the control that spends the money with no address for the
  * receipt it produces.
  *
@@ -1822,11 +1835,13 @@ export const checkoutMachine = setup({
 			event.type === 'SET_FREQUENCY' &&
 			(event.frequency === 'one_time' || !givesOnce(context.draft)),
 
-		// the two predicates a step's own Continue is refused on, and the two `stepIsReachable`
-		// above asks of a mark pressed forwards. stated once as functions rather than twice as
-		// guards, because the second definition of "this step is complete" is what decides whether
-		// a donor reaches the screen that spends the money.
+		// `amountIsDecided` and `payerFieldsAreGiven` are what a step's own Continue goes on by, and
+		// what `stepIsReachable` above asks of a mark pressed forwards. stated once as functions
+		// rather than twice as guards, because the second definition of "this step is complete" is
+		// what decides whether a donor reaches the screen that spends the money.
 		amountIsDecided: ({ context }) => amountIsDecided(context),
+
+		awaitsOnlyItsPrice: ({ context }) => awaitsOnlyItsPrice(context),
 
 		payerFieldsAreGiven: ({ context }) => payerFieldsAreGiven(context),
 
@@ -2048,12 +2063,13 @@ export const checkoutMachine = setup({
 	actions: {
 		/**
 		 * the coin amount on the draft, where no answer prices it (`isPricedAt`), priced once it has
-		 * stood for `ESTIMATE_DEBOUNCE_MS`, each pick or keystroke starting that wait again.
+		 * stood for `ESTIMATE_DEBOUNCE_MS`, each pick or keystroke starting that wait again and
+		 * forgetting a press held for the last one (`continueHeld`).
 		 */
 		priceTyped: enqueueActions(({ context, enqueue }) => {
 			const typed = coinPricingOf(context.draft);
 			const unpriced = typed !== null && !isPricedAt(context.coinPrice, typed);
-			enqueue.assign({ pricing: unpriced ? typed : null });
+			enqueue.assign({ pricing: unpriced ? typed : null, continueHeld: false });
 			enqueue.cancel('pricing');
 			if (unpriced) {
 				enqueue.raise({ type: 'PRICE_COIN' }, { id: 'pricing', delay: ESTIMATE_DEBOUNCE_MS });
@@ -2406,6 +2422,7 @@ export const checkoutMachine = setup({
 		coinPrice: null,
 		pricing: null,
 		estimateRead: null,
+		continueHeld: false,
 		wallets: [],
 		railFromPick: input.railFromPick === true
 	}),
@@ -2632,7 +2649,8 @@ export const checkoutMachine = setup({
 					})
 				},
 				// an answer for anything but the amount waiting to be priced is stale, and dropped.
-				// the read is stopped once answered, which aborts it where the answer was the timeout's.
+				// the read is stopped once answered, which aborts it where the answer was the timeout's. a
+				// held press is made again here, and goes on or is refused as one made now would be.
 				COIN_PRICED: {
 					guard: 'pricesWhatIsTyped',
 					actions: enqueueActions(({ context, event, enqueue }) => {
@@ -2641,8 +2659,10 @@ export const checkoutMachine = setup({
 						enqueue.assign({
 							coinPrice: { coin: event.coin, quantity: event.quantity, minor: event.estimateMinor },
 							pricing: null,
-							estimateRead: null
+							estimateRead: null,
+							continueHeld: false
 						});
+						if (context.continueHeld) enqueue.raise({ type: 'CONTINUE' });
 					})
 				},
 				/**
@@ -2773,9 +2793,13 @@ export const checkoutMachine = setup({
 						})
 					})
 				},
-				// an undecided amount stays on this step: the guard is what stops a press from
-				// carrying a draft no `fv` could be made of into the step that mints an intent.
-				CONTINUE: { guard: 'amountIsDecided', target: 'details', actions: 'commitAmount' },
+				// an undecided amount stays on this step: the first guard is what stops a press from
+				// carrying a draft no `fv` could be made of into the step that mints an intent. a press that
+				// lacks only a price still on its way is held for it (`COIN_PRICED` above).
+				CONTINUE: [
+					{ guard: 'amountIsDecided', target: 'details', actions: 'commitAmount' },
+					{ guard: 'awaitsOnlyItsPrice', actions: assign({ continueHeld: true }) }
+				],
 				/**
 				 * the marks, and from the first step every move they offer is forwards.
 				 *

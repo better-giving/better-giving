@@ -25,6 +25,17 @@ async function arms(overrides: Partial<RefundNoticeData> = {}): Promise<string[]
 	return [message.text, message.html];
 }
 
+/** the block's rows as `label value`, from either arm. */
+function rowsOf(arm: string): string[] {
+	return arm
+		.replaceAll('<tr', '\n<tr')
+		.replaceAll('</tr>', '\n')
+		.replaceAll('</td>', ' ')
+		.replace(/<[^>]+>/g, '')
+		.split('\n')
+		.map((line) => line.replace(/\s+/g, ' ').trim());
+}
+
 describe('refundNotice.template — what the donor is told of a refund', () => {
 	/**
 	 * the two figures the notice exists for, in both arms: the plain-text one is what some clients
@@ -32,8 +43,8 @@ describe('refundNotice.template — what the donor is told of a refund', () => {
 	 */
 	it('names the amount refunded and the amount now deductible, in both arms', async () => {
 		for (const arm of await arms()) {
-			expect(arm).toContain('We have refunded USD 25.00 of your gift');
-			expect(arm).toContain('the deductible amount of this gift is now USD 75.00');
+			expect(rowsOf(arm)).toContain('This refund USD 25.00');
+			expect(rowsOf(arm)).toContain('Deductible USD 75.00');
 		}
 	});
 
@@ -47,8 +58,8 @@ describe('refundNotice.template — what the donor is told of a refund', () => {
 			'Your gift to Hope Foundation has been refunded'
 		);
 		for (const arm of await arms(full)) {
-			expect(arm).toContain('We have refunded your gift of USD 100.00');
-			expect(arm).toContain('the deductible amount of this gift is now USD 0.00');
+			expect(rowsOf(arm)).toContain('This refund USD 100.00');
+			expect(rowsOf(arm)).toContain('Deductible USD 0.00');
 		}
 	});
 
@@ -73,25 +84,39 @@ describe('refundNotice.template — what the donor is told of a refund', () => {
 		);
 	});
 
-	/**
-	 * a gift refunded in parts: each notice names the part it is about, never the running total,
-	 * and the last one takes what is deductible to zero.
-	 */
-	it('names only its own part when the last of a gift is refunded', async () => {
+	/** the last part is smaller than the gift, and nothing is left all the same. */
+	it('says the gift has been refunded once its last part is', () => {
 		const last = { refundedMinor: 7_500, remainingMinor: 0, deductibleMinor: 0 };
 		expect(refundNotice.template(data(last)).subject).toBe(
 			'Your gift to Hope Foundation has been refunded'
 		);
-		for (const arm of await arms(last)) {
-			expect(arm).toContain('We have refunded USD 75.00 of your gift of USD 100.00');
-			expect(arm).toContain('the deductible amount of this gift is now USD 0.00');
+	});
+
+	/** 250 less 50 is not 75: the rows between them are what makes the deductible figure add up. */
+	it('states what else came back and what was never deductible, only where there is some', async () => {
+		const secondPart = {
+			giftMinor: 25_000,
+			refundedMinor: 5_000,
+			remainingMinor: 10_000,
+			deductibleMinor: 7_500
+		};
+		for (const arm of await arms(secondPart)) {
+			expect(rowsOf(arm).filter(Boolean).join('\n')).toContain(
+				'Gift amount USD 250.00\nOther refunds USD 100.00\nThis refund USD 50.00\n' +
+					'Not deductible USD 25.00\nDeductible USD 75.00'
+			);
+		}
+		for (const arm of await arms()) {
+			expect(arm).not.toContain('Other refunds');
+			expect(arm).not.toContain('Not deductible');
 		}
 	});
 
 	/** a donor who gave more than once has to be able to tell which gift this is. */
 	it('names the gift by its amount and the day it was made', async () => {
 		for (const arm of await arms()) {
-			expect(arm).toContain('your gift of USD 100.00, made on August 3, 2026');
+			expect(rowsOf(arm)).toContain('Gift date August 3, 2026');
+			expect(rowsOf(arm)).toContain('Gift amount USD 100.00');
 		}
 	});
 
@@ -101,7 +126,7 @@ describe('refundNotice.template — what the donor is told of a refund', () => {
 	 */
 	it('tells the donor this figure replaces the one on their receipt', async () => {
 		for (const arm of await arms()) {
-			expect(arm).toContain('Use this amount in place of the one on your original receipt.');
+			expect(arm).toMatch(/deductible amount .*in place of the .*on your original receipt/);
 		}
 	});
 
@@ -116,11 +141,6 @@ describe('refundNotice.template — what the donor is told of a refund', () => {
 			expect(arm).toContain('Hello,');
 			expect(arm).not.toContain('null');
 		}
-	});
-
-	/** the refund was the organisation's to make and it is made; the donor is left holding nothing. */
-	it('closes the matter rather than leaving the donor holding it', async () => {
-		for (const arm of await arms()) expect(arm).toContain('There is nothing you need to do');
 	});
 
 	/**

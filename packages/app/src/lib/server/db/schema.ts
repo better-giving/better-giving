@@ -27,6 +27,9 @@ import { FORM_STATUSES, type FormStatus } from '../../forms/statuses';
 import { PROGRAM_STATUSES, type ProgramStatus } from '../../programs/statuses';
 import { RECURRING_PLAN_STATUSES, type RecurringPlanStatus } from '../../recurring/statuses';
 import { WEBHOOK_EVENT_TYPES, type WebhookEvent } from '../../webhooks/catalog';
+// type-only, so there is no runtime edge: ../accounting/provider.ts reaches back into this file
+// through types alone.
+import type { RefusalWords } from '../accounting/provider';
 import type { PostableAccountId } from './postable';
 
 // one dialect (sqlite) and one driver behind it, and nothing here may reference D1 — see
@@ -2593,7 +2596,17 @@ export const quickbooksConnection = sqliteTable(
 		 * moves it, kept by a reconnect to the same company, cleared only by an operator's save
 		 * (../accounting/connection.ts).
 		 */
-		movedAt: at('moved_at')
+		movedAt: at('moved_at'),
+
+		/**
+		 * why QuickBooks refuses everything this deployment sends, as JSON, or null where it does not:
+		 * a dead credential, a missing permission or an ended subscription.
+		 *
+		 * here and not on a queue row, because such a refusal marks no row
+		 * (../accounting/deliver.ts). written by each run it stops, and cleared by a run that tried an
+		 * entry and was not stopped, and by a connect.
+		 */
+		stoppedReason: text('stopped_reason', { mode: 'json' }).$type<RefusalWords>()
 	},
 	(t) => [
 		// the singleton constraint. `org_profile_id_check` is the precedent.
@@ -2716,8 +2729,11 @@ export const quickbooksSync = sqliteTable(
 		 */
 		remoteId: text('remote_id'),
 
-		/** the last failure, in Intuit's own words, so the console can show why without a log. */
-		lastError: text('last_error'),
+		/**
+		 * why the last send failed, as JSON, so the QuickBooks page can show it without a log. null
+		 * again once it is sent, or once somebody acts on the reason (../accounting/backlog.ts).
+		 */
+		lastError: text('last_error', { mode: 'json' }).$type<RefusalWords>(),
 
 		/**
 		 * when the failure notice for this row was sent.

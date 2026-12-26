@@ -52,6 +52,7 @@ import {
 	type RecurringInterval
 } from '../payments/provider';
 import { alert } from './delivery';
+import { depositLines } from './deposit-lines';
 import { depositQr } from './deposit-qr';
 import { commitDonor } from './donor';
 import { sendCryptoPending } from './crypto-pending';
@@ -519,7 +520,7 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 		paymentToken: intent.value.paymentToken,
 		feeMinor: priced.feeMinor,
 		totalMinor: priced.chargeMinor,
-		...(deposit === undefined ? {} : { deposit: wireDeposit(deposit) })
+		...(deposit === undefined ? {} : { deposit: wireDeposit(deposit, priced) })
 		// `mandate` is absent, and absent is its correct value. the wording that authorizes a bank
 		// debit is the provider's and never ours (packages/form/src/v1.ts), and none arrives at intent
 		// creation — the Payment Element renders it in the donor's own browser.
@@ -583,6 +584,7 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 				...coinAsShown(config, deposit),
 				network: deposit.network,
 				coinAmount: deposit.coinAmount,
+				lines: quote.deposit?.lines ?? [],
 				address: deposit.address,
 				memo: deposit.memo,
 				validUntil: deposit.validUntil
@@ -1105,12 +1107,11 @@ async function mintGrant(
 		// since the same session answers the grant it holds; one who leaves does not, and the
 		// settlement path answers a grant no row names quietly (./settle.ts).
 		if (created.reason === 'unreachable') {
-			// what the donations screen's Amount and Date columns tell a gift by: the amount without a
-			// covered fee, and the day.
-			const giftAmount = formatMinor(gift, 'USD');
-			const receivedOn = new Date().toISOString().slice(0, 10);
+			// the facts a gift is told by on the donations screen, in its Amount and Date columns: the
+			// amount without a covered fee, and the day. the donor's name and email stay in the action,
+			// since every fact also goes to the server's log (../email/alert.ts).
+			const givenOn = new Date().toISOString().slice(0, 10);
 			const { displayName, primaryEmail } = submission.donor;
-			const donor = primaryEmail === null ? displayName : `${displayName} (${primaryEmail})`;
 			later(
 				deps,
 				alert(deps, {
@@ -1123,13 +1124,16 @@ async function mintGrant(
 					facts: [
 						{ label: 'Chariot session', value: authorization.id },
 						{ label: 'Grant amount', value: formatMinor(total, 'USD') },
+						{ label: 'Gift amount', value: formatMinor(gift, 'USD') },
+						{ label: 'Gift date', value: givenOn },
 						{ label: 'Reason', value: created.detail }
 					],
 					action:
 						'Look for a grant on this session in your Chariot dashboard. If there is one, check ' +
-						`Donations in your dashboard for a donor-advised fund gift of ${giftAmount} from ${donor}, ` +
-						`received on or after ${receivedOn}. Donations shows the newest gifts; use Export CSV for ` +
-						'older ones. Record the gift yourself only if it isn’t there.'
+						`Donations in your dashboard for a donor-advised fund gift from ${displayName} for the ` +
+						'gift amount above, with the gift date above or a later one. ' +
+						(primaryEmail === null ? '' : `The donor’s email is \`${primaryEmail}\`. `) +
+						'Donations shows the newest gifts; use Export CSV for older ones. Record the gift yourself only if it isn’t there.'
 				})
 			);
 		}
@@ -1254,14 +1258,18 @@ function giftPageOf(
 }
 
 /** where and how much to send, as `Deposit` in packages/form/src/v1.ts carries it. */
-function wireDeposit(deposit: DepositInstructions): Deposit {
+function wireDeposit(
+	deposit: DepositInstructions,
+	priced: { readonly chargeMinor: number; readonly feeMinor: number }
+): Deposit {
+	const lines = depositLines(deposit, priced);
 	return {
 		address: deposit.address,
 		memo: deposit.memo,
 		coin: deposit.coin,
 		network: deposit.network,
 		coinAmount: deposit.coinAmount,
-		...(deposit.giftCoinAmount === undefined ? {} : { giftCoinAmount: deposit.giftCoinAmount }),
+		...(lines === undefined ? {} : { lines }),
 		validUntil: deposit.validUntil.toISOString(),
 		qr: depositQr(deposit.address)
 	};

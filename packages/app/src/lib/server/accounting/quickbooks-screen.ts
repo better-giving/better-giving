@@ -1,8 +1,9 @@
+import { PICKER_LABELS } from '../../accounting/picker-labels';
 import { readAuthEnv } from '../auth/env';
 import type { Db } from '../db/client';
 import { servedProcessors } from '../payments/factory';
 import type { Deferred } from '../runtime/deferred';
-import { readQuickbooksBacklog } from './backlog';
+import { type FailedReason, type HeldReason, readQuickbooksBacklog } from './backlog';
 import { readConnectReturn, sharedAddressSet, unusableReturnKeys } from './connect-link';
 import { type ChosenAccount, readQuickbooksConnection } from './connection';
 import { createAccountingProvider, type QuickbooksKeyName, unsetQuickbooksKeys } from './factory';
@@ -16,20 +17,21 @@ import {
 	HOLDING_OF,
 	HOLDING_ROLES,
 	type HoldingRole,
-	type LedgerAccount
+	type LedgerAccount,
+	type RefusalWords
 } from './provider';
 import { fitsRole } from './quickbooks-accounts';
 import { startDayOf } from './start-day';
 
 // where this deployment's books stand at QuickBooks, as the dashboard's
 // QuickBooks screen draws it (../../../routes/_app.admin.integrations.quickbooks.tsx): the keys, the redirect address to
-// register at Intuit, the company, the chart its accounts are picked from, and the gifts that
-// did not sync.
+// register at Intuit, the company, the chart its accounts are picked from, and the entries held up,
+// with why.
 //
 // read-only, and every fact is assembled here so the screen is handed plain values: the chart is
 // Intuit's and is read through the port with the deployment's own keys, and the rest are rows.
-// a chart that could not be read is a state of the screen and never a failed page, with the port's
-// sentence beside it.
+// a chart that could not be read is a state of the screen and never a failed page, with why beside
+// it.
 
 /** the picker shows the account name. fitsRole checks the type and subtype. */
 type ChartLine = {
@@ -74,16 +76,32 @@ export type QuickbooksScreen = {
 	/** null where no company is connected, since there is no chart to have. */
 	readonly chart:
 		| { readonly state: 'read'; readonly accounts: readonly ChartLine[] }
-		| { readonly state: 'unreadable'; readonly recourse: ChartRecourse; readonly detail: string }
+		| { readonly state: 'unreadable'; readonly recourse: ChartRecourse; readonly why: RefusalWords }
 		| null;
 	/**
 	 * the holdings a picker is drawn for: gifts recorded by hand always, each processor this
-	 * deployment takes gifts through, and any holding the connection already stores — so the screen
-	 * says where the books post today, and the picker is how a pick comes off.
+	 * deployment takes gifts through, any holding the connection already stores — so the screen says
+	 * where the books post today, and the picker is how a pick comes off — and any a waiting entry's
+	 * reason asks for, whether or not its processor still has keys.
 	 */
 	readonly holdings: readonly HoldingRole[];
-	/** the gifts given up on, or null where none was or no company is connected to retry them for. */
+	/**
+	 * why nothing is sent until somebody acts, or null where nothing waits on it. null too where the
+	 * chart was refused as well: the Connect step says why there.
+	 */
+	readonly stopped: RefusalWords | null;
+	/** the entries given up on, or null where none was or no company is connected to retry them for. */
 	readonly backlog: QuickbooksBacklogLine | null;
+	/**
+	 * why entries are waiting on an account nobody has picked: each is sent again by itself once
+	 * somebody has. empty where none is or the connection is refused.
+	 */
+	readonly unpicked: readonly HeldReason[];
+	/**
+	 * how many more entries a refusal stands on are sent again by themselves, with nothing to do about
+	 * them. zero where there are none or the connection is refused.
+	 */
+	readonly retried: number;
 };
 
 type QuickbooksCompanyLine = {
@@ -98,10 +116,7 @@ type QuickbooksCompanyLine = {
 
 type QuickbooksBacklogLine = {
 	readonly failed: number;
-	/** how far behind the books are, in words, or null where the oldest wait could not be read. */
-	readonly behind: string | null;
-	/** the refunds waiting behind those gifts and how many gifts they wait on, or null for none. */
-	readonly held: { readonly refunds: number; readonly gifts: number } | null;
+	readonly reasons: readonly FailedReason[];
 };
 
 /**
@@ -128,10 +143,7 @@ async function chartWithin(
 		const chart = await Promise.race([read, late]);
 		if (chart !== null) return chart;
 		deferred.waitUntil(read);
-		return failed(
-			'unreachable',
-			`QuickBooks did not answer within ${CHART_WAIT_MS / 1000} seconds.`
-		);
+		return failed('unreachable', 'QuickBooks didn’t respond.');
 	} finally {
 		clearTimeout(timer);
 	}
@@ -146,7 +158,7 @@ export async function readQuickbooksScreen(
 ): Promise<QuickbooksScreen> {
 	const [connection, backlog] = await Promise.all([
 		readQuickbooksConnection(db),
-		readQuickbooksBacklog(db)
+		readQuickbooksBacklog(db, now)
 	]);
 	const back = readConnectReturn(env, readAuthEnv(env), new URL(requestUrl));
 	const callback = back === null || back.label !== null ? null : back.redirectUri;
@@ -164,12 +176,22 @@ export async function readQuickbooksScreen(
 			company: null,
 			chart: null,
 			holdings: ['undepositedFunds'],
+			stopped: null,
 			// a gift given up on and a company gone is a press nothing can answer, so it is not drawn.
-			backlog: null
+			backlog: null,
+			unpicked: [],
+			retried: 0
 		};
 	}
 
 	const chart = await chartWithin(createAccountingProvider(env, db).listAccounts(), deferred);
+	const lapsed = !chart.ok && chart.reason === 'reconnect_needed';
+	const stopped = backlog.owed && !lapsed ? connection.stoppedReason : null;
+	// nothing is sent again by itself while the connection is refused.
+	const retried = lapsed || stopped !== null ? [] : backlog.retriedReasons;
+	// an unpicked account is the one reason an entry waits on that has a fix (`LANDING_OF` in
+	// ./deliver.ts): what QuickBooks faults on by itself has none.
+	const unpicked = retried.filter((line) => line.reason.fix !== null);
 	const taken = new Set(servedProcessors(env).configured.map((name) => HOLDING_OF[name]));
 	return {
 		unsetKeys,
@@ -191,24 +213,21 @@ export async function readQuickbooksScreen(
 						roles: ACCOUNT_ROLES.filter((role) => fitsRole(account, role))
 					}))
 				}
-			: { state: 'unreadable', recourse: recourseFor(chart.reason), detail: chart.detail },
+			: { state: 'unreadable', recourse: recourseFor(chart.reason), why: chart.detail },
 		holdings: HOLDING_ROLES.filter(
-			(role) => role === 'undepositedFunds' || taken.has(role) || connection.accounts[role] !== null
+			(role) =>
+				role === 'undepositedFunds' ||
+				taken.has(role) ||
+				connection.accounts[role] !== null ||
+				// a reason names an account by its picker's label (`chosenAccounts` in ./quickbooks.ts).
+				backlog.retriedReasons.some(({ reason }) => reason.problem.includes(PICKER_LABELS[role]))
 		),
-		backlog:
-			backlog.failed < 1
-				? null
-				: {
-						failed: backlog.failed,
-						behind: behindBy(backlog.oldestWaitingAt, now),
-						held:
-							backlog.heldBehindFailed.length === 0
-								? null
-								: {
-										refunds: backlog.heldBehindFailed.length,
-										gifts: new Set(backlog.heldBehindFailed.map((line) => line.waitsOn)).size
-									}
-					}
+		stopped,
+		backlog: backlog.failed < 1 ? null : { failed: backlog.failed, reasons: backlog.failedReasons },
+		unpicked,
+		retried: retried
+			.filter((line) => line.reason.fix === null)
+			.reduce((sum, line) => sum + line.entries, 0)
 	};
 }
 
@@ -216,24 +235,6 @@ function recourseFor(reason: AccountingFailureReason): ChartRecourse {
 	if (reason === 'reconnect_needed') return 'reconnect';
 	if (reason === 'unreachable') return 'wait';
 	return null;
-}
-
-const HOUR = 60 * 60_000;
-const DAY = 24 * HOUR;
-
-/**
- * how long the oldest gift still owed has waited. a figure and its unit are joined by a no-break
- * space, so "3 hours" never splits across two lines.
- */
-function behindBy(since: Date | null, now: Date): string | null {
-	if (since === null) return null;
-	const waited = now.getTime() - since.getTime();
-	if (waited < HOUR) return 'under an hour';
-	if (waited < 2 * DAY) {
-		const hours = Math.floor(waited / HOUR);
-		return hours === 1 ? 'an hour' : `${hours} hours`;
-	}
-	return `${Math.floor(waited / DAY)} days`;
 }
 
 /** the confirm a move of the start date puts up, or null where the move touches nothing to agree to. */

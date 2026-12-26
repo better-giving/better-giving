@@ -94,7 +94,7 @@ export const PAGE_BG = hexColour(ADMIN_TOKENS['--admin-page']);
 /** a mail's body is one group, and one group is one plane: the system's plane step on the page's,
  * with the step-6 edge every operator plane draws and no shadow. */
 export const PLANE_BG = hexColour(ADMIN_TOKENS['--admin-surface']);
-/** the receipt's own block: a ground, and no rule around it. */
+/** a record block's ground, with no rule around it. */
 export const PANEL_BG = hexColour(ADMIN_TOKENS['--admin-surface-sunken']);
 /** the §6115 disclosure's own fill: the band a plane carries, `--admin-surface-fill`. */
 export const BLOCK_BG = hexColour(ADMIN_TOKENS['--admin-surface-fill']);
@@ -102,7 +102,7 @@ export const BLOCK_BG = hexColour(ADMIN_TOKENS['--admin-surface-fill']);
 export const BANNER_BG = hexColour(ADMIN_TOKENS['--admin-tone-note-tint']);
 
 export const INK = hexColour(ADMIN_TOKENS['--admin-ink']);
-/** the small print under the rule: real text, on the low-contrast text step, the registry's gray 11. */
+/** small print and labels: real text, on the low-contrast text step, the registry's gray 11. */
 export const INK_MUTED = hexColour(ADMIN_TOKENS['--admin-ink-muted']);
 export const DIVIDER = hexColour(ADMIN_TOKENS['--admin-divider']);
 export const LINK = hexColour(ADMIN_TOKENS['--admin-link']);
@@ -124,7 +124,7 @@ export const OUTLOOK_MONO = fontStack("Consolas, 'Courier New', monospace");
 /** what a mail is read at. a step of the scale and not `--admin-body-size`, which is 14px because
  * an operator screen is dense; a mail is a document in somebody's client. */
 export const TEXT_BODY = pxFromLength(ADMIN_TOKENS['--admin-text-md']);
-/** the small print, and the machine-readable facts on an alert. */
+/** the small print, and the labels of a record block. */
 export const TEXT_SMALL = pxFromLength(ADMIN_TOKENS['--admin-text-base']);
 export const TEXT_HEADING = pxFromLength(ADMIN_TOKENS['--admin-text-lg']);
 /** an id somebody reads character by character. the system sets code a step under the small print

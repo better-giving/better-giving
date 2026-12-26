@@ -145,7 +145,7 @@
 	   selector this sheet and ./adm.css set the code face on, and
 	   packages/app/src/lib/donate/mono-weights.spec.ts fails when one is missing. */
 	:is(code, kbd, samp, pre) :is(b, strong),
-	:is(.adm-code, .adm-url, .adm-chip, .adm-pledges__ref) :is(b, strong) {
+	:is(.adm-code, .adm-url, .adm-chip, .adm-pledges__ref, .adm-said__words) :is(b, strong) {
 		/* type-ok: an emphasis inside a run, held to the code face's heaviest file. */
 		font-weight: var(--admin-weight-medium);
 	}
@@ -293,7 +293,7 @@
 	   box that arrived with the keyboard. ./adm.css takes the shadow back off the two
 	   controls that draw theirs inset, and ./tokens.css holds the arithmetic that makes them
 	   the two. it takes it off a page state's title too, which script focuses and which is no
-	   control. */
+	   control, and draws a fold's inside its row. */
 	:focus-visible,
 	.is-focus {
 		outline: var(--admin-focus-width) solid transparent;

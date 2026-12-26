@@ -156,7 +156,7 @@ describe('sendRefundNotice()', () => {
 
 		await sendRefundNotice(deps(mail.port), target());
 
-		expect(mail.sent[0]?.text).toContain('made on August 3, 2026');
+		expect(mail.sent[0]?.text).toMatch(/Gift date +August 3, 2026\n/);
 	});
 
 	it('states as deductible what the gift collected less the refunds that stand and the part that was never deductible', async () => {
@@ -169,7 +169,7 @@ describe('sendRefundNotice()', () => {
 
 		await sendRefundNotice(deps(mail.port), target());
 
-		expect(mail.sent[0]?.text).toContain('the deductible amount of this gift is now USD 60.00');
+		expect(mail.sent[0]?.text).toMatch(/Deductible +USD 60\.00\n/);
 	});
 
 	it('states nothing deductible, never below it, once the refunds and the part never deductible reach the gift', async () => {
@@ -180,7 +180,7 @@ describe('sendRefundNotice()', () => {
 
 		await sendRefundNotice(deps(mail.port), target({ refundedMinor: 8_000 }));
 
-		expect(mail.sent[0]?.text).toContain('the deductible amount of this gift is now USD 0.00');
+		expect(mail.sent[0]?.text).toMatch(/Deductible +USD 0\.00\n/);
 	});
 
 	it('says the whole gift was refunded once nothing of it is left', async () => {

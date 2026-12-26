@@ -140,12 +140,12 @@ export const WEBHOOK_RUN_COST: RunCost = {
 /**
  * `sendDueEntries` in ../accounting/deliver.ts, against the QuickBooks adapter in
  * ../accounting/quickbooks.ts: the due read, the credential renewed and stored, the company's
- * currency read once, and the failing notice — its two reads, the members, its stamp and an SMTP
- * connection per member, counted here for one; per entry sent, its claim, `readSendable`'s reads in
- * ../accounting/record.ts, the credential read and the answer's write, and a retry's search of the
- * day's journal entries and deposits, a donor found by neither email nor name whose name is taken,
- * the customer made under a name of its own, and the journal entry. an ordinary gift waits on two
- * answers: its donor found by email, and its journal entry.
+ * currency read once, what stopped the last run cleared, and the failing notice — its one read, the
+ * members, its stamp and an SMTP connection per member, counted here for one; per entry sent, its
+ * claim, `readSendable`'s reads in ../accounting/record.ts, the credential read and the answer's
+ * write, and a retry's search of the day's journal entries and deposits, a donor found by neither
+ * email nor name whose name is taken, the customer made under a name of its own, and the journal
+ * entry. an ordinary gift waits on two answers: its donor found by email, and its journal entry.
  *
  * the costliest path it leaves out: a day holding more than a thousand of the company's records,
  * which pages the retry's search, and a token refused mid-run, which renews once and asks again.

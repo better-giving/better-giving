@@ -40,9 +40,14 @@ describe('a deployment short of the values Intuit is called with', () => {
 			ok: false,
 			reason: 'not_connected',
 			retryable: false,
-			detail: expect.stringContaining(
-				'`QUICKBOOKS_CLIENT_ID` and `QUICKBOOKS_CLIENT_SECRET` and `QUICKBOOKS_API_URL` are not set'
-			)
+			detail: {
+				problem: expect.stringContaining(
+					'`QUICKBOOKS_CLIENT_ID` and `QUICKBOOKS_CLIENT_SECRET` and `QUICKBOOKS_API_URL` are not set'
+				),
+				fix: expect.stringContaining('`.env`'),
+				message: null,
+				code: null
+			}
 		});
 	});
 
@@ -60,7 +65,7 @@ describe('a deployment short of the values Intuit is called with', () => {
 		).toMatchObject({
 			ok: false,
 			reason: 'not_connected',
-			detail: expect.stringContaining('`QUICKBOOKS_CLIENT_ID` is not set')
+			detail: { problem: expect.stringContaining('`QUICKBOOKS_CLIENT_ID` is not set') }
 		});
 	});
 
@@ -72,9 +77,11 @@ describe('a deployment short of the values Intuit is called with', () => {
 		expect(refusal).toMatchObject({
 			ok: false,
 			reason: 'not_connected',
-			detail: expect.stringContaining('`QUICKBOOKS_API_URL` is not set')
+			detail: { problem: expect.stringContaining('`QUICKBOOKS_API_URL` is not set') }
 		});
-		expect(refusal).not.toMatchObject({ detail: expect.stringContaining('CLIENT_ID') });
+		expect(refusal).not.toMatchObject({
+			detail: { problem: expect.stringContaining('CLIENT_ID') }
+		});
 	});
 });
 

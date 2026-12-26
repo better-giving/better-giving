@@ -212,7 +212,10 @@ export type State =
 	| {
 			readonly step: 'amount';
 			readonly fv?: FormValue;
-			/** the decisions a press would still be refused for, in the order they are asked. */
+			/**
+			 * the decisions still missing, in the order they are asked. a press is refused for them, or
+			 * held where the price on its way is all it lacks (`continueHeld` in ./checkout.machine.ts).
+			 */
 			readonly missing: readonly AmountDecision[];
 			/**
 			 * the processor refusing the amount for the coin a `crypto` gift was quoted in, which this
@@ -381,11 +384,6 @@ export type State =
 			readonly deposit: Deposit;
 			/** the quote's own total, which the address screen states as what the coin is worth today. */
 			readonly totalMinor: number;
-			/**
-			 * the fee the donor covered, which the address screen states as its own entry beside the
-			 * gift. zero where the donor declined it, and that is the entry the screen leaves out.
-			 */
-			readonly feeMinor: number;
 			/** where the same details were emailed, off the committed payer. */
 			readonly email: string;
 			/**
@@ -945,7 +943,6 @@ export function toState(snapshot: CheckoutSnapshot): State {
 				step: 'awaitingDeposit',
 				deposit,
 				totalMinor: context.quote.totalMinor,
-				feeMinor: context.quote.feeMinor,
 				email: context.payer.email,
 				expiresIn: Number.isFinite(until) ? Math.max(0, until - context.ports.now()) : 0,
 				closed: snapshot.matches({ awaitingDeposit: { address: 'closed' } })
@@ -1091,6 +1088,7 @@ function failedState(failure: Failure | null): State {
 function isWorking(snapshot: CheckoutSnapshot): boolean {
 	const step = topLevelStateOf(snapshot);
 	return (
+		(step === 'amount' && snapshot.context.continueHeld) ||
 		step === 'boot' ||
 		step === 'holding' ||
 		step === 'quoting' ||

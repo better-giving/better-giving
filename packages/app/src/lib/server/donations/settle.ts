@@ -1027,7 +1027,7 @@ function restatement(db: Db, target: Target, settlement: Settlement): BatchItem<
 }
 
 /**
- * the coin and amount a settled crypto payment received, as its receipt prints them, or null.
+ * the coin, network and amount a settled crypto payment received, as its receipt prints them, or null.
  *
  * the coin is named off the list the donor picked it from (`SettleDeps.payableCoins`). a coin that
  * list does not hold — enabled since it was cached, or a deposit in a coin nobody picked — is named
@@ -1043,7 +1043,11 @@ async function cryptoReceived(deps: SettleDeps, row: Payment): Promise<CryptoRec
 		// a name is the one thing a failed list read costs; the receipt still goes.
 	}
 	const listed = coins?.find((coin) => coin.coin === row.coin);
-	return { coinName: listed?.name ?? row.coin.toUpperCase(), coinAmount: row.coinAmount };
+	return {
+		coinName: listed?.name ?? row.coin.toUpperCase(),
+		network: row.coinNetwork,
+		coinAmount: row.coinAmount
+	};
 }
 
 /**
@@ -1312,19 +1316,30 @@ async function revalued(deps: SettleDeps, target: Target, settlement: Settlement
 			{ label: 'Payment ID', value: target.payment.id },
 			{ label: 'Gift ID', value: target.donation.id },
 			{ label: `${processor} payment ID`, value: settlement.providerTxnId },
+			{ label: 'Recorded amount', value: coinsSaid(target.payment) },
+			{ label: 'Reported amount', value: coinsSaid(settlement.arrival) },
 			{
-				label: 'Recorded as',
-				value: `${target.payment.coinAmount ?? ''} ${target.payment.coin ?? ''}, ${alertMoney(target.payment.amountMinor, target.payment.currency)}`
+				label: 'Recorded value',
+				value: alertMoney(target.payment.amountMinor, target.payment.currency)
 			},
 			{
-				label: 'Now reported as',
-				value: `${settlement.arrival?.coinAmount ?? ''} ${settlement.arrival?.coin ?? ''}, ${alertMoney(settlement.amountMinor, settlement.currency)}`
+				label: 'Reported value',
+				value: alertMoney(settlement.amountMinor, settlement.currency)
 			}
 		],
 		action:
 			`Compare the payment in your ${processor} dashboard with the recorded amount above. ` +
 			'If the recorded amount is wrong, post a correction on the Books page.'
 	});
+}
+
+/** an amount of a coin, as an alert states it: `19.36121163 XRP`. */
+function coinsSaid(
+	of: { readonly coin: string | null; readonly coinAmount: string | null } | null
+): string {
+	return of === null || of.coin === null || of.coinAmount === null
+		? 'None reported'
+		: `${of.coinAmount} ${of.coin.toUpperCase()}`;
 }
 
 /** a settled payment a fresh read reports unsettled, told to an operator and changing nothing. */
@@ -1493,10 +1508,7 @@ async function unmatchedDeposit(
 			{ label: `${processor} event ID`, value: eventId },
 			{ label: `${processor} payment ID`, value: settlement.providerTxnId },
 			{ label: 'Sent to the address of payment', value: repeatOf },
-			{
-				label: 'Received',
-				value: `${settlement.arrival?.coinAmount ?? ''} ${settlement.arrival?.coin ?? ''}`
-			},
+			{ label: 'Received', value: coinsSaid(settlement.arrival) },
 			{ label: 'Amount', value: alertMoney(settlement.amountMinor, settlement.currency) }
 		],
 		action: `Find both payments in your ${processor} dashboard and record the gift yourself.`

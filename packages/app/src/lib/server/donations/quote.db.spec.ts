@@ -2324,9 +2324,10 @@ describe('mintQuote() — a gift from a donor-advised fund', () => {
 
 		const text = (mail.sent[0]?.text ?? '').replace(/\s+/g, ' ');
 		const action = text.slice(text.indexOf('What to do:'));
-		expect(text.slice(0, text.indexOf('What to do:'))).toContain('$1,500.00');
-		expect(action).toContain('fund gift of $1,456.00 from');
-		expect([before, after].some((day) => action.includes(day))).toBe(true);
+		const facts = text.slice(0, text.indexOf('What to do:'));
+		expect(facts).toContain('Grant amount: $1,500.00');
+		expect(facts).toContain('Gift amount: $1,456.00');
+		expect([before, after].some((day) => facts.includes(`Gift date: ${day}`))).toBe(true);
 		expect(action).toContain('Ada Okafor');
 		expect(action).toContain('ada@example.org');
 		expect(action).toContain('Export CSV');
@@ -2550,14 +2551,25 @@ describe('mintQuote() — a gift sent in crypto', () => {
 		expect(result.quote.deposit?.qr.rows[0]).toMatch(/^1111111[01]*1111111$/);
 	});
 
-	// the fee the screen states is the difference between the two figures, so a gift dropped on the
-	// way to the wire is a fee stated against nothing.
-	it('carries the gift figure the adapter stated beside the total', async () => {
+	it('states what the payment is made of where the donor covered the fee, on the quote and in the email', async () => {
+		const mail = mailer();
 		const port = nowpaymentsProvider([minted({ giftCoinAmount: '40.923071' })]);
 
-		const result = await mint(cryptoDeps(port.port), cryptoGift({ coversFee: true }));
+		const result = await mint(
+			cryptoDeps(port.port, { email: mail.port }),
+			cryptoGift({ coversFee: true })
+		);
 
-		expect(result.ok && result.quote.deposit?.giftCoinAmount).toBe('40.923071');
+		if (!result.ok) throw new Error('no quote');
+		expect(result.quote.totalMinor).toBe(10_102);
+		expect(result.quote.deposit?.lines).toEqual([
+			{ label: 'Amount', coinAmount: '40.923071', amountMinor: 10_000 },
+			{ label: 'Processing fee', coinAmount: '1.000000', amountMinor: 102 }
+		]);
+		const text = mail.sent[0]?.text ?? '';
+		expect(text).toMatch(/Amount +40\.923071\n/);
+		expect(text).toMatch(/Processing fee +1\.000000\n/);
+		expect(text).toMatch(/Total to send +41\.923071\n/);
 	});
 
 	it('records a pending gift under NOWPayments’ payment id, with the coin and when the address closes', async () => {

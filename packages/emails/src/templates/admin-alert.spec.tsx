@@ -19,6 +19,9 @@ function rendered(overrides: Partial<AdminAlertData> = {}) {
 	return renderEmail(adminAlert.template(data(overrides)));
 }
 
+/** what a reader of the HTML arm sees, past the tags that set a label apart from its value. */
+const wordsOf = (html: string) => html.replace(/<[^>]+>/g, '');
+
 describe('adminAlert.template', () => {
 	it('uses the headline as the subject, with no bracketed prefix', async () => {
 		const message = await rendered();
@@ -27,12 +30,24 @@ describe('adminAlert.template', () => {
 
 	it('carries the headline, body, facts and action in both arms', async () => {
 		const message = await rendered();
-		for (const arm of [message.text, message.html]) {
+		for (const arm of [message.text, wordsOf(message.html)]) {
 			expect(arm).toContain('A Stripe webhook could not be processed');
 			expect(arm).toContain('The books are unchanged.');
 			expect(arm).toContain('Event: evt_123');
 			expect(arm).toContain('Replay the event from the Stripe dashboard.');
 		}
+	});
+
+	it('keeps each fact on a line of its own in the text arm', async () => {
+		const { text } = await rendered({
+			facts: [
+				{ label: 'Event', value: 'evt_123' },
+				{ label: 'Reply', value: '550 refused' }
+			]
+		});
+		expect(text.split('\n')).toEqual(
+			expect.arrayContaining(['Event: evt_123', 'Reply: 550 refused'])
+		);
 	});
 
 	// both arms, always — the same rule the receipt keeps, for the plainer reason that an
@@ -79,7 +94,7 @@ describe('adminAlert.template', () => {
 			facts: [{ label: 'Amount', value: 'USD 100.00' }],
 			action: null
 		});
-		for (const arm of [message.text, message.html]) {
+		for (const arm of [message.text, wordsOf(message.html)]) {
 			expect(arm).toContain('Amount: USD 100.00');
 			expect(arm).not.toContain('What to do');
 		}
@@ -101,6 +116,30 @@ describe('adminAlert.template', () => {
 		expect(block).toContain(`background:${BANNER_BG}`);
 		expect(block).toContain(`border-radius:${RADIUS}px`);
 		expect(block).not.toMatch(/border(-[a-z]+)?:[^;"]*solid/);
+	});
+
+	it('sets a command in the action as a literal, without its backticks', async () => {
+		const message = await rendered({ action: 'Run `docker compose logs app`. Then reply.' });
+		expect(message.html).toMatch(/<code[^>]*>docker compose logs app<\/code>\. Then reply\./);
+		expect(message.text).toContain('Run docker compose logs app. Then reply.');
+	});
+
+	/** a donor types their own name, and a backtick in it is not the start of a literal. */
+	it('prints a backtick inside a name as it was typed, beside a literal set without its own', async () => {
+		const message = await rendered({
+			facts: [
+				{ label: 'Donor', value: 'Dana O`Neil' },
+				{ label: 'Reason', value: 'The log has the cause: `docker compose logs app`.' }
+			],
+			action: 'Find the gift from Dana O`Neil. The donor’s email is `dana@example.org`. Then reply.'
+		});
+		for (const line of [
+			'Donor: Dana O`Neil',
+			'Reason: The log has the cause: docker compose logs app.',
+			'Find the gift from Dana O`Neil. The donor’s email is dana@example.org. Then reply.'
+		]) {
+			expect(message.text).toContain(line);
+		}
 	});
 
 	// a fact's value is frequently something a third party sent — an error string off a

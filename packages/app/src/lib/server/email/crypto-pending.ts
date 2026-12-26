@@ -18,12 +18,17 @@ export interface CryptoPendingInput {
 	readonly org: OrgProfile | null;
 	/** who to address it to. `null` prints a neutral greeting rather than "Dear null". */
 	readonly donorName: string | null;
-	/** the coin as a donor reads it — `Tether USD`, never the processor's code. */
+	/**
+	 * the coin's name as the processor lists it: `Bitcoin`, or `Tether USD (Tron)` for a token. its
+	 * code, uppercased, where the list lacks it.
+	 */
 	readonly coinName: string;
 	/** the network the coin travels on. */
 	readonly network: string;
 	/** a canonical decimal string, handed through verbatim. */
 	readonly coinAmount: string;
+	/** what the amount is made of, adding up to it. empty where the amount is the one figure. */
+	readonly lines: readonly { readonly label: string; readonly coinAmount: string }[];
 	readonly address: string;
 	/** the memo the payment carries, or `null` where it carries none. */
 	readonly memo: string | null;
@@ -64,6 +69,7 @@ export async function renderCryptoPending(input: CryptoPendingInput): Promise<Cr
 				coinName: input.coinName,
 				network: input.network,
 				coinAmount: input.coinAmount,
+				lines: input.lines,
 				address: input.address,
 				memo: input.memo,
 				memoRequired: input.memoRequired,

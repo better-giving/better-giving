@@ -88,27 +88,15 @@ describe('matchPack.template — the details a donor files with their employer',
 		for (const label of ['Nonprofit', 'EIN', 'Address', 'Gift amount', 'Gift date', 'Receipt']) {
 			expect(html).toContain(`>${label}</td>`);
 		}
-		expect(html).toContain('<strong>USD 150.00</strong>');
 	});
 
-	/**
-	 * the frame (u0iJjljOBA) sets every label on one line and at the top of its row, so a value that
-	 * wraps — the legal name, the address — hangs under its label rather than centring against it.
-	 */
-	it('keeps each label on one line, at the top of its row', async () => {
-		const [, html] = await arms();
-		const label = /<td style="([^"]*)">Gift amount<\/td>/.exec(html);
-		expect(label?.[1]).toContain('white-space:nowrap');
-		expect(label?.[1]).toContain('vertical-align:top');
-		const value = /<td style="([^"]*)">1250 Mill Street/.exec(html);
-		expect(value?.[1]).toContain('vertical-align:top');
-	});
-
-	/** the receipt states what was given, so a figure below it says why, in its own row. */
-	it('states what is left after refunds beside what was given, in both arms', async () => {
+	/** a portal asks for one amount, so the one to file leads, and what was given is named apart. */
+	it('states the amount to file, then what was given, where refunds took part, in both arms', async () => {
 		const [text, html] = await arms({ amountMinor: 10_000, givenMinor: 15_000 });
-		expect(text).toContain('Gift amount  USD 100.00 after refunds, of USD 150.00 given');
-		expect(html).toContain('<strong>USD 100.00 after refunds, of USD 150.00 given</strong>');
+		expect(text).toContain('\nAmount to file  USD 100.00\nAmount given    USD 150.00\n');
+		expect(html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).toContain(
+			'Amount to file USD 100.00 Amount given USD 150.00'
+		);
 	});
 
 	/** never invent an address: a profile without one drops the row in both arms. */

@@ -29,13 +29,7 @@ import { createSelect } from './select';
 import { glyph } from './glyph';
 import { goalReading } from './goal';
 import { createEmployerAsk, type EmployerAskScreen } from './employer-ask';
-import {
-	coinDifference,
-	createDepositBlock,
-	type DepositScreen,
-	type ExpiryUnit,
-	isFigure
-} from './deposit';
+import { createDepositBlock, type DepositScreen, type ExpiryUnit } from './deposit';
 import { createIraPanel } from './ira-panel';
 import { instructionsMailto, pledgeDetails, pledgeSummary } from './pledge';
 import {
@@ -858,11 +852,6 @@ function depositScreen(
 	const { deposit } = state;
 	const org = config.orgLegalName;
 	const coin = config.coins?.find((offered) => offered.coin === deposit.coin);
-	// the gift in coin is stated only where the quote stated it. the fee is then the difference
-	// between the two figures rather than a third one, so the three rows cannot disagree.
-	const stated = deposit.giftCoinAmount;
-	const gift = stated !== undefined && isFigure(stated) ? stated : null;
-	const fee = gift === null ? null : coinDifference(deposit.coinAmount, gift);
 	return {
 		// the processor's ticker where the served list names the coin, and its own code where it does
 		// not: a figure with no unit beside it is not one a donor can type into a wallet.
@@ -873,9 +862,11 @@ function depositScreen(
 		networkWarning:
 			`Send on this network only, or your gift may not reach ${org}.` +
 			(deposit.memo === null ? '' : ' Include the memo, or it cannot be matched to you.'),
-		gift: gift === null ? null : { figure: gift, worth: money(state.totalMinor - state.feeMinor) },
-		fee:
-			fee === null || state.feeMinor === 0 ? null : { figure: fee, worth: money(state.feeMinor) },
+		lines: (deposit.lines ?? []).map(({ label, coinAmount, amountMinor }) => ({
+			label,
+			figure: coinAmount,
+			worth: money(amountMinor)
+		})),
 		total: { figure: deposit.coinAmount, worth: money(state.totalMinor) },
 		instruction: { lead: 'Send ', toAddress: ' to this address ', andMemo: ' and include memo ' },
 		address: deposit.address,
@@ -1493,10 +1484,12 @@ export function createCard(
 	/**
 	 * whether a press has already asked the amount step for a decision it did not have.
 	 *
-	 * it lasts as long as the donor stays on the step and no longer, which is the rule both flags
-	 * below keep; `update` is where it is put back.
+	 * it lasts as long as the donor stays on the step and no longer, which is the rule `attempted`
+	 * and `pressed` below keep; `update` is where it is put back.
 	 */
 	let asked = false;
+	/** a press on the amount step is held for the coin's price (`continueHeld` in ./checkout.machine.ts). */
+	let heldForPrice = false;
 	/**
 	 * whether a press has already asked the details step for a field it did not have.
 	 *
@@ -1937,7 +1930,12 @@ export function createCard(
 		{ part: part('label'), class: 'vh', for: 'quantity-entry' },
 		['Amount']
 	);
-	quantityInput.addEventListener('input', () => now().quantityField.onChange(quantityInput.value));
+	quantityInput.addEventListener('input', () => {
+		// before the change is sent: a retyped amount ends the hold, and where it is one already priced,
+		// `update` would read that price as the held press's answer.
+		heldForPrice = false;
+		now().quantityField.onChange(quantityInput.value);
+	});
 	// the marks at the end take no pointer, and with the estimate drawn they stand beside the input
 	// rather than over it, so a press on them is passed on to the box.
 	quantityTile.addEventListener('click', (event) => {
@@ -2574,10 +2572,14 @@ export function createCard(
 		// does nothing. what is missing is named here rather than guessed at by the donor.
 		//
 		// a refusal is a press that started on this step and left the flow on it, which is the same
-		// test the Donate button below makes for the same reason. nothing asynchronous sits between
-		// this step and the next one today — `CONTINUE` targets `give` outright — so the two halves
-		// only ever disagree if one is added.
+		// test the Donate button below makes for the same reason.
 		if (pressedOn !== 'amount' || now().state.step !== 'amount') return;
+		// a press held for the coin's price stays on this step busy, and is no refusal yet: `update`
+		// below sets `asked` where the price has answered and the flow is still on this step.
+		if (now().continueButton['aria-busy']) {
+			heldForPrice = true;
+			return;
+		}
 		asked = true;
 		// said on every press rather than on a press that changed the words, for the reason the
 		// Donate handler below gives: the sentences do not move between two presses refused for the
@@ -3897,9 +3899,18 @@ export function createCard(
 		// below forget theirs: asking is a thing a press does, and returning to a step is not a press.
 		// without it a donor refused once carries the mark for the life of the card.
 		if (api.state.step !== 'amount') asked = false;
+		// a press held for the coin's price is a refusal once the price has answered and left the flow on
+		// this step. a hold the donor ended with another amount or unit asks nothing. the caret stays
+		// where it is, since the donor may have moved on to another box while the price loaded.
+		if (heldForPrice && !busy) {
+			heldForPrice = false;
+			const answered = api.gift.entry?.figure ?? api.gift.entry?.unpriced ?? null;
+			if (api.state.step === 'amount' && answered !== null) asked = true;
+		}
 		// the amount step reports a missing decision only once a press has asked for one, and then
-		// reports every one it is missing rather than the first.
-		const missing = asked ? missingDecisions(api) : [];
+		// reports every one it is missing rather than the first. a press held for the coin's price is not
+		// refused yet, so nothing is reported while it waits, whatever an earlier press asked.
+		const missing = asked && !busy ? missingDecisions(api) : [];
 		const missingAmount = missing.includes('amount');
 		// the note is one of them, and the same rule governs it: the mark appears on the press that
 		// was refused for it, clears on the keystroke that satisfies it, and clears again the moment
@@ -4008,7 +4019,11 @@ export function createCard(
 		updateUnitPanel(api.giftSelect as UnitSelectProps);
 		updateUnitEntry(api);
 		updateContinue(api);
-		if (step !== 'amount') drawer.close();
+		// the unit panel too: a held press leaves the step with no press outside the panel to close it.
+		if (step !== 'amount') {
+			drawer.close();
+			shutUnitPanel();
+		}
 		// a figure the flow holds that no preset equals is the other way already taken — a resume,
 		// or a donor coming back to this step — so the box holding it is not closed over it.
 		const typed = parseMinor(entryInput.value, locale, currency) !== null;

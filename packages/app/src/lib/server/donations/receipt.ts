@@ -126,8 +126,9 @@ export type ReceiptTarget = {
 	 */
 	readonly benefit: string | null;
 	/**
-	 * the coin and amount a crypto gift arrived as, or `null` on every other rail — joined by the
-	 * caller off the settled `payment` row, with the coin's name from the list the donor picked from.
+	 * the coin, its network and the amount a crypto gift arrived as, or `null` on every other rail —
+	 * joined by the caller off the settled `payment` row, with the coin's name from the list the donor
+	 * picked from.
 	 */
 	readonly crypto: CryptoReceived | null;
 	/** the received stock or IRA (QCD) pledge (./receive-pledge.ts); absent on every other rail. */
