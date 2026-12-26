@@ -168,8 +168,9 @@ export function estimateFee(amountMinor: number, rule: FeeRule | undefined): Fee
  * a covered fee split between a gift and the contribution charged beside it, and the total that
  * carries both, all in minor units.
  *
- * the two parts sum to the one fee the processor takes on gift and contribution together.
- * `QuoteRequest.contributionMinor` in ./v1.ts is what this prices.
+ * the two parts sum to the one covered fee on gift and contribution together, any rounding up
+ * (`FeeRule.roundUpMinor` in ./v1.ts) included. `QuoteRequest.contributionMinor` there is what this
+ * prices.
  */
 export type ContributionEstimate = {
 	readonly giftFeeMinor: number;

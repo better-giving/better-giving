@@ -483,7 +483,8 @@ export type ContributionPick = number | 'custom';
  *
  * `pick` is `null` until the donor picks, which is how the row opens whatever `Contribution.startsAt`
  * says. `typedMinor` is the custom box, `null` while it is empty. `refusal` is set where the box was
- * left, or Donate pressed, holding no amount or one past the cap, and cleared by the next keystroke.
+ * left, or Donate or a fund's button pressed, holding no amount or one past the cap, and cleared by
+ * the next keystroke.
  *
  * what it adds to the charge is `contributionMinor` below, never `typedMinor`.
  */
@@ -547,8 +548,8 @@ export function contributionIsAsked(context: CheckoutContext): boolean {
  * (`shownTotalMinor`).
  *
  * on a rail whose total lands on a step (`FeeRule.roundUpMinor` in ./v1.ts), a donor who leaves the
- * fee out has no fee line to take the rounding, so the contribution takes it: 2.50 beside a fund's
- * grant of 25.00 counts as 3.00.
+ * fee out has no fee line to take the rounding, so the contribution takes it: 2.50 beside a gift of
+ * 25.00 counts as 3.00 where the step is 1.00.
  */
 export function contributionMinor(context: CheckoutContext): number {
 	const { fv } = context;
@@ -1220,8 +1221,8 @@ export function pressesOnDetails(context: CheckoutContext): boolean {
  * one call for both halves, with nothing awaited between them: the fund's script asks for this
  * synchronously on the press and opens its window straight after, so a `null` here is the window
  * kept shut. exported for both surfaces that run this flow, so neither holds a second reading of
- * which press was taken. the figure is the total the donor was shown — the gift and any fee they chose
- * to cover — because that is what the fund is asked to grant.
+ * which press was taken. the figure is the total the donor was shown (`shownTotalMinor` above),
+ * because that is what the fund is asked to grant.
  */
 export function openFund(
 	actor: Pick<Actor<typeof checkoutMachine>, 'send' | 'getSnapshot'>
@@ -2113,7 +2114,7 @@ export const checkoutMachine = setup({
 		/** a rate pick the gift moved out of the row undone (`standingContribution` above). */
 		standContribution: assign({ contribution: ({ context }) => standingContribution(context) }),
 
-		/** the contribution box left, or Donate pressed over it (`committedContribution` above). */
+		/** the contribution box left, or a press made over it (`committedContribution` above). */
 		commitContribution: assign({
 			contribution: ({ context }) =>
 				context.contribution === null ? null : committedContribution(context.contribution)
@@ -3006,7 +3007,13 @@ export const checkoutMachine = setup({
 						actions: ['commitContribution', 'refreshEstimate']
 					}
 				],
-				OPEN_FUND: { guard: 'fundCanOpen', target: 'authorizing', actions: 'chooseFund' },
+				OPEN_FUND: [
+					{
+						guard: 'contributionRefusesPress',
+						actions: ['commitContribution', 'refreshEstimate']
+					},
+					{ guard: 'fundCanOpen', target: 'authorizing', actions: 'chooseFund' }
+				],
 				/**
 				 * the donor taking the offer of a one-time gift in place of the repeating one no
 				 * processor still up can take. the step is entered again, so the attempt is begun

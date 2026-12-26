@@ -1402,8 +1402,8 @@ export type CardView = {
 	 */
 	focus(): void;
 	/**
-	 * a press on the review step made outside the card, a wallet's own button standing in for
-	 * Donate, which the flow refused: answered as Donate's own refusal is, the reason said and the
+	 * a press on the review step made outside the card, a wallet's or a fund's own button standing in
+	 * for Donate, which the flow refused: answered as Donate's own refusal is, the reason said and the
 	 * caret sent to the box it names.
 	 */
 	pressRefused(): void;
@@ -3270,8 +3270,8 @@ export function createCard(
 	});
 
 	/**
-	 * the review step's answer to a press the flow may have refused: Donate's own, or a wallet's
-	 * button standing in for it (`pressRefused` on the card).
+	 * the review step's answer to a press the flow may have refused: Donate's own, or a wallet's or a
+	 * fund's button standing in for it (`pressRefused` on the card).
 	 */
 	function answerPress(pressedOn: State['step']): void {
 		const after = now().state;
