@@ -27,6 +27,8 @@ export interface CryptoPendingInput {
 	readonly network: string;
 	/** a canonical decimal string, handed through verbatim. */
 	readonly coinAmount: string;
+	/** what the amount is made of, adding up to it. empty where the amount is the one figure. */
+	readonly lines: readonly { readonly label: string; readonly coinAmount: string }[];
 	readonly address: string;
 	/** the memo the payment carries, or `null` where it carries none. */
 	readonly memo: string | null;
@@ -67,6 +69,7 @@ export async function renderCryptoPending(input: CryptoPendingInput): Promise<Cr
 				coinName: input.coinName,
 				network: input.network,
 				coinAmount: input.coinAmount,
+				lines: input.lines,
 				address: input.address,
 				memo: input.memo,
 				memoRequired: input.memoRequired,

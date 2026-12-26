@@ -899,8 +899,8 @@ form {
 
 /*
  * the address screen's block: one centred column, in its one reading order at every width. the
- * amount heads it, the network under it, the send-by on the code it closes, the QR on the column's
- * centre line, and the two values a donor copies as one row each under it.
+ * account heads it, then the sentence with the address and the memo set into it, the QR on the
+ * column's centre line, and the send-by under the code it closes.
  *
  * two rhythms. inside a group — a value and the line under it — the step is `--_sp1` or `--_sp2`,
  * so the group reads as one thing; between groups it is the step's own `--_sp5`.
@@ -918,28 +918,27 @@ form {
 }
 
 /*
- * the account: what the network is, what the gift comes to, the fee where one was covered, and the
- * total that has to arrive.
+ * the account: what the network is, what the payment is made of where the quote says, and the total
+ * that has to arrive.
  *
  * one grid for the block and every row on its columns with `subgrid`, so one figure's width sets the
- * same edge on every row: the label, the coin figure, and what it is worth. the separation between
- * rows belongs to the block's own row gap — no row carries vertical padding of its own or a height
- * it is propped open to, so every baseline stands the same distance from the last.
+ * same edge on every row: the label, the coin figure, and what it is worth. the figures take their own
+ * width and the label the rest, so a long label wraps on a narrow card. the separation between
+ * rows belongs to the block's own row gap: no row is held to a height, and only the total carries
+ * padding of its own, under the rule drawn over it (`.entry.total` in ./parts.css).
  */
 .summary {
 	display: grid;
-	grid-template-columns: auto minmax(0, 1fr) auto;
+	grid-template-columns: 1fr auto auto;
 	gap: var(--_sp2);
 	text-align: start;
 }
 
 /*
  * held under the block: the amount step's free entry is an `.entry` too (`entryTile` in ../views.ts),
- * and this grid reaching it lays its input into one column of the tray. `:not([hidden])` keeps it off
- * a row hidden for having no figure to state: this selector outranks `[hidden]` at this file's end and
- * would lay that row out.
+ * and this grid reaching it lays its input into one column of the tray.
  */
-.summary > .entry:not([hidden]) {
+.summary > .entry {
 	display: grid;
 	grid-column: 1 / -1;
 	grid-template-columns: subgrid;

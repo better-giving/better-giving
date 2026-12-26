@@ -51,6 +51,7 @@ import {
 	type RecurringInterval
 } from '../payments/provider';
 import { alert } from './delivery';
+import { depositLines } from './deposit-lines';
 import { depositQr } from './deposit-qr';
 import { commitDonor } from './donor';
 import { sendCryptoPending } from './crypto-pending';
@@ -518,7 +519,7 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 		paymentToken: intent.value.paymentToken,
 		feeMinor: priced.feeMinor,
 		totalMinor: priced.chargeMinor,
-		...(deposit === undefined ? {} : { deposit: wireDeposit(deposit) })
+		...(deposit === undefined ? {} : { deposit: wireDeposit(deposit, priced) })
 		// `mandate` is absent, and absent is its correct value. the wording that authorizes a bank
 		// debit is the provider's and never ours (packages/form/src/v1.ts), and none arrives at intent
 		// creation — the Payment Element renders it in the donor's own browser.
@@ -582,6 +583,7 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 				...coinAsShown(config, deposit),
 				network: deposit.network,
 				coinAmount: deposit.coinAmount,
+				lines: quote.deposit?.lines ?? [],
 				address: deposit.address,
 				memo: deposit.memo,
 				validUntil: deposit.validUntil
@@ -1251,14 +1253,18 @@ function giftPageOf(
 }
 
 /** where and how much to send, as `Deposit` in packages/form/src/v1.ts carries it. */
-function wireDeposit(deposit: DepositInstructions): Deposit {
+function wireDeposit(
+	deposit: DepositInstructions,
+	priced: { readonly chargeMinor: number; readonly feeMinor: number }
+): Deposit {
+	const lines = depositLines(deposit, priced);
 	return {
 		address: deposit.address,
 		memo: deposit.memo,
 		coin: deposit.coin,
 		network: deposit.network,
 		coinAmount: deposit.coinAmount,
-		...(deposit.giftCoinAmount === undefined ? {} : { giftCoinAmount: deposit.giftCoinAmount }),
+		...(lines === undefined ? {} : { lines }),
 		validUntil: deposit.validUntil.toISOString(),
 		qr: depositQr(deposit.address)
 	};

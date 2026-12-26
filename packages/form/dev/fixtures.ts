@@ -8,6 +8,7 @@ import {
 	FREQUENCIES,
 	PAYMENT_METHODS,
 	type Deposit,
+	type DepositLine,
 	type FeeCoverage,
 	type FeeRule,
 	type FormConfig,
@@ -20,7 +21,7 @@ import {
 	type StockPledgeRequest
 } from '../src/v1';
 
-// the fourteen configurations ./main.ts can put the element on, and the runtime that serves them.
+// the configurations ./main.ts can put the element on, and the runtime that serves them.
 //
 // nothing here reaches the network, and that is the whole premise of the page rather than a
 // convenience: `loadConfig` answers from this file, `checkout` never lets Stripe.js be asked for —
@@ -629,7 +630,32 @@ function coinAmount(totalMinor: number, priceMinor: number, round: 'up' | 'down'
 	const places = Math.max(0, Math.floor(Math.log10(priceMinor)));
 	const scale = 10 ** places;
 	const exact = (totalMinor / priceMinor) * scale;
-	return ((round === 'up' ? Math.ceil(exact) : Math.floor(exact)) / scale).toFixed(places);
+	const text = ((round === 'up' ? Math.ceil(exact) : Math.floor(exact)) / scale).toFixed(places);
+	// no zero ends the decimals, or the form refuses the quote (`depositIsUsable` in ../src/fee.ts).
+	return places === 0 ? text : text.replace(/\.?0+$/, '');
+}
+
+/** the gift and the covered fee as `Deposit.lines`, the fee being the total less the gift. */
+function coinLines(
+	totalMinor: number,
+	feeMinor: number,
+	priceMinor: number
+): readonly DepositLine[] {
+	const total = coinAmount(totalMinor, priceMinor, 'up');
+	const gift = coinAmount(totalMinor - feeMinor, priceMinor, 'down');
+	const places = Math.max(...[total, gift].map((figure) => figure.split('.')[1]?.length ?? 0));
+	return [
+		{
+			label: 'Amount',
+			coinAmount: Number(gift).toFixed(places),
+			amountMinor: totalMinor - feeMinor
+		},
+		{
+			label: 'Processing fee',
+			coinAmount: (Number(total) - Number(gift)).toFixed(places),
+			amountMinor: feeMinor
+		}
+	];
 }
 
 /**
@@ -662,7 +688,7 @@ function deposit(
 		coin,
 		network: wallet.network,
 		coinAmount: coinAmount(totalMinor, wallet.priceMinor, 'up'),
-		giftCoinAmount: coinAmount(totalMinor - feeMinor, wallet.priceMinor, 'down'),
+		...(feeMinor === 0 ? {} : { lines: coinLines(totalMinor, feeMinor, wallet.priceMinor) }),
 		validUntil: new Date(until).toISOString(),
 		qr: { rows: QR_ROWS }
 	};
