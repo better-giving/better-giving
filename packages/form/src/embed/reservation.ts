@@ -15,7 +15,7 @@ import partSheet from '../styles/parts.css?raw';
 import seamSheet from '../styles/seams.css?raw';
 import tokenSheet from '../styles/tokens.css?raw';
 import { type FormConfig, FREQUENCIES, type PaymentMethod } from '../v1';
-import { ONE_TIME_RAILS, restingRail } from '../value';
+import { frequenciesOn, restingRail } from '../value';
 import { FACE_SIZE, type FaceWeight, isFaceWeight, TRIGGER_LABEL_WIDTH, textWidth } from './face';
 
 /**
@@ -553,8 +553,7 @@ function triggerOf(config: FormConfig, picked: PaymentMethod | undefined): Metho
 	const listed = config.paymentMethods.filter((method: PaymentMethod) => {
 		if (method === 'apple_pay' || method === 'google_pay') return false;
 		if (method === 'crypto') return oneTime && (config.coins?.length ?? 0) > 0;
-		if (ONE_TIME_RAILS.includes(method)) return oneTime;
-		return true;
+		return frequenciesOn(config, method).length > 0;
 	});
 	return methodTrigger(
 		methodRows(config, {

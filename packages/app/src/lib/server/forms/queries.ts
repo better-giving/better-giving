@@ -272,8 +272,7 @@ export async function readFormChoices(db: Db): Promise<FormWithChoice[]> {
 			pageId: page.id,
 			pageName: page.name,
 			pageContent: page.content,
-			paymentMethods: form.paymentMethods,
-			frequencies: form.frequencies,
+			waysToGive: form.waysToGive,
 			benefitDescription: form.benefitDescription,
 			benefitValueMinor: form.benefitValueMinor
 		})
@@ -284,7 +283,7 @@ export async function readFormChoices(db: Db): Promise<FormWithChoice[]> {
 		.where(
 			and(
 				isNull(form.archivedAt),
-				or(isNotNull(form.paymentMethods), isNotNull(form.benefitValueMinor))
+				or(isNotNull(form.waysToGive), isNotNull(form.benefitValueMinor))
 			)
 		)
 		.orderBy(asc(form.name), asc(form.id));
@@ -295,7 +294,7 @@ export async function readFormChoices(db: Db): Promise<FormWithChoice[]> {
 			id: row.id,
 			name: row.pageName ?? row.name,
 			campaignId: row.pageId,
-			givingChoice: decodeGivingChoice(row),
+			givingChoice: decodeGivingChoice(row.waysToGive),
 			givesBack: benefitOf(row) !== null
 		}));
 }
@@ -346,18 +345,13 @@ const FORM_DETAIL_COLUMNS = {
 	goalMinor: form.goalMinor,
 	landingUrl: form.landingUrl,
 	brandColour: form.brandColour,
-	paymentMethods: form.paymentMethods,
-	frequencies: form.frequencies,
+	waysToGive: form.waysToGive,
 	updatedAt: form.updatedAt
-} satisfies Record<
-	Exclude<keyof StoredForm, 'givingChoice'> | 'paymentMethods' | 'frequencies',
-	SQLiteColumn
->;
+} satisfies Record<Exclude<keyof StoredForm, 'givingChoice'> | 'waysToGive', SQLiteColumn>;
 
 /** the selected row with its JSON columns decoded — the one place that mapping lives. */
 function toRecord({
-	paymentMethods,
-	frequencies,
+	waysToGive,
 	...row
 }: {
 	[K in Exclude<keyof StoredForm, 'givingChoice'>]: K extends
@@ -366,10 +360,10 @@ function toRecord({
 		| 'allowedOrigins'
 		? string
 		: StoredForm[K];
-} & Pick<Form, 'paymentMethods' | 'frequencies'>): StoredForm {
+} & Pick<Form, 'waysToGive'>): StoredForm {
 	return {
 		...row,
-		givingChoice: decodeGivingChoice({ paymentMethods, frequencies }),
+		givingChoice: decodeGivingChoice(waysToGive),
 		suggestedAmounts: decodeSuggestedAmounts(row.suggestedAmounts),
 		amountLabels: decodeAmountLabels(row.amountLabels),
 		allowedOrigins: decodeAllowedOrigins(row.allowedOrigins)
@@ -931,9 +925,7 @@ export async function updateFormSettings(
 			goalMinor: input.goalMinor,
 			landingUrl: input.landingUrl,
 			brandColour: input.brandColour,
-			...(givingChoice === null
-				? { paymentMethods: null, frequencies: null }
-				: encodeGivingChoice(givingChoice))
+			waysToGive: givingChoice === null ? null : encodeGivingChoice(givingChoice)
 		})
 		.where(writable(db, id, version))
 		.returning({ id: form.id });

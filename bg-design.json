@@ -197,13 +197,6 @@
         "styles/progress-css.usage.md": "cd6c7be51362be9143668c37eb09601d2551abe309b76a7fdfcb40611d5c291f"
       }
     },
-    "radio-css": {
-      "version": "1.2.1",
-      "files": {
-        "styles/radio-css.css": "f5e33b41a5a3089d59d6124faa156de4dd3f3eac3b0656155d4b849e1f4b5d2a",
-        "styles/radio-css.usage.md": "19745a47a5648028b09d894b2e145503a39fa0c164b3f6c37b098029db12348c"
-      }
-    },
     "select-css": {
       "version": "1.3.0",
       "files": {

@@ -973,8 +973,8 @@ export const form = sqliteTable(
 		// how a donor may pay and how often a gift may repeat are read off this deployment, and no column
 		// says either is available: `offeredRails` in ../forms/offered-rails.ts starts from what the
 		// processor accounts can charge, and `offeredCadences` in ../forms/offered-cadences.ts from what
-		// they can collect. what staff chose, `payment_methods` and `frequencies` below and
-		// `giving_choice`, only narrows those and puts the methods in order (../forms/published-config.ts).
+		// they can collect. what staff chose, `ways_to_give` below and `giving_choice`, only narrows
+		// those and puts the methods in order (../forms/published-config.ts).
 		// withdrawing `suggested_amounts`, `allowed_origins` or `copy` costs a table rebuild: sqlite
 		// will not `DROP COLUMN` a column named in a table CHECK, and all three are.
 		suggestedAmounts: text('suggested_amounts').notNull().default('[]'),
@@ -1072,21 +1072,15 @@ export const form = sqliteTable(
 		brandColour: text('brand_colour'),
 
 		/**
-		 * the payment methods this form offers, first shown first, as a JSON array of
-		 * `CHOOSABLE_METHODS` in ../../forms/giving-choice.ts. staff's own choice is this column and
-		 * `frequencies` together; both null is a form that follows the site's (`giving_choice`).
+		 * staff's own choice for this form: each payment method, first shown first, and how often a
+		 * gift by it may be made, as a JSON array of `WayToGive` in ../../forms/giving-choice.ts. null is
+		 * a form that follows the site's (`giving_choice`).
 		 *
 		 * it narrows what the site offers and never adds to it, so a method listed here that the site or
 		 * the processor account stops offering is hidden from donors and keeps its place. its shape is
 		 * the decode's (`decodeGivingChoice` in ../forms/form-json.ts), for `brand_colour`'s reason.
 		 */
-		paymentMethods: text('payment_methods'),
-
-		/**
-		 * how often a gift through this form may repeat, as a JSON array of `FREQUENCIES` in
-		 * packages/form/src/v1.ts.
-		 */
-		frequencies: text('frequencies')
+		waysToGive: text('ways_to_give')
 	},
 	(t) => [
 		/**
@@ -4155,10 +4149,10 @@ export const jobDoorbell = sqliteTable('job_doorbell', {
 });
 
 /**
- * which payment methods this site's donors get, in what order, and how often a gift may repeat:
- * staff's choice on /admin/payments. a form with none of its own (`form.payment_methods`) follows it,
- * and one that has its own is narrowed by it.
- * at most one row, and no row is every method and cadence the deployment can take, in the default
+ * which payment methods this site's donors get, in what order, and how often a gift by each may be
+ * made: staff's choice on /admin/payments. a form with none of its own (`form.ways_to_give`) follows
+ * it, and one that has its own is narrowed by it.
+ * at most one row, and no row is every method as often as the deployment can take it, in the default
  * order. ../payments/giving-choice.ts is every read and write.
  *
  * it narrows and orders, and never says a method is available: that is read off the processor
@@ -4168,23 +4162,14 @@ export const givingChoice = sqliteTable(
 	'giving_choice',
 	{
 		id: text('id').primaryKey(),
-		/** a JSON array of `CHOOSABLE_METHODS` in ../../forms/giving-choice.ts, first shown first. */
-		paymentMethods: text('payment_methods').notNull(),
-		/** a JSON array of `FREQUENCIES` in packages/form/src/v1.ts. */
-		frequencies: text('frequencies').notNull(),
+		/** a JSON array of `WayToGive` in ../../forms/giving-choice.ts, first shown first. */
+		waysToGive: text('ways_to_give').notNull(),
 		updatedAt: updatedAt()
 		// append new columns below this line — see rule 1 at the top of this file.
 	},
 	(t) => [
 		check('giving_choice_id_check', sql`${t.id} = 'giving_choice'`),
-		check(
-			'giving_choice_payment_methods_array_check',
-			sql`${jsonArray(t.paymentMethods)} and json_array_length(${t.paymentMethods}) >= 1`
-		),
-		check(
-			'giving_choice_frequencies_array_check',
-			sql`${jsonArray(t.frequencies)} and json_array_length(${t.frequencies}) >= 1`
-		)
+		check('giving_choice_ways_to_give_array_check', jsonArray(t.waysToGive))
 	]
 );
 

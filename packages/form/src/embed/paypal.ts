@@ -51,6 +51,7 @@ import {
 	type Quote,
 	type QuoteRequest
 } from '../v1';
+import { frequenciesOn } from '../value';
 import { INJECTING_NONCE } from './nonce';
 import { UNCONFIRMABLE, UNSTATED_DECLINE } from './outcome';
 import { isPaypalRail, type PaypalRail } from './rails';
@@ -707,7 +708,7 @@ export function createPaymentSurface(
 	 * cannot spend. a form offering the one-time gift alone never downloads it, and a form whose
 	 * component would not load stops asking for it (`startWithoutRepeats`).
 	 */
-	let subscribes = rails.includes('paypal') && config.frequencies.some(repeats);
+	let subscribes = rails.includes('paypal') && frequenciesOn(config, 'paypal').some(repeats);
 	/**
 	 * the client id for this file's own processor, off a config that may name several.
 	 *

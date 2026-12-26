@@ -3,12 +3,14 @@ import { createRoot } from 'react-dom/client';
 import { createRoutesStub, data, useFetcher, useLoaderData } from 'react-router';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { WHICH_FORM } from '$lib/forms/definition';
-import { SITE_CHOICE_FORM_ID } from '$lib/forms/giving-choice-input';
+import { chosen } from '$lib/forms/giving-choice.testing';
+import { type FormOnSite, SITE_CHOICE_FORM_ID } from '$lib/forms/giving-choice-input';
+import { toasts, withToasts } from '../toasts.testing';
 import { UNREACHED } from '../unreached';
 import { type SiteOfferDrawn, SiteWaysToGive } from './site-ways-to-give';
 
-// the site's payment methods and cadences on /admin/payments, which save themselves: what a change
-// puts on the screen, what it sends, and what is left when a save is refused or never arrives.
+// the site's ways to give on /admin/payments, which save themselves: what a change puts on the screen,
+// what it sends, which boxes can't change, and what is left when a save is refused or never arrives.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -50,7 +52,7 @@ function screenOver(
 				return createElement(
 					'div',
 					null,
-					createElement(SiteWaysToGive, { offer: useLoaderData<SiteOfferDrawn>() }),
+					createElement(SiteWaysToGive, { offer: useLoaderData<SiteOfferDrawn>(), forms: [] }),
 					createElement(
 						'button',
 						{
@@ -67,8 +69,12 @@ function screenOver(
 	return { ...mount(Stub), posted, reads };
 }
 
-/** the block over `offer`, which never moves. */
-function screen(offer: SiteOfferDrawn, answer: (body: FormData) => unknown = saved) {
+/** the block over `offer`, which never moves, on a site with `forms`. */
+function screen(
+	offer: SiteOfferDrawn,
+	answer: (body: FormData) => unknown = saved,
+	forms: readonly FormOnSite[] = []
+) {
 	const posted: FormData[] = [];
 	const Stub = createRoutesStub([
 		{
@@ -78,7 +84,7 @@ function screen(offer: SiteOfferDrawn, answer: (body: FormData) => unknown = sav
 				posted.push(body);
 				return answer(body);
 			},
-			Component: () => createElement(SiteWaysToGive, { offer })
+			Component: () => createElement(SiteWaysToGive, { offer, forms })
 		}
 	]);
 	return { ...mount(Stub), posted };
@@ -88,7 +94,9 @@ function mount(Stub: ReturnType<typeof createRoutesStub>) {
 	const root = document.createElement('div');
 	document.body.appendChild(root);
 	const mounted = createRoot(root);
-	act(() => mounted.render(createElement(Stub, { initialEntries: ['/admin/payments'] })));
+	act(() =>
+		mounted.render(withToasts(createElement(Stub, { initialEntries: ['/admin/payments'] })))
+	);
 	onTestFinished(() => {
 		act(() => mounted.unmount());
 		root.remove();
@@ -99,31 +107,36 @@ function mount(Stub: ReturnType<typeof createRoutesStub>) {
 const saved = () => ({ choice: 'saved' });
 
 /** a refusal as the action answers one. */
-const refusal = (error: Record<string, string[]>, status = 400, beside = {}) =>
-	data(
-		{ form: { id: SITE_CHOICE_FORM_ID, result: { status: 'error', error } }, ...beside },
-		{ status }
-	);
+const refusal = (error: Record<string, string[]>, status = 400) =>
+	data({ form: { id: SITE_CHOICE_FORM_ID, result: { status: 'error', error } } }, { status });
 
-const box = (root: HTMLElement, label: string) => {
-	const found = [...root.querySelectorAll('input')].find((input) =>
-		[...(input.labels ?? [])].some((one) => one.textContent?.trim() === label)
+/** the words naming `box`, its row and then its column. */
+const named = (root: HTMLElement, box: HTMLInputElement) =>
+	(box.getAttribute('aria-labelledby') ?? '')
+		.split(' ')
+		.map((id) => root.querySelector(`[id="${id}"]`)?.textContent);
+
+const box = (root: HTMLElement, method: string, often = 'One-time') => {
+	const found = [...root.querySelectorAll('input')].find(
+		(input) => named(root, input).join(' ') === `${method} ${often}`
 	);
-	if (found === undefined) throw new Error(`no box labelled ${label}`);
+	if (found === undefined) throw new Error(`no box for ${method} ${often}`);
 	return found;
 };
 
-/** each method's name with whether it is ticked, in the order the rows stand. */
+/** each method's name with the columns ticked in its row, in the order the rows stand. */
 const rows = (root: HTMLElement) =>
 	[...root.querySelectorAll('li')].map((row) => [
-		row.querySelector('label')?.textContent,
-		row.querySelector('input')?.checked
+		row.querySelector('[data-ds-name]')?.textContent,
+		...[...row.querySelectorAll('input')]
+			.filter(({ checked }) => checked)
+			.map((input) => named(root, input)[1])
 	]);
 
 const names = (root: HTMLElement) => rows(root).map(([name]) => name);
 
-async function tick(root: HTMLElement, label: string) {
-	await act(async () => box(root, label).click());
+async function tick(root: HTMLElement, method: string, often?: string) {
+	await act(async () => box(root, method, often).click());
 }
 
 /** the row's grip pressed with an arrow key. */
@@ -138,44 +151,39 @@ async function move(root: HTMLElement, name: string, key: 'ArrowUp' | 'ArrowDown
 
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 
-const chosen = (body: FormData | undefined) => ({
-	methods: body?.getAll('payment_methods'),
-	frequencies: body?.getAll('frequencies')
-});
+const ALL = ['One-time', 'Monthly', 'Yearly'];
+
+const sent = (body: FormData | undefined) => body?.getAll('ways_to_give');
 
 describe('what it draws', () => {
 	it('ticks everything in the default order on a site that has chosen nothing', () => {
 		const { root } = screen(OFFER);
 
 		expect(rows(root)).toEqual([
-			['Card', true],
-			['PayPal', true],
-			['Venmo', true],
-			['Crypto', true]
-		]);
-		expect(['One-time', 'Monthly', 'Yearly'].map((name) => box(root, name).checked)).toEqual([
-			true,
-			true,
-			true
-		]);
-	});
-
-	it('puts the chosen methods first, in their order, and holds the grip of one left out', () => {
-		const { root } = screen({
-			...OFFER,
-			choice: { paymentMethods: ['paypal', 'card'], frequencies: ['one_time', 'yearly'] }
-		});
-
-		expect(rows(root)).toEqual([
-			['PayPal', true],
-			['Card', true],
-			['Venmo', false],
-			['Crypto', false]
+			['Card', ...ALL],
+			['PayPal', ...ALL],
+			['Venmo', 'One-time'],
+			['Crypto', 'One-time']
 		]);
 		expect(
+			box(root, 'Card').closest('li')?.querySelector('[role="img"]')?.getAttribute('aria-label')
+		).toBe('Apple Pay and Google Pay');
+	});
+
+	it('draws the saved order and ticks, and holds the grip of a method turned off', () => {
+		const { root } = screen({
+			...OFFER,
+			choice: [
+				{ method: 'paypal', frequencies: ['one_time', 'yearly'] },
+				{ method: 'venmo', frequencies: [] },
+				{ method: 'card', frequencies: ['monthly'] }
+			]
+		});
+
+		expect(rows(root)).toEqual([['PayPal', 'One-time', 'Yearly'], ['Venmo'], ['Card', 'Monthly']]);
+		expect(
 			[...root.querySelectorAll('li button')].map((grip) => grip.hasAttribute('disabled'))
-		).toEqual([false, false, true, true]);
-		expect(box(root, 'Monthly').checked).toBe(false);
+		).toEqual([false, true, false]);
 	});
 
 	it.each([
@@ -185,24 +193,14 @@ describe('what it draws', () => {
 		expect(screen({ ...OFFER, ...over }).root.textContent).toBe('');
 	});
 
-	it('leaves how often out where no gift can repeat', () => {
+	it('leaves the repeating columns out where no gift can repeat', () => {
 		const { root } = screen({ ...OFFER, methods: ['card', 'venmo'], frequencies: ['one_time'] });
 
-		expect(rows(root)).toHaveLength(2);
-		expect(root.querySelector('input[value="monthly"]')).toBeNull();
-	});
-
-	it('refuses nothing it was handed: a choice short of a method is told of once it is changed', async () => {
-		const { root } = screen({
-			...OFFER,
-			choice: { paymentMethods: ['stock'], frequencies: ['one_time'] }
-		});
-		expect(root.querySelector('[role="alert"]')).toBeNull();
-
-		await tick(root, 'Yearly');
-		expect(root.querySelector('[role="alert"]')?.textContent).toContain(
-			'Tick at least one payment method'
-		);
+		expect(rows(root)).toEqual([
+			['Card', 'One-time'],
+			['Venmo', 'One-time']
+		]);
+		expect(root.textContent).not.toContain('Monthly');
 	});
 });
 
@@ -219,10 +217,8 @@ describe('a change', () => {
 
 		expect(posted).toHaveLength(1);
 		expect(posted[0]?.get(WHICH_FORM)).toBe(SITE_CHOICE_FORM_ID);
-		expect(chosen(posted[0])).toEqual({
-			methods: ['paypal', 'card', 'venmo', 'crypto'],
-			frequencies: ['one_time', 'monthly', 'yearly']
-		});
+		expect(posted[0]?.getAll('ways_to_give_order').slice(0, 2)).toEqual(['paypal', 'card']);
+		expect(sent(posted[0])).toHaveLength(8);
 	});
 
 	it('made while another is being saved is sent after it, so the last one is what is stored', async () => {
@@ -245,7 +241,11 @@ describe('a change', () => {
 		await settle();
 
 		expect(posted).toHaveLength(2);
-		expect(chosen(posted[1]).methods).toEqual(['card', 'crypto', 'paypal']);
+		expect(sent(posted[1])).not.toContain('venmo:one_time');
+		const drawn: readonly unknown[] = OFFER.methods;
+		expect(
+			posted[1]?.getAll('ways_to_give_order').filter((method) => drawn.includes(method))
+		).toEqual(['card', 'crypto', 'paypal', 'venmo']);
 		expect(names(root)).toEqual(['Card', 'Crypto', 'PayPal', 'Venmo']);
 	});
 });
@@ -307,26 +307,27 @@ describe('the screen reading itself again', () => {
 		await settle();
 
 		expect(rows(root)).toEqual([
-			['Card', true],
-			['PayPal', true],
-			['Venmo', false],
-			['Crypto', true],
-			['Stocks', true]
+			['Card', ...ALL],
+			['PayPal', ...ALL],
+			['Venmo'],
+			['Crypto', 'One-time'],
+			['Stocks', 'One-time']
 		]);
-		await tick(root, 'Yearly');
+		await tick(root, 'Card', 'Yearly');
 		await settle();
-		expect(chosen(posted[1]).methods).toEqual(['card', 'paypal', 'crypto', 'stock']);
+		expect(sent(posted[1])).toContain('stock:one_time');
+		expect(sent(posted[1])).not.toContain('venmo:one_time');
 	});
 });
 
 it('leaves a method that cannot be taken today in its place, while others are moved or unticked', async () => {
 	const { root, posted } = screen({
 		...OFFER,
-		choice: { paymentMethods: ['paypal', 'ach', 'card', 'venmo'], frequencies: ['one_time'] }
+		choice: chosen(['paypal', 'ach', 'card', 'venmo'])
 	});
 	const order = async () => {
 		await settle();
-		return posted.at(-1)?.getAll('payment_methods_order').slice(0, 4);
+		return posted.at(-1)?.getAll('ways_to_give_order').slice(0, 4);
 	};
 
 	await tick(root, 'PayPal');
@@ -339,94 +340,65 @@ it('leaves a method that cannot be taken today in its place, while others are mo
 	expect(await order()).toEqual(['paypal', 'ach', 'card', 'venmo']);
 });
 
-describe('a choice that cannot stand', () => {
-	it('is told why under the box it is about and sent nowhere, until it is put right', async () => {
-		const { root, posted } = screen({
-			...OFFER,
-			choice: { paymentMethods: ['card', 'venmo'], frequencies: ['one_time', 'monthly'] }
-		});
+describe('a box that cannot change', () => {
+	const held = (root: HTMLElement, method: string, often?: string) =>
+		box(root, method, often).getAttribute('aria-disabled') === 'true';
+
+	it('is the last one ticked, and a press on it says why and saves nothing', async () => {
+		const { root, posted } = screen({ ...OFFER, choice: chosen(['card', 'venmo']) });
+		expect(held(root, 'Card')).toBe(false);
+
+		await tick(root, 'Venmo');
+		await settle();
+		expect(held(root, 'Card')).toBe(true);
+		expect(held(root, 'Venmo')).toBe(false);
 
 		await tick(root, 'Card');
-		await settle();
-		const said = root.querySelector('[role="alert"]');
-		expect([...(said?.children ?? [])].map((line) => line.textContent)).toEqual([
-			'Monthly needs a method that repeats',
-			'Tick Card or PayPal, or untick Monthly.',
-			'Not saved'
-		]);
-		expect(box(root, 'Monthly').getAttribute('aria-invalid')).toBe('true');
-		expect(box(root, 'Monthly').getAttribute('aria-describedby')).toBe(said?.id);
-		expect(box(root, 'One-time').hasAttribute('aria-invalid')).toBe(false);
-		expect(posted).toHaveLength(0);
+		expect(await toasts()).toEqual(['Donors need at least one way to give']);
+		expect(box(root, 'Card').checked).toBe(true);
+		expect(posted).toHaveLength(1);
+	});
+
+	it.each([
+		[null, 'form'],
+		['pge_gala', 'campaign']
+	])('is all that a form takes, told apart from a campaign (%s)', async (campaignId, kind) => {
+		const gala = {
+			name: 'Spring gala',
+			campaignId,
+			givingChoice: chosen(['paypal']),
+			givesBack: false
+		};
+		const { root, posted } = screen(OFFER, saved, [gala]);
+		expect(held(root, 'PayPal')).toBe(true);
+		expect(held(root, 'PayPal', 'Monthly')).toBe(false);
 
 		await tick(root, 'PayPal');
-		await settle();
-		expect(root.querySelector('[role="alert"]')).toBeNull();
-		expect(chosen(posted[0])).toEqual({
-			methods: ['venmo', 'paypal'],
-			frequencies: ['one_time', 'monthly']
-		});
+		expect(await toasts()).toEqual([
+			`This is all the Spring gala ${kind} takes. Add another way to give there first.`
+		]);
+		expect(posted).toHaveLength(0);
 	});
+});
 
-	it('names the form it would stop, with the way to it, and keeps the tick as it was made', async () => {
-		const { root } = screen(OFFER, () =>
-			refusal({ payment_methods: ['This leaves no way to give on Spring gala'] }, 400, {
-				stopped: { id: 'frm_gala', name: 'Spring gala', campaignId: null }
-			})
-		);
+it('puts back what is stored where the server refuses a change, and says why under the list', async () => {
+	const why = 'One-time gifts by Venmo are all the Spring gala form takes.';
+	const answers = [() => refusal({ ways_to_give: [why] }), saved];
+	const { root, posted } = screen(OFFER, () => answers.shift()?.());
 
-		await tick(root, 'Venmo');
-		await settle();
+	await tick(root, 'Venmo');
+	await settle();
 
-		const said = root.querySelector('[role="alert"]');
-		expect(said?.textContent).toContain('This leaves no way to give on Spring gala');
-		expect(said?.querySelector('a')?.getAttribute('href')).toBe('/admin/forms/frm_gala');
-		expect(box(root, 'Venmo').checked).toBe(false);
-		expect(box(root, 'Venmo').getAttribute('aria-invalid')).toBe('true');
+	expect(box(root, 'Venmo').checked).toBe(true);
+	const list = root.querySelector('ul');
+	expect(root.querySelector(`[id="${list?.getAttribute('aria-describedby')}"]`)?.textContent).toBe(
+		why
+	);
 
-		// another tick is still a change over the one that stopped it, and the reason stands meanwhile.
-		await tick(root, 'Yearly');
-		expect(root.querySelector('[role="alert"]')?.textContent).toBe(said?.textContent);
-		await settle();
-		expect(box(root, 'Venmo').getAttribute('aria-invalid')).toBe('true');
-		expect(box(root, 'Yearly').hasAttribute('aria-invalid')).toBe(false);
-	});
-
-	it('is told of nothing once the tick it was refused for is put back', async () => {
-		const answers = [
-			() =>
-				refusal({ frequencies: ['This leaves no way to give on Spring gala'] }, 400, {
-					stopped: { id: 'frm_gala', name: 'Spring gala', campaignId: null }
-				}),
-			saved
-		];
-		const { root, posted } = screen(OFFER, () => answers.shift()?.());
-
-		await tick(root, 'One-time');
-		await settle();
-		const said = root.querySelector('[role="alert"]');
-		expect(box(root, 'One-time').getAttribute('aria-describedby')).toBe(said?.id);
-
-		await tick(root, 'One-time');
-		await settle();
-		expect(posted).toHaveLength(2);
-		expect(root.querySelector('[role="alert"]')).toBeNull();
-	});
-
-	it('sends to the campaign where the form it would stop is a campaign’s', async () => {
-		const { root } = screen(OFFER, () =>
-			refusal({ payment_methods: ['This leaves no way to give on Winter meals'] }, 400, {
-				stopped: { id: 'frm_meals', name: 'Winter meals', campaignId: 'pag_meals' }
-			})
-		);
-
-		await tick(root, 'Venmo');
-		await settle();
-
-		expect(root.querySelector('[role="alert"] a')?.getAttribute('href')).toBe(
-			'/admin/campaigns/pag_meals'
-		);
-	});
+	await tick(root, 'Crypto');
+	await settle();
+	expect(posted).toHaveLength(2);
+	expect(root.textContent).not.toContain(why);
 });
 
 it('puts back what is stored where a save never reached the server, and says so', async () => {
@@ -440,7 +412,7 @@ it('puts back what is stored where a save never reached the server, and says so'
 
 	expect(posted).toHaveLength(2);
 	expect(names(root)).toEqual(['PayPal', 'Card', 'Venmo', 'Crypto']);
-	expect(root.querySelector('[role="alert"]')?.textContent).toBe(UNREACHED);
+	expect(root.textContent).toContain(UNREACHED);
 });
 
 it('sends a change made while a save was failing to get there, with that save’s own in it', async () => {
@@ -454,7 +426,8 @@ it('sends a change made while a save was failing to get there, with that save’
 	held.shift()?.(saved());
 	await settle();
 
-	expect(chosen(posted[1]).methods).toEqual(['card', 'paypal']);
-	expect(rows(root).map(([, on]) => on)).toEqual([true, true, false, false]);
-	expect(root.querySelector('[role="alert"]')).toBeNull();
+	expect(sent(posted[1])).not.toContain('venmo:one_time');
+	expect(sent(posted[1])).not.toContain('crypto:one_time');
+	expect(rows(root).slice(2)).toEqual([['Venmo'], ['Crypto']]);
+	expect(root.textContent).not.toContain(UNREACHED);
 });

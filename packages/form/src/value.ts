@@ -132,9 +132,8 @@ export type AmountDraft = {
 	 */
 	readonly method?: PaymentMethod | undefined;
 	/**
-	 * the cadence a one-time rail picked from the drawer displaced (`draftOnMethod` in
-	 * ./checkout.machine.ts), which picking a rail that repeats there restores. a step that opened on a
-	 * coin or stock holds one-time here, the cadence it opened at.
+	 * the cadence a rail picked from the drawer displaced because it is not taken at it (`draftOnMethod`
+	 * in ./checkout.machine.ts), which picking one there that is restores.
 	 */
 	readonly displacedCadence?: Frequency | undefined;
 };
@@ -151,19 +150,31 @@ export const ONE_TIME_RAILS: readonly PaymentMethod[] = [
 	'ira_qcd'
 ];
 
+/** how often a gift may be made on `method`, on a form that serves it. */
+export function frequenciesOn(
+	config: Pick<FormConfig, 'frequencies' | 'methodFrequencies'>,
+	method: PaymentMethod
+): readonly Frequency[] {
+	const own = config.methodFrequencies?.[method] ?? config.frequencies;
+	return own.filter(
+		(frequency) =>
+			config.frequencies.includes(frequency) &&
+			(frequency === 'one_time' || !ONE_TIME_RAILS.includes(method))
+	);
+}
+
 /**
  * the rail the first step stands on before the donor picks one: the first the form serves that takes
  * a gift at `frequency`, a coin or stock only where the step offers one (`inKind`). a wallet is
  * passed over for any other rail, since only a device that has it can pay with it.
  */
 export function restingRail(
-	{ paymentMethods }: { readonly paymentMethods: readonly PaymentMethod[] },
+	config: Pick<FormConfig, 'paymentMethods' | 'frequencies' | 'methodFrequencies'>,
 	frequency: Frequency | undefined,
 	inKind: { readonly coin: boolean; readonly stock: boolean }
 ): PaymentMethod | undefined {
-	const once = frequency === undefined || frequency === 'one_time';
-	const takes = paymentMethods.filter((method) => {
-		if (!once && ONE_TIME_RAILS.includes(method)) return false;
+	const takes = config.paymentMethods.filter((method) => {
+		if (!frequenciesOn(config, method).includes(frequency ?? 'one_time')) return false;
 		if (method === 'crypto') return inKind.coin;
 		return method === 'stock' ? inKind.stock : true;
 	});
@@ -171,12 +182,15 @@ export function restingRail(
 }
 
 /**
- * whether the donor picked a gift that is one-time whatever the cadence control holds. a coin or stock
- * the step only opened on is not one: a repeating cadence takes the step off it, as it does any other
- * rail the step rests on.
+ * whether the gift may be moved to `frequency`: any while the donor has picked no rail, since the step
+ * then moves off the one it rests on, and otherwise what the picked one takes.
  */
-export function givesOnce({ method }: Pick<AmountDraft, 'method'>): boolean {
-	return method !== undefined && ONE_TIME_RAILS.includes(method);
+export function cadenceIsOpen(
+	config: Pick<FormConfig, 'frequencies' | 'methodFrequencies'>,
+	{ method }: Pick<AmountDraft, 'method'>,
+	frequency: Frequency
+): boolean {
+	return method === undefined || frequenciesOn(config, method).includes(frequency);
 }
 
 /**

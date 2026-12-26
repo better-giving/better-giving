@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "ffa10584-8f94-403a-afec-e2c4f1a210c8",
+  "id": "6bd432ee-a2cf-4b1f-87b4-49dd6e324107",
   "prevId": "591fbafa-3c78-4e7e-857c-119a6dfa56ab",
   "tables": {
     "account": {
@@ -1348,15 +1348,8 @@
           "notNull": false,
           "autoincrement": false
         },
-        "payment_methods": {
-          "name": "payment_methods",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "frequencies": {
-          "name": "frequencies",
+        "ways_to_give": {
+          "name": "ways_to_give",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -1681,15 +1674,8 @@
           "notNull": true,
           "autoincrement": false
         },
-        "payment_methods": {
-          "name": "payment_methods",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "frequencies": {
-          "name": "frequencies",
+        "ways_to_give": {
+          "name": "ways_to_give",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
@@ -1712,13 +1698,9 @@
           "name": "giving_choice_id_check",
           "value": "\"giving_choice\".\"id\" = 'giving_choice'"
         },
-        "giving_choice_payment_methods_array_check": {
-          "name": "giving_choice_payment_methods_array_check",
-          "value": "json_valid(\"giving_choice\".\"payment_methods\") and json_type(\"giving_choice\".\"payment_methods\") = 'array' and json_array_length(\"giving_choice\".\"payment_methods\") >= 1"
-        },
-        "giving_choice_frequencies_array_check": {
-          "name": "giving_choice_frequencies_array_check",
-          "value": "json_valid(\"giving_choice\".\"frequencies\") and json_type(\"giving_choice\".\"frequencies\") = 'array' and json_array_length(\"giving_choice\".\"frequencies\") >= 1"
+        "giving_choice_ways_to_give_array_check": {
+          "name": "giving_choice_ways_to_give_array_check",
+          "value": "json_valid(\"giving_choice\".\"ways_to_give\") and json_type(\"giving_choice\".\"ways_to_give\") = 'array'"
         }
       }
     },

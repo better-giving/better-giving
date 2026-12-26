@@ -36,8 +36,8 @@ import { rejectionCode } from './rejection.testing';
 //   across three columns, and `contact_attributes_object_check` is the precedent. they are also
 //   the only group here that is exercised by the file's successes rather than skipped: every
 //   form inserted below omits all three columns, so all three `DEFAULT '[]'` / `'{}'` literals
-//   are written through the check on every passing test. `form.payment_methods` and
-//   `form.frequencies` carry none: the decode judges them (`decodeGivingChoice` in
+//   are written through the check on every passing test. `form.ways_to_give` carries
+//   none: the decode judges it (`decodeGivingChoice` in
 //   ../forms/form-json.ts).
 //
 //   the remaining not-blank checks — `line_item_label_not_blank_check` and the nullable

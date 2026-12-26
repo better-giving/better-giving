@@ -1,8 +1,11 @@
+import { FREQUENCIES } from '@better-giving/form/v1';
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { programChanged } from '$lib/admin/page-edit/changed';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import type { FormInputValues } from '$lib/forms/fields';
 import type { GivingChoice } from '$lib/forms/giving-choice';
+import { chosen } from '$lib/forms/giving-choice.testing';
+import { boxesOf } from '$lib/forms/giving-choice-input';
 import { type FormReadinessLine, LIVE_WITHHELD } from '$lib/forms/readiness';
 import { createAuth } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
@@ -1000,16 +1003,18 @@ describe('/admin/forms/[id] — a card saves on its own', () => {
 	});
 
 	describe('its own payment methods and frequencies', () => {
-		const own = (over: Record<string, string | string[]> = {}) =>
+		const SHOWN = chosen(['card', 'ach', 'venmo'], ['one_time', 'monthly']);
+		const OWN = chosen(['ach', 'card'], ['one_time', 'monthly']);
+		const own = (ticked: GivingChoice = OWN, shown = SHOWN, over: Record<string, string> = {}) =>
 			submission(SETTINGS_FORM, {
 				giving_choice: 'own',
-				payment_methods_shown: ['card', 'ach', 'venmo'],
-				payment_methods: ['ach', 'card'],
-				payment_methods_order: ['ach', 'card', 'venmo'],
-				frequencies_shown: ['one_time', 'monthly'],
-				frequencies: ['one_time', 'monthly'],
+				ways_to_give: boxesOf(ticked),
+				ways_to_give_shown: boxesOf(shown),
+				ways_to_give_order: ticked.map(({ method }) => method),
 				...over
 			});
+		const stored = async () => (await readForm(db, FORM_ID))?.givingChoice;
+		const BENEFIT = { benefit_description: 'two gala tickets', benefit_value_minor: '4.00' };
 
 		beforeEach(async () => {
 			await run(stmt('delete from giving_choice'));
@@ -1018,127 +1023,94 @@ describe('/admin/forms/[id] — a card saves on its own', () => {
 		it('are saved in their order, read back, and dropped when it follows the site again', async () => {
 			expect((await runLoad()).giving?.own).toBeNull();
 
-			await post(SETTINGS_FORM, FORM_ID, own());
-			expect((await runLoad()).giving?.own).toEqual({
-				paymentMethods: ['ach', 'card'],
-				frequencies: ['one_time', 'monthly']
-			});
+			await post(SETTINGS_FORM, FORM_ID, own(OWN, chosen(['card', 'ach'], FREQUENCIES)));
+			expect((await runLoad()).giving?.own).toEqual(OWN);
 
 			await post(SETTINGS_FORM, FORM_ID, submission(SETTINGS_FORM));
 			expect((await runLoad()).giving?.own).toBeNull();
 		});
 
-		it('are first saved with every frequency where the screen drew none', async () => {
-			await post(SETTINGS_FORM, FORM_ID, own({ frequencies_shown: [], frequencies: [] }));
-			expect((await readForm(db, FORM_ID))?.givingChoice).toEqual({
-				paymentMethods: ['ach', 'card'],
-				frequencies: ['one_time', 'monthly', 'yearly']
-			});
+		it('are first saved with the site’s frequencies where the screen drew none, and no method it did not draw', async () => {
+			await post(SETTINGS_FORM, FORM_ID, own(OWN, chosen(['card', 'ach', 'venmo'])));
+			expect(await stored()).toEqual(chosen(['ach', 'card'], FREQUENCIES));
 		});
 
 		it('keep what the screen did not draw, in its place', async () => {
 			await post(
 				SETTINGS_FORM,
 				FORM_ID,
-				own({
-					payment_methods_shown: ['card', 'ach', 'paypal'],
-					payment_methods: ['card', 'ach', 'paypal'],
-					payment_methods_order: ['paypal', 'ach', 'card'],
-					frequencies: 'one_time'
-				})
+				own(chosen(['paypal', 'ach', 'card']), chosen(['card', 'ach', 'paypal'], FREQUENCIES))
 			);
 			await post(
 				SETTINGS_FORM,
 				FORM_ID,
-				own({
-					payment_methods_shown: ['card', 'paypal'],
-					payment_methods: ['card'],
-					payment_methods_order: ['paypal', 'ach', 'card'],
-					frequencies_shown: [],
-					frequencies: []
-				})
+				own(
+					chosen(['paypal', 'ach', 'card']).map((way) =>
+						way.method === 'card' ? way : { ...way, frequencies: [] }
+					),
+					chosen(['card', 'paypal'])
+				)
 			);
-			expect((await readForm(db, FORM_ID))?.givingChoice).toEqual({
-				paymentMethods: ['ach', 'card'],
-				frequencies: ['one_time']
-			});
+			expect(await stored()).toEqual([
+				{ method: 'paypal', frequencies: [] },
+				...chosen(['ach', 'card']).filter(({ method }) => method !== 'paypal')
+			]);
 		});
 
 		it('are kept as they stand by a save that changed neither, whatever can be taken today', async () => {
-			await post(
-				SETTINGS_FORM,
-				FORM_ID,
-				own({ payment_methods: ['venmo'], frequencies: 'one_time' })
-			);
+			await post(SETTINGS_FORM, FORM_ID, own(chosen(['venmo'])));
 			const { failure } = await post(
 				SETTINGS_FORM,
 				FORM_ID,
-				own({
-					giving_choice: 'kept',
-					name: 'Venmo appeal',
-					payment_methods_shown: ['card'],
-					payment_methods: []
-				})
+				own(chosen([]), chosen(['card']), { giving_choice: 'kept', name: 'Venmo appeal' })
 			);
 			expect(failure).toBeUndefined();
 			expect(await readForm(db, FORM_ID)).toMatchObject({
 				name: 'Venmo appeal',
-				givingChoice: { paymentMethods: ['venmo'], frequencies: ['one_time'] }
+				givingChoice: chosen(['venmo'])
 			});
 		});
 
 		it('are refused, though kept, where this save adds a benefit none of them can be given with', async () => {
-			await post(SETTINGS_FORM, FORM_ID, own({ frequencies: 'monthly' }));
+			const monthly = chosen(['card'], ['monthly']);
+			await post(SETTINGS_FORM, FORM_ID, own(monthly));
 			const { failure } = await post(
 				SETTINGS_FORM,
 				FORM_ID,
-				own({
-					giving_choice: 'kept',
-					frequencies: 'monthly',
-					benefit_description: 'two gala tickets',
-					benefit_value_minor: '4.00'
-				})
+				own(monthly, SHOWN, { giving_choice: 'kept', ...BENEFIT })
 			);
-			expect(Object.keys(failure?.errors ?? {})).toEqual(['frequencies']);
+			expect(Object.keys(failure?.errors ?? {})).toEqual(['ways_to_give']);
 			expect((await readForm(db, FORM_ID))?.benefitDescription).toBeNull();
 		});
 
 		it('are kept beside a benefit the form had already, whatever can be taken today', async () => {
-			const benefit = { benefit_description: 'two gala tickets', benefit_value_minor: '4.00' };
+			const cardAndFund = chosen(['card', 'daf']);
 			await post(
 				SETTINGS_FORM,
 				FORM_ID,
-				own({
-					...benefit,
-					payment_methods_shown: ['card', 'daf'],
-					payment_methods: ['card', 'daf'],
-					frequencies: 'one_time'
-				})
+				own(cardAndFund, chosen(['card', 'daf'], FREQUENCIES), BENEFIT)
 			);
 			const { failure } = await post(
 				SETTINGS_FORM,
 				FORM_ID,
-				own({
-					...benefit,
+				own(chosen(['daf']), chosen(['daf']), {
+					...BENEFIT,
 					giving_choice: 'kept',
-					name: 'Gala dinner',
-					payment_methods_shown: ['daf'],
-					payment_methods: ['daf'],
-					frequencies: 'one_time'
+					name: 'Gala dinner'
 				})
 			);
 			expect(failure).toBeUndefined();
 			expect(await readForm(db, FORM_ID)).toMatchObject({
 				name: 'Gala dinner',
-				givingChoice: { paymentMethods: ['card', 'daf'], frequencies: ['one_time'] }
+				givingChoice: cardAndFund
 			});
 		});
 
-		it('are refused for One-time with Monthly over methods that give once, saving nothing', async () => {
+		it('are refused with nothing ticked, saving nothing', async () => {
 			const before = await readForm(db, FORM_ID);
-			const { failure } = await post(SETTINGS_FORM, FORM_ID, own({ payment_methods: ['venmo'] }));
+			const { failure } = await post(SETTINGS_FORM, FORM_ID, own(chosen([])));
 			expect(failure?.status).toBe(400);
-			expect(Object.keys(failure?.errors ?? {})).toEqual(['frequencies']);
+			expect(Object.keys(failure?.errors ?? {})).toEqual(['ways_to_give']);
 			expect(await readForm(db, FORM_ID)).toEqual(before);
 		});
 
@@ -1146,21 +1118,17 @@ describe('/admin/forms/[id] — a card saves on its own', () => {
 			const { failure } = await post(
 				SETTINGS_FORM,
 				FORM_ID,
-				own({
-					frequencies: ['monthly'],
-					benefit_description: 'two gala tickets',
-					benefit_value_minor: '4.00'
-				})
+				own(chosen(['card', 'ach'], ['monthly']), SHOWN, BENEFIT)
 			);
-			expect(Object.keys(failure?.errors ?? {})).toEqual(['frequencies']);
-			expect((await readForm(db, FORM_ID))?.givingChoice).toBeNull();
+			expect(Object.keys(failure?.errors ?? {})).toEqual(['ways_to_give']);
+			expect(await stored()).toBeNull();
 		});
 
 		it('are refused where the site has turned every one of them off since', async () => {
-			await saveGivingChoice(db, { paymentMethods: ['paypal'], frequencies: ['one_time'] });
+			await saveGivingChoice(db, chosen(['paypal']));
 			const { failure } = await post(SETTINGS_FORM, FORM_ID, own());
 			expect(failure?.status).toBe(409);
-			expect((await readForm(db, FORM_ID))?.givingChoice).toBeNull();
+			expect(await stored()).toBeNull();
 		});
 
 		it('are drawn from what the site keeps, in its order', async () => {
@@ -1176,15 +1144,12 @@ describe('/admin/forms/[id] — a card saves on its own', () => {
 					await edgeCache().delete(new Request(`${ORIGIN}${path}`));
 				}
 			});
-			await saveGivingChoice(db, {
-				paymentMethods: ['paypal', 'ach', 'card'],
-				frequencies: ['one_time', 'yearly']
-			});
+			await saveGivingChoice(db, chosen(['paypal', 'ach', 'card'], ['one_time', 'yearly']));
 
-			expect((await runLoad()).giving?.offered).toEqual({
-				paymentMethods: ['ach', 'card'],
-				frequencies: ['one_time', 'yearly']
-			});
+			expect((await runLoad()).giving?.offered).toEqual([
+				{ method: 'ach', frequencies: ['one_time', 'yearly'] },
+				{ method: 'card', frequencies: ['one_time', 'yearly'] }
+			]);
 		});
 	});
 

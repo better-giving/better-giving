@@ -1,5 +1,5 @@
 import { formSnippet } from '@better-giving/form/embed/snippet';
-import { FREQUENCIES, type FormConfig } from '@better-giving/form/v1';
+import type { FormConfig } from '@better-giving/form/v1';
 import { Modal } from '@better-giving/operator/behaviour/Dialog';
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { SaveButton } from '@better-giving/operator/components/controls/SaveButton';
@@ -60,7 +60,7 @@ import {
 import { DonateForm } from '$lib/donate/donate-form';
 import { formatMinor, formatMinorBrief } from '$lib/donations/money';
 import { readAmount } from '$lib/forms/amounts';
-import { benefitOf } from '$lib/forms/benefit';
+import { benefitOf, readBenefit } from '$lib/forms/benefit';
 import { defineForm, WHICH_FORM } from '$lib/forms/definition';
 import {
 	FORM_FIELD_LABELS,
@@ -69,8 +69,13 @@ import {
 	type FormInputValues,
 	ORIGINS_FORM_ID
 } from '$lib/forms/fields';
-import { type GivingChoice, siteOffers, withUndrawn } from '$lib/forms/giving-choice';
-import { ownChoiceProblem, refusalErrors, submittedChoice } from '$lib/forms/giving-choice-input';
+import {
+	EVERY_WAY_TO_GIVE,
+	type GivingChoice,
+	siteOffers,
+	withUndrawn
+} from '$lib/forms/giving-choice';
+import { ownChoiceProblem, submittedChoice } from '$lib/forms/giving-choice-input';
 import {
 	FORM_ORIGINS_INPUT,
 	FORM_ORIGINS_MEMBER_INPUT,
@@ -516,12 +521,16 @@ export async function action(args: Route.ActionArgs) {
 		const submitted = submittedChoice(submission.value);
 		let givingChoice = source === 'kept' ? (stored?.givingChoice ?? null) : null;
 		if (source === 'own') {
-			// a form given its own here starts with nothing else in it, but for the cadences where the
-			// screen drew none to pick from.
-			const prior = stored?.givingChoice ?? {
-				paymentMethods: [],
-				frequencies: submitted.shown.frequencies.length === 0 ? FREQUENCIES : []
-			};
+			// a form given its own here takes none of the methods its screen did not draw, and what the
+			// site has for the ones it did.
+			const prior =
+				stored?.givingChoice ??
+				(site ?? EVERY_WAY_TO_GIVE).map((way) => {
+					const drawn = submitted.shown.find(({ method }) => method === way.method);
+					return drawn === undefined || drawn.frequencies.length === 0
+						? { ...way, frequencies: [] }
+						: way;
+				});
 			givingChoice = withUndrawn(prior, submitted);
 		}
 		// a kept choice is refused only for a benefit this save adds: whatever else is short was short
@@ -535,7 +544,10 @@ export async function action(args: Route.ActionArgs) {
 					return invalid(409, submission.reject({ formErrors: [SITE_CHOICE_MOVED] }));
 				}
 			} else if (refused !== null) {
-				return invalid(400, submission.reject({ fieldErrors: refusalErrors(refused) }));
+				return invalid(
+					400,
+					submission.reject({ fieldErrors: { ways_to_give: [refused.refused] } })
+				);
 			}
 		}
 
@@ -855,7 +867,7 @@ function NoMethodSays({
 		);
 	}
 	if (why === 'choice') {
-		return 'The payment methods and frequencies chosen leave no way to give on this form right now.';
+		return 'The ways to give chosen leave none on this form right now.';
 	}
 	if (!deployer) return 'No payment method is ready for this form. Ask whoever set up this site.';
 	if (why === 'coins') {
@@ -1009,8 +1021,11 @@ function Editor({
 	// a landed save is told in a toast, so the button draws no confirmation of its own.
 	const held: Record<string, unknown> = settingsForm.value ?? {};
 	const seed = editor.settingsBoxes;
-	const colour = typeof held.brand_colour === 'string' ? held.brand_colour : '';
+	const text = (box: unknown) => (typeof box === 'string' ? box : '');
+	const colour = text(held.brand_colour);
 	const [givingChanged, setGivingChanged] = useState(false);
+	const givesBack =
+		readBenefit(text(held.benefit_description), text(held.benefit_value_minor)).benefit !== null;
 	const settingsSave = useSaveState({
 		landed: false,
 		changed:
@@ -1050,10 +1065,8 @@ function Editor({
 						{data.giving === null ? null : (
 							<FormWaysToGive
 								giving={data.giving}
-								errors={{
-									payment_methods: settings.payment_methods.errors,
-									frequencies: settings.frequencies.errors
-								}}
+								givesBack={givesBack}
+								error={settings.ways_to_give.errors?.[0]}
 								onChanged={setGivingChanged}
 							/>
 						)}

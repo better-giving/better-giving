@@ -398,7 +398,7 @@ async function saveDonationBox(db: Db, target: SettingsTarget, body: FormData, g
 
 /** a benefit the site's ways to give leave no gift for, which would take the campaign off its address. */
 const NO_WAY_WITH_BENEFIT =
-	'needs One-time and one of Card, Bank account, PayPal or Venmo ticked under Payments';
+	'needs One-time ticked for Card, Bank account, PayPal or Venmo under Payments';
 
 const CAMPAIGN_BENEFIT = defineForm({
 	id: EDIT_FORMS.campaignBenefit,

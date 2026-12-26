@@ -3012,150 +3012,64 @@
 		margin-block-start: 0;
 	}
 
-	/* a few short choices on one line, each box beside its word
-	   (packages/operator/src/components/forms/InlineChoices.jsx). the boxes are the registry's
-	   `ds-checkbox` and `ds-radio`; this places them, at three times a box's gap from its own word. on a
-	   phone each choice is as tall as a finger's target, and the group gives back part of
-	   what that adds above and below the words. */
-	.adm-inlinechoices {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--admin-space-4) var(--admin-space-8);
-	}
-
-	.adm-inlinechoices__item {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--admin-space-4);
-		cursor: pointer;
-	}
-
-	@media (width < 48rem) {
-		.adm-inlinechoices {
-			gap: 0 var(--admin-space-7);
-			margin-block: calc(-1 * var(--admin-space-4));
-		}
-
-		.adm-inlinechoices__item {
-			min-block-size: var(--admin-touch-min);
-		}
-	}
-
-	/* a fact beside a row's name in the registry's `ds-sortable-list`
-	   (packages/operator/src/components/forms/SortableChecks.jsx): on the name's line, and under it on
-	   a phone. the padding is the registry label's own, and the space between the two is the note's,
-	   so a press anywhere along the row lands on one of them. */
-	.adm-sortnoted {
-		flex: 1;
-		min-inline-size: 0;
-		display: flex;
-		align-items: baseline;
-	}
-
-	.adm-sortnoted__name {
-		flex: none;
-	}
-
-	.adm-sortnoted__note {
-		flex: 1;
-		min-inline-size: 0;
-		padding-block: calc(var(--admin-space-5) + var(--admin-space-1));
-		padding-inline-start: var(--admin-space-3);
-		font-size: var(--admin-hint-size);
-		line-height: var(--admin-hint-lh);
-		color: var(--admin-ink-muted);
-		cursor: pointer;
-	}
-
-	@media (width < 48rem) {
-		.adm-sortnoted {
-			flex-direction: column;
-			align-items: stretch;
-		}
-
-		.adm-sortnoted__name {
-			padding-block-end: 0;
-		}
-
-		.adm-sortnoted__note {
-			padding-block-start: 0;
-			padding-inline-start: 0;
-		}
-	}
-
-	/* what a refused group is told: what is wrong, how to put it right, and whether anything was
-	   stored, a line each and each its own rank. it is one region, so all of it is read out. */
-	.adm-refusal {
-		display: grid;
-		justify-items: start;
-		gap: var(--admin-space-1);
-		font-size: var(--admin-hint-size);
-		line-height: var(--admin-hint-lh);
-		color: var(--admin-ink-muted);
-	}
-
-	.adm-refusal__what {
-		font-size: var(--admin-body-size);
-		font-weight: var(--admin-label-weight-strong);
-		line-height: var(--admin-body-lh);
-		color: var(--admin-tone-blocker-ink);
-		overflow-wrap: anywhere;
-	}
-
-	.adm-refusal__standing {
-		margin-block-start: var(--admin-space-1);
-		font-weight: var(--admin-label-weight);
-	}
-
 	/* the ways to give, on the Payments screen and in a donation form's settings
-	   (packages/app/src/lib/admin/ways-to-give.tsx): the methods, then how often, each under its
-	   name. the list keeps to a name's length, since a grip at the far side of a wide screen reads as
-	   belonging to no row. */
+	   (packages/app/src/lib/admin/ways-to-give.tsx): a heading, then the registry's own list. the
+	   button that puts a form back on the site's stands beside the form's heading. */
 	.adm-ways {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--admin-space-6);
 	}
 
-	.adm-ways--site {
-		gap: var(--admin-space-8);
-		margin-block-end: var(--admin-space-6);
-	}
-
-	.adm-ways--site > h2 {
+	.adm-ways > h2 {
 		font-size: var(--admin-cardhead-size);
 		line-height: var(--admin-cardhead-lh);
 	}
 
-	.adm-ways__group {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
+	.adm-ways__head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
 		gap: var(--admin-space-4);
 	}
 
-	@media (width >= 48rem) {
-		.adm-ways__list {
-			max-inline-size: var(--admin-measure-pick);
+	.adm-ways:has(> h2) {
+		margin-block-end: var(--admin-space-6);
+	}
+
+	/* a name may run into the empty side of the first box's cell, up to 12px short of the box
+	   (--ds-sortable-overlap in ../registry/styles/sortable-list-css.usage.md). that side is as wide
+	   as the column's heading makes it. */
+	.adm-sortchecks {
+		--ds-sortable-overlap: 0.8125rem; /* raw-length-ok: a shape, measured off the heading. */
+	}
+
+	@container ds-sortable (width < 24rem) {
+		.adm-sortchecks {
+			--ds-sortable-overlap: var(--admin-space-6);
 		}
 	}
 
-	.adm-ways--site .adm-refusal {
-		margin-block-start: var(--admin-space-2);
+	/* one column of boxes keeps its layout at every width. */
+	.adm-sortchecks--one {
+		--ds-sortable-overlap: var(--admin-space-5);
 	}
 
-	/* the site's own choice, stated where a form follows it. */
-	.adm-ways__stated {
-		display: grid;
-		gap: var(--admin-space-6);
+	/* the wallets that come with a card gift, stacked beside its name: a hairline between them in
+	   place of the group's ring, and each logo in the middle of its circle. */
+	.adm-wallets > * {
+		--ds-avatar-overlap: var(--admin-space-2);
+		border-color: var(--input);
+		box-shadow: none;
 	}
 
-	.adm-ways__stated > div {
-		display: grid;
-		gap: var(--admin-space-2);
+	.adm-wallets__mark {
+		inline-size: 0.875rem; /* raw-length-ok: a shape, inside a 24px circle. */
+		block-size: 0.875rem; /* raw-length-ok: as above. */
 	}
 
-	.adm-ways__stated dt {
-		color: var(--admin-ink-muted);
+	.adm-wallets > * > .adm-wallets__mark {
+		margin-inline-end: 0;
 	}
 
 	/* a stated value is not a disabled input: a greyed control reads as something the
@@ -6605,11 +6519,8 @@
 	}
 
 	.adm-formedit__summary {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--admin-space-5) var(--admin-space-6);
+		display: grid;
+		gap: var(--admin-space-4);
 	}
 
 	.adm-formedit__who {

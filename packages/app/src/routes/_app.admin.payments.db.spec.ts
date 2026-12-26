@@ -1,3 +1,4 @@
+import { FREQUENCIES } from '@better-giving/form/v1';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseContact } from '$lib/server/contacts/contact-input';
 import { createDb, type Db } from '$lib/server/db/client';
@@ -13,6 +14,8 @@ import { REQUIRED } from '@better-giving/operator/console/org-rules';
 import { secretFingerprint } from '@better-giving/operator/stripe/secret-fingerprint';
 import { SUBSCRIBED_EVENT_TYPES as STRIPE_EVENTS } from '@better-giving/operator/stripe/webhook-endpoint';
 import type { GivingChoice } from '$lib/forms/giving-choice';
+import { chosen } from '$lib/forms/giving-choice.testing';
+import { boxesOf } from '$lib/forms/giving-choice-input';
 import { readGivingChoice, saveGivingChoice } from '$lib/server/payments/giving-choice';
 import { edgeCache } from '$lib/server/edge-cache.testing';
 import { createNowpaymentsProvider } from '$lib/server/payments/nowpayments';
@@ -1254,18 +1257,14 @@ describe('the stock and IRA (QCD) rails', () => {
 });
 
 describe('the payment methods and frequencies for the whole site', () => {
-	const SHOWN = {
-		payment_methods_shown: ['card', 'ach'],
-		frequencies_shown: ['one_time', 'monthly', 'yearly']
-	};
-	const save = (boxes: Record<string, string[]>, cookie = deployer) =>
+	const CARD_AND_BANK = chosen(['card', 'ach'], FREQUENCIES);
+	const save = (ticked: GivingChoice, shown = CARD_AND_BANK, cookie = deployer) =>
 		post(
 			cookie,
 			bodyOf('payments-choice', {
-				...SHOWN,
-				payment_methods: ['card', 'ach'],
-				frequencies: ['one_time', 'monthly', 'yearly'],
-				...boxes
+				ways_to_give: boxesOf(ticked),
+				ways_to_give_shown: boxesOf(shown),
+				ways_to_give_order: ticked.map(({ method }) => method)
 			}),
 			STRIPE_SET
 		);
@@ -1277,13 +1276,12 @@ describe('the payment methods and frequencies for the whole site', () => {
 		await run(
 			stmt(
 				`insert into form (id, name, status, revenue_account_id, currency, min_minor, max_minor,
-				                   suggested_amounts, allowed_origins, payment_methods, frequencies,
+				                   suggested_amounts, allowed_origins, ways_to_give,
 				                   benefit_description, benefit_value_minor, created_at, updated_at)
 				 values ('frm_paymentschoice1', 'Spring gala', 'live',
 				         (select id from account where is_postable = 1 and code = '4110'),
-				         'USD', 500, 1000000, '[]', '[]', ?, ?, ?, ?, 0, 0)`,
-				over.own === undefined ? null : JSON.stringify(over.own.paymentMethods),
-				over.own === undefined ? null : JSON.stringify(over.own.frequencies),
+				         'USD', 500, 1000000, '[]', '[]', ?, ?, ?, 0, 0)`,
+				over.own === undefined ? null : JSON.stringify(over.own),
 				over.benefit === true ? 'a table for two' : null,
 				over.benefit === true ? 400 : null
 			)
@@ -1327,64 +1325,57 @@ describe('the payment methods and frequencies for the whole site', () => {
 			wallets: ['apple_pay', 'google_pay']
 		});
 
-		expect((await save({ payment_methods: ['ach'], frequencies: ['monthly'] })).status).toBe(200);
-		expect((await drawn(STRIPE_SET)).offer.choice).toMatchObject({ frequencies: ['monthly'] });
+		const choice = [
+			{ method: 'ach', frequencies: ['monthly'] },
+			...chosen(['card']).filter(({ method }) => method !== 'ach')
+		] as const;
+		expect((await save(choice)).status).toBe(200);
+		expect((await drawn(STRIPE_SET)).offer.choice?.slice(0, 2)).toEqual(choice.slice(0, 2));
 	});
 
 	it('keeps the order saved, and the methods it could not draw', async () => {
-		await save({
-			payment_methods: ['ach', 'card'],
-			payment_methods_order: ['ach', 'paypal', 'card', 'venmo', 'daf', 'crypto', 'stock', 'ira_qcd']
-		});
-		const saved = await readGivingChoice(db);
-		expect(saved?.paymentMethods.slice(0, 3)).toEqual(['ach', 'paypal', 'card']);
+		await save(chosen(['ach', 'paypal', 'card'], FREQUENCIES));
+		expect((await readGivingChoice(db))?.slice(0, 3)).toEqual(
+			['ach', 'paypal', 'card'].map((method) => ({ method, frequencies: FREQUENCIES }))
+		);
 	});
 
-	it('refuses One-time with Monthly over methods that give once, and writes nothing', async () => {
-		const response = await save({
-			payment_methods_shown: ['card', 'venmo'],
-			payment_methods: ['venmo'],
-			frequencies: ['one_time', 'monthly']
-		});
+	it('refuses a choice with nothing ticked, and writes nothing', async () => {
+		const response = await save(chosen([]));
 		expect(response.status).toBe(400);
-		expect(Object.keys(await errorsOf(response))).toEqual(['frequencies']);
+		expect(Object.keys(await errorsOf(response))).toEqual(['ways_to_give']);
 		expect(await readGivingChoice(db)).toBeNull();
 	});
 
 	it('refuses a change that would leave a form no way to give, naming the form', async () => {
-		await form({ own: { paymentMethods: ['ach'], frequencies: ['one_time'] } });
-		const before: GivingChoice = { paymentMethods: ['card', 'ach'], frequencies: ['one_time'] };
+		await form({ own: chosen(['ach']) });
+		const before = chosen(['card', 'ach']);
 		await saveGivingChoice(db, before);
 
-		const response = await save({ payment_methods: ['card'] });
+		const response = await save(chosen(['card']));
 
 		expect(response.status).toBe(400);
-		const refused = (await response.json()) as { stopped: unknown };
-		expect(refused.stopped).toEqual({
-			id: 'frm_paymentschoice1',
-			name: 'Spring gala',
-			campaignId: null
-		});
+		expect((await errorsOf(response)).ways_to_give).toEqual([
+			expect.stringContaining('all the Spring gala form takes')
+		]);
 		expect(await readGivingChoice(db)).toEqual(before);
 	});
 
 	it('refuses one that leaves a form with a benefit only methods never set up here', async () => {
 		await form({ benefit: true });
 
-		const response = await save({
-			payment_methods_shown: ['card', 'ach', 'daf'],
-			payment_methods: ['daf'],
-			frequencies: ['one_time']
-		});
+		const response = await save(chosen(['daf']), chosen(['card', 'ach', 'daf']));
 
 		expect(response.status).toBe(400);
-		expect(await response.json()).toMatchObject({ stopped: { name: 'Spring gala' } });
+		expect((await errorsOf(response)).ways_to_give).toEqual([
+			expect.stringContaining('all the Spring gala form takes')
+		]);
 		expect(await readGivingChoice(db)).toBeNull();
 	});
 
 	it('answers a member with not found, and writes nothing', async () => {
 		const member = await signInAsMember(db, DEPLOYMENT);
-		expect((await save({}, member)).status).toBe(404);
+		expect((await save(CARD_AND_BANK, CARD_AND_BANK, member)).status).toBe(404);
 		expect(await readGivingChoice(db)).toBeNull();
 	});
 });

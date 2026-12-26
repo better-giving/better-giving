@@ -1,29 +1,28 @@
 import type { PaymentMethod } from '@better-giving/form/v1';
 import { describe, expect, it } from 'vitest';
 import {
+	CHOOSABLE_METHODS,
 	choiceOnForm,
-	choiceRows,
 	choiceTakes,
 	drawsChoice,
 	EVERY_WAY_TO_GIVE,
-	type GivingChoice,
 	leavesNoGift,
+	siteOffers,
 	withUndrawn
 } from './giving-choice';
-
-const choice = (
-	paymentMethods: GivingChoice['paymentMethods'],
-	frequencies: GivingChoice['frequencies'] = ['one_time']
-): GivingChoice => ({ paymentMethods, frequencies });
+import { chosen } from './giving-choice.testing';
 
 describe('choiceOnForm', () => {
 	it('is the site’s while the form has none, and the form’s own cut to the site’s once it does', () => {
-		const site = choice(['card', 'paypal'], ['one_time', 'monthly']);
+		const site = chosen(['card', 'paypal'], ['one_time', 'monthly']);
 		expect(choiceOnForm(site, null)).toBe(site);
 		expect(choiceOnForm(null, null)).toBeNull();
-		expect(choiceOnForm(site, choice(['ach', 'paypal', 'card'], ['monthly', 'yearly']))).toEqual(
-			choice(['paypal', 'card'], ['monthly'])
-		);
+		const own = chosen(['ach', 'paypal', 'card'], ['monthly', 'yearly']);
+		const offered = choiceOnForm(site, own)?.filter(({ frequencies }) => frequencies.length > 0);
+		expect(offered).toEqual([
+			{ method: 'paypal', frequencies: ['monthly'] },
+			{ method: 'card', frequencies: ['monthly'] }
+		]);
 	});
 });
 
@@ -42,69 +41,90 @@ describe('choiceTakes', () => {
 	] as const satisfies readonly (readonly [PaymentMethod, string])[])(
 		'takes %s where %s is ticked, and only there',
 		(rail, method) => {
-			const others = EVERY_WAY_TO_GIVE.paymentMethods.filter((other) => other !== method);
-			expect(choiceTakes(choice([method]), rail, 'one_time')).toBe(true);
-			expect(choiceTakes(choice(others), rail, 'one_time')).toBe(false);
+			const others = CHOOSABLE_METHODS.filter((other) => other !== method);
+			expect(choiceTakes(chosen([method]), rail, 'one_time')).toBe(true);
+			expect(choiceTakes(chosen(others), rail, 'one_time')).toBe(false);
 		}
 	);
 
-	it('takes a frequency only where it is ticked, and everything with no choice', () => {
-		expect(choiceTakes(choice(['card'], ['monthly']), 'card', 'one_time')).toBe(false);
-		expect(choiceTakes(null, 'stock', 'yearly')).toBe(true);
+	it('takes a frequency only where the method is ticked for it, and everything with no choice', () => {
+		const choice = [
+			{ method: 'card', frequencies: ['monthly'] },
+			{ method: 'paypal', frequencies: ['one_time'] }
+		] as const;
+		expect(choiceTakes(choice, 'card', 'one_time')).toBe(false);
+		expect(choiceTakes(choice, 'paypal', 'monthly')).toBe(false);
+		expect(choiceTakes(choice, 'card', 'monthly')).toBe(true);
+		expect(choiceTakes(null, 'stock', 'one_time')).toBe(true);
+	});
+});
+
+describe('siteOffers', () => {
+	it('is the site’s choice, less what cannot be taken here and each method left with nothing', () => {
+		expect(
+			siteOffers({
+				methods: ['card', 'paypal', 'venmo'],
+				frequencies: ['one_time', 'monthly'],
+				choice: [
+					{ method: 'ach', frequencies: ['one_time'] },
+					{ method: 'paypal', frequencies: ['monthly', 'yearly'] },
+					{ method: 'venmo', frequencies: [] },
+					{ method: 'card', frequencies: ['yearly'] }
+				]
+			})
+		).toEqual([{ method: 'paypal', frequencies: ['monthly'] }]);
 	});
 });
 
 describe('leavesNoGift', () => {
 	it.each([
-		['a method a benefit takes, one-time', choice(['card']), true, false],
-		['only methods a benefit cannot take', choice(['daf', 'stock']), true, true],
-		['only a repeating frequency beside a benefit', choice(['card'], ['monthly']), true, true],
-		['a repeating frequency with no benefit', choice(['card'], ['monthly']), false, false],
-		['a repeating frequency and a one-time method', choice(['venmo'], ['monthly']), false, true]
+		['a method a benefit takes, one-time', chosen(['card']), true, false],
+		['only methods a benefit cannot take', chosen(['daf', 'stock']), true, true],
+		['only a repeating frequency beside a benefit', chosen(['card'], ['monthly']), true, true],
+		['a repeating frequency with no benefit', chosen(['card'], ['monthly']), false, false],
+		['every method off', chosen([]), false, true]
 	])('reads %s', (_, given, givesBack, none) => {
 		expect(leavesNoGift(given, givesBack)).toBe(none);
 	});
 });
 
 describe('withUndrawn', () => {
-	it('keeps a method the screen did not draw where the screen holds it', () => {
-		expect(
-			withUndrawn(choice(['paypal', 'daf', 'card']), {
-				shown: choice(['card', 'paypal']),
-				ticked: choice(['paypal']),
-				order: ['card', 'daf', 'paypal', 'ach']
-			}).paymentMethods
-		).toEqual(['daf', 'paypal']);
+	const every = ['one_time', 'monthly', 'yearly'] as const;
+	const read = (choice: ReturnType<typeof withUndrawn>, method: string) =>
+		choice.find((way) => way.method === method)?.frequencies;
+
+	it('stores the order the screen holds, a method it did not draw where it stands', () => {
+		const order = [...new Set(['card', 'daf', 'paypal', ...CHOOSABLE_METHODS] as const)];
+		const stored = withUndrawn(chosen(['paypal', 'daf', 'card']), {
+			shown: chosen(['card', 'paypal']),
+			ticked: chosen(['paypal']),
+			order
+		});
+		expect(stored.map(({ method }) => method)).toEqual(order);
+		expect(read(stored, 'daf')).toEqual(['one_time']);
+		expect(read(stored, 'card')).toEqual([]);
 	});
 
-	it('keeps a frequency not drawn', () => {
-		expect(
-			withUndrawn(EVERY_WAY_TO_GIVE, {
-				shown: { paymentMethods: ['card', 'venmo'], frequencies: [] },
-				ticked: { paymentMethods: ['venmo'], frequencies: [] },
-				order: EVERY_WAY_TO_GIVE.paymentMethods
-			}).frequencies
-		).toEqual(['one_time', 'monthly', 'yearly']);
+	it('keeps a frequency not drawn while the method has a tick, and none once its last is off', () => {
+		const stored = withUndrawn(EVERY_WAY_TO_GIVE, {
+			shown: chosen(['card', 'paypal']),
+			ticked: chosen(['paypal']),
+			order: CHOOSABLE_METHODS
+		});
+		expect(read(stored, 'paypal')).toEqual(every);
+		expect(read(stored, 'card')).toEqual([]);
 	});
 });
 
-describe('the rows a screen draws', () => {
-	it('stand ticked in the chosen order with the rest unticked after, unavailable ones left out', () => {
-		expect(choiceRows(['card', 'ach', 'paypal'], choice(['venmo', 'paypal']))).toEqual([
-			{ method: 'paypal', on: true },
-			{ method: 'card', on: false },
-			{ method: 'ach', on: false }
-		]);
-	});
-
-	it('are drawn only where they leave something to choose', () => {
-		const card = choice(['card']);
-		expect(drawsChoice(choice([]), null)).toBe(false);
+describe('drawsChoice', () => {
+	it('is so only where there is something to choose', () => {
+		const card = chosen(['card']);
+		expect(drawsChoice(chosen([]), null)).toBe(false);
 		expect(drawsChoice(card, null)).toBe(false);
-		expect(drawsChoice(choice(['card', 'ach']), null)).toBe(true);
-		expect(drawsChoice(choice(['card'], ['one_time', 'monthly']), null)).toBe(true);
-		// a saved choice that leaves out the one thing on offer is what the boxes are there to undo.
-		expect(drawsChoice(card, choice(['ach']))).toBe(true);
-		expect(drawsChoice(card, choice(['card'], ['monthly']))).toBe(true);
+		expect(drawsChoice(chosen(['card', 'ach']), null)).toBe(true);
+		expect(drawsChoice(chosen(['card'], ['one_time', 'monthly']), null)).toBe(true);
+		// a saved choice that leaves out the one thing on offer is what the box is there to undo.
+		expect(drawsChoice(card, chosen(['ach']))).toBe(true);
+		expect(drawsChoice(card, chosen(['card'], ['monthly']))).toBe(true);
 	});
 });

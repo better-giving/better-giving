@@ -1,6 +1,13 @@
-import { FREQUENCIES } from '@better-giving/form/v1';
+import type { Frequency } from '@better-giving/form/v1';
 import { MAX_SUGGESTED_AMOUNTS } from '../../forms/amounts';
-import { CHOOSABLE_METHODS, type GivingChoice } from '../../forms/giving-choice';
+import {
+	CHOOSABLE_METHODS,
+	type ChoosableMethod,
+	frequenciesTaken,
+	type GivingChoice,
+	leavesNoGift,
+	type WayToGive
+} from '../../forms/giving-choice';
 
 // ---------------------------------------------------------------------------
 // the JSON column seam, and it is defined here rather than at either end of it.
@@ -10,9 +17,8 @@ import { CHOOSABLE_METHODS, type GivingChoice } from '../../forms/giving-choice'
 // anything makes about it is the db check `form_allowed_origins_array_check`, which asserts
 // `json_valid` and `json_type = 'array'` and nothing about the elements. the same holds for
 // `suggested_amounts`. `amount_labels` is stored the same way but has no db check, so only its decode
-// guards what is read. each of those three gets a pair below and each decode fails closed the same
-// way. `payment_methods` and `frequencies` are one choice and share a pair, which `giving_choice`'s
-// columns of the same names are read through too.
+// guards what is read, and so is `ways_to_give`, whose pair `giving_choice`'s column of the same name
+// is read through too. each gets a pair below and each decode fails closed the same way.
 //
 // so the conversion is the caller's job. it lives beside ./form-input.ts rather than in
 // ./queries.ts because the rules about what may be in one of these columns are the rules
@@ -110,35 +116,34 @@ export function decodeAmountLabels(stored: string): AmountLabel[] {
 	});
 }
 
-/** a choice as its two columns store it. */
-export function encodeGivingChoice(choice: GivingChoice): {
-	paymentMethods: string;
-	frequencies: string;
-} {
-	return {
-		paymentMethods: JSON.stringify(choice.paymentMethods),
-		frequencies: JSON.stringify(choice.frequencies)
-	};
+/** a choice as its column stores it. */
+export function encodeGivingChoice(choice: GivingChoice): string {
+	return JSON.stringify(choice.map(({ method, frequencies }) => ({ method, frequencies })));
 }
 
 /**
- * the two columns as a choice, or null where either is null or holds nothing this code knows. the
- * methods keep their stored order, which is the one donors see, and the first of a repeat.
+ * the column as a choice, or null where it is null or holds no way to give this code knows. the
+ * methods keep their stored order, which is the one donors see, the first of a repeat is the one
+ * read, and one the column does not name is off, after the rest.
  */
-export function decodeGivingChoice(stored: {
-	readonly paymentMethods: string | null;
-	readonly frequencies: string | null;
-}): GivingChoice | null {
-	if (stored.paymentMethods === null || stored.frequencies === null) return null;
-	const methods = new Set(storedArray(stored.paymentMethods));
-	const paymentMethods = [...methods].flatMap((entry) =>
-		CHOOSABLE_METHODS.filter((known) => known === entry)
-	);
-	const cadences = storedArray(stored.frequencies);
-	const frequencies = FREQUENCIES.filter((known) => cadences.includes(known));
-	return paymentMethods.length === 0 || frequencies.length === 0
-		? null
-		: { paymentMethods, frequencies };
+export function decodeGivingChoice(stored: string | null): GivingChoice | null {
+	if (stored === null) return null;
+	const held = new Map<ChoosableMethod, readonly Frequency[]>();
+	for (const entry of storedArray(stored)) {
+		if (typeof entry !== 'object' || entry === null) continue;
+		const { method, frequencies } = entry as Partial<Record<keyof WayToGive, unknown>>;
+		const known = CHOOSABLE_METHODS.find((one) => one === method);
+		if (known === undefined || held.has(known) || !Array.isArray(frequencies)) continue;
+		held.set(
+			known,
+			frequenciesTaken(known).filter((frequency) => frequencies.includes(frequency))
+		);
+	}
+	const choice = [...new Set([...held.keys(), ...CHOOSABLE_METHODS])].map((method) => ({
+		method,
+		frequencies: held.get(method) ?? []
+	}));
+	return leavesNoGift(choice, false) ? null : choice;
 }
 
 /** the stored text as whatever array it holds, or none — the shared fail-closed half. */

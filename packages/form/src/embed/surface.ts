@@ -31,6 +31,7 @@
 import type { Failure } from '../checkout.machine';
 import type { CheckoutPorts, ConfirmOutcome, FundReports, PaymentReading } from '../ports';
 import type { FormConfig, PaymentMethod, WalletMethod } from '../v1';
+import { frequenciesOn } from '../value';
 import { createPaymentSurface as createChariotSurface, type ChariotSeam } from './chariot';
 import { createPaymentSurface as createPaypalSurface, type PaypalSeam } from './paypal';
 import { createPaymentSurface as createPledgeSurface } from './pledge';
@@ -71,13 +72,6 @@ type Part = {
 	readonly rows?: RowList;
 	/** whether this page load is a return from this processor's own window. */
 	claimsReturn(): Promise<boolean>;
-	/**
-	 * whether a repeating gift can be paid through it, as far as the config says: a fund and IRA (QCD)
-	 * are one-time rails (`fundIsOffered` and `pledgeIsOffered` in ../checkout.machine.ts), and so is
-	 * Venmo (`venmoIsOffered`), which leaves PayPal's window one only where the config offers `paypal`
-	 * — and only until PayPal says it cannot start one here (`unrepeatableAt` below).
-	 */
-	readonly repeats: boolean;
 };
 
 /**
@@ -110,8 +104,8 @@ export type ComposedPaymentSurface = PaymentSurface & {
 	/**
 	 * `listener` called once every processor that takes a repeating gift has said it never came up,
 	 * or that it cannot start one here, while one taking a one-time gift is still up — now, where
-	 * that has already happened, or when it does — handed the rails whose processor is still up, in
-	 * the form's order. one listener; a second call replaces the first.
+	 * that has already happened, or when it does — handed the rails that take a gift made once and
+	 * whose processor is still up, in the form's order. one listener; a second call replaces the first.
 	 * `createPaymentSurface` below says why this is not `onUnavailable`.
 	 */
 	repeatingUnavailable(listener: (up: readonly PaymentMethod[]) => void): void;
@@ -261,24 +255,34 @@ export function createPaymentSurface(
 	const down = new Set<number>();
 	const up = (at: number): boolean => !down.has(at);
 	const unrepeatable = new Set<number>();
-	const repeatsAt = (part: Part, at: number): boolean => part.repeats && !unrepeatable.has(at);
+	/** whether a rail of `part`'s takes a gift made once, or one that repeats, as far as the config says. */
+	const gives = (part: Part, once: boolean): boolean =>
+		config.paymentMethods.some(
+			(rail) =>
+				part.owns(rail) &&
+				frequenciesOn(config, rail).some((frequency) => (frequency === 'one_time') === once)
+		);
+	const repeatsAt = (part: Part, at: number): boolean =>
+		gives(part, false) && !unrepeatable.has(at);
 	let repeatingDown = false;
 	let repeatingListener: ((up: readonly PaymentMethod[]) => void) | null = null;
 	const railsUp = (): readonly PaymentMethod[] =>
-		config.paymentMethods.filter((rail) => parts.some((part, at) => up(at) && part.owns(rail)));
+		config.paymentMethods.filter(
+			(rail) =>
+				frequenciesOn(config, rail).includes('one_time') &&
+				parts.some((part, at) => up(at) && part.owns(rail))
+		);
 	const sayWhatIsLeft = (): void => {
 		const failure = unsaid ?? noRepeat;
 		if (building || said || failure === null) return;
-		const oneTimeOffered = config.frequencies.includes('one_time');
-		const repeatingOffered = config.frequencies.some((frequency) => frequency !== 'one_time');
 		const takesAGift = (part: Part, at: number): boolean =>
-			oneTimeOffered || (repeatsAt(part, at) && repeatingOffered);
+			gives(part, true) || repeatsAt(part, at);
 		if (!parts.some((part, at) => up(at) && takesAGift(part, at))) {
 			said = true;
 			onUnavailable(failure);
 			return;
 		}
-		if (repeatingDown || !repeatingOffered) return;
+		if (repeatingDown || !parts.some((part) => gives(part, false))) return;
 		if (parts.some((part, at) => up(at) && repeatsAt(part, at))) return;
 		repeatingDown = true;
 		repeatingListener?.(railsUp());
@@ -472,8 +476,7 @@ export function createPaymentSurface(
 			// the inline fields recognise no return ahead of a read: the token a redirect comes back
 			// with is the intent's own, and reading it is exactly what that adapter's `resume` does.
 			// so it claims nothing, and it is the fallback below instead.
-			claimsReturn: () => Promise.resolve(false),
-			repeats: true
+			claimsReturn: () => Promise.resolve(false)
 		};
 		parts.push(part);
 		inlinePart = part;
@@ -495,8 +498,7 @@ export function createPaymentSurface(
 			surface: paypal,
 			node,
 			rows: paypal.rows,
-			claimsReturn: () => paypal.claimsReturn(),
-			repeats: config.paymentMethods.includes('paypal')
+			claimsReturn: () => paypal.claimsReturn()
 		};
 		parts.push(part);
 		offerVenmo = (offered) => paypal.offerVenmo(offered);
@@ -518,8 +520,7 @@ export function createPaymentSurface(
 			node,
 			rows: chariot.rows,
 			// a grant id is nothing a browser can read back, and no window of the fund's returns here.
-			claimsReturn: () => Promise.resolve(false),
-			repeats: false
+			claimsReturn: () => Promise.resolve(false)
 		});
 		offerFund = (offered) => chariot.offer(offered);
 	}
@@ -535,8 +536,7 @@ export function createPaymentSurface(
 			surface: pledge,
 			node,
 			rows: pledge.rows,
-			claimsReturn: () => Promise.resolve(false),
-			repeats: false
+			claimsReturn: () => Promise.resolve(false)
 		};
 		parts.push(part);
 		offerIra = (offered) => pledge.offer(offered);

@@ -11,6 +11,7 @@ import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import * as layout from './_app';
 import * as editor from './_app.admin.donation-page';
 import { client, stmt } from '$lib/server/db/database.testing';
+import { chosen } from '$lib/forms/giving-choice.testing';
 
 // a db spec because the edit page makes the Donation page on first need. what each card's save
 // checks is $lib/server/pages/section-saves.db.spec.ts's; this holds the route's wiring. the chain is mounted,
@@ -247,14 +248,11 @@ describe('a section’s Save', () => {
 		);
 		expect(await reason()).toBeNull();
 
-		await saveGivingChoice(db, { paymentMethods: ['card'], frequencies: ['one_time'] });
+		await saveGivingChoice(db, chosen(['card']));
 		expect(await reason()).toBe('not_chosen');
 
 		// PayPal kept from a screen that did not draw it, on a site holding no PayPal account.
-		await saveGivingChoice(db, {
-			paymentMethods: ['paypal', 'daf'],
-			frequencies: ['one_time', 'monthly']
-		});
+		await saveGivingChoice(db, chosen(['paypal', 'daf'], ['one_time', 'monthly']));
 		expect(await reason()).toBe('not_chosen');
 	});
 

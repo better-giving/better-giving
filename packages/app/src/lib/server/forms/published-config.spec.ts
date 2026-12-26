@@ -16,6 +16,7 @@ import {
 import type { FormRecord } from './form-input';
 import { publishedConfig, renderableConfig, type PublishedConfigSources } from './published-config';
 import { type PayableCoin, type PaymentMethod, WALLET_METHODS } from '@better-giving/form/v1';
+import { chosen } from '../../forms/giving-choice.testing';
 
 // the refusals, every one of them decidable without a database. the composer that reads the two
 // rows is in `published-config.db.spec.ts`; everything here is the judgement it wraps.
@@ -1389,8 +1390,8 @@ describe('the payment methods and frequencies staff chose', () => {
 			...over
 		});
 		if (!result.ok) throw new Error(result.error.message);
-		const { paymentMethods, frequencies } = result.config;
-		return { paymentMethods, frequencies, renders: renderableConfig(result).ok };
+		const { paymentMethods, frequencies, methodFrequencies } = result.config;
+		return { paymentMethods, frequencies, methodFrequencies, renders: renderableConfig(result).ok };
 	};
 
 	it('are everything, in the default order, where nothing is saved', () => {
@@ -1410,28 +1411,43 @@ describe('the payment methods and frequencies staff chose', () => {
 	});
 
 	it('reach donors in the site’s order, the wallets beside card', () => {
-		expect(
-			served({ paymentMethods: ['paypal', 'stock', 'card'], frequencies: ['one_time', 'monthly'] })
-		).toMatchObject({
+		expect(served(chosen(['paypal', 'stock', 'card'], ['one_time', 'monthly']))).toMatchObject({
 			paymentMethods: ['paypal', 'stock', 'card', 'apple_pay', 'google_pay'],
 			frequencies: ['one_time', 'monthly']
+		});
+	});
+
+	it('say which methods are taken less often than the form offers', () => {
+		expect(
+			served([
+				{ method: 'card', frequencies: ['one_time'] },
+				{ method: 'venmo', frequencies: ['one_time'] },
+				{ method: 'paypal', frequencies: ['one_time', 'monthly'] },
+				{ method: 'ach', frequencies: [] }
+			])
+		).toEqual({
+			paymentMethods: ['card', 'apple_pay', 'google_pay', 'venmo', 'paypal'],
+			frequencies: ['one_time', 'monthly'],
+			methodFrequencies: {
+				card: ['one_time'],
+				apple_pay: ['one_time'],
+				google_pay: ['one_time']
+			},
+			renders: true
 		});
 	});
 
 	it('are the form’s own where it has them, less what the site turned off', () => {
 		expect(
 			served(
-				{ paymentMethods: ['card', 'ach', 'paypal'], frequencies: ['one_time', 'yearly'] },
-				{ paymentMethods: ['venmo', 'paypal', 'ach'], frequencies: ['one_time', 'monthly'] }
+				chosen(['card', 'ach', 'paypal'], ['one_time', 'yearly']),
+				chosen(['venmo', 'paypal', 'ach'], ['one_time', 'monthly'])
 			)
 		).toMatchObject({ paymentMethods: ['paypal', 'ach'], frequencies: ['one_time'] });
 	});
 
 	it('leave out a method the account cannot take, which is back in its place once it can', () => {
-		const choice: GivingChoice = {
-			paymentMethods: ['ach', 'paypal', 'card'],
-			frequencies: ['one_time']
-		};
+		const choice: GivingChoice = chosen(['ach', 'paypal', 'card']);
 		expect(served(choice, null, { rails: ['ach'] }).paymentMethods).toEqual(['ach']);
 		expect(served(choice, null, { rails: ['ach', 'paypal'] }).paymentMethods).toEqual([
 			'ach',
@@ -1439,16 +1455,18 @@ describe('the payment methods and frequencies staff chose', () => {
 		]);
 	});
 
-	it('serve only the methods that repeat where one-time is turned off', () => {
-		expect(
-			served({ paymentMethods: ['venmo', 'daf', 'paypal'], frequencies: ['monthly'] })
-		).toEqual({ paymentMethods: ['paypal'], frequencies: ['monthly'], renders: true });
+	it('leave out a method that gives once where only repeating gifts are ticked', () => {
+		expect(served(chosen(['venmo', 'daf', 'paypal'], ['monthly']))).toEqual({
+			paymentMethods: ['paypal'],
+			frequencies: ['monthly'],
+			renders: true
+		});
 	});
 
 	it('are cut again on a form that gives something back', () => {
 		expect(
 			served(
-				{ paymentMethods: ['daf', 'venmo', 'card'], frequencies: ['one_time', 'monthly'] },
+				chosen(['daf', 'venmo', 'card'], ['one_time', 'monthly']),
 				null,
 				{},
 				{ benefitDescription: 'two gala tickets', benefitValueMinor: 400 }
@@ -1460,14 +1478,10 @@ describe('the payment methods and frequencies staff chose', () => {
 	});
 
 	it.each([
-		[
-			'no method chosen can be taken',
-			{ paymentMethods: ['paypal'], frequencies: ['one_time'] },
-			{}
-		],
+		['no method chosen can be taken', chosen(['paypal']), {}],
 		[
 			'only a frequency chosen cannot be collected',
-			{ paymentMethods: ['card'], frequencies: ['monthly'] },
+			chosen(['card'], ['monthly']),
 			{ cadences: ['one_time'] }
 		]
 	] as const)('draw no form where %s, and say where to change it', (_, choice, over) => {

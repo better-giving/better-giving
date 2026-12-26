@@ -1,44 +1,74 @@
 import { sortable_list } from '@better-giving/operator/registry/styles/sortable-list-css.js';
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Mark } from '../status/Mark.jsx';
+import { useToast } from '../status/Toasts.jsx';
 
 /**
  * @import { ReactNode } from 'react'
  */
 
 /**
- * one row. `value` is what it is keyed and submitted by, and `label` is its name in what the list
+ * a column of boxes, under its heading.
+ *
+ * @typedef {object} SortableColumn
+ * @property {string} value
+ * @property {string} label
+ */
+
+/**
+ * one box of a row.
+ *
+ * @typedef {object} SortableTick
+ * @property {boolean} checked
+ * @property {string | undefined} [held] why the box can't change now, which a press on it is told.
+ */
+
+/**
+ * one row. `value` is what it is keyed by, and `label` is its name in its boxes and in what the list
  * says when a row moves, so no two rows share one.
  *
  * @typedef {object} SortableCheck
  * @property {string} value
  * @property {string} label
- * @property {ReactNode} [note] a fact about the choice, beside its name and no part of it.
- * @property {boolean} checked
- * @property {boolean | undefined} [invalid] whether this is one of the boxes a refusal names.
+ * @property {ReactNode} [mark] drawn ahead of the name, and hidden from a screen reader.
+ * @property {ReactNode} [beside] what comes with the choice, after its name and no part of it.
+ * @property {Readonly<Partial<Record<string, SortableTick>>>} ticks by column. a column it has none
+ *   in is an empty cell.
  */
 
 /**
  * @typedef {object} SortableChecksProps
  * @property {string} id what every element here is named from.
  * @property {string} labelledBy the id of the heading that names the list.
- * @property {string | undefined} [name] the name the ticked rows submit under, in the order shown.
- * @property {string | undefined} [errorId] the id of a refusal of this list, which describes the
- *   invalid rows, or every row where it names none.
+ * @property {string | undefined} [errorId] the id of what refused the list, which describes it.
+ * @property {readonly SortableColumn[]} columns
  * @property {readonly SortableCheck[]} rows
- * @property {(value: string, checked: boolean) => void} onCheck
+ * @property {number | undefined} [placed] a count of the times something other than a move put the rows in order:
+ *   each new one slides them to their places.
+ * @property {(value: string, column: string, checked: boolean) => void} onCheck
  * @property {(from: number, to: number) => void} onMove the row at one position, counted from 0,
  *   dropped at another. the caller renders the new order at once.
  */
 
-/* a list of boxes the reader ticks and puts in order, drawn with sortable-list-css and moved by its
-   script (packages/operator/src/registry/styles/sortable-list-css.usage.md).
+/* a list of choices the reader puts in order, each with a box a column, drawn with sortable-list-css
+   and moved by its script (packages/operator/src/registry/styles/sortable-list-css.usage.md).
 
    the script is bound once and reads the callback through a ref: bound again on each render, it
    drops the drag in progress and loses the announcement of the move just rendered. */
 /** @param {SortableChecksProps} props */
-export function SortableChecks({ id, labelledBy, name, errorId, rows, onCheck, onMove }) {
+export function SortableChecks({
+	id,
+	labelledBy,
+	errorId,
+	columns,
+	rows,
+	placed = 0,
+	onCheck,
+	onMove
+}) {
+	const toast = useToast();
 	const root = useRef(/** @type {HTMLDivElement | null} */ (null));
+	const list = useRef(/** @type {HTMLUListElement | null} */ (null));
 	const move = useRef(onMove);
 	useEffect(() => {
 		move.current = onMove;
@@ -47,67 +77,84 @@ export function SortableChecks({ id, labelledBy, name, errorId, rows, onCheck, o
 		if (root.current === null) return;
 		return sortable_list(root.current, (from, to) => move.current(from, to));
 	}, []);
-
-	const named = rows.some((row) => row.invalid);
+	useSlide(list, placed);
 
 	return (
 		<div ref={root} className="ds-sortable">
-			<ul className="ds-sortable-list" aria-labelledby={labelledBy}>
-				{rows.map(({ value, label, note, checked, invalid }, at) => {
-					const box = `${id}-${value}`;
-					const describedBy =
-						[note ? `${box}-note` : null, invalid || !named ? errorId : null]
-							.filter(Boolean)
-							.join(' ') || undefined;
-					return (
-						<li key={value} className="ds-sortable-row">
-							{/* named by the first label alone: the note is a second one, so a press on it ticks
-							    the box without joining the name. */}
-							<input
-								type="checkbox"
-								className="ds-checkbox"
-								id={box}
-								name={name}
-								value={value}
-								autoComplete="off"
-								checked={checked}
-								onChange={(event) => onCheck(value, event.currentTarget.checked)}
-								aria-labelledby={note ? `${box}-label` : undefined}
-								aria-describedby={describedBy}
-								aria-invalid={invalid ? 'true' : undefined}
-							/>
-							{note ? (
-								<div className="adm-sortnoted">
-									<label
-										className="ds-sortable-label adm-sortnoted__name"
-										id={`${box}-label`}
-										htmlFor={box}
-									>
+			<div className={
+					columns.length === 1
+						? 'ds-sortable-cols adm-sortchecks adm-sortchecks--one'
+						: 'ds-sortable-cols adm-sortchecks'
+				}>
+				<div className="ds-sortable-head">
+					{columns.map(({ value, label }) => (
+						<span key={value} id={`${id}-${value}`}>
+							{label}
+						</span>
+					))}
+				</div>
+				<ul
+					ref={list}
+					className="ds-sortable-list"
+					aria-labelledby={labelledBy}
+					aria-describedby={errorId}
+				>
+					{rows.map(({ value, label, mark, beside, ticks }, at) => {
+						const name = `${id}-${value}-name`;
+						const on = columns.some((column) => ticks[column.value]?.checked);
+						return (
+							<li key={value} className="ds-sortable-row">
+								<div className="ds-sortable-lead">
+									{mark}
+									<span id={name} data-ds-name="">
 										{label}
-									</label>
-									<label className="adm-sortnoted__note" id={`${box}-note`} htmlFor={box}>
-										{note}
-									</label>
+									</span>
+									{beside}
 								</div>
-							) : (
-								<label className="ds-sortable-label" htmlFor={box}>
-									{label}
-								</label>
-							)}
-							<button
-								type="button"
-								className="ds-icon-bare ds-sortable-grip"
-								data-ds-grip=""
-								aria-label={`Reorder ${label}, position ${at + 1} of ${rows.length}`}
-								aria-describedby={`${id}-hint`}
-								disabled={!checked || rows.length < 2}
-							>
-								<Mark name="grip-vertical" />
-							</button>
-						</li>
-					);
-				})}
-			</ul>
+								{columns.map((column) => {
+									const tick = ticks[column.value];
+									if (tick === undefined) {
+										return <span key={column.value} className="ds-sortable-tick" />;
+									}
+									const { checked, held } = tick;
+									return (
+										<label key={column.value} className="ds-sortable-tick">
+											<input
+												type="checkbox"
+												className="ds-checkbox"
+												autoComplete="off"
+												checked={checked}
+												aria-labelledby={`${name} ${id}-${column.value}`}
+												aria-disabled={held === undefined ? undefined : 'true'}
+												onClick={(event) => {
+													if (held === undefined) return;
+													event.preventDefault();
+													toast(held, 'info');
+												}}
+												onChange={(event) => {
+													// react tells of the change though the press was stopped.
+													if (held !== undefined) return;
+													onCheck(value, column.value, event.currentTarget.checked);
+												}}
+											/>
+										</label>
+									);
+								})}
+								<button
+									type="button"
+									className="ds-icon-bare ds-sortable-grip"
+									data-ds-grip=""
+									aria-label={`Reorder ${label}, position ${at + 1} of ${rows.length}`}
+									aria-describedby={`${id}-hint`}
+									disabled={!on || rows.length < 2}
+								>
+									<Mark name="grip-vertical" />
+								</button>
+							</li>
+						);
+					})}
+				</ul>
+			</div>
 			<p className="ds-sr-only" id={`${id}-hint`}>
 				Press the up and down arrow keys to move this item in the list.
 			</p>
@@ -115,4 +162,39 @@ export function SortableChecks({ id, labelledBy, name, errorId, rows, onCheck, o
 			<p className="ds-sr-only" role="status" />
 		</div>
 	);
+}
+
+/**
+ * slides the rows from where they stood to where they now stand each time `placed` goes up, so a
+ * reader sees what changed. a row moved by hand is under the pointer already, and one moved by a key
+ * lands at once.
+ *
+ * @param {{ readonly current: HTMLUListElement | null }} list
+ * @param {number} placed
+ */
+function useSlide(list, placed) {
+	const stood = useRef(/** @type {Map<Element, number>} */ (new Map()));
+	const last = useRef(placed);
+	useLayoutEffect(() => {
+		if (list.current === null) return;
+		const rows = /** @type {HTMLElement[]} */ ([...list.current.children]);
+		const before = stood.current;
+		stood.current = new Map(rows.map((row) => [row, row.offsetTop]));
+		if (last.current === placed) return;
+		last.current = placed;
+		const moved = rows.filter((row) => (before.get(row) ?? row.offsetTop) !== row.offsetTop);
+		if (moved.length === 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		const drawn = list.current;
+		for (const row of moved) {
+			row.style.translate = `0 ${(before.get(row) ?? 0) - row.offsetTop}px`;
+		}
+		// read, so the rows are drawn where they stood before they are let go.
+		void drawn.offsetHeight;
+		// the sheet's own motion for a row that makes room for a dragged one.
+		drawn.setAttribute('data-ds-sorting', '');
+		for (const row of moved) row.style.translate = '';
+		drawn.addEventListener('transitionend', () => drawn.removeAttribute('data-ds-sorting'), {
+			once: true
+		});
+	});
 }

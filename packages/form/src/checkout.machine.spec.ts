@@ -631,6 +631,69 @@ describe('the rail the step opens on', () => {
 	});
 });
 
+describe('a method taken less often than the form', () => {
+	const COIN = { coin: 'btc', ticker: 'btc', name: 'Bitcoin', network: 'btc', memoRequired: false };
+	const opened = (
+		paymentMethods: FormConfig['paymentMethods'],
+		methodFrequencies: NonNullable<FormConfig['methodFrequencies']>
+	) =>
+		harness({
+			config: {
+				...CONFIG,
+				frequencies: ['one_time', 'monthly'],
+				paymentMethods,
+				methodFrequencies,
+				coins: [COIN]
+			}
+		}).actor;
+	const stands = (actor: ReturnType<typeof opened>) => {
+		const { context } = actor.getSnapshot();
+		return [pickedMethod(context), context.draft.frequency];
+	};
+
+	it('is passed over at a cadence it is not taken at, while the donor has picked none', () => {
+		const actor = opened(['card', 'paypal'], { card: ['one_time'] });
+		actor.send({ type: 'SET_FREQUENCY', frequency: 'one_time' });
+		expect(stands(actor)).toEqual(['card', 'one_time']);
+
+		actor.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
+		expect(stands(actor)).toEqual(['paypal', 'monthly']);
+	});
+
+	it('moves the gift to a cadence it takes once picked, holds it there, and gives the cadence back', () => {
+		const actor = opened(['paypal', 'card'], { card: ['one_time'] });
+		actor.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
+
+		actor.send({ type: 'PICK_METHOD', method: 'card' });
+		expect(stands(actor)).toEqual(['card', 'one_time']);
+		actor.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
+		expect(stands(actor)).toEqual(['card', 'one_time']);
+
+		actor.send({ type: 'PICK_METHOD', method: 'paypal' });
+		expect(stands(actor)).toEqual(['paypal', 'monthly']);
+	});
+
+	it('moves a one-time gift to monthly where that is all it is taken at', () => {
+		const actor = opened(['card', 'paypal'], { paypal: ['monthly'] });
+		actor.send({ type: 'SET_FREQUENCY', frequency: 'one_time' });
+		actor.send({ type: 'PICK_METHOD', method: 'paypal' });
+		expect(stands(actor)).toEqual(['paypal', 'monthly']);
+	});
+
+	it('leaves crypto alone to take a one-time gift, and money to take the others', () => {
+		const actor = opened(['card', 'crypto'], { card: ['monthly'] });
+		actor.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
+		expect(stands(actor)).toEqual(['card', 'monthly']);
+
+		actor.send({ type: 'SET_FREQUENCY', frequency: 'one_time' });
+		expect(stands(actor)).toEqual(['crypto', 'one_time']);
+		expect(actor.getSnapshot().context.draft.unit).toEqual({ kind: 'coin', coin: 'btc' });
+
+		actor.send({ type: 'SET_UNIT', unit: { kind: 'currency' } });
+		expect(stands(actor)).toEqual(['card', 'monthly']);
+	});
+});
+
 describe('a flow the page opens preset', () => {
 	it('opens on monthly when told to and the form offers monthly', () => {
 		const { actor } = harness({ opening: { monthly: true } });

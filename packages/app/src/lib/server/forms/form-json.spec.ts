@@ -98,19 +98,31 @@ describe('the JSON column seam', () => {
 
 	it('reads a choice of ways to give in the order it was stored, dropping what it cannot read', () => {
 		expect(
-			decodeGivingChoice({
-				paymentMethods: '["paypal","card","cheque","paypal"]',
-				frequencies: '["monthly","weekly","one_time"]'
-			})
-		).toEqual({ paymentMethods: ['paypal', 'card'], frequencies: ['one_time', 'monthly'] });
+			decodeGivingChoice(
+				JSON.stringify([
+					{ method: 'paypal', frequencies: ['monthly', 'weekly', 'one_time'] },
+					{ method: 'cheque', frequencies: ['one_time'] },
+					{ method: 'venmo', frequencies: ['monthly'] },
+					'daf',
+					{ method: 'card', frequencies: ['yearly'] },
+					{ method: 'paypal', frequencies: ['yearly'] }
+				])
+			)?.slice(0, 4)
+		).toEqual([
+			{ method: 'paypal', frequencies: ['one_time', 'monthly'] },
+			{ method: 'venmo', frequencies: [] },
+			{ method: 'card', frequencies: ['yearly'] },
+			{ method: 'ach', frequencies: [] }
+		]);
 	});
 
 	it.each([
-		[null, null],
-		['["cheque"]', '["one_time"]'],
-		['["card"]', 'not json']
-	])('reads %s and %s as no choice', (paymentMethods, frequencies) => {
-		expect(decodeGivingChoice({ paymentMethods, frequencies })).toBeNull();
+		null,
+		'not json',
+		'[{"method":"cheque","frequencies":["one_time"]}]',
+		'[{"method":"card","frequencies":[]}]'
+	])('reads %s as no choice', (stored) => {
+		expect(decodeGivingChoice(stored)).toBeNull();
 	});
 
 	it('reads back no more amounts than a form may be saved with', () => {

@@ -5,6 +5,7 @@ import { edgeCache } from '$lib/server/edge-cache.testing';
 import { readEnv } from '$lib/server/runtime/env';
 import { specRateLimiters } from '$lib/server/runtime/rate-limiter.testing';
 import { readFormPreview } from './preview';
+import { chosen } from '../../forms/giving-choice.testing';
 
 /** a deployment whose Stripe values are set, which is one that can take cards. */
 const env = readEnv(
@@ -76,7 +77,7 @@ it('says why there is no form to draw', async () => {
 });
 
 it('says the choice is what is short where the form chose only what cannot be taken here', async () => {
-	await run(stmt(`update form set payment_methods = '["paypal"]', frequencies = '["one_time"]'`));
+	await run(stmt('update form set ways_to_give = ?', JSON.stringify(chosen(['paypal']))));
 	expect(await readFormPreview(db, env, FORM_ID, ORIGIN)).toMatchObject({
 		kind: 'refused',
 		noMethod: 'choice'

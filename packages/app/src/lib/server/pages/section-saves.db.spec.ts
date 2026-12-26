@@ -20,6 +20,7 @@ import { setPublished } from './published';
 import { readPage } from './queries';
 import { saveCampaignSection, saveDonationPageSection } from './section-saves';
 import { client } from '$lib/server/db/database.testing';
+import { chosen } from '../../forms/giving-choice.testing';
 
 // a db spec because every card's Save reads the page and writes it back against the version
 // the editor was drawn at. the campaign's cards unless a test says the Donation page.
@@ -381,8 +382,8 @@ describe('Settings', () => {
 	});
 
 	it.each([
-		['no method a benefit takes', { paymentMethods: ['daf', 'crypto'], frequencies: ['one_time'] }],
-		['no one-time gift', { paymentMethods: ['card'], frequencies: ['monthly'] }]
+		['no method a benefit takes', chosen(['daf', 'crypto'])],
+		['no one-time gift', chosen(['card'], ['monthly'])]
 	] as const)('refuses a new benefit where the site leaves %s', async (_, choice) => {
 		onTestFinished(async () => void (await client.execute('delete from giving_choice')));
 		await saveGivingChoice(db, choice);

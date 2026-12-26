@@ -29,7 +29,6 @@ import { resultFor, whichForm } from '$lib/admin/use-admin-form';
 import { defineForm, type FormRejection } from '$lib/forms/definition';
 import { EVERY_WAY_TO_GIVE, withUndrawn } from '$lib/forms/giving-choice';
 import {
-	refusalErrors,
 	SITE_CHOICE_FORM_ID,
 	SITE_CHOICE_INPUT,
 	siteChoiceProblem,
@@ -110,7 +109,7 @@ const RECURRING_FORM = defineForm({
  */
 const WALLETS_FORM = defineForm({ id: WALLETS_FORM_ID, schema: z.object({}) });
 
-/** which methods donors get, their order, and how often a gift may repeat, for the whole site. */
+/** which methods donors get, their order, and how often a gift by each may be made, for the whole site. */
 const CHOICE_FORM = defineForm({ id: SITE_CHOICE_FORM_ID, schema: SITE_CHOICE_INPUT });
 
 export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
@@ -121,10 +120,11 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	if (context.get(staff).id !== STAFF_USER_ID) notFound(NOT_HERE);
 	const db = context.get(database);
 	const { env } = context.get(platform);
-	const [screen, rails, offer] = await Promise.all([
+	const [screen, rails, offer, forms] = await Promise.all([
 		readPaymentsScreen(env, db, request.url),
 		readPledgeRails(db),
-		readSiteOffer(db, env, new URL(request.url).origin)
+		readSiteOffer(db, env, new URL(request.url).origin),
+		readFormChoices(db)
 	]);
 	// keyed by the boxes the Save form names, so each seeds its box as it stands; a detail never
 	// saved crosses as a blank box.
@@ -132,6 +132,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	return {
 		...screen,
 		offer,
+		forms,
 		pledgeRails: {
 			stock: {
 				enabled: stock.enabled,
@@ -235,7 +236,7 @@ export async function action(args: Route.ActionArgs) {
 	}
 
 	/**
-	 * the site's payment methods, their order and its cadences, in one write. a choice that would
+	 * the site's payment methods, their order and how often each is taken, in one write. a choice that would
 	 * leave a form no way to take a gift is refused with the form it would stop.
 	 */
 	async function saveChoice({ context }: Route.ActionArgs, body: FormData) {
@@ -247,10 +248,7 @@ export async function action(args: Route.ActionArgs) {
 		const next = withUndrawn(saved ?? EVERY_WAY_TO_GIVE, submitted);
 		const refused = siteChoiceProblem(saved, next, { forms, shown: submitted.shown });
 		if (refused !== null) {
-			const { id, name, campaignId } = refused.stopped;
-			return invalid(400, submission.reject({ fieldErrors: refusalErrors(refused.refusal) }), {
-				stopped: { id, name, campaignId }
-			});
+			return invalid(400, submission.reject({ fieldErrors: { ways_to_give: [refused] } }));
 		}
 		await saveGivingChoice(db, next);
 		return { choice: 'saved' as const };
@@ -329,7 +327,7 @@ export default function Payments({ loaderData }: Route.ComponentProps) {
 		<Column>
 			<ScreenHeading title={SCREEN_TITLE} />
 			{cards.length === 0 ? <NoProcessor /> : null}
-			<SiteWaysToGive offer={loaderData.offer} />
+			<SiteWaysToGive offer={loaderData.offer} forms={loaderData.forms} />
 			{cards.map((card) => (
 				<ProcessorCard key={card.processor} card={card} />
 			))}

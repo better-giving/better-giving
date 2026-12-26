@@ -18,6 +18,7 @@
 		"./embed/stamp": "./src/embed/stamp.ts",
 		"./embed/challenge": "./src/embed/challenge.ts",
 		"./embed/resume": "./src/embed/resume.ts",
+		"./tesla.ico": "./src/tesla.ico",
 		"./styles/radix-scale": "./src/styles/radix-scale.ts",
 		"./styles/tokens.css": "./src/styles/tokens.css",
 		"./styles/parts.css": "./src/styles/parts.css",

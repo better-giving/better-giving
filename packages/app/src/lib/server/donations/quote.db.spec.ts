@@ -21,6 +21,8 @@ import { CHARIOT_FEE_RULES, NOWPAYMENTS_FEE_RULE } from '../payments/fees';
 import { mintQuote, refusalCode, type QuoteDeps, type QuoteResult } from './quote';
 import { postableId } from '../db/accounts';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
+import type { GivingChoice } from '../../forms/giving-choice';
+import { chosen } from '../../forms/giving-choice.testing';
 
 // the whole quote path, against a real database and against every arm of the two ports it reaches
 // through.
@@ -946,7 +948,7 @@ describe('mintQuote() — a rail the account has stopped offering', () => {
 			expect(port.requests).toHaveLength(1);
 
 			// and so is one on a rail staff chose: an account lapsing is not staff turning the rail off.
-			await run(stmt(`update form set payment_methods = '["card"]', frequencies = '["one_time"]'`));
+			await run(stmt('update form set ways_to_give = ?', JSON.stringify(chosen(['card']))));
 			expect((await mint(deps({ provider: port.port }))).ok).toBe(true);
 		} finally {
 			// the entry is the zone's and outlives this case, so a list nothing else expects would
@@ -2915,15 +2917,17 @@ describe('mintQuote() — a gift from a donor-facing page on this deployment’s
 });
 
 describe('mintQuote() — the payment methods and frequencies staff chose', () => {
-	const chosen = (table: 'form' | 'giving_choice', methods: string, frequencies: string) =>
+	const MONTHLY_BY_PAYPAL: GivingChoice = [
+		{ method: 'card', frequencies: ['one_time'] },
+		{ method: 'paypal', frequencies: ['monthly'] }
+	];
+	const store = (table: 'form' | 'giving_choice', choice: GivingChoice) =>
 		run(
 			table === 'form'
-				? stmt('update form set payment_methods = ?, frequencies = ?', methods, frequencies)
+				? stmt('update form set ways_to_give = ?', JSON.stringify(choice))
 				: stmt(
-						`insert into giving_choice (id, payment_methods, frequencies, updated_at)
-						 values ('giving_choice', ?, ?, 0)`,
-						methods,
-						frequencies
+						`insert into giving_choice (id, ways_to_give, updated_at) values ('giving_choice', ?, 0)`,
+						JSON.stringify(choice)
 					)
 		);
 
@@ -2932,15 +2936,16 @@ describe('mintQuote() — the payment methods and frequencies staff chose', () =
 	});
 
 	it.each([
-		['one_time', 'the site turned the method off', 'giving_choice', '["paypal"]', '["one_time"]'],
-		['one_time', 'the site turned One-time off', 'giving_choice', '["card"]', '["monthly"]'],
-		['monthly', 'the site turned Monthly off', 'giving_choice', '["card"]', '["one_time"]'],
-		['one_time', 'the form turned the method off', 'form', '["paypal"]', '["one_time"]'],
-		['one_time', 'the form turned One-time off', 'form', '["card"]', '["monthly"]']
+		['one_time', 'the site turned the method off', 'giving_choice', chosen(['paypal'])],
+		['one_time', 'the site turned One-time off', 'giving_choice', chosen(['card'], ['monthly'])],
+		['monthly', 'the site turned Monthly off', 'giving_choice', chosen(['card'])],
+		['one_time', 'the form turned the method off', 'form', chosen(['paypal'])],
+		['one_time', 'the form turned One-time off', 'form', chosen(['card'], ['monthly'])],
+		['monthly', 'only another method is taken monthly', 'form', MONTHLY_BY_PAYPAL]
 	] as const)(
 		'refuses a %s card gift where %s, asking the processor nothing and writing nothing',
-		async (frequency, _, table, methods, frequencies) => {
-			await chosen(table, methods, frequencies);
+		async (frequency, _, table, choice) => {
+			await store(table, choice);
 			const port = provider();
 
 			const result = await mint(deps({ provider: port.port }), { frequency });
@@ -2952,10 +2957,10 @@ describe('mintQuote() — the payment methods and frequencies staff chose', () =
 	);
 
 	it('takes a wallet as the card it is, and refuses it with the card', async () => {
-		await chosen('form', '["card"]', '["one_time"]');
+		await store('form', chosen(['card']));
 		expect((await mint(deps(), { method: 'apple_pay' })).ok).toBe(true);
 
-		await chosen('form', '["ach"]', '["one_time"]');
+		await store('form', chosen(['ach']));
 		const refused = await mint(deps(), { method: 'apple_pay' });
 		expect(refused.ok || refused.reason).toBe('invalid_request');
 	});

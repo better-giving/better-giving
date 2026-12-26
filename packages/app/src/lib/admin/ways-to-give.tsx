@@ -1,234 +1,160 @@
 import { FREQUENCIES, type Frequency, PAYMENT_METHOD_LABELS } from '@better-giving/form/v1';
-import { InlineChoices } from '@better-giving/operator/components/forms/InlineChoices';
 import { SortableChecks } from '@better-giving/operator/components/forms/SortableChecks';
-import type { ReactNode } from 'react';
 import {
 	CHOOSABLE_METHODS,
-	type ChoiceRow,
 	type ChoosableMethod,
-	choiceRows,
-	drawsFrequencies,
+	choiceTakes,
+	EVERY_WAY_TO_GIVE,
 	type GivingChoice,
-	type SubmittedChoice,
+	narrowed,
 	type Wallet
 } from '$lib/forms/giving-choice';
-import { FREQUENCY_LABELS } from '$lib/forms/giving-choice-input';
+import {
+	boxesOf,
+	FREQUENCY_LABELS,
+	type GivingChoiceBoxes,
+	NO_WAY_TO_GIVE
+} from '$lib/forms/giving-choice-input';
+import { MethodMark, WalletMarks } from './method-mark';
 
-// the two lists staff choose the ways to give in: the methods, ticked and put in the order donors
-// get them, and how often a gift may repeat. one set of parts for the whole site's
+// the list staff choose the ways to give in: a row a method, in the order donors get them, with a box
+// for each frequency it can be given at. one list for the whole site's
 // (./payments/site-ways-to-give.tsx) and for one form's own (./forms/form-ways-to-give.tsx), which
-// differ in when they save and in how a heading ranks.
+// differ in when they save.
+//
+// a screen holds a choice whole, every method and every box, drawn or not. what the site can take
+// changes under a screen, as when a pledge rail is turned on beside it, and a method it cannot take
+// keeps its place among the ones staff move.
 
-/**
- * a choice as a screen holds it: every method in its order, drawn or not, and each cadence. what the
- * site can take changes under a screen, as when a pledge rail is turned on beside it, and a method it
- * cannot take keeps its place among the ones staff move.
- */
-export type HeldChoice = {
-	readonly rows: readonly ChoiceRow[];
-	readonly cadences: readonly { readonly frequency: Frequency; readonly on: boolean }[];
-};
-
-/** what a screen draws of a choice, and the order of all of it. */
-export type DrawnChoice = HeldChoice & { readonly order: readonly ChoosableMethod[] };
-
-/**
- * every method and cadence there is, ticked as `choice` has them. its methods come first, in its
- * order, then the rest unticked, the ones in `first` ahead of the others. with nothing chosen every
- * one is ticked, and `first` leads.
- */
+/** `choice` as a screen holds it. with none, every box is ticked and `first` leads. */
 export function heldChoice(
 	choice: GivingChoice | null,
-	first: readonly ChoosableMethod[] = []
-): HeldChoice {
+	first: readonly ChoosableMethod[] = CHOOSABLE_METHODS
+): GivingChoice {
+	if (choice !== null) return choice;
+	const order = [...new Set([...first, ...CHOOSABLE_METHODS])];
+	return order.flatMap((method) => EVERY_WAY_TO_GIVE.filter((way) => way.method === method));
+}
+
+/** the rows of `held` for the methods in `available`, each with the ticks of the boxes it draws. */
+export function drawnOf(held: GivingChoice, available: GivingChoice): GivingChoice {
+	return narrowed(
+		held.filter(({ method }) => available.some((way) => way.method === method)),
+		(method, frequency) => choiceTakes(available, method, frequency)
+	);
+}
+
+/** what a save of `held` submits, on a screen that drew the boxes in `available`. */
+export function submittedBoxes(held: GivingChoice, available: GivingChoice): GivingChoiceBoxes {
 	return {
-		rows: choiceRows([...new Set([...first, ...CHOOSABLE_METHODS])], choice),
-		cadences: FREQUENCIES.map((frequency) => ({
-			frequency,
-			on: choice === null || choice.frequencies.includes(frequency)
-		}))
+		ways_to_give: boxesOf(drawnOf(held, available)),
+		ways_to_give_shown: boxesOf(available),
+		ways_to_give_order: held.map(({ method }) => method)
 	};
 }
 
-/** what of `held` can be chosen from `available`. */
-export function drawnOf(
-	{ rows, cadences }: HeldChoice,
-	available: GivingChoice,
-	choice: GivingChoice | null
-): DrawnChoice {
-	const frequencies = drawsFrequencies(available.frequencies, choice) ? available.frequencies : [];
-	return {
-		order: rows.map(({ method }) => method),
-		rows: rows.filter(({ method }) => available.paymentMethods.includes(method)),
-		cadences: cadences.filter(({ frequency }) => frequencies.includes(frequency))
-	};
-}
-
-/** what is drawn, as a save submits it. */
-export function asSubmitted({ rows, cadences, order }: DrawnChoice): SubmittedChoice {
-	return {
-		order,
-		shown: {
-			paymentMethods: rows.map(({ method }) => method),
-			frequencies: cadences.map(({ frequency }) => frequency)
-		},
-		ticked: {
-			paymentMethods: rows.filter(({ on }) => on).map(({ method }) => method),
-			frequencies: cadences.filter(({ on }) => on).map(({ frequency }) => frequency)
-		}
-	};
+/** `held` with one box ticked or not. */
+export function ticked(
+	held: GivingChoice,
+	method: string,
+	frequency: string,
+	on: boolean
+): GivingChoice {
+	return held.map((way) =>
+		way.method === method
+			? {
+					method: way.method,
+					frequencies: FREQUENCIES.filter((one) =>
+						one === frequency ? on : way.frequencies.includes(one)
+					)
+				}
+			: way
+	);
 }
 
 /**
- * `rows` with `method` where `at` stands. a row a screen holds and does not draw goes along with the
- * drawn one above it, so a row moved and moved back leaves every one where it was.
+ * `held` with the row at `from` put at `to`, counted among the rows drawn. a row a screen holds and
+ * does not draw goes along with the drawn one above it, so a row moved and moved back leaves every one
+ * where it was.
  */
-function moved(
-	rows: HeldChoice['rows'],
-	drawn: DrawnChoice['rows'],
-	method: ChoosableMethod | undefined,
-	at: ChoosableMethod | undefined
-): HeldChoice['rows'] {
-	const groups: ChoiceRow[][] = [];
-	for (const row of rows) {
+function moved(held: GivingChoice, drawn: GivingChoice, from: number, to: number): GivingChoice {
+	const groups: GivingChoice[number][][] = [];
+	for (const way of held) {
 		const above = groups.at(-1);
-		if (above === undefined || drawn.some((one) => one.method === row.method)) groups.push([row]);
-		else above.push(row);
+		if (above === undefined || drawn.some(({ method }) => method === way.method)) {
+			groups.push([way]);
+		} else above.push(way);
 	}
-	const from = groups.findIndex(([row]) => row?.method === method);
-	const to = groups.findIndex(([row]) => row?.method === at);
-	groups.splice(to, 0, ...groups.splice(from, 1));
+	const at = (index: number) =>
+		groups.findIndex((group) => group.some(({ method }) => method === drawn[index]?.method));
+	groups.splice(at(to), 0, ...groups.splice(at(from), 1));
 	return groups.flat();
 }
 
-type ListProps = {
-	readonly id: string;
-	readonly labelledBy: string;
-	readonly drawn: DrawnChoice;
-	/** told how the choice moves on from what it is by then. */
-	readonly onChange: (next: (now: HeldChoice) => HeldChoice) => void;
-	/** the ticks a refusal names, and the id of the one under this list, where there is one. */
-	readonly refused: readonly string[];
-	readonly errorId: string | undefined;
-	/** the names the boxes submit under, on a screen that posts them. */
-	readonly names?: { readonly ticked: string; readonly shown: string; readonly order?: string };
-};
+/** why a box can't change: `off` where it is drawn unticked, whatever the choice holds for it. */
+export type HeldBox = { readonly why: string; readonly off?: true };
 
-const andList = new Intl.ListFormat('en-GB', { type: 'conjunction' });
-
-export function MethodChecks({
+export function WaysToGiveList({
+	id,
+	labelledBy,
+	errorId,
+	held,
+	available,
 	wallets,
-	id,
-	labelledBy,
-	drawn,
-	onChange,
-	refused,
-	errorId,
-	names
-}: ListProps & { readonly wallets: readonly Wallet[] }) {
-	const cardNote =
-		wallets.length === 0
-			? undefined
-			: `with ${andList.format(wallets.map((wallet) => PAYMENT_METHOD_LABELS[wallet]))}`;
-	return (
-		<>
-			{names === undefined
-				? null
-				: drawn.rows.map(({ method }) => (
-						<input key={method} type="hidden" name={names.shown} value={method} />
-					))}
-			{names?.order === undefined
-				? null
-				: drawn.order.map((method) => (
-						<input key={method} type="hidden" name={names.order} value={method} />
-					))}
-			<div className="adm-ways__list">
-				<SortableChecks
-					id={id}
-					labelledBy={labelledBy}
-					name={names?.ticked}
-					errorId={errorId}
-					rows={drawn.rows.map(({ method, on }) => ({
-						value: method,
-						label: PAYMENT_METHOD_LABELS[method],
-						note: method === 'card' ? cardNote : undefined,
-						checked: on,
-						invalid: refused.includes(method)
-					}))}
-					onCheck={(value, on) =>
-						onChange((now) => ({
-							...now,
-							rows: now.rows.map((row) => (row.method === value ? { ...row, on } : row))
-						}))
-					}
-					onMove={(from, to) =>
-						onChange((now) => ({
-							...now,
-							rows: moved(now.rows, drawn.rows, drawn.rows[from]?.method, drawn.rows[to]?.method)
-						}))
-					}
-				/>
-			</div>
-		</>
-	);
-}
-
-export function CadenceChecks({
-	labelledBy,
-	drawn,
-	onChange,
-	refused,
-	errorId,
-	names
-}: Omit<ListProps, 'id'>) {
-	return (
-		<>
-			{names === undefined
-				? null
-				: drawn.cadences.map(({ frequency }) => (
-						<input key={frequency} type="hidden" name={names.shown} value={frequency} />
-					))}
-			<InlineChoices
-				type="checkbox"
-				labelledBy={labelledBy}
-				name={names?.ticked}
-				errorId={errorId}
-				items={drawn.cadences.map(({ frequency, on }) => ({
-					value: frequency,
-					label: FREQUENCY_LABELS[frequency],
-					checked: on,
-					invalid: refused.includes(frequency)
-				}))}
-				onCheck={(value, on) =>
-					onChange((now) => ({
-						...now,
-						cadences: now.cadences.map((cadence) =>
-							cadence.frequency === value ? { ...cadence, on } : cadence
-						)
-					}))
-				}
-			/>
-		</>
-	);
-}
-
-/** what a refused list is told: what is wrong, how to put it right, and `standing` under both. */
-export function Refusal({
-	id,
-	message,
-	fix,
-	standing
+	placed,
+	holds,
+	onChange
 }: {
 	readonly id: string;
-	readonly message: string;
-	readonly fix?: ReactNode;
-	readonly standing?: string;
+	readonly labelledBy: string;
+	readonly errorId: string | undefined;
+	readonly held: GivingChoice;
+	/** the boxes to draw. */
+	readonly available: GivingChoice;
+	readonly wallets: readonly Wallet[];
+	/** `SortableChecks`' own. */
+	readonly placed?: number;
+	/** what stops one box from changing, beside its being the last one ticked. */
+	readonly holds: (
+		method: ChoosableMethod,
+		frequency: Frequency,
+		drawn: GivingChoice
+	) => HeldBox | null;
+	/** told how the choice moves on from what it is by then. */
+	readonly onChange: (next: (now: GivingChoice) => GivingChoice) => void;
 }) {
+	const drawn = drawnOf(held, available);
+	const given = narrowed(
+		drawn,
+		(method, frequency) => holds(method, frequency, drawn)?.off !== true
+	);
+	const last = boxesOf(given).length === 1;
 	return (
-		<div className="adm-refusal" id={id} role="alert">
-			<p className="adm-refusal__what">{message}</p>
-			{fix === undefined ? null : <p>{fix}</p>}
-			{standing === undefined ? null : <p className="adm-refusal__standing">{standing}</p>}
-		</div>
+		<SortableChecks
+			id={id}
+			labelledBy={labelledBy}
+			errorId={errorId}
+			placed={placed}
+			columns={FREQUENCIES.filter((frequency) =>
+				available.some(({ frequencies }) => frequencies.includes(frequency))
+			).map((frequency) => ({ value: frequency, label: FREQUENCY_LABELS[frequency] }))}
+			rows={drawn.map(({ method }) => ({
+				value: method,
+				label: PAYMENT_METHOD_LABELS[method],
+				mark: <MethodMark method={method} className="ds-sortable-mark" />,
+				beside: method === 'card' ? <WalletMarks wallets={wallets} /> : undefined,
+				ticks: Object.fromEntries(
+					FREQUENCIES.filter((frequency) => choiceTakes(available, method, frequency)).map(
+						(frequency) => {
+							const checked = choiceTakes(given, method, frequency);
+							const why = checked && last ? NO_WAY_TO_GIVE : holds(method, frequency, drawn)?.why;
+							return [frequency, { checked, held: why }];
+						}
+					)
+				)
+			}))}
+			onCheck={(method, frequency, on) => onChange((now) => ticked(now, method, frequency, on))}
+			onMove={(from, to) => onChange((now) => moved(now, drawnOf(now, available), from, to))}
+		/>
 	);
 }

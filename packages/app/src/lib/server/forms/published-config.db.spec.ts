@@ -13,6 +13,7 @@ import { saveOrgProfile } from '$lib/server/org/queries';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 import { readEnv } from '$lib/server/runtime/env';
 import { specRateLimiters } from '$lib/server/runtime/rate-limiter.testing';
+import { chosen } from '../../forms/giving-choice.testing';
 
 /** the deploy-time values a request reads, with none set and the spec limiters. */
 const env = readEnv({}, specRateLimiters());
@@ -571,7 +572,7 @@ describe('readPublishedConfig', () => {
 	});
 
 	it('serves the site’s saved choice, and the form’s own over it', async () => {
-		await saveGivingChoice(db, { paymentMethods: ['ach', 'card'], frequencies: ['one_time'] });
+		await saveGivingChoice(db, chosen(['ach', 'card']));
 		const read = async () => {
 			const result = await readPublishedConfig(db, FORM_ID, STRIPE, READY, BOTH_RAILS, NO_COINS);
 			return result.ok ? result.config.paymentMethods : result.reason;
@@ -580,7 +581,8 @@ describe('readPublishedConfig', () => {
 
 		await run(
 			stmt(
-				`update form set payment_methods = '["card"]', frequencies = '["one_time"]' where id = ?`,
+				'update form set ways_to_give = ? where id = ?',
+				JSON.stringify(chosen(['card'])),
 				FORM_ID
 			)
 		);

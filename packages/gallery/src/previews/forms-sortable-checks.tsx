@@ -2,30 +2,61 @@ import {
 	type SortableCheck,
 	SortableChecks
 } from '@better-giving/operator/components/forms/SortableChecks';
+import { ToastProvider } from '@better-giving/operator/components/status/Toasts';
 import { useState } from 'react';
 
 /*
- * a list ticked and put in order, live: a grip drags, and the arrow keys move the row it is on. the
- * first row carries a note, which is beside its name and no part of it. an unticked row's grip is
- * off. the second list is refused, with the edge on one box and the sentence under it.
+ * rows ticked in columns and put in order, live: a grip drags, and the arrow keys move the row it is
+ * on. a row with no box ticked is off, its grip too, and a cell with no box is a choice that row does
+ * not have. the first row's Yearly can't change, and a press on it says why. the second list has one
+ * column, which keeps one layout at every width.
  */
-const METHODS: readonly SortableCheck[] = [
-	{ value: 'card', label: 'Card', note: 'with Apple Pay and Google Pay', checked: true },
-	{ value: 'ach', label: 'Bank account', checked: true },
-	{ value: 'paypal', label: 'PayPal', checked: true },
-	{ value: 'venmo', label: 'Venmo', checked: false }
+const COLUMNS = [
+	{ value: 'one_time', label: 'One-time' },
+	{ value: 'monthly', label: 'Monthly' },
+	{ value: 'yearly', label: 'Yearly' }
 ];
 
-function Live({ id, rows: seed }: { id: string; rows: readonly SortableCheck[] }) {
-	const [rows, setRows] = useState(seed);
+const ROWS: readonly SortableCheck[] = [
+	{
+		value: 'card',
+		label: 'Card',
+		ticks: {
+			one_time: { checked: true },
+			monthly: { checked: true },
+			yearly: { checked: true, held: 'This is all the Spring gala form takes.' }
+		}
+	},
+	{
+		value: 'daf',
+		label: 'Donor-advised fund',
+		ticks: { one_time: { checked: true } }
+	},
+	{
+		value: 'paypal',
+		label: 'PayPal',
+		ticks: {
+			one_time: { checked: false },
+			monthly: { checked: false },
+			yearly: { checked: false }
+		}
+	}
+];
+
+function Live({ id, columns }: { id: string; columns: typeof COLUMNS }) {
+	const [rows, setRows] = useState(ROWS);
 	return (
 		<SortableChecks
 			id={id}
 			labelledBy={`${id}-name`}
-			errorId={seed.some((row) => row.invalid) ? `${id}-err` : undefined}
+			columns={columns}
 			rows={rows}
-			onCheck={(value, checked) =>
-				setRows((now) => now.map((row) => (row.value === value ? { ...row, checked } : row)))
+			onCheck={(value, column, checked) =>
+				setRows((now) =>
+					now.map((row) =>
+						row.value === value ? { ...row, ticks: { ...row.ticks, [column]: { checked } } } : row
+					)
+				)
 			}
 			onMove={(from, to) =>
 				setRows((now) => {
@@ -40,21 +71,17 @@ function Live({ id, rows: seed }: { id: string; rows: readonly SortableCheck[] }
 
 export default function FormsSortableChecksPreview() {
 	return (
-		<div className="adm-stack">
-			<div className="adm-named">
-				<h3 id="forms-sortable-name">Payment methods</h3>
-				<Live id="forms-sortable" rows={METHODS} />
-			</div>
-			<div className="adm-named">
-				<h3 id="forms-sortable-refused-name">Refused</h3>
-				<Live
-					id="forms-sortable-refused"
-					rows={METHODS.map((row) => ({ ...row, invalid: row.value === 'venmo' }))}
-				/>
-				<div className="adm-refusal" id="forms-sortable-refused-err">
-					<p className="adm-refusal__what">This leaves no way to give on Spring gala</p>
+		<ToastProvider>
+			<div className="adm-stack">
+				<div className="adm-named">
+					<h3 id="forms-sortable-name">Ways to give</h3>
+					<Live id="forms-sortable" columns={COLUMNS} />
+				</div>
+				<div className="adm-named">
+					<h3 id="forms-sortable-once-name">One column</h3>
+					<Live id="forms-sortable-once" columns={COLUMNS.slice(0, 1)} />
 				</div>
 			</div>
-		</div>
+		</ToastProvider>
 	);
 }

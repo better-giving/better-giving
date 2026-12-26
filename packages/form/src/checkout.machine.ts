@@ -113,9 +113,9 @@ import {
 	missingPayerFields,
 	payerCoversFee,
 	OPENED_TRIBUTE,
-	givesOnce,
+	cadenceIsOpen,
+	frequenciesOn,
 	isInKind,
-	ONE_TIME_RAILS,
 	restingRail,
 	type AmountDecision,
 	type AmountDraft,
@@ -219,8 +219,8 @@ function settledDraft(config: FormConfig): AmountDraft {
  * card does not draw. the dedication opens exactly as `TOGGLE_TRIBUTE` opens it, on
  * `OPENED_TRIBUTE` with nothing typed. where the rail the step rests on at that cadence
  * (`restingRail` in ./value.ts) is a coin or stock, it opens as the drawer's pick of it would leave
- * the step (`draftOnMethod`), since either is counted in a box of its own, but for the pick, which is
- * the donor's to make (`givesOnce` in ./value.ts). each is a starting point the donor changes with the
+ * the step (`onUnpicked`), since either is counted in a box of its own, but for the pick, which is
+ * the donor's to make (`cadenceIsOpen` in ./value.ts). each is a starting point the donor changes with the
  * same events as ever, and nothing past this step can tell it from their own choice.
  *
  * a resumed flow takes it the same as a fresh one: the page load a bank returns to remembers
@@ -230,7 +230,7 @@ function settledDraft(config: FormConfig): AmountDraft {
  * overrides none of it.
  */
 function openingDraft(input: CheckoutInput): AmountDraft {
-	const { config, ports, opening } = input;
+	const { config, opening } = input;
 	const settled = settledDraft(config);
 	const monthly = opening?.monthly === true && config.frequencies.includes('monthly');
 	const draft: AmountDraft = {
@@ -238,10 +238,20 @@ function openingDraft(input: CheckoutInput): AmountDraft {
 		...(monthly ? { frequency: 'monthly' } : {}),
 		...(opening?.dedication === true ? { tribute: OPENED_TRIBUTE } : {})
 	};
-	const resting = restingRail(config, draft.frequency, unitsOffered({ config, ports }));
-	return resting === 'crypto' || resting === 'stock'
-		? { ...draftOnMethod({ config, draft }, resting), method: undefined }
-		: draft;
+	return onUnpicked({ config, draft }, restingRail(config, draft.frequency, unitsOffered(input)));
+}
+
+/**
+ * the draft standing on `rail` as the step's own and not the donor's pick: a coin or stock takes a
+ * box of its own, and any other rail is what the step rests on already.
+ */
+function onUnpicked(
+	context: Pick<CheckoutContext, 'config' | 'draft'>,
+	rail: PaymentMethod | undefined
+): AmountDraft {
+	return rail === 'crypto' || rail === 'stock'
+		? { ...draftOnMethod(context, rail), method: undefined, displacedCadence: undefined }
+		: context.draft;
 }
 
 /**
@@ -1335,8 +1345,8 @@ export function pickedCurrency(context: CheckoutContext): FormCurrency {
  * (`openingDraft`), or the one it rests on (`restingRail` in ./value.ts), so a cadence the first rail
  * does not take moves the button to the first that does.
  *
- * `undefined` where no rail takes the gift, which no served config comes to: a form with no one-time
- * gift is served only rails that repeat (`publishedConfig` in
+ * `undefined` where no rail takes the gift, which no served config comes to: a cadence is served only
+ * beside a rail that takes a gift at it (`publishedConfig` in
  * packages/app/src/lib/server/forms/published-config.ts).
  */
 export function pickedMethod(
@@ -1360,15 +1370,12 @@ export function challengeAwaitsDonor(context: CheckoutContext): boolean {
 
 /**
  * whether the drawer may pick `method`: a rail the form takes, in the currency picked now
- * (`methodInCurrency` in ./currency.ts), a one-time rail (`ONE_TIME_RAILS` in ./value.ts) only on a
- * form taking a one-time gift, and a coin or stock only where the first step offers one
- * (`unitsOffered`).
+ * (`methodInCurrency` in ./currency.ts), at a cadence the form offers (`frequenciesOn` in ./value.ts),
+ * and a coin or stock only where the first step offers one (`unitsOffered`).
  */
 export function methodIsPickable(context: CheckoutContext, method: PaymentMethod): boolean {
 	if (!context.config.paymentMethods.includes(method)) return false;
-	if (ONE_TIME_RAILS.includes(method) && !context.config.frequencies.includes('one_time')) {
-		return false;
-	}
+	if (frequenciesOn(context.config, method).length === 0) return false;
 	if (!methodInCurrency(method, pickedCurrency(context).code).ok) return false;
 	const offered = unitsOffered(context);
 	if (method === 'crypto') return offered.coin;
@@ -1377,32 +1384,47 @@ export function methodIsPickable(context: CheckoutContext, method: PaymentMethod
 }
 
 /**
- * the draft once the drawer picks `method`. every other choice on the step stands. a coin or stock is
- * counted in a box of its own, which opens empty, and the gift is one-time while one is picked; the
- * amount of money is never touched by either, so the way back to money finds it, and the cadence the
- * pick displaced, as they were. the coin opens on the one the pill holds, else Bitcoin where it is
- * served, else the first by ticker; a stock opens naming no ticker (`'unit'` in ./value.ts).
+ * the draft once the drawer picks `method`. every other choice on the step stands, but for a cadence
+ * the rail is not taken at (`frequenciesOn` in ./value.ts): the gift moves to the first it is, and the
+ * next pick taken at the one displaced puts it back. a coin or stock is counted in a box of its own,
+ * which opens empty; the amount of money is never touched by either, so the way back to money finds it
+ * as it was. the coin opens on the one the pill holds, else Bitcoin where it is served, else the first
+ * by ticker; a stock opens naming no ticker (`'unit'` in ./value.ts).
  */
 function draftOnMethod(
 	context: Pick<CheckoutContext, 'config' | 'draft'>,
 	method: PaymentMethod
 ): AmountDraft {
-	const { draft } = context;
+	const { config, draft } = context;
 	const { quantity: _quantity, displacedCadence, ...rest } = draft;
-	const displaced = givesOnce(draft) ? displacedCadence : draft.frequency;
+	const asked = displacedCadence ?? draft.frequency;
+	const taken = frequenciesOn(config, method);
+	const cadence =
+		asked === undefined || taken.includes(asked)
+			? { frequency: asked }
+			: { frequency: taken[0], displacedCadence: asked };
 	if (method === 'crypto' || method === 'stock') {
 		const unit: GiftUnit =
 			method === 'crypto'
 				? { kind: 'coin', coin: openingCoin(context) }
 				: { kind: 'stock', ticker: draft.unit?.kind === 'stock' ? draft.unit.ticker : '' };
 		if (sameUnit(draft.unit, unit)) return { ...draft, method };
-		return { ...rest, method, unit, frequency: 'one_time', displacedCadence: displaced };
+		return { ...rest, method, unit, ...cadence };
 	}
 	const { unit: _unit, ...money } = rest;
-	if (ONE_TIME_RAILS.includes(method)) {
-		return { ...money, method, frequency: 'one_time', displacedCadence: displaced };
-	}
-	return { ...money, method, frequency: displaced ?? draft.frequency };
+	return { ...money, method, ...cadence };
+}
+
+/**
+ * `draft` with a cadence some rail of money takes, once the donor is back on money from a coin or
+ * stock: the one it holds where there is one, else the form's first that is.
+ */
+function onMoney(config: FormConfig, draft: AmountDraft): AmountDraft {
+	const taken = (frequency: AmountDraft['frequency']) =>
+		restingRail(config, frequency, { coin: false, stock: false }) !== undefined;
+	return taken(draft.frequency)
+		? draft
+		: { ...draft, frequency: config.frequencies.find(taken) ?? draft.frequency };
 }
 
 /** the coin a crypto pick opens on — see `draftOnMethod`. */
@@ -1830,10 +1852,10 @@ export const checkoutMachine = setup({
 		pricesWhatIsTyped: ({ context, event }) =>
 			event.type === 'COIN_PRICED' && samePricing(context.pricing, event),
 
-		/** a cadence the gift may take: any, except a repeating one on a one-time rail (`givesOnce`). */
+		/** a cadence the rail the donor picked takes, or any where they picked none. */
 		cadenceIsOpen: ({ context, event }) =>
 			event.type === 'SET_FREQUENCY' &&
-			(event.frequency === 'one_time' || !givesOnce(context.draft)),
+			cadenceIsOpen(context.config, context.draft, event.frequency),
 
 		// `amountIsDecided` and `payerFieldsAreGiven` are what a step's own Continue goes on by, and
 		// what `stepIsReachable` above asks of a mark pressed forwards. stated once as functions
@@ -2552,9 +2574,10 @@ export const checkoutMachine = setup({
 						coinRefusal: null
 					})
 				},
-				// a gift in kind is one-time only, so a repeating cadence is refused while one is picked:
-				// the track draws each repeating cadence `aria-disabled` and still sends this. one the step
-				// only opened on gives way to the cadence instead, and the count typed under it goes too.
+				// a cadence the picked rail is not taken at is refused: the track draws it `aria-disabled` and
+				// still sends this. a coin or stock the step only opened on gives way to a repeating cadence
+				// instead, and the count typed under it goes too; it is stood on again at a cadence no rail of
+				// money takes.
 				SET_FREQUENCY: {
 					guard: 'cadenceIsOpen',
 					actions: [
@@ -2566,9 +2589,22 @@ export const checkoutMachine = setup({
 								...money
 							} = context.draft;
 							const { frequency } = event;
-							return frequency === 'one_time' || !isInKind(unit)
-								? { draft: { ...context.draft, frequency } }
-								: { draft: { ...money, frequency }, coinRefusal: null };
+							if (isInKind(unit)) {
+								return frequency === 'one_time'
+									? { draft: { ...context.draft, frequency } }
+									: { draft: { ...money, frequency }, coinRefusal: null };
+							}
+							const { config } = context;
+							const draft = { ...context.draft, frequency, displacedCadence: undefined };
+							return {
+								draft:
+									pickedMethod({ config, draft }) === undefined
+										? onUnpicked(
+												{ config, draft },
+												restingRail(config, frequency, unitsOffered(context))
+											)
+										: draft
+							};
 						}),
 						'priceTyped'
 					]
@@ -2596,14 +2632,16 @@ export const checkoutMachine = setup({
 										: method === 'crypto' || method === 'stock'
 											? undefined
 											: method;
+							const draft: AmountDraft = {
+								...context.draft,
+								unit: event.unit,
+								method: rail,
+								...(changed ? { quantity: undefined } : {})
+							};
 							return {
-								draft: {
-									...context.draft,
-									unit: event.unit,
-									method: rail,
-									...(changed ? { quantity: undefined } : {}),
-									...(isInKind(event.unit) ? { frequency: 'one_time' as const } : {})
-								},
+								draft: isInKind(event.unit)
+									? { ...draft, frequency: 'one_time' as const }
+									: onMoney(context.config, draft),
 								coinRefusal: changed ? null : context.coinRefusal
 							};
 						}),
@@ -2668,9 +2706,10 @@ export const checkoutMachine = setup({
 				/**
 				 * the pill's currency picked. the amount keeps its number, and a rail the new currency does
 				 * not take (`methodInCurrency` in ./currency.ts) gives way to the first rail of money the
-				 * form lists that it does take, as the drawer would pick it (`draftOnMethod`), so a cadence
-				 * a one-time rail displaced comes back. a gift is never moved onto a coin or stock, and stays
-				 * where it is when no rail of money takes the new currency.
+				 * form lists that it does take, one taken at the cadence on the draft ahead of the others, as
+				 * the drawer would pick it (`draftOnMethod`), so a cadence a pick displaced comes back. a gift
+				 * is never moved onto a coin or stock, and stays where it is when no rail of money takes the
+				 * new currency.
 				 */
 				SET_CURRENCY: {
 					guard: 'currencyIsOffered',
@@ -2680,9 +2719,14 @@ export const checkoutMachine = setup({
 							const next = { ...context, draft };
 							const method = pickedMethod(next);
 							if (method === undefined || methodInCurrency(method, event.currency).ok) return draft;
-							const fallback = context.config.paymentMethods.find(
+							const pickable = context.config.paymentMethods.filter(
 								(rail) => rail !== 'crypto' && rail !== 'stock' && methodIsPickable(next, rail)
 							);
+							const cadence = draft.displacedCadence ?? draft.frequency;
+							const fallback =
+								pickable.find((rail) =>
+									frequenciesOn(context.config, rail).some((frequency) => frequency === cadence)
+								) ?? pickable[0];
 							return fallback === undefined ? draft : draftOnMethod(next, fallback);
 						}
 					})

@@ -12,9 +12,10 @@ import { IDENTITY_FOLD } from '@better-giving/operator/setup-folds';
 import { benefitOf, takesBenefit } from '../../forms/benefit';
 import {
 	choiceOnForm,
+	choiceTakes,
+	frequenciesTaken,
 	type GivingChoice,
-	inChosenOrder,
-	repeatsAGift
+	inChosenOrder
 } from '../../forms/giving-choice';
 import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
 import { challengeKind } from '../api/challenge';
@@ -656,14 +657,25 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	});
 	const offered = benefit === null ? here : here.filter(takesBenefit);
 	const choice = choiceOnForm(sources.siteChoice ?? null, form.givingChoice);
-	const chosen = inChosenOrder(offered, choice);
-	const cadences = benefit === null && chosen.some(repeatsAGift) ? sources.cadences : ONE_TIME_ONLY;
-	const frequencies =
-		choice === null
-			? cadences
-			: cadences.filter((frequency) => choice.frequencies.includes(frequency));
-	// a rail that gives once is one no donor could pick on a form with no one-time gift.
-	const paymentMethods = frequencies.includes('one_time') ? chosen : chosen.filter(repeatsAGift);
+	const cadences = benefit === null ? sources.cadences : ONE_TIME_ONLY;
+	const ways = inChosenOrder(offered, choice)
+		.map((rail) => ({
+			rail,
+			frequencies: frequenciesTaken(rail).filter(
+				(frequency) => cadences.includes(frequency) && choiceTakes(choice, rail, frequency)
+			)
+		}))
+		.filter((way) => way.frequencies.length > 0);
+	const paymentMethods = ways.map(({ rail }) => rail);
+	const frequencies = cadences.filter((frequency) =>
+		ways.some((way) => way.frequencies.includes(frequency))
+	);
+	// the rails taken less often than the form's own list and the rail would allow.
+	const fewer = ways.filter(
+		(way) =>
+			way.frequencies.length <
+			frequencies.filter((frequency) => frequenciesTaken(way.rail).includes(frequency)).length
+	);
 
 	const config = {
 		formId: form.id,
@@ -706,10 +718,9 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		// or a rail `takesBenefit` (../../forms/benefit.ts) leaves out would be receipted as if nothing
 		// was given in return, so `mintQuote` refuses it.
 		//
-		// one-time alone where no rail served repeats a gift, as where the account could not be read:
-		// a repeating cadence takes every one-time rail off the donor's page, which would leave
-		// nothing to pay with. one-time alone on a form that gives something back, too: the donor gets
-		// it once.
+		// a cadence is on it while a rail served takes a gift at it, so a donor who picks one always has
+		// something to pay with. one-time alone on a form that gives something back: the donor gets it
+		// once.
 		frequencies,
 		// the deployment's own answer in the order staff chose, less what they left out and the rails
 		// `takesBenefit` leaves out where this row gives something back, and under the same rule as
@@ -719,6 +730,13 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		// (`PublishedConfigSources.pledgeRails`). crypto only beside a coin to pick — see
 		// `PublishedConfigSources.coins`.
 		paymentMethods,
+		...(fewer.length === 0
+			? {}
+			: {
+					methodFrequencies: Object.fromEntries(
+						fewer.map((way) => [way.rail, way.frequencies] as const)
+					)
+				}),
 		feeCoverage: SERVED_FEE_COVERAGE,
 		locale: SERVED_LOCALE,
 		orgLegalName: legalName,
@@ -753,8 +771,7 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		served: {
 			processors: processors.ready,
 			coinsRead: sources.coins !== null,
-			choiceLeavesNone:
-				offered.length > 0 && (paymentMethods.length === 0 || frequencies.length === 0)
+			choiceLeavesNone: offered.length > 0 && paymentMethods.length === 0
 		},
 		config: withAmountLabels(
 			config,
@@ -866,8 +883,8 @@ export function renderableConfig(result: PublishedConfigResult): PublishedConfig
 		return refusal(
 			result.form,
 			'payments_not_configured',
-			'The payment methods and frequencies chosen for this form leave no way to give on it right now.',
-			'Under Payments in /admin, tick a method and a frequency that are ready. If this form has ways to give of its own, change them under Donation forms.'
+			'The ways to give chosen for this form leave no way to give on it right now.',
+			'Under Payments in /admin, tick a payment method that is ready. If this form has ways to give of its own, change them under Donation forms.'
 		);
 	}
 	const processors = processorsForForm(result);

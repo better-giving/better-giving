@@ -977,6 +977,26 @@ describe('one payment surface over however many processors a config names', () =
 			surface.stop();
 		});
 
+		it('leaves out a rail still up that is taken only for a repeating gift', async () => {
+			const k = kit({ stripe: () => Promise.resolve(null), eligibleToRepeat: [] });
+			const surface = await composed(k, {
+				...CONFIG,
+				providers: [
+					STRIPE,
+					{ name: 'paypal', publishableKey: 'live_client_id' },
+					{ name: 'chariot', publishableKey: 'cid_x' }
+				],
+				frequencies: ['one_time', 'monthly'],
+				paymentMethods: ['card', 'paypal', 'daf'],
+				methodFrequencies: { paypal: ['monthly'] }
+			});
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			const said: (readonly PaymentMethod[])[] = [];
+			surface.repeatingUnavailable((up) => said.push(up));
+			expect(said).toEqual([['daf']]);
+			expect(k.unavailable).toHaveLength(0);
+		});
+
 		it('says nothing of a repeating gift while the card box is still loading', async () => {
 			let answer: (stripe: null) => void = () => {};
 			const k = kit({ stripe: () => new Promise((resolve) => (answer = resolve)) });

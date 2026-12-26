@@ -55,7 +55,6 @@
 		"./components/forms/Field": "./src/components/forms/Field.jsx",
 		"./components/forms/FieldMessage": "./src/components/forms/FieldMessage.jsx",
 		"./components/forms/InputGroup": "./src/components/forms/InputGroup.jsx",
-		"./components/forms/InlineChoices": "./src/components/forms/InlineChoices.jsx",
 		"./components/forms/PairedFieldset": "./src/components/forms/PairedFieldset.jsx",
 		"./components/forms/RangeSlider": "./src/components/forms/RangeSlider.jsx",
 		"./components/forms/RepeatingRows": "./src/components/forms/RepeatingRows.jsx",
@@ -129,13 +128,17 @@
 		"./registry/styles/sort-header-css.css": "./src/registry/styles/sort-header-css.css",
 		"./registry/styles/column-filter-css.css": "./src/registry/styles/column-filter-css.css",
 		"./registry/styles/filter-chips-css.css": "./src/registry/styles/filter-chips-css.css",
-		"./registry/styles/radio-css.css": "./src/registry/styles/radio-css.css",
 		"./registry/styles/sortable-list-css.css": "./src/registry/styles/sortable-list-css.css",
 		"./registry/styles/sortable-list-css.js": {
 			"types": "./src/registry-types/sortable-list-css.d.ts",
 			"default": "./src/registry/styles/sortable-list-css.js"
 		},
+		"./registry/styles/payment-logos/apple.svg": "./src/registry/styles/payment-logos/apple.svg",
+		"./registry/styles/payment-logos/bitcoin.svg": "./src/registry/styles/payment-logos/bitcoin.svg",
+		"./registry/styles/payment-logos/chariot.svg": "./src/registry/styles/payment-logos/chariot.svg",
 		"./registry/styles/payment-logos/google.svg": "./src/registry/styles/payment-logos/google.svg",
+		"./registry/styles/payment-logos/paypal.svg": "./src/registry/styles/payment-logos/paypal.svg",
+		"./registry/styles/payment-logos/venmo.svg": "./src/registry/styles/payment-logos/venmo.svg",
 		"./registry/helpers/filter-params": {
 			"types": "./src/registry-types/filter-params.d.ts",
 			"default": "./src/registry/helpers/filter-params.ts"

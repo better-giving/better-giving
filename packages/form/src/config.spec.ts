@@ -582,6 +582,15 @@ describe('a response with a safe reading', () => {
 		expect(config?.frequencies).toEqual(['one_time', 'monthly', 'yearly']);
 	});
 
+	it('keeps the methods taken less often than the form, at cadences the form offers', () => {
+		const read = (methodFrequencies: unknown) =>
+			readFormConfig(withField('methodFrequencies', methodFrequencies))?.methodFrequencies;
+		expect(
+			read({ card: ['one_time', 'yearly'], paypal: ['yearly'], cheque: ['one_time'] })
+		).toEqual({ card: ['one_time'] });
+		expect(read('card')).toBeUndefined();
+	});
+
 	it('ignores a member of a vocabulary it does not know', () => {
 		const config = readFormConfig(withField('paymentMethods', ['card', 'wire_transfer']));
 

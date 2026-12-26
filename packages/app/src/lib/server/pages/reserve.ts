@@ -91,6 +91,7 @@ function reserveKey(config: FormConfig, choices: PageChoices): string {
 		config.goal ?? null,
 		config.program?.mode ?? null,
 		config.paymentMethods,
+		config.methodFrequencies ?? null,
 		(config.coins?.length ?? 0) > 0,
 		choices.programOnPage,
 		choices.openTribute,

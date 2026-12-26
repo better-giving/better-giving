@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { groupedEntry } from '../../forms/amounts';
-import { repeatsAGift, siteOffers } from '../../forms/giving-choice';
+import { siteOffers } from '../../forms/giving-choice';
 import type { SettingsSeed } from '../../page/settings-form';
 import type { Db } from '../db/client';
 import { type Page, program } from '../db/schema';
@@ -49,7 +49,6 @@ export async function readEditorSettings(
 			.where(eq(program.id, pinned));
 		retired = held ?? null;
 	}
-	const kept = siteOffers(offer);
 	return {
 		boxes: settingsBoxes(settings),
 		currency: settings.currency,
@@ -58,7 +57,7 @@ export async function readEditorSettings(
 		switches: switchBoxes(row),
 		monthlyOff: !offer.frequencies.includes('monthly')
 			? 'no_account'
-			: kept.frequencies.includes('monthly') && kept.paymentMethods.some(repeatsAGift)
+			: siteOffers(offer).some(({ frequencies }) => frequencies.includes('monthly'))
 				? null
 				: 'not_chosen'
 	};

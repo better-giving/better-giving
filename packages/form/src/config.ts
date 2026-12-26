@@ -89,6 +89,22 @@ function rails(value: unknown): readonly PaymentMethod[] {
 }
 
 /**
+ * the rails this response takes at fewer than `offered`, or null where it names none. an entry naming
+ * no cadence the form offers says nothing a donor could give by, and is dropped.
+ */
+function frequenciesByMethod(
+	value: unknown,
+	offered: readonly Frequency[]
+): NonNullable<FormConfig['methodFrequencies']> | null {
+	const source = record(value) ?? {};
+	const entries = PAYMENT_METHODS.flatMap((method) => {
+		const taken = vocabulary(source[method], offered);
+		return taken.length === 0 ? [] : [[method, taken] as const];
+	});
+	return entries.length === 0 ? null : Object.fromEntries(entries);
+}
+
+/**
  * the publishable key and the SDK it belongs to.
  *
  * neither field is a secret, by construction: both are embedded in public HTML on the org's own
@@ -450,6 +466,8 @@ export function readFormConfig(value: unknown): FormConfig | null {
 	);
 	if (frequencies.length === 0 || paymentMethods.length === 0) return null;
 
+	const methodFrequencies = frequenciesByMethod(source.methodFrequencies, frequencies);
+
 	const turnstileSiteKey = text(source.turnstileSiteKey);
 	const altchaChallengeUrl = text(source.altchaChallengeUrl);
 	const raising = goal(source.goal);
@@ -470,6 +488,7 @@ export function readFormConfig(value: unknown): FormConfig | null {
 		maxAmountMinor,
 		frequencies,
 		paymentMethods,
+		...(methodFrequencies === null ? {} : { methodFrequencies }),
 		feeCoverage: DONOR_DECIDES_FEE,
 		locale: text(source.locale) ?? FALLBACK_LOCALE,
 		orgLegalName,

@@ -92,7 +92,6 @@ const COMPONENT_SHEETS = [
 	'description-list-css',
 	'file-dropzone-css',
 	'toast-css',
-	'radio-css',
 	'sortable-list-css'
 ];
 

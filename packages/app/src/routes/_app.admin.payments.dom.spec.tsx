@@ -85,6 +85,7 @@ function screen(drawn: Partial<Drawn>, answer: unknown = null) {
 						others: [],
 						pledgeRails: RAILS_OFF,
 						offer: NOTHING_TO_CHOOSE,
+						forms: [],
 						...drawn
 					},
 					actionData: undefined,

@@ -9,6 +9,8 @@ import { connectorHarness, ORIGIN, under } from '../connector-routes.testing';
 import * as form from './connector.v1.forms.$id';
 import * as forms from './connector.v1.forms._index';
 import * as hello from './connector.v1.hello';
+import type { GivingChoice } from '$lib/forms/giving-choice';
+import { chosen } from '$lib/forms/giving-choice.testing';
 
 // the form actions of `/connector/v1`: the dashboard's Forms screens in the connector's terms.
 
@@ -229,9 +231,9 @@ describe('forms.update', () => {
 	it('refuses a benefit on a form that chose only ways to give a benefit rules out', async () => {
 		const key = await connect();
 		const form = await made(key);
-		const patched = async (methods: string) => {
+		const patched = async (choice: GivingChoice) => {
 			await h.db.run(
-				sql`update form set payment_methods = ${methods}, frequencies = '["one_time"]' where id = ${form.id}`
+				sql`update form set ways_to_give = ${JSON.stringify(choice)} where id = ${form.id}`
 			);
 			const response = await call('form', `/forms/${form.id}`, {
 				method: 'PATCH',
@@ -241,11 +243,11 @@ describe('forms.update', () => {
 			return { status: response.status, body: await response.json() };
 		};
 
-		expect(await patched('["daf","crypto"]')).toMatchObject({
+		expect(await patched(chosen(['daf', 'crypto']))).toMatchObject({
 			status: 422,
 			body: { errors: [{ path: 'benefit' }] }
 		});
-		expect(await patched('["daf","card"]')).toMatchObject({
+		expect(await patched(chosen(['daf', 'card']))).toMatchObject({
 			status: 200,
 			body: { benefit: { description: 'a mug' } }
 		});
@@ -254,9 +256,9 @@ describe('forms.update', () => {
 	it('refuses a benefit where the site leaves the form only ways to give a benefit rules out', async () => {
 		const key = await connect();
 		const form = await made(key);
-		await saveGivingChoice(h.db, { paymentMethods: ['daf'], frequencies: ['one_time'] });
+		await saveGivingChoice(h.db, chosen(['daf']));
 		await h.db.run(
-			sql`update form set payment_methods = '["daf","card"]', frequencies = '["one_time"]' where id = ${form.id}`
+			sql`update form set ways_to_give = ${JSON.stringify(chosen(['daf', 'card']))} where id = ${form.id}`
 		);
 
 		const response = await call('form', `/forms/${form.id}`, {

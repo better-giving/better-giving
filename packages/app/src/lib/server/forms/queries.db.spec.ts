@@ -32,6 +32,7 @@ import { ensureDonationPage } from '../pages/donation-page';
 import { parseKeysetCursor } from '../db/keyset-cursor';
 import { rejectionCode } from '$lib/server/db/rejection.testing';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
+import { chosen } from '../../forms/giving-choice.testing';
 
 // a real database, over the committed migrations — so the JSON check, the composite
 // postable foreign key and `STRICT` are all the deployed ones.
@@ -544,10 +545,10 @@ describe('readFormChoices', () => {
 	it('names a campaign’s form by its campaign, which is where staff change it', async () => {
 		const other = await insertSecondForm();
 		await campaignOn(other, '{}');
-		await run(stmt(`update form set payment_methods = '["ach"]', frequencies = '["one_time"]'`));
+		await run(stmt('update form set ways_to_give = ?', JSON.stringify(chosen(['ach']))));
 		await run(
 			stmt(
-				'update form set payment_methods = null, frequencies = null, benefit_description = ?, benefit_value_minor = ? where id = ?',
+				'update form set ways_to_give = null, benefit_description = ?, benefit_value_minor = ? where id = ?',
 				'a coat',
 				400,
 				other
@@ -565,7 +566,7 @@ describe('readFormChoices', () => {
 				id: PRIMARY_FORM_ID,
 				name: 'General Fund',
 				campaignId: null,
-				givingChoice: { paymentMethods: ['ach'], frequencies: ['one_time'] },
+				givingChoice: chosen(['ach']),
 				givesBack: false
 			}
 		]);
@@ -575,7 +576,7 @@ describe('readFormChoices', () => {
 		const other = await insertSecondForm();
 		expect(await readFormChoices(db)).toEqual([]);
 
-		await run(stmt(`update form set payment_methods = '["ach"]', frequencies = '["one_time"]'`));
+		await run(stmt('update form set ways_to_give = ?', JSON.stringify(chosen(['ach']))));
 		await campaignOn(other, '{"endsAt":1}');
 		expect((await readFormChoices(db)).map(({ id }) => id)).toEqual([PRIMARY_FORM_ID]);
 

@@ -462,6 +462,12 @@ export type FormConfig = {
 	 * step's payment box. `stock` is not: the payment box draws no row for it.
 	 */
 	readonly paymentMethods: readonly PaymentMethod[];
+	/**
+	 * how often a gift may be made on a rail of `paymentMethods` that is taken less often than
+	 * `frequencies` says, never empty. a rail with no entry is taken at every one of `frequencies`, less
+	 * the repeating ones where it takes no gift that repeats.
+	 */
+	readonly methodFrequencies?: Readonly<Partial<Record<PaymentMethod, readonly Frequency[]>>>;
 	readonly feeCoverage: FeeCoverage;
 	readonly locale: string;
 	readonly orgLegalName: string;

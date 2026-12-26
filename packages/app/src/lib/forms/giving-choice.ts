@@ -30,11 +30,18 @@ export type ChoosableMethod = (typeof CHOOSABLE_METHODS)[number];
 export const WALLETS = ['apple_pay', 'google_pay'] as const satisfies readonly PaymentMethod[];
 export type Wallet = (typeof WALLETS)[number];
 
-/** what staff chose: the methods first shown first, and the cadences in `FREQUENCIES`' order. */
-export type GivingChoice = {
-	readonly paymentMethods: readonly ChoosableMethod[];
+/** a method, and how often a donor may give by it: none is a method turned off. */
+export type WayToGive = {
+	readonly method: ChoosableMethod;
+	/** in `FREQUENCIES`' order. */
 	readonly frequencies: readonly Frequency[];
 };
+
+/**
+ * what staff chose: a way for each method, first shown first. one turned off keeps its place, so it
+ * comes back where it was.
+ */
+export type GivingChoice = readonly WayToGive[];
 
 /** the choosable method `rail` is offered under. total, so a rail added to `v1` stops compiling here. */
 const CHOSEN_AS: Readonly<Record<PaymentMethod, ChoosableMethod>> = {
@@ -73,50 +80,20 @@ export function repeatsAGift(rail: PaymentMethod): boolean {
 	return REPEATS_A_GIFT[rail];
 }
 
+/** how often a gift by `rail` may be made at all. */
+export function frequenciesTaken(rail: PaymentMethod): readonly Frequency[] {
+	return repeatsAGift(rail) ? FREQUENCIES : ['one_time'];
+}
+
+/** the choice a site that has saved none stands on: everything, in the default order. */
+export const EVERY_WAY_TO_GIVE: GivingChoice = CHOOSABLE_METHODS.map((method) => ({
+	method,
+	frequencies: frequenciesTaken(method)
+}));
+
 /** the choosable methods among `rails`, in `CHOOSABLE_METHODS`' order. */
 export function choosableAmong(rails: readonly PaymentMethod[]): ChoosableMethod[] {
 	return CHOOSABLE_METHODS.filter((method) => rails.some((rail) => CHOSEN_AS[rail] === method));
-}
-
-/** `offered`, narrowed to what `choice` keeps and in its order; whole and as it stands with none. */
-export function inChosenOrder(
-	offered: readonly PaymentMethod[],
-	choice: GivingChoice | null
-): readonly PaymentMethod[] {
-	if (choice === null) return offered;
-	return choice.paymentMethods.flatMap((method) =>
-		offered.filter((rail) => CHOSEN_AS[rail] === method)
-	);
-}
-
-/**
- * what a form offers: its own choice cut to what the site still offers, or the site's where it has
- * none. null is neither having chosen, which narrows nothing. either list may come out empty.
- */
-export function choiceOnForm(
-	site: GivingChoice | null,
-	own: GivingChoice | null
-): GivingChoice | null {
-	if (own === null) return site;
-	if (site === null) return own;
-	return {
-		paymentMethods: own.paymentMethods.filter((method) => site.paymentMethods.includes(method)),
-		frequencies: own.frequencies.filter((frequency) => site.frequencies.includes(frequency))
-	};
-}
-
-/** what a form with its own choice picks from: what the site can take, as the site's choice leaves it. */
-export function siteOffers(offer: {
-	readonly methods: readonly ChoosableMethod[];
-	readonly frequencies: readonly Frequency[];
-	readonly choice: GivingChoice | null;
-}): GivingChoice {
-	const { methods, frequencies, choice } = offer;
-	if (choice === null) return { paymentMethods: methods, frequencies };
-	return {
-		paymentMethods: choice.paymentMethods.filter((method) => methods.includes(method)),
-		frequencies: frequencies.filter((frequency) => choice.frequencies.includes(frequency))
-	};
 }
 
 /** whether `choice` takes a gift on `rail` at `frequency`. no choice takes every one. */
@@ -127,22 +104,72 @@ export function choiceTakes(
 ): boolean {
 	return (
 		choice === null ||
-		(choice.paymentMethods.includes(CHOSEN_AS[rail]) && choice.frequencies.includes(frequency))
+		choice.some(
+			({ method, frequencies }) => method === CHOSEN_AS[rail] && frequencies.includes(frequency)
+		)
 	);
 }
 
-/** what is wrong with a choice. */
-export type ChoiceProblem = 'no_method' | 'no_frequency' | 'nothing_repeats';
+/** `offered` in the order `choice` puts its methods, and as it stands with none. */
+export function inChosenOrder(
+	offered: readonly PaymentMethod[],
+	choice: GivingChoice | null
+): readonly PaymentMethod[] {
+	if (choice === null) return offered;
+	return choice.flatMap(({ method }) => offered.filter((rail) => CHOSEN_AS[rail] === method));
+}
+
+/** `choice` with only the frequencies `keeps` answers for. */
+export function narrowed(
+	choice: GivingChoice,
+	keeps: (method: ChoosableMethod, frequency: Frequency) => boolean
+): GivingChoice {
+	return choice.map(({ method, frequencies }) => ({
+		method,
+		frequencies: frequencies.filter((frequency) => keeps(method, frequency))
+	}));
+}
 
 /**
- * why `choice` may not be saved, or null. a repeating cadence with no method that repeats is one no
- * donor could give at, so it is refused rather than left out.
+ * what a form offers: its own choice cut to what the site still offers, or the site's where it has
+ * none. null is neither having chosen, which narrows nothing. it may come out with no way to give.
  */
-export function choiceProblem(choice: GivingChoice): ChoiceProblem | null {
-	if (choice.paymentMethods.length === 0) return 'no_method';
-	if (choice.frequencies.length === 0) return 'no_frequency';
-	const repeating = choice.frequencies.some((frequency) => frequency !== 'one_time');
-	return repeating && !choice.paymentMethods.some(repeatsAGift) ? 'nothing_repeats' : null;
+export function choiceOnForm(
+	site: GivingChoice | null,
+	own: GivingChoice | null
+): GivingChoice | null {
+	if (own === null) return site;
+	return narrowed(own, (method, frequency) => choiceTakes(site, method, frequency));
+}
+
+/** what staff choose among for the whole site: `methods`, each as often as it can be given here. */
+export function waysHere({
+	methods,
+	frequencies
+}: {
+	readonly methods: readonly ChoosableMethod[];
+	readonly frequencies: readonly Frequency[];
+}): GivingChoice {
+	return methods.map((method) => ({
+		method,
+		frequencies: frequenciesTaken(method).filter(
+			(frequency) => frequency === 'one_time' || frequencies.includes(frequency)
+		)
+	}));
+}
+
+/** what a form's own choice picks from: what the site can take, as the site's choice leaves it. */
+export function siteOffers(offer: {
+	readonly methods: readonly ChoosableMethod[];
+	readonly frequencies: readonly Frequency[];
+	readonly choice: GivingChoice | null;
+}): GivingChoice {
+	const here = waysHere(offer);
+	const kept =
+		offer.choice === null
+			? here
+			: narrowed(offer.choice, (method, frequency) => choiceTakes(here, method, frequency));
+	return kept.filter(({ frequencies }) => frequencies.length > 0);
 }
 
 /**
@@ -150,10 +177,14 @@ export function choiceProblem(choice: GivingChoice): ChoiceProblem | null {
  * (`takesBenefit` in ./benefit.ts, and one-time alone).
  */
 export function leavesNoGift(choice: GivingChoice, givesBack: boolean): boolean {
-	const methods = givesBack ? choice.paymentMethods.filter(takesBenefit) : choice.paymentMethods;
-	if (methods.length === 0) return true;
-	if (choice.frequencies.includes('one_time')) return false;
-	return givesBack || choice.frequencies.length === 0 || !methods.some(repeatsAGift);
+	return !choice.some(({ method, frequencies }) =>
+		frequencies.some((frequency) => !givesBack || takesWithBenefit(method, frequency))
+	);
+}
+
+/** whether a form that gives something back takes a gift by `method` at `frequency`. */
+export function takesWithBenefit(method: ChoosableMethod, frequency: Frequency): boolean {
+	return frequency === 'one_time' && takesBenefit(method);
 }
 
 /** what one screen drew, what staff ticked on it, and the order it held every method in. */
@@ -165,68 +196,38 @@ export type SubmittedChoice = {
 };
 
 /**
- * the choice to store: what was ticked, and every member of `prior` the screen did not draw, so a
- * method or a cadence the deployment cannot take today is neither dropped nor moved by a save made
- * without it.
+ * the choice to store: what was ticked, and every box of `prior` the screen did not draw, so a way
+ * to give the deployment cannot take today is neither dropped nor moved by a save made without it.
+ * a method staff took their last tick off is off whole, so nothing they could not see brings it back.
  */
 export function withUndrawn(
 	prior: GivingChoice,
 	{ shown, ticked, order }: SubmittedChoice
 ): GivingChoice {
-	return {
-		paymentMethods: order.filter((method) =>
-			(shown.paymentMethods.includes(method) ? ticked : prior).paymentMethods.includes(method)
-		),
-		frequencies: FREQUENCIES.filter((frequency) =>
-			(shown.frequencies.includes(frequency) ? ticked : prior).frequencies.includes(frequency)
-		)
-	};
-}
-
-/** the choice a site that has saved none stands on: everything, in the default order. */
-export const EVERY_WAY_TO_GIVE: GivingChoice = {
-	paymentMethods: CHOOSABLE_METHODS,
-	frequencies: FREQUENCIES
-};
-
-/** a method's row on a screen that chooses: whether it is ticked, in the order the rows stand. */
-export type ChoiceRow = { readonly method: ChoosableMethod; readonly on: boolean };
-
-/**
- * a row for each of `available`: what `choice` keeps first and in its order, then the rest unticked.
- * every one ticked where nothing is chosen yet.
- */
-export function choiceRows(
-	available: readonly ChoosableMethod[],
-	choice: GivingChoice | null
-): ChoiceRow[] {
-	if (choice === null) return available.map((method) => ({ method, on: true }));
-	const on = choice.paymentMethods.filter((method) => available.includes(method));
-	return [
-		...on.map((method) => ({ method, on: true })),
-		...available.filter((method) => !on.includes(method)).map((method) => ({ method, on: false }))
-	];
+	return order.map((method) => {
+		const drawn = (frequency: Frequency) => choiceTakes(shown, method, frequency);
+		const held = FREQUENCIES.filter((frequency) => choiceTakes(prior, method, frequency));
+		const now = FREQUENCIES.filter(
+			(frequency) => drawn(frequency) && choiceTakes(ticked, method, frequency)
+		);
+		const turnedOff = now.length === 0 && held.some(drawn);
+		return {
+			method,
+			frequencies: FREQUENCIES.filter(
+				(frequency) =>
+					now.includes(frequency) || (!turnedOff && !drawn(frequency) && held.includes(frequency))
+			)
+		};
+	});
 }
 
 /**
- * whether a screen draws how often a gift may repeat: where one can, or where `choice` leaves
- * one-time out, which the box is there to put back.
+ * whether there is anything to choose among `available`: one method given one way is no choice,
+ * unless `choice` left it out, which its box is there to put back.
  */
-export function drawsFrequencies(
-	available: readonly Frequency[],
-	choice: GivingChoice | null
-): boolean {
-	if (available.some((frequency) => frequency !== 'one_time')) return true;
-	return available.length > 0 && choice !== null && !choice.frequencies.includes('one_time');
-}
-
-/** whether there is anything to choose among `available`: one method given once is no choice. */
 export function drawsChoice(available: GivingChoice, choice: GivingChoice | null): boolean {
-	const { paymentMethods: methods, frequencies } = available;
-	if (methods.length === 0) return false;
-	return (
-		methods.length > 1 ||
-		drawsFrequencies(frequencies, choice) ||
-		choiceRows(methods, choice).some((row) => !row.on)
+	const boxes = available.flatMap(({ method, frequencies }) =>
+		frequencies.map((frequency) => choiceTakes(choice, method, frequency))
 	);
+	return boxes.length > 1 || boxes.includes(false);
 }
