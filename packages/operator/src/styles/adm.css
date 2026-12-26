@@ -3719,6 +3719,7 @@
 
 	.adm-setting {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--admin-space-1) var(--admin-space-6);
 		align-items: baseline;
 		padding-block: var(--admin-space-5);
