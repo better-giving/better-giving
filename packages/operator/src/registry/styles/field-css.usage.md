@@ -25,15 +25,15 @@ Import `styles/variables.css` and `styles/field-css.css`:
 - `ds-field-input-container`: a wrapper that carries the control's look around an input of its own (the ring and states follow the input inside it). Put a bare input in it: the class takes away the input's own edge, fill and focus outline and gives it the field's padding, so the container draws one edge and one ring.
 - `ds-field-affix` with `ds-field-prefix` or `ds-field-suffix`: a sign or unit inside a `ds-field-input-container`, before or after its input (see below).
 - `ds-field-meta` and `ds-field-counter`: the message slot of a field with a character limit, the message at the start and the counter at the end (see below).
-- `ds-field-err`: the message under the control, 4px below it, starting at the control's start edge (`text-align: start`). When it is empty it takes no room.
+- `ds-field-err`: what is wrong, 4px below the control, starting at its start edge (`text-align: start`), in `--gray-12` at 14px. The control's destructive edge is the only color. When it is empty it takes no room. What to do about it goes under it in a `ds-field-help` (see below).
 - Every message line (`ds-field-err`, `ds-field-error`, `ds-field-warn`, `ds-field-help`, `ds-block-note` and `ds-field-counter`) sets its own weight, 400 (the counter's over state stays 600, on purpose), so one placed inside bold text (a label, a heading, a bold cell) is not bold; the `field-err`, `field-error`, `field-warn` and `field-help` classes of the `tokens` item do the same.
 - `ds-field-warn`: a message that does not block, in the same slot as the error: warning ink and a 12px mark, the edge unchanged, never `aria-invalid`. Show one message at a time; when there is an error, leave the warning out. When it is empty it takes no room but stays rendered, so it stays a live region.
-- `ds-field-help`: the hint under the control, 4px below the message (or the input), small and muted. When it is empty it takes no room.
+- `ds-field-help`: a line in `--gray-11` at 12px, 4px below what comes before it: what to do about an error, or the hint under the control. When it is empty it takes no room.
 - `ds-block-note`, with `ds-block-note-error` for an error: a line for a whole block or card (see below).
 - `ds-field-input-mono`: with `ds-field-input`, for a key, secret or id: the mono face, no ligatures, an ellipsis when it overflows, the same size. Read-only keeps the muted fill and takes full ink.
 - `ds-sr-only`: text for assistive technology only, such as the "Warning: " before a warning.
 - The label, the hint and both error classes set their own margins, so a `<p>` or `<label>` renders the same with or without a CSS reset.
-- `ds-field-error`: the same message taken out of the flow, over the field's bottom edge, on the input's start edge. The container needs `position: relative`.
+- `ds-field-error`: the error taken out of the flow, 4px below the container on its start edge. A long one grows down, over what follows. The container needs `position: relative`; one line needs 24px clear under it.
 
 ## A prefix or a suffix
 
@@ -84,9 +84,25 @@ A `ds-field-input-container` holding a `ds-field-affix` becomes a flex row, cent
 
 The message comes first and the hint under it, in the markup, on screen and in `aria-describedby`. Keep the warning's paragraph in the page while it is empty and fill it when the warning applies, so the polite live region reads it out.
 
+## An error and what to do about it
+
+```html
+<div class="ds-field">
+  <label class="ds-label" for="tax-id">Tax ID</label>
+  <input class="ds-field-input" id="tax-id" name="tax_id" inputmode="numeric"
+         aria-describedby="tax-id-err tax-id-fix" aria-errormessage="tax-id-err" aria-invalid="true">
+  <p class="ds-field-err" id="tax-id-err">A digit is missing.</p>
+  <p class="ds-field-help" id="tax-id-fix">Enter nine digits, like 12-3456789.</p>
+</div>
+```
+
+Fill the second line only while the error shows, and leave it out when the error already says what to do.
+
+An error takes no icon. Where no edge turns red, its words are red instead, in `--destructive-subtle-fg` at the same size: a `ds-field-err` straight inside a `ds-check-group`, a `ds-block-note-error`, the error after a held picture or during an upload in `file-dropzone-css`, and the error in a `spam-check-css` slot with no box of its own. The `checkbox-css` note has the whole group.
+
 ## A note for a whole block
 
-`ds-block-note` is one plain line of help for a whole block or card rather than one field ("3 more settings can be changed in the chat"); `ds-block-note ds-block-note-error` is an error about the whole section. It is the field hint's styling used above field level, so it ships here beside `ds-field-help`, sharing its rule (size, ink, line height and wrapping follow the hint's); it sits in a card as well as in any other block. It carries no outer spacing; place it with your own class. The error takes the field error's `--destructive-subtle-fg` ink at the same size. When it is empty it stays in the page with no height and no margin, so an error note works as a live region; it takes no room in a block of its own, but inside a flex or grid container with a `gap` it is still an item, so its container draws a gap beside it: leave the gap off that container, or place the note where there is none. The React twin is `BlockNote` in the `input` item.
+`ds-block-note` is one plain line of help for a whole block or card rather than one field ("3 more settings can be changed in the chat"); `ds-block-note ds-block-note-error` is an error about the whole section. It is the field's hint and error styling used above field level, so it ships here beside `ds-field-help`, sharing its rule (size, ink, line height and wrapping follow the hint's); it sits in a card as well as in any other block. It carries no outer spacing; place it with your own class. The error takes the field error's size, in red words, since a block has no red edge. What to do about it goes under it in a `ds-field-help`, and both lines go in one live region, so both are read out. An empty `ds-block-note` stays in the page with no height and no margin, so an error note works as a live region; it takes no room in a block of its own, but inside a flex or grid container with a `gap` it is still an item, so its container draws a gap beside it: leave the gap off that container, or place the note where there is none. The React twin is `BlockNote` in the `input` item.
 
 ```html
 <form id="alerts" aria-labelledby="alerts-title" aria-describedby="alerts-note">
@@ -95,8 +111,17 @@ The message comes first and the hint under it, in the markup, on screen and in `
   <p class="ds-block-note" id="alerts-note">3 more settings can be changed in the chat.</p>
 </form>
 <button type="submit" class="ds-btn ds-btn-primary" form="alerts" aria-describedby="alerts-error">Save changes</button>
-<p class="ds-block-note ds-block-note-error" id="alerts-error" role="status" aria-live="polite" aria-atomic="true"></p>
+<div id="alerts-error" role="status" aria-live="polite" aria-atomic="true"></div>
 ```
+
+When the save fails, write both lines into that region:
+
+```html
+<p class="ds-block-note ds-block-note-error">These settings could not be saved.</p>
+<p class="ds-field-help">Check your connection, then save again.</p>
+```
+
+An error of one line can be its own region: put the `id`, `role="status"` and the two `aria-` attributes on an empty `ds-block-note ds-block-note-error`, and write the words into it.
 
 - Help is plain text: give it an `id` and name it from the block's root with `aria-describedby`.
 - An error is a polite live region kept in the page from the start, empty: `role="status"`, with `aria-live="polite"` and `aria-atomic="true"` beside it, which `role="status"` implies but older screen readers need written out. Write its text when the error happens (for an error known at load, write it after the page has loaded, a frame after the region is in the page), so it is announced; to say the same error again, empty it, then write it again. An error that is in the markup at load is not announced.
@@ -203,7 +228,7 @@ Standalone `ds-field` markup outside `ds-field-grid` needs neither `ds-field-hea
 ## Accessibility
 
 - Every control needs a `<label for>` or `aria-label`.
-- Link the message and the hint with `aria-describedby`, message first, and set `aria-invalid="true"` when the error shows, never for a warning.
+- Link the message, what to do about it and the hint with `aria-describedby`, in that order, and set `aria-invalid="true"` when the error shows, never for a warning.
 - Give a mono input `spellcheck="false"`, `autocomplete="off"` and `autocapitalize="off"`.
 - The star and "(optional)" are drawn by CSS with empty alt text (`content: " *" / ""`), so they stay out of the label's accessible name: a screen reader says "Email", not "Email star". Say that a field is required with `required` or `aria-required="true"` on the input, or in the label text.
 

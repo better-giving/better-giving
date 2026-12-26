@@ -54,6 +54,11 @@
   --ds-avatar: calc(var(--ds-spacing) * 10);
   font-size: var(--ds-text-sm);
 }
+.ds-avatar-lg-plus {
+  --ds-text-base: calc(1 * var(--ds-rem, 1rem));
+  --ds-avatar: calc(var(--ds-spacing) * 12);
+  font-size: var(--ds-text-base);
+}
 .ds-avatar-xl {
   --ds-text-xl: calc(1.25 * var(--ds-rem, 1rem));
   --ds-avatar: calc(var(--ds-spacing) * 16);
@@ -65,7 +70,7 @@
   font-size: var(--ds-text-3xl);
 }
 
-/* the square tile: the control corner up to 40px, the card corner above */
+/* the square tile: the control corner up to 48px, the card corner above */
 .ds-avatar-square {
   border-radius: var(--radius);
 }
@@ -116,6 +121,18 @@
 .ds-avatar-logo .ds-avatar-img,
 .ds-avatar-xs .ds-avatar-img {
   background-color: inherit;
+}
+/* the hairline takes 1px of the tile's corner. the image lies over it with a
+   clear edge of its own, so its corner is the tile's inner one whatever radius
+   the tile has; without the edge a sliver of fill shows in each corner. the
+   auto margin centers it: at a fractional pixel ratio the browser draws a 1px
+   edge thinner than 1px, and a box sized in px would cover the hairline */
+.ds-avatar-logo:not(.ds-avatar-xs) .ds-avatar-img {
+  box-sizing: content-box;
+  inset: -1px;
+  margin: auto;
+  border: 1px solid transparent;
+  background-clip: padding-box;
 }
 
 /* a button or a link: secondary hovered, active pressed and held open, the
@@ -172,10 +189,11 @@
 .ds-avatar-group > .ds-avatar:not(:first-child) {
   margin-inline-start: calc(var(--ds-avatar-overlap) * -1);
 }
-/* initials and glyphs center in the part the next avatar leaves uncovered */
+/* initials and glyphs center in the part the next avatar leaves uncovered; an
+   image, or an inline svg on a logo tile, in the middle of its own disc */
 .ds-avatar-group
   > .ds-avatar:not(:last-child, .ds-avatar-xs)
-  > :not(.ds-avatar-img) {
+  > :not(img, .ds-avatar-logo > svg) {
   margin-inline-end: calc(var(--ds-avatar-overlap) + var(--ds-avatar-ring-w));
 }
 .ds-avatar-group > .ds-avatar-sm {

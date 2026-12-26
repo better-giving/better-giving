@@ -3,7 +3,8 @@
 // that holds the list and finds the parts inside it, never in the document, so
 // it works the same in a shadow root:
 //   the first <ul> or <ol>: its children are the rows
-//   in a row: its <label>, the row's name, and its [data-ds-grip] button
+//   in a row: its name (the [data-ds-name] element, or else the first <label>),
+//     its checkboxes and its [data-ds-grip] button
 //   beside the list: one empty [role="status"], which says each move
 // who puts the rows in order is the caller's choice:
 //   sortable_list(root);                        the script moves the rows
@@ -32,8 +33,11 @@ export function sortable_list(root, on_move) {
       row?.querySelector("[data-ds-grip]")
     );
   /** @param {HTMLElement | undefined} row */
-  const name_of = (row) =>
-    row?.querySelector("label")?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+  const name_of = (row) => {
+    const name =
+      row?.querySelector("[data-ds-name]") ?? row?.querySelector("label");
+    return name?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+  };
   // the focused element of the tree the list is in: a shadow root's own
   const focused = () =>
     /** @type {Document | ShadowRoot} */ (list.getRootNode()).activeElement;
@@ -169,7 +173,9 @@ export function sortable_list(root, on_move) {
         Math.max(place(e) - drag.start, boxes[0].top - own.top),
         boxes[boxes.length - 1].bottom - own.bottom
       );
-      const height = own.bottom - own.top;
+      // a neighbour gives way by the held row and the space between two rows
+      const gap = boxes[1] ? boxes[1].top - boxes[0].bottom : 0;
+      const step = own.bottom - own.top + gap;
       // a neighbour gives way once the held row's leading edge is past its middle
       const gives = boxes.map((b, i) => {
         const middle = (b.top + b.bottom) / 2;
@@ -179,7 +185,7 @@ export function sortable_list(root, on_move) {
       });
       drag.to = from - gives.reduce((sum, g) => sum + g, 0);
       all.forEach((r, i) => {
-        const y = i === from ? by : gives[i] * height;
+        const y = i === from ? by : gives[i] * step;
         r.style.translate = y ? `0 ${y}px` : "";
       });
     },
@@ -233,14 +239,17 @@ export function sortable_list(root, on_move) {
   });
   seen.observe(list, { childList: true, characterData: true, subtree: true });
 
-  // with no app to render it, a tick turns its row's grip on or off
+  // with no app to render it, a row's grip is on while any of its boxes is
+  // ticked
   if (!on_move) {
     const sync = () => {
       for (const r of rows()) {
-        const box = r.querySelector('input[type="checkbox"]');
+        const boxes = /** @type {NodeListOf<HTMLInputElement>} */ (
+          r.querySelectorAll('input[type="checkbox"]')
+        );
         const grip = grip_of(r);
-        if (grip && box instanceof HTMLInputElement)
-          grip.disabled = !box.checked;
+        if (grip && boxes.length > 0)
+          grip.disabled = ![...boxes].some((b) => b.checked);
       }
     };
     list.addEventListener("change", sync, { signal });

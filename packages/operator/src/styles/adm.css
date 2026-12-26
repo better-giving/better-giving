@@ -1431,6 +1431,12 @@
 		grid-row: 5;
 	}
 
+	/* the registry draws a refusal in body ink because the box over it turns red. a message with no
+	   refused box beside it, such as an account that could not be read, carries the red itself. */
+	:not(:has([aria-invalid='true'])) > .adm-field__error {
+		color: var(--admin-tone-blocker-ink);
+	}
+
 	/* the same row drawn as a region with nothing on the screen in it (`status` and `statusSaid` in
 	   packages/operator/src/components/forms/Field.jsx): it is on the page so that its first words
 	   are a change a reader is told about, and it holds no room until it has words to see — the
@@ -3037,7 +3043,7 @@
 		--ds-sortable-overlap: var(--admin-space-5);
 	}
 
-	/* the wallets that come with a card gift, stacked beside its name: a hairline round each in place of the group's ring, and each logo in the middle of its circle. */
+	/* the wallets that come with a card gift, stacked beside its name: a hairline round each in place of the group's ring. */
 	.adm-wallets > * {
 		--ds-avatar-overlap: var(--admin-space-2);
 		border-color: var(--input);
@@ -3047,10 +3053,6 @@
 	.adm-wallets__mark {
 		inline-size: 0.875rem; /* raw-length-ok: a shape, inside a 24px circle. */
 		block-size: 0.875rem; /* raw-length-ok: as above. */
-	}
-
-	.adm-wallets > * > .adm-wallets__mark {
-		margin-inline-end: 0;
 	}
 
 	/* a stated value is not a disabled input: a greyed control reads as something the

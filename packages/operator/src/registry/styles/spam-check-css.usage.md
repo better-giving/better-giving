@@ -43,7 +43,7 @@ Set `data-state` on `ds-spam-check`:
 - `error`: `--destructive-subtle` fill, `--destructive-6` edge, `--destructive-subtle-fg` ink, the `circle-x` glyph and Try again.
 - `expired`: the unverified look with "Verification expired. Check the box again."
 - `unavailable` (the script was blocked or failed): the error look, "The check couldn't load." and Reload.
-- `data-invalid` (sent before a pass): the `--destructive` edge. Write "Confirm you're not a robot before sending." into the `ds-field-err`, set `aria-invalid="true"` on the checkbox and move focus to it. Never disable the send button.
+- `data-invalid` (sent before a pass): the `--destructive` edge. Write "Confirm you're not a robot before sending." into the `ds-field-err`, set `aria-invalid="true"` on the checkbox and move focus to it. With `ds-spam-widget`, or no box, there is no edge to turn red, so the message's words are. Never disable the send button.
 
 ## Accessibility
 
