@@ -8789,6 +8789,54 @@ describe('a crypto gift', () => {
 		expect(quantity(card).hasAttribute('aria-describedby')).toBe(false);
 	});
 
+	it.each([
+		['could not be checked', null, COIN_PRICE_FAILED],
+		['is outside the bounds', 95, 'Enter an amount between $5 and $50,000']
+	])(
+		'waits on a Continue pressed before the price, then says so where the price %s',
+		async (_answer, minor, sentence) => {
+			const card = await mount({ config: CRYPTO, ports: { estimate: async () => minor } });
+			await give(card, KEYS.USDT ?? '');
+			type(quantity(card), '0.005');
+			proceed(card);
+
+			const button = card.find('.step [part~="action"]');
+			expect(button.getAttribute('aria-busy')).toBe('true');
+			expect(quantity(card).hasAttribute('aria-invalid')).toBe(false);
+			expect(shows(card, '#amount-problem')).toBe('');
+
+			await priced();
+
+			expect(button.hasAttribute('aria-busy')).toBe(false);
+			expect(shows(card, '#amount-problem')).toBe(sentence);
+			expect(quantity(card).getAttribute('aria-invalid')).toBe('true');
+
+			// the same early press on a second try is held again, not marked for the refusal before it.
+			type(quantity(card), '0.006');
+			proceed(card);
+			expect(button.getAttribute('aria-busy')).toBe('true');
+			expect(quantity(card).hasAttribute('aria-invalid')).toBe(false);
+			expect(shows(card, '#amount-problem')).toBe('');
+		}
+	);
+
+	it('drops a held Continue when another coin is picked, and marks nothing in its empty box', async () => {
+		const card = await mount({
+			config: CRYPTO,
+			ports: { estimate: () => new Promise(() => {}) }
+		});
+		await give(card, KEYS.USDT ?? '');
+		type(quantity(card), '0.005');
+		proceed(card);
+		const button = card.find('.step [part~="action"]');
+		expect(button.getAttribute('aria-busy')).toBe('true');
+
+		await give(card, KEYS.BTC ?? '');
+
+		expect(button.hasAttribute('aria-busy')).toBe(false);
+		expect(quantity(card).hasAttribute('aria-invalid')).toBe(false);
+	});
+
 	// a failed price check is never kept as the answer, so picking the same coin again from the panel
 	// asks again; once it priced, the same pick asks nothing and moves nothing.
 	it('asks for the price again when the same coin is picked after a failed check, and not once it priced', async () => {

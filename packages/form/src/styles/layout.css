@@ -935,9 +935,11 @@ form {
 
 /*
  * held under the block: the amount step's free entry is an `.entry` too (`entryTile` in ../views.ts),
- * and this grid reaching it lays its input into one column of the tray.
+ * and this grid reaching it lays its input into one column of the tray. `:not([hidden])` keeps it off
+ * a row hidden for having no figure to state: this selector outranks `[hidden]` at this file's end and
+ * would lay that row out.
  */
-.summary > .entry {
+.summary > .entry:not([hidden]) {
 	display: grid;
 	grid-column: 1 / -1;
 	grid-template-columns: subgrid;

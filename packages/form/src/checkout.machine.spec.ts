@@ -4439,6 +4439,35 @@ describe('what the donor gives', () => {
 		});
 	});
 
+	it('goes on by itself once the price lands, from a Continue pressed before it did', async () => {
+		const { actor, clock } = onCoin({ estimate: async () => 48_210 });
+		actor.send({ type: 'SET_QUANTITY', quantity: '0.005' });
+		actor.send({ type: 'CONTINUE' });
+		expect(actor.getSnapshot().value).toBe('amount');
+
+		clock.advance(ESTIMATE_DEBOUNCE_MS);
+		await settle();
+
+		expect(actor.getSnapshot().value).toBe('details');
+		expect(actor.getSnapshot().context.fv).toMatchObject({
+			amountMinor: 48_210,
+			inKind: { kind: 'coin', coin: 'btc', quantity: '0.005' }
+		});
+	});
+
+	it('forgets a Continue pressed before the price when the donor types another amount', async () => {
+		const { actor, clock } = onCoin({ estimate: async () => 48_210 });
+		actor.send({ type: 'SET_QUANTITY', quantity: '0.005' });
+		actor.send({ type: 'CONTINUE' });
+
+		actor.send({ type: 'SET_QUANTITY', quantity: '0.05' });
+		clock.advance(ESTIMATE_DEBOUNCE_MS);
+		await settle();
+
+		expect(coinEstimate(actor.getSnapshot().context)).toEqual({ status: 'priced', minor: 48_210 });
+		expect(actor.getSnapshot().value).toBe('amount');
+	});
+
 	it('decides a stock gift as a decimal count of shares, with nothing priced', () => {
 		const { actor, calls, clock } = harness({ config: EVERYTHING });
 		actor.send({ type: 'SET_UNIT', unit: { kind: 'stock', ticker: 'AAPL' } });
