@@ -355,7 +355,7 @@ describe('the amount step', () => {
 		expect(actor.getSnapshot().value).toBe('amount');
 	});
 
-	it('refuses cents on a gift from a fund, which grants whole dollars, and on no other rail', () => {
+	it('refuses cents on a gift from a fund, which grants whole dollars, and not on a card', () => {
 		const { actor } = harness({ config: { ...CONFIG, paymentMethods: ['card', 'daf'] } });
 		actor.send({ type: 'PICK_METHOD', method: 'daf' });
 		actor.send({ type: 'SET_AMOUNT', amountMinor: 2550 });

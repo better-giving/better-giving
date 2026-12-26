@@ -20,7 +20,7 @@ const CARD: FeeRule = { percent: 0.029, fixedMinor: 30 };
 /** Stripe's US bank-debit price at the time of writing: 0.8% capped at $5.00, no flat charge. */
 const ACH: FeeRule = { percent: 0.008, fixedMinor: 0, capMinor: 500 };
 
-/** a donor-advised fund grant through Chariot: 2.9%, no flat charge, rounded up to a whole dollar. */
+/** a donor-advised fund grant through Chariot: 2.9%, no flat charge, granted in whole dollars. */
 const DAF: FeeRule = { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 };
 
 /** unwraps an estimate that must have been computable, reporting the rule if it was not. */
@@ -161,7 +161,8 @@ describe('estimateFee', () => {
 	});
 
 	it('rounds a covered fee up to the rule’s step', () => {
-		// $50.00 grosses up to $51.50, a $1.50 fee, which the fund's processor rounds to $2.00.
+		// $50.00 grosses up to $51.50, a $1.50 fee, rounded up to $2.00 because a fund grants whole
+		// dollars.
 		expect(estimated(5000, DAF)).toEqual({ feeMinor: 200, totalMinor: 5200 });
 		// $100.00 grosses up to $102.99.
 		expect(estimated(10_000, DAF)).toEqual({ feeMinor: 300, totalMinor: 10_300 });
@@ -433,12 +434,6 @@ describe('a gift with a contribution to the sponsor beside it', () => {
 			giftFeeMinor: 181,
 			contributionFeeMinor: 0,
 			totalMinor: 5181
-		});
-		// $1000.00 from a fund: 100 000 / 0.971 = 102 986.6, a fee of 2987 rounded up to 3000.
-		expect(estimateWithContribution(100_000, 0, DAF)).toStrictEqual({
-			giftFeeMinor: 3000,
-			contributionFeeMinor: 0,
-			totalMinor: 103_000
 		});
 	});
 

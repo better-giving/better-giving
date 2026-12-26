@@ -157,7 +157,8 @@ export function estimateFee(amountMinor: number, rule: FeeRule | undefined): Fee
 		cap === undefined ? grossedUp : Math.min(grossedUp, amountMinor + cap + rule.fixedMinor);
 	// rounding the solved fee up is exact rather than approximate: a stepped fee `k·step` nets the
 	// gift exactly when `min(percent·(amount + k·step), cap) + fixed <= k·step`, and the smallest
-	// such `k·step` is the unrounded fee rounded up — so the larger total is never charged a step more.
+	// such `k·step` is the unrounded fee rounded up — so `estimateDeductedFee` finds that same step
+	// in the larger total.
 	const feeMinor = roundUp(unrounded - amountMinor, rule.roundUpMinor);
 	const totalMinor = amountMinor + feeMinor;
 	if (!Number.isSafeInteger(totalMinor)) return null;
