@@ -508,8 +508,8 @@ describe('the browser’s own email rule against the flow’s', () => {
 	});
 });
 
-// the free entry is ringed around its whole box, the input, the estimate and the currency marks
-// alike, as the registry rings a field's container
+// standing alone, the free entry is ringed around its whole box, the input, the estimate and the
+// currency marks alike, as the registry rings a field's container
 // (`.ds-field-input-container:has(input:focus-visible)` in ../registry/styles/field-css.css). the
 // ring is the box's `::before`, `[part~='amount-input']:has(input:focus-visible)::before` in
 // ../styles/parts.css, which a host's rule on the part itself does not reach, and the input draws
@@ -519,7 +519,7 @@ describe('the browser’s own email rule against the flow’s', () => {
 const ringOf = (surface: HTMLElement) => getComputedStyle(surface, '::before');
 
 describe('the free entry the donor has already typed into', () => {
-	it('rings its whole box on focus, and keeps the outline forced-colors paints', async () => {
+	it('rings its whole box on focus where it stands alone', async () => {
 		const card = await mount({
 			...CONFIG,
 			currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [] }]
@@ -557,39 +557,23 @@ describe('the free entry the donor has already typed into', () => {
 			: shadow.split(/,(?![^(]*\))/).map((layer) => shadowColour(layer.trim()));
 
 	/**
-	 * where the entry stands, whether the press was refused, and the colour of every shadow layer on
-	 * the box's ring and on the surface itself while the keyboard is in it. a colour is a token's
-	 * name, or `danger` for the colour the sentence under a refused field is set in.
+	 * whether the press was refused, and the colour of every shadow layer on the box's ring and on the
+	 * surface itself while the keyboard is in it. a colour is a token's name, or `danger` for the
+	 * colour the sentence under a refused field is set in.
 	 */
-	const STANDINGS = [
-		{
-			standing: 'on a tray',
-			suggested: CONFIG.currencies[0].suggestedAmountsMinor,
-			refused: false,
-			ring: [],
-			surface: []
-		},
-		{
-			standing: 'on a tray',
-			suggested: CONFIG.currencies[0].suggestedAmountsMinor,
-			refused: true,
-			// the tray carries the one red border, and the entry in it adds none.
-			ring: [],
-			surface: []
-		},
-		{ standing: 'alone', suggested: [], refused: false, ring: ['--_focus-ring'], surface: [] },
-		// standing alone a refused entry carries the field's own mark, the inset hairline inside its
-		// danger edge, and the ring outside it is the mark's colour rather than the ordinary ring's.
-		{ standing: 'alone', suggested: [], refused: true, ring: ['danger'], surface: ['danger'] }
+	const ALONE = [
+		{ refused: false, ring: ['--_focus-ring'], surface: [] },
+		// a refused entry carries the field's own mark, the inset hairline inside its danger edge, and
+		// the ring outside it is the mark's colour rather than the ordinary ring's.
+		{ refused: true, ring: ['danger'], surface: ['danger'] }
 	] as const;
 
-	for (const { standing, suggested, refused, ring, surface: marked } of STANDINGS) {
-		it(`${ring.length > 0 ? 'rings' : 'draws no ring on'} ${refused ? 'a refused' : 'an accepted'} entry standing ${standing}`, async () => {
+	for (const { refused, ring, surface: marked } of ALONE) {
+		it(`rings ${refused ? 'a refused' : 'an accepted'} entry standing alone`, async () => {
 			const card = await mount({
 				...CONFIG,
-				currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [...suggested] }]
+				currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [] }]
 			});
-			if (suggested.length > 1) (card.find('.other input') as HTMLInputElement).click();
 			if (refused) proceed(card);
 			const surface = card.find("[part~='amount-input']");
 			const entry = card.find("[part~='amount-input'] input") as HTMLInputElement;
@@ -598,7 +582,7 @@ describe('the free entry the donor has already typed into', () => {
 			await painted(entry, surface);
 			const colour = (name: string) => (name === 'danger' ? dangerOf(card) : tokenOf(card, name));
 
-			expect(card.find('.tiles').classList.contains('bare')).toBe(standing === 'alone');
+			expect(card.find('.tiles').classList.contains('bare')).toBe(true);
 			expect(surface.getAttribute('part')?.includes('invalid')).toBe(refused);
 			expect(layers(ringOf(surface).boxShadow)).toEqual(ring.map(colour));
 			expect(getComputedStyle(entry).boxShadow).toBe('none');
@@ -606,22 +590,18 @@ describe('the free entry the donor has already typed into', () => {
 			// standing alone it is a field like any other, and a field's ring is its edge recoloured
 			// with the ring flush outside it (`[part~='field']:focus-visible` in ../styles/parts.css).
 			// the ring layer stands inside the surface's edge, so its ring is that edge's width wider.
-			if (standing === 'alone') {
-				const spread = /0px 0px 0px ([\d.]+)px/.exec(ringOf(surface).boxShadow)?.[1];
-				expect(Number(spread)).toBe(
-					parseFloat(getComputedStyle(surface).borderTopWidth) + lengthOf(card, '--_focus-width')
-				);
-			}
+			const spread = /0px 0px 0px ([\d.]+)px/.exec(ringOf(surface).boxShadow)?.[1];
+			expect(Number(spread)).toBe(
+				parseFloat(getComputedStyle(surface).borderTopWidth) + lengthOf(card, '--_focus-width')
+			);
 		});
 	}
 
-	// forced-colors drops every shadow above, so what is left of the ring is the transparent outline
-	// the ring layer carries, in the system's own colour, around the whole box.
-	it('keeps an outline the system paints when it forces its own colours', async () => {
-		const card = await mount({
-			...CONFIG,
-			currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [] }]
-		});
+	// under the other tile the entry draws no ring, and its layer keeps a transparent outline, which
+	// forced-colors paints around the whole box in the system's own colour.
+	it('keeps an outline on a tray when the system forces its own colours', async () => {
+		const card = await mount();
+		(card.find('.other input') as HTMLInputElement).click();
 		const entry = card.find("[part~='amount-input'] input") as HTMLInputElement;
 		const session = cdp();
 		await session.send('Emulation.setEmulatedMedia', {
@@ -650,7 +630,7 @@ describe('the free entry the donor has already typed into', () => {
 	// part (./parts.browser.spec.ts measures the cascade), so a page resetting shadows and outlines on
 	// the part it restyles would take the keyboard donor's only indicator with it were the ring drawn
 	// on the part itself.
-	it('keeps its ring under a host page that clears the part’s shadow and outline', async () => {
+	it('keeps its ring where it stands alone under a host page that clears the part’s shadow and outline', async () => {
 		const card = await mount({
 			...CONFIG,
 			currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [] }]

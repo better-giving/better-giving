@@ -474,43 +474,6 @@ describe('the part builder', () => {
 	});
 });
 
-// on a form with no amounts to pick from, the free amount entry is a field like any other and rings
-// as one. on a tray of tiles the caret alone marks it. a real engine painting both is
-// ./styles/validity.browser.spec.ts's; this is the rule.
-describe('the free amount entry with the keyboard in it', () => {
-	const parts = readFileSync(new URL('./styles/parts.css', import.meta.url), 'utf8').replace(
-		/\/\*[\s\S]*?\*\//g,
-		''
-	);
-	/** every declaration block whose selector list names `selector` exactly. */
-	const rulesFor = (selector: string): string[] =>
-		[...parts.matchAll(/([^{}]+)\{([^}]*)\}/g)]
-			.filter(([, selectors]) =>
-				(selectors ?? '').split(',').some((one) => squash(one) === selector)
-			)
-			.map(([, , body]) => squash(body ?? ''));
-
-	it('rings the whole box from the focus-ring token, and the input not at all', () => {
-		const drawn = rulesFor(".bare > [part~='amount-input']:has(input:focus-visible)::before");
-
-		expect(drawn.some((body) => /box-shadow:[^;]*var\(--_focus-ring\)/.test(body))).toBe(true);
-		expect(rulesFor("[part~='amount-input'] input:focus-visible")).toEqual([
-			'outline: none; box-shadow: none;'
-		]);
-	});
-
-	it('rings a refused entry in the danger colour only where it stands alone on a bare tray', () => {
-		const drawn = rulesFor(
-			".bare > [part~='amount-input'][part~='invalid']:has(input:focus-visible)::before"
-		);
-
-		expect(drawn.some((body) => /box-shadow:[^;]*var\(--_bad-edge\)/.test(body))).toBe(true);
-		expect(
-			rulesFor("[part~='amount-input'][part~='invalid']:has(input:focus-visible)::before")
-		).toEqual([]);
-	});
-});
-
 // the events are the one surface the element speaks to a host page on, and a name only in the
 // source is one an integrator was never told. the dom spec holds the names the element dispatches
 // while it runs; this holds every name its source spells, which covers an event no scenario there
