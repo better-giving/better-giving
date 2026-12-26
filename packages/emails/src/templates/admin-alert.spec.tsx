@@ -19,6 +19,9 @@ function rendered(overrides: Partial<AdminAlertData> = {}) {
 	return renderEmail(adminAlert.template(data(overrides)));
 }
 
+/** what a reader of the HTML arm sees, past the tags that set a label apart from its value. */
+const wordsOf = (html: string) => html.replace(/<[^>]+>/g, '');
+
 describe('adminAlert.template', () => {
 	it('uses the headline as the subject, with no bracketed prefix', async () => {
 		const message = await rendered();
@@ -27,7 +30,7 @@ describe('adminAlert.template', () => {
 
 	it('carries the headline, body, facts and action in both arms', async () => {
 		const message = await rendered();
-		for (const arm of [message.text, message.html]) {
+		for (const arm of [message.text, wordsOf(message.html)]) {
 			expect(arm).toContain('A Stripe webhook could not be processed');
 			expect(arm).toContain('The books are unchanged.');
 			expect(arm).toContain('Event: evt_123');
@@ -79,7 +82,7 @@ describe('adminAlert.template', () => {
 			facts: [{ label: 'Amount', value: 'USD 100.00' }],
 			action: null
 		});
-		for (const arm of [message.text, message.html]) {
+		for (const arm of [message.text, wordsOf(message.html)]) {
 			expect(arm).toContain('Amount: USD 100.00');
 			expect(arm).not.toContain('What to do');
 		}

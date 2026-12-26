@@ -35,8 +35,9 @@ describe('cryptoPending.template — where a donor sends a crypto gift', () => {
 		);
 	});
 
-	it('names the coin with its network beside it, in both arms', async () => {
-		for (const arm of await arms()) expect(arm).toContain('Tether USD (TRX network)');
+	it('names the coin and its network, each on its own row in the text arm', async () => {
+		const [text] = await arms();
+		expect(text).toContain('\nCoin          Tether USD\nNetwork       TRX\n');
 	});
 
 	/** a decimal string survives a float by nothing: past 17 digits a parse would round it. */
@@ -59,7 +60,9 @@ describe('cryptoPending.template — where a donor sends a crypto gift', () => {
 	});
 
 	it('warns that another network cannot be received', async () => {
-		for (const arm of await arms()) {
+		const message = await renderEmail(cryptoPending.template(data()));
+		// the network is an element of its own in the html arm, so the sentence is read past its tags.
+		for (const arm of [message.text, message.html.replace(/<[^>]+>/g, '')]) {
 			expect(arm).toContain('Send on the TRX network only.');
 		}
 	});
@@ -111,9 +114,9 @@ describe('cryptoPending.template — the memo', () => {
 	});
 
 	/** the address rows sit in order, the memo after the address it belongs to. */
-	it('orders coin, amount, address, memo, send-by in both arms', async () => {
+	it('orders coin, network, amount, address, memo, send-by in both arms', async () => {
 		for (const arm of await arms({ memo: '104729', memoRequired: true })) {
-			const order = ['Coin', 'Amount today', 'Address', 'Memo', 'Send by'].map((label) =>
+			const order = ['Coin', 'Network', 'Amount today', 'Address', 'Memo', 'Send by'].map((label) =>
 				arm.indexOf(label)
 			);
 			expect(order).toEqual([...order].sort((a, b) => a - b));

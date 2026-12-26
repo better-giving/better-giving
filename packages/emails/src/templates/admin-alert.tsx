@@ -1,5 +1,15 @@
 import { Fragment, type CSSProperties } from 'react';
-import { BANNER_BG, box, FONT_MONO, LH_CODE, RADIUS, SPACE_6, TEXT_CODE } from '../tokens';
+import {
+	BANNER_BG,
+	box,
+	FONT_MONO,
+	FONT_SANS,
+	INK_MUTED,
+	LH_CODE,
+	RADIUS,
+	SPACE_6,
+	TEXT_CODE
+} from '../tokens';
 import { Divider, Heading, Layout, Paragraph, SmallPrint } from '../components/layout';
 import type { EmailTemplate } from '../template';
 
@@ -73,14 +83,10 @@ export function template(data: AdminAlertData): EmailTemplate {
 /** why it arrived, said on every message: a member is reading it in their own inbox. */
 export const FOOTER = 'Sent by your donations app to every member.';
 
-/** `label: value`, one per line, in both arms. */
-function factLines(facts: readonly AlertFact[]): string[] {
-	return facts.map((fact) => `${fact.label}: ${fact.value}`);
-}
-
 /**
- * the machine-readable half, set in monospace so an id can be read character by character and
- * compared against the one on a dashboard.
+ * the machine-readable half, `label: value` in both arms. a value is set in monospace so an id can be
+ * read character by character and compared against the one on a dashboard, and its label is not, so
+ * neither reads as part of the other.
  *
  * one paragraph broken by `<br>` rather than a list: a client that drops the styling still leaves
  * one fact per line, and a `<ul>` would add a bullet to a value somebody is about to copy.
@@ -88,10 +94,10 @@ function factLines(facts: readonly AlertFact[]): string[] {
 export function Facts({ facts }: { readonly facts: readonly AlertFact[] }) {
 	return (
 		<p style={FACTS_STYLE}>
-			{factLines(facts).map((line, index) => (
-				<Fragment key={line}>
+			{facts.map(({ label, value }, index) => (
+				<Fragment key={`${label}: ${value}`}>
 					{index === 0 ? null : <br />}
-					{line}
+					<span style={FACT_LABEL_STYLE}>{label}:</span> {value}
 				</Fragment>
 			))}
 		</p>
@@ -104,6 +110,8 @@ const FACTS_STYLE: CSSProperties = {
 	fontSize: TEXT_CODE,
 	lineHeight: LH_CODE
 };
+
+const FACT_LABEL_STYLE: CSSProperties = { fontFamily: FONT_SANS, color: INK_MUTED };
 
 /** the one instruction on the page, set apart as `.adm-banner` sets a note: by its tint, no edge. */
 const ACTION_STYLE: CSSProperties = {
