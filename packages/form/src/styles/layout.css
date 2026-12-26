@@ -345,7 +345,7 @@ form {
 }
 
 /*
- * the thank-you's employer ask (../employer-ask.ts), under the receipt and a divider's step below it.
+ * the thank-you's employer ask (../employer-ask.ts), under the receipt and a step below it.
  * its parts stand at the takeover's own rhythm, the heading tight over its hint, and the status row
  * that replaces the ask puts its mark beside the words it marks.
  */
@@ -1079,7 +1079,7 @@ form {
 }
 
 /*
- * one list, one bordered box, one row per value with a hairline between rows. a row is its label and
+ * one list, one bordered box, one row per value with space between rows. a row is its label and
  * its value, and the control that copies the value at the row's end where it has one.
  *
  * the summary reads across — the label at the start and the value at the end of one line — and the
@@ -1099,10 +1099,6 @@ form {
 	align-items: center;
 	column-gap: var(--_sp3);
 	padding-block: var(--_sp3);
-}
-
-.pledge-row + .pledge-row {
-	border-block-start: var(--_border) solid var(--_n6);
 }
 
 /*

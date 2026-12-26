@@ -1316,8 +1316,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * no fill, no frame, no pad. this is a container rather than a control, and a container's edge
  * identifies nothing — a hairline around it reads as a box a donor is meant to do something with,
  * and a fill under it is a second block on the card whose pad pushes every label in off the seam the
- * fields above it sit on. the rules inside it are what the account is read against, and they are
- * the whole of what says where it starts and stops.
+ * fields above it sit on. the rule over the total is what the account is read against, and
+ * space tells its entries apart.
  */
 [part~='summary'] {
 	display: grid;
@@ -1363,8 +1363,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 /*
  * the rule the receipt is read against, and the reason the block reads as a statement of account
- * rather than as a list. it is the only one on every screen but the review step, where the fee row
- * takes a second one to set the decision apart from the entries around it (`.row.fee` below).
+ * rather than as a list. it is the only one the block draws: the entries over it are told apart by
+ * space.
  */
 .row.total {
 	padding-block-start: var(--_sp2);
@@ -1396,13 +1396,11 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * the fee, which is the one line of the receipt a donor operates rather than reads: the decision in
  * the label column, with its figure beside it in the column every other figure is in.
  *
- * set off by a rule of its own while it is a decision, and only then. past the review step the
- * control is gone, the row is an entry in the account like the gift above it, and a second rule
- * inside the block would read as a second total.
+ * set off by a step of its own while it is a decision, and only then. past the review step the
+ * control is gone and the row is an entry in the account like the gift above it.
  */
 .row.fee:has(.fee-decision:not([hidden])) {
 	padding-block-start: var(--_sp2);
-	border-block-start: var(--_border) solid var(--_n6);
 }
 
 /*
@@ -1576,21 +1574,19 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 /*
  * the contribution to the sponsor (`contributionRow` in ../views.ts), on the review step alone: a
- * group between hairlines of its own, in the rule the total is read against, holding one line —
+ * group with a step of its own over and under it, holding one line —
  * the ask at its start and the chips at its end — the custom box under it while the pencil chip is
- * picked, then the refusal and the platform's line. the fee row below draws no rule of its own
- * beside it, so one hairline parts the two. what a pick comes to is the summary's `.row.sponsor`,
+ * picked, then the refusal and the platform's line. the fee row below takes no step of its own
+ * beside it, so one step parts the two. what a pick comes to is the summary's `.row.sponsor`,
  * drawn as the gift's row is.
  */
 .row.contribution {
 	padding-block: var(--_sp2);
-	border-block: var(--_border) solid var(--_n6);
 	row-gap: var(--_sp2);
 }
 
 .row.contribution:not([hidden]) + .row.fee {
 	padding-block-start: 0;
-	border-block-start: 0;
 }
 
 .row.contribution > * {
@@ -2160,14 +2156,10 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the thank-you's employer ask (../employer-ask.ts): a divider off the receipt, its headings at the
+ * the thank-you's employer ask (../employer-ask.ts): its headings at the
  * card's base size under the takeover's own, the tick in the success ink, and the link to the gift
  * page. the send over a blank box is the registry's `button.ds-btn[aria-disabled]`.
  */
-.employer {
-	border-block-start: var(--_border) solid var(--_n6);
-}
-
 .employer [part~='heading'] {
 	font-size: var(--_t-md);
 }
@@ -2587,8 +2579,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 /*
  * a saved pledge's two lists and a stock gift's on the review step (../pledge-screen.ts): one box
  * each on the card's own first ground, which the pending screen's rule below steps to the second,
- * edged with the divider step, and every row ruled off from the last by the same hairline
- * (`.pledge-row` in ./layout.css).
+ * edged with the divider step, and every row told from the last by space (`.pledge-row` in
+ * ./layout.css).
  */
 .pledge-list {
 	border: var(--_border) solid var(--_n6);
