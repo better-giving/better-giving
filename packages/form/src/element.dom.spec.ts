@@ -2821,7 +2821,7 @@ describe('the cause a gift is credited to', () => {
 		return card.shadow.querySelector('#program');
 	}
 
-	/** the receipt's own line, or `null` on a card that states no cause. */
+	/** the receipt's own line, hidden while no cause is chosen, or `null` on a card built without one. */
 	function line(card: Mounted): HTMLElement | null {
 		return card.shadow.querySelector('.row.program');
 	}
@@ -2889,14 +2889,13 @@ describe('the cause a gift is credited to', () => {
 	it('names the pinned cause on the review step', async () => {
 		const card = await reviewing(PINNED);
 
-		expect(card.text('.row.program .row-label')).toBe('Program');
-		expect(card.text('.row.program .program-name')).toBe('Clean water');
+		expect(shows(card, '.row.program')).toBe('ProgramClean water');
 	});
 
 	it('names the cause the donor chose on the review step', async () => {
 		const card = await reviewing(CHOICE, 'Schools');
 
-		expect(card.text('.row.program .program-name')).toBe('Schools');
+		expect(shows(card, '.row.program')).toBe('ProgramSchools');
 	});
 
 	it('draws no program line on the review step where the donor chose none', async () => {
@@ -3063,7 +3062,7 @@ describe('the cause a gift is credited to', () => {
 			expect(pickerRow(card).hidden).toBe(true);
 
 			toReview(card);
-			expect(card.text('.row.program .program-name')).toBe('Schools');
+			expect(shows(card, '.row.program')).toBe('ProgramSchools');
 			card.find('[part~="submit"]').click();
 			await settle();
 
@@ -7686,15 +7685,13 @@ describe('what the donor gives, on the first step', () => {
 		expect(card.text('.takeover [part~="heading"]')).toBe('Thank you');
 	});
 
-	it('names the program picked for a stock gift on its review step', async () => {
-		const card = await giveStock({
-			config: {
-				...WITH_EVERYTHING,
-				program: { mode: 'choice', options: [{ id: 'prg_water', name: 'Clean water' }] }
-			}
-		});
+	it.each<[string, Program]>([
+		['picked', { mode: 'choice', options: [{ id: 'prg_water', name: 'Clean water' }] }],
+		['fixed by the form', { mode: 'pinned', name: 'Clean water' }]
+	])('names the program %s for a stock gift on its review step', async (_, program) => {
+		const card = await giveStock({ config: { ...WITH_EVERYTHING, program } });
 		type(quantity(card), '50');
-		await choose(card, 'program', 'Clean water');
+		if (program.mode === 'choice') await choose(card, 'program', 'Clean water');
 
 		await throughDetails(card);
 
@@ -8563,7 +8560,7 @@ describe('a crypto gift', () => {
 				(dot) => dot.getAttribute('aria-current') === 'step'
 			)
 		).toBe(2);
-		expect(card.text('.step-give [part~="summary"] .row:first-child')).toBe('25 USDT gift$25.00');
+		expect(card.text('.step-give [part~="summary"] .row:first-child')).toBe('25 USDT$25.00');
 		expect(drawn(card.find('.fee-decision'))).toBe(true);
 		expect(card.find('.fee-decision').textContent).toBe('Cover the processing fee');
 		expect(drawn(card.find('[part~="payment"]'))).toBe(false);
@@ -8595,7 +8592,7 @@ describe('a crypto gift', () => {
 
 		expect(action(card).getAttribute('aria-busy')).toBe('true');
 		expect(action(card).textContent).toBe('Continue');
-		expect(card.text('.step-give [part~="summary"] .row:first-child')).toBe('25 USDT gift$25.00');
+		expect(card.text('.step-give [part~="summary"] .row:first-child')).toBe('25 USDT$25.00');
 		expect(drawn(card.find('[part~="payment"]'))).toBe(false);
 	});
 

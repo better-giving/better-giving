@@ -281,8 +281,8 @@ export type State =
 			 */
 			readonly pickedMethod?: PaymentMethod;
 			/**
-			 * present exactly on a stock gift's review step: the gift and the program it goes to, as the
-			 * pledge screens list what was pledged (`pledgeSummary` in ./pledge.ts), in place of a
+			 * present exactly on a stock gift's review step: the gift, and its program where it has one,
+			 * as the pledge screens list what was pledged (`pledgeSummary` in ./pledge.ts), in place of a
 			 * receipt — there is no money to total — and `submitButton` saves the pledge.
 			 */
 			readonly stockSummary?: readonly PledgeRow[];

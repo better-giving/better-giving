@@ -3217,8 +3217,8 @@ export function createCard(
 	});
 	const paymentGroup = make(doc, 'div', { class: 'group' }, [payment]);
 
-	// a stock gift's gift and program, listed the way the pledge screens list what was pledged
-	// (`stockSummary` in ./connect.ts), in place of the receipt.
+	// a stock gift, and its program where it has one, listed the way the pledge screens list what was
+	// pledged (`stockSummary` in ./connect.ts), in place of the receipt.
 	const stockSummary = createPledgeList(doc, 'pledge-summary', 'review-summary');
 	stockSummary.set(null);
 	// built empty, because the sentence it carries is the rail's own decline, which `updatePayment`

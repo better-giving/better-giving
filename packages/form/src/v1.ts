@@ -111,11 +111,12 @@ export type Program =
 	  };
 
 /**
- * what a gift with no cause chosen is called, wherever one is stated.
+ * what a gift with no cause chosen is called, wherever a donor is offered it. the receipt names no
+ * cause on such a gift.
  *
  * a name for the absence, which is what puts it beside the two label tables above rather than in a
- * renderer: the option a picker rests on and the line a receipt states are two readings of one
- * answer, and a second copy of these words is a card that offers one wording and confirms another.
+ * renderer: the option the form's picker rests on and the one a page's own program chooser draws are
+ * one answer, and a second copy of these words is a page and a form that word it differently.
  *
  * it is not a member of anything and travels on no request — an absent `programId` is how the
  * endpoint is told this, so nothing is ever parsed back out of these words.
@@ -364,12 +365,12 @@ export const PAYPAL_SDK_PATH = '/web-sdk/v6/core';
  *
  * `coin` is NOWPayments' own code, lowercased (`usdttrc20`), and it is the value `QuoteRequest.coin`
  * carries back — never the ticker, which names the base asset and is shared by the same asset on
- * several chains. `ticker` is NOWPayments' ticker, lowercased (`usdt`), for display and search only;
- * `coin` still identifies the coin. `network` is the network's own words, already derived from the
- * processor's list by the deployment, and is shown beside the ticker because a deposit sent on the
- * wrong chain reaches no gift. `memoRequired` says a deposit without the payment's memo cannot be
- * matched at all; where it is false the quote's `Deposit.memo` still says whether that one payment
- * carries one.
+ * several chains. `ticker` is NOWPayments' ticker, lowercased (`usdt`), for display, search and
+ * finding Bitcoin to open on; `coin` still identifies the coin. `network` is the network's own
+ * words, already derived from the processor's list by the deployment, and is shown beside the
+ * ticker because a deposit sent on the wrong chain reaches no gift. `memoRequired` says a deposit
+ * without the payment's memo cannot be matched at all; where it is false the quote's `Deposit.memo`
+ * still says whether that one payment carries one.
  *
  * the last three are what a row *shows* rather than what a gift is built from, and all three are
  * optional under this file's add-never-rename rule: a deployment serving none draws the list it drew

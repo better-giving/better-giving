@@ -38,10 +38,9 @@ export const STOCK_SEARCH_FAILED = 'Couldn’t search stocks. Try again in a mom
  * a gift in kind the estimate priced, twice: `figure` as drawn at the end of its box (`~$482.10`),
  * and `description` as the box is described to a screen reader, which states the approximate figure
  * in words instead of the sign (`About $482.10 in US dollars`). the currency is named on a
- * deployment in US dollars alone, the one currency these words are written for. the one builder of
- * both, for the form's own card and the deployment's donor page alike.
+ * deployment in US dollars alone, the one currency these words are written for.
  */
-export function estimateWords(
+function estimateWords(
 	minor: number,
 	config: Priced
 ): { readonly figure: string; readonly description: string } {
@@ -103,7 +102,7 @@ export function coinReview(
 	const added = covers && feeMinor !== null ? money(feeMinor) : null;
 	return {
 		heading: REVIEW,
-		giftLabel: `${figures.quantity} ${figures.ticker.toUpperCase()} gift`,
+		giftLabel: `${figures.quantity} ${figures.ticker.toUpperCase()}`,
 		gift: money(figures.giftMinor),
 		feeSwitch: COVER_THE_FEE,
 		fee: added === null ? null : `+ ${added}`,

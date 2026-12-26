@@ -246,7 +246,7 @@ describe('a coin gift’s review step', () => {
 			})
 		).toEqual({
 			heading: 'Review',
-			giftLabel: '0.025 BTC gift',
+			giftLabel: '0.025 BTC',
 			gift: '$2,250.00',
 			feeSwitch: 'Cover the processing fee',
 			fee: '+ $22.73',
