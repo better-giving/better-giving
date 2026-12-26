@@ -20,7 +20,7 @@ const CARD: FeeRule = { percent: 0.029, fixedMinor: 30 };
 /** Stripe's US bank-debit price at the time of writing: 0.8% capped at $5.00, no flat charge. */
 const ACH: FeeRule = { percent: 0.008, fixedMinor: 0, capMinor: 500 };
 
-/** a donor-advised fund grant through Chariot: 2.9%, no flat charge, rounded up to a whole dollar. */
+/** a donor-advised fund grant through Chariot: 2.9%, no flat charge, granted in whole dollars. */
 const DAF: FeeRule = { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 };
 
 /** unwraps an estimate that must have been computable, reporting the rule if it was not. */
@@ -161,7 +161,8 @@ describe('estimateFee', () => {
 	});
 
 	it('rounds a covered fee up to the rule’s step', () => {
-		// $50.00 grosses up to $51.50, a $1.50 fee, which the fund's processor rounds to $2.00.
+		// $50.00 grosses up to $51.50, a $1.50 fee, rounded up to $2.00 because a fund grants whole
+		// dollars.
 		expect(estimated(5000, DAF)).toEqual({ feeMinor: 200, totalMinor: 5200 });
 		// $100.00 grosses up to $102.99.
 		expect(estimated(10_000, DAF)).toEqual({ feeMinor: 300, totalMinor: 10_300 });
@@ -265,10 +266,10 @@ describe('estimateDeductedFee', () => {
 		});
 	});
 
-	it('charges a covered total no more than the gift it was grossed up from', () => {
-		// the covered total is itself a gift the processor prices, and what it keeps of that total
-		// must be the gift the donor chose — a rounded fee that crossed another step on the larger
-		// total would leave the org short by a whole step.
+	it('splits a covered total back into the gift it was grossed up from', () => {
+		// the quote endpoint records a fund's grant from its total alone (`splitGrant` in the app's
+		// src/lib/server/donations/quote.ts), so a rounded fee that crossed another step on the larger
+		// total would record the gift a whole step short.
 		for (let amountMinor = 100; amountMinor <= 20_000; amountMinor += 37) {
 			const { totalMinor } = estimated(amountMinor, DAF);
 			expect(estimateDeductedFee(totalMinor, DAF)?.netMinor).toBe(amountMinor);
@@ -433,12 +434,6 @@ describe('a gift with a contribution to the sponsor beside it', () => {
 			giftFeeMinor: 181,
 			contributionFeeMinor: 0,
 			totalMinor: 5181
-		});
-		// $999.99 from a fund: a fee of 2987 rounded up to 3000, and the gift's cents left on the total.
-		expect(estimateWithContribution(99_999, 0, DAF)).toStrictEqual({
-			giftFeeMinor: 3000,
-			contributionFeeMinor: 0,
-			totalMinor: 102_999
 		});
 	});
 

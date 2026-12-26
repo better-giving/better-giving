@@ -177,7 +177,7 @@ form {
  */
 .loading {
 	/* raw-length-ok: the reserve, a default deployment's first step, as argued above. */
-	min-height: var(--donate-reserve, 524px);
+	min-height: var(--donate-reserve, 528px);
 	max-height: var(--donate-reserve, none);
 	contain: paint;
 }
@@ -548,13 +548,18 @@ form {
  * the figure, which in a third of the 375px card leaves the word in it cut.
  *
  * the tray the boxes stand on is painted in ./parts.css (`.segment, .tiles`); this is the flow
- * inside it. the gap is the tray's own inset, so the tiles stand as far from each other as from
- * the tray's edge, and a hairline spans each gap, including the empty end of a row
- * (the grid lines between the amount tiles, in ./parts.css).
+ * inside it. the gap is the frequency track's, twice the tray's own inset: a hairline runs down the
+ * middle of it (the grid lines between the amount tiles, in ./parts.css), so a raised box stands
+ * about as clear of a line as of the tray's edge.
  */
 .tiles {
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: var(--_sp2);
+}
+
+/* a bare tray has no lines: its gap is only the step to the estimate under the box. */
+.tiles.bare {
 	gap: var(--_sp1);
 }
 

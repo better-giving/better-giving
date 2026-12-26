@@ -1161,21 +1161,6 @@ describe('the amount tray’s cells', () => {
 		}
 	);
 
-	// the tiles stand as far from each other, on both axes, as the first row and column stand from
-	// the tray's hairline: the gap is the tray's own pad.
-	it.each(['1440px', '375px'])('stands the tiles a pad apart at %s', async (width) => {
-		const tiles = await tray(5, width);
-		const pad = parseFloat(getComputedStyle(tiles).paddingTop);
-		const [first = [], second = []] = rowsOf(tiles);
-		const box = (tile: HTMLElement | undefined) => (tile as HTMLElement).getBoundingClientRect();
-
-		expect(pad).toBe(4);
-		expect(box(first[1]).left - box(first[0]).right).toBeCloseTo(pad, 1);
-		expect(box(first[2]).left - box(first[1]).right).toBeCloseTo(pad, 1);
-		expect(box(second[0]).top - box(first[0]).bottom).toBeCloseTo(pad, 1);
-		expect(content(tiles).left - box(first[0]).left).toBeCloseTo(0, 1);
-	});
-
 	// the chosen tile is a pill: the card's own face on the tray, rounded at the inner corner and
 	// raised by the lift, with no edge drawn around it; the rest rest bare on the fill and step it
 	// one rung under the pointer.
@@ -1225,8 +1210,7 @@ describe('the amount tray’s cells', () => {
 		expect(drawn.boxShadow).not.toBe('none');
 	});
 
-	// the tiles stand a pad apart, so a focused tile's ring reaches no further than that pad and never
-	// over the tile beside it or the one under it.
+	// a focused tile's ring stays inside the gaps beside it and under it.
 	it.each(['1440px', '375px'])(
 		'keeps a focused tile’s ring off its neighbours at %s',
 		async (width) => {
@@ -3921,7 +3905,7 @@ describe('the ring and the brand never touch', () => {
 
 	// the chosen tile is where a Tab into the amounts lands, and its lift is the mark: under the caret
 	// it keeps the lift and takes the ring as an outline laid against its face, which keeps the ring
-	// inside the pad between it and the next tile. no brand edge is drawn, focused or not.
+	// inside the gap between it and the next tile. no brand edge is drawn, focused or not.
 	it('rings the chosen tile against its face and keeps it raised, with no edge', async () => {
 		const { host, shadow } = await mount();
 		await reseed(host, SEEDS);

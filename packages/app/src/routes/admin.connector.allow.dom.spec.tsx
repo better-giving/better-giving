@@ -2,6 +2,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub } from 'react-router';
 import { expect, it, onTestFinished, vi } from 'vitest';
+import type { Assistant } from '$lib/connector/assistants';
 import ConnectorAllow from './admin.connector.allow';
 
 // what the Allow screen draws from its reading: who is asking, the account it would act as, and the
@@ -15,7 +16,7 @@ type Reading = {
 	blocked?: boolean;
 	allowed?: boolean;
 	org?: string | null;
-	client?: 'chatgpt' | 'claude' | null;
+	client?: Assistant | null;
 };
 
 function screen(over: Reading = {}, action?: (sent: FormData) => void) {
@@ -55,6 +56,7 @@ const presses = (root: HTMLElement) =>
 it.each([
 	['claude', 'Claude wants to connect to Better Giving'],
 	['chatgpt', 'ChatGPT wants to connect to Better Giving'],
+	['gemini', 'Gemini wants to connect to Better Giving'],
 	[null, 'An AI assistant wants to connect to Better Giving']
 ] as const)('names the chat asking: %s', (client, heading) => {
 	expect(screen({ client }).querySelector('h1')?.textContent).toBe(heading);

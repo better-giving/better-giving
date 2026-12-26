@@ -53,7 +53,7 @@ describe('the first step’s height, reckoned from the sheets', () => {
 		expect(wide - narrow).toBe(16);
 	});
 
-	// a 44px tile row and the tray's 4px gap above it.
+	// a 44px tile row and the tray's 8px gap above it.
 	it('adds a row of tiles for every three cells past the first row', () => {
 		const presets = (count: number): FormConfig => ({
 			...NEW_FORM,
@@ -67,7 +67,7 @@ describe('the first step’s height, reckoned from the sheets', () => {
 
 		expect(firstStepHeight(presets(5), ALONE, 480)).toBe(firstStepHeight(presets(4), ALONE, 480));
 		expect(firstStepHeight(presets(6), ALONE, 480) - firstStepHeight(presets(5), ALONE, 480)).toBe(
-			48
+			52
 		);
 	});
 

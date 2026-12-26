@@ -75,7 +75,7 @@ export const DESTINATION_GROUPS = [
 			},
 			{
 				href: '/admin/integrations/connector',
-				label: 'Claude & ChatGPT',
+				label: 'AI',
 				mark: 'sparkles',
 				deployer: true
 			}

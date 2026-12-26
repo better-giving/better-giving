@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import { authUser } from '../db/auth-schema';
+import type { Assistant } from '../../connector/assistants';
 import type { Db } from '../db/client';
 import { type ConnectorKey, connectorCode, connectorKey, photoLink } from '../db/schema';
 
@@ -35,14 +36,23 @@ export function randomToken(): string {
 	return randomBytes(32).toString('base64url');
 }
 
-/** a code for the connector to redeem, issued by the Allow press of the staff member `allowedBy`. */
-export async function issueCode(db: Db, allowedBy: string, now = new Date()): Promise<string> {
+/**
+ * a code for the connector to redeem, issued by the Allow press of the staff member `allowedBy` for
+ * the assistant `app`, `null` where the request named none this app knows.
+ */
+export async function issueCode(
+	db: Db,
+	allowedBy: string,
+	app: Assistant | null,
+	now = new Date()
+): Promise<string> {
 	const code = randomToken();
 	await db.insert(connectorCode).values({
 		codeHash: hashOf(code),
 		allowedBy,
 		createdAt: now,
-		expiresAt: new Date(now.getTime() + CODE_TTL_MS)
+		expiresAt: new Date(now.getTime() + CODE_TTL_MS),
+		app
 	});
 	return code;
 }
@@ -79,7 +89,8 @@ export async function redeemCode(
 			createdAt: sql<number>`${now.getTime()}`.as('created_at'),
 			lastUsedAt: sql`null`.as('last_used_at'),
 			revokedAt: sql`null`.as('revoked_at'),
-			revokedBy: sql`null`.as('revoked_by')
+			revokedBy: sql`null`.as('revoked_by'),
+			app: connectorCode.app
 		})
 		.from(connectorCode)
 		.where(unspent);
@@ -207,7 +218,7 @@ function revokeStatements(db: Db, id: string, by: 'dashboard' | 'connector', now
 /** a live key as a page or a script may show it: its head and tail, never the key. */
 export type ListedConnection = Pick<
 	ConnectorKey,
-	'id' | 'prefix' | 'lastFour' | 'allowedBy' | 'createdAt' | 'lastUsedAt'
+	'id' | 'prefix' | 'lastFour' | 'allowedBy' | 'createdAt' | 'lastUsedAt' | 'app'
 >;
 
 const LISTED_COLUMNS = {
@@ -216,7 +227,8 @@ const LISTED_COLUMNS = {
 	lastFour: connectorKey.lastFour,
 	allowedBy: connectorKey.allowedBy,
 	createdAt: connectorKey.createdAt,
-	lastUsedAt: connectorKey.lastUsedAt
+	lastUsedAt: connectorKey.lastUsedAt,
+	app: connectorKey.app
 } satisfies Record<keyof ListedConnection, unknown>;
 
 /**

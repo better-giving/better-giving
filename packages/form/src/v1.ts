@@ -284,13 +284,13 @@ export type FeeRule = {
 	 */
 	readonly capMinor?: number;
 	/**
-	 * the step the whole fee is rounded up to, absent where the rail charges to the minor unit.
+	 * the step the rail grants in, absent where it takes the minor unit. it is no part of what the
+	 * processor keeps: a donor-advised fund grants whole dollars, so its rule is
+	 * `{ percent: 0.029, fixedMinor: 0, roundUpMinor: 100 }`, and the processor's fee is the plain 2.9%.
 	 *
-	 * applied last, to `min(proportional, capMinor) + fixedMinor`: a DAF grant's price is
-	 * `{ percent: 0.029, fixedMinor: 0, roundUpMinor: 100 }`, 2.9% rounded up to a whole dollar.
-	 *
-	 * with a contribution beside the gift, the whole total is rounded up to it instead
-	 * (`estimateWithContribution` in ./fee.ts).
+	 * a gift off the step is refused where it is typed (`AmountDecision` in ./value.ts), and a covered
+	 * fee is rounded up to it, so the total lands on it too. with a contribution beside the gift, which
+	 * can hold cents, the whole total is rounded up instead (`estimateWithContribution` in ./fee.ts).
 	 */
 	readonly roundUpMinor?: number;
 };

@@ -91,7 +91,7 @@ import { FACE_SIZE, type FaceWeight, isFaceWeight, TRIGGER_LABEL_WIDTH, textWidt
  * a host who fills `<slot name="loading">` gets their own placeholder inside this box, and a host
  * who fills nothing — which is nearly all of them — gets an empty one of the same size.
  */
-export const RESERVED_MIN_HEIGHT = '524px';
+export const RESERVED_MIN_HEIGHT = '528px';
 
 /**
  * the public custom property a page that knows its form's first step sets on the element, or on

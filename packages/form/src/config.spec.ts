@@ -431,7 +431,7 @@ describe('a response with a safe reading', () => {
 	});
 
 	it('carries a rail’s rounding step through', () => {
-		// a DAF grant's fee is rounded up to a whole dollar; dropped, the fee line quotes cents under it.
+		// a fund grants whole dollars; with the step dropped, a covered total would hold cents.
 		const config = readFormConfig(
 			pricedAt({ daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 } })
 		);
@@ -444,7 +444,8 @@ describe('a response with a safe reading', () => {
 	});
 
 	it('drops a rail whose rounding step is not a whole positive amount', () => {
-		// kept with the step stripped, the rule would quote under the rounded fee the fund charges.
+		// kept with the step stripped, the rule would state a covered total with cents, which a fund
+		// does not grant.
 		const config = readFormConfig(
 			pricedAt({
 				card: { percent: 0.029, fixedMinor: 30 },

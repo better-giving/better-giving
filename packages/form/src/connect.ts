@@ -368,7 +368,7 @@ export type State =
 			 *
 			 * the server's figures rather than the form's: the donor may change the amount inside the
 			 * fund's window, and the grant is recorded from what the fund approved. `giftMinor` is the
-			 * total less the covered fee and any contribution, which is what the org receives.
+			 * total less the covered fee and any contribution.
 			 */
 			readonly granted?: {
 				readonly giftMinor: number;
@@ -494,8 +494,8 @@ export type GiftView = {
  * the chips are `contributionGroup`'s, and the custom box is open while its `'custom'` option is
  * picked. `minor` is what the row adds to the charge — the pick's amount while it counts on the
  * review step (`contributionMinor` in ./checkout.machine.ts), and the quote's own
- * `contributionMinor` once one is minted. `refusal` is why a left box, or Donate or a fund's button
- * pressed, refused the custom amount.
+ * `contributionMinor` once one is minted. `refusal` is why a left box, or Donate, a wallet's
+ * or a fund's button pressed, refused the custom amount.
  *
  * `sponsor` names who receives it, the short name off `sponsorShortName` below.
  */

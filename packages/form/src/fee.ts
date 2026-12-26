@@ -157,7 +157,8 @@ export function estimateFee(amountMinor: number, rule: FeeRule | undefined): Fee
 		cap === undefined ? grossedUp : Math.min(grossedUp, amountMinor + cap + rule.fixedMinor);
 	// rounding the solved fee up is exact rather than approximate: a stepped fee `k·step` nets the
 	// gift exactly when `min(percent·(amount + k·step), cap) + fixed <= k·step`, and the smallest
-	// such `k·step` is the unrounded fee rounded up — so the larger total is never charged a step more.
+	// such `k·step` is the unrounded fee rounded up — so `estimateDeductedFee` finds that same step
+	// in the larger total.
 	const feeMinor = roundUp(unrounded - amountMinor, rule.roundUpMinor);
 	const totalMinor = amountMinor + feeMinor;
 	if (!Number.isSafeInteger(totalMinor)) return null;
@@ -248,8 +249,8 @@ export type DeductedFee = {
  * believed they had covered; this number is charged to nobody and checked against nothing, so
  * neither direction is a shortfall and nearest is the reading wrong by the least. a half unit goes
  * up, which is stated rather than left to be worked out — it is also the direction that never
- * overstates what the org receives. a rule with a `roundUpMinor` step rounds up instead, because
- * that is the price the rail states.
+ * overstates what the org receives. a rule with a `roundUpMinor` step rounds up to it instead, so a
+ * covered total splits back into the gift and the fee `estimateFee` grossed it up by.
  *
  * returns `null` where the deduction would leave nothing, and this is the one withholding
  * `estimateFee` above does not share — see `isPriceable`. at a gift smaller than the flat charge
