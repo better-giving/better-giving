@@ -16,9 +16,9 @@ import {
 // `$type<>` — so it surfaces to TypeScript as a `string`, and the only structural promise
 // anything makes about it is the db check `form_allowed_origins_array_check`, which asserts
 // `json_valid` and `json_type = 'array'` and nothing about the elements. the same holds for
-// `suggested_amounts`. `amount_labels` is stored the same way but has no db check, so only its decode
-// guards what is read, and so is `ways_to_give`, whose pair `giving_choice`'s column of the same name
-// is read through too. each gets a pair below and each decode fails closed the same way.
+// `suggested_amounts`. `amount_labels` and `form`'s `ways_to_give` are stored the same way but have
+// no db check, so only their decodes guard what is read. `giving_choice`'s column of the same name
+// is read through the same pair. each gets a pair below and each decode fails closed the same way.
 //
 // so the conversion is the caller's job. it lives beside ./form-input.ts rather than in
 // ./queries.ts because the rules about what may be in one of these columns are the rules

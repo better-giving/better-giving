@@ -6,6 +6,7 @@ import { colourShown, openPicker, pickColour } from '$lib/admin/colour-picker.te
 import { dismissToasts, toasts } from '$lib/admin/toasts.testing';
 import { RESERVE_HEIGHTS, servedConfig } from '$lib/donate/hydrate-form.testing';
 import { WHICH_FORM } from '$lib/forms/definition';
+import type { ChoosableMethod, GivingChoice } from '$lib/forms/giving-choice';
 import { chosen } from '$lib/forms/giving-choice.testing';
 import { type FormReadinessLine, liveOffered } from '$lib/forms/readiness';
 import DonationForm from './admin.forms.$id';
@@ -1162,6 +1163,15 @@ describe('the ways to give', () => {
 		return found;
 	};
 
+	/**
+	 * a choice of the form's own: what the site offers above, with `method`, which the site can't
+	 * take, turned off.
+	 */
+	const heldOff = (method: ChoosableMethod): GivingChoice => [
+		...OFFERED.offered,
+		{ method, frequencies: [] }
+	];
+
 	const names = (root: HTMLElement) =>
 		[...root.querySelectorAll('[data-ds-name]')].map((name) => name.textContent);
 
@@ -1264,6 +1274,23 @@ describe('the ways to give', () => {
 		expect(box(root, 'Crypto').checked).toBe(true);
 		expect(onDefault(root)).toBe(true);
 	});
+
+	it.each([
+		['a benefit', chosen(['card', 'paypal', 'crypto'], ['one_time']), true],
+		// the form turned stocks off, which the site can't take today.
+		['a method gone today', heldOff('stock'), false]
+	] as const)(
+		'keep the form’s own through a save of something else, where %s hides how it differs',
+		async (_, own, benefit) => {
+			const { root, bodies } = formOver({ own }, benefit);
+			expect(onDefault(root)).toBe(true);
+
+			type(root, 'name', 'Gala 2026');
+			await press(saveIn(root, 'settings'));
+
+			expect(bodies[0]?.get('giving_choice')).toBe('kept');
+		}
+	);
 
 	it('keep the form’s own through a save made while nothing here can take a gift', async () => {
 		const { root, bodies } = formOver({ offered: [], own: chosen(['paypal']) });

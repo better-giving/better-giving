@@ -1329,7 +1329,10 @@ describe('the payment methods and frequencies for the whole site', () => {
 			{ method: 'ach', frequencies: ['monthly'] },
 			...chosen(['card']).filter(({ method }) => method !== 'ach')
 		] as const;
-		expect((await save(choice)).status).toBe(200);
+		const answered = await save(choice);
+		expect(answered.status).toBe(200);
+		// what the list on the screen reads as stored.
+		expect(await answered.json()).toEqual({ choice: 'saved' });
 		expect((await drawn(STRIPE_SET)).offer.choice?.slice(0, 2)).toEqual(choice.slice(0, 2));
 	});
 

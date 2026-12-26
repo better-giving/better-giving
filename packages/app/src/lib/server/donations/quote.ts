@@ -789,7 +789,8 @@ function notOffered(form: FormRecord): QuoteResult {
 		'invalid_request',
 		'This form doesn’t take that kind of gift. Reload the page to see the ways you can give.',
 		'Send one of the config’s `paymentMethods` at one of its `frequencies`, and at one of its own ' +
-			'where `methodFrequencies` names it. Nothing was charged.'
+			'where `methodFrequencies` names it. `venmo`, `daf`, `crypto`, `stock` and `ira_qcd` only ' +
+			'take `one_time`. Nothing was charged.'
 	);
 }
 

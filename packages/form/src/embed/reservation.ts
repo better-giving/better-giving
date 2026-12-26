@@ -429,9 +429,10 @@ function tributeBodyHeight(sheet: SheetLengths, box: number): number {
 }
 
 /**
- * the How much group: its line — the pill's where the form offers more than one currency, the
- * label's otherwise — then the tray: the presets and other, so many across, or the free entry alone
- * where the form suggests one amount or none (`tiled` in ../views.ts) or opens on a gift in kind.
+ * the How much group: its line — the pill's where the form offers more than one currency or opens
+ * on a gift in kind, the label's otherwise — then the tray: the presets and other, so many across,
+ * or the free entry alone where the form suggests one amount or none (`tiled` in ../views.ts) or
+ * opens on a gift in kind.
  */
 function amountHeight(
 	sheet: SheetLengths,

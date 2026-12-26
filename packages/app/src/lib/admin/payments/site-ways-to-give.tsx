@@ -8,15 +8,18 @@ import {
 	choiceTakes,
 	drawsChoice,
 	type GivingChoice,
+	type SubmittedChoice,
 	type Wallet,
-	waysHere
+	waysHere,
+	withUndrawn
 } from '$lib/forms/giving-choice';
 import {
 	allFormTakes,
 	type FormOnSite,
 	formStopped,
 	type GivingChoiceBoxes,
-	SITE_CHOICE_FORM_ID
+	SITE_CHOICE_FORM_ID,
+	submittedChoice
 } from '$lib/forms/giving-choice-input';
 import { resultFor, whichForm } from '../use-admin-form';
 import { type HeldBox, heldChoice, submittedBoxes, ticked, WaysToGiveList } from '../ways-to-give';
@@ -54,33 +57,43 @@ function Choice({ offer, forms }: SiteWaysToGiveProps) {
 	const save = useFetcher<ChoiceAnswer>({ key: SITE_CHOICE_FORM_ID });
 	const pressed = useFetchers().some(({ key }) => key !== SITE_CHOICE_FORM_ID);
 	const [held, setHeld] = useState(() => heldChoice(offer.choice));
-	// the last choice the server stored, and the one the last save sent.
+	// the last choice the server stored, the one the last save sent, and how that save put it.
 	const [stored, setStored] = useState(held);
 	const sent = useRef(held);
+	const asked = useRef<SubmittedChoice | null>(null);
 	const answered = useRef<ChoiceAnswer | undefined>(undefined);
 
 	const available = waysHere(offer);
 	const errors = resultFor({ id: SITE_CHOICE_FORM_ID }, save.data)?.error;
-	const refused = errors?.ways_to_give?.[0] ?? errors?.['']?.[0];
+	// gone while the next save is out, so the same refusal twice is told twice.
+	const refused =
+		save.state === 'submitting' ? undefined : (errors?.ways_to_give?.[0] ?? errors?.['']?.[0]);
 
 	useEffect(() => {
 		if (save.state === 'submitting') return;
 		if (save.data !== answered.current) {
 			answered.current = save.data;
-			if (save.data?.choice === 'saved') setStored(sent.current);
+			// the action's own rule, so a box this screen did not draw stands here as it was stored.
+			const now =
+				save.data?.choice === 'saved' && asked.current !== null
+					? withUndrawn(stored, asked.current)
+					: stored;
+			setStored(now);
 			// a later change waiting to go is sent as it stands, and answered for itself.
-			else if (held === sent.current) {
-				sent.current = stored;
-				setHeld(stored);
+			if (held === sent.current) {
+				sent.current = now;
+				setHeld(now);
 				return;
 			}
 		}
 		if (held === sent.current) return;
 		sent.current = held;
+		const boxes = submittedBoxes(held, available);
+		asked.current = submittedChoice(boxes);
 		// the screen reads every processor's account again after a save. this one changes nothing on
 		// them, so it skips that read, except while another press on the screen is out: landing after
 		// that press, it would end the read the press asked for, so it asks for its own.
-		save.submit(choiceBody(submittedBoxes(held, available)), {
+		save.submit(choiceBody(boxes), {
 			method: 'post',
 			defaultShouldRevalidate: pressed
 		});

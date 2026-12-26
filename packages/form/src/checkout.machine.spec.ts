@@ -604,7 +604,7 @@ describe('the rail the step opens on', () => {
 	});
 
 	it.each(['crypto', 'stock'] as const)(
-		'gives %s it only opened on up for a monthly gift, and holds one the donor picked',
+		'drops %s for a monthly gift where the step only opened on it, and keeps it where the donor picked it',
 		(rail) => {
 			const resting = opened([rail, 'card']);
 			resting.send({ type: 'SET_QUANTITY', quantity: '2' });
@@ -680,7 +680,7 @@ describe('a method taken less often than the form', () => {
 		expect(stands(actor)).toEqual(['paypal', 'monthly']);
 	});
 
-	it('leaves crypto alone to take a one-time gift, and money to take the others', () => {
+	it('stands on crypto for a one-time gift where no other method takes one, and on card for a monthly one', () => {
 		const actor = opened(['card', 'crypto'], { card: ['monthly'] });
 		actor.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
 		expect(stands(actor)).toEqual(['card', 'monthly']);
@@ -836,9 +836,9 @@ describe('the review step', () => {
 		expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 106, totalMinor: 2606 });
 	});
 
-	it('prices the default against the rails the deployment offers, never card by assumption', () => {
-		// every rail but ach settles as a card, so a form that starts on ach is the one configuration
-		// where the default is visible, and quoting it at card's price would state the wrong figure.
+	it('prices the default against the rails the form offers, never card by assumption', () => {
+		// ach is priced apart from card, so a form that starts on it shows which rail the default was
+		// read off, and quoting it at card's price would state the wrong figure.
 		const { actor } = atDetails({ config: { ...CONFIG, paymentMethods: ['ach'] } });
 
 		expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 21, totalMinor: 2521 });

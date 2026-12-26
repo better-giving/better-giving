@@ -207,8 +207,9 @@ async function readJsonBody(request: Request): Promise<unknown> {
  * caller reading `error` learns which screen fixes it, a caller reading only the status learns
  * whose problem it is.
  *
- * - 400, the body. the only refusal here caused by what the caller sent, and the only one whose fix
- *   is in the integrator's own code rather than on a screen.
+ * - 400, the body, or a gift this form no longer takes: a method or a frequency staff turned off, or
+ *   one a benefit rules out, since the page was opened. the body's fix is in the integrator's own
+ *   code; the other's is a reload.
  * - 403, the challenge did not clear. it is not 401 — nothing about this surface is authenticated,
  *   and there is no credential to present. the donation form's answer is a fresh token, which is
  *   what the `challenge_failed` code exists to tell it.

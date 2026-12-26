@@ -1480,7 +1480,7 @@ describe('the payment methods and frequencies staff chose', () => {
 	it.each([
 		['no method chosen can be taken', chosen(['paypal']), {}],
 		[
-			'only a frequency chosen cannot be collected',
+			'the only frequency chosen cannot be collected',
 			chosen(['card'], ['monthly']),
 			{ cadences: ['one_time'] }
 		]

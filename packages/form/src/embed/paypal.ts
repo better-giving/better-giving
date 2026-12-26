@@ -763,8 +763,8 @@ export function createPaymentSurface(
 	 * both rails come and go — Venmo with the flow's offer, PayPal with a repeating gift it cannot
 	 * start — and a rail coming back in is put in ahead of the first row standing after it in the
 	 * served order (`FormConfig.paymentMethods` in ../v1.ts), so a row already standing is never
-	 * redrawn and one a donor has open stays open. a press is taken back with its row, so a donor who pressed a rail
-	 * and then picked a cadence it cannot approve is not left holding it.
+	 * redrawn and one a donor has open stays open. a press is taken back with its row, so a donor who
+	 * pressed a rail and then picked a cadence it cannot approve is not left holding it.
 	 */
 	function place(): void {
 		const order = [...buttons.keys()];

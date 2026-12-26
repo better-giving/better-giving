@@ -440,7 +440,7 @@ export type StripePaymentSurface = PaymentSurface & {
 };
 
 /**
- * whether the deployment offers a rail that is delivered as a card, which is what the wallets ride.
+ * whether the form offers a rail that is delivered as a card, which is what the wallets ride.
  *
  * the provider draws a wallet inside its own box only where the element group takes `card`
  * (https://docs.stripe.com/js/elements_object/create_payment_element), so this is the same
@@ -478,11 +478,10 @@ function amount(value: unknown): number | undefined {
 /**
  * the provider's fields, mounted once, reporting which rail the donor picked in them.
  *
- * one element group for the life of the card, created with every rail this deployment takes
- * rather than one. the provider's own picker is what a donor chooses on, so `onRail` is how the
- * flow finds out — it is called with a `PaymentMethod` when the selection is one this form
- * takes and with `null` for every other reading, and `chosenRail` below is where that is
- * decided.
+ * one element group for the life of the card, created with every rail of this processor's the form
+ * offers rather than one. the provider's own picker is what a donor chooses on, so `onRail` is how
+ * the flow finds out — it is called with a `PaymentMethod` when the selection is one this form
+ * takes and with `null` for every other reading, and `chosenRail` below is where that is decided.
  *
  * `onUnavailable` is the second report, and it is called at most once: the fields are not coming
  * up, and here is the sentence for the donor and the fix for whoever embedded the form. Four things
@@ -739,12 +738,11 @@ export function createPaymentSurface(
 			// authorization until the quote is in and refuses a total it did not state — so no
 			// wallet button is drawn twice.
 			//
-			// each key is `never` unless the deployment offers something the wallet can settle as,
-			// and that is not caution — the provider draws a wallet whenever the group takes
-			// `card`, with no regard for whether this deployment quotes on it, so a wallet left on
-			// `auto` on an account whose Apple Pay switch is off is an option a donor may pick and
-			// `chosenRail` below then reports as no rail at all: a Donate press refused with
-			// nothing on the card to explain it.
+			// each key is `never` unless the form offers something the wallet can settle as, and that is
+			// not caution — the provider draws a wallet whenever the group takes `card`, with no regard
+			// for whether this deployment quotes on it, so a wallet left on `auto` on an account whose
+			// Apple Pay switch is off is an option a donor may pick and `chosenRail` below then reports
+			// as no rail at all: a Donate press refused with nothing on the card to explain it.
 			//
 			// Link has no name in `PAYMENT_METHODS` (../v1.ts) and does not gain one here. where the
 			// fields are the picker it is switched on wherever a card can be settled, and a donor who

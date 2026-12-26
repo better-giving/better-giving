@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { createRoutesStub } from 'react-router';
 import { envLine, RECREATE_APP, setupWebhookCommand } from '@better-giving/operator/deploy-split';
 import { describe, expect, it, onTestFinished } from 'vitest';
+import { withToasts } from '$lib/admin/toasts.testing';
+import { chosen } from '$lib/forms/giving-choice.testing';
 import Payments from './_app.admin.payments';
 
 // what the Payments screen says about each processor, mounted in a stub with the loader's answer
@@ -94,7 +96,10 @@ function screen(drawn: Partial<Drawn>, answer: unknown = null) {
 				})
 		}
 	]);
-	return { root: mount(createElement(Stub, { initialEntries: ['/admin/payments'] })), posted };
+	return {
+		root: mount(withToasts(createElement(Stub, { initialEntries: ['/admin/payments'] }))),
+		posted
+	};
 }
 
 /** the card a heading names, which is what each assertion below is scoped to. */
@@ -105,6 +110,33 @@ function card(root: HTMLElement, heading: string): HTMLElement {
 	if (found === undefined) throw new Error(`the screen drew no card headed ${heading}`);
 	return found;
 }
+
+it('draws the ways to give over the cards, with the one a form rests on held', () => {
+	const { root } = screen({
+		cards: [STRIPE],
+		offer: { ...NOTHING_TO_CHOOSE, methods: ['card', 'paypal'] },
+		forms: [
+			{
+				id: 'gala',
+				name: 'Gala',
+				campaignId: null,
+				givingChoice: chosen(['paypal']),
+				givesBack: false
+			}
+		]
+	});
+	const rows = [...root.querySelectorAll('li')].filter((row) =>
+		row.querySelector('[data-ds-name]')
+	);
+
+	expect(rows.map((row) => row.querySelector('[data-ds-name]')?.textContent)).toEqual([
+		'Card',
+		'PayPal'
+	]);
+	expect(
+		rows.map((row) => row.querySelector('input')?.getAttribute('aria-disabled') === 'true')
+	).toEqual([false, true]);
+});
 
 describe('a deployment with no processor set up', () => {
 	it('says no form can take gifts, with the server steps inside the banner', () => {

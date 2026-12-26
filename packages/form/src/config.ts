@@ -90,7 +90,8 @@ function rails(value: unknown): readonly PaymentMethod[] {
 
 /**
  * the rails this response takes at fewer than `offered`, or null where it names none. an entry naming
- * no cadence the form offers says nothing a donor could give by, and is dropped.
+ * no cadence the form offers is dropped, which leaves its rail taken at every one; no served config
+ * carries one (`publishedConfig`).
  */
 function frequenciesByMethod(
 	value: unknown,

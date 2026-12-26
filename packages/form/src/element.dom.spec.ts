@@ -937,7 +937,7 @@ describe('the attribute surface', () => {
 		expect(cadence(card)).toBe('Monthly');
 	});
 
-	it('opens on the deployment’s own cadence where monthly is not offered, whatever the page asks', async () => {
+	it('opens on the form’s own cadence where monthly is not offered, whatever the page asks', async () => {
 		const card = await mount({
 			config: { ...CONFIG, frequencies: ['one_time', 'yearly'] },
 			attributes: { form: 'frm_a8x2k9', 'open-monthly': '' }
@@ -1582,7 +1582,7 @@ describe('the amount step', () => {
 		expect(card.find('[part~="amount-input"]').hidden).toBe(false);
 	});
 
-	it('offers the frequencies the deployment enabled, in the contract’s own order', async () => {
+	it('offers the frequencies the form lists, in the contract’s own order', async () => {
 		const card = await mount();
 
 		expect(card.all('[part~="frequency-option"]').map((node) => node.textContent)).toEqual([
@@ -1776,10 +1776,10 @@ describe('the amount step', () => {
 		expect(card.text('.row .figure')).toBe('$60.00');
 	});
 
-	// a control offering one option is not a choice, so a deployment that enabled one cadence draws
-	// none at all — not a disabled track, not a one-option track. the difference is what a donor is
-	// asked: with one cadence there is nothing to decide and nothing to say about it.
-	describe('a deployment that enabled one cadence', () => {
+	// a control offering one option is not a choice, so a form that offers one cadence draws none at
+	// all — not a disabled track, not a one-option track. the difference is what a donor is asked:
+	// with one cadence there is nothing to decide and nothing to say about it.
+	describe('a form that offers one cadence', () => {
 		const oneCadence = { ...CONFIG, frequencies: ['monthly'] as const };
 
 		it('draws no frequency control at all', async () => {
@@ -1789,8 +1789,8 @@ describe('the amount step', () => {
 			expect(card.all('.segment')).toEqual([]);
 		});
 
-		// settled rather than asked for. the value the flow carries forward is the same shape it is
-		// on every other deployment, so nothing past this step can tell that no control was drawn.
+		// settled rather than asked for. the value the flow carries forward is the same shape it is on
+		// every other form, so nothing past this step can tell that no control was drawn.
 		it('carries the one cadence into the gift without asking for it', async () => {
 			const card = await mount({ config: oneCadence });
 			press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
@@ -3359,10 +3359,10 @@ describe('the review step', () => {
 		expect(bank.text('[part~="submit"]')).toBe('Donate $25.21');
 	});
 
-	// the display default is the first rail the config lists,
-	// and a deployment that does not offer card must not be quoted at card's price. every rail but
-	// ach settles as a card, so this is the one configuration where the default is visible.
-	it('prices the default against the rails the deployment actually offers', async () => {
+	// the display default is the first rail the config lists, and a form that does not offer card
+	// must not be quoted at card's price. ach is priced apart from card, so this form shows which
+	// rail the default was read off.
+	it('prices the default against the rails the form actually offers', async () => {
 		const card = await atReview({
 			config: { ...CONFIG, paymentMethods: ['ach'] }
 		});
@@ -6617,6 +6617,18 @@ describe('where a payment provider paints', () => {
 			expect(card.find('[part~="submit"]').hidden).toBe(true);
 		});
 
+		// the press hides its own button, and PayPal draws nothing in the box, so Donate is next.
+		it('leaves a keyboard on Donate where the one-time gift is by PayPal', async () => {
+			const card = await atMonthlyReview({ paymentMethods: ['card', 'paypal'] });
+			card.repeatingUnavailable(['paypal']);
+			makeOneTime(card).focus();
+			makeOneTime(card).click();
+
+			const donate = card.find('[part~="submit"]');
+			expect(donate.hidden).toBe(false);
+			expect((donate.getRootNode() as ShadowRoot).activeElement).toBe(donate);
+		});
+
 		// the offer arrives whenever the processors fail and nothing moves the caret to it, so the
 		// region is its one channel — and a reading landing a moment later says nothing to replace it.
 		it('keeps saying the offer through a reading that has nothing to say', async () => {
@@ -7229,7 +7241,7 @@ describe('what the donor gives, on the first step', () => {
 
 	// a tile is named by its symbol alone, so the code reaches a screen reader through the group's
 	// name where nothing on the line says it.
-	it('draws nothing after How much where the deployment offers its currency alone', async () => {
+	it('draws nothing after How much where the form takes its currency alone', async () => {
 		const card = await mount();
 		const head = amountHead(card);
 

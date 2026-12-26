@@ -132,8 +132,9 @@ export type AmountDraft = {
 	 */
 	readonly method?: PaymentMethod | undefined;
 	/**
-	 * the cadence a rail picked from the drawer displaced because it is not taken at it (`draftOnMethod`
-	 * in ./checkout.machine.ts), which picking one there that is restores.
+	 * the cadence the gift stood on when the donor picked a rail that is not taken at it
+	 * (`draftOnMethod` in ./checkout.machine.ts). the next pick of a rail that is taken at it puts it
+	 * back.
 	 */
 	readonly displacedCadence?: Frequency | undefined;
 };
@@ -447,8 +448,8 @@ export const MAX_TRIBUTE_EMAIL = 320;
  * is `missingPayerFields`'s answer there too, for the reason written on it.
  *
  * the cadence is not among them and cannot be. a fresh draft opens with one already chosen
- * (`settledDraft` in ./checkout.machine.ts), the control offers no way to un-choose, and the only
- * event that writes one carries a cadence the deployment offers — so there is no draft this
+ * (`settledDraft` in ./checkout.machine.ts), the control offers no way to un-choose, and every
+ * event that writes one carries a cadence the form offers — so there is no draft this
  * function is ever handed that is short of a frequency, and a decision nothing can be missing is
  * not one a press can be refused for. `completeAmount` below still narrows the field, which is a
  * type doing its job rather than a rule anybody reports.

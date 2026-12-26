@@ -307,7 +307,7 @@ export async function readFormChoices(db: Db): Promise<FormWithChoice[]> {
 // ways to give stand outside it, since whether they may be saved rests on the site's
 // (`ownChoiceProblem` in ../../forms/giving-choice-input.ts).
 //
-// `revenue_account_id` is not among those things and is not an input on any screen: every form
+// `revenue_account_id` is in neither and is not an input on any screen: every form
 // holds `4110 Tax-Deductible Donations`, written by `createForm` below from `postableId` in
 // ../db/accounts.ts. the value of what a donor got back posts to 4120 whatever the form holds
 // (`giftParts` in ../donations/gift-parts.ts). the column stays because the domain is modelled past

@@ -3055,8 +3055,7 @@
 		--ds-sortable-overlap: var(--admin-space-5);
 	}
 
-	/* the wallets that come with a card gift, stacked beside its name: a hairline between them in
-	   place of the group's ring, and each logo in the middle of its circle. */
+	/* the wallets that come with a card gift, stacked beside its name: a hairline round each in place of the group's ring, and each logo in the middle of its circle. */
 	.adm-wallets > * {
 		--ds-avatar-overlap: var(--admin-space-2);
 		border-color: var(--input);

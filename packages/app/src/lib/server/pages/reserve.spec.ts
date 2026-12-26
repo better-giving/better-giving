@@ -185,6 +185,17 @@ describe('the reserve a page request reuses', () => {
 		['other ways to give', FOUR, { ...FOUR, paymentMethods: ['card'] }, PLAIN],
 		['a coin to pay in', CRYPTO, { ...CRYPTO, coins: [COIN] }, PLAIN],
 		[
+			'a card taken only monthly',
+			{ ...CRYPTO, frequencies: ['one_time', 'monthly'], coins: [COIN] },
+			{
+				...CRYPTO,
+				frequencies: ['one_time', 'monthly'],
+				coins: [COIN],
+				methodFrequencies: { card: ['monthly'] }
+			},
+			PLAIN
+		],
+		[
 			'a program on the page',
 			{ ...FOUR, program: PROGRAMS },
 			{ ...FOUR, program: PROGRAMS },

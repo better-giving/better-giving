@@ -212,7 +212,7 @@ export type FormCheckout = {
 	/**
 	 * `listener` called once no processor still up takes a repeating gift while one taking a
 	 * one-time gift is — now, where that has already happened, or when it does — handed the rails
-	 * whose processor is still up, in the form's order.
+	 * that take a gift made once and whose processor is still up, in the form's order.
 	 *
 	 * not `onUnavailable`: that is a form with no way to pay at all, and this is one the donor can
 	 * still give on, once. the card turns it into a `REPEATING_UNAVAILABLE`, and the review step of

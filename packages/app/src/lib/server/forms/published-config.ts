@@ -222,11 +222,11 @@ export interface PublishedConfigSources {
  * lets a retired form be told from an id that never existed — see the refusal pair below.
  *
  * `readCadences`, `readRails` and `readCoins` are how to find out rather than the answers, and they
- * are called only once a row has been found. how often a gift may repeat and which rails may be
- * shown are both facts about this deployment's processor account, so finding out means leaving the
- * deployment — and an id nothing matches must not cost an outbound call on a public,
- * unauthenticated path any more than it costs a second round trip. they are functions rather than
- * a provider because building one is the caller's, which is what keeps this module free of the
+ * are called only once a row has been found. which cadences can be collected and which rails can be
+ * charged are both facts about this deployment's processor account, so finding out means leaving
+ * the deployment — and an id nothing matches must not cost an outbound call on a public,
+ * unauthenticated path any more than it costs a second round trip. they are functions rather than a
+ * provider because building one is the caller's, which is what keeps this module free of the
  * payment factory and every refusal here reachable in a test with no network in sight:
  * `$lib/server/forms/cadence-cache.ts`, `$lib/server/forms/rail-cache.ts` and
  * `$lib/server/forms/coin-cache.ts` are what every caller passes, and their headers state what is
@@ -884,7 +884,7 @@ export function renderableConfig(result: PublishedConfigResult): PublishedConfig
 			result.form,
 			'payments_not_configured',
 			'The ways to give chosen for this form leave no way to give on it right now.',
-			'Under Payments in /admin, tick a payment method that is ready. If this form has ways to give of its own, change them under Donation forms.'
+			'Under Payments in /admin, tick a way to give that this form can take now. If this form has ways to give of its own, change them under Donation forms.'
 		);
 	}
 	const processors = processorsForForm(result);

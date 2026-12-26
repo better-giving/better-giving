@@ -11,7 +11,8 @@ import {
 
 /**
  * why no payment method can be drawn: the form's benefit fits no processor set up here, NOWPayments
- * is alone and has no coin, what staff chose can be taken by none of them, or no method is ready.
+ * is alone and has no coin, what staff chose leaves out every method ready here, or no method is
+ * ready.
  */
 export type NoMethod = 'benefit' | 'choice' | 'coins' | 'methods';
 

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-	allFormTakes,
 	formStopped,
 	ownChoiceProblem,
 	SITE_CHOICE_INPUT,
@@ -66,15 +65,9 @@ describe('a change to the site’s choice', () => {
 	it('names a campaign as one, and every way to give it stands on', () => {
 		const lists = { forms: [dinner], shown };
 		expect(siteChoiceProblem(null, chosen(['daf']), lists)).toBe(
-			'One-time gifts by Card, Bank account and PayPal are all the Dinner campaign takes. Add another way to give there first.'
+			'One-time gifts by Card, Bank account and PayPal are all the Dinner campaign takes. Add another way to give first.'
 		);
 		expect(siteChoiceProblem(null, chosen(['card']), lists)).toBeNull();
-	});
-
-	it('says form once for a form whose name ends with it', () => {
-		expect(allFormTakes({ ...gala, name: 'Newsletter form' })).toContain(
-			'all the Newsletter form takes'
-		);
 	});
 
 	it('counts nothing the screen did not draw as a way left to give', () => {

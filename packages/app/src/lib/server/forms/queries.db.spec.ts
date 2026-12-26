@@ -159,7 +159,7 @@ describe('readForms', () => {
 	});
 
 	it('selects four columns and no others', async () => {
-		// pinned on the query, not on the route's projection. `form` carries six JSON columns
+		// pinned on the query, not on the route's projection. `form` carries JSON columns
 		// and `copy` has no decode — so a `select()` of the whole row hands `suggested_amounts`
 		// and `copy` out as raw JSON strings, which is exactly what ./form-json.ts says never
 		// leaves this seam. the route dropping them today is luck, and this is the assertion that

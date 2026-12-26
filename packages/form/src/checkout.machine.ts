@@ -394,8 +394,9 @@ export type CheckoutContext = {
 	/**
 	 * every processor that takes a repeating gift has said it never came up, or that it cannot start
 	 * one here, while one taking a one-time gift is still up — `repeatingUnavailable` on the surface
-	 * in ./embed/surface.ts, which says it once: the rails still up, in the form's order, and `null`
-	 * until it does. kept for the card's life: neither answer changes later.
+	 * in ./embed/surface.ts, which says it once: the rails still up that take a gift made once, in
+	 * the form's order, and `null` until it does. kept for the card's life: neither answer changes
+	 * later.
 	 */
 	readonly repeatingUnavailable: readonly PaymentMethod[] | null;
 	/**

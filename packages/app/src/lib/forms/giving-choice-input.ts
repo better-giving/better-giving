@@ -176,7 +176,8 @@ const takes = ({ name, campaignId }: FormOnSite) => {
 	const kind = campaignId === null ? 'form' : 'campaign';
 	// a name staff ended with the word already says it.
 	const named = name.toLowerCase().endsWith(` ${kind}`) ? name : `${name} ${kind}`;
-	return `all the ${named} takes. Add another way to give there first.`;
+	// a campaign has no ways to give of its own to add to, only the site's under Payments.
+	return `all the ${named} takes. Add another way to give ${campaignId === null ? 'there ' : ''}first.`;
 };
 
 /** what a press on a tick is told where the tick is all `form` takes: the box says which it is. */

@@ -340,6 +340,28 @@ it('leaves a method that cannot be taken today in its place, while others are mo
 	expect(await order()).toEqual(['paypal', 'ach', 'card', 'venmo']);
 });
 
+it('leaves a method turned off unticked at a frequency that is set up after', async () => {
+	const onceOnly: SiteOfferDrawn = {
+		...OFFER,
+		methods: ['card', 'ach'],
+		frequencies: ['one_time']
+	};
+	const { root, posted } = screenOver((nth) =>
+		nth === 1 ? onceOnly : { ...onceOnly, frequencies: OFFER.frequencies }
+	);
+	await settle();
+
+	await tick(root, 'Bank account');
+	await settle();
+	await act(async () => root.querySelector<HTMLButtonElement>('#card')?.click());
+	await settle();
+
+	expect(rows(root)).toEqual([['Card', ...ALL], ['Bank account']]);
+	await tick(root, 'Card', 'Yearly');
+	await settle();
+	expect(sent(posted[1])).toEqual(['card:one_time', 'card:monthly']);
+});
+
 describe('a box that cannot change', () => {
 	const held = (root: HTMLElement, method: string, often?: string) =>
 		box(root, method, often).getAttribute('aria-disabled') === 'true';
@@ -360,9 +382,9 @@ describe('a box that cannot change', () => {
 	});
 
 	it.each([
-		[null, 'form'],
-		['pge_gala', 'campaign']
-	])('is all that a form takes, told apart from a campaign (%s)', async (campaignId, kind) => {
+		[null, 'This is all the Spring gala form takes. Add another way to give there first.'],
+		['pge_gala', 'This is all the Spring gala campaign takes. Add another way to give first.']
+	])('is all that a form takes, told apart from a campaign (%s)', async (campaignId, why) => {
 		const gala = {
 			name: 'Spring gala',
 			campaignId,
@@ -374,9 +396,7 @@ describe('a box that cannot change', () => {
 		expect(held(root, 'PayPal', 'Monthly')).toBe(false);
 
 		await tick(root, 'PayPal');
-		expect(await toasts()).toEqual([
-			`This is all the Spring gala ${kind} takes. Add another way to give there first.`
-		]);
+		expect(await toasts()).toEqual([why]);
 		expect(posted).toHaveLength(0);
 	});
 });

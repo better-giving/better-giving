@@ -248,10 +248,10 @@ export function unitOfKey(key: string): GiftUnit | null {
 }
 
 /**
- * the unit pill: `none` where the deployment offers its currency alone, so there is nothing to pick
- * and nothing is drawn, `initial` until the donor picks, `picked` once they have, the currency again
- * included. `name` is its accessible name, and the code alone where none is drawn: the amount's group
- * is named by it there (`unitName` in ./views.ts), as the tiles carry only the symbol.
+ * the unit pill: `none` where the form takes its currency alone, so there is nothing to pick and
+ * nothing is drawn, `initial` until the donor picks, `picked` once they have, the currency again
+ * included. `name` is its accessible name, and the code alone where none is drawn: the amount's
+ * group is named by it there (`unitName` in ./views.ts), as the tiles carry only the symbol.
  */
 export type UnitPill = {
 	readonly state: 'none' | 'initial' | 'picked';

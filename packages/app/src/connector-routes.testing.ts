@@ -48,6 +48,7 @@ const WIPED = [
 	'auth_member_invitation',
 	'auth_session',
 	'auth_user',
+	'giving_choice',
 	'org_profile'
 ];
 

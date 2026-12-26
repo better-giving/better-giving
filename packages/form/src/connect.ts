@@ -469,10 +469,10 @@ export type EmployerAsk = {
  *
  * `currency` is the code every figure on the step is drawn in, the tiles' included. `label` heads
  * the amount (`How much`, or `How many shares`, which names the box itself — `entry.label`). `pill`
- * holds the currency, the coin or the ticker, and `giftSelect` on `CheckoutApi` is its list. `action` is the step's
- * button. `rows` are the drawer's, and `trigger` the control that opens it, `null` where card is the
- * one rail. `cadenceNames` is each cadence's accessible name where it differs from its label: a
- * repeating one while a coin or stock is picked.
+ * holds the currency, the coin or the ticker, and `giftSelect` on `CheckoutApi` is its list.
+ * `action` is the step's button. `rows` are the drawer's, and `trigger` the control that opens it,
+ * `null` where there is one row alone. `cadenceNames` is each cadence's accessible name where it
+ * differs from its label: one the rail the donor picked is not taken at.
  */
 export type GiftView = {
 	readonly currency: string;

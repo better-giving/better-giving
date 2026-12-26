@@ -52,14 +52,24 @@ function Choice({ giving, givesBack, error, onChanged }: FormWaysToGiveProps) {
 	const [held, setHeld] = useState(seed);
 	const [placed, setPlaced] = useState(0);
 
-	/** what decides whether the form is on the site's: a box a benefit holds says nothing of it. */
+	/** what decides whether Org default is drawn pressed, which leaves out a box a benefit holds. */
 	const stated = (choice: GivingChoice) =>
 		JSON.stringify(
 			givesBack ? narrowed(drawnOf(choice, offered), takesWithBenefit) : drawnOf(choice, offered)
 		);
 	const onSite = stated(held) === stated(offered);
-	const changed = JSON.stringify(drawnOf(held, offered)) !== JSON.stringify(drawnOf(seed, offered));
-	const source: ChoiceSource = onSite ? 'site' : changed ? 'own' : 'kept';
+	const boxes = JSON.stringify(drawnOf(held, offered));
+	const changed = boxes !== JSON.stringify(drawnOf(seed, offered));
+	// a box a benefit holds counts here: a choice of the form's own that differs from the site's only
+	// there is what donors get back once the benefit is off.
+	const matches = boxes === JSON.stringify(drawnOf(offered, offered));
+	const source: ChoiceSource = !changed
+		? own === null
+			? 'site'
+			: 'kept'
+		: matches
+			? 'site'
+			: 'own';
 	useEffect(() => {
 		onChanged(changed);
 		return () => onChanged(false);

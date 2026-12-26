@@ -81,11 +81,13 @@ export function SortableChecks({
 
 	return (
 		<div ref={root} className="ds-sortable">
-			<div className={
+			<div
+				className={
 					columns.length === 1
 						? 'ds-sortable-cols adm-sortchecks adm-sortchecks--one'
 						: 'ds-sortable-cols adm-sortchecks'
-				}>
+				}
+			>
 				<div className="ds-sortable-head">
 					{columns.map(({ value, label }) => (
 						<span key={value} id={`${id}-${value}`}>
