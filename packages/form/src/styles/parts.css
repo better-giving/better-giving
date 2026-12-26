@@ -59,22 +59,22 @@
  *
  * this card groups by ground and by space, which is the operator surfaces' rule: a block is set
  * apart by its tint and by the grouping steps (`--_gap-inside` in ./tokens.css), and no section or
- * plane draws an edge around itself. the lines left are the ones that find a control, the ledger's
- * own rules in the receipt, the two trays the sets a donor picks from stand on (below), and the
- * card's edge — the one boundary the element has against a page it cannot see, which a host's
- * ground may match exactly.
+ * plane draws an edge around itself. the lines left are the ones that find a control, the rule over
+ * a total, the two trays the sets a donor picks from stand on (below), the edges of an open list,
+ * a pledge's lists and notice and the benefits panel, and the card's edge — the one boundary the
+ * element has against a page it cannot see, which a host's ground may match exactly.
  *
  * two edges, and which one a rule reads is a decision rather than a shade. a box a donor has to
  * find before they can operate it — a field, the box the provider paints into, a payment rail —
  * reads `--_edge-control`. a container's edge identifies nothing, so the card's own edge, the
  * scroll well and the two trays read a ramp step directly, and the receipt draws neither, because
- * the rules inside it are what it is read against.
+ * the rule over its total is what it is read against.
  *
  * the rung a ground takes is the job radix gives that number, as on the operator surfaces: the card
  * is rung 1, a plane inside it is rung 2, a control rests on rung 3 — the two trays are filled with
- * it, and what stands on them rests on it — and answers a pointer on 4 and a press on 5, a row's or a section's rule, the card's own edge and an overlay's
- * edge are rung 6, and the edge of anything a donor operates — a tray of controls among them — is
- * rung 7, stepping to 8 under the pointer.
+ * it, and what stands on them rests on it — and answers a pointer on 4 and a press on 5, the rule
+ * over a total, the card's own edge and an overlay's edge are rung 6, and the edge of anything a
+ * donor operates — a tray of controls among them — is rung 7, stepping to 8 under the pointer.
  *
  * a box a donor types into and a payment rail both take the white face of the card itself inside
  * the outline that finds them, and the outline is what finds each of them: a face the card's own
@@ -1317,8 +1317,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * no fill, no frame, no pad. this is a container rather than a control, and a container's edge
  * identifies nothing — a hairline around it reads as a box a donor is meant to do something with,
  * and a fill under it is a second block on the card whose pad pushes every label in off the seam the
- * fields above it sit on. the rules inside it are what the account is read against, and they are
- * the whole of what says where it starts and stops.
+ * fields above it sit on. the rule over the total is what the account is read against, and
+ * space tells its entries apart.
  */
 [part~='summary'] {
 	display: grid;
@@ -1364,8 +1364,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 /*
  * the rule the receipt is read against, and the reason the block reads as a statement of account
- * rather than as a list. it is the only one on every screen but the review step, where the fee row
- * takes a second one to set the decision apart from the entries around it (`.row.fee` below).
+ * rather than as a list. it is the only one the block draws: the entries over it are told apart by
+ * space.
  */
 .row.total {
 	padding-block-start: var(--_sp2);
@@ -1397,13 +1397,11 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * the fee, which is the one line of the receipt a donor operates rather than reads: the decision in
  * the label column, with its figure beside it in the column every other figure is in.
  *
- * set off by a rule of its own while it is a decision, and only then. past the review step the
- * control is gone, the row is an entry in the account like the gift above it, and a second rule
- * inside the block would read as a second total.
+ * set off by a step of its own while it is a decision, and only then. past the review step the
+ * control is gone and the row is an entry in the account like the gift above it.
  */
 .row.fee:has(.fee-decision:not([hidden])) {
 	padding-block-start: var(--_sp2);
-	border-block-start: var(--_border) solid var(--_n6);
 }
 
 /*
@@ -1438,8 +1436,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 /*
  * the target: `--_row-min` across the label's width, centred on its lines, and out of the flow —
- * so the words stand where the row's own gaps put them and the rule over them stays midway whatever
- * the words' size and however many lines they wrap to.
+ * so the words stand where the row's own gaps put them, whatever their size and however many lines
+ * they wrap to.
  *
  * it is the label's own box, so a press on it is a press on the label and flips the switch. it is
  * painted over the words and under the switch, which is positioned after it, so the track keeps its
@@ -1577,21 +1575,18 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 /*
  * the contribution to the sponsor (`contributionRow` in ../views.ts), on the review step alone: a
- * group between hairlines of its own, in the rule the total is read against, holding one line —
- * the ask at its start and the chips at its end — the custom box under it while the pencil chip is
- * picked, then the refusal and the platform's line. the fee row below draws no rule of its own
- * beside it, so one hairline parts the two. what a pick comes to is the summary's `.row.sponsor`,
- * drawn as the gift's row is.
+ * group with a step of its own over and under it, holding one line — the ask at its start and the
+ * chips at its end — the custom box under it while the pencil chip is picked, then the refusal and
+ * the platform's line. the fee row below takes no step of its own beside it, so one step parts the
+ * two. what a pick comes to is the summary's `.row.sponsor`, drawn as the gift's row is.
  */
 .row.contribution {
 	padding-block: var(--_sp2);
-	border-block: var(--_border) solid var(--_n6);
 	row-gap: var(--_sp2);
 }
 
 .row.contribution:not([hidden]) + .row.fee {
 	padding-block-start: 0;
-	border-block-start: 0;
 }
 
 .row.contribution > * {
@@ -2161,14 +2156,10 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the thank-you's employer ask (../employer-ask.ts): a divider off the receipt, its headings at the
- * card's base size under the takeover's own, the tick in the success ink, and the link to the gift
- * page. the send over a blank box is the registry's `button.ds-btn[aria-disabled]`.
+ * the thank-you's employer ask (../employer-ask.ts): its headings at the card's base size under the
+ * takeover's own, the tick in the success ink, and the link to the gift page. the send over a blank
+ * box is the registry's `button.ds-btn[aria-disabled]`.
  */
-.employer {
-	border-block-start: var(--_border) solid var(--_n6);
-}
-
 .employer [part~='heading'] {
 	font-size: var(--_t-md);
 }
@@ -2588,8 +2579,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 /*
  * a saved pledge's two lists and a stock gift's on the review step (../pledge-screen.ts): one box
  * each on the card's own first ground, which the pending screen's rule below steps to the second,
- * edged with the divider step, and every row ruled off from the last by the same hairline
- * (`.pledge-row` in ./layout.css).
+ * edged with the divider step, and every row told from the last by space (`.pledge-list` in
+ * ./layout.css).
  */
 .pledge-list {
 	border: var(--_border) solid var(--_n6);

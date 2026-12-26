@@ -230,9 +230,8 @@
 	   this: a line is one statement in a close-set run, and a plane around each would draw a table
 	   nobody asked for.
 
-	   the one rule in here is inside an open entry, between the summary and what it hides. the
-	   space is what divides one entry from the next and a rule is what divides a line from its own
-	   detail, and neither ever stands for the other. */
+	   nothing in here draws a rule: an open entry's detail stands under its summary by the panel's
+	   own padding. */
 	.adm-ledger--sections {
 		gap: var(--admin-gap-groups);
 	}
@@ -780,8 +779,7 @@
 	   — so a tighter corner would pull the ring off the box's own edge it is tracing.
 
 	   an open summary has the box's two upper corners and none of its lower ones, because the panel
-	   is under it: rounding an edge that runs corner to corner would notch the ring at each end of
-	   the rule below. */
+	   is under it: rounding an edge that runs corner to corner would notch the ring at each end. */
 	.adm-status--section > summary:focus-visible,
 	.adm-status--section > summary.is-focus {
 		border-radius: var(--admin-radius-plane);
@@ -791,12 +789,6 @@
 	.adm-status--section[open] > summary.is-focus {
 		border-end-start-radius: 0;
 		border-end-end-radius: 0;
-	}
-
-	/* the one rule a section draws, between the line and what it hides. it is the summary's and not
-	   the panel's, so it is there only while there is something under it to divide. */
-	.adm-status--section[open] > summary {
-		border-block-end: var(--admin-rule);
 	}
 
 	/* what the summary hides, inset the way the box's contents are and then on again to the label's
@@ -1124,8 +1116,8 @@
 	   own: what is wrong, what to do, what waits behind it, then QuickBooks' own code and message,
 	   which its support asks for and most readers pass over.
 
-	   one step holds the parts of a group and twice it holds two groups apart: what needs the
-	   reader and the date gifts sync from. */
+	   the date gifts sync from is a group of its own, further off the press over it than one reason
+	   stands from the next. */
 	.adm-sync {
 		display: grid;
 		gap: var(--admin-space-4);
@@ -1135,7 +1127,7 @@
 	.adm-sync__from {
 		display: grid;
 		gap: var(--admin-space-4);
-		margin-block-start: var(--admin-space-4);
+		margin-block-start: var(--admin-space-8);
 	}
 
 	.adm-sync > .adm-sync__from:first-child {
@@ -1222,18 +1214,15 @@
 	}
 
 	/* a closed row for each reason. a row carries its own room above and below its label, which the
-	   list takes back where it meets the count over it and the press under it. */
+	   list takes back where it meets the count over it. the press under it is the list's and not its
+	   last row's, so it stands further off that row than the rows stand apart. */
 	.adm-reasons {
-		margin-block: calc(-1 * var(--admin-space-2));
+		margin-block: calc(-1 * var(--admin-space-2)) var(--admin-space-7);
 	}
 
 	/* no press under the last row, so all of that row's own room goes. */
 	.adm-reasons:last-child {
 		margin-block-end: calc(-1 * var(--admin-space-5));
-	}
-
-	.adm-reasons > li + li {
-		border-block-start: var(--admin-rule);
 	}
 
 	.adm-reasons__what {
@@ -1282,16 +1271,16 @@
 		margin-block-start: var(--admin-space-4);
 	}
 
+	/* the press is for every reason, so it stands as far off the last one as the reasons stand
+	   apart. */
 	.adm-sync-fold > .adm-disclosure__body {
 		display: grid;
-		gap: var(--admin-space-4);
+		gap: var(--admin-space-8);
 		padding-block-end: 0;
 	}
 
 	.adm-sync-fold__reasons > li + li {
-		margin-block-start: var(--admin-space-5);
-		padding-block-start: var(--admin-space-5);
-		border-block-start: var(--admin-rule);
+		margin-block-start: var(--admin-space-8);
 	}
 
 	.adm-sync-fold .adm-reason__wrong {
@@ -3724,35 +3713,16 @@
 
 	   one column at the floor and two from the middle breakpoint, which the layer below
 	   states: a label track and its value side by side on a phone leaves neither enough room
-	   to be read. a mark on the label says the row is at fault; a mark on the value says
-	   there is something here worth acting on. */
+	   to be read. a run of rows draws no line: the padding stands one row off the next, further than
+	   a stacked label stands from its value. a mark on the label says the row is at fault; a mark on
+	   the value says there is something here worth acting on. */
 
 	.adm-setting {
 		display: grid;
-		gap: var(--admin-space-3) var(--admin-space-6);
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--admin-space-1) var(--admin-space-6);
 		align-items: baseline;
-		padding-block: var(--admin-space-4);
-		border-block-end: var(--admin-rule);
-	}
-
-	/* a row does not rule itself against a box that already closes it, and two boxes hold these
-	   rows.
-
-	   inside a record card it is every row: the card gaps what it holds itself, so a rule between
-	   any two of its blocks is a second separator drawn against a step that already separates them.
-	   `.adm-record` is a record a screen draws by hand, and `.adm-record__body` the body slot of
-	   packages/operator/src/components/data/RecordCard.jsx's registry card.
-
-	   inside `.adm-card` in the layout layer below it is the last row and no other. a card of
-	   settings is a run of rows with nothing but their rules between them, so the rules above are
-	   what the run is read by — and only the one at the foot has the card's own edge a step under
-	   it, which is one boundary drawn twice.
-
-	   on a settings screen a row is what separates one setting from the next and keeps its rule. */
-	.adm-record .adm-setting,
-	.adm-record__body .adm-setting,
-	.adm-card .adm-setting:last-child {
-		border-block-end: 0;
+		padding-block: var(--admin-space-5);
 	}
 
 	.adm-setting__label {
@@ -3762,6 +3732,12 @@
 		font-size: var(--admin-body-size);
 		font-weight: var(--admin-label-weight);
 		color: var(--admin-ink);
+	}
+
+	/* a label with lines of its own, as a match's history has, may hold a reason somebody typed: a
+	   long word in it breaks at the column's edge rather than running over the value. */
+	.adm-setting__label > div {
+		min-inline-size: 0;
 	}
 
 	.adm-setting__label .adm-mark {
@@ -4060,10 +4036,6 @@
 		padding: var(--admin-space-5) var(--admin-space-6);
 	}
 
-	.adm-video + .adm-video {
-		border-block-start: var(--admin-rule);
-	}
-
 	.adm-video__poster {
 		display: block;
 		inline-size: 100%;
@@ -4277,12 +4249,6 @@
 
 	/* ---------- disclosure, dialog ------------------------------------------------------ */
 
-	/* the rule closes what the summary opened, so a folded disclosure draws none: it is there only
-	   while there is a body above it to end, as `.adm-status--section[open] > summary` is. */
-	.adm-disclosure[open] {
-		border-block-end: var(--admin-rule);
-	}
-
 	/* the summary is the press, so it is drawn in the ink every other pressable run of words on
 	   these surfaces is: `--admin-link` in ./tokens.css, which the state below already steps to
 	   under a pointer. it takes no rule under it in any state, where a link takes one under a mouse
@@ -4349,13 +4315,6 @@
 		padding-block-end: var(--admin-space-5);
 		padding-inline-start: var(--admin-space-7);
 		animation: adm-reveal var(--admin-dur-reveal) var(--admin-ease-reveal);
-	}
-
-	/* no rule under an opened fold in a list of reasons, which rules its own rows, nor in a banner, a
-	   step or the Sync section. */
-	:is(.adm-reasons, .adm-banner, .adm-status) .adm-disclosure[open],
-	.adm-sync-fold[open] {
-		border-block-end: 0;
 	}
 
 	/* a quiet fold: what only support asks for, under what the reader acts on. */
@@ -5043,13 +5002,12 @@
 	}
 
 	/* the Donations screen's waiting pledges (packages/app/src/lib/admin/donations/waiting-pledges.tsx):
-	   one row a pledge, a rule between rows and above the first, each row's facts stacked over its
+	   one row a pledge, space between rows, each row's facts stacked over its
 	   full-width press at the floor and laid abreast in the layer below. */
 	.adm-pledges__row {
 		display: grid;
 		gap: var(--admin-space-4);
 		padding-block: var(--admin-space-5);
-		border-block-start: var(--admin-rule);
 	}
 
 	.adm-pledges__row > .adm-btn {
@@ -5420,17 +5378,13 @@
 		padding-block: var(--admin-space-7);
 	}
 
-	.adm-section + .adm-section {
-		border-block-start: var(--admin-rule);
-	}
-
 	/* a fold's body is a section mounted straight into a status panel
 	   (packages/operator/src/components/shell/Layout.jsx, drawn by
 	   packages/operator/src/components/status/StatusLine.jsx). the padding above is what a section
 	   needs where it stands on a page's own ground; inside a panel that is already inset it is the
 	   second inset in a row and the fold opens on a band of nothing. it comes off at the panel's two
-	   edges and nowhere else — two sections in one panel are divided by the rule above, and the
-	   padding either side of it is the space that rule stands in. it is written here rather than
+	   edges and nowhere else — two sections in one panel are divided by the padding each keeps
+	   on the side they meet. it is written here rather than
 	   beside `.adm-status__panel`: the panel is drawn in the `elements` layer, which this one
 	   follows, so a rule placed there loses to `.adm-section` whatever its specificity. */
 	.adm-status__panel > .adm-section:first-child {
@@ -5450,10 +5404,10 @@
 	   each save on their own is where the box earns its edge, since a card is the extent of what
 	   one press writes, and the divisions that save nothing on the same screen are cards so the
 	   page reads as one run rather than as two kinds of block. a screen whose divisions are read
-	   as one page keeps the rule-divided section above.
+	   as one page keeps the space-divided section above.
 
-	   no rule between two cards: the column spaces them (`.adm-stack` below), and a card spacing
-	   itself would be a second answer to the same gap. */
+	   two cards take no space of their own: the column spaces them (`.adm-stack` below), and a card
+	   spacing itself would be a second answer to the same gap. */
 	.adm-card {
 		--_ground: var(--admin-card);
 		display: grid;
@@ -5585,15 +5539,15 @@
 		margin-block-start: var(--admin-space-4);
 	}
 
-	/* the tier between a stack's items and a section's rule, for a page that is one section of a
-	   few groups with no heading over any of them — the API page's form and the list of keys it
-	   makes. `.adm-grouped` holds one
-	   group's items a step closer than the stack does, and `.adm-groups` stands the groups a break
-	   step apart, so a squint reads the page as its groups: inside a group the step is
-	   `--admin-space-5`, between groups `--admin-gap-groups`, and a group's own parts — a label and
-	   its box — stay the `--admin-space-3` a field already spends. a group that stands in a
-	   `.adm-stack` rather than in `.adm-groups` — a page header and the banner that qualifies it —
-	   is held together the same way and stands off the rest by the stack's own gap.
+	/* the tier between the step a stack's items take and the space two sections keep, for a page that
+	   is one section of a few groups with no heading over any of them — the API page's form and the
+	   list of keys it makes. `.adm-grouped` holds one group's items a step closer than the stack
+	   does, and `.adm-groups` stands the groups a break step apart, so a squint reads the page as
+	   its groups: inside a group the step is `--admin-space-5`, between groups
+	   `--admin-gap-groups`, and a group's own parts — a label and its box — stay the
+	   `--admin-space-3` a field already spends. a group that stands in a `.adm-stack` rather than
+	   in `.adm-groups` — a page header and the banner that qualifies it — is held together the same
+	   way and stands off the rest by the stack's own gap.
 
 	   neither draws an edge: a group named in a band is `.adm-group` in the layer above, and these
 	   are the groups with nothing to write there. */
@@ -5787,13 +5741,11 @@
 		align-items: center;
 		gap: var(--admin-space-6);
 		padding-block: var(--admin-space-5);
-		border-block-start: var(--admin-rule);
 		font-size: var(--admin-label-size);
 		color: var(--admin-ink-2);
 	}
 
 	.adm-dash__stat:first-child {
-		border-block-start: 0;
 		padding-block-start: 0;
 	}
 
@@ -5925,10 +5877,8 @@
 	   on the route's own measure. the rule is what separates a strip from the page the panel floats
 	   on: the strip and the page are one ground with nothing else between them, so without it an
 	   identity and a line of small print read as loose items on the page rather than as the edges of
-	   the route. `--admin-rule` is what this sheet divides one ground with — `.adm-section +
-	   .adm-section` is the same case — and `--admin-hairline` is a box's own
-	   edge and belongs to the panel. the block step is the strip's own and is written on the side
-	   the rule is: the other side is this route's padding, so
+	   the route. `--admin-rule` is what these strips divide one ground with. the block step is the
+	   strip's own and is written on the side the rule is: the other side is this route's padding, so
 	   a step there would be a step counted twice.
 
 	   the head is a slot and the surface fills it: what stands in it is the calling surface's.
@@ -6112,6 +6062,17 @@
 		inline-size: 100%;
 	}
 
+	/* where a run opens or closes the box it stands in, its outer row takes no room of its own there:
+	   the box has its inset. under a heading or a sentence the row keeps it. stated in this layer
+	   because the wide rows below state their padding here. */
+	:first-child > .adm-setting:first-child {
+		padding-block-start: 0;
+	}
+
+	:last-child > .adm-setting:last-child {
+		padding-block-end: 0;
+	}
+
 	@media (min-width: 44rem) {
 		.adm-cardpresses {
 			flex-direction: row;
@@ -6163,8 +6124,9 @@
 
 		.adm-setting {
 			/* raw-length-ok: a track bound rather than a measure — the label column stops
-			   growing before it takes the width its own value needs to be read in. */
-			grid-template-columns: minmax(12rem, 20rem) minmax(0, 1fr);
+			   growing while a short label still stands close enough to its value to read as one row. */
+			grid-template-columns: minmax(12rem, 14rem) minmax(0, 1fr);
+			padding-block: var(--admin-space-4);
 		}
 
 		/* a row whose value is a paragraph, read under its label at every width. */
@@ -6205,8 +6167,8 @@
 		}
 	}
 
-	/* sign-in and invitation method stack: Google sign-in above a hairline divider and the
-	   password form, matching the panel's field step. */
+	/* sign-in and invitation method stack: Google sign-in, the word `or` and the password form, a
+	   field step apart. */
 	.adm-auth-methods {
 		display: grid;
 		gap: var(--admin-space-6);
@@ -6219,22 +6181,12 @@
 		display: block;
 	}
 
-	.adm-divider {
-		display: flex;
-		align-items: center;
-		gap: var(--admin-space-5);
+	.adm-auth-or {
+		text-align: center;
 		font-size: var(--admin-caption-size);
 		font-weight: var(--admin-label-weight);
 		line-height: var(--admin-caption-lh);
 		color: var(--admin-ink-muted);
-	}
-
-	.adm-divider::before,
-	.adm-divider::after {
-		content: '';
-		flex: 1;
-		block-size: var(--admin-border-width);
-		background: var(--admin-divider);
 	}
 
 	/* the Members screen's own step between its heading and its list. */
@@ -6279,10 +6231,6 @@
 
 	.adm-connection:first-child {
 		padding-block-start: 0;
-	}
-
-	.adm-connection + .adm-connection {
-		border-block-start: var(--admin-rule);
 	}
 
 	.adm-connection__name {
@@ -6689,7 +6637,7 @@
 
 	/* a donor's page (packages/app/src/routes/_app.admin.donors.$id.tsx) and the lists under Donors
 	   (_app.admin.donors._index.tsx, _app.admin.donors.subscribers._index.tsx). a section's name is
-	   set back to the label ink, with a hairline over every named section, the first included. */
+	   set back to the label ink. */
 	.adm-donor__heading {
 		font-family: inherit;
 		font-size: var(--admin-body-size);
@@ -6697,14 +6645,13 @@
 		color: var(--admin-ink-muted);
 	}
 
-	/* `--admin-space-8` on both sides of the hairline under the email line, the column's gap counted. */
 	.adm-section:has(> .adm-donor__heading) {
 		margin-block-start: var(--admin-space-4);
 		padding-block: var(--admin-space-8) var(--admin-space-4);
-		border-block-start: var(--admin-rule);
 	}
 
-	.adm-section:has(> .adm-donor__heading) ~ .adm-tableframe {
+	.adm-section:has(> .adm-donor__heading) ~ .adm-tableframe,
+	.adm-donor__facts {
 		margin-block-start: var(--admin-space-9);
 	}
 

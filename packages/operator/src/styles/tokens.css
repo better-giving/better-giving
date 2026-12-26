@@ -704,8 +704,8 @@
 		   rather than the tier; ./squint.spec.ts pins every group boundary, that one included, to
 		   `-groups`, so moving the tier here fails there until the moat follows. the field tier is
 		   `-items` inside a group and `--admin-space-6` between fields on a stack, where the run has
-		   no name over it. a section break is two of `--admin-space-7` across a rule and names no
-		   gap. */
+		   no name over it. a section break is two of `--admin-space-7`, one from each section, and
+		   names no gap. */
 		--admin-gap-inside: var(--admin-space-3);
 		--admin-gap-items: var(--admin-space-7);
 		--admin-gap-groups: var(--admin-space-9);

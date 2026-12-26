@@ -332,7 +332,7 @@ describe('every colour lands on the radix step for its job', () => {
 	const OVER_FILL = `${FEATURE} .page-layout[data-cover='logo'] .page-hero-words, ${FEATURE} .page-layout[data-cover='none'] .page-hero-words`;
 	const IDLE = ":not(:has(:checked, [aria-disabled='true']))";
 	const BORDER =
-		'6, 7 and 8: a separator, a control’s edge, that edge under the pointer, a brand edge and red 6 round a failure';
+		'6, 7 and 8: a plane’s edge, a control’s edge, that edge under the pointer, a brand edge and red 6 round a failure';
 	const RING =
 		'8: the focus ring, the registry’s ring step, in a step-1 gap where it rings a control';
 	const ON_FILL = 'the ink on a solid fill: the form’s `--_on-p`';
@@ -389,9 +389,6 @@ describe('every colour lands on the radix step for its job', () => {
 				[`${WIDE} » .page[data-layout='card'] .page-layout | border`]: 'slate-6',
 				".page[data-layout='letter'] [data-area='cover'] | border": 'slate-6',
 				".page-tiers[data-shape='cards'] .page-tier | border": 'slate-6',
-				".page-tiers[data-shape='list'] .page-tier | border-block-start": 'slate-6',
-				'.page-faq[data-folded] .page-faq-item | border-block-start': 'slate-6',
-				'.page-faq[data-folded] .page-faq-item:last-child | border-block-end': 'slate-6',
 				'.page-choose-option | border': 'slate-7',
 				[`.page-choose .page-choose-option:hover${IDLE} | border-color`]: 'slate-8',
 				[`.page-choose .page-choose-option:active${IDLE} | border-color`]: 'slate-8',
@@ -402,14 +399,10 @@ describe('every colour lands on the radix step for its job', () => {
 				[`${NARROW} » [data-shape='cards'] .page-messages-row | border`]: 'slate-6',
 				'.page-messages-plane | border': 'slate-6',
 				'.page-fundraise | border': 'slate-6',
-				'.page-messages-row + .page-messages-row | border-block-start': 'slate-6',
-				'.page-messages-foot | border-block-start': 'slate-6',
 				'.page-video-box | border': 'slate-6',
 				".page-video-box[data-face='error'] | border-color": 'red-6',
 				'.gift-card | border': 'slate-6',
-				'.gift-detail | border-block-start': 'slate-6',
-				'.page-program-photo | border': 'slate-6',
-				'.page-program-org | border-block-start': 'slate-6'
+				'.page-program-photo | border': 'slate-6'
 			}
 		},
 		[RING]: {

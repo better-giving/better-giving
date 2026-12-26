@@ -81,14 +81,6 @@ describe('a pledge’s pending screen', () => {
 		}).toEqual({ size: 'var(--_t-sm)', ink: 'var(--_n11)', line: 'calc(1.25 / 0.875)' });
 	});
 
-	// 10px at the default root: the registry's spacing step (`--ds-spacing`, a quarter of `--ds-rem`)
-	// two and a half times over.
-	it('pads every row at two and a half of the registry’s spacing steps', () => {
-		expect(stated(`${PENDING} .pledge-row`, 'padding-block')).toBe(
-			'calc(var(--ds-rem) * 0.25 * 2.5)'
-		);
-	});
-
 	it('stands a detail’s label half a registry spacing step over its value', () => {
 		expect(stated('.pledge-details .pledge-row', 'row-gap')).toBe(
 			'calc(var(--ds-rem) * 0.25 * 0.5)'

@@ -104,7 +104,7 @@
  * renders from the brand colour with the generator the form itself runs
  * (packages/form/src/styles/radix-scale.ts) and the token file aliases as `--_a8`, `--_a11`,
  * `--_a12`, `--_p`, `--_p-hover` and `--_on-p`. 1 and 2 backgrounds, 3 a control's ground, 4 its
- * hover, 5 its press, 6 a border nothing operates and a separator, 7 the edge of a control a donor
+ * hover, 5 its press, 6 a border nothing operates, 7 the edge of a control a donor
  * operates and 8 that edge under the pointer and the focus ring, the registry's own ring step, 9
  * a solid fill, 10 its hover, 11 and 12 text.
  * nothing casts a shadow: a `box-shadow` here is a spread with no offset and no blur, a focus
@@ -127,8 +127,8 @@
  * radix builds steps 11 and 12 to be read on.
  * About us stands on `--page-band`, slate 1, a band across the page's width; it is a band rather than
  * a plane, so it draws no corner and no edge. a cover before its photo arrives is slate 3, the
- * operator surfaces' sunken well (`--admin-surface-sunken`). a rule between rows of one list is a
- * separator, slate 6.
+ * operator surfaces' sunken well (`--admin-surface-sunken`). rows of one list are told apart by
+ * space, with no line between them.
  *
  * a program option is the operator surfaces' neutral button: it rests on slate 3, answers a pointer
  * on 4 and a press on 5, and its edge is `--_edge-control`, slate 7, stepping to 8 under the pointer
@@ -157,7 +157,7 @@
  * the steps held. `./page.spec.ts` reads every colour this sheet writes down to its step and holds
  * it to the job radix names for that step
  * (https://www.radix-ui.com/colors/docs/palette-composition/understanding-the-scale): text on 11
- * and 12, a solid fill on 9 with the generated `--_on-p` as its ink, a separator or an edge on 6, 7
+ * and 12, a solid fill on 9 with the generated `--_on-p` as its ink, an edge on 6, 7
  * and 8, the focus ring on 8, a ground on 1, 2 and 3 — the wash brand 2 and 3 over slate 2 —
  * and a control's hover and press on 4 and 5. a failed video is the registry's red, which no seed
  * moves: the tint, red 3, inside a red 6 edge. legibility is radix's guarantee for a step
@@ -288,12 +288,10 @@ body {
 	--page-fundraise-width: 44rem;
 	--page-fundraise-inset: 1.25rem 1.5rem;
 	/* a program's page (./program-page.tsx), at a phone's sizes; the wide ones are under 60rem
-	   below. `--page-program-lead` is the site nav to the photo, `--page-program-photo-gap` the space
-	   under the photo, and `--page-program-rule-gap` the space between the rule over the organisation
-	   and its row. */
+	   below. `--page-program-lead` is the site nav to the photo and `--page-program-photo-gap` the
+	   space under the photo. */
 	--page-program-lead: 1.5rem;
 	--page-program-photo-gap: 1.5rem;
-	--page-program-rule-gap: 1.5rem;
 	/* the gift page's details from 30rem: the label column's floor, so the longest label stands a
 	   column's width off its value. */
 	--page-detail-label: 10rem;
@@ -388,8 +386,8 @@ body {
 /* a gift's own page (`GiftPage` in ./gift-page.tsx): the profile head's identity row, the title and
    the gift's figure and day, then its cards, at the ended page's reading measure. the identity row
    stands a group's step off the title and the cards an item's step apart. each card is a plane, its
-   heading tight over its hint and its parts `--_sp4` apart; the details are a key-value list with a
-   separator over each row, the label column `--page-detail-label` wide from 30rem, or its longest
+   heading tight over its hint and its parts `--_sp4` apart; the details are a key-value list told
+   apart by space, the label column `--page-detail-label` wide from 30rem, or its longest
    label where that is wider, and stacked over the value under it. the registry's presses keep their own width from 30rem and run the
    card's width under it. the name and the title take the profile head's long-name step at every
    width. */
@@ -459,10 +457,14 @@ body {
 	color: var(--page-quiet);
 }
 
+/* each pair is told from the next by space alone: the pairs stand further apart than a value stands
+   from the label over it. */
 .gift-details {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
+	row-gap: var(--_sp5);
 	margin: 0;
+	padding-block: var(--_sp2);
 }
 
 .gift-detail {
@@ -470,8 +472,6 @@ body {
 	grid-column: 1 / -1;
 	grid-template-columns: subgrid;
 	row-gap: var(--_sp1);
-	padding-block: var(--_sp3);
-	border-block-start: var(--_border) solid var(--page-plane-edge);
 }
 
 .gift-detail :is(dt, dd) {
@@ -1339,14 +1339,12 @@ body {
 	font-size: var(--_t-md);
 }
 
-/* who runs it, a group's step under the words and set off by a separator. */
+/* who runs it, a group's step under the words. */
 .page-program-org {
 	display: flex;
 	align-items: center;
 	gap: var(--_sp4);
 	margin-block-start: var(--page-gap-group);
-	padding-block-start: var(--page-program-rule-gap);
-	border-block-start: var(--_border) solid var(--page-plane-edge);
 }
 
 .page-program-of {
@@ -1629,10 +1627,9 @@ body {
 }
 
 /* Messages from donors (./sections/messages.tsx): a heading over a plane that clips its list, each
-   message a row of its own under a separator, and a band under the list counting what is shown.
-   the plane is the page's plane recipe; the band is slate 2 rather than the drawn slate 3 panel,
-   because the count on it is the quiet ink, which stands only on slate 1 and 2 (build-2.md,
-   registry notes). */
+   message a row of its own, told from the next by space, and a band under the list counting what is
+   shown. the plane is the page's plane recipe; the band is slate 2, because the count on it is the
+   quiet ink, which stands only on slate 1 and 2. */
 .page-messages-heading,
 .page-videos-heading {
 	margin-block-end: var(--_sp3);
@@ -1660,10 +1657,6 @@ body {
 	display: grid;
 	gap: var(--_sp1);
 	padding: var(--page-messages-inset);
-}
-
-.page-messages-row + .page-messages-row {
-	border-block-start: var(--_border) solid var(--page-plane-edge);
 }
 
 /* the first message a last Show more added takes focus when the button goes; the ring is drawn
@@ -1709,7 +1702,6 @@ body {
 	justify-content: space-between;
 	gap: var(--_sp3);
 	padding: var(--page-messages-foot-inset);
-	border-block-start: var(--_border) solid var(--page-plane-edge);
 	background: var(--_n2);
 }
 
@@ -2011,7 +2003,6 @@ body {
 		margin-block-start: var(--page-gap-item);
 		padding: 0;
 		background: none;
-		border: 0;
 	}
 }
 
@@ -2227,7 +2218,6 @@ body {
 	grid-template-columns: subgrid;
 	align-items: baseline;
 	padding-block: var(--_sp3);
-	border-block-start: var(--_border) solid var(--_n6);
 }
 
 .page-tiers[data-shape='list'] .page-tier-amount {
@@ -2241,14 +2231,6 @@ body {
 /* questions: the mark stands on the question's first line, however many lines the question takes. */
 .page-faq-items {
 	max-inline-size: var(--page-measure);
-}
-
-.page-faq[data-folded] .page-faq-item {
-	border-block-start: var(--_border) solid var(--_n6);
-}
-
-.page-faq[data-folded] .page-faq-item:last-child {
-	border-block-end: var(--_border) solid var(--_n6);
 }
 
 .page-faq[data-folded] .page-faq-question {

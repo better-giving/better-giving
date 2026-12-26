@@ -694,8 +694,8 @@ function SignInScreen({
 							<span>Continue with Google</span>
 						</Button>
 					</Form>
-					<div className="adm-divider" aria-hidden="true">
-						<span>or</span>
+					<div className="adm-auth-or" aria-hidden="true">
+						or
 					</div>
 					{passwordForm}
 				</div>

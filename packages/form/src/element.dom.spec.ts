@@ -3292,7 +3292,7 @@ describe('the review step', () => {
 		expect(step.querySelector('[part~="heading"]')?.textContent).toBe('Review');
 	});
 
-	it('states the gift, the fee and the total on ruled lines', async () => {
+	it('states the gift, the fee and the total', async () => {
 		const card = await atReview();
 		const figures = card.all('[part~="summary"] .figure').map((node) => node.textContent);
 
