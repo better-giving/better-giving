@@ -45,13 +45,15 @@ const CLAUDE: Connection = {
 
 const SECOND: Connection = { ...CLAUDE, id: 'c2', key: 'bgc_9Lr4…c3d4', allowedBy: 'Ben Ito' };
 
+const REVOKE_CLAUDE = 'Revoke Claude, allowed by Ada Okafor, connected 22 Oct 2026, 00:23';
+
 /** what a press on the question comes back as. */
 type Answer = 'lands' | 'fails' | 'offline';
 
-/** the page over `connections`, at `at`, with each revoke's body kept and answered as `answer`. */
+/** the page over `connections`, at `at`, with each revoke's id kept and answered as `answer`. */
 function page(connections: Connection[], { at = SCREEN, answer = 'lands' as Answer } = {}) {
 	const sent: (string | null)[] = [];
-	const answers = { next: answer };
+	const answers = { next: answer, held: Promise.resolve() };
 	let live = connections;
 	let revoked = false;
 	const Stub = createRoutesStub([
@@ -77,6 +79,7 @@ function page(connections: Connection[], { at = SCREEN, answer = 'lands' as Answ
 						const body = await args.request.formData();
 						const id = body.get('connection_id') as string | null;
 						sent.push(id);
+						await answers.held;
 						if (answers.next === 'fails') {
 							const result = { status: 'error', error: { '': ['not revoked'] } };
 							return data({ form: { id: body.get(WHICH_FORM), result } }, { status: 500 });
@@ -124,10 +127,17 @@ async function press(control: HTMLElement): Promise<void> {
 	await settle();
 }
 
+/** Escape as a browser says it to an open dialog. */
+async function pressEscape(root: Element): Promise<void> {
+	await act(async () => question(root)?.dispatchEvent(new Event('cancel', { cancelable: true })));
+	await settle();
+}
+
 it('lists each assistant with who allowed it and its times in the viewer’s zone', () => {
 	browserIn('Asia/Manila');
+	const root = mount(page([CLAUDE]).tree);
 
-	expect(rows(mount(page([CLAUDE]).tree))).toEqual([
+	expect(rows(root)).toEqual([
 		{
 			Assistant: 'Claude',
 			'Allowed by': 'Ada Okafor',
@@ -137,6 +147,9 @@ it('lists each assistant with who allowed it and its times in the viewer’s zon
 			Revoke: 'Revoke'
 		}
 	]);
+	const block = root.querySelector('ul li');
+	expect(block?.querySelector('p')?.textContent).toBe('Claude');
+	expect(named(block, REVOKE_CLAUDE).getAttribute('href')).toBe(`${SCREEN}?confirm=c1`);
 });
 
 it('says so of an assistant with no name, one never used and one nobody is known to have allowed', () => {
@@ -163,13 +176,15 @@ it('says how to connect where nothing is connected', () => {
 
 it('names two connections of one assistant apart on their presses', () => {
 	browserIn('Asia/Manila');
-	const root = mount(page([CLAUDE, { ...SECOND, allowedBy: null }]).tree);
+	const later = { ...CLAUDE, id: 'c3', createdAt: '2026-10-21T16:41:00.000Z' };
+	const root = mount(page([CLAUDE, later, { ...SECOND, allowedBy: null }]).tree);
 
 	expect(
 		[...(table(root)?.querySelectorAll('a') ?? [])].map((a) => a.getAttribute('aria-label'))
 	).toEqual([
-		'Revoke Claude, allowed by Ada Okafor, connected 22 Oct 2026',
-		'Revoke Claude, connected 22 Oct 2026'
+		REVOKE_CLAUDE,
+		'Revoke Claude, allowed by Ada Okafor, connected 22 Oct 2026, 00:41',
+		'Revoke Claude, connected 22 Oct 2026, 00:23'
 	]);
 });
 
@@ -184,18 +199,24 @@ it('leaves a connection’s times out of the server’s markup until the viewer�
 	);
 });
 
-it('asks before it revokes, and Cancel revokes nothing and goes back to the row', async () => {
+it.each([
+	['Cancel', (root: Element) => press(named(question(root), 'Cancel'))],
+	['Escape', pressEscape]
+])('asks before it revokes, and %s revokes nothing and goes back to the row', async (_, leave) => {
 	browserIn('Asia/Manila');
 	const { tree, sent } = page([CLAUDE, SECOND]);
 	const root = mount(tree);
-	const revoke = named(table(root), 'Revoke Claude, allowed by Ben Ito, connected 22 Oct 2026');
+	const revoke = named(
+		table(root),
+		'Revoke Claude, allowed by Ben Ito, connected 22 Oct 2026, 00:23'
+	);
 
 	await press(revoke);
 	expect(question(root)?.querySelector('h2')?.textContent).toBe('Revoke Claude?');
 	expect(question(root)?.textContent).toContain('bgc_9Lr4…c3d4');
 	expect(document.activeElement?.textContent).toBe('Cancel');
 
-	await press(named(question(root), 'Cancel'));
+	await leave(root);
 	expect(question(root)).toBeNull();
 	expect(document.activeElement).toBe(revoke);
 	expect(sent).toEqual([]);
@@ -212,6 +233,27 @@ it('revokes the connection asked about, says so and leaves the focus on the page
 	expect(rows(root).map((row) => row.Key)).toEqual(['bgc_7Qm2…a1b2']);
 	expect(await toasts()).toEqual(['Connection revoked']);
 	expect(document.activeElement?.textContent).toBe('AI');
+});
+
+it('sends one revoke however often it is pressed, and takes the last refusal back as it tries again', async () => {
+	const { tree, sent, answers } = page([CLAUDE], { at: `${SCREEN}?confirm=c1`, answer: 'fails' });
+	const root = mount(tree);
+	await press(named(question(root), 'Yes, revoke'));
+
+	let release = () => {};
+	answers.held = new Promise((resolve) => {
+		release = resolve;
+	});
+	answers.next = 'lands';
+	const again = named(question(root), 'Try again');
+	await press(again);
+	await press(again);
+	expect(question(root)?.querySelector('[role="alert"]')?.textContent).toBe('');
+
+	release();
+	await settle();
+	expect(question(root)).toBeNull();
+	expect(sent).toEqual(['c1', 'c1']);
 });
 
 it.each(['fails', 'offline'] as const)(

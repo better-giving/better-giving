@@ -1,6 +1,7 @@
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { Mark } from '@better-giving/operator/components/status/Mark';
+import type { ReactNode } from 'react';
 import { data, Form, href, redirect, useLocation } from 'react-router';
 import betterGivingMark from '$lib/admin/connector/better-giving.webp';
 import chatgptMark from '$lib/admin/connector/chatgpt.svg';
@@ -180,32 +181,34 @@ function Organization({ name }: { readonly name: string | null }) {
 	);
 }
 
-function ClientTile({ client }: { readonly client: Assistant | null }) {
-	if (client === null)
-		return (
-			<span className="ds-avatar ds-avatar-lg ds-avatar-square ds-avatar-logo">
-				<Mark name="bot" />
-			</span>
-		);
-	if (client === 'claude')
-		return (
-			<span className="ds-avatar ds-avatar-lg ds-avatar-square">
-				<img className="ds-avatar-img" src={claudeMark} alt="" />
-			</span>
-		);
-	if (client === 'gemini')
-		return (
-			<span className="ds-avatar ds-avatar-lg ds-avatar-square ds-avatar-logo">
-				<img className="ds-avatar-img adm-connect__inset" src={geminiMark} alt="" />
-			</span>
-		);
-	return (
+/** each assistant's logo on its tile: Claude's fills it, the others stand inside it. */
+const TILES: Record<Assistant, ReactNode> = {
+	chatgpt: (
 		<span className="ds-avatar ds-avatar-lg ds-avatar-square">
 			<img
 				className="ds-avatar-img adm-connect__inset adm-connect__chatgpt"
 				src={chatgptMark}
 				alt=""
 			/>
+		</span>
+	),
+	claude: (
+		<span className="ds-avatar ds-avatar-lg ds-avatar-square">
+			<img className="ds-avatar-img" src={claudeMark} alt="" />
+		</span>
+	),
+	gemini: (
+		<span className="ds-avatar ds-avatar-lg ds-avatar-square ds-avatar-logo">
+			<img className="ds-avatar-img adm-connect__inset" src={geminiMark} alt="" />
+		</span>
+	)
+};
+
+function ClientTile({ client }: { readonly client: Assistant | null }) {
+	if (client !== null) return TILES[client];
+	return (
+		<span className="ds-avatar ds-avatar-lg ds-avatar-square ds-avatar-logo">
+			<Mark name="bot" />
 		</span>
 	);
 }

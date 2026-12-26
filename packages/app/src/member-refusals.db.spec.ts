@@ -61,7 +61,7 @@ it.each([
 	['/admin/integrations/webhooks/some-id', webhook, 'open Webhooks'],
 	['/admin/integrations/webhooks/some-id/deliveries', deliveries, 'open Webhooks'],
 	['/admin/integrations/zapier', zapier, 'open Zapier'],
-	['/admin/integrations/connector', connector, 'open AI']
+	['/admin/integrations/connector', connector, 'open the AI page']
 ])('tells a member at %s who can open it', async (address, module, act) => {
 	const answered = await ask(address, module);
 

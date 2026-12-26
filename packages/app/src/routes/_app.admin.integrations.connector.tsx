@@ -1,12 +1,14 @@
 import { Column } from '@better-giving/operator/components/shell/Layout';
 import { data } from 'react-router';
-import { CONNECTIONS_SCREEN, Connections, REVOKE_FORM } from '$lib/admin/connector/connections';
+import { z } from 'zod';
+import { CONNECTIONS_SCREEN, Connections, REVOKE_FORM_ID } from '$lib/admin/connector/connections';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { useLandedToast } from '$lib/admin/landed-toast';
 import { screenTitle } from '$lib/admin/screen-title';
 import { formPress } from '$lib/admin/unreached';
 import { resultFor } from '$lib/admin/use-admin-form';
 import { ASSISTANT_NAMES } from '$lib/connector/assistants';
+import { defineForm } from '$lib/forms/definition';
 import { STAFF_USER_ID } from '$lib/server/auth';
 import { invalid, parseForm } from '$lib/server/conform';
 import { listConnections, revokeConnectorKey } from '$lib/server/connector/keys';
@@ -31,7 +33,21 @@ import type { Route } from './+types/_app.admin.integrations.connector';
 /** the screen's name, in its heading and in the document title. */
 const SCREEN_TITLE = 'AI';
 
-const NOT_HERE = 'Only whoever set up this site can open AI.';
+const NOT_HERE = 'Only whoever set up this site can open the AI page.';
+
+/** what a box the request did not carry is told. */
+const MISSING = 'required';
+
+/** the revoke, which states the connection it ends. */
+const REVOKE_FORM = defineForm({
+	id: REVOKE_FORM_ID,
+	schema: z.object({
+		connection_id: z
+			.string({ error: MISSING })
+			.min(1, { error: MISSING })
+			.max(64, { error: 'must be at most 64 characters' })
+	})
+});
 
 export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];

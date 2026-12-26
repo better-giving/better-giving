@@ -6297,8 +6297,8 @@
 	}
 
 	/* an assistant's logo and its name. the logo is the size of the letters and stands on the name's
-	   first line. taken by its top, since its baseline is the logo's foot, and a row's other words
-	   would stand lower than the name. */
+	   first line. the pair is aligned by its top: its baseline is the logo's foot, which would set a
+	   row's other words lower than the name. */
 	.adm-assistant {
 		display: inline-flex;
 		align-items: start;

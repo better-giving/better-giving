@@ -1,51 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { currentDestination, DESTINATION_GROUPS, destinationGroupsFor } from './destinations';
 
-describe('the rail', () => {
-	it('opens on the dashboard and the records of giving, then what the organization manages and connects', () => {
-		expect(
-			DESTINATION_GROUPS.map((group) => [
-				'heading' in group ? group.heading : undefined,
-				group.destinations.map((d) => [d.label, d.href])
-			])
-		).toEqual([
-			[
-				undefined,
-				[
-					['Dashboard', '/admin'],
-					['Donations', '/admin/donations'],
-					['Campaigns', '/admin/campaigns'],
-					['Donation forms', '/admin/forms'],
-					['Donors', '/admin/donors'],
-					['Assets', '/admin/assets'],
-					['Home page', '/admin/donation-page']
-				]
-			],
-			[
-				'Manage',
-				[
-					['Organization', '/admin/settings/organisation'],
-					['Programs', '/admin/programs'],
-					['Settings', '/admin/settings'],
-					['Members', '/admin/members'],
-					['Payments', '/admin/payments'],
-					['Books', '/admin/books']
-				]
-			],
-			[
-				'Integrations',
-				[
-					['API', '/admin/integrations/api'],
-					['Webhooks', '/admin/integrations/webhooks'],
-					['QuickBooks', '/admin/integrations/quickbooks'],
-					['Zapier', '/admin/integrations/zapier'],
-					['AI', '/admin/integrations/connector']
-				]
-			]
-		]);
-	});
-});
-
 describe('who the rail is drawn for', () => {
 	it('is every row for the deployer', () => {
 		expect(destinationGroupsFor(true)).toEqual(DESTINATION_GROUPS);

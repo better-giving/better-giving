@@ -57,14 +57,10 @@ function post(cookie: string, body: FormData): Promise<Response> {
 	);
 }
 
-async function visit(cookie: string) {
-	const response = await request(new Request(`${ORIGIN}${SCREEN}`, { headers: { cookie } }), {
+function visit(cookie: string): Promise<Response> {
+	return request(new Request(`${ORIGIN}${SCREEN}`, { headers: { cookie } }), {
 		env: DEPLOYMENT.env
 	});
-	return (await response.json()) as {
-		connections: { app: string | null; name: string | null }[];
-		revoked: boolean;
-	};
 }
 
 /** a revoke of the connection `id`, or one naming none. */
@@ -81,10 +77,7 @@ describe('a member’s session', () => {
 		const connection = setupKeyInsert(db, new Date());
 		await connection.statement;
 
-		const read = await request(new Request(`${ORIGIN}${SCREEN}`, { headers: { cookie: member } }), {
-			env: DEPLOYMENT.env
-		});
-		expect(read.status).toBe(404);
+		expect((await visit(member)).status).toBe(404);
 		expect((await post(member, revoke(connection.id))).status).toBe(404);
 		expect(await findLiveKey(db, connection.key)).not.toBeNull();
 	});
@@ -99,10 +92,12 @@ describe('GET /admin/integrations/connector', () => {
 			await redeemCode(db, await issueCode(db, 'staff', app, new Date(at)), new Date(at));
 		}
 
-		expect((await visit(deployer)).connections).toMatchObject([
-			{ app: null, name: null },
-			{ app: 'gemini', name: 'Gemini' }
-		]);
+		expect(await (await visit(deployer)).json()).toMatchObject({
+			connections: [
+				{ app: null, name: null },
+				{ app: 'gemini', name: 'Gemini' }
+			]
+		});
 	});
 });
 
@@ -118,12 +113,13 @@ describe('POST /admin/integrations/connector — revoking a connection', () => {
 		}
 	});
 
-	it('says a revoke landed on the list it lands on, and on no load after', async () => {
+	it('says a revoke landed on the list it lands on, once', async () => {
 		const answer = await post(deployer, revoke('a-connection'));
 		const flash = answer.headers.getSetCookie().map((value) => value.split(';', 1)[0]);
 
-		expect((await visit(`${deployer}; ${flash.join('; ')}`)).revoked).toBe(true);
-		expect((await visit(deployer)).revoked).toBe(false);
+		const landed = await visit(`${deployer}; ${flash.join('; ')}`);
+		expect(await landed.json()).toMatchObject({ revoked: true });
+		expect(landed.headers.getSetCookie().join()).toMatch(/admin_saved=;.*Max-Age=0/);
 	});
 
 	it('answers a revoke the database refused on the form, with the key still live', async () => {
@@ -136,12 +132,13 @@ describe('POST /admin/integrations/connector — revoking a connection', () => {
 		onTestFinished(async () => {
 			await run(stmt('drop trigger refuse_revoke'));
 		});
-		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 
 		const answer = await post(deployer, revoke(connection.id));
 
 		expect(answer.status).toBe(500);
 		expect(await answer.json()).toMatchObject({ form: { id: 'connection-revoke' } });
+		expect(logged).toHaveBeenCalledWith(expect.stringContaining(connection.id), expect.any(Error));
 		expect(await findLiveKey(db, connection.key)).not.toBeNull();
 	});
 

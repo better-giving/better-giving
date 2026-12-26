@@ -5,12 +5,11 @@ import { DataTable } from '@better-giving/operator/components/data/DataTable';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { type RefObject, useEffect, useId, useRef } from 'react';
 import { Form, Link, useNavigate, useNavigation, useSearchParams } from 'react-router';
-import { z } from 'zod';
 import { whichForm } from '$lib/admin/use-admin-form';
 import { formatInstant } from '$lib/admin/viewer-time';
 import { LocalTime, useViewerZone } from '$lib/admin/viewer-time.react';
 import type { Assistant } from '$lib/connector/assistants';
-import { defineForm, WHICH_FORM } from '$lib/forms/definition';
+import { WHICH_FORM } from '$lib/forms/definition';
 import { AssistantName } from './assistant-name';
 
 // the connected assistants as the AI page lists them, and the question Revoke asks about one. where
@@ -20,8 +19,8 @@ import { AssistantName } from './assistant-name';
 // the list is a table where its column has room for every fact on one row, and one short block per
 // connection where it hasn't: a table there scrolls sideways and takes Revoke out of sight. the
 // column's width is only known to the stylesheet, so both are drawn and
-// packages/operator/src/styles/adm.css (`.adm-connections`) shows one, out of the accessibility tree
-// with the other.
+// packages/operator/src/styles/adm.css (`.adm-connections`) shows one and hides the other, from the
+// accessibility tree too.
 
 /** the address the AI page answers on, and the one a revoke redirects back to. */
 export const CONNECTIONS_SCREEN = '/admin/integrations/connector';
@@ -29,19 +28,8 @@ export const CONNECTIONS_SCREEN = '/admin/integrations/connector';
 /** the address's param naming, by id, the connection the question asks about. */
 const REVOKE_PARAM = 'confirm';
 
-/** what a box the request did not carry is told. */
-const MISSING = 'required';
-
-/** the revoke, which states the connection it ends. */
-export const REVOKE_FORM = defineForm({
-	id: 'connection-revoke',
-	schema: z.object({
-		connection_id: z
-			.string({ error: MISSING })
-			.min(1, { error: MISSING })
-			.max(64, { error: 'must be at most 64 characters' })
-	})
-});
+/** the revoke's form, which posts the connection it ends as `connection_id`. */
+export const REVOKE_FORM_ID = 'connection-revoke';
 
 /** one connection, as a loader hands it over. */
 export type Connection = {
@@ -108,7 +96,7 @@ const COLUMNS = [
 function ConnectionList({ connections }: { readonly connections: readonly Connection[] }) {
 	const headingId = useId();
 	return (
-		<section className="adm-connections" aria-labelledby={headingId}>
+		<div className="adm-connections">
 			<h2 className="adm-vh" id={headingId}>
 				{HEADING}
 			</h2>
@@ -140,7 +128,7 @@ function ConnectionList({ connections }: { readonly connections: readonly Connec
 					</li>
 				))}
 			</ul>
-		</section>
+		</div>
 	);
 }
 
@@ -176,15 +164,15 @@ function LastUsed({ at }: { readonly at: string | null }) {
 
 /**
  * a link dressed as a button, because it writes nothing: it asks. its name says who allowed the
- * connection and when, so two of the same assistant are told apart out of their rows.
+ * connection and when, to the minute, so two of the same assistant are told apart out of their rows.
  */
 function RevokePress({ connection }: { readonly connection: Connection }) {
 	const zone = useViewerZone();
 	const name = [
 		`Revoke ${connection.name ?? UNKNOWN}`,
 		connection.allowedBy === null ? null : `allowed by ${connection.allowedBy}`,
-		// the server does not know a first visit's zone, and names no day rather than guess one.
-		zone === null ? null : `connected ${formatInstant(connection.createdAt, zone, 'day')}`
+		// the server does not know a first visit's zone, and names no time rather than guess one.
+		zone === null ? null : `connected ${formatInstant(connection.createdAt, zone, 'day-time')}`
 	]
 		.filter((part) => part !== null)
 		.join(', ');
@@ -205,9 +193,10 @@ function RevokePress({ connection }: { readonly connection: Connection }) {
 const ACT = 'Yes, revoke';
 
 /**
- * the question over the list, in the top layer: the assistant is cut off at once, and only the
- * person who allowed it can bring it back, by connecting again. a refused press keeps the question
- * up with the act offered again; a landed one takes the row, and this with it, off the page.
+ * the question over the list, in the top layer: a revoke ends the connection at once and nothing
+ * undoes it, so the assistant is back only through a new connection. a refused press keeps the
+ * question up with the act offered again; a landed one takes the row, and this with it, off the
+ * page.
  */
 function RevokeQuestion({
 	connection,
@@ -223,18 +212,18 @@ function RevokeQuestion({
 	const cancel = useRef<HTMLAnchorElement>(null);
 	const refusalId = useId();
 	const ending =
-		navigation.state !== 'idle' && navigation.formData?.get(WHICH_FORM) === REVOKE_FORM.id;
+		navigation.state !== 'idle' && navigation.formData?.get(WHICH_FORM) === REVOKE_FORM_ID;
 	const named = connection.name ?? 'this assistant';
 	return (
 		<Form method="post" preventScrollReset>
-			<input {...whichForm(REVOKE_FORM.id)} />
+			<input {...whichForm(REVOKE_FORM_ID)} />
 			<input type="hidden" name="connection_id" value={connection.id} />
 			<Modal
 				alert
 				title={`Revoke ${named}?`}
 				busy={ending}
 				danger={
-					// as wide as its longest word whichever it says, so Cancel stays where it was.
+					// as wide as the longer of its two labels, so Cancel stays where it was.
 					<span className="adm-steady" data-widest={ACT}>
 						{refused ? 'Try again' : ACT}
 					</span>
