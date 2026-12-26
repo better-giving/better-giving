@@ -29,10 +29,10 @@ const CACHE_PATH = '/__payable-coins';
  * there is not — empty on a deployment holding no NOWPayments keys, and asked of nobody there.
  *
  * a read that failed answers `null` and is never stored, so crypto is withdrawn from the served
- * rails for the blip and no longer, and a form left with no rail says NOWPayments did not answer
- * (`renderableConfig` in ./published-config.ts). an empty read that
- * succeeded *is* stored: an account with no coin enabled is an answer, and asking again per boot
- * would be two outbound calls per donor for as long as it stays that way.
+ * rails for the blip and no longer, and a form left with no rail says NOWPayments did not answer,
+ * unless staff's choice left out a rail that is up (`renderableConfig` in ./published-config.ts). an
+ * empty read that succeeded *is* stored: an account with no coin enabled is an answer, and asking
+ * again per boot would be two outbound calls per donor for as long as it stays that way.
  *
  * never throws: the port is sealed.
  */

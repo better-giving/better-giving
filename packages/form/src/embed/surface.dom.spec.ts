@@ -968,13 +968,33 @@ describe('one payment surface over however many processors a config names', () =
 		it('says a repeating gift cannot be paid, once, and not that nothing can', async () => {
 			const k = kit({ stripe: () => Promise.resolve(null) });
 			const surface = await composed(k, CARD_AND_FUND);
-			const said: number[] = [];
-			surface.repeatingUnavailable(() => said.push(1));
+			const said: (readonly PaymentMethod[])[] = [];
+			surface.repeatingUnavailable((up) => said.push(up));
 			surface.cadence('monthly');
 			surface.cadence('one_time');
-			expect(said).toHaveLength(1);
+			expect(said).toEqual([['daf']]);
 			expect(k.unavailable).toHaveLength(0);
 			surface.stop();
+		});
+
+		it('leaves out a rail still up that is taken only for a repeating gift', async () => {
+			const k = kit({ stripe: () => Promise.resolve(null), eligibleToRepeat: [] });
+			const surface = await composed(k, {
+				...CONFIG,
+				providers: [
+					STRIPE,
+					{ name: 'paypal', publishableKey: 'live_client_id' },
+					{ name: 'chariot', publishableKey: 'cid_x' }
+				],
+				frequencies: ['one_time', 'monthly'],
+				paymentMethods: ['card', 'paypal', 'daf'],
+				methodFrequencies: { paypal: ['monthly'] }
+			});
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			const said: (readonly PaymentMethod[])[] = [];
+			surface.repeatingUnavailable((up) => said.push(up));
+			expect(said).toEqual([['daf']]);
+			expect(k.unavailable).toHaveLength(0);
 		});
 
 		it('says nothing of a repeating gift while the card box is still loading', async () => {
@@ -1011,9 +1031,9 @@ describe('one payment surface over however many processors a config names', () =
 				paymentMethods: ['paypal', 'venmo']
 			});
 			await new Promise((resolve) => setTimeout(resolve, 0));
-			const said: number[] = [];
-			surface.repeatingUnavailable(() => said.push(1));
-			expect(said).toHaveLength(1);
+			const said: (readonly PaymentMethod[])[] = [];
+			surface.repeatingUnavailable((up) => said.push(up));
+			expect(said).toEqual([['paypal', 'venmo']]);
 			expect(k.unavailable).toHaveLength(0);
 		});
 
@@ -1022,6 +1042,21 @@ describe('one payment surface over however many processors a config names', () =
 			const k = kit({ stripe: () => Promise.resolve(null) });
 			await composed(k, { ...CARD_AND_FUND, frequencies: ['monthly'] });
 			expect(k.unavailable).toHaveLength(1);
+		});
+
+		it('says so too where PayPal is up and cannot start the only gift the form offers', async () => {
+			const k = kit({ eligibleToRepeat: [] });
+			const surface = await composed(k, {
+				...CONFIG,
+				providers: [{ name: 'paypal', publishableKey: 'live_client_id' }],
+				frequencies: ['monthly'],
+				paymentMethods: ['paypal']
+			});
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			const said: unknown[] = [];
+			surface.repeatingUnavailable((up) => said.push(up));
+			expect(k.unavailable).toHaveLength(1);
+			expect(said).toHaveLength(0);
 		});
 	});
 

@@ -8,7 +8,7 @@
 import { methodInCurrency, type MethodCurrencyRefusal } from './currency';
 import { estimateFee, feeRuleIn } from './fee';
 import { formatMinor, oneMajorUnit } from './money';
-import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS, type FormConfig, type PaymentMethod } from './v1';
+import { PAYMENT_METHOD_LABELS, type FormConfig, type PaymentMethod } from './v1';
 
 /** what a rail costs the donor beside card: less, more, or nothing at all. */
 export type MethodCost = { readonly kind: 'saves' | 'more' | 'none'; readonly words: string };
@@ -44,7 +44,7 @@ const REFUSAL_WORDS: Readonly<Record<MethodCurrencyRefusal, { name: string; tag:
 
 /** what the first step stands on when the drawer lists its rows. */
 export type MethodStanding = {
-	/** the rails the drawer lists, in any order; the rows take the design's. */
+	/** the rails the drawer lists, in the order its rows take. */
 	readonly offered: readonly PaymentMethod[];
 	readonly picked: PaymentMethod | undefined;
 	/** the `FormCurrency.code` picked on the pill. */
@@ -58,7 +58,7 @@ export function methodRows(
 	config: Pick<FormConfig, 'currencies' | 'locale'>,
 	standing: MethodStanding
 ): readonly MethodRow[] {
-	return PAYMENT_METHODS.filter((method) => standing.offered.includes(method)).map((method) => {
+	return standing.offered.map((method) => {
 		const label = PAYMENT_METHOD_LABELS[method];
 		const taken = methodInCurrency(method, standing.currency);
 		const refusal = taken.ok ? null : taken.reason;
@@ -79,7 +79,8 @@ export function methodRows(
  * what `method` costs the donor beside card at the amount on the draft, priced at the currency's
  * rules: "No fee" where its rule takes nothing and card's takes something, and otherwise the
  * difference in the fee the donor covers. a donor who does not cover the fee pays the gift on every
- * rail, so no difference is stated then. `null` where there is nothing to state.
+ * rail, and one whose drawer lists no card has nothing to set it beside, so no difference is stated
+ * then. `null` where there is nothing to state.
  *
  * a difference is stated only from one major unit of the currency up (`oneMajorUnit` in
  * ./money.ts): under it the rail changes what the donor pays by nothing they would weigh, and a row
@@ -99,7 +100,7 @@ function costBesideCard(
 	const card = fee('card');
 	if (own === null || card === null || own === card) return null;
 	if (own === 0) return { kind: 'none', words: 'No fee' };
-	if (!standing.coversFee) return null;
+	if (!standing.coversFee || !standing.offered.includes('card')) return null;
 	const difference = Math.abs(own - card);
 	if (difference < oneMajorUnit(config.locale, currency)) return null;
 	const money = formatMinor(difference, config.locale, currency);
@@ -110,7 +111,7 @@ function costBesideCard(
 
 /**
  * the trigger under the step's button: its words, its accessible name naming every other rail the
- * drawer takes, and the marks its stack draws. `null` where card is the only row.
+ * drawer takes, and the marks its stack draws. `null` where there is one row alone.
  */
 export type MethodTrigger = {
 	readonly label: typeof TRIGGER_LABEL;

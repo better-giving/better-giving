@@ -74,8 +74,8 @@ import type { PostableAccountId } from './postable';
 //             exceptions: `form.id` is a prefixed random string, for the reasons on the
 //             `formId` helper; `pledge.id` is the uuid the donor's form minted, which the
 //             gift a received pledge becomes takes as its `donation.id`
-//             (../donations/receive-pledge.ts); `org_profile`, `supporter_campaign_settings`
-//             and `quickbooks_connection` are singletons with a fixed id; `dispute`,
+//             (../donations/receive-pledge.ts); `org_profile`, `supporter_campaign_settings`,
+//             `quickbooks_connection` and `giving_choice` are singletons with a fixed id; `dispute`,
 //             `quickbooks_sync` and `image_bytes` are keyed by their parent row's id; and
 //             `webhook_delivery`, `supporter_link`, `supporter_session`, `pledge_rail` and
 //             `ticker` are keyed by a value of their own (a `msg_` id, a token hash, a
@@ -970,12 +970,11 @@ export const form = sqliteTable(
 
 		// JSON columns, both arrays.
 		//
-		// neither how a donor may pay nor how often a gift may repeat is one of them, and neither may
-		// become one: both are read off this deployment, and a form that gives something back only
-		// narrows them (../forms/published-config.ts). how a donor may pay starts from what this
-		// deployment's processor accounts can charge (`offeredRails` in ../forms/offered-rails.ts),
-		// and how often a gift may repeat from what they can collect (`offeredCadences` in
-		// ../forms/offered-cadences.ts). a column for either here is a second copy of one of those.
+		// how a donor may pay and how often a gift may repeat are read off this deployment, and no column
+		// says either is available: `offeredRails` in ../forms/offered-rails.ts starts from what the
+		// processor accounts can charge, and `offeredCadences` in ../forms/offered-cadences.ts from what
+		// they can collect. what staff chose, `ways_to_give` below and `giving_choice`, only narrows
+		// those and puts the methods in order (../forms/published-config.ts).
 		// withdrawing `suggested_amounts`, `allowed_origins` or `copy` costs a table rebuild: sqlite
 		// will not `DROP COLUMN` a column named in a table CHECK, and all three are.
 		suggestedAmounts: text('suggested_amounts').notNull().default('[]'),
@@ -1013,8 +1012,7 @@ export const form = sqliteTable(
 		 * what this form does about causes — `none`, `pinned`, or `choice`. `PROGRAM_MODES` in
 		 * ../../forms/program-modes.ts says what each of the three means.
 		 *
-		 * a fact about the form rather than about the deployment, unlike the payment methods and the
-		 * cadences the two JSON columns above were withdrawn for: two forms on one deployment
+		 * a fact about the form rather than about the deployment: two forms on one deployment
 		 * legitimately differ here, because a gala page names its gala and a general page names
 		 * nothing.
 		 */
@@ -1071,7 +1069,18 @@ export const form = sqliteTable(
 		 * its shape is the parse's (`parseFormAppeal` in ../forms/form-input.ts): drizzle-kit
 		 * generates a check added here as a table rebuild.
 		 */
-		brandColour: text('brand_colour')
+		brandColour: text('brand_colour'),
+
+		/**
+		 * staff's own choice for this form: each payment method, first shown first, and how often a
+		 * gift by it may be made, as a JSON array of `WayToGive` in ../../forms/giving-choice.ts. null is
+		 * a form that follows the site's (`giving_choice`).
+		 *
+		 * it narrows what the site offers and never adds to it, so a method listed here that the site or
+		 * the processor account stops offering is hidden from donors and keeps its place. its shape is
+		 * the decode's (`decodeGivingChoice` in ../forms/form-json.ts), for `brand_colour`'s reason.
+		 */
+		waysToGive: text('ways_to_give')
 	},
 	(t) => [
 		/**
@@ -4138,6 +4147,31 @@ export const jobDoorbell = sqliteTable('job_doorbell', {
 	jobGroup: text('job_group').primaryKey(),
 	ringsAt: at('rings_at').notNull()
 });
+
+/**
+ * which payment methods this site's donors get, in what order, and how often a gift by each may be
+ * made: staff's choice on /admin/payments. a form with none of its own (`form.ways_to_give`) follows
+ * it, and one that has its own is narrowed by it.
+ * at most one row, and no row is every method as often as the deployment can take it, in the default
+ * order. ../payments/giving-choice.ts is every read and write.
+ *
+ * it narrows and orders, and never says a method is available: that is read off the processor
+ * accounts and `pledge_rail` for every config (../forms/published-config.ts).
+ */
+export const givingChoice = sqliteTable(
+	'giving_choice',
+	{
+		id: text('id').primaryKey(),
+		/** a JSON array of `WayToGive` in ../../forms/giving-choice.ts, first shown first. */
+		waysToGive: text('ways_to_give').notNull(),
+		updatedAt: updatedAt()
+		// append new columns below this line — see rule 1 at the top of this file.
+	},
+	(t) => [
+		check('giving_choice_id_check', sql`${t.id} = 'giving_choice'`),
+		check('giving_choice_ways_to_give_array_check', jsonArray(t.waysToGive))
+	]
+);
 
 export type Supporter = typeof supporter.$inferSelect;
 export type NewSupporter = typeof supporter.$inferInsert;

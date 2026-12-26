@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SUGGESTED_DEDUCTIBILITY_STATEMENT } from '@better-giving/operator/deductibility';
 import { readFormConfig } from '@better-giving/form/config';
 import { PAYPAL_RAILS, type PledgeRail, STRIPE_RAILS } from '@better-giving/form/embed/rails';
+import { EVERY_WAY_TO_GIVE, type GivingChoice } from '../../forms/giving-choice';
 import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
 import { FORM_STATUS_LABELS } from '../../forms/statuses';
 import { postableFromAccount, type PostableAccountId } from '../db/postable';
@@ -14,7 +15,8 @@ import {
 } from '../payments/fees';
 import type { FormRecord } from './form-input';
 import { publishedConfig, renderableConfig, type PublishedConfigSources } from './published-config';
-import type { PayableCoin, PaymentMethod } from '@better-giving/form/v1';
+import { type PayableCoin, type PaymentMethod, WALLET_METHODS } from '@better-giving/form/v1';
+import { chosen } from '../../forms/giving-choice.testing';
 
 // the refusals, every one of them decidable without a database. the composer that reads the two
 // rows is in `published-config.db.spec.ts`; everything here is the judgement it wraps.
@@ -71,6 +73,7 @@ function formRecord(overrides: Partial<FormRecord> = {}): FormRecord {
 		goalMinor: null,
 		landingUrl: null,
 		brandColour: null,
+		givingChoice: null,
 		...overrides
 	};
 }
@@ -686,16 +689,12 @@ describe('renderableConfig', () => {
 			env: STRIPE
 		});
 
-	it('refuses a config whose only rail is stock, which no donation form screen offers', () => {
-		const result = renderableConfig(pledgesOnly(['stock']));
-		expect(result.ok).toBe(false);
-		expect(result.ok === false && result.reason).toBe('payments_not_configured');
-	});
-
-	it('passes a config offering IRA (QCD) alone, still serving stock beside it', () => {
-		const answered = pledgesOnly(['stock', 'ira_qcd']);
-		expect(renderableConfig(answered)).toBe(answered);
-		expect(answered.ok && answered.config.paymentMethods).toEqual(['stock', 'ira_qcd']);
+	it('passes a config offering the pledge rails alone', () => {
+		for (const rails of [['stock'], ['stock', 'ira_qcd']] as const) {
+			const answered = pledgesOnly(rails);
+			expect(renderableConfig(answered)).toBe(answered);
+			expect(answered.ok && answered.config.paymentMethods).toEqual(rails);
+		}
 	});
 
 	it('refuses a form that gives something back where the one processor takes no such gift', () => {
@@ -828,12 +827,11 @@ describe('publishedConfig — the config it serves', () => {
 	});
 
 	/**
-	 * how often a gift may repeat is served from the deployment's answer and never from the row.
+	 * with nothing chosen, how often a gift may repeat is the deployment's answer.
 	 *
-	 * over rows differing on every other axis this function reads, because a single fixture would
-	 * pass this whatever the source was — the same demonstration the rails get below. the column is
-	 * not on `FormRecord` at all (./form-input.ts), so what is left to hold is that the served value
-	 * moves with the argument and with nothing else.
+	 * over rows differing on other axes this function reads, because a single fixture would pass this
+	 * whatever the source was: the served value moves with the argument and with nothing else on the
+	 * row.
 	 */
 	it.each([
 		{ label: 'a deployment that can collect a repeating gift', cadences: SERVED_CADENCES },
@@ -891,13 +889,11 @@ describe('publishedConfig — the config it serves', () => {
 	});
 
 	/**
-	 * the rails are this deployment's and never this form's, and no column on `form` can say
-	 * otherwise — the table carries no `payment_methods`, and `FormRecord` in ./form-input.ts has
-	 * no key for it.
+	 * with nothing chosen, the rails are this deployment's, and the answer does not move with the rest of
+	 * the row.
 	 *
-	 * so what is left to demonstrate is that the answer does not move with the row. over three
-	 * rows differing on every other axis this function reads, because a single fixture would
-	 * pass this whatever the source was.
+	 * over rows differing on other axes this function reads, because a single fixture would pass this
+	 * whatever the source was.
 	 */
 	it.each([
 		{ label: 'the default fixture', form: formRecord() },
@@ -910,7 +906,8 @@ describe('publishedConfig — the config it serves', () => {
 	});
 
 	/**
-	 * which rails are served is the deployment's answer and never the repository's constant.
+	 * with nothing chosen, which rails are served is the deployment's answer and never the
+	 * repository's constant.
 	 *
 	 * the same shape the cadences are held to above, and the defect it closes is the one
 	 * ../payments/rail-chargeability.ts's header names: the processor enforces none of the operator's
@@ -918,8 +915,8 @@ describe('publishedConfig — the config it serves', () => {
 	 * is a donor picking Bank and meeting a failure at the last step, on a page nobody here can see.
 	 * `offeredRails` in ./offered-rails.ts is what reads it.
 	 *
-	 * over rows differing on every axis this function reads, because a single fixture would pass this
-	 * whatever the source was.
+	 * over rows differing on another axis this function reads, because a single fixture would pass
+	 * this whatever the source was.
 	 */
 	it.each([
 		{ label: 'both rails', rails: OFFERED_PAYMENT_METHODS },
@@ -1358,5 +1355,153 @@ describe('publishedConfig — the config it serves', () => {
 
 	it('omits the key entirely for a form that names no cause', () => {
 		expect(served()).not.toHaveProperty('program');
+	});
+});
+
+describe('the payment methods and frequencies staff chose', () => {
+	const COIN: PayableCoin = {
+		coin: 'btc',
+		ticker: 'btc',
+		name: 'Bitcoin',
+		network: 'btc',
+		popular: true,
+		stablecoin: false,
+		memoRequired: false
+	};
+	const EVERYTHING = [...OFFERED_PAYMENT_METHODS, 'stock', 'ira_qcd'];
+	const served = (
+		siteChoice: GivingChoice | null,
+		givingChoice: GivingChoice | null = null,
+		over: Partial<PublishedConfigSources> = {},
+		form: Partial<FormRecord> = {}
+	) => {
+		const result = publishedConfig({
+			id: FORM_ID,
+			cadences: SERVED_CADENCES,
+			program: null,
+			rails: OFFERED_PAYMENT_METHODS,
+			coins: [COIN],
+			pledgeRails: ['stock', 'ira_qcd'],
+			form: formRecord({ givingChoice, ...form }),
+			owner: null,
+			profile: orgProfile(),
+			env: EVERY_PROCESSOR,
+			siteChoice,
+			...over
+		});
+		if (!result.ok) throw new Error(result.error.message);
+		const { paymentMethods, frequencies, methodFrequencies } = result.config;
+		return { paymentMethods, frequencies, methodFrequencies, renders: renderableConfig(result).ok };
+	};
+
+	it('are everything, in the default order, where nothing is saved', () => {
+		expect(served(null)).toEqual({
+			paymentMethods: EVERYTHING,
+			frequencies: SERVED_CADENCES,
+			renders: true
+		});
+	});
+
+	it('stand in the same order once everything is ticked as where nothing is saved', () => {
+		const inOrder = (choice: GivingChoice | null) =>
+			served(choice).paymentMethods.filter(
+				(method) => !WALLET_METHODS.some((wallet) => wallet === method)
+			);
+		expect(inOrder(EVERY_WAY_TO_GIVE)).toEqual(inOrder(null));
+	});
+
+	it('reach donors in the site’s order, the wallets beside card', () => {
+		expect(served(chosen(['paypal', 'stock', 'card'], ['one_time', 'monthly']))).toMatchObject({
+			paymentMethods: ['paypal', 'stock', 'card', 'apple_pay', 'google_pay'],
+			frequencies: ['one_time', 'monthly']
+		});
+	});
+
+	it('say which methods are taken less often than the form offers', () => {
+		expect(
+			served([
+				{ method: 'card', frequencies: ['one_time'] },
+				{ method: 'venmo', frequencies: ['one_time'] },
+				{ method: 'paypal', frequencies: ['one_time', 'monthly'] },
+				{ method: 'ach', frequencies: [] }
+			])
+		).toEqual({
+			paymentMethods: ['card', 'apple_pay', 'google_pay', 'venmo', 'paypal'],
+			frequencies: ['one_time', 'monthly'],
+			methodFrequencies: {
+				card: ['one_time'],
+				apple_pay: ['one_time'],
+				google_pay: ['one_time']
+			},
+			renders: true
+		});
+	});
+
+	it('are the form’s own where it has them, less what the site turned off', () => {
+		expect(
+			served(
+				chosen(['card', 'ach', 'paypal'], ['one_time', 'yearly']),
+				chosen(['venmo', 'paypal', 'ach'], ['one_time', 'monthly'])
+			)
+		).toMatchObject({ paymentMethods: ['paypal', 'ach'], frequencies: ['one_time'] });
+	});
+
+	it('leave out a method the account cannot take, which is back in its place once it can', () => {
+		const choice: GivingChoice = chosen(['ach', 'paypal', 'card']);
+		expect(served(choice, null, { rails: ['ach'] }).paymentMethods).toEqual(['ach']);
+		expect(served(choice, null, { rails: ['ach', 'paypal'] }).paymentMethods).toEqual([
+			'ach',
+			'paypal'
+		]);
+	});
+
+	it('leave out a method that gives once where only repeating gifts are ticked', () => {
+		expect(served(chosen(['venmo', 'daf', 'paypal'], ['monthly']))).toEqual({
+			paymentMethods: ['paypal'],
+			frequencies: ['monthly'],
+			renders: true
+		});
+	});
+
+	it('are cut again on a form that gives something back', () => {
+		expect(
+			served(
+				chosen(['daf', 'venmo', 'card'], ['one_time', 'monthly']),
+				null,
+				{},
+				{ benefitDescription: 'two gala tickets', benefitValueMinor: 400 }
+			)
+		).toMatchObject({
+			paymentMethods: ['venmo', 'card', 'apple_pay', 'google_pay'],
+			frequencies: ['one_time']
+		});
+	});
+
+	it.each([
+		['no method chosen can be taken', chosen(['paypal']), {}],
+		[
+			'only a frequency chosen cannot be collected',
+			chosen(['card'], ['monthly']),
+			{ cadences: ['one_time'] }
+		]
+	] as const)('draw no form where %s, and say where to change it', (_, choice, over) => {
+		const result = publishedConfig({
+			id: FORM_ID,
+			cadences: SERVED_CADENCES,
+			program: null,
+			rails: ['card'],
+			coins: [],
+			form: formRecord(),
+			owner: null,
+			profile: orgProfile(),
+			env: EVERY_PROCESSOR,
+			siteChoice: choice,
+			...over
+		});
+		// a gift already in flight still reads its config.
+		expect(result.ok).toBe(true);
+		const refused = renderableConfig(result);
+		expect(refused.ok || refused.reason).toBe('payments_not_configured');
+		expect(refused.ok || refused.error.message).toContain('chosen for this form');
 	});
 });

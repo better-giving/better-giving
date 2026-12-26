@@ -1991,7 +1991,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 /*
  * a repeating cadence a gift in kind does not take: still a control, so it keeps its place and its
- * press, and says it is not taken now by the pointer it shows; the note under the track says why.
+ * press, and says it is not taken now by the pointer it shows and why in its name.
  */
 .segment > label:has(> input[aria-disabled='true']) {
 	cursor: not-allowed;

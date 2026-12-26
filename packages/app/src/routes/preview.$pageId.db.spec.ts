@@ -164,7 +164,7 @@ describe('the preview of a page', () => {
 		expect(view.opening).toEqual({ monthly: true, dedication: true });
 		// the dedication stands open, so the box holds its opened body too
 		const at = (openTribute: boolean) =>
-			giftFormReserve(view.config, { programOnPage: false, openTribute });
+			giftFormReserve(view.config, { programOnPage: false, openTribute, openMonthly: false });
 		expect(view.reserve).toEqual(at(true));
 		expect(view.reserve).not.toEqual(at(false));
 	});

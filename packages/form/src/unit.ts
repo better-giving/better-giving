@@ -8,8 +8,8 @@
 import { formatMinor, formatOffer } from './money';
 import type { CoinRefusal, coinEstimate } from './checkout.machine';
 import { railGifts } from './methods';
-import { givesOnce, isInKind, type AmountDraft, type GiftUnit } from './value';
-import type { FormConfig } from './v1';
+import { cadenceIsOpen, isInKind, type AmountDraft, type GiftUnit } from './value';
+import { FREQUENCY_LABELS, type FormConfig, type Frequency } from './v1';
 
 /** what a figure is written with: the config's locale and the `FormCurrency.code` it is in. */
 type Priced = { readonly locale: string; readonly currency: string };
@@ -327,17 +327,19 @@ export const HOW_MUCH = 'How much';
 export const HOW_MANY_SHARES = 'How many shares';
 
 /**
- * a repeating cadence's accessible name while the gift is one-time whatever the track holds
- * (`givesOnce` in ./value.ts), which says why it is not taken in place of a note under the track:
+ * a cadence's accessible name while the rail the donor picked is not taken at it (`cadenceIsOpen` in
+ * ./value.ts), which says why in place of a note under the track:
  * `Monthly, not available for crypto gifts`, `Monthly, not available for Venmo gifts`.
  */
 export function unavailableCadenceName(
-	label: string,
-	draft: Pick<AmountDraft, 'unit' | 'method'>
+	config: FormConfig,
+	draft: Pick<AmountDraft, 'method'>,
+	frequency: Frequency
 ): string | null {
-	if (draft.unit?.kind === 'coin') return `${label}, not available for crypto gifts`;
-	if (draft.unit?.kind === 'stock') return `${label}, not available for stock gifts`;
-	if (!givesOnce(draft) || draft.method === undefined) return null;
+	if (cadenceIsOpen(config, draft, frequency) || draft.method === undefined) return null;
+	const label = FREQUENCY_LABELS[frequency];
+	if (draft.method === 'crypto') return `${label}, not available for crypto gifts`;
+	if (draft.method === 'stock') return `${label}, not available for stock gifts`;
 	return `${label}, not available for ${railGifts(draft.method)}`;
 }
 

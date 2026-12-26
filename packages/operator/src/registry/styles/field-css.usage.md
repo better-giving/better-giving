@@ -58,14 +58,14 @@ A `ds-field-input-container` holding a `ds-field-affix` becomes a flex row, cent
             aria-describedby="story-err" aria-invalid="true"></textarea>
   <div class="ds-field-meta">
     <p class="ds-field-err" id="story-err">12 characters over the limit.</p>
-    <span class="ds-field-counter" data-state="over" aria-hidden="true">1,512 of 1,500 · 12 over</span>
+    <span class="ds-field-counter" data-state="over" aria-hidden="true">1,512 of 1,500</span>
   </div>
   <p class="ds-sr-only" role="status"></p>
 </div>
 ```
 
 - `ds-field-meta` is the slot under the control as one row, 4px below it: a `ds-field-err` inside takes the free width at the start with no margin of its own, and stays hidden while empty, so the counter keeps the end.
-- `ds-field-counter` is the count, `text-xs` gray-11 in tabular figures, at the end. `data-state="near"` (from 90% of the limit) takes `--warning-subtle-fg`; `data-state="over"` takes `--destructive-subtle-fg` at weight 600. Write "612 of 1,500", and over it "1,512 of 1,500 · 12 over". Recount on the form's `reset` event too, in a task after it (`setTimeout`): the browser puts the value back after the event.
+- `ds-field-counter` is the count, `text-xs` gray-11 in tabular figures, at the end. `data-state="near"` (from 90% of the limit) takes `--warning-subtle-fg`; `data-state="over"` takes `--destructive-subtle-fg` at weight 600. Write "612 of 1,500", and over it "1,512 of 1,500": the message beside it says by how much. Recount on the form's `reset` event too, in a task after it (`setTimeout`): the browser puts the value back after the event.
 - Over the limit, set `aria-invalid="true"` on the control and write the message naming the overage into the `ds-field-err`. Leave `maxlength` off unless the store cannot take more: truncating a paste loses text without a word.
 - Keep the counter `aria-hidden` and keep one `role="status"` region mounted, empty, beside the field. Write into it only when the count crosses a threshold, about a second after the typing stops ("88 characters left", "12 characters over the limit", "Within the limit"), never on every keystroke.
 

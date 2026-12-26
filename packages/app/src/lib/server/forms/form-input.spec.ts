@@ -375,21 +375,6 @@ describe('parseFormInput', () => {
 		expect(message).toBe('must be larger than smallest gift');
 	});
 
-	/**
-	 * neither the rails nor the cadences are boxes on this form, and no submission carries either.
-	 *
-	 * the whole of the claim is that a submission with nothing to say about them parses — the
-	 * fixture above names neither, so this asserts what comes *out*: a value carrying either field
-	 * would be one this parser had invented, and `createForm` in ./queries.ts would carry it
-	 * towards a column nothing reads. what a donor is offered is whatever `offeredRails` in
-	 * ./offered-rails.ts and `offeredCadences` in ./offered-cadences.ts read off the processor's
-	 * account, and no screen chooses either.
-	 */
-	it('takes no rails and no cadences from a submission, and hands neither back', () => {
-		expect(parsedForm(complete())).not.toHaveProperty('paymentMethods');
-		expect(parsedForm(complete())).not.toHaveProperty('frequencies');
-	});
-
 	it('takes each box as one amount, in the order they were written', () => {
 		// one `<input name="suggested_amounts">` per amount, read with `getAll`. the order is the
 		// operator's — it is the order the buttons appear in on the card — and a comma is never a
@@ -524,7 +509,8 @@ describe('formInputValuesFrom', () => {
 		amountLabels: [],
 		goalMinor: null,
 		landingUrl: null,
-		brandColour: null
+		brandColour: null,
+		givingChoice: null
 	};
 
 	it('draws what a donor gets back into its two boxes, and blanks both where it is nothing', () => {
@@ -682,7 +668,8 @@ describe('the program group', () => {
 		amountLabels: [],
 		goalMinor: null,
 		landingUrl: null,
-		brandColour: null
+		brandColour: null,
+		givingChoice: null
 	};
 
 	it('stores the mode a form asks nothing with, and no cause under it', () => {

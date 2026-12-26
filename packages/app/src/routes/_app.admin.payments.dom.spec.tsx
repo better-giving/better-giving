@@ -60,6 +60,14 @@ const RAILS_OFF: Drawn['pledgeRails'] = {
 	ira_qcd: { enabled: false, details: { payee_name: '', mailing_address: '' } }
 };
 
+/** a site with no ways to give to choose between ($lib/admin/payments/site-ways-to-give.dom.spec.tsx draws them). */
+const NOTHING_TO_CHOOSE: Drawn['offer'] = {
+	methods: [],
+	frequencies: ['one_time'],
+	choice: null,
+	wallets: []
+};
+
 /** the screen drawn from `drawn`, with every press recorded as the body it posted. */
 function screen(drawn: Partial<Drawn>, answer: unknown = null) {
 	const posted: FormData[] = [];
@@ -76,6 +84,8 @@ function screen(drawn: Partial<Drawn>, answer: unknown = null) {
 						cards: [],
 						others: [],
 						pledgeRails: RAILS_OFF,
+						offer: NOTHING_TO_CHOOSE,
+						forms: [],
 						...drawn
 					},
 					actionData: undefined,

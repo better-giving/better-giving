@@ -2711,8 +2711,8 @@ export function createCard(
 		// that began anywhere else moved no money and has nothing to say.
 		if (pressedOn !== 'give' || now().state.step !== 'give') return;
 		// and what is said is the figure that moved, so a decision that moved none is not news. the row
-		// prices the rail the donor is on, and the first rail on offer before they have chosen one
-		// (`displayRail` in ./checkout.machine.ts), so the two readings total the same only where the
+		// prices the rail the donor is on, and the one the step rests on before they have chosen one
+		// (`pickedMethod` in ./checkout.machine.ts), so the two readings total the same only where the
 		// config publishes no rule to price either by. the box reports its own new setting either way,
 		// which is the half a donor is owed here — the total is the half nothing else would tell them.
 		if (now().submitButton.totalMinor === before) return;
@@ -3696,7 +3696,7 @@ export function createCard(
 	 * the chip put where the chosen cadence stands, and told whether it travelled there.
 	 *
 	 * the geometry is read off the option's own used box rather than computed from a count: the
-	 * track flex-wraps, how many cadences it holds is the deployment's, and how much width it was
+	 * track flex-wraps, how many cadences it holds is the config's, and how much width it was
 	 * given is the host page's. `offsetLeft` and `offsetTop` are measured from the track's padding
 	 * edge, which is the same edge the chip is anchored to, so no border width enters the
 	 * arithmetic.

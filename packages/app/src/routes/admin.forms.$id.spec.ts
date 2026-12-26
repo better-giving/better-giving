@@ -45,7 +45,8 @@ const SETTINGS: Record<string, string | string[]> = {
 	benefit_value_minor: '',
 	goal_minor: '',
 	landing_url: '',
-	brand_colour: ''
+	brand_colour: '',
+	giving_choice: 'site'
 };
 
 /**

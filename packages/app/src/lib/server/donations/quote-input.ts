@@ -264,7 +264,8 @@ const RANGE_FIX =
  * holds it for the same reason. the served config is cached and reaches pages this deployment
  * cannot recall, so a cadence we have stopped offering still arrives — and a submission that
  * arrives is charged rather than refused. narrowed to the served list, an account whose recurring
- * standing lapsed this morning would turn away every donor holding a page from yesterday.
+ * standing lapsed this morning would turn away every donor holding a page from yesterday. what
+ * staff turned off is refused after this, by `mintQuote` in ./quote.ts, and so is a rail below.
  */
 const OFFERED_FREQUENCY = z.enum(FREQUENCIES, {
 	error: (issue) =>
@@ -804,8 +805,7 @@ export function parseQuoteRequest(body: unknown, config: FormConfig): QuoteInput
 		return refusal(
 			first(frequency.error),
 			`Send one of ${quoted(FREQUENCIES)}. \`GET\` on this form's config route reports which of ` +
-				'them this deployment is currently offering, and a cadence it has stopped offering is ' +
-				'still charged rather than refused.'
+				'them this form offers, and one staff turned off is refused.'
 		);
 	}
 
@@ -813,7 +813,8 @@ export function parseQuoteRequest(body: unknown, config: FormConfig): QuoteInput
 	if (!method.success) {
 		return refusal(
 			first(method.error),
-			`Send one of ${quoted(OFFERED_PAYMENT_METHODS)}, which is what \`GET\` on this form's config route reports.`
+			`Send one of ${quoted(OFFERED_PAYMENT_METHODS)}. \`GET\` on this form's config route reports ` +
+				'which of them this form offers, and one staff turned off is refused.'
 		);
 	}
 

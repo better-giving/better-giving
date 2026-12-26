@@ -30,7 +30,8 @@ const FORM_BOXES = {
 	suggested_amounts: ['25.00'],
 	allowed_origins: [],
 	program_mode: 'none',
-	program_id: ''
+	program_id: '',
+	giving_choice: 'site'
 };
 
 /**

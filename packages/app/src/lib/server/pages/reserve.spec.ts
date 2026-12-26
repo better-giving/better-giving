@@ -26,7 +26,7 @@ const PROGRAMS: FormConfig['program'] = {
 };
 
 /** a page that leaves the program to the form and the dedication closed. */
-const PLAIN = { programOnPage: false, openTribute: false } as const;
+const PLAIN = { programOnPage: false, openTribute: false, openMonthly: false } as const;
 
 /** four suggestions in dollars and ways to give besides card, as a seeded campaign draws. */
 const FOUR: FormConfig = {
@@ -190,7 +190,13 @@ describe('the reserve a page request reuses', () => {
 			{ ...FOUR, program: PROGRAMS },
 			{ ...PLAIN, programOnPage: true }
 		],
-		['an opened dedication', FOUR, FOUR, { ...PLAIN, openTribute: true }]
+		['an opened dedication', FOUR, FOUR, { ...PLAIN, openTribute: true }],
+		[
+			'monthly in place of a coin',
+			{ ...CRYPTO, paymentMethods: ['crypto', 'card'], coins: [COIN] },
+			{ ...CRYPTO, paymentMethods: ['crypto', 'card'], coins: [COIN] },
+			{ ...PLAIN, openMonthly: true }
+		]
 	] as const)('reckons afresh for %s', (_, base, changed, choices) => {
 		const held = giftFormReserve(base, PLAIN);
 		const reserve = giftFormReserve(changed as FormConfig, choices);

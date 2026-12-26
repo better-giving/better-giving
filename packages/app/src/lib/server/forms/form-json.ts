@@ -1,4 +1,13 @@
+import type { Frequency } from '@better-giving/form/v1';
 import { MAX_SUGGESTED_AMOUNTS } from '../../forms/amounts';
+import {
+	CHOOSABLE_METHODS,
+	type ChoosableMethod,
+	frequenciesTaken,
+	type GivingChoice,
+	leavesNoGift,
+	type WayToGive
+} from '../../forms/giving-choice';
 
 // ---------------------------------------------------------------------------
 // the JSON column seam, and it is defined here rather than at either end of it.
@@ -8,19 +17,16 @@ import { MAX_SUGGESTED_AMOUNTS } from '../../forms/amounts';
 // anything makes about it is the db check `form_allowed_origins_array_check`, which asserts
 // `json_valid` and `json_type = 'array'` and nothing about the elements. the same holds for
 // `suggested_amounts`. `amount_labels` is stored the same way but has no db check, so only its decode
-// guards what is read. each of the three array columns read here gets a pair below and each decode
-// fails closed the same way.
-//
-// how often a gift may repeat is read off this deployment's processor account (`offeredCadences` in
-// ./offered-cadences.ts), and no column holds it.
+// guards what is read, and so is `ways_to_give`, whose pair `giving_choice`'s column of the same name
+// is read through too. each gets a pair below and each decode fails closed the same way.
 //
 // so the conversion is the caller's job. it lives beside ./form-input.ts rather than in
 // ./queries.ts because the rules about what may be in one of these columns are the rules
 // that file already owns — which means the invariant worth having is cheap to state: a raw
 // JSON string never reaches a route or a component.
 //
-// its own file rather than the bottom of ./form-input.ts, because the callers are disjoint:
-// ./queries.ts is the only module that encodes or decodes, and a route imports the parse.
+// its own file rather than the bottom of ./form-input.ts, because the callers are disjoint: the
+// modules that write or read the columns encode and decode, and a route imports the parse.
 // the `encode*`/`decode*` names on the module a route reaches for are so many ways to write
 // a conversion the query layer has already done.
 //
@@ -108,6 +114,36 @@ export function decodeAmountLabels(stored: string): AmountLabel[] {
 			? [{ amountMinor: amountMinor as number, label }]
 			: [];
 	});
+}
+
+/** a choice as its column stores it. */
+export function encodeGivingChoice(choice: GivingChoice): string {
+	return JSON.stringify(choice.map(({ method, frequencies }) => ({ method, frequencies })));
+}
+
+/**
+ * the column as a choice, or null where it is null or holds no way to give this code knows. the
+ * methods keep their stored order, which is the one donors see, the first of a repeat is the one
+ * read, and one the column does not name is off, after the rest.
+ */
+export function decodeGivingChoice(stored: string | null): GivingChoice | null {
+	if (stored === null) return null;
+	const held = new Map<ChoosableMethod, readonly Frequency[]>();
+	for (const entry of storedArray(stored)) {
+		if (typeof entry !== 'object' || entry === null) continue;
+		const { method, frequencies } = entry as Partial<Record<keyof WayToGive, unknown>>;
+		const known = CHOOSABLE_METHODS.find((one) => one === method);
+		if (known === undefined || held.has(known) || !Array.isArray(frequencies)) continue;
+		held.set(
+			known,
+			frequenciesTaken(known).filter((frequency) => frequencies.includes(frequency))
+		);
+	}
+	const choice = [...new Set([...held.keys(), ...CHOOSABLE_METHODS])].map((method) => ({
+		method,
+		frequencies: held.get(method) ?? []
+	}));
+	return leavesNoGift(choice, false) ? null : choice;
 }
 
 /** the stored text as whatever array it holds, or none — the shared fail-closed half. */

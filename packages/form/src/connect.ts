@@ -67,8 +67,8 @@ import {
 	NAME_PATTERN,
 	OPENED_TRIBUTE,
 	payerCoversFee,
-	givesOnce,
-	ONE_TIME_RAILS,
+	cadenceIsOpen,
+	frequenciesOn,
 	sharesOf,
 	type AmountDecision,
 	type FormValue,
@@ -599,9 +599,9 @@ export type CheckoutApi<
 	/** the one box a coin amount or share count is typed in, as decimal text. */
 	readonly quantityField: T['field'];
 	/**
-	 * the cadences, each with whether the flow takes it now: `unavailable` is a repeating cadence on
-	 * a gift in kind, drawn `aria-disabled` and named why by `gift.cadenceNames`, with no note beside it,
-	 * and its press is refused.
+	 * the cadences, each with whether the flow takes it now: `unavailable` is one the rail the donor
+	 * picked is not taken at (`cadenceIsOpen` in ./value.ts), drawn `aria-disabled` and named why by
+	 * `gift.cadenceNames`, with no note beside it, and its press is refused.
 	 */
 	readonly frequencyGroup: T['group'];
 	readonly amountGroup: T['group'];
@@ -1129,18 +1129,17 @@ function sortedCoins(config: FormConfig): PayableCoin[] {
 }
 
 /**
- * the rails the drawer lists: the form's, a coin or stock where the step offers one, a one-time rail
- * only on a form taking a one-time gift (`methodIsPickable` in ./checkout.machine.ts), and a wallet
+ * the rails the drawer lists: the form's, a coin or stock where the step offers one, a rail
+ * only where the form takes it at some cadence (`frequenciesOn` in ./value.ts), and a wallet
  * only where a payment surface reported this device can pay with it (`CheckoutContext.wallets`). a
  * rail the picked currency does not take is listed and refused (./methods.ts).
  */
 function drawerRails(context: CheckoutSnapshot['context']): readonly PaymentMethod[] {
 	const offered = unitsOffered(context);
-	const oneTime = context.config.frequencies.includes('one_time');
 	return context.config.paymentMethods.filter((method) => {
 		if (method === 'crypto') return offered.coin;
 		if (method === 'stock') return offered.stock;
-		if (ONE_TIME_RAILS.includes(method)) return oneTime;
+		if (frequenciesOn(context.config, method).length === 0) return false;
 		if (method === 'apple_pay' || method === 'google_pay') return context.wallets.includes(method);
 		return true;
 	});
@@ -1164,9 +1163,8 @@ function giftView(context: CheckoutSnapshot['context']): GiftView {
 		sharesOf(draft.quantity ?? '')
 	);
 	const cadenceNames: Partial<Record<Frequency, string>> = {};
-	for (const frequency of FREQUENCIES) {
-		const name =
-			frequency === 'one_time' ? null : unavailableCadenceName(FREQUENCY_LABELS[frequency], draft);
+	for (const frequency of config.frequencies) {
+		const name = unavailableCadenceName(config, draft, frequency);
 		if (name !== null) cadenceNames[frequency] = name;
 	}
 	return {
@@ -1308,7 +1306,7 @@ export function connect<
 					value: frequency,
 					label: FREQUENCY_LABELS[frequency],
 					checked: frequency === selectedFrequency,
-					unavailable: givesOnce(draft) && frequency !== 'one_time',
+					unavailable: !cadenceIsOpen(config, draft, frequency),
 					onChange: () => send({ type: 'SET_FREQUENCY', frequency })
 				})
 			)

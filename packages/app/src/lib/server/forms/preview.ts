@@ -11,9 +11,9 @@ import {
 
 /**
  * why no payment method can be drawn: the form's benefit fits no processor set up here, NOWPayments
- * is alone and has no coin, or no method is ready.
+ * is alone and has no coin, what staff chose can be taken by none of them, or no method is ready.
  */
-export type NoMethod = 'benefit' | 'coins' | 'methods';
+export type NoMethod = 'benefit' | 'choice' | 'coins' | 'methods';
 
 /** the form its editor draws, or the sentence for why there is none to draw. */
 export type FormPreview =
@@ -50,7 +50,11 @@ export async function readFormPreview(
 			return {
 				kind: 'form',
 				config,
-				reserve: giftFormReserve(config, { programOnPage: false, openTribute: false })
+				reserve: giftFormReserve(config, {
+					programOnPage: false,
+					openTribute: false,
+					openMonthly: false
+				})
 			};
 		}
 		const { message, fix } = result.error;
@@ -67,6 +71,7 @@ export async function readFormPreview(
 
 function noMethod(served: PublishedConfigResult): NoMethod {
 	if (!served.ok) return 'methods';
+	if (served.served.choiceLeavesNone) return 'choice';
 	const processors = processorsForForm(served);
 	if (processors.length === 0) return 'benefit';
 	return processors.every((name) => name === 'nowpayments') ? 'coins' : 'methods';

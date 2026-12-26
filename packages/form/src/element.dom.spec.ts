@@ -124,7 +124,7 @@ type Mounted = {
 	/** a press of the wallet's own button, answering whether the card took it. */
 	pressWallet(): boolean;
 	/** the payment surface saying no processor still up takes a repeating gift. */
-	repeatingUnavailable(): void;
+	repeatingUnavailable(up: readonly PaymentMethod[]): void;
 	/** an event sent through the runtime's hold on the flow (`FormCheckout.steer` in ./element.ts). */
 	steer(event: CheckoutEvent): void;
 };
@@ -252,7 +252,7 @@ async function mount(options: Options = {}): Promise<Mounted> {
 	let interacting: (needed: boolean) => void = () => {};
 	let reports: FundReports | null = null;
 	let pressing: () => boolean = () => false;
-	let repeating: () => void = () => {};
+	let repeating: (up: readonly PaymentMethod[]) => void = () => {};
 	let steering: (event: CheckoutEvent) => void = () => {};
 	defineDonateForm(
 		{
@@ -377,7 +377,7 @@ async function mount(options: Options = {}): Promise<Mounted> {
 			return reports;
 		},
 		pressWallet: () => pressing(),
-		repeatingUnavailable: () => repeating(),
+		repeatingUnavailable: (up) => repeating(up),
 		steer: (event) => steering(event)
 	};
 }
@@ -531,7 +531,8 @@ async function pickRail(card: Mounted, method: PaymentMethod): Promise<void> {
 
 /**
  * the donor at the details step, with an amount and a frequency decided, on the rail `method` names
- * where the options name one and on card, which the first step rests on, where they do not.
+ * where the options name one and on the one the first step rests on where they do not. `card` is
+ * never pressed for, so on a config that lists another rail first, `method: 'card'` stays on that one.
  */
 async function atDetailsStep(options: Options = {}): Promise<Mounted> {
 	const card = await mount(options);
@@ -3358,7 +3359,7 @@ describe('the review step', () => {
 		expect(bank.text('[part~="submit"]')).toBe('Donate $25.21');
 	});
 
-	// the display default is the first rail the deployment offers, in the order ./v1.ts lists them,
+	// the display default is the first rail the config lists,
 	// and a deployment that does not offer card must not be quoted at card's price. every rail but
 	// ach settles as a card, so this is the one configuration where the default is visible.
 	it('prices the default against the rails the deployment actually offers', async () => {
@@ -6596,7 +6597,7 @@ describe('where a payment provider paints', () => {
 					offers: (offered) => void offers.push(offered)
 				}
 			);
-			card.repeatingUnavailable();
+			card.repeatingUnavailable(['daf']);
 
 			expect(card.find('.step-give').hidden).toBe(false);
 			expect(card.find('.takeover').hidden).toBe(true);
@@ -6612,14 +6613,15 @@ describe('where a payment provider paints', () => {
 			expect(offers.at(-1)).toBe(true);
 			expect(shows(card, '.step-give .attention')).toBe('');
 			expect(card.find('[part~="payment"]').closest('.group')?.hasAttribute('hidden')).toBe(false);
-			expect(card.find('[part~="submit"]').hidden).toBe(false);
+			// the fund's own button, in the box, is the press.
+			expect(card.find('[part~="submit"]').hidden).toBe(true);
 		});
 
 		// the offer arrives whenever the processors fail and nothing moves the caret to it, so the
 		// region is its one channel — and a reading landing a moment later says nothing to replace it.
 		it('keeps saying the offer through a reading that has nothing to say', async () => {
 			const card = await atMonthlyReview({ paymentMethods: ['card', 'daf'] });
-			card.repeatingUnavailable();
+			card.repeatingUnavailable(['daf']);
 			await settle();
 			expect(card.text('[role="status"]')).toBe(OFFER);
 
@@ -6633,7 +6635,7 @@ describe('where a payment provider paints', () => {
 		// own schedule — a reading that can land as the sentence is said, with nothing of its own.
 		it('keeps saying the gift is one-time through a reading that has nothing to say', async () => {
 			const card = await atMonthlyReview({ paymentMethods: ['card', 'daf'] });
-			card.repeatingUnavailable();
+			card.repeatingUnavailable(['daf']);
 			makeOneTime(card).click();
 			await settle();
 			expect(card.text('[role="status"]')).toBe('This is now a one-time gift.');
@@ -6652,7 +6654,7 @@ describe('where a payment provider paints', () => {
 			type(card.find('#first-name'), 'Ada');
 			type(card.find('#last-name'), 'Lovelace');
 			proceed(card);
-			card.repeatingUnavailable();
+			card.repeatingUnavailable(['daf']);
 
 			expect(shows(card, '.step-give .attention')).toBe(
 				'This gift cannot be made yearly right now. You can make it a one-time gift instead.'
@@ -6661,7 +6663,7 @@ describe('where a payment provider paints', () => {
 
 		it('says nothing over a one-time gift, which the processors still up can take', async () => {
 			const card = await atReview({ config: { ...CONFIG, paymentMethods: ['card', 'daf'] } });
-			card.repeatingUnavailable();
+			card.repeatingUnavailable(['daf']);
 
 			expect(shows(card, '.step-give .attention')).toBe('');
 			expect(card.find('[part~="submit"]').hidden).toBe(false);
@@ -8206,13 +8208,25 @@ describe('the first step’s ways to pay', () => {
 		expect(focused(card)).toBe(close);
 	});
 
-	it('lists the offered ways in the design’s order, the check on card, a wallet only where the device has one', async () => {
+	it('lists the offered ways in the form’s order, the check on the first, a wallet only where the device has one', async () => {
 		// a $100 gift, so the bank's saving beside card clears the one-dollar floor a row states a
 		// difference from (`costBesideCard` in ./methods.ts); at $25 it is cents and the row says nothing.
 		const [usd, ...others] = DIRECTION.currencies;
 		const card = await direction({
 			config: {
 				...DIRECTION,
+				paymentMethods: [
+					'paypal',
+					'stock',
+					'card',
+					'apple_pay',
+					'google_pay',
+					'ach',
+					'ira_qcd',
+					'crypto',
+					'daf',
+					'venmo'
+				],
 				currencies: [{ ...usd, suggestedAmountsMinor: [10_000] }, ...others]
 			}
 		});
@@ -8220,19 +8234,20 @@ describe('the first step’s ways to pay', () => {
 		expect(
 			rows(card).map((node) => node.querySelector('.ds-option-row-name')?.textContent)
 		).toEqual([
-			'Card',
-			'Bank account',
-			'Apple Pay',
 			'PayPal',
-			'Venmo',
-			'Donor-advised fund',
-			'Crypto',
 			'Stocks',
-			'IRA (QCD)'
+			'Card',
+			'Apple Pay',
+			'Bank account',
+			'IRA (QCD)',
+			'Crypto',
+			'Donor-advised fund',
+			'Venmo'
 		]);
 		expect(rows(card).filter((node) => node.getAttribute('aria-current') === 'true')).toEqual([
-			row(card, 'Card')
+			row(card, 'PayPal')
 		]);
+		expect(action(card).textContent).toContain('PayPal');
 		expect(row(card, 'Bank account').querySelector('.ds-option-row-meta')?.textContent).toMatch(
 			/^Saves \$/
 		);
@@ -8249,7 +8264,7 @@ describe('the first step’s ways to pay', () => {
 		).toBe(false);
 		const trailing = (label: string) =>
 			[...row(card, label).children].filter((node) => !node.hasAttribute('hidden')).at(-1);
-		expect(trailing('Card')?.classList.contains('ds-option-row-check')).toBe(true);
+		expect(trailing('PayPal')?.classList.contains('ds-option-row-check')).toBe(true);
 		expect(trailing('Bank account')?.classList.contains('ds-option-row-check')).toBe(false);
 	});
 
@@ -8443,6 +8458,20 @@ describe('the first step’s ways to pay', () => {
 		expect(monthly.getAttribute('aria-label')).toBe('Monthly, not available for crypto gifts');
 		expect(card.text('[part~="card"]')).not.toContain('one-time only');
 		expect(action(card).textContent).toBe('Continue with crypto');
+	});
+
+	it('offers Monthly on a form that opens in a coin, and names the first method that repeats', async () => {
+		const card = await direction({
+			config: { ...DIRECTION, paymentMethods: ['crypto', 'card'] }
+		});
+		expect(action(card).textContent).toBe('Continue with crypto');
+		const monthly = card.find('[part~="frequency-option"] input[value="monthly"]');
+		expect(monthly.hasAttribute('aria-disabled')).toBe(false);
+		expect(monthly.hasAttribute('aria-label')).toBe(false);
+
+		press(monthly);
+		await settle();
+		expect(action(card).textContent).toBe('Continue with card');
 	});
 
 	it('labels the stock box How many shares', async () => {

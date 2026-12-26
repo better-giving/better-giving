@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MAX_SUGGESTED_AMOUNTS } from '../../forms/amounts';
 import {
 	decodeAllowedOrigins,
+	decodeGivingChoice,
 	decodeSuggestedAmounts,
 	encodeAllowedOrigins,
 	encodeSuggestedAmounts
@@ -93,6 +94,35 @@ describe('the JSON column seam', () => {
 		expect(decodeSuggestedAmounts(`[${Number.MAX_SAFE_INTEGER}]`)).toEqual([
 			Number.MAX_SAFE_INTEGER
 		]);
+	});
+
+	it('reads a choice of ways to give in the order it was stored, dropping what it cannot read', () => {
+		expect(
+			decodeGivingChoice(
+				JSON.stringify([
+					{ method: 'paypal', frequencies: ['monthly', 'weekly', 'one_time'] },
+					{ method: 'cheque', frequencies: ['one_time'] },
+					{ method: 'venmo', frequencies: ['monthly'] },
+					'daf',
+					{ method: 'card', frequencies: ['yearly'] },
+					{ method: 'paypal', frequencies: ['yearly'] }
+				])
+			)?.slice(0, 4)
+		).toEqual([
+			{ method: 'paypal', frequencies: ['one_time', 'monthly'] },
+			{ method: 'venmo', frequencies: [] },
+			{ method: 'card', frequencies: ['yearly'] },
+			{ method: 'ach', frequencies: [] }
+		]);
+	});
+
+	it.each([
+		null,
+		'not json',
+		'[{"method":"cheque","frequencies":["one_time"]}]',
+		'[{"method":"card","frequencies":[]}]'
+	])('reads %s as no choice', (stored) => {
+		expect(decodeGivingChoice(stored)).toBeNull();
 	});
 
 	it('reads back no more amounts than a form may be saved with', () => {

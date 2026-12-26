@@ -82,7 +82,7 @@ function fixture(state: PageState = 'never_published'): Loaded {
 				},
 				programs: [],
 				retired: null,
-				monthlyOffered: true,
+				monthlyOff: null,
 				hasBenefit: false
 			},
 			benefit: { boxes: { benefit_description: '', benefit_value_minor: '' }, currency: 'USD' },

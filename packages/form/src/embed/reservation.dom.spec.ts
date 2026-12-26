@@ -37,7 +37,7 @@ const NEW_FORM: FormConfig = {
 	deductibilityStatement: 'No goods or services were provided in exchange for this gift.'
 };
 
-const ALONE = { programOnPage: false, openTribute: false };
+const ALONE = { programOnPage: false, openTribute: false, openMonthly: false };
 
 describe('the first step’s height, reckoned from the sheets', () => {
 	// the pasted snippet's fallback is this same reckoning for a new form on the 480px card, so the

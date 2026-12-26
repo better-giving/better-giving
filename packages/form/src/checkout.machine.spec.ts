@@ -307,7 +307,7 @@ describe('the amount step', () => {
 	it('opens with a cadence already chosen', () => {
 		// a card that opened on an empty track asked the donor to answer a question that has an
 		// obvious answer, and refused every press until they did. one-time is the answer wherever a
-		// deployment offers it, and the first cadence it does offer where it does not — which is one
+		// form offers it, and the first cadence it does offer where it does not — which is one
 		// expression, because `FREQUENCIES` (./v1.ts) puts one-time first and the card draws the
 		// cadences in that same order.
 		expect(harness().actor.getSnapshot().context.draft.frequency).toBe('one_time');
@@ -546,6 +546,154 @@ describe('the amount step', () => {
 	});
 });
 
+describe('the rail the step opens on', () => {
+	const COIN = { coin: 'btc', ticker: 'btc', name: 'Bitcoin', network: 'btc', memoRequired: false };
+	const opened = (
+		paymentMethods: FormConfig['paymentMethods'],
+		opening?: { readonly monthly: boolean }
+	) =>
+		harness({
+			config: {
+				...CONFIG,
+				frequencies: ['one_time', 'monthly'],
+				paymentMethods,
+				coins: [COIN]
+			},
+			...(opening === undefined ? {} : { opening })
+		}).actor;
+
+	it('is the first the form lists, card or not', () => {
+		expect(pickedMethod(opened(['paypal', 'card']).getSnapshot().context)).toBe('paypal');
+	});
+
+	it('passes a wallet over, since only some devices can pay with one', () => {
+		expect(pickedMethod(opened(['apple_pay', 'ach', 'card']).getSnapshot().context)).toBe('ach');
+	});
+
+	it('moves to the first that repeats when the donor asks for a cadence it does not take', () => {
+		const actor = opened(['venmo', 'daf', 'paypal', 'card']);
+		expect(pickedMethod(actor.getSnapshot().context)).toBe('venmo');
+
+		actor.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
+		expect(actor.getSnapshot().context.draft.frequency).toBe('monthly');
+		expect(pickedMethod(actor.getSnapshot().context)).toBe('paypal');
+
+		actor.send({ type: 'SET_FREQUENCY', frequency: 'one_time' });
+		expect(pickedMethod(actor.getSnapshot().context)).toBe('venmo');
+	});
+
+	it('counts in the coin where crypto is listed first', () => {
+		const actor = opened(['crypto', 'card']);
+		expect(pickedMethod(actor.getSnapshot().context)).toBe('crypto');
+		expect(actor.getSnapshot().context.draft).toMatchObject({
+			unit: { kind: 'coin', coin: 'btc' },
+			frequency: 'one_time'
+		});
+	});
+
+	it('is one that takes dollars once the donor switches a crypto-first form to them', () => {
+		const actor = opened(['crypto', 'card']);
+		actor.send({ type: 'SET_UNIT', unit: { kind: 'currency' } });
+		expect(pickedMethod(actor.getSnapshot().context)).toBe('card');
+	});
+
+	it('asks for shares where stock is listed first', () => {
+		const { context } = opened(['stock', 'card']).getSnapshot();
+		expect(pickedMethod(context)).toBe('stock');
+		expect(context.draft.unit).toEqual({ kind: 'stock', ticker: '' });
+	});
+
+	it.each(['crypto', 'stock'] as const)(
+		'gives %s it only opened on up for a monthly gift, and holds one the donor picked',
+		(rail) => {
+			const resting = opened([rail, 'card']);
+			resting.send({ type: 'SET_QUANTITY', quantity: '2' });
+			resting.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
+			const { context } = resting.getSnapshot();
+			expect(context.draft).toMatchObject({ frequency: 'monthly', amountMinor: 2500 });
+			expect(context.draft.unit).toBeUndefined();
+			expect(context.draft.quantity).toBeUndefined();
+			expect(pickedMethod(context)).toBe('card');
+
+			const picked = opened([rail, 'card']);
+			picked.send({ type: 'PICK_METHOD', method: rail });
+			picked.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
+			expect(picked.getSnapshot().context.draft.frequency).toBe('one_time');
+			expect(pickedMethod(picked.getSnapshot().context)).toBe(rail);
+		}
+	);
+
+	it('is one that repeats where the page opens on monthly over a coin listed first', () => {
+		const { context } = opened(['crypto', 'card'], { monthly: true }).getSnapshot();
+		expect(context.draft.frequency).toBe('monthly');
+		expect(context.draft.unit).toBeUndefined();
+		expect(pickedMethod(context)).toBe('card');
+	});
+});
+
+describe('a method taken less often than the form', () => {
+	const COIN = { coin: 'btc', ticker: 'btc', name: 'Bitcoin', network: 'btc', memoRequired: false };
+	const opened = (
+		paymentMethods: FormConfig['paymentMethods'],
+		methodFrequencies: NonNullable<FormConfig['methodFrequencies']>
+	) =>
+		harness({
+			config: {
+				...CONFIG,
+				frequencies: ['one_time', 'monthly'],
+				paymentMethods,
+				methodFrequencies,
+				coins: [COIN]
+			}
+		}).actor;
+	const stands = (actor: ReturnType<typeof opened>) => {
+		const { context } = actor.getSnapshot();
+		return [pickedMethod(context), context.draft.frequency];
+	};
+
+	it('is passed over at a cadence it is not taken at, while the donor has picked none', () => {
+		const actor = opened(['card', 'paypal'], { card: ['one_time'] });
+		actor.send({ type: 'SET_FREQUENCY', frequency: 'one_time' });
+		expect(stands(actor)).toEqual(['card', 'one_time']);
+
+		actor.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
+		expect(stands(actor)).toEqual(['paypal', 'monthly']);
+	});
+
+	it('moves the gift to a cadence it takes once picked, holds it there, and gives the cadence back', () => {
+		const actor = opened(['paypal', 'card'], { card: ['one_time'] });
+		actor.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
+
+		actor.send({ type: 'PICK_METHOD', method: 'card' });
+		expect(stands(actor)).toEqual(['card', 'one_time']);
+		actor.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
+		expect(stands(actor)).toEqual(['card', 'one_time']);
+
+		actor.send({ type: 'PICK_METHOD', method: 'paypal' });
+		expect(stands(actor)).toEqual(['paypal', 'monthly']);
+	});
+
+	it('moves a one-time gift to monthly where that is all it is taken at', () => {
+		const actor = opened(['card', 'paypal'], { paypal: ['monthly'] });
+		actor.send({ type: 'SET_FREQUENCY', frequency: 'one_time' });
+		actor.send({ type: 'PICK_METHOD', method: 'paypal' });
+		expect(stands(actor)).toEqual(['paypal', 'monthly']);
+	});
+
+	it('leaves crypto alone to take a one-time gift, and money to take the others', () => {
+		const actor = opened(['card', 'crypto'], { card: ['monthly'] });
+		actor.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
+		expect(stands(actor)).toEqual(['card', 'monthly']);
+
+		actor.send({ type: 'SET_FREQUENCY', frequency: 'one_time' });
+		expect(stands(actor)).toEqual(['crypto', 'one_time']);
+		expect(actor.getSnapshot().context.draft.unit).toEqual({ kind: 'coin', coin: 'btc' });
+
+		actor.send({ type: 'SET_UNIT', unit: { kind: 'currency' } });
+		expect(stands(actor)).toEqual(['card', 'monthly']);
+	});
+});
+
 describe('a flow the page opens preset', () => {
 	it('opens on monthly when told to and the form offers monthly', () => {
 		const { actor } = harness({ opening: { monthly: true } });
@@ -682,16 +830,15 @@ describe('the details step', () => {
 describe('the review step', () => {
 	it('states an estimated fee on card where the first step picked nothing', () => {
 		// the fee line is a stated amount rather than an abstract toggle, so a number has to exist
-		// before the intent does. $25.00 at card's 2.9% + 30c grosses up to $26.06, and card is what
-		// the first step rests on (`pickedMethod`).
+		// before the intent does. $25.00 at card's 2.9% + 30c grosses up to $26.06, and card,
+		// listed first here, is what the first step rests on (`pickedMethod`).
 		const { actor } = atDetails();
 		expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 106, totalMinor: 2606 });
 	});
 
 	it('prices the default against the rails the deployment offers, never card by assumption', () => {
-		// every rail but ach settles as a card, so a deployment that does not offer card is the one
-		// configuration where the default is visible — and quoting it at card's price would state a
-		// figure no donor on that deployment can ever be charged.
+		// every rail but ach settles as a card, so a form that starts on ach is the one configuration
+		// where the default is visible, and quoting it at card's price would state the wrong figure.
 		const { actor } = atDetails({ config: { ...CONFIG, paymentMethods: ['ach'] } });
 
 		expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 21, totalMinor: 2521 });
@@ -1799,7 +1946,7 @@ const EVERY_EVENT: readonly CheckoutEvent[] = Object.values({
 		type: 'CHALLENGE_UNAVAILABLE',
 		failure: { message: 'The security check could not be shown.' }
 	},
-	REPEATING_UNAVAILABLE: { type: 'REPEATING_UNAVAILABLE' },
+	REPEATING_UNAVAILABLE: { type: 'REPEATING_UNAVAILABLE', up: ['daf'] },
 	MAKE_ONE_TIME: { type: 'MAKE_ONE_TIME' },
 	SET_CONTACT: { type: 'SET_CONTACT', email: 'donor@example.org' },
 	TOGGLE_FEE_COVERAGE: { type: 'TOGGLE_FEE_COVERAGE' },
@@ -2109,7 +2256,7 @@ describe('a repeating gift no processor still up can take', () => {
 	// form with no way to pay at all, which `PAYMENT_UNAVAILABLE` reports.
 	it('keeps the donor on the review step and offers the gift as one-time instead', () => {
 		const { actor } = monthlyAtGive();
-		actor.send({ type: 'REPEATING_UNAVAILABLE' });
+		actor.send({ type: 'REPEATING_UNAVAILABLE', up: ['daf'] });
 
 		expect(actor.getSnapshot().value).toBe('give');
 		expect(oneTimeIsOfferedInstead(actor.getSnapshot())).toBe(true);
@@ -2121,7 +2268,7 @@ describe('a repeating gift no processor still up can take', () => {
 			...FUND_CONFIG,
 			paymentMethods: ['card', 'daf', 'venmo']
 		});
-		actor.send({ type: 'REPEATING_UNAVAILABLE' });
+		actor.send({ type: 'REPEATING_UNAVAILABLE', up: ['daf'] });
 		actor.send({ type: 'MAKE_ONE_TIME' });
 
 		const snapshot = actor.getSnapshot();
@@ -2131,6 +2278,26 @@ describe('a repeating gift no processor still up can take', () => {
 		expect(oneTimeIsOfferedInstead(snapshot)).toBe(false);
 		expect(fundIsOffered(snapshot)).toBe(true);
 		expect(venmoIsOffered(snapshot)).toBe(true);
+	});
+
+	it.each([
+		['keeps the donor on a method that is still up', ['daf', 'venmo', 'paypal'], 'paypal'],
+		[
+			'moves the donor off a method that is down, to the first that is up',
+			['venmo', 'daf'],
+			'venmo'
+		]
+	] as const)('%s', (_, up, method) => {
+		const { actor } = monthlyAtGive({
+			...FUND_CONFIG,
+			paymentMethods: ['venmo', 'daf', 'paypal', 'card']
+		});
+		expect(pickedMethod(actor.getSnapshot().context)).toBe('paypal');
+		actor.send({ type: 'REPEATING_UNAVAILABLE', up });
+		actor.send({ type: 'MAKE_ONE_TIME' });
+
+		expect(pickedMethod(actor.getSnapshot().context)).toBe(method);
+		expect(actor.getSnapshot().context.payerDraft.method).toBe(method);
 	});
 
 	it('takes no such press while a repeating gift can still be paid', () => {
@@ -2145,7 +2312,7 @@ describe('a repeating gift no processor still up can take', () => {
 	// commit to a repeating gift after the report rather than before it.
 	it('offers it on a repeating gift committed after the report arrived', () => {
 		const h = harness({ config: FUND_CONFIG });
-		h.actor.send({ type: 'REPEATING_UNAVAILABLE' });
+		h.actor.send({ type: 'REPEATING_UNAVAILABLE', up: ['daf'] });
 		expect(oneTimeIsOfferedInstead(h.actor.getSnapshot())).toBe(false);
 
 		h.actor.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });

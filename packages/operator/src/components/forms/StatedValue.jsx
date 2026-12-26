@@ -47,8 +47,8 @@ import { useId } from 'react';
  * @typedef {StatedValueContent & (StatedFigure | StatedDisplay | StatedBlock)} StatedValueProps
  */
 
-/* explicitly not a disabled input. currency and payment rails are stated, never chosen, and a
-   greyed-out control would read as something the operator failed to reach.
+/* explicitly not a disabled input. the value is stated, never chosen, and a greyed-out control would
+   read as something the operator failed to reach.
 
    the value carries every one of its variations as a class on the one span rather than as a node of
    its own, so ../../styles/adm.css and ../../styles/base.css draw the differences and this part

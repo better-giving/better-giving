@@ -114,7 +114,7 @@ function donationBox(
 		},
 		programs: read.programs,
 		retired: read.retired,
-		monthlyOffered: read.monthlyOffered
+		monthlyOff: read.monthlyOff
 	};
 }
 

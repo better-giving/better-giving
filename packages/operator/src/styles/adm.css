@@ -3012,6 +3012,66 @@
 		margin-block-start: 0;
 	}
 
+	/* the ways to give, on the Payments screen and in a donation form's settings
+	   (packages/app/src/lib/admin/ways-to-give.tsx): a heading, then the registry's own list. the
+	   button that puts a form back on the site's stands beside the form's heading. */
+	.adm-ways {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--admin-space-6);
+	}
+
+	.adm-ways > h2 {
+		font-size: var(--admin-cardhead-size);
+		line-height: var(--admin-cardhead-lh);
+	}
+
+	.adm-ways__head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--admin-space-4);
+	}
+
+	.adm-ways:has(> h2) {
+		margin-block-end: var(--admin-space-6);
+	}
+
+	/* a name may run into the empty side of the first box's cell, up to 12px short of the box
+	   (--ds-sortable-overlap in ../registry/styles/sortable-list-css.usage.md). that side is as wide
+	   as the column's heading makes it. */
+	.adm-sortchecks {
+		--ds-sortable-overlap: 0.8125rem; /* raw-length-ok: a shape, measured off the heading. */
+	}
+
+	@container ds-sortable (width < 24rem) {
+		.adm-sortchecks {
+			--ds-sortable-overlap: var(--admin-space-6);
+		}
+	}
+
+	/* one column of boxes keeps its layout at every width. */
+	.adm-sortchecks--one {
+		--ds-sortable-overlap: var(--admin-space-5);
+	}
+
+	/* the wallets that come with a card gift, stacked beside its name: a hairline between them in
+	   place of the group's ring, and each logo in the middle of its circle. */
+	.adm-wallets > * {
+		--ds-avatar-overlap: var(--admin-space-2);
+		border-color: var(--input);
+		box-shadow: none;
+	}
+
+	.adm-wallets__mark {
+		inline-size: 0.875rem; /* raw-length-ok: a shape, inside a 24px circle. */
+		block-size: 0.875rem; /* raw-length-ok: as above. */
+	}
+
+	.adm-wallets > * > .adm-wallets__mark {
+		margin-inline-end: 0;
+	}
+
 	/* a stated value is not a disabled input: a greyed control reads as something the
 	   operator failed to reach, and this is a value they are not being asked to set. */
 	.adm-stated {
@@ -6459,11 +6519,8 @@
 	}
 
 	.adm-formedit__summary {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--admin-space-5) var(--admin-space-6);
+		display: grid;
+		gap: var(--admin-space-4);
 	}
 
 	.adm-formedit__who {

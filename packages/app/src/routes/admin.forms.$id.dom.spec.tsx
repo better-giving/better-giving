@@ -1,11 +1,12 @@
 import { act, createElement, type ReactNode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, redirect, useLoaderData } from 'react-router';
-import { expect, it, onTestFinished, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { colourShown, openPicker, pickColour } from '$lib/admin/colour-picker.testing';
-import { toasts } from '$lib/admin/toasts.testing';
+import { dismissToasts, toasts } from '$lib/admin/toasts.testing';
 import { RESERVE_HEIGHTS, servedConfig } from '$lib/donate/hydrate-form.testing';
 import { WHICH_FORM } from '$lib/forms/definition';
+import { chosen } from '$lib/forms/giving-choice.testing';
 import { type FormReadinessLine, liveOffered } from '$lib/forms/readiness';
 import DonationForm from './admin.forms.$id';
 
@@ -52,6 +53,7 @@ const RECORD = `/admin/forms/${FORM_ID}`;
 
 type Loaded = Parameters<typeof DonationForm>[0]['loaderData'];
 type Answered = Parameters<typeof DonationForm>[0]['actionData'];
+type Giving = NonNullable<Loaded['giving']>;
 
 /** what a landing hands the record beside it: the card it saved, or a create. */
 type Landing = { saved?: string | null; created?: boolean };
@@ -120,6 +122,11 @@ function record(
 		retiredProgram: null,
 		programMode: 'none',
 		pinnedProgram: null,
+		giving: {
+			offered: [{ method: 'card', frequencies: ['one_time'] }],
+			wallets: [],
+			own: null
+		},
 		liveOffered: liveOffered(status, readiness),
 		giftsBlocked: blocked,
 		saved: null,
@@ -1114,4 +1121,169 @@ it('leaves focus alone when the address points at nothing', async () => {
 	screen();
 	await arrive();
 	expect(document.activeElement).toBe(document.body);
+});
+
+describe('the ways to give', () => {
+	const OFFERED: Giving = {
+		offered: [
+			{ method: 'card', frequencies: ['one_time', 'monthly', 'yearly'] },
+			{ method: 'paypal', frequencies: ['one_time', 'monthly'] },
+			{ method: 'crypto', frequencies: ['one_time'] }
+		],
+		wallets: ['apple_pay'],
+		own: null
+	};
+	const NO_BENEFIT = { benefit_description: '', benefit_value_minor: '' };
+
+	/** the form over `giving`, giving something back where `benefit` says so. */
+	const formOver = (giving: Partial<Giving> = {}, benefit = false) => {
+		const { editor } = record(false, 'draft', {});
+		return screen({
+			over: {
+				giving: { ...OFFERED, ...giving },
+				...(benefit || editor === null
+					? {}
+					: {
+							editor: { ...editor, settingsBoxes: { ...editor.settingsBoxes, ...NO_BENEFIT } }
+						})
+			}
+		});
+	};
+
+	const box = (root: HTMLElement, method: string, often = 'One-time') => {
+		const found = [...root.querySelectorAll<HTMLInputElement>('li input')].find(
+			(input) =>
+				(input.getAttribute('aria-labelledby') ?? '')
+					.split(' ')
+					.map((id) => root.querySelector(`[id="${id}"]`)?.textContent)
+					.join(' ') === `${method} ${often}`
+		);
+		if (found === undefined) throw new Error(`the screen drew no box for ${method} ${often}`);
+		return found;
+	};
+
+	const names = (root: HTMLElement) =>
+		[...root.querySelectorAll('[data-ds-name]')].map((name) => name.textContent);
+
+	const onDefault = (root: HTMLElement) =>
+		buttonReading(root, 'Org default').getAttribute('aria-pressed') === 'true';
+
+	/** moves a method's row one place up by its grip. */
+	const moveUp = (root: HTMLElement, name: string) => {
+		const grip = root.querySelector<HTMLElement>(`button[aria-label^="Reorder ${name},"]`);
+		if (grip === null) throw new Error(`the screen drew no grip for ${name}`);
+		act(() => {
+			grip.dispatchEvent(
+				new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true })
+			);
+		});
+	};
+
+	it('stand on the org default while the form follows it, with nothing to save', () => {
+		const { root } = formOver();
+
+		expect(onDefault(root)).toBe(true);
+		expect(names(root)).toEqual(['Card', 'PayPal', 'Crypto']);
+		expect(saveIn(root, 'settings').getAttribute('aria-disabled')).toBe('true');
+	});
+
+	it('leave the default on a change, and post what is ticked in the order it stands', async () => {
+		const { root, bodies } = formOver();
+
+		moveUp(root, 'PayPal');
+		await press(box(root, 'Card', 'Yearly'));
+		await press(box(root, 'Crypto'));
+		expect(onDefault(root)).toBe(false);
+		await press(saveIn(root, 'settings'));
+
+		expect(bodies[0]?.get('giving_choice')).toBe('own');
+		expect(bodies[0]?.getAll('ways_to_give')).toEqual([
+			'paypal:one_time',
+			'paypal:monthly',
+			'card:one_time',
+			'card:monthly'
+		]);
+		expect(bodies[0]?.getAll('ways_to_give_shown')).toHaveLength(6);
+		expect(bodies[0]?.getAll('ways_to_give_order').slice(0, 2)).toEqual(['paypal', 'card']);
+	});
+
+	it('are on the default again once put back by hand, with nothing to save', async () => {
+		const { root } = formOver();
+
+		moveUp(root, 'PayPal');
+		await press(box(root, 'Crypto'));
+		moveUp(root, 'Card');
+		await press(box(root, 'Crypto'));
+
+		expect(onDefault(root)).toBe(true);
+		expect(saveIn(root, 'settings').getAttribute('aria-disabled')).toBe('true');
+	});
+
+	it('go back to the default on a press, which a save stores as the site’s', async () => {
+		const { root, bodies } = formOver({ own: chosen(['crypto', 'paypal']) });
+		expect(names(root)).toEqual(['Crypto', 'PayPal', 'Card']);
+
+		await press(buttonReading(root, 'Org default'));
+		expect(names(root)).toEqual(['Card', 'PayPal', 'Crypto']);
+		expect(box(root, 'Card', 'Yearly').checked).toBe(true);
+		await press(saveIn(root, 'settings'));
+
+		expect(bodies[0]?.get('giving_choice')).toBe('site');
+	});
+
+	it('post the place of a method not drawn', async () => {
+		const { root, bodies } = formOver({ own: chosen(['paypal', 'ach', 'card']) });
+
+		await press(box(root, 'Crypto'));
+		await press(saveIn(root, 'settings'));
+
+		expect(bodies[0]?.getAll('ways_to_give_order').slice(0, 3)).toEqual(['paypal', 'ach', 'card']);
+		expect(bodies[0]?.getAll('ways_to_give_shown')).not.toContain('ach:one_time');
+	});
+
+	it('hold what a benefit rules out unticked, say why on a press, and bring it back with the benefit off', async () => {
+		const { root } = formOver({}, true);
+
+		expect(box(root, 'Card').checked).toBe(true);
+		for (const [method, often, why] of [
+			['Card', 'Monthly', 'Gifts with a benefit are one-time only'],
+			['Crypto', 'One-time', 'Gifts with a benefit can’t be made with crypto']
+		] as const) {
+			const held = box(root, method, often);
+			expect(held.checked).toBe(false);
+			await press(held);
+			expect(await toasts()).toEqual([why]);
+			await dismissToasts();
+			expect(held.checked).toBe(false);
+		}
+		expect(onDefault(root)).toBe(true);
+
+		type(root, 'benefit_description', '');
+		type(root, 'benefit_value_minor', '');
+		expect(box(root, 'Card', 'Monthly').checked).toBe(true);
+		expect(box(root, 'Crypto').checked).toBe(true);
+		expect(onDefault(root)).toBe(true);
+	});
+
+	it('keep the form’s own through a save made while nothing here can take a gift', async () => {
+		const { root, bodies } = formOver({ offered: [], own: chosen(['paypal']) });
+		expect(root.textContent).not.toContain('Ways to give');
+
+		type(root, 'name', 'Spring appeal 2026');
+		await press(saveIn(root, 'settings'));
+
+		expect(bodies[0]?.get('giving_choice')).toBe('kept');
+		expect(bodies[0]?.has('ways_to_give')).toBe(false);
+	});
+
+	it('save the name of a form none of whose own methods can be taken today', async () => {
+		const { root, bodies } = formOver({ own: chosen(['stock']) });
+		expect(box(root, 'Card').checked).toBe(false);
+
+		type(root, 'name', 'Shares only');
+		await press(saveIn(root, 'settings'));
+
+		expect(bodies[0]?.get('name')).toBe('Shares only');
+		expect(bodies[0]?.get('giving_choice')).toBe('kept');
+	});
 });

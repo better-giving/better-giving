@@ -1,0 +1,129 @@
+import type { Frequency } from '@better-giving/form/v1';
+import { FieldMessage } from '@better-giving/operator/components/forms/FieldMessage';
+import { useEffect, useId, useRef, useState } from 'react';
+import { useFetcher, useFetchers } from 'react-router';
+import type { FormRejection } from '$lib/forms/definition';
+import {
+	type ChoosableMethod,
+	choiceTakes,
+	drawsChoice,
+	type GivingChoice,
+	type Wallet,
+	waysHere
+} from '$lib/forms/giving-choice';
+import {
+	allFormTakes,
+	type FormOnSite,
+	formStopped,
+	type GivingChoiceBoxes,
+	SITE_CHOICE_FORM_ID
+} from '$lib/forms/giving-choice-input';
+import { resultFor, whichForm } from '../use-admin-form';
+import { type HeldBox, heldChoice, submittedBoxes, ticked, WaysToGiveList } from '../ways-to-give';
+
+// the payment methods, their order and how often a gift by each may be made, for the whole site, at
+// the top of /admin/payments (../../../routes/_app.admin.payments.tsx, whose action answers each
+// save).
+//
+// there is no Save: each change is on the screen at once and is saved behind it, one at a time, so
+// the last one made is the last one stored. one that is not stored is taken back, with why under the
+// list.
+
+export type SiteOfferDrawn = {
+	readonly methods: readonly ChoosableMethod[];
+	readonly frequencies: readonly Frequency[];
+	readonly choice: GivingChoice | null;
+	readonly wallets: readonly Wallet[];
+};
+
+/** what a save answers, or the refusal of one that never reached the server. */
+type ChoiceAnswer = { readonly form?: FormRejection; readonly choice?: 'saved' };
+
+type SiteWaysToGiveProps = {
+	readonly offer: SiteOfferDrawn;
+	/** the forms a change here can leave with no way to give. */
+	readonly forms: readonly FormOnSite[];
+};
+
+export function SiteWaysToGive({ offer, forms }: SiteWaysToGiveProps) {
+	return drawsChoice(waysHere(offer), offer.choice) ? <Choice offer={offer} forms={forms} /> : null;
+}
+
+function Choice({ offer, forms }: SiteWaysToGiveProps) {
+	const id = useId();
+	const save = useFetcher<ChoiceAnswer>({ key: SITE_CHOICE_FORM_ID });
+	const pressed = useFetchers().some(({ key }) => key !== SITE_CHOICE_FORM_ID);
+	const [held, setHeld] = useState(() => heldChoice(offer.choice));
+	// the last choice the server stored, and the one the last save sent.
+	const [stored, setStored] = useState(held);
+	const sent = useRef(held);
+	const answered = useRef<ChoiceAnswer | undefined>(undefined);
+
+	const available = waysHere(offer);
+	const errors = resultFor({ id: SITE_CHOICE_FORM_ID }, save.data)?.error;
+	const refused = errors?.ways_to_give?.[0] ?? errors?.['']?.[0];
+
+	useEffect(() => {
+		if (save.state === 'submitting') return;
+		if (save.data !== answered.current) {
+			answered.current = save.data;
+			if (save.data?.choice === 'saved') setStored(sent.current);
+			// a later change waiting to go is sent as it stands, and answered for itself.
+			else if (held === sent.current) {
+				sent.current = stored;
+				setHeld(stored);
+				return;
+			}
+		}
+		if (held === sent.current) return;
+		sent.current = held;
+		// the screen reads every processor's account again after a save. this one changes nothing on
+		// them, so it skips that read, except while another press on the screen is out: landing after
+		// that press, it would end the read the press asked for, so it asks for its own.
+		save.submit(choiceBody(submittedBoxes(held, available)), {
+			method: 'post',
+			defaultShouldRevalidate: pressed
+		});
+	});
+
+	/** a tick that is all a form or a campaign takes stays while it is. */
+	const holds = (
+		method: ChoosableMethod,
+		frequency: Frequency,
+		drawn: GivingChoice
+	): HeldBox | null => {
+		if (!choiceTakes(drawn, method, frequency)) return null;
+		const without = ticked(drawn, method, frequency, false);
+		const stopped = formStopped(drawn, without, { forms, shown: available });
+		return stopped === null ? null : { why: allFormTakes(stopped) };
+	};
+
+	const errorId = `${id}-refusal`;
+	return (
+		<section className="adm-ways" aria-labelledby={`${id}-heading`}>
+			<h2 id={`${id}-heading`}>Ways to give</h2>
+			<WaysToGiveList
+				id={id}
+				labelledBy={`${id}-heading`}
+				errorId={refused === undefined ? undefined : errorId}
+				held={held}
+				available={available}
+				wallets={offer.wallets}
+				holds={holds}
+				onChange={setHeld}
+			/>
+			{refused === undefined ? null : <FieldMessage id={errorId}>{refused}</FieldMessage>}
+		</section>
+	);
+}
+
+/** the choice as SITE_CHOICE_INPUT reads it. */
+function choiceBody(boxes: GivingChoiceBoxes): FormData {
+	const body = new FormData();
+	const which = whichForm(SITE_CHOICE_FORM_ID);
+	body.set(which.name, which.value);
+	for (const [name, values] of Object.entries(boxes)) {
+		for (const value of values) body.append(name, value);
+	}
+	return body;
+}

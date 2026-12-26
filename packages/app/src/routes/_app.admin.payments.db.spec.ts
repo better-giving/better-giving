@@ -1,3 +1,4 @@
+import { FREQUENCIES } from '@better-giving/form/v1';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseContact } from '$lib/server/contacts/contact-input';
 import { createDb, type Db } from '$lib/server/db/client';
@@ -12,6 +13,11 @@ import { SUBSCRIBED_EVENT_TYPES as PAYPAL_EVENTS } from '@better-giving/operator
 import { REQUIRED } from '@better-giving/operator/console/org-rules';
 import { secretFingerprint } from '@better-giving/operator/stripe/secret-fingerprint';
 import { SUBSCRIBED_EVENT_TYPES as STRIPE_EVENTS } from '@better-giving/operator/stripe/webhook-endpoint';
+import type { GivingChoice } from '$lib/forms/giving-choice';
+import { chosen } from '$lib/forms/giving-choice.testing';
+import { boxesOf } from '$lib/forms/giving-choice-input';
+import { readGivingChoice, saveGivingChoice } from '$lib/server/payments/giving-choice';
+import { edgeCache } from '$lib/server/edge-cache.testing';
 import { createNowpaymentsProvider } from '$lib/server/payments/nowpayments';
 import type { PaymentsScreen } from '$lib/server/payments/processor-cards';
 import { refusing } from '$lib/server/payments/provider';
@@ -114,10 +120,12 @@ function post(cookie: string, body: FormData, env: Env = deployed()): Promise<Re
 }
 
 /** a body naming one of this screen's forms, with its boxes. */
-function bodyOf(form: string, boxes: Record<string, string> = {}): FormData {
+function bodyOf(form: string, boxes: Record<string, string | readonly string[]> = {}): FormData {
 	const body = new FormData();
 	body.set('__form_id__', form);
-	for (const [name, value] of Object.entries(boxes)) body.set(name, value);
+	for (const [name, value] of Object.entries(boxes)) {
+		for (const one of typeof value === 'string' ? [value] : value) body.append(name, one);
+	}
 	return body;
 }
 
@@ -1245,5 +1253,129 @@ describe('the stock and IRA (QCD) rails', () => {
 
 			expect(sec.requests).toEqual([]);
 		});
+	});
+});
+
+describe('the payment methods and frequencies for the whole site', () => {
+	const CARD_AND_BANK = chosen(['card', 'ach'], FREQUENCIES);
+	const save = (ticked: GivingChoice, shown = CARD_AND_BANK, cookie = deployer) =>
+		post(
+			cookie,
+			bodyOf('payments-choice', {
+				ways_to_give: boxesOf(ticked),
+				ways_to_give_shown: boxesOf(shown),
+				ways_to_give_order: ticked.map(({ method }) => method)
+			}),
+			STRIPE_SET
+		);
+	const errorsOf = async (response: Response) =>
+		((await response.json()) as { form: { result: { error: Record<string, string[]> } } }).form
+			.result.error;
+
+	async function form(over: { own?: GivingChoice; benefit?: boolean }): Promise<void> {
+		await run(
+			stmt(
+				`insert into form (id, name, status, revenue_account_id, currency, min_minor, max_minor,
+				                   suggested_amounts, allowed_origins, ways_to_give,
+				                   benefit_description, benefit_value_minor, created_at, updated_at)
+				 values ('frm_paymentschoice1', 'Spring gala', 'live',
+				         (select id from account where is_postable = 1 and code = '4110'),
+				         'USD', 500, 1000000, '[]', '[]', ?, ?, ?, 0, 0)`,
+				over.own === undefined ? null : JSON.stringify(over.own),
+				over.benefit === true ? 'a table for two' : null,
+				over.benefit === true ? 400 : null
+			)
+		);
+	}
+
+	beforeEach(async () => {
+		await run(stmt('delete from form'));
+		await run(stmt('delete from giving_choice'));
+		await run(stmt('delete from pledge_rail'));
+		// each reading is kept for minutes, so an earlier case's account would answer for this one's.
+		for (const path of ['/__offered-rails', '/__recurring-cadences']) {
+			await edgeCache().delete(new Request(`${ORIGIN}${path}`));
+		}
+		stub.ports.stripe = await stripeAccount();
+	});
+
+	it('offers Monthly as soon as repeating gifts are set up here', async () => {
+		let standing: RecurringGiftStanding = 'absent';
+		stub.ports.stripe = {
+			...(await stripeAccount()),
+			readRecurringGiftProvision: async () => ({ ok: true, value: standing }),
+			async prepareRecurringGifts() {
+				standing = 'ready';
+				return { ok: true, value: { created: true } };
+			}
+		};
+		expect((await drawn(STRIPE_SET)).offer.frequencies).toEqual(['one_time']);
+
+		await post(deployer, bodyOf('payments-recurring', { processor: 'stripe' }), STRIPE_SET);
+
+		expect((await drawn(STRIPE_SET)).offer.frequencies).toEqual(['one_time', 'monthly', 'yearly']);
+	});
+
+	it('offers what the site can take today, and what was saved after a reload', async () => {
+		const first = await drawn(STRIPE_SET);
+		expect(first.offer).toEqual({
+			methods: ['card'],
+			frequencies: ['one_time', 'monthly', 'yearly'],
+			choice: null,
+			wallets: ['apple_pay', 'google_pay']
+		});
+
+		const choice = [
+			{ method: 'ach', frequencies: ['monthly'] },
+			...chosen(['card']).filter(({ method }) => method !== 'ach')
+		] as const;
+		expect((await save(choice)).status).toBe(200);
+		expect((await drawn(STRIPE_SET)).offer.choice?.slice(0, 2)).toEqual(choice.slice(0, 2));
+	});
+
+	it('keeps the order saved, and the methods it could not draw', async () => {
+		await save(chosen(['ach', 'paypal', 'card'], FREQUENCIES));
+		expect((await readGivingChoice(db))?.slice(0, 3)).toEqual(
+			['ach', 'paypal', 'card'].map((method) => ({ method, frequencies: FREQUENCIES }))
+		);
+	});
+
+	it('refuses a choice with nothing ticked, and writes nothing', async () => {
+		const response = await save(chosen([]));
+		expect(response.status).toBe(400);
+		expect(Object.keys(await errorsOf(response))).toEqual(['ways_to_give']);
+		expect(await readGivingChoice(db)).toBeNull();
+	});
+
+	it('refuses a change that would leave a form no way to give, naming the form', async () => {
+		await form({ own: chosen(['ach']) });
+		const before = chosen(['card', 'ach']);
+		await saveGivingChoice(db, before);
+
+		const response = await save(chosen(['card']));
+
+		expect(response.status).toBe(400);
+		expect((await errorsOf(response)).ways_to_give).toEqual([
+			expect.stringContaining('all the Spring gala form takes')
+		]);
+		expect(await readGivingChoice(db)).toEqual(before);
+	});
+
+	it('refuses one that leaves a form with a benefit only methods never set up here', async () => {
+		await form({ benefit: true });
+
+		const response = await save(chosen(['daf']), chosen(['card', 'ach', 'daf']));
+
+		expect(response.status).toBe(400);
+		expect((await errorsOf(response)).ways_to_give).toEqual([
+			expect.stringContaining('all the Spring gala form takes')
+		]);
+		expect(await readGivingChoice(db)).toBeNull();
+	});
+
+	it('answers a member with not found, and writes nothing', async () => {
+		const member = await signInAsMember(db, DEPLOYMENT);
+		expect((await save(CARD_AND_BANK, CARD_AND_BANK, member)).status).toBe(404);
+		expect(await readGivingChoice(db)).toBeNull();
 	});
 });
