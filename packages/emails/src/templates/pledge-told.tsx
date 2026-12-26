@@ -46,14 +46,10 @@ export function template(data: PledgeToldData): EmailTemplate {
 				<Paragraph>{asked(data.donorName, data.pledged, what)}</Paragraph>
 				<Facts
 					facts={[
-						{
-							label: 'Donor',
-							value:
-								data.donorEmail === null ? data.donorName : `${data.donorName} (${data.donorEmail})`
-						},
-						{ label: 'Pledged', value: what },
-						{ label: 'Reference', value: data.reference }
+						{ label: 'Reference', value: data.reference },
+						...(data.donorEmail === null ? [] : [{ label: 'Donor email', value: data.donorEmail }])
 					]}
+					emphasised={['Reference']}
 				/>
 				<Paragraph>
 					{data.pledged.method === 'stock'

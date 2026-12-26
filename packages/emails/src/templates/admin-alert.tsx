@@ -1,5 +1,15 @@
-import { Fragment, type CSSProperties } from 'react';
-import { BANNER_BG, box, FONT_MONO, LH_CODE, RADIUS, SPACE_6, TEXT_CODE } from '../tokens';
+import type { CSSProperties } from 'react';
+import {
+	BANNER_BG,
+	box,
+	FONT_MONO,
+	INK_MUTED,
+	LH_CODE,
+	RADIUS,
+	SPACE_4,
+	SPACE_6,
+	TEXT_CODE
+} from '../tokens';
 import { Divider, Heading, Layout, Paragraph, SmallPrint } from '../components/layout';
 import type { EmailTemplate } from '../template';
 
@@ -57,7 +67,7 @@ export function template(data: AdminAlertData): EmailTemplate {
 			<Layout title={data.headline}>
 				<Heading>{data.headline}</Heading>
 				<Paragraph>{data.body}</Paragraph>
-				{data.facts.length === 0 ? null : <Facts facts={data.facts} />}
+				{data.facts.length === 0 ? null : <Facts facts={data.facts} emphasised={[]} />}
 				{data.action === null ? null : (
 					<p style={ACTION_STYLE}>
 						<strong>What to do:</strong> {data.action}
@@ -73,36 +83,46 @@ export function template(data: AdminAlertData): EmailTemplate {
 /** why it arrived, said on every message: a member is reading it in their own inbox. */
 export const FOOTER = 'Sent by your donations app to every member.';
 
-/** `label: value`, one per line, in both arms. */
-function factLines(facts: readonly AlertFact[]): string[] {
-	return facts.map((fact) => `${fact.label}: ${fact.value}`);
-}
-
 /**
- * the machine-readable half, set in monospace so an id can be read character by character and
- * compared against the one on a dashboard.
+ * the machine-readable half, `label: value` in both arms. a value is set in monospace so an id can be
+ * read character by character and compared against the one on a dashboard, and its label is not, so
+ * neither reads as part of the other.
  *
- * one paragraph broken by `<br>` rather than a list: a client that drops the styling still leaves
- * one fact per line, and a `<ul>` would add a bullet to a value somebody is about to copy.
+ * a paragraph per fact, so a value that wraps stays apart from the fact under it, and not a list: a
+ * `<ul>` would add a bullet to a value somebody is about to copy.
  */
-export function Facts({ facts }: { readonly facts: readonly AlertFact[] }) {
-	return (
-		<p style={FACTS_STYLE}>
-			{factLines(facts).map((line, index) => (
-				<Fragment key={line}>
-					{index === 0 ? null : <br />}
-					{line}
-				</Fragment>
-			))}
+export function Facts({
+	facts,
+	emphasised
+}: {
+	readonly facts: readonly AlertFact[];
+	/** the labels whose values are set in bold. */
+	readonly emphasised: readonly string[];
+}) {
+	return facts.map(({ label, value }, index) => (
+		<p key={`${label}: ${value}`} style={index === facts.length - 1 ? LAST_FACT_STYLE : FACT_STYLE}>
+			<span style={FACT_LABEL_STYLE}>{label}:</span>{' '}
+			<code style={FACT_VALUE_STYLE}>
+				{emphasised.includes(label) ? <strong>{value}</strong> : value}
+			</code>
 		</p>
-	);
+	));
 }
 
-const FACTS_STYLE: CSSProperties = {
-	margin: box(0, 0, SPACE_6),
-	fontFamily: FONT_MONO,
+const FACT_STYLE: CSSProperties = {
+	margin: box(0, 0, SPACE_4),
 	fontSize: TEXT_CODE,
 	lineHeight: LH_CODE
+};
+const LAST_FACT_STYLE: CSSProperties = { ...FACT_STYLE, margin: box(0, 0, SPACE_6) };
+const FACT_LABEL_STYLE: CSSProperties = { color: INK_MUTED };
+/* on a `<code>`, which ../components/layout.tsx keeps in monospace in Outlook for Windows. a value
+   with no space in it breaks inside the line rather than widening the mail past a phone. */
+const FACT_VALUE_STYLE: CSSProperties = {
+	fontFamily: FONT_MONO,
+	fontSize: TEXT_CODE,
+	overflowWrap: 'anywhere',
+	wordBreak: 'break-word'
 };
 
 /** the one instruction on the page, set apart as `.adm-banner` sets a note: by its tint, no edge. */

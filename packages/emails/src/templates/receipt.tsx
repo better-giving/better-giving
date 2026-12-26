@@ -146,7 +146,7 @@ export interface Dedication {
  * and never as an appraisal.
  */
 export interface CryptoReceived {
-	/** the coin as a donor reads it — `Bitcoin`, never the processor's code. */
+	/** the coin's name as the processor lists it, or its code, uppercased, where the list lacks it. */
 	readonly coinName: string;
 	/** a canonical decimal string, printed verbatim: never parsed, so never rounded. */
 	readonly coinAmount: string;
@@ -212,9 +212,9 @@ export interface ReceiptData {
 	readonly pledge?: PledgeReceived;
 	/**
 	 * the address of the donor's own page for this gift, where the filing details an employer's
-	 * giving portal asks for are printed. given, the receipt closes on `MATCH_NOTE`; absent, it is
-	 * the receipt it was before the note existed, byte for byte. a stock receipt drops both: the page
-	 * states the gift's amount, and a stock receipt states no dollar value.
+	 * giving portal asks for are printed. given, the receipt closes on `MATCH_NOTE`; absent, it prints
+	 * no note. a stock receipt drops both: the page states the gift's amount, and a stock receipt
+	 * states no dollar value.
 	 */
 	readonly giftPageUrl?: string;
 }
@@ -527,7 +527,7 @@ function ReceiptDocument(copy: ReceiptCopy & { readonly subject: string }) {
 		<Layout title={copy.subject}>
 			<Paragraph>{copy.greeting}</Paragraph>
 			<Paragraph>{copy.thanks}</Paragraph>
-			<RecordPanel lead={RECEIPT_LEAD} rows={copy.rows} emphasised={EMPHASISED} pinLabels={false} />
+			<RecordPanel lead={RECEIPT_LEAD} rows={copy.rows} emphasised={EMPHASISED} />
 			{copy.discloses ? <Disclosure /> : null}
 			<Paragraph>{copy.closing}</Paragraph>
 			{copy.giftPageUrl === null ? null : (

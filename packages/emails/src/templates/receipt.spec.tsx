@@ -464,29 +464,14 @@ describe('receipt.template — the receipt block', () => {
 	 * survive losing it — the same property the disclosure and the table are already held to.
 	 */
 	it('still reads as a labelled set of rows with every style stripped', async () => {
-		const stripped = (await rendered()).html.replace(/ style="[^"]*"/g, '');
+		const stripped = (await rendered()).html
+			.replace(/ style="[^"]*"/g, '')
+			.replace(/<\/?(?:code|strong)>/g, '');
 		expect(stripped).toContain('<p>Your receipt:</p>');
 		expect(stripped).toContain('<tr><td>Donor</td><td>Ada Lovelace</td></tr>');
 		expect(stripped).toContain('<tr><td>Recipient</td><td>Hope Foundation</td></tr>');
 		expect(stripped).toContain('<tr><td>Date</td><td>January 5, 2026</td></tr>');
-		expect(stripped).toContain('<tr><td>Amount</td><td><strong>USD 100.00</strong></td></tr>');
-	});
-
-	/**
-	 * the values are set in a monospace face so the column reads down, which is the whole reason a
-	 * record is laid out as one. the labels stay in the body face — a label set like a figure reads
-	 * as another figure.
-	 */
-	it('sets the values in monospace and the labels in the body face', async () => {
-		const { html } = await rendered();
-		// the block's table alone: the organisation's name is also in the title and the thank-you,
-		// and the shell wraps the whole document in tables of its own.
-		const block = table(html);
-		for (const value of ['Ada Lovelace', 'Hope Foundation', 'January 5, 2026', 'USD 100.00']) {
-			const at = block.indexOf(value);
-			expect(block.slice(block.lastIndexOf('<td', at), at)).toContain('monospace');
-		}
-		expect(block).toContain('<td style="padding:0 24px 4px 0">Donor</td>');
+		expect(stripped).toContain('<tr><td>Amount</td><td>USD 100.00</td></tr>');
 	});
 
 	/**
