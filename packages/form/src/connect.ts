@@ -212,7 +212,10 @@ export type State =
 	| {
 			readonly step: 'amount';
 			readonly fv?: FormValue;
-			/** the decisions a press would still be refused for, in the order they are asked. */
+			/**
+			 * the decisions still missing, in the order they are asked. a press is refused for them, or
+			 * held where the price on its way is all it lacks (`continueHeld` in ./checkout.machine.ts).
+			 */
 			readonly missing: readonly AmountDecision[];
 			/**
 			 * the processor refusing the amount for the coin a `crypto` gift was quoted in, which this
@@ -1090,6 +1093,7 @@ function failedState(failure: Failure | null): State {
 function isWorking(snapshot: CheckoutSnapshot): boolean {
 	const step = topLevelStateOf(snapshot);
 	return (
+		(step === 'amount' && snapshot.context.continueHeld) ||
 		step === 'boot' ||
 		step === 'holding' ||
 		step === 'quoting' ||
