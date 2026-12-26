@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { box, LINK, SPACE_6 } from '../tokens';
 import { Divider, Heading, Layout, Paragraph, SmallPrint } from '../components/layout';
+import { Literal } from '../components/literal';
 import type { EmailTemplate } from '../template';
 
 // the mail that carries a supporter's sign-in link: on a first fundraiser the link confirms the
@@ -11,8 +12,8 @@ import type { EmailTemplate } from '../template';
 // token, because which host this deployment answers on is the app's to know.
 //
 // the link is printed as itself in both arms and is the only anchor the message writes. the sign-in
-// page's address is text on a line of its own, where to ask again once this link has run out: a
-// client that linkifies it has no full stop beside it to fold into the address.
+// page's address is a ../components/literal.tsx on a line of its own, where to ask again once this
+// link has run out: a client that linkifies it has no full stop beside it to fold into the address.
 
 /**
  * which mail this is: the first, which publishes a page, or a returning supporter's sign-in. the
@@ -52,7 +53,9 @@ export function template(data: SupporterSignInData): EmailTemplate {
 					</a>
 				</p>
 				<Paragraph>{expiry(data.linkLifetimeMs)}</Paragraph>
-				<Paragraph>{data.signInUrl}</Paragraph>
+				<Paragraph>
+					<Literal>{data.signInUrl}</Literal>
+				</Paragraph>
 				<Divider />
 				<SmallPrint>{words.closing}</SmallPrint>
 			</Layout>

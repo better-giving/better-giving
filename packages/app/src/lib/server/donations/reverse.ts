@@ -506,17 +506,15 @@ async function disputeRefused(
 			{ label: `${processor} payment ID`, value: reversal.reversedTxnId },
 			{ label: 'Gift ID', value: reversed.donationId },
 			{ label: 'Why it wasn’t recorded', value: problem },
-			{
-				label: 'Dispute fee',
-				value:
-					reversal.feeMinor === null
-						? 'None reported'
-						: `${alertMoney(reversal.feeMinor, reversal.currency)}, not recorded`
-			},
+			reversal.feeMinor === null
+				? { label: 'Dispute fee', value: 'None reported' }
+				: {
+						label: 'Dispute fee not recorded',
+						value: alertMoney(reversal.feeMinor, reversal.currency)
+					},
 			{
 				label: 'Recurring gift',
-				value:
-					stop === null ? 'None: this was a one-time gift' : stopSentence(stop.outcome, processor)
+				value: stop === null ? 'None' : stopSentence(stop.outcome, processor)
 			},
 			...(reversal.dashboardUrl === null
 				? []
@@ -814,8 +812,7 @@ async function disputeWithdrew(
 			{ label: 'Gift ID', value: withdrawn.donationId },
 			{
 				label: 'Recurring gift',
-				value:
-					stop === null ? 'None: this was a one-time gift' : stopSentence(stop.outcome, processor)
+				value: stop === null ? 'None' : stopSentence(stop.outcome, processor)
 			},
 			...(problem === null ? [] : [{ label: 'Records', value: problem }])
 		],
@@ -895,9 +892,10 @@ async function planNotStopped(deps: SettleDeps, stop: NonNullable<PlanStop>): Pr
 			`automatically. ${processor} may keep charging the card that’s disputing it.`,
 		facts: [
 			{ label: 'Recurring gift ID', value: stop.planId },
-			{ label: 'What happened', value: stopSentence(stop.outcome, processor) }
+			{ label: 'What happened', value: stopSentence(stop.outcome, processor) },
+			{ label: 'Gift’s page', value: `/admin/recurring/${stop.planId}` }
 		],
-		action: `Cancel the subscription in your ${processor} dashboard, then stop the gift on its own page in your dashboard (/admin/recurring/${stop.planId}).`
+		action: `Cancel the subscription in your ${processor} dashboard, then stop the gift on its own page in your dashboard, at the address above.`
 	});
 }
 
@@ -1512,19 +1510,14 @@ async function refundDidNotStand(
 		body:
 			'A refund on a gift failed, so the money stays with your organization and counts on the ' +
 			'gift and the donor’s total again. The donor may already have been told the refund was ' +
-			'coming, and nothing has told them it failed.' +
+			'coming, and a Zap triggered by Gift Refunded may already have acted on it. Nothing has ' +
+			'told either of them it failed.' +
 			(reopened ? ' The gift’s employer match, which the refund had closed, is open again.' : ''),
 		facts: [
 			{ label: 'Refund ID', value: refundRow.id },
 			{ label: 'Gift ID', value: refundRow.donationId },
 			{ label: `${processor} refund ID`, value: reversal.providerReversalId },
-			{ label: 'Amount', value: alertMoney(refundRow.amountMinor, refundRow.currency) },
-			{
-				label: 'Zaps',
-				value:
-					`Zaps triggered by Gift Refunded may already have acted on this refund (ID ${refundRow.id}). ` +
-					'Nothing has told them it failed.'
-			}
+			{ label: 'Amount', value: alertMoney(refundRow.amountMinor, refundRow.currency) }
 		],
 		action:
 			`Check the refund in your ${processor} dashboard and let the donor know it didn’t go ` +

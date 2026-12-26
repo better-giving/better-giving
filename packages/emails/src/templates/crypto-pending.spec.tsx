@@ -89,7 +89,7 @@ describe('cryptoPending.template — where a donor sends a crypto gift', () => {
 
 	it('warns that another network cannot be received', async () => {
 		const [text, html] = await arms();
-		for (const arm of [text, wordsOf(html)]) {
+		for (const arm of [text, html.replace(/<[^>]+>/g, '')]) {
 			expect(arm).toContain(
 				'Send on the TRX network only. Coins sent on any other network cannot be received.'
 			);

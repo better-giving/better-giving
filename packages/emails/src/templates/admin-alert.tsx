@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import {
 	BANNER_BG,
 	box,
@@ -11,6 +11,7 @@ import {
 	TEXT_CODE
 } from '../tokens';
 import { Divider, Heading, Layout, Paragraph, SmallPrint } from '../components/layout';
+import { Literal } from '../components/literal';
 import type { EmailTemplate } from '../template';
 
 // operational mail to the people who run this deployment — a webhook that stopped arriving, a send
@@ -49,7 +50,10 @@ export interface AdminAlertData {
 	 * "there is nothing to show" is something a caller said instead of something it forgot.
 	 */
 	readonly facts: readonly AlertFact[];
-	/** what to do about it, or `null` when there is nothing to do. */
+	/**
+	 * what to do about it, or `null` when there is nothing to do. a command between backticks is set as
+	 * a literal (../components/literal.tsx), and the backticks are not printed.
+	 */
 	readonly action: string | null;
 }
 
@@ -70,7 +74,7 @@ export function template(data: AdminAlertData): EmailTemplate {
 				{data.facts.length === 0 ? null : <Facts facts={data.facts} emphasised={[]} />}
 				{data.action === null ? null : (
 					<p style={ACTION_STYLE}>
-						<strong>What to do:</strong> {data.action}
+						<strong>What to do:</strong> {literalsSet(data.action)}
 					</p>
 				)}
 				<Divider />
@@ -78,6 +82,13 @@ export function template(data: AdminAlertData): EmailTemplate {
 			</Layout>
 		)
 	};
+}
+
+/** the text with each part between backticks set as a literal. */
+function literalsSet(text: string): ReactNode[] {
+	return text
+		.split('`')
+		.map((part, index) => (index % 2 === 1 ? <Literal key={`${index}`}>{part}</Literal> : part));
 }
 
 /** why it arrived, said on every message: a member is reading it in their own inbox. */

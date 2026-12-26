@@ -1102,10 +1102,8 @@ async function mintGrant(
 		if (created.reason === 'unreachable') {
 			// what the donations screen's Amount and Date columns tell a gift by: the amount without a
 			// covered fee, and the day.
-			const giftAmount = formatMinor(gift, 'USD');
-			const receivedOn = new Date().toISOString().slice(0, 10);
+			const givenOn = new Date().toISOString().slice(0, 10);
 			const { displayName, primaryEmail } = submission.donor;
-			const donor = primaryEmail === null ? displayName : `${displayName} (${primaryEmail})`;
 			later(
 				deps,
 				alert(deps, {
@@ -1118,13 +1116,16 @@ async function mintGrant(
 					facts: [
 						{ label: 'Chariot session', value: authorization.id },
 						{ label: 'Grant amount', value: formatMinor(total, 'USD') },
+						{ label: 'Gift amount', value: formatMinor(gift, 'USD') },
+						{ label: 'Given on', value: givenOn },
 						{ label: 'Reason', value: created.detail }
 					],
 					action:
 						'Look for a grant on this session in your Chariot dashboard. If there is one, check ' +
-						`Donations in your dashboard for a donor-advised fund gift of ${giftAmount} from ${donor}, ` +
-						`received on or after ${receivedOn}. Donations shows the newest gifts; use Export CSV for ` +
-						'older ones. Record the gift yourself only if it isn’t there.'
+						`Donations in your dashboard for a donor-advised fund gift from ${displayName} for the ` +
+						'gift amount above, received on that day or later. ' +
+						(primaryEmail === null ? '' : `The donor’s email is ${primaryEmail}. `) +
+						'Donations shows the newest gifts; use Export CSV for older ones. Record the gift yourself only if it isn’t there.'
 				})
 			);
 		}

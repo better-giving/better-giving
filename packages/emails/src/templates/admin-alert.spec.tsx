@@ -118,6 +118,12 @@ describe('adminAlert.template', () => {
 		expect(block).not.toMatch(/border(-[a-z]+)?:[^;"]*solid/);
 	});
 
+	it('sets a command in the action as a literal, without its backticks', async () => {
+		const message = await rendered({ action: 'Run `docker compose logs app`. Then reply.' });
+		expect(message.html).toMatch(/<code[^>]*>docker compose logs app<\/code>\. Then reply\./);
+		expect(message.text).toContain('Run docker compose logs app. Then reply.');
+	});
+
 	// a fact's value is frequently something a third party sent — an error string off a
 	// webhook, a host's SMTP reply — and it lands in markup.
 	it('escapes every value in the HTML arm', async () => {

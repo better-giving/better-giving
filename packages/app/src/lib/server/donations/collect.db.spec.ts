@@ -1464,9 +1464,8 @@ describe('settleDelivery() — a collection this deployment cannot attribute', (
 			'A payment on a recurring gift went through, but its Stripe subscription doesn’t say ' +
 				'which gift it belongs to, so the money isn’t in your records.'
 		);
-		expect(alerted?.text).toContain(
-			'What’s missing: Which gift it’s for. The subscription has no `donation_id`.'
-		);
+		expect(alerted?.text).toContain('What’s missing: Which gift it’s for');
+		expect(alerted?.text).toContain('Subscription field: donation_id');
 	});
 
 	it.each(unattributable)('writes nothing at all for a commitment with %s', async (_, metadata) => {
@@ -2290,10 +2289,10 @@ describe('settleDelivery() — a commitment whose cadence the metadata does not 
 			'A payment on a recurring gift went through, but its Stripe subscription charges on a ' +
 				'schedule your donations app can’t record, so the money isn’t in your records.'
 		);
-		expect(alerted?.text).toContain(
-			'What’s missing: How often it charges. The subscription’s `interval` is "weekly", and ' +
-				'only monthly or yearly can be recorded.'
-		);
+		expect(alerted?.text).toContain('What’s missing: How often it charges');
+		expect(alerted?.text).toContain('Subscription field: interval');
+		expect(alerted?.text).toContain('Its value: weekly');
+		expect(alerted?.text).toContain('Values that can be recorded: monthly or yearly');
 		expect(alerted?.text).not.toContain('which gift');
 	});
 });

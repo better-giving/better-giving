@@ -1579,7 +1579,7 @@ describe('settleDelivery() — a send that faults after the delivery was dealt w
 		const report = mail.sent.find((m) => m.subject.includes('Emails about a payment failed'));
 		expect(report?.text).toContain(
 			'If the test works, send this email to whoever set up this site. The app’s log has the ' +
-				'cause: `docker compose logs app`.'
+				'cause: docker compose logs app.'
 		);
 		expect(report?.text).not.toContain('pnpm');
 	});
@@ -2109,7 +2109,14 @@ describe('settleDelivery() — a crypto gift valued at what arrived', () => {
 
 		expect(result).toMatchObject({ ok: true, outcome: 'already_posted' });
 		expect(mail.sent.map((m) => m.to)).toEqual(['ops@hope.example']);
-		expect(mail.sent[0]?.text).toContain('Recorded as: 19.36121163 xrp, USD 80.00');
+		for (const fact of [
+			'Recorded amount: 19.36121163 XRP',
+			'Recorded value: USD 80.00',
+			'Amount now reported: 19.5 XRP',
+			'Value now reported: USD 81.00'
+		]) {
+			expect(mail.sent[0]?.text.split('\n')).toContain(fact);
+		}
 		expect(mail.sent[0]?.text).toContain('with the recorded amount above');
 		const [row] = await db.select().from(donation).where(eq(donation.id, gift.donationId));
 		expect(row?.totalMinor).toBe(8_000);

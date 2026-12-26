@@ -83,7 +83,9 @@ describe('renderMatchPack', () => {
 
 		if (!result.ok) throw new Error(result.detail);
 		for (const arm of [result.message.text, result.message.html]) {
-			expect(arm).toContain('USD 100.00 after refunds, of USD 150.00 given');
+			expect(arm).toContain('After refunds');
+			expect(arm).toContain('USD 100.00');
+			expect(arm).toContain('USD 150.00');
 		}
 	});
 

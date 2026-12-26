@@ -1,6 +1,6 @@
 import { receipt } from '@better-giving/emails';
 
-// the receipt for a gift given in crypto: the coin and what arrived stand in the amount's place,
+// the receipt for a gift given in crypto: a token's coin, network and what arrived stand in the amount's place,
 // with the dollar figure named as its value when received. every other part of the receipt is
 // ./receipt.tsx's to show.
 export default function CryptoReceipt() {
@@ -25,6 +25,6 @@ export default function CryptoReceipt() {
 		goodsOrServices: { kind: 'none' },
 		tribute: null,
 		program: null,
-		crypto: { coinName: 'Bitcoin', coinAmount: '0.00403918' }
+		crypto: { coinName: 'Tether USD (Tron)', network: 'Tron', coinAmount: '250.314207' }
 	}).node;
 }

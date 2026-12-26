@@ -710,14 +710,14 @@ async function openCommitment(
 					label: 'Amount',
 					value: alertMoney(settlement.amountMinor, settlement.currency)
 				},
-				{ label: 'What’s missing', value: named.missing }
+				...named.missing
 			],
 			action: `Find this payment in your ${processor} dashboard and record the gift yourself.`
 		});
 		return {
 			ok: true,
 			outcome: 'unmatched',
-			detail: `the commitment ${notice.providerGiftId} cannot be recorded: ${named.missing}`
+			detail: `the commitment ${notice.providerGiftId} cannot be recorded: ${named.detail}`
 		};
 	}
 
@@ -843,7 +843,8 @@ async function openCommitment(
 		charge: writes.charge,
 		// the charge that mints the commitment, which is the one the organisation hears about.
 		announce: { formName: giving.name, repeating: 'first' },
-		names: `donor ${gift.contactId} and form ${formId}`
+		donorId: gift.contactId,
+		formId
 	});
 }
 
@@ -934,7 +935,8 @@ async function writeAgainstPlan(
 		// a charge under a commitment that already exists, whichever delivery opened it. the
 		// organisation was told when it opened and is told nothing now.
 		announce: { formName: giving.name, repeating: 'later' },
-		names: `donor ${plan.contactId} and form ${plan.formId}`
+		donorId: plan.contactId,
+		formId: plan.formId
 	});
 }
 
@@ -973,7 +975,8 @@ async function answerTo(
 		 * is a different thing entirely.
 		 */
 		readonly announce: { readonly formName: string; readonly repeating: Repeating };
-		readonly names: string;
+		readonly donorId: string;
+		readonly formId: string;
 	}
 ): Promise<SettleResult> {
 	const processor = processorLabel(deps);
@@ -1050,7 +1053,8 @@ async function answerTo(
 			facts: [
 				{ label: `${processor} event ID`, value: about.event.id },
 				{ label: `${processor} subscription ID`, value: about.notice.providerGiftId },
-				{ label: 'Donor and form IDs', value: about.names },
+				{ label: 'Donor ID', value: about.donorId },
+				{ label: 'Form ID', value: about.formId },
 				{ label: `${processor} payment ID`, value: about.settlement.providerTxnId },
 				{
 					label: 'Amount',
@@ -1062,7 +1066,7 @@ async function answerTo(
 		return {
 			ok: true,
 			outcome: 'unmatched',
-			detail: `a collection under ${about.notice.providerGiftId} is for ${about.names}, and the database refused to record a gift against it.`
+			detail: `a collection under ${about.notice.providerGiftId} is for donor ${about.donorId} and form ${about.formId}, and the database refused to record a gift against it.`
 		};
 	}
 
@@ -1589,7 +1593,10 @@ type Attribution = {
 type Unattributable = {
 	readonly headline: string;
 	readonly body: string;
-	readonly missing: string;
+	/** which fact is missing, as the alert's own. */
+	readonly missing: readonly { readonly label: string; readonly value: string }[];
+	/** the same for the log. */
+	readonly detail: string;
 };
 
 /**
@@ -1624,7 +1631,12 @@ function attribution(notice: RecurringGiftNotice, processor: string): Attributio
 			body:
 				`A payment on a recurring gift went through, but its ${processor} subscription doesn’t ` +
 				'say which gift it belongs to, so the money isn’t in your records.',
-			missing: `Which gift it’s for. The subscription has no \`${DONATION_METADATA_KEY}\`.`
+			missing: [
+				{ label: 'What’s missing', value: 'Which gift it’s for' },
+				{ label: 'Subscription field', value: DONATION_METADATA_KEY },
+				{ label: 'Its value', value: 'None' }
+			],
+			detail: `the subscription has no \`${DONATION_METADATA_KEY}\`.`
 		};
 	}
 
@@ -1637,9 +1649,13 @@ function attribution(notice: RecurringGiftNotice, processor: string): Attributio
 			body:
 				`A payment on a recurring gift went through, but its ${processor} subscription charges ` +
 				'on a schedule your donations app can’t record, so the money isn’t in your records.',
-			missing:
-				`How often it charges. The subscription’s \`${INTERVAL_METADATA_KEY}\` is ` +
-				`${JSON.stringify(stated)}, and only ${RECURRING_INTERVALS.join(' or ')} can be recorded.`
+			missing: [
+				{ label: 'What’s missing', value: 'How often it charges' },
+				{ label: 'Subscription field', value: INTERVAL_METADATA_KEY },
+				{ label: 'Its value', value: stated === '' ? 'None' : stated },
+				{ label: 'Values that can be recorded', value: RECURRING_INTERVALS.join(' or ') }
+			],
+			detail: `the subscription’s \`${INTERVAL_METADATA_KEY}\` is ${JSON.stringify(stated)}.`
 		};
 	}
 

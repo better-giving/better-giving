@@ -1043,7 +1043,11 @@ async function cryptoReceived(deps: SettleDeps, row: Payment): Promise<CryptoRec
 		// a name is the one thing a failed list read costs; the receipt still goes.
 	}
 	const listed = coins?.find((coin) => coin.coin === row.coin);
-	return { coinName: listed?.name ?? row.coin.toUpperCase(), coinAmount: row.coinAmount };
+	return {
+		coinName: listed?.name ?? row.coin.toUpperCase(),
+		network: row.coinNetwork,
+		coinAmount: row.coinAmount
+	};
 }
 
 /**
@@ -1312,19 +1316,30 @@ async function revalued(deps: SettleDeps, target: Target, settlement: Settlement
 			{ label: 'Payment ID', value: target.payment.id },
 			{ label: 'Gift ID', value: target.donation.id },
 			{ label: `${processor} payment ID`, value: settlement.providerTxnId },
+			{ label: 'Recorded amount', value: coinsSaid(target.payment) },
 			{
-				label: 'Recorded as',
-				value: `${target.payment.coinAmount ?? ''} ${target.payment.coin ?? ''}, ${alertMoney(target.payment.amountMinor, target.payment.currency)}`
+				label: 'Recorded value',
+				value: alertMoney(target.payment.amountMinor, target.payment.currency)
 			},
+			{ label: 'Amount now reported', value: coinsSaid(settlement.arrival) },
 			{
-				label: 'Now reported as',
-				value: `${settlement.arrival?.coinAmount ?? ''} ${settlement.arrival?.coin ?? ''}, ${alertMoney(settlement.amountMinor, settlement.currency)}`
+				label: 'Value now reported',
+				value: alertMoney(settlement.amountMinor, settlement.currency)
 			}
 		],
 		action:
 			`Compare the payment in your ${processor} dashboard with the recorded amount above. ` +
 			'If the recorded amount is wrong, post a correction on the Books page.'
 	});
+}
+
+/** an amount of a coin, as an alert states it: `19.36121163 XRP`. */
+function coinsSaid(
+	of: { readonly coin: string | null; readonly coinAmount: string | null } | null
+): string {
+	return of === null || of.coin === null || of.coinAmount === null
+		? 'None reported'
+		: `${of.coinAmount} ${of.coin.toUpperCase()}`;
 }
 
 /** a settled payment a fresh read reports unsettled, told to an operator and changing nothing. */

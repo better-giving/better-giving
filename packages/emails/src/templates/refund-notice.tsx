@@ -1,4 +1,5 @@
 import { Divider, Heading, Layout, Paragraph, SmallPrint } from '../components/layout';
+import { RecordPanel, type RecordRow, recordLines } from '../components/record';
 import { formatDate, formatMoney } from '../format';
 import type { EmailTemplate } from '../template';
 import { greetingFor } from './greeting';
@@ -9,10 +10,10 @@ import { greetingFor } from './greeting';
 // database, no clock, no I/O. the caller works out every figure and decides whether this is a
 // message worth sending; this decides only what it says.
 //
-// it carries two figures and names the gift they belong to. the receipt the donor already holds
-// states the whole gift, and it is the document they file, so the second figure is the one that
-// replaces it — said as a number even when it is zero, because "nothing" printed as USD 0.00 is
-// the reading a donor cannot get wrong. it is not re-issued as a receipt: no tax id, no
+// the figures are rows of the block the receipt uses, so each reads on its own. the receipt the
+// donor already holds states the whole gift, and it is the document they file, so the deductible
+// amount is the one that replaces it and the one set in bold — said as a number even when it is
+// zero, because "nothing" printed as USD 0.00 is the reading a donor cannot get wrong. it is not re-issued as a receipt: no tax id, no
 // goods-or-services statement, nothing a donor could file as a second acknowledgement of money
 // the organisation no longer holds.
 //
@@ -51,33 +52,62 @@ export interface RefundNoticeData {
 	readonly currency: string;
 }
 
-/** the notice, as a subject and a body. */
+/** the block's lead and labels, in one place so the two arms cannot word it differently. */
+const LEAD = 'Your refund:';
+const LABELS = {
+	giftDate: 'Gift date',
+	gift: 'Gift amount',
+	refunded: 'This refund',
+	deductible: 'Deductible amount'
+} as const;
+
+/** the text arm's label column, wide enough for the longest label and two spaces. */
+const LABEL_WIDTH = Math.max(...Object.values(LABELS).map((label) => label.length)) + 2;
+
+const REPLACES =
+	'For your tax records, use this deductible amount in place of the one on your original receipt.';
+const NOTHING_TO_DO = 'There is nothing else you need to do.';
+
+/** the notice, as a subject and two arms. */
 export function template(data: RefundNoticeData): EmailTemplate {
-	const refunded = formatMoney(data.refundedMinor, data.currency);
-	const deductible = formatMoney(data.deductibleMinor, data.currency);
-	const gift = `your gift of ${formatMoney(data.giftMinor, data.currency)}, made on ${formatDate(data.givenAt)}`;
 	const subject =
 		data.remainingMinor === 0
 			? `Your gift to ${data.legalName} has been refunded`
 			: `Part of your gift to ${data.legalName} has been refunded`;
 	const greeting = greetingFor(data.donorName);
-	const said =
-		data.refundedMinor === data.giftMinor
-			? `We have refunded ${gift}.`
-			: `We have refunded ${refunded} of ${gift}.`;
-	const figure =
-		`For your tax records, the deductible amount of this gift is now ${deductible}. ` +
-		'Use this amount in place of the one on your original receipt.';
+	const money = (minor: number) => formatMoney(minor, data.currency);
+	const rows: readonly RecordRow[] = [
+		{ label: LABELS.giftDate, value: formatDate(data.givenAt) },
+		{ label: LABELS.gift, value: money(data.giftMinor) },
+		{ label: LABELS.refunded, value: money(data.refundedMinor) },
+		{ label: LABELS.deductible, value: money(data.deductibleMinor) }
+	];
 
 	return {
 		subject,
+		text: [
+			subject,
+			'',
+			greeting,
+			'',
+			LEAD,
+			'',
+			...recordLines(rows, LABEL_WIDTH),
+			'',
+			REPLACES,
+			'',
+			NOTHING_TO_DO,
+			'',
+			'--',
+			data.legalName
+		].join('\n'),
 		node: (
 			<Layout title={subject}>
 				<Heading>{subject}</Heading>
 				<Paragraph>{greeting}</Paragraph>
-				<Paragraph>{said}</Paragraph>
-				<Paragraph>{figure}</Paragraph>
-				<Paragraph>There is nothing you need to do.</Paragraph>
+				<RecordPanel lead={LEAD} rows={rows} emphasised={[LABELS.deductible]} />
+				<Paragraph>{REPLACES}</Paragraph>
+				<Paragraph>{NOTHING_TO_DO}</Paragraph>
 				<Divider />
 				<SmallPrint>{data.legalName}</SmallPrint>
 			</Layout>

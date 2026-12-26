@@ -81,7 +81,6 @@ export const FILING_LABELS = {
 	nonprofit: 'Nonprofit',
 	ein: 'EIN',
 	mailingAddress: 'Mailing address',
-	amount: 'Gift amount',
 	date: 'Gift date',
 	receipt: 'Receipt'
 } as const;

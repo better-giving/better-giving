@@ -80,9 +80,9 @@ export interface ReceiptInput {
 	 */
 	readonly program: string | null;
 	/**
-	 * the coin and amount a crypto gift arrived as, or `null` on every other rail — the coin's name
-	 * as a donor reads it and never the processor's code. the dollar figure it prints beside them is
-	 * `contribution.totalMinor`, the value at arrival.
+	 * the coin, its network and the amount a crypto gift arrived as, or `null` on every other rail.
+	 * the coin's name is the processor's listed one, or its code, uppercased, where the list lacks
+	 * it. the dollar figure beside them is `contribution.totalMinor`, the value at arrival.
 	 */
 	readonly crypto: CryptoReceived | null;
 	/**
@@ -92,8 +92,8 @@ export interface ReceiptInput {
 	readonly pledge?: PledgeReceived;
 	/**
 	 * the address of the donor's own page for this gift. given, the receipt closes on the employer
-	 * match note that links to it, except a stock receipt, which drops it; absent, it is the receipt
-	 * it always was.
+	 * match note that links to it, except a stock receipt, which drops it; absent, it prints no
+	 * note.
 	 */
 	readonly giftPageUrl?: string;
 }

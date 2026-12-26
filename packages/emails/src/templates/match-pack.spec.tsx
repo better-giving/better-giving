@@ -91,11 +91,13 @@ describe('matchPack.template — the details a donor files with their employer',
 		expect(html).toContain('<strong>USD 150.00</strong>');
 	});
 
-	/** the receipt states what was given, so a figure below it says why, in its own row. */
-	it('states what is left after refunds beside what was given, in both arms', async () => {
+	/** the receipt states what was given; what is left to match is a figure of its own, in bold. */
+	it('states what was given and what is left after refunds on a row each, in both arms', async () => {
 		const [text, html] = await arms({ amountMinor: 10_000, givenMinor: 15_000 });
-		expect(text).toContain('Gift amount  USD 100.00 after refunds, of USD 150.00 given');
-		expect(html).toContain('<strong>USD 100.00 after refunds, of USD 150.00 given</strong>');
+		expect(text).toContain('\nGift amount    USD 150.00\nAfter refunds  USD 100.00\n');
+		expect(html).toContain('>After refunds</td>');
+		expect(html).toContain('<strong>USD 100.00</strong>');
+		expect(html).not.toContain('<strong>USD 150.00</strong>');
 	});
 
 	/** never invent an address: a profile without one drops the row in both arms. */
