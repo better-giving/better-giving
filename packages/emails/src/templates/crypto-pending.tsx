@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { Divider, Heading, Layout, Paragraph, SmallPrint } from '../components/layout';
+import { LabelledPanel, type RecordRow, recordLines } from '../components/record';
 import { formatDateTime } from '../format';
 import type { EmailTemplate } from '../template';
 import {
@@ -8,12 +9,12 @@ import {
 	DIVIDER,
 	FONT_MONO,
 	INK_MUTED,
-	PANEL_BG,
 	RADIUS,
-	RADIUS_PLANE,
 	SPACE_1,
 	SPACE_2,
-	SPACE_6,
+	SPACE_4,
+	TEXT_BODY,
+	TEXT_CODE,
 	TEXT_SMALL
 } from '../tokens';
 import { greetingFor } from './greeting';
@@ -37,7 +38,7 @@ export interface CryptoPendingData {
 	readonly legalName: string;
 	/** who to address it to. `null` prints a neutral greeting rather than "Dear null". */
 	readonly donorName: string | null;
-	/** the coin as a donor reads it — `Tether USD`, never the processor's code. */
+	/** the coin as the processor lists it by name: `Bitcoin`, or `Tether USD (Tron)` for a token. */
 	readonly coinName: string;
 	/** the network the coin travels on, printed as it arrives. */
 	readonly network: string;
@@ -71,10 +72,11 @@ const LABEL_WIDTH = Math.max(...Object.values(LABELS).map((label) => label.lengt
 
 /** the notice, as a subject and two arms. */
 export function template(data: CryptoPendingData): EmailTemplate {
-	const subject = `Send your ${data.coinName} gift to ${data.legalName}`;
+	const coinName = withoutNetwork(data.coinName, data.network);
+	const subject = `Send your ${coinName} gift to ${data.legalName}`;
 	const greeting = greetingFor(data.donorName);
 	const rows: readonly Row[] = [
-		{ label: LABELS.coin, value: data.coinName, set: 'words' },
+		{ label: LABELS.coin, value: coinName, set: 'words' },
 		{ label: LABELS.network, value: data.network, set: 'network' },
 		{ label: LABELS.amount, value: data.coinAmount, set: 'amount' },
 		{ label: LABELS.address, value: data.address, set: 'copied' },
@@ -87,13 +89,16 @@ export function template(data: CryptoPendingData): EmailTemplate {
 
 	return {
 		subject,
-		text: textArm(data, greeting, rows, memoWarned),
+		text: textArm(data, subject, greeting, rows, memoWarned),
 		node: (
 			<Layout title={subject}>
 				<Heading>{subject}</Heading>
 				<Paragraph>{greeting}</Paragraph>
 				<Paragraph>{SAID}</Paragraph>
-				<Panel rows={rows} />
+				<LabelledPanel
+					lead={null}
+					rows={rows.map((row) => ({ label: row.label, value: setValue(row) }))}
+				/>
 				{/* the two things that lose a gift outright, stated before anything softer. */}
 				<Paragraph>
 					<strong>
@@ -125,9 +130,15 @@ const VALUED =
 /** nothing has arrived, so nothing may read as receipted. */
 export const NOT_A_RECEIPT = 'This email is not a receipt. Nothing has arrived yet.';
 
-interface Row {
-	readonly label: string;
-	readonly value: string;
+/** the coin without the network a token's name ends on, which has a row of its own. */
+function withoutNetwork(coinName: string, network: string): string {
+	const bracketed = ` (${network})`;
+	return coinName.toLowerCase().endsWith(bracketed.toLowerCase())
+		? coinName.slice(0, -bracketed.length)
+		: coinName;
+}
+
+interface Row extends RecordRow {
 	/** how the HTML arm sets the value: read as words, matched against a wallet, sent, or copied. */
 	readonly set: 'words' | 'network' | 'amount' | 'copied';
 }
@@ -139,16 +150,19 @@ interface Row {
  */
 function textArm(
 	data: CryptoPendingData,
+	subject: string,
 	greeting: string,
 	rows: readonly Row[],
 	memoWarned: boolean
 ): string {
 	return [
+		subject,
+		'',
 		greeting,
 		'',
 		SAID,
 		'',
-		...rows.map(({ label, value }) => `${label.padEnd(LABEL_WIDTH)}${value}`),
+		...recordLines(rows, LABEL_WIDTH),
 		'',
 		`Send on the ${data.network} network only. ${OTHER_NETWORK}`,
 		'',
@@ -162,31 +176,15 @@ function textArm(
 	].join('\n');
 }
 
-/** ./receipt.tsx's block treatment: a tinted ground at the plane corner, a presentation table. */
-const PANEL_STYLE: CSSProperties = {
-	margin: box(0, 0, SPACE_6),
-	padding: SPACE_6,
-	background: PANEL_BG,
-	borderRadius: RADIUS_PLANE
-};
-const TABLE_STYLE: CSSProperties = { margin: 0, borderCollapse: 'collapse' };
-/* a label is a step under its value in size and ink, so neither reads as part of the other. */
-const LABEL_CELL_STYLE: CSSProperties = {
-	padding: box(0, SPACE_6, SPACE_2, 0),
-	color: INK_MUTED,
-	fontSize: TEXT_SMALL,
-	whiteSpace: 'nowrap',
-	verticalAlign: 'baseline'
-};
-const VALUE_CELL_STYLE: CSSProperties = {
-	padding: box(0, 0, SPACE_2),
-	verticalAlign: 'baseline'
-};
 /* an address is one unbroken run far wider than a phone, so it breaks anywhere rather than
    pushing the frame out. */
-const COPIED_STYLE: CSSProperties = { fontFamily: FONT_MONO, wordBreak: 'break-all' };
+const COPIED_STYLE: CSSProperties = {
+	fontFamily: FONT_MONO,
+	fontSize: TEXT_BODY,
+	wordBreak: 'break-all'
+};
 const ASIDE_STYLE: CSSProperties = {
-	margin: box(0, 0, SPACE_2),
+	margin: box(0, 0, SPACE_4),
 	color: INK_MUTED,
 	fontSize: TEXT_SMALL
 };
@@ -203,7 +201,8 @@ function Aside({ children }: { readonly children: ReactNode }) {
  */
 const NETWORK_STYLE: CSSProperties = {
 	fontFamily: FONT_MONO,
-	fontSize: TEXT_SMALL,
+	fontSize: TEXT_CODE,
+	fontWeight: 'normal',
 	background: DIVIDER,
 	color: CODE_INK,
 	borderRadius: RADIUS,
@@ -229,21 +228,4 @@ function setValue({ value, set }: Row): ReactNode {
 		case 'copied':
 			return <code style={COPIED_STYLE}>{value}</code>;
 	}
-}
-
-function Panel({ rows }: { readonly rows: readonly Row[] }) {
-	return (
-		<div style={PANEL_STYLE}>
-			<table role="presentation" cellPadding="0" cellSpacing="0" border={0} style={TABLE_STYLE}>
-				<tbody>
-					{rows.map((row) => (
-						<tr key={row.label}>
-							<td style={LABEL_CELL_STYLE}>{row.label}</td>
-							<td style={VALUE_CELL_STYLE}>{setValue(row)}</td>
-						</tr>
-					))}
-				</tbody>
-			</table>
-		</div>
-	);
 }

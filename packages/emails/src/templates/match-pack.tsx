@@ -123,7 +123,7 @@ export function template(data: MatchPackData): EmailTemplate {
 				<Paragraph>{greeting}</Paragraph>
 				<Paragraph>{thanks}</Paragraph>
 				<Paragraph>{LEAD}</Paragraph>
-				<RecordPanel lead={null} rows={rows} emphasised={[LABELS.amount]} pinLabels />
+				<RecordPanel lead={null} rows={rows} emphasised={[LABELS.amount]} />
 				<GiftPageSentence lead={markFiled} url={data.giftPageUrl} />
 				{data.reminds ? (
 					<>

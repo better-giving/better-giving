@@ -83,10 +83,11 @@ describe('pledgeTold.template — either rail', () => {
 		}
 	});
 
-	it('names the donor alone where no address is on file', async () => {
+	it('leaves the address out where none is on file', async () => {
 		const message = await rendered({ ...STOCK, donorEmail: null });
-		expect(message.text).toContain('Donor: Maya Okafor');
-		expect(message.text).not.toContain('(');
+		expect(message.text).toContain('Maya Okafor');
+		expect(message.text).not.toContain('Email');
+		expect(message.text).not.toContain('null');
 	});
 
 	it('escapes what the donor typed in the HTML arm', async () => {
