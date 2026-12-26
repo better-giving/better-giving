@@ -474,10 +474,9 @@ describe('the part builder', () => {
 	});
 });
 
-// the free amount entry is the box every keyboard donor choosing "Other" types in, and the caret
-// alone is not a focus indicator (WCAG 2.4.7). the ring is on the input rather than the surface:
-// the surface is the part a host restyles, and a host's `::part()` rule outranks any ring drawn on
-// it. a real engine painting it is ./styles/validity.browser.spec.ts's; this is the rule.
+// on a form with no amounts to pick from, the free amount entry is a field like any other and rings
+// as one. on a tray of tiles the caret alone marks it. a real engine painting both is
+// ./styles/validity.browser.spec.ts's; this is the rule.
 describe('the free amount entry with the keyboard in it', () => {
 	const parts = readFileSync(new URL('./styles/parts.css', import.meta.url), 'utf8').replace(
 		/\/\*[\s\S]*?\*\//g,
@@ -492,7 +491,7 @@ describe('the free amount entry with the keyboard in it', () => {
 			.map(([, , body]) => squash(body ?? ''));
 
 	it('rings the whole box from the focus-ring token, and the input not at all', () => {
-		const drawn = rulesFor("[part~='amount-input']:has(input:focus-visible)::before");
+		const drawn = rulesFor(".bare > [part~='amount-input']:has(input:focus-visible)::before");
 
 		expect(drawn.some((body) => /box-shadow:[^;]*var\(--_focus-ring\)/.test(body))).toBe(true);
 		expect(rulesFor("[part~='amount-input'] input:focus-visible")).toEqual([

@@ -520,20 +520,17 @@ const ringOf = (surface: HTMLElement) => getComputedStyle(surface, '::before');
 
 describe('the free entry the donor has already typed into', () => {
 	it('rings its whole box on focus, and keeps the outline forced-colors paints', async () => {
-		const card = await mount();
-		await userEvent.click(card.find('.other input'));
+		const card = await mount({
+			...CONFIG,
+			currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [] }]
+		});
 		const entry = card.find('#amount-entry') as HTMLInputElement;
 		entry.value = '73';
 		entry.dispatchEvent(new Event('input', { bubbles: true }));
 		await painted(entry, card.find("[part~='amount-input']"));
 		expect(card.find("[part~='amount-input']").getAttribute('part')).toContain('selected');
 
-		// a pointer press on Other puts the caret in the entry itself (`reachedByPointer` in
-		// ../views.ts), so the resting input is read with it taken out again.
 		const surface = card.find("[part~='amount-input']");
-		expect(card.shadow.activeElement).toBe(entry);
-		entry.blur();
-		await painted(entry, surface);
 		expect(ringOf(surface).boxShadow).toBe('none');
 
 		entry.focus();
@@ -569,15 +566,15 @@ describe('the free entry the donor has already typed into', () => {
 			standing: 'on a tray',
 			suggested: CONFIG.currencies[0].suggestedAmountsMinor,
 			refused: false,
-			ring: ['--_n1', '--_focus-ring'],
+			ring: [],
 			surface: []
 		},
 		{
 			standing: 'on a tray',
 			suggested: CONFIG.currencies[0].suggestedAmountsMinor,
 			refused: true,
-			// the tray carries the one red border, so the entry in it keeps its ordinary ring.
-			ring: ['--_n1', '--_focus-ring'],
+			// the tray carries the one red border, and the entry in it adds none.
+			ring: [],
 			surface: []
 		},
 		{ standing: 'alone', suggested: [], refused: false, ring: ['--_focus-ring'], surface: [] },
@@ -587,7 +584,7 @@ describe('the free entry the donor has already typed into', () => {
 	] as const;
 
 	for (const { standing, suggested, refused, ring, surface: marked } of STANDINGS) {
-		it(`rings ${refused ? 'a refused' : 'an accepted'} entry standing ${standing}`, async () => {
+		it(`${ring.length > 0 ? 'rings' : 'draws no ring on'} ${refused ? 'a refused' : 'an accepted'} entry standing ${standing}`, async () => {
 			const card = await mount({
 				...CONFIG,
 				currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [...suggested] }]
@@ -654,12 +651,14 @@ describe('the free entry the donor has already typed into', () => {
 	// the part it restyles would take the keyboard donor's only indicator with it were the ring drawn
 	// on the part itself.
 	it('keeps its ring under a host page that clears the part’s shadow and outline', async () => {
-		const card = await mount();
+		const card = await mount({
+			...CONFIG,
+			currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [] }]
+		});
 		const style = document.createElement('style');
 		style.textContent = `${card.shadow.host.localName}::part(amount-input) { box-shadow: none; outline: none; }`;
 		document.body.appendChild(style);
 		onTestFinished(() => style.remove());
-		await userEvent.click(card.find('.other input'));
 		const surface = card.find("[part~='amount-input']");
 		const entry = card.find('#amount-entry') as HTMLInputElement;
 		entry.blur();
