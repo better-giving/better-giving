@@ -1070,12 +1070,13 @@
 
 	/* ---------- the company QuickBooks is connected to --------------------------------
 
-	   a strip on the banner's own padding, columns and gap, so its mark and name line up with a
-	   banner's above it. the tint is the done tone while connected and the note's while not. */
+	   a strip on the banner's own padding, with a mark sized to its text and a step from it, as the
+	   marks beside the words under it are. a banner's mark is larger and stands further off, so the
+	   two texts share no edge. the tint is the done tone while connected and the note's while not. */
 	.adm-company {
 		display: grid;
-		grid-template-columns: var(--admin-mark-size-lg) minmax(0, 1fr) var(--admin-mark-size-lg);
-		gap: var(--admin-space-4);
+		grid-template-columns: var(--admin-mark-size) minmax(0, 1fr) auto;
+		gap: var(--admin-space-2);
 		align-items: start;
 		padding: var(--admin-space-5) var(--admin-space-6);
 		border: var(--admin-border-width) solid transparent;
@@ -1083,8 +1084,10 @@
 		background: var(--admin-tone-done-tint);
 	}
 
+	/* centred on the text's first line, which is as tall as the press at the strip's end. */
 	.adm-company > .adm-mark {
 		display: block;
+		margin-block-start: calc((var(--admin-mark-size-lg) - var(--admin-mark-size)) / 2);
 		color: var(--admin-tone-done-mark);
 	}
 
@@ -1096,9 +1099,11 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* a grid, so its press stands on no line box, which is taller than the press. */
+	/* a grid, so its press stands on no line box, which is taller than the press. it keeps a further
+	   step from the name than the mark does. */
 	.adm-company > div {
 		display: grid;
+		margin-inline-start: var(--admin-space-2);
 	}
 
 	.adm-company--lapsed {
@@ -4223,6 +4228,12 @@
 
 	.adm-table__totals > th {
 		font-size: var(--admin-caption-size);
+	}
+
+	/* a link that leads to a section leaves its heading, and the ring round it, clear of the window's
+	   edge. */
+	.adm-named > h2 {
+		scroll-margin-block-start: var(--admin-space-5);
 	}
 
 	/* keep keyboard focus below the sticky bar when tabbing between the heading and table, and a

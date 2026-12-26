@@ -524,7 +524,7 @@ describe('the due backlog', () => {
 			leasedUntil: null,
 			attempts: 1
 		});
-		// the notice counts the row from here, so the page it links to says why.
+		// the notice counts the row from here, so the page it links to has to count it too.
 		expect((await readQuickbooksBacklog(db, NOW)).retriedReasons).toMatchObject([
 			{ reason: { problem: 'QuickBooks could not be reached (TimeoutError).' }, entries: 1 }
 		]);
@@ -831,6 +831,18 @@ describe('the failure notice', () => {
 		);
 	});
 
+	it('names the page by its path where the site’s address is not known', async () => {
+		await queuedGift();
+		const mail = mailer();
+		const faulting = provider(() => failed('provider_error', 'QuickBooks answered 502.'));
+
+		await sendDueEntries(deps(faulting.port, mail.port, null), NOW);
+
+		expect(mail.sent[0]?.text).toContain(
+			'at /admin/integrations/quickbooks on your dashboard. Only whoever set up this site'
+		);
+	});
+
 	it('counts an entry waiting on an account as needing help, and asks for no retry', async () => {
 		await queuedGift();
 		const waiting = await queuedGift();
@@ -1072,6 +1084,18 @@ describe('what a stopped run leaves for the QuickBooks page', () => {
 		await sendDueEntries(deps(provider(DEAD).port), NOW);
 
 		await sendDueEntries(deps(provider().port), new Date(NOW.getTime() + MINUTE));
+
+		expect(await stoppedReason()).toBeNull();
+	});
+
+	it('is gone once a later run has an entry refused for itself', async () => {
+		await queuedGift();
+		await sendDueEntries(deps(provider(DEAD).port), NOW);
+		const refusing = provider(() =>
+			failed('invalid_record', 'The books are closed for this period.')
+		);
+
+		await sendDueEntries(deps(refusing.port), new Date(NOW.getTime() + MINUTE));
 
 		expect(await stoppedReason()).toBeNull();
 	});

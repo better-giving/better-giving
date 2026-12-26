@@ -1,3 +1,4 @@
+import { PICKER_LABELS } from '../../accounting/picker-labels';
 import { readAuthEnv } from '../auth/env';
 import type { Db } from '../db/client';
 import { servedProcessors } from '../payments/factory';
@@ -79,8 +80,9 @@ export type QuickbooksScreen = {
 		| null;
 	/**
 	 * the holdings a picker is drawn for: gifts recorded by hand always, each processor this
-	 * deployment takes gifts through, and any holding the connection already stores — so the screen
-	 * says where the books post today, and the picker is how a pick comes off.
+	 * deployment takes gifts through, any holding the connection already stores — so the screen says
+	 * where the books post today, and the picker is how a pick comes off — and any a waiting entry's
+	 * reason asks for, whether or not its processor still has keys.
 	 */
 	readonly holdings: readonly HoldingRole[];
 	/**
@@ -213,7 +215,12 @@ export async function readQuickbooksScreen(
 				}
 			: { state: 'unreadable', recourse: recourseFor(chart.reason), why: chart.detail },
 		holdings: HOLDING_ROLES.filter(
-			(role) => role === 'undepositedFunds' || taken.has(role) || connection.accounts[role] !== null
+			(role) =>
+				role === 'undepositedFunds' ||
+				taken.has(role) ||
+				connection.accounts[role] !== null ||
+				// a reason names an account by its picker's label (`chosenAccounts` in ./quickbooks.ts).
+				backlog.retriedReasons.some(({ reason }) => reason.problem.includes(PICKER_LABELS[role]))
 		),
 		stopped,
 		backlog: backlog.failed < 1 ? null : { failed: backlog.failed, reasons: backlog.failedReasons },

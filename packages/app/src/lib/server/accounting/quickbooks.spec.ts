@@ -1278,7 +1278,12 @@ describe('what a refusal costs the queued entry', () => {
 
 		expect(result).toMatchObject({ ok: false, reason: 'invalid_record', retryable: false });
 		expect(result).toMatchObject({
-			detail: { message: 'Required param missing', code: '2020' }
+			detail: {
+				problem: 'QuickBooks found a problem in the details.',
+				fix: 'Ask QuickBooks support about this error.',
+				message: 'Required param missing',
+				code: '2020'
+			}
 		});
 	});
 
@@ -1331,7 +1336,12 @@ describe('what a refusal costs the queued entry', () => {
 		expect(await provider.sendGift(GIFT, 'first', REVISION)).toMatchObject({
 			ok: false,
 			reason: 'invalid_record',
-			detail: { problem: 'QuickBooks gave no reason.', message: null, code: '400' }
+			detail: {
+				problem: 'QuickBooks gave no reason.',
+				fix: 'Ask QuickBooks support about this error.',
+				message: null,
+				code: '400'
+			}
 		});
 	});
 
@@ -1373,7 +1383,8 @@ describe('what a refusal costs the queued entry', () => {
 		expect(await provider.sendGift(GIFT, 'first', REVISION)).toMatchObject({
 			ok: false,
 			reason: 'unreachable',
-			retryable: true
+			retryable: true,
+			detail: { fix: null }
 		});
 	});
 });

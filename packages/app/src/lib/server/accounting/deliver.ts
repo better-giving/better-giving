@@ -132,8 +132,9 @@ import { readSendable } from './record';
 // costs no email.
 //
 // **a notice quotes no reason.** a refusal's detail carries Intuit's sentence, which names what is in
-// the company's books, and mail leaves this deployment for good. the notice counts and links to the
-// QuickBooks page, which gives the reason for each entry that needs somebody.
+// the company's books, and mail leaves this deployment for good. the notice counts, and links to the
+// QuickBooks page, which gives the reason for each entry that needs somebody. the one for a provider
+// that could not be reached links nowhere, since there is nothing to do about it.
 //
 // one notice a run, never two. a blocked run sends its own or none, and whatever the failing-set arm
 // would have said waits for a run that is not stopped.

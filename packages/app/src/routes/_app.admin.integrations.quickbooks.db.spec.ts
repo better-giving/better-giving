@@ -529,6 +529,21 @@ describe('a connected company', () => {
 		expect((await drawn()).quickbooks.holdings).toEqual(['stripeBalance', 'undepositedFunds']);
 	});
 
+	it('draws the picker a waiting gift’s reason asks for, whose processor holds no keys', async () => {
+		await connect();
+		await refused('pending', {
+			...UNPICKED,
+			problem: 'No account is chosen for PayPal balance.'
+		});
+		stub.accounts = { ok: true, value: CHART };
+
+		expect((await drawn()).quickbooks.holdings).toEqual([
+			'stripeBalance',
+			'paypalBalance',
+			'undepositedFunds'
+		]);
+	});
+
 	it('says a lapsed credential is one to connect again, and a provider out of reach one to wait on', async () => {
 		await connect();
 		stub.accounts = failed('reconnect_needed', 'The stored credential was refused.');

@@ -727,7 +727,7 @@ function CompanyStrip({
 	return (
 		<div>
 			<div className={connected ? 'adm-company' : 'adm-company adm-company--lapsed'}>
-				<Mark name={connected ? 'link' : 'unplug'} size="lg" />
+				<Mark name={connected ? 'link' : 'unplug'} />
 				<p id={state}>
 					{busy ? 'Disconnecting…' : connected ? `Connected to ${company.name}` : company.name}
 				</p>

@@ -27,6 +27,8 @@ import { FORM_STATUSES, type FormStatus } from '../../forms/statuses';
 import { PROGRAM_STATUSES, type ProgramStatus } from '../../programs/statuses';
 import { RECURRING_PLAN_STATUSES, type RecurringPlanStatus } from '../../recurring/statuses';
 import { WEBHOOK_EVENT_TYPES, type WebhookEvent } from '../../webhooks/catalog';
+// type-only, so there is no runtime edge: ../accounting/provider.ts reaches back into this file
+// through types alone.
 import type { RefusalWords } from '../accounting/provider';
 import type { PostableAccountId } from './postable';
 

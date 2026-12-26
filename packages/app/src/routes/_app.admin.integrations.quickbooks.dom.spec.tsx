@@ -772,7 +772,7 @@ it('goes to the Accounts heading on every press of a reason’s link, and takes 
 		act(() => link.focus());
 		await press(link);
 		expect(scrolledTo).toEqual(Array(pressed).fill('Accounts'));
-		expect(document.activeElement?.textContent).toBe('Accounts');
+		expect(document.activeElement?.id).toBe('quickbooks-accounts');
 		// what lets a browser focus a heading.
 		expect(document.activeElement?.getAttribute('tabindex')).toBe('-1');
 	}

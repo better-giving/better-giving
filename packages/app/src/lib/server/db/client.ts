@@ -45,7 +45,10 @@ export function createDb(client: Client): Db {
 	return db;
 }
 
-/** the part of drizzle's session and prepared query that {@link withholdValues} reaches, neither in its types. */
+/**
+ * the part of drizzle's session and prepared query that {@link withholdValues} reaches. its types
+ * leave out `db.session` and `queryWithCache`.
+ */
 type PreparingSession = { prepareQuery(...args: unknown[]): RunsQuery };
 type RunsQuery = {
 	queryWithCache<T>(text: string, params: unknown[], query: () => Promise<T>): Promise<T>;

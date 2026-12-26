@@ -153,8 +153,8 @@ const DUPLICATE_NAME_FAULT = '6240';
 const COMPANY_STATUS_FAULT = '6190';
 
 /**
- * the faults a record dated before the company's closing date is refused with: closed outright, and
- * closed behind a password.
+ * the faults a record dated on or before the company's closing date is refused with: closed
+ * outright, and closed behind a password.
  */
 const CLOSED_PERIOD_FAULTS = ['6200', '6210'];
 

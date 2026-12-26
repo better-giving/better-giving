@@ -473,9 +473,9 @@ export interface AccountingProvider {
 	 * one gift into the company's books, keyed on {@link GiftRecord.key} so a retry lands once.
 	 *
 	 * `revision` is the queue row's `updated_at` as the send's claim read it: it holds across a call
-	 * that never answered and a run that died, and moves once a row-level refusal is written, so
-	 * an adapter can repeat a request exactly where the last one may have landed and ask afresh
-	 * where it was answered.
+	 * that never answered, a stopped run and a run that died, and moves once a row-level refusal is
+	 * written or somebody retries the row, so an adapter can repeat a request that may have landed
+	 * and ask afresh once the row itself was refused.
 	 */
 	sendGift(
 		gift: GiftRecord,
