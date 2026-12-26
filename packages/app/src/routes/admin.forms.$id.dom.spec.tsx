@@ -1245,6 +1245,33 @@ describe('the ways to give', () => {
 		type(root, 'name', 'Spring appeal 2026');
 		await press(saveIn(root, 'settings'));
 
-		expect(chosen(bodies[0])).toEqual({ source: 'own', methods: [], frequencies: [] });
+		expect(chosen(bodies[0])).toEqual({ source: 'kept', methods: [], frequencies: [] });
+	});
+
+	it('saves the name of a form none of whose own methods can be taken today', async () => {
+		const own = { paymentMethods: ['stock'], frequencies: ['one_time'] } as const;
+		const { root, bodies } = screen({ over: { giving: { ...OFFERED, own } } });
+		expect(pick(root, 'Card').checked).toBe(false);
+
+		type(root, 'name', 'Shares only');
+		await press(saveIn(root, 'settings'));
+
+		expect(bodies[0]?.get('name')).toBe('Shares only');
+		expect(bodies[0]?.get('giving_choice')).toBe('kept');
+	});
+
+	it('describes every box by the refusal where nothing is ticked', async () => {
+		const own = { paymentMethods: ['card'], frequencies: ['one_time'] } as const;
+		const { root, bodies } = screen({ over: { giving: { ...OFFERED, own } } });
+
+		await press(pick(root, 'Card'));
+		await press(saveIn(root, 'settings'));
+
+		expect(bodies).toHaveLength(0);
+		const said = root.querySelector('.adm-ways [role="alert"]');
+		expect(said?.textContent).toBe('Tick at least one payment method');
+		for (const name of ['Card', 'PayPal', 'Venmo']) {
+			expect(pick(root, name).getAttribute('aria-describedby')?.split(' ')).toContain(said?.id);
+		}
 	});
 });

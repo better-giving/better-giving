@@ -531,7 +531,8 @@ async function pickRail(card: Mounted, method: PaymentMethod): Promise<void> {
 
 /**
  * the donor at the details step, with an amount and a frequency decided, on the rail `method` names
- * where the options name one and on card, which the first step rests on, where they do not.
+ * where the options name one and on the one the first step rests on where they do not. `card` is
+ * never pressed for, so a config that lists another rail first names that one.
  */
 async function atDetailsStep(options: Options = {}): Promise<Mounted> {
 	const card = await mount(options);
@@ -8195,13 +8196,25 @@ describe('the first step’s ways to pay', () => {
 		expect(focused(card)).toBe(close);
 	});
 
-	it('lists the offered ways in the design’s order, the check on card, a wallet only where the device has one', async () => {
+	it('lists the offered ways in the form’s order, the check on the first, a wallet only where the device has one', async () => {
 		// a $100 gift, so the bank's saving beside card clears the one-dollar floor a row states a
 		// difference from (`costBesideCard` in ./methods.ts); at $25 it is cents and the row says nothing.
 		const [usd, ...others] = DIRECTION.currencies;
 		const card = await direction({
 			config: {
 				...DIRECTION,
+				paymentMethods: [
+					'paypal',
+					'stock',
+					'card',
+					'apple_pay',
+					'google_pay',
+					'ach',
+					'ira_qcd',
+					'crypto',
+					'daf',
+					'venmo'
+				],
 				currencies: [{ ...usd, suggestedAmountsMinor: [10_000] }, ...others]
 			}
 		});
@@ -8209,19 +8222,20 @@ describe('the first step’s ways to pay', () => {
 		expect(
 			rows(card).map((node) => node.querySelector('.ds-option-row-name')?.textContent)
 		).toEqual([
-			'Card',
-			'Bank account',
-			'Apple Pay',
 			'PayPal',
-			'Venmo',
-			'Donor-advised fund',
-			'Crypto',
 			'Stocks',
-			'IRA (QCD)'
+			'Card',
+			'Apple Pay',
+			'Bank account',
+			'IRA (QCD)',
+			'Crypto',
+			'Donor-advised fund',
+			'Venmo'
 		]);
 		expect(rows(card).filter((node) => node.getAttribute('aria-current') === 'true')).toEqual([
-			row(card, 'Card')
+			row(card, 'PayPal')
 		]);
+		expect(action(card).textContent).toContain('PayPal');
 		expect(row(card, 'Bank account').querySelector('.ds-option-row-meta')?.textContent).toMatch(
 			/^Saves \$/
 		);
@@ -8238,7 +8252,7 @@ describe('the first step’s ways to pay', () => {
 		).toBe(false);
 		const trailing = (label: string) =>
 			[...row(card, label).children].filter((node) => !node.hasAttribute('hidden')).at(-1);
-		expect(trailing('Card')?.classList.contains('ds-option-row-check')).toBe(true);
+		expect(trailing('PayPal')?.classList.contains('ds-option-row-check')).toBe(true);
 		expect(trailing('Bank account')?.classList.contains('ds-option-row-check')).toBe(false);
 	});
 

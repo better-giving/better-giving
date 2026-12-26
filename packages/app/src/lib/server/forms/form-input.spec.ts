@@ -376,14 +376,12 @@ describe('parseFormInput', () => {
 	});
 
 	/**
-	 * neither the rails nor the cadences are boxes on this form, and no submission carries either.
+	 * neither the rails nor the cadences are this parser's.
 	 *
-	 * the whole of the claim is that a submission with nothing to say about them parses — the
-	 * fixture above names neither, so this asserts what comes *out*: a value carrying either field
-	 * would be one this parser had invented, and `createForm` in ./queries.ts would carry it
-	 * towards a column nothing reads. what a donor is offered is whatever `offeredRails` in
-	 * ./offered-rails.ts and `offeredCadences` in ./offered-cadences.ts read off the processor's
-	 * account, and no screen chooses either.
+	 * a submission with nothing to say about them parses, and a value carrying either field would be one
+	 * this parser had invented: a form's own choice of both is read by `submittedChoice` in
+	 * ../../forms/giving-choice-input.ts and handed to `updateFormSettings` in ./queries.ts beside what
+	 * this parser returns.
 	 */
 	it('takes no rails and no cadences from a submission, and hands neither back', () => {
 		expect(parsedForm(complete())).not.toHaveProperty('paymentMethods');

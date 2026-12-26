@@ -447,7 +447,8 @@ export type FormConfig = {
 	readonly frequencies: readonly Frequency[];
 	/**
 	 * the rails a donor may pick here, in the order they are shown. the first that takes the gift is
-	 * the one the first step's button starts with, and its drawer lists the rest as they stand here.
+	 * the one the first step's button starts with, a wallet passed over since only some devices have
+	 * one, and its drawer lists the rest as they stand here.
 	 *
 	 * `stock` and `ira_qcd` are listed only where the organisation has turned each on under Payments,
 	 * and never on a form that gives the donor something back. `stock` also needs a ticker list held

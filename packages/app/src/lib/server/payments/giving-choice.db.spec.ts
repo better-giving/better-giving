@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type Db } from '../db/client';
 import { client, first, run, stmt } from '../db/database.testing';
+import { rejectionCode } from '../db/rejection.testing';
 import { readGivingChoice, saveGivingChoice } from './giving-choice';
 
 let db: Db;
@@ -28,10 +29,13 @@ describe('the site’s choice', () => {
 		expect(await first(stmt('select count(*) as rows from giving_choice'))).toEqual({ rows: 1 });
 	});
 
-	it('is never saved empty', async () => {
-		await expect(
-			saveGivingChoice(db, { paymentMethods: [], frequencies: ['one_time'] })
-		).rejects.toThrow();
+	it.each([
+		['method', { paymentMethods: [], frequencies: ['one_time'] }],
+		['frequency', { paymentMethods: ['card'], frequencies: [] }]
+	] as const)('is never saved with no %s', async (_, choice) => {
+		expect(await rejectionCode(() => saveGivingChoice(db, choice))).toContain(
+			'SQLITE_CONSTRAINT_CHECK'
+		);
 		expect(await readGivingChoice(db)).toBeNull();
 	});
 });

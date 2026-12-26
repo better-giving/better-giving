@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
+import { edgeCache } from '$lib/server/edge-cache.testing';
 import { readEnv } from '$lib/server/runtime/env';
 import { specRateLimiters } from '$lib/server/runtime/rate-limiter.testing';
 import { readFormPreview } from './preview';
@@ -32,6 +33,8 @@ beforeAll(async () => {
 beforeEach(async () => {
 	// what the processor would answer about its methods is not what these cases are about.
 	vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }));
+	// kept for minutes, so an earlier case's processors would answer for this one's.
+	await edgeCache().delete(new Request(`${ORIGIN}/__offered-rails`));
 	for (const table of ['page', 'form', 'org_profile']) {
 		await run(stmt(`delete from ${table}`));
 	}
@@ -69,6 +72,14 @@ it('says why there is no form to draw', async () => {
 		kind: 'refused',
 		message: expect.stringContaining('cannot take a donation'),
 		noMethod: 'methods'
+	});
+});
+
+it('says the choice is what is short where the form chose only what cannot be taken here', async () => {
+	await run(stmt(`update form set payment_methods = '["paypal"]', frequencies = '["one_time"]'`));
+	expect(await readFormPreview(db, env, FORM_ID, ORIGIN)).toMatchObject({
+		kind: 'refused',
+		noMethod: 'choice'
 	});
 });
 

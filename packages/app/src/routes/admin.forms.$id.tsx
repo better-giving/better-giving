@@ -198,9 +198,9 @@ const STALE_SAVE =
 	'Nothing was saved: this form has changed since this page was opened. Reload the page to see ' +
 	'how it stands, then make this change again.';
 
-/** the sentence a form's own payment methods answer with when the site's no longer hold any of them. */
+/** the sentence a form's own choice answers with when the site's no longer leaves it a way to give. */
 const SITE_CHOICE_MOVED =
-	'Nothing was saved: the payment methods for the whole site have changed since this page was ' +
+	'Nothing was saved: the ways to give for the whole site have changed since this page was ' +
 	'opened. Reload the page to see them.';
 
 /**
@@ -512,9 +512,10 @@ export async function action(args: Route.ActionArgs) {
 			}
 		}
 
-		let givingChoice: GivingChoice | null = null;
-		if (submission.value.giving_choice === 'own') {
-			const submitted = submittedChoice(submission.value);
+		const source = submission.value.giving_choice;
+		const submitted = submittedChoice(submission.value);
+		let givingChoice = source === 'kept' ? (stored?.givingChoice ?? null) : null;
+		if (source === 'own') {
 			// a form given its own here starts with nothing else in it, but for the cadences where the
 			// screen drew none to pick from.
 			const prior = stored?.givingChoice ?? {
@@ -522,14 +523,18 @@ export async function action(args: Route.ActionArgs) {
 				frequencies: submitted.shown.frequencies.length === 0 ? FREQUENCIES : []
 			};
 			givingChoice = withUndrawn(prior, submitted);
-			const refused = ownChoiceProblem(site, givingChoice, {
-				givesBack: benefitOf(parsed.value) !== null,
-				shown: submission.value.payment_methods_shown
-			});
+		}
+		// a kept choice is refused only for a benefit this save adds: whatever else is short was short
+		// before it.
+		const givesBack = benefitOf(parsed.value) !== null;
+		const addsBenefit = givesBack && stored !== null && benefitOf(stored) === null;
+		if (givingChoice !== null && (source === 'own' || addsBenefit)) {
+			const refused = ownChoiceProblem(site, givingChoice, { givesBack, shown: submitted.shown });
 			if (refused === 'stale') {
-				return invalid(409, submission.reject({ formErrors: [SITE_CHOICE_MOVED] }));
-			}
-			if (refused !== null) {
+				if (source === 'own') {
+					return invalid(409, submission.reject({ formErrors: [SITE_CHOICE_MOVED] }));
+				}
+			} else if (refused !== null) {
 				return invalid(400, submission.reject({ fieldErrors: refusalErrors(refused) }));
 			}
 		}
@@ -850,7 +855,7 @@ function NoMethodSays({
 		);
 	}
 	if (why === 'choice') {
-		return 'None of the payment methods chosen for this form can take gifts right now.';
+		return 'The payment methods and frequencies chosen leave no way to give on this form right now.';
 	}
 	if (!deployer) return 'No payment method is ready for this form. Ask whoever set up this site.';
 	if (why === 'coins') {

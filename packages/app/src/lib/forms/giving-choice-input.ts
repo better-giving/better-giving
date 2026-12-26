@@ -6,6 +6,7 @@ import {
 	type ChoosableMethod,
 	choiceOnForm,
 	choiceProblem,
+	EVERY_WAY_TO_GIVE,
 	type GivingChoice,
 	leavesNoGift,
 	repeatsAGift,
@@ -163,19 +164,33 @@ export const SITE_CHOICE_FORM_ID = 'payments-choice';
 /** the site's own choice, saved from /admin/payments. */
 export const SITE_CHOICE_INPUT = z.object(GIVING_CHOICE_FIELDS).check(givingChoiceRule);
 
-/** whether a form follows the site's choice or has its own. */
-export const CHOICE_SOURCES = ['site', 'own'] as const;
+/**
+ * whether a form follows the site's choice, has its own as ticked on the screen, or keeps the one it
+ * has. `kept` is a save that changed neither list: a form whose methods are all unavailable today is
+ * drawn with nothing ticked, and saving its name is not a choice of nothing.
+ */
+export const CHOICE_SOURCES = ['site', 'own', 'kept'] as const;
 export type ChoiceSource = (typeof CHOICE_SOURCES)[number];
 
-/**
- * `givingChoiceRule` on a form, whose lists are read only while it has its own. no method drawn is a
- * day nothing here can take a gift, and the form's own choice is then left as it stands.
- */
+/** `givingChoiceRule` on a form, whose lists are read only where staff changed its own. */
 export function formChoiceRule(
 	ctx: z.core.ParsePayload<GivingChoiceBoxes & { readonly giving_choice: ChoiceSource }>
 ): void {
-	const { giving_choice, payment_methods_shown } = ctx.value;
-	if (giving_choice === 'own' && payment_methods_shown.length > 0) givingChoiceRule(ctx);
+	if (ctx.value.giving_choice === 'own') givingChoiceRule(ctx);
+}
+
+/**
+ * what a form can be given by today: what a screen drew, one-time alone where it drew no cadences,
+ * cut to the site's choice and to the form's own.
+ */
+function givenToday(
+	shown: GivingChoice,
+	site: GivingChoice | null,
+	own: GivingChoice | null
+): GivingChoice {
+	const today: GivingChoice =
+		shown.frequencies.length === 0 ? { ...shown, frequencies: ['one_time'] } : shown;
+	return choiceOnForm(today, choiceOnForm(site, own)) ?? today;
 }
 
 /** a form, or a campaign's own, as a change to the site's choice is checked against it. */
@@ -187,23 +202,22 @@ type FormOnSite = {
 
 /**
  * what a change to the site's choice from `saved` to `next` is refused with, and the form it is
- * refused for, or null: one that takes gifts today and would have no way left to take one.
+ * refused for, or null: one the saved choice leaves a way to give and the next would not, among the
+ * methods and cadences the screen drew (`shown`). it goes under the list the change was made in.
  */
 export function siteChoiceProblem<F extends FormOnSite>(
 	saved: GivingChoice | null,
 	next: GivingChoice,
-	forms: readonly F[]
+	{ forms, shown }: { readonly forms: readonly F[]; readonly shown: GivingChoice }
 ): { readonly refusal: ChoiceRefusal; readonly stopped: F } | null {
-	const stops = (site: GivingChoice | null, { givingChoice, givesBack }: FormOnSite) => {
-		const choice = choiceOnForm(site, givingChoice);
-		return choice !== null && leavesNoGift(choice, givesBack);
-	};
+	const stops = (site: GivingChoice | null, { givingChoice, givesBack }: FormOnSite) =>
+		leavesNoGift(givenToday(shown, site, givingChoice), givesBack);
 	const stopped = forms.find((form) => stops(next, form) && !stops(saved, form));
 	if (stopped === undefined) return null;
-	const left = choiceOnForm(next, stopped.givingChoice);
+	const cadencesBack = { ...next, frequencies: (saved ?? EVERY_WAY_TO_GIVE).frequencies };
 	return {
 		refusal: {
-			box: left?.frequencies.length === 0 ? 'frequencies' : 'payment_methods',
+			box: stops(cadencesBack, stopped) ? 'payment_methods' : 'frequencies',
 			message: `This leaves no way to give on ${stopped.name}`
 		},
 		stopped
@@ -212,19 +226,20 @@ export function siteChoiceProblem<F extends FormOnSite>(
 
 /**
  * what a form's own choice is refused with, or null, read against the site's and against what the
- * form gives back. `shown` is the methods its screen drew. `'stale'` is a choice the site no longer
- * has room for, which only a page drawn before the site's was changed can submit.
+ * form gives back, among the methods and cadences its screen drew (`shown`). `'stale'` is a choice the
+ * site no longer has room for, as from a page drawn before the site's was changed. one that nothing
+ * here can be given by today is not refused for a benefit: it had no gift to lose.
  */
 export function ownChoiceProblem(
 	site: GivingChoice | null,
 	own: GivingChoice,
-	{ givesBack, shown }: { readonly givesBack: boolean; readonly shown: readonly ChoosableMethod[] }
+	{ givesBack, shown }: { readonly givesBack: boolean; readonly shown: GivingChoice }
 ): ChoiceRefusal | 'stale' | null {
-	const choice = choiceOnForm(site, own) ?? own;
-	if (leavesNoGift(choice, false)) return 'stale';
-	if (!givesBack || !leavesNoGift(choice, true)) return null;
+	if (leavesNoGift(choiceOnForm(site, own) ?? own, false)) return 'stale';
+	const choice = givenToday(shown, site, own);
+	if (!givesBack || leavesNoGift(choice, false) || !leavesNoGift(choice, true)) return null;
 	if (!choice.paymentMethods.some(takesBenefit)) {
-		const taking = shown.filter(takesBenefit);
+		const taking = shown.paymentMethods.filter(takesBenefit);
 		return taking.length === 0
 			? {
 					box: 'payment_methods',

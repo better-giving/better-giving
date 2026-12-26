@@ -46,7 +46,7 @@ export function FormWaysToGive(props: FormWaysToGiveProps) {
 	const { offered, own } = props.giving;
 	const key = JSON.stringify([offered, own]);
 	if (offered.paymentMethods.length === 0 || (own === null && !drawsChoice(offered, null))) {
-		return <input type="hidden" name="giving_choice" value={own === null ? 'site' : 'own'} />;
+		return <input type="hidden" name="giving_choice" value={own === null ? 'site' : 'kept'} />;
 	}
 	return <Choice key={key} {...props} />;
 }
@@ -58,7 +58,7 @@ const NAMES = {
 
 function Choice({ giving: { offered, wallets, own }, errors, onChanged }: FormWaysToGiveProps) {
 	const id = useId();
-	const [source, setSource] = useState<ChoiceSource>(own === null ? 'site' : 'own');
+	const [source, setSource] = useState<'site' | 'own'>(own === null ? 'site' : 'own');
 	const [seed] = useState(() =>
 		heldChoice(
 			{
@@ -72,14 +72,18 @@ function Choice({ giving: { offered, wallets, own }, errors, onChanged }: FormWa
 
 	const saved = own === null ? 'site' : 'own';
 	const changed = source !== saved || (source === 'own' && !sameTicks(held, seed));
-	useEffect(() => onChanged(changed), [changed, onChanged]);
+	const submitted: ChoiceSource = source === 'own' && !changed ? 'kept' : source;
+	useEffect(() => {
+		onChanged(changed);
+		return () => onChanged(false);
+	}, [changed, onChanged]);
 
 	const errorId = `${id}-refusal`;
 	const list = (box: ChoiceRefusal['box']) => ({
 		held,
 		onChange: (next: (now: HeldChoice) => HeldChoice) => setHeld(next),
 		refused: errors[box] === undefined ? [] : ticksRefused(box, asSubmitted(held)),
-		errorId: `${errorId}-${box}`
+		errorId: errors[box] === undefined ? undefined : `${errorId}-${box}`
 	});
 	const refusalUnder = (box: ChoiceRefusal['box']) => {
 		const [message, fix] = errors[box] ?? [];
@@ -94,10 +98,11 @@ function Choice({ giving: { offered, wallets, own }, errors, onChanged }: FormWa
 				<p className="adm-fieldset__legend" id={`${id}-name`}>
 					Ways to give
 				</p>
+				<input type="hidden" name="giving_choice" value={submitted} />
 				<InlineChoices
 					type="radio"
 					labelledBy={`${id}-name`}
-					name="giving_choice"
+					name="giving_choice_source"
 					items={[
 						{ value: 'site', label: 'Same as the site', checked: source === 'site' },
 						{ value: 'own', label: 'Just for this form', checked: source === 'own' }

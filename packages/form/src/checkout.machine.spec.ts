@@ -592,11 +592,30 @@ describe('the rail the step opens on', () => {
 	});
 
 	it('asks for shares where stock is listed first', () => {
-		expect(opened(['stock', 'card']).getSnapshot().context.draft).toMatchObject({
-			method: 'stock',
-			unit: { kind: 'stock', ticker: '' }
-		});
+		const { context } = opened(['stock', 'card']).getSnapshot();
+		expect(pickedMethod(context)).toBe('stock');
+		expect(context.draft.unit).toEqual({ kind: 'stock', ticker: '' });
 	});
+
+	it.each(['crypto', 'stock'] as const)(
+		'gives %s it only opened on up for a monthly gift, and holds one the donor picked',
+		(rail) => {
+			const resting = opened([rail, 'card']);
+			resting.send({ type: 'SET_QUANTITY', quantity: '2' });
+			resting.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
+			const { context } = resting.getSnapshot();
+			expect(context.draft).toMatchObject({ frequency: 'monthly', amountMinor: 2500 });
+			expect(context.draft.unit).toBeUndefined();
+			expect(context.draft.quantity).toBeUndefined();
+			expect(pickedMethod(context)).toBe('card');
+
+			const picked = opened([rail, 'card']);
+			picked.send({ type: 'PICK_METHOD', method: rail });
+			picked.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
+			expect(picked.getSnapshot().context.draft.frequency).toBe('one_time');
+			expect(pickedMethod(picked.getSnapshot().context)).toBe(rail);
+		}
+	);
 
 	it('is one that repeats where the page opens on monthly over a coin listed first', () => {
 		const { context } = opened(['crypto', 'card'], { monthly: true }).getSnapshot();
@@ -749,9 +768,8 @@ describe('the review step', () => {
 	});
 
 	it('prices the default against the rails the deployment offers, never card by assumption', () => {
-		// every rail but ach settles as a card, so a deployment that does not offer card is the one
-		// configuration where the default is visible — and quoting it at card's price would state a
-		// figure no donor on that deployment can ever be charged.
+		// every rail but ach settles as a card, so a form that starts on ach is the one configuration
+		// where the default is visible, and quoting it at card's price would state the wrong figure.
 		const { actor } = atDetails({ config: { ...CONFIG, paymentMethods: ['ach'] } });
 
 		expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 21, totalMinor: 2521 });

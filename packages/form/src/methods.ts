@@ -110,7 +110,7 @@ function costBesideCard(
 
 /**
  * the trigger under the step's button: its words, its accessible name naming every other rail the
- * drawer takes, and the marks its stack draws. `null` where card is the only row.
+ * drawer takes, and the marks its stack draws. `null` where there is one row alone.
  */
 export type MethodTrigger = {
 	readonly label: typeof TRIGGER_LABEL;

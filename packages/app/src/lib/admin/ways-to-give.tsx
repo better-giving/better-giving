@@ -4,6 +4,7 @@ import { SortableChecks } from '@better-giving/operator/components/forms/Sortabl
 import type { ReactNode } from 'react';
 import {
 	type ChoiceRow,
+	type ChoosableMethod,
 	choiceRows,
 	type GivingChoice,
 	type SubmittedChoice,
@@ -55,17 +56,28 @@ export function asSubmitted({ rows, cadences }: HeldChoice): SubmittedChoice {
 	};
 }
 
-type Change = (next: (now: HeldChoice) => HeldChoice, ticked: string | null) => void;
+/** `rows` with `method` where `at` stands. by name, since a list may hold rows it does not draw. */
+function moved(
+	rows: HeldChoice['rows'],
+	method: ChoosableMethod | undefined,
+	at: ChoosableMethod | undefined
+): HeldChoice['rows'] {
+	const next = [...rows];
+	const from = next.findIndex((row) => row.method === method);
+	const to = next.findIndex((row) => row.method === at);
+	next.splice(to, 0, ...next.splice(from, 1));
+	return next;
+}
 
 type ListProps = {
 	readonly id: string;
 	readonly labelledBy: string;
 	readonly held: HeldChoice;
-	/** told how the choice moves on from what it is by then, and the tick that moved it. */
-	readonly onChange: Change;
-	/** the ticks a refusal names, and the refusal's own id. */
+	/** told how the choice moves on from what it is by then. */
+	readonly onChange: (next: (now: HeldChoice) => HeldChoice) => void;
+	/** the ticks a refusal names, and the id of the one under this list, where there is one. */
 	readonly refused: readonly string[];
-	readonly errorId: string;
+	readonly errorId: string | undefined;
 	/** the names the boxes submit under, on a screen that posts them. */
 	readonly names?: { readonly ticked: string; readonly shown: string };
 };
@@ -107,20 +119,16 @@ export function MethodChecks({
 						invalid: refused.includes(method)
 					}))}
 					onCheck={(value, on) =>
-						onChange(
-							(now) => ({
-								...now,
-								rows: now.rows.map((row) => (row.method === value ? { ...row, on } : row))
-							}),
-							value
-						)
+						onChange((now) => ({
+							...now,
+							rows: now.rows.map((row) => (row.method === value ? { ...row, on } : row))
+						}))
 					}
 					onMove={(from, to) =>
-						onChange((now) => {
-							const rows = [...now.rows];
-							rows.splice(to, 0, ...rows.splice(from, 1));
-							return { ...now, rows };
-						}, null)
+						onChange((now) => ({
+							...now,
+							rows: moved(now.rows, held.rows[from]?.method, held.rows[to]?.method)
+						}))
 					}
 				/>
 			</div>
@@ -155,15 +163,12 @@ export function CadenceChecks({
 					invalid: refused.includes(frequency)
 				}))}
 				onCheck={(value, on) =>
-					onChange(
-						(now) => ({
-							...now,
-							cadences: now.cadences.map((cadence) =>
-								cadence.frequency === value ? { ...cadence, on } : cadence
-							)
-						}),
-						value
-					)
+					onChange((now) => ({
+						...now,
+						cadences: now.cadences.map((cadence) =>
+							cadence.frequency === value ? { ...cadence, on } : cadence
+						)
+					}))
 				}
 			/>
 		</>

@@ -805,8 +805,7 @@ export function parseQuoteRequest(body: unknown, config: FormConfig): QuoteInput
 		return refusal(
 			first(frequency.error),
 			`Send one of ${quoted(FREQUENCIES)}. \`GET\` on this form's config route reports which of ` +
-				'them this deployment is currently offering, and a cadence it has stopped offering is ' +
-				'still charged rather than refused.'
+				'them this form offers, and one staff turned off is refused.'
 		);
 	}
 
@@ -814,7 +813,8 @@ export function parseQuoteRequest(body: unknown, config: FormConfig): QuoteInput
 	if (!method.success) {
 		return refusal(
 			first(method.error),
-			`Send one of ${quoted(OFFERED_PAYMENT_METHODS)}, which is what \`GET\` on this form's config route reports.`
+			`Send one of ${quoted(OFFERED_PAYMENT_METHODS)}. \`GET\` on this form's config route reports ` +
+				'which of them this form offers, and one staff turned off is refused.'
 		);
 	}
 

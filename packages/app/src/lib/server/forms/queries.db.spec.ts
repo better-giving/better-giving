@@ -1,7 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FormInputValues } from '../../forms/fields';
 import { POSTING_ACCOUNTS } from '../db/accounts';
-import type { GivingChoice } from '../../forms/giving-choice';
 import { createDb, type Db } from '../db/client';
 import {
 	parseFormInput,
@@ -159,17 +158,14 @@ describe('readForms', () => {
 	});
 
 	it('selects four columns and no others', async () => {
-		// pinned on the query, not on the route's projection. `form` carries four JSON columns
+		// pinned on the query, not on the route's projection. `form` carries six JSON columns
 		// and `copy` has no decode — so a `select()` of the whole row hands `suggested_amounts`
 		// and `copy` out as raw JSON strings, which is exactly what ./form-json.ts says never
 		// leaves this seam. the route dropping them today is luck, and this is the assertion that
 		// is not.
 		//
-		// neither how a donor may pay nor how often a gift may repeat is among them, and neither is
-		// a fact about a form: every form offers `OFFERED_PAYMENT_METHODS` in
-		// `$lib/forms/offered-rails.ts` and the cadences `./offered-cadences.ts` reads off the
-		// processor's account. neither has a column left to select: `form` carries no
-		// `payment_methods` and no `frequencies`.
+		// how a donor may pay and how often a gift may repeat are not among them: what a form chose
+		// only narrows what the deployment takes, so the list has nothing true to say from it alone.
 		const [form] = await readForms(db);
 		expect(Object.keys(form ?? {}).sort()).toEqual(['allowedOrigins', 'id', 'name', 'status']);
 	});
@@ -451,9 +447,9 @@ describe('disableForm', () => {
 
 describe('readForm', () => {
 	it('hands back one form with every JSON column decoded and no raw JSON on it', async () => {
-		// the same seam `readForms` keeps for the list: `form` holds four JSON columns as plain
-		// text, so a `select()` of the row would put three JSON strings in an edit page. `copy` is
-		// absent because this folder owns no decode for it.
+		// the same seam `readForms` keeps for the list: `form` holds its JSON columns as plain text, so a
+		// `select()` of the row would put JSON strings in an edit page. `copy` is absent because this
+		// folder owns no decode for it.
 		const made = await created(submitted());
 		const found = await readForm(db, made.id);
 		expect(Object.keys(found ?? {}).sort()).toEqual([
@@ -535,18 +531,23 @@ describe('readFormSites', () => {
 });
 
 describe('readFormChoices', () => {
-	it('names a campaign’s form by its campaign, which is where staff change it', async () => {
-		const other = await insertSecondForm();
-		await run(
+	const campaignOn = (formId: string, content: string) =>
+		run(
 			stmt(
 				`insert into page (id, type, name, slug, form_id, content, published, first_published_at, created_at, updated_at)
-			 values ('pge_coats', 'campaign', 'Winter coats', 'winter-coats', ?, '{}', 1, 0, 0, 0)`,
-				other
+			 values ('pge_coats', 'campaign', 'Winter coats', 'winter-coats', ?, ?, 1, 0, 0, 0)`,
+				formId,
+				content
 			)
 		);
+
+	it('names a campaign’s form by its campaign, which is where staff change it', async () => {
+		const other = await insertSecondForm();
+		await campaignOn(other, '{}');
+		await run(stmt(`update form set payment_methods = '["ach"]', frequencies = '["one_time"]'`));
 		await run(
 			stmt(
-				'update form set benefit_description = ?, benefit_value_minor = ? where id = ?',
+				'update form set payment_methods = null, frequencies = null, benefit_description = ?, benefit_value_minor = ? where id = ?',
 				'a coat',
 				400,
 				other
@@ -564,10 +565,22 @@ describe('readFormChoices', () => {
 				id: PRIMARY_FORM_ID,
 				name: 'General Fund',
 				campaignId: null,
-				givingChoice: null,
+				givingChoice: { paymentMethods: ['ach'], frequencies: ['one_time'] },
 				givesBack: false
 			}
 		]);
+	});
+
+	it('leaves out a form no change can stop: archived, of an ended campaign, or with nothing of its own', async () => {
+		const other = await insertSecondForm();
+		expect(await readFormChoices(db)).toEqual([]);
+
+		await run(stmt(`update form set payment_methods = '["ach"]', frequencies = '["one_time"]'`));
+		await campaignOn(other, '{"endsAt":1}');
+		expect((await readFormChoices(db)).map(({ id }) => id)).toEqual([PRIMARY_FORM_ID]);
+
+		await archiveForm(db, PRIMARY_FORM_ID);
+		expect(await readFormChoices(db)).toEqual([]);
 	});
 });
 
@@ -607,8 +620,8 @@ describe('readFormOrigins', () => {
 	 * the one column the public api's preflight needs, and the whole of what it may know about a
 	 * form before a browser has been allowed to ask anything.
 	 *
-	 * it exists so that answering a preflight is not a `readForm` — a whole record and three JSON
-	 * decodes to reach one list, on an unauthenticated path anybody may aim at, handing the route a
+	 * it exists so that answering a preflight is not a `readForm` — a whole record and every JSON
+	 * decode to reach one list, on an unauthenticated path anybody may aim at, handing the route a
 	 * whole form record it has no business holding.
 	 */
 	it('reads the origins, decoded, and nothing else', async () => {
@@ -1069,18 +1082,6 @@ describe('updateFormSettings', () => {
 		expect(await updateFormSettings(db, other, await at(other), settingsOf(pin), null)).toBe(
 			'unknown_program'
 		);
-	});
-
-	it('gives a form its own ways to give, in their order, and takes them back', async () => {
-		const { id } = await created(submitted());
-		expect((await readForm(db, id))?.givingChoice).toBeNull();
-
-		const own: GivingChoice = { paymentMethods: ['paypal', 'card'], frequencies: ['monthly'] };
-		await updateFormSettings(db, id, await at(id), settingsOf(), own);
-		expect((await readForm(db, id))?.givingChoice).toEqual(own);
-
-		await updateFormSettings(db, id, await at(id), settingsOf(), null);
-		expect((await readForm(db, id))?.givingChoice).toBeNull();
 	});
 
 	it('answers `gone` for an archived form', async () => {

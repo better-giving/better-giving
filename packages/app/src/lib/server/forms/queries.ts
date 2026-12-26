@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, notExists } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, notExists, or } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { FORM_CURRENCY } from '../../forms/amounts';
 import { postableId } from '../db/accounts';
@@ -6,7 +6,7 @@ import type { Db } from '../db/client';
 import { cutBatch, type KeysetCursor, keysetCursorText, past } from '../db/keyset-cursor';
 import { form, type Form, mintFormId, page, program, supporterPage } from '../db/schema';
 import type { Page as PageDocument } from '../../page/catalog';
-import { stateAt } from '../../page/ended';
+import { hasEnded, stateAt } from '../../page/ended';
 import { readContent } from '../pages/document';
 import { takesGifts } from '../supporters/gifts';
 import type { PageState, PageType } from '../../page/keys';
@@ -248,7 +248,7 @@ export async function readSiteUses(db: Db, except?: string): Promise<SiteUse[]> 
 	return [...uses.keys()].sort().map((site) => ({ site, forms: uses.get(site) ?? [] }));
 }
 
-/** a form with ways to give of its own, as a change to the site's is checked against it. */
+/** a form, with its own ways to give where it has them, as a change to the site's is checked against it. */
 export type FormWithChoice = {
 	readonly id: string;
 	/** a campaign's name, where the form holds a campaign's donation settings. */
@@ -259,7 +259,11 @@ export type FormWithChoice = {
 	readonly givesBack: boolean;
 };
 
-/** every form that is not archived, by name, with its own ways to give and whether it gives something back. */
+/**
+ * the forms a change to the site's ways to give can stop, by name: those with a choice of their own
+ * or something to give back, less the archived ones and those of a campaign that has ended, which
+ * take no gift.
+ */
 export async function readFormChoices(db: Db): Promise<FormWithChoice[]> {
 	const rows = await db
 		.select({
@@ -267,24 +271,33 @@ export async function readFormChoices(db: Db): Promise<FormWithChoice[]> {
 			name: form.name,
 			pageId: page.id,
 			pageName: page.name,
+			pageContent: page.content,
 			paymentMethods: form.paymentMethods,
 			frequencies: form.frequencies,
 			benefitDescription: form.benefitDescription,
 			benefitValueMinor: form.benefitValueMinor
 		})
 		.from(form)
-		// a campaign's form alone can have a benefit, and no page's has a choice of its own, so the
-		// Home page's is never the one a change stops.
+		// of the forms pages own, only a campaign's can have a benefit and none has a choice of its own, so
+		// the Home page's is never the one a change stops.
 		.leftJoin(page, and(eq(page.formId, form.id), eq(page.type, 'campaign')))
-		.where(isNull(form.archivedAt))
+		.where(
+			and(
+				isNull(form.archivedAt),
+				or(isNotNull(form.paymentMethods), isNotNull(form.benefitValueMinor))
+			)
+		)
 		.orderBy(asc(form.name), asc(form.id));
-	return rows.map((row) => ({
-		id: row.id,
-		name: row.pageName ?? row.name,
-		campaignId: row.pageId,
-		givingChoice: decodeGivingChoice(row),
-		givesBack: benefitOf(row) !== null
-	}));
+	const now = Date.now();
+	return rows
+		.filter(({ pageContent }) => pageContent === null || !hasEnded({ content: pageContent }, now))
+		.map((row) => ({
+			id: row.id,
+			name: row.pageName ?? row.name,
+			campaignId: row.pageId,
+			givingChoice: decodeGivingChoice(row),
+			givesBack: benefitOf(row) !== null
+		}));
 }
 
 // ---------------------------------------------------------------------------
@@ -645,7 +658,7 @@ export function formFillOf([forms, fundraisers, pages]: FormFillRows, now: numbe
  *
  * a query of its own rather than a `readForm` at the call site, and the narrowness is the point: a
  * CORS preflight is answered from this column alone, so reading every column a form record holds
- * and decoding three JSON ones to reach it would hand an unauthenticated path a whole form record —
+ * and decoding its JSON ones to reach it would hand an unauthenticated path a whole form record —
  * the amounts, the revenue account — that it has nothing to do with. `/api/v1` gets one door here,
  * not two.
  *

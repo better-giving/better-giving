@@ -48,6 +48,7 @@ import type { PledgeMethod } from '$lib/server/db/schema';
 import { notFound } from '$lib/server/db/load-failure';
 import { refreshTickersIfStale } from '$lib/server/donations/ticker-refresh';
 import { createEmailProvider } from '$lib/server/email/factory';
+import { forgetCadences } from '$lib/server/forms/cadence-cache';
 import { readFormChoices } from '$lib/server/forms/queries';
 import { createPaymentProviders } from '$lib/server/payments/factory';
 import { readGivingChoice, saveGivingChoice } from '$lib/server/payments/giving-choice';
@@ -185,7 +186,7 @@ export async function action(args: Route.ActionArgs) {
 	 * the item repeating gifts are collected against, put on the named account. a refusal from the
 	 * processor is a 500 carrying its sentence: no value the press could send fixes it.
 	 */
-	async function setUpRecurring({ context }: Route.ActionArgs, body: FormData) {
+	async function setUpRecurring({ context, request }: Route.ActionArgs, body: FormData) {
 		const submission = parseForm(body, RECURRING_FORM);
 		if (!submission.ok) return invalid(400, submission.reject());
 		const processor = PROCESSOR_NAMES.find((name) => name === submission.value.processor);
@@ -204,6 +205,8 @@ export async function action(args: Route.ActionArgs) {
 			...(await setUpRecurringGifts(provider))
 		};
 		if (recurring.outcome === 'failed') return invalid(500, submission.reject(), { recurring });
+		// this screen draws how often a gift may repeat above the card that was just set up.
+		await forgetCadences(new URL(request.url).origin);
 		return { recurring };
 	}
 
@@ -240,8 +243,9 @@ export async function action(args: Route.ActionArgs) {
 		if (!submission.ok) return invalid(400, submission.reject());
 		const db = context.get(database);
 		const [saved, forms] = await Promise.all([readGivingChoice(db), readFormChoices(db)]);
-		const next = withUndrawn(saved ?? EVERY_WAY_TO_GIVE, submittedChoice(submission.value));
-		const refused = siteChoiceProblem(saved, next, forms);
+		const submitted = submittedChoice(submission.value);
+		const next = withUndrawn(saved ?? EVERY_WAY_TO_GIVE, submitted);
+		const refused = siteChoiceProblem(saved, next, { forms, shown: submitted.shown });
 		if (refused !== null) {
 			const { id, name, campaignId } = refused.stopped;
 			return invalid(400, submission.reject({ fieldErrors: refusalErrors(refused.refusal) }), {

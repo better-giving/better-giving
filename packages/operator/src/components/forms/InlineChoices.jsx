@@ -11,7 +11,8 @@
  * @property {'checkbox' | 'radio'} type
  * @property {string} labelledBy the id of the heading or label that names the group.
  * @property {string | undefined} [name] the name the taken ones submit under.
- * @property {string | undefined} [errorId] the refusal the invalid boxes are described by.
+ * @property {string | undefined} [errorId] the id of a refusal of this group, which describes the
+ *   invalid boxes, or every box where it names none.
  * @property {readonly InlineChoice[]} items
  * @property {(value: string, checked: boolean) => void} onCheck
  */
@@ -20,6 +21,8 @@
    ./CheckboxGroup.jsx is the list down the page, for choices with a second line or a long name. */
 /** @param {InlineChoicesProps} props */
 export function InlineChoices({ type, labelledBy, name, errorId, items, onCheck }) {
+	const named = items.some((item) => item.invalid);
+
 	return (
 		<fieldset className="adm-inlinechoices" aria-labelledby={labelledBy}>
 			{items.map(({ value, label, checked, invalid }) => (
@@ -35,7 +38,7 @@ export function InlineChoices({ type, labelledBy, name, errorId, items, onCheck 
 						autoComplete="off"
 						checked={checked}
 						onChange={(event) => onCheck(value, event.currentTarget.checked)}
-						aria-describedby={invalid ? errorId : undefined}
+						aria-describedby={invalid || !named ? errorId : undefined}
 						aria-invalid={invalid ? 'true' : undefined}
 					/>
 					{label}

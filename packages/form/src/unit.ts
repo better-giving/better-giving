@@ -333,11 +333,11 @@ export const HOW_MANY_SHARES = 'How many shares';
  */
 export function unavailableCadenceName(
 	label: string,
-	draft: Pick<AmountDraft, 'unit' | 'method'>
+	draft: Pick<AmountDraft, 'method'>
 ): string | null {
-	if (draft.unit?.kind === 'coin') return `${label}, not available for crypto gifts`;
-	if (draft.unit?.kind === 'stock') return `${label}, not available for stock gifts`;
 	if (!givesOnce(draft) || draft.method === undefined) return null;
+	if (draft.method === 'crypto') return `${label}, not available for crypto gifts`;
+	if (draft.method === 'stock') return `${label}, not available for stock gifts`;
 	return `${label}, not available for ${railGifts(draft.method)}`;
 }
 

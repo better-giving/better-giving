@@ -214,7 +214,7 @@ async function readCard(
 }
 
 /**
- * the offered rails the account answered for, in a donor's own order ($lib/forms/offered-rails.ts),
+ * the offered rails the account answered for, in that list's own order ($lib/forms/offered-rails.ts),
  * each with the deployment's sentence about its standing (../forms/rail-notes.ts) — and of those,
  * only the ones short of approval where the processor publishes no approval per rail.
  */

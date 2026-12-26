@@ -826,12 +826,11 @@ describe('publishedConfig — the config it serves', () => {
 	});
 
 	/**
-	 * how often a gift may repeat is served from the deployment's answer and never from the row.
+	 * with nothing chosen, how often a gift may repeat is the deployment's answer.
 	 *
-	 * over rows differing on every other axis this function reads, because a single fixture would
-	 * pass this whatever the source was — the same demonstration the rails get below. the column is
-	 * not on `FormRecord` at all (./form-input.ts), so what is left to hold is that the served value
-	 * moves with the argument and with nothing else.
+	 * over rows differing on other axes this function reads, because a single fixture would pass this
+	 * whatever the source was: the served value moves with the argument and with nothing else on the
+	 * row.
 	 */
 	it.each([
 		{ label: 'a deployment that can collect a repeating gift', cadences: SERVED_CADENCES },
@@ -889,13 +888,11 @@ describe('publishedConfig — the config it serves', () => {
 	});
 
 	/**
-	 * the rails are this deployment's and never this form's, and no column on `form` can say
-	 * otherwise — the table carries no `payment_methods`, and `FormRecord` in ./form-input.ts has
-	 * no key for it.
+	 * with nothing chosen, the rails are this deployment's, and the answer does not move with the rest of
+	 * the row.
 	 *
-	 * so what is left to demonstrate is that the answer does not move with the row. over three
-	 * rows differing on every other axis this function reads, because a single fixture would
-	 * pass this whatever the source was.
+	 * over rows differing on other axes this function reads, because a single fixture would pass this
+	 * whatever the source was.
 	 */
 	it.each([
 		{ label: 'the default fixture', form: formRecord() },
@@ -1482,6 +1479,6 @@ describe('the payment methods and frequencies staff chose', () => {
 		expect(result.ok).toBe(true);
 		const refused = renderableConfig(result);
 		expect(refused.ok || refused.reason).toBe('payments_not_configured');
-		expect(refused.ok || refused.error.fix).toContain('Payments');
+		expect(refused.ok || refused.error.message).toContain('chosen for this form');
 	});
 });

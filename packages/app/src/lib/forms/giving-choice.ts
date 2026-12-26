@@ -163,27 +163,34 @@ export type SubmittedChoice = {
 };
 
 /**
- * the choice to store: what was ticked, and every member of `prior` the screen did not draw, each
- * method at the place it held. so a method the deployment cannot take today is neither dropped nor
- * moved by a save made without it. a repeating cadence is kept only beside a method that repeats, so
- * the choice stored is never one `choiceProblem` refuses.
+ * the choice to store: what was ticked, and every member of `prior` the screen did not draw, so a
+ * method or a cadence the deployment cannot take today is not dropped by a save made without it.
+ *
+ * a method not drawn stays behind every method it stood behind, and behind one `prior` left out
+ * where that one is ahead of it in `CHOOSABLE_METHODS`.
  */
 export function withUndrawn(prior: GivingChoice, { shown, ticked }: SubmittedChoice): GivingChoice {
 	const paymentMethods = [...ticked.paymentMethods];
 	prior.paymentMethods.forEach((method, at) => {
-		if (!shown.paymentMethods.includes(method)) paymentMethods.splice(at, 0, method);
+		if (shown.paymentMethods.includes(method)) return;
+		const ahead = prior.paymentMethods.slice(0, at);
+		const behind = 1 + paymentMethods.findLastIndex((kept) => ahead.includes(kept));
+		const next = paymentMethods
+			.slice(behind)
+			.findIndex((kept) => prior.paymentMethods.includes(kept) || !byDefaultBefore(kept, method));
+		paymentMethods.splice(next === -1 ? paymentMethods.length : behind + next, 0, method);
 	});
-	const kept = prior.frequencies.filter(
-		(frequency) =>
-			!shown.frequencies.includes(frequency) &&
-			(frequency === 'one_time' || paymentMethods.some(repeatsAGift))
-	);
+	const kept = prior.frequencies.filter((frequency) => !shown.frequencies.includes(frequency));
 	return {
 		paymentMethods,
 		frequencies: FREQUENCIES.filter(
 			(frequency) => ticked.frequencies.includes(frequency) || kept.includes(frequency)
 		)
 	};
+}
+
+function byDefaultBefore(method: ChoosableMethod, other: ChoosableMethod): boolean {
+	return CHOOSABLE_METHODS.indexOf(method) < CHOOSABLE_METHODS.indexOf(other);
 }
 
 /** the choice a site that has saved none stands on: everything, in the default order. */

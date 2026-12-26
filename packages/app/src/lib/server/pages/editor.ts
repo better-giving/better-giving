@@ -5,6 +5,7 @@ import type { Db } from '../db/client';
 import { type Page, program } from '../db/schema';
 import { cachedCadences } from '../forms/cadence-cache';
 import { createPaymentProviders } from '../payments/factory';
+import { readGivingChoice } from '../payments/giving-choice';
 import type { StoredForm } from '../forms/queries';
 import { readActivePrograms } from '../programs/queries';
 import { readableContent, readContent } from './document';
@@ -24,9 +25,9 @@ export function isUnreadable(row: Page): boolean {
 }
 
 /**
- * the donation settings as the edit screen's cards are seeded with them. whether
- * monthly is offered is read as the box's served config reads it (../forms/cadence-cache.ts), off
- * `origin`, the origin the request arrived on.
+ * the donation settings as the edit screen's cards are seeded with them. whether monthly is offered
+ * is read as the box's served config reads it: what the accounts can take (../forms/cadence-cache.ts),
+ * off `origin`, the origin the request arrived on, and what staff chose for the site.
  */
 export async function readEditorSettings(
 	db: Db,
@@ -34,10 +35,11 @@ export async function readEditorSettings(
 	row: Page,
 	origin: string
 ): Promise<SettingsSeed> {
-	const [settings, active, cadences] = await Promise.all([
+	const [settings, active, cadences, choice] = await Promise.all([
 		readOwnedRow(db, row),
 		readActivePrograms(db),
-		cachedCadences(createPaymentProviders(env), origin)
+		cachedCadences(createPaymentProviders(env), origin),
+		readGivingChoice(db)
 	]);
 	const programs = active.map((cause) => ({ value: cause.id, label: cause.name }));
 	const pinned = settings.programId;
@@ -55,7 +57,11 @@ export async function readEditorSettings(
 		programs,
 		retired,
 		switches: switchBoxes(row),
-		monthlyOffered: cadences.includes('monthly')
+		monthlyOff: !cadences.includes('monthly')
+			? 'no_account'
+			: choice !== null && !choice.frequencies.includes('monthly')
+				? 'not_chosen'
+				: null
 	};
 }
 

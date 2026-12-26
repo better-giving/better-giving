@@ -843,9 +843,11 @@ export const SERVED_LOCALE = 'en-US';
  * judgement stays a value, testable in the node pool, rather than moving into a `RequestHandler`
  * where it could only be read through a `Response`.
  *
- * a rail processor nobody could read never reaches this: that arm answers with its rails whole, so
- * a list with no processor rail is an account that answered and said no to every rail — the fix is
- * on the processor's own dashboard, and Payments is where a standing per rail is already drawn.
+ * a config emptied by what staff chose is refused for that first, and the fix is where the choice is
+ * made. past it, a rail processor nobody could read never reaches this: that arm answers with its
+ * rails whole, so a list with no processor rail is an account that answered and said no to every
+ * rail — the fix is on the processor's own dashboard, and Payments is where a standing per rail is
+ * already drawn.
  * crypto is one exception, because it is withdrawn for want of a coin rather than for a standing
  * (`PublishedConfigSources.coins`): a coin list that could not be read is NOWPayments not
  * answering, and the sentence says to try again rather than sending anyone to fix a value that is
@@ -864,8 +866,8 @@ export function renderableConfig(result: PublishedConfigResult): PublishedConfig
 		return refusal(
 			result.form,
 			'payments_not_configured',
-			'None of the payment methods and frequencies chosen for this form can be taken here right now.',
-			'Under Payments in /admin, tick a method that is ready, or give this form others under Donation forms.'
+			'The payment methods and frequencies chosen for this form leave no way to give on it right now.',
+			'Under Payments in /admin, tick a method and a frequency that are ready, or give this form others under Donation forms.'
 		);
 	}
 	const processors = processorsForForm(result);

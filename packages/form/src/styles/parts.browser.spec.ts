@@ -3588,7 +3588,7 @@ describe('the chip the chosen cadence stands under', () => {
 
 	// the movement, and the one limit on it. the chip travels along a row because a donor can follow
 	// it there; across a wrap there is no path to follow, so the switch is plain. the wrap is read
-	// off where the options were actually laid out, because the cadence count is the deployment's
+	// off where the options were actually laid out, because the cadence count is the config's
 	// and the width is the host page's — neither is knowable from here.
 	it('travels along a row and switches plainly across a wrap', async () => {
 		const { shadow } = await mount();

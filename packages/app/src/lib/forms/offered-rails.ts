@@ -21,7 +21,7 @@ import type { ProcessorRail } from '@better-giving/form/embed/rails';
 // cannot import from there at all.
 
 /**
- * the offered rails, in the order a donor is shown them.
+ * the offered rails, in the order a donor is shown them where staff saved none.
  *
  * the wallets are in it because the provider's own box is where they are drawn and the form's own
  * Donate press is what opens their sheet — see the `wallets` hash in

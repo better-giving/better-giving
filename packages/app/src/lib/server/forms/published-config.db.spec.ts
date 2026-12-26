@@ -122,8 +122,7 @@ describe('readPublishedConfig', () => {
 		// the halves of the served config come from different places and the row is only one of
 		// them: the amounts are this form's, while the rails and the cadences are both read off the
 		// processor's account. each is asserted against what this file handed in rather than against
-		// a written-out list, because no column could disagree with either: `form` carries no
-		// `payment_methods` and no `frequencies`.
+		// a written-out list. neither the site nor this form has chosen, so nothing narrows or orders them.
 		const result = await readPublishedConfig(
 			db,
 			FORM_ID,
@@ -137,8 +136,7 @@ describe('readPublishedConfig', () => {
 		expect(result.config).toMatchObject({
 			formId: FORM_ID,
 			currencies: [{ code: 'USD', suggestedAmountsMinor: [2500, 5000] }],
-			// what the cadence read handed in. no row could disagree: what a donor may pick has no
-			// column behind it any more.
+			// what the cadence read handed in, with nothing chosen to narrow it.
 			frequencies: ['one_time', 'monthly', 'yearly'],
 			paymentMethods: OFFERED_PAYMENT_METHODS,
 			coins: [USDT],

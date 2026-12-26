@@ -19,8 +19,8 @@ import type { FormInputValues } from './fields';
  * `10000.00` is a rail against a mistyped amount and a card that is not the donor's; no rule outside
  * this repo puts it at that figure.
  *
- * how often a gift may repeat and what a donor may pay by are not here and are not values a new form
- * is born with: both are the deployment's.
+ * how often a gift may repeat and what a donor may pay by are not here: a new form follows the site's
+ * choice, and its editor is where it gets its own.
  *
  * the list of sites is empty because a new form is on its default site alone, which no form stores
  * (./sites.ts). its snippet needs a site added before it can load elsewhere.

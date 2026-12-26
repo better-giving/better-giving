@@ -217,7 +217,8 @@ function settledDraft(config: FormConfig): AmountDraft {
  * never offered (CLAUDE.md, repeating gifts) — so the flag is dropped rather than seeding a chip the
  * card does not draw. the dedication opens exactly as `TOGGLE_TRIBUTE` opens it, on
  * `OPENED_TRIBUTE` with nothing typed. a form that lists a coin or stock first opens as the drawer's
- * pick of it would leave the step (`draftOnMethod`), since either is counted in a box of its own.
+ * pick of it would leave the step (`draftOnMethod`), since either is counted in a box of its own, but
+ * for the pick, which is the donor's to make (`givesOnce` in ./value.ts).
  * each is a starting point the donor changes with the same
  * events as ever, and nothing past this step can tell it from their own choice.
  *
@@ -238,7 +239,7 @@ function openingDraft(input: CheckoutInput): AmountDraft {
 	};
 	const resting = restingRail(config, draft.frequency, unitsOffered({ config, ports }));
 	return resting === 'crypto' || resting === 'stock'
-		? draftOnMethod({ config, draft }, resting)
+		? { ...draftOnMethod({ config, draft }, resting), method: undefined }
 		: draft;
 }
 
@@ -1328,20 +1329,22 @@ export function pickedCurrency(context: CheckoutContext): FormCurrency {
 }
 
 /**
- * the rail the first step's button names: the drawer's pick, or the one the step rests on
- * (`restingRail` in ./value.ts), so a cadence the first rail does not take moves the button to the
- * first that does. a coin or stock is never rested on here: it is a pick, which `openingDraft`
- * makes for the donor where the form lists one first.
+ * the rail the first step's button names: the donor's pick, the coin or stock the step opened on
+ * (`openingDraft`), or the one it rests on (`restingRail` in ./value.ts), so a cadence the first rail
+ * does not take moves the button to the first that does.
  *
- * `undefined` where no rail takes the gift, which no config the machine is handed comes to:
- * `parseConfig` in ./config.ts returns `null` on an empty `paymentMethods`, and a card that fails to
- * parse never renders.
+ * `undefined` where no rail takes the gift, which no served config comes to: a form with no one-time
+ * gift is served only rails that repeat (`publishedConfig` in
+ * packages/app/src/lib/server/forms/published-config.ts).
  */
 export function pickedMethod(
 	context: Pick<CheckoutContext, 'config' | 'draft'>
 ): PaymentMethod | undefined {
 	const { config, draft } = context;
-	return draft.method ?? restingRail(config, draft.frequency, { coin: false, stock: false });
+	if (draft.method !== undefined) return draft.method;
+	if (draft.unit?.kind === 'coin') return 'crypto';
+	if (draft.unit?.kind === 'stock') return 'stock';
+	return restingRail(config, draft.frequency, { coin: false, stock: false });
 }
 
 /**
@@ -2520,12 +2523,25 @@ export const checkoutMachine = setup({
 					})
 				},
 				// a gift in kind is one-time only, so a repeating cadence is refused while one is picked:
-				// the track draws each repeating cadence `aria-disabled` and still sends this.
+				// the track draws each repeating cadence `aria-disabled` and still sends this. one the step
+				// only opened on goes with the cadence instead, and the count typed under it.
 				SET_FREQUENCY: {
 					guard: 'cadenceIsOpen',
-					actions: assign({
-						draft: ({ context, event }) => ({ ...context.draft, frequency: event.frequency })
-					})
+					actions: [
+						assign(({ context, event }) => {
+							const {
+								unit,
+								quantity: _quantity,
+								displacedCadence: _displaced,
+								...money
+							} = context.draft;
+							const { frequency } = event;
+							return frequency === 'one_time' || !isInKind(unit)
+								? { draft: { ...context.draft, frequency } }
+								: { draft: { ...money, frequency }, coinRefusal: null };
+						}),
+						'priceTyped'
+					]
 				},
 				/**
 				 * a unit picked. a different unit drops the typed quantity, which was a count of the old

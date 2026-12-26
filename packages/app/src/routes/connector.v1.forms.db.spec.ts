@@ -225,6 +225,31 @@ describe('forms.update', () => {
 		expect(await read.json()).toMatchObject({ benefit: null });
 	});
 
+	it('refuses a benefit on a form that chose only ways to give a benefit rules out', async () => {
+		const key = await connect();
+		const form = await made(key);
+		const patched = async (methods: string) => {
+			await h.db.run(
+				sql`update form set payment_methods = ${methods}, frequencies = '["one_time"]' where id = ${form.id}`
+			);
+			const response = await call('form', `/forms/${form.id}`, {
+				method: 'PATCH',
+				key,
+				body: { benefit: { description: 'a mug', value: usd('0.50') } }
+			});
+			return { status: response.status, body: await response.json() };
+		};
+
+		expect(await patched('["daf","crypto"]')).toMatchObject({
+			status: 422,
+			body: { errors: [{ path: 'benefit' }] }
+		});
+		expect(await patched('["daf","card"]')).toMatchObject({
+			status: 200,
+			body: { benefit: { description: 'a mug' } }
+		});
+	});
+
 	it('replaces the suggested amounts and the bounds', async () => {
 		const key = await connect();
 		const form = await made(key);

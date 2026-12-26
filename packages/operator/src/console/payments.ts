@@ -154,8 +154,8 @@ export type RailEvidence = (typeof RAIL_EVIDENCE)[number];
  * without reading it: on a `credentials_only` reading every rail is `approved` because the
  * credentials authenticated, and nothing was read about any rail.
  *
- * the rails arrive in the deployment's order and no consumer sorts them: the order is a donor's,
- * decided once where the vocabulary is.
+ * the rails arrive in the vocabulary's order and no consumer sorts them. the order donors get is
+ * staff's to choose and is not read here.
  */
 export type RailsReading =
 	| {

@@ -1301,6 +1301,23 @@ describe('the payment methods and frequencies for the whole site', () => {
 		stub.ports.stripe = await stripeAccount();
 	});
 
+	it('offers Monthly as soon as repeating gifts are set up here', async () => {
+		let standing: RecurringGiftStanding = 'absent';
+		stub.ports.stripe = {
+			...(await stripeAccount()),
+			readRecurringGiftProvision: async () => ({ ok: true, value: standing }),
+			async prepareRecurringGifts() {
+				standing = 'ready';
+				return { ok: true, value: { created: true } };
+			}
+		};
+		expect((await drawn(STRIPE_SET)).offer.frequencies).toEqual(['one_time']);
+
+		await post(deployer, bodyOf('payments-recurring', { processor: 'stripe' }), STRIPE_SET);
+
+		expect((await drawn(STRIPE_SET)).offer.frequencies).toEqual(['one_time', 'monthly', 'yearly']);
+	});
+
 	it('offers what the site can take today, and what was saved after a reload', async () => {
 		const first = await drawn(STRIPE_SET);
 		expect(first.offer).toEqual({
@@ -1321,19 +1338,14 @@ describe('the payment methods and frequencies for the whole site', () => {
 		expect(saved?.paymentMethods).toContain('paypal');
 	});
 
-	it.each([
-		['Monthly alone', { payment_methods: ['venmo'], frequencies: ['monthly'] }, 'frequencies'],
-		[
-			'One-time with Monthly',
-			{ payment_methods: ['venmo'], frequencies: ['one_time', 'monthly'] },
-			'frequencies'
-		],
-		['no method', { payment_methods: [] }, 'payment_methods'],
-		['no frequency', { frequencies: [] }, 'frequencies']
-	])('refuses %s, and writes nothing', async (_, boxes, box) => {
-		const response = await save({ payment_methods_shown: ['card', 'venmo'], ...boxes });
+	it('refuses One-time with Monthly over methods that give once, and writes nothing', async () => {
+		const response = await save({
+			payment_methods_shown: ['card', 'venmo'],
+			payment_methods: ['venmo'],
+			frequencies: ['one_time', 'monthly']
+		});
 		expect(response.status).toBe(400);
-		expect(Object.keys(await errorsOf(response))).toEqual([box]);
+		expect(Object.keys(await errorsOf(response))).toEqual(['frequencies']);
 		expect(await readGivingChoice(db)).toBeNull();
 	});
 
@@ -1352,6 +1364,20 @@ describe('the payment methods and frequencies for the whole site', () => {
 			campaignId: null
 		});
 		expect(await readGivingChoice(db)).toEqual(before);
+	});
+
+	it('refuses one that leaves a form with a benefit only methods never set up here', async () => {
+		await form({ benefit: true });
+
+		const response = await save({
+			payment_methods_shown: ['card', 'ach', 'daf'],
+			payment_methods: ['daf'],
+			frequencies: ['one_time']
+		});
+
+		expect(response.status).toBe(400);
+		expect(await response.json()).toMatchObject({ stopped: { name: 'Spring gala' } });
+		expect(await readGivingChoice(db)).toBeNull();
 	});
 
 	it('answers a member with not found, and writes nothing', async () => {

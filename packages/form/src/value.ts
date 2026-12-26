@@ -123,9 +123,9 @@ export type AmountDraft = {
 	 */
 	readonly currency?: string | undefined;
 	/**
-	 * the rail the donor picked from the first step's drawer, absent while they stand on the one the
-	 * step rests on (`pickedMethod` in ./checkout.machine.ts). kept from that step to the review step,
-	 * and the details step writes nothing here.
+	 * the rail the donor picked from the first step's drawer or its pill, absent while they stand on
+	 * the one the step opened or rests on (`pickedMethod` in ./checkout.machine.ts). kept from that
+	 * step to the review step, and the details step writes nothing here.
 	 */
 	readonly method?: PaymentMethod | undefined;
 	/**
@@ -166,11 +166,13 @@ export function restingRail(
 	return takes.find((method) => method !== 'apple_pay' && method !== 'google_pay') ?? takes[0];
 }
 
-/** whether the draft stands on a gift that is one-time whatever the cadence control holds. */
-export function givesOnce(draft: Pick<AmountDraft, 'unit' | 'method'>): boolean {
-	return (
-		isInKind(draft.unit) || (draft.method !== undefined && ONE_TIME_RAILS.includes(draft.method))
-	);
+/**
+ * whether the donor picked a gift that is one-time whatever the cadence control holds. a coin or stock
+ * the step only opened on is not one: a repeating cadence takes the step off it, as it does any other
+ * rail the step rests on.
+ */
+export function givesOnce({ method }: Pick<AmountDraft, 'method'>): boolean {
+	return method !== undefined && ONE_TIME_RAILS.includes(method);
 }
 
 /**

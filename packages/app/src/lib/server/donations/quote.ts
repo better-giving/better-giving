@@ -1152,7 +1152,7 @@ async function mintGrant(
 		totalMinor: total,
 		feeMinor: split.feeMinor,
 		lines: [{ label: LINE_LABEL, revenueAccountId: form.revenueAccountId, amountMinor: total }],
-		// a form that gives something back takes no grant (`notWithBenefit`).
+		// a form that gives something back takes no grant (`notOffered`).
 		benefit: null,
 		method: 'daf',
 		processor: provider.processor,

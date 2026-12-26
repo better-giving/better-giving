@@ -555,11 +555,8 @@ export function newSiteRule(ctx: z.core.ParsePayload<OriginBoxes>): void {
  * the blocks a donation form's boxes are grouped into, which the schemas below and the page
  * editor's own compose.
  *
- * how often a gift may repeat is in none of them and is not an input at all: what a donor may pick
- * is decided by whether this deployment's own processor account can collect a repeating gift
- * (`offeredCadences` in `$lib/server/forms/offered-cadences.ts`) and by whether the form gives
- * something back (`$lib/server/forms/published-config.ts`), so no box posts it. the same move the
- * rails made — see `$lib/forms/offered-rails.ts`.
+ * how often a gift may repeat and what a donor may pay by are in none of them: a form's own choice of
+ * both is `GIVING_CHOICE_FIELDS` in ./giving-choice-input.ts, which `FORM_SETTINGS_INPUT` alone adds.
  *
  * the defaults are the reason each block is a plain object rather than `z.object` calls
  * merged: `.prefault()` and `.default()` belong to the field and travel with it into whichever

@@ -3689,7 +3689,7 @@ export function createCard(
 	 * the chip put where the chosen cadence stands, and told whether it travelled there.
 	 *
 	 * the geometry is read off the option's own used box rather than computed from a count: the
-	 * track flex-wraps, how many cadences it holds is the deployment's, and how much width it was
+	 * track flex-wraps, how many cadences it holds is the config's, and how much width it was
 	 * given is the host page's. `offsetLeft` and `offsetTop` are measured from the track's padding
 	 * edge, which is the same edge the chip is anchored to, so no border width enters the
 	 * arithmetic.

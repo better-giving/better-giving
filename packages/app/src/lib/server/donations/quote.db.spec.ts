@@ -2920,17 +2920,18 @@ describe('mintQuote() — the payment methods and frequencies staff chose', () =
 	});
 
 	it.each([
-		['the site turned the method off', 'giving_choice', '["paypal"]', '["one_time"]'],
-		['the site turned the frequency off', 'giving_choice', '["card"]', '["monthly"]'],
-		['the form turned the method off', 'form', '["paypal"]', '["one_time"]'],
-		['the form turned the frequency off', 'form', '["card"]', '["monthly"]']
+		['one_time', 'the site turned the method off', 'giving_choice', '["paypal"]', '["one_time"]'],
+		['one_time', 'the site turned One-time off', 'giving_choice', '["card"]', '["monthly"]'],
+		['monthly', 'the site turned Monthly off', 'giving_choice', '["card"]', '["one_time"]'],
+		['one_time', 'the form turned the method off', 'form', '["paypal"]', '["one_time"]'],
+		['one_time', 'the form turned One-time off', 'form', '["card"]', '["monthly"]']
 	] as const)(
-		'refuses a one-time card gift where %s, asking the processor nothing and writing nothing',
-		async (_, table, methods, frequencies) => {
+		'refuses a %s card gift where %s, asking the processor nothing and writing nothing',
+		async (frequency, _, table, methods, frequencies) => {
 			await chosen(table, methods, frequencies);
 			const port = provider();
 
-			const result = await mint(deps({ provider: port.port }));
+			const result = await mint(deps({ provider: port.port }), { frequency });
 
 			expect(result.ok || result.reason).toBe('invalid_request');
 			expect(port.requests).toEqual([]);
@@ -2943,7 +2944,8 @@ describe('mintQuote() — the payment methods and frequencies staff chose', () =
 		expect((await mint(deps(), { method: 'apple_pay' })).ok).toBe(true);
 
 		await chosen('form', '["ach"]', '["one_time"]');
-		expect((await mint(deps(), { method: 'apple_pay' })).ok).toBe(false);
+		const refused = await mint(deps(), { method: 'apple_pay' });
+		expect(refused.ok || refused.reason).toBe('invalid_request');
 	});
 });
 

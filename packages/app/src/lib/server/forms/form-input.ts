@@ -30,14 +30,13 @@ import type { AmountLabel } from './form-json';
 import { fieldErrorsFrom } from '@better-giving/operator/zod-issues';
 import { redact } from '../../redact';
 
-// parsing and validating what a donation form is — its sites, its amounts, its rails — with
-// no database in sight.
+// parsing and validating what a donation form is — its sites, its amounts — with no database in
+// sight.
 //
 // split from ./queries.ts for the same reason `../org/org-input.ts` is: every rule about what
-// a form may be — what an origin is, which amounts may be suggested, which rails may be
-// offered — is decidable from the submitted text alone, so keeping them here means they are
-// testable with no D1 and no browser, and the /admin/forms actions stay a translation layer
-// rather than the place the rules live.
+// a form may be — what an origin is, which amounts may be suggested — is decidable from the
+// submitted text alone, so keeping them here means they are testable with no D1 and no browser, and
+// the /admin/forms actions stay a translation layer rather than the place the rules live.
 //
 // the sites rules are why this file reads the way it does, and they live in
 // `@better-giving/operator/origins` — read that header for why a row that is nearly right is

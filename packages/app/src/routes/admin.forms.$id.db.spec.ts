@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { programChanged } from '$lib/admin/page-edit/changed';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import type { FormInputValues } from '$lib/forms/fields';
@@ -1035,29 +1035,49 @@ describe('/admin/forms/[id] — a card saves on its own', () => {
 			});
 		});
 
-		it('are left as they stand where the screen drew no method', async () => {
-			await post(SETTINGS_FORM, FORM_ID, own());
+		it('are kept as they stand by a save that changed neither, whatever can be taken today', async () => {
+			await post(
+				SETTINGS_FORM,
+				FORM_ID,
+				own({ payment_methods: ['venmo'], frequencies: 'one_time' })
+			);
 			const saved = (await readForm(db, FORM_ID))?.givingChoice;
-			const none = { payment_methods_shown: [], payment_methods: [] };
 			const { failure } = await post(
 				SETTINGS_FORM,
 				FORM_ID,
-				own({ ...none, frequencies_shown: [], frequencies: [] })
+				own({
+					giving_choice: 'kept',
+					name: 'Venmo appeal',
+					payment_methods_shown: ['card'],
+					payment_methods: []
+				})
 			);
 			expect(failure).toBeUndefined();
-			expect((await readForm(db, FORM_ID))?.givingChoice).toEqual(saved);
+			expect(await readForm(db, FORM_ID)).toMatchObject({
+				name: 'Venmo appeal',
+				givingChoice: saved
+			});
 		});
 
-		it.each([
-			['Monthly alone', { frequencies: ['monthly'] }],
-			['One-time with Monthly', { frequencies: ['one_time', 'monthly'] }]
-		])('are refused for %s with only one-time methods, saving nothing', async (_, over) => {
-			const before = await readForm(db, FORM_ID);
+		it('are refused, though kept, where this save adds a benefit none of them can be given with', async () => {
+			await post(SETTINGS_FORM, FORM_ID, own({ frequencies: 'monthly' }));
 			const { failure } = await post(
 				SETTINGS_FORM,
 				FORM_ID,
-				own({ payment_methods: ['venmo'], ...over })
+				own({
+					giving_choice: 'kept',
+					frequencies: 'monthly',
+					benefit_description: 'two gala tickets',
+					benefit_value_minor: '4.00'
+				})
 			);
+			expect(Object.keys(failure?.errors ?? {})).toEqual(['frequencies']);
+			expect((await readForm(db, FORM_ID))?.benefitDescription).toBeNull();
+		});
+
+		it('are refused for One-time with Monthly over methods that give once, saving nothing', async () => {
+			const before = await readForm(db, FORM_ID);
+			const { failure } = await post(SETTINGS_FORM, FORM_ID, own({ payment_methods: ['venmo'] }));
 			expect(failure?.status).toBe(400);
 			expect(Object.keys(failure?.errors ?? {})).toEqual(['frequencies']);
 			expect(await readForm(db, FORM_ID)).toEqual(before);
@@ -1085,10 +1105,27 @@ describe('/admin/forms/[id] — a card saves on its own', () => {
 		});
 
 		it('are drawn from what the site keeps, in its order', async () => {
-			await saveGivingChoice(db, { paymentMethods: ['ach', 'card'], frequencies: ['one_time'] });
-			const { giving } = await runLoad();
-			expect(giving?.offered.frequencies).toEqual(['one_time']);
-			expect(giving?.offered.paymentMethods).not.toContain('paypal');
+			const kept = (path: string, answer: readonly string[]) =>
+				edgeCache().put(
+					new Request(`${ORIGIN}${path}`),
+					new Response(JSON.stringify(answer), { headers: { 'cache-control': 'max-age=60' } })
+				);
+			await kept('/__offered-rails', ['card', 'ach']);
+			await kept('/__recurring-cadences', ['one_time', 'monthly', 'yearly']);
+			onTestFinished(async () => {
+				for (const path of ['/__offered-rails', '/__recurring-cadences']) {
+					await edgeCache().delete(new Request(`${ORIGIN}${path}`));
+				}
+			});
+			await saveGivingChoice(db, {
+				paymentMethods: ['paypal', 'ach', 'card'],
+				frequencies: ['one_time', 'yearly']
+			});
+
+			expect((await runLoad()).giving?.offered).toEqual({
+				paymentMethods: ['ach', 'card'],
+				frequencies: ['one_time', 'yearly']
+			});
 		});
 	});
 

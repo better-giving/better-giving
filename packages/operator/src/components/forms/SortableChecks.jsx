@@ -23,7 +23,8 @@ import { Mark } from '../status/Mark.jsx';
  * @property {string} id what every element here is named from.
  * @property {string} labelledBy the id of the heading that names the list.
  * @property {string | undefined} [name] the name the ticked rows submit under, in the order shown.
- * @property {string | undefined} [errorId] the refusal the invalid rows are described by.
+ * @property {string | undefined} [errorId] the id of a refusal of this list, which describes the
+ *   invalid rows, or every row where it names none.
  * @property {readonly SortableCheck[]} rows
  * @property {(value: string, checked: boolean) => void} onCheck
  * @property {(from: number, to: number) => void} onMove the row at one position, counted from 0,
@@ -47,14 +48,17 @@ export function SortableChecks({ id, labelledBy, name, errorId, rows, onCheck, o
 		return sortable_list(root.current, (from, to) => move.current(from, to));
 	}, []);
 
+	const named = rows.some((row) => row.invalid);
+
 	return (
 		<div ref={root} className="ds-sortable">
 			<ul className="ds-sortable-list" aria-labelledby={labelledBy}>
 				{rows.map(({ value, label, note, checked, invalid }, at) => {
 					const box = `${id}-${value}`;
 					const describedBy =
-						[note ? `${box}-note` : null, invalid ? errorId : null].filter(Boolean).join(' ') ||
-						undefined;
+						[note ? `${box}-note` : null, invalid || !named ? errorId : null]
+							.filter(Boolean)
+							.join(' ') || undefined;
 					return (
 						<li key={value} className="ds-sortable-row">
 							{/* named by the first label alone: the note is a second one, so a press on it ticks
@@ -96,7 +100,7 @@ export function SortableChecks({ id, labelledBy, name, errorId, rows, onCheck, o
 								data-ds-grip=""
 								aria-label={`Reorder ${label}, position ${at + 1} of ${rows.length}`}
 								aria-describedby={`${id}-hint`}
-								disabled={!checked}
+								disabled={!checked || rows.length < 2}
 							>
 								<Mark name="grip-vertical" />
 							</button>

@@ -1,11 +1,14 @@
+import { FREQUENCIES } from '@better-giving/form/v1';
 import { FieldMessage } from '@better-giving/operator/components/forms/FieldMessage';
 import { useEffect, useId, useRef, useState } from 'react';
-import { href, Link, useFetcher } from 'react-router';
+import { href, Link, useFetcher, useFetchers } from 'react-router';
 import type { FormRejection } from '$lib/forms/definition';
 import {
+	CHOOSABLE_METHODS,
 	drawsChoice,
 	drawsFrequencies,
 	type GivingChoice,
+	type SubmittedChoice,
 	type Wallet
 } from '$lib/forms/giving-choice';
 import {
@@ -50,33 +53,45 @@ type ChoiceAnswer = {
 	};
 };
 
-/** drawn afresh when what the site can take changes, as when a pledge rail is turned on below it. */
 export function SiteWaysToGive({ offer }: { readonly offer: SiteOfferDrawn }) {
 	const available = { paymentMethods: offer.methods, frequencies: offer.frequencies };
-	if (!drawsChoice(available, offer.choice)) return null;
-	return <Choice key={JSON.stringify(available)} offer={offer} />;
+	return drawsChoice(available, offer.choice) ? <Choice offer={offer} /> : null;
+}
+
+/**
+ * every method and cadence there is, as `choice` left them. what the site can take changes under the
+ * screen, as when a pledge rail is turned on below it, so what is held is all of them and what is
+ * drawn is `drawnOf`.
+ */
+const everyOne = (choice: GivingChoice | null) =>
+	heldChoice({ methods: CHOOSABLE_METHODS, frequencies: FREQUENCIES }, choice);
+
+/** what of `held` the site can take today. */
+function drawnOf({ rows, cadences }: HeldChoice, offer: SiteOfferDrawn): HeldChoice {
+	const drawn = drawsFrequencies(offer.frequencies, offer.choice) ? offer.frequencies : [];
+	return {
+		rows: rows.filter(({ method }) => offer.methods.includes(method)),
+		cadences: cadences.filter(({ frequency }) => drawn.includes(frequency))
+	};
 }
 
 function Choice({ offer }: { readonly offer: SiteOfferDrawn }) {
 	const id = useId();
-	const save = useFetcher<ChoiceAnswer>();
-	const [held, setHeld] = useState(() =>
-		heldChoice(
-			{
-				methods: offer.methods,
-				frequencies: drawsFrequencies(offer.frequencies, offer.choice) ? offer.frequencies : []
-			},
-			offer.choice
-		)
+	const save = useFetcher<ChoiceAnswer>({ key: SITE_CHOICE_FORM_ID });
+	const rereading = useFetchers().some(
+		({ key, state }) => key !== SITE_CHOICE_FORM_ID && state === 'loading'
 	);
-	const [lastTicked, setLastTicked] = useState<string | null>(null);
-	// the choice the last save sent, and the last one the server stored.
+	const [held, setHeld] = useState(() => everyOne(offer.choice));
+	// the last choice the server stored, and the one the last save sent.
+	const [stored, setStored] = useState(held);
 	const sent = useRef(held);
-	const stored = useRef(held);
 	const answered = useRef<ChoiceAnswer | undefined>(undefined);
 
-	const submitted = asSubmitted(held);
-	const problem = submittedProblem(submitted);
+	const drawn = drawnOf(held, offer);
+	const submitted = asSubmitted(drawn);
+	// a choice stored before a method lapsed can be one that no longer stands, and is not the
+	// screen's to refuse until it is changed.
+	const problem = held === stored ? null : submittedProblem(submitted);
 	const waiting = save.state === 'submitting';
 	const errors = waiting ? undefined : resultFor({ id: SITE_CHOICE_FORM_ID }, save.data)?.error;
 	const unreached = errors?.['']?.[0];
@@ -87,35 +102,36 @@ function Choice({ offer }: { readonly offer: SiteOfferDrawn }) {
 		if (waiting) return;
 		if (save.data !== answered.current) {
 			answered.current = save.data;
-			if (save.data?.choice === 'saved') stored.current = sent.current;
+			if (save.data?.choice === 'saved') setStored(sent.current);
 			// a save that never got there puts back what is stored, unless a later change is waiting to go.
 			if (unreached !== undefined && held === sent.current) {
-				sent.current = stored.current;
-				setHeld(stored.current);
+				sent.current = stored;
+				setHeld(stored);
 				return;
 			}
 		}
 		if (problem !== null || held === sent.current) return;
 		sent.current = held;
-		save.submit(choiceBody(held), { method: 'post' });
-	}, [held, waiting, problem, unreached, save.data, save.submit]);
+		// the screen reads every processor's account again after a save, which this one changes nothing
+		// of. a save that lands while the screen is reading again for another press ends that read, so
+		// it asks for its own.
+		save.submit(choiceBody(submitted), { method: 'post', defaultShouldRevalidate: rereading });
+	});
 
+	const refusedBox = refusal?.box;
 	const refused =
-		refusal === null
+		refusedBox === undefined
 			? []
 			: stopped === undefined
-				? ticksRefused(refusal.box, submitted)
-				: [lastTicked ?? ''];
+				? ticksRefused(refusedBox, submitted)
+				: untickedSince(asSubmitted(drawnOf(stored, offer)), submitted)[LISTS[refusedBox]];
 	const errorId = `${id}-refusal`;
-	const list = {
-		held,
-		onChange: (next: (now: HeldChoice) => HeldChoice, ticked: string | null) => {
-			setHeld(next);
-			if (ticked !== null) setLastTicked(ticked);
-		},
+	const list = (box: ChoiceRefusal['box']) => ({
+		held: drawn,
+		onChange: setHeld,
 		refused,
-		errorId
-	};
+		errorId: refusedBox === box ? errorId : undefined
+	});
 	const refusalUnder = (box: ChoiceRefusal['box']) =>
 		refusal === null || refusal.box !== box ? null : (
 			<Refusal
@@ -135,14 +151,14 @@ function Choice({ offer }: { readonly offer: SiteOfferDrawn }) {
 					id={`${id}-method`}
 					labelledBy={`${id}-methods-name`}
 					wallets={offer.wallets}
-					{...list}
+					{...list('payment_methods')}
 				/>
 				{refusalUnder('payment_methods')}
 			</div>
-			{held.cadences.length === 0 ? null : (
+			{drawn.cadences.length === 0 ? null : (
 				<div className="adm-ways__group">
 					<h3 id={`${id}-often-name`}>How often</h3>
-					<CadenceChecks labelledBy={`${id}-often-name`} {...list} />
+					<CadenceChecks labelledBy={`${id}-often-name`} {...list('frequencies')} />
 					{refusalUnder('frequencies')}
 				</div>
 			)}
@@ -175,9 +191,22 @@ function refusalIn(
 	return null;
 }
 
+const LISTS = { payment_methods: 'paymentMethods', frequencies: 'frequencies' } as const;
+
+/** what `stored` ticked and `now` does not: the change that would stop a form. */
+function untickedSince(stored: SubmittedChoice, now: SubmittedChoice): GivingChoice {
+	return {
+		paymentMethods: stored.ticked.paymentMethods.filter(
+			(method) => !now.ticked.paymentMethods.includes(method)
+		),
+		frequencies: stored.ticked.frequencies.filter(
+			(frequency) => !now.ticked.frequencies.includes(frequency)
+		)
+	};
+}
+
 /** the choice as SITE_CHOICE_INPUT reads it. */
-function choiceBody(held: HeldChoice): FormData {
-	const { shown, ticked } = asSubmitted(held);
+function choiceBody({ shown, ticked }: SubmittedChoice): FormData {
 	const body = new FormData();
 	const which = whichForm(SITE_CHOICE_FORM_ID);
 	body.set(which.name, which.value);

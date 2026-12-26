@@ -68,30 +68,44 @@ const choice = (
 
 describe('siteChoiceProblem', () => {
 	const gala = { name: 'Spring gala', givingChoice: choice(['paypal']), givesBack: false };
+	const dinner = { name: 'Dinner', givingChoice: null, givesBack: true };
+	const shown = choice(['card', 'ach', 'paypal', 'daf'], ['one_time', 'monthly']);
 
-	it('refuses a change that leaves a form nothing it can take, naming it', () => {
-		expect(siteChoiceProblem(null, choice(['card']), [gala])).toEqual({
+	it('refuses a change that leaves a form nothing it can take, naming it, under the list changed', () => {
+		expect(
+			siteChoiceProblem(null, choice(['card'], ['one_time', 'monthly']), { forms: [gala], shown })
+		).toEqual({
 			refusal: { box: 'payment_methods', message: expect.stringContaining('Spring gala') },
 			stopped: gala
 		});
-		expect(siteChoiceProblem(null, choice(['paypal'], ['monthly']), [gala])?.refusal.box).toBe(
-			'frequencies'
-		);
+		const noOnce = choice(['card', 'paypal'], ['monthly']);
+		for (const form of [gala, dinner]) {
+			expect(siteChoiceProblem(null, noOnce, { forms: [form], shown })?.refusal.box).toBe(
+				'frequencies'
+			);
+		}
 	});
 
 	it('refuses one that leaves a form with a benefit only methods that take none', () => {
-		const dinner = { name: 'Dinner', givingChoice: null, givesBack: true };
-		expect(siteChoiceProblem(null, choice(['daf']), [dinner])).not.toBeNull();
-		expect(siteChoiceProblem(null, choice(['card']), [dinner])).toBeNull();
+		const forms = [dinner];
+		expect(siteChoiceProblem(null, choice(['daf']), { forms, shown })).not.toBeNull();
+		expect(siteChoiceProblem(null, choice(['card']), { forms, shown })).toBeNull();
+	});
+
+	it('counts nothing the screen did not draw as a way left to give', () => {
+		const drawn = { forms: [dinner], shown: choice(['card', 'daf']) };
+		expect(siteChoiceProblem(null, choice(['daf', 'paypal']), drawn)?.stopped).toBe(dinner);
 	});
 
 	it('takes a change that leaves a form no worse off than it was', () => {
-		expect(siteChoiceProblem(choice(['card']), choice(['ach']), [gala])).toBeNull();
+		expect(
+			siteChoiceProblem(choice(['card']), choice(['ach']), { forms: [gala], shown })
+		).toBeNull();
 	});
 });
 
 describe('ownChoiceProblem', () => {
-	const shown: GivingChoice['paymentMethods'] = ['card', 'paypal', 'stock'];
+	const shown = choice(['card', 'paypal', 'stock'], ['one_time', 'monthly']);
 	const plain = { givesBack: false, shown };
 	const benefit = { givesBack: true, shown };
 
@@ -100,15 +114,24 @@ describe('ownChoiceProblem', () => {
 	});
 
 	it('is stale where the site holds none of it any more', () => {
-		expect(ownChoiceProblem(choice(['card']), choice(['ach']), plain)).toBe('stale');
+		expect(ownChoiceProblem(choice(['card']), choice(['paypal']), plain)).toBe('stale');
+	});
+
+	it('takes one that nothing here can be given by today', () => {
+		const monthly = choice(['card'], ['monthly']);
+		const drawn = { ...benefit, shown: choice(['card'], []) };
+		expect(ownChoiceProblem(monthly, choice(['card'], ['one_time', 'monthly']), drawn)).toBeNull();
 	});
 
 	it('refuses a choice that leaves a form with a benefit no gift it can take', () => {
-		expect(ownChoiceProblem(null, choice(['stock']), benefit)).toEqual({
+		const needsOne = {
 			box: 'payment_methods',
 			message: 'A form with a benefit needs Card or PayPal',
 			fix: 'Tick at least one.'
-		});
+		};
+		expect(ownChoiceProblem(null, choice(['stock']), benefit)).toEqual(needsOne);
+		// a bank account the site cannot take today is no way to give.
+		expect(ownChoiceProblem(null, choice(['stock', 'ach']), benefit)).toEqual(needsOne);
 		expect(ownChoiceProblem(null, choice(['card'], ['monthly']), benefit)).toMatchObject({
 			box: 'frequencies'
 		});

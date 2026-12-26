@@ -25,8 +25,8 @@ import type { ParsedProgram } from './program-input';
 // silent — so `removeProgram` below archives that one instead. `../db/schema.ts` argues the same
 // rule from the table's side, which is why nothing referencing it carries an `ON DELETE` action.
 //
-// no decode step, unlike `../forms/queries.ts`. that folder owns `form`'s three JSON columns and
-// a `toRecord` that decodes two of them; this table has no JSON column, so the projections below
+// no decode step, unlike `../forms/queries.ts`. that folder owns `form`'s JSON columns and
+// a `toRecord` that decodes them; this table has no JSON column, so the projections below
 // are the whole of the boundary. the omission is worth naming rather than noticing later: a JSON
 // column added here needs the decode added with it, or a raw JSON string reaches a route.
 //

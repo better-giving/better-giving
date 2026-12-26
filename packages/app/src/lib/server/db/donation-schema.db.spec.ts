@@ -36,9 +36,9 @@ import { rejectionCode } from './rejection.testing';
 //   across three columns, and `contact_attributes_object_check` is the precedent. they are also
 //   the only group here that is exercised by the file's successes rather than skipped: every
 //   form inserted below omits all three columns, so all three `DEFAULT '[]'` / `'{}'` literals
-//   are written through the check on every passing test. `form` carries no `payment_methods` and
-//   no `frequencies`, so `form_payment_methods_array_check` and `form_frequencies_array_check` are
-//   absent with them — the describe at the end of this file is what holds that absence.
+//   are written through the check on every passing test. `form.payment_methods` and
+//   `form.frequencies` carry none: the decode judges them (`decodeGivingChoice` in
+//   ../forms/form-json.ts).
 //
 //   the remaining not-blank checks — `line_item_label_not_blank_check` and the nullable
 //   pair `donation_source_not_blank_check` / `donation_origin_not_blank_check`. what is
@@ -1040,9 +1040,8 @@ describe('payment-grain idempotency', () => {
 });
 
 describe('the shape `form` is in, off the applied migrations', () => {
-	// `form` carries neither `payment_methods` nor `frequencies`, and it carries the two program
-	// columns and the check that pairs them. a rebuild of this table is where either fact is lost
-	// silently — sqlite cannot ALTER a CHECK, so any change to one is the 12-step rebuild, and
+	// `form` carries the two program columns and the check that pairs them. a rebuild of this table is
+	// where either is lost silently — sqlite cannot ALTER a CHECK, so any change to one is the 12-step rebuild, and
 	// drizzle re-emits every constraint from a snapshot on the way through.
 	//
 	// read against the migrated database rather than against `schema.ts`, which is the only
@@ -1061,25 +1060,7 @@ describe('the shape `form` is in, off the applied migrations', () => {
 		return row?.ddl ?? '';
 	}
 
-	it('leaves neither dropped column on the table', async () => {
-		// past drizzle and past `schema.ts` both: a `DROP COLUMN` sqlite refuses is a migration
-		// that fails loudly, but a rebuild that simply forgot to carry the drop through is one
-		// where every read still passes and the column quietly survives on the deployed database.
-		const columns = await all<{
-			name: string;
-		}>(stmt("select name from pragma_table_info('form')"));
-		const names = columns.map((c) => c.name);
-		expect(names).not.toContain('payment_methods');
-		expect(names).not.toContain('frequencies');
-	});
-
-	it('leaves neither dropped CHECK behind either', async () => {
-		const ddl = await formDdl();
-		expect(ddl).not.toContain('form_payment_methods_array_check');
-		expect(ddl).not.toContain('form_frequencies_array_check');
-	});
-
-	it('carries every other CHECK through the copy', async () => {
+	it('carries every CHECK through the copy', async () => {
 		// the whole list, stated rather than counted: a rebuild drops the table and writes a new
 		// one, so every constraint on it is re-emitted from a snapshot and any single omission is
 		// a silent loss of exactly the guarantee the constraint was added for.

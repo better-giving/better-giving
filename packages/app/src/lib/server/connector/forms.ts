@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { FORM_CURRENCY, majorText } from '../../forms/amounts';
 import { benefitOf } from '../../forms/benefit';
 import type { FormInputField, FormInputFieldErrors, FormInputValues } from '../../forms/fields';
+import { choiceOnForm, leavesNoGift } from '../../forms/giving-choice';
 import { NEW_FORM } from '../../forms/new-form';
 import type { ProgramMode } from '../../forms/program-modes';
 import { anyBlocker, type FormReadinessJob } from '../../forms/readiness';
@@ -31,6 +32,7 @@ import {
 } from '../forms/queries';
 import { formsReadiness } from '../forms/readiness';
 import { readOrgProfile } from '../org/queries';
+import { readGivingChoice } from '../payments/giving-choice';
 import type { Refused } from './campaigns';
 
 // the form actions of `/connector/v1`: the dashboard's Forms screens in the contract's terms. a
@@ -420,6 +422,20 @@ function reachesDonors(stored: StoredForm, body: Record<string, unknown>): boole
 	);
 }
 
+/** whether giving something back would leave a form no way to take a gift, by the ways to give it chose. */
+async function benefitStops(db: Db, { givingChoice }: StoredForm): Promise<boolean> {
+	if (givingChoice === null) return false;
+	const choice = choiceOnForm(await readGivingChoice(db), givingChoice) ?? givingChoice;
+	return !leavesNoGift(choice, false) && leavesNoGift(choice, true);
+}
+
+/** the dashboard refuses the same save (`ownChoiceProblem` in ../../forms/giving-choice-input.ts). */
+const NO_WAY_WITH_BENEFIT: Issue = {
+	path: 'benefit',
+	message:
+		'cannot be added: a form with a benefit takes one-time gifts by Card, Bank account, PayPal or Venmo, and this form’s Ways to give in the dashboard leave none of those'
+};
+
 /** the refusal of an edit `reachesDonors` names, sent without `confirm: true`. */
 function unconfirmed(stored: StoredForm): Refused {
 	const where =
@@ -492,6 +508,12 @@ export async function updateConnectorForm(
 	if (groups.has('giving')) {
 		const parsed = parseFormGiving(values);
 		if (!parsed.ok) issues.push(...issuesOf(parsed.errors));
+		else if (
+			benefitOf(record) === null &&
+			benefitOf(parsed.value) !== null &&
+			(await benefitStops(db, record))
+		)
+			issues.push(NO_WAY_WITH_BENEFIT);
 		else
 			writes.push({
 				fields: 'suggested_amounts, minimum, maximum and benefit',

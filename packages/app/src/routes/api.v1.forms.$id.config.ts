@@ -62,8 +62,9 @@ import type { Route } from './+types/api.v1.forms.$id.config';
 // handed onward puts the Stripe secret one `return { env }` from being published.
 // `readPublishedConfig` narrows it.
 //
-// how often a gift may repeat and which rails a donor is shown are the two things in the served
-// config that come off this deployment's processor account rather than out of D1, and this file is
+// which cadences this deployment can collect and which rails it can charge come off its processor
+// accounts rather than out of D1, and what staff chose narrows them
+// ($lib/server/forms/published-config.ts). this file is
 // where the way to find them out is assembled: one provider built per request from `platform.env` —
 // never a module-scope singleton (CLAUDE.md) — behind the process's cache each, because this route is the
 // one every embedded form boots on and a donor should not wait on a processor for it. the reader calls
@@ -215,8 +216,9 @@ const GRANT = { methods: 'GET, OPTIONS', headers: null, maxAge: '600' } as const
  *   both are undone on the one /admin screen that edits that form, and the same request succeeds
  *   afterwards with nothing on the integrator's page changing. two members, one status, because
  *   the status answers "whose" and the code answers "which box".
- * - 503, nothing about the request or the form is wrong and this deployment is not finished. the
- *   organisation's details are unsaved, or neither processor's keys are set. 4xx would
+ * - 503, nothing about the request is wrong and no gift can be taken here as things stand: the
+ *   organisation's details are unsaved, no processor can take the gift, or nothing chosen for the
+ *   form can be taken now. 4xx would
  *   blame the caller for a value they cannot see and very likely cannot reach, and monitoring
  *   that treats 5xx as an outage is right to: a donation form no one can give through is one.
  *   no `Retry-After` — nothing here comes true with time, only when a person sets a value.

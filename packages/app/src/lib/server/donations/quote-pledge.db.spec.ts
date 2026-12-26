@@ -408,16 +408,24 @@ describe('mintQuote() — a pledge staff’s own choice leaves out', () => {
 		await run(stmt('update form set payment_methods = null, frequencies = null'));
 	});
 
-	it('refuses each rail the form has unticked, writing nothing, and takes the one it keeps', async () => {
-		await run(
-			stmt(`update form set payment_methods = '["ira_qcd"]', frequencies = '["one_time"]'`)
-		);
+	const chosen = (methods: string, frequencies: string) =>
+		run(stmt('update form set payment_methods = ?, frequencies = ?', methods, frequencies));
 
-		const refused = await save(stock());
+	it.each([
+		['stock, unticked', stock, '["ira_qcd"]', '["one_time"]'],
+		['an IRA gift, unticked', ira, '["stock"]', '["one_time"]'],
+		['one, One-time unticked', stock, '["stock","card"]', '["monthly"]']
+	] as const)('refuses %s, writing nothing', async (_, pledge, methods, frequencies) => {
+		await chosen(methods, frequencies);
+
+		const refused = await save(pledge());
 		expect(refused.ok || refused.reason).toBe('invalid_request');
 		expect(await pledges()).toEqual([]);
 		expect(await contacts()).toEqual([]);
+	});
 
+	it('takes the one it keeps', async () => {
+		await chosen('["ira_qcd"]', '["one_time"]');
 		expect((await save(ira())).ok).toBe(true);
 	});
 });

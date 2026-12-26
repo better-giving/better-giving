@@ -2782,14 +2782,13 @@
 
 	/* a fact beside a row's name in the registry's `ds-sortable-list`
 	   (packages/operator/src/components/forms/SortableChecks.jsx): on the name's line, and under it on
-	   a phone. the padding is the registry label's own. */
+	   a phone. the padding is the registry label's own, and the space between the two is the note's,
+	   so a press anywhere along the row lands on one of them. */
 	.adm-sortnoted {
 		flex: 1;
 		min-inline-size: 0;
 		display: flex;
-		flex-wrap: wrap;
 		align-items: baseline;
-		column-gap: var(--admin-space-3);
 	}
 
 	.adm-sortnoted__name {
@@ -2799,6 +2798,8 @@
 	.adm-sortnoted__note {
 		flex: 1;
 		min-inline-size: 0;
+		padding-block: calc(var(--admin-space-5) + var(--admin-space-1));
+		padding-inline-start: var(--admin-space-3);
 		font-size: var(--admin-hint-size);
 		line-height: var(--admin-hint-lh);
 		color: var(--admin-ink-muted);
@@ -2816,7 +2817,8 @@
 		}
 
 		.adm-sortnoted__note {
-			padding-block-end: calc(var(--admin-space-5) + var(--admin-space-1));
+			padding-block-start: 0;
+			padding-inline-start: 0;
 		}
 	}
 

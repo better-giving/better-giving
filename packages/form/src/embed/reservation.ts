@@ -131,10 +131,14 @@ export type PageChoices = {
 	readonly programOnPage: boolean;
 	/**
 	 * the page mounts the element with `open-tribute`, so the dedication stands open on the first
-	 * step. `open-monthly` has no field here: it picks a cadence on a track that is drawn either way,
-	 * and moves the step only on a form that lists a coin or stock first, whose tiles it brings back.
+	 * step.
 	 */
 	readonly openTribute: boolean;
+	/**
+	 * the page mounts the element with `open-monthly`, so a form that takes monthly gifts opens on
+	 * the first rail that repeats: the amount's tiles, where a coin or stock is listed first.
+	 */
+	readonly openMonthly: boolean;
 };
 
 /**
@@ -164,14 +168,15 @@ export function firstStepHeight(
 ): number {
 	const sheet = sheetLengths();
 	const card = cardShape(sheet, cardInlineSize);
-	const trigger = triggerOf(config);
+	const opening = openingRail(config, choices);
+	const trigger = triggerOf(config, opening);
 	const rows = [
 		sheet.head,
 		...goalHeight(sheet, config, card.content),
 		...(config.frequencies.length > 1
 			? [cadenceHeight(sheet, config.frequencies.length, card.content)]
 			: []),
-		amountHeight(sheet, config, card.content),
+		amountHeight(sheet, config, card.content, opening),
 		...(choosesProgram(config, choices) ? [sheet.program] : []),
 		sheet.check,
 		sheet.check + (choices.openTribute ? tributeBodyHeight(sheet, card.box) : 0),
@@ -428,8 +433,12 @@ function tributeBodyHeight(sheet: SheetLengths, box: number): number {
  * label's otherwise — then the tray: the presets and other, so many across, or the free entry alone
  * where the form suggests one amount or none (`tiled` in ../views.ts) or opens on a gift in kind.
  */
-function amountHeight(sheet: SheetLengths, config: FormConfig, content: number): number {
-	const opening = openingRail(config);
+function amountHeight(
+	sheet: SheetLengths,
+	config: FormConfig,
+	content: number,
+	opening: PaymentMethod | undefined
+): number {
 	// a coin or stock listed first opens on the box it is counted in, under the pill that names it.
 	if (opening === 'crypto' || opening === 'stock') {
 		return sheet.pillLine + sheet.groupGap + sheet.entry;
@@ -522,8 +531,11 @@ function choosesProgram(config: FormConfig, choices: PageChoices): boolean {
  * the rail the card opens on: the one the step rests on at the cadence it opens at (`openingDraft`
  * in ../checkout.machine.ts).
  */
-function openingRail(config: FormConfig): PaymentMethod | undefined {
-	const frequency = FREQUENCIES.find((offered) => config.frequencies.includes(offered));
+function openingRail(config: FormConfig, { openMonthly }: PageChoices): PaymentMethod | undefined {
+	const frequency =
+		openMonthly && config.frequencies.includes('monthly')
+			? 'monthly'
+			: FREQUENCIES.find((offered) => config.frequencies.includes(offered));
 	const oneTime = frequency === 'one_time';
 	return restingRail(config, frequency, {
 		coin: oneTime && (config.coins?.length ?? 0) > 0,
@@ -536,7 +548,7 @@ function openingRail(config: FormConfig): PaymentMethod | undefined {
  * the drawer lists, as `drawerRails` in ../connect.ts offers its rails, wallets aside, with the rail
  * it opens on picked (`openingRail`).
  */
-function triggerOf(config: FormConfig): MethodTrigger | null {
+function triggerOf(config: FormConfig, picked: PaymentMethod | undefined): MethodTrigger | null {
 	const oneTime = config.frequencies.includes('one_time');
 	const listed = config.paymentMethods.filter((method: PaymentMethod) => {
 		if (method === 'apple_pay' || method === 'google_pay') return false;
@@ -547,7 +559,7 @@ function triggerOf(config: FormConfig): MethodTrigger | null {
 	return methodTrigger(
 		methodRows(config, {
 			offered: listed,
-			picked: openingRail(config),
+			picked,
 			currency: giftCurrency(config).code,
 			amountMinor: undefined,
 			coversFee: false
