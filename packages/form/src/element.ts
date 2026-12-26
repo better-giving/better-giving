@@ -1573,7 +1573,11 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			interacting = (needed) =>
 				actor.send({ type: 'SET_CHALLENGE_INTERACTIVE', interactive: needed });
 			fundSays = (event) => actor.send(event);
-			opened = () => openFund(actor);
+			opened = () => {
+				const request = openFund(actor);
+				if (request === null) view.pressRefused();
+				return request;
+			};
 			checkout.steer?.((event) => actor.send(event));
 
 			/** the step the last reading was on, which is what makes a reading a transition. */

@@ -368,7 +368,7 @@ export type State =
 			 *
 			 * the server's figures rather than the form's: the donor may change the amount inside the
 			 * fund's window, and the grant is recorded from what the fund approved. `giftMinor` is the
-			 * total less the covered fee, which is what the org receives.
+			 * total less the covered fee and any contribution, which is what the org receives.
 			 */
 			readonly granted?: {
 				readonly giftMinor: number;
@@ -494,8 +494,10 @@ export type GiftView = {
  * the chips are `contributionGroup`'s, and the custom box is open while its `'custom'` option is
  * picked. `minor` is what the row adds to the charge — the pick's amount while it counts on the
  * review step (`contributionMinor` in ./checkout.machine.ts), and the quote's own
- * `contributionMinor` once one is minted. `refusal` is why a left box or a pressed Donate refused
- * the custom amount. `sponsor` names who receives it, the short name off `sponsorShortName` below.
+ * `contributionMinor` once one is minted. `refusal` is why a left box, or Donate or a fund's button
+ * pressed, refused the custom amount.
+ *
+ * `sponsor` names who receives it, the short name off `sponsorShortName` below.
  */
 export type ContributionView = {
 	readonly sponsor: { readonly legalName: string; readonly shortName: string };
@@ -919,7 +921,10 @@ export function toState(snapshot: CheckoutSnapshot): State {
 						step: 'processing',
 						...rail,
 						granted: {
-							giftMinor: context.quote.totalMinor - context.quote.feeMinor,
+							giftMinor:
+								context.quote.totalMinor -
+								context.quote.feeMinor -
+								(context.quote.contributionMinor ?? 0),
 							feeMinor: context.quote.feeMinor,
 							totalMinor: context.quote.totalMinor
 						}

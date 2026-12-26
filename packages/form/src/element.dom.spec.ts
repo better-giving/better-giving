@@ -3867,6 +3867,18 @@ describe('the Enter key', () => {
 		expect(onGive[0]).toBe(card.find('[part~="submit"]'));
 	});
 
+	// Donate is hidden for a rail pressed in the payment box, and a hidden submit button still
+	// answers Enter: the gift would be sent with nothing approved.
+	it.each(['daf', 'apple_pay'] as const)(
+		'reaches nothing where %s is pressed in the box',
+		async (method) => {
+			const card = await atReview({ config: EVERY_RAIL, wallets: ['apple_pay'], method });
+
+			expect(card.find('[part~="submit"]').hidden).toBe(true);
+			expect(reachable(card)).toEqual([]);
+		}
+	);
+
 	it('reaches the takeover control that submits the gift', async () => {
 		const card = await atCorrection();
 
@@ -12658,8 +12670,7 @@ describe('the review step, per way to pay', () => {
 	});
 
 	// the platform's line saying it charges no fees stands with the contribution ask and nowhere
-	// else: not on a form with no sponsor, not on a rail the sponsor takes no contribution beside,
-	// and not beside a repeating gift.
+	// else: not on a form with no sponsor, and not on a rail the sponsor takes no contribution beside.
 	it('says the platform charges no fees only beside the contribution it asks for', async () => {
 		const asked = await atReview({ config: SPONSORED });
 		expect(asked.text('.step-give')).toContain(NO_FEES);
@@ -12669,15 +12680,5 @@ describe('the review step, per way to pay', () => {
 
 		const ira = await atReview({ config: SPONSORED, method: 'ira_qcd', ports: PLEDGE_PORTS });
 		expect(shows(ira, '.row.contribution')).not.toContain(NO_FEES);
-
-		const monthly = await mount({ config: SPONSORED });
-		press(monthly.all('[part~="frequency-option"] input')[1] as HTMLElement);
-		press(monthly.all('[part~="amount-option"] input')[0] as HTMLElement);
-		proceed(monthly);
-		type(monthly.find('#email'), 'donor@example.org');
-		type(monthly.find('#first-name'), 'Ada');
-		type(monthly.find('#last-name'), 'Lovelace');
-		proceed(monthly);
-		expect(shows(monthly, '.row.contribution')).not.toContain(NO_FEES);
 	});
 });

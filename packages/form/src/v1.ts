@@ -288,6 +288,9 @@ export type FeeRule = {
 	 *
 	 * applied last, to `min(proportional, capMinor) + fixedMinor`: a DAF grant's price is
 	 * `{ percent: 0.029, fixedMinor: 0, roundUpMinor: 100 }`, 2.9% rounded up to a whole dollar.
+	 *
+	 * with a contribution beside the gift, the whole total is rounded up to it instead
+	 * (`estimateWithContribution` in ./fee.ts).
 	 */
 	readonly roundUpMinor?: number;
 };
