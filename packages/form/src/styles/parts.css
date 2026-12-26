@@ -857,11 +857,12 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * every row above another row of tiles is full. let each tile draw its own
  * part of the horizontal so both ends follow the grid's actual edges, even
  * when the browser rounds the three column widths differently. the entry
- * uses ::after for its full-width line because ::before holds the focus ring.
+ * uses ::after for its full-width line because ::before holds the outline
+ * forced-colors paints on focus.
  *
- * the tiles and entry resolve --_sp1 at the tray's type size, so the lines
- * stay centred in the gaps defined in ./layout.css. the focus ring overlaps
- * the nearest line by half a pixel at the default size.
+ * the tiles and entry resolve --_sp2 at the tray's type size, so the lines
+ * stay centred in the gaps defined in ./layout.css, clear of a raised box on
+ * either side.
  *
  * --_n6 is too faint on the tray's --_n3 fill. keep the dividers at --_n7
  * even when a refused amount changes the colour of the outer edge.
@@ -881,39 +882,39 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 .tiles > .other::after {
 	inline-size: var(--_border);
 	inset-block: 0;
-	inset-inline-start: calc(100% + (var(--_sp1) - var(--_border)) / 2);
+	inset-inline-start: calc(100% + (var(--_sp2) - var(--_border)) / 2);
 }
 
 .tiles > .other::after {
-	inset-inline-start: calc(200% + (3 * var(--_sp1) - var(--_border)) / 2);
+	inset-inline-start: calc(200% + (3 * var(--_sp2) - var(--_border)) / 2);
 }
 
 /* reach the far edge of the horizontal at each crossing. */
 .tiles > label:nth-child(n + 4)::before,
 .tiles > .other::after {
-	inset-block-start: calc(-1 * (var(--_sp1) + var(--_border)) / 2);
+	inset-block-start: calc(-1 * (var(--_sp2) + var(--_border)) / 2);
 }
 
 /* raw-length-ok: as above. */
 .tiles > label:has(~ label:nth-child(3n + 1), ~ .entry:not([hidden]))::before,
 .tiles:has(> .entry:not([hidden])) > .other::after {
-	inset-block-end: calc(-1 * (var(--_sp1) + var(--_border)) / 2);
+	inset-block-end: calc(-1 * (var(--_sp2) + var(--_border)) / 2);
 }
 
 .tiles > label:not(.other)::after {
 	inset-inline: 0;
-	inset-block-end: calc(-1 * (var(--_sp1) + var(--_border)) / 2);
+	inset-block-end: calc(-1 * (var(--_sp2) + var(--_border)) / 2);
 	block-size: var(--_border);
 }
 
 /* raw-length-ok: as above. */
 .tiles > label:nth-child(3n + 2):not(.other)::after {
-	inset-inline: calc(-1 * var(--_sp1));
+	inset-inline: calc(-1 * var(--_sp2));
 }
 
 .tiles:not(.bare) > .entry::after {
 	inset-inline: 0;
-	inset-block-start: calc(-1 * (var(--_sp1) + var(--_border)) / 2);
+	inset-block-start: calc(-1 * (var(--_sp2) + var(--_border)) / 2);
 	block-size: var(--_border);
 }
 
@@ -2876,7 +2877,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  *
  * `:focus-visible` only: a pointer press on a tile must not leave a ring behind it. the ring hugs
  * the control's own edge with no offset, so what is ringed is unambiguous on a card where controls
- * sit two tile-gaps apart.
+ * sit a tile-gap apart.
  *
  * on an amount box the ring goes round the whole box on a layer of its own rather than on the input
  * or the surface: the surface is the part a host restyles, and a host's `::part()` rule outranks any
@@ -2977,17 +2978,16 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * own, its `::before` over its padding box, which a page clearing the part's shadow or outline does
  * not reach.
  *
- * on a tray of tiles it takes the marked controls' construction — a band of `--_n1` laid against the
- * box's edge first and the ring outside it — so the ring meets the card on its outside and the
- * near-white on its inside, and never shares a boundary with the tray's own fill.
+ * on a tray of tiles it draws no ring: the box opens under the other tile that chose it, white on
+ * the tray's fill, and the caret in it says where the keys are.
  *
  * on a bare tray the surface is a field like any other and rings as one: the field's ring is its
  * edge recoloured and the ring flush outside it (`[part~='field']:focus-visible` above). the layer
  * stands inside that edge, so one shadow spread across the edge's width and the ring's paints both,
  * over the surface's border rather than beside it.
  *
- * the layer carries the transparent outline the first rule in this group gives a control, so
- * forced-colors, which drops both shadows, still paints one around the box.
+ * on either tray the layer carries the transparent outline the first rule in this group gives a
+ * control, so forced-colors still paints one around the box.
  */
 [part~='amount-input'] input:focus-visible {
 	outline: none;
@@ -3000,9 +3000,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	inset: 0;
 	border-radius: inherit;
 	outline: var(--_focus-width) solid transparent;
-	box-shadow:
-		0 0 0 var(--_border) var(--_n1),
-		0 0 0 calc(var(--_border) + var(--_focus-width)) var(--_focus-ring);
 	pointer-events: none;
 }
 
@@ -3089,10 +3086,10 @@ button.step-dot:focus-visible .step-mark {
 /*
  * a tile on the amount tray, chosen or not, rings in the registry button's outline
  * (`.ds-btn:focus-visible` in ../registry/styles/button-css.css), at the strong border weight, laid
- * against the tile with no offset: the tiles stand `--_sp1` apart (`.tiles` in ./layout.css), and a
- * ring stood off by its own width would reach that whole gap and meet the next tile. the outline is
- * the ring itself, which forced-colors paints in the user's own colour. the card's ring shadow is
- * taken off the tile here, so a chosen tile keeps its lift under the outline.
+ * against the tile with no offset: a line runs down the middle of each gap (`.tiles` in
+ * ./layout.css), and a ring stood off by its own width would reach it. the outline is the ring
+ * itself, which forced-colors paints in the user's own colour. the card's ring shadow is taken off
+ * the tile here, so a chosen tile keeps its lift under the outline.
  */
 .tiles > [part~='amount-option']:has(:focus-visible) {
 	outline: var(--_border-strong) solid var(--_focus-ring);
@@ -3152,12 +3149,12 @@ button.step-dot:focus-visible .step-mark {
 /*
  * on an invalid control the ring itself carries the state rather than sitting beside it. one error
  * is one red border per group: a tray of tiles draws it round the whole tray
- * (`.tiles:not(.bare):has(> [part~='invalid'])` above), so the tiles and the amount box standing in
- * it keep the ring they always take and draw no red of their own. the amount box carries the state
- * alone only on a bare tray, where it is the outermost box and rings through its ring layer,
- * because the token is on the part and the input inside it is what takes the focus; the ring spans
- * its edge as the ordinary one does there, and the edge is already the danger, so the two read as
- * one mark.
+ * (`.tiles:not(.bare):has(> [part~='invalid'])` above), so the tiles standing in it keep the ring
+ * they always take, and neither they nor the amount box draws a red of its own. the amount box
+ * carries the state alone only on a bare tray, where it is the outermost box and rings through its
+ * ring layer, because the token is on the part and the input inside it is what takes the focus; the
+ * ring spans its edge as the ordinary one does there, and the edge is already the danger, so the two
+ * read as one mark.
  */
 [part~='invalid']:where(:not(.ds-float-input)):focus-visible {
 	box-shadow: 0 0 0 var(--_focus-width) var(--_bad-edge);

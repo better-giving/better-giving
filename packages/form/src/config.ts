@@ -135,7 +135,8 @@ function providers(value: unknown): readonly Provider[] {
  * stripped quotes the uncapped rate, which is the over-collection the field exists to prevent.
  *
  * the rounding step is read the same way, as a whole positive amount: a step of nothing rounds to
- * nothing, and a rule kept with its step stripped quotes under the rounded fee the rail charges.
+ * nothing, and a rule kept with its step stripped states a covered total with cents, which a fund
+ * does not grant.
  */
 function feeRule(value: unknown): FeeRule | null {
 	const source = record(value);

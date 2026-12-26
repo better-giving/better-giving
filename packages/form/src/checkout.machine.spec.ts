@@ -355,6 +355,28 @@ describe('the amount step', () => {
 		expect(actor.getSnapshot().value).toBe('amount');
 	});
 
+	it('refuses cents on a gift from a fund, which grants whole dollars, and not on a card', () => {
+		const { actor } = harness({ config: { ...CONFIG, paymentMethods: ['card', 'daf'] } });
+		actor.send({ type: 'PICK_METHOD', method: 'daf' });
+		actor.send({ type: 'SET_AMOUNT', amountMinor: 2550 });
+		actor.send({ type: 'CONTINUE' });
+		expect(actor.getSnapshot().value).toBe('amount');
+
+		actor.send({ type: 'PICK_METHOD', method: 'card' });
+		actor.send({ type: 'CONTINUE' });
+		expect(actor.getSnapshot().value).toBe('details');
+
+		// back on the step with the amount kept, the fund's rail is held to it again.
+		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+		actor.send({ type: 'PICK_METHOD', method: 'daf' });
+		actor.send({ type: 'GO_TO_STEP', step: 'details' });
+		expect(actor.getSnapshot().value).toBe('amount');
+
+		actor.send({ type: 'SET_AMOUNT', amountMinor: 2500 });
+		actor.send({ type: 'CONTINUE' });
+		expect(actor.getSnapshot().value).toBe('details');
+	});
+
 	it('takes the amount back out of the draft when the donor withdraws it', () => {
 		// a donor who deletes what they typed has un-decided the amount, and the draft is where
 		// that has to land: an amount left in it is a gift the next press would carry into the
@@ -5080,19 +5102,6 @@ describe('the contribution row', () => {
 			expect(actor.getSnapshot().context.contribution).toMatchObject({ pick: null });
 		}
 	);
-
-	it('leaves the cents of a fund’s gift as they are where nothing is contributed', () => {
-		const { actor } = contributing(
-			{ ...CONFIG, paymentMethods: ['card', 'daf'] },
-			{ method: 'daf' }
-		);
-		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
-		actor.send({ type: 'SET_AMOUNT', amountMinor: 2550 });
-		actor.send({ type: 'CONTINUE' });
-		actor.send({ type: 'CONTINUE' });
-		actor.send({ type: 'TOGGLE_FEE_COVERAGE' });
-		expect(openFund(actor)).toMatchObject({ amountMinor: 2550 });
-	});
 
 	it('drops the contribution for good where the quote leaves out the one it was sent', async () => {
 		const { actor } = contributing(SPONSORED, {

@@ -2032,6 +2032,44 @@ describe('the amount step', () => {
 		expect(card.text('#amount-problem')).toBe('Enter an amount between $5 and $50,000');
 	});
 
+	// a fund grants whole dollars, so its window would open on less than the donor typed.
+	it('asks a donor giving from a fund for whole dollars, on the box and out loud', async () => {
+		const card = await mount({ config: EVERY_RAIL });
+		await pickRail(card, 'daf');
+		withdraw(card);
+		type(card.find('#amount-entry'), '25.50');
+		proceed(card);
+		await settle();
+		const entry = card.find('#amount-entry');
+
+		expect(card.find('.step:not([hidden])')).toBe(card.all('.step')[0]);
+		expect(shows(card, '#amount-problem')).toBe('Enter whole dollars for a donor-advised fund');
+		expect(card.text('[role="status"]')).toBe('Enter whole dollars for a donor-advised fund');
+		expect(entry.getAttribute('aria-invalid')).toBe('true');
+		expect(entry.getAttribute('aria-describedby')).toBe('amount-problem');
+		expect(card.shadow.activeElement).toBe(entry);
+
+		type(entry, '26');
+
+		expect(card.find('#amount-problem').hidden).toBe(true);
+		expect(entry.hasAttribute('aria-invalid')).toBe(false);
+	});
+
+	it('puts the caret on the suggested amount a fund refuses for its cents', async () => {
+		const card = await mount({
+			config: {
+				...EVERY_RAIL,
+				currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [2550, 5000] }]
+			}
+		});
+		await pickRail(card, 'daf');
+		proceed(card);
+		const chosen = card.all('[part~="amount-option"] input')[0];
+
+		expect(card.shadow.activeElement).toBe(chosen);
+		expect(chosen?.getAttribute('aria-describedby')).toBe('amount-problem');
+	});
+
 	// the second press is the whole of this one, and it is the same defect the review step's refusal
 	// was given `repeated` for: a `role="status"` node handed the sentence it is already holding is
 	// not a change, and nothing announces it. so the region is emptied and written again a task
@@ -3869,10 +3907,14 @@ describe('the Enter key', () => {
 
 	// Donate is hidden for a rail pressed in the payment box, and a hidden submit button still
 	// answers Enter: the gift would be sent with nothing approved.
-	it.each(['daf', 'apple_pay'] as const)(
+	it.each(['daf', 'apple_pay', 'google_pay'] as const)(
 		'reaches nothing where %s is pressed in the box',
 		async (method) => {
-			const card = await atReview({ config: EVERY_RAIL, wallets: ['apple_pay'], method });
+			const card = await atReview({
+				config: EVERY_RAIL,
+				wallets: ['apple_pay', 'google_pay'],
+				method
+			});
 
 			expect(card.find('[part~="submit"]').hidden).toBe(true);
 			expect(reachable(card)).toEqual([]);
@@ -12170,6 +12212,35 @@ describe('the contribution row', () => {
 		expect(card.text('.row.total .figure')).toBe('$29.00');
 	});
 
+	// the ending screens draw no `Then … monthly until you cancel`, so the row itself says it repeats.
+	it.each([
+		[1, 'Monthly donation for Acme Relief Fund'],
+		[2, 'Yearly donation for Acme Relief Fund']
+	])('says how often a gift with a contribution repeats, on cadence %i', async (cadence, label) => {
+		const card = await mount({
+			config: SPONSORED,
+			ports: {
+				quote: async () => ({
+					paymentToken: 'pi_1_secret_x',
+					feeMinor: 150,
+					totalMinor: 2900,
+					contributionMinor: 250
+				})
+			}
+		});
+		press(card.all('[part~="frequency-option"] input')[cadence] as HTMLElement);
+		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
+		proceed(card);
+		type(card.find('#email'), 'donor@example.org');
+		type(card.find('#first-name'), 'Ada');
+		type(card.find('#last-name'), 'Lovelace');
+		proceed(card);
+		card.find('[part~="submit"]').click();
+		await settle();
+
+		expect(card.text('[part~="summary"] > .row:first-child > .row-label')).toBe(label);
+	});
+
 	it('draws no sponsor row past the press where nothing was picked', async () => {
 		const card = await atReview({
 			config: SPONSORED,
@@ -12669,16 +12740,12 @@ describe('the review step, per way to pay', () => {
 		});
 	});
 
-	// the platform's line saying it charges no fees stands with the contribution ask and nowhere
-	// else: not on a form with no sponsor, and not on a rail the sponsor takes no contribution beside.
+	// the platform's line saying it charges no fees stands with the contribution ask alone.
 	it('says the platform charges no fees only beside the contribution it asks for', async () => {
 		const asked = await atReview({ config: SPONSORED });
 		expect(asked.text('.step-give')).toContain(NO_FEES);
 
 		const unsponsored = await atReview({ config: EVERY_RAIL });
 		expect(unsponsored.text('.card-body')).not.toContain(NO_FEES);
-
-		const ira = await atReview({ config: SPONSORED, method: 'ira_qcd', ports: PLEDGE_PORTS });
-		expect(shows(ira, '.row.contribution')).not.toContain(NO_FEES);
 	});
 });

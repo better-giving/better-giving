@@ -366,11 +366,16 @@ export type Payer = {
  * yet one the gift can be decided at. the two are apart because only the first has a sentence: the
  * bounds are the currency's, and no copy names a quantity that is missing, so a renderer marks that
  * box alone.
+ *
+ * `cents` is a gift inside the bounds and off the step the rail grants in (`FeeRule.roundUpMinor` in
+ * ./v1.ts): a donor-advised fund's window opens on the whole dollars and drops the rest, so the donor
+ * would approve less than the review step stated.
  */
 export type AmountDecision =
 	/** a stock picked with no ticker named yet: the pill is what names one. */
 	| 'unit'
 	| 'amount'
+	| 'cents'
 	| 'quantity'
 	| 'note'
 	| 'tribute-honoree'
@@ -413,24 +418,28 @@ export const MAX_TRIBUTE_EMAIL = 320;
  * function is ever handed that is short of a frequency, and a decision nothing can be missing is
  * not one a press can be refused for. `completeAmount` below still narrows the field, which is a
  * type doing its job rather than a rule anybody reports.
+ *
+ * `stepMinor` is the step the picked rail grants in, absent where it takes the minor unit.
  */
 export function missingAmountDecisions(
 	draft: AmountDraft,
 	config: FormConfig,
-	pricedMinor: number | null = null
+	pricedMinor: number | null = null,
+	stepMinor = 1
 ): readonly AmountDecision[] {
 	const { note } = draft;
 	const missing: AmountDecision[] = [];
+	const giftMinor = giftMinorOf(draft, config, pricedMinor);
 
 	if (draft.unit?.kind === 'stock' && draft.unit.ticker.trim() === '') missing.push('unit');
-	if (giftMinorOf(draft, config, pricedMinor) === null) {
+	if (giftMinor === null) {
 		// a coin amount with an estimate was priced outside the bounds, which is the currency's refusal.
 		const priced =
 			draft.unit?.kind === 'coin' &&
 			canonicalDecimal(draft.quantity ?? '') !== null &&
 			pricedMinor !== null;
 		missing.push(isInKind(draft.unit) && !priced ? 'quantity' : 'amount');
-	}
+	} else if (giftMinor % stepMinor !== 0) missing.push('cents');
 	// trimmed, because that is what `completeAmount` carries: a note of spaces reaches the endpoint
 	// as nothing at all, so accepting it here would be a press refused nowhere and a note nobody
 	// sent. an absent note is a donor who asked for none and is short of nothing.

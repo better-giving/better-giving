@@ -483,8 +483,8 @@ export type ContributionPick = number | 'custom';
  *
  * `pick` is `null` until the donor picks, which is how the row opens whatever `Contribution.startsAt`
  * says. `typedMinor` is the custom box, `null` while it is empty. `refusal` is set where the box was
- * left, or Donate or a fund's button pressed, holding no amount or one past the cap, and cleared by
- * the next keystroke.
+ * left, or Donate, a wallet's or a fund's button pressed, holding no amount or one past the cap, and
+ * cleared by the next keystroke.
  *
  * what it adds to the charge is `contributionMinor` below, never `typedMinor`.
  */
@@ -1515,16 +1515,22 @@ function heldOutOfBounds(context: CheckoutContext): number | null {
 }
 
 /**
- * the amount step's decisions still missing — `missingAmountDecisions` in ./value.ts over the draft
- * and the estimate of its coin amount. a press is refused for them, or held where the price on its way
- * is all it lacks (`awaitsOnlyItsPrice`). exported for ./connect.ts, so the refusal a screen names and
- * the guards on `CONTINUE` are one reading.
+ * the amount step's decisions still missing — `missingAmountDecisions` in ./value.ts over the draft,
+ * the estimate of its coin amount and the picked rail's step. a press is refused for them, or held
+ * where the price on its way is all it lacks (`awaitsOnlyItsPrice`). exported for ./connect.ts, so the
+ * refusal a screen names and the guards on `CONTINUE` are one reading.
  */
 export function missingAmount(context: CheckoutContext): readonly AmountDecision[] {
+	const method = pickedMethod(context);
+	const rule =
+		method === undefined
+			? undefined
+			: feeRuleIn(context.config.currencies, pickedCurrency(context).code, method);
 	const missing = missingAmountDecisions(
 		context.draft,
 		context.config,
-		pricedMinor(context) ?? heldOutOfBounds(context)
+		pricedMinor(context) ?? heldOutOfBounds(context),
+		rule?.roundUpMinor
 	);
 	const { unit } = context.draft;
 	// a coin the account refused on this card is refused again (`refusedCoins`), so its amount is not
