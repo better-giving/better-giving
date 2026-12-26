@@ -558,7 +558,7 @@ it('draws the form as a picture nothing can press, and says so where it takes no
 	await vi.dynamicImportSettled();
 
 	const { root: live } = screen({ status: 'live', over: drawn() });
-	expect(live.querySelector('bg-donate-form')).not.toBeNull();
+	expect(live.querySelector('[inert] bg-donate-form')).not.toBeNull();
 	expect(live.textContent).not.toContain(DISABLED);
 });
 

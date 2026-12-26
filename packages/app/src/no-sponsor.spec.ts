@@ -30,7 +30,7 @@ const LEFT_OVER: Readonly<Record<string, number>> = {
 	'packages/form/src/config.ts': 23,
 	'packages/form/src/connect.spec.ts': 10,
 	'packages/form/src/connect.ts': 7,
-	'packages/form/src/element.dom.spec.ts': 81,
+	'packages/form/src/element.dom.spec.ts': 80,
 	'packages/form/src/element.ts': 2,
 	'packages/form/src/fee.spec.ts': 1,
 	'packages/form/src/styles/parts.css': 5,
