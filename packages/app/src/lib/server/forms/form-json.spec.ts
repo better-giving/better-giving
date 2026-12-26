@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MAX_SUGGESTED_AMOUNTS } from '../../forms/amounts';
 import {
 	decodeAllowedOrigins,
+	decodeGivingChoice,
 	decodeSuggestedAmounts,
 	encodeAllowedOrigins,
 	encodeSuggestedAmounts
@@ -93,6 +94,23 @@ describe('the JSON column seam', () => {
 		expect(decodeSuggestedAmounts(`[${Number.MAX_SAFE_INTEGER}]`)).toEqual([
 			Number.MAX_SAFE_INTEGER
 		]);
+	});
+
+	it('reads a choice of ways to give in the order it was stored, dropping what it cannot read', () => {
+		expect(
+			decodeGivingChoice({
+				paymentMethods: '["paypal","card","cheque","paypal"]',
+				frequencies: '["monthly","weekly","one_time"]'
+			})
+		).toEqual({ paymentMethods: ['paypal', 'card'], frequencies: ['one_time', 'monthly'] });
+	});
+
+	it.each([
+		[null, null],
+		['["cheque"]', '["one_time"]'],
+		['["card"]', 'not json']
+	])('reads %s and %s as no choice', (paymentMethods, frequencies) => {
+		expect(decodeGivingChoice({ paymentMethods, frequencies })).toBeNull();
 	});
 
 	it('reads back no more amounts than a form may be saved with', () => {

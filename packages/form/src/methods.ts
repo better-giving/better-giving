@@ -8,7 +8,7 @@
 import { methodInCurrency, type MethodCurrencyRefusal } from './currency';
 import { estimateFee, feeRuleIn } from './fee';
 import { formatMinor, oneMajorUnit } from './money';
-import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS, type FormConfig, type PaymentMethod } from './v1';
+import { PAYMENT_METHOD_LABELS, type FormConfig, type PaymentMethod } from './v1';
 
 /** what a rail costs the donor beside card: less, more, or nothing at all. */
 export type MethodCost = { readonly kind: 'saves' | 'more' | 'none'; readonly words: string };
@@ -44,7 +44,7 @@ const REFUSAL_WORDS: Readonly<Record<MethodCurrencyRefusal, { name: string; tag:
 
 /** what the first step stands on when the drawer lists its rows. */
 export type MethodStanding = {
-	/** the rails the drawer lists, in any order; the rows take the design's. */
+	/** the rails the drawer lists, in the order its rows take. */
 	readonly offered: readonly PaymentMethod[];
 	readonly picked: PaymentMethod | undefined;
 	/** the `FormCurrency.code` picked on the pill. */
@@ -58,7 +58,7 @@ export function methodRows(
 	config: Pick<FormConfig, 'currencies' | 'locale'>,
 	standing: MethodStanding
 ): readonly MethodRow[] {
-	return PAYMENT_METHODS.filter((method) => standing.offered.includes(method)).map((method) => {
+	return standing.offered.map((method) => {
 		const label = PAYMENT_METHOD_LABELS[method];
 		const taken = methodInCurrency(method, standing.currency);
 		const refusal = taken.ok ? null : taken.reason;

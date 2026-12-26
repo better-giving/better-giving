@@ -115,6 +115,7 @@ import {
 	givesOnce,
 	isInKind,
 	ONE_TIME_RAILS,
+	restingRail,
 	type AmountDecision,
 	type AmountDraft,
 	type FormValue,
@@ -130,7 +131,6 @@ import {
 	DONATION_STATES,
 	FREQUENCIES,
 	MAX_CONTRIBUTION_MINOR,
-	PAYMENT_METHODS,
 	type DonationStatus,
 	type FeeRule,
 	type FormConfig,
@@ -199,7 +199,7 @@ export type CheckoutInput = {
  * `undefined` where the config offers no cadence at all, which no config the machine is handed ever
  * is: `parseConfig` in ./config.ts returns `null` on an empty `frequencies`, and a card that fails
  * to parse never renders. the branch is kept because it is `find`'s answer rather than a state,
- * which is the reading `displayRail` below is under for the same reason.
+ * which is the reading `pickedMethod` below is under for the same reason.
  */
 function settledDraft(config: FormConfig): AmountDraft {
 	const frequency = FREQUENCIES.find((offered) => config.frequencies.includes(offered));
@@ -216,7 +216,9 @@ function settledDraft(config: FormConfig): AmountDraft {
  * monthly is taken only where the form offers it, because a cadence the deployment cannot charge is
  * never offered (CLAUDE.md, repeating gifts) — so the flag is dropped rather than seeding a chip the
  * card does not draw. the dedication opens exactly as `TOGGLE_TRIBUTE` opens it, on
- * `OPENED_TRIBUTE` with nothing typed. either is a starting point the donor changes with the same
+ * `OPENED_TRIBUTE` with nothing typed. a form that lists a coin or stock first opens as the drawer's
+ * pick of it would leave the step (`draftOnMethod`), since either is counted in a box of its own.
+ * each is a starting point the donor changes with the same
  * events as ever, and nothing past this step can tell it from their own choice.
  *
  * a resumed flow takes it the same as a fresh one: the page load a bank returns to remembers
@@ -226,14 +228,18 @@ function settledDraft(config: FormConfig): AmountDraft {
  * overrides none of it.
  */
 function openingDraft(input: CheckoutInput): AmountDraft {
-	const settled = settledDraft(input.config);
-	const { opening } = input;
-	const monthly = opening?.monthly === true && input.config.frequencies.includes('monthly');
-	return {
+	const { config, ports, opening } = input;
+	const settled = settledDraft(config);
+	const monthly = opening?.monthly === true && config.frequencies.includes('monthly');
+	const draft: AmountDraft = {
 		...settled,
 		...(monthly ? { frequency: 'monthly' } : {}),
 		...(opening?.dedication === true ? { tribute: OPENED_TRIBUTE } : {})
 	};
+	const resting = restingRail(config, draft.frequency, unitsOffered({ config, ports }));
+	return resting === 'crypto' || resting === 'stock'
+		? draftOnMethod({ config, draft }, resting)
+		: draft;
 }
 
 /**
@@ -1094,19 +1100,6 @@ function flatTribute(tribute: FormValue['tribute']): Partial<QuoteRequest> {
 }
 
 /**
- * the rail the first step rests on where the form takes no card (`pickedMethod`): the first rail the
- * deployment offers, in the order ./v1.ts lists them.
- *
- * `undefined` where the config offers no rail at all, which no config the machine is handed ever is:
- * `parseConfig` in ./config.ts returns `null` on an empty `paymentMethods`, and a card that fails to
- * parse never renders. the branch is kept because it is `find`'s answer rather than a state — a
- * total return type is what would let it be dropped.
- */
-function displayRail(config: FormConfig): PaymentMethod | undefined {
-	return PAYMENT_METHODS.find((method) => config.paymentMethods.includes(method));
-}
-
-/**
  * the fee the donor is shown before authority has spoken, or `null` when there is none to show: on
  * the gift and any contribution beside it together, which is the one fee the processor takes.
  *
@@ -1292,8 +1285,10 @@ export function pledgeIsOffered(
  * picking one is what makes the gift one-time. exported for ./connect.ts, which draws the pill off
  * it, so the pill and the guard on `SET_UNIT` are one answer.
  */
-export function unitsOffered(context: CheckoutContext): { coin: boolean; stock: boolean } {
-	const { config, ports } = context;
+export function unitsOffered({ config, ports }: Pick<CheckoutContext, 'config' | 'ports'>): {
+	coin: boolean;
+	stock: boolean;
+} {
 	const oneTime = config.frequencies.includes('one_time');
 	return {
 		coin:
@@ -1333,13 +1328,20 @@ export function pickedCurrency(context: CheckoutContext): FormCurrency {
 }
 
 /**
- * the rail the first step's button names: the drawer's pick, or card, which the step rests on, where
- * the form takes card and the first rail it does take where it does not.
+ * the rail the first step's button names: the drawer's pick, or the one the step rests on
+ * (`restingRail` in ./value.ts), so a cadence the first rail does not take moves the button to the
+ * first that does. a coin or stock is never rested on here: it is a pick, which `openingDraft`
+ * makes for the donor where the form lists one first.
+ *
+ * `undefined` where no rail takes the gift, which no config the machine is handed comes to:
+ * `parseConfig` in ./config.ts returns `null` on an empty `paymentMethods`, and a card that fails to
+ * parse never renders.
  */
-export function pickedMethod(context: CheckoutContext): PaymentMethod | undefined {
+export function pickedMethod(
+	context: Pick<CheckoutContext, 'config' | 'draft'>
+): PaymentMethod | undefined {
 	const { config, draft } = context;
-	if (draft.method !== undefined) return draft.method;
-	return config.paymentMethods.includes('card') ? 'card' : displayRail(config);
+	return draft.method ?? restingRail(config, draft.frequency, { coin: false, stock: false });
 }
 
 /**
@@ -1376,7 +1378,10 @@ export function methodIsPickable(context: CheckoutContext, method: PaymentMethod
  * pick displaced, as they were. the coin opens on the one the pill holds, else Bitcoin where it is
  * served, else the first by ticker; a stock opens naming no ticker (`'unit'` in ./value.ts).
  */
-function draftOnMethod(context: CheckoutContext, method: PaymentMethod): AmountDraft {
+function draftOnMethod(
+	context: Pick<CheckoutContext, 'config' | 'draft'>,
+	method: PaymentMethod
+): AmountDraft {
 	const { draft } = context;
 	const { quantity: _quantity, displacedCadence, ...rest } = draft;
 	const displaced = givesOnce(draft) ? displacedCadence : draft.frequency;
@@ -1396,7 +1401,7 @@ function draftOnMethod(context: CheckoutContext, method: PaymentMethod): AmountD
 }
 
 /** the coin a crypto pick opens on — see `draftOnMethod`. */
-function openingCoin(context: CheckoutContext): string {
+function openingCoin(context: Pick<CheckoutContext, 'config' | 'draft'>): string {
 	const { draft, config } = context;
 	if (draft.unit?.kind === 'coin') return draft.unit.coin;
 	const coins = [...(config.coins ?? [])].sort((a, b) => a.ticker.localeCompare(b.ticker));
@@ -2613,11 +2618,10 @@ export const checkoutMachine = setup({
 				},
 				/**
 				 * the pill's currency picked. the amount keeps its number, and a rail the new currency does
-				 * not take (`methodInCurrency` in ./currency.ts) gives way to card, as the drawer offers it,
-				 * or on a form with no card to the first rail of money it offers that the new currency
-				 * takes, as the drawer would pick it (`draftOnMethod`), so a cadence a one-time rail
-				 * displaced comes back. a gift is never moved onto a coin or stock, and stays where it is
-				 * when no rail of money takes the new currency.
+				 * not take (`methodInCurrency` in ./currency.ts) gives way to the first rail of money the
+				 * form lists that it does take, as the drawer would pick it (`draftOnMethod`), so a cadence
+				 * a one-time rail displaced comes back. a gift is never moved onto a coin or stock, and stays
+				 * where it is when no rail of money takes the new currency.
 				 */
 				SET_CURRENCY: {
 					guard: 'currencyIsOffered',
@@ -2627,7 +2631,7 @@ export const checkoutMachine = setup({
 							const next = { ...context, draft };
 							const method = pickedMethod(next);
 							if (method === undefined || methodInCurrency(method, event.currency).ok) return draft;
-							const fallback = (['card', ...context.config.paymentMethods] as const).find(
+							const fallback = context.config.paymentMethods.find(
 								(rail) => rail !== 'crypto' && rail !== 'stock' && methodIsPickable(next, rail)
 							);
 							return fallback === undefined ? draft : draftOnMethod(next, fallback);

@@ -1,7 +1,7 @@
 import { act, createElement, type ReactNode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, redirect, useLoaderData } from 'react-router';
-import { expect, it, onTestFinished, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { colourShown, openPicker, pickColour } from '$lib/admin/colour-picker.testing';
 import { toasts } from '$lib/admin/toasts.testing';
 import { RESERVE_HEIGHTS, servedConfig } from '$lib/donate/hydrate-form.testing';
@@ -52,6 +52,7 @@ const RECORD = `/admin/forms/${FORM_ID}`;
 
 type Loaded = Parameters<typeof DonationForm>[0]['loaderData'];
 type Answered = Parameters<typeof DonationForm>[0]['actionData'];
+type Giving = NonNullable<Loaded['giving']>;
 
 /** what a landing hands the record beside it: the card it saved, or a create. */
 type Landing = { saved?: string | null; created?: boolean };
@@ -120,6 +121,11 @@ function record(
 		retiredProgram: null,
 		programMode: 'none',
 		pinnedProgram: null,
+		giving: {
+			offered: { paymentMethods: ['card'], frequencies: ['one_time'] },
+			wallets: [],
+			own: null
+		},
 		liveOffered: liveOffered(status, readiness),
 		giftsBlocked: blocked,
 		saved: null,
@@ -1107,4 +1113,138 @@ it('leaves focus alone when the address points at nothing', async () => {
 	screen();
 	await arrive();
 	expect(document.activeElement).toBe(document.body);
+});
+
+describe('the ways to give', () => {
+	const OFFERED: Giving = {
+		offered: {
+			paymentMethods: ['card', 'paypal', 'venmo'],
+			frequencies: ['one_time', 'monthly', 'yearly']
+		},
+		wallets: ['apple_pay'],
+		own: null
+	};
+
+	/** the input named by exactly `label`, boxes and radios alike. */
+	const pick = (root: HTMLElement, label: string) => {
+		const found = [...root.querySelectorAll('input')].find((input) =>
+			[...(input.labels ?? [])].some((one) => one.textContent?.trim() === label)
+		);
+		if (found === undefined) throw new Error(`the screen drew nothing labelled "${label}"`);
+		return found;
+	};
+
+	const chosen = (body: FormData | undefined) => ({
+		source: body?.get('giving_choice'),
+		methods: body?.getAll('payment_methods'),
+		frequencies: body?.getAll('frequencies')
+	});
+
+	/** moves a method's row one place up by its grip. */
+	const moveUp = (root: HTMLElement, name: string) => {
+		const grip = root.querySelector<HTMLElement>(`button[aria-label^="Reorder ${name},"]`);
+		if (grip === null) throw new Error(`the screen drew no grip for ${name}`);
+		act(() => {
+			grip.dispatchEvent(
+				new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true })
+			);
+		});
+	};
+
+	it('states the site’s while the form follows it, with nothing to save', () => {
+		const { root } = screen({ over: { giving: OFFERED } });
+
+		expect(pick(root, 'Same as the site').checked).toBe(true);
+		expect([...root.querySelectorAll('.adm-ways dd')].map((line) => line.textContent)).toEqual([
+			'Card, PayPal, Venmo',
+			'One-time, Monthly, Yearly'
+		]);
+		expect(saveIn(root, 'settings').getAttribute('aria-disabled')).toBe('true');
+	});
+
+	it('starts the form’s own from the site’s, and posts what is ticked in the order it stands', async () => {
+		const { root, bodies } = screen({ over: { giving: OFFERED } });
+
+		await press(pick(root, 'Just for this form'));
+		moveUp(root, 'PayPal');
+		await press(pick(root, 'Venmo'));
+		await press(pick(root, 'Yearly'));
+		await press(saveIn(root, 'settings'));
+
+		expect(chosen(bodies[0])).toEqual({
+			source: 'own',
+			methods: ['paypal', 'card'],
+			frequencies: ['one_time', 'monthly']
+		});
+		expect(bodies[0]?.getAll('payment_methods_shown')).toEqual(['paypal', 'card', 'venmo']);
+		expect(bodies[0]?.getAll('frequencies_shown')).toEqual(['one_time', 'monthly', 'yearly']);
+	});
+
+	it('opens Save on a move alone, and rests it once the row is back', () => {
+		const own = { paymentMethods: ['card', 'paypal'], frequencies: ['one_time'] } as const;
+		const { root } = screen({ over: { giving: { ...OFFERED, own } } });
+		const save = saveIn(root, 'settings');
+		expect(save.getAttribute('aria-disabled')).toBe('true');
+
+		moveUp(root, 'PayPal');
+		expect(save.getAttribute('aria-disabled')).not.toBe('true');
+
+		moveUp(root, 'Card');
+		expect(save.getAttribute('aria-disabled')).toBe('true');
+	});
+
+	it('goes back to the site’s, posting no list of its own', async () => {
+		const own = { paymentMethods: ['paypal'], frequencies: ['one_time'] } as const;
+		const { root, bodies } = screen({ over: { giving: { ...OFFERED, own } } });
+
+		await press(pick(root, 'Same as the site'));
+		await press(saveIn(root, 'settings'));
+
+		expect(chosen(bodies[0])).toEqual({ source: 'site', methods: [], frequencies: [] });
+	});
+
+	it('refuses Monthly with no method that repeats, under How often, and posts nothing', async () => {
+		const { root, bodies } = screen({ over: { giving: OFFERED } });
+
+		await press(pick(root, 'Just for this form'));
+		await press(pick(root, 'Card'));
+		await press(pick(root, 'PayPal'));
+		await press(pick(root, 'Yearly'));
+		await press(saveIn(root, 'settings'));
+
+		expect(bodies).toHaveLength(0);
+		const said = root.querySelector('.adm-ways [role="alert"]');
+		expect([...(said?.children ?? [])].map((line) => line.textContent)).toEqual([
+			'Monthly needs a method that repeats',
+			'Tick Card or PayPal, or untick Monthly.'
+		]);
+		expect(pick(root, 'Monthly').getAttribute('aria-invalid')).toBe('true');
+
+		await press(pick(root, 'Card'));
+		expect(root.querySelector('.adm-ways [role="alert"]')).toBeNull();
+		await press(saveIn(root, 'settings'));
+		expect(chosen(bodies[0])).toEqual({
+			source: 'own',
+			methods: ['card', 'venmo'],
+			frequencies: ['one_time', 'monthly']
+		});
+	});
+
+	it('keeps the form’s own through a save made while nothing here can take a gift', async () => {
+		const { root, bodies } = screen({
+			over: {
+				giving: {
+					offered: { paymentMethods: [], frequencies: ['one_time'] },
+					wallets: [],
+					own: { paymentMethods: ['paypal'], frequencies: ['one_time'] }
+				}
+			}
+		});
+		expect(root.textContent).not.toContain('Ways to give');
+
+		type(root, 'name', 'Spring appeal 2026');
+		await press(saveIn(root, 'settings'));
+
+		expect(chosen(bodies[0])).toEqual({ source: 'own', methods: [], frequencies: [] });
+	});
 });

@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FormInputValues } from '../../forms/fields';
 import { POSTING_ACCOUNTS } from '../db/accounts';
+import type { GivingChoice } from '../../forms/giving-choice';
 import { createDb, type Db } from '../db/client';
 import {
 	parseFormInput,
@@ -17,6 +18,7 @@ import {
 	FORM_LIST_LIMIT,
 	listForms,
 	readForm,
+	readFormChoices,
 	updateFormProgram,
 	readFormOrigins,
 	readForms,
@@ -461,6 +463,7 @@ describe('readForm', () => {
 			'benefitValueMinor',
 			'brandColour',
 			'currency',
+			'givingChoice',
 			'goalMinor',
 			'id',
 			'landingUrl',
@@ -528,6 +531,43 @@ describe('readFormSites', () => {
 			)
 		);
 		expect(await readFormSites(db)).toEqual(['https://acme.org', 'https://coats.acme.org']);
+	});
+});
+
+describe('readFormChoices', () => {
+	it('names a campaign’s form by its campaign, which is where staff change it', async () => {
+		const other = await insertSecondForm();
+		await run(
+			stmt(
+				`insert into page (id, type, name, slug, form_id, content, published, first_published_at, created_at, updated_at)
+			 values ('pge_coats', 'campaign', 'Winter coats', 'winter-coats', ?, '{}', 1, 0, 0, 0)`,
+				other
+			)
+		);
+		await run(
+			stmt(
+				'update form set benefit_description = ?, benefit_value_minor = ? where id = ?',
+				'a coat',
+				400,
+				other
+			)
+		);
+		expect(await readFormChoices(db)).toEqual([
+			{
+				id: other,
+				name: 'Winter coats',
+				campaignId: 'pge_coats',
+				givingChoice: null,
+				givesBack: true
+			},
+			{
+				id: PRIMARY_FORM_ID,
+				name: 'General Fund',
+				campaignId: null,
+				givingChoice: null,
+				givesBack: false
+			}
+		]);
 	});
 });
 
@@ -984,7 +1024,7 @@ describe('updateFormProgram', () => {
 describe('updateFormSettings', () => {
 	it('writes every box of the card in one save, and leaves the sites', async () => {
 		const { id } = await created(submitted());
-		expect(await updateFormSettings(db, id, await at(id), settingsOf())).toBe('saved');
+		expect(await updateFormSettings(db, id, await at(id), settingsOf(), null)).toBe('saved');
 		expect(await readForm(db, id)).toMatchObject({
 			name: 'In mywebsite.com',
 			status: 'draft',
@@ -1013,7 +1053,7 @@ describe('updateFormSettings', () => {
 	])('writes no box at all when the answer is `%s`', async (answer, version, input) => {
 		const { id } = await created(submitted());
 		const before = await readForm(db, id);
-		expect(await updateFormSettings(db, id, await version(id), input)).toBe(answer);
+		expect(await updateFormSettings(db, id, await version(id), input, null)).toBe(answer);
 		expect(await readForm(db, id)).toEqual(before);
 	});
 
@@ -1024,16 +1064,28 @@ describe('updateFormSettings', () => {
 		const { id: other } = await created(submitted());
 		await run(stmt(`update program set status = 'archived', archived_at = 0 where id = ?`, GALA));
 
-		expect(await updateFormSettings(db, id, await at(id), settingsOf(pin))).toBe('saved');
+		expect(await updateFormSettings(db, id, await at(id), settingsOf(pin), null)).toBe('saved');
 		expect(await readForm(db, id)).toMatchObject({ name: 'In mywebsite.com', programId: GALA });
-		expect(await updateFormSettings(db, other, await at(other), settingsOf(pin))).toBe(
+		expect(await updateFormSettings(db, other, await at(other), settingsOf(pin), null)).toBe(
 			'unknown_program'
 		);
+	});
+
+	it('gives a form its own ways to give, in their order, and takes them back', async () => {
+		const { id } = await created(submitted());
+		expect((await readForm(db, id))?.givingChoice).toBeNull();
+
+		const own: GivingChoice = { paymentMethods: ['paypal', 'card'], frequencies: ['monthly'] };
+		await updateFormSettings(db, id, await at(id), settingsOf(), own);
+		expect((await readForm(db, id))?.givingChoice).toEqual(own);
+
+		await updateFormSettings(db, id, await at(id), settingsOf(), null);
+		expect((await readForm(db, id))?.givingChoice).toBeNull();
 	});
 
 	it('answers `gone` for an archived form', async () => {
 		const { id } = await created(submitted());
 		await archiveForm(db, id);
-		expect(await updateFormSettings(db, id, await at(id), settingsOf())).toBe('gone');
+		expect(await updateFormSettings(db, id, await at(id), settingsOf(), null)).toBe('gone');
 	});
 });

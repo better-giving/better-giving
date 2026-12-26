@@ -147,6 +147,25 @@ export const ONE_TIME_RAILS: readonly PaymentMethod[] = [
 	'ira_qcd'
 ];
 
+/**
+ * the rail the first step stands on before the donor picks one: the first the form serves that takes
+ * a gift at `frequency`, a coin or stock only where the step offers one (`inKind`). a wallet is
+ * passed over for any other rail, since only a device that has it can pay with it.
+ */
+export function restingRail(
+	{ paymentMethods }: { readonly paymentMethods: readonly PaymentMethod[] },
+	frequency: Frequency | undefined,
+	inKind: { readonly coin: boolean; readonly stock: boolean }
+): PaymentMethod | undefined {
+	const once = frequency === undefined || frequency === 'one_time';
+	const takes = paymentMethods.filter((method) => {
+		if (!once && ONE_TIME_RAILS.includes(method)) return false;
+		if (method === 'crypto') return inKind.coin;
+		return method === 'stock' ? inKind.stock : true;
+	});
+	return takes.find((method) => method !== 'apple_pay' && method !== 'google_pay') ?? takes[0];
+}
+
 /** whether the draft stands on a gift that is one-time whatever the cadence control holds. */
 export function givesOnce(draft: Pick<AmountDraft, 'unit' | 'method'>): boolean {
 	return (

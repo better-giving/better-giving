@@ -16,6 +16,7 @@ import { formatMinor } from '../../donations/money';
 import { sharesText } from '../../donations/shares';
 import { majorText } from '../../forms/amounts';
 import { benefitOf, takesBenefit } from '../../forms/benefit';
+import { choiceTakes, type GivingChoice } from '../../forms/giving-choice';
 import { type ChallengeCheck, type ChallengeResult, challengeKind } from '../api/challenge';
 import type { Db } from '../db/client';
 import { donation, mintGiftMatchToken, payment, type PledgeMethod } from '../db/schema';
@@ -360,7 +361,7 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 	// ../forms/published-config.ts, which only the config route composes. so a donor on a cached
 	// page holding a rail this deployment has since stopped offering is charged rather than turned
 	// away (CLAUDE.md), and so is every donor mid-checkout on an account whose last capability just
-	// went to `pending`.
+	// went to `pending`. what staff left out is refused all the same (`choiceTakes` below).
 	//
 	// a pledge reads neither: `mintPledge` below takes nothing from the config's cadences or
 	// processor rails, so a slow processor is no pledging donor's wait.
@@ -387,12 +388,12 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 			form: served.form
 		};
 	}
-	const { config, form } = served;
+	const { config, form, choice } = served;
 
 	// a stock or IRA (QCD) gift is a pledge saved rather than a payment minted, and its own branch:
 	// the same ladder above it and the same challenge inside it, and no processor anywhere.
 	if (pledging) {
-		return mintPledge(deps, config, form, attempt, origin).catch((error: unknown) => {
+		return mintPledge(deps, config, form, choice, attempt, origin).catch((error: unknown) => {
 			console.error('a pledge could not be saved:', error);
 			return pledgeNotSaved(form);
 		});
@@ -406,10 +407,10 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 
 	const benefit = benefitOf(form);
 	if (
-		benefit !== null &&
-		(submission.frequency !== 'one_time' || !takesBenefit(submission.method))
+		!choiceTakes(choice, submission.method, submission.frequency) ||
+		(benefit !== null && (submission.frequency !== 'one_time' || !takesBenefit(submission.method)))
 	) {
-		return notWithBenefit(form);
+		return notOffered(form);
 	}
 
 	// a program page's cause is checked before the challenge, as the form id is: `unusablePageProgram`.
@@ -678,6 +679,7 @@ async function mintPledge(
 	deps: QuoteDeps,
 	config: FormConfig,
 	form: FormRecord,
+	choice: GivingChoice | null,
 	attempt: QuoteAttempt,
 	origin: string
 ): Promise<QuoteResult> {
@@ -691,7 +693,9 @@ async function mintPledge(
 		};
 	}
 	const { pledgeId, pledged, giver } = parsed.value;
-	if (benefitOf(form) !== null) return notWithBenefit(form);
+	if (benefitOf(form) !== null || !choiceTakes(choice, pledged.method, 'one_time')) {
+		return notOffered(form);
+	}
 
 	const onRail = railTaking(await readPledgeRails(deps.db), pledged);
 	if (onRail === null) return pledgeRailOff(form, pledged.method);
@@ -772,16 +776,17 @@ function pledgeRailOff(form: FormRecord, rail: PledgeMethod): QuoteResult {
 }
 
 /**
- * a repeating gift, or a rail `takesBenefit` (../../forms/benefit.ts) leaves out, on a form that
- * gives something back. the served config offers neither (../forms/published-config.ts), so this
- * answers a page opened before the form gave anything, or a body no form of ours sent.
+ * a rail or a cadence staff left out of what this form offers, and on a form that gives something
+ * back a repeating gift or a rail `takesBenefit` (../../forms/benefit.ts) leaves out. the served
+ * config offers none of them (../forms/published-config.ts), so this answers a page opened before the
+ * form changed, or a body no form of ours sent.
  */
-function notWithBenefit(form: FormRecord): QuoteResult {
+function notOffered(form: FormRecord): QuoteResult {
 	return refuse(
 		form,
 		'invalid_request',
 		'This form doesn’t take that kind of gift. Reload the page to see the ways you can give.',
-		'Send a `one_time` gift on one of the config’s `paymentMethods`. Nothing was charged.'
+		'Send one of the config’s `paymentMethods` at one of its `frequencies`. Nothing was charged.'
 	);
 }
 

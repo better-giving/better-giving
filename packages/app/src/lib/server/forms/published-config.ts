@@ -10,8 +10,13 @@ import type {
 import { PLEDGE_RAILS, type PledgeRail } from '@better-giving/form/embed/rails';
 import { IDENTITY_FOLD } from '@better-giving/operator/setup-folds';
 import { benefitOf, takesBenefit } from '../../forms/benefit';
+import {
+	choiceOnForm,
+	type GivingChoice,
+	inChosenOrder,
+	repeatsAGift
+} from '../../forms/giving-choice';
 import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
-import { repeatsAGift } from './offered-rails';
 import { challengeKind } from '../api/challenge';
 import { readConfigEnv, type ConfigEnv } from '../config/env';
 import { mailDelivers } from '../email/delivers';
@@ -22,6 +27,7 @@ import { orgProfileOf, orgProfileStatement } from '../org/queries';
 import { present } from '../org/receipt-fields';
 import { paypalFeeRules, servedFeeRules } from '../payments/fees';
 import { tickersReplacedAtOf, tickersReplacedAtStatement } from '../donations/tickers';
+import { givingChoiceOf, givingChoiceStatement } from '../payments/giving-choice';
 import { pledgeRailsOf, pledgeRailsStatement } from '../payments/pledge-rails';
 import { servedProcessors } from '../payments/factory';
 import { PROCESSOR_LABELS, processorOf, type ProcessorName } from '../payments/provider';
@@ -103,12 +109,20 @@ export type PublishedConfigResult =
 			readonly config: FormConfig;
 			readonly form: FormRecord;
 			/**
-			 * what `renderableConfig` names where the config offers no rail: the processors ready to
-			 * settle a gift, and whether the coin list could be read.
+			 * what staff chose for this form (`choiceOnForm` in ../../forms/giving-choice.ts), null where
+			 * nobody chose. what a gift is refused against, where the config's own lists are not: they
+			 * lose a rail the processor account lapsed on too (`mintQuote` in ../donations/quote.ts).
+			 */
+			readonly choice: GivingChoice | null;
+			/**
+			 * what `renderableConfig` names where the config offers no gift: the processors ready to
+			 * settle one, whether the coin list could be read, and whether this deployment could take a
+			 * gift that the choice leaves out.
 			 */
 			readonly served: {
 				readonly processors: readonly ProcessorName[];
 				readonly coinsRead: boolean;
+				readonly choiceLeavesNone: boolean;
 			};
 	  }
 	| {
@@ -187,6 +201,8 @@ export interface PublishedConfigSources {
 	 * never names one, and a rail turned on under Payments is offered with no processor asked.
 	 */
 	readonly pledgeRails?: readonly PledgeRail[];
+	/** the site's own choice, already read (`givingChoiceOf` in ../payments/giving-choice.ts). */
+	readonly siteChoice?: GivingChoice | null;
 }
 
 /**
@@ -195,10 +211,11 @@ export interface PublishedConfigSources {
  * the thin half: the reads and the judgement below, kept apart so that every refusal is testable
  * with no database and the endpoint has one call to make. every row the fill reads goes in one
  * `batch()`, a single round trip to the database: the form, the fundraiser or page owning it, the
- * profile, the pledge rails and whether a ticker list is held. none is an input to another, and a
- * round trip is what a cold read pays for, not a statement — so an id that does not exist costs that
- * one round trip and nothing after it. only the cause waits for the form, because the form's mode
- * decides which read it is (`readFormProgram`), so a pinned or choice form takes a second.
+ * profile, the pledge rails, whether a ticker list is held and the site's choice. none is an input
+ * to another, and a round trip is what a cold read pays for, not a statement — so an id that does
+ * not exist costs that one round trip and nothing after it. only the cause waits for the form,
+ * because the form's mode decides which read it is (`readFormProgram`), so a pinned or choice form
+ * takes a second.
  *
  * the form is `readForm`'s select and not `readForms`': it returns an archived row, which is what
  * lets a retired form be told from an id that never existed — see the refusal pair below.
@@ -258,12 +275,15 @@ export async function readPublishedConfig(
 	} = {}
 ): Promise<PublishedConfigResult> {
 	const env = readConfigEnv(source);
-	const [forms, fundraisers, pages, profiles, pledgeRailRows, tickerRows] = await db.batch([
-		...formFillStatements(db, id),
-		orgProfileStatement(db),
-		pledgeRailsStatement(db),
-		tickersReplacedAtStatement(db)
-	]);
+	const [forms, fundraisers, pages, profiles, pledgeRailRows, tickerRows, choices] = await db.batch(
+		[
+			...formFillStatements(db, id),
+			orgProfileStatement(db),
+			pledgeRailsStatement(db),
+			tickersReplacedAtStatement(db),
+			givingChoiceStatement(db)
+		]
+	);
 	const { form: stored, owner, fundraiser } = formFillOf([forms, fundraisers, pages], now);
 	if (stored === null) {
 		// no row, so nothing more is read and nothing is asked of the processor: this answers
@@ -288,11 +308,6 @@ export async function readPublishedConfig(
 		readFormProgram(db, stored)
 	]);
 	const profile = orgProfileOf(profiles);
-	const pledgeRails = pledgeRailsOf(pledgeRailRows);
-	// a stock pledge names a ticker on the list (`mintPledge` in ../donations/quote.ts), so with no
-	// list held yet stock has nothing a donor could pick. the Stocks Save starts the first fetch
-	// (`refreshTickersIfStale` in ../donations/ticker-refresh.ts).
-	const offersStock = pledgeRails.stock.enabled && tickersReplacedAtOf(tickerRows) !== null;
 	const form: FormRecord = preview
 		? { ...stored, status: stored.status === 'draft' ? 'live' : stored.status }
 		: asEnded(stored, owner);
@@ -307,10 +322,53 @@ export async function readPublishedConfig(
 		rails,
 		coins,
 		program,
-		pledgeRails: PLEDGE_RAILS.filter((rail) =>
-			rail === 'stock' ? offersStock : pledgeRails[rail].enabled
-		)
+		pledgeRails: offeredPledgeRails(pledgeRailRows, tickerRows),
+		siteChoice: givingChoiceOf(choices)
 	});
+}
+
+/** the pledge rails turned on, off the rows `pledgeRailsStatement` and `tickersReplacedAtStatement` returned. */
+export function offeredPledgeRails(
+	pledgeRailRows: Awaited<ReturnType<typeof pledgeRailsStatement>>,
+	tickerRows: Awaited<ReturnType<typeof tickersReplacedAtStatement>>
+): readonly PledgeRail[] {
+	const pledgeRails = pledgeRailsOf(pledgeRailRows);
+	// a stock pledge names a ticker on the list (`mintPledge` in ../donations/quote.ts), so with no
+	// list held yet stock has nothing a donor could pick. the Stocks Save starts the first fetch
+	// (`refreshTickersIfStale` in ../donations/ticker-refresh.ts).
+	const offersStock = pledgeRails.stock.enabled && tickersReplacedAtOf(tickerRows) !== null;
+	return PLEDGE_RAILS.filter((rail) =>
+		rail === 'stock' ? offersStock : pledgeRails[rail].enabled
+	);
+}
+
+/**
+ * every rail this deployment can take a gift on, before what staff chose narrows it, in the order a
+ * site that chose none offers them.
+ */
+export function railsHere({
+	rails,
+	ready,
+	coins,
+	pledgeRails
+}: {
+	readonly rails: readonly PaymentMethod[];
+	/** the processors ready to settle a gift (`ServedProcessors.ready` in ../payments/factory.ts). */
+	readonly ready: readonly ProcessorName[];
+	readonly coins: readonly PayableCoin[] | null;
+	readonly pledgeRails: readonly PledgeRail[];
+}): readonly PaymentMethod[] {
+	// a processor with its charge keys set and its notice value unset can charge a donor and never
+	// hear of it, so its rails are left out here beside the processors that are ready. a gift already
+	// in flight on one is still charged (`mintQuote` in ../donations/quote.ts).
+	const settled = OFFERED_PAYMENT_METHODS.filter(
+		(rail) => rails.includes(rail) && ready.includes(processorOf(rail))
+	);
+	// the pledge rails last, which is where `PAYMENT_METHODS` in packages/form/src/v1.ts puts them.
+	return [
+		...((coins ?? []).length > 0 ? settled : settled.filter((rail) => rail !== 'crypto')),
+		...pledgeRails
+	];
 }
 
 /**
@@ -503,19 +561,15 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		);
 	}
 
-	// nothing here refuses a form over what a donor may choose. both answers are the deployment's
-	// (`offeredRails` in ./offered-rails.ts and `offeredCadences` in ./offered-cadences.ts), and all
-	// the row does is narrow them where it gives something back (`paymentMethods` and `frequencies`
-	// below).
+	// nothing here refuses a form over what a donor may choose. what is available is the deployment's
+	// (`offeredRails` in ./offered-rails.ts and `offeredCadences` in ./offered-cadences.ts), and what
+	// staff chose and a benefit only narrow it (`paymentMethods` and `frequencies` below).
 	//
-	// neither list is guarded here against being empty, and they are unguarded for different reasons.
-	// the cadences need no guard: `offeredCadences` is total over the payment port's standings and
-	// answers with one-time alone on every arm that is not ready, an invariant held where the value
-	// is minted by the case in ./offered-cadences.spec.ts. the rails have no such floor — an account
-	// approved for none of them offers none — and the guard for that is `renderableConfig` below,
-	// which the config route composes and this ladder does not. its header says why: this function is
-	// shared with the donation path, and an empty rail list must narrow what a later form offers
-	// without refusing a gift already in flight.
+	// neither list is guarded here against coming out empty: an account approved for no rail offers
+	// none, and a choice may keep only what the account has lapsed on. the guard is `renderableConfig`
+	// below, which the config route composes and this ladder does not. its header says why: this
+	// function is shared with the donation path, and an empty list must narrow what a later form
+	// offers without refusing a gift already in flight.
 
 	// the identity a gift is solicited under, and the one thing the form cannot know.
 	// `readFormConfig` in packages/form/src/config.ts drops the whole config over either of them, so a
@@ -594,18 +648,22 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	const challenge = challengeKind(sources.env);
 	const program = servedProgram(sources.program);
 	const coins = sources.coins ?? [];
-	// a processor with its charge keys set and its notice value unset can charge a donor and never
-	// hear of it, so its rails are left out here beside the processors that are ready. a gift already
-	// in flight on one is still charged (`mintQuote` in ../donations/quote.ts).
-	const settled = OFFERED_PAYMENT_METHODS.filter(
-		(rail) => sources.rails.includes(rail) && processors.ready.includes(processorOf(rail))
-	);
-	// the pledge rails last, which is where `PAYMENT_METHODS` in packages/form/src/v1.ts puts them.
-	const offered = [
-		...(coins.length > 0 ? settled : settled.filter((rail) => rail !== 'crypto')),
-		...(sources.pledgeRails ?? [])
-	];
-	const paymentMethods = benefit === null ? offered : offered.filter(takesBenefit);
+	const here = railsHere({
+		rails: sources.rails,
+		ready: processors.ready,
+		coins,
+		pledgeRails: sources.pledgeRails ?? []
+	});
+	const offered = benefit === null ? here : here.filter(takesBenefit);
+	const choice = choiceOnForm(sources.siteChoice ?? null, form.givingChoice);
+	const chosen = inChosenOrder(offered, choice);
+	const cadences = benefit === null && chosen.some(repeatsAGift) ? sources.cadences : ONE_TIME_ONLY;
+	const frequencies =
+		choice === null
+			? cadences
+			: cadences.filter((frequency) => choice.frequencies.includes(frequency));
+	// a rail that gives once is one no donor could pick on a form with no one-time gift.
+	const paymentMethods = frequencies.includes('one_time') ? chosen : chosen.filter(repeatsAGift);
 
 	const config = {
 		formId: form.id,
@@ -630,33 +688,35 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		],
 		minAmountMinor: minMinor,
 		maxAmountMinor: maxMinor,
-		// the deployment's own answer, cut to one-time where this row gives something back.
-		// `frequencies` is on the wire (`FormConfig` in packages/form/src/v1.ts), and the value comes
-		// from whether this deployment's processor account can collect a repeating gift, read by
-		// `offeredCadences` in ./offered-cadences.ts.
+		// the deployment's own answer, cut to what staff chose and to one-time where this row gives
+		// something back. `frequencies` is on the wire (`FormConfig` in packages/form/src/v1.ts), and
+		// the value comes from whether this deployment's processor account can collect a repeating gift,
+		// read by `offeredCadences` in ./offered-cadences.ts.
 		//
-		// narrower than what a gift is accepted on, and the processor rails in `paymentMethods` below
-		// are narrower under the same rule: `parseQuoteRequest` in ../donations/quote-input.ts reads
-		// `FREQUENCIES` in packages/form/src/v1.ts and `OFFERED_PAYMENT_METHODS` in
-		// ../../forms/offered-rails.ts whole, so a cadence or a rail this list has stopped offering is
-		// still charged rather than refused. the served config is cached and reaches pages this
-		// deployment cannot recall (CLAUDE.md), so refusing either would be a donor on a page we
-		// published being turned away at the last step. a pledge rail is not held to it: `mintPledge`
-		// in ../donations/quote.ts refuses one whose `pledge_rail` row is off. nor is a form that gives
-		// something back: a repeating gift or a rail `takesBenefit` (../../forms/benefit.ts) leaves out
-		// would be receipted as if nothing was given in return, so `mintQuote` refuses it.
+		// narrower than what a gift is accepted on where the account lapsed, and the processor rails in
+		// `paymentMethods` below are narrower under the same rule: `parseQuoteRequest` in
+		// ../donations/quote-input.ts reads `FREQUENCIES` in packages/form/src/v1.ts and
+		// `OFFERED_PAYMENT_METHODS` in ../../forms/offered-rails.ts whole, so a cadence or a rail this
+		// list has stopped offering is still charged rather than refused. the served config is cached
+		// and reaches pages this deployment cannot recall (CLAUDE.md), so refusing either would be a
+		// donor on a page we published being turned away at the last step. three things are not held to
+		// it. staff turning a rail or a cadence off is their word, so `mintQuote` in
+		// ../donations/quote.ts refuses it (`choice` on the result). `mintPledge` there refuses a pledge
+		// rail whose `pledge_rail` row is off. and on a form that gives something back, a repeating gift
+		// or a rail `takesBenefit` (../../forms/benefit.ts) leaves out would be receipted as if nothing
+		// was given in return, so `mintQuote` refuses it.
 		//
 		// one-time alone where no rail served repeats a gift, as where the account could not be read:
 		// a repeating cadence takes every one-time rail off the donor's page, which would leave
 		// nothing to pay with. one-time alone on a form that gives something back, too: the donor gets
 		// it once.
-		frequencies:
-			benefit === null && paymentMethods.some(repeatsAGift) ? sources.cadences : ONE_TIME_ONLY,
-		// the deployment's own answer, less the rails `takesBenefit` leaves out where this row gives
-		// something back, and under the same rule as `frequencies` above: which of the rails this
-		// repository has a form for the processor account is approved for, read by `offeredRails` in
-		// ./offered-rails.ts, on a processor ready to settle a gift, then the pledge rails whose `pledge_rail` row is on, stock only beside a
-		// ticker list (`PublishedConfigSources.pledgeRails`). crypto only beside a coin to pick — see
+		frequencies,
+		// the deployment's own answer in the order staff chose, less what they left out and the rails
+		// `takesBenefit` leaves out where this row gives something back, and under the same rule as
+		// `frequencies` above: which of the rails this repository has a form for the processor account is
+		// approved for, read by `offeredRails` in ./offered-rails.ts, on a processor ready to settle a
+		// gift, then the pledge rails whose `pledge_rail` row is on, stock only beside a ticker list
+		// (`PublishedConfigSources.pledgeRails`). crypto only beside a coin to pick — see
 		// `PublishedConfigSources.coins`.
 		paymentMethods,
 		feeCoverage: SERVED_FEE_COVERAGE,
@@ -689,9 +749,12 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	return {
 		ok: true,
 		form,
+		choice,
 		served: {
 			processors: processors.ready,
-			coinsRead: sources.coins !== null
+			coinsRead: sources.coins !== null,
+			choiceLeavesNone:
+				offered.length > 0 && (paymentMethods.length === 0 || frequencies.length === 0)
 		},
 		config: withAmountLabels(
 			config,
@@ -760,10 +823,9 @@ export const SERVED_LOCALE = 'en-US';
  * the same answer, or a refusal where what it holds is a config no donation form would render.
  *
  * one rule, and it is the config *route's* rather than the ladder's: `readFormConfig` in
- * packages/form/src/config.ts drops a config offering no rail, so a body served with an empty
- * `paymentMethods` is a donation form that silently does not appear on a site nobody here can see,
- * and one offering stock alone is refused beside it (`isDrawnRail` below). refusing either instead
- * puts a named value and a screen in front of an integrator.
+ * packages/form/src/config.ts drops a config offering no rail or no cadence, so a body served with
+ * either list empty is a donation form that silently does not appear on a site nobody here can see.
+ * refusing it instead puts a named value and a screen in front of an integrator.
  *
  * **it is deliberately not part of `publishedConfig` above, and that is the whole point of it being
  * a separate function.** `readPublishedConfig` is the ladder `mintQuote` in ../donations/quote.ts
@@ -794,9 +856,18 @@ export const SERVED_LOCALE = 'en-US';
  */
 export function renderableConfig(result: PublishedConfigResult): PublishedConfigResult {
 	if (!result.ok) return result;
-	if (result.config.paymentMethods.some(isDrawnRail)) return result;
+	const { paymentMethods, frequencies } = result.config;
+	if (paymentMethods.length > 0 && frequencies.length > 0) return result;
 
-	const { coinsRead } = result.served;
+	const { coinsRead, choiceLeavesNone } = result.served;
+	if (choiceLeavesNone) {
+		return refusal(
+			result.form,
+			'payments_not_configured',
+			'None of the payment methods and frequencies chosen for this form can be taken here right now.',
+			'Under Payments in /admin, tick a method that is ready, or give this form others under Donation forms.'
+		);
+	}
 	const processors = processorsForForm(result);
 	if (processors.length === 0) {
 		return refusal(
@@ -865,14 +936,6 @@ export function processorsForForm(
 	result: Extract<PublishedConfigResult, { ok: true }>
 ): readonly ProcessorName[] {
 	return result.served.processors.filter((name) => railsForForm(result.form, name).length > 0);
-}
-
-/**
- * a rail `renderableConfig` above counts toward a form it serves: every rail but stock, so a config
- * offering stock alone is refused there.
- */
-function isDrawnRail(rail: PaymentMethod): boolean {
-	return rail !== 'stock';
 }
 
 /**

@@ -1,0 +1,116 @@
+/* the registry's sortable tick list as plain css, no tailwind: one bordered box
+   with hairlines between its rows, each row a checkbox, a label that fills the
+   row, and a grip at the end that sortable-list-css.js drags and moves. the
+   box is checkbox-css's .ds-checkbox, the grip bare-icon-button-css's
+   .ds-icon-bare. the checkbox and the grip sit on the label's first line
+   however the label wraps. reads only the variables the `variables` item
+   declares. sortable-list-css.test.tsx renders the React `SortableList` beside
+   it and asserts the same computed look in light and dark, for the default and
+   example themes.
+
+   the spacing step, the type size and the easings live only in tailwind's
+   theme; they are declared here under ds- names with the same values, and the
+   test holds them equal. */
+.ds-sortable {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
+  --ds-text-sm-lh: calc(1.25 / 0.875);
+  --ds-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ds-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  position: relative;
+}
+.ds-sortable-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  /* the rows' fills stop at the box's corners */
+  overflow: clip;
+  /* a dragged row rises over its neighbours, not over the page */
+  isolation: isolate;
+}
+.ds-sortable-row {
+  box-sizing: border-box;
+  position: relative;
+  /* the label's strip, at z-index -1, stays above this row's own fill */
+  isolation: isolate;
+  display: flex;
+  align-items: flex-start;
+  gap: calc(var(--ds-spacing) * 2);
+  min-block-size: calc(var(--ds-spacing) * 12);
+  padding-inline: calc(var(--ds-spacing) * 3);
+  background-color: var(--surface);
+  color: var(--gray-12);
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+  -webkit-user-select: none;
+  user-select: none;
+  transition-property: background-color, color;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ds-ease-out);
+}
+.ds-sortable-row:not(:last-child) {
+  border-block-end: 1px solid var(--hairline);
+}
+/* unticked: the row's words mute; its grip is off (`disabled`) */
+.ds-sortable-row:has(> input:not(:checked)) {
+  color: var(--gray-11);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ds-sortable-row:hover {
+    background-color: var(--gray-4);
+  }
+}
+.ds-sortable-row:active,
+.ds-sortable-row[data-ds-dragging] {
+  background-color: var(--gray-5);
+}
+
+/* one 20px line in 48px: the 14px above it, and for the 16px box 2px more, put
+   the label's first line, the box and the grip on one centre */
+.ds-sortable-label {
+  flex: 1;
+  min-inline-size: 0;
+  padding-block: calc(var(--ds-spacing) * 3.5);
+  overflow-wrap: break-word;
+  cursor: pointer;
+}
+/* the checkbox's side of the row is the label's too: the row's 12px, the 16px
+   box and the 8px gap. it lies under the box, which keeps its own presses and
+   its hover */
+.ds-sortable-label::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: calc(var(--ds-spacing) * 9);
+}
+.ds-sortable-row > .ds-checkbox {
+  margin-block: calc(var(--ds-spacing) * 4);
+}
+.ds-sortable-row > .ds-sortable-grip {
+  margin-block: calc(var(--ds-spacing) * 3.5);
+}
+.ds-sortable-grip:enabled {
+  cursor: grab;
+  /* a finger on the grip drags the row and never scrolls the page */
+  touch-action: none;
+}
+
+/* a drag: the script moves the rows by `translate`, the held one with the
+   pointer and the ones it passes by its height */
+.ds-sortable-row[data-ds-dragging] {
+  z-index: 1;
+  outline: 1px solid var(--hairline);
+}
+.ds-sortable-row[data-ds-dragging] > .ds-sortable-grip:enabled {
+  cursor: grabbing;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ds-sortable-list[data-ds-sorting]
+    > .ds-sortable-row:not([data-ds-dragging]) {
+    transition: translate var(--duration-fast) var(--ds-ease-in-out);
+  }
+}

@@ -403,6 +403,25 @@ describe('mintQuote() — what every pledge is refused over', () => {
 	});
 });
 
+describe('mintQuote() — a pledge staff’s own choice leaves out', () => {
+	afterEach(async () => {
+		await run(stmt('update form set payment_methods = null, frequencies = null'));
+	});
+
+	it('refuses each rail the form has unticked, writing nothing, and takes the one it keeps', async () => {
+		await run(
+			stmt(`update form set payment_methods = '["ira_qcd"]', frequencies = '["one_time"]'`)
+		);
+
+		const refused = await save(stock());
+		expect(refused.ok || refused.reason).toBe('invalid_request');
+		expect(await pledges()).toEqual([]);
+		expect(await contacts()).toEqual([]);
+
+		expect((await save(ira())).ok).toBe(true);
+	});
+});
+
 describe('mintQuote() — a pledge the database fails', () => {
 	it('answers `internal_error` rather than throwing, so the route still sends its CORS', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});

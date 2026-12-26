@@ -21,6 +21,7 @@ import {
 	readGoal
 } from '../../forms/input-schema';
 import { readLandingUrl } from '../../forms/landing-url';
+import type { GivingChoice } from '../../forms/giving-choice';
 import type { ProgramMode } from '../../forms/program-modes';
 import { readOriginList, sameOrigin, sameSite } from '@better-giving/operator/origins';
 import type { EditableFormStatus } from '../../forms/statuses';
@@ -219,9 +220,8 @@ export type ParsedFormSettings = Parsed<
  * a form's whole configuration, which is what the screen that makes one submits.
  *
  * the five groups together and nothing else. `currency` is absent because it is not an input — see
- * `FORM_CURRENCY` in ../../forms/amounts.ts. so is how often a gift may repeat: `offeredCadences`
- * in ./offered-cadences.ts reads it off the processor account, and a form that gives something back
- * is cut to one-time (./published-config.ts).
+ * `FORM_CURRENCY` in ../../forms/amounts.ts. so are the ways to give: a new form follows the site's,
+ * and its editor is where it gets its own (`updateFormSettings` in ./queries.ts).
  */
 export type ParsedForm = Parsed<
 	FormNameValues & FormProgramValues & FormGivingValues & FormAppealValues & FormOriginsValues
@@ -235,7 +235,7 @@ export type FormParseResult = ParseResult<ParsedForm>;
 
 /**
  * a form as the screen that edits one sees it: every column an operator configures, with the
- * three array columns already decoded.
+ * array columns already decoded.
  *
  * it lives beside `ParsedForm` rather than with the query that reads it, because the two are
  * the same edit read in opposite directions — `parseFormInput` turns the boxes into a row and
@@ -273,6 +273,8 @@ export type FormRecord = Pick<
 	suggestedAmounts: number[];
 	amountLabels: AmountLabel[];
 	allowedOrigins: string[];
+	/** the form's own ways to give, null where it follows the site's. */
+	givingChoice: GivingChoice | null;
 };
 
 /** trims, and treats a box the browser did not send as one that was left empty. */

@@ -967,12 +967,11 @@ export const form = sqliteTable(
 
 		// JSON columns, both arrays.
 		//
-		// neither how a donor may pay nor how often a gift may repeat is one of them, and neither may
-		// become one: both are read off this deployment, and a form that gives something back only
-		// narrows them (../forms/published-config.ts). how a donor may pay starts from what this
-		// deployment's processor accounts can charge (`offeredRails` in ../forms/offered-rails.ts),
-		// and how often a gift may repeat from what they can collect (`offeredCadences` in
-		// ../forms/offered-cadences.ts). a column for either here is a second copy of one of those.
+		// how a donor may pay and how often a gift may repeat are read off this deployment, and no column
+		// says either is available: `offeredRails` in ../forms/offered-rails.ts starts from what the
+		// processor accounts can charge, and `offeredCadences` in ../forms/offered-cadences.ts from what
+		// they can collect. what staff chose, `payment_methods` and `frequencies` below and
+		// `giving_choice`, only narrows those and puts the methods in order (../forms/published-config.ts).
 		// withdrawing `suggested_amounts`, `allowed_origins` or `copy` costs a table rebuild: sqlite
 		// will not `DROP COLUMN` a column named in a table CHECK, and all three are.
 		suggestedAmounts: text('suggested_amounts').notNull().default('[]'),
@@ -1010,8 +1009,7 @@ export const form = sqliteTable(
 		 * what this form does about causes — `none`, `pinned`, or `choice`. `PROGRAM_MODES` in
 		 * ../../forms/program-modes.ts says what each of the three means.
 		 *
-		 * a fact about the form rather than about the deployment, unlike the payment methods and the
-		 * cadences the two JSON columns above were withdrawn for: two forms on one deployment
+		 * a fact about the form rather than about the deployment: two forms on one deployment
 		 * legitimately differ here, because a gala page names its gala and a general page names
 		 * nothing.
 		 */
@@ -1068,7 +1066,24 @@ export const form = sqliteTable(
 		 * its shape is the parse's (`parseFormAppeal` in ../forms/form-input.ts): drizzle-kit
 		 * generates a check added here as a table rebuild.
 		 */
-		brandColour: text('brand_colour')
+		brandColour: text('brand_colour'),
+
+		/**
+		 * the payment methods this form offers, first shown first, as a JSON array of
+		 * `CHOOSABLE_METHODS` in ../../forms/giving-choice.ts. staff's own choice is this column and
+		 * `frequencies` together; both null is a form that follows the site's (`giving_choice`).
+		 *
+		 * it narrows what the site offers and never adds to it, so a method listed here that the site or
+		 * the processor account stops offering is hidden from donors and keeps its place. its shape is
+		 * the decode's (`decodeGivingChoice` in ../forms/form-json.ts), for `brand_colour`'s reason.
+		 */
+		paymentMethods: text('payment_methods'),
+
+		/**
+		 * how often a gift through this form may repeat, as a JSON array of `FREQUENCIES` in
+		 * packages/form/src/v1.ts.
+		 */
+		frequencies: text('frequencies')
 	},
 	(t) => [
 		/**
@@ -4122,6 +4137,39 @@ export const jobDoorbell = sqliteTable('job_doorbell', {
 	jobGroup: text('job_group').primaryKey(),
 	ringsAt: at('rings_at').notNull()
 });
+
+/**
+ * which payment methods this site's donors get, in what order, and how often a gift may repeat:
+ * staff's choice on /admin/payments, for every form with none of its own (`form.payment_methods`).
+ * at most one row, and no row is every method and cadence the deployment can take, in the default
+ * order. ../payments/giving-choice.ts is every read and write.
+ *
+ * it narrows and orders, and never says a method is available: that is read off the processor
+ * accounts and `pledge_rail` for every config (../forms/published-config.ts).
+ */
+export const givingChoice = sqliteTable(
+	'giving_choice',
+	{
+		id: text('id').primaryKey(),
+		/** a JSON array of `CHOOSABLE_METHODS` in ../../forms/giving-choice.ts, first shown first. */
+		paymentMethods: text('payment_methods').notNull(),
+		/** a JSON array of `FREQUENCIES` in packages/form/src/v1.ts. */
+		frequencies: text('frequencies').notNull(),
+		updatedAt: updatedAt()
+		// append new columns below this line — see rule 1 at the top of this file.
+	},
+	(t) => [
+		check('giving_choice_id_check', sql`${t.id} = 'giving_choice'`),
+		check(
+			'giving_choice_payment_methods_array_check',
+			sql`${jsonArray(t.paymentMethods)} and json_array_length(${t.paymentMethods}) >= 1`
+		),
+		check(
+			'giving_choice_frequencies_array_check',
+			sql`${jsonArray(t.frequencies)} and json_array_length(${t.frequencies}) >= 1`
+		)
+	]
+);
 
 export type Supporter = typeof supporter.$inferSelect;
 export type NewSupporter = typeof supporter.$inferInsert;

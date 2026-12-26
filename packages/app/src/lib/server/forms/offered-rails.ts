@@ -3,8 +3,9 @@ import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
 import { processorOf } from '../payments/provider';
 import type { RailChargeabilities } from '../payments/rail-chargeability';
 
-// which of the rails this deployment lists its processor accounts can charge. a form that gives
-// something back is narrowed further (`takesBenefit` in ../../forms/benefit.ts).
+// which of the rails this deployment lists its processor accounts can charge. what staff chose
+// (../../forms/giving-choice.ts) and a form that gives something back (`takesBenefit` in
+// ../../forms/benefit.ts) narrow it further.
 //
 // the deployment's own list is the ceiling and never the answer. `OFFERED_PAYMENT_METHODS` in
 // ../../forms/offered-rails.ts says which rails this repository has a donation form for at all, and
@@ -47,8 +48,8 @@ import type { RailChargeabilities } from '../payments/rail-chargeability';
  * last step this module exists to avoid, for the minutes a blip lasts and no longer, because
  * ./rail-cache.ts never stores an answer it could not read.
  *
- * the list is filtered rather than rebuilt, so the order a donor is shown the rails is the order
- * that constant states.
+ * the list is filtered rather than rebuilt, so with no order saved the order a donor is shown the
+ * rails is the order that constant states.
  */
 export function offeredRails(readings: RailChargeabilities): readonly PaymentMethod[] {
 	return OFFERED_PAYMENT_METHODS.filter((rail) => {
@@ -59,28 +60,4 @@ export function offeredRails(readings: RailChargeabilities): readonly PaymentMet
 		// a donor may pick it — which is what the console reads them for.
 		return reading.state === 'unreadable' || reading.rails[rail] === 'approved';
 	});
-}
-
-/**
- * whether a donor may give on `rail` at a cadence that repeats, as the donation form draws it: it
- * lists venmo, DAF and the IRA (QCD) row only on a one-time gift (`venmoIsOffered`, `fundIsOffered`
- * and `pledgeIsOffered` in packages/form/src/checkout.machine.ts), and a coin or a stock picked on
- * the first step makes the gift one-time (`unitsOffered` in the same file). total over
- * `PaymentMethod`, so a rail added to it is a compile error here.
- */
-const REPEATS_A_GIFT: Readonly<Record<PaymentMethod, boolean>> = {
-	card: true,
-	ach: true,
-	apple_pay: true,
-	google_pay: true,
-	paypal: true,
-	venmo: false,
-	daf: false,
-	crypto: false,
-	stock: false,
-	ira_qcd: false
-};
-
-export function repeatsAGift(rail: PaymentMethod): boolean {
-	return REPEATS_A_GIFT[rail];
 }

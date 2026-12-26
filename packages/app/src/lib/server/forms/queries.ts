@@ -11,6 +11,8 @@ import { readContent } from '../pages/document';
 import { takesGifts } from '../supporters/gifts';
 import type { PageState, PageType } from '../../page/keys';
 import type { EditableFormStatus } from '../../forms/statuses';
+import type { GivingChoice } from '../../forms/giving-choice';
+import { benefitOf } from '../../forms/benefit';
 import type {
 	FormRecord,
 	ParsedForm,
@@ -23,9 +25,11 @@ import type {
 import {
 	decodeAllowedOrigins,
 	decodeAmountLabels,
+	decodeGivingChoice,
 	decodeSuggestedAmounts,
 	encodeAllowedOrigins,
 	encodeAmountLabels,
+	encodeGivingChoice,
 	encodeSuggestedAmounts
 } from './form-json';
 
@@ -67,13 +71,11 @@ export { mintFormId };
  * a form as everything outside this module sees it.
  *
  * one of the JSON columns is decoded and the others are not selected, and the list is narrow:
- * `suggested_amounts`, its labels and the bounds are read on the screen that edits one form, which is
- * what `FormRecord` (./form-input.ts) is for. how often a gift may repeat is not here and is no
- * column: `offeredCadences` in ./offered-cadences.ts decides it, and a form that gives something
- * back is cut to one-time (./published-config.ts). selecting the whole row instead would hand
- * `copy` out as a raw JSON `string` — this folder owns no decode for it — and make "a raw JSON
- * string never reaches a route or a component" (./form-json.ts) false at this boundary, with only
- * the route's projection between it and a browser.
+ * `suggested_amounts`, its labels, the bounds and the form's own ways to give are read on the screen
+ * that edits one form, which is what `FormRecord` (./form-input.ts) is for. selecting the whole row
+ * instead would hand `copy` out as a raw JSON `string` — this folder owns no decode for it — and make
+ * "a raw JSON string never reaches a route or a component" (./form-json.ts) false at this boundary,
+ * with only the route's projection between it and a browser.
  *
  * derived from `Form` rather than written out, so a column that is renamed or retyped is a
  * compile error here rather than a key that silently stops arriving.
@@ -246,6 +248,45 @@ export async function readSiteUses(db: Db, except?: string): Promise<SiteUse[]> 
 	return [...uses.keys()].sort().map((site) => ({ site, forms: uses.get(site) ?? [] }));
 }
 
+/** a form with ways to give of its own, as a change to the site's is checked against it. */
+export type FormWithChoice = {
+	readonly id: string;
+	/** a campaign's name, where the form holds a campaign's donation settings. */
+	readonly name: string;
+	/** the campaign whose editor changes it, null for a form with an editor of its own. */
+	readonly campaignId: string | null;
+	readonly givingChoice: GivingChoice | null;
+	readonly givesBack: boolean;
+};
+
+/** every form that is not archived, by name, with its own ways to give and whether it gives something back. */
+export async function readFormChoices(db: Db): Promise<FormWithChoice[]> {
+	const rows = await db
+		.select({
+			id: form.id,
+			name: form.name,
+			pageId: page.id,
+			pageName: page.name,
+			paymentMethods: form.paymentMethods,
+			frequencies: form.frequencies,
+			benefitDescription: form.benefitDescription,
+			benefitValueMinor: form.benefitValueMinor
+		})
+		.from(form)
+		// a campaign's form alone can have a benefit, and no page's has a choice of its own, so the
+		// Home page's is never the one a change stops.
+		.leftJoin(page, and(eq(page.formId, form.id), eq(page.type, 'campaign')))
+		.where(isNull(form.archivedAt))
+		.orderBy(asc(form.name), asc(form.id));
+	return rows.map((row) => ({
+		id: row.id,
+		name: row.pageName ?? row.name,
+		campaignId: row.pageId,
+		givingChoice: decodeGivingChoice(row),
+		givesBack: benefitOf(row) !== null
+	}));
+}
+
 // ---------------------------------------------------------------------------
 // one form, whole: making it, reading it back to edit, editing it and retiring it.
 //
@@ -291,19 +332,30 @@ const FORM_DETAIL_COLUMNS = {
 	goalMinor: form.goalMinor,
 	landingUrl: form.landingUrl,
 	brandColour: form.brandColour,
+	paymentMethods: form.paymentMethods,
+	frequencies: form.frequencies,
 	updatedAt: form.updatedAt
-} satisfies Record<keyof StoredForm, SQLiteColumn>;
+} satisfies Record<
+	Exclude<keyof StoredForm, 'givingChoice'> | 'paymentMethods' | 'frequencies',
+	SQLiteColumn
+>;
 
-/** the selected row with its three JSON columns decoded — the one place that mapping lives. */
-function toRecord(
-	row: {
-		[K in keyof StoredForm]: K extends 'suggestedAmounts' | 'amountLabels' | 'allowedOrigins'
-			? string
-			: StoredForm[K];
-	}
-): StoredForm {
+/** the selected row with its JSON columns decoded — the one place that mapping lives. */
+function toRecord({
+	paymentMethods,
+	frequencies,
+	...row
+}: {
+	[K in Exclude<keyof StoredForm, 'givingChoice'>]: K extends
+		| 'suggestedAmounts'
+		| 'amountLabels'
+		| 'allowedOrigins'
+		? string
+		: StoredForm[K];
+} & Pick<Form, 'paymentMethods' | 'frequencies'>): StoredForm {
 	return {
 		...row,
+		givingChoice: decodeGivingChoice({ paymentMethods, frequencies }),
 		suggestedAmounts: decodeSuggestedAmounts(row.suggestedAmounts),
 		amountLabels: decodeAmountLabels(row.amountLabels),
 		allowedOrigins: decodeAllowedOrigins(row.allowedOrigins)
@@ -828,7 +880,8 @@ export async function updateFormProgram(
 }
 
 /**
- * everything the editor's first card holds, in one write: all of it lands or none of it does.
+ * everything the editor's first card holds, in one write: all of it lands or none of it does. a null
+ * `givingChoice` puts the form back on the site's own (`giving_choice` in ../db/schema.ts).
  *
  * the cause is answered for before the write, as `updateFormProgram` above answers for it, but a
  * retired one this form is already pinned to is let through: the card posts the pin with every save.
@@ -837,7 +890,8 @@ export async function updateFormSettings(
 	db: Db,
 	id: string,
 	version: Date,
-	input: ParsedFormSettings
+	input: ParsedFormSettings,
+	givingChoice: GivingChoice | null
 ): Promise<ProgramSave> {
 	if (
 		input.programId !== null &&
@@ -862,7 +916,10 @@ export async function updateFormSettings(
 			amountLabels: encodeAmountLabels(input.amountLabels),
 			goalMinor: input.goalMinor,
 			landingUrl: input.landingUrl,
-			brandColour: input.brandColour
+			brandColour: input.brandColour,
+			...(givingChoice === null
+				? { paymentMethods: null, frequencies: null }
+				: encodeGivingChoice(givingChoice))
 		})
 		.where(writable(db, id, version))
 		.returning({ id: form.id });

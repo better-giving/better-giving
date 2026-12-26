@@ -1,5 +1,5 @@
 import { formSnippet } from '@better-giving/form/embed/snippet';
-import type { FormConfig } from '@better-giving/form/v1';
+import { FREQUENCIES, type FormConfig } from '@better-giving/form/v1';
 import { Modal } from '@better-giving/operator/behaviour/Dialog';
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { SaveButton } from '@better-giving/operator/components/controls/SaveButton';
@@ -29,6 +29,7 @@ import {
 } from 'react-router';
 import { z } from 'zod';
 import { FormAppealFields } from '$lib/admin/forms/appeal-fields';
+import { FormWaysToGive } from '$lib/admin/forms/form-ways-to-give';
 import { FormGivingFields } from '$lib/admin/forms/giving-fields';
 import { FormOriginsFields } from '$lib/admin/forms/origins-fields';
 import { FormProgramFields } from '$lib/admin/forms/program-fields';
@@ -59,6 +60,7 @@ import {
 import { DonateForm } from '$lib/donate/donate-form';
 import { formatMinor, formatMinorBrief } from '$lib/donations/money';
 import { readAmount } from '$lib/forms/amounts';
+import { benefitOf } from '$lib/forms/benefit';
 import { defineForm, WHICH_FORM } from '$lib/forms/definition';
 import {
 	FORM_FIELD_LABELS,
@@ -67,6 +69,8 @@ import {
 	type FormInputValues,
 	ORIGINS_FORM_ID
 } from '$lib/forms/fields';
+import { type GivingChoice, siteOffers, withUndrawn } from '$lib/forms/giving-choice';
+import { ownChoiceProblem, refusalErrors, submittedChoice } from '$lib/forms/giving-choice-input';
 import {
 	FORM_ORIGINS_INPUT,
 	FORM_ORIGINS_MEMBER_INPUT,
@@ -110,6 +114,8 @@ import { NO_SUCH_PROGRAM, ownedElsewhere, pageOwnedRefusal } from '$lib/server/f
 import { readRaisedThroughForm } from '$lib/server/ledger/queries';
 import { readOrgProfile } from '$lib/server/org/queries';
 import { levelFormWallets } from '$lib/server/payments/form-wallets';
+import { readGivingChoice } from '$lib/server/payments/giving-choice';
+import { readSiteOffer } from '$lib/server/payments/site-offer';
 import { readActivePrograms, readProgram } from '$lib/server/programs/queries';
 import { database, platform, staff } from '../context';
 import type { Route } from './+types/admin.forms.$id';
@@ -131,9 +137,10 @@ import type { Route } from './+types/admin.forms.$id';
 // own, since saving them also registers them for Apple Pay and Google Pay. what tells the three apart is
 // the box `whichForm` writes into each `<form>` (`$lib/server/conform.ts`'s header).
 //
-// how often a gift may repeat and what a donor may pay by are the deployment's, so neither is a
-// setting here. the sites are this form's own: the field suggests sites other forms use, and a save
-// changes this form's list and no other (`$lib/admin/forms/origins-fields.tsx`).
+// what a donor may pay by and how often a gift may repeat are the site's, chosen on /admin/payments,
+// until this form is given its own of what the site offers. the sites are this form's own: the field
+// suggests sites other forms use, and a save changes this form's list and no other
+// (`$lib/admin/forms/origins-fields.tsx`).
 //
 // a landed write is told in a toast: a save's, and the create ./_app.admin.forms._index.tsx sends
 // here with the form it made.
@@ -190,6 +197,11 @@ const ROW_GONE =
 const STALE_SAVE =
 	'Nothing was saved: this form has changed since this page was opened. Reload the page to see ' +
 	'how it stands, then make this change again.';
+
+/** the sentence a form's own payment methods answer with when the site's no longer hold any of them. */
+const SITE_CHOICE_MOVED =
+	'Nothing was saved: the payment methods for the whole site have changed since this page was ' +
+	'opened. Reload the page to see them.';
 
 /**
  * the sentence a save answers with when the write itself threw.
@@ -371,7 +383,12 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 
 	// an archived form takes no gift on any site, so it draws neither the preview, the snippet nor
 	// what stands between it and a gift.
-	const preview = archived ? null : await readFormPreview(db, env, params.id, ownSite);
+	const [preview, offer] = archived
+		? [null, null]
+		: await Promise.all([
+				readFormPreview(db, env, params.id, ownSite),
+				readSiteOffer(db, env, url.origin)
+			]);
 	const lines = formsReadiness(org, readConfigEnv(env));
 
 	const landed = await takeFlash(request, SAVED_FLASH);
@@ -399,6 +416,12 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			retiredProgram: retired && { value: retired.id, label: retired.name },
 			programMode: record.programMode,
 			pinnedProgram: pinned?.name ?? null,
+			// what the site's choice leaves this form to pick from, and what it picked, null while it
+			// follows the site.
+			giving:
+				offer === null
+					? null
+					: { offered: siteOffers(offer), wallets: offer.wallets, own: record.givingChoice },
 			// a filtered `<option>` list is not a control, so the settings save reads this again.
 			liveOffered: !archived && liveOffered(record.status, lines),
 			giftsBlocked: takesNoGifts(lines),
@@ -463,30 +486,58 @@ export async function action(args: Route.ActionArgs) {
 
 		const db = context.get(database);
 
+		// the stored row stands in for the one the submitted version was drawn from: a row that has
+		// moved since has moved the version, and the write is stale.
+		let org: Awaited<ReturnType<typeof readOrgProfile>>;
+		let stored: Awaited<ReturnType<typeof readForm>>;
+		let site: GivingChoice | null;
+		try {
+			[org, stored, site] = await Promise.all([
+				readOrgProfile(db),
+				readForm(db, id),
+				readGivingChoice(db)
+			]);
+		} catch (e) {
+			console.error('reading what a donation form’s settings are checked against failed:', e);
+			return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }));
+		}
+
 		if (parsed.value.status === 'live') {
 			// a blocker withholds the move to Active and never takes it from a form that has it, so the
-			// stored status is read beside the block. it can stand in for the status the submitted version
-			// was drawn from: a status that has moved since has moved the version, and the write is stale.
-			let org: Awaited<ReturnType<typeof readOrgProfile>>;
-			let stored: Awaited<ReturnType<typeof readForm>>;
-			try {
-				[org, stored] = await Promise.all([readOrgProfile(db), readForm(db, id)]);
-			} catch (e) {
-				console.error('reading whether a donation form may be active failed:', e);
-				return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }));
-			}
-
-			// a missing row is left to the write below, which answers it as gone.
+			// stored status is read beside the block. a missing row is left to the write below, which
+			// answers it as gone.
 			const lines = formsReadiness(org, readConfigEnv(context.get(platform).env));
 			if (stored !== null && !liveOffered(stored.status, lines)) {
 				return invalid(400, submission.reject({ fieldErrors: { status: [LIVE_WITHHELD] } }));
 			}
 		}
 
+		let givingChoice: GivingChoice | null = null;
+		if (submission.value.giving_choice === 'own') {
+			const submitted = submittedChoice(submission.value);
+			// a form given its own here starts with nothing else in it, but for the cadences where the
+			// screen drew none to pick from.
+			const prior = stored?.givingChoice ?? {
+				paymentMethods: [],
+				frequencies: submitted.shown.frequencies.length === 0 ? FREQUENCIES : []
+			};
+			givingChoice = withUndrawn(prior, submitted);
+			const refused = ownChoiceProblem(site, givingChoice, {
+				givesBack: benefitOf(parsed.value) !== null,
+				shown: submission.value.payment_methods_shown
+			});
+			if (refused === 'stale') {
+				return invalid(409, submission.reject({ formErrors: [SITE_CHOICE_MOVED] }));
+			}
+			if (refused !== null) {
+				return invalid(400, submission.reject({ fieldErrors: refusalErrors(refused) }));
+			}
+		}
+
 		const version = submittedVersion(body);
 		let saved: ProgramSave;
 		try {
-			saved = await updateFormSettings(db, id, version, parsed.value);
+			saved = await updateFormSettings(db, id, version, parsed.value, givingChoice);
 		} catch (e) {
 			console.error('saving a donation form’s settings failed:', e);
 			return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }));
@@ -798,6 +849,9 @@ function NoMethodSays({
 			</>
 		);
 	}
+	if (why === 'choice') {
+		return 'None of the payment methods chosen for this form can take gifts right now.';
+	}
 	if (!deployer) return 'No payment method is ready for this form. Ask whoever set up this site.';
 	if (why === 'coins') {
 		return (
@@ -951,9 +1005,11 @@ function Editor({
 	const held: Record<string, unknown> = settingsForm.value ?? {};
 	const seed = editor.settingsBoxes;
 	const colour = typeof held.brand_colour === 'string' ? held.brand_colour : '';
+	const [givingChanged, setGivingChanged] = useState(false);
 	const settingsSave = useSaveState({
 		landed: false,
 		changed:
+			givingChanged ||
 			programChanged(seed, held) ||
 			textsChanged(seed, held, ['name', 'status', 'benefit_description', 'landing_url']) ||
 			colour !== seed.brand_colour ||
@@ -986,6 +1042,16 @@ function Editor({
 				<Section card>
 					<h2 className="adm-vh">Settings</h2>
 					<Groups>
+						{data.giving === null ? null : (
+							<FormWaysToGive
+								giving={data.giving}
+								errors={{
+									payment_methods: settings.payment_methods.errors,
+									frequencies: settings.frequencies.errors
+								}}
+								onChanged={setGivingChanged}
+							/>
+						)}
 						<FormGivingFields
 							boxes={{ min_minor: settings.min_minor, max_minor: settings.max_minor }}
 							amounts={{
@@ -1131,9 +1197,8 @@ function selectedSites(value: string | (string | undefined)[] | undefined): stri
  *
  * the tag and the status are the heading above rather than rows in here.
  *
- * what a donor may pay by and how often a gift may repeat are not in here and are not facts about a
- * form: both are the deployment's, and a retired form was served whatever the deployment offered on
- * the day it was asked for.
+ * what a donor may pay by and how often a gift may repeat are not in here: a form's own choice only
+ * ever narrowed what the site offered on the day, which nothing keeps.
  */
 function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderData'] }) {
 	const { currency, id, values } = data;

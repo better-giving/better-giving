@@ -6,6 +6,7 @@ import { defaultCampaign } from '$lib/page/defaults';
 import { createDb, type Db } from '$lib/server/db/client';
 import { readPublishedConfig } from '$lib/server/forms/published-config';
 import { replaceTickers } from '$lib/server/donations/tickers';
+import { saveGivingChoice } from '$lib/server/payments/giving-choice';
 import { disablePledgeRail, enablePledgeRail } from '$lib/server/payments/pledge-rails';
 import { parseOrgProfile } from '$lib/server/org/org-input';
 import { saveOrgProfile } from '$lib/server/org/queries';
@@ -96,6 +97,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+	await run(stmt('delete from giving_choice'));
 	await run(stmt('delete from form'));
 	await run(stmt('delete from org_profile'));
 	await run(
@@ -568,6 +570,23 @@ describe('readPublishedConfig', () => {
 			expect(config.paymentMethods).not.toContain('stock');
 			expect(config.paymentMethods).toContain('ira_qcd');
 		});
+	});
+
+	it('serves the site’s saved choice, and the form’s own over it', async () => {
+		await saveGivingChoice(db, { paymentMethods: ['ach', 'card'], frequencies: ['one_time'] });
+		const read = async () => {
+			const result = await readPublishedConfig(db, FORM_ID, STRIPE, READY, BOTH_RAILS, NO_COINS);
+			return result.ok ? result.config.paymentMethods : result.reason;
+		};
+		expect(await read()).toEqual(['ach', 'card', 'apple_pay', 'google_pay']);
+
+		await run(
+			stmt(
+				`update form set payment_methods = '["card"]', frequencies = '["one_time"]' where id = ?`,
+				FORM_ID
+			)
+		);
+		expect(await read()).toEqual(['card', 'apple_pay', 'google_pay']);
 	});
 
 	// a cold read pays per round trip to the database, not per statement, so the fill's rows go in

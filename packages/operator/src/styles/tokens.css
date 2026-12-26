@@ -670,6 +670,7 @@
 		--admin-measure-column-wide: 76rem;
 		--admin-measure-rail: 15rem;
 		--admin-measure-panel: 26rem;
+		--admin-measure-pick: 20rem;
 		/* the tallest a banner's preview stands on an edit screen; its width follows at 4:1. */
 		--admin-measure-banner: 8rem;
 		/* a listed video's poster, 16:9: 96px wide from the middle breakpoint and 72px under it. */

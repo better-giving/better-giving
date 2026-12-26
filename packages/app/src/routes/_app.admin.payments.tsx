@@ -22,10 +22,19 @@ import { useFetcher } from 'react-router';
 import { z } from 'zod';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { PledgeRails } from '$lib/admin/payments/pledge-rails';
+import { SiteWaysToGive } from '$lib/admin/payments/site-ways-to-give';
 import { screenTitle } from '$lib/admin/screen-title';
 import { formPress } from '$lib/admin/unreached';
 import { resultFor, whichForm } from '$lib/admin/use-admin-form';
 import { defineForm, type FormRejection } from '$lib/forms/definition';
+import { EVERY_WAY_TO_GIVE, withUndrawn } from '$lib/forms/giving-choice';
+import {
+	refusalErrors,
+	SITE_CHOICE_FORM_ID,
+	SITE_CHOICE_INPUT,
+	siteChoiceProblem,
+	submittedChoice
+} from '$lib/forms/giving-choice-input';
 import {
 	DISABLE_RAIL_INPUT,
 	IRA_QCD_RAIL_INPUT,
@@ -39,7 +48,9 @@ import type { PledgeMethod } from '$lib/server/db/schema';
 import { notFound } from '$lib/server/db/load-failure';
 import { refreshTickersIfStale } from '$lib/server/donations/ticker-refresh';
 import { createEmailProvider } from '$lib/server/email/factory';
+import { readFormChoices } from '$lib/server/forms/queries';
 import { createPaymentProviders } from '$lib/server/payments/factory';
+import { readGivingChoice, saveGivingChoice } from '$lib/server/payments/giving-choice';
 import {
 	disablePledgeRail,
 	enablePledgeRail,
@@ -52,6 +63,7 @@ import {
 	takesRepeatingGifts
 } from '$lib/server/payments/provider';
 import { setUpRecurringGifts } from '$lib/server/payments/recurring-provision';
+import { readSiteOffer } from '$lib/server/payments/site-offer';
 import { levelWalletDomains } from '$lib/server/payments/wallet-domains';
 import { walletHosts } from '$lib/server/payments/wallet-hosts';
 import { database, platform, staff } from '../context';
@@ -61,12 +73,13 @@ const SCREEN_TITLE = 'Payments';
 
 const NOT_HERE = 'Only whoever set up this site can open Payments.';
 
-/** the two presses, as the literals a body names itself with. */
+/** the presses and the choice of methods, as the literals a body names itself with. */
 const RECURRING_FORM_ID = 'payments-recurring';
 const WALLETS_FORM_ID = 'payments-wallets';
 const SCREEN_FORMS = [
 	RECURRING_FORM_ID,
 	WALLETS_FORM_ID,
+	SITE_CHOICE_FORM_ID,
 	PLEDGE_RAIL_FORMS.stock,
 	PLEDGE_RAIL_FORMS.stockOff,
 	PLEDGE_RAIL_FORMS.iraQcd,
@@ -96,6 +109,9 @@ const RECURRING_FORM = defineForm({
  */
 const WALLETS_FORM = defineForm({ id: WALLETS_FORM_ID, schema: z.object({}) });
 
+/** which methods donors get, their order, and how often a gift may repeat, for the whole site. */
+const CHOICE_FORM = defineForm({ id: SITE_CHOICE_FORM_ID, schema: SITE_CHOICE_INPUT });
+
 export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];
 }
@@ -103,15 +119,18 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 export async function loader({ context, request }: Route.LoaderArgs) {
 	if (context.get(staff).id !== STAFF_USER_ID) notFound(NOT_HERE);
 	const db = context.get(database);
-	const [screen, rails] = await Promise.all([
-		readPaymentsScreen(context.get(platform).env, db, request.url),
-		readPledgeRails(db)
+	const { env } = context.get(platform);
+	const [screen, rails, offer] = await Promise.all([
+		readPaymentsScreen(env, db, request.url),
+		readPledgeRails(db),
+		readSiteOffer(db, env, new URL(request.url).origin)
 	]);
 	// keyed by the boxes the Save form names, so each seeds its box as it stands; a detail never
 	// saved crosses as a blank box.
 	const { stock, ira_qcd } = rails;
 	return {
 		...screen,
+		offer,
 		pledgeRails: {
 			stock: {
 				enabled: stock.enabled,
@@ -146,6 +165,8 @@ export async function action(args: Route.ActionArgs) {
 			return setUpRecurring(args, body);
 		case WALLETS_FORM_ID:
 			return registerSites(args, body);
+		case SITE_CHOICE_FORM_ID:
+			return saveChoice(args, body);
 		case PLEDGE_RAIL_FORMS.stock:
 			return saveStock(args, body);
 		case PLEDGE_RAIL_FORMS.iraQcd:
@@ -208,6 +229,27 @@ export async function action(args: Route.ActionArgs) {
 			host.detail === null ? [] : [{ host: host.standing.host, detail: host.detail }]
 		);
 		return { wallets: { state: 'levelled' as const, failed } };
+	}
+
+	/**
+	 * the site's payment methods, their order and its cadences, in one write. a choice that would
+	 * leave a form no way to take a gift is refused with the form it would stop.
+	 */
+	async function saveChoice({ context }: Route.ActionArgs, body: FormData) {
+		const submission = parseForm(body, CHOICE_FORM);
+		if (!submission.ok) return invalid(400, submission.reject());
+		const db = context.get(database);
+		const [saved, forms] = await Promise.all([readGivingChoice(db), readFormChoices(db)]);
+		const next = withUndrawn(saved ?? EVERY_WAY_TO_GIVE, submittedChoice(submission.value));
+		const refused = siteChoiceProblem(saved, next, forms);
+		if (refused !== null) {
+			const { id, name, campaignId } = refused.stopped;
+			return invalid(400, submission.reject({ fieldErrors: refusalErrors(refused.refusal) }), {
+				stopped: { id, name, campaignId }
+			});
+		}
+		await saveGivingChoice(db, next);
+		return { choice: 'saved' as const };
 	}
 
 	/**
@@ -283,6 +325,7 @@ export default function Payments({ loaderData }: Route.ComponentProps) {
 		<Column>
 			<ScreenHeading title={SCREEN_TITLE} />
 			{cards.length === 0 ? <NoProcessor /> : null}
+			<SiteWaysToGive offer={loaderData.offer} />
 			{cards.map((card) => (
 				<ProcessorCard key={card.processor} card={card} />
 			))}

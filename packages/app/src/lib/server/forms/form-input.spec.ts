@@ -524,7 +524,8 @@ describe('formInputValuesFrom', () => {
 		amountLabels: [],
 		goalMinor: null,
 		landingUrl: null,
-		brandColour: null
+		brandColour: null,
+		givingChoice: null
 	};
 
 	it('draws what a donor gets back into its two boxes, and blanks both where it is nothing', () => {
@@ -682,7 +683,8 @@ describe('the program group', () => {
 		amountLabels: [],
 		goalMinor: null,
 		landingUrl: null,
-		brandColour: null
+		brandColour: null,
+		givingChoice: null
 	};
 
 	it('stores the mode a form asks nothing with, and no cause under it', () => {

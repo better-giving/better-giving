@@ -14,8 +14,8 @@ import { conditionsOf, declarations, declared, firstOf, px } from '../styles/len
 import partSheet from '../styles/parts.css?raw';
 import seamSheet from '../styles/seams.css?raw';
 import tokenSheet from '../styles/tokens.css?raw';
-import { type FormConfig, PAYMENT_METHODS, type PaymentMethod } from '../v1';
-import { ONE_TIME_RAILS } from '../value';
+import { type FormConfig, FREQUENCIES, type PaymentMethod } from '../v1';
+import { ONE_TIME_RAILS, restingRail } from '../value';
 import { FACE_SIZE, type FaceWeight, isFaceWeight, TRIGGER_LABEL_WIDTH, textWidth } from './face';
 
 /**
@@ -131,8 +131,8 @@ export type PageChoices = {
 	readonly programOnPage: boolean;
 	/**
 	 * the page mounts the element with `open-tribute`, so the dedication stands open on the first
-	 * step. `open-monthly` moves no length on that step and has no field here: it picks a cadence on
-	 * a track that is drawn either way.
+	 * step. `open-monthly` has no field here: it picks a cadence on a track that is drawn either way,
+	 * and moves the step only on a form that lists a coin or stock first, whose tiles it brings back.
 	 */
 	readonly openTribute: boolean;
 };
@@ -426,19 +426,24 @@ function tributeBodyHeight(sheet: SheetLengths, box: number): number {
 /**
  * the How much group: its line — the pill's where the form offers more than one currency, the
  * label's otherwise — then the tray: the presets and other, so many across, or the free entry alone
- * where the form suggests one amount or none (`tiled` in ../views.ts).
+ * where the form suggests one amount or none (`tiled` in ../views.ts) or opens on a gift in kind.
  */
 function amountHeight(sheet: SheetLengths, config: FormConfig, content: number): number {
+	const opening = openingRail(config);
+	// a coin or stock listed first opens on the box it is counted in, under the pill that names it.
+	if (opening === 'crypto' || opening === 'stock') {
+		return sheet.pillLine + sheet.groupGap + sheet.entry;
+	}
 	const head = config.currencies.length > 1 ? sheet.pillLine : sheet.labelLine;
 	const presets = giftCurrency(config).suggestedAmountsMinor;
 	if (presets.length < 2) return head + sheet.groupGap + sheet.entry;
 	// the presets in order, then other, which carries no caption. the card opens on the smallest
 	// preset (`settledDraft` in ../checkout.machine.ts), and a chosen tile's words are heavier.
-	const opening = Math.min(...presets);
+	const smallest = Math.min(...presets);
 	const captions = [
 		...presets.map((minor) => ({
 			words: config.amountLabels?.[String(minor)],
-			weight: minor === opening ? sheet.chosenWeight : sheet.tileWeight
+			weight: minor === smallest ? sheet.chosenWeight : sheet.tileWeight
 		})),
 		{ words: undefined, weight: sheet.tileWeight }
 	];
@@ -514,9 +519,22 @@ function choosesProgram(config: FormConfig, choices: PageChoices): boolean {
 }
 
 /**
+ * the rail the card opens on: the one the step rests on at the cadence it opens at (`openingDraft`
+ * in ../checkout.machine.ts).
+ */
+function openingRail(config: FormConfig): PaymentMethod | undefined {
+	const frequency = FREQUENCIES.find((offered) => config.frequencies.includes(offered));
+	const oneTime = frequency === 'one_time';
+	return restingRail(config, frequency, {
+		coin: oneTime && (config.coins?.length ?? 0) > 0,
+		stock: oneTime
+	});
+}
+
+/**
  * the trigger to the other ways to pay as the card opens, or `null` where it draws none: the rows
  * the drawer lists, as `drawerRails` in ../connect.ts offers its rails, wallets aside, with the rail
- * the step rests on picked (`pickedMethod` in ../checkout.machine.ts).
+ * it opens on picked (`openingRail`).
  */
 function triggerOf(config: FormConfig): MethodTrigger | null {
 	const oneTime = config.frequencies.includes('one_time');
@@ -526,13 +544,10 @@ function triggerOf(config: FormConfig): MethodTrigger | null {
 		if (ONE_TIME_RAILS.includes(method)) return oneTime;
 		return true;
 	});
-	const resting = config.paymentMethods.includes('card')
-		? 'card'
-		: PAYMENT_METHODS.find((method) => config.paymentMethods.includes(method));
 	return methodTrigger(
 		methodRows(config, {
 			offered: listed,
-			picked: resting,
+			picked: openingRail(config),
 			currency: giftCurrency(config).code,
 			amountMinor: undefined,
 			coversFee: false

@@ -108,7 +108,7 @@ describe('reading a usable response', () => {
 
 	// which of them draws a row in the payment box is the surface's (`the IRA (QCD) option` in
 	// ./embed/surface.dom.spec.ts): stock is picked on the first step and never has one.
-	it('carries the two pledge rails through, in the contract’s order, at the zero price served', () => {
+	it('carries the two pledge rails through, in the order served, at the zero price served', () => {
 		const config = readFormConfig({
 			...RESPONSE,
 			paymentMethods: ['stock', 'card', 'ira_qcd'],
@@ -125,7 +125,7 @@ describe('reading a usable response', () => {
 			]
 		});
 
-		expect(config?.paymentMethods).toEqual(['card', 'stock', 'ira_qcd']);
+		expect(config?.paymentMethods).toEqual(['stock', 'card', 'ira_qcd']);
 		expect(estimateFee(10_000, config?.currencies[0]?.feeRules.ira_qcd)).toEqual({
 			feeMinor: 0,
 			totalMinor: 10_000

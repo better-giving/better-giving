@@ -540,7 +540,7 @@ describe('the element group this adapter asks for', () => {
 	// `null` rather than the first rail this form offers. a rail reported from here is one the donor
 	// is taken to have chosen, and it is what a submit is allowed on, so a default invented at this
 	// seam is a gift charged on a rail nobody picked. the fee row does state a default before any
-	// rail is reported and it belongs to the flow (`displayRail` in ../checkout.machine.ts), which is
+	// rail is reported and it belongs to the flow (`pickedMethod` in ../checkout.machine.ts), which is
 	// where it can be a figure on screen and nothing else.
 	it('reports no rail while the provider’s picker has nothing chosen in it', async () => {
 		const kit = recorder();

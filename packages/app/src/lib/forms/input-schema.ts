@@ -8,6 +8,7 @@ import {
 	readSuggestedAmounts
 } from './amounts';
 import { floorProblem, readBenefit } from './benefit';
+import { CHOICE_SOURCES, formChoiceRule, GIVING_CHOICE_FIELDS } from './giving-choice-input';
 import { ORG_PROFILE_FIELD_RULES } from '@better-giving/operator/console/org-rules';
 import { ORIGIN_PROBLEMS, readOriginList } from '@better-giving/operator/origins';
 import { readLandingUrl } from './landing-url';
@@ -656,12 +657,15 @@ export const FORM_SETTINGS_INPUT = z
 		...FORM_PROGRAM_FIELDS,
 		...FORM_GIVING_FIELDS,
 		...FORM_BENEFIT_FIELDS,
-		...FORM_APPEAL_FIELDS
+		...FORM_APPEAL_FIELDS,
+		giving_choice: z.enum(CHOICE_SOURCES, { error: REQUIRED }),
+		...GIVING_CHOICE_FIELDS
 	})
 	.check(pinnedProgramRule)
 	.check(boundsRule)
 	.check(benefitRule)
-	.check(suggestedAmountsRule);
+	.check(suggestedAmountsRule)
+	.check(formChoiceRule);
 export const FORM_ORIGINS_INPUT = z.object(FORM_ORIGINS_FIELDS).check(newSiteRule);
 /** the sites group as a member saves it, without `new_site`: `FORM_MEMBER_ORIGINS_FIELDS` says why. */
 export const FORM_ORIGINS_MEMBER_INPUT = z.object(FORM_MEMBER_ORIGINS_FIELDS);

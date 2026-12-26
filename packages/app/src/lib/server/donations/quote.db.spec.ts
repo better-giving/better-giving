@@ -944,6 +944,10 @@ describe('mintQuote() — a rail the account has stopped offering', () => {
 			// with this string, and `providerTxnId` in its place is a quote nothing can pay.
 			expect(result.ok && result.quote.paymentToken).toBe('pi_secret_1');
 			expect(port.requests).toHaveLength(1);
+
+			// and so is one on a rail staff chose, which the account's lapse is no word of theirs on.
+			await run(stmt(`update form set payment_methods = '["card"]', frequencies = '["one_time"]'`));
+			expect((await mint(deps({ provider: port.port }))).ok).toBe(true);
 		} finally {
 			// the entry is the zone's and outlives this case, so a list nothing else expects would
 			// decide what every case after this one is served.
@@ -2896,6 +2900,51 @@ describe('mintQuote() — a gift from a donor-facing page on this deployment’s
 			expect(gifts).toEqual([{ formId: FORM_ID, origin: null, programId }]);
 		}
 	);
+});
+
+describe('mintQuote() — the payment methods and frequencies staff chose', () => {
+	const chosen = (table: 'form' | 'giving_choice', methods: string, frequencies: string) =>
+		run(
+			table === 'form'
+				? stmt('update form set payment_methods = ?, frequencies = ?', methods, frequencies)
+				: stmt(
+						`insert into giving_choice (id, payment_methods, frequencies, updated_at)
+						 values ('giving_choice', ?, ?, 0)`,
+						methods,
+						frequencies
+					)
+		);
+
+	afterEach(async () => {
+		await run(stmt('delete from giving_choice'));
+	});
+
+	it.each([
+		['the site turned the method off', 'giving_choice', '["paypal"]', '["one_time"]'],
+		['the site turned the frequency off', 'giving_choice', '["card"]', '["monthly"]'],
+		['the form turned the method off', 'form', '["paypal"]', '["one_time"]'],
+		['the form turned the frequency off', 'form', '["card"]', '["monthly"]']
+	] as const)(
+		'refuses a one-time card gift where %s, asking the processor nothing and writing nothing',
+		async (_, table, methods, frequencies) => {
+			await chosen(table, methods, frequencies);
+			const port = provider();
+
+			const result = await mint(deps({ provider: port.port }));
+
+			expect(result.ok || result.reason).toBe('invalid_request');
+			expect(port.requests).toEqual([]);
+			expect(await db.select().from(donation)).toEqual([]);
+		}
+	);
+
+	it('takes a wallet as the card it is, and refuses it with the card', async () => {
+		await chosen('form', '["card"]', '["one_time"]');
+		expect((await mint(deps(), { method: 'apple_pay' })).ok).toBe(true);
+
+		await chosen('form', '["ach"]', '["one_time"]');
+		expect((await mint(deps(), { method: 'apple_pay' })).ok).toBe(false);
+	});
 });
 
 describe('mintQuote() — a form that gives something back', () => {

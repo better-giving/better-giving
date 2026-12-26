@@ -546,6 +546,66 @@ describe('the amount step', () => {
 	});
 });
 
+describe('the rail the step opens on', () => {
+	const COIN = { coin: 'btc', ticker: 'btc', name: 'Bitcoin', network: 'btc', memoRequired: false };
+	const opened = (
+		paymentMethods: FormConfig['paymentMethods'],
+		opening?: { readonly monthly: boolean }
+	) =>
+		harness({
+			config: {
+				...CONFIG,
+				frequencies: ['one_time', 'monthly'],
+				paymentMethods,
+				coins: [COIN]
+			},
+			...(opening === undefined ? {} : { opening })
+		}).actor;
+
+	it('is the first the form lists, card or not', () => {
+		expect(pickedMethod(opened(['paypal', 'card']).getSnapshot().context)).toBe('paypal');
+	});
+
+	it('passes a wallet over, since only some devices can pay with one', () => {
+		expect(pickedMethod(opened(['apple_pay', 'ach', 'card']).getSnapshot().context)).toBe('ach');
+	});
+
+	it('moves to the first that repeats when the donor asks for a cadence it does not take', () => {
+		const actor = opened(['venmo', 'daf', 'paypal', 'card']);
+		expect(pickedMethod(actor.getSnapshot().context)).toBe('venmo');
+
+		actor.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
+		expect(actor.getSnapshot().context.draft.frequency).toBe('monthly');
+		expect(pickedMethod(actor.getSnapshot().context)).toBe('paypal');
+
+		actor.send({ type: 'SET_FREQUENCY', frequency: 'one_time' });
+		expect(pickedMethod(actor.getSnapshot().context)).toBe('venmo');
+	});
+
+	it('counts in the coin where crypto is listed first', () => {
+		const actor = opened(['crypto', 'card']);
+		expect(pickedMethod(actor.getSnapshot().context)).toBe('crypto');
+		expect(actor.getSnapshot().context.draft).toMatchObject({
+			unit: { kind: 'coin', coin: 'btc' },
+			frequency: 'one_time'
+		});
+	});
+
+	it('asks for shares where stock is listed first', () => {
+		expect(opened(['stock', 'card']).getSnapshot().context.draft).toMatchObject({
+			method: 'stock',
+			unit: { kind: 'stock', ticker: '' }
+		});
+	});
+
+	it('is one that repeats where the page opens on monthly over a coin listed first', () => {
+		const { context } = opened(['crypto', 'card'], { monthly: true }).getSnapshot();
+		expect(context.draft.frequency).toBe('monthly');
+		expect(context.draft.unit).toBeUndefined();
+		expect(pickedMethod(context)).toBe('card');
+	});
+});
+
 describe('a flow the page opens preset', () => {
 	it('opens on monthly when told to and the form offers monthly', () => {
 		const { actor } = harness({ opening: { monthly: true } });

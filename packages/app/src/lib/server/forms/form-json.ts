@@ -1,4 +1,6 @@
+import { FREQUENCIES } from '@better-giving/form/v1';
 import { MAX_SUGGESTED_AMOUNTS } from '../../forms/amounts';
+import { CHOOSABLE_METHODS, type GivingChoice } from '../../forms/giving-choice';
 
 // ---------------------------------------------------------------------------
 // the JSON column seam, and it is defined here rather than at either end of it.
@@ -8,11 +10,9 @@ import { MAX_SUGGESTED_AMOUNTS } from '../../forms/amounts';
 // anything makes about it is the db check `form_allowed_origins_array_check`, which asserts
 // `json_valid` and `json_type = 'array'` and nothing about the elements. the same holds for
 // `suggested_amounts`. `amount_labels` is stored the same way but has no db check, so only its decode
-// guards what is read. each of the three array columns read here gets a pair below and each decode
-// fails closed the same way.
-//
-// how often a gift may repeat is read off this deployment's processor account (`offeredCadences` in
-// ./offered-cadences.ts), and no column holds it.
+// guards what is read. each of those three gets a pair below and each decode fails closed the same
+// way. `payment_methods` and `frequencies` are one choice and share a pair, which `giving_choice`'s
+// columns of the same names are read through too.
 //
 // so the conversion is the caller's job. it lives beside ./form-input.ts rather than in
 // ./queries.ts because the rules about what may be in one of these columns are the rules
@@ -20,7 +20,8 @@ import { MAX_SUGGESTED_AMOUNTS } from '../../forms/amounts';
 // JSON string never reaches a route or a component.
 //
 // its own file rather than the bottom of ./form-input.ts, because the callers are disjoint:
-// ./queries.ts is the only module that encodes or decodes, and a route imports the parse.
+// ./queries.ts and ../payments/giving-choice.ts are the only modules that encode or decode, and a
+// route imports the parse.
 // the `encode*`/`decode*` names on the module a route reaches for are so many ways to write
 // a conversion the query layer has already done.
 //
@@ -108,6 +109,37 @@ export function decodeAmountLabels(stored: string): AmountLabel[] {
 			? [{ amountMinor: amountMinor as number, label }]
 			: [];
 	});
+}
+
+/** a choice as its two columns store it. */
+export function encodeGivingChoice(choice: GivingChoice): {
+	paymentMethods: string;
+	frequencies: string;
+} {
+	return {
+		paymentMethods: JSON.stringify(choice.paymentMethods),
+		frequencies: JSON.stringify(choice.frequencies)
+	};
+}
+
+/**
+ * the two columns as a choice, or null where either is null or holds nothing this code knows. the
+ * methods keep their stored order, which is the one donors see, and the first of a repeat.
+ */
+export function decodeGivingChoice(stored: {
+	readonly paymentMethods: string | null;
+	readonly frequencies: string | null;
+}): GivingChoice | null {
+	if (stored.paymentMethods === null || stored.frequencies === null) return null;
+	const methods = new Set(storedArray(stored.paymentMethods));
+	const paymentMethods = [...methods].flatMap((entry) =>
+		CHOOSABLE_METHODS.filter((known) => known === entry)
+	);
+	const cadences = storedArray(stored.frequencies);
+	const frequencies = FREQUENCIES.filter((known) => cadences.includes(known));
+	return paymentMethods.length === 0 || frequencies.length === 0
+		? null
+		: { paymentMethods, frequencies };
 }
 
 /** the stored text as whatever array it holds, or none — the shared fail-closed half. */

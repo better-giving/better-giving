@@ -1,17 +1,18 @@
 import type { ProcessorRail } from '@better-giving/form/embed/rails';
 
-// the ways a donor may pay that this repository has a donation form for at all, and no form
-// chooses.
+// the ways a donor may pay that this repository has a donation form for at all.
 //
-// a constant in this repository and nothing else: no column holds it and no screen sets it. it is
+// a constant in this repository and nothing else: no column holds it. it is
 // the ceiling rather than the answer — `offeredRails` in `$lib/server/forms/offered-rails.ts`
-// narrows it to the rails this deployment's processor account is approved for, and
-// `readPublishedConfig` serves `FormConfig.paymentMethods` from that narrowed list.
+// narrows it to the rails this deployment's processor account is approved for, what staff chose
+// (./giving-choice.ts) narrows and orders those, and
+// `readPublishedConfig` serves `FormConfig.paymentMethods` from what is left.
 //
 // `parseQuoteRequest` in `$lib/server/donations/quote-input.ts` gates a submitted `method` against
 // this list whole rather than against the narrowed one, and the gap is deliberate: the served config
 // is cached and reaches pages this deployment cannot recall (CLAUDE.md), so a rail we have stopped
-// offering still arrives and is charged rather than refused.
+// offering still arrives and is charged rather than refused. a rail staff turned off is refused
+// after that, by `mintQuote` in `$lib/server/donations/quote.ts`.
 //
 // it lives here rather than in `packages/form/src/v1.ts` because `v1` is a permanent wire contract and
 // which rails a deployment happens to offer is not part of it — `PAYMENT_METHODS` there stays the
@@ -31,13 +32,8 @@ import type { ProcessorRail } from '@better-giving/form/embed/rails';
  * Link is absent and is not an omission. it has no name in `PAYMENT_METHODS` at all — a donor who
  * picks it is quoted on `card`, which is what the intent it confirms against carries.
  *
- * in `PAYMENT_METHODS`' own order, which is not a preference: `parseConfig` in
- * `packages/form/src/config.ts` re-orders whatever it is served into that vocabulary's order, so a
- * second order written here would be one every donor's form quietly discards while the operator
- * console kept rendering it. that order opens with `card`, which is what `displayRail` in
- * `packages/form/src/checkout.machine.ts` prices the fee row against for a donor who has picked no
- * rail yet — the rail a wallet is delivered as, so the figure holds for whichever of the three
- * they go on to pick.
+ * in the order a site that has chosen none offers them, which the donation form keeps: it opens with
+ * `card`, the one its first step then starts on (`restingRail` in `packages/form/src/value.ts`).
  *
  * `readonly ProcessorRail[]` rather than a literal tuple, because nothing may narrow on which
  * members are in it: a reader that branched on `card` being here would have to be reopened the day

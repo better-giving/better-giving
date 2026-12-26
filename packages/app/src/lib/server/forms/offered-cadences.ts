@@ -9,7 +9,8 @@ import {
 
 // how often a gift may repeat on this deployment, which is a fact about the processor's account.
 //
-// no column holds it and no screen sets it. what decides it is whether every processor a
+// no column holds it, and what staff chose only narrows it (../../forms/giving-choice.ts). what
+// decides it is whether every processor a
 // form here is paid on holds, on its own account, what a repeating gift is charged against — so
 // every form this deployment serves starts from the same cadences, read from the same place, and
 // one that gives something back is cut to one-time (./published-config.ts). the same move

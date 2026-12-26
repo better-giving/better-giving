@@ -607,6 +607,18 @@ describe('the first step’s height, reckoned before it mounts', () => {
 			}
 		},
 		{
+			// the form opens on the coin's own box, with no tiles.
+			name: 'five presets, crypto listed first',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(5) }],
+				paymentMethods: ['crypto', 'card', 'paypal'],
+				coins: [
+					{ coin: 'btc', ticker: 'btc', name: 'Bitcoin', network: 'btc', memoRequired: false }
+				]
+			}
+		},
+		{
 			// the page's words under three of the figures, long enough to wrap at every width here.
 			name: 'five presets, captions that wrap',
 			config: {
@@ -650,7 +662,7 @@ describe('the first step’s height, reckoned before it mounts', () => {
 		{ config, programOnPage, opens = [] }: (typeof SHAPES)[number],
 		card: number
 	): Promise<{ readonly drawn: number; readonly reckoned: number }> {
-		const host = await mount(config);
+		const host = await mount(config, { ports: { estimate: async () => null } });
 		host.style.inlineSize = `${card}px`;
 		if (programOnPage) host.setAttribute('program', 'prg_pantry');
 		// each one starts the form over, as the page's own markup would have started it.

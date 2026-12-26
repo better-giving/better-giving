@@ -3358,7 +3358,7 @@ describe('the review step', () => {
 		expect(bank.text('[part~="submit"]')).toBe('Donate $25.21');
 	});
 
-	// the display default is the first rail the deployment offers, in the order ./v1.ts lists them,
+	// the display default is the first rail the config lists,
 	// and a deployment that does not offer card must not be quoted at card's price. every rail but
 	// ach settles as a card, so this is the one configuration where the default is visible.
 	it('prices the default against the rails the deployment actually offers', async () => {
