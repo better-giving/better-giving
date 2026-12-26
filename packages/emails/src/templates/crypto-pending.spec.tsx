@@ -41,6 +41,28 @@ describe('cryptoPending.template — where a donor sends a crypto gift', () => {
 		expect(text).toContain('\nCoin          Tether USD\nNetwork       TRX\n');
 	});
 
+	/** a token's listed name ends on its network, which the row under it already says. */
+	it('says a token’s network once, on its own row', async () => {
+		const token = { coinName: 'Tether USD (Tron)', network: 'TRON' };
+		expect(cryptoPending.template(data(token)).subject).toBe(
+			'Send your Tether USD gift to Hope Foundation'
+		);
+		const [text, html] = await arms(token);
+		expect(text).toContain('\nCoin          Tether USD\nNetwork       TRON\n');
+		expect(html).not.toContain('(Tron)');
+	});
+
+	it('keeps a bracket that names the network by another name', async () => {
+		for (const arm of await arms({ coinName: 'Tether USD (BNB Chain)', network: 'BSC' })) {
+			expect(arm).toContain('Tether USD (BNB Chain)');
+		}
+	});
+
+	it('opens the text arm on what the donor is asked to do', async () => {
+		const [text] = await arms();
+		expect(text).toMatch(/^Send your Tether USD gift to Hope Foundation\n/);
+	});
+
 	/** a decimal string survives a float by nothing: past 17 digits a parse would round it. */
 	it('prints the amount verbatim, named as today’s', async () => {
 		for (const arm of await arms()) {

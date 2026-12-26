@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { Divider, Heading, Layout, Paragraph, SmallPrint } from '../components/layout';
+import { LabelledPanel, type RecordRow, recordLines } from '../components/record';
 import { formatDateTime } from '../format';
 import type { EmailTemplate } from '../template';
 import {
@@ -7,14 +8,13 @@ import {
 	CODE_INK,
 	DIVIDER,
 	FONT_MONO,
-	INK,
 	INK_MUTED,
-	PANEL_BG,
 	RADIUS,
-	RADIUS_PLANE,
 	SPACE_1,
 	SPACE_2,
-	SPACE_6,
+	SPACE_4,
+	TEXT_BODY,
+	TEXT_CODE,
 	TEXT_SMALL
 } from '../tokens';
 import { greetingFor } from './greeting';
@@ -38,7 +38,7 @@ export interface CryptoPendingData {
 	readonly legalName: string;
 	/** who to address it to. `null` prints a neutral greeting rather than "Dear null". */
 	readonly donorName: string | null;
-	/** the coin as a donor reads it — `Tether USD`, never the processor's code. */
+	/** the coin as the processor lists it by name: `Bitcoin`, or `Tether USD (Tron)` for a token. */
 	readonly coinName: string;
 	/** the network the coin travels on, printed as it arrives. */
 	readonly network: string;
@@ -74,21 +74,19 @@ const LABELS = {
 
 /** the notice, as a subject and two arms. */
 export function template(data: CryptoPendingData): EmailTemplate {
-	const subject = `Send your ${data.coinName} gift to ${data.legalName}`;
+	const coinName = withoutNetwork(data.coinName, data.network);
+	const subject = `Send your ${coinName} gift to ${data.legalName}`;
 	const greeting = greetingFor(data.donorName);
 	const split = data.lines.length > 0;
 	const rows: readonly Row[] = [
-		{ label: LABELS.coin, value: data.coinName, set: 'words' },
-		{ label: LABELS.network, value: data.network, set: 'network', endsGroup: split },
+		{ label: LABELS.coin, value: coinName, set: 'words' },
+		{ label: LABELS.network, value: data.network, set: 'network' },
 		...data.lines.map(
-			({ label, coinAmount }) => ({ label, value: coinAmount, set: 'figure' }) as const
+			({ label, coinAmount }) => ({ label, value: coinAmount, set: 'part', sum: 'part' }) as const
 		),
-		{
-			label: split ? LABELS.total : LABELS.amount,
-			value: data.coinAmount,
-			set: split ? 'total' : 'amount',
-			endsGroup: split
-		},
+		split
+			? { label: LABELS.total, value: data.coinAmount, set: 'amount', sum: 'total' }
+			: { label: LABELS.amount, value: data.coinAmount, set: 'amount' },
 		{ label: LABELS.address, value: data.address, set: 'copied' },
 		...(data.memo === null
 			? []
@@ -100,13 +98,13 @@ export function template(data: CryptoPendingData): EmailTemplate {
 
 	return {
 		subject,
-		text: textArm(data, greeting, rows, memoWarned, valued),
+		text: textArm(data, subject, greeting, rows, memoWarned, valued),
 		node: (
 			<Layout title={subject}>
 				<Heading>{subject}</Heading>
 				<Paragraph>{greeting}</Paragraph>
 				<Paragraph>{SAID}</Paragraph>
-				<Panel rows={rows} />
+				<LabelledPanel lead={null} rows={rows.map((row) => ({ ...row, value: setValue(row) }))} />
 				{/* the two things that lose a gift outright, stated before anything softer. */}
 				<Paragraph>
 					<strong>
@@ -140,16 +138,22 @@ const TOTAL_VALUED =
 /** nothing has arrived, so nothing may read as receipted. */
 export const NOT_A_RECEIPT = 'This email is not a receipt. Nothing has arrived yet.';
 
-interface Row {
-	readonly label: string;
-	readonly value: string;
+/** the coin without the network a token's name ends on, which has a row of its own. */
+function withoutNetwork(coinName: string, network: string): string {
+	const bracketed = ` (${network})`;
+	return coinName.toLowerCase().endsWith(bracketed.toLowerCase())
+		? coinName.slice(0, -bracketed.length)
+		: coinName;
+}
+
+interface Row extends RecordRow {
 	/**
 	 * how the HTML arm sets the value: read as words, matched against a wallet, added up into the
-	 * total, sent alone, sent as the total of the lines above it, or copied.
+	 * total, sent, or copied.
 	 */
-	readonly set: 'words' | 'network' | 'figure' | 'amount' | 'total' | 'copied';
-	/** whether a wider gap follows, which sets the lines and their total apart from the rest. */
-	readonly endsGroup?: boolean;
+	readonly set: 'words' | 'network' | 'part' | 'amount' | 'copied';
+	/** `LabelledPanel`'s, on the lines and the total they add up to. */
+	readonly sum?: 'part' | 'total';
 }
 
 /**
@@ -159,6 +163,7 @@ interface Row {
  */
 function textArm(
 	data: CryptoPendingData,
+	subject: string,
 	greeting: string,
 	rows: readonly Row[],
 	memoWarned: boolean,
@@ -166,11 +171,13 @@ function textArm(
 ): string {
 	const labelWidth = Math.max(...rows.map(({ label }) => label.length)) + 2;
 	return [
+		subject,
+		'',
 		greeting,
 		'',
 		SAID,
 		'',
-		...rows.map(({ label, value }) => `${label.padEnd(labelWidth)}${value}`),
+		...recordLines(rows, labelWidth),
 		'',
 		`Send on the ${data.network} network only. ${OTHER_NETWORK}`,
 		'',
@@ -184,32 +191,18 @@ function textArm(
 	].join('\n');
 }
 
-/** ./receipt.tsx's block treatment: a tinted ground at the plane corner, a presentation table. */
-const PANEL_STYLE: CSSProperties = {
-	margin: box(0, 0, SPACE_6),
-	padding: SPACE_6,
-	background: PANEL_BG,
-	borderRadius: RADIUS_PLANE
-};
-const TABLE_STYLE: CSSProperties = { margin: 0, borderCollapse: 'collapse' };
-/* a label is a step under its value in size and ink, so neither reads as part of the other. */
-const LABEL_CELL_STYLE: CSSProperties = {
-	color: INK_MUTED,
-	fontSize: TEXT_SMALL,
-	whiteSpace: 'nowrap',
-	verticalAlign: 'baseline'
-};
-/* a line's label comes from the quote at any length. up to this length it never wraps, as the labels
-   around it never do, and a longer one wraps on a phone. */
-const ONE_LINE_LABEL = 'Processing fee'.length;
 /* an address is one unbroken run far wider than a phone, so it breaks anywhere rather than
    pushing the frame out. */
-const COPIED_STYLE: CSSProperties = { fontFamily: FONT_MONO, wordBreak: 'break-all' };
+const COPIED_STYLE: CSSProperties = {
+	fontFamily: FONT_MONO,
+	fontSize: TEXT_BODY,
+	wordBreak: 'break-all'
+};
 /* a line is a step under the total it adds up to, so the figure to send is the one that
    stands out. */
-const FIGURE_STYLE: CSSProperties = { ...COPIED_STYLE, fontSize: TEXT_SMALL };
+const PART_STYLE: CSSProperties = { ...COPIED_STYLE, fontSize: TEXT_SMALL };
 const ASIDE_STYLE: CSSProperties = {
-	margin: box(0, 0, SPACE_2),
+	margin: box(0, 0, SPACE_4),
 	color: INK_MUTED,
 	fontSize: TEXT_SMALL
 };
@@ -226,7 +219,8 @@ function Aside({ children }: { readonly children: ReactNode }) {
  */
 const NETWORK_STYLE: CSSProperties = {
 	fontFamily: FONT_MONO,
-	fontSize: TEXT_SMALL,
+	fontSize: TEXT_CODE,
+	fontWeight: 'normal',
 	background: DIVIDER,
 	color: CODE_INK,
 	borderRadius: RADIUS,
@@ -244,50 +238,14 @@ function setValue({ value, set }: Row): ReactNode {
 		case 'network':
 			return <Network>{value}</Network>;
 		case 'amount':
-		case 'total':
 			return (
 				<strong>
 					<code style={COPIED_STYLE}>{value}</code>
 				</strong>
 			);
-		case 'figure':
-			return <code style={FIGURE_STYLE}>{value}</code>;
+		case 'part':
+			return <code style={PART_STYLE}>{value}</code>;
 		case 'copied':
 			return <code style={COPIED_STYLE}>{value}</code>;
 	}
-}
-
-/** the step under a row, wider where a group ends. */
-function under({ endsGroup }: Row): number {
-	return endsGroup ? SPACE_6 : SPACE_2;
-}
-
-function labelCell(row: Row): CSSProperties {
-	return {
-		...LABEL_CELL_STYLE,
-		padding: box(0, SPACE_6, under(row), 0),
-		...(row.set === 'total' ? { color: INK } : {}),
-		...(row.set === 'figure' && row.label.length > ONE_LINE_LABEL ? { whiteSpace: 'normal' } : {})
-	};
-}
-
-function valueCell(row: Row): CSSProperties {
-	return { padding: box(0, 0, under(row)), verticalAlign: 'baseline' };
-}
-
-function Panel({ rows }: { readonly rows: readonly Row[] }) {
-	return (
-		<div style={PANEL_STYLE}>
-			<table role="presentation" cellPadding="0" cellSpacing="0" border={0} style={TABLE_STYLE}>
-				<tbody>
-					{rows.map((row) => (
-						<tr key={row.label}>
-							<td style={labelCell(row)}>{row.label}</td>
-							<td style={valueCell(row)}>{setValue(row)}</td>
-						</tr>
-					))}
-				</tbody>
-			</table>
-		</div>
-	);
 }

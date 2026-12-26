@@ -1,17 +1,20 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import {
 	box,
 	FONT_MONO,
+	INK,
+	INK_MUTED,
 	PANEL_BG,
 	RADIUS_PLANE,
 	SPACE_2,
 	SPACE_4,
 	SPACE_6,
-	SPACE_8
+	TEXT_BODY,
+	TEXT_SMALL
 } from '../tokens';
 
 // the labelled block a mail states a record in — the receipt's gift, the match pack's filing
-// details — so two mails about one gift set their figures the same way.
+// details, the crypto notice's payment — so two mails about one gift set their figures the same way.
 
 /** one line of the block: a label, and a value already spelled. */
 export interface RecordRow {
@@ -31,39 +34,115 @@ const PANEL_STYLE: CSSProperties = {
 	borderRadius: RADIUS_PLANE
 };
 
-const LEAD_STYLE: CSSProperties = { margin: box(0, 0, SPACE_4) };
+const LEAD_STYLE: CSSProperties = { margin: box(0, 0, SPACE_6) };
 const TABLE_STYLE: CSSProperties = { margin: 0, borderCollapse: 'collapse' };
-const LABEL_CELL_STYLE: CSSProperties = { padding: box(0, SPACE_8, SPACE_2, 0) };
+/* a label is smaller than the value beside it and in the muted ink, so neither reads as part of the
+   other. it keeps to one line, so `Gift amount` never breaks in two, and both cells sit on the first
+   line's baseline, so a value that wraps hangs under its own first line. */
+const LABEL_CELL_STYLE: CSSProperties = {
+	color: INK_MUTED,
+	fontSize: TEXT_SMALL,
+	whiteSpace: 'nowrap',
+	verticalAlign: 'baseline'
+};
+/* a part's label is worded by whatever priced it, at any length. up to this length it keeps to one
+   line as the labels around it do, and a longer one wraps rather than widening the table past a
+   phone. */
+const ONE_LINE_LABEL = 'Processing fee'.length;
 /* the values are set in the system's monospace stack, so the column reads down. the labels do not
-   take it: a label set like a figure reads as another figure. a value with no space in it breaks
-   inside the cell rather than widening the table past a phone; `word-break: break-word` is the
-   same break for a client that predates `overflow-wrap: anywhere`. */
-const VALUE_CELL_STYLE: CSSProperties = {
-	padding: box(0, 0, SPACE_2),
+   take it: a label set like a figure reads as another figure. on a `<code>`, the one element Outlook
+   for Windows keeps in monospace. a value with no space in it breaks inside the cell rather than
+   widening the table past a phone; `word-break: break-word` is the same break for a client that
+   predates `overflow-wrap: anywhere`. */
+const VALUE_STYLE: CSSProperties = {
 	fontFamily: FONT_MONO,
+	fontSize: TEXT_BODY,
 	overflowWrap: 'anywhere',
 	wordBreak: 'break-word'
 };
 
-/* a pinned block's cells: the label on one line, so `Gift amount` never breaks in two, and both
-   cells at the top of the row, so a value that wraps hangs under its label instead of centring
-   against it. */
-const PINNED_LABEL_CELL_STYLE: CSSProperties = {
-	...LABEL_CELL_STYLE,
-	whiteSpace: 'nowrap',
-	verticalAlign: 'top'
-};
-const PINNED_VALUE_CELL_STYLE: CSSProperties = { ...VALUE_CELL_STYLE, verticalAlign: 'top' };
+/** a row of the HTML arm's block, its value already set. */
+interface PanelRow {
+	readonly label: string;
+	readonly value: ReactNode;
+	/** set on a row that is part of a total, and on the total under those rows. absent on any other. */
+	readonly sum?: 'part' | 'total';
+}
+
+/**
+ * the space under a row: a closer step under each part, and a wider one before the first part and
+ * after the total, so a sum reads as one group. the last row leaves the space under it to the panel.
+ */
+function under({ sum }: PanelRow, next: PanelRow | undefined): number {
+	if (next === undefined) return 0;
+	if (sum === 'part') return SPACE_2;
+	const groupEdge = sum === 'total' || next.sum === 'part';
+	return groupEdge ? SPACE_6 : SPACE_4;
+}
+
+/** whether a part's label is long enough to wrap (`ONE_LINE_LABEL`). */
+function wraps({ label, sum }: PanelRow): boolean {
+	return sum === 'part' && label.length > ONE_LINE_LABEL;
+}
+
+/** a total's label takes the full ink, so it is told from its parts by more than its value. */
+function labelCell(row: PanelRow, below: number): CSSProperties {
+	return {
+		padding: box(0, SPACE_6, below, 0),
+		...LABEL_CELL_STYLE,
+		...(row.sum === 'total' ? { color: INK } : {}),
+		...(wraps(row) ? { whiteSpace: 'normal' } : {})
+	};
+}
+
+function valueCell(below: number): CSSProperties {
+	return { padding: below === 0 ? 0 : box(0, 0, below), verticalAlign: 'baseline' };
+}
 
 /**
  * the block in the HTML arm: a label and its value, one row each, in the order they were decided,
- * on a tinted panel.
+ * on a tinted panel. a value arrives as its caller sets it.
  *
  * a table inside the panel rather than the panel doing the work, because a background is among the
  * first things a client drops and a `<td>` is not — which is the state ./layout.tsx says an email
  * arrives in. stripped of every style this is still labelled rows; a block leaning on CSS to
  * separate them collapses into one line, where it reads as a single wrong number.
  * `role="presentation"` because it is a layout, not data with headers.
+ */
+export function LabelledPanel({
+	lead,
+	rows
+}: {
+	/** a line over the rows, inside the panel, or `null` for none. */
+	readonly lead: string | null;
+	readonly rows: readonly PanelRow[];
+}) {
+	return (
+		<div style={PANEL_STYLE}>
+			{lead === null ? null : <p style={LEAD_STYLE}>{lead}</p>}
+			<table role="presentation" cellPadding="0" cellSpacing="0" border={0} style={TABLE_STYLE}>
+				<tbody>
+					{rows.map((row, index) => {
+						const below = under(row, rows[index + 1]);
+						return (
+							<tr key={row.label}>
+								{/* a wrapping label asks for no width, so the column stays as wide as the labels that
+								    don't wrap and the values keep the rest. */}
+								<td width={wraps(row) ? 1 : undefined} style={labelCell(row, below)}>
+									{row.label}
+								</td>
+								<td style={valueCell(below)}>{row.value}</td>
+							</tr>
+						);
+					})}
+				</tbody>
+			</table>
+		</div>
+	);
+}
+
+/**
+ * the block with every value set as a figure.
  *
  * `emphasised` is matched on the label rather than on the position, so the emphasis follows the
  * row wherever the order is edited.
@@ -71,38 +150,25 @@ const PINNED_VALUE_CELL_STYLE: CSSProperties = { ...VALUE_CELL_STYLE, verticalAl
 export function RecordPanel({
 	lead,
 	rows,
-	emphasised,
-	pinLabels
+	emphasised
 }: {
-	/** a line over the rows, inside the panel, or `null` for none. */
 	readonly lead: string | null;
 	readonly rows: readonly RecordRow[];
 	/** the labels whose values are set in bold. */
 	readonly emphasised: readonly string[];
-	/**
-	 * labels held to one line and both cells set at the top of the row. ../templates/receipt.tsx
-	 * passes `false` and keeps the cells it has always printed.
-	 */
-	readonly pinLabels: boolean;
 }) {
-	const labelStyle = pinLabels ? PINNED_LABEL_CELL_STYLE : LABEL_CELL_STYLE;
-	const valueStyle = pinLabels ? PINNED_VALUE_CELL_STYLE : VALUE_CELL_STYLE;
 	return (
-		<div style={PANEL_STYLE}>
-			{lead === null ? null : <p style={LEAD_STYLE}>{lead}</p>}
-			<table role="presentation" cellPadding="0" cellSpacing="0" border={0} style={TABLE_STYLE}>
-				<tbody>
-					{rows.map(({ label, value }) => (
-						<tr key={label}>
-							<td style={labelStyle}>{label}</td>
-							<td style={valueStyle}>
-								{emphasised.includes(label) ? <strong>{value}</strong> : value}
-							</td>
-						</tr>
-					))}
-				</tbody>
-			</table>
-		</div>
+		<LabelledPanel
+			lead={lead}
+			rows={rows.map(({ label, value }) => ({
+				label,
+				value: (
+					<code style={VALUE_STYLE}>
+						{emphasised.includes(label) ? <strong>{value}</strong> : value}
+					</code>
+				)
+			}))}
+		/>
 	);
 }
 

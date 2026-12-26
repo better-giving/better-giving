@@ -18,7 +18,10 @@ export interface CryptoPendingInput {
 	readonly org: OrgProfile | null;
 	/** who to address it to. `null` prints a neutral greeting rather than "Dear null". */
 	readonly donorName: string | null;
-	/** the coin as a donor reads it — `Tether USD`, never the processor's code. */
+	/**
+	 * the coin as the processor lists it by name, `Bitcoin` or `Tether USD (Tron)`, or its code in capitals
+	 * where the served list lacks it.
+	 */
 	readonly coinName: string;
 	/** the network the coin travels on. */
 	readonly network: string;
