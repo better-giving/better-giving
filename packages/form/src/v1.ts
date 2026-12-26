@@ -22,6 +22,11 @@
 // exposure, and the fix is weighed on its merits. **the correction stops being available the day
 // that paragraph is deleted**, and the next one needs the same argument made again.
 //
+// `Deposit.lines` replaces `Deposit.giftCoinAmount`, the second exception, weighed on its merits as
+// AGENTS.md's *Permanent contracts* asks. given the gift's figure alone, the screen and the deposit
+// email would each work out the fee, and the two fields side by side are two splits that can
+// disagree. `giftCoinAmount` was optional, so a reader of the older shape draws the total alone.
+//
 // not under `src/lib/server/**`, and more strongly than `../contacts/kinds.ts` is: this module is
 // consumed by code that runs on a stranger's website. it imports nothing — no framework, no
 // DOM, no Stripe SDK — and it never will.
@@ -578,10 +583,10 @@ export type Mandate = {
  * into a wallet — a digit lost to a float is an address paid the wrong amount. it is shown and never
  * computed with.
  *
- * `giftCoinAmount` is the same kind of text for the gift alone — `coinAmount` less the fee the donor
- * covered — and is absent where the quote does not state it, in which case the screen states the
- * total alone. one field rather than two: the fee is the difference between the two figures, and a
- * third figure on the wire is a third thing that can disagree with the other two.
+ * `lines` is what the payment is made of, in the order it is read, and is absent where the quote
+ * states no split, in which case the screen states the total alone. the server words each line and
+ * makes the coin figures add up to `coinAmount` and the money to `Quote.totalMinor`, so a screen and
+ * the deposit email draw what is here and neither works a figure out.
  *
  * `memo` is null where the payment carries none, and a screen never drops one that is present: a
  * deposit to a memo coin's address without it cannot be matched to the gift.
@@ -598,9 +603,20 @@ export type Deposit = {
 	readonly coin: string;
 	readonly network: string;
 	readonly coinAmount: string;
-	readonly giftCoinAmount?: string;
+	readonly lines?: readonly DepositLine[];
 	readonly validUntil: string;
 	readonly qr: { readonly rows: readonly string[] };
+};
+
+/** one line of what a deposit is made of: its name, its figure in coin, and the same in money. */
+export type DepositLine = {
+	readonly label: string;
+	/**
+	 * positive decimal text, never a number. every line of one deposit carries the same count of
+	 * decimals, so unlike `Deposit.coinAmount` it may end in zeros.
+	 */
+	readonly coinAmount: string;
+	readonly amountMinor: number;
 };
 
 /**

@@ -14,6 +14,7 @@ function data(overrides: Partial<CryptoPendingData> = {}): CryptoPendingData {
 		coinName: 'Tether USD',
 		network: 'TRX',
 		coinAmount: '50.123456789012345678',
+		lines: [],
 		address: 'TXYZabcdefghijklmnopqrstuvwxyz1234',
 		memo: null,
 		memoRequired: false,
@@ -74,6 +75,24 @@ describe('cryptoPending.template — where a donor sends a crypto gift', () => {
 			expect(arm).toContain('50.123456789012345678');
 			expect(arm).toContain('Amount today');
 		}
+	});
+
+	it('states what the amount is made of above the total it adds up to', async () => {
+		const lines = [
+			{ label: 'Amount', coinAmount: '49.5' },
+			{ label: 'Processing fee', coinAmount: '0.623456789012345678' }
+		];
+		const [text, html] = await arms({ lines });
+		expect(text).toContain(
+			'\nAmount          49.5\n' +
+				'Processing fee  0.623456789012345678\n' +
+				'Total to send   50.123456789012345678\n'
+		);
+		for (const { label, coinAmount } of lines) {
+			expect(html).toContain(label);
+			expect(html).toContain(coinAmount);
+		}
+		expect(html).toContain('Total to send');
 	});
 
 	/** a stripper would glue the address to its label; the text arm keeps it clean to copy. */

@@ -2,9 +2,11 @@ import type { CSSProperties, ReactNode } from 'react';
 import {
 	box,
 	FONT_MONO,
+	INK,
 	INK_MUTED,
 	PANEL_BG,
 	RADIUS_PLANE,
+	SPACE_2,
 	SPACE_4,
 	SPACE_6,
 	TEXT_BODY,
@@ -38,19 +40,15 @@ const TABLE_STYLE: CSSProperties = { margin: 0, borderCollapse: 'collapse' };
    beside it. it keeps to one line, so `Gift amount` never breaks in two, and both cells sit on the
    first line's baseline, so the label stays level with the first line of a value that wraps. */
 const LABEL_CELL_STYLE: CSSProperties = {
-	padding: box(0, SPACE_6, SPACE_4, 0),
 	color: INK_MUTED,
 	fontSize: TEXT_SMALL,
 	whiteSpace: 'nowrap',
 	verticalAlign: 'baseline'
 };
-const VALUE_CELL_STYLE: CSSProperties = { padding: box(0, 0, SPACE_4), verticalAlign: 'baseline' };
-/* the last row leaves the space under it to the panel. */
-const LAST_LABEL_CELL_STYLE: CSSProperties = {
-	...LABEL_CELL_STYLE,
-	padding: box(0, SPACE_6, 0, 0)
-};
-const LAST_VALUE_CELL_STYLE: CSSProperties = { ...VALUE_CELL_STYLE, padding: 0 };
+/* a part's label is worded by whatever priced it, at any length. up to this length it keeps to one
+   line as the labels around it do, and a longer one wraps rather than widening the table past a
+   phone. */
+const ONE_LINE_LABEL = 'Processing fee'.length;
 /* the values are set in the system's monospace stack, so the column reads down. the labels do not
    take it: a label set like a figure reads as another figure. each value sits in a `<code>`, which
    ./layout.tsx keeps in monospace in Outlook for Windows. a value with no space in it breaks inside
@@ -62,6 +60,54 @@ const VALUE_STYLE: CSSProperties = {
 	overflowWrap: 'anywhere',
 	wordBreak: 'break-word'
 };
+
+/** a row of the HTML arm's block, its value already set. */
+interface PanelRow {
+	readonly label: string;
+	readonly value: ReactNode;
+	/** set on a row that is part of a total, and on the total under those rows. absent on any other. */
+	readonly sum?: 'part' | 'total';
+}
+
+/**
+ * the space under a row: a closer step under each part, and a wider one before the first part and
+ * after the total, so a sum reads as one group. the last row leaves the space under it to the panel.
+ */
+function under({ sum }: PanelRow, next: PanelRow | undefined): number {
+	if (next === undefined) return 0;
+	if (sum === 'part') return SPACE_2;
+	const groupEdge = sum === 'total' || next.sum === 'part';
+	return groupEdge ? SPACE_6 : SPACE_4;
+}
+
+/** whether a part's label is long enough to wrap (`ONE_LINE_LABEL`). */
+function wraps({ label, sum }: PanelRow): boolean {
+	return sum === 'part' && label.length > ONE_LINE_LABEL;
+}
+
+/**
+ * a total's label takes the full ink, so it is told from its parts by more than its value.
+ *
+ * this and `valueCell` name their object before returning it, because ../raw-values.spec.ts reads a
+ * style only where it is assigned to a `CSSProperties`.
+ */
+function labelCell(row: PanelRow, below: number): CSSProperties {
+	const style: CSSProperties = {
+		padding: box(0, SPACE_6, below, 0),
+		...LABEL_CELL_STYLE,
+		...(row.sum === 'total' ? { color: INK } : {}),
+		...(wraps(row) ? { whiteSpace: 'normal' } : {})
+	};
+	return style;
+}
+
+function valueCell(below: number): CSSProperties {
+	const style: CSSProperties = {
+		padding: below === 0 ? 0 : box(0, 0, below),
+		verticalAlign: 'baseline'
+	};
+	return style;
+}
 
 /**
  * the block in the HTML arm: a label and its value, one row each, in the order they were decided,
@@ -79,19 +125,23 @@ export function LabelledPanel({
 }: {
 	/** a line over the rows, inside the panel, or `null` for none. */
 	readonly lead: string | null;
-	readonly rows: readonly { readonly label: string; readonly value: ReactNode }[];
+	readonly rows: readonly PanelRow[];
 }) {
 	return (
 		<div style={PANEL_STYLE}>
 			{lead === null ? null : <p style={LEAD_STYLE}>{lead}</p>}
 			<table role="presentation" cellPadding="0" cellSpacing="0" border={0} style={TABLE_STYLE}>
 				<tbody>
-					{rows.map(({ label, value }, index) => {
-						const last = index === rows.length - 1;
+					{rows.map((row, index) => {
+						const below = under(row, rows[index + 1]);
 						return (
-							<tr key={label}>
-								<td style={last ? LAST_LABEL_CELL_STYLE : LABEL_CELL_STYLE}>{label}</td>
-								<td style={last ? LAST_VALUE_CELL_STYLE : VALUE_CELL_STYLE}>{value}</td>
+							<tr key={row.label}>
+								{/* a wrapping label asks for no width, so the column stays as wide as the labels that
+								    don't wrap and the values keep the rest. */}
+								<td width={wraps(row) ? 1 : undefined} style={labelCell(row, below)}>
+									{row.label}
+								</td>
+								<td style={valueCell(below)}>{row.value}</td>
 							</tr>
 						);
 					})}

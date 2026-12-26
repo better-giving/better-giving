@@ -3,14 +3,16 @@
 //
 // built once and patched, for the reason ./views.ts is: the takeover it stands in is the same section
 // for every full-card screen, and this is the part of that column no other screen has. the words are
-// the card's (`takeoverFor` in ./views.ts) but for the labels; what is here is the order they are
-// read in, the Copy controls, the QR, and the one line the card cannot write — the send-by, which
-// counts down here because it goes on changing while nothing else on the screen does.
+// the card's (`takeoverFor` in ./views.ts) but for the labels, which are this file's or, on a line of
+// the payment, the quote's; what is here is the order they are read in, the Copy controls, the QR, and
+// the one line the card cannot write — the send-by, which counts down here because it goes on changing
+// while nothing else on the screen does.
 //
 // two blocks in one column (`.deposit` in ./styles/layout.css). the summary states the account — the
-// network, the gift, the fee where one was covered, and the total that has to arrive — and the send
-// block is the one thing the donor is asked to do: the sentence naming the figure, the address and
-// the memo, the code for that address, the send-by, and what the card is doing while it waits.
+// network, what the payment is made of where the quote says, and the total that has to arrive — and
+// the send block is the one thing the donor is asked to do: the sentence naming the figure, the
+// address and the memo, the code for that address, the send-by, and what the card is doing while it
+// waits.
 //
 // nothing on this screen stands open at rest. the network's caution sits behind a mark on its own row
 // and is laid over the rows below it when it is opened, so opening it moves nothing.
@@ -29,6 +31,9 @@ export type DepositEntry = {
 	readonly worth: string;
 };
 
+/** a line of what the payment is made of, under the words the quote gave it. */
+export type DepositLineEntry = DepositEntry & { readonly label: string };
+
 /** the block's words for one deposit, as the card writes them. */
 export type DepositScreen = {
 	/** the ticker shown after every figure in the block. */
@@ -36,14 +41,9 @@ export type DepositScreen = {
 	readonly network: string;
 	/** what is behind the mark on the network row: the whole of what a wrong send costs. */
 	readonly networkWarning: string;
-	/**
-	 * the gift itself, or `null` where the quote stated no figure for it in coin — in which case the
-	 * account is the total alone, because a gift no figure names is not one the block can state.
-	 */
-	readonly gift: DepositEntry | null;
-	/** the fee the donor covered, `null` where they declined it or the gift is not stated in coin. */
-	readonly fee: DepositEntry | null;
-	/** what has to arrive: the figure the sentence names, the code encodes and the row totals to. */
+	/** what the payment is made of, in order, or none where the account is the total alone. */
+	readonly lines: readonly DepositLineEntry[];
+	/** what has to arrive: the figure the sentence names and the last row of the account states. */
 	readonly total: DepositEntry;
 	/**
 	 * the one sentence the screen is for, as the runs of words between the values it names.
@@ -162,49 +162,6 @@ export function qrPath(rows: readonly string[]): string | null {
 		}
 	});
 	return d;
-}
-
-/** a positive decimal figure, which is the whole of what a coin amount may be (`Deposit` in ./v1.ts). */
-const FIGURE = /^(0|[1-9]\d*)(\.\d+)?$/;
-
-/**
- * whether a figure off the wire is one a screen can state.
- *
- * the quote is untrusted json and this one is optional (`Deposit.giftCoinAmount` in ./v1.ts), so a
- * figure that is not a decimal is an entry the screen leaves out rather than a gift refused: what a
- * donor must send is `coinAmount`, which `depositIsUsable` in ./fee.ts has already refused the quote
- * over.
- */
-export function isFigure(value: string): boolean {
-	return FIGURE.test(value);
-}
-
-/**
- * what the donor covered, as one shown figure less another, or `null` where there is nothing to
- * state.
- *
- * fixed-point arithmetic on the digits at the wider of the two figures' places, never on numbers: a
- * coin carries more precision than a double keeps, and both operands are figures a wallet is given.
- * so the fee stated here is exactly the remainder of the two figures either side of it, and the
- * three rows agree whatever rounding each figure arrived with.
- *
- * `null` covers all three of the cases the block has no row for: a fee the donor declined, one that
- * rounds away at the places the figures are shown to, and a quote whose figures cannot be read at
- * all — including a gift above its own total, which is not a negative fee.
- */
-export function coinDifference(total: string, gift: string): string | null {
-	if (!isFigure(total) || !isFigure(gift)) return null;
-	const decimals = (figure: string): number =>
-		figure.includes('.') ? figure.length - figure.indexOf('.') - 1 : 0;
-	const places = Math.max(decimals(total), decimals(gift));
-	const scaled = (figure: string): bigint => {
-		const [whole, fraction = ''] = figure.split('.');
-		return BigInt(`${whole}${fraction.padEnd(places, '0')}`);
-	};
-	const left = scaled(total) - scaled(gift);
-	if (left <= 0n) return null;
-	const digits = left.toString().padStart(places + 1, '0');
-	return places === 0 ? digits : `${digits.slice(0, -places)}.${digits.slice(-places)}`;
 }
 
 /**
@@ -415,13 +372,13 @@ export function createDepositBlock(
 		};
 	};
 
-	const gift = entry('Amount', false);
-	const fee = entry('Processing fee', false);
 	const total = entry('Total', true);
+	/** the entries of the lines standing over the total, drawn again for each new address. */
+	let lines: readonly HTMLElement[] = [];
 	// unnamed, like every other container here: `summary` is the receipt's name and a host reaching
 	// two blocks through one selector is a rule written for the block they were looking at
 	// (./parts.ts states why a container is not named).
-	const summary = make('div', 'summary', [network, gift.node, fee.node, total.node]);
+	const summary = make('div', 'summary', [network, total.node]);
 
 	// ── the one thing to do ────────────────────────────────────────────────────────────────────
 
@@ -519,17 +476,18 @@ export function createDepositBlock(
 					copy.value.classList.remove('whole');
 				}
 				showCaution(false);
+				for (const line of lines) line.remove();
+				lines = next.lines.map((line) => {
+					const row = entry(line.label, false);
+					row.set(line, next.ticker);
+					return row.node;
+				});
+				total.node.before(...lines);
 			}
 
 			text(networkName, next.network);
 			cautionMark.setAttribute('aria-label', `About sending on the ${next.network} network`);
 			text(caution, next.networkWarning);
-			// the gift and the fee are one decision: a fee stated beside a gift no figure names would
-			// be a deduction from nothing. both are left out and the account is the total alone.
-			gift.node.hidden = next.gift === null;
-			if (next.gift !== null) gift.set(next.gift, next.ticker);
-			fee.node.hidden = next.fee === null;
-			if (next.fee !== null) fee.set(next.fee, next.ticker);
 			total.set(next.total, next.ticker);
 
 			text(lead, next.instruction.lead);

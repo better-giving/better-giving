@@ -47,6 +47,8 @@ export interface CryptoPendingData {
 	readonly network: string;
 	/** a canonical decimal string, printed verbatim: never parsed, so never rounded. */
 	readonly coinAmount: string;
+	/** what the amount is made of, adding up to it. empty where the amount is the one figure. */
+	readonly lines: readonly { readonly label: string; readonly coinAmount: string }[];
 	readonly address: string;
 	/** the memo the payment carries, or `null` where it carries none. */
 	readonly memo: string | null;
@@ -60,28 +62,34 @@ export interface CryptoPendingData {
  * the labels, in one place so the two arms cannot word the block differently.
  *
  * `Amount today` names the figure as today's: it was priced when the address was made, and what
- * arrives is what the gift records.
+ * arrives is what the gift records. `Total to send` names the same figure under the lines that add
+ * up to it, since one of those may be called an amount too.
  */
 const LABELS = {
 	coin: 'Coin',
 	network: 'Network',
 	amount: 'Amount today',
+	total: 'Total to send',
 	address: 'Address',
 	memo: 'Memo',
 	sendBy: 'Send by'
 } as const;
-
-const LABEL_WIDTH = Math.max(...Object.values(LABELS).map((label) => label.length)) + 2;
 
 /** the notice, as a subject and two arms. */
 export function template(data: CryptoPendingData): EmailTemplate {
 	const coinName = withoutNetwork(data.coinName, data.network);
 	const subject = `Send your ${coinName} gift to ${data.legalName}`;
 	const greeting = greetingFor(data.donorName);
+	const split = data.lines.length > 0;
 	const rows: readonly Row[] = [
 		{ label: LABELS.coin, value: coinName, set: 'words' },
 		{ label: LABELS.network, value: data.network, set: 'network' },
-		{ label: LABELS.amount, value: data.coinAmount, set: 'amount' },
+		...data.lines.map(
+			({ label, coinAmount }) => ({ label, value: coinAmount, set: 'part', sum: 'part' }) as const
+		),
+		split
+			? { label: LABELS.total, value: data.coinAmount, set: 'amount', sum: 'total' }
+			: { label: LABELS.amount, value: data.coinAmount, set: 'amount' },
 		{ label: LABELS.address, value: data.address, set: 'copied' },
 		...(data.memo === null
 			? []
@@ -89,19 +97,17 @@ export function template(data: CryptoPendingData): EmailTemplate {
 		{ label: LABELS.sendBy, value: formatDateTime(data.validUntil), set: 'words' }
 	];
 	const memoWarned = data.memo !== null && data.memoRequired;
+	const valued = split ? TOTAL_VALUED : AMOUNT_VALUED;
 
 	return {
 		subject,
-		text: textArm(data, subject, greeting, rows, memoWarned),
+		text: textArm(data, subject, greeting, rows, memoWarned, valued),
 		node: (
 			<Layout title={subject}>
 				<Heading>{subject}</Heading>
 				<Paragraph>{greeting}</Paragraph>
 				<Paragraph>{SAID}</Paragraph>
-				<LabelledPanel
-					lead={null}
-					rows={rows.map((row) => ({ label: row.label, value: setValue(row) }))}
-				/>
+				<LabelledPanel lead={null} rows={rows.map((row) => ({ ...row, value: setValue(row) }))} />
 				{/* the two things that lose a gift outright, stated before anything softer. */}
 				<Paragraph>
 					<strong>
@@ -114,7 +120,7 @@ export function template(data: CryptoPendingData): EmailTemplate {
 						<strong>{INCLUDE_MEMO}</strong> {NO_MEMO}
 					</Paragraph>
 				) : null}
-				<Aside>{VALUED}</Aside>
+				<Aside>{valued}</Aside>
 				<Aside>{NOT_A_RECEIPT}</Aside>
 				<Divider />
 				<SmallPrint>{data.legalName}</SmallPrint>
@@ -127,8 +133,10 @@ const SAID = 'Thank you. Your gift is made when these coins arrive.';
 const OTHER_NETWORK = 'Coins sent on any other network cannot be received.';
 const INCLUDE_MEMO = 'Include the memo when you send.';
 const NO_MEMO = 'A payment without it cannot be matched to your gift.';
-const VALUED =
+const AMOUNT_VALUED =
 	'The amount is priced at today’s rate. Your gift is recorded at the value of what arrives.';
+const TOTAL_VALUED =
+	'The total is priced at today’s rate. Your gift is recorded at the value of what arrives.';
 
 /** nothing has arrived, so nothing may read as receipted. */
 export const NOT_A_RECEIPT = 'This email is not a receipt. Nothing has arrived yet.';
@@ -145,8 +153,13 @@ function withoutNetwork(coinName: string, network: string): string {
 }
 
 interface Row extends RecordRow {
-	/** how the HTML arm sets the value: read as words, matched against a wallet, sent, or copied. */
-	readonly set: 'words' | 'network' | 'amount' | 'copied';
+	/**
+	 * how the HTML arm sets the value: read as words, matched against a wallet, added up into the
+	 * total, sent, or copied.
+	 */
+	readonly set: 'words' | 'network' | 'part' | 'amount' | 'copied';
+	/** `LabelledPanel`'s, on the lines and the total they add up to. */
+	readonly sum?: 'part' | 'total';
 }
 
 /**
@@ -159,8 +172,10 @@ function textArm(
 	subject: string,
 	greeting: string,
 	rows: readonly Row[],
-	memoWarned: boolean
+	memoWarned: boolean,
+	valued: string
 ): string {
+	const labelWidth = Math.max(...rows.map(({ label }) => label.length)) + 2;
 	return [
 		subject,
 		'',
@@ -168,12 +183,12 @@ function textArm(
 		'',
 		SAID,
 		'',
-		...recordLines(rows, LABEL_WIDTH),
+		...recordLines(rows, labelWidth),
 		'',
 		`Send on the ${data.network} network only. ${OTHER_NETWORK}`,
 		'',
 		...(memoWarned ? [`${INCLUDE_MEMO} ${NO_MEMO}`, ''] : []),
-		VALUED,
+		valued,
 		'',
 		NOT_A_RECEIPT,
 		'',
@@ -189,6 +204,9 @@ const COPIED_STYLE: CSSProperties = {
 	fontSize: TEXT_BODY,
 	wordBreak: 'break-all'
 };
+/* a line is a step under the total it adds up to, so the figure to send is the one that
+   stands out. */
+const PART_STYLE: CSSProperties = { ...COPIED_STYLE, fontSize: TEXT_SMALL };
 const ASIDE_STYLE: CSSProperties = {
 	margin: box(0, 0, SPACE_4),
 	color: INK_MUTED,
@@ -231,6 +249,8 @@ function setValue({ value, set }: Row): ReactNode {
 					<code style={COPIED_STYLE}>{value}</code>
 				</strong>
 			);
+		case 'part':
+			return <code style={PART_STYLE}>{value}</code>;
 		case 'copied':
 			return <code style={COPIED_STYLE}>{value}</code>;
 	}

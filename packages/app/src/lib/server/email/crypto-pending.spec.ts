@@ -34,6 +34,10 @@ function input(overrides: Partial<CryptoPendingInput> = {}): CryptoPendingInput 
 		coinName: 'XRP',
 		network: 'XRP',
 		coinAmount: '87.412305000000000001',
+		lines: [
+			{ label: 'Amount', coinAmount: '86.1' },
+			{ label: 'Processing fee', coinAmount: '1.312305000000000001' }
+		],
 		address: 'rEb8TK3gBgk5auZkwc6sHnwrGVJH8DuaLh',
 		memo: '104729',
 		memoRequired: true,
@@ -57,6 +61,7 @@ describe('renderCryptoPending', () => {
 		expect(result.message.subject).toBe('Send your XRP gift to Hope Foundation');
 		for (const arm of [result.message.text, result.message.html]) {
 			expect(arm).toContain('87.412305000000000001');
+			expect(arm).toContain('1.312305000000000001');
 			expect(arm).toContain('rEb8TK3gBgk5auZkwc6sHnwrGVJH8DuaLh');
 			expect(arm).toContain('104729');
 			expect(arm).toContain('Include the memo when you send.');
