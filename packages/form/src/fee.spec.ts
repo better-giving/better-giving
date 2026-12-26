@@ -506,6 +506,7 @@ describe('a gift with a contribution to the sponsor beside it', () => {
 				const split = estimateWithContribution(gift, contribution, rule);
 				if (split === null) throw new Error('priced nothing');
 				const { giftFeeMinor, contributionFeeMinor, totalMinor } = split;
+				// a fund's step is the whole dollars it grants in, and no part of what the processor keeps.
 				const processorKeeps =
 					Math.min(Math.round(totalMinor * rule.percent), rule.capMinor ?? Infinity) +
 					rule.fixedMinor;

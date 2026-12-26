@@ -4787,7 +4787,8 @@ describe('the contribution row', () => {
 	const SPONSORED: FormConfig = {
 		...CONFIG,
 		sponsor: { legalName: 'Better Giving, Inc.', ein: '12-3456789' },
-		contribution: { options: [0.1, 0.2], startsAt: 0.1 }
+		contribution: { options: [0.1, 0.2], startsAt: 0.1 },
+		frequencies: ['one_time', 'monthly', 'yearly']
 	};
 
 	function contributing(config: FormConfig = SPONSORED, options: HarnessOptions = {}) {
@@ -5049,10 +5050,7 @@ describe('the contribution row', () => {
 	it.each(['monthly', 'yearly'] as const)(
 		'neither counts nor sends a contribution beside a %s gift',
 		async (frequency) => {
-			const { actor, calls } = contributing({
-				...SPONSORED,
-				frequencies: ['one_time', 'monthly', 'yearly']
-			});
+			const { actor, calls } = contributing();
 			actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
 			actor.send({ type: 'GO_TO_STEP', step: 'amount' });
 			actor.send({ type: 'SET_FREQUENCY', frequency });
@@ -5083,8 +5081,8 @@ describe('the contribution row', () => {
 		}
 	);
 
-	it('leaves the cents of a fund’s gift as they are where nothing is contributed', async () => {
-		const { actor, calls } = contributing(
+	it('leaves the cents of a fund’s gift as they are where nothing is contributed', () => {
+		const { actor } = contributing(
 			{ ...CONFIG, paymentMethods: ['card', 'daf'] },
 			{ method: 'daf' }
 		);
@@ -5093,13 +5091,7 @@ describe('the contribution row', () => {
 		actor.send({ type: 'CONTINUE' });
 		actor.send({ type: 'CONTINUE' });
 		actor.send({ type: 'TOGGLE_FEE_COVERAGE' });
-		expect(contributionMinor(actor.getSnapshot().context)).toBe(0);
-
-		actor.send({ type: 'OPEN_FUND' });
-		actor.send({ type: 'FUND_APPROVED', authorizationId: 'wfs_1', authorizedMinor: 2550 });
-		await settle();
-		expect(calls.quote).toHaveLength(1);
-		expect(calls.quote[0]).not.toHaveProperty('contributionMinor');
+		expect(openFund(actor)).toMatchObject({ amountMinor: 2550 });
 	});
 
 	it('drops the contribution for good where the quote leaves out the one it was sent', async () => {

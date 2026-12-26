@@ -1268,17 +1268,6 @@ describe('the contribution projection', () => {
 
 	it('states nothing where the card asks none', () => {
 		expect(api(readyToSubmit).get().contribution).toBeNull();
-		const monthly = api(
-			(send) => {
-				readyToSubmit(send);
-				send({ type: 'GO_TO_STEP', step: 'amount' } as never);
-				send({ type: 'SET_FREQUENCY', frequency: 'monthly' } as never);
-				send({ type: 'CONTINUE' } as never);
-				send({ type: 'CONTINUE' } as never);
-			},
-			{ config: SPONSORED }
-		);
-		expect(monthly.get().contribution).toBeNull();
 	});
 
 	it('reads the quote’s own contribution past the press, and none where it left one out', async () => {

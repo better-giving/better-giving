@@ -1278,6 +1278,11 @@ function pickedRail(state: State): PaymentMethod | undefined {
  */
 const PRESSED_IN_BOX: readonly PaymentMethod[] = ['apple_pay', 'google_pay', 'daf'];
 
+function pressedInBox(state: State): boolean {
+	const rail = pickedRail(state);
+	return rail !== undefined && PRESSED_IN_BOX.includes(rail);
+}
+
 /**
  * the rails that draw nothing in the payment box: PayPal's and Venmo's, whose window Donate opens
  * (./embed/paypal.ts), and a stock gift's, whose Continue saves its pledge.
@@ -3853,13 +3858,16 @@ export function createCard(
 		// default button is the first submit button in the form in tree order whether its step is
 		// `hidden` or not, so a control left as one behind the screen would take the keystroke a
 		// donor pressed in front of it — the amount step's Continue answering a press made in the
-		// email field. `paintTakeover` holds the fourth screen to the same rule.
+		// email field. `paintTakeover` holds the fourth screen to the same rule. Donate is not one
+		// where a control in the payment box is pressed instead: Enter would send the gift past it.
 		toggleAttribute(continueButton, 'type', step === 'amount' ? 'submit' : 'button');
 		toggleAttribute(detailsContinue, 'type', step === 'details' ? 'submit' : 'button');
 		toggleAttribute(
 			submitButton,
 			'type',
-			step === 'give' && !oneTimeOffered(api.state) ? 'submit' : 'button'
+			step === 'give' && !oneTimeOffered(api.state) && !pressedInBox(api.state)
+				? 'submit'
+				: 'button'
 		);
 		// what the marks are offering, patched on every snapshot rather than settled at build: what
 		// a donor has completed moves as they type, so a step shut on arrival opens under them
@@ -4444,7 +4452,7 @@ export function createCard(
 				coinReviewOf(state) !== undefined ||
 				(rail !== undefined && NOTHING_IN_BOX.includes(rail))
 		);
-		setHidden(submitButton, offered || (rail !== undefined && PRESSED_IN_BOX.includes(rail)));
+		setHidden(submitButton, offered || pressedInBox(state));
 		const arrived = offered && !offerDrawn;
 		offerDrawn = offered;
 		return arrived ? words : '';
