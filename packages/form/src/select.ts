@@ -63,12 +63,7 @@ export function createSelect(
 	const label = doc.createElement('label');
 	label.setAttribute('part', part('label'));
 	if (hideLabel) label.className = 'vh';
-	// the words in a span of their own, which a row drawing its label inside the box sizes apart from
-	// the part (`.inset-label` in ./styles/parts.css).
-	const labelWords = doc.createElement('span');
-	labelWords.className = 'label-words';
-	labelWords.textContent = labelText;
-	label.appendChild(labelWords);
+	label.textContent = labelText;
 
 	// every option's words stacked in one cell, the chosen one visible: the box is as wide as its
 	// longest option whichever is chosen, so the tribute's name beside it does not move when the kind

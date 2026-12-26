@@ -34,11 +34,6 @@ export function noStockMatch(query: string): string {
 /** the Stocks group's sentence where the search could not be made. */
 export const STOCK_SEARCH_FAILED = 'Couldn’t search stocks. Try again in a moment.';
 
-/** a figure the estimate priced, as the review step states it: `About $482.10`. */
-export function aboutEstimate(minor: number, config: Priced) {
-	return `About ${formatMinor(minor, config.locale, config.currency)}`;
-}
-
 /**
  * a gift in kind the estimate priced, twice: `figure` as drawn at the end of its box (`~$482.10`),
  * and `description` as the box is described to a screen reader, which states the approximate figure
@@ -51,9 +46,10 @@ export function estimateWords(
 	config: Priced
 ): { readonly figure: string; readonly description: string } {
 	const usd = currencyOf(config.currency, config.locale).code === 'USD';
+	const priced = formatMinor(minor, config.locale, config.currency);
 	return {
-		figure: `~${formatMinor(minor, config.locale, config.currency)}`,
-		description: `${aboutEstimate(minor, config)}${usd ? ' in US dollars' : ''}`
+		figure: `~${priced}`,
+		description: `About ${priced}${usd ? ' in US dollars' : ''}`
 	};
 }
 
@@ -71,9 +67,9 @@ export const TOTAL = 'Total';
 
 /**
  * a coin gift's review step as it reads: the money step's receipt with its fee switch, naming the
- * coin amount and ticker on the gift line and stating every currency figure as "about" because the
- * coin is valued when it arrives. `fee` stands beside the switch, and is `null` with the switch off
- * or where the rail prices no fee.
+ * coin amount and ticker on the gift line and stating every currency figure as the estimate prices
+ * it. `fee` stands beside the switch, and is `null` with the switch off or where the rail prices no
+ * fee.
  */
 export type CoinReview = {
 	readonly heading: typeof REVIEW;
@@ -108,11 +104,11 @@ export function coinReview(
 	return {
 		heading: REVIEW,
 		giftLabel: `${figures.quantity} ${figures.ticker.toUpperCase()} gift`,
-		gift: aboutEstimate(figures.giftMinor, config),
+		gift: money(figures.giftMinor),
 		feeSwitch: COVER_THE_FEE,
-		fee: added === null ? null : `+ about ${added}`,
+		fee: added === null ? null : `+ ${added}`,
 		totalLabel: TOTAL,
-		total: aboutEstimate(figures.totalMinor, config),
+		total: money(figures.totalMinor),
 		action: CONTINUE
 	};
 }

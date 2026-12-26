@@ -811,7 +811,7 @@ export function paymentReading(snapshot: CheckoutSnapshot): PaymentReading | nul
 
 /**
  * a stock gift's review step's list: the shares and their ticker, and the program the gift goes to
- * where the form carries one, named as the receipt names it.
+ * where it has one, named as the receipt names it.
  */
 function stockSummaryOf(config: FormConfig, fv: FormValue): readonly PledgeRow[] {
 	const { inKind } = fv;
@@ -819,12 +819,11 @@ function stockSummaryOf(config: FormConfig, fv: FormValue): readonly PledgeRow[]
 	const unit = inKind.shares === '1' ? 'share' : 'shares';
 	const gift: PledgeRow = { label: 'Gift', value: `${inKind.shares} ${unit} of ${inKind.ticker}` };
 	const { program } = config;
-	if (program === undefined) return [gift];
 	const name =
-		program.mode === 'pinned'
+		program?.mode === 'pinned'
 			? program.name
-			: (program.options.find((option) => option.id === fv.programId)?.name ?? NO_PROGRAM_LABEL);
-	return [gift, { label: 'Program', value: name }];
+			: program?.options.find((option) => option.id === fv.programId)?.name;
+	return name === undefined ? [gift] : [gift, { label: 'Program', value: name }];
 }
 
 /** the coin review projection, where the gift is in crypto. */
