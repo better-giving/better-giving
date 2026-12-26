@@ -19,8 +19,8 @@ export interface CryptoPendingInput {
 	/** who to address it to. `null` prints a neutral greeting rather than "Dear null". */
 	readonly donorName: string | null;
 	/**
-	 * the coin as the processor lists it by name, `Bitcoin` or `Tether USD (Tron)`, or its code in capitals
-	 * where the served list lacks it.
+	 * the coin's name as the processor lists it: `Bitcoin`, or `Tether USD (Tron)` for a token. its
+	 * code, uppercased, where the list lacks it.
 	 */
 	readonly coinName: string;
 	/** the network the coin travels on. */

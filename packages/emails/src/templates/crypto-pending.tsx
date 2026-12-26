@@ -38,7 +38,10 @@ export interface CryptoPendingData {
 	readonly legalName: string;
 	/** who to address it to. `null` prints a neutral greeting rather than "Dear null". */
 	readonly donorName: string | null;
-	/** the coin as the processor lists it by name: `Bitcoin`, or `Tether USD (Tron)` for a token. */
+	/**
+	 * the coin's name as the processor lists it: `Bitcoin`, or `Tether USD (Tron)` for a token. its
+	 * code, uppercased, where the list lacks it.
+	 */
 	readonly coinName: string;
 	/** the network the coin travels on, printed as it arrives. */
 	readonly network: string;
@@ -138,7 +141,10 @@ const TOTAL_VALUED =
 /** nothing has arrived, so nothing may read as receipted. */
 export const NOT_A_RECEIPT = 'This email is not a receipt. Nothing has arrived yet.';
 
-/** the coin without the network a token's name ends on, which has a row of its own. */
+/**
+ * the coin's name without the `(network)` it ends on, where that names this payment's network: the
+ * network has a row of its own.
+ */
 function withoutNetwork(coinName: string, network: string): string {
 	const bracketed = ` (${network})`;
 	return coinName.toLowerCase().endsWith(bracketed.toLowerCase())

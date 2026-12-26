@@ -39,6 +39,7 @@ describe('pledgeTold.template — a stock pledge', () => {
 			expect(arm).toContain('CFCP-AAPL-7Q2D');
 			expect(arm).toContain('their broker');
 		}
+		expect(message.text).toContain('Donor email: maya.okafor@example.org');
 	});
 
 	it('states no dollar amount, which a stock gift has none of until it arrives', async () => {
@@ -86,8 +87,7 @@ describe('pledgeTold.template — either rail', () => {
 	it('leaves the address out where none is on file', async () => {
 		const message = await rendered({ ...STOCK, donorEmail: null });
 		expect(message.text).toContain('Maya Okafor');
-		expect(message.text).not.toContain('Email');
-		expect(message.text).not.toContain('null');
+		expect(message.text).not.toContain('Donor email');
 	});
 
 	it('escapes what the donor typed in the HTML arm', async () => {

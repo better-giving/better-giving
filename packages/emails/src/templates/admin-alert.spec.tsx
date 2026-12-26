@@ -38,6 +38,18 @@ describe('adminAlert.template', () => {
 		}
 	});
 
+	it('keeps each fact on a line of its own in the text arm', async () => {
+		const { text } = await rendered({
+			facts: [
+				{ label: 'Event', value: 'evt_123' },
+				{ label: 'Reply', value: '550 refused' }
+			]
+		});
+		expect(text.split('\n')).toEqual(
+			expect.arrayContaining(['Event: evt_123', 'Reply: 550 refused'])
+		);
+	});
+
 	// both arms, always — the same rule the receipt keeps, for the plainer reason that an
 	// operator's client is whatever their organisation runs.
 	it('always produces both arms', async () => {

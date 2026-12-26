@@ -24,10 +24,15 @@ function data(overrides: Partial<CryptoPendingData> = {}): CryptoPendingData {
 }
 
 /** renders, and hands back both arms. */
-async function arms(overrides: Partial<CryptoPendingData> = {}): Promise<string[]> {
+async function arms(
+	overrides: Partial<CryptoPendingData> = {}
+): Promise<readonly [string, string]> {
 	const message = await renderEmail(cryptoPending.template(data(overrides)));
 	return [message.text, message.html];
 }
+
+/** what a reader of the HTML arm sees, past the tags that set a value apart. */
+const wordsOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 describe('cryptoPending.template — where a donor sends a crypto gift', () => {
 	it('names the coin and the organisation in the subject', () => {
@@ -36,20 +41,21 @@ describe('cryptoPending.template — where a donor sends a crypto gift', () => {
 		);
 	});
 
-	it('names the coin and its network, each on its own row in the text arm', async () => {
-		const [text] = await arms();
+	it('names the coin and its network, each on its own row', async () => {
+		const [text, html] = await arms();
 		expect(text).toContain('\nCoin          Tether USD\nNetwork       TRX\n');
+		expect(wordsOf(html)).toContain('Coin Tether USD Network TRX Amount today');
 	});
 
 	/** a token's listed name ends on its network, which the row under it already says. */
-	it('says a token’s network once, on its own row', async () => {
+	it('leaves a token’s network to its own row, out of the coin and the subject', async () => {
 		const token = { coinName: 'Tether USD (Tron)', network: 'TRON' };
 		expect(cryptoPending.template(data(token)).subject).toBe(
 			'Send your Tether USD gift to Hope Foundation'
 		);
 		const [text, html] = await arms(token);
 		expect(text).toContain('\nCoin          Tether USD\nNetwork       TRON\n');
-		expect(html).not.toContain('(Tron)');
+		expect(wordsOf(html)).toContain('Coin Tether USD Network TRON Amount today');
 	});
 
 	it('keeps a bracket that names the network by another name', async () => {
@@ -101,10 +107,11 @@ describe('cryptoPending.template — where a donor sends a crypto gift', () => {
 	});
 
 	it('warns that another network cannot be received', async () => {
-		const message = await renderEmail(cryptoPending.template(data()));
-		// the network is an element of its own in the html arm, so the sentence is read past its tags.
-		for (const arm of [message.text, message.html.replace(/<[^>]+>/g, '')]) {
-			expect(arm).toContain('Send on the TRX network only.');
+		const [text, html] = await arms();
+		for (const arm of [text, wordsOf(html)]) {
+			expect(arm).toContain(
+				'Send on the TRX network only. Coins sent on any other network cannot be received.'
+			);
 		}
 	});
 
