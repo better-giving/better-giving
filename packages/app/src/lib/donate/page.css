@@ -2302,11 +2302,6 @@ body {
    parts. they stand in the site nav, beside the ground, so they read the registry's spacing step
    and none of the `--page-*` names the ground declares. */
 
-/* the glyph is drawn at the size of the word beside it, Donate. */
-.ds-site-nav-end {
-	--ds-icon: 0.875rem;
-}
-
 /* with no name and no link in the bar, the button stands there alone, still at the bar's end. */
 .ds-site-nav-end:only-child {
 	margin-inline-start: auto;
@@ -2328,11 +2323,11 @@ body {
 	gap: calc(var(--ds-spacing) * 2);
 }
 
-/* a mark the row's button does not size itself, a network's square file or a glyph in Copy link's
-   pair, at the size the button draws its icons, so every label starts at one edge. */
+/* a row's mark, a glyph or a network's square file, at the size of the row's label. every mark is one
+   size, so the labels start at one edge. */
 .page-share-mark {
-	inline-size: var(--ds-btn-icon);
-	block-size: var(--ds-btn-icon);
+	inline-size: var(--_t-md);
+	block-size: var(--_t-md);
 }
 
 /* Copy link's two marks, the link and the tick, one over the other: the row's `data-done`

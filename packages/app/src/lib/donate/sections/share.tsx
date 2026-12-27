@@ -49,7 +49,7 @@ export function ShareButton({ sharing, subject }: ShareProps) {
 			<button
 				ref={button}
 				type="button"
-				className="ds-icon-bare"
+				className="ds-icon-bare ds-icon-bare-xs-plus"
 				aria-label="Share"
 				aria-haspopup="dialog"
 				data-ds-tip={tip}
@@ -122,7 +122,7 @@ function ShareDialog({
 						<CopyLink key={channel} url={sharing.url} subject={subject} buttonRef={copyLink} />
 					) : channel === 'email' ? (
 						<a key={channel} className={ROW} href={shareHref(channel, sharing)}>
-							<Glyph name="mail" />
+							<Glyph name="mail" className="page-share-mark" />
 							{SHARE_CHANNEL_LABELS[channel]}
 						</a>
 					) : (

@@ -3,10 +3,10 @@
    and, under 640px (75rem with the nav fold), the menu button's disclosure
    panel. reads only the variables the `variables` item declares, the
    button-css classes for the menu button and the actions, and
-   bare-icon-button-css's for the band's dismiss. site-nav-css.test.tsx
-   renders the React `SiteNav` beside it and asserts the same computed look in
-   light and dark, for the default and example themes, at a desktop and a
-   phone width.
+   bare-icon-button-css's for the band's dismiss and an icon button beside a
+   lone link. site-nav-css.test.tsx renders the React `SiteNav` beside it and
+   asserts the same computed look in light and dark, for the default and
+   example themes, at a desktop and a phone width.
 
    the spacing step, the type sizes, the weight, the tracking, the z rungs, the
    page widths and the popup's easing live only in tailwind's theme; they are
@@ -257,8 +257,10 @@
 
 /* one link, no actions and no account: nothing to fold, so under 640px the
    link stays in the bar at 12px a side and the menu button and its panel are
-   gone. from 640px the rules above already do this. a bar with a second link,
-   an action or an account folds as before */
+   gone. from 640px the rules above already do this. a bare icon button straight
+   inside ds-site-nav-end may stand beside the link, since it doesn't fold. a
+   bar with a second link, an action or an account leaves the class off and
+   folds as before */
 @media (width < 40rem) {
   .ds-site-nav-solo .ds-site-nav-links {
     display: block;
@@ -273,8 +275,8 @@
   }
 }
 
-/* the end of the bar: the actions, the account and the menu button, 16px
-   after the links, which it pushes to meet it */
+/* the end of the bar: the actions, the account and the menu button, or a lone
+   link's icon button, 16px after the links, which it pushes to meet it */
 .ds-site-nav-end {
   display: flex;
   align-items: safe center;

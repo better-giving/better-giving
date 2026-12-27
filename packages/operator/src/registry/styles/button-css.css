@@ -459,7 +459,8 @@ button.ds-btn[aria-disabled="true"] {
   gap: calc(var(--ds-spacing) * 2);
 }
 /* fills its container's inline size; the label stays centred by the flex
-   centring above. not with ds-btn-icon, whose square is its tier's width */
+   centring above, unless ds-btn-start moves it. not with ds-btn-icon, whose
+   square is its tier's width */
 .ds-btn-full {
   inline-size: 100%;
 }
@@ -474,6 +475,14 @@ button.ds-btn[aria-disabled="true"] {
   gap: calc(var(--ds-spacing) * 1);
   padding-inline: calc(var(--ds-spacing) * 2);
   block-size: auto;
+}
+/* icon and label at the start edge, for a column of full-width buttons: the
+   icons line up and the labels share one edge. text-align is for a wrapped
+   label, which a <button> centres on its own. not with ds-btn-icon or
+   ds-btn-stack, which centre what they hold */
+.ds-btn-start {
+  justify-content: flex-start;
+  text-align: start;
 }
 /* square, icon-only; after the tiers so it wins their padding-inline */
 .ds-btn-icon {
