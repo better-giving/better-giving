@@ -114,6 +114,7 @@ describe('what the provider is handed', () => {
 			'.AccordionItem--selected:hover',
 			'.AccordionItem:focus-visible',
 			'.AccordionItem:hover',
+			'.Error',
 			'.Input',
 			'.Input--invalid',
 			'.Input--invalid:focus',

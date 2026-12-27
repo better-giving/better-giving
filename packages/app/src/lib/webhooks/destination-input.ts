@@ -10,7 +10,7 @@ import { WEBHOOK_EVENT_TYPES } from './catalog';
 // refuses no events too.
 
 /** what a destination taking no events is told, here and by the write that refuses one. */
-export const NO_EVENTS = 'choose at least one';
+export const NO_EVENTS = 'Choose at least one.';
 
 /** what an address carrying a user name or password is told, here and by the write. */
 export const HAS_CREDENTIALS =

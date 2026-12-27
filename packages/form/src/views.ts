@@ -3055,10 +3055,10 @@ export function createCard(
 		});
 		// the sentence, drawn under the box on every row the card has, tied to it by `aria-describedby`
 		// and `aria-errormessage` while shown so that it is read out with the field rather than found
-		// by looking for it. a grouped box carries `.ds-field-err` beside `.message` so `.ds-group-item`
-		// keeps the registry's 4px gap and 12px/16px error type. it carries no `::part()` name for the
-		// reason ./parts.ts gives for every error surface: a host who could restyle it could restyle
-		// it into nothing.
+		// by looking for it. under a grouped box it carries `.ds-field-err` beside `.message`, the
+		// registry's own markup for the row, whose 4px gap is `.ds-group-item`'s. it carries no
+		// `::part()` name for the reason ./parts.ts gives for every error surface: a host who could
+		// restyle it could restyle it into nothing.
 		const problemId = `${field.id}-problem`;
 		const message = make(doc, 'p', {
 			class: floating ? 'ds-field-err message' : 'message',
@@ -3251,7 +3251,11 @@ export function createCard(
 	stockSummary.set(null);
 	// built empty, because the sentence it carries is the rail's own decline, which `updatePayment`
 	// below writes.
-	const paymentMessage = make(doc, 'p', { class: 'message', id: 'payment-problem', hidden: true });
+	const paymentMessage = make(doc, 'p', {
+		class: 'message unboxed',
+		id: 'payment-problem',
+		hidden: true
+	});
 
 	// the offer of a one-time gift, standing in place of the payment box and the Donate button while
 	// no processor still up takes the repeating gift chosen: the box would be empty and the button
@@ -3408,7 +3412,7 @@ export function createCard(
 	// visible text and no live region of its own: the refusal it carries is announced through the
 	// card's one region (`announce` on the `failed` screen above), and a sentence that speaks from
 	// here as well is the same decline read out twice.
-	const failureMessage = make(doc, 'p', { class: 'message', hidden: true });
+	const failureMessage = make(doc, 'p', { class: 'message unboxed', hidden: true });
 	// a Copy's outcome is said on the card's region, again on every press: the words do not change.
 	// it is `held` under the heading it was pressed under, because the reading loop patches the
 	// card every few seconds.
@@ -3978,6 +3982,9 @@ export function createCard(
 		const tilesRefused = amountRefused && !inKind;
 		setText(amountMessage, amountWords);
 		setHidden(amountMessage, amountWords === '');
+		// a coin no longer taken and a price check that failed mark no box until Continue is pressed,
+		// so until then the words are red.
+		amountMessage.classList.toggle('unboxed', !amountRefused);
 		setHidden(noteMessage, !missingNote);
 		toggleAttribute(amountGroup, 'aria-describedby', amountWords === '' ? null : 'amount-problem');
 		// and the box holding the figure is described by it too, which is where a refusal sends the caret.

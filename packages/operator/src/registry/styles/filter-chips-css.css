@@ -18,7 +18,8 @@
 }
 
 /* the tag look: a rounded rectangle on gray-3 inside the hairline, never a
-   pill, so a chip does not read as a status badge in the table under it */
+   pill, so a chip does not read as a status badge in the table under it. a
+   value wider than the row wraps, its × beside the first line */
 .ds-filter-chip {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
   --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
@@ -26,10 +27,10 @@
   --ds-font-weight-medium: 500;
   box-sizing: border-box;
   display: inline-flex;
-  align-items: safe center;
+  align-items: flex-start;
   gap: calc(2 * var(--ds-spacing));
   min-block-size: calc(7 * var(--ds-spacing));
-  padding-block: 0;
+  padding-block: calc(0.75 * var(--ds-spacing));
   padding-inline: calc(3 * var(--ds-spacing)) calc(2 * var(--ds-spacing));
   border: 1px solid var(--hairline);
   border-radius: var(--radius);
@@ -38,7 +39,10 @@
   font-size: var(--ds-text-sm);
   line-height: var(--ds-text-sm-lh);
   font-weight: var(--ds-font-weight-medium);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+.ds-filter-chip > .ds-icon-bare {
+  margin-block-start: var(--ds-spacing);
 }
 
 /* "Status:", on the first chip of each group */

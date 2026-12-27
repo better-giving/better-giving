@@ -1,10 +1,10 @@
 # dialog-css
 
-Registry item `dialog-css` (files: `styles/dialog-css.css`; depends on `variables`). Plain CSS: no Tailwind, no React, no Ark. The look and the behavior of the React `dialog` item, on the browser's own `<dialog>`.
+Registry item `dialog-css` (files: `styles/dialog-css.css`; depends on `variables`, `lead-css` and `bare-icon-button-css`). Plain CSS: no Tailwind, no React, no Ark. The look and the behavior of the React `dialog` item, on the browser's own `<dialog>`.
 
 ## Markup contract
 
-Import `styles/variables.css` and `styles/dialog-css.css` (and `styles/button-css.css` for the buttons below).
+Import `styles/variables.css` and `styles/dialog-css.css` (and `styles/button-css.css` for the buttons below). A dialog with a head also needs `styles/lead-css.css` and `styles/bare-icon-button-css.css`.
 
 ```html
 <button type="button" class="ds-btn ds-btn-secondary" id="share-open">Share</button>
@@ -24,9 +24,38 @@ Import `styles/variables.css` and `styles/dialog-css.css` (and `styles/button-cs
 - `ds-dialog-title` (18px bold display) and `ds-dialog-desc` (14px gray-11, 2px under the title) are the surface's heading and the sentence under it, with the sheet's values; the React `Modal` has no visible title of its own, so they are this item's alone. Point `aria-labelledby` and `aria-describedby` at them.
 - `ds-dialog-title-sm`, beside `ds-dialog-title`: the smaller step, 16px on a 24px line in the same face, weight and tracking, for a dialog whose text stops at 16px: `<h2 class="ds-dialog-title ds-dialog-title-sm">`.
 - `ds-dialog-foot` is the footer, 24px under the content, and holds `ds-dialog-actions`: the buttons at the end of the row with the primary last. Under 40rem they stack at full width, with the primary at the bottom.
+- `ds-dialog-head` and `ds-dialog-body` split the surface in a dialog with a head: see "With a head" below.
 - The scrim is the dialog's `::backdrop`, `--overlay` over the page.
 - `ds-dialog-preview`, beside `ds-dialog` on a dialog with the `open` attribute, draws its scrim as a `--overlay` shadow spread on the box (`.ds-dialog-preview[open]:not(:modal)`, `z-index` 50), because `::backdrop` exists only in the modal top layer. It is for previews, docs and tests: not modal, with no focus trap, and the page stays interactive and scrollable. It is opt-in, so an `open` dialog without it, or one opened with `show()`, draws no scrim and does not dim the page. Call `showModal()` in production.
 - The box scales and fades in over `--duration-fast`, the scrim over `--duration-base`, easing out; both leave the same way. A browser that cannot keep a closing dialog in the top layer drops it at once.
+
+## With a head
+
+For a dialog with a title, a line under it and a close button: the head `sheet-css` has.
+
+```html
+<dialog id="move" class="ds-dialog" aria-labelledby="move-title" aria-describedby="move-desc">
+  <div class="ds-dialog-surface">
+    <header class="ds-dialog-head ds-lead-row">
+      <div>
+        <h2 class="ds-dialog-title" id="move-title">Move items</h2>
+        <p class="ds-dialog-desc" id="move-desc">Choose where they go</p>
+      </div>
+      <span class="ds-lead-1lh">
+        <button type="button" class="ds-icon-bare" aria-label="Close" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+      </span>
+    </header>
+    <div class="ds-dialog-body">…</div>
+  </div>
+</dialog>
+```
+
+- The head and the body are children of `ds-dialog-surface`, itself a child of the `<dialog>`. The surface can be the `<form>`. A wrapper between any of them breaks the layout.
+- `ds-dialog-head`, with `ds-lead-row`: the title and its line, then the close in a `ds-lead-1lh` box, so it stays on the title's first line when the title wraps. 20px over, 16px under, 24px in, with a `--hairline` below across the whole box. Use the 18px title here, not `ds-dialog-title-sm`.
+- `ds-dialog-body`: the content, 20px over, 24px in and under. `ds-dialog-foot` goes inside it.
+- Under 40rem both are 16px in.
+- When the dialog is taller than the screen, at any size in the scale, the head stays and the body scrolls. On a screen under 30rem tall (480px) the whole box scrolls instead, head included.
+- The close is the first control, so it takes focus on open. In a form, put `autofocus` on the first field.
 
 ## Behavior
 

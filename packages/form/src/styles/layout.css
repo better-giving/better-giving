@@ -228,9 +228,9 @@ form {
  * sentence against the box it is about.
  *
  * the length is carried by the box rather than by the sentence, and the reason is the `em` it is
- * written in: a step resolves on the element spending it, and the sentence is drawn at `--_t-xs`
- * while the box is at the card's own base — so the same expression on the sentence negates three
- * quarters of the step's gap and puts back three quarters of the smaller step, landing it at a
+ * written in: a step resolves on the element spending it, and the sentence is drawn at `--_t-sm`
+ * while the box is at the card's own base — so the same expression on the sentence negates seven
+ * eighths of the step's gap and puts back seven eighths of the smaller step, landing it at a
  * length nothing on this card names.
  *
  * so the box takes it, and only while there is a sentence, which is what the gate is for: the
@@ -737,9 +737,9 @@ form {
  *
  * the sentence rather than the box, because the box's size is not the column's: the registry's text
  * box is set at its own `rem` step (../registry/styles/field-css.css), so an `em` step resolved on it
- * is a length of that box rather than of the column. the sentence is drawn at `--_t-xs`, and every
+ * is a length of that box rather than of the column. the sentence is drawn at `--_t-sm`, and every
  * step is an `em`, so the two steps resolved on it would be that rung's fraction of the column's; the
- * difference is scaled back by `--_t-xs`'s own multiplier to land at the column's length. "stands as
+ * difference is scaled back by `--_t-sm`'s own multiplier to land at the column's length. "stands as
  * close under each thing the amount step refuses" in ./parts.browser.spec.ts measures it against
  * `--_sp1`, and goes red if the rung moves.
  *
@@ -758,7 +758,7 @@ form {
  */
 :is(.field-row, .disclosure-inner, .dedication) > [part~='field'] ~ .message,
 .group > .tiles ~ .message {
-	margin-block-start: calc((var(--_sp1) - var(--_column-gap)) / 0.75);
+	margin-block-start: calc((var(--_sp1) - var(--_column-gap)) / 0.875);
 }
 
 /*

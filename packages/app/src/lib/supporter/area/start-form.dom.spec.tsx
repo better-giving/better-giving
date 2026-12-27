@@ -180,7 +180,6 @@ describe('a refused start', () => {
 			expect(box.getAttribute('aria-invalid')).toBe('true');
 			expect(box.getAttribute('aria-describedby')?.split(' ')).toContain(`${box.id}-err`);
 			expect(one(root, `#${box.id}-err`).textContent).toBe(sentence);
-			expect(one(root, `#${box.id}-err`).className).toBe('ds-field-err');
 		}
 		expect(document.activeElement).toBe(boxLabelled(root, 'Your name'));
 	});

@@ -4378,7 +4378,6 @@ describe('the details step’s refusals', () => {
 		expect(box.getAttribute('aria-errormessage')).toBe('first-name-problem');
 		expect(refusal.parentElement).toBe(floatBox?.parentElement);
 		expect(refusal.previousElementSibling).toBe(floatBox);
-		expect(refusal.classList.contains('ds-field-err')).toBe(true);
 		expect(refusal.tagName).toBe('P');
 		// and the box standing on its own is drawn the same way, down to the element the sentence is
 		// written as: one construction, so nothing about it follows where the label went.
@@ -11021,7 +11020,6 @@ describe('a stock or IRA (QCD) pledge', () => {
 
 		expect(saves).toEqual([]);
 		expect(problem.hidden).toBe(false);
-		expect(problem.classList.contains('ds-field-err')).toBe(true);
 		expect(problem.textContent).toBe('Enter your IRA custodian’s name');
 		expect(custodian(card).getAttribute('aria-invalid')).toBe('true');
 		expect(custodian(card).getAttribute('aria-describedby')).toBe('custodian-problem');

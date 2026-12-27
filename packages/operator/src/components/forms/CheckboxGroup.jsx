@@ -1,4 +1,4 @@
-import { FieldMessage } from './FieldMessage.jsx';
+import { GroupRefusal } from './GroupRefusal.jsx';
 
 /**
  * @import { InputHTMLAttributes, ReactNode } from 'react'
@@ -60,6 +60,9 @@ import { FieldMessage } from './FieldMessage.jsx';
  *   ../../styles/adm.css takes the step off what follows a legend nobody sees.
  * @property {ReactNode} [hint]
  * @property {ReactNode} [error] the group's, never a single box's.
+ * @property {string | number | undefined} [revision] whatever changes on each press of the form,
+ *   for ./CheckboxGroups.jsx's reason. a group that can be refused takes one: it is also what lets go
+ *   of the line a cleared refusal leaves (./GroupRefusal.jsx).
  * @property {string | undefined} [errorId] the id of a refusal a group around this one draws —
  *   ./CheckboxGroups.jsx's, whose one sentence answers for several of these. every box is marked
  *   refused and described by it exactly as by an `error` of this group's own, and nothing is drawn
@@ -71,8 +74,8 @@ import { FieldMessage } from './FieldMessage.jsx';
  * @property {readonly CheckboxItem[] | undefined} [items]
  */
 
-/* errors are the group's, never a single box's, and every box is drawn refused by one: either box
-   fixes the group and none of them is the wrong one.
+/* errors are the group's, never a single box's: either box fixes the group and none of them is the
+   wrong one, so every box says it is refused and keeps its own edge, and the words over them are red.
 
    the description is on the boxes rather than on the fieldset. a fieldset's own description is
    read out as a reader enters the group and again on the box they land in, which is one sentence
@@ -86,6 +89,7 @@ export function CheckboxGroup({
 	legendHidden = false,
 	hint,
 	error,
+	revision,
 	errorId,
 	boxed = false,
 	items = []
@@ -98,6 +102,10 @@ export function CheckboxGroup({
 					{hint}
 				</p>
 			) : null}
+			{/* the refusal is the group's live region, for ./FieldMessage.jsx's reason: it is what a
+			    press answered with, and the hint above is a standing condition that stays a plain
+			    paragraph. */}
+			<GroupRefusal id={`${id}-err`} error={error} revision={revision} />
 			<div className="adm-checkgroup">
 				{items.map(({ id: box, label, note, sub, state, className, ...rest }) => {
 					// a second line is a description of the choice and never part of its name: wrapped
@@ -146,14 +154,10 @@ export function CheckboxGroup({
 					);
 				})}
 			</div>
-			{/* the refusal is the group's live region, for ./FieldMessage.jsx's reason: it is what a
-			    press answered with, and the hint above is a standing condition that stays a plain
-			    paragraph. */}
-			{error ? <FieldMessage id={`${id}-err`}>{error}</FieldMessage> : null}
 		</>
 	);
 	return legend ? (
-		<fieldset className="adm-fieldset">
+		<fieldset className="adm-fieldset ds-check-group">
 			<legend className={legendHidden ? 'adm-vh' : 'adm-fieldset__legend'}>{legend}</legend>
 			{group}
 		</fieldset>

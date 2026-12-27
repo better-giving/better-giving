@@ -1,0 +1,47 @@
+/* the registry's external link as plain css, no tailwind: an anchor that opens
+   a new tab, with a 1em external-link cue after its last word. its look is the
+   link ink, the next step hovered and pressed, an underline 2px off the text
+   hovered and focused, and the ring 2px outside. reads only the variables the
+   `variables` item declares, and `ds-sr-only` from `field-css` for the hidden
+   text. ext-link-css.test.tsx renders the React `ExtLink` beside it and
+   asserts the same computed look in light and dark, for the default and
+   example themes.
+
+   the last word, the cue and the hidden text sit in one nowrap tail, so the cue
+   never stands alone on a line, and the space before the tail is a real one in
+   the markup. */
+.ds-ext-link {
+  border-radius: var(--radius);
+  color: var(--link);
+  font: inherit;
+  text-decoration-line: none;
+  text-underline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ds-ext-link:hover {
+    color: var(--link-hover);
+    text-decoration-line: underline;
+  }
+}
+.ds-ext-link:active {
+  color: var(--link-hover);
+}
+.ds-ext-link:focus-visible {
+  text-decoration-line: underline;
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.ds-ext-link-tail {
+  white-space: nowrap;
+}
+
+/* the cue: 1em, hung .125em below the baseline, .25em after the word, never
+   larger than the text. it takes the link's ink through currentColor. */
+.ds-ext-link-cue {
+  display: inline;
+  inline-size: 1em;
+  block-size: 1em;
+  margin-inline-start: 0.25em;
+  vertical-align: -0.125em;
+}

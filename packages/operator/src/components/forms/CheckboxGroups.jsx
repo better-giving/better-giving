@@ -1,5 +1,5 @@
 import { CheckboxGroup } from './CheckboxGroup.jsx';
-import { FieldMessage } from './FieldMessage.jsx';
+import { GroupRefusal } from './GroupRefusal.jsx';
 
 /**
  * @import { ReactNode } from 'react'
@@ -22,12 +22,13 @@ import { FieldMessage } from './FieldMessage.jsx';
  * @property {string | undefined} [name] the name every box submits under, so the ticked ones arrive
  *   as one value repeated whichever group they stand in. an item naming itself beats it.
  * @property {ReactNode} legend the question the groups answer together — `Events`.
- * @property {ReactNode} [error] the question's refusal, drawn once under the last group.
- * @property {string | number | undefined} [revision] whatever changes once per answered
- *   submission — the caller's count of refusals, the submission's own id. the refusal is redrawn as
- *   a new node whenever it changes, so a live region announces a second refusal whose words match
- *   the first: the same text left in the same node is no change, and a reader who pressed again
- *   hears nothing. unstated, a refusal is announced when it first appears and when its words change.
+ * @property {ReactNode} [error] the question's refusal, drawn once under the question's name.
+ * @property {string | number | undefined} [revision] whatever changes on each press of the form — the
+ *   caller's count of them. the refusal is redrawn as a new node whenever it changes, so a live
+ *   region announces a second refusal whose words match the first: the same text left in the same
+ *   node is no change, and a reader who pressed again hears nothing. unstated, a refusal is announced
+ *   when it first appears and when its words change, and the line a cleared one leaves stays
+ *   (./GroupRefusal.jsx).
  * @property {readonly NamedCheckboxes[]} groups
  */
 
@@ -36,8 +37,9 @@ import { FieldMessage } from './FieldMessage.jsx';
    are ./CheckboxGroup.jsx's, drawn without a legend of their own so the fieldset here is the one
    that names them.
 
-   a refusal is the question's rather than a group's or a box's — "choose at least one" is failed by
-   every box together and fixed by any one of them — so it is placed once beneath the last group.
+   a refusal is the question's rather than a group's or a box's — "Choose at least one." is failed by
+   every box together and fixed by any one of them — so it stands once under the question's name, over
+   the groups: under the last of them it would read as that group's.
    it is marked on the boxes and not on the fieldsets, for ./CheckboxGroup.jsx's reason: a failed
    submit puts focus on the first box, which is the caller's (the box's own `id` is what it reaches
    for), and a box is where a reader landing on it is told why. the fieldset's own description is
@@ -46,8 +48,9 @@ import { FieldMessage } from './FieldMessage.jsx';
 export function CheckboxGroups({ id, name, legend, error, revision, groups }) {
 	const errorId = error ? `${id}-err` : undefined;
 	return (
-		<fieldset className="adm-fieldset">
+		<fieldset className="adm-fieldset ds-check-group">
 			<legend className="adm-fieldset__legend">{legend}</legend>
+			<GroupRefusal id={`${id}-err`} error={error} revision={revision} />
 			<div className="adm-checkgroups">
 				{groups.map((group) => (
 					<fieldset className="adm-fieldset" key={group.id}>
@@ -56,11 +59,6 @@ export function CheckboxGroups({ id, name, legend, error, revision, groups }) {
 					</fieldset>
 				))}
 			</div>
-			{error ? (
-				<FieldMessage key={revision} id={errorId}>
-					{error}
-				</FieldMessage>
-			) : null}
 		</fieldset>
 	);
 }

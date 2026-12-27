@@ -90,10 +90,7 @@ export function LogoDropzone({ ref, onChosen, busy, refusal }: LogoDropzoneProps
 						<span className="ds-dropzone-title">
 							Drop a logo here, or <span className="ds-dropzone-link">choose a file</span>
 						</span>
-						<span className="ds-dropzone-touch ds-btn ds-btn-secondary ds-btn-sm">
-							<Mark name="image-up" />
-							Add logo
-						</span>
+						<span className="ds-dropzone-touch ds-dropzone-link">Add logo</span>
 					</>
 				)}
 			</div>
