@@ -3,10 +3,11 @@ import { SETTLE_MS } from '$lib/donate/sections/share';
 import { Mark, type MarkName } from './glyph';
 
 // Copy link: the page's address to the clipboard, and the outcome said where it can be seen and
-// heard. the press reads Copied with a tick, or Couldn’t copy, for `SETTLE_MS`, as the donor page's
-// share press does ($lib/donate/sections/share.tsx), and a status region beside it, rendered empty
-// from the first paint, says the same, so the words arriving in it are announced. a page on plain
-// http has no clipboard, so every screen drawing this press also shows the address as text.
+// heard. the press reads Copied with a tick, or Couldn’t copy, for `SETTLE_MS`, as long as the donor
+// page's Copy link reads Link copied ($lib/donate/sections/share.tsx), and a status region beside
+// it, rendered empty from the first paint, says the same, so the words arriving in it are announced.
+// a page on plain http has no clipboard, so every screen drawing this press also shows the address
+// as text.
 
 type Outcome = 'idle' | 'copied' | 'failed';
 

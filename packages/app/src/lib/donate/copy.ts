@@ -45,7 +45,6 @@ export const PROGRAM_EIN = 'EIN';
 export function giveToProgram(name: string): string {
 	return `Give to ${name}`;
 }
-export const PROGRAM_SHARE_HEADING = 'Share this program';
 export const PROGRAM_CLOSED_TITLE = 'This program isn’t taking gifts';
 export function programClosedBody(orgName: string): string {
 	// a name often ends in a mark that already closes the sentence ("Inc.", "Hope Now!").

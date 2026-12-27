@@ -182,43 +182,26 @@ describe('a live fundraiser, part way', () => {
 		expect(story?.querySelectorAll('.fundraiser-story > p')).toHaveLength(2);
 	});
 
-	it('stands the share row directly under what has been raised, named by its heading', () => {
+	it('opens a share dialog titled for the fundraiser from the site nav', () => {
 		const root = mount(<FundraiserPage {...props(PART_WAY)} />);
-		const raised = root.querySelector('[data-area="raised"]');
-		const share = raised?.nextElementSibling;
-		expect(share?.getAttribute('data-area')).toBe('share');
-		const heading = share?.querySelector('.page-share-heading');
-		expect(heading?.textContent).toBe('Share this page');
-		expect(share?.getAttribute('aria-labelledby')).toBe(heading?.id);
-		expect(root.querySelectorAll('[data-area="share"]')).toHaveLength(1);
-	});
-
-	it('shares ahead of the box and the story, in reading order', () => {
-		const root = mount(<FundraiserPage {...props(PART_WAY)} />);
-		const order = [
-			...root.querySelectorAll(
-				'[data-area="raised"], [data-area="share"], [data-area="box"], [data-area="story"]'
-			)
-		].map((node) => node.getAttribute('data-area'));
-		expect(order).toEqual(['raised', 'share', 'box', 'story']);
+		act(() => root.querySelector<HTMLButtonElement>('header button[aria-label="Share"]')?.click());
+		expect(root.querySelector('dialog h2')?.textContent).toBe('Share this fundraiser');
 	});
 
 	it('closes on the way to start one, past the story, while the feature is on', () => {
 		const root = mount(<FundraiserPage {...props(PART_WAY)} />);
 		const start = root.querySelector<HTMLAnchorElement>('main ~ .page-end a[href="/fundraise"]');
 		expect(start?.textContent).toBe('Start your own fundraiser');
-		expect(start?.closest('[data-area="share"]')).toBeNull();
 		expect(start?.closest('aside')).not.toBeNull();
 	});
 
-	it('heads the page with the site nav, drawing the Donate link to / and its menu button', () => {
+	it('heads the page with the site nav, drawing the Donate link to /', () => {
 		const root = mount(<FundraiserPage {...props(PART_WAY)} />);
 		const nav = root.querySelector('.ds-site-nav');
 		const brand = nav?.querySelector('.ds-site-nav-brand');
 		expect(brand?.textContent).toBe('Harbor Light');
 		expect(brand?.querySelector('img')?.getAttribute('src')).toBe('/image/logo-1');
 		expect(nav?.querySelector('.ds-site-nav-link')?.getAttribute('href')).toBe('/');
-		expect(nav?.querySelector('.ds-site-nav-toggle')).not.toBeNull();
 		expect(root.querySelector('main')?.id).toBe('main');
 	});
 
@@ -263,7 +246,6 @@ describe('a live fundraiser, part way', () => {
 		expect(root.querySelector('a[href="/fundraise"]')).toBeNull();
 		expect(text(root)).not.toContain('Start your own fundraiser');
 		expect(root.querySelector('.page-end')).toBeNull();
-		expect(root.querySelector('[data-area="share"]')).not.toBeNull();
 	});
 });
 
@@ -321,6 +303,14 @@ describe('staff’s preview', () => {
 		);
 		expect(root.querySelector('.fundraiser-by')?.textContent).toBe('Maya Reyes');
 		expect(text(root)).not.toContain('Started this fundraiser');
+	});
+
+	it('draws the share button and opens nothing on a press', () => {
+		const root = preview({ hidden: true, note: null });
+		const share = root.querySelector<HTMLButtonElement>('button[aria-label="Share"]');
+		expect(share).not.toBeNull();
+		act(() => share?.click());
+		expect(root.querySelector('dialog')).toBeNull();
 	});
 
 	it('draws no donation landmark where the preview hands no box', () => {

@@ -454,13 +454,13 @@ describe('the preview’s stillness', () => {
 		[...(part(root, 'messages')?.querySelectorAll('button') ?? [])].find(
 			(b) => b.textContent === 'Show more messages'
 		);
-	const shareLink = (root: HTMLElement) =>
-		root.querySelector<HTMLAnchorElement>('[data-area="share"] a');
+	const shareButton = (root: HTMLElement) =>
+		root.querySelector<HTMLButtonElement>('header button[aria-label="Share"]');
 
 	it('takes a stop outside the messages out of the tab order and leaves Show more its own', () => {
 		const root = draw(FEATURE, { preview: true });
 
-		expect(shareLink(root)?.tabIndex).toBe(-1);
+		expect(shareButton(root)?.tabIndex).toBe(-1);
 		expect(showMore(root)?.tabIndex).toBe(0);
 	});
 
@@ -477,7 +477,7 @@ describe('the preview’s stillness', () => {
 	it('leaves the same stop in the tab order with the preview off', () => {
 		const root = draw(FEATURE);
 
-		expect(shareLink(root)?.tabIndex).toBe(0);
+		expect(shareButton(root)?.tabIndex).toBe(0);
 	});
 
 	it('lets a click outside the messages run its own handler with the preview off, and stops it in the preview', () => {

@@ -24,8 +24,8 @@ import youtube from './brand-marks/youtube.svg';
  * @property {BrandMarkPlatform} platform
  * @property {string} className the rule that sizes the mark, which is the surface's own: the donor
  *   page is dressed from the form's token file and an operator screen from this package's, and the
- *   two never meet (CLAUDE.md). the rule states a block size and nothing else, so the width follows
- *   the file — YouTube's, TikTok's and X's are not square.
+ *   two never meet (CLAUDE.md). the rule states a block size alone, so the width follows the
+ *   file — YouTube's, TikTok's and X's are not square — or both sizes where every mark is square.
  */
 
 /* a network's own mark, drawn from that network's official file in its own colours.

@@ -73,7 +73,7 @@ export type PageSource = {
 	readonly name: string | null;
 	/** the stored document's text. */
 	readonly content: string;
-	/** the path the page is public at, `/` or a campaign's, which the share buttons send. */
+	/** the path the page is public at, `/` or a campaign's, which its share dialog offers. */
 	readonly address: string;
 };
 

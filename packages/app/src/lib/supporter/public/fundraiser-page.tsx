@@ -8,16 +8,17 @@ import { type ReactNode, useId } from 'react';
 import { DonateForm } from '../../donate/donate-form';
 import { DonateNotice } from '../../donate/notice';
 import { PageRoot } from '../../donate/page-root';
-import { initials } from '../../donate/page-view';
+import { initials, usePreviewStill } from '../../donate/page-view';
 import {
 	donorPageLinks,
 	EndedCampaignPage,
+	FIELD_SHEETS,
 	FORM_LOOK,
 	PlainPage,
+	SHARE_SHEETS,
 	SITE_CHROME_SHEETS
 } from '../../donate/plain-page';
 import { DonorMessages, type DonorMessagesWiring } from '../../donate/sections/messages';
-import { Share } from '../../donate/sections/share';
 import { SiteFooter } from '../../donate/site-footer';
 import { MAIN_ID, SiteNav } from '../../donate/site-nav';
 import { imageSrc } from '../../page/image-src';
@@ -39,11 +40,11 @@ import type {
 //
 // live, it is drawn on the `plain` root ($lib/donate/page-root.tsx), which arranges nothing, and in
 // the layout ./fundraiser.css gives it: the title, the supporter's byline, the photo where there is
-// one, what has been raised and the share row directly under it, then the donation box and who the
-// gift goes to, then the story and the messages from donors. on a phone they stand in that order;
-// from 60rem the box and who it goes to are a column beside the rest. the donation box is the page's
-// one primary. the site nav heads it, naming the organisation, and the site footer closes it, as on
-// every donor page; "Start your own fundraiser", where the setting is on, stands over the footer.
+// one, what has been raised, then the donation box and who the gift goes to, then the story and the
+// messages from donors. on a phone they stand in that order; from 60rem the box and who it goes to
+// are a column beside the rest. the donation box is the page's one primary. the site nav heads it,
+// naming the organisation, with its share button, and the site footer closes it, as on every donor
+// page; "Start your own fundraiser", where the setting is on, stands over the footer.
 //
 // ended, it is an ended campaign's screen with the final total under the thanks and no box. hidden,
 // pending and unknown alike are the plain notice an unknown campaign address gets, so a visitor
@@ -56,7 +57,7 @@ import type {
 export function fundraiserPageLinks() {
 	return [
 		// the fundraiser's title, `.fundraiser-title`
-		...donorPageLinks(SITE_CHROME_SHEETS, [], 700),
+		...donorPageLinks([...SITE_CHROME_SHEETS, ...SHARE_SHEETS], FIELD_SHEETS, 700),
 		...[registryAvatar, registryBadge, registryProgress, fundraiserSheet].map((href) => ({
 			rel: 'stylesheet' as const,
 			href
@@ -103,16 +104,17 @@ export type FundraiserPageViewProps = FundraiserPageProps & {
 	 */
 	readonly donorMessages?: DonorMessagesWiring | undefined;
 	/**
-	 * staff's preview only: hidden, a warning notice over the title says visitors do not see the
-	 * page, with staff's note; not yet published, an info notice says so. its card is drawn by the
-	 * sheet `fundraiserPreviewLinks` adds.
+	 * staff's preview only: a page handed one is that preview, and no press on it acts
+	 * (`usePreviewStill`). hidden, a warning notice over the title says visitors do not see the page,
+	 * with staff's note; not yet published, an info notice says so. its card is drawn by the sheet
+	 * `fundraiserPreviewLinks` adds.
 	 */
 	readonly staffNotice?: FundraiserStaffNotice | undefined;
 };
 
 export function FundraiserPage(props: FundraiserPageViewProps) {
 	const { fundraiser, org, money, look, className } = props;
-	const shareHeading = useId();
+	usePreviewStill(props.staffNotice !== undefined);
 	const storyHeading = useId();
 	const first = firstName(fundraiser.name);
 	const messages =
@@ -122,7 +124,14 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 			brandColour={look.brandColour}
 			layout="plain"
 			className={className === undefined ? 'fundraiser-page' : `fundraiser-page ${className}`}
-			header={<SiteNav name={org.name} logo={org.logo ?? null} current={false} />}
+			header={
+				<SiteNav
+					name={org.name}
+					logo={org.logo ?? null}
+					current={false}
+					share={{ sharing: props.sharing, subject: 'fundraiser' }}
+				/>
+			}
 			footer={<SiteFooter info={{ ...props.contact, legalName: org.name, ein: org.taxId }} />}
 		>
 			<main className="page-body" id={MAIN_ID} tabIndex={-1}>
@@ -149,13 +158,6 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 							goalReached={fundraiser.goalReached}
 							money={money}
 						/>
-						<section aria-labelledby={shareHeading} data-area="share">
-							<Share
-								headingId={shareHeading}
-								sharing={props.sharing}
-								heading={copy.SHARE_HEADING}
-							/>
-						</section>
 					</div>
 					<div className="fundraiser-side" data-area="side">
 						{props.donationBox === null ? null : (

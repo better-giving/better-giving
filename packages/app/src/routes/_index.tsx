@@ -3,6 +3,7 @@ import { DonateNotice } from '$lib/donate/notice';
 import { PageWithCard, type PageWithCardProps } from '$lib/donate/page-with-card';
 import {
 	donorPageLinks,
+	FIELD_SHEETS,
 	FORM_LOOK,
 	PlainDonationPage,
 	PlainPage,
@@ -140,7 +141,7 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 
 export function links(): Route.LinkDescriptors {
 	// the profile head's name, `.page-profile-name`
-	return donorPageLinks(STORED_PAGE_SHEETS, [], 700);
+	return donorPageLinks(STORED_PAGE_SHEETS, FIELD_SHEETS, 700);
 }
 
 export default function DonationPage({ loaderData }: Route.ComponentProps) {

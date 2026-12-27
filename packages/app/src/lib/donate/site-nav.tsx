@@ -10,16 +10,19 @@ import {
 } from 'react';
 import { imageSrc } from '../page/image-src';
 import type { PageLogo } from './page-view';
+import { ShareButton, type ShareProps } from './sections/share';
 
 // the top of every donor page, and of the supporter's own screens: the registry's site-nav
 // (packages/operator/src/registry/styles/site-nav-css.usage.md), its skip link first in the tab
 // order and the organisation's logo and name as the home link, then the nav's one link, Donate, to
 // `/`. `/` is the Donation page itself, so that page, and its preview, draws no Donate link.
-// the menu button and its panel are drawn only where there is a link or an action to fold into
-// them, so the Donation page, which no caller gives actions, is the home link alone at both widths.
+// a page a donor can share hands the nav what to share, and the share button (./sections/share.tsx)
+// stands at the bar's end at every width.
 //
-// the registry hides the bar's links under 40rem, so where they are drawn they fold behind the
-// registry's menu button and its panel.
+// the registry hides the bar's links under 40rem. with nothing beside Donate to fold, the header is
+// the registry's `ds-site-nav-solo`, which keeps that one link in the bar there, and no menu button
+// is drawn. a header with actions folds them and the link behind the registry's menu button and its
+// panel.
 //
 // the panel is a disclosure, as the usage note's Behavior section has it: no focus trap, and it
 // closes on Escape (focus back on the button), on a press on its row, on a pointer down outside it
@@ -44,6 +47,8 @@ export type SiteNavProps = {
 	 * from 40rem, and under the menu's row below it, where the registry folds them.
 	 */
 	readonly actions?: ReactNode;
+	/** what the share button offers; absent on a page with nothing to share, which draws none. */
+	readonly share?: ShareProps | undefined;
 };
 
 /** a logo at least twice as wide as it is tall, by the stored image's width and height. */
@@ -82,7 +87,7 @@ function Brand({ name, logo }: { readonly name: string; readonly logo: PageLogo 
 	);
 }
 
-export function SiteNav({ name, logo, current, actions }: SiteNavProps) {
+export function SiteNav({ name, logo, current, actions, share }: SiteNavProps) {
 	const menuId = useId();
 	const [open, setOpen] = useState(false);
 	const button = useRef<HTMLButtonElement>(null);
@@ -119,22 +124,14 @@ export function SiteNav({ name, logo, current, actions }: SiteNavProps) {
 		setOpen(false);
 	};
 	const links = !current;
-	const toggle = (
-		<MenuToggle
-			open={open}
-			menuId={menuId}
-			onToggle={() => setOpen((was) => !was)}
-			onKeyDown={closeOnEscape}
-			buttonRef={button}
-		/>
-	);
+	const folds = actions !== undefined;
 
 	return (
 		<>
 			<a className="ds-site-nav-skip" href={`#${MAIN_ID}`}>
 				Skip to content
 			</a>
-			<header className="ds-site-nav">
+			<header className={links && !folds ? 'ds-site-nav ds-site-nav-solo' : 'ds-site-nav'}>
 				<div className="ds-site-nav-bar">
 					{name === null ? null : <Brand name={name} logo={logo} />}
 					{links ? (
@@ -148,16 +145,23 @@ export function SiteNav({ name, logo, current, actions }: SiteNavProps) {
 							</ul>
 						</nav>
 					) : null}
-					{actions === undefined ? (
-						links && toggle
-					) : (
+					{folds || share !== undefined ? (
 						<div className="ds-site-nav-end">
-							<div className="ds-site-nav-actions">{actions}</div>
-							{toggle}
+							{folds ? <div className="ds-site-nav-actions">{actions}</div> : null}
+							{share === undefined ? null : <ShareButton {...share} />}
+							{folds ? (
+								<MenuToggle
+									open={open}
+									menuId={menuId}
+									onToggle={() => setOpen((was) => !was)}
+									onKeyDown={closeOnEscape}
+									buttonRef={button}
+								/>
+							) : null}
 						</div>
-					)}
+					) : null}
 				</div>
-				{links || actions !== undefined ? (
+				{folds ? (
 					<nav
 						ref={panel}
 						id={menuId}
@@ -176,13 +180,11 @@ export function SiteNav({ name, logo, current, actions }: SiteNavProps) {
 								</li>
 							</ul>
 						) : null}
-						{actions === undefined ? null : (
-							// biome-ignore lint/a11y/noStaticElementInteractions: a press on an action inside closes the panel, as a row's does (site-nav-css.usage.md).
-							// biome-ignore lint/a11y/useKeyWithClickEvents: the click is the action's own, keyboard included; this only hears it bubble.
-							<div className="ds-site-nav-menu-actions" onClick={() => setOpen(false)}>
-								{actions}
-							</div>
-						)}
+						{/* biome-ignore lint/a11y/noStaticElementInteractions: a press on an action inside closes the panel, as a row's does (site-nav-css.usage.md). */}
+						{/* biome-ignore lint/a11y/useKeyWithClickEvents: the click is the action's own, keyboard included; this only hears it bubble. */}
+						<div className="ds-site-nav-menu-actions" onClick={() => setOpen(false)}>
+							{actions}
+						</div>
 					</nav>
 				) : null}
 			</header>

@@ -11,7 +11,7 @@ import {
 import { startTransition, useState } from 'react';
 import { useLocation, useNavigate, useNavigation, useSearchParams } from 'react-router';
 import { type FilterDef, readFilter, withFilter } from '$lib/table-filters';
-import { useTips } from './use-tips';
+import { useTips } from '../use-tips';
 
 // an /admin table's column filters on its screen: what `DataTable`'s `filtering` prop takes, built
 // over the address. reading and writing the address is $lib/table-filters.ts, which the loaders

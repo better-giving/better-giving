@@ -6,9 +6,10 @@ const SVG = 'http://www.w3.org/2000/svg';
 
 /**
  * lucide's icons (https://lucide.dev, ISC), by their key here and lucide's name beside it where the two
- * differ:`chevron` (`chevron-down`), `search`, `tick` (`check`), `copy`, `alert` (`circle-alert`),
- * `info`, `help` (`circle-help`), `done` (`circle-check`), `trending-up`, `arrow-right`, `mail`, `link`, `play` and `pencil`, each
- * drawn in `currentColor` at its source's own stroke. a circle or a rect is written as the path it describes.
+ * differ: `chevron` (`chevron-down`), `search`, `tick` (`check`), `copy`, `alert` (`circle-alert`),
+ * `info`, `help` (`circle-help`), `done` (`circle-check`), `trending-up`, `arrow-right`, `mail`,
+ * `link`, `share` (`share-2`), `play` and `pencil`, each drawn in `currentColor` at its source's own
+ * stroke. a circle or a rect is written as the path it describes.
  *
  * exported as data as well as through `glyph` below: the deployment's donor page draws its blocks
  * in react, on the server, where there is no document to build a node in, and it takes its marks
@@ -38,8 +39,8 @@ export const GLYPHS = {
 	done: ['M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0', 'm9 12 2 2 4-4'],
 	// a stock's row in the unit list (../unit-panel.ts), which has no logo of its own.
 	'trending-up': ['M16 7h6v6', 'm22 7-8.5 8.5-5-5L2 17'],
-	// the last four are the donor page's (the share buttons, the ended campaign's link and the video's
-	// press); the card draws none of them.
+	// the next five are the donor page's (the share button and its dialog, the ended campaign's link
+	// and the video's press); the card draws none of them.
 	'arrow-right': ['M5 12h14', 'm12 5 7 7-7 7'],
 	mail: [
 		'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
@@ -48,6 +49,13 @@ export const GLYPHS = {
 	link: [
 		'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71',
 		'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'
+	],
+	share: [
+		'M15 5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
+		'M3 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
+		'M15 19a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
+		'M8.59 13.51 15.42 17.49',
+		'M15.41 6.51 8.59 10.49'
 	],
 	play: ['M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z'],
 	// the next three stand for the payment methods that have no brand (./method-marks.ts), lucide's

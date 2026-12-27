@@ -1,6 +1,14 @@
-import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef } from 'react';
+import {
+	type MouseEvent,
+	type ReactNode,
+	type RefObject,
+	useEffect,
+	useEffectEvent,
+	useRef
+} from 'react';
 
-// a card over a supporter screen, lifted into the browser's top layer with `showModal()`, as
+// a card over a supporter screen, or over a donor page to share it
+// ($lib/donate/sections/share.tsx), lifted into the browser's top layer with `showModal()`, as
 // /admin's cards are (packages/operator/src/behaviour/Dialog.tsx). the top layer is what holds the
 // tab ring inside the card and makes the page behind it inert, and Escape reaches the element as a
 // `cancel` event, which is answered here with `onDismiss` rather than a close: whether the card is
@@ -16,9 +24,16 @@ import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef } fro
 // `fallbackFocus` instead.
 //
 // the card is the registry's `dialog-css` (packages/operator/src/registry/styles/dialog-css.css,
-// linked by `supporterAreaLinks` in ./links.ts): `ds-dialog` is the box and its scrim,
-// `ds-dialog-surface` the one child that holds the content. `.sa-dialog-body` in ./area.css only
-// spaces what the surface holds.
+// linked by `supporterAreaLinks` in $lib/supporter/area/links.ts and by `SHARE_SHEETS` in
+// $lib/donate/plain-page.tsx): `ds-dialog` is the box and its scrim, `ds-dialog-surface` the one
+// child that holds the content, spaced by the sheet of the page it is on. `dialog-css` stops the page
+// behind from scrolling, which takes its scrollbar away; the page is padded by that width while the
+// card is up, so it does not move sideways.
+//
+// `closeOnScrim` has a press on the dimmed page call `onDismiss` too, for a card that holds nothing a
+// stray press would lose. it is the whole press, down and up, so text dragged out of the card does
+// not close it. closing as the pointer goes down would put focus back on the opener, and the rest of
+// the same press would take it away again.
 
 export type ModalProps = {
 	readonly role: 'dialog' | 'alertdialog';
@@ -32,6 +47,7 @@ export type ModalProps = {
 	 * card.
 	 */
 	readonly fallbackFocus?: readonly RefObject<HTMLElement | null>[] | undefined;
+	readonly closeOnScrim?: boolean | undefined;
 	readonly className?: string | undefined;
 	readonly children: ReactNode;
 };
@@ -40,6 +56,18 @@ export type ModalProps = {
 const CONTROL =
 	'a[href], button, input, select, textarea, summary, [role="button"], [role="link"], [role="menuitem"], [role="tab"]';
 
+/** whether a press landed on the scrim, which has the dialog for its target, as its scrollbar does. */
+function isOnScrim(event: MouseEvent<HTMLDialogElement>): boolean {
+	if (event.target !== event.currentTarget) return false;
+	const box = event.currentTarget.getBoundingClientRect();
+	return (
+		event.clientX < box.left ||
+		event.clientX > box.right ||
+		event.clientY < box.top ||
+		event.clientY > box.bottom
+	);
+}
+
 export function Modal({
 	role,
 	labelledBy,
@@ -47,10 +75,12 @@ export function Modal({
 	onDismiss,
 	initialFocus,
 	fallbackFocus,
+	closeOnScrim = false,
 	className,
 	children
 }: ModalProps) {
 	const element = useRef<HTMLDialogElement>(null);
+	const pressedScrim = useRef(false);
 	const landing = useEffectEvent(() => initialFocus.current);
 	const fallback = useEffectEvent(() => (fallbackFocus ?? []).map((target) => target.current));
 	useEffect(() => {
@@ -58,14 +88,19 @@ export function Modal({
 		if (node === null) return;
 		const focused = document.activeElement;
 		const opener = focused instanceof HTMLElement && focused.matches(CONTROL) ? focused : null;
+		const page = document.documentElement;
+		const scrollbar = window.innerWidth - page.clientWidth;
 		if (!node.open) node.showModal();
+		if (scrollbar > 0) page.style.paddingInlineEnd = `${scrollbar}px`;
 		(landing() ?? node).focus();
 		return () => {
 			if (node.open) node.close();
+			page.style.paddingInlineEnd = '';
 			[opener, ...fallback()].find((target) => target?.isConnected)?.focus();
 		};
 	}, []);
 	return (
+		// biome-ignore lint/a11y/useKeyWithClickEvents: the press this answers is one on the scrim, and Escape is the keyboard's way out.
 		<dialog
 			ref={element}
 			role={role}
@@ -79,8 +114,14 @@ export function Modal({
 				event.preventDefault();
 				onDismiss();
 			}}
+			onPointerDown={(event) => {
+				pressedScrim.current = isOnScrim(event);
+			}}
+			onClick={(event) => {
+				if (closeOnScrim && pressedScrim.current && isOnScrim(event)) onDismiss();
+			}}
 		>
-			<div className="ds-dialog-surface sa-dialog-body">{children}</div>
+			<div className="ds-dialog-surface">{children}</div>
 		</dialog>
 	);
 }

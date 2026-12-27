@@ -6,22 +6,31 @@ import { linkedSheets } from '$lib/supporter/linked-sheets.testing';
 
 // a stored page's goal bar wears `ds-progress` (../lib/donate/sections/goal-bar.tsx), a class only
 // the registry's progress-css draws: a route whose `links` drops that sheet, or falls back to
-// `SITE_CHROME_SHEETS`, paints the bar bare and errors nowhere.
+// `SITE_CHROME_SHEETS`, paints the bar bare and errors nowhere. where a page forgets the share
+// button's sheets, its dialog opens as the browser's own bare box, the address field in it too.
 
 const PLAIN_PAGE = join(import.meta.dirname, '../lib/donate/plain-page.tsx');
+const PROGRAM_PAGE = join(import.meta.dirname, '../lib/donate/program-page.tsx');
+const FUNDRAISER_PAGE = join(import.meta.dirname, '../lib/supporter/public/fundraiser-page.tsx');
+
+const SHARE = ['bare-icon-button-css.css', 'tooltip-css.css', 'dialog-css.css', 'field-css.css'];
+const STORED = ['progress-css.css', ...SHARE];
 
 describe.each([
-	['$slug', () => import('./$slug')],
-	['_index', () => import('./_index')],
-	['preview.$pageId', () => import('./preview.$pageId')]
-])('the %s route’s links', (_name, load) => {
-	it('link the registry’s progress sheet', async () => {
-		const sheets = await linkedSheets([PLAIN_PAGE], async () =>
+	['$slug', STORED, () => import('./$slug')],
+	['_index', STORED, () => import('./_index')],
+	['preview.$pageId', STORED, () => import('./preview.$pageId')],
+	['programs.$id', SHARE, () => import('./programs.$id')],
+	['f.$slug', SHARE, () => import('./f.$slug')]
+])('the %s route’s links', (_name, drawn, load) => {
+	it('link the registry’s sheets its page is drawn with', async () => {
+		const sheets = await linkedSheets([PLAIN_PAGE, PROGRAM_PAGE, FUNDRAISER_PAGE], async () =>
 			(await load())
 				.links()
 				.flatMap((link) => ('href' in link && link.href ? [{ href: link.href }] : []))
 		);
-		expect(sheets.map((file) => file.split('/').pop())).toContain('progress-css.css');
+		const files = sheets.map((file) => file.split('/').pop());
+		expect(drawn.filter((file) => !files.includes(file))).toEqual([]);
 	}, 60_000);
 });
 
@@ -55,9 +64,9 @@ function titleWeight(selector: string): number {
 
 const SOURCES = [
 	PLAIN_PAGE,
-	join(import.meta.dirname, '../lib/donate/program-page.tsx'),
+	PROGRAM_PAGE,
 	join(import.meta.dirname, '../lib/donate/gift-page.tsx'),
-	join(import.meta.dirname, '../lib/supporter/public/fundraiser-page.tsx'),
+	FUNDRAISER_PAGE,
 	join(import.meta.dirname, '../lib/supporter/area/links.ts')
 ];
 

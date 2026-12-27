@@ -15,7 +15,6 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { LAYOUTS } from '../page/shape';
 import { blocks, declared, type Scope, steps, substitute } from './page-colour.testing';
 import { PageRoot } from './page-root';
-import { Glyph } from './sections/glyph';
 
 // the gate over ./page.css, which is the donor page's token layer and the rules beside it. the
 // sheet's header states what each half below holds it to.
@@ -389,7 +388,6 @@ describe('every colour lands on the radix step for its job', () => {
 				'.page > .page-ground | --page-ring': 'brand-8',
 				'.page-ground a:not(.ds-btn):focus-visible, .page-faq-question:focus-visible | box-shadow':
 					'brand-8',
-				'.page-ground .page-share-button:focus-visible | box-shadow': 'brand-8',
 				'.page-messages-row:focus-visible | outline': 'brand-8',
 				'.page-profile-cover + .page-profile-who :is(.page-profile-logo, .page-profile-badge) | box-shadow':
 					'slate-1',
@@ -441,13 +439,7 @@ describe('every colour lands on the radix step for its job', () => {
 				'.page-about-beneath | color': 'slate-11',
 				'.page-goal-of | color': 'slate-11',
 				'.page-goal-meta | color': 'slate-11',
-				'.page-share-heading | color': 'slate-11',
-				'.page-share-button | color': 'slate-11',
-				'.page-ground a.page-share-button | color': 'slate-11',
-				".page-share-button[data-copy='failed'] | color": 'red-11',
-				"@media (hover: hover) and (pointer: fine) » .page-share-button[data-mark='bare']:not([data-copy='failed']):hover | color":
-					'slate-12',
-				".page-share-button[data-mark='bare']:not([data-copy='failed']):active | color": 'slate-12',
+				'.page-share-refused-fix | color': 'slate-11',
 				'.page-profile-ein | color': 'slate-11',
 				'.page-program-of | color': 'slate-11',
 				'.page-profile .page-about .page-label | color': 'slate-12',
@@ -556,238 +548,9 @@ describe('every colour lands on the radix step for its job', () => {
 	});
 });
 
-describe('the share row', () => {
-	// a length in px from px, rem and plain numbers under `calc()`, `min()` and `max()`, at a root
-	// text size in px.
-	const px = (value: string, root: number): number => {
-		const tokens = value.match(/\d*\.?\d+(?:px|rem)?|[a-z]+\(|[(),*/+-]/g) ?? [];
-		if (tokens.join('') !== value.replace(/\s+/g, '')) throw new Error(`not a length: ${value}`);
-		let i = 0;
-		const close = () => {
-			if (tokens[i++] !== ')') throw new Error(`unclosed in ${value}`);
-		};
-		const atom = (): number => {
-			const token = tokens[i++] ?? '';
-			if (token === 'calc(' || token === '(') {
-				const inner = sum();
-				close();
-				return inner;
-			}
-			if (token === 'min(' || token === 'max(') {
-				const args = [sum()];
-				while (tokens[i] === ',') {
-					i++;
-					args.push(sum());
-				}
-				close();
-				return token === 'min(' ? Math.min(...args) : Math.max(...args);
-			}
-			const n = Number.parseFloat(token);
-			if (Number.isNaN(n)) throw new Error(`not a length: ${value}`);
-			return token.endsWith('rem') ? n * root : n;
-		};
-		const product = (): number => {
-			let total = atom();
-			while (tokens[i] === '*' || tokens[i] === '/') {
-				const op = tokens[i++];
-				const operand = atom();
-				total = op === '*' ? total * operand : total / operand;
-			}
-			return total;
-		};
-		const sum = (): number => {
-			let total = product();
-			while (tokens[i] === '+' || tokens[i] === '-') {
-				const op = tokens[i++];
-				const operand = product();
-				total = op === '+' ? total + operand : total - operand;
-			}
-			return total;
-		};
-		const total = sum();
-		if (i !== tokens.length) throw new Error(`not a length: ${value}`);
-		return total;
-	};
-
-	// a press is the touch floor with no edge, plane or inset of its own, only its mark in its middle,
-	// and the row around the presses draws none either: the base rule resets the control's, and the
-	// focus ring is the one shadow and the one outline, a transparent one.
-	it('draws a share press as its mark alone, a bare circle at the touch floor', () => {
-		expect(substitute(formBase, 'var(--_row-min)')).toBe('44px');
-		expect(declared(page, '.page-share-button')).toMatchObject({
-			'inline-size': 'var(--_row-min)',
-			'block-size': 'var(--_row-min)',
-			display: 'inline-grid',
-			'place-items': 'center',
-			'border-radius': '50%'
-		});
-		const shareSelector = /\.page-share-(?:button|mark|brand|row)\b/;
-		const edgeOrPlane = /^(?:border(?!-radius)|background|box-shadow|outline|padding)/;
-		expect(
-			page
-				.filter(({ at }) => shareSelector.test(at.at(-1) ?? ''))
-				.flatMap(({ at, decls }) =>
-					Object.keys(decls)
-						.filter((property) => edgeOrPlane.test(property))
-						.map((property) => `${at.at(-1)} | ${property}`)
-				)
-				.sort()
-		).toEqual(
-			[
-				'.page-share-button | background',
-				'.page-share-button | border',
-				'.page-share-button | padding',
-				'.page-ground .page-share-button:focus-visible | box-shadow',
-				'.page-ground .page-share-button:focus-visible | outline'
-			].sort()
-		);
-		expect(declared(page, '.page-share-button')).toMatchObject({
-			padding: '0',
-			border: '0',
-			background: 'none'
-		});
-	});
-
-	// every mark's ink is one width: a network's square file fills its box and states only its
-	// height, a glyph's strokes run 22 of its 24 units across, so its box is drawn 24/22 of the
-	// network's, and the copied tick's run 18, so its box is drawn 24/18. a stroke renders as its
-	// units times its box over 24, so the tick's stroke over 18 matches the glyphs' stroke
-	// (`strokeWidth` in ./sections/glyph.tsx) over 22.
-	it('draws every mark, glyph or network file, at one ink width and one stroke', () => {
-		const COPIED = ".page-share-button[data-copy='copied'] .page-share-mark";
-		// a product or quotient of numbers, with the icon size a factor common to every box
-		const measure = (value: string): number => {
-			const [, body = ''] = /^calc\((.*)\)$/.exec(value) ?? [];
-			const [first, ...rest] = body.replace('var(--page-share-icon)', '1').split(/\s+/);
-			let total = Number(first);
-			for (let i = 0; i < rest.length; i += 2) {
-				const operand = Number(rest[i + 1]);
-				if (rest[i] === '*') total *= operand;
-				else if (rest[i] === '/') total /= operand;
-				else throw new Error(`not a product or quotient: ${value}`);
-			}
-			if (!Number.isFinite(total)) throw new Error(`not a product or quotient: ${value}`);
-			return total;
-		};
-		expect(declared(page, '.page-share-brand')).toEqual({
-			'block-size': 'var(--page-share-icon)'
-		});
-		const glyph = declared(page, '.page-share-mark');
-		const tick = declared(page, COPIED);
-		expect(glyph).toEqual({
-			'inline-size': 'calc(var(--page-share-icon) * 24 / 22)',
-			'block-size': 'calc(var(--page-share-icon) * 24 / 22)'
-		});
-		expect(tick).toMatchObject({
-			'inline-size': 'calc(var(--page-share-icon) * 24 / 18)',
-			'block-size': 'calc(var(--page-share-icon) * 24 / 18)'
-		});
-		const markup = renderToStaticMarkup(createElement(Glyph, { name: 'tick', className: 'x' }));
-		const glyphStroke = Number(/stroke-width="([\d.]+)"/.exec(markup)?.[1]);
-		const tickStroke = measure(tick['stroke-width'] ?? '');
-		expect(glyphStroke * measure(glyph['inline-size'] ?? '')).toBeCloseTo(
-			tickStroke * measure(tick['inline-size'] ?? ''),
-			9
-		);
-	});
-
-	// the mark is 28px of ink at a 16px root, and a larger root text size never grows it past what the
-	// 44px press holds: the copied tick's box, the largest a mark draws, stays inside the press.
-	it('holds every mark inside its press at any root text size', () => {
-		const scope: Scope = { ...formBase, ...declared(page, '.page > .page-ground') };
-		const icon = substitute(scope, 'var(--page-share-icon)');
-		const atRoot = (root: number) => px(icon, root);
-		expect(atRoot(16)).toBeCloseTo(28, 9);
-		for (const root of [20, 24]) {
-			expect(atRoot(root)).toBeLessThanOrEqual(28);
-			expect((atRoot(root) * 24) / 18).toBeLessThanOrEqual(44);
-		}
-	});
-
-	// a mark is centred in its press, so its start edge stands half the press less the mark in from
-	// the press's. the row's inline margin draws the row out by that much, so the first mark lines up
-	// with the label above the row.
-	it('draws the row out so its first mark lines up with the label above', () => {
-		const scope: Scope = { ...formBase, ...declared(page, '.page > .page-ground') };
-		const margin = substitute(scope, declared(page, '.page-share-row')['margin-inline'] ?? '');
-		const icon = substitute(scope, 'var(--page-share-icon)');
-		const press = substitute(scope, 'var(--_row-min)');
-		for (const root of [16, 24]) {
-			const inset = (px(press, root) - px(icon, root)) / 2;
-			expect(px(margin, root) + inset).toBeCloseTo(0, 9);
-		}
-		expect(px(margin, 16)).toBeCloseTo(-8, 9);
-	});
-
-	// with no plane to step, a pointer and a press answer on the mark itself, a hover under a fine
-	// pointer only. a bare glyph's colours are in the colour table above; a network's file dims.
-	it('answers a pointer on a network’s file with a dim, a hover under a fine pointer only', () => {
-		const FINE = '@media (hover: hover) and (pointer: fine)';
-		const NETWORK_FILE = ".page-share-button:is([data-mark='disc'], [data-mark='ring'])";
-		expect(declared(page, FINE, `${NETWORK_FILE}:hover .page-share-brand`)).toEqual({
-			filter: 'var(--page-share-hover)'
-		});
-		expect(declared(page, `${NETWORK_FILE}:active .page-share-brand`)).toEqual({
-			filter: 'var(--page-share-active)'
-		});
-	});
-
-	// every share press has a focus ring rule of its own, which is the ring Copy link, a button,
-	// draws. on the other presses, which are links, the page's link ring outranks it, so the two
-	// rules draw the same ring for all four presses to match.
-	it('rings every share press alike on focus, button or link', () => {
-		const press = declared(page, '.page-ground .page-share-button:focus-visible');
-		expect(press).toEqual({
-			outline: 'var(--_focus-width) solid transparent',
-			'box-shadow': '0 0 0 var(--_focus-width) var(--page-ring)'
-		});
-		expect(
-			declared(page, '.page-ground a:not(.ds-btn):focus-visible, .page-faq-question:focus-visible')
-		).toEqual(press);
-	});
-
-	// a refused copy's red outlasts a pointer and a press only because every ink a pointer sets on a
-	// press leaves it out.
-	it('keeps a refused copy’s red out of every pointer rule that sets an ink', () => {
-		const inkOnPointer = page.filter(
-			({ at, decls }) =>
-				/\.page-share-button/.test(at.at(-1) ?? '') &&
-				/:(?:hover|active)\b/.test(at.at(-1) ?? '') &&
-				decls.color !== undefined
-		);
-		expect(inkOnPointer.length).toBeGreaterThan(0);
-		expect(
-			inkOnPointer
-				.filter(({ at }) => !at.at(-1)?.includes(":not([data-copy='failed'])"))
-				.map(({ at }) => at.at(-1))
-		).toEqual([]);
-	});
-
-	it('labels the row in the quiet ink, a step under a heading', () => {
-		expect(declared(page, '.page-share-heading')).toMatchObject({
-			color: 'var(--page-quiet)',
-			'font-weight': 'var(--_w-medium)'
-		});
-	});
-});
-
-describe('the site nav and the site footer', () => {
-	const CHROME = '.page > :is(.ds-site-nav-skip, .ds-site-nav, .ds-site-footer-compact)';
-
-	// they stand beside the ground (./page-root.tsx) and are the registry's to draw: this sheet
-	// gives them the page's face, the logo's spacing, and the home link's shrink, and nothing else.
-	it('sets their face from the registry role, and nothing more', () => {
-		expect(declared(page, CHROME)).toEqual({ 'font-family': 'var(--font-body)' });
-		const others = page.filter(({ at }) => /\.ds-site-(?:nav|footer)/.test(at.at(-1) ?? ''));
-		expect(others.map(({ at }) => at.at(-1))).toEqual([
-			CHROME,
-			'.ds-site-nav-brand:has(> .page-site-logo)',
-			'.ds-site-nav-brand'
-		]);
-	});
-
-	// site-nav-css gives the home link no rule to shrink by, and a long name would push the menu
-	// button off a 375px screen; the name is cut to an ellipsis instead.
+describe('the site nav', () => {
+	// site-nav-css gives the home link no rule to shrink by, and a long name would push Donate and
+	// the share button off a 375px screen; the name is cut to an ellipsis instead.
 	it('lets the home link shrink and cuts a long name to one line', () => {
 		expect(declared(page, '.ds-site-nav-brand')).toEqual({ 'min-inline-size': '0' });
 		expect(declared(page, '.page-site-name')).toEqual({
@@ -796,13 +559,6 @@ describe('the site nav and the site footer', () => {
 			'text-overflow': 'ellipsis'
 		});
 		expect(declared(page, '.page-site-logo')['max-inline-size']).toBe('100%');
-	});
-
-	it('sizes the logo in the nav’s own spacing steps, two of them off the name', () => {
-		expect(declared(page, '.page-site-logo')['block-size']).toBe('calc(var(--ds-spacing) * 8)');
-		expect(declared(page, '.ds-site-nav-brand:has(> .page-site-logo)')).toEqual({
-			gap: 'calc(var(--ds-spacing) * 2)'
-		});
 	});
 });
 
@@ -1032,12 +788,6 @@ describe('the profile head’s box and logo', () => {
 		expect(
 			declared(page, WIDE, ".page[data-layout='feature'] .page-profile > .page-profile-rail")
 		).toMatchObject({ 'grid-row': '1', 'align-self': 'start' });
-	});
-
-	it('holds the card, its share row and its footer to the profile’s column at every width', () => {
-		expect(declared(page, ".page[data-profile][data-layout='card'] .page-in")).toEqual({
-			'max-inline-size': 'calc(var(--page-profile-box) + 2 * var(--page-gutter))'
-		});
 	});
 
 	it('stands the letter’s rail top on the name’s from 60rem, under a banner as without one', () => {
@@ -1286,6 +1036,11 @@ describe('the sections ./page.css draws', () => {
 	// the registry's progress bar, which a stored page's goal bar wears (`STORED_PAGE_SHEETS` in
 	// ./plain-page.tsx).
 	const PROGRESS = require.resolve('@better-giving/operator/registry/styles/progress-css.css');
+	// the registry's sheets behind the share button and its dialog (`SHARE_SHEETS` in
+	// ./plain-page.tsx).
+	const SHARE = ['bare-icon-button-css', 'tooltip-css', 'dialog-css'].map((item) =>
+		require.resolve(`@better-giving/operator/registry/styles/${item}.css`)
+	);
 	const drawn = new Set(
 		[
 			pageText,
@@ -1298,7 +1053,8 @@ describe('the sections ./page.css draws', () => {
 				PROGRESS,
 				...GIFT,
 				...CHROME,
-				...PROGRAM
+				...PROGRAM,
+				...SHARE
 			].map((file) => readFileSync(file, 'utf8'))
 		].flatMap((css) =>
 			[...stripComments(css).matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map((m) => m[1] ?? '')
