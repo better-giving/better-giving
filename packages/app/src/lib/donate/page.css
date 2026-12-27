@@ -110,9 +110,9 @@
  * nothing casts a shadow: a `box-shadow` here is a spread with no offset and no blur, a focus
  * ring or the `--page-plane` ring a profile mark lifted onto a banner stands inside.
  *
- * the page ground, `--page-ground`, is slate 2 under a wash. a plane — the card's
- * panel, which on a phone holds the cover, the title, the lede and the goal, the letter's cover
- * frame or a tier card — is `--page-plane`, slate 1, with a slate 6 edge and rounded corners.
+ * the page ground, `--page-ground`, is slate 2 under a wash. a plane, such as a tier card, a list
+ * of messages or the card's panel, which on a phone holds the cover, the title, the lede and the
+ * goal, is `--page-plane`, slate 1, with a slate 6 edge and rounded corners.
  * the form draws its own card. the site nav and the site footer use the
  * registry's own `--background` and `--hairline`.
  *
@@ -860,16 +860,9 @@ body {
 
 /* the letter. on a phone the rail's box follows the title, its goal falls in after the box with the
    lede, and its tiers after those; wide, the rail is a column beside the reading column. */
-.page[data-layout='letter'] [data-area='cover'] {
-	padding: var(--_sp2);
-	background: var(--page-plane);
-	border: var(--_border) solid var(--page-plane-edge);
-	border-radius: var(--page-plane-radius);
-}
-
 .page[data-layout='letter'] [data-area='cover'] .page-cover {
 	block-size: var(--page-cover-letter);
-	border-radius: var(--_r-in);
+	border-radius: var(--page-plane-radius);
 }
 
 .page[data-layout='letter'] .page-rail {
@@ -1180,7 +1173,6 @@ body {
 	overflow: hidden;
 	aspect-ratio: var(--page-profile-banner-ratio);
 	background: var(--_n3);
-	border: var(--_border) solid var(--page-plane-edge);
 	border-radius: var(--page-plane-radius);
 }
 
@@ -1302,13 +1294,11 @@ body {
 /* the band the program editor crops it to, as a campaign's banner is, on a cover's sunken well until
    the bytes arrive. */
 .page-program-photo {
-	box-sizing: border-box;
 	aspect-ratio: 4 / 1;
 	inline-size: 100%;
 	margin-block-end: var(--page-program-photo-gap);
 	overflow: hidden;
 	background: var(--_n3);
-	border: var(--_border) solid var(--page-plane-edge);
 	border-radius: var(--page-plane-radius);
 }
 
@@ -1435,25 +1425,11 @@ body {
 	margin-block-start: var(--_sp4);
 }
 
-/* the letter. on a phone, in source order: the banner framed, the name, the box, then About us, the
+/* the letter. on a phone, in source order: the banner, the name, the box, then About us, the
    videos and the messages, each section `--page-profile-gap` under the one before. wide, the box
    stands alone in a `--page-box` rail beside a reading column held to `--page-measure`, the rail's
    top on the name's, and the column is spaced by margins rather than a row gap, so a row left
-   empty adds nothing. a banner is framed as the campaign letter's cover is: a plane, the photo
-   inside its inset at the inner corner. */
-.page[data-layout='letter'] .page-profile-banner {
-	aspect-ratio: auto;
-	padding: var(--_sp2);
-	background: var(--page-plane);
-	border: var(--_border) solid var(--page-plane-edge);
-}
-
-.page[data-layout='letter'] .page-profile-banner .page-photo {
-	block-size: auto;
-	aspect-ratio: var(--page-profile-banner-ratio);
-	border-radius: var(--_r-in);
-}
-
+   empty adds nothing. */
 .page[data-layout='letter']
 	.page-profile
 	> :is([data-area='about'], [data-area='videos'], [data-area='messages']) {
@@ -1828,7 +1804,6 @@ body {
 	aspect-ratio: 16 / 9;
 	overflow: hidden;
 	background: var(--_n3);
-	border: var(--_border) solid var(--page-plane-edge);
 	border-radius: var(--page-plane-radius);
 }
 
@@ -1892,7 +1867,7 @@ body {
 
 .page-video-box[data-face='error'] {
 	background: var(--_bad-tint);
-	border-color: var(--destructive-6);
+	border: var(--_border) solid var(--destructive-6);
 }
 
 .page-video-error {

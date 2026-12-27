@@ -260,10 +260,8 @@
 /* the photo a confirm link's page shows (./open-link.tsx), 16:9 and cropped to its frame. */
 .sa-photo-frame {
 	display: block;
-	box-sizing: border-box;
 	inline-size: 100%;
 	aspect-ratio: 16 / 9;
-	border: var(--_border) solid var(--page-plane-edge);
 	border-radius: var(--_r-in);
 	object-fit: cover;
 }
@@ -410,7 +408,8 @@
 	font-size: var(--_t-sm);
 }
 
-.sa-quote b {
+.sa-quote b,
+.sa-card > p > b {
 	font-weight: var(--_w-bold);
 }
 
