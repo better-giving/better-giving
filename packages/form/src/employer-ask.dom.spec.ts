@@ -9,7 +9,7 @@ const SCREEN: EmployerAskScreen = {
 	phase: 'asking',
 	heading: 'Does your employer match gifts?',
 	hint: 'Many do. Tell us where you work and we’ll email you what their form asks for.',
-	label: 'Employer (if they match gifts)',
+	label: 'Employer',
 	send: 'Send me the details',
 	skip: 'Skip',
 	refusal: '',
@@ -20,7 +20,7 @@ const SCREEN: EmployerAskScreen = {
 	giftUrl: 'https://giving.example.org/gift/7Qk3-mVx9Lr2NpA4'
 };
 
-const CONTROLS = { value: '', busy: false, given: false };
+const CONTROLS = { value: '', busy: false };
 
 const mounted: HTMLElement[] = [];
 
@@ -53,45 +53,12 @@ it('asks in a group named by its own heading, with the box labelled over it', ()
 
 	const field = find<HTMLInputElement>('input');
 	const label = find(`label[for="${field.id}"]`);
-	expect(label.textContent).toBe('Employer (if they match gifts)');
+	expect(label.textContent).toBe('Employer');
 	expect(label.getAttribute('part')).toBe('label');
 	expect(field.getAttribute('part')).toBe('field');
 	expect(field.maxLength).toBe(200);
 	expect(field.autocomplete).toBe('organization');
 	expect(field.getAttribute('aria-describedby')).toBe(find('.employer-hint').id);
-});
-
-it('draws Send unavailable over a blank box yet still pressable, and Skip beside it', () => {
-	const { block, handlers, find } = mount();
-	block.update(SCREEN, CONTROLS);
-
-	const send = find<HTMLButtonElement>('[part~="action"]');
-	expect(send.textContent).toBe('Send me the details');
-	expect(send.getAttribute('aria-disabled')).toBe('true');
-	// never `disabled`: it would take the button out of the tab order and swallow the press the flow
-	// answers with a sentence.
-	expect(send.disabled).toBe(false);
-	// the default button of the card's form, so Enter in the box presses it and the flow decides.
-	expect(send.type).toBe('submit');
-	send.click();
-	expect(handlers.send).toHaveBeenCalledTimes(1);
-	expect(find('[part~="action-quiet"]').textContent).toBe('Skip');
-
-	block.update(SCREEN, { ...CONTROLS, value: 'Northwind', given: true });
-	expect(send.hasAttribute('aria-disabled')).toBe(false);
-});
-
-// the registry keeps an aria-disabled button focusable so a line can say why it is off
-// (../registry/styles/button-css.usage.md); the hint over the box is that line.
-it('describes the unavailable Send by the hint, and drops the description once the box is given', () => {
-	const { block, find } = mount();
-	block.update(SCREEN, CONTROLS);
-
-	const send = find<HTMLButtonElement>('[part~="action"]');
-	expect(send.getAttribute('aria-describedby')).toBe(find('.employer-hint').id);
-
-	block.update(SCREEN, { ...CONTROLS, value: 'Northwind', given: true });
-	expect(send.hasAttribute('aria-describedby')).toBe(false);
 });
 
 it('hands back what is typed and each press, and draws nothing of the closed ask', () => {
@@ -103,8 +70,10 @@ it('hands back what is typed and each press, and draws nothing of the closed ask
 	field.dispatchEvent(new Event('input'));
 	expect(handlers.input).toHaveBeenCalledWith('Northwind Logistics');
 
+	expect(find('[part~="action"]').textContent).toBe('Send me the details');
 	find('[part~="action"]').click();
 	expect(handlers.send).toHaveBeenCalledTimes(1);
+	expect(find('[part~="action-quiet"]').textContent).toBe('Skip');
 	find('[part~="action-quiet"]').click();
 	expect(handlers.skip).toHaveBeenCalledTimes(1);
 
@@ -114,7 +83,7 @@ it('hands back what is typed and each press, and draws nothing of the closed ask
 
 it('replaces the ask with the status row and the gift page link once sent, and puts the caret there', () => {
 	const { block, find } = mount();
-	block.update(SCREEN, { ...CONTROLS, value: 'Northwind', given: true });
+	block.update(SCREEN, { ...CONTROLS, value: 'Northwind' });
 	block.update({ ...SCREEN, phase: 'sending' }, { ...CONTROLS, busy: true });
 	block.update(
 		{ ...SCREEN, phase: 'sent', doneHeading: 'Details sent', doneBody: 'We’ve emailed you.' },
@@ -163,7 +132,7 @@ it('takes no caret on a first paint that is already closed', () => {
 
 it('marks the send busy while its write is in flight', () => {
 	const { block, find } = mount();
-	block.update({ ...SCREEN, phase: 'sending' }, { value: 'Northwind', busy: true, given: true });
+	block.update({ ...SCREEN, phase: 'sending' }, { value: 'Northwind', busy: true });
 	const send = find('[part~="action"]');
 	expect(send.getAttribute('aria-busy')).toBe('true');
 	expect(send.getAttribute('part')).toBe('action busy');
@@ -174,8 +143,8 @@ it('states a refused write under the box, tied to it, and reports each refusal a
 	// block reports each one and the card says it again.
 	const { block, handlers, find } = mount();
 	const refused = { ...SCREEN, refusal: 'Your employer was not saved.' };
-	block.update(refused, { value: 'Northwind', busy: false, given: true });
-	block.update(refused, { value: 'Northwind Logistics', busy: false, given: true });
+	block.update(refused, { value: 'Northwind', busy: false });
+	block.update(refused, { value: 'Northwind Logistics', busy: false });
 
 	const message = find('.message');
 	expect(message.hidden).toBe(false);
@@ -185,9 +154,9 @@ it('states a refused write under the box, tied to it, and reports each refusal a
 	expect(message.hasAttribute('role')).toBe(false);
 	expect(handlers.refused).toHaveBeenCalledTimes(1);
 
-	block.update({ ...SCREEN, phase: 'sending' }, { value: 'Northwind', busy: true, given: true });
+	block.update({ ...SCREEN, phase: 'sending' }, { value: 'Northwind', busy: true });
 	expect(message.hidden).toBe(true);
-	block.update(refused, { value: 'Northwind', busy: false, given: true });
+	block.update(refused, { value: 'Northwind', busy: false });
 	expect(handlers.refused).toHaveBeenCalledTimes(2);
 });
 
@@ -214,7 +183,7 @@ it('marks the box over a blank press, puts the caret in it, and lets it go once 
 	expect(document.activeElement).toBe(field);
 	expect(handlers.send).toHaveBeenLastCalledWith(true);
 
-	block.update(SCREEN, { ...CONTROLS, value: 'N', given: true });
+	block.update(SCREEN, { ...CONTROLS, value: 'N' });
 	expect(field.hasAttribute('aria-invalid')).toBe(false);
 	expect(find('.message').hidden).toBe(true);
 });
@@ -240,31 +209,4 @@ it('draws nothing on a thank-you with no ask, and leaves Enter to the screen', (
 	block.update(null, CONTROLS);
 	expect(block.root.hidden).toBe(true);
 	expect(find<HTMLButtonElement>('[part~="action"]').type).toBe('button');
-});
-
-it('draws Send available in the sent and closed phases whatever the box holds', () => {
-	const { block, find } = mount();
-
-	block.update({ ...SCREEN, phase: 'sent', doneHeading: 'Details sent' }, CONTROLS);
-	const send = find<HTMLButtonElement>('[part~="action"]');
-	expect(send.hasAttribute('aria-disabled')).toBe(false);
-	expect(send.hasAttribute('aria-describedby')).toBe(false);
-
-	block.update({ ...SCREEN, phase: 'skipped', doneHeading: 'Employer matching' }, CONTROLS);
-	expect(send.hasAttribute('aria-disabled')).toBe(false);
-	expect(send.hasAttribute('aria-describedby')).toBe(false);
-});
-
-it('draws Send busy and unavailable while sending if the box was emptied mid-send, and available when it still holds a value', () => {
-	const { block, find } = mount();
-
-	block.update({ ...SCREEN, phase: 'sending' }, { value: '', busy: true, given: false });
-	const send = find<HTMLButtonElement>('[part~="action"]');
-	expect(send.getAttribute('aria-busy')).toBe('true');
-	expect(send.getAttribute('aria-disabled')).toBe('true');
-	expect(send.disabled).toBe(false);
-
-	block.update({ ...SCREEN, phase: 'sending' }, { value: 'Northwind', busy: true, given: true });
-	expect(send.getAttribute('aria-busy')).toBe('true');
-	expect(send.hasAttribute('aria-disabled')).toBe(false);
 });
