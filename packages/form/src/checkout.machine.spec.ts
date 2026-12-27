@@ -1,6 +1,7 @@
 import { createActor } from 'xstate';
 import { describe, expect, it } from 'vitest';
 import {
+	amountLimit,
 	challengeAwaitsDonor,
 	checkoutMachine,
 	coinEstimate,
@@ -14,6 +15,7 @@ import {
 	pickedMethod,
 	shownTotalMinor,
 	stepIsReachable,
+	totalLimit,
 	unitsOffered,
 	venmoIsOffered,
 	DEPOSIT_POLL_MS,
@@ -2430,6 +2432,16 @@ describe('a method the processor says this donor cannot use', () => {
 		expect(h.actor.getSnapshot().context.estimate).toEqual({ feeMinor: 21, totalMinor: 2521 });
 	});
 
+	it('passes over a method whose limit the amount is past', () => {
+		const [usd] = CONFIG.currencies;
+		const limited = { ...usd, methods: { venmo: {}, paypal: { maxTotalMinor: 2000 }, card: {} } };
+		const h = readyToSubmit({
+			config: { ...CONFIG, currencies: [limited], paymentMethods: ['venmo', 'paypal', 'card'] }
+		});
+		h.actor.send(NO_VENMO);
+		expect(reviewing(h)).toEqual(['give', 'card']);
+	});
+
 	it('leaves a donor on the method they picked where another is ruled out', () => {
 		const h = readyToSubmit({ ...listing('venmo', 'ach', 'card'), method: 'card' });
 		h.actor.send(NO_VENMO);
@@ -2616,6 +2628,22 @@ describe('where a Try again lands', () => {
 		const { actor } = readyToSubmit();
 		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
 		actor.send({ type: 'CLEAR_AMOUNT' });
+		actor.send({
+			type: 'CHALLENGE_UNAVAILABLE',
+			failure: { message: 'The security check could not be shown.' }
+		});
+		actor.send({ type: 'RETRY' });
+
+		expect(actor.getSnapshot().value).toBe('amount');
+	});
+
+	it('sends a donor who went back and changed the currency to the first step', () => {
+		const [usd] = CONFIG.currencies;
+		const { actor } = readyToSubmit({
+			config: { ...CONFIG, currencies: [usd, { ...usd, code: 'EUR' }] }
+		});
+		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+		actor.send({ type: 'SET_CURRENCY', currency: 'EUR' });
 		actor.send({
 			type: 'CHALLENGE_UNAVAILABLE',
 			failure: { message: 'The security check could not be shown.' }
@@ -5229,14 +5257,21 @@ describe('what the donor gives', () => {
 	});
 });
 
+/** what a form carries to ask a contribution of a tenth or a fifth of the gift. */
+const ASKING = {
+	sponsor: { legalName: 'Better Giving, Inc.', ein: '12-3456789' },
+	contribution: { options: [0.1, 0.2], startsAt: 0.1 }
+} as const satisfies Partial<FormConfig>;
+
 describe('the contribution row', () => {
 	/** a sponsored form offering a tenth and a fifth of the gift, which on the $25 gift `atDetails` decides are $2.50 and $5.00. */
 	const SPONSORED: FormConfig = {
 		...CONFIG,
-		sponsor: { legalName: 'Better Giving, Inc.', ein: '12-3456789' },
-		contribution: { options: [0.1, 0.2], startsAt: 0.1 },
+		...ASKING,
 		frequencies: ['one_time', 'monthly', 'yearly']
 	};
+
+	const USD_OFFER = CONFIG.currencies[0];
 
 	function contributing(config: FormConfig = SPONSORED, options: HarnessOptions = {}) {
 		return readyToSubmit({ ...options, config });
@@ -5273,13 +5308,13 @@ describe('the contribution row', () => {
 			// of a cent, which rounds to nothing.
 			contribution: { options: [0.0001, 0.02, 0.125, 1] }
 		});
-		expect(contributionRates(actor.getSnapshot().context.config, 2500)).toEqual([
+		expect(contributionRates(actor.getSnapshot().context.config, 2500, USD_OFFER)).toEqual([
 			{ rate: 0.02, minor: 50 },
 			{ rate: 0.125, minor: 313 },
 			{ rate: 1, minor: 2500 }
 		]);
 		// 100% of $6,000.00 is over the $5,000.00 a quote takes.
-		expect(contributionRates(actor.getSnapshot().context.config, 600_000)).toEqual([
+		expect(contributionRates(actor.getSnapshot().context.config, 600_000, USD_OFFER)).toEqual([
 			{ rate: 0.0001, minor: 60 },
 			{ rate: 0.02, minor: 12_000 },
 			{ rate: 0.125, minor: 75_000 }
@@ -5797,8 +5832,8 @@ describe('the method picked on the first step', () => {
 	// (`offeredRails` in packages/app/src/lib/server/forms/offered-rails.ts).
 	it('goes back to the first rail the new currency takes where the form offers no card', () => {
 		// the premise: Venmo takes US dollars alone, PayPal any currency (./currency.ts).
-		expect(methodInCurrency('venmo', 'EUR').ok).toBe(false);
-		expect(methodInCurrency('paypal', 'EUR').ok).toBe(true);
+		expect(methodInCurrency('venmo', { code: 'EUR' }).ok).toBe(false);
+		expect(methodInCurrency('paypal', { code: 'EUR' }).ok).toBe(true);
 		const { actor } = harness({ config: { ...DIRECTION, paymentMethods: ['paypal', 'venmo'] } });
 		actor.send({ type: 'PICK_METHOD', method: 'venmo' });
 
@@ -5970,5 +6005,254 @@ describe('the method picked on the first step', () => {
 
 		expect(actor.getSnapshot().value).toBe('give');
 		expect(pickedMethod(actor.getSnapshot().context)).toBe('paypal');
+	});
+});
+
+describe('a gift in a currency with limits of its own', () => {
+	const RULE = { percent: 0.03, fixedMinor: 0 };
+	const YEN = {
+		code: 'JPY',
+		decimals: 0,
+		suggestedAmountsMinor: [4100, 8100],
+		feeRules: { ...CONFIG.currencies[0].feeRules, card: RULE, paypal: RULE },
+		minAmountMinor: 810,
+		maxAmountMinor: 8_100_000,
+		maxContributionMinor: 810_000,
+		methods: { card: {}, paypal: { maxTotalMinor: 1_000_000, maxRecurringTotalMinor: 99_999 } }
+	};
+	const FORM: FormConfig = {
+		...CONFIG,
+		currencies: [CONFIG.currencies[0], YEN],
+		openingCurrency: 'JPY',
+		paymentMethods: ['card', 'ach', 'paypal'],
+		frequencies: ['one_time', 'monthly', 'yearly'],
+		...ASKING
+	};
+	const COIN = { coin: 'btc', ticker: 'btc', name: 'Bitcoin', network: 'btc', memoRequired: false };
+	type Actor = ReturnType<typeof harness>['actor'];
+	const contextOf = (actor: Actor) => actor.getSnapshot().context;
+
+	/** a PayPal gift of `amountMinor` in yen, monthly unless a case says, Continue pressed. */
+	function paypalGift(
+		amountMinor: number,
+		config: FormConfig = FORM,
+		frequency: 'monthly' | 'one_time' = 'monthly'
+	) {
+		const h = harness({ config });
+		h.actor.send({ type: 'SET_FREQUENCY', frequency });
+		h.actor.send({ type: 'PICK_METHOD', method: 'paypal' });
+		h.actor.send({ type: 'SET_AMOUNT', amountMinor });
+		h.actor.send({ type: 'CONTINUE' });
+		return h;
+	}
+
+	function toReview(actor: Actor): void {
+		actor.send({ type: 'SET_CONTACT', email: 'a@example.org', firstName: 'A', lastName: 'B' });
+		actor.send({ type: 'CONTINUE' });
+		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk' });
+	}
+
+	it('opens on the currency named, at its smallest suggested amount', () => {
+		const { actor } = harness({ config: FORM });
+
+		expect(pickedCurrency(contextOf(actor)).code).toBe('JPY');
+		expect(contextOf(actor).draft.amountMinor).toBe(4100);
+	});
+
+	it('rests on the first method that takes the opening currency', () => {
+		const { actor } = harness({ config: { ...FORM, paymentMethods: ['ach', 'card'] } });
+
+		expect(pickedMethod(contextOf(actor))).toBe('card');
+	});
+
+	/** a ¥4,100 gift on the review step of a form taking `paymentMethods`. */
+	function yenReview(frequency: 'monthly' | 'one_time', ...paymentMethods: PaymentMethod[]) {
+		const h = harness({ config: { ...FORM, paymentMethods } });
+		h.actor.send({ type: 'SET_FREQUENCY', frequency });
+		h.actor.send({ type: 'CONTINUE' });
+		toReview(h.actor);
+		return h;
+	}
+
+	it('mints nothing where no method left takes the currency', async () => {
+		const { actor, calls } = yenReview('monthly', 'ach', 'paypal');
+		actor.send({ type: 'RULE_OUT', ruledOut: { paypal: ['one_time', 'monthly', 'yearly'] } });
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+
+		expect(actor.getSnapshot().value).toBe('failed');
+		expect(calls.quote).toHaveLength(0);
+	});
+
+	it('counts in the coin where no method of money left takes the currency', () => {
+		const { actor } = harness({
+			config: { ...FORM, paymentMethods: ['paypal', 'ach', 'crypto'], coins: [COIN] }
+		});
+		actor.send({ type: 'RULE_OUT', ruledOut: { paypal: ['one_time', 'monthly', 'yearly'] } });
+
+		expect(pickedMethod(contextOf(actor))).toBe('crypto');
+	});
+
+	it('opens no fund window, which would ask for US dollars', () => {
+		const { actor } = yenReview('one_time', 'daf', 'paypal');
+		actor.send({ type: 'RULE_OUT', ruledOut: { paypal: ['one_time'] } });
+		expect(fundIsOffered(actor.getSnapshot())).toBe(false);
+
+		actor.send({ type: 'OPEN_FUND' });
+		expect(actor.getSnapshot().value).toBe('give');
+	});
+
+	it('makes a repeating gift one-time on a method that takes the currency', () => {
+		const { actor } = yenReview('monthly', 'card', 'daf', 'paypal');
+		actor.send({ type: 'REPEATING_UNAVAILABLE', up: ['daf', 'paypal'] });
+		actor.send({ type: 'MAKE_ONE_TIME' });
+
+		expect(contextOf(actor).payerDraft.method).toBe('paypal');
+		expect(contextOf(actor).fv?.frequency).toBe('one_time');
+	});
+
+	it('offers no one-time gift where none left takes the currency, and mints nothing', async () => {
+		const { actor, calls } = yenReview('monthly', 'card', 'daf');
+		actor.send({ type: 'REPEATING_UNAVAILABLE', up: ['daf'] });
+		expect(oneTimeIsOfferedInstead(actor.getSnapshot())).toBe(false);
+
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(actor.getSnapshot().value).toBe('failed');
+		expect(calls.quote).toHaveLength(0);
+	});
+
+	it('holds the amount to that currency’s bounds', () => {
+		const { actor } = harness({ config: FORM });
+		actor.send({ type: 'SET_AMOUNT', amountMinor: 809 });
+		actor.send({ type: 'CONTINUE' });
+		expect(actor.getSnapshot().value).toBe('amount');
+
+		// past the form's own 5,000,000, which is counted in cents.
+		actor.send({ type: 'SET_AMOUNT', amountMinor: 8_000_000 });
+		actor.send({ type: 'CONTINUE' });
+		expect(actor.getSnapshot().value).toBe('details');
+	});
+
+	it('refuses an amount past the picked method’s limit, and says what the limit is', () => {
+		const { actor } = paypalGift(120_000);
+
+		expect(actor.getSnapshot().value).toBe('amount');
+		expect(toState(actor.getSnapshot())).toMatchObject({ step: 'amount', missing: ['limit'] });
+		expect(amountLimit(contextOf(actor))).toEqual({
+			method: 'paypal',
+			frequency: 'monthly',
+			mostMinor: 99_999,
+			another: true
+		});
+	});
+
+	it('takes it once the gift is one-time, the method is another or the amount is under', () => {
+		const ways: readonly CheckoutEvent[] = [
+			{ type: 'SET_FREQUENCY', frequency: 'one_time' },
+			{ type: 'PICK_METHOD', method: 'card' },
+			{ type: 'SET_AMOUNT', amountMinor: 99_999 }
+		];
+		for (const way of ways) {
+			const { actor } = paypalGift(120_000);
+			actor.send(way);
+			expect(amountLimit(contextOf(actor)), way.type).toBeNull();
+			actor.send({ type: 'CONTINUE' });
+			expect(actor.getSnapshot().value, way.type).toBe('details');
+		}
+	});
+
+	it('offers no other method where the form has none that takes the amount', () => {
+		const { actor } = paypalGift(120_000, { ...FORM, paymentMethods: ['paypal', 'ach'] });
+
+		expect(amountLimit(contextOf(actor))).toMatchObject({ another: false });
+	});
+
+	it('offers a wallet as the other method only once the device has it', () => {
+		const { actor } = paypalGift(120_000, {
+			...FORM,
+			currencies: [CONFIG.currencies[0], { ...YEN, methods: { ...YEN.methods, apple_pay: {} } }],
+			paymentMethods: ['paypal', 'apple_pay']
+		});
+		expect(amountLimit(contextOf(actor))).toMatchObject({ another: false });
+
+		actor.send({ type: 'SET_WALLETS', wallets: ['apple_pay'] });
+		expect(amountLimit(contextOf(actor))).toMatchObject({ another: true });
+	});
+
+	it('takes no US dollar method while a coin is held over another currency', () => {
+		const { actor } = harness({
+			config: { ...FORM, paymentMethods: ['card', 'ach', 'crypto'], coins: [COIN] }
+		});
+		actor.send({ type: 'PICK_METHOD', method: 'crypto' });
+		actor.send({ type: 'PICK_METHOD', method: 'ach' });
+
+		expect(pickedMethod(contextOf(actor))).toBe('crypto');
+	});
+
+	it('refuses the press while the total is past the limit, and takes it once it is lowered', async () => {
+		const { actor, calls } = paypalGift(950_000, FORM, 'one_time');
+		toReview(actor);
+		// 950,000 / 0.97 rounds up to 979,382, which PayPal takes.
+		expect(totalLimit(contextOf(actor))).toBeNull();
+
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
+		expect(contextOf(actor).estimate?.totalMinor).toBe(1_077_320);
+		expect(totalLimit(contextOf(actor))).toMatchObject({
+			mostMinor: 1_000_000,
+			lower: 'contribution'
+		});
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(calls.quote).toEqual([]);
+		expect(actor.getSnapshot().value).toBe('give');
+
+		actor.send({ type: 'CLEAR_CONTRIBUTION' });
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(calls.quote).toMatchObject([{ currency: 'JPY', amountMinor: 950_000 }]);
+	});
+
+	it('names the fee as what to take off where there is no contribution', () => {
+		const { actor } = paypalGift(99_000);
+		toReview(actor);
+
+		expect(totalLimit(contextOf(actor))).toMatchObject({ lower: 'fee', another: true });
+		actor.send({ type: 'TOGGLE_FEE_COVERAGE' });
+		expect(totalLimit(contextOf(actor))).toBeNull();
+	});
+
+	it('holds a contribution to the currency’s own cap', () => {
+		const { actor } = harness({ config: FORM });
+		actor.send({ type: 'SET_AMOUNT', amountMinor: 1_000_000 });
+		actor.send({ type: 'CONTINUE' });
+		toReview(actor);
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
+		// past 500,000, the cap in cents.
+		actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 700_000 });
+		actor.send({ type: 'COMMIT_CONTRIBUTION' });
+		expect(contextOf(actor).contribution).toMatchObject({ refusal: null });
+
+		actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 810_001 });
+		actor.send({ type: 'COMMIT_CONTRIBUTION' });
+		expect(contextOf(actor).contribution).toMatchObject({ refusal: 'too_large' });
+	});
+
+	it('takes back a typed contribution when the currency changes, and keeps a picked rate', () => {
+		const { actor } = harness({ config: FORM });
+		actor.send({ type: 'CONTINUE' });
+		toReview(actor);
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
+		actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 500 });
+		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+		actor.send({ type: 'SET_CURRENCY', currency: 'USD' });
+		expect(contextOf(actor).contribution).toMatchObject({ pick: null });
+
+		actor.send({ type: 'CONTINUE' });
+		actor.send({ type: 'CONTINUE' });
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
+		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+		actor.send({ type: 'SET_CURRENCY', currency: 'JPY' });
+		expect(contextOf(actor).contribution).toMatchObject({ pick: 0.1 });
 	});
 });

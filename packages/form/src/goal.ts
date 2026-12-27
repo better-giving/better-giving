@@ -19,7 +19,7 @@ export type GoalReading = {
 export function goalReading(config: FormConfig): GoalReading | null {
 	if (config.goal === undefined) return null;
 	const { goalMinor, raisedMinor } = config.goal;
-	const offer = (minor: number) => formatOffer(minor, config.locale, giftCurrency(config).code);
+	const offer = (minor: number) => formatOffer(minor, config.locale, giftCurrency(config));
 	return {
 		raised: offer(raisedMinor),
 		rest: `raised of ${offer(goalMinor)} goal`,

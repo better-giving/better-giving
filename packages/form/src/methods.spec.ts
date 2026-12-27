@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { continueLabel, methodRows, methodTrigger } from './methods';
-import type { FeeRules, FormConfig } from './v1';
+import type { FeeRules, FormConfig, FormCurrency } from './v1';
 
 // flat fees, so each figure below reads straight off its rule: card 3.30, a bank debit 0.90.
 const RULES: FeeRules = {
@@ -16,13 +16,24 @@ const RULES: FeeRules = {
 	ira_qcd: { percent: 0, fixedMinor: 0 }
 };
 
-const CONFIG: Pick<FormConfig, 'currencies' | 'locale'> = {
+type RowConfig = Pick<FormConfig, 'currencies' | 'locale' | 'minAmountMinor' | 'maxAmountMinor'>;
+
+const CONFIG: RowConfig = {
 	locale: 'en-US',
+	minAmountMinor: 500,
+	maxAmountMinor: 5_000_000,
 	currencies: [
 		{ code: 'USD', suggestedAmountsMinor: [10_000], feeRules: RULES },
 		{ code: 'EUR', suggestedAmountsMinor: [10_000], feeRules: RULES }
 	]
 };
+
+/** a currency the rails are read against, on the rules above. */
+const inCode = (code: string): FormCurrency => ({
+	code,
+	suggestedAmountsMinor: [10_000],
+	feeRules: RULES
+});
 
 const EVERY = [
 	'card',
@@ -40,7 +51,7 @@ const EVERY = [
 const at = (over: Partial<Parameters<typeof methodRows>[1]> = {}) => ({
 	offered: EVERY,
 	picked: 'card' as const,
-	currency: 'USD',
+	currency: inCode('USD'),
 	amountMinor: 10_000,
 	coversFee: true,
 	...over
@@ -88,7 +99,7 @@ describe('the drawer rows', () => {
 	});
 
 	it('keeps the US-dollar rails listed and refused in another currency, stocks and crypto taken', () => {
-		const rows = methodRows(CONFIG, at({ currency: 'EUR' }));
+		const rows = methodRows(CONFIG, at({ currency: inCode('EUR') }));
 		const refused = rows.filter((row) => row.refusal !== null).map((row) => row.method);
 
 		expect(refused).toEqual(['ach', 'venmo', 'daf', 'ira_qcd']);
@@ -98,6 +109,19 @@ describe('the drawer rows', () => {
 			cost: null
 		});
 		expect(rows.find((row) => row.method === 'paypal')?.cost?.words).toBe('€1.48 more');
+	});
+
+	it('names the currency a rail does not take', () => {
+		const rupee = { ...inCode('INR'), methods: { card: {} } };
+		const rows = methodRows(CONFIG, at({ currency: rupee }));
+
+		expect(rows.find((row) => row.method === 'paypal')).toMatchObject({
+			name: 'PayPal, not in Indian rupees',
+			tag: 'Not in INR',
+			cost: null
+		});
+		expect(rows.find((row) => row.method === 'ach')?.tag).toBe('USD only');
+		expect(rows.find((row) => row.method === 'card')?.refusal).toBeNull();
 	});
 
 	/**
@@ -117,13 +141,14 @@ describe('the drawer rows', () => {
 			card: { percent: 0, fixedMinor: card },
 			[rail]: { percent: 0, fixedMinor: own }
 		};
-		const config: Pick<FormConfig, 'currencies' | 'locale'> = {
-			locale: 'en-US',
+		const config: RowConfig = {
+			...CONFIG,
 			currencies: [{ code: currency, suggestedAmountsMinor: [amountMinor], feeRules: rules }]
 		};
-		return methodRows(config, at({ currency, amountMinor, offered: ['card', rail] })).find(
-			(row) => row.method === rail
-		)?.cost;
+		return methodRows(
+			config,
+			at({ currency: inCode(currency), amountMinor, offered: ['card', rail] })
+		).find((row) => row.method === rail)?.cost;
 	};
 
 	// a difference is a sum a donor weighs only from one major unit of the currency up: under it the
@@ -141,6 +166,28 @@ describe('the drawer rows', () => {
 	it('takes the floor from the currency’s exponent, so a yen is stated', () => {
 		expect(bankBeside('JPY', 330, 329, 2500)?.words).toBe('Saves ¥1');
 		expect(bankBeside('JPY', 330, 330, 2500)).toBeNull();
+	});
+
+	it('weighs a difference in another currency as it would one in the form’s own', () => {
+		const beside = (own: number) => {
+			const yen: FormCurrency = {
+				...inCode('JPY'),
+				minAmountMinor: 800,
+				feeRules: {
+					...RULES,
+					card: { percent: 0, fixedMinor: 330 },
+					paypal: { percent: 0, fixedMinor: own }
+				}
+			};
+			return methodRows(
+				{ ...CONFIG, currencies: [inCode('USD'), yen] },
+				at({ currency: yen, amountMinor: 8_000, offered: ['card', 'paypal'] })
+			).find((row) => row.method === 'paypal')?.cost;
+		};
+
+		// the smallest gift is $5.00 or ¥800, so a dollar's worth is ¥160.
+		expect(beside(489)).toBeNull();
+		expect(beside(490)?.words).toBe('¥160 more');
 	});
 
 	// "No fee" is a fact about the rail, not a sum, and stands at every gift size.
@@ -174,7 +221,7 @@ describe('the trigger', () => {
 	});
 
 	it('stacks three marks and counts the rest where the currency leaves five rails', () => {
-		const trigger = methodTrigger(methodRows(CONFIG, at({ currency: 'EUR' })));
+		const trigger = methodTrigger(methodRows(CONFIG, at({ currency: inCode('EUR') })));
 
 		expect(trigger).toMatchObject({
 			marks: ['apple_pay', 'google_pay', 'paypal'],
@@ -200,7 +247,7 @@ describe('the trigger', () => {
 	// and the trigger that opens it lists none.
 	it('names no rail and stacks no mark where every other rail is refused', () => {
 		const trigger = methodTrigger(
-			methodRows(CONFIG, at({ currency: 'EUR', offered: ['card', 'ach', 'venmo'] }))
+			methodRows(CONFIG, at({ currency: inCode('EUR'), offered: ['card', 'ach', 'venmo'] }))
 		);
 
 		expect(trigger).toEqual({

@@ -855,6 +855,29 @@ describe('the crypto projection', () => {
 });
 
 describe('what the donor gives, projected', () => {
+	it('states a gift in the currency committed to, though the first step has moved to a coin', () => {
+		const [usd] = CONFIG.currencies;
+		const { actor, get } = api(readyToSubmit, {
+			config: {
+				...CONFIG,
+				currencies: [usd, { ...usd, code: 'JPY' }],
+				openingCurrency: 'JPY',
+				paymentMethods: ['paypal', 'crypto'],
+				coins: [
+					{ coin: 'btc', ticker: 'btc', name: 'Bitcoin', network: 'btc', memoRequired: false }
+				]
+			},
+			ports: { estimate: async () => 2500 }
+		});
+		actor.send({ type: 'RULE_OUT', ruledOut: { paypal: ['one_time'] } });
+		expect(get().state.step).toBe('give');
+		expect(get().gift.currency.code).toBe('JPY');
+
+		// a coin is valued in the deployment's own.
+		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+		expect(get().gift.currency.code).toBe('USD');
+	});
+
 	const UNITS: FormConfig = {
 		...CONFIG,
 		paymentMethods: ['card', 'ach', 'crypto', 'stock'],
@@ -1019,7 +1042,7 @@ describe('what the donor gives, projected', () => {
 			value: '',
 			search: 'Search currency, crypto or stock',
 			options: [
-				{ group: 'currency', value: 'currency', label: 'USD', name: 'US dollar', country: 'us' },
+				{ group: 'currency', value: 'currency', label: 'USD', name: 'US dollars' },
 				{
 					group: 'coin',
 					value: 'coin:btc',
@@ -1236,11 +1259,18 @@ describe('the contribution projection', () => {
 		expect(sponsorShortName(legalName)).toBe(shortName);
 	});
 
+	/** `config` in a currency stating its own cap on a contribution. */
+	const ownCap = (config: FormConfig): FormConfig => ({
+		...config,
+		currencies: [{ ...config.currencies[0], maxContributionMinor: 810_000 }]
+	});
+
 	it('draws the row on the review step with every rate priced and nothing picked', () => {
-		const { get } = api(readyToSubmit, { config: SPONSORED });
+		const { get } = api(readyToSubmit, { config: ownCap(SPONSORED) });
 		expect(get().contribution).toStrictEqual({
 			sponsor: { legalName: 'Better Giving, Inc.', shortName: 'Better Giving' },
 			minor: 0,
+			mostMinor: 810_000,
 			refusal: null
 		});
 		expect(get().contributionGroup).toMatchObject({
@@ -1267,21 +1297,34 @@ describe('the contribution projection', () => {
 		expect(get().contribution).toMatchObject({ minor: 0 });
 	});
 
-	it('reads what is typed into the custom box, ignores what is not an amount, and takes an emptied box as empty', () => {
-		const { actor, get } = api(readyToSubmit, { config: SPONSORED });
-		const field = () => get().contributionField as { onChange: (text: string) => void };
-		(get().contributionGroup as { options: { onChange: () => void }[] }).options[2]?.onChange();
-		expect(get().contributionField).toMatchObject({ name: 'contribution', value: '' });
-
-		field().onChange('12.5');
-		expect(actor.getSnapshot().context.contribution).toMatchObject({ typedMinor: 1250 });
-		expect(get().contributionField).toMatchObject({ value: '12.50' });
-		field().onChange('abc');
-		expect(actor.getSnapshot().context.contribution).toMatchObject({ typedMinor: 1250 });
-		field().onChange(' ');
-		expect(actor.getSnapshot().context.contribution).toMatchObject({ typedMinor: null });
-		expect(get().contributionField).toMatchObject({ value: '' });
+	/** `config` opening in `code`, with yen beside its own currency. */
+	const openingIn = (config: FormConfig, code: string): FormConfig => ({
+		...config,
+		currencies: [config.currencies[0], { ...config.currencies[0], code: 'JPY', decimals: 0 }],
+		openingCurrency: code
 	});
+
+	it.each([
+		['USD', '12.5', 1250, '12.50'],
+		['JPY', '1200', 1200, '1,200']
+	])(
+		'reads what is typed into the custom box in %s, ignores what is not an amount, and takes an emptied box as empty',
+		(code, typed, typedMinor, value) => {
+			const { actor, get } = api(readyToSubmit, { config: openingIn(SPONSORED, code) });
+			const field = () => get().contributionField as { onChange: (text: string) => void };
+			(get().contributionGroup as { options: { onChange: () => void }[] }).options[2]?.onChange();
+			expect(get().contributionField).toMatchObject({ name: 'contribution', value: '' });
+
+			field().onChange(typed);
+			expect(actor.getSnapshot().context.contribution).toMatchObject({ typedMinor });
+			expect(get().contributionField).toMatchObject({ value });
+			field().onChange('abc');
+			expect(actor.getSnapshot().context.contribution).toMatchObject({ typedMinor });
+			field().onChange(' ');
+			expect(actor.getSnapshot().context.contribution).toMatchObject({ typedMinor: null });
+			expect(get().contributionField).toMatchObject({ value: '' });
+		}
+	);
 
 	it('states nothing where the card asks none', () => {
 		expect(api(readyToSubmit).get().contribution).toBeNull();

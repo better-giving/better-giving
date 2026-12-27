@@ -1,5 +1,5 @@
 import { firstStepHeight } from '@better-giving/form/embed/reservation';
-import type { FormConfig } from '@better-giving/form/v1';
+import type { FormConfig, FormCurrency } from '@better-giving/form/v1';
 import { describe, expect, it } from 'vitest';
 import { servedConfig } from '../../donate/hydrate-form.testing';
 import {
@@ -142,6 +142,14 @@ describe('the reserve a page request reuses', () => {
 	const CRYPTO: FormConfig = { ...FOUR, paymentMethods: ['card', 'crypto'] };
 	const COIN = { coin: 'btc', ticker: 'BTC', name: 'Bitcoin', network: 'btc', memoRequired: false };
 
+	const YEN: FormCurrency = {
+		...FOUR.currencies[0],
+		code: 'JPY',
+		decimals: 0,
+		suggestedAmountsMinor: [4_100, 8_100]
+	};
+	const WITH_YEN: FormConfig = { ...FOUR, currencies: [FOUR.currencies[0], YEN] };
+
 	it.each([
 		['another cadence', FOUR, { ...FOUR, frequencies: ['one_time', 'monthly'] }, PLAIN],
 		[
@@ -154,6 +162,30 @@ describe('the reserve a page request reuses', () => {
 			'another gift currency',
 			FOUR,
 			{ ...FOUR, currencies: [{ ...FOUR.currencies[0], code: 'EUR' }] },
+			PLAIN
+		],
+		['a currency the form opens on', WITH_YEN, { ...WITH_YEN, openingCurrency: 'JPY' }, PLAIN],
+		[
+			'the methods the opening currency takes',
+			{ ...WITH_YEN, openingCurrency: 'JPY' },
+			{
+				...WITH_YEN,
+				openingCurrency: 'JPY',
+				currencies: [FOUR.currencies[0], { ...YEN, methods: { card: {} } }]
+			},
+			PLAIN
+		],
+		[
+			'captions of the opening currency’s own',
+			{ ...WITH_YEN, openingCurrency: 'JPY' },
+			{
+				...WITH_YEN,
+				openingCurrency: 'JPY',
+				currencies: [
+					FOUR.currencies[0],
+					{ ...YEN, amountLabels: { '4100': 'A bag of groceries for a family' } }
+				]
+			},
 			PLAIN
 		],
 		[

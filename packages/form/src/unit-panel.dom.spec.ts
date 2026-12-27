@@ -24,7 +24,7 @@ function settle(ms = 20): Promise<void> {
 const SEARCHED = 260;
 
 const OPTIONS: UnitChoice['options'] = [
-	{ group: 'currency', value: 'currency', label: 'USD', name: 'US dollar', country: 'us' },
+	{ group: 'currency', value: 'currency', label: 'USD', name: 'US dollars' },
 	{
 		group: 'coin',
 		value: 'coin:btc',
@@ -182,7 +182,7 @@ describe('the unit panel', () => {
 		const { groups, listed } = mounted();
 
 		expect(groups()).toEqual(['Currencies', 'Crypto']);
-		expect(listed()).toEqual(['USD', 'BTC', 'ETH', 'USDT', 'WBTC']);
+		expect(listed()).toEqual(['US dollars, USD', 'BTC', 'ETH', 'USDT', 'WBTC']);
 	});
 
 	it('draws a group only with rows, and the Stocks group once a search answers', async () => {
@@ -248,16 +248,15 @@ describe('the unit panel', () => {
 		});
 	});
 
-	it('marks a currency with its inline flag and a coin with its logo over the letter', () => {
+	it('marks a currency with its code and a coin with its logo over the letter', () => {
 		const { root } = mounted();
 		const mark = (value: string) =>
 			root.querySelector(`[data-value="${value}"] .ds-combobox-mark`) as HTMLElement;
-		const flag = mark('currency').querySelector('img') as HTMLImageElement;
 		const logo = mark('coin:btc').querySelector('img') as HTMLImageElement;
 
 		expect(mark('currency').getAttribute('aria-hidden')).toBe('true');
-		expect(flag.getAttribute('src')).toMatch(/^data:image\/svg\+xml,/);
-		expect(flag.getAttribute('alt')).toBe('');
+		expect(mark('currency').textContent).toBe('USD');
+		expect(logo.getAttribute('alt')).toBe('');
 		expect(logo.getAttribute('src')).toBe('https://example.test/coins/btc.svg');
 		expect(logo.getAttribute('loading')).toBe('lazy');
 		expect(logo.getAttribute('referrerpolicy')).toBe('no-referrer');
@@ -270,15 +269,39 @@ describe('the unit panel', () => {
 		expect(mark('coin:btc').textContent).toBe('B');
 	});
 
-	it('marks a currency the flag table lacks with its code’s first letter', () => {
-		const yen = [
-			{ group: 'currency', value: 'currency', label: 'JPY', name: 'Japanese yen' }
+	describe('listing currencies alone', () => {
+		const currencies = [
+			{ group: 'currency', value: 'currency:JPY', label: 'JPY', name: 'Japanese yen' },
+			{ group: 'currency', value: 'currency:USD', label: 'USD', name: 'US dollars' }
 		] as const;
-		const { root } = mounted({ choice: { options: yen } });
-		const mark = root.querySelector('[data-value="currency"] .ds-combobox-mark') as HTMLElement;
+		const choice = { options: currencies, stocks: false };
 
-		expect(mark.querySelector('img')).toBeNull();
-		expect(mark.textContent).toBe('J');
+		it('draws each as one line, its name, with the code read after it', () => {
+			const { root } = mounted({ choice });
+			const row = root.querySelector('[data-value="currency:JPY"]') as HTMLElement;
+
+			expect(row.querySelector('.ds-combobox-text')?.textContent).toBe('Japanese yen, JPY');
+		});
+
+		it('finds one by its name or its code', async () => {
+			const { listed, typed } = mounted({ choice });
+			await typed('yen');
+			expect(listed()).toEqual(['Japanese yen, JPY']);
+			await typed('usd');
+			expect(listed()).toEqual(['US dollars, USD']);
+		});
+
+		it('says a search found none, under the group and out loud', async () => {
+			const { root, groups, listed, typed } = mounted({ choice });
+			await typed('xyz');
+
+			expect(listed()).toEqual([]);
+			expect(groups()).toEqual(['Currencies']);
+			expect(root.querySelector('.ds-combobox-message')?.textContent).toBe(
+				'No currency matches “xyz”'
+			);
+			expect(root.querySelector('[role="status"]')?.textContent).toBe('No currency matches “xyz”');
+		});
 	});
 
 	it('says no match in the Stocks group with the typed text, described and read out', async () => {
@@ -372,7 +395,7 @@ describe('the unit panel', () => {
 		expect(closed).toEqual([]);
 		expect(input.value).toBe('');
 		expect(input.getAttribute('aria-expanded')).toBe('true');
-		expect(listed()).toEqual(['USD', 'BTC', 'ETH', 'USDT', 'WBTC']);
+		expect(listed()).toEqual(['US dollars, USD', 'BTC', 'ETH', 'USDT', 'WBTC']);
 
 		await key('Escape');
 		expect(closed).toEqual([{ restoreFocus: true }]);

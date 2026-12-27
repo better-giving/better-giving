@@ -34,13 +34,16 @@
 
 import type { SnapshotFrom } from 'xstate';
 import type { AdjustedReconciliation } from './fee';
-import { minorUnitDigits, parseMinor } from './money';
+import { type CurrencyUnit, minorUnitDigits, parseMinor, shownDigits } from './money';
 import {
+	amountLimit,
 	coinEstimate,
 	contributionIsAsked,
 	contributionMinor,
 	contributionRates,
 	pressesOnDetails,
+	committedCurrency,
+	moneyCurrency,
 	pickedCurrency,
 	pickedMethod,
 	unitsOffered,
@@ -48,16 +51,19 @@ import {
 	NUMBERED_STEPS,
 	oneTimeIsOfferedInstead,
 	payerIsComplete,
-	railTakesCadence,
+	railTakesGift,
 	shownTotalMinor,
 	stepIsReachable,
+	totalLimit,
 	type checkoutMachine,
 	type CheckoutEvent,
 	type CoinRefusal,
 	type ContributionRefusal,
 	type EmployerRefusal,
 	type Failure,
-	type NumberedStep
+	type NumberedStep,
+	type PaymentLimit,
+	type TotalLimit
 } from './checkout.machine';
 import {
 	custodianIsMissing,
@@ -75,7 +81,14 @@ import {
 	type FormValue,
 	type PayerField
 } from './value';
-import { asPriced, giftCurrency } from './currency';
+import {
+	type AmountBounds,
+	asPriced,
+	boundsIn,
+	giftCurrency,
+	maxContributionIn,
+	openingCurrency
+} from './currency';
 import { employerAnswer } from './employer';
 import {
 	FREQUENCIES,
@@ -87,6 +100,7 @@ import {
 	TRIBUTE_KINDS,
 	type Deposit,
 	type FormConfig,
+	type FormCurrency,
 	type Frequency,
 	type PayableCoin,
 	type Pledge,
@@ -253,27 +267,27 @@ export type State =
 			/**
 			 * whether the payment surface has reported a rail the Donate control may charge.
 			 *
-			 * the whole of what a press can be refused for on this step, and the half of a refusal
-			 * no control on the card carries: the provider paints its fields in a frame on its own
-			 * origin, so nothing a renderer can reach knows whether they are filled in, and an
-			 * unfinished card arrives here as a method that is absent or that this control may not
-			 * spend. the typed fields were settled on the step before, which `payerFieldsAreGiven`
-			 * (./checkout.machine.ts) is what holds.
+			 * the half of a refusal no control on the card carries: the provider paints its fields
+			 * in a frame on its own origin, so nothing a renderer can reach knows whether they are
+			 * filled in, and an unfinished card arrives here as a method that is absent or that this
+			 * control may not spend. the typed fields were settled on the step before, which
+			 * `payerFieldsAreGiven` (./checkout.machine.ts) is what holds.
 			 */
 			readonly payable: boolean;
 			/**
 			 * whether the flow will take a press on this step at all.
 			 *
 			 * the same answer `payerIsComplete` gives (./checkout.machine.ts), which is `payable`
-			 * above, `railTakesGift` below and every typed field the payer needs. they are separate
-			 * because they answer different questions and a renderer needs this one: a refusal explained
-			 * off `payable` alone says nothing wherever a press is refused for anything but the rail.
+			 * above, `railTakesGift` below, no `limit` below and every typed field the payer needs. they
+			 * are separate because they answer different questions and a renderer needs this one: a
+			 * refusal explained off `payable` alone says nothing wherever a press is refused for anything
+			 * but the rail.
 			 */
 			readonly payerComplete: boolean;
 			/**
-			 * whether the rail this step stands on is taken at the gift's cadence. `false` where the step
-			 * has no rail yet, and where a processor has ruled out every rail that took the gift
-			 * (`RULE_OUT` in ./checkout.machine.ts).
+			 * whether the rail this step stands on takes the gift (`railTakesGift` in
+			 * ./checkout.machine.ts). `false` where the step has no rail yet, and where no rail that takes
+			 * the gift is left.
 			 */
 			readonly railTakesGift: boolean;
 			/**
@@ -321,6 +335,12 @@ export type State =
 			readonly custodianMissing: boolean;
 			/** the endpoint refused the custodian the last save named, until the donor retypes it. */
 			readonly custodianRefused: boolean;
+			/**
+			 * the total past the most the rail takes in one payment, or `null` (`totalLimit` in
+			 * ./checkout.machine.ts). nothing can be charged at it, so a renderer states it in place of
+			 * the payment box and the button until the donor lowers the total or picks another rail.
+			 */
+			readonly limit: TotalLimit | null;
 			/**
 			 * present exactly on a coin gift's review step, and its presence is what makes this step that
 			 * variant: the receipt and the fee switch (`feeToggle`) in these words, and `submitButton`
@@ -474,15 +494,18 @@ export type EmployerAsk = {
 /**
  * the first step as the card draws it: what the gift is given in and on, and the drawer of rails.
  *
- * `currency` is the code every figure on the step is drawn in, the tiles' included. `label` heads
- * the amount (`How much`, or `How many shares`, which names the box itself — `entry.label`). `pill`
- * holds the currency, the coin or the ticker, and `giftSelect` on `CheckoutApi` is its list.
+ * `currency` is the one every figure on the card is drawn in, the tiles' included: the one picked, and
+ * past this step the committed gift's (`committedCurrency` in ./checkout.machine.ts). `bounds` is the
+ * smallest and largest gift taken in the one picked. `limit` is set where the amount is past what the
+ * picked rail takes, and a press is refused as `'limit'` (`AmountDecision` in ./value.ts). `label`
+ * heads the amount (`How much`, or `How many shares`, which names the box itself — `entry.label`).
+ * `pill` holds the currency, the coin or the ticker, and `giftSelect` on `CheckoutApi` is its list.
  * `action` is the step's button. `rows` are the drawer's, and `trigger` the control that opens it,
  * `null` where there is one row alone. `cadenceNames` is each cadence's accessible name where it
  * differs from its label: one the rail the donor picked is not taken at.
  */
 export type GiftView = {
-	readonly currency: string;
+	readonly currency: FormCurrency;
 	readonly label: string;
 	readonly pill: UnitPill;
 	readonly entry: GiftEntry | null;
@@ -492,6 +515,8 @@ export type GiftView = {
 	readonly cadenceNames: Readonly<Partial<Record<Frequency, string>>>;
 	/** the amount the flow holds, in the picked currency, whichever control set it. */
 	readonly amountMinor: number | null;
+	readonly bounds: AmountBounds;
+	readonly limit: PaymentLimit | null;
 };
 
 /**
@@ -502,13 +527,14 @@ export type GiftView = {
  * picked. `minor` is what the row adds to the charge — the pick's amount while it counts on the
  * review step (`contributionMinor` in ./checkout.machine.ts), and the quote's own
  * `contributionMinor` once one is minted. `refusal` is why a left box, or Donate, a wallet's
- * or a fund's button pressed, refused the custom amount.
+ * or a fund's button pressed, refused the custom amount, and `mostMinor` the most the box takes.
  *
  * `sponsor` names who receives it, the short name off `sponsorShortName` below.
  */
 export type ContributionView = {
 	readonly sponsor: { readonly legalName: string; readonly shortName: string };
 	readonly minor: number;
+	readonly mostMinor: number;
 	readonly refusal: ContributionRefusal | null;
 };
 
@@ -530,16 +556,15 @@ export function sponsorShortName(legalName: string): string {
 }
 
 /**
- * an amount as the contribution box holds it: every minor digit the currency has, so `$10` reads
- * `10.00` as the row's figures do, latin digits and no grouping for the reasons `formatFigure` in
- * ./money.ts gives — `parseMinor` reads it back.
+ * an amount as the contribution box holds it: with the decimals the row's figures have, so `$10`
+ * reads `10.00`, in latin digits for the reason `formatFigure` in ./money.ts gives: `parseMinor`
+ * reads it back.
  */
-export function contributionFigure(minor: number, locale: string, currency: string): string {
+export function contributionFigure(minor: number, locale: string, currency: CurrencyUnit): string {
 	const digits = minorUnitDigits(locale, currency);
 	const options = {
 		numberingSystem: 'latn',
-		useGrouping: false,
-		minimumFractionDigits: digits,
+		minimumFractionDigits: minor % 10 ** digits === 0 ? shownDigits(locale, currency) : digits,
 		maximumFractionDigits: digits
 	} as const;
 	const major = minor / 10 ** digits;
@@ -576,6 +601,7 @@ function contributionView(snapshot: CheckoutSnapshot, state: State): Contributio
 	return {
 		sponsor: { legalName: sponsor.legalName, shortName: sponsorShortName(sponsor.legalName) },
 		minor,
+		mostMinor: maxContributionIn(committedCurrency(context)),
 		refusal: deciding ? draft.refusal : null
 	};
 }
@@ -805,7 +831,7 @@ export function paymentReading(snapshot: CheckoutSnapshot): PaymentReading | nul
 	const feeMinor = totalMinor - fv.amountMinor - contribution;
 	return {
 		method,
-		currency: pickedCurrency(context).code,
+		currency: committedCurrency(context).code,
 		lines: [
 			{ name: 'Donation', amountMinor: fv.amountMinor },
 			...(contribution > 0 ? [{ name: 'Contribution', amountMinor: contribution }] : []),
@@ -1003,12 +1029,13 @@ export function toState(snapshot: CheckoutSnapshot): State {
 						payerComplete: payerIsComplete(context),
 						railTakesGift:
 							context.payerDraft.method !== undefined &&
-							railTakesCadence(context, context.payerDraft.method),
+							railTakesGift(context, context.payerDraft.method),
 						oneTimeInstead: oneTimeIsOfferedInstead(snapshot),
 						solving: step === 'holding' && context.challengeInteractive,
 						held: step === 'holding',
 						custodianMissing: custodianIsMissing(context.payerDraft),
 						custodianRefused: context.custodianRefused,
+						limit: totalLimit(context),
 						...(context.payerDraft.method === undefined
 							? {}
 							: { method: context.payerDraft.method }),
@@ -1158,14 +1185,14 @@ function drawerRails(context: CheckoutSnapshot['context']): readonly PaymentMeth
 	});
 }
 
-function giftView(context: CheckoutSnapshot['context']): GiftView {
+function giftView(context: CheckoutSnapshot['context'], onFirstStep: boolean): GiftView {
 	const { config, draft } = context;
-	const currency = pickedCurrency(context).code;
+	const currency = pickedCurrency(context);
 	const method = pickedMethod(context);
 	const rows = methodRows(config, {
 		offered: drawerRails(context),
 		picked: method,
-		currency,
+		currency: moneyCurrency(context),
 		amountMinor: draft.amountMinor,
 		coversFee: payerCoversFee(context.payerDraft)
 	});
@@ -1181,7 +1208,7 @@ function giftView(context: CheckoutSnapshot['context']): GiftView {
 		if (name !== null) cadenceNames[frequency] = name;
 	}
 	return {
-		currency,
+		currency: onFirstStep ? currency : committedCurrency(context),
 		label: entry?.label ?? HOW_MUCH,
 		pill: giftPill({ ...config, currency }, draft.unit),
 		entry,
@@ -1189,7 +1216,9 @@ function giftView(context: CheckoutSnapshot['context']): GiftView {
 		rows,
 		trigger: methodTrigger(rows),
 		cadenceNames,
-		amountMinor: draft.amountMinor ?? null
+		amountMinor: draft.amountMinor ?? null,
+		bounds: boundsIn(config, currency),
+		limit: amountLimit(context)
 	};
 }
 
@@ -1239,13 +1268,20 @@ function giftSelectProps(
 		name: 'unit',
 		value: `${CURRENCY_KEY}${pickedCurrency(context).code}`,
 		search: SEARCH_CURRENCIES,
-		options: config.currencies.map((offered) => {
+		options: listedCurrencies(config).map((offered) => {
 			const { code, ...currency } = currencyOf(offered.code, config.locale);
 			return { group: 'currency', value: `${CURRENCY_KEY}${code}`, label: code, ...currency };
 		}),
 		stocks: false,
 		onChange
 	};
+}
+
+/** the currencies as the list orders them: the one the form opens on, US dollars, then by code. */
+function listedCurrencies(config: FormConfig): readonly FormCurrency[] {
+	const opening = openingCurrency(config).code;
+	const rank = ({ code }: FormCurrency) => (code === opening ? 0 : code === 'USD' ? 1 : 2);
+	return [...config.currencies].sort((a, b) => rank(a) - rank(b) || (a.code < b.code ? -1 : 1));
 }
 
 /** a currency's key in the gift pill's list: `currency:EUR`. */
@@ -1305,7 +1341,7 @@ export function connect<
 	return {
 		state,
 
-		gift: giftView(context),
+		gift: giftView(context, standingOn === 'amount'),
 		giftSelect: normalize.select(giftSelectProps(context, send)),
 		pickMethod: (method: PaymentMethod) => send({ type: 'PICK_METHOD', method }),
 
@@ -1534,12 +1570,14 @@ export function connect<
 		contributionGroup: normalize.group({
 			name: 'contribution',
 			options: [
-				...contributionRates(config, context.fv?.amountMinor ?? 0).map(({ rate }) => ({
-					value: rate,
-					label: contributionPercent(rate, config),
-					checked: context.contribution?.pick === rate,
-					onChange: () => send({ type: 'PICK_CONTRIBUTION', option: rate })
-				})),
+				...contributionRates(config, context.fv?.amountMinor ?? 0, committedCurrency(context)).map(
+					({ rate }) => ({
+						value: rate,
+						label: contributionPercent(rate, config),
+						checked: context.contribution?.pick === rate,
+						onChange: () => send({ type: 'PICK_CONTRIBUTION', option: rate })
+					})
+				),
 				{
 					value: 'custom',
 					label: CUSTOM_CONTRIBUTION_LABEL,
@@ -1560,14 +1598,14 @@ export function connect<
 					: contributionFigure(
 							context.contribution.typedMinor,
 							config.locale,
-							pickedCurrency(context).code
+							committedCurrency(context)
 						),
 			onChange: (text: string) => {
 				if (text.trim() === '') {
 					send({ type: 'SET_CONTRIBUTION', amountMinor: null });
 					return;
 				}
-				const amountMinor = parseMinor(text, config.locale, pickedCurrency(context).code);
+				const amountMinor = parseMinor(text, config.locale, committedCurrency(context));
 				if (amountMinor !== null) send({ type: 'SET_CONTRIBUTION', amountMinor });
 			},
 			onCommit: () => send({ type: 'COMMIT_CONTRIBUTION' })

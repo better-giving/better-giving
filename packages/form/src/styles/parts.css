@@ -1037,6 +1037,18 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
+ * a tray whose longest figure would crowd its tile's edge draws every figure a step smaller
+ * (`fitTiles` in ../views.ts), measured at a weight over any a tile is drawn at.
+ */
+[data-fit='tight'] > [part~='amount-option'] {
+	font-size: var(--_t-sm);
+}
+
+[data-fit='measuring'] > [part~='amount-option'] {
+	font-weight: var(--_w-bold);
+}
+
+/*
  * a suggested amount with the page's words under its figure (`amountLabels` in ../v1.ts): the tile
  * stacks the two, and the words take the quiet ink at the small step, a size and an ink below the
  * figure they describe.
@@ -1185,9 +1197,9 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * in one would move whenever the other end's did (`--_adorn-lead-inset` in ./tokens.css carries the
  * pair and why they are a step apart).
  *
- * both take the ladder's quieter ink, step 11, the step the placeholder they stand either side of
- * takes too, and what parts them from it is that they are always drawn rather than standing in:
- * which currency a figure is in is something a donor reads off the box, not a stand-in for what
+ * the symbol takes the ladder's quieter ink, step 11, as the placeholder beside it does, and the
+ * code an ink of its own (below). what parts both from the placeholder is that they are always
+ * drawn: a donor reads the currency a figure is in off the box, and it is no stand-in for what
  * they are about to type into it. neither is the figure — the symbol is drawn at the figure's size
  * so the two read as one amount, and at the figure's weight it would read as a digit the donor had
  * typed.
@@ -1210,8 +1222,15 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 .adorn-trail {
 	inset-inline-end: var(--_adorn-trail-inset);
+}
+
+/* a currency's code in an amount's box and in the total, told from the digits by face and ink. */
+.adorn-trail,
+.total-code {
+	color: var(--_a11);
+	font-family: var(--_font-mono);
 	font-size: var(--_t-sm);
-	letter-spacing: var(--_tracking);
+	font-weight: var(--_w-medium);
 }
 
 /*
@@ -1262,6 +1281,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * ../registry/styles/field-css.css): the small size at the registry's own leading, in the full ink,
  * since the marked box carries the colour. under a grouped box it carries that class too, and stands
  * at the 4px gap of the registry's row (`.ds-group-item` in ../registry/styles/input-group-css.css).
+ * a refusal of money alone has a size, a weight and a seat of its own (`.message.money` below and in
+ * ./layout.css).
  *
  * the weight is regular, and declared so rather than left to inherit whichever box it stands under.
  */
@@ -1276,6 +1297,26 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 /* no box beside it takes the danger edge, so the words carry the colour themselves. */
 .message.unboxed {
 	color: var(--_bad);
+}
+
+/*
+ * a refusal of money, under the amount or under the total: the reason at the column's own size, and
+ * the way past it a step down on a line of its own.
+ */
+.message.money {
+	font-size: var(--_t-md);
+	font-weight: var(--_w-medium);
+}
+
+.message-reason,
+.message-remedy {
+	display: block;
+}
+
+.message-remedy {
+	color: var(--_n11);
+	font-size: var(--_t-sm);
+	font-weight: var(--_w-normal);
 }
 
 /*
@@ -1381,6 +1422,11 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	font-size: var(--_t-lg);
 	font-weight: var(--_w-bold);
 	color: var(--_n12);
+}
+
+/* a total past the most its rail takes, said under it (`limitShown` in ../views.ts). */
+.row.total[data-over] .figure {
+	color: var(--_bad);
 }
 
 .row-label {
@@ -1995,8 +2041,17 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 .unit-code {
+	font-family: var(--_font-mono);
 	font-size: var(--_t-xs);
 	font-weight: var(--_w-bold);
+}
+
+/* a mark among the code's letters, at their size. */
+.unit-chevron {
+	inline-size: var(--_glyph-among);
+	block-size: var(--_glyph-among);
+	color: var(--_n11);
+	font-size: var(--_t-xs);
 }
 
 /*

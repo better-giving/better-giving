@@ -156,6 +156,48 @@ describe('parseQuoteRequest() — the currency', () => {
 		expect(result.ok && result.value.currency).toBe('EUR');
 	});
 
+	/** yen beside the dollars, taken from ¥810 to ¥8,100,000 by card alone. */
+	const WITH_YEN: FormConfig = {
+		...CONFIG,
+		paymentMethods: ['card', 'paypal'],
+		currencies: [
+			...CONFIG.currencies,
+			{
+				code: 'JPY',
+				decimals: 0,
+				suggestedAmountsMinor: [],
+				feeRules: servedFeeRules(PAYPAL_US_FEE_RULES_STANDARD),
+				minAmountMinor: 810,
+				maxAmountMinor: 8_100_000,
+				maxContributionMinor: 810_000,
+				methods: { card: {} }
+			}
+		]
+	};
+	const inYen = (over: Record<string, unknown> = {}) =>
+		parseQuoteRequest(body({ currency: 'JPY', ...over }), WITH_YEN);
+
+	it('holds the amount to the bounds the currency states', () => {
+		expect(inYen({ amountMinor: 8_100_000 })).toMatchObject({ ok: true });
+		expect(inYen({ amountMinor: 809 })).toMatchObject({
+			message:
+				"`amountMinor` is 809, outside this form's range of 810 to 8100000 minor units in JPY."
+		});
+	});
+
+	it('holds a contribution to the most the currency states, named in it', () => {
+		expect(inYen({ contributionMinor: 810_000 })).toMatchObject({ ok: true });
+		expect(inYen({ contributionMinor: 810_001 })).toMatchObject({
+			message: '`contributionMinor` is 810001, outside a contribution’s range of ¥1 to ¥810,000.'
+		});
+	});
+
+	it('refuses a rail the currency’s own list leaves out', () => {
+		expect(inYen({ method: 'paypal' })).toMatchObject({
+			message: '`method` `paypal` takes no gift in `JPY`.'
+		});
+	});
+
 	it('refuses a body naming no currency', () => {
 		expect(refusal({ currency: undefined }).message).toBe(
 			'`currency` is missing, which is not a currency this form takes gifts in.'

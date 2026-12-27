@@ -1,18 +1,19 @@
-// what the donor gives, on the first step: every sentence that step says about it, the currency
-// table, the marks the unit pill draws, and the readings of the config they are drawn from.
+// what the donor gives, on the first step: every sentence that step says about it, the marks the
+// unit pill draws, and the readings of the config they are drawn from.
 //
 // pure, with no DOM: the element (./views.ts) draws the pill, its list and the entry from these
 // words. what the flow decides — what is offered, what is picked, what is priced — is `connect`'s
 // (./connect.ts), which hands it to these.
 
-import { formatMinor, formatOffer } from './money';
-import type { CoinRefusal, coinEstimate } from './checkout.machine';
+import { currencyName } from './currency';
+import { type CurrencyUnit, codeOf, formatMinor, formatOffer } from './money';
+import type { CoinRefusal, coinEstimate, PaymentLimit } from './checkout.machine';
 import { railGifts } from './methods';
-import { cadenceIsOpen, isInKind, type AmountDraft, type GiftUnit } from './value';
-import { FREQUENCY_LABELS, type FormConfig, type Frequency } from './v1';
+import { cadenceIsOpen, type AmountDraft, type GiftUnit } from './value';
+import { FREQUENCY_LABELS, type FormConfig, type Frequency, PAYMENT_METHOD_LABELS } from './v1';
 
-/** what a figure is written with: the config's locale and the `FormCurrency.code` it is in. */
-type Priced = { readonly locale: string; readonly currency: string };
+/** what a figure is written with: the config's locale and the currency it is in. */
+type Priced = { readonly locale: string; readonly currency: CurrencyUnit };
 
 /** the What you give panel's dialog name (./unit-panel.ts). */
 export const UNIT_PANEL_NAME = 'What you give';
@@ -31,6 +32,11 @@ export function noStockMatch(query: string): string {
 	return `No match for “${query}”. Try a name or a ticker.`;
 }
 
+/** the currency list's sentence for a search that found none. */
+export function noCurrencyMatch(query: string): string {
+	return `No currency matches “${query}”`;
+}
+
 /** the Stocks group's sentence where the search could not be made. */
 export const STOCK_SEARCH_FAILED = 'Couldn’t search stocks. Try again in a moment.';
 
@@ -44,7 +50,7 @@ function estimateWords(
 	minor: number,
 	config: Priced
 ): { readonly figure: string; readonly description: string } {
-	const usd = currencyOf(config.currency, config.locale).code === 'USD';
+	const usd = codeOf(config.currency).toUpperCase() === 'USD';
 	const priced = formatMinor(minor, config.locale, config.currency);
 	return {
 		figure: `~${priced}`,
@@ -55,6 +61,45 @@ function estimateWords(
 /** the sentence beside a coin amount whose price could not be checked: its read failed or answered none. */
 export const COIN_PRICE_FAILED =
 	'Couldn’t check the price. Retype the amount or pick the coin again.';
+
+/** the span a rail's limit is counted over, after its figure. */
+const EACH: Readonly<Record<Frequency, string>> = {
+	one_time: '',
+	monthly: ' a month',
+	yearly: ' a year'
+};
+
+/**
+ * a payment past the most its rail takes: the limit, then the way under it, `null` where there is
+ * none to offer. `lower` is what the donor can take off the total, on the review step.
+ */
+export function limitWords(
+	limit: PaymentLimit & { readonly lower?: 'contribution' | 'fee' | null },
+	config: Priced,
+	contributedTo = ''
+): { readonly reason: string; readonly remedy: string | null } {
+	const most = formatOffer(limit.mostMinor, config.locale, config.currency);
+	const each = EACH[limit.frequency];
+	const name = PAYMENT_METHOD_LABELS[limit.method];
+	const lower =
+		limit.lower === 'contribution'
+			? `Lower your contribution to ${contributedTo}`
+			: limit.lower === 'fee'
+				? 'Turn off the processing fee'
+				: null;
+	const another = 'choose another payment method';
+	return {
+		reason: `${name} takes up to ${most}${each}`,
+		remedy:
+			lower === null
+				? limit.another
+					? `To give more, ${another}`
+					: null
+				: limit.another
+					? `${lower}, or ${another}`
+					: lower
+	};
+}
 
 /** the first step's Continue. */
 export const CONTINUE = 'Continue';
@@ -137,42 +182,17 @@ export function coinRefusalSentence(
 		: `Enter at least ${formatOffer(refusal.minAmountMinor, config.locale, config.currency)} in ${coinName}, or choose another coin`;
 }
 
-/** the countries a flag is drawn for, as circle-flags names its files. */
-export type FlagCountry = 'us' | 'eu' | 'gb';
-
-/** a currency's code, its plain-text name, and the country whose flag stands for it, where one does. */
-export type Currency = {
-	readonly code: string;
-	readonly name: string;
-	readonly country?: FlagCountry;
-};
-
-/** the currencies a flag is drawn for, with the plain-text name where the design gives one. */
-const CURRENCY_TABLE: Readonly<Record<string, { country: FlagCountry; name?: string }>> = {
-	USD: { country: 'us', name: 'US dollar' },
-	EUR: { country: 'eu' },
-	GBP: { country: 'gb' }
-};
+/** a currency's code and its plain-text name. */
+export type Currency = { readonly code: string; readonly name: string };
 
 /**
- * a currency code as the list and the pill name it: the table's own name where it has one, else the
- * locale's (`Intl.DisplayNames`), else the code; a flag only for a code in the table.
+ * a currency code as the list names it: the locale's plural name with a capital first letter, else
+ * the code.
  */
 export function currencyOf(code: string, locale: string): Currency {
 	const upper = code.toUpperCase();
-	const entry = CURRENCY_TABLE[upper];
-	const name = entry?.name ?? displayName(upper, locale) ?? upper;
-	return entry === undefined
-		? { code: upper, name }
-		: { code: upper, name, country: entry.country };
-}
-
-function displayName(code: string, locale: string): string | undefined {
-	try {
-		return new Intl.DisplayNames(locale, { type: 'currency' }).of(code);
-	} catch {
-		return undefined;
-	}
+	const plural = currencyName(upper, locale);
+	return { code: upper, name: `${plural.charAt(0).toUpperCase()}${plural.slice(1)}` };
 }
 
 /** an svg file's text as an image source, which asks no origin for it. */
@@ -181,46 +201,22 @@ function inlineSvg(svg: string): string {
 }
 
 /**
- * the round flags, as circle-flags draws them (https://github.com/HatScripts/circle-flags, MIT;
- * THIRD_PARTY_NOTICES.md), each file's text unchanged.
- *
- * drawn as an `<img>` source rather than inline svg: each file masks its circle with `id="a"`, and an
- * image keeps its ids to itself where two inline flags in one tree would share one. inline, so a form
- * embedded in a page this project does not own asks no origin for a flag.
- */
-export const FLAG_SRC: Readonly<Record<FlagCountry, string>> = {
-	us: inlineSvg(
-		'<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><mask id="a"><circle cx="256" cy="256" r="256" fill="#fff"/></mask><g mask="url(#a)"><path fill="#eee" d="M256 0h256v64l-32 32 32 32v64l-32 32 32 32v64l-32 32 32 32v64l-256 32L0 448v-64l32-32-32-32v-64z"/><path fill="#d80027" d="M224 64h288v64H224Zm0 128h288v64H256ZM0 320h512v64H0Zm0 128h512v64H0Z"/><path fill="#0052b4" d="M0 0h256v256H0Z"/><path fill="#eee" d="m187 243 57-41h-70l57 41-22-67zm-81 0 57-41H93l57 41-22-67zm-81 0 57-41H12l57 41-22-67zm162-81 57-41h-70l57 41-22-67zm-81 0 57-41H93l57 41-22-67zm-81 0 57-41H12l57 41-22-67Zm162-82 57-41h-70l57 41-22-67Zm-81 0 57-41H93l57 41-22-67zm-81 0 57-41H12l57 41-22-67Z"/></g></svg>' // raw-colour-ok: circle-flags' own artwork.
-	),
-	eu: inlineSvg(
-		'<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><mask id="a"><circle cx="256" cy="256" r="256" fill="#fff"/></mask><g mask="url(#a)"><path fill="#0052b4" d="M0 0h512v512H0z"/><path fill="#ffda44" d="m256 100.2 8.3 25.5H291l-21.7 15.7 8.3 25.6-21.7-15.8-21.7 15.8 8.3-25.6-21.7-15.7h26.8zm-110.2 45.6 24 12.2 18.9-19-4.2 26.5 23.9 12.2-26.5 4.2-4.2 26.5-12.2-24-26.5 4.3 19-19zM100.2 256l25.5-8.3V221l15.7 21.7 25.6-8.3-15.8 21.7 15.8 21.7-25.6-8.3-15.7 21.7v-26.8zm45.6 110.2 12.2-24-19-18.9 26.5 4.2 12.2-23.9 4.2 26.5 26.5 4.2-24 12.2 4.3 26.5-19-19zM256 411.8l-8.3-25.5H221l21.7-15.7-8.3-25.6 21.7 15.8 21.7-15.8-8.3 25.6 21.7 15.7h-26.8zm110.2-45.6-24-12.2-18.9 19 4.2-26.5-23.9-12.2 26.5-4.2 4.2-26.5 12.2 24 26.5-4.3-19 19zM411.8 256l-25.5 8.3V291l-15.7-21.7-25.6 8.3 15.8-21.7-15.8-21.7 25.6 8.3 15.7-21.7v26.8zm-45.6-110.2-12.2 24 19 18.9-26.5-4.2-12.2 23.9-4.2-26.5-26.5-4.2 24-12.2-4.3-26.5 19 19z"/></g></svg>' // raw-colour-ok: circle-flags' own artwork.
-	),
-	gb: inlineSvg(
-		'<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><mask id="a"><circle cx="256" cy="256" r="256" fill="#fff"/></mask><g mask="url(#a)"><path fill="#eee" d="m0 0 8 22-8 23v23l32 54-32 54v32l32 48-32 48v32l32 54-32 54v68l22-8 23 8h23l54-32 54 32h32l48-32 48 32h32l54-32 54 32h68l-8-22 8-23v-23l-32-54 32-54v-32l-32-48 32-48v-32l-32-54 32-54V0l-22 8-23-8h-23l-54 32-54-32h-32l-48 32-48-32h-32l-54 32L68 0H0z"/><path fill="#0052b4" d="M336 0v108L444 0Zm176 68L404 176h108zM0 176h108L0 68ZM68 0l108 108V0Zm108 512V404L68 512ZM0 444l108-108H0Zm512-108H404l108 108Zm-68 176L336 404v108z"/><path fill="#d80027" d="M0 0v45l131 131h45L0 0zm208 0v208H0v96h208v208h96V304h208v-96H304V0h-96zm259 0L336 131v45L512 0h-45zM176 336 0 512h45l131-131v-45zm160 0 176 176v-45L381 336h-45z"/></g></svg>' // raw-colour-ok: circle-flags' own artwork.
-	)
-};
-
-/**
  * the Apple mark, as simple-icons draws it (https://simpleicons.org, CC0; THIRD_PARTY_NOTICES.md), the
- * file's text unchanged: one path in the svg's default black, inline for the flags' reason above.
+ * file's text unchanged: one path in the svg's default black. inline, so a form embedded in a page
+ * this project does not own asks no origin for it.
  */
 export const APPLE_SRC = inlineSvg(
 	'<svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><title>Apple</title><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>'
 );
 
 /**
- * a mark the unit pill draws in a 14px disc, decorative beside the pill's own name: a currency's
- * flag, a coin's logo as the served list gives it, or the Apple mark standing for AAPL. `src` is the
- * image each is drawn from: the processor's path for a logo, inline for the other two.
+ * a mark the unit pill draws in a 14px disc, decorative beside the pill's own name: a coin's logo as
+ * the served list gives it, or the Apple mark standing for AAPL. `src` is the image each is drawn
+ * from: the processor's path for a logo, inline for the Apple mark.
  */
 export type UnitMark =
-	| { readonly mark: 'flag'; readonly country: FlagCountry; readonly src: string }
 	| { readonly mark: 'logo'; readonly src: string }
 	| { readonly mark: 'apple'; readonly src: string };
-
-function flagMark(country: FlagCountry): UnitMark {
-	return { mark: 'flag', country, src: FLAG_SRC[country] };
-}
 
 const APPLE_MARK: UnitMark = { mark: 'apple', src: APPLE_SRC };
 
@@ -248,57 +244,18 @@ export function unitOfKey(key: string): GiftUnit | null {
 }
 
 /**
- * the unit pill: `none` where the form takes its currency alone, so there is nothing to pick and
- * nothing is drawn, `initial` until the donor picks, `picked` once they have, the currency again
- * included. `name` is its accessible name, and the code alone where none is drawn: the amount's
- * group is named by it there (`unitName` in ./views.ts), as the tiles carry only the symbol.
+ * the unit pill: `none` where the form takes one currency, so there is nothing to pick and nothing is
+ * drawn. `name` is its accessible name, and the code alone where none is drawn: the amount's group is
+ * named by it there (`unitName` in ./views.ts), as a tile may carry the symbol alone.
  */
 export type UnitPill = {
-	readonly state: 'none' | 'initial' | 'picked';
+	readonly state: 'none' | 'picked';
 	readonly code: string;
 	readonly name: string;
 	readonly marks: readonly UnitMark[];
 };
 
-/** which kinds besides the currency the first step offers (`unitsOffered` in ./checkout.machine.ts). */
-export type UnitsOffered = { readonly coin: boolean; readonly stock: boolean };
-
 type PillConfig = Priced & Pick<FormConfig, 'coins'>;
-
-export function unitPill(
-	config: PillConfig,
-	offered: UnitsOffered,
-	picked: GiftUnit | undefined
-): UnitPill {
-	const currency = currencyOf(config.currency, config.locale);
-	const flag: UnitMark[] = currency.country === undefined ? [] : [flagMark(currency.country)];
-	if (!offered.coin && !offered.stock)
-		return { state: 'none', code: currency.code, name: currency.code, marks: [] };
-	if (picked === undefined) {
-		const also = [offered.coin ? 'crypto' : null, offered.stock ? 'stocks' : null].filter(
-			(kind) => kind !== null
-		);
-		const coin = offered.coin ? exampleCoinMark(config) : [];
-		const apple: UnitMark[] = offered.stock ? [APPLE_MARK] : [];
-		return {
-			state: 'initial',
-			code: currency.code,
-			name: `Currency: ${currency.code}. Also ${also.join(' and ')}`,
-			marks: [...flag, ...coin, ...apple]
-		};
-	}
-	if (picked.kind === 'coin') {
-		const coin = config.coins?.find((offer) => offer.coin === picked.coin);
-		const code = (coin?.ticker ?? picked.coin).toUpperCase();
-		const marks: UnitMark[] = coin?.logo === undefined ? [] : [{ mark: 'logo', src: coin.logo }];
-		return { state: 'picked', code, name: `Crypto: ${code}`, marks };
-	}
-	if (picked.kind === 'stock') {
-		const marks: UnitMark[] = picked.ticker === MARKED_TICKER ? [APPLE_MARK] : [];
-		return { state: 'picked', code: picked.ticker, name: `Stock: ${picked.ticker}`, marks };
-	}
-	return { state: 'picked', code: currency.code, name: `Currency: ${currency.code}`, marks: flag };
-}
 
 /** the pill's code while a stock is picked and no ticker named. */
 export const NO_TICKER = 'Ticker';
@@ -312,11 +269,21 @@ export function giftPill(
 	config: PillConfig & Pick<FormConfig, 'currencies'>,
 	picked: GiftUnit | undefined
 ): UnitPill {
-	if (picked?.kind === 'stock' && picked.ticker === '') {
-		return { state: 'picked', code: NO_TICKER, name: 'Stock: choose a ticker', marks: [] };
+	if (picked?.kind === 'coin') {
+		const coin = config.coins?.find((offer) => offer.coin === picked.coin);
+		const code = (coin?.ticker ?? picked.coin).toUpperCase();
+		const marks: UnitMark[] = coin?.logo === undefined ? [] : [{ mark: 'logo', src: coin.logo }];
+		return { state: 'picked', code, name: `Crypto: ${code}`, marks };
 	}
-	if (isInKind(picked)) return unitPill(config, { coin: true, stock: true }, picked);
-	const code = currencyOf(config.currency, config.locale).code;
+	if (picked?.kind === 'stock') {
+		const { ticker } = picked;
+		if (ticker === '') {
+			return { state: 'picked', code: NO_TICKER, name: 'Stock: choose a ticker', marks: [] };
+		}
+		const marks: UnitMark[] = ticker === MARKED_TICKER ? [APPLE_MARK] : [];
+		return { state: 'picked', code: ticker, name: `Stock: ${ticker}`, marks };
+	}
+	const code = codeOf(config.currency).toUpperCase();
 	return config.currencies.length > 1
 		? { state: 'picked', code, name: `Currency: ${code}`, marks: [] }
 		: { state: 'none', code, name: code, marks: [] };
@@ -358,9 +325,9 @@ export type GiftEntry = {
 };
 
 /**
- * `estimate` is the coin amount's (`coinEstimate`), in the opening currency `config` names; a share
- * count is priced at the ticker's price where the search answered one, which is in US dollars
- * (`TickerMatch.priceMinor` in ./v1.ts).
+ * `estimate` is the coin amount's (`coinEstimate`), in the deployment's own currency, which `config`
+ * names (`asPriced` in ./currency.ts); a share count is priced at the ticker's price where the
+ * search answered one, which is in US dollars (`TickerMatch.priceMinor` in ./v1.ts).
  */
 export function giftEntry(
 	config: Priced,
@@ -395,11 +362,4 @@ function trailing(
 ): { readonly figure: string | null; readonly description: string | null } {
 	if (minor === null || !Number.isSafeInteger(minor)) return { figure: null, description: null };
 	return estimateWords(minor, config);
-}
-
-/** the coin the initial stack shows: BTC where it is served, else the first coin by ticker. */
-function exampleCoinMark(config: PillConfig): UnitMark[] {
-	const coins = [...(config.coins ?? [])].sort((a, b) => a.ticker.localeCompare(b.ticker));
-	const coin = coins.find((offer) => offer.ticker === 'btc') ?? coins[0];
-	return coin?.logo === undefined ? [] : [{ mark: 'logo', src: coin.logo }];
 }

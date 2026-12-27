@@ -4,9 +4,8 @@
 // brand's is the registry's payment-logos file (./registry/styles/payment-logos.usage.md).
 //
 // the files reach the card inside the bundle, so a form embedded in a page this project does not own
-// asks no origin for a mark: a multi-colour file as an image's `data:` source, as the flags are
-// (`FLAG_SRC` in ./unit.ts), and Apple's, which fills with `currentColor`, inlined, since as an image
-// it draws black whatever ink surrounds it.
+// asks no origin for a mark: a multi-colour file as an image's `data:` source, and Apple's, which fills
+// with `currentColor`, inlined, since as an image it draws black whatever ink surrounds it.
 
 import { type GlyphName, glyph } from './glyph';
 import apple from './registry/styles/payment-logos/apple.svg?raw';

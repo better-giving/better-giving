@@ -29,7 +29,7 @@
 import type { StripePaymentElementOptions } from '@stripe/stripe-js';
 import { loadStripe } from '@stripe/stripe-js/pure';
 import type { Failure } from '../checkout.machine';
-import { giftCurrency } from '../currency';
+import { boundsIn, methodInCurrency, openingCurrency } from '../currency';
 import type { CheckoutPorts, ConfirmOutcome, PaymentReading } from '../ports';
 import { resolveAppearance, resolveLength } from '../styles/resolve';
 import { confirmIntent, type IntentConfirmer, type IntentReader, readIntent } from './intent';
@@ -531,7 +531,7 @@ export function createPaymentSurface(
 	 * the currency the groups collect in: the one the form opens on, then the one the review step
 	 * names (`show`) or a quote was minted in (`quoted`), lowercase as the provider takes it.
 	 */
-	let currency = giftCurrency(config).code.toLowerCase();
+	let currency = openingCurrency(config).code.toLowerCase();
 	/**
 	 * where a donor sent to their bank comes back to, decided here rather than at the press.
 	 *
@@ -548,7 +548,7 @@ export function createPaymentSurface(
 	// what the provider's fields are drawn against before a gift is decided. it is display copy
 	// for the surfaces that state a figure, and it is replaced by the server's own total the
 	// moment one exists — see `quoted`.
-	const opening = amount(config.minAmountMinor) ?? 100;
+	const opening = amount(boundsIn(config, openingCurrency(config)).minAmountMinor) ?? 100;
 
 	// the wallet button stands only while the review step names a wallet (`show`).
 	wallet?.node.style.setProperty('display', 'none');
@@ -578,7 +578,9 @@ export function createPaymentSurface(
 	let unshaped = false;
 
 	/**
-	 * the rails a gift of the current shape may be confirmed on, as the provider names them.
+	 * the rails a gift of the current shape and currency may be confirmed on, as the provider names
+	 * them. one that does not take the currency (`methodInCurrency` in ../currency.ts) is left out,
+	 * since the provider refuses the whole group for it and the card's fields would go with it.
 	 *
 	 * deduplicated, and that is load-bearing rather than tidy: three of the four rails this processor
 	 * settles are delivered as `card`, so a deployment offering a card and a wallet names
@@ -588,14 +590,19 @@ export function createPaymentSurface(
 	 */
 	const railTypes = (): string[] => {
 		const types: string[] = [];
+		const collecting = config.currencies.find(({ code }) => code.toLowerCase() === currency) ?? {
+			code: currency
+		};
 		for (const rail of pickedRail === null ? fieldRails : [pickedRail]) {
 			if (mode !== 'payment' && !REPEATING_RAILS[rail]) continue;
+			if (!methodInCurrency(rail, collecting).ok) continue;
 			const type = RAILS[rail];
 			if (!types.includes(type)) types.push(type);
 		}
-		// a form whose only rails here are wallets drawn as their own button still has a group to
-		// build their button from, and the provider refuses one naming no type.
-		return types.length === 0 && walletRails.length > 0 ? [RAILS.card] : types;
+		// the provider refuses a group naming no type. a form whose only rails here are wallets drawn as
+		// their own button still has a group to build their button from, and one whose only rail does not
+		// take this currency still needs its group for a donor who picks a currency that rail takes.
+		return types.length === 0 ? [RAILS.card] : types;
 	};
 
 	/**
@@ -606,6 +613,12 @@ export function createPaymentSurface(
 	 * the intent names, and on a form offering that rail alone the list is already right.
 	 */
 	let offered: readonly string[] = railTypes();
+	/**
+	 * what the group is created collecting for, as it stood before anything was asked of it. every ask
+	 * made while the provider's script is on its way is applied to the group in turn (`ask`), so a
+	 * group created on the newest state would be given an older list of rails beside a newer currency.
+	 */
+	const opened = { mode, currency, paymentMethodTypes: [...offered] };
 
 	const load = seam?.load ?? defaultLoad;
 	const delay = seam?.delay ?? defaultDelay(mount);
@@ -699,10 +712,8 @@ export function createPaymentSurface(
 			if (stopped) return null;
 			const appearance = resolveAppearance(mount);
 			const elements = stripe.elements({
-				mode,
+				...opened,
 				amount: opening,
-				currency,
-				paymentMethodTypes: railTypes(),
 				appearance
 			});
 			// the donor's name and email are the card's own fields, so the provider is told never
@@ -910,14 +921,35 @@ export function createPaymentSurface(
 	/**
 	 * tells the group which rails it takes, where that is not what it already takes.
 	 *
-	 * one entry point for both readings of that question, because they alternate on the same group:
-	 * every rail this form offers while the donor is choosing, and the single rail the intent names
-	 * for the length of one confirmation.
+	 * asked around one confirmation alone: `confirm` narrows the group to the single rail the intent
+	 * names, then puts back the ones the donor may choose from (`railTypes`). `collectIn` and
+	 * `cadence` below name the rails beside what else they change.
 	 */
 	function offer(types: readonly string[]): Promise<void> {
 		if (same(offered, types)) return settling;
 		offered = types;
 		return ask({ paymentMethodTypes: [...types] });
+	}
+
+	/**
+	 * moves the group to the currency `code` names, with the rails that take it and any total to state.
+	 *
+	 * one ask for all of it: the provider refuses a currency beside a rail that does not take it, so
+	 * neither may arrive ahead of the other.
+	 */
+	function collectIn(code: string, total: { readonly amount?: number } = {}): void {
+		const next = code.toLowerCase();
+		const moved = next !== currency;
+		currency = next;
+		const types = railTypes();
+		const narrowed = !same(offered, types);
+		offered = types;
+		const change = {
+			...total,
+			...(moved && { currency }),
+			...(narrowed && { paymentMethodTypes: [...types] })
+		};
+		if (Object.keys(change).length > 0) void ask(change);
 	}
 
 	const confirm: CheckoutPorts['confirm'] = async ({
@@ -1077,10 +1109,7 @@ export function createPaymentSurface(
 			const total = amount(quote.totalMinor);
 			if (total === undefined) return;
 			// the intent is minted in the request's currency, and the group confirms against it.
-			const minted = request.currency.toLowerCase();
-			const moved = minted !== currency;
-			currency = minted;
-			void ask(moved ? { amount: total, currency } : { amount: total });
+			collectIn(request.currency, { amount: total });
 		},
 		// a reading of nothing changes nothing: the screens past a press carry none, and a sheet the
 		// press opened may still be open over them. a rail another processor takes leaves the fields'
@@ -1092,16 +1121,8 @@ export function createPaymentSurface(
 			wallet.node.style.setProperty('display', onWallet ? 'block' : 'none');
 			if (!isStripeRail(method)) return;
 			mount.style.setProperty('display', onWallet ? 'none' : 'block');
-			const next = reading.currency.toLowerCase();
-			if (next !== currency) {
-				currency = next;
-				void ask({ currency });
-			}
-			const rail = fieldRails.find((candidate) => candidate === method) ?? null;
-			if (rail !== null && rail !== pickedRail) {
-				pickedRail = rail;
-				void offer(railTypes());
-			}
+			pickedRail = fieldRails.find((candidate) => candidate === method) ?? pickedRail;
+			collectIn(reading.currency);
 			void ready.then(() =>
 				walletButton?.show(onWallet ? { ...reading, method: method as WalletMethod } : null)
 			);

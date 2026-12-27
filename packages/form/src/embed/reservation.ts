@@ -1,7 +1,7 @@
 // the app's scripts typecheck this module under a tsconfig that names no vite types, and it is the
 // one module they reach that imports a sheet.
 /// <reference types="vite/client" />
-import { giftCurrency } from '../currency';
+import { amountLabelIn, openingCurrency } from '../currency';
 import { goalReading } from '../goal';
 import { type MethodTrigger, methodRows, methodTrigger } from '../methods';
 import avatarTriggerSheet from '../registry/styles/avatar-trigger-css.css?raw';
@@ -441,14 +441,16 @@ function amountHeight(
 		return sheet.pillLine + sheet.groupGap + sheet.entry;
 	}
 	const head = config.currencies.length > 1 ? sheet.pillLine : sheet.labelLine;
-	const presets = giftCurrency(config).suggestedAmountsMinor;
+	// the presets of the currency the card opens on, as the card draws them.
+	const currency = openingCurrency(config);
+	const presets = currency.suggestedAmountsMinor;
 	if (presets.length < 2) return head + sheet.groupGap + sheet.entry;
 	// the presets in order, then other, which carries no caption. the card opens on the smallest
 	// preset (`settledDraft` in ../checkout.machine.ts), and a chosen tile's words are heavier.
 	const smallest = Math.min(...presets);
 	const captions = [
 		...presets.map((minor) => ({
-			words: config.amountLabels?.[String(minor)],
+			words: amountLabelIn(config, currency, minor),
 			weight: minor === smallest ? sheet.chosenWeight : sheet.tileWeight
 		})),
 		{ words: undefined, weight: sheet.tileWeight }
@@ -529,10 +531,12 @@ function openingRail(config: FormConfig, { openMonthly }: PageChoices): PaymentM
 			? 'monthly'
 			: FREQUENCIES.find((offered) => config.frequencies.includes(offered));
 	const oneTime = frequency === 'one_time';
-	return restingRail(config, frequency, {
-		coin: oneTime && (config.coins?.length ?? 0) > 0,
-		stock: oneTime
-	});
+	return restingRail(
+		config,
+		frequency,
+		{ coin: oneTime && (config.coins?.length ?? 0) > 0, stock: oneTime },
+		openingCurrency(config)
+	);
 }
 
 /**
@@ -551,7 +555,7 @@ function triggerOf(config: FormConfig, picked: PaymentMethod | undefined): Metho
 		methodRows(config, {
 			offered: listed,
 			picked,
-			currency: giftCurrency(config).code,
+			currency: openingCurrency(config),
 			amountMinor: undefined,
 			coversFee: false
 		})

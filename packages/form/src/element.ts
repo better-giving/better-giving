@@ -27,7 +27,7 @@ import {
 	checkoutMachine,
 	fundIsOffered,
 	openFund,
-	pickedCurrency,
+	committedCurrency,
 	pickedMethod,
 	pledgeIsOffered,
 	venmoIsOffered,
@@ -595,7 +595,7 @@ function successDetail(context: CheckoutContext): DonateFormEventDetails['bg-don
 	return {
 		formId: context.config.formId,
 		amountMinor: quote === null || quote.deposit !== undefined ? null : quote.totalMinor,
-		currency: pickedCurrency(context).code,
+		currency: committedCurrency(context).code,
 		frequency: context.fv?.frequency ?? null
 	};
 }

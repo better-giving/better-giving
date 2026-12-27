@@ -12,6 +12,7 @@ import {
 	type FeeCoverage,
 	type FeeRule,
 	type FormConfig,
+	type FormCurrency,
 	type PayableCoin,
 	type PaymentMethod,
 	type Program,
@@ -66,11 +67,11 @@ type ServedConfig = {
 	readonly goal?: { readonly goalMinor: number; readonly raisedMinor: number };
 	readonly landingUrl?: string;
 	readonly brandColour?: string;
-	/** currencies served after `currency`, each at `feeRules` with presets of its own. */
-	readonly also?: readonly {
-		readonly code: string;
-		readonly suggestedAmountsMinor: readonly number[];
-	}[];
+	/** currencies served after `currency`, each at `feeRules` where it states no price of its own. */
+	readonly also?: readonly (Omit<FormCurrency, 'feeRules'> & {
+		readonly feeRules?: Partial<Record<PaymentMethod, FeeRule>>;
+	})[];
+	readonly openingCurrency?: string;
 };
 
 /**
@@ -86,7 +87,7 @@ function served(value: unknown): unknown {
 		...rest,
 		currencies: [
 			{ code: currency, suggestedAmountsMinor: suggestedAmountsMinor ?? [], feeRules: rules },
-			...(also ?? []).map((entry) => ({ ...entry, feeRules: rules }))
+			...(also ?? []).map((entry) => ({ feeRules: rules, ...entry }))
 		]
 	};
 }
@@ -398,6 +399,75 @@ const DIRECTION: ServedConfig = {
 	ein: '47-3829105'
 };
 
+/** one currency at `rate` to the dollar, as a deployment holding rates serves it. */
+function atRate(
+	code: string,
+	rate: number,
+	decimals: number,
+	paypal: boolean
+): NonNullable<ServedConfig['also']>[number] {
+	const unit = 10 ** decimals;
+	const step = (dollars: number) => 10 ** (Math.floor(Math.log10(dollars * rate)) - 1);
+	/** `dollars` in minor units at two figures, a suggestion rounded up and the largest gift down. */
+	const at = (dollars: number, round: (value: number) => number) =>
+		Math.round(round((dollars * rate) / step(dollars)) * step(dollars) * unit);
+	const priced = (rule: FeeRule): FeeRule => ({
+		...rule,
+		fixedMinor: (rule.fixedMinor / 100) * rate * unit
+	});
+	return {
+		code,
+		decimals,
+		suggestedAmountsMinor: [25, 50, 100, 250, 500].map((dollars) => at(dollars, Math.ceil)),
+		feeRules: {
+			card: priced(RULES.card),
+			apple_pay: priced(RULES.apple_pay),
+			google_pay: priced(RULES.google_pay),
+			paypal: priced(RULES.paypal)
+		},
+		minAmountMinor: at(5, Math.ceil),
+		maxAmountMinor: at(50_000, Math.floor),
+		maxContributionMinor: at(5000, Math.floor),
+		methods: {
+			card: {},
+			apple_pay: {},
+			google_pay: {},
+			...(paypal
+				? {
+						paypal: { maxTotalMinor: at(10_000, Math.floor), maxRecurringTotalMinor: 99_999 * unit }
+					}
+				: {})
+		}
+	};
+}
+
+/** a form taking many currencies and opening on the yen, each rate a round one near its own. */
+const CURRENCIES: ServedConfig = {
+	...DEFAULT,
+	formId: 'frm_currencies',
+	suggestedAmountsMinor: [2500, 5000, 10_000, 25_000, 50_000],
+	frequencies: FREQUENCIES,
+	paymentMethods: ['card', 'apple_pay', 'google_pay', 'paypal', 'ach', 'venmo'],
+	feeRules: RULES,
+	openingCurrency: 'JPY',
+	also: [
+		atRate('AUD', 1.5, 2, true),
+		atRate('BRL', 5.4, 2, true),
+		atRate('CAD', 1.4, 2, true),
+		atRate('CHF', 0.8, 2, true),
+		atRate('EUR', 0.94, 2, true),
+		atRate('GBP', 0.79, 2, true),
+		atRate('IDR', 16_600, 2, false),
+		atRate('INR', 90, 2, false),
+		atRate('JPY', 162, 0, true),
+		atRate('KRW', 1450, 0, false),
+		atRate('KWD', 0.31, 2, false),
+		atRate('MXN', 18, 2, true),
+		atRate('PHP', 58, 2, true),
+		atRate('VND', 26_000, 0, false)
+	]
+};
+
 /** the body the `slow` fixture answers with once it has finished being slow. */
 const SLOW: ServedConfig = { ...DEFAULT, formId: 'frm_slow' };
 
@@ -424,6 +494,7 @@ export const FIXTURE_NAMES = [
 	'crypto',
 	'pledges',
 	'direction',
+	'currencies',
 	'one',
 	'five',
 	'seven',
@@ -492,6 +563,11 @@ export const FIXTURES: Readonly<Record<FixtureName, Fixture>> = {
 		formId: DIRECTION.formId,
 		note: 'USD and EUR, every way to give with Apple Pay and Google Pay reported, coins and stock.',
 		load: async () => DIRECTION
+	},
+	currencies: {
+		formId: CURRENCIES.formId,
+		note: 'Fifteen currencies, opening on the yen, each with bounds and limits of its own. PayPal takes ¥99,999 a month and neither rupiah nor dong.',
+		load: async () => CURRENCIES
 	},
 	one: {
 		formId: PRESETS_1.formId,

@@ -4,13 +4,13 @@ import {
 	COIN_PRICE_FAILED,
 	coinRefusalSentence,
 	coinReview,
-	FLAG_SRC,
 	currencyOf,
 	giftEntry,
+	giftPill,
+	limitWords,
 	noStockMatch,
 	unitKey,
 	unitOfKey,
-	unitPill,
 	STOCK_SEARCH_FAILED
 } from './unit';
 import type { FormConfig } from './v1';
@@ -38,17 +38,13 @@ const CONFIG = {
 	currency: 'usd',
 	locale: 'en-US',
 	paymentMethods: ['card', 'ach', 'crypto', 'stock'],
-	coins: [ETH, BTC]
+	coins: [ETH, BTC],
+	currencies: [{ code: 'USD' }]
 } as unknown as FormConfig & { readonly currency: string };
 
-const BOTH = { coin: true, stock: true };
-
-const US_FLAG = { mark: 'flag', country: 'us', src: FLAG_SRC.us };
-const APPLE = { mark: 'apple', src: APPLE_SRC };
-
-describe('the unit pill', () => {
+describe('the gift pill', () => {
 	it('is drawn as nothing where the form takes its currency alone', () => {
-		expect(unitPill(CONFIG, { coin: false, stock: false }, undefined)).toEqual({
+		expect(giftPill(CONFIG, undefined)).toEqual({
 			state: 'none',
 			code: 'USD',
 			name: 'USD',
@@ -56,94 +52,87 @@ describe('the unit pill', () => {
 		});
 	});
 
-	it('names the kinds the form takes besides its currency until the donor picks', () => {
-		const name = (offered: { coin: boolean; stock: boolean }) =>
-			unitPill(CONFIG, offered, undefined).name;
-
-		expect(name(BOTH)).toBe('Currency: USD. Also crypto and stocks');
-		expect(name({ coin: true, stock: false })).toBe('Currency: USD. Also crypto');
-		expect(name({ coin: false, stock: true })).toBe('Currency: USD. Also stocks');
-		expect(unitPill(CONFIG, BOTH, undefined).state).toBe('initial');
-	});
-
-	it('stacks the flag, then a BTC coin and the Apple mark for the kinds offered', () => {
-		expect(unitPill(CONFIG, BOTH, undefined).marks).toEqual([
-			US_FLAG,
-			{ mark: 'logo', src: BTC.logo },
-			APPLE
-		]);
-		expect(unitPill(CONFIG, { coin: false, stock: true }, undefined).marks).toEqual([
-			US_FLAG,
-			APPLE
-		]);
-	});
-
-	it('stacks no flag for a currency the table has none for', () => {
-		const yen = { ...CONFIG, currency: 'jpy' };
-		expect(unitPill(yen, { coin: false, stock: true }, undefined).marks).toEqual([APPLE]);
-	});
-
-	it('names and marks the picked unit alone, the currency included', () => {
-		expect(unitPill(CONFIG, BOTH, { kind: 'currency' })).toEqual({
+	it('names the picked currency by its code, and marks none', () => {
+		const euro = { ...CONFIG, currency: 'eur', currencies: [{ code: 'USD' }, { code: 'EUR' }] };
+		expect(giftPill(euro as unknown as typeof CONFIG, { kind: 'currency' })).toEqual({
 			state: 'picked',
-			code: 'USD',
-			name: 'Currency: USD',
-			marks: [US_FLAG]
+			code: 'EUR',
+			name: 'Currency: EUR',
+			marks: []
 		});
-		expect(unitPill(CONFIG, BOTH, { kind: 'coin', coin: 'btc' })).toEqual({
+	});
+
+	it('names and marks a picked coin or stock alone', () => {
+		expect(giftPill(CONFIG, { kind: 'coin', coin: 'btc' })).toEqual({
 			state: 'picked',
 			code: 'BTC',
 			name: 'Crypto: BTC',
 			marks: [{ mark: 'logo', src: BTC.logo }]
 		});
-		expect(unitPill(CONFIG, BOTH, { kind: 'stock', ticker: 'AAPL' })).toEqual({
+		expect(giftPill(CONFIG, { kind: 'stock', ticker: 'AAPL' })).toEqual({
 			state: 'picked',
 			code: 'AAPL',
 			name: 'Stock: AAPL',
-			marks: [APPLE]
+			marks: [{ mark: 'apple', src: APPLE_SRC }]
 		});
 	});
 
-	// a form embedded in a foreign page draws its flags and the Apple mark from no origin of its own,
-	// and an image's svg keeps its mask ids to itself, so two flags on one page never share one.
-	it('carries every mark as an image source, the flags and the Apple mark inline', () => {
-		const sources = unitPill(CONFIG, BOTH, undefined).marks.map((mark) => mark.src);
-		const [flag, coin, apple] = sources;
-
-		expect(coin).toBe(BTC.logo);
-		for (const inline of [flag, apple]) {
-			expect(inline).toMatch(/^data:image\/svg\+xml,/);
-			expect(decodeURIComponent(inline?.slice('data:image/svg+xml,'.length) ?? '')).toMatch(
-				/^<svg [^>]*xmlns="http:\/\/www\.w3\.org\/2000\/svg"/
-			);
-		}
-		expect(flag).not.toBe(apple);
-		expect(new Set((['us', 'eu', 'gb'] as const).map((country) => FLAG_SRC[country])).size).toBe(3);
-		expect(flag).toBe(FLAG_SRC.us);
-		expect(apple).toBe(APPLE_SRC);
+	// a form embedded in a foreign page draws the Apple mark from no origin of its own.
+	it('carries the Apple mark inline', () => {
+		expect(decodeURIComponent(APPLE_SRC)).toMatch(
+			/^data:image\/svg\+xml,<svg [^>]*xmlns="http:\/\/www\.w3\.org\/2000\/svg"/
+		);
 	});
 
-	// a 14px disc with no flag or logo draws no letter, so the pill carries no mark.
+	// a 14px disc with no logo draws no letter, so the pill carries no mark.
 	it('carries no mark for a coin with no logo or a ticker other than AAPL', () => {
-		expect(unitPill(CONFIG, BOTH, { kind: 'coin', coin: 'eth' }).marks).toEqual([]);
-		expect(unitPill(CONFIG, BOTH, { kind: 'stock', ticker: 'AAL' }).marks).toEqual([]);
+		expect(giftPill(CONFIG, { kind: 'coin', coin: 'eth' }).marks).toEqual([]);
+		expect(giftPill(CONFIG, { kind: 'stock', ticker: 'AAL' }).marks).toEqual([]);
 	});
 });
 
-describe('the currency table', () => {
-	it('names the US dollar and maps the three flagged currencies to their country', () => {
-		expect(currencyOf('usd', 'en-US')).toEqual({ code: 'USD', name: 'US dollar', country: 'us' });
-		expect(currencyOf('EUR', 'en-US')).toMatchObject({ code: 'EUR', country: 'eu' });
-		expect(currencyOf('gbp', 'en-US')).toMatchObject({ code: 'GBP', country: 'gb' });
+describe('a currency’s name in the list', () => {
+	it('is the locale’s plural with a capital first letter', () => {
+		expect(currencyOf('usd', 'en-US')).toEqual({ code: 'USD', name: 'US dollars' });
+		expect(currencyOf('EUR', 'en-US')).toEqual({ code: 'EUR', name: 'Euros' });
+		expect(currencyOf('jpy', 'en-US')).toEqual({ code: 'JPY', name: 'Japanese yen' });
 	});
 
-	it('has neither flag nor name of its own for any other code, and reads the name from Intl', () => {
-		const yen = currencyOf('jpy', 'en-US');
-		expect(yen).toEqual({
-			code: 'JPY',
-			name: new Intl.DisplayNames('en-US', { type: 'currency' }).of('JPY')
+	it('is the code where the locale has no name for it', () => {
+		expect(currencyOf('zzz', 'en-US')).toEqual({ code: 'ZZZ', name: 'ZZZ' });
+	});
+});
+
+describe('the words for a payment past what its method takes', () => {
+	const yen = { locale: 'en-US', currency: 'JPY' };
+	const PAYPAL = { method: 'paypal', frequency: 'monthly', mostMinor: 99_999 } as const;
+
+	it('states the limit over the span it is counted in, then the way past it', () => {
+		expect(limitWords({ ...PAYPAL, another: true }, yen)).toEqual({
+			reason: 'PayPal takes up to ¥99,999 a month',
+			remedy: 'To give more, choose another payment method'
 		});
-		expect(yen.name).not.toBe('JPY');
+		expect(limitWords({ ...PAYPAL, frequency: 'yearly', another: false }, yen)).toEqual({
+			reason: 'PayPal takes up to ¥99,999 a year',
+			remedy: null
+		});
+		expect(limitWords({ ...PAYPAL, frequency: 'one_time', another: false }, yen).reason).toBe(
+			'PayPal takes up to ¥99,999'
+		);
+	});
+
+	it('names what the donor can take off the total', () => {
+		const remedy = (lower: 'contribution' | 'fee' | null, another: boolean) =>
+			limitWords({ ...PAYPAL, another, lower }, yen, 'Better Giving').remedy;
+
+		expect(remedy('contribution', true)).toBe(
+			'Lower your contribution to Better Giving, or choose another payment method'
+		);
+		expect(remedy('contribution', false)).toBe('Lower your contribution to Better Giving');
+		expect(remedy('fee', true)).toBe(
+			'Turn off the processing fee, or choose another payment method'
+		);
+		expect(remedy('fee', false)).toBe('Turn off the processing fee');
 	});
 });
 

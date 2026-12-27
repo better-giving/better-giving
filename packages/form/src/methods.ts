@@ -5,10 +5,22 @@
 // and ./views.ts draws them. which rails are offered at all is the flow's (`methodIsPickable` in
 // ./checkout.machine.ts); a rail the picked currency does not take is still listed here, refused.
 
-import { methodInCurrency, type MethodCurrencyRefusal } from './currency';
+import {
+	type AmountBounds,
+	boundsIn,
+	currencyName,
+	giftCurrency,
+	methodInCurrency,
+	type MethodCurrencyRefusal
+} from './currency';
 import { estimateFee, feeRuleIn } from './fee';
 import { formatMinor, oneMajorUnit } from './money';
-import { PAYMENT_METHOD_LABELS, type FormConfig, type PaymentMethod } from './v1';
+import {
+	type FormConfig,
+	type FormCurrency,
+	PAYMENT_METHOD_LABELS,
+	type PaymentMethod
+} from './v1';
 
 /** what a rail costs the donor beside card: less, more, or nothing at all. */
 export type MethodCost = { readonly kind: 'saves' | 'more' | 'none'; readonly words: string };
@@ -38,31 +50,38 @@ export const TRIGGER_LABEL = 'Choose another payment method';
  * the words a refused row adds to its name, and the tag drawn at its end in sentence case, which
  * the tag's sheet sets in capitals (./registry/styles/option-row-css.usage.md).
  */
-const REFUSAL_WORDS: Readonly<Record<MethodCurrencyRefusal, { name: string; tag: string }>> = {
-	usd_only: { name: 'US dollars only', tag: 'USD only' }
-};
+function refusalWords(
+	reason: MethodCurrencyRefusal,
+	code: string,
+	locale: string
+): { readonly name: string; readonly tag: string } {
+	return reason === 'usd_only'
+		? { name: 'US dollars only', tag: 'USD only' }
+		: { name: `not in ${currencyName(code, locale)}`, tag: `Not in ${code}` };
+}
 
 /** what the first step stands on when the drawer lists its rows. */
 export type MethodStanding = {
 	/** the rails the drawer lists, in the order its rows take. */
 	readonly offered: readonly PaymentMethod[];
 	readonly picked: PaymentMethod | undefined;
-	/** the `FormCurrency.code` picked on the pill. */
-	readonly currency: string;
+	/** the currency picked on the pill. */
+	readonly currency: FormCurrency;
 	/** the gift of money on the draft, absent before there is one. */
 	readonly amountMinor: number | undefined;
 	readonly coversFee: boolean;
 };
 
-export function methodRows(
-	config: Pick<FormConfig, 'currencies' | 'locale'>,
-	standing: MethodStanding
-): readonly MethodRow[] {
+/** what a row is worded and priced from. */
+type RowConfig = Pick<FormConfig, 'currencies' | 'locale'> & AmountBounds;
+
+export function methodRows(config: RowConfig, standing: MethodStanding): readonly MethodRow[] {
 	return standing.offered.map((method) => {
 		const label = PAYMENT_METHOD_LABELS[method];
 		const taken = methodInCurrency(method, standing.currency);
 		const refusal = taken.ok ? null : taken.reason;
-		const words = refusal === null ? null : REFUSAL_WORDS[refusal];
+		const words =
+			refusal === null ? null : refusalWords(refusal, standing.currency.code, config.locale);
 		return {
 			method,
 			label,
@@ -82,31 +101,42 @@ export function methodRows(
  * rail, and one whose drawer lists no card has nothing to set it beside, so no difference is stated
  * then. `null` where there is nothing to state.
  *
- * a difference is stated only from one major unit of the currency up (`oneMajorUnit` in
- * ./money.ts): under it the rail changes what the donor pays by nothing they would weigh, and a row
- * saying so in pennies is a sum stated because it could be. "No fee" is not a sum and is not held
- * to the floor: it is a fact about the rail at every gift size.
+ * a difference is stated only from the floor up (`worthStating` below): under it the rail changes
+ * what the donor pays by nothing they would weigh, and a row saying so in pennies is a sum stated
+ * because it could be. "No fee" is not a sum and is not held to the floor: it is a fact about the
+ * rail at every gift size.
  */
 function costBesideCard(
-	config: Pick<FormConfig, 'currencies' | 'locale'>,
+	config: RowConfig,
 	standing: MethodStanding,
 	method: PaymentMethod
 ): MethodCost | null {
 	const { amountMinor, currency } = standing;
 	if (method === 'card' || amountMinor === undefined) return null;
 	const fee = (rail: PaymentMethod) =>
-		estimateFee(amountMinor, feeRuleIn(config.currencies, currency, rail))?.feeMinor ?? null;
+		estimateFee(amountMinor, feeRuleIn(config.currencies, currency.code, rail))?.feeMinor ?? null;
 	const own = fee(method);
 	const card = fee('card');
 	if (own === null || card === null || own === card) return null;
 	if (own === 0) return { kind: 'none', words: 'No fee' };
 	if (!standing.coversFee || !standing.offered.includes('card')) return null;
 	const difference = Math.abs(own - card);
-	if (difference < oneMajorUnit(config.locale, currency)) return null;
+	if (difference < worthStating(config, currency)) return null;
 	const money = formatMinor(difference, config.locale, currency);
 	return own < card
 		? { kind: 'saves', words: `Saves ${money}` }
 		: { kind: 'more', words: `${money} more` };
+}
+
+/**
+ * the smallest difference stated in `currency`: one major unit of the deployment's own, scaled to
+ * any other currency by its smallest gift over the own one's, so a form in US dollars does not
+ * state a difference of one yen.
+ */
+function worthStating(config: RowConfig, currency: FormCurrency): number {
+	const own = giftCurrency(config);
+	const smallest = (of: FormCurrency) => boundsIn(config, of).minAmountMinor;
+	return oneMajorUnit(config.locale, own) * (smallest(currency) / smallest(own));
 }
 
 /**

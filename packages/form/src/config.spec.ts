@@ -389,6 +389,15 @@ describe('a response with a safe reading', () => {
 		expect(Object.keys(config?.currencies[0]?.feeRules ?? {})).toEqual(['card']);
 	});
 
+	it('carries a fixed fee and a cap that are parts of a minor unit', () => {
+		const rules = {
+			card: { percent: 0.029, fixedMinor: 48.6 },
+			ach: { percent: 0.008, fixedMinor: 0, capMinor: 810.4 }
+		};
+
+		expect(readFormConfig(pricedAt(rules))?.currencies[0]?.feeRules).toEqual(rules);
+	});
+
 	it('carries a rail’s fee cap through', () => {
 		// the bound is what keeps a bank-debit gift past $625 from quoting more than the $5.00
 		// the processor takes, so dropping it silently would restore the over-collection on the
@@ -413,7 +422,7 @@ describe('a response with a safe reading', () => {
 		expect('capMinor' in (config?.currencies[0]?.feeRules.card ?? {})).toBe(false);
 	});
 
-	it('drops a rail whose cap is not a whole non-negative amount', () => {
+	it('drops a rail whose cap is not a non-negative amount', () => {
 		// a malformed bound is a malformed price, and it degrades the way every other one does:
 		// the rail is dropped and no fee line renders for it. keeping the rule with the cap
 		// stripped would quote the uncapped rate, which is the over-collection this field exists
@@ -421,7 +430,7 @@ describe('a response with a safe reading', () => {
 		const config = readFormConfig(
 			pricedAt({
 				card: { percent: 0.029, fixedMinor: 30 },
-				ach: { percent: 0.008, fixedMinor: 0, capMinor: 500.5 },
+				ach: { percent: 0.008, fixedMinor: 0, capMinor: null },
 				apple_pay: { percent: 0.029, fixedMinor: 30, capMinor: -500 },
 				google_pay: { percent: 0.029, fixedMinor: 30, capMinor: 'none' }
 			})
@@ -652,6 +661,57 @@ describe('the currencies a form offers', () => {
 		});
 
 		expect(config?.currencies[0]?.suggestedAmountsMinor).toEqual([2000]);
+	});
+
+	const YEN = {
+		...EUR,
+		code: 'JPY',
+		decimals: 0,
+		minAmountMinor: 810,
+		maxAmountMinor: 8_100_000,
+		maxContributionMinor: 810_000,
+		suggestedAmountsMinor: [4100, 8100],
+		amountLabels: { '4100': 'Feeds a family' },
+		methods: { card: {}, paypal: { maxRecurringTotalMinor: 99_999 } }
+	};
+	const offering = (...others: readonly unknown[]) =>
+		readFormConfig({ ...RESPONSE, currencies: [...RESPONSE.currencies, ...others] });
+
+	it('carries what a currency states of its own beside its presets and its price', () => {
+		expect(offering(YEN)?.currencies[1]).toStrictEqual(YEN);
+	});
+
+	it('holds a currency’s presets to its own bounds where it has them', () => {
+		const presets = [500, 4100, 9_000_000];
+		expect(offering({ ...YEN, suggestedAmountsMinor: presets })?.currencies[1]).toMatchObject({
+			suggestedAmountsMinor: [4100]
+		});
+	});
+
+	// read past one of these, a gift is charged in another unit than the one typed, or taken at an
+	// amount its currency refuses.
+	it.each([
+		['decimals that are not a whole number', { decimals: 1.5 }],
+		['more decimals than any currency has', { decimals: 5 }],
+		['a smallest gift that is no amount', { minAmountMinor: '810' }],
+		['a smallest gift past the largest', { minAmountMinor: 9_000_000 }]
+	])('drops a currency with %s', (_, over) => {
+		expect(offering({ ...YEN, ...over })?.currencies.map(({ code }) => code)).toEqual(['USD']);
+	});
+
+	it('keeps a rail whose limit is unreadable, with no limit', () => {
+		const methods = { card: { maxTotalMinor: 'none' }, cheque: {} };
+		expect(offering({ ...YEN, methods })?.currencies[1]?.methods).toEqual({ card: {} });
+	});
+
+	it('opens on the currency named where the form offers it, and on its own otherwise', () => {
+		const opening = (openingCurrency: unknown) =>
+			readFormConfig({ ...RESPONSE, currencies: [...RESPONSE.currencies, YEN], openingCurrency })
+				?.openingCurrency;
+
+		expect(opening('jpy')).toBe('JPY');
+		expect(opening('GBP')).toBeUndefined();
+		expect(opening(undefined)).toBeUndefined();
 	});
 });
 

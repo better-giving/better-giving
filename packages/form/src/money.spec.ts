@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
 	currencySymbol,
+	formatBare,
+	formatBareOffer,
 	formatFigure,
 	formatMinor,
 	formatOffer,
@@ -9,8 +11,7 @@ import {
 } from './money';
 
 // node pool: `Intl` is a platform primitive, not a DOM one, so every claim here is assertable
-// without a browser. what a real browser adds is a different set of locale data, which is why
-// nothing below asserts an exact separator or an exact symbol placement.
+// without a browser. what a real browser adds is a different set of locale data.
 
 describe('the minor-unit exponent', () => {
 	it('reads two for a currency that has cents', () => {
@@ -99,22 +100,20 @@ describe('formatting the figure alone', () => {
 		expect(formatFigure(2750, 'en-US', 'USD')).toBe('27.50');
 	});
 
-	// and no grouping either. a tile keeps its separators — `$1,000` there is a label, and a label is
-	// read rather than edited — but this goes into a text box a donor puts a caret into, where a
-	// character nothing they typed put there is one they have to type around.
-	it('groups nothing, in a locale that groups and in one that groups the other way round', () => {
-		expect(formatFigure(100_000, 'en-US', 'USD')).toBe('1000');
-		expect(formatFigure(123_456_789, 'en-US', 'USD')).toBe('1234567.89');
-		expect(formatFigure(100_050, 'de-DE', 'EUR')).toBe('1000,50');
-		expect(formatFigure(1_234_567, 'ja-JP', 'JPY')).toBe('1234567');
+	// grouped as the box groups what is typed into it (./typed.ts), so a press and a donor typing the
+	// same amount leave the same text.
+	it('groups its digits, in a locale that groups and in one that groups the other way round', () => {
+		expect(formatFigure(100_000, 'en-US', 'USD')).toBe('1,000');
+		expect(formatFigure(123_456_789, 'en-US', 'USD')).toBe('1,234,567.89');
+		expect(formatFigure(100_050, 'de-DE', 'EUR')).toBe('1.000,50');
+		expect(formatFigure(1_234_567, 'ja-JP', 'JPY')).toBe('1,234,567');
 	});
 
 	// the round trip is the whole point of it: the two controls are two views of one number, so
 	// what a press writes has to be what the box would have read back off a donor typing it.
 	it('writes what the box reads back, in a locale that groups the other way round', () => {
-		// both directions, and the second is the one the ungrouped figure could have broken: a value
-		// written without separators and read back by a parser that expected them is exactly the shape
-		// of the thousandths defect this sweep was added for.
+		// both directions: a separator written to group and read back as a decimal point is a gift a
+		// thousandth of the one the box shows.
 		for (const [locale, currency] of [
 			['en-US', 'USD'],
 			['de-DE', 'EUR'],
@@ -139,6 +138,38 @@ describe('formatting the figure alone', () => {
 	});
 });
 
+describe('a currency counted in the decimals it is given with', () => {
+	// the payment service counts a rupiah in hundredths, and no locale writes them.
+	const RUPIAH = { code: 'IDR', decimals: 2 };
+	const YEN = { code: 'JPY', decimals: 0 };
+
+	it('reads and writes minor units at those decimals', () => {
+		expect(minorUnitDigits('en-US', RUPIAH)).toBe(2);
+		expect(parseMinor('28,320,000', 'en-US', RUPIAH)).toBe(2_832_000_000);
+		expect(formatFigure(2_832_000_000, 'en-US', RUPIAH)).toBe('28,320,000');
+		expect(formatOffer(8_100, 'en-US', YEN)).toBe('¥8,100');
+	});
+
+	it('writes a zero fraction in no statement of a currency the locale writes none for', () => {
+		expect(formatMinor(2_832_000_000, 'en-US', RUPIAH)).toBe('IDR\u00a028,320,000');
+		expect(formatMinor(2_832_000_050, 'en-US', RUPIAH)).toBe('IDR\u00a028,320,000.50');
+		expect(formatMinor(2_500, 'en-US', { code: 'USD', decimals: 2 })).toBe('$25.00');
+	});
+
+	it('writes the number alone where the locale has no sign for the currency', () => {
+		expect(formatBare(2_832_000_000, 'en-US', RUPIAH)).toBe('28,320,000');
+		expect(formatBare(2_550, 'en-US', 'CHF')).toBe('25.50');
+		expect(formatBareOffer(2_500, 'en-US', 'CHF')).toBe('25');
+		expect(formatBare(2_500, 'en-US', 'USD')).toBe('$25.00');
+	});
+
+	it('reads three digits after a separator as a group, where there are no decimals to write', () => {
+		expect(parseMinor('25.000', 'en-US', RUPIAH)).toBe(2_500_000);
+		expect(parseMinor('25.000.000', 'en-US', RUPIAH)).toBe(2_500_000_000);
+		expect(parseMinor('8.100', 'en-US', YEN)).toBe(8_100);
+	});
+});
+
 describe('the symbol a currency is written with', () => {
 	it('reads the symbol the locale writes', () => {
 		expect(currencySymbol('en-US', 'USD')).toBe('$');
@@ -158,6 +189,17 @@ describe('the symbol a currency is written with', () => {
 describe('reading what a donor typed', () => {
 	it('reads a whole number of major units', () => {
 		expect(parseMinor('25', 'en-US', 'USD')).toBe(2500);
+	});
+
+	it('reads a decimal point pressed twice as the one it was pressed for', () => {
+		expect(parseMinor('25..50', 'en-US', 'USD')).toBe(2550);
+		expect(parseMinor('25.50.', 'en-US', 'USD')).toBe(2550);
+		expect(parseMinor('25,,50', 'de-DE', 'USD')).toBe(2550);
+	});
+
+	it('reads a repeated separator with whole groups between as grouping', () => {
+		expect(parseMinor('1.234.567', 'en-US', 'USD')).toBe(123_456_700);
+		expect(parseMinor('12,34,567', 'en-IN', 'INR')).toBe(123_456_700);
 	});
 
 	it('reads a decimal point as a decimal point', () => {

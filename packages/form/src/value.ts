@@ -34,9 +34,11 @@
 // re-answering a question the projection has already answered for it, which is the second copy the
 // pair above exists to prevent.
 
+import { type AmountBounds, boundsIn, currencyGivenIn, methodInCurrency } from './currency';
 import {
 	WALLET_METHODS,
 	type FormConfig,
+	type FormCurrency,
 	type Frequency,
 	type PaymentMethod,
 	type TributeKind,
@@ -106,9 +108,8 @@ export type AmountDraft = {
 	readonly programId?: string | undefined;
 	/**
 	 * what the donor gives, absent until they pick it from the unit panel or the drawer, or the step
-	 * opens on a coin or stock (`openingDraft` in ./checkout.machine.ts): absent is the deployment's own
-	 * currency, the default, and a pick of that currency again is present, which is the one difference
-	 * between the pill's initial and picked states.
+	 * opens on a coin or stock (`openingDraft` in ./checkout.machine.ts). absent is money, as
+	 * `{ kind: 'currency' }` is, in the currency `currency` below gives.
 	 */
 	readonly unit?: GiftUnit | undefined;
 	/**
@@ -120,7 +121,7 @@ export type AmountDraft = {
 	readonly quantity?: string | undefined;
 	/**
 	 * the `FormCurrency.code` the donor picked on the pill, absent while they give in the one the form
-	 * opens on (`giftCurrency` in ./currency.ts).
+	 * opens on (`openingCurrency` in ./currency.ts).
 	 */
 	readonly currency?: string | undefined;
 	/**
@@ -187,19 +188,23 @@ export function withoutRuledOut(config: FormConfig, ruledOut: RuledOut): FormCon
 
 /**
  * the rail the first step stands on before the donor picks one: the first the form serves that takes
- * a gift at `frequency`, a coin or stock only where the step offers one (`inKind`). a wallet is
- * passed over for any other rail, since only a device that has it can pay with it.
+ * a gift at `frequency` in `currency`, a coin or stock only where the step offers one (`inKind`). a
+ * wallet is passed over for any other rail, since only a device that has it can pay with it. where no
+ * rail takes the currency at that cadence it is the first that takes the cadence.
  */
 export function restingRail(
 	config: Pick<FormConfig, 'paymentMethods' | 'frequencies' | 'methodFrequencies'>,
 	frequency: Frequency | undefined,
-	inKind: { readonly coin: boolean; readonly stock: boolean }
+	inKind: { readonly coin: boolean; readonly stock: boolean },
+	currency: FormCurrency
 ): PaymentMethod | undefined {
-	const takes = config.paymentMethods.filter((method) => {
+	const atCadence = config.paymentMethods.filter((method) => {
 		if (!frequenciesOn(config, method).includes(frequency ?? 'one_time')) return false;
 		if (method === 'crypto') return inKind.coin;
 		return method === 'stock' ? inKind.stock : true;
 	});
+	const inCurrency = atCadence.filter((method) => methodInCurrency(method, currency).ok);
+	const takes = inCurrency.length > 0 ? inCurrency : atCadence;
 	return takes.find((method) => method !== 'apple_pay' && method !== 'google_pay') ?? takes[0];
 }
 
@@ -216,9 +221,9 @@ export function cadenceIsOpen(
 }
 
 /**
- * what a gift is given in: the deployment's own currency, a coin as `PayableCoin.coin` names it, or
- * shares of a ticker as `GET /api/v1/forms/:id/tickers` names it (`StockPledgeRequest.ticker` in
- * ./v1.ts).
+ * what a gift is given in: money (`AmountDraft.currency` says which), a coin as `PayableCoin.coin`
+ * names it, or shares of a ticker as `GET /api/v1/forms/:id/tickers` names it
+ * (`StockPledgeRequest.ticker` in ./v1.ts).
  */
 export type GiftUnit =
 	| { readonly kind: 'currency' }
@@ -422,11 +427,14 @@ export type Payer = {
  * `note` is the conditional one: the step asks for it only where the donor asked for it first, and
  * a draft that never opened one is never short of it.
  *
- * `amount` is a gift outside the form's bounds or not chosen: in the currency, or a coin amount whose
- * estimate is outside them; `quantity` is the one box a coin amount or a share count is typed in, not
- * yet one the gift can be decided at. the two are apart because only the first has a sentence: the
- * bounds are the currency's, and no copy names a quantity that is missing, so a renderer marks that
- * box alone.
+ * `amount` is a gift not chosen or outside the bounds in its currency (`boundsIn` in ./currency.ts),
+ * or a coin amount whose estimate is outside them; `quantity` is the one box a coin amount or a share
+ * count is typed in, not yet one the gift can be decided at. the two are apart because only the first
+ * has a sentence: the bounds are the currency's, and no copy names a quantity that is missing, so a
+ * renderer marks that box alone.
+ *
+ * `limit` is a gift inside the bounds and past the most the picked rail takes in one payment
+ * (`mostOn` in ./currency.ts).
  *
  * `cents` is a gift inside the bounds and off the step the rail grants in (`FeeRule.roundUpMinor` in
  * ./v1.ts): a donor-advised fund's window opens on the whole dollars and drops the rest, so the donor
@@ -436,6 +444,7 @@ export type AmountDecision =
 	/** a stock picked with no ticker named yet: the pill is what names one. */
 	| 'unit'
 	| 'amount'
+	| 'limit'
 	| 'cents'
 	| 'quantity'
 	| 'note'
@@ -480,14 +489,16 @@ export const MAX_TRIBUTE_EMAIL = 320;
  * not one a press can be refused for. `completeAmount` below still narrows the field, which is a
  * type doing its job rather than a rule anybody reports.
  *
- * `stepMinor` is the step the picked rail grants in, absent where it takes the minor unit.
+ * `rail` is what the picked rail holds the amount to: the step it grants in and the most it takes, each
+ * absent where it has none.
  */
 export function missingAmountDecisions(
 	draft: AmountDraft,
 	config: FormConfig,
 	pricedMinor: number | null = null,
-	stepMinor = 1
+	rail: { readonly stepMinor?: number | undefined; readonly mostMinor?: number } = {}
 ): readonly AmountDecision[] {
+	const { stepMinor = 1, mostMinor = Number.POSITIVE_INFINITY } = rail;
 	const { note } = draft;
 	const missing: AmountDecision[] = [];
 	const giftMinor = giftMinorOf(draft, config, pricedMinor);
@@ -500,7 +511,8 @@ export function missingAmountDecisions(
 			canonicalDecimal(draft.quantity ?? '') !== null &&
 			pricedMinor !== null;
 		missing.push(isInKind(draft.unit) && !priced ? 'quantity' : 'amount');
-	} else if (giftMinor % stepMinor !== 0) missing.push('cents');
+	} else if (giftMinor > mostMinor) missing.push('limit');
+	else if (giftMinor % stepMinor !== 0) missing.push('cents');
 	// trimmed, because that is what `completeAmount` carries: a note of spaces reaches the endpoint
 	// as nothing at all, so accepting it here would be a press refused nowhere and a note nobody
 	// sent. an absent note is a donor who asked for none and is short of nothing.
@@ -512,7 +524,7 @@ export function missingAmountDecisions(
 /**
  * the gift in minor units this draft decides, or `null` while its amount is not decided.
  *
- * in the currency it is the amount chosen, within the form's bounds. a coin's is `pricedMinor`, the
+ * in a currency it is the amount chosen, within the bounds on it there. a coin's is `pricedMinor`, the
  * estimate of its typed quantity, held to the same bounds the endpoint re-reads, so a quantity with no
  * estimate is an amount not yet decided. a stock gift states shares and no amount, so its figure is 0
  * once the share count is one the endpoint takes.
@@ -530,19 +542,15 @@ function giftMinorOf(
 				? null
 				: pricedMinor
 			: draft.amountMinor;
-	if (amountMinor === undefined || amountMinor === null || !isWithinBounds(amountMinor, config)) {
-		return null;
-	}
-	return amountMinor;
+	if (amountMinor === undefined || amountMinor === null) return null;
+	const bounds = boundsIn(config, currencyGivenIn(config, draft));
+	return isWithinBounds(amountMinor, bounds) ? amountMinor : null;
 }
 
-/** a whole figure in minor units inside the form's bounds, which the endpoint re-reads. */
-export function isWithinBounds(
-	minor: number,
-	config: Pick<FormConfig, 'minAmountMinor' | 'maxAmountMinor'>
-): boolean {
+/** a whole figure in minor units inside a currency's bounds, which the endpoint re-reads. */
+export function isWithinBounds(minor: number, bounds: AmountBounds): boolean {
 	return (
-		Number.isInteger(minor) && minor >= config.minAmountMinor && minor <= config.maxAmountMinor
+		Number.isInteger(minor) && minor >= bounds.minAmountMinor && minor <= bounds.maxAmountMinor
 	);
 }
 

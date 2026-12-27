@@ -29,6 +29,7 @@
 //
 // no framework, no DOM, no network: this reads a value someone else fetched.
 
+import type { AmountBounds } from './currency';
 import {
 	FREQUENCIES,
 	PAYMENT_METHODS,
@@ -40,6 +41,7 @@ import {
 	type FormGoal,
 	type FormCurrency,
 	type Frequency,
+	type MethodLimits,
 	type PayableCoin,
 	type PaymentMethod,
 	type Provider
@@ -60,6 +62,10 @@ function text(value: unknown): string | null {
 
 function wholeAtLeast(value: unknown, floor: number): number | null {
 	return typeof value === 'number' && Number.isSafeInteger(value) && value >= floor ? value : null;
+}
+
+function numberAtLeast(value: unknown, floor: number): number | null {
+	return typeof value === 'number' && Number.isFinite(value) && value >= floor ? value : null;
 }
 
 function list(value: unknown): readonly unknown[] {
@@ -157,7 +163,7 @@ function providers(value: unknown): readonly Provider[] {
  *
  * the cap is optional and stays optional. absent it is carried through absent, because a bound
  * defaulted to zero would price every uncapped rail at its flat charge alone; present it is a
- * whole non-negative amount or the whole rule goes, because a rule kept with a malformed cap
+ * non-negative amount or the whole rule goes, because a rule kept with a malformed cap
  * stripped quotes the uncapped rate, which is the over-collection the field exists to prevent.
  *
  * the rounding step is read the same way, as a whole positive amount: a step of nothing rounds to
@@ -169,9 +175,9 @@ function feeRule(value: unknown): FeeRule | null {
 	if (source === null) return null;
 	const { percent, fixedMinor, capMinor, roundUpMinor } = source;
 	if (typeof percent !== 'number' || !Number.isFinite(percent) || percent < 0) return null;
-	const fixed = wholeAtLeast(fixedMinor, 0);
+	const fixed = numberAtLeast(fixedMinor, 0);
 	if (fixed === null) return null;
-	const cap = capMinor === undefined ? undefined : wholeAtLeast(capMinor, 0);
+	const cap = capMinor === undefined ? undefined : numberAtLeast(capMinor, 0);
 	const step = roundUpMinor === undefined ? undefined : wholeAtLeast(roundUpMinor, 1);
 	if (cap === null || step === null) return null;
 	return {
@@ -203,29 +209,76 @@ function feeRules(value: unknown): FeeRules {
 /** an ISO 4217 code: three letters, read in capitals whatever case arrived. */
 const CURRENCY_CODE = /^[A-Za-z]{3}$/;
 
+/** the most decimals a currency has: `CLF` counts four. */
+const MOST_DECIMALS = 4;
+
+/** the rails that take a currency, each with its readable limits, `{}` where no list is stated. */
+function methodsIn(value: unknown): Pick<FormCurrency, 'methods'> {
+	const source = record(value);
+	if (source === null) return {};
+	const methods: Partial<Record<PaymentMethod, MethodLimits>> = {};
+	for (const method of PAYMENT_METHODS) {
+		const limits = record(source[method]);
+		if (limits === null) continue;
+		const most = wholeAtLeast(limits.maxTotalMinor, 1);
+		const mostRecurring = wholeAtLeast(limits.maxRecurringTotalMinor, 1);
+		methods[method] = {
+			...(most === null ? {} : { maxTotalMinor: most }),
+			...(mostRecurring === null ? {} : { maxRecurringTotalMinor: mostRecurring })
+		};
+	}
+	return { methods };
+}
+
+/**
+ * one currency, or `null` where its code, its decimals or its bounds are unreadable: read past any of
+ * them, a gift would be charged in another unit than the one typed, or taken at an amount the
+ * currency refuses.
+ *
+ * presets are held to the bounds: a tile the bounds would refuse does nothing when pressed.
+ */
+function currency(value: unknown, form: AmountBounds): FormCurrency | null {
+	const source = record(value);
+	const code = source === null ? null : text(source.code);
+	if (source === null || code === null || !CURRENCY_CODE.test(code)) return null;
+	const { decimals, minAmountMinor, maxAmountMinor } = source;
+	const places = decimals === undefined ? undefined : wholeAtLeast(decimals, 0);
+	const least = minAmountMinor === undefined ? undefined : wholeAtLeast(minAmountMinor, 1);
+	const most = maxAmountMinor === undefined ? undefined : wholeAtLeast(maxAmountMinor, 1);
+	if (places === null || (places ?? 0) > MOST_DECIMALS || least === null || most === null) {
+		return null;
+	}
+	const [min, max] = [least ?? form.minAmountMinor, most ?? form.maxAmountMinor];
+	if (min > max) return null;
+	const contribution = wholeAtLeast(source.maxContributionMinor, 1);
+	return {
+		code: code.toUpperCase(),
+		suggestedAmountsMinor: list(source.suggestedAmountsMinor)
+			.map((amount) => wholeAtLeast(amount, min))
+			.filter((amount): amount is number => amount !== null && amount <= max),
+		feeRules: feeRules(source.feeRules),
+		...(places === undefined ? {} : { decimals: places }),
+		...(least === undefined ? {} : { minAmountMinor: least }),
+		...(most === undefined ? {} : { maxAmountMinor: most }),
+		...(contribution === null ? {} : { maxContributionMinor: contribution }),
+		...amountLabels(source.amountLabels),
+		...methodsIn(source.methods)
+	};
+}
+
 /**
  * the currencies a gift may be given in, holding only the entries it could read, each code once.
  *
  * an unreadable entry is dropped rather than refusing the config, for `providers`' reason: every
  * currency still on the list is one the form can price and present. a code served twice keeps its
- * first entry, so the pill never offers one currency at two prices. presets are held to the form's
- * bounds as `readFormConfig` holds them: a tile the bounds would refuse does nothing when pressed.
+ * first entry, so the pill never offers one currency at two prices.
  */
-function currencies(value: unknown, minMinor: number, maxMinor: number): readonly FormCurrency[] {
+function currencies(value: unknown, form: AmountBounds): readonly FormCurrency[] {
 	const entries: FormCurrency[] = [];
 	for (const entry of list(value)) {
-		const source = record(entry);
-		const code = source === null ? null : text(source.code);
-		if (source === null || code === null || !CURRENCY_CODE.test(code)) continue;
-		const upper = code.toUpperCase();
-		if (entries.some((held) => held.code === upper)) continue;
-		entries.push({
-			code: upper,
-			suggestedAmountsMinor: list(source.suggestedAmountsMinor)
-				.map((amount) => wholeAtLeast(amount, minMinor))
-				.filter((amount): amount is number => amount !== null && amount <= maxMinor),
-			feeRules: feeRules(source.feeRules)
-		});
+		const readable = currency(entry, form);
+		if (readable === null || entries.some((held) => held.code === readable.code)) continue;
+		entries.push(readable);
 	}
 	return entries;
 }
@@ -457,8 +510,9 @@ export function readFormConfig(value: unknown): FormConfig | null {
 	if (minAmountMinor === null || maxAmountMinor === null) return null;
 	if (minAmountMinor > maxAmountMinor) return null;
 	// a form offering no currency is one no amount can be given in.
-	const [opening, ...others] = currencies(source.currencies, minAmountMinor, maxAmountMinor);
-	if (opening === undefined) return null;
+	const [own, ...others] = currencies(source.currencies, { minAmountMinor, maxAmountMinor });
+	if (own === undefined) return null;
+	const opensOn = text(source.openingCurrency)?.toUpperCase();
 
 	const frequencies: readonly Frequency[] = vocabulary(source.frequencies, FREQUENCIES);
 	const payableCoins = coins(source.coins);
@@ -485,7 +539,11 @@ export function readFormConfig(value: unknown): FormConfig | null {
 	return {
 		formId,
 		providers: paymentProviders,
-		currencies: [opening, ...others],
+		currencies: [own, ...others],
+		// one the form does not take is dropped, and the form opens on its own.
+		...(opensOn !== undefined && others.some((offered) => offered.code === opensOn)
+			? { openingCurrency: opensOn }
+			: {}),
 		minAmountMinor,
 		maxAmountMinor,
 		frequencies,

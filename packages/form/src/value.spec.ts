@@ -5,10 +5,11 @@ import {
 	completePayer,
 	missingAmountDecisions,
 	payerCoversFee,
+	restingRail,
 	DEFAULT_COVERS_FEE,
 	OPENED_TRIBUTE
 } from './value';
-import type { FormConfig } from './v1';
+import type { FormConfig, FormCurrency } from './v1';
 
 // node pool, no browser — every rule here is decidable from a draft and a config, which is
 // what lets the machine's guards be one function call rather than a paragraph of conditions
@@ -309,6 +310,51 @@ describe('missingAmountDecisions', () => {
 				CONFIG
 			)
 		).toEqual(['amount', 'note', 'tribute-honoree', 'tribute-notify-name']);
+	});
+});
+
+describe('a currency with bounds and rails of its own', () => {
+	const YEN: FormCurrency = {
+		...CONFIG.currencies[0],
+		code: 'JPY',
+		decimals: 0,
+		minAmountMinor: 810,
+		maxAmountMinor: 8_100_000,
+		methods: { card: {} }
+	};
+	const FORM: FormConfig = {
+		...CONFIG,
+		currencies: [...CONFIG.currencies, YEN],
+		paymentMethods: ['ach', 'card']
+	};
+	const NONE = { coin: false, stock: false };
+
+	it('holds an amount to the bounds of the currency it is given in', () => {
+		const short = (amountMinor: number, currency: string) =>
+			missingAmountDecisions({ amountMinor, currency, frequency: 'one_time' }, FORM);
+		expect(short(809, 'USD')).toEqual([]);
+		expect(short(809, 'JPY')).toEqual(['amount']);
+		expect(short(8_100_000, 'JPY')).toEqual([]);
+		expect(short(8_100_000, 'USD')).toEqual(['amount']);
+	});
+
+	it('names the limit for an amount the form takes and the rail does not', () => {
+		const short = (amountMinor: number) =>
+			missingAmountDecisions({ amountMinor, frequency: 'one_time' }, FORM, null, {
+				mostMinor: 100_000
+			});
+		expect(short(100_000)).toEqual([]);
+		expect(short(100_001)).toEqual(['limit']);
+		expect(short(5_000_001)).toEqual(['amount']);
+	});
+
+	it('rests on the first rail that takes the currency', () => {
+		expect(restingRail(FORM, 'one_time', NONE, CONFIG.currencies[0])).toBe('ach');
+		expect(restingRail(FORM, 'one_time', NONE, YEN)).toBe('card');
+	});
+
+	it('rests on a rail that takes the cadence where none takes the currency', () => {
+		expect(restingRail({ ...FORM, paymentMethods: ['ach'] }, 'one_time', NONE, YEN)).toBe('ach');
 	});
 });
 

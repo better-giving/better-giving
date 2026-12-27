@@ -1363,6 +1363,38 @@ describe('the caret when one takeover replaces another', () => {
 	});
 });
 
+// eight digits and their separators are wider than a third of a phone's card at the tile's own size.
+it('keeps every suggested amount inside its tile, however many digits it has', async () => {
+	const [own] = CONFIG.currencies;
+	const host = await mount({
+		...CONFIG,
+		currencies: [
+			{
+				...own,
+				code: 'VND',
+				decimals: 0,
+				suggestedAmountsMinor: [650_000, 1_300_000, 2_600_000, 6_500_000, 13_000_000]
+			}
+		],
+		minAmountMinor: 26_000,
+		maxAmountMinor: 260_000_000
+	});
+	host.style.fontFamily = 'monospace';
+	host.style.inlineSize = '355px';
+	window.dispatchEvent(new Event('resize'));
+	await new Promise(requestAnimationFrame);
+	await new Promise(requestAnimationFrame);
+
+	const tiles = [...shadow(host).querySelectorAll<HTMLElement>('[part~="amount-option"]')];
+	expect(tiles).toHaveLength(6);
+	for (const tile of tiles) {
+		const box = tile.getBoundingClientRect();
+		const words = (tile.querySelector('input + *') as HTMLElement).getBoundingClientRect();
+		expect(words.left, tile.textContent ?? '').toBeGreaterThanOrEqual(box.left);
+		expect(words.right, tile.textContent ?? '').toBeLessThanOrEqual(box.right);
+	}
+});
+
 // arrow keys check a radio as they move onto it, so the other tile is chosen by a keyboard donor
 // passing through the group as much as by one deciding on it. the box opens either way, but only a
 // pointer press on the tile is a donor reaching for the box: a caret pulled out of the group by an
