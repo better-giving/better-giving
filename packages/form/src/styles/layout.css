@@ -739,32 +739,31 @@ form {
  * box is set at its own `rem` step (../registry/styles/field-css.css), so an `em` step resolved on it
  * is a length of that box rather than of the column. the sentence is drawn at `--_t-sm`, and every
  * step is an `em`, so the two steps resolved on it would be that rung's fraction of the column's; the
- * difference is scaled back by `--_t-sm`'s own multiplier to land at the column's length. "stands as
- * close under each thing the amount step refuses" in ./parts.browser.spec.ts measures it against
+ * difference is scaled back by `--_t-sm`'s own multiplier to land at the column's length. "stands
+ * close under its box, nearer it than the next row" in ./parts.browser.spec.ts measures it against
  * `--_sp1`, and goes red if the rung moves.
  *
  * the gap taken back is `--_column-gap`, which every column a refusal stands in states on itself and
  * spends as its `gap`, so a column drawn at another step keeps its refusals at `--_sp1` (the
  * tribute's body, above). a column nested in another states its own and never reads its parent's.
  *
- * the four columns a refusal stands in: a row, a disclosure's body, the honoree's dedication, and
- * the amount group, where the sentence stands under the tray with the entry's hidden label out of
- * flow between the two. on the dedication's wide layout the select shares the name's line and the
- * sentence spans the row under both, so a margin on the sentence moves it and holds neither box's
- * track open. the sentence under the amount's tray has a step of its own (the rule after this one).
- * the amount group's tray is an inline-size container, and chromium drops every box
- * inside one whose margin is switched through `:has()` — the tiles lose their rects while their
- * computed `display` still reads as drawn — so no rule here is gated on the sentence being shown: a
- * hidden sentence is `display: none`, and the margin needs no gate.
+ * the three columns such a refusal stands in: a row, a disclosure's body and the honoree's dedication.
+ * on the dedication's wide layout the select shares the name's line and the sentence spans the row
+ * under both, so a margin on the sentence moves it and holds neither box's track open.
  */
-:is(.field-row, .disclosure-inner, .dedication) > [part~='field'] ~ .message,
-.group > .tiles ~ .message {
+:is(.field-row, .disclosure-inner, .dedication) > [part~='field'] ~ .message {
 	margin-block-start: calc((var(--_sp1) - var(--_column-gap)) / 0.875);
 }
 
 /*
- * a refusal of money stands a step further off what it refuses. it is set at the column's own size,
- * so both steps come to the column's lengths with nothing to scale back.
+ * a refusal of money stands a step further off the amount's tray, with the entry's hidden label out of
+ * flow between the two. it is set at the column's own size, so both steps come to the column's lengths
+ * with nothing to scale back.
+ *
+ * the tray is an inline-size container, and chromium drops every box inside one whose margin is
+ * switched through `:has()` — the tiles lose their rects while their computed `display` still reads as
+ * drawn — so the rule is not gated on the sentence being shown: a hidden sentence is `display: none`,
+ * and the margin needs no gate.
  */
 .group > .tiles ~ .message.money {
 	margin-block-start: calc(var(--_sp2) - var(--_column-gap));

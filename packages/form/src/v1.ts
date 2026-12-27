@@ -533,8 +533,8 @@ export type FormConfig = {
 	 *
 	 * a caption on the tile whose amount matches in the first currency, and nothing else: another
 	 * currency states its own (`FormCurrency.amountLabels`), and a tile with no entry draws its
-	 * figure alone. ./config.ts drops an entry whose key is not a
-	 * whole positive number or whose words are blank, and an empty map as none.
+	 * figure alone. ./config.ts drops an entry whose key is not a whole positive number or whose words
+	 * are blank, and an empty map as none.
 	 */
 	readonly amountLabels?: Readonly<Record<string, string>>;
 	/**
@@ -596,7 +596,7 @@ export type FormConfig = {
 	 *
 	 * a deployment offers one only beside a `sponsor`. ./config.ts drops one that arrives without a
 	 * sponsor, or whose rates it cannot read, and the form asks for the gift alone. what a quote
-	 * takes and refuses is `QuoteRequest.contributionMinor`'s, up to `MAX_CONTRIBUTION_MINOR`.
+	 * takes and refuses is `QuoteRequest.contributionMinor`'s.
 	 */
 	readonly contribution?: Contribution;
 };
@@ -770,8 +770,9 @@ export type Pledge =
 	  };
 
 /**
- * the largest `QuoteRequest.contributionMinor` a quote takes, in minor units: $5,000.00. a value
- * above this is refused, not rounded.
+ * the largest `QuoteRequest.contributionMinor` a quote takes in a currency that states no
+ * `FormCurrency.maxContributionMinor`, in minor units: $5,000.00 in `USD`. a value above it is
+ * refused, not rounded.
  */
 export const MAX_CONTRIBUTION_MINOR = 500_000;
 
@@ -954,7 +955,7 @@ export type QuoteRequest = {
 	 *
 	 * `amountMinor` keeps meaning the gift alone. the quote charges the contribution on top, so the
 	 * gift is still `Quote.totalMinor - Quote.feeMinor - Quote.contributionMinor`. a non-zero value
-	 * is a whole number up to `MAX_CONTRIBUTION_MINOR`, and is taken only where the
+	 * is a whole number up to its currency's cap (`maxContributionIn`), and is taken only where the
 	 * config served `contribution`, beside a one-time gift that is not `daf`, on a rail the sponsor
 	 * processes. the endpoint refuses one, with no `error` code, where the sponsor cannot take it: on
 	 * a gift that repeats, on `daf`, on `crypto` and on any rail the sponsor does not process. it

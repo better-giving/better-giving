@@ -1361,13 +1361,18 @@ function pickedRail(state: State): PaymentMethod | undefined {
 
 /**
  * the rails whose press is the processor's own control in the payment box, so Donate is not drawn
- * beside it: a wallet's button (./embed/wallet-button.ts) and a fund's (./embed/chariot.ts).
+ * beside it: a wallet's button (./embed/wallet-button.ts) and a fund's (./embed/chariot.ts). on a rail
+ * that does not take the gift Donate is drawn, since its press is what says so.
  */
 const PRESSED_IN_BOX: readonly PaymentMethod[] = ['apple_pay', 'google_pay', 'daf'];
 
 function pressedInBox(state: State): boolean {
 	const rail = pickedRail(state);
-	return rail !== undefined && PRESSED_IN_BOX.includes(rail);
+	return (
+		rail !== undefined &&
+		PRESSED_IN_BOX.includes(rail) &&
+		(state.step !== 'give' || state.railTakesGift)
+	);
 }
 
 /**
@@ -1567,7 +1572,7 @@ export function createCard(
 	page: CardPage
 ): CardView {
 	const { locale } = config;
-	/** the currency every figure on the card is drawn in: the one picked on the pill (`gift.currency`). */
+	/** the currency every figure on the card is drawn in (`gift.currency`). */
 	let currency = openingCurrency(config);
 	const money = (minor: number) => formatMinor(minor, locale, currency);
 	/** the same figure for a row of the receipt, whose total names the currency (./money.ts). */
@@ -4074,7 +4079,10 @@ export function createCard(
 		if (api.state.step !== 'amount') asked = false;
 		// an arrival is not a press either, except over an amount the rail the gift was moved to does not
 		// take: that amount is what the donor was brought back for, and nothing has told them so.
-		const broughtBack = advanced && step === 'amount' && missingDecisions(api).includes('cents');
+		const broughtBack =
+			advanced &&
+			step === 'amount' &&
+			missingDecisions(api).some((decision) => decision === 'cents' || decision === 'limit');
 		if (broughtBack) asked = true;
 		// a press held for the coin's price is a refusal once the price has answered and left the flow on
 		// this step. a hold the donor ended with another amount or unit asks nothing. the caret stays
@@ -4567,9 +4575,10 @@ export function createCard(
 	 * step was pressed to earn it, and the press that did is on a screen the donor has already left.
 	 *
 	 * no press on this step is refused here for the rail: it is the first step's pick, which the form
-	 * takes, and a press on one a processor ruled out goes to the failure screen (`railIsRuledOut` in
-	 * ./checkout.machine.ts). the fields it was settled with are the step before's. an IRA (QCD) press
-	 * refused for its custodian is said under that box instead (`custodianProblem` below).
+	 * takes, and a press on one that does not take the gift goes to the failure screen
+	 * (`railIsRuledOut` in ./checkout.machine.ts). the fields it was settled with are the step
+	 * before's. an IRA (QCD) press refused for its custodian is said under that box instead
+	 * (`custodianProblem` below).
 	 *
 	 * a press is forgotten on the way off the step, which is what `custodianProblem` reads.
 	 */
@@ -4660,8 +4669,8 @@ export function createCard(
 	 * what the review step says where it stands on another rail than it last did, or nothing. a
 	 * processor ruling the rail out moves it there, on the step or behind a press made on it. so does a
 	 * gift made one-time, whose own words `update` says instead (`MADE_ONE_TIME`). nothing is said of a
-	 * rail that does not take the gift either, which is no way to pay it; one the total is past the most
-	 * of says that instead (`limitShown` below).
+	 * rail that does not take the gift either, which is no way to pay it. where the total is past the
+	 * rail's limit, `update` says the limit instead (`limitShown` below).
 	 */
 	function movedRail(state: State): string {
 		if (state.step === 'amount' || state.step === 'details') stoodOn = undefined;

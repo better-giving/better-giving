@@ -2432,6 +2432,16 @@ describe('a method the processor says this donor cannot use', () => {
 		expect(h.actor.getSnapshot().context.estimate).toEqual({ feeMinor: 21, totalMinor: 2521 });
 	});
 
+	it('passes over a method whose limit the amount is past', () => {
+		const [usd] = CONFIG.currencies;
+		const limited = { ...usd, methods: { venmo: {}, paypal: { maxTotalMinor: 2000 }, card: {} } };
+		const h = readyToSubmit({
+			config: { ...CONFIG, currencies: [limited], paymentMethods: ['venmo', 'paypal', 'card'] }
+		});
+		h.actor.send(NO_VENMO);
+		expect(reviewing(h)).toEqual(['give', 'card']);
+	});
+
 	it('leaves a donor on the method they picked where another is ruled out', () => {
 		const h = readyToSubmit({ ...listing('venmo', 'ach', 'card'), method: 'card' });
 		h.actor.send(NO_VENMO);
@@ -6031,6 +6041,60 @@ describe('a gift in a currency with limits of its own', () => {
 
 		expect(pickedCurrency(contextOf(actor)).code).toBe('JPY');
 		expect(contextOf(actor).draft.amountMinor).toBe(4100);
+	});
+
+	it('rests on the first method that takes the opening currency', () => {
+		const { actor } = harness({ config: { ...FORM, paymentMethods: ['ach', 'card'] } });
+
+		expect(pickedMethod(contextOf(actor))).toBe('card');
+	});
+
+	/** a ¥4,100 gift on the review step of a form taking `paymentMethods`. */
+	function yenReview(frequency: 'monthly' | 'one_time', ...paymentMethods: PaymentMethod[]) {
+		const h = harness({ config: { ...FORM, paymentMethods } });
+		h.actor.send({ type: 'SET_FREQUENCY', frequency });
+		h.actor.send({ type: 'CONTINUE' });
+		toReview(h.actor);
+		return h;
+	}
+
+	it('mints nothing where no method left takes the currency', async () => {
+		const { actor, calls } = yenReview('monthly', 'ach', 'paypal');
+		actor.send({ type: 'RULE_OUT', ruledOut: { paypal: ['monthly'] } });
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+
+		expect(actor.getSnapshot().value).toBe('failed');
+		expect(calls.quote).toHaveLength(0);
+	});
+
+	it('opens no fund window, which would ask for US dollars', () => {
+		const { actor } = yenReview('one_time', 'daf', 'paypal');
+		actor.send({ type: 'RULE_OUT', ruledOut: { paypal: ['one_time'] } });
+		expect(fundIsOffered(actor.getSnapshot())).toBe(false);
+
+		actor.send({ type: 'OPEN_FUND' });
+		expect(actor.getSnapshot().value).toBe('give');
+	});
+
+	it('makes a repeating gift one-time on a method that takes the currency', () => {
+		const { actor } = yenReview('monthly', 'card', 'daf', 'paypal');
+		actor.send({ type: 'REPEATING_UNAVAILABLE', up: ['daf', 'paypal'] });
+		actor.send({ type: 'MAKE_ONE_TIME' });
+
+		expect(contextOf(actor).payerDraft.method).toBe('paypal');
+		expect(contextOf(actor).fv?.frequency).toBe('one_time');
+	});
+
+	it('offers no one-time gift where none left takes the currency, and mints nothing', async () => {
+		const { actor, calls } = yenReview('monthly', 'card', 'daf');
+		actor.send({ type: 'REPEATING_UNAVAILABLE', up: ['daf'] });
+		expect(oneTimeIsOfferedInstead(actor.getSnapshot())).toBe(false);
+
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(actor.getSnapshot().value).toBe('failed');
+		expect(calls.quote).toHaveLength(0);
 	});
 
 	it('holds the amount to that currency’s bounds', () => {

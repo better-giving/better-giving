@@ -855,6 +855,29 @@ describe('the crypto projection', () => {
 });
 
 describe('what the donor gives, projected', () => {
+	it('states a gift in the currency committed to, though the first step has moved to a coin', () => {
+		const [usd] = CONFIG.currencies;
+		const { actor, get } = api(readyToSubmit, {
+			config: {
+				...CONFIG,
+				currencies: [usd, { ...usd, code: 'JPY' }],
+				openingCurrency: 'JPY',
+				paymentMethods: ['paypal', 'crypto'],
+				coins: [
+					{ coin: 'btc', ticker: 'btc', name: 'Bitcoin', network: 'btc', memoRequired: false }
+				]
+			},
+			ports: { estimate: async () => 2500 }
+		});
+		actor.send({ type: 'RULE_OUT', ruledOut: { paypal: ['one_time'] } });
+		expect(get().state.step).toBe('give');
+		expect(get().gift.currency.code).toBe('JPY');
+
+		// a coin is valued in the deployment's own.
+		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+		expect(get().gift.currency.code).toBe('USD');
+	});
+
 	const UNITS: FormConfig = {
 		...CONFIG,
 		paymentMethods: ['card', 'ach', 'crypto', 'stock'],
@@ -1236,12 +1259,18 @@ describe('the contribution projection', () => {
 		expect(sponsorShortName(legalName)).toBe(shortName);
 	});
 
+	/** `config` in a currency stating its own cap on a contribution. */
+	const ownCap = (config: FormConfig): FormConfig => ({
+		...config,
+		currencies: [{ ...config.currencies[0], maxContributionMinor: 810_000 }]
+	});
+
 	it('draws the row on the review step with every rate priced and nothing picked', () => {
-		const { get } = api(readyToSubmit, { config: SPONSORED });
+		const { get } = api(readyToSubmit, { config: ownCap(SPONSORED) });
 		expect(get().contribution).toStrictEqual({
 			sponsor: { legalName: 'Better Giving, Inc.', shortName: 'Better Giving' },
 			minor: 0,
-			mostMinor: 500_000,
+			mostMinor: 810_000,
 			refusal: null
 		});
 		expect(get().contributionGroup).toMatchObject({

@@ -6618,6 +6618,25 @@ describe('where a payment provider paints', () => {
 		expect(card.text('.takeover')).not.toContain('publishable key');
 	});
 
+	// a fund's own button is not drawn for a gift it does not take, which would leave no press at all.
+	it('draws Donate over a fund that does not take the currency, and says so on the press', async () => {
+		const [usd] = CONFIG.currencies;
+		const card = await atReview({
+			config: {
+				...CONFIG,
+				currencies: [usd, { ...usd, code: 'JPY' }],
+				openingCurrency: 'JPY',
+				paymentMethods: ['daf', 'ach']
+			}
+		});
+		const donate = card.find('[part~="submit"]');
+		expect(donate.hidden).toBe(false);
+
+		donate.click();
+		await settle();
+		expect(card.text('.takeover')).toContain('No payment method on this form can take this gift');
+	});
+
 	// the card down and a fund or crypto up is a gift the donor can still make, once. the failure
 	// screen is for a form with no way to pay at all; this donor is offered the gift they can make,
 	// and one press makes it.
@@ -6690,6 +6709,20 @@ describe('where a payment provider paints', () => {
 			expect(card.find('.step-give').hidden).toBe(true);
 			expect(shows(card, '#amount-problem')).toBe('Enter whole dollars for a donor-advised fund');
 			expect(card.shadow.activeElement).toBe(entry);
+		});
+
+		it('states the limit where the amount is past the most the method left takes', async () => {
+			const [usd] = CONFIG.currencies;
+			const limited = { ...usd, methods: { card: {}, paypal: { maxTotalMinor: 2000 } } };
+			const card = await atMonthlyReview(
+				{ paymentMethods: ['card', 'paypal'] },
+				{ config: { ...CONFIG, currencies: [limited], paymentMethods: ['card', 'paypal'] } }
+			);
+			card.repeatingUnavailable(['paypal']);
+			makeOneTime(card).click();
+
+			expect(card.find('.step-give').hidden).toBe(true);
+			expect(shows(card, '#amount-problem')).toContain('PayPal takes up to $20');
 		});
 
 		// the press hides its own button, and PayPal draws nothing in the box, so Donate is next.

@@ -42,6 +42,7 @@ import {
 	contributionMinor,
 	contributionRates,
 	pressesOnDetails,
+	committedCurrency,
 	moneyCurrency,
 	pickedCurrency,
 	pickedMethod,
@@ -50,7 +51,7 @@ import {
 	NUMBERED_STEPS,
 	oneTimeIsOfferedInstead,
 	payerIsComplete,
-	railTakesCadence,
+	railTakesGift,
 	shownTotalMinor,
 	stepIsReachable,
 	totalLimit,
@@ -278,15 +279,16 @@ export type State =
 			 * whether the flow will take a press on this step at all.
 			 *
 			 * the same answer `payerIsComplete` gives (./checkout.machine.ts), which is `payable`
-			 * above, `railTakesGift` below and every typed field the payer needs. they are separate
-			 * because they answer different questions and a renderer needs this one: a refusal explained
-			 * off `payable` alone says nothing wherever a press is refused for anything but the rail.
+			 * above, `railTakesGift` below, no `limit` below and every typed field the payer needs. they
+			 * are separate because they answer different questions and a renderer needs this one: a
+			 * refusal explained off `payable` alone says nothing wherever a press is refused for anything
+			 * but the rail.
 			 */
 			readonly payerComplete: boolean;
 			/**
-			 * whether the rail this step stands on is taken at the gift's cadence. `false` where the step
-			 * has no rail yet, and where a processor has ruled out every rail that took the gift
-			 * (`RULE_OUT` in ./checkout.machine.ts).
+			 * whether the rail this step stands on takes the gift (`railTakesGift` in
+			 * ./checkout.machine.ts). `false` where the step has no rail yet, and where no rail that takes
+			 * the gift is left.
 			 */
 			readonly railTakesGift: boolean;
 			/**
@@ -493,11 +495,12 @@ export type EmployerAsk = {
 /**
  * the first step as the card draws it: what the gift is given in and on, and the drawer of rails.
  *
- * `currency` is the one every figure on the step is drawn in, the tiles' included, and `bounds` the
- * smallest and largest gift taken in it. `limit` is set where the amount is past what the picked
- * rail takes, and a press is refused as `'limit'` (`AmountDecision` in ./value.ts). `label` heads
- * the amount (`How much`, or `How many shares`, which names the box itself — `entry.label`). `pill`
- * holds the currency, the coin or the ticker, and `giftSelect` on `CheckoutApi` is its list.
+ * `currency` is the one every figure on the card is drawn in, the tiles' included: the one picked, and
+ * past this step the committed gift's (`committedCurrency` in ./checkout.machine.ts). `bounds` is the
+ * smallest and largest gift taken in the one picked. `limit` is set where the amount is past what the
+ * picked rail takes, and a press is refused as `'limit'` (`AmountDecision` in ./value.ts). `label`
+ * heads the amount (`How much`, or `How many shares`, which names the box itself — `entry.label`).
+ * `pill` holds the currency, the coin or the ticker, and `giftSelect` on `CheckoutApi` is its list.
  * `action` is the step's button. `rows` are the drawer's, and `trigger` the control that opens it,
  * `null` where there is one row alone. `cadenceNames` is each cadence's accessible name where it
  * differs from its label: one the rail the donor picked is not taken at.
@@ -599,7 +602,7 @@ function contributionView(snapshot: CheckoutSnapshot, state: State): Contributio
 	return {
 		sponsor: { legalName: sponsor.legalName, shortName: sponsorShortName(sponsor.legalName) },
 		minor,
-		mostMinor: maxContributionIn(pickedCurrency(context)),
+		mostMinor: maxContributionIn(committedCurrency(context)),
 		refusal: deciding ? draft.refusal : null
 	};
 }
@@ -829,7 +832,7 @@ export function paymentReading(snapshot: CheckoutSnapshot): PaymentReading | nul
 	const feeMinor = totalMinor - fv.amountMinor - contribution;
 	return {
 		method,
-		currency: pickedCurrency(context).code,
+		currency: committedCurrency(context).code,
 		lines: [
 			{ name: 'Donation', amountMinor: fv.amountMinor },
 			...(contribution > 0 ? [{ name: 'Contribution', amountMinor: contribution }] : []),
@@ -1027,7 +1030,7 @@ export function toState(snapshot: CheckoutSnapshot): State {
 						payerComplete: payerIsComplete(context),
 						railTakesGift:
 							context.payerDraft.method !== undefined &&
-							railTakesCadence(context, context.payerDraft.method),
+							railTakesGift(context, context.payerDraft.method),
 						oneTimeInstead: oneTimeIsOfferedInstead(snapshot),
 						solving: step === 'holding' && context.challengeInteractive,
 						held: step === 'holding',
@@ -1183,7 +1186,7 @@ function drawerRails(context: CheckoutSnapshot['context']): readonly PaymentMeth
 	});
 }
 
-function giftView(context: CheckoutSnapshot['context']): GiftView {
+function giftView(context: CheckoutSnapshot['context'], onFirstStep: boolean): GiftView {
 	const { config, draft } = context;
 	const currency = pickedCurrency(context);
 	const method = pickedMethod(context);
@@ -1206,7 +1209,7 @@ function giftView(context: CheckoutSnapshot['context']): GiftView {
 		if (name !== null) cadenceNames[frequency] = name;
 	}
 	return {
-		currency,
+		currency: onFirstStep ? currency : committedCurrency(context),
 		label: entry?.label ?? HOW_MUCH,
 		pill: giftPill({ ...config, currency }, draft.unit),
 		entry,
@@ -1339,7 +1342,7 @@ export function connect<
 	return {
 		state,
 
-		gift: giftView(context),
+		gift: giftView(context, standingOn === 'amount'),
 		giftSelect: normalize.select(giftSelectProps(context, send)),
 		pickMethod: (method: PaymentMethod) => send({ type: 'PICK_METHOD', method }),
 
@@ -1568,7 +1571,7 @@ export function connect<
 		contributionGroup: normalize.group({
 			name: 'contribution',
 			options: [
-				...contributionRates(config, context.fv?.amountMinor ?? 0, pickedCurrency(context)).map(
+				...contributionRates(config, context.fv?.amountMinor ?? 0, committedCurrency(context)).map(
 					({ rate }) => ({
 						value: rate,
 						label: contributionPercent(rate, config),
@@ -1596,14 +1599,14 @@ export function connect<
 					: contributionFigure(
 							context.contribution.typedMinor,
 							config.locale,
-							pickedCurrency(context)
+							committedCurrency(context)
 						),
 			onChange: (text: string) => {
 				if (text.trim() === '') {
 					send({ type: 'SET_CONTRIBUTION', amountMinor: null });
 					return;
 				}
-				const amountMinor = parseMinor(text, config.locale, pickedCurrency(context));
+				const amountMinor = parseMinor(text, config.locale, committedCurrency(context));
 				if (amountMinor !== null) send({ type: 'SET_CONTRIBUTION', amountMinor });
 			},
 			onCommit: () => send({ type: 'COMMIT_CONTRIBUTION' })

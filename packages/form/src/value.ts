@@ -428,11 +428,11 @@ export type Payer = {
  * `note` is the conditional one: the step asks for it only where the donor asked for it first, and
  * a draft that never opened one is never short of it.
  *
- * `amount` is a gift outside the form's bounds or not chosen: in the currency, or a coin amount whose
- * estimate is outside them; `quantity` is the one box a coin amount or a share count is typed in, not
- * yet one the gift can be decided at. the two are apart because only the first has a sentence: the
- * bounds are the currency's, and no copy names a quantity that is missing, so a renderer marks that
- * box alone.
+ * `amount` is a gift not chosen or outside the bounds in its currency (`boundsIn` in ./currency.ts),
+ * or a coin amount whose estimate is outside them; `quantity` is the one box a coin amount or a share
+ * count is typed in, not yet one the gift can be decided at. the two are apart because only the first
+ * has a sentence: the bounds are the currency's, and no copy names a quantity that is missing, so a
+ * renderer marks that box alone.
  *
  * `limit` is a gift inside the bounds and past the most the picked rail takes in one payment
  * (`mostOn` in ./currency.ts).

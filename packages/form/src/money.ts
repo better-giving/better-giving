@@ -8,8 +8,8 @@
 // drops a fraction that is all zeroes, and every other figure keeps it in a currency the locale
 // writes with decimals. a tile is an offer and a receipt row is a statement, and `formatOffer` and
 // `formatBareOffer` below are the only entry points that may be used for the first. the bounds the
-// amount sentence names are offers too — what the org will accept, not
-// what anyone is charged. a figure a donor is charged goes through `formatMinor` or `formatBare`.
+// amount sentence names are offers too — what the org will accept, not what anyone is charged. a
+// figure a donor is charged goes through `formatMinor` or `formatBare`.
 //
 // `formatFigure` is a third way and is not a third precision: it is the offer's, without the
 // currency, for the box that carries its currency as marks around itself. `formatBare` and
@@ -358,9 +358,8 @@ export function readFigure(
  * ever that long — unless the same one stands earlier too, where `readFigure` above tells a group
  * from a point pressed twice. of those that stand once, only a separator with exactly three digits
  * behind it is ambiguous. in a currency written with no decimals it groups, and otherwise that one
- * case asks the locale which character it
- * writes a decimal point with, which is what tells `25.005` and `1,000` apart in `en-US` and `25,005`
- * and `1.000` apart in `de-DE`.
+ * case asks the locale which character it writes a decimal point with, which is what tells `25.005`
+ * and `1,000` apart in `en-US` and `25,005` and `1.000` apart in `de-DE`.
  *
  * the tie-break matters in the expensive direction: read as thousands, `25.005` would send
  * `SET_AMOUNT` a gift a thousand times the one the donor typed.

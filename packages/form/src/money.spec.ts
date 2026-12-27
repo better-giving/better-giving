@@ -11,8 +11,7 @@ import {
 } from './money';
 
 // node pool: `Intl` is a platform primitive, not a DOM one, so every claim here is assertable
-// without a browser. what a real browser adds is a different set of locale data, which is why
-// nothing below asserts an exact separator or an exact symbol placement.
+// without a browser. what a real browser adds is a different set of locale data.
 
 describe('the minor-unit exponent', () => {
 	it('reads two for a currency that has cents', () => {

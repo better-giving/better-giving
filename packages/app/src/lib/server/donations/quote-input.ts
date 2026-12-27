@@ -414,8 +414,7 @@ const CURRENCY_CODE = /^[A-Za-z]{3}$/;
 
 /**
  * the currency a gift is given in: the entry of the served config its code names, on a rail that takes
- * it (`methodInCurrency` in packages/form/src/currency.ts, the form's own
- * table).
+ * it (`methodInCurrency` in packages/form/src/currency.ts, the form's own table).
  *
  * held to the config this request read rather than to a vocabulary, unlike `method`: a currency
  * names a price, and a gift in one the form does not list has no rule to be quoted at.

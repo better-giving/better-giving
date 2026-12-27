@@ -325,9 +325,9 @@ export type GiftEntry = {
 };
 
 /**
- * `estimate` is the coin amount's (`coinEstimate`), in the opening currency `config` names; a share
- * count is priced at the ticker's price where the search answered one, which is in US dollars
- * (`TickerMatch.priceMinor` in ./v1.ts).
+ * `estimate` is the coin amount's (`coinEstimate`), in the deployment's own currency, which `config`
+ * names (`asPriced` in ./currency.ts); a share count is priced at the ticker's price where the
+ * search answered one, which is in US dollars (`TickerMatch.priceMinor` in ./v1.ts).
  */
 export function giftEntry(
 	config: Priced,

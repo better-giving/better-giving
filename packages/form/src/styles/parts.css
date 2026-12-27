@@ -1277,8 +1277,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * looking for it.
  *
  * one size, one weight and one seat wherever it is drawn: under the box, in the row's own column, on
- * every row the card draws, but for a refusal of money, which is set larger (`.message.money` below).
- * it is the registry's field error (`.ds-field-err` in
+ * every row the card draws. a refusal of money alone has a size, a weight and a seat of its own
+ * (`.message.money` below and in ./layout.css). it is the registry's field error (`.ds-field-err` in
  * ../registry/styles/field-css.css): the small size at the registry's own leading, in the full ink,
  * since the marked box carries the colour. under a grouped box it carries that class too, and stands
  * at the 4px gap of the registry's row (`.ds-group-item` in ../registry/styles/input-group-css.css).
@@ -1296,14 +1296,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 /* no box beside it takes the danger edge, so the words carry the colour themselves. */
 .message.unboxed {
 	color: var(--_bad);
-}
-
-/*
- * the edge or the total over it carries the danger ink, so the words are left in the ink a donor
- * reads. where no box is marked (`unboxed` in ../views.ts) the words carry it.
- */
-.message.money:not(.unboxed) {
-	color: var(--_n12);
 }
 
 /*
