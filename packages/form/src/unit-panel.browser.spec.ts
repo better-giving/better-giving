@@ -107,7 +107,7 @@ describe('the open unit panel', () => {
 		expect(dialog.matches(':popover-open')).toBe(true);
 	});
 
-	it('draws each row at least 48px tall, a coin’s with a 32px round mark', async () => {
+	it('draws each row at least 48px tall', async () => {
 		const { root } = mounted();
 		const rows = [...root.querySelectorAll<HTMLElement>('[role="option"]')];
 
@@ -118,10 +118,6 @@ describe('the open unit panel', () => {
 			.poll(() => rows[0]?.getBoundingClientRect().height ?? 0)
 			.toBeGreaterThanOrEqual(48);
 		for (const row of rows) expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(48);
-		const mark = rows[1]?.querySelector('.unit-mark') as HTMLElement;
-		const { width, height } = mark.getBoundingClientRect();
-		expect([width, height]).toEqual([32, 32]);
-		expect(getComputedStyle(mark).borderRadius).toBe('50%');
 	});
 
 	// a page that ends with the card has nothing to scroll to, so a list running past the window's

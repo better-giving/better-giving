@@ -29,7 +29,7 @@
 import type { StripePaymentElementOptions } from '@stripe/stripe-js';
 import { loadStripe } from '@stripe/stripe-js/pure';
 import type { Failure } from '../checkout.machine';
-import { giftCurrency } from '../currency';
+import { boundsIn, openingCurrency } from '../currency';
 import type { CheckoutPorts, ConfirmOutcome, PaymentReading } from '../ports';
 import { resolveAppearance, resolveLength } from '../styles/resolve';
 import { confirmIntent, type IntentConfirmer, type IntentReader, readIntent } from './intent';
@@ -531,7 +531,7 @@ export function createPaymentSurface(
 	 * the currency the groups collect in: the one the form opens on, then the one the review step
 	 * names (`show`) or a quote was minted in (`quoted`), lowercase as the provider takes it.
 	 */
-	let currency = giftCurrency(config).code.toLowerCase();
+	let currency = openingCurrency(config).code.toLowerCase();
 	/**
 	 * where a donor sent to their bank comes back to, decided here rather than at the press.
 	 *
@@ -548,7 +548,7 @@ export function createPaymentSurface(
 	// what the provider's fields are drawn against before a gift is decided. it is display copy
 	// for the surfaces that state a figure, and it is replaced by the server's own total the
 	// moment one exists — see `quoted`.
-	const opening = amount(config.minAmountMinor) ?? 100;
+	const opening = amount(boundsIn(config, openingCurrency(config)).minAmountMinor) ?? 100;
 
 	// the wallet button stands only while the review step names a wallet (`show`).
 	wallet?.node.style.setProperty('display', 'none');

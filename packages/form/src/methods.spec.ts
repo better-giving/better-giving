@@ -16,8 +16,12 @@ const RULES: FeeRules = {
 	ira_qcd: { percent: 0, fixedMinor: 0 }
 };
 
-const CONFIG: Pick<FormConfig, 'currencies' | 'locale'> = {
+type RowConfig = Pick<FormConfig, 'currencies' | 'locale' | 'minAmountMinor' | 'maxAmountMinor'>;
+
+const CONFIG: RowConfig = {
 	locale: 'en-US',
+	minAmountMinor: 500,
+	maxAmountMinor: 5_000_000,
 	currencies: [
 		{ code: 'USD', suggestedAmountsMinor: [10_000], feeRules: RULES },
 		{ code: 'EUR', suggestedAmountsMinor: [10_000], feeRules: RULES }
@@ -137,8 +141,8 @@ describe('the drawer rows', () => {
 			card: { percent: 0, fixedMinor: card },
 			[rail]: { percent: 0, fixedMinor: own }
 		};
-		const config: Pick<FormConfig, 'currencies' | 'locale'> = {
-			locale: 'en-US',
+		const config: RowConfig = {
+			...CONFIG,
 			currencies: [{ code: currency, suggestedAmountsMinor: [amountMinor], feeRules: rules }]
 		};
 		return methodRows(
@@ -162,6 +166,28 @@ describe('the drawer rows', () => {
 	it('takes the floor from the currency’s exponent, so a yen is stated', () => {
 		expect(bankBeside('JPY', 330, 329, 2500)?.words).toBe('Saves ¥1');
 		expect(bankBeside('JPY', 330, 330, 2500)).toBeNull();
+	});
+
+	it('weighs a difference in another currency as it would one in the form’s own', () => {
+		const beside = (own: number) => {
+			const yen: FormCurrency = {
+				...inCode('JPY'),
+				minAmountMinor: 800,
+				feeRules: {
+					...RULES,
+					card: { percent: 0, fixedMinor: 330 },
+					paypal: { percent: 0, fixedMinor: own }
+				}
+			};
+			return methodRows(
+				{ ...CONFIG, currencies: [inCode('USD'), yen] },
+				at({ currency: yen, amountMinor: 8_000, offered: ['card', 'paypal'] })
+			).find((row) => row.method === 'paypal')?.cost;
+		};
+
+		// the smallest gift is $5.00 or ¥800, so a dollar's worth is ¥160.
+		expect(beside(489)).toBeNull();
+		expect(beside(490)?.words).toBe('¥160 more');
 	});
 
 	// "No fee" is a fact about the rail, not a sum, and stands at every gift size.

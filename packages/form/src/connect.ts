@@ -34,7 +34,7 @@
 
 import type { SnapshotFrom } from 'xstate';
 import type { AdjustedReconciliation } from './fee';
-import { type CurrencyUnit, minorUnitDigits, parseMinor } from './money';
+import { type CurrencyUnit, minorUnitDigits, parseMinor, shownDigits } from './money';
 import {
 	amountLimit,
 	coinEstimate,
@@ -42,6 +42,7 @@ import {
 	contributionMinor,
 	contributionRates,
 	pressesOnDetails,
+	moneyCurrency,
 	pickedCurrency,
 	pickedMethod,
 	unitsOffered,
@@ -329,7 +330,7 @@ export type State =
 			/**
 			 * the total past the most the rail takes in one payment, or `null` (`totalLimit` in
 			 * ./checkout.machine.ts). nothing can be charged at it, so a renderer states it in place of
-			 * the payment box and the button until the donor lowers the total.
+			 * the payment box and the button until the donor lowers the total or picks another rail.
 			 */
 			readonly limit: TotalLimit | null;
 			/**
@@ -486,8 +487,8 @@ export type EmployerAsk = {
  * the first step as the card draws it: what the gift is given in and on, and the drawer of rails.
  *
  * `currency` is the one every figure on the step is drawn in, the tiles' included, and `bounds` the
- * smallest and largest gift taken in it. `limit` is the amount past the most the picked rail takes, or
- * `null`, which a press is refused for as `'limit'` (`AmountDecision` in ./value.ts). `label` heads
+ * smallest and largest gift taken in it. `limit` is set where the amount is past what the picked
+ * rail takes, and a press is refused as `'limit'` (`AmountDecision` in ./value.ts). `label` heads
  * the amount (`How much`, or `How many shares`, which names the box itself — `entry.label`). `pill`
  * holds the currency, the coin or the ticker, and `giftSelect` on `CheckoutApi` is its list.
  * `action` is the step's button. `rows` are the drawer's, and `trigger` the control that opens it,
@@ -546,15 +547,15 @@ export function sponsorShortName(legalName: string): string {
 }
 
 /**
- * an amount as the contribution box holds it: every minor digit the currency has, so `$10` reads
- * `10.00` as the row's figures do, in latin digits for the reason `formatFigure` in ./money.ts gives:
- * `parseMinor` reads it back.
+ * an amount as the contribution box holds it: with the decimals the row's figures have, so `$10`
+ * reads `10.00`, in latin digits for the reason `formatFigure` in ./money.ts gives: `parseMinor`
+ * reads it back.
  */
 export function contributionFigure(minor: number, locale: string, currency: CurrencyUnit): string {
 	const digits = minorUnitDigits(locale, currency);
 	const options = {
 		numberingSystem: 'latn',
-		minimumFractionDigits: digits,
+		minimumFractionDigits: minor % 10 ** digits === 0 ? shownDigits(locale, currency) : digits,
 		maximumFractionDigits: digits
 	} as const;
 	const major = minor / 10 ** digits;
@@ -1176,7 +1177,7 @@ function giftView(context: CheckoutSnapshot['context']): GiftView {
 	const rows = methodRows(config, {
 		offered: drawerRails(context),
 		picked: method,
-		currency,
+		currency: moneyCurrency(context),
 		amountMinor: draft.amountMinor,
 		coversFee: payerCoversFee(context.payerDraft)
 	});

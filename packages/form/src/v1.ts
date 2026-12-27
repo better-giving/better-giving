@@ -274,7 +274,7 @@ export type WalletMethod = (typeof WALLET_METHODS)[number];
  */
 export type FeeRule = {
 	readonly percent: number;
-	/** the flat charge, which a price turned from another currency at a rate states in parts of a unit. */
+	/** the flat charge, a fraction of a minor unit where it was converted from another currency. */
 	readonly fixedMinor: number;
 	/**
 	 * the ceiling on the proportional part alone, absent where the rail has none.
@@ -282,7 +282,7 @@ export type FeeRule = {
 	 * the flat charge is still added above it: the fee is
 	 * `min(proportional, capMinor) + fixedMinor`. a cap read as bounding the whole fee would
 	 * quote under what the processor takes on a rail priced with both, and the shortfall is the
-	 * org's. in parts of a unit where `fixedMinor` may be.
+	 * org's. it may be a fraction of a minor unit, as `fixedMinor` may.
 	 */
 	readonly capMinor?: number;
 	/**
@@ -331,7 +331,7 @@ export type FormCurrency = {
 	 * service counts it otherwise than `Intl` does. absent, it is what `Intl` says.
 	 */
 	readonly decimals?: number;
-	/** the bounds on a gift in this currency. absent, the form's own pair. */
+	/** the bounds on a gift in this currency, each the form's own where it is absent. */
 	readonly minAmountMinor?: number;
 	readonly maxAmountMinor?: number;
 	/** the largest contribution taken beside a gift in it. absent, `MAX_CONTRIBUTION_MINOR`. */
@@ -340,7 +340,8 @@ export type FormCurrency = {
 	readonly amountLabels?: Readonly<Record<string, string>>;
 	/**
 	 * the rails that take this currency, each with its limits: one of `FormConfig.paymentMethods` left
-	 * out is listed and refused. absent, every rail takes it but `USD_ONLY_METHODS` in ./currency.ts.
+	 * out is listed and refused, `crypto` and `stock` aside. absent, every rail takes it. listed or
+	 * not, a rail in `USD_ONLY_METHODS` (./currency.ts) takes `USD` alone.
 	 */
 	readonly methods?: Readonly<Partial<Record<PaymentMethod, MethodLimits>>>;
 };
@@ -532,7 +533,8 @@ export type FormConfig = {
 	 * number (`'2500'`), absent where none is labelled.
 	 *
 	 * a caption on the tile whose amount matches in the first currency, and nothing else: another
-	 * currency states its own (`FormCurrency.amountLabels`), and a tile with no entry draws its figure alone. ./config.ts drops an entry whose key is not a
+	 * currency states its own (`FormCurrency.amountLabels`), and a tile with no entry draws its
+	 * figure alone. ./config.ts drops an entry whose key is not a
 	 * whole positive number or whose words are blank, and an empty map as none.
 	 */
 	readonly amountLabels?: Readonly<Record<string, string>>;

@@ -180,7 +180,8 @@ describe('parseQuoteRequest() — the currency', () => {
 	it('holds the amount to the bounds the currency states', () => {
 		expect(inYen({ amountMinor: 8_100_000 })).toMatchObject({ ok: true });
 		expect(inYen({ amountMinor: 809 })).toMatchObject({
-			message: "`amountMinor` is 809, outside this form's range of 810 to 8100000 minor units."
+			message:
+				"`amountMinor` is 809, outside this form's range of 810 to 8100000 minor units in JPY."
 		});
 	});
 

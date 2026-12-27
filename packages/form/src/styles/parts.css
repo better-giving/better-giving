@@ -1040,8 +1040,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * a tray whose longest figure would touch its tile's edge draws every figure a step smaller
- * (`fitTiles` in ../views.ts), measured at the weight a chosen one takes.
+ * a tray whose longest figure would crowd its tile's edge draws every figure a step smaller
+ * (`fitTiles` in ../views.ts), measured at a weight over any a tile is drawn at.
  */
 [data-fit='tight'] > [part~='amount-option'] {
 	font-size: var(--_t-sm);
@@ -1200,9 +1200,9 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * in one would move whenever the other end's did (`--_adorn-lead-inset` in ./tokens.css carries the
  * pair and why they are a step apart).
  *
- * both take the ladder's quieter ink, step 11, the step the placeholder they stand either side of
- * takes too, and what parts them from it is that they are always drawn rather than standing in:
- * which currency a figure is in is something a donor reads off the box, not a stand-in for what
+ * the symbol takes the ladder's quieter ink, step 11, as the placeholder beside it does, and the
+ * code an ink of its own (below). what parts both from the placeholder is that they are always
+ * drawn: a donor reads the currency a figure is in off the box, and it is no stand-in for what
  * they are about to type into it. neither is the figure — the symbol is drawn at the figure's size
  * so the two read as one amount, and at the figure's weight it would read as a digit the donor had
  * typed.
@@ -1227,7 +1227,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	inset-inline-end: var(--_adorn-trail-inset);
 }
 
-/* a currency's code wherever it stands beside a figure: told from the digits by its face and ink. */
+/* a currency's code in an amount's box and in the total, told from the digits by face and ink. */
 .adorn-trail,
 .total-code {
 	color: var(--_a11);
@@ -1293,12 +1293,18 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
+ * the edge or the total over it carries the danger ink, so the words are left in the ink a donor
+ * reads. where no box is marked (`unboxed` in ../views.ts) the words carry it.
+ */
+.message.money:not(.unboxed) {
+	color: var(--_n12);
+}
+
+/*
  * a refusal of money, under the amount or under the total: the reason at the size of the figure it is
- * about, and the way past it a step down on a line of its own. the edge or the total over it carries
- * the danger ink, so the words are left in the ink a donor reads.
+ * about, and the way past it a step down on a line of its own.
  */
 .message.money {
-	color: var(--_n12);
 	font-size: var(--_t-md);
 	font-weight: var(--_w-medium);
 }

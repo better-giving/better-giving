@@ -530,7 +530,10 @@ export type ContributionDraft = {
 
 const UNPICKED: ContributionDraft = { pick: null, typedMinor: null, refusal: null };
 
-/** the refusal an amount earns, or `null` for one a quote takes in `currency`: a cent up to the cap. */
+/**
+ * the refusal an amount earns, or `null` for one a quote takes in `currency`: one minor unit up to
+ * the cap.
+ */
 function contributionRefusalOf(
 	minor: number | null,
 	currency: FormCurrency
@@ -1217,7 +1220,7 @@ export type PaymentLimit = {
 	readonly another: boolean;
 };
 
-/** whether a payment of `minor` on `method` is past the most it takes, or `null` where it is not. */
+/** the limit a payment of `minor` on `method` is past, or `null` where the method takes it. */
 function limitOn(
 	context: CheckoutContext,
 	method: PaymentMethod,
@@ -1240,7 +1243,10 @@ function limitOn(
 	return { method, frequency, mostMinor, another };
 }
 
-/** the first step's amount past the most the picked rail takes, or `null`. exported for ./connect.ts. */
+/**
+ * the limit the first step's amount is past on the picked rail, or `null`. exported for
+ * ./connect.ts.
+ */
 export function amountLimit(context: CheckoutContext): PaymentLimit | null {
 	const { amountMinor, frequency = 'one_time', unit } = context.draft;
 	const method = pickedMethod(context);
@@ -1248,7 +1254,7 @@ export function amountLimit(context: CheckoutContext): PaymentLimit | null {
 	return limitOn(context, method, amountMinor, frequency);
 }
 
-/** the review step's total past the most its rail takes. `lower` is the part a donor can lower there. */
+/** a limit the review step's total is past. `lower` is the part of it a donor can lower there. */
 export type TotalLimit = PaymentLimit & { readonly lower: 'contribution' | 'fee' | null };
 
 /**
@@ -1433,6 +1439,14 @@ export function pickedCurrency(context: Pick<CheckoutContext, 'config' | 'draft'
 }
 
 /**
+ * the currency a rail of money takes the gift in: the one picked, also while a coin is held, since the
+ * pick of such a rail drops the coin (`draftOnMethod` below).
+ */
+export function moneyCurrency(context: Pick<CheckoutContext, 'config' | 'draft'>): FormCurrency {
+	return currencyGivenIn(context.config, { currency: context.draft.currency });
+}
+
+/**
  * the rail the first step's button names: the donor's pick, the coin or stock the step opened on
  * (`openingDraft`), or the one it rests on (`restingRail` in ./value.ts), so a cadence or a currency
  * the first rail does not take moves the button to the first that does.
@@ -1466,14 +1480,14 @@ export function challengeAwaitsDonor(context: CheckoutContext): boolean {
 }
 
 /**
- * whether the drawer may pick `method`: a rail the form takes, in the currency picked now
- * (`methodInCurrency` in ./currency.ts), at a cadence the form offers (`frequenciesOn` in ./value.ts),
+ * whether the drawer may pick `method`: a rail the form takes, in the currency money is given in
+ * (`moneyCurrency` above), at a cadence the form offers (`frequenciesOn` in ./value.ts),
  * and a coin or stock only where the first step offers one (`unitsOffered`).
  */
 export function methodIsPickable(context: CheckoutContext, method: PaymentMethod): boolean {
 	if (!context.config.paymentMethods.includes(method)) return false;
 	if (frequenciesOn(context.config, method).length === 0) return false;
-	if (!methodInCurrency(method, pickedCurrency(context)).ok) return false;
+	if (!methodInCurrency(method, moneyCurrency(context)).ok) return false;
 	const offered = unitsOffered(context);
 	if (method === 'crypto') return offered.coin;
 	if (method === 'stock') return offered.stock;
@@ -2847,8 +2861,9 @@ export const checkoutMachine = setup({
 					})
 				},
 				/**
-				 * the pill's currency picked. the amount follows it (`amountIn` in ./currency.ts), a
-				 * contribution typed in the old one is undone, and a rail the new currency does not take (`methodInCurrency` in ./currency.ts) gives way to the first rail of money the
+				 * the pill's currency picked. the amount follows it (`amountIn` in ./currency.ts), and a
+				 * contribution typed in the old one is undone. a rail the new currency does not take
+				 * (`methodInCurrency` in ./currency.ts) gives way to the first rail of money the
 				 * form lists that it does take, one taken at the cadence on the draft ahead of the others, as
 				 * the drawer would pick it (`draftOnMethod`), so a cadence a pick displaced comes back. a gift
 				 * is never moved onto a coin or stock, and stays where it is when no rail of money takes the

@@ -990,7 +990,7 @@ describe('/ after the editor’s presses', () => {
 		const passedBounds = { status: 403, message: expect.stringContaining('`altchaPayload`') };
 		const outside = (amount: number, range: string) => ({
 			status: 400,
-			message: `\`amountMinor\` is ${amount}, outside this form's range of ${range} minor units.`
+			message: `\`amountMinor\` is ${amount}, outside this form's range of ${range} minor units in USD.`
 		});
 		expect(await giftOf(5_000)).toEqual(passedBounds);
 		expect(await giftOf(1_500_000)).toEqual(outside(1_500_000, '100 to 1000000'));

@@ -256,7 +256,6 @@ describe('the unit panel', () => {
 
 		expect(mark('currency').getAttribute('aria-hidden')).toBe('true');
 		expect(mark('currency').textContent).toBe('USD');
-		expect(mark('currency').querySelector('img')).toBeNull();
 		expect(logo.getAttribute('alt')).toBe('');
 		expect(logo.getAttribute('src')).toBe('https://example.test/coins/btc.svg');
 		expect(logo.getAttribute('loading')).toBe('lazy');
@@ -282,14 +281,6 @@ describe('the unit panel', () => {
 			const row = root.querySelector('[data-value="currency:JPY"]') as HTMLElement;
 
 			expect(row.querySelector('.ds-combobox-text')?.textContent).toBe('Japanese yen, JPY');
-			expect(row.querySelector('.ds-option-meta')).toBeNull();
-		});
-
-		it('names the one group for a screen reader alone', () => {
-			const { root, groups } = mounted({ choice });
-
-			expect(groups()).toEqual(['Currencies']);
-			expect(root.querySelector('.ds-combobox-heading')).toBeNull();
 		});
 
 		it('finds one by its name or its code', async () => {

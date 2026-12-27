@@ -371,6 +371,19 @@ describe('the element group this adapter asks for', () => {
 		expect(kit.elementsOptions[0]).not.toHaveProperty('clientSecret');
 	});
 
+	it('is created in the currency the form opens on, for an amount it takes', async () => {
+		const kit = recorder();
+		const yen = { ...CONFIG.currencies[0], code: 'JPY', decimals: 0, minAmountMinor: 810 };
+		surfaceOn(box(), kit, [], {
+			...CONFIG,
+			currencies: [CONFIG.currencies[0], yen],
+			openingCurrency: 'JPY'
+		});
+		await settle();
+
+		expect(kit.elementsOptions[0]).toMatchObject({ currency: 'jpy', amount: 810 });
+	});
+
 	// every rail the form offers, because the provider's own picker is what a donor chooses on now.
 	// the amount and currency the group carries are what decide which of them can be presented, which
 	// is a per-rail eligibility this repository does not know.

@@ -87,7 +87,7 @@ export function amountLabelIn(
 /**
  * the rails that settle in US dollars alone: a US bank debit, Venmo, a donor-advised fund's grant
  * and an IRA custodian's distribution. every other rail takes whichever currency the form offers,
- * less one the currency's own `methods` leaves out.
+ * unless that currency's own `methods` leaves it out.
  */
 export const USD_ONLY_METHODS = [
 	'ach',
@@ -141,8 +141,9 @@ export function mostOn(
 
 /**
  * the amount on the draft once the donor gives in `after` rather than `before`: a suggested amount
- * becomes the one in the same place among `after`'s own, and a typed one keeps its number, so 30
- * dollars becomes 30 yen. the digits `after` has no place for are rounded half up.
+ * becomes the one in the same place among `after`'s own, or their last where it lists fewer, and a
+ * typed one keeps its number, so 30 dollars becomes 30 yen. the digits `after` has no place for are
+ * rounded half up.
  */
 export function amountIn(
 	amountMinor: number,

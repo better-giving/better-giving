@@ -389,6 +389,15 @@ describe('a response with a safe reading', () => {
 		expect(Object.keys(config?.currencies[0]?.feeRules ?? {})).toEqual(['card']);
 	});
 
+	it('carries a fixed fee and a cap that are parts of a minor unit', () => {
+		const rules = {
+			card: { percent: 0.029, fixedMinor: 48.6 },
+			ach: { percent: 0.008, fixedMinor: 0, capMinor: 810.4 }
+		};
+
+		expect(readFormConfig(pricedAt(rules))?.currencies[0]?.feeRules).toEqual(rules);
+	});
+
 	it('carries a rail’s fee cap through', () => {
 		// the bound is what keeps a bank-debit gift past $625 from quoting more than the $5.00
 		// the processor takes, so dropping it silently would restore the over-collection on the

@@ -1,5 +1,5 @@
-// what the donor gives, on the first step: every sentence that step says about it, the currency
-// table, the marks the unit pill draws, and the readings of the config they are drawn from.
+// what the donor gives, on the first step: every sentence that step says about it, the marks the
+// unit pill draws, and the readings of the config they are drawn from.
 //
 // pure, with no DOM: the element (./views.ts) draws the pill, its list and the entry from these
 // words. what the flow decides — what is offered, what is picked, what is priced — is `connect`'s
@@ -246,7 +246,7 @@ export function unitOfKey(key: string): GiftUnit | null {
 /**
  * the unit pill: `none` where the form takes one currency, so there is nothing to pick and nothing is
  * drawn. `name` is its accessible name, and the code alone where none is drawn: the amount's group is
- * named by it there (`unitName` in ./views.ts), as the tiles carry only the symbol.
+ * named by it there (`unitName` in ./views.ts), as a tile may carry the symbol alone.
  */
 export type UnitPill = {
 	readonly state: 'none' | 'picked';

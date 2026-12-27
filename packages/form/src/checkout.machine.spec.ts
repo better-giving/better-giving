@@ -5554,15 +5554,6 @@ describe('the method picked on the first step', () => {
 		expect(actor.getSnapshot().context.draft.amountMinor).toBe(4200);
 	});
 
-	it('carries a suggested amount to the one in its place in the new currency', () => {
-		const { actor } = harness({ config: DIRECTION });
-		actor.send({ type: 'SET_AMOUNT', amountMinor: 10_000 });
-
-		actor.send({ type: 'SET_CURRENCY', currency: 'EUR' });
-
-		expect(actor.getSnapshot().context.draft.amountMinor).toBe(9000);
-	});
-
 	it('goes back to card where the new currency does not take the rail picked', () => {
 		const { actor } = harness({ config: DIRECTION });
 		actor.send({ type: 'PICK_METHOD', method: 'ach' });
@@ -5778,6 +5769,7 @@ describe('a gift in a currency with limits of its own', () => {
 		frequencies: ['one_time', 'monthly', 'yearly'],
 		...ASKING
 	};
+	const COIN = { coin: 'btc', ticker: 'btc', name: 'Bitcoin', network: 'btc', memoRequired: false };
 	type Actor = ReturnType<typeof harness>['actor'];
 	const contextOf = (actor: Actor) => actor.getSnapshot().context;
 
@@ -5854,6 +5846,28 @@ describe('a gift in a currency with limits of its own', () => {
 		expect(amountLimit(contextOf(actor))).toMatchObject({ another: false });
 	});
 
+	it('offers a wallet as the other method only once the device has it', () => {
+		const { actor } = paypalGift(120_000, {
+			...FORM,
+			currencies: [CONFIG.currencies[0], { ...YEN, methods: { ...YEN.methods, apple_pay: {} } }],
+			paymentMethods: ['paypal', 'apple_pay']
+		});
+		expect(amountLimit(contextOf(actor))).toMatchObject({ another: false });
+
+		actor.send({ type: 'SET_WALLETS', wallets: ['apple_pay'] });
+		expect(amountLimit(contextOf(actor))).toMatchObject({ another: true });
+	});
+
+	it('takes no US dollar method while a coin is held over another currency', () => {
+		const { actor } = harness({
+			config: { ...FORM, paymentMethods: ['card', 'ach', 'crypto'], coins: [COIN] }
+		});
+		actor.send({ type: 'PICK_METHOD', method: 'crypto' });
+		actor.send({ type: 'PICK_METHOD', method: 'ach' });
+
+		expect(pickedMethod(contextOf(actor))).toBe('crypto');
+	});
+
 	it('refuses the press while the total is past the limit, and takes it once it is lowered', async () => {
 		const { actor, calls } = paypalGift(950_000, FORM, 'one_time');
 		toReview(actor);
@@ -5911,5 +5925,12 @@ describe('a gift in a currency with limits of its own', () => {
 		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
 		actor.send({ type: 'SET_CURRENCY', currency: 'USD' });
 		expect(contextOf(actor).contribution).toMatchObject({ pick: null });
+
+		actor.send({ type: 'CONTINUE' });
+		actor.send({ type: 'CONTINUE' });
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
+		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+		actor.send({ type: 'SET_CURRENCY', currency: 'JPY' });
+		expect(contextOf(actor).contribution).toMatchObject({ pick: 0.1 });
 	});
 });

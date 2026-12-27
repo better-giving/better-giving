@@ -178,6 +178,16 @@ describe('the reserve a page request reuses', () => {
 		],
 		['a currency the form opens on', WITH_YEN, { ...WITH_YEN, openingCurrency: 'JPY' }, PLAIN],
 		[
+			'the methods the opening currency takes',
+			{ ...WITH_YEN, openingCurrency: 'JPY' },
+			{
+				...WITH_YEN,
+				openingCurrency: 'JPY',
+				currencies: [FOUR.currencies[0], { ...YEN, methods: { card: {} } }]
+			},
+			PLAIN
+		],
+		[
 			'captions of the opening currency’s own',
 			{ ...WITH_YEN, openingCurrency: 'JPY' },
 			{

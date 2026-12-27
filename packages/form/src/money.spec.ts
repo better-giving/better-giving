@@ -192,6 +192,17 @@ describe('reading what a donor typed', () => {
 		expect(parseMinor('25', 'en-US', 'USD')).toBe(2500);
 	});
 
+	it('reads a decimal point pressed twice as the one it was pressed for', () => {
+		expect(parseMinor('25..50', 'en-US', 'USD')).toBe(2550);
+		expect(parseMinor('25.50.', 'en-US', 'USD')).toBe(2550);
+		expect(parseMinor('25,,50', 'de-DE', 'USD')).toBe(2550);
+	});
+
+	it('reads a repeated separator with whole groups between as grouping', () => {
+		expect(parseMinor('1.234.567', 'en-US', 'USD')).toBe(123_456_700);
+		expect(parseMinor('12,34,567', 'en-IN', 'INR')).toBe(123_456_700);
+	});
+
 	it('reads a decimal point as a decimal point', () => {
 		expect(parseMinor('25.79', 'en-US', 'USD')).toBe(2579);
 	});

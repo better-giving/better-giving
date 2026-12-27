@@ -6100,15 +6100,13 @@ describe('the stylesheets', () => {
 		}
 	});
 
-	// the unit panel carries a sheet of its own (./unit-panel.ts), held to it too. a currency's code is
-	// the one run it sets in a face, which is the card's own mono.
+	// the unit panel carries a sheet of its own (./unit-panel.ts), held to it too.
 	it('derives every colour in the unit panel from a token too', async () => {
 		const panel = declarations(unitStyles);
 		expect(panel.length).toBeGreaterThan(300);
 		expect(panel).not.toMatch(/#[0-9a-f]{3,8}\b/i);
 		expect(panel).not.toMatch(/\b(rgb|rgba|hsl|oklch)\(/);
 		expect(panel).not.toMatch(/\btransition\b|\banimation\b|!important/);
-		expect(panel.match(/font-family:[^;]*/g)).toEqual(['font-family: var(--_font-mono)']);
 	});
 
 	// the payment rows drawn outside the provider's frame carry a sheet of their own
@@ -12928,8 +12926,13 @@ describe('a gift in a currency with decimals, bounds and limits of its own', () 
 		expect(card.text('.row .figure')).toBe('8,300,000');
 		expect(card.text('.row.fee .figure')).toBe('+ 256,701.04');
 		expect(card.text('.row.total .figure')).toBe('IDR\u00a08,556,701.04');
-		expect(card.text('.total-code')).toBe('IDR');
 		expect(card.text('[part~="submit"]')).toBe('Donate IDR\u00a08,556,701.04');
+	});
+
+	it('writes the code on each suggested amount of a form whose one currency has no sign', async () => {
+		const card = await inYen({ currencies: [RUPIAH], openingCurrency: 'IDR' });
+
+		expect(tiles(card)).toEqual(['IDR\u00a0420,000', 'IDR\u00a08,300,000', 'Other']);
 	});
 
 	it('groups the digits as they are typed', async () => {
@@ -12937,6 +12940,22 @@ describe('a gift in a currency with decimals, bounds and limits of its own', () 
 		await typeOther(card, '120000');
 
 		expect(amountBox(card).value).toBe('120,000');
+	});
+
+	it('gives the amount a composing keyboard leaves in the box', async () => {
+		const card = await inYen();
+		await typeOther(card, '1234');
+		const box = amountBox(card);
+		box.dispatchEvent(new Event('compositionstart'));
+		box.value = '1,2345';
+		box.setSelectionRange(6, 6);
+		box.dispatchEvent(new InputEvent('input', { isComposing: true, bubbles: true }));
+		expect(box.value).toBe('1,2345');
+
+		box.dispatchEvent(new Event('compositionend'));
+		expect(box.value).toBe('12,345');
+		await throughDetails(card);
+		expect(card.text('.row .figure')).toBe('¥12,345');
 	});
 
 	it.each([
@@ -12962,6 +12981,15 @@ describe('a gift in a currency with decimals, bounds and limits of its own', () 
 		expect(problem(card, '#amount-problem')).toEqual([
 			'Enter an amount between ¥810 and ¥8,100,000'
 		]);
+	});
+
+	it('states a standing refusal in the currency changed to', async () => {
+		const card = await inYen();
+		await typeOther(card, '99999999');
+		await onward(card);
+		await give(card, 'currency:USD');
+
+		expect(problem(card, '#amount-problem')).toEqual(['Enter an amount between $5 and $50,000']);
 	});
 
 	it('says a method’s limit under the amount, and lets it go once another takes it', async () => {
@@ -12998,7 +13026,6 @@ describe('a gift in a currency with decimals, bounds and limits of its own', () 
 		];
 		expect(problem(card, '#total-problem')).toEqual(LIMIT);
 		expect(said(card)).toBe(LIMIT.join('. '));
-		expect(card.find('.row.total').hasAttribute('data-over')).toBe(true);
 		expect(card.find('[part~="submit"]').hidden).toBe(true);
 		expect(card.find('[part~="submit"]').getAttribute('type')).toBe('button');
 		expect(card.find('[part~="payment"]').closest('[hidden]')).not.toBeNull();
@@ -13006,7 +13033,6 @@ describe('a gift in a currency with decimals, bounds and limits of its own', () 
 		press(card.find('.row.fee [part~="checkbox"]'));
 		await settle();
 		expect(problem(card, '#total-problem')).toBeNull();
-		expect(card.find('.row.total').hasAttribute('data-over')).toBe(false);
 		expect(card.text('[part~="submit"]')).toBe('Donate ¥990,000 with PayPal');
 		expect(card.find('[part~="submit"]').hidden).toBe(false);
 	});

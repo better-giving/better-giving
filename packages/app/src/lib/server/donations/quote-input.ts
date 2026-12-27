@@ -44,7 +44,7 @@ import { asSecSymbol } from './tickers';
 
 /** one donor's submission, once every value in it has been checked against the form. */
 export type ParsedQuoteRequest = {
-	/** minor units, within the form's own bounds. what the donor chose to give. */
+	/** minor units, within the bounds of the currency given in. what the donor chose to give. */
 	readonly amountMinor: number;
 	/** a `FormCurrency.code` the served config lists, on a rail that takes it. */
 	readonly currency: string;
@@ -233,16 +233,16 @@ const MINOR_UNITS_FIX =
  * the smallest and largest gift this form takes in `currency`, as bounds on a number already known to
  * be whole.
  *
- * built per call rather than declared once, because both numbers are columns on the form record and
- * a schema over them is only meaningful against the config this request read. the amount is echoed
- * into the message where a string never is: it is the donor's own figure, it is bounded by
- * `MINOR_UNITS` above, and an integrator comparing it against the range needs to see it.
+ * built per call rather than declared once, because both numbers are the currency's or columns on
+ * the form record, and a schema over them is only meaningful against the config this request read.
+ * the amount is echoed into the message where a string never is: it is the donor's own figure, it is
+ * bounded by `MINOR_UNITS` above, and an integrator comparing it against the range needs to see it.
  */
 function withinFormBounds(config: FormConfig, currency: FormCurrency) {
 	const { minAmountMinor, maxAmountMinor } = boundsIn(config, currency);
 	const outside = (input: unknown) =>
 		`\`amountMinor\` is ${String(input)}, outside this form's range of ${minAmountMinor} to ` +
-		`${maxAmountMinor} minor units.`;
+		`${maxAmountMinor} minor units in ${currency.code}.`;
 	return z
 		.number()
 		.min(minAmountMinor, { error: (issue) => outside(issue.input) })
@@ -1151,7 +1151,7 @@ function parseStockPledge(
 	};
 }
 
-/** the amount, held to the form's own bounds, and the custodian folded onto one line. */
+/** the amount, held to the bounds of its currency, and the custodian folded onto one line. */
 function parseIraPledge(
 	posted: Record<string, unknown>,
 	config: FormConfig

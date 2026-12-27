@@ -69,7 +69,7 @@ export function regroup(
 	// the caret goes after as many digits as it had before it, and after the decimal point if it was.
 	const left = chars.filter(({ at }) => at < caret).map(({ char }) => char);
 	const digits = left.filter((char) => /\d/.test(char)).length;
-	const pastPoint = point !== '' && digits >= whole.length && /[.,]/.test(left.at(-1) ?? '');
+	const pastPoint = point !== '' && digits === whole.length && /[.,]/.test(left.at(-1) ?? '');
 	let at = 0;
 	for (let seen = 0; at < written.length && seen < digits; at += 1) {
 		if (/\d/.test(written[at] ?? '')) seen += 1;

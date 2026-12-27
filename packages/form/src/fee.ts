@@ -267,7 +267,7 @@ export type DeductedFee = {
  * declining donor's absent estimate as the `unestimated` kind, and a number fed in there would
  * route correct gifts to the correction screen.
  *
- * rounds the proportional part to nearest, where the gross-up rounds up. the gross-up rounds up
+ * rounds the whole fee to nearest, where the gross-up rounds up. the gross-up rounds up
  * because a half minor unit rounded down is a shortfall the org absorbs on a gift the donor
  * believed they had covered; this number is charged to nobody and checked against nothing, so
  * neither direction is a shortfall and nearest is the reading wrong by the least. a half unit goes
@@ -285,11 +285,10 @@ export function estimateDeductedFee(
 	amountMinor: number,
 	rule: FeeRule | undefined
 ): DeductedFee | null {
-	if (!isPriceable(amountMinor, rule)) return null;
+	if (!isPriceable(amountMinor, rule) || !Number.isSafeInteger(amountMinor)) return null;
 
 	// fixed point for the reason `SCALE` above gives: the rate is exact at six decimal places and a
 	// binary-float product of it is not, so the half that decides the rounding has to be a real one.
-	if (!Number.isSafeInteger(amountMinor)) return null;
 	const proportional = BigInt(amountMinor) * scaled(rule.percent);
 	const cap = rule.capMinor === undefined ? proportional : scaled(rule.capMinor);
 	const exact = (proportional < cap ? proportional : cap) + scaled(rule.fixedMinor);

@@ -5,10 +5,11 @@
 // the same amount two ways.
 //
 // there is one deliberate second way and it is stated here rather than discovered: a preset tile
-// drops a fraction that is all zeroes and every other figure keeps it. a tile is an offer and a
-// receipt row is a statement, and `formatOffer` below is the only entry point that may be used for
-// the first. the bounds the amount sentence names are offers too — what the org will accept, not
-// what anyone is charged. anything a donor is charged against goes through `formatMinor`.
+// drops a fraction that is all zeroes, and every other figure keeps it in a currency the locale
+// writes with decimals. a tile is an offer and a receipt row is a statement, and `formatOffer` and
+// `formatBareOffer` below are the only entry points that may be used for the first. the bounds the
+// amount sentence names are offers too — what the org will accept, not
+// what anyone is charged. a figure a donor is charged goes through `formatMinor` or `formatBare`.
 //
 // `formatFigure` is a third way and is not a third precision: it is the offer's, without the
 // currency, for the box that carries its currency as marks around itself. `formatBare` and
@@ -99,8 +100,8 @@ export function minorUnitDigits(locale: string, currency: CurrencyUnit): number 
 	return localeDigits(locale, codeOf(currency));
 }
 
-/** the decimals a whole amount is written with: the locale's for the currency, no more than it has. */
-function shownDigits(locale: string, currency: CurrencyUnit): number {
+/** the decimals a statement writes a whole amount with: the locale's, or the unit's where fewer. */
+export function shownDigits(locale: string, currency: CurrencyUnit): number {
 	return Math.min(minorUnitDigits(locale, currency), localeDigits(locale, codeOf(currency)));
 }
 
@@ -113,9 +114,9 @@ function localeDigits(locale: string, code: string): number {
 }
 
 /**
- * one major unit of the currency in minor units: 100 for `USD`, 1 for `JPY`, 1000 for `KWD`. the
- * smallest sum a donor weighs, and so the floor under which a difference in what they pay is not
- * worth stating (`costBesideCard` in ./methods.ts).
+ * one major unit of the currency in minor units: 100 for `USD`, 1 for `JPY`, 1000 for `KWD`. in the
+ * deployment's own currency it is the smallest difference in what a donor pays worth stating
+ * (`worthStating` in ./methods.ts).
  */
 export function oneMajorUnit(locale: string, currency: CurrencyUnit): number {
 	return 10 ** minorUnitDigits(locale, currency);
@@ -164,7 +165,7 @@ function written(
 /**
  * a minor-unit amount as the donor's own currency string.
  *
- * a non-finite or fractional input yields an empty string rather than `NaN` on a screen asking
+ * a non-finite input yields an empty string rather than `NaN` on a screen asking
  * for money — the caller renders nothing, which is recoverable, instead of a figure that is not
  * one.
  */
@@ -324,17 +325,26 @@ export function readFigure(
 	const last = Math.max(cleaned.lastIndexOf('.'), cleaned.lastIndexOf(','));
 	const tail = last === -1 ? '' : cleaned.slice(last + 1);
 	const point = cleaned[last] ?? '';
-	// a decimal point is written once, and a currency written with no decimals has none to point at.
-	const repeated = cleaned.indexOf(point) !== last;
+	const decimal = decimalSymbol(locale);
+	// a separator written more than once groups where at most three digits follow the last of them
+	// and each run between two is a group long: three, or the two some locales group by where it is
+	// not this locale's decimal point. otherwise it is a decimal point pressed again, and the first
+	// of them is the one meant: `25..50` is 25.50.
+	const between = last === -1 ? [] : cleaned.split(point).slice(1, -1);
+	const grouping =
+		between.length > 0 &&
+		tail.length <= 3 &&
+		between.every((group) => group.length === 3 || (group.length === 2 && point !== decimal));
+	// a currency written with no decimals has none to point at.
 	const pointless = shownDigits(locale, currency) === 0;
 	const groups =
 		last === -1 ||
-		repeated ||
-		(/^\d{3}$/.test(tail) && (pointless || point !== decimalSymbol(locale)));
+		grouping ||
+		(between.length === 0 && /^\d{3}$/.test(tail) && (pointless || point !== decimal));
 	const digits = (part: string) => part.replace(/[.,]/g, '');
-	return groups
-		? { whole: digits(cleaned), point: '', fraction: '' }
-		: { whole: digits(cleaned.slice(0, last)), point, fraction: tail };
+	if (groups) return { whole: digits(cleaned), point: '', fraction: '' };
+	const at = cleaned.indexOf(point);
+	return { whole: digits(cleaned.slice(0, at)), point, fraction: digits(cleaned.slice(at + 1)) };
 }
 
 /**
@@ -345,10 +355,12 @@ export function readFigure(
  * that may be in a different language from their phone: `1,234.56` and `1.234,56` both turn up,
  * and so does `25,79` from a German donor on an English page. so a separator with one, two or
  * four-plus digits behind it is a decimal point whatever character it is — no thousands group is
- * ever that long — unless the same one stands earlier too, as in `25.000.000`. only a separator with
- * exactly three digits behind it is ambiguous. in a currency written with no decimals it groups, and
- * otherwise that one case asks the locale which character it writes a decimal point with, which is what tells
- * `25.005` and `1,000` apart in `en-US` and `25,005` and `1.000` apart in `de-DE`.
+ * ever that long — unless the same one stands earlier too, where `readFigure` above tells a group
+ * from a point pressed twice. of those that stand once, only a separator with exactly three digits
+ * behind it is ambiguous. in a currency written with no decimals it groups, and otherwise that one
+ * case asks the locale which character it
+ * writes a decimal point with, which is what tells `25.005` and `1,000` apart in `en-US` and `25,005`
+ * and `1.000` apart in `de-DE`.
  *
  * the tie-break matters in the expensive direction: read as thousands, `25.005` would send
  * `SET_AMOUNT` a gift a thousand times the one the donor typed.

@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import { PLEDGE_RAILS } from '@better-giving/form/embed/rails';
+import { boundsIn, giftCurrency } from '@better-giving/form/currency';
 import { estimateDeductedFee, estimateFee, feeRuleIn } from '@better-giving/form/fee';
 import {
 	type ApiErrorCode,
@@ -1082,8 +1083,13 @@ async function mintGrant(
 		feeRuleIn(config.currencies, submission.currency, 'daf')
 	);
 	const gift = split === null ? 0 : total - split.feeMinor;
-	if (split === null || gift < config.minAmountMinor || gift > config.maxAmountMinor) {
-		const range = `$${majorText(config.minAmountMinor, 'USD')} to $${majorText(config.maxAmountMinor, 'USD')}`;
+	const { minAmountMinor, maxAmountMinor } = boundsIn(
+		config,
+		config.currencies.find((offered) => offered.code === submission.currency) ??
+			giftCurrency(config)
+	);
+	if (split === null || gift < minAmountMinor || gift > maxAmountMinor) {
+		const range = `$${majorText(minAmountMinor, 'USD')} to $${majorText(maxAmountMinor, 'USD')}`;
 		return refuse(
 			form,
 			'invalid_request',

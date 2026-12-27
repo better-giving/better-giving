@@ -752,7 +752,10 @@ form {
 	margin-block-start: calc((var(--_sp1) - var(--_column-gap)) / 0.75);
 }
 
-/* a refusal of money is set at the base, in two lines, and stands a step further off what it refuses. */
+/*
+ * a refusal of money stands a step further off what it refuses. it is set at the column's own size,
+ * so both steps come to the column's lengths with nothing to scale back.
+ */
 .group > .tiles ~ .message.money {
 	margin-block-start: calc(var(--_sp2) - var(--_column-gap));
 }

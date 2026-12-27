@@ -109,6 +109,22 @@ describe('the first step’s height, reckoned from the sheets', () => {
 		).toBeGreaterThan(21);
 	});
 
+	it('counts the tiles of the currency the form opens on', () => {
+		const offering: FormConfig = {
+			...NEW_FORM,
+			currencies: [
+				NEW_FORM.currencies[0],
+				{ ...NEW_FORM.currencies[0], code: 'JPY', suggestedAmountsMinor: [4100, 8100] }
+			]
+		};
+
+		// two suggestions and Other fill one row, and three and Other take a second.
+		expect(
+			firstStepHeight(offering, ALONE, 480) -
+				firstStepHeight({ ...offering, openingCurrency: 'JPY' }, ALONE, 480)
+		).toBe(52);
+	});
+
 	it('leaves out the cadences, the pill line and the trigger where the form draws none', () => {
 		const plain = firstStepHeight(
 			{ ...NEW_FORM, frequencies: ['one_time'], paymentMethods: ['card'] },

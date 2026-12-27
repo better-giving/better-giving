@@ -212,7 +212,7 @@ const CURRENCY_CODE = /^[A-Za-z]{3}$/;
 /** the most decimals a currency has: `CLF` counts four. */
 const MOST_DECIMALS = 4;
 
-/** the rails that take a currency, each with the limits that were readable, `{}` where none is stated. */
+/** the rails that take a currency, each with its readable limits, `{}` where no list is stated. */
 function methodsIn(value: unknown): Pick<FormCurrency, 'methods'> {
 	const source = record(value);
 	if (source === null) return {};
@@ -232,7 +232,8 @@ function methodsIn(value: unknown): Pick<FormCurrency, 'methods'> {
 
 /**
  * one currency, or `null` where its code, its decimals or its bounds are unreadable: read past any of
- * them, a gift would be charged in another unit than the one typed.
+ * them, a gift would be charged in another unit than the one typed, or taken at an amount the
+ * currency refuses.
  *
  * presets are held to the bounds: a tile the bounds would refuse does nothing when pressed.
  */
