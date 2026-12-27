@@ -330,8 +330,7 @@ describe('every colour lands on the radix step for its job', () => {
 	const RAIL = `${FEATURE} .page-profile > .page-profile-rail`;
 	const RAIL_OVER_FILL = `${FEATURE} .page-profile-cover[data-cover='none'] ~ .page-profile-rail`;
 	const OVER_FILL = `${FEATURE} .page-layout[data-cover='logo'] .page-hero-words, ${FEATURE} .page-layout[data-cover='none'] .page-hero-words`;
-	const BORDER =
-		'6, 7 and 8: a plane’s edge, a control’s edge, that edge under the pointer, a brand edge and red 6 round a failure';
+	const BORDER = '6: a plane’s edge, and red 6 round a failure';
 	const RING =
 		'8: the focus ring, the registry’s ring step, in a step-1 gap where it rings a control';
 	const ON_FILL = 'the ink on a solid fill: the form’s `--_on-p`';
@@ -370,7 +369,7 @@ describe('every colour lands on the radix step for its job', () => {
 			}
 		},
 		[BORDER]: {
-			allowed: ['slate-6', 'slate-7', 'slate-8', 'brand-6', 'brand-7', 'brand-8', 'red-6'],
+			allowed: ['slate-6', 'red-6'],
 			at: {
 				'.page > .page-ground | --page-plane-edge': 'slate-6',
 				".page[data-layout='card'] .page-layout::before | border": 'slate-6',
@@ -1033,13 +1032,6 @@ describe('the profile head’s box and logo', () => {
 		expect(
 			declared(page, WIDE, ".page[data-layout='feature'] .page-profile > .page-profile-rail")
 		).toMatchObject({ 'grid-row': '1', 'align-self': 'start' });
-	});
-
-	it('leaves the rail’s own text to the rail’s ink, so the cover’s ink reaches the heading', () => {
-		const inked = page.filter(
-			({ at, decls }) => /\.page-profile-box-heading\b/.test(at.join(' » ')) && 'color' in decls
-		);
-		expect(inked).toEqual([]);
 	});
 
 	it('holds the card, its share row and its footer to the profile’s column at every width', () => {

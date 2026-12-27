@@ -164,18 +164,6 @@ async function donationPageRows(): Promise<number> {
 }
 
 describe('GET / on a fresh deployment', () => {
-	it('draws the default page, with a mission in About us', async () => {
-		await donationPageShowing(db, { mission: MISSION });
-
-		const answered = await visit();
-		expect(answered.status).toBe(200);
-		const html = markup(answered.data);
-		expect(area(html, 'title')).toContain('>Hope Foundation</h1>');
-		expect(area(html, 'box')).not.toContain('page-profile-box-heading');
-		expect(area(html, 'about')).toContain(MISSION);
-		expect(await donationPageRows()).toBe(1);
-	});
-
 	// the page is public and reads no session: a browser holding a staff session is drawn the page a
 	// donor is. the console link on a returning-staff browser is the root route's marker cookie
 	// (../root.spec.ts), not anything this loader reads.
@@ -187,6 +175,7 @@ describe('GET / on a fresh deployment', () => {
 		expect(staff.status).toBe(200);
 		expect(markup(staff.data)).toBe(markup(anonymous.data));
 		expect(staff.headers.get('cache-control')).toBe('no-store');
+		expect(await donationPageRows()).toBe(1);
 	});
 
 	it('shows a donor no staff link under the published page', async () => {
@@ -196,7 +185,7 @@ describe('GET / on a fresh deployment', () => {
 		expect(markup(answered.data)).not.toContain('Staff sign in');
 	});
 
-	it('hands the form the programs once two are active, on a page made before any was, and reserves the box for its Program select', async () => {
+	it('hands the form the active programs, on a page made before any was, and reserves the box for its Program select', async () => {
 		const before = await visit();
 		if (before.data.kind !== 'page') throw new Error(`drew ${before.data.kind}`);
 		expect(before.data.view.config.program).toBeUndefined();
@@ -210,10 +199,12 @@ describe('GET / on a fresh deployment', () => {
 			mode: 'choice',
 			options: [{ name: 'Food bank' }, { name: 'Winter shelter' }]
 		});
-		const at = (programOnPage: boolean) =>
-			giftFormReserve(config, { programOnPage, openTribute: false, openMonthly: false });
-		expect(reserve).toEqual(at(false));
-		expect(reserve.steps[0]?.height).toBeGreaterThan(at(true).steps[0]?.height ?? Infinity);
+		const { program: _offered, ...unasked } = config;
+		const opensNothing = { openTribute: false, openMonthly: false };
+		expect(reserve).toEqual(giftFormReserve(config, opensNothing));
+		expect(reserve.steps[0]?.height).toBeGreaterThan(
+			giftFormReserve(unasked, opensNothing).steps[0]?.height ?? Infinity
+		);
 		const box = area(markup(answered.data), 'box');
 		for (const { height } of reserve.steps) expect(box).toContain(`--donate-reserve: ${height}px;`);
 	});

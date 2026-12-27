@@ -103,10 +103,8 @@
  * registry's accent, `--accent-1`…`--accent-12` with `--accent-contrast`, which ./page-root.tsx
  * renders from the brand colour with the generator the form itself runs
  * (packages/form/src/styles/radix-scale.ts) and the token file aliases as `--_a8`, `--_a11`,
- * `--_a12`, `--_p`, `--_p-hover` and `--_on-p`. 1 and 2 backgrounds, 3 a control's ground, 4 its
- * hover, 5 its press, 6 a border nothing operates, 7 the edge of a control a donor
- * operates and 8 that edge under the pointer and the focus ring, the registry's own ring step, 9
- * a solid fill, 10 its hover, 11 and 12 text.
+ * `--_a12`, `--_p`, `--_p-hover` and `--_on-p`. 1 to 3 backgrounds, 6 a border, 8 the focus ring,
+ * the registry's own ring step, 9 a solid fill, 10 its hover, 11 and 12 text.
  * nothing casts a shadow: a `box-shadow` here is a spread with no offset and no blur, a focus
  * ring or the `--page-plane` ring a profile mark lifted onto a banner stands inside.
  *
@@ -141,7 +139,7 @@
  * badge, and a cover with no photo — the logo's cover, the logo on its own slate-1 plate, and the
  * feature's empty cover. the ink on 9 is the generated `--_on-p`, the ink the generator picks for its
  * step 9. 11 is a brand word, `--page-accent` — a link, the top bar's Share and a tier's amount — and
- * 12 is that word under the pointer. 8 is a brand edge and the focus ring.
+ * 12 is that word under the pointer. 8 is the focus ring.
  *
  * corners. a page panel uses `--page-plane-radius`, 12px. the donation form uses its own
  * corner preset. the card layout's cover stands
@@ -154,11 +152,10 @@
  * the steps held. `./page.spec.ts` reads every colour this sheet writes down to its step and holds
  * it to the job radix names for that step
  * (https://www.radix-ui.com/colors/docs/palette-composition/understanding-the-scale): text on 11
- * and 12, a solid fill on 9 with the generated `--_on-p` as its ink, an edge on 6, 7
- * and 8, the focus ring on 8, a ground on 1, 2 and 3 — the wash brand 2 and 3 over slate 2 —
- * and a control's hover and press on 4 and 5. a failed video is the registry's red, which no seed
- * moves: the tint, red 3, inside a red 6 edge. legibility is radix's guarantee for a step
- * doing its job, and no ratio is measured here.
+ * and 12, a solid fill on 9 with the generated `--_on-p` as its ink, an edge on 6, the focus ring
+ * on 8, and a ground on 1, 2 and 3 — the wash brand 2 and 3 over slate 2. a failed video is the
+ * registry's red, which no seed moves: the tint, red 3, inside a red 6 edge. legibility is radix's
+ * guarantee for a step doing its job, and no ratio is measured here.
  *
  *   a scrim is off the ladders, laid over a photo, which has no step and which the page cannot
  *   see: the registry's `--overlay` over a video's poster, and `--page-scrim` over the feature's
@@ -1097,9 +1094,7 @@ body {
 	.page[data-layout='donation'] .page-layout {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) var(--page-box);
-		grid-template-rows: auto 1fr;
 		column-gap: var(--page-col-gap);
-		row-gap: var(--page-gap-item);
 		align-items: start;
 	}
 
@@ -1109,7 +1104,7 @@ body {
 
 	.page[data-layout='donation'] [data-area='box'] {
 		grid-column: 2;
-		grid-row: 1 / span 2;
+		grid-row: 1;
 	}
 }
 

@@ -890,8 +890,8 @@ export const program = sqliteTable(
 		// the timestamp of the `status = 'archived'` transition, not a soft delete.
 		archivedAt: at('archived_at'),
 		/**
-		 * the cause's photo on its own program page, null for none. it rides the program's own save,
-		 * so there is no `_previous` beside it.
+		 * the cause's photo, on its own program page and the staff screens, null for none. it rides the
+		 * program's own save, so there is no `_previous` beside it.
 		 */
 		imageId: text('image_id').references(() => image.id)
 		// append new columns below this line — see rule 1 at the top of this file.

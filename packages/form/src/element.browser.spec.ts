@@ -499,7 +499,6 @@ describe('the first step’s height, reckoned before it mounts', () => {
 	const SHAPES: readonly {
 		readonly name: string;
 		readonly config: FormConfig;
-		readonly programOnPage?: true;
 		/** the page's own attributes on the element: `open-tribute`, `open-monthly`. */
 		readonly opens?: readonly ('open-tribute' | 'open-monthly')[];
 	}[] = [
@@ -540,16 +539,6 @@ describe('the first step’s height, reckoned before it mounts', () => {
 				paymentMethods: ['card', 'ach', 'paypal', 'venmo', 'daf'],
 				program: PROGRAM
 			}
-		},
-		{
-			name: 'five presets, the program picked on the page',
-			config: {
-				...CONFIG,
-				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(5) }],
-				paymentMethods: ['card', 'ach', 'paypal'],
-				program: PROGRAM
-			},
-			programOnPage: true
 		},
 		{
 			// a campaign page whose dedication switch is on.
@@ -672,12 +661,11 @@ describe('the first step’s height, reckoned before it mounts', () => {
 
 	/** the shape mounted on a card `card` px wide, settled, and its height beside the reckoning's. */
 	async function measured(
-		{ config, programOnPage, opens = [] }: (typeof SHAPES)[number],
+		{ config, opens = [] }: (typeof SHAPES)[number],
 		card: number
 	): Promise<{ readonly drawn: number; readonly reckoned: number }> {
 		const host = await mount(config, { ports: { estimate: async () => null } });
 		host.style.inlineSize = `${card}px`;
-		if (programOnPage) host.setAttribute('program', 'prg_pantry');
 		// each one starts the form over, as the page's own markup would have started it.
 		for (const name of opens) host.setAttribute(name, '');
 		await settle();
@@ -700,7 +688,6 @@ describe('the first step’s height, reckoned before it mounts', () => {
 			reckoned: firstStepHeight(
 				config,
 				{
-					programOnPage: programOnPage === true,
 					openTribute: opens.includes('open-tribute'),
 					openMonthly: opens.includes('open-monthly')
 				},

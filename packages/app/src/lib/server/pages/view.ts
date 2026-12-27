@@ -159,7 +159,6 @@ export async function loadPageView(
 			config,
 			// the plain page opens nothing (../../donate/plain-page.tsx)
 			reserve: giftFormReserve(config, {
-				programOnPage: false,
 				openTribute: false,
 				openMonthly: false
 			}),
@@ -210,7 +209,6 @@ export async function loadPageView(
 			money,
 			config,
 			reserve: giftFormReserve(config, {
-				programOnPage: false,
 				openTribute: opens.opening?.dedication === true,
 				openMonthly: opens.opening?.monthly === true
 			}),
@@ -342,7 +340,6 @@ export async function loadFundraiserFrame(
 		config,
 		// a fundraiser has no switches, and its page opens nothing
 		reserve: giftFormReserve(config, {
-			programOnPage: false,
 			openTribute: false,
 			openMonthly: false
 		}),
@@ -388,9 +385,8 @@ export async function loadProgramFrame(
 	const { program: _ownProgram, ...config } = result.config;
 	return {
 		config,
-		// the page credits its own program, so the form draws no select, and opens nothing
+		// the page credits its own program, so its config offers no choice of one, and it opens nothing
 		reserve: giftFormReserve(config, {
-			programOnPage: true,
 			openTribute: false,
 			openMonthly: false
 		}),

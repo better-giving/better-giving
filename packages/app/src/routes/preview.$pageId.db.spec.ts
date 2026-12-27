@@ -67,7 +67,6 @@ beforeEach(async () => {
 	await client.batch([
 		stmt('delete from page'),
 		stmt('delete from form'),
-		stmt('delete from program'),
 		stmt('delete from org_profile')
 	]);
 	await writeOrgRow(client, { tax_id: '12-3456789' });
@@ -164,7 +163,7 @@ describe('the preview of a page', () => {
 		expect(view.opening).toEqual({ monthly: true, dedication: true });
 		// the dedication stands open, so the box holds its opened body too
 		const at = (openTribute: boolean) =>
-			giftFormReserve(view.config, { programOnPage: false, openTribute, openMonthly: true });
+			giftFormReserve(view.config, { openTribute, openMonthly: true });
 		expect(view.reserve).toEqual(at(true));
 		expect(view.reserve).not.toEqual(at(false));
 	});

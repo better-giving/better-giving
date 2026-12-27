@@ -11,6 +11,7 @@ import {
 	STEP_MARKUP
 } from './hydrate-form.testing';
 import { PageWithCard, type PageWithCardProps } from './page-with-card';
+import type { DonateProfile } from './profile';
 
 // the Donation page's gift form, through `PageWithCard` in ./page-with-card.tsx: the one form the
 // page mounts and where it opens, the preview's own definition of it over the draft, and the program
@@ -73,6 +74,25 @@ const NO_PROGRAM: FormConfig = {
 
 const CONFIG: FormConfig = { ...NO_PROGRAM, program: { mode: 'choice', options: PROGRAMS } };
 
+/** the profile head every Donation page is handed, with one video, so it draws the letter. */
+const PROFILE: DonateProfile = {
+	name: 'Northside Neighbors',
+	taxId: '84-2913377',
+	banner: { src: '/image/banner-1' },
+	logo: null,
+	mission: 'We keep families housed and fed through the winter.',
+	vision: null,
+	messages: { messages: [], total: 0, next: null },
+	videos: [
+		{
+			videoId: 'dQw4w9WgXc1',
+			title: 'A winter night with the pantry crew',
+			durationSeconds: 192,
+			posterUrl: '/images/poster-1'
+		}
+	]
+};
+
 /** the Donation page with its gift form, on the served config `config`. */
 function donationPageTree(config: FormConfig, over: Partial<PageWithCardProps> = {}) {
 	return (
@@ -81,6 +101,7 @@ function donationPageTree(config: FormConfig, over: Partial<PageWithCardProps> =
 			reserve={RESERVE_HEIGHTS}
 			type="donation_page"
 			page={defaultDonationPage()}
+			profile={PROFILE}
 			pageName={null}
 			org={{
 				name: 'Northside Neighbors',

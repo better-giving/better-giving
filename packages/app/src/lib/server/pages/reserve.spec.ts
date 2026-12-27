@@ -24,8 +24,8 @@ const PROGRAMS: FormConfig['program'] = {
 	]
 };
 
-/** a page that leaves the program to the form and the dedication closed. */
-const PLAIN = { programOnPage: false, openTribute: false, openMonthly: false } as const;
+/** a page that opens neither the dedication nor a monthly gift. */
+const PLAIN = { openTribute: false, openMonthly: false } as const;
 
 /** four suggestions in dollars and ways to give besides card, as a seeded campaign draws. */
 const FOUR: FormConfig = {
@@ -118,17 +118,6 @@ describe('the gift form’s reserve', () => {
 		expect(steps[2]?.from).toBeLessThanOrEqual(332);
 	});
 
-	it('leaves the program select out where the page holds the program', () => {
-		const config = { ...FOUR, program: PROGRAMS };
-		const choices = { ...PLAIN, programOnPage: true };
-		const held = giftFormReserve(config, choices);
-		expect(held).toEqual(giftFormReserve(FOUR, PLAIN));
-		const chosen = giftFormReserve(config, PLAIN);
-		expect(chosen.steps.map((step) => step.from)).toEqual(held.steps.map((step) => step.from));
-		for (const [at, step] of chosen.steps.entries())
-			expect(step.height).toBeGreaterThan(held.steps[at]?.height ?? Number.POSITIVE_INFINITY);
-	});
-
 	it('holds the dedication’s opened body where the page opens it', () => {
 		const choices = { ...PLAIN, openTribute: true };
 		const opened = giftFormReserve(FOUR, choices);
@@ -193,12 +182,6 @@ describe('the reserve a page request reuses', () => {
 				methodFrequencies: { card: ['monthly'] }
 			},
 			PLAIN
-		],
-		[
-			'a program on the page',
-			{ ...FOUR, program: PROGRAMS },
-			{ ...FOUR, program: PROGRAMS },
-			{ ...PLAIN, programOnPage: true }
 		],
 		['an opened dedication', FOUR, FOUR, { ...PLAIN, openTribute: true }],
 		[

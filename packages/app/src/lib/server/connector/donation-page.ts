@@ -11,8 +11,8 @@ import { type Content, contentEdit, contentOf, invalid, pathText, type Refused }
 // ($lib/server/pages/donation-page.ts), so a deployment whose dashboard has never opened it answers
 // every action here `not_found`, telling the operator to open it once.
 //
-// the donation page draws one fixed layout — its title, the donation box, About us, the share
-// buttons and the footer — and of it the connector reads and writes the heading alone.
+// the donation page's layout is picked from what the organisation has put on it
+// ($lib/page/profile-shape.ts), and of it the connector reads and writes the heading alone.
 // the page is always published, so an edit and a Reset are what donors see at once. an edit keeps
 // every other key the page holds. Reset replaces them all (../pages/reset.ts), and on a page already
 // the default writes nothing and answers the page as it stands; it takes `confirm: true` in its body,

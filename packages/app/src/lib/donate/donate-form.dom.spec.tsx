@@ -21,9 +21,9 @@ import { blocks } from './page-colour.testing';
 
 // the one place a donor page mounts the gift form (./donate-form.tsx): the reserved box the server
 // writes in the element's place, at the steps the loader hands it, the element and its attributes
-// as react mounts and keeps them once hydrated, the loader script, the program the element reports,
-// and the preview's own definition of the element over the draft's config. what those steps are is
-// the loader's, held by $lib/server/pages/reserve.spec.ts.
+// as react mounts them once hydrated, the loader script, and the preview's own definition of the
+// element over the draft's config. what those steps are is the loader's, held by
+// $lib/server/pages/reserve.spec.ts.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -86,11 +86,7 @@ function mount(props: DonateFormProps) {
 		});
 		host.remove();
 	});
-	const node = host.querySelector('bg-donate-form');
-	if (node === null) throw new Error('no bg-donate-form');
 	return {
-		host,
-		node,
 		rerender: (next: DonateFormProps) => act(() => root.render(<DonateForm {...next} />))
 	};
 }
@@ -166,17 +162,6 @@ describe('hydrating the server’s html', () => {
 });
 
 describe('the mounted element', () => {
-	it('carries the attributes it is handed and drops the ones taken away', () => {
-		const { node, rerender } = mount({ ...BOX, openMonthly: true });
-		expect(node.getAttribute('form')).toBe(CONFIG.formId);
-		expect(node.getAttribute('open-monthly')).toBe('');
-		expect(node.hasAttribute('open-tribute')).toBe(false);
-		expect(node.hasAttribute('program-id')).toBe(false);
-		rerender({ ...BOX, openTribute: true });
-		expect(node.hasAttribute('open-monthly')).toBe(false);
-		expect(node.getAttribute('open-tribute')).toBe('');
-	});
-
 	it('loads the element through the same-origin loader and defines nothing itself', () => {
 		// a document of its own: react keeps one hoisted script per document for the run, so the
 		// shared head answers for whichever test mounted first.

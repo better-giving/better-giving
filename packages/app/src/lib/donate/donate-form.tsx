@@ -109,8 +109,8 @@ export type DonateFormProps = {
 	readonly config: FormConfig;
 	/**
 	 * the height of the first step `config` draws on this page, at every card width: the loader's
-	 * `giftFormReserve` ($lib/server/pages/reserve.ts), reckoned for the program select the form
-	 * draws, or doesn't on a program page, and for the dedication `openTribute` opens.
+	 * `giftFormReserve` ($lib/server/pages/reserve.ts), reckoned with the program select where
+	 * `config` offers a choice, and with the dedication open where `openTribute` opens it.
 	 */
 	readonly reserve: GiftFormReserve;
 	/** the program a program page was drawn for, credited whatever the form's program setting says. */
