@@ -10,10 +10,12 @@ import { type DragEvent, type ReactNode, useEffect, useId, useRef, useState } fr
 import { getFormProps } from '@conform-to/react';
 import { useFetcher, useSubmit } from 'react-router';
 import { BENEFIT_LIMITS } from '../forms/benefit-fields';
+import { FormWaysToGive } from '../forms/form-ways-to-give';
 import { Counter, DonationBox, ShareMessage } from './page-fields';
-import { type AdminActionData, useAdminForm } from '../use-admin-form';
+import { type AdminActionData, resultFor, useAdminForm } from '../use-admin-form';
 import { readAmount } from '$lib/forms/amounts';
 import { defineForm } from '$lib/forms/definition';
+import { choiceOnForm } from '$lib/forms/giving-choice';
 import {
 	AMOUNT_LABEL_MAX,
 	CAMPAIGN_AMOUNTS_MAX,
@@ -57,7 +59,8 @@ import {
 // the cards whose boxes a script writes — the description, the photos, the amount rows — hold what
 // is typed in state seeded from the loader (`useSeeded`), and say whether they hold a change by
 // comparing that state with the seed as the save stores it (./changed.ts). Settings' boxes are
-// plain, and conform's own reading of them is compared the same way.
+// plain, and conform's own reading of them is compared the same way, but for its ways to give, which
+// report a change themselves (`onChanged` in ../forms/form-ways-to-give.tsx).
 
 const GIVING = defineForm({ id: EDIT_FORMS.campaignGiving, schema: CAMPAIGN_GIVING_INPUT });
 const BENEFIT = defineForm({ id: EDIT_FORMS.campaignBenefit, schema: CAMPAIGN_BENEFIT_INPUT });
@@ -589,22 +592,38 @@ function today(): string {
 
 export const SettingsCard = editableCard(SettingsCardFields);
 function SettingsCardFields({ seed, version }: CardProps<CampaignSettingsSeed>) {
-	const [form, fields] = useAdminForm(SETTINGS, useScreenAnswer(), {
-		defaultValue: { ...seed.boxes }
-	});
+	const answer = useScreenAnswer();
+	const [form, fields] = useAdminForm(SETTINGS, answer, { defaultValue: { ...seed.boxes } });
 	const held = form.value ?? {};
+	const [givingChanged, setGivingChanged] = useState(false);
+	const { offered, own } = seed.giving;
+	const [monthly, setMonthly] = useState(
+		(choiceOnForm(offered, own) ?? offered).some(({ frequencies }) =>
+			frequencies.includes('monthly')
+		)
+	);
+	// with no benefit, the checkbox stays where the whole site takes no monthly gift, and says why.
+	const hideMonthly = seed.hasBenefit || (!monthly && seed.monthlyOff === null);
 	const changed =
+		givingChanged ||
 		programChanged(seed.boxes, held) ||
 		ticksChanged(
 			seed.boxes,
 			held,
-			seed.hasBenefit
-				? [EDIT_BOXES.dedicationOn]
-				: [EDIT_BOXES.openOnMonthly, EDIT_BOXES.dedicationOn]
+			hideMonthly ? [EDIT_BOXES.dedicationOn] : [EDIT_BOXES.openOnMonthly, EDIT_BOXES.dedicationOn]
 		);
 	return (
 		<SectionCard form={getFormProps(form)} title="Donation box" version={version} changed={changed}>
-			<DonationBox fields={fields} seed={seed} />
+			<FormWaysToGive
+				giving={seed.giving}
+				givesBack={seed.hasBenefit}
+				error={fields.ways_to_give.errors?.[0]}
+				answer={resultFor(SETTINGS, answer)}
+				onChanged={setGivingChanged}
+				onMonthly={setMonthly}
+				onAnswered={() => form.validate({ name: fields.ways_to_give.name })}
+			/>
+			<DonationBox fields={fields} seed={seed} hideMonthly={hideMonthly} />
 		</SectionCard>
 	);
 }

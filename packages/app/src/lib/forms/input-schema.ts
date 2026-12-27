@@ -8,7 +8,7 @@ import {
 	readSuggestedAmounts
 } from './amounts';
 import { floorProblem, readBenefit } from './benefit';
-import { CHOICE_SOURCES, formChoiceRule, GIVING_CHOICE_FIELDS } from './giving-choice-input';
+import { FORM_CHOICE_FIELDS, formChoiceRule } from './giving-choice-input';
 import { ORG_PROFILE_FIELD_RULES } from '@better-giving/operator/console/org-rules';
 import { ORIGIN_PROBLEMS, readOriginList } from '@better-giving/operator/origins';
 import { readLandingUrl } from './landing-url';
@@ -556,7 +556,8 @@ export function newSiteRule(ctx: z.core.ParsePayload<OriginBoxes>): void {
  * editor's own compose.
  *
  * how often a gift may repeat and what a donor may pay by are in none of them: a form's own choice of
- * both is `GIVING_CHOICE_FIELDS` in ./giving-choice-input.ts, which `FORM_SETTINGS_INPUT` alone adds.
+ * both is `FORM_CHOICE_FIELDS` in ./giving-choice-input.ts, which `FORM_SETTINGS_INPUT` adds, and
+ * `CAMPAIGN_SETTINGS_INPUT` in ../page/edit-forms.ts for a campaign's.
  *
  * the defaults are the reason each block is a plain object rather than `z.object` calls
  * merged: `.prefault()` and `.default()` belong to the field and travel with it into whichever
@@ -655,8 +656,7 @@ export const FORM_SETTINGS_INPUT = z
 		...FORM_GIVING_FIELDS,
 		...FORM_BENEFIT_FIELDS,
 		...FORM_APPEAL_FIELDS,
-		giving_choice: z.enum(CHOICE_SOURCES, { error: REQUIRED }),
-		...GIVING_CHOICE_FIELDS
+		...FORM_CHOICE_FIELDS
 	})
 	.check(pinnedProgramRule)
 	.check(boundsRule)

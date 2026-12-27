@@ -277,8 +277,8 @@ export async function readFormChoices(db: Db): Promise<FormWithChoice[]> {
 			benefitValueMinor: form.benefitValueMinor
 		})
 		.from(form)
-		// of the forms pages own, only a campaign's can have a benefit and none has a choice of its own, so
-		// the Home page's is never the one a change stops.
+		// of the forms pages own, only a campaign's can have a benefit or a choice of its own, so the Home
+		// page's is never the one a change stops.
 		.leftJoin(page, and(eq(page.formId, form.id), eq(page.type, 'campaign')))
 		.where(
 			and(

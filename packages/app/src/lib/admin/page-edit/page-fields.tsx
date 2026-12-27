@@ -6,7 +6,7 @@ import type { Box } from '../use-admin-form';
 import { SHARE_MESSAGE_MAX } from '$lib/page/catalog';
 import { useId, useState } from 'react';
 import { PROGRAM_MODE_LABELS, PROGRAM_MODES } from '$lib/forms/program-modes';
-import type { CampaignSettingsSeed, DonationPageSettingsSeed } from '$lib/page/edit-forms';
+import type { DonationPageSettingsSeed } from '$lib/page/edit-forms';
 import type { MonthlyOff } from '$lib/page/settings-form';
 type ProgramOption = { readonly value: string; readonly label: string };
 
@@ -121,13 +121,15 @@ type BoxFields = {
 };
 export function DonationBox({
 	fields,
-	seed
+	seed,
+	hideMonthly = false
 }: {
 	fields: BoxFields;
-	seed: CampaignSettingsSeed | DonationPageSettingsSeed;
+	seed: DonationPageSettingsSeed;
+	/** the box takes no monthly gift, so the checkbox is left out and its saved setting kept. */
+	hideMonthly?: boolean;
 }) {
 	const id = useId();
-	const hideMonthly = 'hasBenefit' in seed && seed.hasBenefit;
 	return (
 		<>
 			<ProgramPair

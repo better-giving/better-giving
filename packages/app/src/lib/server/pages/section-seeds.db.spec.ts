@@ -1,10 +1,12 @@
 import { eq } from 'drizzle-orm';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { chosen } from '../../forms/giving-choice.testing';
 import type { Page } from '../../page/catalog';
 import { defaultCampaign } from '../../page/defaults';
 import { endOfDay } from '../../page/end-date';
 import { createDb, type Db } from '../db/client';
 import { page } from '../db/schema';
+import { encodeGivingChoice } from '../forms/form-json';
 import { insertPage } from './page-row.testing';
 import { readPage } from './queries';
 import { pageStatus, readCampaignEditSeeds, readDonationPageEditSeeds } from './section-seeds';
@@ -51,7 +53,11 @@ describe('a campaign’s card seeds', () => {
 			endsZone: 'America/New_York'
 		};
 		const pageId = await insertPage(db, 'campaign', content, {
-			settings: { benefitDescription: 'two gala tickets', benefitValueMinor: 400 }
+			settings: {
+				benefitDescription: 'two gala tickets',
+				benefitValueMinor: 400,
+				waysToGive: encodeGivingChoice(chosen(['paypal', 'card']))
+			}
 		});
 
 		const seeds = await readCampaignEditSeeds(db, {}, await row(pageId), ORIGIN);
@@ -87,6 +93,7 @@ describe('a campaign’s card seeds', () => {
 				open_on_monthly: false,
 				dedication_on: false
 			},
+			giving: { own: chosen(['paypal', 'card']) },
 			hasBenefit: true,
 			retired: null
 		});

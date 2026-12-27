@@ -5,16 +5,20 @@ import {
 	type ChoosableMethod,
 	choiceOnForm,
 	choiceTakes,
+	EVERY_WAY_TO_GIVE,
 	frequenciesTaken,
 	type GivingChoice,
 	leavesNoGift,
 	narrowed,
 	type SubmittedChoice,
-	takesWithBenefit
+	takesWithBenefit,
+	type Wallet,
+	withUndrawn
 } from './giving-choice';
 
 // the boxes a choice of payment methods and frequencies is submitted in, one set for the site's on
-// /admin/payments and a form's own on /admin/forms/:id, and the rule both are refused by.
+// /admin/payments and a form's own on /admin/forms/:id or its campaign's screen, and the rule both
+// are refused by.
 //
 // a box is one method at one frequency. there are two repeated inputs of them: every box the screen
 // drew, and the ones ticked. an unticked box submits nothing, so the ticks alone cannot tell a method
@@ -128,11 +132,46 @@ export const SITE_CHOICE_INPUT = z.object(GIVING_CHOICE_FIELDS).check(givingChoi
 export const CHOICE_SOURCES = ['site', 'own', 'kept'] as const;
 export type ChoiceSource = (typeof CHOICE_SOURCES)[number];
 
+/** what a form's own choice is drawn from, on its screen or its campaign's. */
+export type FormGiving = {
+	/** what the site's choice leaves this form to pick from. */
+	readonly offered: GivingChoice;
+	readonly wallets: readonly Wallet[];
+	/** what the form picked, or null while it follows the site. */
+	readonly own: GivingChoice | null;
+};
+
+/** the boxes a form's own choice is submitted in. */
+export const FORM_CHOICE_FIELDS = {
+	giving_choice: z.enum(CHOICE_SOURCES, { error: 'required' }),
+	...GIVING_CHOICE_FIELDS
+} as const;
+
+type FormChoiceBoxes = GivingChoiceBoxes & { readonly giving_choice: ChoiceSource };
+
 /** `givingChoiceRule` on a form, whose boxes are read only where staff changed its own. */
-export function formChoiceRule(
-	ctx: z.core.ParsePayload<GivingChoiceBoxes & { readonly giving_choice: ChoiceSource }>
-): void {
+export function formChoiceRule(ctx: z.core.ParsePayload<FormChoiceBoxes>): void {
 	if (ctx.value.giving_choice === 'own') givingChoiceRule(ctx);
+}
+
+/** the choice a save of `submitted` leaves a form with, null for one that follows the site. */
+export function choiceSaved(
+	submitted: FormChoiceBoxes,
+	{ site, stored }: { readonly site: GivingChoice | null; readonly stored: GivingChoice | null }
+): GivingChoice | null {
+	if (submitted.giving_choice === 'site') return null;
+	if (submitted.giving_choice === 'kept') return stored;
+	const choice = submittedChoice(submitted);
+	// a form with none stored starts from the site's, with every method its screen did not draw off.
+	const prior =
+		stored ??
+		(site ?? EVERY_WAY_TO_GIVE).map((way) => {
+			const drawn = choice.shown.find(({ method }) => method === way.method);
+			return drawn === undefined || drawn.frequencies.length === 0
+				? { ...way, frequencies: [] }
+				: way;
+		});
+	return withUndrawn(prior, choice);
 }
 
 /** a form, or a campaign's own, as a change to the site's choice is checked against it. */
@@ -176,8 +215,8 @@ const takes = ({ name, campaignId, givingChoice }: FormOnSite) => {
 	const kind = campaignId === null ? 'form' : 'campaign';
 	// a name staff ended with the word already says it.
 	const named = name.toLowerCase().endsWith(` ${kind}`) ? name : `${name} ${kind}`;
-	// one that follows the site, as every campaign does, has no ways to give of its own to add to, only
-	// the site's under Payments.
+	// one that follows the site has no ways to give of its own to add to, only the site's under
+	// Payments.
 	return `all the ${named} takes. Add another way to give ${givingChoice === null ? '' : 'there '}first.`;
 };
 
@@ -198,6 +237,13 @@ export function siteChoiceProblem(
 		: `${giftsBy(givenToday(drawn.shown, saved, stopped))} are ${takes(stopped)}`;
 }
 
+/** what a refusal calls the form a choice is saved on: `campaign` where a campaign owns it. */
+export type ChoiceOwner = 'form' | 'campaign';
+
+/** what a save answers with where the site's choice no longer leaves the form's own a way to give. */
+export const siteChoiceMoved = (owner: ChoiceOwner) =>
+	`Nothing was saved: together with what the whole site allows, these choices leave no way to give on this ${owner}. Reload the page to see what the site allows.`;
+
 /**
  * what a form's own choice is refused with, or null, read against the site's and against what the
  * form gives back, among the boxes its screen drew (`shown`). `'stale'` is a choice the site no longer
@@ -207,7 +253,15 @@ export function siteChoiceProblem(
 export function ownChoiceProblem(
 	site: GivingChoice | null,
 	own: GivingChoice,
-	{ givesBack, shown }: { readonly givesBack: boolean; readonly shown: GivingChoice }
+	{
+		givesBack,
+		shown,
+		owner = 'form'
+	}: {
+		readonly givesBack: boolean;
+		readonly shown: GivingChoice;
+		readonly owner?: ChoiceOwner;
+	}
 ): { readonly refused: string } | 'stale' | null {
 	if (leavesNoGift(choiceOnForm(site, own) ?? own, false)) return 'stale';
 	const today = givenToday(shown, site, { givingChoice: own, givesBack: false });
@@ -218,7 +272,7 @@ export function ownChoiceProblem(
 	return {
 		refused:
 			taking.length === 0
-				? 'None of these can be given on a form with a benefit. Take the benefit off.'
-				: `A form with a benefit needs one-time gifts by ${oneOf.format(namesOf(taking.map(({ method }) => method)))}`
+				? `None of these can be given on a ${owner} with a benefit. Take the benefit off.`
+				: `A ${owner} with a benefit needs one-time gifts by ${oneOf.format(namesOf(taking.map(({ method }) => method)))}`
 	};
 }

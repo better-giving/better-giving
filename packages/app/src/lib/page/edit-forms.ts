@@ -27,6 +27,7 @@ import {
 	suggestedAmountsRule
 } from '../forms/input-schema';
 import { readBenefit } from '../forms/benefit';
+import { FORM_CHOICE_FIELDS, formChoiceRule, type FormGiving } from '../forms/giving-choice-input';
 import type { ProgramMode } from '../forms/program-modes';
 import { plainText, type RichTextDocument, richTextDocument } from '../rich-text/document';
 import {
@@ -239,8 +240,9 @@ export const CAMPAIGN_GIVING_INPUT = z
 	});
 
 export const CAMPAIGN_SETTINGS_INPUT = z
-	.object({ ...FORM_PROGRAM_FIELDS, ...PAGE_SWITCH_FIELDS })
-	.check(pinnedProgramRule);
+	.object({ ...FORM_PROGRAM_FIELDS, ...PAGE_SWITCH_FIELDS, ...FORM_CHOICE_FIELDS })
+	.check(pinnedProgramRule)
+	.check(formChoiceRule);
 
 export const CAMPAIGN_BENEFIT_INPUT = z.object(FORM_BENEFIT_FIELDS).check((ctx) => {
 	const { benefit_description, benefit_value_minor } = ctx.value;
@@ -297,7 +299,9 @@ export const DONATION_PAGE_GIVING_INPUT = z
 	.check(boundsRule)
 	.check(suggestedAmountsRule);
 
-export const DONATION_PAGE_SETTINGS_INPUT = CAMPAIGN_SETTINGS_INPUT;
+export const DONATION_PAGE_SETTINGS_INPUT = z
+	.object({ ...FORM_PROGRAM_FIELDS, ...PAGE_SWITCH_FIELDS })
+	.check(pinnedProgramRule);
 
 /** what a card's Save answers once its write lands: the card it was. */
 export type SectionSaved = { readonly saved: EditFormId };
@@ -382,11 +386,14 @@ export type DonationPageSettingsSeed = ProgramChoices & {
 		readonly open_on_monthly: boolean;
 		readonly dedication_on: boolean;
 	};
-	/** why donors are offered no monthly gift now, or null. the choice is saved either way. */
+	/** why the whole site takes no monthly gift now, or null. the checkbox is saved either way. */
 	readonly monthlyOff: MonthlyOff | null;
 };
 
-export type CampaignSettingsSeed = DonationPageSettingsSeed & { readonly hasBenefit: boolean };
+export type CampaignSettingsSeed = DonationPageSettingsSeed & {
+	readonly giving: FormGiving;
+	readonly hasBenefit: boolean;
+};
 
 /** where a page stands, for the presses its editor draws ($lib/server/pages/section-seeds.ts). */
 export type PageStatus = {

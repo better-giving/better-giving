@@ -884,7 +884,7 @@ export function renderableConfig(result: PublishedConfigResult): PublishedConfig
 			result.form,
 			'payments_not_configured',
 			'The ways to give chosen for this form leave no way to give on it right now.',
-			'Under Payments in /admin, tick a way to give that this form can take now. If this form has ways to give of its own, change them under Donation forms.'
+			'Under Payments in /admin, tick a way to give that this form can take now. If it has ways to give of its own, change those: a form’s under Donation forms, a campaign’s under Campaigns, on its Settings tab.'
 		);
 	}
 	const processors = processorsForForm(result);

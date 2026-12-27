@@ -1,3 +1,4 @@
+import type { FormGiving } from '../forms/giving-choice-input';
 import type { ProgramMode } from '../forms/program-modes';
 
 // a page's donation settings as it holds them now, read by $lib/server/pages/editor.ts for the
@@ -23,6 +24,8 @@ export type SettingsSeed = {
 	readonly programs: readonly ProgramOption[];
 	/** the archived program the page is still pinned to, which the select carries until changed. */
 	readonly retired: ProgramOption | null;
+	/** the box's own ways to give and what they are chosen from, drawn on a campaign's screen alone. */
+	readonly giving: FormGiving;
 	/** the page's two switches, under the boxes' names. */
 	readonly switches: { readonly open_on_monthly: boolean; readonly dedication_on: boolean };
 	/** Open on monthly is saved either way and opens the box on monthly only where this is null. */
@@ -30,7 +33,7 @@ export type SettingsSeed = {
 };
 
 /**
- * why donors are offered no monthly gift now: no connected account collects one, or the site's ways
+ * why the whole site takes no monthly gift now: no connected account collects one, or the site's ways
  * to give leave it out, with Monthly unticked, or no method ticked that repeats and can be taken now.
  */
 export type MonthlyOff = 'no_account' | 'not_chosen';

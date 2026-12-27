@@ -1,3 +1,4 @@
+import type { z } from 'zod';
 import {
 	FORM_CURRENCY,
 	readAmount,
@@ -8,7 +9,13 @@ import { formatMinorBrief } from '../../donations/money';
 import { benefitOf, readBenefit } from '../../forms/benefit';
 import { FORM_TEXT_FIELDS, type FormInputFieldErrors } from '../../forms/fields';
 import { defineForm, type FormRejection } from '../../forms/definition';
-import { leavesNoGift } from '../../forms/giving-choice';
+import { choiceOnForm, leavesNoGift } from '../../forms/giving-choice';
+import {
+	choiceSaved,
+	ownChoiceProblem,
+	siteChoiceMoved,
+	submittedChoice
+} from '../../forms/giving-choice-input';
 import { bannerRefusal } from '../../org/banner';
 import { type Page, photo as photoRule } from '../../page/catalog';
 import {
@@ -41,12 +48,14 @@ import {
 	parseFormGiving,
 	parseFormProgram
 } from '../forms/form-input';
-import { encodeSuggestedAmounts } from '../forms/form-json';
+import { encodeGivingChoice, encodeSuggestedAmounts } from '../forms/form-json';
 import { firstMissingImage, readImageSize } from '../images/queries';
+import type { StoredForm } from '../forms/queries';
 import { readGivingChoice } from '../payments/giving-choice';
 import { readEndDay } from './page-settings';
 import { editPage, type PageAlongside } from './page-writer';
 import {
+	type OwnedSettings,
 	ownedName,
 	programAvailable,
 	planSlugMove,
@@ -360,11 +369,36 @@ function boxErrors(errors: FormInputFieldErrors): Record<string, string[]> {
 	return keyed;
 }
 
+/**
+ * a campaign's own ways to give as a save of its card leaves them, null where it follows the site, or
+ * the refusal, read against the benefit it holds.
+ */
+async function campaignChoice(
+	db: Db,
+	held: StoredForm,
+	posted: z.output<typeof CAMPAIGN_SETTINGS_INPUT>
+): Promise<
+	{ readonly owned: Pick<OwnedSettings, 'waysToGive'> } | { readonly refusal: RejectionReasons }
+> {
+	const site = await readGivingChoice(db);
+	const choice = choiceSaved(posted, { site, stored: held.givingChoice });
+	if (choice === null) return { owned: { waysToGive: null } };
+	if (posted.giving_choice === 'own') {
+		const problem = ownChoiceProblem(site, choice, {
+			givesBack: benefitOf(held) !== null,
+			shown: submittedChoice(posted).shown,
+			owner: 'campaign'
+		});
+		if (problem === 'stale') return { refusal: { formErrors: [siteChoiceMoved('campaign')] } };
+		if (problem !== null) return { refusal: { fieldErrors: { ways_to_give: [problem.refused] } } };
+	}
+	return { owned: { waysToGive: encodeGivingChoice(choice) } };
+}
+
 async function saveDonationBox(db: Db, target: SettingsTarget, body: FormData, gone: string) {
 	const campaign = target.type === 'campaign';
-	const submission = campaign
-		? parseForm(body, CAMPAIGN_SETTINGS)
-		: parseForm(body, DONATION_PAGE_SETTINGS);
+	const own = campaign ? parseForm(body, CAMPAIGN_SETTINGS) : null;
+	const submission = own ?? parseForm(body, DONATION_PAGE_SETTINGS);
 	if (!submission.ok) return invalid(400, submission.reject());
 	const { open_on_monthly, dedication_on } = submission.value;
 	const program = parseFormProgram(formInputValues(body));
@@ -379,6 +413,8 @@ async function saveDonationBox(db: Db, target: SettingsTarget, body: FormData, g
 				const held = await readOwnedRow(db, row);
 				if (!(await programAvailable(db, held, program.value)))
 					return refusedUnder(EDIT_BOXES.programId, NO_SUCH_PROGRAM);
+				const chosen = own?.ok ? await campaignChoice(db, held, own.value) : { owned: {} };
+				if ('refusal' in chosen) return { ok: false, refusal: chosen.refusal };
 				// a benefit hides the monthly checkbox. keep its setting for when the benefit is removed.
 				const openOnMonthly =
 					campaign && held.benefitValueMinor !== null
@@ -388,7 +424,7 @@ async function saveDonationBox(db: Db, target: SettingsTarget, body: FormData, g
 					ok: true,
 					content: { ...content, switches: { openOnMonthly, dedicationOn: dedication_on } },
 					alongside: {
-						owned: program.value,
+						owned: { ...program.value, ...chosen.owned },
 						...(campaign ? {} : { columns: { followsPrograms: false } })
 					}
 				};
@@ -396,9 +432,12 @@ async function saveDonationBox(db: Db, target: SettingsTarget, body: FormData, g
 	);
 }
 
-/** a benefit the site's ways to give leave no gift for, which would take the campaign off its address. */
-const NO_WAY_WITH_BENEFIT =
-	'needs One-time ticked for Card, Bank account, PayPal or Venmo under Payments';
+/**
+ * the refusal of a benefit that the site's ways to give (`Payments`) or the campaign's own (`Ways to
+ * give`) leave no gift for, which would take the campaign off its address.
+ */
+const noWayWithBenefit = (chosenUnder: 'Payments' | 'Ways to give') =>
+	`needs One-time ticked for Card, Bank account, PayPal or Venmo under ${chosenUnder}`;
 
 const CAMPAIGN_BENEFIT = defineForm({
 	id: EDIT_FORMS.campaignBenefit,
@@ -416,7 +455,10 @@ async function saveCampaignBenefit(db: Db, target: CampaignTarget, body: FormDat
 			if (benefit !== null && benefitOf(held) === null) {
 				const site = await readGivingChoice(db);
 				if (site !== null && leavesNoGift(site, true))
-					return refusedUnder(EDIT_BOXES.benefitDescription, NO_WAY_WITH_BENEFIT);
+					return refusedUnder(EDIT_BOXES.benefitDescription, noWayWithBenefit('Payments'));
+				const choice = choiceOnForm(site, held.givingChoice);
+				if (choice !== null && leavesNoGift(choice, true))
+					return refusedUnder(EDIT_BOXES.benefitDescription, noWayWithBenefit('Ways to give'));
 			}
 			const minMinor = minimum ?? MIN_AMOUNT_MINOR;
 			if (benefit !== null && benefit.valueMinor > minMinor) {

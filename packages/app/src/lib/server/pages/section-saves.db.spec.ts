@@ -1,3 +1,4 @@
+import { FREQUENCIES } from '@better-giving/form/v1';
 import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { RECORD_VERSION, WHICH_FORM } from '../../forms/definition';
 import { type Page, parsePage } from '../../page/catalog';
@@ -12,6 +13,7 @@ import {
 import { createDb, type Db } from '../db/client';
 import { eq, inArray } from 'drizzle-orm';
 import { page, program } from '../db/schema';
+import { encodeGivingChoice } from '../forms/form-json';
 import { readForm } from '../forms/queries';
 import { createImage, stored as imageStored } from '../images/image.testing';
 import { saveGivingChoice } from '../payments/giving-choice';
@@ -20,7 +22,9 @@ import { setPublished } from './published';
 import { readPage } from './queries';
 import { saveCampaignSection, saveDonationPageSection } from './section-saves';
 import { client } from '$lib/server/db/database.testing';
+import type { GivingChoice } from '../../forms/giving-choice';
 import { chosen } from '../../forms/giving-choice.testing';
+import { boxesOf } from '../../forms/giving-choice-input';
 
 // a db spec because every card's Save reads the page and writes it back against the version
 // the editor was drawn at. the campaign's cards unless a test says the Donation page.
@@ -254,8 +258,17 @@ const SETTINGS_BOXES = (over: Record<string, string> = {}): [string, string][] =
 	Object.entries({
 		program_mode: 'none',
 		program_id: '',
+		giving_choice: 'site',
 		...over
 	});
+
+/** what the donation box posts where staff gave the campaign ways of its own, of `offered`. */
+const OWN_WAYS = (ticked: GivingChoice, offered: GivingChoice): [string, string][] => [
+	...SETTINGS_BOXES({ giving_choice: 'own' }),
+	...boxesOf(ticked).map((way): [string, string] => ['ways_to_give', way]),
+	...boxesOf(offered).map((way): [string, string] => ['ways_to_give_shown', way]),
+	...ticked.map(({ method }): [string, string] => ['ways_to_give_order', method])
+];
 
 describe('Settings', () => {
 	it('keeps monthly hidden by a benefit when the program changes, leaving amounts and end intact', async () => {
@@ -378,6 +391,58 @@ describe('Settings', () => {
 					'no more than $5 unless you raise the smallest gift in Goal and amounts first'
 				]
 			}
+		});
+		expect((await stored(pageId)).owned.benefitDescription).toBeNull();
+	});
+
+	it('gives a campaign ways to give of its own, keeps them, and puts it back on the site’s', async () => {
+		const pageId = await insertPage(db, 'campaign');
+		const settings = (fields: [string, string][]) =>
+			press(pageId, EDIT_FORMS.campaignSettings, fields);
+		const own = chosen(['paypal', 'card'], ['one_time', 'monthly']);
+		const offered = chosen(['card', 'paypal', 'crypto'], FREQUENCIES);
+
+		expect(await settings(OWN_WAYS(own, offered))).toEqual({ saved: 'campaign-settings' });
+		expect((await stored(pageId)).owned.givingChoice).toEqual(own);
+		expect(await settings(SETTINGS_BOXES({ giving_choice: 'kept', dedication_on: 'on' }))).toEqual({
+			saved: 'campaign-settings'
+		});
+		expect((await stored(pageId)).owned.givingChoice).toEqual(own);
+		await settings(SETTINGS_BOXES());
+		expect((await stored(pageId)).owned.givingChoice).toBeNull();
+	});
+
+	it('refuses ways to give that leave the campaign’s benefit no gift, or that the site took back', async () => {
+		onTestFinished(async () => void (await client.execute('delete from giving_choice')));
+		const pageId = await insertPage(db, 'campaign', withPage({}), {
+			settings: { benefitDescription: 'gala tickets', benefitValueMinor: 100 }
+		});
+		const own = OWN_WAYS(chosen(['crypto']), chosen(['card', 'crypto']));
+
+		expect(refusal(await press(pageId, EDIT_FORMS.campaignSettings, own))).toMatchObject({
+			status: 400,
+			error: {
+				ways_to_give: ['A campaign with a benefit needs one-time gifts by Card']
+			}
+		});
+		await saveGivingChoice(db, chosen(['card']));
+		expect(refusal(await press(pageId, EDIT_FORMS.campaignSettings, own))).toMatchObject({
+			error: { '': [expect.stringContaining('no way to give on this campaign')] }
+		});
+		expect((await stored(pageId)).owned.givingChoice).toBeNull();
+	});
+
+	it('refuses a new benefit where the campaign’s own ways to give leave it no gift', async () => {
+		const pageId = await insertPage(db, 'campaign', withPage({}), {
+			settings: { waysToGive: encodeGivingChoice(chosen(['crypto'])) }
+		});
+		const answer = await press(pageId, EDIT_FORMS.campaignBenefit, [
+			['benefit_description', 'tickets'],
+			['benefit_value_minor', '1']
+		]);
+		expect(refusal(answer)).toMatchObject({
+			status: 400,
+			error: { benefit_description: [expect.stringContaining('under Ways to give')] }
 		});
 		expect((await stored(pageId)).owned.benefitDescription).toBeNull();
 	});
@@ -771,11 +836,11 @@ describe('the Donation page’s cards', () => {
 
 		await press(pageId, EDIT_FORMS.donationPageGeneral, HOME(''));
 		const id = await aProgram('School books');
-		const answer = await press(
-			pageId,
-			EDIT_FORMS.donationPageSettings,
-			SETTINGS_BOXES({ program_mode: 'pinned', program_id: id, dedication_on: 'on' })
-		);
+		const answer = await press(pageId, EDIT_FORMS.donationPageSettings, [
+			['program_mode', 'pinned'],
+			['program_id', id],
+			['dedication_on', 'on']
+		]);
 		expect((await stored(pageId)).owned.programId).toBe(id);
 
 		expect(answer).toEqual({ saved: 'donation-page-settings' });

@@ -7,27 +7,21 @@ import {
 	drawsChoice,
 	type GivingChoice,
 	narrowed,
-	takesWithBenefit,
-	type Wallet
+	takesWithBenefit
 } from '$lib/forms/giving-choice';
-import type { ChoiceSource } from '$lib/forms/giving-choice-input';
+import type { ChoiceSource, FormGiving } from '$lib/forms/giving-choice-input';
 import { drawnOf, type HeldBox, heldChoice, submittedBoxes, WaysToGiveList } from '../ways-to-give';
 
 // the payment methods and how often on one donation form, chosen from what the site offers. a group
-// of the form's settings, saved by their Save: a form left on the site's choice stores none of its
-// own, so what changes under Payments reaches it.
-
-export type FormGiving = {
-	/** what the site's choice leaves this form to pick from. */
-	readonly offered: GivingChoice;
-	readonly wallets: readonly Wallet[];
-	/** what the form picked, or null while it follows the site. */
-	readonly own: GivingChoice | null;
-};
+// of the form's settings or of its campaign's donation box, saved by their Save: a form left on the
+// site's choice stores none of its own, so what changes under Payments reaches it.
 
 export type FormWaysToGiveProps = {
 	readonly giving: FormGiving;
-	/** whether the form gives something back, as its boxes stand on the screen. */
+	/**
+	 * whether the form gives something back: as its boxes stand on its own screen, and as saved on its
+	 * campaign's, where the benefit is another card's.
+	 */
 	readonly givesBack: boolean;
 	/** what the settings form refused the choice with. */
 	readonly error: string | undefined;
@@ -35,6 +29,8 @@ export type FormWaysToGiveProps = {
 	readonly answer: object | undefined;
 	/** told whether a save would store something else than what is saved. */
 	readonly onChanged: (changed: boolean) => void;
+	/** told whether a Monthly box is ticked, one a benefit holds included, and true as the list goes. */
+	readonly onMonthly?: ((taken: boolean) => void) | undefined;
 	/** told of a change to a refused choice, which the refusal is no longer about. */
 	readonly onAnswered: () => void;
 };
@@ -48,7 +44,15 @@ export function FormWaysToGive(props: FormWaysToGiveProps) {
 	return <Choice key={JSON.stringify([offered, own])} {...props} />;
 }
 
-function Choice({ giving, givesBack, error, answer, onChanged, onAnswered }: FormWaysToGiveProps) {
+function Choice({
+	giving,
+	givesBack,
+	error,
+	answer,
+	onChanged,
+	onMonthly,
+	onAnswered
+}: FormWaysToGiveProps) {
 	const { offered, wallets, own } = giving;
 	const id = useId();
 	const siteOrder = offered.map(({ method }) => method);
@@ -85,6 +89,11 @@ function Choice({ giving, givesBack, error, answer, onChanged, onAnswered }: For
 		onChanged(unsaved);
 		return () => onChanged(false);
 	}, [unsaved, onChanged]);
+	const monthly = drawnOf(held, offered).some(({ frequencies }) => frequencies.includes('monthly'));
+	useEffect(() => {
+		onMonthly?.(monthly);
+		return () => onMonthly?.(true);
+	}, [monthly, onMonthly]);
 
 	const holds = (method: ChoosableMethod, frequency: Frequency): HeldBox | null =>
 		!givesBack || takesWithBenefit(method, frequency)

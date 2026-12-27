@@ -39,8 +39,8 @@ const placed = (imageId: string | undefined): PlacedPhoto | null =>
 	imageId === undefined ? null : { imageId, src: imageSrc(imageId) };
 
 /**
- * a campaign's cards' seeds. whether monthly is offered is read as the box's served config
- * reads it, off `origin`, the origin the request arrived on (`readEditorSettings`).
+ * a campaign's cards' seeds. what the site can take is read off `origin`, the origin the request
+ * arrived on (`readEditorSettings`).
  */
 export async function readCampaignEditSeeds(
 	db: Db,
@@ -91,7 +91,11 @@ export async function readCampaignEditSeeds(
 			},
 			currency: read.currency
 		},
-		settings: { ...donationBox(read), hasBenefit: read.boxes.benefit_value_minor !== '' },
+		settings: {
+			...donationBox(read),
+			giving: read.giving,
+			hasBenefit: read.boxes.benefit_value_minor !== ''
+		},
 		benefit: {
 			boxes: {
 				benefit_description: read.boxes.benefit_description,

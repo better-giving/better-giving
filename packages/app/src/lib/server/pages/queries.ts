@@ -234,6 +234,7 @@ export type OwnedSettings = Pick<
 	| 'suggestedAmounts'
 	| 'benefitDescription'
 	| 'benefitValueMinor'
+	| 'waysToGive'
 >;
 
 /** the page a donation-settings save writes: a campaign by its id, or the one Donation page. */

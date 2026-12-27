@@ -19,8 +19,8 @@ import { MethodMark, WalletMarks } from './method-mark';
 
 // the list staff choose the ways to give in: a row a method, in the order donors get them, with a box
 // for each frequency it can be given at. one list for the whole site's
-// (./payments/site-ways-to-give.tsx) and for one form's own (./forms/form-ways-to-give.tsx), which
-// differ in when they save.
+// (./payments/site-ways-to-give.tsx) and for one form's or campaign's own
+// (./forms/form-ways-to-give.tsx), which differ in when they save.
 //
 // a screen holds a choice whole, every method and every box, drawn or not. what the site can take
 // changes under a screen, as when a pledge rail is turned on beside it, and a method it cannot take

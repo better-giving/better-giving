@@ -24,9 +24,9 @@ export function isUnreadable(row: Page): boolean {
 }
 
 /**
- * the donation settings as the edit screen's cards are seeded with them. whether monthly is offered
- * is read as the box's served config reads it: what the site can take, off `origin`, the origin the
- * request arrived on, less what staff left out.
+ * the donation settings as the edit screen's cards are seeded with them. `monthlyOff` is the whole
+ * site's, never one campaign's: what the site can take, off `origin`, the origin the request arrived
+ * on, less what staff left out under Payments.
  */
 export async function readEditorSettings(
 	db: Db,
@@ -49,15 +49,17 @@ export async function readEditorSettings(
 			.where(eq(program.id, pinned));
 		retired = held ?? null;
 	}
+	const offered = siteOffers(offer);
 	return {
 		boxes: settingsBoxes(settings),
+		giving: { offered, wallets: offer.wallets, own: settings.givingChoice },
 		currency: settings.currency,
 		programs,
 		retired,
 		switches: switchBoxes(row),
 		monthlyOff: !offer.frequencies.includes('monthly')
 			? 'no_account'
-			: siteOffers(offer).some(({ frequencies }) => frequencies.includes('monthly'))
+			: offered.some(({ frequencies }) => frequencies.includes('monthly'))
 				? null
 				: 'not_chosen'
 	};
