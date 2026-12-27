@@ -181,7 +181,8 @@ function useSlide(list, placed) {
 	const stood = useRef(/** @type {Map<Element, number>} */ (new Map()));
 	const last = useRef(placed);
 	useLayoutEffect(() => {
-		if (list.current === null) return;
+		// a list drawn in a closed tab stands nowhere yet, so its rows have no place to slide from.
+		if (list.current === null || list.current.offsetParent === null) return;
 		const rows = /** @type {HTMLElement[]} */ ([...list.current.children]);
 		const before = stood.current;
 		stood.current = new Map(rows.map((row) => [row, row.offsetTop]));

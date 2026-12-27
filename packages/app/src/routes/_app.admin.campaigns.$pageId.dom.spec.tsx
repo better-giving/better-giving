@@ -693,6 +693,32 @@ describe('a section’s Save', () => {
 			open_on_monthly: 'on'
 		});
 	});
+	it('keeps the monthly checkbox, saying why, where the whole site takes no monthly gift', async () => {
+		const page = fixture();
+		const { settings } = page.seeds;
+		drawn = {
+			...page,
+			seeds: {
+				...page.seeds,
+				settings: {
+					...settings,
+					monthlyOff: 'not_chosen',
+					giving: {
+						...settings.giving,
+						offered: [
+							{ method: 'card', frequencies: ['one_time'] },
+							{ method: 'crypto', frequencies: ['one_time'] }
+						]
+					}
+				}
+			}
+		};
+		await screen();
+		expect(card('Donation box').textContent).toContain('Start on monthly gifts');
+		expect(card('Donation box').textContent).toContain(
+			'Monthly giving is turned off under Payments.'
+		);
+	});
 	it('clears the fair market value with the benefit and posts both fields blank', async () => {
 		const page = fixture();
 		drawn = {
