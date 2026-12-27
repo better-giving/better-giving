@@ -31,7 +31,7 @@ vi.mock('@better-giving/operator/images/resize', async (actual) => ({
 
 // a campaign's edit page as the route mounts it: a plain form of section cards under the Published
 // switch and preview link; each card's Save offered on a change, Story's held until its upload
-// lands; the four-amount cap and the label counter; and what the switch posts, shows and says when
+// lands; the five-amount cap and the label counter; and what the switch posts, shows and says when
 // refused. the loader and the server's action are stand-ins, one drawing the fixture below and the
 // other recording each body and answering what the case scripts; what the real ones do is
 // ./_app.admin.campaigns.$pageId.db.spec.ts's. every press goes through the route's own
@@ -709,11 +709,11 @@ describe('Goal and amounts', () => {
 		expect(held(button('Save changes', card('Goal')))).toBe(false);
 	});
 
-	it('hides Add at four suggestions and offers it again after removing one', async () => {
+	it('hides Add at five suggestions and offers it again after removing one', async () => {
 		await screen();
 		const add = button('Add an amount');
-		for (let n = 0; n < 3; n += 1) await press(add);
-		expect(card('Gift amounts').querySelectorAll('input[aria-label^="Amount "]')).toHaveLength(4);
+		for (let n = 0; n < 4; n += 1) await press(add);
+		expect(card('Gift amounts').querySelectorAll('input[aria-label^="Amount "]')).toHaveLength(5);
 		expect(add.isConnected).toBe(false);
 		await press(button('Remove amount 1'));
 		expect(button('Add an amount').isConnected).toBe(true);
@@ -739,7 +739,7 @@ describe('Goal and amounts', () => {
 		expect(document.getElementById(`${label.id}-count`)?.textContent).toBe('7/40');
 	});
 
-	it('says how many amounts to remove before saving, when the saved list holds more than four', async () => {
+	it('says how many amounts to remove before saving, when the saved list holds more than five', async () => {
 		const base = fixture();
 		drawn = {
 			...base,
@@ -749,8 +749,8 @@ describe('Goal and amounts', () => {
 					...base.seeds.giving,
 					boxes: {
 						...base.seeds.giving.boxes,
-						amount: ['10', '20', '30', '40', '50', '60'],
-						amount_label: ['', '', '', '', '', '']
+						amount: ['10', '20', '30', '40', '50', '60', '70'],
+						amount_label: ['', '', '', '', '', '', '']
 					}
 				}
 			}

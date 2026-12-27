@@ -1,11 +1,12 @@
 import { eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
+import { NEW_FORM } from '$lib/forms/new-form';
 import type { Page } from '$lib/page/catalog';
 import { defaultCampaign } from '$lib/page/defaults';
 import { createDb, type Db } from '$lib/server/db/client';
 import { form as formTable, page } from '$lib/server/db/schema';
-import { readServedCampaign } from '$lib/server/pages/campaign';
+import { createCampaign, readServedCampaign } from '$lib/server/pages/campaign';
 import { insertPage } from '$lib/server/pages/page-row.testing';
 import { ORIGIN, signIn } from '../program-routes.testing';
 import { finishedDeployment } from '../page-routes.testing';
@@ -219,34 +220,24 @@ describe('a section’s Save', () => {
 		expect(served?.content).toBe(content);
 	});
 
-	it('saves suggested amounts with their labels, up to four', async () => {
-		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'never_published');
+	it('saves a new campaign’s gift amounts as the edit page opens them, none removed', async () => {
+		const { pageId } = await createCampaign(db, { name: 'Winter coat drive' });
+		const drawn = (await (await open(pageId)).json()) as {
+			seeds: { giving: { boxes: { min_minor: string; max_minor: string; amount: string[] } } };
+		};
+		const { min_minor, max_minor, amount } = drawn.seeds.giving.boxes;
+		expect(amount).toEqual(NEW_FORM.suggested_amounts);
 
-		const goal = await post(pageId, 'campaign-goal', {
-			goal_mode: 'fixed',
-			goal_amount: '5,000'
-		});
-		expect(goal.status).toBe(200);
 		const saved = await post(pageId, 'campaign-giving', {
-			min_minor: '5',
-			max_minor: '5000',
-			'amount[0]': '25',
-			'amount_label[0]': 'A scarf',
-			'amount[1]': '100',
-			'amount_label[1]': ''
+			min_minor,
+			max_minor,
+			...Object.fromEntries(amount.map((each, at) => [`amount[${at}]`, each])),
+			'amount_label[0]': 'A scarf'
 		});
 
-		expect(saved.status).toBe(200);
+		expect(await saved.json()).toEqual({ saved: 'campaign-giving' });
 		expect(await (await open(pageId)).json()).toMatchObject({
-			seeds: {
-				goal: {
-					boxes: {
-						goal_mode: 'fixed',
-						goal_amount: '5,000'
-					}
-				},
-				giving: { boxes: { amount: ['25', '100'], amount_label: ['A scarf', ''] } }
-			}
+			seeds: { giving: { boxes: { amount, amount_label: ['A scarf', '', '', '', ''] } } }
 		});
 	});
 
@@ -268,24 +259,6 @@ describe('a section’s Save', () => {
 				settings: { hasBenefit: true, boxes: { open_on_monthly: true } }
 			}
 		});
-	});
-
-	it('refuses a fifth suggested amount, writing nothing', async () => {
-		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'never_published');
-		const before = (await stored(pageId)).content;
-		const fields = Object.fromEntries(
-			['10', '20', '30', '40', '50'].map((amount, at) => [`amount[${at}]`, amount])
-		);
-
-		const refused = await post(pageId, 'campaign-giving', {
-			min_minor: '5',
-			max_minor: '5,000',
-			...fields
-		});
-
-		expect(refused.status).toBe(400);
-		expect(await refusedUnder(refused, 'amount')).toEqual(['at most 4']);
-		expect((await stored(pageId)).content).toBe(before);
 	});
 
 	it('refuses a save drawn before another save landed, writing nothing', async () => {

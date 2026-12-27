@@ -18,50 +18,48 @@ const MISSION_AND_VISION = { mission: 'm'.repeat(200), vision: 'v'.repeat(130) }
 
 describe('the layout / is drawn in, by the worked cases', () => {
 	it.each([
-		['Demo, nothing written', {}, 0, 0, 'card', false],
-		['Mission of 200 characters, nothing else', { mission: 'm'.repeat(200) }, 200, 0, 'card', true],
+		['Demo, nothing written', {}, 0, 0, 'letter', 'none'],
+		[
+			'Mission of 200 characters, nothing else',
+			{ mission: 'm'.repeat(200) },
+			200,
+			0,
+			'letter',
+			'short'
+		],
 		[
 			'Mission and vision (332), one video',
 			{ ...MISSION_AND_VISION, videos: videos(1) },
 			332,
 			1,
 			'letter',
-			true
+			'story'
 		],
-		['No mission, 3 approved messages', { messages: { total: 3 } }, 0, 1, 'letter', false],
-		['No mission, 48 approved messages', { messages: { total: 48 } }, 0, 1, 'letter', false],
+		['No mission, 3 messages', { messages: { total: 3 } }, 0, 1, 'letter', 'none'],
+		['Three videos, no messages', { videos: videos(3) }, 0, 3, 'letter', 'none'],
 		[
-			'Mission of 400 characters, nothing else',
-			{ mission: 'm'.repeat(400) },
-			400,
-			0,
-			'letter',
-			true
-		],
-		['Three videos, no messages', { videos: videos(3) }, 0, 3, 'letter', false],
-		[
-			'Three videos and one approved message',
+			'Three videos and one message',
 			{ videos: videos(3), messages: { total: 1 } },
 			0,
 			4,
 			'feature',
-			false
+			'none'
 		],
 		[
-			'Banner, mission and vision (332), four videos, 48 messages',
+			'Mission and vision (332), four videos, 48 messages',
 			{ ...MISSION_AND_VISION, videos: videos(4), messages: { total: 48 } },
 			332,
 			5,
 			'feature',
-			true
+			'story'
 		],
-		['Four videos, no messages', { videos: videos(4) }, 0, 4, 'feature', false]
-	] as const)('%s', (_, holds, storyLength, extras, layout, aboutUs) => {
-		expect(profileShape({ ...NOTHING, ...holds })).toEqual({
+		['Four videos, no messages', { videos: videos(4) }, 0, 4, 'feature', 'none']
+	] as const)('%s', (_, holds, storyLength, extras, layout, kind) => {
+		expect(profileShape({ ...NOTHING, ...holds })).toMatchObject({
 			layout,
 			storyLength,
 			extras,
-			aboutUs
+			words: { kind }
 		});
 	});
 });
@@ -71,20 +69,81 @@ describe('a mission or vision that is empty after trimming', () => {
 		['whitespace for a mission', { mission: ' \n\t ' }],
 		['whitespace for both', { mission: '  ', vision: '\n' }],
 		['an empty string for a vision', { vision: '' }]
-	])('is not written: %s draws no About us and no story', (_, written) => {
+	])('is not written: %s draws no words', (_, written) => {
 		expect(profileShape({ ...NOTHING, ...written })).toEqual({
-			layout: 'card',
+			layout: 'letter',
 			storyLength: 0,
 			extras: 0,
-			aboutUs: false
+			words: { kind: 'none' }
 		});
 	});
 
-	it('still counts the other one when only one is blank', () => {
+	it('still draws the other one when only one is blank', () => {
 		expect(profileShape({ ...NOTHING, mission: '   ', vision: 'v'.repeat(10) })).toMatchObject({
 			storyLength: 10,
-			aboutUs: true
+			words: { kind: 'short', lead: 'v'.repeat(10), beneath: null }
 		});
+	});
+});
+
+describe('where the words stand', () => {
+	const words = (mission: string | null, vision: string | null = null) =>
+		profileShape({ ...NOTHING, mission, vision }).words;
+	/** a paragraph of `length` characters, told apart by its letter. */
+	const paragraph = (letter: string, length: number) => letter.repeat(length);
+
+	it('leads short words with the mission, the vision beneath it', () => {
+		expect(words(' We feed families. ', 'Nobody hungry.')).toEqual({
+			kind: 'short',
+			lead: 'We feed families.',
+			beneath: 'Nobody hungry.'
+		});
+	});
+
+	it('counts the mission and the vision together, 320 characters short and 321 a story', () => {
+		expect(words(paragraph('m', 200), paragraph('v', 118)).kind).toBe('short');
+		expect(words(paragraph('m', 200), paragraph('v', 119)).kind).toBe('story');
+	});
+
+	it('stands paragraphs of exactly 900 characters beside the box', () => {
+		const [a, b] = [paragraph('a', 449), paragraph('b', 449)];
+		expect(words(`${a}\n\n${b}\n\nc\n\nd`)).toEqual({
+			kind: 'story',
+			beside: `${a}\n\n${b}`,
+			rest: 'c\n\nd'
+		});
+	});
+
+	it('leaves the paragraph that would make them 901 to the rest', () => {
+		const [a, b] = [paragraph('a', 449), paragraph('b', 450)];
+		expect(words(`${a}\n\n${b}\n\nc\n\nd`)).toEqual({
+			kind: 'story',
+			beside: a,
+			rest: `${b}\n\nc\n\nd`
+		});
+	});
+
+	it('stands whole paragraphs beside the box until the next would pass 900, and the rest under both', () => {
+		const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((letter) => paragraph(letter, 400));
+		expect(words(`${a}\n\n${b}\n\n${c}`, d)).toEqual({
+			kind: 'story',
+			beside: `${a}\n\n${b}`,
+			rest: `${c}\n\n${d}`
+		});
+	});
+
+	it('keeps one paragraph left over with the others, since it cannot fill two columns', () => {
+		const [a, b, c] = ['a', 'b', 'c'].map((letter) => paragraph(letter, 400));
+		expect(words(`${a}\n\n${b}\n\n${c}`)).toEqual({
+			kind: 'story',
+			beside: `${a}\n\n${b}\n\n${c}`,
+			rest: null
+		});
+	});
+
+	it('stands a first paragraph past 900 beside the box whole, and only what follows it under both', () => {
+		const long = paragraph('a', 1200);
+		expect(words(`${long}\n\nb\n\nc`)).toEqual({ kind: 'story', beside: long, rest: 'b\n\nc' });
 	});
 });
 
@@ -95,47 +154,16 @@ describe('the measures', () => {
 		);
 	});
 
-	it('counts either one alone with no blank line, and holds a vision alone to the card at 320', () => {
-		expect(profileShape({ ...NOTHING, vision: 'v'.repeat(320) }).layout).toBe('card');
-		expect(profileShape({ ...NOTHING, vision: 'v'.repeat(321) })).toMatchObject({
-			storyLength: 321,
-			layout: 'letter',
-			aboutUs: true
-		});
-	});
-
-	it('holds the card to 320 characters and turns to the letter at 321', () => {
-		expect(profileShape({ ...NOTHING, mission: 'm'.repeat(320) }).layout).toBe('card');
-		expect(profileShape({ ...NOTHING, mission: 'm'.repeat(321) }).layout).toBe('letter');
-	});
-
 	it('counts messages as one extra whatever their total, so Show more never moves the layout', () => {
 		const at = (total: number) =>
 			profileShape({ ...NOTHING, videos: videos(2), messages: { total } });
 		expect(at(6)).toEqual(at(48));
 		expect(at(1).extras).toBe(3);
 	});
-});
 
-describe('the measures, edge by edge', () => {
 	it('keeps the whitespace inside a text and trims only its ends', () => {
 		const at = (inside: string) =>
 			profileShape({ ...NOTHING, mission: `  ${inside}  ` }).storyLength;
 		expect(at('one  two\nthree')).toBe('one  two\nthree'.length);
-	});
-
-	it('counts the whitespace inside a text toward the 320 that holds the card', () => {
-		const mission = `${'m'.repeat(159)}\n\n${'m'.repeat(159)}`;
-		expect(mission).toHaveLength(320);
-		expect(profileShape({ ...NOTHING, mission }).layout).toBe('card');
-		expect(profileShape({ ...NOTHING, mission: `${mission}\n` + 'm' }).layout).toBe('letter');
-	});
-
-	it('turns to the feature at the fourth extra: three videos and a message, never three alone', () => {
-		const at = (count: number, total: number) =>
-			profileShape({ ...NOTHING, videos: videos(count), messages: { total } });
-		expect(at(3, 0)).toMatchObject({ extras: 3, layout: 'letter' });
-		expect(at(3, 1)).toMatchObject({ extras: 4, layout: 'feature' });
-		expect(at(4, 0)).toMatchObject({ extras: 4, layout: 'feature' });
 	});
 });

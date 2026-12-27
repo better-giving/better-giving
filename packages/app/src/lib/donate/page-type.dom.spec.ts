@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 // the hosted page computes the self-hosted faces.
 //
-// /donate and a campaign link this sheet after the form's. what the gift form element computes in
+// `/` and a campaign link this sheet after the form's. what the gift form element computes in
 // its shadow root, and that it requests none of these files, is
 // packages/form/src/embed-faces.browser.spec.ts.
 
@@ -18,7 +18,7 @@ const page = readFileSync(join(import.meta.dirname, 'page.css'), 'utf8');
 // the face roles ./page.css reads, from packages/operator/src/styles/fonts.css: its `:root` block
 // alone, without the `@layer` around it or the `@font-face` blocks beside it, so what this computes
 // is the stacks and not happy-dom's reading of a layer. why the layered block outranks the
-// registry's is that sheet's header, and ./page.spec.ts holds it `!important`.
+// registry's is that sheet's header.
 const faces = readFileSync(require.resolve('@better-giving/operator/styles/fonts.css'), 'utf8');
 const roles = /:root\s*\{[^}]*\}/.exec(stripComments(faces))?.[0];
 if (roles === undefined) throw new Error('fonts.css declares no :root block of face roles');
