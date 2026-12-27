@@ -117,8 +117,11 @@ function DonateLink({
 		const landing = document.getElementById(GIFT_FORM_ID);
 		if (landing === null) return;
 		event.preventDefault();
-		// a keyboard press has no click count. safari would draw the keyboard's ring for a tap as well.
-		landing.focus({ preventScroll: true, focusVisible: event.detail === 0 });
+		// safari doesn't focus a pressed link, and would draw the keyboard's ring for a mouse or a tap.
+		landing.focus({
+			preventScroll: true,
+			focusVisible: event.currentTarget.matches(':focus-visible')
+		});
 		landing.scrollIntoView();
 	};
 	return (
