@@ -1155,10 +1155,36 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			if (region.parentNode !== root) put(this.ownerDocument, root, [region]);
 			// the sentence written for the card being replaced, dropped — see `#announce` above.
 			this.#drop();
+			// ahead of the first card there is no height to hold, and reading it would lay out an empty
+			// element.
+			const release = this.#card === null ? null : this.#holdHeight();
 			this.#card?.remove();
 			put(this.ownerDocument, root, [card]);
 			this.#card = card;
 			this.#applyVariant();
+			release?.();
+		}
+
+		/**
+		 * the element kept at least as tall as it stands, until the returned call lets it go.
+		 *
+		 * webkit lays a query container out before it styles what is new inside it. so a card or a step
+		 * just put on screen has no height in that first pass, the page is shorter by it, and a reader
+		 * scrolled near the end is moved up the page for good. a layout is finished under the held
+		 * height ahead of the change and again after it, so letting go moves the page only by the real
+		 * difference. it all happens in one task, so no frame is painted at a height the form does not
+		 * have.
+		 */
+		#holdHeight(): () => void {
+			const own = this.style.minHeight;
+			this.style.minHeight = `${this.offsetHeight}px`;
+			void this.offsetHeight;
+			return () => {
+				void this.offsetHeight;
+				this.style.minHeight = own;
+				// laid out at the real height before anything after this scrolls.
+				void this.offsetHeight;
+			};
 		}
 
 		/**
@@ -1491,7 +1517,8 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			// the card goes into the shadow root before the runtime is asked for anything: a payment
 			// provider's own fields are painted from this component's ramp, and a detached subtree has
 			// no computed style to read one off. it is all one task, so nothing is painted between
-			// showing the card and patching it.
+			// showing the card and patching it. the height is held until it is patched.
+			const release = this.#holdHeight();
 			this.#show(view.root);
 			// after the card is on screen and before the runtime is asked for anything, for the
 			// reason above: the node has to be slotted for the ramp to reach it through the
@@ -1644,8 +1671,19 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 				checkout.offerVenmo(venmoIsOffered(snapshot));
 				checkout.offerIra?.(pledgeIsOffered(snapshot, 'ira_qcd'));
 				checkout.show?.(paymentReading(snapshot));
-				view.update(api);
 				const { step } = api.state;
+				if (previous === null || step === previous) view.update(api);
+				else {
+					const root = this.#root();
+					const release = this.#holdHeight();
+					// the patch ends by moving the caret into the new step, which scrolls to it. webkit drops
+					// that scroll if the page gets shorter after it, so the hold is let go first.
+					root?.addEventListener('focusin', release, { once: true });
+					view.update(api);
+					root?.removeEventListener('focusin', release);
+					// for a step that moves no caret. a second call changes nothing.
+					release();
+				}
 
 				// drawn on arrival at the details step, and after the card has been patched for it so
 				// the box the widget is handed is one the donor can see. every other step is `hidden`,
@@ -1729,6 +1767,7 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			this.#subscription = actor.subscribe(render);
 			actor.start();
 			render();
+			release();
 			// after the first patch: the heading the caret lands on is inside the step that patch
 			// un-hid, and a heading inside a `hidden` subtree is not focusable.
 			if (this.#taking) view.focus();

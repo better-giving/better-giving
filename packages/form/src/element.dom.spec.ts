@@ -872,15 +872,19 @@ describe('the upgrade lifecycle', () => {
 		expect(card.find('[part~="card"]').getAttribute('aria-busy')).toBe('true');
 	});
 
-	// reading a style can lay the host page out, and an element still empty then shortens the page
+	// either read can lay the host page out, and an element still empty then shortens the page
 	// under a reader scrolled to its end.
-	it('has the wait up by the time it reads a style of the page it is placed on', () => {
+	it('has the wait up by the time it reads a style or a height on the page it is placed on', () => {
 		const page = placed();
 		const read = window.getComputedStyle.bind(window);
 		const waiting: boolean[] = [];
 		vi.spyOn(window, 'getComputedStyle').mockImplementation((node, pseudo) => {
 			waiting.push(page.host().shadowRoot?.querySelector('.skeleton') != null);
 			return read(node, pseudo);
+		});
+		vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(() => {
+			waiting.push(page.host().shadowRoot?.querySelector('.skeleton') != null);
+			return 0;
 		});
 		page.define();
 
@@ -894,6 +898,71 @@ describe('the upgrade lifecycle', () => {
 		expect(card.shadow.querySelector('.skeleton')).toBeNull();
 		expect(card.shadow.querySelector('slot[name="loading"]')).toBeNull();
 		expect(card.all('[part~="amount-option"]')).toHaveLength(5);
+	});
+
+	// webkit lays the element out once before it styles what was just put in it, and that pass
+	// shortens the page under a reader scrolled to its end unless the element is held at its height.
+	it('is held at the height it stood at when a new card or step is first laid out', async () => {
+		let answer = (_config: FormConfig) => {};
+		const card = await mount({
+			attributes: { form: 'frm_a8x2k9', style: 'min-height: 300px' },
+			loadConfig: () =>
+				new Promise((resolve) => {
+					answer = resolve;
+				})
+		});
+		/** what the step on screen says, which is different after its first patch and on every new step. */
+		const screen = () => card.all('.step').find((step) => !step.hidden)?.textContent;
+		const layouts: { readonly on: string | null | undefined; readonly heldAt: string }[] = [];
+		vi.spyOn(card.host, 'offsetHeight', 'get').mockImplementation(() => {
+			layouts.push({ on: screen(), heldAt: card.host.style.minHeight });
+			return 411;
+		});
+
+		const ready = new Promise((resolve) => card.host.addEventListener('bg-donate:ready', resolve));
+		answer(CONFIG);
+		await ready;
+		const first = screen();
+		expect(layouts.find(({ on }) => on === first)?.heldAt).toBe('411px');
+		expect(card.host.style.minHeight).toBe('300px');
+
+		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
+		// the caret landing on the new step scrolls to it, which webkit drops if the page is cut
+		// shorter after, so the height is let go by then.
+		const atCaret: string[] = [];
+		const { focus } = HTMLElement.prototype;
+		vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement) {
+			focus.call(this);
+			atCaret.push(card.host.style.minHeight);
+		});
+		proceed(card);
+		expect(screen()).not.toBe(first);
+		expect(layouts.find(({ on }) => on === screen())?.heldAt).toBe('411px');
+		expect(atCaret).toEqual(['300px']);
+		expect(card.host.style.minHeight).toBe('300px');
+	});
+
+	it('is held at the height it stood at when the card saying it cannot load is first laid out', async () => {
+		let fail = (_error: Error) => {};
+		const card = await mount({
+			loadConfig: () =>
+				new Promise((_resolve, reject) => {
+					fail = reject;
+				})
+		});
+		const layouts: { readonly waiting: boolean; readonly heldAt: string }[] = [];
+		vi.spyOn(card.host, 'offsetHeight', 'get').mockImplementation(() => {
+			layouts.push({
+				waiting: card.shadow.querySelector('.skeleton') !== null,
+				heldAt: card.host.style.minHeight
+			});
+			return 411;
+		});
+
+		fail(new Error('down'));
+		await settle();
+		expect(layouts.find(({ waiting }) => !waiting)?.heldAt).toBe('411px');
+		expect(card.host.style.minHeight).toBe('');
 	});
 
 	it('abandons a read for a form that has left the document', async () => {
