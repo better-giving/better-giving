@@ -8,7 +8,7 @@ import { ScreenHeading } from './crumbs';
 import { LinkBox } from './link-box';
 import { MonthBars, shareOf } from './month-bars';
 import { Tip, TipFigures } from './tip';
-import { useTips } from './use-tips';
+import { useTips } from '../use-tips';
 import { useViewerZone } from './viewer-time.react';
 
 // the dashboard's page: leads with what was raised this month, and every other number is secondary

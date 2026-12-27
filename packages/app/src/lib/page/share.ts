@@ -1,7 +1,8 @@
-// the share buttons every donor page offers, in the order they stand, what each is called, and where
-// each sends a donor. the set is fixed: no page chooses its own ($lib/donate/sections/share.tsx).
+// the channels a donor page's share dialog offers, in the order they stand, what each is called, and
+// where each sends a donor. the set is fixed: no page chooses its own
+// ($lib/donate/sections/share.tsx).
 //
-// pure and not under `$lib/server/**`: the page draws the buttons and its specs read the same list.
+// pure and not under `$lib/server/**`: the page draws the rows and its specs read the same list.
 
 export const SHARE_CHANNELS = ['copy-link', 'email', 'facebook', 'whatsapp'] as const;
 export type ShareChannel = (typeof SHARE_CHANNELS)[number];
@@ -19,7 +20,7 @@ export type ShareOffer = { readonly url: string; readonly message: string };
 const q = encodeURIComponent;
 
 /**
- * the address a channel's button opens. copying the link is a press on the page itself and opens
+ * the address a channel's row opens. copying the link is a press on the page itself and opens
  * nothing, so it has none. an empty message sends the address alone.
  */
 export function shareHref(

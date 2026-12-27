@@ -142,7 +142,7 @@ describe('the entry card', () => {
 		if (messages === null || entry === null)
 			throw new Error('messages or the entry card is missing');
 		expect(messages.compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-		expect(areas(root).slice(-2)).toEqual(['fundraise', 'share']);
+		expect(areas(root).at(-1)).toBe('fundraise');
 	});
 
 	it.each([
@@ -165,11 +165,11 @@ describe('the entry card', () => {
 			expect(area?.parentElement?.matches('main.page-body')).toBe(true);
 			expect([...(area?.children ?? [])]).toEqual([card(root)]);
 			const all = areas(root);
-			expect(all.slice(-2)).toEqual(['fundraise', 'share']);
+			expect(all.at(-1)).toBe('fundraise');
 			expect(all.filter((area) => area === 'fundraise')).toHaveLength(1);
 			const entry = card(root);
 			const earlier = [...root.querySelectorAll<HTMLElement>('main [data-area]')].filter(
-				(node) => node.dataset.area !== 'fundraise' && node.dataset.area !== 'share'
+				(node) => node.dataset.area !== 'fundraise'
 			);
 			expect(earlier.length).toBeGreaterThan(0);
 			for (const node of earlier) {
@@ -190,7 +190,7 @@ describe('the entry card', () => {
 		expect(root.querySelector('[data-area="more"]')).toBeNull();
 		expect(root.querySelector('[data-area="messages"]')).toBeNull();
 		expect(root.querySelector('[data-area="about"]')).toBeNull();
-		expect(areas(root).slice(-2)).toEqual(['fundraise', 'share']);
+		expect(areas(root).at(-1)).toBe('fundraise');
 	});
 
 	it('stands after a campaign’s layout, and after the Donation page’s own', () => {
@@ -204,9 +204,9 @@ describe('the entry card', () => {
 				})}
 			/>
 		);
-		expect(areas(campaign).slice(-2)).toEqual(['fundraise', 'share']);
+		expect(areas(campaign).at(-1)).toBe('fundraise');
 		const donation = mount(<PageView {...props({ profile: null, fundraiserEntry: true })} />);
-		expect(areas(donation).slice(-2)).toEqual(['fundraise', 'share']);
+		expect(areas(donation).at(-1)).toBe('fundraise');
 	});
 
 	it('draws nothing in its place while Supporter fundraisers is off', () => {

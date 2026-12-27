@@ -15,7 +15,7 @@ import {
 import type { CropRect } from '$lib/admin/settings/crop-image';
 import { NUDGE, resizeCorner, type Size, squareResize } from '$lib/admin/settings/logo-crop';
 import { useImageSource } from '$lib/admin/settings/logo-crop-dialog';
-import { Modal } from './modal';
+import { Modal } from '$lib/modal';
 import {
 	centredFrame,
 	frameResizeDelta,
@@ -75,6 +75,7 @@ export function PhotoCropDialog({
 			onDismiss={onCancel}
 			initialFocus={cancel}
 			fallbackFocus={[fallbackFocus]}
+			className="sa-dialog"
 		>
 			<h2 className="ds-dialog-title" id={title}>
 				{TITLE}

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import type { Page } from '../page/catalog';
 import { imageSrc } from '../page/image-src';
 import type { PageType } from '../page/keys';
@@ -15,7 +15,6 @@ import { GoalBar } from './sections/goal-bar';
 import { DonorMessages, type DonorMessagesWiring, MESSAGES_AREA } from './sections/messages';
 import { Photos } from './sections/photos';
 import { ProfileBanner, ProfileCover, ProfileMark, ProfileName } from './sections/profile';
-import { Share } from './sections/share';
 import { Story } from './sections/story';
 import { Tiers } from './sections/tiers';
 import { Videos } from './sections/videos';
@@ -63,18 +62,18 @@ import { isWordmark, MAIN_ID, SiteNav } from './site-nav';
 // while Supporter fundraisers is on (`fundraiserEntry`), the entry card that starts one stands after
 // the whole layout, on a campaign, the Donation page and under the profile head alike.
 //
-// every page closes on its share buttons, then the site footer (./site-footer.tsx). on a phone ./page.css stands
-// the letter's and the feature's box straight after the cover and the title, the goal and the lede
-// after it, so all of their box is on the first screen; the card's box begins on it, under the
-// plane, and ./page.css's header sums what stands ahead of it. a campaign's source order keeps the
+// the site footer (./site-footer.tsx) closes every page. on a phone ./page.css stands the letter's
+// and the feature's box straight after the cover and the title, the goal and the lede after it, so
+// all of their box is on the first screen; the card's box begins on it, under the plane, and
+// ./page.css's header sums what stands ahead of it. a campaign's source order keeps the
 // box ahead of the story and everything after it, which ./page-view.dom.spec.tsx holds. under the
 // profile head the letter and the feature stand the box straight after the name, and the card
 // draws About us ahead of it.
 // the box is drawn exactly once, and no ancestor of it clips or transforms it.
 //
 // the site nav (./site-nav.tsx) stands over every page, the Donation page under its profile head
-// included. on the Donation page it draws the home link and no Donate link, since `/` is that
-// page; the check is the page's `type` below, so the Donation page's preview, which is not at
+// included, with the page's share button. on the Donation page it draws no Donate link, since `/` is
+// that page; the check is the page's `type` below, so the Donation page's preview, which is not at
 // `/`, draws none either. every image arrives by stored image id, drawn from the deployment's own
 // image route and never from an address a page carries.
 
@@ -133,7 +132,6 @@ const area = (name: string) => ({ 'data-area': name });
 export function PageView(props: PageViewProps) {
 	const { page, look, org, preview = false, className } = props;
 	usePreviewStill(preview);
-	const shareHeading = useId();
 	const shape =
 		props.type === 'campaign'
 			? campaignShape(page, {
@@ -154,6 +152,10 @@ export function PageView(props: PageViewProps) {
 					name={org.name}
 					logo={props.logo ?? null}
 					current={props.type === 'donation_page'}
+					share={{
+						sharing: props.sharing,
+						subject: props.type === 'campaign' ? 'campaign' : 'page'
+					}}
 				/>
 			}
 			footer={<SiteFooter info={org.info} />}
@@ -172,15 +174,6 @@ export function PageView(props: PageViewProps) {
 					</div>
 				) : null}
 			</main>
-			<section className="page-end" aria-labelledby={shareHeading} {...area('share')}>
-				<div className="page-in">
-					<Share
-						headingId={shareHeading}
-						sharing={props.sharing}
-						heading={props.type === 'campaign' ? 'Share this campaign' : 'Share this page'}
-					/>
-				</div>
-			</section>
 		</PageRoot>
 	);
 }

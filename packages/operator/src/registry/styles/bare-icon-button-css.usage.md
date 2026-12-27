@@ -12,11 +12,14 @@ Import `styles/variables.css` and `styles/bare-icon-button-css.css`. A bare icon
 </button>
 <button type="button" class="ds-icon-bare ds-icon-bare-sm" aria-label="More actions for Spring clean-up fund"
         aria-haspopup="menu" aria-expanded="false">…</button>
+<a href="/address" class="ds-icon-bare" aria-label="Edit address">…</a>
 ```
 
-- Sizes: the glyph size is the role `--ds-icon`, declared by `variables` on `:root` and every `[data-theme]` element: 20px, which bare `ds-icon-bare` reads. `ds-icon-bare-sm` sets `--ds-icon` to 16px and `ds-icon-bare-xs` to 12px on the button, for a control inside a small part such as a removable chip's x. The hit area is the same at every size. The glyph fills the button whatever size it sets. No fill, edge or padding.
-- A parent reads `--ds-icon` too: a row held at the hit target less the glyph takes `calc(var(--ds-hit-target) - var(--ds-icon))`, not a hard-coded `1.25rem`; that recipe holds beside a default-size button only, since the two modifiers set their own value on the button and a parent of such a button reads its own `--ds-icon`, 20px unless set. Set `--ds-icon` on a container to resize every `ds-icon-bare` inside it that has no `-sm` or `-xs`; the React `bare-icon-button` keeps its fixed sizes and ignores it. The value is `calc(N * var(--ds-rem, 1rem))` resolved where it is declared (the `variables` note's caveat for an embed applies).
-- Copy each glyph's paths from lucide (`ellipsis`, `x`, `copy`, `star`, `check`, `funnel`, `loader-circle`, `panel-left`); never draw one by hand.
+A control that opens a page is an `<a href>` with the same classes, as in the last line. It has no disabled, busy or done state: those are the button's.
+
+- Sizes: the glyph size is the role `--ds-icon`, declared by `variables` on `:root` and every `[data-theme]` element: 20px, which bare `ds-icon-bare` reads. `ds-icon-bare-sm` sets `--ds-icon` to 16px on the button, `ds-icon-bare-xs-plus` to 14px, for a glyph beside 14px text, and `ds-icon-bare-xs` to 12px, for a control inside a small part such as a removable chip's x. The hit area is the same at every size. The glyph fills the button whatever size it sets. No fill, edge or padding.
+- A parent reads `--ds-icon` too: a row held at the hit target less the glyph takes `calc(var(--ds-hit-target) - var(--ds-icon))`, not a hard-coded `1.25rem`; that recipe holds beside a default-size button only, since the size modifiers set their own value on the button and a parent of such a button reads its own `--ds-icon`, 20px unless set. Set `--ds-icon` on a container to resize every `ds-icon-bare` inside it that has no `-sm`, `-xs-plus` or `-xs`; the React `bare-icon-button` keeps its fixed sizes and ignores it. The value is `calc(N * var(--ds-rem, 1rem))` resolved where it is declared (the `variables` note's caveat for an embed applies).
+- Copy each glyph's paths from lucide (`ellipsis`, `x`, `copy`, `pencil`, `star`, `check`, `funnel`, `loader-circle`, `panel-left`); never draw one by hand.
 
 ## States
 
@@ -37,4 +40,4 @@ Import `styles/variables.css` and `styles/bare-icon-button-css.css`. A bare icon
 
 ## Theming
 
-Reads only roles and scale steps from `variables`, so `data-theme`, `.dark` and `.light` recolor it. The glyph sizes are in rem, so the button follows the reader's browser font size; each is `calc(N * var(--ds-rem, 1rem))`, which is the rem while `--ds-rem` is unset, and an embed under a host page that changes its root font size sets `--ds-rem: 16px` on its own root (see the `variables` note). The easing Tailwind owns is declared on the class as `--ds-ease-in-out` with the same value. A test holds the look equal to the React `BareIconButton` in light and dark, in the default and the example themes.
+Reads only roles and scale steps from `variables`, so `data-theme`, `.dark` and `.light` recolor it. The glyph sizes are in rem, so the button follows the reader's browser font size; each is `calc(N * var(--ds-rem, 1rem))`, which is the rem while `--ds-rem` is unset, and an embed under a host page that changes its root font size sets `--ds-rem: 16px` on its own root (see the `variables` note). The easing Tailwind owns is declared on the class as `--ds-ease-out` with the same value. A test holds the look equal to the React `BareIconButton` in light and dark, in the default and the example themes.

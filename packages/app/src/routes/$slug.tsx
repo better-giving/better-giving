@@ -5,6 +5,7 @@ import { PageWithCard } from '$lib/donate/page-with-card';
 import {
 	donorPageLinks,
 	EndedCampaignPage,
+	FIELD_SHEETS,
 	FORM_LOOK,
 	PlainDonationPage,
 	PlainPage,
@@ -130,7 +131,7 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 
 export function links(): Route.LinkDescriptors {
 	// a campaign's title, `.page-title`
-	return donorPageLinks(STORED_PAGE_SHEETS, [], 600);
+	return donorPageLinks(STORED_PAGE_SHEETS, FIELD_SHEETS, 600);
 }
 
 export default function CampaignPage({ loaderData }: Route.ComponentProps) {

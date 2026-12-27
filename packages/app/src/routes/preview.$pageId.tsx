@@ -5,6 +5,7 @@ import { PageWithCard, type PageWithCardProps } from '$lib/donate/page-with-card
 import {
 	donorPageLinks,
 	EndedCampaignPage,
+	FIELD_SHEETS,
 	FORM_LOOK,
 	PlainDonationPage,
 	PlainPage,
@@ -67,8 +68,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			formId: page.formId,
 			name: page.name,
 			content: page.content,
-			// a campaign another took the address of has none, so its share buttons send the Donation
-			// page's.
+			// a campaign another took the address of has none, so it is given the Donation page's.
 			address: page.type === 'donation_page' || page.slug === null ? '/' : `/${page.slug}`
 		},
 		request,
@@ -86,7 +86,7 @@ export function headers(): Headers {
 export const handle: DonorPolicyHandle = { documentPolicy: 'donor' };
 
 export function links(): Route.LinkDescriptors {
-	return donorPageLinks(STORED_PAGE_SHEETS);
+	return donorPageLinks(STORED_PAGE_SHEETS, FIELD_SHEETS);
 }
 
 // the preview is what a donor sees, and a donor carries no returning-staff marker: the footer is

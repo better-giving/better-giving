@@ -1,15 +1,10 @@
-import { GLYPHS } from '@better-giving/form/glyph';
-import { BrandMark } from '@better-giving/operator/components/status/BrandMark';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { SHARE_CHANNEL_LABELS, SHARE_CHANNELS } from '../../page/share';
-import { SETTLE_MS, Share } from './share';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { ShareButton } from './share';
 
-// the share buttons, mounted: each is a mark alone, named for its channel and for the new tab a
-// network opens in, and each network is drawn as its own official file and never as a letter or a
-// lookalike standing in for one. Copy link reports a copy in its name and its mark, a refusal in its
-// mark and a status region with its name left as it was, and settles back.
+// the share button, mounted: the dialog it opens and each way to close it, what each row does, and
+// what Copy link says of a copy and of a refusal.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -25,252 +20,226 @@ function mount(node: ReactNode) {
 	return host;
 }
 
-/** the file packages/operator draws for a network, which is the one the page has to draw. */
-function fileOf(platform: Parameters<typeof BrandMark>[0]['platform']) {
-	return mount(<BrandMark platform={platform} className="page-share-brand" />)
-		.querySelector('img')
-		?.getAttribute('src');
+const URL_SHARED = 'https://give.example.org/coats';
+
+function share() {
+	const host = mount(
+		<ShareButton
+			sharing={{ message: 'Help us get every kid a coat.', url: URL_SHARED }}
+			subject="campaign"
+		/>
+	);
+	const named = (name: string) =>
+		[...host.querySelectorAll<HTMLElement>('button, dialog a')].find(
+			(one) => (one.getAttribute('aria-label') ?? one.textContent) === name
+		);
+	const press = (name: string) =>
+		act(async () => {
+			const control = named(name);
+			if (control === undefined) throw new Error(`nothing named ${name} to press`);
+			control.click();
+		});
+	return {
+		host,
+		named,
+		press,
+		dialog: () => host.querySelector('dialog'),
+		status: () => host.querySelector('dialog [role="status"]'),
+		address: () => host.querySelector('textarea')
+	};
 }
 
-const sharing = {
-	message: 'Help us get every kid a coat.',
-	url: 'https://give.example.org/coats'
+/** a pointer going down on `from` and up on `to`, which is a click on what holds both. */
+function drag(from: Element, to: Element, at: { clientX: number; clientY: number }) {
+	const holds = from.contains(to) ? from : to;
+	act(() => {
+		from.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, ...at }));
+		holds.dispatchEvent(new MouseEvent('click', { bubbles: true, ...at }));
+	});
+}
+
+function clipboard(writeText: () => Promise<void>) {
+	const spy = vi.fn(writeText);
+	vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: spy } });
+	onTestFinished(() => {
+		vi.unstubAllGlobals();
+	});
+	return spy;
+}
+
+const refuse = async () => {
+	throw new Error('denied');
 };
 
-const NETWORKS = ['facebook', 'whatsapp'] as const;
-
-const share = () => mount(<Share sharing={sharing} heading="Share this campaign" headingId="sh" />);
-
-describe('share', () => {
-	const presses = () => [...share().querySelectorAll<HTMLElement>('.page-share-button')];
-
-	it('gives its heading the id the section it stands in is named by', () => {
-		expect(share().querySelector('h2')?.id).toBe('sh');
+beforeEach(() => {
+	vi.useFakeTimers();
+	onTestFinished(() => {
+		vi.useRealTimers();
 	});
+});
 
-	it.each(NETWORKS)('draws %s as its own file, hidden from a screen reader', (network) => {
-		const press = presses()[SHARE_CHANNELS.indexOf(network)];
-		const mark = press?.querySelector('img');
-
-		expect(mark?.getAttribute('src')).toBe(fileOf(network));
-		expect(mark?.getAttribute('alt')).toBe('');
-		expect(mark?.getAttribute('aria-hidden')).toBe('true');
-		expect(mark?.getAttribute('class')).toBe('page-share-brand');
-	});
-
-	// a network's file, a disc or a ring, draws its own ground and colour, and a bare glyph is the
-	// press's ink; ../page.css answers a pointer on each by its kind. the row draws Email and Copy
-	// link as bare glyphs.
-	it('says of each press whether its mark is a network’s file or a bare glyph', () => {
-		expect(presses().map((press) => press.dataset.mark)).toEqual(['bare', 'bare', 'disc', 'ring']);
-		for (const press of presses()) {
-			expect(press.querySelector('.page-share-mark') !== null).toBe(press.dataset.mark === 'bare');
-		}
-	});
-
-	it('stands no lettered mark in for a channel', () => {
-		for (const press of presses()) {
-			expect(
-				press.querySelector('.page-share-brand, .page-share-mark')?.tagName.toLowerCase()
-			).toMatch(/^(img|svg)$/);
-		}
-	});
-
-	it('names each press for its channel, with no words of its own', () => {
-		const pressed = presses();
-		expect(pressed.map((press) => press.getAttribute('title'))).toEqual(
-			SHARE_CHANNELS.map((channel) => SHARE_CHANNEL_LABELS[channel])
-		);
-		for (const press of pressed) {
-			expect(press.textContent).toBe('');
-			expect(press.getAttribute('aria-label')).toContain(press.getAttribute('title'));
-		}
-	});
-
-	it.each(NETWORKS)('names %s for the new tab it opens in', (network) => {
-		const press = presses()[SHARE_CHANNELS.indexOf(network)];
-		expect(press?.getAttribute('target')).toBe('_blank');
-		expect(press?.getAttribute('aria-label')).toBe(
-			`${SHARE_CHANNEL_LABELS[network]}, opens in a new tab`
-		);
-	});
-
-	it('names Email and Copy link for their channel alone, opening no tab', () => {
-		const pressed = presses();
-		for (const channel of ['email', 'copy-link'] as const) {
-			const press = pressed[SHARE_CHANNELS.indexOf(channel)];
-			expect(press?.hasAttribute('target')).toBe(false);
-			expect(press?.getAttribute('aria-label')).toBe(SHARE_CHANNEL_LABELS[channel]);
-		}
+describe('the dialog', () => {
+	it('opens on a press, named for the page, with focus on Copy link', async () => {
+		const { dialog, named, press } = share();
+		expect(dialog()).toBeNull();
+		await press('Share');
+		const title = dialog()?.getAttribute('aria-labelledby') ?? '';
+		expect(document.getElementById(title)?.textContent).toBe('Share this campaign');
+		expect(document.activeElement).toBe(named('Copy link'));
 	});
 
 	it.each([
-		['copied', async () => {}, 'Link copied'],
+		['Close', (one: ReturnType<typeof share>) => one.press('Close')],
 		[
-			'refused',
-			async () => {
-				throw new Error('denied');
-			},
-			'Copy link'
+			'Escape',
+			async (one: ReturnType<typeof share>) =>
+				act(() => {
+					one.dialog()?.dispatchEvent(new Event('cancel', { cancelable: true }));
+				})
+		],
+		[
+			'a press on the dimmed page',
+			async (one: ReturnType<typeof share>) => {
+				const dialog = one.dialog() as Element;
+				drag(dialog, dialog, { clientX: 5, clientY: 5 });
+			}
 		]
-	] as const)('names Copy link once the copy is %s', async (_, writeText, name) => {
-		vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
-		onTestFinished(() => {
-			vi.unstubAllGlobals();
-		});
-		const copy = presses()[SHARE_CHANNELS.indexOf('copy-link')];
-		await act(async () => copy?.click());
-		expect(copy?.getAttribute('aria-label')).toBe(name);
-		expect(copy?.getAttribute('title')).toBe(name);
+	] as const)('closes on %s and hands focus back to the share button', async (_, close) => {
+		const one = share();
+		await one.press('Share');
+		await close(one);
+		expect(one.dialog()).toBeNull();
+		expect(document.activeElement).toBe(one.named('Share'));
 	});
 
-	it('reports a copy in its name alone, with its status region saying nothing', async () => {
-		vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async () => {} } });
-		onTestFinished(() => {
-			vi.unstubAllGlobals();
-		});
-		const host = share();
-		const copy =
-			host.querySelectorAll<HTMLElement>('.page-share-button')[SHARE_CHANNELS.indexOf('copy-link')];
-		await act(async () => copy?.click());
-		expect(copy?.getAttribute('aria-label')).toBe('Link copied');
-		expect(host.querySelector('[role="status"]')?.textContent).toBe('');
+	it('stays open when text is dragged out of it onto the dimmed page', async () => {
+		const { dialog, press } = share();
+		await press('Share');
+		const title = dialog()?.querySelector('h2') as Element;
+		drag(title, dialog() as Element, { clientX: 5, clientY: 5 });
+		expect(dialog()).not.toBeNull();
 	});
 
-	it('announces a refused copy politely in a status region that stood there before it', async () => {
-		vi.useFakeTimers();
-		vi.stubGlobal('navigator', {
-			...navigator,
-			clipboard: {
-				writeText: async () => {
-					throw new Error('denied');
-				}
-			}
-		});
-		onTestFinished(() => {
-			vi.unstubAllGlobals();
-			vi.useRealTimers();
-		});
-		const host = share();
-		const status = host.querySelector('[role="status"]');
-		expect(status?.textContent).toBe('');
-		const copy =
-			host.querySelectorAll<HTMLElement>('.page-share-button')[SHARE_CHANNELS.indexOf('copy-link')];
-		await act(async () => copy?.click());
-		expect(host.querySelector('[role="status"]')).toBe(status);
-		expect(status?.textContent).toBe('Couldn’t copy');
-		expect(status?.classList.contains('vh')).toBe(true);
-		expect(copy?.getAttribute('aria-label')).toBe('Copy link');
-		expect(copy?.getAttribute('title')).toBe('Copy link');
-
-		act(() => vi.advanceTimersByTime(SETTLE_MS));
-		expect(status?.textContent).toBe('');
+	it('links each channel to its share address, a network’s in a new tab its name announces', async () => {
+		const { dialog, press } = share();
+		await press('Share');
+		const links = [...(dialog()?.querySelectorAll('a') ?? [])];
+		expect(
+			links.map((a) => [
+				a.getAttribute('aria-label') ?? a.textContent,
+				a.getAttribute('href'),
+				a.getAttribute('target')
+			])
+		).toEqual([
+			[
+				'Email',
+				'mailto:?body=Help%20us%20get%20every%20kid%20a%20coat.%20https%3A%2F%2Fgive.example.org%2Fcoats',
+				null
+			],
+			[
+				'Facebook, opens in a new tab',
+				'https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fgive.example.org%2Fcoats',
+				'_blank'
+			],
+			[
+				'WhatsApp, opens in a new tab',
+				'https://wa.me/?text=Help%20us%20get%20every%20kid%20a%20coat.%20https%3A%2F%2Fgive.example.org%2Fcoats',
+				'_blank'
+			]
+		]);
 	});
+});
 
-	it('announces a second refusal inside the moment the first one holds', async () => {
-		// a denied clipboard stays denied, so the press the donor tries again within `SETTLE_MS` is
-		// refused again — and says so again, as fresh words added to the same region.
-		vi.useFakeTimers();
-		vi.stubGlobal('navigator', {
-			...navigator,
-			clipboard: {
-				writeText: async () => {
-					throw new Error('denied');
-				}
-			}
-		});
-		onTestFinished(() => {
-			vi.unstubAllGlobals();
-			vi.useRealTimers();
-		});
-		const host = share();
-		const status = host.querySelector('[role="status"]');
-		const copy =
-			host.querySelectorAll<HTMLElement>('.page-share-button')[SHARE_CHANNELS.indexOf('copy-link')];
-		await act(async () => copy?.click());
-		act(() => vi.advanceTimersByTime(SETTLE_MS - 1));
-		expect(status?.textContent).toBe('Couldn’t copy');
-
-		const first = status?.firstChild;
-		const said: (string | null)[] = [];
-		const watched = new MutationObserver((records) => {
-			for (const record of records)
-				for (const node of record.addedNodes) said.push(node.textContent);
-		});
-		watched.observe(status as Node, { childList: true, subtree: true, characterData: true });
-		onTestFinished(() => watched.disconnect());
-		await act(async () => copy?.click());
-
-		expect(status?.firstChild).not.toBe(first);
-		expect(said).toEqual(['Couldn’t copy']);
-		expect(host.querySelector('[role="status"]')).toBe(status);
-		expect(status?.textContent).toBe('Couldn’t copy');
-		act(() => vi.advanceTimersByTime(SETTLE_MS - 1));
-		expect(status?.textContent).toBe('Couldn’t copy');
+describe('Copy link', () => {
+	it('says the link is copied for two seconds, on the row and in the status region', async () => {
+		const writeText = clipboard(async () => {});
+		const { host, named, press, status } = share();
+		await press('Share');
+		const region = status();
+		expect(region?.textContent).toBe('');
+		await press('Copy link');
+		expect(writeText).toHaveBeenCalledWith(URL_SHARED);
+		expect(named('Link copied')?.dataset.done).toBe('true');
+		expect(status()).toBe(region);
+		expect(region?.textContent).toBe('Link copied');
+		act(() => vi.advanceTimersByTime(1999));
+		expect(named('Link copied')).toBeDefined();
 		act(() => vi.advanceTimersByTime(1));
-		expect(status?.textContent).toBe('');
+		expect(named('Copy link')?.dataset.done).toBe('false');
+		expect(region?.textContent).toBe('');
+		expect(host.querySelector('dialog')).not.toBeNull();
 	});
 
-	it('settles Copy link back to its name and mark once the moment passes', async () => {
-		vi.useFakeTimers();
-		vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async () => {} } });
+	it('answers a refusal with the address to copy by hand, and keeps it there', async () => {
+		clipboard(refuse);
+		const { address, named, press, status } = share();
+		await press('Share');
+		expect(address()).toBeNull();
+		await press('Copy link');
+		expect(named('Copy link')?.dataset.done).toBe('false');
+		expect([...(status()?.querySelectorAll('p') ?? [])].map((p) => p.textContent)).toEqual([
+			'Couldn’t copy the link',
+			'Select the address and copy it.'
+		]);
+		expect(address()?.value).toBe(URL_SHARED);
+		expect(address()?.getAttribute('aria-label')).toBe('Link to this campaign');
+		act(() => vi.advanceTimersByTime(20_000));
+		expect(address()).not.toBeNull();
+	});
+
+	it('answers a browser with no clipboard, as on a plain http page, the same way', async () => {
+		vi.stubGlobal('navigator', { ...navigator, clipboard: undefined });
 		onTestFinished(() => {
 			vi.unstubAllGlobals();
-			vi.useRealTimers();
 		});
-		const copy = presses()[SHARE_CHANNELS.indexOf('copy-link')];
-		const resting = copy?.innerHTML;
-		await act(async () => copy?.click());
-		expect(copy?.innerHTML).not.toBe(resting);
-
-		act(() => vi.advanceTimersByTime(SETTLE_MS - 1));
-		expect(copy?.getAttribute('aria-label')).toBe('Link copied');
-
-		act(() => vi.advanceTimersByTime(1));
-		expect(copy?.getAttribute('aria-label')).toBe('Copy link');
-		expect(copy?.getAttribute('title')).toBe('Copy link');
-		expect(copy?.innerHTML).toBe(resting);
+		const { address, named, press } = share();
+		await press('Share');
+		await press('Copy link');
+		expect(named('Link copied')).toBeUndefined();
+		expect(address()?.value).toBe(URL_SHARED);
 	});
 
-	describe('Copy link mark', () => {
-		const marks = (copy: Element | undefined) =>
-			[...(copy?.querySelectorAll('svg path') ?? [])].map((p) => p.getAttribute('d'));
+	it('selects the whole address on focus', async () => {
+		clipboard(refuse);
+		const { address, press } = share();
+		await press('Share');
+		await press('Copy link');
+		act(() => address()?.focus());
+		expect([address()?.selectionStart, address()?.selectionEnd]).toEqual([0, URL_SHARED.length]);
+	});
 
-		function copyWith(writeText: () => Promise<void>) {
-			vi.useFakeTimers();
-			vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
-			onTestFinished(() => {
-				vi.unstubAllGlobals();
-				vi.useRealTimers();
-			});
-			return presses()[SHARE_CHANNELS.indexOf('copy-link')];
-		}
+	// a screen reader announces a node added to the region, and says nothing of one left as it was.
+	it('says a second refusal as new words in the region', async () => {
+		clipboard(refuse);
+		const { press, status } = share();
+		await press('Share');
+		await press('Copy link');
+		const first = status()?.firstChild;
+		await press('Copy link');
+		expect(status()?.childNodes).toHaveLength(1);
+		expect(status()?.firstChild).not.toBe(first);
+	});
 
-		// ../page.css draws the tick at its own size by the press's `data-copy` and the glyph's class.
-		it('swaps the link glyph for the tick on a copy and back after the moment passes', async () => {
-			const copy = copyWith(async () => {});
-			expect(marks(copy)).toEqual(GLYPHS.link);
-			await act(async () => copy?.click());
-			expect(marks(copy)).toEqual(GLYPHS.tick);
-			expect(copy?.getAttribute('data-copy')).toBe('copied');
-			expect(copy?.querySelector('svg')?.getAttribute('class')).toBe('page-share-mark');
-			act(() => vi.advanceTimersByTime(SETTLE_MS));
-			expect(marks(copy)).toEqual(GLYPHS.link);
-			expect(copy?.getAttribute('data-copy')).toBe('idle');
-		});
+	it('takes the refusal down once a copy lands', async () => {
+		const writeText = clipboard(refuse);
+		const { address, named, press, status } = share();
+		await press('Share');
+		await press('Copy link');
+		writeText.mockResolvedValueOnce();
+		await press('Copy link');
+		expect(address()).toBeNull();
+		expect(status()?.textContent).toBe('Link copied');
+		expect(named('Link copied')).toBeDefined();
+	});
 
-		it('swaps the link glyph for the alert mark in the refusal’s ink when the copy is refused, and back', async () => {
-			const copy = copyWith(async () => {
-				throw new Error('denied');
-			});
-			expect(copy?.getAttribute('data-copy')).toBe('idle');
-			await act(async () => copy?.click());
-			expect(copy?.getAttribute('aria-label')).toBe('Copy link');
-			expect(marks(copy)).toEqual(GLYPHS.alert);
-			expect(copy?.getAttribute('data-copy')).toBe('failed');
-			act(() => vi.advanceTimersByTime(SETTLE_MS));
-			expect(marks(copy)).toEqual(GLYPHS.link);
-			expect(copy?.getAttribute('data-copy')).toBe('idle');
-		});
+	it('opens afresh after a refusal', async () => {
+		clipboard(refuse);
+		const { address, press, status } = share();
+		await press('Share');
+		await press('Copy link');
+		await press('Close');
+		await press('Share');
+		expect(address()).toBeNull();
+		expect(status()?.textContent).toBe('');
 	});
 });

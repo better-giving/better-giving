@@ -4,11 +4,14 @@ import formLayout from '@better-giving/form/styles/layout.css?url';
 import formMotion from '@better-giving/form/styles/motion.css?url';
 import formParts from '@better-giving/form/styles/parts.css?url';
 import formTokens from '@better-giving/form/styles/tokens.css?url';
+import registryIconButton from '@better-giving/operator/registry/styles/bare-icon-button-css.css?url';
+import registryDialog from '@better-giving/operator/registry/styles/dialog-css.css?url';
 import registryLead from '@better-giving/operator/registry/styles/lead-css.css?url';
 import registryProgress from '@better-giving/operator/registry/styles/progress-css.css?url';
 import registrySiteFooter from '@better-giving/operator/registry/styles/site-footer-css.css?url';
 import registrySiteNav from '@better-giving/operator/registry/styles/site-nav-css.css?url';
 import registrySpinner from '@better-giving/operator/registry/styles/spinner-css.css?url';
+import registryTooltip from '@better-giving/operator/registry/styles/tooltip-css.css?url';
 import hostedFaces from '@better-giving/operator/styles/fonts.css?url';
 import titleBold from '@better-giving/operator/styles/fonts/RedHatDisplay-Bold.woff2?url';
 import titleSemiBold from '@better-giving/operator/styles/fonts/RedHatDisplay-SemiBold.woff2?url';
@@ -114,8 +117,8 @@ export function donorPageLinks(
 
 /**
  * the registry's text box, for `donorPageLinks`' `controls` on a page that draws one: the gift
- * page's employer box and the supporter screens' fields. the form's parts.css restyles
- * `.ds-field-input`, so it is linked ahead of that sheet.
+ * page's employer box, the supporter screens' fields and the share dialog's address. the form's
+ * parts.css restyles `.ds-field-input`, so it is linked ahead of that sheet.
  */
 export const FIELD_SHEETS: readonly string[] = [registryField];
 
@@ -127,10 +130,24 @@ export const FIELD_SHEETS: readonly string[] = [registryField];
 export const SITE_CHROME_SHEETS: readonly string[] = [registrySiteNav, registrySiteFooter];
 
 /**
- * `SITE_CHROME_SHEETS` and the registry's progress-css, for a page the stored-page renderer draws:
- * its goal bar (./sections/goal-bar.tsx) wears `ds-progress`.
+ * the registry's sheets behind the nav's share button and its dialog (./sections/share.tsx), for
+ * `donorPageLinks` on a page that draws one, beside `FIELD_SHEETS` for the dialog's address.
  */
-export const STORED_PAGE_SHEETS: readonly string[] = [...SITE_CHROME_SHEETS, registryProgress];
+export const SHARE_SHEETS: readonly string[] = [
+	registryIconButton,
+	registryTooltip,
+	registryDialog
+];
+
+/**
+ * `SITE_CHROME_SHEETS`, `SHARE_SHEETS` and the registry's progress-css, for a page the stored-page
+ * renderer draws: its goal bar (./sections/goal-bar.tsx) wears `ds-progress`.
+ */
+export const STORED_PAGE_SHEETS: readonly string[] = [
+	...SITE_CHROME_SHEETS,
+	...SHARE_SHEETS,
+	registryProgress
+];
 
 /** the registry's default accent, for a page with no brand colour to read. */
 export const FORM_LOOK: PageLook = { brandColour: null };

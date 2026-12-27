@@ -8,7 +8,6 @@ import type { PageType } from '../page/keys';
 import type { RichTextDocument } from '../rich-text/document';
 import { brandScopeSelector, PageRoot } from './page-root';
 import { initials, PageView, type PageViewProps, TITLE_LONG } from './page-view';
-import type { DonateProfile } from './profile';
 
 // the page's renderer, mounted: which whole layout a campaign is drawn in, which sections each
 // layout draws and in what order, that a section with nothing in it is left out, and that the
@@ -101,6 +100,9 @@ const areas = (root: HTMLElement) =>
 		.map((node) => node.dataset.area)
 		.filter((name) => name !== 'rail' && name !== 'words');
 
+const shareButton = (root: HTMLElement) =>
+	root.querySelector<HTMLButtonElement>('header button[aria-label="Share"]');
+
 const layoutOf = (root: HTMLElement) =>
 	root.querySelector<HTMLElement>('[data-donate-root]')?.dataset.layout;
 
@@ -119,10 +121,10 @@ describe('the whole layout a campaign is drawn in', () => {
 		);
 	});
 
-	it('draws a fresh campaign as the card, its title, box, share and footer alone', () => {
+	it('draws a fresh campaign as the card, its title, box and footer alone', () => {
 		const root = mount(<PageView {...props('campaign', defaultCampaign())} />);
 		expect(layoutOf(root)).toBe('card');
-		expect(areas(root)).toEqual(['title', 'box', 'share']);
+		expect(areas(root)).toEqual(['title', 'box']);
 		expect(root.querySelector('footer.ds-site-footer-compact')).not.toBeNull();
 	});
 });
@@ -135,48 +137,22 @@ describe('the site chrome', () => {
 		expect(root.querySelector('.ds-site-nav-brand')?.textContent).toBe('Northside Neighbors');
 	};
 
-	it('heads the campaign with the site nav, drawing Donate, its menu button and its nav', () => {
+	it('heads the campaign with the site nav, drawing Donate and its share button', () => {
 		const root = mount(<PageView {...props('campaign', defaultCampaign())} />);
 		skipLinkTargetsMain(root);
 		expect(root.querySelector('.ds-site-nav-link')?.getAttribute('href')).toBe('/');
-		expect(root.querySelector('.ds-site-nav-toggle')).not.toBeNull();
-		expect(root.querySelector('header nav')).not.toBeNull();
+		expect(shareButton(root)).not.toBeNull();
 	});
 
-	// a profile head with nothing written beyond the name draws the card, and a few donor messages
-	// with nothing else draw the letter; ./profile-head.dom.spec.tsx holds the layouts themselves.
-	const BARE: DonateProfile = {
-		name: 'Northside Neighbors',
-		taxId: '84-2913377',
-		banner: null,
-		logo: null,
-		mission: null,
-		vision: null,
-		messages: { messages: [], total: 0, next: null },
-		videos: []
-	};
-
-	// `/` is the Donation page itself, so no Donate link points back at it, and with nothing else to
-	// fold the bar draws no nav landmark and no menu button under 40rem either.
-	it.each([
-		['its own layout', null],
-		['the card under a profile head', BARE],
-		[
-			'the letter under a profile head',
-			{ ...BARE, messages: { messages: [], total: 3, next: null } }
-		]
-	] as const)('heads the Donation page in %s with the home link alone', (_layout, profile) => {
-		const root = mount(
-			<PageView {...props('donation_page', defaultDonationPage(), { profile })} />
-		);
+	// `/` is the Donation page itself, so no Donate link points back at it.
+	it('heads the Donation page with its share button and no Donate link', () => {
+		const root = mount(<PageView {...props('donation_page', defaultDonationPage())} />);
 		skipLinkTargetsMain(root);
 		expect(root.querySelector('.ds-site-nav-link')).toBeNull();
-		expect(root.querySelector('.ds-site-nav-toggle')).toBeNull();
-		expect(root.querySelector('header nav')).toBeNull();
-		expect(root.querySelector('.ds-site-nav-menu')).toBeNull();
+		expect(shareButton(root)).not.toBeNull();
 	});
 
-	it('states the legal block once, in the site footer, after the share row', () => {
+	it('states the legal block once, in the site footer, outside the page’s body', () => {
 		const root = mount(<PageView {...props('campaign', CARD)} />);
 		const legal = [
 			'Northside Neighbors',
@@ -191,12 +167,6 @@ describe('the site chrome', () => {
 			?.closest('footer');
 		expect(footer?.className).toBe('ds-site-footer-compact');
 		expect(footer?.textContent).not.toContain('·');
-		const share = root.querySelector('[data-area="share"]');
-		expect(
-			share !== null && footer !== null && footer !== undefined
-				? share.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING
-				: 0
-		).toBeTruthy();
 		expect(root.querySelector('main')?.contains(footer ?? null)).toBe(false);
 	});
 });
@@ -204,7 +174,7 @@ describe('the site chrome', () => {
 describe('the sections each layout draws, in order', () => {
 	it('the card: cover, title, goal, box, lede, story', () => {
 		const root = mount(<PageView {...props('campaign', CARD)} />);
-		expect(areas(root)).toEqual(['cover', 'title', 'goal', 'box', 'lede', 'story', 'share']);
+		expect(areas(root)).toEqual(['cover', 'title', 'goal', 'box', 'lede', 'story']);
 	});
 
 	it('the letter: cover, title, goal, box and tiers, then lede, story, photos and questions', () => {
@@ -220,8 +190,7 @@ describe('the sections each layout draws, in order', () => {
 			'lede',
 			'story',
 			'photos',
-			'faq',
-			'share'
+			'faq'
 		]);
 		expect(root.querySelector('[data-area="faq"] details')).toBeNull();
 	});
@@ -238,8 +207,7 @@ describe('the sections each layout draws, in order', () => {
 			'tiers',
 			'photos',
 			'faq',
-			'about',
-			'share'
+			'about'
 		]);
 		expect(root.querySelector('[data-area="tiers"] [data-shape="cards"]')).not.toBeNull();
 		expect(root.querySelector('[data-area="photos"] [data-shape="strip"]')).not.toBeNull();
@@ -248,7 +216,7 @@ describe('the sections each layout draws, in order', () => {
 
 	it('the Donation page: title, box and About us', () => {
 		const root = mount(<PageView {...props('donation_page', defaultDonationPage())} />);
-		expect(areas(root)).toEqual(['title', 'box', 'about', 'share']);
+		expect(areas(root)).toEqual(['title', 'box', 'about']);
 	});
 
 	it.each([
@@ -257,9 +225,7 @@ describe('the sections each layout draws, in order', () => {
 		['feature', FEATURE]
 	] as const)('stands the %s’s box ahead of the story and everything after it', (_, page) => {
 		const order = areas(mount(<PageView {...props('campaign', page)} />));
-		for (const after of ['story', 'photos', 'faq', 'about', 'share'].filter((a) =>
-			order.includes(a)
-		))
+		for (const after of ['story', 'photos', 'faq', 'about'].filter((a) => order.includes(a)))
 			expect(order.indexOf('box')).toBeLessThan(order.indexOf(after));
 	});
 
@@ -495,50 +461,30 @@ describe('share', () => {
 	it.each([
 		['campaign', defaultCampaign(), 'Share this campaign'],
 		['donation_page', defaultDonationPage(), 'Share this page']
-	] as const)('stands share in a region its heading names, on the %s', (type, page, heading) => {
+	] as const)('opens a dialog titled for the page, on the %s', (type, page, title) => {
 		const root = mount(<PageView {...props(type, page)} />);
-		const section = root.querySelector('[data-area="share"]');
-		expect(section?.tagName.toLowerCase()).toBe('section');
-		const name = section?.getAttribute('aria-labelledby') ?? '';
-		expect(name).not.toBe('');
-		const label = root.ownerDocument.getElementById(name);
-		expect(label?.tagName.toLowerCase()).toBe('h2');
-		expect(label?.textContent).toBe(heading);
-		expect(section?.contains(label ?? null)).toBe(true);
+		act(() => shareButton(root)?.click());
+		expect(root.querySelector('dialog h2')?.textContent).toBe(title);
 	});
 
-	it('copies the page’s address and says so at the press alone', async () => {
+	it('copies the page’s address', async () => {
 		const writeText = vi.fn(async () => {});
 		vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
 		onTestFinished(() => {
 			vi.unstubAllGlobals();
 		});
 		const root = mount(<PageView {...props('campaign', defaultCampaign())} />);
-		const press = root.querySelector<HTMLButtonElement>('[data-area="share"] button');
-		await act(async () => press?.click());
+		act(() => shareButton(root)?.click());
+		const copy = [...root.querySelectorAll('button')].find((b) => b.textContent === 'Copy link');
+		await act(async () => copy?.click());
 		expect(writeText).toHaveBeenCalledWith('https://give.example.org/coats');
-		expect(press?.getAttribute('aria-label')).toBe('Link copied');
-		const share = root.querySelector('[data-area="share"]');
-		// the region is there for a refused copy (./sections/share.tsx) and says nothing of a copy.
-		expect(share?.querySelector('[role="status"]')?.textContent).toBe('');
-	});
-
-	it('draws the same buttons on every page, each opening its own share', () => {
-		const root = mount(<PageView {...props('campaign', defaultCampaign())} />);
-		const hrefs = [...root.querySelectorAll<HTMLAnchorElement>('[data-area="share"] a')].map(
-			(a) => new URL(a.href).host || a.href.split(':')[0]
-		);
-		expect(hrefs).toEqual(['mailto', 'www.facebook.com', 'wa.me']);
-		expect(root.querySelector('[data-area="share"] button')?.getAttribute('aria-label')).toBe(
-			'Copy link'
-		);
 	});
 });
 
 describe('the preview', () => {
 	it('follows nothing a click lands on', () => {
 		const root = mount(<PageView {...props('campaign', FEATURE)} preview />);
-		const link = root.querySelector<HTMLAnchorElement>('[data-area="share"] a');
+		const link = root.querySelector<HTMLAnchorElement>('.ds-site-nav-link');
 		const event = new MouseEvent('click', { bubbles: true, cancelable: true });
 		act(() => link?.dispatchEvent(event));
 		expect(event.defaultPrevented).toBe(true);
@@ -577,13 +523,11 @@ describe('the preview', () => {
 		expect(root.querySelector('[data-testid="box"]')?.closest('[inert]')).toBeNull();
 	});
 
-	it('lets a press reach nothing a section does', async () => {
-		const writeText = vi.fn(async () => {});
-		vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+	it('opens no share dialog', () => {
 		const root = mount(<PageView {...props('campaign', defaultCampaign())} preview />);
-		const press = root.querySelector<HTMLButtonElement>('[data-area="share"] button');
-		await act(async () => press?.click());
-		expect(writeText).not.toHaveBeenCalled();
-		expect(press?.getAttribute('aria-label')).toBe('Copy link');
+		const share = shareButton(root);
+		expect(share).not.toBeNull();
+		act(() => share?.click());
+		expect(root.querySelector('dialog')).toBeNull();
 	});
 });

@@ -325,9 +325,9 @@ function FilingCard({ gift, orgName }: { readonly gift: GiftPageView; readonly o
 		[copy.FILING_LABELS.receipt, receipt, false]
 	];
 
-	// the outcome is the press's own words and mark, as Copy link's is (./sections/share.tsx), and is
-	// said in a polite region rendered empty from the first paint, keyed by the press so a second
-	// press inside the first one's moment is said too; both settle after `SETTLE_MS`.
+	// the outcome is the press's own words and mark, and is said in a polite region rendered empty
+	// from the first paint, keyed by the press so a second press inside the first one's moment is said
+	// too; both settle after `SETTLE_MS`.
 	const [copied, setCopied] = useState<Copied>('idle');
 	const [press, setPress] = useState(0);
 	const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

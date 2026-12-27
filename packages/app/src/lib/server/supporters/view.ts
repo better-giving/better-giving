@@ -119,7 +119,7 @@ export async function readPublicFundraiser(db: Db, slug: string): Promise<Public
 
 /** staff's preview of any fundraiser: drawn as live, with what keeps the public from it. */
 export type FundraiserPreview = Omit<LiveFundraiser, 'kind' | 'startedAt'> & {
-	/** its address under `/f/`, which its share buttons name. */
+	/** its address under `/f/`, which the page's `sharing` is made from. */
 	readonly slug: string;
 	readonly startedAt: Date | null;
 	readonly status: SupporterPageStatus;

@@ -4,8 +4,9 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import { MAIN_ID, SiteNav, type SiteNavProps } from './site-nav';
 
 // the site nav, mounted: the skip link first, the organisation as the home link, the one Donate
-// link on every page but /, and the folded menu's disclosure. whether the bar's links or the menu
-// button show at a width is the registry's sheet's, which happy-dom does not lay out.
+// link on every page but /, the share button where there is something to share, and the folded menu's
+// disclosure. whether the bar's links or the menu button show at a width is the registry's sheet's,
+// which happy-dom does not lay out.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -68,18 +69,19 @@ describe('the links', () => {
 		expect(root.querySelector('.ds-site-nav-menu :is(a, button)')?.textContent).toBe('Sign out');
 	});
 
-	it('draws Donate in the bar and in the menu, marking nothing current', () => {
-		const root = nav({ current: false });
-		expect(donateLinks(root)).toHaveLength(2);
-		expect(root.querySelector('[aria-current]')).toBeNull();
+	it('keeps Donate in the bar at every width, with no menu, where there are no actions', () => {
+		const root = nav();
+		expect(donateLinks(root)).toHaveLength(1);
+		expect(root.querySelector('header')?.classList.contains('ds-site-nav-solo')).toBe(true);
+		expect(root.querySelector('.ds-site-nav-toggle')).toBeNull();
 	});
 
-	it('names each list Main and offers Donate alone', () => {
-		const lists = [...nav().querySelectorAll('nav')];
+	it('folds Donate into the menu beside the actions where there are any', () => {
+		const root = nav({ actions: <button type="button">Sign out</button> });
+		expect(donateLinks(root)).toHaveLength(2);
+		expect(root.querySelector('header')?.classList.contains('ds-site-nav-solo')).toBe(false);
+		const lists = [...root.querySelectorAll('nav')];
 		expect(lists.map((list) => list.getAttribute('aria-label'))).toEqual(['Main', 'Main']);
-		for (const list of lists) {
-			expect([...list.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/']);
-		}
 	});
 
 	it('draws the organisation as the home link, its logo beside the name saying nothing', () => {
@@ -110,7 +112,30 @@ describe('the links', () => {
 	});
 });
 
+describe('the share button', () => {
+	const share: SiteNavProps['share'] = {
+		sharing: { message: 'Winter coats', url: 'https://give.example.org/coats' },
+		subject: 'campaign'
+	};
+	const button = (root: HTMLElement) =>
+		root.querySelector<HTMLButtonElement>('button[aria-label="Share"]');
+
+	it('is the bar’s last stop, after Donate', () => {
+		const stops = [...nav({ share }).querySelectorAll('.ds-site-nav-bar :is(a[href], button)')];
+		expect(stops.map((stop) => stop.getAttribute('aria-label') ?? stop.textContent)).toEqual([
+			'Greenfield Food Bank',
+			'Donate',
+			'Share'
+		]);
+	});
+
+	it('is drawn only where there is something to share', () => {
+		expect(button(nav())).toBeNull();
+	});
+});
+
 describe('the folded menu', () => {
+	const folded = () => nav({ actions: <button type="button">Sign out</button> });
 	const parts = (root: HTMLElement) => {
 		const button = root.querySelector<HTMLButtonElement>('.ds-site-nav-toggle');
 		const panel = root.ownerDocument.getElementById(button?.getAttribute('aria-controls') ?? '');
@@ -118,7 +143,7 @@ describe('the folded menu', () => {
 	};
 
 	it('opens and closes on the button, which says so', () => {
-		const { button, panel } = parts(nav());
+		const { button, panel } = parts(folded());
 		expect(button?.getAttribute('aria-label')).toBe('Menu');
 		expect(button?.getAttribute('aria-expanded')).toBe('false');
 		expect(panel?.hidden).toBe(true);
@@ -130,7 +155,7 @@ describe('the folded menu', () => {
 	});
 
 	it('closes on Escape in the panel and hands focus back to the button', () => {
-		const { button, panel } = parts(nav());
+		const { button, panel } = parts(folded());
 		act(() => button?.click());
 		const row = panel?.querySelector('a');
 		act(() => row?.focus());
@@ -142,7 +167,7 @@ describe('the folded menu', () => {
 	});
 
 	it('closes on a pointer down outside it and the button', () => {
-		const root = nav();
+		const root = folded();
 		const { button, panel } = parts(root);
 		act(() => button?.click());
 		act(() => {
@@ -152,7 +177,7 @@ describe('the folded menu', () => {
 	});
 
 	it('closes when focus leaves it for the page', () => {
-		const root = nav();
+		const root = folded();
 		const { button, panel } = parts(root);
 		act(() => button?.click());
 		act(() => panel?.querySelector('a')?.focus());
@@ -173,7 +198,7 @@ describe('the folded menu', () => {
 	});
 
 	it('closes on a press on its row', () => {
-		const { button, panel } = parts(nav());
+		const { button, panel } = parts(folded());
 		act(() => button?.click());
 		const row = panel?.querySelector('a');
 		row?.addEventListener('click', (event) => event.preventDefault());

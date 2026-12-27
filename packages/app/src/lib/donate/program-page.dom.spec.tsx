@@ -199,7 +199,7 @@ describe('an active program’s page', () => {
 		expect(one(root, '[data-area="identity"]').textContent).not.toContain('EIN');
 	});
 
-	it('has one h1, the gift form in a section its h2 labels, and Share in a section its heading labels', async () => {
+	it('has one h1, and the gift form in a section its h2 labels', async () => {
 		const root = await programPage();
 		expect(root.querySelectorAll('h1')).toHaveLength(1);
 		const box = one(root, '[data-area="box"]');
@@ -207,9 +207,12 @@ describe('an active program’s page', () => {
 		expect(labelOf(root, box)).toBe('Give to Winter coats');
 		expect(one(box, 'h2').textContent).toBe('Give to Winter coats');
 		expect(box.contains(giftForm(root))).toBe(true);
-		const share = one(root, '[data-area="share"]');
-		expect(share.tagName).toBe('SECTION');
-		expect(labelOf(root, share)).toBe('Share this program');
+	});
+
+	it('opens a share dialog titled for the program from the site nav', async () => {
+		const root = await programPage();
+		act(() => one(root, 'header button[aria-label="Share"]').click());
+		expect(one(root, 'dialog h2').textContent).toBe('Share this program');
 	});
 
 	it('hydrates over the server’s html with no mismatch, then mounts the form for the program', async () => {

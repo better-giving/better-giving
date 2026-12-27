@@ -11,7 +11,7 @@ import {
 import { FROM_SUBSCRIBERS } from '$lib/admin/donors/opened-from';
 import { batchesFrom, useLoadMore } from '$lib/admin/load-more';
 import { screenTitle } from '$lib/admin/screen-title';
-import { useTips } from '$lib/admin/use-tips';
+import { useTips } from '$lib/use-tips';
 import { SUBSCRIBER_SORTS } from '$lib/contacts/sorts';
 import { formatMinorBrief, formatMinorWhole } from '$lib/donations/money';
 import { FORM_CURRENCY } from '$lib/forms/amounts';

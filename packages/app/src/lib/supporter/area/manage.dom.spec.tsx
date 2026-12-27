@@ -532,6 +532,17 @@ describe('ending a page', () => {
 		expect(document.activeElement).toBe(opener);
 	});
 
+	it('stays up on a press on the dimmed page', () => {
+		const { dialog } = open();
+		act(() => {
+			dialog.dispatchEvent(
+				new PointerEvent('pointerdown', { bubbles: true, clientX: 5, clientY: 5 })
+			);
+			dialog.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 5, clientY: 5 }));
+		});
+		expect(dialog.isConnected).toBe(true);
+	});
+
 	it('closes on Cancel with nothing sent', () => {
 		const { root, posted, dialog } = open();
 		act(() => button(dialog, 'Cancel').click());

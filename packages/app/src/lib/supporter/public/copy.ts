@@ -80,8 +80,6 @@ export function story(firstName: string): string {
 	return `${firstName}'s story`;
 }
 
-export const SHARE_HEADING = 'Share this page';
-
 /** the notice over a hidden fundraiser's staff preview; a visitor gets `NO_FORM` in its place. */
 export const HIDDEN_TITLE = 'Hidden from visitors';
 export const HIDDEN_BODY = `Visitors see “${NO_FORM}” instead of this page.`;

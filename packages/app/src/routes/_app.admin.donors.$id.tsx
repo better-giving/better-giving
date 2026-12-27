@@ -8,7 +8,7 @@ import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
 import { fromSubscribers } from '$lib/admin/donors/opened-from';
 import { MonthBars } from '$lib/admin/month-bars';
 import { screenTitle } from '$lib/admin/screen-title';
-import { useTips } from '$lib/admin/use-tips';
+import { useTips } from '$lib/use-tips';
 import { formatInstant } from '$lib/admin/viewer-time';
 import { LocalTime } from '$lib/admin/viewer-time.react';
 import { CONSENT_LABELS, consentState } from '$lib/contacts/consent';

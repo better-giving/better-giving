@@ -1,8 +1,8 @@
 import { type RefObject, useId, useRef } from 'react';
 import { Form } from 'react-router';
+import { Modal } from '$lib/modal';
 import { INTENT, INTENTS } from './forms';
 import { Mark } from './glyph';
-import { Modal } from './modal';
 import { usePressOnce } from './use-press-once';
 
 // "End this fundraiser?": the question End fundraiser asks before it posts `intent=end`. Cancel
@@ -47,7 +47,7 @@ export function EndDialog({
 			onDismiss={onCancel}
 			initialFocus={cancel}
 			fallbackFocus={fallbackFocus}
-			className="ds-dialog-panel"
+			className="ds-dialog-panel sa-dialog"
 		>
 			<h2 className="ds-dialog-title" id={`${id}-title`}>
 				End this fundraiser?

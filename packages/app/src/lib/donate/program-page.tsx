@@ -8,20 +8,19 @@ import * as copy from './copy';
 import { DonateForm } from './donate-form';
 import { PageRoot } from './page-root';
 import { initials, type PageLogo, type PageLook } from './page-view';
-import { donorPageLinks, SITE_CHROME_SHEETS } from './plain-page';
+import { donorPageLinks, FIELD_SHEETS, SHARE_SHEETS, SITE_CHROME_SHEETS } from './plain-page';
 import { Paragraphs } from './sections/about-us';
-import { Share } from './sections/share';
 import type { PageOrg, PageSharing } from './sections/types';
 import { SiteFooter } from './site-footer';
 import { MAIN_ID, SiteNav } from './site-nav';
 
 // one program's public page, and the screen an archived or unknown program gets in its place.
 //
-// the page, in source and tab order: the site nav, then in `main` the program — its photo where it
-// has one, the eyebrow, the name, the description where it has one, and the organisation that runs
-// it — then the gift form under "Give to {name}", then the share row and the site footer. on a
-// phone that is one column; from 60rem (./page.css) the form stands in a column of its own beside
-// the program, and the share row runs under both.
+// the page, in source and tab order: the site nav with its share button, then in `main` the
+// program — its photo where it has one, the eyebrow, the name, the description where it has one,
+// and the organisation that runs it — then the gift form under "Give to {name}", then the site
+// footer. on a phone that is one column; from 60rem (./page.css) the form stands in a column of its
+// own beside the program.
 //
 // the form is the Donation page's own row, and the program goes to it as its `program-id`
 // attribute, so it draws no Program select and the server credits the program whatever the
@@ -32,12 +31,17 @@ import { MAIN_ID, SiteNav } from './site-nav';
 // between the site nav and the footer, with the way on to `/`.
 
 /**
- * a donor page's sheets with the site nav's and footer's, then the registry's avatar, for the
- * organisation's tile, and its page state, for the closed screen. both pages link the same ones.
+ * a donor page's sheets with the site nav's, the footer's and the share button's, then the
+ * registry's avatar, for the organisation's tile, and its page state, for the closed screen. both
+ * pages link the same ones.
  */
 export function programPageLinks() {
 	// the program's name, `.page-program-name`
-	return donorPageLinks([...SITE_CHROME_SHEETS, registryAvatar, registryPageState], [], 700);
+	return donorPageLinks(
+		[...SITE_CHROME_SHEETS, ...SHARE_SHEETS, registryAvatar, registryPageState],
+		FIELD_SHEETS,
+		700
+	);
 }
 
 export type ProgramPageProgram = {
@@ -59,7 +63,7 @@ export type ProgramPageProps = {
 	/** the organisation's logo, in the site nav and the tile; null where it has none. */
 	readonly logo: PageLogo | null;
 	readonly look: PageLook;
-	/** the page's public address and the message the share row sends with it. */
+	/** the page's public address and the message the share dialog sends with it. */
 	readonly sharing: PageSharing;
 	/** the served configuration the form takes the gift against, built for this page with no `program`. */
 	readonly config: FormConfig;
@@ -80,13 +84,19 @@ export function ProgramPage({
 	className
 }: ProgramPageProps) {
 	const boxHeading = useId();
-	const shareHeading = useId();
 	return (
 		<PageRoot
 			brandColour={look.brandColour}
 			layout="plain"
 			{...(className === undefined ? {} : { className })}
-			header={<SiteNav name={org.name} logo={logo} current={false} />}
+			header={
+				<SiteNav
+					name={org.name}
+					logo={logo}
+					current={false}
+					share={{ sharing, subject: 'program' }}
+				/>
+			}
 			footer={<SiteFooter info={org.info} />}
 		>
 			<main className="page-body page-program" id={MAIN_ID} tabIndex={-1}>
@@ -118,11 +128,6 @@ export function ProgramPage({
 					</section>
 				</div>
 			</main>
-			<section className="page-end" aria-labelledby={shareHeading} data-area="share">
-				<div className="page-in">
-					<Share headingId={shareHeading} sharing={sharing} heading={copy.PROGRAM_SHARE_HEADING} />
-				</div>
-			</section>
 		</PageRoot>
 	);
 }

@@ -38,7 +38,7 @@ import type { Layout } from '../page/shape';
 // be declared there too, and so does a ground drawn from one.
 //
 // the site nav and the site footer stand beside that node, not in it: they are the registry's and
-// read only its roles, which this root declares in the brand's steps, and so stay clear of the
+// read its roles, which this root declares in the brand's steps, and so stay clear of the
 // page's own link and ring rules, which ./page.css keys to `.page-ground`. the ground grows to fill
 // the root, so on a short page the footer stands at the foot of the window.
 
