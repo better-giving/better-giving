@@ -107,6 +107,20 @@ describe('the open unit panel', () => {
 		expect(dialog.matches(':popover-open')).toBe(true);
 	});
 
+	it('opens from the pill’s left edge on a right-to-left page, inside the card', async () => {
+		document.documentElement.dir = 'rtl';
+		onTestFinished(() => document.documentElement.removeAttribute('dir'));
+		const { card, pill, dialog } = mounted();
+		const at = pill.getBoundingClientRect();
+		await expect
+			.poll(() => Math.round(dialog.getBoundingClientRect().left))
+			.toBe(Math.round(at.left));
+
+		expect(dialog.getBoundingClientRect().right).toBeLessThanOrEqual(
+			card.getBoundingClientRect().right
+		);
+	});
+
 	it('draws each row at least 48px tall', async () => {
 		const { root } = mounted();
 		const rows = [...root.querySelectorAll<HTMLElement>('[role="option"]')];

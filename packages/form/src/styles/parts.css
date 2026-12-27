@@ -1858,8 +1858,10 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * gap of its own.
  *
  * busy is a report, not a gate: the press is bounded by the flow's shape — `quoting` has no `SUBMIT`
- * handler. the label does not change: its width would jump. what changes is `aria-busy`, which the
- * registry draws as its in-flight look, the spinner and the live region.
+ * handler. the label's words do not change: its width would jump. what changes is `aria-busy`, which
+ * the registry draws as its in-flight look, the spinner, and the live region while the gift is being
+ * worked on. on a narrow card the employer ask's send also hides its label (`.employer-actions` in
+ * ./layout.css).
  */
 [part~='action'] {
 	position: relative;
@@ -1980,12 +1982,13 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * busy is reported beside the label, never in place of it: the registry's busy ring
+ * busy is reported beside the label, and in its place only where a narrow card may leave no room
+ * (`.employer-actions` in ./layout.css): the registry's busy ring
  * (`.ds-spinner`, ../registry/styles/spinner-css.css), which draws itself. out of flow, so the words
  * on the control do not move at the moment a donor presses it: words that shift under the cursor
- * read as a flinch. the words for what is happening are on the
- * card's live region either way. out of flow is a registry gap the head of ./tokens.css lists.
- * ./layout.css shows it only while the action is busy.
+ * read as a flinch. the words for what is happening to the gift are on the card's live region
+ * either way. out of flow is a registry gap the head of ./tokens.css lists. ./layout.css shows it
+ * only while the action is busy.
  */
 [part~='action'] > .ds-spinner {
 	position: absolute;
@@ -2265,8 +2268,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 /*
  * the thank-you's employer ask (../employer-ask.ts): its headings at the card's base size under the
- * takeover's own, the tick in the success ink, and the link to the gift page. the send over a blank
- * box is the registry's `button.ds-btn[aria-disabled]`.
+ * takeover's own, the tick in the success ink, and the link to the gift page.
  */
 .employer [part~='heading'] {
 	font-size: var(--_t-md);

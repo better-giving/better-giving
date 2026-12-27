@@ -4,7 +4,8 @@ import {
 	MAX_CONTRIBUTION_MINOR,
 	PAYMENT_METHODS,
 	TRIBUTE_KINDS,
-	type FormConfig
+	type FormConfig,
+	type FormCurrency
 } from '@better-giving/form/v1';
 import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
 import { PAYPAL_US_FEE_RULES_STANDARD, servedFeeRules } from '../payments/fees';
@@ -181,8 +182,11 @@ describe('parseQuoteRequest() — the currency', () => {
 		expect(inYen({ amountMinor: 8_100_000 })).toMatchObject({ ok: true });
 		expect(inYen({ amountMinor: 809 })).toMatchObject({
 			message:
-				"`amountMinor` is 809, outside this form's range of 810 to 8100000 minor units in JPY."
+				"`amountMinor` is 809, outside this form's range of 810 to 8100000 minor units in JPY.",
+			// yen's range is not one /admin changes, so nobody is sent there for it.
+			fix: 'Send an amount within the range this form serves in `JPY`.'
 		});
+		expect(refusal({ amountMinor: 499 }).fix).toContain('under Forms in /admin');
 	});
 
 	it('holds a contribution to the most the currency states, named in it', () => {
@@ -221,6 +225,31 @@ describe('parseQuoteRequest() — the currency', () => {
 		expect(result.ok ? null : result.message).toBe(
 			`\`method\` \`${method}\` takes a gift in USD alone, and \`currency\` is \`EUR\`.`
 		);
+	});
+
+	it('points to USD only on a form that takes gifts in it', () => {
+		const inEuros = (config: FormConfig) =>
+			parseQuoteRequest(body({ method: 'ach', currency: 'EUR' }), config);
+		const [, euros] = WITH_EUROS.currencies as readonly FormCurrency[];
+
+		expect(inEuros(WITH_EUROS)).toMatchObject({
+			fix: 'Send `currency` `USD` on `method` `ach`, or give in EUR on another rail.'
+		});
+		expect(inEuros({ ...WITH_EUROS, currencies: [euros as FormCurrency] })).toMatchObject({
+			fix: 'Give in EUR on another rail. This form takes no gift in USD.'
+		});
+	});
+
+	it('refuses a crypto gift in a currency other than the one a coin is valued in', () => {
+		const crypto = (currency: string) =>
+			parseQuoteRequest(body({ method: 'crypto', coin: 'btc', currency }), WITH_EUROS);
+
+		expect(crypto('USD')).toMatchObject({ ok: true });
+		expect(crypto('EUR')).toMatchObject({
+			ok: false,
+			message: '`method` `crypto` takes a gift valued in `USD`, and `currency` is `EUR`.',
+			fix: 'Send `currency` `USD` on `method` `crypto`, or give in EUR on another rail.'
+		});
 	});
 
 	it('takes a card gift in euros where the form offers them', () => {

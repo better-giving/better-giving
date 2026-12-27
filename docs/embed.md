@@ -36,12 +36,12 @@ The element dispatches four events. Each bubbles, so a listener on the element, 
 - `bg-donate:ready` when the form has rendered. `detail` is `{ formId }`.
 - `bg-donate:program`, on a form that lets the donor choose a program, after `ready` and whenever the program the gift holds changes: the donor picking in the form's own Program select, your page moving the `program` attribute, or the donor pressing Donate and coming back to a step they edit. `detail` is `{ programId, locked }`: one of the form's program ids, or `null` for where it's needed most, and whether the gift takes a pick right now (`locked` is `true` from the press on Donate until the donor is back on a step they edit). Use it to keep your own program chooser showing what the gift holds.
 - `bg-donate:unavailable` when the element shows the card saying the form cannot be rendered. `detail` is `{ message, fix }`, the two sentences on that card. `fix` is `null` where the card shows none.
-- `bg-donate:success` when a gift went through. `detail` is `{ formId, amountMinor, currency, frequency }`: what the donor was charged in minor units of an uppercase ISO 4217 currency, any fee they chose to cover included, so `2606` with `USD` is $26.06. On a monthly or yearly gift it is one charge, not the gift's value over time.
+- `bg-donate:success` when a gift went through. `detail` is `{ formId, amountMinor, currency, decimals, frequency }`: what the donor was charged in minor units of an uppercase ISO 4217 currency, any fee they chose to cover included. `decimals` is how many decimals those units stand for, so `2606` with `USD` and `2` is $26.06, and `2606` with `JPY` and `0` is ¥2,606. Read it from the event rather than from `Intl`, which counts some currencies differently. On a monthly or yearly gift it is one charge, not the gift's value over time.
 
 ```html
 <script>
 	document.addEventListener('bg-donate:success', (event) => {
-		const { amountMinor, currency } = event.detail;
+		const { amountMinor, currency, decimals } = event.detail;
 		// fire your own conversion pixel here
 	});
 </script>

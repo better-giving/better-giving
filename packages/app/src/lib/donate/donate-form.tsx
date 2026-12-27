@@ -93,6 +93,22 @@ function reserveSheet(name: string, reserve: GiftFormReserve): string {
 		.join('\n');
 }
 
+/** the landing's id, which Donate in the site nav links to (./site-nav.tsx). */
+export const GIFT_FORM_ID = 'donate';
+
+/**
+ * where Donate in the site nav lands: the first thing in a page's `.page-box`, so a heading over the
+ * form is in view too. it is in the server's html, so a press while the form is still loading lands
+ * on it. once the form has loaded, the donor's next tab goes into it.
+ */
+export function GiftFormLanding() {
+	return (
+		<p className="vh page-gift-landing" id={GIFT_FORM_ID} tabIndex={-1}>
+			{copy.GIFT_FORM_LANDING}
+		</p>
+	);
+}
+
 /** each previewed form's config as last drawn, by form id. the browser's alone. */
 const PREVIEWED = new Map<string, FormConfig>();
 

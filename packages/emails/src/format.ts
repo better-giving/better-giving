@@ -21,6 +21,13 @@ const CURRENCY = /^[A-Z]{3}$/;
 const LOCALE = 'en-US';
 
 /**
+ * a currency as a figure in it is written: its ISO 4217 code, or the code with how many decimals
+ * its minor unit stands for. a payment service counts some currencies otherwise than ICU does, so a
+ * currency that states its decimals is read by them.
+ */
+export type CurrencyUnit = string | { readonly code: string; readonly decimals?: number };
+
+/**
  * minor units -> a figure a donor can hand to their tax authority.
  *
  * `currencyDisplay: 'code'` — `USD 100.00`, never `$100.00`. the symbol is ambiguous across
@@ -29,9 +36,10 @@ const LOCALE = 'en-US';
  *
  * the exponent comes from the currency, not from `/ 100`. minor units are not always
  * hundredths — JPY and KRW have none, and dividing one of those by 100 understates a gift by
- * two orders of magnitude on a document somebody files. `resolvedOptions()` is where ICU
- * already knows the answer, so there is no table to maintain here and no currency this app
- * has not heard of.
+ * two orders of magnitude on a document somebody files. the exponent is the decimals the currency
+ * states, else ICU's own answer off `resolvedOptions()`, so there is no table to maintain here. a
+ * whole amount is written with no more decimals than ICU writes the currency with:
+ * `IDR 28,320,000`, counted in hundredths and written without them.
  *
  * an unusable currency code falls back rather than throwing: this is called from a template,
  * templates do not throw (see ./templates/receipt.tsx), and `Intl.NumberFormat` raises a
@@ -45,24 +53,32 @@ const LOCALE = 'en-US';
  * exists for a value that is not a currency code at all, not for one whose case is wrong, and
  * `Intl` accepts either case anyway.
  */
-export function formatMoney(minorUnits: number, currency: string): string {
-	const code = currency.toUpperCase();
+export function formatMoney(minorUnits: number, currency: CurrencyUnit): string {
+	const { code: stored, decimals } =
+		typeof currency === 'string' ? { code: currency, decimals: undefined } : currency;
+	const code = stored.toUpperCase();
 	// the fallback quotes what was actually stored, not the normalised form: it prints only
 	// when the value is not a currency code, and the point is to show the operator their value.
-	if (!CURRENCY.test(code)) return `${currency} ${(minorUnits / 100).toFixed(2)}`;
+	if (!CURRENCY.test(code)) return `${stored} ${(minorUnits / 100).toFixed(2)}`;
 
-	const formatter = new Intl.NumberFormat(LOCALE, {
-		style: 'currency',
-		currency: code,
-		currencyDisplay: 'code'
-	});
-	const digits = formatter.resolvedOptions().minimumFractionDigits ?? 2;
+	const formatterWith = (fraction?: number) =>
+		new Intl.NumberFormat(LOCALE, {
+			style: 'currency',
+			currency: code,
+			currencyDisplay: 'code',
+			minimumFractionDigits: fraction,
+			maximumFractionDigits: fraction
+		});
+	const written = formatterWith().resolvedOptions().minimumFractionDigits ?? 2;
+	const digits = decimals ?? written;
+	const unit = 10 ** digits;
+	const formatter = formatterWith(minorUnits % unit === 0 ? Math.min(digits, written) : digits);
 	// ICU separates the code from the number with U+00A0, a non-breaking space, and it is
 	// normalised away here rather than left in. this string is pasted into spreadsheets and
 	// searched for by donors and their accountants, and an invisible character that is not
 	// the space it looks like turns `USD 100.00` into a value a `find` cannot match. it also
 	// keeps the two branches of this function producing the same shape.
-	return formatter.format(minorUnits / 10 ** digits).replaceAll('\u00A0', ' ');
+	return formatter.format(minorUnits / unit).replaceAll('\u00A0', ' ');
 }
 
 /**

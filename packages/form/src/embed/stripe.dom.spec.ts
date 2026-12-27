@@ -384,9 +384,9 @@ describe('the element group this adapter asks for', () => {
 		expect(kit.elementsOptions[0]).toMatchObject({ currency: 'jpy', amount: 810 });
 	});
 
-	// every rail the form offers, because the provider's own picker is what a donor chooses on now.
-	// the amount and currency the group carries are what decide which of them can be presented, which
-	// is a per-rail eligibility this repository does not know.
+	// every rail the form offers, because the provider's own picker is what a donor chooses on. each
+	// one takes the US dollars this form opens in. "names no rail that does not take the currency the
+	// form opens on" below covers a form where one does not.
 	it('offers every rail the form takes, rather than one', async () => {
 		const kit = recorder();
 		surfaceOn(box(), kit);
@@ -2101,7 +2101,9 @@ describe('a rail picked on the first step', () => {
 		expect(kit.expressUpdates).toEqual([]);
 	});
 
-	it('prices the fields in the currency picked before a quote is minted', async () => {
+	// the opening amount is in the old currency's minor units: $5.00 read as 5.00 pesos is under the
+	// least the provider takes, and it refuses the fields.
+	it('prices the fields in the currency picked, at this gift’s total, before a quote is minted', async () => {
 		const kit = recorder();
 		const surface = surfaceOn(box(), kit, [], WALLETS, { wallet: hooks() });
 		await settle();
@@ -2109,7 +2111,7 @@ describe('a rail picked on the first step', () => {
 		surface.show(reading('card', 'EUR'));
 		await settle();
 
-		expect(kit.updates).toEqual([{ currency: 'eur', paymentMethodTypes: ['card'] }]);
+		expect(kit.updates).toEqual([{ amount: 2500, currency: 'eur', paymentMethodTypes: ['card'] }]);
 	});
 
 	// the script waits for the first touch, so on a slow connection the donor can be on the review step
@@ -2143,9 +2145,26 @@ describe('a rail picked on the first step', () => {
 		expect(outcome).toEqual({ kind: 'succeeded' });
 		expect(group).toMatchObject({
 			mode: 'subscription',
+			amount: 2500,
 			currency: 'eur',
 			paymentMethodTypes: ['card']
 		});
+	});
+
+	// a wallet's button the provider refused at its first amount never reports the device can pay with
+	// it, so the wallet would stay off the form for the rest of the page load.
+	it('opens the wallet button on the amount and currency the form opens on, however late the script', async () => {
+		const kit = recorder();
+		let answer: (stripe: StripeLike) => void = () => {};
+		const load = () => new Promise<StripeLike | null>((resolve) => void (answer = resolve));
+		const surface = surfaceOn(box(), kit, [], WALLETS, { load, wallet: hooks() });
+
+		surface.show(reading('card', 'EUR'));
+		answer(kit.stripe);
+		await settle();
+
+		expect(kit.created).toEqual(['payment', 'expressCheckout']);
+		expect(kit.elementsOptions[1]).toMatchObject({ currency: 'usd', amount: 500 });
 	});
 
 	it('gives a bank debit in dollars on a form that opens in a currency it does not take', async () => {
@@ -2165,6 +2184,8 @@ describe('a rail picked on the first step', () => {
 		surface.show(reading('ach'));
 		await settle();
 
-		expect(kit.updates).toEqual([{ currency: 'usd', paymentMethodTypes: ['us_bank_account'] }]);
+		expect(kit.updates).toEqual([
+			{ amount: 2500, currency: 'usd', paymentMethodTypes: ['us_bank_account'] }
+		]);
 	});
 });

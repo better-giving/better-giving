@@ -704,6 +704,18 @@ body {
 	container: gift-form / inline-size;
 }
 
+/* where Donate in the site nav lands (`GiftFormLanding` in ./donate-form.tsx): a gap clear of the
+   sticky nav. it is hidden, so while it holds a keyboard's focus the form it stands over is ringed. */
+.page-gift-landing {
+	scroll-margin-block-start: calc(var(--ds-bar-h) + var(--page-gap-item));
+}
+
+.page-box:has(> .page-gift-landing:focus-visible) [data-gift-form] {
+	border-radius: var(--_r);
+	outline: var(--_focus-width) solid var(--page-ring);
+	outline-offset: var(--_focus-width);
+}
+
 .page [data-gift-form-reserve],
 .page bg-donate-form:not(:defined) {
 	display: block;

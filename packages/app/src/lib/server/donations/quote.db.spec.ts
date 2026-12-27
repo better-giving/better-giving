@@ -1,6 +1,6 @@
 import { eq, is, isNotNull, sql } from 'drizzle-orm';
 import { SQLiteSelectBase } from 'drizzle-orm/sqlite-core';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { TurnstileCheck, TurnstileResult } from '../api/turnstile';
 import { createDb, type Db } from '../db/client';
 import { contact, donation, entryGroup, giftMatch, lineItem, payment } from '../db/schema';
@@ -18,6 +18,7 @@ import { edgeCache } from '../edge-cache.testing';
 import { processorsOf, soleProcessor } from '../payments/processors.testing';
 import type { EmailMessage, EmailProvider } from '../email/provider';
 import { CHARIOT_FEE_RULES, NOWPAYMENTS_FEE_RULE } from '../payments/fees';
+import type { readPublishedConfig } from '../forms/published-config';
 import { mintQuote, refusalCode, type QuoteDeps, type QuoteResult } from './quote';
 import { postableId } from '../db/accounts';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
@@ -38,6 +39,22 @@ import { chosen } from '../../forms/giving-choice.testing';
 // src/routes/api.v1.forms.$id.donations.db.spec.ts.
 
 const FORM_ID = 'frm_quotepath000001';
+
+/** a range the form's currency states for itself, which no column holds, or none. */
+const ownRange = vi.hoisted(() => ({ stated: {} }));
+vi.mock('../forms/published-config', async (original) => {
+	const actual = await original<{ readPublishedConfig: typeof readPublishedConfig }>();
+	return {
+		...actual,
+		readPublishedConfig: async (...args: Parameters<typeof readPublishedConfig>) => {
+			const served = await actual.readPublishedConfig(...args);
+			if (!served.ok) return served;
+			const [currency, ...others] = served.config.currencies;
+			const currencies = [{ ...currency, ...ownRange.stated }, ...others];
+			return { ...served, config: { ...served.config, currencies } };
+		}
+	};
+});
 
 /** what a donor reads when a processor could not take the gift and the reason is not theirs. */
 const PROCESSOR_FAILED =
@@ -2171,6 +2188,20 @@ describe('mintQuote() — a gift from a donor-advised fund', () => {
 		expect(port.requests).toHaveLength(0);
 		const [gifts] = await db.select({ n: sql<number>`count(*)` }).from(donation);
 		expect(gifts?.n).toBe(0);
+	});
+
+	it('holds the gift portion to the range US dollars state for themselves', async () => {
+		ownRange.stated = { minAmountMinor: 2_000, maxAmountMinor: 2_000_000 };
+		onTestFinished(() => void (ownRange.stated = {}));
+		const port = chariotProvider();
+
+		// $15.00 is within the form's own $5.00 to $10,000.00, and $15,000.00 is past it.
+		const small = await mint(chariotDeps(port.port), fundGift({ authorizedMinor: 1_500 }));
+		expect(small.ok || small.message).toContain('range of $20.00 to $20000.00');
+		expect(port.requests).toHaveLength(0);
+
+		const large = await mint(chariotDeps(port.port), fundGift({ authorizedMinor: 1_500_000 }));
+		expect(large.ok && large.quote.totalMinor).toBe(1_500_000);
 	});
 
 	it('tells the donor a fund approval past its window has expired', async () => {
