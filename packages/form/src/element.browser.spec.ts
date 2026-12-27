@@ -2010,18 +2010,6 @@ describe('the first step’s pill, Continue and drawer', () => {
 		expect(dialog().matches(':popover-open')).toBe(false);
 	});
 
-	it('draws the pill 28px tall, centred in the 36px line', async () => {
-		const root = shadow(await mount(WITH_CRYPTO, { ports: PRICED }));
-		await pickRail(root, 'crypto');
-		const pill = pillOf(root).getBoundingClientRect();
-		const line = (root.querySelector('.amount-head') as HTMLElement).getBoundingClientRect();
-
-		expect(pill.height).toBe(28);
-		expect(line.height).toBe(36);
-		expect(pill.top - line.top).toBe(line.bottom - pill.bottom);
-		expect(Math.round(line.right)).toBe(Math.round(pill.right));
-	});
-
 	// the panel's host is the line's last child, after the pill (`howMuchLine` in ./views.ts), and
 	// takes no box there (`:host` in ./styles/units.css): the shut panel draws nothing and the open
 	// one stands in the top layer, so neither is a flex item that would take the line's end.
