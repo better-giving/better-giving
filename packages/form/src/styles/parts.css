@@ -1849,17 +1849,16 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * ../registry/styles/button-css.css), which paints it, sizes it and draws its hover, press, busy
  * and focus. what is the form's is that it spans the column, that the spinner is placed against it
  * out of flow (a registry gap the head of ./tokens.css lists), and that its figures are tabular, so
- * a total in its label never reflows as it changes. a payment method can lengthen the label on
- * either Continue or Donate (../views.ts). both reserve the same room on each side so wrapped
- * lines stay centred and clear the out-of-flow spinner. the registry's flex gap
+ * the total in the Give and Authorize labels is set as the receipt's is. a payment method can
+ * lengthen the label on Continue (../views.ts). every large action reserves the same room on each
+ * side so wrapped lines stay centred and clear the out-of-flow spinner. the registry's flex gap
  * between a mark and its words goes unused: the label is the action's only in-flow child. "is not
  * restated on a press by the form’s sheets" in ./press-gap.spec.ts keeps the form from stating a
  * gap of its own.
  *
  * busy is a report, not a gate: the press is bounded by the flow's shape — `quoting` has no `SUBMIT`
- * handler. the label does not change: its width would jump, and the label is a promise about the
- * money. what changes is `aria-busy`, which the registry draws as its in-flight look, the spinner and
- * the live region.
+ * handler. the label does not change: its width would jump. what changes is `aria-busy`, which the
+ * registry draws as its in-flight look, the spinner and the live region.
  */
 [part~='action'] {
 	position: relative;
@@ -1982,8 +1981,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 /*
  * busy is reported beside the label, never in place of it: the registry's busy ring
  * (`.ds-spinner`, ../registry/styles/spinner-css.css), which draws itself. out of flow, so the words
- * on the control do not move at the moment a donor presses it — the label restates the money and a
- * figure that shifts under the cursor reads as a flinch. the words for what is happening are on the
+ * on the control do not move at the moment a donor presses it: words that shift under the cursor
+ * read as a flinch. the words for what is happening are on the
  * card's live region either way. out of flow is a registry gap the head of ./tokens.css lists.
  * ./layout.css shows it only while the action is busy.
  */
