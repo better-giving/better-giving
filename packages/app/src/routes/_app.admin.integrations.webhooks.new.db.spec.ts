@@ -114,7 +114,7 @@ describe('POST /admin/integrations/webhooks/new', () => {
 		expect(answer.status).toBe(400);
 		expect(await refusals(answer)).toEqual({
 			url: ['required'],
-			events: ['choose at least one']
+			events: ['Choose at least one.']
 		});
 		expect(await destinations()).toBe(0);
 	});

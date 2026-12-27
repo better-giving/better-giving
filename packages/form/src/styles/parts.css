@@ -1260,17 +1260,25 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * `aria-describedby` ties the two together so it is read out with the control rather than found by
  * looking for it.
  *
- * one size, one weight and one ink wherever it is drawn, and one seat with it: under the box, in the
- * row's own column, on every row the card draws. grouped boxes pair it with `.ds-field-err`
- * (`../registry/styles/input-group-css.css`) for the registry's 4px gap and 16px leading.
+ * one size, one weight and one seat wherever it is drawn: under the box, in the row's own column, on
+ * every row the card draws. it is the registry's field error (`.ds-field-err` in
+ * ../registry/styles/field-css.css): the small size at the registry's own leading, in the full ink,
+ * since the marked box carries the colour. grouped boxes pair it with that class
+ * (`../registry/styles/input-group-css.css`) for the registry's 4px gap.
  *
  * the weight is regular, and declared so rather than left to inherit whichever box it stands under.
  */
 .message {
 	margin: 0;
-	color: var(--_bad);
-	font-size: var(--_t-xs);
+	color: var(--_n12);
+	font-size: var(--_t-sm);
+	line-height: calc(1.25 / 0.875);
 	font-weight: var(--_w-normal);
+}
+
+/* no box beside it takes the danger edge, so the words carry the colour themselves. */
+.message.unboxed {
+	color: var(--_bad);
 }
 
 /*

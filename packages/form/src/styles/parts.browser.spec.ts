@@ -1830,11 +1830,6 @@ describe('the labels on the pair under the name', () => {
 		expect(paintedBytes(getComputedStyle(first.label).color)).toEqual(
 			paintedBytes(used(shadow, '--_bad'))
 		);
-		expect(paintedBytes(getComputedStyle(first.refusal).color)).toEqual(
-			paintedBytes(used(shadow, '--_bad'))
-		);
-		expect(parseFloat(getComputedStyle(first.refusal).fontSize)).toBeCloseTo(12, 1);
-		expect(parseFloat(getComputedStyle(first.refusal).lineHeight)).toBeCloseTo(16, 1);
 		expect(
 			first.refusal.getBoundingClientRect().top - first.box.getBoundingClientRect().bottom
 		).toBeCloseTo(4, 0);
@@ -1892,13 +1887,13 @@ describe('the labels on the pair under the name', () => {
 		page(`${tag}::part(label) { color: ${host}; font-weight: ${heavy}; }`);
 
 		expect(host).not.toBe(used(shadow, '--_n11'));
-		expect(host).not.toBe(used(shadow, '--_bad'));
+		expect(host).not.toBe(used(shadow, '--_n12'));
 		expect(refusal.hidden).toBe(false);
 		void getComputedStyle(label).color;
 		await landed(label);
 		expect(getComputedStyle(label).color).toBe(host);
 		expect(getComputedStyle(label).fontWeight).toBe(heavy);
-		expect(getComputedStyle(refusal).color).toBe(used(shadow, '--_bad'));
+		expect(getComputedStyle(refusal).color).toBe(used(shadow, '--_n12'));
 
 		// the caret rather than a value: a value would answer the refusal and take the sentence away
 		// before the floated position could be read with it.
@@ -1908,7 +1903,7 @@ describe('the labels on the pair under the name', () => {
 
 		expect(getComputedStyle(label).color).toBe(host);
 		expect(getComputedStyle(label).fontWeight).toBe(heavy);
-		expect(getComputedStyle(refusal).color).toBe(used(shadow, '--_bad'));
+		expect(getComputedStyle(refusal).color).toBe(used(shadow, '--_n12'));
 	});
 
 	it('draws the box at one height in both states and leaves the step where it is', async () => {

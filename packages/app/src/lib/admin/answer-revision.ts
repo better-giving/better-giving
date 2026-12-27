@@ -8,6 +8,9 @@ import { type FormEvent, useState } from 'react';
 // the browser's refusal is conform's: its submit handler cancels the event when a box fails the
 // schema, and a submission it lets through is answered by `actionData`, which is a new object per
 // answer.
+//
+// a box conform re-checks as it is fixed also goes through the form's submit event, sent by a button
+// conform made for it and names `__intent__`. nobody pressed that one, so it is not counted.
 
 /**
  * the count, and the submit handler that feeds it: `conformSubmit` is the one `getFormProps` hands
@@ -27,7 +30,8 @@ export function useAnswerRevision(
 		revision: refused + answered.count,
 		onSubmit(event) {
 			conformSubmit(event);
-			if (event.defaultPrevented) setRefused((n) => n + 1);
+			const pressed = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('name');
+			if (event.defaultPrevented && pressed !== '__intent__') setRefused((n) => n + 1);
 		}
 	};
 }

@@ -8,7 +8,7 @@ import { type Box, boxProps } from '../use-admin-form';
 // (../../../routes/_app.admin.integrations.webhooks.new.tsx and .$id.tsx).
 //
 // the events are one question answered from three named lists, so a refusal is the question's and
-// is drawn once under the last list (`CheckboxGroups`); every box submits under the one name, so a
+// is drawn once under its name (`CheckboxGroups`); every box submits under the one name, so a
 // failed submit's focus move finds the first of them by it.
 
 type EventsBox = {

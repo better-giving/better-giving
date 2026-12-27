@@ -368,7 +368,7 @@ describe('POST /admin/integrations/webhooks/:id — the edit', () => {
 		);
 
 		expect(noEvents.status).toBe(400);
-		expect(await refusals(noEvents)).toEqual({ events: ['choose at least one'] });
+		expect(await refusals(noEvents)).toEqual({ events: ['Choose at least one.'] });
 		expect(localHost.status).toBe(400);
 		expect(await refusals(localHost)).toEqual({
 			url: [

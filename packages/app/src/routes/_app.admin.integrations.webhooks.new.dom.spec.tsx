@@ -86,7 +86,7 @@ it('refuses a destination listening to nothing on the question, and puts the car
 	const first = root.querySelector<HTMLInputElement>('input[name="events"]');
 	const refusal = document.getElementById(first?.getAttribute('aria-describedby') ?? '');
 	expect(first?.getAttribute('aria-invalid')).toBe('true');
-	expect(refusal?.textContent).toBe('choose at least one');
+	expect(refusal?.textContent).toBe('Choose at least one.');
 	expect(document.activeElement).toBe(first);
 });
 
@@ -112,7 +112,26 @@ it('says the events refusal afresh when a second press is refused the same way',
 	act(() => press(root, 'Add destination').click());
 	await settle();
 
-	expect(written).toEqual(['choose at least one', 'choose at least one']);
+	expect(written).toEqual(['Choose at least one.', 'Choose at least one.']);
+});
+
+it('keeps the refused question’s line when a tick clears its words, until the next press', async () => {
+	const root = await flow(() => null);
+	const line = () =>
+		[...root.querySelectorAll('p')].some((p) => p.textContent === 'Choose at least one.');
+
+	act(() => press(root, 'Add destination').click());
+	await settle();
+	const made = root.querySelector<HTMLInputElement>('input[value="gift.made"]');
+	act(() => made?.click());
+	await settle();
+
+	expect(root.querySelector('fieldset [role="alert"]')).toBeNull();
+	expect(line()).toBe(true);
+
+	act(() => press(root, 'Add destination').click());
+	await settle();
+	expect(line()).toBe(false);
 });
 
 it('says under the URL box why the address was refused, and puts the caret there', async () => {

@@ -463,6 +463,18 @@ button.ds-btn[aria-disabled="true"] {
 .ds-btn-full {
   inline-size: 100%;
 }
+/* the icon above the label, both centred, for a narrow row of equal buttons.
+   after the tiers so it wins their gap and padding-inline. block-size: auto
+   so the field tier's fixed height gives way to the stack; the tier's
+   min-block-size still holds. the label never wraps. not with ds-btn-icon,
+   which comes after it and keeps its square. */
+.ds-btn-stack {
+  flex-direction: column;
+  text-align: center;
+  gap: calc(var(--ds-spacing) * 1);
+  padding-inline: calc(var(--ds-spacing) * 2);
+  block-size: auto;
+}
 /* square, icon-only; after the tiers so it wins their padding-inline */
 .ds-btn-icon {
   padding-inline: 0;

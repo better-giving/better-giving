@@ -584,9 +584,10 @@ body {
  * ink.
  * a link drawn as the registry's press (`.ds-btn`) takes the press's ring from the registry's
  * button sheet, which this sheet's link ring would otherwise outrank.
+ * a field's error (`.ds-field-err`) keeps the registry's 4px step off its box.
  */
 
-.page-ground :where(h1, h2, h3, p, ul, ol, figure) {
+.page-ground :where(h1, h2, h3, p:not(.ds-field-err), ul, ol, figure) {
 	margin: 0;
 }
 

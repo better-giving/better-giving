@@ -17,9 +17,24 @@ Import `styles/variables.css` and `styles/radio-css.css`. The class goes on the 
 - `ds-radio` is a flex row with a 16px gap. The input inside it is drawn as a 16px ring with a 10px dot; checked, the dot fills with `--primary`.
 - `data-required="true"` on the wrapper adds a star after the text. The star has empty alt text, so it stays out of the radio's accessible name; mark the group required with `required` on its inputs.
 
+## A group refused as a whole
+
+No single radio is wrong, so set `aria-invalid="true"` on every radio and put `ds-check-group` on the `<fieldset>`: each radio keeps its own edge. Say the error once, straight inside the `<fieldset>` 4px under the legend, and describe the `<fieldset>` by it. There its words turn red, since no radio is. The legend and the message are `field-css`'s (1.8.0 or later, for the red words), so add that item too:
+
+```html
+<fieldset class="ds-check-group" aria-describedby="plan-err">
+  <legend class="ds-label">Plan</legend>
+  <p class="ds-field-err" id="plan-err">required</p>
+  <label class="ds-radio"><input type="radio" name="plan" value="free" aria-invalid="true"> Free</label>
+  <label class="ds-radio"><input type="radio" name="plan" value="team" aria-invalid="true"> Team</label>
+</fieldset>
+```
+
+Leave 8px between the message and the first choice. If picking a choice clears the error, take `aria-invalid` and the message's id off, but keep the line's height with `visibility: hidden` until the form is sent. Otherwise the choices jump up under the pointer, and a press on the send button can miss it.
+
 ## States
 
-Hover darkens the edge, except on a disabled or invalid radio. Disabled takes the `--gray-3` fill and a `--hairline` edge, and a checked dot mutes to gray-11, as the checkbox does. `aria-invalid="true"` on the input takes the `--destructive` edge; for a group refused as a whole, put it on every radio in the group and the predicate once under the `<fieldset>`. Under forced colors (Windows High Contrast) the dot is drawn in the system ink, `CanvasText`. Focus-visible shows a 2px outline in `--ring`, for keyboard focus only.
+Hover darkens the edge, except on a disabled radio or one with the invalid edge. Disabled takes the `--gray-3` fill and a `--hairline` edge, and a checked dot mutes to gray-11, as the checkbox does. `aria-invalid="true"` on the input takes the `--destructive` edge, except inside `ds-check-group`. Under forced colors (Windows High Contrast) the dot is drawn in the system ink, `CanvasText`. Focus-visible shows a 2px outline in `--ring`, for keyboard focus only.
 
 ## Accessibility
 

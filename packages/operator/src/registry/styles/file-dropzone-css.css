@@ -1,14 +1,16 @@
 /* the registry's file dropzone as plain css, no tailwind: the area to drop
-   on or press, the upload in flight, and the held file as a preview. reads
-   only the variables the `variables` item declares, plus --ds-dropzone-edge,
-   declared here. file-dropzone-css.test.tsx renders the React `FileDropzone`
+   on or press, the upload in flight, and the held file. reads only the
+   variables the `variables` item declares, plus --ds-dropzone-edge, declared
+   here, and --ds-dropzone-aspect, the shape a page gives an image field.
+   file-dropzone-css.test.tsx renders the React `FileDropzone`
    beside it and asserts the same computed look in light and dark, for the
    default and example themes.
 
    the spacing step, the type sizes, the weights, the line height and the
    easing live only in tailwind's theme; they are declared here under ds-
    names with the same values, and the test holds them equal. */
-.ds-dropzone {
+.ds-dropzone,
+.ds-dropzone-held {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
   --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
   --ds-text-sm-lh: calc(1.25 / 0.875);
@@ -30,6 +32,8 @@
   font-size: var(--ds-text-sm);
   line-height: var(--ds-text-sm-lh);
   text-align: center;
+}
+.ds-dropzone {
   cursor: pointer;
   transition-property:
     color, background-color, border-color, outline-color, text-decoration-color,
@@ -46,16 +50,21 @@
     background-color: var(--gray-4);
   }
 }
+.ds-dropzone:active:not([aria-disabled="true"], [aria-busy="true"]) {
+  background-color: var(--gray-5);
+}
 .ds-dropzone:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
-.ds-dropzone[aria-invalid="true"] {
+.ds-dropzone[aria-invalid="true"],
+.ds-dropzone-held[data-invalid] {
   border-color: var(--destructive);
 }
 /* a file held over it: 2px of --ring on --secondary; the edge takes 1px of
    the padding, so the box does not move */
-.ds-dropzone[data-dragging] {
+.ds-dropzone[data-dragging],
+.ds-dropzone-held[data-dragging] {
   border-width: 2px;
   border-color: var(--ring);
   background-color: var(--secondary);
@@ -91,31 +100,48 @@
   color: var(--link);
   font-weight: var(--ds-font-weight-semibold);
 }
-/* the prompt as a button's look (a ds-btn ds-btn-secondary ds-btn-sm span)
-   where there is nothing to drag from: under 640px or on a coarse pointer.
-   it is also a .ds-btn, whose display: flex it must outrank whichever
-   stylesheet loads last, hence the scope */
-.ds-dropzone .ds-dropzone-touch {
+/* The whole area opens the picker. Touch screens get a shorter prompt. */
+.ds-dropzone-touch {
   display: none;
 }
 @media (width < 40rem) {
-  .ds-dropzone {
+  .ds-dropzone,
+  .ds-dropzone-held {
     min-block-size: calc(var(--ds-spacing) * 28);
   }
+}
+@media (width < 40rem), (pointer: coarse) {
   .ds-dropzone-title {
     display: none;
   }
-  .ds-dropzone .ds-dropzone-touch {
+  .ds-dropzone-touch {
     display: inline-flex;
   }
 }
-@media (pointer: coarse) {
-  .ds-dropzone-title {
-    display: none;
+
+/* an image field in its own shape, --ds-dropzone-aspect (width / height). it
+   fills the field. a phone banner fits the glyph and prompt. the
+   ratio is a floor: content taller than it grows the box */
+.ds-dropzone-shaped {
+  min-block-size: auto;
+  aspect-ratio: var(--ds-dropzone-aspect, 16 / 9);
+}
+@media (width < 40rem) {
+  .ds-dropzone-shaped:not(.ds-dropzone-square) {
+    padding: calc(var(--ds-spacing) * 2) calc(var(--ds-spacing) * 3);
   }
-  .ds-dropzone .ds-dropzone-touch {
-    display: inline-flex;
+  .ds-dropzone-shaped:not(.ds-dropzone-square)[data-dragging] {
+    padding: calc(var(--ds-spacing) * 2 - 1px) calc(var(--ds-spacing) * 3 - 1px);
   }
+}
+/* in flight a shape has no row: the bar over Cancel, both centred */
+.ds-dropzone-shaped[aria-busy="true"] {
+  justify-items: safe center;
+  text-align: center;
+}
+.ds-dropzone-shaped > .ds-progress {
+  inline-size: 100%;
+  max-inline-size: calc(var(--ds-spacing) * 48);
 }
 
 /* the file's glyph, name and size on one row, and Cancel at its end */
@@ -164,20 +190,66 @@
   line-height: var(--ds-text-xs-lh);
 }
 
-/* the held file: the image in a hairline frame, its row, Replace and Remove */
+/* the held file: its name in the area's own dashed box, over its buttons */
+.ds-dropzone-held {
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(var(--ds-spacing) * 2.5);
+}
+/* the name, on one line: an ext-link-css anchor around a span, or a span with
+   nothing to open. an anchor's press area reaches 24px up into the box's empty
+   space, so a finger has 44px without covering the buttons under it */
+.ds-dropzone-held-name {
+  display: inline-flex;
+  align-items: safe center;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+span.ds-dropzone-held-name {
+  color: var(--gray-12);
+}
+a.ds-dropzone-held-name {
+  position: relative;
+}
+.ds-dropzone-held > .ds-dropzone-held-name {
+  font-weight: normal;
+}
+.ds-dropzone-held-name > svg {
+  flex-shrink: 0;
+}
+.ds-dropzone-held-name > span:first-child {
+  min-inline-size: 0;
+  /* hidden, not clip: see .ds-dropzone-name */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+a.ds-dropzone-held-name::after {
+  content: "";
+  position: absolute;
+  inset-block: calc(var(--ds-spacing) * -6) 0;
+  inset-inline: 0;
+}
+
+/* the held image: the picture in a hairline frame, over its buttons */
 .ds-dropzone-preview {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: start;
   gap: calc(var(--ds-spacing) * 2.5);
 }
 .ds-dropzone-img {
   box-sizing: border-box;
   inline-size: 100%;
-  aspect-ratio: 16 / 9;
+  max-inline-size: 100%;
+  background-color: var(--panel);
+  aspect-ratio: var(--ds-dropzone-aspect, 16 / 9);
   overflow: clip;
   border: 1px solid var(--hairline);
   border-radius: var(--radius);
+}
+.ds-dropzone-preview[data-dragging] > .ds-dropzone-img {
+  border-color: var(--ring);
 }
 .ds-dropzone-img > img {
   display: block;
@@ -193,15 +265,138 @@
   gap: calc(var(--ds-spacing) * 2) calc(var(--ds-spacing) * 3);
   inline-size: 100%;
 }
+.ds-dropzone-held > .ds-dropzone-actions {
+  justify-content: safe center;
+  inline-size: auto;
+}
+
+/* as wide as it is tall, on the area and on the frame alike: a small box at
+   the start edge, and a circle for a round picture */
+.ds-dropzone-square {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  inline-size: calc(var(--ds-spacing) * 48);
+  max-inline-size: 100%;
+  aspect-ratio: var(--ds-dropzone-aspect, 1);
+}
+@media (width < 40rem) {
+  .ds-dropzone-square {
+    inline-size: calc(var(--ds-spacing) * 28);
+  }
+}
+.ds-dropzone-round {
+  border-radius: calc(infinity * 1px);
+}
+
+/* a refusal includes the file's name, which may have no spaces */
+:is(.ds-dropzone, .ds-dropzone-held, .ds-dropzone-preview) ~ .ds-field-err {
+  overflow-wrap: anywhere;
+}
 
 /* the hint under the area, after the message when one shows */
 .ds-dropzone-hint {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
-  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
-  --ds-text-sm-lh: calc(1.25 / 0.875);
+  --ds-text-xs: calc(0.75 * var(--ds-rem, 1rem));
+  --ds-text-xs-lh: calc(1 / 0.75);
   margin: calc(var(--ds-spacing) * 2) 0 0;
   color: var(--gray-11);
-  font-size: var(--ds-text-sm);
-  line-height: var(--ds-text-sm-lh);
+  font-size: var(--ds-text-xs);
+  line-height: var(--ds-text-xs-lh);
   overflow-wrap: break-word;
+}
+
+/* the facts: inside the empty area, after the prompt, its last and smallest
+   text. an area in flight and a held file have none */
+.ds-dropzone-facts {
+  --ds-text-xs: calc(0.75 * var(--ds-rem, 1rem));
+  --ds-text-xs-lh: calc(1 / 0.75);
+  display: grid;
+  justify-items: safe center;
+  gap: var(--ds-spacing);
+  inline-size: 100%;
+  font-size: var(--ds-text-xs);
+  line-height: var(--ds-text-xs-lh);
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+.ds-dropzone-types {
+  color: var(--gray-12);
+}
+.ds-dropzone-sizes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: safe center;
+  gap: var(--ds-spacing) calc(var(--ds-spacing) * 4);
+}
+.ds-dropzone-limit,
+.ds-dropzone-dimensions {
+  color: var(--gray-11);
+}
+.ds-dropzone-limit {
+  --ds-font-weight-medium: 500;
+  font-weight: var(--ds-font-weight-medium);
+}
+/* less padding, so the plain box keeps its height with the facts in it */
+.ds-dropzone:has(> .ds-dropzone-facts) {
+  padding-block: calc(var(--ds-spacing) * 3);
+}
+.ds-dropzone[data-dragging]:has(> .ds-dropzone-facts) {
+  padding-block: calc(var(--ds-spacing) * 3 - 1px);
+}
+/* a square or circle: one fact a line, and the title breaks in two lines, at
+   rest and with a file held over it */
+.ds-dropzone-square > .ds-dropzone-facts > .ds-dropzone-sizes {
+  display: grid;
+  justify-items: safe center;
+}
+.ds-dropzone-square:has(> .ds-dropzone-facts) > .ds-dropzone-title {
+  max-inline-size: calc(var(--ds-spacing) * 34);
+  text-wrap: balance;
+}
+/* a circle narrows at the foot: the lines sit 8px higher */
+.ds-dropzone-round:has(> .ds-dropzone-facts) {
+  padding-block: var(--ds-spacing) calc(var(--ds-spacing) * 5);
+}
+.ds-dropzone-round[data-dragging]:has(> .ds-dropzone-facts) {
+  padding-block: calc(var(--ds-spacing) - 1px) calc(var(--ds-spacing) * 5 - 1px);
+}
+@media (width < 40rem) {
+  /* the glyph beside the prompt, which saves the line the facts need */
+  .ds-dropzone:not(.ds-dropzone-square):has(> .ds-dropzone-facts) {
+    display: flex;
+    flex-wrap: wrap;
+    place-content: safe center;
+    align-items: safe center;
+  }
+  .ds-dropzone:not(.ds-dropzone-square):has(> .ds-dropzone-facts) > svg {
+    inline-size: calc(var(--ds-spacing) * 5);
+    block-size: calc(var(--ds-spacing) * 5);
+  }
+  .ds-dropzone-shaped:not(.ds-dropzone-square):has(> .ds-dropzone-facts) {
+    padding-block: calc(var(--ds-spacing) * 2);
+  }
+  .ds-dropzone-shaped:not(.ds-dropzone-square)[data-dragging]:has(
+    > .ds-dropzone-facts
+  ) {
+    padding-block: calc(var(--ds-spacing) * 2 - 1px);
+  }
+  /* 192px on a phone too: the area, the upload and the picture alike */
+  .ds-dropzone-square-fixed {
+    inline-size: calc(var(--ds-spacing) * 48);
+  }
+}
+
+/* no edge turns red on a held picture, which has no box, or during an upload,
+   so the error's words are */
+:is(.ds-dropzone-preview, .ds-dropzone[aria-busy="true"]) ~ .ds-field-err {
+  color: var(--destructive-subtle-fg);
+}
+
+/* the message, and Try again as its own run 12px after it */
+.ds-dropzone-err:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: calc(var(--ds-spacing) * 3);
+}
+.ds-dropzone-err > span {
+  min-inline-size: 0;
 }

@@ -15,7 +15,7 @@ Import `styles/variables.css`, `styles/tooltip-css.css` and `styles/list-row-css
     <span class="ds-list-row-main">
       <span class="ds-list-row-title">
         <span class="ds-list-row-text">Maya Reyes</span>
-        <button type="button" class="ds-list-row-glyph" aria-label="Monthly" data-ds-tip="tip-monthly-1">
+        <button type="button" class="ds-list-row-glyph" aria-label="Monthly" data-ds-tip="tip-monthly-1" data-ds-tip-press="open">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">…</svg>
         </button>
         <span id="tip-monthly-1" class="ds-tip" popover="manual" role="tooltip" aria-hidden="true">Monthly</span>
@@ -42,7 +42,7 @@ Import `styles/variables.css`, `styles/tooltip-css.css` and `styles/list-row-css
 - `ds-list-row-main`: the title over the note.
 - `ds-list-row-title`: the title, then the glyph, 6px apart, the glyph centred on the title's first line.
 - `ds-list-row-text`: the title's text, always in its own element inside `ds-list-row-title`. It can shrink, and a word longer than the column breaks onto the next line rather than painting over the date and the amount.
-- `ds-list-row-glyph`: an optional `<button type="button">` after the title, drawn at the size of the title's text in `--gray-11`, its lucide `<svg aria-hidden="true">` filling it. Its `aria-label` says what it means ("Monthly") and its `data-ds-tip` names its `ds-tip`, which repeats the label and is therefore `aria-hidden="true"`, with no `aria-describedby` on the button, as the `tooltip-css` note asks. Focus draws a 2px `--ring` outline 2px out; the target is `--ds-hit-target` square (24px, 44px on a coarse pointer), centred, without changing the drawn size. It does nothing when pressed.
+- `ds-list-row-glyph`: an optional `<button type="button">` after the title, drawn at the size of the title's text in `--gray-11`, its lucide `<svg aria-hidden="true">` filling it. Its `aria-label` says what it means ("Monthly") and its `data-ds-tip` names its `ds-tip`, which repeats the label and is therefore `aria-hidden="true"`, with no `aria-describedby` on the button, as the `tooltip-css` note asks. Focus draws a 2px `--ring` outline 2px out; the target is `--ds-hit-target` square (24px, 44px on a coarse pointer), centred, without changing the drawn size. It only informs, so it carries `data-ds-tip-press="open"`: a press opens the tip, which is how a touch reader gets it.
 - `ds-tip`: the glyph's `tooltip-css` tip, beside its button: a `<span>`, since a `<div>` is not allowed inside the title's `<span>`.
 - `ds-list-row-note`: an optional second line, `text-xs` in `--gray-11`.
 - `ds-list-row-date`: `text-xs` in `--gray-11`; `ds-list-row-amount`: `text-base`, medium. Both right-aligned, tabular, never wrapping. A missing date or amount is "—", never a zero.
@@ -55,7 +55,7 @@ Under 44rem of viewport width the list is two columns: the avatar is not drawn, 
 ## Accessibility
 
 - A list named by its label, one item per row, read in order: title, note, date, amount.
-- The glyph is a named button that only informs; its tip shows the name on hover and keyboard focus.
+- The glyph is a named button that only informs; its tip shows the name on hover, keyboard focus and a press.
 
 ## Theming
 
