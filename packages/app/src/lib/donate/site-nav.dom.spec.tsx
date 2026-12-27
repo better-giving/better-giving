@@ -1,6 +1,7 @@
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, onTestFinished } from 'vitest';
+import { GIFT_FORM_ID } from './donate-form';
 import { MAIN_ID, SiteNav, type SiteNavProps } from './site-nav';
 
 // the site nav, mounted: the skip link first, the organisation as the home link, the one Donate
@@ -82,6 +83,16 @@ describe('the links', () => {
 		expect(root.querySelector('header')?.classList.contains('ds-site-nav-solo')).toBe(false);
 		const lists = [...root.querySelectorAll('nav')];
 		expect(lists.map((list) => list.getAttribute('aria-label'))).toEqual(['Main', 'Main']);
+	});
+
+	it('leads Donate to the page’s own form where it holds one, and to / where it holds none', () => {
+		const actions = <button type="button">Sign out</button>;
+		const leads = (root: HTMLElement) => donateLinks(root).map((a) => a.getAttribute('href'));
+		expect(leads(nav({ actions, ownForm: true }))).toEqual([
+			`#${GIFT_FORM_ID}`,
+			`#${GIFT_FORM_ID}`
+		]);
+		expect(leads(nav({ actions }))).toEqual(['/', '/']);
 	});
 
 	it('draws the organisation as the home link, its logo beside the name saying nothing', () => {

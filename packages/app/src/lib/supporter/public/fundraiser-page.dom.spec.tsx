@@ -113,6 +113,9 @@ function mount(tree: ReactNode): HTMLElement {
 
 const bar = (root: HTMLElement) => root.querySelector<HTMLElement>('[role="progressbar"]');
 const text = (root: HTMLElement) => root.textContent ?? '';
+/** where Donate in the site nav leads. */
+const donateLink = (root: HTMLElement) =>
+	root.querySelector('.ds-site-nav-link')?.getAttribute('href') ?? null;
 
 describe('a live fundraiser, part way', () => {
 	it('draws the title and the supporter’s byline', () => {
@@ -195,13 +198,12 @@ describe('a live fundraiser, part way', () => {
 		expect(start?.closest('aside')).not.toBeNull();
 	});
 
-	it('heads the page with the site nav, drawing the Donate link to /', () => {
+	it('heads the page with the site nav', () => {
 		const root = mount(<FundraiserPage {...props(PART_WAY)} />);
 		const nav = root.querySelector('.ds-site-nav');
 		const brand = nav?.querySelector('.ds-site-nav-brand');
 		expect(brand?.textContent).toBe('Harbor Light');
 		expect(brand?.querySelector('img')?.getAttribute('src')).toBe('/image/logo-1');
-		expect(nav?.querySelector('.ds-site-nav-link')?.getAttribute('href')).toBe('/');
 		expect(root.querySelector('main')?.id).toBe('main');
 	});
 
@@ -316,6 +318,7 @@ describe('staff’s preview', () => {
 	it('draws no donation landmark where the preview hands no box', () => {
 		const root = preview({ hidden: true, note: null });
 		expect(root.querySelector('section.page-box')).toBeNull();
+		expect(donateLink(root)).toBe('/');
 		expect(root.querySelector('[aria-label^="Give to"]')).toBeNull();
 	});
 
@@ -430,6 +433,7 @@ describe('an ended fundraiser', () => {
 		const on = root.querySelector('main a');
 		expect(on?.textContent).toBe('Donate to Harbor Light');
 		expect(on?.getAttribute('href')).toBe('/');
+		expect(donateLink(root)).toBe('/');
 		expect(root.querySelector('.page-box, [data-donate-root] [data-donate-root], form')).toBeNull();
 		expect(bar(root)).toBeNull();
 	});
@@ -469,6 +473,7 @@ describe('a live fundraiser with its gift form', () => {
 		expect(root.querySelectorAll('bg-donate-form')).toHaveLength(1);
 		expect(forms[0]?.childNodes).toHaveLength(0);
 		expect(root.querySelector(STEP_MARKUP)).toBeNull();
+		expect(root.querySelector(donateLink(root) ?? '')?.contains(forms[0] ?? null)).toBe(true);
 	});
 
 	it('hydrates over the server’s html with no mismatch, then mounts the form in its box', async () => {

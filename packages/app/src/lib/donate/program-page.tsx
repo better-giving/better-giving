@@ -94,6 +94,7 @@ export function ProgramPage({
 					name={org.name}
 					logo={logo}
 					current={false}
+					ownForm
 					share={{ sharing, subject: 'program' }}
 				/>
 			}

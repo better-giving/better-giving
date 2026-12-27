@@ -71,6 +71,13 @@ const LOADER_PATH = '/embed.js';
 /** the box's column, whose `data-gift-form` is the name its sheet selects it by. */
 export const GIFT_FORM_COLUMN = '[data-gift-form]';
 
+/**
+ * the column's id, which Donate in the site nav leads to (./site-nav.tsx). the column takes focus
+ * rather than anything in it, since it stands from the server's html on: a press while the form is
+ * still loading lands on it, and keeps its place when the element takes the box's.
+ */
+export const GIFT_FORM_ID = 'donate';
+
 /** the container ./page.css makes the column, which the steps query. */
 export const GIFT_FORM_CONTAINER = 'gift-form';
 
@@ -151,7 +158,14 @@ export function DonateForm({
 	}, [preview]);
 
 	return (
-		<div data-gift-form={name}>
+		// biome-ignore lint/a11y/useSemanticElements: a fieldset is for controls, and these stand in the element's own shadow tree.
+		<div
+			data-gift-form={name}
+			id={GIFT_FORM_ID}
+			role="group"
+			aria-label={copy.GIFT_FORM_LABEL}
+			tabIndex={-1}
+		>
 			{preview ? null : <script src={LOADER_PATH} async />}
 			{/* plain children: react's server renderer leaves quotes in a `<style>` as they are. */}
 			<style>{reserveSheet(name, reserve)}</style>

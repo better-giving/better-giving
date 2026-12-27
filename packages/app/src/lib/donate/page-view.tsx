@@ -152,6 +152,7 @@ export function PageView(props: PageViewProps) {
 					name={org.name}
 					logo={props.logo ?? null}
 					current={props.type === 'donation_page'}
+					ownForm
 					share={{
 						sharing: props.sharing,
 						subject: props.type === 'campaign' ? 'campaign' : 'page'

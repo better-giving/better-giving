@@ -1006,6 +1006,10 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			this.#mount();
 			this.#live = bootKey(asked);
 			void this.#boot(asked);
+			// after the wait is up, and in its task, so no frame paints the default accent. reading the
+			// seed lays the page out where a container query styles this element, and an element still
+			// empty then shortens the page under a reader scrolled to its end.
+			this.#paintBrand();
 		}
 
 		/**
@@ -1027,8 +1031,6 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 				this.#region(),
 				seedWatch(this.ownerDocument, () => this.#paintBrand())
 			]);
-			// before the first card goes up, so no frame of a seeded card paints the default accent
-			this.#paintBrand();
 		}
 
 		/**

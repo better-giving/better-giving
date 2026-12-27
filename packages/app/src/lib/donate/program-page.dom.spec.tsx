@@ -209,6 +209,12 @@ describe('an active program’s page', () => {
 		expect(box.contains(giftForm(root))).toBe(true);
 	});
 
+	it('leads Donate in the site nav to its own gift form', async () => {
+		const root = await programPage();
+		const target = root.querySelector(one(root, '.ds-site-nav-link').getAttribute('href') ?? '');
+		expect(target?.contains(giftForm(root))).toBe(true);
+	});
+
 	it('opens a share dialog titled for the program from the site nav', async () => {
 		const root = await programPage();
 		act(() => one(root, 'header button[aria-label="Share"]').click());
@@ -296,9 +302,9 @@ describe('a program not taking gifts', () => {
 		expect(one(root, 'footer').querySelector('a[href="/admin"]')).not.toBeNull();
 	});
 
-	it('keeps the site nav and the footer', async () => {
+	it('keeps the site nav, its Donate leading to the donate page, and the footer', async () => {
 		const root = await closed();
-		expect(root.querySelector('.ds-site-nav')).not.toBeNull();
+		expect(one(root, '.ds-site-nav-link').getAttribute('href')).toBe('/');
 		expect(root.querySelector('footer')).not.toBeNull();
 	});
 });

@@ -129,6 +129,7 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 					name={org.name}
 					logo={org.logo ?? null}
 					current={false}
+					ownForm={props.donationBox !== null}
 					share={{ sharing: props.sharing, subject: 'fundraiser' }}
 				/>
 			}

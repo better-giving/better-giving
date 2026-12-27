@@ -703,6 +703,16 @@ body {
    wait are one height. */
 .page [data-gift-form] {
 	container: gift-form / inline-size;
+	/* Donate in the site nav lands here (`GIFT_FORM_ID` in ./donate-form.tsx): a gap clear of the
+	   sticky nav. */
+	scroll-margin-block-start: calc(var(--ds-bar-h) + var(--page-gap-item));
+}
+
+/* the landing holds focus until the donor's first tab into the form, so the keyboard sees where it is. */
+.page [data-gift-form]:focus-visible {
+	border-radius: var(--_r);
+	outline: var(--_focus-width) solid var(--page-ring);
+	outline-offset: var(--_focus-width);
 }
 
 .page [data-gift-form-reserve],
