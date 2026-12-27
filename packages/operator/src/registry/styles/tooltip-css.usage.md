@@ -31,6 +31,7 @@ The script listens on the document, once, for every control with a tip:
 
 - Opens on `mouseenter` and on keyboard focus of the control (`focus` while it matches `:focus-visible`), so a click does not open the tip of a control that acts. Focus a closing dialog hands back to its opener opens it once the keyboard has been used in the dialog.
 - Closes on `mouseleave`, on `blur` and on Escape (anywhere on the page). Moving from one control to another closes the first tip; a tip both controls name stays open and moves to the control that opened it.
+- In a dialog, Escape closes only the tip when focus or a press opened it; the next Escape closes the dialog. A tip opened only by hover leaves the key alone, so one Escape closes the tip and the dialog together. The script calls `preventDefault()` on the key it uses, so a key handler of your own on the dialog has to check `event.defaultPrevented` first. With the React `tooltip` that key does not reach your handler.
 - A press closes it: a click, a tap, or Enter or Space on the control. It stays shut until the pointer or focus leaves the control and comes back. A tap on a touch screen therefore acts and shows no tip; there the control's visible text or `aria-label` has to carry its meaning alone. A control that only informs opts out of this, below.
 - Closes when its control is removed from the page, disabled, or hidden (`hidden`, `display: none`) while the tip is open.
 - The script writes the tip's anchor name onto the control's `anchor-name`, after any anchor name the control already has, which it keeps.

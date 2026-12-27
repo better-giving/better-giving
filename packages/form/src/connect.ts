@@ -50,6 +50,7 @@ import {
 	NUMBERED_STEPS,
 	oneTimeIsOfferedInstead,
 	payerIsComplete,
+	railTakesCadence,
 	shownTotalMinor,
 	stepIsReachable,
 	totalLimit,
@@ -277,11 +278,17 @@ export type State =
 			 * whether the flow will take a press on this step at all.
 			 *
 			 * the same answer `payerIsComplete` gives (./checkout.machine.ts), which is `payable`
-			 * above and every typed field the payer needs. the two are separate because they answer
-			 * different questions and a renderer needs the second one: a refusal explained off
-			 * `payable` alone says nothing wherever a press is refused for anything but the rail.
+			 * above, `railTakesGift` below and every typed field the payer needs. they are separate
+			 * because they answer different questions and a renderer needs this one: a refusal explained
+			 * off `payable` alone says nothing wherever a press is refused for anything but the rail.
 			 */
 			readonly payerComplete: boolean;
+			/**
+			 * whether the rail this step stands on is taken at the gift's cadence. `false` where the step
+			 * has no rail yet, and where a processor has ruled out every rail that took the gift
+			 * (`RULE_OUT` in ./checkout.machine.ts).
+			 */
+			readonly railTakesGift: boolean;
 			/**
 			 * the rail on the draft, where there is one: the one the payment surface last reported, or a
 			 * coin gift's own (`standOnGift` in ./checkout.machine.ts).
@@ -448,7 +455,7 @@ export type State =
 			/** the employer ask under the receipt, present only where this thank-you makes it. */
 			readonly employer?: EmployerAsk;
 	  } & CommittedRail)
-	| {
+	| ({
 			readonly step: 'failed';
 			readonly message: string;
 			readonly fix?: string;
@@ -459,10 +466,10 @@ export type State =
 			 * every other route to this step — a quote that could not be minted, a payment surface
 			 * that never drew, a challenge that could not be shown, a port that did not answer —
 			 * says nothing about the card the donor entered, and a renderer that put those words
-			 * beside the payment fields would be saying it did.
+			 * beside the payment fields would be saying it did. `method` is the rail that refused.
 			 */
 			readonly refusedByRail?: true;
-	  };
+	  } & CommittedRail);
 
 /**
  * where the thank-you's employer ask stands.
@@ -994,7 +1001,7 @@ export function toState(snapshot: CheckoutSnapshot): State {
 		case 'awaitingVerification':
 			return { step: 'awaitingVerification', deadline: context.verificationDeadline };
 		case 'failed':
-			return failedState(context.failure);
+			return failedState(context.failure, rail);
 		case 'details':
 			return fv === null
 				? working('quoting')
@@ -1018,6 +1025,9 @@ export function toState(snapshot: CheckoutSnapshot): State {
 						fv,
 						payable: methodIsChargeable(context.payerDraft, context.config),
 						payerComplete: payerIsComplete(context),
+						railTakesGift:
+							context.payerDraft.method !== undefined &&
+							railTakesCadence(context, context.payerDraft.method),
 						oneTimeInstead: oneTimeIsOfferedInstead(snapshot),
 						solving: step === 'holding' && context.challengeInteractive,
 						held: step === 'holding',
@@ -1095,15 +1105,18 @@ function numberedStepOf(snapshot: CheckoutSnapshot): NumberedStep | null {
  * the failure whole — its `fix` and its mark intact — or the generic sentence when the machine has
  * neither.
  */
-function failedState(failure: Failure | null): State {
-	if (failure === null) return { step: 'failed', message: 'The donation could not be completed.' };
+function failedState(failure: Failure | null, rail: CommittedRail): State {
+	if (failure === null) {
+		return { step: 'failed', message: 'The donation could not be completed.', ...rail };
+	}
 	// each optional is spread in or left out rather than written as a key holding `undefined`:
 	// `exactOptionalPropertyTypes` is on, and absent and present-but-nothing are not the same.
 	return {
 		step: 'failed',
 		message: failure.message,
 		...(failure.fix === undefined ? {} : { fix: failure.fix }),
-		...(failure.refusedByRail === undefined ? {} : { refusedByRail: failure.refusedByRail })
+		...(failure.refusedByRail === undefined ? {} : { refusedByRail: failure.refusedByRail }),
+		...rail
 	};
 }
 

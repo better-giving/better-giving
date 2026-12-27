@@ -37,7 +37,7 @@ const NEW_FORM: FormConfig = {
 	deductibilityStatement: 'No goods or services were provided in exchange for this gift.'
 };
 
-const ALONE = { programOnPage: false, openTribute: false, openMonthly: false };
+const ALONE = { openTribute: false, openMonthly: false };
 
 describe('the first step’s height, reckoned from the sheets', () => {
 	// the pasted snippet's fallback is this same reckoning for a new form on the 480px card, so the
@@ -71,15 +71,13 @@ describe('the first step’s height, reckoned from the sheets', () => {
 		);
 	});
 
-	it('draws the program row inside the form only where the page does not hold it', () => {
+	it('stands the program row on the step where the form offers a choice', () => {
 		const choosing: FormConfig = {
 			...NEW_FORM,
 			program: { mode: 'choice', options: [{ id: 'prg_a', name: 'Coats' }] }
 		};
-		const inside = firstStepHeight(choosing, ALONE, 480);
 
-		expect(inside).toBeGreaterThan(firstStepHeight(NEW_FORM, ALONE, 480));
-		expect(firstStepHeight(choosing, { ...ALONE, programOnPage: true }, 480)).toBe(
+		expect(firstStepHeight(choosing, ALONE, 480)).toBeGreaterThan(
 			firstStepHeight(NEW_FORM, ALONE, 480)
 		);
 	});

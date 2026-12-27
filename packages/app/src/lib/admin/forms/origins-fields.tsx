@@ -330,7 +330,7 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 						</div>
 					))}
 			</div>
-			<p className="ds-field-err" id={errorId} role="alert">
+			<p className="ds-field-err adm-field__error" id={errorId} role="alert">
 				{error && <MarkedText text={error} />}
 			</p>
 			{/* biome-ignore lint/a11y/noRedundantRoles: the registry removes list markers, which drops the implicit list in Safari. */}

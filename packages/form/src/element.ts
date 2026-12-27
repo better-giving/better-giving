@@ -50,7 +50,7 @@ import {
 	type DomApi
 } from './views';
 import type { FundReports, PaymentReading } from './ports';
-import { isWalletMethod } from './value';
+import { isWalletMethod, type RuledOut } from './value';
 import type {
 	FormConfig,
 	Frequency,
@@ -226,6 +226,12 @@ export type FormCheckout = {
 	 * (`SET_WALLETS` in ./checkout.machine.ts); absent, it lists neither.
 	 */
 	readonly wallets?: (listener: (wallets: readonly WalletMethod[]) => void) => void;
+	/**
+	 * `listener` handed the gifts a payment processor says this donor cannot make, as each answer lands.
+	 * the card offers none of them and moves a gift standing on one
+	 * (`RULE_OUT` in ./checkout.machine.ts); absent, nothing is ruled out.
+	 */
+	readonly ruledOut?: (listener: (ruledOut: RuledOut) => void) => void;
 	/**
 	 * the rail the first step picked and what the review step states for it (`paymentReading` in
 	 * ./connect.ts), told on every reading: the payment box stands that rail's fields or button
@@ -1555,6 +1561,7 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			stop = (failure) => actor.send({ type: 'PAYMENT_UNAVAILABLE', failure });
 			checkout.repeatingUnavailable((up) => actor.send({ type: 'REPEATING_UNAVAILABLE', up }));
 			checkout.wallets?.((wallets) => actor.send({ type: 'SET_WALLETS', wallets }));
+			checkout.ruledOut?.((ruledOut) => actor.send({ type: 'RULE_OUT', ruledOut }));
 			checkout.walletPressed?.(() =>
 				walletPressed(
 					actor,

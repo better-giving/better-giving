@@ -171,6 +171,14 @@
   .ds-ph-primary > * {
     inline-size: 100%;
   }
+  /* opted out of the fill: as wide as its label, at the row's end */
+  .ds-ph-primary-own {
+    flex: 0 1 auto;
+    margin-inline-start: auto;
+  }
+  .ds-ph-primary-own > * {
+    inline-size: auto;
+  }
   /* More's panel, as wide as the row of actions: the page measures the row
      into --ds-page-more-inline and puts the panel on the row's edges, wherever
      the panel is in the document. until it does, menu-css's own width. the

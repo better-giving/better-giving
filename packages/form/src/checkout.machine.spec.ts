@@ -31,6 +31,7 @@ import type {
 	DonationStatus,
 	FeeRules,
 	FormConfig,
+	Frequency,
 	PaymentMethod,
 	Quote,
 	QuoteRequest,
@@ -1078,9 +1079,9 @@ describe('the press that spends the money', () => {
 	});
 
 	it('takes a cause picked on the two steps after the amount onto the gift it sends', async () => {
-		// a host can draw the choice outside the card, where it stands beside every step: the app's
-		// donation page does (its program chooser). a pick the flow dropped there is a gift sent
-		// to a cause the page no longer shows.
+		// a host can draw the choice outside the card, where it stands beside every step (the
+		// element's `program` attribute). a pick the flow dropped there is a gift sent to a cause the
+		// page no longer shows.
 		const { actor, calls } = atDetails({ config: CHOICE_CONFIG });
 		actor.send({ type: 'SET_PROGRAM', programId: 'prg_water' });
 		expect(actor.getSnapshot().context.fv?.programId).toBe('prg_water');
@@ -1619,6 +1620,9 @@ describe('bank verification and its ten-day window', () => {
 		await settle();
 		clock.advance(0);
 		expect(actor.getSnapshot().value).toBe('verificationExpired');
+
+		actor.send({ type: 'RETRY' });
+		expect(actor.getSnapshot().value).toBe('amount');
 	});
 
 	it('derives a deadline when the rail did not state one, so the branch can still fire', async () => {
@@ -1992,7 +1996,8 @@ const EVERY_EVENT: readonly CheckoutEvent[] = Object.values({
 	SKIP_EMPLOYER: { type: 'SKIP_EMPLOYER' },
 	PICK_METHOD: { type: 'PICK_METHOD', method: 'ach' },
 	SET_CURRENCY: { type: 'SET_CURRENCY', currency: 'USD' },
-	SET_WALLETS: { type: 'SET_WALLETS', wallets: ['apple_pay'] }
+	SET_WALLETS: { type: 'SET_WALLETS', wallets: ['apple_pay'] },
+	RULE_OUT: { type: 'RULE_OUT', ruledOut: { venmo: ['one_time'] } }
 } satisfies { [K in CheckoutEvent['type']]: Extract<CheckoutEvent, { type: K }> });
 
 describe('an outcome nobody can classify', () => {
@@ -2034,11 +2039,8 @@ describe('an outcome nobody can classify', () => {
 		expect(actor.getSnapshot().context.failure?.message).toBe('The connection was lost.');
 
 		// no event moves this state, asserted over every event the machine declares rather than over
-		// the ones a screen sends today, so a control wired here later fails this. four are accepted
-		// wherever the machine happens to be (`SET_METHOD`, `SET_TURNSTILE_TOKEN`,
-		// `CHALLENGE_UNAVAILABLE` and `REPEATING_UNAVAILABLE`, on the root) and none of them takes a
-		// transition — the last two are held against a state that could answer them, and this state
-		// is one nothing leaves.
+		// the ones a screen sends today, so a control wired here later fails this. the reports handled on
+		// the root are accepted here too, and none of them takes a transition.
 		for (const event of EVERY_EVENT) {
 			actor.send(event);
 			expect(actor.getSnapshot().matches({ indeterminate: 'unresolved' })).toBe(true);
@@ -2377,13 +2379,244 @@ describe('a repeating gift no processor still up can take', () => {
 	});
 });
 
+describe('a method the processor says this donor cannot use', () => {
+	const COIN = { coin: 'btc', ticker: 'btc', name: 'Bitcoin', network: 'btc', memoRequired: false };
+	const NO_VENMO: CheckoutEvent = { type: 'RULE_OUT', ruledOut: { venmo: ['one_time'] } };
+	const NO_REPEAT: CheckoutEvent = { type: 'RULE_OUT', ruledOut: { paypal: ['monthly'] } };
+	const NO_PAYPAL: CheckoutEvent = {
+		type: 'RULE_OUT',
+		ruledOut: { paypal: ['one_time', 'monthly'], venmo: ['one_time'] }
+	};
+	const listing = (...paymentMethods: PaymentMethod[]): HarnessOptions => ({
+		config: { ...CONFIG, paymentMethods }
+	});
+	const picked = ({ actor }: ReturnType<typeof harness>) =>
+		pickedMethod(actor.getSnapshot().context);
+	const reviewing = ({ actor }: ReturnType<typeof harness>) => {
+		const { value, context } = actor.getSnapshot();
+		return [value, context.payerDraft.method];
+	};
+	/** the review step of a gift made monthly on the way through the first step. */
+	const reviewedMonthly = (options: HarnessOptions) => {
+		const h = readyToSubmit(options);
+		h.actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+		h.actor.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
+		h.actor.send({ type: 'GO_TO_STEP', step: 'give' });
+		return h;
+	};
+
+	it('gives the first step to the next one in the form’s order, and is not picked again', () => {
+		const h = harness(listing('venmo', 'apple_pay', 'daf', 'card'));
+		expect(picked(h)).toBe('venmo');
+
+		h.actor.send(NO_VENMO);
+		expect(picked(h)).toBe('daf');
+
+		h.actor.send({ type: 'PICK_METHOD', method: 'venmo' });
+		expect(picked(h)).toBe('daf');
+	});
+
+	it.each([
+		['the donor picked none', undefined],
+		['the donor picked it', 'venmo']
+	] as const)('moves the review step and its fee where %s', (_, method) => {
+		const h = readyToSubmit({
+			...listing('venmo', 'ach', 'card'),
+			...(method === undefined ? {} : { method })
+		});
+		expect(reviewing(h)).toEqual(['give', 'venmo']);
+
+		h.actor.send(NO_VENMO);
+
+		expect(reviewing(h)).toEqual(['give', 'ach']);
+		expect(h.actor.getSnapshot().context.estimate).toEqual({ feeMinor: 21, totalMinor: 2521 });
+	});
+
+	it('leaves a donor on the method they picked where another is ruled out', () => {
+		const h = readyToSubmit({ ...listing('venmo', 'ach', 'card'), method: 'card' });
+		h.actor.send(NO_VENMO);
+		expect(reviewing(h)).toEqual(['give', 'card']);
+	});
+
+	it('hands back a press still held for the security check, and mints on the next one', async () => {
+		const h = reviewed(listing('venmo', 'card'));
+		h.actor.send({ type: 'SUBMIT' });
+		expect(h.actor.getSnapshot().value).toBe('holding');
+
+		h.actor.send(NO_VENMO);
+		h.actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_ready' });
+		await settle();
+		expect(reviewing(h)).toEqual(['give', 'card']);
+		expect(h.calls.quote).toHaveLength(0);
+
+		h.actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(h.calls.quote.map((request) => request.method)).toEqual(['card']);
+	});
+
+	it('changes nothing about an order in flight, and moves the donor once it is over', async () => {
+		let refuse: (error: Error) => void = () => {};
+		const h = readyToSubmit({
+			...listing('venmo', 'card'),
+			quote: () => new Promise((_, reject) => (refuse = reject))
+		});
+		h.actor.send({ type: 'SUBMIT' });
+
+		h.actor.send(NO_VENMO);
+		expect(reviewing(h)).toEqual(['quoting', 'venmo']);
+		expect(h.actor.getSnapshot().context.payer?.method).toBe('venmo');
+
+		refuse(new Error('This gift was refused.'));
+		await settle();
+		h.actor.send({ type: 'RETRY' });
+		expect(reviewing(h)).toEqual(['give', 'card']);
+	});
+
+	it('passes over a method that does not take the currency the donor gives in', () => {
+		const [usd] = CONFIG.currencies;
+		const h = harness({
+			config: {
+				...CONFIG,
+				currencies: [usd, { ...usd, code: 'EUR' }],
+				paymentMethods: ['paypal', 'ach', 'card']
+			}
+		});
+		h.actor.send({ type: 'SET_CURRENCY', currency: 'EUR' });
+		h.actor.send(NO_PAYPAL);
+		expect(picked(h)).toBe('card');
+	});
+
+	describe('with cents in the amount, which a fund does not take', () => {
+		/** a $25.50 gift with the details filled in, `answer` landing on the details or review step. */
+		const answeredOn = (
+			step: 'details' | 'give',
+			answer: CheckoutEvent,
+			frequency: Frequency,
+			...paymentMethods: PaymentMethod[]
+		) => {
+			const h = harness(listing(...paymentMethods));
+			h.actor.send({ type: 'SET_AMOUNT', amountMinor: 2550 });
+			h.actor.send({ type: 'SET_FREQUENCY', frequency });
+			h.actor.send({ type: 'CONTINUE' });
+			h.actor.send({
+				type: 'SET_CONTACT',
+				email: 'donor@example.org',
+				firstName: 'Ada',
+				lastName: 'Lovelace'
+			});
+			if (step === 'details') h.actor.send(answer);
+			h.actor.send({ type: 'CONTINUE' });
+			if (step === 'give') h.actor.send(answer);
+			return h;
+		};
+
+		it('moves past the fund to a method that takes them', () => {
+			const h = answeredOn('give', NO_VENMO, 'one_time', 'venmo', 'daf', 'card');
+			expect(reviewing(h)).toEqual(['give', 'card']);
+		});
+
+		it.each(['give', 'details'] as const)(
+			'goes back to the first step where a fund is all that is left, answered on %s',
+			(step) => {
+				const h = answeredOn(step, NO_VENMO, 'one_time', 'venmo', 'daf');
+				expect(h.actor.getSnapshot().value).toBe('amount');
+				expect(picked(h)).toBe('daf');
+			}
+		);
+
+		// a fund repeats nothing, so the review step's offer comes before any word about cents.
+		it('stays for the one-time offer where no method left repeats', () => {
+			const h = answeredOn('give', NO_REPEAT, 'monthly', 'daf', 'paypal');
+			expect(h.actor.getSnapshot().value).toBe('give');
+		});
+	});
+
+	it('tries again on the one-time offer where no method left repeats', async () => {
+		const h = reviewedMonthly(listing('paypal'));
+		h.actor.send(NO_REPEAT);
+		h.actor.send({ type: 'REPEATING_UNAVAILABLE', up: ['paypal'] });
+		h.actor.send({ type: 'CHALLENGE_UNAVAILABLE', failure: { message: 'It did not load.' } });
+		h.actor.send({ type: 'RETRY' });
+
+		expect(h.actor.getSnapshot().value).toBe('give');
+	});
+
+	it('counts in the coin where crypto is all that is left', () => {
+		const h = harness({
+			config: { ...CONFIG, paymentMethods: ['venmo', 'crypto'], coins: [COIN] }
+		});
+		h.actor.send(NO_VENMO);
+		expect(picked(h)).toBe('crypto');
+		expect(h.actor.getSnapshot().context.draft.unit).toEqual({ kind: 'coin', coin: 'btc' });
+	});
+
+	it('is passed over for a repeating gift alone where that is all it cannot take', () => {
+		const h = reviewedMonthly({ ...listing('paypal', 'card'), method: 'paypal' });
+		expect(reviewing(h)).toEqual(['give', 'paypal']);
+
+		h.actor.send(NO_REPEAT);
+		expect(reviewing(h)).toEqual(['give', 'card']);
+
+		h.actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+		h.actor.send({ type: 'SET_FREQUENCY', frequency: 'one_time' });
+		expect(picked(h)).toBe('paypal');
+	});
+
+	it('keeps the donor on the method they picked, offered once, where nothing else repeats', () => {
+		const h = reviewedMonthly({ ...listing('daf', 'paypal'), method: 'paypal' });
+		h.actor.send(NO_REPEAT);
+		h.actor.send({ type: 'REPEATING_UNAVAILABLE', up: ['daf', 'paypal'] });
+		expect(oneTimeIsOfferedInstead(h.actor.getSnapshot())).toBe(true);
+
+		h.actor.send({ type: 'MAKE_ONE_TIME' });
+		expect(reviewing(h)).toEqual(['give', 'paypal']);
+	});
+
+	// the card can fail before PayPal answers, so the methods reported left can still name Venmo.
+	it('makes a repeating gift one-time on a method that was not ruled out since', () => {
+		const h = reviewedMonthly(listing('card', 'venmo', 'daf'));
+		h.actor.send({ type: 'REPEATING_UNAVAILABLE', up: ['venmo', 'daf'] });
+		h.actor.send(NO_VENMO);
+
+		h.actor.send({ type: 'MAKE_ONE_TIME' });
+		expect(reviewing(h)).toEqual(['give', 'daf']);
+	});
+
+	it('mints nothing where every method is ruled out, and tries again from the first step', async () => {
+		const h = readyToSubmit(listing('paypal', 'venmo'));
+		h.actor.send(NO_PAYPAL);
+		h.actor.send({ type: 'SUBMIT' });
+		await settle();
+
+		expect(h.actor.getSnapshot().value).toBe('failed');
+		expect(h.actor.getSnapshot().context.failure?.message).toContain('nothing was charged');
+		expect(h.calls.quote).toHaveLength(0);
+
+		h.actor.send({ type: 'RETRY' });
+		expect(h.actor.getSnapshot().value).toBe('amount');
+	});
+});
+
 describe('where a Try again lands', () => {
 	// `failed` is reachable from every step there is, because a payment surface or a challenge that
 	// reports it will never come up reports whenever its own script gets around to it. one target
 	// for all of them puts a donor who never chose an amount in front of a Donate button, so the
-	// retry goes to the earliest step whose decisions are still incomplete.
-	it('sends a donor who never decided a gift back to the amount step', () => {
+	// retry goes to the earliest step whose decisions are still incomplete. an amount chosen and not
+	// yet committed is one of those.
+	it('sends a donor who never left the first step back to it', () => {
 		const { actor } = harness();
+		actor.send({
+			type: 'CHALLENGE_UNAVAILABLE',
+			failure: { message: 'The security check could not be shown.' }
+		});
+		actor.send({ type: 'RETRY' });
+
+		expect(actor.getSnapshot().value).toBe('amount');
+	});
+
+	it('sends a donor who went back and emptied the amount to the first step', () => {
+		const { actor } = readyToSubmit();
+		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
 		actor.send({ type: 'CLEAR_AMOUNT' });
 		actor.send({
 			type: 'CHALLENGE_UNAVAILABLE',

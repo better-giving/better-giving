@@ -4,8 +4,10 @@
 // mouseenter and keyboard focus, shut on mouseleave, blur, a press and Escape,
 // and when the control leaves the page, is disabled or hidden. on a control
 // with data-ds-tip-press="open" a press opens the tip instead, and the next
-// press, there or elsewhere, closes it. the browser's anchor positioning places
-// the tip; where it has none, the script places it from the control's box.
+// press, there or elsewhere, closes it. Escape on a tip that focus or a press
+// opened closes the tip alone, and the next one closes the dialog around it.
+// the browser's anchor positioning places the tip; where it has
+// none, the script places it from the control's box.
 const anchored = CSS.supports("position-area", "block-end");
 let open = null;
 // the control last pressed: its tip stays shut until the pointer or focus
@@ -195,7 +197,11 @@ on("mouseenter", (e) => show(e.target));
 // keyboard focus only, as the React tip: a click's focus must not pop the tip
 // open. focus a closed dialog hands back counts as keyboard focus once the
 // keyboard has been used, so it can open the tip
-on("focus", (e) => e.target.matches(":focus-visible") && show(e.target));
+on("focus", (e) => {
+  if (!e.target.matches(":focus-visible")) return;
+  show(e.target);
+  if (open?.el === e.target) open.focused = true;
+});
 for (const type of ["mouseleave", "blur"])
   on(type, (e) => {
     if (pressed === e.target) pressed = null;
@@ -222,7 +228,11 @@ on("click", (e) => {
   if (el) press(el);
 });
 on("keydown", (e) => {
-  if (e.key === "Escape") hide();
+  if (e.key !== "Escape" || e.isComposing || !open) return;
+  // a key left alone also closes the dialog around the control. a tip only
+  // hover opened leaves it, so a mouse user's one Escape closes the dialog
+  if (open.focused || open.kept) e.preventDefault();
+  hide();
 });
 // the tip follows its control: re-placed as the page scrolls or resizes
 for (const type of ["scroll", "resize"])

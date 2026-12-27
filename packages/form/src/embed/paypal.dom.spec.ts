@@ -3,6 +3,7 @@ import { createActor } from 'xstate';
 import { checkoutMachine, type Failure } from '../checkout.machine';
 import type { CheckoutPorts } from '../ports';
 import type { FormConfig, Frequency, PaymentMethod, Quote, QuoteRequest } from '../v1';
+import type { RuledOut } from '../value';
 import {
 	createPaymentSurface,
 	loadPaypalScript,
@@ -285,6 +286,8 @@ type Kit = {
 	readonly seam: PaypalSeam;
 	readonly rails: (PaymentMethod | null)[];
 	readonly unavailable: Failure[];
+	/** the gifts the surface said this donor cannot make, a report at a time. */
+	readonly ruledOut: RuledOut[];
 	/** how many times the surface said PayPal cannot start a repeating gift here. */
 	unrepeatable: number;
 	readonly mount: HTMLElement;
@@ -391,6 +394,7 @@ function kit(answers: Answers = {}): Kit {
 		sessions,
 		rails,
 		unavailable,
+		ruledOut: [],
 		unrepeatable: 0,
 		mount,
 		expire: () => {
@@ -436,6 +440,7 @@ async function mounted(kit: Kit, config: FormConfig = CONFIG): Promise<PaypalPay
 		kit.mount,
 		(rail) => kit.rails.push(rail),
 		(failure) => kit.unavailable.push(failure),
+		(ruledOut) => kit.ruledOut.push(ruledOut),
 		() => (kit.unrepeatable += 1),
 		kit.seam
 	);
@@ -526,6 +531,7 @@ describe('the buttons this adapter draws', () => {
 			k.mount,
 			(rail) => k.rails.push(rail),
 			(failure) => k.unavailable.push(failure),
+			(ruledOut) => k.ruledOut.push(ruledOut),
 			() => (k.unrepeatable += 1),
 			k.seam
 		);
@@ -573,6 +579,12 @@ describe('the buttons this adapter draws', () => {
 			{ currencyCode: 'USD' },
 			{ currencyCode: 'USD', paymentFlow: 'RECURRING_PAYMENT' }
 		]);
+	});
+
+	it('says PayPal is ruled out for a donor it is not eligible for', async () => {
+		const k = kit({ eligible: ['venmo'] });
+		await mounted(k);
+		expect(k.ruledOut).toEqual([{ paypal: ['one_time', 'monthly', 'yearly'] }]);
 	});
 
 	it('draws PayPal’s row on a repeating gift only where PayPal can start one', async () => {
@@ -856,6 +868,7 @@ describe('the buttons this adapter draws', () => {
 			k.mount,
 			(rail) => k.rails.push(rail),
 			(failure) => k.unavailable.push(failure),
+			(ruledOut) => k.ruledOut.push(ruledOut),
 			() => (k.unrepeatable += 1),
 			k.seam
 		);
@@ -898,6 +911,7 @@ describe('the buttons this adapter draws', () => {
 			k.mount,
 			(rail) => k.rails.push(rail),
 			(failure) => k.unavailable.push(failure),
+			(ruledOut) => k.ruledOut.push(ruledOut),
 			() => (k.unrepeatable += 1),
 			k.seam
 		);
@@ -1097,6 +1111,7 @@ describe('letting go of the surface', () => {
 			k.mount,
 			(rail) => k.rails.push(rail),
 			(failure) => k.unavailable.push(failure),
+			(ruledOut) => k.ruledOut.push(ruledOut),
 			() => (k.unrepeatable += 1),
 			k.seam
 		);

@@ -103,10 +103,8 @@
  * registry's accent, `--accent-1`…`--accent-12` with `--accent-contrast`, which ./page-root.tsx
  * renders from the brand colour with the generator the form itself runs
  * (packages/form/src/styles/radix-scale.ts) and the token file aliases as `--_a8`, `--_a11`,
- * `--_a12`, `--_p`, `--_p-hover` and `--_on-p`. 1 and 2 backgrounds, 3 a control's ground, 4 its
- * hover, 5 its press, 6 a border nothing operates, 7 the edge of a control a donor
- * operates and 8 that edge under the pointer and the focus ring, the registry's own ring step, 9
- * a solid fill, 10 its hover, 11 and 12 text.
+ * `--_a12`, `--_p`, `--_p-hover` and `--_on-p`. 1 to 3 backgrounds, 6 a border, 8 the focus ring,
+ * the registry's own ring step, 9 a solid fill, 10 its hover, 11 and 12 text.
  * nothing casts a shadow: a `box-shadow` here is a spread with no offset and no blur, a focus
  * ring or the `--page-plane` ring a profile mark lifted onto a banner stands inside.
  *
@@ -130,13 +128,10 @@
  * operator surfaces' sunken well (`--admin-surface-sunken`). rows of one list are told apart by
  * space, with no line between them.
  *
- * a program option is the operator surfaces' neutral button: it rests on slate 3, answers a pointer
- * on 4 and a press on 5, and its edge is `--_edge-control`, slate 7, stepping to 8 under the pointer
- * and the press. a chosen option is marked as the form marks a chosen tile: it rises to slate 1 inside
- * a brand-8 edge, its name and tick in brand 11. a share press has no plane: its glyph takes the
- * registry's bare icon button's rest, hover and press inks (bare-icon-button-css), slate 11 at rest
- * and slate 12 under a fine pointer and a press, and a network's file dims under both; a refused
- * Copy link draws its mark in red 11, `--_bad`, the word the card says a refusal in.
+ * a share press has no plane: its glyph takes the registry's bare icon button's rest, hover and press
+ * inks (bare-icon-button-css), slate 11 at rest and slate 12 under a fine pointer and a press, and a
+ * network's file dims under both; a refused Copy link draws its mark in red 11, `--_bad`, the ink
+ * the card says a refusal in where no box is marked.
  *
  * the brand is spent by step. 9, the generator's solid — the brand colour itself, unless it is so
  * close to white that the generator takes its scale's own step 9, or so light or bright that it is
@@ -144,7 +139,7 @@
  * badge, and a cover with no photo — the logo's cover, the logo on its own slate-1 plate, and the
  * feature's empty cover. the ink on 9 is the generated `--_on-p`, the ink the generator picks for its
  * step 9. 11 is a brand word, `--page-accent` — a link, the top bar's Share and a tier's amount — and
- * 12 is that word under the pointer. 8 is a brand edge and the focus ring.
+ * 12 is that word under the pointer. 8 is the focus ring.
  *
  * corners. a page panel uses `--page-plane-radius`, 12px. the donation form uses its own
  * corner preset. the card layout's cover stands
@@ -157,11 +152,10 @@
  * the steps held. `./page.spec.ts` reads every colour this sheet writes down to its step and holds
  * it to the job radix names for that step
  * (https://www.radix-ui.com/colors/docs/palette-composition/understanding-the-scale): text on 11
- * and 12, a solid fill on 9 with the generated `--_on-p` as its ink, an edge on 6, 7
- * and 8, the focus ring on 8, a ground on 1, 2 and 3 — the wash brand 2 and 3 over slate 2 —
- * and a control's hover and press on 4 and 5. a failed video is the registry's red, which no seed
- * moves: the tint, red 3, inside a red 6 edge. legibility is radix's guarantee for a step
- * doing its job, and no ratio is measured here.
+ * and 12, a solid fill on 9 with the generated `--_on-p` as its ink, an edge on 6, the focus ring
+ * on 8, and a ground on 1, 2 and 3 — the wash brand 2 and 3 over slate 2. a failed video is the
+ * registry's red, which no seed moves: the tint, red 3, inside a red 6 edge. legibility is radix's
+ * guarantee for a step doing its job, and no ratio is measured here.
  *
  *   a scrim is off the ladders, laid over a photo, which has no step and which the page cannot
  *   see: the registry's `--overlay` over a video's poster, and `--page-scrim` over the feature's
@@ -540,7 +534,8 @@ body {
 	gap: var(--_sp3);
 }
 
-/* a refused filed press, under the press it describes, in the word the card says a refusal in. */
+/* a refused filed press, under the press it describes, in the ink the card says a refusal in where no
+   box is marked. */
 .gift-refusal {
 	font-size: var(--_t-sm);
 	line-height: var(--page-profile-lh-small);
@@ -580,13 +575,13 @@ body {
  * ink. `--page-accent` is what a link and a listed tier's amount are drawn in, brand 11, and a
  * link steps to brand 12 under a mouse.
  * `--page-ring` is the focus ring, `--_n1` on the feature's scrim and the form's elsewhere. a tier
- * card on its plane, a share press, and a program option on its control ground, each sets its own
- * ink.
+ * card on its plane and a share press each set their own ink.
  * a link drawn as the registry's press (`.ds-btn`) takes the press's ring from the registry's
  * button sheet, which this sheet's link ring would otherwise outrank.
+ * a field's error and hint (`.ds-field-err`, `.ds-field-hint`) keep the registry's steps off its box.
  */
 
-.page-ground :where(h1, h2, h3, p, ul, ol, figure) {
+.page-ground :where(h1, h2, h3, p:not(.ds-field-err, .ds-field-hint), ul, ol, figure) {
 	margin: 0;
 }
 
@@ -1096,25 +1091,22 @@ body {
 	}
 }
 
-/* the Donation page: the title and the program chooser, then the box; wide, the box beside them. */
+/* the Donation page: the title, then the box; wide, the box beside it. */
 @container page (min-width: 60rem) {
 	.page[data-layout='donation'] .page-layout {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) var(--page-box);
-		grid-template-rows: auto 1fr;
 		column-gap: var(--page-col-gap);
-		row-gap: var(--page-gap-item);
 		align-items: start;
 	}
 
-	.page[data-layout='donation'] [data-area='title'],
-	.page[data-layout='donation'] [data-area='chooser'] {
+	.page[data-layout='donation'] [data-area='title'] {
 		grid-column: 1;
 	}
 
 	.page[data-layout='donation'] [data-area='box'] {
 		grid-column: 2;
-		grid-row: 1 / span 2;
+		grid-row: 1;
 	}
 }
 
@@ -1391,13 +1383,6 @@ body {
 	color: var(--_on-p);
 }
 
-/* the box and, where donors choose a program, the chooser over it: one column of its own. */
-.page-profile-rail {
-	display: flex;
-	flex-direction: column;
-	gap: var(--page-gap-group);
-}
-
 /* About us in the card and the letter: a section heading over plain prose at the reading measure.
    the feature's is the campaign's closing band, outside `.page-profile`. */
 .page-profile .page-about .page-label {
@@ -1584,10 +1569,9 @@ body {
 		margin-block-start: 0;
 	}
 
-	/* the rail stands on the cover, so its own text — a heading saved for the page, the chooser's
-	   question — takes the cover's ink as the who beside it does: slate 1 on the photo's scrim,
-	   `--_on-p` on the brand's solid. the chooser's options and the donation card are plates that set
-	   their own slate 12. */
+	/* the rail stands on the cover, so its own text, a heading saved for the page, takes the cover's
+	   ink as the who beside it does: slate 1 on the photo's scrim, `--_on-p` on the brand's solid. the
+	   donation card is a plate that sets its own slate 12. */
 	.page[data-layout='feature'] .page-profile > .page-profile-rail {
 		z-index: 2;
 		grid-column: rail-start / rail-end;
@@ -2383,8 +2367,8 @@ body {
 	color: var(--_n11);
 }
 
-/* a refused copy draws its alert mark in `--_bad`, red 11, the word a refusal is said in on the card
-   (packages/form/src/styles/tokens.css), and keeps it under a pointer and a press. */
+/* a refused copy draws its alert mark in `--_bad`, red 11, the ink the card says a refusal in where no
+   box is marked (packages/form/src/styles/tokens.css), and keeps it under a pointer and a press. */
 .page-share-button[data-copy='failed'] {
 	color: var(--_bad);
 }
@@ -2434,194 +2418,6 @@ body {
 
 .page-share-button:is([data-mark='disc'], [data-mark='ring']):active .page-share-brand {
 	filter: var(--page-share-active);
-}
-
-/* program chooser: a set the donor picks from, marked the way the box marks a chosen tile. the
-   mark centres on the name, however many lines the name takes. */
-.page-choose {
-	margin: 0;
-	padding: 0;
-	border: 0;
-	min-inline-size: 0;
-}
-
-.page-choose-legend {
-	margin-block-end: var(--_sp3);
-	padding: 0;
-	font-size: var(--_t-lg);
-	line-height: var(--_lh-tight);
-	font-weight: var(--_w-bold);
-}
-
-/* on a phone the options are one row, scrolled sideways, each its name alone, so the box under them
-   stays on the first screen; from 30rem they are cards two abreast, photo and description with them. */
-.page-choose-options {
-	display: flex;
-	gap: var(--_sp2);
-	overflow-x: auto;
-	padding-block-end: var(--_sp1);
-}
-
-.page-choose-option {
-	flex: none;
-}
-
-.page-choose :is(.page-choose-description, .page-choose-thumb) {
-	display: none;
-}
-
-@container page (min-width: 30rem) {
-	.page-choose-options {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		overflow: visible;
-		padding-block-end: 0;
-	}
-
-	.page-choose :is(.page-choose-description, .page-choose-thumb) {
-		display: block;
-	}
-}
-
-.page-choose-option {
-	position: relative;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	align-content: center;
-	column-gap: var(--_sp3);
-	min-block-size: var(--_row-min);
-	padding: var(--_sp3) var(--_sp4);
-	background: var(--_n3);
-	color: var(--_n12);
-	border: var(--_border) solid var(--_edge-control);
-	border-radius: var(--_r);
-	cursor: pointer;
-}
-
-.page-choose-input {
-	position: absolute;
-	opacity: 0;
-	pointer-events: none;
-}
-
-.page-choose-name {
-	grid-column: 1;
-	grid-row: 1;
-	font-weight: var(--_w-bold);
-}
-
-/* slate 11, radix's low-contrast text step, on the option's slate 3 to 5 grounds (./page.spec.ts). */
-.page-choose-description {
-	grid-column: 1;
-	grid-row: 2;
-	font-size: var(--_t-sm);
-	color: var(--_n11);
-}
-
-.page-choose-mark {
-	grid-column: 2;
-	grid-row: 1;
-	align-self: center;
-	display: grid;
-	place-items: center;
-	inline-size: var(--_glyph-beside);
-	block-size: 1lh;
-	color: var(--_a11);
-}
-
-.page-choose-tick {
-	inline-size: var(--_glyph-beside);
-	block-size: var(--_glyph-beside);
-}
-
-.page-choose-option:has(:checked) .page-choose-name {
-	color: var(--_a11);
-}
-
-.page-choose .page-choose-option:hover:not(:has(:checked, [aria-disabled='true'])) {
-	background: var(--_n4);
-	border-color: var(--_n8);
-}
-
-.page-choose .page-choose-option:active:not(:has(:checked, [aria-disabled='true'])) {
-	background: var(--_n5);
-	border-color: var(--_n8);
-}
-
-.page-choose .page-choose-option:has(:checked) {
-	background: var(--_n1);
-	border-color: var(--_a8);
-}
-
-.page-choose-option:has(:focus-visible) {
-	z-index: 1;
-	outline: var(--_focus-width) solid transparent;
-	box-shadow:
-		0 0 0 var(--_border) var(--_n1),
-		0 0 0 calc(var(--_border) + var(--_focus-width)) var(--_focus-ring);
-}
-
-/* a program's photo: a square at the option's start, cropped to the option's own row height, with
-   the inner corner the card draws inside a box. it says nothing of its own, since the name beside it
-   is the option's name. an option with no photo keeps the plain option's grid, so a chooser holding
-   a mix draws a mix, and where the gift is needed most is no program and never has one. the photo
-   and the words beside it centre on each other, however many lines the words take. on a phone the
-   photo isn't drawn, and the option is the plain one. */
-.page-choose-thumb {
-	display: block;
-	inline-size: var(--_row-min);
-	block-size: var(--_row-min);
-	object-fit: cover;
-	border-radius: var(--_r-in);
-}
-
-@container page (min-width: 30rem) {
-	.page-choose .page-choose-option:has(> .page-choose-thumb) {
-		grid-template-columns: auto minmax(0, 1fr) auto;
-	}
-
-	.page-choose .page-choose-option > .page-choose-thumb {
-		grid-column: 1;
-		grid-row: 1;
-		align-self: center;
-	}
-
-	.page-choose .page-choose-option:has(> .page-choose-description) > .page-choose-thumb {
-		grid-row: 1 / span 2;
-	}
-
-	.page-choose
-		.page-choose-option:has(> .page-choose-thumb)
-		:is(.page-choose-name, .page-choose-description) {
-		grid-column: 2;
-	}
-
-	.page-choose .page-choose-option:has(> .page-choose-thumb) .page-choose-name {
-		align-self: center;
-	}
-
-	.page-choose .page-choose-option:has(> .page-choose-thumb) .page-choose-mark {
-		grid-column: 3;
-	}
-}
-
-/* locked while the gift form says the program is (`bg-donate:program`, ./page-with-card.tsx). the
-   pick standing keeps its mark, and every other option is drawn the way the form says a control is
-   unavailable (packages/form/src/styles/tokens.css): its resting edge, dashed, and its name in the
-   quiet text step, slate 11, on the option's slate 3, never on its hover or press step. the dash
-   is a pattern rather than a colour, so it still says so under forced-colors. each radio is
-   `aria-disabled` and still focusable, so the ring a focus draws stays; what goes is the pointer
-   and the hover step, because no press is answered. */
-.page-choose-option:has([aria-disabled='true']) {
-	cursor: default;
-}
-
-.page-choose-option:has([aria-disabled='true']:not(:checked)) .page-choose-name {
-	color: var(--_n11);
-}
-
-.page-choose-option:has([aria-disabled='true']:not(:checked)) {
-	border-style: dashed;
 }
 
 /* the form's `[hidden]` rule (packages/form/src/styles/layout.css) reaches this page's nodes, but

@@ -128,9 +128,9 @@ export type AmountDraft = {
 	/**
 	 * the rail the donor picked from the first step's drawer or its pill, absent while they stand on
 	 * the one the step opened or rests on (`pickedMethod` in ./checkout.machine.ts). a currency that
-	 * rail does not take sets it too, and so does a repeating gift made one-time (`SET_CURRENCY` and
-	 * `MAKE_ONE_TIME` there). kept from that step to the review step, and the details step writes
-	 * nothing here.
+	 * rail does not take sets it too, and so do a repeating gift made one-time and a rail ruled out
+	 * (`SET_CURRENCY`, `MAKE_ONE_TIME` and `RULE_OUT` there). kept from that step to the review step,
+	 * and the details step writes nothing here.
 	 */
 	readonly method?: PaymentMethod | undefined;
 	/**
@@ -164,6 +164,27 @@ export function frequenciesOn(
 			config.frequencies.includes(frequency) &&
 			(frequency === 'one_time' || !ONE_TIME_RAILS.includes(method))
 	);
+}
+
+/**
+ * the gifts a payment surface says this donor cannot make, as the cadences each rail is not taken at:
+ * Venmo outside the US, or PayPal where it will not start a subscription for this buyer.
+ */
+export type RuledOut = Readonly<Partial<Record<PaymentMethod, readonly Frequency[]>>>;
+
+/**
+ * `config` with `ruledOut` taken off how often each rail may be given on, so everything reading
+ * `frequenciesOn` passes over a gift the donor cannot make. a rail left with no cadence stays on
+ * `paymentMethods` and is offered nowhere.
+ */
+export function withoutRuledOut(config: FormConfig, ruledOut: RuledOut): FormConfig {
+	const left = Object.fromEntries(
+		config.paymentMethods.map((method) => [
+			method,
+			frequenciesOn(config, method).filter((frequency) => !ruledOut[method]?.includes(frequency))
+		])
+	);
+	return { ...config, methodFrequencies: left };
 }
 
 /**

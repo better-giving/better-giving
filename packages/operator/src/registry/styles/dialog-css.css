@@ -267,3 +267,65 @@
     border-radius: 0;
   }
 }
+
+/* the head and the body, for a dialog with a title, a line and a close at the
+   end: the sheet's own head (sheet-css), on the surface's edges, so its
+   hairline spans the box. the surface gives its padding up only when the head
+   is its child; without one nothing changes */
+.ds-dialog-surface:has(> .ds-dialog-head) {
+  padding: 0;
+}
+/* the type is the title's, so the close's 1lh box is the title's first line */
+.ds-dialog-head {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-text-lg: calc(1.125 * var(--ds-rem, 1rem));
+  --ds-text-lg-lh: calc(1.75 / 1.125);
+  flex: none;
+  padding: calc(var(--ds-spacing) * 5) calc(var(--ds-spacing) * 6)
+    calc(var(--ds-spacing) * 4);
+  border-block-end: 1px solid var(--hairline);
+  font-size: var(--ds-text-lg);
+  line-height: var(--ds-text-lg-lh);
+  overflow-wrap: anywhere;
+}
+/* the footer, when there is one, stays inside the body */
+.ds-dialog-body {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  padding: calc(var(--ds-spacing) * 5) calc(var(--ds-spacing) * 6)
+    calc(var(--ds-spacing) * 6);
+}
+@media (width < 40rem) {
+  .ds-dialog-head,
+  .ds-dialog-body {
+    padding-inline: calc(var(--ds-spacing) * 4);
+  }
+}
+/* a dialog taller than the screen: the head stays and the body scrolls. on a
+   screen under 480px tall the head would leave the body too little, so there
+   the whole box scrolls, as it does with no head */
+@media (height >= 30rem) {
+  .ds-dialog[open]:has(> .ds-dialog-surface > .ds-dialog-head) {
+    display: flex;
+  }
+  /* not under [open]: the box is still flex while it fades out, and as a row
+     it would shrink the surface to its content */
+  .ds-dialog:has(> .ds-dialog-surface > .ds-dialog-head) {
+    flex-direction: column;
+    overflow: clip;
+  }
+  .ds-dialog > .ds-dialog-surface:has(> .ds-dialog-head) {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 0;
+    overflow: clip;
+  }
+  /* it grows to the end of a sheet that fills the screen, so a list that opens
+     inside a short body is not cut off */
+  .ds-dialog-head ~ .ds-dialog-body {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ring) var(--gray-6);
+  }
+}

@@ -4379,7 +4379,6 @@ describe('the details step’s refusals', () => {
 		expect(box.getAttribute('aria-errormessage')).toBe('first-name-problem');
 		expect(refusal.parentElement).toBe(floatBox?.parentElement);
 		expect(refusal.previousElementSibling).toBe(floatBox);
-		expect(refusal.classList.contains('ds-field-err')).toBe(true);
 		expect(refusal.tagName).toBe('P');
 		// and the box standing on its own is drawn the same way, down to the element the sentence is
 		// written as: one construction, so nothing about it follows where the label went.
@@ -8085,6 +8084,170 @@ describe('what the donor gives, on the first step', () => {
 	});
 });
 
+describe('a method PayPal says this donor cannot use', () => {
+	const VENMO_FIRST: FormConfig = {
+		...CONFIG,
+		providers: [
+			...CONFIG.providers,
+			{ name: 'paypal', publishableKey: 'live_client_id' },
+			{ name: 'chariot', publishableKey: 'cid_x' }
+		],
+		paymentMethods: ['venmo', 'card', 'ach', 'paypal']
+	};
+	const label = (card: Mounted) => card.text('.step:not([hidden]) [part~="action"]');
+
+	/** PayPal's SDK behind the real payment surface, its answers held until `answer` is called. */
+	function heldPaypal(eligible: readonly string[], eligibleToRepeat = eligible) {
+		let answer: () => void = () => {};
+		const asked = new Promise<void>((resolve) => (answer = resolve));
+		const session = () => ({
+			start: () => new Promise<unknown>(() => {}),
+			destroy: () => {},
+			cancel: () => {}
+		});
+		const seams: PaymentSeams = {
+			stripe: { load: () => new Promise(() => {}), delay: () => () => {} },
+			chariot: { load: () => new Promise(() => {}), delay: () => () => {} },
+			paypal: {
+				delay: () => () => {},
+				load: async () => ({
+					createInstance: async () => ({
+						findEligibleMethods: async ({ paymentFlow }) => {
+							await asked;
+							const able = paymentFlow === 'RECURRING_PAYMENT' ? eligibleToRepeat : eligible;
+							return { isEligible: (method: string) => able.includes(method) };
+						},
+						createPayPalOneTimePaymentSession: session,
+						createVenmoOneTimePaymentSession: session,
+						createPayPalSubscriptionPaymentSession: session
+					})
+				})
+			}
+		};
+		return {
+			seams,
+			answer: async () => {
+				answer();
+				await settle();
+			}
+		};
+	}
+
+	it('leaves the first step’s button and its drawer, and stays where PayPal takes it', async () => {
+		const ruledOut = heldPaypal(['paypal']);
+		const card = await mount({ config: VENMO_FIRST, seams: ruledOut.seams });
+		expect(label(card)).toBe('Continue with Venmo');
+		await ruledOut.answer();
+		expect(label(card)).toBe('Continue with card');
+		expect(card.all('.ds-option-row').map((row) => row.dataset.method)).toEqual([
+			'card',
+			'ach',
+			'paypal'
+		]);
+
+		const taken = heldPaypal(['paypal', 'venmo']);
+		const other = await mount({ config: VENMO_FIRST, seams: taken.seams });
+		await taken.answer();
+		expect(label(other)).toBe('Continue with Venmo');
+	});
+
+	it('gives the review step to the card, its fields and its total, and sends the gift on it', async () => {
+		const paypal = heldPaypal(['paypal']);
+		const quoted: QuoteRequest[] = [];
+		const card = await mount({
+			config: VENMO_FIRST,
+			seams: paypal.seams,
+			ports: {
+				quote: async (request) => {
+					quoted.push(request);
+					return { paymentToken: 'pi_1_secret_x', feeMinor: 106, totalMinor: 2606 };
+				}
+			}
+		});
+		await throughDetails(card);
+		const donate = card.find('[part~="submit"]');
+		const box = card.find('.step-give .group:has(> [part~="payment"])');
+		expect(donate.textContent).toMatch(/^Donate \$[\d.]+ with Venmo$/);
+		expect(box.hidden).toBe(true);
+
+		await paypal.answer();
+		expect(donate.textContent).toBe('Donate $26.06');
+		expect(box.hidden).toBe(false);
+
+		donate.click();
+		await settle();
+		expect(quoted.map((request) => request.method)).toEqual(['card']);
+	});
+
+	// the fund's own button in the box is its press, so Donate goes with the caret on it.
+	it('says so on the review step, and keeps a keyboard there where Donate goes', async () => {
+		const paypal = heldPaypal(['paypal']);
+		const card = await mount({
+			config: { ...VENMO_FIRST, paymentMethods: ['venmo', 'daf', 'card'] },
+			seams: paypal.seams
+		});
+		await throughDetails(card);
+		card.find('[part~="submit"]').focus();
+
+		await paypal.answer();
+		expect(card.text('[role="status"]')).toBe(
+			'Venmo isn’t available for this gift. You can pay with donor-advised fund.'
+		);
+		expect(card.shadow.activeElement).toBe(card.find('[part~="payment"]'));
+	});
+
+	it('names no other method where none takes the gift', async () => {
+		const paypal = heldPaypal(['paypal']);
+		const card = await mount({
+			config: {
+				...VENMO_FIRST,
+				paymentMethods: ['venmo', 'paypal'],
+				methodFrequencies: { venmo: ['one_time'], paypal: ['monthly'] }
+			},
+			seams: paypal.seams
+		});
+		await throughDetails(card);
+		dropCaret();
+		await paypal.answer();
+		expect(card.text('[role="status"]')).not.toContain('PayPal');
+	});
+
+	it('leaves Venmo’s failure behind on the way to another method', async () => {
+		const paypal = heldPaypal([]);
+		const card = await mount({
+			config: { ...VENMO_FIRST, paymentMethods: ['venmo', 'card'] },
+			seams: paypal.seams,
+			ports: { quote: async () => ({ paymentToken: 'ord_1', feeMinor: 142, totalMinor: 2642 }) }
+		});
+		await throughDetails(card);
+		card.find('[part~="submit"]').click();
+		await settle();
+		expect(shows(card, '.takeover .message')).toContain('could not be sent for payment');
+
+		await paypal.answer();
+		primary(card).click();
+		await settle();
+		expect(card.find('.step-give').hidden).toBe(false);
+		expect(card.text('#payment-problem')).toBe('');
+		expect(card.text('[role="status"]')).toBe(
+			'Venmo isn’t available for this gift. You can pay with card.'
+		);
+	});
+
+	it('moves a monthly gift alone where PayPal cannot start a subscription', async () => {
+		const paypal = heldPaypal(['paypal'], []);
+		const card = await mount({
+			config: { ...VENMO_FIRST, paymentMethods: ['paypal', 'card'] },
+			seams: paypal.seams
+		});
+		await paypal.answer();
+		expect(label(card)).toBe('Continue with PayPal');
+
+		press(card.all('[part~="frequency-option"] input')[1] as HTMLElement);
+		expect(label(card)).toBe('Continue with card');
+	});
+});
+
 describe('the first step’s ways to pay', () => {
 	const RULES = CONFIG.currencies[0].feeRules;
 	const DIRECTION: FormConfig = {
@@ -10862,7 +11025,6 @@ describe('a stock or IRA (QCD) pledge', () => {
 
 		expect(saves).toEqual([]);
 		expect(problem.hidden).toBe(false);
-		expect(problem.classList.contains('ds-field-err')).toBe(true);
 		expect(problem.textContent).toBe('Enter your IRA custodian’s name');
 		expect(custodian(card).getAttribute('aria-invalid')).toBe('true');
 		expect(custodian(card).getAttribute('aria-describedby')).toBe('custodian-problem');
@@ -12632,6 +12794,7 @@ describe('the review step, per way to pay', () => {
 		await settle();
 		expect(card.find('.step-give').hidden).toBe(false);
 		expect(submit(card).textContent).toBe('Donate $26.06');
+		expect(card.text('[role="status"]')).not.toContain('isn’t available');
 	});
 
 	it('draws no Donate and no method row beside a donor-advised fund’s own button', async () => {

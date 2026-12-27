@@ -14,7 +14,6 @@ import { type DonateProfile, donateProfile } from '../../donate/profile';
 import { type PageLogo, type PageLook, titleHeading } from '../../donate/page-view';
 import type { ProgramPageOrg } from '../../donate/program-page';
 import type { Page } from '../../page/catalog';
-import { pageDrawsChooser } from '../../page/chooser';
 import type { PageType } from '../../page/keys';
 import type { FundraiserOrg } from '../../supporter/public/types';
 import type { Db } from '../db/client';
@@ -26,7 +25,6 @@ import { cachedRails } from '../forms/rail-cache';
 import { readOrgProfile, readOrgProfileLogo, supporterFundraisersEnabled } from '../org/queries';
 import { present } from '../org/receipt-fields';
 import { createPaymentProviders } from '../payments/factory';
-import { readActiveProgramPhotos } from '../programs/queries';
 import { readContent } from './document';
 import { readDonationPage } from './donation-page';
 import { pageGoal } from './goal';
@@ -59,13 +57,11 @@ import { type GiftFormReserve, giftFormReserve } from './reserve';
 // the organisation's mission, vision and banner are the Donation page's document's: `/` draws the
 // document it is handed, and a campaign the mission and vision of the Donation page's. the brand
 // colour, social links and logo are the organisation profile's, read live on every draw, so a save
-// in the console reaches every page at once, the preview included. so are the programs' photos,
-// handed beside the served config for the programs its chooser offers and never on its `v1`
-// options, and so is a campaign's raised figure (./goal.ts), a sum over the books that is never
-// cached. the Donation page alone is handed its profile head beside the view (`DonateProfile` in
-// ../../donate/profile.ts) from those same reads, with its donors' newest messages
-// (`readShownMessages` in ./messages.ts), likewise never cached. the only raised figure a page is
-// handed is its own campaign's, for its goal bar.
+// in the console reaches every page at once, the preview included. so is a campaign's raised figure
+// (./goal.ts), a sum over the books that is never cached. the Donation page alone is handed its
+// profile head beside the view (`DonateProfile` in ../../donate/profile.ts) from those same reads,
+// with its donors' newest messages (`readShownMessages` in ./messages.ts), likewise never cached.
+// the only raised figure a page is handed is its own campaign's, for its goal bar.
 
 /** a page as its loader holds it: its row's facts, its stored document, and its public address. */
 export type PageSource = {
@@ -97,11 +93,9 @@ export type PageViewData = {
 	/** a campaign's goal; null where it has none, and on the Donation page. */
 	readonly goal: PageGoal | null;
 	readonly money: PageMoney;
-	/** a chooser program's photo, as its stored image id, by the program's id. */
-	readonly programPhotos: Readonly<Record<string, string>>;
 	/**
-	 * the owned row's served config: its `formId` is the form the page mounts, its `program` what the
-	 * chooser offers, and in the preview it is the config the form is handed in place of its own read.
+	 * the owned row's served config: its `formId` is the form the page mounts, and in the preview it
+	 * is the config the form is handed in place of its own read.
 	 */
 	readonly config: FormConfig;
 	/** the height the page holds for the gift form until it mounts (./reserve.ts). */
@@ -147,11 +141,10 @@ export async function loadPageView(
 ): Promise<LoadedPage> {
 	const origin = new URL(request.url).origin;
 	const parsed = readContent(source);
-	const [served, profile, logo, photos] = await Promise.all([
+	const [served, profile, logo] = await Promise.all([
 		readServedConfig(db, env, source.formId, origin, { now, preview }),
 		readOrgProfile(db),
-		readOrgProfileLogo(db),
-		readActiveProgramPhotos(db)
+		readOrgProfileLogo(db)
 	]);
 	const result = renderableConfig(served);
 	// the served config alone reaches the page: `result.form` carries `allowed_origins`, the sites
@@ -166,7 +159,6 @@ export async function loadPageView(
 			config,
 			// the plain page opens nothing (../../donate/plain-page.tsx)
 			reserve: giftFormReserve(config, {
-				programOnPage: false,
 				openTribute: false,
 				openMonthly: false
 			}),
@@ -202,7 +194,6 @@ export async function loadPageView(
 			pageName,
 			org,
 			logo,
-			programPhotos: chooserPhotos(config, photos),
 			look: { brandColour },
 			sharing: {
 				message:
@@ -218,11 +209,6 @@ export async function loadPageView(
 			money,
 			config,
 			reserve: giftFormReserve(config, {
-				programOnPage: pageDrawsChooser(
-					source.type,
-					config.program?.mode ?? 'none',
-					config.program?.mode === 'choice' ? config.program.options.length : 0
-				),
 				openTribute: opens.opening?.dedication === true,
 				openMonthly: opens.opening?.monthly === true
 			}),
@@ -354,7 +340,6 @@ export async function loadFundraiserFrame(
 		config,
 		// a fundraiser has no switches, and its page opens nothing
 		reserve: giftFormReserve(config, {
-			programOnPage: false,
 			openTribute: false,
 			openMonthly: false
 		}),
@@ -400,9 +385,8 @@ export async function loadProgramFrame(
 	const { program: _ownProgram, ...config } = result.config;
 	return {
 		config,
-		// the page credits its own program, so the form draws no select, and opens nothing
+		// the page credits its own program, so its config offers no choice of one, and it opens nothing
 		reserve: giftFormReserve(config, {
-			programOnPage: true,
 			openTribute: false,
 			openMonthly: false
 		}),
@@ -443,20 +427,6 @@ function openingOf({ openOnMonthly, dedicationOn }: Page['switches']): {
 			...(dedicationOn ? { dedication: true } : {})
 		}
 	};
-}
-
-/** the photos of the programs the served config offers on its chooser, by program id. */
-function chooserPhotos(
-	config: FormConfig,
-	photos: ReadonlyMap<string, string>
-): Record<string, string> {
-	const offered = config.program?.mode === 'choice' ? config.program.options : [];
-	return Object.fromEntries(
-		offered.flatMap(({ id }) => {
-			const photo = photos.get(id);
-			return photo === undefined ? [] : [[id, photo]];
-		})
-	);
 }
 
 /**

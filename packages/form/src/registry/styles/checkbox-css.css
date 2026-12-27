@@ -4,7 +4,8 @@
    of a rotated box, so it takes --primary-fg like any ink on the fill and needs
    no image. checkbox-css.test.tsx renders the tailwind `checkbox` and
    `check-field` beside these and asserts the same computed look in light and
-   dark, for the default and example themes.
+   dark, for the default and example themes. `aria-disabled="true"` draws the
+   disabled look on a box that still takes focus and a press.
 
    the spacing step, the type ladder and the easing live only in tailwind's
    theme; they are declared here under ds- names with the same values, and the
@@ -26,8 +27,8 @@
   outline-color: var(--ring);
 }
 @media (hover: hover) and (pointer: fine) {
-  .ds-checkbox:not(:disabled):hover,
-  .ds-check-field > input:not(:disabled):hover {
+  .ds-checkbox:not(:disabled, [aria-disabled="true"]):hover,
+  .ds-check-field > input:not(:disabled, [aria-disabled="true"]):hover {
     border-color: var(--input-hover);
   }
 }
@@ -73,20 +74,23 @@
   border-right-width: 0;
   rotate: 0deg;
 }
-.ds-checkbox:disabled,
-.ds-check-field > input:disabled {
+.ds-checkbox:is(:disabled, [aria-disabled="true"]),
+.ds-check-field > input:is(:disabled, [aria-disabled="true"]) {
   background-color: var(--gray-3);
   border-color: var(--hairline);
 }
-.ds-checkbox:disabled::before,
-.ds-check-field > input:disabled::before {
+.ds-checkbox:is(:disabled, [aria-disabled="true"])::before,
+.ds-check-field > input:is(:disabled, [aria-disabled="true"])::before {
   border-color: var(--gray-11);
 }
-/* an invalid box keeps its destructive edge under the pointer too */
-.ds-checkbox[aria-invalid="true"],
-.ds-checkbox[aria-invalid="true"]:hover,
-.ds-check-field > input[aria-invalid="true"],
-.ds-check-field > input[aria-invalid="true"]:hover {
+/* an invalid box keeps its destructive edge under the pointer too. ds-check-group
+   on a fieldset is a question its boxes answer together: refused, each box says
+   aria-invalid and keeps its own edge, because no single one is wrong */
+.ds-checkbox[aria-invalid="true"]:where(:not(.ds-check-group *)),
+.ds-checkbox[aria-invalid="true"]:hover:where(:not(.ds-check-group *)),
+.ds-check-field > input[aria-invalid="true"]:where(:not(.ds-check-group *)),
+.ds-check-field
+  > input[aria-invalid="true"]:hover:where(:not(.ds-check-group *)) {
   border-color: var(--destructive);
 }
 .ds-checkbox:focus-visible,
@@ -96,10 +100,11 @@
   outline-color: var(--ring);
 }
 @media (hover: hover) and (pointer: fine) {
-  .ds-checkbox:checked:not(:disabled):hover,
-  .ds-check-field > input:checked:not(:disabled):hover,
-  .ds-checkbox:indeterminate:not(:disabled):hover,
-  .ds-check-field > input:indeterminate:not(:disabled):hover {
+  .ds-checkbox:checked:not(:disabled, [aria-disabled="true"]):hover,
+  .ds-check-field > input:checked:not(:disabled, [aria-disabled="true"]):hover,
+  .ds-checkbox:indeterminate:not(:disabled, [aria-disabled="true"]):hover,
+  .ds-check-field
+    > input:indeterminate:not(:disabled, [aria-disabled="true"]):hover {
     background-color: var(--primary-hover);
     border-color: var(--primary-hover);
   }
@@ -108,8 +113,8 @@
 /* a checkbox, its label and an error line: label and box in two columns */
 .ds-check-field {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
-  --ds-text-xs: calc(0.75 * var(--ds-rem, 1rem));
-  --ds-text-xs-lh: calc(1 / 0.75);
+  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
+  --ds-text-sm-lh: calc(1.25 / 0.875);
   display: grid;
   grid-template-columns: auto 1fr;
   justify-items: start;
@@ -125,18 +130,20 @@
   content: "*" / "";
   color: var(--destructive-subtle-fg);
 }
+/* the field error's look: the box's edge carries the color */
 .ds-check-field > [data-error] {
   grid-column: 1 / -1;
   margin: 0;
-  font-size: var(--ds-text-xs);
-  line-height: var(--ds-text-xs-lh);
-  color: var(--destructive-subtle-fg);
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+  color: var(--gray-12);
+  overflow-wrap: break-word;
 }
 
 /* pressed: a small control gives under the finger, where motion is wanted */
 @media (prefers-reduced-motion: no-preference) {
-  .ds-checkbox:active:not(:disabled),
-  .ds-check-field > input:active:not(:disabled) {
+  .ds-checkbox:active:not(:disabled, [aria-disabled="true"]),
+  .ds-check-field > input:active:not(:disabled, [aria-disabled="true"]) {
     scale: 0.95;
   }
   .ds-checkbox,

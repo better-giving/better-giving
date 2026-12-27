@@ -4,7 +4,6 @@ import {
 	type HTMLAttributes,
 	useEffect,
 	useId,
-	useRef,
 	useSyncExternalStore
 } from 'react';
 import type { GiftFormReserve } from '../server/pages/reserve';
@@ -49,15 +48,10 @@ import * as copy from './copy';
 // scale is: the donor policy's style-src allows inline sheets (../../document-policy.ts).
 //
 // the attributes are strings, an absent one standing for "not set" and an empty one for a boolean
-// that is on: react 19 sets a custom element's attribute from a string. events come in through a
-// listener on the node, since react has no prop for a namespaced event name.
-
-/** the program the gift holds and whether the donor can still change it (`bg-donate:program`). */
-export type ProgramHeld = { readonly programId: string | null; readonly locked: boolean };
+// that is on: react 19 sets a custom element's attribute from a string.
 
 type DonateFormAttributes = DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & {
 	readonly form: string;
-	readonly program?: string | undefined;
 	readonly 'program-id'?: string | undefined;
 	readonly 'open-monthly'?: '' | undefined;
 	readonly 'open-tribute'?: '' | undefined;
@@ -73,8 +67,6 @@ declare module 'react' {
 
 /** `LOADER_PATH` in packages/form/src/embed/loader.ts, which the package's `exports` map does not name. */
 const LOADER_PATH = '/embed.js';
-
-const PROGRAM_EVENT = 'bg-donate:program';
 
 /** the box's column, whose `data-gift-form` is the name its sheet selects it by. */
 export const GIFT_FORM_COLUMN = '[data-gift-form]';
@@ -117,24 +109,16 @@ export type DonateFormProps = {
 	readonly config: FormConfig;
 	/**
 	 * the height of the first step `config` draws on this page, at every card width: the loader's
-	 * `giftFormReserve` ($lib/server/pages/reserve.ts), reckoned for the program select this page
-	 * leaves to the form or takes off it, and for the dedication `openTribute` opens.
+	 * `giftFormReserve` ($lib/server/pages/reserve.ts), reckoned with the program select where
+	 * `config` offers a choice, and with the dedication open where `openTribute` opens it.
 	 */
 	readonly reserve: GiftFormReserve;
-	/**
-	 * the page's own program chooser's pick: a program's id, or `''` for where it's needed most.
-	 * set, the element draws no Program select of its own; absent, it draws one where its config
-	 * offers a choice.
-	 */
-	readonly program?: string | undefined;
 	/** the program a program page was drawn for, credited whatever the form's program setting says. */
 	readonly programId?: string | undefined;
 	/** open on a monthly gift, where the config offers monthly. */
 	readonly openMonthly?: boolean | undefined;
 	/** open with the dedication open. */
 	readonly openTribute?: boolean | undefined;
-	/** the program the gift holds, on a form offering a choice of program. */
-	readonly onProgram?: ((held: ProgramHeld) => void) | undefined;
 	/**
 	 * an editor's preview: the element is defined with `config` in place of its own read, and with
 	 * no spam check. nothing in it is there to be pressed, so the caller holds it `inert`.
@@ -145,24 +129,13 @@ export type DonateFormProps = {
 export function DonateForm({
 	config,
 	reserve,
-	program,
 	programId,
 	openMonthly = false,
 	openTribute = false,
-	onProgram,
 	preview = false
 }: DonateFormProps) {
-	const node = useRef<HTMLElement>(null);
 	const hydrated = useSyncExternalStore(noChange, inBrowser, onServer);
 	const name = useId();
-
-	useEffect(() => {
-		const element = node.current;
-		if (!hydrated || onProgram === undefined || element === null) return;
-		const told = (event: Event) => onProgram((event as CustomEvent<ProgramHeld>).detail);
-		element.addEventListener(PROGRAM_EVENT, told);
-		return () => element.removeEventListener(PROGRAM_EVENT, told);
-	}, [hydrated, onProgram]);
 
 	// written as it is drawn, not in an effect: an element mounted by this render reads its config in
 	// the commit, ahead of every effect.
@@ -184,9 +157,7 @@ export function DonateForm({
 			<style>{reserveSheet(name, reserve)}</style>
 			{hydrated ? (
 				<bg-donate-form
-					ref={node}
 					form={config.formId}
-					program={program}
 					program-id={programId}
 					open-monthly={openMonthly ? '' : undefined}
 					open-tribute={openTribute ? '' : undefined}

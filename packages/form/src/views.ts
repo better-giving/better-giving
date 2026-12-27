@@ -51,6 +51,7 @@ import {
 	type UnitPill
 } from './unit';
 import { createMethodDrawer } from './method-drawer';
+import { movedWords } from './methods';
 import { createUnitPanel, type UnitChoice, type UnitPanelHandlers } from './unit-panel';
 import { isWalletMethod, type AmountDecision, type PayerField } from './value';
 import { RECONCILIATION_LABELS } from './fee';
@@ -1654,6 +1655,16 @@ export function createCard(
 	 */
 	let declinedOn: boolean | null = null;
 	/**
+	 * the rail that gave `declined`, absent where the page came back from a redirect with no rail
+	 * committed.
+	 */
+	let declinedBy: PaymentMethod | undefined;
+	/**
+	 * the rail the review step last stood on since the donor left the steps that pick one, which is what
+	 * tells a gift moved off a rail the processor ruled out (`RULE_OUT` in ./checkout.machine.ts).
+	 */
+	let stoodOn: PaymentMethod | undefined;
+	/**
 	 * whether the donor has just changed the fee decision, and it moved the total.
 	 *
 	 * what the live region says on that press, and it is the total rather than the decision: the box
@@ -3150,10 +3161,10 @@ export function createCard(
 		});
 		// the sentence, drawn under the box on every row the card has, tied to it by `aria-describedby`
 		// and `aria-errormessage` while shown so that it is read out with the field rather than found
-		// by looking for it. a grouped box carries `.ds-field-err` beside `.message` so `.ds-group-item`
-		// keeps the registry's 4px gap and 12px/16px error type. it carries no `::part()` name for the
-		// reason ./parts.ts gives for every error surface: a host who could restyle it could restyle
-		// it into nothing.
+		// by looking for it. under a grouped box it carries `.ds-field-err` beside `.message`, the
+		// registry's own markup for the row, whose 4px gap is `.ds-group-item`'s. it carries no
+		// `::part()` name for the reason ./parts.ts gives for every error surface: a host who could
+		// restyle it could restyle it into nothing.
 		const problemId = `${field.id}-problem`;
 		const message = make(doc, 'p', {
 			class: floating ? 'ds-field-err message' : 'message',
@@ -3346,7 +3357,11 @@ export function createCard(
 	stockSummary.set(null);
 	// built empty, because the sentence it carries is the rail's own decline, which `updatePayment`
 	// below writes.
-	const paymentMessage = make(doc, 'p', { class: 'message', id: 'payment-problem', hidden: true });
+	const paymentMessage = make(doc, 'p', {
+		class: 'message unboxed',
+		id: 'payment-problem',
+		hidden: true
+	});
 
 	// the offer of a one-time gift, standing in place of the payment box and the Donate button while
 	// no processor still up takes the repeating gift chosen: the box would be empty and the button
@@ -3362,11 +3377,8 @@ export function createCard(
 	oneTimeButton.addEventListener('click', () => {
 		madeOneTime = true;
 		now().oneTimeButton.onClick();
-		// the first step refuses the amount on the rail the gift moved to, and says why as its own press does.
-		if (now().state.step === 'amount') {
-			continueButton.click();
-			return;
-		}
+		// the first step refuses the amount on the rail the gift moved to, and took the caret (`update`).
+		if (now().state.step === 'amount') return;
 		// this button is hidden by the press, so the caret goes to the box, or to Donate where the rail
 		// draws nothing in the box.
 		(paymentGroup.hidden ? submitButton : payment).focus();
@@ -3506,7 +3518,7 @@ export function createCard(
 	// visible text and no live region of its own: the refusal it carries is announced through the
 	// card's one region (`announce` on the `failed` screen above), and a sentence that speaks from
 	// here as well is the same decline read out twice.
-	const failureMessage = make(doc, 'p', { class: 'message', hidden: true });
+	const failureMessage = make(doc, 'p', { class: 'message unboxed', hidden: true });
 	// a Copy's outcome is said on the card's region, again on every press: the words do not change.
 	// it is `held` under the heading it was pressed under, because the reading loop patches the
 	// card every few seconds.
@@ -4060,6 +4072,10 @@ export function createCard(
 		// below forget theirs: asking is a thing a press does, and returning to a step is not a press.
 		// without it a donor refused once carries the mark for the life of the card.
 		if (api.state.step !== 'amount') asked = false;
+		// an arrival is not a press either, except over an amount the rail the gift was moved to does not
+		// take: that amount is what the donor was brought back for, and nothing has told them so.
+		const broughtBack = advanced && step === 'amount' && missingDecisions(api).includes('cents');
+		if (broughtBack) asked = true;
 		// a press held for the coin's price is a refusal once the price has answered and left the flow on
 		// this step. a hold the donor ended with another amount or unit asks nothing. the caret stays
 		// where it is, since the donor may have moved on to another box while the price loaded.
@@ -4125,7 +4141,8 @@ export function createCard(
 		const inKind = api.gift.entry !== null;
 		const tilesRefused = amountRefused && !inKind;
 		amountMessage.set(amountMoney);
-		// a coin no longer taken and a price check that failed mark no box, so the words are red.
+		// a coin no longer taken and a price check that failed mark no box until Continue is pressed,
+		// so until then the words are red.
 		amountMessage.node.classList.toggle('unboxed', !amountRefused);
 		setHidden(noteMessage, !missingNote);
 		toggleAttribute(amountGroup, 'aria-describedby', amountWords === '' ? null : 'amount-problem');
@@ -4279,6 +4296,7 @@ export function createCard(
 		const missingFields = updateDetails(api);
 		updatePayment(api);
 		const offerArrived = updateOneTimeOffer(api);
+		const movedTo = movedRail(api.state);
 		updateStockSummary(api.state);
 		placePayment(api.state);
 		// what a numbered step was refused for, said out loud, and one sentence however many steps
@@ -4349,17 +4367,19 @@ export function createCard(
 							? { words: offerArrived }
 							: madeOneTime
 								? { words: MADE_ONE_TIME }
-								: flipped
-									? { words: totalWords, restating: 'total' }
-									: contributionSays !== null
-										? {
-												words: `${contributionSays}${totalWords}`,
-												restating: 'total',
-												restated: totalWords
-											}
-										: limitArrived
-											? { words: spokenWords(limit), restating: 'total', restated: totalWords }
-											: null;
+								: movedTo !== '' && limit === null
+									? { words: movedTo }
+									: flipped
+										? { words: totalWords, restating: 'total' }
+										: contributionSays !== null
+											? {
+													words: `${contributionSays}${totalWords}`,
+													restating: 'total',
+													restated: totalWords
+												}
+											: limitArrived
+												? { words: spokenWords(limit), restating: 'total', restated: totalWords }
+												: null;
 		// nothing is worked on while a held press waits on the donor solving the puzzle.
 		const spoken =
 			standing !== ''
@@ -4397,7 +4417,8 @@ export function createCard(
 		// what the donor arrived about: a refusal of the amount on the box holding the figure, a coin
 		// the account no longer takes on the unit pill, and a refusal of the custodian on the IRA (QCD)
 		// panel's box.
-		const refusedAmount = api.state.step === 'amount' && api.state.refusal !== undefined;
+		const refusedAmount =
+			broughtBack || (api.state.step === 'amount' && api.state.refusal !== undefined);
 		const refusedCoin =
 			api.state.step === 'amount' && api.state.coinRefusal?.code === 'coin_not_accepted';
 		// the custodian a save named, refused by the endpoint: the donor is back on this step from the
@@ -4545,9 +4566,10 @@ export function createCard(
 	 * tried, carried back to the step a Try again lands on (`carryDecline` below). nothing on this
 	 * step was pressed to earn it, and the press that did is on a screen the donor has already left.
 	 *
-	 * no press on this step is refused for the rail: it is the first step's pick, which the form takes,
-	 * and the fields it was settled with are the step before's. an IRA (QCD) press refused for its
-	 * custodian is said under that box instead (`custodianProblem` below).
+	 * no press on this step is refused here for the rail: it is the first step's pick, which the form
+	 * takes, and a press on one a processor ruled out goes to the failure screen (`railIsRuledOut` in
+	 * ./checkout.machine.ts). the fields it was settled with are the step before's. an IRA (QCD) press
+	 * refused for its custodian is said under that box instead (`custodianProblem` below).
 	 *
 	 * a press is forgotten on the way off the step, which is what `custodianProblem` reads.
 	 */
@@ -4608,6 +4630,8 @@ export function createCard(
 	 *
 	 * appearing is said on the region: it arrives whenever the processors fail, which is as likely to
 	 * be while the donor is reading the step as on the way into it, and nothing moves the caret to it.
+	 *
+	 * a caret on Donate goes to the box where the gift moves to a rail pressed there.
 	 */
 	function updateOneTimeOffer(api: DomApi): string {
 		const { state } = api;
@@ -4624,10 +4648,28 @@ export function createCard(
 				coinReviewOf(state) !== undefined ||
 				(rail !== undefined && NOTHING_IN_BOX.includes(rail))
 		);
+		const caretToBox = !offered && !limited && pressedInBox(state) && holdsCaret(submitButton);
 		setHidden(submitButton, offered || limited || pressedInBox(state));
+		if (caretToBox) payment.focus();
 		const arrived = offered && !offerDrawn;
 		offerDrawn = offered;
 		return arrived ? words : '';
+	}
+
+	/**
+	 * what the review step says where it stands on another rail than it last did, or nothing. a
+	 * processor ruling the rail out moves it there, on the step or behind a press made on it. so does a
+	 * gift made one-time, whose own words `update` says instead (`MADE_ONE_TIME`). nothing is said of a
+	 * rail that does not take the gift either, which is no way to pay it; one the total is past the most
+	 * of says that instead (`limitShown` below).
+	 */
+	function movedRail(state: State): string {
+		if (state.step === 'amount' || state.step === 'details') stoodOn = undefined;
+		if (state.step !== 'give') return '';
+		const before = stoodOn;
+		stoodOn = state.pickedMethod;
+		if (before === undefined || stoodOn === undefined || before === stoodOn) return '';
+		return state.railTakesGift ? movedWords(before, stoodOn) : '';
 	}
 
 	/**
@@ -4655,15 +4697,19 @@ export function createCard(
 	 * (`paintTakeover` below) precisely so a failure cannot survive onto the thank-you, and a
 	 * sentence held on the review step under it would be the same defect one node along.
 	 *
-	 * the first step's pick stays fixed here. what can move is `payable`, whether the provider's own
-	 * fields can charge as they stand. that is read from a frame on the provider's own origin, so
-	 * fields emptied or refilled to a state that flips it clear the sentence, and a donor whose fields
-	 * stay chargeable keeps it until they press.
+	 * it is dropped too where the step stands on another rail than the one that refused, which is a gift
+	 * moved off a rail the processor ruled out: nobody has tried the one it is on now.
+	 *
+	 * what else can move here is `payable`, whether the provider's own fields can charge as they stand.
+	 * that is read from a frame on the provider's own origin, so fields emptied or refilled to a state
+	 * that flips it clear the sentence, and a donor whose fields stay chargeable keeps it until they
+	 * press.
 	 */
 	function carryDecline(state: State): void {
 		if (state.step === 'failed') {
 			declined = state.refusedByRail === true ? state.message : '';
 			declinedOn = null;
+			declinedBy = state.method;
 			return;
 		}
 		if (state.step !== 'give') {
@@ -4671,6 +4717,7 @@ export function createCard(
 			declinedOn = null;
 			return;
 		}
+		if (declinedBy !== undefined && state.method !== declinedBy) declined = '';
 		if (declinedOn === null) declinedOn = state.payable;
 		else if (state.payable !== declinedOn) declined = '';
 	}

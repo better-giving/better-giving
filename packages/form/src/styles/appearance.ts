@@ -358,6 +358,15 @@ export function stripeAppearance(read: TokenReader): StripeAppearance {
 		invalid.boxShadow = `inset 0 0 0 ${borderWidth} ${badEdge}`;
 	}
 
+	// and the words under it, as the form's own under a red box are (`.message` in ./parts.css): the
+	// body ink at the row's size and the text box's leading. unstated, the provider draws them in
+	// `colorDanger` and a step smaller.
+	const error: Record<string, string> = {};
+	put(error, 'color', value('--_n12'));
+	put(error, 'fontSize', rowSize);
+	const errorPx = pxNumber(rowSize);
+	if (errorPx !== undefined) error.lineHeight = `${Number((errorPx * FIELD_LINE).toFixed(4))}px`;
+
 	// the same ring the rest of the form draws on a focused control, so moving from an email field
 	// into the card field does not change what focus looks like: the brand's step 8, hugging a field
 	// that carries no brand edge of its own — only a chosen rail does, and a rail is not a field.
@@ -396,6 +405,7 @@ export function stripeAppearance(read: TokenReader): StripeAppearance {
 	for (const [selector, declarations] of [
 		['.Input', frame],
 		['.Input--invalid', invalid],
+		['.Error', error],
 		['.Input:hover', inputHover],
 		['.Input--invalid:hover', invalidHover],
 		['.AccordionItem', rail],

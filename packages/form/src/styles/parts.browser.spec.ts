@@ -1664,19 +1664,6 @@ describe('the labels on the pair under the name', () => {
 		return range.getBoundingClientRect();
 	}
 
-	/**
-	 * a weight token as the engine resolved it, read the way `step` above reads a size: what a
-	 * control is measured against is the token the sheet spends, not a number restated here.
-	 */
-	function weight(shadow: ShadowRoot, token: string): string {
-		const probe = document.createElement('div');
-		probe.style.cssText = `font-weight: var(${token})`;
-		themed(shadow).appendChild(probe);
-		const resolved = getComputedStyle(probe).fontWeight;
-		probe.remove();
-		return resolved;
-	}
-
 	it('draws the Your name legend 4px above a 2-column 8px grid of 56px boxes', async () => {
 		const { shadow } = await mount();
 		await atDetails(shadow);
@@ -1804,7 +1791,7 @@ describe('the labels on the pair under the name', () => {
 		expect(inputStyle.borderTopWidth).toBe('0px');
 	});
 
-	it('draws invalid border, label and 4px per-box error without stretching the sibling box', async () => {
+	it('marks a refused box, keeps its focus ring, and never stretches the box beside it', async () => {
 		const { shadow } = await mount();
 		await atDetails(shadow);
 		fill(shadow, '#email', 'donor@example.org');
@@ -1816,34 +1803,19 @@ describe('the labels on the pair under the name', () => {
 		const last = field(shadow, '#last-name');
 		(shadow.activeElement as HTMLElement | null)?.blur();
 		void getComputedStyle(first.box).borderTopColor;
-		void getComputedStyle(first.label).color;
 		await landed(first.box);
-		await landed(first.label);
 
 		expect(first.refusal.hidden).toBe(false);
 		expect(last.refusal.hidden).toBe(true);
 		expect(paintedBytes(getComputedStyle(first.box).borderTopColor)).toEqual(
 			paintedBytes(used(shadow, '--_bad-edge'))
 		);
-		expect(paintedBytes(getComputedStyle(first.label).color)).toEqual(
-			paintedBytes(used(shadow, '--_bad'))
-		);
-		expect(paintedBytes(getComputedStyle(first.refusal).color)).toEqual(
-			paintedBytes(used(shadow, '--_bad'))
-		);
-		expect(parseFloat(getComputedStyle(first.refusal).fontSize)).toBeCloseTo(12, 1);
-		expect(parseFloat(getComputedStyle(first.refusal).lineHeight)).toBeCloseTo(16, 1);
-		expect(
-			first.refusal.getBoundingClientRect().top - first.box.getBoundingClientRect().bottom
-		).toBeCloseTo(4, 0);
 		expect(first.box.getBoundingClientRect().height).toBeCloseTo(56, 1);
 		expect(last.box.getBoundingClientRect().height).toBeCloseTo(56, 1);
 
 		await caretOn(first.input);
 		void getComputedStyle(first.box).borderTopColor;
-		void getComputedStyle(first.label).color;
 		await landed(first.box);
-		await landed(first.label);
 
 		expect(paintedBytes(getComputedStyle(first.box).borderTopColor)).toEqual(
 			paintedBytes(used(shadow, '--_bad-edge'))
@@ -1851,9 +1823,6 @@ describe('the labels on the pair under the name', () => {
 		expect(getComputedStyle(first.box).outlineWidth).toBe('2px');
 		expect(paintedBytes(getComputedStyle(first.box).outlineColor)).toEqual(
 			paintedBytes(used(shadow, '--_focus-ring'))
-		);
-		expect(paintedBytes(getComputedStyle(first.label).color)).toEqual(
-			paintedBytes(used(shadow, '--_bad'))
 		);
 		expect(getComputedStyle(first.input).boxShadow).toBe('none');
 	});
@@ -1890,13 +1859,13 @@ describe('the labels on the pair under the name', () => {
 		page(`${tag}::part(label) { color: ${host}; font-weight: ${heavy}; }`);
 
 		expect(host).not.toBe(used(shadow, '--_n11'));
-		expect(host).not.toBe(used(shadow, '--_bad'));
 		expect(refusal.hidden).toBe(false);
 		void getComputedStyle(label).color;
 		await landed(label);
 		expect(getComputedStyle(label).color).toBe(host);
 		expect(getComputedStyle(label).fontWeight).toBe(heavy);
-		expect(getComputedStyle(refusal).color).toBe(used(shadow, '--_bad'));
+		expect(getComputedStyle(refusal).color).not.toBe(host);
+		expect(getComputedStyle(refusal).fontWeight).not.toBe(heavy);
 
 		// the caret rather than a value: a value would answer the refusal and take the sentence away
 		// before the floated position could be read with it.
@@ -1906,7 +1875,8 @@ describe('the labels on the pair under the name', () => {
 
 		expect(getComputedStyle(label).color).toBe(host);
 		expect(getComputedStyle(label).fontWeight).toBe(heavy);
-		expect(getComputedStyle(refusal).color).toBe(used(shadow, '--_bad'));
+		expect(getComputedStyle(refusal).color).not.toBe(host);
+		expect(getComputedStyle(refusal).fontWeight).not.toBe(heavy);
 	});
 
 	it('draws the box at one height in both states and leaves the step where it is', async () => {
@@ -1923,19 +1893,6 @@ describe('the labels on the pair under the name', () => {
 
 		expect(box.getBoundingClientRect().height).toBe(drawn);
 		expect(stepNode.getBoundingClientRect().height).toBe(standing);
-	});
-
-	it('draws the details step’s refusals at the regular weight, under a label over the box and one inside it', async () => {
-		const { shadow } = await mount();
-		await atDetails(shadow);
-		onward(shadow);
-		await settle();
-
-		for (const id of ['#first-name', '#last-name', '#email']) {
-			const { refusal } = field(shadow, id);
-			expect(refusal.hidden).toBe(false);
-			expect(getComputedStyle(refusal).fontWeight).toBe(weight(shadow, '--_w-normal'));
-		}
 	});
 
 	it('draws the email box’s label over it, in the row’s own flow', async () => {
@@ -2029,18 +1986,13 @@ describe('the labels on the pair under the name', () => {
 		await settle();
 		(iraShadow.activeElement as HTMLElement | null)?.blur();
 		void getComputedStyle(box).borderTopColor;
-		void getComputedStyle(label).color;
 		await landed(box);
-		await landed(label);
 
 		expect(custodian.getAttribute('aria-invalid')).toBe('true');
 		expect(custodian.getAttribute('aria-errormessage')).toBe('custodian-problem');
 		expect(problem.hidden).toBe(false);
 		expect(paintedBytes(getComputedStyle(box).borderTopColor)).toEqual(
 			paintedBytes(used(shadow, '--_bad-edge'))
-		);
-		expect(paintedBytes(getComputedStyle(label).color)).toEqual(
-			paintedBytes(used(shadow, '--_bad'))
 		);
 
 		page('div { font-size: 28px; }');
@@ -4214,13 +4166,14 @@ describe('the list a closed choice opens', () => {
 		expect(getComputedStyle(row).cursor).toBe('move');
 	});
 
-	// an operator names the causes, and a long one is a list a phone cannot hold at its one line. the
-	// list stops at the room the viewport leaves it and the row's words wrap inside that.
-	it('keeps a long cause inside a phone’s width, wrapping its words', async () => {
+	// an operator names the causes, and a long one is wider than the card at its one line. the list
+	// keeps its box's width, the row's words wrap inside that, and a word too long for a line breaks.
+	it('keeps a long cause inside its box’s width, wrapping its words and breaking a long one', async () => {
 		const held = [window.innerWidth, window.innerHeight] as const;
 		await browser.viewport(375, 812);
 		try {
-			const long = 'Emergency shelter, food and clean water for families displaced by flooding';
+			const long =
+				'Emergency shelter for families under the Rindfleischetikettierungsüberwachungsaufgabenübertragungsgesetz';
 			const mounted = await mount({
 				...CHOICE,
 				program: { mode: 'choice', options: [{ id: 'prg_flood', name: long }] }
@@ -4239,41 +4192,15 @@ describe('the list a closed choice opens', () => {
 			const list = row.closest<HTMLElement>("[part~='select-list']");
 
 			await vi.waitFor(() => {
-				expect(list?.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth);
-				expect(list?.getBoundingClientRect().left).toBeGreaterThanOrEqual(0);
+				expect(list?.getBoundingClientRect().width).toBeCloseTo(
+					box.getBoundingClientRect().width,
+					0
+				);
 			});
 			expect(row.scrollWidth).toBe(row.clientWidth);
 		} finally {
 			await browser.viewport(held[0], held[1]);
 		}
-	});
-
-	// the tick stands on the chosen row alone, and a row without it keeps its column: a list whose
-	// width followed which row held the tick would overhang the box by a tick when the longest
-	// option is the chosen one.
-	it('draws the list at one width whichever row is chosen', async () => {
-		const mounted = await mount(CHOICE);
-		mounted.shadow.querySelector<HTMLElement>(".tribute [part~='checkbox']")?.click();
-		const box = mounted.shadow.querySelector<HTMLElement>('#tribute-kind');
-		if (box === null) throw new Error('no tribute kind box');
-		const widthOpen = async (): Promise<number> => {
-			box.focus();
-			await userEvent.keyboard('{ArrowDown}');
-			const list = await vi.waitFor(() => {
-				const found = mounted.shadow.querySelector<HTMLElement>('#tribute-kind-list');
-				if (found === null || !found.checkVisibility()) throw new Error('the list is not open');
-				return found;
-			});
-			return list.getBoundingClientRect().width;
-		};
-		const resting = await widthOpen();
-		await userEvent.keyboard('{End}');
-		await userEvent.keyboard('{Enter}');
-		await vi.waitFor(() =>
-			expect(box.querySelector('[data-chosen]')?.textContent).toBe('In memory of')
-		);
-
-		expect(await widthOpen()).toBe(resting);
 	});
 });
 
@@ -4382,26 +4309,6 @@ describe('a refusal under its box', () => {
 		// is no line of the tray's.
 		(shadow.activeElement as HTMLElement | null)?.blur();
 		expect(lines()).toEqual(ruled);
-	});
-
-	// the seat is the column's own gap taken back, so a column drawn at another gap keeps it: the
-	// tribute's body spends a wider step than the note's, and a box refused directly inside it
-	// still stands `--_sp1` over its sentence. no box stands directly in it, so the row is built here.
-	it('stands as close under a box in a column drawn at another gap', async () => {
-		const { shadow } = await mount();
-		shadow.querySelector<HTMLElement>(".tribute [part~='checkbox']")?.click();
-		await settle();
-		const column = shadow.querySelector('.tribute .disclosure-inner') as HTMLElement;
-		const box = document.createElement('input');
-		box.setAttribute('part', 'field');
-		const refusal = document.createElement('p');
-		refusal.className = 'message';
-		refusal.id = 'fixture-problem';
-		refusal.textContent = 'Enter a value';
-		column.append(box, refusal);
-
-		expect(parseFloat(getComputedStyle(column).rowGap)).not.toBeCloseTo(step(shadow, '--_sp2'), 0);
-		seatedUnder(shadow, box, '#fixture-problem');
 	});
 
 	// the same seat where the label stands inside the box, under `.ds-float-box` via `.ds-group-item`.

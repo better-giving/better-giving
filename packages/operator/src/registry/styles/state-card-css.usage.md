@@ -2,7 +2,7 @@
 
 Registry item `state-card-css` (files: `styles/state-card-css.css`; depends on `variables`, `button-css` and `spinner-css`). Plain CSS: no Tailwind. The look of the React `state-card` item.
 
-Each state renders its own standalone card. Swap it directly in place of a standalone data table (the `table-css` item) or list with no outer card wrapper (the `card-css` item), keeping surrounding headings, actions and notes closely grouped outside it.
+Each state renders its own standalone card. Swap it directly in place of a standalone data table (the `table-css` item) or list with no outer card wrapper (the `card-css` item), keeping the heading group (heading, description, links, actions) outside the card, 12px (`0.75rem`) from its edge, with the heading and description 4px (`0.25rem`) apart and no margins of their own, so the heading group stays put when the state changes. In an embed that sets `--ds-rem`, write them as `calc(0.75 * var(--ds-rem, 1rem))` and `calc(0.25 * var(--ds-rem, 1rem))`.
 
 ## Markup contract
 

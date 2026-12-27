@@ -342,6 +342,22 @@ it('marks every refusal at its box from the first press, and posts nothing', asy
 	expect(messageUnder(box(root, 'donor_search'))).toBe(NO_DONOR);
 });
 
+it('lets go of the line a cleared method refusal leaves, once a press passes', async () => {
+	const { root } = screen();
+	const line = () =>
+		[...root.querySelectorAll('fieldset p')].some((p) => p.textContent === 'required');
+	await pressAdd(root);
+	await fillGift(root);
+
+	// the choice cleared the words and their line is still there, so no choice moved.
+	expect(root.querySelector('[id$="method-err"]')).toBeNull();
+	expect(line()).toBe(true);
+
+	await pressAdd(root);
+	expect(root.querySelector('dialog')).not.toBeNull();
+	expect(line()).toBe(false);
+});
+
 /** a donor picked and every box of the gift filled. */
 async function fillGift(root: HTMLElement): Promise<void> {
 	await searchFor(root, 'margaret');

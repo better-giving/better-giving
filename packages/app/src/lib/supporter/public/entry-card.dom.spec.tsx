@@ -91,9 +91,7 @@ function props(over: Partial<PageViewProps> = {}): PageViewProps {
 		sharing: { message: '', url: 'https://give.example.org/donate' },
 		goal: null,
 		money: { locale: 'en-US', currency: 'USD' },
-		programs: [],
-		programMode: 'none',
-		donationBox: () => <div data-testid="box">the donation box</div>,
+		donationBox: <div data-testid="box">the donation box</div>,
 		...over
 	};
 }
