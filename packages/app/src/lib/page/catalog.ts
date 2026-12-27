@@ -30,7 +30,7 @@ import { VIDEOS_MAX, YOUTUBE_VIDEO_ID } from './videos';
 
 export { AMOUNT_LABEL_MAX, GOAL_MINOR_MAX, VIDEOS_MAX };
 
-/** holds "Donate to " and the longest legal name, so the default Donation page always fits. */
+/** the longest title a page holds, and the longest name a campaign takes. */
 export const HEADING_MAX = 250;
 export const LEDE_MAX = 400;
 export const TIERS_MAX = 6;

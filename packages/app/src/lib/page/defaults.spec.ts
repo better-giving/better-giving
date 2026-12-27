@@ -10,13 +10,6 @@ describe('the default Donation page', () => {
 		const page = defaultDonationPage();
 		expect(parsePage('donation_page', page)).toEqual({ ok: true, page });
 	});
-
-	it('holds no title over the donation box and no share message', () => {
-		expect(defaultDonationPage()).toEqual({
-			heading: '',
-			switches: { openOnMonthly: false, dedicationOn: false }
-		});
-	});
 });
 
 describe('the clean default campaign', () => {

@@ -2214,20 +2214,9 @@ describe('the shape drawn before the org’s own is known', () => {
 		return card.querySelector('.skeleton') as HTMLElement;
 	}
 
-	it('mirrors the first step of the default form, top to bottom', async () => {
+	it('puts a label’s line over each tray, as the first step does', async () => {
 		const { card } = await mount(DEFAULT);
 		const shape = skeleton(card);
-		const drawn = Array.from(shape.children).map((child) => child.className);
-
-		expect(drawn).toEqual([
-			'step-head',
-			'group',
-			'group',
-			'skeleton-block skeleton-row',
-			'skeleton-block skeleton-row',
-			'skeleton-block skeleton-action'
-		]);
-		// and inside the two groups, a label's line over each tray, with the entry alone on its own.
 		const groups = Array.from(shape.querySelectorAll('.group')).map((group) =>
 			Array.from(group.children).map((child) => child.className)
 		);

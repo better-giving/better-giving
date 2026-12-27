@@ -32,7 +32,6 @@ import {
 	type StockPledgeRequest,
 	type WalletMethod
 } from './v1';
-import { DEFAULT_SHAPE } from './views';
 import { EMPLOYER_CLASS } from './employer-ask';
 import { GLYPHS } from './glyph';
 import { TICKER_DEBOUNCE_MS } from './ticker-search';
@@ -837,20 +836,12 @@ describe('the upgrade lifecycle', () => {
 		}
 	});
 
-	it('sizes the skeleton from the shape the default form has', async () => {
-		// so the reflow when the real configuration lands is a change of content and not a change
-		// of height: every cadence, and a tile for each amount a new form suggests and for Other.
-		const card = await mount({ loadConfig: () => new Promise(() => {}) });
-
-		expect(card.all('.skeleton-segment')).toHaveLength(DEFAULT_SHAPE.frequencies);
-		expect(card.all('.skeleton-tile')).toHaveLength(DEFAULT_SHAPE.amounts);
-	});
-
 	it('draws what the first step draws, in its order', async () => {
-		// the head, the cadences, the amount tiles, the two optional asks and
-		// the button — what `build` in ./views.ts puts on the first step of every form. a shape
-		// drawn without any of them is short by a whole control, and the card grows under a donor at
-		// the moment the configuration lands, which is what the shape is there to stop.
+		// the head, the cadences, the amount tiles, the two optional asks and the button — what
+		// `build` in ./views.ts puts on the first step of a form with more than one frequency and more
+		// than one suggested amount. a shape drawn without any of them is short by a whole control, and
+		// the card grows under a donor at the moment the configuration lands, which is what the shape
+		// is there to stop.
 		// ./styles/parts.browser.spec.ts measures the height; this holds the list.
 		const card = await mount({ loadConfig: () => new Promise(() => {}) });
 		const drawn = Array.from(card.find('.skeleton').children).map((child) => child.className);

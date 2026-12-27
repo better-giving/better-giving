@@ -53,9 +53,9 @@ import { isWordmark, MAIN_ID, SiteNav } from './site-nav';
 //   - letter: wide, the banner stands over the name, and the box beside the two of them.
 //   - feature: the cover runs the page's width at every width, the saved banner or the brand's own
 //     band; wide, the box stands over its right side.
-//   a heading saved for the page heads the box there. the name is always drawn there, so the logo
-//   beside it says nothing of its own, and a logo the site nav would let stand in for the name is
-//   drawn whole at its own shape rather than in the square.
+//   a heading saved for the page heads the box there. the name is always drawn there beside
+//   the logo, and a logo the site nav would let stand in for the name is drawn whole at its own shape
+//   rather than in the square.
 //
 // while Supporter fundraisers is on (`fundraiserEntry`), the entry card that starts one stands
 // after the whole layout, on a plane of its own. under the profile head it is the grid's last part,

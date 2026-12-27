@@ -46,7 +46,7 @@ describe('the layout / is drawn in, by the worked cases', () => {
 			'none'
 		],
 		[
-			'Banner, mission and vision (332), four videos, 48 messages',
+			'Mission and vision (332), four videos, 48 messages',
 			{ ...MISSION_AND_VISION, videos: videos(4), messages: { total: 48 } },
 			332,
 			5,

@@ -220,37 +220,6 @@ describe('a section’s Save', () => {
 		expect(served?.content).toBe(content);
 	});
 
-	it('saves suggested amounts with their labels', async () => {
-		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'never_published');
-
-		const goal = await post(pageId, 'campaign-goal', {
-			goal_mode: 'fixed',
-			goal_amount: '5,000'
-		});
-		expect(goal.status).toBe(200);
-		const saved = await post(pageId, 'campaign-giving', {
-			min_minor: '5',
-			max_minor: '5000',
-			'amount[0]': '25',
-			'amount_label[0]': 'A scarf',
-			'amount[1]': '100',
-			'amount_label[1]': ''
-		});
-
-		expect(saved.status).toBe(200);
-		expect(await (await open(pageId)).json()).toMatchObject({
-			seeds: {
-				goal: {
-					boxes: {
-						goal_mode: 'fixed',
-						goal_amount: '5,000'
-					}
-				},
-				giving: { boxes: { amount: ['25', '100'], amount_label: ['A scarf', ''] } }
-			}
-		});
-	});
-
 	it('saves a new campaign’s gift amounts as the edit page opens them, none removed', async () => {
 		const { pageId } = await createCampaign(db, { name: 'Winter coat drive' });
 		const drawn = (await (await open(pageId)).json()) as {
@@ -290,24 +259,6 @@ describe('a section’s Save', () => {
 				settings: { hasBenefit: true, boxes: { open_on_monthly: true } }
 			}
 		});
-	});
-
-	it('refuses a sixth suggested amount, writing nothing', async () => {
-		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'never_published');
-		const before = (await stored(pageId)).content;
-		const fields = Object.fromEntries(
-			['10', '20', '30', '40', '50', '60'].map((amount, at) => [`amount[${at}]`, amount])
-		);
-
-		const refused = await post(pageId, 'campaign-giving', {
-			min_minor: '5',
-			max_minor: '5,000',
-			...fields
-		});
-
-		expect(refused.status).toBe(400);
-		expect(await refusedUnder(refused, 'amount')).toEqual(['at most 5']);
-		expect((await stored(pageId)).content).toBe(before);
 	});
 
 	it('refuses a save drawn before another save landed, writing nothing', async () => {

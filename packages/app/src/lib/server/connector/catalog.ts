@@ -5,8 +5,8 @@ import { CONTENT_KEYS, type ContentKey } from './campaigns';
 
 // `content.catalog`: every content key a page holds, what it shows a donor, and the JSON Schema of
 // its value as the page rule holds it (../../page/catalog.ts), so a chat writes content the rule
-// takes; how the page picks its layout from that content, since no chat picks one; and when donors
-// see an edit, since no step stands between one and a published page. a campaign
+// takes; how each page picks its layout, since no chat picks one; and when donors see an edit, since
+// no step stands between one and a published page. a campaign
 // holds every key, the donation page its heading alone. a page's own rules beyond a key's shape are
 // refused at the write, naming the key.
 

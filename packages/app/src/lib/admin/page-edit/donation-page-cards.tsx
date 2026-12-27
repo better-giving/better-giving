@@ -94,8 +94,8 @@ function DonationPageGeneralCardFields({ seed, version }: CardProps<DonationPage
 			<fieldset className="adm-fieldset adm-home-banner" aria-describedby={`${id}-banner-hint`}>
 				<legend className="adm-fieldset__legend">Banner</legend>
 				<p className="adm-hint" id={`${id}-banner-hint`}>
-					At least {BANNER_WIDTH_MIN.toLocaleString('en-US')} pixels wide. Phones show only the
-					middle, so keep faces and words there.
+					At least {BANNER_WIDTH_MIN.toLocaleString('en-US')} pixels wide. Phones can trim the
+					sides, so keep faces and words near the middle.
 				</p>
 				<BannerPicker
 					noun="photo"
