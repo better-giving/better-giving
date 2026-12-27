@@ -161,6 +161,34 @@ describe('hydrating the server’s html', () => {
 	});
 });
 
+describe('the column’s height', () => {
+	// webkit lays the column out before it styles what is new inside it: the element, and then the
+	// form's wait once the element is defined. a height let go before that shortens the page under a
+	// donor scrolled to its end.
+	it('stays at the box’s through the swap, until the element is defined', async () => {
+		/** what the column is held at, each time the page is laid out. */
+		const layouts: (string | undefined)[] = [];
+		vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(() => {
+			layouts.push(document.querySelector<HTMLElement>(GIFT_FORM_COLUMN)?.style.minHeight);
+			return 411;
+		});
+		let define = () => {};
+		vi.spyOn(customElements, 'whenDefined').mockReturnValue(
+			new Promise((resolve) => {
+				define = () => resolve(HTMLElement);
+			})
+		);
+		const { host } = await hydrateUpgraded(<DonateForm {...BOX} />);
+		const column = host.querySelector<HTMLElement>(GIFT_FORM_COLUMN);
+		expect(column?.querySelector('bg-donate-form')).not.toBeNull();
+		expect(column?.style.minHeight).toBe('411px');
+		layouts.length = 0;
+		define();
+		await vi.waitFor(() => expect(column?.style.minHeight).toBe(''));
+		expect(layouts).toEqual(['411px']);
+	});
+});
+
 describe('the mounted element', () => {
 	it('loads the element through the same-origin loader and defines nothing itself', () => {
 		// a document of its own: react keeps one hoisted script per document for the run, so the

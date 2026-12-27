@@ -4,6 +4,8 @@ import {
 	type HTMLAttributes,
 	useEffect,
 	useId,
+	useLayoutEffect,
+	useRef,
 	useSyncExternalStore
 } from 'react';
 import type { GiftFormReserve } from '../server/pages/reserve';
@@ -166,8 +168,26 @@ export function DonateForm({
 		});
 	}, [preview]);
 
+	// the column keeps the box's height while the element takes its place and until it is defined.
+	// webkit lays this container out before it styles what is new inside it, so without the hold the
+	// page is briefly shorter by the whole form, and a donor scrolled near its end is moved up.
+	const column = useRef<HTMLDivElement>(null);
+	useLayoutEffect(() => {
+		const held = column.current;
+		if (held === null) return;
+		if (!hydrated) {
+			held.style.minHeight = `${held.offsetHeight}px`;
+			return;
+		}
+		void customElements.whenDefined('bg-donate-form').then(() => {
+			// the form's wait is laid out under the held height first, so letting go moves nothing.
+			void held.offsetHeight;
+			held.style.minHeight = '';
+		});
+	}, [hydrated]);
+
 	return (
-		<div data-gift-form={name}>
+		<div data-gift-form={name} ref={column}>
 			{preview ? null : <script src={LOADER_PATH} async />}
 			{/* plain children: react's server renderer leaves quotes in a `<style>` as they are. */}
 			<style>{reserveSheet(name, reserve)}</style>
