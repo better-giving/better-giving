@@ -44,6 +44,7 @@ import type { Failure } from '../checkout.machine';
 import { giftCurrency } from '../currency';
 import type { CheckoutPorts, ConfirmOutcome } from '../ports';
 import {
+	FREQUENCIES,
 	PAYPAL_SDK_PATH,
 	type FormConfig,
 	type Frequency,
@@ -51,7 +52,7 @@ import {
 	type Quote,
 	type QuoteRequest
 } from '../v1';
-import { frequenciesOn } from '../value';
+import { frequenciesOn, type RuledOut } from '../value';
 import { INJECTING_NONCE } from './nonce';
 import { UNCONFIRMABLE, UNSTATED_DECLINE } from './outcome';
 import { isPaypalRail, type PaypalRail } from './rails';
@@ -682,6 +683,11 @@ function sharedInstance(
  * `onUnavailable` is called at most once and says the button is not coming up. the four routes to
  * it are the ones `NO_BUTTON` names.
  *
+ * `onRuledOut` is handed the gifts this donor cannot make through PayPal, as each answer lands and ahead
+ * of `onUnavailable` or `onUnrepeatable` where the same answer leads to either: every cadence of a rail
+ * with no session to open a window in, and PayPal's own repeating ones wherever `onUnrepeatable` is
+ * called.
+ *
  * `onUnrepeatable` is called at most once and says PayPal is up and will not start a repeating gift
  * on this page, so its row stays off one for good: the subscription component would not load or
  * carries no session, PayPal's own read answered no or failed, or that read was still out at its
@@ -694,6 +700,7 @@ export function createPaymentSurface(
 	mount: HTMLElement,
 	onRail: (rail: PaymentMethod | null) => void,
 	onUnavailable: (failure: Failure) => void,
+	onRuledOut: (ruledOut: RuledOut) => void,
 	onUnrepeatable: (failure: Failure) => void,
 	seam?: PaypalSeam
 ): PaypalPaymentSurface {
@@ -957,6 +964,7 @@ export function createPaymentSurface(
 		if (unrepeatable || stopped) return;
 		unrepeatable = true;
 		if (reason !== undefined) report(UNREPEATABLE, reason);
+		onRuledOut({ paypal: FREQUENCIES.filter(repeats) });
 		onUnrepeatable({ message: NO_REPEAT });
 	}
 
@@ -1117,14 +1125,6 @@ export function createPaymentSurface(
 		if (stopped) return null;
 
 		const drawn = rails.filter((rail) => eligible.isEligible(FUNDING[rail]));
-		if (drawn.length === 0) {
-			// the only case where an eligibility answer becomes visible to a donor at all. the server
-			// names what the deployment sells on and the browser narrows it to what this donor can pay
-			// with; with nothing left there is no button, and a card with no way to pay has to say so.
-			unavailable(noButtonFix('no rail this form offers can be paid with from this device'));
-			return null;
-		}
-
 		const sessions = new Map<PaypalRail, PaypalSessionLike>();
 		for (const rail of drawn) {
 			// these answer the return claim alone; a press opens its window on a session of its own,
@@ -1136,8 +1136,19 @@ export function createPaymentSurface(
 			);
 			if (session !== undefined) sessions.set(rail, session);
 		}
+		const lost = rails.filter((rail) => !sessions.has(rail));
+		if (lost.length > 0) onRuledOut(Object.fromEntries(lost.map((rail) => [rail, FREQUENCIES])));
 		if (sessions.size === 0) {
-			unavailable(noButtonFix('the started SDK carried no session for any rail this form offers'));
+			// the server names what the deployment sells on and the browser narrows it to what this donor
+			// can pay with; with nothing left there is no button, and a card with no way to pay has to say
+			// so.
+			unavailable(
+				noButtonFix(
+					drawn.length === 0
+						? 'no rail this form offers can be paid with from this device'
+						: 'the started SDK carried no session for any rail this form offers'
+				)
+			);
 			return null;
 		}
 

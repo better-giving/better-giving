@@ -164,6 +164,11 @@ export function continueLabel(method: PaymentMethod): string {
 	return `Continue with ${CONTINUE_NAMES[method]}`;
 }
 
+/** the review step's words once the processor rules `from` out and the gift stands on `to` instead. */
+export function movedWords(from: PaymentMethod, to: PaymentMethod): string {
+	return `${PAYMENT_METHOD_LABELS[from]} isn’t available for this gift. You can pay with ${CONTINUE_NAMES[to]}.`;
+}
+
 /** the gifts a rail makes, in the middle of a sentence: "Venmo gifts". */
 export function railGifts(method: PaymentMethod): string {
 	return `${CONTINUE_NAMES[method]} gifts`;

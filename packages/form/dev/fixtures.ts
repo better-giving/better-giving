@@ -843,6 +843,7 @@ export function devRuntime(
 						steering = send;
 					},
 					repeatingUnavailable: surface.repeatingUnavailable,
+					ruledOut: surface.ruledOut,
 					show: surface.show,
 					wallets: (listener) =>
 						listener(config.formId === DIRECTION.formId ? ['apple_pay', 'google_pay'] : []),
