@@ -2340,7 +2340,8 @@ describe('the arms a crypto payment has nothing behind', () => {
 				provider().replaceWebhookEndpoint('1', 'https://donate.example.org/api/nowpayments/webhook')
 		],
 		['listWalletDomains', () => provider().listWalletDomains()],
-		['registerWalletDomain', () => provider().registerWalletDomain('donate.example.org')]
+		['registerWalletDomain', () => provider().registerWalletDomain('donate.example.org')],
+		['readApproval', () => provider().readApproval('5O190127TN364715T')]
 	])('answers %s as unsupported, asking NOWPayments nothing', async (_name, ask) => {
 		const calls = serving(() => undefined);
 

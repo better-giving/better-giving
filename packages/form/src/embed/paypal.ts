@@ -20,9 +20,11 @@
 // check and the served `venmo-payments` bundle carries none, the installed types carry none, and
 // PayPal's published guidance says nothing either way. settling it needs a real app switch on a
 // physical handset against a live account, which nothing in this repository can do. so the PayPal
-// rail's return on a one-time gift is wired (`claimReturn` below) and a Venmo return arriving
-// through neither callback is `indeterminate` — a re-read rather than a second charge — and that is
-// the safe direction rather than a working one.
+// rail's return on a one-time gift is wired (`claimReturn` below). a Venmo return arriving through
+// neither callback leaves the confirmation waiting until PayPal reports a cancel, which is read back
+// (`outcomeOfClosing`): its window closed, or, on Android, where the Venmo bundle does not watch for
+// that, Cancel Payment on the overlay over this page. a page loaded afresh knows nothing of the gift
+// and starts at the first step.
 //
 // **a repeating gift's window has no return to pick up.** the served `paypal-subscriptions` bundle
 // opens its window as a popup, a modal or a payment handler and never by leaving the page, and it
@@ -46,6 +48,7 @@ import type { CheckoutPorts, ConfirmOutcome } from '../ports';
 import {
 	FREQUENCIES,
 	PAYPAL_SDK_PATH,
+	type ApprovalState,
 	type FormConfig,
 	type Frequency,
 	type PaymentMethod,
@@ -120,9 +123,9 @@ const SETUP_FAULT_PREFIX = 'ERR_INIT_';
 /**
  * how one attempt at PayPal's window ended, as the four shapes this module can observe.
  *
- * `silent` is `start()` resolving with no callback having fired, and it is a real ending rather
- * than a missing branch: the surface cannot name what happened, and the two directions out of it
- * cost different things — see `outcomeOfTermination`.
+ * `silent` is an attempt nothing will answer any more: the flow or the card let go of its window, a
+ * return was resumed and no callback fired, or a closed window could not be read back. `start()`
+ * resolving is none of these four — see `openWindow` in `createPaymentSurface`.
  */
 export type Termination =
 	| { readonly kind: 'approved' }
@@ -139,10 +142,15 @@ export type Termination =
  * attempt can end is an answer nobody has, because the payer may have pressed Pay Now a moment
  * before the connection went, and `indeterminate` in ../ports.ts is exactly that state.
  *
+ * the cancel callback alone does not rule that press out either: PayPal fires it too where the
+ * window closed before its approval was heard here. so a cancel on a window that was handed
+ * something to approve is read back first (`outcomeOfClosing` in `createPaymentSurface`), and the
+ * `cancelled` row below is the answer where nothing was handed over or nothing was approved.
+ *
  * the two mistakes are not symmetric and that is what decides every unnamed case. a wrong
- * `unfinished` or a wrong `indeterminate` costs a donor a press or a re-read; a wrong `declined`
- * puts a Retry in front of them, and that press mints a **second order** — or a second subscription
- * — beside one PayPal already holds the payer's approval for.
+ * `indeterminate` costs a donor a re-read; a wrong `unfinished` or a wrong `declined` puts the form
+ * or a Retry in front of them, and that press mints a **second order** — or a second subscription —
+ * beside one PayPal already holds the payer's approval for.
  *
  * approval is `processing` and never `succeeded`: the browser never collects on this rail — a
  * one-time order is captured by the server during the reconciliation read the
@@ -683,6 +691,9 @@ function sharedInstance(
  * `onUnavailable` is called at most once and says the button is not coming up. the four routes to
  * it are the ones `NO_BUTTON` names.
  *
+ * `readApproval` asks the deployment whether the donor approved the order or subscription a token
+ * names, since no call a client id can make answers it here. a rejection is an answer nobody has.
+ *
  * `onRuledOut` is handed the gifts this donor cannot make through PayPal, as each answer lands and ahead
  * of `onUnavailable` or `onUnrepeatable` where the same answer leads to either: every cadence of a rail
  * with no session to open a window in, and PayPal's own repeating ones wherever `onUnrepeatable` is
@@ -702,6 +713,7 @@ export function createPaymentSurface(
 	onUnavailable: (failure: Failure) => void,
 	onRuledOut: (ruledOut: RuledOut) => void,
 	onUnrepeatable: (failure: Failure) => void,
+	readApproval: (paymentToken: string) => Promise<ApprovalState>,
 	seam?: PaypalSeam
 ): PaypalPaymentSurface {
 	/** the rails on offer that this processor settles, and never the whole offered list. */
@@ -850,7 +862,7 @@ export function createPaymentSurface(
 	 *
 	 * so every later signal is dropped rather than merged — which covers the ordinary orderings too:
 	 * PayPal fires its completion callback behind its own cancel, and an attempt already answered
-	 * `unfinished` must not be reopened as an answer nobody has.
+	 * `cancelled` must not be reopened as an answer nobody has.
 	 */
 	function begin(): Attempt {
 		let settle: (termination: Termination) => void = () => {};
@@ -1242,9 +1254,8 @@ export function createPaymentSurface(
 	 * resume port to answer with.
 	 *
 	 * it covers a one-time gift on the PayPal rail alone. the served Venmo bundle carries no such
-	 * check and neither do its types, so a Venmo app-switch return arrives through neither callback
-	 * and `resume` below answers it as an answer nobody has — a re-read rather than a second charge.
-	 * a repeating gift's window never leaves the page, so it has no return to claim (this file's
+	 * check and neither do its types, so a Venmo app-switch return is not claimed here, and a
+	 * repeating gift's window never leaves the page, so it has no return to claim (this file's
 	 * header).
 	 */
 	async function claimReturn(session: PaypalSessionLike): Promise<void> {
@@ -1271,9 +1282,13 @@ export function createPaymentSurface(
 	 * PayPal's window on a session of its own, handed `approval` — or nothing where the rail is not
 	 * drawn, or the started SDK carries no session for the gift's cadence.
 	 *
-	 * the session's callbacks and `start()`'s own settling answer this window's attempt alone. it is
-	 * synchronous from end to end, and reads `live` rather than awaiting it, because it runs inside a
-	 * press and an `await` of anything unsettled spends that press's transient activation.
+	 * the session's callbacks and a `start()` that rejects answer this window's attempt alone. a
+	 * `start()` that resolves answers nothing: PayPal's reference says it resolves when the flow
+	 * ends, and the served core resolves it once the window shows its checkout, with the donor still
+	 * in front of it and the callbacks yet to come.
+	 *
+	 * it is synchronous from end to end, and reads `live` rather than awaiting it, because it runs
+	 * inside a press and an `await` of anything unsettled spends that press's transient activation.
 	 */
 	function openWindow(
 		rail: PaypalRail,
@@ -1292,10 +1307,9 @@ export function createPaymentSurface(
 		);
 		if (session === undefined) return null;
 		pressSessions.add(session);
-		session.start({ presentationMode: 'auto' }, approval).then(
-			() => attempt.answer({ kind: 'silent' }),
-			(thrown: unknown) => attempt.answer(thrownTermination(thrown))
-		);
+		session
+			.start({ presentationMode: 'auto' }, approval)
+			.catch((thrown: unknown) => attempt.answer(thrownTermination(thrown)));
 		return { session, attempt };
 	}
 
@@ -1314,6 +1328,28 @@ export function createPaymentSurface(
 		}
 	}
 
+	/** what a window waits on until its order or subscription is handed over or refused. */
+	type Handover = {
+		readonly release: (paymentToken: string) => void;
+		readonly refuse: (reason: unknown) => void;
+	};
+	type WaitingWindow = PressWindow & Handover;
+
+	/** PayPal's window opened on an approval still pending: `null` where `openWindow` opens none. */
+	function openWaiting(rail: PaypalRail, repeating: boolean): WaitingWindow | null {
+		let release: Handover['release'] = () => {};
+		let refuse: Handover['refuse'] = () => {};
+		const approval = new Promise<Approval>((resolve, reject) => {
+			release = (paymentToken) => resolve(approvalOf(paymentToken, repeating));
+			refuse = reject;
+		});
+		// PayPal is handed `approval` itself; this only keeps a refusal it never subscribed to — its
+		// own `start()` having already ended — off the host page's unhandled rejections.
+		approval.catch(() => {});
+		const opening = openWindow(rail, repeating, approval);
+		return opening === null ? null : { ...opening, release, refuse };
+	}
+
 	/**
 	 * the window the last Donate press opened, while its order or subscription is still the press's to
 	 * hand over.
@@ -1321,13 +1357,7 @@ export function createPaymentSurface(
 	 * claimed by `confirm` in the quote's own task wherever the total is the one the donor was shown.
 	 * everywhere else the flow has walked away from it, and it is abandoned.
 	 */
-	let opened:
-		| (PressWindow & {
-				readonly rail: PaypalRail;
-				readonly release: (paymentToken: string) => void;
-				readonly refuse: (reason: unknown) => void;
-		  })
-		| null = null;
+	let opened: (WaitingWindow & { readonly rail: PaypalRail }) | null = null;
 
 	/**
 	 * the waiting window let go of: what it waits on refused, and its session retired.
@@ -1366,20 +1396,9 @@ export function createPaymentSurface(
 		const rail = request.method;
 		// the cadence the quote was asked on rather than the one `cadence` last carried: it is the
 		// one the server minted this press's token for.
-		const repeating = repeats(request.frequency);
-
-		let release: (paymentToken: string) => void = () => {};
-		let refuse: (reason: unknown) => void = () => {};
-		const approval = new Promise<Approval>((resolve, reject) => {
-			release = (paymentToken) => resolve(approvalOf(paymentToken, repeating));
-			refuse = reject;
-		});
-		// PayPal is handed `approval` itself; this only keeps a refusal it never subscribed to — its
-		// own `start()` having already ended — off the host page's unhandled rejections.
-		approval.catch(() => {});
-		const opening = openWindow(rail, repeating, approval);
+		const opening = openWaiting(rail, repeats(request.frequency));
 		if (opening === null) return;
-		const press = { ...opening, rail, release, refuse };
+		const press = { ...opening, rail };
 		opened = press;
 		minted.then(
 			// a zero-delay timer is a task, so every microtask the quote's own task runs — the flow's
@@ -1402,51 +1421,112 @@ export function createPaymentSurface(
 		const press = opened;
 		if (press !== null && press.rail === method) {
 			opened = null;
-			// a window that already ended — closed, refused, blocked — is never handed an approvable
-			// order or subscription; its own ending is the answer.
-			if (press.attempt.answered()) press.refuse(new Error('this PayPal window had already ended'));
-			else press.release(paymentToken);
-			return settled(press.attempt);
+			return handOver(press, paymentToken);
 		}
 
 		// no window waiting on this token — the correction screen's Give above all, whose press
 		// carries an activation of its own and calls this port inside it, so a window opened here on
 		// the order or subscription already in hand is not blocked; any other caller opens without
 		// one. the port is handed no cadence, so the one `cadence` last carried says which it is.
-		const opening = isPaypalRail(method)
-			? openWindow(
-					method,
-					committedRepeat,
-					Promise.resolve(approvalOf(paymentToken, committedRepeat))
-				)
-			: null;
+		const opening = isPaypalRail(method) ? openWaiting(method, committedRepeat) : null;
 		if (opening === null) {
 			report(UNCONFIRMED, `nothing on this form can settle a gift on the ${method} rail`);
 			return { kind: 'declined', message: UNCONFIRMABLE };
 		}
-		return settled(opening.attempt);
+		return handOver(opening, paymentToken);
 	};
 
 	/** the attempt a confirmation is waiting on, which `stop` answers. */
 	let confirming: Attempt | null = null;
 
-	/** a confirmation's attempt, waited on and read in this flow's outcome vocabulary. */
-	async function settled(attempt: Attempt): Promise<ConfirmOutcome> {
+	/** every token a window here closed on while PayPal held it unapproved. */
+	const closedOn = new Set<string>();
+
+	/**
+	 * `paymentToken` handed to the window waiting on it, and that window's attempt waited out.
+	 *
+	 * every gift an earlier window closed on is read once more first. a Venmo gift moved to the donor's
+	 * phone outlives the window here, and PayPal may hear of a Pay Now after the first read, so one may
+	 * have been approved since. where one was, or nobody can say, this window is let go of and handed
+	 * nothing. the answer is then `indeterminate` whatever became of this window, and not `processing`,
+	 * because the earlier gift's total may not be the one on the screen.
+	 */
+	async function handOver(press: WaitingWindow, paymentToken: string): Promise<ConfirmOutcome> {
+		confirming = press.attempt;
+		if (closedOn.size > 0 && (await earlierMayStand())) {
+			press.attempt.answer({ kind: 'silent' });
+			press.refuse(new Error('the gift before this one may have been approved'));
+			retire(press.session);
+			if (confirming === press.attempt) confirming = null;
+			last = outcomeOfTermination({ kind: 'silent' });
+			return last;
+		}
+		// a window that already ended — closed, refused, blocked — is never handed an approvable
+		// order or subscription; its own ending is the answer.
+		if (press.attempt.answered()) {
+			press.refuse(new Error('this PayPal window had already ended'));
+			return settled(press.attempt, null);
+		}
+		press.release(paymentToken);
+		return settled(press.attempt, paymentToken);
+	}
+
+	/**
+	 * a confirmation's attempt, waited on and read in this flow's outcome vocabulary. `handed` is the
+	 * token its window was given to approve, or `null` where it was given none.
+	 *
+	 * the form is offered again only where no gift an earlier window closed on was approved while this
+	 * one was open either, since the next press may be on a rail `handOver` does not stand in front of.
+	 */
+	async function settled(attempt: Attempt, handed: string | null): Promise<ConfirmOutcome> {
 		confirming = attempt;
 		const termination = await attempt.waiting;
 		if (confirming === attempt) confirming = null;
 		if (termination.kind === 'error') report(UNCONFIRMED, termination.message);
-		const outcome = outcomeOfTermination(termination);
+		let outcome = outcomeOfTermination(termination);
+		if (termination.kind === 'cancelled' && handed !== null) {
+			// asked before `handed` can join `closedOn`, so no gift is read twice.
+			const earlier = earlierMayStand();
+			outcome = await outcomeOfClosing(handed);
+			if (outcome.kind === 'unfinished' && (await earlier)) {
+				outcome = outcomeOfTermination({ kind: 'silent' });
+			}
+		}
 		last = outcome;
 		return outcome;
 	}
 
 	/**
+	 * a window that closed on `handed`, read back before the donor is offered the form again, because
+	 * the cancel callback alone does not say nothing was approved (`outcomeOfTermination`).
+	 *
+	 * the donor goes back to the form only where the deployment says nothing was approved, and a read
+	 * that fails is an answer nobody has.
+	 */
+	async function outcomeOfClosing(handed: string): Promise<ConfirmOutcome> {
+		try {
+			if ((await readApproval(handed)) === 'approved') {
+				return outcomeOfTermination({ kind: 'approved' });
+			}
+			closedOn.add(handed);
+			return outcomeOfTermination({ kind: 'cancelled' });
+		} catch (thrown) {
+			report(UNREAD_CLOSING, thrown);
+			return outcomeOfTermination({ kind: 'silent' });
+		}
+	}
+
+	/** whether PayPal may hold an approval for a gift an earlier window closed on, each read again. */
+	async function earlierMayStand(): Promise<boolean> {
+		const earlier = await Promise.all([...closedOn].map(outcomeOfClosing));
+		return earlier.some(({ kind }) => kind !== 'unfinished');
+	}
+
+	/**
 	 * what became of the order or subscription this page last sent to PayPal.
 	 *
-	 * the browser holds no read of either — there is no client-side call a client id can
-	 * make for one — so what this answers with is what PayPal's own callbacks already said on this
-	 * page load, and nothing at all where they said nothing. that is the safe direction: the machine
+	 * PayPal gives the browser no read of either, so what this answers with is how the last attempt on
+	 * this page load ended, and nothing at all where none did. that is the safe direction: the machine
 	 * answers an answer nobody has by stopping rather than by offering the form again.
 	 */
 	const resume: CheckoutPorts['resume'] = async (): Promise<ConfirmOutcome> => {
@@ -1522,9 +1602,12 @@ function approvalOf(paymentToken: string, repeating: boolean): Approval {
 	return repeating ? { subscriptionId: paymentToken } : { orderId: paymentToken };
 }
 
-/** what the console is told about a gift that never reached the rail. */
-const UNCONFIRMED =
-	'a donation could not be confirmed with the payment provider, and nothing was charged';
+/** what the console is told about a gift PayPal refused or broke off, or no window opened for. */
+const UNCONFIRMED = 'a donation could not be confirmed with the payment provider';
+
+/** what the console is told where a closed window could not be read back. */
+const UNREAD_CLOSING =
+	'a donor closed PayPal’s window, and whether they had approved the gift could not be read';
 
 /**
  * the mount deadline's timer, off the window the card is actually in.

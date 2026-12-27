@@ -23,9 +23,10 @@ import { API_BASE_PATH } from './surface';
 // form. a request answered ahead of the match is not charged and none of them costs a read.
 //
 // tighter buckets are charged by the code that answers them and are also minted here: the
-// quote submission (`src/routes/api.v1.forms.$id.donations.ts`) and the sign-in credential, which
-// is charged at each of the five forms that spend a guess at it — the login's own form action,
-// the reset request at `src/routes/forgot.tsx`, the invitation and reset links at
+// quote submission (`src/routes/api.v1.forms.$id.donations.ts`), the coin estimate and the PayPal
+// approval read, each under a count of its own on the quote's limiter, and the sign-in credential,
+// which is charged at each of the five forms that spend a guess at it — the login's own form
+// action, the reset request at `src/routes/forgot.tsx`, the invitation and reset links at
 // `src/routes/join.tsx` and `src/routes/reset.tsx`, and the password change at
 // `src/routes/_app.admin.members_.password.tsx`. each of the five calls the auth layer directly,
 // so nothing else in a request's path can charge it. they are in this file rather than
@@ -146,6 +147,18 @@ export function quoteRateLimitKey(request: Request): string | null {
 export function estimateRateLimitKey(request: Request): string | null {
 	const payer = attributedCaller(request, 48);
 	return payer === null ? null : `${API_BASE_PATH} estimate ${payer}`;
+}
+
+/**
+ * what one approval read at `GET /api/v1/forms/:id/approvals/:paymentToken` counts against on
+ * `QUOTE_RATE_LIMITER`, and `null` for a caller with no bucket at all.
+ *
+ * the estimate's caller and width, since each read is a call to PayPal on the deployment's key,
+ * under a name of its own so a donor who closed PayPal's window can still submit the gift again.
+ */
+export function approvalRateLimitKey(request: Request): string | null {
+	const payer = attributedCaller(request, 48);
+	return payer === null ? null : `${API_BASE_PATH} approvals ${payer}`;
 }
 
 /**
@@ -448,9 +461,9 @@ function ipv4Octets(text: string): number[] | null {
  * and is the only thing here that answers 429 — where 409 and 503 each cover two refusals and
  * need a code to be told apart.
  *
- * `Retry-After` because this is the one refusal on this surface that does come true by waiting.
- * the endpoint's 503s deliberately carry none: nothing about an unfinished deployment changes
- * with time, only when a person sets a value.
+ * `Retry-After` because a limiter knows when the same request works. the surface's 503s carry none:
+ * an unfinished deployment waits on a person, and nothing here knows when a processor that did not
+ * answer will.
  *
  * no CORS headers of its own. `/zapier` and `/image/:id` answer with it as it stands, and neither
  * is read by a page on another site; `/api/v1`'s meter makes its copy readable to any page
@@ -541,15 +554,26 @@ export function quoteRateLimitRefusal(headers: Headers): Response {
  * whoever else calls the address.
  */
 export function estimateRateLimitRefusal(headers: Headers): Response {
+	return readRateLimitRefusal(
+		headers,
+		'This address has asked for more coin estimates than this deployment answers at once.'
+	);
+}
+
+/** the same answer for approval reads, which the donation form reads as an answer nobody has. */
+export function approvalRateLimitRefusal(headers: Headers): Response {
+	return readRateLimitRefusal(
+		headers,
+		'This address has asked about more PayPal approvals than this deployment answers at once.'
+	);
+}
+
+function readRateLimitRefusal(headers: Headers, message: string): Response {
 	const answer = new Headers(headers);
 	answer.set('retry-after', String(PERIOD_SECONDS));
 	answer.set('cache-control', 'no-store');
 	return Response.json(
-		{
-			message:
-				'This address has asked for more coin estimates than this deployment answers at once.',
-			fix: `Wait ${PERIOD_SECONDS} seconds and ask again.`
-		},
+		{ message, fix: `Wait ${PERIOD_SECONDS} seconds and ask again.` },
 		{ status: 429, headers: answer }
 	);
 }

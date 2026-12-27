@@ -170,6 +170,9 @@ function provider(
 		async readSettlement() {
 			throw new Error('readSettlement is not part of the quote path');
 		},
+		async readApproval() {
+			throw new Error('readApproval is not part of the quote path');
+		},
 		async readRecurringGift() {
 			throw new Error('readRecurringGift is not part of the quote path');
 		},

@@ -46,6 +46,7 @@ import type {
 	Intent,
 	IntentRequest,
 	PayableCoin,
+	PayerApproval,
 	PaymentFailure,
 	PaymentProvider,
 	PaymentResult,
@@ -1929,6 +1930,32 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 		},
 
 		/**
+		 * whether the donor approved the order or the subscription a window was opened on.
+		 *
+		 * the order is asked for first; PayPal answers a subscription's id there 404, and the id is then
+		 * read as a subscription. only the states PayPal gives before the payer approves, and an order
+		 * it voided, are `unapproved`; every other one is `approved`, a state this app does not know
+		 * included, because the form offers a second payment on `unapproved`.
+		 */
+		async readApproval(paymentToken: string): Promise<PaymentResult<PayerApproval>> {
+			try {
+				let status: string | undefined;
+				try {
+					status = (await orders.getOrder({ id: paymentToken })).result.status;
+				} catch (error) {
+					if (!(error instanceof ApiError && error.statusCode === 404)) throw error;
+					status = (await subscriptions.getSubscription({ id: paymentToken })).result.status;
+				}
+				return {
+					ok: true,
+					value: UNAPPROVED.includes(status ?? '') ? 'unapproved' : 'approved'
+				};
+			} catch (error) {
+				return classify(error);
+			}
+		},
+
+		/**
 		 * the refund or the dispute a delivery names, fresh, and never by the event that carried it.
 		 *
 		 * a refund is read by its own status: only a completed refund moved money, and every other
@@ -2355,6 +2382,20 @@ const RECURRING_STATES: Readonly<Record<string, RecurringGiftState>> = Object.fr
 	CANCELLED: 'ended',
 	EXPIRED: 'ended'
 });
+
+/**
+ * the order and subscription states in which the payer has approved nothing that can be collected:
+ * `CREATED` and `PAYER_ACTION_REQUIRED` stand before an order's approval and `VOIDED` after it was
+ * called off, and `APPROVAL_PENDING` stands before a subscription's
+ * (https://developer.paypal.com/docs/api/orders/v2/#orders_get,
+ * https://developer.paypal.com/docs/api/subscriptions/v1/#subscriptions_get).
+ */
+const UNAPPROVED: readonly string[] = [
+	'CREATED',
+	'PAYER_ACTION_REQUIRED',
+	'VOIDED',
+	'APPROVAL_PENDING'
+];
 
 function recurringState(status: string | undefined): RecurringGiftState {
 	return RECURRING_STATES[status ?? ''] ?? 'pending';

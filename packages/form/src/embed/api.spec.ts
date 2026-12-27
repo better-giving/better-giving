@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	createEmployerWrite,
+	createApprovalRead,
 	createEstimateRead,
 	createPledgeTold,
 	createQuote,
@@ -270,6 +271,31 @@ describe('the read the address screen makes', () => {
 		await expect(createStatusRead(null)(read)).rejects.toThrow(
 			new Error('the embedded runtime could not tell which deployment it was served from')
 		);
+	});
+});
+
+describe('the approval read a closed PayPal window is settled by', () => {
+	const read = { formId: 'frm_a8x2k9', paymentToken: '5O190127TN364715T' };
+
+	it('reads the state off the deployment by the PayPal id, with no credential', async () => {
+		const fetched = stubFetch(json({ state: 'approved' }));
+
+		expect(await createApprovalRead(DEPLOYMENT)(read)).toBe('approved');
+		expect(fetched).toHaveBeenCalledWith(
+			'https://donate.example/api/v1/forms/frm_a8x2k9/approvals/5O190127TN364715T',
+			// the signal is the only deadline a closed window's confirmation has.
+			expect.objectContaining({ credentials: 'omit', signal: expect.any(AbortSignal) })
+		);
+	});
+
+	// the form offers a second payment on `unapproved` alone, so nothing else may read as it.
+	it.each([
+		['an answer that is not a success', () => json({ state: 'unapproved' }, 502)],
+		['a state it does not know', () => json({ state: 'maybe' })],
+		['a body that is not JSON', () => new Response('<html>', { status: 200 })]
+	])('refuses %s', async (_case, response) => {
+		stubFetch(response());
+		await expect(createApprovalRead(DEPLOYMENT)(read)).rejects.toThrow('/approvals/');
 	});
 });
 

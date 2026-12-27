@@ -1050,6 +1050,28 @@ export type DonationStatus = {
 	readonly state: DonationState;
 };
 
+/**
+ * whether the donor approved a PayPal or Venmo gift in the window it was opened in.
+ *
+ * `approved` says nothing about the money: it stays the answer once the gift is collected.
+ * `unapproved` is the answer so far: a gift moved to the donor's phone can be approved later. a
+ * vocabulary under this file's add-never-rename rule.
+ */
+export const APPROVAL_STATES = ['unapproved', 'approved'] as const;
+export type ApprovalState = (typeof APPROVAL_STATES)[number];
+
+/**
+ * `GET /api/v1/forms/:id/approvals/:paymentToken` — read when PayPal's window closed without saying
+ * the donor approved, and again before the next window is handed a gift, so a second payment is
+ * offered only where nothing was approved.
+ *
+ * keyed by `Quote.paymentToken` on a `paypal` or `venmo` quote. a refusal of any kind is an answer
+ * nobody has, never `unapproved`.
+ */
+export type ApprovalStatus = {
+	readonly state: ApprovalState;
+};
+
 /** the most characters `EmployerRequest.employer` may hold once trimmed. */
 export const MAX_EMPLOYER = 200;
 

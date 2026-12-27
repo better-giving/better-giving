@@ -3,6 +3,7 @@ import {
 	type QuoteRequest,
 	type StockPledgeRequest,
 	API_ERROR_CODES,
+	APPROVAL_STATES,
 	DONATION_STATES,
 	FEE_COVERAGE_MODES,
 	FREQUENCIES,
@@ -47,6 +48,10 @@ describe('the v1 vocabularies', () => {
 
 	it('keeps every donation state, in order', () => {
 		expect(DONATION_STATES).toStrictEqual(['waiting', 'received', 'expired']);
+	});
+
+	it('keeps every approval state, in order', () => {
+		expect(APPROVAL_STATES).toStrictEqual(['unapproved', 'approved']);
 	});
 
 	it('keeps every error code, in order', () => {

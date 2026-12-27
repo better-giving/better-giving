@@ -162,7 +162,7 @@ function kit(answers: Answers = {}): Kit {
 		return {
 			start: (_presentation: unknown, order: Promise<{ orderId: string }>) => {
 				paypalStarts.push(order);
-				return new Promise<unknown>(() => {});
+				return Promise.resolve();
 			},
 			destroy: () => {},
 			cancel: () => {},

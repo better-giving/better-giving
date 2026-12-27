@@ -3445,6 +3445,48 @@ const unstated = () =>
 		occurredAt: new Date('2026-09-16T22:20:10Z')
 	});
 
+describe('readApproval', () => {
+	const approvalOf = (...answers: Parameters<typeof recording>[0]) => {
+		const { calls } = recording(answers);
+		return { calls, read: createPaypalProvider(CREDENTIALS).readApproval('5O190127TN364715T') };
+	};
+
+	it.each([
+		['CREATED', 'unapproved'],
+		['PAYER_ACTION_REQUIRED', 'unapproved'],
+		['VOIDED', 'unapproved'],
+		['APPROVED', 'approved'],
+		['COMPLETED', 'approved'],
+		['A_STATE_PAYPAL_ADDED', 'approved']
+	])('reads an order that is %s as %s, and captures nothing', async (status, state) => {
+		const { calls, read } = approvalOf({ status: 200, json: { ...captured(), status } });
+
+		expect(await read).toEqual({ ok: true, value: state });
+		expect(path(apiCall(calls))).toBe('/v2/checkout/orders/5O190127TN364715T');
+		expect(apiCall(calls, 1)).toBeUndefined();
+	});
+
+	it.each([
+		['APPROVAL_PENDING', 'unapproved'],
+		['ACTIVE', 'approved']
+	])('reads a subscription that is %s as %s', async (status, state) => {
+		const { calls, read } = approvalOf(
+			{ status: 404, json: { name: 'RESOURCE_NOT_FOUND' } },
+			{ status: 200, json: { ...commitment(), status } }
+		);
+
+		expect(await read).toEqual({ ok: true, value: state });
+		expect(path(apiCall(calls, 1))).toBe('/v1/billing/subscriptions/5O190127TN364715T');
+	});
+
+	// the form offers a second payment on `unapproved`, so a read PayPal refused must not answer it.
+	it('answers a failure, and no state, where PayPal refuses the read', async () => {
+		const { read } = approvalOf({ status: 422, json: { name: 'UNPROCESSABLE_ENTITY' } });
+
+		expect((await read).ok).toBe(false);
+	});
+});
+
 describe('readRecurringGift', () => {
 	/**
 	 * a charge is read back to the commitment it belongs to, through the sale and then the

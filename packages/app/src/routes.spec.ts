@@ -268,6 +268,12 @@ const PUBLIC_ROUTE_FILES: readonly string[] = [
 	// the id is a uuid the Turnstile-gated endpoint above minted, and the read initiates nothing and
 	// answers a state with no amount or donor detail.
 	'routes/api.v1.forms.$id.donations.$donationId.ts',
+	// whether the donor approved a PayPal or Venmo gift, read by that same form after PayPal's
+	// window closed and before it hands the next one a gift. CORS from the form's own
+	// `allowed_origins`, the limit from the layout above it plus a count of its own on the
+	// submission's limiter before PayPal is asked; no spam check, as its header argues: the capability is the PayPal id the challenge-gated endpoint above handed
+	// out, and the read collects nothing and answers one word with no amount or donor detail.
+	'routes/api.v1.forms.$id.approvals.$paymentToken.ts',
 	// the employer a donor names from the thank-you on that same page. CORS from the form's own
 	// `allowed_origins` and the limit from the layout above it; no spam check, as its header argues:
 	// the capability is the gift page token the challenge-gated endpoint above handed out, the write

@@ -3,6 +3,7 @@ import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import {
 	apiRateLimitKey,
 	donorPageRateLimitKey,
+	approvalRateLimitKey,
 	estimateRateLimitKey,
 	imageRateLimitKey,
 	integrationsCallerRateLimitKey,
@@ -336,6 +337,7 @@ describe('what the tighter buckets count against', () => {
 		['a sign-in attempt', signInRateLimitKey],
 		['a quote submission', quoteRateLimitKey],
 		['a coin estimate', estimateRateLimitKey],
+		['a PayPal approval read', approvalRateLimitKey],
 		['a fundraiser start', supporterStartRateLimitKey]
 	] as const;
 
@@ -398,12 +400,12 @@ describe('what the tighter buckets count against', () => {
 		expect(quoteRateLimitKey(from('::ffff:203.0.113.7'))).toBe('/api/v1 donations 203.0.113.7');
 	});
 
-	/** one limiter, two counts: a donor's estimates while typing never spend the gift's own budget. */
-	it('counts a coin estimate apart from a submission by the same caller', () => {
-		expect(estimateRateLimitKey(from('203.0.113.7'))).toBe('/api/v1 estimate 203.0.113.7');
-		expect(estimateRateLimitKey(from('203.0.113.7'))).not.toBe(
-			quoteRateLimitKey(from('203.0.113.7'))
+	/** one limiter, three counts: no read a donor's form makes spends the gift's own budget. */
+	it('counts an estimate and an approval read apart from a submission by the same caller', () => {
+		const keys = [quoteRateLimitKey, estimateRateLimitKey, approvalRateLimitKey].map((key) =>
+			key(from('203.0.113.7'))
 		);
+		expect(new Set(keys).size).toBe(3);
 	});
 
 	/**
