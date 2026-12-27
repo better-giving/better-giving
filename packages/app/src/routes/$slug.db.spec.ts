@@ -767,6 +767,7 @@ describe('a campaign its editor publishes', () => {
 		expect((await visit()).status).toBe(404);
 
 		await press(pageId, 'campaign-settings', {
+			giving_choice: 'site',
 			program_mode: 'pinned',
 			program_id: coats?.id ?? ''
 		});
@@ -793,6 +794,7 @@ describe('a campaign its editor publishes', () => {
 		expect(await opened()).toBeUndefined();
 
 		await press(pageId, 'campaign-settings', {
+			giving_choice: 'site',
 			program_mode: 'none',
 			program_id: '',
 
@@ -819,6 +821,7 @@ describe('a campaign its editor publishes', () => {
 		expect((await giftAnswers(before.formId, 1_000)).gift.error).toBe('challenge_failed');
 
 		await press(pageId, 'campaign-settings', {
+			giving_choice: 'site',
 			program_mode: 'pinned',
 			program_id: coats?.id ?? ''
 		});

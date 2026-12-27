@@ -3018,9 +3018,9 @@
 		grid-template-columns: auto auto;
 	}
 
-	/* the ways to give, on the Payments screen and in a donation form's settings
-	   (packages/app/src/lib/admin/ways-to-give.tsx): a heading, then the registry's own list. the
-	   button that puts a form back on the site's stands beside the form's heading. */
+	/* the ways to give, on the Payments screen, in a donation form's settings and in a campaign's
+	   donation box (packages/app/src/lib/admin/ways-to-give.tsx): a heading, then the registry's own
+	   list. the button that puts a form or a campaign back on the site's stands beside its heading. */
 	.adm-ways {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
@@ -5221,6 +5221,10 @@
 	.adm-edit-card > .adm-stack > .adm-fieldset + * {
 		margin-block-start: 0;
 	}
+	/* a group of its own over the card's fields, as it is over a form's. */
+	.adm-edit-card .adm-ways + * {
+		margin-block-start: calc(var(--admin-gap-groups) - var(--admin-space-8));
+	}
 	.adm-edit-card .adm-cardtitle {
 		font-family: var(--admin-font-display);
 		font-size: var(--admin-section-size);
@@ -5303,17 +5307,18 @@
 			width: 100%;
 			gap: var(--admin-space-4);
 		}
+		/* the ways to give keep the registry's sizes, whose touch areas reach past what is drawn. */
 		.adm-edit-links a,
 		.adm-edit-actions > a,
 		.adm-edit-links button,
-		.adm-edit-card button,
+		.adm-edit-card button:not(:where(.adm-ways *)),
 		.adm-edit-final button,
 		.adm-edit-card .adm-check,
 		.adm-tabs__tab {
 			min-block-size: var(--admin-touch-min);
 		}
 		.adm-edit-links button,
-		.adm-edit-card button,
+		.adm-edit-card button:not(:where(.adm-ways *)),
 		.adm-amount > .adm-btn,
 		.adm-edit-card .adm-rows__remove {
 			min-inline-size: var(--admin-touch-min);
@@ -6582,7 +6587,8 @@
 	   body's 14px would read as smaller than what it names.
 	   raw-length-ok: 48rem is the breakpoint the other phone rules in this file share. */
 	@media (width < 48rem) {
-		.adm-formedit__settings :is(.adm-fieldset__legend, h3) {
+		.adm-formedit__settings :is(.adm-fieldset__legend, h3),
+		.adm-edit-card .adm-ways__head > .adm-fieldset__legend {
 			font-family: var(--admin-font-display);
 			font-size: var(--admin-subhead-size);
 			font-weight: var(--admin-cardtitle-weight);

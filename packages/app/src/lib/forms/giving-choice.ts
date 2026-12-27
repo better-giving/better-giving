@@ -2,7 +2,8 @@ import { FREQUENCIES, type Frequency, type PaymentMethod } from '@better-giving/
 import { takesBenefit } from './benefit';
 
 // which payment methods donors get, in what order, and how often a gift may repeat, as staff choose
-// them: for the whole site on /admin/payments, and on one donation form that has its own choice.
+// them: for the whole site on /admin/payments, and on one donation form or campaign that has its own
+// choice.
 //
 // a choice only narrows and orders. what is available is read off the processor accounts and the
 // pledge rails (`$lib/server/forms/published-config.ts`), so a chosen method the deployment cannot

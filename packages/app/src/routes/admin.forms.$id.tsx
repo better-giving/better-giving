@@ -69,13 +69,13 @@ import {
 	type FormInputValues,
 	ORIGINS_FORM_ID
 } from '$lib/forms/fields';
+import { type GivingChoice, siteOffers } from '$lib/forms/giving-choice';
 import {
-	EVERY_WAY_TO_GIVE,
-	type GivingChoice,
-	siteOffers,
-	withUndrawn
-} from '$lib/forms/giving-choice';
-import { ownChoiceProblem, submittedChoice } from '$lib/forms/giving-choice-input';
+	choiceSaved,
+	ownChoiceProblem,
+	siteChoiceMoved,
+	submittedChoice
+} from '$lib/forms/giving-choice-input';
 import {
 	FORM_ORIGINS_INPUT,
 	FORM_ORIGINS_MEMBER_INPUT,
@@ -202,11 +202,6 @@ const ROW_GONE =
 const STALE_SAVE =
 	'Nothing was saved: this form has changed since this page was opened. Reload the page to see ' +
 	'how it stands, then make this change again.';
-
-/** the sentence a form's own choice answers with when the site's no longer leaves it a way to give. */
-const SITE_CHOICE_MOVED =
-	'Nothing was saved: together with what the whole site allows, these choices leave no way to give ' +
-	'on this form. Reload the page to see what the site allows.';
 
 /**
  * the sentence a save answers with when the write itself threw.
@@ -518,30 +513,22 @@ export async function action(args: Route.ActionArgs) {
 		}
 
 		const source = submission.value.giving_choice;
-		const submitted = submittedChoice(submission.value);
-		let givingChoice = source === 'kept' ? (stored?.givingChoice ?? null) : null;
-		if (source === 'own') {
-			// a form given its own here takes none of the methods its screen did not draw, and what the
-			// site has for the ones it did.
-			const prior =
-				stored?.givingChoice ??
-				(site ?? EVERY_WAY_TO_GIVE).map((way) => {
-					const drawn = submitted.shown.find(({ method }) => method === way.method);
-					return drawn === undefined || drawn.frequencies.length === 0
-						? { ...way, frequencies: [] }
-						: way;
-				});
-			givingChoice = withUndrawn(prior, submitted);
-		}
+		const givingChoice = choiceSaved(submission.value, {
+			site,
+			stored: stored?.givingChoice ?? null
+		});
 		// a kept choice is refused only for a benefit this save adds: whatever else is short was short
 		// before it.
 		const givesBack = benefitOf(parsed.value) !== null;
 		const addsBenefit = givesBack && stored !== null && benefitOf(stored) === null;
 		if (givingChoice !== null && (source === 'own' || addsBenefit)) {
-			const refused = ownChoiceProblem(site, givingChoice, { givesBack, shown: submitted.shown });
+			const refused = ownChoiceProblem(site, givingChoice, {
+				givesBack,
+				shown: submittedChoice(submission.value).shown
+			});
 			if (refused === 'stale') {
 				if (source === 'own') {
-					return invalid(409, submission.reject({ formErrors: [SITE_CHOICE_MOVED] }));
+					return invalid(409, submission.reject({ formErrors: [siteChoiceMoved('form')] }));
 				}
 			} else if (refused !== null) {
 				return invalid(

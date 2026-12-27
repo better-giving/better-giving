@@ -255,6 +255,7 @@ describe('a section’s Save', () => {
 		await post(pageId, 'campaign-settings', {
 			program_mode: 'none',
 			program_id: '',
+			giving_choice: 'site',
 			open_on_monthly: 'on'
 		});
 		const saved = await post(pageId, 'campaign-benefit', {

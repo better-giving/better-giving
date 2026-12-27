@@ -83,6 +83,14 @@ function fixture(state: PageState = 'never_published'): Loaded {
 				programs: [],
 				retired: null,
 				monthlyOff: null,
+				giving: {
+					offered: [
+						{ method: 'card', frequencies: ['one_time', 'monthly'] },
+						{ method: 'crypto', frequencies: ['one_time'] }
+					],
+					wallets: [],
+					own: null
+				},
 				hasBenefit: false
 			},
 			benefit: { boxes: { benefit_description: '', benefit_value_minor: '' }, currency: 'USD' },
@@ -622,6 +630,10 @@ describe('a section’s Save', () => {
 		};
 		await screen();
 		const boxCard = card('Donation box');
+		// one-time by card is all this benefit leaves of what the site offers.
+		expect(
+			[...boxCard.querySelectorAll<HTMLInputElement>('li input')].map(({ checked }) => checked)
+		).toEqual([true, false, false]);
 		expect(boxCard.textContent).not.toContain('Start on monthly gifts');
 		expect(
 			[...boxCard.querySelectorAll('select[name="program_mode"] option')].map(
@@ -636,6 +648,48 @@ describe('a section’s Save', () => {
 			[WHICH_FORM]: 'campaign-settings',
 			program_mode: 'none',
 			program_id: '',
+			open_on_monthly: 'on'
+		});
+	});
+	it('saves the campaign’s own ways to give, with no monthly checkbox while they take none, and Discard brings back the org’s', async () => {
+		const page = fixture();
+		const { settings } = page.seeds;
+		drawn = {
+			...page,
+			seeds: {
+				...page.seeds,
+				settings: { ...settings, boxes: { ...settings.boxes, open_on_monthly: true } }
+			}
+		};
+		await screen();
+		const donationBox = () => card('Donation box');
+		const cardMonthly = () => {
+			const found = [...donationBox().querySelectorAll<HTMLInputElement>('li input')].find(
+				(one) =>
+					(one.getAttribute('aria-labelledby') ?? '')
+						.split(' ')
+						.map((id) => document.getElementById(id)?.textContent)
+						.join(' ') === 'Card Monthly'
+			);
+			if (found === undefined) throw new Error('no box for Card Monthly');
+			return found;
+		};
+		const onDefault = () =>
+			button('Org default', donationBox()).getAttribute('aria-pressed') === 'true';
+
+		await press(cardMonthly());
+		expect(donationBox().textContent).not.toContain('Start on monthly gifts');
+		await press(button('Discard', donationBox()));
+		expect(onDefault()).toBe(true);
+		expect(donationBox().textContent).toContain('Start on monthly gifts');
+
+		await press(cardMonthly());
+		expect(onDefault()).toBe(false);
+		answers.push({ body: { saved: 'campaign-settings' } });
+		await press(button('Save changes', donationBox()));
+		expect(posted[0]).toMatchObject({
+			[WHICH_FORM]: 'campaign-settings',
+			giving_choice: 'own',
 			open_on_monthly: 'on'
 		});
 	});
