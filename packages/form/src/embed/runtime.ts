@@ -321,6 +321,8 @@ export function createFormRuntime(
 				// for the cadence's reason.
 				show: surface.show,
 				wallets: surface.wallets,
+				// what the processors say this donor cannot use, passed straight through.
+				ruledOut: surface.ruledOut,
 				walletPressed: surface.walletPressed,
 				claimSuccess: () => claimSuccess(resumeToken),
 				searchTickers: createTickerRead(origin, config.formId),

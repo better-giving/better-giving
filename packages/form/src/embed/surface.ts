@@ -31,7 +31,7 @@
 import type { Failure } from '../checkout.machine';
 import type { CheckoutPorts, ConfirmOutcome, FundReports, PaymentReading } from '../ports';
 import type { FormConfig, PaymentMethod, WalletMethod } from '../v1';
-import { frequenciesOn } from '../value';
+import { frequenciesOn, type RuledOut, withoutRuledOut } from '../value';
 import { createPaymentSurface as createChariotSurface, type ChariotSeam } from './chariot';
 import { createPaymentSurface as createPaypalSurface, type PaypalSeam } from './paypal';
 import { createPaymentSurface as createPledgeSurface } from './pledge';
@@ -121,6 +121,12 @@ export type ComposedPaymentSurface = PaymentSurface & {
 	 * first.
 	 */
 	wallets(listener: (wallets: readonly WalletMethod[]) => void): void;
+	/**
+	 * `listener` handed the gifts a processor says this donor cannot make, as each answer lands. told
+	 * ahead of `repeatingUnavailable` and `onUnavailable` where the same answer leads to either. one
+	 * listener; a second call replaces the first.
+	 */
+	ruledOut(listener: (ruledOut: RuledOut) => void): void;
 	/**
 	 * `listener` called on a press of a wallet's own button, answering whether the flow took it,
 	 * which is whether the wallet's sheet opens (./wallet-button.ts). one listener.
@@ -254,36 +260,39 @@ export function createPaymentSurface(
 	let building = true;
 	const down = new Set<number>();
 	const up = (at: number): boolean => !down.has(at);
-	const unrepeatable = new Set<number>();
-	/** whether a rail of `part`'s takes a gift made once, or one that repeats, as far as the config says. */
-	const gives = (part: Part, once: boolean): boolean =>
-		config.paymentMethods.some(
+	/** the config less every gift a processor has ruled out for this donor. */
+	let left = config;
+	let ruledOutListener: ((ruledOut: RuledOut) => void) | null = null;
+	const ruleOut = (gifts: RuledOut): void => {
+		left = withoutRuledOut(left, gifts);
+		ruledOutListener?.(gifts);
+	};
+	/** whether a rail of `part`'s takes a gift made once, or one that repeats, as far as `offer` says. */
+	const gives = (part: Part, once: boolean, offer: FormConfig = left): boolean =>
+		offer.paymentMethods.some(
 			(rail) =>
 				part.owns(rail) &&
-				frequenciesOn(config, rail).some((frequency) => (frequency === 'one_time') === once)
+				frequenciesOn(offer, rail).some((frequency) => (frequency === 'one_time') === once)
 		);
-	const repeatsAt = (part: Part, at: number): boolean =>
-		gives(part, false) && !unrepeatable.has(at);
 	let repeatingDown = false;
 	let repeatingListener: ((up: readonly PaymentMethod[]) => void) | null = null;
 	const railsUp = (): readonly PaymentMethod[] =>
 		config.paymentMethods.filter(
 			(rail) =>
-				frequenciesOn(config, rail).includes('one_time') &&
+				frequenciesOn(left, rail).includes('one_time') &&
 				parts.some((part, at) => up(at) && part.owns(rail))
 		);
 	const sayWhatIsLeft = (): void => {
 		const failure = unsaid ?? noRepeat;
 		if (building || said || failure === null) return;
-		const takesAGift = (part: Part, at: number): boolean =>
-			gives(part, true) || repeatsAt(part, at);
-		if (!parts.some((part, at) => up(at) && takesAGift(part, at))) {
+		const takesAGift = (part: Part): boolean => gives(part, true) || gives(part, false);
+		if (!parts.some((part, at) => up(at) && takesAGift(part))) {
 			said = true;
 			onUnavailable(failure);
 			return;
 		}
-		if (repeatingDown || !parts.some((part) => gives(part, false))) return;
-		if (parts.some((part, at) => up(at) && repeatsAt(part, at))) return;
+		if (repeatingDown || !parts.some((part) => gives(part, false, config))) return;
+		if (parts.some((part, at) => up(at) && gives(part, false))) return;
 		repeatingDown = true;
 		repeatingListener?.(railsUp());
 	};
@@ -297,14 +306,10 @@ export function createPaymentSurface(
 			sayWhatIsLeft();
 		};
 	};
-	/** the same, for a processor that is up and cannot start a repeating gift on this page. */
-	const unrepeatableAt = (): ((failure: Failure) => void) => {
-		const at = parts.length;
-		return (failure) => {
-			noRepeat = failure;
-			unrepeatable.add(at);
-			sayWhatIsLeft();
-		};
+	/** a processor that is up and has just ruled its repeating gifts out (`ruleOut`) saying so. */
+	const unrepeatable = (failure: Failure): void => {
+		noRepeat = failure;
+		sayWhatIsLeft();
 	};
 
 	/**
@@ -490,7 +495,8 @@ export function createPaymentSurface(
 			node,
 			(rail) => reported(part, rail),
 			heldAt(),
-			unrepeatableAt(),
+			ruleOut,
+			unrepeatable,
 			{ ...seams?.paypal, ...gate }
 		);
 		const part: Part = {
@@ -614,6 +620,9 @@ export function createPaymentSurface(
 		wallets(next) {
 			walletsListener = next;
 			if (walletsKnown !== null) next(walletsKnown);
+		},
+		ruledOut(next) {
+			ruledOutListener = next;
 		},
 		walletPressed(next) {
 			pressListener = next;
