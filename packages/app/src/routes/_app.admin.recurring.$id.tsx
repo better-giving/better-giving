@@ -330,8 +330,7 @@ export async function action({ context, params, request }: Route.ActionArgs) {
 			// a 500 rather than a 400, for the reason the console's webhook presses answer with one:
 			// no input on this page fixes a processor that refused.
 			return refused(500, {
-				// a retryable refusal is an attempt that did not finish: whether it stopped is not known.
-				stopWord: result.retryable ? 'Not confirmed' : 'Not stopped',
+				stopWord: 'Not stopped',
 				stopError: refusalSentence(
 					result.retryable,
 					result.detail,

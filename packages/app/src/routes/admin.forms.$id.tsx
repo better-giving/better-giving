@@ -755,7 +755,7 @@ function FormPage({ loaderData, actionData }: Route.ComponentProps) {
 			{/* while the question is asked, its refusal is read inside it: the dialog is a modal, so a
 			    banner up here is behind an inert page. */}
 			{asking ? null : notArchived}
-			{/* a card's, where the form was archived meanwhile and its Save is gone. */}
+			{/* a refused save's reason, where the form was archived meanwhile and its Save is gone. */}
 			{editor === null ? (
 				<NotSaved
 					refusal={

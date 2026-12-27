@@ -506,7 +506,7 @@ describe('which press a refusal is said beside', () => {
 		return mount(createElement(Stub, { initialEntries: ['/login'] }));
 	}
 
-	it('says one the way back from Google carried beside Continue with Google', () => {
+	it('says a refusal carried back from Google beside Continue with Google', () => {
 		expect(described(both(GOOGLE_FAILED))).toEqual([
 			['Continue with Google', expect.stringContaining(GOOGLE_FAILED)],
 			['Sign in', undefined]

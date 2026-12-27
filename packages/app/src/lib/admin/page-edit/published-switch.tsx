@@ -11,9 +11,9 @@ import { formRefusal, useScreenAnswer, useScreenWrite } from './section-card';
 //
 // the switch posts at once, the value wanted against the version drawn
 // ($lib/server/pages/published.ts), and shows that value while it is on its way. a press that did
-// not land leaves the switch where the campaign stands and is said beneath it, in the switch's own
-// column and what the switch is described by. it is held while any write from the screen is in
-// flight, and keeps the focus throughout.
+// not land leaves the switch where the campaign stands. why is said beneath it, in the switch's own
+// column, and the switch is described by it. the switch is held while any write from the screen is
+// in flight, and keeps the focus throughout.
 
 type PublishedSwitchProps = {
 	readonly status: PageStatus;

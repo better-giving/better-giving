@@ -923,12 +923,14 @@ it.each([
 			}
 		}
 	},
-	{ label: 'Try these again', where: 'Sync', id: 'quickbooks-retry', on: SYNCING }
+	{ label: 'Try these again', where: 'Sync', id: 'quickbooks-retry', on: SYNCING },
+	{ label: 'Save', where: 'Sync', id: 'quickbooks-start-date-preview', on: SYNCING }
 ])('describes $label by why it was refused', async ({ label, where, id, on }) => {
 	const { root } = screen(on, () => ({
 		form: { id, result: { status: 'error', error: { '': ['That failed. Try again.'] } } }
 	}));
 	if (id === 'quickbooks-accounts') await chooseAccount(root, 'Income', 'Contributions');
+	if (id === 'quickbooks-start-date-preview') await pickStart(root, '2025-11-01');
 	await press(button(step(root, where), label));
 
 	expect(described(button(step(root, where), label))).toBe('That failed. Try again.');

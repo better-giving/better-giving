@@ -552,7 +552,7 @@ function SignInScreen({
 	) : null;
 	// both presses answer under the one form, so which of the two was last pressed is kept here. a
 	// `?google_error=` is the Google press's, landed on by its own way back. neither shows while a press
-	// is out: until that one is answered, the refusal is the press's before it.
+	// is out: until that one is answered, the refusal belongs to the press before it.
 	const [pressedGoogle, setPressedGoogle] = useState(false);
 	if (submittingHere && pressedGoogle !== googleInFlight) setPressedGoogle(googleInFlight);
 	const viaGoogle = actionData === undefined || pressedGoogle;

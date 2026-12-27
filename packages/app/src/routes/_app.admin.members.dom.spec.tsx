@@ -404,6 +404,7 @@ describe('the invite and remove cards', () => {
 		let release = () => {};
 		const held = new Promise<void>((resolve) => (release = resolve));
 		let reads = 0;
+		let presses = 0;
 		const root = await screen(
 			async (r) => {
 				reads = r + 1;
@@ -411,7 +412,12 @@ describe('the invite and remove cards', () => {
 				await held;
 				return { members: [MARIA, DANA] };
 			},
-			() => inviteRefused(DANA.email, failed, 500, '')
+			() => {
+				presses += 1;
+				return presses === 1
+					? inviteRefused(DANA.email, failed, 500, '')
+					: new Promise<never>(() => {});
+			}
 		);
 		await openInvite(root);
 		typeAddress(DANA.email);
@@ -426,6 +432,10 @@ describe('the invite and remove cards', () => {
 
 		await act(async () => release());
 		await until(() => expect(rowOf(root, DANA)?.textContent).toContain('Pending'));
+
+		// taken down while the next try is out, so the same refusal twice is said twice.
+		await act(async () => control(card(), 'Add member').click());
+		await until(() => expect(card()?.textContent).not.toContain(failed));
 	});
 
 	it('says each sent invitation in a toast once the card closes', async () => {

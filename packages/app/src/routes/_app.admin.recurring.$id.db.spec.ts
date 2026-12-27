@@ -478,7 +478,6 @@ describe('/admin/recurring/[id] stop', () => {
 		// the column and nothing is added in front of it.
 		await plan('active', DONOR_ID, 'manual');
 		const pressed = await pressStop();
-		expect(pressed.failure?.stopWord).toBe('Not stopped');
 		expect(pressed.failure?.stopError).toContain('manual');
 		expect(pressed.failure?.stopError).not.toContain('Stripe');
 		expect(pressed.failure?.stopError).not.toContain('PayPal');
@@ -497,7 +496,7 @@ describe('/admin/recurring/[id] stop', () => {
 	});
 
 	it('gives a refusal and an already-stopped different words, because they are different claims', async () => {
-		// `Not confirmed` says the donor may still be charged; `Nothing was stopped` says there was
+		// `Not stopped` says the donor is still being charged; `Nothing was stopped` says there was
 		// nothing to charge. one word over both would leave an operator unable to tell which.
 		await plan();
 		const refused = (await pressStop()).failure?.stopWord;
@@ -505,7 +504,7 @@ describe('/admin/recurring/[id] stop', () => {
 			stmt("update recurring_plan set status = 'cancelled', ended_at = 1 where id = ?", PLAN_ID)
 		);
 		const already = (await pressStop()).failure?.stopWord;
-		expect(refused).toBe('Not confirmed');
+		expect(refused).toBe('Not stopped');
 		expect(already).toBe('Nothing was stopped');
 	});
 

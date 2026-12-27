@@ -37,8 +37,8 @@ import { formRefusal, useScreenAnswer } from './section-card';
 // box. an add that fills the page closes the box, so focus standing in it goes to the added row's
 // Remove rather than to the document.
 //
-// a refused move or remove is said in a line above the list that is there before it speaks, and
-// only the refused row's presses name it as their description.
+// a refused move or remove is said in its own row, under the presses, in a region that is there
+// before it speaks, and only that row's presses name it as their description.
 
 const ADD = defineForm({ id: VIDEO_FORMS.add, schema: VIDEO_ADD_INPUT });
 

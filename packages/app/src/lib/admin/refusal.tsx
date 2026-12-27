@@ -2,7 +2,7 @@ import { StatusWord } from '@better-giving/operator/components/status/StatusWord
 import type { ReactNode } from 'react';
 
 /**
- * why a press did not land, in one line beside it. the region is there before it speaks, so the
+ * why a press did not land, beside it. the region is there before it speaks, so the
  * words are announced as they arrive, and it is empty until there are any.
  */
 export function Refusal({

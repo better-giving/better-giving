@@ -73,7 +73,7 @@ export default function PhotoLink({ loaderData, actionData }: Route.ComponentPro
 					</Stack>
 				</Form>
 			) : (
-				// a refused press can spend the link and take the form with it, and then why is said here.
+				// a refused press can spend the link and take the form with it. the reason is then said here.
 				(notAdded ?? (
 					<Banner tone="blocker" word="Link no longer works">
 						This link was used already, has expired, or was disconnected. Ask the chat for a new

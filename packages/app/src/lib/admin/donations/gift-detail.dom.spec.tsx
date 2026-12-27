@@ -338,15 +338,23 @@ describe('an answered press', () => {
 			['Mark filed', said],
 			['Mark matched', undefined]
 		]);
+		expect(root.textContent?.split(said)).toHaveLength(2);
 	});
 
-	it('reads a void that failed in the dialog', () => {
-		const failed = { error: 'This gift has no match to void.' };
-
-		screen({ result: failed }, `${HERE}?confirm=void`);
-		expect(dialog()?.querySelector('.adm-banner--blocker')?.textContent).toContain(
-			'This gift has no match to void.'
+	it('reads a void that failed in the dialog, and nowhere else', () => {
+		const said = 'This was not saved. Reload the page and try again.';
+		const { root } = screen(
+			{
+				result: {
+					error: said,
+					form: { id: 'match-void', result: { status: 'error', error: {} } }
+				}
+			},
+			`${HERE}?confirm=void`
 		);
+
+		expect(dialog()?.querySelector('.adm-banner--blocker')?.textContent).toContain(said);
+		expect(root.textContent?.split(said)).toHaveLength(2);
 	});
 });
 
