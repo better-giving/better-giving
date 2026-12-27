@@ -2637,6 +2637,22 @@ describe('where a Try again lands', () => {
 		expect(actor.getSnapshot().value).toBe('amount');
 	});
 
+	it('sends a donor who went back and changed the currency to the first step', () => {
+		const [usd] = CONFIG.currencies;
+		const { actor } = readyToSubmit({
+			config: { ...CONFIG, currencies: [usd, { ...usd, code: 'EUR' }] }
+		});
+		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+		actor.send({ type: 'SET_CURRENCY', currency: 'EUR' });
+		actor.send({
+			type: 'CHALLENGE_UNAVAILABLE',
+			failure: { message: 'The security check could not be shown.' }
+		});
+		actor.send({ type: 'RETRY' });
+
+		expect(actor.getSnapshot().value).toBe('amount');
+	});
+
 	it('sends a donor who has a gift but no details back to the details step', () => {
 		const { actor } = atDetails();
 		actor.send({
@@ -6060,12 +6076,21 @@ describe('a gift in a currency with limits of its own', () => {
 
 	it('mints nothing where no method left takes the currency', async () => {
 		const { actor, calls } = yenReview('monthly', 'ach', 'paypal');
-		actor.send({ type: 'RULE_OUT', ruledOut: { paypal: ['monthly'] } });
+		actor.send({ type: 'RULE_OUT', ruledOut: { paypal: ['one_time', 'monthly', 'yearly'] } });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 
 		expect(actor.getSnapshot().value).toBe('failed');
 		expect(calls.quote).toHaveLength(0);
+	});
+
+	it('counts in the coin where no method of money left takes the currency', () => {
+		const { actor } = harness({
+			config: { ...FORM, paymentMethods: ['paypal', 'ach', 'crypto'], coins: [COIN] }
+		});
+		actor.send({ type: 'RULE_OUT', ruledOut: { paypal: ['one_time', 'monthly', 'yearly'] } });
+
+		expect(pickedMethod(contextOf(actor))).toBe('crypto');
 	});
 
 	it('opens no fund window, which would ask for US dollars', () => {

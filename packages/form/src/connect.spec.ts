@@ -1297,21 +1297,34 @@ describe('the contribution projection', () => {
 		expect(get().contribution).toMatchObject({ minor: 0 });
 	});
 
-	it('reads what is typed into the custom box, ignores what is not an amount, and takes an emptied box as empty', () => {
-		const { actor, get } = api(readyToSubmit, { config: SPONSORED });
-		const field = () => get().contributionField as { onChange: (text: string) => void };
-		(get().contributionGroup as { options: { onChange: () => void }[] }).options[2]?.onChange();
-		expect(get().contributionField).toMatchObject({ name: 'contribution', value: '' });
-
-		field().onChange('12.5');
-		expect(actor.getSnapshot().context.contribution).toMatchObject({ typedMinor: 1250 });
-		expect(get().contributionField).toMatchObject({ value: '12.50' });
-		field().onChange('abc');
-		expect(actor.getSnapshot().context.contribution).toMatchObject({ typedMinor: 1250 });
-		field().onChange(' ');
-		expect(actor.getSnapshot().context.contribution).toMatchObject({ typedMinor: null });
-		expect(get().contributionField).toMatchObject({ value: '' });
+	/** `config` opening in `code`, with yen beside its own currency. */
+	const openingIn = (config: FormConfig, code: string): FormConfig => ({
+		...config,
+		currencies: [config.currencies[0], { ...config.currencies[0], code: 'JPY', decimals: 0 }],
+		openingCurrency: code
 	});
+
+	it.each([
+		['USD', '12.5', 1250, '12.50'],
+		['JPY', '1200', 1200, '1,200']
+	])(
+		'reads what is typed into the custom box in %s, ignores what is not an amount, and takes an emptied box as empty',
+		(code, typed, typedMinor, value) => {
+			const { actor, get } = api(readyToSubmit, { config: openingIn(SPONSORED, code) });
+			const field = () => get().contributionField as { onChange: (text: string) => void };
+			(get().contributionGroup as { options: { onChange: () => void }[] }).options[2]?.onChange();
+			expect(get().contributionField).toMatchObject({ name: 'contribution', value: '' });
+
+			field().onChange(typed);
+			expect(actor.getSnapshot().context.contribution).toMatchObject({ typedMinor });
+			expect(get().contributionField).toMatchObject({ value });
+			field().onChange('abc');
+			expect(actor.getSnapshot().context.contribution).toMatchObject({ typedMinor });
+			field().onChange(' ');
+			expect(actor.getSnapshot().context.contribution).toMatchObject({ typedMinor: null });
+			expect(get().contributionField).toMatchObject({ value: '' });
+		}
+	);
 
 	it('states nothing where the card asks none', () => {
 		expect(api(readyToSubmit).get().contribution).toBeNull();

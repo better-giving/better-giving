@@ -267,12 +267,11 @@ export type State =
 			/**
 			 * whether the payment surface has reported a rail the Donate control may charge.
 			 *
-			 * the whole of what a press can be refused for on this step, and the half of a refusal
-			 * no control on the card carries: the provider paints its fields in a frame on its own
-			 * origin, so nothing a renderer can reach knows whether they are filled in, and an
-			 * unfinished card arrives here as a method that is absent or that this control may not
-			 * spend. the typed fields were settled on the step before, which `payerFieldsAreGiven`
-			 * (./checkout.machine.ts) is what holds.
+			 * the half of a refusal no control on the card carries: the provider paints its fields
+			 * in a frame on its own origin, so nothing a renderer can reach knows whether they are
+			 * filled in, and an unfinished card arrives here as a method that is absent or that this
+			 * control may not spend. the typed fields were settled on the step before, which
+			 * `payerFieldsAreGiven` (./checkout.machine.ts) is what holds.
 			 */
 			readonly payable: boolean;
 			/**

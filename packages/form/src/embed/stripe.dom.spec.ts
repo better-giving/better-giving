@@ -1983,7 +1983,21 @@ describe('the currency the gift is given in', () => {
 		surface.quoted({ ...REQUEST, currency: 'EUR' }, QUOTE);
 		await settle();
 
-		expect(kit.updates).toEqual([{ amount: 2603, currency: 'eur' }]);
+		// in one ask: the provider refuses a currency beside a rail that does not take it.
+		expect(kit.updates).toEqual([{ amount: 2603, currency: 'eur', paymentMethodTypes: ['card'] }]);
+	});
+
+	it('names no rail that does not take the currency the form opens on', async () => {
+		const kit = recorder();
+		const yen = { ...CONFIG.currencies[0], code: 'JPY', decimals: 0 };
+		surfaceOn(box(), kit, [], {
+			...CONFIG,
+			currencies: [CONFIG.currencies[0], yen],
+			openingCurrency: 'JPY'
+		});
+		await settle();
+
+		expect(kit.elementsOptions[0]?.paymentMethodTypes).toEqual(['card']);
 	});
 });
 
@@ -2095,6 +2109,62 @@ describe('a rail picked on the first step', () => {
 		surface.show(reading('card', 'EUR'));
 		await settle();
 
-		expect(kit.updates).toContainEqual({ currency: 'eur' });
+		expect(kit.updates).toEqual([{ currency: 'eur', paymentMethodTypes: ['card'] }]);
+	});
+
+	// the script waits for the first touch, so on a slow connection the donor can be on the review step
+	// before there is a group. the provider refuses a bank debit in another currency, whichever of the
+	// two it is told last, and says so in the console alone, so no such change may be asked for.
+	it('takes a card in the currency and cadence picked before the script is up', async () => {
+		let group: Record<string, unknown> | undefined;
+		const kit = recorder({
+			update: async (change) => {
+				group = { ...(group ?? kit.elementsOptions[0]), ...change };
+				const types = group.paymentMethodTypes as string[];
+				if (group.currency !== 'usd' && types.includes('us_bank_account')) {
+					throw new Error('us_bank_account takes usd alone');
+				}
+			}
+		});
+		let answer: (stripe: StripeLike) => void = () => {};
+		const load = () => new Promise<StripeLike | null>((resolve) => void (answer = resolve));
+		const surface = surfaceOn(box(), kit, [], CONFIG, { load, wallet: hooks() });
+		surface.cadence('monthly');
+		surface.show(reading('card', 'EUR'));
+		answer(kit.stripe);
+		await settle();
+
+		const outcome = await surface.confirm({
+			paymentToken: 'pi_1_secret_x',
+			method: 'card',
+			mandateAccepted: false
+		});
+
+		expect(outcome).toEqual({ kind: 'succeeded' });
+		expect(group).toMatchObject({
+			mode: 'subscription',
+			currency: 'eur',
+			paymentMethodTypes: ['card']
+		});
+	});
+
+	it('gives a bank debit in dollars on a form that opens in a currency it does not take', async () => {
+		const kit = recorder();
+		const yen = { ...CONFIG.currencies[0], code: 'JPY', decimals: 0 };
+		const config: FormConfig = {
+			...CONFIG,
+			currencies: [CONFIG.currencies[0], yen],
+			openingCurrency: 'JPY',
+			paymentMethods: ['ach', 'paypal']
+		};
+		const surface = surfaceOn(box(), kit, [], config, { wallet: hooks() });
+		await settle();
+		// the provider refuses a group naming no type, and the debit's fields would be lost with it.
+		expect(kit.elementsOptions[0]?.paymentMethodTypes).toEqual(['card']);
+
+		surface.show(reading('ach'));
+		await settle();
+
+		expect(kit.updates).toEqual([{ currency: 'usd', paymentMethodTypes: ['us_bank_account'] }]);
 	});
 });

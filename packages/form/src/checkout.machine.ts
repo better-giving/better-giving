@@ -1579,8 +1579,8 @@ export function challengeAwaitsDonor(context: CheckoutContext): boolean {
 
 /**
  * whether the drawer may pick `method`: a rail the form takes, in the currency money is given in
- * (`moneyCurrency` above), at a cadence the form offers (`frequenciesOn` in ./value.ts),
- * and a coin or stock only where the first step offers one (`unitsOffered`).
+ * (`moneyCurrency` above), at a cadence the form offers (`frequenciesOn` in ./value.ts), and a coin
+ * or stock only where the first step offers one (`unitsOffered`).
  */
 export function methodIsPickable(context: CheckoutContext, method: PaymentMethod): boolean {
 	if (!context.config.paymentMethods.includes(method)) return false;
@@ -2112,8 +2112,9 @@ export const checkoutMachine = setup({
 		amountIsDecided: ({ context }) => amountIsDecided(context),
 
 		/**
-		 * no gift is committed on this page load: the failure came before the donor left the first step,
-		 * or on a return to the page with a payment token (`resuming`), which carries no gift.
+		 * no gift is committed: the failure came before the donor left the first step, after they went
+		 * back to it and picked another currency (`SET_CURRENCY`), or on a return to the page with a
+		 * payment token (`resuming`), which carries no gift.
 		 */
 		nothingIsCommitted: ({ context }) => context.fv === null,
 
@@ -3037,16 +3038,20 @@ export const checkoutMachine = setup({
 				},
 				/**
 				 * the pill's currency picked. the amount follows it (`amountIn` in ./currency.ts), and a
-				 * contribution typed in the old one is undone. a rail the new currency does not take
-				 * (`methodInCurrency` in ./currency.ts) gives way to the first rail of money the
-				 * form lists that it does take, one taken at the cadence on the draft ahead of the others, as
-				 * the drawer would pick it (`draftOnMethod`), so a cadence a pick displaced comes back. a gift
-				 * is never moved onto a coin or stock, and stays where it is when no rail of money takes the
+				 * contribution typed in the old one is undone. so is the gift committed before it, whose
+				 * figure would be read in the new one (`committedCurrency`): Try again after a failure here
+				 * then comes back to this step (`nothingIsCommitted`). a rail the new currency does not take
+				 * (`methodInCurrency` in ./currency.ts) gives way to the first rail of money the form lists
+				 * that it does take, one taken at the cadence on the draft ahead of the others, as the
+				 * drawer would pick it (`draftOnMethod`), so a cadence a pick displaced comes back. a gift is
+				 * never moved onto a coin or stock, and stays where it is when no rail of money takes the
 				 * new currency.
 				 */
 				SET_CURRENCY: {
 					guard: 'currencyIsOffered',
 					actions: assign({
+						fv: ({ context, event }) =>
+							moneyCurrency(context).code === event.currency ? context.fv : null,
 						contribution: ({ context, event }) =>
 							context.contribution?.pick === 'custom' &&
 							pickedCurrency(context).code !== event.currency
@@ -3402,10 +3407,10 @@ export const checkoutMachine = setup({
 					guard: 'contributionIsAsked',
 					actions: ['commitContribution', 'refreshEstimate']
 				},
-				// `payerIsComplete` refuses a rail this form may not charge — see `completePayer` in
-				// ./value.ts. the typed fields it also asks for were settled on the step before, so
-				// the only thing this press can be refused for here is the rail. a press taken goes
-				// through `holding`, which a held token passes straight through.
+				// `payerIsComplete` refuses a rail this form may not charge (`completePayer` in
+				// ./value.ts), one that does not take the gift (`railTakesGift`) and a total past what the
+				// rail takes (`totalLimit`). the typed fields it also asks for were settled on the step
+				// before. a press taken goes through `holding`, which a held token passes straight through.
 				//
 				// the box is committed on the press as it is on leaving it, so an amount typed and never
 				// left is refused here, and so is a box left empty or at 0 while Custom is picked.

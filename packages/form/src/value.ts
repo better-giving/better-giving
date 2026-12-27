@@ -108,9 +108,8 @@ export type AmountDraft = {
 	readonly programId?: string | undefined;
 	/**
 	 * what the donor gives, absent until they pick it from the unit panel or the drawer, or the step
-	 * opens on a coin or stock (`openingDraft` in ./checkout.machine.ts): absent is the deployment's own
-	 * currency, the default, and a pick of that currency again is present, which is the one difference
-	 * between the pill's initial and picked states.
+	 * opens on a coin or stock (`openingDraft` in ./checkout.machine.ts). absent is money, as
+	 * `{ kind: 'currency' }` is, in the currency `currency` below gives.
 	 */
 	readonly unit?: GiftUnit | undefined;
 	/**
@@ -222,9 +221,9 @@ export function cadenceIsOpen(
 }
 
 /**
- * what a gift is given in: the deployment's own currency, a coin as `PayableCoin.coin` names it, or
- * shares of a ticker as `GET /api/v1/forms/:id/tickers` names it (`StockPledgeRequest.ticker` in
- * ./v1.ts).
+ * what a gift is given in: money (`AmountDraft.currency` says which), a coin as `PayableCoin.coin`
+ * names it, or shares of a ticker as `GET /api/v1/forms/:id/tickers` names it
+ * (`StockPledgeRequest.ticker` in ./v1.ts).
  */
 export type GiftUnit =
 	| { readonly kind: 'currency' }
