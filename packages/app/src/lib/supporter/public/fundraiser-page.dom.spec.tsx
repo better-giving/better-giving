@@ -432,7 +432,6 @@ describe('an ended fundraiser', () => {
 		const on = root.querySelector('main a');
 		expect(on?.textContent).toBe('Donate to Harbor Light');
 		expect(on?.getAttribute('href')).toBe('/');
-		expect(donateLink(root)).toBe('/');
 		expect(root.querySelector('.page-box, [data-donate-root] [data-donate-root], form')).toBeNull();
 		expect(bar(root)).toBeNull();
 	});
@@ -472,6 +471,13 @@ describe('a live fundraiser with its gift form', () => {
 		expect(root.querySelectorAll('bg-donate-form')).toHaveLength(1);
 		expect(forms[0]?.childNodes).toHaveLength(0);
 		expect(root.querySelector(STEP_MARKUP)).toBeNull();
+	});
+
+	it('leads Donate in the site nav to the top of its box', () => {
+		const { donationBox: _box, ...page } = props(PART_WAY);
+		const root = mount(
+			<FundraiserPageWithCard {...page} config={servedConfig(FORM_ID)} reserve={RESERVE_HEIGHTS} />
+		);
 		expect(root.querySelector('[data-area="box"] > :first-child')).toBe(
 			root.querySelector(donateLink(root) ?? '')
 		);

@@ -485,9 +485,9 @@ describe('share', () => {
 describe('the preview', () => {
 	it('follows nothing a click lands on', () => {
 		const root = mount(<PageView {...props('campaign', FEATURE)} preview />);
-		const link = root.querySelector<HTMLAnchorElement>('.ds-site-nav-link');
+		const home = root.querySelector<HTMLAnchorElement>('.ds-site-nav-brand');
 		const event = new MouseEvent('click', { bubbles: true, cancelable: true });
-		act(() => link?.dispatchEvent(event));
+		act(() => home?.dispatchEvent(event));
 		expect(event.defaultPrevented).toBe(true);
 	});
 

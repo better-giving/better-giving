@@ -85,10 +85,9 @@ describe('the links', () => {
 		expect(lists.map((list) => list.getAttribute('aria-label'))).toEqual(['Main', 'Main']);
 	});
 
-	it('leads Donate to the page’s own form where it holds one, and to / where it holds none', () => {
-		const leads = (root: HTMLElement) => donateLinks(root).map((a) => a.getAttribute('href'));
-		expect(leads(nav({ ownForm: true }))).toEqual([`#${GIFT_FORM_ID}`]);
-		expect(leads(nav({ actions: <button type="button">Sign out</button> }))).toEqual(['/', '/']);
+	it('leads both Donate links to / on a page with no form of its own', () => {
+		const root = nav({ actions: <button type="button">Sign out</button> });
+		expect(donateLinks(root).map((a) => a.getAttribute('href'))).toEqual(['/', '/']);
 	});
 
 	it('moves to the form’s landing on a press, and leaves the address alone', () => {
