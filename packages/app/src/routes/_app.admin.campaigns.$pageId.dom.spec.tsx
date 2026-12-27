@@ -534,7 +534,10 @@ describe('a section’s Save', () => {
 		refuse('Saving failed and nothing was changed. Try again.', 500);
 		await press(button('Save changes'));
 		expect(name.value).toBe('New coats');
-		expect(card('General').querySelector('footer')?.textContent).toContain('Not saved. Try again.');
+		expect(
+			document.getElementById(button('Try again').getAttribute('aria-describedby') ?? '')
+				?.textContent
+		).toContain('Not saved. Try again.');
 		const conflict = 'Page changed. Copy your edits before reloading.';
 		refuse(conflict, 409);
 		await press(button('Try again'));

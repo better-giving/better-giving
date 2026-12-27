@@ -450,12 +450,14 @@ function AcceptForm({
 		</Banner>
 	) : null;
 	// both presses answer under the one form, so which of the two was last pressed is kept here.
+	// neither shows while a press is out: until that one is answered, the refusal is the press's
+	// before it.
 	const [viaGoogle, setViaGoogle] = useState(false);
 	if (submittingHere && viaGoogle !== googleInFlight) setViaGoogle(googleInFlight);
 	const googleSaid = `${form.id}-google-refusal`;
 	const passwordSaid = `${form.id}-refusal`;
-	const googleRefused = viaGoogle ? refused : null;
-	const passwordRefused = viaGoogle ? null : refused;
+	const googleRefused = viaGoogle && !submittingHere ? refused : null;
+	const passwordRefused = viaGoogle || submittingHere ? null : refused;
 
 	const passwordForm = (
 		// no `action` attribute, so this posts to the current url and the token the mail put there

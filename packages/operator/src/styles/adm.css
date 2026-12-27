@@ -1134,7 +1134,7 @@
 		margin-block-start: 0;
 	}
 
-	.adm-sync__held > .adm-field__error {
+	.adm-sync__held .adm-field__error {
 		margin-block-start: var(--admin-space-4);
 	}
 
@@ -4029,6 +4029,13 @@
 		margin-block-start: var(--admin-space-2);
 	}
 
+	/* why a row's press did not land. it wraps under the press rather than widening the column, so on a
+	   phone all of it is in view beside the pinned one. */
+	.adm-cell__refusal {
+		max-inline-size: calc(var(--admin-measure-rail) * 0.6);
+		white-space: normal;
+	}
+
 	/* the gifts table leads with a date, which is a cell like the others and not the row's name: the
 	   resting weight, one line, and its own width on a phone, where the registry holds a pinned
 	   column of names to 11rem. */
@@ -4571,7 +4578,7 @@
 	}
 
 	@media (width < 48rem) {
-		.adm-dialog__actions > *,
+		.adm-dialog__answer > .adm-dialog__actions > *,
 		.adm-dialog__foot > * > * {
 			min-block-size: var(--admin-touch-min);
 		}
@@ -5148,8 +5155,14 @@
 		display: grid;
 		justify-items: end;
 		gap: var(--admin-space-4);
+		flex: 1 1 0;
+		min-inline-size: min-content;
 		max-inline-size: var(--admin-measure-rail);
 		margin-inline-start: auto;
+	}
+
+	.adm-actions__end .adm-field__error {
+		text-align: end;
 	}
 
 	/* the Donations screen's waiting pledges (packages/app/src/lib/admin/donations/waiting-pledges.tsx):
@@ -5400,7 +5413,7 @@
 		.adm-edit-card [role='toolbar'] {
 			flex-wrap: wrap;
 		}
-		.adm-edit-actions > label {
+		.adm-edit-published > label {
 			min-block-size: var(--admin-touch-min);
 		}
 		.adm-edit-actions {
@@ -6150,6 +6163,12 @@
 	.adm-headpress {
 		display: flex;
 		justify-content: flex-end;
+	}
+
+	/* why that press did not land: under it at its end, 8px off it and further from what follows. */
+	.adm-headpress__said {
+		justify-self: end;
+		margin-block: calc(-1 * var(--admin-space-6)) var(--admin-space-4);
 	}
 
 	/* returning the pointer to More must not cover an open menu with its tooltip. */

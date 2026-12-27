@@ -432,7 +432,8 @@ function InviteCard({
 						if (sending) event.preventDefault();
 					}
 				}}
-				refusal={refusal === undefined ? null : <FieldMessage>{refusal}</FieldMessage>}
+				// taken down while a try is out, so the same refusal twice is said twice.
+				refusal={refusal === undefined || sending ? null : <FieldMessage>{refusal}</FieldMessage>}
 				cancel="Cancel"
 				cancelProps={{
 					type: 'button',

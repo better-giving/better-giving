@@ -1,7 +1,7 @@
 import { act, useRef, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { Dialog } from '../components/shell/Dialog.jsx';
-import { render } from '../components/render.testing';
+import { mount, render } from '../components/render.testing';
 import { Modal } from './Dialog';
 
 // the shell over ../components/shell/Dialog.jsx, and the two things it is: one interior, and the
@@ -55,6 +55,25 @@ describe('the shell over the dialog', () => {
 		const shell = dialogIn(render(Modal, { ...props, onDismiss: () => {} }));
 
 		expect(shell.innerHTML).toBe(interior.innerHTML);
+	});
+
+	it('scrolls a card to its act once, as a refusal arrives over it', () => {
+		const props = { title: 'Post this correction?', danger: 'Post', onDismiss: () => {} };
+		const { root, again } = mount(Modal, props);
+		const dialog = dialogIn(root);
+		// the act's own place, below what a phone's card has room for.
+		Object.defineProperty(dialog, 'scrollHeight', { value: 900 });
+
+		again({ ...props, refusal: <p role="alert" /> });
+		expect(dialog.scrollTop).toBe(0);
+
+		again({ ...props, refusal: <p role="alert">Not posted.</p> });
+		expect(dialog.scrollTop).toBe(900);
+
+		// the reader goes back up to change a box, and the card is drawn again as they type.
+		dialog.scrollTop = 0;
+		again({ ...props, refusal: <p role="alert">Not posted.</p> });
+		expect(dialog.scrollTop).toBe(0);
 	});
 
 	it('hands Escape to the caller and leaves the element open', () => {

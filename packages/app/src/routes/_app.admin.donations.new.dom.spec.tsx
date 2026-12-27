@@ -510,8 +510,11 @@ it('says a write failed without calling the gift not added, and keeps the ids', 
 		)
 	);
 	await addThrough(root);
-	expect(root.textContent).toContain(WRITE_FAILED_SENTENCE);
-	expect(root.textContent).toContain('Not confirmed');
+	const why = document.getElementById(
+		buttonReading(root, 'Add donation').getAttribute('aria-describedby') ?? ''
+	)?.textContent;
+	expect(why).toContain(WRITE_FAILED_SENTENCE);
+	expect(why).toContain('Not confirmed');
 	expect(root.textContent).not.toContain('Not added');
 	expect(hidden(root, 'donation_id')?.value).toBe(DONATION_ID);
 });

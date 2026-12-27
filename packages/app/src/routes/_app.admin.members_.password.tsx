@@ -61,7 +61,7 @@ import type { Route } from './+types/_app.admin.members_.password';
 // screen would sign the member out of the browser they are standing in.
 //
 // a change that landed is told in a toast, from the flash its redirect carries
-// ($lib/server/flash.ts). the banner above the form carries the two refusals that belong to no
+// ($lib/server/flash.ts). the banner over the press carries the refusals that belong to no
 // box.
 
 /** the screen's name, rendered as the document title and as the heading. */

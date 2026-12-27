@@ -356,7 +356,7 @@ describe('show more gifts', () => {
 		expect(onShowMoreGifts).toHaveBeenLastCalledWith('after-p2');
 	});
 
-	it('keeps the press and the rows when a load fails, says so beside the press, and tries again', async () => {
+	it('keeps the press and the rows when a load fails, describes the press by why, and tries again', async () => {
 		const onShowMoreGifts = vi
 			.fn<(after: string) => Promise<GiftBatch | null>>()
 			.mockResolvedValueOnce(null)

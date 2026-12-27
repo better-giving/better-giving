@@ -418,6 +418,10 @@
 }
 
 @media (width < 40rem) {
+	.sa-answer .ds-btn {
+		min-block-size: var(--_row-min);
+	}
+
 	.sa-answer > .sa-refused {
 		justify-self: auto;
 	}
@@ -429,7 +433,7 @@
 
 	.sa-answer > .sa-refused + .ds-dialog-foot .ds-btn-secondary {
 		order: -1;
-		margin-block: var(--_sp3);
+		margin-block: var(--_sp5);
 	}
 
 	.sa-answer > .sa-refused + .ds-dialog-foot .ds-btn-destructive {

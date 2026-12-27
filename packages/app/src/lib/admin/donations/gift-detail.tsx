@@ -141,6 +141,19 @@ export function GiftDetail({
 	const live = match !== null && match.status !== 'voided' && match.status !== 'matched';
 	const [search] = useSearchParams();
 	const asking = live && search.get(CONFIRM) === CONFIRM_VOID;
+	// the presses on the screen. a refusal stands beside its own, and at the end of the match card once
+	// the match has moved on and taken that press away.
+	const drawn: Record<string, boolean> = {
+		[MATCH_FORMS.filed]: live && match.status !== 'filed',
+		[MATCH_FORMS.matched]: live,
+		[MATCH_FORMS.void]: asking
+	};
+	const stranded =
+		result !== undefined &&
+		'error' in result &&
+		(result.form === undefined || !drawn[result.form.id])
+			? result.error
+			: null;
 	const navigation = useNavigation();
 	// a press is held until the screen the answer leads to is drawn: the router keeps the post's
 	// body through `loading`, so a press stays held between the answer and the reload it carries.
@@ -223,6 +236,7 @@ export function GiftDetail({
 					heading={matchHeading}
 					pending={pending}
 					result={result}
+					stranded={stranded}
 				/>
 			)}
 
@@ -261,7 +275,8 @@ function MatchCard({
 	live,
 	heading,
 	pending,
-	result
+	result,
+	stranded
 }: {
 	readonly match: NonNullable<GiftDetailProps['match']>;
 	readonly live: boolean;
@@ -269,6 +284,8 @@ function MatchCard({
 	/** whether a press carrying this intent is in flight. */
 	readonly pending: (intent: string) => boolean;
 	readonly result: GiftMatchResult | undefined;
+	/** what refused the last press where that press is no longer on the screen, or `null`. */
+	readonly stranded: string | null;
 }) {
 	const filed = match.status === 'filed';
 
@@ -318,6 +335,11 @@ function MatchCard({
 						</ol>
 					)}
 				</div>
+				{stranded === null ? null : (
+					<Banner tone="blocker" word="Not saved">
+						<MarkedText text={stranded} />
+					</Banner>
+				)}
 			</div>
 			{/* the presses, while there is a claim left to act on: none once the employer's money
 			    arrived or the match was closed. Mark filed goes once it is filed — pressed again it

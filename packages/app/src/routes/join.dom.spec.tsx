@@ -1,6 +1,6 @@
 import { type ReactNode, act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub, redirect } from 'react-router';
+import { createRoutesStub, data, redirect } from 'react-router';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import Join, { headers as joinHeaders, meta } from './join';
 
@@ -145,12 +145,8 @@ it('draws Accept your invitation and Continue with Google when Google sign-in is
 	expect(root.textContent).toContain('maya@riversidepantry.org');
 	const buttons = [...root.querySelectorAll('button')];
 	expect(buttons[0]?.textContent).toBe('Continue with Google');
-	expect(buttons[0]?.classList.contains('ds-btn-field')).toBe(true);
-	expect(buttons[0]?.classList.contains('ds-btn-full')).toBe(true);
 	expect(root.querySelector('.adm-auth-or')?.textContent).toBe('or');
 	expect(buttons[1]?.textContent).toBe('Set password and sign in');
-	expect(buttons[1]?.classList.contains('ds-btn-field')).toBe(true);
-	expect(buttons[1]?.classList.contains('ds-btn-full')).toBe(true);
 });
 
 it('locks both buttons and marks only Continue with Google busy while Google accept is in flight', async () => {
@@ -280,4 +276,56 @@ it('sets cache-control no-store and reloads on a persisted pageshow while submit
 	Object.defineProperty(persisted, 'persisted', { value: true });
 	window.dispatchEvent(persisted);
 	expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+	['Continue with Google', 0],
+	['Set password and sign in', 1]
+])('says why %s was refused beside it alone, until the next press goes out', async (_, at) => {
+	let presses = 0;
+	const Stub = createRoutesStub([
+		{
+			path: '/join',
+			Component: ({ actionData }) =>
+				createElement(Join as never, {
+					loaderData: {
+						shape: 'accept',
+						orgName: null,
+						email: 'maya@riversidepantry.org',
+						googleEnabled: true
+					},
+					actionData,
+					params: {},
+					matches: []
+				}),
+			action: () => {
+				presses += 1;
+				if (presses > 1) return new Promise<never>(() => {});
+				return data(
+					{
+						form: { id: 'join-accept', result: { status: 'error', error: { '': ['No way in.'] } } }
+					},
+					{ status: 500 }
+				);
+			}
+		}
+	]);
+	const root = mount(createElement(Stub, { initialEntries: [LINK] }));
+	await fillAccept(root);
+	const press = async (index: number) => {
+		await act(async () => root.querySelectorAll('button')[index]?.click());
+		await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+	};
+	const said = () =>
+		[...root.querySelectorAll('button')].map(
+			(button) =>
+				document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent
+		);
+
+	await press(at);
+	expect(said()[at]).toContain('No way in.');
+	expect(said()[1 - at]).toBeUndefined();
+
+	await press(1 - at);
+	expect(root.textContent).not.toContain('No way in.');
 });

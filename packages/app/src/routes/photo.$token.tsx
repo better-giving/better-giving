@@ -48,6 +48,11 @@ export default function PhotoLink({ loaderData, actionData }: Route.ComponentPro
 		);
 	}
 	const refused = actionData?.placed === false;
+	const notAdded = refused ? (
+		<Banner tone="blocker" word="Not added">
+			{actionData.error}
+		</Banner>
+	) : null;
 	return (
 		<PanelRoute>
 			<h1>Add a photo</h1>
@@ -58,16 +63,7 @@ export default function PhotoLink({ loaderData, actionData }: Route.ComponentPro
 							Photo (WebP, JPEG or PNG)
 							<input type="file" name="file" accept="image/webp,image/jpeg,image/png" required />
 						</label>
-						<PressAnswer
-							id="photo-refusal"
-							refusal={
-								refused ? (
-									<Banner tone="blocker" word="Not added">
-										{actionData.error}
-									</Banner>
-								) : null
-							}
-						>
+						<PressAnswer id="photo-refusal" refusal={notAdded}>
 							<div className="adm-actions">
 								<Button variant="primary" aria-describedby={refused ? 'photo-refusal' : undefined}>
 									Add photo
@@ -77,9 +73,13 @@ export default function PhotoLink({ loaderData, actionData }: Route.ComponentPro
 					</Stack>
 				</Form>
 			) : (
-				<Banner tone="blocker" word="Link no longer works">
-					This link was used already, has expired, or was disconnected. Ask the chat for a new one.
-				</Banner>
+				// a refused press can spend the link and take the form with it, and then why is said here.
+				(notAdded ?? (
+					<Banner tone="blocker" word="Link no longer works">
+						This link was used already, has expired, or was disconnected. Ask the chat for a new
+						one.
+					</Banner>
+				))
 			)}
 		</PanelRoute>
 	);

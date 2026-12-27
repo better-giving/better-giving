@@ -85,6 +85,9 @@ type ModalProps<
 const CONTROL =
 	'a[href], button, input, select, textarea, summary, [role="button"], [role="link"], [role="menuitem"], [role="tab"]';
 
+/** what the card's own act was refused with, and never a card's drawn inside it. */
+const OWN_REFUSAL = ':scope > .adm-dialog__surface > .adm-dialog__answer > .adm-dialog__said';
+
 /** whether a press at this point, targeting the element itself, is outside the card's box. */
 function onGround(node: HTMLDialogElement, event: MouseEvent | ReactMouseEvent): boolean {
 	if (event.target !== node) return false;
@@ -185,6 +188,17 @@ export function Modal<
 			back?.focus();
 		};
 	}, []);
+
+	// a refusal arrives over the act and pushes it down, on a phone past the card's own edge, so the
+	// card is scrolled to its end, where the two stand together.
+	const said = useRef('');
+	useEffect(() => {
+		const node = element.current;
+		if (node === null) return;
+		const now = node.querySelector(OWN_REFUSAL)?.textContent ?? '';
+		if (now !== '' && now !== said.current) node.scrollTop = node.scrollHeight;
+		said.current = now;
+	});
 
 	return (
 		<Dialog

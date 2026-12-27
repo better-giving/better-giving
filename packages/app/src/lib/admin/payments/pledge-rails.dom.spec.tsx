@@ -542,6 +542,12 @@ describe('a refusal', () => {
 				}
 			];
 		};
+	/** what each of the card's two presses is described by. */
+	const why = (root: HTMLElement) =>
+		['Save', 'Disable stocks'].map((label) => {
+			const id = button(card(root, 'Stocks'), label).getAttribute('aria-describedby') ?? '';
+			return document.getElementById(id)?.textContent;
+		});
 	const alerts = (root: HTMLElement) =>
 		[...card(root, 'Stocks').querySelectorAll('[role="alert"]')].map((one) => one.textContent);
 
@@ -553,6 +559,7 @@ describe('a refusal', () => {
 		);
 		await pressPosting(button(card(root, 'Stocks'), 'Disable stocks'), posted);
 		await vi.waitFor(() => expect(alerts(root)).toEqual(['Not saved. Try again.']));
+		expect(why(root)).toEqual([undefined, 'Not saved. Try again.']);
 
 		await pressPosting(button(card(root, 'Stocks'), 'Save'), posted);
 		await vi.waitFor(() =>
@@ -570,6 +577,7 @@ describe('a refusal', () => {
 		);
 		await pressPosting(button(card(root, 'Stocks'), 'Save'), posted);
 		await vi.waitFor(() => expect(alerts(root)).toEqual(['Not saved. Try again.']));
+		expect(why(root)).toEqual(['Not saved. Try again.', undefined]);
 
 		await pressPosting(button(card(root, 'Stocks'), 'Disable stocks'), posted);
 		await vi.waitFor(() => expect(switchOf(root, 'Stocks')).not.toBeNull());

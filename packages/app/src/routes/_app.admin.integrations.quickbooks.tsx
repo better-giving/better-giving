@@ -750,7 +750,7 @@ function CompanyStrip({
 								type="button"
 								className="ds-icon-bare"
 								aria-label="More actions"
-								aria-describedby={state}
+								aria-describedby={refused === undefined ? state : `${state} ${state}-refusal`}
 								aria-busy={busy || undefined}
 								aria-disabled={busy || undefined}
 								// the dialog returns focus here. block activation before the menu handles it.
@@ -769,7 +769,11 @@ function CompanyStrip({
 					/>
 				</div>
 			</div>
-			{refused === undefined ? null : <FieldMessage>{refused}</FieldMessage>}
+			{refused === undefined ? null : (
+				<div id={`${state}-refusal`}>
+					<FieldMessage>{refused}</FieldMessage>
+				</div>
+			)}
 			{asking ? (
 				<fetcher.Form method="post" onSubmit={dismiss}>
 					<input {...whichForm(DISCONNECT_FORM.id)} />
@@ -999,7 +1003,7 @@ function HeldUp({
 	const total = failed + unpicked.reduce((sum, line) => sum + line.entries, 0);
 	if (total === 0 && answer === undefined) return null;
 	const press = (
-		<HeldButton busy={busy}>
+		<HeldButton busy={busy} describedBy={failure === undefined ? undefined : `${needs}-refusal`}>
 			{failed === 1
 				? 'Try 1 entry again'
 				: failed === total
@@ -1057,7 +1061,11 @@ function HeldUp({
 					)}
 				</>
 			)}
-			{failure === undefined ? null : <FieldMessage>{failure}</FieldMessage>}
+			{failure === undefined ? null : (
+				<div id={`${needs}-refusal`}>
+					<FieldMessage>{failure}</FieldMessage>
+				</div>
+			)}
 		</fetcher.Form>
 	);
 }
@@ -1285,9 +1293,18 @@ function StartDate({ company }: { readonly company: Company }) {
 				error={boxError}
 			/>
 			<div className="adm-actions">
-				<SaveButton type="submit" state={buttonState(save)} elsewhere="" />
+				<SaveButton
+					type="submit"
+					state={buttonState(save)}
+					elsewhere=""
+					aria-describedby={refused === undefined ? undefined : `${id}-refusal`}
+				/>
 			</div>
-			{refused === undefined ? null : <FieldMessage>{refused}</FieldMessage>}
+			{refused === undefined ? null : (
+				<div id={`${id}-refusal`}>
+					<FieldMessage>{refused}</FieldMessage>
+				</div>
+			)}
 			{ask === null || answered === null ? null : (
 				<Modal
 					title={ask.title}

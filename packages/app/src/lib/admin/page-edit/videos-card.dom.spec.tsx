@@ -121,7 +121,7 @@ const refusal = (sentence: string, key = 'video_link', id: string = VIDEO_FORMS.
 });
 
 const status = (host: HTMLElement) => host.querySelector('[role="status"]');
-// what the alert regions say: the press refusal's stands empty until it speaks.
+// what the alert regions say: each row's stands empty until it speaks.
 const alerts = (host: HTMLElement) =>
 	[...host.querySelectorAll('[role="alert"]')]
 		.map((one) => one.textContent)

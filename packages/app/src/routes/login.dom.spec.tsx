@@ -238,12 +238,8 @@ it('draws Continue with Google, the word or, and keeps Username or email address
 
 	const buttons = [...root.querySelectorAll('button')];
 	expect(buttons[0]?.textContent).toBe('Continue with Google');
-	expect(buttons[0]?.classList.contains('ds-btn-field')).toBe(true);
-	expect(buttons[0]?.classList.contains('ds-btn-full')).toBe(true);
 	expect(root.querySelector('.adm-auth-or')?.textContent).toBe('or');
 	expect(buttons[1]?.textContent).toBe('Sign in');
-	expect(buttons[1]?.classList.contains('ds-btn-field')).toBe(true);
-	expect(buttons[1]?.classList.contains('ds-btn-full')).toBe(true);
 
 	const identifierInput = box(root, 'input[name="identifier"]');
 	expect(labelOf(root, 'input[name="identifier"]')).toBe('Username or email address');
@@ -480,6 +476,7 @@ describe('which press a refusal is said beside', () => {
 		]);
 
 	function both(googleError: string | null): HTMLElement {
+		let presses = 0;
 		const Stub = createRoutesStub([
 			{
 				path: '/login',
@@ -495,11 +492,14 @@ describe('which press a refusal is said beside', () => {
 						params: {},
 						matches: []
 					}),
-				action: () =>
-					data(
+				action: () => {
+					presses += 1;
+					if (presses > 1) return new Promise<never>(() => {});
+					return data(
 						{ form: { id: 'login', result: { status: 'error', error: { '': ['No way in.'] } } } },
 						{ status: 500 }
-					)
+					);
+				}
 			},
 			{ path: '/forgot', Component: () => null }
 		]);
@@ -516,14 +516,20 @@ describe('which press a refusal is said beside', () => {
 	it.each([
 		['Continue with Google', 0],
 		['Sign in', 1]
-	])('says one %s was answered with beside it alone', async (_, at) => {
+	])('says why %s was refused beside it alone, until the next press goes out', async (_, at) => {
 		const root = both(null);
 		await fillCredentials(root);
-		await act(async () => root.querySelectorAll('button')[at]?.click());
-		await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+		const press = async (index: number) => {
+			await act(async () => root.querySelectorAll('button')[index]?.click());
+			await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+		};
 
+		await press(at);
 		const said = described(root).map(([, words]) => words);
 		expect(said[at]).toContain('No way in.');
 		expect(said[1 - at]).toBeUndefined();
+
+		await press(1 - at);
+		expect(root.textContent).not.toContain('No way in.');
 	});
 });

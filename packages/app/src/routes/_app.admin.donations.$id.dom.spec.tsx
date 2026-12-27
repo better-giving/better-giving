@@ -90,15 +90,19 @@ it('tells a member who cannot open the Organization page who can save the addres
 	expect(links).not.toContain('Open Organization');
 });
 
-it('reports a refused press in the words the action answered', () => {
-	// as the action answers it through `invalid()`. the generated type folds this arm into the
-	// rejection that carries no sentence — an object with `form` is a supertype of one with `form` and
-	// `error` — so the value is handed over as the wire carries it.
-	const refused = {
-		error:
-			'This match was already voided, so nothing changed. Reload the page to see how it stands.',
-		form: { id: 'match-filed', result: { status: 'error', error: {} } }
-	};
-	const root = screen(loaderData(), refused as Props['actionData']);
-	expect(root.textContent).toContain('This match was already voided, so nothing changed.');
-});
+// a match that has moved on takes its presses with it, and what refused the last one is still said.
+it.each(['match-filed', 'match-void'])(
+	'says why a refused %s failed once its press is gone',
+	(id) => {
+		// as the action answers it through `invalid()`. the generated type folds this arm into the
+		// rejection that carries no sentence — an object with `form` is a supertype of one with `form` and
+		// `error` — so the value is handed over as the wire carries it.
+		const refused = {
+			error:
+				'This match was already voided, so nothing changed. Reload the page to see how it stands.',
+			form: { id, result: { status: 'error', error: {} } }
+		};
+		const root = screen(loaderData(), refused as Props['actionData']);
+		expect(root.textContent).toContain('This match was already voided, so nothing changed.');
+	}
+);

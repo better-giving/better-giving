@@ -377,6 +377,8 @@ export default function Program({ loaderData, actionData }: Route.ComponentProps
 			    screen. every other one is read inside that card, where the press was made — and it has
 			    to be: the card is a modal, so a banner up here is behind an inert page. */}
 			{asking ? null : notArchived}
+			{/* the save's, where the program was archived meanwhile and its Save is gone. */}
+			{editor === null ? <NotSaved refusal={formRefusal(PROGRAM_EDIT, actionData)} /> : null}
 
 			{/* only an archived cause says its status: active is the normal state. */}
 			<ScreenHeading
@@ -426,6 +428,15 @@ function formRefusal(
 	actionData: AdminActionData
 ): string | undefined {
 	return resultFor(form, actionData)?.error?.['']?.at(-1);
+}
+
+/** why the last save did not land, or nothing. */
+function NotSaved({ refusal }: { readonly refusal: string | undefined }) {
+	return refusal === undefined ? null : (
+		<Banner tone="blocker" word="Not saved">
+			<MarkedText text={refusal} />
+		</Banner>
+	);
 }
 
 /**
@@ -505,13 +516,7 @@ function Editor({
 				footer={
 					<PressAnswer
 						id={refusalId}
-						refusal={
-							refusal === undefined ? null : (
-								<Banner tone="blocker" word="Not saved">
-									<MarkedText text={refusal} />
-								</Banner>
-							)
-						}
+						refusal={refusal === undefined ? null : <NotSaved refusal={refusal} />}
 					>
 						<div className="adm-actions">
 							<SaveButton

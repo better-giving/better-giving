@@ -402,7 +402,10 @@ function RowPress({
 				)}
 			</Button>
 			{/* it takes its place under the press only once it holds a refusal. */}
-			<Refusal className={refusal === null ? undefined : 'adm-cell__under'} id={refusalId}>
+			<Refusal
+				className={refusal === null ? undefined : 'adm-cell__under adm-cell__refusal'}
+				id={refusalId}
+			>
 				{refusal}
 			</Refusal>
 		</>

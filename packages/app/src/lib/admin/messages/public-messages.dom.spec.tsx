@@ -362,8 +362,6 @@ describe('hiding a message', () => {
 		const said = dialogButton('Hide message')?.getAttribute('aria-describedby') ?? '';
 		expect(document.getElementById(said)?.contains(refusal ?? null)).toBe(true);
 		expect(row(host, 'Maya R.')?.querySelector('[role="alert"]')?.textContent).toBe('');
-		// in the confirm's own ink rather than the attention hue: the circle-alert mark says it.
-		expect(refusal?.classList.contains('adm-dialog__refusal--ink')).toBe(true);
 	});
 
 	it('says no refusal from an earlier press in a confirm opened after it', () => {

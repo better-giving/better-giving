@@ -755,6 +755,15 @@ function FormPage({ loaderData, actionData }: Route.ComponentProps) {
 			{/* while the question is asked, its refusal is read inside it: the dialog is a modal, so a
 			    banner up here is behind an inert page. */}
 			{asking ? null : notArchived}
+			{/* a card's, where the form was archived meanwhile and its Save is gone. */}
+			{editor === null ? (
+				<NotSaved
+					refusal={
+						formRefusal(FORM_EDIT_SETTINGS, actionData) ??
+						formRefusal(FORM_EDIT_ORIGINS, actionData)
+					}
+				/>
+			) : null}
 
 			<FormsReadiness lines={loaderData.readiness} deployer={loaderData.deployer} />
 
@@ -1174,6 +1183,15 @@ function Editor({
 	);
 }
 
+/** why the last save did not land, or nothing. */
+function NotSaved({ refusal }: { readonly refusal: string | undefined }) {
+	return refusal === undefined ? null : (
+		<Banner tone="blocker" word="Not saved">
+			<MarkedText text={refusal} />
+		</Banner>
+	);
+}
+
 /**
  * a card's Save and what refused its last press as a whole: a write that threw, a row that has
  * gone.
@@ -1194,13 +1212,7 @@ function CardSave({
 	return (
 		<PressAnswer
 			id={refusalId}
-			refusal={
-				refusal === undefined ? null : (
-					<Banner tone="blocker" word="Not saved">
-						<MarkedText text={refusal} />
-					</Banner>
-				)
-			}
+			refusal={refusal === undefined ? null : <NotSaved refusal={refusal} />}
 		>
 			<div className="adm-cardsave">
 				<SaveButton

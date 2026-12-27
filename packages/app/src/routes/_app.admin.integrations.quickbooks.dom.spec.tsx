@@ -907,18 +907,31 @@ it('moves focus to the Sync heading once a retry leaves nothing to press, and sa
 	expect(announcer?.textContent).toBe('2 queued to sync again.');
 });
 
-it('says why a retry was refused, and leaves it to press again', async () => {
-	const { root } = screen(SYNCING, () => ({
-		form: {
-			id: 'quickbooks-retry',
-			result: { status: 'error', error: { '': ['Could not queue these. Try again.'] } }
+it.each([
+	{ label: 'Choose a company', where: 'Connect', id: 'quickbooks-connect', on: UNCONNECTED },
+	{
+		label: 'Save accounts',
+		where: 'Accounts',
+		id: 'quickbooks-accounts',
+		on: {
+			...SYNCING,
+			company: {
+				name: 'Riverbank Trust',
+				awaitingAccounts: false,
+				startOn: '2026-01-01',
+				picks: NOTHING_PICKED
+			}
 		}
+	},
+	{ label: 'Try these again', where: 'Sync', id: 'quickbooks-retry', on: SYNCING }
+])('describes $label by why it was refused', async ({ label, where, id, on }) => {
+	const { root } = screen(on, () => ({
+		form: { id, result: { status: 'error', error: { '': ['That failed. Try again.'] } } }
 	}));
-	const sync = step(root, 'Sync');
-	await press(button(sync, 'Try these again'));
+	if (id === 'quickbooks-accounts') await chooseAccount(root, 'Income', 'Contributions');
+	await press(button(step(root, where), label));
 
-	expect(sync.textContent).toContain('Could not queue these. Try again.');
-	button(sync, 'Try these again');
+	expect(described(button(step(root, where), label))).toBe('That failed. Try again.');
 });
 
 it('leaves focus on the retry while there is still something to press it for', async () => {
