@@ -417,13 +417,6 @@
 	--_lh-body: 1.5;
 
 	/*
-	 * the one tracking step, for the line over Continue (`.eyebrow` in ./parts.css), whose small heavy
-	 * letters close up without it. `em`, because it is a text metric and has to move with whatever size
-	 * the letters it opens are drawn at.
-	 */
-	--_tracking: 0.02em;
-
-	/*
 	 * spacing rides the clamped root exactly as type does, so an abused host root cannot
 	 * shrink the padding out from under the text.
 	 *

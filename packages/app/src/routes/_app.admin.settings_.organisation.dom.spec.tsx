@@ -807,7 +807,7 @@ describe('the logo', () => {
 		await act(async () => remove?.click());
 
 		await vi.waitFor(() => expect(tile(root)).not.toBeNull());
-		expect(document.activeElement).toBe(tile(root));
+		await vi.waitFor(() => expect(document.activeElement).toBe(tile(root)));
 	});
 
 	it('hands the focus to Replace logo when the first logo lands', async () => {
@@ -819,7 +819,9 @@ describe('the logo', () => {
 		await act(async () => buttonNamed(cropCard() as HTMLElement, 'Save logo')?.click());
 
 		await vi.waitFor(() => expect(tile(root)).toBeNull());
-		expect(document.activeElement).toBe(buttonNamed(logo(root), 'Replace logo'));
+		await vi.waitFor(() =>
+			expect(document.activeElement).toBe(buttonNamed(logo(root), 'Replace logo'))
+		);
 	});
 
 	it('says the crop step’s refusal under the tile, and posts nothing', async () => {

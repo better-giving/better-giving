@@ -6,10 +6,11 @@ const SVG = 'http://www.w3.org/2000/svg';
 
 /**
  * lucide's icons (https://lucide.dev, ISC), by their key here and lucide's name beside it where the two
- * differ: `chevron` (`chevron-down`), `search`, `tick` (`check`), `copy`, `alert` (`circle-alert`),
- * `info`, `help` (`circle-help`), `done` (`circle-check`), `trending-up`, `mail`, `link`,
- * `share` (`share-2`), `play` and `pencil`, each drawn in `currentColor` at its source's own stroke.
- * a circle or a rect is written as the path it describes.
+ * differ: `chevron` (`chevron-down`), `search`, `tick` (`check`), `close` (`x`), `copy`,
+ * `alert` (`circle-alert`), `info`, `help` (`circle-help`), `done` (`circle-check`), `trending-up`,
+ * `mail`, `link`, `share` (`share-2`), `play`, `card` (`credit-card`), `bank` (`landmark`), `qcd`
+ * (`file-check`) and `pencil`, each drawn in `currentColor` at its source's own stroke. a circle or a
+ * rect is written as the path it describes.
  *
  * exported as data as well as through `glyph` below: the deployment's donor page draws its blocks
  * in react, on the server, where there is no document to build a node in, and it takes its marks
@@ -57,8 +58,7 @@ export const GLYPHS = {
 		'M15.41 6.51 8.59 10.49'
 	],
 	play: ['M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z'],
-	// the next three stand for the payment methods that have no brand (./method-marks.ts), lucide's
-	// `credit-card`, `landmark` and `file-check`.
+	// the next three stand for the payment methods that have no brand (./method-marks.ts).
 	card: ['M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z', 'M2 10h20'],
 	bank: ['M3 22h18', 'M6 18v-7', 'M10 18v-7', 'M14 18v-7', 'M18 18v-7', 'M12 2 20 7H4z'],
 	qcd: [
