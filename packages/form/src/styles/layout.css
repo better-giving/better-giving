@@ -701,9 +701,18 @@ form {
 	visibility: visible;
 }
 
-/* the list and a row, whose surface, size and ground are ./parts.css's (`[part~='select-list']`). */
+/* the list and a row, whose surface, height and ground are ./parts.css's (`[part~='select-list']`). */
 [data-scope='select'][data-part='content'] {
 	display: grid;
+}
+
+/*
+ * the dedication's box is only as wide as its longest option (`.dedication`'s `auto` column), and a
+ * row of the list, with its tick beside the words, does not fit in that. so this list is as wide as
+ * its rows.
+ */
+.dedication [data-scope='select'][data-part='content'] {
+	inline-size: max-content;
 }
 
 [data-scope='select'][data-part='item'] {

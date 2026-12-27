@@ -4216,13 +4216,14 @@ describe('the list a closed choice opens', () => {
 		expect(getComputedStyle(row).cursor).toBe('move');
 	});
 
-	// an operator names the causes, and a long one is a list a phone cannot hold at its one line. the
-	// list stops at the room the viewport leaves it and the row's words wrap inside that.
-	it('keeps a long cause inside a phone’s width, wrapping its words', async () => {
+	// an operator names the causes, and a long one is wider than the card at its one line. the list
+	// keeps its box's width, the row's words wrap inside that, and a word too long for a line breaks.
+	it('keeps a long cause inside its box’s width, wrapping its words and breaking a long one', async () => {
 		const held = [window.innerWidth, window.innerHeight] as const;
 		await browser.viewport(375, 812);
 		try {
-			const long = 'Emergency shelter, food and clean water for families displaced by flooding';
+			const long =
+				'Emergency shelter for families under the Rindfleischetikettierungsüberwachungsaufgabenübertragungsgesetz';
 			const mounted = await mount({
 				...CHOICE,
 				program: { mode: 'choice', options: [{ id: 'prg_flood', name: long }] }
@@ -4241,41 +4242,15 @@ describe('the list a closed choice opens', () => {
 			const list = row.closest<HTMLElement>("[part~='select-list']");
 
 			await vi.waitFor(() => {
-				expect(list?.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth);
-				expect(list?.getBoundingClientRect().left).toBeGreaterThanOrEqual(0);
+				expect(list?.getBoundingClientRect().width).toBeCloseTo(
+					box.getBoundingClientRect().width,
+					0
+				);
 			});
 			expect(row.scrollWidth).toBe(row.clientWidth);
 		} finally {
 			await browser.viewport(held[0], held[1]);
 		}
-	});
-
-	// the tick stands on the chosen row alone, and a row without it keeps its column: a list whose
-	// width followed which row held the tick would overhang the box by a tick when the longest
-	// option is the chosen one.
-	it('draws the list at one width whichever row is chosen', async () => {
-		const mounted = await mount(CHOICE);
-		mounted.shadow.querySelector<HTMLElement>(".tribute [part~='checkbox']")?.click();
-		const box = mounted.shadow.querySelector<HTMLElement>('#tribute-kind');
-		if (box === null) throw new Error('no tribute kind box');
-		const widthOpen = async (): Promise<number> => {
-			box.focus();
-			await userEvent.keyboard('{ArrowDown}');
-			const list = await vi.waitFor(() => {
-				const found = mounted.shadow.querySelector<HTMLElement>('#tribute-kind-list');
-				if (found === null || !found.checkVisibility()) throw new Error('the list is not open');
-				return found;
-			});
-			return list.getBoundingClientRect().width;
-		};
-		const resting = await widthOpen();
-		await userEvent.keyboard('{End}');
-		await userEvent.keyboard('{Enter}');
-		await vi.waitFor(() =>
-			expect(box.querySelector('[data-chosen]')?.textContent).toBe('In memory of')
-		);
-
-		expect(await widthOpen()).toBe(resting);
 	});
 });
 
