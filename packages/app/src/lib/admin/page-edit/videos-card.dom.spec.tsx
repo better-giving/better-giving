@@ -121,7 +121,7 @@ const refusal = (sentence: string, key = 'video_link', id: string = VIDEO_FORMS.
 });
 
 const status = (host: HTMLElement) => host.querySelector('[role="status"]');
-// what the alert regions say: the press refusal's stands empty until it speaks.
+// what the alert regions say: each row's stands empty until it speaks.
 const alerts = (host: HTMLElement) =>
 	[...host.querySelectorAll('[role="alert"]')]
 		.map((one) => one.textContent)
@@ -331,13 +331,16 @@ describe('Move up and Move down', () => {
 		expect(document.activeElement).toBe(named(host, `Move “${DRIVERS.title}” up`));
 	});
 
-	it('says a refused move in a region there before it speaks, described by the refused row alone', async () => {
+	it('says a refused move in its own row, in a region there before it speaks', async () => {
 		answer = () => refusal(VIDEO_REFUSALS.gone, '', VIDEO_FORMS.move);
 		const host = await mount();
-		const region = host.querySelector('[role="alert"]');
+		const region = named(host, `Move “${PANTRY.title}” up`)
+			.closest('li')
+			?.querySelector('[role="alert"]');
 		expect(region?.textContent).toBe('');
 		await press(named(host, `Move “${PANTRY.title}” up`));
-		expect(host.querySelector('[role="alert"]')).toBe(region);
+		expect(region?.isConnected).toBe(true);
+		expect(region?.textContent).toBe(VIDEO_REFUSALS.gone);
 		expect(alerts(host)).toEqual([VIDEO_REFUSALS.gone]);
 		const said = region?.id;
 		expect(said).toBeTruthy();

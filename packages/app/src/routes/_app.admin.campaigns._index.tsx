@@ -4,7 +4,6 @@ import { Tab, TabList, TabPanel, Tabs } from '@better-giving/operator/components
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { Column } from '@better-giving/operator/components/shell/Layout';
 import { Banner } from '@better-giving/operator/components/status/Banner';
-import { useToast } from '@better-giving/operator/components/status/Toasts';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import { getFormProps } from '@conform-to/react';
 import { type ComponentProps, type MouseEvent, useEffect } from 'react';
@@ -194,12 +193,6 @@ export default function Campaigns({ loaderData, actionData }: Route.ComponentPro
 	const { tab, supporters, campaigns, asking, landed } = loaderData;
 	const navigate = useNavigate();
 	const setting = useFetcher<AdminActionData>();
-	const show = useToast();
-	const refusal = resultFor(SETTING, setting.data);
-	useEffect(() => {
-		const message = refusal?.error?.['']?.at(-1);
-		if (message) show(message, 'error');
-	}, [refusal, show]);
 
 	function change(enabled: boolean) {
 		const body = new FormData();
@@ -285,6 +278,7 @@ export default function Campaigns({ loaderData, actionData }: Route.ComponentPro
 								supporters.mayManage
 									? {
 											pendingEnabled: setting.formData?.has('enabled'),
+											refusal: resultFor(SETTING, setting.data)?.error?.['']?.at(-1),
 											onChange: change
 										}
 									: null
@@ -335,6 +329,13 @@ function NewCampaignCard({
 						if (creating) event.preventDefault();
 					}
 				}}
+				refusal={
+					refusal ? (
+						<Banner tone="blocker" word="Not created">
+							<MarkedText text={refusal} />
+						</Banner>
+					) : null
+				}
 				cancel="Cancel"
 				cancelProps={{ as: Link, to: SCREEN, preventScrollReset: true }}
 				onDismiss={() => navigate(SCREEN, { preventScrollReset: true })}
@@ -351,11 +352,6 @@ function NewCampaignCard({
 							)
 						}
 					/>
-					{refusal ? (
-						<Banner tone="blocker" word="Not created">
-							<MarkedText text={refusal} />
-						</Banner>
-					) : null}
 				</div>
 			</Modal>
 		</Form>

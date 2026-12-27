@@ -43,6 +43,8 @@ const CREATE_ACTION = `${SCREEN}?index`;
 const DELETE_PARAM = 'delete';
 
 const CREATE_FORM_ID = 'program-create';
+/** what Create program is described by while its last press is refused. */
+const CREATE_REFUSAL = 'program-create-refusal';
 const DELETE_FORM_ID = 'program-delete';
 const FORM_IDS = [CREATE_FORM_ID, DELETE_FORM_ID] as const;
 
@@ -211,16 +213,23 @@ export default function Programs({ loaderData, actionData }: Route.ComponentProp
 					<Form method="post" action={CREATE_ACTION} className="adm-headpress">
 						<input {...whichForm(PROGRAM_CREATE.id)} />
 						<input type="hidden" name={NEW_ID} value={newId} />
-						<Button type="submit" variant="primary" {...held(creating)}>
+						<Button
+							type="submit"
+							variant="primary"
+							aria-describedby={createRefusal === undefined ? undefined : CREATE_REFUSAL}
+							{...held(creating)}
+						>
 							Create program
 						</Button>
 					</Form>
 				}
 			/>
 			{createRefusal === undefined ? null : (
-				<Banner tone="blocker" word="Not created">
-					<MarkedText text={createRefusal} />
-				</Banner>
+				<div id={CREATE_REFUSAL} className="adm-headpress__said">
+					<Banner tone="blocker" word="Not created">
+						<MarkedText text={createRefusal} />
+					</Banner>
+				</div>
 			)}
 
 			{programs.length === 0 ? (
@@ -302,21 +311,21 @@ function DeleteConfirm({
 				title={`Delete ${row.name}?`}
 				danger="Delete program"
 				dangerProps={{ type: 'submit', ...held(deleting) }}
+				refusal={
+					refusal === undefined ? null : (
+						<Banner tone="blocker" word="Not deleted">
+							<MarkedText text={refusal} />
+						</Banner>
+					)
+				}
 				cancel="Cancel"
 				cancelProps={{ as: Link, to: SCREEN, preventScrollReset: true }}
 				onDismiss={() => navigate(SCREEN, { preventScrollReset: true })}
 			>
-				<div className="adm-stack">
-					<p className="adm-prose">
-						This can’t be undone. If a gift, form or campaign uses it,{' '}
-						{row.status === 'archived' ? 'it stays archived.' : 'it’s archived instead.'}
-					</p>
-					{refusal === undefined ? null : (
-						<Banner tone="blocker" word="Not deleted">
-							<MarkedText text={refusal} />
-						</Banner>
-					)}
-				</div>
+				<p className="adm-prose">
+					This can’t be undone. If a gift, form or campaign uses it,{' '}
+					{row.status === 'archived' ? 'it stays archived.' : 'it’s archived instead.'}
+				</p>
 			</Modal>
 		</Form>
 	);

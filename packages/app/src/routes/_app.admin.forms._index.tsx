@@ -525,6 +525,13 @@ function NewFormCard({
 				title="Create donation form"
 				commit="Submit"
 				commitProps={{ type: 'submit', ...held }}
+				refusal={
+					refusal === undefined ? null : (
+						<Banner tone="blocker" word="Not created">
+							<MarkedText text={refusal} />
+						</Banner>
+					)
+				}
 				cancel="Cancel"
 				cancelProps={{ as: Link, to: list, preventScrollReset: true }}
 				onDismiss={() => navigate(list, { preventScrollReset: true })}
@@ -554,11 +561,6 @@ function NewFormCard({
 						{...boxProps(fields.name)}
 						error={nameError === undefined ? undefined : <MarkedText text={nameError} />}
 					/>
-					{refusal === undefined ? null : (
-						<Banner tone="blocker" word="Not created">
-							<MarkedText text={refusal} />
-						</Banner>
-					)}
 				</div>
 			</Modal>
 		</Form>
@@ -591,14 +593,12 @@ function DisableConfirm({
 				title={`Disable ${form.name}?`}
 				danger="Disable form"
 				dangerProps={{ type: 'submit', ...held }}
+				refusal={refusal === undefined ? null : <NotDisabled refusal={refusal} />}
 				cancel="Cancel"
 				cancelProps={{ as: Link, to: list, preventScrollReset: true }}
 				onDismiss={() => navigate(list, { preventScrollReset: true })}
 			>
-				<div className="adm-stack">
-					<p className="adm-prose">This form will stop accepting donations.</p>
-					{refusal === undefined ? null : <NotDisabled refusal={refusal} />}
-				</div>
+				<p className="adm-prose">This form will stop accepting donations.</p>
 			</Modal>
 		</Form>
 	);

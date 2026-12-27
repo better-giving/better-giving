@@ -8,6 +8,7 @@ import { MarkedText } from '@better-giving/operator/marked-text.react';
 import { getFormProps } from '@conform-to/react';
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef } from 'react';
 import { Form, href, Link, useNavigate, useNavigation, useSearchParams } from 'react-router';
+import { PressAnswer, Refusal } from '$lib/admin/refusal';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import type { Received } from '$lib/admin/received-order';
 import { DONATION_STATUS_TONES, MATCH_STATUS_TONES } from '$lib/admin/status-tones';
@@ -137,15 +138,22 @@ export function GiftDetail({
 		if (result !== undefined && 'done' in result) matchHeading.current?.focus();
 	}, [result]);
 
-	const refusal =
-		result !== undefined && 'error' in result ? (
-			<Banner tone="blocker" word="Not saved">
-				<MarkedText text={result.error} />
-			</Banner>
-		) : null;
 	const live = match !== null && match.status !== 'voided' && match.status !== 'matched';
 	const [search] = useSearchParams();
 	const asking = live && search.get(CONFIRM) === CONFIRM_VOID;
+	// the presses on the screen. a refusal stands beside its own, and at the end of the match card once
+	// the match has moved on and taken that press away.
+	const drawn: Record<string, boolean> = {
+		[MATCH_FORMS.filed]: live && match.status !== 'filed',
+		[MATCH_FORMS.matched]: live,
+		[MATCH_FORMS.void]: asking
+	};
+	const stranded =
+		result !== undefined &&
+		'error' in result &&
+		(result.form === undefined || !drawn[result.form.id])
+			? result.error
+			: null;
 	const navigation = useNavigation();
 	// a press is held until the screen the answer leads to is drawn: the router keeps the post's
 	// body through `loading`, so a press stays held between the answer and the reload it carries.
@@ -179,9 +187,6 @@ export function GiftDetail({
 			{result !== undefined && 'done' in result ? (
 				<Banner tone="note" word={DONE_WORDS[result.done]} />
 			) : null}
-			{/* a refusal is read inside the dialog while the dialog is up: the page behind a modal is
-			    inert, so a banner up here would be behind it. */}
-			{asking ? null : refusal}
 
 			{/* the two cards stacked in the column rather than abreast: each holds label and value
 			    rows, and side by side in the measured column neither has the width to read in full. */}
@@ -231,18 +236,14 @@ export function GiftDetail({
 					heading={matchHeading}
 					pending={pending}
 					result={result}
+					stranded={stranded}
 				/>
 			)}
 
 			{/* outside the cards: a card clips what overflows it, and the dialog arrives from the
 			    server in the page's flow before it is lifted. */}
 			{asking ? (
-				<VoidDialog
-					pending={pending('void')}
-					fallbackFocus={matchHeading}
-					refusal={refusal}
-					result={result}
-				/>
+				<VoidDialog pending={pending('void')} fallbackFocus={matchHeading} result={result} />
 			) : null}
 		</Column>
 	);
@@ -274,7 +275,8 @@ function MatchCard({
 	live,
 	heading,
 	pending,
-	result
+	result,
+	stranded
 }: {
 	readonly match: NonNullable<GiftDetailProps['match']>;
 	readonly live: boolean;
@@ -282,6 +284,8 @@ function MatchCard({
 	/** whether a press carrying this intent is in flight. */
 	readonly pending: (intent: string) => boolean;
 	readonly result: GiftMatchResult | undefined;
+	/** what refused the last press where that press is no longer on the screen, or `null`. */
+	readonly stranded: string | null;
 }) {
 	const filed = match.status === 'filed';
 
@@ -331,6 +335,11 @@ function MatchCard({
 						</ol>
 					)}
 				</div>
+				{stranded === null ? null : (
+					<Banner tone="blocker" word="Not saved">
+						<MarkedText text={stranded} />
+					</Banner>
+				)}
 			</div>
 			{/* the presses, while there is a claim left to act on: none once the employer's money
 			    arrived or the match was closed. Mark filed goes once it is filed — pressed again it
@@ -385,6 +394,11 @@ function PressForm({
 	readonly children: ReactNode;
 }) {
 	const press = usePressOnce(pending, result);
+	const formId = MATCH_FORMS[intent];
+	const refused =
+		!pending && result !== undefined && 'error' in result && result.form?.id === formId
+			? result.error
+			: null;
 	return (
 		<Form
 			method="post"
@@ -392,11 +406,20 @@ function PressForm({
 				if (!press.claim()) event.preventDefault();
 			}}
 		>
-			<input {...whichForm(MATCH_FORMS[intent])} />
+			<input {...whichForm(formId)} />
 			<input type="hidden" name={MATCH_INTENT} value={intent} />
-			<PendingButton variant={variant} pending={pending}>
-				{children}
-			</PendingButton>
+			<PressAnswer
+				id={`${formId}-refusal`}
+				refusal={refused === null ? null : <Refusal>{refused}</Refusal>}
+			>
+				<PendingButton
+					variant={variant}
+					pending={pending}
+					describedBy={refused === null ? undefined : `${formId}-refusal`}
+				>
+					{children}
+				</PendingButton>
+			</PressAnswer>
 		</Form>
 	);
 }
@@ -405,9 +428,11 @@ function PressForm({
 function PendingButton({
 	pending,
 	variant,
+	describedBy,
 	children
 }: {
 	readonly pending: boolean;
+	readonly describedBy: string | undefined;
 	readonly variant?: 'primary' | undefined;
 	readonly children: ReactNode;
 }) {
@@ -415,6 +440,7 @@ function PendingButton({
 		<Button
 			type="submit"
 			variant={variant}
+			aria-describedby={describedBy}
 			aria-disabled={pending || undefined}
 			aria-busy={pending || undefined}
 			onClick={(event) => {
@@ -429,12 +455,10 @@ function PendingButton({
 function VoidDialog({
 	pending,
 	fallbackFocus,
-	refusal,
 	result
 }: {
 	readonly pending: boolean;
 	readonly fallbackFocus: RefObject<HTMLHeadingElement | null>;
-	readonly refusal: ReactNode;
 	readonly result: GiftMatchResult | undefined;
 }) {
 	const navigate = useNavigate();
@@ -483,6 +507,13 @@ function VoidDialog({
 						if (pending) event.preventDefault();
 					}
 				}}
+				refusal={
+					result !== undefined && 'error' in result ? (
+						<Banner tone="blocker" word="Not saved">
+							<MarkedText text={result.error} />
+						</Banner>
+					) : null
+				}
 				cancel="Cancel"
 				cancelProps={{ as: Link, to: '.', preventScrollReset: true }}
 				onDismiss={leave}
@@ -500,7 +531,6 @@ function VoidDialog({
 					required
 					{...boxProps(fields.reason)}
 				/>
-				{refusal}
 			</Modal>
 		</Form>
 	);

@@ -174,12 +174,12 @@ async function flow(at: string, rows: Member[]): Promise<HTMLElement> {
 	return root;
 }
 
-function inviteRefused(email: string, sentence: string, status: number) {
+function inviteRefused(email: string, sentence: string, status: number, box = 'email') {
 	return data(
 		{
 			form: {
 				id: 'members-invite',
-				result: { status: 'error' as const, initialValue: { email }, error: { email: [sentence] } }
+				result: { status: 'error' as const, initialValue: { email }, error: { [box]: [sentence] } }
 			}
 		},
 		{ status }
@@ -404,6 +404,7 @@ describe('the invite and remove cards', () => {
 		let release = () => {};
 		const held = new Promise<void>((resolve) => (release = resolve));
 		let reads = 0;
+		let presses = 0;
 		const root = await screen(
 			async (r) => {
 				reads = r + 1;
@@ -411,19 +412,30 @@ describe('the invite and remove cards', () => {
 				await held;
 				return { members: [MARIA, DANA] };
 			},
-			() => inviteRefused(DANA.email, failed, 500)
+			() => {
+				presses += 1;
+				return presses === 1
+					? inviteRefused(DANA.email, failed, 500, '')
+					: new Promise<never>(() => {});
+			}
 		);
 		await openInvite(root);
 		typeAddress(DANA.email);
 		await act(async () => control(card(), 'Add member').click());
 
 		await until(() => expect(card()?.textContent).toContain(failed));
+		const said = control(card(), 'Add member').getAttribute('aria-describedby') ?? '';
+		expect(document.getElementById(said)?.textContent).toBe(failed);
 		expect(reads).toBe(2);
 		expect(control(card(), 'Add member').hasAttribute('aria-busy')).toBe(false);
 		expect(rowOf(root, DANA)).toBeUndefined();
 
 		await act(async () => release());
 		await until(() => expect(rowOf(root, DANA)?.textContent).toContain('Pending'));
+
+		// taken down while the next try is out, so the same refusal twice is said twice.
+		await act(async () => control(card(), 'Add member').click());
+		await until(() => expect(card()?.textContent).not.toContain(failed));
 	});
 
 	it('says each sent invitation in a toast once the card closes', async () => {

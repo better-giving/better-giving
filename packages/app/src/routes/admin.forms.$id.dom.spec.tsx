@@ -939,14 +939,22 @@ it('says a refused label under its own box on an amount added since the page loa
 });
 
 it.each(['form-edit-settings', 'form-edit-origins'])(
-	'says a save of %s refused as a whole over the cards',
+	'says a save of %s refused as a whole beside its own Save',
 	(form) => {
 		const { root } = screen({
 			actionData: refused(form, { '': ['This form has changed. Reload the page.'] })
 		});
 
-		expect(root.textContent).toContain('Not saved');
-		expect(root.textContent).toContain('This form has changed. Reload the page.');
+		const described = [...root.querySelectorAll('button')]
+			.filter((button) => button.textContent === 'Save')
+			.map((save) => {
+				const said = document.getElementById(save.getAttribute('aria-describedby') ?? '');
+				return [save.closest('form')?.id, said?.textContent];
+			})
+			.filter(([, said]) => said !== undefined);
+		expect(described).toEqual([
+			[form, expect.stringContaining('This form has changed. Reload the page.')]
+		]);
 	}
 );
 

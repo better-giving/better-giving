@@ -39,6 +39,10 @@ const Control = /** @type {(props: Record<string, unknown>) => ReactNode} */ (
  *   (../../registry/styles/dialog-css.usage.md): `cancel` first and the commit last, at the row's
  *   end, and under 40rem the two stacked full width with the commit at the bottom. it is for a
  *   card that holds a form whose canvas draws it so, never a confirm.
+ * @property {ReactNode} [refusal] why the card's act did not land, drawn with the actions row and
+ *   nearer it than the body, and what `danger`, `commit` or `exit` is described by. it is announced
+ *   by the caller's own element, such as ../status/Banner.jsx in its `blocker` tone; one that is
+ *   there and empty takes no room.
  * @property {boolean | undefined} [busy] a submit from the card is in flight: the element carries
  *   `data-busy`, and ../../behaviour/Dialog.tsx answers neither Escape nor a press on the ground
  *   while it does (../../registry/styles/dialog-css.usage.md, Behavior).
@@ -129,6 +133,7 @@ export function Dialog({
 	alert = false,
 	size = 'panel',
 	actions = 'act-first',
+	refusal,
 	busy = false,
 	inPage = true,
 	exit = 'Done',
@@ -149,6 +154,8 @@ export function Dialog({
 	   than the question alone. a card with no body is described by nothing. */
 	const body = `${heading}-body`;
 	const hasBody = children !== undefined && children !== null && children !== false;
+	const refused = refusal !== undefined && refusal !== null && refusal !== false;
+	const said = refused ? `${heading}-refusal` : undefined;
 	const box = size === 'panel' ? 'ds-dialog ds-dialog-panel' : 'ds-dialog';
 	const primaryLast = actions === 'primary-last' && commit !== undefined && commit !== null;
 	return (
@@ -172,34 +179,41 @@ export function Dialog({
 						{children}
 					</div>
 				) : null}
-				{primaryLast ? (
-					<div className="ds-dialog-foot adm-dialog__foot">
-						<div className="ds-dialog-actions">
-							{cancel ? <Control {...(cancelProps ?? {})}>{cancel}</Control> : null}
-							<Control variant="primary" {...(commitProps ?? {})}>
-								{commit}
-							</Control>
+				<div className="adm-dialog__answer">
+					{refused ? (
+						<div className="adm-dialog__said" id={said}>
+							{refusal}
 						</div>
-					</div>
-				) : (
-					<div className="adm-dialog__actions">
-						{danger ? (
-							<Control variant="danger" {...(dangerProps ?? {})}>
-								{danger}
-							</Control>
-						) : commit ? (
-							<Control variant="primary" {...(commitProps ?? {})}>
-								{commit}
-							</Control>
-						) : null}
-						{cancel ? <Control {...(cancelProps ?? {})}>{cancel}</Control> : null}
-						{!danger && !commit ? (
-							<Control variant="primary" {...(exitProps ?? {})}>
-								{exit}
-							</Control>
-						) : null}
-					</div>
-				)}
+					) : null}
+					{primaryLast ? (
+						<div className="ds-dialog-foot adm-dialog__foot">
+							<div className="ds-dialog-actions">
+								{cancel ? <Control {...(cancelProps ?? {})}>{cancel}</Control> : null}
+								<Control variant="primary" aria-describedby={said} {...(commitProps ?? {})}>
+									{commit}
+								</Control>
+							</div>
+						</div>
+					) : (
+						<div className="adm-dialog__actions">
+							{danger ? (
+								<Control variant="danger" aria-describedby={said} {...(dangerProps ?? {})}>
+									{danger}
+								</Control>
+							) : commit ? (
+								<Control variant="primary" aria-describedby={said} {...(commitProps ?? {})}>
+									{commit}
+								</Control>
+							) : null}
+							{cancel ? <Control {...(cancelProps ?? {})}>{cancel}</Control> : null}
+							{!danger && !commit ? (
+								<Control variant="primary" aria-describedby={said} {...(exitProps ?? {})}>
+									{exit}
+								</Control>
+							) : null}
+						</div>
+					)}
+				</div>
 			</div>
 		</dialog>
 	);

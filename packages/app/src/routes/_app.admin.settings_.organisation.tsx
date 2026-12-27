@@ -13,6 +13,7 @@ import { type ReactNode, useEffect, useEffectEvent, useId, useState } from 'reac
 import { data, Form, useFetcher } from 'react-router';
 import { z } from 'zod';
 import { ScreenHeading } from '$lib/admin/crumbs';
+import { PressAnswer } from '$lib/admin/refusal';
 import { useLandedToast } from '$lib/admin/landed-toast';
 import { buttonState } from '$lib/admin/save-button-state';
 import { savedSection } from '$lib/admin/saved-section';
@@ -374,6 +375,8 @@ function BlockCard({
 	readonly children: ReactNode;
 }) {
 	const named = <span className="adm-vh"> {saves}</span>;
+	const refusalId = `${form.id}-refusal`;
+	const refused = form.errors?.[0] !== undefined;
 	return (
 		<section className="ds-card" aria-labelledby={`${form.id}-title`}>
 			<Form method="post" preventScrollReset className="ds-card-body adm-stack" {...formProps}>
@@ -383,10 +386,15 @@ function BlockCard({
 				<input {...whichForm(form.id)} />
 				<input {...recordVersion(version)} />
 				{children}
-				<FormRefusal errors={form.errors} />
-				<div className="adm-cardsave">
-					<SaveButton state={save} label={<>Save{named}</>} />
-				</div>
+				<PressAnswer id={refusalId} refusal={refused ? <FormRefusal errors={form.errors} /> : null}>
+					<div className="adm-cardsave">
+						<SaveButton
+							state={save}
+							label={<>Save{named}</>}
+							aria-describedby={refused ? refusalId : undefined}
+						/>
+					</div>
+				</PressAnswer>
 			</Form>
 		</section>
 	);

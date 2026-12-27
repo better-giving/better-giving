@@ -20,6 +20,7 @@ import {
 import { href } from 'react-router';
 import { CampaignRow, CampaignRows, ViewCampaign } from '$lib/admin/campaign-row';
 import { useLoadMore } from '$lib/admin/load-more';
+import { Refusal } from '$lib/admin/refusal';
 import type { Batch } from '$lib/next-batch';
 import type { Filtering } from '$lib/admin/table-filters';
 import { whichForm } from '$lib/admin/use-admin-form';
@@ -487,14 +488,9 @@ function SupporterCampaign({
 				</>
 			}
 			refusal={
-				// there before it speaks, so the refusal is announced as it arrives.
-				<span className="adm-campaign__refusal" id={refusalId} role="alert">
-					{refusal === null ? null : (
-						<StatusWord register="momentary" blocked mark="circle-alert">
-							{refusal}
-						</StatusWord>
-					)}
-				</span>
+				<Refusal className="adm-campaign__refusal" id={refusalId}>
+					{refusal}
+				</Refusal>
 			}
 		/>
 	);
@@ -524,7 +520,6 @@ function HideConfirm({
 }) {
 	const ids = useId();
 	const noteId = `${ids}-note`;
-	const refusalId = `${ids}-refusal`;
 	const [note, setNote] = useState('');
 	// the note's rule is checked first on Hide campaign, then on every change once it has failed.
 	const [checked, setChecked] = useState(false);
@@ -563,9 +558,9 @@ function HideConfirm({
 				commitProps={{
 					type: 'submit',
 					'aria-busy': busy || undefined,
-					'aria-disabled': busy || undefined,
-					'aria-describedby': refusal === null ? undefined : refusalId
+					'aria-disabled': busy || undefined
 				}}
+				refusal={<Refusal className="adm-dialog__refusal--ink">{refusal}</Refusal>}
 				cancel="Cancel"
 				cancelProps={{ type: 'button', ref: cancelRef, onClick: onCancel }}
 				initialFocus={cancelRef}
@@ -594,14 +589,6 @@ function HideConfirm({
 						setNote(event.currentTarget.value)
 					}
 				/>
-				{/* there before it speaks, so the refusal is announced as it arrives. */}
-				<p className="adm-dialog__refusal adm-dialog__refusal--ink" id={refusalId} role="alert">
-					{refusal === null ? null : (
-						<StatusWord register="momentary" blocked mark="circle-alert">
-							{refusal}
-						</StatusWord>
-					)}
-				</p>
 			</Modal>
 		</form>
 	);

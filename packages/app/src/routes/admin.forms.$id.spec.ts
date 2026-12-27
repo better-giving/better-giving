@@ -24,7 +24,7 @@ import { action } from './admin.forms.$id';
 // echoes, so a box somebody cleared comes back absent rather than blank and renders empty either
 // way — the first case makes that claim with a name refused for its length instead.
 //
-// `message` is the banner over a group, and it is read off the 500 arm alone here: the other sentence that can reach the empty key is the form
+// `message` is the banner over a card's Save, and it is read off the 500 arm alone here: the other sentence that can reach the empty key is the form
 // layer's "part of the form did not submit", which is `parseForm`'s answer to a body that never
 // carried the form rather than anything this action said.
 

@@ -9,6 +9,7 @@ import { MarkedText } from '@better-giving/operator/marked-text.react';
 import { getFormProps } from '@conform-to/react';
 import { Form, Link, useNavigation } from 'react-router';
 import { z } from 'zod';
+import { PressAnswer } from '$lib/admin/refusal';
 import { operatorLinks } from '$lib/admin/operator-links';
 import { APP_NAME } from '$lib/app-name';
 import { type AdminActionData, boxProps, useAdminForm } from '$lib/admin/use-admin-form';
@@ -276,18 +277,13 @@ function RequestForm({ actionData }: { readonly actionData: AdminActionData }) {
 	const navigation = useNavigation();
 	const sending = navigation.state === 'submitting';
 
-	// what a refused attempt says about the attempt as a whole, above the form. the sentence about
+	// what a refused attempt says about the attempt as a whole, over its press. the sentence about
 	// the box is under the box and is the field's own.
 	const refusal = form.errors?.[0];
+	const refusalId = `${form.id}-refusal`;
 
 	return (
 		<>
-			{refusal ? (
-				<Banner tone="blocker" word="No link sent">
-					<MarkedText text={refusal} />
-				</Banner>
-			) : null}
-
 			{/* no `action` attribute, so this posts to the current url. */}
 			<Form method="post" {...getFormProps(form)}>
 				<Stack tight>
@@ -298,14 +294,29 @@ function RequestForm({ actionData }: { readonly actionData: AdminActionData }) {
 						autoComplete="username"
 						required
 					/>
-					<div className="adm-actions">
-						{/* busy and still reachable: a disabled control leaves the tab order, so
-						    switching this one off at the moment it is pressed throws the focus that
-						    pressed it to the document body. */}
-						<Button variant="primary" aria-busy={sending || undefined}>
-							Send reset link
-						</Button>
-					</div>
+					<PressAnswer
+						id={refusalId}
+						refusal={
+							refusal ? (
+								<Banner tone="blocker" word="No link sent">
+									<MarkedText text={refusal} />
+								</Banner>
+							) : null
+						}
+					>
+						<div className="adm-actions">
+							{/* busy and still reachable: a disabled control leaves the tab order, so
+							    switching this one off at the moment it is pressed throws the focus that
+							    pressed it to the document body. */}
+							<Button
+								variant="primary"
+								aria-describedby={refusal ? refusalId : undefined}
+								aria-busy={sending || undefined}
+							>
+								Send reset link
+							</Button>
+						</div>
+					</PressAnswer>
 				</Stack>
 			</Form>
 		</>

@@ -73,7 +73,7 @@ export function FormOriginsFields(props: FormOriginsFieldsProps) {
 	return (
 		<>
 			<Sites key={seed} {...props} />
-			<div className="adm-cardsave">{props.footer}</div>
+			{props.footer}
 		</>
 	);
 }
