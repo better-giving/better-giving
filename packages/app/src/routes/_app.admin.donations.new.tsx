@@ -16,6 +16,7 @@ import { uuidv7 } from 'uuidv7';
 import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
 import { BenefitFields } from '$lib/admin/forms/benefit-fields';
 import { localDay } from '$lib/admin/local-day';
+import { usePressRevision } from '$lib/admin/press-revision';
 import { screenTitle } from '$lib/admin/screen-title';
 import { boxProps, useAdminForm } from '$lib/admin/use-admin-form';
 import { CONTACT_FIELD_LABELS, MAX_DONOR_SEARCH } from '$lib/contacts/input-schema';
@@ -627,6 +628,7 @@ export default function AddDonation({ loaderData, actionData }: Route.ComponentP
 	const [asking, setAsking] = useState<Asked | null>(null);
 	const confirmed = useRef(false);
 	const formProps = getFormProps(form);
+	const presses = usePressRevision(formProps.onSubmit);
 
 	function onSubmit(event: FormEvent<HTMLFormElement>) {
 		moveOn();
@@ -635,7 +637,7 @@ export default function AddDonation({ loaderData, actionData }: Route.ComponentP
 			event.preventDefault();
 			return;
 		}
-		formProps.onSubmit(event);
+		presses.onSubmit(event);
 		const answering = confirmed.current;
 		confirmed.current = false;
 		if (event.defaultPrevented) return;
@@ -775,6 +777,7 @@ export default function AddDonation({ loaderData, actionData }: Route.ComponentP
 									type="radio"
 									boxed
 									error={fields.contact_id.errors?.[0]}
+									revision={presses.revision}
 									items={[
 										{
 											id: `${fields.contact_id.id}-${region.donor.id}`,
@@ -913,6 +916,7 @@ export default function AddDonation({ loaderData, actionData }: Route.ComponentP
 						type="radio"
 						legend={GIFT_FIELD_LABELS.method}
 						error={fields.method.errors?.[0]}
+						revision={presses.revision}
 						items={IN_HAND_METHODS.map((method: InHandMethod) => ({
 							id: `${fields.method.id}-${method}`,
 							value: method,

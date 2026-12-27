@@ -21,10 +21,8 @@ import type { FormConfig } from '../v1';
 // ./parts.browser.spec.ts gives: the question is about the sheets ../element.ts adopts, through
 // the code that adopts them, so a hand-built host would be asserting the fixture.
 //
-// nothing here reads a colour literal. a refusal is the registry's destructive scale at two jobs
-// (./tokens.css): the edge a refused control is drawn in is `--_bad-edge`, `--destructive`, and the
-// sentence under it is `--_bad`, `--destructive-subtle-fg`, so the field's border is compared against
-// the edge token and the sentence against the word token, both read off the card's own cascade.
+// nothing here reads a colour literal: the edge a refused control is drawn in is `--_bad-edge`
+// (./tokens.css), read off the card's own cascade.
 //
 // the second half of this file is about a rule rather than a paint. the browser's `type="email"`
 // and `pattern` decide which sentence the donor reads, and `completePayer` (../value.ts) decides
@@ -287,12 +285,6 @@ describe('the details step’s problem edge', () => {
 		await painted(email);
 
 		expect(edgeOf(email)).toBe(dangerOf(card));
-		// and the sentence naming it in the registry's error ink rather than its edge: two steps of
-		// one scale, each on its own job.
-		expect(resolved(getComputedStyle(card.find('#email-problem')).color)).toBe(
-			tokenOf(card, '--_bad')
-		);
-		expect(tokenOf(card, '--_bad')).not.toBe(dangerOf(card));
 
 		// the flow's answer is the whole of what drew it: the part token on the boxes the form draws,
 		// and `aria-invalid`, written from the same answer, on the registry's text box. the field is
@@ -559,7 +551,7 @@ describe('the free entry the donor has already typed into', () => {
 	/**
 	 * whether the press was refused, and the colour of every shadow layer on the box's ring and on the
 	 * surface itself while the keyboard is in it. a colour is a token's name, or `danger` for the
-	 * colour the sentence under a refused field is set in.
+	 * edge a refused field is drawn in.
 	 */
 	const ALONE = [
 		{ refused: false, ring: ['--_focus-ring'], surface: [] },

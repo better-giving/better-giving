@@ -21,7 +21,7 @@ Import `styles/variables.css`, `styles/bare-icon-button-css.css`, `styles/text-b
 ```
 
 - `ds-filter-chips`: the row, `role="group"` with an `aria-label`. It wraps, 8px apart, its items centred on the line. The root carries no margin. Leave the whole row out while every filter is on its default.
-- `ds-filter-chip`: a chip, at least 28px tall, a 1px `--hairline` edge on `--gray-3`, the 6px control corner, 12px of padding at the start and 8px at the end, its text and × 8px apart, 14px at weight 500 in gray-12, no wrap. Its first child holds the text, so the prefix and the label stay together.
+- `ds-filter-chip`: a chip, at least 28px tall, a 1px `--hairline` edge on `--gray-3`, the 6px control corner, 12px of padding at the start and 8px at the end, its text and × 8px apart, 14px at weight 500 in gray-12. A value wider than the row wraps inside the chip, the × beside its first line, so the whole value stays readable and the × on screen. Its first child holds the text, so the prefix and the label stay together.
 - `ds-filter-chip-pre`: `"Status: "`, on the first chip of each group, at weight 400 in gray-11. Keep the space inside it.
 - The ×: `ds-icon-bare ds-icon-bare-xs` from `bare-icon-button-css`, a 12px `x` glyph in a `--ds-hit-target` hit area, named `"Remove filter: {name}"`. It gets no tooltip.
 - Clear filters, last: `ds-text-btn ds-text-btn-primary ds-text-btn-sm` from `text-button-css`.

@@ -4,7 +4,7 @@ import { getFormProps } from '@conform-to/react';
 import type { MouseEvent } from 'react';
 import { Form, href, Link, useNavigation } from 'react-router';
 import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
-import { useAnswerRevision } from '$lib/admin/answer-revision';
+import { usePressRevision } from '$lib/admin/press-revision';
 import { screenTitle } from '$lib/admin/screen-title';
 import { useAdminForm } from '$lib/admin/use-admin-form';
 import { DestinationFields, eventsBox } from '$lib/admin/webhooks/destination-fields';
@@ -20,7 +20,8 @@ import type { Route } from './+types/_app.admin.integrations.webhooks.new';
 
 // adding a webhook destination: its address and the events it takes, one form and one action. the
 // address and the events are judged by `createDestination` ($lib/server/webhooks/destinations.ts),
-// and a refusal is said under the box it names, in the words the write answered with.
+// and a refusal is said under the box it names, or under the Events legend, in the words the write
+// answered with.
 //
 // **only the deployer's session reaches this page**, as ./_app.admin.integrations.webhooks._index.tsx
 // argues; a member's GET and POST alike are answered with the dashboard's not-found.
@@ -78,7 +79,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 export default function NewDestination({ actionData }: Route.ComponentProps) {
 	const [form, fields] = useAdminForm(ADD_FORM, actionData);
 	const formProps = getFormProps(form);
-	const answers = useAnswerRevision(actionData, formProps.onSubmit);
+	const presses = usePressRevision(formProps.onSubmit);
 	const navigation = useNavigation();
 	// the whole navigation this form started, through the `loading` the redirect begins: a press
 	// re-armed before the destination's page renders is a second destination for one intent.
@@ -87,11 +88,11 @@ export default function NewDestination({ actionData }: Route.ComponentProps) {
 	return (
 		<Column>
 			<ScreenHeading title={SCREEN_TITLE} />
-			<Form method="post" {...formProps} onSubmit={answers.onSubmit}>
+			<Form method="post" {...formProps} onSubmit={presses.onSubmit}>
 				<div className="adm-stack">
 					<DestinationFields
 						boxes={{ url: fields.url, events: eventsBox(fields.events) }}
-						revision={answers.revision}
+						revision={presses.revision}
 					/>
 					<div className="adm-actions">
 						<Button

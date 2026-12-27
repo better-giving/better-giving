@@ -10,18 +10,18 @@ Import `styles/variables.css`, `styles/tooltip-css.css` and `styles/month-bars-c
 <div class="ds-month-bars">
   <ol class="ds-month-bars-plot" aria-label="Gifts by month">
     <li class="ds-month-bars-period">
-      <button type="button" class="ds-month-bars-hit" aria-label="Jan: $1,240" data-ds-tip="tip-jan">
+      <button type="button" class="ds-month-bars-hit" aria-label="Jan: $1,240" data-ds-tip="tip-jan" data-ds-tip-press="open">
         <span class="ds-month-bars-bar" style="--ds-bar: 100%"></span>
       </button>
       <div id="tip-jan" class="ds-tip" popover="manual" role="tooltip" aria-hidden="true">Jan: $1,240</div>
     </li>
     <li class="ds-month-bars-period" data-empty>
-      <button type="button" class="ds-month-bars-hit" aria-label="Feb: —" data-ds-tip="tip-feb"></button>
+      <button type="button" class="ds-month-bars-hit" aria-label="Feb: —" data-ds-tip="tip-feb" data-ds-tip-press="open"></button>
       <div id="tip-feb" class="ds-tip" popover="manual" role="tooltip" aria-hidden="true">Feb: —</div>
     </li>
     <!-- … one item per period … -->
     <li class="ds-month-bars-period">
-      <button type="button" class="ds-month-bars-hit" aria-label="Dec: $310" data-ds-tip="tip-dec">
+      <button type="button" class="ds-month-bars-hit" aria-label="Dec: $310" data-ds-tip="tip-dec" data-ds-tip-press="open">
         <span class="ds-month-bars-bar" data-unfinished style="--ds-bar: 25%"></span>
       </button>
       <div id="tip-dec" class="ds-tip" popover="manual" role="tooltip" aria-hidden="true">Dec: $310</div>
@@ -37,7 +37,7 @@ Import `styles/variables.css`, `styles/tooltip-css.css` and `styles/month-bars-c
 - `ds-month-bars`: the root, a grid with 8px between the plot and the axis. It sets no margin.
 - `ds-month-bars-plot`: the `<ol>`, 160px high, the periods side by side 4px apart and sharing its width; give it an `aria-label` that says what the bars count.
 - `ds-month-bars-period`: one `<li>` per period. With `data-empty` (a value that is not known, or 0) it draws a 2px `--gray-6` line on the axis in place of a bar.
-- `ds-month-bars-hit`: the `<button type="button">` filling the column, named by the period's text in `aria-label`, and naming its tip by `data-ds-tip`: the tip repeats the name, so the tip is `aria-hidden="true"` and the button carries no `aria-describedby`, as the `tooltip-css` note asks. Focus draws a 2px `--ring` outline 2px out.
+- `ds-month-bars-hit`: the `<button type="button">` filling the column, named by the period's text in `aria-label`, and naming its tip by `data-ds-tip`: the tip repeats the name, so the tip is `aria-hidden="true"` and the button carries no `aria-describedby`, as the `tooltip-css` note asks. It only informs, so it carries `data-ds-tip-press="open"`: a press opens the tip, which is how a touch reader gets it. Focus draws a 2px `--ring` outline 2px out.
 - `ds-month-bars-bar`: the bar, inside the button; leave it out for an empty period. `--accent-5` under a 3px `--accent-9` top edge, top corners 2px. Its height is `--ds-bar`, the period's value over the largest value as a percentage, which the page computes. `data-unfinished` draws the period still running: an `--accent-3` fill and a 1.5px dashed `--accent-9` edge with no bottom edge.
 - `ds-month-bars-axis`: the first and the last period's labels, `text-xs` in `--gray-11`, at the two ends; `aria-hidden="true"`. `data-now` on the last label, when its period is unfinished, draws it in `--accent-11`. With one period, write its label once.
 - The text of a period: `"Jan: $1,240"`, and `"Feb: —"` for a value that is not known. The React item writes the same.
@@ -50,7 +50,7 @@ Import `styles/variables.css`, `styles/tooltip-css.css` and `styles/month-bars-c
 
 ## Accessibility
 
-- A list of named buttons: a screen reader hears how many periods there are and each one's text; Tab reaches every bar and shows its tip.
+- A list of named buttons: a screen reader hears how many periods there are and each one's text; Tab reaches every bar and shows its tip, and so does a press.
 - Under forced colours the bars are `Canvas` with a `Highlight` edge and a 1px `Highlight` outline; the unfinished one keeps its dashed edge and the empty line is `GrayText`.
 
 ## Theming

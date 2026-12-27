@@ -6,10 +6,10 @@ import { CheckboxGroups } from '@better-giving/operator/components/forms/Checkbo
  * holds, and refused for having nothing ticked at all.
  *
  * the refusal is the question's and never a box's, so the refused specimen draws its sentence
- * once, under the last list, with every box looking as it was — each is marked refused and pointed
- * at the sentence in the tree alone, where a failed submit's focus lands. the two with no refusal
- * are drawn beside it so the step from the last list to the sentence reads against the step the
- * same list stands at with nothing under it.
+ * once, in red under the question's name, with every box looking as it was — each is marked refused
+ * and pointed at the sentence in the tree alone, where a failed submit's focus lands. the two with
+ * no refusal are drawn beside it so the step from the name to the first list reads against the one
+ * the sentence stands in.
  *
  * the groups are the webhook catalog's nine events in a fundraiser's words. at 375px each list
  * wraps inside itself, and Recurring gifts, the longest, is the one that shows it.
@@ -74,7 +74,7 @@ export default function FormsCheckboxGroupsPreview() {
 				id="forms-checkgroups-refused"
 				name="events"
 				legend="Events"
-				error="choose at least one"
+				error="Choose at least one."
 				groups={events('forms-checkgroups-refused', new Set())}
 			/>
 		</div>

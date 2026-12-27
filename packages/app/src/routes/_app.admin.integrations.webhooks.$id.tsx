@@ -23,8 +23,8 @@ import {
 import { z } from 'zod';
 import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
 import { useAfterPaint } from '$lib/admin/after-paint';
-import { useAnswerRevision } from '$lib/admin/answer-revision';
 import { batchesFrom, useLoadMore } from '$lib/admin/load-more';
+import { usePressRevision } from '$lib/admin/press-revision';
 import { buttonState } from '$lib/admin/save-button-state';
 import { screenTitle } from '$lib/admin/screen-title';
 import { LocalTime } from '$lib/admin/viewer-time.react';
@@ -504,7 +504,7 @@ function Editor({
 		defaultValue: { url: loaderData.url, events: tickedSeed(loaderData.events) }
 	});
 	const formProps = getFormProps(form);
-	const answers = useAnswerRevision(actionData, formProps.onSubmit);
+	const presses = usePressRevision(formProps.onSubmit);
 	const navigation = useNavigation();
 	const save = useSaveState({
 		landed: loaderData.saved && !actionData,
@@ -515,12 +515,12 @@ function Editor({
 	return (
 		<Section>
 			<h2>URL and events</h2>
-			<Form method="post" preventScrollReset {...formProps} onSubmit={answers.onSubmit}>
+			<Form method="post" preventScrollReset {...formProps} onSubmit={presses.onSubmit}>
 				<input {...whichForm(EDIT_FORM.id)} />
 				<div className="adm-stack">
 					<DestinationFields
 						boxes={{ url: fields.url, events: eventsBox(fields.events) }}
-						revision={answers.revision}
+						revision={presses.revision}
 					/>
 					<div className="adm-actions">
 						<SaveButton label="Save" state={buttonState(save)} />

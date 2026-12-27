@@ -144,9 +144,10 @@
  *
  * the registry states its spacing step and its small and extra-small leadings on its classes alone
  * (`--ds-spacing`, `--ds-text-sm-lh` and `--ds-text-xs-lh` in ../registry/styles/button-css.css), as
- * no variable a rule outside them can read, so a saved pledge's pending screen restates them off
- * `--ds-rem` and as the registry's own ratios (the details' row gap in ./layout.css; the lead, the
- * details' labels and the benefits panel's gaps and leadings in ./parts.css) — a tenth.
+ * no variable a rule outside them can read, so they are restated off `--ds-rem` and as the registry's
+ * own ratios: on a saved pledge's pending screen (the details' row gap in ./layout.css; the lead, the
+ * details' labels and the benefits panel's gaps and leadings in ./parts.css) and on a refusal's
+ * leading (`.message` in ./parts.css) — a tenth.
  *
  * the registry declares `--shadow-floating` and `--duration-fast` on `:root` alone
  * (../registry/styles/variables.css), not on `[data-theme]` beside its scales, and a shadow tree has
@@ -871,11 +872,12 @@
 
 	/*
 	 * refusal and attention: the registry's status scales, which no seed moves — an error has to be
-	 * legible whatever the host seeded. `--_bad` is the registry's error ink everywhere,
-	 * `--destructive-subtle-fg` (`.message` in ./parts.css), and `--_bad-edge` is `--destructive`, the
-	 * edge the registry's own text box takes when refused (`.ds-field-input[aria-invalid]` in
-	 * ../registry/styles/field-css.css): a marked floating box's edge, the inset line on a tray with no
-	 * border of its own, the ring on the box a provider paints in. `--_bad-tint` and `--_warn-tint` are
+	 * legible whatever the host seeded. `--_bad` is the registry's error ink,
+	 * `--destructive-subtle-fg`, for words no marked box stands beside (`.message.unboxed` in
+	 * ./parts.css), and `--_bad-edge` is `--destructive`, the edge the registry's own text box takes
+	 * when refused (`.ds-field-input[aria-invalid]` in ../registry/styles/field-css.css): a marked
+	 * floating box's edge, the inset line on a tray with no border of its own, the ring on the box a
+	 * provider paints in. `--_bad-tint` and `--_warn-tint` are
 	 * the subtle bands, and `--_warn-ink` is the warning ink everywhere, `--warning-subtle-fg` — the
 	 * question mark on the network row, which is the caution folded onto a control, and the send-by
 	 * (`.expiry` in ./parts.css). a word inside a band stays on the grey: `.attention` in ./parts.css

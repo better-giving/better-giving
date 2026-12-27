@@ -30,15 +30,6 @@ const PHOTO_REFUSED: Readonly<Record<CropRefusal, string>> = {
 	'crop-outside': 'That frame runs past the edge of the photo. Move it inside the photo.'
 };
 
-const FILE_SIZE = new Intl.NumberFormat('en-US', {
-	style: 'unit',
-	unit: 'megabyte',
-	maximumFractionDigits: 1
-});
-
-/** a file's size as its row says it: `2.4 MB`. */
-const sizeOf = (bytes: number): string => FILE_SIZE.format(bytes / 1_000_000);
-
 /** the photo's own size, or null where the browser cannot open it. */
 async function measure(file: Blob): Promise<{ width: number; height: number } | null> {
 	try {
@@ -99,7 +90,7 @@ export type PhotoFieldProps = {
 };
 
 /** the chosen file a crop and an upload are running for, as its row names it. */
-type Pending = { readonly name: string; readonly size: number };
+type Pending = { readonly name: string };
 
 export function PhotoField({ id, name, photoId, uploadUrl, error, onWorking }: PhotoFieldProps) {
 	const [stored, setStored] = useState(photoId);
@@ -171,7 +162,7 @@ export function PhotoField({ id, name, photoId, uploadUrl, error, onWorking }: P
 
 	const keep = async (file: File, frame: CropRect) => {
 		setCropping(null);
-		setPending({ name: file.name, size: file.size });
+		setPending({ name: file.name });
 		setSaid('Adding your photo…');
 		const cropped = await cropImage(file, frame, 'photo.png', PHOTO_REFUSED);
 		if (!cropped.ok) {
@@ -249,12 +240,12 @@ export function PhotoField({ id, name, photoId, uploadUrl, error, onWorking }: P
 						<Mark name="image-up" />
 						<span className="ds-dropzone-name">
 							<b>{pending.name}</b>
-							<span>{sizeOf(pending.size)} · Adding your photo…</span>
+							<span>Adding your photo…</span>
 						</span>
 					</div>
 				</div>
 			) : src === null ? (
-				// biome-ignore lint/a11y/useSemanticElements: the area is a `div` holding the touch prompt's `ds-btn` span (file-dropzone-css.usage.md), and the busy area takes over its node.
+				// biome-ignore lint/a11y/useSemanticElements: the area is a `div` (file-dropzone-css.usage.md), and the busy area takes over its node.
 				<div
 					ref={area}
 					id={id}
@@ -285,10 +276,7 @@ export function PhotoField({ id, name, photoId, uploadUrl, error, onWorking }: P
 							</>
 						)}
 					</span>
-					<span className="ds-dropzone-touch ds-btn ds-btn-secondary ds-btn-sm">
-						<Mark name="image-up" />
-						Add photo
-					</span>
+					<span className="ds-dropzone-touch ds-dropzone-link">Add photo</span>
 				</div>
 			) : (
 				<div key="preview" className="ds-dropzone-preview">

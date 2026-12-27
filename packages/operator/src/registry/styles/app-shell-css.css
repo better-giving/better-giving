@@ -102,6 +102,35 @@
     display: none;
   }
 }
+/* the page scrolls under the pinned bar: under 48rem a field focused by code
+   stops clear of it, its label too, and a linked heading stops 48px below it.
+   7rem: the bar's 4rem and 3rem for a label, written out because the root
+   scrolls and --ds-bar-h is the shell's; --ds-scroll-pad tells the shell's
+   content the same room */
+@media (width < 48rem) {
+  :root:has(.ds-shell-bar) {
+    --ds-scroll-pad: calc(7 * var(--ds-rem, 1rem));
+    scroll-padding-block-start: var(--ds-scroll-pad);
+  }
+  /* a dialog scrolls on its own, with no bar over it */
+  :root:has(.ds-shell-bar) :is(dialog, [role="dialog"]) {
+    --ds-scroll-pad: 0px;
+  }
+  /* the bar's own controls sit in that room: focus on one moves nothing */
+  .ds-shell-bar * {
+    scroll-margin-block-start: calc(var(--ds-scroll-pad) * -1);
+  }
+  /* typing scrolls to the caret, which no margin of the field reaches: a
+     text field in the bar or in a popover drops the room while it has focus.
+     not in a modal dialog: typing there moves nothing, and a heading the page
+     jumps to from its field still stops below the bar */
+  :root:has(
+    :is(.ds-shell-bar, [role="dialog"]:not([aria-modal="true"]))
+      :is(input, textarea):focus
+  ) {
+    --ds-scroll-pad: 0px;
+  }
+}
 
 /* the sidebar's toggle (a bare-icon-button-css ds-icon-bare) sits at the end
    of the sidebar's head, after the mark; it leaves with the sidebar under
@@ -532,6 +561,11 @@
   font-size: var(--ds-text-sm);
   line-height: var(--ds-text-sm-lh);
   white-space: nowrap;
+}
+.ds-shell-tip-count {
+  margin-inline-start: var(--ds-spacing);
+  color: var(--gray-11);
+  font-variant-numeric: tabular-nums;
 }
 
 /* the floating shell 8px in, at least 12rem. its start edge carries a strip

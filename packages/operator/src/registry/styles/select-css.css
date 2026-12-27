@@ -11,7 +11,8 @@
    floating layer's z-index live only in tailwind's theme; they are declared
    here under ds- names with the same values, and the test holds them equal. */
 
-/* the chevron, in the native select and the listbox trigger alike */
+/* the chevron, the same in the native select, the listbox trigger and the
+   combobox */
 .ds-select-chevron {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
   display: block;
@@ -36,9 +37,6 @@
   cursor: pointer;
   text-overflow: ellipsis;
   padding-inline-end: calc(var(--ds-spacing) * 9.5);
-}
-.ds-select > select:disabled {
-  cursor: not-allowed;
 }
 .ds-select > select:focus-visible,
 .ds-select-trigger:focus-visible {
@@ -91,9 +89,6 @@
   cursor: pointer;
   text-align: start;
 }
-.ds-select-trigger:disabled {
-  cursor: not-allowed;
-}
 /* no value yet: the placeholder reads in the muted ink */
 .ds-select-trigger[data-placeholder-shown] {
   color: var(--gray-11);
@@ -132,8 +127,8 @@
 }
 
 /* the popup: the floating fill, hairline edge and shadow on the container
-   corner, a 4px inset and 2px between rows. where it sits, and its stacking,
-   are the caller's */
+   corner, a 4px inset and 2px between rows. under a trigger, where it sits and
+   its stacking are the caller's; in .ds-select-combo they are set below */
 .ds-listbox {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
   box-sizing: border-box;
@@ -234,9 +229,10 @@
 .ds-option:not([aria-selected="true"]) .ds-option-check {
   display: none;
 }
-/* forced colors repaint both tints to Canvas, and focus sits on the trigger,
-   not the row, so the row the arrow keys are on needs a mark the palette
-   keeps: the same inset outline components.css draws on `.selector-opt` */
+/* forced colors repaint both tints to Canvas, and focus sits on the trigger or
+   the combobox's input, not the row, so the row the arrow keys are on needs a
+   mark the palette keeps: the same inset outline components.css draws on
+   `.selector-opt` */
 @media (forced-colors: active) {
   .ds-option[data-highlighted] {
     outline: 2px solid CanvasText;

@@ -2578,6 +2578,20 @@
 		margin-block-start: var(--admin-gap-inside);
 	}
 
+	/* what is wrong with a group's answer stands under the group's name, over its choices. */
+	.adm-fieldset > :is(.adm-fieldset__legend, .adm-hint) + .adm-field__error {
+		margin-block-start: var(--admin-space-2);
+	}
+
+	.adm-fieldset > .adm-field__error + .adm-checkgroup {
+		margin-block-start: var(--admin-gap-inside);
+	}
+
+	/* the line a cleared refusal leaves behind (packages/operator/src/components/forms/GroupRefusal.jsx). */
+	.adm-field__error--held {
+		visibility: hidden;
+	}
+
 	/* a group named by a heading (packages/app/src/lib/admin/forms/origins-fields.tsx) keeps the
 	   heading's size, so it cannot take the legend's class, but its sentence belongs to it the same
 	   way: close under the name, and the head's close step down to what it describes. */
@@ -2981,15 +2995,15 @@
 	   at the same break step, down the page rather than along a line; and the question's legend
 	   stands a stack step above its first group, wider than the close step
 	   `.adm-fieldset__legend + *` gives a single box, so the first group's name is not read as the
-	   legend's second line. the refusal takes no step: the last group's touch row is
-	   already the space it stands off by, and under it the group's buttons are further away. */
+	   legend's second line. a refusal stands close under the question's legend, and the same stack
+	   step parts it from the first group. */
 	.adm-checkgroups {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--admin-space-8);
 	}
 
-	.adm-fieldset > .adm-fieldset__legend + .adm-checkgroups {
+	.adm-fieldset > :is(.adm-fieldset__legend, .adm-field__error) + .adm-checkgroups {
 		margin-block-start: var(--admin-space-6);
 	}
 
@@ -3002,10 +3016,6 @@
 
 	.adm-checkgroups .adm-check {
 		grid-template-columns: auto auto;
-	}
-
-	.adm-fieldset > .adm-checkgroups + .adm-field__error {
-		margin-block-start: 0;
 	}
 
 	/* the ways to give, on the Payments screen and in a donation form's settings
@@ -4263,18 +4273,6 @@
 		scroll-margin-block-start: var(--admin-space-5);
 	}
 
-	/* keep keyboard focus below the sticky bar when tabbing between the heading and table, and a
-	   section's heading below it when a link leads there.
-	   raw-length-ok: app-shell-css shows the bar below 48rem. */
-	@media (width < 48rem) {
-		.adm-named > h2,
-		.adm-tableframe,
-		.adm-filterpress,
-		.adm-pageactions :is(button, a) {
-			scroll-margin-block-start: calc(var(--ds-bar-h) + var(--admin-space-5));
-		}
-	}
-
 	.adm-tablelead:empty {
 		display: none;
 	}
@@ -4732,6 +4730,11 @@
 	.adm-placed {
 		display: grid;
 		gap: var(--admin-space-4);
+	}
+
+	/* what is wrong with the image stands as close under its press as under a box. */
+	.adm-placed > .adm-field__error {
+		margin-block-start: calc(var(--admin-space-2) - var(--admin-space-4));
 	}
 
 	.adm-placed__art {

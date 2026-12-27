@@ -249,26 +249,36 @@
   padding-inline-end: calc(var(--ds-spacing) * 2.5);
 }
 
-/* the message under a control; empty, it takes no room */
+/* what is wrong, under a control: the label's size and full ink, since the
+   control's destructive edge carries the color. what to do about it goes under
+   it in ds-field-help. empty, it takes no room */
 .ds-field-err {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
-  --ds-text-xs: calc(0.75 * var(--ds-rem, 1rem));
+  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
+  --ds-text-sm-lh: calc(1.25 / 0.875);
   margin: calc(var(--ds-spacing) * 1) 0 0;
   text-align: start;
-  font-size: var(--ds-text-xs);
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
   font-weight: normal;
-  color: var(--destructive-subtle-fg);
+  color: var(--gray-12);
+  overflow-wrap: break-word;
 }
 .ds-field-err:empty {
   display: none;
 }
+/* a group refused as a whole has no destructive edge, so its words are red */
+.ds-check-group > .ds-field-err {
+  color: var(--destructive-subtle-fg);
+}
 
 /* the message slot of a counted field: one row, the message at the start
-   taking the free width, the counter at the end */
+   taking the free width, the counter at the end on the message's first
+   baseline */
 .ds-field-meta {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   gap: calc(var(--ds-spacing) * 1) calc(var(--ds-spacing) * 3);
   margin: calc(var(--ds-spacing) * 1) 0 0;
 }
@@ -326,8 +336,9 @@
   margin-block-start: calc((1lh - var(--ds-spacing) * 3) / 2);
 }
 
-/* the hint under the control, below the message when one shows. the block
-   note is the same line for a whole block or card, so it shares the rule */
+/* the hint under the control, or what to do about an error, below the message
+   when one shows. the block note is the same line for a whole block or card,
+   so it shares the rule */
 .ds-field-help,
 .ds-block-note {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
@@ -352,7 +363,12 @@
   block-size: 0;
   overflow: clip;
 }
+/* the field error's size, in red words: a block has no destructive edge */
 .ds-block-note-error {
+  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
+  --ds-text-sm-lh: calc(1.25 / 0.875);
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
   color: var(--destructive-subtle-fg);
 }
 
@@ -449,21 +465,24 @@
   min-inline-size: 0;
 }
 
-/* the same message laid over the field's bottom edge instead of in the flow;
-   the field container needs position: relative */
+/* the same message laid over the space under the field instead of in the flow:
+   4px below it, and hung from its top, so a second line grows down and never
+   over the control. the field container needs position: relative */
 .ds-field-error {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
-  --ds-text-xs: calc(0.75 * var(--ds-rem, 1rem));
-  --ds-text-xs-lh: calc(1 / 0.75);
+  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
+  --ds-text-sm-lh: calc(1.25 / 0.875);
   position: absolute;
   margin: 0;
-  inset-block-end: calc(var(--ds-spacing) * -5);
+  inset-block-start: calc(100% + var(--ds-spacing));
   inset-inline-start: 0;
-  font-size: var(--ds-text-xs);
-  line-height: var(--ds-text-xs-lh);
+  max-inline-size: 100%;
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
   font-weight: normal;
   text-align: start;
-  color: var(--destructive-subtle-fg);
+  color: var(--gray-12);
+  overflow-wrap: break-word;
 }
 
 /* a text field under 16px makes iOS zoom the page on focus: on a touch pointer

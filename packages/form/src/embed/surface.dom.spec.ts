@@ -1037,6 +1037,23 @@ describe('one payment surface over however many processors a config names', () =
 			expect(k.unavailable).toHaveLength(0);
 		});
 
+		// Venmo is not left to give on either, though it is listed for a one-time gift.
+		it('says nothing can be paid where PayPal cannot repeat and Venmo is ruled out', async () => {
+			const k = kit({ eligible: ['paypal'], eligibleToRepeat: [] });
+			const surface = await composed(k, {
+				...CONFIG,
+				providers: [{ name: 'paypal', publishableKey: 'live_client_id' }],
+				frequencies: ['one_time', 'monthly'],
+				paymentMethods: ['venmo', 'paypal'],
+				methodFrequencies: { paypal: ['monthly'] }
+			});
+			await turns();
+			const said: unknown[] = [];
+			surface.repeatingUnavailable((up) => said.push(up));
+			expect(k.unavailable).toHaveLength(1);
+			expect(said).toHaveLength(0);
+		});
+
 		// a form offering no one-time gift has no gift these rails can take at all.
 		it('says nothing can be paid where the form offers no one-time gift', async () => {
 			const k = kit({ stripe: () => Promise.resolve(null) });

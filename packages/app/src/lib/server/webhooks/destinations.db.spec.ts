@@ -120,7 +120,7 @@ describe('createDestination()', () => {
 			ok: false,
 			reason: 'no_events',
 			field: 'events',
-			box: 'choose at least one'
+			box: 'Choose at least one.'
 		});
 		expect(await stored()).toEqual([]);
 	});
@@ -452,7 +452,7 @@ describe('updateDestination()', () => {
 
 		expect(
 			await updateDestination(db, id, { url: 'https://crm.example.net/hooks', events: [] })
-		).toEqual({ ok: false, reason: 'no_events', field: 'events', box: 'choose at least one' });
+		).toEqual({ ok: false, reason: 'no_events', field: 'events', box: 'Choose at least one.' });
 		expect(await stored()).toEqual(before);
 	});
 

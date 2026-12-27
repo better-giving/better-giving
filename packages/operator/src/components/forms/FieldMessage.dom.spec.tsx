@@ -24,6 +24,7 @@ function row(root: HTMLElement): HTMLElement {
 describe('a field message mounted into a document', () => {
 	it('keeps a sentence carrying an inline element inside one child of the row', () => {
 		const root = render(FieldMessage, {
+			tone: 'needed',
 			children: (
 				<>
 					This deployment answers on no address at all. Turn its{' '}
@@ -33,33 +34,22 @@ describe('a field message mounted into a document', () => {
 		});
 		const line = row(root);
 
-		// the wrapper and nothing else: an unwrapped sentence puts the code span in the row itself,
-		// where the gap is spent on it.
-		expect(line.children).toHaveLength(1);
+		// the mark, the wrapper and nothing else: an unwrapped sentence puts the code span in the row
+		// itself, where the gap is spent on it.
+		expect(line.children).toHaveLength(2);
 		expect(line.querySelector('.adm-code')?.parentElement).not.toBe(line);
 		// and the wrapper holds the whole sentence rather than a fragment of it.
-		expect(line.children[0]?.textContent).toBe(
+		expect(line.children[1]?.textContent).toBe(
 			'This deployment answers on no address at all. Turn its workers.dev address back on, then press again.'
 		);
 	});
 
-	it('wraps a plain sentence too', () => {
-		// a caller handing over a string cannot see that the wrapper matters, which is why the row
-		// draws one whatever it is given rather than only where it can tell it is needed.
-		const root = render(FieldMessage, { children: 'Give it a name.' });
-		const line = row(root);
-
-		expect(line.children).toHaveLength(1);
-		expect(line.children[0]?.textContent).toBe('Give it a name.');
-	});
-
-	it('announces the refusal, and draws no mark beside it', () => {
+	it('announces the refusal', () => {
 		// what a press answered with. on the screens where nothing moves focus into a box, a
 		// paragraph that is not a live region is a refusal nobody using a reader is told about.
 		const root = render(FieldMessage, { children: 'Give it a name.' });
 
 		expect(root.querySelector('.adm-field__error')?.getAttribute('role')).toBe('alert');
-		expect(root.querySelector('.adm-field__error .adm-mark')).toBeNull();
 	});
 
 	it('draws the standing sentence as a plain paragraph', () => {

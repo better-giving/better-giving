@@ -56,6 +56,21 @@ const BASE: EditFundraiserProps = {
 const edit = (props: Partial<EditFundraiserProps> = {}) =>
 	mountScreen(() => <EditFundraiser {...BASE} {...props} />);
 
+/** chooses `pantry.jpg` and takes its crop, which starts the upload. */
+async function choosePhoto(root: HTMLElement): Promise<void> {
+	vi.stubGlobal(
+		'createImageBitmap',
+		vi.fn(async () => ({ width: 1600, height: 900, close() {} }))
+	);
+	const chooser = one<HTMLInputElement>(root, 'input[type="file"]');
+	const file = new File(['x'], 'pantry.jpg', { type: 'image/jpeg' });
+	Object.defineProperty(chooser, 'files', { value: [file], configurable: true });
+	await act(async () => {
+		chooser.dispatchEvent(new Event('change', { bubbles: true }));
+	});
+	await act(async () => button(root, 'Use this photo').click());
+}
+
 describe('editing a page', () => {
 	it('seeds every box from the page, the goal grouped as a box draws it', () => {
 		const { root } = edit();
@@ -94,10 +109,6 @@ describe('editing a page', () => {
 	});
 
 	it('uploads a new crop to the upload address and posts the id it answers', async () => {
-		vi.stubGlobal(
-			'createImageBitmap',
-			vi.fn(async () => ({ width: 1600, height: 900, close() {} }))
-		);
 		const uploaded: FormData[] = [];
 		vi.stubGlobal(
 			'fetch',
@@ -108,13 +119,7 @@ describe('editing a page', () => {
 			})
 		);
 		const { root, posted } = edit();
-		const chooser = one<HTMLInputElement>(root, 'input[type="file"]');
-		const file = new File(['x'], 'pantry.jpg', { type: 'image/jpeg' });
-		Object.defineProperty(chooser, 'files', { value: [file], configurable: true });
-		await act(async () => {
-			chooser.dispatchEvent(new Event('change', { bubbles: true }));
-		});
-		await act(async () => button(root, 'Use this photo').click());
+		await choosePhoto(root);
 		expect(uploaded).toHaveLength(1);
 		expect(uploaded[0]?.get('file')).toBeInstanceOf(File);
 		expect(one<HTMLImageElement>(root, '.ds-dropzone-img > img').getAttribute('src')).toBe(
@@ -123,6 +128,27 @@ describe('editing a page', () => {
 		await submit(one<HTMLFormElement>(root, `form#${EDIT_FORM.id}`));
 		expect(posted[0]?.get('photo_id')).toBe('img-2');
 		expect(posted[0]?.has(PHOTO_FILE_FIELD)).toBe(false);
+	});
+
+	it('names a photo still being added, and holds the save until it is in', async () => {
+		let answer: (response: Response) => void = () => {};
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(() => new Promise<Response>((resolve) => (answer = resolve)))
+		);
+		const { root, posted } = edit();
+		await choosePhoto(root);
+
+		const busy = one(root, '[aria-busy="true"]');
+		expect(busy.textContent).toContain('pantry.jpg');
+		expect(busy.textContent).toContain('Adding your photo…');
+		await submit(one<HTMLFormElement>(root, `form#${EDIT_FORM.id}`));
+		expect(posted).toHaveLength(0);
+
+		await act(async () => answer(Response.json({ id: 'img-2' })));
+		await submit(one<HTMLFormElement>(root, `form#${EDIT_FORM.id}`));
+		expect(posted).toHaveLength(1);
+		expect(posted[0]?.get('photo_id')).toBe('img-2');
 	});
 
 	it('says Saved beside the press for a few seconds, focus staying on the press', () => {

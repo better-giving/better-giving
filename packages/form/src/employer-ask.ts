@@ -112,7 +112,8 @@ export function createEmployerAsk(doc: Document, handlers: EmployerAskHandlers):
 	});
 	// the card's error idiom (`.message` in ./styles/parts.css): under the box, tied to it while shown,
 	// and said through the card's one region rather than a live region of its own. the box is marked
-	// invalid only over a blank press: a refused write refused nothing about what was typed.
+	// invalid only over a blank press: a refused write refused nothing about what was typed, so its
+	// words are red under an unmarked box.
 	const refusal = make('p', { id: REFUSAL_ID, class: 'message' });
 	refusal.hidden = true;
 	const sendLabel = make('span', { class: 'action-label' });
@@ -197,6 +198,7 @@ export function createEmployerAsk(doc: Document, handlers: EmployerAskHandlers):
 			if (screen.refusal !== '' && refusal.hidden && !screen.boxRefused) handlers.refused();
 			text(refusal, screen.refusal);
 			hide(refusal, screen.refusal === '');
+			refusal.classList.toggle('unboxed', !screen.boxRefused);
 			attribute(
 				field,
 				'aria-describedby',

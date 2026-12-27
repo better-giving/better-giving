@@ -8,14 +8,15 @@
 
    the spacing step, the type sizes, the weight and the easing live only in
    tailwind's theme; they are declared here under ds- names with the same
-   values, and the test holds them equal. each size sets --ds-avatar, which a
-   group reads for the quarter each avatar overlaps the one before it. */
+   values, and the test holds them equal. a group reads --ds-avatar-overlap for
+   how far each avatar sits over the one before it. */
 .ds-avatar {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
   --ds-avatar-ring-w: 2px;
   --ds-text-xs: calc(0.75 * var(--ds-rem, 1rem));
   --ds-font-weight-bold: 700;
   --ds-avatar: calc(var(--ds-spacing) * 8);
+  --ds-avatar-overlap: calc(var(--ds-avatar) * 0.25);
   position: relative;
   box-sizing: border-box;
   display: inline-grid;
@@ -41,13 +42,22 @@
   --ds-avatar-ring-w: 1.5px;
   --ds-avatar: calc(var(--ds-spacing) * 3.5);
 }
+/* two letters need more room than this size has, so a group overlaps it by an
+   eighth, not a quarter, and draws them at 10px */
 .ds-avatar-sm {
+  --ds-text-2xs: calc(0.625 * var(--ds-rem, 1rem));
   --ds-avatar: calc(var(--ds-spacing) * 6);
+  --ds-avatar-overlap: calc(var(--ds-avatar) * 0.125);
 }
 .ds-avatar-lg {
   --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
   --ds-avatar: calc(var(--ds-spacing) * 10);
   font-size: var(--ds-text-sm);
+}
+.ds-avatar-lg-plus {
+  --ds-text-base: calc(1 * var(--ds-rem, 1rem));
+  --ds-avatar: calc(var(--ds-spacing) * 12);
+  font-size: var(--ds-text-base);
 }
 .ds-avatar-xl {
   --ds-text-xl: calc(1.25 * var(--ds-rem, 1rem));
@@ -60,7 +70,7 @@
   font-size: var(--ds-text-3xl);
 }
 
-/* the square tile: the control corner up to 40px, the card corner above */
+/* the square tile: the control corner up to 48px, the card corner above */
 .ds-avatar-square {
   border-radius: var(--radius);
 }
@@ -112,6 +122,18 @@
 .ds-avatar-xs .ds-avatar-img {
   background-color: inherit;
 }
+/* the hairline takes 1px of the tile's corner. the image lies over it with a
+   clear edge of its own, so its corner is the tile's inner one whatever radius
+   the tile has; without the edge a sliver of fill shows in each corner. the
+   auto margin centers it: at a fractional pixel ratio the browser draws a 1px
+   edge thinner than 1px, and a box sized in px would cover the hairline */
+.ds-avatar-logo:not(.ds-avatar-xs) .ds-avatar-img {
+  box-sizing: content-box;
+  inset: -1px;
+  margin: auto;
+  border: 1px solid transparent;
+  background-clip: padding-box;
+}
 
 /* a button or a link: secondary hovered, active pressed and held open, the
    ring, and a hit area grown to --ds-hit-target (from `variables`) */
@@ -149,8 +171,8 @@
   }
 }
 
-/* the stack: each avatar a quarter over the one before, a ring of the
-   surface it sits on between them, --ds-avatar-ring-w wide. the ring reads
+/* the stack: each avatar --ds-avatar-overlap over the one before, a ring of
+   the surface it sits on between them, --ds-avatar-ring-w wide. the ring reads
    --ds-avatar-ring-on, which the host sets (a pill, a primary button whose
    fill changes by state) or the group sets to --card on a card; unset it is
    --background. --ds-avatar-ring, the name before, still works as the
@@ -165,7 +187,17 @@
     var(--ds-avatar-ring-on, var(--ds-avatar-ring, var(--background)));
 }
 .ds-avatar-group > .ds-avatar:not(:first-child) {
-  margin-inline-start: calc(var(--ds-avatar) * -0.25);
+  margin-inline-start: calc(var(--ds-avatar-overlap) * -1);
+}
+/* initials and glyphs center in the part the next avatar leaves uncovered; an
+   image, or an inline svg on a logo tile, in the middle of its own disc */
+.ds-avatar-group
+  > .ds-avatar:not(:last-child, .ds-avatar-xs)
+  > :not(img, .ds-avatar-logo > svg) {
+  margin-inline-end: calc(var(--ds-avatar-overlap) + var(--ds-avatar-ring-w));
+}
+.ds-avatar-group > .ds-avatar-sm {
+  font-size: var(--ds-text-2xs);
 }
 /* forced colors drop the shadow: each avatar gets a 1px outline instead
    (a focus or held-open outline above is more specific and wins) */

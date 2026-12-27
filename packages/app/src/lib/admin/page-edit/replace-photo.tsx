@@ -1,6 +1,5 @@
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { Field } from '@better-giving/operator/components/forms/Field';
-import { Mark } from '@better-giving/operator/components/status/Mark';
 import { useEffect, useId, useRef } from 'react';
 import type { Resized, ResizeRefusal } from '@better-giving/operator/images/resize';
 import { type PhotoPickerOptions, usePhotoPicker } from '../photo-picker';
@@ -186,14 +185,9 @@ export function ReplacePhotoControl(props: ReplacePhotoControlProps) {
 				<p
 					id={refusalId}
 					role="status"
-					className={refusal === '' ? 'adm-vh' : 'adm-momentary adm-momentary--blocked'}
+					className={refusal === '' ? 'adm-vh' : 'ds-field-err adm-field__error'}
 				>
-					{refusal === '' ? null : (
-						<>
-							<Mark name="circle-alert" />
-							{refusal}
-						</>
-					)}
+					{refusal}
 				</p>
 			</div>
 			{!placed || describe === false || onAltChange === undefined ? null : (

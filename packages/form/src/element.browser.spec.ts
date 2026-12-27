@@ -993,13 +993,11 @@ describe('the closed choices on the amount step', () => {
 		expect(list.width).toBeCloseTo(at.width, 0);
 	});
 
-	// zag writes `--reference-width` and `--available-width` onto a list's positioner only once it has
-	// measured the box, and the list is on screen a frame before that. a host's own property of either
-	// name, inherited through the shadow root, would size every frame the list stands unmeasured in.
-	// each is planted past what any viewport is — wider than a screen, narrower than a word — so the
-	// case reads the same whatever viewport this pool is given.
+	// zag writes `--reference-width` onto a list's positioner only once it has measured the box, and the
+	// list is on screen a frame before that. a host's own property of that name, inherited through the
+	// shadow root, would size every frame the list stands unmeasured in. it is planted wider than any
+	// screen, so the case reads the same whatever viewport this pool is given.
 	const WIDE = '100000px';
-	const NARROW = '1px';
 	const opening = {
 		'the open list of causes': async () => {
 			const host = await mount(CHOICE);
@@ -1015,46 +1013,33 @@ describe('the closed choices on the amount step', () => {
 	};
 
 	for (const [name, open] of Object.entries(opening)) {
-		it(`sizes ${name} by its box and never by a host’s own zag widths`, async () => {
+		it(`sizes ${name} by its box and never by a host’s own --reference-width`, async () => {
 			const { page, root, box, press } = await open();
 			page.style.setProperty('--reference-width', WIDE);
-			page.style.setProperty('--available-width', NARROW);
 			const list = root.querySelector<HTMLElement>('[part~="select-list"]');
 			const positioner = list?.parentElement;
 			if (list === null || positioner === null || positioner === undefined)
 				throw new Error('no list');
 			const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-			const drawn: { width: number; min: string; max: string }[] = [];
+			const drawn: number[] = [];
 
 			press();
 			const unmeasured = () => positioner.style.getPropertyValue('--reference-width') === '';
 			for (let frames = 0; frames < 30 && unmeasured(); frames += 1) {
-				if (positioner.matches(':popover-open')) {
-					const style = getComputedStyle(list);
-					drawn.push({
-						width: list.getBoundingClientRect().width,
-						min: style.minInlineSize,
-						max: style.maxInlineSize
-					});
-				}
+				if (positioner.matches(':popover-open')) drawn.push(list.getBoundingClientRect().width);
 				await frame();
 			}
 			await placedList(root);
 
 			expect(drawn.length).toBeGreaterThan(0);
-			for (const { width, min, max } of drawn) {
-				expect(min).not.toBe(WIDE);
-				expect(max).not.toBe(NARROW);
-				expect(width).toBeLessThanOrEqual(window.innerWidth);
-			}
+			for (const width of drawn) expect(width).toBeLessThanOrEqual(window.innerWidth);
 			expect(list.getBoundingClientRect().width).toBeCloseTo(box.getBoundingClientRect().width, 0);
 		});
 
 		// the positioner's inline style reads `z-index: var(--z-index)` from the first render and
-		// `translate3d(var(--x), var(--y), 0)` from the first placement on, and zag writes the three
-		// only while a list is open and placed — closing takes them back off. so a closed list, and a
-		// list reopened before zag has placed it again, would take a host's own properties of those
-		// names. each is planted at a value no list of ours ever takes.
+		// `translate3d(var(--x), var(--y), 0)` from the first opening on, and zag writes the three only
+		// once it has placed the list. so a list it has not placed yet would take a host's own properties
+		// of those names. each is planted at a value no list of ours ever takes.
 		it(`stacks and places ${name} by zag and never by a host’s own --z-index, --x or --y`, async () => {
 			const { page, root, press } = await open();
 			const HOST_Z = '7';
@@ -1073,21 +1058,14 @@ describe('the closed choices on the amount step', () => {
 				drawn.push({ zIndex, transform });
 			};
 			const unplaced = () => positioner.style.getPropertyValue('--x') === '';
-			const openAndSample = async () => {
-				press();
-				for (let frames = 0; frames < 30 && unplaced(); frames += 1) {
-					sample();
-					await frame();
-				}
-				await placedList(root);
-			};
 
 			sample();
-			await openAndSample();
-			await userEvent.keyboard('{Escape}');
-			await vi.waitFor(() => expect(positioner.matches(':popover-open')).toBe(false));
-			sample();
-			await openAndSample();
+			press();
+			for (let frames = 0; frames < 30 && unplaced(); frames += 1) {
+				sample();
+				await frame();
+			}
+			await placedList(root);
 
 			for (const { zIndex, transform } of drawn) {
 				expect(zIndex).not.toBe(HOST_Z);

@@ -27,7 +27,7 @@ Import `styles/variables.css`, `styles/lead-css.css`, `styles/top-bar-css.css` (
           </li>
         </ol>
       </nav>
-      <p class="ds-page-desc">Ends 30 Nov · 13 supporters</p>
+      <p class="ds-page-desc">Ends 30 Nov</p>
     </div>
     <div class="ds-page-actions">
       <div class="ds-ph-primary"><button type="button" class="ds-btn ds-btn-primary">Publish</button></div>
@@ -69,9 +69,10 @@ With no actions and no tabs a page with a sidebar entry has no header at all: on
 - `ds-crumbs ds-crumbs-heading` (from `top-bar-css` 1.1.0): the pages above, each an `<li>` of a link (or plain text for a parent with no link) and a chevron, then a last `<li>` holding the title row, so the current crumb is the `h1`, with `aria-current="page"` on it. Parents are 14px `--gray-11`, a 14px chevron, 8px between link, chevron and name, on first baselines. Nothing folds and nothing is cut: a parent keeps its width on the first line (wrapping inside its link only when it is wider than the line), and a long name wraps hanging under its own first word. The name's item has an 8rem basis, so it drops under the parents when less than that is left on their line. Never put the current page in the parents.
 - `ds-page-title-row`, with `ds-lead-row`: no size of its own; it inherits the trail's 14px, so the status's `ds-lead-1lh` box is one of the name's lines and the status sits on its first line, right after it.
 - `ds-page-title`: the `h1` in the trail, the body face at 600 in `--gray-12`, wrapping and never cut.
-- `ds-page-desc`: the status line under the trail, 14px in `--gray-11`.
+- `ds-page-desc`: the status line under the trail, 14px in `--gray-11`. Give it one fact or one short sentence, not facts joined by a character.
 - `ds-sr-only` (from `field-css`): the hidden `h1` of a page with a sidebar entry.
 - `ds-page-actions`: the secondary buttons (`ds-ph-secondary`), the primary in a `ds-ph-primary` wrapper, and More, a secondary icon button (`ds-btn ds-btn-secondary ds-btn-icon`, lucide's `ellipsis`) that opens a `ds-menu`. Under 40rem the `ds-ph-secondary` buttons leave (the hide is scoped to `.ds-page-actions`, so it holds whichever stylesheet loads last) and the primary fills the row beside More: list those actions first in the More menu, above its own rows and ahead of the destructive one, and show More whenever it has rows. Keep a secondary button for one other action. A page with a primary and several other actions shows the primary beside More and lists the rest in More's menu, at every width: a row of equal buttons hides which one matters.
+- `ds-ph-primary-own`, beside `ds-ph-primary` on the same wrapper: under 40rem the primary keeps its own width instead of filling, as wide as its label, at the end of the row, 8px before More, for an app whose phone pages keep one small action there. Use one or the other across an app. The row stays full width, so More's panel is measured as before. From 40rem it changes nothing.
 - `ds-page-more`, on More's `ds-menu` panel: under 40rem the panel is as wide as `--ds-page-more-inline`, which the page sets to the width of the `ds-page-actions` row, without the 20rem cap of a plain `ds-menu`. From 40rem, or with the variable unset, it is a plain `ds-menu`. See *More on a phone*.
 - `ds-page-tabs`, holding a `ds-page-tablist` of `ds-page-tab` buttons: the page's sections, 16px under the row of actions or the trail (the header's 12px gap and 4px more). The selected tab (`aria-selected="true"`) is underlined 2px in `--primary` and inked `--accent-11`; the others are `--gray-11`, `--gray-12` hovered where the pointer can hover; a disabled one is at opacity .6. The row scrolls sideways when it runs out of room, and under 40rem its end fades out over 28px (the left end under `dir="rtl"`). The row is padded 4px (negative margins take it back), so a tab's ring is drawn whole. Its hairline is the header's only rule. Each tab's hit area is `--ds-hit-target` tall and at least that wide, centered on the tab (44px on a coarse pointer), the drawn size unchanged. This is the React `tabs` item's look, held to it by this item's test; for a tab row of its own, see `tabs-css`.
 

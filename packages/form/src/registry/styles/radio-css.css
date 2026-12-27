@@ -60,9 +60,11 @@
 .ds-radio > input:disabled:checked::before {
   background-color: var(--gray-11);
 }
-/* an invalid radio keeps its destructive edge under the pointer too */
-.ds-radio > input[aria-invalid="true"],
-.ds-radio > input[aria-invalid="true"]:hover {
+/* an invalid radio keeps its destructive edge under the pointer too. inside
+   ds-check-group, a fieldset refused as a whole, each radio says aria-invalid
+   and keeps its own edge, because no single one is wrong */
+.ds-radio > input[aria-invalid="true"]:where(:not(.ds-check-group *)),
+.ds-radio > input[aria-invalid="true"]:hover:where(:not(.ds-check-group *)) {
   border-color: var(--destructive);
 }
 .ds-radio > input:focus-visible {

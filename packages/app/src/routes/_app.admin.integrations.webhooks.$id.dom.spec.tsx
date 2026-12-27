@@ -80,6 +80,7 @@ async function flow(
 			action: async ({ request }) => {
 				const form = (await request.formData()).get('__form_id__');
 				if (form === 'webhook-destination-delete') return redirect(LIST);
+				if (form === 'webhook-destination-edit') return redirect(SCREEN);
 				if (form === 'webhook-destination-test') return { tested: start.tested };
 				if (start.resumedElsewhere) paused = false;
 				if (!paused) {
@@ -142,6 +143,28 @@ it('closes Save again once a second event is ticked and unticked on a destinatio
 
 	await act(async () => other?.click());
 	expect(closed()).toBe(true);
+});
+
+it('lets go of the line a cleared events refusal leaves, once Save passes', async () => {
+	const root = await flow(SCREEN, { paused: false, events: ['gift.made'] });
+	const tick = () =>
+		act(async () => root.querySelector<HTMLInputElement>('input[value="gift.made"]')?.click());
+	const save = () => act(async () => press(root, 'Save').click());
+	const line = () =>
+		[...root.querySelectorAll('p')].some((p) => p.textContent === 'Choose at least one.');
+
+	await tick();
+	await save();
+	expect(root.querySelector('fieldset [role="alert"]')?.textContent).toBe('Choose at least one.');
+	await tick();
+	expect(line()).toBe(true);
+
+	await act(async () =>
+		root.querySelector<HTMLInputElement>('input[value="donor.added"]')?.click()
+	);
+	await save();
+	await settle();
+	expect(line()).toBe(false);
 });
 
 it('says a paused destination is paused, how many events it holds, and offers Resume', async () => {

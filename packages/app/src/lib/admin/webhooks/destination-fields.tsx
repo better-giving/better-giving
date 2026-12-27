@@ -8,7 +8,7 @@ import { type Box, boxProps } from '../use-admin-form';
 // (../../../routes/_app.admin.integrations.webhooks.new.tsx and .$id.tsx).
 //
 // the events are one question answered from three named lists, so a refusal is the question's and
-// is drawn once under the last list (`CheckboxGroups`); every box submits under the one name, so a
+// is drawn once under its legend (`CheckboxGroups`); every box submits under the one name, so a
 // failed submit's focus move finds the first of them by it.
 
 type EventsBox = {
@@ -31,7 +31,7 @@ export function DestinationFields({
 	revision
 }: {
 	readonly boxes: DestinationBoxes;
-	/** changes once per answered submission, so a repeat refusal of the events is announced again. */
+	/** changes on each press of the form, so a repeat refusal of the events is announced again. */
 	readonly revision?: string | number | undefined;
 }) {
 	const { url, events } = boxes;

@@ -516,7 +516,8 @@ body {
 	gap: var(--_sp3);
 }
 
-/* a refused filed press, under the press it describes, in the word the card says a refusal in. */
+/* a refused filed press, under the press it describes, in the ink the card says a refusal in where no
+   box is marked. */
 .gift-refusal {
 	font-size: var(--_t-sm);
 	line-height: var(--page-profile-lh-small);
@@ -559,9 +560,10 @@ body {
  * card on its plane sets its own ink.
  * a link drawn as the registry's press (`.ds-btn`) takes the press's ring from the registry's
  * button sheet, which this sheet's link ring would otherwise outrank.
+ * a field's error and hint (`.ds-field-err`, `.ds-field-hint`) keep the registry's steps off its box.
  */
 
-.page-ground :where(h1, h2, h3, p, ul, ol, figure) {
+.page-ground :where(h1, h2, h3, p:not(.ds-field-err, .ds-field-hint), ul, ol, figure) {
 	margin: 0;
 }
 

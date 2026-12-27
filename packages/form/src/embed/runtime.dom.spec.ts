@@ -1408,6 +1408,26 @@ describe('a page holding several forms', () => {
 		});
 	});
 
+	// the answer comes with the script the touch starts, so the card opens on the form's first method
+	// and leaves it once PayPal says this donor cannot use it. this test also holds the runtime to
+	// passing `ruledOut` on: ../element.dom.spec.ts builds a runtime of its own.
+	it('moves off Venmo once PayPal says this donor cannot use it, through the real runtime', async () => {
+		vi.stubGlobal('paypal', {
+			version: '6.0.0',
+			createInstance: async () => ({
+				findEligibleMethods: async () => ({ isEligible: () => false })
+			})
+		});
+		const { hosts } = await page(['frm_a8x2k9'], {
+			served: { ...THREE_PROCESSORS, paymentMethods: ['venmo', 'daf', 'card'] }
+		});
+		const action = () => hosts[0]?.shadowRoot?.querySelector('.step [part~="action"]')?.textContent;
+		expect(action()).toBe('Continue with Venmo');
+
+		tap(hosts[0]);
+		await vi.waitFor(() => expect(action()).toBe('Continue with donor-advised fund'));
+	});
+
 	// the element's capture listeners outlive a disconnect, so a touch on a host taken off the page
 	// reaches the checkout the teardown has dropped. it must start nothing.
 	it('plants no PayPal or Chariot script and loads no card script for a host removed before any touch', async () => {
