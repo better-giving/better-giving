@@ -1037,10 +1037,9 @@ describe('the closed choices on the amount step', () => {
 		});
 
 		// the positioner's inline style reads `z-index: var(--z-index)` from the first render and
-		// `translate3d(var(--x), var(--y), 0)` from the first placement on, and zag writes the three
-		// only while a list is open and placed — closing takes them back off. so a closed list, and a
-		// list reopened before zag has placed it again, would take a host's own properties of those
-		// names. each is planted at a value no list of ours ever takes.
+		// `translate3d(var(--x), var(--y), 0)` from the first opening on, and zag writes the three only
+		// once it has placed the list. so a list it has not placed yet would take a host's own properties
+		// of those names. each is planted at a value no list of ours ever takes.
 		it(`stacks and places ${name} by zag and never by a host’s own --z-index, --x or --y`, async () => {
 			const { page, root, press } = await open();
 			const HOST_Z = '7';
@@ -1059,21 +1058,14 @@ describe('the closed choices on the amount step', () => {
 				drawn.push({ zIndex, transform });
 			};
 			const unplaced = () => positioner.style.getPropertyValue('--x') === '';
-			const openAndSample = async () => {
-				press();
-				for (let frames = 0; frames < 30 && unplaced(); frames += 1) {
-					sample();
-					await frame();
-				}
-				await placedList(root);
-			};
 
 			sample();
-			await openAndSample();
-			await userEvent.keyboard('{Escape}');
-			await vi.waitFor(() => expect(positioner.matches(':popover-open')).toBe(false));
-			sample();
-			await openAndSample();
+			press();
+			for (let frames = 0; frames < 30 && unplaced(); frames += 1) {
+				sample();
+				await frame();
+			}
+			await placedList(root);
 
 			for (const { zIndex, transform } of drawn) {
 				expect(zIndex).not.toBe(HOST_Z);
