@@ -807,7 +807,7 @@ function employerAskOf(snapshot: CheckoutSnapshot): EmployerAsk | null {
 /**
  * what the review step states and on which rail, for the payment surface (`FormCheckout.show` in
  * ./element.ts): the gift, the contribution and the covered fee as their own lines, which add up to
- * the total the Donate label states — or, on the correction screen, to the quote's, with the quote
+ * the total the receipt states — or, on the correction screen, to the quote's, with the quote
  * its press confirms. `null` off those two screens, on a gift in kind, and where the payment box
  * is the picker (`CheckoutInput.railFromPick` absent).
  */
@@ -1605,11 +1605,11 @@ export function connect<
 			onCommit: () => send({ type: 'COMMIT_CONTRIBUTION' })
 		}),
 
-		// the submit control restates the money it will spend — the fee-inclusive total, on the
-		// control that spends it, rather than a bare "Submit".
+		// the money the press will spend, the fee-inclusive total: ./views.ts writes it in the receipt
+		// over the button, whose own label states no figure.
 		//
 		// off `shownTotalMinor` (./checkout.machine.ts) rather than assembled here, and that is the
-		// whole of how the correction screen knows what a donor saw: the figure on this label and
+		// whole of how the correction screen knows what a donor saw: the figure in the receipt and
 		// the figure the server's answer is measured against are one expression, evaluated in one
 		// place. re-deriving it here would let the two agree today and part on the next edit, and
 		// what parts with them is the promise that nobody is charged a figure they were not shown.

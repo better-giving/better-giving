@@ -1196,9 +1196,8 @@ function standingRule(context: CheckoutContext): FeeRule | undefined {
  * than a zero standing in for a number nobody saw.
  *
  * priced on the payer's rail, which the review step stands on (`standOnGift`), and on the first
- * step's pick before it. the fee row, the total under it and the Donate label are `shownTotalMinor`
- * below read three times, and a fee stated outside that expression is a receipt whose rows do not
- * add up.
+ * step's pick before it. the total is `shownTotalMinor` below and the fee row is taken from it, so
+ * a fee stated outside that expression is a receipt whose rows do not add up.
  */
 function currentEstimate(context: CheckoutContext): FeeEstimate | null {
 	const { fv, payerDraft } = context;
@@ -1221,10 +1220,10 @@ function currentEstimate(context: CheckoutContext): FeeEstimate | null {
  * against.
  *
  * exported because it is a promise about a control rather than an implementation detail: this is
- * the number `submitButton` projects onto the Donate label (./connect.ts), and the number
- * `acceptQuote` reconciles the server's answer against. one function, so the label and the
- * comparison cannot drift — a second derivation at either site is a donor charged a figure the
- * other site believed they had seen.
+ * the number `submitButton` projects (./connect.ts) and the receipt over Donate states, and the
+ * number `acceptQuote` reconciles the server's answer against. one function, so the receipt and
+ * the comparison cannot drift — a second derivation at either site is a donor charged a figure
+ * the other site believed they had seen.
  *
  * the estimate when there is one, the gift and any contribution beside it when there is not
  * (`contributionMinor` above). `currentEstimate` above
@@ -2329,7 +2328,7 @@ export const checkoutMachine = setup({
 		 *
 		 * the one gate on the correction screen, and it is a comparison of totals rather than a
 		 * question about whether an estimate existed. `shownTotalMinor` above says why: a donor who
-		 * declined the fee is charged exactly the figure on the button with nothing ever estimated,
+		 * declined the fee is charged exactly the total in the receipt with nothing ever estimated,
 		 * so routing on the estimate would hand them a fourth screen with nothing on it to correct.
 		 */
 		quoteWasAdjusted: ({ context }) => context.reconciliation?.kind === 'adjusted',
@@ -2429,8 +2428,8 @@ export const checkoutMachine = setup({
 		 * recomputes the stated fee from whatever is decided now.
 		 *
 		 * run after every assign that could move it — the rail, the coverage decision, the
-		 * amount — rather than derived at render time, because the fee line and the submit
-		 * button both state it and two derivations drift by a minor unit.
+		 * amount — rather than derived at render time, because the fee line and the total
+		 * both come from it and two derivations drift by a minor unit.
 		 */
 		refreshEstimate: assign({ estimate: ({ context }) => currentEstimate(context) }),
 

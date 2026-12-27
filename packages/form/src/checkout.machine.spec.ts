@@ -908,7 +908,7 @@ describe('the review step', () => {
 
 	it('lets the donor decline the fee, and change their mind again', () => {
 		// the decision is the donor's both ways round: the estimate goes when they decline and
-		// comes back when they do not, off the same event, so the figure the Donate button states
+		// comes back when they do not, off the same event, so the total the receipt states
 		// follows the control rather than the last press that happened to be handled.
 		const { actor } = readyToSubmit();
 
@@ -1208,8 +1208,8 @@ describe('the press that spends the money', () => {
 
 	it('stops on the correction screen instead of charging, when the total moved', async () => {
 		// the seam. The estimate came from a published rate; the server knows the real one. When
-		// they differ the flow stops, because a donor who pressed a button saying $26.06 and was
-		// charged $26.50 was not told.
+		// they differ the flow stops, because a donor who pressed Donate under a total of $26.06 and
+		// was charged $26.50 was not told.
 		const { actor, calls } = readyToSubmit({
 			quote: async () => ({ paymentToken: 'pi_1_secret_x', feeMinor: 150, totalMinor: 2650 })
 		});
@@ -5675,7 +5675,7 @@ describe('the contribution row', () => {
 	});
 });
 
-/** the figure the Donate button states, off the same expression the correction screen measures. */
+/** the total the receipt states over Donate, off the expression the correction screen measures. */
 function shownTotal(actor: ReturnType<typeof harness>['actor']): number | null {
 	return shownTotalMinor(actor.getSnapshot().context);
 }
