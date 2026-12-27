@@ -2,7 +2,6 @@ import { firstStepHeight } from '@better-giving/form/embed/reservation';
 import type { FormConfig } from '@better-giving/form/v1';
 import { describe, expect, it } from 'vitest';
 import { servedConfig } from '../../donate/hydrate-form.testing';
-import { pageDrawsChooser } from '../../page/chooser';
 import {
 	type GiftFormReserve,
 	giftFormReserve,
@@ -25,8 +24,8 @@ const PROGRAMS: FormConfig['program'] = {
 	]
 };
 
-/** a page that leaves the program to the form and the dedication closed. */
-const PLAIN = { programOnPage: false, openTribute: false, openMonthly: false } as const;
+/** a page that opens neither the dedication nor a monthly gift. */
+const PLAIN = { openTribute: false, openMonthly: false } as const;
 
 /** four suggestions in dollars and ways to give besides card, as a seeded campaign draws. */
 const FOUR: FormConfig = {
@@ -119,17 +118,6 @@ describe('the gift form’s reserve', () => {
 		expect(steps[2]?.from).toBeLessThanOrEqual(332);
 	});
 
-	it('leaves the program select out where the page holds the program', () => {
-		const config = { ...FOUR, program: PROGRAMS };
-		const choices = { ...PLAIN, programOnPage: true };
-		const held = giftFormReserve(config, choices);
-		expect(held).toEqual(giftFormReserve(FOUR, PLAIN));
-		const chosen = giftFormReserve(config, PLAIN);
-		expect(chosen.steps.map((step) => step.from)).toEqual(held.steps.map((step) => step.from));
-		for (const [at, step] of chosen.steps.entries())
-			expect(step.height).toBeGreaterThan(held.steps[at]?.height ?? Number.POSITIVE_INFINITY);
-	});
-
 	it('holds the dedication’s opened body where the page opens it', () => {
 		const choices = { ...PLAIN, openTribute: true };
 		const opened = giftFormReserve(FOUR, choices);
@@ -195,12 +183,6 @@ describe('the reserve a page request reuses', () => {
 			},
 			PLAIN
 		],
-		[
-			'a program on the page',
-			{ ...FOUR, program: PROGRAMS },
-			{ ...FOUR, program: PROGRAMS },
-			{ ...PLAIN, programOnPage: true }
-		],
 		['an opened dedication', FOUR, FOUR, { ...PLAIN, openTribute: true }],
 		[
 			'monthly in place of a coin',
@@ -229,16 +211,5 @@ describe('the reserve a page request reuses', () => {
 		const newest = giftFormReserve(captioned(RESERVES_HELD), PLAIN);
 		expect(giftFormReserve(captioned(RESERVES_HELD), PLAIN)).toBe(newest);
 		expect(giftFormReserve(captioned(0), PLAIN)).not.toBe(oldest);
-	});
-});
-
-describe('the page’s own chooser', () => {
-	it.each([
-		['donation_page', 'choice', 2, true],
-		['donation_page', 'choice', 1, false],
-		['donation_page', 'pinned', 0, false],
-		['campaign', 'choice', 3, false]
-	] as const)('on a %s whose form is %s over %i programs: %s', (type, mode, programs, drawn) => {
-		expect(pageDrawsChooser(type, mode, programs)).toBe(drawn);
 	});
 });

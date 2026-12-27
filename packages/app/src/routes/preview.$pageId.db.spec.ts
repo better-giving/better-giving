@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { createAuth } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { createDb } from '$lib/server/db/client';
-import { form, page as pageTable, program } from '$lib/server/db/schema';
+import { form, page as pageTable } from '$lib/server/db/schema';
 import { parseFormInput } from '$lib/server/forms/form-input';
 import { ownedFormInsert, readForm } from '$lib/server/forms/queries';
 import { edgeCache } from '$lib/server/edge-cache.testing';
@@ -67,7 +67,6 @@ beforeEach(async () => {
 	await client.batch([
 		stmt('delete from page'),
 		stmt('delete from form'),
-		stmt('delete from program'),
 		stmt('delete from org_profile')
 	]);
 	await writeOrgRow(client, { tax_id: '12-3456789' });
@@ -164,7 +163,7 @@ describe('the preview of a page', () => {
 		expect(view.opening).toEqual({ monthly: true, dedication: true });
 		// the dedication stands open, so the box holds its opened body too
 		const at = (openTribute: boolean) =>
-			giftFormReserve(view.config, { programOnPage: false, openTribute, openMonthly: true });
+			giftFormReserve(view.config, { openTribute, openMonthly: true });
 		expect(view.reserve).toEqual(at(true));
 		expect(view.reserve).not.toEqual(at(false));
 	});
@@ -265,27 +264,12 @@ describe('a photo the page places', () => {
 	});
 });
 
-describe('the organisation’s logo and the program photos in a preview', () => {
-	it('are the live ones / draws, by id', async () => {
-		const stored = (width: number, height: number) =>
-			createImage(
-				db,
-				{ kind: 'photo', contentType: 'image/webp', width, height, alt: null },
-				new Uint8Array([1])
-			);
+describe('the organisation’s logo in a preview', () => {
+	it('is the live one / draws, by id', async () => {
 		const logo = await putLogo(db, { contentType: 'image/webp', width: 640, height: 160 });
-		const photo = await stored(1600, 1067);
-		const [food] = await db
-			.insert(program)
-			.values({ name: 'Food bank', imageId: photo })
-			.returning({ id: program.id });
-		await db.insert(program).values({ name: 'Winter shelter' });
-		// made after the programs, so its settings row offers them on the chooser.
 		const page = await ensureDonationPage(db);
 
-		const view = await open(page.id);
-		expect(view.logo).toEqual({ imageId: logo, width: 640, height: 160 });
-		expect(view.programPhotos).toEqual({ [food?.id ?? '']: photo });
+		expect((await open(page.id)).logo).toEqual({ imageId: logo, width: 640, height: 160 });
 	});
 });
 

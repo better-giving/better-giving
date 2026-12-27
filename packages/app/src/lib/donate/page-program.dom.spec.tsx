@@ -11,12 +11,11 @@ import {
 	STEP_MARKUP
 } from './hydrate-form.testing';
 import { PageWithCard, type PageWithCardProps } from './page-with-card';
+import type { DonateProfile } from './profile';
 
-// the Donation page's gift form and its program chooser, through `PageWithCard` in
-// ./page-with-card.tsx: the one form the page mounts and where it opens, the preview's own
-// definition of it over the draft, which programs the chooser lists, whether it is drawn at all,
-// the pick it hands the form as its `program` attribute, and the program the form reports back
-// (`bg-donate:program`), which is what the chooser draws.
+// the Donation page's gift form, through `PageWithCard` in ./page-with-card.tsx: the one form the
+// page mounts and where it opens, the preview's own definition of it over the draft, and the program
+// left to the form's own Program select.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -75,6 +74,25 @@ const NO_PROGRAM: FormConfig = {
 
 const CONFIG: FormConfig = { ...NO_PROGRAM, program: { mode: 'choice', options: PROGRAMS } };
 
+/** the profile head every Donation page is handed, with one video, so it draws the letter. */
+const PROFILE: DonateProfile = {
+	name: 'Northside Neighbors',
+	taxId: '84-2913377',
+	banner: { src: '/image/banner-1' },
+	logo: null,
+	mission: 'We keep families housed and fed through the winter.',
+	vision: null,
+	messages: { messages: [], total: 0, next: null },
+	videos: [
+		{
+			videoId: 'dQw4w9WgXc1',
+			title: 'A winter night with the pantry crew',
+			durationSeconds: 192,
+			posterUrl: '/images/poster-1'
+		}
+	]
+};
+
 /** the Donation page with its gift form, on the served config `config`. */
 function donationPageTree(config: FormConfig, over: Partial<PageWithCardProps> = {}) {
 	return (
@@ -83,6 +101,7 @@ function donationPageTree(config: FormConfig, over: Partial<PageWithCardProps> =
 			reserve={RESERVE_HEIGHTS}
 			type="donation_page"
 			page={defaultDonationPage()}
+			profile={PROFILE}
 			pageName={null}
 			org={{
 				name: 'Northside Neighbors',
@@ -127,31 +146,6 @@ function form(root: HTMLElement): HTMLElement {
 	return all[0] as HTMLElement;
 }
 
-const CHOOSER = '[data-area="chooser"]';
-
-/** a chooser card's radio, found by the words it shows. */
-function chooserCard(root: HTMLElement, name: string): HTMLInputElement {
-	const card = [...root.querySelectorAll<HTMLLabelElement>(`${CHOOSER} label`)].find(
-		(label) => label.querySelector('.page-choose-name')?.textContent === name
-	);
-	const radio = card?.querySelector<HTMLInputElement>('input[type="radio"]');
-	if (radio == null) throw new Error(`no ${name} on the chooser`);
-	return radio;
-}
-
-function pickCard(root: HTMLElement, name: string): void {
-	act(() => {
-		chooserCard(root, name).click();
-	});
-}
-
-/** what the element tells the page, as `bg-donate:program` in packages/form/src/element.ts sends it. */
-function tell(root: HTMLElement, detail: { programId: string | null; locked: boolean }): void {
-	act(() => {
-		form(root).dispatchEvent(new CustomEvent('bg-donate:program', { detail }));
-	});
-}
-
 describe('the Donation page’s gift form', () => {
 	it('mounts the one form for the page’s row in the box, and draws none of the form’s steps', () => {
 		const root = donationPage(NO_PROGRAM);
@@ -184,36 +178,8 @@ describe('the Donation page’s gift form', () => {
 			CONFIG
 		);
 	});
-});
 
-describe('the Donation page where donors choose the program', () => {
-	it('lists the form’s own programs on the chooser and hands the form where it’s needed most', () => {
-		const root = donationPage(CONFIG);
-		const names = [...root.querySelectorAll(`${CHOOSER} .page-choose-name`)].map(
-			(node) => node.textContent
-		);
-		expect(names).toEqual(['Where it’s needed most', 'Food pantry', 'Winter coats']);
-		expect(form(root).getAttribute('form')).toBe(CONFIG.formId);
-		expect(form(root).getAttribute('program')).toBe('');
-	});
-
-	it('hands the form the program a chooser card picked, and the later pick after it', () => {
-		const root = donationPage(CONFIG);
-		pickCard(root, 'Winter coats');
-		expect(form(root).getAttribute('program')).toBe('prog-coats');
-		pickCard(root, 'Food pantry');
-		expect(form(root).getAttribute('program')).toBe('prog-food');
-	});
-
-	it('draws the program the form says the gift holds, not the pick it was handed', () => {
-		const root = donationPage(CONFIG);
-		pickCard(root, 'Winter coats');
-		tell(root, { programId: 'prog-food', locked: false });
-		expect(chooserCard(root, 'Food pantry').checked).toBe(true);
-		expect(chooserCard(root, 'Winter coats').checked).toBe(false);
-	});
-
-	it('hydrates over the server’s html with no mismatch, then hears the form it mounts', async () => {
+	it('hydrates over the server’s html with no mismatch, and leaves the program to the form', async () => {
 		const { served, host, recovered, complained } = await hydrateUpgraded(
 			donationPageTree(CONFIG, { opening: { monthly: true } })
 		);
@@ -226,40 +192,7 @@ describe('the Donation page where donors choose the program', () => {
 		expect(host.querySelector(RESERVE)).toBeNull();
 		expect(elementAttributes(form(host))).toEqual([
 			['form', CONFIG.formId],
-			['program', ''],
 			['open-monthly', '']
 		]);
-		tell(host, { programId: 'prog-coats', locked: false });
-		expect(chooserCard(host, 'Winter coats').checked).toBe(true);
 	});
-
-	it('locks the chooser on the gift’s own program once the form says so', () => {
-		const root = donationPage(CONFIG);
-		pickCard(root, 'Winter coats');
-		tell(root, { programId: 'prog-coats', locked: true });
-
-		const coats = chooserCard(root, 'Winter coats');
-		expect(coats.getAttribute('aria-disabled')).toBe('true');
-		pickCard(root, 'Food pantry');
-		expect(coats.checked).toBe(true);
-		expect(chooserCard(root, 'Food pantry').checked).toBe(false);
-	});
-});
-
-describe('the Donation page drawing no chooser', () => {
-	it.each([
-		['no program', NO_PROGRAM],
-		['one program', { ...NO_PROGRAM, program: { mode: 'pinned', name: 'Food pantry' } }],
-		[
-			'one program to choose',
-			{ ...NO_PROGRAM, program: { mode: 'choice', options: PROGRAMS.slice(0, 1) } }
-		]
-	] satisfies [string, FormConfig][])(
-		'draws none under %s and leaves the program to the form',
-		(_, config) => {
-			const root = donationPage(config);
-			expect(root.querySelector(CHOOSER)).toBeNull();
-			expect(form(root).hasAttribute('program')).toBe(false);
-		}
-	);
 });

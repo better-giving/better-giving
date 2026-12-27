@@ -1,37 +1,18 @@
 import type { FormConfig } from '@better-giving/form/v1';
-import { useState } from 'react';
 import type { GiftFormReserve } from '../server/pages/reserve';
 import type { PageOpening } from '../server/pages/view';
-import { DonateForm, type ProgramHeld } from './donate-form';
+import { DonateForm } from './donate-form';
 import { PageView, type PageViewProps } from './page-view';
 
-// a donor page with the gift form in its box, the pair a route mounts.
-//
-// the program chooser and the form are read off one configuration here, the served config the form
-// takes gifts against: the chooser lists that config's own programs under its own mode, so it can
-// offer nothing the form would refuse. where the page draws the chooser, its pick goes to the form
-// as its `program` attribute and the form draws no select of its own; where it does not, the form
-// is handed nothing and asks for itself.
-//
-// the chooser draws the flow's answer rather than the pick it sent: the form reports the program the
-// gift holds and whether it still takes one (`bg-donate:program`), and from the press on Donate the
-// chooser is locked, so the page never shows a cause the gift was not asked for with.
+// a donor page with the gift form in its box, the pair a route mounts. where donors choose a
+// program, the form asks for it in its own Program select.
 
 /**
  * what the loader reads for the pair (`PageViewData` in $lib/server/pages/view.ts). `donorMessages`
  * is not among it: it is the route's own wiring, a callback no loader sends, and `PageWithCard`
  * takes it beside these.
  */
-export type PageWithCardProps = Omit<
-	PageViewProps,
-	| 'donationBox'
-	| 'programs'
-	| 'programMode'
-	| 'onProgramPick'
-	| 'chosenProgramId'
-	| 'chooserLocked'
-	| 'donorMessages'
-> & {
+export type PageWithCardProps = Omit<PageViewProps, 'donationBox' | 'donorMessages'> & {
 	/** the served configuration the form takes the gift against; in the preview, the loader's. */
 	readonly config: FormConfig;
 	/** the height the page holds for the form until it mounts, reckoned by the loader. */
@@ -46,29 +27,18 @@ export function PageWithCard({
 	opening,
 	...page
 }: PageWithCardProps & Pick<PageViewProps, 'donorMessages'>) {
-	const [picked, setPicked] = useState<string | null>(null);
-	const [held, setHeld] = useState<ProgramHeld>({ programId: null, locked: false });
-	const program = config.program;
-
 	return (
 		<PageView
 			{...page}
-			programs={program?.mode === 'choice' ? program.options : []}
-			programMode={program?.mode ?? 'none'}
-			chosenProgramId={held.programId}
-			chooserLocked={held.locked}
-			onProgramPick={setPicked}
-			donationBox={({ hideProgramSelect }) => (
+			donationBox={
 				<DonateForm
 					config={config}
 					reserve={reserve}
-					program={hideProgramSelect ? (picked ?? '') : undefined}
 					openMonthly={opening?.monthly === true}
 					openTribute={opening?.dedication === true}
-					onProgram={setHeld}
 					preview={page.preview === true}
 				/>
-			)}
+			}
 		/>
 	);
 }

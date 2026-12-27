@@ -212,15 +212,6 @@ describe('an active program’s page', () => {
 		expect(labelOf(root, share)).toBe('Share this program');
 	});
 
-	it('draws no chooser and hands the form the Donation page’s row and the program’s id', async () => {
-		const root = await programPage();
-		expect(root.querySelector('[data-area="chooser"]')).toBeNull();
-		const form = giftForm(root);
-		expect(form.getAttribute('form')).toBe(CONFIG.formId);
-		expect(form.getAttribute('program-id')).toBe('prog-coats');
-		expect(form.hasAttribute('program')).toBe(false);
-	});
-
 	it('hydrates over the server’s html with no mismatch, then mounts the form for the program', async () => {
 		const { served, host, recovered, complained } = await hydrateUpgraded(programPageTree());
 		expect(served.querySelector('bg-donate-form')).toBeNull();

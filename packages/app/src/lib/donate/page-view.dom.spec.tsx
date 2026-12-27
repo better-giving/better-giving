@@ -54,15 +54,6 @@ const FEATURE = campaign({
 	faq: [question]
 });
 
-const PROGRAMS = [
-	{
-		id: 'prog-food',
-		name: 'Food pantry',
-		description: 'Groceries for 180 families, every Thursday.'
-	},
-	{ id: 'prog-coats', name: 'Winter coats' }
-];
-
 function props(type: PageType, page: Page, over: Partial<PageViewProps> = {}): PageViewProps {
 	return {
 		type,
@@ -87,9 +78,7 @@ function props(type: PageType, page: Page, over: Partial<PageViewProps> = {}): P
 				? { raisedMinor: 984000, goalMinor: page.goalMinor, endsAt: 'December 31' }
 				: null,
 		money: { locale: 'en-US', currency: 'usd' },
-		programs: PROGRAMS,
-		programMode: 'choice',
-		donationBox: () => <div data-testid="box">the donation box</div>,
+		donationBox: <div data-testid="box">the donation box</div>,
 		...over
 	};
 }
@@ -257,9 +246,9 @@ describe('the sections each layout draws, in order', () => {
 		expect(root.querySelector('[data-area="faq"] details')).not.toBeNull();
 	});
 
-	it('the Donation page: title, chooser, box and About us', () => {
+	it('the Donation page: title, box and About us', () => {
 		const root = mount(<PageView {...props('donation_page', defaultDonationPage())} />);
-		expect(areas(root)).toEqual(['title', 'chooser', 'box', 'about', 'share']);
+		expect(areas(root)).toEqual(['title', 'box', 'about', 'share']);
 	});
 
 	it.each([
@@ -332,19 +321,6 @@ describe('a section with nothing in it is left out', () => {
 	it('draws no About us on the card or the letter', () => {
 		expect(areas(mount(<PageView {...props('campaign', CARD)} />))).not.toContain('about');
 		expect(areas(mount(<PageView {...props('campaign', LETTER)} />))).not.toContain('about');
-	});
-
-	it('draws the chooser only when donors choose among two programs or more', () => {
-		const one = mount(
-			<PageView
-				{...props('donation_page', defaultDonationPage(), { programs: PROGRAMS.slice(0, 1) })}
-			/>
-		);
-		expect(areas(one)).not.toContain('chooser');
-		const pinned = mount(
-			<PageView {...props('donation_page', defaultDonationPage(), { programMode: 'pinned' })} />
-		);
-		expect(areas(pinned)).not.toContain('chooser');
 	});
 });
 
@@ -515,53 +491,6 @@ describe('the brand colour', () => {
 	});
 });
 
-describe('the program chooser', () => {
-	it('hands a pick to the route, and draws the pick it is handed', () => {
-		const onProgramPick = vi.fn();
-		const page = defaultDonationPage();
-		const root = mount(
-			<PageView
-				{...props('donation_page', page, { onProgramPick, chosenProgramId: 'prog-food' })}
-			/>
-		);
-		const radios = [
-			...root.querySelectorAll<HTMLInputElement>('[data-area="chooser"] input[type="radio"]')
-		];
-		expect(radios.map((r) => r.parentElement?.textContent)).toEqual([
-			'Where it’s needed most',
-			'Food pantryGroceries for 180 families, every Thursday.',
-			'Winter coats'
-		]);
-		expect(radios.map((r) => r.checked)).toEqual([false, true, false]);
-		act(() => radios[2]?.click());
-		expect(onProgramPick).toHaveBeenLastCalledWith('prog-coats');
-		act(() => radios[0]?.click());
-		expect(onProgramPick).toHaveBeenLastCalledWith(null);
-	});
-
-	it('takes no pick while locked, and keeps each option reachable', () => {
-		const onProgramPick = vi.fn();
-		const page = defaultDonationPage();
-		const root = mount(
-			<PageView
-				{...props('donation_page', page, {
-					onProgramPick,
-					chosenProgramId: 'prog-food',
-					chooserLocked: true
-				})}
-			/>
-		);
-		const radios = [
-			...root.querySelectorAll<HTMLInputElement>('[data-area="chooser"] input[type="radio"]')
-		];
-		expect(radios.map((r) => r.getAttribute('aria-disabled'))).toEqual(['true', 'true', 'true']);
-		expect(radios.some((r) => r.disabled)).toBe(false);
-		act(() => radios[2]?.click());
-		expect(onProgramPick).not.toHaveBeenCalled();
-		expect(radios.map((r) => r.checked)).toEqual([false, true, false]);
-	});
-});
-
 describe('share', () => {
 	it.each([
 		['campaign', defaultCampaign(), 'Share this campaign'],
@@ -616,7 +545,7 @@ describe('the preview', () => {
 	});
 
 	/** a box standing in for the card, holding a control of its own. */
-	const box = () => (
+	const box = (
 		<div data-testid="box">
 			<button type="button">Donate</button>
 		</div>

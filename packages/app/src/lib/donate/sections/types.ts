@@ -1,7 +1,7 @@
 import type { SocialLink } from '@better-giving/operator/console/org';
 
 // what the page's sections are handed beside the page's own content: the organisation, its
-// sharing, the campaign's goal and the programs, each read by the route and passed down.
+// sharing and the campaign's goal, each read by the route and passed down.
 
 /** the legal identity the site footer states (../site-footer.tsx), already worded for a donor to read. */
 export type OrgInfo = {
@@ -42,9 +42,3 @@ export type PageGoal = {
 
 /** how the page states an amount: the page's form's locale and currency. */
 export type PageMoney = { readonly locale: string; readonly currency: string };
-
-export type PageProgram = {
-	readonly id: string;
-	readonly name: string;
-	readonly description?: string;
-};

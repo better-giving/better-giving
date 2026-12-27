@@ -164,21 +164,6 @@ async function donationPageRows(): Promise<number> {
 }
 
 describe('GET / on a fresh deployment', () => {
-	it('draws the default page, a mission in About us and the active programs in the chooser', async () => {
-		await donationPageShowing(db, { mission: MISSION });
-		await activePrograms('Food bank', 'Winter shelter');
-
-		const answered = await visit();
-		expect(answered.status).toBe(200);
-		const html = markup(answered.data);
-		expect(area(html, 'title')).toContain('>Hope Foundation</h1>');
-		expect(area(html, 'box')).not.toContain('page-profile-box-heading');
-		expect(area(html, 'about')).toContain(MISSION);
-		expect(area(html, 'chooser')).toContain('Food bank');
-		expect(area(html, 'chooser')).toContain('Winter shelter');
-		expect(await donationPageRows()).toBe(1);
-	});
-
 	// the page is public and reads no session: a browser holding a staff session is drawn the page a
 	// donor is. the console link on a returning-staff browser is the root route's marker cookie
 	// (../root.spec.ts), not anything this loader reads.
@@ -190,6 +175,7 @@ describe('GET / on a fresh deployment', () => {
 		expect(staff.status).toBe(200);
 		expect(markup(staff.data)).toBe(markup(anonymous.data));
 		expect(staff.headers.get('cache-control')).toBe('no-store');
+		expect(await donationPageRows()).toBe(1);
 	});
 
 	it('shows a donor no staff link under the published page', async () => {
@@ -199,27 +185,26 @@ describe('GET / on a fresh deployment', () => {
 		expect(markup(answered.data)).not.toContain('Staff sign in');
 	});
 
-	it('draws the chooser once two programs are active, on a page made before any was', async () => {
-		expect(area(markup((await visit()).data), 'chooser')).toBe('');
+	it('hands the form the active programs, on a page made before any was, and reserves the box for its Program select', async () => {
+		const before = await visit();
+		if (before.data.kind !== 'page') throw new Error(`drew ${before.data.kind}`);
+		expect(before.data.view.config.program).toBeUndefined();
 
-		await activePrograms('Food bank', 'Winter shelter');
-
-		const chooser = area(markup((await visit()).data), 'chooser');
-		expect(chooser).toContain('Food bank');
-		expect(chooser).toContain('Winter shelter');
-	});
-
-	it('reserves the box for a first step with no program select, since the chooser holds it', async () => {
 		await activePrograms('Food bank', 'Winter shelter');
 
 		const answered = await visit();
 		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
 		const { config, reserve } = answered.data.view;
-		expect(config.program?.mode).toBe('choice');
-		const at = (programOnPage: boolean) =>
-			giftFormReserve(config, { programOnPage, openTribute: false, openMonthly: false });
-		expect(reserve).toEqual(at(true));
-		expect(reserve.steps[0]?.height).toBeLessThan(at(false).steps[0]?.height ?? 0);
+		expect(config.program).toMatchObject({
+			mode: 'choice',
+			options: [{ name: 'Food bank' }, { name: 'Winter shelter' }]
+		});
+		const { program: _offered, ...unasked } = config;
+		const opensNothing = { openTribute: false, openMonthly: false };
+		expect(reserve).toEqual(giftFormReserve(config, opensNothing));
+		expect(reserve.steps[0]?.height).toBeGreaterThan(
+			giftFormReserve(unasked, opensNothing).steps[0]?.height ?? Infinity
+		);
 		const box = area(markup(answered.data), 'box');
 		for (const { height } of reserve.steps) expect(box).toContain(`--donate-reserve: ${height}px;`);
 	});
@@ -592,50 +577,6 @@ describe('messages from donors on /', () => {
 
 			expect((await more('', '203.0.113.94')).status).toBe(429);
 		});
-	});
-});
-
-describe('program photos on the / chooser', () => {
-	it('are handed by program id for the programs that have one, and drawn by the photo’s id', async () => {
-		const photo = await createImage(
-			db,
-			{ kind: 'photo', contentType: 'image/webp', width: 1600, height: 1067, alt: null },
-			new Uint8Array([1])
-		);
-		const [food] = await db
-			.insert(program)
-			.values({ name: 'Food bank', imageId: photo })
-			.returning({ id: program.id });
-		await activePrograms('Winter shelter');
-
-		const answered = await visit();
-		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
-		expect(answered.data.view.programPhotos).toEqual({ [food?.id ?? '']: photo });
-		const chooser = area(markup(answered.data), 'chooser');
-		expect(chooser.match(/<img[^>]*src="\/image\/[^"]*"/g)).toEqual([
-			expect.stringContaining(`src="/image/${photo}"`)
-		]);
-	});
-
-	it('hand none for an archived program’s photo, beside a chooser that is drawn', async () => {
-		const photo = await createImage(
-			db,
-			{ kind: 'photo', contentType: 'image/webp', width: 1600, height: 1067, alt: null },
-			new Uint8Array([1])
-		);
-		await db.insert(program).values({
-			name: 'Old roof fund',
-			imageId: photo,
-			status: 'archived',
-			archivedAt: new Date()
-		});
-		await activePrograms('Food bank', 'Winter shelter');
-
-		const answered = await visit();
-		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
-		expect(area(markup(answered.data), 'chooser')).toContain('Winter shelter');
-		expect(answered.data.view.programPhotos).toEqual({});
-		expect(markup(answered.data)).not.toContain(photo);
 	});
 });
 
