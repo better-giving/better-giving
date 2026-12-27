@@ -51,8 +51,8 @@ import type {
 // learns nothing of a page that is not public.
 
 /**
- * a donor page's sheets with the site nav's and footer's, then the registry's avatar, badge and goal
- * bar, then this page's own.
+ * a donor page's sheets with the site nav's, the footer's and the share button's, then the
+ * registry's avatar, badge and goal bar, then this page's own.
  */
 export function fundraiserPageLinks() {
 	return [

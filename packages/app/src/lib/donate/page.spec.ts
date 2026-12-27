@@ -549,8 +549,9 @@ describe('every colour lands on the radix step for its job', () => {
 });
 
 describe('the site nav', () => {
-	// site-nav-css gives the home link no rule to shrink by, and a long name would push Donate and
-	// the share button off a 375px screen; the name is cut to an ellipsis instead.
+	// site-nav-css shrinks a home link only where it holds that sheet's own `.ds-site-nav-name`, and a
+	// long name would push Donate and the share button off a 375px screen; the name is cut to an
+	// ellipsis instead.
 	it('lets the home link shrink and cuts a long name to one line', () => {
 		expect(declared(page, '.ds-site-nav-brand')).toEqual({ 'min-inline-size': '0' });
 		expect(declared(page, '.page-site-name')).toEqual({
@@ -1070,9 +1071,10 @@ describe('the sections ./page.css draws', () => {
 	});
 
 	it('writes only classes a sheet draws', () => {
+		// a registry class is read from any string, since an expression may choose it (./site-nav.tsx).
 		const written = components.flatMap((file) =>
-			[...readFileSync(file, 'utf8').matchAll(/className="([^"]+)"/g)].flatMap((m) =>
-				(m[1] ?? '').split(/\s+/).map((name) => `${relative(here, file)} .${name}`)
+			[...readFileSync(file, 'utf8').matchAll(/className="([^"]+)"|'(ds-[\w -]+)'/g)].flatMap((m) =>
+				(m[1] ?? m[2] ?? '').split(/\s+/).map((name) => `${relative(here, file)} .${name}`)
 			)
 		);
 		expect(written.length).toBeGreaterThan(0);

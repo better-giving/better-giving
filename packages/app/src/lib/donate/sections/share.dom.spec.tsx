@@ -187,6 +187,18 @@ describe('Copy link', () => {
 		expect(address()).not.toBeNull();
 	});
 
+	it('answers a browser with no clipboard, as on a plain http page, the same way', async () => {
+		vi.stubGlobal('navigator', { ...navigator, clipboard: undefined });
+		onTestFinished(() => {
+			vi.unstubAllGlobals();
+		});
+		const { address, named, press } = share();
+		await press('Share');
+		await press('Copy link');
+		expect(named('Link copied')).toBeUndefined();
+		expect(address()?.value).toBe(URL_SHARED);
+	});
+
 	it('selects the whole address on focus', async () => {
 		clipboard(refuse);
 		const { address, press } = share();

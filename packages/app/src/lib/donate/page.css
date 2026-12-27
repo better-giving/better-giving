@@ -627,9 +627,10 @@ body {
 	font-family: var(--font-body);
 }
 
-/* the organisation's logo in the nav's home link, which site-nav-css has no slot for: eight of the
-   nav's own spacing steps tall, as the design draws it, drawn whole and never cropped, two steps
-   off the name beside it. a wordmark stands alone, in place of the name. */
+/* the organisation's logo in the nav's home link, drawn by this sheet and not by site-nav-css's own
+   `.ds-site-nav-logo`: eight of the nav's own spacing steps tall, as the design draws it, drawn whole
+   and never cropped, two steps off the name beside it. a wordmark stands alone, in place of the
+   name. */
 .ds-site-nav-brand:has(> .page-site-logo) {
 	gap: calc(var(--ds-spacing) * 2);
 }
@@ -643,11 +644,11 @@ body {
 	object-fit: contain;
 }
 
-/* site-nav-css sets the home link `white-space: nowrap` and gives it no rule to shrink by, so a long
-   name would widen the bar past a 375px viewport and push what stands after it, Donate and the share
-   button or the menu button, off the screen. the link is a flex item at zero rather than the default
-   minimum, and the name inside it is cut to one line with an ellipsis, carried whole in its `title`
-   (./site-nav.tsx). */
+/* site-nav-css sets the home link `white-space: nowrap` and shrinks it only where it holds that
+   sheet's own `.ds-site-nav-name`, so a long name would widen the bar past a 375px viewport and push
+   what stands after it, Donate and the share button or the menu button, off the screen. the link is a
+   flex item at zero rather than the default minimum, and the name inside it is cut to one line with
+   an ellipsis, carried whole in its `title` (./site-nav.tsx). */
 .ds-site-nav-brand {
 	min-inline-size: 0;
 }
