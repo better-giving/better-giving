@@ -5,7 +5,7 @@ import type { GiftFormReserve } from '../server/pages/reserve';
 import { useId } from 'react';
 import { imageSrc } from '../page/image-src';
 import * as copy from './copy';
-import { DonateForm } from './donate-form';
+import { DonateForm, GiftFormLanding } from './donate-form';
 import { PageRoot } from './page-root';
 import { initials, type PageLogo, type PageLook } from './page-view';
 import { donorPageLinks, FIELD_SHEETS, SHARE_SHEETS, SITE_CHROME_SHEETS } from './plain-page';
@@ -94,6 +94,7 @@ export function ProgramPage({
 					name={org.name}
 					logo={logo}
 					current={false}
+					ownForm
 					share={{ sharing, subject: 'program' }}
 				/>
 			}
@@ -121,6 +122,7 @@ export function ProgramPage({
 						<ProgramOrg org={org} logo={logo} />
 					</div>
 					<section className="page-box" aria-labelledby={boxHeading} data-area="box">
+						<GiftFormLanding />
 						<h2 className="page-profile-box-heading" id={boxHeading}>
 							{copy.giveToProgram(program.name)}
 						</h2>

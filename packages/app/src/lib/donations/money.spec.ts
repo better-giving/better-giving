@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { formatMinor, formatMinorBare, formatMinorBrief, formatMinorWhole } from './money';
+import {
+	formatMinor,
+	formatMinorBare,
+	formatMinorBrief,
+	formatMinorWhole,
+	minorUnitDigits
+} from './money';
 
 // node pool, no database: formatting is a pure function of an integer and a currency code.
 
@@ -39,6 +45,24 @@ describe('a figure whose currency is named beside it', () => {
 	it('keeps the currency’s own decimals and drops its mark', () => {
 		expect(formatMinorBare(1_234_567, 'USD')).toBe('12,345.67');
 		expect(formatMinorBare(10_000, 'JPY')).toBe('10,000');
+	});
+});
+
+describe('a currency stating its own decimals', () => {
+	// a payment service counts a rupiah in hundredths, and `Intl` writes one with no decimals. read by
+	// `Intl`'s count the first figure below is Rp 2.8 billion for a gift of Rp 28 million.
+	const RUPIAH = { code: 'IDR', decimals: 2 };
+
+	it('is divided by them, and written without them where there are none to write', () => {
+		expect(minorUnitDigits(RUPIAH)).toBe(2);
+		expect(formatMinor(2_832_000_000, RUPIAH)).toBe('IDR\u00A028,320,000');
+		expect(formatMinorBrief(2_832_000_000, RUPIAH)).toBe('IDR\u00A028,320,000');
+		expect(formatMinorBare(2_832_000_000, RUPIAH)).toBe('28,320,000');
+	});
+
+	it('keeps a real fraction', () => {
+		expect(formatMinor(2_832_050, RUPIAH)).toBe('IDR\u00A028,320.50');
+		expect(formatMinorBare(2_832_050, RUPIAH)).toBe('28,320.50');
 	});
 });
 

@@ -113,6 +113,9 @@ function mount(tree: ReactNode): HTMLElement {
 
 const bar = (root: HTMLElement) => root.querySelector<HTMLElement>('[role="progressbar"]');
 const text = (root: HTMLElement) => root.textContent ?? '';
+/** where Donate in the site nav leads. */
+const donateLink = (root: HTMLElement) =>
+	root.querySelector('.ds-site-nav-link')?.getAttribute('href') ?? null;
 
 describe('a live fundraiser, part way', () => {
 	it('draws the title and the supporter’s byline', () => {
@@ -195,13 +198,12 @@ describe('a live fundraiser, part way', () => {
 		expect(start?.closest('aside')).not.toBeNull();
 	});
 
-	it('heads the page with the site nav, drawing the Donate link to /', () => {
+	it('heads the page with the site nav', () => {
 		const root = mount(<FundraiserPage {...props(PART_WAY)} />);
 		const nav = root.querySelector('.ds-site-nav');
 		const brand = nav?.querySelector('.ds-site-nav-brand');
 		expect(brand?.textContent).toBe('Harbor Light');
 		expect(brand?.querySelector('img')?.getAttribute('src')).toBe('/image/logo-1');
-		expect(nav?.querySelector('.ds-site-nav-link')?.getAttribute('href')).toBe('/');
 		expect(root.querySelector('main')?.id).toBe('main');
 	});
 
@@ -469,6 +471,16 @@ describe('a live fundraiser with its gift form', () => {
 		expect(root.querySelectorAll('bg-donate-form')).toHaveLength(1);
 		expect(forms[0]?.childNodes).toHaveLength(0);
 		expect(root.querySelector(STEP_MARKUP)).toBeNull();
+	});
+
+	it('leads Donate in the site nav to the top of its box', () => {
+		const { donationBox: _box, ...page } = props(PART_WAY);
+		const root = mount(
+			<FundraiserPageWithCard {...page} config={servedConfig(FORM_ID)} reserve={RESERVE_HEIGHTS} />
+		);
+		expect(root.querySelector('[data-area="box"] > :first-child')).toBe(
+			root.querySelector(donateLink(root) ?? '')
+		);
 	});
 
 	it('hydrates over the server’s html with no mismatch, then mounts the form in its box', async () => {

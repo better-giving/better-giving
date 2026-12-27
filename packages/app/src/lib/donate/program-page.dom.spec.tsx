@@ -1,6 +1,7 @@
 import type { FeeRules, FormConfig } from '@better-giving/form/v1';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
 	ProgramClosedPage,
@@ -209,6 +210,16 @@ describe('an active program’s page', () => {
 		expect(box.contains(giftForm(root))).toBe(true);
 	});
 
+	it('leads Donate in the site nav to its own gift form, its heading in view, before the form arrives', async () => {
+		const sent = document.createElement('div');
+		sent.innerHTML = renderToString(programPageTree());
+		const landing = one(sent, one(sent, '.ds-site-nav-link').getAttribute('href') ?? '');
+		// the attribute, since happy-dom focuses an element without it, as no browser does
+		expect(landing.getAttribute('tabindex')).toBe('-1');
+		expect(landing.nextElementSibling).toBe(one(sent, '[data-area="box"] h2'));
+		expect(landing.parentElement?.contains(one(sent, RESERVE))).toBe(true);
+	});
+
 	it('opens a share dialog titled for the program from the site nav', async () => {
 		const root = await programPage();
 		act(() => one(root, 'header button[aria-label="Share"]').click());
@@ -296,9 +307,9 @@ describe('a program not taking gifts', () => {
 		expect(one(root, 'footer').querySelector('a[href="/admin"]')).not.toBeNull();
 	});
 
-	it('keeps the site nav and the footer', async () => {
+	it('keeps the site nav, its Donate leading to the donate page, and the footer', async () => {
 		const root = await closed();
-		expect(root.querySelector('.ds-site-nav')).not.toBeNull();
+		expect(one(root, '.ds-site-nav-link').getAttribute('href')).toBe('/');
 		expect(root.querySelector('footer')).not.toBeNull();
 	});
 });

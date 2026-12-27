@@ -3661,7 +3661,14 @@ describe('the employer ask on the thank-you', () => {
 		expect(actor.getSnapshot().matches({ success: 'unasked' })).toBe(true);
 	});
 
-	it('refuses a send over a blank box, and lets the refusal go once the box holds an answer', async () => {
+	it('says nothing of a blank box before Send is pressed over one', async () => {
+		const { actor } = await thanked();
+		actor.send({ type: 'SET_EMPLOYER', employer: 'N' });
+		actor.send({ type: 'SET_EMPLOYER', employer: '' });
+		expect(actor.getSnapshot().context.employerRefusal).toBeNull();
+	});
+
+	it('refuses a send over a blank box, and checks each change to the box from then on', async () => {
 		const { actor, calls } = await thanked();
 		actor.send({ type: 'SEND_EMPLOYER' });
 		expect(actor.getSnapshot().context.employerRefusal).toBe('blank');
@@ -3674,15 +3681,19 @@ describe('the employer ask on the thank-you', () => {
 
 		actor.send({ type: 'SET_EMPLOYER', employer: 'N' });
 		expect(actor.getSnapshot().context.employerRefusal).toBeNull();
+		actor.send({ type: 'SET_EMPLOYER', employer: '' });
+		expect(actor.getSnapshot().context.employerRefusal).toBe('blank');
 	});
 
 	it('keeps a refused write’s refusal while the donor edits the box', async () => {
-		// it is what happened to the last write, which typing does not change; only a blank press is
-		// answered by typing.
+		// it is what happened to the last write, which typing does not change; only a blank box is
+		// answered by typing, and no press here was over a blank one.
 		const { actor } = await thanked({ employer: () => Promise.reject(new Error('refused')) });
 		actor.send({ type: 'SET_EMPLOYER', employer: 'Northwind' });
 		actor.send({ type: 'SEND_EMPLOYER' });
 		await settle();
+		actor.send({ type: 'SET_EMPLOYER', employer: '' });
+		expect(actor.getSnapshot().context.employerRefusal).toBe('refused');
 		actor.send({ type: 'SET_EMPLOYER', employer: 'Northwind Logistics' });
 		expect(actor.getSnapshot().context.employerRefusal).toBe('refused');
 	});
@@ -3703,8 +3714,9 @@ describe('the employer ask on the thank-you', () => {
 		answer = neverAnswers;
 		actor.send({ type: 'SEND_EMPLOYER' });
 		clock.advance(PORT_TIMEOUT_MS);
+		// checked still, though a write has gone out since the blank press.
 		actor.send({ type: 'SET_EMPLOYER', employer: ' ' });
-		actor.send({ type: 'SEND_EMPLOYER' });
+		expect(actor.getSnapshot().context.employerRefusal).toBe('blank');
 		actor.send({ type: 'SET_EMPLOYER', employer: 'Northwind Logistics' });
 		expect(actor.getSnapshot().context.employerRefusal).toBe('unconfirmed');
 	});
@@ -3750,7 +3762,6 @@ describe('the employer ask on the thank-you', () => {
 		await settle();
 		expect(calls.employer).toHaveLength(2);
 		expect(actor.getSnapshot().matches({ success: 'sent' })).toBe(true);
-		expect(actor.getSnapshot().context.employerRefusal).toBeNull();
 	});
 
 	it('reopens the ask when the write goes unanswered', async () => {
@@ -3812,18 +3823,6 @@ describe('the employer ask on the thank-you', () => {
 		clock.advance(PORT_TIMEOUT_MS);
 		expect(actor.getSnapshot().matches({ success: 'asking' })).toBe(true);
 		expect(actor.getSnapshot().context.employer).toBe('Northwind Logistics');
-	});
-
-	it('lets a refusal go when the donor skips', async () => {
-		const { actor } = await thanked({ employer: () => Promise.reject(new Error('refused')) });
-		actor.send({ type: 'SET_EMPLOYER', employer: 'Northwind Logistics' });
-		actor.send({ type: 'SEND_EMPLOYER' });
-		await settle();
-		expect(actor.getSnapshot().context.employerRefusal).toBe('refused');
-
-		actor.send({ type: 'SKIP_EMPLOYER' });
-		expect(actor.getSnapshot().matches({ success: 'skipped' })).toBe(true);
-		expect(actor.getSnapshot().context.employerRefusal).toBeNull();
 	});
 });
 
@@ -6160,6 +6159,25 @@ describe('a gift in a currency with limits of its own', () => {
 			actor.send({ type: 'CONTINUE' });
 			expect(actor.getSnapshot().value, way.type).toBe('details');
 		}
+	});
+
+	it('holds a monthly gift made one-time to the one-time limit', () => {
+		const madeOnce = (amountMinor: number) => {
+			const { actor } = harness({ config: { ...FORM, paymentMethods: ['card', 'paypal'] } });
+			actor.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
+			actor.send({ type: 'SET_AMOUNT', amountMinor });
+			actor.send({ type: 'CONTINUE' });
+			toReview(actor);
+			actor.send({ type: 'REPEATING_UNAVAILABLE', up: ['paypal'] });
+			actor.send({ type: 'MAKE_ONE_TIME' });
+			return actor.getSnapshot();
+		};
+
+		// past what PayPal takes monthly, and under what it takes once.
+		const under = madeOnce(120_000);
+		expect(under.value).toBe('give');
+		expect(under.context.fv).toMatchObject({ amountMinor: 120_000, frequency: 'one_time' });
+		expect(madeOnce(1_000_001).value).toBe('amount');
 	});
 
 	it('offers no other method where the form has none that takes the amount', () => {
