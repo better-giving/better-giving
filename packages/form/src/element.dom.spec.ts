@@ -927,19 +927,29 @@ describe('the upgrade lifecycle', () => {
 		expect(card.host.style.minHeight).toBe('300px');
 
 		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
-		// the caret landing on the new step scrolls to it, which webkit drops if the page is cut
-		// shorter after, so the height is let go by then.
-		const atCaret: string[] = [];
-		const { focus } = HTMLElement.prototype;
-		vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement) {
-			focus.call(this);
-			atCaret.push(card.host.style.minHeight);
-		});
 		proceed(card);
 		expect(screen()).not.toBe(first);
 		expect(layouts.find(({ on }) => on === screen())?.heldAt).toBe('411px');
-		expect(atCaret).toEqual(['300px']);
 		expect(card.host.style.minHeight).toBe('300px');
+	});
+
+	// focusing scrolls to what it lands on, but webkit drops that scroll if the page moves for any
+	// other reason first, and a step of another height moves it.
+	it('brings the new step’s heading into view once the held height is let go', async () => {
+		const card = await mount({ attributes: { form: 'frm_a8x2k9', style: 'min-height: 300px' } });
+		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
+		const scrolled: { readonly to: Element; readonly heldAt: string; readonly how: unknown }[] = [];
+		vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element, how) {
+			scrolled.push({ to: this, heldAt: card.host.style.minHeight, how });
+		});
+		vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(
+			new DOMRect(0, -140, 300, 24)
+		);
+
+		proceed(card);
+		const heading = card.shadow.activeElement;
+		expect(heading?.textContent).toBe('Your details');
+		expect(scrolled).toEqual([{ to: heading, heldAt: '300px', how: { block: 'center' } }]);
 	});
 
 	it('is held at the height it stood at when the card saying it cannot load is first laid out', async () => {
@@ -11202,6 +11212,10 @@ describe('a stock or IRA (QCD) pledge', () => {
 				}
 			}
 		});
+		const scrolled: Element[] = [];
+		vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+			scrolled.push(this);
+		});
 		type(custodian(card), 'Fidelity');
 		card.find('[part~="submit"]').click();
 		await settle();
@@ -11211,6 +11225,8 @@ describe('a stock or IRA (QCD) pledge', () => {
 		expect(problem.hidden).toBe(false);
 		expect(problem.textContent).toBe('Enter your IRA custodian’s name');
 		expect(panel(card).activeElement).toBe(custodian(card));
+		// the box is in a panel with a root of its own, and is brought into view all the same.
+		expect(scrolled.at(-1)).toBe(custodian(card));
 	});
 
 	it('shows the IRA (QCD) instructions word for word, with the caret on the heading', async () => {

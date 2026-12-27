@@ -1182,9 +1182,34 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			return () => {
 				void this.offsetHeight;
 				this.style.minHeight = own;
-				// laid out at the real height before anything after this scrolls.
-				void this.offsetHeight;
 			};
+		}
+
+		/**
+		 * what holds the caret in this form, or null where it is anywhere else.
+		 *
+		 * looked for from the page down, because a panel the card shows in a slot is a child of this
+		 * element with a root of its own, and this element's root does not see into it.
+		 */
+		#caret(): Element | null {
+			let caret = (this.getRootNode() as Partial<Document | ShadowRoot>).activeElement ?? null;
+			if (!this.contains(caret)) return null;
+			while (caret?.shadowRoot?.activeElement) caret = caret.shadowRoot.activeElement;
+			return caret;
+		}
+
+		/**
+		 * what the caret has just landed on, brought into view the way focusing it does.
+		 *
+		 * webkit only queues that scroll, and drops it if the page moves for any other reason first,
+		 * which a step of another height does. a browser that scrolls at once already has the caret in
+		 * view here, and this moves nothing.
+		 */
+		#reveal(caret: Element | null): void {
+			if (caret === null) return;
+			const { top, bottom } = caret.getBoundingClientRect();
+			const outside = bottom <= 0 || top >= window.innerHeight;
+			caret.scrollIntoView({ block: outside ? 'center' : 'nearest' });
 		}
 
 		/**
@@ -1674,15 +1699,12 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 				const { step } = api.state;
 				if (previous === null || step === previous) view.update(api);
 				else {
-					const root = this.#root();
+					const before = this.#caret();
 					const release = this.#holdHeight();
-					// the patch ends by moving the caret into the new step, which scrolls to it. webkit drops
-					// that scroll if the page gets shorter after it, so the hold is let go first.
-					root?.addEventListener('focusin', release, { once: true });
 					view.update(api);
-					root?.removeEventListener('focusin', release);
-					// for a step that moves no caret. a second call changes nothing.
 					release();
+					const caret = this.#caret();
+					if (caret !== before) this.#reveal(caret);
 				}
 
 				// drawn on arrival at the details step, and after the card has been patched for it so
