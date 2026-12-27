@@ -134,7 +134,8 @@
  *
  * the registry puts a mark beside a button's words in the button's own flex row, spaced by its gap
  * (../registry/styles/button-css.usage.md → Markup contract). the action's busy ring is placed out
- * of flow against the action's inline end instead, so the words do not move on a press
+ * of flow against the action's inline end instead (over the middle of the employer ask's send on a
+ * narrow card: `.employer-actions` in ./layout.css), so the words do not move on a press
  * (`[part~='action'] > .ds-spinner` in ./parts.css) — an eighth.
  *
  * the registry sets its notice card's title in `--font-display`

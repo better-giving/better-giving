@@ -385,9 +385,9 @@ form {
 }
 
 /*
- * the two presses at every width: Skip in a third of the row, then the send in two, at the registry's
- * md tier (`EMPLOYER_CLASS` in ../employer-ask.ts). on a narrow card each takes the card's touch floor
- * as its height, for which the registry has no tier, and half the registry's side padding, which keeps
+ * the two presses at every width: Skip in a third of the row, then the send in two thirds, at the
+ * registry's md tier (`EMPLOYER_CLASS` in ../employer-ask.ts). on a narrow card each takes the touch
+ * floor as its height, for which the registry has no tier, and half the registry's side padding, which keeps
  * the send's label on one line on a phone. in a row too narrow for that the label wraps.
  */
 .employer-actions {
@@ -405,8 +405,9 @@ form {
 	}
 
 	/*
-	 * the label leaves no room for the busy ring beside it here, so the ring stands over the middle of
-	 * the button and the label is drawn clear: its box holds the width and it stays the button's name.
+	 * the label can leave no room for the busy ring beside it here, so the ring stands over the middle
+	 * of the button and the label is transparent: it keeps its place, so a wrapped label still holds the
+	 * button's height, and it stays the button's name.
 	 */
 	.employer-actions [part~='busy'] > .action-label {
 		opacity: 0;

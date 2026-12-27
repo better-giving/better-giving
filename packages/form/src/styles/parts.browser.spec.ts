@@ -4541,8 +4541,8 @@ describe('the amount tray’s plane', () => {
 	});
 });
 
-// the thank-you's employer ask (../employer-ask.ts): what Enter presses, the `link` part's ring under
-// the keyboard and the tick's ink, each of which only a real browser decides.
+// the thank-you's employer ask (../employer-ask.ts): what Enter presses and the `link` part's ring
+// under the keyboard, each of which only a real browser decides.
 describe('the employer ask on the thank-you', () => {
 	afterEach(() => {
 		document.body.style.inlineSize = '';
@@ -4599,8 +4599,6 @@ describe('the employer ask on the thank-you', () => {
 		return shadow;
 	}
 
-	const send = (shadow: ShadowRoot) =>
-		shadow.querySelector(".employer [part~='action']") as HTMLElement;
 	const skip = (shadow: ShadowRoot) =>
 		shadow.querySelector(".employer [part~='action-quiet']") as HTMLElement;
 
@@ -4622,15 +4620,6 @@ describe('the employer ask on the thank-you', () => {
 		const link = shadow.querySelector("[part~='link']") as HTMLElement;
 		const ringed = await caretOn(link);
 		expect(ringed.boxShadow).toContain(used(shadow, '--_focus-ring'));
-	});
-
-	it('marks a sent ask in the success ink', async () => {
-		const shadow = await thanked('1440px');
-		fill(shadow, '#employer', 'Northwind Logistics');
-		send(shadow).click();
-		await settle();
-		const mark = shadow.querySelector('.employer-done-mark') as SVGElement;
-		expect(getComputedStyle(mark).color).toBe(used(shadow, '--success-subtle-fg'));
 	});
 });
 

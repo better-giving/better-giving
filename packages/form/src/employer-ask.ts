@@ -66,8 +66,9 @@ const REFUSAL_ID = 'employer-problem';
 
 /**
  * the two presses at the registry's md tier rather than the large one the card's other actions take
- * (`REGISTRY_CLASS` in ./parts.ts): in two thirds of the row, the large tier's type and padding break
- * `Send me the details` onto a second line. Skip is the ghost, so the one filled button is the send.
+ * (`REGISTRY_CLASS` in ./parts.ts): in two thirds of a narrow card's row, the large tier's type and
+ * padding break `Send me the details` onto a second line. Skip is the ghost, so the one filled button
+ * is the send.
  */
 export const EMPLOYER_CLASS = {
 	action: 'ds-btn ds-btn-primary',
@@ -116,8 +117,9 @@ export function createEmployerAsk(doc: Document, handlers: EmployerAskHandlers):
 	const sendLabel = make('span', { class: 'action-label' });
 	const spinner = make('span', { class: 'ds-spinner', 'aria-hidden': 'true' });
 	// a submit button while the ask is open, so Enter in the box presses it through the card's own
-	// `<form>` though Skip stands before it. it is never drawn or marked unavailable: a press over a
-	// blank box reaches the flow, which refuses it with a sentence and the caret in the box.
+	// `<form>` though Skip stands before it. a blank box does not draw or mark it unavailable: the
+	// press reaches the flow, which refuses it with a sentence, and the listener below puts the caret
+	// in the box.
 	const send = make('button', { type: 'submit', class: EMPLOYER_CLASS.action }, [
 		sendLabel,
 		spinner

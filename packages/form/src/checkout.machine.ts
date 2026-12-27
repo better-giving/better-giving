@@ -437,7 +437,7 @@ export type CheckoutContext = {
 	 * since one landed.
 	 */
 	readonly employerWriteRefusal: Exclude<EmployerRefusal, 'blank'> | null;
-	/** Send has been pressed over a blank employer box, so each change to the box is checked from then on. */
+	/** Send has been pressed over a blank employer box, so each change made in `asking` is checked. */
 	readonly employerChecked: boolean;
 	/**
 	 * the id the pledge is saved under, which the told press names: minted for the first save, and
@@ -681,8 +681,8 @@ const readEstimate = fromCallback<
  * `refused` is the last write answered no or never reached the deployment, and `unconfirmed` the last
  * write called off unanswered after `PORT_TIMEOUT_MS`, which may have landed before it was: both stand
  * until a write lands. `blank` is Send pressed over a box holding no answer, and from that press on it
- * comes and goes with each change to the box, standing over a failed write's refusal it does not answer
- * (`employerWriteRefusal`).
+ * comes and goes with each change made in `asking`, standing over a failed write's refusal it does not
+ * answer (`employerWriteRefusal`).
  */
 export type EmployerRefusal = 'refused' | 'unconfirmed' | 'blank';
 

@@ -475,17 +475,14 @@ export type State =
  * where the thank-you's employer ask stands.
  *
  * `asking` is the box open, `sending` the write in flight, and `sent` and `skipped` the two ways it
- * closes. `refused` is the last write refused or unanswered with none landed since, so it stands
- * over a resend and a blank press too, and `refusal` says which of the two, or that the box is blank
- * once Send has been pressed over a blank one (`EmployerRefusal` in ./checkout.machine.ts), which is no
- * write and leaves `refused` as it was.
+ * closes. `refusal` is why the ask stands refused: the last write refused or unanswered, or the box
+ * blank once Send has been pressed over a blank one (`EmployerRefusal` in ./checkout.machine.ts).
  * `giftUrl` is the gift page the screen links to, and `email` the address the details are mailed to.
  * what the donor typed is not here: it is the box's own value (`employerField` below).
  */
 export type EmployerAsk = {
 	readonly phase: 'asking' | 'sending' | 'sent' | 'skipped';
 	readonly giftUrl: string;
-	readonly refused: boolean;
 	readonly refusal: EmployerRefusal | null;
 	readonly email: string;
 };
@@ -711,8 +708,8 @@ export type CheckoutApi<
 	/**
 	 * the thank-you's employer box, and its two presses.
 	 *
-	 * the send is always available: a press over a blank box is taken and refused by the flow
-	 * (`refusal` on `EmployerAsk` above).
+	 * a blank box never holds the send back: the press is taken and refused by the flow (`refusal` on
+	 * `EmployerAsk` above).
 	 */
 	readonly employerField: T['field'];
 	readonly sendEmployerButton: T['button'];
@@ -802,7 +799,6 @@ function employerAskOf(snapshot: CheckoutSnapshot): EmployerAsk | null {
 		: {
 				phase,
 				giftUrl,
-				refused: context.employerWriteRefusal !== null,
 				refusal,
 				email: context.payer.email
 			};

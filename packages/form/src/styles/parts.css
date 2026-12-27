@@ -1980,13 +1980,13 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * busy is reported beside the label, and over it only where a narrow card leaves no room beside it
+ * busy is reported beside the label, and in its place only where a narrow card may leave no room
  * (`.employer-actions` in ./layout.css): the registry's busy ring
  * (`.ds-spinner`, ../registry/styles/spinner-css.css), which draws itself. out of flow, so the words
  * on the control do not move at the moment a donor presses it — the label restates the money and a
- * figure that shifts under the cursor reads as a flinch. the words for what is happening are on the
- * card's live region either way. out of flow is a registry gap the head of ./tokens.css lists.
- * ./layout.css shows it only while the action is busy.
+ * figure that shifts under the cursor reads as a flinch. the words for what is happening to the
+ * gift are on the card's live region either way. out of flow is a registry gap the head of
+ * ./tokens.css lists. ./layout.css shows it only while the action is busy.
  */
 [part~='action'] > .ds-spinner {
 	position: absolute;

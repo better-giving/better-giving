@@ -70,8 +70,10 @@ it('hands back what is typed and each press, and draws nothing of the closed ask
 	field.dispatchEvent(new Event('input'));
 	expect(handlers.input).toHaveBeenCalledWith('Northwind Logistics');
 
+	expect(find('[part~="action"]').textContent).toBe('Send me the details');
 	find('[part~="action"]').click();
 	expect(handlers.send).toHaveBeenCalledTimes(1);
+	expect(find('[part~="action-quiet"]').textContent).toBe('Skip');
 	find('[part~="action-quiet"]').click();
 	expect(handlers.skip).toHaveBeenCalledTimes(1);
 

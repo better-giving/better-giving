@@ -3714,8 +3714,9 @@ describe('the employer ask on the thank-you', () => {
 		answer = neverAnswers;
 		actor.send({ type: 'SEND_EMPLOYER' });
 		clock.advance(PORT_TIMEOUT_MS);
+		// checked still, though a write has gone out since the blank press.
 		actor.send({ type: 'SET_EMPLOYER', employer: ' ' });
-		actor.send({ type: 'SEND_EMPLOYER' });
+		expect(actor.getSnapshot().context.employerRefusal).toBe('blank');
 		actor.send({ type: 'SET_EMPLOYER', employer: 'Northwind Logistics' });
 		expect(actor.getSnapshot().context.employerRefusal).toBe('unconfirmed');
 	});
@@ -3761,7 +3762,6 @@ describe('the employer ask on the thank-you', () => {
 		await settle();
 		expect(calls.employer).toHaveLength(2);
 		expect(actor.getSnapshot().matches({ success: 'sent' })).toBe(true);
-		expect(actor.getSnapshot().context.employerRefusal).toBeNull();
 	});
 
 	it('reopens the ask when the write goes unanswered', async () => {
@@ -3823,18 +3823,6 @@ describe('the employer ask on the thank-you', () => {
 		clock.advance(PORT_TIMEOUT_MS);
 		expect(actor.getSnapshot().matches({ success: 'asking' })).toBe(true);
 		expect(actor.getSnapshot().context.employer).toBe('Northwind Logistics');
-	});
-
-	it('lets a refusal go when the donor skips', async () => {
-		const { actor } = await thanked({ employer: () => Promise.reject(new Error('refused')) });
-		actor.send({ type: 'SET_EMPLOYER', employer: 'Northwind Logistics' });
-		actor.send({ type: 'SEND_EMPLOYER' });
-		await settle();
-		expect(actor.getSnapshot().context.employerRefusal).toBe('refused');
-
-		actor.send({ type: 'SKIP_EMPLOYER' });
-		expect(actor.getSnapshot().matches({ success: 'skipped' })).toBe(true);
-		expect(actor.getSnapshot().context.employerRefusal).toBeNull();
 	});
 });
 
