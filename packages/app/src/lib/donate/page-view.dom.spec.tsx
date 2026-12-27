@@ -140,7 +140,8 @@ describe('the site chrome', () => {
 	it('heads the campaign with the site nav, drawing Donate and its share button', () => {
 		const root = mount(<PageView {...props('campaign', defaultCampaign())} />);
 		skipLinkTargetsMain(root);
-		expect(root.querySelector('.ds-site-nav-link')?.getAttribute('href')).toBe('/');
+		const lands = root.querySelector('.ds-site-nav-link')?.getAttribute('href') ?? '';
+		expect(root.querySelector('[data-area="box"] > :first-child')).toBe(root.querySelector(lands));
 		expect(shareButton(root)).not.toBeNull();
 	});
 
@@ -484,9 +485,9 @@ describe('share', () => {
 describe('the preview', () => {
 	it('follows nothing a click lands on', () => {
 		const root = mount(<PageView {...props('campaign', FEATURE)} preview />);
-		const link = root.querySelector<HTMLAnchorElement>('.ds-site-nav-link');
+		const home = root.querySelector<HTMLAnchorElement>('.ds-site-nav-brand');
 		const event = new MouseEvent('click', { bubbles: true, cancelable: true });
-		act(() => link?.dispatchEvent(event));
+		act(() => home?.dispatchEvent(event));
 		expect(event.defaultPrevented).toBe(true);
 	});
 

@@ -385,14 +385,14 @@ form {
 }
 
 /*
- * the two presses, one under the other on a narrow card and side by side on the wide one (below), at
- * the registry's md tier (`SEND_CLASS` in ../employer-ask.ts). stacked, each takes the card's touch
- * floor as its height: the registry has no tier at that height, and a full-width press is the one a
- * thumb reaches for.
+ * the two presses at every width: Skip in a third of the row, then the send in two thirds, at the
+ * registry's md tier (`EMPLOYER_CLASS` in ../employer-ask.ts). on a narrow card each takes the touch
+ * floor as its height, for which the registry has no tier, and half the registry's side padding,
+ * which keeps the send's label on one line on a phone. in a row too narrow for that the label wraps.
  */
 .employer-actions {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr);
+	grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
 	gap: var(--_sp3);
 }
 
@@ -400,6 +400,22 @@ form {
 @container donate not (min-width: calc(26em - 2px)) {
 	.employer-actions > * {
 		min-block-size: var(--_row-min);
+		padding-inline: calc(var(--ds-spacing) * 3);
+		white-space: normal;
+	}
+
+	/*
+	 * the label can leave no room for the busy ring beside it here, so the ring stands over the middle
+	 * of the button and the label is transparent: it keeps its place, so a wrapped label still holds the
+	 * button's height, and it stays the button's name.
+	 */
+	.employer-actions [part~='busy'] > .action-label {
+		opacity: 0;
+	}
+
+	.employer-actions [part~='busy'] > .ds-spinner {
+		inset-inline: 0;
+		margin-inline: auto;
 	}
 }
 
@@ -478,7 +494,7 @@ form {
 }
 
 .amount-head:has(> .unit-pill:not([hidden])) {
-	/* raw-length-ok: the design's 36px How much line the 28px pill centres in. */
+	/* raw-length-ok: the design's 36px How much line the 24px pill centres in. */
 	min-block-size: 36px;
 }
 
@@ -1256,10 +1272,6 @@ form {
 @container donate (min-width: calc(26em - 2px)) {
 	.card-body {
 		padding: var(--_inset-wide);
-	}
-
-	.employer-actions {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 }
 

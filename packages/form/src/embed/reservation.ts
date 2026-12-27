@@ -64,7 +64,7 @@ import { FACE_SIZE, type FaceWeight, isFaceWeight, TRIGGER_LABEL_WIDTH, textWidt
  * card. what is left is the unit the clamp already bounds the content in.
  *
  * the number is the first step of the form a deployment starts with, measured as it mounts — one
- * currency, the three suggestions and Other of `NEW_FORM` in packages/app/src/lib/forms/new-form.ts,
+ * currency, the five suggestions and Other of `NEW_FORM` in packages/app/src/lib/forms/new-form.ts,
  * one-time and monthly, a way to give besides card and no cause to pick, at a 16px root — on a
  * 1440px viewport, where the card is 480px wide and takes the wider inset (`@container donate
  * (min-width: calc(26em - 2px))` in ../styles/layout.css), rounded up to the pixel. the

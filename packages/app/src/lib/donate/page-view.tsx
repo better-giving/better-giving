@@ -6,9 +6,10 @@ import { type ProfileShape, profileShape } from '../page/profile-shape';
 import { type CampaignShape, campaignShape } from '../page/shape';
 import { isEmptyDocument } from '../rich-text/document';
 import { FundraiserEntryCard } from '../supporter/public/entry-card';
+import { GiftFormLanding } from './donate-form';
 import { PageRoot } from './page-root';
 import type { DonateProfile } from './profile';
-import { AboutUs } from './sections/about-us';
+import { AboutUs, ProfileStory, ShortWords } from './sections/about-us';
 import { Cover } from './sections/cover';
 import { Faq } from './sections/faq';
 import { GoalBar } from './sections/goal-bar';
@@ -30,10 +31,10 @@ import { isWordmark, MAIN_ID, SiteNav } from './site-nav';
 // builds the donation box itself (`donationBox`), so nothing here knows the card's props.
 //
 // a campaign is drawn in the one whole layout $lib/page/shape.ts picks from its content — the card,
-// the letter or the feature — and the Donation page in its own fixed one. no section is placed by
-// the organisation: each layout has its order, and a section with nothing in it is left out. the
-// sections stand in the order a phone reads them, and ./page.css moves them into columns from
-// `@container page (min-width: 60rem)`:
+// the letter or the feature — and the Donation page in its own fixed one, or under its profile
+// head. no section is placed by the organisation: each layout has its order, and a section with
+// nothing in it is left out. the sections stand in the order a phone reads them, and ./page.css
+// moves them into columns from `@container page (min-width: 60rem)`:
 //
 // - card: the cover, the title, the goal, the donation box, the lede and the story. on a phone the
 //   cover, the title, the lede and the goal stand in one plane, then the box, then the story. wide,
@@ -46,29 +47,27 @@ import { isWordmark, MAIN_ID, SiteNav } from './site-nav';
 //   width with the title, lede and goal over it and the box over its right side.
 // - the Donation page: the title, then the box; About us. wide, the box stands beside the title.
 // - the Donation page at `/`, and its preview, handed its profile head (`DonateProfile` in
-//   ./profile.ts): in place of its own layout, the card, the letter or the feature, picked from the
-//   profile's content as a campaign's is ($lib/page/profile-shape.ts).
-//   - card: the banner, the logo with the name and the EIN, About us, then the box, one column at
-//     every width.
-//   - letter: the banner, the logo beside the name and the EIN, then the box, About us, the
-//     videos and the messages from donors; wide, the box stands alone in a rail beside the rest.
-//   - feature: the cover, the logo, the name and the EIN, then the box, the videos, the messages
-//     as cards and About us as the closing band; wide, the cover runs the page's width with the
-//     words over its lower left and the box over its right side.
-//   a heading saved for the page heads the box there. the name is always drawn there, so the logo
-//   beside it says nothing of its own, and a logo the site nav would let stand in for the name is
-//   drawn whole at its own shape rather than in the square.
+//   ./profile.ts): in place of its own layout, the letter or the feature, picked from the profile's
+//   content ($lib/page/profile-shape.ts). either stands its parts in one grid, in the order a phone
+//   reads them: the banner or the cover, the logo with the name and the EIN, the words where they
+//   are short, the box, About us where they are a story, the videos and the messages.
+//   - letter: wide, the banner stands over the name, and the box beside the two of them.
+//   - feature: the cover runs the page's width at every width, the saved banner or the brand's own
+//     band; wide, the box stands over its right side.
+//   a heading saved for the page heads the box there. the name is always drawn there beside
+//   the logo, and a logo the site nav would let stand in for the name is drawn whole at its own shape
+//   rather than in the square.
 //
-// while Supporter fundraisers is on (`fundraiserEntry`), the entry card that starts one stands after
-// the whole layout, on a campaign, the Donation page and under the profile head alike.
+// while Supporter fundraisers is on (`fundraiserEntry`), the entry card that starts one stands
+// after the whole layout, on a plane of its own. under the profile head it is the grid's last part,
+// with no plane.
 //
 // the site footer (./site-footer.tsx) closes every page. on a phone ./page.css stands the letter's
 // and the feature's box straight after the cover and the title, the goal and the lede after it, so
 // all of their box is on the first screen; the card's box begins on it, under the plane, and
 // ./page.css's header sums what stands ahead of it. a campaign's source order keeps the
 // box ahead of the story and everything after it, which ./page-view.dom.spec.tsx holds. under the
-// profile head the letter and the feature stand the box straight after the name, and the card
-// draws About us ahead of it.
+// profile head the box stands straight after the name and the short words, ahead of a story.
 // the box is drawn exactly once, and no ancestor of it clips or transforms it.
 //
 // the site nav (./site-nav.tsx) stands over every page, the Donation page under its profile head
@@ -117,7 +116,7 @@ export type PageViewProps = {
 	readonly donorMessages?: DonorMessagesWiring | undefined;
 	/**
 	 * whether Supporter fundraisers is on (`supporterFundraisersEnabled`): draws the entry card after
-	 * the whole layout, messages included. off or absent, nothing stands in its place.
+	 * everything else, messages included. off or absent, nothing stands in its place.
 	 */
 	readonly fundraiserEntry?: boolean | undefined;
 	/** drawn as the staff preview: a press reaches nothing outside `PREVIEW_LIVE`. */
@@ -152,6 +151,7 @@ export function PageView(props: PageViewProps) {
 					name={org.name}
 					logo={props.logo ?? null}
 					current={props.type === 'donation_page'}
+					ownForm
 					share={{
 						sharing: props.sharing,
 						subject: props.type === 'campaign' ? 'campaign' : 'page'
@@ -168,9 +168,9 @@ export function PageView(props: PageViewProps) {
 				) : (
 					<ProfileLayout {...props} profile={head.profile} shape={head.shape} />
 				)}
-				{props.fundraiserEntry === true ? (
+				{props.fundraiserEntry === true && head === null ? (
 					<div className="page-in page-fundraise-area" {...area('fundraise')}>
-						<FundraiserEntryCard orgName={org.name} />
+						<FundraiserEntryCard orgName={org.name} boxed />
 					</div>
 				) : null}
 			</main>
@@ -185,6 +185,7 @@ export function PageView(props: PageViewProps) {
 function Box({ props, heading }: { props: PageViewProps; heading?: string | undefined }) {
 	return (
 		<div className="page-box" {...area('box')}>
+			{props.type === 'campaign' ? <GiftFormLanding /> : null}
 			{heading === undefined ? null : <h2 className="page-profile-box-heading">{heading}</h2>}
 			<div inert={props.preview ?? false}>{props.donationBox}</div>
 		</div>
@@ -193,9 +194,10 @@ function Box({ props, heading }: { props: PageViewProps; heading?: string | unde
 
 /**
  * a title of more characters than this, counted as a reader sees them with its edges trimmed, is
- * drawn a step smaller below 60rem (`data-long`, ./page.css): on a phone the box stands under the
- * title, and the smaller title takes fewer lines. in the letter and the feature a title past about
- * 110 characters still pushes the box's foot below a 390 × 844 phone's first screen.
+ * drawn a step smaller (`data-long`, ./page.css), a campaign's below 60rem and the profile head's
+ * name at every width: on a phone the box stands under the title, and the smaller title takes fewer
+ * lines. in a campaign's letter and feature a title past about 110 characters still pushes the box's
+ * foot below a 390 × 844 phone's first screen.
  */
 export const TITLE_LONG = 28;
 
@@ -322,88 +324,84 @@ function CampaignLayout(props: PageViewProps & { readonly shape: CampaignShape }
 	}
 }
 
+/**
+ * the most characters of short words drawn at the largest of their sizes, where they stand in the
+ * brand's band or are all a page without a banner holds.
+ */
+const LINE_MAX = 100;
+
+/**
+ * the profile head's one grid. its attributes are what ./page.css places the parts by: `data-head`
+ * is what the name stands on, a banner, the open ground, the cover's photo or the brand's band;
+ * `data-words` how much there is to read; `data-video` where a lone video stands, beside the box or
+ * on a row of its own under a story; `data-alone` a page with no story, video, message or entry
+ * card.
+ */
 function ProfileLayout(
 	props: PageViewProps & { readonly profile: DonateProfile; readonly shape: ProfileShape }
 ) {
-	const { profile, donorMessages } = props;
-	const { layout, aboutUs } = props.shape;
+	const { profile, shape, donorMessages } = props;
+	const { words, storyLength } = shape;
 	const heading = props.page.heading.trim() === '' ? undefined : props.page.heading;
-	const who = (
-		<div className="page-profile-who" {...area('who')}>
-			<div className="page-profile-id">
-				<ProfileMark
-					name={profile.name}
-					logo={profile.logo}
-					wide={profile.logo !== null && isWordmark(profile.logo)}
-					letters={initials(profile.name)}
-				/>
-				<ProfileName name={profile.name} taxId={profile.taxId} long={isLong(profile.name)} />
+	const long = isLong(profile.name);
+	const alone = shape.extras === 0 && words.kind !== 'story' && props.fundraiserEntry !== true;
+	const head =
+		shape.layout === 'feature'
+			? profile.banner === null
+				? 'band'
+				: 'photo'
+			: profile.banner === null
+				? 'open'
+				: 'banner';
+	const line =
+		words.kind === 'short' &&
+		storyLength <= LINE_MAX &&
+		((head === 'band' && !long) || (head === 'open' && alone));
+	return (
+		<div
+			className="page-profile"
+			data-head={head}
+			data-words={line ? 'line' : words.kind}
+			data-video={
+				profile.videos.length === 1 ? (words.kind === 'story' ? 'row' : 'beside') : undefined
+			}
+			data-alone={alone ? '' : undefined}
+		>
+			{shape.layout === 'feature' ? (
+				<ProfileCover banner={profile.banner} faded={head === 'photo' && heading !== undefined} />
+			) : profile.banner === null ? null : (
+				<ProfileBanner banner={profile.banner} />
+			)}
+			<div className="page-profile-who" {...area('who')}>
+				<div className="page-profile-id">
+					<ProfileMark
+						name={profile.name}
+						logo={profile.logo}
+						wide={profile.logo !== null && isWordmark(profile.logo)}
+						letters={initials(profile.name)}
+					/>
+					<ProfileName name={profile.name} taxId={profile.taxId} long={long} />
+				</div>
 			</div>
+			{words.kind === 'short' ? <ShortWords lead={words.lead} beneath={words.beneath} /> : null}
+			<Box props={props} heading={heading} />
+			{words.kind === 'story' ? <ProfileStory beside={words.beside} rest={words.rest} /> : null}
+			<Videos videos={profile.videos} />
+			{profile.messages.total > 0 && donorMessages !== undefined ? (
+				<DonorMessages
+					{...donorMessages}
+					initial={profile.messages}
+					locale={props.money.locale}
+					shape="cards"
+				/>
+			) : null}
+			{props.fundraiserEntry === true ? (
+				<div {...area('fundraise')}>
+					<FundraiserEntryCard orgName={props.org.name} boxed={false} />
+				</div>
+			) : null}
 		</div>
 	);
-	const box = <Box props={props} heading={heading} />;
-	const rail = (
-		<div className="page-profile-rail" {...area('rail')}>
-			{box}
-		</div>
-	);
-	const about = (
-		<section {...area('about')}>
-			<AboutUs mission={profile.mission} vision={profile.vision} />
-		</section>
-	);
-	const messages = (shape: 'list' | 'cards') =>
-		profile.messages.total > 0 && donorMessages !== undefined ? (
-			<DonorMessages
-				{...donorMessages}
-				initial={profile.messages}
-				locale={props.money.locale}
-				shape={shape}
-			/>
-		) : null;
-	const banner = profile.banner === null ? null : <ProfileBanner banner={profile.banner} />;
-
-	switch (layout) {
-		case 'card':
-			return (
-				<div className="page-in page-profile">
-					{banner}
-					{who}
-					{aboutUs ? about : null}
-					{box}
-				</div>
-			);
-		case 'letter':
-			return (
-				<div className="page-in page-profile">
-					{banner}
-					{who}
-					{rail}
-					{aboutUs ? about : null}
-					<Videos videos={profile.videos} />
-					{messages('list')}
-				</div>
-			);
-		case 'feature':
-			return (
-				<>
-					<div className="page-profile">
-						<ProfileCover banner={profile.banner} />
-						{who}
-						{rail}
-						<Videos videos={profile.videos} />
-						{messages('cards')}
-					</div>
-					{aboutUs ? (
-						<section className="page-about-area" {...area('about')}>
-							<div className="page-in">
-								<AboutUs mission={profile.mission} vision={profile.vision} />
-							</div>
-						</section>
-					) : null}
-				</>
-			);
-	}
 }
 
 function DonationLayout(props: PageViewProps) {

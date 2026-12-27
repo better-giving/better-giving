@@ -308,7 +308,7 @@ describe('the donation page', () => {
 		['layout', { layout: 'feature' }],
 		['blocks', { blocks: [] }]
 	] as const)(
-		'refuses %s on the donation page, whose content is its heading alone',
+		'refuses %s on the donation page, where only the heading is written',
 		async (name, body) => {
 			const key = await connect();
 			await ensureDonationPage(h.db);
@@ -321,7 +321,11 @@ describe('the donation page', () => {
 			});
 
 			expect(response.status).toBe(422);
-			expect(await response.json()).toMatchObject({ code: 'invalid', errors: [{ path: name }] });
+			expect(await response.json()).toMatchObject({
+				code: 'invalid',
+				detail: expect.stringContaining('heading'),
+				errors: [{ path: name }]
+			});
 			const [after] = await h.db.select().from(page).where(eq(page.type, 'donation_page'));
 			expect(after?.content).toBe(before?.content);
 		}

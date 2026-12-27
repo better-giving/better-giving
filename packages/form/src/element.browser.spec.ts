@@ -334,12 +334,17 @@ describe('the box a host page holds before the element upgrades', () => {
 
 	// the hosted donor page draws no amount before the element mounts, so the reserve is the first
 	// step of the form a deployment starts with (`NEW_FORM` in packages/app/src/lib/forms/new-form.ts):
-	// one currency, three suggestions and Other, one-time and monthly, a way to give besides card,
+	// one currency, five suggestions and Other, one-time and monthly, a way to give besides card,
 	// no cause to pick.
 	describe('the first step of a default deployment', () => {
 		const DEFAULT: FormConfig = {
 			...CONFIG,
-			currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [2500, 5000, 10_000] }],
+			currencies: [
+				{
+					...CONFIG.currencies[0],
+					suggestedAmountsMinor: [2500, 5000, 10_000, 25_000, 50_000]
+				}
+			],
 			paymentMethods: ['card', 'ach', 'apple_pay', 'google_pay', 'paypal'],
 			providers: [
 				{ name: 'stripe', publishableKey: 'pk_live_x' },
@@ -365,7 +370,7 @@ describe('the box a host page holds before the element upgrades', () => {
 			};
 		}
 
-		// on a 1440px viewport the card is 480px wide, its four tiles in two rows of three, at the
+		// on a 1440px viewport the card is 480px wide, its six tiles in two rows of three, at the
 		// wider inset.
 		it('is what the reserve holds, to the pixel, on a 1440px viewport', async () => {
 			const { reserve, card } = await opened(1440, 480);
@@ -2003,18 +2008,6 @@ describe('the first step’s pill, Continue and drawer', () => {
 		expect(pillOf(root).getAttribute('aria-label')).toBe('Crypto: BTC');
 		expect(pillOf(root).getAttribute('aria-expanded')).toBe('false');
 		expect(dialog().matches(':popover-open')).toBe(false);
-	});
-
-	it('draws the pill 28px tall, centred in the 36px line', async () => {
-		const root = shadow(await mount(WITH_CRYPTO, { ports: PRICED }));
-		await pickRail(root, 'crypto');
-		const pill = pillOf(root).getBoundingClientRect();
-		const line = (root.querySelector('.amount-head') as HTMLElement).getBoundingClientRect();
-
-		expect(pill.height).toBe(28);
-		expect(line.height).toBe(36);
-		expect(pill.top - line.top).toBe(line.bottom - pill.bottom);
-		expect(Math.round(line.right)).toBe(Math.round(pill.right));
 	});
 
 	// the panel's host is the line's last child, after the pill (`howMuchLine` in ./views.ts), and

@@ -55,12 +55,16 @@
 	line-height: var(--_lh-body);
 }
 
-/* a currency's code, in the mark's slot. it takes the row's strong ink on the picked one. */
+/*
+ * a currency's code, in the mark's slot, centred by its capitals as `.adorn-trail` in ./parts.css is.
+ * it takes the row's strong ink on the picked one.
+ */
 .unit-iso {
 	color: var(--_a11);
 	font-family: var(--_font-mono);
 	font-size: var(--_t-sm);
 	font-weight: var(--_w-medium);
+	text-box: trim-both cap alphabetic;
 }
 
 .ds-option[aria-selected='true'] .unit-iso {

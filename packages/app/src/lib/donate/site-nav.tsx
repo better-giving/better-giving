@@ -1,6 +1,7 @@
 import {
 	type FocusEvent,
 	type KeyboardEvent,
+	type MouseEvent,
 	type ReactNode,
 	type RefObject,
 	useEffect,
@@ -9,13 +10,16 @@ import {
 	useState
 } from 'react';
 import { imageSrc } from '../page/image-src';
+import { GIFT_FORM_ID } from './donate-form';
 import type { PageLogo } from './page-view';
 import { ShareButton, type ShareProps } from './sections/share';
 
 // the top of every donor page, and of the supporter's own screens: the registry's site-nav
 // (packages/operator/src/registry/styles/site-nav-css.usage.md), its skip link first in the tab
-// order and the organisation's logo and name as the home link, then the nav's one link, Donate, to
-// `/`. `/` is the Donation page itself, so that page, and its preview, draws no Donate link.
+// order and the organisation's logo and name as the home link, then the nav's one link, Donate. on a
+// page that holds its own gift form, Donate leads to that form, so the gift counts for the page the
+// donor opened; elsewhere it leads to `/`. `/` is the Donation page itself, so that page, and its
+// preview, draws no Donate link.
 // a page a donor can share hands the nav what to share, and the share button (./sections/share.tsx)
 // stands at the bar's end at every width.
 //
@@ -42,6 +46,11 @@ export type SiteNavProps = {
 	readonly logo: PageLogo | null;
 	/** whether this is the Donation page, at `/` or its preview, which draws no Donate link. */
 	readonly current: boolean;
+	/**
+	 * whether the page holds its own open gift form, where Donate then leads: its box starts with
+	 * `GiftFormLanding` (./donate-form.tsx).
+	 */
+	readonly ownForm?: boolean | undefined;
 	/**
 	 * the bar's actions, a signed-in supporter's account on their own screens: drawn at the bar's end
 	 * from 40rem, and under the menu's row below it, where the registry folds them.
@@ -87,7 +96,42 @@ function Brand({ name, logo }: { readonly name: string; readonly logo: PageLogo 
 	);
 }
 
-export function SiteNav({ name, logo, current, actions, share }: SiteNavProps) {
+/**
+ * the nav's one link. on a page with its own form it is a link to the landing, which a press before
+ * hydration follows, and a press after moves there itself and leaves the address alone: the router
+ * would answer a new `#donate` entry by scrolling to where the donor last left one, and safari and
+ * firefox let that win over the landing.
+ */
+function DonateLink({
+	className,
+	ownForm,
+	onPress
+}: {
+	readonly className: string;
+	readonly ownForm: boolean;
+	readonly onPress?: (() => void) | undefined;
+}) {
+	const press = (event: MouseEvent<HTMLAnchorElement>) => {
+		onPress?.();
+		if (!ownForm || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		const landing = document.getElementById(GIFT_FORM_ID);
+		if (landing === null) return;
+		event.preventDefault();
+		// safari doesn't focus a pressed link, and would draw the keyboard's ring for a mouse or a tap.
+		landing.focus({
+			preventScroll: true,
+			focusVisible: event.currentTarget.matches(':focus-visible')
+		});
+		landing.scrollIntoView();
+	};
+	return (
+		<a className={className} href={ownForm ? `#${GIFT_FORM_ID}` : '/'} onClick={press}>
+			Donate
+		</a>
+	);
+}
+
+export function SiteNav({ name, logo, current, ownForm = false, actions, share }: SiteNavProps) {
 	const menuId = useId();
 	const [open, setOpen] = useState(false);
 	const button = useRef<HTMLButtonElement>(null);
@@ -138,9 +182,7 @@ export function SiteNav({ name, logo, current, actions, share }: SiteNavProps) {
 						<nav className="ds-site-nav-links" aria-label="Main">
 							<ul>
 								<li>
-									<a className="ds-site-nav-link" href="/">
-										Donate
-									</a>
+									<DonateLink className="ds-site-nav-link" ownForm={ownForm} />
 								</li>
 							</ul>
 						</nav>
@@ -174,9 +216,11 @@ export function SiteNav({ name, logo, current, actions, share }: SiteNavProps) {
 						{links ? (
 							<ul>
 								<li>
-									<a className="ds-site-nav-menu-link" href="/" onClick={() => setOpen(false)}>
-										Donate
-									</a>
+									<DonateLink
+										className="ds-site-nav-menu-link"
+										ownForm={ownForm}
+										onPress={() => setOpen(false)}
+									/>
 								</li>
 							</ul>
 						) : null}

@@ -1220,8 +1220,17 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	font-size: var(--_t-md);
 }
 
+/*
+ * the code is centred by its capitals rather than by its line box, as the contribution's percents are
+ * below: `--_font-mono` is the device's own monospace face, and one with more room under its baseline
+ * than over its capitals sets a code high. a block rather than the flex row above, whose own line no
+ * trim on this box reaches.
+ */
 .adorn-trail {
 	inset-inline-end: var(--_adorn-trail-inset);
+	display: block;
+	align-content: center;
+	text-box: trim-both cap alphabetic;
 }
 
 /* a currency's code in an amount's box and in the total, told from the digits by face and ink. */
@@ -1841,17 +1850,18 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * ../registry/styles/button-css.css), which paints it, sizes it and draws its hover, press, busy
  * and focus. what is the form's is that it spans the column, that the spinner is placed against it
  * out of flow (a registry gap the head of ./tokens.css lists), and that its figures are tabular, so
- * a total in its label never reflows as it changes. a payment method can lengthen the label on
- * either Continue or Donate (../views.ts). both reserve the same room on each side so wrapped
- * lines stay centred and clear the out-of-flow spinner. the registry's flex gap
+ * the total in the Give and Authorize labels is set as the receipt's is. a payment method can
+ * lengthen the label on Continue (../views.ts). every large action reserves the same room on each
+ * side so wrapped lines stay centred and clear the out-of-flow spinner. the registry's flex gap
  * between a mark and its words goes unused: the label is the action's only in-flow child. "is not
  * restated on a press by the form’s sheets" in ./press-gap.spec.ts keeps the form from stating a
  * gap of its own.
  *
  * busy is a report, not a gate: the press is bounded by the flow's shape — `quoting` has no `SUBMIT`
- * handler. the label does not change: its width would jump, and the label is a promise about the
- * money. what changes is `aria-busy`, which the registry draws as its in-flight look, the spinner and
- * the live region.
+ * handler. the label's words do not change: its width would jump. what changes is `aria-busy`, which
+ * the registry draws as its in-flight look, the spinner, and the live region while the gift is being
+ * worked on. on a narrow card the employer ask's send also hides its label (`.employer-actions` in
+ * ./layout.css).
  */
 [part~='action'] {
 	position: relative;
@@ -1972,12 +1982,13 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * busy is reported beside the label, never in place of it: the registry's busy ring
+ * busy is reported beside the label, and in its place only where a narrow card may leave no room
+ * (`.employer-actions` in ./layout.css): the registry's busy ring
  * (`.ds-spinner`, ../registry/styles/spinner-css.css), which draws itself. out of flow, so the words
- * on the control do not move at the moment a donor presses it — the label restates the money and a
- * figure that shifts under the cursor reads as a flinch. the words for what is happening are on the
- * card's live region either way. out of flow is a registry gap the head of ./tokens.css lists.
- * ./layout.css shows it only while the action is busy.
+ * on the control do not move at the moment a donor presses it: words that shift under the cursor
+ * read as a flinch. the words for what is happening to the gift are on the card's live region
+ * either way. out of flow is a registry gap the head of ./tokens.css lists. ./layout.css shows it
+ * only while the action is busy.
  */
 [part~='action'] > .ds-spinner {
 	position: absolute;
@@ -2006,12 +2017,13 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  */
 .unit-pill {
 	--ds-avatar-ring-on: var(--_n3);
+	position: relative;
 	display: inline-flex;
 	align-items: center;
 	flex: none;
 	gap: var(--_gap-inside);
-	/* raw-length-ok: the design's 28px pill, centred in the 36px How much line. */
-	block-size: 28px;
+	/* raw-length-ok: a 24px pill, centred in the 36px How much line. */
+	block-size: 24px;
 	padding-block: 0;
 	padding-inline: var(--_sp3) var(--_sp2);
 	border: var(--_border) solid var(--_n7);
@@ -2020,6 +2032,14 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	background: var(--_n3);
 	color: var(--_n12);
 	cursor: pointer;
+}
+
+/* the hit area, `--ds-hit-target` tall and centred on the pill: 44px on a coarse pointer. */
+.unit-pill::after {
+	content: '';
+	position: absolute;
+	inset-block: calc((100% - var(--ds-hit-target)) / 2);
+	inset-inline: 0;
 }
 
 .unit-pill:hover {
@@ -2040,10 +2060,12 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	box-shadow: none;
 }
 
+/* centred by its capitals, as `.adorn-trail` above is. */
 .unit-code {
 	font-family: var(--_font-mono);
 	font-size: var(--_t-xs);
 	font-weight: var(--_w-bold);
+	text-box: trim-both cap alphabetic;
 }
 
 /* a mark among the code's letters, at their size. */
@@ -2246,8 +2268,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 /*
  * the thank-you's employer ask (../employer-ask.ts): its headings at the card's base size under the
- * takeover's own, the tick in the success ink, and the link to the gift page. the send over a blank
- * box is the registry's `button.ds-btn[aria-disabled]`.
+ * takeover's own, the tick in the success ink, and the link to the gift page.
  */
 .employer [part~='heading'] {
 	font-size: var(--_t-md);

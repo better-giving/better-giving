@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { boundsIn, maxContributionIn, methodInCurrency } from '@better-giving/form/currency';
+import {
+	boundsIn,
+	giftCurrency,
+	maxContributionIn,
+	methodInCurrency
+} from '@better-giving/form/currency';
 import { PLEDGE_RAILS, type PledgeRail, type ProcessorRail } from '@better-giving/form/embed/rails';
 import {
 	FREQUENCIES,
@@ -111,7 +116,7 @@ export type ParsedQuoteRequest = {
 	 *
 	 * the grant is created from `id` and the gift recorded from `authorizedMinor`, which the donor may
 	 * have changed from `amountMinor` in that window; ./quote.ts splits it and checks the gift portion
-	 * against the form's bounds.
+	 * against the bounds its currency gives it (`boundsIn` in packages/form/src/currency.ts).
 	 */
 	readonly authorization: DafAuthorization | null;
 	/**
@@ -249,9 +254,13 @@ function withinFormBounds(config: FormConfig, currency: FormCurrency) {
 		.max(maxAmountMinor, { error: (issue) => outside(issue.input) });
 }
 
-const RANGE_FIX =
-	'Send an amount within the range this form serves, or change the smallest and largest gift ' +
-	'under Forms in /admin.';
+/** what to change: staff set the form's own range under Forms, and never one a currency states. */
+function rangeFix({ code, minAmountMinor, maxAmountMinor }: FormCurrency): string {
+	return minAmountMinor === undefined && maxAmountMinor === undefined
+		? 'Send an amount within the range this form serves, or change the smallest and largest gift ' +
+				'under Forms in /admin.'
+		: `Send an amount within the range this form serves in \`${code}\`.`;
+}
 
 /**
  * how often a gift may repeat, which is the contract's vocabulary and not the form's.
@@ -414,7 +423,8 @@ const CURRENCY_CODE = /^[A-Za-z]{3}$/;
 
 /**
  * the currency a gift is given in: the entry of the served config its code names, on a rail that takes
- * it (`methodInCurrency` in packages/form/src/currency.ts, the form's own table).
+ * it (`methodInCurrency` in packages/form/src/currency.ts, the form's own table). a crypto gift is
+ * given in the deployment's own currency, the one a coin is valued in (`currencyGivenIn` there).
  *
  * held to the config this request read rather than to a vocabulary, unlike `method`: a currency
  * names a price, and a gift in one the form does not list has no rule to be quoted at.
@@ -433,12 +443,21 @@ function parseCurrency(
 			`Send one of ${quoted(config.currencies.map((offered) => offered.code))}, the \`code\` of each entry in \`currencies\` on this form’s config route.`
 		);
 	}
+	const own = giftCurrency(config);
+	if (method === 'crypto' && currency.code !== own.code) {
+		return refusal(
+			`\`method\` \`crypto\` takes a gift valued in \`${own.code}\`, and \`currency\` is \`${currency.code}\`.`,
+			`Send \`currency\` \`${own.code}\` on \`method\` \`crypto\`, or give in ${currency.code} on another rail.`
+		);
+	}
 	const taken = methodInCurrency(method, currency);
 	if (!taken.ok) {
 		return taken.reason === 'usd_only'
 			? refusal(
 					`\`method\` \`${method}\` takes a gift in USD alone, and \`currency\` is \`${currency.code}\`.`,
-					`Send \`currency\` \`USD\` on \`method\` \`${method}\`, or give in ${currency.code} on another rail.`
+					config.currencies.some((offered) => offered.code === 'USD')
+						? `Send \`currency\` \`USD\` on \`method\` \`${method}\`, or give in ${currency.code} on another rail.`
+						: `Give in ${currency.code} on another rail. This form takes no gift in USD.`
 				)
 			: refusal(
 					`\`method\` \`${method}\` takes no gift in \`${currency.code}\`.`,
@@ -834,7 +853,7 @@ export function parseQuoteRequest(body: unknown, config: FormConfig): QuoteInput
 
 	// after the currency, which is what the amount's bounds are stated in.
 	const amount = withinFormBounds(config, currency.value).safeParse(whole.data);
-	if (!amount.success) return refusal(first(amount.error), RANGE_FIX);
+	if (!amount.success) return refusal(first(amount.error), rangeFix(currency.value));
 
 	const authorization = parseAuthorization(posted, method.data, frequency.data);
 	if (!authorization.ok) return authorization;
@@ -1160,7 +1179,7 @@ function parseIraPledge(
 	const currency = parseCurrency(posted, 'ira_qcd', config);
 	if (!currency.ok) return currency;
 	const within = withinFormBounds(config, currency.value).safeParse(whole.data);
-	if (!within.success) return refusal(first(within.error), RANGE_FIX);
+	if (!within.success) return refusal(first(within.error), rangeFix(currency.value));
 
 	const custodian = tributeText(posted.custodian, 'custodian', MAX_CUSTODIAN, {
 		singleLine: true

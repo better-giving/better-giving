@@ -389,7 +389,7 @@ describe('reconcile', () => {
 	it('states the difference when authority disagrees, rather than overwriting it', () => {
 		// the state the correction screen exists for. The rule is a published rate; the server
 		// knows the real one, and the day Stripe prices a method differently the two disagree.
-		// A silent overwrite means a donor pressed a button saying $26.06 and was charged
+		// A silent overwrite means a donor pressed Donate under a total of $26.06 and was charged
 		// $26.50 — so the difference is carried, signed, and said out loud.
 		const result = reconcile(estimated(2500, CARD), { feeMinor: 150, totalMinor: 2650 }, 2606);
 		expect(result).toEqual({
@@ -423,7 +423,7 @@ describe('reconcile', () => {
 	// rule keyed off the estimate would put a correction screen in front of every donor who
 	// declined the fee — which is an ordinary gift, not an edge.
 	it('is decided by the figure the donor saw, not by whether there was an estimate', () => {
-		// no estimate and the gift itself on the button, charged exactly: nothing to correct.
+		// no estimate and the gift itself as the total, charged exactly: nothing to correct.
 		expect(reconcile(null, { feeMinor: 0, totalMinor: 5000 }, 5000).kind).toBe('unestimated');
 		// no estimate and a total that moved anyway — an unusable fee rule under a donor who is
 		// covering it. the donor saw $50.00 and is being charged $51.75, which is a correction.

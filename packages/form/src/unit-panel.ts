@@ -430,12 +430,16 @@ export function createUnitPanel(doc: Document, handlers: UnitPanelHandlers): Uni
 		return next;
 	};
 
-	/** where the panel's top edge stands: the pill's top, ending at the pill's right, the field wide. */
+	/**
+	 * where the panel's top edge stands: at the pill's top, as wide as the field, and ending at the
+	 * pill's right edge, or at its left edge on a right-to-left page.
+	 */
 	const anchorRect = () => {
 		if (anchor === null) return null;
 		const pill = anchor.pill.getBoundingClientRect();
 		const width = anchor.field.getBoundingClientRect().width;
-		return { x: pill.right - width, y: pill.top, width, height: 0 };
+		const rtl = getComputedStyle(anchor.pill).direction === 'rtl';
+		return { x: rtl ? pill.left : pill.right - width, y: pill.top, width, height: 0 };
 	};
 
 	const machine = new VanillaMachine(zag.machine, () => ({

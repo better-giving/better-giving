@@ -39,6 +39,7 @@ import {
 import { connect, paymentReading, type State } from './connect';
 import { donorIsDone } from './landing';
 import { readFormConfig } from './config';
+import { minorUnitDigits } from './money';
 import { CARD_THEME, SLOT_NAMES } from './parts';
 import {
 	createAnnouncer,
@@ -574,6 +575,7 @@ type DonateFormEventDetails = {
 		readonly formId: string;
 		readonly amountMinor: number | null;
 		readonly currency: string;
+		readonly decimals: number;
 		readonly frequency: Frequency | null;
 	};
 };
@@ -588,14 +590,18 @@ type DonateFormEventDetails = {
  * deposit is valued at what arrived, which may be short of what it was quoted.
  *
  * the currency is uppercase ISO 4217 whatever casing the configuration carried, because that is
- * the casing an integrator is told to match.
+ * the casing an integrator is told to match. `decimals` goes with it because `Intl` on the host page
+ * can count the currency otherwise than the payment service that charged it (`FormCurrency` in
+ * ./v1.ts).
  */
 function successDetail(context: CheckoutContext): DonateFormEventDetails['bg-donate:success'] {
-	const { quote } = context;
+	const { config, quote } = context;
+	const currency = committedCurrency(context);
 	return {
-		formId: context.config.formId,
+		formId: config.formId,
 		amountMinor: quote === null || quote.deposit !== undefined ? null : quote.totalMinor,
-		currency: committedCurrency(context).code,
+		currency: currency.code,
+		decimals: minorUnitDigits(config.locale, currency),
 		frequency: context.fv?.frequency ?? null
 	};
 }
@@ -1006,6 +1012,10 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			this.#mount();
 			this.#live = bootKey(asked);
 			void this.#boot(asked);
+			// after the wait is up, and in its task, so no frame paints the default accent. reading the
+			// seed lays the page out where a container query styles this element, and an element still
+			// empty then shortens the page under a reader scrolled to its end.
+			this.#paintBrand();
 		}
 
 		/**
@@ -1027,8 +1037,6 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 				this.#region(),
 				seedWatch(this.ownerDocument, () => this.#paintBrand())
 			]);
-			// before the first card goes up, so no frame of a seeded card paints the default accent
-			this.#paintBrand();
 		}
 
 		/**

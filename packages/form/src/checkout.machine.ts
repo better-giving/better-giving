@@ -432,11 +432,13 @@ export type CheckoutContext = {
 	/** why the thank-you's employer ask stands refused, or `null` where nothing refuses it. */
 	readonly employerRefusal: EmployerRefusal | null;
 	/**
-	 * the last write's refusal, which a blank press stands over without answering, so it is what
+	 * the last write's refusal, which a blank box stands over without answering, so it is what
 	 * `employerRefusal` goes back to once the box holds an answer. `null` where no write has failed
 	 * since one landed.
 	 */
 	readonly employerWriteRefusal: Exclude<EmployerRefusal, 'blank'> | null;
+	/** Send has been pressed over a blank employer box, so each change made in `asking` is checked. */
+	readonly employerChecked: boolean;
 	/**
 	 * the id the pledge is saved under, which the told press names: minted for the first save, and
 	 * minted afresh (`remintPledgeId`) for the save made again where the endpoint holds nothing under
@@ -678,8 +680,9 @@ const readEstimate = fromCallback<
 /**
  * `refused` is the last write answered no or never reached the deployment, and `unconfirmed` the last
  * write called off unanswered after `PORT_TIMEOUT_MS`, which may have landed before it was: both stand
- * until a write lands. `blank` is Send pressed over a box holding no answer, and stands until it holds
- * one, over a failed write's refusal it does not answer (`employerWriteRefusal`).
+ * until a write lands. `blank` is Send pressed over a box holding no answer, and from that press on it
+ * comes and goes with each change made in `asking`, standing over a failed write's refusal it does not
+ * answer (`employerWriteRefusal`).
  */
 export type EmployerRefusal = 'refused' | 'unconfirmed' | 'blank';
 
@@ -1193,9 +1196,8 @@ function standingRule(context: CheckoutContext): FeeRule | undefined {
  * than a zero standing in for a number nobody saw.
  *
  * priced on the payer's rail, which the review step stands on (`standOnGift`), and on the first
- * step's pick before it. the fee row, the total under it and the Donate label are `shownTotalMinor`
- * below read three times, and a fee stated outside that expression is a receipt whose rows do not
- * add up.
+ * step's pick before it. the total is `shownTotalMinor` below and the fee row is taken from it, so
+ * a fee stated outside that expression is a receipt whose rows do not add up.
  */
 function currentEstimate(context: CheckoutContext): FeeEstimate | null {
 	const { fv, payerDraft } = context;
@@ -1218,10 +1220,10 @@ function currentEstimate(context: CheckoutContext): FeeEstimate | null {
  * against.
  *
  * exported because it is a promise about a control rather than an implementation detail: this is
- * the number `submitButton` projects onto the Donate label (./connect.ts), and the number
- * `acceptQuote` reconciles the server's answer against. one function, so the label and the
- * comparison cannot drift — a second derivation at either site is a donor charged a figure the
- * other site believed they had seen.
+ * the number `submitButton` projects (./connect.ts) and the receipt over Donate states, and the
+ * number `acceptQuote` reconciles the server's answer against. one function, so the receipt and
+ * the comparison cannot drift — a second derivation at either site is a donor charged a figure
+ * the other site believed they had seen.
  *
  * the estimate when there is one, the gift and any contribution beside it when there is not
  * (`contributionMinor` above). `currentEstimate` above
@@ -2326,7 +2328,7 @@ export const checkoutMachine = setup({
 		 *
 		 * the one gate on the correction screen, and it is a comparison of totals rather than a
 		 * question about whether an estimate existed. `shownTotalMinor` above says why: a donor who
-		 * declined the fee is charged exactly the figure on the button with nothing ever estimated,
+		 * declined the fee is charged exactly the total in the receipt with nothing ever estimated,
 		 * so routing on the estimate would hand them a fourth screen with nothing on it to correct.
 		 */
 		quoteWasAdjusted: ({ context }) => context.reconciliation?.kind === 'adjusted',
@@ -2426,8 +2428,8 @@ export const checkoutMachine = setup({
 		 * recomputes the stated fee from whatever is decided now.
 		 *
 		 * run after every assign that could move it — the rail, the coverage decision, the
-		 * amount — rather than derived at render time, because the fee line and the submit
-		 * button both state it and two derivations drift by a minor unit.
+		 * amount — rather than derived at render time, because the fee line and the total
+		 * both come from it and two derivations drift by a minor unit.
 		 */
 		refreshEstimate: assign({ estimate: ({ context }) => currentEstimate(context) }),
 
@@ -2758,6 +2760,7 @@ export const checkoutMachine = setup({
 		employer: '',
 		employerRefusal: null,
 		employerWriteRefusal: null,
+		employerChecked: false,
 		pledgeId: null,
 		pledgeIds: {},
 		stock: null,
@@ -4423,21 +4426,22 @@ export const checkoutMachine = setup({
 				unasked: {},
 				asking: {
 					on: {
-						// a blank press is answered by the box holding an answer, which hands back the
-						// failed write it stood over: that is answered only by a write that lands.
+						// nothing is said of a blank box before a press is refused for one; from then on each
+						// change is checked. a box holding an answer hands back the failed write the blank
+						// stood over, which only a write that lands answers.
 						SET_EMPLOYER: {
 							actions: assign({
 								employer: ({ event }) => event.employer,
 								employerRefusal: ({ context, event }) =>
-									context.employerRefusal === 'blank' && employerAnswer(event.employer) !== null
-										? context.employerWriteRefusal
-										: context.employerRefusal
+									context.employerChecked && employerAnswer(event.employer) === null
+										? 'blank'
+										: context.employerWriteRefusal
 							})
 						},
 						// a blank box takes the press, Enter included, and is refused for it.
 						SEND_EMPLOYER: [
 							{ guard: 'employerIsGiven', target: 'sending' },
-							{ actions: assign({ employerRefusal: 'blank' }) }
+							{ actions: assign({ employerRefusal: 'blank', employerChecked: true }) }
 						],
 						// a refusal leaves with the ask, so the card's region stops saying it.
 						SKIP_EMPLOYER: {

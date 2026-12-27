@@ -454,7 +454,7 @@ function GivingCardFields({ seed, version }: CardProps<CampaignGivingSeed>) {
 	const [rows, setRows] = useSeeded(seed.boxes, () => seededRows(seed));
 	const [minted, setMinted] = useState(seed.boxes.amount.length);
 	const full = rows.length >= CAMPAIGN_AMOUNTS_MAX;
-	// a campaign saved before the cap may hold more amounts than a save takes now.
+	// a new campaign copies the Donation page's amounts, which may be more than a save here takes.
 	const over = rows.filter((row) => row.amount.trim() !== '').length - CAMPAIGN_AMOUNTS_MAX;
 
 	const edit = (key: number, patch: Partial<AmountRow>) =>

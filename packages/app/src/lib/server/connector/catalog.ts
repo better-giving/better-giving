@@ -5,14 +5,14 @@ import { CONTENT_KEYS, type ContentKey } from './campaigns';
 
 // `content.catalog`: every content key a page holds, what it shows a donor, and the JSON Schema of
 // its value as the page rule holds it (../../page/catalog.ts), so a chat writes content the rule
-// takes; how the page picks its layout from that content, since no chat picks one; and when donors
-// see an edit, since no step stands between one and a published page. a campaign
+// takes; how each page picks its layout, since no chat picks one; and when donors see an edit, since
+// no step stands between one and a published page. a campaign
 // holds every key, the donation page its heading alone. a page's own rules beyond a key's shape are
 // refused at the write, naming the key.
 
 const DESCRIPTIONS: Record<ContentKey, string> = {
 	heading:
-		'The page’s title; an empty heading shows the campaign’s name, or “Donate to” the organization on the donation page.',
+		'On a campaign, the page’s title; an empty heading shows the campaign’s name. On the donation page, the title over the donation box; an empty heading shows no title there.',
 	lede: 'A sentence or two under the title; a campaign only.',
 	story: 'The story behind the appeal, in rich text; a campaign only.',
 	hero: 'The cover photo, the organization’s logo standing in without one; a campaign only.',
@@ -37,7 +37,7 @@ export function contentCatalog() {
 	return {
 		content,
 		layout: {
-			description: `A campaign is drawn in one of three layouts, picked from its content and never set: the card for a story of at most ${STORY_THRESHOLD} characters and nothing else; the letter for a longer story, or one to ${FEATURE_EXTRAS - 1} tiers, questions and photos beside the cover counted together; the feature for ${FEATURE_EXTRAS} or more. The donation page has one fixed layout.`,
+			description: `A campaign is drawn in one of three layouts, picked from its content and never set: the card for a story of at most ${STORY_THRESHOLD} characters and nothing else; the letter for a longer story, or one to ${FEATURE_EXTRAS - 1} tiers, questions and photos beside the cover counted together; the feature for ${FEATURE_EXTRAS} or more. The donation page is drawn as the feature for ${FEATURE_EXTRAS} or more videos and donor messages, any number of messages counting as one, and as the letter otherwise; its layout is never set.`,
 			story_threshold: STORY_THRESHOLD,
 			feature_extras: FEATURE_EXTRAS
 		},

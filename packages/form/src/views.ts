@@ -143,8 +143,6 @@ type ButtonProps = {
 	readonly label?: string;
 	/** whether the flow would take a press on a mark on the step head. */
 	readonly available?: boolean;
-	/** whether the employer box holds an answer the flow would send. */
-	readonly given?: boolean;
 };
 
 export type DomApi = CheckoutApi<{
@@ -178,16 +176,16 @@ export const domPropTypes: PropTypes<{
  *
  * the form a deployment starts with rather than an empty box, so the reflow when the configuration
  * lands is a change of content and not a change of height. three cadences is the full set a
- * deployment can offer, and four tiles is what `NEW_FORM`'s three suggestions
+ * deployment can offer, and six tiles is what `NEW_FORM`'s five suggestions
  * (packages/app/src/lib/forms/new-form.ts) come out at once the Other tile is counted — two rows at
- * every width, which the real tray's own grid decides from these four as it would from the org's
+ * every width, which the real tray's own grid decides from these six as it would from the org's
  * own (`.tiles` in ./styles/layout.css). the box it stands in is `.loading`'s floor, which
  * is that form's whole first step (../embed/reservation.ts).
  *
  * a form suggesting more draws more rows than these and comes out taller, and that is the trade:
  * the shape is the one a deployment starts on rather than the one every card can.
  */
-export const DEFAULT_SHAPE = { frequencies: 3, amounts: 4 } as const;
+export const DEFAULT_SHAPE = { frequencies: 3, amounts: 6 } as const;
 
 type Attributes = Record<string, string | number | boolean | undefined>;
 
@@ -218,9 +216,9 @@ function make<K extends keyof HTMLElementTagNameMap>(
 /**
  * the mark a busy control carries, and it never moves the label.
  *
- * out of flow, so appending it costs no width: the label restates the money and a control whose
- * words shift under a donor's cursor at the moment of pressing it is a flinch. it is hidden from
- * the accessibility tree because the words for what is happening are on the card's live region.
+ * out of flow, so appending it costs no width: a control whose words shift under a donor's cursor at
+ * the moment of pressing it is a flinch. it is hidden from the accessibility tree because the words
+ * for what is happening are on the card's live region.
  */
 function spinner(doc: Document): HTMLElement {
 	return make(doc, 'span', { class: 'ds-spinner', 'aria-hidden': 'true' });
@@ -672,9 +670,9 @@ function workingWords(state: State): string {
  * the sentence a repeating gift owes the donor, or nothing at all for a one-off.
  *
  * stated on every screen that states a total, which is what the review step needs it for: a
- * monthly donor whose only sight of the figure is the Donate button has been told the amount and
- * not the commitment. it takes the figure it is given rather than reading one, so the sentence and
- * the total above it are the same number by construction.
+ * monthly donor who reads a total alone has been told the amount and not the commitment. it takes
+ * the figure it is given rather than reading one, so the sentence and the total above it are the
+ * same number by construction.
  */
 function recurringNote(
 	amountMinor: number,
@@ -1001,7 +999,7 @@ function employerAskScreen(ask: EmployerAsk | undefined): EmployerAskScreen | nu
 		phase: ask.phase,
 		heading: 'Does your employer match gifts?',
 		hint: 'Many do. Tell us where you work and we’ll email you what their form asks for.',
-		label: 'Employer (if they match gifts)',
+		label: 'Employer',
 		send: 'Send me the details',
 		skip: 'Skip',
 		refusal: ask.phase === 'asking' && ask.refusal !== null ? EMPLOYER_REFUSAL[ask.refusal] : '',
@@ -1911,8 +1909,7 @@ export function createCard(
 	// arrow keys reach it, carrying no figure. what it chooses is the entry under it, which is shown
 	// only while it is chosen and takes the caret on a pointer press (`reachedByPointer` below).
 	// built only where there are presets to be other than (`build` below) — on a form suggesting
-	// none, the entry is the whole amount block and stands alone, which is the shape
-	// `createSkeleton` draws.
+	// one amount or none, the entry is the whole amount block and stands alone.
 	//
 	// chosen is the view's to say and not the flow's. the flow carries one `amountMinor` and marks
 	// the preset that equals it, and a donor typing 25 into the entry would otherwise see the $25
@@ -3067,8 +3064,10 @@ export function createCard(
 	// class. it sits inside `body`, which is a `<form>`, on every screen — the receipt is moved
 	// between `giveStep` and `receiptSlot` and both are in it — and an `<output>` submits nothing, so
 	// the form is unchanged by it.
-	const totalFigure = make(doc, 'output', { class: 'figure' });
-	const totalLabel = make(doc, 'span', { class: 'row-label' }, [TOTAL]);
+	//
+	// the two ids describe Donate by the total (`updateSummary` below).
+	const totalFigure = make(doc, 'output', { class: 'figure', id: 'receipt-total' });
+	const totalLabel = make(doc, 'span', { class: 'row-label', id: 'receipt-total-label' }, [TOTAL]);
 	// inside the block rather than under it: the ongoing obligation, and "nothing has been charged
 	// yet", are statements about the total, so a donor reading the figure reads them with it.
 	const receiptNote = make(doc, 'p', { class: 'receipt-note', hidden: true });
@@ -4069,8 +4068,7 @@ export function createCard(
 		iraPanel.update(api.custodianField, custodianProblem(api));
 		employerAsk.update(screen.employer, {
 			value: api.employerField.value,
-			busy: api.sendEmployerButton['aria-busy'],
-			given: api.sendEmployerButton.given === true
+			busy: api.sendEmployerButton['aria-busy']
 		});
 
 		// the press is forgotten on the way off the step, the way `updateDetails` and `updatePayment`
@@ -4958,8 +4956,7 @@ export function createCard(
 		const contributed = updateContribution(api, state.step === 'give');
 		// the fee is the difference between what the flow says will be charged and the gift and
 		// contribution it is charged on. no number is recomputed here: all three come off the
-		// projection, so the receipt row and the control that spends the money cannot state amounts a
-		// unit apart.
+		// projection, so the receipt's rows and its total cannot state amounts a unit apart.
 		const feeMinor = totalMinor - fv.amountMinor - contributed;
 		const feeShown = feeMinor > 0;
 		// the fee decision is the review step's, because that is the only step whose press the flow
@@ -5039,8 +5036,8 @@ export function createCard(
 		const totalName = coin?.totalLabel ?? (screen.totalLabel === '' ? TOTAL : screen.totalLabel);
 		setText(totalLabel, totalName);
 		// the repeat sentence is owed on the review step too, and that is a correctness requirement
-		// rather than a preference: the takeovers state it, and a monthly donor whose only sight of
-		// the figure was the Donate button would be charged having never been told the gift repeats.
+		// rather than a preference: the takeovers state it, and a monthly donor who read a total alone
+		// would be charged having never been told the gift repeats.
 		setText(
 			receiptNote,
 			state.step !== 'give'
@@ -5051,14 +5048,16 @@ export function createCard(
 		);
 		setHidden(receiptNote, receiptNote.textContent === '');
 		receiptWritten = true;
-		// the control that spends the money restates it, and names PayPal or Venmo where Donate itself
-		// opens that processor's window with no fields or branded button drawn on the step.
-		const rail = pickedRail(state);
-		const donateLabel =
-			rail === 'paypal' || rail === 'venmo'
-				? `Donate ${money(totalMinor)} with ${PAYMENT_METHOD_LABELS[rail]}`
-				: `Donate ${money(totalMinor)}`;
-		setText(submitLabel, coin?.action ?? (pledging ? CONTINUE : donateLabel));
+		// `Donate` alone on every rail that charges, since the total stands in the receipt over the
+		// button. a donor who tabs to the button without passing the receipt hears that total as its
+		// description. Continue has none: it spends nothing, and on a pledge the total is hidden.
+		const charges = coin === undefined && !pledging;
+		setText(submitLabel, coin?.action ?? (charges ? 'Donate' : CONTINUE));
+		toggleAttribute(
+			submitButton,
+			'aria-describedby',
+			charges ? 'receipt-total-label receipt-total' : null
+		);
 
 		return `${totalName} is ${money(totalMinor)}.${limit === null ? '' : ` ${spokenWords(limit)}`}`;
 	}
@@ -5146,7 +5145,7 @@ function goalBlock(doc: Document, config: FormConfig): HTMLElement[] {
  * what `build` above draws on the first step of the common form, top to bottom: the head, the
  * cadences, the amount tiles, the two optional asks and the button. the note and the tribute are on
  * every form whatever its configuration (`amountStep` above), so each takes a row here; the tiles
- * are `DEFAULT_SHAPE`'s four, which is three presets and Other, and the free entry is not drawn
+ * are `DEFAULT_SHAPE`'s six, which is five presets and Other, and the free entry is not drawn
  * because it stays hidden until Other is chosen. so on a form of that shape the tiles the donor is
  * looking at while the request is in flight are the rows they end up with. the way to other methods
  * under the button has no shape here: it is drawn only where the form offers one, and `.loading`'s
@@ -5192,7 +5191,7 @@ export function createSkeleton(doc: Document): HTMLElement {
 	}
 	const amounts = make(doc, 'div', { class: 'group' }, [
 		make(doc, 'div', { class: 'skeleton-block skeleton-label' }),
-		// the tiles, on the real tray's grid: four cells take the rows three presets and Other take. no
+		// the tiles, on the real tray's grid: six cells take the rows five presets and Other take. no
 		// box under them — the entry is hidden until the Other tile is chosen
 		// (`update` above), so a shape drawing it would reserve a row most cards never open.
 		tiles

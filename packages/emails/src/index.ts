@@ -1,7 +1,7 @@
 // what a caller reaches through `@better-giving/emails`. rendering is `/render`'s, so a module
 // that only builds a message never pulls react-dom's server renderer in behind it.
 
-export { formatDate, formatDateTime, formatMoney } from './format';
+export { type CurrencyUnit, formatDate, formatDateTime, formatMoney } from './format';
 export type { EmailTemplate } from './template';
 export { giftAmountRows } from './templates/gift-amount';
 export * as adminAlert from './templates/admin-alert';

@@ -89,7 +89,6 @@ import {
 	maxContributionIn,
 	openingCurrency
 } from './currency';
-import { employerAnswer } from './employer';
 import {
 	FREQUENCIES,
 	FREQUENCY_LABELS,
@@ -476,17 +475,14 @@ export type State =
  * where the thank-you's employer ask stands.
  *
  * `asking` is the box open, `sending` the write in flight, and `sent` and `skipped` the two ways it
- * closes. `refused` is the last write refused or unanswered with none landed since, so it stands
- * over a resend and a blank press too, and `refusal` says which of the two, or that Send was pressed
- * over a blank box (`EmployerRefusal` in ./checkout.machine.ts), which is no write and leaves
- * `refused` as it was.
+ * closes. `refusal` is why the ask stands refused: the last write refused or unanswered, or the box
+ * blank once Send has been pressed over a blank one (`EmployerRefusal` in ./checkout.machine.ts).
  * `giftUrl` is the gift page the screen links to, and `email` the address the details are mailed to.
  * what the donor typed is not here: it is the box's own value (`employerField` below).
  */
 export type EmployerAsk = {
 	readonly phase: 'asking' | 'sending' | 'sent' | 'skipped';
 	readonly giftUrl: string;
-	readonly refused: boolean;
 	readonly refusal: EmployerRefusal | null;
 	readonly email: string;
 };
@@ -712,9 +708,8 @@ export type CheckoutApi<
 	/**
 	 * the thank-you's employer box, and its two presses.
 	 *
-	 * `given` on the send is whether the box holds an answer the flow takes, and the send is drawn
-	 * `aria-disabled` while it is not. a blank press is still taken and refused by the flow
-	 * (`refusal` on `EmployerAsk` above), never held back by `disabled`.
+	 * a blank box never holds the send back: the press is taken and refused by the flow (`refusal` on
+	 * `EmployerAsk` above).
 	 */
 	readonly employerField: T['field'];
 	readonly sendEmployerButton: T['button'];
@@ -804,7 +799,6 @@ function employerAskOf(snapshot: CheckoutSnapshot): EmployerAsk | null {
 		: {
 				phase,
 				giftUrl,
-				refused: context.employerWriteRefusal !== null,
 				refusal,
 				email: context.payer.email
 			};
@@ -813,7 +807,7 @@ function employerAskOf(snapshot: CheckoutSnapshot): EmployerAsk | null {
 /**
  * what the review step states and on which rail, for the payment surface (`FormCheckout.show` in
  * ./element.ts): the gift, the contribution and the covered fee as their own lines, which add up to
- * the total the Donate label states — or, on the correction screen, to the quote's, with the quote
+ * the total the receipt states — or, on the correction screen, to the quote's, with the quote
  * its press confirms. `null` off those two screens, on a gift in kind, and where the payment box
  * is the picker (`CheckoutInput.railFromPick` absent).
  */
@@ -1611,11 +1605,11 @@ export function connect<
 			onCommit: () => send({ type: 'COMMIT_CONTRIBUTION' })
 		}),
 
-		// the submit control restates the money it will spend — the fee-inclusive total, on the
-		// control that spends it, rather than a bare "Submit".
+		// the money the press will spend, the fee-inclusive total: ./views.ts writes it in the receipt
+		// over the button, whose own label states no figure.
 		//
 		// off `shownTotalMinor` (./checkout.machine.ts) rather than assembled here, and that is the
-		// whole of how the correction screen knows what a donor saw: the figure on this label and
+		// whole of how the correction screen knows what a donor saw: the figure in the receipt and
 		// the figure the server's answer is measured against are one expression, evaluated in one
 		// place. re-deriving it here would let the two agree today and part on the next edit, and
 		// what parts with them is the promise that nobody is charged a figure they were not shown.
@@ -1646,7 +1640,6 @@ export function connect<
 		}),
 		// busy while its own write is in flight, which no other control on the screen is.
 		sendEmployerButton: button({
-			given: employerAnswer(context.employer) !== null,
 			'aria-busy': snapshot.matches({ success: 'sending' }),
 			onClick: () => send({ type: 'SEND_EMPLOYER' })
 		}),

@@ -479,9 +479,10 @@ function amount(value: unknown): number | undefined {
  * the provider's fields, mounted once, reporting which rail the donor picked in them.
  *
  * one element group for the life of the card, created with every rail of this processor's the form
- * offers rather than one. the provider's own picker is what a donor chooses on, so `onRail` is how
- * the flow finds out — it is called with a `PaymentMethod` when the selection is one this form
- * takes and with `null` for every other reading, and `chosenRail` below is where that is decided.
+ * offers in the currency it opens on (`railTypes` below) rather than one. the provider's own picker
+ * is what a donor chooses on, so `onRail` is how the flow finds out — it is called with a
+ * `PaymentMethod` when the selection is one this form takes and with `null` for every other reading,
+ * and `chosenRail` below is where that is decided.
  *
  * `onUnavailable` is the second report, and it is called at most once: the fields are not coming
  * up, and here is the sentence for the donor and the fix for whoever embedded the form. Four things
@@ -546,8 +547,8 @@ export function createPaymentSurface(
 	 */
 	const returnTo = returnUrl(mount, config.formId);
 	// what the provider's fields are drawn against before a gift is decided. it is display copy
-	// for the surfaces that state a figure, and it is replaced by the server's own total the
-	// moment one exists — see `quoted`.
+	// for the surfaces that state a figure, and it is replaced by the review step's total when the
+	// currency moves (`show`) and by the server's own once one exists (`quoted`).
 	const opening = amount(boundsIn(config, openingCurrency(config)).minAmountMinor) ?? 100;
 
 	// the wallet button stands only while the review step names a wallet (`show`).
@@ -856,7 +857,10 @@ export function createPaymentSurface(
 				walletButton = createWalletButton(stripe, wallet.node, {
 					offered: walletRails,
 					mode,
-					currency,
+					// the opening amount is in the opening currency's minor units, and a review step reached
+					// before the script came up may already have moved `currency` on from that one. the
+					// button's own `show` moves its amount and currency together.
+					currency: opened.currency,
 					amountMinor: opening,
 					appearance,
 					...walletButtonHeight(mount),
@@ -998,7 +1002,7 @@ export function createPaymentSurface(
 				return answer;
 			}
 
-			// the group offers every rail this form takes so that the donor picks theirs in the
+			// the group can offer several rails (`railTypes`) so that the donor picks theirs in the
 			// provider's own box; the intent names exactly one, because the fee that produced its
 			// amount was priced for that rail. the confirmation carries the group's own list for the
 			// API to check against the intent's, so this is where the two are made to agree — a group
@@ -1122,7 +1126,10 @@ export function createPaymentSurface(
 			if (!isStripeRail(method)) return;
 			mount.style.setProperty('display', onWallet ? 'none' : 'block');
 			pickedRail = fieldRails.find((candidate) => candidate === method) ?? pickedRail;
-			collectIn(reading.currency);
+			// a new currency goes with this gift's total: the amount the group holds is in the old one's
+			// minor units, and can be under the least the provider takes in the new one.
+			const moves = reading.currency.toLowerCase() !== currency;
+			collectIn(reading.currency, moves ? { amount: reading.totalMinor } : {});
 			void ready.then(() =>
 				walletButton?.show(onWallet ? { ...reading, method: method as WalletMethod } : null)
 			);

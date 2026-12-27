@@ -349,10 +349,11 @@ describe('the state projection', () => {
 	});
 
 	// the promise the correction screen rests on, at the seam where it could quietly stop being
-	// true: the figure the label states and the figure the server's answer is measured against are
-	// one expression in one place (`shownTotalMinor` in ./checkout.machine.ts). two derivations
-	// would agree today and part on the next edit, and what parts with them is the guarantee.
-	it('states the same figure on the Donate label that the reconciliation is measured against', async () => {
+	// true: the total a donor reads over Donate and the figure the server's answer is measured
+	// against are one expression in one place (`shownTotalMinor` in ./checkout.machine.ts). two
+	// derivations would agree today and part on the next edit, and what parts with them is the
+	// guarantee.
+	it('projects the same total for Donate that the reconciliation is measured against', async () => {
 		const { get } = api(readyToSubmit, {
 			ports: {
 				quote: async () => ({ paymentToken: 'pi_1_secret_x', feeMinor: 150, totalMinor: 2650 })
@@ -1126,18 +1127,17 @@ describe('the employer ask projection', () => {
 			employer: {
 				phase: 'asking',
 				giftUrl: GIFT_URL,
-				refused: false,
 				refusal: null,
 				email: 'donor@example.org'
 			}
 		});
 	});
 
-	it('carries why the ask stands refused, and a blank press is not a refused write', async () => {
+	it('carries why the ask stands refused', async () => {
 		const { get } = api(submittedOn('card'), asked);
 		await settle();
 		(get().sendEmployerButton as { onClick: () => void }).onClick();
-		expect(get().state).toMatchObject({ employer: { refused: false, refusal: 'blank' } });
+		expect(get().state).toMatchObject({ employer: { refusal: 'blank' } });
 	});
 
 	it('carries no ask on a thank-you that has none', async () => {
@@ -1150,11 +1150,10 @@ describe('the employer ask projection', () => {
 		const { get, actor } = api(submittedOn('card'), asked);
 		await settle();
 		expect(get().employerField).toMatchObject({ name: 'employer', value: '', maxLength: 200 });
-		expect(get().sendEmployerButton).toMatchObject({ given: false, 'aria-busy': false });
+		expect(get().sendEmployerButton).toMatchObject({ 'aria-busy': false });
 
 		(get().employerField as { onChange: (value: string) => void }).onChange('Northwind Logistics');
 		expect(get().employerField).toMatchObject({ value: 'Northwind Logistics' });
-		expect(get().sendEmployerButton).toMatchObject({ given: true });
 
 		(get().sendEmployerButton as { onClick: () => void }).onClick();
 		expect(get().state).toMatchObject({ employer: { phase: 'sending' } });

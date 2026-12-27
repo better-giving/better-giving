@@ -1,6 +1,7 @@
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { GIFT_FORM_ID, GiftFormLanding } from './donate-form';
 import { MAIN_ID, SiteNav, type SiteNavProps } from './site-nav';
 
 // the site nav, mounted: the skip link first, the organisation as the home link, the one Donate
@@ -82,6 +83,36 @@ describe('the links', () => {
 		expect(root.querySelector('header')?.classList.contains('ds-site-nav-solo')).toBe(false);
 		const lists = [...root.querySelectorAll('nav')];
 		expect(lists.map((list) => list.getAttribute('aria-label'))).toEqual(['Main', 'Main']);
+	});
+
+	it('leads both Donate links to / on a page with no form of its own', () => {
+		const root = nav({ actions: <button type="button">Sign out</button> });
+		expect(donateLinks(root).map((a) => a.getAttribute('href'))).toEqual(['/', '/']);
+	});
+
+	it('moves to the form’s landing on a press, and leaves the address alone', () => {
+		const root = nav({ ownForm: true });
+		mount(<GiftFormLanding />);
+		const landing = document.getElementById(GIFT_FORM_ID);
+		const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+		const press = new MouseEvent('click', { bubbles: true, cancelable: true });
+		act(() => void donateLinks(root)[0]?.dispatchEvent(press));
+		expect(document.activeElement).toBe(landing);
+		expect(scrolled.mock.contexts).toEqual([landing]);
+		expect(press.defaultPrevented).toBe(true);
+	});
+
+	it('leaves a press that opens a new tab to the browser', () => {
+		const root = nav({ ownForm: true });
+		mount(<GiftFormLanding />);
+		const press = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
+		let followed = false;
+		root.addEventListener('click', (event) => {
+			followed = !event.defaultPrevented;
+			event.preventDefault();
+		});
+		act(() => void donateLinks(root)[0]?.dispatchEvent(press));
+		expect(followed).toBe(true);
 	});
 
 	it('draws the organisation as the home link, its logo beside the name saying nothing', () => {
