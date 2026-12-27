@@ -2437,7 +2437,7 @@ body {
 }
 
 /* program chooser: a set the donor picks from, marked the way the box marks a chosen tile. the
-   mark stands on the name's first line, however many lines the name takes. */
+   mark centres on the name, however many lines the name takes. */
 .page-choose {
 	margin: 0;
 	padding: 0;
@@ -2521,7 +2521,7 @@ body {
 .page-choose-mark {
 	grid-column: 2;
 	grid-row: 1;
-	align-self: start;
+	align-self: center;
 	display: grid;
 	place-items: center;
 	inline-size: var(--_glyph-beside);
@@ -2564,9 +2564,9 @@ body {
 /* a program's photo: a square at the option's start, cropped to the option's own row height, with
    the inner corner the card draws inside a box. it says nothing of its own, since the name beside it
    is the option's name. an option with no photo keeps the plain option's grid, so a chooser holding
-   a mix draws a mix, and where the gift is needed most is no program and never has one. the name's
-   first line centres on the photo, and the mark stands on that same first line however many lines
-   the name takes. */
+   a mix draws a mix, and where the gift is needed most is no program and never has one. the photo
+   and the words beside it centre on each other, however many lines the words take. on a phone the
+   photo isn't drawn, and the option is the plain one. */
 .page-choose-thumb {
 	display: block;
 	inline-size: var(--_row-min);
@@ -2575,27 +2575,34 @@ body {
 	border-radius: var(--_r-in);
 }
 
-.page-choose .page-choose-option:has(> .page-choose-thumb) {
-	grid-template-columns: auto minmax(0, 1fr) auto;
-}
+@container page (min-width: 30rem) {
+	.page-choose .page-choose-option:has(> .page-choose-thumb) {
+		grid-template-columns: auto minmax(0, 1fr) auto;
+	}
 
-.page-choose .page-choose-option > .page-choose-thumb {
-	grid-column: 1;
-	grid-row: 1;
-}
+	.page-choose .page-choose-option > .page-choose-thumb {
+		grid-column: 1;
+		grid-row: 1;
+		align-self: center;
+	}
 
-.page-choose
-	.page-choose-option:has(> .page-choose-thumb)
-	:is(.page-choose-name, .page-choose-description) {
-	grid-column: 2;
-}
+	.page-choose .page-choose-option:has(> .page-choose-description) > .page-choose-thumb {
+		grid-row: 1 / span 2;
+	}
 
-.page-choose .page-choose-option:has(> .page-choose-thumb) .page-choose-mark {
-	grid-column: 3;
-}
+	.page-choose
+		.page-choose-option:has(> .page-choose-thumb)
+		:is(.page-choose-name, .page-choose-description) {
+		grid-column: 2;
+	}
 
-.page-choose-option:has(> .page-choose-thumb) :is(.page-choose-name, .page-choose-mark) {
-	padding-block-start: calc((var(--_row-min) - 1lh) / 2);
+	.page-choose .page-choose-option:has(> .page-choose-thumb) .page-choose-name {
+		align-self: center;
+	}
+
+	.page-choose .page-choose-option:has(> .page-choose-thumb) .page-choose-mark {
+		grid-column: 3;
+	}
 }
 
 /* locked while the gift form says the program is (`bg-donate:program`, ./page-with-card.tsx). the
