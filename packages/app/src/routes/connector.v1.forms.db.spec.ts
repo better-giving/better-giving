@@ -106,7 +106,7 @@ describe('forms.create', () => {
 			id: expect.any(String),
 			name: 'Spring appeal',
 			status: 'draft',
-			suggested_amounts: [usd('25.00'), usd('50.00'), usd('100.00')],
+			suggested_amounts: [usd('25.00'), usd('50.00'), usd('100.00'), usd('250.00'), usd('500.00')],
 			minimum: usd('1.00'),
 			maximum: usd('10000.00'),
 			allowed_origins: [ORIGIN],
@@ -182,7 +182,7 @@ describe('forms.update', () => {
 			id: form.id,
 			name: 'Spring appeal 2027',
 			status: 'live',
-			suggested_amounts: [usd('25.00'), usd('50.00'), usd('100.00')]
+			suggested_amounts: [usd('25.00'), usd('50.00'), usd('100.00'), usd('250.00'), usd('500.00')]
 		});
 		const read = await call('form', `/forms/${form.id}`, { key });
 		expect(await read.json()).toMatchObject({ name: 'Spring appeal 2027', status: 'live' });

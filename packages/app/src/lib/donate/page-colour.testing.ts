@@ -95,7 +95,7 @@ const LADDER: readonly [RegExp, (m: RegExpExecArray) => string][] = [
 	[/^--accent-(\d+)$/, (m) => `brand-${m[1]}`],
 	[/^--_p$/, () => 'brand-9'],
 	[/^--_on-p$/, () => 'on-brand-9'],
-	[/^--page-scrim$/, () => 'scrim'],
+	[/^--page-(?:scrim|profile-fade)$/, () => 'scrim'],
 	[/^--overlay$/, () => 'scrim'],
 	[/^--_bad$/, () => 'red-11'],
 	[/^--destructive-(\d+)$/, (m) => `red-${m[1]}`],

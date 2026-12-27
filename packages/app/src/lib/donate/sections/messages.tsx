@@ -20,8 +20,9 @@ import { messageAge } from '../message-age';
 // status line goes with them, so the final count is said by a line under the plane that stands
 // empty, and unseen, until then.
 //
-// `shape` is how the layout stands them: `list`, rows on one plane, or `cards`, each message a plane
-// of its own in a grid with the count and Show more under it (../page.css). the markup is the same.
+// `shape` is how the layout stands them: `list`, rows on one plane, or `cards`, from 60rem of page
+// width each message a plane of its own in a grid with the count and Show more under it (../page.css).
+// the markup is the same, but for a lone message in `cards`, which stands on the page with no plane.
 
 export type ShowMoreStatus = 'idle' | 'loading' | 'error';
 
@@ -97,6 +98,7 @@ export function DonorMessages({
 	}, [shown]);
 
 	if (shown.total <= 0 || shown.messages.length === 0) return null;
+	const lone = shape === 'cards' && shown.total === 1;
 	const loading = status === 'loading';
 	const count = new Intl.NumberFormat(locale);
 	const showing = `Showing ${count.format(shown.messages.length)} of ${count.format(shown.total)} messages`;
@@ -106,7 +108,7 @@ export function DonorMessages({
 			<h2 className="page-messages-heading" id={headingId}>
 				Messages from donors
 			</h2>
-			<div className="page-messages-plane">
+			<div className={lone ? undefined : 'page-messages-plane'}>
 				<ul className="page-messages-list" ref={list}>
 					{shown.messages.map((message, at) => (
 						<li

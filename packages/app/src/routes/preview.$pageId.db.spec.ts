@@ -203,7 +203,9 @@ describe('the donation box in a preview', () => {
 
 		const { config } = await open(campaign.id);
 		expect(config.formId).toBe(campaign.formId);
-		expect(config.currencies[0].suggestedAmountsMinor).toEqual([2500, 5000, 10000]);
+		expect(config.currencies[0].suggestedAmountsMinor).toEqual([
+			2500, 5000, 10_000, 25_000, 50_000
+		]);
 	});
 
 	it.each([false, true])(

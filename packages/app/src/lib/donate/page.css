@@ -21,12 +21,13 @@
  * `data-donate-root` — the selector the form's file declares its layer on outside a shadow root —
  * and `data-layout`, the whole layout the page is drawn in: `card`, `letter` or `feature` for a
  * campaign ($lib/page/shape.ts) and for the Donation page under its profile head, which adds
- * `data-profile` ($lib/page/profile-shape.ts), `donation` for the Donation page without one, `plain`
- * for the box alone. the root sets `--donate-primary` inline from the brand colour, the page's one
- * accent, and renders the brand scale radix's custom-palette generator makes from it as a `<style>`
- * beside, scoped to the root. the element reads the inherited seed and runs the same generator on
- * it, so the form and every section take the same brand. no other `--donate-*` name is written
- * here. the shade and the corners are the form's own defaults.
+ * `data-profile` and takes the letter or the feature alone ($lib/page/profile-shape.ts),
+ * `donation` for the Donation page without one, `plain` for the box alone. the root sets
+ * `--donate-primary` inline from the brand colour, the page's one accent, and renders the brand
+ * scale radix's custom-palette generator makes from it as a `<style>` beside, scoped to the root.
+ * the element reads the inherited seed and runs the same generator on it, so the form and every
+ * section take the same brand. no other `--donate-*` name is written here. the shade and the corners
+ * are the form's own defaults.
  * the inner node, `.page-ground`, is where every token below is declared and the ground is painted:
  * the form declares its ladder one node under `[data-donate-root]`, and a token that reads a rung
  * has to be declared at or under that node, or it reads a ladder that is not there.
@@ -34,9 +35,10 @@
  * the outer node is a `page` inline-size container, and every fluid token below is in `cqi` off it.
  * those tokens are unregistered, so `cqi` resolves where a rule spends the token. a section's layout
  * changes at three container widths and no others, `@container page (min-width: 30rem)`, `48rem`
- * and `60rem`: a condition cannot read a custom property, so those three are the one place a length
- * is written at its call site. this layer is `rem` where the card is `em`: the page is the host
- * document, not a guest in one, and its sizes follow the reader's root.
+ * and `60rem`, and the profile head's type and width at two more, `80rem` and `96rem`: a condition
+ * cannot read a custom property, so those five are the one place a length is written at its call
+ * site. this layer is `rem` where the card is `em`: the page is the host document, not a guest in
+ * one, and its sizes follow the reader's root.
  *
  * type. `--page-display` is the page's title, `--page-heading` a section's heading and the goal
  * figure, `--page-lede` the lede, each with its line height and the two with a tracking.
@@ -61,13 +63,17 @@
  * packages/form/src/styles/layout.css, and this is that column in the page's units — and
  * `--page-measure` holds prose inside a wider column. the `ch` measures hold a line of type at its
  * own size: `--page-measure-title` the title, `--page-measure-lede` a lede and an about-us statement.
+ * the profile head's width, gutter and measures are its own, on `.page-profile`: its edges are the
+ * site nav's and the site footer's.
  *
  * the first screen. the donation box is the page's purpose. on a 1280 × 800 laptop every layout
  * stands all of it on the first screen, and on a 390 × 844 phone the letter and the feature do too:
  * ahead of it stand only the site nav, the cover and the title, and on a laptop the goal and the lede
- * beside them. on a phone the card stands its whole plane ahead of the box, the cover, the title,
- * the lede and the goal, so there the box begins on the first screen and runs on past it. the
- * cover's heights and the title's sizes on a phone, `--page-display` and the smaller
+ * beside them. under the profile head a phone reads the name and any short words ahead of it, so
+ * there the box begins on the first screen and can run on past it. on a phone the card stands its
+ * whole plane ahead of the box, the cover, the title, the lede and the goal, so there too the box
+ * begins on the first screen and runs on past it. the cover's heights and the title's sizes on a
+ * phone, `--page-display` and the smaller
  * `--page-display-long`, are the budget that keeps it so — `--page-cover-card` and
  * `--page-cover-letter` above the box on a phone, `--page-hero-narrow` the feature's cover on a
  * phone and `--page-hero` on a laptop, where the box stands over the cover's right side
@@ -156,7 +162,9 @@
  *   darkest from the cover's left edge across the 58% the words stand in, and fades over the rest,
  *   under the box. what stands on it is slate 1, radix's white: the words, the ring, and the goal's
  *   fill on a slate-8 track, a border step standing in for a ground because on the scrim the
- *   grounds are the fill's own near-white (the rule says it again).
+ *   grounds are the fill's own near-white (the rule says it again). `--page-profile-fade` is the
+ *   profile head's own, over the feature's saved banner and behind a heading that stands on it, in
+ *   slate 1 too: a banner with no heading over it is drawn as it was saved.
  */
 
 body {
@@ -227,20 +235,14 @@ body {
 	--page-quiet: var(--_n11);
 	--page-accent: var(--_a11);
 	--page-ring: var(--_focus-ring);
-	/* the Donation page's profile head, at a phone's sizes; the wide ones are under 60rem below. the
-	   card's column is `--page-profile-box`, and `--page-profile-gap` is between the letter's
-	   sections. the mark is `--page-profile-logo` square, lifted `--page-profile-logo-lift` over the
-	   foot of a banner it stands on; the feature's cover from 60rem draws it at
-	   `--page-profile-logo-hero` and the name at `--page-profile-name-hero`. */
+	/* what the Donation page's profile head shares with a program's, a gift's and a fundraiser's page,
+	   at a phone's sizes; the head's own are on `.page-profile`. the fundraiser page's column is
+	   `--page-profile-box`, and `--page-profile-gap` is between its sections. the mark is
+	   `--page-profile-logo` square. */
 	--page-profile-box: 27.5rem;
 	--page-profile-gap: 2.5rem;
-	--page-profile-banner-ratio: 3 / 1;
 	--page-profile-logo: 4.5rem;
-	--page-profile-logo-hero: 6rem;
-	--page-profile-logo-lift: 2.25rem;
-	--page-profile-logo-inset: 1rem;
 	--page-profile-initials: 1.5rem;
-	--page-profile-initials-hero: 1.875rem;
 	--page-profile-name: 1.875rem;
 	--page-profile-lh-name: 2.25rem;
 	--page-profile-name-long: 1.5rem;
@@ -256,11 +258,9 @@ body {
 	--page-profile-lh-xs: 1rem;
 	--page-messages-inset: 1rem 1.25rem;
 	--page-messages-foot-inset: 0.75rem 1.25rem;
-	/* the videos' grid: 20px between rows, 24px between the two columns. */
-	--page-videos-gap: 1.25rem 1.5rem;
 	--page-video-caption-gap: 0.125rem;
 	--page-profile-measure: 62ch;
-	/* the entry card's widest, where it stands under a campaign or the Donation page's own layout. */
+	/* the entry card's widest, where it stands on a plane. */
 	--page-fundraise-width: 44rem;
 	--page-fundraise-inset: 1.25rem 1.5rem;
 	/* a program's page (./program-page.tsx), at a phone's sizes; the wide ones are under 60rem
@@ -293,7 +293,6 @@ body {
 		--page-cover-card: 10rem;
 		--page-cover-letter: 20rem;
 		--page-card-inset: 1.75rem;
-		--page-profile-banner-ratio: 4 / 1;
 		--page-profile-name-long: 1.875rem;
 		--page-profile-lh-name-long: 2.25rem;
 		--page-program-lead: 3.5rem;
@@ -547,9 +546,8 @@ body {
  * sections stand in `.page-layout`, each carrying `data-area` for the rules below to place it by; on
  * a phone the card's grid areas and the letter's and the feature's `order` stand them in the order a
  * phone reads them, and from `@container page (min-width: 60rem)` each layout moves them into its
- * columns. under the profile head the parts stand in `.page-profile` instead,
- * and in the letter and the feature the box stands in `.page-profile-rail` there. the donation box
- * is a `.page-box` among them or in that rail, never inside another section, and no rule below
+ * columns. under the profile head the parts stand in `.page-profile` instead. the donation box
+ * is a `.page-box` among them or in a campaign's rail, never inside another section, and no rule below
  * gives an ancestor of it a clip, a position or a transform. no box is sticky, the rails' and the
  * profile head's included: a box that a later step grows past the screen's height scrolls with the
  * page, so its lower edge and what stands under it can always be reached.
@@ -1099,76 +1097,451 @@ body {
 	background: var(--page-band);
 }
 
-/* the Donation page under its profile head (./page-view.tsx, ./sections/profile.tsx), drawn under
-   the site nav in the card, the letter or the feature its content picks
-   ($lib/page/profile-shape.ts), from parts of its own in `.page-profile`. the root carries
-   `data-profile` beside `data-layout`. its name and its box carry the campaign's `title` and `box`
-   areas, which the campaign card's rules above give a margin, so the rule after the column's takes
-   that margin back. in the card the box's column is `--page-profile-box` wide and its card fills
-   it; in the letter and the feature the card is held to `--page-box` below 60rem, as a campaign's
-   is, and fills the `--page-box` rail from 60rem.
+/* the Donation page under its profile head (./page-view.tsx, ./sections/profile.tsx), in the letter
+   or the feature its content picks ($lib/page/profile-shape.ts). the root carries `data-profile`
+   beside `data-layout`. every part stands in one grid, `.page-profile`, whose attributes are the
+   page view's; its edges are the site nav's and the site footer's own, so its gutter and its width
+   are its own names rather than the page's.
 
-   the card is one column `--page-profile-box` wide at every width, centred: the banner, the name,
-   About us, then the box, `--page-gap-group` apart. the logo stands over the banner's foot by
-   `--page-profile-logo-lift`, inset `--page-profile-logo-inset`, so its block-start margin takes
-   back the gap above it too; with no banner it stands beside the
-   name. a wordmark, a logo the site nav would let stand in for the name (`data-wide`,
-   ./page-view.tsx), keeps the square's height, is drawn whole at its own width, and stands over the
-   name rather than beside it. the EIN is the quiet ink on the wash. */
-.page[data-profile][data-layout='card'] .page-in {
-	max-inline-size: calc(var(--page-profile-box) + 2 * var(--page-gutter));
+   below 60rem it is one column in source order. from there the box stands in a column of its own,
+   `--page-box` wide, and every row is named: `top` a banner or a cover, `who` the name, `words` the
+   short words, `beside` what stands under them beside the box, `rest` and after what stands under
+   both columns. the box spans the rows from its own start to `rest`, and `under`, the one flexible
+   row, takes whatever height it has over the column beside it: so the parts beside it hold still
+   when it arrives and when a step grows it, and only what stands under both is pushed down. the rows
+   are spaced by the parts' own margins, so a row left empty adds nothing.
+
+   `--page-profile-section` is section to section, `--page-profile-step` the name's block to what
+   stands under it, and `--page-profile-measure-wide` the widest line of words. the EIN is the quiet
+   ink on the wash. */
+.page[data-profile] .page-body {
+	padding-block: 0;
 }
 
 .page-profile {
-	display: flex;
-	flex-direction: column;
-	gap: var(--page-gap-group);
-	min-inline-size: 0;
+	--page-profile-width: 80rem;
+	--page-profile-gutter: 1.25rem;
+	--page-profile-lead-in: 1.25rem;
+	--page-profile-section: 3rem;
+	--page-profile-step: 2rem;
+	--page-profile-rest: 1rem;
+	--page-profile-col-gap: 4rem;
+	--page-profile-under-heading: 0.75rem;
+	--page-profile-measure-wide: 42rem;
+	/* the cover: its photo's height, how far the box stands over its foot, and the inset of the
+	   brand's band. */
+	--page-profile-photo: calc(100cqi / 3);
+	--page-profile-photo-over: 12.5rem;
+	--page-profile-band: 1.5rem;
+	--page-profile-logo-lift: 2.25rem;
+	/* the mark to the name, the name to the EIN, and the EIN to the short words. */
+	--page-profile-mark-gap: 0.75rem;
+	--page-profile-foot-gap: 1rem;
+	--page-profile-ein-gap: 0.25rem;
+	--page-profile-words-gap: 0.75rem;
+	/* the short words and what stands beneath them, which is a story's size too. */
+	--page-profile-lead: 1.125rem;
+	--page-profile-lh-lead: 1.75rem;
+	--page-profile-text: 1rem;
+	--page-profile-lh-text: 1.5rem;
+	--page-profile-beneath-gap: 0.5rem;
+	--page-profile-par: 1rem;
+	--page-profile-name-long: 1.5rem;
+	--page-profile-lh-name-long: 2rem;
+	/* the videos' grid and the messages' cards. */
+	--page-profile-tiles: 1.25rem;
+	--page-profile-cards: 1.5rem;
+	--page-profile-card-inset: 1.25rem;
+	--page-profile-note-gap: 0.5rem;
+
+	box-sizing: border-box;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	max-inline-size: var(--page-profile-width);
+	margin-inline: auto;
+	padding-block: var(--page-profile-lead-in) var(--page-profile-section);
+	padding-inline: var(--page-profile-gutter);
 }
 
 .page-profile > * {
+	grid-column: 1 / -1;
 	min-inline-size: 0;
+	margin-block-start: var(--page-profile-section);
 }
 
-.page[data-profile] :is(.page-profile-name, .page-box) {
-	margin: 0;
+.page-profile > :is(.page-profile-banner, .page-profile-cover, .page-profile-who) {
+	margin-block-start: 0;
 }
 
-.page[data-profile][data-layout='card'] .page-box [data-gift-form] {
+.page-profile > .page-box {
+	margin-block-start: var(--page-profile-step);
+}
+
+.page-profile > .page-profile-words {
+	margin-block-start: var(--page-profile-words-gap);
+}
+
+.page-profile > [data-area='about-rest'] {
+	margin-block-start: var(--page-profile-rest);
+}
+
+.page-profile .page-box [data-gift-form] {
 	max-inline-size: none;
 }
 
-@container page (min-width: 60rem) {
-	.page[data-profile] .page-box [data-gift-form] {
-		max-inline-size: none;
-	}
+.page-profile:is([data-head='photo'], [data-head='band']) {
+	padding-block-start: 0;
 }
 
+/* a picture holds its place at its own ratio before it arrives. `clip` and not `hidden`, which would
+   let the banner's row shrink under it. */
 .page-profile-banner {
-	overflow: hidden;
-	aspect-ratio: var(--page-profile-banner-ratio);
+	overflow: clip;
+	aspect-ratio: 4 / 1;
 	background: var(--_n3);
 	border-radius: var(--page-plane-radius);
 }
 
+.page-profile-cover {
+	display: grid;
+	grid-template: 100% / 100%;
+	justify-self: center;
+	overflow: hidden;
+	inline-size: 100cqi;
+	block-size: var(--page-profile-photo);
+	background: var(--_n3);
+}
+
+/* the brand's own band is as tall as the name's block, which stands on it: the band spans the
+   block's rows, and the first and the last of them carry its inset. */
+.page-profile[data-head='band'] > .page-profile-cover {
+	grid-row: 1;
+	align-self: stretch;
+	block-size: auto;
+	background: var(--_p);
+}
+
+.page-profile[data-head='band'] > .page-profile-who {
+	grid-row: 1;
+	padding-block: var(--page-profile-band);
+}
+
+.page-profile[data-head='band'] > :is(.page-profile-who, .page-profile-words) {
+	--page-quiet: var(--_on-p);
+
+	color: var(--_on-p);
+}
+
+.page-profile[data-head='band']:has(> .page-profile-words) > .page-profile-cover {
+	grid-row: 1 / 3;
+}
+
+.page-profile[data-head='band']:has(> .page-profile-words) > .page-profile-who {
+	padding-block-end: 0;
+}
+
+.page-profile[data-head='band'] > .page-profile-words {
+	grid-row: 2;
+	padding-block-end: var(--page-profile-band);
+}
+
+@container page (min-width: 48rem) {
+	.page-profile {
+		--page-profile-gutter: 2.5rem;
+		--page-profile-photo: min(25cqi, 30rem);
+		--page-profile-tiles: 1.5rem;
+	}
+}
+
+@container page (min-width: 60rem) {
+	.page-profile {
+		--page-profile-lead-in: 2.5rem;
+		--page-profile-section: 4rem;
+		--page-profile-step: 2.5rem;
+		--page-profile-rest: 2.5rem;
+		--page-profile-band: 3rem;
+		--page-profile-logo: 5rem;
+		--page-profile-logo-lift: 3rem;
+		--page-profile-initials: 1.875rem;
+		--page-profile-mark-gap: 1rem;
+		--page-profile-words-gap: 1.25rem;
+		--page-profile-lead: 1.5rem;
+		--page-profile-lh-lead: 2rem;
+		--page-profile-text: 1.125rem;
+		--page-profile-lh-text: 1.75rem;
+		--page-profile-beneath-gap: 1rem;
+		--page-profile-name: 2.75rem;
+		--page-profile-lh-name: 3rem;
+		--page-profile-name-long: 2.5rem;
+		--page-profile-lh-name-long: 2.75rem;
+		--page-profile-note-gap: 0.625rem;
+		/* the fade behind a heading on the cover's photo, measured from the box's column: whole from a
+		   step inside that column's start to the page's end, and gone before the words' column. */
+		--page-profile-box-start: calc(
+			(100cqi - min(100cqi, var(--page-profile-width))) /
+			2 +
+			var(--page-profile-gutter) +
+			var(--page-box)
+		);
+		/* raw-colour-ok: laid over a photo, so a solid shade would hide it; the header says why */
+		--page-profile-fade: linear-gradient(
+			to left,
+			oklch(0.18 0.01 260 / 0.76) calc(var(--page-profile-box-start) - 1.5rem),
+			transparent calc(var(--page-profile-box-start) + 11rem)
+		);
+
+		grid-template-columns: minmax(0, 1fr) var(--page-box);
+		/* `fit-content(0)` keeps the name's rows at their own height where the box spans them and no
+		   flexible row, which is a lone video beside it with the entry card under it. */
+		grid-template-rows:
+			[top] fit-content(0) [who] fit-content(0) [words] fit-content(0) [beside] auto
+			[under] 1fr [rest] auto [videos] auto [messages] auto [fundraise] auto;
+		column-gap: var(--page-profile-col-gap);
+		align-items: start;
+	}
+
+	.page-profile[data-head='open'] {
+		--page-profile-lead-in: 4rem;
+		--page-profile-words-gap: 2rem;
+	}
+
+	.page-profile[data-head='open'][data-alone] {
+		--page-profile-lead-in: 6rem;
+	}
+
+	.page-profile:not([data-head='banner']) {
+		--page-profile-logo: 6rem;
+	}
+
+	.page-profile[data-head='photo'] {
+		--page-profile-mark-gap: 1.25rem;
+	}
+
+	/* the name alone at the head of its column, on the open ground or the band. */
+	.page-profile:is([data-head='open'], [data-head='band']) {
+		--page-profile-mark-gap: 1.5rem;
+		--page-profile-ein-gap: 0.5rem;
+		--page-profile-name-long: 2.25rem;
+		--page-profile-lh-name-long: 2.5rem;
+	}
+
+	/* the name beside its mark, over a story or a lone video. */
+	.page-profile[data-head='open']:is([data-words='story'], [data-video='beside']) {
+		--page-profile-ein-gap: 0.25rem;
+		--page-profile-words-gap: 1.25rem;
+		--page-profile-name: 2.5rem;
+		--page-profile-lh-name: 2.75rem;
+	}
+
+	.page-profile > .page-profile-banner {
+		grid-column: 1;
+		grid-row: top;
+	}
+
+	.page-profile > .page-profile-cover {
+		grid-row: top;
+	}
+
+	.page-profile > .page-profile-who {
+		grid-column: 1;
+		grid-row: who;
+	}
+
+	.page-profile > .page-profile-words {
+		grid-column: 1;
+		grid-row: words;
+	}
+
+	.page-profile > .page-box {
+		grid-column: 2;
+		grid-row: who / rest;
+		margin-block-start: 0;
+	}
+
+	.page-profile[data-head='banner'] > .page-box {
+		grid-row-start: top;
+	}
+
+	.page-profile > [data-area='about'] {
+		grid-column: 1;
+		grid-row: beside;
+		margin-block-start: var(--page-profile-step);
+	}
+
+	.page-profile > [data-area='about-rest'] {
+		grid-row: rest;
+	}
+
+	.page-profile > [data-area='videos'] {
+		grid-row: videos;
+	}
+
+	.page-profile > [data-area='messages'] {
+		grid-row: messages;
+	}
+
+	.page-profile > [data-area='fundraise'] {
+		grid-row: fundraise;
+	}
+
+	.page-profile[data-video='beside'] > [data-area='videos'] {
+		grid-column: 1;
+		grid-row: beside / rest;
+		margin-block-start: var(--page-profile-step);
+	}
+
+	/* with a lone video the entry card stands in the box's column: under the box where the video is
+	   beside it, and beside the video where that has a row of its own. */
+	.page-profile[data-video] > [data-area='fundraise'] {
+		grid-column: 2;
+		grid-row: videos;
+	}
+
+	.page-profile[data-video='beside'] > [data-area='fundraise'] {
+		grid-row: under;
+		margin-block-start: var(--page-profile-band);
+	}
+
+	.page-profile[data-video='beside']:has(> [data-area='fundraise']) > .page-box {
+		grid-row-end: under;
+	}
+
+	.page-profile[data-video='row']:has(> [data-area='fundraise']) > [data-area='videos'] {
+		grid-column: 1;
+	}
+
+	/* the box hangs over the photo's foot, and a heading over it stands on the photo. */
+	.page-profile[data-head='photo'] > .page-box {
+		margin-block-start: calc(-1 * var(--page-profile-photo-over));
+	}
+
+	.page-profile[data-head='photo'] .page-profile-box-heading {
+		color: var(--_n1);
+	}
+
+	.page-profile-cover[data-faded]::after {
+		content: '';
+		grid-area: 1 / 1;
+		background: var(--page-profile-fade);
+	}
+
+	.page-profile-cover > .page-photo {
+		grid-area: 1 / 1;
+	}
+
+	/* the box hangs from the band too, its heading in the band's ink. short words past a line's length
+	   stand under the band, beside the box, in the ground's ink. */
+	.page-profile[data-head='band'] > .page-box {
+		margin-block-start: var(--page-profile-band);
+	}
+
+	.page-profile[data-head='band'] .page-profile-box-heading {
+		color: var(--_on-p);
+	}
+
+	.page-profile[data-head='band'][data-words] > :is(.page-profile-cover, .page-profile-who) {
+		grid-row: who;
+	}
+
+	.page-profile[data-head='band'][data-words='line'] > .page-profile-cover {
+		grid-row: who / beside;
+	}
+
+	.page-profile[data-head='band'][data-words] > .page-profile-words {
+		grid-row: words;
+	}
+
+	.page-profile[data-head='band'][data-words='short'] > .page-profile-who {
+		padding-block-end: var(--page-profile-band);
+	}
+
+	.page-profile[data-head='band'][data-words='short'] > .page-profile-words {
+		--page-quiet: var(--_n11);
+
+		margin-block-start: var(--page-profile-step);
+		padding-block-end: 0;
+		color: var(--_n12);
+	}
+}
+
+@container page (min-width: 80rem) {
+	.page-profile:is([data-head='open'], [data-head='band']) {
+		--page-profile-name: 4rem;
+		--page-profile-lh-name: 4.25rem;
+		--page-profile-name-long: 2.75rem;
+		--page-profile-lh-name-long: 3rem;
+	}
+
+	.page-profile[data-head='open']:is([data-words='story'], [data-video='beside']) {
+		--page-profile-name: 3.25rem;
+		--page-profile-lh-name: 3.5rem;
+		--page-profile-name-long: 2.5rem;
+		--page-profile-lh-name-long: 2.75rem;
+	}
+
+	.page-profile[data-words='line'] {
+		--page-profile-lead: 2.25rem;
+		--page-profile-lh-lead: 2.5rem;
+	}
+
+	.page-profile[data-head='band'][data-words='line'] {
+		--page-profile-lead: 1.75rem;
+	}
+}
+
+@container page (min-width: 96rem) {
+	.page-profile {
+		--page-profile-width: 96rem;
+	}
+}
+
+/* the mark over the name, or beside it where the page view's attributes say so from 60rem. a
+   wordmark, a logo the site nav would let stand in for the name (`data-wide`, ./page-view.tsx),
+   keeps the square's height, is drawn whole at its own width, and always stands over the name. */
 .page-profile-id {
 	display: flex;
 	align-items: flex-start;
 	gap: var(--_sp4);
 }
 
-.page-profile-id:has(> [data-wide]),
-.page[data-layout='card'] .page-profile-banner + .page-profile-who .page-profile-id {
+.page-profile-id:has(> [data-wide]) {
 	flex-direction: column;
 }
 
-.page[data-layout='card']
-	.page-profile-banner
-	+ .page-profile-who
-	:is(.page-profile-logo, .page-profile-badge) {
-	max-inline-size: calc(100% - var(--page-profile-logo-inset));
-	margin-block-start: calc(-1 * (var(--page-profile-logo-lift) + var(--page-gap-group)));
-	margin-inline-start: var(--page-profile-logo-inset);
+.page-profile .page-profile-id {
+	flex-direction: column;
+	gap: var(--page-profile-mark-gap);
+}
+
+@container page (min-width: 60rem) {
+	.page-profile[data-head='open']:is([data-words='story'], [data-video='beside'])
+		.page-profile-id:not(:has(> [data-wide])) {
+		flex-direction: row;
+		align-items: center;
+		gap: var(--page-gap-item);
+	}
+}
+
+/* on a banner or the cover's photo the mark stands over its foot, in a step-1 ring; a name with no
+   mark stands under it. */
+.page-profile:is([data-head='banner'], [data-head='photo'])
+:is(.page-profile-logo, .page-profile-badge) {
+	margin-block-start: calc(-1 * var(--page-profile-logo-lift));
+	box-shadow: 0 0 0 var(--_border) var(--page-plane);
+}
+
+.page-profile:is([data-head='banner'], [data-head='photo']) .page-profile-names:first-child {
+	margin-block-start: var(--page-profile-foot-gap);
+}
+
+/* on the brand's band the badge is the band's pair turned over. */
+.page-profile[data-head='band'] .page-profile-badge {
+	background: var(--_on-p);
+	color: var(--_p);
+}
+
+.page-profile .page-profile-names {
+	gap: var(--page-profile-ein-gap);
 }
 
 .page-profile-logo,
@@ -1211,13 +1584,13 @@ body {
 	min-inline-size: 0;
 }
 
-/* wrapped and balanced, never cut: a name past `TITLE_LONG` (./page-view.tsx) is a step smaller
-   below 60rem, and on the feature's cover from 60rem too, where the name takes the hero size. */
+/* wrapped and balanced, never cut: a name past `TITLE_LONG` (./page-view.tsx) is a step smaller. */
 .page-profile-name {
 	overflow-wrap: anywhere;
 	font-family: var(--page-font-display);
 	font-size: var(--page-profile-name);
 	line-height: var(--page-profile-lh-name);
+	letter-spacing: var(--page-tracking-display);
 	font-weight: var(--page-w-display);
 	text-wrap: balance;
 }
@@ -1366,207 +1739,55 @@ body {
 	color: var(--_on-p);
 }
 
-/* About us in the card and the letter: a section heading over plain prose at the reading measure.
-   the feature's is the campaign's closing band, outside `.page-profile`. */
-.page-profile .page-about .page-label {
-	margin-block-end: var(--_sp3);
-	font-family: var(--page-font-display);
-	font-weight: var(--page-w-display);
-	font-size: var(--page-profile-subhead);
-	line-height: var(--page-profile-lh-subhead);
-	letter-spacing: normal;
-	text-transform: none;
-	color: var(--_n12);
-}
-
-.page-profile :is(.page-about-statement, .page-about-beneath) {
-	max-inline-size: var(--page-profile-measure);
-	font-size: var(--_t-md);
-	line-height: var(--_lh-body);
-	letter-spacing: normal;
-	font-weight: var(--_w-normal);
+/* the organisation's words under the profile head (./sections/about-us.tsx): short words with no
+   heading, each paragraph sized on itself so its block's gap is the page's, or a story under the
+   section heading. what a story runs on to stands in two columns under the box, no paragraph cut
+   between them. */
+.page-profile :is(.page-profile-words, .page-profile-story) p {
+	max-inline-size: var(--page-profile-measure-wide);
+	font-size: var(--page-profile-text);
+	line-height: var(--page-profile-lh-text);
 	text-wrap: pretty;
-	color: var(--_n12);
+	overflow-wrap: anywhere;
 }
 
-.page-profile .page-about-beneath {
-	margin-block-start: var(--_sp4);
+.page-profile :is(.page-profile-words, .page-profile-story) p + p {
+	margin-block-start: var(--page-profile-par);
 }
 
-/* the letter. on a phone, in source order: the banner, the name, the box, then About us, the
-   videos and the messages, each section `--page-profile-gap` under the one before. wide, the box
-   stands alone in a `--page-box` rail beside a reading column held to `--page-measure`, the rail's
-   top on the name's, and the column is spaced by margins rather than a row gap, so a row left
-   empty adds nothing. */
-.page[data-layout='letter']
-	.page-profile
-	> :is([data-area='about'], [data-area='videos'], [data-area='messages']) {
-	margin-block-start: calc(var(--page-profile-gap) - var(--page-gap-group));
+.page-profile .page-profile-lead p {
+	font-size: var(--page-profile-lead);
+	line-height: var(--page-profile-lh-lead);
+	text-wrap: balance;
 }
 
-@container page (min-width: 60rem) {
-	.page[data-layout='letter'] .page-profile {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) var(--page-box);
-		grid-template-rows: repeat(5, auto) 1fr;
-		column-gap: var(--page-col-gap);
-		row-gap: 0;
-		align-items: start;
-	}
-
-	.page[data-layout='letter'] .page-profile > * {
-		grid-column: 1;
-		max-inline-size: var(--page-measure);
-	}
-
-	.page[data-layout='letter'] .page-profile > .page-profile-banner {
-		max-inline-size: none;
-	}
-
-	.page[data-layout='letter'] .page-profile > :not(:first-child, .page-profile-rail) {
-		margin-block-start: var(--page-profile-gap);
-	}
-
-	.page[data-layout='letter'] .page-profile-rail {
-		grid-column: 2;
-		grid-row: 1 / -1;
-		max-inline-size: none;
-	}
-
-	.page[data-layout='letter'] .page-profile-banner ~ .page-profile-rail {
-		grid-row: 2 / -1;
-		margin-block-start: var(--page-profile-gap);
-	}
-}
-
-/* the feature. on a phone the cover runs the screen's width at `--page-hero-narrow`, the logo over
-   its foot in a step-1 ring, then the name, the box, the videos and the messages; the body adds no
-   lead over the cover. wide, one grid stands the cover across the page's width with the logo, the
-   name and the EIN over its lower left, `--page-band-inset` above and below them, and the box in
-   the rail over its right side `--page-gap-lead` off its top. the box stands in the cover's row
-   with that inset under it too, so the cover grows to the box's foot; the videos and the messages
-   run across both columns below, `--page-gap-section` apart, and About us closes the page as the
-   campaign's band. a saved banner is the cover's photo under `--page-scrim`, the words over it in
-   slate 1; with none the cover is the brand's solid and the words its `--_on-p`, with no scrim. */
-.page[data-profile][data-layout='feature'] .page-body {
-	padding-block-start: 0;
-}
-
-.page[data-layout='feature'] .page-profile {
-	box-sizing: border-box;
-	padding-inline: var(--page-gutter);
-}
-
-.page-profile-cover {
-	position: relative;
-	overflow: hidden;
-	block-size: var(--page-hero-narrow);
-	margin-inline: calc(-1 * var(--page-gutter));
-	background: var(--_n3);
-}
-
-.page-profile-cover[data-cover='none'] {
-	background: var(--_p);
-}
-
-.page-profile-cover .page-photo {
-	position: absolute;
-	inset: 0;
-}
-
-.page[data-layout='feature'] .page-profile-id {
-	flex-direction: column;
-}
-
-/* the cover is positioned, so it paints over a static mark lifted onto its foot: the mark stacks
-   itself above, a leaf beside the box and never its ancestor. */
-.page-profile-cover + .page-profile-who :is(.page-profile-logo, .page-profile-badge) {
-	position: relative;
-	z-index: 1;
-	margin-block-start: calc(-1 * (var(--page-profile-logo-lift) + var(--page-gap-group)));
-	box-shadow: 0 0 0 var(--_border) var(--page-plane);
+.page-profile-beneath {
+	margin-block-start: var(--page-profile-beneath-gap);
+	color: var(--page-quiet);
 }
 
 @container page (min-width: 60rem) {
-	.page[data-layout='feature'] .page-profile {
-		display: grid;
-		grid-template-columns:
-			[full-start] minmax(var(--page-gutter), 1fr)
-			[main-start] minmax(
-				0,
-				calc(var(--page-width) - var(--page-box) - var(--page-col-gap) - 2 * var(--page-gutter))
-			)
-			[main-end] var(--page-col-gap) [rail-start] var(--page-box) [rail-end]
-			minmax(var(--page-gutter), 1fr) [full-end];
-		grid-template-rows: minmax(var(--page-hero), auto);
-		gap: 0;
-		padding-inline: 0;
+	.page-profile > [data-area='about-rest'] {
+		columns: 2;
+		column-gap: var(--page-profile-col-gap);
+		max-inline-size: calc(2 * var(--page-profile-measure-wide) + var(--page-profile-col-gap));
 	}
 
-	.page[data-layout='feature'] .page-profile > * {
-		grid-column: main-start / rail-end;
-		margin-block-start: var(--page-gap-section);
+	.page-profile > [data-area='about-rest'] > p {
+		break-inside: avoid;
 	}
+}
 
-	.page[data-layout='feature'] .page-profile > .page-profile-cover {
-		grid-column: full-start / full-end;
-		grid-row: 1;
-		block-size: auto;
-		margin: 0;
-	}
-
-	.page-profile-cover[data-cover='photo']::after {
-		content: '';
-		position: absolute;
-		inset: 0;
-		background: var(--page-scrim);
-	}
-
-	.page[data-layout='feature'] .page-profile > .page-profile-who {
-		--page-quiet: var(--_n1);
-		--page-profile-logo: var(--page-profile-logo-hero);
-		--page-profile-initials: var(--page-profile-initials-hero);
-		--page-profile-name: var(--page-profile-name-hero);
-		--page-profile-lh-name: var(--page-profile-lh-name-hero);
-
-		z-index: 1;
-		grid-column: main-start / main-end;
-		grid-row: 1;
-		align-self: end;
-		margin: 0;
-		padding-block: var(--page-band-inset);
-		color: var(--_n1);
-	}
-
-	.page[data-layout='feature'] .page-profile-cover[data-cover='none'] + .page-profile-who {
-		--page-quiet: var(--_on-p);
-
-		color: var(--_on-p);
-	}
-
-	.page[data-layout='feature'] .page-profile-id {
-		gap: var(--page-gap-item);
-	}
-
-	.page-profile-cover + .page-profile-who :is(.page-profile-logo, .page-profile-badge) {
-		margin-block-start: 0;
-	}
-
-	/* the rail stands on the cover, so its own text, a heading saved for the page, takes the cover's
-	   ink as the who beside it does: slate 1 on the photo's scrim, `--_on-p` on the brand's solid. the
-	   donation card is a plate that sets its own slate 12. */
-	.page[data-layout='feature'] .page-profile > .page-profile-rail {
-		z-index: 2;
-		grid-column: rail-start / rail-end;
-		grid-row: 1;
-		align-self: start;
-		margin-block: var(--page-gap-lead);
-		color: var(--_n1);
-	}
-
-	.page[data-layout='feature'] .page-profile-cover[data-cover='none'] ~ .page-profile-rail {
-		color: var(--_on-p);
-	}
+/* one gap under every heading of the profile head. */
+.page-profile
+:is(
+	.page-profile-heading,
+	.page-profile-box-heading,
+	.page-videos-heading,
+	.page-messages-heading
+) {
+	margin-block-end: var(--page-profile-under-heading);
+	overflow-wrap: anywhere;
 }
 
 /* Messages from donors (./sections/messages.tsx): a heading over a plane that clips its list, each
@@ -1574,6 +1795,7 @@ body {
    shown. the plane is the page's plane recipe; the band is slate 2, because the count on it is the
    quiet ink, which stands only on slate 1 and 2. */
 .page-messages-heading,
+.page-profile-heading,
 .page-videos-heading {
 	margin-block-end: var(--_sp3);
 	font-family: var(--page-font-display);
@@ -1673,44 +1895,26 @@ body {
 	gap: var(--_sp2);
 }
 
-/* the entry card that starts a supporter's fundraiser ($lib/supporter/public/entry-card.tsx): a
-   plane holding a heading, one sentence, and one secondary press with its note beside it. on a
-   phone the press runs the card's width and the note wraps under it; from 30rem they share a row.
-   it stands a section's step below the whole layout, messages included. under a campaign or the
-   Donation page's own layout it is held to `--page-fundraise-width` at the layout's start. under
-   the profile head it is as wide as the column it follows: the layout's whole width in the card
-   layout and the feature layout, and from 60rem in the letter layout the reading column alone, on
-   its own tracks and held to its measure, so it never runs under the box's rail. the press is the
-   registry's, linked beside this sheet, and its ring the registry's; its ink is restated below,
-   since the page's link ink outranks the variant's. */
+/* the ask to start a supporter's fundraiser ($lib/supporter/public/entry-card.tsx): a heading, one
+   sentence, and one secondary press with its note. under a campaign or the Donation page's own
+   layout it stands on a plane, a section's step below the layout at its start and held to
+   `--page-fundraise-width`, the note beside the press from 30rem. under the profile head it stands on
+   the page's ground, the press as wide as its column and the note centred under it: stacked, and from
+   60rem the words and the press on the grid's two columns, unless a lone video leaves it one. the
+   press is the registry's, linked beside this sheet, and its ring the registry's; its ink is restated
+   above, since the page's link ink outranks the variant's. */
 .page-fundraise-area {
 	margin-block-start: var(--page-gap-section);
 }
 
-.page:not([data-profile]) .page-fundraise-area > .page-fundraise {
-	max-inline-size: var(--page-fundraise-width);
-}
-
-@container page (min-width: 60rem) {
-	.page[data-profile][data-layout='letter'] .page-fundraise-area {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) var(--page-box);
-		column-gap: var(--page-col-gap);
-	}
-
-	.page[data-profile][data-layout='letter'] .page-fundraise-area > .page-fundraise {
-		max-inline-size: var(--page-measure);
-	}
-}
-
 .page-fundraise {
-	display: flex;
-	flex-direction: column;
-	gap: var(--_sp4);
-	padding: var(--page-fundraise-inset);
-	background: var(--page-plane);
-	border: var(--_border) solid var(--page-plane-edge);
-	border-radius: var(--page-plane-radius);
+	display: grid;
+	gap: var(--page-gap-item);
+}
+
+.page-fundraise-words {
+	display: grid;
+	gap: var(--_sp2);
 }
 
 .page-fundraise-heading {
@@ -1722,19 +1926,15 @@ body {
 	text-wrap: balance;
 }
 
-.page-fundraise > p {
-	max-inline-size: var(--page-profile-measure);
+.page-fundraise-words > p {
+	max-inline-size: var(--page-profile-measure-wide);
+	overflow-wrap: anywhere;
 }
 
 .page-fundraise-act {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--_sp3) var(--_sp4);
-}
-
-.page-fundraise-act > .ds-btn {
-	inline-size: 100%;
+	display: grid;
+	gap: var(--_sp3);
+	text-align: center;
 }
 
 .page-fundraise-note {
@@ -1743,8 +1943,45 @@ body {
 	color: var(--page-quiet);
 }
 
+@container page (min-width: 60rem) {
+	.page-profile:not([data-video]) .page-fundraise {
+		grid-template-columns: minmax(0, 1fr) var(--page-box);
+		column-gap: var(--page-profile-col-gap);
+		align-items: center;
+	}
+}
+
+.page-fundraise-boxed {
+	gap: var(--_sp4);
+	max-inline-size: var(--page-fundraise-width);
+	padding: var(--page-fundraise-inset);
+	background: var(--page-plane);
+	border: var(--_border) solid var(--page-plane-edge);
+	border-radius: var(--page-plane-radius);
+}
+
+.page-fundraise-boxed > .page-fundraise-words {
+	gap: var(--_sp4);
+}
+
+.page-fundraise-boxed > .page-fundraise-words > p {
+	max-inline-size: var(--page-profile-measure);
+}
+
+.page-fundraise-boxed > .page-fundraise-act {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--_sp3) var(--_sp4);
+	text-align: start;
+}
+
+.page-fundraise-boxed > .page-fundraise-act > .ds-btn {
+	inline-size: 100%;
+}
+
 @container page (min-width: 30rem) {
-	.page-fundraise-act > .ds-btn {
+	.page-fundraise-boxed > .page-fundraise-act > .ds-btn {
 		inline-size: auto;
 	}
 }
@@ -1756,7 +1993,7 @@ body {
 .page-videos-grid {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	gap: var(--page-videos-gap);
+	gap: var(--page-profile-tiles);
 }
 
 .page-video {
@@ -1841,7 +2078,7 @@ body {
 	display: grid;
 	justify-items: center;
 	gap: var(--_sp1);
-	padding: var(--_sp4);
+	padding: var(--_sp2) var(--_sp4);
 	text-align: center;
 }
 
@@ -1886,7 +2123,8 @@ body {
 }
 
 /* two columns from 48rem of page width; an odd count opens with one video across both, so no row
-   is short. */
+   is short. from 60rem the count sets the row, in twelfths: two, three or four across, five as two
+   over three and six as two rows of three. */
 @container page (min-width: 48rem) {
 	.page-videos-grid {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1897,29 +2135,82 @@ body {
 	}
 }
 
-/* the feature's videos stand in one row of up to four from 60rem, four abreast where there are
-   more, every one the same width. */
 @container page (min-width: 60rem) {
-	.page[data-layout='feature'] .page-profile .page-videos-grid {
-		grid-template-columns: none;
-		grid-auto-flow: column;
-		grid-auto-columns: minmax(0, 1fr);
+	.page-videos-grid {
+		grid-template-columns: repeat(12, minmax(0, 1fr));
 	}
 
-	.page[data-layout='feature'] .page-profile .page-videos-grid:has(> :nth-child(4)) {
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-		grid-auto-flow: row;
+	.page-video,
+	.page-video:first-child:nth-last-child(odd) {
+		grid-column: span 4;
 	}
 
-	.page[data-layout='feature'] .page-profile .page-video:first-child:nth-last-child(odd) {
-		grid-column: auto;
+	.page-video:first-child:nth-last-child(4),
+	.page-video:first-child:nth-last-child(4) ~ .page-video {
+		grid-column: span 3;
+	}
+
+	.page-video:first-child:nth-last-child(2),
+	.page-video:nth-child(2):last-child,
+	.page-video:first-child:nth-last-child(5),
+	.page-video:nth-child(2):nth-last-child(4) {
+		grid-column: span 6;
+	}
+
+	.page-video:only-child:first-child {
+		grid-column: 1 / -1;
+	}
+
+	/* a lone video on a row of its own: its title stands on the box's column beside it, unless the
+	   entry card stands there. */
+	.page-profile[data-video='row']:not(:has(> [data-area='fundraise'])) .page-video {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) var(--page-box);
+		column-gap: var(--page-profile-col-gap);
+	}
+
+	.page-profile[data-video='row']:not(:has(> [data-area='fundraise'])) .page-video-caption {
+		align-content: start;
+		margin-block-start: 0;
+	}
+
+	.page-profile[data-video='row']:not(:has(> [data-area='fundraise'])) .page-video-title {
+		font-family: var(--page-font-display);
+		font-size: var(--page-profile-subhead);
+		line-height: var(--page-profile-lh-subhead);
+		font-weight: var(--page-w-display);
+	}
+
+	.page-profile[data-video='row']:not(:has(> [data-area='fundraise'])) .page-video-length {
+		font-size: var(--_t-sm);
+		line-height: var(--page-profile-lh-small);
 	}
 }
 
-/* messages as cards (`shape: 'cards'`, the feature's) from 48rem: each message a plane of its own,
-   two abreast and three from 60rem, `--page-gap-item` apart, and the count and Show more on the
-   wash under them, at their start. below 48rem they are the list on one plane. */
-@container page (min-width: 48rem) {
+/* messages under the profile head (`shape: 'cards'`): a list in one box, each date under its name,
+   and from 60rem each message a plane of its own, two abreast where there are two and three
+   otherwise, the count and Show more on the wash under them. a lone message is drawn in no box. */
+[data-shape='cards'] .page-messages-row {
+	align-content: start;
+	padding: 0;
+}
+
+[data-shape='cards'] .page-messages-by {
+	display: grid;
+}
+
+[data-shape='cards'] .page-messages-note {
+	max-inline-size: var(--page-profile-measure-wide);
+	margin-block-start: calc(var(--page-profile-note-gap) - var(--_sp1));
+}
+
+[data-shape='cards'] > .page-messages-plane > .page-messages-list {
+	display: grid;
+	gap: var(--page-profile-cards);
+	padding: var(--page-profile-card-inset);
+}
+
+@container page (min-width: 60rem) {
 	[data-shape='cards'] > .page-messages-plane {
 		overflow: visible;
 		background: none;
@@ -1927,14 +2218,19 @@ body {
 		border-radius: 0;
 	}
 
-	[data-shape='cards'] .page-messages-list {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: var(--page-gap-item);
+	[data-shape='cards'] > .page-messages-plane > .page-messages-list {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		padding: 0;
 	}
 
-	[data-shape='cards'] .page-messages-row {
-		align-content: start;
+	[data-shape='cards']
+		> .page-messages-plane
+		> .page-messages-list:has(> :nth-child(2):last-child) {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	[data-shape='cards'] > .page-messages-plane .page-messages-row {
+		padding: var(--page-profile-card-inset);
 		background: var(--page-plane);
 		border: var(--_border) solid var(--page-plane-edge);
 		border-radius: var(--page-plane-radius);
@@ -1942,15 +2238,9 @@ body {
 
 	[data-shape='cards'] .page-messages-foot {
 		justify-content: flex-start;
-		margin-block-start: var(--page-gap-item);
+		margin-block-start: var(--page-profile-cards);
 		padding: 0;
 		background: none;
-	}
-}
-
-@container page (min-width: 60rem) {
-	[data-shape='cards'] .page-messages-list {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
 }
 

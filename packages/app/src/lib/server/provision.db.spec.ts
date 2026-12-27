@@ -148,7 +148,7 @@ describe('db:provision', () => {
 			await client.execute('select suggested_amounts, min_minor, max_minor from form')
 		).rows[0];
 		expect({ ...giving }).toEqual({
-			suggested_amounts: '[2500,5000,10000,25000]',
+			suggested_amounts: '[2500,5000,10000,25000,50000]',
 			min_minor: 100,
 			max_minor: 1000000
 		});

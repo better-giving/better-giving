@@ -8,7 +8,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { ShownVideo } from '../../page/videos';
 import { clock, playLabel, Videos } from './videos';
 
-// Videos on /donate, over the profile's videos: nothing with none, a figure per video with its
+// Videos on `/`, over the profile's videos: nothing with none, a figure per video with its
 // poster and play press, a caption with the length only where known, and a press through loading
 // to the player or to the failed face. the player's frame never loads a page here: happy-dom is
 // told not to, and its `load` is dispatched by hand.
@@ -59,6 +59,19 @@ describe('the videos section', () => {
 		expect(heading?.textContent).toBe('Videos');
 		expect(section?.getAttribute('aria-labelledby')).toBe(heading?.id);
 		expect(host.querySelectorAll('figure')).toHaveLength(3);
+	});
+
+	// a lone video's title stands with it, so the heading is said and not shown.
+	it('keeps the heading for a screen reader alone over one video, and shows it over more', () => {
+		const heading = (videos: readonly ShownVideo[]) => {
+			const host = mount(videos);
+			const found = host.querySelector('h2');
+			expect(host.querySelector('section')?.getAttribute('aria-labelledby')).toBe(found?.id);
+			return found;
+		};
+		expect(heading([PANTRY])?.textContent).toBe('Videos');
+		expect(heading([PANTRY])?.classList.contains('vh')).toBe(true);
+		expect(heading([PANTRY, RENT])?.classList.contains('vh')).toBe(false);
 	});
 
 	it('shows at most six videos', () => {

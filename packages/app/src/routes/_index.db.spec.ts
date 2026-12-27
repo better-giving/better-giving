@@ -213,15 +213,15 @@ describe('GET / on a fresh deployment', () => {
 describe('the organisation’s mission and vision on /', () => {
 	const VISION = 'No family on Elm Street goes hungry.';
 
-	it('are the page’s, drawn in About us', async () => {
+	it('are the page’s, drawn under the name where they are short', async () => {
 		await donationPageShowing(db, { mission: MISSION, vision: VISION });
 
 		const answered = await visit();
 		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
 		expect(answered.data.view.org).toMatchObject({ mission: MISSION, vision: VISION });
-		const about = area(markup(answered.data), 'about');
-		expect(about).toContain(MISSION);
-		expect(about).toContain(VISION);
+		const words = area(markup(answered.data), 'words');
+		expect(words).toContain(MISSION);
+		expect(words).toContain(VISION);
 	});
 
 	it('leave a vision the page holds none of out', async () => {
@@ -230,14 +230,18 @@ describe('the organisation’s mission and vision on /', () => {
 		const answered = await visit();
 		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
 		expect(answered.data.view.org).toMatchObject({ mission: MISSION, vision: null });
-		expect(area(markup(answered.data), 'about')).not.toContain('Our vision');
+		const words = area(markup(answered.data), 'words');
+		expect(words).toContain(MISSION);
+		expect(words).not.toContain('page-profile-beneath');
 	});
 
-	it('draw no About us where the page holds neither', async () => {
+	it('draw nothing where the page holds neither', async () => {
 		const answered = await visit();
 		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
 		expect(answered.data.view.org).toMatchObject({ mission: null, vision: null });
-		expect(area(markup(answered.data), 'about')).toBe('');
+		const html = markup(answered.data);
+		expect(area(html, 'words')).toBe('');
+		expect(area(html, 'about')).toBe('');
 	});
 });
 

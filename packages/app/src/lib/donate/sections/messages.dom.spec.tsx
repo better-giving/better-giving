@@ -74,6 +74,16 @@ describe('messages from donors', () => {
 		expect(more(host)).toBeNull();
 	});
 
+	it('draws a lone message among cards in no box, and one alone in a list in its box', () => {
+		const boxed = (shape: DonorMessagesProps['shape'], count: number) =>
+			mount({ initial: page(1, count, count, null), shape }).host.querySelector(
+				'.page-messages-plane'
+			) !== null;
+		expect(boxed('cards', 1)).toBe(false);
+		expect(boxed('cards', 2)).toBe(true);
+		expect(boxed('list', 1)).toBe(true);
+	});
+
 	it('dates each message by when it arrived, worded from the page’s `now`', () => {
 		const { host } = mount({ initial: page(1, 3, 3, null) });
 		const times = [...host.querySelectorAll('time')];

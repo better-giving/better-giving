@@ -1,6 +1,6 @@
 /** what the starter form offers a donor: the tiles in major units, and the bounds around them. */
 export const STARTER_GIVING = {
-	suggested_amounts: ['25', '50', '100', '250'],
+	suggested_amounts: ['25', '50', '100', '250', '500'],
 	min_minor: '1',
 	max_minor: '10000'
 };

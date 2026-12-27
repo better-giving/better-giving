@@ -7,8 +7,8 @@ import { defaultCampaign, defaultDonationPage } from '../../page/defaults';
 import { FundraiserPage } from './fundraiser-page';
 
 // the entry card that starts a supporter's fundraiser, mounted on the pages that draw it: after a
-// campaign's layout, after the Donation page's own and after its profile head's, and nowhere — with
-// nothing in its place — while the feature is off.
+// campaign's layout, after the Donation page's own and last under its profile head, and nowhere —
+// with nothing in its place — while the feature is off.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -37,7 +37,7 @@ const videos = (count: number): DonateProfile['videos'] =>
 		posterUrl: `/images/poster-${n + 1}`
 	}));
 
-/** the card: nothing beyond the name, so the layout holds no mission, no videos and no messages. */
+/** nothing beyond the name: no mission, no videos and no messages. */
 const BARE_PROFILE: DonateProfile = {
 	...PROFILE,
 	mission: null,
@@ -146,51 +146,18 @@ describe('the entry card', () => {
 	});
 
 	it.each([
-		['card', BARE_PROFILE],
-		['letter', LETTER],
-		['feature', FEATURE]
-	])(
-		'stands after the %s’s whole layout, its footer and closing parts included, on the hooks page.css sizes it by',
-		(layout, profile) => {
-			const root = mount(
-				<PageView {...props({ profile, fundraiserEntry: true, donorMessages: WIRING })} />
-			);
-			// ../../donate/page.css sizes the card under the profile head by the root's `data-layout`: the
-			// content width of a `.page-in` in the card and the feature, the letter's tracks from 60rem.
-			const page = root.querySelector<HTMLElement>('.page');
-			expect(page?.dataset.layout).toBe(layout);
-			expect(page?.hasAttribute('data-profile')).toBe(true);
-			const area = root.querySelector<HTMLElement>('[data-area="fundraise"]');
-			expect(area?.className).toBe('page-in page-fundraise-area');
-			expect(area?.parentElement?.matches('main.page-body')).toBe(true);
-			expect([...(area?.children ?? [])]).toEqual([card(root)]);
-			const all = areas(root);
-			expect(all.at(-1)).toBe('fundraise');
-			expect(all.filter((area) => area === 'fundraise')).toHaveLength(1);
-			const entry = card(root);
-			const earlier = [...root.querySelectorAll<HTMLElement>('main [data-area]')].filter(
-				(node) => node.dataset.area !== 'fundraise'
-			);
-			expect(earlier.length).toBeGreaterThan(0);
-			for (const node of earlier) {
-				expect(node.compareDocumentPosition(entry as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
-					Node.DOCUMENT_POSITION_FOLLOWING
-				);
-			}
-		}
-	);
-
-	it('draws a bare profile with the feature on as the card, then the entry card, and no more area', () => {
+		['a bare letter', BARE_PROFILE],
+		['the letter', LETTER],
+		['the feature', FEATURE]
+	])('stands once, after every other part of %s', (_, profile) => {
 		const root = mount(
-			<PageView
-				{...props({ profile: BARE_PROFILE, fundraiserEntry: true, donorMessages: WIRING })}
-			/>
+			<PageView {...props({ profile, fundraiserEntry: true, donorMessages: WIRING })} />
 		);
-		expect(card(root)).not.toBeNull();
-		expect(root.querySelector('[data-area="more"]')).toBeNull();
-		expect(root.querySelector('[data-area="messages"]')).toBeNull();
-		expect(root.querySelector('[data-area="about"]')).toBeNull();
-		expect(areas(root).at(-1)).toBe('fundraise');
+		const all = areas(root);
+		expect(all.at(-1)).toBe('fundraise');
+		expect(all.filter((area) => area === 'fundraise')).toHaveLength(1);
+		expect(all.length).toBeGreaterThan(1);
+		expect(root.querySelectorAll('a[href="/fundraise"]')).toHaveLength(1);
 	});
 
 	it('stands after a campaign’s layout, and after the Donation page’s own', () => {

@@ -52,7 +52,7 @@ const page = blocks(pageText);
 const form = blocks(formText);
 
 // the container widths a section's layout may change at, as ./page.css's header states them.
-const BREAKPOINTS = ['30rem', '48rem', '60rem'];
+const BREAKPOINTS = ['30rem', '48rem', '60rem', '80rem', '96rem'];
 
 // a seed the page sets nothing for computes its registered initial value, as the browser does.
 const seedDefaults: Scope = Object.fromEntries(
@@ -321,18 +321,18 @@ describe('every colour lands on the radix step for its job', () => {
 	// `allowed` is the steps the job may land on; a new colour declaration fails the last case until it
 	// is placed in one of these.
 	const WIDE = '@container page (min-width: 60rem)';
-	const NARROW = '@container page (min-width: 48rem)';
 	const FEATURE = ".page[data-layout='feature']";
-	const HERO = `${FEATURE} .page-profile > .page-profile-who`;
-	const HERO_OVER_FILL = `${FEATURE} .page-profile-cover[data-cover='none'] + .page-profile-who`;
-	// the rail's own text, the box heading, inherits the rail's ink.
-	const RAIL = `${FEATURE} .page-profile > .page-profile-rail`;
-	const RAIL_OVER_FILL = `${FEATURE} .page-profile-cover[data-cover='none'] ~ .page-profile-rail`;
+	const PHOTO = ".page-profile[data-head='photo']";
+	const BAND = ".page-profile[data-head='band']";
+	const ON_BAND = `${BAND} > :is(.page-profile-who, .page-profile-words)`;
+	const UNDER_BAND = `${BAND}[data-words='short'] > .page-profile-words`;
+	const CARD_ROW = "[data-shape='cards'] > .page-messages-plane .page-messages-row";
 	const OVER_FILL = `${FEATURE} .page-layout[data-cover='logo'] .page-hero-words, ${FEATURE} .page-layout[data-cover='none'] .page-hero-words`;
 	const BORDER = '6: a plane’s edge, and red 6 round a failure';
 	const RING =
 		'8: the focus ring, the registry’s ring step, in a step-1 gap where it rings a control';
 	const ON_FILL = 'the ink on a solid fill: the form’s `--_on-p`';
+	const TURNED = 'a solid fill’s pair turned over, for the initials badge on the brand’s own band';
 	const TEXT = '11 and 12: text';
 	const SCRIM =
 		'a scrim over a photo — the feature’s, and the registry’s over a poster — and slate 1 on it';
@@ -355,9 +355,9 @@ describe('every colour lands on the radix step for its job', () => {
 				'.page-profile-banner | background': 'slate-3',
 				'.page-profile-cover | background': 'slate-3',
 				'.page-profile-logo | background': 'slate-1',
-				[`${NARROW} » [data-shape='cards'] .page-messages-row | background`]: 'slate-1',
+				[`${WIDE} » ${CARD_ROW} | background`]: 'slate-1',
 				'.page-messages-plane | background': 'slate-1',
-				'.page-fundraise | background': 'slate-1',
+				'.page-fundraise-boxed | background': 'slate-1',
 				'.page-messages-foot | background': 'slate-2',
 				'.page-video-box | background': 'slate-3',
 				".page-video-box[data-face='loading'] .page-video-status | background": 'slate-3',
@@ -375,9 +375,9 @@ describe('every colour lands on the radix step for its job', () => {
 				[`${WIDE} » .page[data-layout='card'] .page-layout | border`]: 'slate-6',
 				".page-tiers[data-shape='cards'] .page-tier | border": 'slate-6',
 				'.page-profile-logo | border': 'slate-6',
-				[`${NARROW} » [data-shape='cards'] .page-messages-row | border`]: 'slate-6',
+				[`${WIDE} » ${CARD_ROW} | border`]: 'slate-6',
 				'.page-messages-plane | border': 'slate-6',
-				'.page-fundraise | border': 'slate-6',
+				'.page-fundraise-boxed | border': 'slate-6',
 				".page-video-box[data-face='error'] | border": 'red-6',
 				'.gift-card | border': 'slate-6'
 			}
@@ -389,7 +389,7 @@ describe('every colour lands on the radix step for its job', () => {
 				'.page-ground a:not(.ds-btn):focus-visible, .page-faq-question:focus-visible | box-shadow':
 					'brand-8',
 				'.page-messages-row:focus-visible | outline': 'brand-8',
-				'.page-profile-cover + .page-profile-who :is(.page-profile-logo, .page-profile-badge) | box-shadow':
+				".page-profile:is([data-head='banner'], [data-head='photo']) :is(.page-profile-logo, .page-profile-badge) | box-shadow":
 					'slate-1',
 				'.page-video-box:focus-visible | outline': 'brand-8'
 			}
@@ -400,7 +400,7 @@ describe('every colour lands on the radix step for its job', () => {
 				[`${FEATURE} .page-cover-area:empty | background`]: 'brand-9',
 				".page-cover[data-source='logo'] | background": 'brand-9',
 				'.page-profile-badge | background': 'brand-9',
-				".page-profile-cover[data-cover='none'] | background": 'brand-9'
+				[`${BAND} > .page-profile-cover | background`]: 'brand-9'
 			}
 		},
 		[ON_FILL]: {
@@ -411,9 +411,16 @@ describe('every colour lands on the radix step for its job', () => {
 				'.page-ground .page-closed a.ds-btn-primary | color': 'on-brand-9',
 				[`${WIDE} » ${OVER_FILL} | --page-quiet`]: 'on-brand-9',
 				[`${WIDE} » ${OVER_FILL} | color`]: 'on-brand-9',
-				[`${WIDE} » ${HERO_OVER_FILL} | --page-quiet`]: 'on-brand-9',
-				[`${WIDE} » ${HERO_OVER_FILL} | color`]: 'on-brand-9',
-				[`${WIDE} » ${RAIL_OVER_FILL} | color`]: 'on-brand-9'
+				[`${ON_BAND} | --page-quiet`]: 'on-brand-9',
+				[`${ON_BAND} | color`]: 'on-brand-9',
+				[`${WIDE} » ${BAND} .page-profile-box-heading | color`]: 'on-brand-9'
+			}
+		},
+		[TURNED]: {
+			allowed: ['brand-9', 'on-brand-9'],
+			at: {
+				[`${BAND} .page-profile-badge | background`]: 'on-brand-9',
+				[`${BAND} .page-profile-badge | color`]: 'brand-9'
 			}
 		},
 		[TEXT]: {
@@ -442,8 +449,9 @@ describe('every colour lands on the radix step for its job', () => {
 				'.page-share-refused-fix | color': 'slate-11',
 				'.page-profile-ein | color': 'slate-11',
 				'.page-program-of | color': 'slate-11',
-				'.page-profile .page-about .page-label | color': 'slate-12',
-				'.page-profile :is(.page-about-statement, .page-about-beneath) | color': 'slate-12',
+				'.page-profile-beneath | color': 'slate-11',
+				[`${WIDE} » ${UNDER_BAND} | --page-quiet`]: 'slate-11',
+				[`${WIDE} » ${UNDER_BAND} | color`]: 'slate-12',
 				'.page-messages-time | color': 'slate-11',
 				'.page-messages-count | color': 'slate-11',
 				'.page-fundraise-note | color': 'slate-11',
@@ -461,8 +469,8 @@ describe('every colour lands on the radix step for its job', () => {
 			}
 		},
 		// a photo has no step. a scrim over one is off the ladders: the feature's over its cover, with
-		// slate 1, radix's white, on it and the goal's track on slate 8, and the registry's `--overlay`
-		// over a video's poster, which the play press stands on.
+		// slate 1, radix's white, on it and the goal's track on slate 8, the profile head's behind a
+		// heading on its photo, and the registry's `--overlay` over a video's poster, which the play press stands on.
 		[SCRIM]: {
 			allowed: ['scrim', 'slate-1', 'slate-8'],
 			at: {
@@ -474,10 +482,8 @@ describe('every colour lands on the radix step for its job', () => {
 				[`${WIDE} » ${FEATURE} .page-hero-words .ds-progress-track | background`]: 'slate-8',
 				[`${WIDE} » ${FEATURE} .page-hero-words .ds-progress-fill | background`]: 'slate-1',
 				".page-video-box[data-face='poster']::after | background": 'scrim',
-				[`${WIDE} » .page-profile-cover[data-cover='photo']::after | background`]: 'scrim',
-				[`${WIDE} » ${HERO} | --page-quiet`]: 'slate-1',
-				[`${WIDE} » ${HERO} | color`]: 'slate-1',
-				[`${WIDE} » ${RAIL} | color`]: 'slate-1'
+				[`${WIDE} » .page-profile-cover[data-faded]::after | background`]: 'scrim',
+				[`${WIDE} » ${PHOTO} .page-profile-box-heading | color`]: 'slate-1'
 			}
 		}
 	};
@@ -528,7 +534,7 @@ describe('every colour lands on the radix step for its job', () => {
 
 	it('sets text, a border and a ring only in the jobs that draw them', () => {
 		const may: [RegExp, string[]][] = [
-			[/^color$/, [TEXT, ON_FILL, SCRIM]],
+			[/^color$/, [TEXT, ON_FILL, TURNED, SCRIM]],
 			[/^border/, [BORDER]],
 			[/^box-shadow$/, [RING]]
 		];
@@ -778,46 +784,39 @@ describe('the ground and the wash', () => {
 
 describe('the profile head’s box and logo', () => {
 	// happy-dom does no layout, so both are read off the sheet.
-	const WIDE = '@container page (min-width: 60rem)';
 
-	it('stands no box sticky, and sets the rail in its grid cell from 60rem', () => {
+	it('stands no box sticky', () => {
 		expect(page.filter(({ decls }) => decls.position === 'sticky')).toEqual([]);
-		expect(declared(page, WIDE, ".page[data-layout='letter'] .page-profile-rail")).toMatchObject({
-			'grid-column': '2',
-			'grid-row': '1 / -1'
-		});
-		expect(
-			declared(page, WIDE, ".page[data-layout='feature'] .page-profile > .page-profile-rail")
-		).toMatchObject({ 'grid-row': '1', 'align-self': 'start' });
 	});
 
-	it('stands the letter’s rail top on the name’s from 60rem, under a banner as without one', () => {
-		const who = declared(
-			page,
-			WIDE,
-			".page[data-layout='letter'] .page-profile > :not(:first-child, .page-profile-rail)"
+	// a step of the form grows past the box it opened at, so nothing around it may cut it off or
+	// hold it to the screen.
+	it('gives nothing around the profile head’s box a clip, a position or a transform', () => {
+		const around = page.filter(({ at }) =>
+			(at.at(-1) ?? '')
+				.split(',')
+				.some((one) => /\.page-(?:body|profile|box)(?:\[[^\]]*\]|:is\([^)]*\)?)*$/.test(one.trim()))
 		);
-		const rail = declared(
-			page,
-			WIDE,
-			".page[data-layout='letter'] .page-profile-banner ~ .page-profile-rail"
-		);
-		expect(rail['grid-row']).toBe('2 / -1');
-		expect(rail['margin-block-start']).toBe(who['margin-block-start']);
-		expect(
-			declared(page, WIDE, ".page[data-layout='letter'] .page-profile-rail")['margin-block-start']
-		).toBeUndefined();
+		expect(around.length).toBeGreaterThan(3);
+		const traps = [
+			'overflow',
+			'position',
+			'transform',
+			'filter',
+			'clip-path',
+			'contain',
+			'z-index'
+		];
+		for (const { at, decls } of around)
+			expect(
+				Object.keys(decls).filter((name) => traps.includes(name)),
+				at.join(' » ')
+			).toEqual([]);
 	});
 
 	it('orders the questions with the letter’s story on a phone, after its goal and lede', () => {
 		const later = page.find(({ at, decls }) => decls.order === '2' && /'story'/.test(at.join(' ')));
 		expect(later?.at.join(' ')).toContain("[data-area='faq']");
-	});
-
-	it('takes back the campaign card’s margin on the name and the box', () => {
-		expect(declared(page, '.page[data-profile] :is(.page-profile-name, .page-box)')).toEqual({
-			margin: '0'
-		});
 	});
 
 	it('draws a logo at least twice as wide as it is tall whole at its own shape, as the site nav does', () => {
@@ -826,50 +825,13 @@ describe('the profile head’s box and logo', () => {
 			'max-inline-size': '100%'
 		});
 		expect(declared(page, '.page-profile-logo[data-wide]')).toEqual({ 'inline-size': 'auto' });
-		expect(
-			declared(
-				page,
-				".page-profile-id:has(> [data-wide]), .page[data-layout='card'] .page-profile-banner + .page-profile-who .page-profile-id"
-			)['flex-direction']
-		).toBe('column');
-	});
-
-	// the cover is positioned, so a static mark lifted over its foot is painted under it; the mark
-	// stacks itself above, as a leaf, so no ancestor of the box gains a position.
-	it('stands the mark over the feature’s cover foot, stacked above it', () => {
-		const over = declared(
-			page,
-			'.page-profile-cover + .page-profile-who :is(.page-profile-logo, .page-profile-badge)'
-		);
-		const cover = declared(page, '.page-profile-cover');
-		expect(over['margin-block-start']).toMatch(/^calc\(-1 \*/);
-		expect(over.position).toBe('relative');
-		expect(over['z-index']).toMatch(/^[1-9]\d*$/);
-		expect(cover.position).toBeDefined();
-		expect(cover.position).not.toBe('static');
-		expect(cover['z-index']).toBeUndefined();
-	});
-
-	it('leaves the mark’s ancestors out of the stacking the lift needs', () => {
-		const stacks = ['position', 'isolation', 'transform', 'z-index'];
-		const endsOnAncestor = (selector: string) =>
-			/\.page-profile-(who|id)(:[\w-]+(\([^)]*\))?|\[[^\]]*\])*$/.test(selector.trim());
-		const ancestors = page.filter(
-			(b) => b.at.length === 1 && b.at[0]?.split(',').some(endsOnAncestor)
-		);
-		// the sweep reaches the rules it claims to: the id's own base rule is one of them
-		expect(ancestors.map((b) => b.decls['flex-direction'])).toContain('column');
-		for (const { at, decls } of ancestors)
-			expect(
-				Object.keys(decls).filter((name) => stacks.includes(name)),
-				at[0]
-			).toEqual([]);
+		expect(declared(page, '.page-profile-id:has(> [data-wide])')['flex-direction']).toBe('column');
 	});
 });
 
 describe('the profile head’s quiet ink', () => {
 	// the EIN is slate 11, which stands only on slate 1 or 2: on the wash, under no ground of the
-	// head's own, and on the feature's cover in that cover's own ink.
+	// head's own, and on the brand's band in that band's own ink.
 	it('stands the EIN on the wash', () => {
 		for (const selector of ['.page-profile-id', '.page-profile-names', '.page-profile-ein'])
 			expect(declared(page, selector).background, selector).toBeUndefined();
@@ -896,9 +858,11 @@ describe('the profile head’s type', () => {
 	});
 
 	it.each([
-		['About us', '.page-profile .page-about .page-label'],
 		['a heading saved for the page', '.page-profile-box-heading'],
-		['Videos and Messages from donors', '.page-messages-heading, .page-videos-heading']
+		[
+			'About us, Videos and Messages from donors',
+			'.page-messages-heading, .page-profile-heading, .page-videos-heading'
+		]
 	])('sets %s in red hat display at 700, a face the sheet registers', (_, selector) => {
 		const heading = declared(page, selector);
 		expect(heading['font-family']).toBe('var(--page-font-display)');
@@ -916,19 +880,6 @@ describe('the profile head’s type', () => {
 	it('sets the EIN on a 20px line', () => {
 		expect(declared(page, '.page-profile-ein')['line-height']).toBe('var(--page-profile-lh-small)');
 		expect(ground['--page-profile-lh-small']).toBe('1.25rem');
-	});
-
-	it('draws the feature’s hero name a step larger from 60rem, and the name elsewhere at one size', () => {
-		const hero = declared(
-			page,
-			'@container page (min-width: 60rem)',
-			".page[data-layout='feature'] .page-profile > .page-profile-who"
-		);
-		expect(hero['--page-profile-name']).toBe('var(--page-profile-name-hero)');
-		expect(ground['--page-profile-name-hero']).toBe('2.25rem');
-		const wide = declared(page, '@container page (min-width: 60rem)', '.page > .page-ground');
-		expect(wide['--page-profile-name']).toBeUndefined();
-		expect(ground['--page-profile-name']).toBe('1.875rem');
 	});
 });
 
@@ -1082,63 +1033,7 @@ describe('the sections ./page.css draws', () => {
 	});
 });
 
-describe('the entry card’s width', () => {
-	const WIDE = '@container page (min-width: 60rem)';
-	const LETTER = ".page[data-layout='letter']";
-	const PROFILE_LETTER = ".page[data-profile][data-layout='letter']";
-	const PLAIN = '.page:not([data-profile]) .page-fundraise-area > .page-fundraise';
-	// a selector list split at its top-level commas, and a selector's last compound, after its last
-	// top-level combinator, so neither cuts inside `:is()` or `:not()`.
-	const topLevel = (selector: string, split: (char: string) => boolean): string[] => {
-		const parts = [''];
-		let depth = 0;
-		for (const char of selector) {
-			depth += char === '(' ? 1 : char === ')' ? -1 : 0;
-			if (depth === 0 && split(char)) parts.push('');
-			else parts[parts.length - 1] += char;
-		}
-		return parts.map((part) => part.trim()).filter((part) => part !== '');
-	};
-	const subject = (selector: string) => topLevel(selector, (char) => /[\s>+~]/.test(char)).at(-1);
-	// a block that may size the area or the card itself: one of its selectors names either, none of
-	// the card's parts, and ends on one of them or on `*`.
-	const sizesTheCard = (selector: string) =>
-		topLevel(selector, (char) => char === ',').some(
-			(one) =>
-				one.includes('page-fundraise') &&
-				!/page-fundraise-(?:heading|act|note)/.test(one) &&
-				/page-fundraise|^\*$/.test(subject(one) ?? '')
-		);
-	const fundraise = page.filter(({ at }) => sizesTheCard(at.at(-1) ?? ''));
-	const WIDTHS = ['max-inline-size', 'inline-size', 'max-width', 'width', 'grid-template-columns'];
-
-	it('stands in the profile letter’s reading column from 60rem: its tracks and its measure, beside the rail', () => {
-		const area = declared(page, WIDE, `${PROFILE_LETTER} .page-fundraise-area`);
-		const columns = declared(page, WIDE, `${LETTER} .page-profile`);
-		expect(area.display).toBe(columns.display);
-		expect(area['grid-template-columns']).toBe(columns['grid-template-columns']);
-		expect(area['column-gap']).toBe(columns['column-gap']);
-		expect(
-			declared(page, WIDE, `${PROFILE_LETTER} .page-fundraise-area > .page-fundraise`)
-		).toEqual({
-			'max-inline-size': declared(page, WIDE, `${LETTER} .page-profile > *`)['max-inline-size']
-		});
-	});
-
-	it('is held to `--page-fundraise-width` under no profile head, and to no width of its own in the profile card and feature', () => {
-		const sized = fundraise.filter(({ decls }) => WIDTHS.some((name) => decls[name] !== undefined));
-		expect(sized.map(({ at }) => at.join(' » '))).toEqual([
-			PLAIN,
-			`${WIDE} » ${PROFILE_LETTER} .page-fundraise-area`,
-			`${WIDE} » ${PROFILE_LETTER} .page-fundraise-area > .page-fundraise`
-		]);
-		expect(declared(page, PLAIN)).toEqual({ 'max-inline-size': 'var(--page-fundraise-width)' });
-		const readers = page.filter(({ decls }) =>
-			Object.values(decls).some((value) => value.includes('--page-fundraise-width'))
-		);
-		expect(readers.map(({ at }) => at.join(' » '))).toEqual([PLAIN]);
-	});
-
+describe('the entry card', () => {
 	it('wraps the organisation’s name in its heading as the profile head wraps it, never past the plane', () => {
 		expect(declared(page, '.page-fundraise-heading')['overflow-wrap']).toBe(
 			declared(page, '.page-profile-name')['overflow-wrap']

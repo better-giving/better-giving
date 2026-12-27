@@ -5,16 +5,16 @@ import { defaultCampaign, defaultDonationPage } from '../page/defaults';
 import { PageView, type PageViewProps } from './page-view';
 import type { DonateProfile } from './profile';
 
-// the Donation page under its profile head, mounted: the layout its content picks — the card, the
-// letter or the feature ($lib/page/profile-shape.ts) — and each part on its own condition in each:
-// the banner, the logo or its initials, the name and the EIN, About us, the videos, the messages
-// from donors, the page's heading over the box, and the site footer. how any of it looks, and where
+// the Donation page under its profile head, mounted: the layout its content picks — the letter or
+// the feature ($lib/page/profile-shape.ts) — and each part on its own condition in each: the banner,
+// the logo or its initials, the name and the EIN, the words, the videos, the messages from donors,
+// the page's heading over the box, and the site footer. how any of it looks, and where
 // ./page.css stands it at 60rem, is the stylesheet's and a person's looking at it.
 
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/** a profile with nothing filled in beyond the name: the card's. */
+/** a profile with nothing filled in beyond the name. */
 const BARE: DonateProfile = {
 	name: 'Maple Street Library Friends',
 	taxId: '13-2468101',
@@ -26,7 +26,7 @@ const BARE: DonateProfile = {
 	videos: []
 };
 
-/** the card with everything it can hold: a banner, a logo and a short About us. */
+/** a banner, a logo and short words. */
 const FULL: DonateProfile = {
 	...BARE,
 	name: 'Harbor Light',
@@ -55,10 +55,17 @@ const messages = (shown: number, total: number): DonateProfile['messages'] => ({
 	next: shown < total ? 'cursor' : null
 });
 
-/** the letter: one video and an About us the card would hold. */
+/** the letter: short words and one video. */
 const LETTER: DonateProfile = { ...FULL, videos: videos(1) };
-/** the feature: four videos, six of 48 messages, a banner and About us. */
+/** the feature: short words, four videos and six of 48 messages, on a banner. */
 const FEATURE: DonateProfile = { ...FULL, videos: videos(4), messages: messages(6, 48) };
+/** words past the short ones, one paragraph of each. */
+const STORY = { mission: 'm'.repeat(400), vision: 'v'.repeat(100) };
+/** a story longer than stands beside the box: two paragraphs of its four run on. */
+const LONG_STORY = {
+	mission: ['a', 'b', 'c'].map((letter) => letter.repeat(400)).join('\n\n'),
+	vision: 'd'.repeat(400)
+};
 
 const WIRING = {
 	now: '2026-11-09T12:00:00.000Z',
@@ -114,16 +121,16 @@ const layoutOf = (root: HTMLElement) =>
 	root.querySelector<HTMLElement>('[data-donate-root]')?.dataset.layout;
 const part = (root: HTMLElement, name: string) =>
 	root.querySelector<HTMLElement>(`[data-area="${name}"]`);
-/** the areas the body draws, in source order, the letter's and the feature's rail left out. */
+/** the areas the body draws, in source order. */
 const order = (root: HTMLElement) =>
-	[...root.querySelectorAll<HTMLElement>('main [data-area]')]
-		.map((node) => node.dataset.area)
-		.filter((name) => name !== 'rail');
+	[...root.querySelectorAll<HTMLElement>('main [data-area]')].map((node) => node.dataset.area);
+const paragraphs = (node: HTMLElement | null) =>
+	[...(node?.querySelectorAll('p') ?? [])].map((p) => p.textContent);
 
 describe('the layout the Donation page’s content picks', () => {
 	it.each([
-		['card', BARE],
-		['card', FULL],
+		['letter', BARE],
+		['letter', FULL],
 		['letter', LETTER],
 		['letter', { ...BARE, messages: messages(3, 3) }],
 		['feature', FEATURE]
@@ -158,7 +165,6 @@ describe('the layout the Donation page’s content picks', () => {
 	});
 
 	it.each([
-		['card', FULL],
 		['letter', LETTER],
 		['feature', FEATURE]
 	] as const)('draws no raised figure in the %s', (_, profile) => {
@@ -166,7 +172,6 @@ describe('the layout the Donation page’s content picks', () => {
 	});
 
 	it.each([
-		['card', FULL],
 		['letter', LETTER],
 		['feature', FEATURE]
 	] as const)('draws the box exactly once in the %s, in a part of its own', (_, profile) => {
@@ -178,163 +183,116 @@ describe('the layout the Donation page’s content picks', () => {
 	it.each([
 		['letter', LETTER],
 		['feature', FEATURE]
-	] as const)('stands the %s’s box ahead of everything after it', (_, profile) => {
-		const areas = order(draw(profile));
-		expect(areas).toContain('box');
-		for (const after of ['about', 'videos', 'messages'].filter((one) => areas.includes(one)))
-			expect(areas.indexOf('box')).toBeLessThan(areas.indexOf(after));
+	] as const)(
+		'stands the %s’s box after the short words, ahead of everything else',
+		(_, profile) => {
+			const areas = order(
+				draw({ ...profile, messages: messages(6, 48) }, { fundraiserEntry: true })
+			);
+			expect(areas).toEqual([
+				'banner',
+				'who',
+				'title',
+				'words',
+				'box',
+				'videos',
+				'messages',
+				'fundraise'
+			]);
+		}
+	);
+
+	it.each([
+		['letter', LETTER],
+		['feature', FEATURE]
+	] as const)('stands the %s’s box ahead of a story', (_, profile) => {
+		expect(order(draw({ ...profile, ...STORY, messages: messages(6, 48) }))).toEqual([
+			'banner',
+			'who',
+			'title',
+			'box',
+			'about',
+			'videos',
+			'messages'
+		]);
 	});
 });
 
-describe('the card', () => {
-	it('stands the banner, the name and EIN, About us, then the box', () => {
-		expect(order(draw(FULL))).toEqual(['banner', 'who', 'title', 'about', 'box']);
-	});
-
-	it('stands the box straight under the name where nothing is written', () => {
-		expect(order(draw(BARE))).toEqual(['who', 'title', 'box']);
-	});
-
-	it('draws the saved banner as decoration, out of the reading', () => {
-		const banner = part(draw(FULL), 'banner');
+describe('the banner', () => {
+	it.each([
+		['letter', LETTER],
+		['feature', FEATURE]
+	] as const)('is decoration in the %s, out of the reading', (_, profile) => {
+		const banner = part(draw(profile), 'banner');
 		expect(banner?.getAttribute('aria-hidden')).toBe('true');
 		const art = banner?.querySelector('img');
 		expect(art?.getAttribute('src')).toBe('/image/banner-1');
 		expect(art?.getAttribute('alt')).toBe('');
 	});
 
-	it('draws no banner where none is saved', () => {
-		expect(part(draw({ ...FULL, banner: null }), 'banner')).toBeNull();
+	it('is left out of the letter where none is saved, and is the brand’s band with no photo in the feature', () => {
+		expect(part(draw({ ...LETTER, banner: null }), 'banner')).toBeNull();
+		const band = part(draw({ ...FEATURE, banner: null }), 'banner');
+		expect(band).not.toBeNull();
+		expect(band?.querySelector('img')).toBeNull();
 	});
 
-	it('draws About us under its own heading with the mission and the vision', () => {
-		const about = part(draw(FULL), 'about');
-		expect(about?.querySelector('h2')?.textContent).toBe('About us');
-		expect(about?.textContent).toContain('We keep families housed');
-		expect(about?.textContent).toContain('A county where nobody');
-	});
-
-	it('draws About us with either one alone, and leaves it out with neither', () => {
-		expect(part(draw({ ...FULL, mission: null }), 'about')).not.toBeNull();
-		expect(part(draw({ ...FULL, vision: null }), 'about')).not.toBeNull();
-		expect(part(draw({ ...FULL, mission: null, vision: null }), 'about')).toBeNull();
-	});
-
-	it('draws a wordmark logo whole, named for the organisation', () => {
-		const logo = draw({
-			...FULL,
-			logo: { src: '/image/logo-1', width: 1200, height: 300 }
-		}).querySelector('.page-profile-logo');
-		expect(logo?.hasAttribute('data-wide')).toBe(true);
-		expect(logo?.getAttribute('alt')).toBe('Harbor Light logo');
+	// the feature's box stands over the photo, and its heading is read against it.
+	it('is darkened behind a saved heading in the feature, and only there', () => {
+		const page = { ...defaultDonationPage(), heading: 'Keep a family housed this winter' };
+		const faded = (profile: DonateProfile, over: Partial<PageViewProps> = {}) =>
+			part(draw(profile, over), 'banner')?.hasAttribute('data-faded');
+		expect(faded(FEATURE, { page })).toBe(true);
+		expect(faded(FEATURE)).toBe(false);
+		expect(faded({ ...FEATURE, banner: null }, { page })).toBe(false);
 	});
 });
 
-describe('the letter', () => {
-	it('draws the banner, the name, About us and the box where there are no videos', () => {
-		const root = draw({ ...FULL, mission: 'm'.repeat(400) });
-		expect(layoutOf(root)).toBe('letter');
-		expect(order(root)).toEqual(['banner', 'who', 'title', 'box', 'about']);
-		expect(part(root, 'banner')?.querySelector('img')?.getAttribute('src')).toBe('/image/banner-1');
+describe('the words', () => {
+	it('stand under the name with no heading where they are short, the mission first', () => {
+		const words = part(draw(FULL), 'words');
+		expect(words?.querySelector('h2')).toBeNull();
+		expect(paragraphs(words)).toEqual([FULL.mission, FULL.vision]);
+	});
+
+	it('are drawn with either one alone, and left out with neither', () => {
+		expect(paragraphs(part(draw({ ...FULL, mission: null }), 'words'))).toEqual([FULL.vision]);
+		expect(paragraphs(part(draw({ ...FULL, vision: null }), 'words'))).toEqual([FULL.mission]);
+		const none = draw({ ...FULL, mission: null, vision: null });
+		expect(part(none, 'words')).toBeNull();
+		expect(part(none, 'about')).toBeNull();
+	});
+
+	it('are a section under "About us" where they are a story', () => {
+		const root = draw({ ...FULL, ...STORY });
+		const about = part(root, 'about');
+		const heading = about?.querySelector('h2');
+		expect(heading?.textContent).toBe('About us');
+		expect(about?.getAttribute('aria-labelledby')).toBe(heading?.id);
+		expect(paragraphs(about)).toEqual([STORY.mission, STORY.vision]);
+		expect(part(root, 'about-rest')).toBeNull();
+		expect(part(root, 'words')).toBeNull();
+	});
+
+	it('run on after the box’s row past 900 characters, straight after About us and with no second heading', () => {
+		const root = draw({ ...FULL, ...LONG_STORY });
+		expect(order(root).slice(-3)).toEqual(['box', 'about', 'about-rest']);
+		const rest = part(root, 'about-rest');
+		expect(rest?.querySelector('h2')).toBeNull();
+		expect(paragraphs(rest)).toEqual(['c'.repeat(400), 'd'.repeat(400)]);
+	});
+});
+
+describe('the videos and the messages', () => {
+	it('are left out where there are none', () => {
+		const root = draw(FULL);
 		expect(part(root, 'videos')).toBeNull();
-	});
-
-	it('stands the name, the box, About us, the videos and the messages, in that order', () => {
-		const root = draw({ ...LETTER, messages: messages(1, 1) });
-		expect(layoutOf(root)).toBe('letter');
-		expect(order(root)).toEqual(['banner', 'who', 'title', 'box', 'about', 'videos', 'messages']);
-	});
-
-	it('holds the box alone in its rail', () => {
-		const rail = part(draw(LETTER), 'rail');
-		expect([...(rail?.children ?? [])].map((child) => child.getAttribute('data-area'))).toEqual([
-			'box'
-		]);
-	});
-
-	it('draws videos and no messages with no part for the messages', () => {
-		const root = draw({ ...BARE, videos: videos(2) });
-		expect(order(root)).toEqual(['who', 'title', 'box', 'videos']);
-		expect(root.textContent).not.toContain('Messages from donors');
-	});
-
-	it('draws messages and no videos with no part for the videos', () => {
-		const root = draw({ ...BARE, messages: messages(3, 3) });
-		expect(order(root)).toEqual(['who', 'title', 'box', 'messages']);
-		expect(root.textContent).not.toContain('Videos');
-	});
-
-	it('draws the messages as the list plane', () => {
-		const root = draw({ ...BARE, messages: messages(3, 3) });
-		expect(part(root, 'messages')?.dataset.shape).toBe('list');
+		expect(part(root, 'messages')).toBeNull();
 	});
 
 	it('leaves the messages out where the route wires no Show more', () => {
 		const root = draw({ ...LETTER, messages: messages(1, 1) }, { donorMessages: undefined });
 		expect(part(root, 'messages')).toBeNull();
-	});
-
-	it('leaves About us out where nothing is written', () => {
-		expect(part(draw({ ...LETTER, mission: null, vision: null }), 'about')).toBeNull();
-	});
-});
-
-describe('the feature', () => {
-	it('draws the brand ground and no About us with no banner and nothing written', () => {
-		const root = draw({ ...BARE, videos: videos(4) });
-		expect(layoutOf(root)).toBe('feature');
-		expect(part(root, 'banner')?.dataset.cover).toBe('none');
-		expect(part(root, 'about')).toBeNull();
-		expect(order(root)).toEqual(['banner', 'who', 'title', 'box', 'videos']);
-	});
-
-	it('stands the cover, the name, the box, the videos, the messages and About us', () => {
-		expect(order(draw(FEATURE))).toEqual([
-			'banner',
-			'who',
-			'title',
-			'box',
-			'videos',
-			'messages',
-			'about'
-		]);
-	});
-
-	it('draws the saved banner as its cover photo, the scrim’s ground, out of the reading', () => {
-		const cover = part(draw(FEATURE), 'banner');
-		expect(cover?.dataset.cover).toBe('photo');
-		expect(cover?.getAttribute('aria-hidden')).toBe('true');
-		expect(cover?.querySelector('img')?.getAttribute('src')).toBe('/image/banner-1');
-	});
-
-	it('draws the brand’s own ground with no photo and no scrim where no banner is saved', () => {
-		const cover = part(draw({ ...FEATURE, banner: null }), 'banner');
-		expect(cover?.dataset.cover).toBe('none');
-		expect(cover?.querySelector('img')).toBeNull();
-	});
-
-	it('draws the messages as cards', () => {
-		expect(part(draw(FEATURE), 'messages')?.dataset.shape).toBe('cards');
-	});
-
-	it('draws three videos and one message as a one-card Messages grid', () => {
-		const root = draw({ ...BARE, videos: videos(3), messages: messages(1, 1) });
-		expect(layoutOf(root)).toBe('feature');
-		const shown = part(root, 'messages');
-		expect(shown?.dataset.shape).toBe('cards');
-		expect(shown?.querySelectorAll('li')).toHaveLength(1);
-	});
-
-	it('draws About us as the closing band, and none where nothing is written', () => {
-		const about = part(draw(FEATURE), 'about');
-		expect(about?.className).toBe('page-about-area');
-		expect(about?.closest('main')).not.toBeNull();
-		expect(part(draw({ ...FEATURE, mission: null, vision: null }), 'about')).toBeNull();
-	});
-
-	it('leaves the videos out where there are none', () => {
-		const root = draw({ ...BARE, messages: messages(6, 48), videos: videos(0) });
-		expect(part(root, 'videos')).toBeNull();
 	});
 });
 
@@ -381,7 +339,6 @@ describe('the logo', () => {
 
 describe('the name and the EIN', () => {
 	it.each([
-		['card', FULL],
 		['letter', LETTER],
 		['feature', FEATURE]
 	] as const)('is the page’s one h1 in the %s', (_, profile) => {
@@ -410,7 +367,6 @@ describe('the name and the EIN', () => {
 
 describe('the page’s own heading', () => {
 	it.each([
-		['card', FULL],
 		['letter', LETTER],
 		['feature', FEATURE]
 	] as const)('stands over the %s’s donation box, the words it was saved with', (_, profile) => {

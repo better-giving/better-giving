@@ -178,16 +178,16 @@ export const domPropTypes: PropTypes<{
  *
  * the form a deployment starts with rather than an empty box, so the reflow when the configuration
  * lands is a change of content and not a change of height. three cadences is the full set a
- * deployment can offer, and four tiles is what `NEW_FORM`'s three suggestions
+ * deployment can offer, and six tiles is what `NEW_FORM`'s five suggestions
  * (packages/app/src/lib/forms/new-form.ts) come out at once the Other tile is counted — two rows at
- * every width, which the real tray's own grid decides from these four as it would from the org's
+ * every width, which the real tray's own grid decides from these six as it would from the org's
  * own (`.tiles` in ./styles/layout.css). the box it stands in is `.loading`'s floor, which
  * is that form's whole first step (../embed/reservation.ts).
  *
  * a form suggesting more draws more rows than these and comes out taller, and that is the trade:
  * the shape is the one a deployment starts on rather than the one every card can.
  */
-export const DEFAULT_SHAPE = { frequencies: 3, amounts: 4 } as const;
+export const DEFAULT_SHAPE = { frequencies: 3, amounts: 6 } as const;
 
 type Attributes = Record<string, string | number | boolean | undefined>;
 
@@ -5146,7 +5146,7 @@ function goalBlock(doc: Document, config: FormConfig): HTMLElement[] {
  * what `build` above draws on the first step of the common form, top to bottom: the head, the
  * cadences, the amount tiles, the two optional asks and the button. the note and the tribute are on
  * every form whatever its configuration (`amountStep` above), so each takes a row here; the tiles
- * are `DEFAULT_SHAPE`'s four, which is three presets and Other, and the free entry is not drawn
+ * are `DEFAULT_SHAPE`'s six, which is five presets and Other, and the free entry is not drawn
  * because it stays hidden until Other is chosen. so on a form of that shape the tiles the donor is
  * looking at while the request is in flight are the rows they end up with. the way to other methods
  * under the button has no shape here: it is drawn only where the form offers one, and `.loading`'s
