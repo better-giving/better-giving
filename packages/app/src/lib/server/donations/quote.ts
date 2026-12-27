@@ -440,7 +440,7 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 	}
 
 	// the authoritative numbers, both of them the server's own. the donor's amount is an input that
-	// has already been looked up against the form's bounds; nothing they sent is charged.
+	// has already been looked up against its currency's bounds; nothing they sent is charged.
 	const rule = feeRuleIn(config.currencies, submission.currency, submission.method);
 	const priced = price(submission, rule);
 	if (priced === null) {
@@ -1052,7 +1052,7 @@ async function mintCommitment(
  *
  * the figures are the fund window's rather than the form's. the donor may change the amount there,
  * and what the fund grants is what the gift is recorded as: with the fee covered the fee is
- * Chariot's rate on that total and the gift is the rest, and the form's bounds hold the gift
+ * Chariot's rate on that total and the gift is the rest, and the US dollar bounds hold the gift
  * portion rather than the total. a gift portion outside them creates no grant.
  *
  * the grant is created before the write, as the single branch mints before it writes, and for more
@@ -1186,7 +1186,7 @@ async function mintGrant(
 				donationId,
 				donorName: submission.donor.displayName,
 				donorEmail: submission.donor.primaryEmail,
-				// the gift portion the form's bounds held, never the total with a covered fee in it.
+				// the gift portion the US dollar bounds held, never the total with a covered fee in it.
 				amountMinor: gift,
 				currency: submission.currency,
 				tribute: submission.tribute

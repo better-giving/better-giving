@@ -6161,6 +6161,25 @@ describe('a gift in a currency with limits of its own', () => {
 		}
 	});
 
+	it('holds a monthly gift made one-time to the one-time limit', () => {
+		const madeOnce = (amountMinor: number) => {
+			const { actor } = harness({ config: { ...FORM, paymentMethods: ['card', 'paypal'] } });
+			actor.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
+			actor.send({ type: 'SET_AMOUNT', amountMinor });
+			actor.send({ type: 'CONTINUE' });
+			toReview(actor);
+			actor.send({ type: 'REPEATING_UNAVAILABLE', up: ['paypal'] });
+			actor.send({ type: 'MAKE_ONE_TIME' });
+			return actor.getSnapshot();
+		};
+
+		// past what PayPal takes monthly, and under what it takes once.
+		const under = madeOnce(120_000);
+		expect(under.value).toBe('give');
+		expect(under.context.fv).toMatchObject({ amountMinor: 120_000, frequency: 'one_time' });
+		expect(madeOnce(1_000_001).value).toBe('amount');
+	});
+
 	it('offers no other method where the form has none that takes the amount', () => {
 		const { actor } = paypalGift(120_000, { ...FORM, paymentMethods: ['paypal', 'ach'] });
 

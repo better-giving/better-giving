@@ -6,6 +6,7 @@ import {
 	minorUnitDigits
 } from '../donations/money.ts';
 import { redact } from '../redact.ts';
+import type { CurrencyUnit } from '@better-giving/form/money';
 
 // what an operator writes in an amount box, and the integer it is stored as, in the one place a
 // server parser and a browser may both import from.
@@ -50,9 +51,9 @@ import { redact } from '../redact.ts';
 // in a screen's own schema module for the reason the rest of the module is: it is the rule above as
 // a field rule, and ./input-schema.ts pipes into it for a donation form's two bounds.
 //
-// the number of decimal places is `Intl`'s and never a constant here. JPY has none and KWD has
-// three, and a hard-coded two turns a ¥2,500 gift into ¥25 in one direction or refuses it in the
-// other.
+// the number of decimal places is the currency's (`minorUnitDigits` in `$lib/donations/money.ts`) and
+// never a constant here. JPY has none and KWD has three, and a hard-coded two turns a ¥2,500 gift
+// into ¥25 in one direction or refuses it in the other.
 
 /**
  * the currency every form this app creates is denominated in, and it is not an input.
@@ -170,10 +171,10 @@ export function readPlainAmount(text: string, currency: string): AmountRead {
  * there to demonstrate the shape a box takes, and `write 25.00 for $25.00` stops teaching it the moment
  * the zeros come off — which is the whole reason this and `majorEntry` below are two functions.
  *
- * the inverse of `readPlainAmount`, and so of `readAmount`, and it has to stay one: the example is
- * text an operator may copy straight into the box, and the same text is what `paypal.ts` under
- * `$lib/server/payments/` sends and reads back, so a value rendered with a group separator or a
- * currency symbol would be one the plain reader refuses.
+ * for a currency given as its code, the inverse of `readPlainAmount`, and so of `readAmount`, and it
+ * has to stay one: the example is text an operator may copy straight into the box, and the same text
+ * is what `paypal.ts` under `$lib/server/payments/` sends and reads back, so a value rendered with a
+ * group separator or a currency symbol would be one the plain reader refuses.
  *
  * `formatMinor` in `$lib/donations/money.ts` is the third rendering and answers a different
  * question: that one is a figure a person reads, this one and `majorEntry` are text a parser reads
@@ -181,7 +182,7 @@ export function readPlainAmount(text: string, currency: string): AmountRead {
  *
  * string arithmetic for the reason the parse is: the digits are moved, never divided.
  */
-export function majorText(amountMinor: number, currency: string): string {
+export function majorText(amountMinor: number, currency: CurrencyUnit): string {
 	const digits = minorUnitDigits(currency);
 	if (digits === 0) return String(amountMinor);
 	const padded = String(amountMinor).padStart(digits + 1, '0');

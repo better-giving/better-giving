@@ -17,6 +17,13 @@ describe('formatMoney', () => {
 		expect(formatMoney(10_000, 'JPY')).toBe('JPY 10,000');
 	});
 
+	// a payment service counts a rupiah in hundredths, and ICU writes one with no decimals.
+	it('reads a currency by the decimals it states', () => {
+		const rupiah = { code: 'IDR', decimals: 2 };
+		expect(formatMoney(2_832_000_000, rupiah)).toBe('IDR 28,320,000');
+		expect(formatMoney(2_832_050, rupiah)).toBe('IDR 28,320.50');
+	});
+
 	/**
 	 * no U+00A0. ICU separates the code from the number with a non-breaking space, which is
 	 * invisible in every editor and is not the character a donor's accountant types into a

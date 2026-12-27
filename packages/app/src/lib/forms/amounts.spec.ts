@@ -157,6 +157,11 @@ describe('majorText', () => {
 		expect(majorText(2500, 'JPY')).toBe('2500');
 	});
 
+	it('puts the point where the currency’s own decimals put it', () => {
+		// `Intl` counts no decimals in a rupiah, and a payment service counts two.
+		expect(majorText(2_832_050, { code: 'IDR', decimals: 2 })).toBe('28320.50');
+	});
+
 	it('round-trips every stored amount back to itself', () => {
 		// the claim the edit screen rests on: a form rendered into its boxes and saved untouched
 		// stores the same form. both directions read the currency's width out of one place, so the

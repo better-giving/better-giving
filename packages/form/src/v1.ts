@@ -782,8 +782,9 @@ export type QuoteRequest = {
 	readonly amountMinor: number;
 	/**
 	 * the `FormCurrency.code` the donor gives in, and the currency `amountMinor` and every figure on
-	 * the `Quote` are in. the endpoint refuses one the served config does not list, and one the rail
-	 * does not take (`methodInCurrency` in ./currency.ts).
+	 * the `Quote` are in. the endpoint refuses one the served config does not list, one the rail does
+	 * not take (`methodInCurrency` in ./currency.ts), and on `crypto` any but the deployment's own
+	 * (`giftCurrency` there).
 	 */
 	readonly currency: string;
 	readonly frequency: Frequency;
