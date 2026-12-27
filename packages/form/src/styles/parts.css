@@ -10,15 +10,15 @@
  *   - `max(16px, 1em)`, twice: on the text boxes this sheet draws and on the registry's,
  *     `.ds-field-input`. iOS Safari zooms the page when a focused control computes below 16px, and
  *     this form is on someone else's page.
- *   - `max(12px, var(--_t-xs))`, six times: `.mandate`, `.contribution-note`, the `.hint` under the
- *     note's consent, the notify press inside the tribute, the benefits panel's `.benefits-fine`
- *     and the labels of a saved pledge's transfer details. `em` compounds against a parent already
- *     at `--_t-sm`, so the step documented as 12px draws at 10.5px and lower — the floor is what
- *     stops the compounding, and the token is what the size still follows above it. the press, the
- *     pledge's detail labels and the benefits panel's fine print compound against nothing and take
- *     the floor for the clamp band alone. the registry's badge text (`.ds-badge`) and its floated
- *     field label (`.ds-float-label`) take the same floor over their own step off the root, for the
- *     same band.
+ *   - `max(12px, var(--_t-xs))`, six times: `.mandate`, `.fee-note` with `.contribution-note`, the
+ *     `.hint` under the note's consent, the notify press inside the tribute, the benefits panel's
+ *     `.benefits-fine` and the labels of a saved pledge's transfer details. `em` compounds against
+ *     a parent already at `--_t-sm`, so the step documented as 12px draws at 10.5px and lower — the
+ *     floor is what stops the compounding, and the token is what the size still follows above it.
+ *     the fee's and the contribution's lines, the press, the pledge's detail labels and the benefits
+ *     panel's fine print compound against nothing and take the floor for the clamp band alone. the
+ *     registry's badge text (`.ds-badge`) and its floated field label (`.ds-float-label`) take the
+ *     same floor over their own step off the root, for the same band.
  *   - `min-block-size: 5em` on the textarea. how many lines the box opens at, which is a shape of
  *     that box and not a measure anything else on the card shares.
  *   - `overflow-clip-margin: 6px` on `.disclosure-inner`. the room a focus ring painted outside a
@@ -1441,7 +1441,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  *
  * it is the label's own box, so a press on it is a press on the label and flips the switch. it is
  * painted over the words and under the switch, which is positioned after it, so the track keeps its
- * own hover. the gift's row above is out of its reach.
+ * own hover. the gift's row above is out of its reach. the top of the line under the words is within
+ * it, so that line lets a press through to the target (`.fee-note` below).
  */
 .fee-decision::before {
 	content: '';
@@ -1450,6 +1451,12 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	inset-block-start: 50%;
 	block-size: var(--_row-min);
 	margin-block-start: calc(var(--_row-min) / -2);
+}
+
+/* under the words and the figure, at the receipt's full width as the contribution's line is. */
+.fee-note {
+	grid-column: 1 / -1;
+	pointer-events: none;
 }
 
 /*
@@ -2200,10 +2207,12 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 /*
  * the quiet lines inside the receipt block: under the contribution, who receives it and what it is
- * for, and under the total, the ongoing obligation or what has not happened. quieter than the rows
- * they qualify and never louder, the way `.hint` above is.
+ * for, under the fee switch, what covering the fee does for the nonprofit, and under the total, the
+ * ongoing obligation or what has not happened. quieter than the rows they qualify and never louder,
+ * the way `.hint` above is.
  */
 .contribution-note,
+.fee-note,
 .receipt-note {
 	margin: 0;
 	color: var(--_n11);
@@ -2211,11 +2220,12 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * a 12px floor, as `.mandate` below has: this is the sentence that explains the contribution, and a
- * reader who cannot make out 11.25px at the smallest root this component allows would be deciding
- * on one without it.
+ * a 12px floor, as `.mandate` below has: these are the sentences that explain the contribution and
+ * the fee, and a reader who cannot make out 11.25px at the smallest root this component allows would
+ * be deciding on both without an explanation.
  */
-.contribution-note {
+.contribution-note,
+.fee-note {
 	/* raw-length-ok: the floor, for the reason above. */
 	font-size: max(12px, var(--_t-xs));
 }

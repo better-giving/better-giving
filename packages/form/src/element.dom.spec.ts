@@ -3427,21 +3427,37 @@ describe('the review step', () => {
 	});
 
 	// what covering adds is the row's figure, priced on the rail picked: ach at 0.8% and no flat charge
-	// is a different number from a card's. the row draws the switch and that figure, and nothing else.
+	// is a different number from a card's. the line under the switch says what the nonprofit receives.
 	it.each([
 		['card', '+ $1.06'],
 		['ach', '+ $0.21']
 	] as const)(
-		'states what covering adds as the row’s figure alone, on %s',
+		'states what covering adds and what the nonprofit then receives, on %s',
 		async (method, figure) => {
 			const card = await atReview({ method });
 
 			const drawn = Array.from(card.find('.row.fee').children).filter(
 				(node) => !(node as HTMLElement).hidden && !node.classList.contains('vh')
 			);
-			expect(drawn.map((node) => node.textContent)).toEqual(['Cover the processing fee', figure]);
+			expect(drawn.map((node) => node.textContent)).toEqual([
+				'Cover the processing fee',
+				figure,
+				'Acme Relief Fund receives the full $25.00.'
+			]);
+			expect(card.find('.row.fee [part~="checkbox"]').getAttribute('aria-describedby')).toBe(
+				card.find('.fee-note').id
+			);
 		}
 	);
+
+	it('promises the full gift only while covering adds a fee', async () => {
+		const declined = await atReview();
+		press(declined.find('.row.fee [part~="checkbox"]'));
+		expect(shows(declined, '.fee-note')).toBe('');
+
+		const unpriced = await atUnpricedReview();
+		expect(shows(unpriced, '.fee-note')).toBe('');
+	});
 
 	// the figure column is named once however the row is being read. while the row is a decision the
 	// label beside it names the control rather than the money, so without this the figure is the one
@@ -4851,6 +4867,7 @@ describe('the correction screen', () => {
 		const card = await atCorrection();
 
 		expect(card.find('.fee-decision').hidden).toBe(true);
+		expect(card.find('.fee-note').hidden).toBe(true);
 		expect(shows(card, '.row.fee > .row-label')).toBe('Processing fee');
 		expect(card.find('.row.fee .figure').textContent).toBe('+ $1.50');
 	});
@@ -7065,7 +7082,7 @@ describe('a donor-advised fund’s window', () => {
 		expect(card.text('.row.total .figure')).toBe('$52.00');
 		expect(card.text('.row.total .row-label')).toBe('Grant requested');
 		expect(shows(card, '.takeover .prose')).toBe(
-			'Your fund has your grant request and pays Acme Relief Fund directly. Acme Relief Fund has been told your gift is coming.'
+			'Your fund has your grant request and pays it directly. Acme Relief Fund has been told your gift is coming.'
 		);
 	});
 
@@ -8633,6 +8650,7 @@ describe('a crypto gift', () => {
 
 		expect(card.text('.step-give .row.fee .figure')).toBe('+ $0.26');
 		expect(card.text('.step-give .row.total .figure')).toBe('$25.26');
+		expect(shows(card, '.fee-note')).toBe('Acme Relief Fund receives your full gift.');
 
 		press(card.find('.fee-decision input'));
 
@@ -8651,6 +8669,7 @@ describe('a crypto gift', () => {
 
 		expect(action(card).getAttribute('aria-busy')).toBe('true');
 		expect(action(card).textContent).toBe('Continue');
+		expect(shows(card, '.fee-note')).toBe('Acme Relief Fund receives your full gift.');
 		expect(card.text('.step-give [part~="summary"] .row:first-child')).toBe('25 USDT$25.00');
 		expect(drawn(card.find('[part~="payment"]'))).toBe(false);
 	});
@@ -12137,6 +12156,7 @@ describe('the contribution row', () => {
 
 		// $25.00 and $2.50 grossed up at 2.9% + 30¢.
 		expect(card.text('.row.fee .figure')).toBe('+ $1.14');
+		expect(shows(card, '.fee-note')).toBe('Acme Relief Fund receives the full $25.00.');
 		expect(card.text('.row.total .figure')).toBe('$28.64');
 		expect(card.text('[part~="submit"]')).toBe('Donate $28.64');
 	});

@@ -267,7 +267,7 @@ describe('estimateDeductedFee', () => {
 	});
 
 	it('splits a covered total back into the gift it was grossed up from', () => {
-		// the quote endpoint records a fund's grant from its total alone (`splitGrant` in the app's
+		// the quote endpoint splits a fund's grant back into its gift and fee (`splitGrant` in the app's
 		// src/lib/server/donations/quote.ts), so a rounded fee that crossed another step on the larger
 		// total would record the gift a whole step short.
 		for (let amountMinor = 100; amountMinor <= 20_000; amountMinor += 37) {
