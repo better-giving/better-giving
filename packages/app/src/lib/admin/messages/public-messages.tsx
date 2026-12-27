@@ -8,6 +8,7 @@ import { StatusWord } from '@better-giving/operator/components/status/StatusWord
 import { CONFIRMATION_MS } from '@better-giving/operator/save-state';
 import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 import type { Crumb } from '$lib/admin/crumbs';
+import { Refusal } from '$lib/admin/refusal';
 import { RouterLink } from '$lib/admin/router-link';
 import type { Filtering } from '$lib/admin/table-filters';
 import { formatInstant } from '$lib/admin/viewer-time';
@@ -400,19 +401,13 @@ function RowPress({
 					'Hide'
 				)}
 			</Button>
-			{/* there before it speaks, so the refusal is announced as it arrives; it takes its place
-			    under the press only once it holds one. */}
-			<span
-				className={refusal === null ? undefined : 'adm-cell__under'}
+			{/* it takes its place under the press only once it holds a refusal. */}
+			<Refusal
+				className={refusal === null ? undefined : 'adm-cell__under adm-cell__refusal'}
 				id={refusalId}
-				role="alert"
 			>
-				{refusal === null ? null : (
-					<StatusWord register="momentary" blocked mark="circle-alert">
-						{refusal}
-					</StatusWord>
-				)}
-			</span>
+				{refusal}
+			</Refusal>
 		</>
 	);
 }
@@ -434,7 +429,6 @@ function HideConfirm({
 	readonly onHide: () => void;
 	readonly onCancel: () => void;
 }) {
-	const refusalId = useId();
 	return (
 		<Modal
 			alert
@@ -444,11 +438,11 @@ function HideConfirm({
 				type: 'button',
 				'aria-busy': busy || undefined,
 				'aria-disabled': busy || undefined,
-				'aria-describedby': refusal === null ? undefined : refusalId,
 				onClick: () => {
 					if (!busy) onHide();
 				}
 			}}
+			refusal={<Refusal className="adm-dialog__refusal--ink">{refusal}</Refusal>}
 			cancel="Cancel"
 			cancelProps={{ type: 'button', ref: cancelRef, onClick: onCancel }}
 			initialFocus={cancelRef}
@@ -464,14 +458,6 @@ function HideConfirm({
 			<p className="adm-prose">
 				It stops showing on your donation page right away. The gift and the note stay in your
 				records, and you can show it again.
-			</p>
-			{/* there before it speaks, so the refusal is announced as it arrives. */}
-			<p className="adm-dialog__refusal adm-dialog__refusal--ink" id={refusalId} role="alert">
-				{refusal === null ? null : (
-					<StatusWord register="momentary" blocked mark="circle-alert">
-						{refusal}
-					</StatusWord>
-				)}
 			</p>
 		</Modal>
 	);

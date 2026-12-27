@@ -9,6 +9,7 @@ import { getFormProps } from '@conform-to/react';
 import type { ReactNode } from 'react';
 import { Form, Link, useNavigation } from 'react-router';
 import { z } from 'zod';
+import { PressAnswer } from '$lib/admin/refusal';
 import { operatorLinks } from '$lib/admin/operator-links';
 import { LOGS_SAY_WHY } from '$lib/deployment-logs';
 import { boxProps, useAdminForm } from '$lib/admin/use-admin-form';
@@ -286,9 +287,10 @@ function ResetForm({ actionData }: { readonly actionData: Route.ComponentProps['
 	const navigation = useNavigation();
 	const changing = navigation.state === 'submitting';
 
-	// what a refused attempt says about the attempt as a whole, above the form. the sentence about
+	// what a refused attempt says about the attempt as a whole, over its press. the sentence about
 	// the box is under the box and is the field's own.
 	const refusal = form.errors?.[0];
+	const refusalId = `${form.id}-refusal`;
 
 	// a dead link takes the box away with it: there is nothing a member can type that makes this
 	// link work, so a form left standing under the banner is one press that can only fail again.
@@ -296,12 +298,6 @@ function ResetForm({ actionData }: { readonly actionData: Route.ComponentProps['
 
 	return (
 		<>
-			{refusal ? (
-				<Banner tone="blocker" word="Password not changed">
-					<MarkedText text={refusal} />
-				</Banner>
-			) : null}
-
 			{/* no `action` attribute, so this posts to the current url and the token the mail put
 			    there travels with it. */}
 			<Form method="post" {...getFormProps(form)}>
@@ -317,14 +313,29 @@ function ResetForm({ actionData }: { readonly actionData: Route.ComponentProps['
 						required
 						hint={PASSWORD_HINT}
 					/>
-					<div className="adm-actions">
-						{/* busy and still reachable: a disabled control leaves the tab order, so
-						    switching this one off at the moment it is pressed throws the focus that
-						    pressed it to the document body. */}
-						<Button variant="primary" aria-busy={changing || undefined}>
-							Change password
-						</Button>
-					</div>
+					<PressAnswer
+						id={refusalId}
+						refusal={
+							refusal ? (
+								<Banner tone="blocker" word="Password not changed">
+									<MarkedText text={refusal} />
+								</Banner>
+							) : null
+						}
+					>
+						<div className="adm-actions">
+							{/* busy and still reachable: a disabled control leaves the tab order, so
+							    switching this one off at the moment it is pressed throws the focus that
+							    pressed it to the document body. */}
+							<Button
+								variant="primary"
+								aria-describedby={refusal ? refusalId : undefined}
+								aria-busy={changing || undefined}
+							>
+								Change password
+							</Button>
+						</div>
+					</PressAnswer>
 				</Stack>
 			</Form>
 		</>

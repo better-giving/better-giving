@@ -19,6 +19,7 @@ import { Mark } from '../status/Mark.jsx';
  * @property {SettingsSaveState} state
  * @property {string} form the id of the `<form>` the Save button submits.
  * @property {string} saveLabel what Save says: "Save details", "Save address".
+ * @property {string | undefined} [describedBy] the id of what refused the last save.
  * @property {() => void} onDiscard makes the form pristine.
  */
 
@@ -33,7 +34,7 @@ export function SettingsLayout({ children }) {
    to "Saved"; a press the state closes is stopped here, Save's submit with it. the status region
    is in the footer from the start and says "Saved", never a failure. */
 /** @param {SettingsSaveProps} props */
-export function SettingsSave({ state, form, saveLabel, onDiscard }) {
+export function SettingsSave({ state, form, saveLabel, describedBy, onDiscard }) {
 	const save = useRef(/** @type {HTMLButtonElement | null} */ (null));
 	/* which of the two had focus last. Discard leaves the row when the save lands, and a removed
 	   button drops focus on `<body>`, so focus moves to Save first. */
@@ -83,6 +84,7 @@ export function SettingsSave({ state, form, saveLabel, onDiscard }) {
 					className="ds-btn ds-btn-primary"
 					aria-disabled={saveClosed || undefined}
 					aria-busy={state === 'saving' || undefined}
+					aria-describedby={describedBy}
 					data-done={state === 'saved' ? 'true' : undefined}
 					onFocus={() => {
 						lastFocused.current = 'save';

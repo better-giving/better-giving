@@ -4,6 +4,7 @@ import { SaveButton } from '@better-giving/operator/components/controls/SaveButt
 import { Column, Section } from '@better-giving/operator/components/shell/Layout';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
+import { PressAnswer } from '$lib/admin/refusal';
 import { PROGRAM_STATUS_TONES } from '$lib/admin/status-tones';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import { useSaveState } from '@better-giving/operator/save-state.react';
@@ -351,10 +352,6 @@ export default function Program({ loaderData, actionData }: Route.ComponentProps
 		if (landed === 'archived') document.querySelector<HTMLElement>('h1')?.focus();
 	}, [loaderData, landed]);
 
-	// what a refused save said about the submission as a whole — a write that threw, a row that has
-	// gone.
-	const saveRefusal = formRefusal(PROGRAM_EDIT, actionData);
-
 	// what a refused archive said, which travels under its own form's id: the button submits no
 	// values, so there is no box for a message to sit under and a page reading one channel for both
 	// would render a refused archive as a complaint about an input a fundraiser filled in correctly.
@@ -376,15 +373,12 @@ export default function Program({ loaderData, actionData }: Route.ComponentProps
 		// one column and the column is what spaces it: every block below carries no margin of its
 		// own, so one that is not rendered leaves no space behind it.
 		<Column wide>
-			{saveRefusal ? (
-				<Banner tone="blocker" word="Not saved">
-					<MarkedText text={saveRefusal} />
-				</Banner>
-			) : null}
 			{/* the refusal, in the one state where the card it was answered from is no longer on the
 			    screen. every other one is read inside that card, where the press was made — and it has
 			    to be: the card is a modal, so a banner up here is behind an inert page. */}
 			{asking ? null : notArchived}
+			{/* the save's, where the program was archived meanwhile and its Save is gone. */}
+			{editor === null ? <NotSaved refusal={formRefusal(PROGRAM_EDIT, actionData)} /> : null}
 
 			{/* only an archived cause says its status: active is the normal state. */}
 			<ScreenHeading
@@ -436,6 +430,15 @@ function formRefusal(
 	return resultFor(form, actionData)?.error?.['']?.at(-1);
 }
 
+/** why the last save did not land, or nothing. */
+function NotSaved({ refusal }: { readonly refusal: string | undefined }) {
+	return refusal === undefined ? null : (
+		<Banner tone="blocker" word="Not saved">
+			<MarkedText text={refusal} />
+		</Banner>
+	);
+}
+
 /**
  * the one group, its own `<form>` with its own save at its own foot.
  *
@@ -458,6 +461,10 @@ function Editor({
 	const [form, fields] = useAdminForm(PROGRAM_EDIT, actionData, {
 		defaultValue: { ...boxes, image_id: imageId ?? '' }
 	});
+	// what a refused save said about the submission as a whole — a write that threw, a row that has
+	// gone.
+	const refusal = formRefusal(PROGRAM_EDIT, actionData);
+	const refusalId = `${form.id}-refusal`;
 	const photo = useProgramPhoto(imageId, actionData, fields.image_id.errors?.[0]);
 
 	// which form is being submitted right now, read off the body the router is carrying rather than
@@ -507,7 +514,18 @@ function Editor({
 				// held while a photo is cropped or uploading: the box still holds the photo it replaces, so a press
 				// would save that one.
 				footer={
-					<SaveButton label="Save changes" state={photo.busy ? 'pending' : buttonState(save)} />
+					<PressAnswer
+						id={refusalId}
+						refusal={refusal === undefined ? null : <NotSaved refusal={refusal} />}
+					>
+						<div className="adm-actions">
+							<SaveButton
+								label="Save changes"
+								state={photo.busy ? 'pending' : buttonState(save)}
+								aria-describedby={refusal === undefined ? undefined : refusalId}
+							/>
+						</div>
+					</PressAnswer>
 				}
 			/>
 		</Form>
@@ -678,6 +696,7 @@ function ArchiveSection({
 								if (archiving) event.preventDefault();
 							}
 						}}
+						refusal={refusal}
 						// a `Link` rather than an anchor, so leaving the card is a navigation the router
 						// handles rather than a full document load.
 						cancel="Cancel"
@@ -687,7 +706,6 @@ function ArchiveSection({
 						onDismiss={() => navigate(screen(id), { preventScrollReset: true })}
 					>
 						<p className="adm-prose">This cannot be undone from here.</p>
-						{refusal}
 					</Modal>
 				</Form>
 			) : (

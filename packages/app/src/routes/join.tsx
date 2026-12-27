@@ -8,9 +8,10 @@ import { Banner } from '@better-giving/operator/components/status/Banner';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import googleLogo from '@better-giving/operator/registry/styles/payment-logos/google.svg';
 import { getFormProps } from '@conform-to/react';
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Form, Link, redirect, useFormAction, useNavigation } from 'react-router';
 import { z } from 'zod';
+import { PressAnswer } from '$lib/admin/refusal';
 import { operatorLinks } from '$lib/admin/operator-links';
 import { LOGS_SAY_WHY } from '$lib/deployment-logs';
 import { boxProps, useAdminForm } from '$lib/admin/use-admin-form';
@@ -428,9 +429,35 @@ function AcceptForm({
 		return () => window.removeEventListener('pageshow', onPageShow);
 	}, [submittingHere]);
 
-	// what a refused attempt says about the attempt as a whole, above the form. the sentence about
-	// a box is under that box and is the field's own.
+	// what a refused attempt says about the attempt as a whole, over the press that made it. the
+	// sentence about a box is under that box and is the field's own.
 	const refusal = form.errors?.[0];
+	const refused = refusal ? (
+		<Banner
+			tone="blocker"
+			word="Not signed in"
+			// the one refusal that names somewhere to go, so the way there is a control rather than
+			// a sentence telling the reader to find it.
+			actions={
+				refusal === ALREADY_A_MEMBER ? (
+					<Button as={Link} to="/login">
+						Sign in
+					</Button>
+				) : undefined
+			}
+		>
+			<MarkedText text={refusal} />
+		</Banner>
+	) : null;
+	// both presses answer under the one form, so which of the two was last pressed is kept here.
+	// neither shows while a press is out: until that one is answered, the refusal belongs to the
+	// press before it.
+	const [viaGoogle, setViaGoogle] = useState(false);
+	if (submittingHere && viaGoogle !== googleInFlight) setViaGoogle(googleInFlight);
+	const googleSaid = `${form.id}-google-refusal`;
+	const passwordSaid = `${form.id}-refusal`;
+	const googleRefused = viaGoogle && !submittingHere ? refused : null;
+	const passwordRefused = viaGoogle || submittingHere ? null : refused;
 
 	const passwordForm = (
 		// no `action` attribute, so this posts to the current url and the token the mail put there
@@ -457,77 +484,71 @@ function AcceptForm({
 				    one off at the moment it is pressed throws the focus that pressed it to the document
 				    body. a second press while the first is in flight is stopped in the handler, because
 				    `aria-disabled` only announces the control as unavailable and stops no press. */}
-				{googleEnabled ? (
-					<Button
-						variant="primary"
-						size="field"
-						full
-						aria-disabled={busy || undefined}
-						aria-busy={setting || undefined}
-						onClick={(event) => {
-							if (busy) event.preventDefault();
-						}}
-					>
-						Set password and sign in
-					</Button>
-				) : (
-					<div className="adm-actions">
+				<PressAnswer id={passwordSaid} refusal={passwordRefused}>
+					{googleEnabled ? (
 						<Button
 							variant="primary"
-							aria-disabled={setting || undefined}
+							size="field"
+							full
+							aria-describedby={passwordRefused ? passwordSaid : undefined}
+							aria-disabled={busy || undefined}
 							aria-busy={setting || undefined}
 							onClick={(event) => {
-								if (setting) event.preventDefault();
+								if (busy) event.preventDefault();
 							}}
 						>
 							Set password and sign in
 						</Button>
-					</div>
-				)}
+					) : (
+						<div className="adm-actions">
+							<Button
+								variant="primary"
+								aria-describedby={passwordRefused ? passwordSaid : undefined}
+								aria-disabled={setting || undefined}
+								aria-busy={setting || undefined}
+								onClick={(event) => {
+									if (setting) event.preventDefault();
+								}}
+							>
+								Set password and sign in
+							</Button>
+						</div>
+					)}
+				</PressAnswer>
 			</Stack>
 		</Form>
 	);
 
 	return (
 		<>
-			{refusal ? (
-				<Banner
-					tone="blocker"
-					word="Not signed in"
-					// the one refusal that names somewhere to go, so the way there is a control rather than
-					// a sentence telling the reader to find it.
-					actions={
-						refusal === ALREADY_A_MEMBER ? (
-							<Button as={Link} to="/login">
-								Sign in
-							</Button>
-						) : undefined
-					}
-				>
-					<MarkedText text={refusal} />
-				</Banner>
-			) : null}
-
 			{googleEnabled ? (
 				<>
 					<StatedValue label="Email address" value={email} />
 					<div className="adm-auth-methods">
 						<Form method="post">
 							<input type="hidden" name="intent" value="google" />
-							<Button
-								type="submit"
-								variant="default"
-								size="field"
-								full
-								aria-disabled={busy || undefined}
-								aria-busy={googleInFlight || undefined}
-								onClick={(event) => {
-									if (busy) event.preventDefault();
-								}}
-							>
-								<img className="adm-auth-google__mark" src={googleLogo} alt="" aria-hidden="true" />
-								<span>Continue with Google</span>
-							</Button>
+							<PressAnswer id={googleSaid} refusal={googleRefused}>
+								<Button
+									type="submit"
+									variant="default"
+									size="field"
+									full
+									aria-describedby={googleRefused ? googleSaid : undefined}
+									aria-disabled={busy || undefined}
+									aria-busy={googleInFlight || undefined}
+									onClick={(event) => {
+										if (busy) event.preventDefault();
+									}}
+								>
+									<img
+										className="adm-auth-google__mark"
+										src={googleLogo}
+										alt=""
+										aria-hidden="true"
+									/>
+									<span>Continue with Google</span>
+								</Button>
+							</PressAnswer>
 						</Form>
 						<div className="adm-auth-or" aria-hidden="true">
 							or

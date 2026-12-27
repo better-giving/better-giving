@@ -31,6 +31,7 @@ import {
 	useFetcher
 } from 'react-router';
 import { z } from 'zod';
+import { PressAnswer } from '$lib/admin/refusal';
 import { PICKER_LABELS } from '$lib/accounting/picker-labels';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { screenTitle } from '$lib/admin/screen-title';
@@ -673,13 +674,21 @@ function ConnectPress({ label }: { readonly label: string }) {
 	return (
 		<fetcher.Form method="post" className="adm-stack">
 			<input {...whichForm(CONNECT_FORM.id)} />
-			<div className="adm-actions">
-				<HeldButton busy={busy} variant="primary">
-					{label}
-				</HeldButton>
-			</div>
+			<PressAnswer
+				id={`${CONNECT_FORM.id}-refusal`}
+				refusal={refused === undefined ? null : <FieldMessage>{refused}</FieldMessage>}
+			>
+				<div className="adm-actions">
+					<HeldButton
+						busy={busy}
+						variant="primary"
+						describedBy={refused === undefined ? undefined : `${CONNECT_FORM.id}-refusal`}
+					>
+						{label}
+					</HeldButton>
+				</div>
+			</PressAnswer>
 			<p className="adm-hint">You’ll sign in at Intuit and choose the company there.</p>
-			{refused === undefined ? null : <FieldMessage>{refused}</FieldMessage>}
 		</fetcher.Form>
 	);
 }
@@ -741,7 +750,7 @@ function CompanyStrip({
 								type="button"
 								className="ds-icon-bare"
 								aria-label="More actions"
-								aria-describedby={state}
+								aria-describedby={refused === undefined ? state : `${state} ${state}-refusal`}
 								aria-busy={busy || undefined}
 								aria-disabled={busy || undefined}
 								// the dialog returns focus here. block activation before the menu handles it.
@@ -760,7 +769,11 @@ function CompanyStrip({
 					/>
 				</div>
 			</div>
-			{refused === undefined ? null : <FieldMessage>{refused}</FieldMessage>}
+			{refused === undefined ? null : (
+				<div id={`${state}-refusal`}>
+					<FieldMessage>{refused}</FieldMessage>
+				</div>
+			)}
 			{asking ? (
 				<fetcher.Form method="post" onSubmit={dismiss}>
 					<input {...whichForm(DISCONNECT_FORM.id)} />
@@ -939,10 +952,20 @@ function AccountsForm({
 				</p>
 				{holdings.map(picker)}
 			</fieldset>
-			{refused === undefined ? null : <FieldMessage>{refused}</FieldMessage>}
-			<div className="adm-actions">
-				<SaveButton type="submit" state={buttonState(save)} label="Save accounts" elsewhere="" />
-			</div>
+			<PressAnswer
+				id={`${id}-refusal`}
+				refusal={refused === undefined ? null : <FieldMessage>{refused}</FieldMessage>}
+			>
+				<div className="adm-actions">
+					<SaveButton
+						type="submit"
+						state={buttonState(save)}
+						label="Save accounts"
+						elsewhere=""
+						aria-describedby={refused === undefined ? undefined : `${id}-refusal`}
+					/>
+				</div>
+			</PressAnswer>
 		</fetcher.Form>
 	);
 }
@@ -980,7 +1003,7 @@ function HeldUp({
 	const total = failed + unpicked.reduce((sum, line) => sum + line.entries, 0);
 	if (total === 0 && answer === undefined) return null;
 	const press = (
-		<HeldButton busy={busy}>
+		<HeldButton busy={busy} describedBy={failure === undefined ? undefined : `${needs}-refusal`}>
 			{failed === 1
 				? 'Try 1 entry again'
 				: failed === total
@@ -1038,7 +1061,11 @@ function HeldUp({
 					)}
 				</>
 			)}
-			{failure === undefined ? null : <FieldMessage>{failure}</FieldMessage>}
+			{failure === undefined ? null : (
+				<div id={`${needs}-refusal`}>
+					<FieldMessage>{failure}</FieldMessage>
+				</div>
+			)}
 		</fetcher.Form>
 	);
 }
@@ -1266,9 +1293,18 @@ function StartDate({ company }: { readonly company: Company }) {
 				error={boxError}
 			/>
 			<div className="adm-actions">
-				<SaveButton type="submit" state={buttonState(save)} elsewhere="" />
+				<SaveButton
+					type="submit"
+					state={buttonState(save)}
+					elsewhere=""
+					aria-describedby={refused === undefined ? undefined : `${id}-refusal`}
+				/>
 			</div>
-			{refused === undefined ? null : <FieldMessage>{refused}</FieldMessage>}
+			{refused === undefined ? null : (
+				<div id={`${id}-refusal`}>
+					<FieldMessage>{refused}</FieldMessage>
+				</div>
+			)}
 			{ask === null || answered === null ? null : (
 				<Modal
 					title={ask.title}
@@ -1308,9 +1344,11 @@ function StartDate({ company }: { readonly company: Company }) {
 function HeldButton({
 	busy,
 	variant,
+	describedBy,
 	children
 }: {
 	readonly busy: boolean;
+	readonly describedBy?: string | undefined;
 	readonly variant?: 'primary';
 	readonly children: ReactNode;
 }) {
@@ -1318,6 +1356,7 @@ function HeldButton({
 		<Button
 			type="submit"
 			{...(variant === undefined ? {} : { variant })}
+			aria-describedby={describedBy}
 			aria-busy={busy || undefined}
 			aria-disabled={busy || undefined}
 			onClick={(event) => {

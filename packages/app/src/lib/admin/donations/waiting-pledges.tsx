@@ -259,6 +259,7 @@ function MarkReceivedDialog({
 						if (busy) event.preventDefault();
 					}
 				}}
+				refusal={refusal === undefined ? null : <FieldMessage>{refusal}</FieldMessage>}
 				cancel="Cancel"
 				// a press in flight keeps the dialog up for its answer, a refusal included.
 				cancelProps={{
@@ -295,7 +296,6 @@ function MarkReceivedDialog({
 					inputRef={valueBox}
 				/>
 				<Field label="Date received" type="date" {...boxProps(fields.received_on)} />
-				{refusal === undefined ? null : <FieldMessage>{refusal}</FieldMessage>}
 			</Modal>
 		</fetcher.Form>
 	);

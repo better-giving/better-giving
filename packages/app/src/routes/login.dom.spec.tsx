@@ -1,8 +1,8 @@
 import { ADMIN_USERNAME } from '@better-giving/operator/admin-password';
 import { type ReactNode, act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub, redirect } from 'react-router';
-import { expect, it, onTestFinished, vi } from 'vitest';
+import { createRoutesStub, data, redirect } from 'react-router';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import Login, { headers as loginHeaders } from './login';
 
 // what the sign-in button says about itself while the password is away being compared, and the two
@@ -238,12 +238,8 @@ it('draws Continue with Google, the word or, and keeps Username or email address
 
 	const buttons = [...root.querySelectorAll('button')];
 	expect(buttons[0]?.textContent).toBe('Continue with Google');
-	expect(buttons[0]?.classList.contains('ds-btn-field')).toBe(true);
-	expect(buttons[0]?.classList.contains('ds-btn-full')).toBe(true);
 	expect(root.querySelector('.adm-auth-or')?.textContent).toBe('or');
 	expect(buttons[1]?.textContent).toBe('Sign in');
-	expect(buttons[1]?.classList.contains('ds-btn-field')).toBe(true);
-	expect(buttons[1]?.classList.contains('ds-btn-full')).toBe(true);
 
 	const identifierInput = box(root, 'input[name="identifier"]');
 	expect(labelOf(root, 'input[name="identifier"]')).toBe('Username or email address');
@@ -469,4 +465,71 @@ it('reloads on a persisted pageshow while submitting and forwards loader headers
 	Object.defineProperty(persisted, 'persisted', { value: true });
 	window.dispatchEvent(persisted);
 	expect(reload).toHaveBeenCalledTimes(1);
+});
+
+describe('which press a refusal is said beside', () => {
+	const GOOGLE_FAILED = 'Google sign-in didn’t finish. Try again.';
+	const described = (root: HTMLElement) =>
+		[...root.querySelectorAll('button')].map((button) => [
+			button.textContent,
+			document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent
+		]);
+
+	function both(googleError: string | null): HTMLElement {
+		let presses = 0;
+		const Stub = createRoutesStub([
+			{
+				path: '/login',
+				Component: ({ actionData }) =>
+					createElement(Login as never, {
+						loaderData: {
+							orgName: 'Riverside Food Pantry',
+							passwordReset: false,
+							googleEnabled: true,
+							googleError
+						},
+						actionData,
+						params: {},
+						matches: []
+					}),
+				action: () => {
+					presses += 1;
+					if (presses > 1) return new Promise<never>(() => {});
+					return data(
+						{ form: { id: 'login', result: { status: 'error', error: { '': ['No way in.'] } } } },
+						{ status: 500 }
+					);
+				}
+			},
+			{ path: '/forgot', Component: () => null }
+		]);
+		return mount(createElement(Stub, { initialEntries: ['/login'] }));
+	}
+
+	it('says a refusal carried back from Google beside Continue with Google', () => {
+		expect(described(both(GOOGLE_FAILED))).toEqual([
+			['Continue with Google', expect.stringContaining(GOOGLE_FAILED)],
+			['Sign in', undefined]
+		]);
+	});
+
+	it.each([
+		['Continue with Google', 0],
+		['Sign in', 1]
+	])('says why %s was refused beside it alone, until the next press goes out', async (_, at) => {
+		const root = both(null);
+		await fillCredentials(root);
+		const press = async (index: number) => {
+			await act(async () => root.querySelectorAll('button')[index]?.click());
+			await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+		};
+
+		await press(at);
+		const said = described(root).map(([, words]) => words);
+		expect(said[at]).toContain('No way in.');
+		expect(said[1 - at]).toBeUndefined();
+
+		await press(1 - at);
+		expect(root.textContent).not.toContain('No way in.');
+	});
 });

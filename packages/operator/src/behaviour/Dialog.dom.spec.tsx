@@ -1,7 +1,7 @@
-import { act, useRef, useState } from 'react';
+import { type ReactNode, act, useRef, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { Dialog } from '../components/shell/Dialog.jsx';
-import { render } from '../components/render.testing';
+import { mount, render } from '../components/render.testing';
 import { Modal } from './Dialog';
 
 // the shell over ../components/shell/Dialog.jsx, and the two things it is: one interior, and the
@@ -13,7 +13,7 @@ import { Modal } from './Dialog';
 // this package's code, and none of it exists in happy-dom either — it implements `showModal()` as a
 // flag and a `close()`, with no top layer, no focus move and no key handling — so a case claiming
 // to have watched focus be trapped here would be watching a stand-in agree with itself. what is
-// left is what this file actually writes: the upgrade, and the two answers.
+// left is what this file actually writes: the upgrade, the two answers, and the scroll to a refusal.
 //
 // focus returning to what opened the dialog **is** written here, because the return is written in
 // ./Dialog.tsx rather than left to the browser: the element is unmounted while it is still in the
@@ -55,6 +55,30 @@ describe('the shell over the dialog', () => {
 		const shell = dialogIn(render(Modal, { ...props, onDismiss: () => {} }));
 
 		expect(shell.innerHTML).toBe(interior.innerHTML);
+	});
+
+	it('scrolls a card to its act once, as a refusal arrives over it', () => {
+		const props = {
+			title: 'Post this correction?',
+			danger: 'Post',
+			refusal: null as ReactNode,
+			onDismiss: () => {}
+		};
+		const { root, again } = mount(Modal, props);
+		const dialog = dialogIn(root);
+		// the act's own place, below what a phone's card has room for.
+		Object.defineProperty(dialog, 'scrollHeight', { value: 900 });
+
+		again({ ...props, refusal: <p role="alert" /> });
+		expect(dialog.scrollTop).toBe(0);
+
+		again({ ...props, refusal: <p role="alert">Not posted.</p> });
+		expect(dialog.scrollTop).toBe(900);
+
+		// the reader goes back up to change a box, and the card is drawn again as they type.
+		dialog.scrollTop = 0;
+		again({ ...props, refusal: <p role="alert">Not posted.</p> });
+		expect(dialog.scrollTop).toBe(0);
 	});
 
 	it('hands Escape to the caller and leaves the element open', () => {

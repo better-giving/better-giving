@@ -3,6 +3,7 @@ import { Stack } from '@better-giving/operator/components/shell/Layout';
 import { PanelRoute } from '@better-giving/operator/components/shell/PanelRoute';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { data, Form } from 'react-router';
+import { PressAnswer } from '$lib/admin/refusal';
 import { operatorLinks } from '$lib/admin/operator-links';
 import { refuseWriteFromAnotherOrigin } from '$lib/server/auth/gate';
 import { placePostedPhoto, readLiveLink } from '$lib/server/connector/photos';
@@ -46,14 +47,15 @@ export default function PhotoLink({ loaderData, actionData }: Route.ComponentPro
 			</PanelRoute>
 		);
 	}
+	const refused = actionData?.placed === false;
+	const notAdded = refused ? (
+		<Banner tone="blocker" word="Not added">
+			{actionData.error}
+		</Banner>
+	) : null;
 	return (
 		<PanelRoute>
 			<h1>Add a photo</h1>
-			{actionData && !actionData.placed ? (
-				<Banner tone="blocker" word="Not added">
-					{actionData.error}
-				</Banner>
-			) : null}
 			{loaderData.live ? (
 				<Form method="post" encType="multipart/form-data">
 					<Stack tight>
@@ -61,15 +63,23 @@ export default function PhotoLink({ loaderData, actionData }: Route.ComponentPro
 							Photo (WebP, JPEG or PNG)
 							<input type="file" name="file" accept="image/webp,image/jpeg,image/png" required />
 						</label>
-						<div className="adm-actions">
-							<Button variant="primary">Add photo</Button>
-						</div>
+						<PressAnswer id="photo-refusal" refusal={notAdded}>
+							<div className="adm-actions">
+								<Button variant="primary" aria-describedby={refused ? 'photo-refusal' : undefined}>
+									Add photo
+								</Button>
+							</div>
+						</PressAnswer>
 					</Stack>
 				</Form>
 			) : (
-				<Banner tone="blocker" word="Link no longer works">
-					This link was used already, has expired, or was disconnected. Ask the chat for a new one.
-				</Banner>
+				// a refused press can spend the link and take the form with it. the reason is then said here.
+				(notAdded ?? (
+					<Banner tone="blocker" word="Link no longer works">
+						This link was used already, has expired, or was disconnected. Ask the chat for a new
+						one.
+					</Banner>
+				))
 			)}
 		</PanelRoute>
 	);

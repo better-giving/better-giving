@@ -215,7 +215,7 @@ export async function action(args: Route.ActionArgs) {
 
 		if (!sent.ok) {
 			console.error('an invitation could not be sent:', sent.reason, sent.detail);
-			return invalid(500, submission.reject({ fieldErrors: { email: [SEND_FAILED] } }));
+			return invalid(500, submission.reject({ formErrors: [SEND_FAILED] }));
 		}
 
 		return redirectWithFlash(request, SAVED_FLASH, SCREEN, 'invited' satisfies Landing);
@@ -432,6 +432,8 @@ function InviteCard({
 						if (sending) event.preventDefault();
 					}
 				}}
+				// taken down while a try is out, so the same refusal twice is said twice.
+				refusal={refusal === undefined || sending ? null : <FieldMessage>{refusal}</FieldMessage>}
 				cancel="Cancel"
 				cancelProps={{
 					type: 'button',
@@ -453,7 +455,6 @@ function InviteCard({
 				}}
 			>
 				<Field {...boxProps(fields.email)} label="Email" type="email" autoComplete="off" required />
-				{refusal === undefined ? null : <FieldMessage>{refusal}</FieldMessage>}
 			</Modal>
 		</Form>
 	);
@@ -522,6 +523,7 @@ function RemoveCard({
 							exit: 'Close',
 							exitProps: { as: Link, to: SCREEN, preventScrollReset: true, id: closeId }
 						})}
+				refusal={refusal === undefined ? null : <FieldMessage>{refusal}</FieldMessage>}
 				onDismiss={() => navigate(SCREEN, { preventScrollReset: true })}
 				fallbackFocus={fallbackFocus}
 			>
@@ -530,7 +532,6 @@ function RemoveCard({
 						{line}
 					</p>
 				))}
-				{refusal === undefined ? null : <FieldMessage>{refusal}</FieldMessage>}
 			</Modal>
 		</Form>
 	);

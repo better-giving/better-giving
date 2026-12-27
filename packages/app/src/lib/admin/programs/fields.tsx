@@ -67,7 +67,7 @@ export function ProgramFields({ boxes, photo, footer }: ProgramFieldsProps) {
 				}
 			/>
 
-			{footer ? <div className="adm-actions">{footer}</div> : null}
+			{footer}
 		</div>
 	);
 }

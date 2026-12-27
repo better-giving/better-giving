@@ -13,6 +13,7 @@ import { getFormProps } from '@conform-to/react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { data, Form, href, Link, useFetcher, useNavigation } from 'react-router';
 import { uuidv7 } from 'uuidv7';
+import { PressAnswer } from '$lib/admin/refusal';
 import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
 import { BenefitFields } from '$lib/admin/forms/benefit-fields';
 import { localDay } from '$lib/admin/local-day';
@@ -625,6 +626,8 @@ export default function AddDonation({ loaderData, actionData }: Route.ComponentP
 		fields.payment_id.errors?.[0] ??
 		fields.donor.errors?.[0];
 
+	const refusalId = `${form.id}-refusal`;
+
 	const [asking, setAsking] = useState<Asked | null>(null);
 	const confirmed = useRef(false);
 	const formProps = getFormProps(form);
@@ -956,57 +959,66 @@ export default function AddDonation({ loaderData, actionData }: Route.ComponentP
 						]}
 					/>
 
-					{refusal ? (
-						// a write whose outcome could not be read is not called not added: it may have
-						// landed and lost its answer.
-						<Banner tone="blocker" word={refusal === WRITE_FAILED ? 'Not confirmed' : 'Not added'}>
-							{refusal}
-						</Banner>
-					) : null}
-
-					<div className="adm-actions">
-						{/* held with `aria-disabled` rather than `disabled`, so the dialog can hand focus
-						    back to it as it closes and the answer arrives beside a button still focused. */}
-						<Button
-							variant="primary"
-							type="submit"
-							aria-busy={adding}
-							aria-disabled={adding || undefined}
-							onClick={(event) => {
-								if (adding) event.preventDefault();
-							}}
-						>
-							Add donation
-						</Button>
-						<Link to={href('/admin/donations')}>Cancel</Link>
-						{/* mounted empty, so the words arriving are announced. */}
-						<span role="status">
-							{adding ? null : recordedAgain ? (
-								<>
-									<StatusWord register="momentary" neutral>
-										Already recorded, from the earlier press.
-									</StatusWord>
-									{/* only what this press's receipt did that is news: `not_sent` also answers a
-									    gift the earlier press already receipted, so it says nothing here. */}
-									{recordedAgain.receipt === 'sent' ? (
-										<>
-											{' '}
-											<StatusWord register="momentary">Receipt sent.</StatusWord>
-										</>
-									) : recordedAgain.receipt === 'no_address' ? (
-										<>
-											{' '}
-											<StatusWord register="momentary" neutral>
-												No receipt sent: this donor has no email address.
-											</StatusWord>
-										</>
-									) : null}
-								</>
-							) : landed && !actionData && movedOn !== donationId ? (
-								<Landed landed={landed} />
-							) : null}
-						</span>
-					</div>
+					<PressAnswer
+						id={refusalId}
+						refusal={
+							refusal ? (
+								// a write whose outcome could not be read is not called not added: it may have
+								// landed and lost its answer.
+								<Banner
+									tone="blocker"
+									word={refusal === WRITE_FAILED ? 'Not confirmed' : 'Not added'}
+								>
+									{refusal}
+								</Banner>
+							) : null
+						}
+					>
+						<div className="adm-actions">
+							{/* held with `aria-disabled` rather than `disabled`, so the dialog can hand focus
+							    back to it as it closes and the answer arrives beside a button still focused. */}
+							<Button
+								variant="primary"
+								type="submit"
+								aria-busy={adding}
+								aria-disabled={adding || undefined}
+								aria-describedby={refusal ? refusalId : undefined}
+								onClick={(event) => {
+									if (adding) event.preventDefault();
+								}}
+							>
+								Add donation
+							</Button>
+							<Link to={href('/admin/donations')}>Cancel</Link>
+							{/* mounted empty, so the words arriving are announced. */}
+							<span className="adm-actions__under" role="status">
+								{adding ? null : recordedAgain ? (
+									<>
+										<StatusWord register="momentary" neutral>
+											Already recorded, from the earlier press.
+										</StatusWord>
+										{/* only what this press's receipt did that is news: `not_sent` also answers a
+										    gift the earlier press already receipted, so it says nothing here. */}
+										{recordedAgain.receipt === 'sent' ? (
+											<>
+												{' '}
+												<StatusWord register="momentary">Receipt sent.</StatusWord>
+											</>
+										) : recordedAgain.receipt === 'no_address' ? (
+											<>
+												{' '}
+												<StatusWord register="momentary" neutral>
+													No receipt sent: this donor has no email address.
+												</StatusWord>
+											</>
+										) : null}
+									</>
+								) : landed && !actionData && movedOn !== donationId ? (
+									<Landed landed={landed} />
+								) : null}
+							</span>
+						</div>
+					</PressAnswer>
 				</Stack>
 
 				{asking ? (

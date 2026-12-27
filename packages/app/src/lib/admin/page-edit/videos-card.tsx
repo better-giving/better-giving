@@ -1,11 +1,11 @@
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { Mark } from '@better-giving/operator/components/status/Mark';
-import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { getFormProps } from '@conform-to/react';
 import { type MouseEvent, useEffect, useId, useRef, useState } from 'react';
 import { Form, useFormAction, useNavigation, useSubmit } from 'react-router';
 import { type AdminActionData, useAdminForm, whichForm } from '../use-admin-form';
+import { Refusal } from '$lib/admin/refusal';
 import { clock } from '$lib/donate/sections/videos';
 import { defineForm, WHICH_FORM } from '$lib/forms/definition';
 import {
@@ -37,8 +37,8 @@ import { formRefusal, useScreenAnswer } from './section-card';
 // box. an add that fills the page closes the box, so focus standing in it goes to the added row's
 // Remove rather than to the document.
 //
-// a refused move or remove is said in a line above the list that is there before it speaks, and
-// only the refused row's presses name it as their description.
+// a refused move or remove is said in its own row, under the presses, in a region that is there
+// before it speaks, and only that row's presses name it as their description.
 
 const ADD = defineForm({ id: VIDEO_FORMS.add, schema: VIDEO_ADD_INPUT });
 
@@ -179,17 +179,6 @@ export function DonationPageVideosCard({ seed }: { readonly seed: VideoCardSeed 
 						</>
 					)}
 				</p>
-				<p
-					className={pressRefusal === null ? 'adm-vh' : undefined}
-					id={`${id}-refused`}
-					role="alert"
-				>
-					{pressRefusal === null ? null : (
-						<StatusWord register="momentary" blocked mark="circle-alert">
-							{pressRefusal}
-						</StatusWord>
-					)}
-				</p>
 				{videos.length === 0 ? null : (
 					<ol className="adm-videos" aria-label="Videos on your Home page">
 						{videos.map((video, at) => (
@@ -200,11 +189,7 @@ export function DonationPageVideosCard({ seed }: { readonly seed: VideoCardSeed 
 								last={at === videos.length - 1}
 								held={write.writing}
 								busy={write.videoId === video.videoId ? write.form : null}
-								describedBy={
-									pressRefusal !== null && refusedRow === video.videoId
-										? `${id}-refused`
-										: undefined
-								}
+								refusal={refusedRow === video.videoId ? pressRefusal : null}
 								press={(dir) => (node) => {
 									const key = `${video.videoId}:${dir}`;
 									if (node === null) presses.current.delete(key);
@@ -299,24 +284,17 @@ type RowProps = {
 	readonly held: boolean;
 	/** the form of the write in flight for this row's video; null with none. */
 	readonly busy: string | null;
-	readonly describedBy: string | undefined;
+	/** why this row's last press did not land; null with none. */
+	readonly refusal: string | null;
 	readonly press: (kind: VideoDirection | 'remove') => (node: HTMLButtonElement | null) => void;
 	readonly onMove: (event: MouseEvent<HTMLButtonElement>, direction: VideoDirection) => void;
 	readonly onRemove: (event: MouseEvent<HTMLButtonElement>) => void;
 };
 
-function VideoRow({
-	video,
-	first,
-	last,
-	held,
-	busy,
-	describedBy,
-	press,
-	onMove,
-	onRemove
-}: RowProps) {
+function VideoRow({ video, first, last, held, busy, refusal, press, onMove, onRemove }: RowProps) {
 	const { title, durationSeconds } = video;
+	const refusalId = useId();
+	const describedBy = refusal === null ? undefined : refusalId;
 	// an end's move press is closed but stays, so focus can stand on it and the row keeps its shape.
 	const move = (direction: VideoDirection, closed: boolean) => (
 		<Button
@@ -363,6 +341,9 @@ function VideoRow({
 					onClick={onRemove}
 				/>
 			</div>
+			<Refusal className="adm-video__refusal" id={refusalId}>
+				{refusal}
+			</Refusal>
 		</li>
 	);
 }

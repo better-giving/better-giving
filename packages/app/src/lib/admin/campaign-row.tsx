@@ -84,8 +84,10 @@ export function CampaignRow({
 					)}
 					{ends ? <p className="adm-hint">{ends}</p> : null}
 				</div>
-				<div className="adm-campaign__actions">{actions}</div>
-				{refusal}
+				<div className="adm-campaign__side">
+					<div className="adm-campaign__actions">{actions}</div>
+					{refusal}
+				</div>
 			</div>
 		</li>
 	);

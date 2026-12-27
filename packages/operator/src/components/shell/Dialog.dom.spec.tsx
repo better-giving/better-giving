@@ -23,16 +23,30 @@ describe('the dialog the server renders', () => {
 		expect(dialog?.className).toBe('ds-dialog ds-dialog-panel adm-dialog--inline');
 	});
 
-	it("draws its heading, body and actions on the registry's surface inside the box", () => {
-		const root = render(Dialog, { title: 'Rotate the signing secret?', children: 'It stops.' });
-		const surface = root.querySelector('dialog > .ds-dialog-surface');
+	it.each([
+		['danger', { danger: 'Rotate it' }],
+		['commit', { commit: 'Rotate it' }],
+		['a form’s commit', { commit: 'Rotate it', actions: 'primary-last' as const }],
+		['the one way out', { exit: 'Rotate it' }]
+	])('describes the act by why it did not land: %s', (_, act) => {
+		const said = 'Rotating it failed. Try again.';
+		const root = render(Dialog, {
+			title: 'Rotate the signing secret?',
+			children: 'It stops.',
+			cancel: 'Cancel',
+			refusal: <p role="alert">{said}</p>,
+			...act
+		});
+		const button = [...root.querySelectorAll('button')].find(
+			(node) => node.textContent === 'Rotate it'
+		);
+		const describing = (described: Element | null | undefined) =>
+			root.querySelector(`#${CSS.escape(described?.getAttribute('aria-describedby') ?? '')}`)
+				?.textContent;
 
-		expect(surface).not.toBeNull();
-		expect(
-			[...(surface?.children ?? [])].map(
-				(child) => child.tagName.toLowerCase() + (child.className ? `.${child.className}` : '')
-			)
-		).toEqual(['h2', 'div.adm-dialog__body', 'div.adm-dialog__actions']);
+		// what a reader standing on the act hears, and not part of the question read as the card opens.
+		expect(describing(button)).toBe(said);
+		expect(describing(root.querySelector('dialog'))).toBe('It stops.');
 	});
 
 	it('is labelled by the heading a reader can see', () => {

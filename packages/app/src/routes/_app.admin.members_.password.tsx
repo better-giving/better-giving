@@ -8,6 +8,7 @@ import { useSaveState } from '@better-giving/operator/save-state.react';
 import { getFormProps } from '@conform-to/react';
 import { data, Form, redirect, useNavigation } from 'react-router';
 import { z } from 'zod';
+import { PressAnswer } from '$lib/admin/refusal';
 import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
 import { useLandedToast } from '$lib/admin/landed-toast';
 import { buttonState } from '$lib/admin/save-button-state';
@@ -60,7 +61,7 @@ import type { Route } from './+types/_app.admin.members_.password';
 // screen would sign the member out of the browser they are standing in.
 //
 // a change that landed is told in a toast, from the flash its redirect carries
-// ($lib/server/flash.ts). the banner above the form carries the two refusals that belong to no
+// ($lib/server/flash.ts). the banner over the press carries the refusals that belong to no
 // box.
 
 /** the screen's name, rendered as the document title and as the heading. */
@@ -291,18 +292,14 @@ export default function YourPassword({ loaderData, actionData }: Route.Component
 		pending: navigation.state === 'submitting'
 	});
 
-	// what a refused attempt says about the attempt as a whole, above the form. the sentence about
+	// what a refused attempt says about the attempt as a whole, over its press. the sentence about
 	// a box is under that box and is the field's own.
 	const refusal = form.errors?.[0];
+	const refusalId = `${form.id}-refusal`;
 
 	return (
 		<Column>
 			<ScreenHeading title={SCREEN_TITLE} />
-			{refusal ? (
-				<Banner tone="blocker" word="Not changed">
-					<MarkedText text={refusal} />
-				</Banner>
-			) : null}
 			{/* no `action` attribute, so this posts to the address the member is standing on. */}
 			<Form method="post" {...getFormProps(form)}>
 				<Stack tight>
@@ -324,9 +321,24 @@ export default function YourPassword({ loaderData, actionData }: Route.Component
 						required
 						hint={PASSWORD_HINT}
 					/>
-					<div className="adm-actions">
-						<SaveButton label="Change password" state={buttonState(save)} />
-					</div>
+					<PressAnswer
+						id={refusalId}
+						refusal={
+							refusal ? (
+								<Banner tone="blocker" word="Not changed">
+									<MarkedText text={refusal} />
+								</Banner>
+							) : null
+						}
+					>
+						<div className="adm-actions">
+							<SaveButton
+								label="Change password"
+								state={buttonState(save)}
+								aria-describedby={refusal ? refusalId : undefined}
+							/>
+						</div>
+					</PressAnswer>
 				</Stack>
 			</Form>
 		</Column>

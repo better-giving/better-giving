@@ -2,9 +2,9 @@ import { Modal } from '@better-giving/operator/behaviour/Dialog';
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { CodeChip } from '@better-giving/operator/components/data/CodeSlab';
 import { DataTable } from '@better-giving/operator/components/data/DataTable';
-import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { type RefObject, useEffect, useId, useRef } from 'react';
 import { Form, Link, useNavigate, useNavigation, useSearchParams } from 'react-router';
+import { Refusal } from '$lib/admin/refusal';
 import { whichForm } from '$lib/admin/use-admin-form';
 import { formatInstant } from '$lib/admin/viewer-time';
 import { LocalTime, useViewerZone } from '$lib/admin/viewer-time.react';
@@ -40,7 +40,7 @@ export type Connection = {
 	readonly name: string | null;
 	/** the key's head and tail, never the key. */
 	readonly key: string;
-	/** who pressed Allow, by name; null where nobody is known. */
+	/** who allowed it: a person, this site's setup or a removed member; null where nobody is known. */
 	readonly allowedBy: string | null;
 	readonly createdAt: string;
 	readonly lastUsedAt: string | null;
@@ -179,7 +179,6 @@ function RevokePress({ connection }: { readonly connection: Connection }) {
 	return (
 		<Button
 			as={Link}
-			variant="soft"
 			size="sm"
 			to={`${CONNECTIONS_SCREEN}?${REVOKE_PARAM}=${encodeURIComponent(connection.id)}`}
 			preventScrollReset
@@ -210,7 +209,6 @@ function RevokeQuestion({
 	const navigate = useNavigate();
 	const navigation = useNavigation();
 	const cancel = useRef<HTMLAnchorElement>(null);
-	const refusalId = useId();
 	const ending =
 		navigation.state !== 'idle' && navigation.formData?.get(WHICH_FORM) === REVOKE_FORM_ID;
 	const named = connection.name ?? 'this assistant';
@@ -232,11 +230,11 @@ function RevokeQuestion({
 					type: 'submit',
 					'aria-busy': ending,
 					'aria-disabled': ending || undefined,
-					'aria-describedby': refused ? refusalId : undefined,
 					onClick: (event) => {
 						if (ending) event.preventDefault();
 					}
 				}}
+				refusal={<Refusal>{refused && !ending ? `Couldn’t revoke ${named}` : null}</Refusal>}
 				cancel="Cancel"
 				cancelProps={{ as: Link, ref: cancel, to: CONNECTIONS_SCREEN, preventScrollReset: true }}
 				initialFocus={cancel}
@@ -245,14 +243,6 @@ function RevokeQuestion({
 			>
 				<p className="adm-prose">This connection stops working right away.</p>
 				<ConnectionFacts connection={connection} />
-				{/* there before it speaks, so the refusal is announced as it arrives. */}
-				<p className="adm-dialog__refusal" id={refusalId} role="alert">
-					{refused && !ending ? (
-						<StatusWord register="momentary" blocked mark="circle-alert">
-							Couldn’t revoke {named}
-						</StatusWord>
-					) : null}
-				</p>
 			</Modal>
 		</Form>
 	);
