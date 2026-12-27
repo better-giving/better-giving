@@ -1263,8 +1263,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * one size, one weight and one seat wherever it is drawn: under the box, in the row's own column, on
  * every row the card draws. it is the registry's field error (`.ds-field-err` in
  * ../registry/styles/field-css.css): the small size at the registry's own leading, in the full ink,
- * since the marked box carries the colour. grouped boxes pair it with that class
- * (`../registry/styles/input-group-css.css`) for the registry's 4px gap.
+ * since the marked box carries the colour. under a grouped box it carries that class too, and stands
+ * at the 4px gap of the registry's row (`.ds-group-item` in ../registry/styles/input-group-css.css).
  *
  * the weight is regular, and declared so rather than left to inherit whichever box it stands under.
  */

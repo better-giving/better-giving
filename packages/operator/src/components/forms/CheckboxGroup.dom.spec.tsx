@@ -155,7 +155,7 @@ describe('a checkbox group mounted into a document', () => {
 	});
 });
 
-// the boxed row's taken look, read off the sheet: the dom pool computes no style.
+// the focus ring on a taken boxed row, read off the sheet: the dom pool computes no style.
 describe('a taken boxed row', () => {
 	const css = sheet('adm.css');
 

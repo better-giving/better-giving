@@ -1,6 +1,9 @@
 import { type FormEvent, useState } from 'react';
 
-// a count that moves on every press of a form, for a refusal a screen draws itself to be keyed on.
+// a count that moves on every press of a form, a press that passes included. a group's refusal is
+// keyed on it, and the line a cleared refusal leaves goes when it moves
+// (packages/operator/src/components/forms/GroupRefusal.jsx).
+//
 // a live region announces what changes in it, so the same words left in the same node after a
 // second press are heard by nobody; keyed on this count, they are a new node each time.
 //

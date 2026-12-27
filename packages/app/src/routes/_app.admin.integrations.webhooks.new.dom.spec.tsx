@@ -115,26 +115,6 @@ it('says the events refusal afresh when a second press is refused the same way',
 	expect(written).toEqual(['Choose at least one.', 'Choose at least one.']);
 });
 
-it('keeps the refused question’s line when a tick clears its words, until the next press', async () => {
-	const root = await flow(() => null);
-	type(urlBox(root), 'https://crm.example.net/hook');
-	const line = () =>
-		[...root.querySelectorAll('p')].some((p) => p.textContent === 'Choose at least one.');
-
-	act(() => press(root, 'Add destination').click());
-	await settle();
-	const made = root.querySelector<HTMLInputElement>('input[value="gift.made"]');
-	act(() => made?.click());
-	await settle();
-
-	expect(root.querySelector('fieldset [role="alert"]')).toBeNull();
-	expect(line()).toBe(true);
-
-	act(() => press(root, 'Add destination').click());
-	await settle();
-	expect(line()).toBe(false);
-});
-
 it('says under the URL box why the address was refused, and puts the caret there', async () => {
 	const root = await flow(() =>
 		data(

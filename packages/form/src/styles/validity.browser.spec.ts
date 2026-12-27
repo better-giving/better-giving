@@ -551,7 +551,7 @@ describe('the free entry the donor has already typed into', () => {
 	/**
 	 * whether the press was refused, and the colour of every shadow layer on the box's ring and on the
 	 * surface itself while the keyboard is in it. a colour is a token's name, or `danger` for the
-	 * colour the sentence under a refused field is set in.
+	 * edge a refused field is drawn in.
 	 */
 	const ALONE = [
 		{ refused: false, ring: ['--_focus-ring'], surface: [] },

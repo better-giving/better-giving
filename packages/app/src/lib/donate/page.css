@@ -130,8 +130,8 @@
  *
  * a share press has no plane: its glyph takes the registry's bare icon button's rest, hover and press
  * inks (bare-icon-button-css), slate 11 at rest and slate 12 under a fine pointer and a press, and a
- * network's file dims under both; a refused Copy link draws its mark in red 11, `--_bad`, the word
- * the card says a refusal in.
+ * network's file dims under both; a refused Copy link draws its mark in red 11, `--_bad`, the ink
+ * the card says a refusal in where no box is marked.
  *
  * the brand is spent by step. 9, the generator's solid — the brand colour itself, unless it is so
  * close to white that the generator takes its scale's own step 9, or so light or bright that it is
@@ -534,7 +534,8 @@ body {
 	gap: var(--_sp3);
 }
 
-/* a refused filed press, under the press it describes, in the word the card says a refusal in. */
+/* a refused filed press, under the press it describes, in the ink the card says a refusal in where no
+   box is marked. */
 .gift-refusal {
 	font-size: var(--_t-sm);
 	line-height: var(--page-profile-lh-small);
@@ -2366,8 +2367,8 @@ body {
 	color: var(--_n11);
 }
 
-/* a refused copy draws its alert mark in `--_bad`, red 11, the word a refusal is said in on the card
-   (packages/form/src/styles/tokens.css), and keeps it under a pointer and a press. */
+/* a refused copy draws its alert mark in `--_bad`, red 11, the ink the card says a refusal in where no
+   box is marked (packages/form/src/styles/tokens.css), and keeps it under a pointer and a press. */
 .page-share-button[data-copy='failed'] {
 	color: var(--_bad);
 }

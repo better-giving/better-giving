@@ -20,7 +20,7 @@ import type { Route } from './+types/_app.admin.integrations.webhooks.new';
 
 // adding a webhook destination: its address and the events it takes, one form and one action. the
 // address and the events are judged by `createDestination` ($lib/server/webhooks/destinations.ts),
-// and a refusal is said under the box it names, or under the name Events, in the words the write
+// and a refusal is said under the box it names, or under the Events legend, in the words the write
 // answered with.
 //
 // **only the deployer's session reaches this page**, as ./_app.admin.integrations.webhooks._index.tsx

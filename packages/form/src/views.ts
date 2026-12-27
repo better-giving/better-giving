@@ -3044,10 +3044,10 @@ export function createCard(
 		});
 		// the sentence, drawn under the box on every row the card has, tied to it by `aria-describedby`
 		// and `aria-errormessage` while shown so that it is read out with the field rather than found
-		// by looking for it. a grouped box carries `.ds-field-err` beside `.message` so `.ds-group-item`
-		// keeps the registry's 4px gap. it carries no `::part()` name for the
-		// reason ./parts.ts gives for every error surface: a host who could restyle it could restyle
-		// it into nothing.
+		// by looking for it. under a grouped box it carries `.ds-field-err` beside `.message`, the
+		// registry's own markup for the row, whose 4px gap is `.ds-group-item`'s. it carries no
+		// `::part()` name for the reason ./parts.ts gives for every error surface: a host who could
+		// restyle it could restyle it into nothing.
 		const problemId = `${field.id}-problem`;
 		const message = make(doc, 'p', {
 			class: floating ? 'ds-field-err message' : 'message',
