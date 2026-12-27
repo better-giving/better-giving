@@ -1150,11 +1150,10 @@ describe('the employer ask projection', () => {
 		const { get, actor } = api(submittedOn('card'), asked);
 		await settle();
 		expect(get().employerField).toMatchObject({ name: 'employer', value: '', maxLength: 200 });
-		expect(get().sendEmployerButton).toMatchObject({ given: false, 'aria-busy': false });
+		expect(get().sendEmployerButton).toMatchObject({ 'aria-busy': false });
 
 		(get().employerField as { onChange: (value: string) => void }).onChange('Northwind Logistics');
 		expect(get().employerField).toMatchObject({ value: 'Northwind Logistics' });
-		expect(get().sendEmployerButton).toMatchObject({ given: true });
 
 		(get().sendEmployerButton as { onClick: () => void }).onClick();
 		expect(get().state).toMatchObject({ employer: { phase: 'sending' } });

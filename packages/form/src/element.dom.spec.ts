@@ -10567,9 +10567,10 @@ describe('the employer ask on the thank-you', () => {
 		const thanks = card.text('.vh[role="status"]');
 		expect(thanks).toBe('Your gift went through.');
 		const send = card.find('.employer [part~="action"]') as HTMLButtonElement;
-		// drawn unavailable, yet focusable and taking the press the refusal answers.
-		expect(send.getAttribute('aria-disabled')).toBe('true');
+		// available over a blank box, since the press is what the refusal answers.
+		expect(send.hasAttribute('aria-disabled')).toBe(false);
 		expect(send.disabled).toBe(false);
+		expect(card.find('#employer-problem').hidden).toBe(true);
 		press(send);
 		await settle();
 		expect(written).toEqual([]);
@@ -10586,13 +10587,12 @@ describe('the employer ask on the thank-you', () => {
 		type(box, 'Northwind Logistics');
 		expect(card.find('#employer-problem').hidden).toBe(true);
 		expect(box.hasAttribute('aria-invalid')).toBe(false);
-		expect(send.hasAttribute('aria-disabled')).toBe(false);
 		await settle();
 		expect(card.text('.vh[role="status"]')).toBe(thanks);
 
 		type(box, '');
-		expect(send.getAttribute('aria-disabled')).toBe('true');
-		expect(send.disabled).toBe(false);
+		expect(shows(card, '#employer-problem')).toBe(refusal);
+		expect(box.getAttribute('aria-invalid')).toBe('true');
 	});
 
 	// Enter in the box, or a second press: `focus()` on the box the caret is already in announces

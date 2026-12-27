@@ -143,8 +143,6 @@ type ButtonProps = {
 	readonly label?: string;
 	/** whether the flow would take a press on a mark on the step head. */
 	readonly available?: boolean;
-	/** whether the employer box holds an answer the flow would send. */
-	readonly given?: boolean;
 };
 
 export type DomApi = CheckoutApi<{
@@ -1001,7 +999,7 @@ function employerAskScreen(ask: EmployerAsk | undefined): EmployerAskScreen | nu
 		phase: ask.phase,
 		heading: 'Does your employer match gifts?',
 		hint: 'Many do. Tell us where you work and we’ll email you what their form asks for.',
-		label: 'Employer (if they match gifts)',
+		label: 'Employer',
 		send: 'Send me the details',
 		skip: 'Skip',
 		refusal: ask.phase === 'asking' && ask.refusal !== null ? EMPLOYER_REFUSAL[ask.refusal] : '',
@@ -4069,8 +4067,7 @@ export function createCard(
 		iraPanel.update(api.custodianField, custodianProblem(api));
 		employerAsk.update(screen.employer, {
 			value: api.employerField.value,
-			busy: api.sendEmployerButton['aria-busy'],
-			given: api.sendEmployerButton.given === true
+			busy: api.sendEmployerButton['aria-busy']
 		});
 
 		// the press is forgotten on the way off the step, the way `updateDetails` and `updatePayment`

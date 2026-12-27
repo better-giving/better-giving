@@ -3661,7 +3661,14 @@ describe('the employer ask on the thank-you', () => {
 		expect(actor.getSnapshot().matches({ success: 'unasked' })).toBe(true);
 	});
 
-	it('refuses a send over a blank box, and lets the refusal go once the box holds an answer', async () => {
+	it('says nothing of a blank box before Send is pressed over one', async () => {
+		const { actor } = await thanked();
+		actor.send({ type: 'SET_EMPLOYER', employer: 'N' });
+		actor.send({ type: 'SET_EMPLOYER', employer: '' });
+		expect(actor.getSnapshot().context.employerRefusal).toBeNull();
+	});
+
+	it('refuses a send over a blank box, and checks each change to the box from then on', async () => {
 		const { actor, calls } = await thanked();
 		actor.send({ type: 'SEND_EMPLOYER' });
 		expect(actor.getSnapshot().context.employerRefusal).toBe('blank');
@@ -3674,15 +3681,19 @@ describe('the employer ask on the thank-you', () => {
 
 		actor.send({ type: 'SET_EMPLOYER', employer: 'N' });
 		expect(actor.getSnapshot().context.employerRefusal).toBeNull();
+		actor.send({ type: 'SET_EMPLOYER', employer: '' });
+		expect(actor.getSnapshot().context.employerRefusal).toBe('blank');
 	});
 
 	it('keeps a refused write’s refusal while the donor edits the box', async () => {
-		// it is what happened to the last write, which typing does not change; only a blank press is
-		// answered by typing.
+		// it is what happened to the last write, which typing does not change; only a blank box is
+		// answered by typing, and no press here was over a blank one.
 		const { actor } = await thanked({ employer: () => Promise.reject(new Error('refused')) });
 		actor.send({ type: 'SET_EMPLOYER', employer: 'Northwind' });
 		actor.send({ type: 'SEND_EMPLOYER' });
 		await settle();
+		actor.send({ type: 'SET_EMPLOYER', employer: '' });
+		expect(actor.getSnapshot().context.employerRefusal).toBe('refused');
 		actor.send({ type: 'SET_EMPLOYER', employer: 'Northwind Logistics' });
 		expect(actor.getSnapshot().context.employerRefusal).toBe('refused');
 	});

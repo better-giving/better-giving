@@ -89,7 +89,6 @@ import {
 	maxContributionIn,
 	openingCurrency
 } from './currency';
-import { employerAnswer } from './employer';
 import {
 	FREQUENCIES,
 	FREQUENCY_LABELS,
@@ -477,9 +476,9 @@ export type State =
  *
  * `asking` is the box open, `sending` the write in flight, and `sent` and `skipped` the two ways it
  * closes. `refused` is the last write refused or unanswered with none landed since, so it stands
- * over a resend and a blank press too, and `refusal` says which of the two, or that Send was pressed
- * over a blank box (`EmployerRefusal` in ./checkout.machine.ts), which is no write and leaves
- * `refused` as it was.
+ * over a resend and a blank press too, and `refusal` says which of the two, or that the box is blank
+ * once Send has been pressed over a blank one (`EmployerRefusal` in ./checkout.machine.ts), which is no
+ * write and leaves `refused` as it was.
  * `giftUrl` is the gift page the screen links to, and `email` the address the details are mailed to.
  * what the donor typed is not here: it is the box's own value (`employerField` below).
  */
@@ -712,9 +711,8 @@ export type CheckoutApi<
 	/**
 	 * the thank-you's employer box, and its two presses.
 	 *
-	 * `given` on the send is whether the box holds an answer the flow takes, and the send is drawn
-	 * `aria-disabled` while it is not. a blank press is still taken and refused by the flow
-	 * (`refusal` on `EmployerAsk` above), never held back by `disabled`.
+	 * the send is always available: a press over a blank box is taken and refused by the flow
+	 * (`refusal` on `EmployerAsk` above).
 	 */
 	readonly employerField: T['field'];
 	readonly sendEmployerButton: T['button'];
@@ -1646,7 +1644,6 @@ export function connect<
 		}),
 		// busy while its own write is in flight, which no other control on the screen is.
 		sendEmployerButton: button({
-			given: employerAnswer(context.employer) !== null,
 			'aria-busy': snapshot.matches({ success: 'sending' }),
 			onClick: () => send({ type: 'SEND_EMPLOYER' })
 		}),

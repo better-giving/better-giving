@@ -1919,9 +1919,9 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 /*
  * the quiet action at its own size: a text control, for the second control on a full-card screen.
- * the quiet actions drawn as the registry's secondary button — the employer ask's Skip, beside its
- * Send (../employer-ask.ts), and a pledge screen's Done and emailed instructions (../views.ts) —
- * are the registry's to draw, so both rules here leave out whatever carries its class. it is a
+ * the quiet actions drawn as the registry's button — the employer ask's Skip, beside its Send
+ * (../employer-ask.ts), and a pledge screen's Done and emailed instructions (../views.ts) — are
+ * the registry's to draw, so both rules here leave out whatever carries its class. it is a
  * button, and the card underlines a link `<a href>` and nothing else, under a mouse or the
  * keyboard, so what says it is pressable is the brand drawn as ink, step 11, the pointer's step to
  * 12 below, and the card's focus ring.
@@ -1972,7 +1972,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * busy is reported beside the label, never in place of it: the registry's busy ring
+ * busy is reported beside the label, and over it only where a narrow card leaves no room beside it
+ * (`.employer-actions` in ./layout.css): the registry's busy ring
  * (`.ds-spinner`, ../registry/styles/spinner-css.css), which draws itself. out of flow, so the words
  * on the control do not move at the moment a donor presses it — the label restates the money and a
  * figure that shifts under the cursor reads as a flinch. the words for what is happening are on the
@@ -2246,8 +2247,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 /*
  * the thank-you's employer ask (../employer-ask.ts): its headings at the card's base size under the
- * takeover's own, the tick in the success ink, and the link to the gift page. the send over a blank
- * box is the registry's `button.ds-btn[aria-disabled]`.
+ * takeover's own, the tick in the success ink, and the link to the gift page.
  */
 .employer [part~='heading'] {
 	font-size: var(--_t-md);

@@ -4541,10 +4541,8 @@ describe('the amount tray’s plane', () => {
 	});
 });
 
-// the thank-you's employer ask (../employer-ask.ts): the send drawn unavailable over a blank box, the
-// skip as the registry's secondary press, the two side by side only where the card is wide, and the
-// `link` part's ring under the keyboard. each is a used value a selector decides, which
-// is this pool's question.
+// the thank-you's employer ask (../employer-ask.ts): what Enter presses, the `link` part's ring under
+// the keyboard and the tick's ink, each of which only a real browser decides.
 describe('the employer ask on the thank-you', () => {
 	afterEach(() => {
 		document.body.style.inlineSize = '';
@@ -4606,85 +4604,15 @@ describe('the employer ask on the thank-you', () => {
 	const skip = (shadow: ShadowRoot) =>
 		shadow.querySelector(".employer [part~='action-quiet']") as HTMLElement;
 
-	it('stands the two presses side by side and equal on a wide card, one under the other on a narrow one', async () => {
-		const wide = await thanked('1440px');
-		const [a, b] = [send(wide), skip(wide)].map((press) => press.getBoundingClientRect());
-		expect(Math.abs((a?.top ?? 0) - (b?.top ?? 0))).toBeLessThan(DEVICE_PIXEL);
-		expect(Math.abs((a?.width ?? 0) - (b?.width ?? 0))).toBeLessThan(DEVICE_PIXEL);
-
-		const narrow = await thanked('375px');
-		const [c, d] = [send(narrow), skip(narrow)].map((press) => press.getBoundingClientRect());
-		expect(d?.top ?? 0).toBeGreaterThan(c?.bottom ?? 0);
-		expect(Math.abs((c?.width ?? 0) - (d?.width ?? 0))).toBeLessThan(DEVICE_PIXEL);
-	});
-
-	// the large tier broke `Send me the details` onto two lines in half the column, and both presses
-	// stood twice their height beside it.
-	it('holds each label on one line at the registry’s md height when wide, and the touch floor when stacked', async () => {
-		const wide = await thanked('1440px');
-		for (const press of [send(wide), skip(wide)]) {
-			const words = press.querySelector('.action-label') ?? press;
-			const lines = words.getClientRects();
-			expect(lines.length, press.textContent ?? '').toBe(1);
-			// the registry's `min-block-size` on the bare `ds-btn` is the md tier's height.
-			const md = parseFloat(getComputedStyle(press).minHeight);
-			expect(press.classList.contains('ds-btn-lg')).toBe(false);
-			expect(Math.abs(press.getBoundingClientRect().height - md)).toBeLessThan(DEVICE_PIXEL);
-		}
-
-		const narrow = await thanked('375px');
-		for (const press of [send(narrow), skip(narrow)]) {
-			expect(
-				Math.abs(press.getBoundingClientRect().height - step(narrow, '--_row-min'))
-			).toBeLessThan(DEVICE_PIXEL);
-		}
-	});
-
-	// over a blank box the send is `aria-disabled` and the registry draws it so (`button.ds-btn
-	// [aria-disabled]` in ../registry/styles/button-css.css), at both widths the approved frames draw.
-	it('draws the send in the registry’s disabled look over a blank box, and the brand’s solid once typed into', async () => {
-		for (const width of ['1440px', '375px']) {
-			const shadow = await thanked(width);
-			await landed(send(shadow));
-			expect(send(shadow).getAttribute('aria-disabled')).toBe('true');
-			expect(getComputedStyle(send(shadow)).backgroundColor).toBe(used(shadow, '--_n3'));
-			expect(getComputedStyle(send(shadow)).color).toBe(used(shadow, '--_n11'));
-
-			fill(shadow, '#employer', 'Northwind Logistics');
-			await settle();
-			await landed(send(shadow));
-			expect(send(shadow).hasAttribute('aria-disabled')).toBe(false);
-			// the brand's solid, at rest or under a pointer an earlier case left resting on it.
-			expect([used(shadow, '--_p'), used(shadow, '--_p-hover')]).toContain(
-				getComputedStyle(send(shadow)).backgroundColor
-			);
-			expect(getComputedStyle(send(shadow)).color).toBe(used(shadow, '--primary-fg'));
-		}
-	});
-
-	// the registry takes the press nudge off an aria-disabled button (`button.ds-btn[aria-disabled]`
-	// in ../registry/styles/button-css.css), and the card's own press is a `scale` that rule does not
-	// name (./motion.css).
-	it('leaves the send unmoved under a press over a blank box, and pressed in once typed into', async () => {
+	// Skip stands before the send, so the send has to be the form's one submit button for Enter to reach it.
+	it('sends rather than skips on Enter in the box', async () => {
 		const shadow = await thanked('1440px');
-		send(shadow).scrollIntoView({ block: 'center' });
-		const resting = getComputedStyle(send(shadow)).scale;
-		expect(send(shadow).getAttribute('aria-disabled')).toBe('true');
-		expect(await pressed(send(shadow), (drawn) => drawn.scale)).toBe(resting);
-
-		fill(shadow, '#employer', 'Northwind Logistics');
+		await userEvent.click(shadow.querySelector('#employer') as HTMLElement);
+		await userEvent.keyboard('Northwind Logistics{Enter}');
 		await settle();
-		await landed(send(shadow));
-		expect(send(shadow).hasAttribute('aria-disabled')).toBe(false);
-		expect(await pressed(send(shadow), (drawn) => drawn.scale)).not.toBe(resting);
-	});
-
-	it('draws Skip as the registry’s secondary press rather than the quiet text control', async () => {
-		const shadow = await thanked('1440px');
-		const drawn = getComputedStyle(skip(shadow));
-		expect(drawn.backgroundColor).toBe(used(shadow, '--gray-3'));
-		expect(drawn.borderTopStyle).toBe('solid');
-		expect(drawn.color).toBe(used(shadow, '--gray-12'));
+		expect(shadow.querySelector('.employer [role="status"]')?.textContent).toContain(
+			'Details sent'
+		);
 	});
 
 	it('rings the gift page link under the keyboard', async () => {

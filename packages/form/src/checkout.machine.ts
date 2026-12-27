@@ -432,11 +432,13 @@ export type CheckoutContext = {
 	/** why the thank-you's employer ask stands refused, or `null` where nothing refuses it. */
 	readonly employerRefusal: EmployerRefusal | null;
 	/**
-	 * the last write's refusal, which a blank press stands over without answering, so it is what
+	 * the last write's refusal, which a blank box stands over without answering, so it is what
 	 * `employerRefusal` goes back to once the box holds an answer. `null` where no write has failed
 	 * since one landed.
 	 */
 	readonly employerWriteRefusal: Exclude<EmployerRefusal, 'blank'> | null;
+	/** Send has been pressed over a blank employer box, so each change to the box is checked from then on. */
+	readonly employerChecked: boolean;
 	/**
 	 * the id the pledge is saved under, which the told press names: minted for the first save, and
 	 * minted afresh (`remintPledgeId`) for the save made again where the endpoint holds nothing under
@@ -678,8 +680,9 @@ const readEstimate = fromCallback<
 /**
  * `refused` is the last write answered no or never reached the deployment, and `unconfirmed` the last
  * write called off unanswered after `PORT_TIMEOUT_MS`, which may have landed before it was: both stand
- * until a write lands. `blank` is Send pressed over a box holding no answer, and stands until it holds
- * one, over a failed write's refusal it does not answer (`employerWriteRefusal`).
+ * until a write lands. `blank` is Send pressed over a box holding no answer, and from that press on it
+ * comes and goes with each change to the box, standing over a failed write's refusal it does not answer
+ * (`employerWriteRefusal`).
  */
 export type EmployerRefusal = 'refused' | 'unconfirmed' | 'blank';
 
@@ -2758,6 +2761,7 @@ export const checkoutMachine = setup({
 		employer: '',
 		employerRefusal: null,
 		employerWriteRefusal: null,
+		employerChecked: false,
 		pledgeId: null,
 		pledgeIds: {},
 		stock: null,
@@ -4423,21 +4427,22 @@ export const checkoutMachine = setup({
 				unasked: {},
 				asking: {
 					on: {
-						// a blank press is answered by the box holding an answer, which hands back the
-						// failed write it stood over: that is answered only by a write that lands.
+						// nothing is said of a blank box before a press is refused for one; from then on each
+						// change is checked. a box holding an answer hands back the failed write the blank
+						// stood over, which only a write that lands answers.
 						SET_EMPLOYER: {
 							actions: assign({
 								employer: ({ event }) => event.employer,
 								employerRefusal: ({ context, event }) =>
-									context.employerRefusal === 'blank' && employerAnswer(event.employer) !== null
-										? context.employerWriteRefusal
-										: context.employerRefusal
+									context.employerChecked && employerAnswer(event.employer) === null
+										? 'blank'
+										: context.employerWriteRefusal
 							})
 						},
 						// a blank box takes the press, Enter included, and is refused for it.
 						SEND_EMPLOYER: [
 							{ guard: 'employerIsGiven', target: 'sending' },
-							{ actions: assign({ employerRefusal: 'blank' }) }
+							{ actions: assign({ employerRefusal: 'blank', employerChecked: true }) }
 						],
 						// a refusal leaves with the ask, so the card's region stops saying it.
 						SKIP_EMPLOYER: {
