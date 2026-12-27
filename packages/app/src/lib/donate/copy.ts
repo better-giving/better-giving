@@ -18,8 +18,8 @@
  */
 export const NO_FORM = 'This page is not taking gifts right now.';
 
-/** what a screen reader calls the gift form when Donate in the site nav leads to it. */
-export const GIFT_FORM_LABEL = 'Gift form';
+/** what a screen reader reads where Donate in the site nav lands, over the gift form. */
+export const GIFT_FORM_LANDING = 'Gift form';
 
 /** what a screen reader reads in the gift form's box until the form arrives (./donate-form.tsx). */
 export const GIFT_FORM_LOADING = 'Loading the gift form';

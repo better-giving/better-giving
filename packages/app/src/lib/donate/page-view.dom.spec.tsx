@@ -6,7 +6,6 @@ import type { Page } from '../page/catalog';
 import { defaultCampaign, defaultDonationPage } from '../page/defaults';
 import type { PageType } from '../page/keys';
 import type { RichTextDocument } from '../rich-text/document';
-import { GIFT_FORM_ID } from './donate-form';
 import { brandScopeSelector, PageRoot } from './page-root';
 import { initials, PageView, type PageViewProps, TITLE_LONG } from './page-view';
 
@@ -141,7 +140,8 @@ describe('the site chrome', () => {
 	it('heads the campaign with the site nav, drawing Donate and its share button', () => {
 		const root = mount(<PageView {...props('campaign', defaultCampaign())} />);
 		skipLinkTargetsMain(root);
-		expect(root.querySelector('.ds-site-nav-link')?.getAttribute('href')).toBe(`#${GIFT_FORM_ID}`);
+		const lands = root.querySelector('.ds-site-nav-link')?.getAttribute('href') ?? '';
+		expect(root.querySelector('[data-area="box"] > :first-child')).toBe(root.querySelector(lands));
 		expect(shareButton(root)).not.toBeNull();
 	});
 

@@ -71,13 +71,6 @@ const LOADER_PATH = '/embed.js';
 /** the box's column, whose `data-gift-form` is the name its sheet selects it by. */
 export const GIFT_FORM_COLUMN = '[data-gift-form]';
 
-/**
- * the column's id, which Donate in the site nav leads to (./site-nav.tsx). the column takes focus
- * rather than anything in it, since it stands from the server's html on: a press while the form is
- * still loading lands on it, and keeps its place when the element takes the box's.
- */
-export const GIFT_FORM_ID = 'donate';
-
 /** the container ./page.css makes the column, which the steps query. */
 export const GIFT_FORM_CONTAINER = 'gift-form';
 
@@ -98,6 +91,22 @@ function reserveSheet(name: string, reserve: GiftFormReserve): string {
 				: `@container ${GIFT_FORM_CONTAINER} (min-width: ${from}px) { ${rule} }`;
 		})
 		.join('\n');
+}
+
+/** the landing's id, which Donate in the site nav links to (./site-nav.tsx). */
+export const GIFT_FORM_ID = 'donate';
+
+/**
+ * where Donate in the site nav lands: the first thing in a page's `.page-box`, so a heading over the
+ * form is in view too. it is in the server's html, so a press while the form is still loading lands
+ * on it. once the form has loaded, the donor's next tab goes into it.
+ */
+export function GiftFormLanding() {
+	return (
+		<p className="vh page-gift-landing" id={GIFT_FORM_ID} tabIndex={-1}>
+			{copy.GIFT_FORM_LANDING}
+		</p>
+	);
 }
 
 /** each previewed form's config as last drawn, by form id. the browser's alone. */
@@ -158,14 +167,7 @@ export function DonateForm({
 	}, [preview]);
 
 	return (
-		// biome-ignore lint/a11y/useSemanticElements: a fieldset is for controls, and these stand in the element's own shadow tree.
-		<div
-			data-gift-form={name}
-			id={GIFT_FORM_ID}
-			role="group"
-			aria-label={copy.GIFT_FORM_LABEL}
-			tabIndex={-1}
-		>
+		<div data-gift-form={name}>
 			{preview ? null : <script src={LOADER_PATH} async />}
 			{/* plain children: react's server renderer leaves quotes in a `<style>` as they are. */}
 			<style>{reserveSheet(name, reserve)}</style>

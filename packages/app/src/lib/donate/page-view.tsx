@@ -6,6 +6,7 @@ import { type ProfileShape, profileShape } from '../page/profile-shape';
 import { type CampaignShape, campaignShape } from '../page/shape';
 import { isEmptyDocument } from '../rich-text/document';
 import { FundraiserEntryCard } from '../supporter/public/entry-card';
+import { GiftFormLanding } from './donate-form';
 import { PageRoot } from './page-root';
 import type { DonateProfile } from './profile';
 import { AboutUs } from './sections/about-us';
@@ -186,6 +187,7 @@ export function PageView(props: PageViewProps) {
 function Box({ props, heading }: { props: PageViewProps; heading?: string | undefined }) {
 	return (
 		<div className="page-box" {...area('box')}>
+			{props.type === 'campaign' ? <GiftFormLanding /> : null}
 			{heading === undefined ? null : <h2 className="page-profile-box-heading">{heading}</h2>}
 			<div inert={props.preview ?? false}>{props.donationBox}</div>
 		</div>

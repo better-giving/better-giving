@@ -1,7 +1,7 @@
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describe, expect, it, onTestFinished } from 'vitest';
-import { GIFT_FORM_ID } from './donate-form';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { GIFT_FORM_ID, GiftFormLanding } from './donate-form';
 import { MAIN_ID, SiteNav, type SiteNavProps } from './site-nav';
 
 // the site nav, mounted: the skip link first, the organisation as the home link, the one Donate
@@ -86,13 +86,34 @@ describe('the links', () => {
 	});
 
 	it('leads Donate to the page’s own form where it holds one, and to / where it holds none', () => {
-		const actions = <button type="button">Sign out</button>;
 		const leads = (root: HTMLElement) => donateLinks(root).map((a) => a.getAttribute('href'));
-		expect(leads(nav({ actions, ownForm: true }))).toEqual([
-			`#${GIFT_FORM_ID}`,
-			`#${GIFT_FORM_ID}`
-		]);
-		expect(leads(nav({ actions }))).toEqual(['/', '/']);
+		expect(leads(nav({ ownForm: true }))).toEqual([`#${GIFT_FORM_ID}`]);
+		expect(leads(nav({ actions: <button type="button">Sign out</button> }))).toEqual(['/', '/']);
+	});
+
+	it('moves to the form’s landing on a press, and leaves the address alone', () => {
+		const root = nav({ ownForm: true });
+		mount(<GiftFormLanding />);
+		const landing = document.getElementById(GIFT_FORM_ID);
+		const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+		const press = new MouseEvent('click', { bubbles: true, cancelable: true });
+		act(() => void donateLinks(root)[0]?.dispatchEvent(press));
+		expect(document.activeElement).toBe(landing);
+		expect(scrolled.mock.contexts).toEqual([landing]);
+		expect(press.defaultPrevented).toBe(true);
+	});
+
+	it('leaves a press that opens a new tab to the browser', () => {
+		const root = nav({ ownForm: true });
+		mount(<GiftFormLanding />);
+		const press = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
+		let followed = false;
+		root.addEventListener('click', (event) => {
+			followed = !event.defaultPrevented;
+			event.preventDefault();
+		});
+		act(() => void donateLinks(root)[0]?.dispatchEvent(press));
+		expect(followed).toBe(true);
 	});
 
 	it('draws the organisation as the home link, its logo beside the name saying nothing', () => {

@@ -5,7 +5,7 @@ import registryProgress from '@better-giving/operator/registry/styles/progress-c
 import { formatOffer } from '@better-giving/form/money';
 import type { FormConfig } from '@better-giving/form/v1';
 import { type ReactNode, useId } from 'react';
-import { DonateForm } from '../../donate/donate-form';
+import { DonateForm, GiftFormLanding } from '../../donate/donate-form';
 import { DonateNotice } from '../../donate/notice';
 import { PageRoot } from '../../donate/page-root';
 import { initials, usePreviewStill } from '../../donate/page-view';
@@ -163,6 +163,7 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 					<div className="fundraiser-side" data-area="side">
 						{props.donationBox === null ? null : (
 							<section className="page-box" data-area="box" aria-label={copy.giveTo(first)}>
+								<GiftFormLanding />
 								<div>{props.donationBox}</div>
 							</section>
 						)}

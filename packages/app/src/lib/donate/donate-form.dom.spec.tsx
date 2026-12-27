@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { createRoot, hydrateRoot } from 'react-dom/client';
+import { createRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { GiftFormReserve } from '../server/pages/reserve';
@@ -8,8 +8,7 @@ import {
 	DonateForm,
 	type DonateFormProps,
 	GIFT_FORM_COLUMN,
-	GIFT_FORM_CONTAINER,
-	GIFT_FORM_ID
+	GIFT_FORM_CONTAINER
 } from './donate-form';
 import {
 	elementAttributes,
@@ -152,24 +151,6 @@ describe('hydrating the server’s html', () => {
 		expect(host.querySelector(RESERVE)).toBeNull();
 		expect(host.querySelector('[role="status"]')).toBeNull();
 		expect(host.textContent).not.toContain(copy.GIFT_FORM_LOADING);
-	});
-
-	it('keeps the focus Donate landed on the form while it was loading', async () => {
-		const sent = document.createElement('div');
-		sent.innerHTML = renderToString(<DonateForm {...BOX} />);
-		document.body.appendChild(sent);
-		const landing = document.getElementById(GIFT_FORM_ID);
-		landing?.focus();
-		expect(document.activeElement).toBe(landing);
-		expect(sent.querySelector('bg-donate-form')).toBeNull();
-
-		const root = await act(async () => hydrateRoot(sent, <DonateForm {...BOX} />));
-		onTestFinished(() => {
-			act(() => root.unmount());
-			sent.remove();
-		});
-		expect(document.activeElement).toBe(landing);
-		expect(landing?.querySelector('bg-donate-form')).not.toBeNull();
 	});
 
 	it('swaps the element into the box’s column, under the same steps', async () => {

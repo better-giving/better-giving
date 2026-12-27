@@ -318,7 +318,6 @@ describe('staff’s preview', () => {
 	it('draws no donation landmark where the preview hands no box', () => {
 		const root = preview({ hidden: true, note: null });
 		expect(root.querySelector('section.page-box')).toBeNull();
-		expect(donateLink(root)).toBe('/');
 		expect(root.querySelector('[aria-label^="Give to"]')).toBeNull();
 	});
 
@@ -473,7 +472,9 @@ describe('a live fundraiser with its gift form', () => {
 		expect(root.querySelectorAll('bg-donate-form')).toHaveLength(1);
 		expect(forms[0]?.childNodes).toHaveLength(0);
 		expect(root.querySelector(STEP_MARKUP)).toBeNull();
-		expect(root.querySelector(donateLink(root) ?? '')?.contains(forms[0] ?? null)).toBe(true);
+		expect(root.querySelector('[data-area="box"] > :first-child')).toBe(
+			root.querySelector(donateLink(root) ?? '')
+		);
 	});
 
 	it('hydrates over the server’s html with no mismatch, then mounts the form in its box', async () => {

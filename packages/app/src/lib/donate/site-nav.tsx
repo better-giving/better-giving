@@ -1,6 +1,7 @@
 import {
 	type FocusEvent,
 	type KeyboardEvent,
+	type MouseEvent,
 	type ReactNode,
 	type RefObject,
 	useEffect,
@@ -45,7 +46,10 @@ export type SiteNavProps = {
 	readonly logo: PageLogo | null;
 	/** whether this is the Donation page, at `/` or its preview, which draws no Donate link. */
 	readonly current: boolean;
-	/** whether the page holds its own open gift form (./donate-form.tsx), where Donate then leads. */
+	/**
+	 * whether the page holds its own open gift form, where Donate then leads: its box starts with
+	 * `GiftFormLanding` (./donate-form.tsx).
+	 */
 	readonly ownForm?: boolean | undefined;
 	/**
 	 * the bar's actions, a signed-in supporter's account on their own screens: drawn at the bar's end
@@ -92,6 +96,37 @@ function Brand({ name, logo }: { readonly name: string; readonly logo: PageLogo 
 	);
 }
 
+/**
+ * the nav's one link. on a page with its own form it is a link to the landing, which a press before
+ * hydration follows, and a press after moves there itself and leaves the address alone: the router
+ * would answer a new `#donate` entry by scrolling to where the donor last left one, and safari and
+ * firefox let that win over the landing.
+ */
+function DonateLink({
+	className,
+	ownForm,
+	onPress
+}: {
+	readonly className: string;
+	readonly ownForm: boolean;
+	readonly onPress?: (() => void) | undefined;
+}) {
+	const press = (event: MouseEvent<HTMLAnchorElement>) => {
+		onPress?.();
+		if (!ownForm || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		const landing = document.getElementById(GIFT_FORM_ID);
+		if (landing === null) return;
+		event.preventDefault();
+		landing.focus({ preventScroll: true });
+		landing.scrollIntoView();
+	};
+	return (
+		<a className={className} href={ownForm ? `#${GIFT_FORM_ID}` : '/'} onClick={press}>
+			Donate
+		</a>
+	);
+}
+
 export function SiteNav({ name, logo, current, ownForm = false, actions, share }: SiteNavProps) {
 	const menuId = useId();
 	const [open, setOpen] = useState(false);
@@ -129,7 +164,6 @@ export function SiteNav({ name, logo, current, ownForm = false, actions, share }
 		setOpen(false);
 	};
 	const links = !current;
-	const donate = ownForm ? `#${GIFT_FORM_ID}` : '/';
 	const folds = actions !== undefined;
 
 	return (
@@ -144,9 +178,7 @@ export function SiteNav({ name, logo, current, ownForm = false, actions, share }
 						<nav className="ds-site-nav-links" aria-label="Main">
 							<ul>
 								<li>
-									<a className="ds-site-nav-link" href={donate}>
-										Donate
-									</a>
+									<DonateLink className="ds-site-nav-link" ownForm={ownForm} />
 								</li>
 							</ul>
 						</nav>
@@ -180,9 +212,11 @@ export function SiteNav({ name, logo, current, ownForm = false, actions, share }
 						{links ? (
 							<ul>
 								<li>
-									<a className="ds-site-nav-menu-link" href={donate} onClick={() => setOpen(false)}>
-										Donate
-									</a>
+									<DonateLink
+										className="ds-site-nav-menu-link"
+										ownForm={ownForm}
+										onPress={() => setOpen(false)}
+									/>
 								</li>
 							</ul>
 						) : null}
