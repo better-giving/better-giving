@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DONATE_FORM_TAG, type FormBoot } from '../element';
 import type { FundReports } from '../ports';
 import { CHARIOT_SCRIPT_URL } from './chariot';
-import { PAYPAL_CORE_URL } from './paypal';
+import { PAYPAL_CORE_URL, type SessionOptionsLike } from './paypal';
 import { RUNTIME_MARK } from './loader';
 import { configUrl, createFormRuntime, runtimeOrigin } from './runtime';
 
@@ -887,6 +887,62 @@ describe('the quote port the element is handed', () => {
 			expect(document.querySelector('script[src]')).toBeNull();
 		} finally {
 			stop();
+		}
+	});
+});
+
+describe('the approval read a closed PayPal window is settled by', () => {
+	afterEach(() => {
+		vi.resetModules();
+	});
+
+	// a surface handed no read answers every closed window as unconfirmed, and still type-checks. in
+	// modules loaded afresh, since ./paypal.ts holds one SDK instance per page.
+	it('asks the deployment about the form and the token the window was opened on', async () => {
+		vi.resetModules();
+		const opened: SessionOptionsLike[] = [];
+		vi.stubGlobal('paypal', {
+			version: '6.0.0',
+			createInstance: async () => ({
+				findEligibleMethods: async () => ({ isEligible: () => true }),
+				createPayPalOneTimePaymentSession: (options: SessionOptionsLike) => {
+					opened.push(options);
+					return { start: async () => {}, destroy: () => {}, cancel: () => {} };
+				}
+			})
+		});
+		const fetched = stubFetch(json({ state: 'unapproved' }));
+		const fresh = await import('./runtime');
+		const checkout = fresh.createFormRuntime(DEPLOYMENT, document).checkout(
+			{
+				formId: 'frm_a8x2k9',
+				currencies: [{ code: 'USD', suggestedAmountsMinor: [], feeRules: {} }],
+				frequencies: ['one_time'],
+				paymentMethods: ['paypal'],
+				providers: [{ name: 'paypal', publishableKey: 'live_client_id' }]
+			} as never,
+			document.createElement('div'),
+			() => {},
+			() => {},
+			'first',
+			NO_FUND
+		);
+		try {
+			checkout.touch?.();
+			await vi.waitFor(() => expect(opened).toHaveLength(1));
+			const confirming = checkout.input.ports.confirm({
+				paymentToken: '5O190127TN364715T',
+				method: 'paypal',
+				mandateAccepted: false
+			});
+			await vi.waitFor(() => expect(opened).toHaveLength(2));
+			opened[1]?.onCancel({});
+			await expect(confirming).resolves.toEqual({ kind: 'unfinished' });
+			expect(fetched.mock.calls[0]?.[0]).toBe(
+				`${DEPLOYMENT}/api/v1/forms/frm_a8x2k9/approvals/5O190127TN364715T`
+			);
+		} finally {
+			checkout.stop();
 		}
 	});
 });

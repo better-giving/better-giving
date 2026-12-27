@@ -30,7 +30,7 @@
 
 import type { Failure } from '../checkout.machine';
 import type { CheckoutPorts, ConfirmOutcome, FundReports, PaymentReading } from '../ports';
-import type { FormConfig, PaymentMethod, WalletMethod } from '../v1';
+import type { ApprovalState, FormConfig, PaymentMethod, WalletMethod } from '../v1';
 import { frequenciesOn, type RuledOut, withoutRuledOut } from '../value';
 import { createPaymentSurface as createChariotSurface, type ChariotSeam } from './chariot';
 import { createPaymentSurface as createPaypalSurface, type PaypalSeam } from './paypal';
@@ -217,7 +217,14 @@ export function createPaymentSurface(
 	 * button rather than options in its fields (`WalletHooks` in ./stripe.ts). the deployment's own
 	 * donation page, whose box is the picker, leaves it off.
 	 */
-	picksOnFirstStep = false
+	picksOnFirstStep = false,
+	/**
+	 * whether the donor approved the gift a token names, asked when PayPal's window closed without
+	 * saying so (`createApprovalRead` in ./api.ts). a surface handed none refuses the ask, which is
+	 * read as an answer nobody has.
+	 */
+	readApproval: (paymentToken: string) => Promise<ApprovalState> = () =>
+		Promise.reject(new Error('this surface was handed no approval read'))
 ): ComposedPaymentSurface {
 	const doc = mount.ownerDocument;
 	const parts: Part[] = [];
@@ -497,6 +504,7 @@ export function createPaymentSurface(
 			heldAt(),
 			ruleOut,
 			unrepeatable,
+			readApproval,
 			{ ...seams?.paypal, ...gate }
 		);
 		const part: Part = {

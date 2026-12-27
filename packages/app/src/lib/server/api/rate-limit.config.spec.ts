@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { callerRateLimitRefusal, keyRateLimitRefusal } from '../integrations/surface';
 import { RATE_LIMITS, type RateLimiterName } from '../runtime/rate-limiter';
 import {
+	approvalRateLimitRefusal,
 	donorPageRateLimitRefusal,
+	estimateRateLimitRefusal,
 	imageRateLimitRefusal,
 	quoteRateLimitRefusal,
 	rateLimitRefusal,
@@ -132,9 +134,15 @@ describe('the rate limiters the server builds', () => {
 		expect(rateLimitRefusal().headers.get('retry-after')).toBe(
 			String(size('API_RATE_LIMITER').period)
 		);
-		expect(quoteRateLimitRefusal(new Headers()).headers.get('retry-after')).toBe(
-			String(size('QUOTE_RATE_LIMITER').period)
-		);
+		for (const refusal of [
+			quoteRateLimitRefusal,
+			estimateRateLimitRefusal,
+			approvalRateLimitRefusal
+		]) {
+			expect(refusal(new Headers()).headers.get('retry-after')).toBe(
+				String(size('QUOTE_RATE_LIMITER').period)
+			);
+		}
 		expect(keyRateLimitRefusal().headers.get('retry-after')).toBe(
 			String(size('INTEGRATIONS_KEY_RATE_LIMITER').period)
 		);

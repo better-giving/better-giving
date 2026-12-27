@@ -244,8 +244,9 @@ async function readJsonBody(request: Request): Promise<unknown> {
  *   one.
  *
  * no `Retry-After` on any of them, including the two that do come true with time. the one refusal
- * on this surface that carries one is the 429 — answered twice, by the layout's surface bucket and
- * by the charge at the top of this file, and in both cases by a limiter that knows its own period.
+ * on this surface that carries one is the 429 — answered by the layout's surface bucket, by the
+ * charge at the top of this file and by the reads charged on that same limiter, each time by a
+ * limiter that knows its own period.
  * here the wait is a processor's or an operator's and this app does not know it.
  */
 const REFUSAL_STATUS = {

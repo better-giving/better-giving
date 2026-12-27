@@ -692,6 +692,12 @@ export type PayableCoin = {
 	readonly stablecoin?: boolean;
 };
 
+/**
+ * whether the payer approved a payment in the processor's own window. `approved` says nothing about
+ * the money, and stays the answer once it is collected.
+ */
+export type PayerApproval = 'unapproved' | 'approved';
+
 /** an amount of a coin to price, as `estimateCoinValue` takes it. */
 export type CoinValueRequest = {
 	/** NOWPayments' code, lowercased — a `PayableCoin.coin`. */
@@ -1950,6 +1956,13 @@ export interface PaymentProvider {
 	readSettlement(providerTxnId: string): Promise<PaymentResult<Settlement>>;
 
 	/**
+	 * whether the payer approved what `paymentToken` (`Intent.paymentToken` or a repeating gift's)
+	 * opened the processor's window on. changes nothing and collects nothing, so an outsider holding
+	 * a token can ask: `readSettlement` above may capture an approved order, and this never does.
+	 */
+	readApproval(paymentToken: string): Promise<PaymentResult<PayerApproval>>;
+
+	/**
 	 * says which repeating gift a delivery is about, and which collection under it. the
 	 * reconciliation read for the recurring kind, safe to repeat.
 	 *
@@ -2188,6 +2201,7 @@ export function sealed(provider: PaymentProvider): PaymentProvider {
 		createIntent: (request) => guard(() => provider.createIntent(request)),
 		verifyEvent: (delivery) => guard(() => provider.verifyEvent(delivery)),
 		readSettlement: (providerTxnId) => guard(() => provider.readSettlement(providerTxnId)),
+		readApproval: (paymentToken) => guard(() => provider.readApproval(paymentToken)),
 		readRecurringGift: (event) => guard(() => provider.readRecurringGift(event)),
 		readReversal: (event) => guard(() => provider.readReversal(event)),
 		readAccountChargeability: () => guard(() => provider.readAccountChargeability()),
@@ -2284,6 +2298,9 @@ export function refusing(
 			return refusal;
 		},
 		async readSettlement(): Promise<PaymentResult<Settlement>> {
+			return refusal;
+		},
+		async readApproval(): Promise<PaymentResult<PayerApproval>> {
 			return refusal;
 		},
 		async readRecurringGift(): Promise<PaymentResult<RecurringGiftNotice>> {

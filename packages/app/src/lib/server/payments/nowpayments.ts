@@ -537,6 +537,10 @@ export function createNowpaymentsProvider(credentials: NowpaymentsCredentials): 
 		readRecurringGiftProvision: async () => unsupported(NO_REPEATING_GIFTS),
 		createRecurringGift: async () => unsupported(NO_REPEATING_GIFTS),
 		cancelRecurringGift: async () => unsupported(NO_REPEATING_GIFTS),
+		readApproval: async () =>
+			unsupported(
+				'A coin is sent from the donor’s own wallet, so there is no approval to read. Nothing was asked of NOWPayments.'
+			),
 		readRecurringGift: async () => unsupported(NO_REPEATING_GIFTS),
 		/** `GET /v1/payment/:id` for the payment a `refunded` notification named, read into its refund. */
 		async readReversal(event: ReversalEvent): Promise<PaymentResult<ReversalRead>> {

@@ -24,7 +24,7 @@ type MeterNext = Parameters<MiddlewareFunction<Response>>[1];
  * unbounded D1 read anyone on the internet can issue in a loop.
  *
  * `src/routes.spec.ts` is what holds the mounting: every route served under `/api/v1` is under
- * that layout, and no route beneath it charges a bucket of its own.
+ * that layout, and no route beneath it charges the surface's bucket again.
  *
  * charged before anything reads, which is where the old hook charged it and why. the read this
  * bounds is the one the endpoint cannot avoid — an id nothing matches still costs a `form` lookup,

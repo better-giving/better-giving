@@ -225,6 +225,7 @@ function provider(
 		async readSettlement() {
 			return script.settled ?? { ok: true, value: settlement() };
 		},
+		readApproval: refuse('readApproval'),
 		async readRecurringGift() {
 			return script.gift ?? { ok: true, value: notice() };
 		},
