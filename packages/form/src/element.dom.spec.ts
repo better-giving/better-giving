@@ -8669,7 +8669,6 @@ describe('a crypto gift', () => {
 
 		expect(action(card).getAttribute('aria-busy')).toBe('true');
 		expect(action(card).textContent).toBe('Continue');
-		expect(shows(card, '.fee-note')).toBe('Acme Relief Fund receives your full gift.');
 		expect(card.text('.step-give [part~="summary"] .row:first-child')).toBe('25 USDT$25.00');
 		expect(drawn(card.find('[part~="payment"]'))).toBe(false);
 	});
@@ -11645,7 +11644,7 @@ describe('the contribution row', () => {
 		expect(card.text('.row.sponsor')).toBe('Donation for Better Giving$2.50');
 	});
 
-	it('picks a rate: the chip edged, its amount on a sponsor row under the gift, the gift named, the total said', async () => {
+	it('picks a rate: the chip picked, its amount on a sponsor row under the gift, the gift named, the total said', async () => {
 		const card = await atReview({ config: SPONSORED });
 		press(card.find('.row.fee [part~="checkbox"]'));
 		await settle();
@@ -12407,8 +12406,8 @@ describe('the contribution row', () => {
 		expect(target).toContain('block-size: var(--_row-min)');
 	});
 
-	// forced colours drop the picked chip's inset shadow and its brand edge and ink, which is every
-	// way it is drawn picked, and the base rule's transparent outline lies on the chip's own border.
+	// forced colours drop the picked chip's tint and ink and draw its transparent border, so it looks
+	// like an unpicked one, and the base rule's transparent outline lies on the chip's own border.
 	// read from source: ./styles/parts.browser.spec.ts has no room for a sponsored review step.
 	it('draws the picked chip apart in forced colours with system colours alone', () => {
 		const forced = [

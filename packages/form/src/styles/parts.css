@@ -1060,13 +1060,13 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * chosen, and it is raised rather than filled or edged. the brand fills the one control that spends
- * the gift (`[part~='action']` below) and nothing else on the card, so a chosen tile is said the way
- * a chosen cadence is: it steps from the tray's step 3 up to step 1, the card's own face, raised off
- * the tray by `--_lift`, and its figure stays the card's own ink. this tray is protected, and the
- * lift is the one cast shadow the card draws (./tokens.css names the exception). the face is a
- * figure on `--_n1` among figures on `--_n3`, which is a shape and not a colour, and the lift is the
- * same shape said again at the face's foot.
+ * chosen, and it is raised rather than filled or edged. the brand's solid fill is kept for the
+ * controls the head of ./tokens.css lists, so a chosen tile is said the way a chosen cadence is:
+ * it steps from the tray's step 3 up to step 1, the card's own face, raised off the tray by
+ * `--_lift`, and its figure stays the card's own ink. this tray is protected, and the lift is the
+ * one cast shadow the card draws (./tokens.css names the exception). the face is a figure on
+ * `--_n1` among figures on `--_n3`, which is a shape and not a colour, and the lift is the same
+ * shape said again at the face's foot.
  *
  * no edge: the tray is bounded already, and a box drawn around a box the tray raised is the one
  * mark drawn twice. the outline kept is a hairline and transparent, so forced-colors — which paints
@@ -1394,6 +1394,16 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
+ * the contribution's and the fee's labels on the review step. they take the strong ink so the line
+ * under each (`.contribution-note` and `.fee-note` below) reads lighter; that line is already on
+ * step 11, the lighter of the scale's two text steps.
+ */
+.contribution-line > .row-label,
+.fee-decision > .row-label {
+	color: var(--_n12);
+}
+
+/*
  * the fee, which is the one line of the receipt a donor operates rather than reads: the decision in
  * the label column, with its figure beside it in the column every other figure is in.
  *
@@ -1636,10 +1646,11 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 /*
  * a chip: the percent, or the pencil, in the quieter ink inside a control's hairline, with no
- * fill. drawn shorter than the floor, and the floor is its target all the same: the overlay is the
- * floor tall and reaches half the gap toward each neighbour, so two targets meet and neither
- * overlaps. the radio covers the chip at zero opacity as on every option (`[part~='amount-option']
- * input` above), so the press, the arrow keys and the name are the platform's.
+ * fill until it is picked. drawn shorter than the floor, and the floor is its target all the same:
+ * the overlay is the floor tall and reaches half the gap toward each neighbour, so two targets meet
+ * and neither overlaps. the radio covers the chip at zero opacity as on every option
+ * (`[part~='amount-option'] input` above), so the press, the arrow keys and the name are the
+ * platform's.
  *
  * sized off the clamped root as the switch is (./tokens.css), so a host's own root moves neither:
  * 24px tall with 6px each side of its words and a 4px gap at the default root, as wide as its words.
@@ -1656,6 +1667,15 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	font-size: var(--_t-sm);
 	font-weight: var(--_w-normal);
 	line-height: 1;
+}
+
+/*
+ * the percent is centred by its figures rather than by its line box: the card draws in the host
+ * page's face, and a face with more room under its baseline than over its capitals sets them high
+ * in a box this short. an engine without `text-box` centres the line box.
+ */
+.contribution-chips > [part~='amount-option'] > span {
+	text-box: trim-both cap alphabetic;
 }
 
 /* the hosted page floors every tile at its field height (`.page :is([part~='amount-option'], …)` in
@@ -1681,18 +1701,20 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * picked: the brand's edge, a pixel thicker as an inset shadow so nothing beside it moves, and the
- * brand's text step. nothing is filled or raised — the chip is as quiet as the fee row it sits over.
+ * picked: the brand's tint and no edge, the fill the registry's checked option takes
+ * (`.ds-option[aria-selected='true']` in ../registry/styles/select-css.css). the ink is step 12,
+ * because radix pitches step 11 for text on step 2 and this tint is darker. the border stays,
+ * transparent, so a pick changes no size, and the lift of the shared chosen rule above is taken off.
  */
 .contribution-chips > [part~='amount-option'][part~='selected'] {
-	background: transparent;
-	color: var(--_a11);
-	border-color: var(--_p);
-	box-shadow: inset 0 0 0 var(--_border) var(--_p);
+	background: var(--_a5);
+	color: var(--_a12);
+	border-color: transparent;
+	box-shadow: none;
 }
 
 /*
- * forced colours drop the inset shadow and repaint the brand's edge and ink in `CanvasText`, so a
+ * forced colours drop the tint and repaint the transparent border and the ink in `CanvasText`, so a
  * picked chip and an unpicked one are the same hairline, and the transparent outline of
  * `[part~='amount-option'][part~='selected']` above lies on that hairline. `Highlight` is the
  * mode's own word for a thing the user picked, for the reason the checkbox block near the end of
@@ -2904,9 +2926,10 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * brand step at its edge and a brand step in the ring, and answers it the other way: a band of
  * `--_n1` first and the ring outside that band, so the edge and the ring are a pixel of near-white
  * apart and the ring is still on the outside where every other ring on this card is. a chosen
- * cadence has no edge, and takes the same band so it rings at that distance too. the blocks below
- * that draw that band are one decision. the amount tray's tiles are the exception the design draws:
- * they ring as the registry's button does, in their own block below.
+ * cadence and a picked contribution chip have no edge, and take the same band so they ring at that
+ * distance too. the blocks below that draw that band are one decision. the amount tray's tiles are
+ * the exception the design draws: they ring as the registry's button does, in their own block
+ * below.
  *
  * the transparent outline is not decoration. forced-colors mode replaces the box-shadow with
  * nothing and paints the outline in the user's own colour, so removing the outline outright is
@@ -3130,13 +3153,12 @@ button.step-dot:focus-visible .step-mark {
 }
 
 /*
- * a picked contribution chip, whose `box-shadow` is spent on its thickened edge: the edge kept, the
- * band of `--_n1` outside it and the ring outside that, the construction of a control the primary
- * marks. an unpicked chip takes the single ring of the first rule in this block.
+ * a picked contribution chip, a brand tint with no edge: a band of `--_n1` outside it and the ring
+ * outside that, so the ring stands off the tint. an unpicked chip takes the single ring of the
+ * first rule in this block.
  */
 .contribution-chips > [part~='amount-option'][part~='selected']:has(:focus-visible) {
 	box-shadow:
-		inset 0 0 0 var(--_border) var(--_p),
 		0 0 0 var(--_border) var(--_n1),
 		0 0 0 calc(var(--_border) + var(--_focus-width)) var(--_focus-ring);
 }

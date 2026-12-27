@@ -4622,7 +4622,7 @@ export function createCard(
 	 * the contribution group while `deciding`, the sponsor row while a contribution counts, and what
 	 * it adds to the charge: 0 where the projection draws no contribution.
 	 *
-	 * deciding, the line with the pick edged, and the box while the pencil chip is picked; past the
+	 * deciding, the line with the pick tinted, and the box while the pencil chip is picked; past the
 	 * review step, the sponsor row alone. the box is described by the platform's line under it, and
 	 * by the refusal first while one stands, so nothing is described by a sentence that is not on
 	 * screen. the box's text is written only where it reads as a different amount from the flow's, so
