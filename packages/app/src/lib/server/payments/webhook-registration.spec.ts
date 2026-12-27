@@ -76,6 +76,7 @@ function port(list: PaymentResult<WebhookEndpointRegistry>): PaymentProvider {
 		createIntent: unused('createIntent'),
 		verifyEvent: unused('verifyEvent'),
 		readSettlement: unused('readSettlement'),
+		readApproval: unused('readApproval'),
 		readRecurringGift: unused('readRecurringGift'),
 		readReversal: unused('readReversal'),
 		readAccountChargeability: unused('readAccountChargeability'),

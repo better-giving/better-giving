@@ -26,6 +26,7 @@ import type {
 	Intent,
 	IntentRequest,
 	PayableCoin,
+	PayerApproval,
 	PaymentEvent,
 	PaymentFailure,
 	PaymentProvider,
@@ -2635,6 +2636,15 @@ export function createStripeProvider(
 			} catch (error) {
 				return classify(error);
 			}
+		},
+
+		async readApproval(): Promise<PaymentResult<PayerApproval>> {
+			return {
+				ok: false,
+				reason: 'unsupported',
+				detail:
+					'A Stripe payment is confirmed on the form, so there is no window approval to read. Nothing was asked of Stripe.'
+			};
 		},
 
 		async listPayableCoins(): Promise<PaymentResult<readonly PayableCoin[]>> {

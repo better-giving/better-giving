@@ -9,8 +9,8 @@ import type { Route } from './+types/api.v1';
 // surface rather than of the endpoints somebody remembered** — the alternative, a limiter each
 // endpoint calls, leaves the next endpoint unmetered the day it is written with nothing reporting
 // it. $lib/server/api/meter.ts argues that at length and ../routes.spec.ts is what holds it:
-// every route served under `/api/v1` is under this file, and none of them charges a bucket of its
-// own.
+// every route served under `/api/v1` is under this file, and none of them charges the surface's
+// bucket again.
 //
 // this surface is public, unauthenticated and payment-initiating, and CLAUDE.md names four things
 // an endpoint here owes: CORS from the form's own `allowed_origins`, rate limiting, Turnstile, and

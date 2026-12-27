@@ -612,6 +612,10 @@ export function createChariotProvider(credentials: ChariotCredentials): PaymentP
 		},
 		listWalletDomains: async () => unsupported(NO_WALLETS),
 		registerWalletDomain: async () => unsupported(NO_WALLETS),
+		readApproval: async () =>
+			unsupported(
+				'A grant is approved before it is submitted, so there is no approval to read back. Nothing was asked of Chariot.'
+			),
 		listPayableCoins: async () =>
 			unsupported(
 				'A grant is made in dollars, so there is no coin list to read. Nothing was asked of Chariot.'

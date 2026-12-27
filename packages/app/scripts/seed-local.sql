@@ -25,8 +25,9 @@
 -- longer story and two tiers, as the letter at /winter-pantry; Saturday market, four tiers, two
 -- questions and three photos beside its cover, as the feature at /saturday-market. each is live on
 -- a settings row of its own, and the photos are small drawn PNGs stored in `image` and
--- `image_bytes`. the Donation page is live beside them, and the mission and vision on it fill About us
--- there and on the feature. it is skipped where the checkout has made one already.
+-- `image_bytes`. the Donation page is live beside them, and the mission and vision on it stand
+-- under the organisation's name there, and fill About us on the feature. it is skipped where the
+-- checkout has made one already.
 --
 -- **re-running it is safe.** the row is a singleton pinned to `default` by `org_profile_id_check`,
 -- and the conflict arm fills only a column that is still empty — an EIN typed on the console

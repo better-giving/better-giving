@@ -10,16 +10,19 @@
 // helpers below are the whole of it.
 
 import type { CheckoutPorts, PledgePorts } from '../ports';
-import type {
-	DonationStatus,
-	EmployerAnswer,
-	EmployerRequest,
-	EstimateAnswer,
-	PledgeToldAnswer,
-	Quote,
-	QuoteRequest,
-	StockPledgeRequest,
-	TickerMatch
+import {
+	APPROVAL_STATES,
+	type ApprovalState,
+	type ApprovalStatus,
+	type DonationStatus,
+	type EmployerAnswer,
+	type EmployerRequest,
+	type EstimateAnswer,
+	type PledgeToldAnswer,
+	type Quote,
+	type QuoteRequest,
+	type StockPledgeRequest,
+	type TickerMatch
 } from '../v1';
 import { LOADER_PATH } from './loader';
 
@@ -287,6 +290,48 @@ export function createStatusRead(origin: string | null): CheckoutPorts['status']
 		const parsed = await readJson(response);
 		if (!parsed.ok) throw new Error(`GET ${url} answered a body that is not JSON`);
 		return parsed.value as DonationStatus;
+	};
+}
+
+/** where a closed PayPal window is read back. `v1` is permanent, so this path is too. */
+export function approvalUrl(origin: string, formId: string, paymentToken: string): string {
+	return `${origin}/api/v1/forms/${encodeURIComponent(formId)}/approvals/${encodeURIComponent(paymentToken)}`;
+}
+
+/**
+ * how long the approval read may take, which is time a donor who closed PayPal's window spends in
+ * front of a spinner. the machine puts no deadline of its own on a confirmation
+ * (`CheckoutPorts.confirm` in ../ports.ts).
+ */
+const APPROVAL_DEADLINE_MS = 15_000;
+
+/**
+ * whether the donor approved a gift in PayPal's window:
+ * `GET /api/v1/forms/:id/approvals/:paymentToken`.
+ *
+ * every way it can fail is a rejection, a state outside `APPROVAL_STATES` included, because the
+ * caller offers the form again on `unapproved` and on nothing else (`outcomeOfClosing` in
+ * ./paypal.ts). `credentials: 'omit'` for `createQuote`'s reason.
+ */
+export function createApprovalRead(
+	origin: string | null
+): (input: { readonly formId: string; readonly paymentToken: string }) => Promise<ApprovalState> {
+	return async ({ formId, paymentToken }) => {
+		if (origin === null) {
+			throw new Error('the embedded runtime could not tell which deployment it was served from');
+		}
+		const url = approvalUrl(origin, formId, paymentToken);
+		const response = await fetch(url, {
+			credentials: 'omit',
+			headers: { accept: 'application/json' },
+			signal: AbortSignal.timeout(APPROVAL_DEADLINE_MS)
+		});
+		if (!response.ok) throw new Error(`GET ${url} answered ${response.status}`);
+		const parsed = await readJson(response);
+		const answer = parsed.ok ? (parsed.value as Partial<ApprovalStatus> | null) : null;
+		const state = APPROVAL_STATES.find((known) => known === answer?.state);
+		if (state === undefined) throw new Error(`GET ${url} answered a body that names no state`);
+		return state;
 	};
 }
 

@@ -225,6 +225,9 @@ function provider(
 		async readSettlement() {
 			return read;
 		},
+		async readApproval() {
+			throw new Error('readApproval is not part of the settlement path');
+		},
 		async readRecurringGift() {
 			throw new Error('readRecurringGift is not part of the settlement path');
 		},

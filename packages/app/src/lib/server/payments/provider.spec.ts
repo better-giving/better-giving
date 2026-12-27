@@ -100,6 +100,7 @@ describe('refusing', () => {
 			provider.cancelRecurringGift('sub_1'),
 			provider.verifyEvent({ body: '{}', headers: { 'stripe-signature': 't=1,v1=x' } }),
 			provider.readSettlement('pi_1'),
+			provider.readApproval('5O190127TN364715T'),
 			provider.readRecurringGift(NOTICE),
 			provider.readReversal(REVERSAL_NOTICE),
 			// the account reads answer identically too, and on this provider that is the whole of
@@ -190,6 +191,7 @@ function throwing(): PaymentProvider {
 		createIntent: fault,
 		verifyEvent: fault,
 		readSettlement: fault,
+		readApproval: fault,
 		readRecurringGift: fault,
 		readReversal: fault,
 		readAccountChargeability: fault,
@@ -220,6 +222,7 @@ describe('sealed', () => {
 		['cancelRecurringGift', (p: PaymentProvider) => p.cancelRecurringGift('sub_1')],
 		['verifyEvent', (p: PaymentProvider) => p.verifyEvent({ body: '{}', headers: {} })],
 		['readSettlement', (p: PaymentProvider) => p.readSettlement('pi_1')],
+		['readApproval', (p: PaymentProvider) => p.readApproval('5O190127TN364715T')],
 		['readRecurringGift', (p: PaymentProvider) => p.readRecurringGift(NOTICE)],
 		['readReversal', (p: PaymentProvider) => p.readReversal(REVERSAL_NOTICE)],
 		['readAccountChargeability', (p: PaymentProvider) => p.readAccountChargeability()],

@@ -25,6 +25,7 @@
 import { defineDonateForm, type FormBoot, type FormRuntime } from '../element';
 import {
 	apiWords,
+	createApprovalRead,
 	createEmployerWrite,
 	createEstimateRead,
 	createPledgeTold,
@@ -211,6 +212,7 @@ export function createFormRuntime(
 	const post = createQuote(origin);
 	const status = createStatusRead(origin);
 	const estimate = createEstimateRead(origin);
+	const approval = createApprovalRead(origin);
 	const employer = createEmployerWrite(origin);
 	const pledgeTold = createPledgeTold(origin);
 
@@ -284,7 +286,8 @@ export function createFormRuntime(
 				ira,
 				HOLD_UNTIL_TOUCH,
 				// the element's first step draws the drawer the rail is picked in.
-				true
+				true,
+				(paymentToken) => approval({ formId: config.formId, paymentToken })
 			);
 			// the quote port, wrapped so the payment surface hears of the quote on the press and
 			// again once it lands — `quoteThrough` in ./surface.ts says why both.

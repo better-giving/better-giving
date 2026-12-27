@@ -2,7 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createActor } from 'xstate';
 import { checkoutMachine, type Failure } from '../checkout.machine';
 import type { CheckoutPorts } from '../ports';
-import type { FormConfig, Frequency, PaymentMethod, Quote, QuoteRequest } from '../v1';
+import type {
+	ApprovalState,
+	FormConfig,
+	Frequency,
+	PaymentMethod,
+	Quote,
+	QuoteRequest
+} from '../v1';
 import type { RuledOut } from '../value';
 import {
 	createPaymentSurface,
@@ -84,7 +91,7 @@ describe('how an attempt at PayPal’s window ends', () => {
 		).toEqual({ kind: 'indeterminate' });
 	});
 
-	it('reads a start that answered with no callback at all as an answer nobody has', () => {
+	it('reads an attempt nothing will answer any more as an answer nobody has', () => {
 		expect(outcomeOfTermination({ kind: 'silent' })).toEqual({ kind: 'indeterminate' });
 	});
 });
@@ -290,6 +297,9 @@ type Kit = {
 	readonly ruledOut: RuledOut[];
 	/** how many times the surface said PayPal cannot start a repeating gift here. */
 	unrepeatable: number;
+	/** every token the surface asked the deployment about, in order. */
+	readonly approvalReads: string[];
+	readonly readApproval: (paymentToken: string) => Promise<ApprovalState>;
 	readonly mount: HTMLElement;
 };
 
@@ -303,6 +313,8 @@ type Answers = {
 	readonly unloadable?: string;
 	readonly load?: ((sdkUrl: string) => Promise<PaypalNamespaceLike | null>) | undefined;
 	readonly start?: () => Promise<unknown>;
+	/** what the deployment says of an order or subscription a closed window was opened on. */
+	readonly readApproval?: (paymentToken: string) => Promise<ApprovalState>;
 	readonly hasReturned?: boolean;
 	/** an SDK started without `createPayPalSubscriptionPaymentSession`, whatever it was asked for. */
 	readonly noSubscriptionSession?: boolean;
@@ -315,6 +327,7 @@ function kit(answers: Answers = {}): Kit {
 	const sessions: SessionRecorder[] = [];
 	const rails: (PaymentMethod | null)[] = [];
 	const unavailable: Failure[] = [];
+	const approvalReads: string[] = [];
 	const eligible = answers.eligible ?? ['paypal', 'venmo'];
 	const eligibleToRepeat = answers.eligibleToRepeat ?? eligible;
 
@@ -330,7 +343,8 @@ function kit(answers: Answers = {}): Kit {
 			session: {
 				start: (presentation, order) => {
 					record.starts.push({ presentation, order });
-					return (answers.start ?? (() => new Promise<unknown>(() => {})))();
+					// PayPal resolves it once the window shows its checkout, with the donor still in it.
+					return (answers.start ?? (() => Promise.resolve()))();
 				},
 				destroy: () => void (record.destroyed += 1),
 				cancel: () => void (record.cancelled += 1),
@@ -396,6 +410,11 @@ function kit(answers: Answers = {}): Kit {
 		unavailable,
 		ruledOut: [],
 		unrepeatable: 0,
+		approvalReads,
+		readApproval: (paymentToken) => {
+			approvalReads.push(paymentToken);
+			return (answers.readApproval ?? (() => Promise.resolve('unapproved')))(paymentToken);
+		},
 		mount,
 		expire: () => {
 			for (const run of [...timers]) {
@@ -442,6 +461,7 @@ async function mounted(kit: Kit, config: FormConfig = CONFIG): Promise<PaypalPay
 		(failure) => kit.unavailable.push(failure),
 		(ruledOut) => kit.ruledOut.push(ruledOut),
 		() => (kit.unrepeatable += 1),
+		kit.readApproval,
 		kit.seam
 	);
 	await Promise.resolve();
@@ -533,6 +553,7 @@ describe('the buttons this adapter draws', () => {
 			(failure) => k.unavailable.push(failure),
 			(ruledOut) => k.ruledOut.push(ruledOut),
 			() => (k.unrepeatable += 1),
+			k.readApproval,
 			k.seam
 		);
 		await Promise.resolve();
@@ -870,6 +891,7 @@ describe('the buttons this adapter draws', () => {
 			(failure) => k.unavailable.push(failure),
 			(ruledOut) => k.ruledOut.push(ruledOut),
 			() => (k.unrepeatable += 1),
+			k.readApproval,
 			k.seam
 		);
 		await Promise.resolve();
@@ -913,6 +935,7 @@ describe('the buttons this adapter draws', () => {
 			(failure) => k.unavailable.push(failure),
 			(ruledOut) => k.ruledOut.push(ruledOut),
 			() => (k.unrepeatable += 1),
+			k.readApproval,
 			k.seam
 		);
 		surface.offerVenmo(false);
@@ -1006,25 +1029,167 @@ describe('a donor’s gift through PayPal’s window', () => {
 		expect(k.sessions.filter((session) => session.rail === 'subscription')).toEqual([]);
 	});
 
-	it('reads an approval as money in flight', async () => {
+	// PayPal resolves `start()` once its window shows the checkout, with the donor still in it, and
+	// reports a window closed and its own cancel link pressed through one callback that comes after.
+	// the donor is returned to the payment step with the button still on it, rather than to a screen
+	// saying the gift was not completed.
+	it('reads a window closed after its start resolved as an unfinished form', async () => {
 		const k = kit();
 		const surface = await mounted(k);
 		const confirming = pressed(surface, 'o1');
-		await Promise.resolve();
+		await nextTask();
+		paypalSession(k).options.onCancel({ orderId: 'o1' });
+		await expect(confirming).resolves.toEqual({ kind: 'unfinished' });
+		expect(k.approvalReads).toEqual(['o1']);
+		expect(k.mount.querySelector('paypal-button')).not.toBeNull();
+	});
+
+	it('hears an approval that comes after its start resolved', async () => {
+		const k = kit();
+		const surface = await mounted(k);
+		const confirming = pressed(surface, 'o1');
+		await nextTask();
 		await paypalSession(k).options.onApprove({ orderId: 'o1' });
 		await expect(confirming).resolves.toEqual({ kind: 'processing' });
 	});
 
-	// the donor is returned to the payment step with the button still on it, rather than to a screen
-	// saying the gift was not completed.
-	it('reads a closed window as an unfinished form', async () => {
-		const k = kit();
+	// PayPal reports a window closed right after Pay Now as cancelled too, and the form offered again
+	// would take a second payment beside the one PayPal holds approved.
+	it('offers no second payment where the closed window had been approved', async () => {
+		const k = kit({ readApproval: () => Promise.resolve('approved') });
 		const surface = await mounted(k);
 		const confirming = pressed(surface, 'o1');
-		await Promise.resolve();
+		await nextTask();
 		paypalSession(k).options.onCancel({ orderId: 'o1' });
-		await expect(confirming).resolves.toEqual({ kind: 'unfinished' });
-		expect(k.mount.querySelector('paypal-button')).not.toBeNull();
+		await expect(confirming).resolves.toEqual({ kind: 'processing' });
+	});
+
+	it('offers no second payment where the closed window could not be read back', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const k = kit({ readApproval: () => Promise.reject(new Error('answered 503')) });
+		const surface = await mounted(k);
+		const confirming = pressed(surface, 'o1');
+		await nextTask();
+		paypalSession(k).options.onCancel({ orderId: 'o1' });
+		await expect(confirming).resolves.toEqual({ kind: 'indeterminate' });
+		expect(logged).toHaveBeenCalledTimes(1);
+		logged.mockRestore();
+	});
+
+	// a gift moved to Venmo on a phone can still be approved after the window here closed, so the
+	// next window waits on a second read of it and is handed nothing unless that read answers
+	// `unapproved`.
+	it.each<[string, () => Promise<ApprovalState>]>([
+		['was approved since', () => Promise.resolve('approved')],
+		['can no longer be read', () => Promise.reject(new Error('answered 503'))]
+	])('hands the next window nothing where the gift before it %s', async (_case, later) => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const answers = [() => Promise.resolve<ApprovalState>('unapproved'), later];
+		const k = kit({ readApproval: () => (answers.shift() ?? later)() });
+		const surface = await mounted(k);
+		const first = pressed(surface, 'o1');
+		await nextTask();
+		paypalSession(k).options.onCancel({ orderId: 'o1' });
+		await expect(first).resolves.toEqual({ kind: 'unfinished' });
+
+		await expect(pressed(surface, 'o2')).resolves.toEqual({ kind: 'indeterminate' });
+		const second = paypalSession(k);
+		await expect(second.starts[0]?.order).rejects.toThrow('the gift before this one');
+		expect(second.cancelled).toBe(1);
+		expect(k.approvalReads).toEqual(['o1', 'o1']);
+		logged.mockRestore();
+	});
+
+	it('offers no second payment where the next window closed before that read answered', async () => {
+		let answer: (state: ApprovalState) => void = () => {};
+		const answers = [Promise.resolve<ApprovalState>('unapproved')];
+		const k = kit({
+			readApproval: () =>
+				answers.shift() ??
+				new Promise<ApprovalState>((resolve) => {
+					answer = resolve;
+				})
+		});
+		const surface = await mounted(k);
+		const first = pressed(surface, 'o1');
+		await nextTask();
+		paypalSession(k).options.onCancel({ orderId: 'o1' });
+		await first;
+
+		const second = pressed(surface, 'o2');
+		paypalSession(k).options.onCancel({});
+		answer('approved');
+		await expect(second).resolves.toEqual({ kind: 'indeterminate' });
+	});
+
+	it('reads every gift a window closed on, and not only the last', async () => {
+		let approved = '';
+		const k = kit({
+			readApproval: (token) => Promise.resolve(token === approved ? 'approved' : 'unapproved')
+		});
+		const surface = await mounted(k);
+		for (const token of ['o1', 'o2']) {
+			const closing = pressed(surface, token);
+			await nextTask();
+			paypalSession(k).options.onCancel({ orderId: token });
+			await expect(closing).resolves.toEqual({ kind: 'unfinished' });
+		}
+
+		approved = 'o1';
+		await expect(pressed(surface, 'o3')).resolves.toEqual({ kind: 'indeterminate' });
+	});
+
+	// the form offered again takes a card too, which no read of PayPal's stands in front of.
+	it('offers no second payment where the gift before it was approved while this window was open', async () => {
+		let approved = '';
+		const k = kit({
+			readApproval: (token) => Promise.resolve(token === approved ? 'approved' : 'unapproved')
+		});
+		const surface = await mounted(k);
+		const first = pressed(surface, 'o1');
+		await nextTask();
+		paypalSession(k).options.onCancel({ orderId: 'o1' });
+		await first;
+
+		const second = pressed(surface, 'o2');
+		await nextTask();
+		approved = 'o1';
+		paypalSession(k).options.onCancel({ orderId: 'o2' });
+		await expect(second).resolves.toEqual({ kind: 'indeterminate' });
+	});
+
+	// Give's own press is what lets its window open, and a read awaited ahead of it would spend that.
+	it('opens Give’s window in the press itself while the gift before it is being read', async () => {
+		const answers = [Promise.resolve<ApprovalState>('unapproved')];
+		const k = kit({
+			readApproval: () => answers.shift() ?? new Promise<ApprovalState>(() => {})
+		});
+		const surface = await mounted(k);
+		const first = pressed(surface, 'o1');
+		await nextTask();
+		const closed = paypalSession(k);
+		closed.options.onCancel({ orderId: 'o1' });
+		await first;
+
+		void surface.confirm({ paymentToken: 'o2', method: 'paypal', mandateAccepted: false });
+		expect(paypalSession(k)).not.toBe(closed);
+		expect(paypalSession(k).starts).toHaveLength(1);
+		expect(k.approvalReads).toEqual(['o1', 'o1']);
+	});
+
+	it('hands the next window its order where the gift before it is still unapproved', async () => {
+		const k = kit();
+		const surface = await mounted(k);
+		const first = pressed(surface, 'o1');
+		await nextTask();
+		paypalSession(k).options.onCancel({ orderId: 'o1' });
+		await first;
+
+		const second = pressed(surface, 'o2');
+		await nextTask();
+		await expect(paypalSession(k).starts[0]?.order).resolves.toEqual({ orderId: 'o2' });
+		await paypalSession(k).options.onApprove({ orderId: 'o2' });
+		await expect(second).resolves.toEqual({ kind: 'processing' });
 	});
 
 	// the rule the whole mapping rests on: the order is approved on PayPal's side and the server is
@@ -1052,9 +1217,9 @@ describe('a donor’s gift through PayPal’s window', () => {
 		});
 	});
 
-	// the browser holds no read of a PayPal order, so a re-read on this page load can only answer
-	// with what PayPal's own callbacks already said — and with nothing where they said nothing.
-	it('answers a re-read with what PayPal last said, and with nothing where it said nothing', async () => {
+	// PayPal gives the browser no read of an order, so a re-read on this page load can only answer
+	// with how the last attempt ended, and with nothing where there was none.
+	it('answers a re-read with how the last attempt ended, and with nothing where none did', async () => {
 		const k = kit();
 		const surface = await mounted(k);
 		await expect(surface.resume({ paymentToken: 'o1' })).resolves.toEqual({
@@ -1113,6 +1278,7 @@ describe('letting go of the surface', () => {
 			(failure) => k.unavailable.push(failure),
 			(ruledOut) => k.ruledOut.push(ruledOut),
 			() => (k.unrepeatable += 1),
+			k.readApproval,
 			k.seam
 		);
 		surface.stop();
@@ -1202,8 +1368,12 @@ describe('the Donate press with PayPal chosen', () => {
 	}
 
 	/** the flow on the review step with `method` chosen, running on this adapter's own ports. */
-	async function onReview(method: PaymentMethod, config: FormConfig = CONFIG) {
-		const k = kit();
+	async function onReview(
+		method: PaymentMethod,
+		config: FormConfig = CONFIG,
+		answers: Answers = {}
+	) {
+		const k = kit(answers);
 		const surface = await mounted(k, config);
 		const quote = deferredQuote();
 		const ports: CheckoutPorts = {
@@ -1256,6 +1426,21 @@ describe('the Donate press with PayPal chosen', () => {
 		expect(actor.getSnapshot().value).toBe('confirming');
 	});
 
+	it('returns the donor who closed the window to the last step, with the gift still filled in', async () => {
+		const { k, actor, quote } = await onReview('paypal');
+		actor.send({ type: 'SUBMIT' });
+		const shown = actor.getSnapshot().context.estimate?.totalMinor ?? 2500;
+		quote.answer({ paymentToken: '5O190127TN364715T', feeMinor: shown - 2500, totalMinor: shown });
+		await nextTask();
+		expect(actor.getSnapshot().value).toBe('confirming');
+
+		sessionFor(k, 'paypal').options.onCancel({});
+		await nextTask();
+		expect(actor.getSnapshot().value).toBe('give');
+		expect(actor.getSnapshot().context.draft.amountMinor).toBe(2500);
+		expect(actor.getSnapshot().context.payerDraft.method).toBe('paypal');
+	});
+
 	// the window closes on PayPal's side when the order it was handed is refused, and the flow lands
 	// exactly where a failed quote lands on any other rail.
 	it('refuses PayPal the order when the quote fails, and lands on the failed quote', async () => {
@@ -1290,6 +1475,25 @@ describe('the Donate press with PayPal chosen', () => {
 		expect(second).not.toBe(first);
 		expect(second.starts).toHaveLength(1);
 		await expect(second.starts[0]?.order).resolves.toEqual({ orderId: 'o_corrected' });
+	});
+
+	// Give opens its window on a second path through `confirm`, and the form offered again after a
+	// Pay Now there would take a second payment just the same.
+	it('never offers the form again where the window Give opened had been approved', async () => {
+		const { k, actor, quote } = await onReview('paypal', CONFIG, {
+			readApproval: () => Promise.resolve('approved')
+		});
+		actor.send({ type: 'SUBMIT' });
+		const shown = actor.getSnapshot().context.estimate?.totalMinor ?? 2500;
+		quote.answer({ paymentToken: 'o_corrected', feeMinor: shown - 2400, totalMinor: shown + 100 });
+		await nextTask();
+		actor.send({ type: 'CONFIRM' });
+		await nextTask();
+
+		sessionFor(k, 'paypal').options.onCancel({});
+		await nextTask();
+		expect(k.approvalReads).toEqual(['o_corrected']);
+		expect(actor.getSnapshot().value).toBe('processing');
 	});
 
 	// a 2xx the flow refuses is a quote nothing will ever confirm, so the window opened for it closes.
@@ -1393,6 +1597,8 @@ describe('windows the flow walks away from', () => {
 			mandateAccepted: false
 		});
 		expect(outcome).toEqual({ kind: 'unfinished' });
+		// it was handed nothing to approve, so there is nothing to ask the deployment about.
+		expect(k.approvalReads).toEqual([]);
 		await expect(session?.starts[0]?.order).rejects.toThrow(
 			new Error('this PayPal window had already ended')
 		);
