@@ -20,8 +20,6 @@
 .fundraiser-page > .page-ground {
 	--fundraiser-title: 1.75rem;
 	--fundraiser-measure-title: 22ch;
-	--fundraiser-for-logo: 1.75rem;
-	--fundraiser-recipient-logo: 3rem;
 	/* the raised figure is the profile name's step; page.css declares both on this same element. */
 	--fundraiser-figure: var(--page-profile-name);
 	--fundraiser-lh-figure: var(--page-profile-lh-name);
@@ -84,55 +82,6 @@
 	min-inline-size: 0;
 }
 
-/* the line over the title: the organisation's logo and name, a way to the donation page. the name
-   is drawn as the page's links are and the lead-in in the quiet ink. */
-.page-ground a.fundraiser-for {
-	display: inline-flex;
-	align-items: center;
-	align-self: flex-start;
-	gap: var(--_sp3);
-	font-size: var(--_t-sm);
-	line-height: var(--page-profile-lh-small);
-	color: var(--page-quiet);
-	text-decoration: none;
-}
-
-.fundraiser-for-name {
-	font-weight: var(--_w-bold);
-	color: var(--page-accent);
-}
-
-@media (hover: hover) and (pointer: fine) {
-	.fundraiser-for:hover .fundraiser-for-name {
-		color: var(--_a12);
-		text-decoration-line: underline;
-	}
-}
-
-.fundraiser-for:focus-visible .fundraiser-for-name {
-	text-decoration-line: underline;
-}
-
-.fundraiser-for-logo,
-.fundraiser-recipient-logo {
-	box-sizing: border-box;
-	flex: none;
-	object-fit: contain;
-	background: var(--page-plane);
-	border: var(--_border) solid var(--page-plane-edge);
-	border-radius: var(--_r-in);
-}
-
-.fundraiser-for-logo {
-	inline-size: var(--fundraiser-for-logo);
-	block-size: var(--fundraiser-for-logo);
-}
-
-.fundraiser-recipient-logo {
-	inline-size: var(--fundraiser-recipient-logo);
-	block-size: var(--fundraiser-recipient-logo);
-}
-
 .fundraiser-title {
 	max-inline-size: var(--fundraiser-measure-title);
 	overflow-wrap: break-word;
@@ -174,7 +123,6 @@
 	aspect-ratio: 16 / 9;
 	overflow: hidden;
 	background: var(--_n3);
-	border: var(--_border) solid var(--page-plane-edge);
 	border-radius: var(--page-plane-radius);
 }
 
@@ -231,12 +179,6 @@
 .fundraiser-recipient-label {
 	font-weight: var(--_w-bold);
 	color: var(--page-quiet);
-}
-
-.fundraiser-recipient-org {
-	display: flex;
-	align-items: center;
-	gap: var(--_sp3);
 }
 
 .fundraiser-recipient-name {

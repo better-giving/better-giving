@@ -19,8 +19,6 @@ export const ENTRY_ACTION = 'Start a fundraiser';
 export const ENTRY_NOTE = 'Takes about two minutes. No password.';
 export const START_YOUR_OWN = 'Start your own fundraiser';
 
-export const FOR_LEAD = 'A fundraiser for ';
-
 /** the byline's date line: "today" on the day it went live, by the UTC calendar day of `now`. */
 export function startedOn(startedAt: string, now: string, locale: string): string {
 	const day = (iso: string) => iso.slice(0, 10);

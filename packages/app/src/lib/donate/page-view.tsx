@@ -42,7 +42,7 @@ import { isWordmark, MAIN_ID, SiteNav } from './site-nav';
 // - card: the cover, the title, the goal, the donation box, the lede and the story. on a phone the
 //   cover, the title, the lede and the goal stand in one plane, then the box, then the story. wide,
 //   the box stands in a column of its own beside the words, under the cover.
-// - letter: the cover framed, the title, then a rail of the goal, the box and the tiers, then the
+// - letter: the cover, the title, then a rail of the goal, the box and the tiers, then the
 //   lede, the story, the photos and the questions. wide, the rail is a column beside the reading
 //   column.
 // - feature: the cover, the title, the lede, the goal, then the box, then the story, the tiers as
@@ -55,7 +55,7 @@ import { isWordmark, MAIN_ID, SiteNav } from './site-nav';
 //   profile's content as a campaign's is ($lib/page/profile-shape.ts).
 //   - card: the banner, the logo with the name and the EIN, About us, then the box, one column at
 //     every width.
-//   - letter: the banner framed, the logo beside the name and the EIN, then the box, About us, the
+//   - letter: the banner, the logo beside the name and the EIN, then the box, About us, the
 //     videos and the messages from donors; wide, the box stands alone in a rail beside the rest.
 //   - feature: the cover, the logo, the name and the EIN, then the box, the videos, the messages
 //     as cards and About us as the closing band; wide, the cover runs the page's width with the

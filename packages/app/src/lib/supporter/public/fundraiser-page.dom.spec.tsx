@@ -115,12 +115,8 @@ const bar = (root: HTMLElement) => root.querySelector<HTMLElement>('[role="progr
 const text = (root: HTMLElement) => root.textContent ?? '';
 
 describe('a live fundraiser, part way', () => {
-	it('names who it is for, linking to /, over the title and the supporter’s byline', () => {
+	it('draws the title and the supporter’s byline', () => {
 		const root = mount(<FundraiserPage {...props(PART_WAY)} />);
-		const forLine = root.querySelector<HTMLAnchorElement>('.fundraiser-for');
-		expect(forLine?.getAttribute('href')).toBe('/');
-		expect(forLine?.textContent).toBe('A fundraiser for Harbor Light');
-		expect(forLine?.querySelector('img')?.getAttribute('alt')).toBe('');
 		expect(root.querySelector('h1')?.textContent).toBe(PART_WAY.title);
 		expect(root.querySelectorAll('h1')).toHaveLength(1);
 		const avatar = root.querySelector('.fundraiser-byline > .ds-avatar');
@@ -167,11 +163,13 @@ describe('a live fundraiser, part way', () => {
 		expect(box?.getAttribute('aria-label')).toBe("Give to Maya's fundraiser");
 		expect(box?.querySelectorAll('[data-testid="box"]')).toHaveLength(1);
 		const recipient = root.querySelector('.fundraiser-recipient');
-		expect(recipient?.textContent).toContain('Your gift goes to');
-		expect(recipient?.querySelector('.page-profile-ein')?.textContent).toBe('EIN 84-1234567');
-		expect(recipient?.textContent).toContain(
-			'It goes to Harbor Light, not to Maya. Harbor Light sends your receipt.'
-		);
+		expect([...(recipient?.querySelectorAll('p') ?? [])].map((p) => p.textContent)).toEqual([
+			'Your gift goes to',
+			'Harbor Light',
+			'EIN 84-1234567',
+			'It goes to Harbor Light, not to Maya. Harbor Light sends your receipt.',
+			'About Harbor Light'
+		]);
 		const about = recipient?.querySelector('a');
 		expect(about?.textContent).toBe('About Harbor Light');
 		expect(about?.getAttribute('href')).toBe('/');
@@ -216,7 +214,9 @@ describe('a live fundraiser, part way', () => {
 	it('heads the page with the site nav, drawing the Donate link to / and its menu button', () => {
 		const root = mount(<FundraiserPage {...props(PART_WAY)} />);
 		const nav = root.querySelector('.ds-site-nav');
-		expect(nav?.querySelector('.ds-site-nav-brand')?.textContent).toBe('Harbor Light');
+		const brand = nav?.querySelector('.ds-site-nav-brand');
+		expect(brand?.textContent).toBe('Harbor Light');
+		expect(brand?.querySelector('img')?.getAttribute('src')).toBe('/image/logo-1');
 		expect(nav?.querySelector('.ds-site-nav-link')?.getAttribute('href')).toBe('/');
 		expect(nav?.querySelector('.ds-site-nav-toggle')).not.toBeNull();
 		expect(root.querySelector('main')?.id).toBe('main');
@@ -253,7 +253,6 @@ describe('a live fundraiser, part way', () => {
 	it('names no one as who the gift goes to where the organisation has no name set', () => {
 		const base = props(PART_WAY);
 		const root = mount(<FundraiserPage {...base} org={{ ...base.org, name: null }} />);
-		expect(root.querySelector('.fundraiser-for')).toBeNull();
 		expect(root.querySelector('.fundraiser-recipient')).toBeNull();
 		expect(text(root)).not.toContain('It goes to');
 		expect(root.querySelector('section.page-box')).not.toBeNull();

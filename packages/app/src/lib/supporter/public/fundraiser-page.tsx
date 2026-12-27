@@ -29,7 +29,6 @@ import fundraiserSheet from './fundraiser.css?url';
 import { FundraiserRaised } from './raised';
 import type {
 	FundraiserEndedPageProps,
-	FundraiserOrg,
 	FundraiserPageProps,
 	FundraiserStaffNotice,
 	LiveFundraiserView
@@ -39,11 +38,11 @@ import type {
 // ($lib/server/supporters/view.ts) gives: live, ended, and not found.
 //
 // live, it is drawn on the `plain` root ($lib/donate/page-root.tsx), which arranges nothing, and in
-// the layout ./fundraiser.css gives it: who it is for, the title, the supporter's byline,
-// the photo where there is one, what has been raised and the share row directly under it, then the
-// donation box and who the gift goes to, then the story and the messages from donors. on a phone
-// they stand in that order; from 60rem the box and who it goes to are a column beside the rest. the
-// donation box is the page's one primary. the site nav heads it and the site footer closes it, as on
+// the layout ./fundraiser.css gives it: the title, the supporter's byline, the photo where there is
+// one, what has been raised and the share row directly under it, then the donation box and who the
+// gift goes to, then the story and the messages from donors. on a phone they stand in that order;
+// from 60rem the box and who it goes to are a column beside the rest. the donation box is the page's
+// one primary. the site nav heads it, naming the organisation, and the site footer closes it, as on
 // every donor page; "Start your own fundraiser", where the setting is on, stands over the footer.
 //
 // ended, it is an ended campaign's screen with the final total under the thanks and no box. hidden,
@@ -136,15 +135,6 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 								<p>{copy.PENDING_BODY}</p>
 							</NoticeCard>
 						) : null}
-						{org.name === null ? null : (
-							<a className="fundraiser-for" href="/">
-								<OrgLogo org={org} className="fundraiser-for-logo" />
-								<span>
-									{copy.FOR_LEAD}
-									<span className="fundraiser-for-name">{org.name}</span>
-								</span>
-							</a>
-						)}
 						<h1 className="fundraiser-title" data-area="title">
 							{fundraiser.title}
 						</h1>
@@ -173,7 +163,9 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 								<div>{props.donationBox}</div>
 							</section>
 						)}
-						{org.name === null ? null : <Recipient org={org} name={org.name} first={first} />}
+						{org.name === null ? null : (
+							<Recipient name={org.name} taxId={org.taxId} first={first} />
+						)}
 					</div>
 					<div className="fundraiser-more" data-area="more">
 						<section aria-labelledby={storyHeading} data-area="story">
@@ -231,20 +223,6 @@ function paragraphs(story: string): string[] {
 		.filter((text) => text !== '');
 }
 
-/** the organisation's logo, beside its name and so saying nothing of its own; none without one. */
-function OrgLogo({ org, className }: { readonly org: FundraiserOrg; readonly className: string }) {
-	if (org.logo === null || org.logo === undefined) return null;
-	return (
-		<img
-			className={className}
-			src={imageSrc(org.logo.imageId)}
-			alt=""
-			width={org.logo.width}
-			height={org.logo.height}
-		/>
-	);
-}
-
 function Byline({
 	fundraiser,
 	locale,
@@ -276,12 +254,12 @@ function Byline({
 }
 
 function Recipient({
-	org,
 	name,
+	taxId,
 	first
 }: {
-	readonly org: FundraiserOrg;
 	readonly name: string;
+	readonly taxId: string | null;
 	readonly first: string;
 }) {
 	const labelId = useId();
@@ -290,16 +268,13 @@ function Recipient({
 			<p className="fundraiser-recipient-label" id={labelId}>
 				{copy.GOES_TO}
 			</p>
-			<div className="fundraiser-recipient-org">
-				<OrgLogo org={org} className="fundraiser-recipient-logo" />
-				<div className="page-profile-names">
-					<p className="fundraiser-recipient-name">{name}</p>
-					{org.taxId === null ? null : (
-						<p className="page-profile-ein">
-							{copy.EIN} <span className="page-profile-ein-number">{org.taxId}</span>
-						</p>
-					)}
-				</div>
+			<div className="page-profile-names">
+				<p className="fundraiser-recipient-name">{name}</p>
+				{taxId === null ? null : (
+					<p className="page-profile-ein">
+						{copy.EIN} <span className="page-profile-ein-number">{taxId}</span>
+					</p>
+				)}
 			</div>
 			<p className="fundraiser-recipient-note">{copy.goesToNotTo(name, first)}</p>
 			<p>

@@ -63,7 +63,7 @@ export function OpenLink({ org, purpose, token, opening, page = null }: OpenLink
 					{page.photoId === null ? null : (
 						<img className="sa-photo-frame" src={imageSrc(page.photoId)} alt="" />
 					)}
-					<p className="sa-quote">
+					<p>
 						<b>{page.title}</b>
 					</p>
 					<p>{PUBLISH_LEDE}</p>
