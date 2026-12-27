@@ -64,8 +64,8 @@ type Fetched = { readonly ok: true; readonly response: Response } | { readonly o
 /**
  * `url` fetched under the module's rules, or not ok where the request itself failed. `manual` hands
  * a redirect back unfollowed, as an answer whose `ok` is false. `error` would fail every request on
- * Cloudflare Workers before compatibility date 2026-12-22, which knows only the other two modes
- * (https://developers.cloudflare.com/workers/runtime-apis/request/#redirect-handling).
+ * Cloudflare Workers before compatibility date 2026-12-22, unless the `fetch_redirect_error` flag is
+ * on (https://developers.cloudflare.com/workers/runtime-apis/request/#redirect-handling).
  */
 async function ask(url: URL, timeoutMs: number, what: string): Promise<Fetched> {
 	try {

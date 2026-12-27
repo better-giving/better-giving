@@ -27,7 +27,8 @@ function addressed(url: URL): keyof Script | null {
 /**
  * a `fetch` answering each fixed address from `script`, and remembering every request. an address
  * the script leaves out, or one outside the four, throws, which the adapter reads as unreachable.
- * it treats `redirect` as Cloudflare Workers does before compatibility date 2026-12-22
+ * it treats `redirect` as Cloudflare Workers does before compatibility date 2026-12-22 without the
+ * `fetch_redirect_error` flag
  * (https://developers.cloudflare.com/workers/runtime-apis/request/#redirect-handling): `error` is
  * refused before anything is asked, `manual` hands a redirect back, and otherwise it is followed.
  */
