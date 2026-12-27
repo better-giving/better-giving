@@ -72,7 +72,7 @@ function mounted(choice: UnitChoice = CHOICE) {
 	heading.textContent = 'How much';
 	const pill = document.createElement('button');
 	pill.textContent = 'USD';
-	pill.style.cssText = 'block-size: 28px;';
+	pill.style.cssText = 'block-size: 24px;';
 	line.append(heading, pill);
 	const field = document.createElement('div');
 	field.style.cssText = 'block-size: 120px;';

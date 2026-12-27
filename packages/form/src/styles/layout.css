@@ -478,7 +478,7 @@ form {
 }
 
 .amount-head:has(> .unit-pill:not([hidden])) {
-	/* raw-length-ok: the design's 36px How much line the 28px pill centres in. */
+	/* raw-length-ok: the design's 36px How much line the 24px pill centres in. */
 	min-block-size: 36px;
 }
 

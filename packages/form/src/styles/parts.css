@@ -1222,8 +1222,9 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 /*
  * the code is centred by its capitals rather than by its line box, as the contribution's percents are
- * below: the monospace face keeps more room under its baseline than over its capitals, which sets a
- * code high. a block rather than the flex row above, whose own line no trim on this box reaches.
+ * below: `--_font-mono` is the device's own monospace face, and one with more room under its baseline
+ * than over its capitals sets a code high. a block rather than the flex row above, whose own line no
+ * trim on this box reaches.
  */
 .adorn-trail {
 	inset-inline-end: var(--_adorn-trail-inset);
@@ -2014,12 +2015,13 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  */
 .unit-pill {
 	--ds-avatar-ring-on: var(--_n3);
+	position: relative;
 	display: inline-flex;
 	align-items: center;
 	flex: none;
 	gap: var(--_gap-inside);
-	/* raw-length-ok: the design's 28px pill, centred in the 36px How much line. */
-	block-size: 28px;
+	/* raw-length-ok: a 24px pill, centred in the 36px How much line. */
+	block-size: 24px;
 	padding-block: 0;
 	padding-inline: var(--_sp3) var(--_sp2);
 	border: var(--_border) solid var(--_n7);
@@ -2028,6 +2030,14 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	background: var(--_n3);
 	color: var(--_n12);
 	cursor: pointer;
+}
+
+/* the hit area, `--ds-hit-target` tall and centred on the pill: 44px on a coarse pointer. */
+.unit-pill::after {
+	content: '';
+	position: absolute;
+	inset-block: calc((100% - var(--ds-hit-target)) / 2);
+	inset-inline: 0;
 }
 
 .unit-pill:hover {
