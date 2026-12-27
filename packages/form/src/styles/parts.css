@@ -1995,17 +1995,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	inset-inline-end: var(--_sp4);
 }
 
-/* the line over Continue naming the step it goes to. */
-.eyebrow {
-	margin: 0;
-	color: var(--_n11);
-	font-size: var(--_t-xs);
-	font-weight: var(--_w-bold);
-	/* raw-length-ok: the design's 16px line under its 12px words. */
-	line-height: 16px;
-	letter-spacing: var(--_tracking);
-}
-
 /*
  * the unit pill (`unitPillButton` in ../views.ts): a control on a control's grounds — 3 at rest, 4
  * under the pointer, 5 pressed — with its edge on 7 and 8, and the marks in the registry's avatar

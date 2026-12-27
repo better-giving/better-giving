@@ -6,10 +6,10 @@ const SVG = 'http://www.w3.org/2000/svg';
 
 /**
  * lucide's icons (https://lucide.dev, ISC), by their key here and lucide's name beside it where the two
- * differ: `chevron` (`chevron-down`), `search`, `tick` (`check`), `copy`, `alert` (`circle-alert`),
- * `info`, `help` (`circle-help`), `done` (`circle-check`), `trending-up`, `mail`, `link`,
- * `share` (`share-2`), `play` and `pencil`, each drawn in `currentColor` at its source's own stroke.
- * a circle or a rect is written as the path it describes.
+ * differ: `chevron` (`chevron-down`), `search`, `tick` (`check`), `close` (`x`), `copy`,
+ * `alert` (`circle-alert`), `info`, `help` (`circle-help`), `done` (`circle-check`), `trending-up`,
+ * `mail`, `link`, `share` (`share-2`), `play` and `pencil`, each drawn in `currentColor` at its
+ * source's own stroke. a circle or a rect is written as the path it describes.
  *
  * exported as data as well as through `glyph` below: the deployment's donor page draws its blocks
  * in react, on the server, where there is no document to build a node in, and it takes its marks

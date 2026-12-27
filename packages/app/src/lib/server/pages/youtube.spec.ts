@@ -27,21 +27,24 @@ function addressed(url: URL): keyof Script | null {
 /**
  * a `fetch` answering each fixed address from `script`, and remembering every request. an address
  * the script leaves out, or one outside the four, throws, which the adapter reads as unreachable.
+ * it treats `redirect` as Cloudflare Workers does before compatibility date 2026-12-22
+ * (https://developers.cloudflare.com/workers/runtime-apis/request/#redirect-handling): `error` is
+ * refused before anything is asked, `manual` hands a redirect back, and otherwise it is followed.
  */
 function youtube(script: Script) {
 	const calls: { url: URL; init: RequestInit | undefined }[] = [];
-	vi.stubGlobal(
-		'fetch',
-		vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-			const url = new URL(String(input));
-			calls.push({ url, init });
-			const which = addressed(url);
-			const answer = which === null ? undefined : script[which];
-			if (answer === undefined) throw new Error(`unscripted request to ${url.origin}`);
-			if (answer instanceof Error) throw answer;
-			return answer;
-		})
-	);
+	const ask = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+		if (init?.redirect === 'error') throw new TypeError('Invalid redirect value');
+		const url = new URL(String(input));
+		calls.push({ url, init });
+		const which = addressed(url);
+		const answer = which === null ? undefined : script[which];
+		if (answer === undefined) throw new Error(`unscripted request to ${url.origin}`);
+		if (answer instanceof Error) throw answer;
+		const location = answer.headers.get('location');
+		return location === null || init?.redirect === 'manual' ? answer : ask(location, init);
+	};
+	vi.stubGlobal('fetch', vi.fn(ask));
 	return calls;
 }
 
@@ -50,6 +53,7 @@ const oembed = (title = 'How a rent grant works') =>
 const jpeg = (bytes: Uint8Array = POSTER) =>
 	new Response(new Uint8Array(bytes), { headers: { 'content-type': 'image/jpeg' } });
 const status = (code: number) => new Response('', { status: code });
+const redirect = () => Response.redirect('https://elsewhere.test/', 302);
 const durations = (...iso: string[]) =>
 	Response.json({ items: iso.map((duration) => ({ id: ID, contentDetails: { duration } })) });
 
@@ -76,17 +80,27 @@ describe('readYouTubeVideo()', () => {
 		expect(calls.map(({ url }) => addressed(url))).toEqual(['oembed', 'maxres']);
 	});
 
-	it('follows no redirect and gives every request a deadline', async () => {
+	it('gives every request a deadline', async () => {
 		const calls = youtube({ oembed: oembed(), maxres: jpeg(), data: durations('PT3M42S') });
 
 		await readYouTubeVideo(ID, KEY);
 
 		expect(calls).toHaveLength(3);
-		for (const { init } of calls) {
-			expect(init?.redirect).toBe('error');
-			expect(init?.signal).toBeInstanceOf(AbortSignal);
-		}
+		for (const { init } of calls) expect(init?.signal).toBeInstanceOf(AbortSignal);
 	});
+
+	it.each<[string, Script, string[]]>([
+		['oEmbed', { oembed: redirect() }, ['oembed']],
+		['the image host', { oembed: oembed(), maxres: redirect() }, ['oembed', 'maxres']]
+	])(
+		'adds no video where %s redirects, and asks for no second address',
+		async (_, script, asked) => {
+			const calls = youtube(script);
+
+			expect(await readYouTubeVideo(ID, undefined)).toEqual({ ok: false, reason: 'unreachable' });
+			expect(calls.map(({ url }) => addressed(url))).toEqual(asked);
+		}
+	);
 
 	it('takes the smaller poster where the video has no full-size one', async () => {
 		const calls = youtube({
@@ -194,6 +208,13 @@ describe('readYouTubeVideo()', () => {
 			youtube({ oembed: oembed(), maxres: jpeg(), data });
 
 			expect(await readYouTubeVideo(ID, KEY)).toMatchObject({ ok: true, durationSeconds: null });
+		});
+
+		it('is unknown where the API redirects, and the key is sent to no second address', async () => {
+			const calls = youtube({ oembed: oembed(), maxres: jpeg(), data: redirect() });
+
+			expect(await readYouTubeVideo(ID, KEY)).toMatchObject({ ok: true, durationSeconds: null });
+			expect(calls.map(({ url }) => addressed(url))).toEqual(['oembed', 'maxres', 'data']);
 		});
 
 		it.each<[string, Answer]>([
