@@ -3,11 +3,12 @@ import type { PageMoney } from '../../donate/sections/types';
 import * as copy from './copy';
 import type { FundraiserTotals } from './types';
 
-// what a live fundraiser has raised, on a plane: the figure, the goal and the gift count beside it,
-// and the registry's goal bar (`progress-css`, packages/operator/src/registry/styles). no gift's
-// amount is listed. at nothing the bar is `empty` and one line invites the first gift; at the goal
-// or past it the bar is `met`, a badge says so over the figure, and one line says gifts are still
-// open — the label may pass 100%, the fill and `aria-valuenow` stop there.
+// what a live fundraiser has raised, on a plane: the figure, the goal beside it, the registry's goal
+// bar (`progress-css`, packages/operator/src/registry/styles), and the gift count under it. no gift's
+// amount is listed. at 0% the bar is `empty`, and with no gifts a line in the count's place invites
+// the first one. at the goal or past it the bar is `met`, a badge says so over the figure, and a line
+// under the count says gifts are still open. the label may pass 100%; the fill and `aria-valuenow`
+// stop there.
 
 /** the whole percent of the goal raised, rounded down, uncapped: the registry's own arithmetic. */
 export function percentOfGoal({ raisedMinor, goalMinor }: FundraiserTotals): number {
@@ -26,11 +27,7 @@ export function FundraiserRaised({
 	const percent = percentOfGoal(totals);
 	const shown = Math.min(100, percent);
 	const none = totals.gifts === 0;
-	const label = copy.raisedOfGoal(
-		formatOffer(totals.goalMinor, money.locale, money.currency),
-		totals.gifts,
-		money.locale
-	);
+	const label = copy.raisedOfGoal(formatOffer(totals.goalMinor, money.locale, money.currency));
 	return (
 		<div className="fundraiser-raised" data-area="raised">
 			{goalReached ? (
@@ -61,7 +58,9 @@ export function FundraiserRaised({
 					{percent}%
 				</span>
 			</div>
-			{none ? <p className="fundraiser-raised-note">{copy.NO_GIFTS_YET}</p> : null}
+			<p className="fundraiser-raised-note">
+				{none ? copy.NO_GIFTS_YET : copy.giftCount(totals.gifts, money.locale)}
+			</p>
 			{goalReached ? <p className="fundraiser-raised-note">{copy.STILL_OPEN}</p> : null}
 		</div>
 	);

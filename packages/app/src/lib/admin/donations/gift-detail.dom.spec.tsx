@@ -8,8 +8,8 @@ import { GiftDetail, type GiftDetailProps } from './gift-detail';
 
 // the gift detail at /admin/donations/{id}, mounted over the route's read: the presses only while
 // the claim is live, the void's confirm opening on its reason and refusing a blank one, Escape and
-// Cancel taking it down, the gift card's amount and receipt rows, the history's rows, and the
-// missing-address notice for staff and members.
+// Cancel taking it down, the gift card's rows, the history's rows, and the missing-address notice
+// for staff and members.
 //
 // not the browser spec AGENTS.md bans over a dashboard screen: nothing here reads a computed style.
 
@@ -373,6 +373,13 @@ describe('the gift card', () => {
 		expect(amount.textContent).toBe('$150.00');
 		expect(amount.firstElementChild?.className).toBe('adm-num');
 		expect(amount.querySelector('code, .adm-code, .adm-chip, .adm-url')).toBeNull();
+	});
+
+	it('dates the gift in the viewer’s zone and says how it was paid', () => {
+		browserIn('Asia/Manila');
+		const { root } = screen();
+		expect(value(root, 'Date').textContent).toBe('13 Nov 2026');
+		expect(value(root, 'Paid with').textContent).toBe('Card');
 	});
 
 	it('states the receipt as one run with one space between the word and the day', () => {

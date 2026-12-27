@@ -55,6 +55,10 @@ const list = (props: Partial<YourFundraisersProps> = {}) =>
 
 const cards = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('.sa-cards > li')];
 
+/** the facts under a card's bar, each in its own place. */
+const meta = (card: HTMLElement) =>
+	[...card.querySelectorAll('.sa-card-meta > p')].map((p) => p.textContent);
+
 describe('your fundraisers', () => {
 	it('carries the signed-in address and Sign out in the site nav, at the bar’s end and in its menu', () => {
 		const { root } = list();
@@ -88,8 +92,8 @@ describe('your fundraisers', () => {
 		const card = cards(list().root)[0] as HTMLElement;
 		expect(one(card, '.ds-badge').className).toBe('ds-badge ds-badge-success');
 		expect(one(card, '.ds-badge').textContent).toBe('Live');
-		expect(card.textContent).toContain('$3,240');
-		expect(card.textContent).toContain('raised of $5,000 goal · 41 gifts');
+		expect(one(card, '.sa-stat').textContent).toBe('$3,240 raised of $5,000 goal');
+		expect(meta(card)).toEqual(['41 gifts']);
 		const bar = one(card, '[role="progressbar"]');
 		expect(bar.getAttribute('aria-valuenow')).toBe('64');
 		expect(bar.getAttribute('aria-valuetext')).toBe('64% of goal');
@@ -110,7 +114,8 @@ describe('your fundraisers', () => {
 		const card = cards(list().root)[2] as HTMLElement;
 		expect(one(card, '.ds-badge').className).toBe('ds-badge ds-badge-neutral');
 		expect(one(card, '.ds-badge').textContent).toBe('Ended');
-		expect(card.textContent).toContain('raised of $1,000 goal · 23 gifts · ended Jan 6, 2026');
+		expect(one(card, '.sa-stat').textContent).toBe('$1,150 raised of $1,000 goal');
+		expect(meta(card)).toEqual(['23 gifts', 'Ended Jan 6, 2026']);
 		expect(card.querySelector('a.ds-btn-primary')).toBeNull();
 		expect(one(card, 'a.ds-btn-secondary').textContent).toBe('Manage');
 		expect(one(card, 'a.ds-btn-ghost').textContent).toBe('View page');
@@ -118,6 +123,19 @@ describe('your fundraisers', () => {
 		expect(track.dataset.state).toBe('met');
 		expect(track.getAttribute('aria-valuenow')).toBe('100');
 		expect(one(card, '.ds-progress-label').textContent).toBe('115%');
+	});
+
+	it.each([
+		[0, 'No gifts yet'],
+		[1, '1 gift']
+	])('counts %i on a live page as "%s"', (gifts, said) => {
+		const { root } = list({ pages: [page({ gifts })] });
+		expect(meta(cards(root)[0] as HTMLElement)).toEqual([said]);
+	});
+
+	it('says "No gifts", without "yet", on an ended page that had none', () => {
+		const { root } = list({ pages: [{ ...ENDED, raisedMinor: 0, gifts: 0 }] });
+		expect(meta(cards(root)[0] as HTMLElement)).toEqual(['No gifts', 'Ended Jan 6, 2026']);
 	});
 
 	it('offers Start another while the organisation takes new pages', () => {
