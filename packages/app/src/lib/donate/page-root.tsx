@@ -9,8 +9,8 @@ import type { Layout } from '../page/shape';
 // the form's private layer on outside a shadow root. so the brand clamp, the ladder and the corners
 // are declared here once for the whole page, and every section under it reads the same ones.
 // `data-layout` is the whole layout the page is drawn in, for ./page.css to arrange the sections
-// by, and `data-profile` marks the Donation page under its profile head, which is drawn as the letter
-// or the feature from parts of its own.
+// by, and `data-profile` marks the Donation page under its profile head, which is drawn as the
+// letter or the feature from parts of its own.
 //
 // the brand colour is the page's only accent, set inline as the `--donate-primary` seed. a page with
 // no brand colour sets none and writes no scale, and draws the registry's default theme, whose

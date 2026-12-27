@@ -24,14 +24,17 @@ const { call, connect } = h;
 const usd = (amount: string) => ({ amount, currency: 'USD' });
 const MISSING = 'frm_missing0000000000';
 
-async function made(key: string, body: Record<string, unknown> = {}): Promise<{ id: string }> {
+async function made(
+	key: string,
+	body: Record<string, unknown> = {}
+): Promise<{ id: string; suggested_amounts: unknown }> {
 	const response = await call('forms', '/forms', {
 		method: 'POST',
 		key,
 		body: { name: 'Spring appeal', ...body }
 	});
 	expect(response.status).toBe(201);
-	return (await response.json()) as { id: string };
+	return (await response.json()) as { id: string; suggested_amounts: unknown };
 }
 
 /** the settings row a new campaign owns, and the campaign's id. */
@@ -182,7 +185,7 @@ describe('forms.update', () => {
 			id: form.id,
 			name: 'Spring appeal 2027',
 			status: 'live',
-			suggested_amounts: [usd('25.00'), usd('50.00'), usd('100.00'), usd('250.00'), usd('500.00')]
+			suggested_amounts: form.suggested_amounts
 		});
 		const read = await call('form', `/forms/${form.id}`, { key });
 		expect(await read.json()).toMatchObject({ name: 'Spring appeal 2027', status: 'live' });

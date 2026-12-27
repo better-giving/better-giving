@@ -230,9 +230,7 @@ describe('the organisation’s mission and vision on /', () => {
 		const answered = await visit();
 		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
 		expect(answered.data.view.org).toMatchObject({ mission: MISSION, vision: null });
-		const words = area(markup(answered.data), 'words');
-		expect(words).toContain(MISSION);
-		expect(words).not.toContain('page-profile-beneath');
+		expect(area(markup(answered.data), 'words')).toContain(MISSION);
 	});
 
 	it('draw nothing where the page holds neither', async () => {

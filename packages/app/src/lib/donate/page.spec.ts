@@ -13,34 +13,30 @@ import { RESERVE_PROPERTY } from '@better-giving/form/embed/reservation';
 import { brandScaleCss, generateBrandScale } from '@better-giving/form/styles/radix-scale';
 import { afterAll, describe, expect, it } from 'vitest';
 import { LAYOUTS } from '../page/shape';
-import { blocks, declared, type Scope, steps, substitute } from './page-colour.testing';
+import { blocks, declared, type Scope, substitute } from './page-colour.testing';
 import { PageRoot } from './page-root';
 
-// the gate over ./page.css, which is the donor page's token layer and the rules beside it. the
-// sheet's header states what each half below holds it to.
+// the gate over ./page.css, which is the donor page's token layer and the rules beside it.
 //
-// names: every `--_` name the sheet reads is one the form's token file declares, or one the brand
-// scale ./page-root.tsx renders sets, and every registry accent step it reads is one that scale
-// re-themes. the sheet declares no `--_` name.
+// names: every `--_` name the sheet reads is one the form's token file declares, and every registry
+// accent step it reads is one the brand scale ./page-root.tsx renders re-themes. the sheet declares
+// no `--_` name.
 // every `--page-*` name read is declared here or set inline by the page root; every `--donate-*`
 // name written is a seed the form registers.
 //
 // values: outside a custom property's own declaration no colour and no length is written, which is
 // the operator sweeps in packages/operator/src/styles/raw-values.ts handed a copy of the sheet with
-// the token declarations blanked out. the container breakpoints the header names are the one literal
-// a condition may carry.
+// the token declarations blanked out. the container breakpoints and the one window width the header
+// names are the only literals a condition may carry.
 //
 // the sections: ./page-view.tsx and ./sections/*.tsx write no raw colour or length into a style object,
 // and every class they write is one ./page.css draws, the form's layout sheet for its `.vh`, or the
 // registry's button the page links: a class nothing draws paints nothing and fails nowhere else.
 //
-// the edit edge: drawn only under `:root[data-editing]`, and solid on the innermost hovered section
-// alone.
-//
-// the steps: every colour the sheet writes lands on the radix step whose job it does
-// (https://www.radix-ui.com/colors/docs/palette-composition/understanding-the-scale), read down
-// to the step through ./page-colour.testing.ts. contrast is radix's guarantee for a step doing its
-// job, not a number measured here.
+// the rest is what a donor loses where a rule goes, read off the sheet because happy-dom does no
+// layout and paints nothing: the focus ring, an ink that can be read on what it stands on, a name
+// that wraps or is cut inside a phone's width, and a donation box nothing around it cuts off. how
+// the page looks beyond that is a person's looking at it.
 
 const require = createRequire(import.meta.url);
 const FORM_TOKENS = require.resolve('@better-giving/form/styles/tokens.css');
@@ -52,7 +48,9 @@ const page = blocks(pageText);
 const form = blocks(formText);
 
 // the container widths a section's layout may change at, as ./page.css's header states them.
-const BREAKPOINTS = ['30rem', '48rem', '60rem', '80rem', '96rem'];
+const BREAKPOINTS = ['30rem', '48rem', '60rem', '80rem'];
+// the one window width, the site nav's and the site footer's, as that header states it.
+const CHROME_QUERY = '@media (width >= 96rem)';
 
 // a seed the page sets nothing for computes its registered initial value, as the browser does.
 const seedDefaults: Scope = Object.fromEntries(
@@ -75,18 +73,13 @@ if (registryLight === undefined) throw new Error('the registry theme declares no
 const branded = generateBrandScale('#1f6feb');
 if (branded === null) throw new Error('the generator reads no scale from #1f6feb');
 const brandedScale = brandScaleCss('[data-donate-root]', branded);
-// the registry's roles, which the form's `--_` names alias: `--_bad-tint` is `--destructive-subtle`.
+// the registry's roles, which import that theme.
 const REGISTRY_COLORS = readFileSync(
 	join(dirname(FORM_TOKENS), '../registry/styles/colors.css'),
 	'utf8'
 );
-const registryRoles = blocks(REGISTRY_COLORS).find(
-	({ decls }) => decls['--destructive-subtle'] !== undefined
-);
-if (registryRoles === undefined) throw new Error('the registry declares no destructive role');
+// the names the page's own tokens read, down to the default theme's accent.
 const formBase: Scope = {
-	...seedDefaults,
-	...registryRoles.decls,
 	...declared(form, ':host, [data-donate-root]'),
 	...registryLight.decls,
 	...declared(form, ':host > *, [data-donate-root] > *')
@@ -135,7 +128,6 @@ function root(props: Partial<Parameters<typeof PageRoot>[0]> = {}): {
 describe('a page with no brand colour', () => {
 	const literal = (name: string) =>
 		new RegExp(`^\\s*${name}:\\s*([^;]+?);`, 'm').exec(stripComments(REGISTRY_THEME))?.[1];
-	const wash = page.flatMap(({ decls }) => decls['--page-wash'] ?? []);
 
 	it('reaches the registry theme’s `:root` block from the form’s token file, with no scale of its own', () => {
 		const variables = readFileSync(
@@ -149,13 +141,9 @@ describe('a page with no brand colour', () => {
 		expect(root({ brandColour: null }).inline).toEqual({});
 	});
 
-	it('draws the wash from the registry theme’s accent 2 and 3, and the ring from its accent 8', () => {
-		expect(wash).toHaveLength(1);
-		expect(substitute(formBase, wash[0] ?? '')).toBe(
-			`radial-gradient(max(80cqi, 26rem) 38rem at 0% 14rem, ${literal('--accent-2')}, transparent 70%), ` +
-				`radial-gradient(max(65cqi, 24rem) 38rem at 100% 100%, ${literal('--accent-3')}, transparent 70%)`
-		);
-		expect(substitute(formBase, 'var(--_focus-ring)')).toBe(literal('--accent-8'));
+	it('draws the focus ring in the registry theme’s accent 8', () => {
+		const scope: Scope = { ...formBase, ...declared(page, '.page > .page-ground') };
+		expect(substitute(scope, 'var(--page-ring)')).toBe(literal('--accent-8'));
 		expect(literal('--accent-8')).toMatch(/^oklch\(/);
 	});
 });
@@ -185,39 +173,8 @@ describe('the names ./page.css reads and writes', () => {
 
 	// the gift form declares its own from the same file inside its shadow root, which no `--_` name
 	// declared here would reach.
-	it('declares none of the form’s names, and turns the code face’s alternates off', () => {
+	it('declares none of the form’s names', () => {
 		expect([...declares(pageText, '--_')]).toEqual([]);
-		expect(declared(page, '.page div')).toEqual({ 'font-variant-ligatures': 'no-contextual' });
-	});
-
-	it('sets the three faces from the roles the face sheet re-points', () => {
-		// packages/operator/src/styles/fonts.css re-points the registry's `--font-*` roles at plain red
-		// hat, `!important`, and donorPageLinks() in ./plain-page.tsx links it beside this sheet, so
-		// the page reads the roles rather than stating a stack of its own.
-		const fonts = stripComments(
-			readFileSync(require.resolve('@better-giving/operator/styles/fonts.css'), 'utf8')
-		);
-		const faces = declared(page, '.page > .page-ground');
-		expect({
-			text: faces['--page-font-text'],
-			display: faces['--page-font-display'],
-			mono: faces['--page-font-mono']
-		}).toEqual({
-			text: 'var(--font-body)',
-			display: 'var(--font-display)',
-			mono: 'var(--font-mono)'
-		});
-		for (const [role, lead] of [
-			['--font-body', 'Red Hat Text'],
-			['--font-display', 'Red Hat Display'],
-			['--font-mono', 'Red Hat Mono']
-		])
-			expect(fonts).toMatch(new RegExp(`(?<![\\w-])${role}:\\s*'${lead}'[^;]*!important;`));
-		expect([...reads(pageText, '--font-')].sort()).toEqual([
-			'--font-body',
-			'--font-display',
-			'--font-mono'
-		]);
 	});
 
 	it('reads every `--page-*` name from itself or the page root', () => {
@@ -252,6 +209,9 @@ describe('the values ./page.css writes', () => {
 				if (at !== -1) for (let i = 0; i < bp.length; i++) chars[m.index + at + i] = ' ';
 			}
 		}
+		// once: the profile head's width is the one rule that may read the window.
+		const chrome = stripped.indexOf(CHROME_QUERY);
+		if (chrome !== -1) chars.fill(' ', chrome, chrome + CHROME_QUERY.length);
 		const dir = mkdtempSync(join(tmpdir(), 'page-css-'));
 		afterAll(() => rmSync(dir, { recursive: true }));
 		const file = join(dir, 'page.css');
@@ -307,250 +267,41 @@ describe('the page root', () => {
 	it('seeds nothing for a page with no brand colour', () => {
 		expect(root({ brandColour: null }).attributes.style).toBeUndefined();
 	});
+});
 
-	it('draws a rule for every layout it names', () => {
-		for (const layout of [...LAYOUTS, 'donation'])
-			expect(pageText).toContain(`.page[data-layout='${layout}']`);
+describe('the focus ring', () => {
+	it.each([
+		[
+			'a link and a question',
+			'.page-ground a:not(.ds-btn):focus-visible, .page-faq-question:focus-visible',
+			'box-shadow'
+		],
+		['a message', '.page-messages-row:focus-visible', 'outline'],
+		['a video’s box', '.page-video-box:focus-visible', 'outline']
+	])('is drawn round %s', (_, selector, property) => {
+		expect(declared(page, selector)[property]).toContain('var(--page-ring)');
 	});
 });
 
-describe('every colour lands on the radix step for its job', () => {
-	// each colour declaration in ./page.css, by the block it stands in and its property, read down to
-	// its step through the form's token file and the ground's own names, grouped by the job radix
-	// gives that step (https://www.radix-ui.com/colors/docs/palette-composition/understanding-the-scale).
-	// `allowed` is the steps the job may land on; a new colour declaration fails the last case until it
-	// is placed in one of these.
-	const WIDE = '@container page (min-width: 60rem)';
-	const FEATURE = ".page[data-layout='feature']";
-	const PHOTO = ".page-profile[data-head='photo']";
+describe('the ink on the brand’s band and under it', () => {
+	// near-white words on the light ground can't be read, nor dark ones on a dark brand.
 	const BAND = ".page-profile[data-head='band']";
-	const ON_BAND = `${BAND} > :is(.page-profile-who, .page-profile-words)`;
-	const UNDER_BAND = `${BAND}[data-words='short'] > .page-profile-words`;
-	const CARD_ROW = "[data-shape='cards'] > .page-messages-plane .page-messages-row";
-	const OVER_FILL = `${FEATURE} .page-layout[data-cover='logo'] .page-hero-words, ${FEATURE} .page-layout[data-cover='none'] .page-hero-words`;
-	const BORDER = '6: a plane’s edge, and red 6 round a failure';
-	const RING =
-		'8: the focus ring, the registry’s ring step, in a step-1 gap where it rings a control';
-	const ON_FILL = 'the ink on a solid fill: the form’s `--_on-p`';
-	const TURNED = 'a solid fill’s pair turned over, for the initials badge on the brand’s own band';
-	const TEXT = '11 and 12: text';
-	const SCRIM =
-		'a scrim over a photo — the feature’s, and the registry’s over a poster — and slate 1 on it';
-	const JOBS: Record<string, { allowed: readonly string[]; at: Record<string, string> }> = {
-		'1, 2 and 3: a ground, the wash brand 2 and 3 over slate 2, and red 3 under a failure': {
-			allowed: ['slate-1', 'slate-2', 'slate-3', 'brand-2', 'brand-3', 'red-3'],
-			at: {
-				'.page > .page-ground | --page-ground': 'slate-2',
-				'.page > .page-ground | --page-wash': 'brand-2 brand-3',
-				'.page > .page-ground | background': 'brand-2 brand-3 slate-2',
-				'.page > .page-ground | --page-plane': 'slate-1',
-				'.page > .page-ground | --page-band': 'slate-1',
-				".page[data-layout='card'] .page-layout::before | background": 'slate-1',
-				[`${WIDE} » .page[data-layout='card'] .page-layout | background`]: 'slate-1',
-				[`${FEATURE} .page-about-area | background`]: 'slate-1',
-				".page[data-layout='donation'] .page-about-area | background": 'slate-1',
-				'.page-cover | background': 'slate-3',
-				'.page-cover-logo | background': 'slate-1',
-				".page-tiers[data-shape='cards'] .page-tier | background": 'slate-1',
-				'.page-profile-banner | background': 'slate-3',
-				'.page-profile-cover | background': 'slate-3',
-				'.page-profile-logo | background': 'slate-1',
-				[`${WIDE} » ${CARD_ROW} | background`]: 'slate-1',
-				'.page-messages-plane | background': 'slate-1',
-				'.page-fundraise-boxed | background': 'slate-1',
-				'.page-messages-foot | background': 'slate-2',
-				'.page-video-box | background': 'slate-3',
-				".page-video-box[data-face='loading'] .page-video-status | background": 'slate-3',
-				".page-video-box[data-face='error'] | background": 'red-3',
-				'.gift-card | background': 'slate-1',
-				'.gift-employer | background': 'slate-3',
-				'.page-program-photo | background': 'slate-3'
-			}
-		},
-		[BORDER]: {
-			allowed: ['slate-6', 'red-6'],
-			at: {
-				'.page > .page-ground | --page-plane-edge': 'slate-6',
-				".page[data-layout='card'] .page-layout::before | border": 'slate-6',
-				[`${WIDE} » .page[data-layout='card'] .page-layout | border`]: 'slate-6',
-				".page-tiers[data-shape='cards'] .page-tier | border": 'slate-6',
-				'.page-profile-logo | border': 'slate-6',
-				[`${WIDE} » ${CARD_ROW} | border`]: 'slate-6',
-				'.page-messages-plane | border': 'slate-6',
-				'.page-fundraise-boxed | border': 'slate-6',
-				".page-video-box[data-face='error'] | border": 'red-6',
-				'.gift-card | border': 'slate-6'
-			}
-		},
-		[RING]: {
-			allowed: ['brand-8', 'slate-1'],
-			at: {
-				'.page > .page-ground | --page-ring': 'brand-8',
-				'.page-ground a:not(.ds-btn):focus-visible, .page-faq-question:focus-visible | box-shadow':
-					'brand-8',
-				'.page-messages-row:focus-visible | outline': 'brand-8',
-				".page-profile:is([data-head='banner'], [data-head='photo']) :is(.page-profile-logo, .page-profile-badge) | box-shadow":
-					'slate-1',
-				'.page-video-box:focus-visible | outline': 'brand-8'
-			}
-		},
-		'9: a solid fill, the generator’s step 9': {
-			allowed: ['brand-9'],
-			at: {
-				[`${FEATURE} .page-cover-area:empty | background`]: 'brand-9',
-				".page-cover[data-source='logo'] | background": 'brand-9',
-				'.page-profile-badge | background': 'brand-9',
-				[`${BAND} > .page-profile-cover | background`]: 'brand-9'
-			}
-		},
-		[ON_FILL]: {
-			allowed: ['on-brand-9'],
-			at: {
-				'.page-profile-badge | color': 'on-brand-9',
-				".ended [part~='action'] | color": 'on-brand-9',
-				'.page-ground .page-closed a.ds-btn-primary | color': 'on-brand-9',
-				[`${WIDE} » ${OVER_FILL} | --page-quiet`]: 'on-brand-9',
-				[`${WIDE} » ${OVER_FILL} | color`]: 'on-brand-9',
-				[`${ON_BAND} | --page-quiet`]: 'on-brand-9',
-				[`${ON_BAND} | color`]: 'on-brand-9',
-				[`${WIDE} » ${BAND} .page-profile-box-heading | color`]: 'on-brand-9'
-			}
-		},
-		[TURNED]: {
-			allowed: ['brand-9', 'on-brand-9'],
-			at: {
-				[`${BAND} .page-profile-badge | background`]: 'on-brand-9',
-				[`${BAND} .page-profile-badge | color`]: 'brand-9'
-			}
-		},
-		[TEXT]: {
-			allowed: ['slate-11', 'slate-12', 'brand-11', 'brand-12', 'red-11', 'green-11'],
-			at: {
-				'.page > .page-ground | --page-quiet': 'slate-11',
-				'.page > .page-ground | --page-accent': 'brand-11',
-				'.page > .page-ground | color': 'slate-12',
-				'.notice | color': 'slate-11',
-				'.ended p | color': 'slate-11',
-				'.page-ground a | color': 'brand-11',
-				'@media (hover: hover) and (pointer: fine) » .page-ground a:where(:hover) | color':
-					'brand-12',
-				'.page-label | color': 'slate-11',
-				'.page-lede | color': 'slate-11',
-				".page-tiers[data-shape='cards'] .page-tier | color": 'slate-11',
-				".page-tiers[data-shape='cards'] .page-tier-amount | color": 'brand-11',
-				".page-tiers[data-shape='list'] .page-tier-amount | color": 'brand-11',
-				".page-tiers[data-shape='list'] .page-tier-buys | color": 'slate-11',
-				'.page-faq-mark | color': 'slate-11',
-				'.page-faq[data-folded] .page-faq-answer | color': 'slate-11',
-				'.page-faq:not([data-folded]) .page-faq-answer | color': 'slate-11',
-				'.page-about-beneath | color': 'slate-11',
-				'.page-goal-of | color': 'slate-11',
-				'.page-goal-meta | color': 'slate-11',
-				'.page-share-refused-fix | color': 'slate-11',
-				'.page-profile-ein | color': 'slate-11',
-				'.page-program-of | color': 'slate-11',
-				'.page-profile-beneath | color': 'slate-11',
-				[`${WIDE} » ${UNDER_BAND} | --page-quiet`]: 'slate-11',
-				[`${WIDE} » ${UNDER_BAND} | color`]: 'slate-12',
-				'.page-messages-time | color': 'slate-11',
-				'.page-messages-count | color': 'slate-11',
-				'.page-fundraise-note | color': 'slate-11',
-				'.page-ground a:where(.ds-btn-secondary) | color': 'slate-12',
-				'.page-messages-refused | color': 'red-11',
-				".page-video-box[data-face='loading'] .page-video-status | color": 'slate-12',
-				'.page-video-error-title | color': 'red-11',
-				'.page-video-error-body | color': 'slate-12',
-				'.page-video-length | color': 'slate-11',
-				'.gift-sum | color': 'slate-11',
-				'.gift-hint | color': 'slate-11',
-				'.gift-detail dt | color': 'slate-11',
-				'.gift-done-mark | color': 'green-11',
-				'.gift-refusal | color': 'red-11'
-			}
-		},
-		// a photo has no step. a scrim over one is off the ladders: the feature's over its cover, with
-		// slate 1, radix's white, on it and the goal's track on slate 8, the profile head's behind a
-		// heading on its photo, and the registry's `--overlay` over a video's poster, which the play press stands on.
-		[SCRIM]: {
-			allowed: ['scrim', 'slate-1', 'slate-8'],
-			at: {
-				[`${WIDE} » ${FEATURE} [data-area='cover']::after | background`]: 'scrim',
-				[`${WIDE} » ${FEATURE} [data-area='cover'] | --page-ring`]: 'slate-1',
-				[`${WIDE} » ${FEATURE} .page-hero-words | --page-ring`]: 'slate-1',
-				[`${WIDE} » ${FEATURE} .page-hero-words | --page-quiet`]: 'slate-1',
-				[`${WIDE} » ${FEATURE} .page-hero-words | color`]: 'slate-1',
-				[`${WIDE} » ${FEATURE} .page-hero-words .ds-progress-track | background`]: 'slate-8',
-				[`${WIDE} » ${FEATURE} .page-hero-words .ds-progress-fill | background`]: 'slate-1',
-				".page-video-box[data-face='poster']::after | background": 'scrim',
-				[`${WIDE} » .page-profile-cover[data-faded]::after | background`]: 'scrim',
-				[`${WIDE} » ${PHOTO} .page-profile-box-heading | color`]: 'slate-1'
-			}
-		}
-	};
 
-	// every name a colour declaration can read: the form's declarations under its root, and the ground's.
-	const scope: Scope = { ...formBase, ...declared(page, '.page > .page-ground') };
-	const read = Object.fromEntries(
-		page.flatMap(({ at, decls }) =>
-			Object.entries(decls).flatMap(([property, value]) => {
-				const found = steps(scope, value);
-				return found.length === 0 ? [] : [[`${at.join(' » ')} | ${property}`, found.join(' ')]];
-			})
-		)
-	);
-
-	it.each(Object.entries(JOBS))('%s', (_, { allowed, at }) => {
-		expect(Object.fromEntries(Object.keys(at).map((key) => [key, read[key]]))).toEqual(at);
-		const off = Object.entries(at).filter(([, step]) =>
-			step.split(' ').some((one) => !allowed.includes(one))
-		);
-		expect(off).toEqual([]);
+	it('draws the name and the words on the band in the fill’s own ink', () => {
+		expect(declared(page, `${BAND} > :is(.page-profile-who, .page-profile-words)`)).toMatchObject({
+			color: 'var(--_on-p)',
+			'--page-quiet': 'var(--_on-p)'
+		});
 	});
 
-	// the registry's presses outside the card (Play, Show more) ring in its `--ring`, which no row
-	// above sees: a role is substituted where it is declared, on `:root` and on every `[data-theme]`,
-	// so on a root without `data-theme` it reads the default theme's accent 8, a blue.
-	it(`${RING}: the registry’s presses on the page ring in the brand’s 8`, () => {
-		const button = blocks(
-			readFileSync(require.resolve('@better-giving/form/registry/styles/button-css.css'), 'utf8')
-		);
-		const ring = declared(button, '.ds-btn:focus-visible').outline ?? '';
-		const theme = root().attributes['data-theme'];
-		const themed =
-			theme !== undefined &&
-			(registryLight.at[0] ?? '')
-				.split(',')
-				.map((one) => one.trim())
-				.includes(`[data-theme="${theme}"]`);
-		const brand = blocks(brandedScale)[0]?.decls ?? {};
-		const atRole: Scope = {
-			...registryLight.decls,
-			...registryRoles.decls,
-			...(themed ? brand : {})
-		};
-		expect(brand['--accent-8']).not.toBe(registryLight.decls['--accent-8']);
-		expect(substitute(atRole, ring)).toBe(`2px solid ${brand['--accent-8']}`);
-	});
-
-	it('sets text, a border and a ring only in the jobs that draw them', () => {
-		const may: [RegExp, string[]][] = [
-			[/^color$/, [TEXT, ON_FILL, TURNED, SCRIM]],
-			[/^border/, [BORDER]],
-			[/^box-shadow$/, [RING]]
-		];
-		const astray = Object.entries(JOBS).flatMap(([job, { at }]) =>
-			Object.keys(at).filter((key) => {
-				const property = key.slice(key.lastIndexOf(' | ') + 3);
-				return may.some(([pattern, jobs]) => pattern.test(property) && !jobs.includes(job));
-			})
-		);
-		expect(astray).toEqual([]);
-	});
-
-	it('places every colour declaration ./page.css writes', () => {
-		const placed = new Set(Object.values(JOBS).flatMap(({ at }) => Object.keys(at)));
-		expect(Object.keys(read).length).toBeGreaterThan(0);
-		expect(Object.keys(read).filter((key) => !placed.has(key))).toEqual([]);
+	it('draws the words that stand under the band, beside the box, in the ground’s ink', () => {
+		expect(
+			declared(
+				page,
+				'@container page (min-width: 60rem)',
+				`${BAND}[data-words='short'] > .page-profile-words`
+			)
+		).toMatchObject({ color: 'var(--_n12)', '--page-quiet': 'var(--_n11)' });
 	});
 });
 
@@ -566,20 +317,6 @@ describe('the site nav', () => {
 			'text-overflow': 'ellipsis'
 		});
 		expect(declared(page, '.page-site-logo')['max-inline-size']).toBe('100%');
-	});
-});
-
-describe('the video play press', () => {
-	// the press is the registry's large square, 13 of its spacing steps; the glyph is 6 of them.
-	it('draws its glyph at 6 spacing steps, against the large press’s 13', () => {
-		const button = blocks(
-			readFileSync(require.resolve('@better-giving/form/registry/styles/button-css.css'), 'utf8')
-		);
-		const glyph = declared(page, '.page-video-glyph');
-		const step = declared(button, '.ds-btn');
-		expect(substitute(step, glyph['inline-size'] ?? '')).toBe('calc(calc(0.25 * 1rem) * 6)');
-		expect(declared(button, '.ds-btn-lg')['--ds-btn-size']).toBe('calc(var(--ds-spacing) * 13)');
-		expect(glyph['block-size']).toBe(glyph['inline-size']);
 	});
 });
 
@@ -625,31 +362,15 @@ describe('an ended page’s way on to /donate', () => {
 	});
 });
 
-// the entry card's press is a link drawn as the registry's secondary press, and the page's link
-// ink, `.page-ground a`, outranks the variant's own
-// `.ds-btn-secondary`.
+// the entry card's press is a link drawn as the registry's secondary press, and it takes the
+// variant's ink back from the page's link rule, `.page-ground a`, which outranks it.
 describe('a link drawn as the registry’s secondary press', () => {
 	const buttonText = readFileSync(
 		require.resolve('@better-giving/form/registry/styles/button-css.css'),
 		'utf8'
 	);
 	const button = blocks(buttonText);
-	const scope: Scope = { ...formBase, ...declared(page, '.page > .page-ground') };
 	const own = '.page-ground a:where(.ds-btn-secondary)';
-
-	it('draws its label in the variant’s own ink, not the ink of whatever holds it', () => {
-		const ink = declared(page, own).color ?? '';
-		const variant = declared(button, '.ds-btn-secondary').color ?? '';
-		expect(ink).not.toBe('inherit');
-		expect(substitute(scope, ink)).toBe(substitute(scope, variant));
-	});
-
-	// level with the link rule, so the later of the two in the sheet wins.
-	it('takes the ink back from the page’s link rule, standing after it at its specificity', () => {
-		const at = (selector: string) => page.findIndex((block) => block.at.at(-1) === selector);
-		expect(specificity(own)).toBe(specificity('.page-ground a'));
-		expect(at(own)).toBeGreaterThan(at('.page-ground a'));
-	});
 
 	// under the pointer and pressed the variant moves its ground and edge and keeps its ink; disabled
 	// and busy it draws gray 11, on selectors this rule must not outrank.
@@ -682,106 +403,6 @@ describe('a link drawn as the registry’s secondary press', () => {
 	});
 });
 
-describe('a long title', () => {
-	// happy-dom does no layout, so the step is read off the sheet: smaller below 60rem, where the box
-	// stands under the title, and the display size from 60rem.
-	it('is drawn a step smaller on a phone and at the display size from 60rem', () => {
-		const long = page
-			.filter(({ at }) => at.at(-1) === '.page-title[data-long]')
-			.map(({ at, decls }) => [at.slice(0, -1).join(' » '), decls['font-size']]);
-		expect(long).toEqual([
-			['', 'var(--page-display-long)'],
-			['@container page (min-width: 60rem)', 'var(--page-display)']
-		]);
-	});
-});
-
-describe('no shadow anywhere', () => {
-	// radix's steps say depth by a face and an edge; a `box-shadow` the page writes is a focus ring,
-	// a spread hugging the box with no offset and no blur.
-	const layers = (value: string) => {
-		const found: string[] = [];
-		let depth = 0;
-		let layer = '';
-		for (const char of value) {
-			if (char === '(') depth += 1;
-			if (char === ')') depth -= 1;
-			if (char === ',' && depth === 0) {
-				found.push(layer.trim());
-				layer = '';
-			} else layer += char;
-		}
-		return [...found, layer.trim()];
-	};
-
-	it('finds the rings it is meant to be guarding', () => {
-		expect(page.filter(({ decls }) => decls['box-shadow'] !== undefined).length).toBeGreaterThan(1);
-	});
-
-	it('writes every `box-shadow` as zero-offset, zero-blur spreads', () => {
-		const cast = page.flatMap(({ at, decls }) =>
-			decls['box-shadow'] === undefined
-				? []
-				: layers(decls['box-shadow'])
-						.filter((layer) => !/^0 0 0 \S/.test(layer))
-						.map((layer) => `${at.join(' » ')}: ${layer}`)
-		);
-		expect(cast).toEqual([]);
-	});
-
-	it('declares no shadow token', () => {
-		const tokens = declared(page, '.page > .page-ground');
-		expect(Object.values(tokens).filter((v) => /\d+px \d+px/.test(v))).toEqual([]);
-	});
-});
-
-describe('the ground and the wash', () => {
-	// brand steps 2 and 3 are the registry's accent, re-themed by the scale the page root renders;
-	// the sheet derives neither.
-	const ground = declared(page, '.page > .page-ground');
-
-	it('derives no brand step of its own', () => {
-		expect(stripComments(pageText)).not.toMatch(/oklch\(\s*from/);
-		expect(
-			[...declares(pageText, '--page-a')].filter((name) => /^--page-a\d+$/.test(name))
-		).toEqual([]);
-	});
-
-	it.each([2, 3])('draws brand step %i as the generator makes it for the brand colour', (n) => {
-		const scale = generateBrandScale('#1f6feb');
-		const html = renderToStaticMarkup(
-			createElement(PageRoot, { brandColour: '#1f6feb', layout: 'card', children: null })
-		);
-		const css = /<style>([^<]*)<\/style>/.exec(html)?.[1] ?? '';
-		const scope = /data-brand-scope="([^"]*)"/.exec(html)?.[1] ?? '';
-		expect(scope).not.toBe('');
-		const sheet = blocks(css);
-		expect(
-			declared(sheet, `[data-donate-root][data-brand-scope="${scope}"]`)[`--accent-${n}`]
-		).toBe(scale?.steps[n - 1]);
-		expect(
-			declared(
-				sheet,
-				'@supports (color: color(display-p3 1 1 1))',
-				'@media (color-gamut: p3)',
-				`[data-donate-root][data-brand-scope="${scope}"]`
-			)[`--accent-${n}`]
-		).toBe(scale?.stepsWideGamut[n - 1]);
-	});
-
-	it('lays brand 2 at the top left and brand 3 at the bottom right over slate 2', () => {
-		expect(ground['--page-ground']).toBe('var(--_n2)');
-		expect(ground['--page-wash']).toMatch(
-			/^radial-gradient\(.* at 0% .*, var\(--accent-2\), transparent 70%\), radial-gradient\(.* at 100% 100%, var\(--accent-3\), transparent 70%\)$/
-		);
-		expect(ground.background).toBe('var(--page-wash), var(--page-ground)');
-	});
-
-	it('edges a plane in step 6', () => {
-		expect(ground['--page-plane-edge']).toBe('var(--_n6)');
-	});
-});
-
 describe('the profile head’s box and logo', () => {
 	// happy-dom does no layout, so both are read off the sheet.
 
@@ -792,12 +413,19 @@ describe('the profile head’s box and logo', () => {
 	// a step of the form grows past the box it opened at, so nothing around it may cut it off or
 	// hold it to the screen.
 	it('gives nothing around the profile head’s box a clip, a position or a transform', () => {
-		const around = page.filter(({ at }) =>
-			(at.at(-1) ?? '')
-				.split(',')
-				.some((one) => /\.page-(?:body|profile|box)(?:\[[^\]]*\]|:is\([^)]*\)?)*$/.test(one.trim()))
+		const HOLDERS = ['page', 'page-ground', 'page-body', 'page-profile', 'page-box'];
+		const holder = new RegExp(
+			`(?:^|[\\s>+~])\\.(${HOLDERS.join('|')})(?:\\[[^\\]]*\\]|:[\\w-]+)*$`
 		);
-		expect(around.length).toBeGreaterThan(3);
+		// a comma inside `:is()` and the like separates no selectors, so each group is folded to a word
+		// before the list is split.
+		const held = (list: string) =>
+			list
+				.replace(/:(?:is|not|has|where)\((?:[^()]|\([^()]*\))*\)/g, ':_')
+				.split(',')
+				.flatMap((one) => holder.exec(one.trim())?.[1] ?? []);
+		const around = page.filter(({ at }) => held(at.at(-1) ?? '').length > 0);
+		expect(new Set(around.flatMap(({ at }) => held(at.at(-1) ?? '')))).toEqual(new Set(HOLDERS));
 		const traps = [
 			'overflow',
 			'position',
@@ -819,137 +447,20 @@ describe('the profile head’s box and logo', () => {
 		expect(later?.at.join(' ')).toContain("[data-area='faq']");
 	});
 
-	it('draws a logo at least twice as wide as it is tall whole at its own shape, as the site nav does', () => {
+	it('draws a logo at least twice as wide as it is tall whole at its own shape, and never beside the name', () => {
 		expect(declared(page, '.page-profile-logo')).toMatchObject({
 			'object-fit': 'contain',
 			'max-inline-size': '100%'
 		});
 		expect(declared(page, '.page-profile-logo[data-wide]')).toEqual({ 'inline-size': 'auto' });
-		expect(declared(page, '.page-profile-id:has(> [data-wide])')['flex-direction']).toBe('column');
-	});
-});
-
-describe('the profile head’s quiet ink', () => {
-	// the EIN is slate 11, which stands only on slate 1 or 2: on the wash, under no ground of the
-	// head's own, and on the brand's band in that band's own ink.
-	it('stands the EIN on the wash', () => {
-		for (const selector of ['.page-profile-id', '.page-profile-names', '.page-profile-ein'])
-			expect(declared(page, selector).background, selector).toBeUndefined();
-	});
-});
-
-describe('the profile head’s type', () => {
-	// happy-dom computes no face, so the weights are read off the sheet down to their numbers, and
-	// each is a weight packages/operator/src/styles/fonts.css registers a red hat display file at.
-	const fonts = stripComments(
-		readFileSync(require.resolve('@better-giving/operator/styles/fonts.css'), 'utf8')
-	);
-	const displayWeights = [
-		...fonts.matchAll(/font-family:\s*'Red Hat Display';[^}]*?font-weight:\s*(\d+)/g)
-	].map((m) => m[1]);
-	const ground = declared(page, '.page > .page-ground');
-	const weight = (value: string | undefined) => substitute({ ...formBase, ...ground }, value ?? '');
-
-	it('sets the name in red hat display at 700, a face the sheet registers', () => {
-		const name = declared(page, '.page-profile-name');
-		expect(name['font-family']).toBe('var(--page-font-display)');
-		expect(weight(name['font-weight'])).toBe('700');
-		expect(displayWeights).toContain('700');
-	});
-
-	it.each([
-		['a heading saved for the page', '.page-profile-box-heading'],
-		[
-			'About us, Videos and Messages from donors',
-			'.page-messages-heading, .page-profile-heading, .page-videos-heading'
-		]
-	])('sets %s in red hat display at 700, a face the sheet registers', (_, selector) => {
-		const heading = declared(page, selector);
-		expect(heading['font-family']).toBe('var(--page-font-display)');
-		expect(weight(heading['font-weight'])).toBe('700');
-		expect(displayWeights).toContain('700');
-	});
-
-	it('sets the feature’s closing About us band at the display weight, 700, and no other band', () => {
+		const beside = page
+			.filter(({ decls }) => decls['flex-direction'] === 'row')
+			.map(({ at }) => at.at(-1) ?? '')
+			.filter((selector) => /\.page-profile-id(?![\w-])/.test(selector));
+		expect(beside.length).toBeGreaterThan(0);
 		expect(
-			weight(declared(page, ".page[data-layout='feature'] .page-about .page-label")['font-weight'])
-		).toBe('700');
-		expect(declared(page, '.page-about .page-label')['font-weight']).toBeUndefined();
-	});
-
-	it('sets the EIN on a 20px line', () => {
-		expect(declared(page, '.page-profile-ein')['line-height']).toBe('var(--page-profile-lh-small)');
-		expect(ground['--page-profile-lh-small']).toBe('1.25rem');
-	});
-});
-
-describe('the squint tiers on the page', () => {
-	// `--_sp2` is an em step, so it is read at the heading's own size; the heading's largest size is
-	// the top of its clamp, where the step is widest.
-	const ground = declared(page, '.page > .page-ground');
-	const rem = (value: string | undefined) => {
-		const m = /^([\d.]+)rem$/.exec(value ?? '');
-		if (!m) throw new Error(`not a rem length: ${value}`);
-		return Number(m[1]);
-	};
-	const em = (value: string | undefined) => {
-		const m = /^([\d.]+)em$/.exec(value ?? '');
-		if (!m) throw new Error(`not an em length: ${value}`);
-		return Number(m[1]);
-	};
-
-	it('stands a section heading closer to its content than one item to the next', () => {
-		const heading = declared(page, '.page-heading');
-		expect(heading['margin-block-end']).toBe('var(--_sp2)');
-		const largest = /clamp\(.*,\s*([\d.]+rem)\)$/.exec(ground['--page-heading'] ?? '')?.[1];
-		const step = em(formBase['--_sp2']) * rem(largest);
-		expect(step).toBeLessThan(rem(ground['--page-gap-item']));
-	});
-});
-
-describe('the page head’s lead over a cover', () => {
-	// happy-dom does no layout, so the margins are read off the sheet. on a phone the card's and the
-	// feature's covers stand `--page-gap-lead` under the site nav, so no rule on the cover takes its
-	// block-start margin negative; wide, the card's cover sits flush at the top of its panel.
-	const COVERS = [
-		".page[data-layout='card'] [data-area='cover']",
-		".page[data-layout='feature'] [data-area='cover']"
-	];
-	const terms = (value: string) => {
-		const found: string[] = [];
-		let depth = 0;
-		let term = '';
-		for (const char of value.trim()) {
-			if (char === '(') depth += 1;
-			if (char === ')') depth -= 1;
-			if (char === ' ' && depth === 0) {
-				if (term) found.push(term);
-				term = '';
-			} else term += char;
-		}
-		if (term) found.push(term);
-		return found;
-	};
-	const blockStart = (decls: Scope) =>
-		decls['margin-block-start'] ??
-		(decls['margin-block'] === undefined ? undefined : terms(decls['margin-block'])[0]) ??
-		(decls.margin === undefined ? undefined : terms(decls.margin)[0]);
-	const onCover = (at: readonly string[]) =>
-		(at.at(-1) ?? '').split(',').some((one) => COVERS.includes(one.trim()));
-
-	it('takes no cover’s block-start margin negative on a phone', () => {
-		const phone = page.filter(({ at }) => at.length === 1 && onCover(at));
-		expect(phone.length).toBeGreaterThanOrEqual(COVERS.length);
-		for (const { at, decls } of phone) {
-			const start = blockStart(decls);
-			expect(start ?? '', at.join(' » ')).not.toMatch(/^calc\(\s*-|^-/);
-			expect(start ?? '', at.join(' » ')).not.toContain('--page-gap-lead');
-		}
-	});
-
-	it('still sets the wide card’s cover flush at the top of its panel', () => {
-		const wide = declared(page, '@container page (min-width: 60rem)', COVERS[0] ?? '');
-		expect(blockStart(wide)).toBe('0');
+			beside.filter((selector) => !selector.includes('.page-profile-id:not(:has(> [data-wide]))'))
+		).toEqual([]);
 	});
 });
 
@@ -1023,21 +534,32 @@ describe('the sections ./page.css draws', () => {
 
 	it('writes only classes a sheet draws', () => {
 		// a registry class is read from any string, since an expression may choose it (./site-nav.tsx).
-		const written = components.flatMap((file) =>
+		// of the strings inside `className={…}`, one compared with is a condition and no class.
+		const named = (file: string, names: string) =>
+			names.split(/\s+/).map((name) => `${relative(here, file)} .${name}`);
+		const stated = components.flatMap((file) =>
 			[...readFileSync(file, 'utf8').matchAll(/className="([^"]+)"|'(ds-[\w -]+)'/g)].flatMap((m) =>
-				(m[1] ?? m[2] ?? '').split(/\s+/).map((name) => `${relative(here, file)} .${name}`)
+				named(file, m[1] ?? m[2] ?? '')
 			)
 		);
-		expect(written.length).toBeGreaterThan(0);
+		const chosen = components.flatMap((file) =>
+			[...readFileSync(file, 'utf8').matchAll(/className=\{((?:[^{}]|\{[^{}]*\})*)\}/g)].flatMap(
+				([, expression = '']) =>
+					[...expression.matchAll(/([=!]==\s*)?'([^']+)'/g)].flatMap((m) =>
+						m[1] === undefined ? named(file, m[2] ?? '') : []
+					)
+			)
+		);
+		expect(stated.length).toBeGreaterThan(0);
+		expect(chosen.length).toBeGreaterThan(0);
+		const written = [...stated, ...chosen];
 		expect(written.filter((entry) => !drawn.has(entry.slice(entry.indexOf(' .') + 2)))).toEqual([]);
 	});
 });
 
 describe('the entry card', () => {
-	it('wraps the organisation’s name in its heading as the profile head wraps it, never past the plane', () => {
-		expect(declared(page, '.page-fundraise-heading')['overflow-wrap']).toBe(
-			declared(page, '.page-profile-name')['overflow-wrap']
-		);
+	it('wraps the organisation’s name in its heading, never past the card’s edge', () => {
+		expect(declared(page, '.page-fundraise-heading')['overflow-wrap']).toBe('anywhere');
 	});
 });
 

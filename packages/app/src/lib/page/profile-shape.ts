@@ -1,11 +1,11 @@
 // how the Donation page at `/` is drawn, picked from what the organisation has put on it and never
-// by a setting: which of its two looks it takes, and where its words stand.
+// by a setting: which of its two layouts it takes, and where its words stand.
 //
 // `storyLength` is the mission and the vision, each trimmed, joined by one blank line, in
 // characters of plain text. `extras` is one per video shown, and one more where any donor message
-// is approved for the page, whether there is one or 48. it reads `messages.total` and never the
-// six first drawn, so Show more cannot move the layout: a page changes only when someone edits it.
-// the banner, the logo and the EIN are not counted.
+// is approved for the page, whether there is one or 48. it reads `messages.total` and never the six
+// first drawn, so Show more cannot move the layout: a page changes layout only when someone edits
+// it. the banner, the logo and the EIN are not counted.
 //
 // - feature: `FEATURE_EXTRAS` extras or more, the campaign's own count (./shape.ts).
 // - letter: everything else, a page with nothing but a name included.
@@ -13,8 +13,8 @@
 // the words are counted together. up to `STORY_THRESHOLD` characters are short: they stand under
 // the name, ahead of the donation box, with no heading. more are a story under About us, after the
 // box. a story past `STORY_BESIDE` stands beside the box as far as its last whole paragraph within
-// that, and the rest under both columns; one paragraph left over cannot fill two columns, so it
-// stays with the others.
+// that, its first paragraph always, and the rest under both columns; one paragraph left over cannot
+// fill two columns, so it stays with the others.
 //
 // pure and not under `$lib/server/**`: ../donate/page-view.tsx draws what this returns, and its
 // specs read it alike.

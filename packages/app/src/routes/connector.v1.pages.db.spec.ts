@@ -308,7 +308,7 @@ describe('the donation page', () => {
 		['layout', { layout: 'feature' }],
 		['blocks', { blocks: [] }]
 	] as const)(
-		'refuses %s on the donation page, whose content is its heading alone',
+		'refuses %s on the donation page, where only the heading is written',
 		async (name, body) => {
 			const key = await connect();
 			await ensureDonationPage(h.db);

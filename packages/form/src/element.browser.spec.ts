@@ -370,7 +370,7 @@ describe('the box a host page holds before the element upgrades', () => {
 			};
 		}
 
-		// on a 1440px viewport the card is 480px wide, its four tiles in two rows of three, at the
+		// on a 1440px viewport the card is 480px wide, its six tiles in two rows of three, at the
 		// wider inset.
 		it('is what the reserve holds, to the pixel, on a 1440px viewport', async () => {
 			const { reserve, card } = await opened(1440, 480);

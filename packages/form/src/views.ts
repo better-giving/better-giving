@@ -1911,8 +1911,7 @@ export function createCard(
 	// arrow keys reach it, carrying no figure. what it chooses is the entry under it, which is shown
 	// only while it is chosen and takes the caret on a pointer press (`reachedByPointer` below).
 	// built only where there are presets to be other than (`build` below) — on a form suggesting
-	// none, the entry is the whole amount block and stands alone, which is the shape
-	// `createSkeleton` draws.
+	// none, the entry is the whole amount block and stands alone.
 	//
 	// chosen is the view's to say and not the flow's. the flow carries one `amountMinor` and marks
 	// the preset that equals it, and a donor typing 25 into the entry would otherwise see the $25
@@ -5192,7 +5191,7 @@ export function createSkeleton(doc: Document): HTMLElement {
 	}
 	const amounts = make(doc, 'div', { class: 'group' }, [
 		make(doc, 'div', { class: 'skeleton-block skeleton-label' }),
-		// the tiles, on the real tray's grid: four cells take the rows three presets and Other take. no
+		// the tiles, on the real tray's grid: six cells take the rows five presets and Other take. no
 		// box under them — the entry is hidden until the Other tile is chosen
 		// (`update` above), so a shape drawing it would reserve a row most cards never open.
 		tiles

@@ -6,9 +6,10 @@ import type { DonateProfile } from '../../donate/profile';
 import { defaultCampaign, defaultDonationPage } from '../../page/defaults';
 import { FundraiserPage } from './fundraiser-page';
 
-// the entry card that starts a supporter's fundraiser, mounted on the pages that draw it: after a
-// campaign's layout, after the Donation page's own and last under its profile head, and nowhere —
-// with nothing in its place — while the feature is off.
+// the entry card that starts a supporter's fundraiser, mounted on the pages that draw it: its words
+// and its press, after a campaign's layout and after the Donation page's own, and nowhere — with
+// nothing in its place — while the feature is off. where it stands under the profile head is
+// ../../donate/profile-head.dom.spec.tsx.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -27,40 +28,6 @@ const PROFILE: DonateProfile = {
 		next: null
 	},
 	videos: []
-};
-
-const videos = (count: number): DonateProfile['videos'] =>
-	Array.from({ length: count }, (_, n) => ({
-		videoId: `dQw4w9WgXc${n + 1}`,
-		title: `A winter night with the pantry crew, part ${n + 1}`,
-		durationSeconds: 192,
-		posterUrl: `/images/poster-${n + 1}`
-	}));
-
-/** nothing beyond the name: no mission, no videos and no messages. */
-const BARE_PROFILE: DonateProfile = {
-	...PROFILE,
-	mission: null,
-	messages: { messages: [], total: 0, next: null }
-};
-
-/** the letter: one video beside the mission and a message. */
-const LETTER: DonateProfile = { ...PROFILE, videos: videos(1) };
-
-/** the feature: a banner, four videos and six of 48 messages. */
-const FEATURE: DonateProfile = {
-	...PROFILE,
-	banner: { src: '/image/banner-1' },
-	videos: videos(4),
-	messages: {
-		messages: [1, 2, 3, 4, 5, 6].map((n) => ({
-			name: `Donor ${n}`,
-			note: `Note ${n}.`,
-			receivedAt: '2026-11-07T10:00:00.000Z'
-		})),
-		total: 48,
-		next: 'cursor'
-	}
 };
 
 const WIRING = {
@@ -131,33 +98,6 @@ describe('the entry card', () => {
 		expect(start?.getAttribute('href')).toBe('/fundraise');
 		expect(start?.className).toContain('ds-btn-secondary');
 		expect(root.querySelector('.ds-btn-primary')).toBeNull();
-	});
-
-	it('stands after the profile head’s whole layout, the messages from donors included', () => {
-		const root = mount(
-			<PageView {...props({ profile: PROFILE, fundraiserEntry: true, donorMessages: WIRING })} />
-		);
-		const messages = root.querySelector('[data-area="messages"]');
-		const entry = card(root);
-		if (messages === null || entry === null)
-			throw new Error('messages or the entry card is missing');
-		expect(messages.compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-		expect(areas(root).at(-1)).toBe('fundraise');
-	});
-
-	it.each([
-		['a bare letter', BARE_PROFILE],
-		['the letter', LETTER],
-		['the feature', FEATURE]
-	])('stands once, after every other part of %s', (_, profile) => {
-		const root = mount(
-			<PageView {...props({ profile, fundraiserEntry: true, donorMessages: WIRING })} />
-		);
-		const all = areas(root);
-		expect(all.at(-1)).toBe('fundraise');
-		expect(all.filter((area) => area === 'fundraise')).toHaveLength(1);
-		expect(all.length).toBeGreaterThan(1);
-		expect(root.querySelectorAll('a[href="/fundraise"]')).toHaveLength(1);
 	});
 
 	it('stands after a campaign’s layout, and after the Donation page’s own', () => {

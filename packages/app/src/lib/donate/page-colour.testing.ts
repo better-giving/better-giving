@@ -1,8 +1,8 @@
 import { stripComments } from '@better-giving/operator/styles/raw-values';
 
 // what $lib/donate/page.spec.ts reads the page's sheet and the form's token file with, in node, with
-// no browser: every `{}` block with the preludes it sits in, a custom property's `var()`s substituted
-// from a scope, and the radix step a colour declaration lands on.
+// no browser: every `{}` block with the preludes it sits in, and a custom property's `var()`s
+// substituted from a scope.
 
 export type Scope = Readonly<Record<string, string>>;
 
@@ -86,36 +86,4 @@ export function substitute(scope: Scope, value: string, seen: string[] = []): st
 		out += `${value.slice(at, start)}${replacement}`;
 		at = end;
 	}
-}
-
-/** the ladder names a colour bottoms out in, by the step radix gives each one's job. */
-const LADDER: readonly [RegExp, (m: RegExpExecArray) => string][] = [
-	[/^--_n(\d+)$/, (m) => `slate-${m[1]}`],
-	[/^--_a(\d+)$/, (m) => `brand-${m[1]}`],
-	[/^--accent-(\d+)$/, (m) => `brand-${m[1]}`],
-	[/^--_p$/, () => 'brand-9'],
-	[/^--_on-p$/, () => 'on-brand-9'],
-	[/^--page-(?:scrim|profile-fade)$/, () => 'scrim'],
-	[/^--overlay$/, () => 'scrim'],
-	[/^--_bad$/, () => 'red-11'],
-	[/^--destructive-(\d+)$/, (m) => `red-${m[1]}`],
-	[/^--success-(\d+)$/, (m) => `green-${m[1]}`]
-];
-
-/**
- * the steps a declaration's colours land on, in the order it reads them, each `var()` followed
- * through the scope until it reaches a ladder name. a name that never reaches one — a width, a
- * corner — is no colour and is left out.
- */
-export function steps(scope: Scope, value: string): string[] {
-	const found: string[] = [];
-	for (const [, name = ''] of value.matchAll(/var\(\s*(--[\w-]+)/g)) {
-		const ladder = LADDER.map(([pattern, label]) => {
-			const m = pattern.exec(name);
-			return m && label(m);
-		}).find(Boolean);
-		const next = ladder ? [ladder] : scope[name] === undefined ? [] : steps(scope, scope[name]);
-		for (const step of next) if (!found.includes(step)) found.push(step);
-	}
-	return found;
 }

@@ -116,7 +116,7 @@ describe('the first step’s height, reckoned from the sheets', () => {
 			]
 		};
 
-		// two suggestions and Other fill one row, and three and Other take a second.
+		// two suggestions and Other fill one row, and five and Other take a second.
 		expect(
 			firstStepHeight(offering, ALONE, 480) -
 				firstStepHeight({ ...offering, openingCurrency: 'JPY' }, ALONE, 480)

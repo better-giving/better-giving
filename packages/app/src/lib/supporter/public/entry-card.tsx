@@ -12,7 +12,7 @@ export function FundraiserEntryCard({
 	boxed
 }: {
 	readonly orgName: string;
-	/** drawn on a plane of its own; without one it stands on the page's ground, its press full width. */
+	/** on a plane of its own; otherwise on the page's ground, its press as wide as its column. */
 	readonly boxed: boolean;
 }) {
 	const headingId = useId();

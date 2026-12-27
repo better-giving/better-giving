@@ -61,8 +61,7 @@ describe('the videos section', () => {
 		expect(host.querySelectorAll('figure')).toHaveLength(3);
 	});
 
-	// a lone video's title stands with it, so the heading is said and not shown.
-	it('keeps the heading for a screen reader alone over one video, and shows it over more', () => {
+	it('is labelled by its heading over one video too, and shows the heading over more', () => {
 		const heading = (videos: readonly ShownVideo[]) => {
 			const host = mount(videos);
 			const found = host.querySelector('h2');
@@ -70,7 +69,6 @@ describe('the videos section', () => {
 			return found;
 		};
 		expect(heading([PANTRY])?.textContent).toBe('Videos');
-		expect(heading([PANTRY])?.classList.contains('vh')).toBe(true);
 		expect(heading([PANTRY, RENT])?.classList.contains('vh')).toBe(false);
 	});
 

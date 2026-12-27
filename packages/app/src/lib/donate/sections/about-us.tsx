@@ -2,9 +2,10 @@ import { Fragment, useId } from 'react';
 import { paragraphsOf, type ProfileWords } from '../../page/profile-shape';
 
 // the organisation's mission and vision, as plain text from the Donation page's document. a
-// campaign closes on them (`AboutUs`), the first of the two at heading size with the other beneath
-// it; under the Donation page's profile head they are short words under the name (`ShortWords`)
-// or a story under its own heading (`ProfileStory`), as $lib/page/profile-shape.ts counts them.
+// campaign's feature and the Donation page's own layout close on them (`AboutUs`), the first of the
+// two at heading size with the other beneath it; under the Donation page's profile head they are
+// short words under the name (`ShortWords`) or a story under its own heading (`ProfileStory`), as
+// $lib/page/profile-shape.ts counts them.
 //
 // a blank line starts a new paragraph and a single line break stays a break inside one, which is
 // how the words were typed; nothing in them is read as markup.

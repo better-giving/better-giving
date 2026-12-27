@@ -57,9 +57,9 @@ import { isWordmark, MAIN_ID, SiteNav } from './site-nav';
 //   beside it says nothing of its own, and a logo the site nav would let stand in for the name is
 //   drawn whole at its own shape rather than in the square.
 //
-// while Supporter fundraisers is on (`fundraiserEntry`), the entry card that starts one stands after
-// the whole layout: a plane of its own on a campaign and on the Donation page's own layout, and the
-// profile head's last part, with no plane, under it.
+// while Supporter fundraisers is on (`fundraiserEntry`), the entry card that starts one stands
+// after the whole layout, on a plane of its own. under the profile head it is the grid's last part,
+// with no plane.
 //
 // the site footer (./site-footer.tsx) closes every page. on a phone ./page.css stands the letter's
 // and the feature's box straight after the cover and the title, the goal and the lede after it, so

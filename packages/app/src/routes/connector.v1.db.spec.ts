@@ -1123,7 +1123,7 @@ describe('the photo link', () => {
 		expect(await h.db.select().from(photoLink)).toHaveLength(1);
 	});
 
-	it('refuses a link for the donation page, which holds no photos', async () => {
+	it('refuses a link for the donation page, which takes no photos here', async () => {
 		const key = await connect();
 
 		const response = await call('uploadLink', '/photos/upload-link', {

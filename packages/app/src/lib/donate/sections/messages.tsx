@@ -21,8 +21,9 @@ import { messageAge } from '../message-age';
 // empty, and unseen, until then.
 //
 // `shape` is how the layout stands them: `list`, rows on one plane, or `cards`, from 60rem of page
-// width each message a plane of its own in a grid with the count and Show more under it (../page.css).
-// the markup is the same, but for a lone message in `cards`, which stands on the page with no plane.
+// width each message a plane of its own in a grid with the count and Show more under it
+// (../page.css). the markup is the same, but for a lone message in `cards`, which stands on the
+// page with no plane.
 
 export type ShowMoreStatus = 'idle' | 'loading' | 'error';
 

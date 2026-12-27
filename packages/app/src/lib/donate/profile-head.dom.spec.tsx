@@ -8,8 +8,8 @@ import type { DonateProfile } from './profile';
 // the Donation page under its profile head, mounted: the layout its content picks — the letter or
 // the feature ($lib/page/profile-shape.ts) — and each part on its own condition in each: the banner,
 // the logo or its initials, the name and the EIN, the words, the videos, the messages from donors,
-// the page's heading over the box, and the site footer. how any of it looks, and where
-// ./page.css stands it at 60rem, is the stylesheet's and a person's looking at it.
+// the page's heading over the box, the attributes ./page.css places the parts by, and the site
+// footer. how any of it looks is the stylesheet's and a person's looking at it.
 
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -167,13 +167,6 @@ describe('the layout the Donation page’s content picks', () => {
 	it.each([
 		['letter', LETTER],
 		['feature', FEATURE]
-	] as const)('draws no raised figure in the %s', (_, profile) => {
-		expect(draw(profile).textContent).not.toMatch(/raised|Be the first/);
-	});
-
-	it.each([
-		['letter', LETTER],
-		['feature', FEATURE]
 	] as const)('draws the box exactly once in the %s, in a part of its own', (_, profile) => {
 		const boxes = draw(profile).querySelectorAll('[data-testid="box"]');
 		expect(boxes).toHaveLength(1);
@@ -215,6 +208,22 @@ describe('the layout the Donation page’s content picks', () => {
 			'videos',
 			'messages'
 		]);
+	});
+});
+
+// ./page.css picks the name's ink by `data-head` and places a lone video by `data-video`: `beside`
+// is the cell a story stands in, and either value moves the entry card into the box's column, which
+// two videos or more run across.
+describe('what the head tells the stylesheet to place its parts by', () => {
+	it.each([
+		['short words and one video, on a banner', LETTER, 'banner', 'beside'],
+		['a story and one video, with no banner', { ...LETTER, ...STORY, banner: null }, 'open', 'row'],
+		['short words and two videos', { ...FULL, videos: videos(2) }, 'banner', undefined],
+		['four videos, on a banner', { ...FULL, videos: videos(4) }, 'photo', undefined],
+		['four videos, with no banner', { ...FULL, videos: videos(4), banner: null }, 'band', undefined]
+	] as const)('reads %s', (_, profile, head, video) => {
+		const grid = draw(profile).querySelector<HTMLElement>('.page-profile');
+		expect({ head: grid?.dataset.head, video: grid?.dataset.video }).toEqual({ head, video });
 	});
 });
 

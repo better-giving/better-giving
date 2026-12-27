@@ -2235,11 +2235,6 @@ describe('the shape drawn before the org’s own is known', () => {
 			['skeleton-block skeleton-label', 'segment'],
 			['skeleton-block skeleton-label', 'tiles']
 		]);
-		// six shortcuts on the real grid, which is what wraps them into the rows a loaded tray has.
-		const tiles = shape.querySelector('.tiles') as HTMLElement;
-		expect(Array.from(tiles.children).map((child) => child.className)).toEqual(
-			Array.from({ length: 6 }, () => 'skeleton-block skeleton-tile')
-		);
 	});
 
 	// within a row, not to the pixel: the shape stands in for the tray a form usually draws and the

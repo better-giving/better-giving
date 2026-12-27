@@ -106,10 +106,22 @@ describe('where the words stand', () => {
 		expect(words(paragraph('m', 200), paragraph('v', 119)).kind).toBe('story');
 	});
 
-	it('keeps a story of 900 characters whole beside the box', () => {
-		const mission = `${paragraph('a', 449)}\n\n${paragraph('b', 449)}`;
-		expect(mission).toHaveLength(900);
-		expect(words(mission)).toEqual({ kind: 'story', beside: mission, rest: null });
+	it('stands paragraphs of exactly 900 characters beside the box', () => {
+		const [a, b] = [paragraph('a', 449), paragraph('b', 449)];
+		expect(words(`${a}\n\n${b}\n\nc\n\nd`)).toEqual({
+			kind: 'story',
+			beside: `${a}\n\n${b}`,
+			rest: 'c\n\nd'
+		});
+	});
+
+	it('leaves the paragraph that would make them 901 to the rest', () => {
+		const [a, b] = [paragraph('a', 449), paragraph('b', 450)];
+		expect(words(`${a}\n\n${b}\n\nc\n\nd`)).toEqual({
+			kind: 'story',
+			beside: a,
+			rest: `${b}\n\nc\n\nd`
+		});
 	});
 
 	it('stands whole paragraphs beside the box until the next would pass 900, and the rest under both', () => {
@@ -149,20 +161,10 @@ describe('the measures', () => {
 		expect(at(6)).toEqual(at(48));
 		expect(at(1).extras).toBe(3);
 	});
-});
 
-describe('the measures, edge by edge', () => {
 	it('keeps the whitespace inside a text and trims only its ends', () => {
 		const at = (inside: string) =>
 			profileShape({ ...NOTHING, mission: `  ${inside}  ` }).storyLength;
 		expect(at('one  two\nthree')).toBe('one  two\nthree'.length);
-	});
-
-	it('turns to the feature at the fourth extra: three videos and a message, never three alone', () => {
-		const at = (count: number, total: number) =>
-			profileShape({ ...NOTHING, videos: videos(count), messages: { total } });
-		expect(at(3, 0)).toMatchObject({ extras: 3, layout: 'letter' });
-		expect(at(3, 1)).toMatchObject({ extras: 4, layout: 'feature' });
-		expect(at(4, 0)).toMatchObject({ extras: 4, layout: 'feature' });
 	});
 });

@@ -210,7 +210,7 @@ export function contentEdit(db: Db, body: unknown, type: PageType): PageCommand 
 		return invalid(
 			unknown,
 			(CONTENT_KEYS as readonly string[]).includes(unknown)
-				? `the donation page holds no ${unknown}; it draws one fixed layout and its content is its heading alone`
+				? `only a campaign holds ${unknown}; the one content key the donation page takes is heading, so send that alone`
 				: `${JSON.stringify(unknown)} is not content; ${NOT_CONTENT}`
 		);
 	}

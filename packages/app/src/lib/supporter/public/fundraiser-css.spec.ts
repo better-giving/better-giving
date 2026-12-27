@@ -10,8 +10,8 @@ import { join, relative } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { linkedSheets } from '../linked-sheets.testing';
 
-// the gate over ./fundraiser.css and the components beside it, the supporter pages' half of what
-// $lib/donate/page.spec.ts holds page.css to.
+// the gate over ./fundraiser.css and the components beside it, as $lib/donate/page.spec.ts is over
+// page.css.
 //
 // values: outside a custom property's own declaration no colour and no length is written, the one
 // container width the sheet's header names aside. names: every `--_` name read is the form token
@@ -153,12 +153,25 @@ describe('the classes the supporter pages write', async () => {
 	});
 
 	it('writes only classes a linked sheet draws', () => {
-		const written = components.flatMap((file) =>
+		const named = (file: string, names: string) =>
+			names.split(/\s+/).map((name) => `${relative(here, file)} .${name}`);
+		const stated = components.flatMap((file) =>
 			[...readFileSync(file, 'utf8').matchAll(/className="([^"]+)"/g)].flatMap((m) =>
-				(m[1] ?? '').split(/\s+/).map((name) => `${relative(here, file)} .${name}`)
+				named(file, m[1] ?? '')
 			)
 		);
-		expect(written.length).toBeGreaterThan(0);
+		// of the strings inside `className={…}`, one compared with is a condition and no class.
+		const chosen = components.flatMap((file) =>
+			[...readFileSync(file, 'utf8').matchAll(/className=\{((?:[^{}]|\{[^{}]*\})*)\}/g)].flatMap(
+				([, expression = '']) =>
+					[...expression.matchAll(/([=!]==\s*)?'([^']+)'/g)].flatMap((m) =>
+						m[1] === undefined ? named(file, m[2] ?? '') : []
+					)
+			)
+		);
+		expect(stated.length).toBeGreaterThan(0);
+		expect(chosen.length).toBeGreaterThan(0);
+		const written = [...stated, ...chosen];
 		expect(written.filter((entry) => !drawn.has(entry.slice(entry.indexOf(' .') + 2)))).toEqual([]);
 	});
 

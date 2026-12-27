@@ -35,10 +35,11 @@
  * the outer node is a `page` inline-size container, and every fluid token below is in `cqi` off it.
  * those tokens are unregistered, so `cqi` resolves where a rule spends the token. a section's layout
  * changes at three container widths and no others, `@container page (min-width: 30rem)`, `48rem`
- * and `60rem`, and the profile head's type and width at two more, `80rem` and `96rem`: a condition
- * cannot read a custom property, so those five are the one place a length is written at its call
- * site. this layer is `rem` where the card is `em`: the page is the host document, not a guest in
- * one, and its sizes follow the reader's root.
+ * and `60rem`, and the profile head's type at a fourth, `80rem`. the head's width alone follows the
+ * window, `@media (width >= 96rem)`, as the site nav's and the site footer's do. a condition cannot
+ * read a custom property, so those five are the one place a length is written at its call site.
+ * this layer is `rem` where the card is `em`: the page is the host document, not a guest in one,
+ * and its sizes follow the reader's root.
  *
  * type. `--page-display` is the page's title, `--page-heading` a section's heading and the goal
  * figure, `--page-lede` the lede, each with its line height and the two with a tracking.
@@ -73,33 +74,32 @@
  * there the box begins on the first screen and can run on past it. on a phone the card stands its
  * whole plane ahead of the box, the cover, the title, the lede and the goal, so there too the box
  * begins on the first screen and runs on past it. the cover's heights and the title's sizes on a
- * phone, `--page-display` and the smaller
- * `--page-display-long`, are the budget that keeps it so — `--page-cover-card` and
- * `--page-cover-letter` above the box on a phone, `--page-hero-narrow` the feature's cover on a
- * phone and `--page-hero` on a laptop, where the box stands over the cover's right side
- * `--page-gap-lead` off its top. the feature's cover is at least `--page-hero` and grows with the
- * words on it, and a cover the words have grown carries the box down with it. at a 16px root the
- * site nav is the registry's 64px bar and its 1px rule, 65px at every width, and `--page-gap-lead`
- * under it 20px, so 85px stand ahead of the first section. the nav's home link is one line, so no
- * name, however long, adds to that. the
- * card's plane on a 390px phone, a cover, a two-line title, a two-line lede and the goal's figure
- * and track, is 136 + 16 + 62 + 20 + 51 + 20 + 52 + 16 = 373px, and `--page-gap-group` under it
- * 32px, so the box's top edge stands 490px down and 354px of it are on the first screen. its top
- * edge stays on the first screen under a title of two lines and a lede of any length up to its 400
- * characters ($lib/page/catalog.ts); a longer title takes that room from the lede's.
+ * phone, `--page-display` and the smaller `--page-display-long`, are the budget that keeps it so —
+ * `--page-cover-card` and `--page-cover-letter` above the box on a phone, `--page-hero-narrow` the
+ * feature's cover on a phone and `--page-hero` on a laptop, where the box stands over the cover's
+ * right side `--page-gap-lead` off its top. the feature's cover is at least `--page-hero` and grows
+ * with the words on it, and a cover the words have grown carries the box down with it. at a 16px
+ * root the site nav is the registry's 64px bar and its 1px rule, 65px at every width, and
+ * `--page-gap-lead` under it 20px, so 85px stand ahead of the first section. the nav's home link is
+ * one line, so no name, however long, adds to that. the card's plane on a 390px phone, a cover, a
+ * two-line title, a two-line lede and the goal's figure and track, is 136 + 16 + 62 + 20 + 51 + 20
+ * + 52 + 16 = 373px, and `--page-gap-group` under it 32px, so the box's top edge stands 490px down
+ * and 354px of it are on the first screen. its top edge stays on the first screen under a title of
+ * two lines and a lede of any length up to its 400 characters ($lib/page/catalog.ts); a longer
+ * title takes that room from the lede's.
  *
  * space. grouping is the operator surfaces' squint test
  * (packages/operator/src/styles/squint.spec.ts), each tier strictly wider than the one inside it,
  * so what belongs together is told by space alone and no line or edge is drawn to carry it. inside
  * an item the card's `--_sp1` to `--_sp5` and nothing else. a section's heading stands `--_sp2` over
  * its content, an em step read at the heading's own size, 11px to 14px across `--page-heading`, so
- * it binds tighter than `--page-gap-item`, 20px, which stands items of one group apart (held by
- * ./page.spec.ts). `--page-gap-group`, 32px, is one group of a
- * column to the next; `--page-gap-section`, 40px on a phone and growing with the container, is
- * section to section down the page. `--page-gap-lead` is the site nav to the first section;
- * `--page-band-inset` is the inset of a section drawn on a ground of its own, and
- * `--page-card-inset` the inset of the card layout's panel, 16px on a phone and 28px from 60rem;
- * `--page-col-gap` is between two columns and `--page-gutter` the page's side margin.
+ * it binds tighter than `--page-gap-item`, 20px, which stands items of one group apart.
+ * `--page-gap-group`, 32px, is one group of a column to the next; `--page-gap-section`, 40px on a
+ * phone and growing with the container, is section to section down the page. `--page-gap-lead` is
+ * the site nav to the first section; `--page-band-inset` is the inset of a section drawn on a
+ * ground of its own, and `--page-card-inset` the inset of the card layout's panel, 16px on a phone
+ * and 28px from 60rem; `--page-col-gap` is between two columns and `--page-gutter` the page's side
+ * margin.
  *
  * grounds. every colour is a step of one of the design registry's twelve-step scales, which the form's
  * token file imports (packages/form/src/styles/tokens.css), and the step number is the job
@@ -148,13 +148,13 @@
  * width, so it runs to the panel's corners without the panel clipping it: wide, the panel is an
  * ancestor of the box, which no rule clips. the goal bar's ends are the registry's (progress-css).
  *
- * the steps held. `./page.spec.ts` reads every colour this sheet writes down to its step and holds
- * it to the job radix names for that step
- * (https://www.radix-ui.com/colors/docs/palette-composition/understanding-the-scale): text on 11
- * and 12, a solid fill on 9 with the generated `--_on-p` as its ink, an edge on 6, the focus ring
- * on 8, and a ground on 1, 2 and 3 — the wash brand 2 and 3 over slate 2. a failed video is the
- * registry's red, which no seed moves: the tint, red 3, inside a red 6 edge. legibility is radix's
- * guarantee for a step doing its job, and no ratio is measured here.
+ * the steps by job (https://www.radix-ui.com/colors/docs/palette-composition/understanding-the-scale):
+ * text on 11 and 12, a solid fill on 9 with the generated `--_on-p` as its ink, an edge on 6, the
+ * focus ring on 8, and a ground on 1, 2 and 3 — the wash brand 2 and 3 over slate 2. a failed video
+ * is the registry's red, which no seed moves: the tint, red 3, inside a red 6 edge. legibility is
+ * radix's guarantee for a step doing its job, and no ratio is measured here. `./page.spec.ts` holds
+ * the focus ring, and the ink of the words on the feature's scrim, on an ended page's press, and on
+ * and under the profile head's brand band.
  *
  *   a scrim is off the ladders, laid over a photo, which has no step and which the page cannot
  *   see: the registry's `--overlay` over a video's poster, and `--page-scrim` over the feature's
@@ -546,8 +546,8 @@ body {
  * sections stand in `.page-layout`, each carrying `data-area` for the rules below to place it by; on
  * a phone the card's grid areas and the letter's and the feature's `order` stand them in the order a
  * phone reads them, and from `@container page (min-width: 60rem)` each layout moves them into its
- * columns. under the profile head the parts stand in `.page-profile` instead. the donation box
- * is a `.page-box` among them or in a campaign's rail, never inside another section, and no rule below
+ * columns. under the profile head the parts stand in `.page-profile` instead. the donation box is a
+ * `.page-box` among them or in a campaign's rail, never inside another section, and no rule below
  * gives an ancestor of it a clip, a position or a transform. no box is sticky, the rails' and the
  * profile head's included: a box that a later step grows past the screen's height scrolls with the
  * page, so its lower edge and what stands under it can always be reached.
@@ -1041,8 +1041,7 @@ body {
 
 	/* the registry's track is a ground, but on the scrim the grounds, 1 to 3, are the fill's own
 	   near-white and the fill would vanish into them; slate 8 is the one step that reads as unfilled
-	   between the scrim's dark and the slate-1 fill, so the scrim's job (./page.spec.ts) allows it
-	   here alone. */
+	   between the scrim's dark and the slate-1 fill, so it stands here alone. */
 	.page[data-layout='feature'] .page-hero-words .ds-progress-track {
 		background: var(--_n8);
 	}
@@ -1107,13 +1106,13 @@ body {
    `--page-box` wide, and every row is named: `top` a banner or a cover, `who` the name, `words` the
    short words, `beside` what stands under them beside the box, `rest` and after what stands under
    both columns. the box spans the rows from its own start to `rest`, and `under`, the one flexible
-   row, takes whatever height it has over the column beside it: so the parts beside it hold still
-   when it arrives and when a step grows it, and only what stands under both is pushed down. the rows
-   are spaced by the parts' own margins, so a row left empty adds nothing.
+   row, takes the height the box has over the column beside it: the parts beside the box hold still
+   when it arrives and when a step grows it, and only what stands under both columns is pushed down.
+   the rows are spaced by the parts' own margins, so a row left empty adds nothing.
 
    `--page-profile-section` is section to section, `--page-profile-step` the name's block to what
-   stands under it, and `--page-profile-measure-wide` the widest line of words. the EIN is the quiet
-   ink on the wash. */
+   stands under it, and `--page-profile-measure-wide` the widest line of words. the EIN is drawn in
+   `--page-quiet`, which the brand's band sets to its own ink. */
 .page[data-profile] .page-body {
 	padding-block: 0;
 }
@@ -1275,8 +1274,9 @@ body {
 		--page-profile-name-long: 2.5rem;
 		--page-profile-lh-name-long: 2.75rem;
 		--page-profile-note-gap: 0.625rem;
-		/* the fade behind a heading on the cover's photo, measured from the box's column: whole from a
-		   step inside that column's start to the page's end, and gone before the words' column. */
+		/* the fade behind a heading on the cover's photo, measured from the box's column: whole from
+		   the page's end to a step inside that column's start, and gone a little way into the column
+		   beside it. */
 		--page-profile-box-start: calc(
 			(100cqi - min(100cqi, var(--page-profile-width))) /
 			2 +
@@ -1429,8 +1429,8 @@ body {
 		grid-area: 1 / 1;
 	}
 
-	/* the box hangs from the band too, its heading in the band's ink. short words past a line's length
-	   stand under the band, beside the box, in the ground's ink. */
+	/* the box hangs from the band too, its heading in the band's ink. words the page view marks
+	   `short` rather than `line` stand under the band, beside the box, in the ground's ink. */
 	.page-profile[data-head='band'] > .page-box {
 		margin-block-start: var(--page-profile-band);
 	}
@@ -1489,7 +1489,9 @@ body {
 	}
 }
 
-@container page (min-width: 96rem) {
+/* the site nav's and the site footer's own condition: it counts the scrollbar and a container query
+   doesn't, so by container the edges come apart where only the scrollbar is between them. */
+@media (width >= 96rem) {
 	.page-profile {
 		--page-profile-width: 96rem;
 	}
@@ -1740,9 +1742,8 @@ body {
 }
 
 /* the organisation's words under the profile head (./sections/about-us.tsx): short words with no
-   heading, each paragraph sized on itself so its block's gap is the page's, or a story under the
-   section heading. what a story runs on to stands in two columns under the box, no paragraph cut
-   between them. */
+   heading, or a story under the section heading. what a story runs on to stands in two columns
+   under the box, no paragraph cut between them. */
 .page-profile :is(.page-profile-words, .page-profile-story) p {
 	max-inline-size: var(--page-profile-measure-wide);
 	font-size: var(--page-profile-text);
@@ -1898,11 +1899,11 @@ body {
 /* the ask to start a supporter's fundraiser ($lib/supporter/public/entry-card.tsx): a heading, one
    sentence, and one secondary press with its note. under a campaign or the Donation page's own
    layout it stands on a plane, a section's step below the layout at its start and held to
-   `--page-fundraise-width`, the note beside the press from 30rem. under the profile head it stands on
-   the page's ground, the press as wide as its column and the note centred under it: stacked, and from
-   60rem the words and the press on the grid's two columns, unless a lone video leaves it one. the
-   press is the registry's, linked beside this sheet, and its ring the registry's; its ink is restated
-   above, since the page's link ink outranks the variant's. */
+   `--page-fundraise-width`, the note beside the press from 30rem. under the profile head it stands
+   on the page's ground, the press as wide as its column and the note centred under it: stacked, and
+   from 60rem the words and the press on the grid's two columns, unless a lone video leaves it one.
+   the press is the registry's, linked beside this sheet, and its ring the registry's; its ink is
+   restated above, since the page's link ink outranks the variant's. */
 .page-fundraise-area {
 	margin-block-start: var(--page-gap-section);
 }
