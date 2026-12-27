@@ -3365,10 +3365,21 @@ describe('the review step', () => {
 		expect(card.find('.row.total .figure').hasAttribute('aria-live')).toBe(false);
 	});
 
-	it('restates the money on the control that spends it', async () => {
+	// Donate states no figure, so a donor who tabs straight to it hears the total as its description.
+	it('describes Donate by the total over it, and follows the total when it moves', async () => {
 		const card = await atReview();
+		const heard = () =>
+			card
+				.find('[part~="submit"]')
+				.getAttribute('aria-describedby')
+				?.split(' ')
+				.map((id) => shows(card, `#${id}`))
+				.join(' ');
+		expect(heard()).toBe('Total $26.06');
 
-		expect(card.text('[part~="submit"]')).toBe('Donate $26.06');
+		press(card.find('.row.fee [part~="checkbox"]'));
+
+		expect(heard()).toBe('Total $25.00');
 	});
 
 	// the donor typed the address one step earlier, and the thank-you says a receipt is on its way
@@ -3403,15 +3414,15 @@ describe('the review step', () => {
 		expect(shows(card, '.receipt-note')).toBe('');
 	});
 
-	// the fee is priced per rail, so the figure on the control follows the rail the first step picked.
+	// the fee is priced per rail, so the total follows the rail the first step picked.
 	it('prices the gift on the rail the first step picked', async () => {
 		const card = await atReview();
 		expect(card.find('.row.fee .figure').textContent).toBe('+ $1.06');
-		expect(card.text('[part~="submit"]')).toBe('Donate $26.06');
+		expect(card.text('.row.total .figure')).toBe('$26.06');
 
 		const bank = await atReview({ method: 'ach' });
 
-		expect(bank.text('[part~="submit"]')).toBe('Donate $25.21');
+		expect(bank.text('.row.total .figure')).toBe('$25.21');
 	});
 
 	// the display default is the first rail the config lists, and a form that does not offer card
@@ -3423,7 +3434,7 @@ describe('the review step', () => {
 		});
 
 		expect(card.find('.row.fee .figure').textContent).toBe('+ $0.21');
-		expect(card.text('[part~="submit"]')).toBe('Donate $25.21');
+		expect(card.text('.row.total .figure')).toBe('$25.21');
 	});
 
 	it('offers the fee decision only where the org made it optional', async () => {
@@ -3547,20 +3558,6 @@ describe('the review step', () => {
 		expect(pressed.defaultPrevented).toBe(true);
 	});
 
-	// the control is the donor's whole way to decline the fee, and the two figures beside it are
-	// what "decline" means: the row states no fee and the button that spends the money states the
-	// gift alone. a press that lands on the flow and is never read back is a control that moves
-	// money silently in one direction and not the other.
-	it('takes the fee off the receipt and the total when the donor declines to cover it', async () => {
-		const card = await atReview();
-		expect(card.find('.row.fee .figure').textContent).toBe('+ $1.06');
-
-		press(card.find('.row.fee [part~="checkbox"]'));
-
-		expect(card.find('.row.fee .figure').textContent).toBe('');
-		expect(card.text('[part~="submit"]')).toBe('Donate $25.00');
-	});
-
 	// the column holds what the donor pays, which is what every other figure in this receipt is: the
 	// gift above it and the total under it are both money leaving the donor's account. a declined fee
 	// adds nothing to that, so the column has nothing to add — and the row still says so, in the
@@ -3586,7 +3583,7 @@ describe('the review step', () => {
 
 		expect(box.checked).toBe(true);
 		expect(card.find('.row.fee .figure').textContent).toBe('+ $1.06');
-		expect(card.text('[part~="submit"]')).toBe('Donate $26.06');
+		expect(card.text('.row.total .figure')).toBe('$26.06');
 	});
 
 	// a config the form cannot price the rail from is a misconfiguration, and the decision is still
@@ -3599,7 +3596,7 @@ describe('the review step', () => {
 		expect(card.find('.row.fee .figure').textContent).toBe('');
 		expect(card.find('.row.fee .vh').hidden).toBe(true);
 		expect((card.find('.row.fee [part~="checkbox"]') as HTMLInputElement).checked).toBe(true);
-		expect(card.text('[part~="submit"]')).toBe('Donate $25.00');
+		expect(card.text('.row.total .figure')).toBe('$25.00');
 	});
 
 	// 2.5.3. a donor driving this form by voice says the words they can see, so the name has to be
@@ -4960,7 +4957,7 @@ describe('the correction screen', () => {
 	});
 
 	// the gifts a rule keyed off the estimate would have stopped on this screen forever: a donor
-	// charged the figure on the button is a donor with nothing to correct, however that figure was
+	// charged the total in the receipt is a donor with nothing to correct, however that figure was
 	// arrived at — and declining the fee is the ordinary way to arrive at one with no estimate
 	// behind it.
 	it('is never reached where the charge is the figure the donor pressed', async () => {
@@ -8216,11 +8213,12 @@ describe('a method PayPal says this donor cannot use', () => {
 		await throughDetails(card);
 		const donate = card.find('[part~="submit"]');
 		const box = card.find('.step-give .group:has(> [part~="payment"])');
-		expect(donate.textContent).toMatch(/^Donate \$[\d.]+ with Venmo$/);
+		expect(donate.textContent).toBe('Donate');
 		expect(box.hidden).toBe(true);
 
 		await paypal.answer();
-		expect(donate.textContent).toBe('Donate $26.06');
+		expect(donate.textContent).toBe('Donate');
+		expect(card.text('.row.total .figure')).toBe('$26.06');
 		expect(box.hidden).toBe(false);
 
 		donate.click();
@@ -11019,7 +11017,8 @@ describe('a stock or IRA (QCD) pledge', () => {
 	it('keeps the fee switch for a card gift on the same form', async () => {
 		const card = await atReview(pledging());
 		expect(card.find('.step-give .row.fee').hidden).toBe(false);
-		expect(shows(card, '[part~="submit"] .action-label')).toBe('Donate $26.06');
+		expect(shows(card, '[part~="submit"] .action-label')).toBe('Donate');
+		expect(shows(card, '.step-give .row.total')).toBe('Total$26.06');
 	});
 
 	it('keeps Continue, with no total, while the save is in flight', async () => {
@@ -11890,7 +11889,6 @@ describe('the contribution row', () => {
 
 		expect(card.text('[part~="summary"] > .row:first-child > .row-label')).toBe('One-time gift');
 		expect(card.text('.row.total .figure')).toBe('$26.06');
-		expect(card.text('[part~="submit"]')).toBe('Donate $26.06');
 	});
 
 	it('shows the program the gift goes to, the gift and the sponsor row together once a rate is picked', async () => {
@@ -12430,7 +12428,6 @@ describe('the contribution row', () => {
 		expect(card.text('.row.fee .figure')).toBe('+ $1.14');
 		expect(shows(card, '.fee-note')).toBe('Acme Relief Fund receives the full $25.00.');
 		expect(card.text('.row.total .figure')).toBe('$28.64');
-		expect(card.text('[part~="submit"]')).toBe('Donate $28.64');
 	});
 
 	it('draws no row on a rail the sponsor does not take', async () => {
@@ -12777,14 +12774,14 @@ describe('the review step, per way to pay', () => {
 	const box = (card: Mounted) => card.find('.step-give .group:has(> [part~="payment"])');
 	const NO_FEES = 'charges no platform fees';
 
-	it('draws card with its fields and Donate stating the total, and no method row', async () => {
+	it('draws card with its fields, the total and Donate, and no method row', async () => {
 		const card = await atReview();
 
 		expect(methodRows(card)).toEqual([]);
 		expect(box(card).hidden).toBe(false);
-		expect(card.text('.step-give .row.total .row-label')).toBe('Total');
+		expect(shows(card, '.step-give .row.total')).toBe('Total$26.06');
 		expect(submit(card).hidden).toBe(false);
-		expect(submit(card).textContent).toBe('Donate $26.06');
+		expect(submit(card).textContent).toBe('Donate');
 	});
 
 	// the receipt is carried onto the refusal screen and back (`receiptSlot` in ./views.ts), and it
@@ -12820,7 +12817,8 @@ describe('the review step, per way to pay', () => {
 		expect(methodRows(card)).toEqual([]);
 		expect(box(card).hidden).toBe(false);
 		// the bank's flow starts from Donate.
-		expect(submit(card).textContent).toBe('Donate $25.21');
+		expect(submit(card).textContent).toBe('Donate');
+		expect(shows(card, '.step-give .row.total')).toBe('Total$25.21');
 	});
 
 	it('lets a donor switch payment method through step 1', async () => {
@@ -12842,7 +12840,8 @@ describe('the review step, per way to pay', () => {
 		dot(card, 3).click();
 		await settle();
 		expect(card.find('.step-give').hidden).toBe(false);
-		expect(submit(card).textContent).toBe('Donate $26.06');
+		expect(submit(card).textContent).toBe('Donate');
+		expect(card.text('.step-give .row.total .figure')).toBe('$26.06');
 		expect(card.text('[role="status"]')).not.toContain('isn’t available');
 	});
 
@@ -12861,6 +12860,8 @@ describe('the review step, per way to pay', () => {
 		expect(box(card).hidden).toBe(false);
 		expect(submit(card).hidden).toBe(false);
 		expect(submit(card).textContent).toBe('Continue');
+		// its total is hidden, so there is none to describe the press by.
+		expect(submit(card).hasAttribute('aria-describedby')).toBe(false);
 	});
 
 	it('draws no Donate and no method row beside a wallet’s own button, and makes that button’s press its own', async () => {
@@ -12982,23 +12983,25 @@ describe('the review step, per way to pay', () => {
 		expect(card.pressWallet()).toBe(false);
 	});
 
-	it('draws nothing in the box and no method row for PayPal or Venmo, naming each on Donate', async () => {
+	it('draws nothing in the box and no method row for PayPal or Venmo, and Donate alone under the total', async () => {
 		const paypal = await atReview({ config: EVERY_RAIL, method: 'paypal' });
 
 		expect(methodRows(paypal)).toEqual([]);
 		expect(box(paypal).hidden).toBe(true);
 		expect(submit(paypal).hidden).toBe(false);
-		expect(submit(paypal).textContent).toBe('Donate $26.42 with PayPal');
+		expect(submit(paypal).textContent).toBe('Donate');
+		expect(shows(paypal, '.step-give .row.total')).toBe('Total$26.42');
 
 		const venmo = await atReview({ config: EVERY_RAIL, method: 'venmo' });
 
 		expect(methodRows(venmo)).toEqual([]);
 		expect(box(venmo).hidden).toBe(true);
 		expect(submit(venmo).hidden).toBe(false);
-		expect(submit(venmo).textContent).toBe('Donate $26.42 with Venmo');
+		expect(submit(venmo).textContent).toBe('Donate');
+		expect(shows(venmo, '.step-give .row.total')).toBe('Total$26.42');
 	});
 
-	it('keeps PayPal’s label and hidden payment box steady while quoting', async () => {
+	it('keeps Donate and the hidden payment box steady while quoting on PayPal', async () => {
 		const card = await atReview({
 			config: EVERY_RAIL,
 			method: 'paypal',
@@ -13009,7 +13012,8 @@ describe('the review step, per way to pay', () => {
 		await settle();
 
 		expect(submit(card).getAttribute('aria-busy')).toBe('true');
-		expect(submit(card).textContent).toBe('Donate $26.42 with PayPal');
+		expect(submit(card).textContent).toBe('Donate');
+		expect(shows(card, '.step-give .row.total')).toBe('Total$26.42');
 		expect(box(card).hidden).toBe(true);
 	});
 
@@ -13138,7 +13142,6 @@ describe('a gift in a currency with decimals, bounds and limits of its own', () 
 		expect(card.text('.row .figure')).toBe('8,300,000');
 		expect(card.text('.row.fee .figure')).toBe('+ 256,701.04');
 		expect(card.text('.row.total .figure')).toBe('IDR\u00a08,556,701.04');
-		expect(card.text('[part~="submit"]')).toBe('Donate IDR\u00a08,556,701.04');
 	});
 
 	it('writes the code on each suggested amount of a form whose one currency has no sign', async () => {
@@ -13245,7 +13248,7 @@ describe('a gift in a currency with decimals, bounds and limits of its own', () 
 		press(card.find('.row.fee [part~="checkbox"]'));
 		await settle();
 		expect(problem(card, '#total-problem')).toBeNull();
-		expect(card.text('[part~="submit"]')).toBe('Donate ¥990,000 with PayPal');
+		expect(card.text('.row.total .figure')).toBe('¥990,000');
 		expect(card.find('[part~="submit"]').hidden).toBe(false);
 	});
 
