@@ -341,7 +341,9 @@ describe('the colour a campaign page is drawn in', () => {
 
 /** the site nav the page opens with. */
 function masthead(html: string): string {
-	return /<header class="ds-site-nav"[\s\S]*?<\/header>/.exec(html)?.[0] ?? '';
+	const [mast] = /<header class="ds-site-nav[ "][\s\S]*?<\/header>/.exec(html) ?? [];
+	if (mast === undefined) throw new Error('the page draws no site nav');
+	return mast;
 }
 
 /** the compact site footer the page closes on. */
