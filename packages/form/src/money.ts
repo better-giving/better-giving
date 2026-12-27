@@ -1,8 +1,7 @@
 // minor units as a donor reads them, and back again.
 //
 // every figure this component paints comes through here: the tile amounts, the receipt rows, the
-// total on the control that spends it. one module, so the button and the fee line cannot state
-// the same amount two ways.
+// total under them. one module, so no two places on the card can write the same amount two ways.
 //
 // there is one deliberate second way and it is stated here rather than discovered: a preset tile
 // drops a fraction that is all zeroes, and every other figure keeps it in a currency the locale
@@ -14,8 +13,8 @@
 // `formatFigure` is a third way and is not a third precision: it is the offer's, without the
 // currency, for the box that carries its currency as marks around itself. `formatBare` and
 // `formatBareOffer` are the statement and the offer again for a tile or a row, which leave out a
-// currency this locale writes as its code alone: `25,000,000`, with the code stated once beside the
-// total and in the button.
+// currency this locale writes as its code alone: `25,000,000`, with the code stated once in the
+// receipt, beside the total.
 //
 // the currency and the locale are untrusted JSON. they arrive from `/api/v1` into code running on
 // a stranger's page, and `Intl.NumberFormat` throws a `RangeError` on a currency that is not a

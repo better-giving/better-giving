@@ -430,9 +430,9 @@ function ran(script: Element): Promise<void> {
  *
  * it names PayPal, and the break with ./stripe.ts's three sentences is the point rather than an
  * oversight: those say "the payment provider" because a donor on the card rail never chose Stripe
- * and the brand means nothing to them, while a donor here pressed a button with PayPal's own name
- * on it. a sentence about "the payment provider" would be describing something they cannot connect
- * to what they just pressed.
+ * and the brand means nothing to them, while PayPal is a name donors know: it is a way to pay in
+ * its own right. a sentence about "the payment provider" would be describing something they cannot
+ * connect to the window that did not open.
  *
  * it names the one thing they can actually do about it, which is what earns the extra clause.
  */

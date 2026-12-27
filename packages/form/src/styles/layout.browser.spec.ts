@@ -411,7 +411,7 @@ describe('the review step at the narrowest card', () => {
 		const submit = document.createElement('button');
 		submit.type = 'submit';
 		submit.setAttribute('part', 'action submit');
-		submit.textContent = 'Donate $52.15';
+		submit.textContent = 'Donate';
 
 		built.give.appendChild(summary);
 		built.give.appendChild(group);

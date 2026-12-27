@@ -46,8 +46,8 @@ export function feeRuleIn(
  * a fee and the total that carries it, both in minor units.
  *
  * both numbers rather than one plus the amount, because both are rendered: the fee line states
- * the fee and the submit button restates the total it will spend. recomputing either at a call
- * site is how the button and the line end up a minor unit apart.
+ * the fee and the total line states what the press will spend. recomputing either at a call site is
+ * how the two lines end up a minor unit apart.
  */
 export type FeeEstimate = {
 	readonly feeMinor: number;
@@ -380,10 +380,10 @@ export const RECONCILIATION_LABELS: Record<ReconciliationKind, string> = {
 /**
  * the figure the donor was last shown, measured against the server's authority.
  *
- * `shownTotalMinor` is what was on the control the donor pressed, which is not the same thing as
- * "there was an estimate": for any donor who declined to cover the fee, and on any rail the
- * config publishes no rule for, there is no estimate and the gift itself is the figure on the
- * button. Both are ordinary, so a rule that keyed off the estimate's existence would send those
+ * `shownTotalMinor` is the total the receipt stated when the donor pressed, which is not the same
+ * thing as "there was an estimate": for any donor who declined to cover the fee, and on any rail
+ * the config publishes no rule for, there is no estimate and the gift itself is the total in the
+ * receipt. Both are ordinary, so a rule that keyed off the estimate's existence would send those
  * gifts to a correction screen with nothing on it to correct.
  *
  * `deltaMinor` is signed. a total that fell and a total that rose are both adjustments and
