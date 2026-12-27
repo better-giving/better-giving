@@ -129,6 +129,8 @@ describe('stripeAppearance', () => {
 				borderColor: 'rgb(235, 142, 144)',
 				boxShadow: 'inset 0 0 0 1px rgb(235, 142, 144)'
 			},
+			// the words under it are the body ink at the row's size, as under the card's own red boxes.
+			'.Error': { color: 'oklch(0.241 0.009 248)', fontSize: '14px', lineHeight: '20px' },
 			// a pointer over a field steps its outline from 7 to 8, as it does over the card's own.
 			'.Input:hover': { borderColor: 'oklch(0.794 0.015 278)' },
 			// and a refused field keeps its danger edge under the pointer, sent after the rule above

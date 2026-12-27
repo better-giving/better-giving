@@ -1,4 +1,6 @@
+import type { ComponentProps } from 'react';
 import { describe, expect, it } from 'vitest';
+import { ruleOf, sheet } from '../../styles/sheet-rule.testing';
 import { mount, render } from '../render.testing';
 import { CheckboxGroups } from './CheckboxGroups.jsx';
 
@@ -65,6 +67,9 @@ describe('boxes in named groups', () => {
 		expect(errors).toHaveLength(1);
 		expect(errors[0]?.id).toBe('ev-err');
 		expect(errors[0]?.textContent).toBe('Choose at least one.');
+		expect(errors[0]?.compareDocumentPosition(root.querySelector('input') as Node)).toBe(
+			Node.DOCUMENT_POSITION_FOLLOWING
+		);
 		for (const box of root.querySelectorAll('input')) {
 			expect(box.getAttribute('aria-invalid')).toBe('true');
 			expect(box.getAttribute('aria-describedby')).toBe('ev-err');
@@ -118,14 +123,19 @@ describe('boxes in named groups', () => {
 
 	it('keeps the refusal’s line, out of a reader’s reach, until the form is sent again', () => {
 		const props = { id: 'ev', name: 'events', legend: 'Events', groups: GROUPS };
-		const { root, again } = mount(CheckboxGroups, {
+		const { root, again } = mount<ComponentProps<typeof CheckboxGroups>>(CheckboxGroups, {
 			...props,
 			error: 'Choose at least one.',
 			revision: 1
 		});
 
 		again({ ...props, revision: 1 });
-		expect(outer(root).textContent).toContain('Choose at least one.');
+		const held = [...root.querySelectorAll('p')].find(
+			(p) => p.textContent === 'Choose at least one.'
+		);
+		expect(held?.matches('.adm-field__error--held')).toBe(true);
+		// the sheet's one rule is what hides it: the dom pool computes no style.
+		expect(ruleOf(sheet('adm.css'), '.adm-field__error--held').get('visibility')).toBe('hidden');
 		expect(root.querySelector('[role="alert"]')).toBeNull();
 		expect(root.querySelector('input')?.hasAttribute('aria-describedby')).toBe(false);
 

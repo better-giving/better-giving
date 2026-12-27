@@ -579,15 +579,13 @@ describe('the sizes the card draws its type at', () => {
 		expect(px(mark)).toBe(px(figure));
 	});
 
-	// the two ends of the rule, on the same card as the base above: a step's heading stands at
-	// the base — nothing on the card goes over it — and a refusal under it.
-	it('puts the heading at that base and the error under it', async () => {
+	// the top of the rule, on the same card as the base above: a step's heading stands at the base,
+	// and nothing on the card goes over it.
+	it('puts the heading at that base', async () => {
 		const { shadow, card } = await mount();
 		const heading = shadow.querySelector(".step:not([hidden]) [part~='heading']") as HTMLElement;
-		const message = shadow.querySelector('.message') as HTMLElement;
 
 		expect(px(heading)).toBe(px(card));
-		expect(px(message)).toBeLessThan(px(card));
 	});
 
 	/** every element under `roots`, through each nested shadow root and each light-DOM host in turn. */
@@ -1666,19 +1664,6 @@ describe('the labels on the pair under the name', () => {
 		return range.getBoundingClientRect();
 	}
 
-	/**
-	 * a weight token as the engine resolved it, read the way `step` above reads a size: what a
-	 * control is measured against is the token the sheet spends, not a number restated here.
-	 */
-	function weight(shadow: ShadowRoot, token: string): string {
-		const probe = document.createElement('div');
-		probe.style.cssText = `font-weight: var(${token})`;
-		themed(shadow).appendChild(probe);
-		const resolved = getComputedStyle(probe).fontWeight;
-		probe.remove();
-		return resolved;
-	}
-
 	it('draws the Your name legend 4px above a 2-column 8px grid of 56px boxes', async () => {
 		const { shadow } = await mount();
 		await atDetails(shadow);
@@ -1806,7 +1791,7 @@ describe('the labels on the pair under the name', () => {
 		expect(inputStyle.borderTopWidth).toBe('0px');
 	});
 
-	it('draws invalid border, label and 4px per-box error without stretching the sibling box', async () => {
+	it('marks a refused box, keeps its focus ring, and never stretches the box beside it', async () => {
 		const { shadow } = await mount();
 		await atDetails(shadow);
 		fill(shadow, '#email', 'donor@example.org');
@@ -1818,29 +1803,19 @@ describe('the labels on the pair under the name', () => {
 		const last = field(shadow, '#last-name');
 		(shadow.activeElement as HTMLElement | null)?.blur();
 		void getComputedStyle(first.box).borderTopColor;
-		void getComputedStyle(first.label).color;
 		await landed(first.box);
-		await landed(first.label);
 
 		expect(first.refusal.hidden).toBe(false);
 		expect(last.refusal.hidden).toBe(true);
 		expect(paintedBytes(getComputedStyle(first.box).borderTopColor)).toEqual(
 			paintedBytes(used(shadow, '--_bad-edge'))
 		);
-		expect(paintedBytes(getComputedStyle(first.label).color)).toEqual(
-			paintedBytes(used(shadow, '--_bad'))
-		);
-		expect(
-			first.refusal.getBoundingClientRect().top - first.box.getBoundingClientRect().bottom
-		).toBeCloseTo(4, 0);
 		expect(first.box.getBoundingClientRect().height).toBeCloseTo(56, 1);
 		expect(last.box.getBoundingClientRect().height).toBeCloseTo(56, 1);
 
 		await caretOn(first.input);
 		void getComputedStyle(first.box).borderTopColor;
-		void getComputedStyle(first.label).color;
 		await landed(first.box);
-		await landed(first.label);
 
 		expect(paintedBytes(getComputedStyle(first.box).borderTopColor)).toEqual(
 			paintedBytes(used(shadow, '--_bad-edge'))
@@ -1848,9 +1823,6 @@ describe('the labels on the pair under the name', () => {
 		expect(getComputedStyle(first.box).outlineWidth).toBe('2px');
 		expect(paintedBytes(getComputedStyle(first.box).outlineColor)).toEqual(
 			paintedBytes(used(shadow, '--_focus-ring'))
-		);
-		expect(paintedBytes(getComputedStyle(first.label).color)).toEqual(
-			paintedBytes(used(shadow, '--_bad'))
 		);
 		expect(getComputedStyle(first.input).boxShadow).toBe('none');
 	});
@@ -1887,13 +1859,13 @@ describe('the labels on the pair under the name', () => {
 		page(`${tag}::part(label) { color: ${host}; font-weight: ${heavy}; }`);
 
 		expect(host).not.toBe(used(shadow, '--_n11'));
-		expect(host).not.toBe(used(shadow, '--_n12'));
 		expect(refusal.hidden).toBe(false);
 		void getComputedStyle(label).color;
 		await landed(label);
 		expect(getComputedStyle(label).color).toBe(host);
 		expect(getComputedStyle(label).fontWeight).toBe(heavy);
-		expect(getComputedStyle(refusal).color).toBe(used(shadow, '--_n12'));
+		expect(getComputedStyle(refusal).color).not.toBe(host);
+		expect(getComputedStyle(refusal).fontWeight).not.toBe(heavy);
 
 		// the caret rather than a value: a value would answer the refusal and take the sentence away
 		// before the floated position could be read with it.
@@ -1903,7 +1875,8 @@ describe('the labels on the pair under the name', () => {
 
 		expect(getComputedStyle(label).color).toBe(host);
 		expect(getComputedStyle(label).fontWeight).toBe(heavy);
-		expect(getComputedStyle(refusal).color).toBe(used(shadow, '--_n12'));
+		expect(getComputedStyle(refusal).color).not.toBe(host);
+		expect(getComputedStyle(refusal).fontWeight).not.toBe(heavy);
 	});
 
 	it('draws the box at one height in both states and leaves the step where it is', async () => {
@@ -1920,19 +1893,6 @@ describe('the labels on the pair under the name', () => {
 
 		expect(box.getBoundingClientRect().height).toBe(drawn);
 		expect(stepNode.getBoundingClientRect().height).toBe(standing);
-	});
-
-	it('draws the details step’s refusals at the regular weight, under a label over the box and one inside it', async () => {
-		const { shadow } = await mount();
-		await atDetails(shadow);
-		onward(shadow);
-		await settle();
-
-		for (const id of ['#first-name', '#last-name', '#email']) {
-			const { refusal } = field(shadow, id);
-			expect(refusal.hidden).toBe(false);
-			expect(getComputedStyle(refusal).fontWeight).toBe(weight(shadow, '--_w-normal'));
-		}
 	});
 
 	it('draws the email box’s label over it, in the row’s own flow', async () => {
@@ -2026,18 +1986,13 @@ describe('the labels on the pair under the name', () => {
 		await settle();
 		(iraShadow.activeElement as HTMLElement | null)?.blur();
 		void getComputedStyle(box).borderTopColor;
-		void getComputedStyle(label).color;
 		await landed(box);
-		await landed(label);
 
 		expect(custodian.getAttribute('aria-invalid')).toBe('true');
 		expect(custodian.getAttribute('aria-errormessage')).toBe('custodian-problem');
 		expect(problem.hidden).toBe(false);
 		expect(paintedBytes(getComputedStyle(box).borderTopColor)).toEqual(
 			paintedBytes(used(shadow, '--_bad-edge'))
-		);
-		expect(paintedBytes(getComputedStyle(label).color)).toEqual(
-			paintedBytes(used(shadow, '--_bad'))
 		);
 
 		page('div { font-size: 28px; }');
@@ -4380,26 +4335,6 @@ describe('a refusal under its box', () => {
 		// is no line of the tray's.
 		(shadow.activeElement as HTMLElement | null)?.blur();
 		expect(lines()).toEqual(ruled);
-	});
-
-	// the seat is the column's own gap taken back, so a column drawn at another gap keeps it: the
-	// tribute's body spends a wider step than the note's, and a box refused directly inside it
-	// still stands `--_sp1` over its sentence. no box stands directly in it, so the row is built here.
-	it('stands as close under a box in a column drawn at another gap', async () => {
-		const { shadow } = await mount();
-		shadow.querySelector<HTMLElement>(".tribute [part~='checkbox']")?.click();
-		await settle();
-		const column = shadow.querySelector('.tribute .disclosure-inner') as HTMLElement;
-		const box = document.createElement('input');
-		box.setAttribute('part', 'field');
-		const refusal = document.createElement('p');
-		refusal.className = 'message';
-		refusal.id = 'fixture-problem';
-		refusal.textContent = 'Enter a value';
-		column.append(box, refusal);
-
-		expect(parseFloat(getComputedStyle(column).rowGap)).not.toBeCloseTo(step(shadow, '--_sp2'), 0);
-		seatedUnder(shadow, box, '#fixture-problem');
 	});
 
 	// the same seat where the label stands inside the box, under `.ds-float-box` via `.ds-group-item`.

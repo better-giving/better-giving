@@ -3970,7 +3970,8 @@ export function createCard(
 		const tilesRefused = amountRefused && !inKind;
 		setText(amountMessage, amountWords);
 		setHidden(amountMessage, amountWords === '');
-		// a coin no longer taken and a price check that failed mark no box, so the words are red.
+		// a coin no longer taken and a price check that failed mark no box until Continue is pressed,
+		// so until then the words are red.
 		amountMessage.classList.toggle('unboxed', !amountRefused);
 		setHidden(noteMessage, !missingNote);
 		toggleAttribute(amountGroup, 'aria-describedby', amountWords === '' ? null : 'amount-problem');

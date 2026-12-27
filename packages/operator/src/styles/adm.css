@@ -4273,18 +4273,6 @@
 		scroll-margin-block-start: var(--admin-space-5);
 	}
 
-	/* keep keyboard focus below the sticky bar when tabbing between the heading and table, and a
-	   section's heading below it when a link leads there.
-	   raw-length-ok: app-shell-css shows the bar below 48rem. */
-	@media (width < 48rem) {
-		.adm-named > h2,
-		.adm-tableframe,
-		.adm-filterpress,
-		.adm-pageactions :is(button, a) {
-			scroll-margin-block-start: calc(var(--ds-bar-h) + var(--admin-space-5));
-		}
-	}
-
 	.adm-tablelead:empty {
 		display: none;
 	}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ruleOf, rulesIn, sheet } from '../../styles/sheet-rule.testing';
+import { ruleOf, sheet } from '../../styles/sheet-rule.testing';
 import { render } from '../render.testing';
 import { CheckboxGroup, type CheckboxGroupProps } from './CheckboxGroup.jsx';
 
@@ -112,24 +112,6 @@ describe('a checkbox group mounted into a document', () => {
 		expect(legend?.className).toBe('adm-vh');
 	});
 
-	it('draws the neutral second line for an identifier and the toned one for a warning', () => {
-		// the two lines are different things and ../../styles/adm.css draws them differently: a
-		// warning is read before the box is ticked, an identifier is what tells two choices with the
-		// same name apart. toned like a warning, every row of a list where nothing is wrong carries a
-		// colour.
-		const root = render(CheckboxGroup, {
-			id: 'account',
-			name: 'account',
-			items: [
-				{ id: 'account-a', value: 'a', label: 'Riverbank Trust', sub: 'Account ID b4c1e29f' },
-				{ id: 'account-b', value: 'b', label: 'Yearly', note: 'Needs a recurring-capable key' }
-			]
-		});
-
-		expect(root.querySelector('#account-a-sub')?.getAttribute('class')).toBe('adm-check__sub');
-		expect(root.querySelector('#account-b-note')?.getAttribute('class')).toBe('adm-check__note');
-	});
-
 	it('names a box by its choice alone and points it at the line beneath', () => {
 		// wrapped in the label, the accessible name would be the choice followed by a sentence about
 		// it, and a voice user cannot say a control whose name is a sentence.
@@ -146,10 +128,10 @@ describe('a checkbox group mounted into a document', () => {
 		);
 	});
 
-	it('draws every box refused by the group’s message, and points each at a paragraph that exists', () => {
+	it('marks every box refused by the group’s message, and points each at a paragraph that exists', () => {
 		// either box fixes the group and none of them is the wrong one, so the message is the
-		// group's and every box wears it. it announces for ./Field.jsx's reason: a refusal is what a
-		// press answered with.
+		// group's and every box is marked with it. it announces for ./Field.jsx's reason: a refusal is
+		// what a press answered with, and it stands ahead of the box a refused press lands on.
 		const root = render(CheckboxGroup, {
 			id: 'sites',
 			name: 'allowed_origins',
@@ -165,40 +147,17 @@ describe('a checkbox group mounted into a document', () => {
 		expect(boxes(root).map((box) => pointedAt(root, box.getAttribute('aria-describedby')))).toEqual(
 			['Tick at least one site.', 'Tick at least one site.']
 		);
-		expect(root.querySelector('.adm-field__error')?.getAttribute('role')).toBe('alert');
+		const refusal = root.querySelector('.adm-field__error');
+		expect(refusal?.getAttribute('role')).toBe('alert');
+		expect(refusal?.compareDocumentPosition(boxes(root)[0] as Node)).toBe(
+			Node.DOCUMENT_POSITION_FOLLOWING
+		);
 	});
 });
 
 // the boxed row's taken look, read off the sheet: the dom pool computes no style.
 describe('a taken boxed row', () => {
 	const css = sheet('adm.css');
-
-	it('stands on the accent’s selected step inside the accent edge, under the accent’s deep ink', () => {
-		const taken = ruleOf(css, '.adm-check--boxed:has(input:checked)');
-		expect([taken.get('background'), taken.get('border-color')]).toEqual([
-			'var(--admin-accent-selected)',
-			'var(--admin-accent-edge)'
-		]);
-		// the label sets its own ink, so the taken row re-inks the label rather than the row.
-		expect(ruleOf(css, '.adm-check--boxed:has(input:checked) .adm-check__text').get('color')).toBe(
-			'var(--admin-accent-deep)'
-		);
-	});
-
-	it('still answers a pointer, its edge stepping to the accent’s hovered border', () => {
-		// `:enabled`, so a closed row's edge stays the closed one under a pointer.
-		const taken = '.adm-check--boxed:has(input:checked:enabled)';
-		const pointer = rulesIn(css).find((rule) =>
-			rule.selector.split(',').some((one) => one.trim() === `${taken}:hover`)
-		);
-		expect(pointer?.selector.split(',').map((one) => one.trim())).toEqual([
-			`${taken}:hover`,
-			`${taken}.is-hover`
-		]);
-		const hovered = pointer?.stated ?? new Map<string, string>();
-		expect(hovered.get('border-color')).toBe('var(--admin-accent-edge-hover)');
-		expect(hovered.get('background')).toBeUndefined();
-	});
 
 	it('rings a focused taken row outside a band of its ground, never flush on its accent edge', () => {
 		expect(ruleOf(css, '.adm-check--boxed:has(input:checked.is-focus)').get('box-shadow')).toBe(

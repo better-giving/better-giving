@@ -31,7 +31,7 @@ export function DestinationFields({
 	revision
 }: {
 	readonly boxes: DestinationBoxes;
-	/** changes once per answered submission, so a repeat refusal of the events is announced again. */
+	/** changes on each press of the form, so a repeat refusal of the events is announced again. */
 	readonly revision?: string | number | undefined;
 }) {
 	const { url, events } = boxes;

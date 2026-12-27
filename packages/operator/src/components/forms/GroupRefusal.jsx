@@ -9,7 +9,7 @@ import { FieldMessage } from './FieldMessage.jsx';
  * @typedef {object} GroupRefusalProps
  * @property {string} id
  * @property {ReactNode} [error]
- * @property {string | number | undefined} [revision] whatever changes once per answered submission
+ * @property {string | number | undefined} [revision] whatever changes on each press of the form
  *   (./CheckboxGroups.jsx).
  */
 

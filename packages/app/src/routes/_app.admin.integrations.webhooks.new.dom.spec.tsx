@@ -117,6 +117,7 @@ it('says the events refusal afresh when a second press is refused the same way',
 
 it('keeps the refused question’s line when a tick clears its words, until the next press', async () => {
 	const root = await flow(() => null);
+	type(urlBox(root), 'https://crm.example.net/hook');
 	const line = () =>
 		[...root.querySelectorAll('p')].some((p) => p.textContent === 'Choose at least one.');
 

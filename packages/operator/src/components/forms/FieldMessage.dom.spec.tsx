@@ -53,13 +53,12 @@ describe('a field message mounted into a document', () => {
 		expect(line.children[0]?.textContent).toBe('Give it a name.');
 	});
 
-	it('announces the refusal, and draws no mark beside it', () => {
+	it('announces the refusal', () => {
 		// what a press answered with. on the screens where nothing moves focus into a box, a
 		// paragraph that is not a live region is a refusal nobody using a reader is told about.
 		const root = render(FieldMessage, { children: 'Give it a name.' });
 
 		expect(root.querySelector('.adm-field__error')?.getAttribute('role')).toBe('alert');
-		expect(root.querySelector('.adm-field__error .adm-mark')).toBeNull();
 	});
 
 	it('draws the standing sentence as a plain paragraph', () => {

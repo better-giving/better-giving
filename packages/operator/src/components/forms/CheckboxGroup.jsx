@@ -60,6 +60,9 @@ import { GroupRefusal } from './GroupRefusal.jsx';
  *   ../../styles/adm.css takes the step off what follows a legend nobody sees.
  * @property {ReactNode} [hint]
  * @property {ReactNode} [error] the group's, never a single box's.
+ * @property {string | number | undefined} [revision] whatever changes on each press of the form,
+ *   for ./CheckboxGroups.jsx's reason. a group that can be refused takes one: it is also what lets go
+ *   of the line a cleared refusal leaves (./GroupRefusal.jsx).
  * @property {string | undefined} [errorId] the id of a refusal a group around this one draws —
  *   ./CheckboxGroups.jsx's, whose one sentence answers for several of these. every box is marked
  *   refused and described by it exactly as by an `error` of this group's own, and nothing is drawn
@@ -86,6 +89,7 @@ export function CheckboxGroup({
 	legendHidden = false,
 	hint,
 	error,
+	revision,
 	errorId,
 	boxed = false,
 	items = []
@@ -101,7 +105,7 @@ export function CheckboxGroup({
 			{/* the refusal is the group's live region, for ./FieldMessage.jsx's reason: it is what a
 			    press answered with, and the hint above is a standing condition that stays a plain
 			    paragraph. */}
-			<GroupRefusal id={`${id}-err`} error={error} />
+			<GroupRefusal id={`${id}-err`} error={error} revision={revision} />
 			<div className="adm-checkgroup">
 				{items.map(({ id: box, label, note, sub, state, className, ...rest }) => {
 					// a second line is a description of the choice and never part of its name: wrapped

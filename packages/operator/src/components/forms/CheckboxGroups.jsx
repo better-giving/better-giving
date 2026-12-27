@@ -23,11 +23,10 @@ import { GroupRefusal } from './GroupRefusal.jsx';
  *   as one value repeated whichever group they stand in. an item naming itself beats it.
  * @property {ReactNode} legend the question the groups answer together — `Events`.
  * @property {ReactNode} [error] the question's refusal, drawn once under the question's name.
- * @property {string | number | undefined} [revision] whatever changes once per answered
- *   submission — the caller's count of refusals, the submission's own id. the refusal is redrawn as
- *   a new node whenever it changes, so a live region announces a second refusal whose words match
- *   the first: the same text left in the same node is no change, and a reader who pressed again
- *   hears nothing. unstated, a refusal is announced when it first appears and when its words change.
+ * @property {string | number | undefined} [revision] whatever changes on each press of the
+ *   form — the caller's count of them. the refusal is redrawn as a new node whenever it changes, so a
+ *   live region announces a second refusal whose words match the first: the same text left in the
+ *   same node is no change, and a reader who pressed again hears nothing. unstated, a refusal is announced when it first appears and when its words change.
  * @property {readonly NamedCheckboxes[]} groups
  */
 

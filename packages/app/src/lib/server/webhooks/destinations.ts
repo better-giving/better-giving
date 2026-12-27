@@ -126,8 +126,8 @@ export type CreatedDestination = {
 };
 
 /**
- * why a destination was refused: `field` is the box the refusal belongs under, and `box` what that
- * box says.
+ * why a destination was refused: `field` is the box or the question the refusal belongs to, and `box`
+ * the words said there.
  */
 export type DestinationRefusal = {
 	readonly ok: false;
