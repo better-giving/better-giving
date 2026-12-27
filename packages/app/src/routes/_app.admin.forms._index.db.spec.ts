@@ -363,7 +363,7 @@ describe('Create form', () => {
 			allowedOrigins: [],
 			minMinor: 100,
 			maxMinor: 1_000_000,
-			suggestedAmounts: [2500, 5000, 10_000]
+			suggestedAmounts: [2500, 5000, 10_000, 25_000, 50_000]
 		});
 	});
 

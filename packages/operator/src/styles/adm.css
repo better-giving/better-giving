@@ -4828,8 +4828,9 @@
 	}
 
 	/* the banner's crop (packages/app/src/lib/admin/settings/banner-crop-dialog.tsx): dashed lines
-	   over the middle 3:1 of its 4:1 band, the part a phone shows, each 12.5% in from its side. a
-	   mark on the band, never a target, so a press through it reaches the band. */
+	   over the middle 3:1 of its 4:1 band, all a phone shows of it in the Donation page's feature,
+	   each 12.5% in from its side. a mark on the band, never a target, so a press through it reaches
+	   the band. */
 	.adm-cropper__guide {
 		position: absolute;
 		inset-block: 0;

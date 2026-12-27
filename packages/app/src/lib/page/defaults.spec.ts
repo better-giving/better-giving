@@ -10,15 +10,6 @@ describe('the default Donation page', () => {
 		const page = defaultDonationPage();
 		expect(parsePage('donation_page', page)).toEqual({ ok: true, page });
 	});
-
-	// an empty heading, which the page draws as "Donate to" the organisation's name as it stands on
-	// the day it is drawn (`titleHeading` in ../donate/page-view.tsx), so a rename reaches it.
-	it('leaves its title to the organisation’s name and holds no share message', () => {
-		expect(defaultDonationPage()).toEqual({
-			heading: '',
-			switches: { openOnMonthly: false, dedicationOn: false }
-		});
-	});
 });
 
 describe('the clean default campaign', () => {

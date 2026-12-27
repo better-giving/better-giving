@@ -10,10 +10,10 @@
 // document.
 //
 // a campaign holds every key but the Donation page's own: `videos`, and the organisation's
-// `mission`, `vision` and `bannerImageId`. the Donation page draws one fixed layout and holds only
-// those, its heading, its share message and its switches, so a key only the other holds is refused
-// on each. a section with nothing in it — no tiers, a blank story, no goal — is accepted and leaves
-// itself out at render. top-level keys the database reads are ./keys.ts's;
+// `mission`, `vision` and `bannerImageId`. the Donation page holds only those, its heading,
+// its share message and its switches, so a key only the other holds is refused on each. a section
+// with nothing in it — no tiers, a blank story, no goal — is accepted and leaves itself out at
+// render. top-level keys the database reads are ./keys.ts's;
 // `$lib/server/db/schema.ts` checks the same names. a page's donation settings, a campaign's name
 // and its link are not here: they are the owned form row's columns and the page row's.
 //
@@ -30,7 +30,7 @@ import { VIDEOS_MAX, YOUTUBE_VIDEO_ID } from './videos';
 
 export { AMOUNT_LABEL_MAX, GOAL_MINOR_MAX, VIDEOS_MAX };
 
-/** holds "Donate to " and the longest legal name, so the default Donation page always fits. */
+/** the longest title a page holds, and the longest name a campaign takes. */
 export const HEADING_MAX = 250;
 export const LEDE_MAX = 400;
 export const TIERS_MAX = 6;
@@ -42,7 +42,7 @@ export const PHOTOS_MAX = 8;
 export const SHARE_MESSAGE_MAX = 280;
 export const ALT_MAX = 250;
 /** the suggested amounts a campaign offers, and so the labels it holds at most. */
-export const CAMPAIGN_AMOUNTS_MAX = 4;
+export const CAMPAIGN_AMOUNTS_MAX = 5;
 /** a video's title as YouTube states it, cut to this at add time; YouTube's own cap is 100. */
 export const VIDEO_TITLE_MAX = 200;
 /** a mission's length, and a vision's. */
@@ -91,8 +91,8 @@ export type Video = z.infer<typeof video>;
 /** each content section's rule, which a section's save checks its boxes against before the page. */
 export const SECTION_DATA = {
 	/**
-	 * empty draws the campaign's name on a campaign, which is not in this document, and "Donate to"
-	 * the organisation's name on the Donation page.
+	 * empty draws the campaign's name on a campaign, which is not in this document, and nothing over
+	 * the donation box on the Donation page.
 	 */
 	heading: z
 		.string()

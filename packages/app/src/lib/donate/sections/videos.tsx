@@ -3,9 +3,9 @@ import { type ShownVideo, VIDEOS_MAX, youTubeEmbedUrl, youTubeWatchUrl } from '.
 import { Glyph } from './glyph';
 
 // "Videos" on `/`: the nonprofit's YouTube videos, each a poster this deployment serves with a
-// play press over it, in a grid of one column below 48rem of page width and two from there (an odd
-// count opens with one video across both); the feature's, from 60rem, stand in one row of up to
-// four, four abreast where there are more (../page.css). with no video the section is not drawn.
+// play press over it, in a grid ../page.css sets by their count: one column on a phone, up to four
+// wide. a lone video stands with its own title, so its section's heading is there for a screen
+// reader only. with no video the section is not drawn.
 //
 // **a donor's browser asks YouTube for nothing until play is pressed**: the poster is our own copy
 // and nothing in the markup names a YouTube address. the press mounts the player's iframe under a
@@ -29,7 +29,7 @@ export function Videos({ videos }: { readonly videos: readonly ShownVideo[] }) {
 	if (videos.length === 0) return null;
 	return (
 		<section aria-labelledby={headingId} data-area="videos">
-			<h2 className="page-videos-heading" id={headingId}>
+			<h2 className={videos.length === 1 ? 'vh' : 'page-videos-heading'} id={headingId}>
 				Videos
 			</h2>
 			<div className="page-videos-grid">

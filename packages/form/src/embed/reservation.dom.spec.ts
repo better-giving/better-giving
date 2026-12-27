@@ -4,14 +4,14 @@ import { firstStepHeight, RESERVED_MIN_HEIGHT } from './reservation';
 
 const RULE = { percent: 0.029, fixedMinor: 30 };
 
-/** the first step of a new form: three suggestions, both cadences, a way to give besides card. */
+/** the first step of a new form: five suggestions, both cadences, a way to give besides card. */
 const NEW_FORM: FormConfig = {
 	formId: 'frm_a8x2k9',
 	providers: [{ name: 'stripe', publishableKey: 'pk_live_x' }],
 	currencies: [
 		{
 			code: 'USD',
-			suggestedAmountsMinor: [2500, 5000, 10_000],
+			suggestedAmountsMinor: [2500, 5000, 10_000, 25_000, 50_000],
 			feeRules: {
 				card: RULE,
 				ach: RULE,
@@ -116,7 +116,7 @@ describe('the first step’s height, reckoned from the sheets', () => {
 			]
 		};
 
-		// two suggestions and Other fill one row, and three and Other take a second.
+		// two suggestions and Other fill one row, and five and Other take a second.
 		expect(
 			firstStepHeight(offering, ALONE, 480) -
 				firstStepHeight({ ...offering, openingCurrency: 'JPY' }, ALONE, 480)

@@ -129,7 +129,7 @@ describe('Goal and amounts', () => {
 		expect(content.amountLabels).toEqual([{ amountMinor: 2500, label: 'A coat' }]);
 	});
 
-	it('refuses a fifth amount under the list, and writes nothing', async () => {
+	it('refuses a sixth amount under the list, and writes nothing', async () => {
 		const pageId = await insertPage(db, 'campaign');
 
 		const answer = await press(
@@ -140,11 +140,12 @@ describe('Goal and amounts', () => {
 				['20', ''],
 				['30', ''],
 				['40', ''],
-				['50', '']
+				['50', ''],
+				['60', '']
 			])
 		);
 
-		expect(refusal(answer)).toMatchObject({ status: 400, error: { amount: ['at most 4'] } });
+		expect(refusal(answer)).toMatchObject({ status: 400, error: { amount: ['at most 5'] } });
 		expect((await stored(pageId)).owned.suggestedAmounts).toEqual([2500, 5000]);
 	});
 

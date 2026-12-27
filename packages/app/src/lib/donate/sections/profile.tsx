@@ -2,12 +2,10 @@ import type { DonateProfile } from '../profile';
 
 // the Donation page's profile head at `/`: the banner, the logo or a badge of the name's
 // initials, and the name and the EIN. each part draws only where the organisation has what it
-// shows; ../page-view.tsx picks the layout the parts stand in ($lib/page/profile-shape.ts) and works
-// out the initials and the name's length, which it shares with the title.
+// shows; ../page-view.tsx picks the layout the parts stand in ($lib/page/profile-shape.ts) and
+// works out the initials and the name's length, which it shares with the title.
 
-/**
- * the saved banner, in the card and the letter. decoration, so out of the reading.
- */
+/** the saved banner, in the letter. decoration, so out of the reading. */
 export function ProfileBanner({
 	banner
 }: {
@@ -21,16 +19,22 @@ export function ProfileBanner({
 }
 
 /**
- * the feature's cover: the saved banner as a photo the scrim lies over (`data-cover="photo"`), or
- * with none the brand's own ground, which takes no scrim (`data-cover="none"`). decoration, so out
- * of the reading.
+ * the feature's cover: the saved banner across the page, or with none the brand's own band behind
+ * the name. `faded` darkens the photo behind a heading that stands on it. decoration, so out of the
+ * reading.
  */
-export function ProfileCover({ banner }: { readonly banner: DonateProfile['banner'] }) {
+export function ProfileCover({
+	banner,
+	faded
+}: {
+	readonly banner: DonateProfile['banner'];
+	readonly faded: boolean;
+}) {
 	return (
 		<div
 			className="page-profile-cover"
 			data-area="banner"
-			data-cover={banner === null ? 'none' : 'photo'}
+			data-faded={faded ? '' : undefined}
 			aria-hidden="true"
 		>
 			{banner === null ? null : <img className="page-photo" src={banner.src} alt="" />}

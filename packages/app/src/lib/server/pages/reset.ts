@@ -16,7 +16,7 @@ import { readTarget } from './queries';
 //
 // a Reset puts the default Donation page (`defaultDonationPage` in ../../page/defaults.ts) in place
 // of what the page holds, so it holds no title, share message, mission, vision, banner or video of
-// its own, and draws the organisation's name and the title for the first two.
+// its own: nothing stands over the donation box, and a share says "Donate to" the organisation's name.
 // - the donation settings stay: they are the owned settings row's, which is not written, and a page
 //   whose program follows the active programs goes on following them (./donation-page.ts).
 // - the two switches stay, except from content the read rule refuses (./document.ts), which takes

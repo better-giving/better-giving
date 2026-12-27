@@ -10,11 +10,11 @@
  * `--fundraiser-*` names below, which are declared here and nowhere else. ./fundraiser-css.spec.ts
  * holds the sheet to that, and to its colours landing on the steps their jobs take.
  *
- * the layout changes at the one container width the profile head does, 60rem: under it the who,
- * the box with who the gift goes to, then the story and the messages, one column; from it the box
- * and who the gift goes to are a `--page-profile-box` column beside the rest. like every donor
- * page's box, the column scrolls with the page rather than sticking: a box a later step grows past
- * the screen's height keeps its lower edge reachable.
+ * the layout changes at one container width, 60rem: under it the who, the box with who the gift
+ * goes to, then the story and the messages, one column; from it the box and who the gift goes to
+ * are a `--page-profile-box` column beside the rest. like every donor page's box, the column
+ * scrolls with the page rather than sticking: a box a later step grows past the screen's height
+ * keeps its lower edge reachable.
  */
 
 .fundraiser-page > .page-ground {

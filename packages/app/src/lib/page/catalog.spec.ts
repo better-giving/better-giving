@@ -170,12 +170,12 @@ describe('what a page carries beside its content', () => {
 		});
 	});
 
-	it('refuses a fifth amount label', () => {
-		const amountLabels = [1, 2, 3, 4, 5].map((n) => ({ amountMinor: n * 1000, label: `L${n}` }));
+	it('refuses a sixth amount label', () => {
+		const amountLabels = [1, 2, 3, 4, 5, 6].map((n) => ({ amountMinor: n * 1000, label: `L${n}` }));
 		expect(parsePage('campaign', page({ amountLabels }))).toEqual({
 			ok: false,
 			path: ['amountLabels'],
-			message: 'a campaign labels at most 4 suggested amounts'
+			message: 'a campaign labels at most 5 suggested amounts'
 		});
 	});
 

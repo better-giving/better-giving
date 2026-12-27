@@ -1,6 +1,8 @@
+import { NEW_FORM } from '../forms/new-form';
+
 /** what the starter form offers a donor: the tiles in major units, and the bounds around them. */
 export const STARTER_GIVING = {
-	suggested_amounts: ['25', '50', '100', '250'],
+	suggested_amounts: NEW_FORM.suggested_amounts,
 	min_minor: '1',
 	max_minor: '10000'
 };
