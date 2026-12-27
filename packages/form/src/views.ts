@@ -218,9 +218,9 @@ function make<K extends keyof HTMLElementTagNameMap>(
 /**
  * the mark a busy control carries, and it never moves the label.
  *
- * out of flow, so appending it costs no width: the label restates the money and a control whose
- * words shift under a donor's cursor at the moment of pressing it is a flinch. it is hidden from
- * the accessibility tree because the words for what is happening are on the card's live region.
+ * out of flow, so appending it costs no width: a control whose words shift under a donor's cursor at
+ * the moment of pressing it is a flinch. it is hidden from the accessibility tree because the words
+ * for what is happening are on the card's live region.
  */
 function spinner(doc: Document): HTMLElement {
 	return make(doc, 'span', { class: 'ds-spinner', 'aria-hidden': 'true' });
@@ -672,9 +672,9 @@ function workingWords(state: State): string {
  * the sentence a repeating gift owes the donor, or nothing at all for a one-off.
  *
  * stated on every screen that states a total, which is what the review step needs it for: a
- * monthly donor whose only sight of the figure is the Donate button has been told the amount and
- * not the commitment. it takes the figure it is given rather than reading one, so the sentence and
- * the total above it are the same number by construction.
+ * monthly donor who reads a total alone has been told the amount and not the commitment. it takes
+ * the figure it is given rather than reading one, so the sentence and the total above it are the
+ * same number by construction.
  */
 function recurringNote(
 	amountMinor: number,
@@ -3067,8 +3067,10 @@ export function createCard(
 	// class. it sits inside `body`, which is a `<form>`, on every screen — the receipt is moved
 	// between `giveStep` and `receiptSlot` and both are in it — and an `<output>` submits nothing, so
 	// the form is unchanged by it.
-	const totalFigure = make(doc, 'output', { class: 'figure' });
-	const totalLabel = make(doc, 'span', { class: 'row-label' }, [TOTAL]);
+	//
+	// the two ids describe Donate by the total (`updateSummary` below).
+	const totalFigure = make(doc, 'output', { class: 'figure', id: 'receipt-total' });
+	const totalLabel = make(doc, 'span', { class: 'row-label', id: 'receipt-total-label' }, [TOTAL]);
 	// inside the block rather than under it: the ongoing obligation, and "nothing has been charged
 	// yet", are statements about the total, so a donor reading the figure reads them with it.
 	const receiptNote = make(doc, 'p', { class: 'receipt-note', hidden: true });
@@ -4958,8 +4960,7 @@ export function createCard(
 		const contributed = updateContribution(api, state.step === 'give');
 		// the fee is the difference between what the flow says will be charged and the gift and
 		// contribution it is charged on. no number is recomputed here: all three come off the
-		// projection, so the receipt row and the control that spends the money cannot state amounts a
-		// unit apart.
+		// projection, so the receipt's rows and its total cannot state amounts a unit apart.
 		const feeMinor = totalMinor - fv.amountMinor - contributed;
 		const feeShown = feeMinor > 0;
 		// the fee decision is the review step's, because that is the only step whose press the flow
@@ -5039,8 +5040,8 @@ export function createCard(
 		const totalName = coin?.totalLabel ?? (screen.totalLabel === '' ? TOTAL : screen.totalLabel);
 		setText(totalLabel, totalName);
 		// the repeat sentence is owed on the review step too, and that is a correctness requirement
-		// rather than a preference: the takeovers state it, and a monthly donor whose only sight of
-		// the figure was the Donate button would be charged having never been told the gift repeats.
+		// rather than a preference: the takeovers state it, and a monthly donor who read a total alone
+		// would be charged having never been told the gift repeats.
 		setText(
 			receiptNote,
 			state.step !== 'give'
@@ -5051,14 +5052,16 @@ export function createCard(
 		);
 		setHidden(receiptNote, receiptNote.textContent === '');
 		receiptWritten = true;
-		// the control that spends the money restates it, and names PayPal or Venmo where Donate itself
-		// opens that processor's window with no fields or branded button drawn on the step.
-		const rail = pickedRail(state);
-		const donateLabel =
-			rail === 'paypal' || rail === 'venmo'
-				? `Donate ${money(totalMinor)} with ${PAYMENT_METHOD_LABELS[rail]}`
-				: `Donate ${money(totalMinor)}`;
-		setText(submitLabel, coin?.action ?? (pledging ? CONTINUE : donateLabel));
+		// `Donate` alone on every rail that charges, since the total stands in the receipt over the
+		// button. a donor who tabs to the button without passing the receipt hears that total as its
+		// description. Continue has none: it spends nothing, and on a pledge the total is hidden.
+		const charges = coin === undefined && !pledging;
+		setText(submitLabel, coin?.action ?? (charges ? 'Donate' : CONTINUE));
+		toggleAttribute(
+			submitButton,
+			'aria-describedby',
+			charges ? 'receipt-total-label receipt-total' : null
+		);
 
 		return `${totalName} is ${money(totalMinor)}.${limit === null ? '' : ` ${spokenWords(limit)}`}`;
 	}
