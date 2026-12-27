@@ -1220,8 +1220,16 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	font-size: var(--_t-md);
 }
 
+/*
+ * the code is centred by its capitals rather than by its line box, as the contribution's percents are
+ * below: the monospace face keeps more room under its baseline than over its capitals, which sets a
+ * code high. a block rather than the flex row above, whose own line no trim on this box reaches.
+ */
 .adorn-trail {
 	inset-inline-end: var(--_adorn-trail-inset);
+	display: block;
+	align-content: center;
+	text-box: trim-both cap alphabetic;
 }
 
 /* a currency's code in an amount's box and in the total, told from the digits by face and ink. */
@@ -2041,10 +2049,12 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	box-shadow: none;
 }
 
+/* centred by its capitals, as `.adorn-trail` above is. */
 .unit-code {
 	font-family: var(--_font-mono);
 	font-size: var(--_t-xs);
 	font-weight: var(--_w-bold);
+	text-box: trim-both cap alphabetic;
 }
 
 /* a mark among the code's letters, at their size. */
