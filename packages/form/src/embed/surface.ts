@@ -31,6 +31,7 @@
 import type { Failure } from '../checkout.machine';
 import type { CheckoutPorts, ConfirmOutcome, FundReports, PaymentReading } from '../ports';
 import type { FormConfig, PaymentMethod, WalletMethod } from '../v1';
+import { frequenciesOn } from '../value';
 import { createPaymentSurface as createChariotSurface, type ChariotSeam } from './chariot';
 import { createPaymentSurface as createPaypalSurface, type PaypalSeam } from './paypal';
 import { createPaymentSurface as createPledgeSurface } from './pledge';
@@ -71,13 +72,6 @@ type Part = {
 	readonly rows?: RowList;
 	/** whether this page load is a return from this processor's own window. */
 	claimsReturn(): Promise<boolean>;
-	/**
-	 * whether a repeating gift can be paid through it, as far as the config says: a fund and IRA (QCD)
-	 * are one-time rails (`fundIsOffered` and `pledgeIsOffered` in ../checkout.machine.ts), and so is
-	 * Venmo (`venmoIsOffered`), which leaves PayPal's window one only where the config offers `paypal`
-	 * — and only until PayPal says it cannot start one here (`unrepeatableAt` below).
-	 */
-	readonly repeats: boolean;
 };
 
 /**
@@ -110,10 +104,11 @@ export type ComposedPaymentSurface = PaymentSurface & {
 	/**
 	 * `listener` called once every processor that takes a repeating gift has said it never came up,
 	 * or that it cannot start one here, while one taking a one-time gift is still up — now, where
-	 * that has already happened, or when it does. one listener; a second call replaces the first.
+	 * that has already happened, or when it does — handed the rails that take a gift made once and
+	 * whose processor is still up, in the form's order. one listener; a second call replaces the first.
 	 * `createPaymentSurface` below says why this is not `onUnavailable`.
 	 */
-	repeatingUnavailable(listener: () => void): void;
+	repeatingUnavailable(listener: (up: readonly PaymentMethod[]) => void): void;
 	/**
 	 * what the review step states and on which rail, on a surface built with `picksOnFirstStep`: the
 	 * box stands the picked rail's processor alone and each adapter narrows to it. told on every
@@ -185,9 +180,10 @@ const PINNED =
 /**
  * every processor this form can take a gift through, behind one surface.
  *
- * the adapters are built in the order they are read here and that order is what a donor sees: the
- * inline fields, then the hosted window's buttons under them, the fund and the IRA (QCD) option. a
- * coin or stock is picked on the first step and has no adapter here.
+ * the adapters are built in the order they are read here, which is the order their nodes stand in the
+ * box, whatever order the form lists its rails in: the inline fields, then the hosted window's buttons
+ * under them, the fund and the IRA (QCD) option. a coin or stock is picked on the first step and has
+ * no adapter here.
  */
 export function createPaymentSurface(
 	config: FormConfig,
@@ -235,9 +231,8 @@ export function createPaymentSurface(
 	 *
 	 * a form whose card box works and whose PayPal button did not is a form a donor can give on, so
 	 * the report is withheld until every processor has either said so or takes no gift the form
-	 * offers. the first sentence rather than the last is the one said, because the adapters are built
-	 * in the order a donor reads them and the first is the one they were looking at. it is said once:
-	 * the flow answers it by leaving the box for good.
+	 * offers. the first sentence is the one said, and once: the flow answers it by leaving the box for
+	 * good.
 	 *
 	 * short of that, the processors still up may all be ones that take a one-time gift only, which on
 	 * a form offering a repeating one is a gift the donor can make once and not again. that is said
@@ -246,36 +241,51 @@ export function createPaymentSurface(
 	 * because a processor that never came up does not come up later, and the flow is what knows
 	 * which cadence the donor is on. a processor that is up and cannot start a repeating gift here
 	 * counts the same way — PayPal, where it will not start a subscription for this buyer — and it
-	 * says so through a reporter of its own, because nothing about it is down.
+	 * says so through a reporter of its own, because nothing about it is down. its sentence is held
+	 * beside the others' and said only on a form that offers no one-time gift to make instead.
 	 *
 	 * a processor is counted by the place it is built in, because its reporter is handed over before
 	 * its part exists — and PayPal's adapter can report inside its own constructor, so nothing is
 	 * read off the list until every processor is on it.
 	 */
 	let unsaid: Failure | null = null;
+	let noRepeat: Failure | null = null;
 	let said = false;
 	let building = true;
 	const down = new Set<number>();
 	const up = (at: number): boolean => !down.has(at);
 	const unrepeatable = new Set<number>();
-	const repeatsAt = (part: Part, at: number): boolean => part.repeats && !unrepeatable.has(at);
+	/** whether a rail of `part`'s takes a gift made once, or one that repeats, as far as the config says. */
+	const gives = (part: Part, once: boolean): boolean =>
+		config.paymentMethods.some(
+			(rail) =>
+				part.owns(rail) &&
+				frequenciesOn(config, rail).some((frequency) => (frequency === 'one_time') === once)
+		);
+	const repeatsAt = (part: Part, at: number): boolean =>
+		gives(part, false) && !unrepeatable.has(at);
 	let repeatingDown = false;
-	let repeatingListener: (() => void) | null = null;
+	let repeatingListener: ((up: readonly PaymentMethod[]) => void) | null = null;
+	const railsUp = (): readonly PaymentMethod[] =>
+		config.paymentMethods.filter(
+			(rail) =>
+				frequenciesOn(config, rail).includes('one_time') &&
+				parts.some((part, at) => up(at) && part.owns(rail))
+		);
 	const sayWhatIsLeft = (): void => {
-		if (building || said || (unsaid === null && unrepeatable.size === 0)) return;
-		const oneTimeOffered = config.frequencies.includes('one_time');
-		const repeatingOffered = config.frequencies.some((frequency) => frequency !== 'one_time');
+		const failure = unsaid ?? noRepeat;
+		if (building || said || failure === null) return;
 		const takesAGift = (part: Part, at: number): boolean =>
-			oneTimeOffered || (repeatsAt(part, at) && repeatingOffered);
-		if (unsaid !== null && !parts.some((part, at) => up(at) && takesAGift(part, at))) {
+			gives(part, true) || repeatsAt(part, at);
+		if (!parts.some((part, at) => up(at) && takesAGift(part, at))) {
 			said = true;
-			onUnavailable(unsaid);
+			onUnavailable(failure);
 			return;
 		}
-		if (repeatingDown || !repeatingOffered) return;
+		if (repeatingDown || !parts.some((part) => gives(part, false))) return;
 		if (parts.some((part, at) => up(at) && repeatsAt(part, at))) return;
 		repeatingDown = true;
-		repeatingListener?.();
+		repeatingListener?.(railsUp());
 	};
 	/** a reporter for the processor about to be built, which is the next place in `parts`. */
 	const heldAt = (): ((failure: Failure) => void) => {
@@ -288,9 +298,10 @@ export function createPaymentSurface(
 		};
 	};
 	/** the same, for a processor that is up and cannot start a repeating gift on this page. */
-	const unrepeatableAt = (): (() => void) => {
+	const unrepeatableAt = (): ((failure: Failure) => void) => {
 		const at = parts.length;
-		return () => {
+		return (failure) => {
+			noRepeat = failure;
 			unrepeatable.add(at);
 			sayWhatIsLeft();
 		};
@@ -311,7 +322,7 @@ export function createPaymentSurface(
 		onRail(rail);
 	};
 
-	/** every row drawn outside the provider's frame, in the order a donor reads them. */
+	/** every row drawn outside the provider's frame, in the order the adapters are built. */
 	const drawnRows = (): Row[] => parts.flatMap((part) => [...(part.rows?.current() ?? [])]);
 
 	/** the provider's own rails closed, where this form has any. */
@@ -465,8 +476,7 @@ export function createPaymentSurface(
 			// the inline fields recognise no return ahead of a read: the token a redirect comes back
 			// with is the intent's own, and reading it is exactly what that adapter's `resume` does.
 			// so it claims nothing, and it is the fallback below instead.
-			claimsReturn: () => Promise.resolve(false),
-			repeats: true
+			claimsReturn: () => Promise.resolve(false)
 		};
 		parts.push(part);
 		inlinePart = part;
@@ -488,15 +498,15 @@ export function createPaymentSurface(
 			surface: paypal,
 			node,
 			rows: paypal.rows,
-			claimsReturn: () => paypal.claimsReturn(),
-			repeats: config.paymentMethods.includes('paypal')
+			claimsReturn: () => paypal.claimsReturn()
 		};
 		parts.push(part);
 		offerVenmo = (offered) => paypal.offerVenmo(offered);
 	}
 
-	// last, because a fund's rail is listed last. it reports no rail: its own button's press is the
-	// rail chosen and the window opened in one go, and that press reaches the flow through `fund`.
+	// after the hosted window's buttons, so it stands under them. it reports no rail: its own button's
+	// press is the rail chosen and the window opened in one go, and that press reaches the flow through
+	// `fund`.
 	let offerFund: (offered: boolean) => void = () => {};
 	if (config.paymentMethods.some(isChariotRail)) {
 		const node = open();
@@ -510,13 +520,12 @@ export function createPaymentSurface(
 			node,
 			rows: chariot.rows,
 			// a grant id is nothing a browser can read back, and no window of the fund's returns here.
-			claimsReturn: () => Promise.resolve(false),
-			repeats: false
+			claimsReturn: () => Promise.resolve(false)
 		});
 		offerFund = (offered) => chariot.offer(offered);
 	}
 
-	// after the fund, which is where the card lists it. no processor stands behind it: the donor's
+	// after the fund, so it stands under it. no processor stands behind it: the donor's
 	// custodian sends the gift. stock, the other pledge rail, gets no adapter — it has no row.
 	let offerIra: (offered: boolean) => void = () => {};
 	if (ira !== undefined && config.paymentMethods.includes('ira_qcd')) {
@@ -527,8 +536,7 @@ export function createPaymentSurface(
 			surface: pledge,
 			node,
 			rows: pledge.rows,
-			claimsReturn: () => Promise.resolve(false),
-			repeats: false
+			claimsReturn: () => Promise.resolve(false)
 		};
 		parts.push(part);
 		offerIra = (offered) => pledge.offer(offered);
@@ -591,7 +599,7 @@ export function createPaymentSurface(
 		},
 		repeatingUnavailable(next) {
 			repeatingListener = next;
-			if (repeatingDown) next();
+			if (repeatingDown) next(railsUp());
 		},
 		show(reading) {
 			if (!picksOnFirstStep || reading === null) return;

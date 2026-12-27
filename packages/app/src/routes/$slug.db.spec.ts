@@ -194,7 +194,7 @@ describe('a published campaign at its address', () => {
 		const answered = await visit();
 		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
 		const { config, reserve } = answered.data.view;
-		const closed = { programOnPage: false, openTribute: false };
+		const closed = { programOnPage: false, openTribute: false, openMonthly: false };
 		expect(reserve).toEqual(giftFormReserve(config, closed));
 		expect(reserve.steps.length).toBeGreaterThan(1);
 		const box = area(markup(answered.data), 'box');
@@ -213,7 +213,7 @@ describe('a published campaign at its address', () => {
 		const { config, reserve, opening } = answered.data.view;
 		expect(opening).toEqual({ dedication: true });
 		const at = (openTribute: boolean) =>
-			giftFormReserve(config, { programOnPage: false, openTribute });
+			giftFormReserve(config, { programOnPage: false, openTribute, openMonthly: false });
 		expect(reserve).toEqual(at(true));
 		expect(reserve).not.toEqual(at(false));
 	});
@@ -410,7 +410,11 @@ describe('a published campaign the read rule refuses', () => {
 		if (answered.data.kind !== 'plain') throw new Error(`drew ${answered.data.kind}`);
 		expect(answered.data.config.formId).toBe(formId);
 		expect(answered.data.reserve).toEqual(
-			giftFormReserve(answered.data.config, { programOnPage: false, openTribute: false })
+			giftFormReserve(answered.data.config, {
+				programOnPage: false,
+				openTribute: false,
+				openMonthly: false
+			})
 		);
 		const html = markup(answered.data);
 		expect(html).toContain('<div data-gift-form-reserve=""');

@@ -933,7 +933,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * anywhere — the options carry no fill of their own for it to be hidden behind.
  *
  * the four lengths are written by the patch (`placeThumb` in ../views.ts) from the option's own
- * used box, so nothing here states how many cadences a deployment offers or how wide the host page
+ * used box, so nothing here states how many cadences the config offers or how wide the host page
  * left the card. `data-thumb` is the whole of whether there is a chip at all: no attribute, no
  * `content`, no box — which is a card where nothing has been chosen yet.
  *
@@ -1986,8 +1986,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * a repeating cadence a gift in kind does not take: still a control, so it keeps its place and its
- * press, and says it is not taken now by the pointer it shows; the note under the track says why.
+ * a cadence the picked rail is not taken at: still a control, so it keeps its place and its press,
+ * and says it is not taken now by the pointer it shows and why in its name.
  */
 .segment > label:has(> input[aria-disabled='true']) {
 	cursor: not-allowed;

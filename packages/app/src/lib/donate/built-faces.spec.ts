@@ -81,8 +81,9 @@ describe('the faces the app build emits', () => {
 		expect(admin.dangling.filter((url) => url.includes('.woff2'))).toEqual([]);
 		// the registry's own `--font-*` declarations still say "Red Hat Round" in text, and
 		// packages/operator/src/styles/fonts.css re-points them; what must not exist is a face or a
-		// file for it.
-		expect(admin.urls.filter((url) => /Round/i.test(url))).toEqual([]);
+		// file for it. an icon drawn inline can say "round" of its strokes, and is no face.
+		const files = admin.urls.filter((url) => !url.startsWith('data:image/'));
+		expect(files.filter((url) => /Round/i.test(url))).toEqual([]);
 		expect(admin.assets.filter((name) => /Round/i.test(name))).toEqual([]);
 	});
 

@@ -18,15 +18,17 @@ import { offeredCadences } from './offered-cadences';
 // a third party's account holds, which no query of ours can answer and which changes only when an
 // operator presses a button on the console.
 //
-// what a stale entry costs is bounded by the TTL. an operator who has just set up repeating gifts
-// waits it out before Monthly appears on their forms. one who has just saved a second processor's
-// last variable, where that takes no restart, can have Monthly offered on a processor whose account
-// is not set up for it. PayPal refuses that gift, and Stripe refuses one whose product is archived:
-// the donor sees an error and is not charged. Stripe's adapter creates a product that is missing, so
+// what a stale entry costs is bounded by the TTL. setting up repeating gifts on /admin/payments
+// drops the entry for the address it was pressed on (`forgetCadences`); what an operator changes on
+// the processor's own dashboard waits it out. one who has just saved a second processor's last
+// variable, where that takes no restart, can have Monthly offered on a processor whose account is
+// not set up for it. PayPal refuses that gift, and Stripe refuses one whose product is archived: the
+// donor sees an error and is not charged. Stripe's adapter creates a product that is missing, so
 // that gift is charged. nothing about collecting a gift waits on this — `createRecurringGift` on the
 // port charges against whatever the account holds at the moment it is called — and
 // `parseQuoteRequest` in ../donations/quote-input.ts accepts every cadence in `FREQUENCIES` rather
-// than the served list, so a cadence a stale page still offers is charged wherever the account can.
+// than the served list, so a cadence a stale page still offers is charged wherever the account can,
+// unless staff turned it off (`mintQuote` in ../donations/quote.ts).
 //
 // nothing built from a binding is a module-scope singleton (CLAUDE.md): the store is reached inside
 // the call, and the processor set arrives as an argument from whichever request built it.
@@ -35,8 +37,7 @@ import { offeredCadences } from './offered-cadences';
  * how long an answer is kept, in seconds.
  *
  * five minutes: long enough that a form boot almost never waits on the processor, short enough that
- * an operator who has just pressed Set up recurring gifts sits through it once rather than
- * wondering whether the button worked.
+ * a change an operator made on the processor's own dashboard is not mistaken for one that failed.
  */
 const TTL_SECONDS = 300;
 
@@ -58,10 +59,9 @@ const CACHE_PATH = '/__recurring-cadences';
  * this deployment does not own.
  *
  * a standing that could not be read is answered and never stored: a failure kept for five minutes
- * is a blip turned into a form that has stopped offering Monthly, with nothing on either side able
- * to clear it early. every other standing is stored, including the two that offer one-time alone —
- * those are answers, and re-asking for them costs a donor the same wait as re-asking for a ready
- * one.
+ * is a blip turned into a form that has stopped offering Monthly. every other standing is stored,
+ * including the two that offer one-time alone — those are answers, and re-asking for them costs a
+ * donor the same wait as re-asking for a ready one.
  *
  * never throws and never rejects: the read below turns every failing arm of the port into a state.
  */
@@ -105,6 +105,11 @@ export async function readCachedCadences(
 	}
 
 	return { cadences, readable };
+}
+
+/** drops the kept answer, once a press here has changed what the account holds. */
+export async function forgetCadences(origin: string): Promise<void> {
+	await responseCache.delete(new URL(CACHE_PATH, origin).href);
 }
 
 /**

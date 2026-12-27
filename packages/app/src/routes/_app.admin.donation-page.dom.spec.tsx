@@ -45,7 +45,7 @@ function fixture(hasEdits = false, suggested = ['25']): Loaded {
 					program_mode: 'none',
 					program_id: ''
 				},
-				monthlyOffered: true
+				monthlyOff: null
 			},
 			videos: { videos: [], count: 0, cap: 6 }
 		}

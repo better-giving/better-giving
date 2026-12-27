@@ -9,7 +9,8 @@ import {
 
 // how often a gift may repeat on this deployment, which is a fact about the processor's account.
 //
-// no column holds it and no screen sets it. what decides it is whether every processor a
+// no column holds it, and what staff chose only narrows it (../../forms/giving-choice.ts). what
+// decides it is whether every processor a
 // form here is paid on holds, on its own account, what a repeating gift is charged against — so
 // every form this deployment serves starts from the same cadences, read from the same place, and
 // one that gives something back is cut to one-time (./published-config.ts). the same move
@@ -73,9 +74,10 @@ const STANDING_CADENCES: Readonly<Record<RecurringGiftStanding, readonly Frequen
  * to be shown it, and a deployment that can charge on none of those offers one-time alone — Chariot is not
  * one and is never asked (`takesRepeatingGifts` in ../payments/provider.ts), so a deployment holding
  * only Chariot offers one-time and one holding it beside Stripe offers what Stripe can collect. that
- * is the same direction: `FormConfig` in packages/form/src/v1.ts carries one flat list for the whole
- * form, a donor picks a cadence before a rail, and CLAUDE.md's repeating-gifts rule is that a cadence this deployment cannot charge is
- * not offered in the first place — so the narrow reading is the one that can honour it.
+ * is the same direction: `frequencies` on `FormConfig` in packages/form/src/v1.ts is every rail's
+ * list but where staff chose fewer for one (`methodFrequencies`), a donor picks a cadence before a
+ * rail, and CLAUDE.md's repeating-gifts rule is that a cadence this deployment cannot charge is not
+ * offered in the first place — so the narrow reading is the one that can honour it.
  */
 export function offeredCadences(provisions: RecurringProvisions): readonly Frequency[] {
 	const readings = Object.values(provisions);

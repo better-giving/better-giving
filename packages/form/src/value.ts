@@ -105,7 +105,8 @@ export type AmountDraft = {
 	 */
 	readonly programId?: string | undefined;
 	/**
-	 * what the donor gives, absent until they pick from the unit panel: absent is the deployment's own
+	 * what the donor gives, absent until they pick it from the unit panel or the drawer, or the step
+	 * opens on a coin or stock (`openingDraft` in ./checkout.machine.ts): absent is the deployment's own
 	 * currency, the default, and a pick of that currency again is present, which is the one difference
 	 * between the pill's initial and picked states.
 	 */
@@ -123,14 +124,17 @@ export type AmountDraft = {
 	 */
 	readonly currency?: string | undefined;
 	/**
-	 * the rail the donor picked from the first step's drawer, absent while they stand on the one the
-	 * step rests on (`pickedMethod` in ./checkout.machine.ts). kept from that step to the review step,
-	 * and the details step writes nothing here.
+	 * the rail the donor picked from the first step's drawer or its pill, absent while they stand on
+	 * the one the step opened or rests on (`pickedMethod` in ./checkout.machine.ts). a currency that
+	 * rail does not take sets it too, and so does a repeating gift made one-time (`SET_CURRENCY` and
+	 * `MAKE_ONE_TIME` there). kept from that step to the review step, and the details step writes
+	 * nothing here.
 	 */
 	readonly method?: PaymentMethod | undefined;
 	/**
-	 * the cadence a pick of a one-time rail displaced (`givesOnce`), which picking a rail that repeats
-	 * again restores. set by that pick and dropped by the pick that restores it.
+	 * the cadence the gift stood on when the donor picked a rail that is not taken at it
+	 * (`draftOnMethod` in ./checkout.machine.ts). the next pick of a rail that is taken at it puts it
+	 * back.
 	 */
 	readonly displacedCadence?: Frequency | undefined;
 };
@@ -147,11 +151,47 @@ export const ONE_TIME_RAILS: readonly PaymentMethod[] = [
 	'ira_qcd'
 ];
 
-/** whether the draft stands on a gift that is one-time whatever the cadence control holds. */
-export function givesOnce(draft: Pick<AmountDraft, 'unit' | 'method'>): boolean {
-	return (
-		isInKind(draft.unit) || (draft.method !== undefined && ONE_TIME_RAILS.includes(draft.method))
+/** how often a gift may be made on `method`, on a form that serves it. */
+export function frequenciesOn(
+	config: Pick<FormConfig, 'frequencies' | 'methodFrequencies'>,
+	method: PaymentMethod
+): readonly Frequency[] {
+	const own = config.methodFrequencies?.[method] ?? config.frequencies;
+	return own.filter(
+		(frequency) =>
+			config.frequencies.includes(frequency) &&
+			(frequency === 'one_time' || !ONE_TIME_RAILS.includes(method))
 	);
+}
+
+/**
+ * the rail the first step stands on before the donor picks one: the first the form serves that takes
+ * a gift at `frequency`, a coin or stock only where the step offers one (`inKind`). a wallet is
+ * passed over for any other rail, since only a device that has it can pay with it.
+ */
+export function restingRail(
+	config: Pick<FormConfig, 'paymentMethods' | 'frequencies' | 'methodFrequencies'>,
+	frequency: Frequency | undefined,
+	inKind: { readonly coin: boolean; readonly stock: boolean }
+): PaymentMethod | undefined {
+	const takes = config.paymentMethods.filter((method) => {
+		if (!frequenciesOn(config, method).includes(frequency ?? 'one_time')) return false;
+		if (method === 'crypto') return inKind.coin;
+		return method === 'stock' ? inKind.stock : true;
+	});
+	return takes.find((method) => method !== 'apple_pay' && method !== 'google_pay') ?? takes[0];
+}
+
+/**
+ * whether the gift may be moved to `frequency`: any while the donor has picked no rail, since the step
+ * then moves off the one it rests on, and otherwise what the picked one takes.
+ */
+export function cadenceIsOpen(
+	config: Pick<FormConfig, 'frequencies' | 'methodFrequencies'>,
+	{ method }: Pick<AmountDraft, 'method'>,
+	frequency: Frequency
+): boolean {
+	return method === undefined || frequenciesOn(config, method).includes(frequency);
 }
 
 /**
@@ -413,8 +453,8 @@ export const MAX_TRIBUTE_EMAIL = 320;
  * is `missingPayerFields`'s answer there too, for the reason written on it.
  *
  * the cadence is not among them and cannot be. a fresh draft opens with one already chosen
- * (`settledDraft` in ./checkout.machine.ts), the control offers no way to un-choose, and the only
- * event that writes one carries a cadence the deployment offers — so there is no draft this
+ * (`settledDraft` in ./checkout.machine.ts), the control offers no way to un-choose, and every
+ * event that writes one carries a cadence the form offers — so there is no draft this
  * function is ever handed that is short of a frequency, and a decision nothing can be missing is
  * not one a press can be refused for. `completeAmount` below still narrows the field, which is a
  * type doing its job rather than a rule anybody reports.

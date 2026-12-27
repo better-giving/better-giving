@@ -1246,7 +1246,10 @@ function oneTimeOfferWords(frequency: 'monthly' | 'yearly'): string {
 	return `This gift cannot be made ${frequency} right now. You can make it a one-time gift instead.`;
 }
 
-/** what the region says once the offer is taken, which moves the caret to the payment box. */
+/**
+ * what the region says once the offer is taken. the press moves the caret to the box, to Donate, or
+ * to the amount where the first step refuses it.
+ */
 const MADE_ONE_TIME = 'This is now a one-time gift.';
 
 /** whether the review step is offering a one-time gift in place of the repeating one chosen. */
@@ -1770,18 +1773,18 @@ export function createCard(
 
 	// ── frequency ──────────────────────────────────────────────────────────────────────────────
 	//
-	// a deployment offering one cadence draws no control here, and the whole group is left out of
+	// a form offering one cadence draws no control here, and the whole group is left out of
 	// the step rather than rendered with a single option in it: one option is not a choice, and a
 	// track holding it asks a donor to decide something already decided. what a control would have
 	// sent is seeded on the draft instead (`settledDraft` in ./checkout.machine.ts), so the gift
 	// still carries a cadence and nothing downstream can tell one was never drawn.
 	//
-	// the nodes below are still built. they are unreferenced on such a deployment and the patch
+	// the nodes below are still built. they are unreferenced on such a form and the patch
 	// walks an empty option list, which costs a few detached nodes and keeps the shape of this file
 	// one shape rather than two — `chooses` is read at the two places it changes an outcome: what
 	// the step is built from, and where a refused press puts the caret.
 
-	/** whether this deployment leaves the cadence to the donor at all. */
+	/** whether this form leaves the cadence to the donor at all. */
 	const chooses = config.frequencies.length > 1;
 
 	const frequencyOptions: { label: HTMLElement; input: HTMLInputElement }[] = [];
@@ -2713,8 +2716,8 @@ export function createCard(
 		// that began anywhere else moved no money and has nothing to say.
 		if (pressedOn !== 'give' || now().state.step !== 'give') return;
 		// and what is said is the figure that moved, so a decision that moved none is not news. the row
-		// prices the rail the donor is on, and the first rail on offer before they have chosen one
-		// (`displayRail` in ./checkout.machine.ts), so the two readings total the same only where the
+		// prices the rail the donor is on, and the one the step rests on before they have chosen one
+		// (`pickedMethod` in ./checkout.machine.ts), so the two readings total the same only where the
 		// config publishes no rule to price either by, or where a rail's step rounds both to the same
 		// total. the box reports its own new setting either way, which is the half a donor is owed here —
 		// the total is the half nothing else would tell them.
@@ -3249,8 +3252,14 @@ export function createCard(
 	oneTimeButton.addEventListener('click', () => {
 		madeOneTime = true;
 		now().oneTimeButton.onClick();
-		// this button is hidden by the press, and the box it un-hides is where the next choice is.
-		payment.focus();
+		// the first step refuses the amount on the rail the gift moved to, and says why as its own press does.
+		if (now().state.step === 'amount') {
+			continueButton.click();
+			return;
+		}
+		// this button is hidden by the press, so the caret goes to the box, or to Donate where the rail
+		// draws nothing in the box.
+		(paymentGroup.hidden ? submitButton : payment).focus();
 	});
 	const oneTimeGroup = make(doc, 'div', { class: 'group', hidden: true }, [
 		oneTimeOffer,
@@ -3699,7 +3708,7 @@ export function createCard(
 	 * the chip put where the chosen cadence stands, and told whether it travelled there.
 	 *
 	 * the geometry is read off the option's own used box rather than computed from a count: the
-	 * track flex-wraps, how many cadences it holds is the deployment's, and how much width it was
+	 * track flex-wraps, how many cadences it holds is the config's, and how much width it was
 	 * given is the host page's. `offsetLeft` and `offsetTop` are measured from the track's padding
 	 * edge, which is the same edge the chip is anchored to, so no border width enters the
 	 * arithmetic.
@@ -4001,7 +4010,8 @@ export function createCard(
 		// never invalid: a cadence is chosen from the first paint and cannot be taken back, so this
 		// group has no refused state to draw.
 		updateOptions(frequencyOptions, api.frequencyGroup, 'frequency-option', false);
-		// a cadence a gift in kind does not take says why in its own name, with no note under the track.
+		// a cadence the picked rail is not taken at says why in its own name, with no note under the
+		// track.
 		frequencyOptions.forEach(({ input }, index) => {
 			const option = api.frequencyGroup.options[index];
 			const unavailable = option?.unavailable === true;
@@ -4893,8 +4903,8 @@ function goalBlock(doc: Document, config: FormConfig): HTMLElement[] {
  * are `DEFAULT_SHAPE`'s four, which is three presets and Other, and the free entry is not drawn
  * because it stays hidden until Other is chosen. so on a form of that shape the tiles the donor is
  * looking at while the request is in flight are the rows they end up with. the way to other methods
- * under the button has no shape here: it is drawn only where the deployment offers one, and
- * `.loading`'s floor holds its row.
+ * under the button has no shape here: it is drawn only where the form offers one, and `.loading`'s
+ * floor holds its row.
  *
  * returned already inside `.card-body`, which is the box that pads (`--_inset` in
  * ./styles/layout.css) and the one every other state on this card goes through — `createUnavailable`

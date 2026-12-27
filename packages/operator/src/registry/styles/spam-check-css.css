@@ -21,6 +21,11 @@
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
   min-block-size: calc(var(--ds-spacing) * 16.25);
 }
+/* a provider's own widget, or none, has no edge of ours to turn red, so the
+   error's words are */
+.ds-spam-slot:not(:has(> .ds-spam-check)) > .ds-field-err {
+  color: var(--destructive-subtle-fg);
+}
 
 .ds-spam-check {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));

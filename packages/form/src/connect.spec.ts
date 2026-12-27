@@ -978,6 +978,23 @@ describe('what the donor gives, projected', () => {
 		expect(get().gift.cadenceNames).toEqual({});
 	});
 
+	it('names why One-time is not taken on a method that only repeats', () => {
+		const { actor, get } = api(undefined, {
+			config: { ...UNITS, methodFrequencies: { card: ['monthly'] } },
+			ports: PRICED
+		});
+		actor.send({ type: 'PICK_METHOD', method: 'card' });
+		expect(get().frequencyGroup).toMatchObject({
+			options: [
+				{ value: 'one_time', unavailable: true },
+				{ value: 'monthly', unavailable: false }
+			]
+		});
+		expect(get().gift.cadenceNames).toEqual({
+			one_time: 'One-time, not available for card gifts'
+		});
+	});
+
 	it('lists no rail that takes no repeating gift on a form taking no one-time gift', () => {
 		const { get } = api(undefined, {
 			config: { ...UNITS, frequencies: ['monthly'], paymentMethods: ['card', 'ach', 'venmo'] },

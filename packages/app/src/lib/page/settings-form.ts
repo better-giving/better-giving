@@ -25,12 +25,15 @@ export type SettingsSeed = {
 	readonly retired: ProgramOption | null;
 	/** the page's two switches, under the boxes' names. */
 	readonly switches: { readonly open_on_monthly: boolean; readonly dedication_on: boolean };
-	/**
-	 * whether this deployment offers monthly gifts now. Open on monthly is saved either way and opens
-	 * the box on monthly only once it does.
-	 */
-	readonly monthlyOffered: boolean;
+	/** Open on monthly is saved either way and opens the box on monthly only where this is null. */
+	readonly monthlyOff: MonthlyOff | null;
 };
+
+/**
+ * why donors are offered no monthly gift now: no connected account collects one, or the site's ways
+ * to give leave it out, with Monthly unticked, or no method ticked that repeats and can be taken now.
+ */
+export type MonthlyOff = 'no_account' | 'not_chosen';
 
 /** each switch's name, as its checkbox row says it. */
 export const SWITCH_LABELS = {

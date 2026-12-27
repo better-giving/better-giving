@@ -253,10 +253,10 @@ SOFTWARE.
 
 ## Tesla stock example
 
-The payment picker uses the [Tesla developer site icon](https://developer.tesla.com/favicon.ico) as an example of a stock. The file in `packages/form/src/tesla.ico` is unchanged. The mark belongs to Tesla, Inc. and is outside this repository's licence.
+The payment picker, and the list staff choose the ways to give in, use the [Tesla developer site icon](https://developer.tesla.com/favicon.ico) as an example of a stock. The file in `packages/form/src/tesla.ico` is unchanged. The mark belongs to Tesla, Inc. and is outside this repository's licence.
 
 ## Payment brand marks
 
-- **Files:** `packages/form/src/registry/styles/payment-logos/*.svg` (Apple, Google, PayPal, Venmo, Bitcoin and Chariot), copied from the Better Giving design registry's `payment-logos` item by its CLI and drawn by `packages/form/src/method-marks.ts` in the donation form's payment-method drawer, its trigger and its review step.
+- **Files:** `packages/form/src/registry/styles/payment-logos/*.svg` and `packages/operator/src/registry/styles/payment-logos/*.svg` (Apple, Google, PayPal, Venmo, Bitcoin and Chariot), copied from the Better Giving design registry's `payment-logos` item by its CLI. The first are drawn by `packages/form/src/method-marks.ts` in the donation form's payment-method drawer, its trigger and its review step, the second by `packages/app/src/lib/admin/method-mark.tsx` in the list staff choose the ways to give in.
 - **What they are:** each brand's own published vector, with the changes the registry lists and nothing else; `packages/form/src/registry/styles/payment-logos.usage.md` names each file's source and those changes.
 - **Licence:** none is distributed with the files. Each mark belongs to its brand's owner, used to name the payment method the form offers, and this repository's licence does not cover them.

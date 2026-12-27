@@ -371,10 +371,10 @@ describe('the element group this adapter asks for', () => {
 		expect(kit.elementsOptions[0]).not.toHaveProperty('clientSecret');
 	});
 
-	// every rail this deployment offers, because the provider's own picker is what a donor
-	// chooses on now. the amount and currency the group carries are what decide which of them
-	// can be presented, which is a per-rail eligibility this repository does not know.
-	it('offers every rail this deployment takes, rather than one', async () => {
+	// every rail the form offers, because the provider's own picker is what a donor chooses on now.
+	// the amount and currency the group carries are what decide which of them can be presented, which
+	// is a per-rail eligibility this repository does not know.
+	it('offers every rail the form takes, rather than one', async () => {
 		const kit = recorder();
 		surfaceOn(box(), kit);
 		await settle();
@@ -476,9 +476,9 @@ describe('the element group this adapter asks for', () => {
 	});
 
 	// a wallet is not a payment method type, so naming the rails neither draws one nor excludes one:
-	// this hash is the whole of what decides, and each key is answered from the rails the deployment
-	// was actually approved for. Link has no rail of its own and rides whatever settles as a card.
-	it('draws the wallets the deployment offers, and Link beside them', async () => {
+	// this hash is the whole of what decides, and each key is answered from the rails the form
+	// offers. Link has no rail of its own and rides whatever settles as a card.
+	it('draws the wallets the form offers, and Link beside them', async () => {
 		const kit = recorder();
 		surfaceOn(box(), kit, [], {
 			...CONFIG,
@@ -540,7 +540,7 @@ describe('the element group this adapter asks for', () => {
 	// `null` rather than the first rail this form offers. a rail reported from here is one the donor
 	// is taken to have chosen, and it is what a submit is allowed on, so a default invented at this
 	// seam is a gift charged on a rail nobody picked. the fee row does state a default before any
-	// rail is reported and it belongs to the flow (`displayRail` in ../checkout.machine.ts), which is
+	// rail is reported and it belongs to the flow (`pickedMethod` in ../checkout.machine.ts), which is
 	// where it can be a figure on screen and nothing else.
 	it('reports no rail while the provider’s picker has nothing chosen in it', async () => {
 		const kit = recorder();

@@ -7,6 +7,7 @@ import { SHARE_MESSAGE_MAX } from '$lib/page/catalog';
 import { useId, useState } from 'react';
 import { PROGRAM_MODE_LABELS, PROGRAM_MODES } from '$lib/forms/program-modes';
 import type { CampaignSettingsSeed, DonationPageSettingsSeed } from '$lib/page/edit-forms';
+import type { MonthlyOff } from '$lib/page/settings-form';
 type ProgramOption = { readonly value: string; readonly label: string };
 
 const MODE_OPTIONS: readonly ProgramOption[] = PROGRAM_MODES.map((mode) => ({
@@ -105,8 +106,11 @@ export function ShareMessage({
 		</div>
 	);
 }
-const MONTHLY_UNOFFERED =
-	'Monthly giving is off until a connected payment account can collect recurring gifts.';
+const MONTHLY_OFF: Readonly<Record<MonthlyOff, string>> = {
+	no_account:
+		'Monthly giving is off until a connected payment account can collect recurring gifts.',
+	not_chosen: 'Monthly giving is turned off under Payments.'
+};
 
 type Check = Pick<Box, 'id' | 'name'> & { readonly defaultChecked?: boolean | undefined };
 type BoxFields = {
@@ -146,7 +150,7 @@ export function DonationBox({
 									name: fields.open_on_monthly.name,
 									label: 'Start on monthly gifts',
 									defaultChecked: fields.open_on_monthly.defaultChecked,
-									note: seed.monthlyOffered ? undefined : MONTHLY_UNOFFERED
+									note: seed.monthlyOff === null ? undefined : MONTHLY_OFF[seed.monthlyOff]
 								}
 							]),
 					{

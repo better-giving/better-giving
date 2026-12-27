@@ -1,10 +1,10 @@
 import { eq } from 'drizzle-orm';
 import { groupedEntry } from '../../forms/amounts';
+import { siteOffers } from '../../forms/giving-choice';
 import type { SettingsSeed } from '../../page/settings-form';
 import type { Db } from '../db/client';
 import { type Page, program } from '../db/schema';
-import { cachedCadences } from '../forms/cadence-cache';
-import { createPaymentProviders } from '../payments/factory';
+import { readSiteOffer } from '../payments/site-offer';
 import type { StoredForm } from '../forms/queries';
 import { readActivePrograms } from '../programs/queries';
 import { readableContent, readContent } from './document';
@@ -24,9 +24,9 @@ export function isUnreadable(row: Page): boolean {
 }
 
 /**
- * the donation settings as the edit screen's cards are seeded with them. whether
- * monthly is offered is read as the box's served config reads it (../forms/cadence-cache.ts), off
- * `origin`, the origin the request arrived on.
+ * the donation settings as the edit screen's cards are seeded with them. whether monthly is offered
+ * is read as the box's served config reads it: what the site can take, off `origin`, the origin the
+ * request arrived on, less what staff left out.
  */
 export async function readEditorSettings(
 	db: Db,
@@ -34,10 +34,10 @@ export async function readEditorSettings(
 	row: Page,
 	origin: string
 ): Promise<SettingsSeed> {
-	const [settings, active, cadences] = await Promise.all([
+	const [settings, active, offer] = await Promise.all([
 		readOwnedRow(db, row),
 		readActivePrograms(db),
-		cachedCadences(createPaymentProviders(env), origin)
+		readSiteOffer(db, env, origin)
 	]);
 	const programs = active.map((cause) => ({ value: cause.id, label: cause.name }));
 	const pinned = settings.programId;
@@ -55,7 +55,11 @@ export async function readEditorSettings(
 		programs,
 		retired,
 		switches: switchBoxes(row),
-		monthlyOffered: cadences.includes('monthly')
+		monthlyOff: !offer.frequencies.includes('monthly')
+			? 'no_account'
+			: siteOffers(offer).some(({ frequencies }) => frequencies.includes('monthly'))
+				? null
+				: 'not_chosen'
 	};
 }
 

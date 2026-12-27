@@ -13,6 +13,8 @@ import { mintQuote, type QuoteDeps } from './quote';
 import { receivePledge } from './receive-pledge';
 import { replaceTickers } from './tickers';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
+import type { GivingChoice } from '../../forms/giving-choice';
+import { chosen } from '../../forms/giving-choice.testing';
 
 // a stock or IRA (QCD) pledge through `POST /api/v1/forms/:id/donations`, against a real database.
 //
@@ -400,6 +402,32 @@ describe('mintQuote() — what every pledge is refused over', () => {
 		expect(d.checks).toHaveLength(1);
 		expect(result).toMatchObject({ ok: false, reason: 'challenge_failed' });
 		expect(await pledges()).toHaveLength(0);
+	});
+});
+
+describe('mintQuote() — a pledge staff’s own choice leaves out', () => {
+	afterEach(async () => {
+		await run(stmt('update form set ways_to_give = null'));
+	});
+
+	const store = (choice: GivingChoice) =>
+		run(stmt('update form set ways_to_give = ?', JSON.stringify(choice)));
+
+	it.each([
+		['stock, unticked', stock, chosen(['ira_qcd'])],
+		['an IRA gift, unticked', ira, chosen(['stock'])]
+	] as const)('refuses %s, writing nothing', async (_, pledge, choice) => {
+		await store(choice);
+
+		const refused = await save(pledge());
+		expect(refused.ok || refused.reason).toBe('invalid_request');
+		expect(await pledges()).toEqual([]);
+		expect(await contacts()).toEqual([]);
+	});
+
+	it('takes the one it keeps', async () => {
+		await store(chosen(['ira_qcd']));
+		expect((await save(ira())).ok).toBe(true);
 	});
 });
 

@@ -67,8 +67,8 @@ import {
 	NAME_PATTERN,
 	OPENED_TRIBUTE,
 	payerCoversFee,
-	givesOnce,
-	ONE_TIME_RAILS,
+	cadenceIsOpen,
+	frequenciesOn,
 	sharesOf,
 	type AmountDecision,
 	type FormValue,
@@ -469,10 +469,10 @@ export type EmployerAsk = {
  *
  * `currency` is the code every figure on the step is drawn in, the tiles' included. `label` heads
  * the amount (`How much`, or `How many shares`, which names the box itself — `entry.label`). `pill`
- * holds the currency, the coin or the ticker, and `giftSelect` on `CheckoutApi` is its list. `action` is the step's
- * button. `rows` are the drawer's, and `trigger` the control that opens it, `null` where card is the
- * one rail. `cadenceNames` is each cadence's accessible name where it differs from its label: a
- * repeating one while a coin or stock is picked.
+ * holds the currency, the coin or the ticker, and `giftSelect` on `CheckoutApi` is its list.
+ * `action` is the step's button. `rows` are the drawer's, and `trigger` the control that opens it,
+ * `null` where there is one row alone. `cadenceNames` is each cadence's accessible name where it
+ * differs from its label: one the rail the donor picked is not taken at.
  */
 export type GiftView = {
 	readonly currency: string;
@@ -599,9 +599,9 @@ export type CheckoutApi<
 	/** the one box a coin amount or share count is typed in, as decimal text. */
 	readonly quantityField: T['field'];
 	/**
-	 * the cadences, each with whether the flow takes it now: `unavailable` is a repeating cadence on
-	 * a gift in kind, drawn `aria-disabled` and named why by `gift.cadenceNames`, with no note beside it,
-	 * and its press is refused.
+	 * the cadences, each with whether the flow takes it now: `unavailable` is one the rail the donor
+	 * picked is not taken at (`cadenceIsOpen` in ./value.ts), drawn `aria-disabled` and named why by
+	 * `gift.cadenceNames`, with no note beside it, and its press is refused.
 	 */
 	readonly frequencyGroup: T['group'];
 	readonly amountGroup: T['group'];
@@ -1129,18 +1129,17 @@ function sortedCoins(config: FormConfig): PayableCoin[] {
 }
 
 /**
- * the rails the drawer lists: the form's, a coin or stock where the step offers one, a one-time rail
- * only on a form taking a one-time gift (`methodIsPickable` in ./checkout.machine.ts), and a wallet
+ * the rails the drawer lists: the form's, a coin or stock where the step offers one, a rail
+ * only where the form takes it at some cadence (`frequenciesOn` in ./value.ts), and a wallet
  * only where a payment surface reported this device can pay with it (`CheckoutContext.wallets`). a
  * rail the picked currency does not take is listed and refused (./methods.ts).
  */
 function drawerRails(context: CheckoutSnapshot['context']): readonly PaymentMethod[] {
 	const offered = unitsOffered(context);
-	const oneTime = context.config.frequencies.includes('one_time');
 	return context.config.paymentMethods.filter((method) => {
 		if (method === 'crypto') return offered.coin;
 		if (method === 'stock') return offered.stock;
-		if (ONE_TIME_RAILS.includes(method)) return oneTime;
+		if (frequenciesOn(context.config, method).length === 0) return false;
 		if (method === 'apple_pay' || method === 'google_pay') return context.wallets.includes(method);
 		return true;
 	});
@@ -1164,9 +1163,8 @@ function giftView(context: CheckoutSnapshot['context']): GiftView {
 		sharesOf(draft.quantity ?? '')
 	);
 	const cadenceNames: Partial<Record<Frequency, string>> = {};
-	for (const frequency of FREQUENCIES) {
-		const name =
-			frequency === 'one_time' ? null : unavailableCadenceName(FREQUENCY_LABELS[frequency], draft);
+	for (const frequency of config.frequencies) {
+		const name = unavailableCadenceName(config, draft, frequency);
 		if (name !== null) cadenceNames[frequency] = name;
 	}
 	return {
@@ -1308,7 +1306,7 @@ export function connect<
 					value: frequency,
 					label: FREQUENCY_LABELS[frequency],
 					checked: frequency === selectedFrequency,
-					unavailable: givesOnce(draft) && frequency !== 'one_time',
+					unavailable: !cadenceIsOpen(config, draft, frequency),
 					onChange: () => send({ type: 'SET_FREQUENCY', frequency })
 				})
 			)
@@ -1408,8 +1406,8 @@ export function connect<
 		}),
 
 		// the whole vocabulary, in ./v1.ts's order, each with the words a donor reads. no filter over
-		// the config: a kind is a fact about the gift rather than a capability of the deployment, so
-		// unlike the frequencies above there is no per-deployment list to intersect with.
+		// the config: a kind is a fact about the gift rather than a choice made for the form, so
+		// unlike the frequencies above there is no list of the form's to intersect with.
 		//
 		// `value` falls back to the kind an opened tribute is seeded with, which is the same constant
 		// `TOGGLE_TRIBUTE` assigns — so a closed disclosure projects the control's own resting state

@@ -6,7 +6,7 @@ import { PROCESSOR_LABELS, type ProcessorName } from '../payments/provider';
 
 // what Payments says under a way of paying, given its standing on the processor's account.
 //
-// no screen chooses a rail for a form: `offeredRails` in ./offered-rails.ts drops every rail the
+// whatever staff chose for a form, `offeredRails` in ./offered-rails.ts drops every rail the
 // account answered it is not approved for. so what an operator meets is a way of paying missing from
 // their forms, and the only screen that can bring it back belongs to the processor. the sentence
 // stands under the rail it is about (`railRows` in ../payments/processor-cards.ts).

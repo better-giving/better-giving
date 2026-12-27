@@ -21,8 +21,8 @@ import type { PaymentMethod } from '@better-giving/form/v1';
  * purpose: an account its processor says is approved for this way of paying, and an account nobody
  * could read.
  *
- * every sentence is advisory. nothing here blocks a save or blocks a publish: what a donor is
- * offered is not a form's to choose, so a sentence's whole job is to send an operator to the
+ * every sentence is advisory. nothing here blocks a save or blocks a publish: what staff choose never
+ * makes a way of paying available, so a sentence's whole job is to send an operator to the
  * dashboard that can change it.
  */
 export type RailNotes = Readonly<Record<PaymentMethod, string | null>>;

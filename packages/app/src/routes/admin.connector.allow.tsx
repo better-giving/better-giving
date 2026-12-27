@@ -106,7 +106,7 @@ export default function ConnectorAllow({ loaderData }: Route.ComponentProps) {
 					<div className="adm-connect__apps" aria-hidden="true">
 						<ClientTile client={client} />
 						<Mark name="ellipsis" />
-						<span className="ds-avatar ds-avatar-lg ds-avatar-square ds-avatar-logo">
+						<span className="ds-avatar ds-avatar-lg-plus ds-avatar-square ds-avatar-logo">
 							<img className="ds-avatar-img adm-connect__inset" src={betterGivingMark} alt="" />
 						</span>
 					</div>
@@ -184,7 +184,7 @@ function Organization({ name }: { readonly name: string | null }) {
 /** each assistant's logo on its tile: Claude's fills it, the others stand inside it. */
 const TILES: Record<Assistant, ReactNode> = {
 	chatgpt: (
-		<span className="ds-avatar ds-avatar-lg ds-avatar-square">
+		<span className="ds-avatar ds-avatar-lg-plus ds-avatar-square">
 			<img
 				className="ds-avatar-img adm-connect__inset adm-connect__chatgpt"
 				src={chatgptMark}
@@ -193,12 +193,12 @@ const TILES: Record<Assistant, ReactNode> = {
 		</span>
 	),
 	claude: (
-		<span className="ds-avatar ds-avatar-lg ds-avatar-square">
+		<span className="ds-avatar ds-avatar-lg-plus ds-avatar-square">
 			<img className="ds-avatar-img" src={claudeMark} alt="" />
 		</span>
 	),
 	gemini: (
-		<span className="ds-avatar ds-avatar-lg ds-avatar-square ds-avatar-logo">
+		<span className="ds-avatar ds-avatar-lg-plus ds-avatar-square ds-avatar-logo">
 			<img className="ds-avatar-img adm-connect__inset" src={geminiMark} alt="" />
 		</span>
 	)
@@ -207,7 +207,7 @@ const TILES: Record<Assistant, ReactNode> = {
 function ClientTile({ client }: { readonly client: Assistant | null }) {
 	if (client !== null) return TILES[client];
 	return (
-		<span className="ds-avatar ds-avatar-lg ds-avatar-square ds-avatar-logo">
+		<span className="ds-avatar ds-avatar-lg-plus ds-avatar-square ds-avatar-logo">
 			<Mark name="bot" />
 		</span>
 	);

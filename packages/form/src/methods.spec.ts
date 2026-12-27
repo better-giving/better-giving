@@ -47,13 +47,13 @@ const at = (over: Partial<Parameters<typeof methodRows>[1]> = {}) => ({
 });
 
 describe('the drawer rows', () => {
-	it('lists the offered rails in the design’s order with the check on the one picked', () => {
+	it('lists the offered rails in the order given with the check on the one picked', () => {
 		const rows = methodRows(CONFIG, at({ offered: ['stock', 'paypal', 'card'], picked: 'paypal' }));
 
 		expect(rows.map((row) => [row.method, row.label, row.picked])).toEqual([
-			['card', 'Card', false],
+			['stock', 'Stocks', false],
 			['paypal', 'PayPal', true],
-			['stock', 'Stocks', false]
+			['card', 'Card', false]
 		]);
 	});
 
@@ -73,6 +73,12 @@ describe('the drawer rows', () => {
 		});
 		expect(methodRows(CONFIG, at()).find((row) => row.method === 'ach')?.cost?.kind).toBe('saves');
 		expect(words(false)).toMatchObject({ ach: null, paypal: null, stock: 'No fee' });
+	});
+
+	it('states no difference from a card the drawer does not list', () => {
+		const rows = methodRows(CONFIG, at({ offered: ['ach', 'paypal', 'stock'] }));
+
+		expect(rows.map((row) => row.cost?.words ?? null)).toEqual([null, null, 'No fee']);
 	});
 
 	it('states no cost before there is an amount', () => {

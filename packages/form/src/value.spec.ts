@@ -367,10 +367,9 @@ describe('completePayer', () => {
 		expect(completePayer({ ...filled, email: 'a b@example.org' }, CONFIG)).toBeNull();
 	});
 
-	it('refuses a rail this deployment does not offer', () => {
-		// `paymentMethods` is data on the wire and which rails a deployment offers is that
-		// deployment's decision, so a rail being in the union says nothing about the config in
-		// front of this donor.
+	it('refuses a rail the form does not offer', () => {
+		// `paymentMethods` is data on the wire and which rails a form offers is the organisation's
+		// decision, so a rail being in the union says nothing about the config in front of this donor.
 		expect(completePayer({ ...filled, method: 'apple_pay' }, CONFIG)).toBeNull();
 	});
 

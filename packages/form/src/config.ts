@@ -80,6 +80,32 @@ function vocabulary<T extends string>(value: unknown, allowed: readonly T[]): re
 }
 
 /**
+ * the rails this response names, in its own order: which one a donor is shown first is the
+ * organisation's to say (`FormConfig.paymentMethods` in ./v1.ts).
+ */
+function rails(value: unknown): readonly PaymentMethod[] {
+	const named = new Set(list(value));
+	return [...named].flatMap((member) => PAYMENT_METHODS.filter((known) => known === member));
+}
+
+/**
+ * the rails this response takes at fewer than `offered`, or null where it names none. an entry naming
+ * no cadence the form offers is dropped, which leaves its rail taken at every one; no served config
+ * carries one (`publishedConfig`).
+ */
+function frequenciesByMethod(
+	value: unknown,
+	offered: readonly Frequency[]
+): NonNullable<FormConfig['methodFrequencies']> | null {
+	const source = record(value) ?? {};
+	const entries = PAYMENT_METHODS.flatMap((method) => {
+		const taken = vocabulary(source[method], offered);
+		return taken.length === 0 ? [] : [[method, taken] as const];
+	});
+	return entries.length === 0 ? null : Object.fromEntries(entries);
+}
+
+/**
  * the publishable key and the SDK it belongs to.
  *
  * neither field is a secret, by construction: both are embedded in public HTML on the org's own
@@ -437,11 +463,12 @@ export function readFormConfig(value: unknown): FormConfig | null {
 	const frequencies: readonly Frequency[] = vocabulary(source.frequencies, FREQUENCIES);
 	const payableCoins = coins(source.coins);
 	// a crypto rail with no coin to pick is one nothing can be quoted on, so it is not offered.
-	const paymentMethods: readonly PaymentMethod[] = vocabulary(
-		source.paymentMethods,
-		PAYMENT_METHODS
-	).filter((method) => method !== 'crypto' || payableCoins.length > 0);
+	const paymentMethods = rails(source.paymentMethods).filter(
+		(method) => method !== 'crypto' || payableCoins.length > 0
+	);
 	if (frequencies.length === 0 || paymentMethods.length === 0) return null;
+
+	const methodFrequencies = frequenciesByMethod(source.methodFrequencies, frequencies);
 
 	const turnstileSiteKey = text(source.turnstileSiteKey);
 	const altchaChallengeUrl = text(source.altchaChallengeUrl);
@@ -463,6 +490,7 @@ export function readFormConfig(value: unknown): FormConfig | null {
 		maxAmountMinor,
 		frequencies,
 		paymentMethods,
+		...(methodFrequencies === null ? {} : { methodFrequencies }),
 		feeCoverage: DONOR_DECIDES_FEE,
 		locale: text(source.locale) ?? FALLBACK_LOCALE,
 		orgLegalName,

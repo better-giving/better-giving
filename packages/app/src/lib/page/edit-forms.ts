@@ -38,6 +38,7 @@ import {
 	STATEMENT_MAX
 } from './catalog';
 import type { PageState } from './keys';
+import type { MonthlyOff } from './settings-form';
 
 export { AMOUNT_LABEL_MAX, CAMPAIGN_AMOUNTS_MAX };
 
@@ -381,8 +382,8 @@ export type DonationPageSettingsSeed = ProgramChoices & {
 		readonly open_on_monthly: boolean;
 		readonly dedication_on: boolean;
 	};
-	/** whether this deployment offers monthly gifts now. the choice is saved either way. */
-	readonly monthlyOffered: boolean;
+	/** why donors are offered no monthly gift now, or null. the choice is saved either way. */
+	readonly monthlyOff: MonthlyOff | null;
 };
 
 export type CampaignSettingsSeed = DonationPageSettingsSeed & { readonly hasBenefit: boolean };

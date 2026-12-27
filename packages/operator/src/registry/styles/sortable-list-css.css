@@ -1,0 +1,508 @@
+/* the registry's sortable tick list as plain css, no tailwind: one bordered box
+   with hairlines between its rows, each row a checkbox, a label that fills the
+   row, and a grip at the end that sortable-list-css.js drags and moves. the
+   box is checkbox-css's .ds-checkbox, the grip bare-icon-button-css's
+   .ds-icon-bare. the checkbox and the grip sit on the label's first line
+   however the label wraps. reads only the variables the `variables` item
+   declares. sortable-list-css.test.tsx renders the React `SortableList` beside
+   it and asserts the same computed look in light and dark, for the default and
+   example themes. `.ds-sortable-cols`, which the React item doesn't have, lays
+   the same rows out with one to three ticks each, in columns under a heading row.
+
+   the spacing step, the type size and the easings live only in tailwind's
+   theme; they are declared here under ds- names with the same values, and the
+   test holds them equal. */
+.ds-sortable {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
+  --ds-text-sm-lh: calc(1.25 / 0.875);
+  --ds-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ds-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  position: relative;
+}
+.ds-sortable-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  /* the rows' fills stop at the box's corners */
+  overflow: clip;
+  /* a dragged row rises over its neighbours, not over the page */
+  isolation: isolate;
+}
+.ds-sortable-row {
+  box-sizing: border-box;
+  position: relative;
+  /* the label's strip, at z-index -1, stays above this row's own fill */
+  isolation: isolate;
+  display: flex;
+  align-items: flex-start;
+  gap: calc(var(--ds-spacing) * 2);
+  min-block-size: calc(var(--ds-spacing) * 12);
+  padding-inline: calc(var(--ds-spacing) * 3);
+  background-color: var(--surface);
+  color: var(--gray-12);
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+  -webkit-user-select: none;
+  user-select: none;
+  transition-property: background-color, color;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ds-ease-out);
+}
+.ds-sortable-row:not(:last-child) {
+  border-block-end: 1px solid var(--hairline);
+}
+/* unticked: the row's words mute; its grip is off (`disabled`) */
+.ds-sortable-row:has(> input:not(:checked)) {
+  color: var(--gray-11);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ds-sortable-row:hover {
+    background-color: var(--gray-4);
+  }
+}
+.ds-sortable-row:active,
+.ds-sortable-row[data-ds-dragging] {
+  background-color: var(--gray-5);
+}
+
+/* one 20px line in 48px: the 14px above it, and for the 16px box 2px more, put
+   the label's first line, the box and the grip on one centre */
+.ds-sortable-label {
+  flex: 1;
+  min-inline-size: 0;
+  padding-block: calc(var(--ds-spacing) * 3.5);
+  overflow-wrap: break-word;
+  cursor: pointer;
+}
+/* the checkbox's side of the row is the label's too: the row's 12px, the 16px
+   box and the 8px gap. it lies under the box, which keeps its own presses and
+   its hover */
+.ds-sortable-label::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: calc(var(--ds-spacing) * 9);
+}
+.ds-sortable-row > .ds-checkbox {
+  margin-block: calc(var(--ds-spacing) * 4);
+}
+.ds-sortable-row > .ds-sortable-grip {
+  margin-block: calc(var(--ds-spacing) * 3.5);
+}
+.ds-sortable-grip:enabled {
+  cursor: grab;
+  /* a finger on the grip drags the row and never scrolls the page */
+  touch-action: none;
+}
+
+/* a drag: the script moves the rows by `translate`, the held one with the
+   pointer and the ones it passes by its height and the space between two rows */
+.ds-sortable-row[data-ds-dragging] {
+  z-index: 1;
+  outline: 1px solid var(--hairline);
+}
+.ds-sortable-row[data-ds-dragging] > .ds-sortable-grip:enabled {
+  cursor: grabbing;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ds-sortable-list[data-ds-sorting]
+    > .ds-sortable-row:not([data-ds-dragging]) {
+    transition: translate var(--duration-fast) var(--ds-ease-in-out);
+  }
+}
+
+/* tick columns: a box around a heading row and the list. the box is the grid;
+   the heading row, the list and each row are subgrids of it, so the ticks stand
+   in straight columns. the first column is as wide as its widest cell (mark,
+   name and what follows it), each tick column as wide as its heading, and the
+   grip's column 44px. with no room for that, a name wraps */
+.ds-sortable-cols {
+  --ds-sortable-ticks: 1;
+  --ds-sortable-grip-col: calc(var(--ds-spacing) * 11);
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns:
+    auto repeat(var(--ds-sortable-ticks), max-content)
+    var(--ds-sortable-grip-col);
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  background-color: var(--surface);
+  overflow: clip;
+}
+.ds-sortable-cols:has(> .ds-sortable-head > :nth-child(2)) {
+  --ds-sortable-ticks: 2;
+}
+.ds-sortable-cols:has(> .ds-sortable-head > :nth-child(3)) {
+  --ds-sortable-ticks: 3;
+}
+.ds-sortable-head,
+.ds-sortable-cols > .ds-sortable-list,
+.ds-sortable-cols .ds-sortable-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+.ds-sortable-head {
+  padding-block: calc(var(--ds-spacing) * 2.25);
+  border-block-end: 1px solid var(--hairline);
+  color: var(--gray-11);
+  font-size: calc(var(--ds-spacing) * 3.25);
+  line-height: calc(var(--ds-spacing) * 4.5);
+  text-align: center;
+}
+.ds-sortable-head > * {
+  box-sizing: border-box;
+  min-inline-size: calc(var(--ds-spacing) * 11);
+  padding-inline: var(--ds-spacing);
+}
+/* the corner over the names is empty */
+.ds-sortable-head > :first-child {
+  grid-column-start: 2;
+}
+.ds-sortable-cols > .ds-sortable-list {
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+/* a name is no press target here, so its row takes no hover or press fill */
+.ds-sortable-cols .ds-sortable-row {
+  align-items: stretch;
+  gap: 0;
+  padding-inline: 0;
+}
+.ds-sortable-cols .ds-sortable-row:not([data-ds-dragging]) {
+  background-color: var(--surface);
+}
+.ds-sortable-cols .ds-sortable-grip {
+  place-self: safe center;
+  margin: 0;
+}
+
+/* a row's first cell: a mark, the name, and what follows it. a name may run
+   --ds-sortable-overlap into the empty side of the first tick's cell */
+.ds-sortable-lead {
+  --ds-sortable-line: calc(var(--ds-text-sm) * var(--ds-text-sm-lh));
+  display: flex;
+  align-items: flex-start;
+  gap: calc(var(--ds-spacing) * 1) calc(var(--ds-spacing) * 2);
+  min-inline-size: 0;
+  margin-inline-end: calc(var(--ds-sortable-overlap, 0px) * -1);
+  padding-block: calc(var(--ds-spacing) * 3.5);
+  padding-inline-start: calc(var(--ds-spacing) * 3);
+}
+.ds-sortable-mark {
+  flex: none;
+  inline-size: calc(var(--ds-spacing) * 5);
+  block-size: calc(var(--ds-spacing) * 5);
+  object-fit: contain;
+}
+.ds-sortable-lead > [data-ds-name] {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+/* beside the name: centred on its first line whatever its own height, and up
+   to 24px of it leaves the row's height alone */
+.ds-sortable-lead > [data-ds-name] ~ * {
+  flex: none;
+  margin-block-end: calc(var(--ds-spacing) * -1);
+  translate: 0 calc(var(--ds-sortable-line) / 2 - 50%);
+}
+
+/* the whole cell presses its box */
+.ds-sortable-tick {
+  box-sizing: border-box;
+  display: grid;
+  place-items: safe center;
+  min-block-size: calc(var(--ds-spacing) * 12);
+}
+label.ds-sortable-tick {
+  cursor: pointer;
+}
+label.ds-sortable-tick:has(> :disabled, > [aria-disabled="true"]) {
+  cursor: not-allowed;
+}
+
+/* a tick's own word, the heading's: drawn on a card only */
+.ds-sortable-word {
+  display: none;
+}
+
+/* off: the row has boxes and none is ticked. the words mute; the mark and what
+   follows the name lose their color and fade, each as one picture; the grip is
+   off (`disabled`). the boxes stay as they are: a tick turns the row on */
+.ds-sortable-row:has(> .ds-sortable-tick > input):not(
+  :has(> .ds-sortable-tick > input:checked)
+) {
+  color: var(--gray-11);
+}
+.ds-sortable-row:has(> .ds-sortable-tick > input):not(
+    :has(> .ds-sortable-tick > input:checked)
+  )
+  > .ds-sortable-lead
+  > :is(.ds-sortable-mark, [data-ds-name] ~ *) {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+/* the list measures its own room, not the screen's */
+.ds-sortable:has(> .ds-sortable-cols) {
+  container: ds-sortable / inline-size;
+}
+
+/* a narrow place, a phone: no heading row and no box. each row is a card, and the
+   card is what the grip moves. its name leads, 16px and medium. each tick is a
+   small chip that carries its own word. the chips stand on a line of their own
+   8px under the name, one as well as three, so all cards are built the same. the
+   cards stand 12px apart */
+@container ds-sortable (width < 26rem) {
+  .ds-sortable-cols {
+    display: block;
+    inline-size: auto;
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    overflow: visible;
+  }
+  .ds-sortable-head {
+    display: none;
+  }
+  .ds-sortable-cols > .ds-sortable-list {
+    display: grid;
+    gap: calc(var(--ds-spacing) * 3);
+  }
+  /* 12px in from the card's edge on every side. over the name 8 of the 12 are
+     the lead's. under the chips a press area takes what it lacks to 44px, 12px at
+     the normal text size, and the card gives the rest */
+  .ds-sortable-cols .ds-sortable-row {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: calc(var(--ds-spacing) * 1.5);
+    min-block-size: 0;
+    padding-block: var(--ds-spacing)
+      calc(var(--ds-spacing) * 3 - max(0px, 44px - var(--ds-spacing) * 8));
+    padding-inline: calc(var(--ds-spacing) * 3) var(--ds-sortable-grip-col);
+    border: 0;
+    border-radius: var(--radius-card);
+  }
+  .ds-sortable-cols .ds-sortable-row:not([data-ds-dragging]) {
+    background-color: var(--gray-3);
+  }
+  /* held: the card lifts, with no line round it. forced colors drop the fills,
+     so there every card takes an edge */
+  .ds-sortable-cols .ds-sortable-row[data-ds-dragging] {
+    outline: 0;
+    box-shadow: var(--shadow-floating);
+  }
+  @media (forced-colors: active) {
+    .ds-sortable-cols .ds-sortable-row,
+    .ds-sortable-cols .ds-sortable-row[data-ds-dragging] {
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
+    }
+  }
+  /* the whole line, so the chips start on the next one */
+  .ds-sortable-cols .ds-sortable-lead {
+    --ds-sortable-line: calc(var(--ds-spacing) * 6);
+    flex-wrap: wrap;
+    inline-size: 100%;
+    margin: 0;
+    padding-block: calc(var(--ds-spacing) * 2) 0;
+    padding-inline: 0;
+    font-size: calc(var(--ds-spacing) * 4);
+    line-height: var(--ds-sortable-line);
+    font-weight: 500;
+  }
+  .ds-sortable-cols .ds-sortable-mark {
+    margin-block: calc(var(--ds-spacing) * 0.5);
+  }
+  /* the name stays beside its mark; what follows it goes under both when it
+     doesn't fit beside the name */
+  .ds-sortable-cols .ds-sortable-mark + [data-ds-name] {
+    max-inline-size: calc(100% - var(--ds-spacing) * 7);
+  }
+  .ds-sortable-cols .ds-sortable-lead > [data-ds-name] ~ * {
+    margin-block-end: 0;
+  }
+  /* halfway down the card, since it moves all of it */
+  .ds-sortable-cols .ds-sortable-grip {
+    position: absolute;
+    inset-block-start: calc(50% - var(--ds-spacing) * 2.5);
+    inset-inline-end: calc(var(--ds-spacing) * 3);
+  }
+
+  /* the press area, at least 44px tall. the native box fills it and isn't
+     drawn; the chip in it is 24px, 8px down */
+  .ds-sortable-cols .ds-sortable-tick {
+    position: relative;
+    align-items: start;
+    min-block-size: 44px;
+    padding-block-start: calc(var(--ds-spacing) * 2);
+  }
+  .ds-sortable-cols span.ds-sortable-tick {
+    display: none;
+  }
+  .ds-sortable-cols .ds-sortable-tick > .ds-checkbox {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    opacity: 0;
+    cursor: inherit;
+  }
+
+  /* the chip. off: choice-chip-css's edge, fill and ink. its 14px slot is for
+     the check or the lock; empty, it is shared out and the word is centered, so
+     no chip changes its width */
+  .ds-sortable-word {
+    --ds-chip-pad: calc(var(--ds-spacing) * 2);
+    --ds-chip-slot: calc(var(--ds-spacing) * 3.5);
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: safe center;
+    block-size: calc(var(--ds-spacing) * 6);
+    padding-inline: calc(var(--ds-chip-pad) + var(--ds-chip-slot) / 2);
+    border: 1px solid var(--gray-7);
+    border-radius: calc(infinity * 1px);
+    background-color: var(--surface);
+    color: var(--gray-12);
+    font-size: calc(var(--ds-spacing) * 3);
+    line-height: calc(var(--ds-spacing) * 4);
+    white-space: nowrap;
+    transition-property: color, background-color, border-color;
+    transition-duration: var(--duration-fast);
+    transition-timing-function: var(--ds-ease-out);
+  }
+  .ds-sortable-tick:active > .ds-sortable-word {
+    border-color: var(--gray-8);
+    background-color: var(--gray-4);
+  }
+
+  /* on: the tint, its edge and a check */
+  .ds-checkbox:checked + .ds-sortable-word {
+    padding-inline: var(--ds-chip-pad);
+    border-color: var(--accent-7);
+    background-color: var(--secondary);
+    color: var(--accent-12);
+  }
+  /* pressed or hovered: not in forced colors, where the chip keeps the
+     highlight */
+  @media (forced-colors: none) {
+    .ds-sortable-tick:active
+      > .ds-checkbox:checked:not(:disabled, [aria-disabled="true"])
+      + .ds-sortable-word {
+      border-color: var(--accent-8);
+      background-color: var(--secondary-active);
+    }
+  }
+  /* checkbox-css's check, a size down, in a 14px slot */
+  .ds-checkbox:checked + .ds-sortable-word::before {
+    content: "";
+    box-sizing: border-box;
+    flex: none;
+    inline-size: calc(var(--ds-spacing) * 1.25);
+    block-size: calc(var(--ds-spacing) * 2);
+    margin-block-start: calc(var(--ds-spacing) * -0.5);
+    margin-inline-start: calc(var(--ds-spacing) * 0.5);
+    margin-inline-end: calc(var(--ds-chip-slot) - var(--ds-spacing) * 1.75);
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    rotate: 45deg;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .ds-sortable-tick:hover:not(:active) > .ds-sortable-word {
+      border-color: var(--gray-8);
+      background-color: var(--gray-2);
+    }
+  }
+  @media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+    .ds-sortable-tick:hover:not(:active)
+      > .ds-checkbox:checked:not(:disabled, [aria-disabled="true"])
+      + .ds-sortable-word {
+      border-color: var(--accent-8);
+      background-color: var(--secondary-hover);
+    }
+  }
+
+  /* can't change (`aria-disabled`): a gray a step over the card's, with no edge,
+     and no hover or press look. off, a lock stands in the check's slot; on, the
+     check stays */
+  .ds-sortable-tick
+    > .ds-checkbox:is(:disabled, [aria-disabled="true"])
+    + .ds-sortable-word {
+    padding-inline: var(--ds-chip-pad);
+    border-color: transparent;
+    background-color: var(--gray-4);
+    color: var(--gray-11);
+  }
+  .ds-checkbox:is(:disabled, [aria-disabled="true"]):not(:checked)
+    + .ds-sortable-word::before {
+    content: "";
+    flex: none;
+    inline-size: calc(var(--ds-spacing) * 2.5);
+    block-size: calc(var(--ds-spacing) * 2.5);
+    margin-inline-end: calc(var(--ds-chip-slot) - var(--ds-spacing) * 2.5);
+    background-color: currentColor;
+    /* lucide's lock */
+    mask:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='11' x='3' y='11' rx='2'/%3E%3Cpath d='M7 11V7a5 5 0 0 1 10 0v4'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+
+  .ds-checkbox:focus-visible + .ds-sortable-word {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  /* forced colors flatten the fills: on takes the system highlight, a locked
+     chip the system's gray, and the lock keeps its ink */
+  @media (forced-colors: active) {
+    .ds-checkbox:checked:not(:disabled, [aria-disabled="true"])
+      + .ds-sortable-word {
+      forced-color-adjust: none;
+      border-color: Highlight;
+      background-color: Highlight;
+      color: HighlightText;
+    }
+    .ds-sortable-tick
+      > .ds-checkbox:is(:disabled, [aria-disabled="true"])
+      + .ds-sortable-word {
+      border-color: GrayText;
+      color: GrayText;
+    }
+    .ds-checkbox:is(:disabled, [aria-disabled="true"]):not(:checked)
+      + .ds-sortable-word::before {
+      forced-color-adjust: none;
+      background-color: GrayText;
+    }
+  }
+}
+/* under 304px the cards reach 8px past the root on each side, and what stands
+   in them keeps to the root's own edges. the chips draw in, so three still share
+   a line at 254px */
+@container ds-sortable (width < 19rem) {
+  .ds-sortable-cols {
+    --ds-sortable-grip-col: calc(var(--ds-spacing) * 10);
+  }
+  .ds-sortable-cols > .ds-sortable-list {
+    margin-inline: -8px;
+  }
+  .ds-sortable-cols .ds-sortable-row {
+    column-gap: var(--ds-spacing);
+    padding-inline-start: calc(var(--ds-spacing) * 2);
+  }
+  .ds-sortable-cols .ds-sortable-grip {
+    inset-inline-end: calc(var(--ds-spacing) * 2);
+  }
+  .ds-sortable-word {
+    --ds-chip-pad: calc(var(--ds-spacing) * 1.25);
+    --ds-chip-slot: calc(var(--ds-spacing) * 3);
+  }
+}

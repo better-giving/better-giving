@@ -47,7 +47,7 @@ const US_FLAG = { mark: 'flag', country: 'us', src: FLAG_SRC.us };
 const APPLE = { mark: 'apple', src: APPLE_SRC };
 
 describe('the unit pill', () => {
-	it('is drawn as nothing where the deployment offers its currency alone', () => {
+	it('is drawn as nothing where the form takes its currency alone', () => {
 		expect(unitPill(CONFIG, { coin: false, stock: false }, undefined)).toEqual({
 			state: 'none',
 			code: 'USD',
@@ -56,7 +56,7 @@ describe('the unit pill', () => {
 		});
 	});
 
-	it('names the kinds the deployment takes besides its currency until the donor picks', () => {
+	it('names the kinds the form takes besides its currency until the donor picks', () => {
 		const name = (offered: { coin: boolean; stock: boolean }) =>
 			unitPill(CONFIG, offered, undefined).name;
 

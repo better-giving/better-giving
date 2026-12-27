@@ -114,9 +114,10 @@ import {
 	missingPayerFields,
 	payerCoversFee,
 	OPENED_TRIBUTE,
-	givesOnce,
+	cadenceIsOpen,
+	frequenciesOn,
 	isInKind,
-	ONE_TIME_RAILS,
+	restingRail,
 	type AmountDecision,
 	type AmountDraft,
 	type FormValue,
@@ -132,7 +133,6 @@ import {
 	DONATION_STATES,
 	FREQUENCIES,
 	MAX_CONTRIBUTION_MINOR,
-	PAYMENT_METHODS,
 	type DonationStatus,
 	type FeeRule,
 	type FormConfig,
@@ -178,7 +178,7 @@ export type CheckoutInput = {
  * the amount draft a fresh flow starts on where the page asks for nothing (`openingDraft` below):
  * a cadence already chosen, and nothing else.
  *
- * one-time wherever the deployment offers it, and the first cadence it does offer where it does
+ * one-time wherever the form offers it, and the first cadence it does offer where it does
  * not. that is one expression rather than two, because `FREQUENCIES` (./v1.ts) puts one-time first
  * and ./connect.ts draws the cadences in that same order — so this is also the leftmost option on
  * the track, and a donor who reads nothing sees the chip standing where they would have put it.
@@ -188,7 +188,7 @@ export type CheckoutInput = {
  * refused for an amount they were never shown a default for. a form suggesting nothing seeds
  * nothing, because there is no figure the org offered to stand in.
  *
- * this is also how a deployment that enabled one cadence is served, and it is the same line rather
+ * this is also how a form that offers one cadence is served, and it is the same line rather
  * than a case of its own: there is nothing for such a donor to pick between, the card draws no
  * frequency control at all (`chooses` in ./views.ts), and the value that would have come back from
  * one comes from here. `AmountDraft.frequency` and `FormValue.frequency` are unchanged either way —
@@ -201,7 +201,7 @@ export type CheckoutInput = {
  * `undefined` where the config offers no cadence at all, which no config the machine is handed ever
  * is: `parseConfig` in ./config.ts returns `null` on an empty `frequencies`, and a card that fails
  * to parse never renders. the branch is kept because it is `find`'s answer rather than a state,
- * which is the reading `displayRail` below is under for the same reason.
+ * which is the reading `pickedMethod` below is under for the same reason.
  */
 function settledDraft(config: FormConfig): AmountDraft {
 	const frequency = FREQUENCIES.find((offered) => config.frequencies.includes(offered));
@@ -218,8 +218,11 @@ function settledDraft(config: FormConfig): AmountDraft {
  * monthly is taken only where the form offers it, because a cadence the deployment cannot charge is
  * never offered (CLAUDE.md, repeating gifts) — so the flag is dropped rather than seeding a chip the
  * card does not draw. the dedication opens exactly as `TOGGLE_TRIBUTE` opens it, on
- * `OPENED_TRIBUTE` with nothing typed. either is a starting point the donor changes with the same
- * events as ever, and nothing past this step can tell it from their own choice.
+ * `OPENED_TRIBUTE` with nothing typed. where the rail the step rests on at that cadence
+ * (`restingRail` in ./value.ts) is a coin or stock, it opens as the drawer's pick of it would leave
+ * the step (`onUnpicked`), since either is counted in a box of its own, but for the pick, which is
+ * the donor's to make (`cadenceIsOpen` in ./value.ts). each is a starting point the donor changes with the
+ * same events as ever, and nothing past this step can tell it from their own choice.
  *
  * a resumed flow takes it the same as a fresh one: the page load a bank returns to remembers
  * neither the donor's choice nor the page's, so a declined return that hands them the card again
@@ -228,14 +231,28 @@ function settledDraft(config: FormConfig): AmountDraft {
  * overrides none of it.
  */
 function openingDraft(input: CheckoutInput): AmountDraft {
-	const settled = settledDraft(input.config);
-	const { opening } = input;
-	const monthly = opening?.monthly === true && input.config.frequencies.includes('monthly');
-	return {
+	const { config, opening } = input;
+	const settled = settledDraft(config);
+	const monthly = opening?.monthly === true && config.frequencies.includes('monthly');
+	const draft: AmountDraft = {
 		...settled,
 		...(monthly ? { frequency: 'monthly' } : {}),
 		...(opening?.dedication === true ? { tribute: OPENED_TRIBUTE } : {})
 	};
+	return onUnpicked({ config, draft }, restingRail(config, draft.frequency, unitsOffered(input)));
+}
+
+/**
+ * the draft standing on `rail` as the step's own and not the donor's pick: a coin or stock takes a
+ * box of its own, and any other rail is what the step rests on already.
+ */
+function onUnpicked(
+	context: Pick<CheckoutContext, 'config' | 'draft'>,
+	rail: PaymentMethod | undefined
+): AmountDraft {
+	return rail === 'crypto' || rail === 'stock'
+		? { ...draftOnMethod(context, rail), method: undefined, displacedCadence: undefined }
+		: context.draft;
 }
 
 /**
@@ -375,11 +392,13 @@ export type CheckoutContext = {
 	 */
 	readonly refusedCoins: readonly string[];
 	/**
-	 * every processor that takes a repeating gift has said it never came up, while one taking a
-	 * one-time gift has not — `repeatingUnavailable` on the surface in ./embed/surface.ts, which says
-	 * it once. kept for the card's life: a processor that never came up does not come up later.
+	 * every processor that takes a repeating gift has said it never came up, or that it cannot start
+	 * one here, while one taking a one-time gift is still up — `repeatingUnavailable` on the surface
+	 * in ./embed/surface.ts, which says it once: the rails still up that take a gift made once, in
+	 * the form's order, and `null` until it does. kept for the card's life: neither answer changes
+	 * later.
 	 */
-	readonly repeatingUnavailable: boolean;
+	readonly repeatingUnavailable: readonly PaymentMethod[] | null;
 	/**
 	 * the payment surface's report that it never came up, held on a form whose first step also offers
 	 * a coin or stock (`unitsOffered`): the box carries money alone, so a gift in kind is still one to
@@ -751,7 +770,7 @@ export type CheckoutEvent =
 	| { readonly type: 'TELL_ORGANIZATION' }
 	| { readonly type: 'PAYMENT_UNAVAILABLE'; readonly failure: Failure }
 	| { readonly type: 'CHALLENGE_UNAVAILABLE'; readonly failure: Failure }
-	| { readonly type: 'REPEATING_UNAVAILABLE' }
+	| { readonly type: 'REPEATING_UNAVAILABLE'; readonly up: readonly PaymentMethod[] }
 	/** a payment surface's report of the wallets this device can pay with (`CheckoutContext.wallets`). */
 	| { readonly type: 'SET_WALLETS'; readonly wallets: readonly WalletMethod[] }
 	| { readonly type: 'MAKE_ONE_TIME' }
@@ -1110,19 +1129,6 @@ function flatTribute(tribute: FormValue['tribute']): Partial<QuoteRequest> {
 }
 
 /**
- * the rail the first step rests on where the form takes no card (`pickedMethod`): the first rail the
- * deployment offers, in the order ./v1.ts lists them.
- *
- * `undefined` where the config offers no rail at all, which no config the machine is handed ever is:
- * `parseConfig` in ./config.ts returns `null` on an empty `paymentMethods`, and a card that fails to
- * parse never renders. the branch is kept because it is `find`'s answer rather than a state — a
- * total return type is what would let it be dropped.
- */
-function displayRail(config: FormConfig): PaymentMethod | undefined {
-	return PAYMENT_METHODS.find((method) => config.paymentMethods.includes(method));
-}
-
-/**
  * the price of the payer's rail, or of the first step's pick before it, in the currency given in.
  * `undefined` where there is no rail yet or the config states no rule for it: `feeRules` is untrusted
  * JSON keyed by rail, and the type saying every rail has a rule does not make the response carry one.
@@ -1314,8 +1320,10 @@ export function pledgeIsOffered(
  * picking one is what makes the gift one-time. exported for ./connect.ts, which draws the pill off
  * it, so the pill and the guard on `SET_UNIT` are one answer.
  */
-export function unitsOffered(context: CheckoutContext): { coin: boolean; stock: boolean } {
-	const { config, ports } = context;
+export function unitsOffered({ config, ports }: Pick<CheckoutContext, 'config' | 'ports'>): {
+	coin: boolean;
+	stock: boolean;
+} {
 	const oneTime = config.frequencies.includes('one_time');
 	return {
 		coin:
@@ -1355,13 +1363,22 @@ export function pickedCurrency(context: CheckoutContext): FormCurrency {
 }
 
 /**
- * the rail the first step's button names: the drawer's pick, or card, which the step rests on, where
- * the form takes card and the first rail it does take where it does not.
+ * the rail the first step's button names: the donor's pick, the coin or stock the step opened on
+ * (`openingDraft`), or the one it rests on (`restingRail` in ./value.ts), so a cadence the first rail
+ * does not take moves the button to the first that does.
+ *
+ * `undefined` where no rail takes the gift, which no served config comes to: a cadence is served only
+ * beside a rail that takes a gift at it (`publishedConfig` in
+ * packages/app/src/lib/server/forms/published-config.ts).
  */
-export function pickedMethod(context: CheckoutContext): PaymentMethod | undefined {
+export function pickedMethod(
+	context: Pick<CheckoutContext, 'config' | 'draft'>
+): PaymentMethod | undefined {
 	const { config, draft } = context;
 	if (draft.method !== undefined) return draft.method;
-	return config.paymentMethods.includes('card') ? 'card' : displayRail(config);
+	if (draft.unit?.kind === 'coin') return 'crypto';
+	if (draft.unit?.kind === 'stock') return 'stock';
+	return restingRail(config, draft.frequency, { coin: false, stock: false });
 }
 
 /**
@@ -1375,15 +1392,12 @@ export function challengeAwaitsDonor(context: CheckoutContext): boolean {
 
 /**
  * whether the drawer may pick `method`: a rail the form takes, in the currency picked now
- * (`methodInCurrency` in ./currency.ts), a one-time rail (`ONE_TIME_RAILS` in ./value.ts) only on a
- * form taking a one-time gift, and a coin or stock only where the first step offers one
- * (`unitsOffered`).
+ * (`methodInCurrency` in ./currency.ts), at a cadence the form offers (`frequenciesOn` in ./value.ts),
+ * and a coin or stock only where the first step offers one (`unitsOffered`).
  */
 export function methodIsPickable(context: CheckoutContext, method: PaymentMethod): boolean {
 	if (!context.config.paymentMethods.includes(method)) return false;
-	if (ONE_TIME_RAILS.includes(method) && !context.config.frequencies.includes('one_time')) {
-		return false;
-	}
+	if (frequenciesOn(context.config, method).length === 0) return false;
 	if (!methodInCurrency(method, pickedCurrency(context).code).ok) return false;
 	const offered = unitsOffered(context);
 	if (method === 'crypto') return offered.coin;
@@ -1392,33 +1406,51 @@ export function methodIsPickable(context: CheckoutContext, method: PaymentMethod
 }
 
 /**
- * the draft once the drawer picks `method`. every other choice on the step stands. a coin or stock is
- * counted in a box of its own, which opens empty, and the gift is one-time while one is picked; the
- * amount of money is never touched by either, so the way back to money finds it, and the cadence the
- * pick displaced, as they were. the coin opens on the one the pill holds, else Bitcoin where it is
- * served, else the first by ticker; a stock opens naming no ticker (`'unit'` in ./value.ts).
+ * the draft once the drawer picks `method`. every other choice on the step stands, but for a cadence
+ * the rail is not taken at (`frequenciesOn` in ./value.ts): the gift moves to the first it is, and the
+ * next pick taken at the one displaced puts it back. a coin or stock is counted in a box of its own,
+ * which opens empty; the amount of money is never touched by either, so the way back to money finds it
+ * as it was. the coin opens on the one the pill holds, else Bitcoin where it is served, else the first
+ * by ticker; a stock opens naming no ticker (`'unit'` in ./value.ts).
  */
-function draftOnMethod(context: CheckoutContext, method: PaymentMethod): AmountDraft {
-	const { draft } = context;
+function draftOnMethod(
+	context: Pick<CheckoutContext, 'config' | 'draft'>,
+	method: PaymentMethod
+): AmountDraft {
+	const { config, draft } = context;
 	const { quantity: _quantity, displacedCadence, ...rest } = draft;
-	const displaced = givesOnce(draft) ? displacedCadence : draft.frequency;
+	const asked = displacedCadence ?? draft.frequency;
+	const taken = frequenciesOn(config, method);
+	const cadence =
+		asked === undefined || taken.includes(asked)
+			? { frequency: asked }
+			: { frequency: taken[0], displacedCadence: asked };
 	if (method === 'crypto' || method === 'stock') {
 		const unit: GiftUnit =
 			method === 'crypto'
 				? { kind: 'coin', coin: openingCoin(context) }
 				: { kind: 'stock', ticker: draft.unit?.kind === 'stock' ? draft.unit.ticker : '' };
 		if (sameUnit(draft.unit, unit)) return { ...draft, method };
-		return { ...rest, method, unit, frequency: 'one_time', displacedCadence: displaced };
+		return { ...rest, method, unit, ...cadence };
 	}
 	const { unit: _unit, ...money } = rest;
-	if (ONE_TIME_RAILS.includes(method)) {
-		return { ...money, method, frequency: 'one_time', displacedCadence: displaced };
-	}
-	return { ...money, method, frequency: displaced ?? draft.frequency };
+	return { ...money, method, ...cadence };
+}
+
+/**
+ * `draft` with a cadence some rail of money takes, once the donor is back on money from a coin or
+ * stock: the one it holds where such a rail takes it, else the form's first that one takes.
+ */
+function onMoney(config: FormConfig, draft: AmountDraft): AmountDraft {
+	const taken = (frequency: AmountDraft['frequency']) =>
+		restingRail(config, frequency, { coin: false, stock: false }) !== undefined;
+	return taken(draft.frequency)
+		? draft
+		: { ...draft, frequency: config.frequencies.find(taken) ?? draft.frequency };
 }
 
 /** the coin a crypto pick opens on — see `draftOnMethod`. */
-function openingCoin(context: CheckoutContext): string {
+function openingCoin(context: Pick<CheckoutContext, 'config' | 'draft'>): string {
 	const { draft, config } = context;
 	if (draft.unit?.kind === 'coin') return draft.unit.coin;
 	const coins = [...(config.coins ?? [])].sort((a, b) => a.ticker.localeCompare(b.ticker));
@@ -1456,7 +1488,32 @@ export function oneTimeIsOfferedInstead(snapshot: {
 /** a repeating gift committed to that no processor still up can take. */
 function repeatingIsRefused(context: CheckoutContext): boolean {
 	const frequency = context.fv?.frequency;
-	return context.repeatingUnavailable && frequency !== undefined && frequency !== 'one_time';
+	return (
+		context.repeatingUnavailable !== null && frequency !== undefined && frequency !== 'one_time'
+	);
+}
+
+/** the step `rail` grants a gift in the picked currency in, `undefined` where it takes the minor unit. */
+function grantStep(context: CheckoutContext, rail: PaymentMethod): number | undefined {
+	return feeRuleIn(context.config.currencies, pickedCurrency(context).code, rail)?.roundUpMinor;
+}
+
+/** whether `rail` takes the committed amount as it is, which a fund does not where it holds cents. */
+function takesAmount(context: CheckoutContext, rail: PaymentMethod): boolean {
+	const amountMinor = context.fv?.amountMinor ?? 0;
+	return roundUp(amountMinor, grantStep(context, rail)) === amountMinor;
+}
+
+/**
+ * the rail a repeating gift is made one-time on, of the ones whose processor is up: the one the donor
+ * is on, else the first in the form's order. one that takes the amount goes ahead of one that does not.
+ */
+function railStillUp(context: CheckoutContext): PaymentMethod | undefined {
+	const up = context.repeatingUnavailable ?? [];
+	const able = up.filter((rail) => takesAmount(context, rail));
+	const rails = able.length > 0 ? able : up;
+	const picked = pickedMethod(context);
+	return rails.find((rail) => rail === picked) ?? rails[0];
 }
 
 /** the coin amount on the draft as one estimate prices it, or `null` on any other draft. */
@@ -1522,15 +1579,11 @@ function heldOutOfBounds(context: CheckoutContext): number | null {
  */
 export function missingAmount(context: CheckoutContext): readonly AmountDecision[] {
 	const method = pickedMethod(context);
-	const rule =
-		method === undefined
-			? undefined
-			: feeRuleIn(context.config.currencies, pickedCurrency(context).code, method);
 	const missing = missingAmountDecisions(
 		context.draft,
 		context.config,
 		pricedMinor(context) ?? heldOutOfBounds(context),
-		rule?.roundUpMinor
+		method === undefined ? undefined : grantStep(context, method)
 	);
 	const { unit } = context.draft;
 	// a coin the account refused on this card is refused again (`refusedCoins`), so its amount is not
@@ -1836,10 +1889,10 @@ export const checkoutMachine = setup({
 		pricesWhatIsTyped: ({ context, event }) =>
 			event.type === 'COIN_PRICED' && samePricing(context.pricing, event),
 
-		/** a cadence the gift may take: any, except a repeating one on a one-time rail (`givesOnce`). */
+		/** a cadence the rail the donor picked takes, or any where they picked none. */
 		cadenceIsOpen: ({ context, event }) =>
 			event.type === 'SET_FREQUENCY' &&
-			(event.frequency === 'one_time' || !givesOnce(context.draft)),
+			cadenceIsOpen(context.config, context.draft, event.frequency),
 
 		// `amountIsDecided` and `payerFieldsAreGiven` are what a step's own Continue goes on by, and
 		// what `stepIsReachable` above asks of a mark pressed forwards. stated once as functions
@@ -1903,6 +1956,12 @@ export const checkoutMachine = setup({
 
 		/** the review step offering the gift as one-time — see `oneTimeIsOfferedInstead`. */
 		repeatingIsRefused: ({ context }) => repeatingIsRefused(context),
+
+		/** the same offer, where every rail still up grants whole dollars and the amount holds cents. */
+		oneTimeNeedsAnotherAmount: ({ context }) => {
+			const rail = railStillUp(context);
+			return repeatingIsRefused(context) && rail !== undefined && !takesAmount(context, rail);
+		},
 
 		/**
 		 * the donor on a fund's rail may open its window: a one-time gift of money and every field the
@@ -2119,6 +2178,16 @@ export const checkoutMachine = setup({
 
 		/** a rate pick the gift moved out of the row undone (`standingContribution` above). */
 		standContribution: assign({ contribution: ({ context }) => standingContribution(context) }),
+
+		/** the gift committed to made one-time, on the rail it can be paid by (`railStillUp` above). */
+		makeOneTime: assign({
+			draft: ({ context }) => ({
+				...context.draft,
+				frequency: 'one_time',
+				method: railStillUp(context)
+			}),
+			fv: ({ context }) => context.fv && { ...context.fv, frequency: 'one_time' }
+		}),
 
 		/** the contribution box left, or a press made over it (`committedContribution` above). */
 		commitContribution: assign({
@@ -2413,7 +2482,7 @@ export const checkoutMachine = setup({
 		heldChallenge: null,
 		coinRefusal: null,
 		refusedCoins: [],
-		repeatingUnavailable: false,
+		repeatingUnavailable: null,
 		paymentUnavailable: null,
 		employer: '',
 		employerRefusal: null,
@@ -2468,7 +2537,7 @@ export const checkoutMachine = setup({
 		 * review step reads it against whichever one they do (`oneTimeIsOfferedInstead`).
 		 */
 		REPEATING_UNAVAILABLE: {
-			actions: assign({ repeatingUnavailable: true })
+			actions: assign({ repeatingUnavailable: ({ event }) => event.up })
 		},
 		/** a surface's report of the device's wallets, which moves nothing. */
 		SET_WALLETS: {
@@ -2558,20 +2627,48 @@ export const checkoutMachine = setup({
 						coinRefusal: null
 					})
 				},
-				// a gift in kind is one-time only, so a repeating cadence is refused while one is picked:
-				// the track draws each repeating cadence `aria-disabled` and still sends this.
+				// a cadence the picked rail is not taken at is refused: the track draws it `aria-disabled` and
+				// still sends this. a coin or stock the step only opened on gives way to a repeating cadence
+				// instead, and the count typed under it goes too; it is stood on again at a cadence no rail of
+				// money takes.
 				SET_FREQUENCY: {
 					guard: 'cadenceIsOpen',
-					actions: assign({
-						draft: ({ context, event }) => ({ ...context.draft, frequency: event.frequency })
-					})
+					actions: [
+						assign(({ context, event }) => {
+							const {
+								unit,
+								quantity: _quantity,
+								displacedCadence: _displaced,
+								...money
+							} = context.draft;
+							const { frequency } = event;
+							if (isInKind(unit)) {
+								return frequency === 'one_time'
+									? { draft: { ...context.draft, frequency } }
+									: { draft: { ...money, frequency }, coinRefusal: null };
+							}
+							const { config } = context;
+							const draft = { ...context.draft, frequency, displacedCadence: undefined };
+							return {
+								draft:
+									pickedMethod({ config, draft }) === undefined
+										? onUnpicked(
+												{ config, draft },
+												restingRail(config, frequency, unitsOffered(context))
+											)
+										: draft
+							};
+						}),
+						'priceTyped'
+					]
 				},
 				/**
 				 * a unit picked. a different unit drops the typed quantity, which was a count of the old
-				 * one; picking the currency again restores no cadence the coin or stock displaced. the same
-				 * coin picked again over an amount no read has priced asks again (`priceTyped`). a ticker
-				 * named for a stock picked with none keeps the count typed under it. the drawer's pick
-				 * follows the unit, so a coin or stock picked here is the rail the step's button names.
+				 * one; picking the currency again restores no cadence the coin or stock displaced, which the
+				 * next drawer pick taken at it does. the same coin picked again over an amount no read has
+				 * priced asks again (`priceTyped`). a ticker named for a stock picked with none keeps the
+				 * count typed under it. the drawer's pick follows the unit, so a coin or stock picked here
+				 * is the rail the step's button names.
 				 */
 				SET_UNIT: {
 					guard: 'unitIsOffered',
@@ -2589,14 +2686,16 @@ export const checkoutMachine = setup({
 										: method === 'crypto' || method === 'stock'
 											? undefined
 											: method;
+							const draft: AmountDraft = {
+								...context.draft,
+								unit: event.unit,
+								method: rail,
+								...(changed ? { quantity: undefined } : {})
+							};
 							return {
-								draft: {
-									...context.draft,
-									unit: event.unit,
-									method: rail,
-									...(changed ? { quantity: undefined } : {}),
-									...(isInKind(event.unit) ? { frequency: 'one_time' as const } : {})
-								},
+								draft: isInKind(event.unit)
+									? { ...draft, frequency: 'one_time' as const }
+									: onMoney(context.config, draft),
 								coinRefusal: changed ? null : context.coinRefusal
 							};
 						}),
@@ -2660,11 +2759,11 @@ export const checkoutMachine = setup({
 				},
 				/**
 				 * the pill's currency picked. the amount keeps its number, and a rail the new currency does
-				 * not take (`methodInCurrency` in ./currency.ts) gives way to card, as the drawer offers it,
-				 * or on a form with no card to the first rail of money it offers that the new currency
-				 * takes, as the drawer would pick it (`draftOnMethod`), so a cadence a one-time rail
-				 * displaced comes back. a gift is never moved onto a coin or stock, and stays where it is
-				 * when no rail of money takes the new currency.
+				 * not take (`methodInCurrency` in ./currency.ts) gives way to the first rail of money the
+				 * form lists that it does take, one taken at the cadence on the draft ahead of the others, as
+				 * the drawer would pick it (`draftOnMethod`), so a cadence a pick displaced comes back. a gift
+				 * is never moved onto a coin or stock, and stays where it is when no rail of money takes the
+				 * new currency.
 				 */
 				SET_CURRENCY: {
 					guard: 'currencyIsOffered',
@@ -2674,9 +2773,14 @@ export const checkoutMachine = setup({
 							const next = { ...context, draft };
 							const method = pickedMethod(next);
 							if (method === undefined || methodInCurrency(method, event.currency).ok) return draft;
-							const fallback = (['card', ...context.config.paymentMethods] as const).find(
+							const pickable = context.config.paymentMethods.filter(
 								(rail) => rail !== 'crypto' && rail !== 'stock' && methodIsPickable(next, rail)
 							);
+							const cadence = draft.displacedCadence ?? draft.frequency;
+							const fallback =
+								pickable.find((rail) =>
+									frequenciesOn(context.config, rail).some((frequency) => frequency === cadence)
+								) ?? pickable[0];
 							return fallback === undefined ? draft : draftOnMethod(next, fallback);
 						}
 					})
@@ -3023,18 +3127,19 @@ export const checkoutMachine = setup({
 				/**
 				 * the donor taking the offer of a one-time gift in place of the repeating one no
 				 * processor still up can take. the step is entered again, so the attempt is begun
-				 * afresh and the estimate restated, and the one-time rails stand on it from this
-				 * reading on.
+				 * afresh and the estimate restated. the box stands the picked rail alone, so the gift
+				 * moves off one whose processor is down (`railStillUp`). an amount no rail still up takes
+				 * goes back to the first step, which refuses it.
 				 */
-				MAKE_ONE_TIME: {
-					guard: 'repeatingIsRefused',
-					target: 'give',
-					reenter: true,
-					actions: assign({
-						draft: ({ context }) => ({ ...context.draft, frequency: 'one_time' }),
-						fv: ({ context }) => context.fv && { ...context.fv, frequency: 'one_time' }
-					})
-				},
+				MAKE_ONE_TIME: [
+					{ guard: 'oneTimeNeedsAnotherAmount', target: 'amount', actions: 'makeOneTime' },
+					{
+						guard: 'repeatingIsRefused',
+						target: 'give',
+						reenter: true,
+						actions: 'makeOneTime'
+					}
+				],
 				/**
 				 * the marks, and from the last step every move they offer is backwards and so
 				 * unconditional.

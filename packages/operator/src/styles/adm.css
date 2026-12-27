@@ -1431,6 +1431,13 @@
 		grid-row: 5;
 	}
 
+	/* the registry draws a refusal in body ink because the box over it turns red. a message with no
+	   red box beside it carries the red itself: an account that could not be read, or a group of
+	   checkboxes or radios, which keep their own edge when they are refused. */
+	:not(:has([aria-invalid='true']:not([type='checkbox'], [type='radio']))) > .adm-field__error {
+		color: var(--admin-tone-blocker-ink);
+	}
+
 	/* the same row drawn as a region with nothing on the screen in it (`status` and `statusSaid` in
 	   packages/operator/src/components/forms/Field.jsx): it is on the page so that its first words
 	   are a change a reader is told about, and it holds no room until it has words to see — the
@@ -2999,6 +3006,54 @@
 
 	.adm-fieldset > .adm-checkgroups + .adm-field__error {
 		margin-block-start: 0;
+	}
+
+	/* the ways to give, on the Payments screen and in a donation form's settings
+	   (packages/app/src/lib/admin/ways-to-give.tsx): a heading, then the registry's own list. the
+	   button that puts a form back on the site's stands beside the form's heading. */
+	.adm-ways {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--admin-space-6);
+	}
+
+	.adm-ways > h2 {
+		font-size: var(--admin-cardhead-size);
+		line-height: var(--admin-cardhead-lh);
+	}
+
+	.adm-ways__head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--admin-space-4);
+	}
+
+	.adm-ways:has(> h2) {
+		margin-block-end: var(--admin-space-6);
+	}
+
+	/* a name may run into the empty side of the first box's cell, up to 12px short of the box
+	   (--ds-sortable-overlap in ../registry/styles/sortable-list-css.usage.md). that side is as wide
+	   as the column's heading makes it. */
+	.adm-sortchecks {
+		--ds-sortable-overlap: 0.8125rem; /* raw-length-ok: a shape, measured off the heading. */
+	}
+
+	.adm-sortchecks--one {
+		--ds-sortable-overlap: var(--admin-space-5);
+	}
+
+	/* the wallets that come with a card gift, stacked beside its name: a hairline round each in place of the group's ring. */
+	.adm-wallets > * {
+		--ds-avatar-overlap: var(--admin-space-2);
+		border-color: var(--input);
+		box-shadow: none;
+	}
+
+	.adm-wallets__mark {
+		inline-size: 0.875rem; /* raw-length-ok: a shape, inside a 24px circle. */
+		block-size: 0.875rem; /* raw-length-ok: as above. */
 	}
 
 	/* a stated value is not a disabled input: a greyed control reads as something the
@@ -6347,17 +6402,14 @@
 		color: var(--admin-ink-muted);
 	}
 
-	/* 48px, a step between avatar-css's two nearest sizes. */
-	.adm-connect__apps > span {
-		--ds-avatar: calc(var(--ds-spacing) * 12);
-	}
-
 	/* OpenAI publishes its white mark for a black ground. */
 	.adm-connect__chatgpt {
 		background: black; /* raw-colour-ok: another company's own ground, which no theme moves. */
 	}
 
+	/* avatar-css sizes a logo's image without its padding, which would grow it past its tile. */
 	.adm-connect__inset {
+		box-sizing: border-box;
 		padding: var(--admin-space-3);
 	}
 
@@ -6478,11 +6530,8 @@
 	}
 
 	.adm-formedit__summary {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--admin-space-5) var(--admin-space-6);
+		display: grid;
+		gap: var(--admin-space-4);
 	}
 
 	.adm-formedit__who {
@@ -6524,6 +6573,19 @@
 	.adm-formedit__settings > *,
 	.adm-formedit__site > * {
 		min-inline-size: 0;
+	}
+
+	/* on a phone each way to give is a card with a 16px name, and a heading over them set at the
+	   body's 14px would read as smaller than what it names.
+	   raw-length-ok: 48rem is the breakpoint the other phone rules in this file share. */
+	@media (width < 48rem) {
+		.adm-formedit__settings :is(.adm-fieldset__legend, h3) {
+			font-family: var(--admin-font-display);
+			font-size: var(--admin-subhead-size);
+			font-weight: var(--admin-cardtitle-weight);
+			line-height: 1.5;
+			letter-spacing: normal;
+		}
 	}
 
 	.adm-formedit__archive {

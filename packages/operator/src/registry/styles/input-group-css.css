@@ -73,9 +73,7 @@
   min-inline-size: 0;
 }
 .ds-group-item > .ds-field-err {
-  --ds-text-xs-lh: calc(1 / 0.75);
   margin: 0;
-  line-height: var(--ds-text-xs-lh);
 }
 
 .ds-float-box {

@@ -127,10 +127,10 @@ describe('offeredCadences', () => {
 	/**
 	 * every processor read has to be able to collect a cadence before a donor is shown it.
 	 *
-	 * `FormConfig` in packages/form/src/v1.ts carries one flat list for the whole form and a donor
-	 * picks a cadence before a rail, so a cadence one processor cannot collect is one some donors
-	 * would pick and none of them could pay — and CLAUDE.md's repeating-gifts rule is that such a
-	 * cadence is not offered in the first place.
+	 * `frequencies` on `FormConfig` in packages/form/src/v1.ts is every rail's list but where staff
+	 * chose fewer for one (`methodFrequencies`), and a donor picks a cadence before a rail, so a
+	 * cadence one processor cannot collect is one some donors would pick and none of them could pay —
+	 * and CLAUDE.md's repeating-gifts rule is that such a cadence is not offered in the first place.
 	 */
 	it('offers a cadence only where every processor read can collect it', () => {
 		expect(offeredCadences({ stripe: { state: 'ready' }, paypal: { state: 'absent' } })).toEqual([

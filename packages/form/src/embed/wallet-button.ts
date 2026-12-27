@@ -65,7 +65,7 @@ export type WalletStripeLike = IntentConfirmer & {
 export type WalletSheet = PaymentReading & { readonly method: WalletMethod };
 
 export type WalletButtonOptions = {
-	/** the wallets the deployment offers. */
+	/** the wallets the form offers. */
 	readonly offered: readonly WalletMethod[];
 	readonly mode: 'payment' | 'subscription';
 	/** the `FormCurrency.code` the button opens in, before a sheet is shown. */
