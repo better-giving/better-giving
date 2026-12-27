@@ -120,8 +120,7 @@ export type Program =
  * cause on such a gift.
  *
  * a name for the absence, which is what puts it beside the two label tables above rather than in a
- * renderer: the option the form's picker rests on and the one a page's own program chooser draws are
- * one answer, and a second copy of these words is a page and a form that word it differently.
+ * renderer.
  *
  * it is not a member of anything and travels on no request — an absent `programId` is how the
  * endpoint is told this, so nothing is ever parsed back out of these words.

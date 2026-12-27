@@ -52,7 +52,6 @@ export async function readFormPreview(
 				kind: 'form',
 				config,
 				reserve: giftFormReserve(config, {
-					programOnPage: false,
 					openTribute: false,
 					openMonthly: false
 				})

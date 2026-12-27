@@ -6,11 +6,11 @@ import type { PageType } from '../page/keys';
 import { PageView, type PageViewProps } from './page-view';
 import { EndedCampaignPage, PlainPage } from './plain-page';
 
-// the images a page draws beside its own photos, through the renderer: the organisation's logo in
-// the site nav and a program's photo on its chooser option — and the logo on an ended campaign's
-// screen, which is drawn beside the renderer rather than by it. every one is drawn from the
-// deployment's image route by its stored id, and the cover and the photos beside it draw as plain
-// photos with nothing captioning them. how any of it looks is left to a person looking at it.
+// the images a page draws, through the renderer: the organisation's logo in the site nav, and the
+// cover and the photos, which draw as plain photos with nothing captioning them — and the logo on an
+// ended campaign's screen, which is drawn beside the renderer rather than by it. every one is drawn
+// from the deployment's image route by its stored id. how any of it looks is left to a person
+// looking at it.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -18,13 +18,6 @@ const ORG = 'Northside Neighbors';
 const LOGO = '0192a4c1-0000-7000-8000-00000000000a';
 const HERO = '0192a4c1-0000-7000-8000-000000000001';
 const IMAGE = '0192a4c1-0000-7000-8000-000000000002';
-
-const PROGRAMS = [
-	{ id: 'prog-food', name: 'Food pantry' },
-	{ id: 'prog-coats', name: 'Winter coats' },
-	{ id: 'prog-club', name: 'After-school club' }
-];
-const PHOTOS = { 'prog-food': 'img-food', 'prog-coats': 'img-coats', 'prog-club': 'img-club' };
 
 function parsed(type: PageType, input: unknown): Page {
 	const result = parsePage(type, input);
@@ -52,9 +45,7 @@ function props(type: PageType, shown: Page, over: Partial<PageViewProps> = {}): 
 		sharing: { message: '', url: 'https://give.example.org/donate' },
 		goal: null,
 		money: { locale: 'en-US', currency: 'usd' },
-		programs: PROGRAMS,
-		programMode: 'choice',
-		donationBox: () => <div>the donation box</div>,
+		donationBox: <div>the donation box</div>,
 		...over
 	};
 }
@@ -153,52 +144,6 @@ describe('the logo in the site nav', () => {
 			);
 			expect(root.querySelector('.ds-site-nav')).toBeNull();
 		});
-	});
-});
-
-describe('program photos on the chooser', () => {
-	const options = (programPhotos: PageViewProps['programPhotos']) =>
-		[
-			...mount(
-				<PageView {...props('donation_page', donationPage(), { programPhotos })} />
-			).querySelectorAll('.page-choose-option')
-		].map((option) => ({
-			name: option.querySelector('.page-choose-name')?.textContent,
-			photo: option.querySelector('img')?.getAttribute('src') ?? null,
-			alt: option.querySelector('img')?.getAttribute('alt') ?? null
-		}));
-
-	it('every program with a photo: each drawn by its id, and where it’s needed most without one', () => {
-		expect(options(PHOTOS)).toEqual([
-			{ name: 'Where it’s needed most', photo: null, alt: null },
-			{ name: 'Food pantry', photo: '/image/img-food', alt: '' },
-			{ name: 'Winter coats', photo: '/image/img-coats', alt: '' },
-			{ name: 'After-school club', photo: '/image/img-club', alt: '' }
-		]);
-	});
-
-	it('no photos: every option as it has always drawn', () => {
-		expect(options(undefined).map((option) => option.photo)).toEqual([null, null, null, null]);
-		expect(options({}).map((option) => option.photo)).toEqual([null, null, null, null]);
-	});
-
-	it('a mix: only the programs with one', () => {
-		const mix = { 'prog-food': 'img-food', 'prog-club': 'img-club' };
-		expect(options(mix).map((option) => option.photo)).toEqual([
-			null,
-			'/image/img-food',
-			null,
-			'/image/img-club'
-		]);
-	});
-
-	it('a photo keyed to no program on the chooser draws nowhere', () => {
-		expect(options({ 'prog-archived': 'img-old' }).map((option) => option.photo)).toEqual([
-			null,
-			null,
-			null,
-			null
-		]);
 	});
 });
 

@@ -88,9 +88,7 @@ function props(profile: DonateProfile | null, over: Partial<PageViewProps> = {})
 		sharing: { message: '', url: 'https://give.example.org/donate' },
 		goal: null,
 		money: { locale: 'en-US', currency: 'USD' },
-		programs: [],
-		programMode: 'none',
-		donationBox: () => <div data-testid="box">the donation box</div>,
+		donationBox: <div data-testid="box">the donation box</div>,
 		donorMessages: WIRING,
 		profile,
 		...over
@@ -411,38 +409,19 @@ describe('the name and the EIN', () => {
 });
 
 describe('the page’s own heading', () => {
-	it('stands over the donation box as its heading, the words it was saved with', () => {
+	it.each([
+		['card', FULL],
+		['letter', LETTER],
+		['feature', FEATURE]
+	] as const)('stands over the %s’s donation box, the words it was saved with', (_, profile) => {
 		const page = { ...defaultDonationPage(), heading: 'Keep a family housed this winter' };
-		const box = part(draw(FULL, { page }), 'box');
+		const box = part(draw(profile, { page }), 'box');
 		expect(box?.querySelector('h2')?.textContent).toBe('Keep a family housed this winter');
 		expect(box?.firstElementChild?.tagName).toBe('H2');
 	});
 
 	it('draws no heading over the box where none is saved', () => {
 		expect(part(draw(FULL), 'box')?.querySelector('h2')).toBeNull();
-	});
-
-	it('stands over the program chooser where donors choose, so the order is heading, chooser, box', () => {
-		const page = { ...defaultDonationPage(), heading: 'Keep a family housed this winter' };
-		const programs = [
-			{ id: 'prog-food', name: 'Food pantry' },
-			{ id: 'prog-coats', name: 'Winter coats' }
-		];
-		for (const profile of [FULL, LETTER, FEATURE]) {
-			const root = draw(profile, { page, programs, programMode: 'choice' });
-			const heading = root.querySelector('main h2.page-profile-box-heading');
-			const question = part(root, 'chooser')?.querySelector('fieldset');
-			const box = part(root, 'box');
-			expect(root.querySelectorAll('main h2.page-profile-box-heading')).toHaveLength(1);
-			expect(heading?.textContent).toBe('Keep a family housed this winter');
-			if (heading == null || question == null || box == null) throw new Error('a part is missing');
-			expect(heading.compareDocumentPosition(question)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-			expect(order(root).filter((name) => name === 'chooser' || name === 'box')).toEqual([
-				'chooser',
-				'box'
-			]);
-			expect(box.querySelector('h2')).toBeNull();
-		}
 	});
 
 	it('reads in the preview, where the box under it is inert', () => {
@@ -503,7 +482,7 @@ describe('the preview’s stillness', () => {
 
 	it('lets a click outside the messages run its own handler with the preview off, and stops it in the preview', () => {
 		const onPress = vi.fn();
-		const donationBox = () => (
+		const donationBox = (
 			<button type="button" data-testid="outside" onClick={onPress}>
 				outside
 			</button>

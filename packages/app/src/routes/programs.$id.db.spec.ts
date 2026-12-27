@@ -199,7 +199,6 @@ describe('an active program at its address', () => {
 		const [donationPage] = await db.select().from(page).where(eq(page.type, 'donation_page'));
 		expect(answered.data.config.formId).toBe(donationPage?.formId);
 		expect(answered.data.config).not.toHaveProperty('program');
-		expect(markup(answered.data)).not.toContain('data-area="chooser"');
 	});
 
 	it('shares its own address, and names the program in the tab', async () => {

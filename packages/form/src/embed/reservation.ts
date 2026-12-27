@@ -125,11 +125,6 @@ export const PRE_UPGRADE_RESERVATION = `<style>\n${PRE_UPGRADE_RESERVATION_CSS.r
 /** what the page the element stands on decides about its first step. */
 export type PageChoices = {
 	/**
-	 * the page holds the program rather than the form: a chooser of its own beside the card (the
-	 * `program` attribute) or a program page's own (`program-id`), so the form draws no select.
-	 */
-	readonly programOnPage: boolean;
-	/**
 	 * the page mounts the element with `open-tribute`, so the dedication stands open on the first
 	 * step.
 	 */
@@ -153,8 +148,9 @@ export type PageChoices = {
  * has one, the cadences where there is more than one, the amount with its tiles' captions, the
  * program where the form draws one, the note and the dedication (its body too where the page opens
  * it), and the button with the other-methods trigger under it, wrapped onto a second line, its marks
- * after the last word, where the card is too narrow for the words and the marks on one. one thing it
- * takes as given: no wallet, whose rows only a device that supports one draws.
+ * after the last word, where the card is too narrow for the words and the marks on one. two things
+ * it takes as given: no wallet, whose rows only a device that supports one draws, and no program
+ * set on the element (`program`, `program-id`), which takes the select off the card.
  * "the first step’s height, reckoned before it mounts" in ../element.browser.spec.ts holds it to
  * the mounted card.
  *
@@ -177,7 +173,7 @@ export function firstStepHeight(
 			? [cadenceHeight(sheet, config.frequencies.length, card.content)]
 			: []),
 		amountHeight(sheet, config, card.content, opening),
-		...(choosesProgram(config, choices) ? [sheet.program] : []),
+		...(config.program?.mode === 'choice' ? [sheet.program] : []),
 		sheet.check,
 		sheet.check + (choices.openTribute ? tributeBodyHeight(sheet, card.box) : 0),
 		sheet.action +
@@ -521,11 +517,6 @@ function captionLines(words: string, room: number, size: number, weight: FaceWei
 		}
 	}
 	return lines;
-}
-
-/** whether the form draws the program select: a cause to pick, and a page that holds none. */
-function choosesProgram(config: FormConfig, choices: PageChoices): boolean {
-	return config.program?.mode === 'choice' && !choices.programOnPage;
 }
 
 /**
