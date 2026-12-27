@@ -322,21 +322,20 @@ textarea[part~='field'] {
 }
 
 /*
- * the two widths the list reads below are zag's own names, written inline on the positioner once zag
- * has measured the box, and the list is on screen for a frame or more before that. so are the three
- * that zag's inline positioner style reads (`z-index: var(--z-index)`, `translate3d(var(--x), var(--y), 0)`),
- * which zag writes only while a list is open and placed and takes back off on close. until then the
- * positioner inherits all five, and an unprefixed custom property reaches through the shadow root
- * from whatever the host page set — so they are cut off at the positioner's parent, where nothing
- * but zag's inline write can put them back. `initial` leaves each unset, so a style reading one is
- * the property's own initial value (`z-index: auto`, `transform: none`), as on a page that names
- * none of them. a page rule matching the element itself outranks a `:host` rule, which is why the
- * cut is not made there.
+ * the four properties below are zag's own names, read by the inline style it gives the positioner:
+ * the box's width (`width: var(--reference-width)`), which it writes once it has measured the box,
+ * with the list on screen for a frame or more before that; and the three that place it
+ * (`z-index: var(--z-index)`, `translate3d(var(--x), var(--y), 0)`), which it writes only while a
+ * list is open and placed and takes back off on close. until then the positioner inherits all four,
+ * and an unprefixed custom property reaches through the shadow root from whatever the host page set
+ * — so they are cut off at the positioner's parent, where nothing but zag's inline write can put
+ * them back. `initial` leaves each unset, so a style reading one is the property's own initial value
+ * (`z-index: auto`, `transform: none`), as on a page that names none of them. a page rule matching
+ * the element itself outranks a `:host` rule, which is why the cut is not made there.
  */
 :has(> [data-scope='select'][data-part='positioner']),
 :has(> [data-scope='combobox'][data-part='positioner']) {
 	--reference-width: initial;
-	--available-width: initial;
 	--z-index: initial;
 	--x: initial;
 	--y: initial;
@@ -365,18 +364,14 @@ textarea[part~='field'] {
  * step-1 face are what set it over the card it stands in front of. it stands in the top layer
  * rather than on the card (../zag.ts).
  *
- * at least the box's own width (`--reference-width` is the box's, as zag measures it) and never
- * wider than the room the viewport leaves beside it (`--available-width`, zag's too): zag sizes the
- * wrapper to the list's longest line, and a cause an operator named at length would otherwise run
- * the list off a phone. capped, a row's words wrap in its first column. four and a half rows at
- * most, so the half row says there is more to scroll to; no token names a list's height, and the
- * rows are the token's. the margin is the step between the box and the list, on both ends
- * because the list opens under the box or over it by where there is room.
+ * as wide as its box (`sameWidth` in ../select.ts), so a cause an operator named at length wraps in
+ * its row and the list stays inside the card; the dedication's is the one that is wider
+ * (./layout.css). four and a half rows at most, so the half row says there is more to scroll to; no
+ * token names a list's height, and the rows are the token's. the margin is the step between the box
+ * and the list, on both ends because the list opens under the box or over it by where there is room.
  */
 [part~='select-list'] {
 	margin-block: var(--_sp1);
-	min-inline-size: var(--reference-width);
-	max-inline-size: var(--available-width);
 	max-block-size: calc(var(--_row-min) * 4.5);
 	overflow-y: auto;
 	padding: var(--_sp1);
@@ -396,6 +391,7 @@ textarea[part~='field'] {
 	padding: var(--_sp2) var(--_sp3);
 	border-radius: var(--_r-in);
 	font-size: var(--_t-md);
+	overflow-wrap: anywhere;
 	cursor: pointer;
 }
 

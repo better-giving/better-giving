@@ -4216,9 +4216,9 @@ describe('the list a closed choice opens', () => {
 		expect(getComputedStyle(row).cursor).toBe('move');
 	});
 
-	// an operator names the causes, and a long one is a list a phone cannot hold at its one line. the
-	// list stops at the room the viewport leaves it and the row's words wrap inside that.
-	it('keeps a long cause inside a phone’s width, wrapping its words', async () => {
+	// an operator names the causes, and a long one is wider than the card at its one line. the list
+	// keeps its box's width and the row's words wrap inside that.
+	it('keeps a long cause inside its box’s width, wrapping its words', async () => {
 		const held = [window.innerWidth, window.innerHeight] as const;
 		await browser.viewport(375, 812);
 		try {
@@ -4241,8 +4241,10 @@ describe('the list a closed choice opens', () => {
 			const list = row.closest<HTMLElement>("[part~='select-list']");
 
 			await vi.waitFor(() => {
-				expect(list?.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth);
-				expect(list?.getBoundingClientRect().left).toBeGreaterThanOrEqual(0);
+				expect(list?.getBoundingClientRect().width).toBeCloseTo(
+					box.getBoundingClientRect().width,
+					0
+				);
 			});
 			expect(row.scrollWidth).toBe(row.clientWidth);
 		} finally {

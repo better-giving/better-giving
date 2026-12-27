@@ -706,6 +706,14 @@ form {
 	display: grid;
 }
 
+/*
+ * the dedication's box shares its line with the name and is only as wide as its own words, which a
+ * row of the list, with its tick beside them, does not fit in. so this list is as wide as its rows.
+ */
+.dedication [data-scope='select'][data-part='content'] {
+	inline-size: max-content;
+}
+
 [data-scope='select'][data-part='item'] {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;

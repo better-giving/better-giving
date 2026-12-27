@@ -106,7 +106,7 @@ export function createSelect(
 				itemToString: (item) => item.label
 			}),
 			defaultValue: [value],
-			positioning: { placement: 'bottom-start', strategy: 'fixed', gutter: 0 },
+			positioning: { placement: 'bottom-start', strategy: 'fixed', gutter: 0, sameWidth: true },
 			onValueChange: ({ value: picked }) => {
 				const next = picked[0];
 				if (next !== undefined && next !== current?.value) current?.onChange(next);

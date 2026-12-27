@@ -993,13 +993,11 @@ describe('the closed choices on the amount step', () => {
 		expect(list.width).toBeCloseTo(at.width, 0);
 	});
 
-	// zag writes `--reference-width` and `--available-width` onto a list's positioner only once it has
-	// measured the box, and the list is on screen a frame before that. a host's own property of either
-	// name, inherited through the shadow root, would size every frame the list stands unmeasured in.
-	// each is planted past what any viewport is — wider than a screen, narrower than a word — so the
-	// case reads the same whatever viewport this pool is given.
+	// zag writes `--reference-width` onto a list's positioner only once it has measured the box, and the
+	// list is on screen a frame before that. a host's own property of that name, inherited through the
+	// shadow root, would size every frame the list stands unmeasured in. it is planted wider than any
+	// screen, so the case reads the same whatever viewport this pool is given.
 	const WIDE = '100000px';
-	const NARROW = '1px';
 	const opening = {
 		'the open list of causes': async () => {
 			const host = await mount(CHOICE);
@@ -1015,38 +1013,26 @@ describe('the closed choices on the amount step', () => {
 	};
 
 	for (const [name, open] of Object.entries(opening)) {
-		it(`sizes ${name} by its box and never by a host’s own zag widths`, async () => {
+		it(`sizes ${name} by its box and never by a host’s own --reference-width`, async () => {
 			const { page, root, box, press } = await open();
 			page.style.setProperty('--reference-width', WIDE);
-			page.style.setProperty('--available-width', NARROW);
 			const list = root.querySelector<HTMLElement>('[part~="select-list"]');
 			const positioner = list?.parentElement;
 			if (list === null || positioner === null || positioner === undefined)
 				throw new Error('no list');
 			const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-			const drawn: { width: number; min: string; max: string }[] = [];
+			const drawn: number[] = [];
 
 			press();
 			const unmeasured = () => positioner.style.getPropertyValue('--reference-width') === '';
 			for (let frames = 0; frames < 30 && unmeasured(); frames += 1) {
-				if (positioner.matches(':popover-open')) {
-					const style = getComputedStyle(list);
-					drawn.push({
-						width: list.getBoundingClientRect().width,
-						min: style.minInlineSize,
-						max: style.maxInlineSize
-					});
-				}
+				if (positioner.matches(':popover-open')) drawn.push(list.getBoundingClientRect().width);
 				await frame();
 			}
 			await placedList(root);
 
 			expect(drawn.length).toBeGreaterThan(0);
-			for (const { width, min, max } of drawn) {
-				expect(min).not.toBe(WIDE);
-				expect(max).not.toBe(NARROW);
-				expect(width).toBeLessThanOrEqual(window.innerWidth);
-			}
+			for (const width of drawn) expect(width).toBeLessThanOrEqual(window.innerWidth);
 			expect(list.getBoundingClientRect().width).toBeCloseTo(box.getBoundingClientRect().width, 0);
 		});
 
