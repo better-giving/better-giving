@@ -2,7 +2,6 @@ import { firstStepHeight } from '@better-giving/form/embed/reservation';
 import type { FormConfig } from '@better-giving/form/v1';
 import { describe, expect, it } from 'vitest';
 import { servedConfig } from '../../donate/hydrate-form.testing';
-import { pageDrawsChooser } from '../../page/chooser';
 import {
 	type GiftFormReserve,
 	giftFormReserve,
@@ -229,16 +228,5 @@ describe('the reserve a page request reuses', () => {
 		const newest = giftFormReserve(captioned(RESERVES_HELD), PLAIN);
 		expect(giftFormReserve(captioned(RESERVES_HELD), PLAIN)).toBe(newest);
 		expect(giftFormReserve(captioned(0), PLAIN)).not.toBe(oldest);
-	});
-});
-
-describe('the page’s own chooser', () => {
-	it.each([
-		['donation_page', 'choice', 2, true],
-		['donation_page', 'choice', 1, false],
-		['donation_page', 'pinned', 0, false],
-		['campaign', 'choice', 3, false]
-	] as const)('on a %s whose form is %s over %i programs: %s', (type, mode, programs, drawn) => {
-		expect(pageDrawsChooser(type, mode, programs)).toBe(drawn);
 	});
 });

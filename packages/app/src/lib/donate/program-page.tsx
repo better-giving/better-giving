@@ -45,7 +45,7 @@ export type ProgramPageProgram = {
 	readonly name: string;
 	/** plain text, a blank line between paragraphs; null where none is written. */
 	readonly description: string | null;
-	/** the program's photo as its stored image id, as the chooser's `programPhotos` holds it; null draws none. */
+	/** the program's photo as its stored image id; null draws none. */
 	readonly photoImageId: string | null;
 };
 

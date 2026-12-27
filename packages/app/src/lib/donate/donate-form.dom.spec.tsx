@@ -98,7 +98,7 @@ function mount(props: DonateFormProps) {
 describe('the server’s first html', () => {
 	it('writes the reserved box and no element in the form’s column, with the loader', () => {
 		const html = renderToString(
-			<DonateForm {...BOX} program="" programId="prog-food" openMonthly openTribute />
+			<DonateForm {...BOX} programId="prog-food" openMonthly openTribute />
 		);
 		expect(html).not.toContain('<bg-donate-form');
 		expect(html).toContain('<script src="/embed.js" async="">');
@@ -140,7 +140,7 @@ describe('the server’s first html', () => {
 describe('hydrating the server’s html', () => {
 	it('meets no mismatch where the element upgraded first, and mounts the element after', async () => {
 		const { host, recovered, complained } = await hydrateUpgraded(
-			<DonateForm {...BOX} program="" programId="prog-food" openMonthly openTribute />
+			<DonateForm {...BOX} programId="prog-food" openMonthly openTribute />
 		);
 		expect(recovered).toEqual([]);
 		expect(complained).not.toHaveBeenCalled();
@@ -148,7 +148,6 @@ describe('hydrating the server’s html', () => {
 		expect(forms).toHaveLength(1);
 		expect(elementAttributes(forms[0])).toEqual([
 			['form', CONFIG.formId],
-			['program', ''],
 			['program-id', 'prog-food'],
 			['open-monthly', ''],
 			['open-tribute', '']
@@ -164,44 +163,18 @@ describe('hydrating the server’s html', () => {
 		expect(heldBy(host)).toEqual(heldBy(html));
 		expect(heldBy(host)).toEqual(holding(RESERVE_HEIGHTS));
 	});
-
-	it('hands on the program the element reports once it mounts', async () => {
-		const onProgram = vi.fn();
-		const { host } = await hydrateUpgraded(<DonateForm {...BOX} onProgram={onProgram} />);
-		act(() => {
-			host
-				.querySelector('bg-donate-form')
-				?.dispatchEvent(
-					new CustomEvent('bg-donate:program', { detail: { programId: null, locked: false } })
-				);
-		});
-		expect(onProgram).toHaveBeenCalledExactlyOnceWith({ programId: null, locked: false });
-	});
 });
 
 describe('the mounted element', () => {
 	it('carries the attributes it is handed and drops the ones taken away', () => {
-		const { node, rerender } = mount({ ...BOX, program: '', openMonthly: true });
+		const { node, rerender } = mount({ ...BOX, openMonthly: true });
 		expect(node.getAttribute('form')).toBe(CONFIG.formId);
-		expect(node.getAttribute('program')).toBe('');
 		expect(node.getAttribute('open-monthly')).toBe('');
 		expect(node.hasAttribute('open-tribute')).toBe(false);
 		expect(node.hasAttribute('program-id')).toBe(false);
-		rerender({ ...BOX, program: 'prog-coats', openTribute: true });
-		expect(node.getAttribute('program')).toBe('prog-coats');
+		rerender({ ...BOX, openTribute: true });
 		expect(node.hasAttribute('open-monthly')).toBe(false);
 		expect(node.getAttribute('open-tribute')).toBe('');
-	});
-
-	it('hands on the program the element reports', () => {
-		const onProgram = vi.fn();
-		const { node } = mount({ ...BOX, onProgram });
-		act(() => {
-			node.dispatchEvent(
-				new CustomEvent('bg-donate:program', { detail: { programId: 'prog-food', locked: true } })
-			);
-		});
-		expect(onProgram).toHaveBeenCalledExactlyOnceWith({ programId: 'prog-food', locked: true });
 	});
 
 	it('loads the element through the same-origin loader and defines nothing itself', () => {

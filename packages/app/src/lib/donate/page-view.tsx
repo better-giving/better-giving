@@ -1,7 +1,5 @@
 import { type ReactNode, useEffect, useId } from 'react';
-import type { ProgramMode } from '../forms/program-modes';
 import type { Page } from '../page/catalog';
-import { pageDrawsChooser } from '../page/chooser';
 import { imageSrc } from '../page/image-src';
 import type { PageType } from '../page/keys';
 import { type ProfileShape, profileShape } from '../page/profile-shape';
@@ -17,12 +15,11 @@ import { GoalBar } from './sections/goal-bar';
 import { DonorMessages, type DonorMessagesWiring, MESSAGES_AREA } from './sections/messages';
 import { Photos } from './sections/photos';
 import { ProfileBanner, ProfileCover, ProfileMark, ProfileName } from './sections/profile';
-import { ProgramChooser } from './sections/program-chooser';
 import { Share } from './sections/share';
 import { Story } from './sections/story';
 import { Tiers } from './sections/tiers';
 import { Videos } from './sections/videos';
-import type { PageGoal, PageMoney, PageOrg, PageProgram, PageSharing } from './sections/types';
+import type { PageGoal, PageMoney, PageOrg, PageSharing } from './sections/types';
 import { SiteFooter } from './site-footer';
 import { isWordmark, MAIN_ID, SiteNav } from './site-nav';
 
@@ -48,8 +45,7 @@ import { isWordmark, MAIN_ID, SiteNav } from './site-nav';
 // - feature: the cover, the title, the lede, the goal, then the box, then the story, the tiers as
 //   cards, a strip of photos, the questions folded, and About us. wide, the cover runs the page's
 //   width with the title, lede and goal over it and the box over its right side.
-// - the Donation page: the title, the program chooser, then the box; About us. wide, the box stands
-//   beside the title and the chooser.
+// - the Donation page: the title, then the box; About us. wide, the box stands beside the title.
 // - the Donation page at `/`, and its preview, handed its profile head (`DonateProfile` in
 //   ./profile.ts): in place of its own layout, the card, the letter or the feature, picked from the
 //   profile's content as a campaign's is ($lib/page/profile-shape.ts).
@@ -60,10 +56,9 @@ import { isWordmark, MAIN_ID, SiteNav } from './site-nav';
 //   - feature: the cover, the logo, the name and the EIN, then the box, the videos, the messages
 //     as cards and About us as the closing band; wide, the cover runs the page's width with the
 //     words over its lower left and the box over its right side.
-//   a heading saved for the page heads the box there: over the program chooser where donors choose
-//   a program, over the card where they don't. the name is always drawn there, so the logo beside
-//   it says nothing of its own, and a logo the site nav would let stand in for the name is drawn
-//   whole at its own shape rather than in the square.
+//   a heading saved for the page heads the box there. the name is always drawn there, so the logo
+//   beside it says nothing of its own, and a logo the site nav would let stand in for the name is
+//   drawn whole at its own shape rather than in the square.
 //
 // while Supporter fundraisers is on (`fundraiserEntry`), the entry card that starts one stands after
 // the whole layout, on a campaign, the Donation page and under the profile head alike.
@@ -80,9 +75,8 @@ import { isWordmark, MAIN_ID, SiteNav } from './site-nav';
 // the site nav (./site-nav.tsx) stands over every page, the Donation page under its profile head
 // included. on the Donation page it draws the home link and no Donate link, since `/` is that
 // page; the check is the page's `type` below, so the Donation page's preview, which is not at
-// `/`, draws none either. a program's photo stands on its chooser option. every image arrives by
-// stored image id, drawn from the deployment's own image route and never from an address a page
-// carries.
+// `/`, draws none either. every image arrives by stored image id, drawn from the deployment's own
+// image route and never from an address a page carries.
 
 export type PageLook = {
 	/** lowercase `#rrggbb`, the page's only accent, or null for the registry's default accent. */
@@ -110,18 +104,8 @@ export type PageViewProps = {
 	/** a campaign's goal; null where it has none, and on the Donation page. */
 	readonly goal: PageGoal | null;
 	readonly money: PageMoney;
-	/** the active programs the box would offer, in their order. */
-	readonly programs: readonly PageProgram[];
-	readonly programMode: ProgramMode;
-	/** a program's photo on the chooser, as its stored image id, by the program's id. */
-	readonly programPhotos?: Readonly<Record<string, string>> | undefined;
-	/** the donation box, built by the route; `hideProgramSelect` is set where the chooser is drawn. */
-	readonly donationBox: (options: { readonly hideProgramSelect: boolean }) => ReactNode;
-	/** a pick on the program chooser: a program's id, or null for where it's needed most. */
-	readonly onProgramPick?: (id: string | null) => void;
-	readonly chosenProgramId?: string | null;
-	/** the chooser takes no pick: the gift it would change has already been asked for. */
-	readonly chooserLocked?: boolean;
+	/** the donation box, built by the route. */
+	readonly donationBox: ReactNode;
 	/**
 	 * the Donation page's profile head, which the route reads for the Donation page alone; null or
 	 * absent draws the Donation page's own layout.
@@ -205,26 +189,13 @@ export function PageView(props: PageViewProps) {
  * the donation box, inert in the preview, where a click on it opens the settings it draws. a
  * `heading` stands over the card, outside the inert part, so the preview reads it.
  */
-function Box({
-	props,
-	hideProgramSelect,
-	heading
-}: {
-	props: PageViewProps;
-	hideProgramSelect: boolean;
-	heading?: string | undefined;
-}) {
+function Box({ props, heading }: { props: PageViewProps; heading?: string | undefined }) {
 	return (
 		<div className="page-box" {...area('box')}>
-			<BoxHeading heading={heading} />
-			<div inert={props.preview ?? false}>{props.donationBox({ hideProgramSelect })}</div>
+			{heading === undefined ? null : <h2 className="page-profile-box-heading">{heading}</h2>}
+			<div inert={props.preview ?? false}>{props.donationBox}</div>
 		</div>
 	);
-}
-
-/** a heading saved for the Donation page, over what the donor meets first under the profile head. */
-function BoxHeading({ heading }: { heading: string | undefined }) {
-	return heading === undefined ? null : <h2 className="page-profile-box-heading">{heading}</h2>;
 }
 
 /**
@@ -271,7 +242,7 @@ function CampaignLayout(props: PageViewProps & { readonly shape: CampaignShape }
 				<Cover cover={shape.cover} imageSrc={imageSrc} />
 			</div>
 		);
-	const box = <Box props={props} hideProgramSelect={false} />;
+	const box = <Box props={props} />;
 	const storySection =
 		story === null ? null : (
 			<div {...area('story')}>
@@ -358,36 +329,11 @@ function CampaignLayout(props: PageViewProps & { readonly shape: CampaignShape }
 	}
 }
 
-/** whether the page draws the program chooser: the rule the loader sizes the form's reserve by. */
-const offersChoice = (props: PageViewProps): boolean =>
-	pageDrawsChooser(props.type, props.programMode, props.programs.length);
-
-/**
- * the program chooser, which stands only where `offersChoice`. a `heading` stands over it, so a
- * reader moving by heading lands ahead of the chooser's question rather than past it.
- */
-function Chooser({ props, heading }: { props: PageViewProps; heading?: string | undefined }) {
-	return (
-		<div {...area('chooser')}>
-			<BoxHeading heading={heading} />
-			<ProgramChooser
-				programs={props.programs}
-				chosen={props.chosenProgramId ?? null}
-				onPick={props.onProgramPick}
-				locked={props.chooserLocked ?? false}
-				domId="page"
-				photos={props.programPhotos}
-			/>
-		</div>
-	);
-}
-
 function ProfileLayout(
 	props: PageViewProps & { readonly profile: DonateProfile; readonly shape: ProfileShape }
 ) {
 	const { profile, donorMessages } = props;
 	const { layout, aboutUs } = props.shape;
-	const choosing = offersChoice(props);
 	const heading = props.page.heading.trim() === '' ? undefined : props.page.heading;
 	const who = (
 		<div className="page-profile-who" {...area('who')}>
@@ -402,12 +348,7 @@ function ProfileLayout(
 			</div>
 		</div>
 	);
-	const box = (
-		<>
-			{choosing ? <Chooser props={props} heading={heading} /> : null}
-			<Box props={props} hideProgramSelect={choosing} heading={choosing ? undefined : heading} />
-		</>
-	);
+	const box = <Box props={props} heading={heading} />;
 	const rail = (
 		<div className="page-profile-rail" {...area('rail')}>
 			{box}
@@ -473,14 +414,12 @@ function ProfileLayout(
 }
 
 function DonationLayout(props: PageViewProps) {
-	const choosing = offersChoice(props);
 	const { mission, vision } = props.org;
 	return (
 		<>
 			<div className="page-in page-layout">
 				<Heading props={props} />
-				{choosing ? <Chooser props={props} /> : null}
-				<Box props={props} hideProgramSelect={choosing} />
+				<Box props={props} />
 			</div>
 			{mission === null && vision === null ? null : (
 				<section className="page-about-area" data-area="about">

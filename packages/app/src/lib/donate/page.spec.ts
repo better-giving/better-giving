@@ -326,11 +326,10 @@ describe('every colour lands on the radix step for its job', () => {
 	const FEATURE = ".page[data-layout='feature']";
 	const HERO = `${FEATURE} .page-profile > .page-profile-who`;
 	const HERO_OVER_FILL = `${FEATURE} .page-profile-cover[data-cover='none'] + .page-profile-who`;
-	// the rail's own text, the box heading and the chooser's question, inherits the rail's ink.
+	// the rail's own text, the box heading, inherits the rail's ink.
 	const RAIL = `${FEATURE} .page-profile > .page-profile-rail`;
 	const RAIL_OVER_FILL = `${FEATURE} .page-profile-cover[data-cover='none'] ~ .page-profile-rail`;
 	const OVER_FILL = `${FEATURE} .page-layout[data-cover='logo'] .page-hero-words, ${FEATURE} .page-layout[data-cover='none'] .page-hero-words`;
-	const IDLE = ":not(:has(:checked, [aria-disabled='true']))";
 	const BORDER =
 		'6, 7 and 8: a plane’s edge, a control’s edge, that edge under the pointer, a brand edge and red 6 round a failure';
 	const RING =
@@ -355,7 +354,6 @@ describe('every colour lands on the radix step for its job', () => {
 				'.page-cover | background': 'slate-3',
 				'.page-cover-logo | background': 'slate-1',
 				".page-tiers[data-shape='cards'] .page-tier | background": 'slate-1',
-				'.page-choose .page-choose-option:has(:checked) | background': 'slate-1',
 				'.page-profile-banner | background': 'slate-3',
 				'.page-profile-cover | background': 'slate-3',
 				'.page-profile-logo | background': 'slate-1',
@@ -371,14 +369,6 @@ describe('every colour lands on the radix step for its job', () => {
 				'.page-program-photo | background': 'slate-3'
 			}
 		},
-		'3, 4 and 5: a control’s ground, its hover and its press': {
-			allowed: ['slate-3', 'slate-4', 'slate-5'],
-			at: {
-				'.page-choose-option | background': 'slate-3',
-				[`.page-choose .page-choose-option:hover${IDLE} | background`]: 'slate-4',
-				[`.page-choose .page-choose-option:active${IDLE} | background`]: 'slate-5'
-			}
-		},
 		[BORDER]: {
 			allowed: ['slate-6', 'slate-7', 'slate-8', 'brand-6', 'brand-7', 'brand-8', 'red-6'],
 			at: {
@@ -386,10 +376,6 @@ describe('every colour lands on the radix step for its job', () => {
 				".page[data-layout='card'] .page-layout::before | border": 'slate-6',
 				[`${WIDE} » .page[data-layout='card'] .page-layout | border`]: 'slate-6',
 				".page-tiers[data-shape='cards'] .page-tier | border": 'slate-6',
-				'.page-choose-option | border': 'slate-7',
-				[`.page-choose .page-choose-option:hover${IDLE} | border-color`]: 'slate-8',
-				[`.page-choose .page-choose-option:active${IDLE} | border-color`]: 'slate-8',
-				'.page-choose .page-choose-option:has(:checked) | border-color': 'brand-8',
 				'.page-profile-logo | border': 'slate-6',
 				[`${NARROW} » [data-shape='cards'] .page-messages-row | border`]: 'slate-6',
 				'.page-messages-plane | border': 'slate-6',
@@ -405,7 +391,6 @@ describe('every colour lands on the radix step for its job', () => {
 				'.page-ground a:not(.ds-btn):focus-visible, .page-faq-question:focus-visible | box-shadow':
 					'brand-8',
 				'.page-ground .page-share-button:focus-visible | box-shadow': 'brand-8',
-				'.page-choose-option:has(:focus-visible) | box-shadow': 'slate-1 brand-8',
 				'.page-messages-row:focus-visible | outline': 'brand-8',
 				'.page-profile-cover + .page-profile-who :is(.page-profile-logo, .page-profile-badge) | box-shadow':
 					'slate-1',
@@ -464,12 +449,6 @@ describe('every colour lands on the radix step for its job', () => {
 				"@media (hover: hover) and (pointer: fine) » .page-share-button[data-mark='bare']:not([data-copy='failed']):hover | color":
 					'slate-12',
 				".page-share-button[data-mark='bare']:not([data-copy='failed']):active | color": 'slate-12',
-				'.page-choose-option | color': 'slate-12',
-				'.page-choose-description | color': 'slate-11',
-				'.page-choose-mark | color': 'brand-11',
-				'.page-choose-option:has(:checked) .page-choose-name | color': 'brand-11',
-				".page-choose-option:has([aria-disabled='true']:not(:checked)) .page-choose-name | color":
-					'slate-11',
 				'.page-profile-ein | color': 'slate-11',
 				'.page-program-of | color': 'slate-11',
 				'.page-profile .page-about .page-label | color': 'slate-12',
@@ -1041,40 +1020,6 @@ describe('the ground and the wash', () => {
 	});
 });
 
-describe('the program options', () => {
-	it('edges an option in step 7 and in step 8 under a pointer and a press', () => {
-		expect(
-			page
-				.filter(({ at, decls }) => at.join() === '.page-choose-option' && decls.border)
-				.map(({ decls }) => decls.border)
-		).toEqual(['var(--_border) solid var(--_edge-control)']);
-		for (const state of [':hover', ':active'])
-			expect(
-				declared(
-					page,
-					`.page-choose .page-choose-option${state}:not(:has(:checked, [aria-disabled='true']))`
-				)['border-color']
-			).toBe('var(--_n8)');
-	});
-
-	it('dashes an unavailable option’s resting edge and draws no edge of its own', () => {
-		expect(declared(page, ".page-choose-option:has([aria-disabled='true']:not(:checked))")).toEqual(
-			{ 'border-style': 'dashed' }
-		);
-	});
-
-	it('marks the chosen option as the form marks a chosen tile: step 1, a brand-8 edge, brand-11 words', () => {
-		expect(declared(page, '.page-choose .page-choose-option:has(:checked)')).toEqual({
-			background: 'var(--_n1)',
-			'border-color': 'var(--_a8)'
-		});
-		expect(declared(page, '.page-choose-option:has(:checked) .page-choose-name').color).toBe(
-			'var(--_a11)'
-		);
-		expect(declared(page, '.page-choose-mark').color).toBe('var(--_a11)');
-	});
-});
-
 describe('the profile head’s box and logo', () => {
 	// happy-dom does no layout, so both are read off the sheet.
 	const WIDE = '@container page (min-width: 60rem)';
@@ -1090,10 +1035,9 @@ describe('the profile head’s box and logo', () => {
 		).toMatchObject({ 'grid-row': '1', 'align-self': 'start' });
 	});
 
-	it('leaves the rail’s own text to the rail’s ink, so the cover’s ink reaches the heading and the chooser’s question', () => {
+	it('leaves the rail’s own text to the rail’s ink, so the cover’s ink reaches the heading', () => {
 		const inked = page.filter(
-			({ at, decls }) =>
-				/\.page-(profile-box-heading|choose-legend)\b/.test(at.join(' » ')) && 'color' in decls
+			({ at, decls }) => /\.page-profile-box-heading\b/.test(at.join(' » ')) && 'color' in decls
 		);
 		expect(inked).toEqual([]);
 	});
