@@ -83,9 +83,7 @@
 /*
  * the press landed, and the surface answered the pointer. `scale` rather than a size, so no
  * neighbour moves, and a fill, an ink and an edge, which nothing else on the card is measured
- * against. an `aria-disabled` control does not move, as the registry takes its own press nudge off
- * one (`button.ds-btn[aria-disabled]` in ../registry/styles/button-css.css), whose `transform: none`
- * leaves `scale` alone.
+ * against.
  *
  * the `scale` is the one thing here that reads `--_move-press`; the fill, the ink and the edge are a
  * state arriving and read `--_move-state`, so a press moves the surface on one curve while what it
@@ -127,9 +125,9 @@
 	[part~='action'],
 	[part~='action-quiet'],
 	[part~='amount-option']:not(.tiles > label)
-):active:where(:not([aria-disabled='true'])),
-.segment > label:active:where(:not([aria-disabled='true'])) > span,
-.tiles > label:active:where(:not([aria-disabled='true'])) > span {
+):active,
+.segment > label:active > span,
+.tiles > label:active > span {
 	scale: 0.985;
 }
 

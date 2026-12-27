@@ -387,8 +387,8 @@ form {
 /*
  * the two presses at every width: Skip in a third of the row, then the send in two thirds, at the
  * registry's md tier (`EMPLOYER_CLASS` in ../employer-ask.ts). on a narrow card each takes the touch
- * floor as its height, for which the registry has no tier, and half the registry's side padding, which keeps
- * the send's label on one line on a phone. in a row too narrow for that the label wraps.
+ * floor as its height, for which the registry has no tier, and half the registry's side padding,
+ * which keeps the send's label on one line on a phone. in a row too narrow for that the label wraps.
  */
 .employer-actions {
 	display: grid;

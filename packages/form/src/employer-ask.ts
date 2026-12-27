@@ -67,12 +67,12 @@ const REFUSAL_ID = 'employer-problem';
 /**
  * the two presses at the registry's md tier rather than the large one the card's other actions take
  * (`REGISTRY_CLASS` in ./parts.ts): in two thirds of a narrow card's row, the large tier's type and
- * padding break `Send me the details` onto a second line. Skip is the ghost, so the one filled button
- * is the send.
+ * padding break `Send me the details` onto a second line. Skip is the secondary, whose fill and edge
+ * square the row off with the box over it, so the send is the one button in the primary fill.
  */
 export const EMPLOYER_CLASS = {
 	action: 'ds-btn ds-btn-primary',
-	'action-quiet': 'ds-btn ds-btn-ghost'
+	'action-quiet': 'ds-btn ds-btn-secondary'
 } as const;
 
 export function createEmployerAsk(doc: Document, handlers: EmployerAskHandlers): EmployerAskView {
