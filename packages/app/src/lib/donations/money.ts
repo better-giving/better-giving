@@ -1,12 +1,21 @@
+import {
+	type CurrencyUnit,
+	minorUnitDigits as digitsOf,
+	formatMinor as formatStatement,
+	formatOffer,
+	shownDigits
+} from '@better-giving/form/money';
+
 // how a stored amount is shown, in the one place both a `load` and a component may import from.
 //
 // money is stored as an integer number of minor units and every sum in this app is taken over
 // those integers; what happens here is the last step before a screen, and no result of it is ever
 // read back as a number.
 //
-// how wide a currency's minor unit is comes out of the same formatter the figure does, which is
-// what keeps a screen and the box an operator types into from disagreeing about how many decimal
-// places one gift has — `$lib/forms/amounts.ts` reads it from here for the boxes.
+// how wide a currency's minor unit is, is the donation form's own answer
+// (packages/form/src/money.ts): the decimals the currency states, else what `Intl` says of its
+// code. so a screen, the form and the box an operator types into never disagree about how many
+// decimal places one gift has — `$lib/forms/amounts.ts` reads it from here for the boxes.
 
 /**
  * the locale every figure in /admin is formatted in.
@@ -23,51 +32,46 @@ const DISPLAY_LOCALE = 'en-US';
 /**
  * how many minor units make one major unit, as a power of ten.
  *
- * two for most currencies, none for JPY, three for KWD — and it is read back out of the formatter
- * rather than assumed, because the assumption is what turns a ¥2,500 gift into ¥25.
- *
- * the type declares it optional — a formatter built without `style: 'currency'` may resolve no
- * digit count at all — and this one always resolves it. two is the exponent of every currency but a
- * handful, so it is the fallback that is wrong least often on a branch that is not reachable from
- * here.
+ * two for most currencies, none for JPY, three for KWD, and never assumed, because the assumption
+ * is what turns a ¥2,500 gift into ¥25.
  */
-export function minorUnitDigits(currency: string): number {
-	const format = new Intl.NumberFormat(DISPLAY_LOCALE, { style: 'currency', currency });
-	return format.resolvedOptions().maximumFractionDigits ?? 2;
+export function minorUnitDigits(currency: CurrencyUnit): number {
+	return digitsOf(DISPLAY_LOCALE, currency);
 }
 
 /**
  * a stored amount, as a screen shows it.
  *
- * the currency decides the exponent, and it is read back out of the formatter rather than assumed
- * to be two: JPY has none, and a yen amount divided by a hundred is a gift a hundredth of its size
- * with nothing on the page disagreeing about it.
+ * the currency decides the exponent (`minorUnitDigits` above): JPY has none, and a yen amount
+ * divided by a hundred is a gift a hundredth of its size with nothing on the page disagreeing about
+ * it.
  *
  * the division is the one and only place a stored amount becomes a float, and it is the last one —
  * the result is a string. the input is an integer well inside the exactly-representable range and
  * the quotient is rounded straight back to the currency's own digits, so the value shown is the
  * value stored. nothing computed here is ever added, compared or written back.
  *
- * `currency` is a three-letter code because the column's check constraint makes it one (see
+ * a stored code is three letters because the column's check constraint makes it one (see
  * `donation` in `$lib/server/db/schema.ts`); a code no currency uses formats as itself rather than
  * throwing, which is the right answer for a figure whose job is to be reconciled against a
  * statement.
  */
-export function formatMinor(amountMinor: number, currency: string): string {
-	const format = new Intl.NumberFormat(DISPLAY_LOCALE, { style: 'currency', currency });
-	return format.format(amountMinor / 10 ** minorUnitDigits(currency));
+export function formatMinor(amountMinor: number, currency: CurrencyUnit): string {
+	return formatStatement(amountMinor, DISPLAY_LOCALE, currency);
 }
 
 /**
  * `formatMinor`'s figure without its currency mark, for a cell that names the currency beside it.
  */
-export function formatMinorBare(amountMinor: number, currency: string): string {
+export function formatMinorBare(amountMinor: number, currency: CurrencyUnit): string {
 	const digits = minorUnitDigits(currency);
+	const unit = 10 ** digits;
+	const fraction = amountMinor % unit === 0 ? shownDigits(DISPLAY_LOCALE, currency) : digits;
 	const format = new Intl.NumberFormat(DISPLAY_LOCALE, {
-		minimumFractionDigits: digits,
-		maximumFractionDigits: digits
+		minimumFractionDigits: fraction,
+		maximumFractionDigits: fraction
 	});
-	return format.format(amountMinor / 10 ** digits);
+	return format.format(amountMinor / unit);
 }
 
 /**
@@ -79,15 +83,8 @@ export function formatMinorBare(amountMinor: number, currency: string): string {
  * they typed it, and decimals nobody wrote are what makes `$20.00` read as somebody else's number.
  * the arithmetic is `formatMinor`'s, and the same last step.
  */
-export function formatMinorBrief(amountMinor: number, currency: string): string {
-	const digits = minorUnitDigits(currency);
-	const whole = amountMinor % 10 ** digits === 0;
-	const format = new Intl.NumberFormat(DISPLAY_LOCALE, {
-		style: 'currency',
-		currency,
-		...(whole ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {})
-	});
-	return format.format(amountMinor / 10 ** digits);
+export function formatMinorBrief(amountMinor: number, currency: CurrencyUnit): string {
+	return formatOffer(amountMinor, DISPLAY_LOCALE, currency);
 }
 
 /** a stored amount rounded to whole major units, for a headline total: `$1,235` for `$1,234.56`. */
@@ -105,9 +102,9 @@ export function formatMinorWhole(amountMinor: number, currency: string): string 
  * how the whole part of a figure in `currency` is grouped on a screen: the separator, the size of
  * the group nearest the point, and the size of every group before it — `,` 3 3 for `$1,234,567`.
  *
- * read off the same formatter as the exponent, so a box an operator types in groups its digits the
- * way every figure beside it does. two sizes because a locale may group the rest more tightly than
- * the last group, as `en-IN`'s `12,34,567` does.
+ * read off the formatter that writes the figures, so a box an operator types in groups its digits
+ * the way every figure beside it does. two sizes because a locale may group the rest more tightly
+ * than the last group, as `en-IN`'s `12,34,567` does.
  */
 export function digitGrouping(currency: string): {
 	readonly separator: string;

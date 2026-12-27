@@ -149,6 +149,14 @@ describe('the reserve a page request reuses', () => {
 		suggestedAmountsMinor: [4_100, 8_100]
 	};
 	const WITH_YEN: FormConfig = { ...FOUR, currencies: [FOUR.currencies[0], YEN] };
+	/**
+	 * the dollars again as `CHF`, which this locale writes as its code and not a sign. the two differ
+	 * in nothing but the code.
+	 */
+	const WITH_TWIN: FormConfig = {
+		...FOUR,
+		currencies: [FOUR.currencies[0], { ...FOUR.currencies[0], code: 'CHF' }]
+	};
 
 	it.each([
 		['another cadence', FOUR, { ...FOUR, frequencies: ['one_time', 'monthly'] }, PLAIN],
@@ -162,6 +170,12 @@ describe('the reserve a page request reuses', () => {
 			'another gift currency',
 			FOUR,
 			{ ...FOUR, currencies: [{ ...FOUR.currencies[0], code: 'EUR' }] },
+			PLAIN
+		],
+		[
+			'the code alone of the currency the form opens on',
+			WITH_TWIN,
+			{ ...WITH_TWIN, openingCurrency: 'CHF' },
 			PLAIN
 		],
 		['a currency the form opens on', WITH_YEN, { ...WITH_YEN, openingCurrency: 'JPY' }, PLAIN],

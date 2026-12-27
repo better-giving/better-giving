@@ -8601,18 +8601,33 @@ describe('the first step’s ways to pay', () => {
 		expect(sheet(card).hidden).toBe(false);
 	});
 
-	it('names the currency picked on the success a host page hears', async () => {
+	// a rupiah is counted in hundredths here and in whole ones by `Intl`, so a host page reading the
+	// amount by `Intl` would count the gift a hundred times over.
+	it('names the currency picked, and its decimals, on the success a host page hears', async () => {
 		const heard: unknown[] = [];
 		const listener = (event: Event) => heard.push((event as CustomEvent).detail);
 		document.addEventListener('bg-donate:success', listener);
 		onTestFinished(() => document.removeEventListener('bg-donate:success', listener));
+		const [dollars] = DIRECTION.currencies;
+		const rupiah = {
+			...dollars,
+			code: 'IDR',
+			decimals: 2,
+			suggestedAmountsMinor: [40_000_000, 80_000_000],
+			maxAmountMinor: 80_000_000_000
+		};
 		const card = await direction({
+			config: { ...DIRECTION, currencies: [dollars, rupiah] },
 			ports: {
 				...PORTS_IN_KIND,
-				quote: async () => ({ paymentToken: 'pi_eur_secret_x', feeMinor: 0, totalMinor: 2000 })
+				quote: async () => ({
+					paymentToken: 'pi_idr_secret_x',
+					feeMinor: 0,
+					totalMinor: 40_000_000
+				})
 			}
 		});
-		await give(card, 'currency:EUR');
+		await give(card, 'currency:IDR');
 		press(card.all('[part~="frequency-option"] input')[0] as HTMLElement);
 		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
 		await throughDetails(card);
@@ -8621,7 +8636,13 @@ describe('the first step’s ways to pay', () => {
 		await settle();
 
 		expect(heard).toEqual([
-			{ formId: 'frm_a8x2k9', amountMinor: 2000, currency: 'EUR', frequency: 'one_time' }
+			{
+				formId: 'frm_a8x2k9',
+				amountMinor: 40_000_000,
+				currency: 'IDR',
+				decimals: 2,
+				frequency: 'one_time'
+			}
 		]);
 	});
 
@@ -9552,7 +9573,13 @@ describe('a crypto gift', () => {
 		await vi.advanceTimersByTimeAsync(DEPOSIT_POLL_MS);
 
 		expect(success).toEqual([
-			{ formId: 'frm_a8x2k9', amountMinor: null, currency: 'USD', frequency: 'one_time' }
+			{
+				formId: 'frm_a8x2k9',
+				amountMinor: null,
+				currency: 'USD',
+				decimals: 2,
+				frequency: 'one_time'
+			}
 		]);
 	});
 
@@ -10139,7 +10166,13 @@ describe('the events a host page hears', () => {
 
 		expect(card.text('.takeover [part~="heading"]')).toBe('Thank you');
 		expect(success).toEqual([
-			{ formId: 'frm_a8x2k9', amountMinor: 2606, currency: 'USD', frequency: 'one_time' }
+			{
+				formId: 'frm_a8x2k9',
+				amountMinor: 2606,
+				currency: 'USD',
+				decimals: 2,
+				frequency: 'one_time'
+			}
 		]);
 	});
 
@@ -10201,7 +10234,7 @@ describe('the events a host page hears', () => {
 		await settle();
 
 		expect(success).toEqual([
-			{ formId: 'frm_a8x2k9', amountMinor: null, currency: 'USD', frequency: null }
+			{ formId: 'frm_a8x2k9', amountMinor: null, currency: 'USD', decimals: 2, frequency: null }
 		]);
 	});
 
@@ -10392,7 +10425,7 @@ describe('the events a host page hears', () => {
 
 		expect(card.text('.takeover [part~="heading"]')).toBe('Thank you');
 		expect(success).toEqual([
-			{ formId: 'frm_a8x2k9', amountMinor: 2606, currency: 'USD', frequency }
+			{ formId: 'frm_a8x2k9', amountMinor: 2606, currency: 'USD', decimals: 2, frequency }
 		]);
 	});
 
