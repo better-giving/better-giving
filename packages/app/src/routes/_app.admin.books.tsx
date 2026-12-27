@@ -599,6 +599,19 @@ function CorrectionCard({
 						if (sending) event.preventDefault();
 					}
 				}}
+				// taken down while a try is out, so the same refusal twice is said twice.
+				refusal={
+					refusal && !sending ? (
+						// a write whose outcome could not be read is not called not posted: it may have
+						// landed and lost its answer, which is what the sentence itself says.
+						<Banner
+							tone="blocker"
+							word={refusal === held.unconfirmed ? 'Not confirmed' : 'Not posted'}
+						>
+							{refusal}
+						</Banner>
+					) : null
+				}
 				cancel="Cancel"
 				cancelProps={{ type: 'button', 'aria-disabled': sending || undefined, onClick: close }}
 				onDismiss={close}
@@ -648,17 +661,6 @@ function CorrectionCard({
 						rows={3}
 						{...boxProps(fields.note)}
 					/>
-					{/* taken down while a try is out, so the same refusal twice is said twice. */}
-					{refusal && !sending ? (
-						// a write whose outcome could not be read is not called not posted: it may have
-						// landed and lost its answer, which is what the sentence itself says.
-						<Banner
-							tone="blocker"
-							word={refusal === held.unconfirmed ? 'Not confirmed' : 'Not posted'}
-						>
-							{refusal}
-						</Banner>
-					) : null}
 				</Stack>
 			</Modal>
 		</Form>

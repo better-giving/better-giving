@@ -302,21 +302,21 @@ function DeleteConfirm({
 				title={`Delete ${row.name}?`}
 				danger="Delete program"
 				dangerProps={{ type: 'submit', ...held(deleting) }}
+				refusal={
+					refusal === undefined ? null : (
+						<Banner tone="blocker" word="Not deleted">
+							<MarkedText text={refusal} />
+						</Banner>
+					)
+				}
 				cancel="Cancel"
 				cancelProps={{ as: Link, to: SCREEN, preventScrollReset: true }}
 				onDismiss={() => navigate(SCREEN, { preventScrollReset: true })}
 			>
-				<div className="adm-stack">
-					<p className="adm-prose">
-						This can’t be undone. If a gift, form or campaign uses it,{' '}
-						{row.status === 'archived' ? 'it stays archived.' : 'it’s archived instead.'}
-					</p>
-					{refusal === undefined ? null : (
-						<Banner tone="blocker" word="Not deleted">
-							<MarkedText text={refusal} />
-						</Banner>
-					)}
-				</div>
+				<p className="adm-prose">
+					This can’t be undone. If a gift, form or campaign uses it,{' '}
+					{row.status === 'archived' ? 'it stays archived.' : 'it’s archived instead.'}
+				</p>
 			</Modal>
 		</Form>
 	);

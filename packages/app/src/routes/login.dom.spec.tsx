@@ -1,8 +1,8 @@
 import { ADMIN_USERNAME } from '@better-giving/operator/admin-password';
 import { type ReactNode, act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub, redirect } from 'react-router';
-import { expect, it, onTestFinished, vi } from 'vitest';
+import { createRoutesStub, data, redirect } from 'react-router';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import Login, { headers as loginHeaders } from './login';
 
 // what the sign-in button says about itself while the password is away being compared, and the two
@@ -469,4 +469,61 @@ it('reloads on a persisted pageshow while submitting and forwards loader headers
 	Object.defineProperty(persisted, 'persisted', { value: true });
 	window.dispatchEvent(persisted);
 	expect(reload).toHaveBeenCalledTimes(1);
+});
+
+describe('which press a refusal is said beside', () => {
+	const GOOGLE_FAILED = 'Google sign-in didn’t finish. Try again.';
+	const described = (root: HTMLElement) =>
+		[...root.querySelectorAll('button')].map((button) => [
+			button.textContent,
+			document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent
+		]);
+
+	function both(googleError: string | null): HTMLElement {
+		const Stub = createRoutesStub([
+			{
+				path: '/login',
+				Component: ({ actionData }) =>
+					createElement(Login as never, {
+						loaderData: {
+							orgName: 'Riverside Food Pantry',
+							passwordReset: false,
+							googleEnabled: true,
+							googleError
+						},
+						actionData,
+						params: {},
+						matches: []
+					}),
+				action: () =>
+					data(
+						{ form: { id: 'login', result: { status: 'error', error: { '': ['No way in.'] } } } },
+						{ status: 500 }
+					)
+			},
+			{ path: '/forgot', Component: () => null }
+		]);
+		return mount(createElement(Stub, { initialEntries: ['/login'] }));
+	}
+
+	it('says one the way back from Google carried beside Continue with Google', () => {
+		expect(described(both(GOOGLE_FAILED))).toEqual([
+			['Continue with Google', expect.stringContaining(GOOGLE_FAILED)],
+			['Sign in', undefined]
+		]);
+	});
+
+	it.each([
+		['Continue with Google', 0],
+		['Sign in', 1]
+	])('says one %s was answered with beside it alone', async (_, at) => {
+		const root = both(null);
+		await fillCredentials(root);
+		await act(async () => root.querySelectorAll('button')[at]?.click());
+		await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+		const said = described(root).map(([, words]) => words);
+		expect(said[at]).toContain('No way in.');
+		expect(said[1 - at]).toBeUndefined();
+	});
 });

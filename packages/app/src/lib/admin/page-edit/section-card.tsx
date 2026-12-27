@@ -241,7 +241,11 @@ export function SectionCard({
 					<footer ref={footer} inert={!open} className="adm-edit-footer">
 						<div className="ds-card-footer adm-actions">
 							{refusal && !pending ? (
-								<p className="adm-momentary adm-momentary--blocked" role="alert">
+								<p
+									className="adm-momentary adm-momentary--blocked"
+									id={`${form.id}-refusal`}
+									role="alert"
+								>
 									{retry ? (
 										<>
 											Not saved.<span className="adm-vh"> Try again.</span>
@@ -255,6 +259,7 @@ export function SectionCard({
 								form={form.id}
 								state={pending ? 'saving' : changed && (writing || held) ? 'pristine' : row}
 								saveLabel={retry ? 'Try again' : 'Save changes'}
+								describedBy={refusal && !pending ? `${form.id}-refusal` : undefined}
 								onDiscard={() => reset?.discard(form.id)}
 							/>
 						</div>

@@ -1,6 +1,5 @@
 import { Modal } from '@better-giving/operator/behaviour/Dialog';
-import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
-import { useId } from 'react';
+import { Refusal } from '$lib/admin/refusal';
 
 // the edit screens' questions, each a card over the screen that the caller puts up and takes down.
 //
@@ -8,34 +7,19 @@ import { useId } from 'react';
 // stands first, and Escape or a press on the ground is the way out the card names.
 //
 // the act holds its focus while it is in flight — `aria-disabled` and the press turned away, never
-// `disabled` — and a refusal it comes back with is said inside the card, in a region that is there
-// before it speaks and that the act is described by: the card is a modal, so anything said behind it
-// is behind an inert page.
+// `disabled` — and a refusal it comes back with is said inside the card, over the act: the card is a
+// modal, so anything said behind it is behind an inert page.
 
 /** a pressed act's props, held while its write is in flight. */
-function held(busy: boolean, act: () => void, describedBy: string | undefined) {
+function held(busy: boolean, act: () => void) {
 	return {
 		type: 'button' as const,
 		'aria-busy': busy,
 		'aria-disabled': busy || undefined,
-		'aria-describedby': describedBy,
 		onClick: () => {
 			if (!busy) act();
 		}
 	};
-}
-
-/** the refusal an act came back with, in the region that was waiting for it. */
-function Refusal({ id, text }: { readonly id: string; readonly text: string | null | undefined }) {
-	return (
-		<p className="adm-dialog__refusal" id={id} role="status">
-			{text ? (
-				<StatusWord register="momentary" blocked mark="circle-alert">
-					{text}
-				</StatusWord>
-			) : null}
-		</p>
-	);
 }
 
 type ResetConfirmProps = {
@@ -56,19 +40,18 @@ const SCREEN_HEADING = {
 };
 
 export function ResetConfirm({ resetting, onReset, onCancel, refusal }: ResetConfirmProps) {
-	const refusalId = useId();
 	return (
 		<Modal
 			title="Reset the Home page to default?"
 			danger="Reset to default"
-			dangerProps={held(resetting, onReset, refusal ? refusalId : undefined)}
+			dangerProps={held(resetting, onReset)}
+			refusal={<Refusal>{refusal}</Refusal>}
 			cancel="Cancel"
 			cancelProps={{ type: 'button', onClick: onCancel }}
 			fallbackFocus={SCREEN_HEADING}
 			onDismiss={onCancel}
 		>
 			<p className="adm-prose">Donors see the default page at once. This can’t be undone.</p>
-			<Refusal id={refusalId} text={refusal} />
 		</Modal>
 	);
 }
@@ -95,12 +78,12 @@ export function EndConfirm({
 	onCancel,
 	refusal
 }: EndConfirmProps) {
-	const refusalId = useId();
 	return (
 		<Modal
 			title={`End ${name}?`}
 			danger="End campaign"
-			dangerProps={held(ending, onEnd, refusal ? refusalId : undefined)}
+			dangerProps={held(ending, onEnd)}
+			refusal={<Refusal>{refusal}</Refusal>}
 			cancel="Cancel"
 			cancelProps={{ type: 'button', onClick: onCancel }}
 			fallbackFocus={SCREEN_HEADING}
@@ -116,7 +99,6 @@ export function EndConfirm({
 				)}{' '}
 				Monthly gifts started on it keep charging until they’re stopped.
 			</p>
-			<Refusal id={refusalId} text={refusal} />
 		</Modal>
 	);
 }
@@ -131,18 +113,17 @@ type DeleteConfirmProps = {
 
 /** Delete campaign, for one never published: that it is final. */
 export function DeleteConfirm({ name, deleting, onDelete, onCancel, refusal }: DeleteConfirmProps) {
-	const refusalId = useId();
 	return (
 		<Modal
 			title={`Delete ${name}?`}
 			danger="Delete campaign"
-			dangerProps={held(deleting, onDelete, refusal ? refusalId : undefined)}
+			dangerProps={held(deleting, onDelete)}
+			refusal={<Refusal>{refusal}</Refusal>}
 			cancel="Cancel"
 			cancelProps={{ type: 'button', onClick: onCancel }}
 			onDismiss={onCancel}
 		>
 			<p className="adm-prose">It was never published. This can’t be undone.</p>
-			<Refusal id={refusalId} text={refusal} />
 		</Modal>
 	);
 }

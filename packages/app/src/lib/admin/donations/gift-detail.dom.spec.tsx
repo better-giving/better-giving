@@ -321,7 +321,26 @@ describe('an answered press', () => {
 		expect(root.querySelector('.adm-banner__word')?.textContent).toBe('Marked filed');
 	});
 
-	it('reads a write that failed in the dialog while it is up, and on the page otherwise', () => {
+	it('describes the press that failed by why, and no other press', () => {
+		const said = 'This was not saved. Reload the page and try again.';
+		const { root } = screen({
+			result: {
+				error: said,
+				form: { id: 'match-filed', result: { status: 'error', error: {} } }
+			}
+		});
+
+		const described = [...(footer(root)?.querySelectorAll('button') ?? [])].map((button) => [
+			button.textContent,
+			document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent
+		]);
+		expect(described).toEqual([
+			['Mark filed', said],
+			['Mark matched', undefined]
+		]);
+	});
+
+	it('reads a void that failed in the dialog', () => {
 		const failed = { error: 'This gift has no match to void.' };
 
 		screen({ result: failed }, `${HERE}?confirm=void`);

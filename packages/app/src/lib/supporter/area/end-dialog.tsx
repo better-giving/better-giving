@@ -57,32 +57,40 @@ export function EndDialog({
 				{raised}
 			</p>
 			<p id={`${id}-body`}>{END_CONSEQUENCE}</p>
-			{refused && !sending ? (
-				<p className="sa-refused" role="alert">
-					<Mark name="alert" />
-					Couldn’t end it. Try again.
-				</p>
-			) : null}
-			<div className="ds-dialog-foot">
-				<Form
-					method="post"
-					className="ds-dialog-actions"
-					onSubmit={(event) => {
-						if (!press.claim()) event.preventDefault();
-					}}
-				>
-					<input type="hidden" name={INTENT} value={INTENTS.end} />
-					<button ref={cancel} type="button" className="ds-btn ds-btn-secondary" onClick={onCancel}>
-						Cancel
-					</button>
-					<button
-						type="submit"
-						className="ds-btn ds-btn-destructive"
-						aria-busy={sending || undefined}
+			<div className="sa-answer">
+				{refused && !sending ? (
+					<p className="sa-refused" id={`${id}-refusal`} role="alert">
+						<Mark name="alert" />
+						Couldn’t end it. Try again.
+					</p>
+				) : null}
+				<div className="ds-dialog-foot">
+					<Form
+						method="post"
+						className="ds-dialog-actions"
+						onSubmit={(event) => {
+							if (!press.claim()) event.preventDefault();
+						}}
 					>
-						End fundraiser
-					</button>
-				</Form>
+						<input type="hidden" name={INTENT} value={INTENTS.end} />
+						<button
+							ref={cancel}
+							type="button"
+							className="ds-btn ds-btn-secondary"
+							onClick={onCancel}
+						>
+							Cancel
+						</button>
+						<button
+							type="submit"
+							className="ds-btn ds-btn-destructive"
+							aria-busy={sending || undefined}
+							aria-describedby={refused && !sending ? `${id}-refusal` : undefined}
+						>
+							End fundraiser
+						</button>
+					</Form>
+				</div>
 			</div>
 		</Modal>
 	);

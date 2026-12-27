@@ -359,7 +359,8 @@ describe('hiding a message', () => {
 		});
 		const refusal = dialog()?.querySelector('[role="alert"]');
 		expect(refusal?.textContent).toBe('Couldn’t hide this message. Try again.');
-		expect(dialogButton('Hide message')?.getAttribute('aria-describedby')).toBe(refusal?.id);
+		const said = dialogButton('Hide message')?.getAttribute('aria-describedby') ?? '';
+		expect(document.getElementById(said)?.contains(refusal ?? null)).toBe(true);
 		expect(row(host, 'Maya R.')?.querySelector('[role="alert"]')?.textContent).toBe('');
 		// in the confirm's own ink rather than the attention hue: the circle-alert mark says it.
 		expect(refusal?.classList.contains('adm-dialog__refusal--ink')).toBe(true);

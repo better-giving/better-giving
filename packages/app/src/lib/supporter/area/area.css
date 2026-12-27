@@ -166,6 +166,10 @@
 	color: var(--destructive-subtle-fg);
 }
 
+.sa-row + .sa-refused {
+	margin-block-start: var(--_sp2);
+}
+
 .sa-saved {
 	display: inline-flex;
 	align-items: center;
@@ -397,6 +401,40 @@
 .sa-dialog > .ds-dialog-surface {
 	display: grid;
 	gap: var(--page-gap-item);
+}
+
+/* a dialog's buttons and, over the act that ends their row, why it did not land. under 40rem the pair
+   stacks with the act at the bottom, and the refusal stands between the two. */
+.sa-answer {
+	display: grid;
+}
+
+.sa-answer > .sa-refused {
+	justify-self: end;
+}
+
+.sa-answer > .sa-refused + .ds-dialog-foot {
+	margin-block-start: var(--_sp2);
+}
+
+@media (width < 40rem) {
+	.sa-answer > .sa-refused {
+		justify-self: auto;
+	}
+
+	.sa-answer > .sa-refused + .ds-dialog-foot,
+	.sa-answer > .sa-refused + .ds-dialog-foot > .ds-dialog-actions {
+		display: contents;
+	}
+
+	.sa-answer > .sa-refused + .ds-dialog-foot .ds-btn-secondary {
+		order: -1;
+		margin-block: var(--_sp3);
+	}
+
+	.sa-answer > .sa-refused + .ds-dialog-foot .ds-btn-destructive {
+		margin-block-start: var(--_sp2);
+	}
 }
 
 /* the page an end is asked about, quoted: its title over what it raised. */

@@ -147,30 +147,28 @@ export function Gifts({
 					</tbody>
 				</table>
 			</section>
-			<div className="sa-row">
-				{more ? (
-					<button
-						type="button"
-						className="ds-btn ds-btn-secondary ds-btn-sm"
-						aria-busy={asking === 'loading' || undefined}
-						aria-disabled={asking === 'loading' || undefined}
-						aria-describedby={asking === 'failed' ? failureId : undefined}
-						onClick={showMore}
-					>
-						Show more gifts
-					</button>
-				) : null}
-				<p className="sa-quiet" role="status">
-					{`Showing ${showing} of ${giftCount(counted)}`}
-				</p>
+			<div>
+				<div className="sa-row">
+					{more ? (
+						<button
+							type="button"
+							className="ds-btn ds-btn-secondary ds-btn-sm"
+							aria-busy={asking === 'loading' || undefined}
+							aria-disabled={asking === 'loading' || undefined}
+							aria-describedby={asking === 'failed' ? failureId : undefined}
+							onClick={showMore}
+						>
+							Show more gifts
+						</button>
+					) : null}
+					<p className="sa-quiet" role="status">
+						{`Showing ${showing} of ${giftCount(counted)}`}
+					</p>
+				</div>
 				{/* there before it speaks, so a failure is announced as it arrives. */}
-				<span
-					className={asking === 'failed' ? 'sa-refused' : undefined}
-					id={failureId}
-					role="alert"
-				>
+				<p className={asking === 'failed' ? 'sa-refused' : undefined} id={failureId} role="alert">
 					{asking === 'failed' ? MORE_FAILED : null}
-				</span>
+				</p>
 			</div>
 		</>
 	);

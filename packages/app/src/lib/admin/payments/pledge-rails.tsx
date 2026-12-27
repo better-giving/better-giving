@@ -299,34 +299,47 @@ function RailCard({
 							variant="primary"
 							aria-busy={busy || undefined}
 							aria-disabled={busy || undefined}
+							aria-describedby={saveRefused === undefined ? undefined : `${form.id}-refusal`}
 						>
 							Save
 						</Button>
 					)}
 					{/* mounted in every state, so the word arriving in it is a change a reader is told. */}
 					<p role="status">{saved ? <StatusWord register="momentary">Saved</StatusWord> : null}</p>
-					<button
-						ref={disableRef}
-						type="button"
-						className="ds-text-btn ds-text-btn-sm adm-actions__end"
-						onClick={() => {
-							setTurnedOn(false);
-							spendAnswers();
-							// a rail switched on and never saved is off on the server already: the press
-							// closes the card and posts nothing. one whose Save is out is posted, since
-							// that Save may land.
-							if (!enabled && !busy) return;
-							const body = new FormData();
-							const which = whichForm(offForm.id);
-							body.set(which.name, which.value);
-							off.submit(body, { method: 'post' });
-						}}
-					>
-						{disable}
-					</button>
+					{/* the refusal of each press stands under that press. */}
+					<div className="adm-actions__end">
+						<button
+							ref={disableRef}
+							type="button"
+							className="ds-text-btn ds-text-btn-sm"
+							aria-describedby={disableRefused === undefined ? undefined : `${offForm.id}-refusal`}
+							onClick={() => {
+								setTurnedOn(false);
+								spendAnswers();
+								// a rail switched on and never saved is off on the server already: the press
+								// closes the card and posts nothing. one whose Save is out is posted, since
+								// that Save may land.
+								if (!enabled && !busy) return;
+								const body = new FormData();
+								const which = whichForm(offForm.id);
+								body.set(which.name, which.value);
+								off.submit(body, { method: 'post' });
+							}}
+						>
+							{disable}
+						</button>
+						{disableRefused === undefined ? null : (
+							<div id={`${offForm.id}-refusal`}>
+								<FieldMessage>{disableRefused}</FieldMessage>
+							</div>
+						)}
+					</div>
+					{saveRefused === undefined ? null : (
+						<div className="adm-actions__under" id={`${form.id}-refusal`}>
+							<FieldMessage>{saveRefused}</FieldMessage>
+						</div>
+					)}
 				</div>
-				{saveRefused === undefined ? null : <FieldMessage>{saveRefused}</FieldMessage>}
-				{disableRefused === undefined ? null : <FieldMessage>{disableRefused}</FieldMessage>}
 			</save.Form>
 		</Section>
 	);

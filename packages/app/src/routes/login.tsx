@@ -9,9 +9,10 @@ import { MarkedText } from '@better-giving/operator/marked-text.react';
 import googleLogo from '@better-giving/operator/registry/styles/payment-logos/google.svg';
 import { getFormProps } from '@conform-to/react';
 import { APIError } from 'better-auth/api';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { data, Form, Link, redirect, useFormAction, useNavigation } from 'react-router';
 import { z } from 'zod';
+import { PressAnswer } from '$lib/admin/refusal';
 import { operatorLinks } from '$lib/admin/operator-links';
 import { LOGS_SAY_WHY } from '$lib/deployment-logs';
 import { useAdminForm } from '$lib/admin/use-admin-form';
@@ -540,10 +541,24 @@ function SignInScreen({
 		return () => window.removeEventListener('pageshow', onPageShow);
 	}, [submittingHere]);
 
-	// what a refused attempt says about the attempt as a whole, above the form. the sentence about
-	// the box is under the box and is the field's own. once the password form has been submitted,
-	// its own result supersedes any earlier `?google_error=` query banner.
+	// what a refused attempt says about the attempt as a whole, over the press that made it. the
+	// sentence about the box is under the box and is the field's own. once a press here has been
+	// answered, its own result supersedes any earlier `?google_error=`.
 	const refusal = form.errors?.[0] ?? (actionData === undefined ? googleError : null);
+	const refused = refusal ? (
+		<Banner tone="blocker" word="Not signed in">
+			<MarkedText text={refusal} />
+		</Banner>
+	) : null;
+	// both presses answer under the one form, so which of the two was last pressed is kept here. a
+	// `?google_error=` is the Google press's, landed on by its own way back.
+	const [pressedGoogle, setPressedGoogle] = useState(false);
+	if (submittingHere && pressedGoogle !== googleInFlight) setPressedGoogle(googleInFlight);
+	const viaGoogle = actionData === undefined || pressedGoogle;
+	const googleSaid = `${form.id}-google-refusal`;
+	const passwordSaid = `${form.id}-refusal`;
+	const googleRefused = viaGoogle ? refused : null;
+	const passwordRefused = viaGoogle ? null : refused;
 
 	const passwordForm = (
 		// no `action` attribute, so this posts to the current url and the `?next=` the gate
@@ -611,37 +626,41 @@ function SignInScreen({
 				    body, and `aria-busy` on a control nothing can reach announces to nobody. a second
 				    press while the first is in flight is stopped in the handler, because `aria-disabled`
 				    only announces the control as unavailable and stops no press. */}
-				{googleEnabled ? (
-					<Button
-						variant="primary"
-						size="field"
-						full
-						aria-disabled={busy || undefined}
-						aria-busy={signingIn || undefined}
-						onClick={(event) => {
-							if (busy) event.preventDefault();
-						}}
-					>
-						{SCREEN_TITLE}
-					</Button>
-				) : (
-					/* without Google sign-in, a lone submit stays in an action row: `.ds-btn` is
-					   `display: flex` (packages/operator/src/registry/styles/button-css.css) and `.adm-btn`
-					   sets no `display`, so a control placed directly in a `.adm-stack` would stretch to
-					   the track instead of sitting at content width. */
-					<div className="adm-actions">
+				<PressAnswer id={passwordSaid} refusal={passwordRefused}>
+					{googleEnabled ? (
 						<Button
 							variant="primary"
-							aria-disabled={signingIn || undefined}
+							size="field"
+							full
+							aria-describedby={passwordRefused ? passwordSaid : undefined}
+							aria-disabled={busy || undefined}
 							aria-busy={signingIn || undefined}
 							onClick={(event) => {
-								if (signingIn) event.preventDefault();
+								if (busy) event.preventDefault();
 							}}
 						>
 							{SCREEN_TITLE}
 						</Button>
-					</div>
-				)}
+					) : (
+						/* without Google sign-in, a lone submit stays in an action row: `.ds-btn` is
+						   `display: flex` (packages/operator/src/registry/styles/button-css.css) and `.adm-btn`
+						   sets no `display`, so a control placed directly in a `.adm-stack` would stretch to
+						   the track instead of sitting at content width. */
+						<div className="adm-actions">
+							<Button
+								variant="primary"
+								aria-describedby={passwordRefused ? passwordSaid : undefined}
+								aria-disabled={signingIn || undefined}
+								aria-busy={signingIn || undefined}
+								onClick={(event) => {
+									if (signingIn) event.preventDefault();
+								}}
+							>
+								{SCREEN_TITLE}
+							</Button>
+						</div>
+					)}
+				</PressAnswer>
 			</Stack>
 		</Form>
 	);
@@ -661,15 +680,11 @@ function SignInScreen({
 				<h1>{SCREEN_TITLE}</h1>
 			</Stack>
 
-			{/* the two report on different things and only one may show: the refusal is about the
-			    attempt just made and the reset about the press before this page was reached, so the
-			    refusal wins — a member told their password changed while being told this one did not
-			    match reads the wrong half first. */}
-			{refusal ? (
-				<Banner tone="blocker" word="Not signed in">
-					<MarkedText text={refusal} />
-				</Banner>
-			) : passwordReset ? (
+			{/* this and the refusal over a press report on different things and only one may show: the
+			    refusal is about the attempt just made and this about the press before this page was
+			    reached, so the refusal wins — a member told their password changed while being told
+			    this one did not match reads the wrong half first. */}
+			{passwordReset && refused === null ? (
 				<Banner tone="done" word="Password changed">
 					Sign in with your new password.
 				</Banner>
@@ -679,20 +694,23 @@ function SignInScreen({
 				<div className="adm-auth-methods">
 					<Form method="post">
 						<input type="hidden" name="intent" value="google" />
-						<Button
-							type="submit"
-							variant="default"
-							size="field"
-							full
-							aria-disabled={busy || undefined}
-							aria-busy={googleInFlight || undefined}
-							onClick={(event) => {
-								if (busy) event.preventDefault();
-							}}
-						>
-							<img className="adm-auth-google__mark" src={googleLogo} alt="" aria-hidden="true" />
-							<span>Continue with Google</span>
-						</Button>
+						<PressAnswer id={googleSaid} refusal={googleRefused}>
+							<Button
+								type="submit"
+								variant="default"
+								size="field"
+								full
+								aria-describedby={googleRefused ? googleSaid : undefined}
+								aria-disabled={busy || undefined}
+								aria-busy={googleInFlight || undefined}
+								onClick={(event) => {
+									if (busy) event.preventDefault();
+								}}
+							>
+								<img className="adm-auth-google__mark" src={googleLogo} alt="" aria-hidden="true" />
+								<span>Continue with Google</span>
+							</Button>
+						</PressAnswer>
 					</Form>
 					<div className="adm-auth-or" aria-hidden="true">
 						or

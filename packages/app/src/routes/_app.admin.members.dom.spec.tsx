@@ -174,12 +174,12 @@ async function flow(at: string, rows: Member[]): Promise<HTMLElement> {
 	return root;
 }
 
-function inviteRefused(email: string, sentence: string, status: number) {
+function inviteRefused(email: string, sentence: string, status: number, box = 'email') {
 	return data(
 		{
 			form: {
 				id: 'members-invite',
-				result: { status: 'error' as const, initialValue: { email }, error: { email: [sentence] } }
+				result: { status: 'error' as const, initialValue: { email }, error: { [box]: [sentence] } }
 			}
 		},
 		{ status }
@@ -411,13 +411,15 @@ describe('the invite and remove cards', () => {
 				await held;
 				return { members: [MARIA, DANA] };
 			},
-			() => inviteRefused(DANA.email, failed, 500)
+			() => inviteRefused(DANA.email, failed, 500, '')
 		);
 		await openInvite(root);
 		typeAddress(DANA.email);
 		await act(async () => control(card(), 'Add member').click());
 
 		await until(() => expect(card()?.textContent).toContain(failed));
+		const said = control(card(), 'Add member').getAttribute('aria-describedby') ?? '';
+		expect(document.getElementById(said)?.textContent).toBe(failed);
 		expect(reads).toBe(2);
 		expect(control(card(), 'Add member').hasAttribute('aria-busy')).toBe(false);
 		expect(rowOf(root, DANA)).toBeUndefined();

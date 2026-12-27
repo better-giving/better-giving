@@ -31,6 +31,7 @@ import {
 	useFetcher
 } from 'react-router';
 import { z } from 'zod';
+import { PressAnswer } from '$lib/admin/refusal';
 import { PICKER_LABELS } from '$lib/accounting/picker-labels';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { screenTitle } from '$lib/admin/screen-title';
@@ -673,13 +674,21 @@ function ConnectPress({ label }: { readonly label: string }) {
 	return (
 		<fetcher.Form method="post" className="adm-stack">
 			<input {...whichForm(CONNECT_FORM.id)} />
-			<div className="adm-actions">
-				<HeldButton busy={busy} variant="primary">
-					{label}
-				</HeldButton>
-			</div>
+			<PressAnswer
+				id={`${CONNECT_FORM.id}-refusal`}
+				refusal={refused === undefined ? null : <FieldMessage>{refused}</FieldMessage>}
+			>
+				<div className="adm-actions">
+					<HeldButton
+						busy={busy}
+						variant="primary"
+						describedBy={refused === undefined ? undefined : `${CONNECT_FORM.id}-refusal`}
+					>
+						{label}
+					</HeldButton>
+				</div>
+			</PressAnswer>
 			<p className="adm-hint">You’ll sign in at Intuit and choose the company there.</p>
-			{refused === undefined ? null : <FieldMessage>{refused}</FieldMessage>}
 		</fetcher.Form>
 	);
 }
@@ -939,10 +948,20 @@ function AccountsForm({
 				</p>
 				{holdings.map(picker)}
 			</fieldset>
-			{refused === undefined ? null : <FieldMessage>{refused}</FieldMessage>}
-			<div className="adm-actions">
-				<SaveButton type="submit" state={buttonState(save)} label="Save accounts" elsewhere="" />
-			</div>
+			<PressAnswer
+				id={`${id}-refusal`}
+				refusal={refused === undefined ? null : <FieldMessage>{refused}</FieldMessage>}
+			>
+				<div className="adm-actions">
+					<SaveButton
+						type="submit"
+						state={buttonState(save)}
+						label="Save accounts"
+						elsewhere=""
+						aria-describedby={refused === undefined ? undefined : `${id}-refusal`}
+					/>
+				</div>
+			</PressAnswer>
 		</fetcher.Form>
 	);
 }
@@ -1308,9 +1327,11 @@ function StartDate({ company }: { readonly company: Company }) {
 function HeldButton({
 	busy,
 	variant,
+	describedBy,
 	children
 }: {
 	readonly busy: boolean;
+	readonly describedBy?: string | undefined;
 	readonly variant?: 'primary';
 	readonly children: ReactNode;
 }) {
@@ -1318,6 +1339,7 @@ function HeldButton({
 		<Button
 			type="submit"
 			{...(variant === undefined ? {} : { variant })}
+			aria-describedby={describedBy}
 			aria-busy={busy || undefined}
 			aria-disabled={busy || undefined}
 			onClick={(event) => {

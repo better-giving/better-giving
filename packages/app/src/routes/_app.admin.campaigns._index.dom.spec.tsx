@@ -344,31 +344,31 @@ describe('who can start supporter campaigns', () => {
 			status: 500
 		},
 		{ enabled: true, said: UNREACHED, status: 503 }
-	])('restores the setting after a $status refusal', async ({ enabled, said, status }) => {
-		supporters = { ...SUPPORTERS, enabled };
-		answers = [
-			status === 503
-				? 'offline'
-				: {
-						status,
-						refuse: {
-							form: {
-								id: SUPPORTER_SETTING_FORM_ID,
-								result: { status: 'error', error: { '': [said] } }
+	])(
+		'restores the setting and says why beside it after a $status refusal',
+		async ({ enabled, said, status }) => {
+			supporters = { ...SUPPORTERS, enabled };
+			answers = [
+				status === 503
+					? 'offline'
+					: {
+							status,
+							refuse: {
+								form: {
+									id: SUPPORTER_SETTING_FORM_ID,
+									result: { status: 'error', error: { '': [said] } }
+								}
 							}
 						}
-					}
-		];
-		const root = await screen(address);
-		await press(toggle(root));
+			];
+			const root = await screen(address);
+			await press(toggle(root));
 
-		expect(toggle(root).checked).toBe(enabled);
-		expect(await toasts()).toEqual([said]);
-
-		await press(control('Your campaigns', root));
-		await press(control('Supporter campaigns', root));
-		expect(await toasts()).toEqual([said]);
-	});
+			expect(toggle(root).checked).toBe(enabled);
+			const describes = toggle(root).getAttribute('aria-describedby') ?? '';
+			expect(document.getElementById(describes)?.textContent).toBe(said);
+		}
+	);
 });
 
 describe('the tabs', () => {

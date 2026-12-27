@@ -1827,7 +1827,7 @@
 	}
 
 	/* the region saying how the search went. it is there before it speaks, and while empty the gap
-	   above it is taken back, so it holds no room — `.adm-dialog__refusal:empty`'s arrangement. */
+	   above it is taken back, so it holds no room. */
 	.adm-findorg__said:empty {
 		margin-block-start: calc(-1 * var(--admin-space-3));
 	}
@@ -3702,8 +3702,12 @@
 		font-feature-settings: var(--admin-figures-tabular);
 	}
 
-	.adm-campaign__actions {
+	/* the presses and, under them, why the last one did not land. */
+	.adm-campaign__side {
 		grid-column: 1 / -1;
+	}
+
+	.adm-campaign__actions {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
@@ -3722,14 +3726,21 @@
 		inset: min(0px, calc((100% - var(--ds-hit-target)) / 2));
 	}
 
+	/* as wide as the presses it answers, and never what sets their width. */
 	.adm-campaign__refusal {
-		grid-column: 1 / -1;
+		inline-size: 0;
+		min-inline-size: 100%;
 		text-align: end;
 	}
 
-	/* there before it speaks, so it takes no row until it does. */
-	.adm-campaign__refusal:empty {
-		position: absolute;
+	.adm-campaign__refusal:not(:empty) {
+		margin-block-start: var(--admin-space-4);
+	}
+
+	/* set to the end as one piece: words that wrap still start beside their mark. */
+	.adm-campaign__refusal > .adm-momentary,
+	.adm-video__refusal > .adm-momentary {
+		text-align: start;
 	}
 
 	@media (min-width: 44rem) {
@@ -3737,7 +3748,7 @@
 			grid-template-columns: auto minmax(0, 1fr) auto;
 		}
 
-		.adm-campaign__actions {
+		.adm-campaign__side {
 			grid-column: auto;
 		}
 	}
@@ -4142,6 +4153,16 @@
 		gap: var(--admin-space-2);
 	}
 
+	/* under the presses it answers, at their end. */
+	.adm-video__refusal {
+		grid-column: 1 / -1;
+		text-align: end;
+	}
+
+	.adm-video__refusal:empty {
+		position: absolute;
+	}
+
 	/* the card's Add video, on the link box's row (`beside` in
 	   packages/operator/src/components/forms/Field.jsx): under the middle breakpoint it takes a line
 	   of its own under the box, as wide as the box, rather than wrapping there at its word's width. */
@@ -4463,6 +4484,73 @@
 		gap: var(--admin-space-5);
 	}
 
+	/* the buttons, and the refusal their press came back with. what is said stands 20px under the
+	   body and 8px over the buttons, so it reads as the press's and not the body's. an empty
+	   refusal holds no room. */
+	.adm-dialog__answer {
+		display: grid;
+	}
+
+	.adm-dialog__said:has(> :not(:empty)) {
+		margin-block-start: var(--admin-space-4);
+	}
+
+	.adm-dialog__said:has(> :not(:empty)) + * {
+		margin-block-start: var(--admin-space-4);
+	}
+
+	/* the registry's footer ends with the act: at the row's end, where a line of words stands over
+	   it, and under 40rem at the bottom of the stacked pair, where the refusal stands between the two
+	   so it is over the act there as well. */
+	.adm-dialog__said:has(+ .adm-dialog__foot) {
+		display: grid;
+	}
+
+	.adm-dialog__said:has(+ .adm-dialog__foot) > :not(.adm-banner) {
+		justify-self: end;
+	}
+
+	@media (width < 40rem) {
+		.adm-dialog__said:has(+ .adm-dialog__foot) > :not(.adm-banner) {
+			justify-self: auto;
+		}
+
+		.adm-dialog__said:has(> :not(:empty)) + .adm-dialog__foot,
+		.adm-dialog__said:has(> :not(:empty)) + .adm-dialog__foot > * {
+			display: contents;
+		}
+
+		.adm-dialog__said:has(> :not(:empty)) + .adm-dialog__foot > * > :first-child {
+			order: -1;
+			margin-block: var(--admin-space-5);
+		}
+
+		.adm-dialog__said:has(> :not(:empty)) + .adm-dialog__foot > * > :last-child {
+			margin-block-start: var(--admin-space-4);
+		}
+	}
+
+	/* a press on a page with its refusal over it (packages/app/src/lib/admin/refusal.tsx), stepped as
+	   a dialog's are: the margin is on top of the gap of whatever column holds it. */
+	.adm-pressanswer {
+		display: grid;
+		gap: var(--admin-space-4);
+	}
+
+	.adm-pressanswer:has(> :nth-child(2)) {
+		margin-block-start: var(--admin-space-5);
+	}
+
+	/* what a press says on a line of its own under the row it stands in. */
+	.adm-actions > .adm-actions__under:not(:empty) {
+		flex-basis: 100%;
+	}
+
+	/* a refusal under the switch it answers. */
+	.adm-under:not(:empty) {
+		margin-block-start: var(--admin-space-4);
+	}
+
 	/* centred on the cross axis, as `.adm-actions` in this sheet is and for the same reason —
 	   this is the dialog's own spelling of that row. every control in it is a box of its own
 	   height, and stretched they would sit on two different lines whenever one wraps its label
@@ -4476,10 +4564,17 @@
 	}
 
 	/* the registry's footer stands 24px under the content (../registry/styles/dialog-css.css,
-	   `.ds-dialog-foot`). here it is a row of `.adm-dialog__surface`'s grid, whose gap a margin adds
-	   to rather than collapses into, so the margin is what the gap leaves of those 24px. */
+	   `.ds-dialog-foot`). here it stands under `.adm-dialog__surface`'s gap, which a margin adds to
+	   rather than collapses into, so the margin is what the gap leaves of those 24px. */
 	.adm-dialog__foot {
 		margin-block-start: var(--admin-space-5);
+	}
+
+	@media (width < 48rem) {
+		.adm-dialog__actions > *,
+		.adm-dialog__foot > * > * {
+			min-block-size: var(--admin-touch-min);
+		}
 	}
 
 	/* ---------- the colour picker ---------------------------------------------------------
@@ -4651,12 +4746,6 @@
 	.adm-counter {
 		justify-self: end;
 		text-align: end;
-	}
-
-	/* the refusal an edit screen confirm's act came back with, last in the card's body. it is there before
-	   it speaks, and while empty the body's gap above it is taken back, so it holds no room. */
-	.adm-dialog__refusal:empty {
-		margin-block-start: calc(-1 * var(--admin-space-5));
 	}
 
 	/* a refusal said in the card's quiet ink rather than the attention hue, its circle-alert mark
@@ -5056,6 +5145,10 @@
 	/* the press at the trailing end of a row of presses, away from the write at its leading end: a
 	   rail card's Disable beside its Save (packages/app/src/lib/admin/payments/pledge-rails.tsx). */
 	.adm-actions > .adm-actions__end {
+		display: grid;
+		justify-items: end;
+		gap: var(--admin-space-4);
+		max-inline-size: var(--admin-measure-rail);
 		margin-inline-start: auto;
 	}
 
@@ -5105,6 +5198,14 @@
 		--admin-field-height: calc(var(--admin-touch-min) + var(--admin-space-3));
 		min-inline-size: 0;
 	}
+	/* a refusal takes the line over the presses, at Save's end of it. */
+	.adm-edit-footer > .adm-actions {
+		flex-direction: column;
+		align-items: flex-end;
+		gap: var(--admin-space-4);
+		text-align: end;
+	}
+
 	/* the row can grow a second line for a refusal. let its content set the open height. */
 	@media (prefers-reduced-motion: no-preference) {
 		.adm-edit-footer {
@@ -5188,13 +5289,16 @@
 	}
 	.adm-edit-actions {
 		flex-wrap: wrap;
+		align-items: baseline;
 		row-gap: var(--admin-space-4);
 	}
-	.adm-edit-actions > [role='status'] {
-		order: 1;
-		flex-basis: 100%;
+	/* a refusal stands under the switch it answers, in the switch's column, so it is never nearer
+	   the links beside them. */
+	.adm-edit-published {
+		flex: 1 1 0;
+		min-inline-size: 0;
 	}
-	.adm-edit-actions > label {
+	.adm-edit-published > label {
 		padding-block: var(--admin-space-4);
 		align-items: center;
 	}
@@ -6030,6 +6134,12 @@
 		gap: var(--admin-space-4);
 	}
 
+	/* the press at the row's end keeps the line of the one at its start once a refusal stands under
+	   it. */
+	.adm-actions:has(> .adm-actions__end > :nth-child(2)) {
+		align-items: baseline;
+	}
+
 	/* a program's two presses stand as far apart as the rest of its row. */
 	.adm-record__lead + .adm-actions {
 		gap: var(--admin-space-6);
@@ -6115,9 +6225,13 @@
 		align-items: stretch;
 	}
 
-	.adm-cardpresses > *,
-	.adm-cardpresses > form > .adm-btn {
+	.adm-cardpresses > * {
 		inline-size: 100%;
+	}
+
+	/* a press between two others: its refusal stands clear of the one above it. */
+	.adm-cardpresses .adm-pressanswer:has(> :nth-child(2)) {
+		margin-block-start: var(--admin-space-4);
 	}
 
 	/* where a run opens or closes the box it stands in, its outer row takes no room of its own there:
@@ -6135,12 +6249,19 @@
 		.adm-cardpresses {
 			flex-direction: row;
 			flex-wrap: wrap;
-			align-items: center;
+			align-items: end;
 		}
 
-		.adm-cardpresses > *,
-		.adm-cardpresses > form > .adm-btn {
+		.adm-cardpresses > * {
 			inline-size: auto;
+		}
+
+		.adm-cardpresses .adm-pressanswer {
+			justify-items: start;
+			max-inline-size: var(--admin-measure-rail);
+		}
+
+		.adm-cardpresses .adm-btn {
 			white-space: nowrap;
 		}
 

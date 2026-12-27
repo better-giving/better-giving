@@ -690,6 +690,7 @@ export default function RecurringGift({ loaderData, actionData }: Route.Componen
 										if (stopping) event.preventDefault();
 									}
 								}}
+								refusal={refusal}
 								cancel="Cancel"
 								/* `preventScrollReset` because this lands on the address it was pressed
 								   from and the whole of this block is at the foot of the page; where focus
@@ -710,7 +711,6 @@ export default function RecurringGift({ loaderData, actionData }: Route.Componen
 									{stopConsequence(status, processor)} Nothing already collected is returned, and
 									nothing here tells {donorName}. Reply to them yourself.
 								</p>
-								{refusal}
 							</Modal>
 						</Form>
 					) : (

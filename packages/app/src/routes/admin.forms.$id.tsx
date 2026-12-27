@@ -2,7 +2,10 @@ import { formSnippet } from '@better-giving/form/embed/snippet';
 import type { FormConfig } from '@better-giving/form/v1';
 import { Modal } from '@better-giving/operator/behaviour/Dialog';
 import { Button } from '@better-giving/operator/components/controls/Button';
-import { SaveButton } from '@better-giving/operator/components/controls/SaveButton';
+import {
+	SaveButton,
+	type SaveButtonState
+} from '@better-giving/operator/components/controls/SaveButton';
 import { CodeChip, CodeSlab } from '@better-giving/operator/components/data/CodeSlab';
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { SelectWithNote } from '@better-giving/operator/components/forms/SelectWithNote';
@@ -28,6 +31,7 @@ import {
 	useNavigation
 } from 'react-router';
 import { z } from 'zod';
+import { PressAnswer } from '$lib/admin/refusal';
 import { FormAppealFields } from '$lib/admin/forms/appeal-fields';
 import { FormWaysToGive } from '$lib/admin/forms/form-ways-to-give';
 import { FormGivingFields } from '$lib/admin/forms/giving-fields';
@@ -707,12 +711,6 @@ function FormPage({ loaderData, actionData }: Route.ComponentProps) {
 		if (announcing) notice.current?.focus();
 	}, [announcing]);
 
-	// what a refused save said about the submission as a whole — a write that threw, a row that has
-	// gone. an action answers one request, so only one of the two can have an outcome to report.
-	const saveRefusal = [FORM_EDIT_SETTINGS, FORM_EDIT_ORIGINS]
-		.map((form) => formRefusal(form, actionData))
-		.find((sentence) => sentence !== undefined);
-
 	// what a refused archive said. one node and two places: it belongs inside the dialog the press was
 	// made on, and a form archived from somewhere else has no dialog left for it to stand in.
 	const archiveRefusal = formRefusal(FORM_ARCHIVE, actionData);
@@ -753,11 +751,6 @@ function FormPage({ loaderData, actionData }: Route.ComponentProps) {
 						{name} is off the donation forms list.
 					</Banner>
 				</div>
-			) : null}
-			{saveRefusal ? (
-				<Banner tone="blocker" word="Not saved">
-					<MarkedText text={saveRefusal} />
-				</Banner>
 			) : null}
 			{/* while the question is asked, its refusal is read inside it: the dialog is a modal, so a
 			    banner up here is behind an inert page. */}
@@ -1132,9 +1125,12 @@ function Editor({
 							error={nameError === undefined ? undefined : <MarkedText text={nameError} />}
 						/>
 					</Groups>
-					<div className="adm-cardsave">
-						<SaveButton label="Save" state={buttonState(settingsSave)} disabled={writing} />
-					</div>
+					<CardSave
+						form={FORM_EDIT_SETTINGS}
+						actionData={actionData}
+						state={buttonState(settingsSave)}
+						disabled={writing}
+					/>
 				</Section>
 			</Form>
 
@@ -1163,11 +1159,58 @@ function Editor({
 						}
 						sites={data.sites}
 						ownSite={data.ownSite}
-						footer={<SaveButton label="Save" state={buttonState(originsSave)} disabled={writing} />}
+						footer={
+							<CardSave
+								form={FORM_EDIT_ORIGINS}
+								actionData={actionData}
+								state={buttonState(originsSave)}
+								disabled={writing}
+							/>
+						}
 					/>
 				</Section>
 			</Form>
 		</>
+	);
+}
+
+/**
+ * a card's Save and what refused its last press as a whole: a write that threw, a row that has
+ * gone.
+ */
+function CardSave({
+	form,
+	actionData,
+	state,
+	disabled
+}: {
+	readonly form: { readonly id: string };
+	readonly actionData: AdminActionData;
+	readonly state: SaveButtonState;
+	readonly disabled: boolean;
+}) {
+	const refusal = formRefusal(form, actionData);
+	const refusalId = `${form.id}-refusal`;
+	return (
+		<PressAnswer
+			id={refusalId}
+			refusal={
+				refusal === undefined ? null : (
+					<Banner tone="blocker" word="Not saved">
+						<MarkedText text={refusal} />
+					</Banner>
+				)
+			}
+		>
+			<div className="adm-cardsave">
+				<SaveButton
+					label="Save"
+					state={state}
+					disabled={disabled}
+					aria-describedby={refusal === undefined ? undefined : refusalId}
+				/>
+			</div>
+		</PressAnswer>
 	);
 }
 
@@ -1453,6 +1496,7 @@ function ArchiveSection({
 								if (archiving) event.preventDefault();
 							}
 						}}
+						refusal={refusal}
 						// a `Link` rather than an anchor, so leaving the card is a navigation the router
 						// handles rather than a full document load. it takes the secondary rank the
 						// library pairs a danger control with, and states no `variant` of its own to get
@@ -1468,7 +1512,6 @@ function ArchiveSection({
 							every site its snippet is on. The gifts it has taken stay in the books. This cannot be
 							undone.
 						</p>
-						{refusal}
 					</Modal>
 				</Form>
 			) : (

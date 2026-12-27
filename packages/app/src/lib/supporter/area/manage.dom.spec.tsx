@@ -370,7 +370,6 @@ describe('show more gifts', () => {
 		expect(failure(root)).toBe('Couldn’t load more gifts. Try again.');
 		const again = more(root);
 		expect(again?.getAttribute('aria-describedby')).toBe(one(root, '.sa-gifts [role="alert"]').id);
-		expect(again?.parentElement).toBe(one(root, '.sa-gifts [role="alert"]').parentElement);
 		await press(root);
 		expect(onShowMoreGifts).toHaveBeenLastCalledWith('after-gift-8');
 		expect(failure(root)).toBe('');
@@ -595,6 +594,12 @@ describe('ending a page', () => {
 		const notice = one(root, '.ds-notice-card');
 		expect(one(notice, 'h2').textContent).toBe('This fundraiser has ended');
 		expect(document.activeElement).toBe(notice);
+	});
+
+	it('describes the press by the refusal it came back with', () => {
+		const { dialog } = open({ endRefused: true });
+		const said = button(dialog, 'End fundraiser').getAttribute('aria-describedby') ?? '';
+		expect(document.getElementById(said)?.textContent).toBe('Couldn’t end it. Try again.');
 	});
 
 	it('marks the press busy while the end is in flight', () => {
