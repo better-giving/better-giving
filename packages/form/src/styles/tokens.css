@@ -73,8 +73,8 @@
  * on the step head saying where the donor is standing; 10 is each of those under the pointer. 8
  * edges the open payment rail on a step-1 face. 11 is the word on the quiet action, and 12 is that
  * word under the pointer. a chosen cadence and a chosen amount tile spend no brand step: each is
- * raised by `--_lift` below, its word in the neutral's 12. the focus ring is step 8, the step the
- * registry's `--ring` is.
+ * raised by `--_lift` below, its word in the neutral's 12. a picked contribution chip is filled
+ * with 5, its percent in 12. the focus ring is step 8, the step the registry's `--ring` is.
  *
  * one grey. the registry has one grey scale, so the card has no warm or cool grey — a registry gap
  * if a host ever needs one.
@@ -848,11 +848,11 @@
 
 	/*
 	 * the brand: the registry's accent scale, which ./brand.ts re-themes on this node for a seeded
-	 * card. the steps aliased are the ones the card spends, 7, 8, 11 and 12 (the head of this file says
-	 * what 8, 11 and 12 do; 7 is radix's border for a control, the edge of a step mark the donor has
-	 * passed, `.step-mark` in ./parts.css); `--_p` is step 9 and `--_p-hover` step 10, the solid pair, and `--_on-p` is the
-	 * scale's own ink on it. they name steps rather than the registry's roles (`--primary`) because
-	 * the card spends the accent by step, as the head of this file sets out. a brand moves both: the
+	 * card. the steps aliased are the ones the card spends, 5, 7, 8, 11 and 12 (the head of this file
+	 * says what 5, 8, 11 and 12 do; 7 is radix's border for a control, the edge of a step mark the donor
+	 * has passed, `.step-mark` in ./parts.css); `--_p` is step 9 and `--_p-hover` step 10, the solid
+	 * pair, and `--_on-p` is the scale's own ink on it. they name steps rather than the registry's roles
+	 * (`--primary`) because the card spends the accent by step, as the head of this file sets out. a brand moves both: the
 	 * node it re-themes carries `data-theme` in either tree, so the roles declared there resolve
 	 * against its scale too.
 	 *
@@ -860,6 +860,7 @@
 	 * touch never hovers, so on a phone the press is the step-10 change itself and under a pointer it
 	 * holds the hover — what the press adds there is the `scale` in ./motion.css.
 	 */
+	--_a5: var(--accent-5);
 	--_a7: var(--accent-7);
 	--_a8: var(--accent-8);
 	--_a11: var(--accent-11);

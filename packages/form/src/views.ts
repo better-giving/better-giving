@@ -53,6 +53,7 @@ import { createMethodDrawer } from './method-drawer';
 import { createUnitPanel, type UnitChoice, type UnitPanelHandlers } from './unit-panel';
 import { isWalletMethod, type AmountDecision, type PayerField } from './value';
 import { RECONCILIATION_LABELS } from './fee';
+import { coveredFeeLine } from './fee-line';
 import { currencySymbol, formatFigure, formatMinor, formatOffer, parseMinor } from './money';
 import { CARD_THEME, part, partWhen, REGISTRY_CLASS } from './parts';
 import {
@@ -529,7 +530,7 @@ function processingBody(org: string, method: PaymentMethod | undefined): string 
 		case 'window':
 			return `${waiting.name} has your approval and the payment has not finished clearing. ${told}`;
 		case 'fund':
-			return `Your fund has your grant request and pays ${org} directly. ${told}`;
+			return `Your fund has your grant request and pays it directly. ${told}`;
 		case 'issuer':
 		case 'unknown':
 			return `This payment has not finished clearing. ${told}`;
@@ -2696,6 +2697,8 @@ export function createCard(
 	const feeDecision = make(doc, 'label', { class: 'fee-decision', hidden: true }, [
 		make(doc, 'span', { class: 'row-label' }, [FEE_TOGGLE_LABEL.slice(0, feeTailAt), feeTail])
 	]);
+	// why a donor covers the fee, which the figure beside the switch doesn't say.
+	const feeNote = make(doc, 'p', { class: 'fee-note', id: 'fee-note', hidden: true });
 	// the same row read as an account rather than operated as a decision, which is every screen past
 	// the review step. two nodes rather than one relabelled: only one of them is ever on screen, and
 	// the ledger reading is a label beside a figure where the other is a label and a switch — one
@@ -2706,7 +2709,8 @@ export function createCard(
 		feeName,
 		feeDecision,
 		feeFigureName,
-		feeFigure
+		feeFigure,
+		feeNote
 	]);
 	feeBox.addEventListener('change', () => {
 		const pressedOn = now().state.step;
@@ -4601,8 +4605,11 @@ export function createCard(
 	 * a function because both paths through `updateSummary` below take it, including the one reached
 	 * with no gift value at all: a control left un-hidden there, or holding a decision the flow does
 	 * not, is a defect that renders perfectly.
+	 *
+	 * `note` is the line under the switch, empty where there is none. it comes off the card and off
+	 * the box's description together, so nothing is described by a sentence that is not on screen.
 	 */
-	function updateFeeDecision(api: DomApi, changeable: boolean): void {
+	function updateFeeDecision(api: DomApi, changeable: boolean, note: string): void {
 		setHidden(feeDecision, !changeable);
 		setHidden(feeName, changeable);
 		// the figure's name follows the visible label it stands in for, so the row is named once
@@ -4611,6 +4618,9 @@ export function createCard(
 		// (`updateSummary` below). read off the column rather than passed in, so the name cannot
 		// announce a figure the column does not hold.
 		setHidden(feeFigureName, !changeable || feeFigure.textContent === '');
+		setText(feeNote, note);
+		setHidden(feeNote, note === '');
+		toggleAttribute(feeBox, 'aria-describedby', note === '' ? null : 'fee-note');
 		// the box is set from the flow's answer rather than left holding its own, which is the rule
 		// the note disclosure keeps: a donor who walked forward and came back finds the switch reading
 		// the decision the total beside it was computed from.
@@ -4622,7 +4632,7 @@ export function createCard(
 	 * the contribution group while `deciding`, the sponsor row while a contribution counts, and what
 	 * it adds to the charge: 0 where the projection draws no contribution.
 	 *
-	 * deciding, the line with the pick edged, and the box while the pencil chip is picked; past the
+	 * deciding, the line with the pick tinted, and the box while the pencil chip is picked; past the
 	 * review step, the sponsor row alone. the box is described by the platform's line under it, and
 	 * by the refusal first while one stands, so nothing is described by a sentence that is not on
 	 * screen. the box's text is written only where it reads as a different amount from the flow's, so
@@ -4714,7 +4724,7 @@ export function createCard(
 			// value is one the flow answers a fee decision on. said here as well as below rather than
 			// left to the branch that has figures: a control this branch never touched would render,
 			// and would render holding whatever the last screen with figures put in it.
-			updateFeeDecision(api, false);
+			updateFeeDecision(api, false, '');
 			updateContribution(api, false);
 			return '';
 		}
@@ -4790,7 +4800,15 @@ export function createCard(
 			feeFigure,
 			coin !== undefined ? (coin.fee ?? '') : feeShown ? `+ ${money(feeMinor)}` : ''
 		);
-		updateFeeDecision(api, changeable);
+		// only beside a fee that is covered and priced: with nothing added, "the full $25.00" would stand
+		// over a total of $25.00. held while a press is in flight, so Donate stays under the pointer.
+		updateFeeDecision(
+			api,
+			changeable,
+			shown === 'give' && feeFigure.textContent !== ''
+				? coveredFeeLine(config, coin === undefined ? money(fv.amountMinor) : null)
+				: ''
+		);
 		setText(totalFigure, coin?.total ?? money(totalMinor));
 		// what the total is called is the one thing that changes about this block across screens:
 		// the gift is charged today, or it is one a bank has not moved yet.
