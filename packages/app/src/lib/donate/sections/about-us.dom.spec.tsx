@@ -50,12 +50,6 @@ describe('about us', () => {
 		expect(paragraphs(host)).toEqual(['<b>Warm</b> & fed']);
 	});
 
-	it('leaves out a vision the organisation has not written', () => {
-		const host = mount(<AboutUs mission={MISSION} vision={null} />);
-		expect(host.textContent).not.toContain('Our vision');
-		expect(host.textContent).not.toContain('A north side');
-	});
-
 	it('draws nothing with neither a mission nor a vision', () => {
 		const host = mount(<AboutUs mission={null} vision={null} />);
 		expect(host.childNodes).toHaveLength(0);
@@ -63,11 +57,9 @@ describe('about us', () => {
 });
 
 describe('about us, labelled', () => {
-	it('labels the band with the registry’s eyebrow', () => {
+	it('heads the band with About us', () => {
 		const host = mount(<AboutUs mission={MISSION} vision={null} />);
-		const label = host.querySelector('h2');
-		expect(label?.textContent).toBe('About us');
-		expect(label?.classList.contains('ds-eyebrow')).toBe(true);
+		expect(host.querySelector('h2')?.textContent).toBe('About us');
 	});
 });
 

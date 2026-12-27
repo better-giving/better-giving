@@ -12,7 +12,7 @@ import { CONTENT_KEYS, type ContentKey } from './campaigns';
 
 const DESCRIPTIONS: Record<ContentKey, string> = {
 	heading:
-		'The page’s title; an empty heading shows the campaign’s name, or “Donate to” the organization on the donation page.',
+		'On a campaign, the page’s title; an empty heading shows the campaign’s name. On the donation page, the title over the donation box; an empty heading shows no title there.',
 	lede: 'A sentence or two under the title; a campaign only.',
 	story: 'The story behind the appeal, in rich text; a campaign only.',
 	hero: 'The cover photo, the organization’s logo standing in without one; a campaign only.',
@@ -37,7 +37,7 @@ export function contentCatalog() {
 	return {
 		content,
 		layout: {
-			description: `A campaign is drawn in one of three layouts, picked from its content and never set: the card for a story of at most ${STORY_THRESHOLD} characters and nothing else; the letter for a longer story, or one to ${FEATURE_EXTRAS - 1} tiers, questions and photos beside the cover counted together; the feature for ${FEATURE_EXTRAS} or more. The donation page is drawn as the letter or the feature, picked from how many videos and donor messages it shows and never set.`,
+			description: `A campaign is drawn in one of three layouts, picked from its content and never set: the card for a story of at most ${STORY_THRESHOLD} characters and nothing else; the letter for a longer story, or one to ${FEATURE_EXTRAS - 1} tiers, questions and photos beside the cover counted together; the feature for ${FEATURE_EXTRAS} or more. The donation page is drawn as the feature for ${FEATURE_EXTRAS} or more videos and donor messages, any number of messages counting as one, and as the letter otherwise; its layout is never set.`,
 			story_threshold: STORY_THRESHOLD,
 			feature_extras: FEATURE_EXTRAS
 		},

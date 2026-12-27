@@ -1,6 +1,6 @@
 import { stripComments } from '@better-giving/operator/styles/raw-values';
 
-// what $lib/donate/page.spec.ts reads the page's sheet and the form's token file with, in node, with
+// what ./page.spec.ts, ./mono-weights.spec.ts and ./donate-form.dom.spec.tsx read a sheet with, with
 // no browser: every `{}` block with the preludes it sits in, and a custom property's `var()`s
 // substituted from a scope.
 

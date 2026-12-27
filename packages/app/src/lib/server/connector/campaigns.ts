@@ -189,7 +189,7 @@ export async function updateContent(
 	return answer(db, origin, now, id, written);
 }
 
-/** what a key the content holds no place for is answered with: how the page is laid out instead. */
+/** the answer to a key a campaign's content has no place for: how the page is laid out instead. */
 const NOT_CONTENT =
 	'the page picks its whole layout from its content: a short story with nothing else is a card; a longer story, or one to three tiers, questions and photos, is a letter; four or more is a feature. no layout, look, colour, block, order or share button is set, so send content keys only';
 
@@ -209,8 +209,8 @@ export function contentEdit(db: Db, body: unknown, type: PageType): PageCommand 
 	if (unknown !== undefined) {
 		return invalid(
 			unknown,
-			(CONTENT_KEYS as readonly string[]).includes(unknown)
-				? `only a campaign holds ${unknown}; the one content key the donation page takes is heading, so send that alone`
+			type === 'donation_page'
+				? 'the one content key the donation page takes is heading, so send that alone; its banner, mission, vision and videos are set on Home page in the dashboard'
 				: `${JSON.stringify(unknown)} is not content; ${NOT_CONTENT}`
 		);
 	}

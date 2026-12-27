@@ -839,7 +839,7 @@ describe('the upgrade lifecycle', () => {
 
 	it('sizes the skeleton from the shape the default form has', async () => {
 		// so the reflow when the real configuration lands is a change of content and not a change
-		// of height: every cadence, and no shortcut, because a form is created with none.
+		// of height: every cadence, and a tile for each amount a new form suggests and for Other.
 		const card = await mount({ loadConfig: () => new Promise(() => {}) });
 
 		expect(card.all('.skeleton-segment')).toHaveLength(DEFAULT_SHAPE.frequencies);
@@ -847,7 +847,7 @@ describe('the upgrade lifecycle', () => {
 	});
 
 	it('draws what the first step draws, in its order', async () => {
-		// the head, the cadences, the box a donor types the amount into, the two optional asks and
+		// the head, the cadences, the amount tiles, the two optional asks and
 		// the button — what `build` in ./views.ts puts on the first step of every form. a shape
 		// drawn without any of them is short by a whole control, and the card grows under a donor at
 		// the moment the configuration lands, which is what the shape is there to stop.

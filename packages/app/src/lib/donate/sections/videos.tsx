@@ -4,7 +4,7 @@ import { Glyph } from './glyph';
 
 // "Videos" on `/`: the nonprofit's YouTube videos, each a poster this deployment serves with a
 // play press over it, in a grid ../page.css sets by their count: one column on a phone, up to four
-// wide. a lone video has its own title under it, so its section's heading is there for a screen
+// wide. a lone video stands with its own title, so its section's heading is there for a screen
 // reader only. with no video the section is not drawn.
 //
 // **a donor's browser asks YouTube for nothing until play is pressed**: the poster is our own copy

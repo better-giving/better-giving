@@ -1911,7 +1911,7 @@ export function createCard(
 	// arrow keys reach it, carrying no figure. what it chooses is the entry under it, which is shown
 	// only while it is chosen and takes the caret on a pointer press (`reachedByPointer` below).
 	// built only where there are presets to be other than (`build` below) — on a form suggesting
-	// none, the entry is the whole amount block and stands alone.
+	// one amount or none, the entry is the whole amount block and stands alone.
 	//
 	// chosen is the view's to say and not the flow's. the flow carries one `amountMinor` and marks
 	// the preset that equals it, and a donor typing 25 into the entry would otherwise see the $25

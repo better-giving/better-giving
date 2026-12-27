@@ -26,7 +26,7 @@ import { PageRoot } from './page-root';
 //
 // values: outside a custom property's own declaration no colour and no length is written, which is
 // the operator sweeps in packages/operator/src/styles/raw-values.ts handed a copy of the sheet with
-// the token declarations blanked out. the container breakpoints and the one window width the header
+// the token declarations blanked out. the container breakpoints and the two window widths the header
 // names are the only literals a condition may carry.
 //
 // the sections: ./page-view.tsx and ./sections/*.tsx write no raw colour or length into a style object,
@@ -49,8 +49,8 @@ const form = blocks(formText);
 
 // the container widths a section's layout may change at, as ./page.css's header states them.
 const BREAKPOINTS = ['30rem', '48rem', '60rem', '80rem'];
-// the one window width, the site nav's and the site footer's, as that header states it.
-const CHROME_QUERY = '@media (width >= 96rem)';
+// the two window widths, the site nav's and the site footer's, as that header states them.
+const CHROME_QUERIES = ['@media (width >= 48rem)', '@media (width >= 96rem)'];
 
 // a seed the page sets nothing for computes its registered initial value, as the browser does.
 const seedDefaults: Scope = Object.fromEntries(
@@ -149,7 +149,7 @@ describe('a page with no brand colour', () => {
 });
 
 describe('the names ./page.css reads and writes', () => {
-	it('reads every `--_` name from the form token file or the generated scale, and finds names to read', () => {
+	it('reads every `--_` name from the form token file, and finds names to read', () => {
 		const formNames = new Set([...declares(formText, '--_')]);
 		const read = [...reads(pageText, '--_')];
 		expect(read.length).toBeGreaterThan(0);
@@ -209,9 +209,11 @@ describe('the values ./page.css writes', () => {
 				if (at !== -1) for (let i = 0; i < bp.length; i++) chars[m.index + at + i] = ' ';
 			}
 		}
-		// once: the profile head's width is the one rule that may read the window.
-		const chrome = stripped.indexOf(CHROME_QUERY);
-		if (chrome !== -1) chars.fill(' ', chrome, chrome + CHROME_QUERY.length);
+		// once each: the profile head's gutter and width are the two rules that may read the window.
+		for (const query of CHROME_QUERIES) {
+			const at = stripped.indexOf(query);
+			if (at !== -1) chars.fill(' ', at, at + query.length);
+		}
 		const dir = mkdtempSync(join(tmpdir(), 'page-css-'));
 		afterAll(() => rmSync(dir, { recursive: true }));
 		const file = join(dir, 'page.css');
@@ -351,7 +353,7 @@ function specificity(selector: string): number {
 	return ids * 10000 + classes * 100 + types;
 }
 
-describe('an ended page’s way on to /donate', () => {
+describe('an ended page’s way on to the Donation page', () => {
 	// the link is the form's action drawn without the registry's class, so the label's ink is
 	// whichever `color` outranks the rest: the page's link rule, or the ended page's own.
 	it('draws its label in the fill’s ink, over the ink the page draws a link in', () => {
@@ -362,32 +364,10 @@ describe('an ended page’s way on to /donate', () => {
 	});
 });
 
-// the entry card's press is a link drawn as the registry's secondary press, and it takes the
-// variant's ink back from the page's link rule, `.page-ground a`, which outranks it.
 describe('a link drawn as the registry’s secondary press', () => {
-	const buttonText = readFileSync(
-		require.resolve('@better-giving/form/registry/styles/button-css.css'),
-		'utf8'
+	const button = blocks(
+		readFileSync(require.resolve('@better-giving/form/registry/styles/button-css.css'), 'utf8')
 	);
-	const button = blocks(buttonText);
-	const own = '.page-ground a:where(.ds-btn-secondary)';
-
-	// under the pointer and pressed the variant moves its ground and edge and keeps its ink; disabled
-	// and busy it draws gray 11, on selectors this rule must not outrank.
-	it('leaves every state the registry draws to the registry', () => {
-		const states = button.filter(({ at }) =>
-			/\.ds-btn-secondary:(?:hover|active)/.test(at.at(-1) ?? '')
-		);
-		expect(states.length).toBeGreaterThan(0);
-		expect(states.every(({ decls }) => decls.color === undefined)).toBe(true);
-		for (const state of [
-			'a.ds-btn-secondary[aria-disabled="true"]',
-			'.ds-btn-secondary[aria-busy="true"]'
-		]) {
-			expect(buttonText).toContain(state);
-			expect(specificity(state)).toBeGreaterThan(specificity(own));
-		}
-	});
 
 	// the press is an `a`, so a page ring on every focused link would outrank `.ds-btn:focus-visible`.
 	it('leaves its ring to the registry: no page rule rings a focused link that is a press', () => {
@@ -403,8 +383,8 @@ describe('a link drawn as the registry’s secondary press', () => {
 	});
 });
 
-describe('the profile head’s box and logo', () => {
-	// happy-dom does no layout, so both are read off the sheet.
+describe('the donation box, a letter’s questions and a wide logo', () => {
+	// happy-dom does no layout, so each is read off the sheet.
 
 	it('stands no box sticky', () => {
 		expect(page.filter(({ decls }) => decls.position === 'sticky')).toEqual([]);

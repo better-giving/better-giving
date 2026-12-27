@@ -3,9 +3,9 @@
 //
 // `storyLength` is the mission and the vision, each trimmed, joined by one blank line, in
 // characters of plain text. `extras` is one per video shown, and one more where any donor message
-// is approved for the page, whether there is one or 48. it reads `messages.total` and never the six
-// first drawn, so Show more cannot move the layout: a page changes layout only when someone edits
-// it. the banner, the logo and the EIN are not counted.
+// is shown on the page, whether there is one or 48. it reads `messages.total` and never the six
+// first drawn, so Show more cannot move the layout: an edit does, and so can the first message shown
+// or the last one gone. the banner, the logo and the EIN are not counted.
 //
 // - feature: `FEATURE_EXTRAS` extras or more, the campaign's own count (./shape.ts).
 // - letter: everything else, a page with nothing but a name included.
@@ -20,7 +20,7 @@
 // specs read it alike.
 import { FEATURE_EXTRAS, type Layout, STORY_THRESHOLD } from './shape';
 
-/** the most characters of a story that stand beside the donation box. */
+/** the characters of a story to stand beside the donation box, by the paragraph rule above. */
 const STORY_BESIDE = 900;
 
 /** what the shape reads of the Donation page's profile (`DonateProfile` in ../donate/profile.ts). */

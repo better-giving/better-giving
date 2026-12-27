@@ -220,7 +220,7 @@ describe('a section’s Save', () => {
 		expect(served?.content).toBe(content);
 	});
 
-	it('saves suggested amounts with their labels, up to five', async () => {
+	it('saves suggested amounts with their labels', async () => {
 		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'never_published');
 
 		const goal = await post(pageId, 'campaign-goal', {

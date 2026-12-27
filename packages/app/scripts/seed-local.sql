@@ -129,7 +129,7 @@ on conflict do nothing;
 
 -- the Donation page, `/`
 insert into form (id, name, status, revenue_account_id, currency, suggested_amounts, min_minor, max_minor, created_at, updated_at)
-select 'frm_seed000000000203', 'Donation page', 'live', '019fb0b4-ec6e-7ff7-960c-a4448295b77c', 'USD', '[2500,5000,10000,25000]', 100, 1000000, unixepoch() * 1000, unixepoch() * 1000
+select 'frm_seed000000000203', 'Donation page', 'live', '019fb0b4-ec6e-7ff7-960c-a4448295b77c', 'USD', '[2500,5000,10000,25000,50000]', 100, 1000000, unixepoch() * 1000, unixepoch() * 1000
 where not exists (select 1 from page where type = 'donation_page')
 on conflict do nothing;
 

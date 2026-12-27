@@ -35,11 +35,10 @@ describe('the layout / is drawn in, by the worked cases', () => {
 			'letter',
 			'story'
 		],
-		['No mission, 3 approved messages', { messages: { total: 3 } }, 0, 1, 'letter', 'none'],
-		['No mission, 48 approved messages', { messages: { total: 48 } }, 0, 1, 'letter', 'none'],
+		['No mission, 3 messages', { messages: { total: 3 } }, 0, 1, 'letter', 'none'],
 		['Three videos, no messages', { videos: videos(3) }, 0, 3, 'letter', 'none'],
 		[
-			'Three videos and one approved message',
+			'Three videos and one message',
 			{ videos: videos(3), messages: { total: 1 } },
 			0,
 			4,

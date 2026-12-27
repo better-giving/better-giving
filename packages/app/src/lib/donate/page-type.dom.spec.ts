@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 // the hosted page computes the self-hosted faces.
 //
-// /donate and a campaign link this sheet after the form's. what the gift form element computes in
+// `/` and a campaign link this sheet after the form's. what the gift form element computes in
 // its shadow root, and that it requests none of these files, is
 // packages/form/src/embed-faces.browser.spec.ts.
 

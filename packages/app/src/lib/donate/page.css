@@ -35,9 +35,10 @@
  * the outer node is a `page` inline-size container, and every fluid token below is in `cqi` off it.
  * those tokens are unregistered, so `cqi` resolves where a rule spends the token. a section's layout
  * changes at three container widths and no others, `@container page (min-width: 30rem)`, `48rem`
- * and `60rem`, and the profile head's type at a fourth, `80rem`. the head's width alone follows the
- * window, `@media (width >= 96rem)`, as the site nav's and the site footer's do. a condition cannot
- * read a custom property, so those five are the one place a length is written at its call site.
+ * and `60rem`, and the profile head's type at a fourth, `80rem`. the head's gutter and width alone
+ * follow the window, `@media (width >= 48rem)` and `96rem`, as the site nav's and the site footer's
+ * do. a condition cannot read a custom property, so conditions are the one place a length is written
+ * at its call site.
  * this layer is `rem` where the card is `em`: the page is the host document, not a guest in one,
  * and its sizes follow the reader's root.
  *
@@ -129,10 +130,10 @@
  * spends neither. both tints are
  * background steps, so wherever the wash reaches, an ink on the page ground stands on the 2 or 3
  * radix builds steps 11 and 12 to be read on.
- * About us stands on `--page-band`, slate 1, a band across the page's width; it is a band rather than
- * a plane, so it draws no corner and no edge. a cover before its photo arrives is slate 3, the
- * operator surfaces' sunken well (`--admin-surface-sunken`). rows of one list are told apart by
- * space, with no line between them.
+ * About us, outside the profile head, stands on `--page-band`, slate 1, a band across the page's
+ * width; it is a band rather than a plane, so it draws no corner and no edge. a cover before its
+ * photo arrives is slate 3, the operator surfaces' sunken well (`--admin-surface-sunken`). rows of
+ * one list are told apart by space, with no line between them.
  *
  * the brand is spent by step. 9, the generator's solid — the brand colour itself, unless it is so
  * close to white that the generator takes its scale's own step 9, or so light or bright that it is
@@ -364,8 +365,8 @@ body {
    heading tight over its hint and its parts `--_sp4` apart; the details are a key-value list told
    apart by space, the label column `--page-detail-label` wide from 30rem, or its longest
    label where that is wider, and stacked over the value under it. the registry's presses keep their own width from 30rem and run the
-   card's width under it. the name and the title take the profile head's long-name step at every
-   width. */
+   card's width under it. the name and the title take the ground's `--page-profile-name-long` at
+   every width. */
 .stage.gift {
 	max-inline-size: calc(var(--page-measure) + 2 * var(--page-gutter));
 }
@@ -1127,13 +1128,14 @@ body {
 	--page-profile-col-gap: 4rem;
 	--page-profile-under-heading: 0.75rem;
 	--page-profile-measure-wide: 42rem;
-	/* the cover: its photo's height, how far the box stands over its foot, and the inset of the
-	   brand's band. */
+	/* the cover: its photo's height, how far the box stands over its foot, the inset of the brand's
+	   band, and how far the mark stands over the foot of a cover's photo or a banner. */
 	--page-profile-photo: calc(100cqi / 3);
 	--page-profile-photo-over: 12.5rem;
 	--page-profile-band: 1.5rem;
 	--page-profile-logo-lift: 2.25rem;
-	/* the mark to the name, the name to the EIN, and the EIN to the short words. */
+	/* the mark to the name, that foot to a name with no mark, the name to the EIN, and the EIN to the
+	   short words. */
 	--page-profile-mark-gap: 0.75rem;
 	--page-profile-foot-gap: 1rem;
 	--page-profile-ein-gap: 0.25rem;
@@ -1246,7 +1248,6 @@ body {
 
 @container page (min-width: 48rem) {
 	.page-profile {
-		--page-profile-gutter: 2.5rem;
 		--page-profile-photo: min(25cqi, 30rem);
 		--page-profile-tiles: 1.5rem;
 	}
@@ -1489,17 +1490,24 @@ body {
 	}
 }
 
-/* the site nav's and the site footer's own condition: it counts the scrollbar and a container query
+/* the site nav's and the site footer's own conditions: they count the scrollbar and a container query
    doesn't, so by container the edges come apart where only the scrollbar is between them. */
+@media (width >= 48rem) {
+	.page-profile {
+		--page-profile-gutter: 2.5rem;
+	}
+}
+
 @media (width >= 96rem) {
 	.page-profile {
 		--page-profile-width: 96rem;
 	}
 }
 
-/* the mark over the name, or beside it where the page view's attributes say so from 60rem. a
-   wordmark, a logo the site nav would let stand in for the name (`data-wide`, ./page-view.tsx),
-   keeps the square's height, is drawn whole at its own width, and always stands over the name. */
+/* the mark beside the name on a gift's page; under the profile head over it, or beside it where the
+   page view's attributes say so from 60rem. a wordmark, a logo the site nav would let stand in for
+   the name (`data-wide`, ./page-view.tsx), keeps the square's height, is drawn whole at its own
+   width, and always stands over the name. */
 .page-profile-id {
 	display: flex;
 	align-items: flex-start;
@@ -1625,8 +1633,8 @@ body {
 
 /* on a phone the program, then the card under its heading, a group's step apart; from 60rem the
    card stands in the box's column beside the program, both from the top. the heading over the card
-   is the profile head's (`.page-profile-box-heading`) and the name is drawn at the profile head's
-   sizes, its hero size from 60rem. */
+   is the profile head's (`.page-profile-box-heading`) and the name is drawn at `--page-profile-name`,
+   and at `--page-profile-name-hero` from 60rem. */
 .page-body.page-program {
 	padding-block-start: var(--page-program-lead);
 }

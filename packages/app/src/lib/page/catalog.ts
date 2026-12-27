@@ -91,8 +91,8 @@ export type Video = z.infer<typeof video>;
 /** each content section's rule, which a section's save checks its boxes against before the page. */
 export const SECTION_DATA = {
 	/**
-	 * empty draws the campaign's name on a campaign, which is not in this document, and "Donate to"
-	 * the organisation's name on the Donation page.
+	 * empty draws the campaign's name on a campaign, which is not in this document, and nothing over
+	 * the donation box on the Donation page.
 	 */
 	heading: z
 		.string()

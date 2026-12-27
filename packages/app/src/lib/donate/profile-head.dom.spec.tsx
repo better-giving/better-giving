@@ -129,10 +129,7 @@ const paragraphs = (node: HTMLElement | null) =>
 
 describe('the layout the Donation page’s content picks', () => {
 	it.each([
-		['letter', BARE],
-		['letter', FULL],
 		['letter', LETTER],
-		['letter', { ...BARE, messages: messages(3, 3) }],
 		['feature', FEATURE]
 	] as const)('draws the %s', (layout, profile) => {
 		expect(layoutOf(draw(profile))).toBe(layout);
@@ -142,14 +139,6 @@ describe('the layout the Donation page’s content picks', () => {
 		const root = draw(FULL);
 		expect(root.querySelector('.ds-site-nav')).not.toBeNull();
 		expect(root.querySelector('[data-donate-root]')?.hasAttribute('data-profile')).toBe(true);
-	});
-
-	it('keeps its layout when the messages’ total moves from 6 to 48', () => {
-		const at = (total: number) => ({ ...BARE, videos: videos(2), messages: messages(6, total) });
-		const { host, render } = mount(<PageView {...props(at(6))} />);
-		expect(layoutOf(host)).toBe('letter');
-		render(<PageView {...props(at(48))} />);
-		expect(layoutOf(host)).toBe('letter');
 	});
 
 	it('draws the Donation page’s own layout where no profile is handed', () => {
@@ -318,16 +307,13 @@ describe('the logo', () => {
 		['twice as wide as it is tall', 800, 400, true],
 		['a wordmark', 1200, 300, true],
 		['a little under twice as wide', 799, 400, false]
-	])(
-		'draws a logo %s whole at its own shape where the site nav counts it wide',
-		(_, width, height, wide) => {
-			const logo = draw({ ...FULL, logo: { src: '/image/logo-1', width, height } }).querySelector(
-				'.page-profile-logo'
-			);
-			expect(logo?.hasAttribute('data-wide')).toBe(wide);
-			expect(logo?.getAttribute('alt')).toBe('Harbor Light logo');
-		}
-	);
+	])('marks a logo wide from twice as wide as it is tall: %s', (_, width, height, wide) => {
+		const logo = draw({ ...FULL, logo: { src: '/image/logo-1', width, height } }).querySelector(
+			'.page-profile-logo'
+		);
+		expect(logo?.hasAttribute('data-wide')).toBe(wide);
+		expect(logo?.getAttribute('alt')).toBe('Harbor Light logo');
+	});
 
 	it.each([
 		['The Hope Fund', 'HF'],

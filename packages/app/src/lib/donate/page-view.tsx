@@ -193,8 +193,8 @@ function Box({ props, heading }: { props: PageViewProps; heading?: string | unde
  * a title of more characters than this, counted as a reader sees them with its edges trimmed, is
  * drawn a step smaller (`data-long`, ./page.css), a campaign's below 60rem and the profile head's
  * name at every width: on a phone the box stands under the title, and the smaller title takes fewer
- * lines. in the letter and the feature a title past about 110 characters still pushes the box's foot
- * below a 390 × 844 phone's first screen.
+ * lines. in a campaign's letter and feature a title past about 110 characters still pushes the box's
+ * foot below a 390 × 844 phone's first screen.
  */
 export const TITLE_LONG = 28;
 
@@ -331,8 +331,8 @@ const LINE_MAX = 100;
  * the profile head's one grid. its attributes are what ./page.css places the parts by: `data-head`
  * is what the name stands on, a banner, the open ground, the cover's photo or the brand's band;
  * `data-words` how much there is to read; `data-video` where a lone video stands, beside the box or
- * on a row of its own under a story; `data-alone` a page that holds the name, short words at most,
- * and the box.
+ * on a row of its own under a story; `data-alone` a page with no story, video, message or entry
+ * card.
  */
 function ProfileLayout(
 	props: PageViewProps & { readonly profile: DonateProfile; readonly shape: ProfileShape }
