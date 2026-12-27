@@ -580,13 +580,15 @@ describe('the sizes the card draws its type at', () => {
 	});
 
 	// the two ends of the rule, on the same card as the base above: a step's heading stands at
-	// the base — nothing on the card goes over it — and a refusal under it.
-	it('puts the heading at that base and the error under it', async () => {
+	// the base — nothing on the card goes over it — and a field's refusal under it. a refusal of money
+	// is read with the figure it is about, so it stands at the figure's size.
+	it('puts the heading and a refusal of money at that base and a field’s error under it', async () => {
 		const { shadow, card } = await mount();
 		const heading = shadow.querySelector(".step:not([hidden]) [part~='heading']") as HTMLElement;
-		const message = shadow.querySelector('.message') as HTMLElement;
+		const message = shadow.querySelector('.message:not(.money)') as HTMLElement;
 
 		expect(px(heading)).toBe(px(card));
+		expect(px(shadow.querySelector('#amount-problem') as HTMLElement)).toBe(px(card));
 		expect(px(message)).toBeLessThan(px(card));
 	});
 
@@ -4322,14 +4324,14 @@ describe('a refusal under its box', () => {
 		return shadow;
 	}
 
-	/** how far a refusal stands under what it refuses, against the step every refusal takes. */
-	function seatedUnder(shadow: ShadowRoot, refused: Element, id: string): void {
+	/** how far a refusal stands under what it refuses, against `gap`, the step a field's refusal takes. */
+	function seatedUnder(shadow: ShadowRoot, refused: Element, id: string, gap = '--_sp1'): void {
 		const refusal = shadow.querySelector(id) as HTMLElement;
 		expect(refusal.hidden, id).toBe(false);
 		expect(
 			refusal.getBoundingClientRect().top - refused.getBoundingClientRect().bottom,
 			id
-		).toBeCloseTo(step(shadow, '--_sp1'), 0);
+		).toBeCloseTo(step(shadow, gap), 0);
 	}
 
 	// the same seat on every refusal the amount step draws: under the tray, under the note, under the
@@ -4341,7 +4343,7 @@ describe('a refusal under its box', () => {
 			const shadow = await amountRefused(width);
 			const at = (selector: string) => shadow.querySelector(selector) as HTMLElement;
 
-			seatedUnder(shadow, at('.tiles'), '#amount-problem');
+			seatedUnder(shadow, at('.tiles'), '#amount-problem', '--_sp2');
 			seatedUnder(shadow, at('#note'), '#note-problem');
 			seatedUnder(shadow, at('#tribute-honoree'), '#tribute-honoree-problem');
 			seatedUnder(shadow, at('#tribute-notify-name'), '#tribute-notify-name-problem');

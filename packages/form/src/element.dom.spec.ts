@@ -23,6 +23,7 @@ import {
 import {
 	PAYMENT_METHODS,
 	type FormConfig,
+	type FormCurrency,
 	type Frequency,
 	type PaymentMethod,
 	type Program,
@@ -6099,13 +6100,15 @@ describe('the stylesheets', () => {
 		}
 	});
 
-	// the unit panel carries a sheet of its own (./unit-panel.ts), held to it too.
+	// the unit panel carries a sheet of its own (./unit-panel.ts), held to it too. a currency's code is
+	// the one run it sets in a face, which is the card's own mono.
 	it('derives every colour in the unit panel from a token too', async () => {
 		const panel = declarations(unitStyles);
 		expect(panel.length).toBeGreaterThan(300);
 		expect(panel).not.toMatch(/#[0-9a-f]{3,8}\b/i);
 		expect(panel).not.toMatch(/\b(rgb|rgba|hsl|oklch)\(/);
-		expect(panel).not.toMatch(/\btransition\b|\banimation\b|!important|font-family/);
+		expect(panel).not.toMatch(/\btransition\b|\banimation\b|!important/);
+		expect(panel.match(/font-family:[^;]*/g)).toEqual(['font-family: var(--_font-mono)']);
 	});
 
 	// the payment rows drawn outside the provider's frame carry a sheet of their own
@@ -8442,30 +8445,30 @@ describe('the first step’s ways to pay', () => {
 				: null
 	});
 
-	it('shows the opening amount in the box when the currency changes before a tile is pressed', async () => {
+	it('lights the opening amount’s place in the new currency before a tile is pressed', async () => {
 		const asked: QuoteRequest[] = [];
 		const card = await direction({
 			ports: {
 				...PORTS_IN_KIND,
 				quote: async (request) => {
 					asked.push(request);
-					return { paymentToken: 'pi_eur_secret_y', feeMinor: 0, totalMinor: 2500 };
+					return { paymentToken: 'pi_eur_secret_y', feeMinor: 0, totalMinor: 2000 };
 				}
 			}
 		});
 
 		await give(card, 'currency:EUR');
 
-		expect(tray(card)).toEqual({ lit: [], other: true, box: '25' });
+		expect(tray(card)).toEqual({ lit: ['€20'], other: false, box: null });
 
 		press(card.all('[part~="frequency-option"] input')[0] as HTMLElement);
 		await throughDetails(card);
 		card.find('[part~="submit"]').click();
 		await settle();
-		expect(asked[0]).toMatchObject({ amountMinor: 2500, currency: 'EUR' });
+		expect(asked[0]).toMatchObject({ amountMinor: 2000, currency: 'EUR' });
 	});
 
-	it('shows a tile’s amount in the box when the new currency offers no such tile', async () => {
+	it('moves a pressed tile to the one in its place in the new currency, and back', async () => {
 		const card = await direction();
 		press(card.all('[part~="amount-option"]:not(.other) input')[1] as HTMLElement);
 		await settle();
@@ -8473,17 +8476,21 @@ describe('the first step’s ways to pay', () => {
 
 		await give(card, 'currency:EUR');
 
-		expect(tray(card)).toEqual({ lit: [], other: true, box: '100' });
-	});
-
-	it('lights the tile the held amount is once the currency offers it again', async () => {
-		const card = await direction();
-		await give(card, 'currency:EUR');
-		expect(tray(card)).toEqual({ lit: [], other: true, box: '25' });
+		expect(tray(card)).toEqual({ lit: ['€90'], other: false, box: null });
 
 		await give(card, 'currency:USD');
 
-		expect(tray(card)).toEqual({ lit: ['$25'], other: false, box: null });
+		expect(tray(card)).toEqual({ lit: ['$100'], other: false, box: null });
+	});
+
+	it('keeps a typed amount’s number in the box when the currency changes', async () => {
+		const card = await direction();
+		press(card.find('[part~="amount-option"].other input'));
+		await settle();
+		type(card.find('#amount-entry'), '1234.50');
+		await give(card, 'currency:EUR');
+
+		expect(tray(card)).toEqual({ lit: [], other: true, box: '1,234.50' });
 	});
 
 	it('writes nothing into an emptied box when the currency changes', async () => {
@@ -11934,7 +11941,7 @@ describe('the contribution row', () => {
 	it.each([
 		['nothing', '', '', 'Enter at least $0.01.'],
 		['0', '0', '0.00', 'Enter at least $0.01.'],
-		['7500', '7500', '7500.00', 'Contributions can be up to $5,000.00.']
+		['7500', '7500', '7,500.00', 'Contributions can be up to $5,000.00.']
 	])(
 		'refuses %s on leaving the box and on Donate, with the caret sent to the box',
 		async (_, typed, held, words) => {
@@ -12823,5 +12830,193 @@ describe('the review step, per way to pay', () => {
 
 		const unsponsored = await atReview({ config: EVERY_RAIL });
 		expect(unsponsored.text('.card-body')).not.toContain(NO_FEES);
+	});
+});
+
+describe('a gift in a currency with decimals, bounds and limits of its own', () => {
+	opensTheUnitPanel();
+
+	const RULES = CONFIG.currencies[0].feeRules;
+	const RULE = { percent: 0.03, fixedMinor: 0 };
+	const YEN: FormCurrency = {
+		code: 'JPY',
+		decimals: 0,
+		suggestedAmountsMinor: [4_100, 8_100],
+		feeRules: { ...RULES, card: RULE, paypal: RULE },
+		minAmountMinor: 810,
+		maxAmountMinor: 8_100_000,
+		methods: { card: {}, paypal: { maxTotalMinor: 1_000_000, maxRecurringTotalMinor: 99_999 } }
+	};
+	// counted in hundredths by the payment service, and written with none by every locale.
+	const RUPIAH: FormCurrency = {
+		code: 'IDR',
+		decimals: 2,
+		suggestedAmountsMinor: [42_000_000, 830_000_000],
+		feeRules: { ...RULES, card: RULE },
+		minAmountMinor: 8_300_000,
+		maxAmountMinor: 83_000_000_000,
+		methods: { card: {} }
+	};
+	const FORM: FormConfig = {
+		...CONFIG,
+		currencies: [
+			{ code: 'USD', suggestedAmountsMinor: [2500, 10_000], feeRules: RULES },
+			RUPIAH,
+			YEN
+		],
+		openingCurrency: 'JPY',
+		amountLabels: { '2500': 'A week of meals' },
+		paymentMethods: ['card', 'ach', 'paypal']
+	};
+	const inYen = (config: Partial<FormConfig> = {}, ports: Partial<CheckoutPorts> = {}) =>
+		mount({ config: { ...FORM, ...config }, ports });
+	const tiles = (card: Mounted) =>
+		card.all('[part~="amount-option"]').map((tile) => tile.textContent);
+	const amountBox = (card: Mounted) => card.find('#amount-entry') as HTMLInputElement;
+	const problem = (card: Mounted, id: string) =>
+		card.find(id).hidden
+			? null
+			: [...card.find(id).children]
+					.filter((line) => !(line as HTMLElement).hidden)
+					.map((line) => line.textContent);
+	const said = (card: Mounted) => card.text('[role="status"]');
+	const pickMethod = async (card: Mounted, method: string) => {
+		card.find(`.ds-option-row[data-method="${method}"]`).click();
+		await settle();
+	};
+	const typeOther = async (card: Mounted, text: string) => {
+		press(card.find('[part~="amount-option"].other input'));
+		type(amountBox(card), text);
+		await settle();
+	};
+	const onward = async (card: Mounted) => {
+		card.find('.step:not([hidden]) [part~="action"]').click();
+		await settle();
+	};
+
+	it('opens on the currency named, its amounts on the tiles and its code on the pill', async () => {
+		const card = await inYen();
+
+		expect(card.text('.unit-code')).toBe('JPY');
+		expect(tiles(card)).toEqual(['¥4,100', '¥8,100', 'Other']);
+		expect(card.text('.adorn-lead')).toBe('¥');
+		expect(card.text('.adorn-trail')).toBe('JPY');
+	});
+
+	it('lists the opening currency, US dollars, then the rest by code', async () => {
+		const card = await inYen({
+			currencies: [...FORM.currencies, { ...YEN, code: 'AUD' }]
+		});
+		pill(card).click();
+		await settle();
+
+		expect(
+			[...unitPanel(card).querySelectorAll('[role="option"]')].map((row) =>
+				row.getAttribute('data-value')
+			)
+		).toEqual(['currency:JPY', 'currency:USD', 'currency:AUD', 'currency:IDR']);
+	});
+
+	it('writes a currency with no sign as numbers, and its code once beside the total', async () => {
+		const card = await inYen();
+		await give(card, 'currency:IDR');
+		expect(tiles(card)).toEqual(['420,000', '8,300,000', 'Other']);
+
+		press(card.all('[part~="amount-option"] input')[1] as HTMLElement);
+		await throughDetails(card);
+
+		expect(card.text('.row .figure')).toBe('8,300,000');
+		expect(card.text('.row.fee .figure')).toBe('+ 256,701.04');
+		expect(card.text('.row.total .figure')).toBe('IDR\u00a08,556,701.04');
+		expect(card.text('.total-code')).toBe('IDR');
+		expect(card.text('[part~="submit"]')).toBe('Donate IDR\u00a08,556,701.04');
+	});
+
+	it('groups the digits as they are typed', async () => {
+		const card = await inYen();
+		await typeOther(card, '120000');
+
+		expect(amountBox(card).value).toBe('120,000');
+	});
+
+	it.each([
+		['deleteContentForward', 2],
+		['deleteContentBackward', 1]
+	])('puts a separator taken out by %s back, the caret at %i', async (inputType, caret) => {
+		const card = await inYen();
+		await typeOther(card, '5123');
+		const box = amountBox(card);
+		box.dispatchEvent(new InputEvent('beforeinput', { inputType }));
+		box.value = '5123';
+		box.setSelectionRange(1, 1);
+		box.dispatchEvent(new InputEvent('input', { inputType, bubbles: true }));
+
+		expect([box.value, box.selectionStart]).toEqual(['5,123', caret]);
+	});
+
+	it('states the bounds of the currency given in', async () => {
+		const card = await inYen();
+		await typeOther(card, '500');
+		await onward(card);
+
+		expect(problem(card, '#amount-problem')).toEqual([
+			'Enter an amount between ¥810 and ¥8,100,000'
+		]);
+	});
+
+	it('says a method’s limit under the amount, and lets it go once another takes it', async () => {
+		const card = await inYen();
+		press(card.all('[part~="frequency-option"] input')[1] as HTMLElement);
+		await pickMethod(card, 'paypal');
+		await typeOther(card, '120000');
+		expect(problem(card, '#amount-problem')).toBeNull();
+		await onward(card);
+
+		expect(problem(card, '#amount-problem')).toEqual([
+			'PayPal takes up to ¥99,999 a month',
+			'To give more, choose another payment method'
+		]);
+		expect(said(card)).toBe(
+			'PayPal takes up to ¥99,999 a month. To give more, choose another payment method'
+		);
+		expect(amountBox(card).getAttribute('aria-invalid')).toBe('true');
+		expect(amountBox(card).getAttribute('aria-describedby')).toBe('amount-problem');
+
+		await pickMethod(card, 'card');
+		expect(problem(card, '#amount-problem')).toBeNull();
+	});
+
+	it('takes no payment while the total is past the method’s limit', async () => {
+		const card = await inYen();
+		await pickMethod(card, 'paypal');
+		await typeOther(card, '990000');
+		await throughDetails(card);
+
+		const LIMIT = [
+			'PayPal takes up to ¥1,000,000',
+			'Turn off the processing fee, or choose another payment method'
+		];
+		expect(problem(card, '#total-problem')).toEqual(LIMIT);
+		expect(said(card)).toBe(LIMIT.join('. '));
+		expect(card.find('.row.total').hasAttribute('data-over')).toBe(true);
+		expect(card.find('[part~="submit"]').hidden).toBe(true);
+		expect(card.find('[part~="submit"]').getAttribute('type')).toBe('button');
+		expect(card.find('[part~="payment"]').closest('[hidden]')).not.toBeNull();
+
+		press(card.find('.row.fee [part~="checkbox"]'));
+		await settle();
+		expect(problem(card, '#total-problem')).toBeNull();
+		expect(card.find('.row.total').hasAttribute('data-over')).toBe(false);
+		expect(card.text('[part~="submit"]')).toBe('Donate ¥990,000 with PayPal');
+		expect(card.find('[part~="submit"]').hidden).toBe(false);
+	});
+
+	it('captions a tile from the words written for its own currency', async () => {
+		const card = await inYen();
+		expect(card.all('.amount-label')).toEqual([]);
+		await give(card, 'currency:USD');
+		expect(card.all('.amount-label').map((label) => label.textContent)).toEqual([
+			'A week of meals'
+		]);
 	});
 });

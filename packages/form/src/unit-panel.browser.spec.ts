@@ -18,7 +18,7 @@ const CHOICE: UnitChoice = {
 	value: 'currency',
 	search: 'Search currency, crypto or stock',
 	options: [
-		{ group: 'currency', value: 'currency', label: 'USD', name: 'US dollar', country: 'us' },
+		{ group: 'currency', value: 'currency', label: 'USD', name: 'US dollars' },
 		{ group: 'coin', value: 'coin:btc', label: 'BTC', name: 'Bitcoin', network: 'Bitcoin' }
 	],
 	stocks: true,
@@ -58,7 +58,7 @@ function mountedInElement() {
 const SHADOW_FLOATING = /--shadow-floating:([^;]+);/.exec(variablesSource)?.[1]?.trim() ?? '';
 
 /** a 375px card holding the How much line, the pill at its right end, and the field under it. */
-function mounted() {
+function mounted(choice: UnitChoice = CHOICE) {
 	const card = document.createElement('div');
 	// the tokens reach the panel by inheritance from the card around it, which `data-donate-root`
 	// in ./styles/tokens.css stands in for.
@@ -83,7 +83,7 @@ function mounted() {
 	panels.push(panel);
 	card.append(sheet, line, field, panel.host);
 	document.body.appendChild(card);
-	panel.update(CHOICE);
+	panel.update(choice);
 	panel.open({ pill, field });
 	const root = panel.host.shadowRoot as ShadowRoot;
 	const dialog = root.querySelector('[role="dialog"]') as HTMLElement;
@@ -107,7 +107,7 @@ describe('the open unit panel', () => {
 		expect(dialog.matches(':popover-open')).toBe(true);
 	});
 
-	it('draws each row at least 48px tall with a 32px round mark', async () => {
+	it('draws each row at least 48px tall, a coin’s with a 32px round mark', async () => {
 		const { root } = mounted();
 		const rows = [...root.querySelectorAll<HTMLElement>('[role="option"]')];
 
@@ -117,13 +117,35 @@ describe('the open unit panel', () => {
 		await expect
 			.poll(() => rows[0]?.getBoundingClientRect().height ?? 0)
 			.toBeGreaterThanOrEqual(48);
-		for (const row of rows) {
-			const mark = row.querySelector('.unit-mark') as HTMLElement;
-			const { width, height } = mark.getBoundingClientRect();
-			expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(48);
-			expect([width, height]).toEqual([32, 32]);
-			expect(getComputedStyle(mark).borderRadius).toBe('50%');
-		}
+		for (const row of rows) expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(48);
+		const mark = rows[1]?.querySelector('.unit-mark') as HTMLElement;
+		const { width, height } = mark.getBoundingClientRect();
+		expect([width, height]).toEqual([32, 32]);
+		expect(getComputedStyle(mark).borderRadius).toBe('50%');
+	});
+
+	// a page that ends with the card has nothing to scroll to, so a list running past the window's
+	// edge holds its last rows where no donor can reach them.
+	it('keeps a long list inside the window, the pill well down it', async () => {
+		const above = document.createElement('div');
+		above.style.blockSize = `${window.innerHeight - 400}px`;
+		document.body.appendChild(above);
+		const { root, dialog } = mounted({
+			...CHOICE,
+			options: Array.from({ length: 30 }, (_, at) => ({
+				group: 'currency' as const,
+				value: `currency:${at}`,
+				label: `C${at}`,
+				name: `Currency ${at}`
+			}))
+		});
+		const list = root.querySelector('[role="listbox"]') as HTMLElement;
+
+		await expect.poll(() => list.getBoundingClientRect().height).toBeGreaterThan(0);
+		await expect
+			.poll(() => dialog.getBoundingClientRect().bottom)
+			.toBeLessThanOrEqual(window.innerHeight);
+		expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
 	});
 
 	// the registry declares both on `:root`, which matches nothing in a shadow tree, so without the

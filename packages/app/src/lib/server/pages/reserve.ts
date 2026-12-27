@@ -1,4 +1,4 @@
-import { giftCurrency } from '@better-giving/form/currency';
+import { giftCurrency, openingCurrency } from '@better-giving/form/currency';
 import { firstStepHeight, type PageChoices } from '@better-giving/form/embed/reservation';
 import type { FormConfig } from '@better-giving/form/v1';
 
@@ -81,12 +81,15 @@ const RESERVES = new Map<string, GiftFormReserve>();
  * joins this list, or two forms that differ in it share a reserve.
  */
 function reserveKey(config: FormConfig, choices: PageChoices): string {
-	const gift = giftCurrency(config);
+	const opening = openingCurrency(config);
 	return JSON.stringify([
 		config.frequencies,
 		config.currencies.length,
-		gift.code,
-		gift.suggestedAmountsMinor,
+		giftCurrency(config).code,
+		opening.code,
+		opening.suggestedAmountsMinor,
+		opening.amountLabels ?? null,
+		opening.methods === undefined ? null : Object.keys(opening.methods),
 		config.amountLabels ?? null,
 		config.goal ?? null,
 		config.program?.mode ?? null,

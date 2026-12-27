@@ -415,15 +415,9 @@
 	--_lh-body: 1.5;
 
 	/*
-	 * the one tracking step. the currency code beside the free amount entry is the only run of
-	 * capitals this card sets (`.adorn-trail` in ./parts.css), and three letters at `--_t-sm` close
-	 * up into a shape rather than into a word a donor reads as USD.
-	 *
-	 * `em`, because it is a text metric and has to move with whatever size the letters it opens are
-	 * drawn at — the opposite of the insets below.
-	 *
-	 * one value, because there is one such run. a second run of capitals takes this step; a run
-	 * that wanted a different one is a second entry here rather than a literal at its own rule.
+	 * the one tracking step, for the line over Continue (`.eyebrow` in ./parts.css), whose small heavy
+	 * letters close up without it. `em`, because it is a text metric and has to move with whatever size
+	 * the letters it opens are drawn at.
 	 */
 	--_tracking: 0.02em;
 

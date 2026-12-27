@@ -42,8 +42,7 @@ import { glyph } from './glyph';
 import { createTickerSearch, stocksGroup, type TickerSearch } from './ticker-search';
 import {
 	COIN_REFUSED,
-	FLAG_SRC,
-	type FlagCountry,
+	noCurrencyMatch,
 	noStockMatch,
 	UNIT_GROUPS,
 	UNIT_PANEL_NAME,
@@ -56,12 +55,10 @@ import { type Props, rootNodeOf, showWhile, spread } from './zag';
 export type UnitOption = {
 	readonly group: 'currency' | 'coin';
 	readonly value: string;
-	/** the code a row leads with: `USD`, `BTC`. */
+	/** the code: `USD`, `BTC`. a coin's row leads with it; a currency's draws it in the mark's slot. */
 	readonly label: string;
-	/** the plain-text name on the row's second line. */
+	/** the plain-text name: a coin's second line, a currency's only one. */
 	readonly name: string;
-	/** a currency's flag, where ./unit.ts's table has one. */
-	readonly country?: FlagCountry;
 	/** a coin's network, which the row badges where it is not the coin's own name. */
 	readonly network?: string;
 	/** a coin's own logo, as the processor serves it. */
@@ -135,13 +132,16 @@ function node<K extends keyof HTMLElementTagNameMap>(
 
 type Group = 'currency' | 'coin' | 'stock';
 
-/** what a row's 32px mark draws: an image over the letter it falls back to, a letter, or a stock. */
+/**
+ * what a row's 32px mark draws: a currency's code, an image over the letter it falls back to, a
+ * letter, or a stock.
+ */
 type Mark =
+	| { readonly kind: 'code'; readonly code: string }
 	| {
 			readonly kind: 'image';
 			readonly src: string;
 			readonly letter: string;
-			readonly remote: boolean;
 	  }
 	| { readonly kind: 'letter'; readonly letter: string }
 	| { readonly kind: 'stock' };
@@ -168,16 +168,11 @@ function badgeOf(option: UnitOption): string | null {
 }
 
 function markOf(option: UnitOption): Mark {
-	if (option.group === 'currency') {
-		const letter = option.label.slice(0, 1);
-		return option.country === undefined
-			? { kind: 'letter', letter }
-			: { kind: 'image', src: FLAG_SRC[option.country], letter, remote: false };
-	}
+	if (option.group === 'currency') return { kind: 'code', code: option.label };
 	const letter = option.name.slice(0, 1).toUpperCase();
 	return option.logo === undefined
 		? { kind: 'letter', letter }
-		: { kind: 'image', src: option.logo, letter, remote: true };
+		: { kind: 'image', src: option.logo, letter };
 }
 
 function rowOfOption(option: UnitOption): Row {
@@ -205,14 +200,14 @@ function rowOfStock(match: TickerMatch): Row {
 }
 
 /**
- * a row's mark in the registry's 32px slot: a round disc holding the letter, with the image laid
- * over it or the stock glyph in its place.
+ * a row's mark in the registry's 32px slot: a currency's code, or a round disc holding the letter,
+ * with the image laid over it or the stock glyph in its place.
  *
  * a coin's logo is the processor's, fetched into a page this project does not own, so it is drawn
- * lazy, with no referrer, and taken out on `error` so the letter under it shows. a flag is inline
- * (`FLAG_SRC` in ./unit.ts) and asks no origin.
+ * lazy, with no referrer, and taken out on `error` so the letter under it shows.
  */
 function markNode(doc: Document, mark: Mark): HTMLElement {
+	if (mark.kind === 'code') return markSlot(doc, node(doc, 'span', 'unit-iso', [mark.code]));
 	const disc = node(doc, 'span', 'unit-mark');
 	if (mark.kind === 'stock') disc.appendChild(glyph(doc, 'trending-up', 'unit-glyph'));
 	else disc.appendChild(node(doc, 'span', 'unit-letter', [mark.letter]));
@@ -220,15 +215,18 @@ function markNode(doc: Document, mark: Mark): HTMLElement {
 		const image = node(doc, 'img', 'unit-image');
 		image.alt = '';
 		image.decoding = 'async';
-		if (mark.remote) {
-			image.loading = 'lazy';
-			image.referrerPolicy = 'no-referrer';
-		}
+		image.loading = 'lazy';
+		image.referrerPolicy = 'no-referrer';
 		image.src = mark.src;
 		image.addEventListener('error', () => image.remove());
 		disc.appendChild(image);
 	}
-	const slot = node(doc, 'span', 'ds-combobox-mark', [disc]);
+	return markSlot(doc, disc);
+}
+
+/** the slot a mark stands in, unread: the row's words name what it marks. */
+function markSlot(doc: Document, mark: HTMLElement): HTMLElement {
+	const slot = node(doc, 'span', 'ds-combobox-mark', [mark]);
 	slot.setAttribute('aria-hidden', 'true');
 	return slot;
 }
@@ -247,16 +245,24 @@ type RowNodes = {
 
 /**
  * the registry's combobox row: the mark, the code with its badge on line one, the plain name under
- * it, and the tick slot. a stock row carries its ticker and its company name and nothing else: no
+ * it, and the tick slot. a currency's row is its name on the one line, the code in the mark's slot and
+ * read after the name. a stock row carries its ticker and its company name and nothing else: no
  * price and no estimate is fetched for it anywhere.
  */
 function rowNodes(doc: Document, row: Row): RowNodes {
+	const currency = row.group === 'currency';
 	const line = node(doc, 'span', 'ds-combobox-line', [
-		node(doc, 'span', 'ds-option-label', [row.label])
+		node(
+			doc,
+			'span',
+			currency ? 'ds-option-label unit-name' : 'ds-option-label',
+			currency ? [row.name, node(doc, 'span', 'ds-sr-only', [`, ${row.label}`])] : [row.label]
+		)
 	]);
 	if (row.badge !== null) line.appendChild(node(doc, 'span', 'ds-combobox-badge', [row.badge]));
 	const text = node(doc, 'span', 'ds-combobox-text', [line]);
-	if (row.name !== '') text.appendChild(node(doc, 'span', 'ds-option-meta', [row.name]));
+	if (!currency && row.name !== '')
+		text.appendChild(node(doc, 'span', 'ds-option-meta', [row.name]));
 	const reason = node(doc, 'span', 'ds-option-meta', [COIN_REFUSED]);
 	const tick = node(doc, 'span', 'ds-combobox-tick');
 	tick.setAttribute('aria-hidden', 'true');
@@ -278,7 +284,8 @@ const GROUPS: readonly Group[] = ['currency', 'coin', 'stock'];
  * what the list draws for the search as typed: its rows in order, and the one sentence a group says
  * under its heading. the Stocks group's is the ticker search's answer; with stocks off no search is
  * made, so a search that finds no row at all is said under the Crypto group instead, where the
- * registry's own example draws a no-match (./registry/styles/combobox-css.usage.md).
+ * registry's own example draws a no-match (./registry/styles/combobox-css.usage.md), or under the
+ * currencies where the list holds nothing else.
  */
 type Listing = {
 	readonly rows: readonly Row[];
@@ -299,6 +306,11 @@ function found(options: readonly UnitOption[], group: Group, query: string): Row
 			option
 		}));
 	return searchCoins(searchable, query).map((entry) => rowOfOption(entry.option));
+}
+
+/** whether the list holds currencies and nothing else, so a heading over them says nothing. */
+function currenciesAlone(choice: UnitChoice | null): boolean {
+	return choice?.stocks === false && choice.options.every((option) => option.group === 'currency');
 }
 
 /** `children` under `parent` in order, moved only where they differ: a moved row loses its hover. */
@@ -403,7 +415,9 @@ export function createUnitPanel(doc: Document, handlers: UnitPanelHandlers): Uni
 				group !== null && 'sentence' in group
 					? { group: 'stock', sentence: group.sentence }
 					: choice?.stocks !== true && searched !== '' && rows.length === 0
-						? { group: 'coin', sentence: noStockMatch(searched) }
+						? currenciesAlone(choice)
+							? { group: 'currency', sentence: noCurrencyMatch(searched) }
+							: { group: 'coin', sentence: noStockMatch(searched) }
 						: null,
 			collection: zag.collection({
 				items: rows,
@@ -525,6 +539,7 @@ export function createUnitPanel(doc: Document, handlers: UnitPanelHandlers): Uni
 			if (group === undefined || (mine.length === 0 && said === null)) continue;
 			spread(group.element, api.getItemGroupProps({ id: key }) as Props, ID);
 			spread(group.heading, api.getItemGroupLabelProps({ htmlFor: key }) as Props, ID);
+			group.heading.className = currenciesAlone(choice) ? 'ds-sr-only' : 'ds-combobox-heading';
 			const nodes = mine.map((row) => {
 				const { row: element, text, reason, tick } = rowFor(row);
 				spread(element, api.getItemProps({ item: row }) as Props, ID);

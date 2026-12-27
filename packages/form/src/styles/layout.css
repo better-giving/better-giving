@@ -752,6 +752,11 @@ form {
 	margin-block-start: calc((var(--_sp1) - var(--_column-gap)) / 0.75);
 }
 
+/* a refusal of money is set at the base, in two lines, and stands a step further off what it refuses. */
+.group > .tiles ~ .message.money {
+	margin-block-start: calc(var(--_sp2) - var(--_column-gap));
+}
+
 /*
  * the box and its sentence, with the box in a fixed gutter. `start` rather than centred, because
  * the sentence wraps on a narrow card and a box centred against two lines sits against neither of

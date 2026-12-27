@@ -94,6 +94,7 @@ import {
 	quoteIsUsable,
 	reconcile,
 	roundUp,
+	shareOf,
 	type FeeEstimate,
 	type Reconciliation
 } from './fee';
@@ -117,6 +118,7 @@ import {
 	cadenceIsOpen,
 	frequenciesOn,
 	isInKind,
+	isWalletMethod,
 	restingRail,
 	type AmountDecision,
 	type AmountDraft,
@@ -125,18 +127,27 @@ import {
 	type Payer,
 	type PayerDraft
 } from './value';
-import { giftCurrency, methodInCurrency } from './currency';
+import {
+	amountIn,
+	boundsIn,
+	currencyGivenIn,
+	maxContributionIn,
+	methodInCurrency,
+	mostOn,
+	openingCurrency
+} from './currency';
+import { minorUnitDigits } from './money';
 import { employerAnswer, giftToken } from './employer';
 import { isChariotRail, isPledgeRail } from './embed/rails';
 import { pledgeIsUsable } from './pledge';
 import {
 	DONATION_STATES,
 	FREQUENCIES,
-	MAX_CONTRIBUTION_MINOR,
 	type DonationStatus,
 	type FeeRule,
 	type FormConfig,
 	type FormCurrency,
+	type Frequency,
 	type PaymentMethod,
 	type Quote,
 	type QuoteRequest,
@@ -205,7 +216,7 @@ export type CheckoutInput = {
  */
 function settledDraft(config: FormConfig): AmountDraft {
 	const frequency = FREQUENCIES.find((offered) => config.frequencies.includes(offered));
-	const offered = giftCurrency(config).suggestedAmountsMinor;
+	const offered = openingCurrency(config).suggestedAmountsMinor;
 	return {
 		...(frequency === undefined ? {} : { frequency }),
 		...(offered.length === 0 ? {} : { amountMinor: Math.min(...offered) })
@@ -239,7 +250,10 @@ function openingDraft(input: CheckoutInput): AmountDraft {
 		...(monthly ? { frequency: 'monthly' } : {}),
 		...(opening?.dedication === true ? { tribute: OPENED_TRIBUTE } : {})
 	};
-	return onUnpicked({ config, draft }, restingRail(config, draft.frequency, unitsOffered(input)));
+	return onUnpicked(
+		{ config, draft },
+		restingRail(config, draft.frequency, unitsOffered(input), currencyGivenIn(config, draft))
+	);
 }
 
 /**
@@ -487,7 +501,8 @@ export type CheckoutContext = {
 
 /**
  * why a custom contribution is refused: `missing` is the box holding no amount, empty or 0, while
- * Custom is picked, and `too_large` an amount past `MAX_CONTRIBUTION_MINOR` (./v1.ts).
+ * Custom is picked, and `too_large` an amount past the currency's cap (`maxContributionIn` in
+ * ./currency.ts).
  */
 export type ContributionRefusal = 'missing' | 'too_large';
 
@@ -515,18 +530,13 @@ export type ContributionDraft = {
 
 const UNPICKED: ContributionDraft = { pick: null, typedMinor: null, refusal: null };
 
-/** the refusal an amount earns, or `null` for one a quote takes: a cent up to the cap. */
-function contributionRefusalOf(minor: number | null): ContributionRefusal | null {
+/** the refusal an amount earns, or `null` for one a quote takes in `currency`: a cent up to the cap. */
+function contributionRefusalOf(
+	minor: number | null,
+	currency: FormCurrency
+): ContributionRefusal | null {
 	if (minor === null || minor < 1) return 'missing';
-	return minor > MAX_CONTRIBUTION_MINOR ? 'too_large' : null;
-}
-
-/** fixed point for a rate, for the reason `SCALE` in ./fee.ts states. */
-const RATE_SCALE = 1_000_000;
-
-/** a rate of the gift in minor units, rounded half up. */
-function rateMinor(rate: number, giftMinor: number): number {
-	return Math.floor((Math.round(rate * RATE_SCALE) * giftMinor + RATE_SCALE / 2) / RATE_SCALE);
+	return minor > maxContributionIn(currency) ? 'too_large' : null;
 }
 
 /**
@@ -536,11 +546,12 @@ function rateMinor(rate: number, giftMinor: number): number {
  */
 export function contributionRates(
 	config: FormConfig,
-	giftMinor: number
+	giftMinor: number,
+	currency: FormCurrency
 ): readonly { readonly rate: number; readonly minor: number }[] {
 	return (config.contribution?.options ?? [])
-		.map((rate) => ({ rate, minor: rateMinor(rate, giftMinor) }))
-		.filter(({ minor }) => contributionRefusalOf(minor) === null);
+		.map((rate) => ({ rate, minor: shareOf(rate, giftMinor) }))
+		.filter(({ minor }) => contributionRefusalOf(minor, currency) === null);
 }
 
 /**
@@ -582,22 +593,26 @@ function chosenContributionMinor(context: CheckoutContext): number {
 	const draft = context.contribution;
 	if (draft === null || draft.pick === null || context.fv === null) return 0;
 	if (!contributionIsAsked(context)) return 0;
+	const currency = pickedCurrency(context);
 	if (draft.pick !== 'custom') {
-		const minor = rateMinor(draft.pick, context.fv.amountMinor);
-		return contributionRefusalOf(minor) === null ? minor : 0;
+		const minor = shareOf(draft.pick, context.fv.amountMinor);
+		return contributionRefusalOf(minor, currency) === null ? minor : 0;
 	}
 	const typed = draft.typedMinor;
 	if (draft.refusal !== null || typed === null) return 0;
-	return contributionRefusalOf(typed) === null ? typed : 0;
+	return contributionRefusalOf(typed, currency) === null ? typed : 0;
 }
 
 /**
  * the draft once the custom box is left: empty, 0 or past the cap is refused, keeping the pick and
  * what was typed. a rate pick has no box and is kept as it is.
  */
-function committedContribution(draft: ContributionDraft): ContributionDraft {
+function committedContribution(
+	draft: ContributionDraft,
+	currency: FormCurrency
+): ContributionDraft {
 	if (draft.pick !== 'custom') return draft;
-	return { ...draft, refusal: contributionRefusalOf(draft.typedMinor) };
+	return { ...draft, refusal: contributionRefusalOf(draft.typedMinor, currency) };
 }
 
 /**
@@ -608,7 +623,9 @@ function standingContribution(context: CheckoutContext): ContributionDraft | nul
 	const { contribution: draft, fv } = context;
 	if (draft === null || fv === null || typeof draft.pick !== 'number') return draft;
 	const rate = draft.pick;
-	return contributionRates(context.config, fv.amountMinor).some((offered) => offered.rate === rate)
+	return contributionRates(context.config, fv.amountMinor, pickedCurrency(context)).some(
+		(offered) => offered.rate === rate
+	)
 		? draft
 		: UNPICKED;
 }
@@ -954,7 +971,7 @@ function coinRefusalOf(context: CheckoutContext, error: unknown): CoinRefusal | 
 
 /**
  * whether the flow takes a press on the review step: the payer `completePayer` (./value.ts) builds,
- * on a coin the account has not refused on this card.
+ * on a coin the account has not refused on this card, at a total its rail takes (`totalLimit`).
  *
  * exported for the reason `stepIsReachable` below is: it is the guard on `SUBMIT` and the
  * `payerComplete` a renderer explains a refusal from (./connect.ts), and one expression is what keeps
@@ -962,7 +979,8 @@ function coinRefusalOf(context: CheckoutContext, error: unknown): CoinRefusal | 
  */
 export function payerIsComplete(context: CheckoutContext): boolean {
 	const payer = completePayer(context.payerDraft, context.config);
-	return payer !== null && (payer.coin === undefined || !context.refusedCoins.includes(payer.coin));
+	if (payer === null || totalLimit(context) !== null) return false;
+	return payer.coin === undefined || !context.refusedCoins.includes(payer.coin);
 }
 
 /** whether a rejected port never heard back from the endpoint (`EmbedFailure` in ./embed/api.ts). */
@@ -1191,6 +1209,67 @@ export function shownTotalMinor(context: CheckoutContext): number | null {
 	return context.fv === null ? null : context.fv.amountMinor + contributionMinor(context);
 }
 
+/** a payment past the most a rail takes in one, and whether another way to pay takes it. */
+export type PaymentLimit = {
+	readonly method: PaymentMethod;
+	readonly frequency: Frequency;
+	readonly mostMinor: number;
+	readonly another: boolean;
+};
+
+/** whether a payment of `minor` on `method` is past the most it takes, or `null` where it is not. */
+function limitOn(
+	context: CheckoutContext,
+	method: PaymentMethod,
+	minor: number,
+	frequency: Frequency
+): PaymentLimit | null {
+	const currency = pickedCurrency(context);
+	const mostMinor = mostOn(currency, method, frequency);
+	if (minor <= mostMinor) return null;
+	const another = context.config.paymentMethods.some(
+		(rail) =>
+			rail !== method &&
+			rail !== 'crypto' &&
+			rail !== 'stock' &&
+			methodIsPickable(context, rail) &&
+			(!isWalletMethod(rail) || context.wallets.includes(rail)) &&
+			frequenciesOn(context.config, rail).includes(frequency) &&
+			minor <= mostOn(currency, rail, frequency)
+	);
+	return { method, frequency, mostMinor, another };
+}
+
+/** the first step's amount past the most the picked rail takes, or `null`. exported for ./connect.ts. */
+export function amountLimit(context: CheckoutContext): PaymentLimit | null {
+	const { amountMinor, frequency = 'one_time', unit } = context.draft;
+	const method = pickedMethod(context);
+	if (method === undefined || amountMinor === undefined || isInKind(unit)) return null;
+	return limitOn(context, method, amountMinor, frequency);
+}
+
+/** the review step's total past the most its rail takes. `lower` is the part a donor can lower there. */
+export type TotalLimit = PaymentLimit & { readonly lower: 'contribution' | 'fee' | null };
+
+/**
+ * the decided gift's total past the most the payer's rail takes, or `null`: the fee and the
+ * contribution are charged with the gift, so a gift the first step took can come to more than its rail
+ * takes. exported for ./connect.ts, which says so in place of the payment box.
+ */
+export function totalLimit(context: CheckoutContext): TotalLimit | null {
+	const { fv } = context;
+	const { method } = context.payerDraft;
+	const totalMinor = shownTotalMinor(context);
+	if (fv === null || fv.inKind !== undefined || method === undefined || totalMinor === null) {
+		return null;
+	}
+	const limit = limitOn(context, method, totalMinor, fv.frequency);
+	if (limit === null) return null;
+	const contributed = contributionMinor(context);
+	const lower = contributed > 0 ? 'contribution' : totalMinor > fv.amountMinor ? 'fee' : null;
+	return { ...limit, lower };
+}
+
 /**
  * the rail the donor stands on once a fund's, a stock pledge's or a coin gift's attempt is over: each
  * rail is held only for that attempt (`isHeldRail`), and gives way to the rail it displaced.
@@ -1348,24 +1427,15 @@ function unitIsOffered(context: CheckoutContext, unit: GiftUnit): boolean {
 	}
 }
 
-/**
- * the currency the donor gives money in: the pill's pick, or the one the form opens on. a coin gift
- * is valued in the opening currency whatever the pill held, since that is the currency the estimate
- * of its quantity is made in (`EstimateAnswer` in ./v1.ts), so its quote and fee are priced there too.
- * exported for ./connect.ts, which draws the tiles and figures of the first step in it.
- */
-export function pickedCurrency(context: CheckoutContext): FormCurrency {
-	const { config, draft } = context;
-	if (draft.unit?.kind === 'coin') return giftCurrency(config);
-	return (
-		config.currencies.find((offered) => offered.code === draft.currency) ?? giftCurrency(config)
-	);
+/** the currency the donor gives money in (`currencyGivenIn` in ./currency.ts). */
+export function pickedCurrency(context: Pick<CheckoutContext, 'config' | 'draft'>): FormCurrency {
+	return currencyGivenIn(context.config, context.draft);
 }
 
 /**
  * the rail the first step's button names: the donor's pick, the coin or stock the step opened on
- * (`openingDraft`), or the one it rests on (`restingRail` in ./value.ts), so a cadence the first rail
- * does not take moves the button to the first that does.
+ * (`openingDraft`), or the one it rests on (`restingRail` in ./value.ts), so a cadence or a currency
+ * the first rail does not take moves the button to the first that does.
  *
  * `undefined` where no rail takes the gift, which no served config comes to: a cadence is served only
  * beside a rail that takes a gift at it (`publishedConfig` in
@@ -1378,7 +1448,12 @@ export function pickedMethod(
 	if (draft.method !== undefined) return draft.method;
 	if (draft.unit?.kind === 'coin') return 'crypto';
 	if (draft.unit?.kind === 'stock') return 'stock';
-	return restingRail(config, draft.frequency, { coin: false, stock: false });
+	return restingRail(
+		config,
+		draft.frequency,
+		{ coin: false, stock: false },
+		currencyGivenIn(config, draft)
+	);
 }
 
 /**
@@ -1398,7 +1473,7 @@ export function challengeAwaitsDonor(context: CheckoutContext): boolean {
 export function methodIsPickable(context: CheckoutContext, method: PaymentMethod): boolean {
 	if (!context.config.paymentMethods.includes(method)) return false;
 	if (frequenciesOn(context.config, method).length === 0) return false;
-	if (!methodInCurrency(method, pickedCurrency(context).code).ok) return false;
+	if (!methodInCurrency(method, pickedCurrency(context)).ok) return false;
 	const offered = unitsOffered(context);
 	if (method === 'crypto') return offered.coin;
 	if (method === 'stock') return offered.stock;
@@ -1442,8 +1517,9 @@ function draftOnMethod(
  * stock: the one it holds where such a rail takes it, else the form's first that one takes.
  */
 function onMoney(config: FormConfig, draft: AmountDraft): AmountDraft {
+	const currency = currencyGivenIn(config, draft);
 	const taken = (frequency: AmountDraft['frequency']) =>
-		restingRail(config, frequency, { coin: false, stock: false }) !== undefined;
+		restingRail(config, frequency, { coin: false, stock: false }, currency) !== undefined;
 	return taken(draft.frequency)
 		? draft
 		: { ...draft, frequency: config.frequencies.find(taken) ?? draft.frequency };
@@ -1568,7 +1644,8 @@ function heldOutOfBounds(context: CheckoutContext): number | null {
 	const typed = coinPricingOf(context.draft);
 	if (typed === null || !samePricing(pricing, typed) || last === null) return null;
 	if (last.coin !== typed.coin || last.minor === null) return null;
-	return isWithinBounds(last.minor, context.config) ? null : last.minor;
+	const bounds = boundsIn(context.config, pickedCurrency(context));
+	return isWithinBounds(last.minor, bounds) ? null : last.minor;
 }
 
 /**
@@ -1583,7 +1660,12 @@ export function missingAmount(context: CheckoutContext): readonly AmountDecision
 		context.draft,
 		context.config,
 		pricedMinor(context) ?? heldOutOfBounds(context),
-		method === undefined ? undefined : grantStep(context, method)
+		method === undefined
+			? {}
+			: {
+					stepMinor: grantStep(context, method),
+					mostMinor: mostOn(pickedCurrency(context), method, context.draft.frequency)
+				}
 	);
 	const { unit } = context.draft;
 	// a coin the account refused on this card is refused again (`refusedCoins`), so its amount is not
@@ -2091,7 +2173,7 @@ export const checkoutMachine = setup({
 			return (
 				option === 'custom' ||
 				(context.fv !== null &&
-					contributionRates(context.config, context.fv.amountMinor).some(
+					contributionRates(context.config, context.fv.amountMinor, pickedCurrency(context)).some(
 						(offered) => offered.rate === option
 					))
 			);
@@ -2101,7 +2183,7 @@ export const checkoutMachine = setup({
 		contributionRefusesPress: ({ context }) =>
 			context.contribution !== null &&
 			contributionIsAsked(context) &&
-			committedContribution(context.contribution).refusal !== null,
+			committedContribution(context.contribution, pickedCurrency(context)).refusal !== null,
 
 		/**
 		 * the server's numbers can be charged and stated.
@@ -2192,7 +2274,9 @@ export const checkoutMachine = setup({
 		/** the contribution box left, or a press made over it (`committedContribution` above). */
 		commitContribution: assign({
 			contribution: ({ context }) =>
-				context.contribution === null ? null : committedContribution(context.contribution)
+				context.contribution === null
+					? null
+					: committedContribution(context.contribution, pickedCurrency(context))
 		}),
 
 		/**
@@ -2654,7 +2738,12 @@ export const checkoutMachine = setup({
 									pickedMethod({ config, draft }) === undefined
 										? onUnpicked(
 												{ config, draft },
-												restingRail(config, frequency, unitsOffered(context))
+												restingRail(
+													config,
+													frequency,
+													unitsOffered(context),
+													currencyGivenIn(config, draft)
+												)
 											)
 										: draft
 							};
@@ -2758,8 +2847,8 @@ export const checkoutMachine = setup({
 					})
 				},
 				/**
-				 * the pill's currency picked. the amount keeps its number, and a rail the new currency does
-				 * not take (`methodInCurrency` in ./currency.ts) gives way to the first rail of money the
+				 * the pill's currency picked. the amount follows it (`amountIn` in ./currency.ts), a
+				 * contribution typed in the old one is undone, and a rail the new currency does not take (`methodInCurrency` in ./currency.ts) gives way to the first rail of money the
 				 * form lists that it does take, one taken at the cadence on the draft ahead of the others, as
 				 * the drawer would pick it (`draftOnMethod`), so a cadence a pick displaced comes back. a gift
 				 * is never moved onto a coin or stock, and stays where it is when no rail of money takes the
@@ -2768,11 +2857,31 @@ export const checkoutMachine = setup({
 				SET_CURRENCY: {
 					guard: 'currencyIsOffered',
 					actions: assign({
+						contribution: ({ context, event }) =>
+							context.contribution?.pick === 'custom' &&
+							pickedCurrency(context).code !== event.currency
+								? UNPICKED
+								: context.contribution,
 						draft: ({ context, event }) => {
-							const draft = { ...context.draft, currency: event.currency };
+							const { config } = context;
+							const { amountMinor } = context.draft;
+							const before = pickedCurrency(context);
+							const moved = { ...context.draft, currency: event.currency };
+							const after = currencyGivenIn(config, moved);
+							const inUnits = (currency: FormCurrency) => ({
+								currency,
+								digits: minorUnitDigits(config.locale, currency)
+							});
+							const draft =
+								amountMinor === undefined || before.code === after.code
+									? moved
+									: {
+											...moved,
+											amountMinor: amountIn(amountMinor, inUnits(before), inUnits(after))
+										};
 							const next = { ...context, draft };
 							const method = pickedMethod(next);
-							if (method === undefined || methodInCurrency(method, event.currency).ok) return draft;
+							if (method === undefined || methodInCurrency(method, after).ok) return draft;
 							const pickable = context.config.paymentMethods.filter(
 								(rail) => rail !== 'crypto' && rail !== 'stock' && methodIsPickable(next, rail)
 							);

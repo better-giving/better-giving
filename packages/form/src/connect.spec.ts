@@ -1019,7 +1019,7 @@ describe('what the donor gives, projected', () => {
 			value: '',
 			search: 'Search currency, crypto or stock',
 			options: [
-				{ group: 'currency', value: 'currency', label: 'USD', name: 'US dollar', country: 'us' },
+				{ group: 'currency', value: 'currency', label: 'USD', name: 'US dollars' },
 				{
 					group: 'coin',
 					value: 'coin:btc',
@@ -1241,6 +1241,7 @@ describe('the contribution projection', () => {
 		expect(get().contribution).toStrictEqual({
 			sponsor: { legalName: 'Better Giving, Inc.', shortName: 'Better Giving' },
 			minor: 0,
+			mostMinor: 500_000,
 			refusal: null
 		});
 		expect(get().contributionGroup).toMatchObject({

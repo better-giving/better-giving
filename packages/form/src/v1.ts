@@ -149,7 +149,8 @@ export type Contribution = {
 	/**
 	 * rates of the gift, as fractions. a custom amount is always allowed beside them. the amount a
 	 * rate comes to is sent as `QuoteRequest.contributionMinor`, a whole number of minor units no
-	 * larger than `MAX_CONTRIBUTION_MINOR`; the server does not round one past it.
+	 * larger than the most its currency takes (`FormCurrency.maxContributionMinor`); the server does
+	 * not round one past it.
 	 */
 	readonly options: readonly number[];
 	/** the partner's suggested rate. the row starts with nothing picked whatever this says. */
@@ -273,6 +274,7 @@ export type WalletMethod = (typeof WALLET_METHODS)[number];
  */
 export type FeeRule = {
 	readonly percent: number;
+	/** the flat charge, which a price turned from another currency at a rate states in parts of a unit. */
 	readonly fixedMinor: number;
 	/**
 	 * the ceiling on the proportional part alone, absent where the rail has none.
@@ -280,7 +282,7 @@ export type FeeRule = {
 	 * the flat charge is still added above it: the fee is
 	 * `min(proportional, capMinor) + fixedMinor`. a cap read as bounding the whole fee would
 	 * quote under what the processor takes on a rail priced with both, and the shortfall is the
-	 * org's.
+	 * org's. in parts of a unit where `fixedMinor` may be.
 	 */
 	readonly capMinor?: number;
 	/**
@@ -304,19 +306,43 @@ export type FeeRule = {
 export type FeeRules = Readonly<Record<PaymentMethod, FeeRule>>;
 
 /**
- * one currency a form takes gifts in, with the preset amounts and the prices that are its own.
+ * the most one rail takes in one payment, in minor units and with any fee and contribution in it: a
+ * payment of any gift, and a payment of a repeating one where that is less. absent, no limit is known.
+ */
+export type MethodLimits = {
+	readonly maxTotalMinor?: number;
+	readonly maxRecurringTotalMinor?: number;
+};
+
+/**
+ * one currency a form takes gifts in, with the preset amounts, the prices and the limits that are its
+ * own.
  *
- * `code` is ISO 4217 in capitals (`USD`), and the value `QuoteRequest.currency` carries back.
- * `suggestedAmountsMinor` and `feeRules` are in that currency's minor units, and a quote in this
- * currency is priced at these rules (`feeRuleIn` in ./fee.ts).
- *
- * which rails take a gift in this currency is not here: `methodInCurrency` in ./currency.ts is the
- * one table.
+ * `code` is ISO 4217 in capitals (`USD`), and the value `QuoteRequest.currency` carries back. every
+ * figure here is in that currency's minor units, and a quote in it is priced at these rules
+ * (`feeRuleIn` in ./fee.ts). ./currency.ts reads what is absent.
  */
 export type FormCurrency = {
 	readonly code: string;
 	readonly suggestedAmountsMinor: readonly number[];
 	readonly feeRules: FeeRules;
+	/**
+	 * how many decimals the minor unit stands for, 2 for `USD` and 0 for `JPY`, stated where a payment
+	 * service counts it otherwise than `Intl` does. absent, it is what `Intl` says.
+	 */
+	readonly decimals?: number;
+	/** the bounds on a gift in this currency. absent, the form's own pair. */
+	readonly minAmountMinor?: number;
+	readonly maxAmountMinor?: number;
+	/** the largest contribution taken beside a gift in it. absent, `MAX_CONTRIBUTION_MINOR`. */
+	readonly maxContributionMinor?: number;
+	/** `FormConfig.amountLabels` for this currency's own suggested amounts. */
+	readonly amountLabels?: Readonly<Record<string, string>>;
+	/**
+	 * the rails that take this currency, each with its limits: one of `FormConfig.paymentMethods` left
+	 * out is listed and refused. absent, every rail takes it but `USD_ONLY_METHODS` in ./currency.ts.
+	 */
+	readonly methods?: Readonly<Partial<Record<PaymentMethod, MethodLimits>>>;
 };
 
 /** the org-authored monthly-ask copy, absent when the org has not enabled the interstitial. */
@@ -444,12 +470,14 @@ export type FormConfig = {
 	 */
 	readonly providers: readonly Provider[];
 	/**
-	 * the currencies a donor may give in, the one the form opens on first. never empty: ./config.ts
-	 * refuses a config naming none. a site whose gifts Better Giving takes serves `USD` alone.
+	 * the currencies a donor may give in, the deployment's own first. never empty: ./config.ts refuses
+	 * a config naming none.
 	 *
-	 * the bounds below are one pair for every currency, in its own minor units.
+	 * the bounds below hold in every currency that states none of its own, in its minor units.
 	 */
 	readonly currencies: readonly [FormCurrency, ...FormCurrency[]];
+	/** the `FormCurrency.code` the form opens on. absent, the first. */
+	readonly openingCurrency?: string;
 	readonly minAmountMinor: number;
 	readonly maxAmountMinor: number;
 	readonly frequencies: readonly Frequency[];
@@ -503,8 +531,8 @@ export type FormConfig = {
 	 * the words drawn under a suggested amount, keyed by that amount in minor units written as a whole
 	 * number (`'2500'`), absent where none is labelled.
 	 *
-	 * a caption on the tile whose amount matches, in whichever currency the pill holds, and nothing
-	 * else: a tile with no entry draws its figure alone. ./config.ts drops an entry whose key is not a
+	 * a caption on the tile whose amount matches in the first currency, and nothing else: another
+	 * currency states its own (`FormCurrency.amountLabels`), and a tile with no entry draws its figure alone. ./config.ts drops an entry whose key is not a
 	 * whole positive number or whose words are blank, and an empty map as none.
 	 */
 	readonly amountLabels?: Readonly<Record<string, string>>;

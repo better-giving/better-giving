@@ -1,18 +1,18 @@
 import { z } from 'zod';
-import { methodInCurrency } from '@better-giving/form/currency';
+import { boundsIn, maxContributionIn, methodInCurrency } from '@better-giving/form/currency';
 import { PLEDGE_RAILS, type PledgeRail, type ProcessorRail } from '@better-giving/form/embed/rails';
 import {
 	FREQUENCIES,
-	MAX_CONTRIBUTION_MINOR,
 	MAX_CUSTODIAN,
 	TRIBUTE_KINDS,
 	type Frequency,
 	type FormConfig,
+	type FormCurrency,
 	type PaymentMethod,
 	type TributeKind
 } from '@better-giving/form/v1';
+import { formatMinor } from '@better-giving/form/money';
 import { EMAIL, MAX_EMAIL, MAX_NAME } from '../../contacts/input-schema';
-import { formatMinor } from '../../donations/money';
 import { MAX_SHARES, SHARE_DECIMALS, sharesFromText } from '../../donations/shares';
 import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
 import {
@@ -230,21 +230,23 @@ const MINOR_UNITS_FIX =
 	'Send the gift in minor units as an integer — $100.00 is `10000`, never `100` and never `100.00`.';
 
 /**
- * the smallest and largest gift this form takes, as bounds on a number already known to be whole.
+ * the smallest and largest gift this form takes in `currency`, as bounds on a number already known to
+ * be whole.
  *
  * built per call rather than declared once, because both numbers are columns on the form record and
  * a schema over them is only meaningful against the config this request read. the amount is echoed
  * into the message where a string never is: it is the donor's own figure, it is bounded by
  * `MINOR_UNITS` above, and an integrator comparing it against the range needs to see it.
  */
-function withinFormBounds(config: FormConfig) {
+function withinFormBounds(config: FormConfig, currency: FormCurrency) {
+	const { minAmountMinor, maxAmountMinor } = boundsIn(config, currency);
 	const outside = (input: unknown) =>
-		`\`amountMinor\` is ${String(input)}, outside this form's range of ${config.minAmountMinor} to ` +
-		`${config.maxAmountMinor} minor units.`;
+		`\`amountMinor\` is ${String(input)}, outside this form's range of ${minAmountMinor} to ` +
+		`${maxAmountMinor} minor units.`;
 	return z
 		.number()
-		.min(config.minAmountMinor, { error: (issue) => outside(issue.input) })
-		.max(config.maxAmountMinor, { error: (issue) => outside(issue.input) });
+		.min(minAmountMinor, { error: (issue) => outside(issue.input) })
+		.max(maxAmountMinor, { error: (issue) => outside(issue.input) });
 }
 
 const RANGE_FIX =
@@ -411,8 +413,8 @@ function parseCoin(
 const CURRENCY_CODE = /^[A-Za-z]{3}$/;
 
 /**
- * the currency a gift is given in, as `FormCurrency.code` spells it: one the served config lists,
- * on a rail that takes it (`methodInCurrency` in packages/form/src/currency.ts, the form's own
+ * the currency a gift is given in: the entry of the served config its code names, on a rail that takes
+ * it (`methodInCurrency` in packages/form/src/currency.ts, the form's own
  * table).
  *
  * held to the config this request read rather than to a vocabulary, unlike `method`: a currency
@@ -422,23 +424,29 @@ function parseCurrency(
 	posted: Record<string, unknown>,
 	method: PaymentMethod,
 	config: FormConfig
-): { readonly ok: true; readonly value: string } | Refusal {
+): { readonly ok: true; readonly value: FormCurrency } | Refusal {
 	const sent = posted.currency;
 	const code = typeof sent === 'string' && CURRENCY_CODE.test(sent) ? sent.toUpperCase() : null;
-	const offered = config.currencies.map((currency) => currency.code);
-	if (code === null || !offered.includes(code)) {
+	const currency = config.currencies.find((offered) => offered.code === code);
+	if (currency === undefined) {
 		return refusal(
 			`\`currency\` is ${code === null ? describe(sent) : `\`${code}\``}, which is not a currency this form takes gifts in.`,
-			`Send one of ${quoted(offered)}, the \`code\` of each entry in \`currencies\` on this form’s config route.`
+			`Send one of ${quoted(config.currencies.map((offered) => offered.code))}, the \`code\` of each entry in \`currencies\` on this form’s config route.`
 		);
 	}
-	if (!methodInCurrency(method, code).ok) {
-		return refusal(
-			`\`method\` \`${method}\` takes a gift in USD alone, and \`currency\` is \`${code}\`.`,
-			`Send \`currency\` \`USD\` on \`method\` \`${method}\`, or give in ${code} on another rail.`
-		);
+	const taken = methodInCurrency(method, currency);
+	if (!taken.ok) {
+		return taken.reason === 'usd_only'
+			? refusal(
+					`\`method\` \`${method}\` takes a gift in USD alone, and \`currency\` is \`${currency.code}\`.`,
+					`Send \`currency\` \`USD\` on \`method\` \`${method}\`, or give in ${currency.code} on another rail.`
+				)
+			: refusal(
+					`\`method\` \`${method}\` takes no gift in \`${currency.code}\`.`,
+					`Send another \`currency\` on \`method\` \`${method}\`, or give in ${currency.code} on a rail listed in that currency’s \`methods\` on this form’s config route.`
+				);
 	}
-	return { ok: true, value: code };
+	return { ok: true, value: currency };
 }
 
 /** whether the donor is paying the processing fee. a real boolean, never a string spelling one. */
@@ -446,29 +454,37 @@ const COVERS_FEE = z.boolean({
 	error: (issue) => `\`coversFee\` is ${describe(issue.input)}, which is not a boolean.`
 });
 
-const CONTRIBUTION_RANGE = `${formatMinor(1, 'USD')} to ${formatMinor(MAX_CONTRIBUTION_MINOR, 'USD')}`;
-
 /**
  * the donor's contribution: absent or `0` for none, else a whole number of minor units from `1` up
- * to `MAX_CONTRIBUTION_MINOR` (packages/form/src/v1.ts). a contribution rides on the gift's charge,
- * so it needs no floor above `1`. checked against the bounds alone; whether the form offers one at
- * all is a fact about the deployment, not the body.
+ * to the most `currency` takes (`maxContributionIn` in packages/form/src/currency.ts). a contribution
+ * rides on the gift's charge, so it needs no floor above `1`. checked against the bounds alone; whether
+ * the form offers one at all is a fact about the deployment, not the body.
  */
-const CONTRIBUTION = z
-	.int({
-		error: (issue) =>
-			`\`contributionMinor\` is ${describe(issue.input)}, which is not a whole number of minor units.`
-	})
-	.refine((minor) => minor >= 0 && minor <= MAX_CONTRIBUTION_MINOR, {
-		error: (issue) =>
-			`\`contributionMinor\` is ${String(issue.input)}, outside a contribution’s range of ${CONTRIBUTION_RANGE}.`
-	})
-	.optional();
-
-const CONTRIBUTION_FIX =
-	`Send the contribution in minor units as an integer from \`1\` ` +
-	`(${formatMinor(1, 'USD')}) to \`${MAX_CONTRIBUTION_MINOR}\` ` +
-	`(${formatMinor(MAX_CONTRIBUTION_MINOR, 'USD')}), or send \`0\` or leave \`contributionMinor\` out for none.`;
+function parseContribution(
+	posted: Record<string, unknown>,
+	config: FormConfig,
+	currency: FormCurrency
+): { readonly ok: true; readonly value: number } | Refusal {
+	const most = maxContributionIn(currency);
+	const money = (minor: number) => formatMinor(minor, config.locale, currency);
+	const contribution = z
+		.int({
+			error: (issue) =>
+				`\`contributionMinor\` is ${describe(issue.input)}, which is not a whole number of minor units.`
+		})
+		.refine((minor) => minor >= 0 && minor <= most, {
+			error: (issue) =>
+				`\`contributionMinor\` is ${String(issue.input)}, outside a contribution’s range of ${money(1)} to ${money(most)}.`
+		})
+		.optional()
+		.safeParse(posted.contributionMinor);
+	if (contribution.success) return { ok: true, value: contribution.data ?? 0 };
+	return refusal(
+		first(contribution.error),
+		`Send the contribution in minor units as an integer from \`1\` (${money(1)}) to \`${most}\` ` +
+			`(${money(most)}), or send \`0\` or leave \`contributionMinor\` out for none.`
+	);
+}
 
 /**
  * a contribution on a stock or IRA (QCD) pledge, refused in its own words: a pledge states shares or a
@@ -796,10 +812,6 @@ export function parseQuoteRequest(body: unknown, config: FormConfig): QuoteInput
 
 	const whole = MINOR_UNITS.safeParse(posted.amountMinor);
 	if (!whole.success) return refusal(first(whole.error), MINOR_UNITS_FIX);
-	const within = withinFormBounds(config).safeParse(whole.data);
-	if (!within.success) return refusal(first(within.error), RANGE_FIX);
-	const amount = within.data;
-
 	const frequency = OFFERED_FREQUENCY.safeParse(posted.frequency);
 	if (!frequency.success) {
 		return refusal(
@@ -821,6 +833,10 @@ export function parseQuoteRequest(body: unknown, config: FormConfig): QuoteInput
 	const currency = parseCurrency(posted, method.data, config);
 	if (!currency.ok) return currency;
 
+	// after the currency, which is what the amount's bounds are stated in.
+	const amount = withinFormBounds(config, currency.value).safeParse(whole.data);
+	if (!amount.success) return refusal(first(amount.error), RANGE_FIX);
+
 	const authorization = parseAuthorization(posted, method.data, frequency.data);
 	if (!authorization.ok) return authorization;
 
@@ -830,8 +846,8 @@ export function parseQuoteRequest(body: unknown, config: FormConfig): QuoteInput
 	const coversFee = COVERS_FEE.safeParse(posted.coversFee);
 	if (!coversFee.success) return refusal(first(coversFee.error), COVERS_FEE_FIX);
 
-	const contribution = CONTRIBUTION.safeParse(posted.contributionMinor);
-	if (!contribution.success) return refusal(first(contribution.error), CONTRIBUTION_FIX);
+	const contribution = parseContribution(posted, config, currency.value);
+	if (!contribution.ok) return contribution;
 
 	const giver = parseGiver(posted, config);
 	if (!giver.ok) return giver;
@@ -839,12 +855,12 @@ export function parseQuoteRequest(body: unknown, config: FormConfig): QuoteInput
 	return {
 		ok: true,
 		value: {
-			amountMinor: amount,
-			currency: currency.value,
+			amountMinor: amount.data,
+			currency: currency.value.code,
 			frequency: frequency.data,
 			method: method.data,
 			coversFee: coversFee.data,
-			contributionMinor: contribution.data ?? 0,
+			contributionMinor: contribution.value,
 			...giver.value,
 			authorization: authorization.value,
 			coin: coin.value
@@ -1142,10 +1158,10 @@ function parseIraPledge(
 ): { readonly ok: true; readonly value: PledgedInput } | PledgeRefusal {
 	const whole = MINOR_UNITS.safeParse(posted.amountMinor);
 	if (!whole.success) return refusal(first(whole.error), MINOR_UNITS_FIX);
-	const within = withinFormBounds(config).safeParse(whole.data);
-	if (!within.success) return refusal(first(within.error), RANGE_FIX);
 	const currency = parseCurrency(posted, 'ira_qcd', config);
 	if (!currency.ok) return currency;
+	const within = withinFormBounds(config, currency.value).safeParse(whole.data);
+	if (!within.success) return refusal(first(within.error), RANGE_FIX);
 
 	const custodian = tributeText(posted.custodian, 'custodian', MAX_CUSTODIAN, {
 		singleLine: true

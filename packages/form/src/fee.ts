@@ -35,9 +35,11 @@ export function feeRuleIn(
 	currency: string,
 	method: PaymentMethod
 ): FeeRule | undefined {
-	if (!methodInCurrency(method, currency).ok) return undefined;
 	const code = currency.toUpperCase();
-	return currencies.find((offered) => offered.code === code)?.feeRules[method];
+	const offered = currencies.find((entry) => entry.code === code);
+	return offered !== undefined && methodInCurrency(method, offered).ok
+		? offered.feeRules[method]
+		: undefined;
 }
 
 /**
@@ -75,6 +77,26 @@ export const MAX_FEE_PERCENT = 0.5;
 const SCALE = 1_000_000;
 
 /**
+ * a figure on that scale. a `bigint`, because a large gift in a currency worth little is past what a
+ * number holds exactly once it is scaled: 50,000 US dollars is some 83 billion hundredths of a rupiah.
+ */
+function scaled(value: number): bigint {
+	return BigInt(Math.round(value * SCALE));
+}
+
+const ONE = BigInt(SCALE);
+
+/** `dividend / divisor` of two non-negative figures, rounded up. */
+function ceilDivide(dividend: bigint, divisor: bigint): number {
+	return Number((dividend + divisor - BigInt(1)) / divisor);
+}
+
+/** a rate of a whole amount in minor units, rounded half up. */
+export function shareOf(rate: number, minor: number): number {
+	return Number((scaled(rate) * BigInt(minor) + ONE / BigInt(2)) / ONE);
+}
+
+/**
  * whether this rule prices this gift at all — every misconfiguration both readings of the fee
  * withhold on.
  *
@@ -98,9 +120,9 @@ function isPriceable(amountMinor: number, rule: FeeRule | undefined): rule is Fe
 	if (!Number.isInteger(amountMinor) || amountMinor <= 0) return false;
 	if (!Number.isFinite(rule.percent) || rule.percent < 0) return false;
 	if (rule.percent > MAX_FEE_PERCENT) return false;
-	if (!Number.isInteger(rule.fixedMinor) || rule.fixedMinor < 0) return false;
+	if (!Number.isFinite(rule.fixedMinor) || rule.fixedMinor < 0) return false;
 	const cap = rule.capMinor;
-	if (cap !== undefined && (!Number.isInteger(cap) || cap < 0)) return false;
+	if (cap !== undefined && (!Number.isFinite(cap) || cap < 0)) return false;
 	const step = rule.roundUpMinor;
 	if (step !== undefined && (!Number.isInteger(step) || step <= 0)) return false;
 	return true;
@@ -143,18 +165,19 @@ export function roundUp(minor: number, step: number | undefined): number {
 export function estimateFee(amountMinor: number, rule: FeeRule | undefined): FeeEstimate | null {
 	if (!isPriceable(amountMinor, rule)) return null;
 	const cap = rule.capMinor;
+	if (!Number.isSafeInteger(amountMinor)) return null;
 
-	const numerator = (amountMinor + rule.fixedMinor) * SCALE;
-	if (!Number.isSafeInteger(numerator)) return null;
-
-	const grossedUp = Math.ceil(numerator / (SCALE - Math.round(rule.percent * SCALE)));
+	// the flat charge and the cap are taken as they stand, parts of a unit included, and only the
+	// solved figure is rounded.
+	const owed = BigInt(amountMinor) * ONE + scaled(rule.fixedMinor);
+	const grossedUp = ceilDivide(owed, ONE - scaled(rule.percent));
 	// above the cap the gross-up has nothing to solve: the proportional part no longer grows with
 	// the total, so the fee is the cap plus the flat charge and the total is the gift plus both.
 	// the smaller of the two is the one the cap binds in — below it the capped form is the larger
 	// and the rate is what the processor takes; at and above it the gross-up is the larger and
-	// quotes a fee past the one incurred. integers on both sides, so the choice adds no rounding.
+	// quotes a fee past the one incurred.
 	const unrounded =
-		cap === undefined ? grossedUp : Math.min(grossedUp, amountMinor + cap + rule.fixedMinor);
+		cap === undefined ? grossedUp : Math.min(grossedUp, ceilDivide(owed + scaled(cap), ONE));
 	// rounding the solved fee up is exact rather than approximate: a stepped fee `k·step` nets the
 	// gift exactly when `min(percent·(amount + k·step), cap) + fixed <= k·step`, and the smallest
 	// such `k·step` is the unrounded fee rounded up — so `estimateDeductedFee` finds that same step
@@ -266,16 +289,15 @@ export function estimateDeductedFee(
 
 	// fixed point for the reason `SCALE` above gives: the rate is exact at six decimal places and a
 	// binary-float product of it is not, so the half that decides the rounding has to be a real one.
-	const scaled = amountMinor * Math.round(rule.percent * SCALE);
-	if (!Number.isSafeInteger(scaled)) return null;
-	// a stepped rule rounds the exact product up: nearest first would pull $100.00012 down onto a step.
-	const proportional =
-		rule.roundUpMinor === undefined ? Math.round(scaled / SCALE) : Math.ceil(scaled / SCALE);
-	const cap = rule.capMinor;
-	const feeMinor = roundUp(
-		(cap === undefined ? proportional : Math.min(proportional, cap)) + rule.fixedMinor,
-		rule.roundUpMinor
-	);
+	if (!Number.isSafeInteger(amountMinor)) return null;
+	const proportional = BigInt(amountMinor) * scaled(rule.percent);
+	const cap = rule.capMinor === undefined ? proportional : scaled(rule.capMinor);
+	const exact = (proportional < cap ? proportional : cap) + scaled(rule.fixedMinor);
+	// a stepped rule rounds the exact fee up: nearest first would pull $100.00012 down onto a step.
+	const feeMinor =
+		rule.roundUpMinor === undefined
+			? Number((exact + ONE / BigInt(2)) / ONE)
+			: roundUp(ceilDivide(exact, ONE), rule.roundUpMinor);
 	if (feeMinor >= amountMinor) return null;
 	return { feeMinor, netMinor: amountMinor - feeMinor };
 }

@@ -24,7 +24,7 @@ import {
 	type State
 } from './connect';
 import type { ContributionRefusal } from './checkout.machine';
-import { asPriced } from './currency';
+import { type AmountBounds, amountLabelIn, asPriced, openingCurrency } from './currency';
 import { createSelect } from './select';
 import { glyph } from './glyph';
 import { goalReading } from './goal';
@@ -43,6 +43,7 @@ import {
 	CONTINUE,
 	COVER_THE_FEE,
 	coinRefusalSentence,
+	limitWords,
 	REVIEW,
 	TOTAL,
 	type CoinReview,
@@ -54,11 +55,20 @@ import { createUnitPanel, type UnitChoice, type UnitPanelHandlers } from './unit
 import { isWalletMethod, type AmountDecision, type PayerField } from './value';
 import { RECONCILIATION_LABELS } from './fee';
 import { coveredFeeLine } from './fee-line';
-import { currencySymbol, formatFigure, formatMinor, formatOffer, parseMinor } from './money';
+import {
+	codeOf,
+	currencySymbol,
+	formatBare,
+	formatBareOffer,
+	formatFigure,
+	formatMinor,
+	formatOffer,
+	parseMinor
+} from './money';
+import { regroup, type Typed } from './typed';
 import { CARD_THEME, part, partWhen, REGISTRY_CLASS } from './parts';
 import {
 	FREQUENCY_LABELS,
-	MAX_CONTRIBUTION_MINOR,
 	PAYMENT_METHOD_LABELS,
 	type FormConfig,
 	type Frequency,
@@ -232,6 +242,70 @@ function setText(node: Node, text: string): void {
 
 function setHidden(node: HTMLElement, hidden: boolean): void {
 	if (node.hidden !== hidden) node.hidden = hidden;
+}
+
+/** what a refusal of money says: the reason, and the way past it where there is one to name. */
+type MoneyWords = { readonly reason: string; readonly remedy: string | null };
+
+/** the two as one run, for the live region. */
+function spokenWords({ reason, remedy }: MoneyWords): string {
+	return remedy === null ? reason : `${reason}. ${remedy}`;
+}
+
+/** the message a refused amount or total is given, one line each for the reason and the way past it. */
+function moneyMessage(
+	doc: Document,
+	id: string
+): { readonly node: HTMLElement; set(words: MoneyWords | null): void } {
+	const reason = make(doc, 'span', { class: 'message-reason' });
+	const remedy = make(doc, 'span', { class: 'message-remedy', hidden: true });
+	const node = make(doc, 'p', { class: 'message money', id, hidden: true }, [reason, remedy]);
+	return {
+		node,
+		set(words) {
+			setText(reason, words?.reason ?? '');
+			setText(remedy, words?.remedy ?? '');
+			setHidden(remedy, (words?.remedy ?? null) === null);
+			setHidden(node, words === null);
+		}
+	};
+}
+
+/**
+ * groups the digits of a money box as they are typed (./typed.ts), then says the box was typed in.
+ * it listens for the edit about to land too, which is where the text it is made to can still be read.
+ */
+function groupAsTyped(
+	input: HTMLInputElement,
+	regrouped: (before: string, next: Typed) => Typed,
+	onTyped: () => void
+): void {
+	let before = '';
+	let forward = false;
+	const group = () => {
+		const next = regrouped(before, {
+			text: input.value,
+			caret: input.selectionStart ?? input.value.length
+		});
+		// Delete pressed before a separator, which grouping puts straight back: the caret steps over it,
+		// or every further press would do the same.
+		const caret = next.caret + (forward && next.text === before ? 1 : 0);
+		before = '';
+		forward = false;
+		if (next.text === input.value) return;
+		input.value = next.text;
+		input.setSelectionRange(caret, caret);
+	};
+	input.addEventListener('beforeinput', (event) => {
+		before = input.value;
+		forward = event.inputType === 'deleteContentForward';
+	});
+	input.addEventListener('input', (event) => {
+		// a keyboard still composing owns the text it is writing: it is grouped once that is done.
+		if (!(event as Partial<InputEvent>).isComposing) group();
+		onTyped();
+	});
+	input.addEventListener('compositionend', group);
 }
 
 /** what sets the width of a line of text, as a box's computed style holds it. */
@@ -1348,10 +1422,14 @@ function contributionLine(doc: Document, sponsor: string, picked: boolean): (Nod
 }
 
 /** the sentence a refused contribution box shows under the row, and the region says. */
-function contributionRefusalWords(refusal: ContributionRefusal, money: (minor: number) => string) {
+function contributionRefusalWords(
+	refusal: ContributionRefusal,
+	mostMinor: number,
+	money: (minor: number) => string
+) {
 	return refusal === 'missing'
 		? `Enter at least ${money(1)}.`
-		: `Contributions can be up to ${money(MAX_CONTRIBUTION_MINOR)}.`;
+		: `Contributions can be up to ${money(mostMinor)}.`;
 }
 
 /** the whole card, and everything that patches it. */
@@ -1481,9 +1559,11 @@ export function createCard(
 ): CardView {
 	const { locale } = config;
 	/** the currency every figure on the card is drawn in: the one picked on the pill (`gift.currency`). */
-	let currency = asPriced(config).currency;
+	let currency = openingCurrency(config);
 	const money = (minor: number) => formatMinor(minor, locale, currency);
-	/** the same figure as a tile offers it rather than as a row states it (./money.ts). */
+	/** the same figure for a row of the receipt, whose total names the currency (./money.ts). */
+	const row = (minor: number) => formatBare(minor, locale, currency);
+	/** the same figure as a sentence offers it rather than as a row states it. */
 	const offer = (minor: number) => formatOffer(minor, locale, currency);
 	/** and the same again with no currency on it, for the box that draws its own at either end. */
 	const figure = (minor: number) => formatFigure(minor, locale, currency);
@@ -1888,7 +1968,7 @@ export function createCard(
 	/** the two marks written for the currency picked, the lead taken out where it is the code. */
 	function markEntry(): void {
 		const symbol = currencySymbol(locale, currency);
-		const code = currency.toUpperCase();
+		const code = codeOf(currency).toUpperCase();
 		setText(entryLead, symbol);
 		setText(entryTrail, code);
 		presentIn(entryTile, entryLead, symbol !== code, 'prepend');
@@ -2003,16 +2083,13 @@ export function createCard(
 		placeFigure();
 	}
 
-	// the bounds are the configuration's, so the sentence is built once here rather than written
-	// twice: `update` reads this same string onto the live region, under the entry's label. they are
-	// offered the way a tile is, not stated the way a row is (./money.ts): `$5.00` here claims a
-	// precision nobody set.
-	const amountProblem = () =>
-		`Enter an amount between ${offer(config.minAmountMinor)} and ${offer(config.maxAmountMinor)}`;
+	// built once here rather than written twice: `update` reads this same string onto the live region,
+	// under the entry's label. the bounds are offered the way a tile is, not stated the way a row is
+	// (./money.ts): `$5.00` here claims a precision nobody set.
+	const amountProblem = ({ minAmountMinor, maxAmountMinor }: AmountBounds) =>
+		`Enter an amount between ${offer(minAmountMinor)} and ${offer(maxAmountMinor)}`;
 	const CENTS_PROBLEM = 'Enter whole dollars for a donor-advised fund';
-	const amountMessage = make(doc, 'p', { class: 'message', id: 'amount-problem', hidden: true }, [
-		amountProblem()
-	]);
+	const amountMessage = moneyMessage(doc, 'amount-problem');
 	// the How much line: the words at its start and, where the donor has something to pick, the unit
 	// pill at its end (`build` below). where the form offers its one currency and nothing in kind there
 	// is nothing to pick, so nothing is drawn after the words. a line of its own rather than the
@@ -2025,9 +2102,9 @@ export function createCard(
 	 * the code wherever the pill stands, so this is empty there.
 	 */
 	const unitName = make(doc, 'span', { class: 'vh', id: 'amount-unit' });
-	// the unit pill: the code, then the marks of what it stands for in the registry's 14px avatar
-	// stack (avatar-css.usage.md, `ds-avatar-xs` in a `ds-avatar-group`), which is decorative inside
-	// a control named by its own `aria-label` (`unitPill` in ./unit.ts). the panel it opens is
+	// the unit pill: the code, the marks of a coin or a stock in the registry's 14px avatar stack
+	// (avatar-css.usage.md, `ds-avatar-xs` in a `ds-avatar-group`), and a chevron. all but the code is
+	// decorative inside a control named by its own `aria-label` (`giftPill` in ./unit.ts). its panel is
 	// ./unit-panel.ts's, mounted beside it.
 	const unitCode = make(doc, 'span', { class: 'unit-code' });
 	const unitMarks = make(doc, 'span', { class: 'ds-avatar-group', 'aria-hidden': 'true' });
@@ -2040,7 +2117,7 @@ export function createCard(
 			'aria-haspopup': 'dialog',
 			'aria-expanded': 'false'
 		},
-		[unitCode, unitMarks]
+		[unitCode, unitMarks, glyph(doc, 'chevron', 'unit-chevron')]
 	);
 	/** the marks the pill last drew, by image, so a patch that changes none rebuilds none. */
 	let drawnMarks = '';
@@ -2140,13 +2217,14 @@ export function createCard(
 			quantityTray,
 			quantityLabel,
 			quantityEstimate,
-			amountMessage
+			amountMessage.node
 		]
 	);
 
 	// an emptied box and a box holding what nothing can read are two different events, and the two
 	// nulls below are why they are told apart here rather than by whoever reads them.
-	entryInput.addEventListener('input', () => {
+	const typedIn = (before: string, next: Typed) => regroup(before, next, locale, currency);
+	groupAsTyped(entryInput, typedIn, () => {
 		// typing is choosing the other way, wherever the caret came from — on the step the box is
 		// on. an event reaching it from behind that step is one the flow drops (`AmountDecision` in
 		// ./value.ts), and a choice recorded off it would show as a box opened on a step nobody is
@@ -2736,7 +2814,7 @@ export function createCard(
 	// line. what a pick comes to is the summary's sponsor row (`sponsorRow` below), on every screen
 	// that charges one.
 	// whether the group stands at all is `contribution` on the projection (./connect.ts).
-	const sponsorShort = sponsorShortName(config.sponsor?.legalName ?? '');
+	const platformName = sponsorShortName(config.sponsor?.legalName ?? '');
 	const contributionName = make(doc, 'span', { class: 'row-label', id: 'contribution-label' }, [
 		'Support free fundraising tools'
 	]);
@@ -2767,7 +2845,7 @@ export function createCard(
 	 */
 	function markContribution(): void {
 		const symbol = currencySymbol(locale, currency);
-		const code = currency.toUpperCase();
+		const code = codeOf(currency).toUpperCase();
 		contributionBox.replaceChildren(
 			...(symbol === code
 				? [
@@ -2805,7 +2883,7 @@ export function createCard(
 	// what the contribution comes to, under the gift and named like it, while one counts.
 	const sponsorFigure = make(doc, 'span', { class: 'figure' });
 	const sponsorRow = make(doc, 'div', { class: 'row sponsor', hidden: true }, [
-		make(doc, 'span', { class: 'row-label' }, [`Donation for ${sponsorShort}`]),
+		make(doc, 'span', { class: 'row-label' }, [`Donation for ${platformName}`]),
 		sponsorFigure
 	]);
 
@@ -2920,7 +2998,7 @@ export function createCard(
 		pressLeavingBox = false;
 	});
 	// keystrokes are counted in the total as they land and said by nothing; leaving the box settles it.
-	contributionInput.addEventListener('input', () => {
+	groupAsTyped(contributionInput, typedIn, () => {
 		contributionTyped = true;
 		now().contributionField.onChange(contributionInput.value);
 	});
@@ -2941,7 +3019,7 @@ export function createCard(
 		// a refusal is said where it is new or the donor typed since it was last said; an amount
 		// taken is said as the total it comes to, and only where something was typed.
 		if (after.refusal !== null && (typed || refusedBefore === null)) {
-			contributionSays = `${contributionRefusalWords(after.refusal, money)} `;
+			contributionSays = `${contributionRefusalWords(after.refusal, after.mostMinor, money)} `;
 		} else contributionSays = typed && after.refusal === null ? '' : null;
 		update(now());
 	});
@@ -2989,6 +3067,25 @@ export function createCard(
 	]);
 
 	const totalRow = make(doc, 'div', { class: 'row total' }, [totalLabel, totalFigure]);
+	/** a total past the most its rail takes, said under it in place of the box and Donate. */
+	const totalMessage = moneyMessage(doc, 'total-problem');
+	/** whether the last patch drew it, so its arrival is said once. */
+	let limitDrawn = false;
+	/** the total, a currency written by its code set as the box beside an amount sets one. */
+	function writeTotal(words: string): void {
+		if (totalFigure.textContent === words) return;
+		const code = codeOf(currency).toUpperCase();
+		const at = words.indexOf(code);
+		totalFigure.replaceChildren(
+			...(at === -1
+				? [words]
+				: [
+						words.slice(0, at),
+						make(doc, 'span', { class: 'total-code' }, [code]),
+						words.slice(at + code.length)
+					])
+		);
+	}
 	const summary = make(doc, 'div', { part: part('summary') }, [
 		make(doc, 'div', { class: 'row' }, [giftLabel, giftFigure]),
 		// on the card only where the config asks a contribution, which is beside a sponsor alone.
@@ -2997,6 +3094,7 @@ export function createCard(
 		...(config.sponsor === undefined || config.contribution === undefined ? [] : [contributionRow]),
 		feeRow,
 		totalRow,
+		totalMessage.node,
 		receiptNote
 	]);
 
@@ -3315,7 +3413,7 @@ export function createCard(
 		// without it.
 		const refusal = now().contribution?.refusal ?? null;
 		if (refusal !== null) {
-			contributionSays = `${contributionRefusalWords(refusal, money)} `;
+			contributionSays = `${contributionRefusalWords(refusal, now().contribution?.mostMinor ?? 0, money)} `;
 			// said here, so leaving the box with nothing typed since is no news (the box's `blur`).
 			contributionTyped = false;
 			repeated = true;
@@ -3614,12 +3712,13 @@ export function createCard(
 				amountOptions,
 				api.amountGroup,
 				(option, input) => {
-					const caption = config.amountLabels?.[String(option.value)];
+					const caption = amountLabelIn(config, currency, Number(option.value));
 					return make(doc, 'label', { part: part('amount-option') }, [
 						input,
 						// the offer's own formatting, which is the one figure on this card that drops a zero
 						// fraction: `$25` is what the org is suggesting and `$25.00` is what a row states.
-						make(doc, 'span', {}, [offer(Number(option.value))]),
+						// a currency with no sign is named by the pill, and not again on every tile.
+						make(doc, 'span', {}, [formatBareOffer(Number(option.value), locale, currency)]),
 						...(caption === undefined
 							? []
 							: [make(doc, 'span', { class: 'amount-label' }, [caption])])
@@ -3670,6 +3769,25 @@ export function createCard(
 		// the amount is one decision in one place rather than a row of shortcuts with an escape
 		// hatch under it.
 		put(doc, amountTiles, [entryTile]);
+	}
+
+	/**
+	 * the tray's figures a step smaller where the longest would stand within 4px of its tile's edge.
+	 *
+	 * measured with every figure at the size and the weight of a chosen one (`data-fit='measuring'` in
+	 * ./styles/parts.css), so the step does not turn on which tile is chosen. on every patch, on the
+	 * window changing size and once the document's faces have loaded, for the reason `placeFigure`
+	 * above gives.
+	 */
+	function fitTiles(): void {
+		if (amountOptions.length === 0 || amountTiles.offsetParent === null) return;
+		if (doc.fonts?.status === 'loading') doc.fonts.ready.then(() => fitTiles());
+		amountTiles.setAttribute('data-fit', 'measuring');
+		const tight = amountOptions.some(({ label, input }) => {
+			const words = input.nextElementSibling;
+			return words instanceof HTMLElement && words.offsetWidth > label.clientWidth - 8;
+		});
+		toggleAttribute(amountTiles, 'data-fit', tight ? 'tight' : null);
 	}
 
 	function build(api: DomApi): void {
@@ -3764,7 +3882,8 @@ export function createCard(
 
 	/**
 	 * the window changing size, answered on the next paint rather than in the handler: the chip is
-	 * placed again, and so is a coin amount's estimate (`placeFigure` above).
+	 * placed again, so is a coin amount's estimate (`placeFigure` above), and the tiles are fitted
+	 * (`fitTiles` above).
 	 *
 	 * a `resize` fires at the frame rate of a drag, and the work here reads layout and writes back
 	 * into it — done inline that is a forced reflow per event on a page this element does not own.
@@ -3784,6 +3903,7 @@ export function createCard(
 			repositioning = 0;
 			if (chooses) placeThumb(true);
 			placeFigure();
+			fitTiles();
 		});
 	};
 	view?.addEventListener('resize', rewrapped);
@@ -3881,7 +4001,10 @@ export function createCard(
 		toggleAttribute(
 			submitButton,
 			'type',
-			step === 'give' && !oneTimeOffered(api.state) && !pressedInBox(api.state)
+			step === 'give' &&
+				!oneTimeOffered(api.state) &&
+				limitShown(api) === null &&
+				!pressedInBox(api.state)
 				? 'submit'
 				: 'button'
 		);
@@ -3936,7 +4059,8 @@ export function createCard(
 		// refused yet, so nothing is reported while it waits, whatever an earlier press asked.
 		const missing = asked && !busy ? missingDecisions(api) : [];
 		const cents = missing.includes('cents');
-		const missingAmount = cents || missing.includes('amount');
+		const overLimit = missing.includes('limit') ? api.gift.limit : null;
+		const missingAmount = cents || overLimit !== null || missing.includes('amount');
 		// the note is one of them, and the same rule governs it: the mark appears on the press that
 		// was refused for it, clears on the keystroke that satisfies it, and clears again the moment
 		// the donor unticks — which is what takes the decision out of `state.missing` altogether.
@@ -3949,13 +4073,19 @@ export function createCard(
 		// a coin amount whose price check failed is said in the same place, with no press asking: the
 		// bounds are said only of an amount that priced, so the two never stand together.
 		const unpriced = api.state.step === 'amount' ? (api.gift.entry?.unpriced ?? null) : null;
-		const amountWords = missingAmount
-			? cents
-				? CENTS_PROBLEM
-				: amountProblem()
-			: coinRefusal !== undefined
-				? coinRefusalWords(coinRefusal)
-				: (unpriced ?? '');
+		const amountMoney: MoneyWords | null =
+			overLimit !== null
+				? limitWords(overLimit, { locale, currency })
+				: cents
+					? { reason: CENTS_PROBLEM, remedy: null }
+					: missingAmount
+						? { reason: amountProblem(api.gift.bounds), remedy: null }
+						: coinRefusal !== undefined
+							? { reason: coinRefusalWords(coinRefusal), remedy: null }
+							: unpriced !== null
+								? { reason: unpriced, remedy: null }
+								: null;
+		const amountWords = amountMoney === null ? '' : spokenWords(amountMoney);
 		// an amount outside the bounds and a coin's refusal of one are each a refused amount, and mark
 		// the tray, the tiles and the entry the same way — or, on a gift in kind, the one box its
 		// quantity is typed in, which stands in their place. a quantity not yet decided marks that box
@@ -3964,8 +4094,7 @@ export function createCard(
 		const amountRefused = missingAmount || missing.includes('quantity') || refusal !== undefined;
 		const inKind = api.gift.entry !== null;
 		const tilesRefused = amountRefused && !inKind;
-		setText(amountMessage, amountWords);
-		setHidden(amountMessage, amountWords === '');
+		amountMessage.set(amountMoney);
 		setHidden(noteMessage, !missingNote);
 		toggleAttribute(amountGroup, 'aria-describedby', amountWords === '' ? null : 'amount-problem');
 		// and the box holding the figure is described by it too, which is where a refusal sends the caret.
@@ -3975,7 +4104,7 @@ export function createCard(
 			toggleAttribute(
 				control,
 				'aria-describedby',
-				(refusal === undefined && !cents) || inKind ? null : 'amount-problem'
+				(refusal === undefined && !cents && overLimit === null) || inKind ? null : 'amount-problem'
 			);
 		}
 		toggleAttribute(entryInput, 'aria-describedby', tilesRefused ? 'amount-problem' : null);
@@ -4025,22 +4154,19 @@ export function createCard(
 			toggleAttribute(input, 'aria-label', unavailable ? name : null);
 		});
 		setText(amountLabel, api.gift.label);
-		if (api.gift.currency !== currency) {
+		if (api.gift.currency.code !== currency.code) {
 			currency = api.gift.currency;
 			markEntry();
 			markContribution();
 			buildTiles(api);
-			// the amount keeps its number across the change, and a number no tile of the new currency
-			// offers is drawn in the box, chosen, so what Continue charges is what the donor sees; one
-			// a tile offers is that tile, lit, and the box closes over it.
+			// the box is written again as the new currency writes it. an amount no tile of that currency
+			// offers is drawn in the box, chosen, so what Continue charges is what the donor sees; one a
+			// tile offers is that tile, lit, and the box closes over it.
 			const held = api.gift.amountMinor;
-			const offered = api.amountGroup.options.some((option) => option.checked);
-			if (otherTile !== null && held !== null) {
-				if (offered) otherChosen = false;
-				else {
-					setValue(entryInput, figure(held));
-					otherChosen = true;
-				}
+			if (held !== null) {
+				setValue(entryInput, figure(held));
+				otherChosen =
+					otherTile !== null && !api.amountGroup.options.some((option) => option.checked);
 			}
 		}
 		updateUnitPill(api.gift.pill);
@@ -4076,6 +4202,7 @@ export function createCard(
 		// after the options are marked, because the chip is placed off the box the chosen one was
 		// laid out in and the token that says which one it is has just been written.
 		if (chooses) placeThumb();
+		fitTiles();
 
 		// the free entry is shown while the other tile holds, and always where there is no other
 		// tile; it reads as chosen when it holds the amount, which on a tray with tiles is the other
@@ -4173,6 +4300,9 @@ export function createCard(
 		toggleAttribute(totalFigure, 'aria-live', api.state.step === 'confirm' ? 'off' : null);
 
 		const totalWords = updateSummary(api, screen);
+		const limit = limitShown(api);
+		const limitArrived = limit !== null && !limitDrawn;
+		limitDrawn = limit !== null;
 
 		// after the receipt rather than before it, because one of the sentences below is the receipt's
 		// own total and a figure said out loud before it is written is a figure from the patch before.
@@ -4210,7 +4340,9 @@ export function createCard(
 												restating: 'total',
 												restated: totalWords
 											}
-										: null;
+										: limitArrived
+											? { words: spokenWords(limit), restating: 'total', restated: totalWords }
+											: null;
 		// nothing is worked on while a held press waits on the donor solving the puzzle.
 		const spoken =
 			standing !== ''
@@ -4412,7 +4544,7 @@ export function createCard(
 		// other screen hides that step, so a sentence written here off it is one kept quiet by the
 		// layout rather than by this function — and the next thing to un-hide a step for a reason of
 		// its own would put a decline on a screen that has nothing to do with it.
-		const words = boxed ? declined : '';
+		const words = boxed && limitShown(api) === null ? declined : '';
 		setText(paymentMessage, words);
 		setHidden(paymentMessage, words === '');
 		toggleAttribute(payment, 'aria-describedby', words === '' ? null : 'payment-problem');
@@ -4454,7 +4586,8 @@ export function createCard(
 	 * the offer of a one-time gift, standing in place of the payment box and the Donate button while
 	 * the flow makes it (`oneTimeInstead` in ./connect.ts), and its words where it has just appeared.
 	 * the box and Donate also stand down for the rails that draw nothing in the box or press there
-	 * (`NOTHING_IN_BOX`, `PRESSED_IN_BOX`).
+	 * (`NOTHING_IN_BOX`, `PRESSED_IN_BOX`), and while the total is past what the rail takes
+	 * (`limitShown` below), as nothing can be charged at it.
 	 *
 	 * appearing is said on the region: it arrives whenever the processors fail, which is as likely to
 	 * be while the donor is reading the step as on the way into it, and nothing moves the caret to it.
@@ -4465,14 +4598,16 @@ export function createCard(
 		const words = offered ? oneTimeOfferWords(oneTimeFrequency(state)) : '';
 		setText(oneTimeOffer, words);
 		setHidden(oneTimeGroup, !offered);
+		const limited = limitShown(api) !== null;
 		const rail = pickedRail(state);
 		setHidden(
 			paymentGroup,
 			offered ||
+				limited ||
 				coinReviewOf(state) !== undefined ||
 				(rail !== undefined && NOTHING_IN_BOX.includes(rail))
 		);
-		setHidden(submitButton, offered || pressedInBox(state));
+		setHidden(submitButton, offered || limited || pressedInBox(state));
 		const arrived = offered && !offerDrawn;
 		offerDrawn = offered;
 		return arrived ? words : '';
@@ -4647,7 +4782,7 @@ export function createCard(
 		setHidden(contributionRow, view === null || !deciding);
 		setHidden(sponsorRow, view === null || view.minor === 0);
 		if (view === null) return 0;
-		setText(sponsorFigure, money(view.minor));
+		setText(sponsorFigure, row(view.minor));
 		const pressHeld = api.state.step === 'give' && api.state.held;
 		toggleAttribute(contributionRow, 'inert', pressHeld ? '' : null);
 		buildContributionChips(api);
@@ -4667,7 +4802,10 @@ export function createCard(
 		}
 		const refusal = open ? view.refusal : null;
 		setHidden(contributionEntry, !open);
-		setText(contributionMessage, refusal === null ? '' : contributionRefusalWords(refusal, money));
+		setText(
+			contributionMessage,
+			refusal === null ? '' : contributionRefusalWords(refusal, view.mostMinor, money)
+		);
 		setHidden(contributionMessage, refusal === null);
 		toggleAttribute(contributionInput, 'aria-invalid', refusal === null ? null : 'true');
 		toggleAttribute(
@@ -4690,6 +4828,16 @@ export function createCard(
 	}
 
 	/**
+	 * the words for a total past the most its rail takes, `null` where it is not or where the step
+	 * offers a one-time gift instead, which is the press that moves the gift on.
+	 */
+	function limitShown({ state }: DomApi): MoneyWords | null {
+		const limit = state.step === 'give' ? state.limit : null;
+		if (limit === null || oneTimeOffered(state)) return null;
+		return limitWords(limit, { locale, currency }, platformName);
+	}
+
+	/**
 	 * the receipt, and the sentence its total would be read out as.
 	 *
 	 * the sentence is returned rather than said here, because what a patch says out loud is one
@@ -4699,6 +4847,9 @@ export function createCard(
 	 */
 	function updateSummary(api: DomApi, screen: Takeover): string {
 		const { state } = api;
+		const limit = limitShown(api);
+		totalMessage.set(limit);
+		toggleAttribute(totalRow, 'data-over', limit === null ? null : '');
 		// the total the takeover asks the donor to pay is authority's, never the estimate: the
 		// correction screen and the mandate are where the server's own figure is consented to.
 		const authoritative =
@@ -4713,10 +4864,10 @@ export function createCard(
 			// different amount from the one the review step showed, and the grant is what was made.
 			if (state.step === 'processing' && state.granted !== undefined) {
 				const { giftMinor, feeMinor, totalMinor } = state.granted;
-				setText(giftFigure, money(giftMinor));
-				setText(feeFigure, feeMinor > 0 ? `+ ${money(feeMinor)}` : '');
+				setText(giftFigure, row(giftMinor));
+				setText(feeFigure, feeMinor > 0 ? `+ ${row(feeMinor)}` : '');
 				setHidden(feeRow, feeMinor === 0);
-				setText(totalFigure, money(totalMinor));
+				writeTotal(money(totalMinor));
 			}
 			setText(receiptNote, screen.receiptNote);
 			setHidden(receiptNote, screen.receiptNote === '');
@@ -4770,7 +4921,7 @@ export function createCard(
 				);
 			}
 		} else setText(giftLabel, coin?.giftLabel ?? `${FREQUENCY_LABELS[fv.frequency]} gift`);
-		setText(giftFigure, coin?.gift ?? money(fv.amountMinor));
+		setText(giftFigure, coin?.gift ?? row(fv.amountMinor));
 		// the cause the donor chose, named. only a choice moves this line — a pinned name is the
 		// config's and was written at build — and a gift with none chosen has no program to name.
 		if (config.program?.mode === 'choice') {
@@ -4798,7 +4949,7 @@ export function createCard(
 		// there is no fee to state".
 		setText(
 			feeFigure,
-			coin !== undefined ? (coin.fee ?? '') : feeShown ? `+ ${money(feeMinor)}` : ''
+			coin !== undefined ? (coin.fee ?? '') : feeShown ? `+ ${row(feeMinor)}` : ''
 		);
 		// only beside a fee that is covered and priced: with nothing added, "the full $25.00" would stand
 		// over a total of $25.00. held while a press is in flight, so Donate stays under the pointer.
@@ -4806,10 +4957,10 @@ export function createCard(
 			api,
 			changeable,
 			shown === 'give' && feeFigure.textContent !== ''
-				? coveredFeeLine(config, coin === undefined ? money(fv.amountMinor) : null)
+				? coveredFeeLine(config, coin === undefined ? row(fv.amountMinor) : null)
 				: ''
 		);
-		setText(totalFigure, coin?.total ?? money(totalMinor));
+		writeTotal(coin?.total ?? money(totalMinor));
 		// what the total is called is the one thing that changes about this block across screens:
 		// the gift is charged today, or it is one a bank has not moved yet.
 		const totalName = coin?.totalLabel ?? (screen.totalLabel === '' ? TOTAL : screen.totalLabel);
@@ -4819,7 +4970,11 @@ export function createCard(
 		// the figure was the Donate button would be charged having never been told the gift repeats.
 		setText(
 			receiptNote,
-			state.step === 'give' ? recurringNote(totalMinor, fv.frequency, money) : screen.receiptNote
+			state.step !== 'give'
+				? screen.receiptNote
+				: limit === null
+					? recurringNote(totalMinor, fv.frequency, money)
+					: ''
 		);
 		setHidden(receiptNote, receiptNote.textContent === '');
 		receiptWritten = true;
@@ -4832,7 +4987,7 @@ export function createCard(
 				: `Donate ${money(totalMinor)}`;
 		setText(submitLabel, coin?.action ?? (pledging ? CONTINUE : donateLabel));
 
-		return `${totalName} is ${money(totalMinor)}.`;
+		return `${totalName} is ${money(totalMinor)}.${limit === null ? '' : ` ${spokenWords(limit)}`}`;
 	}
 
 	return {

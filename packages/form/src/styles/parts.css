@@ -1040,6 +1040,18 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
+ * a tray whose longest figure would touch its tile's edge draws every figure a step smaller
+ * (`fitTiles` in ../views.ts), measured at the weight a chosen one takes.
+ */
+[data-fit='tight'] > [part~='amount-option'] {
+	font-size: var(--_t-sm);
+}
+
+[data-fit='measuring'] > [part~='amount-option'] {
+	font-weight: var(--_w-bold);
+}
+
+/*
  * a suggested amount with the page's words under its figure (`amountLabels` in ../v1.ts): the tile
  * stacks the two, and the words take the quiet ink at the small step, a size and an ink below the
  * figure they describe.
@@ -1213,8 +1225,15 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 .adorn-trail {
 	inset-inline-end: var(--_adorn-trail-inset);
+}
+
+/* a currency's code wherever it stands beside a figure: told from the digits by its face and ink. */
+.adorn-trail,
+.total-code {
+	color: var(--_a11);
+	font-family: var(--_font-mono);
 	font-size: var(--_t-sm);
-	letter-spacing: var(--_tracking);
+	font-weight: var(--_w-medium);
 }
 
 /*
@@ -1270,6 +1289,28 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	margin: 0;
 	color: var(--_bad);
 	font-size: var(--_t-xs);
+	font-weight: var(--_w-normal);
+}
+
+/*
+ * a refusal of money, under the amount or under the total: the reason at the size of the figure it is
+ * about, and the way past it a step down on a line of its own. the edge or the total over it carries
+ * the danger ink, so the words are left in the ink a donor reads.
+ */
+.message.money {
+	color: var(--_n12);
+	font-size: var(--_t-md);
+	font-weight: var(--_w-medium);
+}
+
+.message-reason,
+.message-remedy {
+	display: block;
+}
+
+.message-remedy {
+	color: var(--_n11);
+	font-size: var(--_t-sm);
 	font-weight: var(--_w-normal);
 }
 
@@ -1376,6 +1417,11 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	font-size: var(--_t-lg);
 	font-weight: var(--_w-bold);
 	color: var(--_n12);
+}
+
+/* a total past the most its rail takes, said under it (`limitShown` in ../views.ts). */
+.row.total[data-over] .figure {
+	color: var(--_bad);
 }
 
 .row-label {
@@ -1990,8 +2036,17 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 .unit-code {
+	font-family: var(--_font-mono);
 	font-size: var(--_t-xs);
 	font-weight: var(--_w-bold);
+}
+
+/* a mark among the code's letters, at their size. */
+.unit-chevron {
+	inline-size: var(--_glyph-among);
+	block-size: var(--_glyph-among);
+	color: var(--_n11);
+	font-size: var(--_t-xs);
 }
 
 /*

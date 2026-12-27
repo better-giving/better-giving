@@ -144,11 +144,9 @@ describe('estimateFee', () => {
 		expect(estimated(435, { percent: 0.07, fixedMinor: 30, capMinor: 500 }).totalMinor).toBe(500);
 	});
 
-	it('reports no estimate for a cap that is not a whole non-negative amount', () => {
+	it('reports no estimate for a cap that is not a non-negative amount', () => {
 		// a malformed bound is a misconfigured rule, and it degrades the way every other one
-		// does: no fee line, the authoritative quote is the only number the donor is shown. a
-		// fractional or negative cap silently applied would be a total nobody can reconcile.
-		expect(estimateFee(100_000, { percent: 0.008, fixedMinor: 0, capMinor: 500.5 })).toBeNull();
+		// does: no fee line, the authoritative quote is the only number the donor is shown.
 		expect(estimateFee(100_000, { percent: 0.008, fixedMinor: 0, capMinor: -500 })).toBeNull();
 		expect(
 			estimateFee(100_000, { percent: 0.008, fixedMinor: 0, capMinor: Number.NaN })
@@ -158,6 +156,28 @@ describe('estimateFee', () => {
 			feeMinor: 30,
 			totalMinor: 100_030
 		});
+	});
+
+	// thirty US cents and a five-dollar cap at a day's rate are parts of a yen: rounded first, the fee
+	// comes out a yen off the one the server takes.
+	it('takes a flat charge and a cap with parts of a unit as they stand, and rounds the fee once', () => {
+		// (8,100 + 48.6) / 0.971 = 8,391.97.
+		expect(estimated(8_100, { percent: 0.029, fixedMinor: 48.6 })).toEqual({
+			feeMinor: 292,
+			totalMinor: 8_392
+		});
+		expect(estimated(1_000_000, { percent: 0.008, fixedMinor: 0, capMinor: 810.4 })).toEqual({
+			feeMinor: 811,
+			totalMinor: 1_000_811
+		});
+	});
+
+	// the largest gift taken, in hundredths of a rupiah.
+	it('prices a gift in a currency worth little to the unit', () => {
+		const gift = 83_000_000_000;
+		const { feeMinor, totalMinor } = estimated(gift, { percent: 0.029, fixedMinor: 498_000.5 });
+		expect(totalMinor).toBe(gift + feeMinor);
+		expect(feeMinor).toBe(2_479_400_619);
 	});
 
 	it('rounds a covered fee up to the rule’s step', () => {
@@ -341,8 +361,8 @@ describe('estimateDeductedFee', () => {
 			[5000, { percent: 1, fixedMinor: 0 }],
 			[5000, { percent: -0.1, fixedMinor: 0 }],
 			[5000, { percent: MAX_FEE_PERCENT * 1.02, fixedMinor: 0 }],
-			[5000, { percent: 0.029, fixedMinor: 30.5 }],
-			[5000, { percent: 0.008, fixedMinor: 0, capMinor: 500.5 }],
+			[5000, { percent: 0.029, fixedMinor: -30 }],
+			[5000, { percent: 0.029, fixedMinor: Number.NaN }],
 			[5000, { percent: 0.008, fixedMinor: 0, capMinor: -500 }],
 			[5000, { percent: 0.029, fixedMinor: 0, roundUpMinor: 0 }],
 			[5000, { percent: 0.029, fixedMinor: 0, roundUpMinor: -100 }],
@@ -523,8 +543,8 @@ describe('a gift with a contribution to the sponsor beside it', () => {
 		['a negative contribution', 5000, -100, CARD],
 		['a fractional contribution', 5000, 0.5, CARD],
 		['a contribution that is not a number', 5000, Number.NaN, CARD],
-		// the gift alone prices, and gift plus contribution is past what the fixed-point gross-up holds
-		['a sum too large to price when the gift is not', 5000, 9_000_000_000_000, CARD]
+		// the gift alone prices, and gift plus contribution is past what a number holds exactly.
+		['a sum too large to price when the gift is not', 5000, Number.MAX_SAFE_INTEGER, CARD]
 	])('says nothing on %s', (_, gift, contribution, rule) => {
 		expect(estimateWithContribution(gift, contribution, rule)).toBeNull();
 	});

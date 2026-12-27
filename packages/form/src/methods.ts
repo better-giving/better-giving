@@ -5,10 +5,15 @@
 // and ./views.ts draws them. which rails are offered at all is the flow's (`methodIsPickable` in
 // ./checkout.machine.ts); a rail the picked currency does not take is still listed here, refused.
 
-import { methodInCurrency, type MethodCurrencyRefusal } from './currency';
+import { currencyName, methodInCurrency, type MethodCurrencyRefusal } from './currency';
 import { estimateFee, feeRuleIn } from './fee';
 import { formatMinor, oneMajorUnit } from './money';
-import { PAYMENT_METHOD_LABELS, type FormConfig, type PaymentMethod } from './v1';
+import {
+	type FormConfig,
+	type FormCurrency,
+	PAYMENT_METHOD_LABELS,
+	type PaymentMethod
+} from './v1';
 
 /** what a rail costs the donor beside card: less, more, or nothing at all. */
 export type MethodCost = { readonly kind: 'saves' | 'more' | 'none'; readonly words: string };
@@ -38,17 +43,23 @@ export const TRIGGER_LABEL = 'Choose another payment method';
  * the words a refused row adds to its name, and the tag drawn at its end in sentence case, which
  * the tag's sheet sets in capitals (./registry/styles/option-row-css.usage.md).
  */
-const REFUSAL_WORDS: Readonly<Record<MethodCurrencyRefusal, { name: string; tag: string }>> = {
-	usd_only: { name: 'US dollars only', tag: 'USD only' }
-};
+function refusalWords(
+	reason: MethodCurrencyRefusal,
+	code: string,
+	locale: string
+): { readonly name: string; readonly tag: string } {
+	return reason === 'usd_only'
+		? { name: 'US dollars only', tag: 'USD only' }
+		: { name: `not in ${currencyName(code, locale)}`, tag: `Not in ${code}` };
+}
 
 /** what the first step stands on when the drawer lists its rows. */
 export type MethodStanding = {
 	/** the rails the drawer lists, in the order its rows take. */
 	readonly offered: readonly PaymentMethod[];
 	readonly picked: PaymentMethod | undefined;
-	/** the `FormCurrency.code` picked on the pill. */
-	readonly currency: string;
+	/** the currency picked on the pill. */
+	readonly currency: FormCurrency;
 	/** the gift of money on the draft, absent before there is one. */
 	readonly amountMinor: number | undefined;
 	readonly coversFee: boolean;
@@ -62,7 +73,8 @@ export function methodRows(
 		const label = PAYMENT_METHOD_LABELS[method];
 		const taken = methodInCurrency(method, standing.currency);
 		const refusal = taken.ok ? null : taken.reason;
-		const words = refusal === null ? null : REFUSAL_WORDS[refusal];
+		const words =
+			refusal === null ? null : refusalWords(refusal, standing.currency.code, config.locale);
 		return {
 			method,
 			label,
@@ -95,7 +107,7 @@ function costBesideCard(
 	const { amountMinor, currency } = standing;
 	if (method === 'card' || amountMinor === undefined) return null;
 	const fee = (rail: PaymentMethod) =>
-		estimateFee(amountMinor, feeRuleIn(config.currencies, currency, rail))?.feeMinor ?? null;
+		estimateFee(amountMinor, feeRuleIn(config.currencies, currency.code, rail))?.feeMinor ?? null;
 	const own = fee(method);
 	const card = fee('card');
 	if (own === null || card === null || own === card) return null;
