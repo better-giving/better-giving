@@ -389,6 +389,7 @@ describe('every colour lands on the radix step for its job', () => {
 				'.page-ground a:not(.ds-btn):focus-visible, .page-faq-question:focus-visible | box-shadow':
 					'brand-8',
 				'.page-messages-row:focus-visible | outline': 'brand-8',
+				'.page-box:has(> .page-gift-landing:focus-visible) [data-gift-form] | outline': 'brand-8',
 				'.page-profile-cover + .page-profile-who :is(.page-profile-logo, .page-profile-badge) | box-shadow':
 					'slate-1',
 				'.page-video-box:focus-visible | outline': 'brand-8'

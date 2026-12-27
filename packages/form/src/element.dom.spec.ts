@@ -872,6 +872,22 @@ describe('the upgrade lifecycle', () => {
 		expect(card.find('[part~="card"]').getAttribute('aria-busy')).toBe('true');
 	});
 
+	// reading a style can lay the host page out, and an element still empty then shortens the page
+	// under a reader scrolled to its end.
+	it('has the wait up by the time it reads a style of the page it is placed on', () => {
+		const page = placed();
+		const read = window.getComputedStyle.bind(window);
+		const waiting: boolean[] = [];
+		vi.spyOn(window, 'getComputedStyle').mockImplementation((node, pseudo) => {
+			waiting.push(page.host().shadowRoot?.querySelector('.skeleton') != null);
+			return read(node, pseudo);
+		});
+		page.define();
+
+		expect(waiting.length).toBeGreaterThan(0);
+		expect(waiting).not.toContain(false);
+	});
+
 	it('drops the skeleton and the slot in the same breath as the first real paint', async () => {
 		const card = await mount();
 
