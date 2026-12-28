@@ -27,7 +27,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	try {
 		batch = await readMoreOwnGifts(db, signedIn.supporterId, params.id, after);
 	} catch (e) {
-		console.error(`reading more gifts of fundraiser ${params.id} failed:`, e);
+		console.error(`reading more gifts of supporter campaign ${params.id} failed:`, e);
 		return data({ kind: 'refused' } as const, { status: 500, headers: NO_STORE });
 	}
 	if (batch === null) {

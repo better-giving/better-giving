@@ -4,7 +4,7 @@ import { Divider, Heading, Layout, Paragraph, SmallPrint } from '../components/l
 import { Literal } from '../components/literal';
 import type { EmailTemplate } from '../template';
 
-// the mail that carries a supporter's sign-in link: on a first fundraiser the link confirms the
+// the mail that carries a supporter's sign-in link: on a first campaign the link confirms the
 // address and publishes the page, and after that it signs a returning supporter in to manage theirs.
 //
 // pure, the same as ./password-reset.tsx: a model in, a subject and a body out, no database, no
@@ -75,19 +75,19 @@ interface Words {
 
 function firstTime(org: string): Words {
 	return {
-		subject: 'Confirm your email to publish your fundraiser',
-		opening: `A fundraiser for ${org} was started with this email address. Open the link below to publish it and manage it.`,
+		subject: 'Confirm your email to publish your campaign',
+		opening: `A campaign for ${org} was started with this email address. Open the link below to publish it and manage it.`,
 		// the recipient's question is whether something went public in their name. it has not until
 		// the link is opened.
 		closing:
-			'If you didn’t start a fundraiser, ignore this message. Nothing is published until the link is opened.'
+			'If you didn’t start a campaign, ignore this message. Nothing is published until the link is opened.'
 	};
 }
 
 function returning(org: string): Words {
 	return {
-		subject: `Your sign-in link for ${org} fundraisers`,
-		opening: `Open the link below to manage your fundraisers for ${org}.`,
+		subject: `Sign in to your ${org} campaigns`,
+		opening: 'Open the link below to manage them.',
 		closing: 'If you didn’t ask for this, ignore this message. Nobody can sign in without the link.'
 	};
 }

@@ -22,7 +22,7 @@ import { linkMailer } from './area';
 import { resendConfirmLink, signInWithLink } from './links';
 import { startFundraiser } from './start';
 
-// Start a fundraiser, against the real tables: the supporter, the pending page and the settings row
+// Start a campaign, against the real tables: the supporter, the pending page and the settings row
 // it owns, the confirm link, and every refusal ahead of them.
 
 // the mail port's boundary: `linkMailer` builds its provider from the deployment's env, so the one
@@ -163,7 +163,7 @@ describe('starting a fundraiser', () => {
 });
 
 describe('a start refused', () => {
-	it('when the organisation has switched fundraisers off', async () => {
+	it('when the organisation has switched supporter campaigns off', async () => {
 		expect(await setSupporterFundraisersEnabled(db, false)).toBe('saved');
 		const { deps, mailed, settled } = startDeps(db);
 		expect(await startFundraiser(deps, startInput())).toEqual({
@@ -231,7 +231,7 @@ describe('a start refused', () => {
 });
 
 describe('the setting', () => {
-	it('stops and restarts new fundraisers before the organization is set up', async () => {
+	it('stops and restarts new supporter campaigns before the organization is set up', async () => {
 		await run(stmt('delete from org_profile'));
 		const { deps, mailed, settled } = startDeps(db);
 		expect(await setSupporterFundraisersEnabled(db, false)).toBe('saved');

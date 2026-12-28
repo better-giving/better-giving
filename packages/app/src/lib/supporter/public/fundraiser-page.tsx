@@ -44,7 +44,7 @@ import type {
 // messages from donors. on a phone they stand in that order; from 60rem the box and who it goes to
 // are a column beside the rest. the donation box is the page's one primary. the site nav heads it,
 // naming the organisation, with its share button, and the site footer closes it, as on every donor
-// page; "Start your own fundraiser", where the setting is on, stands over the footer.
+// page; "Start your own campaign", where the setting is on, stands over the footer.
 //
 // ended, it is an ended campaign's screen with the final total under the thanks and no box. hidden,
 // pending and unknown alike are the plain notice an unknown campaign address gets, so a visitor
@@ -130,7 +130,7 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 					logo={org.logo ?? null}
 					current={false}
 					ownForm={props.donationBox !== null}
-					share={{ sharing: props.sharing, subject: 'fundraiser' }}
+					share={{ sharing: props.sharing, subject: 'campaign' }}
 				/>
 			}
 			footer={<SiteFooter info={{ ...props.contact, legalName: org.name, ein: org.taxId }} />}

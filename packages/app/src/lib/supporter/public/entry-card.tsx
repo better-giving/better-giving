@@ -1,9 +1,9 @@
 import { useId } from 'react';
 import * as copy from './copy';
 
-// the ask to start a fundraiser, on the Donation page and every live campaign, after everything
-// else the page holds. one secondary press: the donation box stays the page's one primary. drawn
-// only while Supporter fundraisers is on; off, nothing stands in its place
+// the ask to start a supporter campaign, on the Donation page and every live campaign, after
+// everything else the page holds. one secondary press: the donation box stays the page's one
+// primary. drawn only while supporter campaigns are on; off, nothing stands in its place
 // ($lib/donate/page-view.tsx decides). its rules are in $lib/donate/page.css, the sheet every donor
 // page links.
 
@@ -36,7 +36,7 @@ export function FundraiserEntryCard({
 					}
 					href={copy.START_HREF}
 				>
-					{copy.ENTRY_ACTION}
+					{copy.START_YOUR_OWN}
 				</a>
 				<p className="page-fundraise-note">{copy.ENTRY_NOTE}</p>
 			</div>

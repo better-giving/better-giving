@@ -1,10 +1,10 @@
-// every word a donor reads on a supporter's fundraiser and on the entry card that starts one, and
-// the notices staff's preview of a hidden or unpublished fundraiser draws. the donor page's own
+// every word a donor reads on a supporter's campaign and on the entry card that starts one, and
+// the notices staff's preview of a hidden or unpublished campaign draws. the donor page's own
 // words stay in $lib/donate/copy.ts; these are the supporter feature's.
 
 import { NO_FORM } from '../../donate/copy';
 
-/** where the entry card and the footer send a supporter to start a fundraiser. */
+/** where the entry card and the link over the footer send a supporter to start a campaign. */
 export const START_HREF = '/fundraise';
 
 export function entryHeading(orgName: string): string {
@@ -12,18 +12,18 @@ export function entryHeading(orgName: string): string {
 }
 
 export function entryBody(orgName: string): string {
-	return `Start your own page with your story and a goal, then share the link with friends and family. Every gift goes straight to ${orgName}, which sends the receipt.`;
+	return `Tell your story and set a goal, then share your page with friends and family. Every gift goes straight to ${orgName}, which sends the receipt.`;
 }
 
-export const ENTRY_ACTION = 'Start a fundraiser';
+/** the entry card's press, and the link over the footer of a supporter's own page. */
+export const START_YOUR_OWN = 'Start your own campaign';
 export const ENTRY_NOTE = 'Takes about two minutes. No password.';
-export const START_YOUR_OWN = 'Start your own fundraiser';
 
 /** the byline's date line: "today" on the day it went live, by the UTC calendar day of `now`. */
 export function startedOn(startedAt: string, now: string, locale: string): string {
 	const day = (iso: string) => iso.slice(0, 10);
 	if (day(new Date(startedAt).toISOString()) === day(new Date(now).toISOString())) {
-		return 'Started this fundraiser today';
+		return 'Started this campaign today';
 	}
 	const date = new Intl.DateTimeFormat(locale, {
 		month: 'short',
@@ -31,7 +31,7 @@ export function startedOn(startedAt: string, now: string, locale: string): strin
 		year: 'numeric',
 		timeZone: 'UTC'
 	}).format(Date.parse(startedAt));
-	return `Started this fundraiser on ${date}`;
+	return `Started this campaign on ${date}`;
 }
 
 /** a count of gifts: "1 gift", "41 gifts". */
@@ -59,7 +59,7 @@ export function ofGoal(percent: number): string {
 }
 
 export function giveTo(firstName: string): string {
-	return `Give to ${firstName}'s fundraiser`;
+	return `Give to ${firstName}'s campaign`;
 }
 
 export const GOES_TO = 'Your gift goes to';
@@ -76,11 +76,11 @@ export function story(firstName: string): string {
 	return `${firstName}'s story`;
 }
 
-/** the notice over a hidden fundraiser's staff preview; a visitor gets `NO_FORM` in its place. */
+/** the notice over a hidden campaign's staff preview; a visitor gets `NO_FORM` in its place. */
 export const HIDDEN_TITLE = 'Hidden from visitors';
 export const HIDDEN_BODY = `Visitors see “${NO_FORM}” instead of this page.`;
 export const HIDDEN_NOTE_LABEL = 'Note for the supporter:';
 
-/** the notice over a fundraiser whose supporter has not opened their confirm link yet. */
+/** the notice over a campaign whose supporter has not opened their confirm link yet. */
 export const PENDING_TITLE = 'Not published yet';
 export const PENDING_BODY = `The supporter hasn’t opened the link we emailed them. Until they do, visitors see “${NO_FORM}” instead of this page.`;

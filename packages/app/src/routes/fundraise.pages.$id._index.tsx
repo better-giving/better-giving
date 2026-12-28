@@ -90,7 +90,7 @@ export async function action({ context, params, request }: Route.ActionArgs) {
 	try {
 		ended = await endOwnFundraiser(db, signedIn.supporterId, params.id, new Date());
 	} catch (e) {
-		console.error(`ending fundraiser ${params.id} failed:`, e);
+		console.error(`ending supporter campaign ${params.id} failed:`, e);
 		return data({ endRefused: true }, 500);
 	}
 	if (ended === 'not_found') notFound(NOT_YOUR_PAGE);

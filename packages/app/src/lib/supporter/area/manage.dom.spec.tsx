@@ -79,7 +79,7 @@ describe('a live page', () => {
 			'Raised so far',
 			'Share your page',
 			'Gifts',
-			'End this fundraiser'
+			'End this campaign'
 		]);
 	});
 
@@ -152,7 +152,7 @@ describe('the gifts', () => {
 		const { root } = manage();
 		const frame = one(root, '.ds-table-scroll');
 		expect(frame.tagName).toBe('SECTION');
-		expect(frame.getAttribute('aria-label')).toBe('Gifts to your fundraiser');
+		expect(frame.getAttribute('aria-label')).toBe('Gifts to your campaign');
 		expect(frame.tabIndex).toBe(0);
 		expect([...frame.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual([
 			'From',
@@ -457,7 +457,7 @@ describe('ended', () => {
 	it('says it has ended with the final figure', () => {
 		const notice = one(ended().root, '.ds-notice-card');
 		expect(notice.className).toContain('ds-notice-card-info');
-		expect(one(notice, 'h2').textContent).toBe('This fundraiser has ended');
+		expect(one(notice, 'h2').textContent).toBe('This campaign has ended');
 		expect(notice.textContent).toContain(
 			'You ended it on Nov 20, 2026. Your page still shows the final total, $1,150 from 23 gifts.'
 		);
@@ -488,7 +488,7 @@ describe('ended', () => {
 describe('ending a page', () => {
 	const open = (props: Partial<ManageFundraiserProps> = {}) => {
 		const mounted = manage(props);
-		const opener = button(one(mounted.root, '.sa-end'), 'End fundraiser');
+		const opener = button(one(mounted.root, '.sa-end'), 'End campaign');
 		expect(opener.className).toBe('ds-btn ds-btn-destructive-outline');
 		act(() => {
 			opener.focus();
@@ -503,11 +503,11 @@ describe('ending a page', () => {
 		expect(dialog.getAttribute('role')).toBe('alertdialog');
 		expect(dialog.getAttribute('aria-modal')).toBe('true');
 		expect(document.getElementById(dialog.getAttribute('aria-labelledby') ?? '')?.textContent).toBe(
-			'End this fundraiser?'
+			'End this campaign?'
 		);
 		expect(one(dialog, '.sa-quote').textContent).toBe(`${PAGE.title}$3,240 from 41 gifts`);
 		expect(document.activeElement).toBe(button(dialog, 'Cancel'));
-		expect(button(dialog, 'End fundraiser').className).toBe('ds-btn ds-btn-destructive');
+		expect(button(dialog, 'End campaign').className).toBe('ds-btn ds-btn-destructive');
 	});
 
 	it('closes on Escape and hands focus back to the press that opened it', () => {
@@ -519,10 +519,10 @@ describe('ending a page', () => {
 		expect(document.activeElement).toBe(opener);
 	});
 
-	it('hands focus back to End fundraiser where the press that opened the card took none', () => {
+	it('hands focus back to End campaign where the press that opened the card took none', () => {
 		// safari, and firefox on macos, leave a pressed button unfocused.
 		const { root } = manage();
-		const opener = button(one(root, '.sa-end'), 'End fundraiser');
+		const opener = button(one(root, '.sa-end'), 'End campaign');
 		(document.activeElement as HTMLElement | null)?.blur();
 		act(() => opener.click());
 		act(() => button(one(root, 'dialog'), 'Cancel').click());
@@ -551,7 +551,7 @@ describe('ending a page', () => {
 	it('posts the end', async () => {
 		const { posted, dialog } = open();
 		await act(async () => {
-			one<HTMLFormElement>(dialog, 'form').requestSubmit(button(dialog, 'End fundraiser'));
+			one<HTMLFormElement>(dialog, 'form').requestSubmit(button(dialog, 'End campaign'));
 		});
 		expect(posted[0]?.get('intent')).toBe('end');
 	});
@@ -563,7 +563,7 @@ describe('ending a page', () => {
 		expect(dialog.open).toBe(true);
 	});
 
-	it('posts once on a double press of End fundraiser', async () => {
+	it('posts once on a double press of End campaign', async () => {
 		const { posted, dialog } = open();
 		await submitTwice(one<HTMLFormElement>(dialog, 'form'));
 		expect(posted).toHaveLength(1);
@@ -580,29 +580,29 @@ describe('ending a page', () => {
 			},
 			() => true
 		);
-		const opener = button(one(root, '.sa-end'), 'End fundraiser');
+		const opener = button(one(root, '.sa-end'), 'End campaign');
 		act(() => {
 			opener.focus();
 			opener.click();
 		});
 		const dialog = one<HTMLDialogElement>(root, 'dialog');
 		await act(async () => {
-			one<HTMLFormElement>(dialog, 'form').requestSubmit(button(dialog, 'End fundraiser'));
+			one<HTMLFormElement>(dialog, 'form').requestSubmit(button(dialog, 'End campaign'));
 		});
 		expect(root.querySelector('dialog')).toBeNull();
 		const notice = one(root, '.ds-notice-card');
-		expect(one(notice, 'h2').textContent).toBe('This fundraiser has ended');
+		expect(one(notice, 'h2').textContent).toBe('This campaign has ended');
 		expect(document.activeElement).toBe(notice);
 	});
 
 	it('describes the press by the refusal it came back with', () => {
 		const { dialog } = open({ endRefused: true });
-		const said = button(dialog, 'End fundraiser').getAttribute('aria-describedby') ?? '';
+		const said = button(dialog, 'End campaign').getAttribute('aria-describedby') ?? '';
 		expect(document.getElementById(said)?.textContent).toBe('Couldn’t end it. Try again.');
 	});
 
 	it('marks the press busy while the end is in flight', () => {
 		const { dialog } = open({ ending: true });
-		expect(button(dialog, 'End fundraiser').getAttribute('aria-busy')).toBe('true');
+		expect(button(dialog, 'End campaign').getAttribute('aria-busy')).toBe('true');
 	});
 });

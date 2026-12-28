@@ -13,18 +13,19 @@ import { SupporterShell, type SupporterOrg } from './shell';
 import { answered, boxOf, type FormResult } from './supporter-form';
 import { usePressOnce } from './use-press-once';
 
-// /fundraise: what a fundraiser is and what of it is public beside the form that starts one, or,
-// where the organisation has switched fundraisers off, the one card saying so with the way to give
-// directly. a start posts `intent=start` to the route standing here, which answers a refused box
-// through `lastResult` and a refusal of the whole post through `refused`. a starter has no session
-// to upload with, so the cropped photo is a `PHOTO_FILE_FIELD` file part of the start itself.
+// /fundraise: what a campaign is and what of it is public beside the form that starts one, or,
+// where the organisation has switched supporter campaigns off, the one card saying so with the way
+// to give directly. a start posts `intent=start` to the route standing here, which answers a
+// refused box through `lastResult` and a refusal of the whole post through `refused`. a starter has
+// no session to upload with, so the cropped photo is a `PHOTO_FILE_FIELD` file part of the start
+// itself.
 
 /** Create my page, as the route's action parses it. */
 const START = defineForm({ id: START_FORM.id, schema: START_FORM.schema });
 
 export type StartFundraiserProps = {
 	readonly org: SupporterOrg;
-	/** whether the organisation takes new fundraisers (`supporterFundraisersEnabled`). */
+	/** whether the organisation takes new supporter campaigns (`supporterFundraisersEnabled`). */
 	readonly open: boolean;
 	/** where the off card's one way on goes: the organisation's donation page. */
 	readonly donateHref: string;
@@ -50,15 +51,14 @@ export function StartFundraiser(props: StartFundraiserProps) {
 				<div className="sa-narrow">
 					<StateCard
 						heading="h1"
-						title="Fundraisers aren’t open right now"
+						title="You can’t start a campaign right now"
 						action={
 							<a className="ds-btn ds-btn-primary" href={donateHref}>
 								Donate to {org.name}
 							</a>
 						}
 					>
-						{org.name} isn’t taking new fundraiser pages at the moment. You can still give to{' '}
-						{org.name} directly.
+						You can still give directly.
 					</StateCard>
 				</div>
 			)}
@@ -96,7 +96,7 @@ function StartLayout({
 	return (
 		<div className="sa-start">
 			<div className="sa-start-aside">
-				<h1 className="sa-h1">Start a fundraiser</h1>
+				<h1 className="sa-h1">Start a campaign</h1>
 				<p className="sa-lede">
 					Tell people why you’re raising money for {org.name}, set a goal and share your page.
 				</p>

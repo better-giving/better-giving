@@ -380,7 +380,7 @@ const PUBLIC_ROUTE_FILES: readonly string[] = [
 	// Show more messages on that page, as ./routes/donate_.messages.ts is on the donation page: a
 	// read, charged to the page's own meter by nesting under it, listing only what the page shows.
 	'routes/f.$slug.messages.ts',
-	// Start a fundraiser, for a member of the public who holds no session by definition. its write is
+	// Start a campaign, for a member of the public who holds no session by definition. its write is
 	// owed what /api/v1's submission is: the spam check a donation runs, and the sign-in limiter by
 	// the caller and by the address before anything is read, since each start mails somebody. the
 	// page it makes is not public until the mailed link is opened ($lib/server/supporters/start.ts).

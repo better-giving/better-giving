@@ -10,17 +10,17 @@ Not on a public page of a deployment:
 - child sexual abuse material
 - hate against people for who they are
 - harassment, threats, or someone's private information
-- fraud, including a fundraiser that asks for money for something that is not real
+- fraud, including a campaign that asks for money for something that is not real
 - pretending to be another person or organisation
 
 ## What the public can write
 
 Two places on a deployment show words from the public:
 
-- A **supporter fundraiser** is a page a member of the public starts for the organisation. It holds a title, a story and an optional photo (`packages/app/src/lib/server/db/schema.ts`, `supporterPage`).
+- A **supporter campaign** is a page a member of the public starts for the organisation. It holds a title, a story and an optional photo (`packages/app/src/lib/server/db/schema.ts`, `supporterPage`).
 - A **gift note** is a note a donor leaves with a gift and chooses to show on the donation page (`donation.note_public`).
 
-Staff write everything else, such as campaign pages.
+Staff write everything else, such as the organisation's own campaigns.
 
 ## Hide a page
 
@@ -36,8 +36,8 @@ If you run a deployment, publish a contact address on your site and read it. Whe
 
 On Better Giving's own managed service, report to support@better.giving. Better Giving responds within 2 business days.
 
-## Who can start a fundraiser
+## Who can start a supporter campaign
 
 A supporter must be 18 or older, or have a parent's or guardian's consent. The payment processors you connect also have their own age rules.
 
-The software does not check age. Applying this rule is your policy to keep, for example in your fundraiser terms and in how you answer reports.
+The software does not check age. Applying this rule is your policy to keep, for example in your supporter campaign terms and in how you answer reports.

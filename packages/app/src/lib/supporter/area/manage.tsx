@@ -82,7 +82,7 @@ export function ManageFundraiser({
 	const canEnd = state !== 'ended';
 	const shareable = (state === 'live' || state === 'ended') && page.publishedAt !== null;
 	const [asking, setAsking] = useState(false);
-	// a card no control opened goes back to End fundraiser; an end that lands takes that press away
+	// a card no control opened goes back to End campaign; an end that lands takes that press away
 	// with the card, so the reader goes to the notice saying the page has ended.
 	const endedNotice = useRef<HTMLElement>(null);
 	const endPress = useRef<HTMLButtonElement>(null);
@@ -92,7 +92,7 @@ export function ManageFundraiser({
 		<SupporterShell org={org} account={account}>
 			<a className="sa-back" href={backHref}>
 				<Mark name="back" />
-				Your fundraisers
+				My campaigns
 			</a>
 			{justPublished && state === 'live' ? (
 				<NoticeCard
@@ -119,7 +119,7 @@ export function ManageFundraiser({
 				</NoticeCard>
 			) : null}
 			{state === 'ended' && page.endedAt !== null ? (
-				<NoticeCard tone="info" title="This fundraiser has ended" ref={endedNotice}>
+				<NoticeCard tone="info" title="This campaign has ended" ref={endedNotice}>
 					You ended it on {longDay(page.endedAt)}. Your page still shows the final total,{' '}
 					{raisedWords}.
 				</NoticeCard>
@@ -213,7 +213,7 @@ export function ManageFundraiser({
 				{canEnd ? (
 					<section className="sa-plane sa-card sa-end" aria-labelledby="manage-end-heading">
 						<h2 className="sa-h2" id="manage-end-heading">
-							End this fundraiser
+							End this campaign
 						</h2>
 						<p className="sa-quiet">{END_CONSEQUENCE}</p>
 						<button
@@ -222,7 +222,7 @@ export function ManageFundraiser({
 							className="ds-btn ds-btn-destructive-outline"
 							onClick={() => setAsking(true)}
 						>
-							End fundraiser
+							End campaign
 						</button>
 					</section>
 				) : null}

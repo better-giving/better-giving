@@ -113,7 +113,7 @@ export function Gifts({
 			{/* table-css: the scroll frame is a named region a keyboard reaches and scrolls. */}
 			<section
 				className="ds-table-scroll"
-				aria-label="Gifts to your fundraiser"
+				aria-label="Gifts to your campaign"
 				// biome-ignore lint/a11y/noNoninteractiveTabindex: a frame that scrolls sideways takes the keyboard (table-css usage).
 				tabIndex={0}
 			>

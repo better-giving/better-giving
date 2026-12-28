@@ -137,7 +137,7 @@ export function supporterAccount(signedIn: SignedInSupporter): SupporterAccount 
 
 /** what a supporter is told at a page id that is not theirs, or not anyone's. */
 export const NOT_YOUR_PAGE =
-	'No fundraiser of yours is at this address. Open Your fundraisers for your pages.';
+	'No campaign of yours is at this address. Open My campaigns for your pages.';
 
 /**
  * the signed-in supporter and their page `id` as its edit screen takes it: a 404 thrown where the

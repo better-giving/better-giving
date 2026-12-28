@@ -9,7 +9,7 @@ import { SupporterShell, type SupporterOrg } from './shell';
 const frame = (footer: Partial<SupporterOrg['footer']> = {}) =>
 	mountScreen(() => (
 		<SupporterShell org={{ ...ORG, footer: { ...ORG.footer, ...footer } }} account={ACCOUNT}>
-			<h1>Your fundraisers</h1>
+			<h1>My campaigns</h1>
 		</SupporterShell>
 	));
 
@@ -65,7 +65,7 @@ describe('the supporter area’s site footer', () => {
 		const { root } = mountScreen(() => (
 			<StaffMarkerContext value={true}>
 				<SupporterShell org={ORG} account={ACCOUNT}>
-					<h1>Your fundraisers</h1>
+					<h1>My campaigns</h1>
 				</SupporterShell>
 			</StaffMarkerContext>
 		));

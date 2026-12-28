@@ -613,7 +613,7 @@ function pageOwned(
 			ok: false,
 			status: 409,
 			code: 'page_owned',
-			detail: `${told}: form ${id} holds the donation settings of a supporter’s fundraiser, which are not changed as a form.`
+			detail: `${told}: form ${id} holds the donation settings of a supporter campaign, which are not changed as a form.`
 		};
 	}
 	const whose =

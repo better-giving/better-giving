@@ -12,13 +12,13 @@ const open = (props: Partial<OpenLinkProps> = {}) =>
 describe('opening a mailed link', () => {
 	it('names a sign-in link’s press Continue', () => {
 		const { root } = open();
-		expect(one(root, 'h1').textContent).toBe('Open your fundraiser');
+		expect(one(root, 'h1').textContent).toBe('Open your campaign');
 		expect(button(root, 'Continue').type).toBe('submit');
 	});
 
 	it('names a confirm link’s press Publish my page', () => {
 		const { root } = open({ purpose: 'confirm' });
-		expect(one(root, 'h1').textContent).toBe('Publish your fundraiser');
+		expect(one(root, 'h1').textContent).toBe('Publish your campaign');
 		expect(button(root, 'Publish my page').type).toBe('submit');
 	});
 
@@ -58,7 +58,7 @@ describe('opening a mailed link', () => {
 			purpose: 'confirm',
 			page: { title: 'Keep the pantry trucks running this winter', photoId: 'img-1' }
 		});
-		expect(one(root, 'h1').textContent).toBe('Publish your fundraiser');
+		expect(one(root, 'h1').textContent).toBe('Publish your campaign');
 		const drawn = [...root.querySelectorAll('main img, main p, main button')];
 		expect(drawn.map((node) => node.getAttribute('src') ?? node.textContent)).toEqual([
 			'/image/img-1',

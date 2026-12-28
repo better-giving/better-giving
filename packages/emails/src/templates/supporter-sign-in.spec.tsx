@@ -28,16 +28,16 @@ const EXPIRY =
 describe('supporterSignIn.template, first time', () => {
 	it('asks the supporter to confirm their address to publish', async () => {
 		const message = await rendered();
-		expect(message.subject).toBe('Confirm your email to publish your fundraiser');
+		expect(message.subject).toBe('Confirm your email to publish your campaign');
 		expect(message.html).toContain('<h1');
-		expect(message.text).toContain('Confirm your email to publish your fundraiser');
+		expect(message.text).toContain('Confirm your email to publish your campaign');
 	});
 
-	it('names the organisation, and says the link publishes the fundraiser', async () => {
+	it('names the organisation, and says the link publishes the campaign', async () => {
 		const message = await rendered();
 		for (const arm of [message.text, message.html]) {
 			expect(arm).toContain(
-				`A fundraiser for ${ORG} was started with this email address. Open the link below to publish it and manage it.`
+				`A campaign for ${ORG} was started with this email address. Open the link below to publish it and manage it.`
 			);
 		}
 	});
@@ -47,7 +47,7 @@ describe('supporterSignIn.template, first time', () => {
 		for (const arm of [message.text, message.html]) {
 			expect(arm).toContain(EXPIRY);
 			expect(arm).toContain(
-				'If you didn’t start a fundraiser, ignore this message. Nothing is published until the link is opened.'
+				'If you didn’t start a campaign, ignore this message. Nothing is published until the link is opened.'
 			);
 		}
 	});
@@ -106,14 +106,14 @@ describe('supporterSignIn.template, returning', () => {
 
 	it('names the organisation in the subject and the heading', async () => {
 		const message = await rendered(returning);
-		expect(message.subject).toBe(`Your sign-in link for ${ORG} fundraisers`);
-		expect(message.text).toContain(`Your sign-in link for ${ORG} fundraisers`);
+		expect(message.subject).toBe(`Sign in to your ${ORG} campaigns`);
+		expect(message.text).toContain(`Sign in to your ${ORG} campaigns`);
 	});
 
-	it('says the link manages their fundraisers, with the same expiry and its own closing', async () => {
+	it('says the link manages their campaigns, with the same expiry and its own closing', async () => {
 		const message = await rendered(returning);
 		for (const arm of [message.text, message.html]) {
-			expect(arm).toContain(`Open the link below to manage your fundraisers for ${ORG}.`);
+			expect(arm).toContain('Open the link below to manage them.');
 			expect(arm).toContain(EXPIRY);
 			expect(arm).toContain(
 				'If you didn’t ask for this, ignore this message. Nobody can sign in without the link.'

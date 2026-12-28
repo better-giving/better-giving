@@ -58,7 +58,7 @@ export function OpenLink({ org, purpose, token, opening, page = null }: OpenLink
 			{confirm && page !== null ? (
 				<section className="sa-plane sa-card sa-narrow" aria-labelledby="open-link-heading">
 					<h1 className="sa-h1-sm" id="open-link-heading">
-						Publish your fundraiser
+						Publish your campaign
 					</h1>
 					{page.photoId === null ? null : (
 						<img className="sa-photo-frame" src={imageSrc(page.photoId)} alt="" />
@@ -73,10 +73,10 @@ export function OpenLink({ org, purpose, token, opening, page = null }: OpenLink
 				<div className="sa-narrow">
 					<StateCard
 						heading="h1"
-						title={confirm ? 'Publish your fundraiser' : 'Open your fundraiser'}
+						title={confirm ? 'Publish your campaign' : 'Open your campaign'}
 						action={press}
 					>
-						{confirm ? PUBLISH_LEDE : 'Continue to sign in and manage your fundraisers.'}
+						{confirm ? PUBLISH_LEDE : 'Continue to sign in and manage your campaigns.'}
 					</StateCard>
 				</div>
 			)}

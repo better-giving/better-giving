@@ -425,7 +425,7 @@ export default function DataDataTablePreview() {
 						id: 'sam',
 						cells: {
 							supporter: 'sam@example.org',
-							page: 'Sam’s birthday fundraiser',
+							page: 'Sam’s birthday campaign',
 							goal: '£250.00',
 							raised: '£0.00',
 							actions: <Button size="sm">Hide page</Button>

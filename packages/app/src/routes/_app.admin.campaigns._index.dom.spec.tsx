@@ -291,7 +291,7 @@ describe('who can start supporter campaigns', () => {
 		const root = await screen(address);
 		const input = toggle(root);
 		expect(document.getElementById(input.getAttribute('aria-labelledby') ?? '')?.textContent).toBe(
-			'Let supporters create fundraisers on your behalf'
+			'Let supporters create campaigns on your behalf'
 		);
 	});
 

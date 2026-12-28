@@ -21,7 +21,7 @@ export function SupporterCampaignsForm({
 		<div>
 			<label className="ds-switch-field ds-switch-field-inline">
 				<span className="ds-switch-label" id={`${id}-label`}>
-					Let supporters create fundraisers on your behalf
+					Let supporters create campaigns on your behalf
 				</span>
 				<input
 					type="checkbox"

@@ -19,7 +19,7 @@ export interface AuthEnv {
 	 * optional override, unset by default. when unset, the origin is derived from each
 	 * request — which is what makes a deployment answer correctly on more than one hostname
 	 * at the same time. set, it pins one canonical origin and staff sign-in stops trusting the
-	 * others (the `baseURL` note in ./index.ts); supporter fundraisers need it set, since no
+	 * others (the `baseURL` note in ./index.ts); supporter campaigns need it set, since no
 	 * supporter link is mailed without it (below).
 	 *
 	 * outside auth it settles the address in every donation form's snippet, which is also its default

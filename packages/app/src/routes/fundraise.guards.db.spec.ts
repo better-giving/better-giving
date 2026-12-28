@@ -410,7 +410,7 @@ describe('a mailed link', () => {
 		}
 	);
 
-	it('publishes nothing while fundraisers are off, spending nothing, and works once they are on', async () => {
+	it('publishes nothing while supporter campaigns are off, spending nothing, and works once they are on', async () => {
 		const browser = cookieJar();
 		await postStart(browser);
 		const token = tokenIn(mailed.at(-1)?.text ?? '');
@@ -436,7 +436,7 @@ describe('a mailed link', () => {
 		expect((await visitFundraiser('run-for-the-shelter')).status).toBe(200);
 	});
 
-	it('signs in by a sign-in link while fundraisers are off, the live page still manageable', async () => {
+	it('signs in by a sign-in link while supporter campaigns are off, the live page still manageable', async () => {
 		const { pageId } = await liveFundraiser(db, mailed);
 		await setSupporterFundraisersEnabled(db, false);
 		await call(
@@ -1034,7 +1034,7 @@ describe('a photo id posted with an edit', () => {
 	});
 });
 
-describe('Start a fundraiser, opened', () => {
+describe('Start a campaign, opened', () => {
 	it('writes nothing, and points the spam check at a challenge address', async () => {
 		expect(await db.$count(pageRow)).toBe(0);
 		const drawn = await call(start.loader, request('/fundraise'));
@@ -1048,7 +1048,7 @@ describe('Start a fundraiser, opened', () => {
 });
 
 describe('a photo posted with a start', () => {
-	/** Start a fundraiser posted by a visitor with no session, the photo as its `photo` file. */
+	/** Start a campaign posted by a visitor with no session, the photo as its `photo` file. */
 	const startWith = (bytes: Uint8Array<ArrayBuffer>, fields: Record<string, string> = {}) => {
 		const body = form({ ...STARTED, ...fields });
 		body.set('photo', new Blob([bytes], { type: 'image/png' }), 'photo.png');
