@@ -1640,9 +1640,8 @@ body {
 
 /* ── a program's page (./program-page.tsx) ── */
 
-/* on a phone the program, then the card under its heading, a group's step apart; from 60rem the
-   card stands in the box's column beside the program, both from the top. the heading over the card
-   is the profile head's (`.page-profile-box-heading`) and the name is drawn at `--page-profile-name`,
+/* on a phone the program, then the card, a group's step apart; from 60rem the card stands in the
+   box's column beside the program, both from the top. the name is drawn at `--page-profile-name`,
    and at `--page-profile-name-hero` from 60rem. */
 .page-body.page-program {
 	padding-block-start: var(--page-program-lead);
@@ -1679,6 +1678,16 @@ body {
 	text-wrap: balance;
 }
 
+/* the goal bar, a group of its own under the words. */
+.page-program-goal {
+	margin-block-start: var(--page-gap-group);
+}
+
+/* the bar ends the group where no line stands under it, so the form keeps the group's step. */
+.page-program-goal .ds-progress:last-child {
+	margin-block-end: 0;
+}
+
 /* paragraphs a step apart, the body step on a phone and the large step from 60rem, each sized on
    the paragraph so the steps between them stay the column's own. */
 .page-program-description {
@@ -1694,30 +1703,6 @@ body {
 
 .page-program-description > p {
 	font-size: var(--_t-md);
-}
-
-/* who runs it, a group's step under the words. */
-.page-program-org {
-	display: flex;
-	align-items: center;
-	gap: var(--_sp4);
-	margin-block-start: var(--page-gap-group);
-}
-
-.page-program-of {
-	font-size: var(--_t-xs);
-	line-height: var(--page-profile-lh-xs);
-	color: var(--page-quiet);
-}
-
-.page-program-org-name {
-	overflow-wrap: anywhere;
-	font-weight: var(--_w-bold);
-	line-height: var(--_lh-tight);
-}
-
-.page-program .page-profile-box-heading {
-	overflow-wrap: anywhere;
 }
 
 @container page (min-width: 60rem) {

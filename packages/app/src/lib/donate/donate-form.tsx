@@ -99,9 +99,9 @@ function reserveSheet(name: string, reserve: GiftFormReserve): string {
 export const GIFT_FORM_ID = 'donate';
 
 /**
- * where Donate in the site nav lands: the first thing in a page's `.page-box`, so a heading over the
- * form is in view too. it is in the server's html, so a press while the form is still loading lands
- * on it. once the form has loaded, the donor's next tab goes into it.
+ * where Donate in the site nav lands: the first thing in a page's `.page-box`, ahead of the form. it
+ * is in the server's html, so a press while the form is still loading lands on it. once the form has
+ * loaded, the donor's next tab goes into it.
  */
 export function GiftFormLanding() {
 	return (

@@ -109,6 +109,8 @@ function programPageTree(overrides: Partial<ProgramPageProps> = {}) {
 	return (
 		<ProgramPage
 			program={COATS}
+			goal={null}
+			money={{ locale: 'en-US', currency: 'USD' }}
 			org={ORG}
 			logo={null}
 			look={{ brandColour: null }}
@@ -137,14 +139,8 @@ function one(root: HTMLElement, selector: string): HTMLElement {
 	return node;
 }
 
-/** the text of the element `labelled`'s `aria-labelledby` names. */
-function labelOf(root: HTMLElement, labelled: Element): string | null {
-	const id = labelled.getAttribute('aria-labelledby');
-	return id === null ? null : (root.ownerDocument.getElementById(id)?.textContent ?? null);
-}
-
 describe('an active program’s page', () => {
-	it('draws the photo, the name, the description, who runs it and the gift form', async () => {
+	it('draws the photo, the name, the description and the gift form', async () => {
 		const root = await programPage();
 		const main = one(root, 'main');
 		const photo = one(main, '[data-area="photo"] img');
@@ -158,11 +154,19 @@ describe('an active program’s page', () => {
 			'Every October we collect, clean and hand out warm coats to neighbors who can’t afford one.',
 			'$50 outfits one child from hood to hem.'
 		]);
-		const identity = one(main, '[data-area="identity"]');
-		expect(identity.textContent).toContain('A program of');
-		expect(identity.textContent).toContain('Cedar Fork Community Pantry Inc.');
-		expect(identity.textContent).toContain('EIN 47-3829105');
 		expect(main.contains(giftForm(root))).toBe(true);
+	});
+
+	it('draws what is raised toward the goal of a program with one, and no bar without', async () => {
+		const root = await programPage({
+			goal: { raisedMinor: 1_824_000, goalMinor: 2_500_000, endsAt: null }
+		});
+		const goal = one(root, '[data-area="goal"]');
+		expect(goal.textContent).toContain('$18,240');
+		expect(goal.textContent).toContain('$25,000');
+		expect(one(goal, '[role="progressbar"]').getAttribute('aria-valuenow')).toBe('72');
+
+		expect((await programPage()).querySelector('[role="progressbar"]')).toBeNull();
 	});
 
 	it('draws no image element for a program with no photo', async () => {
@@ -183,41 +187,25 @@ describe('an active program’s page', () => {
 		expect(description.textContent).toBe('<b>Coats</b> for all');
 	});
 
-	it('draws the organisation’s initials in the tile where it has no logo, and its logo where it has one', async () => {
-		const initialsOnly = await programPage();
-		expect(one(initialsOnly, '[data-area="identity"] .ds-avatar').textContent).toBe('CF');
-
-		const withLogo = await programPage({
-			logo: { imageId: 'img-logo', width: 200, height: 200 }
-		});
-		const tile = one(withLogo, '[data-area="identity"] .ds-avatar');
-		expect(tile.querySelector('img')?.getAttribute('src')).toBe('/image/img-logo');
-		expect(tile.textContent).toBe('');
-	});
-
-	it('draws no EIN where the organisation states none', async () => {
-		const root = await programPage({ org: { ...ORG, info: { ...ORG.info, ein: null } } });
-		expect(one(root, '[data-area="identity"]').textContent).not.toContain('EIN');
-	});
-
-	it('has one h1, and the gift form in a section its h2 labels', async () => {
+	it('has one h1, and the gift form in a section named for the program', async () => {
 		const root = await programPage();
 		expect(root.querySelectorAll('h1')).toHaveLength(1);
 		const box = one(root, '[data-area="box"]');
 		expect(box.tagName).toBe('SECTION');
-		expect(labelOf(root, box)).toBe('Give to Winter coats');
-		expect(one(box, 'h2').textContent).toBe('Give to Winter coats');
+		expect(box.getAttribute('aria-label')).toBe('Give to Winter coats');
 		expect(box.contains(giftForm(root))).toBe(true);
 	});
 
-	it('leads Donate in the site nav to its own gift form, its heading in view, before the form arrives', async () => {
+	it('leads Donate in the site nav to its own gift form, before the form arrives', async () => {
 		const sent = document.createElement('div');
 		sent.innerHTML = renderToString(programPageTree());
 		const landing = one(sent, one(sent, '.ds-site-nav-link').getAttribute('href') ?? '');
 		// the attribute, since happy-dom focuses an element without it, as no browser does
 		expect(landing.getAttribute('tabindex')).toBe('-1');
-		expect(landing.nextElementSibling).toBe(one(sent, '[data-area="box"] h2'));
-		expect(landing.parentElement?.contains(one(sent, RESERVE))).toBe(true);
+		// ahead of the form, so the donor's next tab goes into it
+		expect(
+			landing.compareDocumentPosition(one(sent, RESERVE)) & Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy();
 	});
 
 	it('opens a share dialog titled for the program from the site nav', async () => {

@@ -43,8 +43,6 @@ export function donateTo(orgName: string | null): string {
 // program gets in its place, which names no program.
 
 export const PROGRAM_EYEBROW = 'Program';
-export const PROGRAM_OF = 'A program of';
-export const PROGRAM_EIN = 'EIN';
 export function giveToProgram(name: string): string {
 	return `Give to ${name}`;
 }

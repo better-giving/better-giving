@@ -6,9 +6,9 @@ import type { PageLogo } from './page-view';
 import type { PageOrg } from './sections/types';
 
 // what the Donation page's profile head draws at `/`: who the organisation is and how to reach
-// it, and never what it has raised: a campaign's goal bar alone draws progress. the loader reads it
-// with the rest of the page (`loadPageView` in ../server/pages/view.ts); a campaign at its own
-// address is handed none.
+// it, and never what it has raised: progress is drawn only on a page that raises toward a goal.
+// the loader reads it with the rest of the page (`loadPageView` in ../server/pages/view.ts); a
+// campaign at its own address is handed none.
 //
 // fields only: which layout the head takes, the letter or the feature, is picked from what is here
 // by `profileShape` in $lib/page/profile-shape.ts.
