@@ -6,7 +6,7 @@ import {
 	INK_MUTED,
 	LH_CODE,
 	RADIUS,
-	SPACE_4,
+	SPACE_2,
 	SPACE_6,
 	TEXT_CODE
 } from '../tokens';
@@ -140,7 +140,7 @@ export function Facts({
 }
 
 const FACT_STYLE: CSSProperties = {
-	margin: box(0, 0, SPACE_4),
+	margin: box(0, 0, SPACE_2),
 	fontSize: TEXT_CODE,
 	lineHeight: LH_CODE
 };
