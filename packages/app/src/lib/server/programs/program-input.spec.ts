@@ -31,17 +31,19 @@ function rejected(values: ProgramInputValues): ProgramInputFieldErrors {
 }
 
 describe('parseProgramInput', () => {
-	it('hands back the two values a cause is, and nothing else', () => {
-		expect({ ...parsed(complete()) }).toEqual({
+	it('hands back the values a cause is, and nothing else', () => {
+		expect({ ...parsed(complete({ goal_minor: '25,000' })) }).toEqual({
 			name: 'Clean Water',
-			description: 'Wells in the eastern districts.'
+			description: 'Wells in the eastern districts.',
+			goalMinor: 2_500_000
 		});
 	});
 
-	it('trims both boxes, because a name padded either side is a second cause on the list', () => {
+	it('trims its boxes, because a name padded either side is a second cause on the list', () => {
 		expect({ ...parsed(complete({ name: '  Clean Water  ', description: '  wells  ' })) }).toEqual({
 			name: 'Clean Water',
-			description: 'wells'
+			description: 'wells',
+			goalMinor: null
 		});
 	});
 
@@ -71,6 +73,10 @@ describe('parseProgramInput', () => {
 		).toContain(String(MAX_PROGRAM_DESCRIPTION));
 	});
 
+	it('refuses a goal of 0 at its own box', () => {
+		expect(Object.keys(rejected(complete({ goal_minor: '0' })))).toEqual(['goal_minor']);
+	});
+
 	it('reports both offending boxes at once', () => {
 		// one problem per round trip is how a save takes as many submissions as the form has boxes.
 		expect(
@@ -84,22 +90,29 @@ describe('parseProgramInput', () => {
 describe('programInputValuesFrom', () => {
 	it('renders a stored cause back into the boxes that made it', () => {
 		expect(
-			programInputValuesFrom({ name: 'Clean Water', description: 'Wells in the east.' })
-		).toEqual({ name: 'Clean Water', description: 'Wells in the east.' });
+			programInputValuesFrom({
+				name: 'Clean Water',
+				description: 'Wells in the east.',
+				goalMinor: 2_500_000
+			})
+		).toEqual({ name: 'Clean Water', description: 'Wells in the east.', goal_minor: '25,000' });
 	});
 
-	it('renders a cause with no description as an empty box', () => {
+	it('renders a cause with no description and no goal as empty boxes', () => {
 		// `null` is the column and `''` is the box: a record rendered as `null` would put the text
 		// `null` in front of an operator.
-		expect(programInputValuesFrom({ name: 'General', description: null })).toEqual({
-			name: 'General',
-			description: ''
-		});
+		expect(programInputValuesFrom({ name: 'General', description: null, goalMinor: null })).toEqual(
+			{ name: 'General', description: '', goal_minor: '' }
+		);
 	});
 
 	it('re-parses to the values it was rendered from', () => {
 		// an edit page that renders a stored cause and saves it untouched must store the same cause.
-		const record = { name: 'Clean Water', description: 'Wells in the east.' };
+		const record = {
+			name: 'Clean Water',
+			description: 'Wells in the east.',
+			goalMinor: 1_250_050
+		};
 		expect({ ...parsed(programInputValuesFrom(record)) }).toEqual(record);
 	});
 });

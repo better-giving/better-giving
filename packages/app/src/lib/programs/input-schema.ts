@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MAX_FORM_NAME } from '$lib/forms/input-schema';
+import { FORM_FIELD_RULES, MAX_FORM_NAME } from '$lib/forms/input-schema';
 
 // what one box of a cause may hold, in the one place a server parser and a browser may both import
 // from.
@@ -12,8 +12,8 @@ import { MAX_FORM_NAME } from '$lib/forms/input-schema';
 // the two was right.
 //
 // every rule here is field-level and there is no cross-field check, which is the whole of what
-// makes this file short next to the form's: a cause is a name and a sentence, and neither is
-// measured against the other.
+// makes this file short next to the form's: a cause is a name, a sentence and a goal, and none is
+// measured against another.
 //
 // the two-stage shape `$lib/forms/input-schema.ts`'s header argues applies unchanged — a clean
 // stage is `parse`d and this limits stage is `safeParse`d over its output, in
@@ -54,7 +54,7 @@ export const REQUIRED = 'required';
  * point: both are a name a fundraiser types for a thing a donor sees, and two numbers for one
  * decision is how they come to disagree.
  *
- * `.prefault('')` on both, for the reason `$lib/forms/input-schema.ts` gives: conform strips an
+ * `.prefault('')` on each, for the reason `$lib/forms/input-schema.ts` gives: conform strips an
  * empty box to `undefined`, and a bare `z.string()` meeting that pushes an issue about a type in
  * front of an operator whose box is simply blank. `''` is what an untouched box submits, so the
  * prefaulted value meets the same checks a cleared box does.
@@ -73,11 +73,13 @@ export const PROGRAM_FIELD_RULES = {
 		.max(MAX_PROGRAM_DESCRIPTION, {
 			error: `must be at most ${MAX_PROGRAM_DESCRIPTION} characters`
 		})
-		.prefault('')
+		.prefault(''),
+	/** what the cause is raising, held to a donation form's own goal rule, and blank for no goal. */
+	goal_minor: FORM_FIELD_RULES.goal_minor
 } as const;
 
 /**
- * a cause as its editor submits it and as the browser checks it first: the two boxes, and the
+ * a cause as its editor submits it and as the browser checks it first: its boxes, and the
  * photo's id from the hidden box `$lib/admin/programs/photo-control.tsx` posts.
  *
  * flat, with no nested object, and that is not a style choice: a nested name posted against a flat

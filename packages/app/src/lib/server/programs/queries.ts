@@ -63,7 +63,8 @@ const PROGRAM_COLUMNS = {
 	createdAt: program.createdAt,
 	updatedAt: program.updatedAt,
 	archivedAt: program.archivedAt,
-	imageId: program.imageId
+	imageId: program.imageId,
+	goalMinor: program.goalMinor
 } satisfies Record<keyof ProgramRecord, SQLiteColumn>;
 
 /** one active cause, as a donation form offers it. */
@@ -186,15 +187,15 @@ export async function createNewProgram(db: Db, id: string): Promise<void> {
  * has to retype: `gone` says this cause is not there to write to, and saying that to somebody who
  * picked a name a colleague used yesterday would send them looking for a cause that is fine.
  * `stale` is a cause written since the version the caller was drawn from, refused rather than
- * overwritten: a save replaces both columns, so a tab drawn before a colleague's rename would put
+ * overwritten: a save replaces every column, so a tab drawn before a colleague's rename would put
  * the old name back. `no_image` is a photo id no stored image has, its own sentence at the photo's
  * box, and nothing is written for it.
  */
 export type ProgramSave = 'saved' | 'gone' | 'stale' | 'duplicate_name' | 'no_image';
 
 /**
- * renames a cause and rewrites its description, and answers whether there was one to write at the
- * version the caller was drawn from.
+ * writes a cause's name, description, goal and photo, and answers whether there was one to write at
+ * the version the caller was drawn from.
  *
  * `gone` rather than a throw for a row that is missing or archived: both are a tab that was open
  * when somebody else retired the cause, which is an ordinary thing for a staff screen to meet and
@@ -237,7 +238,12 @@ export async function updateProgram(
 		[updated] = await db.batch([
 			db
 				.update(program)
-				.set({ name: input.name, description: input.description, imageId })
+				.set({
+					name: input.name,
+					description: input.description,
+					goalMinor: input.goalMinor,
+					imageId
+				})
 				.where(and(eq(program.id, id), isNull(program.archivedAt), eq(program.updatedAt, version)))
 				.returning({ id: program.id }),
 			...freeLetGoStatements(db, [held?.imageId ?? null], [imageId])

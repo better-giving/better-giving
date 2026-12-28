@@ -102,7 +102,8 @@ function record(
 			? null
 			: {
 					name: 'Winter Shelter',
-					description: 'Beds and a hot meal through the cold months.'
+					description: 'Beds and a hot meal through the cold months.',
+					goal_minor: ''
 				},
 		landed,
 		imageId,

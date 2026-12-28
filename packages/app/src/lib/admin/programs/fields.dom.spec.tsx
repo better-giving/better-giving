@@ -6,7 +6,7 @@ import { boxErrorId } from '../use-admin-form';
 import { ProgramFields } from './fields';
 import { ProgramPhotoControl } from './photo-control';
 
-// what a program's two boxes are bound to, and where a refusal about one of them is said.
+// what a program's boxes are bound to, and where a refusal about one of them is said.
 //
 // in the dom pool because every claim is a relationship in the tree: the name a body carries a box
 // under, which element a sentence is in, and which control an `aria-invalid` sits on.
@@ -31,10 +31,11 @@ function mount(tree: ReactNode): HTMLElement {
 
 const NAME = 'program-edit-name';
 const DESCRIPTION = 'program-edit-description';
+const GOAL = 'program-edit-goal_minor';
 
 /** the group as the program's editor mounts it. */
 function group(
-	errors: { name?: string[]; description?: string[] } = {},
+	errors: { name?: string[]; description?: string[]; goal_minor?: string[] } = {},
 	photo?: ReactNode
 ): HTMLElement {
 	return mount(
@@ -54,6 +55,12 @@ function group(
 						name: 'description',
 						defaultValue: 'Wells and filters in the eastern districts.',
 						...(errors.description === undefined ? {} : { errors: errors.description })
+					},
+					goal_minor: {
+						id: GOAL,
+						name: 'goal_minor',
+						defaultValue: '25,000',
+						...(errors.goal_minor === undefined ? {} : { errors: errors.goal_minor })
 					}
 				},
 				photo
@@ -75,16 +82,17 @@ function submitted(root: HTMLElement): [string, string][] {
 	return [...new FormData(form)].map(([name, value]) => [name, String(value)]);
 }
 
-it('binds both boxes by the name a body carries them under, holding what was typed', () => {
+it('binds its boxes by the name a body carries them under, holding what was typed', () => {
 	const root = group();
 
 	expect(submitted(root)).toEqual([
 		['name', 'Clean water'],
-		['description', 'Wells and filters in the eastern districts.']
+		['description', 'Wells and filters in the eastern districts.'],
+		['goal_minor', '25,000']
 	]);
 });
 
-it('names both boxes as the program’s own, and says each has to be filled in', () => {
+it('names its boxes as the program’s own, and says which have to be filled in', () => {
 	const root = group();
 	for (const [id, label] of [
 		[NAME, 'Title of program'],
@@ -95,6 +103,9 @@ it('names both boxes as the program’s own, and says each has to be filled in',
 			box(root, id).getAttribute('aria-required') ?? box(root, id).getAttribute('required')
 		).not.toBeNull();
 	}
+	expect(root.querySelector(`label[for="${GOAL}"]`)?.textContent).toContain('Goal');
+	expect(box(root, GOAL).getAttribute('aria-required')).toBeNull();
+	expect(box(root, GOAL).getAttribute('required')).toBeNull();
 });
 
 it('takes the description in a box a sentence fits in', () => {
@@ -124,6 +135,26 @@ it('says a refusal under the box it belongs to, and marks that box alone', () =>
 	expect(root.querySelector(`[id="${boxErrorId(DESCRIPTION)}"]`)).toBeNull();
 });
 
+it('says why a goal was refused under its box', () => {
+	const root = group({ goal_minor: ['must be more than $0'] });
+
+	expect(root.querySelector(`[id="${boxErrorId(GOAL)}"]`)?.textContent).toBe(
+		'must be more than $0'
+	);
+	expect(box(root, GOAL).getAttribute('aria-invalid')).toBe('true');
+});
+
+it('groups the thousands of a goal as it is typed', () => {
+	const goal = box(group(), GOAL) as HTMLInputElement;
+	act(() => {
+		goal.value = '125000';
+		goal.setSelectionRange(6, 6);
+		goal.dispatchEvent(new InputEvent('input', { bubbles: true }));
+	});
+
+	expect(goal.value).toBe('125,000');
+});
+
 it('keeps the standing sentence beside a refusal rather than instead of it', () => {
 	const root = group({ description: ['cannot be blank'] });
 
@@ -142,7 +173,7 @@ it('draws a marked value in a refusal as code rather than showing the marks', ()
 	expect(said?.querySelector('code')?.textContent).toBe('Clean water');
 });
 
-it('stands the photo beside the name and posts it with the program', () => {
+it('stands the photo after the name and posts it with the program', () => {
 	const root = group(
 		{},
 		createElement(ProgramPhotoControl, {
@@ -152,17 +183,11 @@ it('stands the photo beside the name and posts it with the program', () => {
 			onRemove: () => {}
 		})
 	);
-	const stack = root.querySelector('.adm-stack');
-	const order = [...(stack?.children ?? [])].map((part) =>
-		part.tagName === 'FIELDSET'
-			? 'photo'
-			: part.querySelector('input, textarea')?.getAttribute('name')
-	);
+	const photo = root.querySelector('[name="photo_id"]');
+	if (photo === null) throw new Error('the case drew no photo to read');
 
-	expect(order).toEqual(['name', 'photo', 'description']);
-	expect(submitted(root)).toEqual([
-		['name', 'Clean water'],
-		['photo_id', 'img-coats'],
-		['description', 'Wells and filters in the eastern districts.']
-	]);
+	expect(
+		box(root, NAME).compareDocumentPosition(photo) & Node.DOCUMENT_POSITION_FOLLOWING
+	).toBeTruthy();
+	expect(submitted(root)).toContainEqual(['photo_id', 'img-coats']);
 });

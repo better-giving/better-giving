@@ -20,19 +20,20 @@
  * through it — is read rather than typed, which is why this is one list rather than the pair
  * `$lib/forms/fields.ts` keeps.
  */
-export const PROGRAM_TEXT_FIELDS = ['name', 'description'] as const;
+export const PROGRAM_TEXT_FIELDS = ['name', 'description', 'goal_minor'] as const;
 export type ProgramInputField = (typeof PROGRAM_TEXT_FIELDS)[number];
 
 /**
  * what each box is called on a screen.
  *
- * keyed by `ProgramInputField` rather than `string`, so a third box is a type error here rather
+ * keyed by `ProgramInputField` rather than `string`, so another box is a type error here rather
  * than one rendered from a `?? value` fallback — the same discipline `FORM_FIELD_LABELS` in
  * `$lib/forms/fields.ts` is under.
  */
 export const PROGRAM_FIELD_LABELS: Record<ProgramInputField, string> = {
 	name: 'Title of program',
-	description: 'Description of program'
+	description: 'Description of program',
+	goal_minor: 'Goal'
 };
 
 /**

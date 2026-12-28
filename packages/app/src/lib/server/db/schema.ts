@@ -893,8 +893,14 @@ export const program = sqliteTable(
 		 * the cause's photo, on its own program page and the staff screens, null for none. it rides the
 		 * program's own save, so there is no `_previous` beside it.
 		 */
-		imageId: text('image_id').references(() => image.id)
+		imageId: text('image_id').references(() => image.id),
 		// append new columns below this line — see rule 1 at the top of this file.
+
+		/**
+		 * what the cause is raising toward, in minor units, and null for no goal. what it has raised is
+		 * a sum over the ledger at read time and is never stored.
+		 */
+		goalMinor: integer('goal_minor')
 	},
 	(t) => [
 		check('program_status_check', enumCheck(t.status, PROGRAM_STATUSES)),
@@ -1365,8 +1371,8 @@ export const donation = sqliteTable(
 		tributeNotifiedAt: at('tribute_notified_at'),
 
 		/**
-		 * the cause this gift went to, and null where it went to none — every staff-entered gift, and
-		 * every gift made on a form that asks about no cause.
+		 * the cause this gift went to, and null where it went to none: staff entered it with none
+		 * chosen, or neither the donor, the form nor the page it was made on named one.
 		 *
 		 * on the gift rather than read back through `form.program_id`, because the two columns answer
 		 * different questions: a form's is what it offers now, and this is where a gift already

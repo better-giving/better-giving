@@ -1,8 +1,8 @@
 import { formatOffer } from '@better-giving/form/money';
 import type { PageGoal, PageMoney } from './types';
 
-// how far a campaign is toward its goal. the figure is what the route hands over (`PageGoal`), and
-// the words carry the reading; the bar is the registry's `progress-css`
+// how far a campaign or a program is toward its goal. the figure is what the route hands over
+// (`PageGoal`), and the words carry the reading; the bar is the registry's `progress-css`
 // (packages/operator/src/registry/styles/progress-css.css), a progressbar named for what it
 // measures and valued in percent. the registry's percentage label is not drawn: the words beside
 // the bar already say the figures. the percent is worked out as the item's usage note says
@@ -10,7 +10,8 @@ import type { PageGoal, PageMoney } from './types';
 // the fill, `aria-valuenow` and the state alike; past the goal the bar stays full and
 // `aria-valuetext` says the real figure. under the bar, "Goal reached" and "Ends <date>" each have
 // their own place on one row: the first at the start, the second right-aligned at the end.
-// `goalMinor` is positive: `parsePage` in ../../page/catalog.ts refuses any other goal.
+// `goalMinor` is positive: `parsePage` in ../../page/catalog.ts refuses any other goal of a
+// campaign's, and `readGoal` in ../../forms/input-schema.ts any other of a program's.
 
 export function GoalBar({ goal, money }: { readonly goal: PageGoal; readonly money: PageMoney }) {
 	const raised = formatOffer(goal.raisedMinor, money.locale, money.currency);

@@ -3,17 +3,19 @@ import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { postableId } from '../db/accounts';
 import { createDb, type Db } from '../db/client';
 import { postCorrection } from '../books/correct';
-import { form, page } from '../db/schema';
+import { contact, form, page, program } from '../db/schema';
+import { recordGiftInHand } from '../donations/record-in-hand';
+import { statementsOf } from '../integrations/statements.testing';
 import { writeOrgRow } from '../org/org-row.testing';
 import { ensureDonationPage } from './donation-page';
-import { campaignRaised, raisedByCampaignForm } from './goal';
+import { campaignRaised, programGoal, raisedByCampaignForm } from './goal';
 import { insertPage } from './page-row.testing';
-import { gift, refund, repeatingGift } from './settled-gifts.testing';
-import { client, run, stmt } from '$lib/server/db/database.testing';
+import { dispute, gift, noteGift, refund, repeatingGift } from './settled-gifts.testing';
+import { all, client, run, stmt } from '$lib/server/db/database.testing';
 
-// what a campaign's goal bar says it has raised, against the real database. every gift reaches the books
-// through ./settled-gifts.testing.ts, the writers production posts by, so what is summed is what
-// they post rather than rows drawn for the read.
+// what a campaign's and a program's goal bar says it has raised, against the real database. every
+// gift reaches the books by the writers production posts by, most through ./settled-gifts.testing.ts,
+// so what is summed is what they post rather than rows drawn for the read.
 
 let db: Db;
 
@@ -36,6 +38,7 @@ beforeEach(async () => {
 		'contact',
 		'page',
 		'form',
+		'program',
 		'org_profile'
 	]) {
 		await run(stmt(`delete from ${table}`));
@@ -49,6 +52,16 @@ async function campaignForm(): Promise<string> {
 	const [row] = await db.select({ formId: page.formId }).from(page).where(eq(page.id, id));
 	if (!row) throw new Error(`page ${id} was not written`);
 	return row.formId;
+}
+
+/** a donor already on file, for a gift entered by hand. */
+async function someDonor(): Promise<string> {
+	const [row] = await db
+		.insert(contact)
+		.values({ kind: 'individual', displayName: 'Grace Lin' })
+		.returning({ id: contact.id });
+	if (!row) throw new Error('inserting the fixture donor returned no row');
+	return row.id;
 }
 
 describe('campaignRaised()', () => {
@@ -160,5 +173,87 @@ describe('raisedByCampaignForm()', () => {
 
 		expect(Object.fromEntries(raised)).toEqual({ [coats]: 10_000, [gala]: 5_000, [empty]: 0 });
 		expect(all).toHaveBeenCalledOnce();
+	});
+});
+
+describe('programGoal()', () => {
+	/** a program raising toward `goalMinor`, or toward nothing. */
+	async function cause(name: string, goalMinor: number | null = 100_000) {
+		const [row] = await db.insert(program).values({ name, goalMinor }).returning();
+		if (!row) throw new Error('inserting the fixture program returned no row');
+		return row;
+	}
+
+	it('counts what credits the program, through any form or none, and nothing else', async () => {
+		const coats = await cause('Coats');
+		const meals = await cause('Meals');
+		const campaign = await campaignForm();
+		const donationPage = (await ensureDonationPage(db)).formId;
+
+		await noteGift(db, campaign, { amountMinor: 10_000, programId: coats.id });
+		await noteGift(db, donationPage, { amountMinor: 5_000, programId: coats.id });
+		await repeatingGift(db, donationPage, 2_500, 2, coats.id);
+		const inHand = await recordGiftInHand(db, {
+			donationId: '019fb602-0000-7000-8000-000000000011',
+			paymentId: '019fb602-0000-7000-8000-000000000012',
+			donor: { kind: 'existing', contactId: await someDonor() },
+			amountMinor: 1_000,
+			dated: new Date('2026-09-11T00:00:00.000Z'),
+			method: 'check',
+			programId: coats.id,
+			source: null,
+			benefit: null
+		});
+		expect(inHand.ok).toBe(true);
+
+		await noteGift(db, campaign, { amountMinor: 7_000, programId: meals.id });
+		await gift(db, donationPage, 9_000);
+
+		expect(await programGoal(db, coats, 'USD')).toEqual({
+			raisedMinor: 21_000,
+			goalMinor: 100_000,
+			endsAt: null
+		});
+		expect((await programGoal(db, meals, 'USD'))?.raisedMinor).toBe(7_000);
+	});
+
+	it('leaves out a pending gift, a refund, a lost dispute and another currency', async () => {
+		const coats = await cause('Coats');
+		const donationPage = (await ensureDonationPage(db)).formId;
+		const programId = coats.id;
+		const { txn } = await noteGift(db, donationPage, { amountMinor: 10_000, programId });
+		await refund(db, txn, 4_000);
+		const disputed = await noteGift(db, donationPage, { amountMinor: 8_000, programId });
+		await dispute(db, disputed.txn, null, 'lost');
+		await noteGift(db, donationPage, { amountMinor: 3_000, programId, settles: false });
+		await noteGift(db, donationPage, { amountMinor: 2_000, programId, currency: 'EUR' });
+
+		expect((await programGoal(db, coats, 'USD'))?.raisedMinor).toBe(6_000);
+	});
+
+	it('is nothing raised before the first gift, and no figures at all without a goal', async () => {
+		expect(await programGoal(db, await cause('Coats'), 'USD')).toEqual({
+			raisedMinor: 0,
+			goalMinor: 100_000,
+			endsAt: null
+		});
+		expect(await programGoal(db, await cause('Meals', null), 'USD')).toBeNull();
+	});
+
+	// read on every view of the program's page. nothing in the app runs ANALYZE, so the plan read off
+	// this file is the plan production gets.
+	it('reaches its gifts by the program index, never by every payment group', async () => {
+		const coats = await cause('Coats');
+		const [read, ...rest] = await statementsOf((db) => programGoal(db, coats, 'USD'));
+		expect(rest).toEqual([]);
+		const steps = await all<{ detail: string }>(
+			stmt(`explain query plan ${read?.sql}`, ...(read?.params ?? []))
+		);
+		const plan = steps.map((step) => step.detail);
+		const gifts = plan.findIndex((step) => step.includes('donation_program_id_idx'));
+		const groups = plan.findIndex((step) => step.startsWith('SEARCH entry_group'));
+		expect(gifts).toBeGreaterThanOrEqual(0);
+		expect(groups).toBeGreaterThan(gifts);
+		expect(plan[groups]).toMatch(/\(source_type=\? AND source_id=\?\)$/);
 	});
 });

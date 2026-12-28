@@ -5,6 +5,8 @@ import {
 	type ProgramInputFieldErrors,
 	type ProgramInputValues
 } from '../../programs/fields';
+import { FORM_CURRENCY, groupedEntry } from '../../forms/amounts';
+import { readGoal } from '../../forms/input-schema';
 import { PROGRAM_FIELD_RULES } from '../../programs/input-schema';
 
 // parsing and validating what a cause is, with no database in sight.
@@ -19,8 +21,8 @@ import { PROGRAM_FIELD_RULES } from '../../programs/input-schema';
 // `$lib/server/**` at all. what is here is the two stages and the brand.
 //
 // nothing in this file is ordered typescript and nothing is a cross-field rule, which is the whole
-// difference from `../forms/form-input.ts` and `../org/org-input.ts`: a cause is a name and a
-// sentence, and neither is measured against the other. the one thing a schema cannot decide is
+// difference from `../forms/form-input.ts` and `../org/org-input.ts`: a cause is a name, a
+// sentence and a goal, and none is measured against another. the one thing a schema cannot decide is
 // whether another cause already carries the name, and that is not decidable from the text at all —
 // it is the unique index on the column, answered by ./queries.ts.
 //
@@ -40,10 +42,12 @@ import { PROGRAM_FIELD_RULES } from '../../programs/input-schema';
  */
 declare const PARSED: unique symbol;
 
-/** a cause's two columns, with every value already one the database will accept. */
+/** what an operator types about a cause, with every value already one the database will accept. */
 export type ParsedProgram = {
 	readonly name: string;
 	readonly description: string;
+	/** in minor units, and null for no goal. */
+	readonly goalMinor: number | null;
 	readonly [PARSED]: true;
 };
 
@@ -58,7 +62,7 @@ const cleanText = z
 	.transform((value) => value?.trim() ?? '');
 
 /**
- * the shape stage: both boxes trimmed, and nothing that can fail.
+ * the shape stage: every box trimmed, and nothing that can fail.
  *
  * it runs ahead of the limits stage rather than being piped onto the front of it, for the reason
  * `$lib/forms/input-schema.ts`'s header gives — a failed parse carries no data, so one over-long
@@ -66,13 +70,15 @@ const cleanText = z
  */
 const CLEAN_FIELDS = z.object({
 	name: cleanText,
-	description: cleanText
+	description: cleanText,
+	goal_minor: cleanText
 });
 
 /** the check stage: the rules the editor also runs in the browser. */
 const LIMITS = z.object({
 	name: PROGRAM_FIELD_RULES.name,
-	description: PROGRAM_FIELD_RULES.description
+	description: PROGRAM_FIELD_RULES.description,
+	goal_minor: PROGRAM_FIELD_RULES.goal_minor
 });
 
 /**
@@ -95,7 +101,8 @@ export function parseProgramInput(values: ProgramInputValues): ProgramParseResul
 		// because a spread is what makes a later field reach a column nobody decided to store.
 		value: {
 			name: limits.data.name,
-			description: limits.data.description
+			description: limits.data.description,
+			goalMinor: readGoal(limits.data.goal_minor).goalMinor
 		} as unknown as ParsedProgram
 	};
 }
@@ -112,10 +119,12 @@ export function parseProgramInput(values: ProgramInputValues): ProgramParseResul
 export function programInputValuesFrom(record: {
 	readonly name: string;
 	readonly description: string | null;
+	readonly goalMinor: number | null;
 }): ProgramInputValues {
 	return {
 		name: record.name,
-		description: record.description ?? ''
+		description: record.description ?? '',
+		goal_minor: record.goalMinor === null ? '' : groupedEntry(record.goalMinor, FORM_CURRENCY)
 	};
 }
 

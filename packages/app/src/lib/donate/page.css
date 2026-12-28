@@ -1640,9 +1640,8 @@ body {
 
 /* ── a program's page (./program-page.tsx) ── */
 
-/* on a phone the program, then the card under its heading, a group's step apart; from 60rem the
-   card stands in the box's column beside the program, both from the top. the heading over the card
-   is the profile head's (`.page-profile-box-heading`) and the name is drawn at `--page-profile-name`,
+/* on a phone the program, then the card, a group's step apart; from 60rem the card stands in the
+   box's column beside the program, both from the top. the name is drawn at `--page-profile-name`,
    and at `--page-profile-name-hero` from 60rem. */
 .page-body.page-program {
 	padding-block-start: var(--page-program-lead);
@@ -1677,6 +1676,12 @@ body {
 	letter-spacing: var(--page-tracking-display);
 	font-weight: var(--page-w-display);
 	text-wrap: balance;
+}
+
+/* the goal bar, a group of its own between the words and the organisation. a plain block, so the
+ * bar's own bottom margin collapses into the gap below. */
+.page-program-goal {
+	margin-block-start: var(--page-gap-group);
 }
 
 /* paragraphs a step apart, the body step on a phone and the large step from 60rem, each sized on
@@ -1714,10 +1719,6 @@ body {
 	overflow-wrap: anywhere;
 	font-weight: var(--_w-bold);
 	line-height: var(--_lh-tight);
-}
-
-.page-program .page-profile-box-heading {
-	overflow-wrap: anywhere;
 }
 
 @container page (min-width: 60rem) {

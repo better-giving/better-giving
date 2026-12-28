@@ -78,6 +78,13 @@
       "when": 1798302454786,
       "tag": "0010_giving_choice",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798442605440,
+      "tag": "0011_program_goal",
+      "breakpoints": true
     }
   ]
 }

@@ -35,8 +35,8 @@ let db: Db;
  * the brand is what makes that hard to skip — a hand-built literal of the same shape does not
  * compile — so a fixture goes through the parser the action goes through.
  */
-function input(name: string, description = 'What it is for.'): ParsedProgram {
-	const result = parseProgramInput({ name, description });
+function input(name: string, description = 'What it is for.', goal = ''): ParsedProgram {
+	const result = parseProgramInput({ name, description, goal_minor: goal });
 	if (!result.ok) throw new Error(`fixture did not parse: ${JSON.stringify(result.errors)}`);
 	return result.value;
 }
@@ -232,6 +232,16 @@ describe('updateProgram', () => {
 		const after = await readProgram(db, created.id);
 		expect(after).toMatchObject({ name: 'Water', description: 'wells' });
 		expect(after?.updatedAt.getTime()).toBeGreaterThan(0);
+	});
+
+	it('sets a goal, and a save with the box emptied takes it off', async () => {
+		const { id } = await made('Clean Water');
+
+		await updateProgram(db, id, await at(id), input('Clean Water', 'wells', '25,000'), null);
+		expect((await readProgram(db, id))?.goalMinor).toBe(2_500_000);
+
+		await updateProgram(db, id, await at(id), input('Clean Water', 'wells'), null);
+		expect((await readProgram(db, id))?.goalMinor).toBeNull();
 	});
 
 	it('refuses a name another cause already carries, and writes nothing', async () => {

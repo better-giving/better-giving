@@ -3,6 +3,7 @@ import { giveToProgram } from '$lib/donate/copy';
 import { donorPageRateLimitRefusal } from '$lib/server/api/rate-limit';
 import type { Db } from '$lib/server/db/client';
 import { ensureDonationPage } from '$lib/server/pages/donation-page';
+import { programGoal } from '$lib/server/pages/goal';
 import { loadProgramFrame, refusedPage } from '$lib/server/pages/view';
 import { readProgram } from '$lib/server/programs/queries';
 
@@ -27,7 +28,7 @@ export async function loadProgramPage({
 	const donationPage = await ensureDonationPage(db);
 	const frame = await loadProgramFrame(db, env, donationPage.formId, request, { now: Date.now() });
 	if (frame === null) return refusedPage();
-	const { org, logo, look, config, reserve } = frame;
+	const { org, logo, look, config, reserve, money } = frame;
 	const found = await readProgram(db, programId);
 	if (found === null || found.archivedAt !== null) {
 		return data({ kind: 'closed', org, logo, look } as const, {
@@ -46,6 +47,8 @@ export async function loadProgramPage({
 		{
 			kind: 'program',
 			program,
+			goal: await programGoal(db, found, money.currency),
+			money,
 			org,
 			logo,
 			look,

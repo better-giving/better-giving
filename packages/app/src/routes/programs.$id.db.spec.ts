@@ -14,6 +14,8 @@ import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { edgeCache } from '$lib/server/edge-cache.testing';
 import { createImage } from '$lib/server/images/image.testing';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
+import { ensureDonationPage } from '$lib/server/pages/donation-page';
+import { noteGift } from '$lib/server/pages/settled-gifts.testing';
 import { finishedDeployment } from '../page-routes.testing';
 import { ORIGIN, signIn } from '../program-routes.testing';
 import { requestContext } from '../request-context';
@@ -86,7 +88,12 @@ beforeEach(async () => {
 
 /** an active program, its id. */
 async function activeProgram(
-	values: { name?: string; description?: string | null; imageId?: string | null } = {}
+	values: {
+		name?: string;
+		description?: string | null;
+		imageId?: string | null;
+		goalMinor?: number | null;
+	} = {}
 ): Promise<string> {
 	const [row] = await db
 		.insert(program)
@@ -185,6 +192,19 @@ describe('an active program at its address', () => {
 		expect(html).not.toContain('data-area="photo"');
 		expect(html).not.toContain('class="page-photo"');
 		expect(html).not.toContain('data-area="description"');
+	});
+
+	it('hands on its goal’s figures, and none for a program without a goal', async () => {
+		const raising = await activeProgram({ goalMinor: 2_500_000 });
+		const { formId } = await ensureDonationPage(db);
+		await noteGift(db, formId, { amountMinor: 1_824_000, programId: raising });
+		expect((await visit(raising)).data).toMatchObject({
+			goal: { raisedMinor: 1_824_000, goalMinor: 2_500_000, endsAt: null },
+			money: { currency: 'USD' }
+		});
+		expect((await visit(await activeProgram({ name: 'Meals' }))).data).toMatchObject({
+			goal: null
+		});
 	});
 
 	it('serves the Donation page’s own settings row with no program, so the card offers no choice', async () => {

@@ -52,7 +52,7 @@ type Loaded = {
 	status: string;
 	archived: boolean;
 	publicUrl: string;
-	editor: { name: string; description: string } | null;
+	editor: { name: string; description: string; goal_minor: string } | null;
 	imageId: string | null;
 	landed: 'created' | 'details' | 'archived' | null;
 	confirmArchive: boolean;
@@ -101,8 +101,12 @@ async function post(
 	const body = new FormData();
 	body.set(WHICH_FORM, form);
 	body.set(RECORD_VERSION, version ?? (await drawnNow(id)));
-	// the photo's box is in the details form on every save, and empty unless a case sets one.
-	if (form === DETAILS_FORM) body.set('image_id', '');
+	// the photo's and the goal's boxes are in the details form on every save, and empty unless a case
+	// sets one.
+	if (form === DETAILS_FORM) {
+		body.set('image_id', '');
+		body.set('goal_minor', '');
+	}
 	for (const [field, value] of Object.entries(fields)) body.set(field, value);
 
 	const response = await request(
@@ -165,7 +169,7 @@ describe('/admin/programs/[id] load', () => {
 		// `null` is the column and `''` is the box: a box seeded from `null` would show the word.
 		await run(stmt('update program set description = null where id = ?', PROGRAM_ID));
 		const loaded = await load();
-		expect(loaded.editor).toEqual({ name: 'Clean Water', description: '' });
+		expect(loaded.editor).toEqual({ name: 'Clean Water', description: '', goal_minor: '' });
 	});
 
 	it('opens with no message under any box, on a cause nobody has typed into', async () => {
@@ -234,6 +238,17 @@ describe('/admin/programs/[id] save', () => {
 		const landed = await visit({ flash: held(redirect?.cookie) });
 		expect(await landed.json()).toMatchObject({ landed: 'details' });
 		expect(landed.headers.getSetCookie().join()).toMatch(/admin_saved=;.*Max-Age=0/);
+	});
+
+	it('saves a goal and seeds the box with it, and refuses one of nothing under the box', async () => {
+		const details = { name: 'Water', description: 'wells' };
+		await post(DETAILS_FORM, { ...details, goal_minor: '25,000' });
+		expect((await load()).editor).toMatchObject({ goal_minor: '25,000' });
+
+		const { failure } = await post(DETAILS_FORM, { ...details, goal_minor: '0' });
+		expect(failure?.status).toBe(400);
+		expect(Object.keys(failure?.errors ?? {})).toEqual(['goal_minor']);
+		expect((await load()).editor).toMatchObject({ goal_minor: '25,000' });
 	});
 
 	it('refuses a blank description under its box, and writes nothing', async () => {

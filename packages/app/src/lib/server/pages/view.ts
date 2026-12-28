@@ -356,6 +356,8 @@ export type ProgramFrame = {
 	readonly config: FormConfig;
 	/** the height the page holds for the gift form until it mounts (./reserve.ts). */
 	readonly reserve: GiftFormReserve;
+	/** how the page states its goal's figures: the config's locale and the currency its card takes. */
+	readonly money: PageMoney;
 	readonly org: ProgramPageOrg;
 	readonly logo: PageLogo | null;
 	readonly look: PageLook;
@@ -390,6 +392,7 @@ export async function loadProgramFrame(
 			openTribute: false,
 			openMonthly: false
 		}),
+		money: { locale: config.locale, currency: giftCurrency(config).code },
 		org: { name: config.orgLegalName, info: orgInfo(config, profile) },
 		logo,
 		look: { brandColour: profile?.brandColour ?? null }

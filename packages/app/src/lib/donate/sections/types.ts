@@ -1,7 +1,7 @@
 import type { SocialLink } from '@better-giving/operator/console/org';
 
 // what the page's sections are handed beside the page's own content: the organisation, its
-// sharing and the campaign's goal, each read by the route and passed down.
+// sharing and the goal of the campaign or program, each read by the route and passed down.
 
 /** the legal identity the site footer states (../site-footer.tsx), already worded for a donor to read. */
 export type OrgInfo = {
@@ -31,9 +31,12 @@ export type PageSharing = {
 	readonly url: string;
 };
 
-/** a campaign's goal and what has been given toward it, in the page's currency. */
+/** a campaign's or a program's goal and what has been given toward it, in the page's currency. */
 export type PageGoal = {
-	/** settled gifts through the campaign, net of refunds, recurring charges included. */
+	/**
+	 * settled gifts through the campaign or for the program, net of refunds, recurring charges
+	 * included.
+	 */
 	readonly raisedMinor: number;
 	readonly goalMinor: number;
 	/** the last day, worded as the page states it ("December 31"); null for no end date. */

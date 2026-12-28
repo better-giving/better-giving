@@ -6,14 +6,15 @@ import type { Db } from '../db/client';
 import { form, page as pageTable } from '../db/schema';
 import {
 	type RaisedThroughForm,
+	readRaisedForProgram,
 	readRaisedThroughForm,
 	readRaisedThroughForms
 } from '../ledger/queries';
 
-// what a campaign's goal bar says has been given toward it: settled gifts through the campaign's
-// owned settings row, net of what was given back, recurring charges included and pending excluded —
-// the dashboard's own raised figure (`readRaisedByMonth` in ../ledger/queries.ts) over that row's
-// gifts alone.
+// what a goal bar says has been given toward the goal: settled gifts, net of what was given back,
+// recurring charges included and pending excluded, which is the dashboard's own raised figure
+// (`readRaisedByMonth` in ../ledger/queries.ts) over fewer gifts. a campaign's are those made
+// through its owned settings row; a program's are those that credit it, through any form or none.
 //
 // a `SUM` over the books on every draw, never stored and never cached (AGENTS.md → Ledger, gifts,
 // and schema; → Storage). the process's response cache (../runtime/response-cache.ts) holds a
@@ -65,6 +66,23 @@ export async function pageGoal(
 		raisedMinor,
 		goalMinor: page.goalMinor,
 		endsAt: day === null ? null : worded(day, locale)
+	};
+}
+
+/**
+ * the goal bar's figures for a program, or null where it has no goal: every settled gift crediting
+ * the program, on a campaign's terms and through whatever form. a program has no last day.
+ */
+export async function programGoal(
+	db: Db,
+	program: { readonly id: string; readonly goalMinor: number | null },
+	currency: string
+): Promise<PageGoal | null> {
+	if (program.goalMinor === null) return null;
+	return {
+		raisedMinor: await readRaisedForProgram(db, program.id, currency),
+		goalMinor: program.goalMinor,
+		endsAt: null
 	};
 }
 
