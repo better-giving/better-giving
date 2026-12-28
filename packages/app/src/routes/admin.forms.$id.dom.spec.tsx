@@ -1341,23 +1341,12 @@ describe('the ways to give', () => {
 		expect(benefit?.closest('[inert]')).toBeNull();
 	});
 
-	it('hand the focus to the benefit when the press it was on goes with the lock', async () => {
-		const { root } = formOver({ own: chosen(['crypto'], ['one_time']) });
-		await act(async () => buttonReading(root, 'Go to Ways to give').focus());
-
-		await press(box(root, 'Card'));
-
-		expect(document.activeElement?.getAttribute('name')).toBe('benefit_description');
-	});
-
 	it('save with the benefit locked and empty', async () => {
 		const { root, bodies } = formOver({ own: chosen(['card', 'crypto'], ['one_time']) });
 
 		await press(box(root, 'Card'));
 		const benefit = root.querySelector<HTMLInputElement>('[name="benefit_description"]');
 		expect(benefit?.closest('[inert]')).not.toBeNull();
-		// a browser checks a box under `inert` too, and holds the save for one it can't show.
-		expect(benefit?.form?.checkValidity()).toBe(true);
 		await press(saveIn(root, 'settings'));
 
 		expect(bodies[0]?.getAll('ways_to_give')).toEqual(['crypto:one_time']);

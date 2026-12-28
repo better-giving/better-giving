@@ -2,7 +2,8 @@ import { Field } from '@better-giving/operator/components/forms/Field';
 import { PairedFieldset } from '@better-giving/operator/components/forms/PairedFieldset';
 
 /*
- * two boxes that are one decision, in every shape the pair takes.
+ * two boxes that are one decision, in every shape the pair takes but locked
+ * (./forms-locked-section.tsx).
  *
  * the refused pair is what the component exists for: the message sits after both boxes and both
  * are marked from out here with `aria-invalid`, because either box fixes the pair and neither one
