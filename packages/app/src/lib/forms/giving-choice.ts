@@ -188,6 +188,15 @@ export function takesWithBenefit(method: ChoosableMethod, frequency: Frequency):
 	return frequency === 'one_time' && takesBenefit(method);
 }
 
+/** the methods of `choice` that a form giving something back takes a gift by, in `choice`'s order. */
+export function methodsWithBenefit(choice: GivingChoice): ChoosableMethod[] {
+	return choice
+		.filter(({ method, frequencies }) =>
+			frequencies.some((frequency) => takesWithBenefit(method, frequency))
+		)
+		.map(({ method }) => method);
+}
+
 /** what one screen drew, what staff ticked on it, and the order it held every method in. */
 export type SubmittedChoice = {
 	readonly shown: GivingChoice;

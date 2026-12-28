@@ -33,6 +33,7 @@ import {
 import { z } from 'zod';
 import { PressAnswer } from '$lib/admin/refusal';
 import { FormAppealFields } from '$lib/admin/forms/appeal-fields';
+import { benefitLock } from '$lib/admin/forms/benefit-lock';
 import { FormWaysToGive } from '$lib/admin/forms/form-ways-to-give';
 import { FormGivingFields } from '$lib/admin/forms/giving-fields';
 import { FormOriginsFields } from '$lib/admin/forms/origins-fields';
@@ -73,7 +74,12 @@ import {
 	type FormInputValues,
 	ORIGINS_FORM_ID
 } from '$lib/forms/fields';
-import { type GivingChoice, siteOffers } from '$lib/forms/giving-choice';
+import {
+	choiceOnForm,
+	type GivingChoice,
+	leavesNoGift,
+	siteOffers
+} from '$lib/forms/giving-choice';
 import {
 	choiceSaved,
 	ownChoiceProblem,
@@ -1015,6 +1021,15 @@ function Editor({
 	const [givingChanged, setGivingChanged] = useState(false);
 	const givesBack =
 		readBenefit(text(held.benefit_description), text(held.benefit_value_minor)).benefit !== null;
+	const offered = data.giving?.offered ?? [];
+	const [takesBenefit, setTakesBenefit] = useState(
+		!leavesNoGift(choiceOnForm(offered, data.giving?.own ?? null) ?? offered, true)
+	);
+	const noBenefit = [seed, held].every(
+		(boxes) =>
+			text(boxes.benefit_description).trim() === '' && text(boxes.benefit_value_minor).trim() === ''
+	);
+	const benefitLocked = noBenefit && (!takesBenefit || leavesNoGift(offered, true));
 	const settingsSave = useSaveState({
 		landed: false,
 		changed:
@@ -1058,6 +1073,7 @@ function Editor({
 								error={settings.ways_to_give.errors?.[0]}
 								answer={resultFor(FORM_EDIT_SETTINGS, actionData)}
 								onChanged={setGivingChanged}
+								onTakesBenefit={setTakesBenefit}
 								onAnswered={() => settingsForm.validate({ name: settings.ways_to_give.name })}
 							/>
 						)}
@@ -1084,6 +1100,7 @@ function Editor({
 								benefit_description: settings.benefit_description,
 								benefit_value_minor: settings.benefit_value_minor
 							}}
+							benefitLock={benefitLocked ? benefitLock(offered, data.deployer) : undefined}
 						/>
 						<FormAppealFields
 							boxes={{

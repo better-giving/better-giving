@@ -1,3 +1,8 @@
+import {
+	LockedSection,
+	type SectionLock,
+	useSectionLock
+} from '@better-giving/operator/components/forms/LockedSection';
 import { SettingsSave } from '@better-giving/operator/components/shell/SettingsLayout';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import type { getFormProps } from '@conform-to/react';
@@ -57,11 +62,11 @@ export function editableCard<Props extends object>(Fields: ComponentType<Props>)
 		useLayoutEffect(() => {
 			if (!reset.id) return;
 			const form = document.forms.namedItem(reset.id);
-			form
-				?.querySelector<HTMLElement>(
-					'input:not([type="hidden"], [type="file"], [disabled]), textarea, select, [contenteditable="true"], button:not([disabled])'
-				)
-				?.focus();
+			const targets = form?.querySelectorAll<HTMLElement>(
+				'input:not([type="hidden"], [type="file"], [disabled]), textarea, select, [contenteditable="true"], button:not([disabled]), a[href]'
+			);
+			// the card can come back locked, its boxes out of reach under the pane.
+			[...(targets ?? [])].find((target) => !target.closest('[inert]'))?.focus();
 		}, [reset]);
 		return (
 			<CardReset.Provider
@@ -139,6 +144,8 @@ type SectionCardProps = {
 	/** run before conform's pass, with the form about to post: the end date's time zone. */
 	readonly beforeSubmit?: ((form: HTMLFormElement) => void) | undefined;
 	readonly hint?: ReactNode;
+	/** what the card waits on before its boxes can be used. */
+	readonly lock?: SectionLock | undefined;
 	readonly children: ReactNode;
 };
 
@@ -151,11 +158,13 @@ export function SectionCard({
 	held = false,
 	beforeSubmit,
 	hint,
+	lock,
 	children
 }: SectionCardProps) {
 	const { writing, posted } = useScreenWrite();
 	const answer = useScreenAnswer();
 	const pending = posted === form.id;
+	const [locked, focus] = useSectionLock(lock);
 	const reset = useContext(CardReset);
 	const footer = useRef<HTMLElement>(null);
 	const [confirmation, setConfirmation] = useState<{ answer: AdminActionData; shown: boolean }>({
@@ -233,10 +242,16 @@ export function SectionCard({
 				>
 					{title}
 				</h2>
-				<div className="ds-card-body adm-stack">
-					{hint ? <p className="adm-hint">{hint}</p> : null}
-					{children}
-				</div>
+				{locked === undefined ? (
+					<div className="ds-card-body adm-stack" {...focus}>
+						{hint ? <p className="adm-hint">{hint}</p> : null}
+						{children}
+					</div>
+				) : (
+					<LockedSection lock={locked} focus={focus} className="ds-card-body adm-stack">
+						{children}
+					</LockedSection>
+				)}
 				{row ? (
 					<footer ref={footer} inert={!open} className="adm-edit-footer">
 						<div className="ds-card-footer adm-actions">

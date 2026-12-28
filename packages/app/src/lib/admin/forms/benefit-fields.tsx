@@ -1,4 +1,5 @@
 import { Field } from '@better-giving/operator/components/forms/Field';
+import type { SectionLock } from '@better-giving/operator/components/forms/LockedSection';
 import { PairedFieldset } from '@better-giving/operator/components/forms/PairedFieldset';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import type { SyntheticEvent } from 'react';
@@ -23,9 +24,18 @@ type BenefitFieldsProps = {
 	readonly hint?: string;
 	/** the value names its currency at its end, on a screen whose other amounts do. */
 	readonly affixed?: boolean;
+	/** what the benefit waits on (./benefit-lock.tsx). */
+	readonly lock?: SectionLock | undefined;
 };
 
-export function BenefitFields({ id, boxes, currency, hint, affixed = false }: BenefitFieldsProps) {
+export function BenefitFields({
+	id,
+	boxes,
+	currency,
+	hint,
+	affixed = false,
+	lock
+}: BenefitFieldsProps) {
 	const { benefit_description: description, benefit_value_minor: value } = boxes;
 	const regroup = (event: SyntheticEvent<HTMLInputElement | HTMLTextAreaElement>) => {
 		regroupAmountBox(event, currency);
@@ -33,7 +43,7 @@ export function BenefitFields({ id, boxes, currency, hint, affixed = false }: Be
 	const message = (box: Box) =>
 		box.errors?.[0] === undefined ? undefined : <MarkedText text={box.errors[0]} />;
 	return (
-		<PairedFieldset id={id} legend="What the donor gets back" hint={hint} side>
+		<PairedFieldset id={id} legend="What the donor gets back" hint={hint} side lock={lock}>
 			<Field
 				label={FORM_FIELD_LABELS.benefit_description}
 				optional

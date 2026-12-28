@@ -122,6 +122,7 @@ export function SortableChecks({
 									return (
 										<label key={column.value} className="ds-sortable-tick">
 											<input
+												id={`${id}-${value}-${column.value}`}
 												type="checkbox"
 												className="ds-checkbox"
 												autoComplete="off"

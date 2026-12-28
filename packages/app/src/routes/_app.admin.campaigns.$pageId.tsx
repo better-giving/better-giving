@@ -18,6 +18,7 @@ import { screenTitle } from '$lib/admin/screen-title';
 import { formPress } from '$lib/admin/unreached';
 import { CAMPAIGN_EDIT_FORM_IDS } from '$lib/page/edit-forms';
 import { DELETE_FORM_ID, END_FORM_ID, PUBLISHED_FORM_ID } from '$lib/page/publish-form';
+import { STAFF_USER_ID } from '$lib/server/auth';
 import { submittedForm } from '$lib/server/conform';
 import { loadFailed, notFound } from '$lib/server/db/load-failure';
 import type { Page } from '$lib/server/db/schema';
@@ -28,7 +29,7 @@ import { answerPublishedPress } from '$lib/server/pages/published';
 import { readPage } from '$lib/server/pages/queries';
 import { saveCampaignSection } from '$lib/server/pages/section-saves';
 import { pageStatus, readCampaignEditSeeds } from '$lib/server/pages/section-seeds';
-import { database, platform } from '../context';
+import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.campaigns.$pageId';
 
 // a campaign's edit page, reached from its card on the Campaigns list: three tabs —
@@ -93,7 +94,9 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 		host: `${url.host}/`,
 		origin: url.origin,
 		version: row.updatedAt.getTime(),
-		status: pageStatus(row, now)
+		status: pageStatus(row, now),
+		// only the deployer opens Payments (./_app.admin.payments.tsx).
+		deployer: context.get(staff).id === STAFF_USER_ID
 	};
 	if (isUnreadable(row)) return { ...named, unreadable: true as const };
 	let seeds: Awaited<ReturnType<typeof readCampaignEditSeeds>>;
@@ -186,7 +189,12 @@ export default function CampaignEditPage({ loaderData }: Route.ComponentProps) {
 							panel: (
 								<div className="adm-stack">
 									<SettingsCard seed={loaderData.seeds.settings} version={version} />
-									<BenefitCard seed={loaderData.seeds.benefit} version={version} />
+									<BenefitCard
+										seed={loaderData.seeds.benefit}
+										version={version}
+										giving={loaderData.seeds.settings.giving}
+										deployer={loaderData.deployer}
+									/>
 									<EndDateCard seed={loaderData.seeds.end} version={version} ended={status.ended}>
 										{status.endable ? finish : null}
 									</EndDateCard>

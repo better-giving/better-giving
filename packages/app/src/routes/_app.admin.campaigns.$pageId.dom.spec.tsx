@@ -64,6 +64,7 @@ function fixture(state: PageState = 'never_published'): Loaded {
 			endable: state === 'live' || state === 'unpublished',
 			deletable: state === 'never_published'
 		},
+		deployer: true,
 		unreadable: false,
 		seeds: {
 			general: { boxes: { name: 'Winter coat drive', slug: 'winter-coat-drive' } },
@@ -696,6 +697,29 @@ describe('a section’s Save', () => {
 			open_on_monthly: 'on'
 		});
 	});
+	it('says under the list why its save was refused', async () => {
+		const page = fixture();
+		const why = 'A campaign with a benefit needs one-time gifts by Card';
+		drawn = {
+			...page,
+			seeds: { ...page.seeds, settings: { ...page.seeds.settings, hasBenefit: true } }
+		};
+		await screen();
+		await press(card('Donation box').querySelector('input[name="dedication_on"]') as HTMLElement);
+		answers.push({
+			body: {
+				form: {
+					id: 'campaign-settings',
+					result: { status: 'error', error: { ways_to_give: [why] } }
+				}
+			},
+			status: 400
+		});
+		await press(button('Save changes', card('Donation box')));
+		expect(card('Donation box').querySelector('ul')?.getAttribute('aria-describedby')).toBe(
+			[...card('Donation box').querySelectorAll('[id]')].find((one) => one.textContent === why)?.id
+		);
+	});
 	it('keeps the monthly checkbox, saying why, where the whole site takes no monthly gift', async () => {
 		const page = fixture();
 		const { settings } = page.seeds;
@@ -749,6 +773,124 @@ describe('a section’s Save', () => {
 			benefit_value_minor: ''
 		});
 	});
+	describe('an empty benefit, while the campaign takes no one-time gift that can carry one', () => {
+		/** the page over `offered` and the campaign's own choice of it. */
+		const over = (giving: Partial<Loaded['seeds']['settings']['giving']>, deployer = true) => {
+			const page = fixture();
+			const { settings } = page.seeds;
+			return {
+				...page,
+				deployer,
+				seeds: {
+					...page.seeds,
+					settings: { ...settings, giving: { ...settings.giving, ...giving } }
+				}
+			};
+		};
+		const cardMonthlyOnly = {
+			own: [
+				{ method: 'card', frequencies: ['monthly'] },
+				{ method: 'crypto', frequencies: ['one_time'] }
+			]
+		} as const;
+		const benefit = () => card('What the donor gets back');
+		const outOfReach = () => box(benefit(), 'Benefit').closest('[inert]') !== null;
+
+		it('is out of reach, and its press leads to the box that opens it', async () => {
+			drawn = over(cardMonthlyOnly);
+			await screen();
+			expect(outOfReach()).toBe(true);
+			expect(benefit().textContent).toContain('A benefit needs one-time gifts by Card');
+
+			await press(button('Go to Ways to give', benefit()));
+			const names = document.activeElement?.getAttribute('aria-labelledby')?.split(' ') ?? [];
+			expect(names.map((id) => document.getElementById(id)?.textContent)).toEqual([
+				'Card',
+				'One-time'
+			]);
+		});
+
+		it('stays in reach once one is written', async () => {
+			const page = over(cardMonthlyOnly);
+			drawn = {
+				...page,
+				seeds: {
+					...page.seeds,
+					benefit: {
+						...page.seeds.benefit,
+						boxes: { benefit_description: 'A ticket', benefit_value_minor: '40' }
+					}
+				}
+			};
+			await screen();
+			expect(outOfReach()).toBe(false);
+		});
+
+		/** saves another card with the focus left where it is, which brings the page back as `next`. */
+		const saveAnotherCard = async (next: Loaded) => {
+			await act(async () =>
+				card('Donation box').querySelector<HTMLInputElement>('[name="dedication_on"]')?.click()
+			);
+			answers.push({ body: { saved: 'campaign-settings' }, drawn: next });
+			await act(async () => button('Save changes', card('Donation box')).click());
+			await settle();
+		};
+
+		it('leaves the benefit open under the focus when a save takes its last such gift', async () => {
+			drawn = over({});
+			await screen();
+			const field = box(benefit(), 'Benefit');
+			await act(async () => field.focus());
+
+			await saveAnotherCard(over(cardMonthlyOnly));
+
+			expect(document.activeElement).toBe(field);
+			expect(outOfReach()).toBe(false);
+		});
+
+		it('keeps a typed benefit in reach through that save, and its Discard leads to the way back', async () => {
+			drawn = over({});
+			await screen();
+			await type(box(benefit(), 'Benefit'), 'two gala tickets');
+
+			await saveAnotherCard(over(cardMonthlyOnly));
+			expect(outOfReach()).toBe(false);
+			expect(box(benefit(), 'Benefit').value).toBe('two gala tickets');
+
+			await press(button('Discard', benefit()));
+			expect(outOfReach()).toBe(true);
+			expect(document.activeElement).toBe(button('Go to Ways to give', benefit()));
+		});
+
+		it('hands the focus to the benefit when a save unlocks it while the focus is on the pane’s button', async () => {
+			drawn = over(cardMonthlyOnly);
+			await screen();
+			await act(async () => button('Go to Ways to give', benefit()).focus());
+
+			await saveAnotherCard(over({}));
+
+			expect(document.activeElement).toBe(box(benefit(), 'Benefit'));
+		});
+
+		it.each([
+			['the deployer to Payments', true],
+			['a member to whoever set up the site', false]
+		])('sends %s where the site offers no such method', async (_, deployer) => {
+			drawn = over({ offered: [{ method: 'crypto', frequencies: ['one_time'] }] }, deployer);
+			await screen();
+			expect(outOfReach()).toBe(true);
+			expect([...benefit().querySelectorAll('li')].map((one) => one.textContent)).toEqual([
+				'Card',
+				'Bank account',
+				'PayPal',
+				'Venmo'
+			]);
+			expect(benefit().querySelector('a')?.getAttribute('href')).toBe(
+				deployer ? '/admin/payments' : undefined
+			);
+			expect(benefit().textContent?.includes('Ask whoever set up this site')).toBe(!deployer);
+		});
+	});
 	it('posts what the donor gets back, whose value names its currency', async () => {
 		await screen();
 		const settings = card('What the donor gets back');
@@ -775,6 +917,18 @@ describe('a section’s Save', () => {
 			benefit_value_minor: '40'
 		});
 	});
+});
+
+it('leaves the focus in the End date calendar, which stands outside its card', async () => {
+	await screen();
+	await press(card('End date').querySelector('[data-part="trigger"]') as HTMLElement);
+	const next = document.querySelector<HTMLElement>(
+		'[data-part="view"]:not([hidden]) [data-part="next-trigger"]'
+	) as HTMLElement;
+	// apart, as a browser has them: the blur is drawn before the focus lands.
+	await act(async () => (document.activeElement as HTMLElement).blur());
+	await act(async () => next.focus());
+	expect(document.activeElement).toBe(next);
 });
 
 describe('Goal and amounts', () => {

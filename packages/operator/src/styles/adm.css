@@ -3281,6 +3281,11 @@
 		white-space: nowrap;
 	}
 
+	/* a hyphenated word in a sentence, never broken at its hyphen. */
+	.adm-nowrap {
+		white-space: nowrap;
+	}
+
 	/* the chip as a press. what stands at the foot of a record is the literal the rule above draws
 	   with something to do about it — a site the form is served on, opening the form's embed card;
 	   where the form itself answers, opening the page. so the element under it is a link
@@ -6754,11 +6759,20 @@
 		min-inline-size: 0;
 	}
 
+	/* the settings' group headings, all alike and larger than the field labels under them. bold,
+	   because one can stand over a locked section, whose own title is also 16px, at semibold. */
+	.adm-formedit__settings :is(.adm-fieldset__legend, h3) {
+		font-family: var(--admin-font-display);
+		font-size: var(--admin-subhead-size);
+		font-weight: var(--admin-cardtitle-weight);
+		line-height: 1.5;
+		letter-spacing: normal;
+	}
+
 	/* on a phone each way to give is a card with a 16px name, and a heading over them set at the
 	   body's 14px would read as smaller than what it names.
 	   raw-length-ok: 48rem is the breakpoint the other phone rules in this file share. */
 	@media (width < 48rem) {
-		.adm-formedit__settings :is(.adm-fieldset__legend, h3),
 		.adm-edit-card .adm-ways__head > .adm-fieldset__legend {
 			font-family: var(--admin-font-display);
 			font-size: var(--admin-subhead-size);

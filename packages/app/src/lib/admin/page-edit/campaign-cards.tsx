@@ -10,12 +10,14 @@ import { type DragEvent, type ReactNode, useEffect, useId, useRef, useState } fr
 import { getFormProps } from '@conform-to/react';
 import { useFetcher, useSubmit } from 'react-router';
 import { BENEFIT_LIMITS } from '../forms/benefit-fields';
+import { benefitLock } from '../forms/benefit-lock';
 import { FormWaysToGive } from '../forms/form-ways-to-give';
 import { Counter, DonationBox, ShareMessage } from './page-fields';
 import { type AdminActionData, resultFor, useAdminForm } from '../use-admin-form';
 import { readAmount } from '$lib/forms/amounts';
 import { defineForm } from '$lib/forms/definition';
-import { choiceOnForm } from '$lib/forms/giving-choice';
+import { choiceOnForm, leavesNoGift } from '$lib/forms/giving-choice';
+import type { FormGiving } from '$lib/forms/giving-choice-input';
 import {
 	AMOUNT_LABEL_MAX,
 	CAMPAIGN_AMOUNTS_MAX,
@@ -628,7 +630,16 @@ function SettingsCardFields({ seed, version }: CardProps<CampaignSettingsSeed>) 
 	);
 }
 export const BenefitCard = editableCard(BenefitCardFields);
-function BenefitCardFields({ seed, version }: CardProps<CampaignBenefitSeed>) {
+function BenefitCardFields({
+	seed,
+	version,
+	giving: { offered, own },
+	deployer
+}: CardProps<CampaignBenefitSeed> & {
+	/** the campaign's ways to give as saved, which another card holds. */
+	readonly giving: FormGiving;
+	readonly deployer: boolean;
+}) {
 	const [form, fields] = useAdminForm(BENEFIT, useScreenAnswer(), {
 		defaultValue: { ...seed.boxes }
 	});
@@ -639,10 +650,13 @@ function BenefitCardFields({ seed, version }: CardProps<CampaignBenefitSeed>) {
 	const [amount, setAmount] = useSeeded(seed.boxes, () => seed.boxes.benefit_value_minor);
 	const description = fields.benefit_description;
 	const value = fields.benefit_value_minor;
+	const blank = seed.boxes.benefit_description === '' && !held.benefit_description?.trim();
+	const locked = blank && leavesNoGift(choiceOnForm(offered, own) ?? offered, true);
 	return (
 		<SectionCard
 			form={getFormProps(form)}
 			title="What the donor gets back"
+			lock={locked ? benefitLock(offered, deployer) : undefined}
 			version={version}
 			changed={changed}
 		>

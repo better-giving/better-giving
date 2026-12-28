@@ -1310,6 +1310,60 @@ describe('the ways to give', () => {
 		expect(onDefault(root)).toBe(true);
 	});
 
+	it('lock an empty benefit once the last tick that can carry one is off, and open it with the first', async () => {
+		const { root } = formOver({ own: chosen(['card', 'crypto'], ['one_time']) });
+		const outOfReach = () =>
+			root.querySelector('[name="benefit_description"]')?.closest('[inert]') !== null;
+		expect(outOfReach()).toBe(false);
+
+		await press(box(root, 'Card'));
+		expect(outOfReach()).toBe(true);
+
+		await press(box(root, 'PayPal'));
+		expect(outOfReach()).toBe(false);
+
+		type(root, 'benefit_description', 'two gala tickets');
+		await press(box(root, 'PayPal'));
+		expect(outOfReach()).toBe(false);
+	});
+
+	it('keep the focus on a benefit erased to nothing, where no tick can carry one', async () => {
+		const { root } = formOver({ own: chosen(['card', 'crypto'], ['one_time']) });
+		type(root, 'benefit_description', 'two gala tickets');
+		await press(box(root, 'Card'));
+		const benefit = root.querySelector<HTMLInputElement>('[name="benefit_description"]');
+		await act(async () => benefit?.focus());
+
+		type(root, 'benefit_description', '');
+
+		expect(document.activeElement).toBe(benefit);
+		expect(benefit?.isConnected).toBe(true);
+		expect(benefit?.closest('[inert]')).toBeNull();
+	});
+
+	it('hand the focus to the benefit when the press it was on goes with the lock', async () => {
+		const { root } = formOver({ own: chosen(['crypto'], ['one_time']) });
+		await act(async () => buttonReading(root, 'Go to Ways to give').focus());
+
+		await press(box(root, 'Card'));
+
+		expect(document.activeElement?.getAttribute('name')).toBe('benefit_description');
+	});
+
+	it('save with the benefit locked and empty', async () => {
+		const { root, bodies } = formOver({ own: chosen(['card', 'crypto'], ['one_time']) });
+
+		await press(box(root, 'Card'));
+		const benefit = root.querySelector<HTMLInputElement>('[name="benefit_description"]');
+		expect(benefit?.closest('[inert]')).not.toBeNull();
+		// a browser checks a box under `inert` too, and holds the save for one it can't show.
+		expect(benefit?.form?.checkValidity()).toBe(true);
+		await press(saveIn(root, 'settings'));
+
+		expect(bodies[0]?.getAll('ways_to_give')).toEqual(['crypto:one_time']);
+		expect(bodies[0]?.get('benefit_description')).toBe('');
+	});
+
 	it.each([
 		['a benefit', chosen(['card', 'paypal', 'crypto'], ['one_time']), true],
 		// the form turned stocks off, which the site can't take today.
