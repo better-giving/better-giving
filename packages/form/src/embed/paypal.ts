@@ -571,7 +571,7 @@ const FUNDING: Readonly<Record<PaypalRail, string>> = Object.freeze({
 export type PaypalSeam = {
 	/** the namespace, from the core at `sdkUrl` where this page holds none yet. */
 	readonly load?: (sdkUrl: string) => Promise<PaypalNamespaceLike | null>;
-	/** the timer the mount deadline is armed on, returning the cancel for it. */
+	/** the timer every timed wait here is armed on, returning the cancel for it. */
 	readonly delay?: (run: () => void, ms: number) => () => void;
 	/**
 	 * resolves on a donor's first touch of the form, and holds this adapter's script and its
@@ -1275,8 +1275,15 @@ export function createPaymentSurface(
 	/** every session a press opened that is not yet destroyed, which `stop` lets go of. */
 	const pressSessions = new Set<PaypalSessionLike>();
 
-	/** a window opened on a press, with the session it runs in and the attempt it answers. */
-	type PressWindow = { readonly session: PaypalSessionLike; readonly attempt: Attempt };
+	/**
+	 * a window opened on a press, with the session it runs in, the attempt it answers, and whether what
+	 * it approves is a subscription.
+	 */
+	type PressWindow = {
+		readonly session: PaypalSessionLike;
+		readonly attempt: Attempt;
+		readonly repeating: boolean;
+	};
 
 	/**
 	 * PayPal's window on a session of its own, handed `approval` — or nothing where the rail is not
@@ -1310,7 +1317,7 @@ export function createPaymentSurface(
 		session
 			.start({ presentationMode: 'auto' }, approval)
 			.catch((thrown: unknown) => attempt.answer(thrownTermination(thrown)));
-		return { session, attempt };
+		return { session, attempt, repeating };
 	}
 
 	/** a press's session cancelled and destroyed, each separately and neither allowed to throw. */
@@ -1453,7 +1460,7 @@ export function createPaymentSurface(
 	 */
 	async function handOver(press: WaitingWindow, paymentToken: string): Promise<ConfirmOutcome> {
 		confirming = press.attempt;
-		if (closedOn.size > 0 && (await earlierMayStand())) {
+		if (closedOn.size > 0 && (await mayStand([...closedOn]))) {
 			press.attempt.answer({ kind: 'silent' });
 			press.refuse(new Error('the gift before this one may have been approved'));
 			retire(press.session);
@@ -1465,30 +1472,34 @@ export function createPaymentSurface(
 		// order or subscription; its own ending is the answer.
 		if (press.attempt.answered()) {
 			press.refuse(new Error('this PayPal window had already ended'));
-			return settled(press.attempt, null);
+			return settled(press, null);
 		}
 		press.release(paymentToken);
-		return settled(press.attempt, paymentToken);
+		return settled(press, paymentToken);
 	}
 
 	/**
-	 * a confirmation's attempt, waited on and read in this flow's outcome vocabulary. `handed` is the
-	 * token its window was given to approve, or `null` where it was given none.
+	 * a confirmation's window, waited on and read in this flow's outcome vocabulary. `handed` is the
+	 * token it was given to approve, or `null` where it was given none.
 	 *
 	 * the form is offered again only where no gift an earlier window closed on was approved while this
 	 * one was open either, since the next press may be on a rail `handOver` does not stand in front of.
 	 */
-	async function settled(attempt: Attempt, handed: string | null): Promise<ConfirmOutcome> {
+	async function settled(
+		{ attempt, repeating }: PressWindow,
+		handed: string | null
+	): Promise<ConfirmOutcome> {
 		confirming = attempt;
 		const termination = await attempt.waiting;
 		if (confirming === attempt) confirming = null;
 		if (termination.kind === 'error') report(UNCONFIRMED, termination.message);
 		let outcome = outcomeOfTermination(termination);
 		if (termination.kind === 'cancelled' && handed !== null) {
-			// asked before `handed` can join `closedOn`, so no gift is read twice.
-			const earlier = earlierMayStand();
-			outcome = await outcomeOfClosing(handed);
-			if (outcome.kind === 'unfinished' && (await earlier)) {
+			// listed before `handed` joins `closedOn`, so `handed` is not read again here, and read after
+			// it, so an earlier gift approved during those reads counts too.
+			const earlier = [...closedOn];
+			outcome = await outcomeOfClosing(handed, repeating ? SUBSCRIPTION_READS : 1);
+			if (outcome.kind === 'unfinished' && (await mayStand(earlier))) {
 				outcome = outcomeOfTermination({ kind: 'silent' });
 			}
 		}
@@ -1500,13 +1511,19 @@ export function createPaymentSurface(
 	 * a window that closed on `handed`, read back before the donor is offered the form again, because
 	 * the cancel callback alone does not say nothing was approved (`outcomeOfTermination`).
 	 *
-	 * the donor goes back to the form only where the deployment says nothing was approved, and a read
-	 * that fails is an answer nobody has.
+	 * the donor goes back to the form only where the deployment says nothing was approved every time it
+	 * is asked, `reads` times with `READ_AGAIN_MS` between. an approval ends the reads early. a read
+	 * that fails, or a card that lets go between two, is an answer nobody has.
 	 */
-	async function outcomeOfClosing(handed: string): Promise<ConfirmOutcome> {
+	async function outcomeOfClosing(handed: string, reads: number): Promise<ConfirmOutcome> {
 		try {
-			if ((await readApproval(handed)) === 'approved') {
-				return outcomeOfTermination({ kind: 'approved' });
+			for (let left = reads; ; left -= 1) {
+				if ((await readApproval(handed)) === 'approved') {
+					return outcomeOfTermination({ kind: 'approved' });
+				}
+				if (left <= 1) break;
+				await new Promise<void>((resolve) => void delay(resolve, READ_AGAIN_MS));
+				if (stopped) return outcomeOfTermination({ kind: 'silent' });
 			}
 			closedOn.add(handed);
 			return outcomeOfTermination({ kind: 'cancelled' });
@@ -1516,10 +1533,10 @@ export function createPaymentSurface(
 		}
 	}
 
-	/** whether PayPal may hold an approval for a gift an earlier window closed on, each read again. */
-	async function earlierMayStand(): Promise<boolean> {
-		const earlier = await Promise.all([...closedOn].map(outcomeOfClosing));
-		return earlier.some(({ kind }) => kind !== 'unfinished');
+	/** whether PayPal may hold an approval for any gift an earlier window closed on, each read again. */
+	async function mayStand(earlier: readonly string[]): Promise<boolean> {
+		const outcomes = await Promise.all(earlier.map((token) => outcomeOfClosing(token, 1)));
+		return outcomes.some(({ kind }) => kind !== 'unfinished');
 	}
 
 	/**
@@ -1602,6 +1619,17 @@ function approvalOf(paymentToken: string, repeating: boolean): Approval {
 	return repeating ? { subscriptionId: paymentToken } : { orderId: paymentToken };
 }
 
+/**
+ * the most times a subscription is read when its window closes, and the pause before each read after
+ * the first.
+ *
+ * measured on PayPal's sandbox, a subscription reads as unapproved for up to 1.2 seconds after the
+ * donor agreed to it, so a window closed right then needs a later read. an order read approved at once
+ * every time, and is read once.
+ */
+const SUBSCRIPTION_READS = 3;
+const READ_AGAIN_MS = 1000;
+
 /** what the console is told about a gift PayPal refused or broke off, or no window opened for. */
 const UNCONFIRMED = 'a donation could not be confirmed with the payment provider';
 
@@ -1610,7 +1638,7 @@ const UNREAD_CLOSING =
 	'a donor closed PayPal’s window, and whether they had approved the gift could not be read';
 
 /**
- * the mount deadline's timer, off the window the card is actually in.
+ * the timer every timed wait here is armed on, off the window the card is actually in.
  *
  * `mount.ownerDocument.defaultView` rather than the ambient `setTimeout` for the reason
  * `defaultDelay` in ./stripe.ts reads its own that way: this code runs on a page this project does

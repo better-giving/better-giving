@@ -299,9 +299,10 @@ export function approvalUrl(origin: string, formId: string, paymentToken: string
 }
 
 /**
- * how long the approval read may take, which is time a donor who closed PayPal's window spends in
- * front of a spinner. the machine puts no deadline of its own on a confirmation
- * (`CheckoutPorts.confirm` in ../ports.ts).
+ * how long one approval read may take, which is time a donor who closed PayPal's window spends in
+ * front of a spinner, and a subscription may be read more than once (`SUBSCRIPTION_READS` in
+ * ./paypal.ts). the machine puts no deadline of its own on a confirmation (`CheckoutPorts.confirm` in
+ * ../ports.ts).
  */
 const APPROVAL_DEADLINE_MS = 15_000;
 

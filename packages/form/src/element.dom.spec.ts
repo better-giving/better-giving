@@ -3465,8 +3465,8 @@ describe('the review step', () => {
 
 	// the sentence renders on every screen that states a total, and this is the one where a
 	// monthly donor would otherwise be charged having never been told the gift repeats.
-	it('states the ongoing obligation beside the first charge', async () => {
-		const card = await mount();
+	it('states the ongoing obligation beside the first charge, through the press that makes it', async () => {
+		const card = await mount({ ports: { quote: () => new Promise(() => {}) } });
 		press(card.all('[part~="frequency-option"] input')[1] as HTMLElement);
 		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
 		proceed(card);
@@ -3475,6 +3475,10 @@ describe('the review step', () => {
 		type(card.find('#last-name'), 'Lovelace');
 		proceed(card);
 
+		expect(shows(card, '.receipt-note')).toBe('Then $26.06 monthly until you cancel.');
+		card.find('[part~="submit"]').click();
+		await settle();
+		expect(card.find('[part~="submit"]').getAttribute('aria-busy')).toBe('true');
 		expect(shows(card, '.receipt-note')).toBe('Then $26.06 monthly until you cancel.');
 	});
 
