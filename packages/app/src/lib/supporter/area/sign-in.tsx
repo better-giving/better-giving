@@ -105,7 +105,7 @@ export function CheckEmail({
 				<p className="sa-quiet" role="status">
 					{resentAt === null
 						? kind === 'start'
-							? 'Nothing in your inbox? Check your spam folder. Your page isn’t public until you open the link.'
+							? 'Nothing in your inbox? Check your spam folder.'
 							: null
 						: 'Sent again. Any link we sent in the last hour works once.'}
 				</p>

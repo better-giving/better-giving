@@ -6,10 +6,11 @@ import { type SupporterAccount, SupporterShell, type SupporterOrg } from './shel
 
 // /fundraise/pages: the signed-in supporter's own pages, newest first, one plane each: its title
 // opening its edit screen, its state, its address, what it has raised, and the way on. a hidden page
-// says visitors cannot see it, and a live one the organisation can take no gift through that they
-// can't open it. an ended one has nothing left to edit, so its title is text and View page is its
-// one press. View page stands where a visitor is shown the page, an ended one included, whose
-// address shows its final total; an ended page no visitor is shown says so and has no press.
+// says who hid it and that visitors cannot see it, and a live one the organisation can take no gift
+// through that they can't open it. an ended one has nothing left to edit, so its title is text and
+// View page is its one press. View page stands where a visitor is shown the page, an ended one
+// included, whose address shows its final total; an ended page no visitor is shown says so and has
+// no press.
 
 /** one of the supporter's pages, as `listOwnFundraisers` reads it, with its two addresses. */
 export type FundraiserSummary = RaisedFigures & {
@@ -88,7 +89,7 @@ function FundraiserCard({
 	readonly orgName: string;
 }) {
 	const state: PageState = pageState(page.status, page.hidden);
-	const badge = statusBadge(state, orgName);
+	const badge = statusBadge(state);
 	return (
 		<li className="sa-plane sa-card">
 			<div className="sa-card-top">
@@ -105,7 +106,7 @@ function FundraiserCard({
 				{page.endedAt === null ? null : <p>Ended {longDay(page.endedAt)}</p>}
 			</div>
 			{state === 'hidden' ? (
-				<p className="sa-note">Visitors can’t see this page, and it isn’t taking gifts.</p>
+				<p className="sa-note">{orgName} has hidden this page. Visitors can’t see it or give.</p>
 			) : state === 'live' && !page.opens ? (
 				<p className="sa-note">Visitors can’t open this page right now.</p>
 			) : state === 'ended' && !page.opens ? (

@@ -75,10 +75,10 @@ describe('the start form, empty', () => {
 		expect(root.querySelectorAll('[data-required]')).toHaveLength(0);
 	});
 
-	it('describes each box by its hint and marks none refused', () => {
+	it('describes a box by its hint and marks none refused', () => {
 		const { root } = start();
-		const name = boxLabelled(root, 'Your name');
-		expect(name.getAttribute('aria-describedby')).toBe(`${name.id}-hint`);
+		const goal = boxLabelled(root, 'Goal');
+		expect(goal.getAttribute('aria-describedby')).toBe(`${goal.id}-hint`);
 		expect(root.querySelector('[aria-invalid]')).toBeNull();
 	});
 
@@ -102,11 +102,8 @@ describe('the start form, empty', () => {
 		expect(one(root, `#${story.id}-count`).textContent).toBe('16 of 1,500');
 	});
 
-	it('says how to confirm, and links to sign in', () => {
+	it('links to sign in, and holds the start’s intent and no photo', () => {
 		const { root } = start();
-		expect(root.textContent).toContain(
-			'We’ll email you a link to confirm. Nothing is public until you open it.'
-		);
 		expect(one<HTMLAnchorElement>(root, 'a[href="/fundraise/sign-in"]').textContent).toBe(
 			'Get a sign-in link'
 		);

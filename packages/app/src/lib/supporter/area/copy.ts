@@ -78,15 +78,15 @@ export function pageState(status: 'pending' | 'live' | 'ended', hidden: boolean)
 }
 
 /** the status badge's words and tone. */
-export function statusBadge(
-	state: PageState,
-	orgName: string
-): { readonly word: string; readonly tone: 'success' | 'warning' | 'neutral' } {
+export function statusBadge(state: PageState): {
+	readonly word: string;
+	readonly tone: 'success' | 'warning' | 'neutral';
+} {
 	switch (state) {
 		case 'live':
 			return { word: 'Live', tone: 'success' };
 		case 'hidden':
-			return { word: `Hidden by ${orgName}`, tone: 'warning' };
+			return { word: 'Hidden', tone: 'warning' };
 		case 'ended':
 			return { word: 'Ended', tone: 'neutral' };
 		case 'pending':

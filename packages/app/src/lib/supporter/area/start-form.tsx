@@ -13,7 +13,7 @@ import { SupporterShell, type SupporterOrg } from './shell';
 import { answered, boxOf, type FormResult } from './supporter-form';
 import { usePressOnce } from './use-press-once';
 
-// /fundraise: what a campaign is and what of it is public beside the form that starts one, or,
+// /fundraise: the steps to a live page and what of it is public beside the form that starts it, or,
 // where the organisation has switched supporter campaigns off, the one card saying so with the way
 // to give directly. a start posts `intent=start` to the route standing here, which answers a
 // refused box through `lastResult` and a refusal of the whole post through `refused`. a starter has
@@ -95,16 +95,13 @@ function StartLayout({
 		<div className="sa-start">
 			<div className="sa-start-aside">
 				<h1 className="sa-h1">Start a campaign</h1>
-				<p className="sa-lede">
-					Tell people why you’re raising money for {org.name}, set a goal and share your page.
-				</p>
 				<ol className="sa-steps">
 					<li>
 						<span className="ds-badge ds-badge-primary" aria-hidden="true">
 							1
 						</span>
 						<span>
-							<b>Tell your story.</b> A title, a goal, a few paragraphs and a photo if you have one.
+							<b>Tell your story.</b>
 						</span>
 					</li>
 					<li>
@@ -112,7 +109,7 @@ function StartLayout({
 							2
 						</span>
 						<span>
-							<b>Confirm your email.</b> We send a link. Your page goes live when you open it.
+							<b>Confirm your email.</b> We send a link. Open it to publish your page.
 						</span>
 					</li>
 					<li>
@@ -153,14 +150,12 @@ function StartLayout({
 				<TextField
 					box={boxOf(fields.name)}
 					label="Your name"
-					hint="Shown on your page."
 					autoComplete="name"
 					placeholder="Maya Reyes"
 				/>
 				<TextField
 					box={boxOf(fields.email)}
 					label="Email"
-					hint="We email you a link to publish and manage your page."
 					type="email"
 					autoComplete="email"
 					placeholder="maya@example.org"
@@ -168,7 +163,7 @@ function StartLayout({
 				<TextField
 					box={boxOf(fields.title)}
 					label="Page title"
-					hint={`Shown at the top of your page. Up to ${SUPPORTER_TITLE_MAX} characters.`}
+					hint={`Up to ${SUPPORTER_TITLE_MAX} characters.`}
 					maxLength={SUPPORTER_TITLE_MAX}
 					placeholder="Keep the pantry trucks running this winter"
 				/>
@@ -210,9 +205,7 @@ function StartLayout({
 						{sending ? 'Creating your page…' : 'Create my page'}
 					</button>
 					<p className="sa-quiet" role="status">
-						{sending
-							? 'Keep this tab open. It takes a few seconds.'
-							: 'We’ll email you a link to confirm. Nothing is public until you open it.'}
+						{sending ? 'Keep this tab open. It takes a few seconds.' : null}
 					</p>
 				</div>
 				<p className="sa-quiet">

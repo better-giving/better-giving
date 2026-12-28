@@ -427,7 +427,7 @@ describe('hidden by staff', () => {
 		const notice = one(root, '.ds-notice-card');
 		expect(one(notice, 'h2').textContent).toBe('Harbor Light has hidden this page');
 		expect(notice.textContent).toContain(
-			'Note from Harbor Light: “Please replace the photo. It shows a child.”'
+			'Note from staff: “Please replace the photo. It shows a child.”'
 		);
 		expect(one(notice, 'a').getAttribute('href')).toBe('mailto:hello@harborlight.example');
 		expect(root.querySelector('.sa-head a')).toBeNull();

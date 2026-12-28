@@ -80,13 +80,6 @@
 	color: var(--_n12);
 }
 
-.sa-lede {
-	max-inline-size: var(--page-measure-lede);
-	font-size: var(--page-lede);
-	line-height: var(--page-lh-lede);
-	color: var(--page-quiet);
-}
-
 .sa-quiet {
 	font-size: var(--_t-sm);
 	line-height: var(--_lh-body);
@@ -151,6 +144,12 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--_sp2);
+}
+
+/* a box with a sign inside sets its text at the size of the ones without: the form's parts.css
+   raises `.ds-field-input` from the registry's size, and not this container. */
+.ds-field-input-container {
+	font-size: max(16px, var(--_t-md)); /* raw-length-ok: iOS Safari zooms in on less. */
 }
 
 .sa-story {
@@ -229,6 +228,12 @@
 	gap: var(--_sp3);
 }
 
+/* with nothing to say, the status line takes no row. it stays in the page, so what is written into
+   it is read out. */
+.sa-submit > [role='status']:empty {
+	position: absolute;
+}
+
 /* registry gap: no icon tile. the mail mark on the accent's tint, a row tall. */
 .sa-tile {
 	display: grid;
@@ -255,10 +260,9 @@
 
 .sa-steps {
 	display: grid;
-	gap: var(--_sp4);
+	gap: var(--_sp2);
 	padding: 0;
 	list-style: none;
-	max-inline-size: var(--page-measure-lede);
 }
 
 .sa-steps li {
@@ -320,6 +324,14 @@
 	gap: var(--_sp3);
 }
 
+/* on a phone the state stands under the title, which takes the whole row. */
+@media (width < 40rem) {
+	.sa-card-top {
+		flex-direction: column;
+		gap: var(--_sp2);
+	}
+}
+
 .sa-card-title {
 	font-family: var(--page-font-display);
 	font-size: var(--_t-xl);
@@ -343,7 +355,9 @@
 	color: var(--_n12);
 }
 
-/* the figure, its bar and the row under it stand nearer each other than the card's own gap. */
+/* the title and its address, and the figure, its bar and the row under it, stand nearer each other
+   than the card's own gap. */
+.sa-card > .sa-address,
 .sa-card > .ds-progress,
 .sa-card-meta {
 	margin-block-start: calc(var(--_sp2) - var(--page-gap-item));

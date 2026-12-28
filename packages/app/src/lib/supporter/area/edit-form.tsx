@@ -185,11 +185,7 @@ export function EditFundraiser({
 			{state === 'hidden' ? (
 				<NoticeCard tone="warning" title={`${org.name} has hidden this page`} className="sa-narrow">
 					<p>Visitors can’t see it, and it isn’t taking gifts.</p>
-					{page.hiddenNote === null ? null : (
-						<p>
-							Note from {org.name}: “{page.hiddenNote}”
-						</p>
-					)}
+					{page.hiddenNote === null ? null : <p>Note from staff: “{page.hiddenNote}”</p>}
 					{orgContactEmail === null ? null : (
 						<p>
 							To ask about it, write to <a href={`mailto:${orgContactEmail}`}>{orgContactEmail}</a>.

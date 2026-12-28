@@ -67,9 +67,9 @@ export function fundraiserPageLinks() {
 
 /**
  * the live page's sheets, then the registry's notice card, which staff's preview draws over it, and
- * the supporter area's sheet, whose `.sa-mark` rule sizes the card's glyph (`Mark` in
- * ../area/glyph.tsx draws an svg with no size of its own). every rule in that sheet is keyed to an
- * `sa-` class, so it paints nothing else on this page.
+ * the supporter area's sheet, which sizes the card's glyph (`.sa-mark`: `Mark` in ../area/glyph.tsx
+ * draws an svg with no size of its own) and spaces a notice's paragraphs. its other rules are for
+ * `sa-` classes and registry parts this page does not draw, so they paint nothing here.
  */
 export function fundraiserPreviewLinks() {
 	return [

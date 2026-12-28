@@ -54,7 +54,7 @@ describe('./area.css', () => {
 
 	it('excuses only the lengths a `raw-length-ok:` note stands beside', () => {
 		const unswept = literalsIn(SHEET);
-		expect(unswept.map(({ literal }) => literal)).toEqual(['9rem', '100vmax']);
+		expect(unswept.map(({ literal }) => literal)).toEqual(['16px', '9rem', '100vmax']);
 	});
 
 	it('draws every sa- class the screens wear, and wears every one it draws', () => {

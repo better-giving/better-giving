@@ -107,10 +107,12 @@ describe('your fundraisers', () => {
 		);
 	});
 
-	it('says a hidden page takes no gifts and offers no View page', () => {
+	it('says who hid a page and that it takes no gifts, and offers no View page', () => {
 		const card = cards(list().root)[1] as HTMLElement;
-		expect(one(card, '.ds-badge').textContent).toBe('Hidden by Harbor Light');
-		expect(card.textContent).toContain('Visitors can’t see this page, and it isn’t taking gifts.');
+		expect(one(card, '.ds-badge').textContent).toBe('Hidden');
+		expect(card.textContent).toContain(
+			'Harbor Light has hidden this page. Visitors can’t see it or give.'
+		);
 		expect(presses(card)).toEqual(['Edit page']);
 	});
 

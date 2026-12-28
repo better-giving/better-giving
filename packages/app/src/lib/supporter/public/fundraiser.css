@@ -19,7 +19,6 @@
 
 .fundraiser-page > .page-ground {
 	--fundraiser-title: 1.75rem;
-	--fundraiser-measure-title: 22ch;
 	/* the raised figure is the profile name's step; page.css declares both on this same element. */
 	--fundraiser-figure: var(--page-profile-name);
 	--fundraiser-lh-figure: var(--page-profile-lh-name);
@@ -78,7 +77,6 @@
 }
 
 .fundraiser-title {
-	max-inline-size: var(--fundraiser-measure-title);
 	overflow-wrap: break-word;
 	font-family: var(--page-font-display);
 	font-size: var(--fundraiser-title);
