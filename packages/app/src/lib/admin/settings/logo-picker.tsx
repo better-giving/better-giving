@@ -13,6 +13,8 @@ export type LogoPickerProps = {
 	 * sentence of the last refusal, under the press.
 	 */
 	readonly state?: 'uploading' | 'removing' | { readonly refused: string } | undefined;
+	/** why no logo can be added yet, under a tile held for it. */
+	readonly held?: string | undefined;
 	/** a saved crop, cropped and resized, or refused. the route posts `blob` and moves `state`. */
 	readonly onSquared: (squared: Squared) => void;
 	readonly onRemove: () => void;
@@ -24,7 +26,7 @@ export type LogoPickerProps = {
  * operator keeps a square of the file in. Cancel posts nothing; Save crops the file to the square
  * and resizes it here (./logo-square.ts), and hands the result to the route.
  */
-export function LogoPicker({ src, state, onSquared, onRemove }: LogoPickerProps) {
+export function LogoPicker({ src, state, held, onSquared, onRemove }: LogoPickerProps) {
 	const [chosen, setChosen] = useState<File | null>(null);
 	const [squaring, setSquaring] = useState(false);
 	const tile = useRef<HTMLDivElement>(null);
@@ -70,6 +72,7 @@ export function LogoPicker({ src, state, onSquared, onRemove }: LogoPickerProps)
 					onChosen={setChosen}
 					busy={squaring || state === 'uploading'}
 					refusal={typeof state === 'object' ? state.refused : ''}
+					held={held}
 				/>
 			)}
 			{chosen === null ? null : (

@@ -92,6 +92,8 @@ type Drawn = {
 	readonly details?: Partial<typeof DETAILS> | undefined;
 	readonly social?: Partial<typeof SOCIAL> | undefined;
 	readonly logo?: { readonly id: string; readonly src: string } | null | undefined;
+	/** 0 while no organization is saved. */
+	readonly version?: number;
 };
 
 /** one request to the logo's address: its method, and the body it carried. */
@@ -131,7 +133,7 @@ type Reread = {
  * answers what it was drawn with until `reread` names what the next read answers in its place.
  */
 function screen(
-	{ details, social, logo }: Drawn,
+	{ details, social, logo, version = 1 }: Drawn,
 	answer: (request: Request) => Promise<unknown> = async () => ({ logo: null }),
 	{ search = UNANSWERED, lookup = UNANSWERED }: Nonprofits = {},
 	save: (body: FormData) => unknown = () => null
@@ -149,7 +151,7 @@ function screen(
 		countries: countriesByName(),
 		logo: logo ?? null,
 		saved: null as string | null,
-		version: 0
+		version
 	};
 	let read: typeof drawn = drawn;
 	const Stub = createRoutesStub([
@@ -641,6 +643,35 @@ describe('the blocks', () => {
 		expect(root.textContent?.split(why)).toHaveLength(2);
 	});
 
+	it('hold Save social media until the organization is saved, saying so over it', async () => {
+		const { root, asked, reread } = screen({ version: 0 }, undefined, {}, () => {
+			reread({ version: 1 });
+			return null;
+		});
+		const social = card(root, 'Social Media');
+		type(boxNamed(social, 'x'), 'x.com/riverbank');
+		const save = social.querySelector('button[type="submit"]');
+
+		await press(social, 'Save social media');
+		expect(asked.saves).toEqual([]);
+		expect(document.getElementById(save?.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+			'Save the Organization section first.'
+		);
+
+		type(boxNamed(card(root, 'Organization'), 'legal_name'), 'Harbor Trust');
+		await press(card(root, 'Organization'), 'Save organization');
+		await vi.waitFor(() =>
+			expect(social.textContent).not.toContain('Save the Organization section first.')
+		);
+		await press(social, 'Save social media');
+		await vi.waitFor(() =>
+			expect(asked.saves.map((save) => [save.get('__form_id__'), save.get('x')])).toEqual([
+				['settings-details', null],
+				['settings-social', 'x.com/riverbank']
+			])
+		);
+	});
+
 	it('keep what is typed in one while another is saved', async () => {
 		const { root, asked, reread } = screen({}, undefined, {}, () => {
 			reread({ social: { x: 'x.com/riverbank' }, version: 7 });
@@ -783,6 +814,29 @@ describe('the logo', () => {
 
 		expect(cropCard()?.querySelector('h2')?.textContent).toBe('Crop the logo');
 		expect(sent).toEqual([]);
+	});
+
+	it('takes no press and no drop until the organization is saved, and says so under the tile', async () => {
+		const { root } = screen({ version: 0 });
+		const input = logo(root).querySelector<HTMLInputElement>('input[type="file"]');
+		if (input === null) throw new Error('no file input');
+		const opened = vi.spyOn(input, 'click').mockImplementation(() => {});
+
+		act(() => tile(root)?.click());
+		for (const key of ['Enter', ' ']) {
+			act(() => {
+				tile(root)?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+			});
+		}
+		await drop(root, [PICKED]);
+
+		expect(opened).not.toHaveBeenCalled();
+		expect(cropCard()).toBeNull();
+		expect(tile(root)?.getAttribute('aria-disabled')).toBe('true');
+		expect(tile(root)?.tabIndex).toBe(0);
+		expect(
+			document.getElementById(tile(root)?.getAttribute('aria-describedby') ?? '')?.textContent
+		).toBe('Save the Organization section first.');
 	});
 
 	it('refuses two files dropped at once, under the tile', async () => {

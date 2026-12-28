@@ -156,6 +156,8 @@ async function type(box: HTMLInputElement, text: string) {
 	await act(async () => {
 		Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(box, text);
 		box.dispatchEvent(new Event('input', { bubbles: true }));
+		// the count of the suggested amounts is taken in the task after the edit.
+		await new Promise((settled) => setTimeout(settled, 0));
 	});
 }
 
@@ -538,6 +540,7 @@ function giving(rows: string[], min?: string, max?: string) {
 		root,
 		rows: () => root.querySelectorAll('input[name^="suggested_amounts["]').length,
 		add: () => button('Add an amount'),
+		held: () => button('Add an amount').getAttribute('aria-disabled') === 'true',
 		save: () => button('Save'),
 		/**
 		 * a press as a browser makes one: focus on the control, then the click — and the task after
@@ -606,6 +609,7 @@ it.each([
 
 it('holds Add at the cap in different amounts, and says why on Add', async () => {
 	const group = giving(figures(MAX_SUGGESTED_AMOUNTS));
+	expect(group.held()).toBe(true);
 
 	await group.press(group.add());
 
@@ -629,55 +633,56 @@ it('holds Add once a blank box at the cap is typed into', async () => {
 	expect(group.description(group.add())).toEqual([SUGGESTED_AMOUNTS_HELD]);
 });
 
-it('says why again on every press of a held Add', async () => {
-	// the sentence is already on screen after the first press, and an alert handed the words it
-	// is holding is announced by nobody — so a second press has to write them again.
+it('lets go of Add once a row is dropped or an amount repeats another', async () => {
 	const group = giving(figures(MAX_SUGGESTED_AMOUNTS));
-	await group.press(group.add());
-	const written: string[] = [];
-	const watching = new MutationObserver((records) => {
-		for (const record of records) {
-			for (const node of record.addedNodes) written.push(node.textContent ?? '');
-		}
-	});
-	watching.observe(group.root, { childList: true, subtree: true });
-	onTestFinished(() => watching.disconnect());
+	const [first, second] = group.root.querySelectorAll<HTMLInputElement>(
+		'input[name^="suggested_amounts["]'
+	);
+	if (!first || !second) throw new Error('no amount boxes');
+	expect(group.held()).toBe(true);
 
-	await group.press(group.add());
+	await type(second, first.value);
+	expect(group.held()).toBe(false);
+	await type(second, '99');
+	expect(group.held()).toBe(true);
 
-	expect(written).toContain(SUGGESTED_AMOUNTS_HELD);
-	expect(group.description(group.add())).toEqual([SUGGESTED_AMOUNTS_HELD]);
+	const remove = group.root.querySelector<HTMLButtonElement>('button[aria-label^="Remove"]');
+	if (!remove) throw new Error('no Remove');
+	await group.press(remove);
+	expect(group.held()).toBe(false);
+	expect(group.description(group.add())).toEqual([]);
 });
 
-// two presses can land with no other task run between them: each is its own alert inserted with the
-// sentence already in it, and the line under the rows never goes blank between them.
-it('says why once per press of a held Add, however close together', async () => {
-	const group = giving(figures(MAX_SUGGESTED_AMOUNTS));
-	await group.press(group.add());
-	const inserted: string[] = [];
-	const watching = new MutationObserver((records) => {
-		for (const record of records) {
-			for (const node of record.addedNodes) {
-				if (node instanceof HTMLElement && node.getAttribute('role') === 'alert') {
-					inserted.push(node.textContent ?? '');
-				}
-			}
-		}
+it('lets go of Add at an amount that repeats another once it is grouped', async () => {
+	const group = giving(['10,000', ...figures(MAX_SUGGESTED_AMOUNTS - 1)]);
+	const last = group.root.querySelector<HTMLInputElement>(
+		`input[name="suggested_amounts[${MAX_SUGGESTED_AMOUNTS - 1}]"]`
+	);
+	if (!last) throw new Error('no last box');
+	await type(last, '1,000');
+	expect(group.held()).toBe(true);
+
+	await type(last, '1,0000');
+
+	expect(last.value).toBe('10,000');
+	expect(group.held()).toBe(false);
+});
+
+it('counts the amounts a reset puts back', async () => {
+	const group = giving([...figures(MAX_SUGGESTED_AMOUNTS - 1), '']);
+	const last = group.root.querySelector<HTMLInputElement>(
+		`input[name="suggested_amounts[${MAX_SUGGESTED_AMOUNTS - 1}]"]`
+	);
+	if (!last) throw new Error('no last box');
+	await type(last, '99');
+	expect(group.held()).toBe(true);
+
+	await act(async () => {
+		last.form?.reset();
+		await new Promise((settled) => setTimeout(settled, 0));
 	});
-	watching.observe(group.root, { childList: true, subtree: true });
-	onTestFinished(() => watching.disconnect());
-	const click = () =>
-		act(() => {
-			group.add().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-		});
 
-	click();
-	expect(group.description(group.add())).toEqual([SUGGESTED_AMOUNTS_HELD]);
-	click();
-	expect(group.description(group.add())).toEqual([SUGGESTED_AMOUNTS_HELD]);
-	await act(() => new Promise((settled) => setTimeout(settled, 0)));
-
-	expect(inserted).toEqual([SUGGESTED_AMOUNTS_HELD, SUGGESTED_AMOUNTS_HELD]);
+	expect(group.held()).toBe(false);
 });
 
 it('moves focus to Add when a save is refused by the cap alone', async () => {
@@ -687,6 +692,9 @@ it('moves focus to Add when a save is refused by the cap alone', async () => {
 
 	expect(document.activeElement).toBe(group.add());
 	expect(group.description(group.add())).toContain(CAP);
+	// Add is held for the same cap, which is said once.
+	expect(group.add().getAttribute('aria-disabled')).toBe('true');
+	expect(group.root.textContent).not.toContain(SUGGESTED_AMOUNTS_HELD);
 });
 
 it('leaves focus on a bound the same save refused, which is where conform put it', async () => {

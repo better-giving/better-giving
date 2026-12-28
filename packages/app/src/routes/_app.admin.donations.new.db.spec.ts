@@ -47,7 +47,7 @@ const PROGRAM_ID = '019fb310-0000-7000-8000-000000000001';
 
 let db: Db;
 /** one requester per chain: `mountRoutes` nests each module under the one before it. */
-let request: (req: Request) => Promise<Response>;
+let request: (req: Request, env?: Env) => Promise<Response>;
 let session: string;
 let bindings: Env;
 
@@ -76,11 +76,11 @@ beforeAll(async () => {
 			])
 		]
 	];
-	request = (req) => {
+	request = (req, env = bindings) => {
 		const { pathname } = new URL(req.url);
 		const chain = chains.find(([path]) => path === pathname);
 		if (chain === undefined) throw new Error(`no chain mounted for ${pathname}`);
-		return chain[1](req, { env: bindings });
+		return chain[1](req, { env });
 	};
 	session = await signIn();
 	// a joined member, so a mail to the organisation would show in `sent` beside the donor's.
@@ -209,6 +209,7 @@ type Served = {
 	donationId: string;
 	paymentId: string;
 	programs: { value: string; label: string }[];
+	receiptsHeld: string | null;
 	landed: {
 		filing: string;
 		receipt: string;
@@ -217,9 +218,9 @@ type Served = {
 };
 
 /** the screen as served, carrying whatever cookie a redirect set. */
-async function visit(flash?: string | null): Promise<Served> {
+async function visit(flash?: string | null, env: Env = bindings): Promise<Served> {
 	const cookie = flash ? `${session}; ${flash}` : session;
-	const response = await request(new Request(`${ORIGIN}${SCREEN}`, { headers: { cookie } }));
+	const response = await request(new Request(`${ORIGIN}${SCREEN}`, { headers: { cookie } }), env);
 	expect(response.status).toBe(200);
 	return (await response.json()) as Served;
 }
@@ -550,6 +551,23 @@ describe('the screen as it is served', () => {
 		expect(first.paymentId).not.toBe(first.donationId);
 		expect(second.donationId).not.toBe(first.donationId);
 		expect(first.programs).toEqual([{ value: PROGRAM_ID, label: 'Winter Shelter' }]);
+	});
+
+	it('says why no receipt can be sent, for mail not set up and then for what the organization lacks', async () => {
+		const mail = {
+			...bindings,
+			SMTP_HOST: 'smtp.riverbanktrust.org',
+			SMTP_USERNAME: 'apikey',
+			SMTP_PASSWORD: 'mail-secret',
+			MAIL_FROM: 'giving@riverbanktrust.org'
+		} as Env;
+		expect((await visit()).receiptsHeld).toBe('Mail isn’t set up on this site.');
+		expect((await visit(null, mail)).receiptsHeld).toBeNull();
+
+		await run(stmt('update org_profile set tax_id = null, city = null'));
+		expect((await visit(null, mail)).receiptsHeld).toBe(
+			'Organization is missing the EIN and city.'
+		);
 	});
 });
 

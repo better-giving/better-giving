@@ -9,9 +9,17 @@ import { Mark } from '@better-giving/operator/components/status/Mark';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { getFormProps } from '@conform-to/react';
 import { type MouseEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
-import { data, Form, Link, type ShouldRevalidateFunctionArgs, useNavigate } from 'react-router';
+import {
+	data,
+	Form,
+	href,
+	Link,
+	type ShouldRevalidateFunctionArgs,
+	useNavigate
+} from 'react-router';
 import { z } from 'zod';
 import { ScreenHeading } from '$lib/admin/crumbs';
+import { heldFor } from '$lib/admin/held-press';
 import { useLandedToast } from '$lib/admin/landed-toast';
 import { savedSection } from '$lib/admin/saved-section';
 import { screenTitle } from '$lib/admin/screen-title';
@@ -28,6 +36,7 @@ import { defineForm, type RejectionStatus } from '$lib/forms/definition';
 import { inviteMember, listMembers, removeMember, STAFF_USER_ID } from '$lib/server/auth';
 import { readSetupState } from '$lib/server/config/setup-state';
 import { invalid, parseForm, submittedForm, unread } from '$lib/server/conform';
+import { mailDelivers } from '$lib/server/email/delivers';
 import { createEmailProvider } from '$lib/server/email/factory';
 import { redirectWithFlash, SAVED_FLASH, takeFlash } from '$lib/server/flash';
 import { database, platform, staff } from '../context';
@@ -51,6 +60,8 @@ const MEMBERS_EMAIL_NOTE =
 const SCREEN = '/admin/members';
 
 const INVITE_ID = 'members-invite-user';
+/** what Invite user is described by while no invitation can go out. */
+const INVITE_HELD_ID = 'members-invite-held';
 
 const removeId = (memberId: string) => `remove-${memberId}`;
 
@@ -149,6 +160,8 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 		{
 			mayManage,
 			members,
+			// whether an invitation, which is an email, can go out at all.
+			invites: mailDelivers(context.get(platform).env),
 			landed: savedSection(flash?.marker ?? null, LANDINGS),
 			removing: members.find((row) => row.id === asked) ?? null
 		},
@@ -261,7 +274,7 @@ const listName = (count: number) =>
 	count > 0 ? `${count} ${count === 1 ? 'member' : 'members'}.` : SCREEN_TITLE;
 
 export default function Members({ loaderData, actionData }: Route.ComponentProps) {
-	const { mayManage, members, landed, removing } = loaderData;
+	const { mayManage, members, invites, landed, removing } = loaderData;
 	const [adding, setAdding] = useState(false);
 	const closeInvite = useCallback(() => setAdding(false), []);
 	const { frame, wide } = useTableFrame();
@@ -281,8 +294,9 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
 								variant="primary"
 								mark="plus"
 								id={INVITE_ID}
-								aria-haspopup="dialog"
-								onClick={() => setAdding(true)}
+								{...(invites
+									? { 'aria-haspopup': 'dialog', onClick: () => setAdding(true) }
+									: heldFor(INVITE_HELD_ID))}
 							>
 								Invite user
 							</Button>
@@ -290,6 +304,11 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
 					) : undefined
 				}
 			/>
+			{mayManage && !invites ? (
+				<p className="adm-hint adm-held adm-headpress__said" id={INVITE_HELD_ID}>
+					Set up <Link to={href('/admin/settings/mail')}>Mail in Settings</Link> first.
+				</p>
+			) : null}
 			<Stack tight>
 				<p className="adm-hint">{MEMBERS_EMAIL_NOTE}</p>
 				<section

@@ -357,6 +357,16 @@ it('points to the shared app’s operator when only its API address is missing',
 	expect(setup.textContent).not.toContain('Intuit Developer');
 });
 
+it('says on each locked step what comes first', () => {
+	const unset = screen({ ...UNCONNECTED, unsetKeys: ['QUICKBOOKS_CLIENT_ID'], appKeysSet: false });
+	expect(step(unset.root, 'Connect').textContent).toContain('Finish Setup first.');
+	expect(step(unset.root, 'Accounts').textContent).toContain('Connect a company first.');
+
+	const ready = screen(UNCONNECTED);
+	expect(step(ready.root, 'Connect').textContent).not.toContain('Finish Setup first.');
+	expect(step(ready.root, 'Accounts').textContent).toContain('Connect a company first.');
+});
+
 it('says the keys are on the server, and stands nothing else in Setup’s place', () => {
 	const { root } = screen(UNCONNECTED);
 

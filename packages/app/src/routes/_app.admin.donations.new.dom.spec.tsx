@@ -39,6 +39,7 @@ function loaderData(over: Partial<LoaderData> = {}): LoaderData {
 		donationId: DONATION_ID,
 		paymentId: PAYMENT_ID,
 		programs: PROGRAMS,
+		receiptsHeld: null,
 		landed: null,
 		...over
 	} as LoaderData;
@@ -257,7 +258,20 @@ it('holds the receipt box, and says why, for a donor with no address', async () 
 	await pick(root, 'Cash tin');
 
 	expect(receiptBox(root).disabled).toBe(true);
-	expect(root.textContent).toContain('This donor has no email address, so no receipt can be sent.');
+	expect(root.textContent).toContain('This donor has no email address.');
+});
+
+it('holds the receipt box for a site that can send none, whoever the donor is', async () => {
+	const why = 'Mail isn’t set up on this site.';
+	const { root } = screen({ receiptsHeld: why });
+	expect(receiptBox(root).disabled).toBe(true);
+	expect(root.textContent).toContain(why);
+
+	await searchFor(root, 'cash');
+	await pick(root, 'Cash tin');
+
+	expect(root.textContent).toContain(why);
+	expect(root.textContent).not.toContain('This donor has no email address');
 });
 
 it('draws the create arm at rest, and holds the receipt until an address is typed', async () => {
@@ -268,7 +282,7 @@ it('draws the create arm at rest, and holds the receipt until an address is type
 	expect(box<HTMLSelectElement>(root, 'kind').value).toBe('individual');
 	expect(box(root, 'first_name')).toBeTruthy();
 	expect(receiptBox(root).disabled).toBe(true);
-	expect(root.textContent).toContain('No email address is entered, so no receipt can be sent.');
+	expect(root.textContent).toContain('No email address is entered.');
 
 	await act(async () => fill(box(root, 'primary_email'), 'deborah@example.org'));
 	expect(receiptBox(root).disabled).toBe(false);

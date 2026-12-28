@@ -170,6 +170,8 @@ function MailSet({ mail }: { readonly mail: MailValues }) {
 		defaultValue: { to: '' }
 	});
 	const sending = fetcher.state !== 'idle';
+	const held = sending || !mail.delivers;
+	const noteId = `${TEST_EMAIL_FORM.id}-note`;
 	// the answer to the last press, and nothing while the next one is away: the outcome of the send,
 	// or, for a press that never reached the server, the form's refusal saying so.
 	const report = sending ? undefined : fetcher.data?.testSend;
@@ -195,13 +197,14 @@ function MailSet({ mail }: { readonly mail: MailValues }) {
 					type="email"
 					beside={
 						// held with `aria-disabled` rather than `disabled`, so the focus stays on the press: one
-						// press is one message.
+						// press is one message, and none can go while the settings hold a placeholder.
 						<Button
 							type="submit"
 							aria-busy={sending || undefined}
-							aria-disabled={sending || undefined}
+							aria-disabled={held || undefined}
+							aria-describedby={mail.delivers ? undefined : noteId}
 							onClick={(event) => {
-								if (sending) event.preventDefault();
+								if (held) event.preventDefault();
 							}}
 						>
 							Send test email
@@ -210,8 +213,18 @@ function MailSet({ mail }: { readonly mail: MailValues }) {
 				/>
 			</fetcher.Form>
 			{/* mounted in every state, so the sentence arriving in it is a change a reader is told. */}
-			<p className="adm-hint adm-sendnote" role="status">
-				{report?.outcome === 'sent' ? 'Sent. Check that inbox for it.' : null}
+			<p
+				className={mail.delivers ? 'adm-hint adm-sendnote' : 'adm-hint adm-sendnote adm-held'}
+				id={noteId}
+				role="status"
+			>
+				{mail.delivers ? (
+					report?.outcome === 'sent' ? (
+						'Sent. Check that inbox for it.'
+					) : null
+				) : (
+					<MarkedText text="Replace the placeholders in `.env` first." />
+				)}
 			</p>
 			{report?.outcome === 'failed' ? (
 				<>

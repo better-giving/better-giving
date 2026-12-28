@@ -27,17 +27,18 @@ export function Refusal({
 }
 
 /**
- * a press on a page and, right over it, why the last one did not land. a dialog's press takes
- * `Dialog`'s own `refusal` instead (packages/operator/src/components/shell/Dialog.jsx).
+ * a press on a page and, right over it, why the last one did not land, or why it is held. a
+ * dialog's press takes `Dialog`'s own `refusal` instead
+ * (packages/operator/src/components/shell/Dialog.jsx).
  */
 export function PressAnswer({
 	id,
 	refusal,
 	children
 }: {
-	/** what the press is described by while it is refused. */
+	/** what the press is described by while a line stands over it. */
 	readonly id: string;
-	/** a node that announces itself, or nothing. */
+	/** a refusal, which announces itself, or the reason a press is held, or nothing. */
 	readonly refusal: ReactNode;
 	readonly children: ReactNode;
 }) {

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, like, not, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull, like, not, type SQL, sql } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import type { Db } from '../db/client';
 import { donation, form, page, pledge, program, type Program } from '../db/schema';
@@ -280,13 +280,26 @@ export async function archiveProgram(db: Db, id: string): Promise<boolean> {
 }
 
 /**
+ * the archived causes something still names, which {@link removeProgram} would answer `kept` for: a
+ * screen holds their Delete rather than offering a press that changes nothing.
+ */
+export async function readKeptPrograms(db: Db): Promise<ReadonlySet<string>> {
+	const kept = await db
+		.select({ id: program.id })
+		.from(program)
+		.where(and(isNotNull(program.archivedAt), inUse(program.id)));
+	return new Set(kept.map(({ id }) => id));
+}
+
+/**
  * something names the cause `id`: a form, a gift or a pledge through its foreign key, or a page's
  * donation form through its document, which is matched on its text as ../images/free.ts matches an
- * image's id. a holder added to the schema is added here; a key column left out refuses
- * the delete and fails the press, and a document left out loses the cause it names.
+ * image's id. the Donation page's automatic pin is no use of it ({@link followsActivePrograms}). a
+ * holder added to the schema is added here; a key column left out refuses the delete and fails the
+ * press, and a document left out loses the cause it names.
  */
-function inUse(id: string): SQL {
-	return sql`(exists (select 1 from ${form} where ${form.programId} = ${id})
+function inUse(id: string | typeof program.id): SQL {
+	return sql`(exists (select 1 from ${form} where ${form.programId} = ${id} and not ${followsActivePrograms()})
 		or exists (select 1 from ${donation} where ${donation.programId} = ${id})
 		or exists (select 1 from ${pledge} where ${pledge.programId} = ${id})
 		or exists (select 1 from ${page} where instr(${page.content}, ${id}) > 0))`;

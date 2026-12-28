@@ -46,7 +46,13 @@ beforeEach(async () => {
 
 /** what the screen is handed, off one request through the chain the deployment serves it under. */
 type Loaded = {
-	programs: { id: string; name: string; imageId: string | null; status: string }[];
+	programs: {
+		id: string;
+		name: string;
+		imageId: string | null;
+		status: string;
+		kept: boolean;
+	}[];
 	newId: string;
 	deleting: { id: string } | null;
 	landed: { outcome: string; id: string | null } | null;
@@ -122,9 +128,9 @@ describe('/admin/programs load', () => {
 		await run(stmt('update program set image_id = ? where id = ?', photo, WATER));
 
 		expect((await load()).programs).toEqual([
-			{ id: WATER, name: 'Clean Water', imageId: photo, status: 'active' },
-			{ id: 'prg_appeal00000001', name: 'Appeal', imageId: null, status: 'active' },
-			{ id: 'prg_gala0000000001', name: 'Gala', imageId: null, status: 'archived' }
+			{ id: WATER, name: 'Clean Water', imageId: photo, status: 'active', kept: false },
+			{ id: 'prg_appeal00000001', name: 'Appeal', imageId: null, status: 'active', kept: false },
+			{ id: 'prg_gala0000000001', name: 'Gala', imageId: null, status: 'archived', kept: false }
 		]);
 	});
 
@@ -133,6 +139,22 @@ describe('/admin/programs load', () => {
 		expect((await load()).deleting).toBeNull();
 		expect((await load({ query: `?delete=${WATER}` })).deleting).toMatchObject({ id: WATER });
 		expect((await load({ query: '?delete=prg_nosuchcause01' })).deleting).toBeNull();
+	});
+
+	it('marks an archived one still in use, and asks about no delete of it', async () => {
+		await insertProgram({ id: WATER, name: 'Clean Water', archived: true });
+		await insertProgram({ id: 'prg_appeal00000001', name: 'Appeal' });
+		await campaignFor(WATER);
+		await campaignFor('prg_appeal00000001');
+
+		const loaded = await load({ query: `?delete=${WATER}` });
+
+		// an active one in use can still be deleted, which archives it.
+		expect(loaded.programs.map(({ id, kept }) => [id, kept])).toEqual([
+			['prg_appeal00000001', false],
+			[WATER, true]
+		]);
+		expect(loaded.deleting).toBeNull();
 	});
 });
 
