@@ -350,7 +350,7 @@ export const TOO_MANY_SUGGESTED_AMOUNTS = `at most ${MAX_SUGGESTED_AMOUNTS}`;
 /**
  * the sentence the editor's Add is held with, once the boxes already hold `MAX_SUGGESTED_AMOUNTS`
  * different amounts. the save's refusal above is a predicate under the group's legend; this one
- * answers a press on a button, so it is said whole.
+ * stands beside a button, so it is said whole.
  */
 export const SUGGESTED_AMOUNTS_HELD = `You can suggest up to ${MAX_SUGGESTED_AMOUNTS} different amounts.`;
 

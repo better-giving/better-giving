@@ -161,13 +161,18 @@ type Loaded = {
 	subscriptionId: string;
 	stopLanded: 'stopped' | 'nothing-to-stop' | null;
 	confirmStop: boolean;
+	keysUnset: boolean;
 };
 
 /** one visit to this screen, carrying the session and whatever the browser holds beside it. */
-function visit(options: { id?: string; query?: string; flash?: string } = {}): Promise<Response> {
-	const { id = PLAN_ID, query = '', flash = '' } = options;
+function visit(
+	options: { id?: string; query?: string; flash?: string; env?: Env } = {}
+): Promise<Response> {
+	const { id = PLAN_ID, query = '', flash = '', env = bindings } = options;
 	const cookie = [session, flash].filter((value) => value !== '').join('; ');
-	return request(new Request(`${ORIGIN}/admin/recurring/${id}${query}`, { headers: { cookie } }));
+	return request(new Request(`${ORIGIN}/admin/recurring/${id}${query}`, { headers: { cookie } }), {
+		env
+	});
 }
 
 async function runLoad(options: Parameters<typeof visit>[0] = {}): Promise<Loaded> {
@@ -324,6 +329,7 @@ describe('/admin/recurring/[id] load', () => {
 			'formName',
 			'id',
 			'interval',
+			'keysUnset',
 			'nextChargeAt',
 			'processor',
 			'startedAt',
@@ -340,6 +346,18 @@ describe('/admin/recurring/[id] load', () => {
 		// `$lib/server/payments/provider.ts` and a component may not import from `$lib/server/**`.
 		await plan('active', DONOR_ID, 'paypal');
 		expect((await runLoad()).processor).toBe('PayPal');
+	});
+
+	it('says whether this deployment holds the keys a stop at that processor takes', async () => {
+		const paypal = { PAYPAL_CLIENT_ID: 'client', PAYPAL_CLIENT_SECRET: 'secret' };
+		const env = { ...bindings, ...paypal, STRIPE_SECRET_KEY: undefined } as unknown as Env;
+		await plan();
+		expect((await runLoad()).keysUnset).toBe(false);
+		expect((await runLoad({ env })).keysUnset).toBe(true);
+
+		await run(stmt('delete from recurring_plan'));
+		await plan('active', DONOR_ID, 'paypal');
+		expect((await runLoad({ env })).keysUnset).toBe(false);
 	});
 
 	it('names no processor for a commitment none stands behind', async () => {

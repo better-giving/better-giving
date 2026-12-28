@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { createRoutesStub, useActionData, useLoaderData } from 'react-router';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { toasts, withToasts } from '$lib/admin/toasts.testing';
+import { SUGGESTED_AMOUNTS_HELD } from '$lib/forms/amounts';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import { RESET_FORM_ID } from '$lib/page/publish-form';
 import { VIDEO_FORMS } from '$lib/page/videos';
@@ -187,6 +188,11 @@ describe('the Home page edit page', () => {
 		await act(async () => button('Add an amount').click());
 		expect(amounts()).toHaveLength(12);
 		expect(offersAdd()).toBe(false);
+		await type(amounts()[11] as HTMLInputElement, '12');
+		// the amounts are counted in the task after the edit.
+		await settle();
+		expect(held(button('Add an amount'))).toBe(true);
+		expect(document.body.textContent).not.toContain(SUGGESTED_AMOUNTS_HELD);
 		await act(async () => button('Remove suggested amount 12').click());
 		expect(amounts()).toHaveLength(11);
 		expect(offersAdd()).toBe(true);

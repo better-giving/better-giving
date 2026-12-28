@@ -10,6 +10,7 @@ import { data, Form, href, Link, useNavigate, useNavigation } from 'react-router
 import { uuidv7 } from 'uuidv7';
 import { z } from 'zod';
 import { ScreenHeading } from '$lib/admin/crumbs';
+import { heldFor } from '$lib/admin/held-press';
 import { useLandedToast } from '$lib/admin/landed-toast';
 import { screenTitle } from '$lib/admin/screen-title';
 import { PROGRAM_STATUS_TONES } from '$lib/admin/status-tones';
@@ -21,13 +22,19 @@ import { PROGRAM_STATUS_LABELS } from '$lib/programs/statuses';
 import { invalid, parseForm, submittedForm } from '$lib/server/conform';
 import { loadFailed } from '$lib/server/db/load-failure';
 import { redirectWithFlash, SAVED_FLASH, takeFlash } from '$lib/server/flash';
-import { createNewProgram, readPrograms, removeProgram } from '$lib/server/programs/queries';
+import {
+	createNewProgram,
+	readKeptPrograms,
+	readPrograms,
+	removeProgram
+} from '$lib/server/programs/queries';
 import { database } from '../context';
 import type { Route } from './+types/_app.admin.programs._index';
 
 // every program, newest first and archived last. Create program makes one from a press and opens its
-// editor; Delete asks in a dialog on `?delete={id}`, and the write alone decides whether the program
-// goes or is archived (`removeProgram` in $lib/server/programs/queries.ts).
+// editor; Delete is held on an archived program still in use, and on any other asks in a dialog on
+// `?delete={id}`, where the write alone decides whether the program goes or is archived
+// (`removeProgram` in $lib/server/programs/queries.ts).
 //
 // neither the database's type nor the `program` table is named in this route, and neither may be.
 
@@ -69,6 +76,7 @@ const CREATE_UNREADABLE =
 	'Nothing was created: this page did not submit an id for the program. Reload it, then try again.';
 const CREATE_FAILED = 'Creating a program failed and nothing was saved. Try again.';
 const DELETE_FAILED = 'Deleting this program failed and nothing was changed. Try again.';
+const IN_USE = 'A gift, form or campaign uses this program.';
 const KEPT = 'A gift, form or campaign uses this program, so it stays archived.';
 
 const OUTCOMES = ['deleted', 'archived'] as const;
@@ -84,14 +92,23 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 }
 
 export async function loader({ context, request, url }: Route.LoaderArgs) {
+	const db = context.get(database);
 	let rows: Awaited<ReturnType<typeof readPrograms>>;
+	let kept: Awaited<ReturnType<typeof readKeptPrograms>>;
 	try {
-		rows = await readPrograms(context.get(database));
+		[rows, kept] = await Promise.all([readPrograms(db), readKeptPrograms(db)]);
 	} catch (e) {
 		console.error('loading the programs page failed:', e);
 		loadFailed('This page');
 	}
-	const programs = rows.map(({ id, name, imageId, status }) => ({ id, name, imageId, status }));
+	const programs = rows.map(({ id, name, imageId, status }) => ({
+		id,
+		name,
+		imageId,
+		status,
+		// archived and still in use, so Delete would change nothing.
+		kept: kept.has(id)
+	}));
 
 	// taken after the read, so a list that could not load burns no marker; and its id is matched
 	// against the rows, so one no row answers to reaches the page as nothing.
@@ -103,7 +120,8 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 		{
 			programs,
 			newId: uuidv7(),
-			deleting: programs.find(({ id }) => id === url.searchParams.get(DELETE_PARAM)) ?? null,
+			deleting:
+				programs.find(({ id, kept }) => id === url.searchParams.get(DELETE_PARAM) && !kept) ?? null,
 			landed:
 				outcome === undefined
 					? null
@@ -252,7 +270,8 @@ export default function Programs({ loaderData, actionData }: Route.ComponentProp
 	);
 }
 
-function ProgramRecord({ row: { id, name, imageId, status } }: { readonly row: Row }) {
+function ProgramRecord({ row: { id, name, imageId, status, kept } }: { readonly row: Row }) {
+	const keptId = `program-kept-${id}`;
 	const editor = href('/admin/programs/:id', { id });
 	return (
 		<section className="adm-record">
@@ -275,20 +294,31 @@ function ProgramRecord({ row: { id, name, imageId, status } }: { readonly row: R
 					) : null}
 				</div>
 				<div className="adm-actions">
-					{/* a link, because it writes nothing: it asks. */}
-					<Button
-						as={Link}
-						to={`${SCREEN}?${DELETE_PARAM}=${encodeURIComponent(id)}`}
-						preventScrollReset
-						aria-label={`Delete ${name}`}
-					>
-						Delete
-					</Button>
+					{kept ? (
+						<Button type="button" aria-label={`Delete ${name}`} {...heldFor(keptId)}>
+							Delete
+						</Button>
+					) : (
+						// a link, because it writes nothing: it asks.
+						<Button
+							as={Link}
+							to={`${SCREEN}?${DELETE_PARAM}=${encodeURIComponent(id)}`}
+							preventScrollReset
+							aria-label={`Delete ${name}`}
+						>
+							Delete
+						</Button>
+					)}
 					<Button as={Link} to={editor} aria-label={`Edit ${name}`}>
 						Edit
 					</Button>
 				</div>
 			</div>
+			{kept ? (
+				<p className="adm-hint adm-held" id={keptId}>
+					{IN_USE}
+				</p>
+			) : null}
 		</section>
 	);
 }
@@ -323,8 +353,10 @@ function DeleteConfirm({
 				onDismiss={() => navigate(SCREEN, { preventScrollReset: true })}
 			>
 				<p className="adm-prose">
-					This can’t be undone. If a gift, form or campaign uses it,{' '}
-					{row.status === 'archived' ? 'it stays archived.' : 'it’s archived instead.'}
+					This can’t be undone.
+					{row.status === 'archived'
+						? null
+						: ' If a gift, form or campaign uses it, it’s archived instead.'}
 				</p>
 			</Modal>
 		</Form>

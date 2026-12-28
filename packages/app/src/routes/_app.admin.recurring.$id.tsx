@@ -10,6 +10,7 @@ import { useEffect, useRef } from 'react';
 import { data, Form, href, Link, useFormAction, useNavigate, useNavigation } from 'react-router';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
+import { heldFor } from '$lib/admin/held-press';
 import { screenTitle } from '$lib/admin/screen-title';
 import { LocalTime } from '$lib/admin/viewer-time.react';
 import { formatMinor } from '$lib/donations/money';
@@ -256,6 +257,10 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			// here and what crosses is the spelling. `isProcessor` is the narrowing rather than a
 			// comparison, so `manual` is answered with nothing rather than shown to an operator.
 			processor: isProcessor(plan.provider) ? PROCESSOR_LABELS[plan.provider] : null,
+			// whether this site lacks what a call to that processor takes, so no stop here could reach it.
+			keysUnset:
+				isProcessor(plan.provider) &&
+				createPaymentProviders(context.get(platform).env).unset(plan.provider).length > 0,
 			// the processor's own id for the commitment, and the one deliberate processor reference on
 			// this screen: it is what a staff member looks the gift up by in that processor's dashboard
 			// when a stop half-lands, which is the state the outcome copy sends them there for.
@@ -407,7 +412,8 @@ export default function RecurringGift({ loaderData, actionData }: Route.Componen
 		startedAt,
 		status,
 		stopLanded,
-		subscriptionId
+		subscriptionId,
+		keysUnset
 	} = loaderData;
 
 	// the whole navigation the press started and not its `submitting` half, which is the create
@@ -424,7 +430,7 @@ export default function RecurringGift({ loaderData, actionData }: Route.Componen
 
 	// whether the question is on the screen, which is what decides where a refusal is reported and
 	// where focus lands. it is drawn by the two conditions below and read by both.
-	const asking = !stopped && confirmStop;
+	const asking = !stopped && confirmStop && !keysUnset;
 
 	// where the answer lands when the question is left. moving focus in is the card's own and is not
 	// written here; handing it back cannot be the card's, because the link that asked is off the
@@ -658,10 +664,12 @@ export default function RecurringGift({ loaderData, actionData }: Route.Componen
 					    to press it.
 
 					    the control below names it through `aria-describedby`, so a reader who arrives
-					    at the link by tabbing is told what it costs rather than only somebody reading
-					    down the page. */}
-					<p className="adm-hint" id="stop-cost">
-						Stopping is permanent and this deployment cannot start it again.
+					    at it by tabbing is told what it costs, or why it is held, rather than only
+					    somebody reading down the page. */}
+					<p className={keysUnset ? 'adm-hint adm-held' : 'adm-hint'} id="stop-cost">
+						{keysUnset
+							? `${processor} isn’t set up on this site. Stop this gift in your ${processor} dashboard.`
+							: 'Stopping is permanent and this deployment cannot start it again.'}
 					</p>
 
 					{asking ? (
@@ -713,6 +721,12 @@ export default function RecurringGift({ loaderData, actionData }: Route.Componen
 								</p>
 							</Modal>
 						</Form>
+					) : keysUnset ? (
+						<div className="adm-actions">
+							<Button type="button" {...heldFor('stop-cost')}>
+								Stop this gift
+							</Button>
+						</div>
 					) : (
 						// a link dressed as a button, because it writes nothing: it asks. not
 						// danger-toned either — the critical tone belongs to the control that acts,

@@ -40,8 +40,20 @@ type Row = Loaded['programs'][number];
 const NEW_ID = '019fb700-0000-7000-8000-000000000401';
 const PHOTO = '0192a4c1-0000-7000-8000-000000000001';
 
-const WELLS: Row = { id: 'prg_wells', name: 'Riverbank wells', imageId: PHOTO, status: 'active' };
-const LEGACY: Row = { id: 'prg_legacy', name: 'Legacy appeal', imageId: null, status: 'archived' };
+const WELLS: Row = {
+	id: 'prg_wells',
+	name: 'Riverbank wells',
+	imageId: PHOTO,
+	status: 'active',
+	kept: false
+};
+const LEGACY: Row = {
+	id: 'prg_legacy',
+	name: 'Legacy appeal',
+	imageId: null,
+	status: 'archived',
+	kept: false
+};
 
 /**
  * the screen over whatever the loader hands it, and the body of each press it sends. a press is never
@@ -166,6 +178,20 @@ describe('the rows', () => {
 		expect(root.querySelectorAll('a[href="/admin/programs/prg_wells"]')).toHaveLength(1);
 	});
 
+	it('holds Delete on an archived one still in use, and says why', async () => {
+		const { address } = screen({ programs: [WELLS, { ...LEGACY, kept: true }] });
+		const held = named('Delete Legacy appeal');
+
+		held.focus();
+		await press(held);
+
+		expect(address()).toBe('/admin/programs');
+		expect(document.activeElement).toBe(held);
+		expect(document.getElementById(held.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+			'A gift, form or campaign uses this program.'
+		);
+	});
+
 	it('marks the archived ones alone', () => {
 		const { root } = screen();
 		const [wells, legacy] = root.querySelectorAll('.adm-record');
@@ -190,11 +216,10 @@ describe('the delete’s question', () => {
 		);
 	});
 
-	it('says an archived one in use stays archived', () => {
+	it('says nothing of one in use for an archived one, whose Delete is offered only while unused', () => {
 		screen({ deleting: LEGACY });
-		expect(dialog()?.textContent).toContain(
-			'If a gift, form or campaign uses it, it stays archived.'
-		);
+		expect(dialog()?.textContent).toContain('This can’t be undone.');
+		expect(dialog()?.textContent).not.toContain('uses it');
 	});
 
 	it('sends the delete once, however often it is pressed', async () => {

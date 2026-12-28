@@ -38,6 +38,7 @@ import { parseContact } from '$lib/server/contacts/contact-input';
 import { findContactById } from '$lib/server/contacts/queries';
 import { invalid, parseForm } from '$lib/server/conform';
 import { loadFailed } from '$lib/server/db/load-failure';
+import { mailDelivers } from '$lib/server/email/delivers';
 import { createEmailProvider } from '$lib/server/email/factory';
 import { findRecordedGift, type RecordedGift } from '$lib/server/donations/queries';
 import { sendReceipt } from '$lib/server/donations/receipt';
@@ -48,6 +49,8 @@ import {
 	type InHandDonor
 } from '$lib/server/donations/record-in-hand';
 import { redirectWithFlash, SAVED_FLASH, takeFlash } from '$lib/server/flash';
+import { readOrgProfile } from '$lib/server/org/queries';
+import { listFields, missingForReceipt } from '$lib/server/org/receipt-fields';
 import { readActivePrograms } from '$lib/server/programs/queries';
 import { database, platform } from '../context';
 import type { Route } from './+types/_app.admin.donations.new';
@@ -177,10 +180,11 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	const db = context.get(database);
 
 	let programs: Awaited<ReturnType<typeof readActivePrograms>>;
+	let profile: Awaited<ReturnType<typeof readOrgProfile>>;
 	try {
-		programs = await readActivePrograms(db);
+		[programs, profile] = await Promise.all([readActivePrograms(db), readOrgProfile(db)]);
 	} catch (e) {
-		console.error('reading the programs for a gift failed:', e);
+		console.error('reading the programs and the organization for a gift failed:', e);
 		loadFailed('This page');
 	}
 
@@ -199,10 +203,19 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		}
 	}
 
+	// why this site can send no receipt at all, whoever the donor is, or `null` where it can.
+	const missing = missingForReceipt(profile);
+	const receiptsHeld = !mailDelivers(context.get(platform).env)
+		? 'Mail isn’t set up on this site.'
+		: missing.length > 0
+			? `Organization is missing the ${listFields(missing)}.`
+			: null;
+
 	return data(
 		{
 			...freshIds(),
 			programs: programs.map((p) => ({ value: p.id, label: p.name })),
+			receiptsHeld,
 			landed:
 				landing === null
 					? null
@@ -513,7 +526,7 @@ type Asked = {
 // what this page owes is a donor found or made in one region, every refusal beside its box from the
 // first press, a press that itemises the gift before it records it, and the outcome at the button.
 export default function AddDonation({ loaderData, actionData }: Route.ComponentProps) {
-	const { donationId, paymentId, programs, landed } = loaderData;
+	const { donationId, paymentId, programs, receiptsHeld, landed } = loaderData;
 
 	// the operator's own day, filled in once the page is in the browser — the server's clock is UTC
 	// and a different day on the first client pass would not hydrate.
@@ -570,13 +583,14 @@ export default function AddDonation({ loaderData, actionData }: Route.ComponentP
 	const [tick, setTick] = useState({ for: donationId, on: false });
 	const ticked = tick.for === donationId && tick.on;
 	const receiptBlocked =
-		region.arm === 'picked'
+		receiptsHeld ??
+		(region.arm === 'picked'
 			? region.donor.primaryEmail === null
-				? 'This donor has no email address, so no receipt can be sent.'
+				? 'This donor has no email address.'
 				: null
 			: region.arm === 'creating' && region.email.trim() === ''
-				? 'No email address is entered, so no receipt can be sent.'
-				: null;
+				? 'No email address is entered.'
+				: null);
 
 	const navigation = useNavigation();
 	const screen = href('/admin/donations/new');
@@ -942,7 +956,7 @@ export default function AddDonation({ loaderData, actionData }: Route.ComponentP
 					/>
 
 					{/* last, directly above the press: ticking it is the one act on this screen that
-					    reaches somebody else's inbox. held rather than removed where there is no address,
+					    reaches somebody else's inbox. held rather than removed where no receipt can go,
 					    with the reason beside it, so the press never fails on it. */}
 					<CheckboxGroup
 						id={fields.send_receipt.id}

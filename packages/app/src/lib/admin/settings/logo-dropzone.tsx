@@ -15,6 +15,8 @@ export type LogoDropzoneProps = {
 	readonly busy: boolean;
 	/** the last refusal's sentence, or `''`. */
 	readonly refusal: string;
+	/** why no logo can be added yet. the tile keeps its focus and takes neither a press nor a drop. */
+	readonly held?: string | undefined;
 };
 
 /**
@@ -22,8 +24,11 @@ export type LogoDropzoneProps = {
  * a square tile, pressed for a file or dropped on. one element in every state, so the focus on it
  * stays through the crop and the upload.
  */
-export function LogoDropzone({ ref, onChosen, busy, refusal }: LogoDropzoneProps) {
-	const errId = `${useId()}-err`;
+export function LogoDropzone({ ref, onChosen, busy, refusal, held }: LogoDropzoneProps) {
+	const id = useId();
+	const errId = `${id}-err`;
+	const heldId = `${id}-held`;
+	const closed = busy || held !== undefined;
 	const [dragging, setDragging] = useState(false);
 	/** drops refused here, counted so that a repeat is a new alert and is read again. */
 	const [refusedDrops, setRefusedDrops] = useState(0);
@@ -35,19 +40,19 @@ export function LogoDropzone({ ref, onChosen, busy, refusal }: LogoDropzoneProps
 	const picker = usePhotoPicker({ onChosen: chosen, accept: LOGO_ACCEPT });
 
 	const pressed = (event: KeyboardEvent) => {
-		if (busy || (event.key !== 'Enter' && event.key !== ' ')) return;
+		if (closed || (event.key !== 'Enter' && event.key !== ' ')) return;
 		event.preventDefault();
 		picker.open();
 	};
-	// taken while busy too, or the browser opens the file in the dashboard's place.
+	// taken while closed too, or the browser opens the file in the dashboard's place.
 	const heldOver = (event: DragEvent) => {
 		event.preventDefault();
-		if (!busy) setDragging(true);
+		if (!closed) setDragging(true);
 	};
 	const dropped = (event: DragEvent) => {
 		event.preventDefault();
 		setDragging(false);
-		if (busy) return;
+		if (closed) return;
 		const { files } = event.dataTransfer;
 		if (files.length > 1) {
 			setSeveral(true);
@@ -66,10 +71,11 @@ export function LogoDropzone({ ref, onChosen, busy, refusal }: LogoDropzoneProps
 				tabIndex={busy ? -1 : 0}
 				aria-busy={busy || undefined}
 				aria-invalid={said === '' ? undefined : 'true'}
-				aria-describedby={said === '' ? undefined : errId}
+				aria-disabled={held !== undefined || undefined}
+				aria-describedby={held !== undefined ? heldId : said === '' ? undefined : errId}
 				data-dragging={dragging || undefined}
 				onClick={() => {
-					if (!busy) picker.open();
+					if (!closed) picker.open();
 				}}
 				onKeyDown={pressed}
 				onDragEnter={heldOver}
@@ -95,6 +101,11 @@ export function LogoDropzone({ ref, onChosen, busy, refusal }: LogoDropzoneProps
 				)}
 			</div>
 			{picker.field}
+			{held === undefined ? null : (
+				<p className="adm-hint adm-held" id={heldId}>
+					{held}
+				</p>
+			)}
 			<p key={refusedDrops} className="ds-field-err" id={errId} role="alert">
 				{said}
 			</p>

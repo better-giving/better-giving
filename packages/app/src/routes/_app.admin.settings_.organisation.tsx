@@ -123,6 +123,8 @@ const NOT_HERE = 'Only whoever set up this site can open Organization.';
 
 /** what the social block is told while no profile is saved for it to land on. */
 const NO_PROFILE = 'Save the Organization section first, then save this again.';
+/** over the social block's held Save, and under the held logo tile. */
+const NO_DETAILS = 'Save the Organization section first.';
 
 /**
  * one box as conform hands it over: an empty box arrives `undefined`, so a bare string would answer
@@ -363,6 +365,7 @@ function BlockCard({
 	version,
 	save,
 	saves,
+	held,
 	children
 }: {
 	readonly title: string;
@@ -372,11 +375,19 @@ function BlockCard({
 	readonly save: ReturnType<typeof useBlockSave>;
 	/** what Save saves, said to a reader alone: the page draws one Save a card. */
 	readonly saves: string;
+	/** why no Save here can land yet, over a Save held for it. */
+	readonly held?: string | undefined;
 	readonly children: ReactNode;
 }) {
 	const named = <span className="adm-vh"> {saves}</span>;
 	const refusalId = `${form.id}-refusal`;
 	const refused = form.errors?.[0] !== undefined;
+	const said =
+		held !== undefined ? (
+			<p className="adm-hint adm-held">{held}</p>
+		) : refused ? (
+			<FormRefusal errors={form.errors} />
+		) : null;
 	return (
 		<section className="ds-card" aria-labelledby={`${form.id}-title`}>
 			<Form method="post" preventScrollReset className="ds-card-body adm-stack" {...formProps}>
@@ -386,12 +397,13 @@ function BlockCard({
 				<input {...whichForm(form.id)} />
 				<input {...recordVersion(version)} />
 				{children}
-				<PressAnswer id={refusalId} refusal={refused ? <FormRefusal errors={form.errors} /> : null}>
+				<PressAnswer id={refusalId} refusal={said}>
 					<div className="adm-cardsave">
 						<SaveButton
 							state={save}
 							label={<>Save{named}</>}
-							aria-describedby={refused ? refusalId : undefined}
+							disabled={held !== undefined}
+							aria-describedby={said === null ? undefined : refusalId}
 						/>
 					</div>
 				</PressAnswer>
@@ -433,7 +445,7 @@ function DetailsCard({ data: { details, countries, logo, version }, actionData }
 			save={save}
 			saves="organization"
 		>
-			<LogoControl logo={logo} />
+			<LogoControl logo={logo} version={version} />
 			<BrandColourField
 				key={fields.brand_colour.key}
 				id={fields.brand_colour.id}
@@ -539,6 +551,7 @@ function SocialCard({ data: { social, version }, actionData }: CardProps) {
 			version={version}
 			save={save}
 			saves="social media"
+			held={version === 0 ? NO_DETAILS : undefined}
 		>
 			{SOCIAL_PLATFORMS.map((network) => (
 				<Field
@@ -686,7 +699,13 @@ function useLogoAddress() {
 	};
 }
 
-function LogoControl({ logo }: { readonly logo: LoaderData['logo'] }) {
+function LogoControl({
+	logo,
+	version
+}: {
+	readonly logo: LoaderData['logo'];
+	readonly version: number;
+}) {
 	const hintId = `${useId()}-hint`;
 	const photo = useLogoAddress();
 	return (
@@ -699,6 +718,7 @@ function LogoControl({ logo }: { readonly logo: LoaderData['logo'] }) {
 				src={logo?.src}
 				onSquared={photo.onCropped}
 				state={photo.state}
+				held={version === 0 ? NO_DETAILS : undefined}
 				onRemove={photo.onRemove}
 			/>
 		</fieldset>

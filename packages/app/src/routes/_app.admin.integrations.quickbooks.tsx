@@ -520,6 +520,7 @@ export default function QuickBooks({ loaderData: { quickbooks: screen } }: Route
 						<Step
 							name="connect"
 							label="Connect"
+							note={configured ? undefined : 'Finish Setup first.'}
 							standing={!configured ? 'locked' : lapsed ? 'trouble' : 'current'}
 						>
 							{turnedDown === null ? (
@@ -539,7 +540,12 @@ export default function QuickBooks({ loaderData: { quickbooks: screen } }: Route
 						</Step>
 					) : null}
 					{company === null ? (
-						<Step name="accounts" label="Accounts" standing="locked">
+						<Step
+							name="accounts"
+							label="Accounts"
+							note="Connect a company first."
+							standing="locked"
+						>
 							{/* a fold with nothing beneath it draws no caret and no lock. */}
 							<Stack />
 						</Step>
