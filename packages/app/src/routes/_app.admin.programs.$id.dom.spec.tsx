@@ -353,6 +353,43 @@ it('holds the archive through the redirect’s loading, and a second press posts
 	expect(posted).toEqual(['program-archive']);
 });
 
+it('hands focus back to the link that asked when the question is cancelled', async () => {
+	const Stub = createRoutesStub([
+		{
+			id: 'record',
+			path: '/admin/programs/:id',
+			handle,
+			loader: ({ request }) => record(new URL(request.url).searchParams.has('confirm'), null),
+			Component: () =>
+				createElement(Program as never, {
+					loaderData: useLoaderData(),
+					actionData: undefined,
+					params: { id: PROGRAM_ID },
+					matches: []
+				})
+		}
+	]);
+	const root = mount(
+		createElement(Stub, {
+			initialEntries: [`${RECORD}?confirm=archive`],
+			hydrationData: { loaderData: { record: record(true, null) } }
+		})
+	);
+	const link = (words: string) =>
+		[...root.querySelectorAll('a')].find((a) => a.textContent === words);
+	const cancel = link('Cancel');
+	if (cancel === undefined) throw new Error('the question drew no Cancel link');
+
+	await act(async () => cancel.click());
+	await act(async () => {
+		await new Promise((resolve) => setTimeout(resolve, 0));
+	});
+
+	const ask = link('Archive this program');
+	expect(ask).toBeDefined();
+	expect(document.activeElement).toBe(ask);
+});
+
 describe('the photo', () => {
 	it('puts an upload’s id in the box once it lands', async () => {
 		const { root } = screen();

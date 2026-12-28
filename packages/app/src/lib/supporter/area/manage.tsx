@@ -22,8 +22,8 @@ import { type SupporterAccount, SupporterShell, type SupporterOrg } from './shel
 import { usePressOnce } from './use-press-once';
 
 // /fundraise/pages/:id: one of the supporter's pages, with what it has raised, the link to share,
-// its gifts and the way to end it, in that order on a phone; wide, the total and the gifts stand in
-// the main column and the share and the end beside them.
+// its gifts and End campaign, in that order on a phone; wide, the share stands beside the total and
+// the gifts. End campaign is last at every width, and its dialog says what an end does.
 //
 // a page not published yet leads its presses with Publish my page, for a supporter whose confirm
 // link ran out, and says when a page left unpublished is deleted. while the organisation has
@@ -112,7 +112,6 @@ export function ManageFundraiser({
 	const state: PageState = pageState(page.status, page.hidden);
 	const badge = statusBadge(state, org.name);
 	const canEnd = state !== 'ended';
-	const consequence = endConsequence(page.publishedAt !== null && !page.hidden);
 	const hiddenNote =
 		page.hiddenNote === null ? null : (
 			<p>
@@ -280,30 +279,24 @@ export function ManageFundraiser({
 						onShowMore={onShowMoreGifts}
 					/>
 				</section>
-
-				{canEnd ? (
-					<section className="sa-plane sa-card sa-end" aria-labelledby="manage-end-heading">
-						<h2 className="sa-h2" id="manage-end-heading">
-							End this campaign
-						</h2>
-						<p className="sa-quiet">{consequence}</p>
-						<button
-							ref={endPress}
-							type="button"
-							className="ds-btn ds-btn-destructive-outline"
-							onClick={() => setAsking(true)}
-						>
-							End campaign
-						</button>
-					</section>
-				) : null}
 			</div>
+
+			{canEnd ? (
+				<button
+					ref={endPress}
+					type="button"
+					className="ds-btn ds-btn-destructive-outline sa-end"
+					onClick={() => setAsking(true)}
+				>
+					End campaign
+				</button>
+			) : null}
 
 			{asking && canEnd ? (
 				<EndDialog
 					title={page.title}
 					raised={raisedWords}
-					consequence={consequence}
+					consequence={endConsequence(page.publishedAt !== null && !page.hidden)}
 					refused={endRefused}
 					sending={ending}
 					onCancel={() => setAsking(false)}

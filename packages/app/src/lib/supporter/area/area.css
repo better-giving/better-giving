@@ -388,14 +388,18 @@
 	max-inline-size: var(--page-measure-lede);
 }
 
-/* wide, the total and the gifts in the main column and the share and the end beside them, each
-   column stacking on its own: the share spans the rows the total and the first of the gifts stand
-   in, so the gifts start under the total whatever the share's height, and the last row takes the
-   rest. a hidden page has no share, and its end stands at the top of its column. */
+/* the page's last press, as wide as its label. */
+.sa-end {
+	justify-self: start;
+}
+
+/* wide, the total and the gifts in the main column and the share beside them: the share spans the
+   rows both of them stand in, so the gifts start under the total whatever the share's height. a page
+   with no share keeps the one column. */
 @container page (min-width: 48rem) {
-	.sa-manage {
+	.sa-manage:has(> .sa-share) {
 		grid-template-columns: minmax(0, 1fr) var(--page-box);
-		grid-template-rows: auto auto 1fr;
+		grid-template-rows: auto 1fr;
 		column-gap: var(--page-col-gap);
 	}
 
@@ -408,15 +412,7 @@
 	}
 
 	.sa-gifts {
-		grid-area: 2 / 1 / span 2;
-	}
-
-	.sa-end {
-		grid-area: 3 / 2;
-	}
-
-	.sa-manage:not(:has(> .sa-share)) .sa-end {
-		grid-area: 1 / 2 / span 3;
+		grid-area: 2 / 1;
 	}
 }
 
