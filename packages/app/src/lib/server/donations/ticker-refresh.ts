@@ -15,10 +15,10 @@ import {
 // the stock step's ticker list, fetched from the SEC's two public files while the stock rail is on,
 // and handed whole to `replaceTickers` (./tickers.ts), which writes only the rows that changed. a
 // donor's ticker search fires it where the list held has gone a day without a change
-// (`refreshTickersOnRead`), and so does the Stocks Save on /admin/payments, which also fires it
-// where no list is held (`refreshTickersIfStale`). there is no timer. two runs may overlap, and
-// `replaceTickers` takes the second as it does the first. a host that serves many sites fetches the
-// files once and hands every site the same list as `source`.
+// (`refreshTickersOnRead`), and so does an Enable or Save on /admin/payments/stocks, which also
+// fires it where no list is held (`refreshTickersIfStale`). there is no timer. two runs may overlap,
+// and `replaceTickers` takes the second as it does the first. a host that serves many sites fetches
+// the files once and hands every site the same list as `source`.
 //
 // sec.gov answers 403 to a request whose User-Agent names no contact
 // (https://www.sec.gov/os/accessing-edgar-data), so the contact is `MAIL_FROM`
@@ -157,8 +157,8 @@ async function refresh(deps: TickerRefreshDeps, now: Date, onFailure: OnFailure)
 /**
  * `refreshTickers`, where no list has been stored or the one held has gone a day without a change:
  * a stock pledge on a ticker the list does not hold is refused (`mintPledge` in ./quote.ts), so the
- * Stocks Save on /admin/payments starts a fetch rather than leave every stock gift refused until a
- * donor's search finds the list stale. a list changed within the day is left. never throws.
+ * Enable or Save on /admin/payments/stocks starts a fetch rather than leave every stock gift refused
+ * until a donor's search finds the list stale. a list changed within the day is left. never throws.
  */
 export function refreshTickersIfStale(deps: TickerRefreshDeps, now: Date): Promise<void> {
 	return refreshIfStale(deps, now, tellOperator);

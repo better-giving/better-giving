@@ -23,9 +23,9 @@ import {
 import { resultFor, whichForm } from '../use-admin-form';
 import { type HeldBox, heldChoice, submittedBoxes, ticked, WaysToGiveList } from '../ways-to-give';
 
-// the payment methods, their order and how often a gift by each may be made, for the whole site, at
-// the top of /admin/payments (../../../routes/_app.admin.payments.tsx, whose action answers each
-// save).
+// the payment methods, their order and how often a gift by each may be made, for the whole site,
+// under the cards of /admin/payments (../../../routes/_app.admin.payments._index.tsx, whose action
+// answers each save).
 //
 // there is no Save: each change is on the screen at once and is saved behind it, one at a time, so
 // the last one made is the last one stored. one that is not stored is taken back, with why under the
@@ -92,8 +92,8 @@ function Choice({ offer, forms }: SiteWaysToGiveProps) {
 		const boxes = submittedBoxes(held, available);
 		asked.current = submittedChoice(boxes);
 		// the screen reads every processor's account again after a save. this one changes nothing on
-		// them, so it skips that read, except while another press on the screen is out: landing after
-		// that press, it would end the read the press asked for, so it asks for its own.
+		// them, so it skips that read, except while a press made on a service's own page is still out:
+		// landing after that press, it would end the read the press asked for, so it asks for its own.
 		save.submit(choiceBody(boxes), {
 			method: 'post',
 			defaultShouldRevalidate: pressed
@@ -115,7 +115,10 @@ function Choice({ offer, forms }: SiteWaysToGiveProps) {
 	const errorId = `${id}-refusal`;
 	return (
 		<section className="adm-ways" aria-labelledby={`${id}-heading`}>
-			<h2 id={`${id}-heading`}>Ways to give</h2>
+			<hgroup>
+				<h2 id={`${id}-heading`}>Order and how often</h2>
+				<p>Only payment methods set up above show here.</p>
+			</hgroup>
 			<WaysToGiveList
 				id={id}
 				labelledBy={`${id}-heading`}

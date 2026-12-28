@@ -16,7 +16,7 @@ export const CHARIOT_WEBHOOK_PATH = '/api/chariot/webhook';
 
 /**
  * the one event category this deployment's subscription is created for, as
- * packages/app/src/routes/_app.admin.payments.tsx draws it.
+ * packages/app/src/routes/_app.admin.payments.$processor.tsx draws it.
  *
  * a second spelling of one value: it matches `SETTLEMENT_CATEGORY` in
  * `packages/app/src/lib/server/payments/chariot.ts`, which the webhook settles on and the

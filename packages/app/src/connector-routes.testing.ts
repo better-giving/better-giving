@@ -18,7 +18,7 @@ import { deployedBindings, signInAsDeployer } from './staff-session.testing';
 export const ORIGIN = 'https://give.example';
 const PASSWORD = 'a-very-long-random-staff-password';
 // the notice secret is what hears a Stripe charge settle. `deployedBindings` leaves it unset so
-// the Payments screen can still say notices are unset (`_app.admin.payments.db.spec.ts`); a form
+// Stripe's page can still say notices are unset (`_app.admin.payments.$processor.db.spec.ts`); a form
 // is not served without it (`servedProcessors` in $lib/server/payments/factory.ts), so publishing
 // one live from here needs the value the other specs' `READY` fixtures carry.
 export const DEPLOYMENT = {

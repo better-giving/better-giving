@@ -28,23 +28,20 @@ import { webhookAddress } from './webhook-address';
 import { readWebhookRegistration, type WebhookRegistration } from './webhook-registration';
 import { type WebhookSecretStanding, webhookSecretStanding } from './webhook-secret';
 
-// where every payment processor this deployment holds keys for stands, as the dashboard's Payments
-// screen draws it (../../../routes/_app.admin.payments.tsx): one card per processor, and the rest
-// named as not set up.
+// where each payment processor stands, as the dashboard's Payments draws it: a line on every one,
+// set up or not (../../../routes/_app.admin.payments._index.tsx), and the whole of one on its own page
+// (../../../routes/_app.admin.payments.$processor.tsx).
 //
 // every reading goes through the payment port with the deployment's own keys — ./rail-chargeability.ts,
 // ./webhook-registration.ts, ./wallet-domains.ts and ./recurring-provision.ts — and is folded here
-// into what a card says. nothing is written down: every fact is on somebody else's account, and a
+// into what a page says. nothing is written down: every fact is on somebody else's account, and a
 // copy in a row would be a claim nothing here could tell had changed.
 //
-// **a read that could not be made is a state of its card and never of the page.** each card
-// carries the reads it lost and the port's sentence for the first of them, and every other card,
-// and every other reading on that card, is drawn as it came back.
+// **a read that could not be made is a state of its processor and never of the page.** each carries
+// the reads it lost and the port's sentence for the first of them, and every other processor, and
+// every other reading on that one, is drawn as it came back.
 
-/** a processor this deployment holds no keys for, under the name an operator knows it by. */
-export type UnsetProcessor = { readonly processor: ProcessorName; readonly label: string };
-
-/** one way of paying on a card's ledger. */
+/** one way of paying on a processor's ledger. */
 export type RailRow = {
 	readonly rail: string;
 	readonly label: string;
@@ -73,10 +70,13 @@ export type NoticesStanding = 'working' | 'unconfirmed' | 'unset' | 'failing';
 /** whether every hostname this deployment wants wallet buttons on draws them. */
 export type WalletsStanding = 'everywhere' | 'not_everywhere';
 
-/** the reads a card could not make, said once, and the port's sentence for the first of them. */
+/**
+ * the reads of a processor that could not be made, said once, and the port's sentence for the first
+ * of them.
+ */
 export type Unreadable = { readonly says: readonly string[]; readonly detail: string };
 
-/** one processor's card. `null` on a member is that reading having nothing to draw. */
+/** one set-up processor. `null` on a member is that reading having nothing to draw. */
 export type ProcessorCard = {
 	readonly processor: ProcessorName;
 	readonly label: string;
@@ -103,51 +103,79 @@ export type ProcessorCard = {
 	 * it (`paypalFeeRules` in ./fees.ts). `null` on every other processor, which has one rate.
 	 */
 	readonly charityRate: boolean | null;
-};
-
-export type PaymentsScreen = {
-	readonly cards: readonly ProcessorCard[];
-	readonly others: readonly UnsetProcessor[];
+	/** the one thing here that most needs a person, or `null` where nothing does. */
+	readonly attention: Attention | null;
 };
 
 /**
- * every card, changing nothing.
+ * what a set-up processor needs a person for, the worst alone:
  *
- * set up is the charge pair in `.env` (`chargingProcessors` in ../config/readiness.ts), the same
- * reading the setup line and the forms' go-live block take, so this screen and the block that links
- * here never disagree about whether a processor is there. a pair the factory will not build a client
- * from is still a card: its reads come back refused with the factory's sentence naming the value.
- *
- * the processors are read together and so are the reads inside each, because none waits on
- * another's answer and an operator is holding the screen open.
+ *   not_taking      — donation forms leave it out: its notice value is not in `.env`, or the account
+ *                     approves none of its ways of paying.
+ *   notices_failing — some or all of its notices never arrive here, or arrive and are turned away.
+ *   unreadable      — a read of the account was lost, so what it needs is not known.
+ *   recurring_unset — the item repeating gifts are collected against is missing or archived.
  */
-export async function readPaymentsScreen(
+export type Attention = 'not_taking' | 'notices_failing' | 'unreadable' | 'recurring_unset';
+
+/** one processor as the list of them draws it. `null` is set up, with nothing to do. */
+export type ProcessorStanding = {
+	readonly processor: ProcessorName;
+	readonly label: string;
+	readonly standing: 'not_set_up' | Attention | null;
+};
+
+/**
+ * every processor, set up or not, changing nothing.
+ *
+ * they are read together and so are the reads inside each, because none waits on another's answer
+ * and an operator is holding the screen open.
+ */
+export function readProcessorStandings(
 	env: unknown,
 	db: Db,
 	requestUrl: string
-): Promise<PaymentsScreen> {
-	const config = readConfigEnv(env);
-	const charging = chargingProcessors(config);
-	const processors = createPaymentProviders(env);
-	// the address a processor answers this deployment on is the request's own: no hostname is
-	// committed to this repository (AGENTS.md).
-	const origin = new URL(requestUrl).origin;
-	const asked = await walletHosts(env, db, requestUrl);
-	// a processor whose keys are set and to which no rail routes takes no gift here, so it is no card.
-	const routed = new Set(OFFERED_PAYMENT_METHODS.map((rail) => processors.forRail(rail).processor));
-	const drawn = charging.filter((name) => routed.has(name));
+): Promise<readonly ProcessorStanding[]> {
+	return Promise.all(
+		PROCESSOR_NAMES.map(async (processor) => {
+			const card = await readProcessorCard(env, db, requestUrl, processor);
+			return {
+				processor,
+				label: PROCESSOR_LABELS[processor],
+				standing: card === null ? 'not_set_up' : card.attention
+			};
+		})
+	);
+}
 
-	return {
-		cards: await Promise.all(
-			drawn.map((name) =>
-				readCard(env, config, db, name, processors.for(name), origin, asked.hosts)
-			)
-		),
-		others: PROCESSOR_NAMES.filter((name) => !charging.includes(name)).map((processor) => ({
-			processor,
-			label: PROCESSOR_LABELS[processor]
-		}))
-	};
+/**
+ * one processor's own page, changing nothing, or `null` where it is not set up.
+ *
+ * set up is the charge pair in `.env` (`chargingProcessors` in ../config/readiness.ts), the same
+ * reading the setup line and the forms' go-live block take, so these screens and the block that links
+ * here never disagree about whether a processor is there. a pair the factory will not build a client
+ * from is still set up: its reads come back refused with the factory's sentence naming the value.
+ */
+export async function readProcessorCard(
+	env: unknown,
+	db: Db,
+	requestUrl: string,
+	processor: ProcessorName
+): Promise<ProcessorCard | null> {
+	const config = readConfigEnv(env);
+	if (!chargingProcessors(config).includes(processor)) return null;
+	const { hosts } = await walletHosts(env, db, requestUrl);
+	return readCard(
+		env,
+		config,
+		db,
+		processor,
+		createPaymentProviders(env).for(processor),
+		// the address a processor answers this deployment on is the request's own: no hostname is
+		// committed to this repository (AGENTS.md).
+		new URL(requestUrl).origin,
+		hosts
+	);
 }
 
 async function readCard(
@@ -174,7 +202,7 @@ async function readCard(
 	const label = PROCESSOR_LABELS[processor];
 	const notices = noticesStanding(secret, registration, confirmed);
 
-	// in the order the card draws them, so the sentence names them as a reader meets them.
+	// in the order the page draws them, so the sentence names them as a reader meets them.
 	const lost: { says: string; detail: string }[] = [];
 	if (chargeability.state === 'unreadable') {
 		lost.push({ says: 'which ways of paying it can take', detail: chargeability.detail });
@@ -189,9 +217,10 @@ async function readCard(
 		});
 	}
 	if (recurring?.state === 'unreadable') {
-		lost.push({ says: 'whether repeating gifts are set up', detail: recurring.detail });
+		lost.push({ says: 'whether recurring gifts are set up', detail: recurring.detail });
 	}
 	const [first] = lost;
+	const standing = recurring === null || recurring.state === 'unreadable' ? null : recurring.state;
 
 	return {
 		processor,
@@ -207,10 +236,28 @@ async function readCard(
 			confirmation !== 'endpoint' || registration.state === 'unreadable'
 				? null
 				: registration.state === 'registered',
-		recurring: recurring === null || recurring.state === 'unreadable' ? null : recurring.state,
+		recurring: standing,
 		charityRate:
-			processor === 'paypal' ? paypalFeeRules(config) === PAYPAL_US_FEE_RULES_CHARITY : null
+			processor === 'paypal' ? paypalFeeRules(config) === PAYPAL_US_FEE_RULES_CHARITY : null,
+		attention:
+			notices === 'unset' || approvesNothing(chargeability)
+				? 'not_taking'
+				: notices === 'failing'
+					? 'notices_failing'
+					: first !== undefined
+						? 'unreadable'
+						: standing === 'absent' || standing === 'archived'
+							? 'recurring_unset'
+							: null
 	};
+}
+
+/** whether the account answered for its rails and approves none that is offered here. */
+function approvesNothing(chargeability: RailChargeability): boolean {
+	return (
+		chargeability.state === 'read' &&
+		!OFFERED_PAYMENT_METHODS.some((rail) => chargeability.rails[rail] === 'approved')
+	);
 }
 
 /**
@@ -254,7 +301,7 @@ function walletsStanding(domains: WalletDomainsReading): WalletsStanding | null 
  * ../donations/pending-crypto-read.ts).
  *
  * total over `ProcessorName`, so a processor added without an entry is a compile error rather than
- * a card reading a missing endpoint as a fault, or a set value as working.
+ * a page reading a missing endpoint as a fault, or a set value as working.
  */
 const NOTICES_CONFIRMED_BY: Readonly<
 	Record<ProcessorName, 'endpoint' | ((db: Db) => Promise<boolean>)>
@@ -267,7 +314,7 @@ const NOTICES_CONFIRMED_BY: Readonly<
 
 /**
  * the notices standing, most basic fault first, or `null` where the account could not be read —
- * which the card says once among the reads it lost.
+ * which the page says once among the reads it lost.
  *
  * an unset value is answered before anything on the account is looked at, because no endpoint makes
  * up for it. `confirmed` is the read of this deployment's rows on a processor that keeps no
