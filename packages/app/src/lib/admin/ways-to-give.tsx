@@ -149,6 +149,8 @@ export function WaysToGiveList({
 		pressed === null || pressed.placed !== placed || pressed.refused !== refused
 			? null
 			: heldBy(pressed.method, pressed.frequency);
+	// forgotten once it has nothing to say, so its words never come back without a press.
+	if (pressed !== null && told === null) setPressed(null);
 	const says = told?.why ?? refused;
 
 	const list = useRef<HTMLDivElement>(null);
@@ -163,7 +165,10 @@ export function WaysToGiveList({
 	// a save answers for the list as it goes out, so what a press was told before it goes.
 	useEffect(() => {
 		const form = list.current?.closest('form');
-		const clear = () => setPressed(null);
+		const clear = ({ submitter }: SubmitEvent) => {
+			// conform submits a row's Add and Remove and its own checks under this name, and saves nothing.
+			if (submitter?.getAttribute('name') !== '__intent__') setPressed(null);
+		};
 		form?.addEventListener('submit', clear);
 		return () => form?.removeEventListener('submit', clear);
 	}, []);
@@ -212,8 +217,8 @@ export function WaysToGiveList({
 				onCheck={(method, frequency, on) => change((now) => ticked(now, method, frequency, on))}
 				onMove={(from, to) => change((now) => moved(now, drawnOf(now, available), from, to))}
 			/>
-			{/* on the page from the start and empty, so its first words are read out, and drawn afresh on
-			    each press, so the same words are read out again. */}
+			{/* on the page from the start and empty, so its first words are read out. the words alone are
+			    drawn afresh on each press, so the same ones are read out again. */}
 			<div ref={message} id={errorId} className="adm-ways__under" role="status">
 				{says === undefined ? null : (
 					<Says key={pressed?.nth} note={told?.off === true}>
@@ -234,7 +239,7 @@ type Pressed = {
 	readonly nth: number;
 };
 
-/** what stands under the list: a note, or an error with what to do about it on a line of its own. */
+/** a note, or an error, whose text after a line break is what to do about it, drawn under it. */
 function Says({ note, children }: { readonly note: boolean; readonly children: string }) {
 	if (note) return <p className="ds-block-note adm-ways__says">{children}</p>;
 	const [wrong, toDo] = children.split('\n');

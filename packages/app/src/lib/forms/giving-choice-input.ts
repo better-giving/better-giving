@@ -222,7 +222,8 @@ const takes = ({ name, campaignId, givingChoice }: FormOnSite) => {
 
 /**
  * what a press on a tick is told where the tick is all `form` takes: the box says which it is. here
- * and in a refusal below, what to do about it stands on a line of its own.
+ * and in what `siteChoiceProblem` and `ownChoiceProblem` refuse with, what to do about it stands on
+ * a line of its own.
  */
 export function allFormTakes(form: FormOnSite): string {
 	return `This is ${takes(form)}`;

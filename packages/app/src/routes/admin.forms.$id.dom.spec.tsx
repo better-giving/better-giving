@@ -1308,13 +1308,20 @@ describe('the ways to give', () => {
 		expect(box(root, 'Crypto').checked).toBe(true);
 		expect(root.textContent).not.toContain('can’t be made with crypto');
 		expect(onDefault(root)).toBe(true);
+
+		type(root, 'benefit_description', 'two gala tickets');
+		type(root, 'benefit_value_minor', '30');
+		expect(box(root, 'Crypto').checked).toBe(false);
+		expect(root.textContent).not.toContain('can’t be made with crypto');
 	});
 
-	it('stop saying why a box can’t change once Save is pressed', async () => {
+	it('stop saying why a box can’t change once Save is pressed, and not before on Add an amount', async () => {
 		const { root, bodies } = formOver({}, true);
 
 		await press(box(root, 'Card'));
 		await press(box(root, 'PayPal', 'Monthly'));
+		expect(root.textContent).toContain('Gifts with a benefit are one-time only');
+		await press(buttonReading(root, 'Add an amount'));
 		expect(root.textContent).toContain('Gifts with a benefit are one-time only');
 
 		await press(saveIn(root, 'settings'));
