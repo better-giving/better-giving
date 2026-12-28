@@ -61,8 +61,8 @@ import { standardThanks } from './standard-thanks';
 // is not required for a cash gift either; it is what makes the document read as coming from
 // an institution.
 //
-// exactly one line of money is bold: what the gift came to. a sum stands under its parts, and a
-// gift that was not money states what was given right over its value.
+// exactly one line of money is bold throughout: what the gift came to. a sum stands under its
+// parts, and a gift that was not money states what was given right over its value.
 //
 // $250 is per contribution, never aggregated — a donor who gives $100 three times has no
 // $250 gift. so one template serves every size and there is no branch on amount for the

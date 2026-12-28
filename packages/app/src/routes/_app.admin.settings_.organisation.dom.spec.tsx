@@ -685,6 +685,7 @@ describe('the blocks', () => {
 
 		type(words, 'Come in March.');
 		await press(message, 'Save receipt message');
+		expect(message.textContent).toContain('Save the Organization section first.');
 		expect(asked.saves).toEqual([]);
 	});
 

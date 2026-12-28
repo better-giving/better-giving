@@ -82,8 +82,8 @@ export function formatMoney(minorUnits: number, currency: CurrencyUnit): string 
 }
 
 /**
- * `formatMoney` with the unit after the number, `100.00 USD`, as a receipt writes every figure: a
- * coin and a count of shares are named after theirs.
+ * `formatMoney` with the unit after the number, `100.00 USD`, as a receipt writes every figure,
+ * so money reads like an amount of a coin or a count of shares, whose unit also comes last.
  */
 export function formatFigure(minorUnits: number, currency: CurrencyUnit): string {
 	const money = formatMoney(minorUnits, currency);

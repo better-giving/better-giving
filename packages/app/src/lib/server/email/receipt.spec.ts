@@ -209,7 +209,7 @@ describe('renderReceipt — when it refuses', () => {
 	});
 
 	// a negative figure is the same contradiction from the other side, and would print a
-	// negative "value of what you received".
+	// negative estimated fair market value.
 	it('refuses a negative fair market value', async () => {
 		const result = await renderReceipt(
 			input({ contribution: { ...CONTRIBUTION, nonDeductibleMinor: -100 } })
@@ -220,7 +220,7 @@ describe('renderReceipt — when it refuses', () => {
 
 	/**
 	 * more received than paid is not a contribution, and nothing else refuses it: the receipt
-	 * prints a payment with a larger "value of what you received" beside it, under a disclosure
+	 * prints a payment with a larger estimated fair market value under it, over a disclosure
 	 * explaining that the deductible part is the excess of the first over the second.
 	 */
 	it('refuses a fair market value larger than the payment', async () => {
@@ -251,7 +251,7 @@ describe('renderReceipt — when it refuses', () => {
 	/**
 	 * a fee that leaves no donation under it is a donation row contradicting itself, and nothing
 	 * upstream stops it: `donation_fee_minor_check` asserts only `>= 0`, and the schema carries no
-	 * cross-column check by design. printed, it would thank the donor for nothing or less.
+	 * cross-column check by design. printed, it would state a donation of zero or less.
 	 */
 	it.each([
 		{ size: 'larger than', coveredFeeMinor: 6_000 },

@@ -5732,7 +5732,7 @@
 		gap: var(--admin-space-5);
 	}
 
-	/* a box's count beside the save, drawn while the box is typed in. it stands in the save's row and
+	/* a box's count beside the save, drawn while the box has focus. it stands in the save's row and
 	   not under the box because a press of the save takes the focus first: a line closing up between
 	   the two would move the button out from under the press. */
 	form:not(:has(textarea:focus)) .adm-cardsave > .adm-counter {

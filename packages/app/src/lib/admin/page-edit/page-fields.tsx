@@ -66,7 +66,7 @@ function ProgramPair({
 	);
 }
 
-/** "n/max" under a box, read with it. */
+/** "n/max" for a box, read with it. */
 export function Counter({ id, count, max }: { id: string; count: number; max: number }) {
 	return (
 		<p className="adm-hint adm-num adm-counter" id={id} data-over={count > max || undefined}>

@@ -188,7 +188,7 @@ export function SheetLayout({ title, children }: LayoutProps) {
 	);
 }
 
-/** the document itself, its type and ground on `body`'s cell. */
+/** the document itself, its type and its ground as `body` states them. */
 function Shell({ title, body, children }: LayoutProps & { readonly body: CSSProperties }) {
 	return (
 		<html dir="ltr" lang="en">

@@ -1854,10 +1854,10 @@ export const payment = sqliteTable(
 		 *
 		 * text, and never `real` or an integer: a coin amount has up to eighteen decimal places
 		 * and no fixed minor unit, so an integer column has no scale to agree on across coins and
-		 * a float column silently rounds the last digits a receipt quotes. it is never summed,
-		 * compared or booked in SQL — the books hold `amount_minor`, the dollar value at arrival —
-		 * so text costs nothing a query needs. canonical means one spelling per number (no
-		 * leading or trailing zeros, no exponent, no sign), so two rows naming the same amount
+		 * a float column silently rounds the last digits the gifts list and its export show. it is
+		 * never summed, compared or booked in SQL — the books hold `amount_minor`, the dollar value
+		 * at arrival — so text costs nothing a query needs. canonical means one spelling per number
+		 * (no leading or trailing zeros, no exponent, no sign), so two rows naming the same amount
 		 * store the same bytes; `payment_coin_amount_canonical_check` below holds that.
 		 */
 		coinAmount: text('coin_amount'),
