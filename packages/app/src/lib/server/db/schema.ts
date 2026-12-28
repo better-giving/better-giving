@@ -2329,7 +2329,8 @@ export const recurringPlan = sqliteTable(
 
 /**
  * the organization's own identity — the fundraiser's side of a receipt — and the brand colour,
- * social links and logo the console states beside it, which every donor page is drawn from.
+ * website, social links and logo the console states beside it, which every donor page is drawn
+ * from.
  *
  * this is receipt content, never a credential and never something the app is constructed from:
  * nothing fails to boot because it is unset. the deploy-time secrets rule is untouched — no Stripe
@@ -2462,7 +2463,13 @@ export const orgProfile = sqliteTable(
 		 * freed where nothing else names it, by the logo writes in ../org/queries.ts.
 		 */
 		logoImageId: text('logo_image_id').references(() => image.id),
-		bannerImageId: text('banner_image_id').references(() => image.id)
+		bannerImageId: text('banner_image_id').references(() => image.id),
+		/**
+		 * the organization's own website, `https:`; null for none. its shape is the parse's
+		 * (`readWebsite` in `@better-giving/operator/console/social-links`): drizzle-kit generates a
+		 * check added here as a table rebuild.
+		 */
+		website: text('website')
 	},
 	(t) => [
 		// the singleton constraint. `auth_signing_key_id_check` is the precedent.

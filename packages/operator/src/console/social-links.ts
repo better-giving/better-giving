@@ -1,8 +1,8 @@
 import { SOCIAL_PLATFORMS, type SocialLink, type SocialPlatform } from './org';
 import { MAX_SOCIAL_LINK } from './org-rules';
 
-// which platform a typed web address is on, and the list of them an organisation keeps — the whole
-// of both, in the one module every surface reads them from.
+// which platform a typed web address is on, the list of them an organisation keeps, and the address
+// of its own website — the whole of each, in the one module every surface reads them from.
 //
 // it is here for ./org-rules.ts's reason: the deployment parses every list it is sent
 // (`packages/app/src/lib/server/org/org-input.ts`) and the settings screen reads the same boxes in
@@ -62,10 +62,7 @@ export type SocialLinkReading =
 export function readSocialLink(typed: string): SocialLinkReading {
 	const address = typed.trim();
 	if (address.length > MAX_SOCIAL_LINK) {
-		return {
-			ok: false,
-			error: `This address is ${address.length} characters, over the ${MAX_SOCIAL_LINK}-character limit.`
-		};
+		return { ok: false, error: tooLong(address) };
 	}
 	const url = webAddress(address);
 	const platform = url && platformOf(url.hostname);
@@ -74,6 +71,9 @@ export function readSocialLink(typed: string): SocialLinkReading {
 	}
 	return { ok: true, link: { platform, href: url.href } };
 }
+
+const tooLong = (address: string) =>
+	`This address is ${address.length} characters, over the ${MAX_SOCIAL_LINK}-character limit.`;
 
 export type SocialBoxReading =
 	| { readonly ok: true; readonly link: SocialLink | null }
@@ -102,18 +102,50 @@ function platformOf(hostname: string): SocialPlatform | undefined {
 const SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:(?![0-9])/;
 
 function webAddress(address: string): URL | null {
+	const url = secureAddress(address);
+	if (url === null) return null;
+	url.username = '';
+	url.password = '';
+	url.port = '';
+	return url;
+}
+
+/** a typed web address with its scheme added where it carries none, and `https:` for `http:`. */
+function secureAddress(address: string): URL | null {
 	try {
 		const url = new URL(SCHEME.test(address) ? address : `https://${address}`);
 		if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
 		url.protocol = 'https:';
-		url.username = '';
-		url.password = '';
-		url.port = '';
 		return url;
 	} catch {
 		return null;
 	}
 }
+
+/** a host on the public web: a dot, and a last part that starts with a letter. */
+const PUBLIC_HOST = /\.[a-z][a-z0-9-]+$/;
+
+export type WebsiteReading =
+	| { readonly ok: true; readonly href: string | null }
+	| { readonly ok: false; readonly error: string };
+
+/**
+ * the organisation's own web address as typed: a blank is none, and an email address, a word or a
+ * sentence is refused. a bare host is stored without the slash `URL` ends it with.
+ */
+export function readWebsite(typed: string): WebsiteReading {
+	const address = typed.trim();
+	if (address === '') return { ok: true, href: null };
+	if (address.length > MAX_SOCIAL_LINK) return { ok: false, error: tooLong(address) };
+	const url = secureAddress(address);
+	if (url === null || url.username !== '' || !PUBLIC_HOST.test(url.hostname)) {
+		return { ok: false, error: 'Enter a web address, like example.org.' };
+	}
+	return { ok: true, href: url.href === `${url.origin}/` ? url.origin : url.href };
+}
+
+/** a stored website as a donor reads it: `example.org` for `https://www.example.org/about`. */
+export const websiteName = (href: string): string => new URL(href).hostname.replace(/^www\./, '');
 
 export type SocialLinksReading =
 	| { readonly ok: true; readonly links: readonly SocialLink[] }

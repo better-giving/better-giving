@@ -29,7 +29,8 @@ const ORG: OrgProfile = {
 	brandColour: null,
 	socialLinks: [],
 	logoImageId: null,
-	bannerImageId: null
+	bannerImageId: null,
+	website: null
 };
 
 const CONTRIBUTION: ReceiptContribution = {

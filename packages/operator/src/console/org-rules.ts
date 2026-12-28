@@ -51,7 +51,10 @@ export const MAX_LEGAL_NAME = 200;
 export const MAX_ADDRESS_LINE = 200;
 export const MAX_LOCALITY = 100;
 export const MAX_POSTAL_CODE = 20;
-/** one social link's address, measured trimmed — far past any profile's, short of a pasted page. */
+/**
+ * one social link's address, or the website's, measured trimmed — far past any real one, short of
+ * a pasted page.
+ */
 export const MAX_SOCIAL_LINK = 2000;
 /** the address Settings › Mail sends its test to. 320 is the RFC 5321 maximum. */
 export const MAX_EMAIL = 320;

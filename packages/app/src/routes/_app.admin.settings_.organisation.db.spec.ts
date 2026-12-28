@@ -71,7 +71,7 @@ async function storedProfile() {
 	return first<Record<string, unknown>>(
 		stmt(
 			`select legal_name, tax_id, address_line1, address_line2, city, region, postal_code, country,
-			 brand_colour, social_links, logo_image_id
+			 brand_colour, website, social_links, logo_image_id
 			 from org_profile`
 		)
 	);
@@ -103,6 +103,7 @@ const DETAILS = {
 };
 
 const SOCIAL = {
+	website: '',
 	facebook: '',
 	linkedin: '',
 	x: '',
@@ -256,29 +257,37 @@ describe('saving the organization’s details', () => {
 	});
 });
 
-describe('saving the social media', () => {
-	it('stores each platform’s link and leaves every other column', async () => {
+describe('saving the website and social media', () => {
+	it('stores the website and each platform’s link and leaves every other column', async () => {
 		const before = await storedProfile();
 
-		const response = await saveSocial({ youtube: 'youtu.be/abc', discord: 'discord.gg/hope' });
+		const response = await saveSocial({
+			website: 'www.hope.example',
+			youtube: 'youtu.be/abc',
+			discord: 'discord.gg/hope'
+		});
 
 		expect(response.status).toBe(303);
 		const stored = await storedProfile();
+		expect(stored?.website).toBe('https://www.hope.example');
 		expect(JSON.parse(String(stored?.social_links))).toEqual([
 			{ platform: 'youtube', href: 'https://youtu.be/abc' },
 			{ platform: 'discord', href: 'https://discord.gg/hope' }
 		]);
-		expect({ ...stored, social_links: null }).toEqual({ ...before, social_links: null });
+		const rest = { website: null, social_links: null };
+		expect({ ...stored, ...rest }).toEqual({ ...before, ...rest });
 	});
 
-	it('stores no links when every box is emptied', async () => {
+	it('stores no website and no links when every box is emptied', async () => {
 		await run(
-			stmt(`update org_profile set social_links = '[{"platform":"x","href":"https://x.com/h"}]'`)
+			stmt(
+				`update org_profile set website = 'https://hope.example', social_links = '[{"platform":"x","href":"https://x.com/h"}]'`
+			)
 		);
 
 		await saveSocial({});
 
-		expect((await storedProfile())?.social_links).toBe('[]');
+		expect(await storedProfile()).toMatchObject({ website: null, social_links: '[]' });
 	});
 
 	it('is refused before the organization is saved, naming what to save first', async () => {
@@ -293,13 +302,14 @@ describe('saving the social media', () => {
 		expect(await storedProfile()).toBeNull();
 	});
 
-	it('refuses another site’s address under the box it was typed in', async () => {
-		const response = await saveSocial({ facebook: 'https://example.org' });
+	it('refuses each wrong address under the box it was typed in', async () => {
+		const response = await saveSocial({ website: 'our site', facebook: 'https://example.org' });
 
 		expect(response.status).toBe(400);
-		expect((await refusal(response)).facebook).toEqual([
-			'https://example.org is not an address on Facebook.'
-		]);
+		expect(await refusal(response)).toEqual({
+			website: ['Enter a web address, like example.org.'],
+			facebook: ['https://example.org is not an address on Facebook.']
+		});
 	});
 });
 
@@ -320,7 +330,7 @@ describe('what the screen is drawn from', () => {
 	it('seeds every box each block states, an empty one as empty', async () => {
 		await run(
 			stmt(
-				`update org_profile set brand_colour = '#1f6feb',
+				`update org_profile set brand_colour = '#1f6feb', website = 'https://riverbank.example',
 				 social_links = '[{"platform":"x","href":"https://x.com/riverbank"}]'`
 			)
 		);
@@ -338,8 +348,12 @@ describe('what the screen is drawn from', () => {
 			country: 'US',
 			brand_colour: '#1f6feb'
 		});
-		// the box draws the scheme itself.
-		expect(read.social).toEqual({ ...SOCIAL, x: 'x.com/riverbank' });
+		// each box draws the scheme itself.
+		expect(read.social).toEqual({
+			...SOCIAL,
+			website: 'riverbank.example',
+			x: 'x.com/riverbank'
+		});
 	});
 
 	it('seeds empty boxes and no logo on a deployment with no profile', async () => {

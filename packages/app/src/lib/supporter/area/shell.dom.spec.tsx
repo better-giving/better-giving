@@ -46,6 +46,7 @@ describe('the supporter area’s site footer', () => {
 
 	it('links the email, then each social link, where they are set', () => {
 		const { root } = frame({
+			website: null,
 			email: 'hello@harborlight.org',
 			socialLinks: [{ platform: 'instagram', href: 'https://instagram.com/harborlight' }]
 		});

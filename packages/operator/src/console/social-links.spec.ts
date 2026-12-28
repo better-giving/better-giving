@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { readSocialBox, readSocialLink, readSocialLinks } from './social-links';
+import {
+	readSocialBox,
+	readSocialLink,
+	readSocialLinks,
+	readWebsite,
+	websiteName
+} from './social-links';
 
 describe('a social link as typed', () => {
 	it('is recognised by its host', () => {
@@ -140,5 +146,43 @@ describe('the list of social links as typed', () => {
 			error:
 				'https://example.org is not a Facebook, LinkedIn, X, Instagram, YouTube, TikTok or Discord address.'
 		});
+	});
+});
+
+describe('the organisation’s website as typed', () => {
+	it.each([
+		['example.org', 'https://example.org'],
+		['  https://example.org/  ', 'https://example.org'],
+		['http://www.example.org', 'https://www.example.org'],
+		['Example.ORG/About', 'https://example.org/About'],
+		['giving.example.co.uk/?lang=en', 'https://giving.example.co.uk/?lang=en']
+	])('stores %j as %s', (typed, href) => {
+		expect(readWebsite(typed)).toEqual({ ok: true, href });
+	});
+
+	it('is none where the box is blank', () => {
+		expect(readWebsite('  ')).toEqual({ ok: true, href: null });
+	});
+
+	it.each([
+		'hope',
+		'our site',
+		'hello@example.org',
+		'mailto:hello@example.org',
+		'javascript:alert(1)',
+		'ftp://example.org',
+		'127.0.0.1'
+	])('refuses %j', (typed) => {
+		expect(readWebsite(typed)).toEqual({
+			ok: false,
+			error: 'Enter a web address, like example.org.'
+		});
+	});
+
+	it.each([
+		['https://www.example.org/about', 'example.org'],
+		['https://giving.example.org', 'giving.example.org']
+	])('reads %s to a donor as %s', (href, name) => {
+		expect(websiteName(href)).toBe(name);
 	});
 });

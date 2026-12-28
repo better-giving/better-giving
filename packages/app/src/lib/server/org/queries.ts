@@ -7,7 +7,7 @@ import type {
 	OptionalOrgField,
 	ParsedOrgDetails,
 	ParsedOrgProfile,
-	ParsedOrgSocialLinks
+	ParsedOrgLinks
 } from './org-input';
 
 // every read and write of `org_profile`, so the table object never leaves this module — the same
@@ -85,8 +85,8 @@ export function orgProfileOf(rows: readonly OrgProfile[]): OrgProfile | null {
  * is already doing. it is also why the id is passed explicitly — the column has no
  * `$defaultFn` (the row is a singleton, not a uuidv7), so drizzle has nothing to supply.
  *
- * the UPDATE names every column a screen posts, including the nulls. that is what makes clearing a
- * field work: an operator who empties the tax id gets `null` written back rather than
+ * the UPDATE names every column `ParsedOrgProfile` holds, including the nulls. that is what makes
+ * clearing a field work: an operator who empties the tax id gets `null` written back rather than
  * yesterday's value quietly surviving because the key was absent from the set. `ParsedOrgProfile`
  * is total over those columns, so there is no "unspecified" to confuse with "cleared".
  *
@@ -94,8 +94,9 @@ export function orgProfileOf(rows: readonly OrgProfile[]): OrgProfile | null {
  * function preserves rather than states: nothing posts it (./org-input.ts), a fork writes it on
  * its own deployment and ./deductibility.ts is what reads it — so naming it in the set would clear
  * a fork's own wording on the next identity save. its absence from `set` is what leaves it alone,
- * and an INSERT here leaves it null, which reads as the standard wording. another is
- * `logo_image_id`, which has writes of its own below because a photo it replaces is freed with it.
+ * and an INSERT here leaves it null, which reads as the standard wording. `website` and
+ * `logo_image_id` have writes of their own below, the second because a photo it replaces is freed
+ * with it.
  *
  * `created_at` is left out of the update on purpose — it is the system time of the first
  * save and an upsert that refreshed it would erase when this deployment was set up.
@@ -215,15 +216,15 @@ export async function updateOrgDetails(
 	return written.length > 0 ? 'saved' : 'stale';
 }
 
-/** Social links need an existing profile with a legal name. */
-export async function updateOrgSocialLinks(
+/** the website and social links, which need an existing profile with a legal name. */
+export async function updateOrgLinks(
 	db: Db,
 	version: Date,
-	{ socialLinks }: ParsedOrgSocialLinks
+	{ website, socialLinks }: ParsedOrgLinks
 ): Promise<OrgSave> {
 	const written = await db
 		.update(orgProfile)
-		.set({ socialLinks, updatedAt: new Date(Math.max(Date.now(), version.getTime() + 1)) })
+		.set({ website, socialLinks, updatedAt: new Date(Math.max(Date.now(), version.getTime() + 1)) })
 		.where(and(eq(orgProfile.id, ORG_PROFILE_ID), eq(orgProfile.updatedAt, version)))
 		.returning({ id: orgProfile.id });
 	if (written.length > 0) return 'saved';

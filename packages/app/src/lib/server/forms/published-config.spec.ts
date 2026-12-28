@@ -96,6 +96,7 @@ function orgProfile(overrides: Partial<OrgProfile> = {}): OrgProfile {
 		socialLinks: [],
 		logoImageId: null,
 		bannerImageId: null,
+		website: null,
 		createdAt: new Date(0),
 		updatedAt: new Date(0),
 		...overrides
