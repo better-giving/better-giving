@@ -1,5 +1,4 @@
 import type { Frequency } from '@better-giving/form/v1';
-import { FieldMessage } from '@better-giving/operator/components/forms/FieldMessage';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useFetcher, useFetchers } from 'react-router';
 import type { FormRejection } from '$lib/forms/definition';
@@ -120,14 +119,14 @@ function Choice({ offer, forms }: SiteWaysToGiveProps) {
 			<WaysToGiveList
 				id={id}
 				labelledBy={`${id}-heading`}
-				errorId={refused === undefined ? undefined : errorId}
+				errorId={errorId}
+				refused={refused}
 				held={held}
 				available={available}
 				wallets={offer.wallets}
 				holds={holds}
 				onChange={setHeld}
 			/>
-			{refused === undefined ? null : <FieldMessage id={errorId}>{refused}</FieldMessage>}
 		</section>
 	);
 }

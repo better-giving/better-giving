@@ -5,7 +5,6 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { WHICH_FORM } from '$lib/forms/definition';
 import { chosen } from '$lib/forms/giving-choice.testing';
 import { type FormOnSite, SITE_CHOICE_FORM_ID } from '$lib/forms/giving-choice-input';
-import { toasts, withToasts } from '../toasts.testing';
 import { UNREACHED } from '../unreached';
 import { type SiteOfferDrawn, SiteWaysToGive } from './site-ways-to-give';
 
@@ -94,9 +93,7 @@ function mount(Stub: ReturnType<typeof createRoutesStub>) {
 	const root = document.createElement('div');
 	document.body.appendChild(root);
 	const mounted = createRoot(root);
-	act(() =>
-		mounted.render(withToasts(createElement(Stub, { initialEntries: ['/admin/payments'] })))
-	);
+	act(() => mounted.render(createElement(Stub, { initialEntries: ['/admin/payments'] })));
 	onTestFinished(() => {
 		act(() => mounted.unmount());
 		root.remove();
@@ -394,9 +391,25 @@ it('leaves a method turned off unticked at a frequency that is set up after', as
 	expect(sent(posted[1])).toEqual(['card:one_time', 'card:monthly']);
 });
 
+/** what the list is described by, a line each, and nothing where nothing stands under it. */
+const under = (root: HTMLElement) => {
+	const id = root.querySelector('ul')?.getAttribute('aria-describedby');
+	return [...root.querySelectorAll(`[id="${id}"] p`)].map((line) => line.textContent);
+};
+
 describe('a box that cannot change', () => {
 	const held = (root: HTMLElement, method: string, often?: string) =>
 		box(root, method, often).getAttribute('aria-disabled') === 'true';
+	const gala = {
+		name: 'Spring gala',
+		campaignId: null,
+		givingChoice: chosen(['paypal']),
+		givesBack: false
+	};
+	const galaSays = [
+		'This is all the Spring gala form takes.',
+		'Add another way to give there first.'
+	];
 
 	it('is the last one ticked, and a press on it says why and saves nothing', async () => {
 		const { root, posted } = screen({ ...OFFER, choice: chosen(['card', 'venmo']) });
@@ -408,27 +421,71 @@ describe('a box that cannot change', () => {
 		expect(held(root, 'Venmo')).toBe(false);
 
 		await tick(root, 'Card');
-		expect(await toasts()).toEqual(['Donors need at least one way to give']);
+		expect(under(root)).toEqual(['Donors need at least one way to give']);
 		expect(box(root, 'Card').checked).toBe(true);
 		expect(posted).toHaveLength(1);
+
+		await tick(root, 'Venmo');
+		expect(under(root)).toEqual([]);
 	});
 
 	it('is all that a form takes, and a press on it says which', async () => {
-		const gala = {
-			name: 'Spring gala',
-			campaignId: null,
-			givingChoice: chosen(['paypal']),
-			givesBack: false
-		};
 		const { root, posted } = screen(OFFER, saved, [gala]);
 		expect(held(root, 'PayPal')).toBe(true);
 		expect(held(root, 'PayPal', 'Monthly')).toBe(false);
 
 		await tick(root, 'PayPal');
-		expect(await toasts()).toEqual([
-			'This is all the Spring gala form takes. Add another way to give there first.'
-		]);
+		expect(under(root)).toEqual(galaSays);
 		expect(posted).toHaveLength(0);
+
+		await tick(root, 'Crypto');
+		expect(held(root, 'PayPal')).toBe(true);
+		expect(under(root)).toEqual([]);
+	});
+
+	it('shares its place under the list with a refused save, the later one standing', async () => {
+		const answers: ((answer: unknown) => void)[] = [];
+		const { root } = screen(OFFER, () => new Promise((resolve) => answers.push(resolve)), [gala]);
+
+		await tick(root, 'Venmo');
+		await tick(root, 'PayPal');
+		expect(under(root)).toEqual(galaSays);
+
+		answers.shift()?.(refusal({ '': [UNREACHED] }, 503));
+		await settle();
+		expect(held(root, 'PayPal')).toBe(true);
+		expect(under(root)).toEqual([UNREACHED]);
+
+		await tick(root, 'PayPal');
+		expect(under(root)).toEqual(galaSays);
+	});
+
+	it('is read out from a region that stood empty, and again on a second press', async () => {
+		const { root } = screen({ ...OFFER, choice: chosen(['card']) });
+		const why = 'Donors need at least one way to give';
+		// the list's own region, which tells of a moved row, has no id.
+		const region = root.querySelector('[role="status"][id]');
+		expect(region?.textContent).toBe('');
+
+		await tick(root, 'Card');
+		expect(region?.textContent).toBe(why);
+		const said = region?.firstChild;
+
+		// a screen reader says nothing of words left as they were.
+		await tick(root, 'Card');
+		expect(region?.textContent).toBe(why);
+		expect(region?.firstChild).not.toBe(said);
+	});
+
+	it('brings what it says into view, which can stand below a small window', async () => {
+		const shown: (string | null)[] = [];
+		vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+			shown.push(this.textContent);
+		});
+		const { root } = screen({ ...OFFER, choice: chosen(['card']) });
+
+		await tick(root, 'Card');
+		expect(shown).toEqual(['Donors need at least one way to give']);
 	});
 });
 

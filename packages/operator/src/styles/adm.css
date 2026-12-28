@@ -3039,6 +3039,24 @@
 		margin-block-end: var(--admin-space-6);
 	}
 
+	/* what stands under the list, brought into view with room under it. */
+	.adm-ways__under {
+		scroll-margin-block-end: var(--admin-space-7);
+	}
+
+	.adm-ways__says {
+		margin-block-start: var(--admin-space-4);
+	}
+
+	.adm-ways__says > .adm-field__error {
+		margin-block-start: 0;
+	}
+
+	/* one line of it fits the room between the list and the first card, which stays where it is. */
+	.adm-ways:has(> h2):has(.adm-ways__says) {
+		margin-block-end: calc(-1 * var(--admin-space-5));
+	}
+
 	/* a name may run into the empty side of the first box's cell, up to 12px short of the box
 	   (--ds-sortable-overlap in ../registry/styles/sortable-list-css.usage.md). that side is as wide
 	   as the column's heading makes it. */

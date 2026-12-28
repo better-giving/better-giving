@@ -217,10 +217,14 @@ const takes = ({ name, campaignId, givingChoice }: FormOnSite) => {
 	const named = name.toLowerCase().endsWith(` ${kind}`) ? name : `${name} ${kind}`;
 	// one that follows the site has no ways to give of its own to add to, only the site's under
 	// Payments.
-	return `all the ${named} takes. Add another way to give ${givingChoice === null ? '' : 'there '}first.`;
+	return `all the ${named} takes.\nAdd another way to give ${givingChoice === null ? '' : 'there '}first.`;
 };
 
-/** what a press on a tick is told where the tick is all `form` takes: the box says which it is. */
+/**
+ * what a press on a tick is told where the tick is all `form` takes: the box says which it is. here
+ * and in what `siteChoiceProblem` and `ownChoiceProblem` refuse with, what to do about it stands on
+ * a line of its own.
+ */
 export function allFormTakes(form: FormOnSite): string {
 	return `This is ${takes(form)}`;
 }
@@ -272,7 +276,7 @@ export function ownChoiceProblem(
 	return {
 		refused:
 			taking.length === 0
-				? `None of these can be given on a ${owner} with a benefit. Take the benefit off.`
+				? `None of these can be given on a ${owner} with a benefit.\nTake the benefit off.`
 				: `A ${owner} with a benefit needs one-time gifts by ${oneOf.format(namesOf(taking.map(({ method }) => method)))}`
 	};
 }
