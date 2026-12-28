@@ -1,11 +1,12 @@
 import { type Frequency, PAYMENT_METHOD_LABELS } from '@better-giving/form/v1';
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { FieldMessage } from '@better-giving/operator/components/forms/FieldMessage';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
 	type ChoosableMethod,
 	drawsChoice,
 	type GivingChoice,
+	leavesNoGift,
 	narrowed,
 	takesWithBenefit
 } from '$lib/forms/giving-choice';
@@ -15,6 +16,19 @@ import { drawnOf, type HeldBox, heldChoice, submittedBoxes, WaysToGiveList } fro
 // the payment methods and how often on one donation form, chosen from what the site offers. a group
 // of the form's settings or of its campaign's donation box, saved by their Save: a form left on the
 // site's choice stores none of its own, so what changes under Payments reaches it.
+
+/** what the list's elements are named from. a screen draws one list. */
+const LIST_ID = 'ways-to-give';
+
+/** brings the reader to the first One-time box in the list among `methods`. */
+export function focusOneTime(methods: readonly ChoosableMethod[]) {
+	const box = document.querySelector<HTMLElement>(
+		methods.map((method) => `#${LIST_ID}-${method}-one_time`).join()
+	);
+	box?.scrollIntoView({ block: 'center' });
+	// the ring is drawn after a mouse press too: it is all that marks the box the press led to.
+	box?.focus({ preventScroll: true, focusVisible: true });
+}
 
 export type FormWaysToGiveProps = {
 	readonly giving: FormGiving;
@@ -31,6 +45,10 @@ export type FormWaysToGiveProps = {
 	readonly onChanged: (changed: boolean) => void;
 	/** told whether a Monthly box is ticked, one a benefit holds included, and true as the list goes. */
 	readonly onMonthly?: ((taken: boolean) => void) | undefined;
+	/**
+	 * told whether a One-time box a benefit can go with is ticked, and true once the list is taken away.
+	 */
+	readonly onTakesBenefit?: ((takes: boolean) => void) | undefined;
 	/** told of a change to a refused choice, which the refusal is no longer about. */
 	readonly onAnswered: () => void;
 };
@@ -51,10 +69,11 @@ function Choice({
 	answer,
 	onChanged,
 	onMonthly,
+	onTakesBenefit,
 	onAnswered
 }: FormWaysToGiveProps) {
 	const { offered, wallets, own } = giving;
-	const id = useId();
+	const id = LIST_ID;
 	const siteOrder = offered.map(({ method }) => method);
 	const [seed] = useState(() => heldChoice(own, siteOrder));
 	const [held, setHeld] = useState(seed);
@@ -94,6 +113,11 @@ function Choice({
 		onMonthly?.(monthly);
 		return () => onMonthly?.(true);
 	}, [monthly, onMonthly]);
+	const takesBenefit = !leavesNoGift(drawnOf(held, offered), true);
+	useEffect(() => {
+		onTakesBenefit?.(takesBenefit);
+		return () => onTakesBenefit?.(true);
+	}, [takesBenefit, onTakesBenefit]);
 
 	const holds = (method: ChoosableMethod, frequency: Frequency): HeldBox | null =>
 		!givesBack || takesWithBenefit(method, frequency)

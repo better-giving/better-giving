@@ -55,6 +55,7 @@
 		"./components/forms/Field": "./src/components/forms/Field.jsx",
 		"./components/forms/FieldMessage": "./src/components/forms/FieldMessage.jsx",
 		"./components/forms/InputGroup": "./src/components/forms/InputGroup.jsx",
+		"./components/forms/LockedSection": "./src/components/forms/LockedSection.jsx",
 		"./components/forms/PairedFieldset": "./src/components/forms/PairedFieldset.jsx",
 		"./components/forms/RangeSlider": "./src/components/forms/RangeSlider.jsx",
 		"./components/forms/RepeatingRows": "./src/components/forms/RepeatingRows.jsx",
@@ -133,6 +134,7 @@
 			"types": "./src/registry-types/sortable-list-css.d.ts",
 			"default": "./src/registry/styles/sortable-list-css.js"
 		},
+		"./registry/styles/locked-section-css.css": "./src/registry/styles/locked-section-css.css",
 		"./registry/styles/payment-logos/apple.svg": "./src/registry/styles/payment-logos/apple.svg",
 		"./registry/styles/payment-logos/bitcoin.svg": "./src/registry/styles/payment-logos/bitcoin.svg",
 		"./registry/styles/payment-logos/chariot.svg": "./src/registry/styles/payment-logos/chariot.svg",

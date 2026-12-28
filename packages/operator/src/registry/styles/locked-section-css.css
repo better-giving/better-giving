@@ -1,0 +1,151 @@
+/* the registry's locked section as plain css, no tailwind: a frosted pane over
+   fields that can't be used yet, saying what they need and giving one way out.
+   it has no React side to compare against: locked-section-css.test.tsx holds
+   the fill, the words and the lock to the tokens the usage note names, in light
+   and dark, for the default and example themes. reads only the variables the
+   `variables` item declares; the action is a button-css button.
+
+   the spacing step, the type sizes, the weights and the column width live only
+   in tailwind's theme; they are declared here under ds- names with the same
+   values, and the test holds them equal. */
+
+/* the body and the pane share one cell, so the taller of the two sets the
+   height and neither is cut */
+.ds-locked {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ds-locked-body,
+.ds-locked-pane {
+  grid-area: 1 / 1;
+  min-inline-size: 0;
+}
+/* both are layers of their own, so the pane paints over the body whatever
+   z-index a field has, and still does when it is solid */
+.ds-locked-body[inert],
+.ds-locked-pane {
+  isolation: isolate;
+}
+
+.ds-locked-pane {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
+  --ds-text-sm-lh: calc(1.25 / 0.875);
+  --ds-font-weight-normal: 400;
+  --ds-container-md: calc(28 * var(--ds-rem, 1rem));
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: safe center;
+  align-content: safe center;
+  padding: calc(var(--ds-spacing) * 8) calc(var(--ds-spacing) * 4);
+  background-color: var(--gray-3);
+  color: var(--gray-11);
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+  font-weight: var(--ds-font-weight-normal);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+/* the frost; a browser without the blur keeps the solid fill above */
+@supports (backdrop-filter: blur(8px)) or (-webkit-backdrop-filter: blur(8px)) {
+  .ds-locked-pane {
+    background-color: color-mix(in oklab, var(--gray-3) 60%, transparent);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
+}
+/* forced colors swap a fill's color but keep its transparency, so there the
+   pane turns solid too */
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .ds-locked-pane {
+    background-color: var(--gray-3);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* outside a card the pane draws the section's edge. the section is clipped to
+   the same corner, so a field under the pane doesn't show past the curve */
+.ds-locked-pane-framed {
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-control);
+}
+.ds-locked:has(> .ds-locked-pane-framed) {
+  overflow: clip;
+  border-radius: var(--radius-control);
+}
+
+.ds-locked-icon {
+  inline-size: calc(var(--ds-spacing) * 5);
+  block-size: calc(var(--ds-spacing) * 5);
+  margin-block-end: calc(var(--ds-spacing) * 3);
+}
+/* the need leads: a size up and the stronger ink. the names, their marks and the
+   lock keep the pane's gray-11 */
+.ds-locked-need {
+  --ds-text-base: calc(1 * var(--ds-rem, 1rem));
+  --ds-text-base-lh: calc(1.5 / 1);
+  --ds-font-weight-semibold: 600;
+  margin: 0;
+  max-inline-size: var(--ds-container-md);
+  color: var(--gray-12);
+  font-family: var(--font-display);
+  font-size: var(--ds-text-base);
+  line-height: var(--ds-text-base-lh);
+  font-weight: var(--ds-font-weight-semibold);
+  text-wrap: balance;
+}
+
+.ds-locked-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: safe center;
+  gap: calc(var(--ds-spacing) * 2) calc(var(--ds-spacing) * 5);
+  margin: calc(var(--ds-spacing) * 2.5) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ds-locked-item {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(var(--ds-spacing) * 1.5);
+  min-inline-size: 0;
+}
+/* 16px, centred on the first line, so it stays there when a name wraps */
+.ds-locked-item > :is(svg, img) {
+  flex: none;
+  inline-size: calc(var(--ds-spacing) * 4);
+  block-size: calc(var(--ds-spacing) * 4);
+  margin-block-start: calc((1lh - var(--ds-spacing) * 4) / 2);
+  object-fit: contain;
+}
+
+/* a group of its own: 32px under the message, whose own gaps down the pane are
+   12px or less */
+.ds-locked-action {
+  margin: calc(var(--ds-spacing) * 8) 0 0;
+}
+/* the note is the need's second line */
+.ds-locked-note {
+  margin: calc(var(--ds-spacing) * 2.5) 0 0;
+  max-inline-size: var(--ds-container-md);
+  text-wrap: balance;
+}
+/* under a list it stands where the action would, stronger than the names */
+.ds-locked-list + .ds-locked-note {
+  margin-block-start: calc(var(--ds-spacing) * 8);
+  color: var(--gray-12);
+}
+
+/* on a phone the names line up in two columns and the action is 44px */
+@media (width < 40rem) {
+  .ds-locked-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, auto));
+    text-align: start;
+  }
+  .ds-locked-pane > .ds-locked-action {
+    min-block-size: calc(var(--ds-spacing) * 11);
+  }
+}

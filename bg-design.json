@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/operator/src/registry",
-  "registryVersion": "11.5.0",
+  "registryVersion": "11.6.0",
   "items": {
     "app-shell-css": {
       "version": "4.1.0",
@@ -141,6 +141,13 @@
       "files": {
         "styles/list-row-css.css": "447d424435d815a42ce9947c0b03455e4ac6645c08e62df64e93d3e4d49dde16",
         "styles/list-row-css.usage.md": "f476f1f8c93417b339230336714def7d1e71f9048cea4310314821bcfcd589fc"
+      }
+    },
+    "locked-section-css": {
+      "version": "1.0.0",
+      "files": {
+        "styles/locked-section-css.css": "4f376e52c1fafd5552627cf82d685eb770cd6b7b577a28bb392d8ceefaf5aaff",
+        "styles/locked-section-css.usage.md": "d74abbb15ed739c8c5d8b044c67d9396ad67abd5a985e8450f903d5bce641d83"
       }
     },
     "menu-css": {

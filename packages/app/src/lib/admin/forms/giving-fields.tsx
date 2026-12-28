@@ -1,5 +1,6 @@
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { FieldMessage } from '@better-giving/operator/components/forms/FieldMessage';
+import type { SectionLock } from '@better-giving/operator/components/forms/LockedSection';
 import { RangeSlider } from '@better-giving/operator/components/forms/RangeSlider';
 import {
 	RepeatingRows,
@@ -278,6 +279,8 @@ type FormGivingFieldsProps = {
 	 * `FORM_BENEFIT_FIELDS` in `$lib/forms/input-schema.ts` says why.
 	 */
 	readonly benefit?: { readonly benefit_description: Box; readonly benefit_value_minor: Box };
+	/** what the benefit waits on (./benefit-lock.tsx). */
+	readonly benefitLock?: SectionLock | undefined;
 	/** the amounts group, which is a list of boxes rather than one. */
 	readonly amounts: AmountRows;
 	/** the currency the form charges in, whose mark stands before every figure. */
@@ -290,6 +293,7 @@ type FormGivingFieldsProps = {
 export function FormGivingFields({
 	boxes,
 	benefit,
+	benefitLock,
 	amounts,
 	currency,
 	homePage = false,
@@ -639,6 +643,7 @@ export function FormGivingFields({
 						boxes={benefit}
 						currency={currency}
 						hint={BENEFIT_LIMITS}
+						lock={benefitLock}
 					/>
 				) : null}
 			</Groups>

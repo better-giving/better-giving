@@ -37,7 +37,7 @@ export function MethodMark({
 	className
 }: {
 	readonly method: ChoosableMethod;
-	readonly className: string;
+	readonly className?: string;
 }) {
 	const mark = MARKS[method];
 	return 'glyph' in mark ? (

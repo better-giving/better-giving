@@ -396,6 +396,7 @@ describe('Settings', () => {
 	});
 
 	it('gives a campaign ways to give of its own, keeps them, and puts it back on the site’s', async () => {
+		onTestFinished(async () => void (await client.execute('delete from giving_choice')));
 		const pageId = await insertPage(db, 'campaign');
 		const settings = (fields: [string, string][]) =>
 			press(pageId, EDIT_FORMS.campaignSettings, fields);
@@ -404,6 +405,8 @@ describe('Settings', () => {
 
 		expect(await settings(OWN_WAYS(own, offered))).toEqual({ saved: 'campaign-settings' });
 		expect((await stored(pageId)).owned.givingChoice).toEqual(own);
+		// Payments has since turned all of them off, and a save that keeps the choice still goes through.
+		await saveGivingChoice(db, chosen(['daf']));
 		expect(await settings(SETTINGS_BOXES({ giving_choice: 'kept', dedication_on: 'on' }))).toEqual({
 			saved: 'campaign-settings'
 		});

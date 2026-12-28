@@ -162,7 +162,7 @@ export function choiceSaved(
 	if (submitted.giving_choice === 'site') return null;
 	if (submitted.giving_choice === 'kept') return stored;
 	const choice = submittedChoice(submitted);
-	// a form with none stored starts from the site's, with every method its screen did not draw off.
+	// a form with none stored starts from the site's, with the methods its screen did not draw turned off.
 	const prior =
 		stored ??
 		(site ?? EVERY_WAY_TO_GIVE).map((way) => {

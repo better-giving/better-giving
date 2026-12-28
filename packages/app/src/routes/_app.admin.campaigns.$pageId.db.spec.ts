@@ -8,9 +8,10 @@ import { createDb, type Db } from '$lib/server/db/client';
 import { form as formTable, page } from '$lib/server/db/schema';
 import { createCampaign, readServedCampaign } from '$lib/server/pages/campaign';
 import { insertPage } from '$lib/server/pages/page-row.testing';
-import { ORIGIN, signIn } from '../program-routes.testing';
+import { ORIGIN, PASSWORD, signIn } from '../program-routes.testing';
 import { finishedDeployment } from '../page-routes.testing';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
+import { signInAsMember } from '../staff-session.testing';
 import * as layout from './_app';
 import * as editor from './_app.admin.campaigns.$pageId';
 import * as list from './_app.admin.campaigns._index';
@@ -72,8 +73,8 @@ async function stored(pageId: string) {
 }
 
 /** the edit page as a load draws it. */
-const open = (pageId: string) =>
-	request(new Request(`${ORIGIN}/admin/campaigns/${pageId}`, { headers: { cookie: session } }), {
+const open = (pageId: string, cookie = session) =>
+	request(new Request(`${ORIGIN}/admin/campaigns/${pageId}`, { headers: { cookie } }), {
 		env: bindings
 	});
 
@@ -175,6 +176,14 @@ describe('the edit page', () => {
 		expect(await (await open(pageId)).json()).toMatchObject({
 			status: { state: 'ended', published: true, endable: false, deletable: false }
 		});
+	});
+
+	it('says whether the viewer is the deployer, the only one who can open Payments', async () => {
+		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'live');
+		const member = await signInAsMember(db, { env: bindings, password: PASSWORD, origin: ORIGIN });
+
+		expect(await (await open(pageId)).json()).toMatchObject({ deployer: true });
+		expect(await (await open(pageId, member)).json()).toMatchObject({ deployer: false });
 	});
 
 	it('answers 404 for the Donation page and for an id no page has', async () => {

@@ -10,7 +10,7 @@ export function Glyph({
 }: {
 	readonly name: GlyphName;
 	/** the rule that sizes it, where the control it stands in does not. */
-	readonly className?: string;
+	readonly className?: string | undefined;
 }) {
 	return (
 		<svg

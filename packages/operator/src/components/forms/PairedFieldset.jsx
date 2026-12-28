@@ -1,7 +1,9 @@
 import { FieldMessage } from './FieldMessage.jsx';
+import { LockedSection, useSectionLock } from './LockedSection.jsx';
 
 /**
  * @import { ReactNode } from 'react'
+ * @import { SectionLock } from './LockedSection.jsx'
  */
 
 /**
@@ -15,6 +17,7 @@ import { FieldMessage } from './FieldMessage.jsx';
  * @property {ReactNode} [hint]
  * @property {ReactNode} [error] the pair's, and it sits after both boxes.
  * @property {boolean | undefined} [side]
+ * @property {SectionLock | undefined} [lock] what the pair waits on, drawn over all of it but its legend.
  * @property {ReactNode} [children]
  */
 
@@ -25,10 +28,10 @@ import { FieldMessage } from './FieldMessage.jsx';
    box has to point at: a box marked refused from out here draws the border and says nothing, and
    the sentence it is refused by is the one down here. */
 /** @param {PairedFieldsetProps} props */
-export function PairedFieldset({ id, legend, hint, error, side = false, children }) {
-	return (
-		<fieldset className="adm-fieldset">
-			{legend ? <legend className="adm-fieldset__legend">{legend}</legend> : null}
+export function PairedFieldset({ id, legend, hint, error, side = false, lock, children }) {
+	const [locked, focus] = useSectionLock(lock);
+	const body = (
+		<>
 			{hint ? (
 				<p className="adm-hint" id={`${id}-hint`}>
 					{hint}
@@ -38,6 +41,18 @@ export function PairedFieldset({ id, legend, hint, error, side = false, children
 			{/* the one live region on the pair, for ./FieldMessage.jsx's reason: a refusal is what a
 			    press answered with. */}
 			{error ? <FieldMessage id={`${id}-err`}>{error}</FieldMessage> : null}
+		</>
+	);
+	return (
+		<fieldset className="adm-fieldset" {...focus}>
+			{legend ? <legend className="adm-fieldset__legend">{legend}</legend> : null}
+			{locked === undefined ? (
+				body
+			) : (
+				<LockedSection lock={locked} className="adm-fieldset" framed>
+					{body}
+				</LockedSection>
+			)}
 		</fieldset>
 	);
 }
