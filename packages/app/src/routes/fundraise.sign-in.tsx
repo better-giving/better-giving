@@ -20,8 +20,9 @@ import type { Route } from './+types/fundraise.sign-in';
 // Manage your campaigns: a supporter asks for a sign-in link by the address they started with.
 // `request-link` answers the same for every address, known or not — on to Check your email — and
 // the lookup and the mail run after the answer (`requestSignInLink` in
-// $lib/server/supporters/links.ts). over the caller's or the address's limit it is the too-many
-// state, here.
+// $lib/server/supporters/links.ts). over the caller's own limit it is the too-many state, here;
+// over the address's it is Check your email too, with nothing mailed, so no answer says how often
+// anyone else asked.
 //
 // a link that no longer opens lands here too (./fundraise.open.tsx), as does a resend over its
 // limit (./fundraise.sent.tsx), each with a flash saying which ($lib/server/flash.ts).

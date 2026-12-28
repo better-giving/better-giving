@@ -24,7 +24,7 @@ export type FundraiserListing = Raised & {
 	readonly status: SupporterPageStatus;
 	readonly hidden: boolean;
 	readonly hiddenNote: string | null;
-	/** whether its confirm link was ever opened: a page never published has no public face. */
+	/** whether its supporter ever published it: a page never published has no public face. */
 	readonly published: boolean;
 	readonly createdAt: Date;
 	/** when it ended; null for one that has not. */
@@ -106,7 +106,7 @@ export async function listAllFundraisers(
 /**
  * a fundraiser as staff's list is handed it, by the screen's loader and by Load more alike. View goes
  * to the public address, or to the staff preview for a page the public cannot see: hidden, or never
- * published by its confirm link.
+ * published.
  */
 export function listedRow(page: FundraiserListing) {
 	const unseen = page.hidden || !page.published;

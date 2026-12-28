@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client } from '$lib/server/db/database.testing';
 import { WHICH_FORM } from '$lib/forms/definition';
@@ -31,6 +31,7 @@ import * as donate from './_index';
 import * as start from './fundraise._index';
 import * as edit from './fundraise.pages.$id.edit';
 import * as open from './fundraise.open';
+import * as list from './fundraise.pages._index';
 import * as manage from './fundraise.pages.$id._index';
 import * as sent from './fundraise.sent';
 import * as signIn from './fundraise.sign-in';
@@ -125,6 +126,70 @@ describe('starting a fundraiser and opening its confirm link', () => {
 			kind: 'live',
 			fundraiser: { title: 'Run for the shelter', name: 'Maya Rivera', raisedMinor: 0 }
 		});
+	});
+});
+
+describe('a confirm link opened after its hour', () => {
+	const STARTED_AT = new Date('2026-11-11T12:00:00.000Z');
+	const LATER_THAT_DAY = new Date('2026-11-11T18:00:00.000Z');
+
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ['Date'], now: STARTED_AT });
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('is replaced by a sign-in link, and Publish my page then takes the campaign live', async () => {
+		await postStart(cookieJar());
+		const late = tokenIn(mailed[0]?.text ?? '');
+
+		vi.setSystemTime(LATER_THAT_DAY);
+		expect((await openLink(late)).location).toBe('/fundraise/sign-in');
+		await call(
+			signIn.action,
+			request('/fundraise/sign-in', {
+				body: form({ intent: 'request-link', email: STARTED.email })
+			})
+		);
+		await lastWork.settled();
+		const browser = cookieJar();
+		browser.take(await openLink(tokenIn(mailed[1]?.text ?? '')));
+		const mine = await call(list.loader, request('/fundraise/pages', { cookie: browser.header() }));
+		const [waiting] = (mine.data as { pages: { id: string; status: string }[] }).pages;
+		if (!waiting) throw new Error('the campaign is not on the supporter’s list');
+		expect(waiting.status).toBe('pending');
+		expect((await visitFundraiser('run-for-the-shelter')).status).toBe(404);
+
+		const at = `/fundraise/pages/${waiting.id}`;
+		const shown = await call(manage.loader, request(at, { cookie: browser.header() }), {
+			id: waiting.id
+		});
+		expect(shown.data).toMatchObject({
+			publishOpen: true,
+			page: { deletedAt: '2026-11-18T12:00:00.000Z' }
+		});
+		const published = await call(
+			manage.action,
+			request(at, { cookie: browser.header(), body: form({ intent: 'publish' }) }),
+			{ id: waiting.id }
+		);
+		browser.take(published);
+		expect(published.status).toBe(303);
+		expect(published.location).toBe(at);
+		const landed = await call(manage.loader, request(at, { cookie: browser.header() }), {
+			id: waiting.id
+		});
+		expect(landed.data).toMatchObject({
+			justPublished: true,
+			page: {
+				status: 'live',
+				publishedAt: LATER_THAT_DAY.toISOString(),
+				deletedAt: null,
+				opens: true
+			}
+		});
+		expect((await visitFundraiser('run-for-the-shelter')).data).toMatchObject({ kind: 'live' });
 	});
 });
 

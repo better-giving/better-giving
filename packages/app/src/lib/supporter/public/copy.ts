@@ -81,6 +81,6 @@ export const HIDDEN_TITLE = 'Hidden from visitors';
 export const HIDDEN_BODY = `Visitors see “${NO_FORM}” instead of this page.`;
 export const HIDDEN_NOTE_LABEL = 'Note for the supporter:';
 
-/** the notice over a campaign whose supporter has not opened their confirm link yet. */
+/** the notice over a campaign its supporter has not published yet. */
 export const PENDING_TITLE = 'Not published yet';
-export const PENDING_BODY = `The supporter hasn’t opened the link we emailed them. Until they do, visitors see “${NO_FORM}” instead of this page.`;
+export const PENDING_BODY = `Only the supporter can publish it. Until they do, visitors see “${NO_FORM}” instead of this page.`;

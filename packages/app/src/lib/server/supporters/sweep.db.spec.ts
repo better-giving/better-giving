@@ -8,7 +8,7 @@ import { heldAddresses } from '$lib/server/pages/queries';
 import { gift } from '$lib/server/pages/settled-gifts.testing';
 import { emptySupporterTables, pendingPage, STARTED_AT } from './fundraiser.testing';
 import { signInWithLink } from './links';
-import { PENDING_PAGE_KEEP_MS, sweepSupporterLeftovers } from './sweep';
+import { sweepSupporterLeftovers } from './sweep';
 
 // the daily sweep of what a supporter's sign-in leaves behind, against the real tables.
 
@@ -136,16 +136,15 @@ describe('sweeping photos nothing holds', () => {
 	});
 });
 
+/** a sweep `offset` past the end of the day a page started at `STARTED_AT` is kept through. */
+const pastWindow = (offset: number) => new Date(Date.parse('2026-11-19T00:00:00.000Z') + offset);
+
 describe('sweeping fundraisers nobody confirmed', () => {
 	beforeEach(async () => {
 		await emptySupporterTables();
 		for (const table of ['image_bytes', 'image']) await run(stmt(`delete from ${table}`));
 		await writeOrgRow(client);
 	});
-
-	/** a sweep `offset` past the end of the confirm window of a page started at `STARTED_AT`. */
-	const pastWindow = (offset: number) =>
-		new Date(STARTED_AT.getTime() + PENDING_PAGE_KEEP_MS + offset);
 
 	/** a pending page holding a photo, with what it owns. */
 	async function pendingWithPhoto() {
@@ -308,7 +307,7 @@ describe('sweeping supporters who never signed in', () => {
 		await writeOrgRow(client);
 		await pendingPage(db);
 
-		await sweepSupporterLeftovers(db, new Date(STARTED_AT.getTime() + PENDING_PAGE_KEEP_MS + 1));
+		await sweepSupporterLeftovers(db, pastWindow(1));
 
 		expect(await supporters()).toEqual([]);
 	});

@@ -6,6 +6,7 @@ import { sqliteResultCode } from '../db/rejection';
 import { donation, supporter, supporterPage, type SupporterPageStatus } from '../db/schema';
 import { freeLetGoStatements, unheldBeyond } from '../images/free';
 import { giftNetRaised, readRaisedThroughFundraisers } from '../ledger/queries';
+import { supporterFundraisersEnabledSql } from '../org/queries';
 import { noteShown } from '../pages/messages';
 
 // a supporter's own fundraisers: what each has raised, the list, one page's manage view, and the
@@ -49,7 +50,9 @@ export type OwnFundraiserListing = Raised & {
 	readonly hidden: boolean;
 	readonly goalMinor: number;
 	readonly currency: string;
-	/** when its confirm link was opened; null for a page the public has never seen, ended or not. */
+	/** the settings row its donation form takes gifts through. */
+	readonly formId: string;
+	/** when its supporter published it; null for a page the public has never seen, ended or not. */
 	readonly publishedAt: Date | null;
 	/** when it ended, while ended. */
 	readonly endedAt: Date | null;
@@ -70,6 +73,7 @@ export async function listOwnFundraisers(
 				hiddenAt: supporterPage.hiddenAt,
 				goalMinor: supporterPage.goalMinor,
 				currency: supporterPage.currency,
+				formId: supporterPage.formId,
 				publishedAt: supporterPage.publishedAt,
 				endedAt: supporterPage.endedAt
 			})
@@ -108,6 +112,7 @@ export function servedGift(gift: OwnFundraiserGift) {
 
 /** one of a supporter's pages, whole, as its manage view and edit form read it. */
 export type OwnFundraiser = OwnFundraiserListing & {
+	readonly startedAt: Date;
 	readonly story: string;
 	/** the supporter's own name, which every page of theirs is signed with. */
 	readonly name: string;
@@ -152,6 +157,8 @@ export async function readOwnFundraiser(
 			hiddenNote: supporterPage.hiddenNote,
 			goalMinor: supporterPage.goalMinor,
 			currency: supporterPage.currency,
+			formId: supporterPage.formId,
+			startedAt: supporterPage.createdAt,
 			publishedAt: supporterPage.publishedAt,
 			endedAt: supporterPage.endedAt
 		})
@@ -321,6 +328,40 @@ export async function editOwnFundraiser(
 		if (before !== null && before.photoId === held) return 'photo_missing';
 	}
 	return 'not_found';
+}
+
+/**
+ * publishes a supporter's page from its manage screen: pending to live, stamped `now`, as opening
+ * its confirm link does (`signInWithLink` in ./links.ts). the session proves the address the way
+ * that link would, since every session starts from a mailed link. `published` too for a page
+ * already live, which keeps its first stamp; `refused` where the page has ended, or is still
+ * pending because the organisation has switched supporter campaigns off; `not_found` where it is
+ * not the supporter's.
+ */
+export async function publishOwnFundraiser(
+	db: Db,
+	supporterId: string,
+	pageId: string,
+	now: Date
+): Promise<'published' | 'refused' | 'not_found'> {
+	const written = await db
+		.update(supporterPage)
+		.set({ status: 'live', publishedAt: now })
+		.where(
+			and(
+				owned(supporterId, pageId),
+				eq(supporterPage.status, 'pending'),
+				supporterFundraisersEnabledSql(db)
+			)
+		)
+		.returning({ id: supporterPage.id });
+	if (written.length > 0) return 'published';
+	const [still] = await db
+		.select({ status: supporterPage.status })
+		.from(supporterPage)
+		.where(owned(supporterId, pageId));
+	if (!still) return 'not_found';
+	return still.status === 'live' ? 'published' : 'refused';
 }
 
 /**

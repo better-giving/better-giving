@@ -5,6 +5,7 @@ import { createDb, type Db } from '$lib/server/db/client';
 import { client } from '$lib/server/db/database.testing';
 import { supporter, supporterPage } from '$lib/server/db/schema';
 import { createImage, stored } from '$lib/server/images/image.testing';
+import { setSupporterFundraisersEnabled } from '$lib/server/org/queries';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
 import { setNoteHidden } from '$lib/server/pages/messages';
 import { gift, noteGift, refund } from '$lib/server/pages/settled-gifts.testing';
@@ -17,12 +18,13 @@ import {
 	endOwnFundraiser,
 	listOwnFundraisers,
 	OWN_GIFT_LIST_LIMIT,
+	publishOwnFundraiser,
 	readMoreOwnGifts,
 	readOwnFundraiser
 } from './pages';
 
-// a signed-in supporter's own fundraisers: the list, one page's manage view, the edit and the end,
-// each answering for the supporter's own pages and not-found for anybody else's.
+// a signed-in supporter's own fundraisers: the list, one page's manage view, the publish, the
+// edit and the end, each answering for the supporter's own pages and not-found for anybody else's.
 
 let db: Db;
 beforeAll(() => {
@@ -74,6 +76,7 @@ describe('the list of a supporter’s own pages', () => {
 				hidden: false,
 				goalMinor: 50_000,
 				currency: 'USD',
+				formId: expect.any(String),
 				publishedAt: null,
 				endedAt: null,
 				raisedMinor: 0,
@@ -87,6 +90,7 @@ describe('the list of a supporter’s own pages', () => {
 				hidden: false,
 				goalMinor: 50_000,
 				currency: 'USD',
+				formId: first.formId,
 				publishedAt: LIVE_AT,
 				endedAt: null,
 				raisedMinor: 10_000,
@@ -274,6 +278,58 @@ const photo = () =>
 		{ kind: 'photo', contentType: 'image/webp', width: 1200, height: 800, alt: null },
 		new Uint8Array([0x52, 0x49, 0x46, 0x46])
 	);
+
+describe('publishing one’s own page', () => {
+	const SECOND = new Date(LATER.getTime() + 60_000);
+
+	/** a page nobody has published, and its owner's id. */
+	async function unpublished(email = 'late@example.org') {
+		const { pageId } = await pendingPage(db, { email });
+		const [row] = await db
+			.select({ supporterId: supporterPage.supporterId })
+			.from(supporterPage)
+			.where(eq(supporterPage.id, pageId));
+		if (!row) throw new Error(`page ${pageId} was not written`);
+		return { pageId, supporterId: row.supporterId };
+	}
+	const stands = async (pageId: string) =>
+		(
+			await db
+				.select({ status: supporterPage.status, publishedAt: supporterPage.publishedAt })
+				.from(supporterPage)
+				.where(eq(supporterPage.id, pageId))
+		)[0];
+
+	it('takes it live, and a second publish keeps the first time', async () => {
+		const { supporterId, pageId } = await unpublished();
+		expect(await publishOwnFundraiser(db, supporterId, pageId, LATER)).toBe('published');
+		expect(await publishOwnFundraiser(db, supporterId, pageId, SECOND)).toBe('published');
+		expect(await stands(pageId)).toEqual({ status: 'live', publishedAt: LATER });
+	});
+
+	it('is not found for another supporter, whose press leaves it unpublished', async () => {
+		const mine = await livePage();
+		const { pageId } = await unpublished();
+		expect(await publishOwnFundraiser(db, mine.supporterId, pageId, LATER)).toBe('not_found');
+		expect(await stands(pageId)).toEqual({ status: 'pending', publishedAt: null });
+	});
+
+	it('is refused while supporter campaigns are off, and lands once they are on', async () => {
+		const { supporterId, pageId } = await unpublished();
+		await setSupporterFundraisersEnabled(db, false);
+		expect(await publishOwnFundraiser(db, supporterId, pageId, LATER)).toBe('refused');
+		expect(await stands(pageId)).toEqual({ status: 'pending', publishedAt: null });
+		await setSupporterFundraisersEnabled(db, true);
+		expect(await publishOwnFundraiser(db, supporterId, pageId, SECOND)).toBe('published');
+	});
+
+	it('is refused once it has ended', async () => {
+		const { supporterId, pageId } = await unpublished();
+		await endOwnFundraiser(db, supporterId, pageId, LATER);
+		expect(await publishOwnFundraiser(db, supporterId, pageId, SECOND)).toBe('refused');
+		expect(await stands(pageId)).toEqual({ status: 'ended', publishedAt: null });
+	});
+});
 
 describe('ending one’s own page', () => {
 	it('ends it for good, and a second end changes nothing', async () => {

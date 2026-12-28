@@ -3634,8 +3634,9 @@ export const SUPPORTER_PAGE_STATUSES = ['pending', 'live', 'ended'] as const;
 export type SupporterPageStatus = (typeof SUPPORTER_PAGE_STATUSES)[number];
 
 /**
- * one supporter's fundraiser. `pending` until the supporter opens the confirm link mailed to them,
- * `live` from then, and `ended` for good; hiding is staff's, beside the status and not one of them.
+ * one supporter's fundraiser. `pending` until the supporter publishes it, by the confirm link
+ * mailed to them or from its manage screen, `live` from then, and `ended` for good; hiding is
+ * staff's, beside the status and not one of them.
  *
  * **it owns one `form` row**, exactly as a campaign `page` does (see the header on `page`): `form_id`
  * is unique, the row is its donation settings, and a gift through it names that row in
@@ -3676,13 +3677,13 @@ export const supporterPage = sqliteTable(
 			.notNull()
 			.references(() => form.id),
 		status: text('status').$type<SupporterPageStatus>().notNull(),
-		/** when the confirm link took the page live; null while `pending`. */
+		/** when its supporter published it; null while `pending`. */
 		publishedAt: at('published_at'),
 		/** when the page ended; set exactly while `ended`. */
 		endedAt: at('ended_at'),
 		/** when staff took the page down, null while it is up. */
 		hiddenAt: at('hidden_at'),
-		/** staff's reason for hiding it, for staff; null for none. */
+		/** staff's note on why they hid it, which its supporter reads too; null for none. */
 		hiddenNote: text('hidden_note'),
 		createdAt: createdAt(),
 		updatedAt: updatedAt()
@@ -3694,7 +3695,7 @@ export const supporterPage = sqliteTable(
 		check('supporter_page_story_not_blank_check', notBlank(t.story)),
 		check('supporter_page_goal_minor_positive_check', sql`${t.goalMinor} > 0`),
 		check('supporter_page_currency_check', currencyCheck(t.currency)),
-		// `ended` takes either: a page may end before its confirm link was ever opened.
+		// `ended` takes either: a page may end before it was ever published.
 		check(
 			'supporter_page_published_check',
 			sql`(${t.status} <> 'pending' or ${t.publishedAt} is null) and (${t.status} <> 'live' or ${t.publishedAt} is not null)`

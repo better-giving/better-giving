@@ -234,7 +234,11 @@ function spends(db: Db, tokenHash: string, now: Date): SQL | undefined {
  */
 export type OpeningLink = {
 	readonly purpose: SupporterLinkPurpose;
-	readonly page: { readonly title: string; readonly photoId: string | null } | null;
+	readonly page: {
+		readonly title: string;
+		readonly photoId: string | null;
+		readonly startedAt: Date;
+	} | null;
 };
 
 /**
@@ -254,6 +258,7 @@ export async function readOpeningLink(
 			purpose: supporterLink.purpose,
 			title: supporterPage.title,
 			photoId: supporterPage.photoId,
+			startedAt: supporterPage.createdAt,
 			status: supporterPage.status
 		})
 		.from(supporterLink)
@@ -264,9 +269,9 @@ export async function readOpeningLink(
 	return {
 		purpose: link.purpose,
 		page:
-			link.title === null || link.status !== 'pending'
+			link.title === null || link.startedAt === null || link.status !== 'pending'
 				? null
-				: { title: link.title, photoId: link.photoId }
+				: { title: link.title, photoId: link.photoId, startedAt: link.startedAt }
 	};
 }
 

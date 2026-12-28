@@ -1,7 +1,7 @@
 import { eq, isNull } from 'drizzle-orm';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client, run, stmt } from '$lib/server/db/database.testing';
 import { WHICH_FORM } from '$lib/forms/definition';
@@ -317,15 +317,135 @@ describe('another supporter’s page', () => {
 });
 
 describe('My campaigns', () => {
-	it('is told which of its pages staff have hidden, which were published and which have ended', async () => {
+	it('is told which of its pages staff have hidden and which have ended', async () => {
 		const { browser, pageId } = await liveFundraiser(db, mailed);
 		await db
 			.update(supporterPage)
 			.set({ status: 'ended', endedAt: new Date(), hiddenAt: new Date() })
 			.where(eq(supporterPage.id, pageId));
 		expect((await ownPages(browser.header())).data).toMatchObject({
-			pages: [{ id: pageId, status: 'ended', hidden: true, publishedAt: expect.any(String) }]
+			pages: [{ id: pageId, status: 'ended', hidden: true, opens: false }]
 		});
+	});
+
+	it.each([
+		['live', { status: 'live' as const }, true],
+		['ended', { status: 'ended' as const, endedAt: new Date() }, true],
+		[
+			'ended before it was published',
+			{ status: 'ended' as const, endedAt: new Date(), publishedAt: null },
+			false
+		]
+	])('offers the page of one %s only as its address answers', async (_, change, opens) => {
+		const { browser, pageId, slug } = await liveFundraiser(db, mailed);
+		await db.update(supporterPage).set(change).where(eq(supporterPage.id, pageId));
+		const cookie = browser.header();
+		expect((await visitFundraiser(slug)).status).toBe(opens ? 200 : 404);
+		expect((await ownPages(cookie)).data).toMatchObject({ pages: [{ id: pageId, opens }] });
+		const managed = await call(manage.loader, request(`/fundraise/pages/${pageId}`, { cookie }), {
+			id: pageId
+		});
+		expect(managed.data).toMatchObject({ page: { opens } });
+	});
+});
+
+describe('Publish my page', () => {
+	/** a started campaign nobody has published, and the browser of its supporter, signed in. */
+	async function unpublished() {
+		const { browser, pageId, slug } = await liveFundraiser(db, mailed);
+		// the visit that takes the confirm link's own word that the page is live.
+		browser.take(await drawn(pageId, browser.header()));
+		await db
+			.update(supporterPage)
+			.set({ status: 'pending', publishedAt: null })
+			.where(eq(supporterPage.id, pageId));
+		return { browser, pageId, slug };
+	}
+	const publish = (pageId: string, cookie = '') =>
+		call(
+			manage.action,
+			request(`/fundraise/pages/${pageId}`, { cookie, body: form({ intent: 'publish' }) }),
+			{ id: pageId }
+		);
+	const drawn = (pageId: string, cookie: string) =>
+		call(manage.loader, request(`/fundraise/pages/${pageId}`, { cookie }), { id: pageId });
+
+	it('publishes nothing for another supporter or a signed-out visitor', async () => {
+		const { pageId, slug } = await unpublished();
+		const ben = await liveFundraiser(db, mailed, { ...STARTED, email: 'ben@example.org' });
+
+		expect((await publish(pageId, ben.browser.header())).status).toBe(404);
+		const signedOut = await publish(pageId);
+		expect(signedOut.status).toBe(303);
+		expect(signedOut.location).toBe('/fundraise/sign-in');
+
+		expect((await visitFundraiser(slug)).status).toBe(404);
+	});
+
+	it('is held while supporter campaigns are off, and a press that got through publishes nothing', async () => {
+		const { browser, pageId, slug } = await unpublished();
+		await setSupporterFundraisersEnabled(db, false);
+
+		const pressed = await publish(pageId, browser.header());
+		expect(pressed.status).toBe(303);
+		browser.take(pressed);
+		expect((await drawn(pageId, browser.header())).data).toMatchObject({
+			publishOpen: false,
+			justPublished: false,
+			page: { status: 'pending' }
+		});
+		expect((await visitFundraiser(slug)).status).toBe(404);
+	});
+
+	it('answers a publish that could not be written as refused, the page still unpublished', async () => {
+		const { browser, pageId, slug } = await unpublished();
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		await run(
+			stmt(`create trigger refuse_publish before update on supporter_page
+			 begin select raise(abort, 'refused by the test'); end`)
+		);
+		onTestFinished(async () => {
+			logged.mockRestore();
+			await run(stmt('drop trigger refuse_publish'));
+		});
+		const failed = await publish(pageId, browser.header());
+		expect([failed.status, failed.data]).toEqual([500, { refused: 'publish' }]);
+		expect((await visitFundraiser(slug)).status).toBe(404);
+	});
+
+	it('refuses a press posted from another site', async () => {
+		const { browser, pageId, slug } = await unpublished();
+		const forged = request(`/fundraise/pages/${pageId}`, {
+			cookie: browser.header(),
+			body: form({ intent: 'publish' })
+		});
+		forged.headers.set('origin', 'https://attacker.example');
+		forged.headers.set('sec-fetch-site', 'cross-site');
+		expect((await call(manage.action, forged, { id: pageId })).status).toBe(403);
+		expect((await visitFundraiser(slug)).status).toBe(404);
+	});
+});
+
+describe('a live campaign once the organisation can take no gift', () => {
+	it('is told to its supporter as one visitors can’t open, as the public page answers', async () => {
+		const { browser, pageId, slug } = await liveFundraiser(db, mailed);
+		const { STRIPE_SECRET_KEY: _removed, ...noPayments } = supporterEnv();
+		expect((await visitFundraiser(slug)).data).toMatchObject({ kind: 'live' });
+		expect((await visitFundraiser(slug, noPayments as Env)).data).toEqual({ kind: 'refused' });
+		const read = await call(
+			manage.loader,
+			request(`/fundraise/pages/${pageId}`, { cookie: browser.header() }),
+			{ id: pageId },
+			noPayments as Env
+		);
+		expect(read.data).toMatchObject({ page: { status: 'live', opens: false } });
+		const listed = await call(
+			list.loader,
+			request('/fundraise/pages', { cookie: browser.header() }),
+			{},
+			noPayments as Env
+		);
+		expect(listed.data).toMatchObject({ pages: [{ id: pageId, status: 'live', opens: false }] });
 	});
 });
 
@@ -427,10 +547,15 @@ describe('a mailed link', () => {
 		const browser = cookieJar();
 		await postStart(browser);
 		const token = tokenIn(mailed.at(-1)?.text ?? '');
+		const [begun] = await db.select({ at: supporterPage.createdAt }).from(supporterPage);
+		if (!begun) throw new Error('the start wrote no page');
 		await setSupporterFundraisersEnabled(db, false);
 		const shown = await call(open.loader, request(`/fundraise/open?token=${token}`));
 		expect(shown.status).toBe(200);
-		expect(shown.data).toMatchObject({ closed: true });
+		expect(shown.data).toMatchObject({
+			closed: true,
+			deletedAt: new Date(begun.at.getTime() + 7 * 24 * 60 * 60_000).toISOString()
+		});
 		expect(shown.headers.get('cache-control')).toBe('no-store');
 		const refused = await openLink(token);
 		expect(refused.status).toBe(303);

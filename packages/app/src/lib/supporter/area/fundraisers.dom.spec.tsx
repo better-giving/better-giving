@@ -10,7 +10,7 @@ const page = (overrides: Partial<FundraiserSummary>): FundraiserSummary => ({
 	status: 'live',
 	hidden: false,
 	address: '/f/keep-the-pantry-trucks-7k2p',
-	publishedAt: '2025-12-01T15:00:00.000Z',
+	opens: true,
 	endedAt: null,
 	manageHref: '/fundraise/pages/p1',
 	raisedMinor: 324_000,
@@ -25,6 +25,7 @@ const HIDDEN = page({
 	id: 'p2',
 	title: 'Birthday pantry drive',
 	hidden: true,
+	opens: false,
 	address: '/f/birthday-pantry-drive-3m9c',
 	manageHref: '/fundraise/pages/p2',
 	raisedMinor: 31_000,
@@ -113,12 +114,16 @@ describe('your fundraisers', () => {
 		expect(presses(card)).toEqual(['Manage']);
 	});
 
-	it.each([
-		['ended before it was ever published', { publishedAt: null }],
-		['staff hid before it ended', { hidden: true }]
-	])('offers no View page for one %s', (_which, over) => {
-		const { root } = list({ pages: [{ ...ENDED, ...over }] });
+	it('offers no View page for an ended one visitors can’t open', () => {
+		const { root } = list({ pages: [{ ...ENDED, opens: false }] });
 		expect(presses(cards(root)[0] as HTMLElement)).toEqual(['Manage']);
+	});
+
+	it('says a live page visitors can’t open is one, and offers no View page', () => {
+		const card = cards(list({ pages: [page({ opens: false })] }).root)[0] as HTMLElement;
+		expect(one(card, '.ds-badge').textContent).toBe('Live');
+		expect(card.textContent).toContain('Visitors can’t open this page right now.');
+		expect(presses(card)).toEqual(['Manage']);
 	});
 
 	it('keeps an ended page’s View page, says when it ended, and lets the bar pass the goal', () => {

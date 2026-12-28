@@ -52,6 +52,9 @@ export const START_REFUSED = {
 
 export type StartRefusal = keyof typeof START_REFUSED | 'photo_missing';
 
+/** the press that takes a page public, on the confirm link's screen and on the page's own. */
+export const PUBLISH_PRESS = 'Publish my page';
+
 /** a photo that did not arrive or was not stored, under the photo's press. */
 export const PHOTO_NOT_STORED = 'That photo didn’t upload. Add it again.';
 
@@ -63,8 +66,8 @@ export const photoTooShort = (height: number, min: number): string =>
 	`That image is only ${height} pixels tall. A photo needs at least ${min}. Choose a taller one.`;
 
 /**
- * what a supporter's page is to them: waiting on its confirm link, taking gifts, taken down by
- * staff, or ended for good. an ended page reads as ended whoever else has hidden it.
+ * what a supporter's page is to them: not published yet, taking gifts, taken down by staff, or
+ * ended for good. an ended page reads as ended whoever else has hidden it.
  */
 export type PageState = 'pending' | 'live' | 'hidden' | 'ended';
 
@@ -104,8 +107,8 @@ const DAY_IN_YEAR = new Intl.DateTimeFormat('en-US', {
 });
 
 /**
- * `Jan 6, 2026`: the day a page ended, and a gift's day where the gifts run across two years, in UTC so
- * the server's render and the browser's agree.
+ * `Jan 6, 2026`: the day a page ended, the day one left unpublished is deleted, and a gift's day
+ * where the gifts run across two years, in UTC so the server's render and the browser's agree.
  */
 export const longDay = (iso: string): string => DAY.format(new Date(iso));
 

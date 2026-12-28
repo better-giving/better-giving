@@ -101,7 +101,7 @@ async function drawnLive(db: Db, row: PageRow): Promise<Omit<LiveFundraiser, 'st
 export async function readPublicFundraiser(db: Db, slug: string): Promise<PublicFundraiser> {
 	const [row] = await readPage(db, eq(supporterPage.slug, slug));
 	if (!row || row.hiddenAt !== null || row.status === 'pending') return NOT_FOUND;
-	// a page ended before its confirm link was opened holds words nobody at that address agreed to.
+	// a page ended before it was published holds words nobody at that address agreed to make public.
 	if (row.publishedAt === null) return NOT_FOUND;
 	if (row.status === 'ended') {
 		const raised = await fundraiserRaised(db, row.id);

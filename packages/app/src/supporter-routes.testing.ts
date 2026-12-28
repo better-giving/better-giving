@@ -64,7 +64,7 @@ export function supporterEnv(): Env {
 
 /**
  * every table these specs write emptied, the limiters full, and an organisation set up to take a
- * gift, with its served cadences kept so no read sends the fixture Stripe key anywhere.
+ * gift, with its served cadences and rails kept so no read sends the fixture Stripe key anywhere.
  */
 export async function freshSupporterDeployment(): Promise<void> {
 	limiters = specRateLimiters();
@@ -73,12 +73,17 @@ export async function freshSupporterDeployment(): Promise<void> {
 	await run(
 		stmt(`update org_profile set deductibility_statement = 'No goods or services were provided.'`)
 	);
-	await edgeCache().put(
-		new Request(`${ORIGIN}/__recurring-cadences`),
-		new Response(JSON.stringify(['one_time']), {
-			headers: { 'content-type': 'application/json', 'cache-control': 'max-age=300' }
-		})
-	);
+	for (const [path, kept] of [
+		['/__recurring-cadences', ['one_time']],
+		['/__offered-rails', ['card']]
+	] as const) {
+		await edgeCache().put(
+			new Request(`${ORIGIN}${path}`),
+			new Response(JSON.stringify(kept), {
+				headers: { 'content-type': 'application/json', 'cache-control': 'max-age=300' }
+			})
+		);
+	}
 }
 
 let callers = 0;
@@ -220,7 +225,8 @@ type DonorPageModule = { readonly middleware: unknown; readonly loader: unknown 
 export async function visitDonorPage(
 	module: DonorPageModule,
 	pattern: string,
-	path: string
+	path: string,
+	env: Env = supporterEnv()
 ): Promise<{ status: number; data: { kind: string } & Record<string, unknown> }> {
 	const handler = createStaticHandler([
 		{
@@ -233,7 +239,7 @@ export async function visitDonorPage(
 	const drawn = await queryDocument(
 		handler,
 		request(path),
-		requestContext({ env: supporterEnv(), deferred: createDeferredWork(), client })
+		requestContext({ env, deferred: createDeferredWork(), client })
 	);
 	return {
 		status: drawn.statusCode,
@@ -242,8 +248,8 @@ export async function visitDonorPage(
 }
 
 /** `/f/{slug}`, as a donor's browser asks for it. */
-export function visitFundraiser(slug: string) {
-	return visitDonorPage(fundraiserPage, 'f/:slug', `/f/${slug}`);
+export function visitFundraiser(slug: string, env?: Env) {
+	return visitDonorPage(fundraiserPage, 'f/:slug', `/f/${slug}`, env);
 }
 
 /** the token a mailed link carries, read off the message's text. */

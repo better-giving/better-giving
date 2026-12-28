@@ -9,9 +9,9 @@ import { createEmailProvider } from '../email/factory';
 import { sendSupporterSignInEmail } from '../email/supporter-sign-in';
 import { redirectWithFlash, SUPPORTER_SIGN_IN_FLASH } from '../flash';
 import { readOrgProfile, readOrgProfileLogo } from '../org/queries';
-import { endedFooter } from '../pages/view';
+import { endedFooter, pageTakesGifts } from '../pages/view';
 import type { SendLink } from './links';
-import { type OwnFundraiser, readOwnFundraiser } from './pages';
+import { type OwnFundraiser, type OwnFundraiserListing, readOwnFundraiser } from './pages';
 import { requireSupporter, type SignedInSupporter } from './session';
 
 // what the routes under /fundraise share: the organisation as every supporter screen names it, the
@@ -135,9 +135,25 @@ export function supporterAccount(signedIn: SignedInSupporter): SupporterAccount 
 	return { email: signedIn.email, signOutAction: href('/fundraise/sign-out') };
 }
 
+/**
+ * whether a visitor who opens a supporter's page at its address is shown it, as
+ * ../../../routes/f.$slug.tsx answers: an ended page once it was published, and a live one while
+ * the organisation can take a gift through it. never one staff have hidden or its supporter never
+ * published.
+ */
+export async function visitorsCanOpen(
+	db: Db,
+	env: Env,
+	request: Request,
+	page: Pick<OwnFundraiserListing, 'status' | 'hidden' | 'publishedAt' | 'formId'>
+): Promise<boolean> {
+	if (page.publishedAt === null || page.hidden) return false;
+	if (page.status === 'ended') return true;
+	return pageTakesGifts(db, env, page.formId, request, { now: Date.now() });
+}
+
 /** what a supporter is told at a page id that is not theirs, or not anyone's. */
-export const NOT_YOUR_PAGE =
-	'No campaign of yours is at this address. Open My campaigns for your pages.';
+export const NOT_YOUR_PAGE = 'No campaign of yours is at this address.';
 
 /**
  * the signed-in supporter and their page `id` as its edit screen takes it: a 404 thrown where the

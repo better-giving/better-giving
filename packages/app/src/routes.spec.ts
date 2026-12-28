@@ -383,7 +383,8 @@ const PUBLIC_ROUTE_FILES: readonly string[] = [
 	// Start a campaign, for a member of the public who holds no session by definition. its write is
 	// owed what /api/v1's submission is: the spam check a donation runs, and the sign-in limiter by
 	// the caller and by the address before anything is read, since each start mails somebody. the
-	// page it makes is not public until the mailed link is opened ($lib/server/supporters/start.ts).
+	// page it makes is not public until its supporter publishes it, by the mailed link or once signed
+	// in by one ($lib/server/supporters/start.ts).
 	'routes/fundraise._index.tsx',
 	// where a supporter signs in and the screen after a link is sent: each post mails a link, and
 	// owes the same limiter, by the caller and the address, and answers the same for every address

@@ -5,8 +5,9 @@ import { ACCOUNT, button, mountScreen, ORG, one, submitTwice } from './area.test
 import type { GiftBatch, OwnGift } from './gifts';
 import { type ManagedPage, ManageFundraiser, type ManageFundraiserProps } from './manage';
 
-// /fundraise/pages/:id: just published, live with gifts, nothing raised, hidden by staff, ended,
-// the gifts a supporter may see, and the end confirmation.
+// /fundraise/pages/:id: not published yet, just published, live with gifts, nothing raised, live
+// but closed to visitors, hidden by staff, ended, the gifts a supporter may see, and the end
+// confirmation.
 
 const gift = (day: number, amountMinor: number, shown: OwnGift['shown']): OwnGift => ({
 	amountMinor,
@@ -36,7 +37,9 @@ const PAGE: ManagedPage = {
 	gifts: 41,
 	currency: 'USD',
 	endedAt: null,
+	deletedAt: null,
 	publishedAt: '2026-11-01T18:00:00.000Z',
+	opens: true,
 	address: '/f/keep-the-pantry-trucks-7k2p',
 	url: 'https://give.example.org/f/keep-the-pantry-trucks-7k2p',
 	giftList: GIFTS,
@@ -50,8 +53,11 @@ const BASE: ManageFundraiserProps = {
 	page: PAGE,
 	orgContactEmail: 'hello@harborlight.example',
 	justPublished: false,
+	publishOpen: true,
 	backHref: '/fundraise/pages',
 	editHref: '/fundraise/pages/p1/edit',
+	publishRefused: false,
+	publishing: false,
 	endRefused: false,
 	ending: false,
 	onShowMoreGifts: async () => null
@@ -115,6 +121,105 @@ describe('a live page', () => {
 
 	it('leads with no notice', () => {
 		expect(manage().root.querySelector('.ds-notice-card')).toBeNull();
+	});
+});
+
+describe('not published yet', () => {
+	const PENDING: Partial<ManagedPage> = {
+		status: 'pending',
+		publishedAt: null,
+		deletedAt: '2026-11-18T12:00:00.000Z',
+		opens: false,
+		raisedMinor: 0,
+		gifts: 0,
+		giftList: [],
+		giftTotal: 0,
+		giftNext: null
+	};
+	const pending = (props: Partial<ManageFundraiserProps> = {}) => manage(props, PENDING);
+	const presses = (root: HTMLElement) =>
+		[...root.querySelectorAll('main > .sa-head :is(a, button)')].map((press) => press.textContent);
+	const publishForm = (root: HTMLElement) => one<HTMLFormElement>(root, 'main > .sa-head form');
+
+	it('leads with Publish my page, then Edit page, and says when it is deleted unpublished', () => {
+		const { root } = pending();
+		expect(presses(root)).toEqual(['Publish my page', 'Edit page']);
+		expect(one(root, 'main > .sa-head').textContent).toContain(
+			'We’ll delete this campaign on Nov 18, 2026 unless it’s published.'
+		);
+		expect(root.querySelector('.sa-share')).toBeNull();
+	});
+
+	it('says when it is deleted while staff have hidden it too, and offers no Publish', () => {
+		const { root } = manage({}, { ...PENDING, hidden: true });
+		expect(presses(root)).toEqual(['Edit page']);
+		expect(one(root, 'main > .sa-head').textContent).toContain(
+			'We’ll delete this campaign on Nov 18, 2026 unless it’s published.'
+		);
+	});
+
+	it('posts the publish once on a double press', async () => {
+		const { root, posted } = pending();
+		await submitTwice(publishForm(root));
+		expect(posted.map((body) => body.get('intent'))).toEqual(['publish']);
+	});
+
+	it('holds the press while supporter campaigns are off, described by the reason beside it', async () => {
+		const { root, posted } = pending({ publishOpen: false });
+		const press = button(root, 'Publish my page');
+		expect(press.getAttribute('aria-disabled')).toBe('true');
+		expect(press.disabled).toBe(false);
+		expect(document.getElementById(press.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+			'Harbor Light isn’t taking supporter campaigns right now.'
+		);
+		await act(async () => press.click());
+		expect(posted).toHaveLength(0);
+		expect(presses(root)).toEqual(['Publish my page', 'Edit page']);
+	});
+
+	it('says over the press that a publish did not land', () => {
+		const { root } = pending({ publishRefused: true });
+		const said = one(root, 'main > .sa-head [role="alert"]');
+		expect(said.textContent).toBe('Couldn’t publish it. Try again.');
+		expect(button(root, 'Publish my page').getAttribute('aria-describedby')).toBe(said.id);
+	});
+
+	it('marks the press busy while a publish is out, the last failure taken down', () => {
+		const { root } = pending({ publishing: true, publishRefused: true });
+		expect(button(root, 'Publish my page').getAttribute('aria-busy')).toBe('true');
+		expect(root.querySelector('main > .sa-head [role="alert"]')).toBeNull();
+	});
+
+	it.each([
+		['the page is live', true, 'Your page is live'],
+		['visitors can’t open it yet', false, 'Visitors can’t open your page right now']
+	])('moves focus to the notice once a publish lands: %s', async (_said, opens, title) => {
+		const { root } = mountScreen(
+			function Answered() {
+				const landed = useActionData<boolean>() === true;
+				const page: ManagedPage = landed ? { ...PAGE, opens } : { ...PAGE, ...PENDING };
+				return <ManageFundraiser {...BASE} justPublished={landed} page={page} />;
+			},
+			() => true
+		);
+		await act(async () => button(root, 'Publish my page').click());
+		const notice = one(root, '.ds-notice-card');
+		expect(one(notice, 'h2').textContent).toBe(title);
+		expect(document.activeElement).toBe(notice);
+	});
+});
+
+describe('live while the organisation can take no gift through it', () => {
+	it('says visitors can’t open it, and offers neither Share nor View page', () => {
+		const { root } = manage({ justPublished: true }, { opens: false });
+		const notices = [...root.querySelectorAll('.ds-notice-card')];
+		expect(notices.map((notice) => notice.textContent)).toEqual([
+			'Visitors can’t open your page right nowIt opens once Harbor Light can take gifts online.'
+		]);
+		expect(root.querySelector('.sa-share')).toBeNull();
+		expect([...root.querySelectorAll('main > .sa-head a')].map((a) => a.textContent)).toEqual([
+			'Edit page'
+		]);
 	});
 });
 
@@ -419,13 +524,16 @@ describe('nothing raised yet', () => {
 
 describe('hidden by staff', () => {
 	const hidden = () =>
-		manage({}, { hidden: true, hiddenNote: 'Please replace the photo. It shows a child.' });
+		manage(
+			{},
+			{ hidden: true, opens: false, hiddenNote: 'Please replace the photo. It shows a child.' }
+		);
 
 	it('names who hid it and passes the note on word for word', () => {
 		const notice = one(hidden().root, '.ds-notice-card');
 		expect(one(notice, 'h2').textContent).toBe('Harbor Light has hidden this page');
 		expect(notice.textContent).toContain(
-			'Harbor Light’s note: “Please replace the photo. It shows a child.”'
+			'Note from Harbor Light: “Please replace the photo. It shows a child.”'
 		);
 		expect(one(notice, 'a').getAttribute('href')).toBe('mailto:hello@harborlight.example');
 	});
@@ -441,8 +549,8 @@ describe('hidden by staff', () => {
 	});
 
 	it('says nothing of a note staff did not write', () => {
-		const notice = one(manage({}, { hidden: true }).root, '.ds-notice-card');
-		expect(notice.textContent).not.toContain('note');
+		const notice = one(manage({}, { hidden: true, opens: false }).root, '.ds-notice-card');
+		expect(notice.textContent).not.toContain('Note from');
 	});
 });
 
@@ -483,11 +591,14 @@ describe('ended', () => {
 		['ended before it was ever published', { publishedAt: null }, ''],
 		[
 			'staff hid before it ended',
-			{ hidden: true },
-			' Your page was hidden by Harbor Light, so visitors can’t see it.'
+			{ hidden: true, hiddenNote: 'It shows a child.' },
+			' Your page was hidden by Harbor Light, so visitors can’t see it.Note from Harbor Light: “It shows a child.”'
 		]
 	])('offers no way to a page visitors can’t open: one %s', (_which, page, why) => {
-		const { root } = manage({}, { status: 'ended', endedAt: '2026-11-20T18:00:00.000Z', ...page });
+		const { root } = manage(
+			{},
+			{ status: 'ended', endedAt: '2026-11-20T18:00:00.000Z', opens: false, ...page }
+		);
 		expect(one(root, '.ds-notice-card').textContent).toBe(
 			`This campaign has endedYou ended it on Nov 20, 2026.${why}`
 		);
@@ -506,6 +617,23 @@ describe('ending a page', () => {
 		});
 		return { ...mounted, opener, dialog: one<HTMLDialogElement>(mounted.root, 'dialog') };
 	};
+
+	it.each([
+		['visitors see', {}, true],
+		['staff have hidden', { hidden: true, opens: false }, false],
+		['never published', { status: 'pending', publishedAt: null, opens: false }, false]
+	] satisfies [string, Partial<ManagedPage>, boolean][])(
+		'says what visitors will be shown only of a page they saw: one %s',
+		(_which, page, shown) => {
+			const { root } = manage({}, page);
+			const end = one(root, '.sa-end');
+			act(() => button(end, 'End campaign').click());
+			for (const said of [end, one(root, 'dialog')]) {
+				expect(said.textContent).toContain('You can’t reopen it.');
+				expect(said.textContent?.includes('shows that it has ended')).toBe(shown);
+			}
+		}
+	);
 
 	it('asks first, in an alertdialog with Cancel under the keyboard', () => {
 		const { dialog } = open();

@@ -1,4 +1,5 @@
-import { useLocation, useMatches, useRouteError } from 'react-router';
+import { Button } from '@better-giving/operator/components/controls/Button';
+import { href, Link, useLocation, useMatches, useRouteError } from 'react-router';
 import { ErrorState, errorTitle, readAnswer } from '$lib/error-state';
 // the operator stylesheet is linked from inside this tree, and only here: ./root.tsx's header and
 // $lib/admin/operator-links.ts argue why the document itself carries none.
@@ -23,6 +24,9 @@ const DONOR_PAGE_ROUTE_IDS: ReadonlySet<string> = new Set([
  * a supporter holds no staff session either.
  */
 const SUPPORTER_ROUTE_ID_PREFIX = 'routes/fundraise.';
+
+/** the prefix of the ids of a supporter's page's screens, ./routes/fundraise.pages.$id.*.tsx. */
+const OWN_PAGE_ROUTE_ID_PREFIX = 'routes/fundraise.pages.$id';
 
 function isDonorPage(routeId: string): boolean {
 	return DONOR_PAGE_ROUTE_IDS.has(routeId) || routeId.startsWith(SUPPORTER_ROUTE_ID_PREFIX);
@@ -70,12 +74,26 @@ export function UnframedError() {
 		matches.every((match) => match.id === 'root') && !pathname.startsWith('/admin');
 	const onDonorPage = unanswered || matches.some((match) => isDonorPage(match.id));
 	const title = errorTitle(status, onDonorPage);
+	// a page that is not this supporter's is said in the loader's sentence, with the way to those
+	// that are. the press loads the document, so this page's sheet does not follow onto a
+	// donor-dressed one.
+	const ownList = matches.some((match) => match.id.startsWith(OWN_PAGE_ROUTE_ID_PREFIX)) ? (
+		<Button as={Link} to={href('/fundraise/pages')} reloadDocument variant="primary">
+			My campaigns
+		</Button>
+	) : undefined;
 
 	return (
 		<main>
 			{sheet}
 			<title>{title}</title>
-			<ErrorState status={status} message={message} arrival={arrival} donor={onDonorPage} />
+			<ErrorState
+				status={status}
+				message={message}
+				arrival={arrival}
+				donor={onDonorPage}
+				ownList={ownList}
+			/>
 		</main>
 	);
 }
