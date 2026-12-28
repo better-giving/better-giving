@@ -81,7 +81,7 @@ export function campaignShape(page: Page, org: ShapeOrg): CampaignShape {
 		storyLength: story,
 		extras,
 		cover,
-		goalBar: page.goalMinor !== undefined,
+		goalBar: page.goalMinor !== undefined || page.goalSmart === true,
 		aboutUs: layout === 'feature' && org.hasMission === true
 	};
 }

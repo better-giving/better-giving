@@ -935,15 +935,17 @@ describe('Goal and amounts', () => {
 	it('asks how much to raise only for a fixed goal', async () => {
 		await screen();
 		const goal = card('Goal');
+		const choose = (mode: string) =>
+			press(goal.querySelector<HTMLInputElement>(`input[value="${mode}"]`) as HTMLInputElement);
 		expect(goal.textContent).not.toContain('How much do you want to raise?');
 
-		const fixed = [...goal.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find(
-			(one) => one.value === 'fixed'
-		);
-		await press(fixed as HTMLInputElement);
-
+		await choose('fixed');
 		expect(goal.textContent).toContain('How much do you want to raise?');
-		expect(held(button('Save changes', card('Goal')))).toBe(false);
+		expect(held(button('Save changes', goal))).toBe(false);
+
+		await choose('smart');
+		expect(goal.textContent).not.toContain('How much do you want to raise?');
+		expect(held(button('Save changes', goal))).toBe(false);
 	});
 
 	it('hides Add at five suggestions and offers it again after removing one', async () => {

@@ -21,6 +21,7 @@ import { endAsItStands, heroShowing, insertPage } from './page-row.testing';
 import { setPublished } from './published';
 import { readPage } from './queries';
 import { saveCampaignSection, saveDonationPageSection } from './section-saves';
+import { readCampaignEditSeeds } from './section-seeds';
 import { client } from '$lib/server/db/database.testing';
 import type { GivingChoice } from '../../forms/giving-choice';
 import { chosen } from '../../forms/giving-choice.testing';
@@ -205,6 +206,27 @@ describe('Goal and amounts', () => {
 		await press(pageId, EDIT_FORMS.campaignGoal, GOAL_BOXES('none', ''));
 
 		expect((await stored(pageId)).content.goalMinor).toBeUndefined();
+	});
+
+	it('holds one goal at a time, and gives the card back the one last saved', async () => {
+		const pageId = await insertPage(db, 'campaign');
+		const card = async () => {
+			const { row } = await stored(pageId);
+			return (await readCampaignEditSeeds(db, {}, row, 'https://give.example')).goal.boxes;
+		};
+		expect(await card()).toEqual({ goal_mode: 'none', goal_amount: '' });
+
+		for (const [mode, amount] of [
+			['smart', ''],
+			['fixed', '5,000'],
+			['smart', ''],
+			['none', '']
+		] as const) {
+			expect(await press(pageId, EDIT_FORMS.campaignGoal, GOAL_BOXES(mode, amount))).toEqual({
+				saved: 'campaign-goal'
+			});
+			expect(await card()).toEqual({ goal_mode: mode, goal_amount: amount });
+		}
 	});
 
 	it('refuses a fixed goal with no amount under its box', async () => {

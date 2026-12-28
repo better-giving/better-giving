@@ -16,6 +16,7 @@ import { Counter, DonationBox, ShareMessage } from './page-fields';
 import { type AdminActionData, resultFor, useAdminForm } from '../use-admin-form';
 import { readAmount } from '$lib/forms/amounts';
 import { defineForm } from '$lib/forms/definition';
+import { GOAL_CHOICES, type GoalMode, SMART_GOAL_HINT } from '$lib/forms/goal-modes';
 import { choiceOnForm, leavesNoGift } from '$lib/forms/giving-choice';
 import type { FormGiving } from '$lib/forms/giving-choice-input';
 import {
@@ -37,7 +38,6 @@ import {
 	type CampaignSettingsSeed,
 	EDIT_BOXES,
 	EDIT_FORMS,
-	type GoalMode,
 	type PlacedPhoto,
 	STORY_MAX
 } from '$lib/page/edit-forms';
@@ -386,11 +386,6 @@ const seededRows = (seed: CampaignGivingSeed): AmountRow[] =>
 		label: seed.boxes.amount_label[at] ?? ''
 	}));
 
-const GOAL_CHOICES = [
-	{ value: 'none', label: 'No goal' },
-	{ value: 'fixed', label: 'Fixed amount' }
-] as const satisfies readonly { value: GoalMode; label: string }[];
-
 export const GoalCard = editableCard(GoalCardFields);
 
 function GoalCardFields({ seed, version }: CardProps<CampaignGoalSeed>) {
@@ -419,6 +414,7 @@ function GoalCardFields({ seed, version }: CardProps<CampaignGoalSeed>) {
 				id={`${id}-mode`}
 				name={fields.goal_mode.name}
 				legend="Goal"
+				hint={SMART_GOAL_HINT}
 				error={firstError(errors, fields.goal_mode.name)}
 				options={GOAL_CHOICES.map((choice) => ({
 					...choice,
@@ -439,7 +435,7 @@ function GoalCardFields({ seed, version }: CardProps<CampaignGoalSeed>) {
 					error={firstError(errors, fields.goal_amount.name)}
 				/>
 			) : (
-				// every box the card states arrives ($lib/server/conform.ts): no goal posts an empty one.
+				// every box the card states arrives ($lib/server/conform.ts): any other goal posts an empty one.
 				<input type="hidden" name={fields.goal_amount.name} value="" />
 			)}
 		</SectionCard>

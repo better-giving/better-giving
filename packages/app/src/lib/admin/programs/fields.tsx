@@ -4,7 +4,8 @@ import { MarkedText } from '@better-giving/operator/marked-text.react';
 import type { ReactNode, SyntheticEvent } from 'react';
 import { currencySymbol } from '$lib/donations/money';
 import { FORM_CURRENCY } from '$lib/forms/amounts';
-import { PROGRAM_FIELD_LABELS, type ProgramGoalMode } from '$lib/programs/fields';
+import { GOAL_CHOICES, SMART_GOAL_HINT } from '$lib/forms/goal-modes';
+import { PROGRAM_FIELD_LABELS } from '$lib/programs/fields';
 import { MAX_PROGRAM_DESCRIPTION } from '$lib/programs/input-schema';
 import { drawAmountEntry, keyInAmountBox, regroupAmountBox } from '../amount-box';
 import { useSeeded } from '../page-edit/section-card';
@@ -25,12 +26,6 @@ import { type Box, boxProps } from '../use-admin-form';
 // every element here is the library's, and each names its own describing blocks from the id it is
 // handed, so this file composes no `aria-describedby` of its own. what is left is the arrangement,
 // which packages/operator/src/styles/adm.css draws and this file names rather than restates.
-
-const GOAL_CHOICES = [
-	{ value: 'none', label: 'No goal' },
-	{ value: 'fixed', label: 'Fixed amount' },
-	{ value: 'smart', label: 'Smart goal' }
-] as const satisfies readonly { value: ProgramGoalMode; label: string }[];
 
 type ProgramFieldsProps = {
 	/** the boxes this group is, as conform's metadata describes them. */
@@ -96,7 +91,7 @@ export function ProgramFields({ boxes, photo, footer }: ProgramFieldsProps) {
 				id={boxes.goal_mode.id}
 				name={boxes.goal_mode.name}
 				legend={PROGRAM_FIELD_LABELS.goal_mode}
-				hint="A smart goal starts at $100 and doubles each time gifts reach it."
+				hint={SMART_GOAL_HINT}
 				error={boxes.goal_mode.errors?.[0]}
 				options={GOAL_CHOICES.map((choice) => ({
 					...choice,

@@ -12,6 +12,7 @@ import { formInputValuesFrom, type ParsedForm, parseFormInput } from '../forms/f
 import { ownedFormInsert } from '../forms/queries';
 import { readContent } from './document';
 import { ensureDonationPage } from './donation-page';
+import { raisedByCampaignForm, smartGoal } from './goal';
 import { campaignName } from './page-writer';
 import { addressTaken, heldAddresses, ownedName, readOwnedRow, SLUG_ATTEMPTS } from './queries';
 
@@ -53,6 +54,9 @@ export async function readServedCampaign(
 export type CampaignListing = Pick<Page, 'id' | 'formId' | 'slug' | 'updatedAt'> & {
 	name: string;
 	state: PageState;
+	/** what its goal bar says it has raised. */
+	raisedMinor: number;
+	/** the goal its bar states, a smart one's where the gifts have taken it; null for none. */
 	goalMinor: number | null;
 	/** the address of its banner; null where it has none. */
 	banner: string | null;
@@ -68,27 +72,33 @@ export type CampaignListing = Pick<Page, 'id' | 'formId' | 'slug' | 'updatedAt'>
  * logged, so one broken page leaves every other campaign on the list and its own editor reachable.
  */
 export async function readCampaigns(db: Db, now: number): Promise<CampaignListing[]> {
-	const rows = await db
-		.select()
-		.from(page)
-		.where(eq(page.type, 'campaign'))
-		.orderBy(desc(page.createdAt), desc(page.id));
+	const [rows, raised] = await Promise.all([
+		db
+			.select()
+			.from(page)
+			.where(eq(page.type, 'campaign'))
+			.orderBy(desc(page.createdAt), desc(page.id)),
+		raisedByCampaignForm(db)
+	]);
 	return rows.map((row) => {
+		// absent only for a campaign made between the two reads, which has raised nothing.
+		const raisedMinor = raised.get(row.formId) ?? 0;
 		const listed = {
 			id: row.id,
 			formId: row.formId,
 			slug: row.slug,
 			updatedAt: row.updatedAt,
 			name: campaignName(row),
-			state: stateAt(row, now)
+			state: stateAt(row, now),
+			raisedMinor
 		};
 		const read = readContent(row);
 		if (!read.ok) return { ...listed, goalMinor: null, banner: null, end: null, unreadable: true };
-		const { goalMinor, hero, endsAt } = read.page;
+		const { goalMinor, goalSmart, hero, endsAt } = read.page;
 		const day = endDayOf(read.page);
 		return {
 			...listed,
-			goalMinor: goalMinor ?? null,
+			goalMinor: goalSmart ? smartGoal(raisedMinor) : (goalMinor ?? null),
 			banner: hero === undefined ? null : imageSrc(hero.imageId),
 			end: endsAt === undefined || day === null ? null : { at: endsAt, day },
 			unreadable: false

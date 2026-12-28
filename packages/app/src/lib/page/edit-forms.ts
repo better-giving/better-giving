@@ -28,6 +28,7 @@ import {
 } from '../forms/input-schema';
 import { readBenefit } from '../forms/benefit';
 import { FORM_CHOICE_FIELDS, formChoiceRule, type FormGiving } from '../forms/giving-choice-input';
+import { GOAL_MODES, type GoalMode } from '../forms/goal-modes';
 import type { ProgramMode } from '../forms/program-modes';
 import { plainText, type RichTextDocument, richTextDocument } from '../rich-text/document';
 import {
@@ -118,9 +119,6 @@ export const EDIT_BOXES = {
 	vision: 'vision',
 	bannerImageId: 'banner_image_id'
 } as const;
-
-export const GOAL_MODES = ['none', 'fixed'] as const;
-export type GoalMode = (typeof GOAL_MODES)[number];
 
 const atMost = (max: number) => `at most ${max.toLocaleString('en-US')} characters`;
 
