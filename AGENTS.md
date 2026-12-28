@@ -139,6 +139,7 @@ A contract below is permanent by decision. Weigh a fix on its own merits.
 - The repo contains no org-editable files.
 - The form's flow logic imports no framework. One machine and one `v1` client under `packages/form/src/`.
 - UI strings say what a fundraiser says. Schema table names never reach a screen.
+- A button, link or menu label ends in `…` only while it reports work in progress, such as `Saving…`, never because it opens a question first. Nothing checks this.
 
 ## Comments
 
