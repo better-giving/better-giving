@@ -35,10 +35,10 @@
  * the outer node is a `page` inline-size container, and every fluid token below is in `cqi` off it.
  * those tokens are unregistered, so `cqi` resolves where a rule spends the token. a section's layout
  * changes at three container widths and no others, `@container page (min-width: 30rem)`, `48rem`
- * and `60rem`, and the profile head's type at a fourth, `80rem`. the head's gutter and width alone
+ * and `60rem`, and the profile head's type at a fourth, `80rem`. the page's gutter and width alone
  * follow the window, `@media (width >= 48rem)` and `96rem`, as the site nav's and the site footer's
- * do. a condition cannot read a custom property, so conditions are the one place a length is written
- * at its call site.
+ * do, and the height of the card's cover steps with that width at `96rem`. a condition cannot read
+ * a custom property, so conditions are the one place a length is written at its call site.
  * this layer is `rem` where the card is `em`: the page is the host document, not a guest in one,
  * and its sizes follow the reader's root.
  *
@@ -60,13 +60,15 @@
  * file, and the browser's synthesis of that pairing is accepted. the gift form inherits the text
  * face, as it does from any host page, and keeps its own `--_font-mono`, the platform stack.
  *
- * widths. `--page-width` bounds the page's content and `--page-narrow` the card's and the Donation
- * page's, `--page-box` is the donation box's column — the card's widest shape starts at 26em in
- * packages/form/src/styles/layout.css, and this is that column in the page's units — and
+ * widths. the content's side edges are the site nav's and the site footer's at every window: every
+ * page under the nav is `--page-width` wide with `--page-gutter` inside it, and nothing narrower is
+ * centred between them, so a narrow column starts at the nav's edge. a closed program's words are
+ * the exception, the registry's centred page state. a page with no nav, the card or a gift alone, is
+ * one centred column. `--page-box` is the donation box's column — the card's widest shape starts at
+ * 26em in packages/form/src/styles/layout.css, and this is that column in the page's units — and
  * `--page-measure` holds prose inside a wider column. the `ch` measures hold a line of type at its
  * own size: `--page-measure-title` the title, `--page-measure-lede` a lede and an about-us statement.
- * the profile head's width, gutter and measures are its own, on `.page-profile`: its edges are the
- * site nav's and the site footer's.
+ * the profile head's measures are its own, on `.page-profile`.
  *
  * the first screen. the donation box is the page's purpose. on a 1280 × 800 laptop every layout
  * stands all of it on the first screen, and on a 390 × 844 phone the letter and the feature do too:
@@ -206,8 +208,7 @@ body {
 	--page-measure: 34rem;
 	--page-measure-title: 18ch;
 	--page-measure-lede: 32ch;
-	--page-width: 72rem;
-	--page-narrow: 65rem;
+	--page-width: 80rem;
 	--page-box: 26rem;
 
 	--page-cover-card: 8.5rem;
@@ -217,7 +218,7 @@ body {
 	--page-card-inset: 1rem;
 	--page-cover-logo: 5rem;
 
-	--page-gutter: clamp(1rem, 0.5rem + 2.5cqi, 2.5rem);
+	--page-gutter: 1.25rem;
 	--page-gap-item: 1.25rem;
 	--page-gap-group: 2rem;
 	--page-gap-lead: 1.25rem;
@@ -265,8 +266,8 @@ body {
 	--page-fundraise-width: 44rem;
 	--page-fundraise-inset: 1.25rem 1.5rem;
 	/* a program's page (./program-page.tsx), at a phone's sizes; the wide ones are under 60rem
-	   below. `--page-program-lead` is the site nav to the photo and `--page-program-photo-gap` the
-	   space under the photo. */
+	   below. `--page-program-lead` is the site nav to the photo, and to an ended page's name, and
+	   `--page-program-photo-gap` the space under the photo. */
 	--page-program-lead: 1.5rem;
 	--page-program-photo-gap: 1.5rem;
 	/* a mark beside a line of body text, lowered onto the line's centre. unregistered, so both `em`s
@@ -298,6 +299,23 @@ body {
 	}
 }
 
+/* the site nav's and the site footer's own conditions: they count the scrollbar and a container query
+   doesn't, so by container the page's edges and theirs come apart where only the scrollbar is
+   between them. the card's cover grows with the width: at one height, the wider page would crop its
+   photo to a strip. */
+@media (width >= 48rem) {
+	.page > .page-ground {
+		--page-gutter: 2.5rem;
+	}
+}
+
+@media (width >= 96rem) {
+	.page > .page-ground {
+		--page-width: 96rem;
+		--page-cover-card: 14rem;
+	}
+}
+
 /* the plain page: the card alone, in the box's own column ($lib/donate/plain-page.tsx). the card
    sits high rather than centred in the viewport. a donation form is taller than most windows
    once the payment step opens, so a page that centred it would start every donor
@@ -319,10 +337,14 @@ body {
 
 /* an ended campaign's address (`EndedCampaignPage` in ./plain-page.tsx): its name, one line, and
    the way on to `/` drawn as the card's own action, at its label's width rather than the card's.
-   there is no box on it to hold the column to the box's width, so it takes the page's reading
-   measure. */
+   its words stand at the site nav's edge and hold to the page's reading measure. */
 .stage.ended {
-	max-inline-size: calc(var(--page-measure) + 2 * var(--page-gutter));
+	max-inline-size: var(--page-width);
+	padding-block-start: var(--page-program-lead);
+}
+
+.ended > * {
+	max-inline-size: var(--page-measure);
 }
 
 .ended {
@@ -357,7 +379,7 @@ body {
 }
 
 /* a gift's own page (`GiftPage` in ./gift-page.tsx): the profile head's identity row, the title and
-   the gift's figure and day, then its cards, at the ended page's reading measure. the identity row
+   the gift's figure and day, then its cards, at the page's reading measure. the identity row
    stands a group's step off the title and the cards an item's step apart. each card is a plane, its
    heading tight over its hint and its parts `--_sp4` apart; the details are a key-value list told
    apart by space, the label column as wide as its longest label from 30rem, so a value stands close
@@ -611,11 +633,6 @@ body {
 	padding-inline: var(--page-gutter);
 }
 
-.page[data-layout='card'] .page-in,
-.page[data-layout='donation'] .page-in {
-	max-inline-size: var(--page-narrow);
-}
-
 /* the site nav and the site footer are the registry's, drawn by its site-nav-css and
    site-footer-css (./site-nav.tsx, ./site-footer.tsx). they stand beside the ground rather than in
    it (./page-root.tsx), so they take the page's text face here and read none of the ground's names. */
@@ -678,13 +695,10 @@ body {
 	margin-block-start: calc(var(--page-gap-section) - var(--page-gap-group));
 }
 
-/* the gift form's column (`GIFT_FORM_COLUMN` in ./donate-form.tsx), which the card fills: held to
-   the page's box here, and to a page's own column where a rule below lets it take that. */
-.page-box [data-gift-form] {
-	max-inline-size: var(--page-box);
-}
+/* the gift form's column (`GIFT_FORM_COLUMN` in ./donate-form.tsx) takes the width of the column the
+   page stands it in, and the card fills it.
 
-/* the gift form's reserve: the box ./donate-form.tsx draws until it hydrates, and the element it
+   the gift form's reserve: the box ./donate-form.tsx draws until it hydrates, and the element it
    swaps in until that is defined, stand at the first step the form's config draws at the card's
    width. the column is the container the steps query, since it is as wide as the card on every
    page; the steps themselves are the sheet ./donate-form.tsx writes beside the box, since only the
@@ -812,14 +826,9 @@ body {
 		content: none;
 	}
 
-	/* the panel keeps the page's gutter until the container is wider than the panel, and what stands
-	   after it, gutter and all, stands in the panel's width. */
-	.page[data-layout='card'] .page-in:not(.page-layout) {
-		max-inline-size: calc(var(--page-narrow) + 2 * var(--page-gutter));
-	}
-
+	/* the panel's padding is its own inset, so the page's gutter comes off its width. */
 	.page[data-layout='card'] .page-layout {
-		max-inline-size: min(var(--page-narrow), 100% - 2 * var(--page-gutter));
+		max-inline-size: calc(min(var(--page-width), 100%) - 2 * var(--page-gutter));
 	}
 
 	.page[data-layout='card'] [data-area='cover'] {
@@ -1109,8 +1118,7 @@ body {
 /* the Donation page under its profile head (./page-view.tsx, ./sections/profile.tsx), in the letter
    or the feature its content picks ($lib/page/profile-shape.ts). the root carries `data-profile`
    beside `data-layout`. every part stands in one grid, `.page-profile`, whose attributes are the
-   page view's; its edges are the site nav's and the site footer's own, so its gutter and its width
-   are its own names rather than the page's.
+   page view's.
 
    below 60rem it is one column in source order. from there the box stands in a column of its own,
    `--page-box` wide, and every row is named: `top` a banner or a cover, `who` the name, `words` the
@@ -1128,8 +1136,6 @@ body {
 }
 
 .page-profile {
-	--page-profile-width: 80rem;
-	--page-profile-gutter: 1.25rem;
 	--page-profile-lead-in: 1.25rem;
 	--page-profile-section: 3rem;
 	--page-profile-step: 2rem;
@@ -1167,10 +1173,10 @@ body {
 	box-sizing: border-box;
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	max-inline-size: var(--page-profile-width);
+	max-inline-size: var(--page-width);
 	margin-inline: auto;
 	padding-block: var(--page-profile-lead-in) var(--page-profile-section);
-	padding-inline: var(--page-profile-gutter);
+	padding-inline: var(--page-gutter);
 }
 
 .page-profile > * {
@@ -1193,10 +1199,6 @@ body {
 
 .page-profile > [data-area='about-rest'] {
 	margin-block-start: var(--page-profile-rest);
-}
-
-.page-profile .page-box [data-gift-form] {
-	max-inline-size: none;
 }
 
 .page-profile:is([data-head='photo'], [data-head='band']) {
@@ -1288,9 +1290,9 @@ body {
 		   the page's end to a step inside that column's start, and gone a little way into the column
 		   beside it. */
 		--page-profile-box-start: calc(
-			(100cqi - min(100cqi, var(--page-profile-width))) /
+			(100cqi - min(100cqi, var(--page-width))) /
 			2 +
-			var(--page-profile-gutter) +
+			var(--page-gutter) +
 			var(--page-box)
 		);
 		/* raw-colour-ok: laid over a photo, so a solid shade would hide it; the header says why */
@@ -1496,20 +1498,6 @@ body {
 
 	.page-profile[data-head='band'][data-words='line'] {
 		--page-profile-lead: 1.75rem;
-	}
-}
-
-/* the site nav's and the site footer's own conditions: they count the scrollbar and a container query
-   doesn't, so by container the edges come apart where only the scrollbar is between them. */
-@media (width >= 48rem) {
-	.page-profile {
-		--page-profile-gutter: 2.5rem;
-	}
-}
-
-@media (width >= 96rem) {
-	.page-profile {
-		--page-profile-width: 96rem;
 	}
 }
 

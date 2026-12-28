@@ -4,8 +4,8 @@
  * ($lib/donate/page-root.tsx) and are linked after its sheets (./links.ts), so every value here is
  * a name one of those declares: the form's private `--_` steps (packages/form/src/styles/tokens.css),
  * the page's `--page-*` layer ($lib/donate/page.css) and the registry's roles (variables). none is
- * written here; `48rem` is the page container's own width step, the one length page.css writes at
- * its call site, and a line carrying a `raw-length-ok:` note says why its length is no step.
+ * written here; `60rem` is one of the page container's own width steps, which page.css too writes
+ * at the call site, and a line carrying a `raw-length-ok:` note says why its length is no step.
  *
  * the registry's component sheets draw the controls and the cards (button, badge, field with its
  * prefix and counter, file-dropzone, spam-check, progress, notice-card, state-card, table); what is
@@ -264,8 +264,9 @@
 }
 
 /* wide, the intro beside the form, both at the top of the row. the intro scrolls with the page: a
-   sticky one drifts down beside the form, off the form's top, as soon as the page scrolls. */
-@container page (min-width: 48rem) {
+   sticky one drifts down beside the form, off the form's top, as soon as the page scrolls. at the
+   container's next step down, the form leaves the title no room for its longest word. */
+@container page (min-width: 60rem) {
 	.sa-start {
 		grid-template-columns: minmax(0, 1fr) var(--page-measure);
 		gap: var(--page-col-gap);
@@ -288,7 +289,6 @@
 .sa-list {
 	display: grid;
 	gap: var(--page-gap-item);
-	max-inline-size: var(--page-narrow);
 }
 
 .sa-head {
@@ -299,8 +299,10 @@
 	gap: var(--_sp4);
 }
 
+/* as many cards abreast as stand at the box's width, and a lone one across the page. */
 .sa-cards {
 	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--page-box)), 1fr));
 	gap: var(--_sp3);
 	padding: 0;
 	list-style: none;
@@ -396,7 +398,7 @@
 /* wide, the total and the gifts in the main column and the share beside them: the share spans the
    rows both of them stand in, so the gifts start under the total whatever the share's height. a page
    with no share keeps the one column. */
-@container page (min-width: 48rem) {
+@container page (min-width: 60rem) {
 	.sa-manage:has(> .sa-share) {
 		grid-template-columns: minmax(0, 1fr) var(--page-box);
 		grid-template-rows: auto 1fr;

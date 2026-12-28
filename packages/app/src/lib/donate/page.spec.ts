@@ -209,7 +209,7 @@ describe('the values ./page.css writes', () => {
 				if (at !== -1) for (let i = 0; i < bp.length; i++) chars[m.index + at + i] = ' ';
 			}
 		}
-		// once each: the profile head's gutter and width are the two rules that may read the window.
+		// once each: only the page's gutter, and its width with the card's cover, read the window.
 		for (const query of CHROME_QUERIES) {
 			const at = stripped.indexOf(query);
 			if (at !== -1) chars.fill(' ', at, at + query.length);

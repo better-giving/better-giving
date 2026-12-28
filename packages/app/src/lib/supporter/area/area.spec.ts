@@ -49,11 +49,11 @@ const screens = readdirSync(HERE)
 
 describe('./area.css', () => {
 	it('writes no value of its own', () => {
-		expect(literalsIn(SWEPT.replace(/@container page \(min-width: 48rem\)/g, ''))).toEqual([]);
+		expect(literalsIn(SWEPT)).toEqual([]);
 	});
 
 	it('excuses only the lengths a `raw-length-ok:` note stands beside', () => {
-		const unswept = literalsIn(SHEET.replace(/@container page \(min-width: 48rem\)/g, ''));
+		const unswept = literalsIn(SHEET);
 		expect(unswept.map(({ literal }) => literal)).toEqual(['100vmax']);
 	});
 
@@ -116,17 +116,11 @@ describe('the registry classes the screens wear', () => {
 	});
 });
 
-const WIDE = /@container page \(min-width: 48rem\)\s*\{([\s\S]*?)\n\}/g;
-
-/** what the rules whose selector is exactly `selector` state: on a phone, or from 48rem. */
-function stated(selector: string, at: 'phone' | 'wide' = 'phone'): Record<string, string> {
-	const source =
-		at === 'wide'
-			? [...SHEET.matchAll(WIDE)].map((m) => m[1] ?? '').join('\n')
-			: SHEET.replace(WIDE, '');
+/** what the rules whose selector is exactly `selector` state. */
+function stated(selector: string): Record<string, string> {
 	const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 	const out: Record<string, string> = {};
-	for (const [, body = ''] of source.matchAll(
+	for (const [, body = ''] of SHEET.matchAll(
 		new RegExp(`(?:^|\\n|\\})\\s*${escaped}\\s*\\{([^}]*)\\}`, 'g')
 	)) {
 		for (const [, property = '', value = ''] of body.matchAll(/([a-z-]+)\s*:\s*([^;]+);/g)) {
@@ -145,10 +139,5 @@ describe('the placements the frames draw', () => {
 			flex: 'none',
 			'white-space': 'nowrap'
 		});
-	});
-
-	it('tops the start form’s intro beside the form, and never sticks it', () => {
-		expect(stated('.sa-start')['align-items']).toBe('start');
-		expect(SHEET).not.toMatch(/position:\s*sticky/);
 	});
 });

@@ -55,11 +55,6 @@
 	gap: var(--page-profile-gap);
 }
 
-/* the gift form takes the box's whole column, as it does under the Donation page's profile head. */
-.fundraiser-page .page-box [data-gift-form] {
-	max-inline-size: none;
-}
-
 .fundraiser-who,
 .fundraiser-more {
 	display: flex;
