@@ -63,7 +63,6 @@ export function UnframedError() {
 	// what failed and this page depends on no data. `<Meta />` draws no title over it: it reads no
 	// route beneath a boundary, and neither ./root.tsx nor ./routes/_app.tsx exports `meta`.
 	//
-	// a donor page's tab ends in the word its own falls back to (`meta` in ./routes/_index.tsx).
 	// which page this is comes off the matched route's id and never its data, for the same reason.
 	const matches = useMatches();
 	// a public address no route answers is a donor's mistyped link: the staff's all start at /admin.
@@ -75,7 +74,7 @@ export function UnframedError() {
 	return (
 		<main>
 			{sheet}
-			<title>{onDonorPage ? `${title} · Donate` : title}</title>
+			<title>{title}</title>
 			<ErrorState status={status} message={message} arrival={arrival} donor={onDonorPage} />
 		</main>
 	);

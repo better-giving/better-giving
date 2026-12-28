@@ -316,6 +316,19 @@ describe('another supporter’s page', () => {
 	});
 });
 
+describe('My campaigns', () => {
+	it('is told which of its pages staff have hidden, which were published and which have ended', async () => {
+		const { browser, pageId } = await liveFundraiser(db, mailed);
+		await db
+			.update(supporterPage)
+			.set({ status: 'ended', endedAt: new Date(), hiddenAt: new Date() })
+			.where(eq(supporterPage.id, pageId));
+		expect((await ownPages(browser.header())).data).toMatchObject({
+			pages: [{ id: pageId, status: 'ended', hidden: true, publishedAt: expect.any(String) }]
+		});
+	});
+});
+
 describe('a mailed link', () => {
 	it('opens once: a second opening lands on the sign-in’s expired state', async () => {
 		const { token } = await liveFundraiser(db, mailed);

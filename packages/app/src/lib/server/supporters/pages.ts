@@ -49,6 +49,8 @@ export type OwnFundraiserListing = Raised & {
 	readonly hidden: boolean;
 	readonly goalMinor: number;
 	readonly currency: string;
+	/** when its confirm link was opened; null for a page the public has never seen, ended or not. */
+	readonly publishedAt: Date | null;
 	/** when it ended, while ended. */
 	readonly endedAt: Date | null;
 };
@@ -68,6 +70,7 @@ export async function listOwnFundraisers(
 				hiddenAt: supporterPage.hiddenAt,
 				goalMinor: supporterPage.goalMinor,
 				currency: supporterPage.currency,
+				publishedAt: supporterPage.publishedAt,
 				endedAt: supporterPage.endedAt
 			})
 			.from(supporterPage)
@@ -109,7 +112,6 @@ export type OwnFundraiser = OwnFundraiserListing & {
 	/** the supporter's own name, which every page of theirs is signed with. */
 	readonly name: string;
 	readonly photoId: string | null;
-	readonly publishedAt: Date | null;
 	/** the note staff left when they hid it, passed on as written; null with none or while shown. */
 	readonly hiddenNote: string | null;
 	/** the newest `OWN_GIFT_LIST_LIMIT` gifts. */

@@ -116,6 +116,16 @@ describe('a page the public may not see', () => {
 		expect(await readPublicFundraiser(db, pending.slug)).toEqual(unknown);
 	});
 
+	it('stays unknown once a hidden page is ended', async () => {
+		const hidden = await livePage();
+		await db
+			.update(supporterPage)
+			.set({ hiddenAt: LIVE_AT })
+			.where(eq(supporterPage.id, hidden.pageId));
+		await endOwnFundraiser(db, hidden.supporterId, hidden.pageId, LIVE_AT);
+		expect(await readPublicFundraiser(db, hidden.slug)).toEqual({ kind: 'not_found' });
+	});
+
 	it('stays unknown once a page nobody confirmed is ended', async () => {
 		const pending = await pendingPage(db, { title: 'Words a stranger typed' });
 		const [row] = await db

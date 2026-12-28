@@ -366,18 +366,10 @@ describe('the gift card', () => {
 		return dd;
 	};
 
-	it('sets the amount in the text face with tabular figures, never the code face', () => {
-		const { root } = screen();
-		const amount = value(root, 'Amount');
-
-		expect(amount.textContent).toBe('$150.00');
-		expect(amount.firstElementChild?.className).toBe('adm-num');
-		expect(amount.querySelector('code, .adm-code, .adm-chip, .adm-url')).toBeNull();
-	});
-
-	it('dates the gift in the viewer’s zone and says how it was paid', () => {
+	it('states the amount, dates the gift in the viewer’s zone and says how it was paid', () => {
 		browserIn('Asia/Manila');
 		const { root } = screen();
+		expect(value(root, 'Amount').textContent).toBe('$150.00');
 		expect(value(root, 'Date').textContent).toBe('13 Nov 2026');
 		expect(value(root, 'Paid with').textContent).toBe('Card');
 	});

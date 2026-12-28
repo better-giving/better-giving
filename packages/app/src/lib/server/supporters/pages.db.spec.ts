@@ -74,6 +74,7 @@ describe('the list of a supporter’s own pages', () => {
 				hidden: false,
 				goalMinor: 50_000,
 				currency: 'USD',
+				publishedAt: null,
 				endedAt: null,
 				raisedMinor: 0,
 				gifts: 0
@@ -86,6 +87,7 @@ describe('the list of a supporter’s own pages', () => {
 				hidden: false,
 				goalMinor: 50_000,
 				currency: 'USD',
+				publishedAt: LIVE_AT,
 				endedAt: null,
 				raisedMinor: 10_000,
 				gifts: 1

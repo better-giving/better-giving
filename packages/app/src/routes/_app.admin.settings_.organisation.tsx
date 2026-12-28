@@ -6,7 +6,7 @@ import { Column } from '@better-giving/operator/components/shell/Layout';
 import { SettingsLayout } from '@better-giving/operator/components/shell/SettingsLayout';
 import { SOCIAL_PLATFORMS, type SocialPlatform } from '@better-giving/operator/console/org';
 import { ORG_PROFILE_FIELD_RULES } from '@better-giving/operator/console/org-rules';
-import { readSocialBox } from '@better-giving/operator/console/social-links';
+import { readSocialBox, SOCIAL_PLATFORM_NAMES } from '@better-giving/operator/console/social-links';
 import { useSaveState } from '@better-giving/operator/save-state.react';
 import { getFormProps } from '@conform-to/react';
 import { type ReactNode, useEffect, useEffectEvent, useId, useState } from 'react';
@@ -189,15 +189,15 @@ const SOCIAL_FORM = defineForm({
 	})
 });
 
-/** each network's box: its name, and how its address starts. */
-const SOCIAL_LABELS: Readonly<Record<SocialPlatform, { label: string; placeholder: string }>> = {
-	facebook: { label: 'Facebook', placeholder: 'facebook.com/' },
-	linkedin: { label: 'LinkedIn', placeholder: 'linkedin.com/' },
-	x: { label: 'X (fka Twitter)', placeholder: 'x.com/' },
-	instagram: { label: 'Instagram', placeholder: 'instagram.com/' },
-	youtube: { label: 'YouTube', placeholder: 'youtube.com/' },
-	tiktok: { label: 'Tiktok', placeholder: 'tiktok.com/' },
-	discord: { label: 'Discord', placeholder: 'discord.com/' }
+/** how each network's address starts. */
+const SOCIAL_PLACEHOLDERS: Readonly<Record<SocialPlatform, string>> = {
+	facebook: 'facebook.com/',
+	linkedin: 'linkedin.com/',
+	x: 'x.com/',
+	instagram: 'instagram.com/',
+	youtube: 'youtube.com/',
+	tiktok: 'tiktok.com/',
+	discord: 'discord.com/'
 };
 
 /** what a social box draws ahead of what is typed, and the start of every address stored. */
@@ -544,7 +544,8 @@ function SocialCard({ data: { social, version }, actionData }: CardProps) {
 				<Field
 					key={fields[network].key ?? network}
 					{...marked(fields[network])}
-					{...SOCIAL_LABELS[network]}
+					label={SOCIAL_PLATFORM_NAMES[network]}
+					placeholder={SOCIAL_PLACEHOLDERS[network]}
 					prefix={SCHEME}
 					inputMode="url"
 					// a pasted address brings the scheme the box already draws. taken off before conform,

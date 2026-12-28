@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { formatMinor } from '$lib/donations/money';
 import { StateCard } from './cards';
-import { giftCount, longDay, shortDay } from './copy';
+import { cardGifts, giftCount, longDay, shortDay } from './copy';
 
 // the gifts to a supporter's page, newest first, in the registry's table (table-css) inside its
 // scroll frame, the donor's name pinned as the row header. a gift shows a name and a note only where
@@ -47,6 +47,7 @@ export function Gifts({
 	total,
 	next,
 	currency,
+	ended,
 	onShowMore
 }: {
 	/** newest first: the first batch. */
@@ -56,6 +57,8 @@ export function Gifts({
 	/** the cursor past `gifts`, null where they are every gift. */
 	readonly next: string | null;
 	readonly currency: string;
+	/** whether the page has ended, so no gift is still to come. */
+	readonly ended: boolean;
 	/** the batch after `after`, or null where it could not be read. */
 	readonly onShowMore: (after: string) => Promise<GiftBatch | null>;
 }) {
@@ -102,11 +105,7 @@ export function Gifts({
 	};
 
 	if (total === 0) {
-		return (
-			<StateCard title="No gifts yet" heading="h3">
-				Share your link. Gifts show up here as soon as they land.
-			</StateCard>
-		);
+		return <StateCard title={cardGifts(0, ended)} heading="h3" />;
 	}
 	return (
 		<>
