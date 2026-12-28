@@ -26,7 +26,7 @@ import { PageRoot } from './page-root';
 //
 // values: outside a custom property's own declaration no colour and no length is written, which is
 // the operator sweeps in packages/operator/src/styles/raw-values.ts handed a copy of the sheet with
-// the token declarations blanked out. the container breakpoints and the two window widths the header
+// the token declarations blanked out. the container breakpoints and the window widths the header
 // names are the only literals a condition may carry.
 //
 // the sections: ./page-view.tsx and ./sections/*.tsx write no raw colour or length into a style object,
@@ -49,8 +49,13 @@ const form = blocks(formText);
 
 // the container widths a section's layout may change at, as ./page.css's header states them.
 const BREAKPOINTS = ['30rem', '48rem', '60rem', '80rem'];
-// the two window widths, the site nav's and the site footer's, as that header states them.
-const CHROME_QUERIES = ['@media (width >= 48rem)', '@media (width >= 96rem)'];
+// the window widths, the site nav's, the site footer's and the registry dialog's, as that header
+// states them.
+const CHROME_QUERIES = [
+	'@media (width >= 48rem)',
+	'@media (width >= 96rem)',
+	'@media (width < 40rem)'
+];
 
 // a seed the page sets nothing for computes its registered initial value, as the browser does.
 const seedDefaults: Scope = Object.fromEntries(
@@ -209,7 +214,8 @@ describe('the values ./page.css writes', () => {
 				if (at !== -1) for (let i = 0; i < bp.length; i++) chars[m.index + at + i] = ' ';
 			}
 		}
-		// once each: only the page's gutter, and its width with the card's cover, read the window.
+		// once each: only the page's gutter, its width with the card's cover, and the gift page's
+		// dialog read the window.
 		for (const query of CHROME_QUERIES) {
 			const at = stripped.indexOf(query);
 			if (at !== -1) chars.fill(' ', at, at + query.length);

@@ -1,9 +1,14 @@
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub, useActionData } from 'react-router';
+import { createRoutesStub, useActionData, useLoaderData, useLocation } from 'react-router';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { matchStatus } from '../matching/status';
-import { type FilingDetails, filingDetailsText, type GiftPageView } from '../server/matching/views';
+import {
+	type FilingDetails,
+	filingDetailsText,
+	type GiftCommitmentView,
+	type GiftPageView
+} from '../server/matching/views';
 import * as copy from './copy';
 import { GiftPage, type GiftPageResult } from './gift-page';
 
@@ -64,6 +69,15 @@ function view(stamps: Stamps = {}): GiftPageView {
 	};
 }
 
+const MONTHLY: GiftCommitmentView = {
+	status: 'active',
+	interval: 'monthly',
+	amountMinor: 1769,
+	currency: 'USD',
+	nextChargeAt: new Date('2026-12-12T15:00:00Z'),
+	unreachable: false
+};
+
 const NAMED: Stamps = {
 	employer: EMPLOYER,
 	packSentAt: new Date('2026-11-12T15:02:00Z'),
@@ -83,7 +97,12 @@ async function mount(tree: ReactNode): Promise<HTMLElement> {
 }
 
 /** the page at its own address, with every post it makes recorded as the fields it sent. */
-async function page(gift: GiftPageView, result?: GiftPageResult) {
+async function page(
+	gift: GiftPageView,
+	result?: GiftPageResult,
+	commitment: GiftCommitmentView | null = null,
+	confirmCancel = false
+) {
 	const posts: Record<string, string>[] = [];
 	const Stub = createRoutesStub([
 		{
@@ -94,6 +113,8 @@ async function page(gift: GiftPageView, result?: GiftPageResult) {
 					logo={null}
 					look={{ brandColour: null }}
 					gift={gift}
+					commitment={commitment}
+					confirmCancel={confirmCancel}
 					result={result}
 				/>
 			),
@@ -110,38 +131,62 @@ async function page(gift: GiftPageView, result?: GiftPageResult) {
 
 /**
  * the page as the route mounts it, `result` the action's own answer: each post is recorded, held
- * until `release` lets it answer, and answered with `answer`.
+ * until `release` lets it answer, and answered with `answer`. a cancel that is done is cancelled in
+ * the loader's next read, which lands after the answer does.
  */
-async function answering(gift: GiftPageView, answer: GiftPageResult) {
+async function answering(
+	gift: GiftPageView,
+	answer: GiftPageResult,
+	commitment: GiftCommitmentView | null = null,
+	address = '/gift/tok_1'
+) {
 	const posts: Record<string, string>[] = [];
+	let cancelled = false;
 	let release = () => {};
 	const Stub = createRoutesStub([
 		{
 			path: '/gift/:token',
 			Component: function Mounted() {
 				const result = useActionData() as GiftPageResult | undefined;
+				const read = useLoaderData() as { cancelled: boolean };
+				const { search } = useLocation();
 				return (
 					<GiftPage
 						orgName={ORG}
 						logo={null}
 						look={{ brandColour: null }}
 						gift={gift}
+						commitment={
+							commitment !== null && read.cancelled
+								? { ...commitment, status: 'cancelled', nextChargeAt: null }
+								: commitment
+						}
+						confirmCancel={new URLSearchParams(search).get('confirm') === 'cancel'}
 						result={result}
 					/>
 				);
 			},
+			loader: () => ({ cancelled }),
 			action: async ({ request }) => {
 				const fields = await request.formData();
 				posts.push(Object.fromEntries([...fields].map(([key, value]) => [key, String(value)])));
 				await new Promise<void>((resolve) => {
 					release = resolve;
 				});
-				return answer;
+				cancelled = 'done' in answer && answer.done === 'cancel';
+				return { ...answer };
 			}
 		}
 	]);
-	const root = await mount(<Stub initialEntries={['/gift/tok_1']} />);
-	return { root, posts, release: () => release() };
+	const root = await mount(<Stub initialEntries={[address]} />);
+	return {
+		root,
+		posts,
+		release: async () => {
+			release();
+			await flushed();
+		}
+	};
 }
 
 /**
@@ -156,7 +201,14 @@ async function reloading(gift: GiftPageView) {
 		{
 			path: '/gift/:token',
 			Component: () => (
-				<GiftPage orgName={ORG} logo={null} look={{ brandColour: null }} gift={gift} />
+				<GiftPage
+					orgName={ORG}
+					logo={null}
+					look={{ brandColour: null }}
+					gift={gift}
+					commitment={null}
+					confirmCancel={false}
+				/>
 			),
 			loader: async () => {
 				reads += 1;
@@ -189,11 +241,11 @@ function button(root: HTMLElement, words: string): HTMLButtonElement {
 	return found;
 }
 
-/** the details as rows of label and value. */
+/** the details as rows of label and value, a date's no-break spaces read as spaces. */
 function rows(root: HTMLElement): [string, string][] {
 	return [...root.querySelectorAll('dl > div')].map((row) => [
 		row.querySelector('dt')?.textContent ?? '',
-		row.querySelector('dd')?.textContent ?? ''
+		(row.querySelector('dd')?.textContent ?? '').replaceAll('\u00a0', ' ')
 	]);
 }
 
@@ -204,12 +256,20 @@ function type(box: HTMLInputElement, value: string): void {
 	});
 }
 
+/** the router's own promises, let through. */
+async function flushed(): Promise<void> {
+	for (let at = 0; at < 20; at += 1) await Promise.resolve();
+}
+
 async function press(node: HTMLElement): Promise<void> {
 	await act(async () => {
 		node.click();
-		for (let at = 0; at < 20; at += 1) await Promise.resolve();
+		await flushed();
 	});
 }
+
+/** a node's words, a no-break space read as a space. */
+const plain = (node: Element | null) => (node?.textContent ?? '').replaceAll('\u00a0', ' ');
 
 describe('the cards a gift’s stamps stand', () => {
 	it('stands the details, the employer box and the filed press on a gift nobody has acted on', async () => {
@@ -226,7 +286,7 @@ describe('the cards a gift’s stamps stand', () => {
 			['Receipt', 'Emailed to maya.reyes@example.com on November 12, 2026']
 		]);
 		expect(root.textContent).toContain('$150.00 on November 12, 2026');
-		expect(root.textContent).toContain('Greenfield Food Bank is the nonprofit you file for.');
+		expect(plain(root)).toContain('Greenfield Food Bank is the nonprofit you file for.');
 	});
 
 	it('states one figure where nothing was refunded', async () => {
@@ -606,5 +666,226 @@ describe('the posts', () => {
 
 		expect(refusal?.textContent).toBe(error);
 		expect(button(root, copy.MARK_FILED).getAttribute('aria-describedby')).toBe(refusal?.id);
+	});
+});
+
+describe('the repeating gift', () => {
+	const CANCEL = 'Cancel monthly gift';
+	const KEEP = 'Keep monthly gift';
+	const dialog = (root: HTMLElement) => root.querySelector('dialog');
+	/** the dialog's own button, which says what the page's does. */
+	const inDialog = (root: HTMLElement, words: string) => {
+		const node = dialog(root);
+		if (node === null) throw new Error('no dialog');
+		return button(node, words);
+	};
+	const link = (root: HTMLElement, words: string) => {
+		const found = [...root.querySelectorAll('a')].find((node) => node.textContent === words);
+		if (found === undefined) throw new Error(`no ${words} link`);
+		return found;
+	};
+	const alert = (root: HTMLElement) => root.querySelector('[role="alert"]');
+	const said = (root: HTMLElement) => [...(alert(root)?.querySelectorAll('p') ?? [])].map(plain);
+	const cancelledNotice = (root: HTMLElement) =>
+		[...root.querySelectorAll('section')].find(
+			(node) => node.querySelector('h2')?.textContent === 'Monthly gift cancelled'
+		);
+	/** Escape, as the browser hands it to an open dialog. */
+	const pressEscape = (root: HTMLElement) =>
+		act(() => {
+			dialog(root)?.dispatchEvent(new Event('cancel', { cancelable: true }));
+		});
+
+	it('stands first with its amount and next day, and the cancel last on the page', async () => {
+		const { root } = await page(view(), undefined, MONTHLY);
+		expect(cards(root)[0]).toBe('Monthly gift');
+		expect(rows(root).slice(0, 2)).toEqual([
+			['Amount', '$17.69'],
+			['Next charge', 'December 12, 2026']
+		]);
+		expect([...root.querySelectorAll('button')].at(-1)?.textContent).toBe(CANCEL);
+	});
+
+	it('leaves the next charge out while the processor has not said one', async () => {
+		const { root } = await page(view(), undefined, { ...MONTHLY, nextChargeAt: null });
+		expect(rows(root).map(([label]) => label)).not.toContain('Next charge');
+		await press(button(root, CANCEL));
+		expect(plain(dialog(root))).toContain('You won’t be charged $17.69 again.');
+	});
+
+	it('is still cancellable on a refunded gift', async () => {
+		const refundedAt = new Date('2026-11-13T00:00:00Z');
+		const { root } = await page(view({ refundedAt }), undefined, MONTHLY);
+		expect(button(root, CANCEL)).toBeTruthy();
+	});
+
+	it('is still cancellable once its payments failed, since they can start again', async () => {
+		const { root } = await page(view(), undefined, {
+			...MONTHLY,
+			status: 'lapsed',
+			nextChargeAt: null
+		});
+		expect(cards(root)[0]).toBe('Your monthly gift stopped because payments failed');
+		expect(root.textContent).toContain('can start again if your payment method works');
+		await press(button(root, CANCEL));
+		expect(plain(dialog(root))).toContain('Your $17.69 monthly charges won’t start again.');
+	});
+
+	it('offers no cancel once cancelled', async () => {
+		const { root } = await page(view(), undefined, { ...MONTHLY, status: 'cancelled' });
+		expect(cards(root)[0]).toBe('Monthly gift cancelled');
+		expect(root.textContent).toContain('Nothing more will be charged.');
+		const words = [...root.querySelectorAll('button')].map((node) => node.textContent);
+		expect(words).not.toContain(CANCEL);
+	});
+
+	it('asks before it posts, on Keep, and Keep closes it with nothing sent', async () => {
+		const { root, posts } = await page(view(), undefined, { ...MONTHLY, interval: 'yearly' });
+		const opener = button(root, 'Cancel yearly gift');
+		opener.focus();
+		await press(opener);
+		expect(plain(dialog(root))).toContain(
+			'You won’t be charged $17.69 on December 12, 2026, or any year after.'
+		);
+		const keep = inDialog(root, 'Keep yearly gift');
+		expect(document.activeElement).toBe(keep);
+		await press(keep);
+		expect(dialog(root)).toBeNull();
+		expect(document.activeElement).toBe(opener);
+		expect(posts).toEqual([]);
+	});
+
+	it('posts once, holds Keep and Escape while it is out, and lands on the notice', async () => {
+		const { root, posts, release } = await answering(view(), { done: 'cancel' }, MONTHLY);
+		await press(button(root, CANCEL));
+		await press(inDialog(root, CANCEL));
+		expect(inDialog(root, CANCEL).getAttribute('aria-busy')).toBe('true');
+		await press(inDialog(root, CANCEL));
+		await press(inDialog(root, KEEP));
+		await pressEscape(root);
+		// what stops a browser closing it over a refused Escape.
+		expect(dialog(root)?.getAttribute('closedby')).toBe('none');
+		expect(posts).toEqual([{ intent: 'cancel' }]);
+		await act(async () => release());
+		expect(dialog(root)).toBeNull();
+		expect(cancelledNotice(root)).toBeDefined();
+		expect(document.activeElement).toBe(cancelledNotice(root));
+	});
+
+	it('says a lost answer by the press, which goes again, and forgets it once closed', async () => {
+		const { root, posts, release } = await answering(
+			view(),
+			{ intent: 'cancel', failed: 'unreached' },
+			MONTHLY
+		);
+		await press(button(root, CANCEL));
+		await press(inDialog(root, CANCEL));
+		await act(async () => release());
+		expect(alert(root)).not.toBeNull();
+		expect(inDialog(root, CANCEL).getAttribute('aria-describedby')).toBe(alert(root)?.id);
+		await press(inDialog(root, CANCEL));
+		expect(posts).toHaveLength(2);
+		expect(alert(root)).toBeNull();
+		await act(async () => release());
+		expect(alert(root)).not.toBeNull();
+		await pressEscape(root);
+		await press(button(root, CANCEL));
+		expect(alert(root)).toBeNull();
+		await press(inDialog(root, CANCEL));
+		await act(async () => release());
+		expect(alert(root)).not.toBeNull();
+	});
+
+	it.each([
+		[
+			'unreached',
+			'Couldn’t reach the payment company.',
+			'Your monthly gift may not be cancelled yet. Try again.'
+		],
+		[
+			'unrecorded',
+			'Couldn’t cancel your monthly gift.',
+			'Your monthly gift may not be cancelled yet. Try again.'
+		],
+		['refused', 'Couldn’t cancel your monthly gift.', `Ask ${ORG} to cancel it.`]
+	] as const)('says why an %s cancel failed and what to do', async (failed, why, next) => {
+		const { root } = await page(view(), { intent: 'cancel', failed }, MONTHLY, true);
+		expect(said(root)).toEqual([why, next]);
+	});
+
+	it('holds the press for good on a refusal that would come back the same', async () => {
+		const { root, posts, release } = await answering(
+			view(),
+			{ intent: 'cancel', failed: 'refused' },
+			MONTHLY
+		);
+		await press(button(root, CANCEL));
+		await press(inDialog(root, CANCEL));
+		await act(async () => release());
+		await press(inDialog(root, KEEP));
+		await press(button(root, CANCEL));
+		expect(alert(root)).not.toBeNull();
+		expect(inDialog(root, CANCEL).getAttribute('aria-disabled')).toBe('true');
+		await press(inDialog(root, CANCEL));
+		expect(posts).toHaveLength(1);
+	});
+
+	it('is held from the start where the processor cannot be called, claiming no failure', async () => {
+		const { root, posts } = await page(view(), undefined, { ...MONTHLY, unreachable: true });
+		await press(button(root, CANCEL));
+		const why = inDialog(root, CANCEL).getAttribute('aria-describedby') ?? '';
+		expect(document.getElementById(why)?.textContent).toBe(`Ask ${ORG} to cancel it.`);
+		expect(alert(root)).toBeNull();
+		await press(inDialog(root, CANCEL));
+		expect(posts).toEqual([]);
+	});
+
+	// what a donor without script meets: the button asks the server for the question, and only the
+	// question carries the post.
+	it('sends the button to the question where nothing opens the dialog', async () => {
+		const { root } = await page(view(), undefined, MONTHLY);
+		const asks = button(root, CANCEL).form;
+		expect(asks?.method).toBe('get');
+		expect(Object.fromEntries(new FormData(asks ?? undefined))).toEqual({ confirm: 'cancel' });
+	});
+
+	it('asks on the page itself where the address does, in the button’s place', async () => {
+		const { root, posts } = await page(view(), undefined, MONTHLY, true);
+		expect(dialog(root)).toBeNull();
+		expect(cards(root).at(-1)).toBe('Cancel your monthly gift?');
+		// back to the question, which is where a failure is said.
+		const asks = button(root, CANCEL).form;
+		expect(asks?.method).toBe('post');
+		expect(asks?.getAttribute('action')).toContain('?confirm=cancel');
+		await press(button(root, CANCEL));
+		expect(posts).toEqual([{ intent: 'cancel' }]);
+	});
+
+	it('holds Keep on that card while the cancel is out, and lands on the notice', async () => {
+		const { root, posts, release } = await answering(
+			view(),
+			{ done: 'cancel' },
+			MONTHLY,
+			'/gift/tok_1?confirm=cancel'
+		);
+		await press(button(root, CANCEL));
+		await press(link(root, KEEP));
+		await act(async () => release());
+		expect(posts).toEqual([{ intent: 'cancel' }]);
+		expect(cancelledNotice(root)).toBeDefined();
+		expect(document.activeElement).toBe(cancelledNotice(root));
+	});
+
+	it('goes back to the page’s button on Keep there, with nothing sent', async () => {
+		const { root, posts } = await answering(
+			view(),
+			{ done: 'cancel' },
+			MONTHLY,
+			'/gift/tok_1?confirm=cancel'
+		);
+		await press(link(root, KEEP));
+		expect(cards(root)).not.toContain('Cancel your monthly gift?');
+		expect(document.activeElement).toBe(button(root, CANCEL));
+		expect(posts).toEqual([]);
 	});
 });

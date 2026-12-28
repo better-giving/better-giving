@@ -8,11 +8,12 @@ import {
 } from 'react';
 
 // a card over a supporter screen, or over a donor page to share it
-// ($lib/donate/sections/share.tsx), lifted into the browser's top layer with `showModal()`, as
-// /admin's cards are (packages/operator/src/behaviour/Dialog.tsx). the top layer is what holds the
-// tab ring inside the card and makes the page behind it inert, and Escape reaches the element as a
-// `cancel` event, which is answered here with `onDismiss` rather than a close: whether the card is
-// up is the screen's state, never the element's.
+// ($lib/donate/sections/share.tsx) or to cancel a repeating gift ($lib/donate/gift-page.tsx),
+// lifted into the browser's top layer with `showModal()`, as /admin's cards are
+// (packages/operator/src/behaviour/Dialog.tsx). the top layer is what holds the tab ring inside the
+// card and makes the page behind it inert, and Escape reaches the element as a `cancel` event, which
+// is answered here with `onDismiss` rather than a close: whether the card is up is the screen's
+// state, never the element's.
 //
 // focus lands on `initialFocus` — a confirm's Cancel, so Enter never does the act by accident — and
 // goes back to the control that opened the card when the card comes down, or to the first of
@@ -24,11 +25,12 @@ import {
 // `fallbackFocus` instead.
 //
 // the card is the registry's `dialog-css` (packages/operator/src/registry/styles/dialog-css.css,
-// linked by `supporterAreaLinks` in $lib/supporter/area/links.ts and by `SHARE_SHEETS` in
-// $lib/donate/plain-page.tsx): `ds-dialog` is the box and its scrim, `ds-dialog-surface` the one
-// child that holds the content, spaced by the sheet of the page it is on. `dialog-css` stops the page
-// behind from scrolling, which takes its scrollbar away; the page is padded by that width while the
-// card is up, so it does not move sideways.
+// linked by `supporterAreaLinks` in $lib/supporter/area/links.ts, by `SHARE_SHEETS` in
+// $lib/donate/plain-page.tsx and by `giftPageLinks` in $lib/donate/gift-page.tsx): `ds-dialog` is
+// the box and its scrim, `ds-dialog-surface` the one child that holds the content, spaced by the
+// sheet of the page it is on. `dialog-css` stops the page behind from scrolling, which takes its
+// scrollbar away; the page is padded by that width while the card is up, so it does not move
+// sideways.
 //
 // `closeOnScrim` has a press on the dimmed page call `onDismiss` too, for a card that holds nothing a
 // stray press would lose. it is the whole press, down and up, so text dragged out of the card does
@@ -48,6 +50,12 @@ export type ModalProps = {
 	 */
 	readonly fallbackFocus?: readonly RefObject<HTMLElement | null>[] | undefined;
 	readonly closeOnScrim?: boolean | undefined;
+	/**
+	 * a press on the card is out, and until it answers nothing dismisses the card. `closedby` says so
+	 * to the browser, since chromium lets a page refuse Escape only so often between presses and then
+	 * closes the element itself, under a screen that still has the card up.
+	 */
+	readonly held?: boolean | undefined;
 	readonly className?: string | undefined;
 	readonly children: ReactNode;
 };
@@ -76,6 +84,7 @@ export function Modal({
 	initialFocus,
 	fallbackFocus,
 	closeOnScrim = false,
+	held = false,
 	className,
 	children
 }: ModalProps) {
@@ -108,17 +117,18 @@ export function Modal({
 			aria-labelledby={labelledBy}
 			aria-describedby={describedBy}
 			tabIndex={-1}
+			closedby={held ? 'none' : undefined}
 			className={className === undefined ? 'ds-dialog' : `ds-dialog ${className}`}
 			onCancel={(event) => {
 				if (event.target !== element.current) return;
 				event.preventDefault();
-				onDismiss();
+				if (!held) onDismiss();
 			}}
 			onPointerDown={(event) => {
 				pressedScrim.current = isOnScrim(event);
 			}}
 			onClick={(event) => {
-				if (closeOnScrim && pressedScrim.current && isOnScrim(event)) onDismiss();
+				if (closeOnScrim && !held && pressedScrim.current && isOnScrim(event)) onDismiss();
 			}}
 		>
 			<div className="ds-dialog-surface">{children}</div>

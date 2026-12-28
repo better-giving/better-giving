@@ -1,6 +1,11 @@
 import type { Db } from '../db/client';
 import type { Processors } from '../payments/factory';
-import { isProcessor, isRetryable, type ProcessorName } from '../payments/provider';
+import {
+	isProcessor,
+	isRetryable,
+	type PaymentFailureReason,
+	type ProcessorName
+} from '../payments/provider';
 import { readRecurringPlan, stopRecurringPlan } from './queries';
 
 // stopping a repeating gift: the processor's cancel and this deployment's own record of it, in the
@@ -13,8 +18,11 @@ import { readRecurringPlan, stopRecurringPlan } from './queries';
 // being an argument: ./stop.db.spec.ts covers every arm against a real D1 with no platform to
 // stand in for.
 //
-// no copy is in this file. every sentence an operator reads is written in the route that draws it,
-// which is where the dashboard's copy lives and where it stays reviewable in one place.
+// two routes press it: the commitment's own screen in /admin, and the donor's gift page
+// (../../../routes/gift.$token.tsx) through `cancelForDonor`. a dispute over one of its charges stops
+// it too (`stopPlanOf` in ../donations/reverse.ts). what an operator or a donor reads is written
+// where it is drawn and not here, except `detail` below, which is an operator's: a donor is never
+// shown it.
 
 /**
  * what stopping a gift turned out to be: the readings a screen has to tell apart, plus one that is
@@ -25,6 +33,8 @@ import { readRecurringPlan, stopRecurringPlan } from './queries';
  *                   keeps `ended_at` from being overwritten.
  *   refused         the processor said no and nothing was written. `retryable` is `isRetryable`'s
  *                   answer about the reason, which decides whether the screen may say "try again";
+ *                   `reason` is the port's own, for a reader that has to tell more apart, and `null`
+ *                   where `processor` is;
  *                   `detail` is the port's own sentence, which names the value to fix; `processor`
  *                   is which one said no, and `null` on the one refusal no processor issued — a
  *                   commitment recorded against a provider no adapter answers for.
@@ -53,6 +63,7 @@ export type StopOutcome =
 	| {
 			readonly outcome: 'refused';
 			readonly retryable: boolean;
+			readonly reason: PaymentFailureReason | null;
 			readonly detail: string;
 			readonly processor: ProcessorName | null;
 	  }
@@ -111,6 +122,7 @@ export async function stopRecurringGift(
 		return {
 			outcome: 'refused',
 			retryable: false,
+			reason: null,
 			detail: `This gift is recorded against \`${plan.provider}\`, which no payment processor answers for, so there is nothing to cancel.`,
 			// no processor issued this refusal and none has a dashboard to be sent to, so the screen
 			// is given nothing to name. the detail above is the whole sentence on this arm.
@@ -139,6 +151,7 @@ export async function stopRecurringGift(
 		return {
 			outcome: 'refused',
 			retryable: isRetryable(cancelled.reason),
+			reason: cancelled.reason,
 			detail: cancelled.detail,
 			processor: plan.provider
 		};
@@ -162,4 +175,45 @@ export async function stopRecurringGift(
 	// deliberately not `stopped.length > 0`: see the paragraph above about the webhook arriving
 	// first. both readings are one outcome.
 	return absent ? { outcome: 'nothing-to-stop' } : { outcome: 'stopped' };
+}
+
+/**
+ * why a donor's cancel did not land, as far as their next step goes: the processor could not take it
+ * now, it stopped the gift and this deployment could not record that, or it refused and will again.
+ */
+export type CancelFailure = 'unreached' | 'unrecorded' | 'refused';
+
+/**
+ * a donor's cancel, as their gift page reads it: `null` once nothing more will be charged, whoever
+ * stopped it. `unrecorded` is asked once more, since the processor has stopped collecting and a
+ * second ask has only the row left to write.
+ *
+ * keys the processor refuses are `refused` here, though `isRetryable` counts them for a webhook's
+ * sake: a donor who tries again meets the same keys. the port's sentence on any refusal is logged,
+ * since the donor is sent to the organization and is never shown why.
+ */
+export async function cancelForDonor(
+	db: Db,
+	processors: Processors,
+	id: string
+): Promise<CancelFailure | null> {
+	const first = await stopRecurringGift(db, processors, id);
+	const result =
+		first.outcome === 'unrecorded' ? await stopRecurringGift(db, processors, id) : first;
+	switch (result.outcome) {
+		case 'stopped':
+		case 'already-stopped':
+		case 'nothing-to-stop':
+			return null;
+		case 'refused':
+			console.error(
+				`a donor could not cancel a repeating gift (${result.reason ?? 'no processor'}):`,
+				result.detail
+			);
+			return result.retryable && result.reason !== 'not_configured' ? 'unreached' : 'refused';
+		case 'unrecorded':
+			return 'unrecorded';
+		case 'gone':
+			return 'refused';
+	}
 }

@@ -256,7 +256,7 @@ const RECURRING_GIFT = record<ApiRecurringGift>(
 		frequency: growingSet(RECURRING_INTERVALS, 'How often it charges.'),
 		status: growingSet(
 			RECURRING_GIFT_STATUSES,
-			'Where it stands: `stopped` where the organization ended it, `payment_failed` where the processor gave up on the donor’s card — which can turn `active` again.'
+			'Where it stands: `stopped` where it ended for good, whoever ended it, `payment_failed` where the processor gave up on the donor’s card. A `payment_failed` gift can turn `active` again.'
 		),
 		next_charge_at: nullableInstant(
 			'When the next charge is expected, in UTC — an expectation, since the processor holds the schedule. Null for an ended gift, or one whose processor has not yet said.'

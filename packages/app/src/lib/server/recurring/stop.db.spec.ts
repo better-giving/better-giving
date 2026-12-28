@@ -209,6 +209,7 @@ describe('stopRecurringGift', () => {
 		expect(await stopRecurringGift(db, soleProcessor(processor), PLAN_ID)).toEqual({
 			outcome: 'refused',
 			retryable: true,
+			reason: 'unreachable',
 			detail: 'Stripe did not answer in time.',
 			processor: 'stripe'
 		});
