@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/form/src/registry",
-  "registryVersion": "11.5.0",
+  "registryVersion": "11.7.0",
   "items": {
     "avatar-css": {
       "version": "1.3.2",
@@ -25,18 +25,18 @@
       }
     },
     "bare-icon-button-css": {
-      "version": "1.1.3",
+      "version": "1.2.0",
       "files": {
-        "styles/bare-icon-button-css.css": "963195e101a03c10bf211eb158c4f22ef29f065275d47563992c1035b47fbeee",
-        "styles/bare-icon-button-css.usage.md": "320c0d3ebfa810efabea94df16c96e8b2ec4c3a7a0205c28f8b9f89e9e975667"
+        "styles/bare-icon-button-css.css": "a89f92e5986069925bfd457d62bb8d68fd64899a79079c6984e3d0f755770734",
+        "styles/bare-icon-button-css.usage.md": "0c4bde1951cc002c837f6c849632da2184338000fca43019d56c2d4484daa91c"
       }
     },
     "bottom-sheet-css": {
-      "version": "1.0.2",
+      "version": "1.1.0",
       "files": {
-        "styles/bottom-sheet-css.css": "b5a075069c55bca3315bd9e426cc2e3f72a2a1e1e1d250c2546eb329c98d1ce5",
+        "styles/bottom-sheet-css.css": "9b69f0a17f761642ccea2802a990553a7f80cd5d1fa1e29297b528a8a6d64c5f",
         "styles/bottom-sheet-css.js": "3c4141414fc53869007c6fe9cb54ba332b9819c1a3f43d4e4669bce33d44b406",
-        "styles/bottom-sheet-css.usage.md": "a30c851eaba15c0c22f95aef5dce20dcf356787cf162510ef318dd2095f6f161"
+        "styles/bottom-sheet-css.usage.md": "a6b8071253bcce8a22ac90e5a9817f746f19b0b72cd09b0489c30163b4d2290c"
       }
     },
     "button-css": {
@@ -82,10 +82,10 @@
       }
     },
     "option-row-css": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "files": {
-        "styles/option-row-css.css": "e6bb5f30900c8cb1ac9557e9f6bd037424efc1e9e6c3f6de526c33cd656b3b4b",
-        "styles/option-row-css.usage.md": "c993c40e76c7d0ca1fe003a617b007bfdbac2d41189bdf37d931655180eaa841"
+        "styles/option-row-css.css": "c5db0561d0b574ba73781f13450e199e00fc35bf0e2172534f2c76b7da412669",
+        "styles/option-row-css.usage.md": "88f3be8674515738b88176cc45a7af660947e9c6891dda9db5c296b20a9a8a58"
       }
     },
     "payment-logos": {

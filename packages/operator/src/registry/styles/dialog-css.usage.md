@@ -31,7 +31,7 @@ Import `styles/variables.css` and `styles/dialog-css.css` (and `styles/button-cs
 
 ## With a head
 
-For a dialog with a title, a line under it and a close button: the head `sheet-css` has.
+For a dialog with a title, a sentence under it and a close button: the head `sheet-css` has.
 
 ```html
 <dialog id="move" class="ds-dialog" aria-labelledby="move-title" aria-describedby="move-desc">
@@ -51,8 +51,9 @@ For a dialog with a title, a line under it and a close button: the head `sheet-c
 ```
 
 - The head and the body are children of `ds-dialog-surface`, itself a child of the `<dialog>`. The surface can be the `<form>`. A wrapper between any of them breaks the layout.
-- `ds-dialog-head`, with `ds-lead-row`: the title and its line, then the close in a `ds-lead-1lh` box, so it stays on the title's first line when the title wraps. 20px over, 16px under, 24px in, with a `--hairline` below across the whole box. Use the 18px title here, not `ds-dialog-title-sm`.
-- `ds-dialog-body`: the content, 20px over, 24px in and under. `ds-dialog-foot` goes inside it.
+- `ds-dialog-head`, with `ds-lead-row`: the title and its line, then the close in a `ds-lead-1lh` box, so it stays on the title's first line when the title wraps. 20px over, 24px in, and 16px from its text to the content. Use the 18px title here, not `ds-dialog-title-sm`.
+- The head's line: a 1px `--hairline` under it, across the whole box, while the body is scrolled under it. At rest, or when the content fits, it is transparent and the 1px stays, so nothing moves. It follows `ds-dialog-body`, never the page behind the dialog. A browser without scroll timelines draws the line all the time, and so do forced colors. There the head has 16px under its text and the body 20px under the line. To recolor it set `--hairline` on the head; `animation: none` there keeps it on, and then needs that room set too: `padding-block-end: 1rem` on the head and `padding-block-start: 1.25rem` on the body.
+- `ds-dialog-body`: the content, 24px in and under, which scrolls its own height. It is a direct child of the same `ds-dialog-surface` as the head, or the head has no scroll to follow. `ds-dialog-foot` goes inside it.
 - Under 40rem both are 16px in.
 - When the dialog is taller than the screen, at any size in the scale, the head stays and the body scrolls. On a screen under 30rem tall (480px) the whole box scrolls instead, head included.
 - The close is the first control, so it takes focus on open. In a form, put `autofocus` on the first field.

@@ -4279,6 +4279,15 @@
 		box-shadow: none;
 	}
 
+	/* the open list of a filter. the registry stops it at 96 steps, which under a mouse cuts Donations'
+	   payment methods in the blank top of a row, as if none stood below. 100 cuts through a row's
+	   words, which says there is more. a touch screen's taller rows are cut through their words at 96. */
+	@media (pointer: fine) {
+		.adm-filtermenu {
+			max-block-size: min(calc(var(--ds-spacing) * 100), calc(100dvh - var(--ds-spacing) * 4));
+		}
+	}
+
 	/* the filter presses on a bare or text button: the funnel in a head, a chip's × and Clear
 	   filters (../components/data/ColumnFilter.jsx, ../components/data/FilterChips.jsx). each draws
 	   the registry's outline on focus, and ./base.css's shadow ring would stand a second ring around
@@ -5701,12 +5710,20 @@
 		gap: var(--admin-space-7);
 	}
 
-	/* a card's title drawn inside its body, with no band over it. the registry's card title is the
-	   band's, and its usage note leaves a larger one to a class declared after its sheet. */
+	/* a card's title larger than the registry's, inside the card's body or as its header.
+	   ../registry/styles/card-css.usage.md leaves a larger title to a class declared after its sheet. */
 	.adm-cardtitle {
 		font-size: var(--admin-cardtitle-size);
 		font-weight: var(--admin-cardtitle-weight);
 		line-height: var(--admin-cardtitle-lh);
+	}
+
+	/* the gift screen's two card titles, at a section heading's size: the registry leaves a card's title
+	   at the page's body size, which the row labels under it are too. set on the header and not the
+	   heading, so the status beside the title is centred on its first line. */
+	.adm-giftcard__head {
+		font-size: var(--admin-section-size);
+		line-height: var(--admin-section-lh);
 	}
 
 	/* the save that closes such a card, at its end. */

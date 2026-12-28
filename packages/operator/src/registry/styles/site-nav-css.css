@@ -72,6 +72,23 @@
   border-block-end: 1px solid var(--hairline);
   background-color: var(--background);
 }
+/* its line shows only while content is under it. the 1px stays and turns
+   transparent, so the bar keeps its height. scroll() is the box the bar sticks
+   in: the page, or a wrapper that scrolls. forced colors, a browser without
+   scroll timelines and a page that sets animation: none keep the line on */
+@supports (animation-timeline: scroll()) {
+  @media (forced-colors: none) {
+    .ds-site-nav {
+      animation:
+        ds-edge-off 1ms both,
+        ds-edge-on linear forwards;
+      animation-timeline: auto, scroll();
+      animation-range:
+        normal,
+        1px calc(100% + 1px);
+    }
+  }
+}
 /* the page's top bar is the header's own height (its 4rem row and 1px edge),
    so a page state under it centers in what is left: --ds-bar-h is what
    page-state-css takes off the viewport. an app shell declares its own on its
@@ -298,7 +315,9 @@
 }
 
 /* the disclosure panel, hung under the bar and no taller than the screen left
-   under it; it scrolls when its rows need more. `hidden` closes it. */
+   under it; it scrolls when its rows need more. `hidden` closes it. its 1px
+   top edge lies over the bar's own line, so there is never a second one, and
+   comes out of the 8px over the rows */
 .ds-site-nav-menu {
   box-sizing: border-box;
   position: absolute;
@@ -307,12 +326,29 @@
   max-block-size: calc(100dvh - var(--ds-bar-h));
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding-block: calc(var(--ds-spacing) * 2);
-  border-block-end: 1px solid var(--hairline);
+  padding-block: calc(var(--ds-spacing) * 2 - 1px) calc(var(--ds-spacing) * 2);
+  border-block: 1px solid var(--hairline);
   background-color: var(--popover);
   box-shadow: var(--shadow-floating);
   transform-origin: top;
   animation: ds-popup-in var(--duration-fast) var(--ds-ease-out);
+}
+/* the top edge shows only while the panel's rows are scrolled under it. this
+   list replaces the one above, so the entry motion is named again */
+@supports (animation-timeline: scroll()) {
+  @media (forced-colors: none) {
+    .ds-site-nav-menu {
+      animation:
+        ds-popup-in var(--duration-fast) var(--ds-ease-out),
+        ds-edge-top-off 1ms both,
+        ds-edge-top-on linear forwards;
+      animation-timeline: auto, auto, scroll(self block);
+      animation-range:
+        normal,
+        normal,
+        1px calc(100% + 1px);
+    }
+  }
 }
 .ds-site-nav-menu[hidden] {
   display: none;
@@ -355,15 +391,14 @@
   }
 }
 
-/* the actions again under the panel's links, stacked full width */
+/* the actions again, 24px under the panel's links, stacked full width */
 .ds-site-nav-menu-actions {
   box-sizing: border-box;
   display: grid;
   gap: calc(var(--ds-spacing) * 2);
   margin-block-start: calc(var(--ds-spacing) * 2);
-  padding: calc(var(--ds-spacing) * 3) calc(var(--ds-spacing) * 5)
+  padding: calc(var(--ds-spacing) * 4) calc(var(--ds-spacing) * 5)
     calc(var(--ds-spacing) * 2);
-  border-block-start: 1px solid var(--hairline);
 }
 
 /* the announcement: a band above the header on the --primary fill, in the
@@ -455,6 +490,39 @@
   .ds-site-nav-link[aria-current="page"],
   .ds-site-nav-menu-link[aria-current="page"] {
     border-color: Highlight;
+  }
+}
+/* the line: ds-edge-off holds it off, ds-edge-on draws it from the scroll's
+   first pixel on. its range ends 1px past the scroll's end, so it never
+   finishes: chromium keeps a finished line on once the content stops
+   overflowing. forwards keeps it under an app's reset to a 0s duration */
+@keyframes ds-edge-on {
+  from,
+  to {
+    border-block-color: var(--hairline);
+  }
+}
+@keyframes ds-edge-off {
+  from,
+  to {
+    border-block-color: transparent;
+  }
+}
+/* the scrolling box's own top edge: ds-edge-top-off holds it off,
+   ds-edge-top-on draws it from the scroll's first pixel on. its range ends 1px
+   past the scroll's end, so it never finishes: chromium keeps a finished line
+   on once the content stops overflowing. forwards keeps it under an app's
+   reset to a 0s duration */
+@keyframes ds-edge-top-on {
+  from,
+  to {
+    border-block-start-color: var(--hairline);
+  }
+}
+@keyframes ds-edge-top-off {
+  from,
+  to {
+    border-block-start-color: transparent;
   }
 }
 /* the frames of tailwind's own popup-in in ./theme.css, under a ds- name:

@@ -131,7 +131,7 @@ export function ColumnFilter({ filter, placement, open, toolbarLabel }) {
 				) : null}
 				<ArkMenu.Positioner>
 					<ArkMenu.Content
-						className="ds-menu"
+						className="ds-menu adm-filtermenu"
 						// the machine swallows Tab, and column-filter-css has it close the list.
 						onKeyDown={(event) => {
 							if (event.key === 'Tab') setExpanded(false);

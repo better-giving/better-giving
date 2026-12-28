@@ -61,17 +61,11 @@
 }
 
 /*
- * the payment drawer's top edge (../method-drawer.ts), a seam on `bottom-sheet-css`. that item draws
- * a one-sided hairline across the top of the sheet (`border-block-start: 1px solid var(--hairline)`
- * on `.ds-bottom-sheet`), and a coloured border on one side of a rounded box is a line this card
- * never draws. it is redundant besides: the same rule lifts the sheet on `--shadow-floating`, and
- * `.ds-bottom-sheet-scrim` dims everything behind it, so the sheet's edge is already the lightest
- * thing against a darkened card. the border is removed rather than recoloured, so the sheet is a
- * pixel shorter and everything in it a pixel higher, and nothing pays that pixel back.
- *
- * this sheet is the shadow root's own, so the rule reaches this element's drawer and no other.
- * the registry would drop the declaration from `.ds-bottom-sheet` outright.
+ * bottom-sheet-css hides the line over the payment drawer (../method-drawer.ts) in a light theme by
+ * reading the hairline's lightness, and a browser without relative colors keeps the line. this card
+ * is light only, so the line is transparent in every browser. forced colors still draw it. the block
+ * goes once the registry hides the line without relative colors.
  */
 .ds-bottom-sheet {
-	border-block-start: none;
+	border-block-start-color: transparent;
 }

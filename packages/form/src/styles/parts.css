@@ -143,14 +143,10 @@
 }
 
 /*
- * the open list of payment methods draws no line between its rows. a row answers a pointer on rung 3
- * and a press on rung 4, each one lighter than the registry's option row, so the rounded highlight
- * stays soft. the row's padding and its inset focus ring are the registry's.
+ * a row in the open list of payment methods answers a pointer on rung 3 and a press on rung 4, each
+ * one lighter than the registry's option row, so the rounded highlight stays soft. the row's padding
+ * and its inset focus ring are the registry's.
  */
-.ds-option-rows > li {
-	border-block-start: none;
-}
-
 @media (hover: hover) and (pointer: fine) {
 	.ds-option-row:hover:not([aria-disabled='true']) {
 		background-color: var(--_n3);

@@ -68,9 +68,11 @@
 }
 
 /* the sheet: the floating fill, the full width of the host, its top corners
-   the card corner. it rises from below the host's bottom edge with the popup
-   motion, --duration-fast easing out, and leaves the same way. under
-   prefers-reduced-motion the speed ladder in `variables` makes it instant */
+   the card corner. in light the dimmed host marks its top edge, so the 1px there
+   is transparent; forced colors, which drop the dimming, draw it. it rises from
+   below the host's bottom edge with the popup motion, --duration-fast easing
+   out, and leaves the same way. under prefers-reduced-motion the speed ladder
+   in `variables` makes it instant */
 .ds-bottom-sheet {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
   --ds-text-lg: calc(1.125 * var(--ds-rem, 1rem));
@@ -95,6 +97,18 @@
 @starting-style {
   .ds-bottom-sheet-layer:not([hidden]) > .ds-bottom-sheet {
     translate: 0 100%;
+  }
+}
+/* in dark the dimmed host and the sheet are too close to tell apart, so the
+   hairline stays. which one it is reads off the hairline itself: a light
+   theme's is over 0.6 in lightness and drops out, a dark theme's is under it.
+   a browser without relative colors keeps the line in both */
+@supports (color: oklch(from red l c h)) {
+  .ds-bottom-sheet {
+    border-block-start-color: oklch(
+      from var(--hairline) l c h /
+      clamp(0, (0.6 - l) * 1000, 1)
+    );
   }
 }
 /* the sheet itself holds focus only when nothing in it can */

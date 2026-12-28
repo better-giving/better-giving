@@ -174,14 +174,34 @@
 }
 
 /* the rows of a long list, which scroll inside the panel's 24rem while the
-   rows before it stay put */
+   rows before it stay put. its own 1px top edge marks where they go under,
+   and the margin takes that 1px back, so the rows sit where they would
+   without it */
 .ds-menu-scroller {
   display: grid;
   gap: calc(var(--ds-spacing) * 0.5);
   min-block-size: 0;
+  margin-block-start: -1px;
+  border-block-start: 1px solid var(--hairline);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+}
+/* the edge shows only while rows are scrolled under it, and otherwise turns
+   transparent, so nothing moves. forced colors, a browser without scroll
+   timelines and a page that sets animation: none keep it on */
+@supports (animation-timeline: scroll()) {
+  @media (forced-colors: none) {
+    .ds-menu-scroller {
+      animation:
+        ds-edge-top-off 1ms both,
+        ds-edge-top-on linear forwards;
+      animation-timeline: auto, scroll(self block);
+      animation-range:
+        normal,
+        1px calc(100% + 1px);
+    }
+  }
 }
 
 /* the label over a group of rows */
@@ -226,12 +246,51 @@
   line-height: var(--ds-text-xs-lh);
 }
 
+/* room between two groups, nothing drawn: with the rows' 2px either side they
+   sit 20px apart, 28px on a touch screen, whose rows are taller. forced colors
+   leave the groups no other mark, so there it draws a line through its middle */
 .ds-menu-separator {
+  --ds-menu-gap: calc(var(--ds-spacing) * 4);
+  box-sizing: border-box;
   flex-shrink: 0;
-  block-size: 1px;
-  margin: var(--ds-spacing) 0;
+  block-size: var(--ds-menu-gap);
+  margin: 0;
   border: 0;
-  background-color: var(--hairline);
+}
+@media (pointer: coarse) {
+  .ds-menu-separator {
+    --ds-menu-gap: calc(var(--ds-spacing) * 6);
+  }
+}
+@media (forced-colors: active) {
+  .ds-menu-separator {
+    block-size: calc(var(--ds-menu-gap) / 2);
+    margin-block-start: calc(var(--ds-menu-gap) / 2);
+    border-block-start: 1px solid CanvasText;
+  }
+  /* the separator's line is the edge there */
+  .ds-menu-separator + .ds-menu-scroller {
+    margin-block-start: 0;
+    border-block-start: 0;
+  }
+}
+
+/* the scrolling box's own top edge: ds-edge-top-off holds it off,
+   ds-edge-top-on draws it from the scroll's first pixel on. its range ends 1px
+   past the scroll's end, so it never finishes: chromium keeps a finished line
+   on once the content stops overflowing. forwards keeps it under an app's
+   reset to a 0s duration */
+@keyframes ds-edge-top-on {
+  from,
+  to {
+    border-block-start-color: var(--hairline);
+  }
+}
+@keyframes ds-edge-top-off {
+  from,
+  to {
+    border-block-start-color: transparent;
+  }
 }
 
 @keyframes ds-popup-in {

@@ -1,9 +1,9 @@
 /* the registry's option rows as plain css, no tailwind: a list of 48px row
    buttons, each a 32px logo column, the name, and a trailing slot (a cost, a
    saving, the chosen row's check, or a badge-css tag on a row disabled with a
-   reason). a hairline between rows. reads only the variables the `variables`
-   item declares. option-row-css.test.tsx asserts its computed look in light
-   and dark, for the default and example themes.
+   reason). the rows touch, and nothing is drawn between them. reads only the
+   variables the `variables` item declares. option-row-css.test.tsx asserts its
+   computed look in light and dark, for the default and example themes.
 
    the spacing step, the type sizes and the weight live only in tailwind's
    theme; they are declared here under ds- names with the same values, and the
@@ -14,17 +14,15 @@
   padding: 0;
   list-style: none;
 }
-/* the hairline sits on the item, so the row's fill can reach past it; the
-   track lets a long name wrap instead of widening the row */
+/* the track lets a long name wrap instead of widening the row */
 .ds-option-rows > li {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  border-block-start: 1px solid var(--hairline);
 }
 
 /* a row: its fill reaches 8px past the list's sides, so a hovered row's
    logo and tag do not touch the fill's edge; the text stays on the list's
-   edges, in line with the hairlines */
+   edges */
 .ds-option-row {
   --ds-text-base: calc(1 * var(--ds-rem, 1rem));
   --ds-text-base-lh: calc(1.5 / 1);

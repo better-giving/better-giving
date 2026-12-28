@@ -29,7 +29,8 @@
   --ds-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-/* 4rem on the page fill with a hairline under it, 40px in */
+/* 4rem on the page fill, 40px in, a hairline under it while the page is
+   scrolled */
 .ds-topbar {
   position: relative;
   box-sizing: border-box;
@@ -42,6 +43,39 @@
   border-block-end: 1px solid var(--hairline);
   background-color: var(--background);
   color: var(--gray-12);
+}
+/* its line shows only while the page is scrolled under it. the 1px stays and
+   turns transparent, so the bar keeps its height. scroll() is the box the bar
+   is in that scrolls: the page, or a wrapper. forced colors, a browser without
+   scroll timelines and a page that sets animation: none keep the line on */
+@supports (animation-timeline: scroll()) {
+  @media (forced-colors: none) {
+    .ds-topbar {
+      animation:
+        ds-edge-off 1ms both,
+        ds-edge-on linear forwards;
+      animation-timeline: auto, scroll();
+      animation-range:
+        normal,
+        1px calc(100% + 1px);
+    }
+  }
+}
+/* the line: ds-edge-off holds it off, ds-edge-on draws it from the scroll's
+   first pixel on. its range ends 1px past the scroll's end, so it never
+   finishes: chromium keeps a finished line on once the content stops
+   overflowing. forwards keeps it under an app's reset to a 0s duration */
+@keyframes ds-edge-on {
+  from,
+  to {
+    border-block-color: var(--hairline);
+  }
+}
+@keyframes ds-edge-off {
+  from,
+  to {
+    border-block-color: transparent;
+  }
 }
 /* where you are: the brand, the crumbs or a title */
 .ds-topbar-lead {
