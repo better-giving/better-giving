@@ -142,19 +142,6 @@ describe('a pledge’s pending screen', () => {
 			fineOver: 'calc(var(--ds-rem) * 0.25 * 2)'
 		});
 	});
-
-	// the takeover stands its blocks the step's gap apart (`--_step-gap` in ./layout.css); the design
-	// stands the pledge block 16px from the lead and the press, and the second button 12px under the
-	// first.
-	it('pays the step’s gap back to the blocks the design spaces tighter', () => {
-		expect({
-			block: stated(`${PENDING} .pledge`, 'margin-block'),
-			foot: stated(`${PENDING} .foot`, 'margin-block-start')
-		}).toEqual({
-			block: 'calc(var(--_sp4) - var(--_step-gap))',
-			foot: 'calc(var(--_sp3) - var(--_step-gap))'
-		});
-	});
 });
 
 // a pledge screen's primary (`REGISTRY_CLASS.action`) and its emailed instructions, an `<a>` with

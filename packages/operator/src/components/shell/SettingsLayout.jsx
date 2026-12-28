@@ -60,7 +60,7 @@ export function SettingsSave({ state, form, saveLabel, describedBy, onDiscard })
 
 	return (
 		<>
-			<div className="ds-settings-save">
+			<div className="ds-settings-save adm-savepair">
 				{state === 'saved' ? null : (
 					<button
 						type="button"

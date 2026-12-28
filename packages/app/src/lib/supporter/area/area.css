@@ -150,7 +150,7 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--_sp3);
+	gap: var(--_sp2);
 }
 
 .sa-story {
@@ -293,7 +293,7 @@
 
 .sa-cards {
 	display: grid;
-	gap: var(--_sp4);
+	gap: var(--_sp3);
 	padding: 0;
 	list-style: none;
 }
@@ -432,6 +432,11 @@
 
 .sa-answer > .sa-refused + .ds-dialog-foot {
 	margin-block-start: var(--_sp2);
+}
+
+/* the photo's two presses stand as close on one row as they do stacked. */
+.ds-dropzone-actions {
+	column-gap: var(--_sp2);
 }
 
 /* a dialog's two buttons stand closer than the registry's own gap, on one row or stacked. */
