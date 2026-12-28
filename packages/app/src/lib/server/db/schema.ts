@@ -3899,8 +3899,9 @@ export type NewGiftMatch = typeof giftMatch.$inferInsert;
 /**
  * where a donor sends a stock or IRA (QCD) gift: the organisation's own transfer details, one row
  * per `PLEDGE_METHODS` member. configuration held as rows rather than environment variables — the
- * deployer saves these on /admin/payments — and not one of AGENTS.md -> Secrets' carve-outs, which
- * are secrets: none of these is one, since every one is printed to any donor who picks the rail.
+ * deployer saves these on the rail's own page under /admin/payments — and not one of
+ * AGENTS.md -> Secrets' carve-outs, which are secrets: none of these is one, since every one is
+ * printed to any donor who picks the rail.
  *
  * a rail turned off keeps its details, so turning it back on asks for nothing again. what the row
  * refuses is a rail turned on with a detail missing, and a detail stated on the other rail's row.

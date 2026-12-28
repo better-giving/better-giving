@@ -349,6 +349,11 @@
 		color: var(--admin-ink-2);
 	}
 
+	/* where the sentence stands among others that run the width of their row. */
+	.adm-prose--full {
+		max-inline-size: none;
+	}
+
 	.adm-prose p + p {
 		margin-block-start: var(--admin-space-5);
 	}

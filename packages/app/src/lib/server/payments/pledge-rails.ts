@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import type { Db } from '../db/client';
+import type { PledgeRailStanding } from '../../payments/pledge-rail-forms';
 import { pledgeRail, type PledgeMethod, type PledgeRail } from '../db/schema';
 
 // the deployment's own details for its two pledge rails, stock and IRA (QCD), read and written.
@@ -25,8 +26,8 @@ export type IraQcdDetails = {
 type Saved<T> = { readonly [K in keyof T]: T[K] | null };
 
 /**
- * one rail as /admin/payments and the donation form read it. on, every detail is there to print;
- * off, each is whatever was last saved, or null.
+ * one rail as its page under /admin/payments and the donation form read it. on, every detail is
+ * there to print; off, each is whatever was last saved, or null.
  */
 export type PledgeRailSetting<T> =
 	| { readonly enabled: true; readonly details: T }
@@ -74,7 +75,8 @@ export type EnabledPledgeRail =
 	| { readonly rail: 'ira_qcd'; readonly details: IraQcdDetails };
 
 /**
- * turn a rail on with these details, replacing any saved before — the Save on /admin/payments.
+ * turn a rail on with these details, replacing any saved before — the Enable and the Save on its
+ * page.
  *
  * the details are the caller's parse: a blank one reaching here is refused by the database
  * (`SQLITE_CONSTRAINT_CHECK`) and thrown, and the rail stays as it was. one upsert, so a first save
@@ -103,11 +105,19 @@ export async function enablePledgeRail(db: Db, input: EnabledPledgeRail): Promis
 }
 
 /**
- * turn a rail off, keeping its details — Disable on /admin/payments. pledges already made on it stay
+ * turn a rail off, keeping its details — Disable on its page. pledges already made on it stay
  * waiting on Donations: nothing here reads them. a rail with no row is off already, and stays rowless.
  */
 export async function disablePledgeRail(db: Db, rail: PledgeMethod): Promise<void> {
 	await db.update(pledgeRail).set({ enabled: false }).where(eq(pledgeRail.id, rail));
+}
+
+/** where a rail stands: on, off with details still saved, or never set up. */
+export function pledgeRailStanding(
+	rail: PledgeRailSetting<StockDetails> | PledgeRailSetting<IraQcdDetails>
+): PledgeRailStanding {
+	if (rail.enabled) return 'on';
+	return Object.values(rail.details).some((detail) => detail !== null) ? 'off' : 'not_set_up';
 }
 
 /** both rails, each on with its details or off with what was saved. */

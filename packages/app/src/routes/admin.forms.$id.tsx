@@ -580,8 +580,8 @@ export async function action(args: Route.ActionArgs) {
 	 * Google Pay.
 	 *
 	 * a member picks from the sites some form already uses. a site no form is on yet is the deployer's
-	 * to add, the predicate ./_app.admin.payments.tsx gates on, so a member's save carrying one gets
-	 * the not-found rather than a refusal naming a box.
+	 * to add, the predicate ./_app.admin.payments._index.tsx gates on, so a member's save carrying one
+	 * gets the not-found rather than a refusal naming a box.
 	 */
 	async function saveOrigins({ context, params, request }: Route.ActionArgs, body: FormData) {
 		const id = params.id;

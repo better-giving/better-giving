@@ -24,8 +24,7 @@ import { MethodMark, WalletMarks } from './method-mark';
 // (./forms/form-ways-to-give.tsx), which differ in when they save.
 //
 // a screen holds a choice whole, every method and every box, drawn or not. what the site can take
-// changes under a screen, as when a pledge rail is turned on beside it, and a method it cannot take
-// keeps its place among the ones staff move.
+// changes under a screen, and a method it cannot take keeps its place among the ones staff move.
 
 /** `choice` as a screen holds it. with none, every box is ticked and `first` leads. */
 export function heldChoice(

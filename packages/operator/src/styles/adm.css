@@ -398,7 +398,7 @@
 
 	/* one rule and two names: the consequence sentence under the head, and the way on standing where
 	   that sentence would be on a line that has none. a rule of its own for the second would be a
-	   second spelling of one step, one size and one measure, and the two would drift with nothing on
+	   second spelling of one step and one size, and the two would drift with nothing on
 	   the screen saying which had won. */
 	.adm-status__note,
 	.adm-status__fix {
@@ -406,7 +406,6 @@
 		font-size: var(--admin-hint-size);
 		line-height: var(--admin-hint-lh);
 		color: var(--admin-ink-2);
-		max-inline-size: var(--admin-measure-prose);
 	}
 
 	/* the same capability word takes a different tone on a different screen, chosen by the
@@ -855,6 +854,30 @@
 		margin-block-start: var(--admin-space-8);
 	}
 
+	/* a nested page's blocks, whose headings are `h2` under the trail's title and are drawn at the
+	   subhead's size: a service's page under Payments
+	   (packages/app/src/routes/_app.admin.payments.$processor.tsx). */
+	.adm-named--sub > h2 {
+		font-size: var(--admin-subhead-size);
+		line-height: var(--admin-subhead-lh);
+	}
+
+	/* what a press in the block came to. it is there before it speaks, and while empty it stands out
+	   of the grid, so it takes no gap. */
+	.adm-named > .adm-hint:empty {
+		position: absolute;
+	}
+
+	/* the press that ends or turns off what a page is about, alone and last on it. */
+	.adm-lastpress {
+		margin-block-start: var(--admin-space-6);
+	}
+
+	/* the row over it stays a button tall while it says Saved, so that press holds its place. */
+	:has(+ .adm-lastpress) .adm-actions {
+		min-block-size: var(--admin-control-height);
+	}
+
 	/* the same boundary where the named block opens a form of its own rather than standing beside
 	   what precedes it. a block whose press posts an intent is wrapped in the form that press
 	   submits, which leaves it first in its parent with no sibling for the rule above to key on —
@@ -971,11 +994,10 @@
 	.adm-banner__text {
 		font-size: var(--admin-body-size);
 		color: var(--admin-ink-2);
-		max-inline-size: var(--admin-measure-prose);
 	}
 
 	/* the blocks under the sentence (`body` in packages/operator/src/components/status/Banner.jsx):
-	   the sentence's own type and measure, stacked. they stand further off the sentence than the
+	   the sentence's own type, stacked. they stand further off the sentence than the
 	   sentence does off the word, since they start a second part of the band. */
 	.adm-banner__body {
 		display: flex;
@@ -984,7 +1006,6 @@
 		min-inline-size: 0;
 		font-size: var(--admin-body-size);
 		color: var(--admin-ink-2);
-		max-inline-size: var(--admin-measure-prose);
 	}
 
 	.adm-banner__word + .adm-banner__body {
@@ -3037,16 +3058,31 @@
 
 	/* the ways to give, on the Payments screen, in a donation form's settings and in a campaign's
 	   donation box (packages/app/src/lib/admin/ways-to-give.tsx): a heading, then the registry's own
-	   list. the button that puts a form or a campaign back on the site's stands beside its heading. */
+	   list. on the Payments screen it stands under the cards, a step further off them than the page's
+	   own, and a line under its heading says what it holds. the button that puts a form or a
+	   campaign back on the site's stands beside its heading. */
 	.adm-ways {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--admin-space-6);
 	}
 
-	.adm-ways > h2 {
+	.adm-ways:has(> hgroup) {
+		margin-block-start: var(--admin-space-6);
+	}
+
+	.adm-ways > hgroup {
+		display: grid;
+		gap: var(--admin-space-2);
+	}
+
+	.adm-ways > hgroup > h2 {
 		font-size: var(--admin-cardhead-size);
 		line-height: var(--admin-cardhead-lh);
+	}
+
+	.adm-ways > hgroup > p {
+		color: var(--admin-ink-2);
 	}
 
 	.adm-ways__head {
@@ -3054,10 +3090,6 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--admin-space-4);
-	}
-
-	.adm-ways:has(> h2) {
-		margin-block-end: var(--admin-space-6);
 	}
 
 	/* what stands under the list, brought into view with room under it. */
@@ -3071,11 +3103,6 @@
 
 	.adm-ways__says > .adm-field__error {
 		margin-block-start: 0;
-	}
-
-	/* one line of it fits the room between the list and the first card, which stays where it is. */
-	.adm-ways:has(> h2):has(.adm-ways__says) {
-		margin-block-end: calc(-1 * var(--admin-space-5));
 	}
 
 	/* a name may run into the empty side of the first box's cell, up to 12px short of the box
@@ -5202,22 +5229,6 @@
 		box-shadow: none;
 	}
 
-	/* the press at the trailing end of a row of presses, away from the write at its leading end: a
-	   rail card's Disable beside its Save (packages/app/src/lib/admin/payments/pledge-rails.tsx). */
-	.adm-actions > .adm-actions__end {
-		display: grid;
-		justify-items: end;
-		gap: var(--admin-space-4);
-		flex: 1 1 0;
-		min-inline-size: min-content;
-		max-inline-size: var(--admin-measure-rail);
-		margin-inline-start: auto;
-	}
-
-	.adm-actions__end .adm-field__error {
-		text-align: end;
-	}
-
 	/* the Donations screen's waiting pledges (packages/app/src/lib/admin/donations/waiting-pledges.tsx):
 	   one row a pledge, space between rows, each row's facts stacked over its
 	   full-width press at the floor and laid abreast in the layer below. */
@@ -5667,22 +5678,9 @@
 
 	/* the heading over a card's contents, a step under the title of a settings card below. */
 	.adm-card > h2:not(.adm-cardtitle),
-	.adm-card > :is(.adm-record__head, .adm-switchhead) > h2 {
+	.adm-card > .adm-record__head > h2 {
 		font-size: var(--admin-cardhead-size);
 		line-height: var(--admin-cardhead-lh);
-	}
-
-	/* a card's heading with its extra-small switch right beside it, named by the heading
-	   (../registry/styles/switch-css.usage.md's switch beside words, labelled by `aria-labelledby`). a
-	   local layout class that holds none of the switch's look. the row is as tall as the heading and
-	   no taller, so the heading stands where it does on a card with no switch; the switch's hit area
-	   reaches past the row into the card's padding and gap, which hold the usage file's 9px at the
-	   sides and 10px above and below. */
-	.adm-switchhead {
-		display: flex;
-		align-items: safe center;
-		justify-self: start;
-		gap: var(--admin-space-4);
 	}
 
 	/* a settings section's cards, closer than the registry has them. */
@@ -5839,11 +5837,15 @@
 	   numerals are the step's own ink rather than a colour of theirs, because a marker inherits it
 	   and nothing here overrides it.
 
-	   the step between one item and the next is `.adm-stack` above and never this rule's: a step
-	   whose body is a block of its own carries its spacing already. */
+	   the step between one item and the next is `.adm-stack` above and never this rule's. a block
+	   inside a step, such as a command to copy, stands close under the sentence it belongs to. */
 	.adm-steps {
 		list-style-type: decimal;
 		padding-inline-start: var(--admin-space-7);
+	}
+
+	.adm-steps > li > * + * {
+		margin-block-start: var(--admin-space-4);
 	}
 
 	/* ---------- the dashboard ------------------------------------------------------------
@@ -6237,12 +6239,6 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--admin-space-4);
-	}
-
-	/* the press at the row's end keeps the line of the one at its start once a refusal stands under
-	   it. */
-	.adm-actions:has(> .adm-actions__end > :nth-child(2)) {
-		align-items: baseline;
 	}
 
 	/* what holds a screen's main press in the page header, whose slot under 40rem stretches its child:
