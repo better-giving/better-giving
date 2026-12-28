@@ -31,8 +31,7 @@
  *
  * @typedef {object} StepsProps
  * @property {boolean | undefined} [tight] the closer run a list of one-line steps takes, which is
- *   the same step a tight `Stack` sets. a step whose body is a block of its own carries its own
- *   spacing and takes none.
+ *   the same step a tight `Stack` sets.
  * @property {ReactNode} [children]
  *
  * @typedef {object} GroupProps
@@ -125,7 +124,7 @@ export function List({ children }) {
 export function Steps({ tight = false, children }) {
 	return (
 		<ol
-			className={['adm-steps', tight ? 'adm-stack adm-stack--tight' : ''].filter(Boolean).join(' ')}
+			className={['adm-steps adm-stack', tight ? 'adm-stack--tight' : ''].filter(Boolean).join(' ')}
 		>
 			{children}
 		</ol>

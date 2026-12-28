@@ -1,7 +1,6 @@
-// the Save and Disable presses on /admin/payments' Stocks and IRA (QCD) cards: each form's id and
-// schema, which the route's action and the screen each state their `defineForm` with — the form-id
-// gate (../../../form-rules.ts) reads a form's id where the form is declared, as
-// $lib/matching/forms.ts does for a gift's match.
+// the Enable, Save and Disable presses on the Stocks and IRA (QCD) pages under /admin/payments: each
+// form's id and schema, which the page's route states its `defineForm` with. the form-id gate
+// (../../../form-rules.ts) reads a form's id where the form is declared.
 //
 // pure and not under `$lib/server/**`, so a component may import every name here and the browser
 // runs the same schema before a press. every box is required, and each blank one is flagged with
@@ -16,6 +15,9 @@ export const PLEDGE_RAIL_FORMS = {
 	iraQcd: 'payments-ira-qcd',
 	iraQcdOff: 'payments-ira-qcd-off'
 } as const;
+
+/** where a rail stands (`pledgeRailStanding` in ../server/payments/pledge-rails.ts). */
+export type PledgeRailStanding = 'on' | 'off' | 'not_set_up';
 
 /** far past any brokerage's name or account, short of a pasted page. */
 export const MAX_RAIL_DETAIL = 200;

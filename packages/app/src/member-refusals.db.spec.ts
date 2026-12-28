@@ -10,7 +10,10 @@ import * as deliveries from './routes/_app.admin.integrations.webhooks.$id_.deli
 import * as webhooks from './routes/_app.admin.integrations.webhooks._index';
 import * as addWebhook from './routes/_app.admin.integrations.webhooks.new';
 import * as zapier from './routes/_app.admin.integrations.zapier';
-import * as payments from './routes/_app.admin.payments';
+import * as processorPage from './routes/_app.admin.payments.$processor';
+import * as payments from './routes/_app.admin.payments._index';
+import * as ira from './routes/_app.admin.payments.ira';
+import * as stocks from './routes/_app.admin.payments.stocks';
 import * as settings from './routes/_app.admin.settings';
 import * as logo from './routes/_app.admin.settings_.logo';
 import * as mail from './routes/_app.admin.settings_.mail';
@@ -55,6 +58,9 @@ it.each([
 	['/admin/settings/nonprofits', nonprofits, 'look up an organization'],
 	['/admin/settings/nonprofits/530196605', nonprofit, 'look up an organization'],
 	['/admin/payments', payments, 'open Payments'],
+	['/admin/payments/stripe', processorPage, 'open Payments'],
+	['/admin/payments/stocks', stocks, 'open Payments'],
+	['/admin/payments/ira', ira, 'open Payments'],
 	['/admin/integrations/api', apiKeys, 'open API keys'],
 	['/admin/integrations/webhooks', webhooks, 'open Webhooks'],
 	['/admin/integrations/webhooks/new', addWebhook, 'open Webhooks'],

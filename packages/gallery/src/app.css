@@ -45,6 +45,8 @@
 @import '@better-giving/operator/registry/styles/toast-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/sortable-list-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/locked-section-css.css' layer(registry);
+@import '@better-giving/operator/registry/styles/ext-link-css.css' layer(registry);
+@import '@better-giving/operator/registry/styles/link-card-css.css' layer(registry);
 @import '@better-giving/operator/styles/tokens.css';
 @import '@better-giving/operator/styles/base.css';
 @import '@better-giving/operator/styles/adm.css';

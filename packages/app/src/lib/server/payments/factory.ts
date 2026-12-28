@@ -118,8 +118,8 @@ type Processor = {
  * `scripts/setup-webhook.ts` could never run.
  *
  * neither omission makes a deployment ready to take donations, and neither is this module's claim
- * that it is. what a deployment is short of beyond this one is the Payments screen's to report
- * (`packages/app/src/routes/_app.admin.payments.tsx`).
+ * that it is. what a deployment is short of beyond this one is for a processor's own page under
+ * Payments to report (`packages/app/src/routes/_app.admin.payments.$processor.tsx`).
  *
  * total over `ProcessorName`, so a processor named at the port without a credential list here is a
  * compile error rather than one this module reports as configured on a deployment holding nothing.

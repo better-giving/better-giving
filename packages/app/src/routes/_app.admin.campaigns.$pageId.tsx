@@ -95,7 +95,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 		origin: url.origin,
 		version: row.updatedAt.getTime(),
 		status: pageStatus(row, now),
-		// only the deployer opens Payments (./_app.admin.payments.tsx).
+		// only the deployer opens Payments (./_app.admin.payments._index.tsx).
 		deployer: context.get(staff).id === STAFF_USER_ID
 	};
 	if (isUnreadable(row)) return { ...named, unreadable: true as const };

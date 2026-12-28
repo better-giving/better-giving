@@ -7,11 +7,11 @@ import { readFormSites } from '../forms/queries';
 //
 // **the list is settled here and is never sent.** a hostname that travelled through a page would be
 // a registration made on the operator's own Stripe account against whatever the page said — so it
-// is the deployment's own address plus the sites its forms hold, and nothing else can name one. the
-// Payments screen reads over it, and a form's sites save and the Register all
-// sites press act over it (src/routes/_app.admin.payments.tsx, ./form-wallets.ts), which is
-// why it is assembled once here: two derivations of "our hostnames" is a screen reporting one set
-// and a press acting on another.
+// is the deployment's own address plus the sites its forms hold, and nothing else can name one.
+// Stripe's page under Payments reads over it, and a form's sites save and the Register all sites
+// press act over it (src/routes/_app.admin.payments.$processor.tsx, ./form-wallets.ts), which is why
+// it is assembled once here: two derivations of "our hostnames" is a screen reporting one set and a
+// press acting on another.
 //
 // the deployment's own address is first, read as `publishedOrigin` in ../auth/env.ts reads it, so
 // the hostname registered is the one in a copied snippet and in a form's default site. it is on no

@@ -93,7 +93,9 @@ const COMPONENT_SHEETS = [
 	'file-dropzone-css',
 	'toast-css',
 	'sortable-list-css',
-	'locked-section-css'
+	'locked-section-css',
+	'ext-link-css',
+	'link-card-css'
 ];
 
 /** the specifiers a sheet `@import`s into the `registry` layer. */

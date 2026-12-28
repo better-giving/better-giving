@@ -13,7 +13,7 @@ import { walletHosts } from './wallet-hosts';
 // account when every hostname is there; a hostname Stripe holds inactive or refuses is pressed
 // again on every save until it gets there. nothing is shown on the form screen about how it went:
 // what did not land goes to the logs, and Payments' Register all sites press
-// (src/routes/_app.admin.payments.tsx) reads the account and acts on the same set.
+// (src/routes/_app.admin.payments.$processor.tsx) reads the account and acts on the same set.
 //
 // a deployment holding no Stripe key does nothing here. it draws no wallet button anywhere, so there
 // is nothing for a new site to be short of.
