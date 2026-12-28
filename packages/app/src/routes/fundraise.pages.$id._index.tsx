@@ -115,12 +115,6 @@ export async function action({ context, params, request }: Route.ActionArgs) {
 		if (ended === 'not_found') notFound(NOT_YOUR_PAGE);
 		return redirect(href('/fundraise/pages'), 303);
 	}
-	if (intent !== INTENTS.save && intent !== INTENTS.publish) {
-		throw new Response(
-			`\`${INTENT}\` is \`${INTENTS.save}\`, \`${INTENTS.publish}\` or \`${INTENTS.end}\` on this screen and nothing else.`,
-			{ status: 400 }
-		);
-	}
 	const submission = parseForm(posted, EDIT);
 	if (!submission.ok) return invalid(400, submission.reject());
 	let outcome: Awaited<
@@ -132,7 +126,7 @@ export async function action({ context, params, request }: Route.ActionArgs) {
 			outcome = await publishOwnFundraiser(db, supporterId, params.id, now);
 		}
 	} catch (e) {
-		if (intent === INTENTS.save) throw e;
+		if (intent !== INTENTS.publish) throw e;
 		console.error(`publishing supporter campaign ${params.id} failed:`, e);
 		return data({ refused: INTENTS.publish }, 500);
 	}
