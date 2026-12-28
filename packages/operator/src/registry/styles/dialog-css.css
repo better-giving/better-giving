@@ -63,7 +63,7 @@
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-floating);
 
-  /* the popup motion: in at --duration-fast easing out, out easing in. the
+  /* the popup motion: in and out at --duration-fast, easing out both ways. the
      exit keeps the box in the top layer until it has faded (overlay and
      display, discrete); a browser without that drops it at once */
   scale: 0.95;
@@ -274,6 +274,7 @@
    is its child; without one nothing changes */
 .ds-dialog-surface:has(> .ds-dialog-head) {
   padding: 0;
+  timeline-scope: --ds-edge;
 }
 /* the type is the title's, so the close's 1lh box is the title's first line */
 .ds-dialog-head {
@@ -291,8 +292,49 @@
 /* the footer, when there is one, stays inside the body */
 .ds-dialog-body {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  scroll-timeline: --ds-edge block;
   padding: calc(var(--ds-spacing) * 5) calc(var(--ds-spacing) * 6)
     calc(var(--ds-spacing) * 6);
+}
+/* the head's line shows only while the body is scrolled under it. the 1px stays
+   and turns transparent, so nothing moves. --ds-edge is the body's own scroll,
+   never the page's. forced colors, a browser without scroll timelines and a
+   page that sets animation: none keep the line on.
+   with no line at rest, the content sits 16px under the title: the head's 8px,
+   its 1px and the body's 7px. forced colors and a browser without
+   scroll timelines keep the 16px and 20px above, one on each side of it */
+@supports (timeline-scope: --ds-edge) {
+  @media (forced-colors: none) {
+    .ds-dialog-body {
+      padding-block-start: calc(var(--ds-spacing) * 2 - 1px);
+    }
+    .ds-dialog-head {
+      padding-block-end: calc(var(--ds-spacing) * 2);
+      animation:
+        ds-edge-off 1ms both,
+        ds-edge-on linear forwards;
+      animation-timeline: auto, --ds-edge;
+      animation-range:
+        normal,
+        1px calc(100% + 1px);
+    }
+  }
+}
+/* the line: ds-edge-off holds it off, ds-edge-on draws it from the scroll's
+   first pixel on. its range ends 1px past the scroll's end, so it never
+   finishes: chromium keeps a finished line on once the content stops
+   overflowing. forwards keeps it under an app's reset to a 0s duration */
+@keyframes ds-edge-on {
+  from,
+  to {
+    border-block-color: var(--hairline);
+  }
+}
+@keyframes ds-edge-off {
+  from,
+  to {
+    border-block-color: transparent;
+  }
 }
 @media (width < 40rem) {
   .ds-dialog-head,

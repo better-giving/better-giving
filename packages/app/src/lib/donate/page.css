@@ -121,7 +121,8 @@
  * of messages or the card's panel, which on a phone holds the cover, the title, the lede and the
  * goal, is `--page-plane`, slate 1, with a slate 6 edge and rounded corners.
  * the form draws its own card. the site nav and the site footer use the
- * registry's own `--background` and `--hairline`.
+ * registry's own `--background`. the nav's `--hairline` shows while the page is scrolled, and always
+ * in a browser without scroll timelines.
  *
  * the wash. `--page-wash` is two soft radial tints laid over the solid ground, brand step 2,
  * `--accent-2`, at the first screen's start and brand step 3, `--accent-3`, at the page's far
@@ -638,6 +639,12 @@ body {
    it (./page-root.tsx), so they take the page's text face here and read none of the ground's names. */
 .page > :is(.ds-site-nav-skip, .ds-site-nav, .ds-site-footer-compact) {
 	font-family: var(--font-body);
+}
+
+/* site-footer-css parts its row from the page by 48px. here the page's ground ends where the footer's
+   own fill starts, which parts the two already, so the row has the same 20px over it as under it. */
+.page > .ds-site-footer-compact > .ds-site-footer-compact-row {
+	padding-block-start: calc(var(--ds-spacing) * 5);
 }
 
 /* the organisation's logo in the nav's home link, drawn by this sheet and not by site-nav-css's own

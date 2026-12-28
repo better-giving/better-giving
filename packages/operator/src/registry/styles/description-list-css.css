@@ -16,34 +16,30 @@
   --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
   --ds-text-sm-lh: calc(1.25 / 0.875);
   --ds-font-weight-medium: 500;
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: calc(var(--ds-spacing) * 4);
   margin: 0;
   font-size: var(--ds-text-sm);
   line-height: var(--ds-text-sm-lh);
 }
 
-/* a row: the term over the value, 4px apart, 12px of padding above and below,
-   and a hairline above it. align-content keeps the term and value at the top
-   when a grid neighbour is taller and the row grows to it. the first row has no
-   rule or padding above, the last no padding below */
+/* a row: the term over the value, 4px apart, and the list's 16px to the next
+   pair. align-content keeps the term and value at the top when a grid
+   neighbour is taller and the row grows to it */
 .ds-dl-row {
   display: grid;
   align-content: start;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--ds-spacing);
-  padding-block: calc(var(--ds-spacing) * 3);
-  border-block-start: 1px solid var(--hairline);
-}
-.ds-dl-row:first-child {
-  padding-block-start: 0;
-  border-block-start: 0;
-}
-.ds-dl-row:last-child {
-  padding-block-end: 0;
+  row-gap: var(--ds-spacing);
 }
 .ds-dl-term {
+  min-inline-size: 0;
   margin: 0;
   color: var(--gray-11);
   font-weight: var(--ds-font-weight-medium);
+  overflow-wrap: anywhere;
 }
 /* the value: its text, then its action 12px after it */
 .ds-dl-value {
@@ -56,7 +52,7 @@
 }
 /* a value that wraps wraps inside its column */
 .ds-dl-text {
-  flex: 1 1 0%;
+  flex: 0 1 auto;
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
@@ -76,25 +72,31 @@
   block-size: 1lh;
 }
 
-/* from 40rem the term takes a 160px column, the value the rest, 24px apart */
+/* from 40rem the term is beside its value. the list owns the two columns, the
+   terms' as wide as the longest and at most half the list, and each row is a
+   subgrid of it, so every value starts on one line */
 @media (width >= 40rem) {
-  .ds-dl-row {
-    grid-template-columns: calc(var(--ds-spacing) * 40) minmax(0, 1fr);
-    gap: calc(var(--ds-spacing) * 6);
+  .ds-dl:where(:not(.ds-dl-cols)) {
+    grid-template-columns: fit-content(50%) minmax(0, 1fr);
+    gap: calc(var(--ds-spacing) * 2) calc(var(--ds-spacing) * 4);
+  }
+  :where(.ds-dl:not(.ds-dl-cols)) > .ds-dl-row {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+}
+/* one-line rows sit 28px apart there, so the actions of two neighbouring rows
+   take 28px of press area each on a touch screen: they meet and never overlap */
+@media (width >= 40rem) and (pointer: coarse) {
+  .ds-dl:where(:not(.ds-dl-cols)) {
+    --ds-hit-target: calc(var(--ds-spacing) * 7);
   }
 }
 
-/* two columns: the term over the value in each, no rules, 20px between rows
-   and 40px between columns. one column under 48rem */
+/* two columns: the term over the value in each, 16px between rows and 40px
+   between columns. one column under 48rem */
 .ds-dl-cols {
-  display: grid;
-  gap: calc(var(--ds-spacing) * 5) calc(var(--ds-spacing) * 10);
-}
-.ds-dl-cols .ds-dl-row {
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--ds-spacing);
-  padding: 0;
-  border: 0;
+  column-gap: calc(var(--ds-spacing) * 10);
 }
 @media (width >= 48rem) {
   .ds-dl-cols {

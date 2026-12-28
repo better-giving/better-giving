@@ -84,6 +84,58 @@
   padding-inline: calc(var(--ds-spacing) * 3);
   color: var(--gray-12);
 }
+/* two lines that show only while content is under them: the bar's while the page
+   is scrolled, the account row's while more links are below it. the 1px stays
+   and turns transparent, so nothing moves. scroll() is the box the bar sticks
+   in, the page or a wrapper that scrolls; --ds-edge is the links' own scroll.
+   forced colors, a browser without scroll timelines and a page that sets
+   animation: none keep both lines on */
+@supports (animation-timeline: scroll()) {
+  @media (forced-colors: none) {
+    .ds-shell-bar {
+      animation:
+        ds-edge-off 1ms both,
+        ds-edge-on linear forwards;
+      animation-timeline: auto, scroll();
+      animation-range:
+        normal,
+        1px calc(100% + 1px);
+    }
+  }
+}
+@supports (timeline-scope: --ds-edge) {
+  @media (forced-colors: none) {
+    .ds-shell-account {
+      animation:
+        ds-edge-off 1ms both,
+        ds-edge-on linear backwards,
+        ds-edge-off linear forwards;
+      animation-timeline: auto, --ds-edge, --ds-edge;
+      animation-range:
+        normal,
+        calc(100% - 1px) calc(100% + 1px),
+        calc(100% - 1px) calc(100% + 1px);
+    }
+  }
+}
+/* the line: ds-edge-off holds it off, ds-edge-on draws it from the scroll's
+   first pixel on. its range ends 1px past the scroll's end, so it never
+   finishes: chromium keeps a finished line on once the content stops
+   overflowing. forwards keeps it under an app's reset to a 0s duration. the
+   account row's is on from the start, and a second ds-edge-off takes it away
+   over the last pixel */
+@keyframes ds-edge-on {
+  from,
+  to {
+    border-block-color: var(--hairline);
+  }
+}
+@keyframes ds-edge-off {
+  from,
+  to {
+    border-block-color: transparent;
+  }
+}
 .ds-shell-bar-title {
   margin: 0;
   min-inline-size: 0;
@@ -162,8 +214,9 @@
   }
 }
 
-/* the sidebar: the full height beside the page and the footer, on --card
-   with a hairline end edge; under 48rem it is the drawer instead */
+/* the sidebar: the full height beside the page and the footer. its --card fill
+   and the page's own margin part the two; forced colors drop the fill, so there
+   it has an end edge. under 48rem it is the drawer instead */
 .ds-shell-sidebar {
   position: sticky;
   inset-block-start: 0;
@@ -172,13 +225,17 @@
   flex-direction: column;
   min-inline-size: 0;
   block-size: 100dvh;
-  border: 0 solid var(--hairline);
-  border-inline-end-width: 1px;
+  timeline-scope: --ds-edge;
   background-color: var(--card);
   /* on the bar's rung: being sticky, the sidebar is a stacking context of its
      own, and a parent's flyout inside it would otherwise paint under the
      page's positioned content */
   z-index: var(--ds-z-index-sticky);
+}
+@media (forced-colors: active) {
+  .ds-shell-sidebar {
+    border-inline-end: 1px solid CanvasText;
+  }
 }
 @media (width < 48rem) {
   .ds-shell-sidebar {
@@ -187,17 +244,16 @@
 }
 
 /* the head, the bar's height: the product mark at the start, 16px in, and
-   the toggle at the end, 17px in, 12px past the mark at least, so on the
-   56px rail (55px inside its edge) the toggle's centre is the glyphs' 28px
-   line. the drawer's head: 16px each side, the close button 8px past the
-   mark */
+   the toggle at the end, 18px in, 12px past the mark at least, so on the
+   56px rail the toggle's centre is the glyphs' 28px line. the drawer's head:
+   16px each side, the close button 8px past the mark */
 .ds-shell-head {
   display: flex;
   flex-shrink: 0;
   align-items: safe center;
   gap: calc(var(--ds-spacing) * 3);
   block-size: var(--ds-bar-h);
-  padding-inline: calc(var(--ds-spacing) * 4) calc(var(--ds-spacing) * 4.25);
+  padding-inline: calc(var(--ds-spacing) * 4) calc(var(--ds-spacing) * 4.5);
 }
 .ds-shell-drawer .ds-shell-head {
   gap: calc(var(--ds-spacing) * 2);
@@ -332,6 +388,7 @@
   flex: 1 1 0%;
   min-block-size: 0;
   overflow-y: auto;
+  scroll-timeline: --ds-edge block;
   padding: calc(var(--ds-spacing) * 2) calc(var(--ds-spacing) * 2)
     calc(var(--ds-spacing) * 4);
   scrollbar-width: thin;
@@ -352,7 +409,7 @@
 }
 
 /* the account at the foot, 12px over and under and 8px in: a button opening
-   the account menu upward */
+   the account menu upward. a hairline over it while more links are below */
 .ds-shell-account {
   flex-shrink: 0;
   padding: calc(var(--ds-spacing) * 3) calc(var(--ds-spacing) * 2);
@@ -435,7 +492,7 @@
 
 /* the rail: labels, group titles, counts and the account's text leave sight
    but stay in the accessible names; rows hold their glyph at the start;
-   groups part on a hairline; the account shows its avatar. nav-list-css
+   groups part on 24px; the account shows its avatar. nav-list-css
    draws the dot. the drawer sits in .ds-shell too, so every rule is the
    sidebar's alone, and none reaches into a parent's flyout, whose rows keep
    their labels */
@@ -465,14 +522,13 @@
   opacity: 0;
   transition-delay: 0s;
 }
-/* the tools as glyphs: on 36px rows like the links', 14px in and 8px over
-   and under, on a hairline over the links. search and new leave; their
-   glyphs fade in over the second half of the width's ease. a glyph sits at
-   the start, 5.5px past the 14px, never centred in a width still moving */
+/* the tools as glyphs: on 36px rows like the links', 14px in, 8px over and
+   12px under. search and new leave; their glyphs fade in over the second half
+   of the width's ease. a glyph sits at the start, 6px past the 14px, never
+   centred in a width still moving */
 .ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-tools {
   justify-items: start;
-  padding: calc(var(--ds-spacing) * 2) calc(var(--ds-spacing) * 3.5);
-  border-block-end: 1px solid var(--hairline);
+  padding-inline: calc(var(--ds-spacing) * 3.5);
 }
 .ds-shell[data-collapsed]
   .ds-shell-sidebar
@@ -482,7 +538,7 @@
 .ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-rail-tool {
   display: grid;
   margin-block: calc(var(--ds-spacing) * 2.5);
-  margin-inline-start: calc(var(--ds-spacing) * 1.375);
+  margin-inline-start: calc(var(--ds-spacing) * 1.5);
 }
 /* the fade is the rail's alone: outside it, the dot's delayed display
    transition would hold it beside the full rows on expand. the tool glyphs
@@ -509,23 +565,34 @@
     opacity: 0;
   }
 }
-/* 14px in from each side: 27px rows, every glyph on the rail's centre line;
-   11px under the tools' hairline */
+/* 14px in from each side: 28px rows, every glyph on the rail's centre line;
+   28px under the tools' glyph rows, 12 of them the tools' own */
 .ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-nav {
   padding-inline: calc(var(--ds-spacing) * 3.5);
 }
 .ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-tools + .ds-shell-nav {
-  padding-block-start: calc(var(--ds-spacing) * 2.75);
+  padding-block-start: calc(var(--ds-spacing) * 4);
 }
 .ds-shell[data-collapsed]
   .ds-shell-sidebar
   .ds-shell-nav
   .ds-nav-link:not(.ds-shell-flyout *) {
-  padding-inline: calc(var(--ds-spacing) * 1.375);
+  padding-inline: calc(var(--ds-spacing) * 1.5);
 }
+/* with the groups' own 20px, 24px between two groups. their titles are out of
+   sight and forced colors leave them no other mark, so there each group, and
+   the links under the tools, draws a line */
 .ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-nav > * + * {
-  padding-block-start: calc(var(--ds-spacing) * 5.25);
-  border-block-start: 1px solid var(--hairline);
+  padding-block-start: var(--ds-spacing);
+}
+@media (forced-colors: active) {
+  .ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-tools {
+    border-block-end: 1px solid CanvasText;
+  }
+  .ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-nav > * + * {
+    padding-block-start: calc(var(--ds-spacing) * 5);
+    border-block-start: 1px solid CanvasText;
+  }
 }
 /* the 32px avatar is wider than the 8px insets leave: the rail drops them,
    so it centres on the glyphs' line */
@@ -534,7 +601,7 @@
 }
 .ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-account-btn {
   padding: var(--ds-spacing);
-  padding-inline-start: calc(var(--ds-spacing) * 2.875);
+  padding-inline-start: calc(var(--ds-spacing) * 3);
 }
 .ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-account-btn > svg {
   display: none;
@@ -683,7 +750,7 @@
 /* the footer, the content column's last row: at the foot of the view on a
    short page, as <main> takes the rest, and after the content on a long one.
    the page's padding inline, 24px under, a line of 14px --gray-11 items 20px
-   apart that wraps 4px under itself; no hairline, the bar has one */
+   apart that wraps 4px under itself; no hairline */
 .ds-shell-footer {
   box-sizing: border-box;
   display: flex;
@@ -721,7 +788,7 @@
 
 /* the drawer: a native <dialog> holding the sidebar's head, links and
    account, 18rem or 85% at the inline start, the full height, on --card with
-   a hairline end edge and the floating shadow, over the --overlay scrim. it
+   the floating shadow, over the --overlay scrim, which marks its edge. it
    slides in from its own edge at --duration-base and back; the browser's own
    display: none keeps it off the page while closed. */
 .ds-shell-drawer {
@@ -738,7 +805,7 @@
   max-block-size: none;
   overflow: visible;
   border: 0 solid var(--hairline);
-  border-inline-end-width: 1px;
+  timeline-scope: --ds-edge;
   background-color: var(--card);
   color: var(--gray-12);
   box-shadow: var(--shadow-floating);
@@ -748,6 +815,12 @@
   transition-duration: var(--duration-base);
   transition-timing-function: var(--ds-ease-out);
   transition-behavior: allow-discrete;
+}
+/* forced colors drop the scrim's dimming and the shadow: there it has an edge */
+@media (forced-colors: active) {
+  .ds-shell-drawer {
+    border-inline-end: 1px solid CanvasText;
+  }
 }
 .ds-shell-drawer:dir(rtl) {
   --ds-drawer-from: 100%;

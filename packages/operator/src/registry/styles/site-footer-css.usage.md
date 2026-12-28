@@ -64,8 +64,8 @@ Import `styles/variables.css`, `styles/button-css.css` and `styles/site-footer-c
 - `ds-site-footer-alert` (with `role="alert"`) and `ds-site-footer-status` (with `role="status"`): the messages under the field, empty and taking no room until you write a line in. Filled, the alert is `--destructive-subtle-fg` on `--destructive-subtle`, the status `--success-subtle-fg` on `--success-subtle`, 8px by 12px on the control corner, 8px under the field. Show one at a time.
 - `ds-site-footer-social`: text links at 12px, 500, 16px apart, 16px under the form.
 - `ds-site-footer-art`: the app's art, 40px under the grid.
-- `ds-site-footer-legal`: the legal row, 40px down, under a 1px `--primary-border` rule with 24px over the text, 12px at line height 1.5; the line at the start and its links 20px apart at the end, wrapping when narrow.
-- `ds-site-footer-compact`: one row on `--background` with a 1px `--hairline` top, the text in gray-11. `ds-site-footer-compact-row` is its page shape, 20px over and under, 14px; its links are `--link` at 600, `--link-hover` and underlined on hover, 20px apart.
+- `ds-site-footer-legal`: the legal row, its text 64px under what is over it, 12px at line height 1.5; the line at the start and its links 20px apart at the end, wrapping when narrow.
+- `ds-site-footer-compact`: one row on `--background`, the text in gray-11, with nothing drawn over it: its 48px of room parts it from the page. `ds-site-footer-compact-row` is its page shape, 48px over and 20px under, 14px; its links are `--link` at 600, `--link-hover` and underlined on hover, 20px apart.
 
 ## Behavior
 

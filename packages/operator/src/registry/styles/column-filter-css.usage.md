@@ -8,7 +8,7 @@ Import `styles/variables.css`, `styles/bare-icon-button-css.css`, `styles/lead-c
 
 ```html
 <!-- the funnel, in the column's header cell, at every width -->
-<th>
+<th scope="col" abbr="Status" aria-label="Status">
   <span class="ds-col-filter-head">Status
     <button type="button" class="ds-col-filter ds-icon-bare ds-icon-bare-xs" data-filter-trigger="status"
             data-active="true" aria-label="Status filter: Awaiting payment, Failed"
@@ -70,6 +70,7 @@ If the page runs the menu on Ark, close it on Tab from the page's own script: Ar
 ## Accessibility
 
 - The trigger is a menu button named by `aria-label`, which carries the value.
+- The header cell takes the column's label alone in `aria-label`, and the same text in `abbr`, the short name a screen reader can read with each cell under it. Without `aria-label` the cell is named from all it holds, the funnel included: "Status Status filter: Awaiting payment, Failed". A `sort-header-css` cell is named by its `aria-labelledby`, so it takes `abbr` alone.
 - The rows are `menuitemcheckbox`es; the boxes are `aria-hidden`.
 - The funnel has no visible name: show its `aria-label` as a tooltip on hover and focus, as the `bare-icon-button-css` note says.
 

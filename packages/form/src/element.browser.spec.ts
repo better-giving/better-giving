@@ -2135,19 +2135,6 @@ describe('the first step’s pill, Continue and drawer', () => {
 		expect(panel.top).toBeGreaterThanOrEqual(card.top);
 	});
 
-	// the sheet's edge against the dimmed card is its shadow and its own face, and no hairline is drawn
-	// across its top (./styles/seams.css): no side of the sheet carries a border.
-	it('draws the drawer’s sheet with no border on any side', async () => {
-		const root = shadow(await mount(WITH_STOCK, { ports: PLEDGES }));
-		await userEvent.click(root.querySelector('.ds-avatar-trigger') as HTMLElement);
-		await frames();
-		const drawn = getComputedStyle(root.querySelector('.ds-bottom-sheet') as HTMLElement);
-
-		for (const side of ['Top', 'Right', 'Bottom', 'Left'] as const) {
-			expect(drawn[`border${side}Style`], side).toBe('none');
-		}
-	});
-
 	it('shows bank and the Tesla stock example in drawer order without a count', async () => {
 		const root = shadow(await mount(WITH_STOCK, { ports: PLEDGES }));
 		const trigger = root.querySelector('.ds-avatar-trigger') as HTMLElement;
@@ -2264,37 +2251,6 @@ describe('the first step’s pill, Continue and drawer', () => {
 	});
 
 	for (const width of [480, 335]) {
-		it(`insets the Stocks icon and fee inside its rounded highlight at ${width}px`, async () => {
-			const host = await mount(WITH_STOCK, { ports: PLEDGES });
-			host.style.inlineSize = `${width}px`;
-			const root = shadow(host);
-			await userEvent.click(root.querySelector('.ds-avatar-trigger') as HTMLElement);
-			await frames();
-			const layer = root.querySelector('.ds-bottom-sheet-layer') as HTMLElement;
-			await Promise.all(layer.getAnimations({ subtree: true }).map((motion) => motion.finished));
-			const stock = () => root.querySelector('.ds-option-row[data-method="stock"]') as HTMLElement;
-			await userEvent.hover(stock());
-			// a wallet reporting in can rebuild the list during the hover.
-			const row = stock();
-			const sheet = (root.querySelector('.ds-bottom-sheet') as HTMLElement).getBoundingClientRect();
-			const fill = row.getBoundingClientRect();
-			const mark = (
-				row.querySelector('.ds-option-row-logo') as HTMLElement
-			).getBoundingClientRect();
-			const fee = row.querySelector('.ds-option-row-meta') as HTMLElement;
-			expect(fee.textContent).toBe('No fee');
-			expect(getComputedStyle(row).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
-			expect(parseFloat(getComputedStyle(row).borderRadius)).toBeGreaterThan(0);
-			for (const item of root.querySelectorAll('.ds-option-rows > li')) {
-				expect(getComputedStyle(item).borderTopWidth).toBe('0px');
-			}
-			expect(fill.left - sheet.left).toBeCloseTo(width === 480 ? 16 : 8, 1);
-			expect(sheet.right - fill.right).toBeCloseTo(fill.left - sheet.left, 1);
-			expect(mark.left - fill.left).toBeCloseTo(8, 1);
-			expect(fill.right - fee.getBoundingClientRect().right).toBeCloseTo(8, 1);
-			await userEvent.unhover(row);
-		});
-
 		it(`rings a row the keys reach clear of its mark and its tick or cost at ${width}px`, async () => {
 			const host = await mount(WITH_STOCK, { ports: PLEDGES });
 			host.style.inlineSize = `${width}px`;

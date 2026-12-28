@@ -185,7 +185,7 @@ export function GiftDetail({
 			{/* the two cards stacked in the column rather than abreast: each holds label and value
 			    rows, and side by side in the measured column neither has the width to read in full. */}
 			<section className="ds-card adm-giftcard" aria-labelledby="gift-card-title">
-				<header className="ds-card-header">
+				<header className="ds-card-header adm-giftcard__head">
 					<h2 id="gift-card-title">Gift</h2>
 				</header>
 				<div className="ds-card-body">
@@ -287,7 +287,7 @@ function MatchCard({
 		<section className="ds-card adm-giftcard" aria-labelledby="match-card-title">
 			{/* the status on the title's first line, the registry's box for a mark beside text that
 			    can wrap. */}
-			<header className="ds-card-header">
+			<header className="ds-card-header adm-giftcard__head">
 				<h2 id="match-card-title" ref={heading} tabIndex={-1}>
 					Employer match
 				</h2>

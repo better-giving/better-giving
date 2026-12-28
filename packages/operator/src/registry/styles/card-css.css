@@ -19,9 +19,8 @@
 .ds-card-header {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
   box-sizing: border-box;
-  border-block-end: 1px solid var(--hairline);
   padding-inline: calc(var(--ds-spacing) * 6);
-  padding-block: calc(var(--ds-spacing) * 4);
+  padding-block: calc(var(--ds-spacing) * 5) calc(var(--ds-spacing) * 4);
 }
 /* a heading in the header takes no margin and the header's own size, so the
    header is one height with or without one, and the display face at 700, as
@@ -63,17 +62,86 @@
   padding-inline: calc(var(--ds-spacing) * 6);
   padding-block: calc(var(--ds-spacing) * 5);
 }
-/* the actions row, on the well fill one rung in from the card */
+/* the actions row: 24px under a body's last field, its own 4 on the body's 20 */
 .ds-card-footer {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
   box-sizing: border-box;
   display: flex;
   align-items: safe center;
   gap: calc(var(--ds-spacing) * 3);
-  border-block-start: 1px solid var(--hairline);
-  background-color: var(--panel);
   padding-inline: calc(var(--ds-spacing) * 6);
-  padding-block: calc(var(--ds-spacing) * 4);
+  padding-block: var(--ds-spacing) calc(var(--ds-spacing) * 5);
+}
+/* what follows the header sits 16px under it, the header's own: a full-width
+   pane or a picture flush under it, and a body or a footer, which drop their
+   padding there. so does a body that starts an element after the header, such
+   as a <form> around the body and the footer. hidden inputs are passed over,
+   as `of :not([type="hidden"])` numbers the others alone, but only where the
+   header comes first, and not between it and that <form>. :where() keeps each
+   at one class */
+:where(.ds-card-header) + :is(.ds-card-body, .ds-card-footer),
+:where(.ds-card-header)
+  ~ :is(.ds-card-body, .ds-card-footer):where(
+    :nth-child(2 of :not([type="hidden"]))
+  ),
+:where(.ds-card-header + *)
+  > .ds-card-body:where(:nth-child(1 of :not([type="hidden"]))) {
+  padding-block-start: 0;
+}
+/* and a footer sits 16px under anything flush over it that isn't a body and
+   doesn't end in one */
+:where(
+  :not(
+    .ds-card-header,
+    .ds-card-body,
+    [type="hidden"],
+    :has(> .ds-card-body:nth-last-child(1 of :not([type="hidden"])))
+  )
+) + .ds-card-footer,
+:where(
+    :not(
+      .ds-card-header,
+      .ds-card-body,
+      [type="hidden"],
+      :has(> .ds-card-body:nth-last-child(1 of :not([type="hidden"])))
+    ):nth-last-child(2 of :not([type="hidden"]))
+  )
+  ~ .ds-card-footer {
+  padding-block-start: calc(var(--ds-spacing) * 4);
+}
+/* a footer that starts an element, such as a <form> around the actions alone,
+   sits where it would without the element: 16px under the header, whose own
+   space that is, or under anything flush */
+:where(
+  .ds-card-header + *,
+  .ds-card-header ~ :nth-child(2 of :not([type="hidden"]))
+) > .ds-card-footer:where(:nth-child(1 of :not([type="hidden"]))) {
+  padding-block-start: 0;
+}
+:where(
+    :not(
+        .ds-card-header,
+        .ds-card-body,
+        [type="hidden"],
+        :has(> .ds-card-body:nth-last-child(1 of :not([type="hidden"])))
+      )
+      + *,
+    :not(
+        .ds-card-header,
+        .ds-card-body,
+        [type="hidden"],
+        :has(> .ds-card-body:nth-last-child(1 of :not([type="hidden"])))
+      ):nth-last-child(2 of :not([type="hidden"]))
+      ~ *
+  )
+  > .ds-card-footer:where(:nth-child(1 of :not([type="hidden"]))) {
+  padding-block-start: calc(var(--ds-spacing) * 4);
+}
+/* with nothing over it in the card, it has the body's 20px. last, since the card
+   itself may follow anything on the page */
+:where(.ds-card, .ds-card > :nth-child(1 of :not([type="hidden"])))
+> .ds-card-footer:where(:nth-child(1 of :not([type="hidden"]))) {
+  padding-block-start: calc(var(--ds-spacing) * 5);
 }
 /* on a phone the slots are 16px in from the sides, as the React card's under
    tailwind's sm (40rem) */

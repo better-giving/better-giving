@@ -1,13 +1,14 @@
 /* the registry's sortable tick list as plain css, no tailwind: one bordered box
-   with hairlines between its rows, each row a checkbox, a label that fills the
-   row, and a grip at the end that sortable-list-css.js drags and moves. the
-   box is checkbox-css's .ds-checkbox, the grip bare-icon-button-css's
-   .ds-icon-bare. the checkbox and the grip sit on the label's first line
-   however the label wraps. reads only the variables the `variables` item
-   declares. sortable-list-css.test.tsx renders the React `SortableList` beside
-   it and asserts the same computed look in light and dark, for the default and
-   example themes. `.ds-sortable-cols`, which the React item doesn't have, lays
-   the same rows out with one to three ticks each, in columns under a heading row.
+   of rows that touch, with no line between them, each row a checkbox, a label
+   that fills the row, and a grip at the end that sortable-list-css.js drags
+   and moves. the box is checkbox-css's .ds-checkbox, the grip
+   bare-icon-button-css's .ds-icon-bare. the checkbox and the grip sit on the
+   label's first line however the label wraps. reads only the variables the
+   `variables` item declares. sortable-list-css.test.tsx renders the React
+   `SortableList` beside it and asserts the same computed look in light and
+   dark, for the default and example themes. `.ds-sortable-cols`, which the
+   React item doesn't have, lays the same rows out with one to three ticks each,
+   in columns under a heading row.
 
    the spacing step, the type size and the easings live only in tailwind's
    theme; they are declared here under ds- names with the same values, and the
@@ -39,7 +40,7 @@
   display: flex;
   align-items: flex-start;
   gap: calc(var(--ds-spacing) * 2);
-  min-block-size: calc(var(--ds-spacing) * 12);
+  min-block-size: calc(var(--ds-spacing) * 11);
   padding-inline: calc(var(--ds-spacing) * 3);
   background-color: var(--surface);
   color: var(--gray-12);
@@ -50,9 +51,6 @@
   transition-property: background-color, color;
   transition-duration: var(--duration-fast);
   transition-timing-function: var(--ds-ease-out);
-}
-.ds-sortable-row:not(:last-child) {
-  border-block-end: 1px solid var(--hairline);
 }
 /* unticked: the row's words mute; its grip is off (`disabled`) */
 .ds-sortable-row:has(> input:not(:checked)) {
@@ -68,12 +66,12 @@
   background-color: var(--gray-5);
 }
 
-/* one 20px line in 48px: the 14px above it, and for the 16px box 2px more, put
+/* one 20px line in 44px: the 12px above it, and for the 16px box 2px more, put
    the label's first line, the box and the grip on one centre */
 .ds-sortable-label {
   flex: 1;
   min-inline-size: 0;
-  padding-block: calc(var(--ds-spacing) * 3.5);
+  padding-block: calc(var(--ds-spacing) * 3);
   overflow-wrap: break-word;
   cursor: pointer;
 }
@@ -89,10 +87,10 @@
   inline-size: calc(var(--ds-spacing) * 9);
 }
 .ds-sortable-row > .ds-checkbox {
-  margin-block: calc(var(--ds-spacing) * 4);
+  margin-block: calc(var(--ds-spacing) * 3.5);
 }
 .ds-sortable-row > .ds-sortable-grip {
-  margin-block: calc(var(--ds-spacing) * 3.5);
+  margin-block: calc(var(--ds-spacing) * 3);
 }
 .ds-sortable-grip:enabled {
   cursor: grab;
@@ -150,8 +148,7 @@
   grid-template-columns: subgrid;
 }
 .ds-sortable-head {
-  padding-block: calc(var(--ds-spacing) * 2.25);
-  border-block-end: 1px solid var(--hairline);
+  padding-block-start: calc(var(--ds-spacing) * 2.25);
   color: var(--gray-11);
   font-size: calc(var(--ds-spacing) * 3.25);
   line-height: calc(var(--ds-spacing) * 4.5);
@@ -167,6 +164,7 @@
   grid-column-start: 2;
 }
 .ds-sortable-cols > .ds-sortable-list {
+  padding-block-end: var(--ds-spacing);
   border: 0;
   border-radius: 0;
   overflow: visible;
@@ -194,7 +192,7 @@
   gap: calc(var(--ds-spacing) * 1) calc(var(--ds-spacing) * 2);
   min-inline-size: 0;
   margin-inline-end: calc(var(--ds-sortable-overlap, 0px) * -1);
-  padding-block: calc(var(--ds-spacing) * 3.5);
+  padding-block: calc(var(--ds-spacing) * 3);
   padding-inline-start: calc(var(--ds-spacing) * 3);
 }
 .ds-sortable-mark {
@@ -220,7 +218,7 @@
   box-sizing: border-box;
   display: grid;
   place-items: safe center;
-  min-block-size: calc(var(--ds-spacing) * 12);
+  min-block-size: calc(var(--ds-spacing) * 11);
 }
 label.ds-sortable-tick {
   cursor: pointer;
@@ -276,6 +274,7 @@ label.ds-sortable-tick:has(> :disabled, > [aria-disabled="true"]) {
   .ds-sortable-cols > .ds-sortable-list {
     display: grid;
     gap: calc(var(--ds-spacing) * 3);
+    padding-block-end: 0;
   }
   /* 12px in from the card's edge on every side. over the name 8 of the 12 are
      the lead's. under the chips a press area takes what it lacks to 44px, 12px at
@@ -288,7 +287,6 @@ label.ds-sortable-tick:has(> :disabled, > [aria-disabled="true"]) {
     padding-block: var(--ds-spacing)
       calc(var(--ds-spacing) * 3 - max(0px, 44px - var(--ds-spacing) * 8));
     padding-inline: calc(var(--ds-spacing) * 3) var(--ds-sortable-grip-col);
-    border: 0;
     border-radius: var(--radius-card);
   }
   .ds-sortable-cols .ds-sortable-row:not([data-ds-dragging]) {
