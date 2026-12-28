@@ -192,6 +192,7 @@ async function visit(
 	mail: Record<string, string> = MAIL_CONFIGURED
 ): Promise<{
 	mayManage: boolean;
+	invites: boolean;
 	members: Row[];
 	landed: 'invited' | 'removed' | null;
 	removing: Row | null;
@@ -239,6 +240,15 @@ describe('GET /admin/members — who may invite and remove', () => {
 		const screen = await visit(staffSession);
 
 		expect(screen.mayManage).toBe(true);
+	});
+
+	it('can invite only while mail is set up, a placeholder being no setup', async () => {
+		const invites = async (mail: Record<string, string>) =>
+			(await visit(staffSession, '', mail)).invites;
+
+		expect(await invites({ ...MAIL_CONFIGURED, SMTP_HOST: 'smtp.riverbanktrust.org' })).toBe(true);
+		expect(await invites(MAIL_CONFIGURED)).toBe(false);
+		expect(await invites({})).toBe(false);
 	});
 
 	/**

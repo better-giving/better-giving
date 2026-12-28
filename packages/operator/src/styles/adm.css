@@ -3201,18 +3201,16 @@
 	}
 
 	/* Add, and the line under it about Add (`addNote` in
-	   packages/operator/src/components/forms/RepeatingRows.jsx). the line qualifies the press as a
-	   group's sentence qualifies its name, so it stands the step a sentence stands under a legend
-	   (`.adm-fieldset__legend + .adm-hint`) rather than the rows' own step, which would read it as
-	   one more item of the list. a grid, so the holder is the press's height and no line box's, and
-	   each item hugs its own width at the start. */
+	   packages/operator/src/components/forms/RepeatingRows.jsx). the line stands 8px under
+	   the press, as the other lines under a press do. a grid, so the holder is the press's height
+	   and no line box's, and each item hugs its own width at the start. */
 	.adm-rows__add {
 		display: grid;
 		justify-items: start;
 	}
 
 	.adm-rows__add > .adm-hint {
-		margin-block-start: var(--admin-space-1);
+		margin-block-start: var(--admin-space-4);
 	}
 
 	/* the status a locked row states where the rows under it offer a Remove. it is read beside the
@@ -3759,8 +3757,8 @@
 	}
 
 	/* a program on its list: its 40px photo, its name and, once archived, its status, centred on one
-	   line. the basis is what sends the row's presses to a line of their own on a phone. one step
-	   parts everything on the row, and the presses are one width. */
+	   line. the basis is what sends the row's presses to a line of their own on a phone. the presses
+	   are one width. */
 	.adm-record__row {
 		display: flex;
 		flex-wrap: wrap;
@@ -4546,8 +4544,9 @@
 		}
 	}
 
-	/* a press on a page with its refusal over it (packages/app/src/lib/admin/refusal.tsx), stepped as
-	   a dialog's are: the margin is on top of the gap of whatever column holds it. */
+	/* a press on a page with its refusal, or why it is held, over it
+	   (packages/app/src/lib/admin/refusal.tsx), stepped as a dialog's are: the margin is on top of the
+	   gap of whatever column holds it. */
 	.adm-pressanswer {
 		display: grid;
 		gap: var(--admin-space-4);
@@ -6169,11 +6168,6 @@
 		align-items: baseline;
 	}
 
-	/* a program's two presses stand as far apart as the rest of its row. */
-	.adm-record__lead + .adm-actions {
-		gap: var(--admin-space-6);
-	}
-
 	/* what holds a screen's main press in the page header, whose slot under 40rem stretches its child:
 	   the press stays its own width at the row's end. */
 	.adm-headpress {
@@ -6181,10 +6175,38 @@
 		justify-content: flex-end;
 	}
 
-	/* why that press did not land: under it at its end, 8px off it and further from what follows. */
+	/* why that press did not land, or why it is held: under it at its end, 8px off it and further from
+	   what follows. */
 	.adm-headpress__said {
 		justify-self: end;
 		margin-block: calc(-1 * var(--admin-space-6)) var(--admin-space-4);
+	}
+
+	/* why a press beside it is held. one line while its row has the room, so no measure caps it. */
+	.adm-held {
+		max-inline-size: none;
+	}
+
+	/* over a card's Save, at the row's end with it. */
+	.adm-pressanswer:has(> .adm-cardsave) > :has(> .adm-held) {
+		justify-self: end;
+	}
+
+	/* 8px under the logo's tile, and under the row holding mail's test send. */
+	.adm-dropsquare ~ .adm-held {
+		margin-block-start: var(--admin-space-4);
+	}
+
+	.adm-sendnote.adm-held {
+		margin-block-start: calc(var(--admin-space-4) - var(--admin-space-6));
+	}
+
+	/* a record's presses, and the test send, stand at their row's end from here. */
+	@media (min-width: 44rem) {
+		.adm-record > .adm-held,
+		.adm-sendnote.adm-held {
+			justify-self: end;
+		}
 	}
 
 	/* returning the pointer to More must not cover an open menu with its tooltip. */

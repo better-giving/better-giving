@@ -1,7 +1,7 @@
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, useLoaderData } from 'react-router';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import Mail from './_app.admin.settings_.mail';
 
 // what the Mail screen says about the one thing a deployment can be missing without any box on it
@@ -18,13 +18,17 @@ type Drawn = {
 	} | null;
 };
 
-function mailScreen(drawn: Drawn): HTMLElement {
+/** mounts the screen, keeping the address of each test send it posts in `sent`. */
+function mailScreen(drawn: Drawn, sent: unknown[] = []): HTMLElement {
 	const Stub = createRoutesStub([
 		{
 			id: 'mail',
 			path: '/admin/settings/mail',
 			loader: () => drawn,
-			action: () => null,
+			action: async ({ request }) => {
+				sent.push((await request.formData()).get('to'));
+				return null;
+			},
 			Component: () =>
 				createElement(Mail as never, {
 					loaderData: useLoaderData(),
@@ -54,6 +58,26 @@ function mailScreen(drawn: Drawn): HTMLElement {
 	return root;
 }
 
+/** types an address and presses Send test email, then lets the press settle. */
+async function pressSend(mail: HTMLElement): Promise<HTMLButtonElement> {
+	const box = mail.querySelector<HTMLInputElement>('input[name="to"]');
+	const send = mail.querySelector<HTMLButtonElement>('button[type="submit"]');
+	if (box === null || send === null) throw new Error('no test send');
+	await act(async () => {
+		Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+			box,
+			'staff@riverbanktrust.org'
+		);
+		box.dispatchEvent(new Event('input', { bubbles: true }));
+	});
+	await act(async () => {
+		send.focus();
+		send.click();
+		await new Promise((settled) => setTimeout(settled, 20));
+	});
+	return send;
+}
+
 const SET = {
 	from: 'giving@riverbanktrust.org',
 	host: 'smtp.riverbanktrust.org',
@@ -80,6 +104,31 @@ describe('the Mail screen', () => {
 		expect(mail.textContent).toContain('donations@example.org');
 		expect(mail.textContent).toContain('smtp.example.org');
 		expect(mail.textContent).not.toContain('go out from this address');
+	});
+
+	it('holds the test send while a placeholder is left, and says so beside it', async () => {
+		const sent: unknown[] = [];
+		const mail = mailScreen(
+			{ mail: { from: 'donations@example.org', host: 'smtp.example.org', delivers: false } },
+			sent
+		);
+
+		const send = await pressSend(mail);
+
+		expect(sent).toEqual([]);
+		expect(document.activeElement).toBe(send);
+		expect(send.getAttribute('aria-disabled')).toBe('true');
+		expect(document.getElementById(send.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+			'Replace the placeholders in .env first.'
+		);
+	});
+
+	it('sends the test email to the address typed, with mail set', async () => {
+		const sent: unknown[] = [];
+
+		await pressSend(mailScreen({ mail: SET }, sent));
+
+		await vi.waitFor(() => expect(sent).toEqual(['staff@riverbanktrust.org']));
 	});
 
 	it('states the sender and the host, and offers a test send box, with mail set', () => {

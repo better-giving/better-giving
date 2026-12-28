@@ -10,7 +10,6 @@ import { Groups } from '@better-giving/operator/components/shell/Layout';
 import {
 	type ComponentProps,
 	type KeyboardEvent,
-	type MouseEvent,
 	type SyntheticEvent,
 	useEffect,
 	useRef,
@@ -29,6 +28,7 @@ import { FORM_FIELD_LABELS } from '$lib/forms/fields';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import { drawAmountEntry, keyInAmountBox, regroupAmountBox } from '../amount-box';
 import { Counter } from '../page-edit/page-fields';
+import { heldFor } from '../held-press';
 import { type Box, boxErrorId, boxProps, listPress, useHydrated } from '../use-admin-form';
 import { BENEFIT_LIMITS, BenefitFields } from './benefit-fields';
 
@@ -74,16 +74,16 @@ import { BENEFIT_LIMITS, BenefitFields } from './benefit-fields';
 // and marks no row with it, which is why it is not handed to `RepeatingRows` as the group's `error`.
 //
 // the one control that sentence is about is Add, so Add is described by it too, and Add is where
-// the cap is kept: once the screen has hydrated, a press while the boxes hold
-// `MAX_SUGGESTED_AMOUNTS` different amounts adds nothing and draws `SUGGESTED_AMOUNTS_HELD` until
-// the rows change. the count is `suggestedEntries`, the one the save takes, read off the boxes at
-// the press — so neither a blank box nor a second box holding an amount already counted, however
-// it is written, holds Add, as neither adds a tile to what the save would store. every press on a
-// held Add says the sentence again. before hydration Add is the plain intent submit and the row is
-// added, and the save is what refuses the list. a save refused by the cap is answered at Add as
-// well — the bare name is on no box, so conform's failed-submit walk focuses nothing (`report` in
-// @conform-to/dom's form.js matches a box's `name` and never a button), and the group moves focus
-// to Add itself, unless the walk has already moved it to a box some other rule refused.
+// the cap is kept: once the screen has hydrated, Add is held while the boxes hold
+// `MAX_SUGGESTED_AMOUNTS` different amounts, with `SUGGESTED_AMOUNTS_HELD` under it. the count is
+// `suggestedEntries`, the one the save takes, read off the boxes as they are typed in — so neither
+// a blank box nor a second box holding an amount already counted, however it is written, holds Add,
+// as neither adds a tile to what the save would store. before hydration Add is the plain intent
+// submit and the row is added, and the save is what refuses the list. a save refused by the cap is
+// answered at Add as well — the bare name is on no box, so conform's failed-submit walk focuses
+// nothing (`report` in @conform-to/dom's form.js matches a box's `name` and never a button), and
+// the group moves focus to Add itself, unless the walk has already moved it to a box some other
+// rule refused.
 //
 // the bounds carry a slider over their two boxes, and it is the one control here that is not a
 // box: it moves along `BOUND_STOPS` below, writes the stop a thumb lands on into that thumb's box,
@@ -225,13 +225,48 @@ type AmountRows = {
 	readonly label?: (index: number) => Box;
 	/**
 	 * the control that adds an empty row at the end, as the form states it — and the press it is
-	 * withheld on, `insertWhenValid` in ../use-admin-form.ts. a press at the cap is held here, ahead
-	 * of it.
+	 * withheld on, `insertWhenValid` in ../use-admin-form.ts. it is held here at the cap, ahead of
+	 * that.
 	 */
 	readonly add: RowPress;
 	/** the control that drops one row, as the form states it for that position. */
 	readonly remove: (index: number) => RowPress;
 };
+
+/**
+ * whether the rows' boxes hold `MAX_SUGGESTED_AMOUNTS` different amounts, by the count the save
+ * takes. read off the boxes on every edit, reset and change of rows, since a row's own text is the
+ * box's and not this component's. `addId` names a control inside the form.
+ */
+function useFullAmounts(addId: string, rows: readonly AmountRow[]): boolean {
+	const [full, setFull] = useState(false);
+	const names = rows.map((row) => row.name).join('\n');
+	useEffect(() => {
+		const add = document.getElementById(addId);
+		const form = add instanceof HTMLButtonElement ? add.form : null;
+		if (form === null) return;
+		const recount = () => {
+			const texts = names.split('\n').map((name) => textIn(form, name));
+			setFull(suggestedEntries(texts).length >= MAX_SUGGESTED_AMOUNTS);
+		};
+		// this listener runs before the box groups the figure typed in it, and a browser fires `reset`
+		// before it puts the boxes back, so the count waits for both.
+		let settling: ReturnType<typeof setTimeout> | undefined;
+		const settle = () => {
+			clearTimeout(settling);
+			settling = setTimeout(recount, 0);
+		};
+		recount();
+		form.addEventListener('input', settle);
+		form.addEventListener('reset', settle);
+		return () => {
+			form.removeEventListener('input', settle);
+			form.removeEventListener('reset', settle);
+			clearTimeout(settling);
+		};
+	}, [addId, names]);
+	return full;
+}
 
 type FormGivingFieldsProps = {
 	/** the two bound boxes, as conform's metadata describes them. */
@@ -265,40 +300,16 @@ export function FormGivingFields({
 	heading: Heading
 }: FormGivingFieldsProps) {
 	const hydrated = useHydrated();
-	// the rows a press was held over at the cap. the sentence stands while they are the rows on
-	// screen, and goes the moment one is added or dropped. it is the answer to the latest press, so
-	// it stands over a save's refusal of the same group.
-	const identities = amounts.rows.map((row) => row.key ?? row.id).join('\n');
-	const [heldOver, setHeldOver] = useState<string | null>(null);
-	const capError = heldOver === identities ? SUGGESTED_AMOUNTS_HELD : amounts.errors?.[0];
-
-	// the presses held at the cap, which key the message. it is an alert, and an alert handed the
-	// words it is holding is announced by nobody, while one inserted with them is announced — so each
-	// press inserts its own, and the line on screen never goes blank between two.
-	const [heldPresses, setHeldPresses] = useState(0);
-
+	const capError = amounts.errors?.[0];
 	const capErrorId = boxErrorId(amounts.id);
 	const addId = `${amounts.id}-add`;
+	const noteId = `${amounts.id}-add-note`;
+	const full = useFullAmounts(addId, amounts.rows);
 	const add = {
-		...drawn(
-			{
-				...amounts.add,
-				onClick(event: MouseEvent<HTMLButtonElement>) {
-					const form = event.currentTarget.form;
-					const texts = amounts.rows.map((row) => textIn(form, row.name));
-					if (suggestedEntries(texts).length >= MAX_SUGGESTED_AMOUNTS) {
-						event.preventDefault();
-						setHeldPresses((at) => at + 1);
-						setHeldOver(identities);
-						return;
-					}
-					amounts.add.onClick?.(event);
-				}
-			},
-			hydrated
-		),
+		...drawn(amounts.add, hydrated),
 		id: addId,
 		hidden: homePage && amounts.rows.length >= MAX_SUGGESTED_AMOUNTS,
+		...(full ? heldFor(noteId) : {}),
 		...(capError ? { 'aria-describedby': capErrorId } : {})
 	};
 	const suggestedHintId = `${amounts.id}-hint`;
@@ -486,6 +497,8 @@ export function FormGivingFields({
 					columns={amounts.label === undefined ? undefined : ['Amount', 'What it does (optional)']}
 					placeholder={suggestedExample}
 					addLabel="Add an amount"
+					// the save's refusal says the same cap, right under it.
+					addNote={full && !homePage && !capError ? SUGGESTED_AMOUNTS_HELD : undefined}
 					add={add}
 					rows={amounts.rows.map((row, index) => {
 						// bound the way every other box on these screens is: the message under a row is
@@ -544,7 +557,7 @@ export function FormGivingFields({
 				    this one is about none of the boxes. */}
 				{capError ? (
 					<div>
-						<FieldMessage key={heldPresses} id={capErrorId}>
+						<FieldMessage id={capErrorId}>
 							<MarkedText text={capError} />
 						</FieldMessage>
 					</div>

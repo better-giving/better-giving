@@ -11,6 +11,7 @@ import {
 	createNewProgram,
 	readActivePrograms,
 	readProgram,
+	readKeptPrograms,
 	readPrograms,
 	removeProgram,
 	updateProgram
@@ -536,6 +537,18 @@ describe('removeProgram', () => {
 
 		expect(await removeProgram(db, cause.id)).toBe('deleted');
 		expect(await donationPagePin()).toEqual({ program_mode: 'none', program_id: null });
+	});
+
+	it('counts the Donation page’s pin on an archived cause as a use only where staff chose it', async () => {
+		const cause = await made('Clean Water');
+		await ensureDonationPage(db);
+		await archiveProgram(db, cause.id);
+		expect(await donationPagePin()).toEqual({ program_mode: 'pinned', program_id: cause.id });
+		expect(await readKeptPrograms(db)).toEqual(new Set());
+
+		await run(stmt('update page set follows_programs = 0'));
+		expect(await readKeptPrograms(db)).toEqual(new Set([cause.id]));
+		expect(await removeProgram(db, cause.id)).toBe('kept');
 	});
 
 	it('archives a cause staff pinned the Donation page to, and keeps their pin', async () => {

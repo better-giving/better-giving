@@ -63,6 +63,7 @@ const PRIYA: Member = {
 type View = {
 	members: Member[];
 	mayManage?: boolean;
+	invites?: boolean;
 	removing?: Member | null;
 	landed?: 'invited' | 'removed' | null;
 };
@@ -119,6 +120,7 @@ async function screen(
 				return {
 					members: now.members,
 					mayManage: now.mayManage ?? true,
+					invites: now.invites ?? true,
 					landed: now.landed ?? null,
 					removing: now.removing ?? null
 				};
@@ -155,6 +157,7 @@ async function flow(at: string, rows: Member[]): Promise<HTMLElement> {
 						return {
 							mayManage: true,
 							members,
+							invites: true,
 							landed: reported,
 							removing: members.find((member) => member.id === asked) ?? null
 						};
@@ -270,6 +273,22 @@ async function pressGround(): Promise<void> {
 }
 
 describe('Members screen basics', () => {
+	it('holds Invite user, and says why, while no invitation can be sent', async () => {
+		const root = await screen({ members: [], invites: false });
+		const invite = control(root, 'Invite user');
+		const why = document.getElementById(invite.getAttribute('aria-describedby') ?? '');
+		expect(why?.textContent).toBe('Set up Mail in Settings first.');
+		expect(control(why, 'Mail in Settings').getAttribute('href')).toBe('/admin/settings/mail');
+
+		await act(async () => {
+			invite.focus();
+			invite.click();
+		});
+
+		expect(card()).toBeNull();
+		expect(document.activeElement).toBe(invite);
+	});
+
 	it('gives the deployer Invite user and a Remove on every row, and a member neither', async () => {
 		const deployer = await screen({ members: [MARIA, DANA] });
 		expect(deployer.querySelector('h1')?.textContent).toBe('Manage members');

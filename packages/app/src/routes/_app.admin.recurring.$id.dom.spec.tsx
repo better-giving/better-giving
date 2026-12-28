@@ -74,6 +74,7 @@ function commitment(over: Partial<Loaded> = {}): Loaded {
 		subscriptionId: 'sub_detailtest1',
 		stopLanded: null,
 		confirmStop: false,
+		keysUnset: false,
 		...over
 	};
 }
@@ -225,6 +226,28 @@ it('stops the gift with a submit inside the form that posts, and leaves by a lin
 	expect(confirm?.closest('form')?.getAttribute('method')).toBe('post');
 	expect(cancel?.textContent).toBe('Cancel');
 	expect(cancel?.getAttribute('href')).toBe(`/admin/recurring/${PLAN_ID}`);
+});
+
+it('offers the stop as a link to the question, with what it costs', () => {
+	const stop = [...screen().querySelectorAll('a')].find(
+		(link) => link.textContent === 'Stop this gift'
+	);
+
+	expect(stop?.getAttribute('href')).toBe(`/admin/recurring/${PLAN_ID}?confirm=stop`);
+	expect(document.getElementById(stop?.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+		'Stopping is permanent and this deployment cannot start it again.'
+	);
+});
+
+it('holds the stop, and says where to stop it, while the processor isn’t set up here', () => {
+	const root = screen(commitment({ keysUnset: true, confirmStop: true, processor: 'PayPal' }));
+	const stop = [...root.querySelectorAll('button')].find((b) => b.textContent === 'Stop this gift');
+
+	expect(root.querySelector('dialog')).toBeNull();
+	expect(stop?.getAttribute('aria-disabled')).toBe('true');
+	expect(document.getElementById(stop?.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+		'PayPal isn’t set up on this site. Stop this gift in your PayPal dashboard.'
+	);
 });
 
 it('leaves the card standing with the refusal in it when a stop is rejected', () => {
