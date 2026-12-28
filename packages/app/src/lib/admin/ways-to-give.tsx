@@ -1,5 +1,6 @@
 import { FREQUENCIES, type Frequency, PAYMENT_METHOD_LABELS } from '@better-giving/form/v1';
 import { SortableChecks } from '@better-giving/operator/components/forms/SortableChecks';
+import { useEffect, useRef, useState } from 'react';
 import {
 	CHOOSABLE_METHODS,
 	type ChoosableMethod,
@@ -91,13 +92,18 @@ function moved(held: GivingChoice, drawn: GivingChoice, from: number, to: number
 	return groups.flat();
 }
 
-/** why a box can't change: `off` where it is drawn unticked, whatever the choice holds for it. */
+/**
+ * why a box can't change: `off` where it is drawn unticked, whatever the choice holds for it. a press
+ * on one that is `off` changes nothing and is told why as a note. one on the others would leave donors
+ * no way to give, and is refused as a save is.
+ */
 export type HeldBox = { readonly why: string; readonly off?: true };
 
 export function WaysToGiveList({
 	id,
 	labelledBy,
 	errorId,
+	refused,
 	held,
 	available,
 	wallets,
@@ -107,7 +113,10 @@ export function WaysToGiveList({
 }: {
 	readonly id: string;
 	readonly labelledBy: string;
-	readonly errorId: string | undefined;
+	/** the id of what stands under the list. */
+	readonly errorId: string;
+	/** what the last save was refused with. */
+	readonly refused: string | undefined;
 	readonly held: GivingChoice;
 	/** the boxes to draw. */
 	readonly available: GivingChoice;
@@ -129,32 +138,115 @@ export function WaysToGiveList({
 		(method, frequency) => holds(method, frequency, drawn)?.off !== true
 	);
 	const last = boxesOf(given).length === 1;
+	const heldBy = (method: ChoosableMethod, frequency: Frequency): HeldBox | null =>
+		last && choiceTakes(given, method, frequency)
+			? { why: NO_WAY_TO_GIVE }
+			: holds(method, frequency, drawn);
+
+	/** the last held box pressed, with what stood on the screen as it was. */
+	const [pressed, setPressed] = useState<Pressed | null>(null);
+	const told =
+		pressed === null || pressed.placed !== placed || pressed.refused !== refused
+			? null
+			: heldBy(pressed.method, pressed.frequency);
+	// forgotten once it has nothing to say, so its words never come back without a press.
+	if (pressed !== null && told === null) setPressed(null);
+	const says = told?.why ?? refused;
+
+	const list = useRef<HTMLDivElement>(null);
+	const message = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (pressed === null) return;
+		message.current?.scrollIntoView?.({
+			block: 'nearest',
+			behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+		});
+	}, [pressed]);
+	// a save answers for the list as it goes out, so what a press was told before it goes.
+	useEffect(() => {
+		const form = list.current?.closest('form');
+		const clear = ({ submitter }: SubmitEvent) => {
+			// conform submits a row's Add and Remove and its own checks under this name, and saves nothing.
+			if (submitter?.getAttribute('name') !== '__intent__') setPressed(null);
+		};
+		form?.addEventListener('submit', clear);
+		return () => form?.removeEventListener('submit', clear);
+	}, []);
+
+	const change = (next: (now: GivingChoice) => GivingChoice) => {
+		setPressed(null);
+		onChange(next);
+	};
 	return (
-		<SortableChecks
-			id={id}
-			labelledBy={labelledBy}
-			errorId={errorId}
-			placed={placed}
-			columns={FREQUENCIES.filter((frequency) =>
-				available.some(({ frequencies }) => frequencies.includes(frequency))
-			).map((frequency) => ({ value: frequency, label: FREQUENCY_LABELS[frequency] }))}
-			rows={drawn.map(({ method }) => ({
-				value: method,
-				label: PAYMENT_METHOD_LABELS[method],
-				mark: <MethodMark method={method} className="ds-sortable-mark" />,
-				beside: method === 'card' ? <WalletMarks wallets={wallets} /> : undefined,
-				ticks: Object.fromEntries(
-					FREQUENCIES.filter((frequency) => choiceTakes(available, method, frequency)).map(
-						(frequency) => {
-							const checked = choiceTakes(given, method, frequency);
-							const why = checked && last ? NO_WAY_TO_GIVE : holds(method, frequency, drawn)?.why;
-							return [frequency, { checked, held: why }];
-						}
+		<div ref={list}>
+			<SortableChecks
+				id={id}
+				labelledBy={labelledBy}
+				errorId={says === undefined ? undefined : errorId}
+				placed={placed}
+				columns={FREQUENCIES.filter((frequency) =>
+					available.some(({ frequencies }) => frequencies.includes(frequency))
+				).map((frequency) => ({ value: frequency, label: FREQUENCY_LABELS[frequency] }))}
+				rows={drawn.map(({ method }) => ({
+					value: method,
+					label: PAYMENT_METHOD_LABELS[method],
+					mark: <MethodMark method={method} className="ds-sortable-mark" />,
+					beside: method === 'card' ? <WalletMarks wallets={wallets} /> : undefined,
+					ticks: Object.fromEntries(
+						FREQUENCIES.filter((frequency) => choiceTakes(available, method, frequency)).map(
+							(frequency) => [
+								frequency,
+								{
+									checked: choiceTakes(given, method, frequency),
+									held:
+										heldBy(method, frequency) === null
+											? undefined
+											: () =>
+													setPressed((before) => ({
+														method,
+														frequency,
+														placed,
+														refused,
+														nth: (before?.nth ?? 0) + 1
+													}))
+								}
+							]
+						)
 					)
-				)
-			}))}
-			onCheck={(method, frequency, on) => onChange((now) => ticked(now, method, frequency, on))}
-			onMove={(from, to) => onChange((now) => moved(now, drawnOf(now, available), from, to))}
-		/>
+				}))}
+				onCheck={(method, frequency, on) => change((now) => ticked(now, method, frequency, on))}
+				onMove={(from, to) => change((now) => moved(now, drawnOf(now, available), from, to))}
+			/>
+			{/* on the page from the start and empty, so its first words are read out. the words alone are
+			    drawn afresh on each press, so the same ones are read out again. */}
+			<div ref={message} id={errorId} className="adm-ways__under" role="status">
+				{says === undefined ? null : (
+					<Says key={pressed?.nth} note={told?.off === true}>
+						{says}
+					</Says>
+				)}
+			</div>
+		</div>
+	);
+}
+
+/** a press on a held box, with what stood on the screen as it was made. */
+type Pressed = {
+	readonly method: ChoosableMethod;
+	readonly frequency: Frequency;
+	readonly placed: number | undefined;
+	readonly refused: string | undefined;
+	readonly nth: number;
+};
+
+/** a note, or an error, whose text after a line break is what to do about it, drawn under it. */
+function Says({ note, children }: { readonly note: boolean; readonly children: string }) {
+	if (note) return <p className="ds-block-note adm-ways__says">{children}</p>;
+	const [wrong, toDo] = children.split('\n');
+	return (
+		<div className="adm-ways__says">
+			<p className="ds-field-err adm-field__error">{wrong}</p>
+			{toDo === undefined ? null : <p className="ds-field-help">{toDo}</p>}
+		</div>
 	);
 }
