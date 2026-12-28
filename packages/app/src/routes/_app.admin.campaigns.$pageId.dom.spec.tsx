@@ -932,11 +932,24 @@ it('leaves the focus in the End date calendar, which stands outside its card', a
 });
 
 describe('Goal and amounts', () => {
+	const chip = (mode: string) =>
+		card('Goal').querySelector<HTMLInputElement>(`input[value="${mode}"]`) as HTMLInputElement;
+	const choose = (mode: string) => press(chip(mode));
+	/** the screen over a campaign whose stored goal is a smart one. */
+	const smart = (): Loaded => {
+		const base = fixture();
+		return {
+			...base,
+			seeds: {
+				...base.seeds,
+				goal: { ...base.seeds.goal, boxes: { goal_mode: 'smart', goal_amount: '' } }
+			}
+		};
+	};
+
 	it('asks how much to raise only for a fixed goal', async () => {
 		await screen();
 		const goal = card('Goal');
-		const choose = (mode: string) =>
-			press(goal.querySelector<HTMLInputElement>(`input[value="${mode}"]`) as HTMLInputElement);
 		expect(goal.textContent).not.toContain('How much do you want to raise?');
 
 		await choose('fixed');
@@ -946,6 +959,35 @@ describe('Goal and amounts', () => {
 		await choose('smart');
 		expect(goal.textContent).not.toContain('How much do you want to raise?');
 		expect(held(button('Save changes', goal))).toBe(false);
+	});
+
+	it('saves a smart goal, and shows no error when Fixed amount is chosen next', async () => {
+		await screen();
+		await choose('smart');
+		answers.push({ body: { saved: 'campaign-goal' }, drawn: smart() });
+		await press(button('Save changes', card('Goal')));
+		expect(posted[0]).toMatchObject({
+			[WHICH_FORM]: 'campaign-goal',
+			goal_mode: 'smart',
+			goal_amount: ''
+		});
+		expect(chip('smart').checked).toBe(true);
+
+		await choose('fixed');
+
+		expect(card('Goal').textContent).toContain('How much do you want to raise?');
+		expect(card('Goal').querySelector('[role="alert"]')?.textContent ?? '').toBe('');
+	});
+
+	it('puts the focus back on the stored goal at Discard', async () => {
+		drawn = smart();
+		await screen();
+		await choose('none');
+
+		await press(button('Discard', card('Goal')));
+
+		expect(chip('smart').checked).toBe(true);
+		expect(document.activeElement).toBe(chip('smart'));
 	});
 
 	it('hides Add at five suggestions and offers it again after removing one', async () => {

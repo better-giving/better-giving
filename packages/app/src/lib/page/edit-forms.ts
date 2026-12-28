@@ -23,6 +23,7 @@ import {
 	FORM_PROGRAM_FIELDS,
 	PAGE_SWITCH_FIELDS,
 	pinnedProgramRule,
+	readGoal,
 	REQUIRED,
 	suggestedAmountsRule
 } from '../forms/input-schema';
@@ -34,7 +35,6 @@ import { plainText, type RichTextDocument, richTextDocument } from '../rich-text
 import {
 	AMOUNT_LABEL_MAX,
 	CAMPAIGN_AMOUNTS_MAX,
-	GOAL_MINOR_MAX,
 	HEADING_MAX,
 	SHARE_MESSAGE_MAX,
 	STATEMENT_MAX
@@ -183,12 +183,7 @@ export const CAMPAIGN_GOAL_INPUT = z
 		const { goal_mode, goal_amount } = ctx.value;
 		if (goal_mode === 'fixed') {
 			const said =
-				goal_amount === undefined || goal_amount === ''
-					? REQUIRED
-					: (amountProblem(goal_amount) ??
-						((readAmount(goal_amount, FORM_CURRENCY).minor ?? 0) > GOAL_MINOR_MAX
-							? 'must be a smaller amount'
-							: null));
+				goal_amount === undefined || goal_amount === '' ? REQUIRED : readGoal(goal_amount).problem;
 			if (said !== null) {
 				ctx.issues.push({
 					code: 'custom',

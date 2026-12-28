@@ -50,13 +50,13 @@ export async function readServedCampaign(
 	return { ...row, name: campaignName(row), ended: hasEnded(row, now) };
 }
 
-/** a campaign as the Campaigns list reads it: its row, and its page's goal, banner and end. */
+/** a campaign as the Campaigns list reads it: its row, its gifts' total, and its page's goal, banner and end. */
 export type CampaignListing = Pick<Page, 'id' | 'formId' | 'slug' | 'updatedAt'> & {
 	name: string;
 	state: PageState;
 	/** what its goal bar says it has raised. */
 	raisedMinor: number;
-	/** the goal its bar states, a smart one's where the gifts have taken it; null for none. */
+	/** the goal its bar states, a smart one at the step its gifts have reached; null for none. */
 	goalMinor: number | null;
 	/** the address of its banner; null where it has none. */
 	banner: string | null;

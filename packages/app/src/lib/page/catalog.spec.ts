@@ -151,14 +151,6 @@ describe('what a page carries beside its content', () => {
 		expect(parsePage('campaign', input)).toEqual({ ok: true, page: input });
 	});
 
-	it('refuses a campaign both a fixed goal and a smart one', () => {
-		expect(parsePage('campaign', page({ goalMinor: 5_000_000, goalSmart: true }))).toEqual({
-			ok: false,
-			path: ['goalSmart'],
-			message: 'a campaign has a fixed goal or a smart one, never both'
-		});
-	});
-
 	it('accepts a label beside each of a campaign’s suggested amounts', () => {
 		const input = page({
 			amountLabels: [
@@ -213,7 +205,6 @@ describe('what a page carries beside its content', () => {
 
 	it.each([
 		['goalMinor', 5_000_000, 'the Home page has no goal; only a campaign does'],
-		['goalSmart', true, 'the Home page has no goal; only a campaign does'],
 		['endsAt', endsAt, 'the Home page has no end date; only a campaign does'],
 		['endsZone', 'UTC', 'the Home page has no end date; only a campaign does'],
 		['lede', 'Help', 'the Home page has no lede; only a campaign does'],

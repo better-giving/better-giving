@@ -237,20 +237,23 @@ describe('Goal and amounts', () => {
 		expect(refusal(answer)).toMatchObject({ status: 400, error: { goal_amount: ['required'] } });
 	});
 
-	it.each(['0', '-500', '12.345', 'lots', '1e15'])(
-		'refuses the fixed goal %j under its box, and writes nothing',
-		async (goal) => {
-			const pageId = await insertPage(db, 'campaign', withPage({ goalMinor: 500_000 }));
+	it.each([
+		['0', 'must be more than $0'],
+		['-500', expect.any(String)],
+		['12.345', expect.any(String)],
+		['lots', expect.any(String)],
+		['1e15', expect.any(String)]
+	])('refuses the fixed goal %j under its box, and writes nothing', async (goal, said) => {
+		const pageId = await insertPage(db, 'campaign', withPage({ goalMinor: 500_000 }));
 
-			const answer = await press(pageId, EDIT_FORMS.campaignGoal, GOAL_BOXES('fixed', goal));
+		const answer = await press(pageId, EDIT_FORMS.campaignGoal, GOAL_BOXES('fixed', goal));
 
-			expect(refusal(answer)).toMatchObject({
-				status: 400,
-				error: { goal_amount: [expect.any(String)] }
-			});
-			expect((await stored(pageId)).content.goalMinor).toBe(500_000);
-		}
-	);
+		expect(refusal(answer)).toMatchObject({
+			status: 400,
+			error: { goal_amount: [said] }
+		});
+		expect((await stored(pageId)).content.goalMinor).toBe(500_000);
+	});
 
 	it('refuses a press drawn before another save, and writes nothing', async () => {
 		const pageId = await insertPage(db, 'campaign');

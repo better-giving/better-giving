@@ -11,6 +11,7 @@ import {
 	repeatingGift
 } from '$lib/server/pages/settled-gifts.testing';
 import { connectorHarness, under } from '../connector-routes.testing';
+import * as campaignRoute from './connector.v1.campaigns.$id._index';
 import * as donations from './connector.v1.donations';
 import * as donor from './connector.v1.donors.$id';
 import * as donors from './connector.v1.donors._index';
@@ -45,6 +46,7 @@ beforeEach(async () => {
 
 const h = connectorHarness(() => ({
 	hello: under('hello', hello),
+	campaign: under('campaigns/:id', campaignRoute),
 	results: under('results', results),
 	donations: under('donations', donations),
 	donors: under('donors', donors),
@@ -141,7 +143,7 @@ describe('results.summary', () => {
 		});
 	});
 
-	it('states a smart goal where every gift has taken it, whatever the window', async () => {
+	it('states a smart goal at the step all its gifts have reached, whatever the window', async () => {
 		const key = await connect();
 		const coats = await campaign('Winter coats');
 		const [row] = await h.db.select().from(page).where(eq(page.id, coats.id));
@@ -154,6 +156,8 @@ describe('results.summary', () => {
 		expect(await none.json()).toMatchObject({
 			campaigns: [{ total: usd('0.00'), goal: usd('200.00') }]
 		});
+		const read = await call('campaign', `/campaigns/${coats.id}`, { key });
+		expect(await read.json()).toMatchObject({ goal: usd('200.00') });
 	});
 
 	it('refuses a campaign that is not there, a day that is not one, and an unknown filter', async () => {

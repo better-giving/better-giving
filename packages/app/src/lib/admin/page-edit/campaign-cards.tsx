@@ -391,7 +391,7 @@ export const GoalCard = editableCard(GoalCardFields);
 function GoalCardFields({ seed, version }: CardProps<CampaignGoalSeed>) {
 	const id = useId();
 	const answer = useScreenAnswer();
-	const [form, fields] = useAdminForm(GOAL, answer);
+	const [form, fields] = useAdminForm(GOAL, answer, { defaultValue: { ...seed.boxes } });
 	const [mode, setMode] = useSeeded<GoalMode>(seed.boxes.goal_mode, () => seed.boxes.goal_mode);
 	const [goal, setGoal] = useSeeded(seed.boxes.goal_amount, () => seed.boxes.goal_amount);
 	const { currency } = seed;
