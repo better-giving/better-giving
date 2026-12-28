@@ -204,8 +204,8 @@ function opens(tokenHash: string, now: Date): SQL | undefined {
 
 /**
  * a link that spends: one that `opens`, and is not a `confirm` link whose page is still pending
- * while the organisation has switched fundraisers off. that one stays unspent and its page pending,
- * so the same link publishes once fundraisers are on again.
+ * while the organisation has switched supporter campaigns off. that one stays unspent and its page
+ * pending, so the same link publishes once they are on again.
  */
 function spends(db: Db, tokenHash: string, now: Date): SQL | undefined {
 	return and(
@@ -274,7 +274,7 @@ export async function readOpeningLink(
  * a link opened: signed in, with the `Set-Cookie` value carrying the session, and for a `confirm`
  * link the page it named, now live unless it had already left `pending`. a used, expired or unknown
  * token is one refusal, `expired`, with nothing in it to tell the three apart; `closed` is a confirm
- * link left unspent because fundraisers are off (`spends`).
+ * link left unspent because supporter campaigns are off (`spends`).
  */
 export type OpenedLink =
 	| {

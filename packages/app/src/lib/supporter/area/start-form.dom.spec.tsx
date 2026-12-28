@@ -462,11 +462,13 @@ describe('sending', () => {
 	});
 });
 
-describe('fundraisers switched off', () => {
+describe('supporter campaigns switched off', () => {
 	it('draws the state card with the one way to give, and no form', () => {
 		const { root } = start({ open: false });
 		expect(root.querySelector('form#supporter-start')).toBeNull();
-		expect(one(root, '.ds-state-card-title').textContent).toBe('Fundraisers aren’t open right now');
+		expect(one(root, '.ds-state-card-title').textContent).toBe(
+			'You can’t start a campaign right now'
+		);
 		const give = one<HTMLAnchorElement>(root, '.ds-state-card a');
 		expect(give.textContent).toBe('Donate to Harbor Light');
 		expect(give.getAttribute('href')).toBe('/');

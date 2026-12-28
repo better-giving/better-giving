@@ -17,7 +17,7 @@ import { linkLimiters, requestSignInLink } from '$lib/server/supporters/links';
 import { database, platform } from '../context';
 import type { Route } from './+types/fundraise.sign-in';
 
-// Manage your fundraisers: a supporter asks for a sign-in link by the address they started with.
+// Manage your campaigns: a supporter asks for a sign-in link by the address they started with.
 // `request-link` answers the same for every address, known or not — on to Check your email — and
 // the lookup and the mail run after the answer (`requestSignInLink` in
 // $lib/server/supporters/links.ts). over the caller's or the address's limit it is the too-many
@@ -87,7 +87,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 }
 
 export function meta(): Route.MetaDescriptors {
-	return [{ title: 'Manage your fundraisers' }];
+	return [{ title: 'Manage your campaigns' }];
 }
 
 export function links(): Route.LinkDescriptors {

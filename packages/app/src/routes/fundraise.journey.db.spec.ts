@@ -37,9 +37,9 @@ import * as signIn from './fundraise.sign-in';
 
 // a supporter's fundraiser from start to end, driven through the route modules in-process against
 // the real database: the start, the mailed confirm link, the manage screen, the edit, a gift on the
-// public page, staff hiding and showing it again, the organisation switching fundraisers off, and
-// the end. no /admin browser spec exists (AGENTS.md → Never), and packages/form is the one browser
-// package, so this spec is the one end-to-end check of the supporter flow.
+// public page, staff hiding and showing it again, the organisation switching supporter campaigns
+// off, and the end. no /admin browser spec exists (AGENTS.md → Never), and packages/form is the one
+// browser package, so this spec is the one end-to-end check of the supporter flow.
 //
 // the mail transport is the one thing stubbed, for ./forgot.db.spec.ts's reason: the link is
 // composed by the routes, and the address in the message is the assertion worth having.
@@ -290,7 +290,8 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		expect((await visitFundraiser(slug)).status).toBe(200);
 		expect(await takesGifts(formId)).toBe(true);
 
-		// the organisation switches fundraisers off: no new start, no entry card, the live page live.
+		// the organisation switches supporter campaigns off: no new start, no entry card, the live
+		// page live.
 		expect((await saveSetting(staff, {})).status).toBe(200);
 		const listed = await adminScreen.get('/admin/campaigns?tab=supporters', staff);
 		expect(await listed.json()).toMatchObject({

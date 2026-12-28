@@ -27,7 +27,7 @@ import type { PageSharing } from './types';
 // network's colour; Email and Copy link draw the form's own glyphs.
 
 /** what the dialog calls the page, in its title and in the address's name. */
-export type ShareSubject = 'program' | 'campaign' | 'fundraiser' | 'page';
+export type ShareSubject = 'program' | 'campaign' | 'page';
 
 export type ShareProps = {
 	readonly sharing: PageSharing;

@@ -12,7 +12,7 @@ import { answered, boxOf, type FormResult } from './supporter-form';
 import { usePressOnce } from './use-press-once';
 
 // the screens between a supporter and their own pages, none of which says whether an address has a
-// fundraiser here: Check your email after a start or a sign-in request, the sign-in request itself,
+// campaign here: Check your email after a start or a sign-in request, the sign-in request itself,
 // the one refusal an expired, used or unknown link gets, and the limit a caller or an address hits.
 // every post is an ordinary form post to the route standing here: `request-link` from the email box,
 // `resend` from Send it again. a press closed for its countdown is `aria-disabled` and refuses the
@@ -77,7 +77,7 @@ export function CheckEmail({
 					</p>
 				) : (
 					<p>
-						If <b>{email}</b> has a fundraiser here, a link is on its way. It works once and expires
+						If <b>{email}</b> has a campaign here, a link is on its way. It works once and expires
 						in an hour.
 					</p>
 				)}
@@ -191,7 +191,7 @@ export function SignIn({ org, state, lastResult, sending }: SignInProps) {
 		>
 			{state.kind === 'ask' ? (
 				<>
-					<h1 className="sa-h1-sm">Manage your fundraisers</h1>
+					<h1 className="sa-h1-sm">Manage your campaigns</h1>
 					<p>Enter the email you used to start your page. We’ll send you a link.</p>
 				</>
 			) : null}

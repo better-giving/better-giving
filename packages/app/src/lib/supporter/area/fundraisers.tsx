@@ -38,7 +38,7 @@ export function YourFundraisers({ org, account, pages, startHref }: YourFundrais
 		<SupporterShell org={org} account={account}>
 			<div className="sa-list">
 				<div className="sa-head">
-					<h1 className="sa-h1">Your fundraisers</h1>
+					<h1 className="sa-h1">My campaigns</h1>
 					{startHref === null || pages.length === 0 ? null : (
 						<a className="ds-btn ds-btn-secondary" href={startHref}>
 							<Mark name="plus" />
@@ -48,19 +48,19 @@ export function YourFundraisers({ org, account, pages, startHref }: YourFundrais
 				</div>
 				{pages.length === 0 ? (
 					<StateCard
-						title="You haven’t started a fundraiser"
+						title="You haven’t started a campaign"
 						action={
 							startHref === null ? undefined : (
 								<a className="ds-btn ds-btn-primary" href={startHref}>
-									Start a fundraiser
+									Start a campaign
 								</a>
 							)
 						}
 					>
-						Start a page with your story and a goal, then share it with friends and family.
+						Tell your story and set a goal, then share your page with friends and family.
 					</StateCard>
 				) : (
-					<ul className="sa-cards" aria-label="Your fundraisers">
+					<ul className="sa-cards" aria-label="My campaigns">
 						{pages.map((page) => (
 							<FundraiserCard key={page.id} page={page} orgName={org.name} />
 						))}

@@ -5,7 +5,7 @@ import { INTENT, INTENTS } from './forms';
 import { Mark } from './glyph';
 import { usePressOnce } from './use-press-once';
 
-// "End this fundraiser?": the question End fundraiser asks before it posts `intent=end`. Cancel
+// "End this campaign?": the question End campaign asks before it posts `intent=end`. Cancel
 // takes focus, so Enter never ends a page by accident; Escape and Cancel close it with nothing sent.
 // a refusal is said inside the card, which stays up, and while the post is in flight the destructive
 // press reads busy and takes no second press.
@@ -22,7 +22,7 @@ export type EndDialogProps = {
 	readonly sending: boolean;
 	readonly onCancel: () => void;
 	/**
-	 * where focus goes when the card comes down and no control opened it, or End fundraiser, which
+	 * where focus goes when the card comes down and no control opened it, or End campaign, which
 	 * did, is gone: the first of them on the page then.
 	 */
 	readonly fallbackFocus: readonly RefObject<HTMLElement | null>[];
@@ -50,7 +50,7 @@ export function EndDialog({
 			className="ds-dialog-panel sa-dialog"
 		>
 			<h2 className="ds-dialog-title" id={`${id}-title`}>
-				End this fundraiser?
+				End this campaign?
 			</h2>
 			<p className="sa-quote">
 				<b>{title}</b>
@@ -87,7 +87,7 @@ export function EndDialog({
 							aria-busy={sending || undefined}
 							aria-describedby={refused && !sending ? `${id}-refusal` : undefined}
 						>
-							End fundraiser
+							End campaign
 						</button>
 					</Form>
 				</div>

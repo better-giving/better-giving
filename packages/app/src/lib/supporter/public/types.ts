@@ -54,7 +54,10 @@ export type FundraiserPageProps = {
 	readonly sharing: PageSharing;
 	/** the ways to reach the organisation, the footer's line. */
 	readonly contact: Pick<OrgInfo, 'addressLines' | 'email' | 'socialLinks'>;
-	/** whether Supporter fundraisers is on (`supporterFundraisersEnabled`): draws "Start your own fundraiser". */
+	/**
+	 * whether supporter campaigns are on (`supporterFundraisersEnabled`): draws "Start your own
+	 * campaign".
+	 */
 	readonly fundraiserEntry: boolean;
 	/** the caller's placement of the page root. */
 	readonly className?: string;

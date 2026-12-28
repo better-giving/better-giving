@@ -34,7 +34,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 				? await readShownMessages(db, cursor, fundraiser.id)
 				: NOTHING_LISTED;
 	} catch (e) {
-		console.error('reading a fundraiser’s messages for show more failed:', e);
+		console.error('reading a supporter campaign’s messages for show more failed:', e);
 		return data({ kind: 'refused' } as const, { status: 500, headers: NO_STORE });
 	}
 	return data({ kind: 'messages', ...page } as const, { headers: NO_STORE });

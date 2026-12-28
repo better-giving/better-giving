@@ -1913,7 +1913,7 @@ body {
 	gap: var(--_sp2);
 }
 
-/* the ask to start a supporter's fundraiser ($lib/supporter/public/entry-card.tsx): a heading, one
+/* the ask to start a supporter campaign ($lib/supporter/public/entry-card.tsx): a heading, one
    sentence, and one secondary press with its note. under a campaign or the Donation page's own
    layout it stands on a plane, a section's step below the layout at its start and held to
    `--page-fundraise-width`, the note beside the press from 30rem. under the profile head it stands

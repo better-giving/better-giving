@@ -114,7 +114,7 @@ describe('a gift submitted through a fundraiser', () => {
 		]);
 	});
 
-	it('is still taken on a live page once the organisation has switched fundraisers off', async () => {
+	it('is still taken on a live page once the organisation has switched supporter campaigns off', async () => {
 		const { pageId, formId } = await fundraiser('live');
 		expect(await setSupporterFundraisersEnabled(db, false)).toBe('saved');
 		expect((await submit(formId)).ok).toBe(true);

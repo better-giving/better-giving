@@ -434,8 +434,8 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		return refusal(
 			form,
 			'form_not_published',
-			`Form \`${redactPublicId(form.id)}\` holds the donation settings of a supporter’s fundraiser that is not taking gifts.`,
-			'A fundraiser takes gifts while it is live. Give through the organization’s own donation page instead.'
+			`Form \`${redactPublicId(form.id)}\` holds the donation settings of a supporter campaign that is not taking gifts.`,
+			'A supporter campaign takes gifts while it is live. Give through the organization’s own donation page instead.'
 		);
 	}
 

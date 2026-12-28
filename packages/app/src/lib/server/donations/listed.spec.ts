@@ -9,7 +9,7 @@ describe('originOf()', () => {
 		['form', 'Donation form'],
 		['donation_page', 'Donation page'],
 		['campaign', 'Campaign'],
-		['supporter_page', 'Supporter page']
+		['supporter_page', 'Supporter campaign']
 	] as const)('says a gift made on a %s as %s, with that one’s own name', (kind, label) => {
 		expect(originOf({ origin: { kind, name: 'Spring' }, source: null })).toEqual({
 			label,

@@ -148,7 +148,7 @@ describe('no fundraisers yet', () => {
 	it('draws the state card with its one primary', () => {
 		const { root } = list({ pages: [] });
 		expect(root.querySelector('.sa-cards')).toBeNull();
-		expect(one(root, '.ds-state-card-title').textContent).toBe('You haven’t started a fundraiser');
+		expect(one(root, '.ds-state-card-title').textContent).toBe('You haven’t started a campaign');
 		expect(one(root, '.ds-state-card a').className).toBe('ds-btn ds-btn-primary');
 		expect(root.querySelector('.sa-head a')).toBeNull();
 	});

@@ -12,7 +12,7 @@ const ORIGIN_LABELS: Record<GiftOrigin['kind'], string> = {
 	form: 'Donation form',
 	donation_page: 'Donation page',
 	campaign: 'Campaign',
-	supporter_page: 'Supporter page'
+	supporter_page: 'Supporter campaign'
 };
 
 /**

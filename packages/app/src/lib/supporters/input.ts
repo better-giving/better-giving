@@ -1,5 +1,5 @@
 // what a supporter's forms and staff's supporter controls post, as flat schemas (AGENTS.md → Forms):
-// start a fundraiser, edit one, ask for a sign-in link, and staff's hide and the organisation
+// start a campaign, edit one, ask for a sign-in link, and staff's hide and the organisation
 // setting. a route parses each through $lib/server/conform.ts and hands the value to
 // $lib/server/supporters/; the shape, length and goal rules are said here so a browser says them
 // before a round trip.
@@ -75,7 +75,7 @@ const PAGE_BOXES = {
 };
 
 /**
- * Start a fundraiser. no photo id: a starter has no session to upload with, so the photo is the
+ * Start a campaign. no photo id: a starter has no session to upload with, so the photo is the
  * start's own file part (`PHOTO_FILE_FIELD` in $lib/supporter/area/forms.ts), and an id posted
  * beside it is dropped by the parse.
  */

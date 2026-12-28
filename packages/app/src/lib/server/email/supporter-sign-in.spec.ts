@@ -39,7 +39,7 @@ describe('sendSupporterSignInEmail', () => {
 		expect(mail.sent).toHaveLength(1);
 		const [message] = mail.sent;
 		expect(message?.to).toBe('maya@example.org');
-		expect(message?.subject).toBe('Your sign-in link for Harbor Light fundraisers');
+		expect(message?.subject).toBe('Sign in to your Harbor Light campaigns');
 		expect(message?.text).toContain(LINK);
 		expect(message?.html).toContain(LINK);
 	});
@@ -48,7 +48,7 @@ describe('sendSupporterSignInEmail', () => {
 		const mail = recording();
 		await sendSupporterSignInEmail({ email: mail.email }, input({ arm: { kind: 'first' } }));
 
-		expect(mail.sent[0]?.subject).toBe('Confirm your email to publish your fundraiser');
+		expect(mail.sent[0]?.subject).toBe('Confirm your email to publish your campaign');
 		expect(mail.sent[0]?.text).toContain('Harbor Light');
 	});
 

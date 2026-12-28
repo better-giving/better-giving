@@ -22,9 +22,9 @@ import type { Route } from './+types/fundraise.open';
 // no longer pending publishes nothing, so its press is named as a sign-in's. a link used, expired
 // or unknown goes to the sign-in screen's expired state, from the GET and from the post alike.
 //
-// while the organisation has switched fundraisers off, a confirm link whose page is still pending
-// draws the start form's off card instead, and its post spends nothing and comes back to it: the
-// page stays pending and the same link publishes once fundraisers are on again. a sign-in link,
+// while the organisation has switched supporter campaigns off, a confirm link whose page is still
+// pending draws the start form's off card instead, and its post spends nothing and comes back to
+// it: the page stays pending and the same link publishes once they are on again. a sign-in link,
 // and a confirm link whose page has left pending, opens as ever.
 //
 // `no-store` on every answer: the screen carries the token, and the post's redirect sets the
@@ -88,10 +88,10 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 	return [
 		{
 			title: loaderData.closed
-				? 'Start a fundraiser'
+				? 'Start a campaign'
 				: loaderData.purpose === 'confirm'
-					? 'Publish your fundraiser'
-					: 'Open your fundraiser'
+					? 'Publish your campaign'
+					: 'Open your campaign'
 		}
 	];
 }

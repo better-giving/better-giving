@@ -7,7 +7,7 @@ import { listOwnFundraisers } from '$lib/server/supporters/pages';
 import { database } from '../context';
 import type { Route } from './+types/fundraise.pages._index';
 
-// Your fundraisers: the signed-in supporter's own pages, newest first ($lib/server/supporters/pages.ts
+// My campaigns: the signed-in supporter's own pages, newest first ($lib/server/supporters/pages.ts
 // reads only theirs). Start another is offered while the organisation takes new pages. a caller
 // with no supporter session goes to the sign-in; a staff session is not one
 // ($lib/server/supporters/session.ts).
@@ -46,7 +46,7 @@ export function headers() {
 }
 
 export function meta(): Route.MetaDescriptors {
-	return [{ title: 'Your fundraisers' }];
+	return [{ title: 'My campaigns' }];
 }
 
 export function links(): Route.LinkDescriptors {

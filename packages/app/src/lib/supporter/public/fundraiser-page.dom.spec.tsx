@@ -127,7 +127,7 @@ describe('a live fundraiser, part way', () => {
 		expect(avatar?.getAttribute('aria-hidden')).toBe('true');
 		expect(avatar?.textContent).toBe('MR');
 		expect(root.querySelector('.fundraiser-by')?.textContent).toBe(
-			'Maya ReyesStarted this fundraiser on Nov 2, 2026'
+			'Maya ReyesStarted this campaign on Nov 2, 2026'
 		);
 	});
 
@@ -169,7 +169,7 @@ describe('a live fundraiser, part way', () => {
 		);
 		expect(areas).toEqual(['who', 'side', 'more']);
 		const box = root.querySelector('section.page-box');
-		expect(box?.getAttribute('aria-label')).toBe("Give to Maya's fundraiser");
+		expect(box?.getAttribute('aria-label')).toBe("Give to Maya's campaign");
 		expect(box?.querySelectorAll('[data-testid="box"]')).toHaveLength(1);
 		const recipient = root.querySelector('.fundraiser-recipient');
 		expect([...(recipient?.querySelectorAll('p') ?? [])].map((p) => p.textContent)).toEqual([
@@ -194,13 +194,13 @@ describe('a live fundraiser, part way', () => {
 	it('opens a share dialog titled for the fundraiser from the site nav', () => {
 		const root = mount(<FundraiserPage {...props(PART_WAY)} />);
 		act(() => root.querySelector<HTMLButtonElement>('header button[aria-label="Share"]')?.click());
-		expect(root.querySelector('dialog h2')?.textContent).toBe('Share this fundraiser');
+		expect(root.querySelector('dialog h2')?.textContent).toBe('Share this campaign');
 	});
 
 	it('closes on the way to start one, past the story, while the feature is on', () => {
 		const root = mount(<FundraiserPage {...props(PART_WAY)} />);
 		const start = root.querySelector<HTMLAnchorElement>('main ~ .page-end a[href="/fundraise"]');
-		expect(start?.textContent).toBe('Start your own fundraiser');
+		expect(start?.textContent).toBe('Start your own campaign');
 		expect(start?.closest('aside')).not.toBeNull();
 	});
 
@@ -249,10 +249,10 @@ describe('a live fundraiser, part way', () => {
 		expect(root.querySelector('section.page-box')).not.toBeNull();
 	});
 
-	it('draws no way to start one while Supporter fundraisers is off', () => {
+	it('draws no way to start one while supporter campaigns are off', () => {
 		const root = mount(<FundraiserPage {...props(PART_WAY, { fundraiserEntry: false })} />);
 		expect(root.querySelector('a[href="/fundraise"]')).toBeNull();
-		expect(text(root)).not.toContain('Start your own fundraiser');
+		expect(text(root)).not.toContain('Start your own campaign');
 		expect(root.querySelector('.page-end')).toBeNull();
 	});
 });
@@ -310,7 +310,7 @@ describe('staff’s preview', () => {
 			'visitors see “This page is not taking gifts right now.” instead of this page.'
 		);
 		expect(root.querySelector('.fundraiser-by')?.textContent).toBe('Maya Reyes');
-		expect(text(root)).not.toContain('Started this fundraiser');
+		expect(text(root)).not.toContain('Started this campaign');
 	});
 
 	it('draws the share button and opens nothing on a press', () => {
@@ -378,7 +378,7 @@ describe('a fundraiser just started', () => {
 		expect(text(root)).toContain('No gifts yet. Yours could be the first.');
 		expect(text(root)).not.toContain('Messages from donors');
 		expect(root.querySelector('.fundraiser-by-when')?.textContent).toBe(
-			'Started this fundraiser today'
+			'Started this campaign today'
 		);
 		expect(root.querySelector('[data-testid="box"]')).not.toBeNull();
 	});

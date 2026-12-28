@@ -258,7 +258,7 @@ export function openLink(token: string): Promise<Answer> {
 	return call(open.action, request(`/fundraise/open?token=${token}`, { body: form({ token }) }));
 }
 
-/** Start a fundraiser as a person fills it in, the challenge solved. */
+/** Start a campaign as a person fills it in, the challenge solved. */
 export const STARTED = {
 	intent: 'start',
 	name: 'Maya Rivera',

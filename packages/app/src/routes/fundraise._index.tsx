@@ -26,10 +26,10 @@ import { database, platform } from '../context';
 import type { SupporterPolicyHandle } from '../document-policy';
 import type { Route } from './+types/fundraise._index';
 
-// Start a fundraiser: the form a member of the public makes a page with, or, while the organisation
-// has switched fundraisers off, the card saying so. a start posts `intent=start` here; the page,
-// its supporter and its confirm link are $lib/server/supporters/start.ts's, and the link goes out
-// after the answer. a start that lands goes on to /fundraise/sent, the address it was mailed to
+// Start a campaign: the form a member of the public makes a page with, or, while the organisation
+// has switched supporter campaigns off, the card saying so. a start posts `intent=start` here; the
+// page, its supporter and its confirm link are $lib/server/supporters/start.ts's, and the link goes
+// out after the answer. a start that lands goes on to /fundraise/sent, the address it was mailed to
 // carried in a flash ($lib/server/flash.ts) and never in the address bar.
 //
 // a starter has no session, so the cropped photo travels with the start as its `PHOTO_FILE_FIELD`
@@ -118,7 +118,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 export const handle: SupporterPolicyHandle = { documentPolicy: 'photo-and-challenge' };
 
 export function meta(): Route.MetaDescriptors {
-	return [{ title: 'Start a fundraiser' }];
+	return [{ title: 'Start a campaign' }];
 }
 
 export function links(): Route.LinkDescriptors {

@@ -94,7 +94,7 @@ describe('the entry card', () => {
 		const presses = entry?.querySelectorAll('a, button') ?? [];
 		expect(presses).toHaveLength(1);
 		const start = presses[0];
-		expect(start?.textContent).toBe('Start a fundraiser');
+		expect(start?.textContent).toBe('Start your own campaign');
 		expect(start?.getAttribute('href')).toBe('/fundraise');
 		expect(start?.className).toContain('ds-btn-secondary');
 		expect(root.querySelector('.ds-btn-primary')).toBeNull();
@@ -116,7 +116,7 @@ describe('the entry card', () => {
 		expect(areas(donation).at(-1)).toBe('fundraise');
 	});
 
-	it('draws nothing in its place while Supporter fundraisers is off', () => {
+	it('draws nothing in its place while supporter campaigns are off', () => {
 		const on = mount(<PageView {...props({ profile: PROFILE, fundraiserEntry: true })} />);
 		const off = mount(<PageView {...props({ profile: PROFILE, fundraiserEntry: false })} />);
 		const absent = mount(<PageView {...props({ profile: PROFILE })} />);

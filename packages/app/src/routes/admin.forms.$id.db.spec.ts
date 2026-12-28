@@ -657,7 +657,7 @@ async function fundraiserOwned(): Promise<string> {
 		stmt(
 			`insert into form (id, name, status, revenue_account_id, currency, min_minor, max_minor,
 		                   suggested_amounts, allowed_origins, created_at, updated_at)
-		 values (?, 'Fundraiser: Run for the shelter', 'live', ?, 'USD', 500, 1000000, '[2500]', '[]', 0, 0)`,
+		 values (?, 'Supporter campaign: Run for the shelter', 'live', ?, 'USD', 500, 1000000, '[2500]', '[]', 0, 0)`,
 			id,
 			revenueAccountId
 		)

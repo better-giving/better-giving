@@ -49,10 +49,10 @@ export type StartDeps = {
 
 /** what the start screen says to `unmailable`: the fix is the operator's, never the starter's. */
 export const UNMAILABLE_START =
-	'We can’t send email just now, so your fundraiser wasn’t started. Try again later, or let the organization know.';
+	'We can’t send email just now, so your campaign wasn’t started. Try again later, or let the organization know.';
 
 /**
- * the page made, or why not: `closed` where the organisation has switched fundraisers off,
+ * the page made, or why not: `closed` where the organisation has switched supporter campaigns off,
  * `unmailable` where no link can be mailed (`linkOrigin`, logged for whoever runs the server),
  * `challenge_failed` for a token or payload that did not clear (a fresh challenge is the answer),
  * `challenge_unavailable` where the check could not be made, and `photo_missing` for a posted photo
@@ -86,7 +86,7 @@ export async function startFundraiser(
 ): Promise<StartResult> {
 	if (!(await supporterFundraisersEnabled(deps.db))) return { ok: false, reason: 'closed' };
 	if (!deps.linkOrigin.ok) {
-		console.error('a fundraiser start was refused:', deps.linkOrigin.why);
+		console.error('a supporter campaign start was refused:', deps.linkOrigin.why);
 		return { ok: false, reason: 'unmailable' };
 	}
 
@@ -94,7 +94,7 @@ export async function startFundraiser(
 	if (!challenge.ok) {
 		if (challenge.operatorFix !== null) {
 			console.error(
-				'a fundraiser start was refused by the challenge check:',
+				'a supporter campaign start was refused by the challenge check:',
 				challenge.operatorFix
 			);
 		}
@@ -137,7 +137,7 @@ async function copiedSettings(
 	}
 	const settings = parseFormInput({
 		...formInputValuesFrom(copied),
-		name: `Fundraiser: ${title}`.slice(0, MAX_FORM_NAME),
+		name: `Supporter campaign: ${title}`.slice(0, MAX_FORM_NAME),
 		status: 'live'
 	});
 	if (!settings.ok) {

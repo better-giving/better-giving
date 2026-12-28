@@ -58,7 +58,7 @@ import { isWordmark, MAIN_ID, SiteNav } from './site-nav';
 //   the logo, and a logo the site nav would let stand in for the name is drawn whole at its own shape
 //   rather than in the square.
 //
-// while Supporter fundraisers is on (`fundraiserEntry`), the entry card that starts one stands
+// while supporter campaigns are on (`fundraiserEntry`), the entry card that starts one stands
 // after the whole layout, on a plane of its own. under the profile head it is the grid's last part,
 // with no plane.
 //
@@ -115,7 +115,7 @@ export type PageViewProps = {
 	 */
 	readonly donorMessages?: DonorMessagesWiring | undefined;
 	/**
-	 * whether Supporter fundraisers is on (`supporterFundraisersEnabled`): draws the entry card after
+	 * whether supporter campaigns are on (`supporterFundraisersEnabled`): draws the entry card after
 	 * everything else, messages included. off or absent, nothing stands in its place.
 	 */
 	readonly fundraiserEntry?: boolean | undefined;
