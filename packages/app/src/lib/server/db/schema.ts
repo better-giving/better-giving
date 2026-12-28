@@ -2462,7 +2462,14 @@ export const orgProfile = sqliteTable(
 		 * freed where nothing else names it, by the logo writes in ../org/queries.ts.
 		 */
 		logoImageId: text('logo_image_id').references(() => image.id),
-		bannerImageId: text('banner_image_id').references(() => image.id)
+		bannerImageId: text('banner_image_id').references(() => image.id),
+		/**
+		 * what the charity says to its donors at the top of every receipt, plain text with its line
+		 * breaks, in place of the standard thank-you; null for none. its length and its blanks are the
+		 * parse's (`readReceiptMessage` in `@better-giving/operator/console/org-rules`): drizzle-kit
+		 * generates a check added here as a table rebuild.
+		 */
+		receiptMessage: text('receipt_message')
 	},
 	(t) => [
 		// the singleton constraint. `auth_signing_key_id_check` is the precedent.

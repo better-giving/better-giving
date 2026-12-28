@@ -85,6 +85,13 @@
       "when": 1798447808785,
       "tag": "0011_program_goal",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798476659122,
+      "tag": "0012_receipt_message",
+      "breakpoints": true
     }
   ]
 }

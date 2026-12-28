@@ -28,16 +28,14 @@
 /** the copied declarations, keyed by the custom property each one is a copy of. */
 export const ADMIN_TOKENS = {
 	// ---- colour ----
-	// the ground the document is read on, the plane its body is set on, and the two grounds a block
-	// on that plane sits on. the four are the same stack an operator screen is built from: a page, a
-	// plane on it, and the two bands on the plane, both step 3 in ./tokens.css and named apart so
-	// either may move. the page is the solid `--admin-page` and never its wash: a gradient is a
-	// background image, which a mail client may drop, and the solid is the step-2 ground the wash's
-	// tints are laid over.
+	// the ground the document is read on, the plane its body is set on, and the ground a block on
+	// that plane sits on. the three are the same stack an operator screen is built from: a page, a
+	// plane on it, and a band on the plane. the page is the solid `--admin-page` and never its wash:
+	// a gradient is a background image, which a mail client may drop, and the solid is the step-2
+	// ground the wash's tints are laid over.
 	'--admin-page': '#f6f9fd',
 	'--admin-surface': '#fbfcfe',
 	'--admin-surface-sunken': '#ecf1f7',
-	'--admin-surface-fill': '#ecf1f7',
 	'--admin-divider': '#d2dbe7',
 	'--admin-ink': '#1a2029',
 	'--admin-ink-muted': '#5d656f',
@@ -64,6 +62,7 @@ export const ADMIN_TOKENS = {
 	// reads this system differently from a screen. the roles are screen roles — a title, a standfirst,
 	// a field — and a mail has none of them; `--admin-body-size` is 14px because an operator screen
 	// is dense, and a mail is read in somebody's client at whatever size they read mail at.
+	'--admin-text-xs': '0.75rem',
 	'--admin-text-base': '0.875rem',
 	'--admin-text-md': '1rem',
 	'--admin-text-lg': '1.125rem',
@@ -78,9 +77,9 @@ export const ADMIN_TOKENS = {
 	'--admin-space-2': '0.25rem',
 	'--admin-space-4': '0.5rem',
 	'--admin-space-6': '1rem',
+	'--admin-space-7': '1.25rem',
 	'--admin-space-8': '1.5rem',
 	'--admin-border-width': '1px',
-	'--admin-border-width-strong': '2px',
 	'--admin-radius': '0.375rem',
 	'--admin-radius-plane': '0.75rem',
 	'--admin-measure-dialog': '34rem'

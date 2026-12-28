@@ -19,7 +19,7 @@ export function greetingFor(donorName: string | null): string {
  * one carrying a particle is greeted by the particle.
  *
  * that is a greeting and not the record: no mail is read for the donor's name, and the receipt
- * carries the full one on its `Donor` row.
+ * carries the full one on its `Donor` line.
  */
 function firstName(donorName: string): string {
 	const trimmed = donorName.trim();

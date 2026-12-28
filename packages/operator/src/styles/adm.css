@@ -5727,7 +5727,16 @@
 	/* the save that closes such a card, at its end. */
 	.adm-cardsave {
 		display: flex;
+		align-items: center;
 		justify-content: flex-end;
+		gap: var(--admin-space-5);
+	}
+
+	/* a box's count beside the save, drawn while the box is typed in. it stands in the save's row and
+	   not under the box because a press of the save takes the focus first: a line closing up between
+	   the two would move the button out from under the press. */
+	form:not(:has(textarea:focus)) .adm-cardsave > .adm-counter {
+		display: none;
 	}
 
 	/* the step a card takes under what stands before it in a column. the column gaps everything it
@@ -6257,6 +6266,11 @@
 
 	/* why a press beside it is held. one line while its row has the room, so no measure caps it. */
 	.adm-held {
+		max-inline-size: none;
+	}
+
+	/* a card whose fields run its full width, and their hints with them. */
+	.adm-fullhints .adm-hint {
 		max-inline-size: none;
 	}
 

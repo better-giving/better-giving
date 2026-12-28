@@ -13,6 +13,8 @@ import {
 	PAGE_BG,
 	PLANE_BG,
 	RADIUS_PLANE,
+	RECEIPT_LINE,
+	RECEIPT_MEASURE,
 	SPACE_6,
 	SPACE_8,
 	TEXT_BODY,
@@ -91,9 +93,8 @@ const BODY_STYLE: CSSProperties = {
 	lineHeight: LH_BODY
 };
 
-/** what is left on the element itself: the background, and the box the cell took over zeroed. */
+/** the element's own box, zeroed because the cell carries the padding. */
 const DOCUMENT_STYLE: CSSProperties = {
-	backgroundColor: BODY_STYLE.backgroundColor,
 	margin: 0,
 	padding: 0
 };
@@ -107,10 +108,10 @@ const FRAME_STYLE: CSSProperties = { width: '100%', maxWidth: MEASURE, margin: '
 const FRAME_ROW_STYLE: CSSProperties = { width: '100%' };
 
 /**
- * the plane the body is set on: one group, so one plane, a ground a step off the page with the
- * step-6 edge every operator plane draws and no shadow. a client that drops the radius draws it
- * square. a client that drops the background still draws the edge, and the blocks on the plane keep
- * their own grounds.
+ * the plane the body of a notice is set on: one group, so one plane, a ground a step off the page
+ * with the step-6 edge every operator plane draws and no shadow. a client that drops the radius
+ * draws it square. a client that drops the background still draws the edge, and the blocks on the
+ * plane keep their own grounds.
  *
  * the padding is the page gutter's step: no `<style>` reaches a mail, so a phone gets this inset too,
  * and it comes out of the body column on both sides.
@@ -121,6 +122,22 @@ const PLANE_STYLE: CSSProperties = {
 	border: `${BORDER_WIDTH}px solid ${DIVIDER}`,
 	borderRadius: RADIUS_PLANE
 };
+
+/**
+ * a receipt's sheet: one plain ground and no plane, since it is a letter with a record under it,
+ * for a donor to print and file.
+ */
+const SHEET_BODY_STYLE: CSSProperties = {
+	...BODY_STYLE,
+	padding: box(SPACE_6, 0),
+	backgroundColor: PLANE_BG,
+	fontSize: TEXT_SMALL,
+	lineHeight: RECEIPT_LINE
+};
+
+const SHEET_FRAME_STYLE: CSSProperties = { ...FRAME_STYLE, maxWidth: RECEIPT_MEASURE };
+
+const SHEET_STYLE: CSSProperties = { padding: box(SPACE_6, SPACE_6) };
 
 const PARAGRAPH_STYLE: CSSProperties = { margin: box(0, 0, SPACE_6) };
 
@@ -149,8 +166,30 @@ export interface LayoutProps {
 	readonly children: ReactNode;
 }
 
-/** wraps a template's body in a complete document. */
+/** wraps a template's body in a complete document, on one plane. */
 export function Layout({ title, children }: LayoutProps) {
+	return (
+		<Shell title={title} body={BODY_STYLE}>
+			<Frame measure={MEASURE} frame={FRAME_STYLE} cell={PLANE_STYLE}>
+				{children}
+			</Frame>
+		</Shell>
+	);
+}
+
+/** the same document with a receipt's sheet in place of the plane. */
+export function SheetLayout({ title, children }: LayoutProps) {
+	return (
+		<Shell title={title} body={SHEET_BODY_STYLE}>
+			<Frame measure={RECEIPT_MEASURE} frame={SHEET_FRAME_STYLE} cell={SHEET_STYLE}>
+				{children}
+			</Frame>
+		</Shell>
+	);
+}
+
+/** the document itself, its type and ground on `body`'s cell. */
+function Shell({ title, body, children }: LayoutProps & { readonly body: CSSProperties }) {
 	return (
 		<html dir="ltr" lang="en">
 			{/* the head is a string because a conditional comment is not a node react can write. */}
@@ -165,7 +204,7 @@ export function Layout({ title, children }: LayoutProps) {
 						OUTLOOK_FONT_BLOCK
 				}}
 			/>
-			<body style={DOCUMENT_STYLE}>
+			<body style={{ ...DOCUMENT_STYLE, backgroundColor: body.backgroundColor }}>
 				<table
 					border={0}
 					width="100%"
@@ -176,9 +215,7 @@ export function Layout({ title, children }: LayoutProps) {
 				>
 					<tbody>
 						<tr>
-							<td style={BODY_STYLE}>
-								<Frame>{children}</Frame>
-							</td>
+							<td style={body}>{children}</td>
 						</tr>
 					</tbody>
 				</table>
@@ -188,27 +225,37 @@ export function Layout({ title, children }: LayoutProps) {
 }
 
 /**
- * the measure, as a centred presentation table, and the plane inside it.
+ * the measure, as a centred presentation table, and the one cell inside it the body is set in.
  *
  * a table and not a `<div>` with a max-width: Outlook resolves neither `max-width` nor `margin:
  * auto` on a block. it does honour a table's `width` attribute and `align="center"`, so the measure
  * is stated twice: the attribute for Outlook, and the style, which outranks the attribute everywhere
  * else and lets the table shrink to a phone.
  */
-function Frame({ children }: { readonly children: ReactNode }) {
+function Frame({
+	measure,
+	frame,
+	cell,
+	children
+}: {
+	readonly measure: number;
+	readonly frame: CSSProperties;
+	readonly cell: CSSProperties;
+	readonly children: ReactNode;
+}) {
 	return (
 		<table
 			align="center"
-			width={MEASURE}
+			width={measure}
 			border={0}
 			cellPadding="0"
 			cellSpacing="0"
 			role="presentation"
-			style={FRAME_STYLE}
+			style={frame}
 		>
 			<tbody>
 				<tr style={FRAME_ROW_STYLE}>
-					<td style={PLANE_STYLE}>{children}</td>
+					<td style={cell}>{children}</td>
 				</tr>
 			</tbody>
 		</table>
@@ -223,8 +270,8 @@ export function Paragraph({ children }: { readonly children: ReactNode }) {
 /**
  * the line a message opens with, which is its subject over again.
  *
- * a notice states at the top what it is about, and the receipt has none: the block it prints is
- * what identifies it, and ../templates/receipt.tsx argues that absence from its own side.
+ * a notice states at the top what it is about. a receipt opens as a letter, and its title stands
+ * over the record (../templates/receipt.tsx).
  */
 export function Heading({ children }: { readonly children: ReactNode }) {
 	return <h1 style={HEADING_STYLE}>{children}</h1>;

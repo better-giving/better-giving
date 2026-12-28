@@ -719,9 +719,9 @@ describe('settleDelivery() — the receipt for a collection', () => {
 		);
 
 		const receipt = mail.sent.find((m) => m.to === 'ada@example.org');
-		expect(receipt?.text).toContain('USD 42.00');
+		expect(receipt?.text).toContain('Amount: 42.00 USD');
 		expect(receipt?.text).toContain('September 3, 2026');
-		expect(receipt?.text).not.toContain('USD 25.00');
+		expect(receipt?.text).not.toContain('25.00 USD');
 		expect(receipt?.text).not.toContain('August 3, 2026');
 	});
 });
@@ -1221,18 +1221,15 @@ describe('settleDelivery() — a collection the donor covered the fee on', () =>
 		expect(gifts.map((g) => g.feeMinor)).toEqual([100, 100]);
 	});
 
-	it('receipts the donor for the whole charge, the part they added included', async () => {
+	it('receipts the donor for the whole charge, the part they added on a line of its own', async () => {
 		const mail = mailer();
 
 		await collectCovering(mail.port);
 
-		// the money that left the donor's account is the figure on the document, and the split
-		// behind it is a column and a ledger entry rather than a line on a receipt (see
-		// packages/emails/src/templates/receipt.tsx), so neither figure it was made of appears.
 		const receipt = mail.sent.find((m) => m.to === 'ada@example.org');
-		expect(receipt?.text).toContain('USD 26.00');
-		expect(receipt?.text).not.toContain('USD 25.00');
-		expect(receipt?.text).not.toContain('USD 1.00');
+		expect(receipt?.text).toContain('Donation: 25.00 USD');
+		expect(receipt?.text).toContain('Covered processing fee: 1.00 USD');
+		expect(receipt?.text).toContain('Total: 26.00 USD');
 	});
 
 	it('records no fee where the organisation absorbed it', async () => {
@@ -1242,9 +1239,7 @@ describe('settleDelivery() — a collection the donor covered the fee on', () =>
 
 		const [gift] = await db.select().from(donation);
 		expect(gift?.feeMinor).toBe(0);
-		// and the receipt reads the same either way: it states the total charged and never how that
-		// total was made up (packages/emails/src/templates/receipt.tsx), so who absorbed the fee is
-		// not a question the document raises.
+		// a fee the donor did not pay is not theirs to read about.
 		const receipt = mail.sent.find((m) => m.to === 'ada@example.org');
 		expect(receipt?.text.toLowerCase()).not.toContain('fee');
 	});
@@ -1266,10 +1261,9 @@ describe('settleDelivery() — a collection the donor covered the fee on', () =>
 		// `attribution` makes for the cadence.
 		const [gift] = await db.select().from(donation);
 		expect(gift).toMatchObject({ totalMinor: 2600, feeMinor: 0 });
-		// and the donor is still receipted for everything they were charged, which is the one figure
-		// the document carries either way.
+		// and the donor is still receipted for everything they were charged.
 		const receipt = mail.sent.find((m) => m.to === 'ada@example.org');
-		expect(receipt?.text).toContain('USD 26.00');
+		expect(receipt?.text).toContain('Amount: 26.00 USD');
 	});
 });
 

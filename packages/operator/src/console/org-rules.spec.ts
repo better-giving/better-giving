@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EIN, einAsTyped } from './org-rules';
+import { EIN, einAsTyped, readReceiptMessage } from './org-rules';
 
 describe('the EIN box as it is typed', () => {
 	it.each([
@@ -29,5 +29,27 @@ describe('the EIN box as it is typed', () => {
 
 	it('hands back a complete number in a spelling the stored rule accepts', () => {
 		expect(EIN.test(einAsTyped('123456789'))).toBe(true);
+	});
+});
+
+describe('the receipt message as it is stored', () => {
+	it('keeps its line breaks, one character each, and drops the space around it', () => {
+		expect(readReceiptMessage('  One.\r\n\r\nTwo.\r\n')).toEqual({
+			ok: true,
+			message: 'One.\n\nTwo.'
+		});
+	});
+
+	it('is none where the box is blank', () => {
+		expect(readReceiptMessage(' \r\n ')).toEqual({ ok: true, message: null });
+	});
+
+	it('is measured as stored, and refused over 500 characters with how much to cut', () => {
+		expect(readReceiptMessage(`${'a'.repeat(498)}\r\nb`).ok).toBe(true);
+		expect(readReceiptMessage('a'.repeat(501))).toEqual({ ok: false, error: 'Cut 1 character.' });
+		expect(readReceiptMessage('a'.repeat(1_700))).toEqual({
+			ok: false,
+			error: 'Cut 1,200 characters.'
+		});
 	});
 });

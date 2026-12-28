@@ -1,8 +1,7 @@
 import { receipt } from '@better-giving/emails';
 
-// the receipt for a gift given in stock: the shares stand in the amount's place beside the day they
-// arrived, and no dollar figure prints, though staff entered one at Mark received. every other part
-// of the receipt is ./receipt.tsx's to show.
+// the receipt for a gift given in stock: the shares over the value staff entered for the day they
+// arrived. every other part of the receipt is ./receipt.tsx's to show.
 export default function StockReceipt() {
 	return receipt.template({
 		org: {
@@ -15,9 +14,12 @@ export default function StockReceipt() {
 			postalCode: '62701',
 			country: 'United States'
 		},
+		transactionId: '01a2b300-4c1e-7d52-9a36-5f0c81e2b7d4',
 		donorName: 'Ada Lovelace',
+		message: null,
 		contribution: {
 			totalMinor: 951_240,
+			coveredFeeMinor: 0,
 			nonDeductibleMinor: 0,
 			currency: 'USD',
 			receivedAt: new Date('2026-11-18T00:00:00Z')
@@ -26,6 +28,6 @@ export default function StockReceipt() {
 		tribute: null,
 		program: null,
 		crypto: null,
-		pledge: { method: 'stock', shares: '50 shares of AAPL' }
+		pledge: { method: 'stock', ticker: 'AAPL', shares: '50' }
 	}).node;
 }
