@@ -3805,6 +3805,7 @@
 		display: flex;
 		align-items: start;
 		gap: var(--admin-space-3);
+		min-inline-size: 0;
 		font-size: var(--admin-body-size);
 		font-weight: var(--admin-label-weight);
 		color: var(--admin-ink);
@@ -6332,6 +6333,31 @@
 			   growing while a short label still stands close enough to its value to read as one row. */
 			grid-template-columns: minmax(12rem, 14rem) minmax(0, 1fr);
 			padding-block: var(--admin-space-4);
+		}
+
+		/* the rows of one list share a label column as wide as its longest label, so a value stands
+		   close to its label. */
+		:is(dl, ol):has(> .adm-setting) {
+			display: grid;
+			column-gap: var(--admin-space-6);
+		}
+
+		dl:has(> .adm-setting) {
+			/* raw-length-ok: a track bound rather than a measure: wider than the short labels of a
+			   gift's two stacked cards, so the values of both start on one line. */
+			grid-template-columns: minmax(4.5rem, max-content) minmax(0, 1fr);
+		}
+
+		/* a match's history, whose label can hold a reason somebody typed: the column stops growing
+		   and the reason wraps. */
+		ol:has(> .adm-setting) {
+			/* raw-length-ok: a track bound rather than a measure. */
+			grid-template-columns: fit-content(14rem) minmax(0, 1fr);
+		}
+
+		:where(dl, ol) > .adm-setting {
+			grid-column: 1 / -1;
+			grid-template-columns: subgrid;
 		}
 
 		/* a row whose value is a paragraph, read under its label at every width. */
