@@ -80,13 +80,13 @@ describe('a live page', () => {
 		expect(one(root, 'a.sa-back').getAttribute('href')).toBe('/fundraise/pages');
 	});
 
-	it('stands its sections in the order a phone reads them: total, share, gifts, end', () => {
-		expect(headings(manage().root)).toEqual([
-			'Raised so far',
-			'Share your page',
-			'Gifts',
-			'End this campaign'
-		]);
+	it('stands its sections in the order a phone reads them: total, share, gifts', () => {
+		expect(headings(manage().root)).toEqual(['Raised so far', 'Share your page', 'Gifts']);
+	});
+
+	it('leaves End campaign for last, after every other press on the page', () => {
+		const presses = [...manage().root.querySelectorAll('main :is(a, button, input)')];
+		expect(presses.at(-1)?.textContent).toBe('End campaign');
 	});
 
 	it('says the total against the goal', () => {
@@ -544,7 +544,7 @@ describe('hidden by staff', () => {
 		expect([...root.querySelectorAll('main > .sa-head a')].map((a) => a.textContent)).toEqual([
 			'Edit page'
 		]);
-		expect(root.querySelector('.sa-end')).not.toBeNull();
+		expect(button(root, 'End campaign')).toBeDefined();
 		expect(one(root, 'main > .sa-head .ds-badge').textContent).toBe('Hidden by Harbor Light');
 	});
 
@@ -583,7 +583,9 @@ describe('ended', () => {
 		expect(
 			[...one(root, '.sa-share').querySelectorAll('a.ds-btn-sm')].map((a) => a.textContent)
 		).toEqual(['Email', 'Facebook', 'WhatsApp']);
-		expect(root.querySelector('.sa-end')).toBeNull();
+		expect([...root.querySelectorAll('button')].map((press) => press.textContent)).not.toContain(
+			'End campaign'
+		);
 		expect(one(root, '.sa-raised h2').textContent).toBe('Final total');
 	});
 
@@ -610,7 +612,7 @@ describe('ended', () => {
 describe('ending a page', () => {
 	const open = (props: Partial<ManageFundraiserProps> = {}) => {
 		const mounted = manage(props);
-		const opener = button(one(mounted.root, '.sa-end'), 'End campaign');
+		const opener = button(mounted.root, 'End campaign');
 		act(() => {
 			opener.focus();
 			opener.click();
@@ -626,12 +628,10 @@ describe('ending a page', () => {
 		'says what visitors will be shown only of a page they saw: one %s',
 		(_which, page, shown) => {
 			const { root } = manage({}, page);
-			const end = one(root, '.sa-end');
-			act(() => button(end, 'End campaign').click());
-			for (const said of [end, one(root, 'dialog')]) {
-				expect(said.textContent).toContain('You can’t reopen it.');
-				expect(said.textContent?.includes('shows that it has ended')).toBe(shown);
-			}
+			act(() => button(root, 'End campaign').click());
+			const said = one(root, 'dialog').textContent;
+			expect(said).toContain('You can’t reopen it.');
+			expect(said?.includes('shows that it has ended')).toBe(shown);
 		}
 	);
 
@@ -659,7 +659,7 @@ describe('ending a page', () => {
 	it('hands focus back to End campaign where the press that opened the card took none', () => {
 		// safari, and firefox on macos, leave a pressed button unfocused.
 		const { root } = manage();
-		const opener = button(one(root, '.sa-end'), 'End campaign');
+		const opener = button(root, 'End campaign');
 		(document.activeElement as HTMLElement | null)?.blur();
 		act(() => opener.click());
 		act(() => button(one(root, 'dialog'), 'Cancel').click());
@@ -717,7 +717,7 @@ describe('ending a page', () => {
 			},
 			() => true
 		);
-		const opener = button(one(root, '.sa-end'), 'End campaign');
+		const opener = button(root, 'End campaign');
 		act(() => {
 			opener.focus();
 			opener.click();

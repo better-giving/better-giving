@@ -357,8 +357,8 @@ export default function Program({ loaderData, actionData }: Route.ComponentProps
 	// would render a refused archive as a complaint about an input a fundraiser filled in correctly.
 	//
 	// one node and two places, because the two are one sentence about one press. it belongs inside
-	// the card the press was made on, and there is one state — a cause archived from somewhere else,
-	// with the card no longer drawn — where there is no card for it to stand in.
+	// the dialog the press was made in, and there is one state, a cause archived from somewhere else,
+	// where there is no dialog for it to stand in.
 	const archiveRefusal = formRefusal(PROGRAM_ARCHIVE, actionData);
 	const notArchived = archiveRefusal ? (
 		<Banner tone="blocker" word="Not archived">
@@ -373,9 +373,9 @@ export default function Program({ loaderData, actionData }: Route.ComponentProps
 		// one column and the column is what spaces it: every block below carries no margin of its
 		// own, so one that is not rendered leaves no space behind it.
 		<Column wide>
-			{/* the refusal, in the one state where the card it was answered from is no longer on the
-			    screen. every other one is read inside that card, where the press was made — and it has
-			    to be: the card is a modal, so a banner up here is behind an inert page. */}
+			{/* the refusal, in the one state where the dialog it was answered from is no longer on the
+			    screen. every other one is read inside that dialog, where the press was made — and it has
+			    to be: the dialog is a modal, so a banner up here is behind an inert page. */}
 			{asking ? null : notArchived}
 			{/* the save's, where the program was archived meanwhile and its Save is gone. */}
 			{editor === null ? <NotSaved refusal={formRefusal(PROGRAM_EDIT, actionData)} /> : null}
@@ -624,7 +624,7 @@ function StoredRecord({ description }: { readonly description: string | null }) 
  *
  * the second step is a dialog, which is what every destructive confirmation on an operator surface
  * takes — `.adm-dialog__surface` in packages/operator/src/styles/adm.css states it. the `<form>` stands
- * around the whole card rather than around the control that submits it, which is the rule
+ * around the whole dialog rather than around the control that submits it, which is the rule
  * packages/operator/src/components/shell/Dialog.jsx's header states: its actions row holds controls
  * and never a `form`, and a submit belongs to the form enclosing it whether or not the element is
  * painted in the top layer.
@@ -653,8 +653,8 @@ function ArchiveSection({
 		navigation.formAction === here &&
 		navigation.formData?.get(WHICH_FORM) === PROGRAM_ARCHIVE.id;
 
-	// where the answer lands when the question is left. moving focus in is the card's own and is not
-	// written here; handing it back cannot be the card's, because the link that asked is off the
+	// where the answer lands when the question is left. moving focus in is the dialog's own and is not
+	// written here; handing it back cannot be the dialog's, because the link that asked is off the
 	// page by the time the shell reads what to return to. so this is the return leg alone: cancel,
 	// Escape and a press on the ground are one navigation to this same address, and a navigation
 	// carrying nothing puts focus at the top of the document — while the link that asks is at the
@@ -677,12 +677,7 @@ function ArchiveSection({
 	}, [confirming]);
 
 	return (
-		<Section card>
-			<h2>Archive</h2>
-			<p className="adm-prose">
-				Archiving takes this program off every donation form that offers a choice. Forms already
-				pinned to it stay on it, and the gifts it has taken keep naming it.
-			</p>
+		<div className="adm-actions">
 			{confirming ? (
 				<Form method="post">
 					<input {...whichForm(PROGRAM_ARCHIVE.id)} />
@@ -697,7 +692,7 @@ function ArchiveSection({
 							}
 						}}
 						refusal={refusal}
-						// a `Link` rather than an anchor, so leaving the card is a navigation the router
+						// a `Link` rather than an anchor, so leaving the dialog is a navigation the router
 						// handles rather than a full document load.
 						cancel="Cancel"
 						cancelProps={{ as: Link, to: screen(id), preventScrollReset: true }}
@@ -705,17 +700,19 @@ function ArchiveSection({
 						// they are dismissing is on the address rather than in this component.
 						onDismiss={() => navigate(screen(id), { preventScrollReset: true })}
 					>
-						<p className="adm-prose">This cannot be undone from here.</p>
+						<p className="adm-prose">
+							Archiving takes this program off every donation form that offers a choice, and its
+							public page stops taking gifts. Forms set to this program stay on it, and the gifts it
+							has taken keep naming it. This cannot be undone.
+						</p>
 					</Modal>
 				</Form>
 			) : (
 				// a link dressed as a button, because it writes nothing: it asks.
-				<div className="adm-actions">
-					<Button as={Link} preventScrollReset ref={ask} to={`${screen(id)}?confirm=archive`}>
-						Archive this program
-					</Button>
-				</div>
+				<Button as={Link} preventScrollReset ref={ask} to={`${screen(id)}?confirm=archive`}>
+					Archive this program
+				</Button>
 			)}
-		</Section>
+		</div>
 	);
 }
