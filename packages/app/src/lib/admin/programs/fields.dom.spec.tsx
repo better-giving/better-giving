@@ -31,12 +31,14 @@ function mount(tree: ReactNode): HTMLElement {
 
 const NAME = 'program-edit-name';
 const DESCRIPTION = 'program-edit-description';
+const GOAL_MODE = 'program-edit-goal_mode';
 const GOAL = 'program-edit-goal_minor';
 
 /** the group as the program's editor mounts it. */
 function group(
 	errors: { name?: string[]; description?: string[]; goal_minor?: string[] } = {},
-	photo?: ReactNode
+	photo?: ReactNode,
+	goalMode = 'fixed'
 ): HTMLElement {
 	return mount(
 		createElement(
@@ -56,6 +58,7 @@ function group(
 						defaultValue: 'Wells and filters in the eastern districts.',
 						...(errors.description === undefined ? {} : { errors: errors.description })
 					},
+					goal_mode: { id: GOAL_MODE, name: 'goal_mode', defaultValue: goalMode },
 					goal_minor: {
 						id: GOAL,
 						name: 'goal_minor',
@@ -88,6 +91,7 @@ it('binds its boxes by the name a body carries them under, holding what was type
 	expect(submitted(root)).toEqual([
 		['name', 'Clean water'],
 		['description', 'Wells and filters in the eastern districts.'],
+		['goal_mode', 'fixed'],
 		['goal_minor', '25,000']
 	]);
 });
@@ -96,16 +100,14 @@ it('names its boxes as the program’s own, and says which have to be filled in'
 	const root = group();
 	for (const [id, label] of [
 		[NAME, 'Title of program'],
-		[DESCRIPTION, 'Description of program']
+		[DESCRIPTION, 'Description of program'],
+		[GOAL, 'How much do you want to raise?']
 	] as const) {
 		expect(root.querySelector(`label[for="${id}"]`)?.textContent).toContain(label);
 		expect(
 			box(root, id).getAttribute('aria-required') ?? box(root, id).getAttribute('required')
 		).not.toBeNull();
 	}
-	expect(root.querySelector(`label[for="${GOAL}"]`)?.textContent).toContain('Goal');
-	expect(box(root, GOAL).getAttribute('aria-required')).toBeNull();
-	expect(box(root, GOAL).getAttribute('required')).toBeNull();
 });
 
 it('takes the description in a box a sentence fits in', () => {
@@ -133,6 +135,47 @@ it('says a refusal under the box it belongs to, and marks that box alone', () =>
 	// own for a description to name.
 	expect(box(root, DESCRIPTION).getAttribute('aria-invalid')).toBeNull();
 	expect(root.querySelector(`[id="${boxErrorId(DESCRIPTION)}"]`)).toBeNull();
+});
+
+/** the choice of goal under `label`. */
+function choice(root: HTMLElement, label: string): HTMLInputElement {
+	const found = [...root.querySelectorAll<HTMLInputElement>('[name="goal_mode"]')].find(
+		(radio) => radio.labels?.[0]?.textContent === label
+	);
+	if (found === undefined) throw new Error(`no choice called ${label}`);
+	return found;
+}
+
+it('offers no goal, a fixed amount and a smart goal, and asks for an amount for the fixed one alone', () => {
+	const root = group({}, undefined, 'none');
+	const amount = box(root, GOAL);
+	expect(choice(root, 'No goal').checked).toBe(true);
+	expect(amount.closest('[hidden]')).not.toBeNull();
+
+	act(() => choice(root, 'Fixed amount').click());
+	expect(amount.closest('[hidden]')).toBeNull();
+
+	act(() => choice(root, 'Smart goal').click());
+	expect(amount.closest('[hidden]')).not.toBeNull();
+});
+
+it('posts an empty amount under another goal, and keeps the one typed for a second look', () => {
+	const root = group();
+	const amount = box(root, GOAL) as HTMLInputElement;
+	act(() => {
+		amount.value = '30000';
+		amount.setSelectionRange(5, 5);
+		amount.dispatchEvent(new InputEvent('input', { bubbles: true }));
+	});
+
+	act(() => choice(root, 'Smart goal').click());
+	expect(submitted(root).filter(([name]) => name.startsWith('goal_'))).toEqual([
+		['goal_mode', 'smart'],
+		['goal_minor', '']
+	]);
+
+	act(() => choice(root, 'Fixed amount').click());
+	expect((box(root, GOAL) as HTMLInputElement).value).toBe('30,000');
 });
 
 it('says why a goal was refused under its box', () => {

@@ -503,6 +503,7 @@ function Editor({
 				boxes={{
 					name: fields.name,
 					description: fields.description,
+					goal_mode: fields.goal_mode,
 					goal_minor: fields.goal_minor
 				}}
 				photo={

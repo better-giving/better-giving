@@ -103,6 +103,7 @@ function record(
 			: {
 					name: 'Winter Shelter',
 					description: 'Beds and a hot meal through the cold months.',
+					goal_mode: 'none',
 					goal_minor: ''
 				},
 		landed,
@@ -118,9 +119,9 @@ function record(
  * again, held open. hydrated, so the first render reaches no loader.
  *
  * `posted` is the form each body named, in the order the action received them, and `photos` the
- * photo's box in each. where `archives` is set, the reading after a press lands instead, on the
- * record archived. the images route answers every upload with `STORED`, or never where
- * `uploadHeld` is set.
+ * photo's box in each. the reading after a press lands instead where `archives` is set, on the
+ * record archived, and where `reading` is, on the record it settles with. the images route answers
+ * every upload with `STORED`, or never where `uploadHeld` is set.
  */
 function screen({
 	confirmArchive = false,
@@ -128,7 +129,8 @@ function screen({
 	uploadHeld = false,
 	archived = false,
 	landed = null as Loaded['landed'],
-	archives = false
+	archives = false,
+	reading = new Promise<Loaded>(() => {})
 } = {}): {
 	root: HTMLElement;
 	posted: string[];
@@ -142,10 +144,9 @@ function screen({
 			id: 'record',
 			path: '/admin/programs/:id',
 			handle,
-			loader: () =>
-				archives
-					? { record: record(false, imageId, true, 'archived') }
-					: new Promise<never>(() => {}),
+			loader: async () => ({
+				record: archives ? record(false, imageId, true, 'archived') : await reading
+			}),
 			Component: () =>
 				createElement(Program as never, {
 					loaderData: (useLoaderData() as { record: Loaded | null }).record ?? drawn,
@@ -339,6 +340,42 @@ it('holds the save through the redirect’s loading, and a second press posts no
 	// the body carries the version the first save has just moved past, so it is refused as stale.
 	await press(save);
 	expect(posted).toEqual(['program-edit']);
+});
+
+it('offers no save over an amount left behind when the goal goes back to what it was', async () => {
+	const { root } = screen();
+	const save = buttonReading(root, 'Save changes');
+	const choose = (mode: string) =>
+		act(async () =>
+			root.querySelector<HTMLInputElement>(`[name="goal_mode"][value="${mode}"]`)?.click()
+		);
+
+	await choose('fixed');
+	type(root, 'goal_minor', '5000');
+	expect(save.getAttribute('aria-disabled')).toBeNull();
+
+	await choose('none');
+	expect(save.getAttribute('aria-disabled')).toBe('true');
+});
+
+it('puts the amount’s box back with the choice when a save of the name lands', async () => {
+	const { promise: reading, resolve: land } = Promise.withResolvers<Loaded>();
+	const { root } = screen({ reading });
+	const choice = (mode: string) =>
+		root.querySelector<HTMLInputElement>(`[name="goal_mode"][value="${mode}"]`);
+	const amount = root.querySelector('[id="program-edit-goal_minor"]');
+
+	type(root, 'name', 'Night Shelter');
+	await press(buttonReading(root, 'Save changes'));
+	await act(async () => choice('fixed')?.click());
+	expect(amount?.closest('[hidden]')).toBeNull();
+
+	const saved = record(false, null);
+	await act(async () =>
+		land({ ...saved, editor: { ...saved.editor, name: 'Night Shelter' } } as Loaded)
+	);
+	expect(choice('none')?.checked).toBe(true);
+	expect(amount?.closest('[hidden]')).not.toBeNull();
 });
 
 it('holds the archive through the redirect’s loading, and a second press posts nothing', async () => {

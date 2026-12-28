@@ -11,7 +11,8 @@ import type { PageGoal, PageMoney } from './types';
 // `aria-valuetext` says the real figure. under the bar, "Goal reached" and "Ends <date>" each have
 // their own place on one row: the first at the start, the second right-aligned at the end.
 // `goalMinor` is positive: `parsePage` in ../../page/catalog.ts refuses any other goal of a
-// campaign's, and `readGoal` in ../../forms/input-schema.ts any other of a program's.
+// campaign's, `readGoal` in ../../forms/input-schema.ts any other fixed goal of a program's, and a
+// smart one starts at $100 (`smartGoal` in ../../server/pages/goal.ts).
 
 export function GoalBar({ goal, money }: { readonly goal: PageGoal; readonly money: PageMoney }) {
 	const raised = formatOffer(goal.raisedMinor, money.locale, money.currency);

@@ -1678,10 +1678,14 @@ body {
 	text-wrap: balance;
 }
 
-/* the goal bar, a group of its own between the words and the organisation. a plain block, so the
- * bar's own bottom margin collapses into the gap below. */
+/* the goal bar, a group of its own under the words. */
 .page-program-goal {
 	margin-block-start: var(--page-gap-group);
+}
+
+/* the bar ends the group where no line stands under it, so the form keeps the group's step. */
+.page-program-goal .ds-progress:last-child {
+	margin-block-end: 0;
 }
 
 /* paragraphs a step apart, the body step on a phone and the large step from 60rem, each sized on
@@ -1699,26 +1703,6 @@ body {
 
 .page-program-description > p {
 	font-size: var(--_t-md);
-}
-
-/* who runs it, a group's step under the words. */
-.page-program-org {
-	display: flex;
-	align-items: center;
-	gap: var(--_sp4);
-	margin-block-start: var(--page-gap-group);
-}
-
-.page-program-of {
-	font-size: var(--_t-xs);
-	line-height: var(--page-profile-lh-xs);
-	color: var(--page-quiet);
-}
-
-.page-program-org-name {
-	overflow-wrap: anywhere;
-	font-weight: var(--_w-bold);
-	line-height: var(--_lh-tight);
 }
 
 @container page (min-width: 60rem) {

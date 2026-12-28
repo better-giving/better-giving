@@ -8,7 +8,8 @@
 //
 // they are the column names, which is deliberate: one vocabulary a developer or an agent can find
 // in the markup, in the error map and in the table, with the sentence a fundraiser reads carried by
-// the message rather than by the key.
+// the message rather than by the key. `goal_mode` alone is no column: `goal_minor` and `goal_smart`
+// hold it between them.
 //
 // the dependency runs server -> shared and never back: `$lib/server/programs/program-input.ts`
 // imports this, this imports nothing.
@@ -20,8 +21,12 @@
  * through it — is read rather than typed, which is why this is one list rather than the pair
  * `$lib/forms/fields.ts` keeps.
  */
-export const PROGRAM_TEXT_FIELDS = ['name', 'description', 'goal_minor'] as const;
+export const PROGRAM_TEXT_FIELDS = ['name', 'description', 'goal_mode', 'goal_minor'] as const;
 export type ProgramInputField = (typeof PROGRAM_TEXT_FIELDS)[number];
+
+/** no goal, one amount, or one that moves up as gifts come in: what `goal_mode` posts. */
+export const PROGRAM_GOAL_MODES = ['none', 'fixed', 'smart'] as const;
+export type ProgramGoalMode = (typeof PROGRAM_GOAL_MODES)[number];
 
 /**
  * what each box is called on a screen.
@@ -33,7 +38,8 @@ export type ProgramInputField = (typeof PROGRAM_TEXT_FIELDS)[number];
 export const PROGRAM_FIELD_LABELS: Record<ProgramInputField, string> = {
 	name: 'Title of program',
 	description: 'Description of program',
-	goal_minor: 'Goal'
+	goal_mode: 'Goal',
+	goal_minor: 'How much do you want to raise?'
 };
 
 /**

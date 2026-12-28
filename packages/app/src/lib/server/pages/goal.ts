@@ -75,15 +75,26 @@ export async function pageGoal(
  */
 export async function programGoal(
 	db: Db,
-	program: { readonly id: string; readonly goalMinor: number | null },
+	program: {
+		readonly id: string;
+		readonly goalMinor: number | null;
+		readonly goalSmart: boolean;
+	},
 	currency: string
 ): Promise<PageGoal | null> {
-	if (program.goalMinor === null) return null;
-	return {
-		raisedMinor: await readRaisedForProgram(db, program.id, currency),
-		goalMinor: program.goalMinor,
-		endsAt: null
-	};
+	if (program.goalMinor === null && !program.goalSmart) return null;
+	const raisedMinor = await readRaisedForProgram(db, program.id, currency);
+	return { raisedMinor, goalMinor: program.goalMinor ?? smartGoal(raisedMinor), endsAt: null };
+}
+
+/**
+ * the goal that moves up as gifts come in: $100, doubled until it is over what is raised. so it is
+ * never reached, and a refund can bring it back down.
+ */
+function smartGoal(raisedMinor: number): number {
+	let goalMinor = 100_00;
+	while (goalMinor <= raisedMinor) goalMinor *= 2;
+	return goalMinor;
 }
 
 /**

@@ -471,11 +471,8 @@ describe('the sections ./page.css draws', () => {
 	const CHROME = ['site-nav-css', 'site-footer-css'].map((item) =>
 		require.resolve(`@better-giving/operator/registry/styles/${item}.css`)
 	);
-	// the registry's avatar and page state the program page links (`programPageLinks` in
-	// ./program-page.tsx).
-	const PROGRAM = ['avatar-css', 'page-state-css'].map((item) =>
-		require.resolve(`@better-giving/operator/registry/styles/${item}.css`)
-	);
+	// the registry's page state the program page links (`programPageLinks` in ./program-page.tsx).
+	const PAGE_STATE = require.resolve('@better-giving/operator/registry/styles/page-state-css.css');
 	// the registry's progress bar, which a stored page's goal bar wears (`STORED_PAGE_SHEETS` in
 	// ./plain-page.tsx).
 	const PROGRESS = require.resolve('@better-giving/operator/registry/styles/progress-css.css');
@@ -496,7 +493,7 @@ describe('the sections ./page.css draws', () => {
 				PROGRESS,
 				...GIFT,
 				...CHROME,
-				...PROGRAM,
+				PAGE_STATE,
 				...SHARE
 			].map((file) => readFileSync(file, 'utf8'))
 		].flatMap((css) =>

@@ -64,7 +64,8 @@ const PROGRAM_COLUMNS = {
 	updatedAt: program.updatedAt,
 	archivedAt: program.archivedAt,
 	imageId: program.imageId,
-	goalMinor: program.goalMinor
+	goalMinor: program.goalMinor,
+	goalSmart: program.goalSmart
 } satisfies Record<keyof ProgramRecord, SQLiteColumn>;
 
 /** one active cause, as a donation form offers it. */
@@ -242,6 +243,7 @@ export async function updateProgram(
 					name: input.name,
 					description: input.description,
 					goalMinor: input.goalMinor,
+					goalSmart: input.goalSmart,
 					imageId
 				})
 				.where(and(eq(program.id, id), isNull(program.archivedAt), eq(program.updatedAt, version)))

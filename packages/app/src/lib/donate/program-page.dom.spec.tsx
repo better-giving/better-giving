@@ -140,7 +140,7 @@ function one(root: HTMLElement, selector: string): HTMLElement {
 }
 
 describe('an active program’s page', () => {
-	it('draws the photo, the name, the description, who runs it and the gift form', async () => {
+	it('draws the photo, the name, the description and the gift form', async () => {
 		const root = await programPage();
 		const main = one(root, 'main');
 		const photo = one(main, '[data-area="photo"] img');
@@ -154,10 +154,6 @@ describe('an active program’s page', () => {
 			'Every October we collect, clean and hand out warm coats to neighbors who can’t afford one.',
 			'$50 outfits one child from hood to hem.'
 		]);
-		const identity = one(main, '[data-area="identity"]');
-		expect(identity.textContent).toContain('A program of');
-		expect(identity.textContent).toContain('Cedar Fork Community Pantry Inc.');
-		expect(identity.textContent).toContain('EIN 47-3829105');
 		expect(main.contains(giftForm(root))).toBe(true);
 	});
 
@@ -189,23 +185,6 @@ describe('an active program’s page', () => {
 		const description = one(root, '[data-area="description"]');
 		expect(description.querySelector('b')).toBeNull();
 		expect(description.textContent).toBe('<b>Coats</b> for all');
-	});
-
-	it('draws the organisation’s initials in the tile where it has no logo, and its logo where it has one', async () => {
-		const initialsOnly = await programPage();
-		expect(one(initialsOnly, '[data-area="identity"] .ds-avatar').textContent).toBe('CF');
-
-		const withLogo = await programPage({
-			logo: { imageId: 'img-logo', width: 200, height: 200 }
-		});
-		const tile = one(withLogo, '[data-area="identity"] .ds-avatar');
-		expect(tile.querySelector('img')?.getAttribute('src')).toBe('/image/img-logo');
-		expect(tile.textContent).toBe('');
-	});
-
-	it('draws no EIN where the organisation states none', async () => {
-		const root = await programPage({ org: { ...ORG, info: { ...ORG.info, ein: null } } });
-		expect(one(root, '[data-area="identity"]').textContent).not.toContain('EIN');
 	});
 
 	it('has one h1, and the gift form in a section named for the program', async () => {

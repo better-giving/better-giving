@@ -35,8 +35,12 @@ let db: Db;
  * the brand is what makes that hard to skip — a hand-built literal of the same shape does not
  * compile — so a fixture goes through the parser the action goes through.
  */
-function input(name: string, description = 'What it is for.', goal = ''): ParsedProgram {
-	const result = parseProgramInput({ name, description, goal_minor: goal });
+function input(
+	name: string,
+	description = 'What it is for.',
+	goal: { goal_mode: string; goal_minor: string } = { goal_mode: 'none', goal_minor: '' }
+): ParsedProgram {
+	const result = parseProgramInput({ name, description, ...goal });
 	if (!result.ok) throw new Error(`fixture did not parse: ${JSON.stringify(result.errors)}`);
 	return result.value;
 }
@@ -234,14 +238,17 @@ describe('updateProgram', () => {
 		expect(after?.updatedAt.getTime()).toBeGreaterThan(0);
 	});
 
-	it('sets a goal, and a save with the box emptied takes it off', async () => {
+	it('sets a fixed goal, then a smart one in its place, then none', async () => {
 		const { id } = await made('Clean Water');
+		const save = async (goal_mode: string, goal_minor: string) => {
+			const goal = { goal_mode, goal_minor };
+			await updateProgram(db, id, await at(id), input('Clean Water', 'wells', goal), null);
+			return readProgram(db, id);
+		};
 
-		await updateProgram(db, id, await at(id), input('Clean Water', 'wells', '25,000'), null);
-		expect((await readProgram(db, id))?.goalMinor).toBe(2_500_000);
-
-		await updateProgram(db, id, await at(id), input('Clean Water', 'wells'), null);
-		expect((await readProgram(db, id))?.goalMinor).toBeNull();
+		expect(await save('fixed', '25,000')).toMatchObject({ goalMinor: 2_500_000, goalSmart: false });
+		expect(await save('smart', '25,000')).toMatchObject({ goalMinor: null, goalSmart: true });
+		expect(await save('none', '')).toMatchObject({ goalMinor: null, goalSmart: false });
 	});
 
 	it('refuses a name another cause already carries, and writes nothing', async () => {

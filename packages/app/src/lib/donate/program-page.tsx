@@ -1,4 +1,3 @@
-import registryAvatar from '@better-giving/operator/registry/styles/avatar-css.css?url';
 import registryPageState from '@better-giving/operator/registry/styles/page-state-css.css?url';
 import type { FormConfig } from '@better-giving/form/v1';
 import type { GiftFormReserve } from '../server/pages/reserve';
@@ -6,7 +5,7 @@ import { imageSrc } from '../page/image-src';
 import * as copy from './copy';
 import { DonateForm, GiftFormLanding } from './donate-form';
 import { PageRoot } from './page-root';
-import { initials, type PageLogo, type PageLook } from './page-view';
+import type { PageLogo, PageLook } from './page-view';
 import { donorPageLinks, FIELD_SHEETS, STORED_PAGE_SHEETS } from './plain-page';
 import { Paragraphs } from './sections/about-us';
 import { GoalBar } from './sections/goal-bar';
@@ -17,10 +16,10 @@ import { MAIN_ID, SiteNav } from './site-nav';
 // one program's public page, and the screen an archived or unknown program gets in its place.
 //
 // the page, in source and tab order: the site nav with its share button, then in `main` the
-// program — its photo where it has one, the eyebrow, the name, the description where it has one, the
-// goal bar where it has a goal, and the organisation that runs it — then the gift form, whose
-// section is named "Give to {name}", then the site footer. on a phone that is one column; from
-// 60rem (./page.css) the form stands in a column of its own beside the program.
+// program — its photo where it has one, the eyebrow, the name, the description where it has one and
+// the goal bar where it has a goal — then the gift form, whose section is named "Give to {name}",
+// then the site footer. on a phone that is one column; from 60rem (./page.css) the form stands in a
+// column of its own beside the program. the nav and the footer say who runs it.
 //
 // the form is the Donation page's own row, and the program goes to it as its `program-id`
 // attribute, so it draws no Program select and the server credits the program whatever the
@@ -32,16 +31,11 @@ import { MAIN_ID, SiteNav } from './site-nav';
 
 /**
  * a donor page's sheets with the site nav's, the footer's, the share button's and the goal bar's,
- * then the registry's avatar, for the organisation's tile, and its page state, for the closed
- * screen. both pages link the same ones.
+ * then the registry's page state, for the closed screen. both pages link the same ones.
  */
 export function programPageLinks() {
 	// the program's name, `.page-program-name`
-	return donorPageLinks(
-		[...STORED_PAGE_SHEETS, registryAvatar, registryPageState],
-		FIELD_SHEETS,
-		700
-	);
+	return donorPageLinks([...STORED_PAGE_SHEETS, registryPageState], FIELD_SHEETS, 700);
 }
 
 export type ProgramPageProgram = {
@@ -63,7 +57,7 @@ export type ProgramPageProps = {
 	readonly goal: PageGoal | null;
 	readonly money: PageMoney;
 	readonly org: ProgramPageOrg;
-	/** the organisation's logo, in the site nav and the tile; null where it has none. */
+	/** the organisation's logo, in the site nav; null where it has none. */
 	readonly logo: PageLogo | null;
 	readonly look: PageLook;
 	/** the page's public address and the message the share dialog sends with it. */
@@ -128,7 +122,6 @@ export function ProgramPage({
 								<GoalBar goal={goal} money={money} />
 							</div>
 						)}
-						<ProgramOrg org={org} logo={logo} />
 					</div>
 					<section
 						className="page-box"
@@ -141,45 +134,6 @@ export function ProgramPage({
 				</div>
 			</main>
 		</PageRoot>
-	);
-}
-
-/**
- * who runs the program: the registry's square tile, the logo where there is one and the name's
- * initials otherwise, beside "A program of", the name and the EIN where one is stated. the tile
- * stands beside the name it stands for, so it is out of the reading (avatar-css.usage.md); a name
- * with no letter and no logo draws no tile.
- */
-function ProgramOrg({
-	org,
-	logo
-}: {
-	readonly org: ProgramPageOrg;
-	readonly logo: PageLogo | null;
-}) {
-	const letters = initials(org.name);
-	const ein = org.info.ein;
-	return (
-		<div className="page-program-org" data-area="identity">
-			{logo !== null ? (
-				<span className="ds-avatar ds-avatar-lg ds-avatar-square ds-avatar-logo" aria-hidden="true">
-					<img className="ds-avatar-img" src={imageSrc(logo.imageId)} alt="" />
-				</span>
-			) : letters === '' ? null : (
-				<span className="ds-avatar ds-avatar-lg ds-avatar-square" aria-hidden="true">
-					<span>{letters}</span>
-				</span>
-			)}
-			<div>
-				<p className="page-program-of">{copy.PROGRAM_OF}</p>
-				<p className="page-program-org-name">{org.name}</p>
-				{ein === null ? null : (
-					<p className="page-profile-ein">
-						{copy.PROGRAM_EIN} <span className="page-profile-ein-number">{ein}</span>
-					</p>
-				)}
-			</div>
-		</div>
 	);
 }
 

@@ -240,6 +240,23 @@ describe('programGoal()', () => {
 		expect(await programGoal(db, await cause('Meals', null), 'USD')).toBeNull();
 	});
 
+	it('doubles a smart goal from $100 each time gifts reach it, and follows a refund back', async () => {
+		const [coats] = await db.insert(program).values({ name: 'Coats', goalSmart: true }).returning();
+		if (!coats) throw new Error('inserting the fixture program returned no row');
+		const donationPage = (await ensureDonationPage(db)).formId;
+		const goal = async () => (await programGoal(db, coats, 'USD'))?.goalMinor;
+		const give = (amountMinor: number) =>
+			noteGift(db, donationPage, { amountMinor, programId: coats.id });
+
+		expect(await goal()).toBe(10_000);
+		const { txn } = await give(10_000);
+		expect(await goal()).toBe(20_000);
+		await refund(db, txn, 1);
+		expect(await goal()).toBe(10_000);
+		await give(1_814_001);
+		expect(await goal()).toBe(2_560_000);
+	});
+
 	// read on every view of the program's page. nothing in the app runs ANALYZE, so the plan read off
 	// this file is the plan production gets.
 	it('reaches its gifts by the program index, never by every payment group', async () => {

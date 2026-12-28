@@ -897,10 +897,15 @@ export const program = sqliteTable(
 		// append new columns below this line — see rule 1 at the top of this file.
 
 		/**
-		 * what the cause is raising toward, in minor units, and null for no goal. what it has raised is
-		 * a sum over the ledger at read time and is never stored.
+		 * the fixed amount the cause is raising toward, in minor units, and null for none. what it has
+		 * raised is a sum over the ledger at read time and is never stored.
 		 */
-		goalMinor: integer('goal_minor')
+		goalMinor: integer('goal_minor'),
+		/**
+		 * whether the goal moves up as gifts come in (`smartGoal` in ../pages/goal.ts). `goal_minor` is
+		 * null where it does.
+		 */
+		goalSmart: integer('goal_smart', { mode: 'boolean' }).notNull().default(false)
 	},
 	(t) => [
 		check('program_status_check', enumCheck(t.status, PROGRAM_STATUSES)),

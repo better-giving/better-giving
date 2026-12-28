@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "098d9faf-6322-4696-b6ea-d11e527cb5b6",
+  "id": "5e8a5837-6bc5-467a-b960-2d69b9d58fef",
   "prevId": "fc7be172-0ab8-4d8c-8326-6492791ea0ac",
   "tables": {
     "account": {
@@ -3482,6 +3482,14 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "goal_smart": {
+          "name": "goal_smart",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         }
       },
       "indexes": {
