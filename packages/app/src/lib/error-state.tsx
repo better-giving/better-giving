@@ -36,7 +36,7 @@ function wordsFor(status: number, donor: boolean): ErrorWords {
 			};
 		if (isRefusal(status)) return REFUSED;
 		return {
-			title: 'This donation page couldn’t load',
+			title: 'This page couldn’t load',
 			body: 'Please try again in a moment.'
 		};
 	}

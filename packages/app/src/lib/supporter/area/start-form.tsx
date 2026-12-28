@@ -57,9 +57,7 @@ export function StartFundraiser(props: StartFundraiserProps) {
 								Donate to {org.name}
 							</a>
 						}
-					>
-						You can still give directly.
-					</StateCard>
+					/>
 				</div>
 			)}
 		</SupporterShell>

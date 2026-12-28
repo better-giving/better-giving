@@ -7,8 +7,8 @@ import { type SupporterAccount, SupporterShell, type SupporterOrg } from './shel
 // /fundraise/pages: the signed-in supporter's own pages, newest first, one plane each — its title
 // opening Manage, its state, its address, what it has raised, and the way on. a hidden page says
 // visitors cannot see it and offers no View page; an ended one has nothing left to do but read, so
-// Manage steps down to the secondary press. View page stands wherever the address opens a page:
-// live, and ended, which shows its final total.
+// Manage steps down to the secondary press. View page stands on a page that was published
+// and is not hidden, an ended one included, whose address shows its final total.
 
 /** one of the supporter's pages, as `listOwnFundraisers` reads it, with its two addresses. */
 export type FundraiserSummary = RaisedFigures & {
@@ -19,6 +19,8 @@ export type FundraiserSummary = RaisedFigures & {
 	readonly gifts: number;
 	/** the page's public path, `/f/…`, shown in mono and opened by View page. */
 	readonly address: string;
+	/** ISO 8601, once its confirm link was opened; null for a page the public has never seen. */
+	readonly publishedAt: string | null;
 	/** when the page ended, ISO 8601; null while it has not. */
 	readonly endedAt: string | null;
 	readonly manageHref: string;
@@ -57,7 +59,9 @@ export function YourFundraisers({ org, account, pages, startHref }: YourFundrais
 							)
 						}
 					>
-						Tell your story and set a goal, then share your page with friends and family.
+						{startHref === null
+							? undefined
+							: 'Tell your story and set a goal, then share your page with friends and family.'}
 					</StateCard>
 				) : (
 					<ul className="sa-cards" aria-label="My campaigns">
@@ -106,7 +110,7 @@ function FundraiserCard({
 				>
 					Manage
 				</a>
-				{state === 'live' || state === 'ended' ? (
+				{page.publishedAt !== null && !page.hidden ? (
 					<a
 						className="ds-btn ds-btn-ghost"
 						href={page.address}

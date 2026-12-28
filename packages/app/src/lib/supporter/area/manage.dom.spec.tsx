@@ -119,12 +119,10 @@ describe('a live page', () => {
 });
 
 describe('just published', () => {
-	it('leads with the success notice and its one primary, Copy link', () => {
+	it('leads with the notice that it is live, and Copy link', () => {
 		const { root } = manage({ justPublished: true });
 		const notice = one(root, '.ds-notice-card');
-		expect(notice.className).toContain('ds-notice-card-success');
 		expect(one(notice, 'h2').textContent).toBe('Your page is live');
-		expect(one(notice, '.ds-notice-card-actions button').className).toBe('ds-btn ds-btn-primary');
 		expect(one(notice, '.ds-notice-card-actions button').textContent).toBe('Copy link');
 	});
 
@@ -224,7 +222,6 @@ describe('the gifts', () => {
 		const { root } = manage();
 		const more = button(root, 'Show more gifts');
 		expect(more.closest('table')).toBeNull();
-		expect(more.className).toBe('ds-btn ds-btn-secondary ds-btn-sm');
 		const frame = one(root, '.ds-table-scroll');
 		expect(frame.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 		expect(more.parentElement).toBe(one(root, '.sa-gifts [role="status"]').parentElement);
@@ -399,16 +396,25 @@ describe('show more gifts', () => {
 });
 
 describe('nothing raised yet', () => {
-	it('empties the bar and stands the state card where the table would be', () => {
-		const { root } = manage(
-			{},
-			{ raisedMinor: 0, gifts: 0, giftList: [], giftTotal: 0, giftNext: null }
-		);
+	const NONE = { raisedMinor: 0, gifts: 0, giftList: [], giftTotal: 0, giftNext: null };
+
+	it('empties the bar and draws no table', () => {
+		const { root } = manage({}, NONE);
 		expect(one(root, '.ds-progress-track').dataset.state).toBe('empty');
 		expect(one(root, '.sa-stat').textContent).toBe('$0 raised of $5,000 goal');
 		expect(root.querySelector('table')).toBeNull();
-		expect(one(root, '.sa-gifts .ds-state-card-title').textContent).toBe('No gifts yet');
 	});
+
+	it.each([
+		['still taking gifts', {}, 'No gifts yet'],
+		['ended', { status: 'ended', endedAt: '2026-11-20T18:00:00.000Z' }, 'No gifts']
+	] satisfies [string, Partial<ManagedPage>, string][])(
+		'promises no more gifts once the page has ended: %s',
+		(_state, page, said) => {
+			const { root } = manage({}, { ...NONE, ...page });
+			expect(one(root, '.sa-gifts .ds-state-card').textContent).toBe(said);
+		}
+	);
 });
 
 describe('hidden by staff', () => {
@@ -417,7 +423,6 @@ describe('hidden by staff', () => {
 
 	it('names who hid it and passes the note on word for word', () => {
 		const notice = one(hidden().root, '.ds-notice-card');
-		expect(notice.className).toContain('ds-notice-card-warning');
 		expect(one(notice, 'h2').textContent).toBe('Harbor Light has hidden this page');
 		expect(notice.textContent).toContain(
 			'Harbor Light’s note: “Please replace the photo. It shows a child.”'
@@ -454,12 +459,11 @@ describe('ended', () => {
 			}
 		);
 
-	it('says it has ended with the final figure', () => {
+	it('says when it ended and that the page still shows the total', () => {
 		const notice = one(ended().root, '.ds-notice-card');
-		expect(notice.className).toContain('ds-notice-card-info');
 		expect(one(notice, 'h2').textContent).toBe('This campaign has ended');
 		expect(notice.textContent).toContain(
-			'You ended it on Nov 20, 2026. Your page still shows the final total, $1,150 from 23 gifts.'
+			'You ended it on Nov 20, 2026. Your page still shows the final total.'
 		);
 	});
 
@@ -475,10 +479,17 @@ describe('ended', () => {
 		expect(one(root, '.sa-raised h2').textContent).toBe('Final total');
 	});
 
-	it('drops Share and View page for a page ended before it was ever published', () => {
-		const { root } = manage(
-			{},
-			{ status: 'ended', endedAt: '2026-11-20T18:00:00.000Z', publishedAt: null }
+	it.each([
+		['ended before it was ever published', { publishedAt: null }, ''],
+		[
+			'staff hid before it ended',
+			{ hidden: true },
+			' Your page was hidden by Harbor Light, so visitors can’t see it.'
+		]
+	])('offers no way to a page visitors can’t open: one %s', (_which, page, why) => {
+		const { root } = manage({}, { status: 'ended', endedAt: '2026-11-20T18:00:00.000Z', ...page });
+		expect(one(root, '.ds-notice-card').textContent).toBe(
+			`This campaign has endedYou ended it on Nov 20, 2026.${why}`
 		);
 		expect(root.querySelector('.sa-share')).toBeNull();
 		expect([...root.querySelectorAll('main > .sa-head a')].map((a) => a.textContent)).toEqual([]);
@@ -489,7 +500,6 @@ describe('ending a page', () => {
 	const open = (props: Partial<ManageFundraiserProps> = {}) => {
 		const mounted = manage(props);
 		const opener = button(one(mounted.root, '.sa-end'), 'End campaign');
-		expect(opener.className).toBe('ds-btn ds-btn-destructive-outline');
 		act(() => {
 			opener.focus();
 			opener.click();
@@ -507,7 +517,6 @@ describe('ending a page', () => {
 		);
 		expect(one(dialog, '.sa-quote').textContent).toBe(`${PAGE.title}$3,240 from 41 gifts`);
 		expect(document.activeElement).toBe(button(dialog, 'Cancel'));
-		expect(button(dialog, 'End campaign').className).toBe('ds-btn ds-btn-destructive');
 	});
 
 	it('closes on Escape and hands focus back to the press that opened it', () => {

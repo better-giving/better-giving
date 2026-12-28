@@ -30,6 +30,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 			status: page.status,
 			hidden: page.hidden,
 			address: href('/f/:slug', { slug: page.slug }),
+			publishedAt: page.publishedAt?.toISOString() ?? null,
 			endedAt: page.endedAt?.toISOString() ?? null,
 			manageHref: href('/fundraise/pages/:id', { id: page.id }),
 			raisedMinor: page.raisedMinor,

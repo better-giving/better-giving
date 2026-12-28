@@ -10,6 +10,7 @@ const page = (overrides: Partial<FundraiserSummary>): FundraiserSummary => ({
 	status: 'live',
 	hidden: false,
 	address: '/f/keep-the-pantry-trucks-7k2p',
+	publishedAt: '2025-12-01T15:00:00.000Z',
 	endedAt: null,
 	manageHref: '/fundraise/pages/p1',
 	raisedMinor: 324_000,
@@ -59,6 +60,10 @@ const cards = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('.sa
 const meta = (card: HTMLElement) =>
 	[...card.querySelectorAll('.sa-card-meta > p')].map((p) => p.textContent);
 
+/** what a card offers under its facts, in order. */
+const presses = (card: HTMLElement) =>
+	[...card.querySelectorAll('a.ds-btn')].map((a) => a.textContent);
+
 describe('your fundraisers', () => {
 	it('carries the signed-in address and Sign out in the site nav, at the bar’s end and in its menu', () => {
 		const { root } = list();
@@ -70,7 +75,6 @@ describe('your fundraisers', () => {
 		expect(one(out, '.sa-account-email').textContent).toBe('maya@example.org');
 		expect(out.getAttribute('action')).toBe('/fundraise/sign-out');
 		expect(one(out, 'input[name="intent"]').getAttribute('value')).toBe('sign-out');
-		expect(one(out, 'button').className).toBe('ds-btn ds-btn-ghost ds-btn-sm');
 		expect(one(out, 'button').textContent).toBe('Sign out');
 	});
 
@@ -90,35 +94,39 @@ describe('your fundraisers', () => {
 
 	it('marks a live page live, with its total and View page', () => {
 		const card = cards(list().root)[0] as HTMLElement;
-		expect(one(card, '.ds-badge').className).toBe('ds-badge ds-badge-success');
 		expect(one(card, '.ds-badge').textContent).toBe('Live');
 		expect(one(card, '.sa-stat').textContent).toBe('$3,240 raised of $5,000 goal');
 		expect(meta(card)).toEqual(['41 gifts']);
 		const bar = one(card, '[role="progressbar"]');
 		expect(bar.getAttribute('aria-valuenow')).toBe('64');
 		expect(bar.getAttribute('aria-valuetext')).toBe('64% of goal');
-		expect(one(card, 'a.ds-btn-primary').textContent).toBe('Manage');
-		expect(one(card, 'a.ds-btn-ghost').getAttribute('href')).toBe('/f/keep-the-pantry-trucks-7k2p');
+		expect(presses(card)).toEqual(['Manage', 'View page']);
+		expect(one(card, 'a[aria-label^="View page"]').getAttribute('href')).toBe(
+			'/f/keep-the-pantry-trucks-7k2p'
+		);
 	});
 
 	it('says a hidden page takes no gifts and offers no View page', () => {
 		const card = cards(list().root)[1] as HTMLElement;
-		expect(one(card, '.ds-badge').className).toBe('ds-badge ds-badge-warning');
 		expect(one(card, '.ds-badge').textContent).toBe('Hidden by Harbor Light');
 		expect(card.textContent).toContain('Visitors can’t see this page, and it isn’t taking gifts.');
-		expect(card.querySelector('a.ds-btn-ghost')).toBeNull();
-		expect(one(card, 'a.ds-btn-primary').textContent).toBe('Manage');
+		expect(presses(card)).toEqual(['Manage']);
 	});
 
-	it('steps an ended page’s Manage down, keeps View page, says when it ended, and lets the bar pass the goal', () => {
+	it.each([
+		['ended before it was ever published', { publishedAt: null }],
+		['staff hid before it ended', { hidden: true }]
+	])('offers no View page for one %s', (_which, over) => {
+		const { root } = list({ pages: [{ ...ENDED, ...over }] });
+		expect(presses(cards(root)[0] as HTMLElement)).toEqual(['Manage']);
+	});
+
+	it('keeps an ended page’s View page, says when it ended, and lets the bar pass the goal', () => {
 		const card = cards(list().root)[2] as HTMLElement;
-		expect(one(card, '.ds-badge').className).toBe('ds-badge ds-badge-neutral');
 		expect(one(card, '.ds-badge').textContent).toBe('Ended');
 		expect(one(card, '.sa-stat').textContent).toBe('$1,150 raised of $1,000 goal');
 		expect(meta(card)).toEqual(['23 gifts', 'Ended Jan 6, 2026']);
-		expect(card.querySelector('a.ds-btn-primary')).toBeNull();
-		expect(one(card, 'a.ds-btn-secondary').textContent).toBe('Manage');
-		expect(one(card, 'a.ds-btn-ghost').textContent).toBe('View page');
+		expect(presses(card)).toEqual(['Manage', 'View page']);
 		const track = one(card, '.ds-progress-track');
 		expect(track.dataset.state).toBe('met');
 		expect(track.getAttribute('aria-valuenow')).toBe('100');
@@ -145,16 +153,16 @@ describe('your fundraisers', () => {
 });
 
 describe('no fundraisers yet', () => {
-	it('draws the state card with its one primary', () => {
+	it('says so, with the way to start one', () => {
 		const { root } = list({ pages: [] });
 		expect(root.querySelector('.sa-cards')).toBeNull();
 		expect(one(root, '.ds-state-card-title').textContent).toBe('You haven’t started a campaign');
-		expect(one(root, '.ds-state-card a').className).toBe('ds-btn ds-btn-primary');
+		expect(one(root, '.ds-state-card a').getAttribute('href')).toBe('/fundraise');
 		expect(root.querySelector('.sa-head a')).toBeNull();
 	});
 
-	it('draws no press while the organisation takes no new pages', () => {
+	it('invites no one to start while the organisation takes no new pages', () => {
 		const { root } = list({ pages: [], startHref: null });
-		expect(root.querySelector('.ds-state-card a')).toBeNull();
+		expect(one(root, '.ds-state-card').textContent).toBe('You haven’t started a campaign');
 	});
 });

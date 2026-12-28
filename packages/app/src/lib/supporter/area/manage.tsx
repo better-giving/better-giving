@@ -15,9 +15,9 @@ import { type SupporterAccount, SupporterShell, type SupporterOrg } from './shel
 //
 // a page staff have hidden keeps working for its supporter — the total, Edit and End — and says who
 // hid it and staff's note word for word, with no Share and no View page, since its address answers
-// nothing for visitors. an ended page keeps Share and View page, since its address still opens the
-// ended page, and loses Edit and End. a page just opened from its confirm link leads with the
-// notice that it is live.
+// nothing for visitors. an ended page loses Edit and End, and keeps Share and View page where its
+// address still opens it. a page just opened from its confirm link leads with the notice that it is
+// live.
 
 /** one of the supporter's pages, as `readOwnFundraiser` reads it, with what the screen links to. */
 export type ManagedPage = {
@@ -80,7 +80,8 @@ export function ManageFundraiser({
 	const state: PageState = pageState(page.status, page.hidden);
 	const badge = statusBadge(state, org.name);
 	const canEnd = state !== 'ended';
-	const shareable = (state === 'live' || state === 'ended') && page.publishedAt !== null;
+	// $lib/server/supporters/view.ts answers not found for a page never published or now hidden.
+	const shareable = page.publishedAt !== null && !page.hidden;
 	const [asking, setAsking] = useState(false);
 	// a card no control opened goes back to End campaign; an end that lands takes that press away
 	// with the card, so the reader goes to the notice saying the page has ended.
@@ -108,8 +109,7 @@ export function ManageFundraiser({
 			{state === 'hidden' ? (
 				<NoticeCard tone="warning" title={`${org.name} has hidden this page`}>
 					Visitors can’t see it, and it isn’t taking gifts.
-					{page.hiddenNote === null ? null : ` ${org.name}’s note: “${page.hiddenNote}”`} You can
-					edit your page.
+					{page.hiddenNote === null ? null : ` ${org.name}’s note: “${page.hiddenNote}”`}
 					{orgContactEmail === null ? null : (
 						<>
 							{' '}
@@ -120,8 +120,12 @@ export function ManageFundraiser({
 			) : null}
 			{state === 'ended' && page.endedAt !== null ? (
 				<NoticeCard tone="info" title="This campaign has ended" ref={endedNotice}>
-					You ended it on {longDay(page.endedAt)}. Your page still shows the final total,{' '}
-					{raisedWords}.
+					You ended it on {longDay(page.endedAt)}.
+					{shareable
+						? ' Your page still shows the final total.'
+						: page.hidden
+							? ` Your page was hidden by ${org.name}, so visitors can’t see it.`
+							: null}
 				</NoticeCard>
 			) : null}
 
@@ -206,6 +210,7 @@ export function ManageFundraiser({
 						total={page.giftTotal}
 						next={page.giftNext}
 						currency={page.currency}
+						ended={state === 'ended'}
 						onShowMore={onShowMoreGifts}
 					/>
 				</section>

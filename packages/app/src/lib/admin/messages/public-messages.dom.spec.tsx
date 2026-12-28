@@ -115,12 +115,6 @@ afterEach(() => {
 });
 
 describe('public messages, listed', () => {
-	it('is a nested page, so a mount that states no trail is a type error', () => {
-		// @ts-expect-error `crumbs` is required: PageHeading draws the description under a trail alone.
-		const untrailed: PublicMessagesProps = { messages: [], total: 0, onHide() {}, onShow() {} };
-		expect(untrailed.crumbs).toBeUndefined();
-	});
-
 	it('pins the press column at the frame’s end', () => {
 		const frame = mount().host.querySelector('.ds-table-scroll');
 

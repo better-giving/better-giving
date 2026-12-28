@@ -569,10 +569,10 @@ describe('the social media boxes', () => {
 		).toEqual([
 			['Facebook', 'facebook', 'facebook.com/'],
 			['LinkedIn', 'linkedin', 'linkedin.com/'],
-			['X (fka Twitter)', 'x', 'x.com/'],
+			['X', 'x', 'x.com/'],
 			['Instagram', 'instagram', 'instagram.com/'],
 			['YouTube', 'youtube', 'youtube.com/'],
-			['Tiktok', 'tiktok', 'tiktok.com/'],
+			['TikTok', 'tiktok', 'tiktok.com/'],
 			['Discord', 'discord', 'discord.com/']
 		]);
 	});

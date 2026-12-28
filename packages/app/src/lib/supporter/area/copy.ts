@@ -119,6 +119,9 @@ export const giftCount = (gifts: number): string =>
 /** the words beside a total: `raised of $5,000 goal`. */
 export const ofGoal = (goal: string): string => `raised of ${goal} goal`;
 
-/** under a list card's bar: `41 gifts`; with none, `No gifts yet`, or `No gifts` once ended. */
+/**
+ * under a list card's bar, and the title of the empty gifts card: `41 gifts`; with none,
+ * `No gifts yet`, or `No gifts` once ended.
+ */
 export const cardGifts = (gifts: number, ended: boolean): string =>
 	gifts > 0 ? giftCount(gifts) : ended ? 'No gifts' : 'No gifts yet';

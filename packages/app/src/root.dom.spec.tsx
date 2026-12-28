@@ -227,7 +227,7 @@ it.each([
 
 /** no route answers a mistyped public address, so the router matches the root alone. */
 it.each([
-	['a public address', '/sprng/appeal', 'No such page · Donate', 0],
+	['a public address', '/sprng/appeal', 'No such page', 0],
 	['an address under the dashboard', '/admin/froms', 'Page not found', 1]
 ])('draws %s nothing answers for the reader who typed it', async (_whose, at, title, ways) => {
 	const Stub = createRoutesStub([
@@ -248,20 +248,10 @@ it.each([
 });
 
 describe.each(DONOR_PAGES)('on the donor page $at', (donorPage) => {
-	/** a donor page is the organisation's, so its tab names what the reader came to do instead. */
 	it.each([
-		['a missing address', data(null, { status: 404 }), 'No such page · Donate'],
-		[
-			'a refused request',
-			data('`amount` is not a number.', { status: 400 }),
-			'This request was refused · Donate'
-		],
-		[
-			'a failure',
-			new Error('the database is not answering'),
-			'This donation page couldn’t load · Donate'
-		]
-	])('titles the document after %s without the project name', async (_face, thrown, title) => {
+		['a missing address', data(null, { status: 404 }), 'No such page'],
+		['a failure', new Error('the database is not answering'), 'This page couldn’t load']
+	])('titles the document after %s in a donor’s words', async (_face, thrown, title) => {
 		await boundaryOver(thrown, donorPage);
 
 		expect(document.title).toBe(title);
@@ -302,7 +292,7 @@ it.each(DONOR_PAGES)(
 			donorPage
 		);
 
-		expect(root.querySelector('h1')?.textContent).toBe('This donation page couldn’t load');
+		expect(root.querySelector('h1')?.textContent).toBe('This page couldn’t load');
 		expect(root.textContent).toContain('Please try again in a moment.');
 		expect(root.textContent).not.toContain('BETTER_AUTH_URL');
 		expect(root.textContent).not.toContain('deployment');

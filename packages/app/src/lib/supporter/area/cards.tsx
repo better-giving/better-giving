@@ -70,13 +70,14 @@ export function StateCard({
 	readonly title: string;
 	readonly heading?: 'h1' | 'h2' | 'h3';
 	readonly action?: ReactNode;
-	readonly children: ReactNode;
+	/** the line under the title, left out where the title and the action already say it. */
+	readonly children?: ReactNode;
 }) {
 	const Heading = heading;
 	return (
 		<div className="ds-state-card">
 			<Heading className="ds-state-card-title">{title}</Heading>
-			<p className="ds-state-card-body">{children}</p>
+			{children === undefined ? null : <p className="ds-state-card-body">{children}</p>}
 			{action === undefined ? null : <div className="ds-state-card-action">{action}</div>}
 		</div>
 	);

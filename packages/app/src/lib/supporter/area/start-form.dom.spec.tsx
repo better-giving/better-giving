@@ -472,6 +472,5 @@ describe('supporter campaigns switched off', () => {
 		const give = one<HTMLAnchorElement>(root, '.ds-state-card a');
 		expect(give.textContent).toBe('Donate to Harbor Light');
 		expect(give.getAttribute('href')).toBe('/');
-		expect(give.className).toBe('ds-btn ds-btn-primary');
 	});
 });

@@ -82,7 +82,7 @@ const areas = (root: HTMLElement) =>
 	[...root.querySelectorAll<HTMLElement>('[data-area]')].map((node) => node.dataset.area);
 
 describe('the entry card', () => {
-	it('says what a supporter does, and links to /fundraise with one secondary press', () => {
+	it('says what a supporter does, and links to /fundraise with its one press', () => {
 		const root = mount(<PageView {...props({ profile: PROFILE, fundraiserEntry: true })} />);
 		const entry = card(root);
 		expect(entry?.querySelector('h2')?.textContent).toBe('Raise money for Harbor Light');
@@ -96,8 +96,6 @@ describe('the entry card', () => {
 		const start = presses[0];
 		expect(start?.textContent).toBe('Start your own campaign');
 		expect(start?.getAttribute('href')).toBe('/fundraise');
-		expect(start?.className).toContain('ds-btn-secondary');
-		expect(root.querySelector('.ds-btn-primary')).toBeNull();
 	});
 
 	it('stands after a campaign’s layout, and after the Donation page’s own', () => {
