@@ -184,7 +184,7 @@ export function GiftDetail({
 
 			{/* the two cards stacked in the column rather than abreast: each holds label and value
 			    rows, and side by side in the measured column neither has the width to read in full. */}
-			<section className="ds-card" aria-labelledby="gift-card-title">
+			<section className="ds-card adm-giftcard" aria-labelledby="gift-card-title">
 				<header className="ds-card-header">
 					<h2 id="gift-card-title">Gift</h2>
 				</header>
@@ -284,7 +284,7 @@ function MatchCard({
 	const filed = match.status === 'filed';
 
 	return (
-		<section className="ds-card" aria-labelledby="match-card-title">
+		<section className="ds-card adm-giftcard" aria-labelledby="match-card-title">
 			{/* the status on the title's first line, the registry's box for a mark beside text that
 			    can wrap. */}
 			<header className="ds-card-header">

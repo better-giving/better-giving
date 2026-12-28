@@ -393,7 +393,7 @@ form {
 .employer-actions {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-	gap: var(--_sp3);
+	gap: var(--_sp2);
 }
 
 /* raw-length-ok: the card's wide breakpoint, as the query below states it. */
@@ -1214,7 +1214,7 @@ form {
 
 /*
  * the pending screen stands its block `--_sp4` from the lead over it and the press under it, a step
- * inside the step's own gap, and its two buttons a step closer than that (`--_sp3`), as one pair:
+ * inside the step's own gap, and its two buttons closer still (`--_sp2`), as one pair:
  * the step's gap negated and the nearer step put back, as `.disclosure + .disclosure` does, so the
  * heading keeps the step's own gap to the lead. the foot's length is spent past the empty challenge
  * box (`.challenge` above), which cancels its own gap.
@@ -1224,7 +1224,7 @@ form {
 }
 
 .takeover:has(> .pledge:not([hidden])):has(.pledge-details:not([hidden])) .foot {
-	margin-block-start: calc(var(--_sp3) - var(--_step-gap));
+	margin-block-start: calc(var(--_sp2) - var(--_step-gap));
 }
 
 /*

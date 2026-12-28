@@ -510,7 +510,7 @@ body {
    width below 30rem like the card's one press, and side by side at their own width from it (below). */
 .gift-presses {
 	display: grid;
-	gap: var(--_sp3);
+	gap: var(--_sp2);
 }
 
 /* a refused filed press, under the press it describes, in the ink the card says a refusal in where no

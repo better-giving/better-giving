@@ -182,9 +182,9 @@
 	   **the step inside a run of one-line statements is the narrowest one this system has, and that
 	   is what makes the run a run.** lines sit as close as the lines of a list, and what holds one
 	   apart from the next is the mark returning to the gutter and the label's full ink — not
-	   distance. the distance is spent on the boundary instead: `.adm-ledger--sections` below is half
-	   again this, and `* + .adm-named` further down is three times it before the gap its own
-	   container adds — so a page squinted at reads as its blocks rather than as one column of rows.
+	   distance. the distance is spent on the boundary instead: `* + .adm-named` further down is
+	   three times it before the gap its own container adds — so a page squinted at reads as its
+	   blocks rather than as one column of rows.
 	   a run of statements spaced any wider than this loses to whatever stands above and below it,
 	   because every step on the page outside a line is wider.
 
@@ -208,8 +208,8 @@
 	   it reads what a line drew rather than what a screen passed, which is why it is stated here
 	   and not in packages/operator/src/components/status/StatusLine.jsx: that component folds a
 	   subject made of one step away and draws no run at all, and it cannot see the line beside it
-	   in any case. `.adm-ledger--sections` is out because its own gap is already the group tier,
-	   wider than this boundary, and states it for every entry. */
+	   in any case. `.adm-ledger--sections` is out because it states one gap for all its
+	   entries. */
 	.adm-ledger:not(.adm-ledger--sections)
 	> li:not(:first-child):has(.adm-status__note, .adm-status__fix, .adm-status__steps),
 	.adm-ledger:not(.adm-ledger--sections)
@@ -221,19 +221,15 @@
 	/* the ledger whose entries are sections rather than lines.
 
 	   an entry here is a block whose contents are the screen's — rows, a numbered procedure, a
-	   form — and several screenfuls separate the first from the last. each entry is a plane on
-	   the page, and a plane's face and edge are decoration by ./tokens.css's measure, so what
-	   tells one entry from the next is the space between them. each entry is one group,
-	   so that space is the group tier, `--admin-gap-groups`: wider than the step between two
-	   fields or two lines inside an entry, which is what a squint needs to read two entries as
-	   two. the readiness list on the form-writing screen is one line per entry and takes none of
-	   this: a line is one statement in a close-set run, and a plane around each would draw a table
-	   nobody asked for.
+	   form. an entry with contents is a plane with a border (`.adm-status--section` below), so the
+	   entries stand `--admin-gap-cards` apart. the readiness list on the form-writing screen is one
+	   line per entry and takes none of this: a line is one statement in a close-set run, and a plane
+	   around each would draw a table nobody asked for.
 
 	   nothing in here draws a rule: an open entry's detail stands under its summary by the panel's
 	   own padding. */
 	.adm-ledger--sections {
-		gap: var(--admin-gap-groups);
+		gap: var(--admin-gap-cards);
 	}
 
 	.adm-status {
@@ -3715,7 +3711,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: end;
-		gap: var(--admin-space-5);
+		gap: var(--admin-space-4);
 	}
 
 	/* a plain link among presses: its tap area is a press's, and its drawn box stays the word's. */
@@ -5343,6 +5339,12 @@
 		min-inline-size: 0;
 		grid-template-columns: minmax(0, 1fr);
 	}
+	/* two cards, each alone or in the form that saves it, closer than the rest of the stack. */
+	.adm-stack
+		> :is(.adm-edit-card, :has(> .adm-edit-card))
+		+ :is(.adm-edit-card, :has(> .adm-edit-card)) {
+		margin-block-start: calc(var(--admin-gap-cards) - var(--admin-space-8));
+	}
 	.adm-edit-card > .adm-stack > .adm-fieldset,
 	.adm-edit-card > .adm-stack > .adm-fieldset + * {
 		margin-block-start: 0;
@@ -5633,6 +5635,16 @@
 		gap: var(--admin-space-4);
 	}
 
+	/* a settings section's cards, closer than the registry has them. */
+	.adm-settings {
+		gap: var(--admin-gap-cards);
+	}
+
+	/* Discard and Save changes in a page editor's card, closer than the registry has them. */
+	.adm-savepair {
+		gap: var(--admin-space-4);
+	}
+
 	/* a settings section's card keeps to the section's column. `.adm-settings` is the registry's
 	   `ds-settings` grid (`SettingsLayout` in packages/operator/src/components/shell/SettingsLayout.jsx),
 	   whose every child is a `ds-card`. the column is a track sized by its items, and a card clips
@@ -5665,8 +5677,8 @@
 	/* the step a card takes under what stands before it in a column. the column gaps everything it
 	   holds by one step, and at that step a sentence between the heading block and the first card
 	   stands as near the box as it does the heading it belongs to. `--admin-space-6` on top of the
-	   gap puts the sentence with the heading: one step above it, two below. whatever stands under a
-	   card takes half that, so two boxes stand further apart than the parts inside either.
+	   gap puts the sentence with the heading: one step above it, two below. what stands under a card
+	   takes half that, but another card stands `--admin-gap-cards` from it: each has its border.
 
 	   a card inside the `<form>` that saves it is still a card, which is what the `:has` is for: an
 	   editor draws one form per card, so what the column holds as a sibling is the form. an `h1`
@@ -5680,6 +5692,13 @@
 
 	.adm-stack > :is(.adm-card, :has(> .adm-card)) + :not(dialog) {
 		margin-block-start: var(--admin-space-4);
+	}
+
+	/* two cards, one right after the other. the gift screen's two are the registry's card and not
+	   `.adm-card`, so `.adm-giftcard` marks them. */
+	.adm-stack > .adm-giftcard + .adm-giftcard,
+	.adm-stack > :is(.adm-card, :has(> .adm-card)) + :is(.adm-card, :has(> .adm-card)) {
+		margin-block-start: calc(var(--admin-gap-cards) - var(--admin-space-6));
 	}
 
 	.adm-stack {
@@ -5753,7 +5772,7 @@
 
 	.adm-list {
 		display: grid;
-		gap: var(--admin-space-5);
+		gap: var(--admin-gap-cards);
 	}
 
 	/* a sequence a reader follows in order, and one of the two lists an operator screen draws its
@@ -5781,7 +5800,7 @@
 	   the card's own padding is the card body's step, and its gap the step between blocks. */
 	.adm-dash {
 		display: grid;
-		gap: var(--admin-space-6);
+		gap: var(--admin-gap-cards);
 	}
 
 	/* a card is as tall as the taller one in its row, and what it holds stays at its top. */
@@ -6276,10 +6295,12 @@
 	/* a card's footer of presses, each on its own form or a link (the employer match card,
 	   packages/app/src/lib/admin/donations/gift-detail.tsx). under the middle breakpoint a column of
 	   full-width presses, as a phone's thumb wants them; from it one row, each press its label's
-	   width on one line. */
+	   width on one line. a refusal there stands over the row, from its own press's start to the
+	   row's end, so the presses stay together. */
 	.adm-cardpresses {
 		flex-direction: column;
 		align-items: stretch;
+		gap: var(--admin-space-4);
 	}
 
 	.adm-cardpresses > * {
@@ -6304,22 +6325,31 @@
 
 	@media (min-width: 44rem) {
 		.adm-cardpresses {
-			flex-direction: row;
-			flex-wrap: wrap;
-			align-items: end;
+			display: grid;
+			grid-template-columns: repeat(2, max-content) minmax(0, 1fr);
+			row-gap: 0;
 		}
 
-		.adm-cardpresses > * {
-			inline-size: auto;
-		}
-
+		.adm-cardpresses > :has(> .adm-pressanswer),
 		.adm-cardpresses .adm-pressanswer {
-			justify-items: start;
-			max-inline-size: var(--admin-measure-rail);
+			display: contents;
 		}
 
 		.adm-cardpresses .adm-btn {
+			grid-row: 2;
+			justify-self: start;
+			inline-size: auto;
 			white-space: nowrap;
+		}
+
+		.adm-cardpresses .adm-pressanswer > :nth-last-child(2) {
+			grid-row: 1;
+			grid-column: 1 / -1;
+			margin-block-end: var(--admin-space-4);
+		}
+
+		.adm-cardpresses > :nth-child(2) > .adm-pressanswer > :nth-last-child(2) {
+			grid-column: 2 / -1;
 		}
 
 		/* the elements whose arrangement changes here rather than at the shell's width: a paired
@@ -6672,7 +6702,7 @@
 	.adm-connect__answers {
 		display: grid;
 		grid-template-columns: 1fr 2fr;
-		gap: var(--admin-space-5);
+		gap: var(--admin-space-4);
 	}
 
 	.adm-connect__answers > * {
@@ -6774,6 +6804,11 @@
 		display: grid;
 		align-content: start;
 		gap: var(--admin-space-7);
+	}
+
+	/* the settings column holds only cards: the settings, then the sites the form may stand on. */
+	.adm-formedit__settings {
+		gap: var(--admin-gap-cards);
 	}
 
 	.adm-formedit__settings > *,
@@ -7097,7 +7132,7 @@
 	/* the two figures over the list: one column on a phone, abreast from the middle breakpoint. */
 	.adm-donors__cards {
 		display: grid;
-		gap: var(--admin-space-6);
+		gap: var(--admin-gap-cards);
 	}
 
 	@media (min-width: 44rem) {

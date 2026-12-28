@@ -683,8 +683,8 @@
 
 		   a 4px base in rem, thirteen steps. density is high by intent: thirteen setting rows
 		   and a six-column table fit one scroll, so these screens lean on 4 through 6 and
-		   reserves 9 and above for section separation. the three named gaps after the steps are
-		   the squint tiers ./adm.css's fields section states, each one a step of the scale. */
+		   reserves 9 and above for section separation. the first three named gaps after the steps
+		   are the squint tiers ./adm.css's fields section states, each one a step of the scale. */
 		--admin-space-0: 0;
 		--admin-space-1: 0.125rem;
 		--admin-space-2: 0.25rem;
@@ -705,10 +705,15 @@
 		   `-groups`, so moving the tier here fails there until the moat follows. the field tier is
 		   `-items` inside a group and `--admin-space-6` between fields on a stack, where the run has
 		   no name over it. a section break is two of `--admin-space-7`, one from each section, and
-		   names no gap. */
+		   names no gap.
+
+		   `-cards` is apart from the tiers: it is the gap between two groups that each have a border.
+		   the border already shows where one ends, so they need less space than two groups without
+		   one. */
 		--admin-gap-inside: var(--admin-space-3);
 		--admin-gap-items: var(--admin-space-7);
 		--admin-gap-groups: var(--admin-space-9);
+		--admin-gap-cards: var(--admin-space-5);
 
 		/* ---- radius --------------------------------------------------------------------
 
