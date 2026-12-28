@@ -23,6 +23,12 @@ function campaign(content: Partial<Page> = {}): Page {
 const tier = { amountMinor: 2500, buys: 'a week of meals' };
 const question = { question: 'Is it deductible?', answer: story(10) as NonNullable<Page['story']> };
 const photo = { imageId: PHOTO, alt: null };
+const video = {
+	videoId: 'dQw4w9WgXcQ',
+	title: 'A winter night',
+	durationSeconds: 192,
+	posterImageId: PHOTO
+};
 
 describe('the layout two measures pick', () => {
 	it('is 320 characters of story and 4 extras', () => {
@@ -100,12 +106,18 @@ describe('the layout two measures pick', () => {
 		expect(thresholdLayout(900, 3)).toBe('letter');
 	});
 
-	it('counts tiers, questions and the photos beside the cover as extras, and not the cover', () => {
+	it('counts tiers, questions, videos and the photos beside the cover as extras, and not the cover', () => {
 		const shape = campaignShape(
-			campaign({ hero: photo, tiers: [tier], faq: [question], photos: [photo, photo] }),
+			campaign({
+				hero: photo,
+				tiers: [tier],
+				faq: [question],
+				photos: [photo, photo],
+				videos: [video, video]
+			}),
 			noLogo
 		);
-		expect(shape).toMatchObject({ extras: 4, layout: 'feature' });
+		expect(shape).toMatchObject({ extras: 6, layout: 'feature' });
 	});
 
 	it('starts a fresh campaign as the card', () => {

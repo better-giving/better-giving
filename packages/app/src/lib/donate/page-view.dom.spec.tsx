@@ -30,6 +30,13 @@ const question = {
 	answer: words('Yes. Choose Monthly in the box.')
 };
 
+const video = (videoId: string, title: string) => ({
+	videoId,
+	title,
+	durationSeconds: null,
+	posterImageId: PHOTO
+});
+
 /** a campaign holding `content` beside the defaults. */
 const campaign = (content: Partial<Page> = {}): Page => ({ ...defaultCampaign(), ...content });
 
@@ -214,6 +221,23 @@ describe('the sections each layout draws, in order', () => {
 		expect(root.querySelector('[data-area="photos"] [data-shape="strip"]')).not.toBeNull();
 		expect(root.querySelector('[data-area="faq"] details')).not.toBeNull();
 	});
+
+	it.each([
+		['letter', campaign({ ...LETTER, tiers: [] })],
+		['feature', FEATURE]
+	] as const)(
+		'the %s’s videos: straight after the story, in the order they are held',
+		(layout, page) => {
+			const videos = [video('9bZkp7q19f0', 'Second filmed'), video('dQw4w9WgXcQ', 'First filmed')];
+			const root = mount(<PageView {...props('campaign', { ...page, videos })} />);
+			const drawn = areas(root);
+			expect(layoutOf(root)).toBe(layout);
+			expect(drawn[drawn.indexOf('story') + 1]).toBe('videos');
+			expect(
+				[...root.querySelectorAll('[data-area="videos"] figcaption')].map((one) => one.textContent)
+			).toEqual(['Second filmed', 'First filmed']);
+		}
+	);
 
 	it('the Donation page: title, box and About us', () => {
 		const root = mount(<PageView {...props('donation_page', defaultDonationPage())} />);

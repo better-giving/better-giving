@@ -7,7 +7,7 @@ import {
 	DonationPageGivingCard,
 	DonationPageSettingsCard
 } from '$lib/admin/page-edit/donation-page-cards';
-import { DonationPageVideosCard } from '$lib/admin/page-edit/videos-card';
+import { VideosCard } from '$lib/admin/page-edit/videos-card';
 import { ResetCard, UnreadablePage } from '$lib/admin/page-edit/page-presses';
 import { PageLinks } from '$lib/admin/page-edit/home-page-links';
 import { screenTitle } from '$lib/admin/screen-title';
@@ -106,7 +106,14 @@ export async function action({ context, request }: Route.ActionArgs) {
 		case VIDEO_FORMS.add:
 		case VIDEO_FORMS.move:
 		case VIDEO_FORMS.remove:
-			return answerVideoPress(db, context.get(platform).env, pressed, body, NO_DONATION_PAGE);
+			return answerVideoPress(
+				db,
+				context.get(platform).env,
+				target,
+				pressed,
+				body,
+				NO_DONATION_PAGE
+			);
 		default:
 			return saveDonationPageSection(db, target, pressed, body, NO_DONATION_PAGE);
 	}
@@ -133,7 +140,7 @@ export default function DonationPageEditPage({ loaderData }: Route.ComponentProp
 				<>
 					<DonationPageGeneralCard seed={loaderData.seeds.general} version={version} />
 					<DonationPageAboutCard seed={loaderData.seeds.about} version={version} />
-					<DonationPageVideosCard seed={loaderData.seeds.videos} />
+					<VideosCard seed={loaderData.seeds.videos} />
 					<DonationPageGivingCard seed={loaderData.seeds.giving} version={version} />
 					<DonationPageSettingsCard seed={loaderData.seeds.settings} version={version} />
 				</>

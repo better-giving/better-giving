@@ -66,9 +66,18 @@ function fixture(state: PageState = 'never_published'): Loaded {
 		},
 		deployer: true,
 		unreadable: false,
+		qr:
+			state === 'live' || state === 'ended'
+				? {
+						address: 'https://give.example.org/winter-coat-drive',
+						fileId: 'winter-coat-drive',
+						logo: null
+					}
+				: null,
 		seeds: {
 			general: { boxes: { name: 'Winter coat drive', slug: 'winter-coat-drive' } },
 			media: { boxes: { hero_image_id: '', share_message: '' }, hero: null, story: BLANK_STORY },
+			videos: { videos: [], count: 0, cap: 6 },
 			goal: { boxes: { goal_mode: 'none', goal_amount: '' }, currency: 'USD' },
 			giving: {
 				boxes: { min_minor: '1', max_minor: '10,000', amount: ['25'], amount_label: [''] },
@@ -264,6 +273,7 @@ describe('the edit page as it opens', () => {
 		).toEqual([
 			'General',
 			'Story',
+			'Videos',
 			'Goal',
 			'Gift amounts',
 			'Donation box',
@@ -355,6 +365,17 @@ describe('the edit page as it opens', () => {
 		expect(chosen()).toBe('General, unsaved changes');
 		await press(button('Discard', card('Story')));
 		expect(chosen()).toBe('General');
+	});
+});
+
+describe('the QR code', () => {
+	it('is drawn in Settings, for the campaign’s own address', async () => {
+		drawn = fixture('live');
+		await screen();
+
+		const code = card('QR code');
+		expect(panelOf(tabs()[2] as HTMLElement).contains(code)).toBe(true);
+		expect(code.textContent).toContain('Campaign: https://give.example.org/winter-coat-drive');
 	});
 });
 

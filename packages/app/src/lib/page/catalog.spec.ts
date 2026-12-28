@@ -273,12 +273,15 @@ describe('videos', () => {
 		...rest
 	});
 
-	it('the Home page holds them in their order, a length known or not', () => {
-		const input = page({
-			videos: [video('dQw4w9WgXcQ'), video('9bZkp7q19f0', { durationSeconds: null })]
-		});
-		expect(parsePage('donation_page', input)).toEqual({ ok: true, page: input });
-	});
+	it.each(['donation_page', 'campaign'] as const)(
+		'a %s holds them in their order, a length known or not',
+		(type) => {
+			const input = page({
+				videos: [video('dQw4w9WgXcQ'), video('9bZkp7q19f0', { durationSeconds: null })]
+			});
+			expect(parsePage(type, input)).toEqual({ ok: true, page: input });
+		}
+	);
 
 	it('reads a stored Donation page without the field as holding none', () => {
 		const read = parsePage('donation_page', page());
@@ -290,7 +293,7 @@ describe('videos', () => {
 		expect(parsePage('donation_page', page({ videos: seven }))).toEqual({
 			ok: false,
 			path: ['videos'],
-			message: `the Home page holds at most ${VIDEOS_MAX} videos`
+			message: `a page holds at most ${VIDEOS_MAX} videos`
 		});
 	});
 
@@ -317,14 +320,6 @@ describe('videos', () => {
 	])('refuses %s', (_, change, key) => {
 		const read = parsePage('donation_page', page({ videos: [video('dQw4w9WgXcQ', change)] }));
 		expect(read).toMatchObject({ ok: false, path: ['videos', 0, ...(key === '' ? [] : [key])] });
-	});
-
-	it('a campaign holds none', () => {
-		expect(parsePage('campaign', page({ videos: [] }))).toEqual({
-			ok: false,
-			path: ['videos'],
-			message: 'a campaign has no videos; only the Home page does'
-		});
 	});
 });
 

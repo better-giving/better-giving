@@ -4164,7 +4164,7 @@
 		color: var(--admin-ink-2);
 	}
 
-	/* the Donation page's videos in the order donors see them
+	/* a page's videos in the order donors see them
 	   (packages/app/src/lib/admin/page-edit/videos-card.tsx): a row is the stored poster, the title,
 	   which is the link out, over its length, and the row's presses. the list is edged on the card's own
 	   surface rather than filled, so the quiet meta line stands on step 1. a row of this shape is
@@ -5322,6 +5322,9 @@
 		box-sizing: border-box;
 		min-block-size: var(--admin-field-height);
 	}
+	.adm-edit-card .adm-field > .adm-actions > .adm-btn {
+		min-block-size: var(--admin-field-height);
+	}
 	.adm-edit-card .adm-placed:has(.adm-placed__empty) > .adm-actions,
 	.adm-edit-card .adm-placed__empty {
 		grid-area: 1 / 1;
@@ -5472,9 +5475,6 @@
 		.adm-edit-card .adm-datebox__chunk[role='spinbutton'] {
 			min-inline-size: var(--admin-touch-min);
 			padding-block: max(var(--admin-space-1), (var(--admin-touch-min) - 1lh) / 2);
-		}
-		.adm-edit-card .adm-videoadd .adm-actions > .adm-btn {
-			min-block-size: var(--admin-touch-min);
 		}
 		.adm-edit-header {
 			display: grid;

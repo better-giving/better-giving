@@ -1,10 +1,10 @@
 // which whole layout a campaign is drawn in, picked from what its content holds and never by the
-// organisation: there is no layout to choose, only words, photos, tiers and questions to add. a
-// fresh campaign is the card, and the page grows into the letter and the feature as content is
-// added.
+// organisation: there is no layout to choose, only words, photos, videos, tiers and questions to
+// add. a fresh campaign is the card, and the page grows into the letter and the feature as content
+// is added.
 //
 // two measures decide it. `storyLength` is the story's plain text, counted in characters. `extras`
-// counts the impact tiers, the questions and the photos beside the cover photo.
+// counts the impact tiers, the questions, the videos and the photos beside the cover photo.
 //
 // - card: a story of at most `STORY_THRESHOLD` characters and no extras.
 // - letter: a longer story, or one to three extras.
@@ -54,9 +54,12 @@ export function storyLength(page: Pick<Page, 'story'>): number {
 	return page.story === undefined ? 0 : plainText(page.story).trim().length;
 }
 
-/** the tiers, the questions and the photos beside the cover. */
-export function extrasOf(page: Pick<Page, 'tiers' | 'faq' | 'photos'>): number {
-	return (page.tiers?.length ?? 0) + (page.faq?.length ?? 0) + (page.photos?.length ?? 0);
+/** the tiers, the questions, the videos and the photos beside the cover. */
+export function extrasOf(page: Pick<Page, 'tiers' | 'faq' | 'photos' | 'videos'>): number {
+	return [page.tiers, page.faq, page.photos, page.videos].reduce(
+		(count, held) => count + (held?.length ?? 0),
+		0
+	);
 }
 
 /** the layout two measures pick. */

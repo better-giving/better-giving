@@ -9,13 +9,13 @@
 // value is a plain string, a number, a photo's stored id, a YouTube video's id or a rich-text
 // document.
 //
-// a campaign holds every key but the Donation page's own: `videos`, and the organisation's
-// `mission`, `vision` and `bannerImageId`. the Donation page holds only those, its heading,
-// its share message and its switches, so a key only the other holds is refused on each. a section
-// with nothing in it — no tiers, a blank story, no goal — is accepted and leaves itself out at
-// render. top-level keys the database reads are ./keys.ts's;
-// `$lib/server/db/schema.ts` checks the same names. a page's donation settings, a campaign's name
-// and its link are not here: they are the owned form row's columns and the page row's.
+// a campaign holds every key but the Donation page's own: the organisation's `mission`, `vision` and
+// `bannerImageId`. the Donation page holds only those, its heading, its videos, its share message
+// and its switches, so a key only the other holds is refused on each. a section with nothing in it
+// — no tiers, a blank story, no goal — is accepted and leaves itself out at render. top-level keys
+// the database reads are ./keys.ts's; `$lib/server/db/schema.ts` checks the same names. a page's
+// donation settings, a campaign's name and its link are not here: they are the owned form row's
+// columns and the page row's.
 //
 // the rule reads shape only and never the page's data: nothing here looks up a program, a goal's
 // progress or the organisation.
@@ -70,7 +70,7 @@ export type Photo = z.infer<typeof photo>;
 const DURATION = 'a video’s length is a whole number of seconds above zero, or null where unknown';
 
 /**
- * a YouTube video on the Donation page, as the Videos card added it ($lib/server/pages/videos.ts):
+ * a YouTube video on a page, as the Videos card added it ($lib/server/pages/videos.ts):
  * its id, and the title, length and poster read from YouTube then and stored, so drawing the page
  * asks YouTube for nothing. the poster is a stored image like a photo, served from `imageSrc`.
  */
@@ -160,7 +160,6 @@ const CAMPAIGN_ONLY = [
 
 /** the keys only the Donation page holds, as a refusal names each. */
 const DONATION_PAGE_ONLY = [
-	['videos', 'videos'],
 	['mission', 'mission'],
 	['vision', 'vision'],
 	['bannerImageId', 'wide banner']
@@ -222,7 +221,7 @@ const pageDocument = (type: PageType) =>
 			// array order is the order the page draws them in.
 			videos: z
 				.array(video)
-				.max(VIDEOS_MAX, { error: `the Home page holds at most ${VIDEOS_MAX} videos` })
+				.max(VIDEOS_MAX, { error: `a page holds at most ${VIDEOS_MAX} videos` })
 				.optional(),
 			mission: statement('mission').optional(),
 			vision: statement('vision').optional(),

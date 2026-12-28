@@ -37,7 +37,7 @@ export function contentCatalog() {
 	return {
 		content,
 		layout: {
-			description: `A campaign is drawn in one of three layouts, picked from its content and never set: the card for a story of at most ${STORY_THRESHOLD} characters and nothing else; the letter for a longer story, or one to ${FEATURE_EXTRAS - 1} tiers, questions and photos beside the cover counted together; the feature for ${FEATURE_EXTRAS} or more. The donation page is drawn as the feature for ${FEATURE_EXTRAS} or more videos and donor messages, any number of messages counting as one, and as the letter otherwise; its layout is never set.`,
+			description: `A campaign is drawn in one of three layouts, picked from its content and never set: the card for a story of at most ${STORY_THRESHOLD} characters and nothing else; the letter for a longer story, or one to ${FEATURE_EXTRAS - 1} tiers, questions, videos and photos beside the cover counted together; the feature for ${FEATURE_EXTRAS} or more. A campaign’s videos are added on it in the dashboard, so no content key holds them. The donation page is drawn as the feature for ${FEATURE_EXTRAS} or more videos and donor messages, any number of messages counting as one, and as the letter otherwise; its layout is never set.`,
 			story_threshold: STORY_THRESHOLD,
 			feature_extras: FEATURE_EXTRAS
 		},

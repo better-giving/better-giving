@@ -1,4 +1,5 @@
 import { groupedEntry } from '../../forms/amounts';
+import type { Page as PageDocument } from '../../page/catalog';
 import type {
 	CampaignGeneralSeed,
 	CampaignGoalSeed,
@@ -38,6 +39,11 @@ const DONATION_PAGE_ADDRESS = '/';
 const placed = (imageId: string | undefined): PlacedPhoto | null =>
 	imageId === undefined ? null : { imageId, src: imageSrc(imageId) };
 
+function videoSeed(content: Pick<PageDocument, 'videos'>): VideoCardSeed {
+	const videos = shownVideos(content.videos);
+	return { videos, count: videos.length, cap: VIDEOS_MAX };
+}
+
 /**
  * a campaign's cards' seeds. what the site can take is read off `origin`, the origin the request
  * arrived on (`readEditorSettings`).
@@ -50,6 +56,7 @@ export async function readCampaignEditSeeds(
 ): Promise<{
 	general: CampaignGeneralSeed;
 	media: CampaignMediaSeed;
+	videos: VideoCardSeed;
 	goal: CampaignGoalSeed;
 	giving: CampaignGivingSeed;
 	benefit: CampaignBenefitSeed;
@@ -74,6 +81,7 @@ export async function readCampaignEditSeeds(
 			hero: placed(content.hero?.imageId),
 			story: content.story ?? BLANK_STORY
 		},
+		videos: videoSeed(content),
 		goal: {
 			boxes: {
 				goal_mode: content.goalSmart ? 'smart' : content.goalMinor === undefined ? 'none' : 'fixed',
@@ -136,7 +144,6 @@ export async function readDonationPageEditSeeds(
 	videos: VideoCardSeed;
 }> {
 	const content = readableContent(row);
-	const videos = shownVideos(content.videos);
 	const read = await readEditorSettings(db, env, row, origin);
 	return {
 		general: {
@@ -157,7 +164,7 @@ export async function readDonationPageEditSeeds(
 			currency: read.currency
 		},
 		settings: donationBox(read),
-		videos: { videos, count: videos.length, cap: VIDEOS_MAX }
+		videos: videoSeed(content)
 	};
 }
 

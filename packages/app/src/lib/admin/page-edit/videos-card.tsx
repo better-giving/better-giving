@@ -20,10 +20,10 @@ import {
 } from '$lib/page/videos';
 import { formRefusal, useScreenAnswer } from './section-card';
 
-// Videos, on the Donation page's edit screen between About us and Gift amounts: the YouTube
-// videos the page shows, in order. unlike the section cards (./section-card.tsx) it has no Save:
-// Add video, Move up, Move down and Remove each post to the screen's one action at once
-// ($lib/server/pages/videos.ts) and write the page, which donors see at once.
+// Videos, on the Donation page's edit screen after About us and on a campaign's after its story: the
+// YouTube videos the page shows, in order. unlike the section cards (./section-card.tsx) it has no
+// Save: Add video, Move up, Move down and Remove each post to the screen's one action at once
+// ($lib/server/pages/videos.ts) and write the page, which donors see at once where it is published.
 //
 // Add video is a conform form, so a link that is no YouTube video is refused before it is sent;
 // the server's refusals come back under the same box. while it is out the box is read-only and the
@@ -82,7 +82,7 @@ function useVideoWrite() {
 	};
 }
 
-export function DonationPageVideosCard({ seed }: { readonly seed: VideoCardSeed }) {
+export function VideosCard({ seed }: { readonly seed: VideoCardSeed }) {
 	const id = useId();
 	const answer = useScreenAnswer();
 	const [form, fields] = useAdminForm(ADD, answer, { defaultValue: { video_link: '' } });
@@ -180,7 +180,7 @@ export function DonationPageVideosCard({ seed }: { readonly seed: VideoCardSeed 
 					)}
 				</p>
 				{videos.length === 0 ? null : (
-					<ol className="adm-videos" aria-label="Videos on your Home page">
+					<ol className="adm-videos" aria-label="Videos on your page">
 						{videos.map((video, at) => (
 							<VideoRow
 								key={video.videoId}

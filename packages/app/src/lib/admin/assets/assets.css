@@ -1,7 +1,7 @@
-/* the Assets screen (../../../routes/_app.admin.assets.tsx): the QR code (./qr-code.tsx).
-   read into the `layout` layer by ../../../app.css. */
+/* the QR code (./qr-code.tsx), on the Assets screen (../../../routes/_app.admin.assets.tsx) and on a
+   campaign's edit page. read into the `layout` layer by ../../../app.css. */
 @layer layout {
-	/* the code is the page's only group, so it stands on the page with no box around it. */
+	/* on Assets the code is the page's only group, so it stands on the page with no box around it. */
 	.adm-assets > .adm-card {
 		align-content: start;
 		padding: 0;
