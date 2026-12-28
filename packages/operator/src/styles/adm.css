@@ -2617,6 +2617,12 @@
 		margin-block-start: var(--admin-space-6);
 	}
 
+	/* the box a picked choice opens is the rest of that question, so it stands the stack's own step
+	   under the group, with no moat between them. */
+	.adm-stack > .adm-fieldset ~ .adm-chosen-box {
+		margin-block-start: 0;
+	}
+
 	/* a group inside a group is moated, for the same reason: the inner group's last box and the box
 	   that follows the inner group would otherwise stand the group's own step apart, and the box
 	   after it would read as one more box of the inner group. the moat is `--admin-gap-groups`, the

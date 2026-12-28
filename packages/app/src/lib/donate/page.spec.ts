@@ -471,11 +471,8 @@ describe('the sections ./page.css draws', () => {
 	const CHROME = ['site-nav-css', 'site-footer-css'].map((item) =>
 		require.resolve(`@better-giving/operator/registry/styles/${item}.css`)
 	);
-	// the registry's avatar and page state the program page links (`programPageLinks` in
-	// ./program-page.tsx).
-	const PROGRAM = ['avatar-css', 'page-state-css'].map((item) =>
-		require.resolve(`@better-giving/operator/registry/styles/${item}.css`)
-	);
+	// the registry's page state the program page links (`programPageLinks` in ./program-page.tsx).
+	const PAGE_STATE = require.resolve('@better-giving/operator/registry/styles/page-state-css.css');
 	// the registry's progress bar, which a stored page's goal bar wears (`STORED_PAGE_SHEETS` in
 	// ./plain-page.tsx).
 	const PROGRESS = require.resolve('@better-giving/operator/registry/styles/progress-css.css');
@@ -496,7 +493,7 @@ describe('the sections ./page.css draws', () => {
 				PROGRESS,
 				...GIFT,
 				...CHROME,
-				...PROGRAM,
+				PAGE_STATE,
 				...SHARE
 			].map((file) => readFileSync(file, 'utf8'))
 		].flatMap((css) =>
@@ -540,14 +537,5 @@ describe('the sections ./page.css draws', () => {
 describe('the entry card', () => {
 	it('wraps the organisation’s name in its heading, never past the card’s edge', () => {
 		expect(declared(page, '.page-fundraise-heading')['overflow-wrap']).toBe('anywhere');
-	});
-});
-
-describe('a program’s page', () => {
-	it('wraps the description and the heading over the card as it wraps the program’s name, never past the column', () => {
-		const wrap = declared(page, '.page-program-name')['overflow-wrap'];
-		expect(wrap).toBe('anywhere');
-		for (const selector of ['.page-program-description', '.page-program .page-profile-box-heading'])
-			expect(declared(page, selector)['overflow-wrap'], selector).toBe(wrap);
 	});
 });

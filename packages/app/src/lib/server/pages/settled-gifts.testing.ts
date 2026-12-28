@@ -89,6 +89,8 @@ export type NoteGiftOver = {
 	/** a fixed address makes the gifts one donor; left out, each gift is its own donor. */
 	readonly email?: string;
 	readonly receivedAt?: Date;
+	/** the program the gift credits; left out, none. */
+	readonly programId?: string;
 };
 
 /**
@@ -107,7 +109,8 @@ export async function noteGift(
 		firstName = 'Ada',
 		lastName = 'Okafor',
 		email,
-		receivedAt = new Date('2026-09-10T11:00:00.000Z')
+		receivedAt = new Date('2026-09-10T11:00:00.000Z'),
+		programId
 	}: NoteGiftOver = {}
 ): Promise<{ txn: string; donationId: string }> {
 	sequence += 1;
@@ -143,7 +146,7 @@ export async function noteGift(
 		noteOnPage,
 		benefit: null,
 		tribute: null,
-		programId: null
+		programId: programId ?? null
 	});
 	if (!recorded.ok) throw new Error(`the fixture gift was not recorded: ${recorded.detail}`);
 	if (!settles) return { txn, donationId };
@@ -388,16 +391,17 @@ export async function closeDispute(
 }
 
 /**
- * a monthly commitment of `amountMinor` authorized through `formId`, and its first `charges`
- * collections, each delivered and settled as the processor reports it.
+ * a monthly commitment of `amountMinor` authorized through `formId`, crediting `programId`, and its
+ * first `charges` collections, each delivered and settled as the processor reports it.
  */
 export async function repeatingGift(
 	db: Db,
 	formId: string,
 	amountMinor: number,
-	charges: number
+	charges: number,
+	programId: string | null = null
 ): Promise<void> {
-	const collect = await repeatingSeries(db, formId, amountMinor);
+	const collect = await repeatingSeries(db, formId, amountMinor, programId);
 	for (let charge = 1; charge <= charges; charge += 1) {
 		await collect(new Date(Date.UTC(2026, 7 + charge, 3, 12)));
 	}
@@ -411,7 +415,8 @@ export async function repeatingGift(
 export async function repeatingSeries(
 	db: Db,
 	formId: string,
-	amountMinor: number
+	amountMinor: number,
+	programId: string | null = null
 ): Promise<(at: Date) => Promise<void>> {
 	sequence += 1;
 	const contactId = crypto.randomUUID();
@@ -436,7 +441,7 @@ export async function repeatingSeries(
 		],
 		note: undefined,
 		tribute: null,
-		programId: null,
+		programId,
 		occurredAt: new Date('2026-08-01T09:00:00.000Z')
 	});
 	if (!written.ok) throw new Error(`the authorized gift was not written: ${written.detail}`);

@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { MAX_FORM_NAME } from '$lib/forms/input-schema';
+import { MAX_FORM_NAME, readGoal } from '$lib/forms/input-schema';
+import { PROGRAM_GOAL_MODES, type ProgramGoalMode } from './fields';
 
 // what one box of a cause may hold, in the one place a server parser and a browser may both import
 // from.
@@ -11,9 +12,8 @@ import { MAX_FORM_NAME } from '$lib/forms/input-schema';
 // client's — it would refuse a value the server accepts, with no way for anyone to tell which of
 // the two was right.
 //
-// every rule here is field-level and there is no cross-field check, which is the whole of what
-// makes this file short next to the form's: a cause is a name and a sentence, and neither is
-// measured against the other.
+// every rule here is field-level but one: the goal's amount is read only where the goal is a fixed
+// one (`fixedGoalRule`).
 //
 // the two-stage shape `$lib/forms/input-schema.ts`'s header argues applies unchanged — a clean
 // stage is `parse`d and this limits stage is `safeParse`d over its output, in
@@ -54,10 +54,10 @@ export const REQUIRED = 'required';
  * point: both are a name a fundraiser types for a thing a donor sees, and two numbers for one
  * decision is how they come to disagree.
  *
- * `.prefault('')` on both, for the reason `$lib/forms/input-schema.ts` gives: conform strips an
- * empty box to `undefined`, and a bare `z.string()` meeting that pushes an issue about a type in
- * front of an operator whose box is simply blank. `''` is what an untouched box submits, so the
- * prefaulted value meets the same checks a cleared box does.
+ * `.prefault('')` on each text box, for the reason `$lib/forms/input-schema.ts` gives: conform
+ * strips an empty box to `undefined`, and a bare `z.string()` meeting that pushes an issue about a
+ * type in front of an operator whose box is simply blank. `''` is what an untouched box submits, so
+ * the prefaulted value meets the same checks a cleared box does.
  */
 export const PROGRAM_FIELD_RULES = {
 	name: z
@@ -73,11 +73,32 @@ export const PROGRAM_FIELD_RULES = {
 		.max(MAX_PROGRAM_DESCRIPTION, {
 			error: `must be at most ${MAX_PROGRAM_DESCRIPTION} characters`
 		})
-		.prefault('')
+		.prefault(''),
+	goal_mode: z.enum(PROGRAM_GOAL_MODES, { error: REQUIRED }),
+	/** the fixed goal's amount, held to `fixedGoalRule` and to nothing under another goal. */
+	goal_minor: z.string().trim().prefault('')
 } as const;
 
+/** a fixed goal needs an amount, held to a donation form's own goal rule. */
+export const fixedGoalRule: z.core.CheckFn<{
+	readonly goal_mode: ProgramGoalMode;
+	readonly goal_minor: string;
+}> = (ctx) => {
+	const { goal_mode, goal_minor } = ctx.value;
+	if (goal_mode !== 'fixed') return;
+	const problem = goal_minor === '' ? REQUIRED : readGoal(goal_minor).problem;
+	if (problem === null) return;
+	ctx.issues.push({
+		code: 'custom',
+		input: goal_minor,
+		path: ['goal_minor'],
+		message: problem,
+		continue: true
+	});
+};
+
 /**
- * a cause as its editor submits it and as the browser checks it first: the two boxes, and the
+ * a cause as its editor submits it and as the browser checks it first: its boxes, and the
  * photo's id from the hidden box `$lib/admin/programs/photo-control.tsx` posts.
  *
  * flat, with no nested object, and that is not a style choice: a nested name posted against a flat
@@ -90,13 +111,15 @@ export const PROGRAM_FIELD_RULES = {
  * no shape check: an id is minted by the images route and never typed, and whether one names a
  * stored photo is the write's question (`updateProgram` in `$lib/server/programs/queries.ts`).
  */
-export const PROGRAM_EDIT_FORM = z.object({
-	...PROGRAM_FIELD_RULES,
-	image_id: z
-		.string()
-		.optional()
-		.transform((value) => {
-			const id = value?.trim() ?? '';
-			return id === '' ? null : id;
-		})
-});
+export const PROGRAM_EDIT_FORM = z
+	.object({
+		...PROGRAM_FIELD_RULES,
+		image_id: z
+			.string()
+			.optional()
+			.transform((value) => {
+				const id = value?.trim() ?? '';
+				return id === '' ? null : id;
+			})
+	})
+	.check(fixedGoalRule);

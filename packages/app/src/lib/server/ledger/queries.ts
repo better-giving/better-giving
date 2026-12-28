@@ -18,12 +18,12 @@ import {
 } from '../db/schema';
 
 // every read of `entry_group` and `ledger_entry`, so the table objects never leave this
-// directory — the same boundary ../donations/queries.ts draws around `donation`. five reads cross
-// that boundary from this side to reach a gift's entries. three name `donation` and `payment` in
-// one statement: `readRaisedThroughForms`, which names `form` too, `readRaisedByFormWithin`, and
-// `readRaisedThroughFundraisers`, which names `supporter_page` too. `giftNetRaised` is a fragment
-// naming `payment`, correlated to the `donation` row of the statement its caller embeds it in, and
-// `readGiftsThroughForms` embeds it over `donation` and `form`.
+// directory — the same boundary ../donations/queries.ts draws around `donation`. six reads cross
+// that boundary from this side to reach a gift's entries. four name `donation` and `payment` in
+// one statement: `readRaisedThroughForms`, which names `form` too, `readRaisedByFormWithin`,
+// `readRaisedForProgram`, and `readRaisedThroughFundraisers`, which names `supporter_page` too.
+// `giftNetRaised` is a fragment naming `payment`, correlated to the `donation` row of the statement
+// its caller embeds it in, and `readGiftsThroughForms` embeds it over `donation` and `form`.
 //
 // no writes, and that is a rule rather than a description. ./posting.ts is the only module that
 // may INSERT into either table, and ./sole-writer.spec.ts enforces it by exempting this whole
@@ -448,6 +448,35 @@ export async function readGiftsThroughForms(
 		)
 		group by form_id
 	`);
+}
+
+/**
+ * what has been raised for one program, in `currency`: `readRaisedThroughForm`'s figure over the
+ * gifts naming the program in `donation.program_id`, made through any form or none.
+ *
+ * one statement and a fixed join order, for the reasons `readRaisedThroughFundraisers` gives.
+ * `donation_program_id_idx` finds the gifts.
+ */
+export async function readRaisedForProgram(
+	db: Db,
+	programId: string,
+	currency: string
+): Promise<number> {
+	const [row] = await db.all<{ raisedMinor: number }>(sql`
+		${DONATIONS_SUBTREE}
+		select coalesce(-sum(${ledgerEntry.amountMinor}), 0) as "raisedMinor"
+		from ${donation}
+		cross join ${payment} on ${payment.donationId} = ${donation.id}
+		cross join ${entryGroup}
+			on ${entryGroup.sourceId} = ${payment.id}
+			and ${inArray(entryGroup.sourceType, PAYMENT_KEYED)}
+			and ${entryGroup.currency} = ${currency}
+		cross join ${ledgerEntry}
+			on ${ledgerEntry.entryGroupId} = ${entryGroup.id}
+			and ${ledgerEntry.accountId} in (select id from donations)
+		where ${donation.programId} = ${programId}
+	`);
+	return row?.raisedMinor ?? 0;
 }
 
 /** what one supporter fundraiser has raised, in its own currency, and from how many gifts. */

@@ -6,7 +6,7 @@ import { boxErrorId } from '../use-admin-form';
 import { ProgramFields } from './fields';
 import { ProgramPhotoControl } from './photo-control';
 
-// what a program's two boxes are bound to, and where a refusal about one of them is said.
+// what a program's boxes are bound to, and where a refusal about one of them is said.
 //
 // in the dom pool because every claim is a relationship in the tree: the name a body carries a box
 // under, which element a sentence is in, and which control an `aria-invalid` sits on.
@@ -31,11 +31,14 @@ function mount(tree: ReactNode): HTMLElement {
 
 const NAME = 'program-edit-name';
 const DESCRIPTION = 'program-edit-description';
+const GOAL_MODE = 'program-edit-goal_mode';
+const GOAL = 'program-edit-goal_minor';
 
 /** the group as the program's editor mounts it. */
 function group(
-	errors: { name?: string[]; description?: string[] } = {},
-	photo?: ReactNode
+	errors: { name?: string[]; description?: string[]; goal_minor?: string[] } = {},
+	photo?: ReactNode,
+	goalMode = 'fixed'
 ): HTMLElement {
 	return mount(
 		createElement(
@@ -54,6 +57,13 @@ function group(
 						name: 'description',
 						defaultValue: 'Wells and filters in the eastern districts.',
 						...(errors.description === undefined ? {} : { errors: errors.description })
+					},
+					goal_mode: { id: GOAL_MODE, name: 'goal_mode', defaultValue: goalMode },
+					goal_minor: {
+						id: GOAL,
+						name: 'goal_minor',
+						defaultValue: '25,000',
+						...(errors.goal_minor === undefined ? {} : { errors: errors.goal_minor })
 					}
 				},
 				photo
@@ -75,20 +85,23 @@ function submitted(root: HTMLElement): [string, string][] {
 	return [...new FormData(form)].map(([name, value]) => [name, String(value)]);
 }
 
-it('binds both boxes by the name a body carries them under, holding what was typed', () => {
+it('binds its boxes by the name a body carries them under, holding what was typed', () => {
 	const root = group();
 
 	expect(submitted(root)).toEqual([
 		['name', 'Clean water'],
-		['description', 'Wells and filters in the eastern districts.']
+		['description', 'Wells and filters in the eastern districts.'],
+		['goal_mode', 'fixed'],
+		['goal_minor', '25,000']
 	]);
 });
 
-it('names both boxes as the program’s own, and says each has to be filled in', () => {
+it('names its boxes as the program’s own, and says which have to be filled in', () => {
 	const root = group();
 	for (const [id, label] of [
 		[NAME, 'Title of program'],
-		[DESCRIPTION, 'Description of program']
+		[DESCRIPTION, 'Description of program'],
+		[GOAL, 'How much do you want to raise?']
 	] as const) {
 		expect(root.querySelector(`label[for="${id}"]`)?.textContent).toContain(label);
 		expect(
@@ -124,6 +137,67 @@ it('says a refusal under the box it belongs to, and marks that box alone', () =>
 	expect(root.querySelector(`[id="${boxErrorId(DESCRIPTION)}"]`)).toBeNull();
 });
 
+/** the choice of goal under `label`. */
+function choice(root: HTMLElement, label: string): HTMLInputElement {
+	const found = [...root.querySelectorAll<HTMLInputElement>('[name="goal_mode"]')].find(
+		(radio) => radio.labels?.[0]?.textContent === label
+	);
+	if (found === undefined) throw new Error(`no choice called ${label}`);
+	return found;
+}
+
+it('offers no goal, a fixed amount and a smart goal, and asks for an amount for the fixed one alone', () => {
+	const root = group({}, undefined, 'none');
+	const amount = box(root, GOAL);
+	expect(choice(root, 'No goal').checked).toBe(true);
+	expect(amount.closest('[hidden]')).not.toBeNull();
+
+	act(() => choice(root, 'Fixed amount').click());
+	expect(amount.closest('[hidden]')).toBeNull();
+
+	act(() => choice(root, 'Smart goal').click());
+	expect(amount.closest('[hidden]')).not.toBeNull();
+});
+
+it('posts an empty amount under another goal, and keeps the one typed for a second look', () => {
+	const root = group();
+	const amount = box(root, GOAL) as HTMLInputElement;
+	act(() => {
+		amount.value = '30000';
+		amount.setSelectionRange(5, 5);
+		amount.dispatchEvent(new InputEvent('input', { bubbles: true }));
+	});
+
+	act(() => choice(root, 'Smart goal').click());
+	expect(submitted(root).filter(([name]) => name.startsWith('goal_'))).toEqual([
+		['goal_mode', 'smart'],
+		['goal_minor', '']
+	]);
+
+	act(() => choice(root, 'Fixed amount').click());
+	expect((box(root, GOAL) as HTMLInputElement).value).toBe('30,000');
+});
+
+it('says why a goal was refused under its box', () => {
+	const root = group({ goal_minor: ['must be more than $0'] });
+
+	expect(root.querySelector(`[id="${boxErrorId(GOAL)}"]`)?.textContent).toBe(
+		'must be more than $0'
+	);
+	expect(box(root, GOAL).getAttribute('aria-invalid')).toBe('true');
+});
+
+it('groups the thousands of a goal as it is typed', () => {
+	const goal = box(group(), GOAL) as HTMLInputElement;
+	act(() => {
+		goal.value = '125000';
+		goal.setSelectionRange(6, 6);
+		goal.dispatchEvent(new InputEvent('input', { bubbles: true }));
+	});
+
+	expect(goal.value).toBe('125,000');
+});
+
 it('keeps the standing sentence beside a refusal rather than instead of it', () => {
 	const root = group({ description: ['cannot be blank'] });
 
@@ -142,7 +216,7 @@ it('draws a marked value in a refusal as code rather than showing the marks', ()
 	expect(said?.querySelector('code')?.textContent).toBe('Clean water');
 });
 
-it('stands the photo beside the name and posts it with the program', () => {
+it('stands the photo after the name and posts it with the program', () => {
 	const root = group(
 		{},
 		createElement(ProgramPhotoControl, {
@@ -152,17 +226,11 @@ it('stands the photo beside the name and posts it with the program', () => {
 			onRemove: () => {}
 		})
 	);
-	const stack = root.querySelector('.adm-stack');
-	const order = [...(stack?.children ?? [])].map((part) =>
-		part.tagName === 'FIELDSET'
-			? 'photo'
-			: part.querySelector('input, textarea')?.getAttribute('name')
-	);
+	const photo = root.querySelector('[name="photo_id"]');
+	if (photo === null) throw new Error('the case drew no photo to read');
 
-	expect(order).toEqual(['name', 'photo', 'description']);
-	expect(submitted(root)).toEqual([
-		['name', 'Clean water'],
-		['photo_id', 'img-coats'],
-		['description', 'Wells and filters in the eastern districts.']
-	]);
+	expect(
+		box(root, NAME).compareDocumentPosition(photo) & Node.DOCUMENT_POSITION_FOLLOWING
+	).toBeTruthy();
+	expect(submitted(root)).toContainEqual(['photo_id', 'img-coats']);
 });

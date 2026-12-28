@@ -1409,7 +1409,8 @@ function grantRefusal(
  * was served.
  *
  * null on every other shape, which is a gift credited to no cause — the same thing an absent pick
- * means, and what every staff-entered gift says (`donation.program_id` in ../db/schema.ts).
+ * means, and what a staff-entered gift with none chosen says (`donation.program_id` in
+ * ../db/schema.ts).
  *
  * it reads `form.programMode` rather than `config.program`, and the two cannot disagree: the config
  * is built from this row a few lines above. the row is the narrower reading — a `choice` whose

@@ -4,11 +4,12 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { linkedSheets } from '$lib/supporter/linked-sheets.testing';
 
-// a stored page's goal bar wears `ds-progress` (../lib/donate/sections/goal-bar.tsx), a class only
-// the registry's progress-css draws: a route whose `links` drops that sheet, or falls back to
-// `SITE_CHROME_SHEETS`, paints the bar bare and errors nowhere. where a page forgets the share
-// button's sheets, its dialog opens as the browser's own bare box, the address field in it too. the
-// preview draws the button and never opens the dialog.
+// the goal bar of a stored page or a program's wears `ds-progress`
+// (../lib/donate/sections/goal-bar.tsx), a class only the registry's progress-css draws: a route
+// whose `links` drops that sheet, or falls back to `SITE_CHROME_SHEETS`, paints the bar bare and
+// errors nowhere. where a page forgets the share button's sheets, its dialog opens as the browser's
+// own bare box, the address field in it too. the preview draws the button and never opens the
+// dialog.
 
 const PLAIN_PAGE = join(import.meta.dirname, '../lib/donate/plain-page.tsx');
 const PROGRAM_PAGE = join(import.meta.dirname, '../lib/donate/program-page.tsx');
@@ -22,7 +23,7 @@ describe.each([
 	['$slug', STORED, () => import('./$slug')],
 	['_index', STORED, () => import('./_index')],
 	['preview.$pageId', ['progress-css.css', ...BUTTON], () => import('./preview.$pageId')],
-	['programs.$id', SHARE, () => import('./programs.$id')],
+	['programs.$id', STORED, () => import('./programs.$id')],
 	['f.$slug', SHARE, () => import('./f.$slug')]
 ])('the %s route’s links', (_name, drawn, load) => {
 	it('link the registry’s sheets its page is drawn with', async () => {

@@ -71,7 +71,7 @@ import type { Route } from './+types/_app.admin.programs.$id';
 // the mechanism is the seam's rather than this screen's, and `$lib/server/conform.ts`'s header is
 // where it is argued.
 //
-// one card and not two, unlike ./admin.forms.$id.tsx: a cause is a name and a sentence, so
+// one card and not two, unlike ./admin.forms.$id.tsx: a cause is a name, a sentence and a goal, so
 // there is nothing to split and one save covers the whole of what an operator typed.
 //
 // an archived cause draws a record rather than an editor, exactly as an archived form does — and
@@ -147,7 +147,7 @@ const ARCHIVE_GONE =
 	'Nothing was archived: this program is already archived, or it no longer exists. Reload the ' +
 	'page to see how it stands.';
 
-/** whether a field the parser rejected is one this action keys a message by, which is both. */
+/** whether a field the parser rejected is one this action keys a message by, which is every one. */
 function isTextField(field: string): field is (typeof PROGRAM_TEXT_FIELDS)[number] {
 	return (PROGRAM_TEXT_FIELDS as readonly string[]).includes(field);
 }
@@ -254,7 +254,7 @@ export async function action(args: Route.ActionArgs) {
 	// into the browser — with the export that used it dropped and the helper still there.
 	// ../routes.spec.ts is what holds that, over the module graph rather than over a rule.
 
-	/** save the name and the description, which are one decision and so one write. */
+	/** save what the editor holds, which is one decision and so one write. */
 	async function saveDetails({ context, params, request }: Route.ActionArgs, body: FormData) {
 		const id = params.id;
 		const submission = parseForm(body, PROGRAM_EDIT);
@@ -500,7 +500,12 @@ function Editor({
 			<input {...whichForm(PROGRAM_EDIT.id)} />
 			<input {...recordVersion(version)} />
 			<ProgramFields
-				boxes={{ name: fields.name, description: fields.description }}
+				boxes={{
+					name: fields.name,
+					description: fields.description,
+					goal_mode: fields.goal_mode,
+					goal_minor: fields.goal_minor
+				}}
 				photo={
 					<ProgramPhotoControl
 						imageId={photo.id}
@@ -592,8 +597,8 @@ function useProgramPhoto(seeded: string | null, actionData: AdminActionData, sai
  * `updateProgram` refuses an archived row at the `where`, so a box here would be one whose button
  * never works — and there is no un-archive: it is not a screen this version has.
  *
- * the name and the status are the heading above rather than rows in here, so what is left is the
- * one thing an archived cause still says about itself.
+ * the name and the status are the heading above rather than rows in here. a goal it was given is not
+ * shown: the public page that drew it is closed.
  */
 function StoredRecord({ description }: { readonly description: string | null }) {
 	const heading = useId();

@@ -141,7 +141,8 @@ export const SHARE_SHEETS: readonly string[] = [
 
 /**
  * `SITE_CHROME_SHEETS`, `SHARE_SHEETS` and the registry's progress-css, for a page the stored-page
- * renderer draws: its goal bar (./sections/goal-bar.tsx) wears `ds-progress`.
+ * renderer draws and for a program's page: the goal bar both draw (./sections/goal-bar.tsx) wears
+ * `ds-progress`.
  */
 export const STORED_PAGE_SHEETS: readonly string[] = [
 	...SITE_CHROME_SHEETS,
