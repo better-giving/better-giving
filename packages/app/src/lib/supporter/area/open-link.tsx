@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { Form } from 'react-router';
 import { imageSrc } from '$lib/page/image-src';
 import { StateCard } from './cards';
+import { longDay, PUBLISH_PRESS } from './copy';
 import { INTENT, INTENTS } from './forms';
 import { SupporterShell, type SupporterOrg } from './shell';
 
@@ -16,6 +17,9 @@ import { SupporterShell, type SupporterOrg } from './shell';
 //
 // a confirm link whose page is still waiting shows that page's title and photo above the press, so
 // the supporter sees what goes public before they publish it.
+//
+// a confirm link opened while the organisation has switched supporter campaigns off is not spent,
+// and draws `PublishClosed` in place of the press.
 
 export type OpenLinkProps = {
 	readonly org: SupporterOrg;
@@ -32,8 +36,7 @@ export type OpenLinkProps = {
 /** what a confirm link's page shows before it is published. */
 export type PublishedPage = { readonly title: string; readonly photoId: string | null };
 
-const PUBLISH_LEDE =
-	'Your page goes public when you publish it, and you’re signed in to manage it.';
+const PUBLISH_LEDE = 'You’ll be signed in to manage it.';
 
 export function OpenLink({ org, purpose, token, opening, page = null }: OpenLinkProps) {
 	const confirm = purpose === 'confirm';
@@ -49,7 +52,7 @@ export function OpenLink({ org, purpose, token, opening, page = null }: OpenLink
 			<input type="hidden" name={INTENT} value={INTENTS.open} />
 			<input type="hidden" name="token" value={token} />
 			<button type="submit" className="ds-btn ds-btn-primary" aria-busy={opening || undefined}>
-				{confirm ? 'Publish my page' : 'Continue'}
+				{confirm ? PUBLISH_PRESS : 'Continue'}
 			</button>
 		</Form>
 	);
@@ -80,6 +83,41 @@ export function OpenLink({ org, purpose, token, opening, page = null }: OpenLink
 					</StateCard>
 				</div>
 			)}
+		</SupporterShell>
+	);
+}
+
+/** a confirm link whose page can't be published now: the page is kept until `deletedAt`. */
+export function PublishClosed({
+	org,
+	deletedAt,
+	signInHref,
+	donateHref
+}: {
+	readonly org: SupporterOrg;
+	/** ISO 8601: a time on the day the page is kept through while unpublished. */
+	readonly deletedAt: string;
+	/** the way back to it by then, since the link itself runs out sooner. */
+	readonly signInHref: string;
+	/** the way on: the organisation's donation page. */
+	readonly donateHref: string;
+}) {
+	return (
+		<SupporterShell org={org}>
+			<div className="sa-narrow">
+				<StateCard
+					heading="h1"
+					title="You can’t publish your campaign right now"
+					action={
+						<a className="ds-btn ds-btn-primary" href={donateHref}>
+							Donate to {org.name}
+						</a>
+					}
+				>
+					It’s saved until {longDay(deletedAt)}. If {org.name} turns supporter campaigns back on
+					before then, <a href={signInHref}>sign in</a> to publish it.
+				</StateCard>
+			</div>
 		</SupporterShell>
 	);
 }

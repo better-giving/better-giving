@@ -2,7 +2,6 @@ import { type RefObject, useId, useRef } from 'react';
 import { Form } from 'react-router';
 import { Modal } from '$lib/modal';
 import { INTENT, INTENTS } from './forms';
-import { Mark } from './glyph';
 import { usePressOnce } from './use-press-once';
 
 // "End this campaign?": the question End campaign asks before it posts `intent=end`. Cancel
@@ -10,13 +9,20 @@ import { usePressOnce } from './use-press-once';
 // a refusal is said inside the card, which stays up, and while the post is in flight the destructive
 // press reads busy and takes no second press.
 
-export const END_CONSEQUENCE =
-	'Your page stops taking gifts and shows that it has ended. The total stays on the page. You can’t reopen it.';
+const CANT_REOPEN = 'You can’t reopen it.';
+
+/** what an end does: to a page visitors see, `shown`, and to one hidden or never published. */
+export const endConsequence = (shown: boolean): string =>
+	shown
+		? `Your page shows that it has ended and takes no more gifts. The total stays on the page. ${CANT_REOPEN}`
+		: CANT_REOPEN;
 
 export type EndDialogProps = {
 	readonly title: string;
 	/** `$3,240 from 41 gifts`. */
 	readonly raised: string;
+	/** `endConsequence` for the page. */
+	readonly consequence: string;
 	/** the last end was refused; said in the card. */
 	readonly refused: boolean;
 	readonly sending: boolean;
@@ -31,6 +37,7 @@ export type EndDialogProps = {
 export function EndDialog({
 	title,
 	raised,
+	consequence,
 	refused,
 	sending,
 	onCancel,
@@ -56,11 +63,10 @@ export function EndDialog({
 				<b>{title}</b>
 				{raised}
 			</p>
-			<p id={`${id}-body`}>{END_CONSEQUENCE}</p>
+			<p id={`${id}-body`}>{consequence}</p>
 			<div className="sa-answer">
 				{refused && !sending ? (
 					<p className="sa-refused" id={`${id}-refusal`} role="alert">
-						<Mark name="alert" />
 						Couldn’t end it. Try again.
 					</p>
 				) : null}

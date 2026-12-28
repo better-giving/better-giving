@@ -157,18 +157,21 @@
 	resize: vertical;
 }
 
-/* a refusal of the whole post or of a read, said by its press, in the refusal's ink. */
-.sa-refused {
-	display: flex;
-	align-items: flex-start;
+/* presses that belong together stand nearer than a press and the words beside it. */
+.sa-row:has(> .ds-btn + .ds-btn) {
 	gap: var(--_sp2);
-	font-size: var(--_t-sm);
-	color: var(--destructive-subtle-fg);
 }
 
-/* on the middle of the words' first line. */
-.sa-refused > .sa-mark {
-	margin-block-start: calc((1lh - var(--_glyph-beside)) / 2);
+/* a row of presses under the line that says why one is held or did not land. */
+.sa-press {
+	display: grid;
+	gap: var(--_sp2);
+}
+
+/* a refusal of the whole post or of a read, said by its press, in the refusal's ink. */
+.sa-refused {
+	font-size: var(--_t-sm);
+	color: var(--destructive-subtle-fg);
 }
 
 .sa-row + .sa-refused {
@@ -182,6 +185,11 @@
 	font-size: var(--_t-sm);
 	font-weight: var(--_w-bold);
 	color: var(--success-subtle-fg);
+}
+
+/* a notice of more than one thing gives each its own paragraph. */
+.ds-notice-card-body > p + p {
+	margin-block-start: var(--_sp2);
 }
 
 /* ── planes ── */

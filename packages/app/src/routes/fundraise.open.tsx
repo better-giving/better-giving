@@ -1,14 +1,14 @@
 import { data, href, redirect } from 'react-router';
 import { INTENTS } from '$lib/supporter/area/forms';
 import { supporterAreaLinks } from '$lib/supporter/area/links';
-import { OpenLink } from '$lib/supporter/area/open-link';
-import { StartFundraiser } from '$lib/supporter/area/start-form';
+import { OpenLink, PublishClosed } from '$lib/supporter/area/open-link';
 import { usePosting } from '$lib/supporter/area/use-posting';
 import { refuseWriteFromAnotherOrigin } from '$lib/server/auth/gate';
 import { redirectWithFlash, SUPPORTER_PUBLISHED_FLASH } from '$lib/server/flash';
 import { supporterFundraisersEnabled } from '$lib/server/org/queries';
 import { readSupporterOrg, toExpiredLink } from '$lib/server/supporters/area';
 import { readOpeningLink, signInWithLink } from '$lib/server/supporters/links';
+import { pendingPageDeletedAt } from '$lib/server/supporters/sweep';
 import { database } from '../context';
 import type { Route } from './+types/fundraise.open';
 
@@ -23,9 +23,10 @@ import type { Route } from './+types/fundraise.open';
 // or unknown goes to the sign-in screen's expired state, from the GET and from the post alike.
 //
 // while the organisation has switched supporter campaigns off, a confirm link whose page is still
-// pending draws the start form's off card instead, and its post spends nothing and comes back to
-// it: the page stays pending and the same link publishes once they are on again. a sign-in link,
-// and a confirm link whose page has left pending, opens as ever.
+// pending draws, in place of the press, a card saying how long the page is kept, and its post
+// spends nothing and comes back to it: the page stays pending, for the same link or its manage
+// screen to publish once they are on again. a sign-in link, and a confirm link whose page has left
+// pending, opens as ever.
 //
 // `no-store` on every answer: the screen carries the token, and the post's redirect sets the
 // session, which a kept copy would replay.
@@ -35,12 +36,22 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	const token = new URL(request.url).searchParams.get('token') ?? '';
 	const link = token === '' ? null : await readOpeningLink(db, token, new Date());
 	if (link === null) throw unstored(await toExpiredLink(request));
-	const purpose = link.page === null ? 'sign_in' : link.purpose;
 	const org = await readSupporterOrg(db);
+	const { page } = link;
 	const opening =
-		purpose === 'confirm' && !(await supporterFundraisersEnabled(db))
-			? ({ org, closed: true } as const)
-			: ({ org, closed: false, purpose, page: link.page, token } as const);
+		page !== null && !(await supporterFundraisersEnabled(db))
+			? ({
+					org,
+					closed: true,
+					deletedAt: pendingPageDeletedAt(page.startedAt).toISOString()
+				} as const)
+			: ({
+					org,
+					closed: false,
+					purpose: page === null ? 'sign_in' : link.purpose,
+					page: page && { title: page.title, photoId: page.photoId },
+					token
+				} as const);
 	return data(opening, { headers: { 'cache-control': 'no-store' } });
 }
 
@@ -87,9 +98,8 @@ function unstored(answer: Response): Response {
 export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 	return [
 		{
-			title: loaderData.closed
-				? 'Start a campaign'
-				: loaderData.purpose === 'confirm'
+			title:
+				loaderData.closed || loaderData.purpose === 'confirm'
 					? 'Publish your campaign'
 					: 'Open your campaign'
 		}
@@ -104,12 +114,11 @@ export default function OpenRoute({ loaderData }: Route.ComponentProps) {
 	const opening = usePosting(INTENTS.open);
 	if (loaderData.closed) {
 		return (
-			<StartFundraiser
+			<PublishClosed
 				org={loaderData.org}
-				open={false}
-				donateHref={href('/')}
+				deletedAt={loaderData.deletedAt}
 				signInHref={href('/fundraise/sign-in')}
-				sending={false}
+				donateHref={href('/')}
 			/>
 		);
 	}

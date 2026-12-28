@@ -71,8 +71,9 @@ export function errorTitle(status: number, donor: boolean): string {
 /**
  * the state for `status`. `message` is the answer's own sentence where it carried one, read as
  * marked text and drawn as the body; `donor` swaps the operator's words for a donor's, who is told
- * a refusal's sentence and never why a page is missing or failed; `arrival` is the landed
- * location's `key`, and the title takes focus whenever it changes.
+ * a refusal's sentence and never why a page is missing or failed; `ownList` is the way on from a
+ * missing page for a signed-in supporter, who is told the answer's sentence over it; `arrival` is
+ * the landed location's `key`, and the title takes focus whenever it changes.
  *
  * the way on is the dashboard after a refusal or a missing page, and a retry after a failure. a
  * donor gets neither, since `/admin` is a sign-in screen they cannot pass.
@@ -81,12 +82,14 @@ export function ErrorState({
 	status,
 	message,
 	arrival,
-	donor = false
+	donor = false,
+	ownList
 }: {
 	readonly status: number;
 	readonly message: string;
 	readonly arrival: string;
 	readonly donor?: boolean;
+	readonly ownList?: ReactNode;
 }) {
 	const { title, body } = wordsFor(status, donor);
 	// `Link` and never a bare anchor, which would reload the whole client to reach a page the
@@ -103,8 +106,8 @@ export function ErrorState({
 			<PageState
 				variant="not-found"
 				title={title}
-				body={donor ? body : said}
-				action={back}
+				body={donor && ownList === undefined ? body : said}
+				action={ownList ?? back}
 				focusTitle={arrival}
 			/>
 		);

@@ -11,6 +11,8 @@ import {
 } from '../db/schema';
 import { freeImageStatements, unheldImagesMadeBefore } from '../images/free';
 
+const DAY_MS = 24 * 60 * 60_000;
+
 /**
  * how long a link is kept past its expiry: a day's trail for whoever looks into a link a supporter
  * says did not open. a swept link reads as an expired one does (`OpenedLink` in ./links.ts).
@@ -25,12 +27,20 @@ export const LINK_KEEP_PAST_EXPIRY_MS = 24 * 60 * 60_000;
 export const UNHELD_PHOTO_KEEP_MS = 24 * 60 * 60_000;
 
 /**
- * how long a fundraiser may wait for its confirm link to be opened, from its start: past this a
- * pending page is deleted, so an address nobody confirms stops holding its slug (`heldAddresses`
- * in ../pages/queries.ts). a link resent late in it (`resendConfirmLink` in ./links.ts) goes with
- * the page.
+ * how long a fundraiser may wait to be published, from its start: once the day this ends on is over
+ * (`pendingPageDeletedAt`), a pending page is deleted, so an address nobody confirms stops holding
+ * its slug (`heldAddresses` in ../pages/queries.ts). its supporter is told so on its manage screen
+ * (src/routes/fundraise.pages.$id._index.tsx). a link resent late in it (`resendConfirmLink` in
+ * ./links.ts) goes with the page.
  */
 export const PENDING_PAGE_KEEP_MS = 7 * 24 * 60 * 60_000;
+
+/**
+ * a time on the day a page started at `startedAt` is kept through, if still pending: the first
+ * sweep once that day is over in UTC, as the screens print it, deletes the page.
+ */
+export const pendingPageDeletedAt = (startedAt: Date): Date =>
+	new Date(startedAt.getTime() + PENDING_PAGE_KEEP_MS);
 
 /**
  * deletes what a supporter's sign-in leaves behind: every link a day past its expiry, used or not —
@@ -39,10 +49,10 @@ export const PENDING_PAGE_KEEP_MS = 7 * 24 * 60 * 60_000;
  * other row names either. and every image `UNHELD_PHOTO_KEEP_MS` old that nothing names: a crop no
  * edit saved. the image table does not say which upload made an image, so a dashboard upload
  * (src/routes/_app.admin.images.ts) a day old and never saved goes too; every write naming an image
- * refuses one no longer stored. and every fundraiser still pending `PENDING_PAGE_KEEP_MS` after
- * its start, with its links, its settings row and its photo (`unconfirmedPageStatements`). last,
- * every supporter none of that leaves anything of (`abandonedSupporter`). one batch; a throw is the
- * background run's to log.
+ * refuses one no longer stored. and every fundraiser still pending once the day
+ * `pendingPageDeletedAt` names is over, with its links, its settings row and its photo
+ * (`unconfirmedPageStatements`). last, every supporter none of that leaves anything of
+ * (`abandonedSupporter`). one batch; a throw is the background run's to log.
  */
 export async function sweepSupporterLeftovers(db: Db, now: Date): Promise<void> {
 	const unheld = await unheldImagesMadeBefore(db, new Date(now.getTime() - UNHELD_PHOTO_KEEP_MS));
@@ -81,13 +91,17 @@ function abandonedSupporter(db: Db) {
 }
 
 /**
- * a page still pending `PENDING_PAGE_KEEP_MS` after its start that no gift names, by itself or
- * through its settings row: never one published, ended or given to.
+ * a page still pending once the day `pendingPageDeletedAt` names is over, and that no gift names,
+ * by itself or through its settings row: never one published, ended or given to.
  */
 function unconfirmedPage(db: Db, now: Date) {
 	return and(
 		eq(supporterPage.status, 'pending'),
-		lt(supporterPage.createdAt, new Date(now.getTime() - PENDING_PAGE_KEEP_MS)),
+		// `now` cut back to the start of its UTC day, so a page's last day is over before it goes.
+		lt(
+			supporterPage.createdAt,
+			new Date(now.getTime() - (now.getTime() % DAY_MS) - PENDING_PAGE_KEEP_MS)
+		),
 		notExists(
 			db
 				.select({ id: donation.id })
@@ -105,7 +119,7 @@ function unconfirmedPage(db: Db, now: Date) {
 /**
  * the statements deleting every `unconfirmedPage`: its links first, since their foreign key is
  * `NO ACTION`, then the page, then the settings row it owned once no page names it, then its photo
- * where nothing else holds it (../images/free.ts). each carries its own guard, so a page confirmed
+ * where nothing else holds it (../images/free.ts). each carries its own guard, so a page published
  * between this read and the batch keeps all four.
  */
 async function unconfirmedPageStatements(db: Db, now: Date) {

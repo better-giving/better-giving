@@ -34,6 +34,7 @@ export const INTENTS = {
 	requestLink: 'request-link',
 	resend: 'resend',
 	save: 'save',
+	publish: 'publish',
 	end: 'end',
 	signOut: 'sign-out',
 	open: 'open'

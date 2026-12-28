@@ -180,7 +180,7 @@ describe('a list of ids of any length', () => {
 
 		await sweepSupporterLeftovers(
 			createDb(watching.client),
-			new Date(STARTED_AT.getTime() + PENDING_PAGE_KEEP_MS + 60_000)
+			new Date(STARTED_AT.getTime() + PENDING_PAGE_KEEP_MS + 24 * 60 * 60_000)
 		);
 
 		expect(watching.mostBound()).toBeGreaterThan(0);

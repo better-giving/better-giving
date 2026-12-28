@@ -6,9 +6,10 @@ import { type SupporterAccount, SupporterShell, type SupporterOrg } from './shel
 
 // /fundraise/pages: the signed-in supporter's own pages, newest first, one plane each — its title
 // opening Manage, its state, its address, what it has raised, and the way on. a hidden page says
-// visitors cannot see it and offers no View page; an ended one has nothing left to do but read, so
-// Manage steps down to the secondary press. View page stands on a page that was published
-// and is not hidden, an ended one included, whose address shows its final total.
+// visitors cannot see it, and a live one the organisation can take no gift through that they can't
+// open it; an ended one has nothing left to do but read, so Manage steps down to the secondary
+// press. View page stands where a visitor is shown the page, an ended one included, whose address
+// shows its final total.
 
 /** one of the supporter's pages, as `listOwnFundraisers` reads it, with its two addresses. */
 export type FundraiserSummary = RaisedFigures & {
@@ -19,8 +20,11 @@ export type FundraiserSummary = RaisedFigures & {
 	readonly gifts: number;
 	/** the page's public path, `/f/…`, shown in mono and opened by View page. */
 	readonly address: string;
-	/** ISO 8601, once its confirm link was opened; null for a page the public has never seen. */
-	readonly publishedAt: string | null;
+	/**
+	 * whether a visitor at `address` is shown the page (`visitorsCanOpen` in
+	 * $lib/server/supporters/area.ts).
+	 */
+	readonly opens: boolean;
 	/** when the page ended, ISO 8601; null while it has not. */
 	readonly endedAt: string | null;
 	readonly manageHref: string;
@@ -101,6 +105,8 @@ function FundraiserCard({
 			</div>
 			{state === 'hidden' ? (
 				<p className="sa-note">Visitors can’t see this page, and it isn’t taking gifts.</p>
+			) : state === 'live' && !page.opens ? (
+				<p className="sa-note">Visitors can’t open this page right now.</p>
 			) : null}
 			<div className="sa-row">
 				<a
@@ -110,7 +116,7 @@ function FundraiserCard({
 				>
 					Manage
 				</a>
-				{page.publishedAt !== null && !page.hidden ? (
+				{page.opens ? (
 					<a
 						className="ds-btn ds-btn-ghost"
 						href={page.address}

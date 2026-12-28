@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { button, mountScreen, ORG, one, submit, submitTwice } from './area.testing';
-import { OpenLink, type OpenLinkProps } from './open-link';
+import { OpenLink, type OpenLinkProps, PublishClosed } from './open-link';
 
 // the screen a mailed link opens on: one press that spends the link, named by what the link does.
 
@@ -63,7 +63,7 @@ describe('opening a mailed link', () => {
 		expect(drawn.map((node) => node.getAttribute('src') ?? node.textContent)).toEqual([
 			'/image/img-1',
 			'Keep the pantry trucks running this winter',
-			'Your page goes public when you publish it, and you’re signed in to manage it.',
+			'You’ll be signed in to manage it.',
 			'Publish my page'
 		]);
 	});
@@ -77,5 +77,25 @@ describe('opening a mailed link', () => {
 	it('holds the press while the opening is out', () => {
 		const { root } = open({ opening: true });
 		expect(button(root, 'Continue').getAttribute('aria-busy')).toBe('true');
+	});
+});
+
+describe('a confirm link while supporter campaigns are off', () => {
+	it('says how long the campaign is kept and the way back to it, with no press to publish it', () => {
+		const { root } = mountScreen(() => (
+			<PublishClosed
+				org={ORG}
+				deletedAt="2026-11-18T12:00:00.000Z"
+				signInHref="/fundraise/sign-in"
+				donateHref="/"
+			/>
+		));
+		expect(one(root, 'h1').textContent).toBe('You can’t publish your campaign right now');
+		expect(one(root, 'main').textContent).toContain('It’s saved until Nov 18, 2026.');
+		expect(root.querySelector('main button')).toBeNull();
+		expect([...root.querySelectorAll('main a')].map((a) => a.getAttribute('href'))).toEqual([
+			'/fundraise/sign-in',
+			'/'
+		]);
 	});
 });

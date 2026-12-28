@@ -57,7 +57,7 @@ export function Gifts({
 	/** the cursor past `gifts`, null where they are every gift. */
 	readonly next: string | null;
 	readonly currency: string;
-	/** whether the page has ended, so no gift is still to come. */
+	/** whether the page has ended, so it takes no new gift. */
 	readonly ended: boolean;
 	/** the batch after `after`, or null where it could not be read. */
 	readonly onShowMore: (after: string) => Promise<GiftBatch | null>;

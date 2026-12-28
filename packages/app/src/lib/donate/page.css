@@ -361,8 +361,8 @@ body {
    stands a group's step off the title and the cards an item's step apart. each card is a plane, its
    heading tight over its hint and its parts `--_sp4` apart; the details are a key-value list told
    apart by space, the label column as wide as its longest label from 30rem, so a value stands close
-   to its label, and the label stacked over the value under it. the registry's presses keep their own
-   width from 30rem and run the card's width under it. the name and the title take the ground's
+   to its label, and below 30rem the label stacked over its value. the registry's presses keep their
+   own width from 30rem and run the card's width below it. the name and the title take the ground's
    `--page-profile-name-long` at every width. */
 .stage.gift {
 	max-inline-size: calc(var(--page-measure) + 2 * var(--page-gutter));

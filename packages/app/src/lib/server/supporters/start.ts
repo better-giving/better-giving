@@ -21,7 +21,9 @@ import { checkSupporterPhoto } from './photo';
 // `batch()` writes the supporter (or finds the one at that address), the page `pending`, its photo
 // where one was posted with the start, the settings row it owns, and the confirm link; the link is
 // mailed after the answer. the page goes live when that link is opened (`signInWithLink` in
-// ./links.ts), so an address typed by somebody else puts nothing in public.
+// ./links.ts), or when its supporter, signed in by any mailed link, publishes it
+// (`publishOwnFundraiser` in ./pages.ts), so an address typed by somebody else puts nothing in
+// public.
 //
 // the settings row is the Donation page's live row copied, as a campaign's is
 // (`createCampaign` in ../pages/campaign.ts), and made live: whether the page takes a gift is the

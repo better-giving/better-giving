@@ -275,6 +275,24 @@ describe.each(DONOR_PAGES)('on the donor page $at', (donorPage) => {
 	});
 });
 
+/** a signed-in supporter's old or mistyped address has a way on, where a donor's has none. */
+it('tells a supporter a campaign is not theirs, with the way to those that are', async () => {
+	const root = await boundaryOver(
+		data('No campaign of yours is at this address.', { status: 404 }),
+		{
+			id: 'routes/fundraise.pages.$id._index',
+			path: '/fundraise/pages/:id',
+			at: '/fundraise/pages/p1'
+		}
+	);
+
+	expect(root.textContent).toContain('No campaign of yours is at this address.');
+	const ways = [...root.querySelectorAll('a, button')];
+	expect(ways.map((way) => [way.textContent, way.getAttribute('href')])).toEqual([
+		['My campaigns', '/fundraise/pages']
+	]);
+});
+
 /** a 5xx response is the deployment failing whatever it carries. */
 it('draws a 5xx response as the deployment failing, with its sentence', async () => {
 	const root = await boundaryOver(data('`BETTER_AUTH_URL` is not set.', { status: 503 }));

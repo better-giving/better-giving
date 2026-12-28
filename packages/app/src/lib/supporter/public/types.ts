@@ -66,7 +66,7 @@ export type FundraiserPageProps = {
 /** what staff's preview says of the page's standing, which a visitor's page never draws. */
 export type FundraiserStaffNotice = {
 	readonly hidden: boolean;
-	/** its supporter has not opened the confirm link; a hidden page says it is hidden instead. */
+	/** its supporter has not published it; a hidden page says it is hidden instead. */
 	readonly pending?: boolean | undefined;
 	/** the note staff left when hiding it, as typed; null where there is none. */
 	readonly note: string | null;

@@ -4,8 +4,8 @@ import { Divider, Heading, Layout, Paragraph, SmallPrint } from '../components/l
 import { Literal } from '../components/literal';
 import type { EmailTemplate } from '../template';
 
-// the mail that carries a supporter's sign-in link: on a first campaign the link confirms the
-// address and publishes the page, and after that it signs a returning supporter in to manage theirs.
+// the mail that carries a supporter's sign-in link: after each start the link confirms the address
+// and publishes that page, and otherwise it signs a returning supporter in to manage theirs.
 //
 // pure, the same as ./password-reset.tsx: a model in, a subject and a body out, no database, no
 // clock and no I/O. it is handed the link and the sign-in page's address rather than an origin and a

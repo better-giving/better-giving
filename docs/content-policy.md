@@ -17,8 +17,8 @@ Not on a public page of a deployment:
 
 Two places on a deployment show words from the public:
 
-- A **supporter campaign** is a page a member of the public starts for the organisation. It holds a title, a story and an optional photo (`packages/app/src/lib/server/db/schema.ts`, `supporterPage`).
-- A **gift note** is a note a donor leaves with a gift and chooses to show on the donation page (`donation.note_public`).
+- A **supporter campaign** is a page a member of the public starts for the organisation. It shows the person's name, a title, a story and an optional photo (`packages/app/src/lib/server/db/schema.ts`, `supporter` and `supporterPage`).
+- A **gift note** is a note a donor leaves with a gift and chooses to show in public (`donation.note_public`). It shows on the donation page, and also on the supporter campaign if the gift was made to one.
 
 Staff write everything else, such as the organisation's own campaigns.
 
@@ -26,7 +26,7 @@ Staff write everything else, such as the organisation's own campaigns.
 
 Open the Supporter campaigns tab of Campaigns in `/admin` (`packages/app/src/routes/_app.admin.campaigns._index.tsx`). Press Hide on the page. You can add a note, and the supporter reads it word for word on their own page (`packages/app/src/lib/admin/supporter-pages/supporter-pages.tsx`, `packages/app/src/lib/supporter/area/manage.tsx`). Visitors no longer see a hidden page, and the gifts it raised stay on the books. Press Show again to bring it back, which clears the note.
 
-To take a gift note off the donation page, open Public messages under Donations in `/admin` and press Hide message (`packages/app/src/routes/_app.admin.donations.messages.tsx`). The gift itself is untouched.
+To take a gift note off every page that shows it, open Public messages under Donations in `/admin` and press Hide message (`packages/app/src/routes/_app.admin.donations.messages.tsx`). The gift itself is untouched.
 
 ## Report a page
 
