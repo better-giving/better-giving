@@ -323,6 +323,19 @@
 	color: var(--_n12);
 }
 
+/* the figure, its bar and the row under it stand nearer each other than the card's own gap. */
+.sa-card > .ds-progress,
+.sa-card-meta {
+	margin-block-start: calc(var(--_sp2) - var(--page-gap-item));
+}
+
+.sa-card-meta {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	column-gap: var(--_sp3);
+}
+
 /* ── a page's manage screen ── */
 
 .sa-back {

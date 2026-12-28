@@ -1,5 +1,5 @@
 import { StateCard } from './cards';
-import { type PageState, pageState, statusBadge } from './copy';
+import { cardGifts, longDay, type PageState, pageState, statusBadge } from './copy';
 import { Mark } from './glyph';
 import { Raised, type RaisedFigures } from './raised';
 import { type SupporterAccount, SupporterShell, type SupporterOrg } from './shell';
@@ -16,6 +16,7 @@ export type FundraiserSummary = RaisedFigures & {
 	readonly title: string;
 	readonly status: 'pending' | 'live' | 'ended';
 	readonly hidden: boolean;
+	readonly gifts: number;
 	/** the page's public path, `/f/…`, shown in mono and opened by View page. */
 	readonly address: string;
 	/** when the page ended, ISO 8601; null while it has not. */
@@ -88,7 +89,12 @@ function FundraiserCard({
 				<span className={`ds-badge ds-badge-${badge.tone}`}>{badge.word}</span>
 			</div>
 			<p className="sa-address">{page.address}</p>
-			<Raised figures={page} endedAt={page.endedAt} />
+			<Raised figures={page} />
+			{/* one row under the bar: the gift count at the start, an ended page's date at the other end. */}
+			<div className="sa-card-meta sa-quiet">
+				<p>{cardGifts(page.gifts, page.endedAt !== null)}</p>
+				{page.endedAt === null ? null : <p>Ended {longDay(page.endedAt)}</p>}
+			</div>
 			{state === 'hidden' ? (
 				<p className="sa-note">Visitors can’t see this page, and it isn’t taking gifts.</p>
 			) : null}

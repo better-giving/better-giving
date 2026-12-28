@@ -39,12 +39,8 @@ export function giftCount(gifts: number, locale: string): string {
 	return gifts === 1 ? '1 gift' : `${new Intl.NumberFormat(locale).format(gifts)} gifts`;
 }
 
-/** beside the figure: `raised of $5,000 goal · 41 gifts`, the count left out at none. */
-export function raisedOfGoal(goal: string, gifts: number, locale: string): string {
-	return gifts === 0
-		? `raised of ${goal} goal`
-		: `raised of ${goal} goal · ${giftCount(gifts, locale)}`;
-}
+/** beside the figure: `raised of $5,000 goal`. */
+export const raisedOfGoal = (goal: string): string => `raised of ${goal} goal`;
 
 /** the ended page's line under the thanks, around its bold figure. */
 export function endedTotal(name: string, goal: string, gifts: number, locale: string) {

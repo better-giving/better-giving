@@ -134,11 +134,17 @@ describe('a live fundraiser, part way', () => {
 	it('states the figure, the goal and the gift count, and lists no gift’s amount', () => {
 		const root = mount(<FundraiserPage {...props(PART_WAY)} />);
 		expect(root.querySelector('.fundraiser-figures')?.textContent).toBe(
-			'$3,240 raised of $5,000 goal · 41 gifts'
+			'$3,240 raised of $5,000 goal'
 		);
+		expect(root.querySelector('.fundraiser-raised-note')?.textContent).toBe('41 gifts');
 		expect(root.querySelectorAll('.ds-badge')).toHaveLength(0);
 		expect(text(root)).not.toContain('No gifts yet');
 		expect(text(root)).not.toContain('Gifts are still open');
+	});
+
+	it('counts a single gift as one', () => {
+		const root = mount(<FundraiserPage {...props({ ...PART_WAY, gifts: 1 })} />);
+		expect(root.querySelector('.fundraiser-raised-note')?.textContent).toBe('1 gift');
 	});
 
 	it('draws the registry’s bar at the floored percent, named, its label out of the reading', () => {
@@ -389,7 +395,9 @@ describe('a fundraiser past its goal', () => {
 		expect(bar(root)?.getAttribute('aria-valuetext')).toBe('108% of goal');
 		expect(bar(root)?.querySelector<HTMLElement>('.ds-progress-fill')?.style.width).toBe('100%');
 		expect(root.querySelector('.ds-progress-label')?.textContent).toBe('108%');
-		expect(text(root)).toContain('Thank you. Gifts are still open.');
+		expect(
+			[...root.querySelectorAll('.fundraiser-raised-note')].map((note) => note.textContent)
+		).toEqual(['63 gifts', 'Thank you. Gifts are still open.']);
 		expect(root.querySelector('[data-testid="box"]')).not.toBeNull();
 	});
 });

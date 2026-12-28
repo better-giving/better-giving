@@ -126,7 +126,7 @@
 	border-radius: var(--page-plane-radius);
 }
 
-/* what has been raised: a plane holding the figure, the bar and a line under it. */
+/* what has been raised: a plane holding the figure, the bar and the lines under it. */
 .fundraiser-raised,
 .fundraiser-recipient {
 	display: flex;

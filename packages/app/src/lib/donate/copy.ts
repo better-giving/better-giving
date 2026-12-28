@@ -100,11 +100,8 @@ export const DETAILS_COPIED = 'Copied';
 export const DETAILS_NOT_COPIED = 'Couldn’t copy';
 
 export const EMPLOYER_HEADING = 'Your employer';
-/**
- * the employer box's label. the element's thank-you says only `Employer` (packages/form/src/views.ts),
- * under a heading that asks whether they match gifts; the heading here does not ask it.
- */
-export const EMPLOYER_LABEL = 'Employer (if they match gifts)';
+/** the employer box's label, the one the element's thank-you draws (packages/form/src/views.ts). */
+export const EMPLOYER_LABEL = 'Employer';
 export const EMPLOYER_HINT =
 	'Optional. Name them and we’ll email these details to you, and remind you once.';
 export const SAVE_EMPLOYER = 'Save employer';

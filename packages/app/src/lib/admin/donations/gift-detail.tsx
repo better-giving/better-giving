@@ -170,12 +170,6 @@ export function GiftDetail({
 						{DONATION_STATUS_LABELS[gift.status]}
 					</StatusWord>
 				}
-				description={
-					<>
-						{received}
-						{gift.paidWith === null ? null : ` · ${gift.paidWith}`}
-					</>
-				}
 			/>
 
 			{/* only over a match a donor named an employer on: the address is a line in what that

@@ -104,6 +104,9 @@ const nameOf = (button: HTMLElement | null) =>
 const dayOf = (host: HTMLElement, name: string) =>
 	row(host, name)?.querySelector('time')?.textContent;
 const dialog = () => document.querySelector('dialog');
+/** the lines under the quoted message: the name it is shown as, then its day. */
+const quotedBy = () =>
+	[...(dialog()?.querySelectorAll('.adm-quote__by') ?? [])].map((line) => line.textContent);
 const dialogButton = (label: string) =>
 	[...(dialog()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === label) ?? null;
 
@@ -142,7 +145,7 @@ describe('public messages, listed', () => {
 		expect(host.querySelector('.ds-page-desc')?.textContent).toContain(
 			'Notes donors chose to show on your donation page.'
 		);
-		expect(host.querySelector('.adm-tablecaption')?.textContent).toBe('2 messages, newest first.');
+		expect(host.querySelector('.adm-tablecaption')?.textContent).toBe('2 messages.');
 		expect([...host.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual([
 			'Date',
 			'Shown as',
@@ -219,7 +222,7 @@ describe('the On the page filter', () => {
 		const { host } = mount({ filtering: filteredBy('standing=hidden'), filtered: true });
 
 		expect(host.querySelector('.adm-tablecaption')?.textContent).toBe(
-			'2 messages match these filters, newest first.'
+			'2 messages match these filters.'
 		);
 	});
 
@@ -292,9 +295,7 @@ describe('a gift recorded by its day', () => {
 		expect(dayOf(host, 'Dev P.')).toBe('2026-11-17');
 
 		act(() => press(host, 'Ana K.')?.click());
-		expect(dialog()?.querySelector('.adm-quote__by')?.textContent).toBe(
-			'Shown as Ana K. · 18 Nov 2026'
-		);
+		expect(quotedBy()).toEqual(['Shown as Ana K.', '18 Nov 2026']);
 	});
 });
 
@@ -309,7 +310,7 @@ describe('hiding a message', () => {
 		expect(dialog()?.getAttribute('role')).toBe('alertdialog');
 		expect(dialog()?.querySelector('h2')?.textContent).toBe('Hide this message?');
 		expect(dialog()?.querySelector('.adm-quote')?.textContent).toContain('Paying it forward.');
-		expect(dialog()?.querySelector('.adm-quote__by')?.textContent).toContain('Shown as Maya R. ·');
+		expect(quotedBy()[0]).toBe('Shown as Maya R.');
 		expect(dialog()?.textContent).toContain('It stops showing on your donation page right away.');
 		expect(document.activeElement).toBe(dialogButton('Cancel'));
 	});
@@ -609,16 +610,14 @@ describe('older messages', () => {
 	it('counts every message, says how many are drawn, and asks for the rest', () => {
 		const onLoad = vi.fn();
 		const { host } = mount({ total: 612, more: { state: 'idle', onLoad } });
-		expect(host.querySelector('.adm-tablecaption')?.textContent).toBe(
-			'612 messages, newest first. Showing 2.'
-		);
+		expect(host.querySelector('.adm-tablecaption')?.textContent).toBe('612 messages. Showing 2.');
 		act(() => loadMore(host)?.click());
 		expect(onLoad).toHaveBeenCalledOnce();
 	});
 
 	it('draws the count alone and no press where every message is here', () => {
 		const { host } = mount({ total: 2, more: null });
-		expect(host.querySelector('.adm-tablecaption')?.textContent).toBe('2 messages, newest first.');
+		expect(host.querySelector('.adm-tablecaption')?.textContent).toBe('2 messages.');
 		expect(loadMore(host)).toBeNull();
 	});
 });

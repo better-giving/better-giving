@@ -263,8 +263,8 @@ export function PublicMessages({
 				// under a filter the count is of the messages that match it, and the sentence says so.
 				caption={
 					filtered
-						? `${total} ${total === 1 ? 'message matches' : 'messages match'} these filters, newest first.`
-						: `${total} ${total === 1 ? 'message' : 'messages'}, newest first.`
+						? `${total} ${total === 1 ? 'message matches' : 'messages match'} these filters.`
+						: `${total} ${total === 1 ? 'message' : 'messages'}.`
 				}
 				capNote={more === null ? undefined : `Showing ${messages.length}.`}
 				frameId={frameId}
@@ -451,8 +451,9 @@ function HideConfirm({
 		>
 			<blockquote className="adm-quote">
 				<p>{message.note}</p>
+				<p className="adm-quote__by">Shown as {message.name}</p>
 				<p className="adm-quote__by">
-					Shown as {message.name} · <ReceivedDay message={message} style="day" />
+					<ReceivedDay message={message} style="day" />
 				</p>
 			</blockquote>
 			<p className="adm-prose">
