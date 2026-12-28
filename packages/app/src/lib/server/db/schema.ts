@@ -3646,7 +3646,7 @@ export type SupporterPageStatus = (typeof SUPPORTER_PAGE_STATUSES)[number];
 
 /**
  * one supporter's fundraiser. `pending` until the supporter publishes it, by the confirm link
- * mailed to them or from its manage screen, `live` from then, and `ended` for good; hiding is
+ * mailed to them or from its edit screen, `live` from then, and `ended` for good; hiding is
  * staff's, beside the status and not one of them.
  *
  * **it owns one `form` row**, exactly as a campaign `page` does (see the header on `page`): `form_id`

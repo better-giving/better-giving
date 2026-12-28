@@ -1,11 +1,16 @@
 import { getFormProps } from '@conform-to/react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Form } from 'react-router';
+import { heldFor } from '$lib/admin/held-press';
 import { useAdminForm } from '$lib/admin/use-admin-form';
+import { SETTLE_MS } from '$lib/donate/sections/share';
 import { FORM_CURRENCY, groupedEntry } from '$lib/forms/amounts';
 import { defineForm } from '$lib/forms/definition';
 import { SUPPORTER_STORY_MAX, SUPPORTER_TITLE_MAX } from '$lib/supporters/input';
-import { PHOTO_NOT_STORED } from './copy';
+import { NoticeCard } from './cards';
+import { giftCount, longDay, money, PHOTO_NOT_STORED, PUBLISH_PRESS, pageState } from './copy';
+import { CopyLink } from './copy-link';
+import { EndDialog, endConsequence } from './end-dialog';
 import { StoryField, TextField } from './field';
 import { EDIT_FORM, INTENT, INTENTS } from './forms';
 import { Mark } from './glyph';
@@ -14,56 +19,104 @@ import { type SupporterAccount, SupporterShell, type SupporterOrg } from './shel
 import { answered, boxOf, type FormResult } from './supporter-form';
 import { usePressOnce } from './use-press-once';
 
-// /fundraise/pages/:id/edit: the supporter's name, which signs every page of theirs, and this page's
-// title, goal, story and photo. the address never changes once a page is out, so it is no box here.
-// Save changes posts `intent=save` and the screen stays: Saved stands beside the press for
-// `SAVED_FOR_MS` and focus stays on the press. Cancel goes back without saving.
+// /fundraise/pages/:id: the one screen a supporter has for a page of theirs, and it is the form that
+// edits it: their name, which signs every page of theirs, and this page's title, goal, story and
+// photo. the address never changes once a page is out, so it is no box here.
+//
+// Save changes posts `intent=save` and the screen stays: the press reads Saved for `SETTLE_MS`, as
+// Copy link reads Copied, and focus stays on it. on a page not published yet Publish my page leads
+// the row and posts the same boxes, so what was typed is what goes out, and the screen says when a
+// page left unpublished is deleted. Enter in a box saves there too, since a publish can't be taken
+// back. while staff have the page hidden, or the organisation has switched supporter campaigns off,
+// Publish is held under the line that says so. Cancel goes to My campaigns without saving.
+//
+// over the form, at most one notice says how the page stands: just published, closed to visitors
+// because the organisation can take no gift, or hidden by staff, with staff's note word for word.
+// View page stands only where a visitor is shown the page (`opens`), and opens in a new tab, since
+// this screen may hold words not saved yet. End campaign is last at every width, and its dialog says
+// what an end does.
 
-/** Save changes, as the route's action parses it. */
+/** the form both presses post, as the route's action parses it. */
 const EDIT = defineForm({ id: EDIT_FORM.id, schema: EDIT_FORM.schema });
 
-/** how long Saved stands beside the press. */
-export const SAVED_FOR_MS = 4000;
-
-/** the page as the form is seeded from it (`readOwnFundraiser`). */
+/** one of the supporter's pages as the screen is seeded from it (`readOwnFundraiser`). */
 export type EditedPage = {
 	readonly name: string;
 	readonly title: string;
 	readonly goalMinor: number;
 	readonly story: string;
 	readonly photoId: string | null;
+	/** an ended page has no edit screen. */
+	readonly status: 'pending' | 'live';
+	readonly hidden: boolean;
+	/** the note staff left when they hid the page, passed on as written; null with none. */
+	readonly hiddenNote: string | null;
+	readonly raisedMinor: number;
+	readonly gifts: number;
+	readonly currency: string;
+	/** ISO 8601: a time on the day a page not published yet is kept through; null for a live one. */
+	readonly deletedAt: string | null;
+	/**
+	 * whether a visitor at `address` is shown the page (`visitorsCanOpen` in
+	 * $lib/server/supporters/area.ts).
+	 */
+	readonly opens: boolean;
+	/** the page's public path, `/f/…`. */
+	readonly address: string;
+	/** the page's whole address, what Copy link carries. */
+	readonly url: string;
 };
 
 export type EditFundraiserProps = {
 	readonly org: SupporterOrg;
 	readonly account: SupporterAccount;
 	readonly page: EditedPage;
-	/** the back link's words and where it and Cancel go: the page's manage screen. */
-	readonly backTitle: string;
-	readonly backHref: string;
+	/** where to write about a hidden page; null leaves that sentence out. */
+	readonly orgContactEmail: string | null;
+	/** this visit is the first since the page was published. */
+	readonly justPublished: boolean;
+	/** whether the organisation takes supporter campaigns now, so a pending page may be published. */
+	readonly publishOpen: boolean;
+	/** where Cancel goes: My campaigns. */
+	readonly listHref: string;
 	readonly uploadUrl: string;
 	readonly lastResult?: FormResult;
 	/** the photo posted is one no stored image carries (`OwnEdit`'s `photo_missing`). */
 	readonly photoMissing: boolean;
 	/**
 	 * when the last save landed (ms since the epoch, the route's clock), or null. each new value
-	 * puts Saved up beside the press.
+	 * has the press read Saved.
 	 */
 	readonly savedAt: number | null;
-	readonly sending: boolean;
+	/** an `intent=save` post is in flight. */
+	readonly saving: boolean;
+	/** the last `intent=publish` failed. */
+	readonly publishRefused: boolean;
+	/** an `intent=publish` post is in flight. */
+	readonly publishing: boolean;
+	/** the last `intent=end` was refused. */
+	readonly endRefused: boolean;
+	/** an `intent=end` post is in flight. */
+	readonly ending: boolean;
 };
 
 export function EditFundraiser({
 	org,
 	account,
 	page,
-	backTitle,
-	backHref,
+	orgContactEmail,
+	justPublished,
+	publishOpen,
+	listHref,
 	uploadUrl,
 	lastResult,
 	photoMissing,
 	savedAt,
-	sending
+	saving,
+	publishRefused,
+	publishing,
+	endRefused,
+	ending
 }: EditFundraiserProps) {
 	const [form, fields] = useAdminForm(EDIT, answered(EDIT, lastResult), {
 		defaultValue: {
@@ -77,15 +130,97 @@ export function EditFundraiser({
 	const [photoWorking, setPhotoWorking] = useState(false);
 	const onPhotoWorking = useCallback((working: boolean) => setPhotoWorking(working), []);
 	const saved = useSaved(savedAt);
-	const press = usePressOnce(sending, lastResult ?? savedAt);
+	const press = usePressOnce(saving || publishing, lastResult ?? savedAt);
+	const state = pageState(page.status, page.hidden);
+	const pending = page.status === 'pending';
+	const held = !pending
+		? null
+		: page.hidden
+			? `${org.name} has hidden this page.`
+			: publishOpen
+				? null
+				: `${org.name} isn’t taking supporter campaigns right now.`;
+	const publishable = pending && held === null;
+	const publishFailed = publishable && publishRefused && !publishing;
+	const live = justPublished && state === 'live' && page.opens;
+	const whyId = useId();
 	const formProps = getFormProps(form);
+
+	// a publish that lands while the screen is up takes its press away, so the reader goes to the
+	// notice saying how the page stands.
+	const liveNotice = useRef<HTMLElement>(null);
+	const wasPublished = useRef(justPublished);
+	useEffect(() => {
+		if (justPublished && !wasPublished.current) liveNotice.current?.focus();
+		wasPublished.current = justPublished;
+	}, [justPublished]);
+
+	const [asking, setAsking] = useState(false);
+	const endPress = useRef<HTMLButtonElement>(null);
+
 	return (
 		<SupporterShell org={org} account={account}>
-			<a className="sa-back" href={backHref}>
-				<Mark name="back" />
-				{backTitle}
-			</a>
-			<h1 className="sa-h1">Edit your page</h1>
+			{state === 'live' && !page.opens ? (
+				<NoticeCard
+					tone="warning"
+					title="Visitors can’t open your page right now"
+					className="sa-narrow"
+					ref={liveNotice}
+				>
+					It opens once {org.name} can take gifts online.
+				</NoticeCard>
+			) : live ? (
+				<NoticeCard
+					tone="success"
+					ref={liveNotice}
+					title="Your page is live"
+					className="sa-narrow"
+					actions={<CopyLink url={page.url} className="ds-btn ds-btn-primary" />}
+				>
+					Share the link with the people who know you best.
+					<br />
+					<span className="sa-address">{page.url}</span>
+				</NoticeCard>
+			) : null}
+			{state === 'hidden' ? (
+				<NoticeCard tone="warning" title={`${org.name} has hidden this page`} className="sa-narrow">
+					<p>Visitors can’t see it, and it isn’t taking gifts.</p>
+					{page.hiddenNote === null ? null : (
+						<p>
+							Note from {org.name}: “{page.hiddenNote}”
+						</p>
+					)}
+					{orgContactEmail === null ? null : (
+						<p>
+							To ask about it, write to <a href={`mailto:${orgContactEmail}`}>{orgContactEmail}</a>.
+						</p>
+					)}
+				</NoticeCard>
+			) : null}
+
+			<div className="sa-head sa-narrow">
+				<div className="sa-title-block">
+					<h1 className="sa-h1">Edit your page</h1>
+					{page.deletedAt === null ? null : (
+						<p className="sa-quiet">
+							We’ll delete this campaign on {longDay(page.deletedAt)} unless it’s published.
+						</p>
+					)}
+				</div>
+				{page.opens ? (
+					<a
+						className="ds-btn ds-btn-secondary"
+						href={page.address}
+						target="_blank"
+						rel="noopener"
+						aria-label="View page, opens in a new tab"
+					>
+						View page
+						<Mark name="external-link" />
+					</a>
+				) : null}
+			</div>
+
 			<Form
 				method="post"
 				{...formProps}
@@ -100,26 +235,25 @@ export function EditFundraiser({
 				aria-label="Edit your page"
 				className="sa-plane sa-form sa-narrow"
 			>
-				<input type="hidden" name={INTENT} value={INTENTS.save} />
-				<TextField
-					box={boxOf(fields.name)}
-					label="Your name"
-					hint="Shown on your page."
-					autoComplete="name"
-				/>
+				{/* Enter in a box presses the first submit in the form, so that one saves. */}
+				{publishable ? (
+					<button
+						type="submit"
+						name={INTENT}
+						value={INTENTS.save}
+						className="vh"
+						tabIndex={-1}
+						aria-hidden="true"
+					/>
+				) : null}
+				<TextField box={boxOf(fields.name)} label="Your name" autoComplete="name" />
 				<TextField
 					box={boxOf(fields.title)}
 					label="Page title"
-					hint={`Shown at the top of your page. Up to ${SUPPORTER_TITLE_MAX} characters.`}
+					hint={`Up to ${SUPPORTER_TITLE_MAX} characters.`}
 					maxLength={SUPPORTER_TITLE_MAX}
 				/>
-				<TextField
-					box={boxOf(fields.goal)}
-					label="Goal"
-					hint="Raising it later is fine. Your page shows the new goal right away."
-					prefix="$"
-					inputMode="decimal"
-				/>
+				<TextField box={boxOf(fields.goal)} label="Goal" prefix="$" inputMode="decimal" />
 				<StoryField box={boxOf(fields.story)} label="Your story" max={SUPPORTER_STORY_MAX} />
 				<PhotoField
 					id={fields.photo_id.id}
@@ -129,38 +263,88 @@ export function EditFundraiser({
 					error={photoMissing ? PHOTO_NOT_STORED : undefined}
 					onWorking={onPhotoWorking}
 				/>
-				<div className="sa-row">
-					<button
-						type="submit"
-						className="ds-btn ds-btn-primary ds-btn-lg ds-btn-sentence"
-						aria-busy={sending || undefined}
-					>
-						Save changes
-					</button>
-					<a className="ds-btn ds-btn-ghost ds-btn-lg" href={backHref}>
-						Cancel
-					</a>
-					<span className="sa-saved" role="status">
-						{saved ? (
-							<>
-								<Mark name="tick" />
-								Saved
-							</>
+				<div className="sa-press">
+					{held === null ? null : (
+						<p className="sa-quiet" id={whyId}>
+							{held}
+						</p>
+					)}
+					{publishFailed ? (
+						<p className="sa-refused" id={whyId} role="alert">
+							Couldn’t publish it. Try again.
+						</p>
+					) : null}
+					<div className="sa-row">
+						{pending ? (
+							<button
+								type={publishable ? 'submit' : 'button'}
+								name={INTENT}
+								value={INTENTS.publish}
+								className="ds-btn ds-btn-primary"
+								aria-busy={publishing || undefined}
+								aria-describedby={publishFailed ? whyId : undefined}
+								{...(publishable ? {} : heldFor(whyId))}
+							>
+								{PUBLISH_PRESS}
+							</button>
 						) : null}
-					</span>
+						<button
+							type="submit"
+							name={INTENT}
+							value={INTENTS.save}
+							className={`ds-btn sa-save ${pending || live ? 'ds-btn-secondary' : 'ds-btn-primary'}`}
+							aria-busy={saving || undefined}
+							data-done={saved}
+						>
+							{saved ? (
+								<>
+									<Mark name="tick" />
+									Saved
+								</>
+							) : (
+								'Save changes'
+							)}
+						</button>
+						<a className="ds-btn ds-btn-ghost" href={listHref}>
+							Cancel
+						</a>
+						<span className="vh" role="status">
+							{saved ? 'Saved' : null}
+						</span>
+					</div>
 				</div>
 			</Form>
+
+			<button
+				ref={endPress}
+				type="button"
+				className="ds-btn ds-btn-destructive-outline sa-end"
+				onClick={() => setAsking(true)}
+			>
+				End campaign
+			</button>
+			{asking ? (
+				<EndDialog
+					title={page.title}
+					raised={`${money(page.raisedMinor, page.currency)} from ${giftCount(page.gifts)}`}
+					consequence={endConsequence(page.status === 'live' && !page.hidden)}
+					refused={endRefused}
+					sending={ending}
+					onCancel={() => setAsking(false)}
+					fallbackFocus={endPress}
+				/>
+			) : null}
 		</SupporterShell>
 	);
 }
 
-/** true for `SAVED_FOR_MS` after each new `savedAt`. */
+/** true for `SETTLE_MS` after each new `savedAt`. */
 function useSaved(savedAt: number | null): boolean {
 	const [shownFor, setShownFor] = useState<number | null>(null);
 	useEffect(() => {
 		if (savedAt === null) return;
 		setShownFor(savedAt);
-		const gone = setTimeout(() => setShownFor(null), SAVED_FOR_MS);
+		const gone = setTimeout(() => setShownFor(null), SETTLE_MS);
 		return () => clearTimeout(gone);
 	}, [savedAt]);
 	return shownFor !== null && shownFor === savedAt;

@@ -152,21 +152,25 @@ export async function visitorsCanOpen(
 	return pageTakesGifts(db, env, page.formId, request, { now: Date.now() });
 }
 
+/** a supporter's page that has not ended, so its supporter may still edit it. */
+type EditableFundraiser = OwnFundraiser & { readonly status: 'pending' | 'live' };
+
 /** what a supporter is told at a page id that is not theirs, or not anyone's. */
 export const NOT_YOUR_PAGE = 'No campaign of yours is at this address.';
 
 /**
  * the signed-in supporter and their page `id` as its edit screen takes it: a 404 thrown where the
- * page is not theirs, and a 303 to its manage screen where it has ended, which offers no Edit.
+ * page is not theirs, and a 303 to My campaigns where it has ended and has nothing left to edit.
  */
 export async function editablePage(
 	db: Db,
 	request: Request,
 	id: string
-): Promise<{ signedIn: SignedInSupporter; page: OwnFundraiser }> {
+): Promise<{ signedIn: SignedInSupporter; page: EditableFundraiser }> {
 	const signedIn = await signedInSupporter(db, request);
 	const page = await readOwnFundraiser(db, signedIn.supporterId, id);
 	if (page === null) notFound(NOT_YOUR_PAGE);
-	if (page.status === 'ended') throw redirect(href('/fundraise/pages/:id', { id }), 303);
-	return { signedIn, page };
+	const { status } = page;
+	if (status === 'ended') throw redirect(href('/fundraise/pages'), 303);
+	return { signedIn, page: { ...page, status } };
 }

@@ -4,12 +4,12 @@ import { Mark } from './glyph';
 import { Raised, type RaisedFigures } from './raised';
 import { type SupporterAccount, SupporterShell, type SupporterOrg } from './shell';
 
-// /fundraise/pages: the signed-in supporter's own pages, newest first, one plane each — its title
-// opening Manage, its state, its address, what it has raised, and the way on. a hidden page says
-// visitors cannot see it, and a live one the organisation can take no gift through that they can't
-// open it; an ended one has nothing left to do but read, so Manage steps down to the secondary
-// press. View page stands where a visitor is shown the page, an ended one included, whose address
-// shows its final total.
+// /fundraise/pages: the signed-in supporter's own pages, newest first, one plane each: its title
+// opening its edit screen, its state, its address, what it has raised, and the way on. a hidden page
+// says visitors cannot see it, and a live one the organisation can take no gift through that they
+// can't open it. an ended one has nothing left to edit, so its title is text and View page is its
+// one press. View page stands where a visitor is shown the page, an ended one included, whose
+// address shows its final total; an ended page no visitor is shown says so and has no press.
 
 /** one of the supporter's pages, as `listOwnFundraisers` reads it, with its two addresses. */
 export type FundraiserSummary = RaisedFigures & {
@@ -27,7 +27,8 @@ export type FundraiserSummary = RaisedFigures & {
 	readonly opens: boolean;
 	/** when the page ended, ISO 8601; null while it has not. */
 	readonly endedAt: string | null;
-	readonly manageHref: string;
+	/** the page's edit screen; null once it has ended. */
+	readonly editHref: string | null;
 };
 
 export type YourFundraisersProps = {
@@ -92,7 +93,7 @@ function FundraiserCard({
 		<li className="sa-plane sa-card">
 			<div className="sa-card-top">
 				<h2 className="sa-card-title">
-					<a href={page.manageHref}>{page.title}</a>
+					{page.editHref === null ? page.title : <a href={page.editHref}>{page.title}</a>}
 				</h2>
 				<span className={`ds-badge ds-badge-${badge.tone}`}>{badge.word}</span>
 			</div>
@@ -107,26 +108,32 @@ function FundraiserCard({
 				<p className="sa-note">Visitors can’t see this page, and it isn’t taking gifts.</p>
 			) : state === 'live' && !page.opens ? (
 				<p className="sa-note">Visitors can’t open this page right now.</p>
+			) : state === 'ended' && !page.opens ? (
+				<p className="sa-note">Visitors can’t see this page.</p>
 			) : null}
-			<div className="sa-row">
-				<a
-					className={`ds-btn ${state === 'ended' ? 'ds-btn-secondary' : 'ds-btn-primary'}`}
-					href={page.manageHref}
-					aria-label={`Manage ${page.title}`}
-				>
-					Manage
-				</a>
-				{page.opens ? (
-					<a
-						className="ds-btn ds-btn-ghost"
-						href={page.address}
-						aria-label={`View page: ${page.title}`}
-					>
-						View page
-						<Mark name="external-link" />
-					</a>
-				) : null}
-			</div>
+			{page.editHref === null && !page.opens ? null : (
+				<div className="sa-row">
+					{page.editHref === null ? null : (
+						<a
+							className="ds-btn ds-btn-primary"
+							href={page.editHref}
+							aria-label={`Edit page: ${page.title}`}
+						>
+							Edit page
+						</a>
+					)}
+					{page.opens ? (
+						<a
+							className={`ds-btn ${page.editHref === null ? 'ds-btn-secondary' : 'ds-btn-ghost'}`}
+							href={page.address}
+							aria-label={`View page: ${page.title}`}
+						>
+							View page
+							<Mark name="external-link" />
+						</a>
+					) : null}
+				</div>
+			)}
 		</li>
 	);
 }

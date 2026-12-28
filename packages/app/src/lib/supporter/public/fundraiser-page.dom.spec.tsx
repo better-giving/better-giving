@@ -162,7 +162,7 @@ describe('a live fundraiser, part way', () => {
 		expect(label?.getAttribute('aria-hidden')).toBe('true');
 	});
 
-	it('stands the box ahead of the story, then who the gift goes to, named for the supporter', () => {
+	it('stands the box ahead of the story, then who the gift supports, named for the supporter', () => {
 		const root = mount(<FundraiserPage {...props(PART_WAY)} />);
 		const areas = [...root.querySelectorAll<HTMLElement>('.fundraiser-layout > [data-area]')].map(
 			(node) => node.dataset.area
@@ -171,17 +171,9 @@ describe('a live fundraiser, part way', () => {
 		const box = root.querySelector('section.page-box');
 		expect(box?.getAttribute('aria-label')).toBe("Give to Maya's campaign");
 		expect(box?.querySelectorAll('[data-testid="box"]')).toHaveLength(1);
-		const recipient = root.querySelector('.fundraiser-recipient');
-		expect([...(recipient?.querySelectorAll('p') ?? [])].map((p) => p.textContent)).toEqual([
-			'Your gift goes to',
-			'Harbor Light',
-			'EIN 84-1234567',
-			'It goes to Harbor Light, not to Maya. Harbor Light sends your receipt.',
-			'About Harbor Light'
-		]);
-		const about = recipient?.querySelector('a');
-		expect(about?.textContent).toBe('About Harbor Light');
-		expect(about?.getAttribute('href')).toBe('/');
+		const name = root.querySelector('.fundraiser-recipient a');
+		expect(name?.textContent).toBe('Harbor Light');
+		expect(name?.getAttribute('href')).toBe('/');
 	});
 
 	it('tells the story under the supporter’s first name, a paragraph per blank line', () => {
@@ -238,14 +230,12 @@ describe('a live fundraiser, part way', () => {
 			"Dr. Maya Reyes's story"
 		);
 		expect(text(root)).not.toContain("Dr.'s");
-		expect(text(root)).toContain('not to Dr. Maya Reyes.');
 	});
 
-	it('names no one as who the gift goes to where the organisation has no name set', () => {
+	it('names no one as who the gift supports where the organisation has no name set', () => {
 		const base = props(PART_WAY);
 		const root = mount(<FundraiserPage {...base} org={{ ...base.org, name: null }} />);
 		expect(root.querySelector('.fundraiser-recipient')).toBeNull();
-		expect(text(root)).not.toContain('It goes to');
 		expect(root.querySelector('section.page-box')).not.toBeNull();
 	});
 

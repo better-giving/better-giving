@@ -1,22 +1,15 @@
-import { and, desc, eq, exists, inArray, isNull, ne, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, inArray, isNull, ne, type SQL } from 'drizzle-orm';
 import type { SupporterEdit } from '../../supporters/input';
 import type { Db } from '../db/client';
-import { cutBatch, type KeysetCursor, keysetCursorText, past } from '../db/keyset-cursor';
 import { sqliteResultCode } from '../db/rejection';
-import { donation, supporter, supporterPage, type SupporterPageStatus } from '../db/schema';
+import { supporter, supporterPage, type SupporterPageStatus } from '../db/schema';
 import { freeLetGoStatements, unheldBeyond } from '../images/free';
-import { giftNetRaised, readRaisedThroughFundraisers } from '../ledger/queries';
+import { readRaisedThroughFundraisers } from '../ledger/queries';
 import { supporterFundraisersEnabledSql } from '../org/queries';
-import { noteShown } from '../pages/messages';
 
-// a supporter's own fundraisers: what each has raised, the list, one page's manage view, and the
-// supporter's edits to it. every read and write takes the signed-in supporter and answers only for
-// their own pages, so another supporter's page id is not-found here exactly as an unknown one is.
-//
-// what a supporter is shown of a gift is its amount, when it came, and — only where the donor ticked
-// Show my note and staff have not hidden it (`noteShown` in ../pages/messages.ts) — the name the
-// note is signed with and the note. never the donor's email, address, contact or payment method:
-// none of them is selected here.
+// a supporter's own fundraisers: what each has raised, the list, one page whole, and the supporter's
+// edits to it. every read and write takes the signed-in supporter and answers only for their own
+// pages, so another supporter's page id is not-found here exactly as an unknown one is.
 
 /** what a fundraiser has raised and from how many gifts: a `SUM` on every read, never stored. */
 export type Raised = { readonly raisedMinor: number; readonly gifts: number };
@@ -89,28 +82,7 @@ export async function listOwnFundraisers(
 	}));
 }
 
-/** how many gifts the manage view lists at a time, newest first. */
-export const OWN_GIFT_LIST_LIMIT = 50;
-
-/** one gift on a supporter's page, as its supporter sees it. */
-export type OwnFundraiserGift = {
-	/** what it stands at in the books: partly given back is less, settled only. */
-	readonly amountMinor: number;
-	readonly receivedAt: Date;
-	/** the donor's shown name and note, or null for a gift that reads as an anonymous donor's. */
-	readonly shown: { readonly name: string; readonly note: string } | null;
-};
-
-/** a gift as the manage screen is handed it, by its first batch and by every one after. */
-export function servedGift(gift: OwnFundraiserGift) {
-	return {
-		amountMinor: gift.amountMinor,
-		receivedAt: gift.receivedAt.toISOString(),
-		shown: gift.shown
-	};
-}
-
-/** one of a supporter's pages, whole, as its manage view and edit form read it. */
+/** one of a supporter's pages, whole, as its edit screen reads it. */
 export type OwnFundraiser = OwnFundraiserListing & {
 	readonly startedAt: Date;
 	readonly story: string;
@@ -119,19 +91,6 @@ export type OwnFundraiser = OwnFundraiserListing & {
 	readonly photoId: string | null;
 	/** the note staff left when they hid it, passed on as written; null with none or while shown. */
 	readonly hiddenNote: string | null;
-	/** the newest `OWN_GIFT_LIST_LIMIT` gifts. */
-	readonly giftList: readonly OwnFundraiserGift[];
-	/** every gift the list lists, across all its batches. */
-	readonly giftTotal: number;
-	/** the cursor to the batch after `giftList`, null where it is every gift. */
-	readonly giftNext: string | null;
-};
-
-/** one batch of a supporter's gifts, how many the list holds in all, and the cursor past it. */
-export type OwnGiftBatch = {
-	readonly gifts: readonly OwnFundraiserGift[];
-	readonly total: number;
-	readonly next: string | null;
 };
 
 /** `pageId` where `supporterId` owns it, and never otherwise. */
@@ -166,88 +125,8 @@ export async function readOwnFundraiser(
 		.innerJoin(supporter, eq(supporter.id, supporterPage.supporterId))
 		.where(owned(supporterId, pageId));
 	if (!row) return null;
-	const [raised, gifts] = await Promise.all([
-		fundraiserRaised(db, pageId),
-		readOwnGifts(db, pageId, null)
-	]);
 	const { hiddenAt, ...page } = row;
-	return {
-		...page,
-		hidden: hiddenAt !== null,
-		...raised,
-		giftList: gifts.gifts,
-		giftTotal: gifts.total,
-		giftNext: gifts.next
-	};
-}
-
-/** the batch of gifts after `after` on the supporter's page `pageId`; null where it is not theirs. */
-export async function readMoreOwnGifts(
-	db: Db,
-	supporterId: string,
-	pageId: string,
-	after: KeysetCursor
-): Promise<OwnGiftBatch | null> {
-	const [[owner], batch] = await Promise.all([
-		db.select({ id: supporterPage.id }).from(supporterPage).where(owned(supporterId, pageId)),
-		readOwnGifts(db, pageId, after)
-	]);
-	return owner === undefined ? null : batch;
-}
-
-/**
- * the gifts the manage view lists: those still standing above nothing in the books. the join to the
- * page is what makes drizzle name every column with its table in the select list, which the
- * subqueries in `giftNetRaised` and `noteShown` need: unqualified, `amount_minor` is ambiguous
- * between `donation` and the `ledger_entry` they read.
- */
-function listedGifts(pageId: string): SQL | undefined {
-	return and(eq(supporterPage.id, pageId), sql`${giftNetRaised()} > 0`);
-}
-
-/**
- * one batch of the gifts on `pageId`, newest first, after `after` or from the newest. the total is
- * a count over the same rows rather than `fundraiserRaised`'s `gifts`, which matches a gift's
- * entries on the page's currency where `giftNetRaised` matches them on the gift's own.
- */
-async function readOwnGifts(
-	db: Db,
-	pageId: string,
-	after: KeysetCursor | null
-): Promise<OwnGiftBatch> {
-	const [rows, [counted]] = await Promise.all([
-		db
-			.select({
-				id: donation.id,
-				amountMinor: giftNetRaised(),
-				receivedAt: donation.receivedAt,
-				shown: sql<number>`${noteShown(db)}`,
-				name: donation.noteShownName,
-				note: donation.note
-			})
-			.from(donation)
-			.innerJoin(supporterPage, eq(supporterPage.id, donation.supporterPageId))
-			.where(and(listedGifts(pageId), past(donation.receivedAt, donation.id, after)))
-			.orderBy(desc(donation.receivedAt), desc(donation.id))
-			.limit(OWN_GIFT_LIST_LIMIT + 1),
-		db
-			.select({ total: sql<number>`count(*)` })
-			.from(donation)
-			.innerJoin(supporterPage, eq(supporterPage.id, donation.supporterPageId))
-			.where(listedGifts(pageId))
-	]);
-	const { batch, next } = cutBatch(rows, OWN_GIFT_LIST_LIMIT, (last) =>
-		keysetCursorText({ at: last.receivedAt.getTime(), id: last.id })
-	);
-	return {
-		gifts: batch.map((row) => ({
-			amountMinor: row.amountMinor,
-			receivedAt: row.receivedAt,
-			shown: row.shown ? { name: row.name ?? 'Anonymous', note: row.note ?? '' } : null
-		})),
-		total: counted?.total ?? 0,
-		next
-	};
+	return { ...page, hidden: hiddenAt !== null, ...(await fundraiserRaised(db, pageId)) };
 }
 
 /**
@@ -331,7 +210,7 @@ export async function editOwnFundraiser(
 }
 
 /**
- * publishes a supporter's page from its manage screen: pending to live, stamped `now`, as opening
+ * publishes a supporter's page from its edit screen: pending to live, stamped `now`, as opening
  * its confirm link does (`signInWithLink` in ./links.ts). the session proves the address the way
  * that link would, since every session starts from a mailed link. `published` too for a page
  * already live, which keeps its first stamp; `refused` where the page has ended, or is still

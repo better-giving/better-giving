@@ -57,10 +57,9 @@ function listed(db: Db): SQL {
 /**
  * listed and not hidden: a note the page shows. `listed`'s `note_public = 1` is what lets the planner
  * take `donation_note_public_received_at_idx` (../db/schema.ts), so every read here keeps it in its
- * `where`; `note_hidden_at is null` filters the rows that index yields. a supporter's view of their
- * own fundraiser's gifts shows a gift's name and note on this same test (../supporters/pages.ts).
+ * `where`; `note_hidden_at is null` filters the rows that index yields.
  */
-export function noteShown(db: Db): SQL {
+function noteShown(db: Db): SQL {
 	return sql`${donation.noteHiddenAt} is null and ${listed(db)}`;
 }
 

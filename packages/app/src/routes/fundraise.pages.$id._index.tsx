@@ -1,90 +1,90 @@
 import { data, href, redirect } from 'react-router';
-import { INTENT, INTENTS } from '$lib/supporter/area/forms';
+import { defineForm } from '$lib/forms/definition';
+import { EditFundraiser } from '$lib/supporter/area/edit-form';
+import { EDIT_FORM, INTENT, INTENTS } from '$lib/supporter/area/forms';
 import { supporterAreaLinks } from '$lib/supporter/area/links';
-import { ManageFundraiser } from '$lib/supporter/area/manage';
-import type { GiftBatch } from '$lib/supporter/area/gifts';
 import { usePosting } from '$lib/supporter/area/use-posting';
-import { readNextBatch } from '$lib/next-batch';
 import { refuseWriteFromAnotherOrigin } from '$lib/server/auth/gate';
+import { invalid, parseForm } from '$lib/server/conform';
 import { notFound } from '$lib/server/db/load-failure';
 import { redirectWithFlash, SUPPORTER_PUBLISHED_FLASH, takeFlash } from '$lib/server/flash';
 import { supporterFundraisersEnabled } from '$lib/server/org/queries';
 import {
+	editablePage,
 	NOT_YOUR_PAGE,
 	readSupporterOrg,
-	signedInSupporter,
 	supporterAccount,
 	supporterShareUrl,
 	visitorsCanOpen
 } from '$lib/server/supporters/area';
 import {
+	editOwnFundraiser,
 	endOwnFundraiser,
-	publishOwnFundraiser,
-	readOwnFundraiser,
-	servedGift
+	publishOwnFundraiser
 } from '$lib/server/supporters/pages';
 import { pendingPageDeletedAt } from '$lib/server/supporters/sweep';
 import { database, platform } from '../context';
+import type { SupporterPolicyHandle } from '../document-policy';
 import type { Route } from './+types/fundraise.pages.$id._index';
 
-// one of the signed-in supporter's pages: what it has raised, its link, its gifts, Publish and End.
+// one of the signed-in supporter's pages, opened on the form that edits it, with Publish and End.
 // the page is read for its own supporter alone, so another supporter's id is the same 404 as an
-// unknown one ($lib/server/supporters/pages.ts). the visit after it was published says once that it
-// is live, where visitors can open it, off the flash ./fundraise.open.tsx or the action below set.
+// unknown one ($lib/server/supporters/pages.ts). an ended page has nothing left to edit, so its
+// address, and every post to it, goes to My campaigns (`editablePage`). the visit after it was
+// published says once that it is live, where visitors can open it, off the flash
+// ./fundraise.open.tsx or the action below set.
 //
-// Publish posts `intent=publish` here, for a supporter whose confirm link ran out before they
-// opened it: a sign-in link alone publishes nothing (./fundraise.open.tsx). a publish that lands
-// comes back to this screen, and so does one refused, which the re-read draws with the press held
-// or gone; one that throws is said over the press.
+// `intent=save` writes the supporter's name and the page's title, goal, story and photo, and the
+// screen stays and says Saved by the press. `intent=publish` writes the same boxes, then takes the
+// page live, for a supporter whose confirm link ran out before they opened it: a sign-in link alone
+// publishes nothing (./fundraise.open.tsx). a publish that lands comes back to this screen, and so
+// does one refused, which the re-read draws with the press held; one that throws is said over the
+// press.
 //
-// End posts `intent=end`; an end that lands is drawn by the re-read, and one that throws is said in
-// the confirm. what a gift shows its supporter is pages.ts's: never a donor's email, address
-// or payment method.
+// `intent=end` ends the page and goes to My campaigns, which shows it as ended; one that throws is
+// said in the confirm.
+
+/** the screen's form as the action parses it: the one `EditFundraiser` mounts. */
+const EDIT = defineForm({ id: EDIT_FORM.id, schema: EDIT_FORM.schema });
 
 export async function loader({ context, params, request }: Route.LoaderArgs) {
 	const db = context.get(database);
 	const { env } = context.get(platform);
-	const signedIn = await signedInSupporter(db, request);
-	const [org, page, publishOpen, landed] = await Promise.all([
+	const { signedIn, page } = await editablePage(db, request, params.id);
+	const [org, publishOpen, landed, opens] = await Promise.all([
 		readSupporterOrg(db),
-		readOwnFundraiser(db, signedIn.supporterId, params.id),
 		supporterFundraisersEnabled(db),
-		takeFlash(request, SUPPORTER_PUBLISHED_FLASH)
+		takeFlash(request, SUPPORTER_PUBLISHED_FLASH),
+		visitorsCanOpen(db, env, request, page)
 	]);
-	if (page === null) notFound(NOT_YOUR_PAGE);
 	const address = href('/f/:slug', { slug: page.slug });
 	return data(
 		{
 			org,
 			account: supporterAccount(signedIn),
 			page: {
-				id: page.id,
+				name: page.name,
 				title: page.title,
+				goalMinor: page.goalMinor,
+				story: page.story,
+				photoId: page.photoId,
 				status: page.status,
 				hidden: page.hidden,
 				hiddenNote: page.hiddenNote,
-				goalMinor: page.goalMinor,
 				raisedMinor: page.raisedMinor,
 				gifts: page.gifts,
 				currency: page.currency,
-				endedAt: page.endedAt?.toISOString() ?? null,
 				deletedAt:
 					page.status === 'pending' ? pendingPageDeletedAt(page.startedAt).toISOString() : null,
-				publishedAt: page.publishedAt?.toISOString() ?? null,
+				opens,
 				address,
-				url: supporterShareUrl(env, request, address),
-				opens: await visitorsCanOpen(db, env, request, page),
-				giftList: page.giftList.map(servedGift),
-				giftTotal: page.giftTotal,
-				// Show more gifts asks ./fundraise.pages.$id.gifts.ts for the batch after this.
-				giftNext: page.giftNext
+				url: supporterShareUrl(env, request, address)
 			},
 			// `org_profile` holds no email address.
 			orgContactEmail: null,
 			justPublished: landed?.marker === 'published',
 			publishOpen,
-			backHref: href('/fundraise/pages'),
-			editHref: href('/fundraise/pages/:id/edit', { id: page.id })
+			listHref: href('/fundraise/pages')
 		},
 		landed === null ? {} : { headers: { 'Set-Cookie': landed.clear } }
 	);
@@ -95,67 +95,83 @@ export function headers() {
 	return { 'cache-control': 'no-store' };
 }
 
+export const handle: SupporterPolicyHandle = { documentPolicy: 'photo' };
+
 export async function action({ context, params, request }: Route.ActionArgs) {
 	refuseWriteFromAnotherOrigin(request);
 	const db = context.get(database);
-	const { supporterId } = await signedInSupporter(db, request);
-	const intent = (await request.formData()).get(INTENT);
-	if (intent === INTENTS.publish) {
-		let outcome: Awaited<ReturnType<typeof publishOwnFundraiser>>;
+	const { supporterId } = (await editablePage(db, request, params.id)).signedIn;
+	const posted = await request.formData();
+	const intent = posted.get(INTENT);
+	const now = new Date();
+	if (intent === INTENTS.end) {
+		let ended: Awaited<ReturnType<typeof endOwnFundraiser>>;
 		try {
-			outcome = await publishOwnFundraiser(db, supporterId, params.id, new Date());
+			ended = await endOwnFundraiser(db, supporterId, params.id, now);
 		} catch (e) {
-			console.error(`publishing supporter campaign ${params.id} failed:`, e);
-			return data({ refused: INTENTS.publish }, 500);
+			console.error(`ending supporter campaign ${params.id} failed:`, e);
+			return data({ refused: INTENTS.end }, 500);
 		}
-		if (outcome === 'not_found') notFound(NOT_YOUR_PAGE);
-		const here = href('/fundraise/pages/:id', { id: params.id });
-		return outcome === 'published'
-			? redirectWithFlash(request, SUPPORTER_PUBLISHED_FLASH, here, 'published')
-			: redirect(here, 303);
+		if (ended === 'not_found') notFound(NOT_YOUR_PAGE);
+		return redirect(href('/fundraise/pages'), 303);
 	}
-	if (intent !== INTENTS.end) {
+	if (intent !== INTENTS.save && intent !== INTENTS.publish) {
 		throw new Response(
-			`\`${INTENT}\` is \`${INTENTS.publish}\` or \`${INTENTS.end}\` on this screen and nothing else.`,
+			`\`${INTENT}\` is \`${INTENTS.save}\`, \`${INTENTS.publish}\` or \`${INTENTS.end}\` on this screen and nothing else.`,
 			{ status: 400 }
 		);
 	}
-	let ended: Awaited<ReturnType<typeof endOwnFundraiser>>;
+	const submission = parseForm(posted, EDIT);
+	if (!submission.ok) return invalid(400, submission.reject());
+	let outcome: Awaited<
+		ReturnType<typeof editOwnFundraiser> | ReturnType<typeof publishOwnFundraiser>
+	>;
 	try {
-		ended = await endOwnFundraiser(db, supporterId, params.id, new Date());
+		outcome = await editOwnFundraiser(db, supporterId, params.id, submission.value, now);
+		if (outcome === 'saved' && intent === INTENTS.publish) {
+			outcome = await publishOwnFundraiser(db, supporterId, params.id, now);
+		}
 	} catch (e) {
-		console.error(`ending supporter campaign ${params.id} failed:`, e);
-		return data({ refused: INTENTS.end }, 500);
+		if (intent === INTENTS.save) throw e;
+		console.error(`publishing supporter campaign ${params.id} failed:`, e);
+		return data({ refused: INTENTS.publish }, 500);
 	}
-	if (ended === 'not_found') notFound(NOT_YOUR_PAGE);
-	return { refused: null };
+	if (outcome === 'not_found') notFound(NOT_YOUR_PAGE);
+	if (outcome === 'photo_missing') {
+		return invalid(400, submission.reject(), { photoMissing: true });
+	}
+	if (outcome === 'saved') return { savedAt: now.getTime() };
+	const here = href('/fundraise/pages/:id', { id: params.id });
+	return outcome === 'published'
+		? redirectWithFlash(request, SUPPORTER_PUBLISHED_FLASH, here, 'published')
+		: redirect(here, 303);
 }
 
-export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
-	return [{ title: loaderData.page.title }];
+export function meta(): Route.MetaDescriptors {
+	return [{ title: 'Edit your page' }];
 }
 
 export function links(): Route.LinkDescriptors {
 	return supporterAreaLinks();
 }
 
-export default function ManageRoute({ loaderData, actionData }: Route.ComponentProps) {
+export default function EditRoute({ loaderData, actionData }: Route.ComponentProps) {
+	const saving = usePosting(INTENTS.save);
 	const publishing = usePosting(INTENTS.publish);
 	const ending = usePosting(INTENTS.end);
+	const refused = actionData !== undefined && 'refused' in actionData ? actionData.refused : null;
 	return (
-		<ManageFundraiser
+		<EditFundraiser
 			{...loaderData}
-			publishRefused={actionData?.refused === INTENTS.publish}
+			uploadUrl={href('/fundraise/photo')}
+			lastResult={actionData !== undefined && 'form' in actionData ? actionData.form.result : null}
+			photoMissing={actionData !== undefined && 'photoMissing' in actionData}
+			savedAt={actionData !== undefined && 'savedAt' in actionData ? actionData.savedAt : null}
+			saving={saving}
+			publishRefused={refused === INTENTS.publish}
 			publishing={publishing}
-			endRefused={actionData?.refused === INTENTS.end}
+			endRefused={refused === INTENTS.end}
 			ending={ending}
-			onShowMoreGifts={(after) =>
-				readNextBatch<GiftBatch & { readonly kind: 'gifts' }>(
-					href('/fundraise/pages/:id/gifts', { id: loaderData.page.id }),
-					after,
-					'gifts'
-				)
-			}
 		/>
 	);
 }

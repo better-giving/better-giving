@@ -12,7 +12,7 @@ const page = (overrides: Partial<FundraiserSummary>): FundraiserSummary => ({
 	address: '/f/keep-the-pantry-trucks-7k2p',
 	opens: true,
 	endedAt: null,
-	manageHref: '/fundraise/pages/p1',
+	editHref: '/fundraise/pages/p1',
 	raisedMinor: 324_000,
 	goalMinor: 500_000,
 	gifts: 41,
@@ -27,7 +27,7 @@ const HIDDEN = page({
 	hidden: true,
 	opens: false,
 	address: '/f/birthday-pantry-drive-3m9c',
-	manageHref: '/fundraise/pages/p2',
+	editHref: '/fundraise/pages/p2',
 	raisedMinor: 31_000,
 	goalMinor: 100_000,
 	gifts: 9
@@ -38,7 +38,7 @@ const ENDED = page({
 	status: 'ended',
 	endedAt: '2026-01-06T15:00:00.000Z',
 	address: '/f/holiday-meals-for-40-families-q8d1',
-	manageHref: '/fundraise/pages/p3',
+	editHref: null,
 	raisedMinor: 115_000,
 	goalMinor: 100_000,
 	gifts: 23
@@ -79,7 +79,7 @@ describe('your fundraisers', () => {
 		expect(one(out, 'button').textContent).toBe('Sign out');
 	});
 
-	it('draws one plane per page, in the order given, the title opening Manage', () => {
+	it('draws one plane per page, in the order given, the title opening its edit screen', () => {
 		const { root } = list();
 		const drawn = cards(root);
 		expect(drawn.map((card) => one(card, 'h2').textContent)).toEqual([
@@ -101,7 +101,7 @@ describe('your fundraisers', () => {
 		const bar = one(card, '[role="progressbar"]');
 		expect(bar.getAttribute('aria-valuenow')).toBe('64');
 		expect(bar.getAttribute('aria-valuetext')).toBe('64% of goal');
-		expect(presses(card)).toEqual(['Manage', 'View page']);
+		expect(presses(card)).toEqual(['Edit page', 'View page']);
 		expect(one(card, 'a[aria-label^="View page"]').getAttribute('href')).toBe(
 			'/f/keep-the-pantry-trucks-7k2p'
 		);
@@ -111,27 +111,29 @@ describe('your fundraisers', () => {
 		const card = cards(list().root)[1] as HTMLElement;
 		expect(one(card, '.ds-badge').textContent).toBe('Hidden by Harbor Light');
 		expect(card.textContent).toContain('Visitors can’t see this page, and it isn’t taking gifts.');
-		expect(presses(card)).toEqual(['Manage']);
+		expect(presses(card)).toEqual(['Edit page']);
 	});
 
-	it('offers no View page for an ended one visitors can’t open', () => {
-		const { root } = list({ pages: [{ ...ENDED, opens: false }] });
-		expect(presses(cards(root)[0] as HTMLElement)).toEqual(['Manage']);
+	it('says visitors can’t see an ended page that doesn’t open, and offers nothing to press', () => {
+		const card = cards(list({ pages: [{ ...ENDED, opens: false }] }).root)[0] as HTMLElement;
+		expect(card.textContent).toContain('Visitors can’t see this page.');
+		expect(presses(card)).toEqual([]);
 	});
 
 	it('says a live page visitors can’t open is one, and offers no View page', () => {
 		const card = cards(list({ pages: [page({ opens: false })] }).root)[0] as HTMLElement;
 		expect(one(card, '.ds-badge').textContent).toBe('Live');
 		expect(card.textContent).toContain('Visitors can’t open this page right now.');
-		expect(presses(card)).toEqual(['Manage']);
+		expect(presses(card)).toEqual(['Edit page']);
 	});
 
-	it('keeps an ended page’s View page, says when it ended, and lets the bar pass the goal', () => {
+	it('leaves an ended page only View page, says when it ended, and lets the bar pass the goal', () => {
 		const card = cards(list().root)[2] as HTMLElement;
 		expect(one(card, '.ds-badge').textContent).toBe('Ended');
 		expect(one(card, '.sa-stat').textContent).toBe('$1,150 raised of $1,000 goal');
 		expect(meta(card)).toEqual(['23 gifts', 'Ended Jan 6, 2026']);
-		expect(presses(card)).toEqual(['Manage', 'View page']);
+		expect(presses(card)).toEqual(['View page']);
+		expect(card.querySelector('h2 a')).toBeNull();
 		const track = one(card, '.ds-progress-track');
 		expect(track.dataset.state).toBe('met');
 		expect(track.getAttribute('aria-valuenow')).toBe('100');

@@ -17,14 +17,14 @@ import type { Route } from './+types/fundraise.open';
 // in $lib/server/supporters/links.ts): mail scanners fetch the links in a message, and a fetch
 // must neither publish a page nor sign anybody in. the press posts the token here, and the action
 // spends it (`signInWithLink`): it signs the supporter in, and a confirm link takes its page live.
-// a confirm link goes on to that page's manage screen, saying once that it is live where this
+// a confirm link goes on to that page's edit screen, saying once that it is live where this
 // opening published it, and a sign-in link to the supporter's list. a confirm link whose page is
 // no longer pending publishes nothing, so its press is named as a sign-in's. a link used, expired
 // or unknown goes to the sign-in screen's expired state, from the GET and from the post alike.
 //
 // while the organisation has switched supporter campaigns off, a confirm link whose page is still
 // pending draws, in place of the press, a card saying how long the page is kept, and its post
-// spends nothing and comes back to it: the page stays pending, for the same link or its manage
+// spends nothing and comes back to it: the page stays pending, for the same link or its edit
 // screen to publish once they are on again. a sign-in link, and a confirm link whose page has left
 // pending, opens as ever.
 //

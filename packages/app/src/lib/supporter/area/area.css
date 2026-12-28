@@ -1,14 +1,14 @@
 /*
- * the supporter's own screens: the start form, the sign-in screens, the list of their pages, a
- * page's manage screen and its edit form (./*.tsx). they stand on the donor page's root
- * ($lib/donate/page-root.tsx) and are linked after its sheets (./links.ts), so every value here is
- * a name one of those declares: the form's private `--_` steps (packages/form/src/styles/tokens.css),
- * the page's `--page-*` layer ($lib/donate/page.css) and the registry's roles (variables). none is
- * written here; `60rem` is one of the page container's own width steps, which page.css too writes
- * at the call site, and a line carrying a `raw-length-ok:` note says why its length is no step.
+ * the supporter's own screens: the start form, the sign-in screens, the list of their pages and a
+ * page's edit screen (./*.tsx). they stand on the donor page's root ($lib/donate/page-root.tsx) and
+ * are linked after its sheets (./links.ts), so every value here is a name one of those declares: the
+ * form's private `--_` steps (packages/form/src/styles/tokens.css), the page's `--page-*` layer
+ * ($lib/donate/page.css) and the registry's roles (variables). none is written here; `60rem` is one
+ * of the page container's own width steps, which page.css too writes at the call site, and a line
+ * carrying a `raw-length-ok:` note says why its length is no step.
  *
  * the registry's component sheets draw the controls and the cards (button, badge, field with its
- * prefix and counter, file-dropzone, spam-check, progress, notice-card, state-card, table); what is
+ * prefix and counter, file-dropzone, spam-check, progress, notice-card, state-card); what is
  * here places them, and draws the two things the registry has no part for, each marked where it
  * stands: the icon tile, and the dialog's surface.
  */
@@ -145,7 +145,7 @@
 	block-size: var(--_glyph-beside);
 }
 
-/* a row of presses, or a badge beside an address. */
+/* a row of presses. */
 .sa-row {
 	display: flex;
 	flex-wrap: wrap;
@@ -157,34 +157,39 @@
 	resize: vertical;
 }
 
-/* presses that belong together stand nearer than a press and the words beside it. */
-.sa-row:has(> .ds-btn + .ds-btn) {
-	gap: var(--_sp2);
-}
-
 /* a row of presses under the line that says why one is held or did not land. */
 .sa-press {
 	display: grid;
 	gap: var(--_sp2);
 }
 
-/* a refusal of the whole post or of a read, said by its press, in the refusal's ink. */
+/* the save press keeps its width while it reads Saved, so Cancel beside it stays where it is. */
+.sa-save {
+	min-inline-size: 9rem; /* raw-length-ok: what Save changes takes, the longer of its two labels. */
+}
+
+/* on a phone every press but the small ones is a row tall, and the form's stand one over the other,
+   each as wide as the form. */
+@media (width < 40rem) {
+	.sa-main .ds-btn:not(.ds-btn-sm) {
+		min-block-size: var(--_row-min);
+	}
+
+	.sa-press .ds-btn {
+		flex: 1 1 100%;
+	}
+}
+
+/* a box the keyboard is sent to, by a refusal or by Tab, stands clear of the sticky nav with its
+   label and hint over it: two lines and the gaps between them. */
+.sa-form :is(input, textarea) {
+	scroll-margin-block-start: calc(var(--ds-bar-h) + 2 * var(--_row-min));
+}
+
+/* a refusal of the whole post, said by its press, in the refusal's ink. */
 .sa-refused {
 	font-size: var(--_t-sm);
 	color: var(--destructive-subtle-fg);
-}
-
-.sa-row + .sa-refused {
-	margin-block-start: var(--_sp2);
-}
-
-.sa-saved {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--_sp1);
-	font-size: var(--_t-sm);
-	font-weight: var(--_w-bold);
-	color: var(--success-subtle-fg);
 }
 
 /* a notice of more than one thing gives each its own paragraph. */
@@ -351,17 +356,7 @@
 	column-gap: var(--_sp3);
 }
 
-/* ── a page's manage screen ── */
-
-.sa-back {
-	display: inline-flex;
-	align-items: center;
-	justify-self: start;
-	gap: var(--_sp2);
-	font-size: var(--_t-sm);
-	font-weight: var(--_w-bold);
-	text-decoration: none;
-}
+/* ── a page's edit screen ── */
 
 .sa-title-block {
 	display: grid;
@@ -369,53 +364,9 @@
 	justify-items: start;
 }
 
-.sa-manage {
-	display: grid;
-	gap: var(--page-gap-item);
-	align-items: start;
-}
-
-.sa-gifts {
-	display: grid;
-	gap: var(--_sp3);
-	min-inline-size: 0;
-}
-
-/* a note wraps: it is the one cell whose length is the donor's. table-css makes a table directly in
-   its frame `max-content` wide, so the cell is its note's one-line width unless it is capped: as wide
-   as its text up to a lede's measure, wrapping at spaces and, in an unbroken run (a link), anywhere. */
-.ds-table-scroll .sa-note-cell {
-	white-space: normal;
-	overflow-wrap: anywhere;
-	max-inline-size: var(--page-measure-lede);
-}
-
 /* the page's last press, as wide as its label. */
 .sa-end {
 	justify-self: start;
-}
-
-/* wide, the total and the gifts in the main column and the share beside them: the share spans the
-   rows both of them stand in, so the gifts start under the total whatever the share's height. a page
-   with no share keeps the one column. */
-@container page (min-width: 60rem) {
-	.sa-manage:has(> .sa-share) {
-		grid-template-columns: minmax(0, 1fr) var(--page-box);
-		grid-template-rows: auto 1fr;
-		column-gap: var(--page-col-gap);
-	}
-
-	.sa-raised {
-		grid-area: 1 / 1;
-	}
-
-	.sa-share {
-		grid-area: 1 / 2 / span 2;
-	}
-
-	.sa-gifts {
-		grid-area: 2 / 1;
-	}
 }
 
 /* ── the dialog ── */
@@ -451,10 +402,6 @@
 }
 
 @media (width < 40rem) {
-	.sa-dialog .ds-btn {
-		min-block-size: var(--_row-min);
-	}
-
 	.sa-answer > .sa-refused {
 		justify-self: auto;
 	}

@@ -44,7 +44,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 				address: href('/f/:slug', { slug: page.slug }),
 				opens: await visitorsCanOpen(db, env, request, page),
 				endedAt: page.endedAt?.toISOString() ?? null,
-				manageHref: href('/fundraise/pages/:id', { id: page.id }),
+				editHref: page.status === 'ended' ? null : href('/fundraise/pages/:id', { id: page.id }),
 				raisedMinor: page.raisedMinor,
 				goalMinor: page.goalMinor,
 				gifts: page.gifts,

@@ -25,7 +25,7 @@ export function FundraiserEntryCard({
 				<h2 className="page-fundraise-heading" id={headingId}>
 					{copy.entryHeading(orgName)}
 				</h2>
-				<p>{copy.entryBody(orgName)}</p>
+				<p>{copy.ENTRY_BODY}</p>
 			</div>
 			<div className="page-fundraise-act">
 				<a

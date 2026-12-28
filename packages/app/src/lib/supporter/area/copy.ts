@@ -100,20 +100,12 @@ const DAY = new Intl.DateTimeFormat('en-US', {
 	year: 'numeric',
 	timeZone: 'UTC'
 });
-const DAY_IN_YEAR = new Intl.DateTimeFormat('en-US', {
-	month: 'short',
-	day: 'numeric',
-	timeZone: 'UTC'
-});
 
 /**
- * `Jan 6, 2026`: the day a page ended, the day one left unpublished is deleted, and a gift's day
- * where the gifts run across two years, in UTC so the server's render and the browser's agree.
+ * `Jan 6, 2026`: the day a page ended and the day one left unpublished is deleted, in UTC so the
+ * server's render and the browser's agree.
  */
 export const longDay = (iso: string): string => DAY.format(new Date(iso));
-
-/** `Nov 11`: a gift's day in the table. */
-export const shortDay = (iso: string): string => DAY_IN_YEAR.format(new Date(iso));
 
 /** `41 gifts`, `1 gift`. */
 export const giftCount = (gifts: number): string =>
@@ -123,8 +115,7 @@ export const giftCount = (gifts: number): string =>
 export const ofGoal = (goal: string): string => `raised of ${goal} goal`;
 
 /**
- * under a list card's bar, and the title of the empty gifts card: `41 gifts`; with none,
- * `No gifts yet`, or `No gifts` once ended.
+ * under a list card's bar: `41 gifts`; with none, `No gifts yet`, or `No gifts` once ended.
  */
 export const cardGifts = (gifts: number, ended: boolean): string =>
 	gifts > 0 ? giftCount(gifts) : ended ? 'No gifts' : 'No gifts yet';

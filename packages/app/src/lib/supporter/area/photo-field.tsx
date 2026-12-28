@@ -331,8 +331,7 @@ export function PhotoField({ id, name, photoId, uploadUrl, error, onWorking }: P
 				{said}
 			</p>
 			<p className="ds-dropzone-hint" id={`${id}-hint`}>
-				Shown at the top of your page. At least {PHOTO_WIDTH_MIN} pixels wide, as a PNG, JPEG or
-				WebP.
+				At least {PHOTO_WIDTH_MIN} pixels wide, as a PNG, JPEG or WebP.
 			</p>
 			{cropping === null ? null : (
 				<PhotoCropDialog

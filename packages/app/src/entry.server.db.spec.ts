@@ -43,7 +43,7 @@ import * as publicApi from './routes/api.v1';
 import * as servedConfig from './routes/api.v1.forms.$id.config';
 import * as donations from './routes/api.v1.forms.$id.donations';
 import * as startFundraiser from './routes/fundraise._index';
-import * as editFundraiser from './routes/fundraise.pages.$id.edit';
+import * as editFundraiser from './routes/fundraise.pages.$id._index';
 import * as giftPage from './routes/gift.$token';
 import * as login from './routes/login';
 import * as previewPage from './routes/preview.$pageId';
@@ -207,9 +207,9 @@ const handle = createRequestHandler(
 			module: startFundraiser
 		},
 		{
-			id: 'routes/fundraise.pages.$id.edit',
+			id: 'routes/fundraise.pages.$id._index',
 			parentId: 'root',
-			path: 'fundraise/pages/:id/edit',
+			path: 'fundraise/pages/:id',
 			module: editFundraiser
 		},
 		{ id: 'routes/gift.$token', parentId: 'root', path: 'gift/:token', module: giftPage },
@@ -838,7 +838,7 @@ describe('the edit of a fundraiser', () => {
 			.from(supporterPage)
 			.where(eq(supporterPage.id, pageId));
 		if (!row) throw new Error('the fixture fundraiser was not written');
-		path = `/fundraise/pages/${pageId}/edit`;
+		path = `/fundraise/pages/${pageId}`;
 		cookie = (
 			await startSupporterSession(db, new Request(ORIGIN), row.supporterId, new Date())
 		).split(';', 1)[0] as string;

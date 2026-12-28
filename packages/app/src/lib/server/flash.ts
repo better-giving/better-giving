@@ -74,7 +74,7 @@ export const SUPPORTER_SENT_FLASH = 'supporter_sent';
 
 /**
  * a supporter's page just published, by its confirm link or by Publish my page: `published`. taken
- * by that page's manage screen, `/fundraise/pages/<id>`, which leads with Your page is live on that
+ * by that page's edit screen, `/fundraise/pages/<id>`, which leads with Your page is live on that
  * one visit, where visitors can open it.
  */
 export const SUPPORTER_PUBLISHED_FLASH = 'supporter_published';

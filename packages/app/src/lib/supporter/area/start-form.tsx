@@ -120,7 +120,7 @@ function StartLayout({
 							3
 						</span>
 						<span>
-							<b>Share the link.</b> Every gift goes straight to {org.name}.
+							<b>Share the link.</b>
 						</span>
 					</li>
 				</ol>

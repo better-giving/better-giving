@@ -39,7 +39,7 @@ describe('readNextBatch', () => {
 		const reload = vi.fn();
 		vi.stubGlobal('location', { reload });
 
-		const read = readNextBatch<Batch>('/fundraise/pages/p1/gifts', '1700000000000.g1', 'gifts');
+		const read = readNextBatch<Batch>('/admin/donors/more', '1700000000000.g1', 'gifts');
 
 		expect(await settled(read)).toBe(PENDING);
 		expect(reload).toHaveBeenCalledOnce();
@@ -52,11 +52,7 @@ describe('readNextBatch', () => {
 		const reload = vi.fn();
 		vi.stubGlobal('location', { reload });
 
-		const batch = await readNextBatch<Batch>(
-			'/fundraise/pages/p1/gifts',
-			'1700000000000.g1',
-			'gifts'
-		);
+		const batch = await readNextBatch<Batch>('/admin/donors/more', '1700000000000.g1', 'gifts');
 
 		expect(batch).toEqual({
 			kind: 'gifts',
@@ -64,7 +60,7 @@ describe('readNextBatch', () => {
 			total: 52,
 			next: '1690000000000.g2'
 		});
-		expect(fetch).toHaveBeenCalledWith('/fundraise/pages/p1/gifts?after=1700000000000.g1', {
+		expect(fetch).toHaveBeenCalledWith('/admin/donors/more?after=1700000000000.g1', {
 			headers: { accept: 'application/json' }
 		});
 		expect(reload).not.toHaveBeenCalled();
@@ -115,7 +111,7 @@ describe('readNextBatch', () => {
 	])('answers null for %s', async (_, response) => {
 		answering(response);
 
-		expect(await readNextBatch<Batch>('/fundraise/pages/p1/gifts', 'c', 'gifts')).toBeNull();
+		expect(await readNextBatch<Batch>('/admin/donors/more', 'c', 'gifts')).toBeNull();
 	});
 
 	it('answers null where the server was never reached', async () => {
@@ -124,12 +120,12 @@ describe('readNextBatch', () => {
 			vi.fn(async () => Promise.reject(new TypeError('Failed to fetch')))
 		);
 
-		expect(await readNextBatch<Batch>('/fundraise/pages/p1/gifts', 'c', 'gifts')).toBeNull();
+		expect(await readNextBatch<Batch>('/admin/donors/more', 'c', 'gifts')).toBeNull();
 	});
 
 	it('answers null where the list its kind names is not an array', async () => {
 		answering(Response.json({ kind: 'gifts', gifts: { 0: 'g1' }, total: 1, next: null }));
 
-		expect(await readNextBatch<Batch>('/fundraise/pages/p1/gifts', 'c', 'gifts')).toBeNull();
+		expect(await readNextBatch<Batch>('/admin/donors/more', 'c', 'gifts')).toBeNull();
 	});
 });

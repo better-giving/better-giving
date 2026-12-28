@@ -87,9 +87,6 @@ describe('the entry card', () => {
 		const entry = card(root);
 		expect(entry?.querySelector('h2')?.textContent).toBe('Raise money for Harbor Light');
 		expect(entry?.getAttribute('aria-labelledby')).toBe(entry?.querySelector('h2')?.id);
-		expect(entry?.textContent).toContain(
-			'Every gift goes straight to Harbor Light, which sends the receipt.'
-		);
 		expect(entry?.textContent).toContain('Takes about two minutes. No password.');
 		const presses = entry?.querySelectorAll('a, button') ?? [];
 		expect(presses).toHaveLength(1);

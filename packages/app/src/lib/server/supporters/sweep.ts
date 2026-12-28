@@ -29,7 +29,7 @@ export const UNHELD_PHOTO_KEEP_MS = 24 * 60 * 60_000;
 /**
  * how long a fundraiser may wait to be published, from its start: once the day this ends on is over
  * (`pendingPageDeletedAt`), a pending page is deleted, so an address nobody confirms stops holding
- * its slug (`heldAddresses` in ../pages/queries.ts). its supporter is told so on its manage screen
+ * its slug (`heldAddresses` in ../pages/queries.ts). its supporter is told so on its edit screen
  * (src/routes/fundraise.pages.$id._index.tsx). a link resent late in it (`resendConfirmLink` in
  * ./links.ts) goes with the page.
  */

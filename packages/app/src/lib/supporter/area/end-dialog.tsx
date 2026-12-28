@@ -27,11 +27,8 @@ export type EndDialogProps = {
 	readonly refused: boolean;
 	readonly sending: boolean;
 	readonly onCancel: () => void;
-	/**
-	 * where focus goes when the card comes down and no control opened it, or End campaign, which
-	 * did, is gone: the first of them on the page then.
-	 */
-	readonly fallbackFocus: readonly RefObject<HTMLElement | null>[];
+	/** where focus goes when the card comes down and no control opened it: End campaign. */
+	readonly fallbackFocus: RefObject<HTMLElement | null>;
 };
 
 export function EndDialog({
@@ -53,7 +50,7 @@ export function EndDialog({
 			describedBy={`${id}-body`}
 			onDismiss={onCancel}
 			initialFocus={cancel}
-			fallbackFocus={fallbackFocus}
+			fallbackFocus={[fallbackFocus]}
 			className="ds-dialog-panel sa-dialog"
 		>
 			<h2 className="ds-dialog-title" id={`${id}-title`}>
