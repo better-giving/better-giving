@@ -1,6 +1,5 @@
 import { type Frequency, PAYMENT_METHOD_LABELS } from '@better-giving/form/v1';
 import { Button } from '@better-giving/operator/components/controls/Button';
-import { FieldMessage } from '@better-giving/operator/components/forms/FieldMessage';
 import { useEffect, useRef, useState } from 'react';
 import {
 	type ChoosableMethod,
@@ -173,7 +172,8 @@ function Choice({
 			<WaysToGiveList
 				id={id}
 				labelledBy={`${id}-name`}
-				errorId={refused === undefined ? undefined : errorId}
+				errorId={errorId}
+				refused={refused}
 				held={held}
 				available={offered}
 				wallets={wallets}
@@ -185,7 +185,6 @@ function Choice({
 					edited();
 				}}
 			/>
-			{refused === undefined ? null : <FieldMessage id={errorId}>{refused}</FieldMessage>}
 		</div>
 	);
 }

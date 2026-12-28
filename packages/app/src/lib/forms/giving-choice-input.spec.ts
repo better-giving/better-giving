@@ -54,7 +54,7 @@ describe('a change to the site’s choice', () => {
 		expect(
 			siteChoiceProblem(null, chosen(['card'], ['one_time', 'monthly']), { forms: [gala], shown })
 		).toBe(
-			'One-time gifts by PayPal are all the Spring gala form takes. Add another way to give there first.'
+			'One-time gifts by PayPal are all the Spring gala form takes.\nAdd another way to give there first.'
 		);
 		const noOnce = chosen(['card', 'paypal'], ['monthly']);
 		for (const form of [gala, dinner]) {
@@ -70,7 +70,7 @@ describe('a change to the site’s choice', () => {
 		(kind, form) => {
 			const lists = { forms: [form], shown };
 			expect(siteChoiceProblem(null, chosen(['daf']), lists)).toBe(
-				`One-time gifts by Card, Bank account and PayPal are all the Dinner ${kind} takes. Add another way to give first.`
+				`One-time gifts by Card, Bank account and PayPal are all the Dinner ${kind} takes.\nAdd another way to give first.`
 			);
 			expect(siteChoiceProblem(null, chosen(['card']), lists)).toBeNull();
 		}

@@ -1,7 +1,6 @@
 import { sortable_list } from '@better-giving/operator/registry/styles/sortable-list-css.js';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Mark } from '../status/Mark.jsx';
-import { useToast } from '../status/Toasts.jsx';
 
 /**
  * @import { ReactNode } from 'react'
@@ -20,7 +19,8 @@ import { useToast } from '../status/Toasts.jsx';
  *
  * @typedef {object} SortableTick
  * @property {boolean} checked
- * @property {string | undefined} [held] why the box can't change now, which a press on it is told.
+ * @property {(() => void) | undefined} [held] set where the box can't change now, and told of a press
+ *   on it.
  */
 
 /**
@@ -40,7 +40,7 @@ import { useToast } from '../status/Toasts.jsx';
  * @typedef {object} SortableChecksProps
  * @property {string} id what every element here is named from.
  * @property {string} labelledBy the id of the heading that names the list.
- * @property {string | undefined} [errorId] the id of what refused the list, which describes it.
+ * @property {string | undefined} [errorId] the id of the message under the list, which describes it.
  * @property {readonly SortableColumn[]} columns
  * @property {readonly SortableCheck[]} rows
  * @property {number | undefined} [placed] a count of the times something other than a move put the rows in order:
@@ -66,7 +66,6 @@ export function SortableChecks({
 	onCheck,
 	onMove
 }) {
-	const toast = useToast();
 	const root = useRef(/** @type {HTMLDivElement | null} */ (null));
 	const list = useRef(/** @type {HTMLUListElement | null} */ (null));
 	const move = useRef(onMove);
@@ -132,7 +131,8 @@ export function SortableChecks({
 												onClick={(event) => {
 													if (held === undefined) return;
 													event.preventDefault();
-													toast(held, 'info');
+													ringed(event.currentTarget);
+													held();
 												}}
 												onChange={(event) => {
 													// react tells of the change though the press was stopped.
@@ -168,6 +168,19 @@ export function SortableChecks({
 			<p className="ds-sr-only" role="status" />
 		</div>
 	);
+}
+
+/**
+ * draws the focus ring on `box`, which a mouse press leaves off: what the press is told stands under
+ * the list, and the ring is what says which box it is about. a second `focus()` on a box that has the
+ * focus draws nothing, so it is let go of first.
+ *
+ * @param {HTMLInputElement} box
+ */
+function ringed(box) {
+	if (box.matches(':focus-visible')) return;
+	box.blur();
+	box.focus({ preventScroll: true, focusVisible: true });
 }
 
 /**

@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { createRoutesStub, redirect, useLoaderData } from 'react-router';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { colourShown, openPicker, pickColour } from '$lib/admin/colour-picker.testing';
-import { dismissToasts, toasts } from '$lib/admin/toasts.testing';
+import { toasts } from '$lib/admin/toasts.testing';
 import { RESERVE_HEIGHTS, servedConfig } from '$lib/donate/hydrate-form.testing';
 import { WHICH_FORM } from '$lib/forms/definition';
 import type { ChoosableMethod, GivingChoice } from '$lib/forms/giving-choice';
@@ -1297,8 +1297,7 @@ describe('the ways to give', () => {
 			const held = box(root, method, often);
 			expect(held.checked).toBe(false);
 			await press(held);
-			expect(await toasts()).toEqual([why]);
-			await dismissToasts();
+			expect(root.textContent).toContain(why);
 			expect(held.checked).toBe(false);
 		}
 		expect(onDefault(root)).toBe(true);
@@ -1307,7 +1306,20 @@ describe('the ways to give', () => {
 		type(root, 'benefit_value_minor', '');
 		expect(box(root, 'Card', 'Monthly').checked).toBe(true);
 		expect(box(root, 'Crypto').checked).toBe(true);
+		expect(root.textContent).not.toContain('can’t be made with crypto');
 		expect(onDefault(root)).toBe(true);
+	});
+
+	it('stop saying why a box can’t change once Save is pressed', async () => {
+		const { root, bodies } = formOver({}, true);
+
+		await press(box(root, 'Card'));
+		await press(box(root, 'PayPal', 'Monthly'));
+		expect(root.textContent).toContain('Gifts with a benefit are one-time only');
+
+		await press(saveIn(root, 'settings'));
+		expect(bodies).toHaveLength(1);
+		expect(root.textContent).not.toContain('Gifts with a benefit are one-time only');
 	});
 
 	it('lock an empty benefit once the last tick that can carry one is off, and open it with the first', async () => {

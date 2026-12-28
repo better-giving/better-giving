@@ -5,7 +5,6 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { WHICH_FORM } from '$lib/forms/definition';
 import { chosen } from '$lib/forms/giving-choice.testing';
 import { type FormOnSite, SITE_CHOICE_FORM_ID } from '$lib/forms/giving-choice-input';
-import { toasts, withToasts } from '../toasts.testing';
 import { UNREACHED } from '../unreached';
 import { type SiteOfferDrawn, SiteWaysToGive } from './site-ways-to-give';
 
@@ -94,9 +93,7 @@ function mount(Stub: ReturnType<typeof createRoutesStub>) {
 	const root = document.createElement('div');
 	document.body.appendChild(root);
 	const mounted = createRoot(root);
-	act(() =>
-		mounted.render(withToasts(createElement(Stub, { initialEntries: ['/admin/payments'] })))
-	);
+	act(() => mounted.render(createElement(Stub, { initialEntries: ['/admin/payments'] })));
 	onTestFinished(() => {
 		act(() => mounted.unmount());
 		root.remove();
@@ -394,6 +391,12 @@ it('leaves a method turned off unticked at a frequency that is set up after', as
 	expect(sent(posted[1])).toEqual(['card:one_time', 'card:monthly']);
 });
 
+/** what the list is described by, a line each, and nothing where nothing stands under it. */
+const under = (root: HTMLElement) => {
+	const id = root.querySelector('ul')?.getAttribute('aria-describedby');
+	return [...root.querySelectorAll(`[id="${id}"] p`)].map((line) => line.textContent);
+};
+
 describe('a box that cannot change', () => {
 	const held = (root: HTMLElement, method: string, often?: string) =>
 		box(root, method, often).getAttribute('aria-disabled') === 'true';
@@ -408,9 +411,12 @@ describe('a box that cannot change', () => {
 		expect(held(root, 'Venmo')).toBe(false);
 
 		await tick(root, 'Card');
-		expect(await toasts()).toEqual(['Donors need at least one way to give']);
+		expect(under(root)).toEqual(['Donors need at least one way to give']);
 		expect(box(root, 'Card').checked).toBe(true);
 		expect(posted).toHaveLength(1);
+
+		await tick(root, 'Venmo');
+		expect(under(root)).toEqual([]);
 	});
 
 	it('is all that a form takes, and a press on it says which', async () => {
@@ -425,10 +431,28 @@ describe('a box that cannot change', () => {
 		expect(held(root, 'PayPal', 'Monthly')).toBe(false);
 
 		await tick(root, 'PayPal');
-		expect(await toasts()).toEqual([
-			'This is all the Spring gala form takes. Add another way to give there first.'
+		expect(under(root)).toEqual([
+			'This is all the Spring gala form takes.',
+			'Add another way to give there first.'
 		]);
 		expect(posted).toHaveLength(0);
+	});
+
+	it('gives way under the list to a save refused after it was pressed', async () => {
+		const why = 'One-time gifts by Venmo are all the Spring gala form takes.';
+		const held: ((answer: unknown) => void)[] = [];
+		const { root } = screen(
+			{ ...OFFER, choice: chosen(['card', 'venmo'], ['one_time']) },
+			() => new Promise((resolve) => held.push(resolve))
+		);
+
+		await tick(root, 'Venmo');
+		await tick(root, 'Card');
+		expect(under(root)).toEqual(['Donors need at least one way to give']);
+
+		held.shift()?.(refusal({ ways_to_give: [why] }));
+		await settle();
+		expect(under(root)).toEqual([why]);
 	});
 });
 

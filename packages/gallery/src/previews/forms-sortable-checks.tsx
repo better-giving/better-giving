@@ -2,14 +2,13 @@ import {
 	type SortableCheck,
 	SortableChecks
 } from '@better-giving/operator/components/forms/SortableChecks';
-import { ToastProvider } from '@better-giving/operator/components/status/Toasts';
 import { useState } from 'react';
 
 /*
  * rows ticked in columns and put in order, live: a grip drags, and the arrow keys move the row it is
  * on. a row with no box ticked is off, its grip too, and a cell with no box is a choice that row does
- * not have. the first row's Yearly can't change, and a press on it says why. the second list has one
- * column. on a narrow screen both lists are cards.
+ * not have. the first row's Yearly can't change, and a press on it is the screen's to answer. the
+ * second list has one column. on a narrow screen both lists are cards.
  */
 const COLUMNS = [
 	{ value: 'one_time', label: 'One-time' },
@@ -24,7 +23,7 @@ const ROWS: readonly SortableCheck[] = [
 		ticks: {
 			one_time: { checked: true },
 			monthly: { checked: true },
-			yearly: { checked: true, held: 'This is all the Spring gala form takes.' }
+			yearly: { checked: true, held: () => {} }
 		}
 	},
 	{
@@ -71,17 +70,15 @@ function Live({ id, columns }: { id: string; columns: typeof COLUMNS }) {
 
 export default function FormsSortableChecksPreview() {
 	return (
-		<ToastProvider>
-			<div className="adm-stack">
-				<div className="adm-named">
-					<h3 id="forms-sortable-name">Ways to give</h3>
-					<Live id="forms-sortable" columns={COLUMNS} />
-				</div>
-				<div className="adm-named">
-					<h3 id="forms-sortable-once-name">One column</h3>
-					<Live id="forms-sortable-once" columns={COLUMNS.slice(0, 1)} />
-				</div>
+		<div className="adm-stack">
+			<div className="adm-named">
+				<h3 id="forms-sortable-name">Ways to give</h3>
+				<Live id="forms-sortable" columns={COLUMNS} />
 			</div>
-		</ToastProvider>
+			<div className="adm-named">
+				<h3 id="forms-sortable-once-name">One column</h3>
+				<Live id="forms-sortable-once" columns={COLUMNS.slice(0, 1)} />
+			</div>
+		</div>
 	);
 }
