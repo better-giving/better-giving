@@ -166,6 +166,11 @@
 	color: var(--destructive-subtle-fg);
 }
 
+/* on the middle of the words' first line. */
+.sa-refused > .sa-mark {
+	margin-block-start: calc((1lh - var(--_glyph-beside)) / 2);
+}
+
 .sa-row + .sa-refused {
 	margin-block-start: var(--_sp2);
 }
@@ -416,8 +421,7 @@
 	gap: var(--page-gap-item);
 }
 
-/* a dialog's buttons and, over the act that ends their row, why it did not land. under 40rem the pair
-   stacks with the act at the bottom, and the refusal stands between the two. */
+/* a dialog's buttons and, over the act that ends their row, why it did not land. */
 .sa-answer {
 	display: grid;
 }
@@ -431,7 +435,7 @@
 }
 
 @media (width < 40rem) {
-	.sa-answer .ds-btn {
+	.sa-dialog .ds-btn {
 		min-block-size: var(--_row-min);
 	}
 
@@ -439,18 +443,9 @@
 		justify-self: auto;
 	}
 
-	.sa-answer > .sa-refused + .ds-dialog-foot,
-	.sa-answer > .sa-refused + .ds-dialog-foot > .ds-dialog-actions {
-		display: contents;
-	}
-
-	.sa-answer > .sa-refused + .ds-dialog-foot .ds-btn-secondary {
-		order: -1;
-		margin-block: var(--_sp5);
-	}
-
-	.sa-answer > .sa-refused + .ds-dialog-foot .ds-btn-destructive {
-		margin-block-start: var(--_sp2);
+	/* the pair stacks with the act on top, under its refusal, and Cancel last. */
+	.sa-dialog .ds-dialog-actions > .ds-btn-secondary {
+		order: 1;
 	}
 }
 

@@ -4440,6 +4440,8 @@
 	   `--popover` is step 1, as `--admin-surface` is. */
 	.adm-dialog__surface {
 		display: grid;
+		/* a sheet fills a phone's screen: its rows keep their own heights at the top of it. */
+		align-content: start;
 		gap: var(--admin-space-5);
 		--_ground: var(--admin-surface);
 	}
@@ -4507,9 +4509,9 @@
 		margin-block-start: var(--admin-space-4);
 	}
 
-	/* the registry's footer ends with the act: at the row's end, where a line of words stands over
-	   it, and under 40rem at the bottom of the stacked pair, where the refusal stands between the two
-	   so it is over the act there as well. */
+	/* the registry's footer ends its row with the act, so a line of words stands at the row's end,
+	   over it. under 40rem the registry stacks the act at the bottom, so the way out is drawn last
+	   here instead and the act has its refusal right over it there as well. */
 	.adm-dialog__said:has(+ .adm-dialog__foot) {
 		display: grid;
 	}
@@ -4523,18 +4525,8 @@
 			justify-self: auto;
 		}
 
-		.adm-dialog__said:has(> :not(:empty)) + .adm-dialog__foot,
-		.adm-dialog__said:has(> :not(:empty)) + .adm-dialog__foot > * {
-			display: contents;
-		}
-
-		.adm-dialog__said:has(> :not(:empty)) + .adm-dialog__foot > * > :first-child {
-			order: -1;
-			margin-block: var(--admin-space-5);
-		}
-
-		.adm-dialog__said:has(> :not(:empty)) + .adm-dialog__foot > * > :last-child {
-			margin-block-start: var(--admin-space-4);
+		.adm-dialog__foot > * > :first-child {
+			order: 1;
 		}
 	}
 

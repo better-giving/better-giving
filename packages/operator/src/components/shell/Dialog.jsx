@@ -37,7 +37,8 @@ const Control = /** @type {(props: Record<string, unknown>) => ReactNode} */ (
  *   row. `act-first`, the default, is the header's "two arrangements" rule. `primary-last` is
  *   the registry's own footer, `ds-dialog-foot` holding `ds-dialog-actions`
  *   (../../registry/styles/dialog-css.usage.md): `cancel` first and the commit last, at the row's
- *   end, and under 40rem the two stacked full width with the commit at the bottom. it is for a
+ *   end. under 40rem the two stack full width, and packages/operator/src/styles/adm.css draws the
+ *   commit on top and `cancel` last, while the keyboard still reaches `cancel` first. it is for a
  *   card that holds a form whose canvas draws it so, never a confirm.
  * @property {ReactNode} [refusal] why the card's act did not land, drawn with the actions row and
  *   nearer it than the body, and what `danger`, `commit` or `exit` is described by. it is announced
@@ -52,7 +53,8 @@ const Control = /** @type {(props: Record<string, unknown>) => ReactNode} */ (
  *   paints.
  *   ../../behaviour/Dialog.tsx is what turns it off, at the moment the same element is lifted into
  *   the top layer.
- * @property {ReactNode} [exit] the one way out of the "once" arrangement.
+ * @property {ReactNode} [exit] the one way out of the "once" arrangement, or the act of a card that
+ *   passes a `cancel` beside it.
  * @property {ButtonProps<C> | undefined} [exitProps]
  * @property {ReactNode} [cancel] the label on the way out.
  * @property {ButtonProps<X> | undefined} [cancelProps]
@@ -112,7 +114,7 @@ const Control = /** @type {(props: Record<string, unknown>) => ReactNode} */ (
  * that destroys nothing — Publish, Create — drawn in the primary rank. the rank is what tells the
  * two apart, so a destructive press drawn as a commit reads as safe: `commit` is never handed one.
  * either way the act is first and `cancel` beside it, so a reader finds the answer in one place on
- * every confirm, and either way there is no `exit` — a card that asks has its act and its way out.
+ * every confirm. an `exit` with a `cancel` beside it is drawn as a `commit` is.
  *
  * the "once" arrangement has exactly one way out: no close mark, no cancel — used for a secret
  * shown once and never again.
@@ -204,13 +206,12 @@ export function Dialog({
 								<Control variant="primary" aria-describedby={said} {...(commitProps ?? {})}>
 									{commit}
 								</Control>
-							) : null}
-							{cancel ? <Control {...(cancelProps ?? {})}>{cancel}</Control> : null}
-							{!danger && !commit ? (
+							) : (
 								<Control variant="primary" aria-describedby={said} {...(exitProps ?? {})}>
 									{exit}
 								</Control>
-							) : null}
+							)}
+							{cancel ? <Control {...(cancelProps ?? {})}>{cancel}</Control> : null}
 						</div>
 					)}
 				</div>
