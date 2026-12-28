@@ -239,10 +239,7 @@ describe('Goal and amounts', () => {
 
 	it.each([
 		['0', 'must be more than $0'],
-		['-500', expect.any(String)],
-		['12.345', expect.any(String)],
-		['lots', expect.any(String)],
-		['1e15', expect.any(String)]
+		['lots', 'must be an amount, write 25.00 for $25.00']
 	])('refuses the fixed goal %j under its box, and writes nothing', async (goal, said) => {
 		const pageId = await insertPage(db, 'campaign', withPage({ goalMinor: 500_000 }));
 

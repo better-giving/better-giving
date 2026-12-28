@@ -961,7 +961,7 @@ describe('Goal and amounts', () => {
 		expect(held(button('Save changes', goal))).toBe(false);
 	});
 
-	it('saves a smart goal, and shows no error when Fixed amount is chosen next', async () => {
+	it('saves a smart goal, and refuses a fixed one with no amount only at the next Save', async () => {
 		await screen();
 		await choose('smart');
 		answers.push({ body: { saved: 'campaign-goal' }, drawn: smart() });
@@ -977,6 +977,10 @@ describe('Goal and amounts', () => {
 
 		expect(card('Goal').textContent).toContain('How much do you want to raise?');
 		expect(card('Goal').querySelector('[role="alert"]')?.textContent ?? '').toBe('');
+
+		await press(button('Save changes', card('Goal')));
+		expect(card('Goal').querySelector('[role="alert"]')?.textContent).toBe('required');
+		expect(posted).toHaveLength(1);
 	});
 
 	it('puts the focus back on the stored goal at Discard', async () => {

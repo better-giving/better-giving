@@ -12,6 +12,7 @@ import {
 } from '$lib/server/pages/settled-gifts.testing';
 import { connectorHarness, under } from '../connector-routes.testing';
 import * as campaignRoute from './connector.v1.campaigns.$id._index';
+import * as campaigns from './connector.v1.campaigns._index';
 import * as donations from './connector.v1.donations';
 import * as donor from './connector.v1.donors.$id';
 import * as donors from './connector.v1.donors._index';
@@ -46,6 +47,7 @@ beforeEach(async () => {
 
 const h = connectorHarness(() => ({
 	hello: under('hello', hello),
+	campaigns: under('campaigns', campaigns),
 	campaign: under('campaigns/:id', campaignRoute),
 	results: under('results', results),
 	donations: under('donations', donations),
@@ -158,6 +160,8 @@ describe('results.summary', () => {
 		});
 		const read = await call('campaign', `/campaigns/${coats.id}`, { key });
 		expect(await read.json()).toMatchObject({ goal: usd('200.00') });
+		const list = await call('campaigns', '/campaigns', { key });
+		expect(await list.json()).toMatchObject({ data: [{ goal: usd('200.00') }] });
 	});
 
 	it('refuses a campaign that is not there, a day that is not one, and an unknown filter', async () => {
