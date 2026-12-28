@@ -4,6 +4,7 @@ import { Mark } from '@better-giving/operator/components/status/Mark';
 import { type CSSProperties, type ReactNode, useId, useState } from 'react';
 import { href, Link } from 'react-router';
 import { formatMinor } from '$lib/donations/money';
+import { initialsOf } from '$lib/initials';
 import { ScreenHeading } from './crumbs';
 import { LinkBox } from './link-box';
 import { MonthBars, shareOf } from './month-bars';
@@ -339,14 +340,6 @@ function ByFormCard({ data }: { data: DashboardData }) {
 }
 
 // ---------- recent gifts ----------------------------------------------------------------------
-
-/** the first letter of the first and the last word of a name, as the avatar draws them. */
-export function initialsOf(name: string): string {
-	const words = name.trim().split(/\s+/).filter(Boolean);
-	const first = words[0]?.[0] ?? '';
-	const last = words.length > 1 ? (words[words.length - 1]?.[0] ?? '') : '';
-	return `${first}${last}`.toUpperCase();
-}
 
 /**
  * the copy press for the donation page's address. where the clipboard refuses, the caller shows

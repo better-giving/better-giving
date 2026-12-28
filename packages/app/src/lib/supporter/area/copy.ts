@@ -13,22 +13,24 @@ const GOAL_FLOOR = (currency: string) => money(SUPPORTER_GOAL_MIN_MINOR, currenc
 /**
  * the sentence under a refused box. the schema's own messages are rules for a parser
  * ($lib/supporters/input.ts); a supporter is told what to type instead, so each box says one thing
- * whichever rule it broke, bar the goal's cap.
+ * whichever rule it broke, bar a cap.
  */
 export function boxSentence(box: string, message: string, currency: string): string {
+	const longest = /^must be at most ([\d,]+) characters$/.exec(message)?.[1];
+	if (longest !== undefined) return `Use ${longest} characters or fewer.`;
 	switch (box) {
 		case 'name':
 			return 'Enter your name.';
 		case 'email':
 			return 'Enter an email address like maya@example.org.';
 		case 'title':
-			return 'Enter a title for your page.';
+			return 'Enter a name for your campaign.';
 		case 'goal':
 			return message === 'must be a smaller amount'
-				? 'Enter a smaller goal.'
-				: `Enter a goal of at least ${GOAL_FLOOR(currency)}.`;
+				? 'Enter a smaller amount.'
+				: `Enter an amount of at least ${GOAL_FLOOR(currency)}.`;
 		case 'story':
-			return 'Tell people why you’re raising money.';
+			return 'Write your story.';
 		default:
 			return message;
 	}
@@ -53,7 +55,7 @@ export const START_REFUSED = {
 export type StartRefusal = keyof typeof START_REFUSED | 'photo_missing';
 
 /** the press that takes a page public, on the confirm link's screen and on the page's own. */
-export const PUBLISH_PRESS = 'Publish my page';
+export const PUBLISH_PRESS = 'Publish';
 
 /** a photo that did not arrive or was not stored, under the photo's press. */
 export const PHOTO_NOT_STORED = 'That photo didn’t upload. Add it again.';
@@ -90,7 +92,7 @@ export function statusBadge(state: PageState): {
 		case 'ended':
 			return { word: 'Ended', tone: 'neutral' };
 		case 'pending':
-			return { word: 'Not published yet', tone: 'neutral' };
+			return { word: 'Draft', tone: 'neutral' };
 	}
 }
 
@@ -110,12 +112,3 @@ export const longDay = (iso: string): string => DAY.format(new Date(iso));
 /** `41 gifts`, `1 gift`. */
 export const giftCount = (gifts: number): string =>
 	gifts === 1 ? '1 gift' : `${gifts.toLocaleString('en-US')} gifts`;
-
-/** the words beside a total: `raised of $5,000 goal`. */
-export const ofGoal = (goal: string): string => `raised of ${goal} goal`;
-
-/**
- * under a list card's bar: `41 gifts`; with none, `No gifts yet`, or `No gifts` once ended.
- */
-export const cardGifts = (gifts: number, ended: boolean): string =>
-	gifts > 0 ? giftCount(gifts) : ended ? 'No gifts' : 'No gifts yet';

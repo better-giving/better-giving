@@ -139,7 +139,7 @@ describe('a confirm link opened after its hour', () => {
 		vi.useRealTimers();
 	});
 
-	it('is replaced by a sign-in link, and Publish my page then takes the campaign live', async () => {
+	it('is replaced by a sign-in link, and Publish then takes the campaign live', async () => {
 		await postStart(cookieJar());
 		const late = tokenIn(mailed[0]?.text ?? '');
 

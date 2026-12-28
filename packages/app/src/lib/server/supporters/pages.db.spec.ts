@@ -62,12 +62,15 @@ describe('the list of a supporter’s own pages', () => {
 		const second = await pendingPage(db, { title: 'A second run' });
 		await livePage('someone@example.org', 'Somebody else’s run');
 		await gift(db, first.formId, 10_000);
+		const photoId = await photo();
+		await db.update(supporterPage).set({ photoId }).where(eq(supporterPage.id, first.pageId));
 
 		expect(await listOwnFundraisers(db, first.supporterId)).toEqual([
 			{
 				id: second.pageId,
 				slug: second.slug,
 				title: 'A second run',
+				photoId: null,
 				status: 'pending',
 				hidden: false,
 				goalMinor: 50_000,
@@ -82,6 +85,7 @@ describe('the list of a supporter’s own pages', () => {
 				id: first.pageId,
 				slug: 'run-for-the-shelter',
 				title: 'Run for the shelter',
+				photoId,
 				status: 'live',
 				hidden: false,
 				goalMinor: 50_000,

@@ -73,9 +73,9 @@ export const PASSWORD_RESET_FLASH = 'password_reset';
 export const SUPPORTER_SENT_FLASH = 'supporter_sent';
 
 /**
- * a supporter's page just published, by its confirm link or by Publish my page: `published`. taken
- * by that page's edit screen, `/fundraise/pages/<id>`, which leads with Your page is live on that
- * one visit, where visitors can open it.
+ * a supporter's page just published, by its confirm link or by Publish: `published`. taken by that
+ * page's edit screen, `/fundraise/pages/<id>`, which leads with Your page is live on that one visit,
+ * where visitors can open it.
  */
 export const SUPPORTER_PUBLISHED_FLASH = 'supporter_published';
 

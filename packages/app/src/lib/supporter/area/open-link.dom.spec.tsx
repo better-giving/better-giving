@@ -16,10 +16,10 @@ describe('opening a mailed link', () => {
 		expect(button(root, 'Continue').type).toBe('submit');
 	});
 
-	it('names a confirm link’s press Publish my page', () => {
+	it('names a confirm link’s press Publish', () => {
 		const { root } = open({ purpose: 'confirm' });
 		expect(one(root, 'h1').textContent).toBe('Publish your campaign');
-		expect(button(root, 'Publish my page').type).toBe('submit');
+		expect(button(root, 'Publish').type).toBe('submit');
 	});
 
 	it('posts the link’s token', async () => {
@@ -53,24 +53,23 @@ describe('opening a mailed link', () => {
 		expect(posted).toHaveLength(0);
 	});
 
-	it('shows a confirm link’s page, its title and photo, above Publish my page', () => {
+	it('shows a confirm link’s page, its title and photo, above Publish', () => {
 		const { root } = open({
 			purpose: 'confirm',
 			page: { title: 'Keep the pantry trucks running this winter', photoId: 'img-1' }
 		});
-		expect(one(root, 'h1').textContent).toBe('Publish your campaign');
+		expect(one(root, 'h1').textContent).toBe('Keep the pantry trucks running this winter');
 		const drawn = [...root.querySelectorAll('main img, main p, main button')];
 		expect(drawn.map((node) => node.getAttribute('src') ?? node.textContent)).toEqual([
 			'/image/img-1',
-			'Keep the pantry trucks running this winter',
-			'You’ll be signed in to manage it.',
-			'Publish my page'
+			'You’ll be signed in and can still edit it.',
+			'Publish'
 		]);
 	});
 
 	it('shows a confirm link’s page without a photo when it has none', () => {
 		const { root } = open({ purpose: 'confirm', page: { title: 'Pantry run', photoId: null } });
-		expect(one(root, 'main p').textContent).toBe('Pantry run');
+		expect(one(root, 'h1').textContent).toBe('Pantry run');
 		expect(root.querySelector('main img')).toBeNull();
 	});
 

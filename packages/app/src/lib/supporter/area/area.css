@@ -8,7 +8,7 @@
  * carrying a `raw-length-ok:` note says why its length is no step.
  *
  * the registry's component sheets draw the controls and the cards (button, badge, field with its
- * prefix and counter, file-dropzone, spam-check, progress, notice-card, state-card); what is
+ * prefix and counter, avatar, file-dropzone, spam-check, notice-card, state-card); what is
  * here places them, and draws the two things the registry has no part for, each marked where it
  * stands: the icon tile, and the dialog's surface.
  */
@@ -66,18 +66,11 @@
 	letter-spacing: var(--page-tracking-heading);
 	font-weight: var(--page-w-display);
 	color: var(--_n12);
+	overflow-wrap: anywhere;
 }
 
 .sa-h1-sm:focus {
 	outline: none;
-}
-
-.sa-h2 {
-	font-family: var(--page-font-display);
-	font-size: var(--_t-xl);
-	line-height: var(--_lh-tight);
-	font-weight: var(--_w-bold);
-	color: var(--_n12);
 }
 
 .sa-quiet {
@@ -86,22 +79,16 @@
 	color: var(--page-quiet);
 }
 
-.sa-quiet b,
-.sa-steps b {
-	font-weight: var(--_w-bold);
-	color: var(--_n12);
-}
-
-.sa-note {
-	font-size: var(--_t-sm);
-	color: var(--_n12);
-}
-
 .sa-address {
 	font-family: var(--page-font-mono);
 	font-size: var(--_t-xs);
 	color: var(--page-quiet);
 	overflow-wrap: anywhere;
+}
+
+/* a date reads as one word. */
+.sa-date {
+	white-space: nowrap;
 }
 
 .sa-optional {
@@ -156,7 +143,7 @@
 	resize: vertical;
 }
 
-/* a row of presses under the line that says why one is held or did not land. */
+/* a form's presses, over what its status says. */
 .sa-press {
 	display: grid;
 	gap: var(--_sp2);
@@ -164,23 +151,77 @@
 
 /* the save press keeps its width while it reads Saved, so Cancel beside it stays where it is. */
 .sa-save {
-	min-inline-size: 9rem; /* raw-length-ok: what Save changes takes, the longer of its two labels. */
+	min-inline-size: 7.5rem; /* raw-length-ok: what Saved takes with its mark. */
+}
+
+.sa-save-changes {
+	min-inline-size: 9rem; /* raw-length-ok: what Save changes takes. */
+}
+
+/* a form's last row: the line on how the page stands, and its presses at the far end. a refusal
+   takes the row over both, against that end. */
+.sa-foot {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--_sp2) var(--_sp5);
+	margin-block-start: var(--page-gap-item);
+}
+
+.sa-foot > .sa-quiet {
+	text-wrap: pretty;
+}
+
+.sa-foot > .sa-refused {
+	grid-row: 1;
+	grid-column: 1 / -1;
+	justify-self: end;
+}
+
+.sa-foot > .sa-press {
+	grid-column: 2;
+	justify-items: end;
 }
 
 /* on a phone every press but the small ones is a row tall, and the form's stand one over the other,
-   each as wide as the form. */
+   each as wide as the form, the one that ends the row on top. Tab and a screen reader take that
+   order where the browser has `reading-flow`. */
 @media (width < 40rem) {
 	.sa-main .ds-btn:not(.ds-btn-sm) {
 		min-block-size: var(--_row-min);
 	}
 
-	.sa-press .ds-btn {
-		flex: 1 1 100%;
+	.sa-card .ds-btn {
+		inline-size: 100%;
+	}
+
+	.sa-foot {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.sa-foot > .sa-quiet {
+		margin-block-end: var(--_sp2);
+	}
+
+	.sa-foot > .sa-refused {
+		grid-row: auto;
+		justify-self: start;
+	}
+
+	.sa-foot > .sa-press {
+		grid-column: 1;
+		justify-items: stretch;
+	}
+
+	.sa-press > .sa-row {
+		flex-direction: column-reverse;
+		align-items: stretch;
+		reading-flow: flex-visual;
 	}
 }
 
 /* a box the keyboard is sent to, by a refusal or by Tab, stands clear of the sticky nav with its
-   label and hint over it: two lines and the gaps between them. */
+   label over it. */
 .sa-form :is(input, textarea) {
 	scroll-margin-block-start: calc(var(--ds-bar-h) + 2 * var(--_row-min));
 }
@@ -218,19 +259,31 @@
 	max-inline-size: var(--page-measure);
 }
 
+/* the campaign's form, and what stands over it. */
+.sa-wide {
+	inline-size: 100%;
+	max-inline-size: 51rem; /* raw-length-ok: what better.giving's campaign form takes. */
+}
+
+/* an amount and a photo take what they need of it. */
+@media (width >= 40rem) {
+	.sa-wide .ds-field:has(> .ds-field-input-container) {
+		max-inline-size: 16rem; /* raw-length-ok: room for the largest goal. */
+	}
+
+	.sa-wide .ds-field:has(> .ds-dropzone-preview) {
+		max-inline-size: var(--page-box);
+	}
+}
+
 .sa-stack {
 	display: grid;
 	gap: var(--page-gap-item);
 }
 
-.sa-submit {
-	display: grid;
-	gap: var(--_sp3);
-}
-
 /* with nothing to say, the status line takes no row. it stays in the page, so what is written into
    it is read out. */
-.sa-submit > [role='status']:empty {
+.sa-press > [role='status']:empty {
 	position: absolute;
 }
 
@@ -245,43 +298,6 @@
 	color: var(--accent-11);
 }
 
-/* ── the start form ── */
-
-.sa-start {
-	display: grid;
-	gap: var(--page-gap-group);
-	align-items: start;
-}
-
-.sa-start-aside {
-	display: grid;
-	gap: var(--page-gap-item);
-}
-
-.sa-steps {
-	display: grid;
-	gap: var(--_sp2);
-	padding: 0;
-	list-style: none;
-}
-
-.sa-steps li {
-	display: grid;
-	grid-template-columns: auto minmax(0, 1fr);
-	align-items: baseline;
-	gap: var(--_sp3);
-}
-
-/* wide, the intro beside the form, both at the top of the row. the intro scrolls with the page: a
-   sticky one drifts down beside the form, off the form's top, as soon as the page scrolls. at the
-   container's next step down, the form leaves the title no room for its longest word. */
-@container page (min-width: 60rem) {
-	.sa-start {
-		grid-template-columns: minmax(0, 1fr) var(--page-measure);
-		gap: var(--page-col-gap);
-	}
-}
-
 /* ── the photo ── */
 
 /* the photo a confirm link's page shows (./open-link.tsx), 16:9 and cropped to its frame. */
@@ -293,90 +309,217 @@
 	object-fit: cover;
 }
 
-/* ── lists and cards ── */
-
-.sa-list {
-	display: grid;
-	gap: var(--page-gap-item);
-}
+/* ── a screen's heading and My campaigns ── */
 
 .sa-head {
 	display: flex;
 	flex-wrap: wrap;
-	align-items: flex-end;
+	align-items: center;
 	justify-content: space-between;
 	gap: var(--_sp4);
 }
 
-/* as many cards abreast as stand at the box's width, and a lone one across the page. */
-.sa-cards {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--page-box)), 1fr));
-	gap: var(--_sp3);
-	padding: 0;
-	list-style: none;
-}
-
-.sa-card-top {
-	display: flex;
-	align-items: flex-start;
-	justify-content: space-between;
-	gap: var(--_sp3);
-}
-
-/* on a phone the state stands under the title, which takes the whole row. */
-@media (width < 40rem) {
-	.sa-card-top {
-		flex-direction: column;
-		gap: var(--_sp2);
-	}
-}
-
-.sa-card-title {
-	font-family: var(--page-font-display);
-	font-size: var(--_t-xl);
-	line-height: var(--_lh-tight);
-	font-weight: var(--page-w-display);
-}
-
-.sa-stat {
+.sa-title {
 	display: flex;
 	flex-wrap: wrap;
-	align-items: baseline;
-	gap: var(--_sp1) var(--_sp3);
+	align-items: center;
+	gap: var(--_sp3);
 }
 
-.sa-figure {
-	font-family: var(--page-font-display);
-	font-size: var(--page-heading);
-	line-height: var(--page-lh-heading);
-	font-weight: var(--page-w-display);
-	font-variant-numeric: tabular-nums lining-nums;
+/* My campaigns: a table from the page container's widest step, and a list under it, each campaign's
+   name over its state over its labelled facts, all beside its tile, with the presses at the end. */
+.sa-table,
+.sa-table tbody,
+.sa-table th[scope='row'] {
+	display: block;
+}
+
+.sa-table {
+	inline-size: 100%;
+	border-collapse: collapse;
+	font-size: var(--_t-sm);
+	--_beside-tile: calc(3rem + var(--_sp4)); /* raw-length-ok: 3rem is `ds-avatar-lg-plus`. */
+}
+
+.sa-table thead {
+	position: absolute;
+	clip-path: inset(100%);
+}
+
+.sa-table tbody tr {
+	position: relative;
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	gap: var(--_sp2) var(--_sp4);
+	padding-block: var(--_sp5);
+	padding-inline-start: var(--_beside-tile);
+	border-block-end: var(--_border) solid var(--hairline);
+}
+
+.sa-table tbody tr:first-child {
+	padding-block-start: 0;
+}
+
+.sa-table tbody tr:last-child {
+	border-block-end: 0;
+}
+
+.sa-table :is(th, td) {
+	padding: 0;
+	text-align: start;
+	font-weight: var(--_w-normal);
+}
+
+.sa-table th[scope='row'] {
+	grid-column: 1 / -1;
+	font-size: var(--_t-md);
+	font-weight: var(--_w-bold);
+}
+
+.sa-campaign {
+	display: flex;
+	align-items: center;
+	gap: var(--_sp4);
+}
+
+.sa-campaign > .ds-avatar {
+	position: absolute;
+	inset-inline-start: 0;
+	align-self: flex-start;
+}
+
+/* the name reads as the row's name, and as a link under the pointer. */
+.sa-main .sa-campaign > a {
 	color: var(--_n12);
 }
 
-/* the title and its address, and the figure, its bar and the row under it, stand nearer each other
-   than the card's own gap. */
-.sa-card > .sa-address,
-.sa-card > .ds-progress,
-.sa-card-meta {
-	margin-block-start: calc(var(--_sp2) - var(--page-gap-item));
+.sa-campaign > :last-child {
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
 }
 
-.sa-card-meta {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: space-between;
-	column-gap: var(--_sp3);
+.sa-status {
+	grid-column: 1 / 3;
+}
+
+.sa-status > .sa-quiet {
+	display: block;
+}
+
+/* over both rows, the state's and the facts', so a campaign with no facts takes no more room. */
+.sa-actions {
+	grid-column: 3;
+	grid-row: 2 / span 2;
+	align-self: end;
+}
+
+.sa-actions > .sa-row {
+	justify-content: flex-end;
+	column-gap: var(--_sp5);
+}
+
+.sa-fact {
+	grid-row: 3;
+	font-variant-numeric: tabular-nums lining-nums;
+}
+
+.sa-table .sa-fact:empty {
+	display: none;
+}
+
+.sa-num {
+	grid-column: 1 / 3;
+}
+
+.sa-fact:not(:empty) + .sa-num {
+	grid-column: 2;
+}
+
+/* the total breaks before what it is of, never inside it. */
+.sa-goal {
+	white-space: nowrap;
+}
+
+.sa-fact-label {
+	display: block;
+	color: var(--page-quiet);
+}
+
+@media (width < 40rem) {
+	.sa-head > .ds-btn-primary {
+		inline-size: 100%;
+	}
+}
+
+@container page (min-width: 60rem) {
+	.sa-table {
+		display: table;
+	}
+
+	.sa-table thead {
+		position: static;
+		clip-path: none;
+	}
+
+	.sa-table tbody {
+		display: table-row-group;
+	}
+
+	.sa-table tbody tr {
+		display: table-row;
+	}
+
+	.sa-campaign > .ds-avatar {
+		position: relative;
+		flex: none;
+		align-self: center;
+	}
+
+	.sa-actions > .sa-row {
+		flex-wrap: nowrap;
+	}
+
+	.sa-table tbody :is(th[scope='row'], .sa-fact:empty) {
+		display: table-cell;
+	}
+
+	.sa-table :is(th, td) {
+		padding-block: var(--_sp4);
+		padding-inline-end: var(--page-gap-group);
+		white-space: nowrap;
+	}
+
+	.sa-table thead th {
+		padding-block: 0 var(--_sp3);
+		border-block-end: var(--_border) solid var(--hairline);
+		color: var(--page-quiet);
+	}
+
+	/* the name takes what the other columns leave. */
+	.sa-table :is(th, td):first-child {
+		inline-size: 100%;
+		white-space: normal;
+	}
+
+	.sa-table :is(th, td):last-child {
+		padding-inline-end: 0;
+	}
+
+	.sa-table .sa-num {
+		text-align: end;
+	}
+
+	.sa-goal {
+		display: block;
+		color: var(--page-quiet);
+	}
+
+	.sa-fact-label {
+		display: none;
+	}
 }
 
 /* ── a page's edit screen ── */
-
-.sa-title-block {
-	display: grid;
-	gap: var(--_sp2);
-	justify-items: start;
-}
 
 /* the page's last press, as wide as its label. */
 .sa-end {
@@ -440,8 +583,7 @@
 	font-size: var(--_t-sm);
 }
 
-.sa-quote b,
-.sa-card > p > b {
+.sa-quote b {
 	font-weight: var(--_w-bold);
 }
 

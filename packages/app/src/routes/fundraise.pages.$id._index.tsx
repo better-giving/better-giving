@@ -142,7 +142,7 @@ export async function action({ context, params, request }: Route.ActionArgs) {
 }
 
 export function meta(): Route.MetaDescriptors {
-	return [{ title: 'Edit your page' }];
+	return [{ title: 'Edit campaign' }];
 }
 
 export function links(): Route.LinkDescriptors {

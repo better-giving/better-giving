@@ -4,8 +4,8 @@ import { expect, it } from 'vitest';
 import { ACCOUNT, button, mountScreen, ORG, one } from '$lib/supporter/area/area.testing';
 import EditRoute from './fundraise.pages.$id._index';
 
-// Publish my page and End campaign through the route, whose in-flight state and answer let the press
-// go again.
+// Publish and End campaign through the route, whose in-flight state and answer let the press go
+// again.
 
 const LOADED = {
 	org: ORG,
@@ -50,9 +50,9 @@ const refusing = (refused: 'publish' | 'end') =>
 it('says each time that a publish did not land, and takes the next press', async () => {
 	const { root, posted } = refusing('publish');
 	for (const presses of [1, 2, 3]) {
-		await act(async () => button(root, 'Publish my page').click());
+		await act(async () => button(root, 'Publish').click());
 		expect(posted).toHaveLength(presses);
-		expect(one(root, '.sa-press [role="alert"]').textContent).toBe(
+		expect(one(root, '.sa-foot [role="alert"]').textContent).toBe(
 			'Couldn’t publish it. Try again.'
 		);
 	}

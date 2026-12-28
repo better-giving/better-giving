@@ -2,10 +2,10 @@ import { type InputHTMLAttributes, useEffect, useRef, useState } from 'react';
 import { charactersLeft, counted } from './copy';
 
 // one box of a supporter's form, in the registry's field classes (field-css): the label above,
-// "(optional)" in the label's own words, the hint, the box, then the refusal under it. it is the
-// contract packages/operator's `Field.jsx` keeps — `${id}-hint` and `${id}-err` describe the box,
-// `aria-invalid` follows the refusal — drawn without that component's `adm-*` classes, which only
-// the /admin sheet (packages/operator/src/styles/adm.css) draws and a donor page never links.
+// "(optional)" in the label's own words, the box, then the refusal under it. it is the contract
+// packages/operator's `Field.jsx` keeps — `${id}-err` describes the box, `aria-invalid` follows the
+// refusal — drawn without that component's `adm-*` classes, which only the /admin sheet
+// (packages/operator/src/styles/adm.css) draws and a donor page never links.
 //
 // conform finds the first refused box by its `name` on the form it owns (`report` in
 // @conform-to/dom), so a box needs nothing more than its `name` for a refused submit to land on it.
@@ -22,23 +22,17 @@ export type BoxState = {
 type Shared = {
 	readonly box: BoxState;
 	readonly label: string;
-	readonly hint?: string | undefined;
 };
-
-/** the ids that describe a box, in the order they are drawn. */
-const describedBy = (...parts: (string | false | undefined)[]) =>
-	parts.filter(Boolean).join(' ') || undefined;
 
 export function TextField({
 	box,
 	label,
-	hint,
 	prefix,
 	...attributes
 }: Shared &
 	Pick<
 		InputHTMLAttributes<HTMLInputElement>,
-		'type' | 'autoComplete' | 'inputMode' | 'placeholder' | 'maxLength'
+		'type' | 'autoComplete' | 'inputMode' | 'placeholder'
 	> & {
 		/** a sign at the box's start, said by the label rather than read out: the goal's `$`. */
 		readonly prefix?: string | undefined;
@@ -53,7 +47,7 @@ export function TextField({
 			ref={input}
 			className={prefix === undefined ? 'ds-field-input' : undefined}
 			aria-invalid={error ? 'true' : undefined}
-			aria-describedby={describedBy(hint && `${id}-hint`, error && `${id}-err`)}
+			aria-describedby={error ? `${id}-err` : undefined}
 			{...attributes}
 		/>
 	);
@@ -62,11 +56,6 @@ export function TextField({
 			<label className="ds-label" htmlFor={id}>
 				{label}
 			</label>
-			{hint ? (
-				<p className="ds-field-hint" id={`${id}-hint`}>
-					{hint}
-				</p>
-			) : null}
 			{prefix === undefined ? (
 				control
 			) : (
@@ -101,7 +90,12 @@ const NEAR = 0.9;
  * field-css's counter. the count is drawn for the eye and describes the box; a crossing into the
  * last tenth of the cap is said once the typing stops, in a status kept on the page.
  */
-export function StoryField({ box, label, hint, max }: Shared & { readonly max: number }) {
+export function StoryField({
+	box,
+	label,
+	max,
+	placeholder
+}: Shared & { readonly max: number; readonly placeholder?: string | undefined }) {
 	const { id, name, defaultValue, error } = box;
 	const [used, setUsed] = useState(defaultValue?.length ?? 0);
 	const [said, setSaid] = useState('');
@@ -115,11 +109,6 @@ export function StoryField({ box, label, hint, max }: Shared & { readonly max: n
 			<label className="ds-label" htmlFor={id}>
 				{label}
 			</label>
-			{hint ? (
-				<p className="ds-field-hint" id={`${id}-hint`}>
-					{hint}
-				</p>
-			) : null}
 			<textarea
 				id={id}
 				name={name}
@@ -127,8 +116,9 @@ export function StoryField({ box, label, hint, max }: Shared & { readonly max: n
 				className="ds-field-input sa-story"
 				rows={6}
 				maxLength={max}
+				placeholder={placeholder}
 				aria-invalid={error ? 'true' : undefined}
-				aria-describedby={describedBy(hint && `${id}-hint`, error && `${id}-err`, `${id}-count`)}
+				aria-describedby={`${error ? `${id}-err ` : ''}${id}-count`}
 				onInput={(event) => {
 					const typed = event.currentTarget.value.length;
 					const crossed = typed >= max * NEAR !== near;

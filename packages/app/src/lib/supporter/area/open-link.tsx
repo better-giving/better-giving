@@ -15,8 +15,8 @@ import { SupporterShell, type SupporterOrg } from './shell';
 // late (the router draws its navigation state in a transition), so the press also remembers the
 // token it sent; every answer to it leaves this screen (routes/fundraise.open.tsx).
 //
-// a confirm link whose page is still waiting shows that page's title and photo above the press, so
-// the supporter sees what goes public before they publish it.
+// a confirm link whose page is still waiting is headed by that page's title, over its photo and
+// the press, so the supporter sees what goes public before they publish it.
 //
 // a confirm link opened while the organisation has switched supporter campaigns off is not spent,
 // and draws `PublishClosed` in place of the press.
@@ -36,7 +36,7 @@ export type OpenLinkProps = {
 /** what a confirm link's page shows before it is published. */
 export type PublishedPage = { readonly title: string; readonly photoId: string | null };
 
-const PUBLISH_LEDE = 'You’ll be signed in to manage it.';
+const PUBLISH_LEDE = 'You’ll be signed in and can still edit it.';
 
 export function OpenLink({ org, purpose, token, opening, page = null }: OpenLinkProps) {
 	const confirm = purpose === 'confirm';
@@ -61,14 +61,11 @@ export function OpenLink({ org, purpose, token, opening, page = null }: OpenLink
 			{confirm && page !== null ? (
 				<section className="sa-plane sa-card sa-narrow" aria-labelledby="open-link-heading">
 					<h1 className="sa-h1-sm" id="open-link-heading">
-						Publish your campaign
+						{page.title}
 					</h1>
 					{page.photoId === null ? null : (
 						<img className="sa-photo-frame" src={imageSrc(page.photoId)} alt="" />
 					)}
-					<p>
-						<b>{page.title}</b>
-					</p>
 					<p>{PUBLISH_LEDE}</p>
 					{press}
 				</section>

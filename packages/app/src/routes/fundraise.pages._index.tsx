@@ -12,10 +12,10 @@ import { listOwnFundraisers } from '$lib/server/supporters/pages';
 import { database, platform } from '../context';
 import type { Route } from './+types/fundraise.pages._index';
 
-// My campaigns: the signed-in supporter's own pages, newest first ($lib/server/supporters/pages.ts
-// reads only theirs). Start another is offered while the organisation takes new pages. a caller
-// with no supporter session goes to the sign-in; a staff session is not one
-// ($lib/server/supporters/session.ts).
+// My campaigns: the signed-in supporter's own pages ($lib/server/supporters/pages.ts reads only
+// theirs), which the screen puts in its own order. Start a campaign is offered while the
+// organisation takes new pages. a caller with no supporter session goes to the sign-in; a staff
+// session is not one ($lib/server/supporters/session.ts).
 
 export async function loader({ context, request }: Route.LoaderArgs) {
 	const db = context.get(database);
@@ -39,6 +39,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 			pages.map(async (page) => ({
 				id: page.id,
 				title: page.title,
+				photoId: page.photoId,
 				status: page.status,
 				hidden: page.hidden,
 				address: href('/f/:slug', { slug: page.slug }),
@@ -47,7 +48,6 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 				editHref: page.status === 'ended' ? null : href('/fundraise/pages/:id', { id: page.id }),
 				raisedMinor: page.raisedMinor,
 				goalMinor: page.goalMinor,
-				gifts: page.gifts,
 				currency: page.currency
 			}))
 		)

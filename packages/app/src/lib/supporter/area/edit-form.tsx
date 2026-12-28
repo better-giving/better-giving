@@ -6,9 +6,17 @@ import { useAdminForm } from '$lib/admin/use-admin-form';
 import { SETTLE_MS } from '$lib/donate/sections/share';
 import { FORM_CURRENCY, groupedEntry } from '$lib/forms/amounts';
 import { defineForm } from '$lib/forms/definition';
-import { SUPPORTER_STORY_MAX, SUPPORTER_TITLE_MAX } from '$lib/supporters/input';
+import { SUPPORTER_STORY_MAX } from '$lib/supporters/input';
 import { NoticeCard } from './cards';
-import { giftCount, longDay, money, PHOTO_NOT_STORED, PUBLISH_PRESS, pageState } from './copy';
+import {
+	giftCount,
+	longDay,
+	money,
+	PHOTO_NOT_STORED,
+	PUBLISH_PRESS,
+	pageState,
+	statusBadge
+} from './copy';
 import { CopyLink } from './copy-link';
 import { EndDialog, endConsequence } from './end-dialog';
 import { StoryField, TextField } from './field';
@@ -20,21 +28,22 @@ import { answered, boxOf, type FormResult } from './supporter-form';
 import { usePressOnce } from './use-press-once';
 
 // /fundraise/pages/:id: the one screen a supporter has for a page of theirs, and it is the form that
-// edits it: their name, which signs every page of theirs, and this page's title, goal, story and
-// photo. the address never changes once a page is out, so it is no box here.
+// edits it: their name, which signs every page of theirs, and this page's name, story, photo and
+// goal. the address never changes once a page is out, so it is no box here.
 //
-// Save changes posts `intent=save` and the screen stays: the press reads Saved for `SETTLE_MS`, as
-// Copy link reads Copied, and focus stays on it. on a page not published yet Publish my page leads
-// the row and posts the same boxes, so what was typed is what goes out, and the screen says when a
-// page left unpublished is deleted. Enter in a box saves there too, since a publish can't be taken
-// back. while staff have the page hidden, or the organisation has switched supporter campaigns off,
-// Publish is held under the line that says so. Cancel goes to My campaigns without saving.
+// Save posts `intent=save` and the screen stays: the press reads Saved for `SETTLE_MS`, as Copy link
+// reads Copied, and focus stays on it. a page not published yet has Publish too, which posts the
+// same boxes, so what was typed is what goes out, and a line beside the presses says the page is
+// hidden until then and when it is deleted. Enter in a box presses the first submit in the form, so
+// Save stands before Publish: a publish can't be taken back. while staff have the page hidden, or
+// the organisation has switched supporter campaigns off, Publish is held and that line says why.
+// Cancel goes to My campaigns without saving.
 //
-// over the form, at most one notice says how the page stands: just published, closed to visitors
-// because the organisation can take no gift, or hidden by staff, with staff's note word for word.
-// View page stands only where a visitor is shown the page (`opens`), and opens in a new tab, since
-// this screen may hold words not saved yet. End campaign is last at every width, and its dialog says
-// what an end does.
+// a badge by the heading says how the page stands, or one notice under it does: just published,
+// closed to visitors because the organisation can take no gift, or hidden by staff, with staff's
+// note word for word. a draft staff have hidden shows both. View page stands only where a visitor
+// is shown the page (`opens`), and opens in a new tab, since this screen may hold words not saved
+// yet. End campaign is last at every width, and its dialog says what an end does.
 
 /** the form both presses post, as the route's action parses it. */
 const EDIT = defineForm({ id: EDIT_FORM.id, schema: EDIT_FORM.schema });
@@ -142,7 +151,13 @@ export function EditFundraiser({
 				: `${org.name} isn’t taking supporter campaigns right now.`;
 	const publishable = pending && held === null;
 	const publishFailed = publishable && publishRefused && !publishing;
-	const live = justPublished && state === 'live' && page.opens;
+	// a save reads the page again without the flash, and the link to share stays for the visit.
+	const [published, setPublished] = useState(justPublished);
+	if (justPublished && !published) setPublished(true);
+	const live = published && state === 'live' && page.opens;
+	// a draft keeps its badge, since no notice says it is one.
+	const noticed = !pending && (page.hidden || live || !page.opens);
+	const badge = statusBadge(page.status);
 	const whyId = useId();
 	const formProps = getFormProps(form);
 
@@ -160,48 +175,10 @@ export function EditFundraiser({
 
 	return (
 		<SupporterShell org={org} account={account}>
-			{state === 'live' && !page.opens ? (
-				<NoticeCard
-					tone="warning"
-					title="Visitors can’t open your page right now"
-					className="sa-narrow"
-					ref={liveNotice}
-				>
-					It opens once {org.name} can take gifts online.
-				</NoticeCard>
-			) : live ? (
-				<NoticeCard
-					tone="success"
-					ref={liveNotice}
-					title="Your page is live"
-					className="sa-narrow"
-					actions={<CopyLink url={page.url} className="ds-btn ds-btn-primary" />}
-				>
-					Share the link with the people who know you best.
-					<br />
-					<span className="sa-address">{page.url}</span>
-				</NoticeCard>
-			) : null}
-			{state === 'hidden' ? (
-				<NoticeCard tone="warning" title={`${org.name} has hidden this page`} className="sa-narrow">
-					<p>Visitors can’t see it, and it isn’t taking gifts.</p>
-					{page.hiddenNote === null ? null : <p>Note from staff: “{page.hiddenNote}”</p>}
-					{orgContactEmail === null ? null : (
-						<p>
-							To ask about it, write to <a href={`mailto:${orgContactEmail}`}>{orgContactEmail}</a>.
-						</p>
-					)}
-				</NoticeCard>
-			) : null}
-
-			<div className="sa-head sa-narrow">
-				<div className="sa-title-block">
-					<h1 className="sa-h1">Edit your page</h1>
-					{page.deletedAt === null ? null : (
-						<p className="sa-quiet">
-							We’ll delete this campaign on {longDay(page.deletedAt)} unless it’s published.
-						</p>
-					)}
+			<div className="sa-head sa-wide">
+				<div className="sa-title">
+					<h1 className="sa-h1">Edit campaign</h1>
+					{noticed ? null : <span className={`ds-badge ds-badge-${badge.tone}`}>{badge.word}</span>}
 				</div>
 				{page.opens ? (
 					<a
@@ -217,99 +194,136 @@ export function EditFundraiser({
 				) : null}
 			</div>
 
-			<Form
-				method="post"
-				{...formProps}
-				onSubmit={(event) => {
-					if (photoWorking || !press.claim()) {
-						event.preventDefault();
-						return;
-					}
-					formProps.onSubmit(event);
-					if (event.defaultPrevented) press.release();
-				}}
-				aria-label="Edit your page"
-				className="sa-plane sa-form sa-narrow"
-			>
-				{/* Enter in a box presses the first submit in the form, so that one saves. */}
-				{publishable ? (
-					<button
-						type="submit"
-						name={INTENT}
-						value={INTENTS.save}
-						className="vh"
-						tabIndex={-1}
-						aria-hidden="true"
-					/>
+			<div className="sa-stack sa-wide">
+				{state === 'live' && !page.opens ? (
+					<NoticeCard
+						tone="warning"
+						title="Visitors can’t open your page right now"
+						ref={liveNotice}
+					>
+						It opens once {org.name} can take gifts online.
+					</NoticeCard>
+				) : live ? (
+					<NoticeCard
+						tone="success"
+						ref={liveNotice}
+						title="Your page is live"
+						className="ds-notice-card-inline"
+						actions={<CopyLink url={page.url} className="ds-btn ds-btn-primary" />}
+					>
+						<span className="sa-address">{page.url}</span>
+					</NoticeCard>
 				) : null}
-				<TextField box={boxOf(fields.name)} label="Your name" autoComplete="name" />
-				<TextField
-					box={boxOf(fields.title)}
-					label="Page title"
-					hint={`Up to ${SUPPORTER_TITLE_MAX} characters.`}
-					maxLength={SUPPORTER_TITLE_MAX}
-				/>
-				<TextField box={boxOf(fields.goal)} label="Goal" prefix="$" inputMode="decimal" />
-				<StoryField box={boxOf(fields.story)} label="Your story" max={SUPPORTER_STORY_MAX} />
-				<PhotoField
-					id={fields.photo_id.id}
-					name={fields.photo_id.name}
-					photoId={page.photoId}
-					uploadUrl={uploadUrl}
-					error={photoMissing ? PHOTO_NOT_STORED : undefined}
-					onWorking={onPhotoWorking}
-				/>
-				<div className="sa-press">
-					{held === null ? null : (
-						<p className="sa-quiet" id={whyId}>
-							{held}
+				{state === 'hidden' ? (
+					<NoticeCard tone="warning" title={`${org.name} has hidden this page`}>
+						<p>
+							{pending
+								? 'You can publish it once they show it again.'
+								: 'It stays hidden until they show it again.'}
 						</p>
-					)}
-					{publishFailed ? (
-						<p className="sa-refused" id={whyId} role="alert">
-							Couldn’t publish it. Try again.
-						</p>
-					) : null}
-					<div className="sa-row">
-						{pending ? (
-							<button
-								type={publishable ? 'submit' : 'button'}
-								name={INTENT}
-								value={INTENTS.publish}
-								className="ds-btn ds-btn-primary"
-								aria-busy={publishing || undefined}
-								aria-describedby={publishFailed ? whyId : undefined}
-								{...(publishable ? {} : heldFor(whyId))}
-							>
-								{PUBLISH_PRESS}
-							</button>
+						{page.hiddenNote === null ? null : <p>Note from staff: “{page.hiddenNote}”</p>}
+						{orgContactEmail === null ? null : (
+							<p>
+								To ask about it, write to{' '}
+								<a href={`mailto:${orgContactEmail}`}>{orgContactEmail}</a>.
+							</p>
+						)}
+					</NoticeCard>
+				) : null}
+
+				<Form
+					method="post"
+					{...formProps}
+					onSubmit={(event) => {
+						if (photoWorking || !press.claim()) {
+							event.preventDefault();
+							return;
+						}
+						formProps.onSubmit(event);
+						if (event.defaultPrevented) press.release();
+					}}
+					aria-label="Edit campaign"
+					className="sa-plane sa-form"
+				>
+					<TextField box={boxOf(fields.name)} label="Your name" autoComplete="name" />
+					<TextField box={boxOf(fields.title)} label="Campaign name" />
+					<StoryField box={boxOf(fields.story)} label="Story" max={SUPPORTER_STORY_MAX} />
+					<PhotoField
+						id={fields.photo_id.id}
+						name={fields.photo_id.name}
+						photoId={page.photoId}
+						uploadUrl={uploadUrl}
+						error={photoMissing ? PHOTO_NOT_STORED : undefined}
+						onWorking={onPhotoWorking}
+					/>
+					<TextField
+						box={boxOf(fields.goal)}
+						label="Amount to raise"
+						prefix="$"
+						inputMode="decimal"
+					/>
+					<div className="sa-foot">
+						{page.deletedAt === null ? null : held === null ? (
+							<p className="sa-quiet">
+								Your page stays hidden until you publish it. We’ll delete it on{' '}
+								<span className="sa-date">{longDay(page.deletedAt)}</span> if you don’t.
+							</p>
+						) : (
+							<p className="sa-quiet">
+								<span id={whyId}>{held}</span> We’ll delete your page on{' '}
+								<span className="sa-date">{longDay(page.deletedAt)}</span> unless it’s published.
+							</p>
+						)}
+						{publishFailed ? (
+							<p className="sa-refused" id={whyId} role="alert">
+								Couldn’t publish it. Try again.
+							</p>
 						) : null}
-						<button
-							type="submit"
-							name={INTENT}
-							value={INTENTS.save}
-							className={`ds-btn sa-save ${pending || live ? 'ds-btn-secondary' : 'ds-btn-primary'}`}
-							aria-busy={saving || undefined}
-							data-done={saved}
-						>
-							{saved ? (
-								<>
-									<Mark name="tick" />
-									Saved
-								</>
-							) : (
-								'Save changes'
-							)}
-						</button>
-						<a className="ds-btn ds-btn-ghost" href={listHref}>
-							Cancel
-						</a>
-						<span className="vh" role="status">
-							{saved ? 'Saved' : null}
-						</span>
+						<div className="sa-press">
+							<div className="sa-row">
+								<a className="ds-btn ds-btn-ghost" href={listHref}>
+									Cancel
+								</a>
+								<button
+									type="submit"
+									name={INTENT}
+									value={INTENTS.save}
+									className={`ds-btn ${pending ? 'sa-save' : 'sa-save-changes'} ${pending || live ? 'ds-btn-secondary' : 'ds-btn-primary'}`}
+									aria-busy={saving || undefined}
+									data-done={saved}
+								>
+									{saved ? (
+										<>
+											<Mark name="tick" />
+											Saved
+										</>
+									) : pending ? (
+										'Save'
+									) : (
+										'Save changes'
+									)}
+								</button>
+								{pending ? (
+									<button
+										type={publishable ? 'submit' : 'button'}
+										name={INTENT}
+										value={INTENTS.publish}
+										className="ds-btn ds-btn-primary"
+										aria-busy={publishing || undefined}
+										aria-describedby={publishFailed ? whyId : undefined}
+										{...(publishable ? {} : heldFor(whyId))}
+									>
+										{PUBLISH_PRESS}
+									</button>
+								) : null}
+							</div>
+							<span className="vh" role="status">
+								{saved ? 'Saved' : null}
+							</span>
+						</div>
 					</div>
-				</div>
-			</Form>
+				</Form>
+			</div>
 
 			<button
 				ref={endPress}

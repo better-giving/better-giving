@@ -33,7 +33,7 @@ export type CheckEmailProps = {
 	readonly org: SupporterOrg;
 	/** the address the link went to, as the supporter typed it. */
 	readonly email: string;
-	/** `start` after Create my page, `sign-in` after Email me a link: what the link does. */
+	/** `start` after Create campaign, `sign-in` after Email me a link: what the link does. */
 	readonly kind: 'start' | 'sign-in';
 	/** "Use a different address": the form the supporter came from. */
 	readonly differentAddressHref: string;

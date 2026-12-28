@@ -99,10 +99,10 @@ describe('editing a page', () => {
 	it('seeds every box from the page, the goal grouped as a box draws it', () => {
 		const { root } = edit();
 		expect(boxLabelled(root, 'Your name').value).toBe('Maya Reyes');
-		expect(boxLabelled(root, 'Page title').value).toBe(BASE.page.title);
-		expect(boxLabelled(root, 'Goal').value).toBe('5,000');
-		expect(boxLabelled(root, 'Your story').value).toBe(STORY);
-		expect(one(root, `#${boxLabelled(root, 'Your story').id}-count`).textContent).toBe(
+		expect(boxLabelled(root, 'Campaign name').value).toBe(BASE.page.title);
+		expect(boxLabelled(root, 'Amount to raise').value).toBe('5,000');
+		expect(boxLabelled(root, 'Story').value).toBe(STORY);
+		expect(one(root, `#${boxLabelled(root, 'Story').id}-count`).textContent).toBe(
 			`${STORY.length} of 1,500`
 		);
 		expect(one(root, 'input[name="photo_id"]').getAttribute('value')).toBe('img-1');
@@ -283,7 +283,8 @@ describe('a live page', () => {
 		expect(view.getAttribute('href')).toBe(BASE.page.address);
 		expect(view.getAttribute('target')).toBe('_blank');
 		expect(root.querySelector('.ds-notice-card')).toBeNull();
-		expect(presses(root)).toEqual(['Save changes', 'Cancel']);
+		expect(one(root, '.sa-head .ds-badge').textContent).toBe('Live');
+		expect(presses(root)).toEqual(['Cancel', 'Save changes']);
 		const all = [...root.querySelectorAll('main :is(a, button, input, textarea)')];
 		expect(all.at(-1)?.textContent).toBe('End campaign');
 	});
@@ -293,6 +294,7 @@ describe('a live page', () => {
 		expect([...root.querySelectorAll('.ds-notice-card')].map((n) => n.textContent)).toEqual([
 			'Visitors can’t open your page right nowIt opens once Harbor Light can take gifts online.'
 		]);
+		expect(root.querySelector('.sa-head .ds-badge')).toBeNull();
 		expect(root.querySelector('.sa-head a')).toBeNull();
 	});
 });
@@ -305,26 +307,41 @@ describe('not published yet', () => {
 		raisedMinor: 0,
 		gifts: 0
 	};
-	const DELETED = 'We’ll delete this campaign on Nov 18, 2026 unless it’s published.';
+	const DELETED =
+		'Your page stays hidden until you publish it. We’ll delete it on Nov 18, 2026 if you don’t.';
 	const pending = (props: Partial<EditFundraiserProps> = {}) => edit(props, PENDING);
 
-	it('leads its presses with Publish my page and says when it is deleted unpublished', () => {
+	it('ends its presses with Publish and says when it is deleted unpublished', () => {
 		const { root } = pending();
-		expect(presses(root)).toEqual(['Publish my page', 'Save changes', 'Cancel']);
-		expect(one(root, '.sa-head').textContent).toContain(DELETED);
+		expect(one(root, '.sa-head .ds-badge').textContent).toBe('Draft');
+		expect(presses(root)).toEqual(['Cancel', 'Save', 'Publish']);
+		expect(one(root, '.sa-foot').textContent).toContain(DELETED);
 		expect(root.querySelector('.sa-head a')).toBeNull();
 	});
 
 	it('posts what the form holds with the publish, once on a double press', async () => {
 		const { root, posted } = pending();
-		const publish = button(root, 'Publish my page');
+		const publish = button(root, 'Publish');
+		boxLabelled(root, 'Campaign name').value = 'Keep both trucks running';
 		await act(async () => {
 			publish.click();
 			publish.click();
 		});
 		expect(posted.map((body) => [body.get('intent'), body.get('title')])).toEqual([
-			['publish', BASE.page.title]
+			['publish', 'Keep both trucks running']
 		]);
+	});
+
+	it('publishes on the press after one the form itself refused', async () => {
+		const { root, posted } = pending();
+		const title = boxLabelled(root, 'Campaign name');
+		title.value = '';
+		await act(async () => button(root, 'Publish').click());
+		expect(posted).toHaveLength(0);
+		expect(document.activeElement).toBe(title);
+		title.value = 'Keep both trucks running';
+		await act(async () => button(root, 'Publish').click());
+		expect(posted).toHaveLength(1);
 	});
 
 	it('saves, never publishes, on Enter in a box', async () => {
@@ -343,15 +360,17 @@ describe('not published yet', () => {
 		],
 		['staff have it hidden', {}, { hidden: true }, 'Harbor Light has hidden this page.']
 	] satisfies [string, Partial<EditFundraiserProps>, Partial<EditedPage>, string][])(
-		'holds Publish while %s, described by the reason over it',
+		'holds Publish while %s, described by the reason beside it',
 		async (_when, props, page, why) => {
 			const { root, posted } = edit(props, { ...PENDING, ...page });
-			const press = button(root, 'Publish my page');
+			const press = button(root, 'Publish');
 			expect(press.getAttribute('aria-disabled')).toBe('true');
 			expect(press.disabled).toBe(false);
 			expect(
 				document.getElementById(press.getAttribute('aria-describedby') ?? '')?.textContent
 			).toBe(why);
+			expect(one(root, '.sa-foot').textContent).toContain('Nov 18, 2026');
+			expect(one(root, '.sa-head .ds-badge').textContent).toBe('Draft');
 			await act(async () => press.click());
 			expect(posted).toHaveLength(0);
 		}
@@ -359,15 +378,15 @@ describe('not published yet', () => {
 
 	it('says over the press that a publish did not land', () => {
 		const { root } = pending({ publishRefused: true });
-		const said = one(root, '.sa-press [role="alert"]');
+		const said = one(root, '.sa-foot [role="alert"]');
 		expect(said.textContent).toBe('Couldn’t publish it. Try again.');
-		expect(button(root, 'Publish my page').getAttribute('aria-describedby')).toBe(said.id);
+		expect(button(root, 'Publish').getAttribute('aria-describedby')).toBe(said.id);
 	});
 
 	it('marks the press busy while a publish is out, the last failure taken down', () => {
 		const { root } = pending({ publishing: true, publishRefused: true });
-		expect(button(root, 'Publish my page').getAttribute('aria-busy')).toBe('true');
-		expect(root.querySelector('.sa-press [role="alert"]')).toBeNull();
+		expect(button(root, 'Publish').getAttribute('aria-busy')).toBe('true');
+		expect(root.querySelector('.sa-foot [role="alert"]')).toBeNull();
 	});
 
 	it.each([
@@ -382,7 +401,7 @@ describe('not published yet', () => {
 			},
 			() => true
 		);
-		await act(async () => button(root, 'Publish my page').click());
+		await act(async () => button(root, 'Publish').click());
 		const notice = one(root, '.ds-notice-card');
 		expect(one(notice, 'h2').textContent).toBe(title);
 		expect(document.activeElement).toBe(notice);
@@ -390,12 +409,24 @@ describe('not published yet', () => {
 });
 
 describe('just published', () => {
+	it('keeps the link to share once a save has read the page again', async () => {
+		const { root } = mountScreen(
+			function Answered() {
+				return <EditFundraiser {...BASE} justPublished={useActionData<boolean>() !== true} />;
+			},
+			() => true
+		);
+		await submit(one<HTMLFormElement>(root, `form#${EDIT_FORM.id}`));
+		expect(one(root, '.ds-notice-card h2').textContent).toBe('Your page is live');
+	});
+
 	it('leads with the notice that it is live, its address as text beside Copy link', async () => {
 		const writeText = vi.fn(async () => {});
 		vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
 		const { root } = edit({ justPublished: true });
 		const notice = one(root, '.ds-notice-card');
 		expect(one(notice, 'h2').textContent).toBe('Your page is live');
+		expect(root.querySelector('.sa-head .ds-badge')).toBeNull();
 		expect(one(notice, '.sa-address').textContent).toBe(BASE.page.url);
 		const press = button(notice, 'Copy link');
 		await act(async () => press.click());
@@ -430,7 +461,7 @@ describe('hidden by staff', () => {
 			'Note from staff: “Please replace the photo. It shows a child.”'
 		);
 		expect(one(notice, 'a').getAttribute('href')).toBe('mailto:hello@harborlight.example');
-		expect(root.querySelector('.sa-head a')).toBeNull();
+		expect(root.querySelector('.sa-head :is(a, .ds-badge)')).toBeNull();
 		expect(button(root, 'End campaign')).toBeDefined();
 	});
 

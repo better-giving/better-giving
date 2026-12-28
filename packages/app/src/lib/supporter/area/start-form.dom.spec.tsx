@@ -67,30 +67,23 @@ describe('the start form, empty', () => {
 		expect(labels).toEqual([
 			'Your name',
 			'Email',
-			'Page title',
-			'Goal',
-			'Your story',
-			'Photo (optional)'
+			'Campaign name',
+			'Story',
+			'Photo (optional)',
+			'Amount to raise'
 		]);
 		expect(root.querySelectorAll('[data-required]')).toHaveLength(0);
 	});
 
-	it('describes a box by its hint and marks none refused', () => {
-		const { root } = start();
-		const goal = boxLabelled(root, 'Goal');
-		expect(goal.getAttribute('aria-describedby')).toBe(`${goal.id}-hint`);
-		expect(root.querySelector('[aria-invalid]')).toBeNull();
-	});
-
 	it('takes the goal after a $ and as a decimal, and counts the story', () => {
 		const { root } = start();
-		const goal = boxLabelled(root, 'Goal');
+		const goal = boxLabelled(root, 'Amount to raise');
 		expect(goal.inputMode).toBe('decimal');
 		const sign = one(root, '.ds-field-input-container > .ds-field-affix.ds-field-prefix');
 		expect(sign.textContent).toBe('$');
 		expect(sign.getAttribute('aria-hidden')).toBe('true');
 		expect(sign.nextElementSibling).toBe(goal);
-		const story = boxLabelled(root, 'Your story');
+		const story = boxLabelled(root, 'Story');
 		expect(story.getAttribute('aria-describedby')).toContain(`${story.id}-count`);
 		const count = one(root, `.ds-field-meta > .ds-field-counter#${story.id}-count`);
 		expect(count.textContent).toBe('0 of 1,500');
@@ -110,13 +103,6 @@ describe('the start form, empty', () => {
 		expect(one(root, 'input[name="intent"]').getAttribute('value')).toBe('start');
 		expect(root.querySelector('input[name="photo_id"]')).toBeNull();
 		expect(one<HTMLInputElement>(root, `input[name="${PHOTO_FILE_FIELD}"]`).files).toHaveLength(0);
-	});
-
-	it('puts the public and the private in one paragraph', () => {
-		const { root } = start();
-		const said = [...root.querySelectorAll('p')].filter((p) => p.textContent?.includes('Public:'));
-		expect(said).toHaveLength(1);
-		expect(said[0]?.textContent).toContain('Private: your email.');
 	});
 });
 
@@ -169,8 +155,8 @@ describe('a refused start', () => {
 		const expected: [string, string][] = [
 			['Your name', 'Enter your name.'],
 			['Email', 'Enter an email address like maya@example.org.'],
-			['Goal', 'Enter a goal of at least $50.'],
-			['Your story', 'Tell people why you’re raising money.']
+			['Story', 'Write your story.'],
+			['Amount to raise', 'Enter an amount of at least $50.']
 		];
 		for (const [label, sentence] of expected) {
 			const box = boxLabelled(root, label);
@@ -181,12 +167,22 @@ describe('a refused start', () => {
 		expect(document.activeElement).toBe(boxLabelled(root, 'Your name'));
 	});
 
+	it('refuses a campaign name over its cap whole, and says the cap', async () => {
+		const { root, posted } = start();
+		const title = boxLabelled(root, 'Campaign name');
+		title.value = 'a'.repeat(81);
+		await submit(one<HTMLFormElement>(root, `form#${START_FORM.id}`));
+		expect(posted).toHaveLength(0);
+		expect(title.value).toHaveLength(81);
+		expect(one(root, `#${title.id}-err`).textContent).toBe('Use 80 characters or fewer.');
+	});
+
 	it('draws the server’s refusal of one box, keeping what was typed', () => {
 		const { root } = start({ lastResult: serverResult({ ...FILLED, goal: '20' }) });
-		const goal = boxLabelled(root, 'Goal');
+		const goal = boxLabelled(root, 'Amount to raise');
 		expect(goal.value).toBe('20');
 		expect(goal.getAttribute('aria-invalid')).toBe('true');
-		expect(one(root, `#${goal.id}-err`).textContent).toBe('Enter a goal of at least $50.');
+		expect(one(root, `#${goal.id}-err`).textContent).toBe('Enter an amount of at least $50.');
 		expect(boxLabelled(root, 'Your name').value).toBe('Maya Reyes');
 		expect(boxLabelled(root, 'Your name').hasAttribute('aria-invalid')).toBe(false);
 	});
@@ -196,9 +192,9 @@ describe('a refused start', () => {
 		const refusal = one(root, '.sa-refused');
 		expect(refusal.textContent).toBe('Too many tries. Wait a few minutes, then try again.');
 		expect(refusal.getAttribute('role')).toBe('alert');
-		const press = button(root, 'Create my page');
+		const press = button(root, 'Create campaign');
 		expect(press.getAttribute('aria-describedby')).toBe(refusal.id);
-		expect(refusal.nextElementSibling).toBe(press);
+		expect(refusal.nextElementSibling?.contains(press)).toBe(true);
 		expect(boxLabelled(root, 'Email').value).toBe('maya@example.org');
 		expect(root.querySelector('[aria-invalid]')).toBeNull();
 	});
@@ -361,12 +357,12 @@ describe('a photo posted with the start', () => {
 		const form = one<HTMLFormElement>(root, `form#${START_FORM.id}`);
 		await addPhoto(root);
 		fill(form);
-		boxLabelled(root, 'Goal').value = '20';
+		boxLabelled(root, 'Amount to raise').value = '20';
 		await submit(form);
 		expect(button(root, 'Replace photo')).toBeTruthy();
 		expect(one<HTMLInputElement>(root, `input[name="${PHOTO_FILE_FIELD}"]`).files).toHaveLength(1);
 
-		boxLabelled(root, 'Goal').value = FILLED.goal;
+		boxLabelled(root, 'Amount to raise').value = FILLED.goal;
 		await submit(form);
 		const press = photoArea(root);
 		expect(one(root, `#${press.id}-err`).textContent).toBe(
@@ -435,8 +431,8 @@ describe('sending', () => {
 		const { root } = start({ sending: true });
 		const press = one<HTMLButtonElement>(root, 'button[type="submit"]');
 		expect(press.getAttribute('aria-busy')).toBe('true');
-		expect(press.textContent).toBe('Creating your page…');
-		expect(one(root, '.sa-submit > [role="status"]').textContent).toBe(
+		expect(press.textContent).toBe('Creating your campaign…');
+		expect(one(root, '.sa-press > [role="status"]').textContent).toBe(
 			'Keep this tab open. It takes a few seconds.'
 		);
 	});

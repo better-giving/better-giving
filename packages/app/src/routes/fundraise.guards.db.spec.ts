@@ -378,7 +378,7 @@ describe('an ended campaign', () => {
 	});
 });
 
-describe('Publish my page', () => {
+describe('Publish', () => {
 	/** a started campaign nobody has published, and the browser of its supporter, signed in. */
 	async function unpublished() {
 		const { browser, pageId, slug } = await liveFundraiser(db, mailed);

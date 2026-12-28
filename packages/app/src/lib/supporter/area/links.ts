@@ -1,8 +1,8 @@
+import registryAvatar from '@better-giving/operator/registry/styles/avatar-css.css?url';
 import registryBadge from '@better-giving/operator/registry/styles/badge-css.css?url';
 import registryDialog from '@better-giving/operator/registry/styles/dialog-css.css?url';
 import registryDropzone from '@better-giving/operator/registry/styles/file-dropzone-css.css?url';
 import registryNoticeCard from '@better-giving/operator/registry/styles/notice-card-css.css?url';
-import registryProgress from '@better-giving/operator/registry/styles/progress-css.css?url';
 import registrySpamCheck from '@better-giving/operator/registry/styles/spam-check-css.css?url';
 import registryStateCard from '@better-giving/operator/registry/styles/state-card-css.css?url';
 import registryTextButton from '@better-giving/operator/registry/styles/text-button-css.css?url';
@@ -22,8 +22,8 @@ export function supporterAreaLinks() {
 		// a screen's heading, `.sa-h1` or `.sa-h1-sm`
 		...donorPageLinks(SITE_CHROME_SHEETS, FIELD_SHEETS, 700),
 		...[
+			registryAvatar,
 			registryBadge,
-			registryProgress,
 			registryNoticeCard,
 			registryStateCard,
 			registryTextButton,

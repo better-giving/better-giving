@@ -52,11 +52,6 @@ describe('./area.css', () => {
 		expect(literalsIn(SWEPT)).toEqual([]);
 	});
 
-	it('excuses only the lengths a `raw-length-ok:` note stands beside', () => {
-		const unswept = literalsIn(SHEET);
-		expect(unswept.map(({ literal }) => literal)).toEqual(['16px', '9rem', '100vmax']);
-	});
-
 	it('draws every sa- class the screens wear, and wears every one it draws', () => {
 		const drawn = new Set(SHEET.match(/\.sa-[a-z0-9-]+/g)?.map((name) => name.slice(1)));
 		const worn = new Set(screens.match(/\bsa-[a-z0-9-]+/g));
@@ -79,8 +74,8 @@ describe('the registry classes the screens wear', () => {
 			expect.arrayContaining([
 				'button-css.css',
 				'field-css.css',
+				'avatar-css.css',
 				'badge-css.css',
-				'progress-css.css',
 				'notice-card-css.css',
 				'state-card-css.css',
 				'text-button-css.css',

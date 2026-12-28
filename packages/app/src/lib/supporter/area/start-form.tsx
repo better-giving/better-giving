@@ -3,7 +3,7 @@ import { type ReactNode, useCallback, useState } from 'react';
 import { Form } from 'react-router';
 import { useAdminForm } from '$lib/admin/use-admin-form';
 import { defineForm } from '$lib/forms/definition';
-import { SUPPORTER_STORY_MAX, SUPPORTER_TITLE_MAX } from '$lib/supporters/input';
+import { SUPPORTER_STORY_MAX } from '$lib/supporters/input';
 import { StateCard } from './cards';
 import { PHOTO_NOT_STORED, START_REFUSED, type StartRefusal } from './copy';
 import { StoryField, TextField } from './field';
@@ -13,14 +13,14 @@ import { SupporterShell, type SupporterOrg } from './shell';
 import { answered, boxOf, type FormResult } from './supporter-form';
 import { usePressOnce } from './use-press-once';
 
-// /fundraise: the steps to a live page and what of it is public beside the form that starts it, or,
-// where the organisation has switched supporter campaigns off, the one card saying so with the way
-// to give directly. a start posts `intent=start` to the route standing here, which answers a
-// refused box through `lastResult` and a refusal of the whole post through `refused`. a starter has
-// no session to upload with, so the cropped photo is a `PHOTO_FILE_FIELD` file part of the start
-// itself.
+// /fundraise: the form that starts a page, the boxes of its edit screen (./edit-form.tsx) with the
+// starter's email, or, where the organisation has switched supporter campaigns off, the one card
+// saying so with the way to give directly. a start posts `intent=start` to the route standing here,
+// which answers a refused box through `lastResult` and a refusal of the whole post through
+// `refused`. a starter has no session to upload with, so the cropped photo is a `PHOTO_FILE_FIELD`
+// file part of the start itself.
 
-/** Create my page, as the route's action parses it. */
+/** Create campaign, as the route's action parses it. */
 const START = defineForm({ id: START_FORM.id, schema: START_FORM.schema });
 
 export type StartFundraiserProps = {
@@ -92,39 +92,13 @@ function StartLayout({
 	const refusalId = `${form.id}-refused`;
 	const formProps = getFormProps(form);
 	return (
-		<div className="sa-start">
-			<div className="sa-start-aside">
-				<h1 className="sa-h1">Start a campaign</h1>
-				<ol className="sa-steps">
-					<li>
-						<span className="ds-badge ds-badge-primary" aria-hidden="true">
-							1
-						</span>
-						<span>
-							<b>Tell your story.</b>
-						</span>
-					</li>
-					<li>
-						<span className="ds-badge ds-badge-primary" aria-hidden="true">
-							2
-						</span>
-						<span>
-							<b>Confirm your email.</b> We send a link. Open it to publish your page.
-						</span>
-					</li>
-					<li>
-						<span className="ds-badge ds-badge-primary" aria-hidden="true">
-							3
-						</span>
-						<span>
-							<b>Share the link.</b>
-						</span>
-					</li>
-				</ol>
+		<>
+			<div className="sa-head sa-wide">
+				<h1 className="sa-h1" id={`${form.id}-heading`}>
+					Start a campaign
+				</h1>
 				<p className="sa-quiet">
-					<b>Public:</b> your name, title, story, photo, goal and the total raised.
-					<br />
-					<b>Private:</b> your email. {org.name} can see it. Donors can’t.
+					Already started one? <a href={signInHref}>Get a sign-in link</a>
 				</p>
 			</div>
 			<Form
@@ -141,18 +115,10 @@ function StartLayout({
 					if (event.defaultPrevented) press.release();
 				}}
 				aria-labelledby={`${form.id}-heading`}
-				className="sa-plane sa-form"
+				className="sa-plane sa-form sa-wide"
 			>
-				<h2 className="sa-h2" id={`${form.id}-heading`}>
-					About you and your page
-				</h2>
 				<input type="hidden" name={INTENT} value={INTENTS.start} />
-				<TextField
-					box={boxOf(fields.name)}
-					label="Your name"
-					autoComplete="name"
-					placeholder="Maya Reyes"
-				/>
+				<TextField box={boxOf(fields.name)} label="Your name" autoComplete="name" />
 				<TextField
 					box={boxOf(fields.email)}
 					label="Email"
@@ -160,25 +126,11 @@ function StartLayout({
 					autoComplete="email"
 					placeholder="maya@example.org"
 				/>
-				<TextField
-					box={boxOf(fields.title)}
-					label="Page title"
-					hint={`Up to ${SUPPORTER_TITLE_MAX} characters.`}
-					maxLength={SUPPORTER_TITLE_MAX}
-					placeholder="Keep the pantry trucks running this winter"
-				/>
-				<TextField
-					box={boxOf(fields.goal)}
-					label="Goal"
-					hint="You can change it later."
-					prefix="$"
-					inputMode="decimal"
-					placeholder="5,000"
-				/>
+				<TextField box={boxOf(fields.title)} label="Campaign name" />
 				<StoryField
 					box={boxOf(fields.story)}
-					label="Your story"
-					hint="Say who you are and why this matters to you. A few short paragraphs is plenty."
+					label="Story"
+					placeholder="The story of this campaign"
 					max={SUPPORTER_STORY_MAX}
 				/>
 				<PhotoField
@@ -189,29 +141,38 @@ function StartLayout({
 					error={refused === 'photo_missing' ? PHOTO_NOT_STORED : undefined}
 					onWorking={onPhotoWorking}
 				/>
+				<TextField
+					box={boxOf(fields.goal)}
+					label="Amount to raise"
+					prefix="$"
+					inputMode="decimal"
+				/>
 				{challenge}
-				<div className="sa-submit">
+				<div className="sa-foot">
+					<p className="sa-quiet">
+						Your page stays hidden until you publish it from the link we email you. {org.name} can
+						see your email. Donors can’t.
+					</p>
 					{refusal === undefined ? null : (
 						<p className="sa-refused" id={refusalId} role="alert">
 							{refusal}
 						</p>
 					)}
-					<button
-						type="submit"
-						className="ds-btn ds-btn-primary ds-btn-lg ds-btn-sentence"
-						aria-busy={sending || undefined}
-						aria-describedby={refusal === undefined ? undefined : refusalId}
-					>
-						{sending ? 'Creating your page…' : 'Create my page'}
-					</button>
-					<p className="sa-quiet" role="status">
-						{sending ? 'Keep this tab open. It takes a few seconds.' : null}
-					</p>
+					<div className="sa-press">
+						<button
+							type="submit"
+							className="ds-btn ds-btn-primary"
+							aria-busy={sending || undefined}
+							aria-describedby={refusal === undefined ? undefined : refusalId}
+						>
+							{sending ? 'Creating your campaign…' : 'Create campaign'}
+						</button>
+						<p className="sa-quiet" role="status">
+							{sending ? 'Keep this tab open. It takes a few seconds.' : null}
+						</p>
+					</div>
 				</div>
-				<p className="sa-quiet">
-					Already started one? <a href={signInHref}>Get a sign-in link</a>
-				</p>
 			</Form>
-		</div>
+		</>
 	);
 }

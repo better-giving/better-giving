@@ -38,6 +38,7 @@ export type OwnFundraiserListing = Raised & {
 	readonly id: string;
 	readonly slug: string;
 	readonly title: string;
+	readonly photoId: string | null;
 	readonly status: SupporterPageStatus;
 	/** staff took it down; it serves nothing and takes no gift until shown again. */
 	readonly hidden: boolean;
@@ -62,6 +63,7 @@ export async function listOwnFundraisers(
 				id: supporterPage.id,
 				slug: supporterPage.slug,
 				title: supporterPage.title,
+				photoId: supporterPage.photoId,
 				status: supporterPage.status,
 				hiddenAt: supporterPage.hiddenAt,
 				goalMinor: supporterPage.goalMinor,
@@ -88,7 +90,6 @@ export type OwnFundraiser = OwnFundraiserListing & {
 	readonly story: string;
 	/** the supporter's own name, which every page of theirs is signed with. */
 	readonly name: string;
-	readonly photoId: string | null;
 	/** the note staff left when they hid it, passed on as written; null with none or while shown. */
 	readonly hiddenNote: string | null;
 };
