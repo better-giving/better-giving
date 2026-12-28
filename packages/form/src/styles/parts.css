@@ -1523,9 +1523,13 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	margin-block-start: calc(var(--_row-min) / -2);
 }
 
-/* under the words and the figure, at the receipt's full width as the contribution's line is. */
-.fee-note {
+/* under their row's words and figure, at the receipt's full width as the contribution's line is. */
+.fee-note,
+.receipt-note {
 	grid-column: 1 / -1;
+}
+
+.fee-note {
 	pointer-events: none;
 }
 
