@@ -434,6 +434,11 @@
 	margin-block-start: var(--_sp2);
 }
 
+/* a dialog's two buttons stand closer than the registry's own gap, on one row or stacked. */
+.sa-dialog .ds-dialog-actions {
+	gap: var(--_sp2);
+}
+
 @media (width < 40rem) {
 	.sa-dialog .ds-btn {
 		min-block-size: var(--_row-min);
@@ -443,7 +448,12 @@
 		justify-self: auto;
 	}
 
-	/* the pair stacks with the act on top, under its refusal, and Cancel last. */
+	/* the pair stacks with the act on top, under its refusal, and Cancel last. Tab and a screen reader
+	   take that order where the browser has `reading-flow`, and reach Cancel first where it doesn't. */
+	.sa-dialog .ds-dialog-actions {
+		reading-flow: flex-visual;
+	}
+
 	.sa-dialog .ds-dialog-actions > .ds-btn-secondary {
 		order: 1;
 	}

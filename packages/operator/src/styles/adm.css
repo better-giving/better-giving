@@ -4509,9 +4509,16 @@
 		margin-block-start: var(--admin-space-4);
 	}
 
+	/* the two presses stand closer than the registry's own gap, on one row or stacked. */
+	.adm-dialog__foot > * {
+		gap: var(--admin-space-4);
+	}
+
 	/* the registry's footer ends its row with the act, so a line of words stands at the row's end,
 	   over it. under 40rem the registry stacks the act at the bottom, so the way out is drawn last
-	   here instead and the act has its refusal right over it there as well. */
+	   here instead and the act has its refusal right over it there as well. Tab and a screen reader
+	   take the drawn order where the browser has `reading-flow`, and reach the way out first where it
+	   doesn't. */
 	.adm-dialog__said:has(+ .adm-dialog__foot) {
 		display: grid;
 	}
@@ -4523,6 +4530,10 @@
 	@media (width < 40rem) {
 		.adm-dialog__said:has(+ .adm-dialog__foot) > :not(.adm-banner) {
 			justify-self: auto;
+		}
+
+		.adm-dialog__foot > * {
+			reading-flow: flex-visual;
 		}
 
 		.adm-dialog__foot > * > :first-child {

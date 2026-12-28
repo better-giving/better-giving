@@ -200,7 +200,7 @@ describe('the dialog the server renders', () => {
 		).toEqual(['Yes, add it', 'Cancel']);
 	});
 
-	it('takes the keyboard to the way out before the commit in a form card that asks for primary-last', () => {
+	it('writes the way out before the commit in a form card that asks for primary-last', () => {
 		// every other card keeps the act first, as the cases above hold.
 		const root = render(Dialog, {
 			title: 'Invite a member',

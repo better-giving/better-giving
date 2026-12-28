@@ -38,8 +38,9 @@ const Control = /** @type {(props: Record<string, unknown>) => ReactNode} */ (
  *   the registry's own footer, `ds-dialog-foot` holding `ds-dialog-actions`
  *   (../../registry/styles/dialog-css.usage.md): `cancel` first and the commit last, at the row's
  *   end. under 40rem the two stack full width, and packages/operator/src/styles/adm.css draws the
- *   commit on top and `cancel` last, while the keyboard still reaches `cancel` first. it is for a
- *   card that holds a form whose canvas draws it so, never a confirm.
+ *   commit on top and `cancel` last. the keyboard follows that where the browser has `reading-flow`,
+ *   and still reaches `cancel` first where it doesn't. it is for a card that holds a form whose
+ *   canvas draws it so, never a confirm.
  * @property {ReactNode} [refusal] why the card's act did not land, drawn with the actions row and
  *   nearer it than the body, and what `danger`, `commit` or `exit` is described by. it is announced
  *   by the caller's own element, such as ../status/Banner.jsx in its `blocker` tone; one that is
