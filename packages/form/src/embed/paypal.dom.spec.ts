@@ -288,7 +288,7 @@ type Kit = {
 	readonly created: Record<string, unknown>[];
 	readonly eligibilityAsks: Record<string, unknown>[];
 	readonly sessions: SessionRecorder[];
-	/** every deadline this surface armed and has not disarmed, fired by hand. */
+	/** every timer this surface armed and has not disarmed, fired by hand. */
 	expire(): void;
 	readonly seam: PaypalSeam;
 	readonly rails: (PaymentMethod | null)[];
@@ -299,6 +299,8 @@ type Kit = {
 	unrepeatable: number;
 	/** every token the surface asked the deployment about, in order. */
 	readonly approvalReads: string[];
+	/** how many milliseconds each timer the surface armed was set for, in order. */
+	readonly delays: number[];
 	readonly readApproval: (paymentToken: string) => Promise<ApprovalState>;
 	readonly mount: HTMLElement;
 };
@@ -328,6 +330,7 @@ function kit(answers: Answers = {}): Kit {
 	const rails: (PaymentMethod | null)[] = [];
 	const unavailable: Failure[] = [];
 	const approvalReads: string[] = [];
+	const delays: number[] = [];
 	const eligible = answers.eligible ?? ['paypal', 'venmo'];
 	const eligibleToRepeat = answers.eligibleToRepeat ?? eligible;
 
@@ -411,6 +414,7 @@ function kit(answers: Answers = {}): Kit {
 		ruledOut: [],
 		unrepeatable: 0,
 		approvalReads,
+		delays,
 		readApproval: (paymentToken) => {
 			approvalReads.push(paymentToken);
 			return (answers.readApproval ?? (() => Promise.resolve('unapproved')))(paymentToken);
@@ -431,7 +435,8 @@ function kit(answers: Answers = {}): Kit {
 					loads.push(sdkUrl);
 					return Promise.resolve(namespace);
 				}),
-			delay: (run) => {
+			delay: (run, ms) => {
+				delays.push(ms);
 				const timer = () => run();
 				timers.add(timer);
 				return () => {
@@ -1062,6 +1067,78 @@ describe('a donor’s gift through PayPal’s window', () => {
 		await nextTask();
 		paypalSession(k).options.onCancel({ orderId: 'o1' });
 		await expect(confirming).resolves.toEqual({ kind: 'processing' });
+	});
+
+	// a subscription can still read `unapproved` for a moment after the donor agreed to it, and a form
+	// offered again in that moment can start a second one.
+	it('offers no second repeating gift where a later read finds the first approved', async () => {
+		const answers: ApprovalState[] = ['unapproved', 'approved'];
+		const k = kit({ readApproval: () => Promise.resolve(answers.shift() ?? 'unapproved') });
+		const surface = await mounted(k, MONTHLY);
+		const confirming = pressed(surface, 'I-1', 'monthly');
+		await nextTask();
+		latest(k, 'subscription')?.options.onCancel({});
+		await nextTask();
+		expect(k.approvalReads).toEqual(['I-1']);
+		k.expire();
+		await expect(confirming).resolves.toEqual({ kind: 'processing' });
+		expect(k.approvalReads).toEqual(['I-1', 'I-1']);
+	});
+
+	it('offers no second repeating gift where a later read fails', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const answers = [Promise.resolve<ApprovalState>('unapproved')];
+		const k = kit({
+			readApproval: () => answers.shift() ?? Promise.reject(new Error('answered 503'))
+		});
+		const surface = await mounted(k, MONTHLY);
+		const confirming = pressed(surface, 'I-1', 'monthly');
+		await nextTask();
+		latest(k, 'subscription')?.options.onCancel({});
+		await nextTask();
+		k.expire();
+		await expect(confirming).resolves.toEqual({ kind: 'indeterminate' });
+		logged.mockRestore();
+	});
+
+	it('brings the form back where a repeating gift stays unapproved after its window closed', async () => {
+		const k = kit();
+		const surface = await mounted(k, MONTHLY);
+		const confirming = pressed(surface, 'I-1', 'monthly');
+		await nextTask();
+		const armed = k.delays.length;
+		latest(k, 'subscription')?.options.onCancel({});
+		for (let turn = 0; turn < 5; turn += 1) {
+			await nextTask();
+			k.expire();
+		}
+		await expect(confirming).resolves.toEqual({ kind: 'unfinished' });
+		expect(k.approvalReads).toEqual(['I-1', 'I-1', 'I-1']);
+		// on PayPal's sandbox a subscription took up to 1.2 seconds to read `approved`.
+		expect(k.delays.slice(armed).reduce((sum, ms) => sum + ms, 0)).toBeGreaterThan(1200);
+	});
+
+	it('offers no second payment where the gift before it was approved between a subscription’s reads', async () => {
+		let approved = '';
+		const k = kit({
+			readApproval: (token) => Promise.resolve(token === approved ? 'approved' : 'unapproved')
+		});
+		const surface = await mounted(k, MONTHLY);
+		const first = pressed(surface, 'o1');
+		await nextTask();
+		paypalSession(k).options.onCancel({ orderId: 'o1' });
+		await first;
+
+		const second = pressed(surface, 'I-2', 'monthly');
+		await nextTask();
+		latest(k, 'subscription')?.options.onCancel({});
+		await nextTask();
+		approved = 'o1';
+		for (let turn = 0; turn < 5; turn += 1) {
+			k.expire();
+			await nextTask();
+		}
+		await expect(second).resolves.toEqual({ kind: 'indeterminate' });
 	});
 
 	it('offers no second payment where the closed window could not be read back', async () => {

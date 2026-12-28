@@ -3068,8 +3068,8 @@ export function createCard(
 	// the two ids describe Donate by the total (`updateSummary` below).
 	const totalFigure = make(doc, 'output', { class: 'figure', id: 'receipt-total' });
 	const totalLabel = make(doc, 'span', { class: 'row-label', id: 'receipt-total-label' }, [TOTAL]);
-	// inside the block rather than under it: the ongoing obligation, and "nothing has been charged
-	// yet", are statements about the total, so a donor reading the figure reads them with it.
+	// inside the total's own row: the ongoing obligation, and "nothing has been charged yet", are
+	// statements about the total, so a donor reading the figure reads them with it.
 	const receiptNote = make(doc, 'p', { class: 'receipt-note', hidden: true });
 	// where the gift goes, restated on the screen the donor authorizes it from — a pin they were
 	// never asked about, or the choice they made two steps ago and are being asked to confirm.
@@ -3089,7 +3089,7 @@ export function createCard(
 		programName
 	]);
 
-	const totalRow = make(doc, 'div', { class: 'row total' }, [totalLabel, totalFigure]);
+	const totalRow = make(doc, 'div', { class: 'row total' }, [totalLabel, totalFigure, receiptNote]);
 	/** a total past the most its rail takes, said under it in place of the box and Donate. */
 	const totalMessage = moneyMessage(doc, 'total-problem');
 	/** whether the last patch drew it, so its arrival is said once. */
@@ -3117,8 +3117,7 @@ export function createCard(
 		...(config.sponsor === undefined || config.contribution === undefined ? [] : [contributionRow]),
 		feeRow,
 		totalRow,
-		totalMessage.node,
-		receiptNote
+		totalMessage.node
 	]);
 
 	// ── the details step ───────────────────────────────────────────────────────────────────────
@@ -5037,10 +5036,11 @@ export function createCard(
 		setText(totalLabel, totalName);
 		// the repeat sentence is owed on the review step too, and that is a correctness requirement
 		// rather than a preference: the takeovers state it, and a monthly donor who read a total alone
-		// would be charged having never been told the gift repeats.
+		// would be charged having never been told the gift repeats. held while a press is in flight, as the
+		// fee's line above is.
 		setText(
 			receiptNote,
-			state.step !== 'give'
+			shown !== 'give'
 				? screen.receiptNote
 				: limit === null
 					? recurringNote(totalMinor, fv.frequency, money)
