@@ -57,7 +57,13 @@ describe('the shell over the dialog', () => {
 		expect(shell.innerHTML).toBe(interior.innerHTML);
 	});
 
-	it('scrolls a card to its act once, as a refusal arrives over it', () => {
+	it.each([
+		['a card', (dialog: HTMLDialogElement) => dialog as Element],
+		[
+			'a sheet, whose surface scrolls,',
+			(dialog: HTMLDialogElement) => dialog.querySelector('.ds-dialog-surface') as Element
+		]
+	])('scrolls %s to its act once, as a refusal arrives over it', (_, scrollerIn) => {
 		const props = {
 			title: 'Post this correction?',
 			danger: 'Post',
@@ -65,20 +71,20 @@ describe('the shell over the dialog', () => {
 			onDismiss: () => {}
 		};
 		const { root, again } = mount(Modal, props);
-		const dialog = dialogIn(root);
+		const box = scrollerIn(dialogIn(root));
 		// the act's own place, below what a phone's card has room for.
-		Object.defineProperty(dialog, 'scrollHeight', { value: 900 });
+		Object.defineProperty(box, 'scrollHeight', { value: 900 });
 
 		again({ ...props, refusal: <p role="alert" /> });
-		expect(dialog.scrollTop).toBe(0);
+		expect(box.scrollTop).toBe(0);
 
 		again({ ...props, refusal: <p role="alert">Not posted.</p> });
-		expect(dialog.scrollTop).toBe(900);
+		expect(box.scrollTop).toBe(900);
 
 		// the reader goes back up to change a box, and the card is drawn again as they type.
-		dialog.scrollTop = 0;
+		box.scrollTop = 0;
 		again({ ...props, refusal: <p role="alert">Not posted.</p> });
-		expect(dialog.scrollTop).toBe(0);
+		expect(box.scrollTop).toBe(0);
 	});
 
 	it('hands Escape to the caller and leaves the element open', () => {

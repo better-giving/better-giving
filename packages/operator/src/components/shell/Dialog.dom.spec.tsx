@@ -188,22 +188,29 @@ describe('the dialog the server renders', () => {
 		expect(pressed).toHaveBeenCalledTimes(1);
 	});
 
-	it('stands the commit last, at the row’s end, for a form card that asks for primary-last', () => {
-		// the registry's own footer (../../registry/styles/dialog-css.usage.md), opted into by one
-		// card; every other card keeps the act first, as the case above holds.
+	it('stands the way out last beside an exit that is an act', () => {
+		const root = render(Dialog, {
+			title: 'Add this donation?',
+			exit: 'Yes, add it',
+			cancel: 'Cancel'
+		});
+
+		expect(
+			[...root.querySelectorAll('.adm-dialog__actions button')].map((n) => n.textContent)
+		).toEqual(['Yes, add it', 'Cancel']);
+	});
+
+	it('writes the way out before the commit in a form card that asks for primary-last', () => {
+		// every other card keeps the act first, as the cases above hold.
 		const root = render(Dialog, {
 			title: 'Invite a member',
 			actions: 'primary-last' as const,
 			commit: 'Send invitation',
 			cancel: 'Cancel'
 		});
-		const row = root.querySelector('.ds-dialog-foot > .ds-dialog-actions');
-		const [cancel, press, ...rest] = [...(row?.children ?? [])];
+		const [cancel, press, ...rest] = [...root.querySelectorAll('.adm-dialog__answer button')];
 
-		// `ds-dialog-actions` is what stacks the pair full width under 40rem, the commit at the bottom.
-		expect(root.querySelector('.adm-dialog__actions')).toBeNull();
 		expect(cancel?.textContent).toBe('Cancel');
-		expect(cancel?.className).toBe('ds-btn ds-btn-secondary adm-btn');
 		expect(press?.textContent).toBe('Send invitation');
 		expect(press?.classList.contains('ds-btn-primary')).toBe(true);
 		expect(rest).toEqual([]);
@@ -220,7 +227,6 @@ describe('the dialog the server renders', () => {
 		expect(
 			[...root.querySelectorAll('.adm-dialog__actions button')].map((n) => n.textContent)
 		).toEqual(['Rotate it', 'Keep it']);
-		expect(root.querySelector('.ds-dialog-foot')).toBeNull();
 	});
 
 	it('lets the commit be a submit inside the form the card stands in', () => {

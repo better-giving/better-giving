@@ -190,13 +190,18 @@ export function Modal<
 	}, []);
 
 	// a refusal arrives over the act and pushes it down, on a phone past the card's own edge, so the
-	// card is scrolled to its end, where the two stand together.
+	// card is scrolled to its end, where the two stand together. in the registry's sheet
+	// (`ds-dialog-sheet`) the surface inside the element is what scrolls.
 	const said = useRef('');
 	useEffect(() => {
 		const node = element.current;
 		if (node === null) return;
 		const now = node.querySelector(OWN_REFUSAL)?.textContent ?? '';
-		if (now !== '' && now !== said.current) node.scrollTop = node.scrollHeight;
+		if (now !== '' && now !== said.current) {
+			for (const box of [node, node.firstElementChild]) {
+				if (box !== null) box.scrollTop = box.scrollHeight;
+			}
+		}
 		said.current = now;
 	});
 
