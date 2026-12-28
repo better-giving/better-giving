@@ -2915,10 +2915,25 @@
 	.adm-choicechips:not(.adm-choicechips--cards) > .adm-choicechip {
 		min-inline-size: var(--admin-touch-min);
 		min-block-size: var(--admin-control-height-sm);
-		padding: var(--admin-space-2) var(--admin-space-4);
+		padding: var(--admin-space-2) var(--admin-space-5);
 		gap: var(--admin-space-2);
 		border-radius: var(--admin-radius-pill);
 		font-size: var(--admin-control-size-sm);
+	}
+
+	/* the sides take a step more from the middle width; on a phone it would put three short choices
+	   on two lines. */
+	@media (min-width: 44rem) {
+		.adm-choicechips:not(.adm-choicechips--cards) > .adm-choicechip {
+			padding-inline: var(--admin-space-6);
+		}
+	}
+
+	/* the face leaves more room under its letters than over them, so a centred line box draws the
+	   words high. trimmed to the capitals and the baseline, it is the letters that stand centred. an
+	   engine without `text-box` centres the line box. */
+	.adm-choicechips:not(.adm-choicechips--cards) > .adm-choicechip > span {
+		text-box: trim-both cap alphabetic;
 	}
 
 	/* a card's line is read at the hint's size and the body's weight, so the card's own weight
@@ -5446,8 +5461,10 @@
 			grid-template-columns: minmax(0, 1fr);
 			gap: var(--admin-space-4);
 		}
+		/* drawn at the floor here, so the sides go up with the height. */
 		.adm-edit-card .adm-choicechips:not(.adm-choicechips--cards) > .adm-choicechip {
 			min-block-size: var(--admin-touch-min);
+			padding-inline: var(--admin-space-7);
 		}
 		.adm-edit-card [role='toolbar'] {
 			flex-wrap: wrap;

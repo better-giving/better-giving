@@ -39,10 +39,10 @@ import * as copy from './copy';
 // the box stands at the first step this config draws, which the loader reckons on the server
 // (`giftFormReserve` in $lib/server/pages/reserve.ts) as steps across the card's widths. the box
 // stands in a column of its own, as wide as the card, which ./page.css makes the `gift-form`
-// container and holds to the page's box; this writes the steps into a sheet beside the box, a
-// container query on that column for each, and the one that holds hands the box the form's
-// `--donate-reserve`, in place of the pasted snippet's fixed `RESERVED_MIN_HEIGHT`. a query on the
-// page's own width would have to know how wide each page draws its card; the column is that width.
+// container; this writes the steps into a sheet beside the box, a container query on that column
+// for each, and the one that holds hands the box the form's `--donate-reserve`, in place of the
+// pasted snippet's fixed `RESERVED_MIN_HEIGHT`. a query on the page's own width would
+// have to know how wide each page draws its card; the column is that width.
 // the render after hydration swaps the element into the same column, in one commit, so the same
 // step holds it: ./page.css keeps it at that height until it is defined, and from then until its
 // config read lands the element's own wait (`.loading` in packages/form/src/styles/layout.css)
