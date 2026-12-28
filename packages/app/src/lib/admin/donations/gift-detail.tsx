@@ -362,7 +362,7 @@ function MatchCard({
 						preventScrollReset
 						variant="danger-outline"
 					>
-						Void…
+						Void
 					</Button>
 				</footer>
 			) : null}

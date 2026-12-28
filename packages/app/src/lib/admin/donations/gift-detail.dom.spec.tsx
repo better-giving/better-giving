@@ -109,7 +109,7 @@ describe('the presses', () => {
 		expect(buttons(footer(root) ?? document.createElement('div'))).toEqual([
 			'Mark filed',
 			'Mark matched',
-			'Void…'
+			'Void'
 		]);
 	});
 
@@ -118,7 +118,7 @@ describe('the presses', () => {
 
 		expect(buttons(footer(root) ?? document.createElement('div'))).toEqual([
 			'Mark matched',
-			'Void…'
+			'Void'
 		]);
 	});
 
@@ -222,7 +222,7 @@ describe('a press in flight', () => {
 
 describe('the void', () => {
 	const voidLink = (root: HTMLElement) =>
-		[...root.querySelectorAll('a')].find((a) => a.textContent === 'Void…');
+		[...root.querySelectorAll('a')].find((a) => a.textContent === 'Void');
 	const reason = () => dialog()?.querySelector('textarea');
 	const confirm = () =>
 		[...(dialog()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Void match');
