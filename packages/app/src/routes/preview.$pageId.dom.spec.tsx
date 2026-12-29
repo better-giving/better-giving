@@ -133,7 +133,7 @@ it('keeps the ended message readable without following the donation link in prev
 	);
 });
 
-it('keeps the ended card readable and inerted in the full campaign preview', async () => {
+it('keeps the ended card readable without following the donation link in the full campaign preview', async () => {
 	const footer = {
 		legalName: 'Harbor Light',
 		ein: null,
