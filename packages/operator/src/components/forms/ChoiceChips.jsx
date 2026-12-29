@@ -17,6 +17,9 @@ import { FieldMessage } from './FieldMessage.jsx';
  * @property {ReactNode} [description] the line under the label on a card (`cards` on the group),
  *   saying what the choice is for. it describes the control rather than naming it, for
  *   ./CheckboxGroup.jsx's reason: a name that is a sentence is one a voice user cannot say.
+ * @property {ReactNode} [note] what the choice does, in a row of chips, where its words alone do not
+ *   say. it is drawn close under the row and only while the chip is `taken`, and it describes the
+ *   control either way, so a screen reader hears it before the chip is picked.
  * @property {boolean | undefined} [defaultChecked]
  * @property {boolean | undefined} [checked] whether the chip is taken now, where the caller holds the
  *   answer — a pick that applies the moment it is made, drawn as the caller says it stands — with
@@ -62,6 +65,9 @@ import { FieldMessage } from './FieldMessage.jsx';
  *   `description`, rather than as a chip in a wrapping row. what earns it is a choice whose words
  *   alone do not say what it is for.
  * @property {readonly ChoiceChip[]} options
+ * @property {string | undefined} [taken] the value of the chip taken now, which says whose `note` is
+ *   drawn. the caller states it because the chips may hold the answer themselves, and a reset of
+ *   the form moves them with no change for the group to hear.
  * @property {ChoiceOther | undefined} [other] opts the group into the Other chip and its box.
  */
 
@@ -98,6 +104,7 @@ export function ChoiceChips({
 	error,
 	cards = false,
 	options,
+	taken,
 	other
 }) {
 	const otherChip = useRef(/** @type {HTMLInputElement | null} */ (null));
@@ -135,9 +142,10 @@ export function ChoiceChips({
 			{cards ? refusal : null}
 			<div className={cards ? 'adm-choicechips adm-choicechips--cards' : 'adm-choicechips'}>
 				{options.map(
-					({ value, label, description, defaultChecked, checked, onChange, state }, at) => {
+					({ value, label, description, note, defaultChecked, checked, onChange, state }, at) => {
 						const words = `${id}-${at}`;
 						const line = description ? `${words}-desc` : undefined;
+						const noteId = note ? `${words}-note` : undefined;
 						return (
 							<label
 								key={value}
@@ -153,7 +161,9 @@ export function ChoiceChips({
 									className={state === 'focus' ? 'adm-vh is-focus' : 'adm-vh'}
 									aria-invalid={errorId ? 'true' : undefined}
 									aria-labelledby={line ? words : undefined}
-									aria-describedby={[groupLines, line].filter(Boolean).join(' ') || undefined}
+									aria-describedby={
+										[groupLines, line, noteId].filter(Boolean).join(' ') || undefined
+									}
 								/>
 								<span className="adm-choicechip__label" id={line ? words : undefined}>
 									{label}
@@ -195,6 +205,13 @@ export function ChoiceChips({
 				/>
 			) : null}
 			{cards ? null : refusal}
+			{options.map(({ value, note }, at) =>
+				note ? (
+					<p key={value} className="adm-hint" id={`${id}-${at}-note`} hidden={value !== taken}>
+						{note}
+					</p>
+				) : null
+			)}
 		</fieldset>
 	);
 }

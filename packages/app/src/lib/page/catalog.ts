@@ -152,6 +152,7 @@ const CAMPAIGN_ONLY = [
 	['tiers', 'impact tiers'],
 	['faq', 'questions'],
 	[PAGE_KEYS.goalMinor, 'goal'],
+	['goalSmart', 'goal'],
 	[PAGE_KEYS.endsAt, 'end date'],
 	[PAGE_KEYS.endsZone, 'end date'],
 	['amountLabels', 'suggested amount labels']
@@ -209,6 +210,8 @@ const pageDocument = (type: PageType) =>
 			amountLabels: amountLabels.optional(),
 			switches: z.strictObject({ openOnMonthly: z.boolean(), dedicationOn: z.boolean() }),
 			[PAGE_KEYS.goalMinor]: z.int({ error: GOAL }).positive({ error: GOAL }).optional(),
+			/** the goal moves up as gifts come in, in place of `goalMinor`: `$lib/server/pages/goal.ts`. */
+			goalSmart: z.literal(true).optional(),
 			[PAGE_KEYS.endsAt]: z.int({ error: END }).positive({ error: END }).optional(),
 			[PAGE_KEYS.endsZone]: z
 				.string()
@@ -262,7 +265,17 @@ const pageDocument = (type: PageType) =>
 						message: `${PAGE_NAMES[type]} has no ${what}; only a campaign does`
 					});
 				}
-			} else if (ctx.value.endsAt !== undefined && ctx.value.endsZone === undefined) {
+				return;
+			}
+			if (ctx.value.goalMinor !== undefined && ctx.value.goalSmart !== undefined) {
+				ctx.issues.push({
+					code: 'custom',
+					input: ctx.value.goalSmart,
+					path: ['goalSmart'],
+					message: 'a campaign has a fixed goal or a smart one, never both'
+				});
+			}
+			if (ctx.value.endsAt !== undefined && ctx.value.endsZone === undefined) {
 				ctx.issues.push({
 					code: 'custom',
 					input: ctx.value,

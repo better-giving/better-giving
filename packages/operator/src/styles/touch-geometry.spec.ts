@@ -441,6 +441,16 @@ describe('a control drawn under the floor takes a target at it', () => {
 			expect(reach, `${member} toward ${what}`).toBeLessThanOrEqual(room);
 		}
 	});
+
+	// a phone draws a card's chips taller and their lines closer, in rules of their own.
+	it('keeps wrapped lines of chips clear of each other on a card on a phone', () => {
+		const row = '.adm-edit-card .adm-choicechips:not(.adm-choicechips--cards)';
+		const drawn = evaluate(ruleOf(css, `${row} > .adm-choicechip`).get('min-block-size'));
+
+		expect(px('--admin-touch-min') - drawn).toBeLessThanOrEqual(
+			evaluate(ruleOf(css, row).get('row-gap'))
+		);
+	});
 });
 
 // words drawn as text take the registry's hit target (24px, 44px on a coarse pointer) rather than the
