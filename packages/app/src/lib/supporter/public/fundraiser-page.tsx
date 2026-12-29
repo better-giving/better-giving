@@ -40,8 +40,8 @@ import type {
 //
 // live, it is drawn on the `plain` root ($lib/donate/page-root.tsx), which arranges nothing, and in
 // the layout ./fundraiser.css gives it: the title, the supporter's byline, the photo where there is
-// one, what has been raised, then the donation box and who the gift goes to, then the story and the
-// messages from donors. on a phone they stand in that order; from 60rem the box and who it goes to
+// one, what has been raised, then the donation box and who the gift supports, then the story and the
+// messages from donors. on a phone they stand in that order; from 60rem the box and who it supports
 // are a column beside the rest. the donation box is the page's one primary. the site nav heads it,
 // naming the organisation, with its share button, and the site footer closes it, as on every donor
 // page; "Create campaign", where the setting is on, stands over the footer.
@@ -67,9 +67,9 @@ export function fundraiserPageLinks() {
 
 /**
  * the live page's sheets, then the registry's notice card, which staff's preview draws over it, and
- * the supporter area's sheet, whose `.sa-mark` rule sizes the card's glyph (`Mark` in
- * ../area/glyph.tsx draws an svg with no size of its own). every rule in that sheet is keyed to an
- * `sa-` class, so it paints nothing else on this page.
+ * the supporter area's sheet, which sizes the card's glyph (`.sa-mark`: `Mark` in ../area/glyph.tsx
+ * draws an svg with no size of its own) and spaces a notice's paragraphs. its other rules are for
+ * `sa-` classes and registry parts this page does not draw, so they paint nothing here.
  */
 export function fundraiserPreviewLinks() {
 	return [
@@ -85,9 +85,9 @@ const HONORIFIC = /^(?:mr|mrs|ms|mx|miss|dr|prof|rev|fr|sir|dame)\.?$/i;
 const INITIAL = /^\p{L}\.?$/u;
 
 /**
- * what the story's heading, the box's name and the recipient line call the supporter: the first word
- * of the name they gave, or the whole name where that word is a title or an initial ("Dr. Maya
- * Reyes", "J. Reyes"). the start form has one name box, so nothing makes its first word a given name.
+ * what the story's heading and the box's name call the supporter: the first word of the name they
+ * gave, or the whole name where that word is a title or an initial ("Dr. Maya Reyes", "J. Reyes").
+ * the start form has one name box, so nothing makes its first word a given name.
  */
 export function firstName(name: string): string {
 	const whole = name.trim();
@@ -131,6 +131,7 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 					current={false}
 					ownForm={props.donationBox !== null}
 					share={{ sharing: props.sharing, subject: 'campaign' }}
+					account={props.account}
 				/>
 			}
 			footer={<SiteFooter info={{ ...props.contact, legalName: org.name, ein: org.taxId }} />}
@@ -168,7 +169,12 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 							</section>
 						)}
 						{org.name === null ? null : (
-							<Recipient name={org.name} taxId={org.taxId} first={first} />
+							<p className="fundraiser-recipient">
+								{copy.SUPPORTS}{' '}
+								<a className="fundraiser-recipient-name" href="/">
+									{org.name}
+								</a>
+							</p>
 						)}
 					</div>
 					<div className="fundraiser-more" data-area="more">
@@ -240,9 +246,12 @@ function Byline({
 	return (
 		<div className="fundraiser-byline">
 			{/* beside the name it stands for, so out of the accessibility tree (avatar-css.usage.md). */}
-			{letters === '' ? null : (
+			{letters === '' && fundraiser.namePhotoId === null ? null : (
 				<span className="ds-avatar ds-avatar-lg" aria-hidden="true">
 					<span>{letters}</span>
+					{fundraiser.namePhotoId === null ? null : (
+						<img className="ds-avatar-img" src={imageSrc(fundraiser.namePhotoId)} alt="" />
+					)}
 				</span>
 			)}
 			<p className="fundraiser-by">
@@ -254,37 +263,6 @@ function Byline({
 				)}
 			</p>
 		</div>
-	);
-}
-
-function Recipient({
-	name,
-	taxId,
-	first
-}: {
-	readonly name: string;
-	readonly taxId: string | null;
-	readonly first: string;
-}) {
-	const labelId = useId();
-	return (
-		<section className="fundraiser-recipient" aria-labelledby={labelId}>
-			<p className="fundraiser-recipient-label" id={labelId}>
-				{copy.GOES_TO}
-			</p>
-			<div className="page-profile-names">
-				<p className="fundraiser-recipient-name">{name}</p>
-				{taxId === null ? null : (
-					<p className="page-profile-ein">
-						{copy.EIN} <span className="page-profile-ein-number">{taxId}</span>
-					</p>
-				)}
-			</div>
-			<p className="fundraiser-recipient-note">{copy.goesToNotTo(name, first)}</p>
-			<p>
-				<a href="/">{copy.about(name)}</a>
-			</p>
-		</section>
 	);
 }
 
@@ -311,7 +289,8 @@ export function FundraiserEndedPage({
 	org,
 	look,
 	money,
-	contact
+	contact,
+	account
 }: FundraiserEndedPageProps) {
 	const raised = formatOffer(fundraiser.raisedMinor, money.locale, money.currency);
 	const total = copy.endedTotal(
@@ -327,6 +306,7 @@ export function FundraiserEndedPage({
 			logo={org.logo ?? null}
 			look={look}
 			footer={{ ...contact, legalName: org.name, ein: org.taxId }}
+			account={account}
 		>
 			<p className="fundraiser-ended-total">
 				{total.before}

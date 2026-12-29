@@ -1,5 +1,5 @@
 import { and, eq, gt } from 'drizzle-orm';
-import { createCookie, redirect } from 'react-router';
+import { createCookie, redirectDocument } from 'react-router';
 import type { Db } from '../db/client';
 import { supporter, supporterSession } from '../db/schema';
 import { cookiesSecure } from '../runtime/cookie-scheme';
@@ -47,6 +47,8 @@ export type SignedInSupporter = {
 	readonly supporterId: string;
 	readonly email: string;
 	readonly name: string;
+	/** the photo beside their name, an `image` id; null for none. */
+	readonly photoId: string | null;
 };
 
 /** a fresh session for `supporterId`, and the `Set-Cookie` value that hands it to the browser. */
@@ -84,7 +86,12 @@ export async function readSupporterSession(
 	const token = await presentedToken(request);
 	if (token === null) return null;
 	const [row] = await db
-		.select({ supporterId: supporter.id, email: supporter.email, name: supporter.name })
+		.select({
+			supporterId: supporter.id,
+			email: supporter.email,
+			name: supporter.name,
+			photoId: supporter.photoId
+		})
 		.from(supporterSession)
 		.innerJoin(supporter, eq(supporter.id, supporterSession.supporterId))
 		.where(
@@ -96,7 +103,8 @@ export async function readSupporterSession(
 
 /**
  * the signed-in supporter, or a 303 to `signInPath` thrown for a loader or action to answer with.
- * `signInPath` is the routes' own address for the sign-in screen.
+ * `signInPath` is the routes' own address for the sign-in screen, which wears the donor page's sheets
+ * where the dashboard asking wears /admin's, so the browser loads it as a new document.
  */
 export async function requireSupporter(
 	db: Db,
@@ -105,7 +113,7 @@ export async function requireSupporter(
 	signInPath: string
 ): Promise<SignedInSupporter> {
 	const signedIn = await readSupporterSession(db, request, now);
-	if (signedIn === null) throw redirect(signInPath, 303);
+	if (signedIn === null) throw redirectDocument(signInPath, 303);
 	return signedIn;
 }
 

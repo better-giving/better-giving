@@ -1,6 +1,15 @@
-import { and, eq, gt, isNull, ne, notExists, or, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, gt, isNull, ne, notExists, or, type SQL, sql } from 'drizzle-orm';
+import { SUPPORTER_NAME_MAX } from '../../supporters/input';
 import type { Db } from '../db/client';
-import { supporter, supporterLink, supporterPage, type SupporterLinkPurpose } from '../db/schema';
+import {
+	contact,
+	donation,
+	recurringPlan,
+	supporter,
+	supporterLink,
+	supporterPage,
+	type SupporterLinkPurpose
+} from '../db/schema';
 import {
 	rateLimitWait,
 	supporterResendCallerRateLimitKey,
@@ -100,10 +109,12 @@ export type SignInRequestDeps = {
 /**
  * "Email me a link". `sent` for every address, known or not, and the lookup, the mint and the mail
  * all run after the answer, in the deferred work, so neither the answer nor its timing says whether
- * the address has started a fundraiser. only an address with a `supporter` row is mailed. a
- * `LinkRefusal` only where the caller is over its own bucket, decided before anything is read; past
- * the address's bucket the answer is `sent` too and nothing is mailed, so no wait on the screen
- * reflects anyone else's presses for that address.
+ * the address has a gift or a campaign here. an address with a `supporter` row is mailed directly;
+ * one without a `supporter` row that matches an unarchived `contact` with a gift or recurring plan
+ * gets a `supporter` row named from that contact and is mailed too. a `LinkRefusal` only where the
+ * caller is over its own bucket, decided before anything is read; past the address's bucket the
+ * answer is `sent` too and nothing is mailed, so no wait on the screen reflects anyone else's
+ * presses for that address.
  */
 export async function requestSignInLink(
 	deps: SignInRequestDeps,
@@ -128,13 +139,55 @@ async function mailSignInLink(deps: SignInRequestDeps, email: string): Promise<v
 		.from(supporter)
 		.where(eq(supporter.email, email))
 		.limit(1);
-	if (!found) return;
-	const link = linkInsert(
-		deps.db,
-		{ supporterId: found.id, purpose: 'sign_in', pageId: null },
-		deps.now
-	);
-	await link.statement;
+	if (found) {
+		const link = linkInsert(
+			deps.db,
+			{ supporterId: found.id, purpose: 'sign_in', pageId: null },
+			deps.now
+		);
+		await link.statement;
+		await deps.sendLink({ to: email, token: link.token, arm: { kind: 'returning' } });
+		return;
+	}
+
+	const [donor] = await deps.db
+		.select({ name: contact.displayName })
+		.from(contact)
+		.where(
+			and(
+				sql`lower(${contact.primaryEmail}) = lower(${email})`,
+				isNull(contact.archivedAt),
+				or(
+					exists(
+						deps.db.select({ one: sql`1` }).from(donation).where(eq(donation.contactId, contact.id))
+					),
+					exists(
+						deps.db
+							.select({ one: sql`1` })
+							.from(recurringPlan)
+							.where(eq(recurringPlan.contactId, contact.id))
+					)
+				)
+			)
+		)
+		.orderBy(desc(contact.createdAt), desc(contact.id))
+		.limit(1);
+	if (!donor) return;
+
+	const name = (donor.name.trim() || email).slice(0, SUPPORTER_NAME_MAX);
+	const supporterId = sql<string>`(${deps.db
+		.select({ id: supporter.id })
+		.from(supporter)
+		.where(eq(supporter.email, email))
+		.limit(1)})`;
+	const link = linkInsert(deps.db, { supporterId, purpose: 'sign_in', pageId: null }, deps.now);
+	await deps.db.batch([
+		deps.db
+			.insert(supporter)
+			.values({ email, name, createdAt: deps.now })
+			.onConflictDoNothing({ target: supporter.email }),
+		link.statement
+	]);
 	await deps.sendLink({ to: email, token: link.token, arm: { kind: 'returning' } });
 }
 
@@ -284,6 +337,7 @@ export async function readOpeningLink(
 export type OpenedLink =
 	| {
 			readonly ok: true;
+			readonly supporterId: string;
 			readonly setCookie: string;
 			readonly purpose: SupporterLinkPurpose;
 			readonly page: { readonly id: string; readonly slug: string } | null;
@@ -351,6 +405,7 @@ export async function signInWithLink(
 				)[0] ?? null);
 	return {
 		ok: true,
+		supporterId: link.supporterId,
 		setCookie: await startSupporterSession(db, request, link.supporterId, now),
 		purpose: link.purpose,
 		page: page === null ? null : { id: page.id, slug: page.slug },

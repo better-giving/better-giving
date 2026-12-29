@@ -106,11 +106,9 @@
   block-size: calc(var(--ds-spacing) * 4.5);
   color: var(--accent-11);
 }
-/* the tag: badge-css's quiet chip, in capitals on the badge tracking role */
+/* the tag: badge-css's quiet chip */
 .ds-option-row > .ds-badge {
   flex: none;
-  text-transform: uppercase;
-  letter-spacing: var(--ds-tracking-badge);
 }
 
 /* off, with a reason: it keeps focus (aria-disabled), takes no fill, its

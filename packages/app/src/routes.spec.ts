@@ -131,6 +131,12 @@ const CAMPAIGN_PAGE = 'routes/$slug.tsx';
 /** a supporter's fundraiser, at `/f/{slug}`. */
 const FUNDRAISER_PAGE = 'routes/f.$slug.tsx';
 
+/**
+ * the layout a signed-in supporter's own screens sit under, which links the operator stylesheet for
+ * all of them.
+ */
+const SUPPORTER_LAYOUT = 'routes/_supporter.tsx';
+
 /** a donor's own page for one gift, at `/gift/{token}`. */
 const GIFT_PAGE = 'routes/gift.$token.tsx';
 
@@ -380,7 +386,7 @@ const PUBLIC_ROUTE_FILES: readonly string[] = [
 	// Show more messages on that page, as ./routes/donate_.messages.ts is on the donation page: a
 	// read, charged to the page's own meter by nesting under it, listing only what the page shows.
 	'routes/f.$slug.messages.ts',
-	// Start a campaign, for a member of the public who holds no session by definition. its write is
+	// Create campaign, for a member of the public who holds no session by definition. its write is
 	// owed what /api/v1's submission is: the spam check a donation runs, and the sign-in limiter by
 	// the caller and by the address before anything is read, since each start mails somebody. the
 	// page it makes is not public until its supporter publishes it, by the mailed link or once signed
@@ -394,14 +400,21 @@ const PUBLIC_ROUTE_FILES: readonly string[] = [
 	// the mailed link itself: the single-use token is the credential, good for an hour, as
 	// ./routes/reset.tsx's is ($lib/server/supporters/links.ts), and only its press spends it.
 	'routes/fundraise.open.tsx',
-	// the supporter's own screens, their Show more gifts, their photo upload and their sign-out:
-	// behind the supporter's own session rather than staff's (`requireSupporter` in
-	// $lib/server/supporters/session.ts), which sends a caller with none to the sign-in, and which no
-	// staff session satisfies.
-	'routes/fundraise.pages._index.tsx',
-	'routes/fundraise.pages.$id._index.tsx',
-	'routes/fundraise.pages.$id.gifts.ts',
-	'routes/fundraise.pages.$id.edit.tsx',
+	// the supporter's own screens and the layout that frames them, their photo upload and their
+	// sign-out: behind the supporter's own session rather than staff's (`requireSupporter` in
+	// $lib/server/supporters/session.ts), which each screen asks for itself, which sends a caller with
+	// none to the sign-in, and which no staff session satisfies.
+	SUPPORTER_LAYOUT,
+	'routes/_supporter.fundraise.gifts._index.tsx',
+	'routes/_supporter.fundraise.gifts.more.ts',
+	'routes/_supporter.fundraise.gifts.export.ts',
+	'routes/_supporter.fundraise.gifts.$id.receipt.ts',
+	'routes/_supporter.fundraise.recurring._index.tsx',
+	'routes/_supporter.fundraise.recurring.$id.cancel.ts',
+	'routes/_supporter.fundraise.profile.tsx',
+	'routes/_supporter.fundraise.pages._index.tsx',
+	'routes/_supporter.fundraise.pages.new.tsx',
+	'routes/_supporter.fundraise.pages.$id._index.tsx',
 	'routes/fundraise.photo.ts',
 	'routes/fundraise.sign-out.ts'
 ];
@@ -520,7 +533,10 @@ function ungatedRoutes(manifest: readonly RouteRecord[], allowed: readonly strin
 function undressedRoutes(manifest: readonly RouteRecord[], read: ReadModule): string[] {
 	return manifest
 		.filter(
-			(route) => !route.ancestors.includes(PROTECTED_LAYOUT) && !DONOR_PAGES.includes(route.file)
+			(route) =>
+				!route.ancestors.includes(PROTECTED_LAYOUT) &&
+				!route.ancestors.includes(SUPPORTER_LAYOUT) &&
+				!DONOR_PAGES.includes(route.file)
 		)
 		.filter((route) => {
 			const source = read(route.file) ?? '';
@@ -811,6 +827,7 @@ describe('the route surface', () => {
 		{ address: '/f/run-for-the-shelter', file: FUNDRAISER_PAGE },
 		{ address: '/programs/019fb600-0000-7000-8000-000000000001', file: PROGRAM_PAGE },
 		{ address: '/fundraise', file: 'routes/fundraise._index.tsx' },
+		{ address: '/fundraise/pages/new', file: 'routes/_supporter.fundraise.pages.new.tsx' },
 		{ address: PHOTO_LINK_PATH, file: 'routes/photo._index.ts' },
 		{ address: `${PHOTO_LINK_PATH}/some-token`, file: 'routes/photo.$token.tsx' },
 		{ address: API_BASE_PATH, file: API_LAYOUT }
@@ -1015,6 +1032,16 @@ describe('the stylesheet a screen outside the layout carries', () => {
 		expect(
 			undressedRoutes(manifest, () => 'export default function Donors() { return null; }')
 		).toEqual([]);
+	});
+
+	it('passes a screen under the supporter’s layout, which dresses it too', () => {
+		const manifest = [
+			route('routes/_supporter.fundraise.profile.tsx', '/fundraise/profile', [SUPPORTER_LAYOUT])
+		];
+		expect(
+			undressedRoutes(manifest, () => 'export default function Profile() { return null; }')
+		).toEqual([]);
+		expect(readFromDisk(SUPPORTER_LAYOUT)).toMatch(/^export const links = operatorLinks;$/m);
 	});
 
 	it('passes a route that renders nothing, which has no screen to dress', () => {

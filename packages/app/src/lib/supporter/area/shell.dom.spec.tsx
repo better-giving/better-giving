@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { StaffMarkerContext } from '../../donate/staff-marker-context';
-import { ACCOUNT, mountScreen, ORG, one } from './area.testing';
+import { mountScreen, ORG, one } from './area.testing';
 import { SupporterShell, type SupporterOrg } from './shell';
 
 // every supporter screen's frame closes on the compact site footer a donor page draws: the legal
@@ -8,8 +8,8 @@ import { SupporterShell, type SupporterOrg } from './shell';
 
 const frame = (footer: Partial<SupporterOrg['footer']> = {}) =>
 	mountScreen(() => (
-		<SupporterShell org={{ ...ORG, footer: { ...ORG.footer, ...footer } }} account={ACCOUNT}>
-			<h1>My campaigns</h1>
+		<SupporterShell org={{ ...ORG, footer: { ...ORG.footer, ...footer } }}>
+			<h1>Create campaign</h1>
 		</SupporterShell>
 	));
 
@@ -65,8 +65,8 @@ describe('the supporter area’s site footer', () => {
 	it('ends with the console link on a browser carrying the returning-staff marker', () => {
 		const { root } = mountScreen(() => (
 			<StaffMarkerContext value={true}>
-				<SupporterShell org={ORG} account={ACCOUNT}>
-					<h1>My campaigns</h1>
+				<SupporterShell org={ORG}>
+					<h1>Create campaign</h1>
 				</SupporterShell>
 			</StaffMarkerContext>
 		));

@@ -1,0 +1,100 @@
+.ds-image-cropper {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  margin-block-start: calc(var(--ds-spacing) * 4);
+}
+.ds-crop-stage {
+  position: relative;
+  /* Cap tall photos by height without letterboxing the pointer surface. */
+  inline-size: min(100%, calc(60dvh * var(--ds-image-ratio, 1)));
+  margin-inline: auto;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.ds-crop-stage > img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  border-radius: var(--radius-control);
+}
+/* Clip only the dimming layer. The handles can straddle an image edge. */
+.ds-crop-mask {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  border-radius: var(--radius-control);
+  pointer-events: none;
+}
+.ds-crop-mask::before,
+.ds-crop-area {
+  position: absolute;
+  inset-inline-start: var(--ds-crop-x, 0);
+  inset-block-start: var(--ds-crop-y, 0);
+  inline-size: var(--ds-crop-w, 100%);
+  block-size: var(--ds-crop-h, 100%);
+}
+.ds-crop-mask::before {
+  content: "";
+  box-sizing: border-box;
+  border: 2px solid var(--accent-contrast);
+  box-shadow: 0 0 0 100vmax
+    color-mix(in oklch, var(--shadow-ink) 60%, transparent);
+}
+.ds-crop-stage[data-round] .ds-crop-mask::before {
+  border-radius: 50%;
+}
+.ds-crop-area {
+  cursor: move;
+  touch-action: none;
+}
+.ds-crop-area:active {
+  cursor: grabbing;
+}
+.ds-crop-area > button {
+  position: absolute;
+  display: grid;
+  place-items: safe center;
+  inline-size: var(--ds-hit-target);
+  block-size: var(--ds-hit-target);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: nwse-resize;
+  touch-action: none;
+  inset-inline-start: 0;
+  inset-block-start: 0;
+  translate: -50% -50%;
+}
+.ds-crop-area > [data-corner$="right"] {
+  inset-inline-start: 100%;
+  cursor: nesw-resize;
+}
+.ds-crop-area > [data-corner^="bottom"] {
+  inset-block-start: 100%;
+  cursor: nesw-resize;
+}
+.ds-crop-area > [data-corner="bottom right"] {
+  cursor: nwse-resize;
+}
+.ds-crop-area > button::before {
+  content: "";
+  box-sizing: border-box;
+  inline-size: calc(var(--ds-spacing) * 4);
+  block-size: calc(var(--ds-spacing) * 4);
+  border: 1px solid var(--gray-11);
+  border-radius: 50%;
+  background-color: var(--accent-contrast);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ds-crop-area > button:hover::before {
+    border-color: var(--ring);
+  }
+}
+.ds-crop-area > button:active::before {
+  background-color: var(--accent-5);
+}
+.ds-crop-area:focus-visible,
+.ds-crop-area > button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}

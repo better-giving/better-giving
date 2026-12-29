@@ -283,6 +283,19 @@ describe('Hide', () => {
 		});
 	});
 
+	it('offers no note on an ended campaign, whose supporter has no screen to read it on', () => {
+		const onHide = vi.fn();
+		const { host } = mount({ onHide });
+		act(() => press(host, 'Dana Whitfield')?.click());
+		expect(dialog()?.querySelector('textarea')).toBeNull();
+		act(() => dialogButton('Hide campaign')?.click());
+		expect(bodyOf(onHide.mock.calls[0]?.[1])).toEqual({
+			[WHICH_FORM]: 'supporter-page-hide',
+			page_id: 'page-dana',
+			note: ''
+		});
+	});
+
 	it('refuses a note over 300 characters at the box, sends nothing, and clears once it fits', () => {
 		const onHide = vi.fn();
 		const { host } = mount({ onHide });

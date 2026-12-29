@@ -3,17 +3,11 @@ import { GLYPHS as FORM_GLYPHS } from '@better-giving/form/glyph';
 // the marks the supporter's screens draw, beside words that name what each means, so every one is
 // out of the accessibility tree. the donor page takes its marks from the form's set
 // (packages/form/src/glyph.ts) and so do these where that set has the mark; the rest are lucide's
-// `log-out`, `external-link`, `trash-2`, `image-up`, `triangle-alert` and `arrow-left`
-// (https://lucide.dev, ISC), which the form's set does not carry — that set is the element's public
-// contract, and widening it is not this screen's call.
+// `trash-2`, `image-up`, `crop` and `triangle-alert` (https://lucide.dev, ISC), which the form's set
+// does not carry: that set is the element's public contract, and widening it is not this screen's
+// call.
 
 const OWN_GLYPHS = {
-	'log-out': ['m16 17 5-5-5-5', 'M21 12H9', 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'],
-	'external-link': [
-		'M15 3h6v6',
-		'M10 14 21 3',
-		'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'
-	],
 	trash: [
 		'M10 11v6',
 		'M14 11v6',
@@ -27,22 +21,25 @@ const OWN_GLYPHS = {
 		'M17 22v-5.5',
 		'M7 9a2 2 0 1 0 4 0a2 2 0 1 0 -4 0'
 	],
+	crop: ['M6 2v14a2 2 0 0 0 2 2h14', 'M18 22V8a2 2 0 0 0-2-2H2'],
 	warning: [
 		'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3',
 		'M12 9v4',
 		'M12 17h.01'
-	],
-	back: ['m12 19-7-7 7-7', 'M19 12H5']
+	]
 } as const;
 
 const GLYPHS = { ...FORM_GLYPHS, ...OWN_GLYPHS };
 
 export type MarkName = keyof typeof GLYPHS;
 
+/** sized by ./area.css on a donor-dressed screen, and 16px in the dashboard, which has no such rule. */
 export function Mark({ name }: { readonly name: MarkName }) {
 	return (
 		<svg
 			className="sa-mark"
+			width="16"
+			height="16"
 			viewBox="0 0 24 24"
 			fill="none"
 			stroke="currentColor"

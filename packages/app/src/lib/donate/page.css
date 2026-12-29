@@ -589,6 +589,7 @@ form.gift-end {
 	display: grid;
 	gap: var(--_sp3);
 	margin-block-start: var(--_sp2);
+	color: var(--gray-12);
 }
 
 .gift-ask-rest {
@@ -650,6 +651,17 @@ form.gift-end {
 
 	.gift-dialog .ds-dialog-actions > .ds-btn-secondary {
 		order: 1;
+	}
+
+	/* on a phone, let the nonprofit's name wrap to two lines so Donate and the account slot stay
+	   beside it without clipping short names. */
+	.page-site-name {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		white-space: normal;
+		font-size: var(--_t-md);
+		line-height: var(--page-profile-lh-small);
 	}
 }
 
@@ -793,6 +805,12 @@ form.gift-end {
 	min-inline-size: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+
+/* Sign in in the public header lines up with Donate, which has a 2px bottom border. */
+.page-site-signin {
+	margin-block-end: var(--_border-strong);
+	white-space: nowrap;
 }
 
 .page-body {
@@ -2495,7 +2513,7 @@ form.gift-end {
 	text-wrap: balance;
 }
 
-/* a band's small uppercase label, worn with the registry's `ds-eyebrow` (lead-css), which sets its
+/* a band's small label, worn with the registry's `ds-eyebrow` (lead-css), which sets its
    type; its place and its ink are the page's. */
 .page-label {
 	margin-block-end: var(--_sp2);

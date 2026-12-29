@@ -126,9 +126,9 @@
 }
 
 /*
- * the registry's large button and its bottom sheet's head and title are set at `1.125` of the
- * base (`--ds-text-lg` in ../registry/styles/button-css.css and
- * ../registry/styles/bottom-sheet-css.css), over the 16px no text the card draws renders
+ * the registry's large button is set at `1.125` of the base (`--ds-text-lg` in
+ * ../registry/styles/button-css.css) and its bottom sheet's head and title at `1.25`
+ * (`--ds-text-xl` in ../registry/styles/bottom-sheet-css.css), over the 16px no text the card draws renders
  * above (./tokens.css, the twelfth gap there): inside the card the three stand at the
  * card's base, told apart by weight, colour and spacing alone. scoped to `[part~='card']`
  * for the reason the ladder's collapse in ./tokens.css is: this sheet is also linked on
@@ -2872,6 +2872,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 .notice-opening {
+	color: var(--_n12);
 	font-weight: var(--_w-bold);
 }
 

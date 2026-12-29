@@ -39,7 +39,7 @@ describe('sendSupporterSignInEmail', () => {
 		expect(mail.sent).toHaveLength(1);
 		const [message] = mail.sent;
 		expect(message?.to).toBe('maya@example.org');
-		expect(message?.subject).toBe('Sign in to your Harbor Light campaigns');
+		expect(message?.subject).toBe('Sign in to Harbor Light');
 		expect(message?.text).toContain(LINK);
 		expect(message?.html).toContain(LINK);
 	});

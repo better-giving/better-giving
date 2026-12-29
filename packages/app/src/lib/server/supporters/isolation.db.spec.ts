@@ -112,7 +112,12 @@ describe('a supporter session', () => {
 		});
 		const day = 24 * 60 * 60 * 1000;
 		expect(await readSupporterSession(db, request, new Date(NOW.getTime() + 30 * day - 1))).toEqual(
-			{ supporterId: SUPPORTER_ID, email: 'isolated@example.org', name: 'Maya Rivera' }
+			{
+				supporterId: SUPPORTER_ID,
+				email: 'isolated@example.org',
+				name: 'Maya Rivera',
+				photoId: null
+			}
 		);
 		expect(await readSupporterSession(db, request, new Date(NOW.getTime() + 30 * day))).toBeNull();
 	});

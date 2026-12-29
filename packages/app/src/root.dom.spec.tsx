@@ -20,7 +20,9 @@ const DASHBOARD: Screen = {
 };
 /**
  * the donor pages: the organisation's donation page, a campaign at its own address, a supporter's
- * fundraiser, a program's page, and the supporter's own screens under /fundraise.
+ * fundraiser, a program's page, and the supporter's screens under /fundraise. a signed-in one draws
+ * its own errors in the dashboard's frame (./routes/_supporter.dom.spec.tsx), and comes here where
+ * the layout it sits under could not be read.
  */
 const DONOR_PAGES: readonly Screen[] = [
 	{ id: 'routes/_index', path: '/', at: '/' },
@@ -28,7 +30,8 @@ const DONOR_PAGES: readonly Screen[] = [
 	{ id: 'routes/f.$slug', path: '/f/:slug', at: '/f/sams-run' },
 	{ id: 'routes/programs.$id', path: '/programs/:id', at: '/programs/winter-coats' },
 	{ id: 'routes/gift.$token', path: '/gift/:token', at: '/gift/a-receipt-token' },
-	{ id: 'routes/fundraise.pages._index', path: '/fundraise/pages', at: '/fundraise/pages' }
+	{ id: 'routes/fundraise._index', path: '/fundraise', at: '/fundraise' },
+	{ id: 'routes/_supporter', path: '/fundraise/pages', at: '/fundraise/pages' }
 ];
 
 /**
@@ -273,24 +276,6 @@ describe.each(DONOR_PAGES)('on the donor page $at', (donorPage) => {
 
 		expect(root.textContent).toContain('Nothing more is known about why. Go back and try again.');
 	});
-});
-
-/** a signed-in supporter's old or mistyped address has a way on, where a donor's has none. */
-it('tells a supporter a campaign is not theirs, with the way to those that are', async () => {
-	const root = await boundaryOver(
-		data('No campaign of yours is at this address.', { status: 404 }),
-		{
-			id: 'routes/fundraise.pages.$id._index',
-			path: '/fundraise/pages/:id',
-			at: '/fundraise/pages/p1'
-		}
-	);
-
-	expect(root.textContent).toContain('No campaign of yours is at this address.');
-	const ways = [...root.querySelectorAll('a, button')];
-	expect(ways.map((way) => [way.textContent, way.getAttribute('href')])).toEqual([
-		['My campaigns', '/fundraise/pages']
-	]);
 });
 
 /** a 5xx response is the deployment failing whatever it carries. */

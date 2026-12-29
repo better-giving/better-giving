@@ -14,8 +14,8 @@ Import `styles/variables.css`, `styles/spinner-css.css` (the loading ring), `sty
     <p class="ds-page-state-body">This page could not load. Nothing was lost.</p>
   </div>
   <div class="ds-page-state-actions">
-    <button type="button" class="ds-btn ds-btn-primary">Try again</button>
     <button type="button" class="ds-btn ds-btn-secondary">Contact support</button>
+    <button type="button" class="ds-btn ds-btn-primary">Try again</button>
   </div>
   <p class="ds-page-state-ref">
     Reference <span class="ds-page-state-ref-value">8F2C-41AA</span>

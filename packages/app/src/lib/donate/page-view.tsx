@@ -24,7 +24,7 @@ import { Videos } from './sections/videos';
 import { WAYS_AREA, WaysToHelp } from './sections/ways-to-help';
 import type { PageGoal, PageMoney, PageOrg, PageSharing } from './sections/types';
 import { SiteFooter } from './site-footer';
-import { isWordmark, MAIN_ID, SiteNav } from './site-nav';
+import { isWordmark, MAIN_ID, SiteNav, type SiteNavAccount } from './site-nav';
 
 // a donor page drawn from its stored content: the Donation page at `/`, a campaign at its
 // address, and either one as the editor's preview. one renderer for all three, so the preview is
@@ -108,6 +108,8 @@ export type PageViewProps = {
 	readonly money: PageMoney;
 	/** the donation box, built by the route. */
 	readonly donationBox: ReactNode;
+	/** the public header's account slot: signed-in avatar, `null` for Sign in, or omitted. */
+	readonly account?: SiteNavAccount | null | undefined;
 	/**
 	 * the Donation page's profile head, which the route reads for the Donation page alone; null or
 	 * absent draws the Donation page's own layout.
@@ -160,6 +162,7 @@ export function PageView(props: PageViewProps) {
 						sharing: props.sharing,
 						subject: props.type === 'campaign' ? 'campaign' : 'page'
 					}}
+					account={props.account}
 				/>
 			}
 			footer={<SiteFooter info={org.info} />}

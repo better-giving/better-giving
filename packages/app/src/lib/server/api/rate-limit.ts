@@ -221,7 +221,7 @@ export function supporterSignInAddressRateLimitKey(request: Request, email: stri
 }
 
 /**
- * what one Start a campaign counts against, on `SUPPORTER_START_RATE_LIMITER`: the caller's `/48`,
+ * what one Create campaign counts against, on `SUPPORTER_START_RATE_LIMITER`: the caller's `/48`,
  * as `supporterSignInCallerRateLimitKey` keys it, and `null` for a caller with no bucket at all.
  */
 export function supporterStartRateLimitKey(request: Request): string | null {
@@ -254,6 +254,15 @@ export function supporterResendCallerRateLimitKey(request: Request): string | nu
  */
 export function supporterPhotoRateLimitKey(supporterId: string): string {
 	return `supporter-photo ${supporterId}`;
+}
+
+/**
+ * what one "Email receipt" press on My gifts counts against, on `SUPPORTER_RECEIPT_RATE_LIMITER`:
+ * the signed-in supporter, whichever session or network posts it, so one person's resends are
+ * bounded without holding another donor behind the same address.
+ */
+export function supporterReceiptRateLimitKey(supporterId: string): string {
+	return `supporter-receipt ${supporterId}`;
 }
 
 /**

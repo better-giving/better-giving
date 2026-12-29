@@ -165,6 +165,39 @@ describe('the share button', () => {
 	});
 });
 
+describe('the account slot', () => {
+	const share: SiteNavProps['share'] = {
+		sharing: { message: 'Winter coats', url: 'https://give.example.org/coats' },
+		subject: 'campaign'
+	};
+
+	it('draws Sign in linked to /fundraise/sign-in when signed out', () => {
+		const root = nav({ account: null });
+		const link = root.querySelector<HTMLAnchorElement>('a.page-site-signin');
+		expect(link?.textContent).toBe('Sign in');
+		expect(link?.getAttribute('href')).toBe('/fundraise/sign-in');
+		expect(root.querySelector('.ds-site-nav-toggle')).toBeNull();
+	});
+
+	it('draws the signed-in avatar linked to the dashboard after Share, with no name', () => {
+		const root = nav({
+			share,
+			account: { initials: 'MR', photoId: 'img-1', href: '/fundraise/gifts' }
+		});
+		const stops = [...root.querySelectorAll('.ds-site-nav-bar :is(a[href], button)')];
+		expect(stops.map((stop) => stop.getAttribute('aria-label') ?? stop.textContent)).toEqual([
+			'Greenfield Food Bank',
+			'Donate',
+			'Share',
+			'Your dashboard'
+		]);
+		const link = root.querySelector<HTMLAnchorElement>('a.ds-avatar');
+		expect(link?.getAttribute('href')).toBe('/fundraise/gifts');
+		expect(link?.querySelector('img')?.getAttribute('alt')).toBe('');
+		expect(link?.querySelector('img')?.getAttribute('src')).toBe('/image/img-1');
+	});
+});
+
 describe('the folded menu', () => {
 	const folded = () => nav({ actions: <button type="button">Sign out</button> });
 	const parts = (root: HTMLElement) => {

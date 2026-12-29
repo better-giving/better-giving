@@ -152,39 +152,58 @@ export type ReceiptTarget = {
  * ./settled-notice.ts is the one that does. the answer is a courtesy to callers and never a
  * signal to act on: every arm that needed an operator has already told one.
  */
+async function prepareReceipt(deps: ReceiptDeps, target: ReceiptTarget): Promise<Rendering> {
+	const giftPageUrl = await readGiftPageUrl(deps.db, target.donationId, deps.giftOrigin ?? null);
+	const plan = await readRecurringPlanOfGift(deps.db, target.donationId);
+	const rendered = await renderReceipt({
+		// a document a donor files, so an incomplete profile is refused rather than printed with a
+		// gap in it — which is the refusal this function's own header describes, and the backlog
+		// below is what it leaves behind.
+		org: await readOrgProfile(deps.db),
+		donationId: target.donationId,
+		donorName: target.donorName,
+		contribution: target.contribution,
+		goodsOrServices:
+			target.benefit === null
+				? { kind: 'none' }
+				: { kind: 'provided', description: target.benefit },
+		tribute: target.tribute,
+		program: target.program,
+		crypto: target.crypto,
+		...(target.pledge === undefined ? {} : { pledge: target.pledge }),
+		...(giftPageUrl === null ? {} : { giftPageUrl }),
+		...(plan === null ? {} : { repeats: plan.interval })
+	});
+	if (rendered.ok) return rendered;
+	return {
+		ok: false,
+		detail: rendered.detail,
+		action: receiptRefusalAction(rendered.reason, target.contribution)
+	};
+}
+
 export async function sendReceipt(
 	deps: ReceiptDeps,
 	target: ReceiptTarget
 ): Promise<ReceiptOutcome> {
-	return claimAndSend(deps, target.donationId, target.donorEmail, 'receipt', async () => {
-		const giftPageUrl = await readGiftPageUrl(deps.db, target.donationId, deps.giftOrigin ?? null);
-		const plan = await readRecurringPlanOfGift(deps.db, target.donationId);
-		const rendered = await renderReceipt({
-			// a document a donor files, so an incomplete profile is refused rather than printed with a
-			// gap in it — which is the refusal this function's own header describes, and the backlog
-			// below is what it leaves behind.
-			org: await readOrgProfile(deps.db),
-			donationId: target.donationId,
-			donorName: target.donorName,
-			contribution: target.contribution,
-			goodsOrServices:
-				target.benefit === null
-					? { kind: 'none' }
-					: { kind: 'provided', description: target.benefit },
-			tribute: target.tribute,
-			program: target.program,
-			crypto: target.crypto,
-			...(target.pledge === undefined ? {} : { pledge: target.pledge }),
-			...(giftPageUrl === null ? {} : { giftPageUrl }),
-			...(plan === null ? {} : { repeats: plan.interval })
-		});
-		if (rendered.ok) return rendered;
-		return {
-			ok: false,
-			detail: rendered.detail,
-			action: receiptRefusalAction(rendered.reason, target.contribution)
-		};
-	});
+	return claimAndSend(deps, target.donationId, target.donorEmail, 'receipt', () =>
+		prepareReceipt(deps, target)
+	);
+}
+
+/**
+ * a copy of the donor's receipt, rendered the same as `sendReceipt` without claiming
+ * `receipt_sent_at` and without sending an employer match pack or alerting staff. sent only to the
+ * address the caller verified (`to`).
+ */
+export async function sendReceiptCopy(
+	deps: ReceiptDeps,
+	target: Omit<ReceiptTarget, 'donorEmail'>,
+	to: string
+): Promise<'sent' | 'failed'> {
+	return sendCopy(deps, to, target.donationId, 'receipt', () =>
+		prepareReceipt(deps, { ...target, donorEmail: to })
+	);
 }
 
 /** how every refusal about the gift's own figures ends. */
@@ -253,6 +272,48 @@ export async function sendGrantReceived(
 			? rendered
 			: { ok: false, detail: rendered.detail, action: FILL_IN_ORG_DETAILS };
 	});
+}
+
+/**
+ * a copy of a donor-advised fund gift's thank-you, rendered the same as `sendGrantReceived` without
+ * claiming `receipt_sent_at`, sent only to the verified address `to`.
+ */
+export async function sendGrantReceivedCopy(
+	deps: ReceiptDeps,
+	target: Omit<GrantReceivedTarget, 'donorEmail'>,
+	to: string
+): Promise<'sent' | 'failed'> {
+	return sendCopy(deps, to, target.donationId, 'thank-you', async () => {
+		const rendered = await renderGrantReceived({ ...target, org: await readOrgProfile(deps.db) });
+		return rendered.ok
+			? rendered
+			: { ok: false, detail: rendered.detail, action: FILL_IN_ORG_DETAILS };
+	});
+}
+
+async function sendCopy(
+	deps: ReceiptDeps,
+	to: string,
+	donationId: string,
+	noun: 'receipt' | 'thank-you',
+	render: () => Promise<Rendering>
+): Promise<'sent' | 'failed'> {
+	try {
+		const rendered = await render();
+		if (!rendered.ok) {
+			console.error(`preparing ${noun} copy for gift ${donationId} failed: ${rendered.detail}`);
+			return 'failed';
+		}
+		const sent = await deps.email.send({ to, ...rendered.message });
+		if (!sent.ok) {
+			console.error(`sending ${noun} copy for gift ${donationId} failed: ${sent.detail}`);
+			return 'failed';
+		}
+		return 'sent';
+	} catch (error) {
+		console.error(`sending ${noun} copy for gift ${donationId} threw:`, error);
+		return 'failed';
+	}
 }
 
 /**

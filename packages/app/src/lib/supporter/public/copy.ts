@@ -45,8 +45,6 @@ export function endedTotal(name: string, goal: string, gifts: number, locale: st
 	return { before: `${name} raised `, after: ` of ${goal} from ${giftCount(gifts, locale)}.` };
 }
 
-export const EIN = 'EIN';
-
 export const AMOUNT_RAISED = 'Amount raised';
 export const GOAL_REACHED = 'Goal reached';
 export const NO_GIFTS_YET = 'No gifts yet. Yours could be the first.';
@@ -60,18 +58,11 @@ export function giveTo(firstName: string): string {
 	return `Give to ${firstName}'s campaign`;
 }
 
-export const GOES_TO = 'Your gift goes to';
-
-export function goesToNotTo(orgName: string, firstName: string): string {
-	return `It goes to ${orgName}, not to ${firstName}. ${orgName} sends your receipt.`;
-}
-
-export function about(orgName: string): string {
-	return `About ${orgName}`;
-}
+/** before the organisation's name, under the donation box. */
+export const SUPPORTS = 'Your gift supports';
 
 export function story(firstName: string): string {
-	return `${firstName}'s story`;
+	return `Story by ${firstName}`;
 }
 
 /** the notice over a hidden campaign's staff preview; a visitor gets `NO_FORM` in its place. */

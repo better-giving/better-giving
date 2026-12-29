@@ -27,17 +27,14 @@
   block-size: 1lh;
 }
 
-/* the small uppercase label above a section heading: the `eyebrow` utility of
-   the `tokens` item, 12px bold uppercase on the label tracking from
-   `variables`. its colour is the caller's, and a class of the caller's own
+/* the small label above a section heading: the `eyebrow` utility of the
+   `tokens` item, 12px semibold. its colour is the caller's, and a class of the caller's own
    declared later still sets another size */
 .ds-eyebrow {
   --ds-text-xs: calc(0.75 * var(--ds-rem, 1rem));
   --ds-text-xs-lh: calc(1 / 0.75);
-  --ds-font-weight-bold: 700;
+  --ds-font-weight-semibold: 600;
   font-size: var(--ds-text-xs);
   line-height: var(--ds-text-xs-lh);
-  font-weight: var(--ds-font-weight-bold);
-  text-transform: uppercase;
-  letter-spacing: var(--ds-tracking-label);
+  font-weight: var(--ds-font-weight-semibold);
 }

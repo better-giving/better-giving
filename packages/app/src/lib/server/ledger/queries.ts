@@ -536,8 +536,7 @@ export function readRaisedThroughFundraisers(
  *
  * the caller's statement must name `donation` unaliased in its FROM, which the fragment's
  * `donation.id` and `donation.currency` bind to, and must qualify its own columns: unqualified,
- * `amount_minor` is ambiguous between `donation` and the `ledger_entry` read here
- * (`readOwnGifts` in ../supporters/pages.ts).
+ * `amount_minor` is ambiguous between `donation` and the `ledger_entry` read here.
  *
  * the walk is wrapped in a derived table of its own: a scalar operand's subquery may not open with
  * `with`, and a walk opened inside it binds to the subquery's first select instead of the one

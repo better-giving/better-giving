@@ -86,7 +86,12 @@ export default function ProgramRoute({ loaderData }: Route.ComponentProps) {
 		}
 		case 'closed':
 			return (
-				<ProgramClosedPage org={loaderData.org} logo={loaderData.logo} look={loaderData.look} />
+				<ProgramClosedPage
+					org={loaderData.org}
+					logo={loaderData.logo}
+					look={loaderData.look}
+					account={loaderData.account}
+				/>
 			);
 		case 'refused':
 			return (

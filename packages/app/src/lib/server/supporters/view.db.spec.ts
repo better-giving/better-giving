@@ -2,7 +2,8 @@ import { eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client } from '$lib/server/db/database.testing';
-import { supporterPage } from '$lib/server/db/schema';
+import { supporter, supporterPage } from '$lib/server/db/schema';
+import { createImage } from '$lib/server/images/image.testing';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
 import { gift, noteGift } from '$lib/server/pages/settled-gifts.testing';
 import { emptySupporterTables, pendingPage, STARTED_AT } from './fundraiser.testing';
@@ -46,6 +47,7 @@ describe('a live fundraiser’s public page', () => {
 			title: 'Run for the shelter',
 			story: 'I am running 10k.',
 			name: 'Maya Rivera',
+			namePhotoId: null,
 			startedAt: LIVE_AT,
 			photoId: null,
 			raisedMinor: 10_000,
@@ -55,6 +57,20 @@ describe('a live fundraiser’s public page', () => {
 			goalReached: false,
 			messages: null,
 			formId: page.formId
+		});
+	});
+
+	it('shows its supporter’s own photo beside their name', async () => {
+		const page = await livePage();
+		const photoId = await createImage(
+			db,
+			{ kind: 'photo', contentType: 'image/webp', width: 384, height: 384, alt: null },
+			new Uint8Array([0x52, 0x49, 0x46, 0x46])
+		);
+		await db.update(supporter).set({ photoId }).where(eq(supporter.id, page.supporterId));
+		expect(await readPublicFundraiser(db, page.slug)).toMatchObject({
+			namePhotoId: photoId,
+			photoId: null
 		});
 	});
 

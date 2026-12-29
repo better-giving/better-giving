@@ -22,7 +22,7 @@ import { linkMailer } from './area';
 import { resendConfirmLink, signInWithLink } from './links';
 import { startFundraiser } from './start';
 
-// Start a campaign, against the real tables: the supporter, the pending page and the settings row
+// Create campaign, against the real tables: the supporter, the pending page and the settings row
 // it owns, the confirm link, and every refusal ahead of them.
 
 // the mail port's boundary: `linkMailer` builds its provider from the deployment's env, so the one
