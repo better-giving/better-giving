@@ -9,9 +9,9 @@ import { defineOutbox, type Outcome } from '../outbox/lease';
 import { refusal } from '../outbox/refusal';
 import { askedWait } from '../outbox/retry-after';
 import {
-	donorEventOf,
+	type DonorEvent,
 	type GiftEvent,
-	readGiftEvents,
+	readGiftAndDonorEvents,
 	readRefundEvents,
 	type RefundEvent,
 	type ZapierEvent
@@ -152,13 +152,22 @@ export async function sendDueZapierEvents(deps: ZapierDeliveryDeps, now: Date): 
 		deps.db,
 		claimed.map((c) => c.subscriptionId)
 	);
-	const isRefund = (row: Claimed) => hooks.get(row.subscriptionId)?.trigger === 'gift_refunded';
-	const refundIds = claimed.filter(isRefund).map((c) => c.paymentId);
+	const triggerOf = (row: Claimed) => hooks.get(row.subscriptionId)?.trigger;
+	const giftAndDonorIds = [
+		...new Set(
+			claimed
+				.filter((c) => {
+					const trigger = triggerOf(c);
+					return trigger === 'new_gift' || trigger === 'new_donor';
+				})
+				.map((c) => c.paymentId)
+		)
+	];
+	const refundIds = claimed.filter((c) => triggerOf(c) === 'gift_refunded').map((c) => c.paymentId);
+	const { gifts, donors } = await readGiftAndDonorEvents(deps.db, giftAndDonorIds);
 	const events: Events = {
-		gifts: await readGiftEvents(
-			deps.db,
-			claimed.filter((c) => !isRefund(c)).map((c) => c.paymentId)
-		),
+		gifts,
+		donors,
 		refunds: await readRefundEvents(deps.db, refundIds)
 	};
 	const standing = await readStandingRefunds(deps.db, refundIds);
@@ -350,6 +359,7 @@ async function readHooks(db: Db, subscriptionIds: readonly string[]): Promise<Ma
 /** the events one run renders, each keyed by the payment its row names. */
 type Events = {
 	readonly gifts: ReadonlyMap<string, GiftEvent>;
+	readonly donors: ReadonlyMap<string, DonorEvent>;
 	readonly refunds: ReadonlyMap<string, RefundEvent>;
 };
 
@@ -362,10 +372,8 @@ function eventFor(
 	switch (trigger) {
 		case 'new_gift':
 			return events.gifts.get(paymentId);
-		case 'new_donor': {
-			const gift = events.gifts.get(paymentId);
-			return gift === undefined ? undefined : donorEventOf(gift);
-		}
+		case 'new_donor':
+			return events.donors.get(paymentId);
 		case 'gift_refunded':
 			return events.refunds.get(paymentId);
 	}

@@ -994,6 +994,7 @@ async function mintCommitment(
 		donationId,
 		giftToken,
 		contactId: donor.value.contactId,
+		donorName: submission.donor.displayName,
 		formId: form.id,
 		origin: attributedOrigin(attempt.request, form.allowedOrigins),
 		currency,

@@ -17,6 +17,7 @@ import {
 import { post, postingStatements } from '../ledger/posting';
 import {
 	donorEventOf,
+	readGiftAndDonorEvents,
 	readGiftEvents,
 	readRefundEvents,
 	readSamples,
@@ -266,16 +267,18 @@ describe('readGiftEvents()', () => {
 });
 
 describe('donorEventOf()', () => {
-	it('names the donor from their first gift, and carries that gift whole', async () => {
+	it('names the donor from the passed contact name, and carries their first gift whole', async () => {
 		const contactId = await seedDonor({
 			displayName: 'Grace Hopper',
 			primaryEmail: 'grace@example.org'
 		});
-		const { paymentId } = await seedGift(contactId);
+		const { paymentId } = await seedGift(contactId, {
+			donation: { donorName: 'Ada Lovelace' }
+		});
 		const gift = (await readGiftEvents(db, [paymentId])).get(paymentId);
 		if (gift === undefined) throw new Error('the fixture gift did not render');
 
-		expect(donorEventOf(gift)).toStrictEqual({
+		expect(donorEventOf(gift, 'Grace Hopper')).toStrictEqual({
 			id: contactId,
 			name: 'Grace Hopper',
 			email: 'grace@example.org',
@@ -376,6 +379,27 @@ describe('readSamples()', () => {
 			[b, bFirst.paymentId],
 			[a, aFirst.paymentId]
 		]);
+	});
+
+	it('names a new-donor event and sample from the contact while keeping the typed name on the gift', async () => {
+		const alice = await seedDonor({ displayName: 'Alice Smith' });
+		const { paymentId } = await seedGift(alice, {
+			donation: { donorName: 'Bob Smith' }
+		});
+
+		const { gifts, donors } = await readGiftAndDonorEvents(db, [paymentId]);
+		const gift = gifts.get(paymentId);
+		const donorEvent = donors.get(paymentId);
+		const [sampleDonor] = await readSamples(db, 'new_donor');
+
+		expect(gift?.donor_name).toBe('Bob Smith');
+		expect(donorEvent).toStrictEqual({
+			id: alice,
+			name: 'Alice Smith',
+			email: 'ada@example.org',
+			first_gift: gift
+		});
+		expect(sampleDonor).toStrictEqual(donorEvent);
 	});
 
 	it('hands a gift-refunded Zap the three latest refunds that stand, newest first, each with its gift', async () => {

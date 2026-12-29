@@ -141,6 +141,19 @@ describe('sendRefundNotice()', () => {
 		expect(notice?.text).toContain('USD 75.00');
 	});
 
+	it('greets the gift’s own donor name rather than the contact’s display name', async () => {
+		await orgProfile();
+		await run(stmt(`update contact set display_name = 'Alice Smith' where id = ?`, CONTACT_ID));
+		await run(stmt(`update donation set donor_name = 'Bob Smith' where id = ?`, DONATION_ID));
+		await withdrawal(REFUND_ID, 2_500);
+		const mail = mailer();
+
+		await sendRefundNotice(deps(mail.port), target());
+
+		expect(mail.sent[0]?.text).toContain('Dear Bob,');
+		expect(mail.sent[0]?.text).not.toContain('Alice');
+	});
+
 	/** the receipt names the day the gift was authorized, which a slow settlement does not move. */
 	it('names the gift by the day on its receipt, not the day it settled', async () => {
 		await orgProfile();

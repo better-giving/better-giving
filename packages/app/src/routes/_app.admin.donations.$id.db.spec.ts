@@ -206,6 +206,13 @@ describe('the gift and its match, as the page is handed them', () => {
 		});
 	});
 
+	it('shows the gift’s own donor name instead of the contact’s display name', async () => {
+		await run(stmt(`update contact set display_name = 'Alice Smith' where id = ?`, DONOR_ID));
+		await run(stmt(`update donation set donor_name = 'Bob Smith' where id = ?`, GIFT_ID));
+
+		expect((await load(deployer)).gift.donorName).toBe('Bob Smith');
+	});
+
 	it('states the gift without the fee the donor covered', async () => {
 		await run(stmt('update donation set fee_minor = 500 where id = ?', GIFT_ID));
 

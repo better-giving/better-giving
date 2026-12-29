@@ -1684,6 +1684,81 @@ describe('sendDueWebhooks() — a donor added and a donor updated', () => {
 		});
 	});
 
+	it('emits each gift’s typed donor_name on gift.made and donor.added.first_gift while keeping contact.display_name on donor.added and donor.updated', async () => {
+		await listening(['gift.made', 'donor.added', 'donor.updated']);
+		const contactId = uuidv7();
+		const donationId = uuidv7();
+		const paymentId = uuidv7();
+		const at = new Date('2026-09-10T12:00:00.000Z');
+		await db.batch([
+			db.insert(contact).values({
+				id: contactId,
+				kind: 'individual',
+				displayName: 'Alice Smith',
+				primaryEmail: 'alice@example.org'
+			}),
+			db.insert(donation).values({
+				id: donationId,
+				contactId,
+				donorName: 'Bob Smith',
+				totalMinor: 5_000,
+				currency: 'USD',
+				receivedAt: at
+			}),
+			db.insert(payment).values({
+				id: paymentId,
+				donationId,
+				amountMinor: 5_000,
+				currency: 'USD',
+				direction: 'inbound',
+				method: 'check',
+				status: 'succeeded',
+				provider: 'manual',
+				occurredAt: at
+			}),
+			...webhookStatements(db, { paymentId, contactId })
+		]);
+		const receiving = receivers();
+
+		await runAt(START, receiving.fetch);
+
+		const CHANGED = new Date(START.getTime() + MINUTE);
+		vi.setSystemTime(CHANGED);
+		const returning = parseContact({
+			kind: 'individual',
+			first_name: 'Bob',
+			last_name: 'Smith',
+			primary_email: 'alice@example.org'
+		});
+		if (!returning.ok) throw new Error('the fixture donor does not parse');
+		await commitDonor(db, returning.value, true);
+		await runAt(new Date(CHANGED.getTime() + MINUTE), receiving.fetch);
+
+		const byType = new Map(
+			receiving.posts.map((p) => {
+				const parsed = JSON.parse(p.body) as { type: string; data: Record<string, unknown> };
+				return [parsed.type, parsed.data] as const;
+			})
+		);
+		expect([...byType.keys()].sort()).toEqual(['donor.added', 'donor.updated', 'gift.made']);
+		expect(byType.get('gift.made')).toMatchObject({
+			id: paymentId,
+			donor_name: 'Bob Smith'
+		});
+		expect(byType.get('donor.added')).toMatchObject({
+			id: contactId,
+			name: 'Alice Smith',
+			first_gift: expect.objectContaining({
+				id: paymentId,
+				donor_name: 'Bob Smith'
+			})
+		});
+		expect(byType.get('donor.updated')).toMatchObject({
+			id: contactId,
+			name: 'Alice Smith'
+		});
+	});
+
 	it('drops a donor row whose donor cannot be read, unposted, and says why', async () => {
 		await listening(['donor.added']);
 		const giftId = await settle();

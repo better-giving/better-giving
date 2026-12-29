@@ -431,6 +431,7 @@ export async function repeatingSeries(
 	const written = await recordAuthorizedGift(db, {
 		donationId: authorized,
 		contactId,
+		donorName: 'Ada Okafor',
 		formId,
 		origin: null,
 		currency: 'USD',

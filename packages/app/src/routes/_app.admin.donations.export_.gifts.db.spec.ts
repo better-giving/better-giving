@@ -101,3 +101,23 @@ it('gives nobody signed out a file', async () => {
 	expect(response.status).toBe(303);
 	expect(await response.text()).not.toContain('Ada Okafor');
 });
+
+it('writes each gift’s own donor name when two people share one contact', async () => {
+	const [aliceGift, bobGift] = await gifts(0, 2, 'card');
+	await run(stmt(`update contact set display_name = 'Alice Smith' where id = ?`, DONOR));
+	await run(stmt(`update donation set donor_name = 'Alice Smith' where id = ?`, aliceGift ?? ''));
+	await run(stmt(`update donation set donor_name = 'Bob Smith' where id = ?`, bobGift ?? ''));
+
+	const response = await download();
+	const [header = '', ...rest] = (await response.text()).slice(1).split('\r\n');
+	const rows = rest.filter(Boolean);
+	const donorNameColumn = header.split(',').indexOf('donor name');
+
+	expect(donorNameColumn).toBeGreaterThan(-1);
+	expect(rows.find((row) => row.startsWith(`${bobGift},`))?.split(',')[donorNameColumn]).toBe(
+		'Bob Smith'
+	);
+	expect(rows.find((row) => row.startsWith(`${aliceGift},`))?.split(',')[donorNameColumn]).toBe(
+		'Alice Smith'
+	);
+});

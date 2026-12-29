@@ -1270,6 +1270,27 @@ describe('mintQuote() — a repeating gift', () => {
 		expect(rows?.n).toBe(1);
 	});
 
+	it('writes the typed donor name on the gift while keeping an existing contact’s display name', async () => {
+		await run(
+			stmt(
+				`insert into contact (id, kind, display_name, primary_email, created_at, updated_at)
+				 values ('019fb300-0000-7000-8000-0000000000c1', 'individual', 'Alice Smith', 'ada@example.org', 0, 0)`
+			)
+		);
+
+		const result = await mint(deps(), {
+			frequency: 'monthly',
+			firstName: 'Bob',
+			lastName: 'Smith'
+		});
+
+		expect(result.ok).toBe(true);
+		const [gift] = await db.select().from(donation);
+		const [person] = await db.select().from(contact);
+		expect(gift?.donorName).toBe('Bob Smith');
+		expect(person?.displayName).toBe('Alice Smith');
+	});
+
 	it('creates no commitment for a challenge it refused', async () => {
 		const port = provider();
 		const refused = challenge({

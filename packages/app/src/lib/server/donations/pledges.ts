@@ -16,8 +16,8 @@ import { noteOnPageColumns, tributeColumns } from './record';
 // a pledge is never a gift row: it writes nothing to `donation`, `payment` or the books until Mark
 // received (`pledge` in ../db/schema.ts), so `listDonations`, `projectStatus` and every total in
 // ./queries.ts and ../ledger never meet one. what the Donations screen shows of a pledge before then is
-// `listWaitingPledges`, and it reads only `pledge`; the donor's name and address come from
-// `readContactSummaries` in ../contacts/queries.ts, for the reason that file gives.
+// `listWaitingPledges`, and it reads only `pledge`; the donor's typed name sits on `pledge.donor_name`,
+// falling back to `readContactSummaries` in ../contacts/queries.ts alongside their email.
 
 /** what the donor pledged: shares of a ticker, or an amount from their IRA's custodian. */
 export type Pledged =
@@ -80,6 +80,7 @@ export async function listWaitingPledges(db: Db): Promise<WaitingPledges> {
 		.select({
 			id: pledge.id,
 			contactId: pledge.contactId,
+			donorName: pledge.donorName,
 			method: pledge.method,
 			reference: pledge.reference,
 			ticker: pledge.ticker,
@@ -105,7 +106,7 @@ export async function listWaitingPledges(db: Db): Promise<WaitingPledges> {
 				reference: row.reference,
 				// `pledge.contact_id` is NOT NULL and `NO ACTION`, so the donor cannot be missing; the
 				// words are `listDonations`' for the same unreachable case.
-				donorName: donor?.displayName ?? 'Unknown donor',
+				donorName: row.donorName ?? donor?.displayName ?? 'Unknown donor',
 				donorEmail: donor?.primaryEmail ?? null,
 				pledged: pledgedOf(row),
 				toldAt: row.toldAt,
@@ -184,6 +185,7 @@ export async function savePledge(
 					id: input.id,
 					method: input.pledged.method,
 					contactId: donor.contactId,
+					donorName: input.donor.displayName,
 					currency: input.currency,
 					reference,
 					...pledgedColumns(input.pledged),
@@ -277,7 +279,8 @@ function samePledge(
 		row.formId === input.formId &&
 		row.method === asked.method &&
 		sameFigures &&
-		donorEmail?.toLowerCase() === input.donor.primaryEmail?.toLowerCase()
+		donorEmail?.toLowerCase() === input.donor.primaryEmail?.toLowerCase() &&
+		row.donorName === input.donor.displayName
 	);
 }
 
@@ -364,7 +367,7 @@ export async function markPledgeTold(
 				id: claimed.id,
 				reference: claimed.reference,
 				pledged: pledgedOf(claimed),
-				donorName: donor?.displayName ?? 'Unknown donor',
+				donorName: claimed.donorName ?? donor?.displayName ?? 'Unknown donor',
 				donorEmail: donor?.primaryEmail ?? null
 			}
 		};

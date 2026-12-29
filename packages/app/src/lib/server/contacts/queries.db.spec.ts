@@ -13,6 +13,7 @@ import {
 	createContact,
 	findContactByEmail,
 	findContactById,
+	findPaymentDonor,
 	listContacts,
 	parseContactCursor,
 	readContactSummaries,
@@ -1032,5 +1033,62 @@ describe('searchDonors', () => {
 
 		expect(found).toHaveLength(DONOR_SEARCH_LIMIT);
 		expect(found[0]?.displayName).toBe('Ada00 Okafor');
+	});
+});
+
+describe('findPaymentDonor', () => {
+	async function paymentWithDonorName(
+		displayName: string,
+		donorName: string | null
+	): Promise<string> {
+		const person = await create(
+			individual({
+				first_name: displayName.split(' ')[0] ?? displayName,
+				last_name: displayName.split(' ').slice(1).join(' ') || 'Donor',
+				primary_email: 'couple@example.org'
+			})
+		);
+		const donationId = nextId();
+		const paymentId = nextId();
+		await run(
+			stmt(
+				`insert into donation (id, contact_id, total_minor, currency, received_at, donor_name, created_at)
+			 values (?, ?, 10000, 'USD', 0, ?, 0)`,
+				donationId,
+				person.id,
+				donorName
+			)
+		);
+		await run(
+			stmt(
+				`insert into payment (id, donation_id, amount_minor, currency, direction, method, status,
+			                      provider, provider_txn_id, occurred_at, created_at)
+			 values (?, ?, 10000, 'USD', 'inbound', 'card', 'succeeded', 'stripe', ?, 0, 0)`,
+				paymentId,
+				donationId,
+				`txn_${paymentId}`
+			)
+		);
+		return paymentId;
+	}
+
+	it('returns the gift’s typed donor name when it differs from the contact’s display name', async () => {
+		const paymentId = await paymentWithDonorName('Alice Smith', 'Bob Smith');
+
+		expect(await findPaymentDonor(db, paymentId)).toEqual({
+			displayName: 'Bob Smith',
+			email: 'couple@example.org',
+			provider: 'stripe'
+		});
+	});
+
+	it('falls back to the contact’s display name when the gift’s donor name is null', async () => {
+		const paymentId = await paymentWithDonorName('Alice Smith', null);
+
+		expect(await findPaymentDonor(db, paymentId)).toEqual({
+			displayName: 'Alice Smith',
+			email: 'couple@example.org',
+			provider: 'stripe'
+		});
 	});
 });

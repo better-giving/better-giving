@@ -303,7 +303,7 @@ async function openSubscriptions(): Promise<number> {
 describe('the samples the Zap editor shows', () => {
 	it.each([
 		['new_gift', (gift: GiftEvent): unknown => gift],
-		['new_donor', donorEventOf]
+		['new_donor', (gift: GiftEvent): unknown => donorEventOf(gift, 'Ada Okafor')]
 	] as const)('have exactly the fields a live %s event has', async (trigger, eventOf) => {
 		const paymentId = await settledGift();
 		const live = (await readGiftEvents(db, [paymentId])).get(paymentId);

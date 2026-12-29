@@ -300,7 +300,7 @@ export async function sendOwnGiftReceipt(
 			tributeKind: donation.tributeKind,
 			tributeHonoree: donation.tributeHonoree,
 			benefitDescription: donation.benefitDescription,
-			donorName: contact.displayName,
+			donorName: sql<string>`coalesce(${donation.donorName}, ${contact.displayName})`,
 			programName: program.name,
 			pledgeMethod: pledge.method,
 			pledgeTicker: pledge.ticker,

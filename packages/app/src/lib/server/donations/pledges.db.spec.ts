@@ -167,6 +167,21 @@ describe('listWaitingPledges', () => {
 		expect(pledges.at(-1)).toMatchObject({ id: ids[0], donorName: 'James Whitfield' });
 	});
 
+	it('shows the pledge’s own donor name instead of the contact’s display name', async () => {
+		await stockPledge({
+			id: '019fb600-0000-7000-8000-000000000301',
+			reference: 'CFCP-AAPL-3C3C',
+			createdAt: 1_794_000_000_000
+		});
+		await run(
+			stmt(
+				`update pledge set donor_name = 'Bob Smith' where id = '019fb600-0000-7000-8000-000000000301'`
+			)
+		);
+
+		expect((await listWaitingPledges(db)).pledges[0]?.donorName).toBe('Bob Smith');
+	});
+
 	it('orders two pledges made in the same millisecond by id, the later id first', async () => {
 		await stockPledge({
 			id: '019fb600-0000-7000-8000-000000000201',

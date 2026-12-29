@@ -118,6 +118,7 @@ export async function receivePledge(db: Db, arrival: PledgeArrival): Promise<Rec
 	const donationRow: Omit<NewDonation, 'supporterPageId'> = {
 		id: donationId,
 		contactId: row.contactId,
+		donorName: row.donorName,
 		totalMinor: arrival.amountMinor,
 		currency: FORM_CURRENCY,
 		receivedAt: arrival.dated,
@@ -227,7 +228,7 @@ async function receivedOf(db: Db, row: Pledge, recorded: Recorded): Promise<Rece
 	const donor = donors.get(row.contactId);
 	return {
 		...giftOf(row, recorded),
-		donorName: donor?.displayName ?? null,
+		donorName: row.donorName ?? donor?.displayName ?? null,
 		donorEmail: donor?.primaryEmail ?? null,
 		program: cause?.name ?? null
 	};

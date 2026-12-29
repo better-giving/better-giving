@@ -619,7 +619,11 @@ export type PaymentDonor = {
  */
 export async function findPaymentDonor(db: Db, paymentId: string): Promise<PaymentDonor | null> {
 	const [row] = await db
-		.select({ contactId: donation.contactId, provider: payment.provider })
+		.select({
+			contactId: donation.contactId,
+			donorName: donation.donorName,
+			provider: payment.provider
+		})
 		.from(payment)
 		.innerJoin(donation, eq(donation.id, payment.donationId))
 		.where(eq(payment.id, paymentId));
@@ -628,7 +632,11 @@ export async function findPaymentDonor(db: Db, paymentId: string): Promise<Payme
 	const summary = (await readContactSummaries(db, [row.contactId])).get(row.contactId);
 	return summary === undefined
 		? null
-		: { displayName: summary.displayName, email: summary.primaryEmail, provider: row.provider };
+		: {
+				displayName: row.donorName ?? summary.displayName,
+				email: summary.primaryEmail,
+				provider: row.provider
+			};
 }
 
 /** one contact by id, or `null` — the donor-profile lookup. archived rows included. */

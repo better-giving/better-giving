@@ -753,6 +753,17 @@ describe('settleDelivery() — the receipt for a collection', () => {
 		expect(receipt?.text).not.toContain('25.00 USD');
 		expect(receipt?.text).not.toContain('August 3, 2026');
 	});
+
+	it('falls back to the contact display name on the receipt when the gift’s donor name is null', async () => {
+		await run(stmt(`update donation set donor_name = null where id = ?`, AUTHORIZED_ID));
+		const mail = mailer();
+
+		const result = await settleDelivery(deps({ email: mail.port }), DELIVERY);
+
+		expect(result).toMatchObject({ ok: true, outcome: 'posted' });
+		const receipt = mail.sent.find((m) => m.to === 'ada@example.org');
+		expect(receipt?.text).toContain('Dear Ada,');
+	});
 });
 
 /**
@@ -765,6 +776,7 @@ async function authorizeGift(over: Partial<AuthorizedGiftInput> = {}): Promise<s
 	const written = await recordAuthorizedGift(db, {
 		donationId,
 		contactId: CONTACT_ID,
+		donorName: 'Ada Okafor',
 		formId: FORM_ID,
 		origin: 'https://acme.org',
 		currency: 'USD',
@@ -782,6 +794,71 @@ async function authorizeGift(over: Partial<AuthorizedGiftInput> = {}): Promise<s
 }
 
 describe('settleDelivery() — a first collection claiming the gift the donor authorized', () => {
+	it('uses the opening gift’s typed donor name on the opening charge, its emails, and every renewal charge without changing the contact', async () => {
+		await run(stmt(`update contact set display_name = 'Alice Smith' where id = ?`, CONTACT_ID));
+		const authorized = await authorizeGift({
+			donorName: 'Bob Smith',
+			tribute: {
+				kind: 'honor',
+				honoree: 'Carol Smith',
+				notify: { name: 'Carol Smith', email: 'carol@example.org' }
+			}
+		});
+		const openingMail = mailer();
+
+		const opened = await settleDelivery(
+			deps({
+				email: openingMail.port,
+				provider: provider({
+					gift: {
+						ok: true,
+						value: notice({
+							metadata: commitmentMetadata({ [DONATION_METADATA_KEY]: authorized })
+						})
+					}
+				})
+			}),
+			DELIVERY
+		);
+		expect(opened).toMatchObject({ ok: true, outcome: 'posted' });
+
+		const openingReceipt = openingMail.sent.find((m) => m.to === 'ada@example.org');
+		const openingTribute = openingMail.sent.find((m) => m.to === 'carol@example.org');
+		const openingStaff = openingMail.sent.find((m) => m.to === 'ops@hope.example');
+		expect(openingReceipt?.text).toContain('Dear Bob,');
+		expect(openingReceipt?.text).not.toContain('Alice');
+		expect(openingTribute?.text).toContain('Bob Smith');
+		expect(openingTribute?.text).not.toContain('Alice');
+		expect(openingStaff?.text).toContain('Bob Smith');
+		expect(openingStaff?.text).not.toContain('Alice');
+
+		const renewalMail = mailer();
+		const renewed = await settleDelivery(
+			deps({
+				email: renewalMail.port,
+				provider: provider({
+					verify: { ok: true, value: secondCollection.event },
+					gift: { ok: true, value: secondCollection.notice },
+					settled: { ok: true, value: secondCollection.settlement }
+				})
+			}),
+			DELIVERY
+		);
+		expect(renewed).toMatchObject({ ok: true, outcome: 'posted' });
+
+		const gifts = await db.select().from(donation).orderBy(donation.receivedAt);
+		expect(gifts).toHaveLength(2);
+		expect(gifts[0]?.donorName).toBe('Bob Smith');
+		expect(gifts[1]?.donorName).toBe('Bob Smith');
+		const renewalReceipt = renewalMail.sent.find((m) => m.to === 'ada@example.org');
+		expect(renewalReceipt?.text).toContain('Dear Bob,');
+		expect(renewalReceipt?.text).not.toContain('Alice');
+		const person = await first<{ display_name: string }>(
+			stmt('select display_name from contact where id = ?', CONTACT_ID)
+		);
+		expect(person?.display_name).toBe('Alice Smith');
+	});
+
 	it('claims that row rather than opening a second gift for the same money', async () => {
 		const authorized = await authorizeGift();
 

@@ -114,11 +114,13 @@ beforeEach(async () => {
 });
 
 /** the fixture donor. `email: null` is the donor who gave one, which the form does not insist on. */
-function donor(over: { email?: string | null } = {}): ParsedContact {
+function donor(
+	over: { email?: string | null; firstName?: string; lastName?: string } = {}
+): ParsedContact {
 	const parsed = parseContact({
 		kind: 'individual',
-		first_name: 'Ada',
-		last_name: 'Okafor',
+		first_name: over.firstName ?? 'Ada',
+		last_name: over.lastName ?? 'Okafor',
 		...(over.email === null ? {} : { primary_email: over.email ?? 'ada@example.org' })
 	});
 	if (!parsed.ok) throw new Error('the fixture donor did not parse');
@@ -144,6 +146,7 @@ async function pendingGift(
 		providerReference?: string;
 		/** `null` is a gift from a donor who left the address box empty. */
 		donorEmail?: string | null;
+		donorName?: { firstName: string; lastName: string };
 		/** what the gift is made of. the total follows from it, the way `recordDonation` requires. */
 		lines?: readonly { revenueAccountId: PostableAccountId; amountMinor: number }[];
 		/** what the donor gets back, its value already one of `lines`. */
@@ -161,7 +164,10 @@ async function pendingGift(
 	}));
 	const result = await recordDonation(db, {
 		donationId,
-		donor: donor(over.donorEmail === undefined ? {} : { email: over.donorEmail }),
+		donor: donor({
+			...(over.donorEmail === undefined ? {} : { email: over.donorEmail }),
+			...over.donorName
+		}),
 		formId: FORM_ID,
 		origin: 'https://acme.org',
 		currency: 'USD',
@@ -384,6 +390,50 @@ describe('settleDelivery() — a card that succeeded', () => {
 			method: 'card',
 			occurredAt: new Date('2026-08-03T12:00:00.000Z')
 		});
+	});
+
+	it('sends the receipt, tribute email, and staff new-gift email with the gift’s typed donor name when sharing an email', async () => {
+		await run(
+			stmt(
+				`insert into contact (id, kind, display_name, primary_email, created_at, updated_at)
+				 values ('019fb800-0000-7000-8000-0000000000c2', 'individual', 'Alice Smith', 'couple@example.org', 0, 0)`
+			)
+		);
+		await pendingGift({
+			donorEmail: 'couple@example.org',
+			donorName: { firstName: 'Bob', lastName: 'Smith' },
+			tribute: {
+				kind: 'honor',
+				honoree: 'Carol Smith',
+				notify: { name: 'Carol Smith', email: 'carol@example.org' }
+			}
+		});
+		const mail = mailer();
+
+		const result = await settleDelivery(deps({ email: mail.port }), DELIVERY);
+
+		expect(result).toMatchObject({ ok: true, outcome: 'posted' });
+		const receipt = mail.sent.find((m) => m.to === 'couple@example.org');
+		const tribute = mail.sent.find((m) => m.to === 'carol@example.org');
+		const staff = mail.sent.find((m) => m.to === 'ops@hope.example');
+		expect(receipt?.text).toContain('Dear Bob,');
+		expect(receipt?.text).not.toContain('Alice');
+		expect(tribute?.text).toContain('Bob Smith');
+		expect(tribute?.text).not.toContain('Alice');
+		expect(staff?.text).toContain('Bob Smith');
+		expect(staff?.text).not.toContain('Alice');
+	});
+
+	it('falls back to the contact display name on the receipt when the gift’s donor name is null', async () => {
+		const gift = await pendingGift();
+		await run(stmt(`update donation set donor_name = null where id = ?`, gift.donationId));
+		const mail = mailer();
+
+		const result = await settleDelivery(deps({ email: mail.port }), DELIVERY);
+
+		expect(result).toMatchObject({ ok: true, outcome: 'posted' });
+		const receipt = mail.sent.find((m) => m.to === 'ada@example.org');
+		expect(receipt?.text).toContain('Dear Ada,');
 	});
 
 	it('leaves the gift’s own business date alone', async () => {
@@ -927,6 +977,27 @@ describe('settleDelivery() — a gift that could not be collected', () => {
 		expect(mail.sent[0]?.subject).toContain('did not go through');
 	});
 
+	it('greets the gift’s typed donor name on an uncollected ACH notice when sharing an email', async () => {
+		await run(
+			stmt(
+				`insert into contact (id, kind, display_name, primary_email, created_at, updated_at)
+				 values ('019fb800-0000-7000-8000-0000000000c3', 'individual', 'Alice Smith', 'couple@example.org', 0, 0)`
+			)
+		);
+		await pendingGift({
+			method: 'ach',
+			donorEmail: 'couple@example.org',
+			donorName: { firstName: 'Bob', lastName: 'Smith' }
+		});
+		const mail = mailer();
+
+		await settleDelivery(deps({ email: mail.port, provider: failedAch() }), DELIVERY);
+
+		const notice = mail.sent.find((m) => m.to === 'couple@example.org');
+		expect(notice?.text).toContain('Dear Bob,');
+		expect(notice?.text).not.toContain('Alice');
+	});
+
 	it('says nothing to a donor whose card was declined', async () => {
 		await pendingGift();
 		const mail = mailer();
@@ -1268,6 +1339,29 @@ describe('settleDelivery() — a grant through Chariot', () => {
 		expect(donorMail[0]?.text).toContain('96.70');
 		const [row] = await db.select().from(donation).where(eq(donation.id, gift.donationId));
 		expect(row?.receiptSentAt).not.toBeNull();
+	});
+
+	it('greets the gift’s typed donor name on a DAF grant-received email when sharing an email', async () => {
+		await run(
+			stmt(
+				`insert into contact (id, kind, display_name, primary_email, created_at, updated_at)
+				 values ('019fb800-0000-7000-8000-0000000000c4', 'individual', 'Alice Smith', 'couple@example.org', 0, 0)`
+			)
+		);
+		await pendingGift({
+			method: 'daf',
+			processor: 'chariot',
+			providerTxnId: GRANT_ID,
+			donorEmail: 'couple@example.org',
+			donorName: { firstName: 'Bob', lastName: 'Smith' }
+		});
+		const mail = mailer();
+
+		await settleDelivery(deps({ email: mail.port, provider: grant() }), DELIVERY);
+
+		const donorMail = mail.sent.find((m) => m.to === 'couple@example.org');
+		expect(donorMail?.text).toContain('Dear Bob,');
+		expect(donorMail?.text).not.toContain('Alice');
 	});
 
 	it('reads a cancelled grant cancelled, posting nothing and writing to nobody', async () => {
@@ -2210,8 +2304,15 @@ describe('settleDelivery() — a crypto gift valued at what arrived', () => {
 				'nowpayments'
 			);
 
-		it('copies the first gift’s dedication and cause, and tells nobody the donor named', async () => {
+		it('copies the first gift’s dedication, cause, and typed donor name, and tells nobody the donor named', async () => {
+			await run(
+				stmt(
+					`insert into contact (id, kind, display_name, primary_email, created_at, updated_at)
+					 values ('019fb800-0000-7000-8000-0000000000c1', 'individual', 'Alice Smith', 'ada@example.org', 0, 0)`
+				)
+			);
 			const first = await pendingCrypto({
+				donorName: { firstName: 'Bob', lastName: 'Smith' },
 				programId: PROGRAM_ID,
 				tribute: {
 					kind: 'memory',
@@ -2231,6 +2332,7 @@ describe('settleDelivery() — a crypto gift valued at what arrived', () => {
 				.from(donation)
 				.where(eq(donation.id, child?.donationId ?? ''));
 			expect(gift).toMatchObject({
+				donorName: 'Bob Smith',
 				tributeKind: 'memory',
 				tributeHonoree: 'Margaret Chen',
 				tributeNotifyName: null,
@@ -2241,6 +2343,7 @@ describe('settleDelivery() — a crypto gift valued at what arrived', () => {
 			});
 			expect(mail.sent.map((m) => m.to)).not.toContain('iris@example.org');
 			const receipt = mail.sent.find((m) => m.to === 'ada@example.org');
+			expect(receipt?.text).toContain('Dear Bob,');
 			expect(receipt?.text).toContain('In memory of Margaret Chen');
 			expect(receipt?.text).toContain('5.14');
 		});

@@ -296,6 +296,22 @@ describe('a key reading the first page of gifts', () => {
 		});
 	});
 
+	it('returns each gift’s own donor name when two people share one contact', async () => {
+		const donor = await seedDonor();
+		await run(stmt(`update contact set display_name = 'Alice Smith' where id = ?`, donor));
+		const aliceGift = await seedGift(donor, 1, { donation: { donorName: 'Alice Smith' } });
+		const bobGift = await seedGift(donor, 2, { donation: { donorName: 'Bob Smith' } });
+		const key = await apiKey();
+
+		const response = await giftsRoute(new Request(GIFTS, bearer(key)));
+
+		expect(response.status).toBe(200);
+		const page = (await response.json()) as Page;
+		const byId = new Map(page.data.map((g) => [g.id, g.donor_name]));
+		expect(byId.get(aliceGift.paymentId)).toBe('Alice Smith');
+		expect(byId.get(bobGift.paymentId)).toBe('Bob Smith');
+	});
+
 	it('is kept by no cache and readable by no page in a browser', async () => {
 		const key = await apiKey();
 

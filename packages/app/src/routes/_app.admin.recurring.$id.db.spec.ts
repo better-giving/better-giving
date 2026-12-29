@@ -71,7 +71,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-	for (const table of ['recurring_plan', 'gift_match', 'donation', 'contact', 'form']) {
+	for (const table of ['gift_match', 'donation', 'recurring_plan', 'contact', 'form']) {
 		await run(stmt(`delete from ${table}`));
 	}
 	await run(
@@ -266,6 +266,28 @@ describe('/admin/recurring/[id] load', () => {
 			processor: 'Stripe',
 			subscriptionId: SUBSCRIPTION_ID
 		});
+	});
+
+	it('shows the opening gift’s typed donor name instead of the contact’s display name', async () => {
+		await plan();
+		await run(stmt(`update contact set display_name = 'Alice Smith' where id = ?`, DONOR_ID));
+		await run(
+			stmt(
+				`insert into donation (id, contact_id, donor_name, total_minor, currency, recurring_id,
+				                       received_at, form_id, created_at)
+				 values ('019fb700-0000-7000-8000-000000000010', ?, 'Bob Smith', 12345, 'USD', ?, 1000, ?, 0),
+				        ('019fb700-0000-7000-8000-000000000011', ?, null, 12345, 'USD', ?, 2000, ?, 0)`,
+				DONOR_ID,
+				PLAN_ID,
+				FORM_ID,
+				DONOR_ID,
+				PLAN_ID,
+				FORM_ID
+			)
+		);
+
+		const loaded = await runLoad();
+		expect(loaded.donorName).toBe('Bob Smith');
 	});
 
 	it('opens with nothing to report and no question asked', async () => {

@@ -113,6 +113,13 @@
       "when": 1798526471474,
       "tag": "0015_supporter_photo",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1798536107530,
+      "tag": "0016_gift_donor_name",
+      "breakpoints": true
     }
   ]
 }

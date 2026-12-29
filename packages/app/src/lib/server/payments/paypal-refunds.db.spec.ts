@@ -524,6 +524,7 @@ async function authorizedMonthlyGift(): Promise<string> {
 	const written = await recordAuthorizedGift(db, {
 		donationId,
 		contactId: CONTACT_ID,
+		donorName: 'Ada Okafor',
 		formId: FORM_ID,
 		origin: 'https://acme.org',
 		currency: 'USD',

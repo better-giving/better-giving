@@ -35,6 +35,7 @@ const ANONYMOUS = '019fb700-0000-7000-8000-000000000102';
 const OTHER = '019fb700-0000-7000-8000-000000000103';
 
 const PERSONAL = [
+	'donor_name',
 	'note',
 	'note_public',
 	'note_anonymous',
@@ -46,6 +47,7 @@ const PERSONAL = [
 ] as const;
 
 const CLEARED = {
+	donor_name: null,
 	note: null,
 	note_public: 0,
 	note_anonymous: 0,
@@ -101,16 +103,16 @@ beforeEach(async () => {
 			`insert into pledge (id, method, contact_id, currency, reference, ticker, shares_millionths,
 			                     custodian, amount_minor, form_id, note, note_public, note_anonymous,
 			                     note_shown_name, tribute_kind, tribute_honoree, tribute_notify_name,
-			                     tribute_notify_email, created_at)
+			                     tribute_notify_email, created_at, donor_name)
 			 values (?, 'stock', ?, 'USD', 'CFCP-AAPL-7Q2D', 'AAPL', 50000000, null, null, ?,
 			         'For my mother', 1, 0, 'Maya O.', 'memory', 'Ada Okafor', 'Ben Okafor',
-			         'ben.okafor@example.org', 1794000000000),
+			         'ben.okafor@example.org', 1794000000000, 'Maya Okafor'),
 			        (?, 'ira_qcd', ?, 'USD', 'CFCP-IRA-3K9P', null, null, 'Fidelity', 500000, ?,
 			         'From the IRA', 1, 1, 'Anonymous', 'honor', 'Grace Lin', null, null,
-			         1794000000000),
+			         1794000000000, 'Maya Okafor'),
 			        (?, 'stock', ?, 'USD', 'CFCP-MSFT-8H4T', 'MSFT', 10000000, null, null, ?,
 			         'For my mother', 1, 0, 'James W.', 'memory', 'Ada Okafor', 'Ben Okafor',
-			         'ben.okafor@example.org', 1794000000000)`,
+			         'ben.okafor@example.org', 1794000000000, 'James Whitfield')`,
 			NAMED,
 			MAYA,
 			FORM_ID,
@@ -140,6 +142,7 @@ describe('erasing a donor’s pledges', () => {
 		expect(await receivePledge(db, arrival(NAMED))).toMatchObject({ ok: true });
 
 		expect(await giftOf(NAMED)).toMatchObject({
+			donor_name: 'Maya Okafor',
 			note: 'For my mother',
 			note_shown_name: 'Maya O.',
 			tribute_honoree: 'Ada Okafor',
@@ -156,7 +159,12 @@ describe('erasing a donor’s pledges', () => {
 		expect(rows).toEqual([
 			{ id: NAMED, ...CLEARED },
 			{ id: ANONYMOUS, ...CLEARED },
-			expect.objectContaining({ id: OTHER, note: 'For my mother', tribute_honoree: 'Ada Okafor' })
+			expect.objectContaining({
+				id: OTHER,
+				donor_name: 'James Whitfield',
+				note: 'For my mother',
+				tribute_honoree: 'Ada Okafor'
+			})
 		]);
 
 		for (const id of [NAMED, ANONYMOUS]) {

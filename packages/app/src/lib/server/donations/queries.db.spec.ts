@@ -2,7 +2,14 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type Db } from '../db/client';
 import { parseKeysetCursor } from '../db/keyset-cursor';
 import type { DonationStatus } from '../../donations/statuses';
-import { DONATION_LIST_LIMIT, listDonations, readGiftsByMonth } from './queries';
+import {
+	DONATION_LIST_LIMIT,
+	findRecordedGift,
+	listDonations,
+	readGiftsByMonth,
+	readMatchGift,
+	readRecentGifts
+} from './queries';
 import { ensureDonationPage } from '../pages/donation-page';
 import { CAMPAIGN_NAME, insertPage } from '../pages/page-row.testing';
 import { emptySupporterTables, pendingPage } from '../supporters/fundraiser.testing';
@@ -638,5 +645,31 @@ describe('listDonations() — the employer match', () => {
 		const either = await listDonations(db, { matches: ['matched', 'send_failed'] });
 		expect(either.donations.map((d) => d.id).sort()).toEqual([ids.matched, ids.send_failed].sort());
 		expect((await listDonations(db, { matches: [] })).donations).toHaveLength(8);
+	});
+});
+
+describe('donor name stored per gift', () => {
+	it('shows the gift’s own donor name on lists, recent gifts, recorded gift, and match gift, falling back to the contact', async () => {
+		const contactId = await donor('Alice Smith');
+		const aliceGift = await gift(contactId, { receivedAt: 1_700_000_000_000 });
+		const bobGift = await gift(contactId, { receivedAt: 1_700_000_001_000 });
+		await run(stmt(`update donation set donor_name = 'Bob Smith' where id = ?`, bobGift));
+		await attempt(aliceGift, 'inbound', 'succeeded', 1_700_000_000_000);
+		await attempt(bobGift, 'inbound', 'succeeded', 1_700_000_001_000);
+
+		const listed = await listDonations(db);
+		const byId = new Map(listed.donations.map((d) => [d.id, d.donorName]));
+		expect(byId.get(aliceGift)).toBe('Alice Smith');
+		expect(byId.get(bobGift)).toBe('Bob Smith');
+
+		const recent = await readRecentGifts(db);
+		expect(new Map(recent.map((d) => [d.id, d.donorName])).get(bobGift)).toBe('Bob Smith');
+		expect(new Map(recent.map((d) => [d.id, d.donorName])).get(aliceGift)).toBe('Alice Smith');
+
+		expect((await findRecordedGift(db, bobGift))?.donorName).toBe('Bob Smith');
+		expect((await findRecordedGift(db, aliceGift))?.donorName).toBe('Alice Smith');
+
+		expect((await readMatchGift(db, bobGift))?.donorName).toBe('Bob Smith');
+		expect((await readMatchGift(db, aliceGift))?.donorName).toBe('Alice Smith');
 	});
 });

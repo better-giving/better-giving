@@ -1432,7 +1432,20 @@ export const donation = sqliteTable(
 		 * (../donations/gift-parts.ts) returns the two together, and whatever writes a benefit takes both
 		 * from it, so no check here repeats that.
 		 */
-		benefitDescription: text('benefit_description')
+		benefitDescription: text('benefit_description'),
+
+		/**
+		 * the full name the donor typed on the form (`ParsedContact.displayName` in
+		 * ../contacts/contact-input.ts), stored on the gift so two people sharing an email address
+		 * keep their own name on lists, receipts, and emails without overwriting
+		 * `contact.display_name`. null on a gift staff recorded by hand (`recordGiftInHand` in
+		 * ../donations/record-in-hand.ts), where readers fall back to `contact.display_name`.
+		 *
+		 * no `optionalNotBlank` check because drizzle-kit can only add a table-level check by
+		 * rebuilding this table, which has children (rule 2 above); `parseContact` trims and
+		 * refuses blank names before the write.
+		 */
+		donorName: text('donor_name')
 	},
 	(t) => [
 		check('donation_currency_check', currencyCheck(t.currency)),
@@ -3992,12 +4005,12 @@ export type NewPledgeRail = typeof pledgeRail.$inferInsert;
  * and stamps `donation_id` here in the same batch. a pledge with `donation_id` set has been
  * received; one without is waiting.
  *
- * what the donor said on the form about the gift — the cause, the note and whether it is public, the
- * dedication, where it came from — waits here in the columns `donation` names the same way, and
- * Mark received copies them across, all but `supporter_page_id`: the gift's page is read again as
- * of the day staff entered (../donations/receive-pledge.ts). the checks that hold those columns
- * together on `donation` are repeated here, so a pledge cannot hold a pair `donation` would refuse
- * at the moment it arrives.
+ * what the donor said on the form about the gift — their typed name, the cause, the note and
+ * whether it is public, the dedication, where it came from — waits here in the columns `donation`
+ * names the same way, and Mark received copies them across, all but `supporter_page_id`: the
+ * gift's page is read again as of the day staff entered (../donations/receive-pledge.ts). the
+ * checks that hold those columns together on `donation` are repeated here, so a pledge cannot hold
+ * a pair `donation` would refuse at the moment it arrives.
  *
  * one-time only: no `recurring_id`, since no commitment is ever opened on either rail.
  */
@@ -4061,8 +4074,20 @@ export const pledge = sqliteTable(
 		tributeHonoree: text('tribute_honoree'),
 		tributeNotifyName: text('tribute_notify_name'),
 		tributeNotifyEmail: text('tribute_notify_email'),
-		createdAt: createdAt()
+		createdAt: createdAt(),
 		// append new columns below this line — see rule 1 at the top of this file.
+
+		/**
+		 * the full name the donor typed on the form (`ParsedContact.displayName` in
+		 * ../contacts/contact-input.ts), carried onto `donation.donor_name` when staff mark the
+		 * pledge received (`receivePledge` in ../donations/receive-pledge.ts). null falls back to
+		 * `contact.display_name`.
+		 *
+		 * no `optionalNotBlank` check because drizzle-kit can only add a table-level check by
+		 * rebuilding the table (rule 2 above); `parseContact` trims and refuses blank names before
+		 * the write.
+		 */
+		donorName: text('donor_name')
 	},
 	(t) => [
 		check('pledge_method_check', enumCheck(t.method, PLEDGE_METHODS)),

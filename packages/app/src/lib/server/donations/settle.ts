@@ -748,7 +748,7 @@ async function findTarget(
 		.select({
 			payment,
 			donation,
-			donorName: contact.displayName,
+			donorName: sql<string>`coalesce(${donation.donorName}, ${contact.displayName})`,
 			donorEmail: contact.primaryEmail,
 			formName: form.name,
 			programName: program.name
@@ -1418,6 +1418,7 @@ async function recordRepeatDeposit(
 		deps.db.insert(donation).values({
 			id: donationId,
 			contactId: first.donation.contactId,
+			donorName: first.donation.donorName,
 			totalMinor: settlement.amountMinor,
 			currency: settlement.currency,
 			feeMinor: 0,
