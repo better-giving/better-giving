@@ -174,10 +174,10 @@ describe('a refused start', () => {
 		await submit(form);
 		expect(posted).toHaveLength(0);
 		const expected: [string, string][] = [
-			['Your name', 'Enter your name.'],
-			['Email', 'Enter an email address like maya@example.org.'],
-			['Story', 'Write your story.'],
-			['Amount to raise', 'Enter an amount of at least $50.']
+			['Your name', 'required'],
+			['Email', 'use an address like maya@example.org'],
+			['Story', 'required'],
+			['Amount to raise', 'at least $50']
 		];
 		for (const [label, sentence] of expected) {
 			const box = boxLabelled(root, label);
@@ -195,7 +195,7 @@ describe('a refused start', () => {
 		await submit(one<HTMLFormElement>(root, `form#${START_FORM.id}`));
 		expect(posted).toHaveLength(0);
 		expect(title.value).toHaveLength(81);
-		expect(one(root, `#${title.id}-err`).textContent).toBe('Use 80 characters or fewer.');
+		expect(one(root, `#${title.id}-err`).textContent).toBe('at most 80 characters');
 	});
 
 	it('draws the server’s refusal of one box, keeping what was typed', () => {
@@ -203,7 +203,7 @@ describe('a refused start', () => {
 		const goal = boxLabelled(root, 'Amount to raise');
 		expect(goal.value).toBe('20');
 		expect(goal.getAttribute('aria-invalid')).toBe('true');
-		expect(one(root, `#${goal.id}-err`).textContent).toBe('Enter an amount of at least $50.');
+		expect(one(root, `#${goal.id}-err`).textContent).toBe('at least $50');
 		expect(boxLabelled(root, 'Your name').value).toBe('Maya Reyes');
 		expect(boxLabelled(root, 'Your name').hasAttribute('aria-invalid')).toBe(false);
 	});

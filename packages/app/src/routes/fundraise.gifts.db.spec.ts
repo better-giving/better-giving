@@ -146,7 +146,6 @@ describe('donor sign-in and landing redirect', () => {
 		expect(donor.opened.status).toBe(303);
 		expect(donor.opened.location).toBe('/fundraise/gifts');
 
-		// Signed-in donor visiting /fundraise/sign-in is sent straight to /fundraise/gifts.
 		const visitSignIn = await call(
 			signIn.loader,
 			request('/fundraise/sign-in', { cookie: donor.jar.header() })
@@ -154,7 +153,6 @@ describe('donor sign-in and landing redirect', () => {
 		expect(visitSignIn.status).toBe(303);
 		expect(visitSignIn.location).toBe('/fundraise/gifts');
 
-		// Supporter with a live campaign lands on /fundraise/pages.
 		const fundraiser = await liveFundraiser(db, mailed);
 		const visitCampaignSignIn = await call(
 			signIn.loader,
@@ -225,7 +223,6 @@ describe('My gifts routes and guards', () => {
 		expect(csv).toContain('75.00');
 		expect(csv).not.toContain('30.00');
 
-		// Own gift receipt succeeds and mails Jordan.
 		const sent = await call(
 			giftReceipt.action,
 			request(`/fundraise/gifts/${jordan.donationId}/receipt`, {
@@ -238,7 +235,6 @@ describe('My gifts routes and guards', () => {
 		expect(sent.data).toEqual({ status: 'sent' });
 		expect(mailed.map((m) => m.to)).toEqual(['jordan@example.org']);
 
-		// Another donor's gift is 404 and mails nobody.
 		mailed.length = 0;
 		const forbidden = await call(
 			giftReceipt.action,
@@ -251,7 +247,6 @@ describe('My gifts routes and guards', () => {
 		expect(forbidden.status).toBe(404);
 		expect(mailed).toEqual([]);
 
-		// GET on receipt answers 405 with Allow: POST; 429 on rate limit; 500 on mail failure.
 		const getReceipt = await call(
 			giftReceipt.loader,
 			request(`/fundraise/gifts/${jordan.donationId}/receipt`)

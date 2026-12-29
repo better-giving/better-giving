@@ -76,7 +76,7 @@ describe('Edit profile', () => {
 		name.value = '';
 		await submit(formOf(root));
 		expect(posted).toHaveLength(0);
-		expect(one(root, `#${name.id}-err`).textContent).toBe('Enter your name.');
+		expect(one(root, `#${name.id}-err`).textContent).toBe('required');
 		expect(document.activeElement).toBe(name);
 	});
 

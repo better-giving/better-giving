@@ -146,7 +146,6 @@ it('opens the cancel dialog with supports name, cancels in place on Active, and 
 
 	expect(cancelledIds).toEqual(['plan-active']);
 	expect(root.querySelector('dialog')).toBeNull();
-	// Still visible in Active tab with Cancelled badge and focus on it.
 	expect(root.querySelectorAll('tbody tr')).toHaveLength(3);
 	expect(document.activeElement?.textContent).toBe('Cancelled');
 	expect(root.querySelector('[role="status"]')?.textContent).toBe(
@@ -178,7 +177,6 @@ it('shows lapsed wording, retries on unreached, and holds on refused or unreacha
 	);
 	expect(confirmBtn?.getAttribute('aria-disabled')).toBeNull();
 
-	// Unreachable plan holds the button from the start with plain gray help (not role="alert").
 	const activePlan = PLANS[1];
 	if (!activePlan) throw new Error('missing active fixture');
 	const unreachableScreen = renderScreen({
@@ -198,7 +196,6 @@ it('shows lapsed wording, retries on unreached, and holds on refused or unreacha
 	);
 	expect(heldConfirm?.getAttribute('aria-disabled')).toBe('true');
 
-	// Refused answer shows the error alert and locks the confirm button with contact guidance.
 	const refusedScreen = renderScreen({
 		plans: [activePlan],
 		tab: 'active',

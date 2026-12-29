@@ -349,7 +349,6 @@ describe('My gifts listing and CSV export', () => {
 			supports: { name: 'Old program', href: null }
 		});
 
-		// filter by status + paginate
 		const page1 = await listOwnGifts(db, 'jordan@example.org', 'Riverside Food Pantry', {
 			statuses: ['completed'],
 			limit: 1
@@ -364,7 +363,6 @@ describe('My gifts listing and CSV export', () => {
 		expect(page2.gifts).toHaveLength(1);
 		expect(page2.next).toBeNull();
 
-		// CSV export: exact columns, no notes or fees
 		const csv = ownGiftsFile(whole.gifts);
 		expect(
 			csv.startsWith('\uFEFFDate,Status,Supports,Amount,Refunded,Currency,How often,Method')
@@ -386,7 +384,7 @@ describe('My gifts listing and CSV export', () => {
 	});
 });
 
-describe('Email receipt again', () => {
+describe('Email receipt', () => {
 	function fakeEmail() {
 		const sent: EmailMessage[] = [];
 		const provider: EmailProvider = {
@@ -437,7 +435,6 @@ describe('Email receipt again', () => {
 		expect(sent[0]?.to).toBe('jordan@example.org');
 		expect(sent[1]?.to).toBe('jordan@example.org');
 
-		// receipt_sent_at stays untouched on both gifts
 		const [cardRow] = await db
 			.select({ receiptSentAt: donation.receiptSentAt })
 			.from(donation)
@@ -449,7 +446,6 @@ describe('Email receipt again', () => {
 		expect(cardRow?.receiptSentAt?.getTime()).toBe(stamped.getTime());
 		expect(dafRow?.receiptSentAt).toBeNull();
 
-		// ineligible status and another donor's gift both return not_found
 		expect(await sendOwnGiftReceipt(deps, signedIn, pendingGift)).toBe('not_found');
 		expect(await sendOwnGiftReceipt(deps, signedIn, othersGift)).toBe('not_found');
 	});

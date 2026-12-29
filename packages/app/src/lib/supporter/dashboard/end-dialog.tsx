@@ -82,7 +82,10 @@ export function EndDialog({
 						ref={cancel}
 						type="button"
 						className="ds-btn ds-btn-secondary adm-btn"
-						onClick={onCancel}
+						aria-disabled={sending || undefined}
+						onClick={() => {
+							if (!sending) onCancel();
+						}}
 					>
 						Cancel
 					</button>

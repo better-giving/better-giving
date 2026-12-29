@@ -381,7 +381,7 @@ export function PhotoField({
 							ref={replace}
 							type="button"
 							id={id}
-							className="ds-btn ds-btn-secondary ds-btn-sm"
+							className="ds-btn ds-btn-secondary ds-btn-sm adm-btn"
 							aria-label="Replace photo"
 							aria-describedby={describedBy || undefined}
 							onClick={pick}
@@ -392,7 +392,7 @@ export function PhotoField({
 						{original === null ? null : (
 							<button
 								type="button"
-								className="ds-btn ds-btn-secondary ds-btn-sm"
+								className="ds-btn ds-btn-secondary ds-btn-sm adm-btn"
 								aria-label="Crop photo"
 								onClick={() => setCropping(original)}
 							>
@@ -402,7 +402,7 @@ export function PhotoField({
 						)}
 						<button
 							type="button"
-							className="ds-btn ds-btn-ghost ds-btn-sm"
+							className="ds-btn ds-btn-ghost ds-btn-sm adm-btn"
 							aria-label="Remove photo"
 							onClick={() => {
 								if (held === null) setStored(null);
@@ -432,7 +432,7 @@ export function PhotoField({
 					if (file !== undefined) void choose(file);
 				}}
 			/>
-			{/* two alerts and not one around both: the sheet reads the refusal as the area's own sibling. */}
+			{/* kept as direct siblings rather than wrapped: the sheet reads the refusal as the area's own sibling. */}
 			<p
 				key={`err-${refused?.n ?? 0}`}
 				className="ds-field-err ds-dropzone-err"
@@ -441,7 +441,7 @@ export function PhotoField({
 			>
 				{shown === undefined ? null : <span>{shown.wrong}</span>}
 			</p>
-			<p key={`fix-${refused?.n ?? 0}`} className="ds-field-help" id={`${id}-fix`} role="alert">
+			<p key={`fix-${refused?.n ?? 0}`} className="ds-field-help" id={`${id}-fix`}>
 				{shown?.fix}
 			</p>
 			<p className="ds-sr-only" role="status">

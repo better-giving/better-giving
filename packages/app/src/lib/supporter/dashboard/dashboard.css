@@ -86,7 +86,7 @@
 	}
 
 	.adm-ownsave > [role='status']:empty {
-		display: none;
+		position: absolute;
 	}
 
 	.adm-ownsave__note {

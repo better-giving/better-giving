@@ -133,10 +133,10 @@ export function EditCampaign({
 	const held = !pending
 		? null
 		: page.hidden
-			? `${orgName} has hidden this page.`
+			? `This page is hidden by ${orgName}.`
 			: publishOpen
 				? null
-				: `${orgName} isn’t taking supporter campaigns right now.`;
+				: `New supporter campaigns are turned off by ${orgName} right now.`;
 	const publishable = pending && held === null;
 	const failed =
 		sending !== null
@@ -211,7 +211,7 @@ export function EditCampaign({
 				</NoticeCard>
 			) : null}
 			{state === 'hidden' ? (
-				<NoticeCard tone="warning" title={`${orgName} has hidden this page`}>
+				<NoticeCard tone="warning" title={`Hidden by ${orgName}`}>
 					<p>
 						{pending
 							? 'You can publish it once they show it again.'

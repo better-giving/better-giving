@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POSTING_ACCOUNTS } from '$lib/server/db/accounts';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client, run, stmt } from '$lib/server/db/database.testing';
@@ -52,18 +52,26 @@ let db: Db;
 let seq = 0;
 const nextId = () => `019fc800-0000-7000-8000-${String(++seq).padStart(12, '0')}`;
 
+const FROZEN_NOW = new Date('2026-12-29T12:00:00.000Z');
+const NEXT_CHARGE = new Date('2027-01-13T12:00:00.000Z');
+
 beforeAll(() => {
 	db = createDb(client);
 });
 
 beforeEach(async () => {
+	vi.useFakeTimers({ toFake: ['Date'], now: FROZEN_NOW });
 	mailed.length = 0;
 	cancelResult.value = {
 		ok: true,
-		value: { endedAt: new Date('2026-12-28T12:00:00.000Z') }
+		value: { endedAt: FROZEN_NOW }
 	};
 	for (const table of ['auth_session', 'auth_user']) await run(stmt(`delete from ${table}`));
 	await freshSupporterDeployment();
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 async function seedPlan(email: string, amountMinor = 2500) {
@@ -99,7 +107,7 @@ async function seedPlan(email: string, amountMinor = 2500) {
 		providerSubscriptionId: `sub_secret_${planId}`,
 		providerCustomerId: `cus_secret_${planId}`,
 		startedAt: now,
-		nextChargeAt: new Date(Date.now() + 15 * 86_400_000),
+		nextChargeAt: NEXT_CHARGE,
 		createdAt: now,
 		updatedAt: now
 	});
@@ -166,7 +174,7 @@ describe('Recurring gifts routes and guards', () => {
 					id: jordan.planId,
 					amount: '$25.00',
 					status: 'active',
-					nextChargeAt: expect.any(String)
+					nextChargeAt: NEXT_CHARGE.toISOString()
 				}
 			]
 		});
@@ -175,7 +183,6 @@ describe('Recurring gifts routes and guards', () => {
 		expect(wire).not.toContain('cus_secret_');
 		expect(wire).not.toContain(jordan.contactId);
 
-		// Tab query params pass through to the route data.
 		expect(
 			(
 				await call(
@@ -228,7 +235,7 @@ describe('Recurring gifts routes and guards', () => {
 		expect(refused.status).toBe(422);
 		expect(refused.data).toEqual({ status: 'refused' });
 
-		cancelResult.value = { ok: true, value: { endedAt: new Date() } };
+		cancelResult.value = { ok: true, value: { endedAt: FROZEN_NOW } };
 		const cancelled = await call(
 			recurringCancel.action,
 			request(`/fundraise/recurring/${jordan.planId}/cancel`, {

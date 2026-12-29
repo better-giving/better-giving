@@ -18,7 +18,8 @@ import type { Route } from './+types/fundraise.open';
 // must neither publish a page nor sign anybody in. the press posts the token here, and the action
 // spends it (`signInWithLink`): it signs the supporter in, and a confirm link takes its page live.
 // a confirm link goes on to that page's edit screen, saying once that it is live where this
-// opening published it, and a sign-in link to the supporter's list. a confirm link whose page is
+// opening published it, and a sign-in link to their landing screen (My campaigns if they have one,
+// otherwise My gifts). a confirm link whose page is
 // no longer pending publishes nothing, so its press is named as a sign-in's. a link used, expired
 // or unknown goes to the sign-in screen's expired state, from the GET and from the post alike.
 //

@@ -9,7 +9,7 @@ import { sendOwnGiftReceipt } from '$lib/server/supporters/own-gifts';
 import { database, platform } from '../context';
 import type { Route } from './+types/_supporter.fundraise.gifts.$id.receipt';
 
-// Email receipt again: posts from a row in My gifts to send a fresh copy of that gift's receipt to
+// Email receipt: posts from a row in My gifts to send a fresh copy of that gift's receipt to
 // the signed-in address alone, without touching `receipt_sent_at`.
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

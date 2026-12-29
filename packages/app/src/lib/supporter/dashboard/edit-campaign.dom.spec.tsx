@@ -395,9 +395,9 @@ describe('not published yet', () => {
 			'supporter campaigns are off',
 			{ publishOpen: false },
 			{},
-			'Harbor Light isn’t taking supporter campaigns right now.'
+			'New supporter campaigns are turned off by Harbor Light right now.'
 		],
-		['staff have it hidden', {}, { hidden: true }, 'Harbor Light has hidden this page.']
+		['staff have it hidden', {}, { hidden: true }, 'This page is hidden by Harbor Light.']
 	] satisfies [string, Partial<EditCampaignProps>, Partial<EditedCampaign>, string][])(
 		'holds Publish while %s, described by the reason beside it',
 		async (_when, props, page, why) => {
@@ -500,7 +500,7 @@ describe('hidden by staff', () => {
 	it('names who hid it and passes the note on word for word, and offers no View page', () => {
 		const { root } = hidden();
 		const notice = one(root, '.ds-notice-card');
-		expect(one(notice, 'h2').textContent).toBe('Harbor Light has hidden this page');
+		expect(one(notice, 'h2').textContent).toBe('Hidden by Harbor Light');
 		expect(notice.textContent).toContain(
 			'Note from staff: “Please replace the photo. It shows a child.”'
 		);

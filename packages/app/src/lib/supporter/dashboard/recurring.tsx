@@ -22,7 +22,7 @@ import {
 } from '../area/copy';
 
 // Recurring gifts in the user dashboard: Active / Cancelled / All tabs, one registry table at every
-// width, and the STAND-39 cancel dialog naming what the gift supports.
+// width, and the cancel dialog naming what the gift supports.
 
 export type RecurringTab = 'active' | 'cancelled' | 'all';
 
@@ -385,7 +385,9 @@ function CancelDialog({
 							type="button"
 							className="ds-btn ds-btn-secondary adm-btn"
 							aria-disabled={sending || undefined}
-							onClick={onClose}
+							onClick={() => {
+								if (!sending) onClose();
+							}}
 						>
 							{donateCopy.keepCommitment(plan.interval)}
 						</button>

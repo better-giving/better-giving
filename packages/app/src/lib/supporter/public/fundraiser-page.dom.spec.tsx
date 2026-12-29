@@ -192,7 +192,7 @@ describe('a live fundraiser, part way', () => {
 	it('tells the story under the supporter’s first name, a paragraph per blank line', () => {
 		const root = mount(<FundraiserPage {...props(PART_WAY)} />);
 		const story = root.querySelector('[data-area="story"]');
-		expect(story?.querySelector('h2')?.textContent).toBe('Maya’s story');
+		expect(story?.querySelector('h2')?.textContent).toBe('Story by Maya');
 		expect(story?.querySelectorAll('.fundraiser-story > p')).toHaveLength(2);
 	});
 
@@ -239,7 +239,7 @@ describe('a live fundraiser, part way', () => {
 		expect(firstName('Drew Okafor')).toBe('Drew');
 		const root = mount(<FundraiserPage {...props({ ...PART_WAY, name: 'Dr. Maya Reyes' })} />);
 		expect(root.querySelector('[data-area="story"] h2')?.textContent).toBe(
-			'Dr. Maya Reyes’s story'
+			'Story by Dr. Maya Reyes'
 		);
 		expect(text(root)).not.toContain("Dr.'s");
 	});

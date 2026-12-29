@@ -11,14 +11,12 @@ import { PhotoField, type PhotoFieldProps } from './photo-field';
 export function CampaignBoxes({
 	title,
 	story,
-	storyPlaceholder,
 	photo,
 	photoKey,
 	goal
 }: {
 	readonly title: BoxState;
 	readonly story: BoxState;
-	readonly storyPlaceholder?: string | undefined;
 	readonly photo: Omit<PhotoFieldProps, 'rule'>;
 	/** each new value draws the photo's field afresh, holding nothing. */
 	readonly photoKey?: number | undefined;
@@ -27,12 +25,7 @@ export function CampaignBoxes({
 	return (
 		<>
 			<TextField box={title} label="Campaign name" />
-			<StoryField
-				box={story}
-				label="Story"
-				placeholder={storyPlaceholder}
-				max={SUPPORTER_STORY_MAX}
-			/>
+			<StoryField box={story} label="Story" max={SUPPORTER_STORY_MAX} />
 			<PhotoField key={photoKey} {...photo} rule={CAMPAIGN_PHOTO} />
 			<TextField box={goal} label="Amount to raise" prefix="$" inputMode="decimal" />
 		</>

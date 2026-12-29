@@ -11,7 +11,6 @@ import {
 	CREATE_CAMPAIGN,
 	PHOTO_NOT_STORED,
 	START_SENDING,
-	STORY_PLACEHOLDER,
 	type StartRefusal,
 	startNote,
 	startRefusal
@@ -77,7 +76,6 @@ export function NextCampaign({
 					<CampaignBoxes
 						title={boxOf(fields.title)}
 						story={boxOf(fields.story)}
-						storyPlaceholder={STORY_PLACEHOLDER}
 						photo={{
 							id: `${form.id}-photo`,
 							name: PHOTO_FILE_FIELD,

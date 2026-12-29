@@ -12,8 +12,8 @@ import { database, platform } from '../context';
 import type { Route } from './+types/_supporter.fundraise.recurring._index';
 
 // Recurring gifts: every monthly or yearly commitment tied to the signed-in person's email across
-// matching contacts, with Active / Cancelled / All tabs and inline cancel via STAND-39's
-// `cancelForDonor`.
+// matching contacts, with Active / Cancelled / All tabs and inline cancel via `cancelForDonor`
+// ($lib/server/recurring/stop.ts).
 
 export async function loader({ context, request }: Route.LoaderArgs) {
 	const db = context.get(database);

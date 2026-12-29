@@ -11,6 +11,7 @@ import { type FilterDef, filterSearch } from '$lib/table-filters';
 import {
 	fullDay,
 	GIFTS_TITLE,
+	giftCount,
 	giftStatusBadge,
 	LOAD_MORE_GIFTS_FAILED,
 	RECEIPT_FAILED,
@@ -113,6 +114,7 @@ export function MyGifts({
 	const exportKeys = filterSearch(filtering.search, filters).toString();
 	const exportHref = `${exportBaseHref}${exportKeys === '' ? '' : `?${exportKeys}`}`;
 	const count = rows.length;
+	const summary = more !== null ? `Showing ${giftCount(count)}` : giftCount(count);
 
 	return (
 		<div className="adm-ownlist adm-ownlist--gifts">
@@ -128,13 +130,7 @@ export function MyGifts({
 				}
 			/>
 			<DataTable
-				caption={
-					count === 0
-						? GIFTS_TITLE
-						: filtered
-							? `${count} ${count === 1 ? 'gift' : 'gifts'}`
-							: GIFTS_TITLE
-				}
+				caption={count === 0 ? GIFTS_TITLE : filtered ? summary : GIFTS_TITLE}
 				captionHidden
 				filtering={filters.length > 0 ? filtering : undefined}
 				more={more}
@@ -148,7 +144,7 @@ export function MyGifts({
 				empty="No gifts match this filter"
 			/>
 			<p className="ds-sr-only" role="status">
-				{filtered ? `${count} ${count === 1 ? 'gift' : 'gifts'}` : ''}
+				{filtered ? (count === 0 ? 'No gifts match this filter' : summary) : ''}
 			</p>
 		</div>
 	);

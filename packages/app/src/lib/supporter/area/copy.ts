@@ -19,20 +19,20 @@ const GOAL_FLOOR = (currency: string) => money(SUPPORTER_GOAL_MIN_MINOR, currenc
  */
 export function boxSentence(box: string, message: string, currency: string): string {
 	const longest = /^must be at most ([\d,]+) characters$/.exec(message)?.[1];
-	if (longest !== undefined) return `Use ${longest} characters or fewer.`;
+	if (longest !== undefined) return `at most ${longest} characters`;
 	switch (box) {
 		case 'name':
-			return 'Enter your name.';
+			return 'required';
 		case 'email':
-			return 'Enter an email address like maya@example.org.';
+			return 'use an address like maya@example.org';
 		case 'title':
-			return 'Enter a name for your campaign.';
+			return 'required';
 		case 'goal':
 			return message === 'must be a smaller amount'
-				? 'Enter a smaller amount.'
-				: `Enter an amount of at least ${GOAL_FLOOR(currency)}.`;
+				? 'enter a smaller amount'
+				: `at least ${GOAL_FLOOR(currency)}`;
 		case 'story':
-			return 'Write your story.';
+			return 'required';
 		default:
 			return message;
 	}
@@ -65,12 +65,9 @@ export const startRefusal = (
 		? formErrors?.[0]
 		: START_REFUSED[refused];
 
-/** what stands in a story not written yet. */
-export const STORY_PLACEHOLDER = 'The story of this campaign';
-
 /** beside the press of a start, on the organisation the campaign raises for. */
 export const startNote = (orgName: string): string =>
-	`Your page stays hidden until you publish it from the link we email you. ${orgName} can see your email. Donors can’t.`;
+	`Your page stays hidden until you publish it from the link we email you. Only ${orgName} can see your email, not donors.`;
 
 /** while a start is out, which takes long enough to wonder at. */
 export const START_SENDING = {
@@ -274,6 +271,8 @@ export function recurringCancelStopsLapsed(
 	return `Your ${amount} ${interval} charges for ${supportsName} won’t start again.`;
 }
 
+const PLURAL_EN = new Intl.PluralRules('en-US');
+
 /** `41 gifts`, `1 gift`. */
 export const giftCount = (gifts: number): string =>
-	gifts === 1 ? '1 gift' : `${gifts.toLocaleString('en-US')} gifts`;
+	PLURAL_EN.select(gifts) === 'one' ? '1 gift' : `${gifts.toLocaleString('en-US')} gifts`;

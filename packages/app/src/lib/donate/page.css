@@ -653,8 +653,8 @@ form.gift-end {
 		order: 1;
 	}
 
-	/* on a phone, let the nonprofit's name wrap to two lines at 16px on a 20px line so Donate and
-	   the account slot stay beside it without clipping short names (until DS-312 / DS-347). */
+	/* on a phone, let the nonprofit's name wrap to two lines so Donate and the account slot stay
+	   beside it without clipping short names. */
 	.page-site-name {
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
