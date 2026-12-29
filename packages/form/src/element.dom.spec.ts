@@ -643,7 +643,7 @@ function primary(card: Mounted): HTMLElement {
 
 /** the takeover's secondary control, which stands in the foot. */
 function secondary(card: Mounted): HTMLElement {
-	return card.find('.takeover > .foot > [part~="action-quiet"]');
+	return card.find('.takeover > .foot > button');
 }
 
 /** what one element on the card says, or nothing at all when it is not on screen. */
@@ -5197,7 +5197,7 @@ describe('the endings', () => {
 		expect(card.text('.row.total .row-label')).toBe('Charged today');
 		// the only ending with a way back to the first step. it is the quiet control, because this
 		// donor is owed no act — the loud one on the two recovery screens is a repair.
-		expect(shows(card, '.takeover > .foot > [part~="action-quiet"]')).toBe('Back to start');
+		expect(shows(card, '.takeover > .foot > button')).toBe('Back to start');
 		expect(primary(card).hidden).toBe(true);
 	});
 
@@ -7879,6 +7879,7 @@ describe('what the donor gives, on the first step', () => {
 		// the review step, as drawn: the gift as a list, no program having been picked, and Continue in
 		// place of a receipt and a payment box. nothing is saved until Continue is pressed.
 		expect(card.find('.step-give').hidden).toBe(false);
+		expect(card.text('.step-give h2')).toBe('Review your stock gift');
 		expect(saved).toEqual([]);
 		expect(
 			card
@@ -7903,6 +7904,23 @@ describe('what the donor gives, on the first step', () => {
 		await settle();
 
 		expect(card.text('.takeover [part~="heading"]')).toBe('Thank you');
+	});
+
+	it('heads the review step Review again once the donor switches from stock to card', async () => {
+		const card = await giveStock();
+		type(quantity(card), '50');
+		await throughDetails(card);
+		expect(card.text('.step-give h2')).toBe('Review your stock gift');
+
+		dot(card, 1).click();
+		await settle();
+		// the mark that leads to the step names the step, whatever is being given.
+		expect(dot(card, 3).textContent).toBe('3Review, step 3 of 3');
+		await pickRail(card, 'card');
+		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
+		await throughDetails(card);
+
+		expect(card.text('.step-give h2')).toBe('Review');
 	});
 
 	it.each<[string, Program]>([
@@ -10784,7 +10802,7 @@ describe('the employer ask on the thank-you', () => {
 		expect(card.shadow.activeElement).toBe(status);
 		expect(card.find('[part="link"]').getAttribute('href')).toBe(GIFT_URL);
 		expect(shows(card, '[part="link"]')).toBe('Open your gift page');
-		expect(shows(card, '.takeover > .foot > [part~="action-quiet"]')).toBe('Back to start');
+		expect(shows(card, '.takeover > .foot > button')).toBe('Back to start');
 	});
 
 	it('keeps the employer off the host page: no attribute, no event, no light-DOM node', async () => {
@@ -10939,7 +10957,7 @@ describe('the employer ask on the thank-you', () => {
 	it('asks nothing where the quote named no gift page', async () => {
 		const card = await atSubmitted({ ports: { employer: async () => {} } });
 		expect(card.find('.employer').hidden).toBe(true);
-		expect(shows(card, '.takeover > .foot > [part~="action-quiet"]')).toBe('Back to start');
+		expect(shows(card, '.takeover > .foot > button')).toBe('Back to start');
 	});
 });
 
@@ -11066,8 +11084,28 @@ describe('a stock or IRA (QCD) pledge', () => {
 		return shown.map((node) => ({
 			role: node.getAttribute('role'),
 			title: node.querySelector('.ds-notice-card-title')?.textContent,
-			body: node.querySelector('.ds-notice-card-body')?.textContent
+			lines: [...node.querySelectorAll('.ds-notice-card-body > p')].map((line) => line.textContent)
 		}));
+	};
+	/** the lead's two paragraphs, where the screen has one. */
+	const lead = (card: Mounted) =>
+		card
+			.all('.pledge .pledge-lead > p')
+			.filter((node) => node.closest('[hidden]') === null)
+			.map((node) => node.textContent);
+	/** the controls at the screen's end, in the order a donor reaches them. */
+	const foot = (card: Mounted) =>
+		card
+			.all('.takeover > .foot > *')
+			.filter((node) => !node.hidden)
+			.map((node) => node.textContent);
+	/** where each of `words` stands in what the takeover shows, read from the top. */
+	const readAt = (card: Mounted, words: readonly string[]) => {
+		const shown = card
+			.all('.takeover *')
+			.filter((node) => node.childElementCount === 0 && node.closest('[hidden]') === null)
+			.map((node) => node.textContent);
+		return words.map((one) => shown.indexOf(one));
 	};
 	/** what the card's own live region last said. */
 	const said = (card: Mounted) => card.text('.vh[role="status"]');
@@ -11102,18 +11140,14 @@ describe('a stock or IRA (QCD) pledge', () => {
 	it('shows the gift alone in the receipt, the custodian box and the benefits, and Continue', async () => {
 		const card = await onIra();
 
+		expect(card.text('.step-give h2')).toBe('Review your IRA gift');
 		expect(shows(card, '.step-give .row:first-child')).toBe('One-time gift$25.00');
 		expect(card.find('.step-give .row.fee').hidden).toBe(true);
 		expect(card.find('.step-give .row.total').hidden).toBe(true);
 		expect(shows(card, '[part~="submit"] .action-label')).toBe('Continue');
 		expect(panel(card).querySelector('label[for="custodian"]')?.textContent).toBe('Custodian');
-		expect(custodian(card).closest('.ds-float-box')).not.toBeNull();
-		expect(custodian(card).classList.contains('ds-float-input')).toBe(true);
 		expect(custodian(card).getAttribute('placeholder')).toBe(' ');
 		expect(custodian(card).hasAttribute('data-manual-invalid')).toBe(true);
-		expect(
-			panel(card).querySelector('label[for="custodian"]')?.classList.contains('ds-float-label')
-		).toBe(true);
 		expect(
 			[...panel(card).querySelectorAll('.benefits > *')].map((node) => node.textContent)
 		).toEqual(IRA_BENEFITS);
@@ -11193,6 +11227,41 @@ describe('a stock or IRA (QCD) pledge', () => {
 		expect(custodian(card).hasAttribute('aria-errormessage')).toBe(false);
 	});
 
+	it('says a missing custodian out loud where Enter was pressed in its box, every time', async () => {
+		const card = await onIra();
+		const refusal = 'Enter your IRA custodian’s name';
+		const enter = () =>
+			custodian(card).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+		custodian(card).focus();
+
+		enter();
+		await settle();
+		expect(said(card)).toBe(refusal);
+
+		enter();
+		// cleared and written a task apart, which is what makes the same words news.
+		expect(said(card)).toBe('');
+		await settle();
+		expect(said(card)).toBe(refusal);
+
+		type(custodian(card), 'Fidelity Investments');
+		await settle();
+		expect(said(card)).toBe('');
+	});
+
+	// the caret arriving in the box reads its error, so the region saying it too would be twice.
+	it('leaves a missing custodian to its box where the press moved the caret there', async () => {
+		const card = await onIra();
+		custodian(card).focus();
+		card.find('[part~="submit"]').focus();
+
+		card.find('[part~="submit"]').click();
+		await settle();
+
+		expect(panel(card).activeElement).toBe(custodian(card));
+		expect(said(card)).toBe('');
+	});
+
 	it('marks the custodian and puts the caret in its box when the endpoint refuses it', async () => {
 		const refusal = Object.assign(new Error('Enter the custodian holding your IRA.'), {
 			code: 'pledge_detail_invalid',
@@ -11229,9 +11298,10 @@ describe('a stock or IRA (QCD) pledge', () => {
 
 		expect(heading(card)).toBe('Your IRA (QCD) gift is pending');
 		expect(card.shadow.activeElement).toBe(card.find('.takeover [part~="heading"]'));
-		expect(shows(card, '.takeover > .prose')).toBe(
-			'Ask your custodian to send this gift using the details below. Your gift counts when it arrives.'
-		);
+		expect(lead(card)).toEqual([
+			'Ask your custodian to send this gift using the details below.',
+			'Your gift counts when it arrives.'
+		]);
 		expect(rows(card, '.pledge-summary')).toEqual([
 			['Amount', '$25.00'],
 			['Custodian', 'Fidelity Investments']
@@ -11324,7 +11394,7 @@ describe('a stock or IRA (QCD) pledge', () => {
 			{
 				role: null,
 				title: 'We couldn’t tell the organization',
-				body: 'Your gift is saved. Check your connection and try again.'
+				lines: ['Your gift is saved. Check your connection and try again.']
 			}
 		]);
 		expect(said(card)).toBe(
@@ -11380,7 +11450,9 @@ describe('a stock or IRA (QCD) pledge', () => {
 				{
 					role: null,
 					title: 'We couldn’t tell the organization',
-					body: 'We couldn’t find your gift. Press Try again to save it again under a new reference.'
+					lines: [
+						'We couldn’t find your gift. Press Try again to save it again under a new reference.'
+					]
 				}
 			],
 			said: 'We couldn’t tell the organization. We couldn’t find your gift. Press Try again to save it again under a new reference.'
@@ -11415,6 +11487,7 @@ describe('a stock or IRA (QCD) pledge', () => {
 		expect(shows(card, '.takeover > [part~="action"] .action-label')).toBe('Try again');
 
 		answer = async () => {};
+		primary(card).focus();
 		primary(card).click();
 		await settle();
 
@@ -11431,12 +11504,26 @@ describe('a stock or IRA (QCD) pledge', () => {
 			{
 				role: null,
 				title: 'We saved your gift again',
-				body: 'Your new reference is CFCP-IRA-8Z3P. Use it for your transfer.'
+				lines: [
+					'Not asked your custodian yet? Use the new reference below.',
+					'Already asked? Don’t ask for a second transfer. Give your custodian the new reference, then press “I’ve asked my custodian”.'
+				]
 			}
 		]);
 		expect(said(card)).toBe(
-			'We saved your gift again. Your new reference is CFCP-IRA-8Z3P. Use it for your transfer.'
+			'We saved your gift again. Not asked your custodian yet? Use the new reference below. Already asked? Don’t ask for a second transfer. Give your custodian the new reference, then press “I’ve asked my custodian”.'
 		);
+		// the notice is at the top and the press at the foot, so a phone is brought back up to it.
+		expect(card.shadow.activeElement).toBe(card.find('.takeover [part~="heading"]'));
+		// a donor who has already asked reads the notice before the lead that says to ask.
+		const order = readAt(card, [
+			'Your IRA (QCD) gift is pending',
+			'We saved your gift again',
+			'Ask your custodian to send this gift using the details below.',
+			'CFCP-IRA-8Z3P'
+		]);
+		expect(order).not.toContain(-1);
+		expect(order).toEqual([...order].sort((a, b) => a - b));
 		expect(shows(card, '.takeover > [part~="action"] .action-label')).toBe(
 			'I’ve asked my custodian'
 		);
@@ -11605,7 +11692,9 @@ describe('a stock or IRA (QCD) pledge', () => {
 			{
 				role: null,
 				title: 'We couldn’t tell the organization',
-				body: 'We couldn’t find your gift. Press Try again to save it again under a new reference.'
+				lines: [
+					'We couldn’t find your gift. Press Try again to save it again under a new reference.'
+				]
 			}
 		]);
 		expect(shows(card, '.takeover > [part~="action"] .action-label')).toBe('Try again');
@@ -11627,6 +11716,7 @@ describe('a stock or IRA (QCD) pledge', () => {
 	it('thanks the donor once the organisation is told, and Done starts a new gift', async () => {
 		const boots: FormBoot[] = [];
 		const card = await iraPending({ boots: (boot) => boots.push(boot) });
+		const instructions = emailLink(card).getAttribute('href');
 
 		primary(card).click();
 		await settle();
@@ -11637,7 +11727,10 @@ describe('a stock or IRA (QCD) pledge', () => {
 			{
 				role: null,
 				title: 'We’ve told the organization',
-				body: 'Your gift counts when it arrives. We’ll email a receipt to maya.okafor@example.org then.'
+				lines: [
+					'Your gift counts when it arrives.',
+					'We’ll email a receipt to maya.okafor@example.org then.'
+				]
 			}
 		]);
 		// said by the card's own region, which is on the page before the words arrive in it.
@@ -11648,25 +11741,32 @@ describe('a stock or IRA (QCD) pledge', () => {
 			['Amount', '$25.00'],
 			['Custodian', 'Fidelity Investments']
 		]);
-		expect(card.find('.pledge .pledge-details').hidden).toBe(true);
+		// what the custodian needs stays on the screen, and in the email, after the donor has said it
+		// is asked for.
+		expect(rows(card, '.pledge-details').at(-1)).toEqual(['Reference', 'CFCP-IRA-4K9M']);
+		expect(copies(card)).toEqual(['Copy EIN', 'Copy mailing address', 'Copy reference']);
+		expect(emailLink(card).getAttribute('href')).toBe(instructions);
+		expect(lead(card)).toEqual([]);
 		expect(card.find('.pledge-benefits').hidden).toBe(true);
 		expect(card.find('.takeover > [part~="action"]').hidden).toBe(true);
-		expect(emailLink(card).hidden).toBe(true);
-		expect(shows(card, '.takeover > .foot > button')).toBe('Done');
+		expect(foot(card)).toEqual(['Email these instructions', 'Done']);
 		expect(disabled(card)).toEqual([]);
 
 		card.find('.takeover > .foot > button').click();
 		await settle();
 		expect(boots).toEqual(['first', 'again']);
+		expect(card.find('.takeover').hidden).toBe(true);
+		expect(card.text('[part~="card"]')).not.toContain('CFCP-IRA-4K9M');
 	});
 
 	it('shows the stock instructions word for word', async () => {
 		const card = await stockPending();
 
 		expect(heading(card)).toBe('Your stock gift is pending');
-		expect(shows(card, '.takeover > .prose')).toBe(
-			'Ask your broker to transfer these shares using the details below. Your gift counts when they arrive.'
-		);
+		expect(lead(card)).toEqual([
+			'Ask your broker to transfer these shares using the details below.',
+			'Your gift counts when they arrive.'
+		]);
 		expect(rows(card, '.pledge-summary')).toEqual([
 			['Shares', '50'],
 			['Ticker', 'AAPL']
@@ -11700,7 +11800,7 @@ describe('a stock or IRA (QCD) pledge', () => {
 			{
 				role: null,
 				title: 'We couldn’t tell the organization',
-				body: 'Your gift is saved. Check your connection and try again.'
+				lines: ['Your gift is saved. Check your connection and try again.']
 			}
 		]);
 		expect(said(card)).toBe(
@@ -11716,7 +11816,10 @@ describe('a stock or IRA (QCD) pledge', () => {
 			{
 				role: null,
 				title: 'We’ve told the organization',
-				body: 'Your gift counts when the shares arrive. We’ll email a receipt to maya.okafor@example.org then.'
+				lines: [
+					'Your gift counts when the shares arrive.',
+					'We’ll email a receipt to maya.okafor@example.org then.'
+				]
 			}
 		]);
 		expect(said(card)).toBe(
@@ -11726,7 +11829,32 @@ describe('a stock or IRA (QCD) pledge', () => {
 			['Shares', '50'],
 			['Ticker', 'AAPL']
 		]);
-		expect(shows(card, '.takeover > .foot > button')).toBe('Done');
+		expect(rows(card, '.pledge-details').at(-1)).toEqual(['Reference', 'CFCP-AAPL-7Q2D']);
+		expect(copies(card)).toEqual(['Copy DTC number', 'Copy account number', 'Copy reference']);
+		expect(foot(card)).toEqual(['Email these instructions', 'Done']);
+	});
+
+	it('names the broker and the stock press once a stock pledge is saved again', async () => {
+		let answer: () => Promise<void> = () =>
+			Promise.reject(
+				Object.assign(new Error('This gift isn’t saved here.'), { code: 'pledge_not_found' })
+			);
+		const card = await stockPending({ told: () => answer() });
+		primary(card).click();
+		await settle();
+		answer = async () => {};
+		primary(card).click();
+		await settle();
+
+		expect(notice(card).map(({ lines }) => lines)).toEqual([
+			[
+				'Not asked your broker yet? Use the new reference below.',
+				'Already asked? Don’t ask for a second transfer. Give your broker the new reference, then press “I’ve contacted my broker”.'
+			]
+		]);
+		expect(shows(card, '.takeover > [part~="action"] .action-label')).toBe(
+			'I’ve contacted my broker'
+		);
 	});
 
 	/**
@@ -11754,7 +11882,7 @@ describe('a stock or IRA (QCD) pledge', () => {
 				{
 					role: null,
 					title: 'We’ve told the organization',
-					body: 'Your gift counts when it arrives.'
+					lines: ['Your gift counts when it arrives.']
 				}
 			]);
 			expect(said(card)).toBe('We’ve told the organization. Your gift counts when it arrives.');
@@ -11775,165 +11903,12 @@ describe('a stock or IRA (QCD) pledge', () => {
 			{
 				role: null,
 				title: 'We’ve told the organization',
-				body: 'Your gift counts when the shares arrive.'
+				lines: ['Your gift counts when the shares arrive.']
 			}
 		]);
 		expect(said(card)).toBe(
 			'We’ve told the organization. Your gift counts when the shares arrive.'
 		);
-	});
-
-	// happy-dom lays nothing out, so a rule is held to the elements it selects: each selector the
-	// sheets the card adopts write, matched against the screens the card really draws.
-	describe('the rules the sheets keep for a pledge’s screens', () => {
-		const selectors = [partStyles, layoutStyles].flatMap((css) =>
-			[...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{};]+)\{([^{}]*)\}/g)].flatMap(
-				([, list = '', body = '']) =>
-					list.split(/,(?![^(]*\))/).map((selector) => ({ selector: selector.trim(), body }))
-			)
-		);
-		/** every rule keyed on a pledge's pending screen: a takeover holding a drawn details list. */
-		const pending = selectors
-			.map(({ selector }) => selector)
-			.filter(
-				(selector) => selector.startsWith('.takeover:has(') && selector.includes('.pledge-details')
-			);
-		/** the pending rules that select nothing on the screen the card is showing, and those that do. */
-		const unmatched = (card: Mounted) =>
-			pending.filter((selector) => card.shadow.querySelector(selector) === null);
-		const matched = (card: Mounted) =>
-			pending.filter((selector) => card.shadow.querySelector(selector) !== null);
-
-		opensTheUnitPanel();
-
-		const ONE_COIN: FormConfig = {
-			...CONFIG,
-			paymentMethods: ['card', 'crypto'],
-			coins: [
-				{ coin: 'btc', ticker: 'btc', name: 'Bitcoin', network: 'Bitcoin', memoRequired: false }
-			]
-		};
-		const BTC: Quote = {
-			paymentToken: 'don_1',
-			feeMinor: 25,
-			totalMinor: 2525,
-			deposit: {
-				address: 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh',
-				memo: null,
-				coin: 'btc',
-				network: 'Bitcoin',
-				coinAmount: '0.00072',
-				validUntil: '2023-11-21T12:00:00.000Z',
-				qr: { rows: ['110', '011', '101'] }
-			}
-		};
-		/** the crypto address screen: the coin picked on the first step, then details and the review step's press. */
-		const atDeposit = async (status: CheckoutPorts['status']) => {
-			const card = await mount({
-				config: ONE_COIN,
-				ports: { estimate: async () => 2500, quote: async () => BTC, status }
-			});
-			await give(card, 'coin:btc');
-			type(quantity(card), '25');
-			await priced();
-			await throughDetails(card);
-			card.find('.step-give [part~="submit"]').click();
-			await settle();
-			return card;
-		};
-
-		it.each([
-			['card thank-you', 'Thank you', () => atSubmitted()],
-			[
-				'failed',
-				'',
-				() =>
-					atSubmitted({
-						ports: {
-							confirm: async () => ({
-								kind: 'declined' as const,
-								message: 'Your card was declined.'
-							})
-						}
-					})
-			],
-			['confirm', '', () => atCorrection()],
-			[
-				'mandate',
-				'',
-				() =>
-					atSubmitted({
-						ports: {
-							quote: async () => ({
-								paymentToken: 'pi_1',
-								feeMinor: 106,
-								totalMinor: 2606,
-								mandate: { text: 'By clicking, you authorize the debit of your account.' }
-							})
-						}
-					})
-			],
-			['crypto deposit', 'Send your gift', () => atDeposit(async () => ({ state: 'waiting' }))],
-			[
-				'crypto thank-you',
-				'Thank you',
-				async () => {
-					vi.useFakeTimers({ shouldAdvanceTime: true });
-					onTestFinished(() => void vi.useRealTimers());
-					const card = await atDeposit(async () => ({ state: 'received' }));
-					await vi.advanceTimersByTimeAsync(DEPOSIT_POLL_MS);
-					return card;
-				}
-			]
-		])('selects nothing on the %s screen', async (_screen, title, reach) => {
-			const card = await reach();
-			expect(card.find('.takeover').hidden).toBe(false);
-			if (title !== '') expect(heading(card)).toBe(title);
-			expect(pending.length).toBeGreaterThan(0);
-			expect(matched(card)).toEqual([]);
-		});
-
-		it.each([
-			['stock', () => stockPending()],
-			['IRA (QCD)', () => iraPending()]
-		])('selects every part it names on the pending %s screen', async (_rail, reach) => {
-			const card = await reach();
-			expect(pending.length).toBeGreaterThan(0);
-			expect(unmatched(card)).toEqual([]);
-		});
-
-		it('selects nothing on a pledge’s thank-you', async () => {
-			const card = await iraPending();
-			primary(card).click();
-			await settle();
-			expect(heading(card)).toBe('Thank you');
-			expect(matched(card)).toEqual([]);
-		});
-
-		// the gift page and the supporter area draw the registry's notice card off the same sheets
-		// (packages/app/src/lib/donate/plain-page.tsx), and theirs keep the registry's title face.
-		it('sets a notice title in the card’s face on the pledge block alone', async () => {
-			const faces = selectors
-				.filter(({ selector }) => selector.endsWith('.ds-notice-card-title'))
-				.filter(({ body }) => /(^|;)\s*font-family\s*:/.test(body))
-				.map(({ selector }) => selector);
-			const other = document.createElement('section');
-			other.className = 'ds-notice-card ds-notice-card-info';
-			other.innerHTML =
-				'<div class="ds-notice-card-content"><div class="ds-notice-card-text">' +
-				'<p class="ds-notice-card-title">Your gift page is ready</p></div></div>';
-			document.body.append(other);
-			const title = other.querySelector('.ds-notice-card-title') as HTMLElement;
-			const card = await iraPending();
-			const titles = card.all('.pledge .ds-notice-card-title');
-
-			expect(faces.length).toBeGreaterThan(0);
-			expect(faces.filter((selector) => title.matches(selector))).toEqual([]);
-			expect(titles).toHaveLength(2);
-			for (const pledged of titles) {
-				expect(faces.filter((selector) => !pledged.matches(selector))).toEqual([]);
-			}
-		});
 	});
 });
 

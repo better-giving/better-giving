@@ -1758,6 +1758,7 @@ describe('the labels on the pair under the name', () => {
 		card.appendChild(block.root);
 		block.update({
 			notice: null,
+			lead: null,
 			summary: [{ label: 'Shares', value: '25' }],
 			details: [
 				{ label: 'Account number', value: '0123456789', copy: 'account number', mono: true }
@@ -1768,6 +1769,39 @@ describe('the labels on the pair under the name', () => {
 
 		expect(step(shadow, '--_t-xs')).toBeLessThan(12);
 		expect(parseFloat(getComputedStyle(label).fontSize)).toBeGreaterThanOrEqual(12);
+	});
+
+	// what a donor typed can be one long word: the custodian in the summary, and the address the
+	// receipt goes to in the thank-you's notice. each is read whole on a phone.
+	it('keeps a long email address and custodian inside a pledge on a narrow card', async () => {
+		const { host, shadow, card } = await mount();
+		host.style.inlineSize = '320px';
+		const block = createPledgeBlock(document, () => {});
+		card.appendChild(block.root);
+		block.update({
+			notice: {
+				tone: 'info',
+				title: 'We’ve told the organization',
+				lines: [{ words: `We’ll email a receipt to ${'a'.repeat(60)}@example.org then.` }]
+			},
+			lead: null,
+			summary: [{ label: 'Custodian', value: 'F'.repeat(60) }],
+			details: [
+				{ label: 'Account number', value: '0123456789', copy: 'account number', mono: true }
+			],
+			benefits: null
+		});
+		await document.fonts.ready;
+
+		for (const selector of ['.notice-line', '.pledge-summary .pledge-value']) {
+			const words = document.createRange();
+			words.selectNodeContents(shadow.querySelector(selector) as HTMLElement);
+			const text = words.getBoundingClientRect();
+			const box = card.getBoundingClientRect();
+			expect(text.width).toBeGreaterThan(0);
+			expect(text.left).toBeGreaterThanOrEqual(box.left);
+			expect(text.right).toBeLessThanOrEqual(box.right);
+		}
 	});
 
 	it('draws the focus ring on .ds-float-box and none on .ds-float-input', async () => {

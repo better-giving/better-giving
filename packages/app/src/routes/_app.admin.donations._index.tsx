@@ -98,8 +98,9 @@ export async function loader({ context, url }: Route.LoaderArgs) {
 				donorEmail: p.donorEmail,
 				pledged: pledgedPhrase(p.pledged),
 				reference: p.reference,
-				// "Donor says it’s sent" where the donor pressed the button saying so, "Instructions
-				// shown" while they have only been shown where to send it.
+				pledgedAt: p.createdAt.toISOString(),
+				// "Donor contacted broker" or "Donor asked custodian" where the donor pressed the button
+				// saying so, "Instructions shown" while they have only been shown where to send it.
 				told: p.toldAt !== null
 			}))
 		}
