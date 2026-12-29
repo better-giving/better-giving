@@ -3584,9 +3584,9 @@
 	   a ring drawn nowhere at all, which is the clipping taking the keyboard's one signal with it.
 	   the box is the block, so the rectangle a reader sees is the same one either way.
 
-	   the block's ring is not taken off the way `.adm-check--boxed` above takes the radio's off:
-	   there is nothing to take off, because the clipping has already stopped it being drawn. a rule
-	   saying so would draw nothing and would read as the thing that stops the second ring.
+	   the block's ring is not taken off at rest the way `.adm-check--boxed` above takes the radio's
+	   off: while the clipping is on, there is nothing to take off. `.adm-slab--oneline:has([data-blocked])`
+	   below lifts the clipping and takes the block's ring off there.
 
 	   the pair with the transparent outline under it is ./base.css's, restated here for that rule's
 	   own reason: the element wearing the ring is not the element the keyboard reached, so no
@@ -6055,7 +6055,8 @@
 	}
 	/* the slab itself wears the focus ring (`adm-slab--oneline:has(pre:focus-visible)`), so without the
 	   clip-path above the block drops its own ring to avoid drawing a second one inside it. */
-	.adm-slab--oneline:has([data-blocked]) pre:is(:focus-visible, .is-focus) {
+	.adm-slab--oneline:has([data-blocked]) pre:focus-visible,
+	.adm-slab--oneline:has([data-blocked]) pre.is-focus {
 		outline: none;
 		box-shadow: none;
 	}

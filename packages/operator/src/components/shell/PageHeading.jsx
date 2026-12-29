@@ -50,7 +50,7 @@ const narrowOnServer = () => false;
 /* a page's header in page-header-css's two shapes (its usage note, "No visible page title"). a
    page with a sidebar entry has a hidden h1 and, only when it has actions, one end-aligned row of
    them; with none it is the h1 alone, so main's gap adds no stray row. a nested page's title is
-   the last item of its trail, with the status on its first line and the description under it. */
+   the last item of its trail, with the status beside it and the description under it. */
 /** @param {PageHeadingProps} props */
 export function PageHeading({
 	title,
