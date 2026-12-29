@@ -246,9 +246,9 @@ describe('the share card after a gift', () => {
 
 	const emit = (host: HTMLElement, name: string) =>
 		act(() => {
-			host
-				.querySelector('bg-donate-form')
-				?.dispatchEvent(new CustomEvent(name, { bubbles: true, composed: true }));
+			const element = host.querySelector('bg-donate-form');
+			if (element === null) throw new Error('expected bg-donate-form');
+			element.dispatchEvent(new CustomEvent(name, { bubbles: true, composed: true }));
 		});
 
 	const shareSection = (host: HTMLElement) =>
@@ -275,13 +275,12 @@ describe('the share card after a gift', () => {
 		const column = host.querySelector(GIFT_FORM_COLUMN);
 		const card = shareSection(host);
 		expect(card).not.toBeNull();
+		if (card === null) throw new Error('expected share card');
 		expect(column?.contains(card)).toBe(false);
 		expect(
-			Boolean(
-				column && card && column.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING
-			)
+			Boolean(column && column.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING)
 		).toBe(true);
-		expect(card?.querySelector('a[href*="give.example.org%2Fcoats"]')).not.toBeNull();
+		expect(card.querySelector('a[href*="give.example.org%2Fcoats"]')).not.toBeNull();
 		emit(host, 'bg-donate:ready');
 		expect(shareSection(host)).toBeNull();
 	});

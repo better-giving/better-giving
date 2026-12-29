@@ -225,6 +225,28 @@ describe('resolveGiftPublicShare', () => {
 		});
 	});
 
+	it('falls back to / when a live supporter fundraiser has passed its planned end date', async () => {
+		const fundraiser = await liveFundraiser('Scheduled run');
+		await db
+			.update(supporterPage)
+			.set({ endsAt: new Date(END_PAST), endsZone: 'UTC' })
+			.where(eq(supporterPage.id, fundraiser.pageId));
+		const token = await recordGift({
+			formId: fundraiser.formId,
+			supporterPageId: fundraiser.pageId
+		});
+
+		const result = await shareOf(token);
+
+		expect(result).toEqual({
+			sharing: {
+				url: `${ORIGIN}/`,
+				message: `Donate to ${ORG_NAME}`
+			},
+			subject: 'page'
+		});
+	});
+
 	it('shares a published running campaign with its share message on the pinned origin when set', async () => {
 		const pageId = await insertPage(
 			db,

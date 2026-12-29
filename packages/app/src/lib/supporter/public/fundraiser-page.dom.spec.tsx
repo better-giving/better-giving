@@ -578,9 +578,11 @@ describe('a live fundraiser with its gift form', () => {
 			<FundraiserPageWithCard {...page} config={servedConfig(FORM_ID)} reserve={RESERVE_HEIGHTS} />
 		);
 		act(() => {
-			root
-				.querySelector('bg-donate-form')
-				?.dispatchEvent(new CustomEvent('bg-donate:success', { bubbles: true, composed: true }));
+			const element = root.querySelector('bg-donate-form');
+			if (element === null) throw new Error('expected bg-donate-form');
+			element.dispatchEvent(
+				new CustomEvent('bg-donate:success', { bubbles: true, composed: true })
+			);
 		});
 		const card = [...root.querySelectorAll('section')].find((section) => {
 			const heading = document.getElementById(section.getAttribute('aria-labelledby') ?? '');

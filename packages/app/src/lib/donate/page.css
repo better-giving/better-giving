@@ -2957,6 +2957,7 @@ form.gift-end {
 
 .page-share-inline .ds-btn {
 	padding-inline: calc(var(--ds-spacing) * 3);
+	white-space: normal;
 }
 
 @media (pointer: coarse) {

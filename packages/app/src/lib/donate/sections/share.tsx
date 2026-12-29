@@ -20,10 +20,10 @@ import type { PageSharing } from './types';
 //
 // a copy turns the control into the registry's done button, reading Link copied, for `SETTLE_MS`. a
 // refused copy leaves the control as it was: in the dialog it appears under Copy link and clears
-// when a copy lands or the dialog closes; in the inline card it appears below the button grid and
-// clears when a copy lands or the card unmounts. both outcomes are announced from one polite status
-// region present from the first paint, and each refusal is a new node in it, so a second one is
-// announced too.
+// when a copy lands or the dialog closes; in the inline card it appears directly above the button
+// grid (next to Copy link) and clears when a copy lands or the card unmounts. both outcomes are
+// announced from one polite status region present from the first paint, and each refusal is a new
+// node in it, so a second one is announced too.
 //
 // a network's mark is that network's own file (packages/operator's BrandMark.jsx), drawn in that
 // network's colour; X draws its mark alone while keeping its accessible name. Email and Copy link
@@ -159,6 +159,13 @@ export function ShareCard({
 			<h2 className="page-share-card-title" id={headingId}>
 				Share this {subject}
 			</h2>
+			<CopyOutcome
+				copied={copied}
+				refused={outcome === 'refused'}
+				refusals={refusals}
+				url={sharing.url}
+				subject={subject}
+			/>
 			<div className="page-share-inline">
 				{SHARE_CHANNELS.map((channel) =>
 					channel === 'copy-link' ? (
@@ -182,13 +189,6 @@ export function ShareCard({
 					)
 				)}
 			</div>
-			<CopyOutcome
-				copied={copied}
-				refused={outcome === 'refused'}
-				refusals={refusals}
-				url={sharing.url}
-				subject={subject}
-			/>
 		</section>
 	);
 }
@@ -239,6 +239,7 @@ function useCopyLink(url: string) {
 		try {
 			await navigator.clipboard.writeText(url);
 		} catch {
+			clearTimeout(settle.current);
 			setOutcome('refused');
 			setRefusals((count) => count + 1);
 			return;

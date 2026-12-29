@@ -5,9 +5,10 @@ import { titleHeading } from '../../donate/page-view';
 import type { ShareSubject } from '../../donate/sections/share';
 import type { PageSharing } from '../../donate/sections/types';
 import { hasEnded } from '../../page/ended';
+import { isFundraiserEnded } from '../../supporters/end-date';
+import { publishedOrigin, readAuthEnv, readPin } from '../auth/env';
 import type { Db } from '../db/client';
 import { type Page as PageRow, page, supporterPage } from '../db/schema';
-import { giftLinkOrigin } from '../matching/links';
 import type { GiftTarget } from '../matching/views';
 import { readProgram } from '../programs/queries';
 import { readContent, type StoredDocument } from './document';
@@ -16,7 +17,7 @@ import { campaignName } from './page-writer';
 
 // the public page a donor shares from /gift/{token}, never the capability address itself: the
 // live fundraiser, running campaign or active program the gift went to, else the deployment's
-// Donation page at `/`. every address uses `giftLinkOrigin` so pinned `BETTER_AUTH_URL` and
+// Donation page at `/`. every address uses `publishedOrigin` so pinned `BETTER_AUTH_URL` and
 // non-loopback https upgrades stay consistent across branches; a page's custom share message wins
 // over its heading and fallback title, a fundraiser uses its title, and a program uses its name.
 
@@ -40,7 +41,7 @@ function shareMessage(
 /**
  * resolves the public share target for a gift whose pointers have already been read.
  *
- * `now` is the request's clock for checking whether a campaign has ended.
+ * `now` is the request's clock for checking whether a fundraiser or campaign has ended.
  */
 export async function resolveGiftPublicShare(
 	db: Db,
@@ -51,7 +52,7 @@ export async function resolveGiftPublicShare(
 	{ now }: { readonly now: number }
 ): Promise<PublicShareTarget> {
 	const requestUrl = new URL(request.url);
-	const origin = giftLinkOrigin(env, requestUrl)?.origin ?? requestUrl.origin;
+	const origin = publishedOrigin(requestUrl, readPin(readAuthEnv(env)));
 	const shareUrl = (path: string) => `${origin}${path}`;
 	let donationPage: PageRow | null = null;
 
@@ -61,6 +62,7 @@ export async function resolveGiftPublicShare(
 				slug: supporterPage.slug,
 				title: supporterPage.title,
 				status: supporterPage.status,
+				endsAt: supporterPage.endsAt,
 				publishedAt: supporterPage.publishedAt,
 				hiddenAt: supporterPage.hiddenAt
 			})
@@ -71,7 +73,8 @@ export async function resolveGiftPublicShare(
 			fundraiser !== undefined &&
 			fundraiser.hiddenAt === null &&
 			fundraiser.publishedAt !== null &&
-			fundraiser.status === 'live'
+			fundraiser.status === 'live' &&
+			!isFundraiserEnded(fundraiser, now)
 		) {
 			return {
 				sharing: {
@@ -94,7 +97,7 @@ export async function resolveGiftPublicShare(
 		) {
 			return {
 				sharing: {
-					url: shareUrl(`/${foundPage.slug}`),
+					url: shareUrl(href('/:slug', { slug: foundPage.slug })),
 					message: shareMessage(readContent(foundPage), {
 						type: 'campaign',
 						pageName: campaignName(foundPage),
