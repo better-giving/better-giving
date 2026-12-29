@@ -48,9 +48,14 @@
 .ds-spam-check:focus {
   outline: none;
 }
-/* the glyph that stands in for the box once it is pressed */
+/* the glyph that stands in for the box once it is pressed, 1px in on each side,
+   so it takes the 22px box's place and the label does not move */
+.ds-spam-check > .ds-spinner {
+  margin-inline: calc(var(--ds-spacing) * 0.25);
+}
 .ds-spam-check > svg {
   flex: none;
+  margin-inline: calc(var(--ds-spacing) * 0.25);
   inline-size: calc(var(--ds-spacing) * 5);
   block-size: calc(var(--ds-spacing) * 5);
 }

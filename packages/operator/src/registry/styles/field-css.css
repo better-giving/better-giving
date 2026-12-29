@@ -317,9 +317,9 @@
   --ds-text-xs: calc(0.75 * var(--ds-rem, 1rem));
   display: flex;
   align-items: flex-start;
-  gap: calc(var(--ds-spacing) * 1);
   margin: calc(var(--ds-spacing) * 1) 0 0;
   text-align: start;
+  text-indent: calc(var(--ds-spacing) * 4);
   font-size: var(--ds-text-xs);
   font-weight: normal;
   color: var(--warning-subtle-fg);
@@ -329,15 +329,20 @@
 .ds-field-warn:empty {
   margin: 0;
 }
+/* it takes no width: the lines under the first start at its edge */
 .ds-field-warn > svg {
   flex: none;
   inline-size: calc(var(--ds-spacing) * 3);
   block-size: calc(var(--ds-spacing) * 3);
   margin-block-start: calc((1lh - var(--ds-spacing) * 3) / 2);
+  margin-inline-end: calc(var(--ds-spacing) * -3);
+}
+/* only the message's first line is indented, never a child box in it */
+.ds-field-warn > :not(svg) > * {
+  text-indent: 0;
 }
 
-/* the hint under the control, or what to do about an error, below the message
-   when one shows. the block note is the same line for a whole block or card,
+/* what to do about an error, below its message. the block note is the same line for a whole block or card,
    so it shares the rule */
 .ds-field-help,
 .ds-block-note {
@@ -353,7 +358,7 @@
 .ds-field-help:empty {
   display: none;
 }
-/* the hint's 4px is the field's spacing; the note's place is the caller's.
+/* the help line's 4px is the field's spacing; the note's place is the caller's.
    empty, the note stays in the page with no height and no margin: an error
    note is a live region, and one taken out of the page announces nothing */
 .ds-block-note {
@@ -387,15 +392,15 @@
 }
 
 /* a field whose control has buttons beside it: [control column][action]. the
-   message and the hint go inside the control column, under the input, never
-   under the row. the action keeps the control's height with ds-btn-field.
-   when the row itself is under 384px (a phone-width column, or any container
-   that narrow, whatever the viewport) one button wraps under the control, and
-   the column takes the whole row so the message stays under the control; two
-   or more buttons wrap under 576px, and wrap among themselves when the row is
-   narrower than they are. the row is an inline-size container, so its width
-   comes from its parent, never its content: inside a shrink-to-fit parent,
-   give the field a width. */
+   message goes inside the control column, under the input, never under the row;
+   the hint stays above the row, under the label. the action keeps the control's
+   height with ds-btn-field. when the row itself is under 384px (a phone-width
+   column, or any container that narrow, whatever the viewport) one button wraps
+   under the control, and the column takes the whole row so the message stays
+   under the control; two or more buttons wrap under 576px, and wrap among
+   themselves when the row is narrower than they are. the row is an inline-size
+   container, so its width comes from its parent, never its content: inside a
+   shrink-to-fit parent, give the field a width. */
 .ds-field-row {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
   container-type: inline-size;

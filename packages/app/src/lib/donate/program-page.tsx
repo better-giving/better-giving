@@ -12,7 +12,7 @@ import { GoalBar } from './sections/goal-bar';
 import type { PageGoal, PageMoney, PageOrg, PageSharing, WayToHelp } from './sections/types';
 import { WaysToHelp } from './sections/ways-to-help';
 import { SiteFooter } from './site-footer';
-import { MAIN_ID, SiteNav } from './site-nav';
+import { MAIN_ID, SiteNav, type SiteNavAccount } from './site-nav';
 
 // one program's public page, and the screen an archived or unknown program gets in its place.
 //
@@ -77,6 +77,7 @@ export type ProgramPageProps = {
 	readonly reserve: GiftFormReserve;
 	/** the caller's placement of the page root. */
 	readonly className?: string;
+	readonly account?: SiteNavAccount | null | undefined;
 };
 
 export function ProgramPage({
@@ -90,7 +91,8 @@ export function ProgramPage({
 	sharing,
 	config,
 	reserve,
-	className
+	className,
+	account
 }: ProgramPageProps) {
 	return (
 		<PageRoot
@@ -104,6 +106,7 @@ export function ProgramPage({
 					current={false}
 					ownForm
 					share={{ sharing, subject: 'program' }}
+					account={account}
 				/>
 			}
 			footer={<SiteFooter info={org.info} />}
@@ -161,15 +164,16 @@ export type ProgramClosedPageProps = {
 	/** the organisation's logo, in the site nav; null where it has none. */
 	readonly logo: PageLogo | null;
 	readonly look: PageLook;
+	readonly account?: SiteNavAccount | null | undefined;
 };
 
 /** an archived program's address and an address no program holds alike: no program is named. */
-export function ProgramClosedPage({ org, logo, look }: ProgramClosedPageProps) {
+export function ProgramClosedPage({ org, logo, look, account }: ProgramClosedPageProps) {
 	return (
 		<PageRoot
 			brandColour={look.brandColour}
 			layout="plain"
-			header={<SiteNav name={org.name} logo={logo} current={false} />}
+			header={<SiteNav name={org.name} logo={logo} current={false} account={account} />}
 			footer={<SiteFooter info={org.info} />}
 		>
 			<main className="page-closed" id={MAIN_ID} tabIndex={-1}>

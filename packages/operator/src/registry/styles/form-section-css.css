@@ -1,0 +1,98 @@
+/* the registry's form section as plain css, no tailwind: a titled group of
+   form fields. alone it is a grid, 24px between the head and the body and
+   40px between the body and the actions row; with siblings it sits in card-css's ds-card, the head in
+   ds-card-header, the body in ds-card-body and the actions in ds-card-footer.
+   the head is one grid child (heading and description 4px apart), so the
+   section's gap never falls between them. the hidden heading is field-css's
+   ds-sr-only. reads only the variables the `variables` item declares.
+   form-section-css.test.tsx renders the React `FormSection` beside it and
+   asserts the same computed look in light and dark, for the default and
+   example themes, wide and at 375.
+
+   the spacing step, the type sizes and the 48rem breakpoint (tailwind's md,
+   written out because a query cannot read a variable) live only in
+   tailwind's theme; they are declared here under ds- names with the same
+   values, and the test holds them equal. */
+.ds-form-section,
+.ds-form-section-head,
+.ds-form-section-body,
+.ds-form-section-actions {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
+  --ds-text-sm-lh: calc(1.25 / 0.875);
+  --ds-text-base: calc(1 * var(--ds-rem, 1rem));
+  --ds-text-base-lh: calc(1.5 / 1);
+  --ds-text-lg: calc(1.125 * var(--ds-rem, 1rem));
+  --ds-text-lg-lh: calc(1.75 / 1.125);
+}
+
+/* the group alone on its page or section: no card */
+.ds-form-section {
+  display: grid;
+  min-inline-size: 0;
+  gap: calc(var(--ds-spacing) * 6);
+}
+
+/* heading and description, one grid child */
+.ds-form-section-head {
+  display: grid;
+  gap: var(--ds-spacing);
+}
+/* :where() keeps the heading rules at one class, so a class of the page's own
+   declared after this file still wins; a hidden heading keeps field-css's
+   ds-sr-only box and takes none of them */
+.ds-form-section-head :where(h2, h3):where(:not(.ds-sr-only)) {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+.ds-form-section-head :where(h2):where(:not(.ds-sr-only)) {
+  font-size: var(--ds-text-lg);
+  line-height: var(--ds-text-lg-lh);
+}
+.ds-form-section-head :where(h3):where(:not(.ds-sr-only)) {
+  font-size: var(--ds-text-base);
+  line-height: var(--ds-text-base-lh);
+}
+.ds-form-section-desc {
+  margin: 0;
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+  color: var(--gray-11);
+}
+
+/* the fields, 20px apart, in a card or not */
+.ds-form-section-body {
+  display: grid;
+  min-inline-size: 0;
+  gap: calc(var(--ds-spacing) * 5);
+}
+
+/* the save row, buttons at the end 12px apart; in a card it is the footer's
+   row too. under 48rem the buttons share it, the last, the primary, about
+   twice as wide as the one beside it, unless a label needs more room; a pair
+   that cannot fit wraps and stacks full width, and the end alignment is safe, so
+   nothing is pushed past the start edge */
+.ds-form-section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: safe center;
+  justify-content: safe flex-end;
+  gap: calc(var(--ds-spacing) * 3);
+}
+/* alone it stands 40px under the fields, twice the 20px between two of them, so
+   it reads as a group of its own and not as one more field */
+.ds-form-section > .ds-form-section-actions {
+  margin-block-start: calc(var(--ds-spacing) * 4);
+}
+@media (width < 48rem) {
+  .ds-form-section-actions > * {
+    flex: 1 1 0%;
+    white-space: nowrap;
+  }
+  /* 2.5 shares: with the buttons' own padding on top, about a third and two
+     thirds */
+  .ds-form-section-actions > :last-child:not(:first-child) {
+    flex-grow: 2.5;
+  }
+}

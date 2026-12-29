@@ -30,7 +30,7 @@ A status, badge, count or icon beside text that can wrap sits on the text's firs
 <h2>Food bank winter drive for families</h2>
 ```
 
-- `ds-eyebrow`: the small uppercase label above a section heading, the `eyebrow` utility's look: 12px on a 16px line, bold, uppercase, on `--ds-tracking-label` (0.12em, from `variables` 1.3.0 or later). Its colour is yours, as the utility leaves it to you: a text ink such as `--gray-11` or `--accent-11`. Another size comes from a class of your own declared after `lead-css`.
+- `ds-eyebrow`: the small label above a section heading, the `eyebrow` utility's look: 12px on a 16px line, semibold. Its colour is yours, as the utility leaves it to you: a quiet text ink such as `--gray-11`. In `--accent-11` it reads as a link. Another size comes from a class of your own declared after `lead-css`.
 
 ## Accessibility
 
@@ -38,4 +38,4 @@ The classes add no role. The mark reads after the text, in source order; give an
 
 ## Theming
 
-Reads only the `--ds-rem` base and, for `ds-eyebrow`, `--ds-tracking-label` from outside: the gaps are the spacing step, declared on each class as `--ds-spacing`, in rem, so they follow the reader's browser font size. Each is `calc(N * var(--ds-rem, 1rem))`, which is the rem while `--ds-rem` is unset; an embed under a host page that changes its root font size sets `--ds-rem: 16px` on its own root and gets this size back (see the `variables` note). A test holds the row and the box equal to the Tailwind `lead-row` and `lead-1lh`, and `ds-eyebrow` to `eyebrow`.
+Reads only the `--ds-rem` base from outside: the gaps are the spacing step, declared on each class as `--ds-spacing`, in rem, so they follow the reader's browser font size. Each is `calc(N * var(--ds-rem, 1rem))`, which is the rem while `--ds-rem` is unset; an embed under a host page that changes its root font size sets `--ds-rem: 16px` on its own root and gets this size back (see the `variables` note). A test holds the row and the box equal to the Tailwind `lead-row` and `lead-1lh`, and `ds-eyebrow` to `eyebrow`.

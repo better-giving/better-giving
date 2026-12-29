@@ -130,6 +130,12 @@
 		"./registry/styles/column-filter-css.css": "./src/registry/styles/column-filter-css.css",
 		"./registry/styles/filter-chips-css.css": "./src/registry/styles/filter-chips-css.css",
 		"./registry/styles/sortable-list-css.css": "./src/registry/styles/sortable-list-css.css",
+		"./registry/styles/form-section-css.css": "./src/registry/styles/form-section-css.css",
+		"./registry/styles/image-cropper-css.css": "./src/registry/styles/image-cropper-css.css",
+		"./registry/styles/image-cropper-css.js": {
+			"types": "./src/registry-types/image-cropper-css.d.ts",
+			"default": "./src/registry/styles/image-cropper-css.js"
+		},
 		"./registry/styles/sortable-list-css.js": {
 			"types": "./src/registry-types/sortable-list-css.d.ts",
 			"default": "./src/registry/styles/sortable-list-css.js"

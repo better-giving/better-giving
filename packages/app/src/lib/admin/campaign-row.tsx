@@ -2,10 +2,13 @@ import { Mark } from '@better-giving/operator/components/status/Mark';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import type { ComponentProps, ReactNode } from 'react';
 import { formatMinorBrief } from '$lib/donations/money';
-import { percentOf } from '$lib/supporter/area/raised';
 
 // one campaign as the Campaigns screen lists it, the organization's own and a supporter's alike
 // (../../routes/_app.admin.campaigns._index.tsx, ./supporter-pages/supporter-pages.tsx).
+
+/** what `raisedMinor` is of `goalMinor`, whole and rounded down, as the goal's bar says it. */
+const percentOf = (raisedMinor: number, goalMinor: number): number =>
+	goalMinor <= 0 ? 0 : Math.floor((raisedMinor * 100) / goalMinor);
 
 /** the rows, as one list. */
 export function CampaignRows(

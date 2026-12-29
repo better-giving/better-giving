@@ -1,6 +1,8 @@
 import { defineForm } from '$lib/forms/definition';
 import {
 	SUPPORTER_EDIT_INPUT,
+	SUPPORTER_NEXT_START_INPUT,
+	SUPPORTER_PROFILE_INPUT,
 	SUPPORTER_SIGN_IN_INPUT,
 	SUPPORTER_START_INPUT
 } from '$lib/supporters/input';
@@ -12,7 +14,16 @@ import {
 // pure and not under `$lib/server/**`: the screens import every name here.
 
 export const START_FORM = defineForm({ id: 'supporter-start', schema: SUPPORTER_START_INPUT });
+/** the start of someone already signed in, in the dashboard. */
+export const NEXT_START_FORM = defineForm({
+	id: 'supporter-next-start',
+	schema: SUPPORTER_NEXT_START_INPUT
+});
 export const EDIT_FORM = defineForm({ id: 'supporter-edit', schema: SUPPORTER_EDIT_INPUT });
+export const PROFILE_FORM = defineForm({
+	id: 'supporter-profile',
+	schema: SUPPORTER_PROFILE_INPUT
+});
 export const SIGN_IN_FORM = defineForm({
 	id: 'supporter-sign-in',
 	schema: SUPPORTER_SIGN_IN_INPUT

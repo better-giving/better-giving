@@ -4376,6 +4376,14 @@
 		font-size: var(--admin-caption-size);
 	}
 
+	/* why Load more failed, stacked above the retry press in the table's footer. */
+	.adm-table__more-err {
+		display: grid;
+		gap: var(--admin-space-1);
+		margin-block-end: var(--admin-space-3);
+		text-align: center;
+	}
+
 	/* a link that leads to a section leaves its heading, and the ring round it, clear of the window's
 	   edge. */
 	.adm-named > h2 {
@@ -5189,6 +5197,13 @@
 		padding: calc(var(--ds-spacing) * 2);
 	}
 
+	/* the name as a way home is still the name, not a link in a sentence. it starts where the menu's
+	   glyphs do. */
+	a.adm-shell-org {
+		padding-inline: var(--ds-spacing);
+		color: inherit;
+	}
+
 	.adm-logo {
 		flex-shrink: 0;
 		block-size: calc(var(--ds-spacing) * 5);
@@ -5998,6 +6013,16 @@
 		font-size: inherit;
 		font-weight: inherit;
 		margin: 0;
+	}
+
+	/* over a list of names the title is a step larger than they are, so it leads them: list-row-css's
+	   own rule (../registry/styles/list-row-css.usage.md). */
+	.adm-dash__title--list {
+		font-family: var(--admin-font-display);
+		font-size: var(--admin-section-size);
+		font-weight: var(--admin-section-weight);
+		line-height: var(--admin-section-lh);
+		color: var(--admin-ink);
 	}
 
 	.adm-dash__aside {

@@ -2,24 +2,23 @@
  * a supporter's fundraiser at /f/<slug> (./fundraiser-page.tsx), on top of the donor page's own
  * sheet ($lib/donate/page.css) and the registry's badge and goal bar, which `fundraiserPageLinks`
  * links before this one. the page is drawn on the `plain` root ($lib/donate/page-root.tsx), which
- * arranges nothing, so its width, gutter, section step, planes and EIN are page.css's; what is
- * here is the layout of its three areas, its raised figure (`.fundraiser-figure`), and the few
- * parts no donor page had before.
+ * arranges nothing, so its width, gutter, section step and planes are page.css's; what is here is
+ * the layout of its three areas, its raised figure (`.fundraiser-figure`), and the few parts no donor
+ * page had before.
  *
  * every value is a token: the form's `--_` names, page.css's `--page-*` names, and the
  * `--fundraiser-*` names below, which are declared here and nowhere else. ./fundraiser-css.spec.ts
  * holds the sheet to that, and to its colours landing on the steps their jobs take.
  *
- * the layout changes at one container width, 60rem: under it the who, the box with who the gift
- * goes to, then the story and the messages, one column; from it the box and who the gift goes to
- * are a `--page-profile-box` column beside the rest. like every donor page's box, the column
+ * the layout changes at one container width, 60rem: under it the who, the box with the line under
+ * it, then the story and the messages, one column; from it the box and its line are a
+ * `--page-profile-box` column beside the rest. like every donor page's box, the column
  * scrolls with the page rather than sticking: a box a later step grows past the screen's height
  * keeps its lower edge reachable.
  */
 
 .fundraiser-page > .page-ground {
 	--fundraiser-title: 1.75rem;
-	--fundraiser-measure-title: 22ch;
 	/* the raised figure is the profile name's step; page.css declares both on this same element. */
 	--fundraiser-figure: var(--page-profile-name);
 	--fundraiser-lh-figure: var(--page-profile-lh-name);
@@ -78,7 +77,6 @@
 }
 
 .fundraiser-title {
-	max-inline-size: var(--fundraiser-measure-title);
 	overflow-wrap: break-word;
 	font-family: var(--page-font-display);
 	font-size: var(--fundraiser-title);
@@ -122,18 +120,14 @@
 }
 
 /* what has been raised: a plane holding the figure, the bar and the lines under it. */
-.fundraiser-raised,
-.fundraiser-recipient {
+.fundraiser-raised {
 	display: flex;
 	flex-direction: column;
 	gap: var(--_sp3);
+	padding: var(--page-fundraise-inset);
 	background: var(--page-plane);
 	border: var(--_border) solid var(--page-plane-edge);
 	border-radius: var(--page-plane-radius);
-}
-
-.fundraiser-raised {
-	padding: var(--page-fundraise-inset);
 }
 
 .fundraiser-figure {
@@ -157,31 +151,22 @@
 	column-gap: var(--_sp3);
 }
 
-.fundraiser-raised-note,
-.fundraiser-recipient-note {
+.fundraiser-raised-note {
 	font-size: var(--_t-sm);
 	line-height: var(--page-profile-lh-small);
 	color: var(--page-quiet);
 }
 
-/* who the gift goes to, under the box. */
+/* who the gift supports, under the box. */
 .fundraiser-recipient {
-	padding: var(--_sp5);
 	font-size: var(--_t-sm);
 	line-height: var(--page-profile-lh-small);
-}
-
-.fundraiser-recipient-label {
-	font-weight: var(--_w-bold);
 	color: var(--page-quiet);
+	overflow-wrap: anywhere;
 }
 
 .fundraiser-recipient-name {
-	font-family: var(--page-font-display);
-	font-size: var(--_t-md);
-	line-height: var(--_lh-tight);
 	font-weight: var(--_w-bold);
-	overflow-wrap: anywhere;
 }
 
 .fundraiser-heading {

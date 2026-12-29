@@ -17,7 +17,6 @@
   box-sizing: border-box;
   display: flex;
   align-items: flex-start;
-  gap: calc(var(--ds-spacing) * 3);
   padding: calc(var(--ds-spacing) * 6);
   border: 1px solid var(--ds-tone-edge);
   border-radius: var(--radius-card);
@@ -46,11 +45,15 @@
   --ds-tone-ink: var(--destructive-11);
 }
 
-/* one title line tall, so the 20px glyph centers on the title's first line */
+/* one title line tall, so the 20px glyph centers on the title's first line. it
+   takes no width: the title's first line starts 12px after it, and every line
+   under that starts at the glyph's edge */
 .ds-notice-card-icon {
   display: flex;
   align-items: safe center;
+  inline-size: calc(var(--ds-spacing) * 5);
   block-size: calc(var(--ds-spacing) * 6);
+  margin-inline-end: calc(var(--ds-spacing) * -5);
   flex-shrink: 0;
   color: var(--ds-tone-ink);
 }
@@ -73,12 +76,18 @@
   --ds-text-base-lh: calc(1.5 / 1);
   --ds-font-weight-semibold: 600;
   margin: 0;
+  text-indent: calc(var(--ds-spacing) * 8);
   font-family: var(--font-display);
   font-size: var(--ds-text-base);
   line-height: var(--ds-text-base-lh);
   font-weight: var(--ds-font-weight-semibold);
 }
+/* only the title's first line is indented, never a child box in it */
+.ds-notice-card-title > * {
+  text-indent: 0;
+}
 .ds-notice-card-body {
+  color: var(--gray-11);
   font-size: var(--ds-text-sm);
   line-height: var(--ds-text-sm-lh);
 }

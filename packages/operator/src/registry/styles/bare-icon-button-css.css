@@ -137,15 +137,12 @@
   color: var(--success-subtle-fg);
 }
 
+/* it turns under prefers-reduced-motion too: the button has no words beside the
+   glyph, so a still one would not say that work is going on. it is 20px at most
+   and turns in place */
 .ds-icon-bare-spin {
   --ds-icon-bare-loop: ds-spin 1s linear infinite;
   animation: var(--ds-icon-bare-loop);
-}
-/* a loop stills rather than shortens: at a collapsed duration it would jitter */
-@media (prefers-reduced-motion: reduce) {
-  .ds-icon-bare-spin {
-    animation: none;
-  }
 }
 @keyframes ds-spin {
   to {

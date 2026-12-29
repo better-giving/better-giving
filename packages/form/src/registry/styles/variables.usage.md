@@ -55,7 +55,7 @@ Like the hit target it is `calc(N * var(--ds-rem, 1rem))`, resolved where it is 
 
 ### Tracking, `--ds-tracking-label` and `--ds-tracking-badge`
 
-The two letter-spacing roles of the plain-CSS items, declared beside `--ds-hit-target` on `:root` and every `[data-theme]` element: `--ds-tracking-label` (0.12em), the small uppercase label's (an eyebrow, a group title; `lead-css`'s `ds-eyebrow`, `menu-css`'s `ds-menu-label` and `nav-list-css`'s `ds-nav-title` read it), and `--ds-tracking-badge` (0.08em), the badge role. No item reads `--ds-tracking-badge` yet: neither `badge` nor `badge-css` sets a letter-spacing. They equal the `tokens` item's `--tracking-label` and `--tracking-badge`, which a test holds; they are in `em`, so they follow the text they sit on.
+Two letter-spacing roles for capitals an app sets itself, declared beside `--ds-hit-target` on `:root` and every `[data-theme]` element: `--ds-tracking-label` (0.12em), for a label standing alone, and `--ds-tracking-badge` (0.08em), for text inside a chip. No item reads either: the registry's own labels are in sentence case. They equal the `tokens` item's `--tracking-label` and `--tracking-badge`, which a test holds; they are in `em`, so they follow the text they sit on.
 
 ## Themes
 

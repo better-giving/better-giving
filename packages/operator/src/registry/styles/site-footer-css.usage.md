@@ -59,12 +59,12 @@ Import `styles/variables.css`, `styles/button-css.css` and `styles/site-footer-c
 - `ds-site-footer-inner`: the page shape (a 20px gutter, 40px from 48rem, capped at 80rem from 80rem and 96rem from 96rem), 48px over and 32px under.
 - `ds-site-footer-grid`: one column, two from 40rem, `1.4fr 1fr 1fr 1.3fr` from 64rem, 40px apart. Put the mark's column first, then two link columns, then the newsletter's.
 - `ds-site-footer-about`: the lines under the mark, 16px down, 12px apart, 14px at line height 1.5.
-- `ds-site-footer-title`: a column's `<h2>`, the body face at 14px bold, 12px over its list. `ds-site-footer-list`: the links, 14px, 8px apart.
+- `ds-site-footer-title`: a column's `<h2>`, the body face at 18px bold, 12px over its list. `ds-site-footer-list`: the links, 14px, 8px apart.
 - `ds-site-footer-form`: the field and its button on one row, 8px apart, the button wrapping under the field when the column is narrow. `ds-site-footer-field` is the field's column (at least 12rem); `ds-site-footer-label` hides its label visually; `ds-site-footer-input` is the field, at least 42px, the text 10px in from the edge, `--surface` fill, a 1px `--primary-border` edge, 2px when `aria-invalid="true"`.
-- `ds-site-footer-alert` (with `role="alert"`) and `ds-site-footer-status` (with `role="status"`): the messages under the field, empty and taking no room until you write a line in. Filled, the alert is `--destructive-subtle-fg` on `--destructive-subtle`, the status `--success-subtle-fg` on `--success-subtle`, 8px by 12px on the control corner, 8px under the field. Show one at a time.
-- `ds-site-footer-social`: text links at 12px, 500, 16px apart, 16px under the form.
+- `ds-site-footer-alert` (with `role="alert"`) and `ds-site-footer-status` (with `role="status"`): the messages under the field, empty and taking no room until you write a line in. Filled, the alert is `--destructive-subtle-fg` on `--destructive-subtle`, the status `--success-subtle-fg` on `--success-subtle`, 8px by 12px on the control corner, 4px under the field. Show one at a time.
+- `ds-site-footer-social`: semibold text links at 12px, like the legal row's, 16px apart, 16px under the form.
 - `ds-site-footer-art`: the app's art, 40px under the grid.
-- `ds-site-footer-legal`: the legal row, its text 64px under what is over it, 12px at line height 1.5; the line at the start and its links 20px apart at the end, wrapping when narrow.
+- `ds-site-footer-legal`: the legal row, its text 64px under what is over it, 12px at line height 1.5; the line at the start and its links, semibold so they lead it, 20px apart at the end, wrapping when narrow.
 - `ds-site-footer-compact`: one row on `--background`, the text in gray-11, with nothing drawn over it: its 48px of room parts it from the page. `ds-site-footer-compact-row` is its page shape, 48px over and 20px under, 14px; its links are `--link` at 600, `--link-hover` and underlined on hover, 20px apart.
 
 ## Behavior

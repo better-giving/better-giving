@@ -10,9 +10,8 @@
 
    the spacing step, the type sizes, the weights and the easing live only in
    tailwind's theme; they are declared here under ds- names with the same
-   values, and the test holds them equal. the label tracking is variables'
-   --ds-tracking-label. a media query cannot read a variable, so its width is
-   written out: 48rem is tailwind's md. */
+   values, and the test holds them equal. a media query cannot read a variable,
+   so its width is written out: 48rem is tailwind's md. */
 .ds-nav-list {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
   --ds-text-xs: calc(0.75 * var(--ds-rem, 1rem));
@@ -21,7 +20,6 @@
   --ds-text-sm-lh: calc(1.25 / 0.875);
   --ds-font-weight-medium: 500;
   --ds-font-weight-semibold: 600;
-  --ds-font-weight-bold: 700;
   --ds-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   display: grid;
   align-content: flex-start;
@@ -45,9 +43,7 @@
   font-family: var(--font-display);
   font-size: var(--ds-text-xs);
   line-height: var(--ds-text-xs-lh);
-  font-weight: var(--ds-font-weight-bold);
-  letter-spacing: var(--ds-tracking-label);
-  text-transform: uppercase;
+  font-weight: var(--ds-font-weight-semibold);
 }
 
 /* a row: the glyph, the label with its count on the first line, the dot */

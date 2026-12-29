@@ -11,8 +11,7 @@
    puts it and whichever row the page marks. the spacing step, the type sizes,
    the weights, the easing and the floating layer's z-index live only in
    tailwind's theme; they are declared here under ds- names with the same
-   values, and the test holds them equal. the label tracking is variables'
-   --ds-tracking-label. */
+   values, and the test holds them equal. */
 .ds-menu {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
   --ds-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -22,7 +21,6 @@
   --ds-text-sm-lh: calc(1.25 / 0.875);
   --ds-font-weight-medium: 500;
   --ds-font-weight-semibold: 600;
-  --ds-font-weight-bold: 700;
   --ds-z-index-floating: 60;
   box-sizing: border-box;
   display: grid;
@@ -212,13 +210,16 @@
   color: var(--gray-11);
   font-size: var(--ds-text-xs);
   line-height: var(--ds-text-xs-lh);
-  font-weight: var(--ds-font-weight-bold);
-  letter-spacing: var(--ds-tracking-label);
-  text-transform: uppercase;
+  font-weight: var(--ds-font-weight-semibold);
 }
 .ds-menu-group {
   display: grid;
   gap: calc(var(--ds-spacing) * 0.5);
+}
+/* straight after another group, the label sits 20px under its last row: these
+   10, the panel's 2 and the label's own 8 */
+.ds-menu-group + .ds-menu-group {
+  margin-block-start: calc(var(--ds-spacing) * 2.5);
 }
 
 /* text at the top that is not a row: who is signed in */
