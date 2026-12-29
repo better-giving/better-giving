@@ -1,6 +1,5 @@
-import { Button } from '@better-giving/operator/components/controls/Button';
-import { PanelRoute } from '@better-giving/operator/components/shell/PanelRoute';
-import { data, href } from 'react-router';
+import { data } from 'react-router';
+import { QuickbooksStatus } from '$lib/admin/accounting/quickbooks-status';
 import { operatorLinks } from '$lib/admin/operator-links';
 import { viewerZoneFrom } from '$lib/admin/viewer-time';
 import {
@@ -233,9 +232,6 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	return data({ outcome: 'connected' as const, companyName }, { headers: spent });
 }
 
-/** where every page of the round trip leads back to: the QuickBooks page in Integrations. */
-const QUICKBOOKS_PAGE = href('/admin/integrations/quickbooks');
-
 /**
  * the end of the trip, and the only page in this flow anybody reads on the way through. every arm
  * leads back to QuickBooks, where the trip began and where what is left to do is.
@@ -243,73 +239,53 @@ const QUICKBOOKS_PAGE = href('/admin/integrations/quickbooks');
 export default function QuickbooksCallback({ loaderData }: Route.ComponentProps) {
 	if (loaderData.outcome === 'connected') {
 		return (
-			<PanelRoute>
-				<h1>
-					{loaderData.companyName === null
+			<QuickbooksStatus
+				mark="circle-check"
+				tone="done"
+				title={
+					loaderData.companyName === null
 						? 'QuickBooks is connected'
-						: `${loaderData.companyName} is connected`}
-				</h1>
-				<BackToQuickBooks />
-			</PanelRoute>
+						: `${loaderData.companyName} is connected`
+				}
+			/>
 		);
 	}
 
 	if (loaderData.outcome === 'switched') {
 		return (
-			<PanelRoute>
-				<h1>QuickBooks is connected to a different company</h1>
+			<QuickbooksStatus
+				mark="refresh-cw"
+				tone="done"
+				title="QuickBooks is connected to a different company"
+			>
 				<p className="adm-prose">
 					{`The connection moved from ${loaderData.previousCompanyName ?? 'the company connected before'} to ${loaderData.companyName ?? 'a company QuickBooks hasn’t named yet'}.`}
 				</p>
 				<p className="adm-prose">Sync is paused until you choose the accounts again.</p>
-				<BackToQuickBooks />
-			</PanelRoute>
+			</QuickbooksStatus>
 		);
 	}
 
 	if (loaderData.refusal === 'state') {
-		return (
-			<PanelRoute>
-				<h1>This link has already been used or has expired</h1>
-				<BackToQuickBooks />
-			</PanelRoute>
-		);
+		return <QuickbooksStatus mark="clock" title="This link has already been used or has expired" />;
 	}
 
 	if (loaderData.refusal === 'unavailable') {
 		return (
-			<PanelRoute>
-				<h1>QuickBooks isn’t connected</h1>
+			<QuickbooksStatus mark="unplug" title="QuickBooks isn’t connected">
 				<p className="adm-prose">Intuit is having trouble.</p>
 				<p className="adm-prose">Try again in a few minutes.</p>
-				<BackToQuickBooks />
-			</PanelRoute>
+			</QuickbooksStatus>
 		);
 	}
 
 	return (
-		<PanelRoute>
-			<h1>QuickBooks isn’t connected</h1>
+		<QuickbooksStatus mark="unplug" title="QuickBooks isn’t connected">
 			<p className="adm-prose">
 				{loaderData.refusal === 'cancelled'
 					? 'You cancelled at Intuit.'
 					: 'Intuit turned the connection down.'}
 			</p>
-			<BackToQuickBooks />
-		</PanelRoute>
-	);
-}
-
-/**
- * the one control every page of the round trip carries: a whole-document load, since this page
- * stands outside the dashboard's layout and its session.
- */
-function BackToQuickBooks() {
-	return (
-		<div className="adm-actions">
-			<Button as="a" href={QUICKBOOKS_PAGE}>
-				Back to QuickBooks
-			</Button>
-		</div>
+		</QuickbooksStatus>
 	);
 }

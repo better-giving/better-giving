@@ -539,3 +539,30 @@ it('sends a change made while a save was failing to get there, with that save’
 	expect(rows(root).slice(2)).toEqual([['Venmo'], ['Crypto']]);
 	expect(root.textContent).not.toContain(UNREACHED);
 });
+
+describe('when the list stands alone on its screen (plain)', () => {
+	it('omits the self-hosted sub-heading and note while keeping the list named and interactive', async () => {
+		const posted: FormData[] = [];
+		const Stub = createRoutesStub([
+			{
+				path: '/admin/payments',
+				action: async ({ request }) => {
+					posted.push(await request.formData());
+					return { choice: 'saved' as const };
+				},
+				Component: () => createElement(SiteWaysToGive, { offer: OFFER, forms: [], plain: true })
+			}
+		]);
+		const { root } = mount(Stub);
+
+		expect(root.querySelector('hgroup')).toBeNull();
+		expect(root.textContent).not.toContain('Only payment methods set up above show here.');
+		expect(root.querySelector('h2')?.textContent).toBe('Ways to give');
+
+		const box = root.querySelector<HTMLInputElement>('input[type="checkbox"]');
+		act(() => {
+			box?.click();
+		});
+		await vi.waitFor(() => expect(posted.length).toBe(1));
+	});
+});

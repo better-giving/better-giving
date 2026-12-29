@@ -6813,6 +6813,26 @@
 		min-block-size: var(--admin-touch-min);
 	}
 
+	/* a standalone status screen outside the shell (QuickBooks connect/callback, photo link done
+	   or expired): brand or status mark over the heading, short prose, and the action centred below. */
+	.adm-status-page {
+		display: grid;
+		justify-items: center;
+		gap: var(--admin-space-6);
+		text-align: center;
+	}
+
+	.adm-status-page__done {
+		color: var(--admin-tone-done-mark);
+	}
+
+	.adm-status-page__actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: var(--admin-space-3);
+	}
+
 	/* a donation form's page (packages/app/src/routes/admin.forms.$id.tsx), outside the sidebar: the
 	   way back and the form's tag, whose it is and what it has raised, then the settings beside the
 	   snippet and the preview. */

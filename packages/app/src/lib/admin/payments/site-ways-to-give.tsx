@@ -45,13 +45,17 @@ type SiteWaysToGiveProps = {
 	readonly offer: SiteOfferDrawn;
 	/** the forms a change here can leave with no way to give. */
 	readonly forms: readonly FormOnSite[];
+	/** the list is the only group on its screen: no outer box, and no visible sub-heading repeating the page title. */
+	readonly plain?: boolean | undefined;
 };
 
-export function SiteWaysToGive({ offer, forms }: SiteWaysToGiveProps) {
-	return drawsChoice(waysHere(offer), offer.choice) ? <Choice offer={offer} forms={forms} /> : null;
+export function SiteWaysToGive({ offer, forms, plain = false }: SiteWaysToGiveProps) {
+	return drawsChoice(waysHere(offer), offer.choice) ? (
+		<Choice offer={offer} forms={forms} plain={plain} />
+	) : null;
 }
 
-function Choice({ offer, forms }: SiteWaysToGiveProps) {
+function Choice({ offer, forms, plain = false }: SiteWaysToGiveProps) {
 	const id = useId();
 	const save = useFetcher<ChoiceAnswer>({ key: SITE_CHOICE_FORM_ID });
 	const pressed = useFetchers().some(({ key }) => key !== SITE_CHOICE_FORM_ID);
@@ -115,11 +119,18 @@ function Choice({ offer, forms }: SiteWaysToGiveProps) {
 	const errorId = `${id}-refusal`;
 	return (
 		<section className="adm-ways" aria-labelledby={`${id}-heading`}>
-			<hgroup>
-				<h2 id={`${id}-heading`}>Order and how often</h2>
-				<p>Only payment methods set up above show here.</p>
-			</hgroup>
+			{plain ? (
+				<h2 id={`${id}-heading`} className="adm-vh">
+					Ways to give
+				</h2>
+			) : (
+				<hgroup>
+					<h2 id={`${id}-heading`}>Order and how often</h2>
+					<p>Only payment methods set up above show here.</p>
+				</hgroup>
+			)}
 			<WaysToGiveList
+				plain={plain}
 				id={id}
 				labelledBy={`${id}-heading`}
 				errorId={errorId}
