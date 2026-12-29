@@ -3,7 +3,7 @@ import { Paragraph } from '../components/layout';
 import { LINK } from '../tokens';
 
 // the sentence that ends on the donor's own gift page, shared by the match pack and its reminder so
-// the two print the address one way. the receipt links the page from inside its sentence instead
+// the two print the address one way. the receipt links the page from inside its sentences instead
 // (./receipt.tsx), and takes only the text arm's line.
 //
 // the address is the anchor's text as well as its href, the same as ./supporter-sign-in.tsx: a

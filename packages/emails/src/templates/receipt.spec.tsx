@@ -115,9 +115,10 @@ describe('receipt.template — what every receipt carries', () => {
 			goodsOrServices: { kind: 'provided', description: 'two gala tickets' },
 			tribute: { label: 'In memory of', honoree: 'Margaret Chen' },
 			program: 'Clean water',
-			giftPageUrl: GIFT_PAGE
+			giftPageUrl: GIFT_PAGE,
+			repeats: 'monthly'
 		});
-		const written = linesWritten(message.text.replace(`: ${GIFT_PAGE}`, '.')).map((line) =>
+		const written = linesWritten(message.text.replaceAll(`: ${GIFT_PAGE}`, '.')).map((line) =>
 			line === 'IMPORTANT FOR YOUR TAX RETURN' ? 'Important for your tax return' : line
 		);
 		expect(linesShown(message.html)).toEqual(written);
@@ -226,6 +227,25 @@ describe('receipt.template — the letter over the record', () => {
 		expect(html).toMatch(new RegExp(`<a href="${GIFT_PAGE}"[^>]*>gift page</a>`));
 
 		for (const lines of await arms()) expect(lines.join('\n')).not.toContain('employer');
+	});
+
+	it.each(['monthly', 'yearly'] as const)(
+		'links the page a donor cancels their %s gift on',
+		async (repeats) => {
+			const { html, text } = await rendered({ giftPageUrl: GIFT_PAGE, repeats });
+			const sentence = `To see or cancel your ${repeats} gift, open your gift page`;
+			expect(text).toContain(`\n\n${sentence}: ${GIFT_PAGE}\n\n`);
+			expect(linesShown(html)).toContain(`${sentence}.`);
+			expect(html).toMatch(
+				new RegExp(`${repeats} gift, open your[^.]*<a href="${GIFT_PAGE}"[^>]*>gift page</a>`)
+			);
+		}
+	);
+
+	it('says nothing of a cancel on a one-time gift, nor where there is no page to cancel on', async () => {
+		for (const over of [{ giftPageUrl: GIFT_PAGE }, { repeats: 'monthly' }] as const) {
+			for (const lines of await arms(over)) expect(lines.join('\n')).not.toContain('cancel');
+		}
 	});
 });
 

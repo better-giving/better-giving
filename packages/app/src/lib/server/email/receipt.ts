@@ -2,7 +2,7 @@ import { receipt } from '@better-giving/emails';
 import { renderEmail } from '@better-giving/emails/render';
 import { TRIBUTE_KIND_LABELS, type TributeKind } from '@better-giving/form/v1';
 import { IDENTITY_FOLD } from '@better-giving/operator/setup-folds';
-import type { OrgProfile } from '../db/schema';
+import type { OrgProfile, RecurringInterval } from '../db/schema';
 import { listFields, profileForReceipt, type ReceiptField } from '../org/receipt-fields';
 import type { RenderedEmail } from './provider';
 
@@ -86,6 +86,8 @@ export interface ReceiptInput {
 	 * match sentence that links to it; absent, it carries none.
 	 */
 	readonly giftPageUrl?: string;
+	/** how often the gift repeats, for the sentence on cancelling it; absent on a one-time gift. */
+	readonly repeats?: RecurringInterval;
 }
 
 /**
@@ -283,7 +285,8 @@ export async function renderReceipt(input: ReceiptInput): Promise<ReceiptResult>
 				program: input.program,
 				crypto: input.crypto,
 				...(input.pledge === undefined ? {} : { pledge: input.pledge }),
-				...(input.giftPageUrl === undefined ? {} : { giftPageUrl: input.giftPageUrl })
+				...(input.giftPageUrl === undefined ? {} : { giftPageUrl: input.giftPageUrl }),
+				...(input.repeats === undefined ? {} : { repeats: input.repeats })
 			})
 		)
 	};

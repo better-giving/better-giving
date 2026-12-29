@@ -33,6 +33,7 @@ export default function Receipt() {
 		tribute: { label: 'In memory of', honoree: 'Margaret Chen' },
 		program: 'Clean water',
 		crypto: null,
-		giftPageUrl: 'https://giving.example.org/gift/7Qk3-mVx9Lr2NpA4'
+		giftPageUrl: 'https://giving.example.org/gift/7Qk3-mVx9Lr2NpA4',
+		repeats: 'monthly'
 	}).node;
 }
