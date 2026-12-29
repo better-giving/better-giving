@@ -8,6 +8,7 @@ import {
 	parseOrgDetails,
 	parseOrgProfile,
 	parseOrgLinks,
+	parseOrgReceiptMessage,
 	type OrgProfileFormValues,
 	type ParsedOrgProfile
 } from './org-input';
@@ -17,7 +18,8 @@ import {
 	removeOrgProfileLogo,
 	saveOrgProfile,
 	updateOrgDetails,
-	updateOrgLinks
+	updateOrgLinks,
+	updateOrgReceiptMessage
 } from './queries';
 import { rejectionCode } from '$lib/server/db/rejection.testing';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
@@ -196,6 +198,13 @@ describe('a save of one block', () => {
 		if (!read.ok) throw new Error(JSON.stringify(read.errors));
 		return read.value;
 	};
+	const message = () => {
+		const body = new FormData();
+		body.set('receipt_message', 'Come in May.');
+		const read = parseOrgReceiptMessage(body);
+		if (!read.ok) throw new Error(JSON.stringify(read.errors));
+		return read.value;
+	};
 	const links = () => {
 		const body = new FormData();
 		body.set('website', 'hope.example');
@@ -212,9 +221,9 @@ describe('a save of one block', () => {
 		});
 		await run(
 			stmt(
-				'update org_profile set deductibility_statement = ?, website = ?',
-				'Gifts to this charity are tax-exempt.',
-				'https://old.example'
+				`update org_profile set deductibility_statement = ?, receipt_message = 'Come in March.',
+					 website = 'https://old.example'`,
+				'Gifts to this charity are tax-exempt.'
 			)
 		);
 		const row = await readOrgProfile(db);
@@ -237,6 +246,11 @@ describe('a save of one block', () => {
 				country: 'Kenya',
 				brandColour: '#1f6feb'
 			}
+		],
+		[
+			'the receipt message',
+			(at: Date) => updateOrgReceiptMessage(db, at, message()),
+			{ receiptMessage: 'Come in May.' }
 		],
 		[
 			'the website and social links',

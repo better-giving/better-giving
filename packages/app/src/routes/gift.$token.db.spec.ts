@@ -1,8 +1,10 @@
 import { createStaticHandler, type LoaderFunction } from 'react-router';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 import { markFiled, markMatched, nameEmployer, voidMatch } from '$lib/server/matching/match';
+import { soleProcessor } from '$lib/server/payments/processors.testing';
+import { type PaymentResult, type RecurringGiftEnd, refusing } from '$lib/server/payments/provider';
 import { createDeferredWork, type DeferredWork } from '$lib/server/runtime/deferred';
 import { readEnv } from '$lib/server/runtime/env';
 import { specRateLimiters } from '$lib/server/runtime/rate-limiter.testing';
@@ -18,8 +20,9 @@ import * as giftPage from './gift.$token';
 // answer. the action is called directly, as ./forgot.db.spec.ts calls its own: no `middleware` sits
 // above this route, and `queryRoute` drops the status a refusal carries.
 //
-// the mailer is the one thing stubbed: the pack is the write's after-response work, and the
-// assertion worth having is that it went to this gift's donor.
+// the mailer is stubbed because the pack is the write's after-response work, and the assertion worth
+// having is that it went to this gift's donor. the processor is stubbed at the port, so a case can
+// script what a cancel is answered with and read which subscription it named.
 
 type Message = { to: string; subject: string; html: string; text: string };
 
@@ -34,8 +37,35 @@ vi.mock('$lib/server/email/factory', () => ({
 	})
 }));
 
+const rail = vi.hoisted(() => ({
+	/** the subscriptions a cancel named, in order. */
+	cancelled: [] as string[],
+	/** what each cancel is answered with, in order; the last one answers every later cancel. */
+	answers: [] as PaymentResult<RecurringGiftEnd>[]
+}));
+
+vi.mock('$lib/server/payments/factory', async (original) => {
+	const real = await original<typeof import('$lib/server/payments/factory')>();
+	return {
+		...real,
+		createPaymentProviders: (source: unknown) => ({
+			...soleProcessor({
+				...refusing('stripe', 'internal_error', 'not part of this page'),
+				async cancelRecurringGift(id: string) {
+					rail.cancelled.push(id);
+					const answer = rail.answers.length > 1 ? rail.answers.shift() : rail.answers[0];
+					if (answer === undefined) throw new Error('no cancel was scripted');
+					return answer;
+				}
+			}),
+			unset: real.createPaymentProviders(source).unset
+		})
+	};
+});
+
 const OWN = 'https://give.example';
 const CONTACT_ID = '019fba00-0000-7000-8000-000000000001';
+const FORM_ID = 'frm_giftpage1';
 const STAFF = '01HSTAFFMEMBER000000000001';
 const REASON = 'Duplicate of an earlier claim 5521';
 const T0 = new Date('2026-11-12T12:00:00.000Z');
@@ -46,7 +76,8 @@ const env = {
 	SMTP_HOST: 'smtp.example.org',
 	SMTP_USERNAME: 'apikey',
 	SMTP_PASSWORD: 'mail-secret',
-	MAIL_FROM: 'giving@example.org'
+	MAIL_FROM: 'giving@example.org',
+	STRIPE_SECRET_KEY: 'sk_test_notarealkey'
 } as Env;
 
 let db: Db;
@@ -88,8 +119,61 @@ async function gift(settled = true): Promise<{ donationId: string; token: string
 	return { donationId, token };
 }
 
+const NEXT_CHARGE = new Date(Date.now() + 14 * DAY_MS);
+const STOPPED_AT = new Date('2026-11-20T09:30:00.000Z');
+
+/** a gift that is a charge of a repeating one, standing at `status`. */
+async function repeating(
+	status: 'active' | 'lapsed' | 'cancelled' = 'active',
+	nextChargeAt = NEXT_CHARGE
+): Promise<{ donationId: string; token: string; planId: string; subscription: string }> {
+	const given = await gift();
+	const planId = fresh();
+	const subscription = `sub_${planId}`;
+	await run(
+		stmt(
+			`insert into recurring_plan (id, contact_id, form_id, amount_minor, currency, interval,
+			                             status, provider, provider_subscription_id,
+			                             provider_customer_id, started_at, next_charge_at, ended_at,
+			                             created_at, updated_at)
+			 values (?, ?, ?, 15500, 'USD', 'monthly', ?, 'stripe', ?, 'cus_giftpage', ?, ?, ?, 0, 0)`,
+			planId,
+			CONTACT_ID,
+			FORM_ID,
+			status,
+			subscription,
+			T0.getTime(),
+			status === 'active' ? nextChargeAt.getTime() : null,
+			status === 'active' ? null : T0.getTime()
+		)
+	);
+	await run(stmt('update donation set recurring_id = ? where id = ?', planId, given.donationId));
+	return { ...given, planId, subscription };
+}
+
+const ended = (endedAt = STOPPED_AT): PaymentResult<RecurringGiftEnd> => ({
+	ok: true,
+	value: { providerGiftId: 'sub', endedAt }
+});
+
+const planStatus = async (planId: string) =>
+	(await first<{ status: string }>(stmt('select status from recurring_plan where id = ?', planId)))
+		?.status;
+
 beforeAll(async () => {
 	db = createDb(client);
+	const fund = await first<{ id: string }>(
+		stmt(`select id from account where is_postable = 1 and code = '4110'`)
+	);
+	await run(
+		stmt(
+			`insert into form (id, name, status, revenue_account_id, currency, min_minor, max_minor,
+			                   suggested_amounts, allowed_origins, created_at, updated_at)
+			 values (?, 'General Fund', 'live', ?, 'USD', 500, 1000000, '[]', '[]', 0, 0)`,
+			FORM_ID,
+			fund?.id ?? ''
+		)
+	);
 	await run(
 		stmt(
 			`insert into contact (id, kind, display_name, primary_email, created_at, updated_at)
@@ -112,10 +196,14 @@ const handler = createStaticHandler([
 
 type LoaderData = Route.ComponentProps['loaderData'];
 
-async function visit(token: string, on: Env = env): Promise<{ status: number; data: LoaderData }> {
+async function visit(
+	token: string,
+	on: Env = env,
+	search = ''
+): Promise<{ status: number; data: LoaderData }> {
 	const answered = await queryDocument(
 		handler,
-		new Request(`${OWN}/gift/${token}`),
+		new Request(`${OWN}/gift/${token}${search}`),
 		requestContext({ env: on, deferred: createDeferredWork(), client })
 	);
 	return {
@@ -219,6 +307,57 @@ describe('the page', () => {
 		expect((await visit(token, { ...env, BETTER_AUTH_URL: OWN })).data).toMatchObject({
 			gift: { reminderPromised: true }
 		});
+	});
+});
+
+describe('the repeating gift', () => {
+	it('is none on a one-time gift', async () => {
+		const { token } = await gift();
+		expect((await visit(token)).data).toMatchObject({ commitment: null });
+	});
+
+	it('is what each charge takes and when the next one falls, with no id of its own', async () => {
+		const { token, planId, subscription } = await repeating();
+		const { data } = await visit(token);
+		expect(data).toMatchObject({
+			commitment: {
+				status: 'active',
+				interval: 'monthly',
+				amountMinor: 15500,
+				currency: 'USD',
+				nextChargeAt: NEXT_CHARGE,
+				unreachable: false
+			}
+		});
+		for (const id of [planId, subscription, 'cus_giftpage', 'stripe']) {
+			expect(serialized(data)).not.toContain(id);
+		}
+	});
+
+	it('is not cancellable here where its processor has no keys', async () => {
+		const { token } = await repeating();
+		const keyless = { ...env, STRIPE_SECRET_KEY: undefined } as unknown as Env;
+		expect((await visit(token, keyless)).data).toMatchObject({
+			commitment: { unreachable: true }
+		});
+	});
+
+	it('names no next charge once the stored day has passed with nothing settled', async () => {
+		const { token } = await repeating('active', new Date(Date.now() - DAY_MS));
+		expect((await visit(token)).data).toMatchObject({
+			commitment: { status: 'active', nextChargeAt: null }
+		});
+	});
+
+	it('is asked about on the page only where the address asks, and a visit cancels nothing', async () => {
+		const { token, planId } = await repeating();
+		rail.cancelled.length = 0;
+		expect((await visit(token)).data).toMatchObject({ confirmCancel: false });
+		expect((await visit(token, env, '?confirm=cancel')).data).toMatchObject({
+			confirmCancel: true
+		});
+		expect(rail.cancelled).toEqual([]);
+		expect(await planStatus(planId)).toBe('active');
 	});
 });
 
@@ -366,6 +505,98 @@ describe('marking it filed', () => {
 	});
 });
 
+describe('cancelling the repeating gift', () => {
+	beforeEach(() => {
+		rail.cancelled.length = 0;
+		rail.answers = [ended()];
+	});
+
+	it.each(['active', 'lapsed'] as const)(
+		'stops the %s gift this one is a charge of',
+		async (at) => {
+			const mine = await repeating(at);
+			const other = await repeating();
+			const answered = await post(mine.token, { intent: 'cancel' });
+			expect(answered).toMatchObject({ status: 200, data: { done: 'cancel' } });
+			expect(rail.cancelled).toEqual([mine.subscription]);
+			expect(await planStatus(mine.planId)).toBe('cancelled');
+			expect(await planStatus(other.planId)).toBe('active');
+			expect((await visit(mine.token)).data).toMatchObject({
+				commitment: { status: 'cancelled', nextChargeAt: null }
+			});
+		}
+	);
+
+	it('is aimed by the token alone, whatever ids the body carries', async () => {
+		const mine = await repeating();
+		const other = await repeating();
+		await post(mine.token, { intent: 'cancel', id: other.planId, token: other.token });
+		expect(rail.cancelled).toEqual([mine.subscription]);
+		expect(await planStatus(other.planId)).toBe('active');
+	});
+
+	it('answers a gift already stopped as cancelled, asking the processor nothing', async () => {
+		const { token } = await repeating('cancelled');
+		expect(await post(token, { intent: 'cancel' })).toMatchObject({
+			status: 200,
+			data: { done: 'cancel' }
+		});
+		expect(rail.cancelled).toEqual([]);
+	});
+
+	it('answers a gift the processor no longer holds as cancelled', async () => {
+		const { token, planId } = await repeating();
+		rail.answers = [{ ok: false, reason: 'not_found', detail: 'no such subscription' }];
+		expect(await post(token, { intent: 'cancel' })).toMatchObject({ data: { done: 'cancel' } });
+		expect(await planStatus(planId)).toBe('cancelled');
+	});
+
+	it.each([
+		['unreachable', 'unreached'],
+		['invalid_request', 'refused'],
+		['not_configured', 'refused']
+	] as const)(
+		'answers a processor’s %s as %s, its words logged and never shown, and stops nothing',
+		async (reason, failed) => {
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			onTestFinished(() => logged.mockRestore());
+			const { token, planId } = await repeating();
+			rail.answers = [{ ok: false, reason, detail: 'Stripe refused key 4471' }];
+			const answered = await post(token, { intent: 'cancel' });
+			expect(answered.status).toBe(500);
+			expect(answered.data).toMatchObject({ intent: 'cancel', failed });
+			expect(JSON.stringify(answered.data)).not.toContain('4471');
+			expect(logged.mock.calls.flat().join(' ')).toContain('4471');
+			expect(await planStatus(planId)).toBe('active');
+		}
+	);
+
+	// an end date the column refuses is the write that fails, as stop.db.spec.ts in
+	// $lib/server/recurring provokes it.
+	it('writes the end on a second ask where the first could not', async () => {
+		const { token, planId } = await repeating();
+		rail.answers = [ended(new Date('not a date')), ended()];
+		expect(await post(token, { intent: 'cancel' })).toMatchObject({ data: { done: 'cancel' } });
+		expect(await planStatus(planId)).toBe('cancelled');
+	});
+
+	it('never says cancelled where the end could not be written', async () => {
+		const { token } = await repeating();
+		rail.answers = [ended(new Date('not a date'))];
+		const answered = await post(token, { intent: 'cancel' });
+		expect(answered.status).toBe(500);
+		expect(answered.data).toMatchObject({ intent: 'cancel', failed: 'unrecorded' });
+	});
+
+	it('is a 404 on a one-time gift, and for a token no gift holds', async () => {
+		const { token } = await gift();
+		for (const at of [token, 'zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz']) {
+			expect((await post(at, { intent: 'cancel' })).status).toBe(404);
+		}
+		expect(rail.cancelled).toEqual([]);
+	});
+});
+
 describe('a post', () => {
 	it('is refused from another origin before anything is written', async () => {
 		const { donationId, token } = await gift();
@@ -399,7 +630,7 @@ describe('a post', () => {
 		expect('init' in answer ? answer.init?.status : 200).toBe(400);
 	});
 
-	it('is a 400 when it names neither intent', async () => {
+	it('is a 400 when it names no intent of the page’s', async () => {
 		const { token } = await gift();
 		expect((await post(token, { intent: 'matched' })).status).toBe(400);
 	});

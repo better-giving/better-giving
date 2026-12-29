@@ -38,7 +38,7 @@ import {
 import type { PaymentStatus } from '../db/schema';
 import { majorText, readPlainAmount } from '../../forms/amounts.ts';
 import { redact, redactPublicId } from '../../redact.ts';
-import { DONATION_METADATA_KEY, INTERVAL_METADATA_KEY, refusing } from './provider.ts';
+import { DONATION_METADATA_KEY, INTERVAL_METADATA_KEY, isRetryable, refusing } from './provider.ts';
 import type {
 	AccountChargeability,
 	CoinValue,
@@ -390,11 +390,11 @@ const RECURRING_PRODUCT_TYPE = 'SERVICE';
 /**
  * what PayPal records against a commitment this deployment stopped.
  *
- * it appears on PayPal's own dashboard beside the subscription and nowhere a donor reads, so it is
- * written for the operator reconciling one. not matched on, so it is safe to reword — and it says
- * nothing about the gift, because nothing a donor typed may reach a processor.
+ * it stands on PayPal's own dashboard beside the subscription, and PayPal does not say who else is
+ * shown it, so it reads right to an operator and to the donor. not matched on, so it is safe to
+ * reword — and it says nothing about the gift, because nothing a donor typed may reach a processor.
  */
-const CANCEL_REASON = 'Stopped from this organization’s better-giving dashboard.';
+const CANCEL_REASON = 'Stopped on this organization’s better-giving site.';
 
 /** the address a deployment with no `PAYPAL_API_URL` calls. */
 export const PAYPAL_DEFAULT_API_URL = 'https://api-m.paypal.com';
@@ -2141,14 +2141,18 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 		/**
 		 * stops a repeating gift at PayPal, effective at once.
 		 *
-		 * no `PayPal-Request-Id`, and the API takes none on this call: a cancel is a state change into
-		 * a state it is already in on the second attempt, which is what makes the operator's button
-		 * safe to press twice without one.
+		 * no `PayPal-Request-Id`, and the API takes none on this call. a second cancel is refused, 422
+		 * `SUBSCRIPTION_STATUS_INVALID`, since PayPal cancels only an active or a suspended subscription
+		 * (`subscriptions.cancel-422` in
+		 * https://github.com/paypal/paypal-rest-api-specifications/blob/main/openapi/billing_subscriptions_v1.json),
+		 * so a 422 is settled by reading the subscription back: one that has ended is the stop that was
+		 * asked for, dated by PayPal. that is what makes the button safe to press again after an answer
+		 * was lost. a read that failed and is worth making again (`isRetryable`) is the failure
+		 * reported, since the 422 alone does not say whether the gift has ended.
 		 *
-		 * the date is this deployment's clock because PayPal answers `204 No Content` — there is no
-		 * `status_update_time` on the answer to take, and reading the subscription back for one would
-		 * be a second call for a figure the first already fixed. `RecurringGiftEnd.endedAt` in
-		 * ./provider.ts is written for exactly that.
+		 * where the cancel lands the date is this deployment's clock: PayPal answers `204 No Content`,
+		 * with no `status_update_time` to take, and reading the subscription back for one would be a
+		 * second call for a figure the first already fixed.
 		 */
 		async cancelRecurringGift(providerGiftId: string): Promise<PaymentResult<RecurringGiftEnd>> {
 			try {
@@ -2161,6 +2165,16 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 
 				return { ok: true, value: { providerGiftId, endedAt: new Date() } };
 			} catch (error) {
+				if (error instanceof ApiError && error.statusCode === 422) {
+					const read = await readCommitment(providerGiftId, 'commitment', null);
+					if (read.ok && read.value.state === 'ended') {
+						return {
+							ok: true,
+							value: { providerGiftId, endedAt: read.value.endedAt ?? new Date() }
+						};
+					}
+					if (!read.ok && isRetryable(read.reason)) return read;
+				}
 				return classify(error);
 			}
 		},

@@ -1,6 +1,6 @@
 /**
  * the coin's name without the `(network)` it ends on, where that names this payment's network: the
- * network has a row of its own.
+ * network is stated apart from it.
  */
 export function withoutNetwork(coinName: string, network: string): string {
 	const bracketed = ` (${network})`;

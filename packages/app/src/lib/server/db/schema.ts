@@ -1854,10 +1854,10 @@ export const payment = sqliteTable(
 		 *
 		 * text, and never `real` or an integer: a coin amount has up to eighteen decimal places
 		 * and no fixed minor unit, so an integer column has no scale to agree on across coins and
-		 * a float column silently rounds the last digits a receipt quotes. it is never summed,
-		 * compared or booked in SQL — the books hold `amount_minor`, the dollar value at arrival —
-		 * so text costs nothing a query needs. canonical means one spelling per number (no
-		 * leading or trailing zeros, no exponent, no sign), so two rows naming the same amount
+		 * a float column silently rounds the last digits the gifts list and its export show. it is
+		 * never summed, compared or booked in SQL — the books hold `amount_minor`, the dollar value
+		 * at arrival — so text costs nothing a query needs. canonical means one spelling per number
+		 * (no leading or trailing zeros, no exponent, no sign), so two rows naming the same amount
 		 * store the same bytes; `payment_coin_amount_canonical_check` below holds that.
 		 */
 		coinAmount: text('coin_amount'),
@@ -2464,6 +2464,13 @@ export const orgProfile = sqliteTable(
 		 */
 		logoImageId: text('logo_image_id').references(() => image.id),
 		bannerImageId: text('banner_image_id').references(() => image.id),
+		/**
+		 * what the charity says to its donors at the top of every receipt, plain text with its line
+		 * breaks, in place of the standard thank-you; null for none. its length and its blanks are the
+		 * parse's (`readReceiptMessage` in `@better-giving/operator/console/org-rules`): drizzle-kit
+		 * generates a check added here as a table rebuild.
+		 */
+		receiptMessage: text('receipt_message'),
 		/**
 		 * the organization's own website, `https:`; null for none. its shape is the parse's
 		 * (`readWebsite` in `@better-giving/operator/console/social-links`): drizzle-kit generates a

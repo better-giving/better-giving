@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "13c1b6fe-29af-41aa-b12f-ffa7101c9b77",
+  "id": "45eaec9d-92e0-4124-9d24-8e3fd54f5494",
   "prevId": "5e8a5837-6bc5-467a-b960-2d69b9d58fef",
   "tables": {
     "account": {
@@ -2242,8 +2242,8 @@
           "notNull": false,
           "autoincrement": false
         },
-        "website": {
-          "name": "website",
+        "receipt_message": {
+          "name": "receipt_message",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

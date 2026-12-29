@@ -162,6 +162,7 @@ export async function sendReceipt(
 			// gap in it — which is the refusal this function's own header describes, and the backlog
 			// below is what it leaves behind.
 			org: await readOrgProfile(deps.db),
+			donationId: target.donationId,
 			donorName: target.donorName,
 			contribution: target.contribution,
 			goodsOrServices:

@@ -71,7 +71,7 @@ async function storedProfile() {
 	return first<Record<string, unknown>>(
 		stmt(
 			`select legal_name, tax_id, address_line1, address_line2, city, region, postal_code, country,
-			 brand_colour, website, social_links, logo_image_id
+			 brand_colour, social_links, logo_image_id, receipt_message, website
 			 from org_profile`
 		)
 	);
@@ -126,6 +126,14 @@ async function saveSocial(boxes: Partial<typeof SOCIAL>) {
 		deployer,
 		{ ...SOCIAL, ...boxes, __version__: await drawnVersion() },
 		'settings-social'
+	);
+}
+
+async function saveMessage(typed: string) {
+	return post(
+		deployer,
+		{ receipt_message: typed, __version__: await drawnVersion() },
+		'settings-receipt-message'
 	);
 }
 
@@ -257,6 +265,38 @@ describe('saving the organization’s details', () => {
 	});
 });
 
+describe('saving the receipt message', () => {
+	it('stores it with its line breaks and leaves every other column', async () => {
+		const before = await storedProfile();
+
+		// a posted textarea ends its lines with two characters.
+		const response = await saveMessage('  Forty families eat here.\r\n\r\nCome in March.\r\n');
+
+		expect(response.status).toBe(303);
+		expect(await storedProfile()).toEqual({
+			...before,
+			receipt_message: 'Forty families eat here.\n\nCome in March.'
+		});
+	});
+
+	it('goes back to the standard thank-you when its box is emptied', async () => {
+		await saveMessage('Come in March.');
+		await saveMessage('  ');
+
+		expect((await storedProfile())?.receipt_message).toBeNull();
+	});
+
+	it('takes 500 characters, and refuses more, saying how much to cut', async () => {
+		expect((await saveMessage('a'.repeat(500))).status).toBe(303);
+
+		const response = await saveMessage('b'.repeat(512));
+
+		expect(response.status).toBe(400);
+		expect((await refusal(response)).receipt_message).toEqual(['Cut 12 characters.']);
+		expect((await storedProfile())?.receipt_message).toBe('a'.repeat(500));
+	});
+});
+
 describe('saving the website and social media', () => {
 	it('stores the website and each platform’s link and leaves every other column', async () => {
 		const before = await storedProfile();
@@ -315,6 +355,7 @@ describe('saving the website and social media', () => {
 
 type Drawn = {
 	details: Record<string, string>;
+	message: Record<string, string>;
 	social: Record<string, string>;
 	logo: { id: string; src: string } | null;
 	saved: string | null;
@@ -330,7 +371,8 @@ describe('what the screen is drawn from', () => {
 	it('seeds every box each block states, an empty one as empty', async () => {
 		await run(
 			stmt(
-				`update org_profile set brand_colour = '#1f6feb', website = 'https://riverbank.example',
+				`update org_profile set brand_colour = '#1f6feb', receipt_message = 'Come in March.',
+				 website = 'https://riverbank.example',
 				 social_links = '[{"platform":"x","href":"https://x.com/riverbank"}]'`
 			)
 		);
@@ -348,6 +390,7 @@ describe('what the screen is drawn from', () => {
 			country: 'US',
 			brand_colour: '#1f6feb'
 		});
+		expect(read.message).toEqual({ receipt_message: 'Come in March.' });
 		// each box draws the scheme itself.
 		expect(read.social).toEqual({
 			...SOCIAL,
@@ -368,6 +411,7 @@ describe('what the screen is drawn from', () => {
 
 	it.each([
 		['details', () => saveDetails({})],
+		['message', () => saveMessage('Come in March.')],
 		['social', () => saveSocial({})]
 	])('names the %s save that just landed, once, on the page it lands on', async (block, save) => {
 		const saved = await save();

@@ -3,6 +3,7 @@
 
 export { type CurrencyUnit, formatDate, formatDateTime, formatMoney } from './format';
 export type { EmailTemplate } from './template';
+export { type AddressParts, addressLine } from './templates/address';
 export { giftAmountRows } from './templates/gift-amount';
 export * as adminAlert from './templates/admin-alert';
 export * as cryptoPending from './templates/crypto-pending';

@@ -30,6 +30,7 @@ const ORG: OrgProfile = {
 	socialLinks: [],
 	logoImageId: null,
 	bannerImageId: null,
+	receiptMessage: null,
 	website: null
 };
 
@@ -45,6 +46,7 @@ const CONTRIBUTION: ReceiptContribution = {
 function input(overrides: Partial<ReceiptInput> = {}): ReceiptInput {
 	return {
 		org: ORG,
+		donationId: '0198c2f4-7d3a-7c11-9e52-3b8a6f0d41c7',
 		donorName: 'Ada Lovelace',
 		contribution: CONTRIBUTION,
 		goodsOrServices: { kind: 'none' },
@@ -208,7 +210,7 @@ describe('renderReceipt — when it refuses', () => {
 	});
 
 	// a negative figure is the same contradiction from the other side, and would print a
-	// negative "value of what you received".
+	// negative estimated fair market value.
 	it('refuses a negative fair market value', async () => {
 		const result = await renderReceipt(
 			input({ contribution: { ...CONTRIBUTION, nonDeductibleMinor: -100 } })
@@ -219,7 +221,7 @@ describe('renderReceipt — when it refuses', () => {
 
 	/**
 	 * more received than paid is not a contribution, and nothing else refuses it: the receipt
-	 * prints a payment with a larger "value of what you received" beside it, under a disclosure
+	 * prints a payment with a larger estimated fair market value under it, over a disclosure
 	 * explaining that the deductible part is the excess of the first over the second.
 	 */
 	it('refuses a fair market value larger than the payment', async () => {
@@ -248,40 +250,29 @@ describe('renderReceipt — when it refuses', () => {
 	});
 
 	/**
-	 * a fee larger than the payment it was added to is a donation row contradicting itself, and
-	 * nothing upstream stops it: `donation_fee_minor_check` asserts only `>= 0`, and the schema
-	 * carries no cross-column check by design. the same shape as the fair market value refusal
-	 * above, from the other column.
+	 * a fee that leaves no donation under it is a donation row contradicting itself, and nothing
+	 * upstream stops it: `donation_fee_minor_check` asserts only `>= 0`, and the schema carries no
+	 * cross-column check by design. printed, it would state a donation of zero or less.
 	 */
-	it('refuses a covered fee larger than the payment', async () => {
+	it.each([
+		{ size: 'larger than', coveredFeeMinor: 6_000 },
+		{ size: 'equal to', coveredFeeMinor: 5_000 }
+	])('refuses a covered fee $size the payment', async ({ coveredFeeMinor }) => {
 		const result = await renderReceipt(
-			input({ contribution: { ...CONTRIBUTION, totalMinor: 5_000, coveredFeeMinor: 6_000 } })
+			input({ contribution: { ...CONTRIBUTION, totalMinor: 5_000, coveredFeeMinor } })
 		);
 		if (result.ok) throw new Error('a receipt was rendered over a self-contradicting gift');
 		expect(result.reason).toBe('covered_fee_inconsistent');
 		expect(result.detail).toContain('donation.fee_minor');
-		// the reason is the record, not what the record would have printed — nothing on the
-		// document breaks the payment down, so a detail claiming a figure would come out wrong and
-		// send whoever reads it looking for a line that is not there.
-		expect(result.detail).not.toContain('negative');
-	});
-
-	// equal is not refused and is not nonsense either: it is a payment that was all fee, which the
-	// books can hold and the receipt can state as the total it was.
-	it('allows a covered fee equal to the payment', async () => {
-		const result = await renderReceipt(
-			input({ contribution: { ...CONTRIBUTION, totalMinor: 5_000, coveredFeeMinor: 5_000 } })
-		);
-		expect(result.ok).toBe(true);
 	});
 });
 
 describe('renderReceipt — the employer match note', () => {
 	const URL = 'https://giving.example.org/gift/7Qk3-mVx9Lr2NpA4';
 
-	it('hands the gift page to the template, which closes on the note', async () => {
+	it('hands the gift page to the template, which carries the note', async () => {
 		const message = await rendered({ giftPageUrl: URL });
-		expect(message.text).toContain(`this gift's date and amount: ${URL}`);
+		expect(message.text).toContain(`is on your gift page: ${URL}`);
 		expect(message.html).toContain(`<a href="${URL}"`);
 	});
 

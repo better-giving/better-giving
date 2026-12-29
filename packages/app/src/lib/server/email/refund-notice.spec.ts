@@ -25,6 +25,7 @@ const ORG: OrgProfile = {
 	socialLinks: [],
 	logoImageId: null,
 	bannerImageId: null,
+	receiptMessage: null,
 	website: null
 };
 

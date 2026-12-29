@@ -7,7 +7,8 @@ import type {
 	OptionalOrgField,
 	ParsedOrgDetails,
 	ParsedOrgProfile,
-	ParsedOrgLinks
+	ParsedOrgLinks,
+	ParsedOrgReceiptMessage
 } from './org-input';
 
 // every read and write of `org_profile`, so the table object never leaves this module — the same
@@ -94,9 +95,9 @@ export function orgProfileOf(rows: readonly OrgProfile[]): OrgProfile | null {
  * function preserves rather than states: nothing posts it (./org-input.ts), a fork writes it on
  * its own deployment and ./deductibility.ts is what reads it — so naming it in the set would clear
  * a fork's own wording on the next identity save. its absence from `set` is what leaves it alone,
- * and an INSERT here leaves it null, which reads as the standard wording. `website` and
- * `logo_image_id` have writes of their own below, the second because a photo it replaces is freed
- * with it.
+ * and an INSERT here leaves it null, which reads as the standard wording. `receipt_message`,
+ * `website` and `logo_image_id` have writes of their own below, the last because a photo it
+ * replaces is freed with it.
  *
  * `created_at` is left out of the update on purpose — it is the system time of the first
  * save and an upsert that refreshed it would erase when this deployment was set up.
@@ -216,15 +217,31 @@ export async function updateOrgDetails(
 	return written.length > 0 ? 'saved' : 'stale';
 }
 
-/** the website and social links, which need an existing profile with a legal name. */
-export async function updateOrgLinks(
+export function updateOrgLinks(
 	db: Db,
 	version: Date,
 	{ website, socialLinks }: ParsedOrgLinks
 ): Promise<OrgSave> {
+	return updateSavedProfile(db, version, { website, socialLinks });
+}
+
+export function updateOrgReceiptMessage(
+	db: Db,
+	version: Date,
+	{ receiptMessage }: ParsedOrgReceiptMessage
+): Promise<OrgSave> {
+	return updateSavedProfile(db, version, { receiptMessage });
+}
+
+/** a block that needs a saved profile with a legal name, written where the row is at `version`. */
+async function updateSavedProfile(
+	db: Db,
+	version: Date,
+	columns: Partial<Pick<OrgProfile, 'socialLinks' | 'website' | 'receiptMessage'>>
+): Promise<OrgSave> {
 	const written = await db
 		.update(orgProfile)
-		.set({ website, socialLinks, updatedAt: new Date(Math.max(Date.now(), version.getTime() + 1)) })
+		.set({ ...columns, updatedAt: new Date(Math.max(Date.now(), version.getTime() + 1)) })
 		.where(and(eq(orgProfile.id, ORG_PROFILE_ID), eq(orgProfile.updatedAt, version)))
 		.returning({ id: orgProfile.id });
 	if (written.length > 0) return 'saved';
