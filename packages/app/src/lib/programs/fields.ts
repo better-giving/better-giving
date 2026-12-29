@@ -24,10 +24,6 @@
 export const PROGRAM_TEXT_FIELDS = ['name', 'description', 'goal_mode', 'goal_minor'] as const;
 export type ProgramInputField = (typeof PROGRAM_TEXT_FIELDS)[number];
 
-/** no goal, one amount, or one that moves up as gifts come in: what `goal_mode` posts. */
-export const PROGRAM_GOAL_MODES = ['none', 'fixed', 'smart'] as const;
-export type ProgramGoalMode = (typeof PROGRAM_GOAL_MODES)[number];
-
 /**
  * what each box is called on a screen.
  *

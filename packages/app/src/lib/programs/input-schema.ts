@@ -1,6 +1,6 @@
 import { z } from 'zod';
+import { GOAL_MODES, type GoalMode } from '$lib/forms/goal-modes';
 import { MAX_FORM_NAME, readGoal } from '$lib/forms/input-schema';
-import { PROGRAM_GOAL_MODES, type ProgramGoalMode } from './fields';
 
 // what one box of a cause may hold, in the one place a server parser and a browser may both import
 // from.
@@ -74,14 +74,14 @@ export const PROGRAM_FIELD_RULES = {
 			error: `must be at most ${MAX_PROGRAM_DESCRIPTION} characters`
 		})
 		.prefault(''),
-	goal_mode: z.enum(PROGRAM_GOAL_MODES, { error: REQUIRED }),
+	goal_mode: z.enum(GOAL_MODES, { error: REQUIRED }),
 	/** the fixed goal's amount, held to `fixedGoalRule` and to nothing under another goal. */
 	goal_minor: z.string().trim().prefault('')
 } as const;
 
 /** a fixed goal needs an amount, held to a donation form's own goal rule. */
 export const fixedGoalRule: z.core.CheckFn<{
-	readonly goal_mode: ProgramGoalMode;
+	readonly goal_mode: GoalMode;
 	readonly goal_minor: string;
 }> = (ctx) => {
 	const { goal_mode, goal_minor } = ctx.value;

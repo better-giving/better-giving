@@ -640,6 +640,35 @@ describe('settleDelivery() — the receipt for a collection', () => {
 		expect(gift?.receiptSentAt).not.toBeNull();
 	});
 
+	it('says on the receipt for every charge where the donor cancels', async () => {
+		const mail = mailer();
+		const metadata = commitmentMetadata({ [INTERVAL_METADATA_KEY]: 'yearly' });
+		const first = { event: collectionEvent(), notice: notice(), settlement: settlement() };
+
+		for (const charge of [first, secondCollection]) {
+			await settleDelivery(
+				deps({
+					email: mail.port,
+					giftOrigin: { origin: 'https://give.example.org', pinned: true },
+					provider: provider({
+						verify: { ok: true, value: charge.event },
+						gift: { ok: true, value: { ...charge.notice, metadata } },
+						settled: { ok: true, value: charge.settlement }
+					})
+				}),
+				DELIVERY
+			);
+		}
+
+		const receipts = mail.sent.filter((m) => m.to === 'ada@example.org');
+		expect(receipts).toHaveLength(2);
+		for (const { text } of receipts) {
+			expect(text).toContain(
+				'To see or cancel your yearly gift, open your gift page: https://give.example.org/gift/'
+			);
+		}
+	});
+
 	it('sends no second receipt when the first collection is delivered again', async () => {
 		await settleDelivery(deps(), DELIVERY);
 		const [first] = await collected();

@@ -11,7 +11,7 @@
 
 /** the top-level keys of a page document (`page.content`) the database reads, and `endsAt`'s zone. */
 export const PAGE_KEYS = {
-	/** a campaign's goal, minor units of its owned settings row's currency. */
+	/** a campaign's fixed goal, minor units of its owned settings row's currency. */
 	goalMinor: 'goalMinor',
 	/** a campaign's end: the end of the chosen day, unix ms, in the setting browser's time zone. */
 	endsAt: 'endsAt',

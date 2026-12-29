@@ -1,7 +1,7 @@
 import { publishedOrigin, readAuthEnv, readPin } from '../auth/env';
 
-// where a gift page's address is built: the quote's `giftUrl`, the receipt's match note, the pack
-// and the reminder all name `{origin}/gift/{token}` through here, so the four agree.
+// where a gift page's address is built: the quote's `giftUrl`, the receipt, the pack and the
+// reminder all name `{origin}/gift/{token}` through here, so the four agree.
 
 /**
  * the origin a gift page is linked on, and whether it is the one `BETTER_AUTH_URL` pins. only a

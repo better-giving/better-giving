@@ -65,8 +65,13 @@ export function editableCard<Props extends object>(Fields: ComponentType<Props>)
 			const targets = form?.querySelectorAll<HTMLElement>(
 				'input:not([type="hidden"], [type="file"], [disabled]), textarea, select, [contenteditable="true"], button:not([disabled]), a[href]'
 			);
-			// the card can come back locked, its boxes out of reach under the pane.
-			[...(targets ?? [])].find((target) => !target.closest('[inert]'))?.focus();
+			// the card can come back locked, its boxes out of reach under the pane. and a radio group takes
+			// the focus on its checked one, where a tab into it lands.
+			[...(targets ?? [])]
+				.find(
+					(target) => !target.closest('[inert]') && !target.matches('[type="radio"]:not(:checked)')
+				)
+				?.focus();
 		}, [reset]);
 		return (
 			<CardReset.Provider

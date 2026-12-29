@@ -932,18 +932,73 @@ it('leaves the focus in the End date calendar, which stands outside its card', a
 });
 
 describe('Goal and amounts', () => {
-	it('asks how much to raise only for a fixed goal', async () => {
+	const chip = (mode: string) =>
+		card('Goal').querySelector<HTMLInputElement>(`input[value="${mode}"]`) as HTMLInputElement;
+	const choose = (mode: string) => press(chip(mode));
+	/** the screen over a campaign whose stored goal is a smart one. */
+	const smart = (): Loaded => {
+		const base = fixture();
+		return {
+			...base,
+			seeds: {
+				...base.seeds,
+				goal: { ...base.seeds.goal, boxes: { goal_mode: 'smart', goal_amount: '' } }
+			}
+		};
+	};
+
+	it('asks how much to raise only for a fixed goal, and says what a smart one does only for it', async () => {
 		await screen();
 		const goal = card('Goal');
+		const shown = () =>
+			[...goal.querySelectorAll<HTMLElement>('.adm-hint')]
+				.filter((line) => !line.hidden)
+				.map((line) => line.textContent);
+		expect(shown()).toEqual([]);
 		expect(goal.textContent).not.toContain('How much do you want to raise?');
 
-		const fixed = [...goal.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find(
-			(one) => one.value === 'fixed'
-		);
-		await press(fixed as HTMLInputElement);
-
+		await choose('fixed');
 		expect(goal.textContent).toContain('How much do you want to raise?');
-		expect(held(button('Save changes', card('Goal')))).toBe(false);
+		expect(shown()).toEqual([]);
+		expect(held(button('Save changes', goal))).toBe(false);
+
+		await choose('smart');
+		expect(goal.textContent).not.toContain('How much do you want to raise?');
+		expect(shown()).toEqual(['A smart goal starts at $100 and doubles each time gifts reach it.']);
+		expect(held(button('Save changes', goal))).toBe(false);
+	});
+
+	it('saves a smart goal, and refuses a fixed one with no amount only at the next Save', async () => {
+		await screen();
+		await choose('smart');
+		answers.push({ body: { saved: 'campaign-goal' }, drawn: smart() });
+		await press(button('Save changes', card('Goal')));
+		expect(posted[0]).toMatchObject({
+			[WHICH_FORM]: 'campaign-goal',
+			goal_mode: 'smart',
+			goal_amount: ''
+		});
+		expect(chip('smart').checked).toBe(true);
+
+		await choose('fixed');
+
+		expect(card('Goal').textContent).toContain('How much do you want to raise?');
+		expect(card('Goal').querySelector('[role="alert"]')?.textContent ?? '').toBe('');
+
+		await press(button('Save changes', card('Goal')));
+		expect(card('Goal').querySelector('[role="alert"]')?.textContent).toBe('required');
+		expect(posted).toHaveLength(1);
+	});
+
+	it('puts the focus back on the stored goal at Discard', async () => {
+		drawn = smart();
+		await screen();
+		await choose('none');
+
+		await press(button('Discard', card('Goal')));
+
+		expect(chip('smart').checked).toBe(true);
+		expect(document.activeElement).toBe(chip('smart'));
 	});
 
 	it('hides Add at five suggestions and offers it again after removing one', async () => {
