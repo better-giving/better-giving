@@ -2495,7 +2495,7 @@ form.gift-end {
 	text-wrap: balance;
 }
 
-/* a band's small uppercase label, worn with the registry's `ds-eyebrow` (lead-css), which sets its
+/* a band's small label, worn with the registry's `ds-eyebrow` (lead-css), which sets its
    type; its place and its ink are the page's. */
 .page-label {
 	margin-block-end: var(--_sp2);

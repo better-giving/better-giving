@@ -169,6 +169,7 @@ export function CopyControl({
 				aria-disabled={disabled || undefined}
 				aria-label={spoken}
 				data-done={copied !== undefined && outcome === 'copied' ? 'true' : undefined}
+				data-blocked={outcome === 'blocked' ? 'true' : undefined}
 				// ./Button.jsx's quiet small press, spelled out because this one is a plain `<button>`
 				// with a ref of its own.
 				className={

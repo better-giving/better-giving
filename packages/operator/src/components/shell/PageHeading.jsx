@@ -19,12 +19,13 @@ import { Mark } from '../status/Mark.jsx';
  *   this one last. two or more make a nested page: the pages above are drawn as links and this
  *   one's place is taken by `title`. fewer than two, or none, is a page with a sidebar entry,
  *   which draws no trail.
- * @property {ReactNode} [status] a nested page's badge about the page as a whole, kept on the
- *   title's first line however the title wraps (lead-css's `ds-lead-1lh`). not drawn on a page
+ * @property {ReactNode} [status] a nested page's badge about the page as a whole, kept beside the
+ *   title on its line (lead-css's `ds-lead-1lh`). not drawn on a page
  *   with a sidebar entry.
  * @property {ReactNode} [description] a nested page's line under the trail. not drawn on a page
  *   with a sidebar entry.
- * @property {ReactNode} [primary] the page's one primary action, a `ds-btn-primary` press or link.
+ * @property {ReactNode} [primary] the page's one primary action, a `ds-btn-primary` press or link,
+ *   or the few controls that act on a nested page as a whole, as one node.
  * @property {readonly ActionMenuItem[] | undefined} [secondary] the page's other actions. drawn as
  *   secondary buttons from 40rem; under it they leave and a More button opens them as a menu.
  * @property {readonly ActionMenuItem[] | undefined} [more] actions shown in More at every width.

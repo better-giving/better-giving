@@ -50,15 +50,17 @@
   gap: var(--ds-spacing);
   min-inline-size: 0;
 }
+/* one line, cut with an ellipsis; the heading keeps its full text */
 .ds-page-title {
   margin: 0;
   min-inline-size: 0;
   font: inherit;
   letter-spacing: 0;
-  overflow-wrap: anywhere;
-  text-wrap: wrap;
+  overflow: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-/* the status stays right beside a short name */
+/* the status stays right beside the name, whole when the name is cut */
 .ds-page-title-row > .ds-page-title {
   flex: 0 1 auto;
 }

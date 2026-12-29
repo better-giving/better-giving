@@ -1,8 +1,6 @@
-import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { Column } from '@better-giving/operator/components/shell/Layout';
 import { href } from 'react-router';
-import { QrCode } from '$lib/admin/assets/qr-code';
-import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
+import type { CrumbHandle } from '$lib/admin/crumbs';
 import {
 	GeneralCard,
 	GivingCard,
@@ -13,7 +11,7 @@ import {
 	SettingsCard
 } from '$lib/admin/page-edit/campaign-cards';
 import { EditTabs } from '$lib/admin/page-edit/edit-tabs';
-import { PublishedSwitch } from '$lib/admin/page-edit/published-switch';
+import { CampaignHeading } from '$lib/admin/page-edit/campaign-heading';
 import { DeleteCard, EndCard, UnreadablePage } from '$lib/admin/page-edit/page-presses';
 import { VideosCard } from '$lib/admin/page-edit/videos-card';
 import { screenTitle } from '$lib/admin/screen-title';
@@ -41,12 +39,13 @@ import type { Route } from './+types/_app.admin.campaigns.$pageId';
 
 // a campaign's edit page, reached from its card on the Campaigns list: three tabs —
 // General, Goal and amounts, Settings ($lib/admin/page-edit/edit-tabs.tsx) — under the
-// Published switch ($lib/admin/page-edit/published-switch.tsx), which stays above the tabs on every
+// Published switch ($lib/admin/page-edit/campaign-heading.tsx), which stays above the tabs on every
 // tab, and End campaign, or Delete campaign for one never published, at the foot of Settings. no
-// preview is drawn; Preview opens one in a tab of its own.
+// preview is drawn; Preview page opens one in a tab of its own.
 //
-// **the QR code** ($lib/admin/assets/qr-code.tsx) stands in Settings, over the end date, while the
-// campaign's address answers donors, ended or not: a code for one that does not would open nothing.
+// **Campaign link** ($lib/admin/page-edit/campaign-link.tsx), beside the switch, hands out the
+// campaign's address and its QR code while that address answers donors, ended or not: a link or a
+// code for one that does not would open nothing.
 //
 // **every Save writes the page**, a card at a time ($lib/server/pages/section-saves.ts), as each
 // press on the Videos card does ($lib/server/pages/videos.ts), and donors see it at once where the
@@ -107,27 +106,25 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	const named = {
 		name: row.name,
 		host: `${site.host}/`,
-		origin: site.origin,
 		version: row.updatedAt.getTime(),
 		status: pageStatus(row, now),
 		// only the deployer opens Payments (./_app.admin.payments._index.tsx).
 		deployer: context.get(staff).id === STAFF_USER_ID
 	};
-	if (isUnreadable(row)) return { ...named, unreadable: true as const };
-	let seeds: Awaited<ReturnType<typeof readCampaignEditSeeds>>;
+	const { address, published } = named.status;
+	let seeds: Awaited<ReturnType<typeof readCampaignEditSeeds>> | null;
 	let profile: Awaited<ReturnType<typeof readOrgProfile>>;
 	try {
 		[seeds, profile] = await Promise.all([
-			readCampaignEditSeeds(db, env, row, url.origin),
-			readOrgProfile(db)
+			isUnreadable(row) ? null : readCampaignEditSeeds(db, env, row, url.origin),
+			published && address !== null ? readOrgProfile(db) : null
 		]);
 	} catch (e) {
 		console.error(`loading campaign ${params.pageId}'s edit page failed:`, e);
 		loadFailed('This campaign');
 	}
-	const { address, published } = named.status;
 	const logoId = profile?.logoImageId ?? null;
-	const qr =
+	const link =
 		published && address !== null
 			? {
 					address: new URL(address, site).href,
@@ -136,7 +133,9 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 					logo: logoId === null ? null : imageSrc(logoId)
 				}
 			: null;
-	return { ...named, unreadable: false as const, seeds, qr };
+	return seeds === null
+		? { ...named, link, unreadable: true as const }
+		: { ...named, link, unreadable: false as const, seeds };
 }
 
 export async function action({ context, params, request }: Route.ActionArgs) {
@@ -168,7 +167,7 @@ export function clientAction({ request, serverAction }: Route.ClientActionArgs) 
 }
 
 export default function CampaignEditPage({ loaderData }: Route.ComponentProps) {
-	const { name, host, origin, version, status } = loaderData;
+	const { name, host, version, status, link } = loaderData;
 	const finish = status.endable ? (
 		<EndCard name={name} address={status.address} isPublic={status.published} version={version} />
 	) : status.deletable ? (
@@ -176,13 +175,13 @@ export default function CampaignEditPage({ loaderData }: Route.ComponentProps) {
 	) : null;
 	return (
 		<Column>
-			<div className="adm-edit-header">
-				<ScreenHeading
-					title={name}
-					status={status.ended ? <StatusWord tone="note">Ended</StatusWord> : undefined}
-				/>
-				<PublishedSwitch status={status} version={version} origin={origin} />
-			</div>
+			<CampaignHeading
+				key={status.preview}
+				name={name}
+				status={status}
+				version={version}
+				link={link}
+			/>
 			{loaderData.unreadable ? (
 				<>
 					<UnreadablePage noun="campaign" />
@@ -230,9 +229,6 @@ export default function CampaignEditPage({ loaderData }: Route.ComponentProps) {
 										giving={loaderData.seeds.settings.giving}
 										deployer={loaderData.deployer}
 									/>
-									{loaderData.qr === null ? null : (
-										<QrCode name="Campaign" {...loaderData.qr} boxed />
-									)}
 									<EndDateCard seed={loaderData.seeds.end} version={version} ended={status.ended}>
 										{status.endable ? finish : null}
 									</EndDateCard>

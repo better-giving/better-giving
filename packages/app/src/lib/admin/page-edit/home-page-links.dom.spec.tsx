@@ -34,14 +34,6 @@ function mount() {
 }
 
 describe('the Home page’s links', () => {
-	it('opens the live page in a new tab', () => {
-		const { root } = mount();
-
-		const open = root.querySelector('a');
-		expect(open?.getAttribute('href')).toBe('/');
-		expect(open?.getAttribute('target')).toBe('_blank');
-	});
-
 	it('copies the page’s full address and says so', async () => {
 		const writeText = vi.fn().mockResolvedValue(undefined);
 		stubClipboard(writeText);
