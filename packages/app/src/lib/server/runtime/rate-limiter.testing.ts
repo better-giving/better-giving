@@ -26,7 +26,8 @@ export const SPEC_RATE_LIMITS = {
 	SUPPORTER_START_RATE_LIMITER: { limit: 3, period: 3600 },
 	SUPPORTER_RESEND_RATE_LIMITER: { limit: 3, period: 3600 },
 	SUPPORTER_RESEND_CALLER_RATE_LIMITER: { limit: 3, period: 3600 },
-	SUPPORTER_PHOTO_RATE_LIMITER: { limit: 3, period: 86_400 }
+	SUPPORTER_PHOTO_RATE_LIMITER: { limit: 3, period: 86_400 },
+	SUPPORTER_RECEIPT_RATE_LIMITER: { limit: 3, period: 3600 }
 } as const satisfies Record<RateLimiterName, RateLimit>;
 
 /** a fresh set of limiters at `SPEC_RATE_LIMITS`, counting from nothing. */

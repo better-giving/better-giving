@@ -37,7 +37,7 @@ Import `styles/variables.css` and `styles/split-bar-css.css`.
 - `ds-split-bar-item`: one entry per segment, zero values included, the name over the figure 2px apart.
 - `ds-split-bar-name`: the `<dt>`, the swatch then the name, `text-xs` in `--gray-11`.
 - `ds-split-bar-swatch`: an 8px round swatch in the segment's tone, `aria-hidden="true"`.
-- `ds-split-bar-figure`: the `<dd>`, `text-sm`, medium, tabular figures, `--gray-12`, indented 14px to line up with the name's text. A missing figure is "—", never a zero.
+- `ds-split-bar-figure`: the `<dd>`, `text-sm`, medium, tabular figures, `--gray-12`, starting at the swatch's edge. A missing figure is "—", never a zero.
 - `data-tone` on a segment and its swatch: `strong` (`--accent-9`, also the look with no `data-tone`), `soft` (`--accent-5`) or `quiet` (`--gray-7`). The React item goes strong, soft, then quiet by index; write the same.
 
 ### States

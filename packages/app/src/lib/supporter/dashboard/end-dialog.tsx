@@ -1,8 +1,8 @@
 import { type RefObject, useId, useRef } from 'react';
 import { Form } from 'react-router';
 import { Modal } from '$lib/modal';
-import { INTENT, INTENTS } from './forms';
-import { usePressOnce } from './use-press-once';
+import { INTENT, INTENTS } from '../area/forms';
+import { usePressOnce } from '../area/use-press-once';
 
 // "End this campaign?": the question End campaign asks before it posts `intent=end`. Cancel
 // takes focus, so Enter never ends a page by accident; Escape and Cancel close it with nothing sent.
@@ -27,11 +27,8 @@ export type EndDialogProps = {
 	readonly refused: boolean;
 	readonly sending: boolean;
 	readonly onCancel: () => void;
-	/**
-	 * where focus goes when the card comes down and no control opened it, or End campaign, which
-	 * did, is gone: the first of them on the page then.
-	 */
-	readonly fallbackFocus: readonly RefObject<HTMLElement | null>[];
+	/** where focus goes when the card comes down and no control opened it: End campaign. */
+	readonly fallbackFocus: RefObject<HTMLElement | null>;
 };
 
 export function EndDialog({
@@ -52,51 +49,55 @@ export function EndDialog({
 			labelledBy={`${id}-title`}
 			describedBy={`${id}-body`}
 			onDismiss={onCancel}
+			held={sending}
 			initialFocus={cancel}
-			fallbackFocus={fallbackFocus}
-			className="ds-dialog-panel sa-dialog"
+			fallbackFocus={[fallbackFocus]}
+			className="ds-dialog-panel adm-owndialog"
 		>
 			<h2 className="ds-dialog-title" id={`${id}-title`}>
 				End this campaign?
 			</h2>
-			<p className="sa-quote">
+			<p className="adm-ownquote">
 				<b>{title}</b>
-				{raised}
+				<span>{raised}</span>
 			</p>
-			<p id={`${id}-body`}>{consequence}</p>
-			<div className="sa-answer">
+			<p className="adm-owntext" id={`${id}-body`}>
+				{consequence}
+			</p>
+			<div className="ds-dialog-foot adm-ownanswer">
 				{refused && !sending ? (
-					<p className="sa-refused" id={`${id}-refusal`} role="alert">
+					<p className="ds-block-note ds-block-note-error" id={`${id}-refusal`} role="alert">
 						Couldn’t end it. Try again.
 					</p>
 				) : null}
-				<div className="ds-dialog-foot">
-					<Form
-						method="post"
-						className="ds-dialog-actions"
-						onSubmit={(event) => {
-							if (!press.claim()) event.preventDefault();
+				<Form
+					method="post"
+					className="ds-dialog-actions"
+					onSubmit={(event) => {
+						if (!press.claim()) event.preventDefault();
+					}}
+				>
+					<input type="hidden" name={INTENT} value={INTENTS.end} />
+					<button
+						ref={cancel}
+						type="button"
+						className="ds-btn ds-btn-secondary adm-btn"
+						aria-disabled={sending || undefined}
+						onClick={() => {
+							if (!sending) onCancel();
 						}}
 					>
-						<input type="hidden" name={INTENT} value={INTENTS.end} />
-						<button
-							ref={cancel}
-							type="button"
-							className="ds-btn ds-btn-secondary"
-							onClick={onCancel}
-						>
-							Cancel
-						</button>
-						<button
-							type="submit"
-							className="ds-btn ds-btn-destructive"
-							aria-busy={sending || undefined}
-							aria-describedby={refused && !sending ? `${id}-refusal` : undefined}
-						>
-							End campaign
-						</button>
-					</Form>
-				</div>
+						Cancel
+					</button>
+					<button
+						type="submit"
+						className="ds-btn ds-btn-destructive adm-btn"
+						aria-busy={sending || undefined}
+						aria-describedby={refused && !sending ? `${id}-refusal` : undefined}
+					>
+						End campaign
+					</button>
+				</Form>
 			</div>
 		</Modal>
 	);

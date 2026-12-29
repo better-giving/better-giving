@@ -106,14 +106,14 @@ describe('supporterSignIn.template, returning', () => {
 
 	it('names the organisation in the subject and the heading', async () => {
 		const message = await rendered(returning);
-		expect(message.subject).toBe(`Sign in to your ${ORG} campaigns`);
-		expect(message.text).toContain(`Sign in to your ${ORG} campaigns`);
+		expect(message.subject).toBe(`Sign in to ${ORG}`);
+		expect(message.text).toContain(`Sign in to ${ORG}`);
 	});
 
-	it('says the link manages their campaigns, with the same expiry and its own closing', async () => {
+	it('says the link shows their gifts and campaigns, with the same expiry and its own closing', async () => {
 		const message = await rendered(returning);
 		for (const arm of [message.text, message.html]) {
-			expect(arm).toContain('Open the link below to manage them.');
+			expect(arm).toContain('Open the link below to see your gifts and campaigns.');
 			expect(arm).toContain(EXPIRY);
 			expect(arm).toContain(
 				'If you didn’t ask for this, ignore this message. Nobody can sign in without the link.'

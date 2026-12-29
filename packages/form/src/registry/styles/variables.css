@@ -85,8 +85,8 @@
    height, so the block's middle sits half of it up (0.2: at 40% of the view,
    not 50%). page-state and the dialog read it.
    beside it the two tracking roles, theme.css's --tracking-label and
-   --tracking-badge under ds- names: the uppercase label's, and the badge role,
-   which no item reads yet.
+   --tracking-badge under ds- names, for capitals an app sets itself: no item
+   reads either.
    --ds-icon is the glyph size of a bare icon button, 20px; the button's small
    and xs sizes set it to 16px and 12px on themselves, and a parent reads it
    to hold a row at the hit target less the glyph */

@@ -32,6 +32,7 @@ const PART_WAY: LiveFundraiserView = {
 	story:
 		'I drive the Thursday route for Harbor Light’s pantry.\n\nMy goal is $5,000, enough to cover the winter.',
 	name: 'Maya Reyes',
+	namePhotoId: null,
 	startedAt: '2026-11-02T09:30:00.000Z',
 	photoId: '0192a4c1-0000-7000-8000-000000000001',
 	raisedMinor: 324_000,
@@ -132,6 +133,17 @@ describe('a live fundraiser, part way', () => {
 		);
 	});
 
+	it('draws the supporter’s own photo over their initials in the byline, and the initials alone without one', () => {
+		const avatar = (over: Partial<LiveFundraiserView>) =>
+			mount(<FundraiserPage {...props({ ...PART_WAY, ...over })} />).querySelector(
+				'.fundraiser-byline .ds-avatar'
+			);
+		expect(avatar({})?.querySelector('img')).toBeNull();
+		const pictured = avatar({ namePhotoId: 'img-1' });
+		expect(pictured?.textContent).toBe('MR');
+		expect(pictured?.querySelector('img')?.getAttribute('src')).toBe('/image/img-1');
+	});
+
 	it('states the figure, the goal and the gift count, and lists no gift’s amount', () => {
 		const root = mount(<FundraiserPage {...props(PART_WAY)} />);
 		expect(root.querySelector('.fundraiser-figures')?.textContent).toBe(
@@ -163,7 +175,7 @@ describe('a live fundraiser, part way', () => {
 		expect(label?.getAttribute('aria-hidden')).toBe('true');
 	});
 
-	it('stands the box ahead of the story, then who the gift goes to, named for the supporter', () => {
+	it('stands the box ahead of the story, then who the gift supports, named for the supporter', () => {
 		const root = mount(<FundraiserPage {...props(PART_WAY)} />);
 		const areas = [...root.querySelectorAll<HTMLElement>('.fundraiser-layout > [data-area]')].map(
 			(node) => node.dataset.area
@@ -172,23 +184,15 @@ describe('a live fundraiser, part way', () => {
 		const box = root.querySelector('section.page-box');
 		expect(box?.getAttribute('aria-label')).toBe("Give to Maya's campaign");
 		expect(box?.querySelectorAll('[data-testid="box"]')).toHaveLength(1);
-		const recipient = root.querySelector('.fundraiser-recipient');
-		expect([...(recipient?.querySelectorAll('p') ?? [])].map((p) => p.textContent)).toEqual([
-			'Your gift goes to',
-			'Harbor Light',
-			'EIN 84-1234567',
-			'It goes to Harbor Light, not to Maya. Harbor Light sends your receipt.',
-			'About Harbor Light'
-		]);
-		const about = recipient?.querySelector('a');
-		expect(about?.textContent).toBe('About Harbor Light');
-		expect(about?.getAttribute('href')).toBe('/');
+		const name = root.querySelector('.fundraiser-recipient a');
+		expect(name?.textContent).toBe('Harbor Light');
+		expect(name?.getAttribute('href')).toBe('/');
 	});
 
 	it('tells the story under the supporter’s first name, a paragraph per blank line', () => {
 		const root = mount(<FundraiserPage {...props(PART_WAY)} />);
 		const story = root.querySelector('[data-area="story"]');
-		expect(story?.querySelector('h2')?.textContent).toBe("Maya's story");
+		expect(story?.querySelector('h2')?.textContent).toBe('Story by Maya');
 		expect(story?.querySelectorAll('.fundraiser-story > p')).toHaveLength(2);
 	});
 
@@ -235,17 +239,15 @@ describe('a live fundraiser, part way', () => {
 		expect(firstName('Drew Okafor')).toBe('Drew');
 		const root = mount(<FundraiserPage {...props({ ...PART_WAY, name: 'Dr. Maya Reyes' })} />);
 		expect(root.querySelector('[data-area="story"] h2')?.textContent).toBe(
-			"Dr. Maya Reyes's story"
+			'Story by Dr. Maya Reyes'
 		);
 		expect(text(root)).not.toContain("Dr.'s");
-		expect(text(root)).toContain('not to Dr. Maya Reyes.');
 	});
 
-	it('names no one as who the gift goes to where the organisation has no name set', () => {
+	it('names no one as who the gift supports where the organisation has no name set', () => {
 		const base = props(PART_WAY);
 		const root = mount(<FundraiserPage {...base} org={{ ...base.org, name: null }} />);
 		expect(root.querySelector('.fundraiser-recipient')).toBeNull();
-		expect(text(root)).not.toContain('It goes to');
 		expect(root.querySelector('section.page-box')).not.toBeNull();
 	});
 

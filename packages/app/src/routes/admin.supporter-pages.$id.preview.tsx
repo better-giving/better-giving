@@ -41,6 +41,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			title: preview.title,
 			story: preview.story,
 			name: preview.name,
+			namePhotoId: preview.namePhotoId,
 			startedAt: preview.startedAt?.toISOString() ?? null,
 			photoId: preview.photoId,
 			raisedMinor: preview.raisedMinor,

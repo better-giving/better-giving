@@ -10,11 +10,13 @@
    React item doesn't have, lays the same rows out with one to three ticks each,
    in columns under a heading row.
 
-   the spacing step, the type size and the easings live only in tailwind's
+   the spacing step, the type sizes and the easings live only in tailwind's
    theme; they are declared here under ds- names with the same values, and the
    test holds them equal. */
 .ds-sortable {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-text-xs: calc(0.75 * var(--ds-rem, 1rem));
+  --ds-text-xs-lh: calc(1 / 0.75);
   --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
   --ds-text-sm-lh: calc(1.25 / 0.875);
   --ds-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -148,10 +150,10 @@
   grid-template-columns: subgrid;
 }
 .ds-sortable-head {
-  padding-block-start: calc(var(--ds-spacing) * 2.25);
+  padding-block-start: calc(var(--ds-spacing) * 2.5);
   color: var(--gray-11);
-  font-size: calc(var(--ds-spacing) * 3.25);
-  line-height: calc(var(--ds-spacing) * 4.5);
+  font-size: var(--ds-text-xs);
+  line-height: var(--ds-text-xs-lh);
   text-align: center;
 }
 .ds-sortable-head > * {
@@ -289,8 +291,9 @@ label.ds-sortable-tick:has(> :disabled, > [aria-disabled="true"]) {
     padding-inline: calc(var(--ds-spacing) * 3) var(--ds-sortable-grip-col);
     border-radius: var(--radius-card);
   }
+  /* the fill is the card's only edge, so it has to show inside another card too */
   .ds-sortable-cols .ds-sortable-row:not([data-ds-dragging]) {
-    background-color: var(--gray-3);
+    background-color: var(--gray-4);
   }
   /* held: the card lifts, with no line round it. forced colors drop the fills,
      so there every card takes an edge */
@@ -437,8 +440,15 @@ label.ds-sortable-tick:has(> :disabled, > [aria-disabled="true"]) {
     + .ds-sortable-word {
     padding-inline: var(--ds-chip-pad);
     border-color: transparent;
-    background-color: var(--gray-4);
+    background-color: var(--gray-5);
     color: var(--gray-11);
+  }
+  /* the held card takes the chip's own gray, so there the chip goes under it */
+  .ds-sortable-row[data-ds-dragging]
+    .ds-sortable-tick
+    > .ds-checkbox:is(:disabled, [aria-disabled="true"])
+    + .ds-sortable-word {
+    background-color: var(--gray-4);
   }
   .ds-checkbox:is(:disabled, [aria-disabled="true"]):not(:checked)
     + .ds-sortable-word::before {

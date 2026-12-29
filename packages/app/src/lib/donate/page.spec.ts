@@ -455,7 +455,7 @@ describe('the sections ./page.css draws', () => {
 		require.resolve(`@better-giving/operator/registry/styles/${item}.css`)
 	);
 	// the registry's site nav and compact footer (`SITE_CHROME_SHEETS` in ./plain-page.tsx).
-	const CHROME = ['site-nav-css', 'site-footer-css'].map((item) =>
+	const CHROME = ['site-nav-css', 'site-footer-css', 'avatar-css', 'text-button-css'].map((item) =>
 		require.resolve(`@better-giving/operator/registry/styles/${item}.css`)
 	);
 	// the registry's page state the program page links (`programPageLinks` in ./program-page.tsx).

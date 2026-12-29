@@ -84,7 +84,6 @@ describe('editing a fundraiser, as posted', () => {
 	it('takes no address and no email', () => {
 		const { email: _email, ...edit } = START;
 		expect(SUPPORTER_EDIT_INPUT.parse({ ...edit, slug: 'elsewhere' })).toEqual({
-			name: 'Maya Rivera',
 			title: 'Run for the shelter',
 			goal: 50_000,
 			story: 'I am running 10k.',

@@ -19,7 +19,7 @@ import {
 } from '$lib/server/org/queries';
 import type { GiftFormReserve } from '$lib/server/pages/reserve';
 import { donorContact, loadFundraiserFrame, refusedPage } from '$lib/server/pages/view';
-import { supporterShareUrl } from '$lib/server/supporters/area';
+import { readSiteNavAccount, supporterShareUrl } from '$lib/server/supporters/area';
 import { type FundraiserShare, fundraiserShare } from '$lib/server/supporters/share';
 import { readPublicFundraiser } from '$lib/server/supporters/view';
 import { database, overDonorPageLimit, platform } from '../context';
@@ -51,7 +51,11 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 		case 'not_found':
 			return refusedPage();
 		case 'ended': {
-			const [profile, logo] = await Promise.all([readOrgProfile(db), readOrgProfileLogo(db)]);
+			const [profile, logo, account] = await Promise.all([
+				readOrgProfile(db),
+				readOrgProfileLogo(db),
+				readSiteNavAccount(db, request)
+			]);
 			const { kind, title, name, raisedMinor, goalMinor, gifts, currency } = fundraiser;
 			return data(
 				{
@@ -60,15 +64,17 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 					org: { name: profile?.legalName ?? null, taxId: profile?.taxId ?? null, logo },
 					look: { brandColour: profile?.brandColour ?? null },
 					money: { locale: SERVED_LOCALE, currency },
-					contact: donorContact(profile)
+					contact: donorContact(profile),
+					account
 				},
 				{ headers: NO_STORE }
 			);
 		}
 		case 'live': {
-			const [frame, fundraiserEntry] = await Promise.all([
+			const [frame, fundraiserEntry, account] = await Promise.all([
 				loadFundraiserFrame(db, env, fundraiser.formId, request, { now }),
-				supporterFundraisersEnabled(db)
+				supporterFundraisersEnabled(db),
+				readSiteNavAccount(db, request)
 			]);
 			if (frame === null) return refusedPage();
 			const {
@@ -100,6 +106,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 						frame.org.logo ?? null
 					),
 					fundraiserEntry,
+					account,
 					now: new Date(now).toISOString()
 				},
 				{ headers: NO_STORE }

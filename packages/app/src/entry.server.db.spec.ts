@@ -34,6 +34,8 @@ import { requestContext } from './request-context';
 import * as root from './root';
 import * as layout from './routes/_app';
 import * as dashboard from './routes/_app.admin._index';
+import * as supporterLayout from './routes/_supporter';
+import * as editFundraiser from './routes/_supporter.fundraise.pages.$id._index';
 import * as allowScreen from './routes/admin.connector.allow';
 import * as campaignPage from './routes/$slug';
 import * as donorPage from './routes/_index';
@@ -43,7 +45,6 @@ import * as publicApi from './routes/api.v1';
 import * as servedConfig from './routes/api.v1.forms.$id.config';
 import * as donations from './routes/api.v1.forms.$id.donations';
 import * as startFundraiser from './routes/fundraise._index';
-import * as editFundraiser from './routes/fundraise.pages.$id.edit';
 import * as giftPage from './routes/gift.$token';
 import * as login from './routes/login';
 import * as previewPage from './routes/preview.$pageId';
@@ -199,6 +200,7 @@ const handle = createRequestHandler(
 			path: 'preview/:pageId',
 			module: previewPage
 		},
+		{ id: 'routes/_supporter', parentId: 'root', module: supporterLayout },
 		{
 			id: 'routes/fundraise._index',
 			parentId: 'root',
@@ -207,9 +209,9 @@ const handle = createRequestHandler(
 			module: startFundraiser
 		},
 		{
-			id: 'routes/fundraise.pages.$id.edit',
-			parentId: 'root',
-			path: 'fundraise/pages/:id/edit',
+			id: 'routes/_supporter.fundraise.pages.$id._index',
+			parentId: 'routes/_supporter',
+			path: 'fundraise/pages/:id',
 			module: editFundraiser
 		},
 		{ id: 'routes/gift.$token', parentId: 'root', path: 'gift/:token', module: giftPage },
@@ -825,7 +827,7 @@ describe('the start of a fundraiser', () => {
 	});
 });
 
-describe('the edit of a fundraiser', () => {
+describe('a screen of the supporter’s dashboard', () => {
 	let path: string;
 	let cookie: string;
 
@@ -838,21 +840,23 @@ describe('the edit of a fundraiser', () => {
 			.from(supporterPage)
 			.where(eq(supporterPage.id, pageId));
 		if (!row) throw new Error('the fixture fundraiser was not written');
-		path = `/fundraise/pages/${pageId}/edit`;
+		path = `/fundraise/pages/${pageId}`;
 		cookie = (
 			await startSupporterSession(db, new Request(ORIGIN), row.supporterId, new Date())
 		).split(';', 1)[0] as string;
 	});
 	afterAll(emptySupporterTables);
 
-	it('draws the chosen photo’s `blob:` preview, and loads turnstile nowhere', async () => {
+	// Create campaign, one move away with no new document, is the screen that draws the check.
+	it('draws the chosen photo’s `blob:` preview, and loads turnstile for the check the dashboard draws', async () => {
 		const response = await send(path, { headers: { cookie } }, TURNSTILE_KEYS);
 		expect(response.status).toBe(200);
 		const policy = directives(response.headers.get('content-security-policy'));
 		const nonce = policyNonce(policy);
 		expect(policy.get('img-src')).toEqual(["'self'", 'data:', 'blob:']);
-		expect(policy.get('script-src')).toEqual(["'self'", `'nonce-${nonce}'`]);
-		expect(policy.has('frame-src')).toBe(false);
+		expect(policy.get('script-src')).toEqual(["'self'", `'nonce-${nonce}'`, TURNSTILE]);
+		expect(policy.get('frame-src')).toEqual([TURNSTILE]);
+		expect(policy.has('connect-src')).toBe(false);
 		expect(response.headers.get('referrer-policy')).toBe('same-origin');
 		await expectLocked(response, policy, nonce);
 	});

@@ -7,6 +7,7 @@ import { ensureDonationPage } from '$lib/server/pages/donation-page';
 import { programGoal } from '$lib/server/pages/goal';
 import { loadProgramFrame, refusedPage } from '$lib/server/pages/view';
 import { readProgram } from '$lib/server/programs/queries';
+import { readSiteNavAccount } from '$lib/server/supporters/area';
 
 // what one program's public page answers (src/routes/programs.$id.tsx, whose header argues each
 // answer), and the address it is at.
@@ -31,9 +32,12 @@ export async function loadProgramPage({
 	const frame = await loadProgramFrame(db, env, donationPage.formId, request, { now });
 	if (frame === null) return refusedPage();
 	const { org, logo, look, config, reserve, money } = frame;
-	const found = await readProgram(db, programId);
+	const [found, account] = await Promise.all([
+		readProgram(db, programId),
+		readSiteNavAccount(db, request)
+	]);
 	if (found === null || found.archivedAt !== null) {
-		return data({ kind: 'closed', org, logo, look } as const, {
+		return data({ kind: 'closed', org, logo, look, account } as const, {
 			status: 404,
 			headers: { 'cache-control': 'no-store' }
 		});
@@ -64,7 +68,8 @@ export async function loadProgramPage({
 				url: programPageUrl(url.origin, program.id)
 			},
 			config,
-			reserve
+			reserve,
+			account
 		} as const,
 		{ headers: { 'cache-control': 'no-store' } }
 	);

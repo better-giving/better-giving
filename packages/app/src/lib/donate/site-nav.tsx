@@ -14,6 +14,13 @@ import { GIFT_FORM_ID } from './donate-form';
 import type { PageLogo } from './page-view';
 import { ShareButton, type ShareProps } from './sections/share';
 
+/** the signed-in supporter or donor in the public header, never naming them on a shared screen. */
+export type SiteNavAccount = {
+	readonly initials: string;
+	readonly photoId: string | null;
+	readonly href: string;
+};
+
 // the top of every donor page, and of the supporter's own screens: the registry's site-nav
 // (packages/operator/src/registry/styles/site-nav-css.usage.md), its skip link first in the tab
 // order and the organisation's logo and name as the home link, then the nav's one link, Donate. on a
@@ -58,6 +65,11 @@ export type SiteNavProps = {
 	readonly actions?: ReactNode;
 	/** what the share button offers; absent on a page with nothing to share, which draws none. */
 	readonly share?: ShareProps | undefined;
+	/**
+	 * the public header's trailing account slot: a signed-in person's avatar linked to their landing
+	 * screen, `null` for the "Sign in" link, or `undefined` to omit the slot.
+	 */
+	readonly account?: SiteNavAccount | null | undefined;
 };
 
 /** a logo at least twice as wide as it is tall, by the stored image's width and height. */
@@ -131,7 +143,15 @@ function DonateLink({
 	);
 }
 
-export function SiteNav({ name, logo, current, ownForm = false, actions, share }: SiteNavProps) {
+export function SiteNav({
+	name,
+	logo,
+	current,
+	ownForm = false,
+	actions,
+	share,
+	account
+}: SiteNavProps) {
 	const menuId = useId();
 	const [open, setOpen] = useState(false);
 	const button = useRef<HTMLButtonElement>(null);
@@ -187,10 +207,25 @@ export function SiteNav({ name, logo, current, ownForm = false, actions, share }
 							</ul>
 						</nav>
 					) : null}
-					{folds || share !== undefined ? (
+					{folds || share !== undefined || account !== undefined ? (
 						<div className="ds-site-nav-end">
 							{folds ? <div className="ds-site-nav-actions">{actions}</div> : null}
 							{share === undefined ? null : <ShareButton {...share} />}
+							{account === undefined ? null : account === null ? (
+								<a
+									className="ds-text-btn ds-text-btn-sm page-site-signin"
+									href="/fundraise/sign-in"
+								>
+									Sign in
+								</a>
+							) : (
+								<a className="ds-avatar" href={account.href} aria-label="Your dashboard">
+									<span aria-hidden="true">{account.initials}</span>
+									{account.photoId === null ? null : (
+										<img className="ds-avatar-img" src={imageSrc(account.photoId)} alt="" />
+									)}
+								</a>
+							)}
 							{folds ? (
 								<MenuToggle
 									open={open}

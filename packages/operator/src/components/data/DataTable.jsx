@@ -141,6 +141,8 @@ const WORN = {
  *   leaves it out.
  * @property {{ idle: string, loading: string } | undefined} [moreWords] what Load more reads where the
  *   screen's design words it otherwise.
+ * @property {{ wrong: string, fix?: string | undefined } | undefined} [moreFailed] two-part refusal shown over
+ *   the Load more button when loading fails, keeping the button's own label.
  * @property {Record<string, ReactNode> | undefined} [totals] a row under the last one, by the columns'
  *   keys: the first column's cell is the row's name, and a figure is over the whole list rather than
  *   the rows drawn.
@@ -282,6 +284,7 @@ export function DataTable({
 	filtering,
 	more,
 	moreWords = LOAD_WORDS,
+	moreFailed,
 	totals
 }) {
 	// the caption's own id, stated from `useId` where the screen did not write one down —
@@ -480,15 +483,26 @@ export function DataTable({
 							{more ? (
 								<tr>
 									<td colSpan={columns.length}>
+										{moreFailed && more.state === 'failed' ? (
+											<div id={`${own}-more-err`} className="adm-table__more-err" role="alert">
+												<p className="ds-block-note ds-block-note-error">{moreFailed.wrong}</p>
+												{moreFailed.fix ? <p className="ds-field-help">{moreFailed.fix}</p> : null}
+											</div>
+										) : null}
 										{/* `aria-disabled` rather than `disabled` while it is out, so it keeps the
 										    keyboard. */}
 										<button
 											type="button"
 											aria-busy={more.state === 'loading' || undefined}
 											aria-disabled={more.state === 'loading' || undefined}
+											aria-describedby={
+												moreFailed && more.state === 'failed' ? `${own}-more-err` : undefined
+											}
 											onClick={load}
 										>
-											{more.state === 'failed' ? LOAD_FAILED : moreWords[more.state]}
+											{more.state === 'failed' && !moreFailed
+												? LOAD_FAILED
+												: moreWords[more.state === 'loading' ? 'loading' : 'idle']}
 										</button>
 									</td>
 								</tr>
@@ -513,7 +527,7 @@ export function DataTable({
 						{drawn === rows.length ? `${drawn} rows shown` : ''}
 					</span>
 					<span className="ds-sr-only" role="alert">
-						{more?.state === 'failed' ? LOAD_FAILED : ''}
+						{more?.state === 'failed' && !moreFailed ? LOAD_FAILED : ''}
 					</span>
 				</>
 			)}

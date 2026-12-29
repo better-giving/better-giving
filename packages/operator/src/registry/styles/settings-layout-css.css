@@ -25,7 +25,7 @@
 }
 
 /* Discard and Save at the end of a card's footer; under 48rem they share
-   the row in equal halves */
+   the row, Save about twice as wide as Discard */
 .ds-settings-save {
   display: flex;
   align-items: safe center;
@@ -38,5 +38,10 @@
   }
   .ds-settings-save > * {
     flex: 1 1 0%;
+  }
+  /* 2.5 shares: with the buttons' own padding on top, about a third and two
+     thirds */
+  .ds-settings-save > [type="submit"]:not(:first-child) {
+    flex-grow: 2.5;
   }
 }

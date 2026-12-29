@@ -122,16 +122,19 @@ describe('sweeping photos nothing holds', () => {
 		expect(await stored(db, fresh)).toEqual({ row: true, bytes: true });
 	});
 
-	it('keeps an old one a fundraiser or a page document holds', async () => {
+	it('keeps an old one a fundraiser, a supporter or a page document holds', async () => {
+		const onSupporter = await photo(25 * HOUR);
 		const onFundraiser = await photo(25 * HOUR);
 		const onCampaign = await photo(25 * HOUR);
 		const { pageId } = await pendingPage(db);
 		await run(stmt('update supporter_page set photo_id = ? where id = ?', onFundraiser, pageId));
+		await run(stmt('update supporter set photo_id = ?', onSupporter));
 		await insertPage(db, 'campaign', heroShowing(onCampaign));
 
 		await sweepSupporterLeftovers(db, NOW);
 
 		expect(await stored(db, onFundraiser)).toEqual({ row: true, bytes: true });
+		expect(await stored(db, onSupporter)).toEqual({ row: true, bytes: true });
 		expect(await stored(db, onCampaign)).toEqual({ row: true, bytes: true });
 	});
 });

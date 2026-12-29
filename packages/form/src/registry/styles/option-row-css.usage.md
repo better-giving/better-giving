@@ -61,10 +61,10 @@ Import `styles/variables.css`, `styles/badge-css.css` and `styles/option-row-css
 - `ds-option-row-logo` is the first child: a 32px column with the mark at its start, 20px tall, its width from its view box. An `<img>` from `payment-logos` (`alt=""`: the name beside it says it), or an inlined `<svg>` with `aria-hidden="true"`: a generic glyph (a card, a bank, stocks) takes the column's `--gray-11`.
 - `ds-option-row-logo-brand` goes on the logo column beside `ds-option-row-logo` when it holds a single-colour brand mark that fills with `currentColor`: the Apple mark, inlined (paste `apple.svg`'s markup rather than use an `<img>`: as an image it draws black, which does not read in dark). The mark then takes the name's ink, `--gray-12`, and on an off row the off name's `--gray-11` under the same greying. Leave it off generic glyphs, and off multi-colour marks (Google, PayPal), which keep their own colours either way.
 - `ds-option-row-name` is the option's name, which takes the row's remaining width and wraps if it must.
-- The trailing slot is the last child, one of:
+- The trailing slot is the last child. It stands at the row's far end on purpose, so the costs line up in one column. It holds one of:
   - `ds-option-row-meta`: a cost ("$0.78 more", "No fee") at 14px in `--gray-11`, on one line with tabular figures. Add `ds-option-row-saving` for a saving ("Saves $2.40"), in `--success-subtle-fg`.
   - `ds-option-row-check`: the chosen row's 18px check (`aria-hidden="true"`), in `--accent-11`.
-  - a `badge-css` tag, `ds-badge ds-badge-quiet`, on a row that is off ("USD only"): in capitals on the badge tracking role (`--ds-tracking-badge`), so write it in sentence case and let the stylesheet set it.
+  - a `badge-css` tag, `ds-badge ds-badge-quiet`, on a row that is off ("USD only"), in sentence case.
   - nothing.
 
 ## States
@@ -82,6 +82,6 @@ Import `styles/variables.css`, `styles/badge-css.css` and `styles/option-row-css
 
 ## Theming
 
-Reads only roles and scale steps from `variables` (`--gray-12`, `--gray-11`, `--gray-5`, `--gray-4`, `--accent-11`, `--success-subtle-fg`, `--ring`, `--radius`, `--font-body`, `--ds-tracking-badge`), so `data-theme`, `.dark` and `.light` recolor it. The spacing step, the type sizes, line heights and the weight Tailwind owns are declared on the parts as `--ds-spacing`, `--ds-text-base`, `--ds-text-base-lh`, `--ds-text-sm`, `--ds-text-sm-lh` and `--ds-font-weight-normal` with the same values. The sizes are in rem, so the rows follow the reader's browser font size; each is `calc(N * var(--ds-rem, 1rem))`, which is the rem while `--ds-rem` is unset, and an embed under a host page that changes its root font size sets `--ds-rem: 16px` on its own root (see the `variables` note). A test holds the look in light and dark, in the default and the example themes.
+Reads only roles and scale steps from `variables` (`--gray-12`, `--gray-11`, `--gray-5`, `--gray-4`, `--accent-11`, `--success-subtle-fg`, `--ring`, `--radius`, `--font-body`), so `data-theme`, `.dark` and `.light` recolor it. The spacing step, the type sizes, line heights and the weight Tailwind owns are declared on the parts as `--ds-spacing`, `--ds-text-base`, `--ds-text-base-lh`, `--ds-text-sm`, `--ds-text-sm-lh` and `--ds-font-weight-normal` with the same values. The sizes are in rem, so the rows follow the reader's browser font size; each is `calc(N * var(--ds-rem, 1rem))`, which is the rem while `--ds-rem` is unset, and an embed under a host page that changes its root font size sets `--ds-rem: 16px` on its own root (see the `variables` note). A test holds the look in light and dark, in the default and the example themes.
 
 The page still decides: the options and their order, each row's mark, which row is chosen, which are off and the reason each gives, the costs, and what a pick does (set the method, close a sheet).

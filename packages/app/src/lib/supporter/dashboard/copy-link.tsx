@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { SETTLE_MS } from '$lib/donate/sections/share';
-import { Mark, type MarkName } from './glyph';
+import { Mark, type MarkName } from '../area/glyph';
 
 // Copy link: the page's address to the clipboard, and the outcome said where it can be seen and
 // heard. the press reads Copied with a tick, or Couldn’t copy, for `SETTLE_MS`, as long as the donor
@@ -39,7 +39,7 @@ export function CopyLink({ url, className }: { readonly url: string; readonly cl
 				<Mark name={FACE[outcome].mark} />
 				{FACE[outcome].words}
 			</button>
-			<span className="vh" role="status">
+			<span className="ds-sr-only" role="status">
 				{outcome === 'copied'
 					? 'Copied'
 					: outcome === 'failed'
