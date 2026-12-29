@@ -1,6 +1,7 @@
 import { data, type ShouldRevalidateFunctionArgs } from 'react-router';
 import * as copy from '$lib/donate/copy';
 import { DonateNotice } from '$lib/donate/notice';
+import { PageView } from '$lib/donate/page-view';
 import { PageWithCard } from '$lib/donate/page-with-card';
 import {
 	donorPageLinks,
@@ -11,6 +12,7 @@ import {
 	PlainPage,
 	STORED_PAGE_SHEETS
 } from '$lib/donate/plain-page';
+import { EndedCampaignCard } from '$lib/donate/sections/ended-card';
 import { shareImage } from '$lib/page/image-src';
 import { checkSlug } from '$lib/page/slug';
 import { meterDonorPage } from '$lib/server/api/meter';
@@ -45,13 +47,12 @@ import type { Route } from './+types/$slug';
 // where that rule refuses the document, the plain page of its donation settings is drawn instead
 // and the refusal is logged. either is `no-store`, for the reason ./_index.tsx gives.
 //
-// a published campaign whose end has come ($lib/page/ended.ts) still opens, so the address answers
-// 200 with the ended screen:
-// the organisation's name and logo atop it, the campaign's name, that it has ended, the way on to
-// `/`, and the site footer's legal details at the foot, in the organisation's brand colour,
-// with none of its content and no donation box,
-// since its owned settings row is read as out of service once the end has come
-// (`readPublishedConfig` in $lib/server/forms/published-config.ts).
+// a published campaign whose end has come ($lib/page/ended.ts) still opens, answering 200 with its
+// stored content, goal bar without the countdown, share button, nav Donate link pointing to `/`,
+// organisation identity, and site footer, while the ended notice replaces the donation box since
+// its owned settings row is out of service (`readPublishedConfig` in
+// $lib/server/forms/published-config.ts). unreadable stored content falls back to
+// `EndedCampaignPage`. ended campaigns ignore `amount` and `frequency` query params.
 // `no-store`, because a later end date puts it back at the same address.
 //
 // one that is not published, ended or not, one deleted and a slug nobody holds are the same 404
@@ -73,7 +74,17 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	if (campaign === null) return refusedPage();
 	if (campaign.ended) {
 		const [ended, account] = await Promise.all([
-			loadEndedCampaign(db, campaign.name),
+			loadEndedCampaign(
+				db,
+				{
+					id: campaign.id,
+					formId: campaign.formId,
+					name: campaign.name,
+					content: campaign.content,
+					address: `/${address.slug}`
+				},
+				request
+			),
 			readSiteNavAccount(db, request)
 		]);
 		return data({ ...ended, account }, { headers: { 'cache-control': 'no-store' } });
@@ -128,8 +139,16 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 		}
 		case 'plain':
 			return [{ title: `Donate to ${loaderData.config.orgLegalName}` }];
-		case 'ended':
-			return [{ title: copy.campaignEnded(loaderData.name) }];
+		case 'ended': {
+			const image =
+				loaderData.view === null
+					? null
+					: shareImage(loaderData.view.page, loaderData.view.sharing.url);
+			return [
+				{ title: copy.campaignEnded(loaderData.name) },
+				...(image === null ? [] : [{ property: 'og:image', content: image }])
+			];
+		}
 		case 'refused':
 			return [{ title: 'Donate' }];
 	}
@@ -150,10 +169,21 @@ export default function CampaignPage({ loaderData }: Route.ComponentProps) {
 					config={loaderData.config}
 					reserve={loaderData.reserve}
 					look={loaderData.look}
+					prefill={loaderData.prefill}
 				/>
 			);
 		case 'ended':
-			return (
+			return loaderData.view !== null ? (
+				<PageView
+					type="campaign"
+					{...loaderData.view}
+					ended
+					account={loaderData.account}
+					donationBox={
+						<EndedCampaignCard endedOn={loaderData.endedOn} orgName={loaderData.orgName} />
+					}
+				/>
+			) : (
 				<EndedCampaignPage
 					name={loaderData.name}
 					orgName={loaderData.orgName}

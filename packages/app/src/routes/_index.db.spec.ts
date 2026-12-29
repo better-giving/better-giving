@@ -1179,3 +1179,40 @@ describe('what re-reads / under a gift in progress', () => {
 		expect(donatePage.shouldRevalidate(asked('/'))).toBe(false);
 	});
 });
+
+describe('query-param prefill on /', () => {
+	it('passes a valid prefill into loaderData.view and bumps the reserved height for a non-preset amount', async () => {
+		const plain = await visit();
+		const custom = await visit(STRIPE, {}, '?amount=35&frequency=yearly');
+		if (plain.data.kind !== 'page' || custom.data.kind !== 'page') {
+			throw new Error('expected drawn donation page');
+		}
+		expect(custom.data.view.prefill).toEqual({
+			amount: '35',
+			amountMinor: 3500,
+			frequency: 'yearly'
+		});
+		expect(custom.data.view.reserve).toEqual(
+			giftFormReserve(custom.data.view.config, custom.data.view.prefill)
+		);
+		expect(custom.data.view.reserve.steps[0]?.height).toBeGreaterThan(
+			plain.data.view.reserve.steps[0]?.height ?? Infinity
+		);
+	});
+
+	it('silently ignores an invalid or unoffered query', async () => {
+		const answered = await visit(STRIPE, {}, '?amount=0&frequency=monthly');
+		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
+		expect(answered.data.view.prefill).toBeUndefined();
+	});
+
+	it('keeps valid prefill when rendering the plain fallback page', async () => {
+		await storeUnreadable();
+		const answered = await visit(STRIPE, {}, '?amount=35&frequency=annual');
+		if (answered.data.kind !== 'plain') throw new Error(`drew ${answered.data.kind}`);
+		expect(answered.data.prefill).toEqual({ amount: '35', amountMinor: 3500, frequency: 'yearly' });
+		expect(answered.data.reserve).toEqual(
+			giftFormReserve(answered.data.config, answered.data.prefill)
+		);
+	});
+});

@@ -4080,16 +4080,18 @@ export function createCard(
 		amountTiles.replaceChildren();
 		// one suggestion is no choice: a tray with one tile and an other tile beside it offers a
 		// press that changes nothing, so a form suggesting one amount draws the box alone with that
-		// figure already in it, and a form suggesting none draws the box alone and empty. either way
-		// the tray is bare — the box stands on the card as every other field does (`.bare` in
-		// ./styles/parts.css) — and the flow still holds the one figure (`settledDraft` in
-		// ./checkout.machine.ts), which is what the box was written from.
+		// figure (or `open-amount`) already in it, and a form suggesting none draws the box alone and
+		// empty unless `open-amount` seeded it. either way the tray is bare — the box stands on the
+		// card as every other field does (`.bare` in ./styles/parts.css) — and the box is written
+		// from the flow's opening figure (`openingDraft` in ./checkout.machine.ts), falling back to
+		// the sole suggestion.
 		const tiled = api.amountGroup.options.length > 1;
 		amountTiles.classList.toggle('bare', !tiled);
 		const sole = api.amountGroup.options[0];
 		// written once, into an empty box: `update` below writes it when another currency is picked.
-		if (!tiled && sole !== undefined && entryInput.value === '') {
-			setValue(entryInput, figure(Number(sole.value)));
+		const initial = api.gift.amountMinor ?? (sole !== undefined ? Number(sole.value) : null);
+		if (!tiled && initial !== null && entryInput.value === '') {
+			setValue(entryInput, figure(initial));
 		}
 		if (tiled)
 			buildOptions(
@@ -4155,6 +4157,16 @@ export function createCard(
 			});
 			otherTile = { label, input };
 			put(doc, amountTiles, [label]);
+		}
+		if (
+			tiled &&
+			otherTile !== null &&
+			entryInput.value === '' &&
+			api.gift.amountMinor !== null &&
+			!api.amountGroup.options.some((option) => option.checked)
+		) {
+			setValue(entryInput, figure(api.gift.amountMinor));
+			otherChosen = true;
 		}
 		// the entry is the last box on the tray, opened under the other tile (`update` below), so
 		// the amount is one decision in one place rather than a row of shortcuts with an escape

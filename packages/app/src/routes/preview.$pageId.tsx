@@ -1,6 +1,6 @@
 import { data } from 'react-router';
 import { DonateNotice } from '$lib/donate/notice';
-import { usePreviewStill } from '$lib/donate/page-view';
+import { PageView, usePreviewStill } from '$lib/donate/page-view';
 import { PageWithCard, type PageWithCardProps } from '$lib/donate/page-with-card';
 import {
 	donorPageLinks,
@@ -12,6 +12,7 @@ import {
 	STORED_PAGE_SHEETS,
 	WAYS_SHEETS
 } from '$lib/donate/plain-page';
+import { EndedCampaignCard } from '$lib/donate/sections/ended-card';
 import { useShowMoreMessages } from '$lib/donate/show-more';
 import { StaffMarkerContext } from '$lib/donate/staff-marker-context';
 import { staffGate } from '$lib/server/auth/gate';
@@ -42,10 +43,11 @@ import type { Route } from './+types/preview.$pageId';
 // has ended ($lib/server/pages/view.ts).
 //
 // **nothing in it acts.** the renderer's preview mode lets no press through outside the messages
-// from donors and Show all under the ways to help, and draws the donation box inert, so no gift can
-// start here ($lib/donate/page-view.tsx). a page the read rule refuses draws the box alone, inert
-// here too. Show more messages is a read, and asks the donation page's own
-// (./donate_.messages.ts).
+// from donors and Show all under the ways to help, and draws a live donation box inert so no gift
+// can start here ($lib/donate/page-view.tsx). an ended campaign preview leaves its ended notice
+// outside `inert` so screen readers read it while `usePreviewStill` removes its tab stops and
+// cancels its clicks. a page the read rule refuses draws the box alone, inert here too. Show more
+// messages is a read, and asks the donation page's own (./donate_.messages.ts).
 //
 // nobody may frame it (../document-policy.ts), and no cache keeps it: it is read under a session.
 
@@ -56,10 +58,24 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	// off the context rather than returned: a loader's value is serialized into the document.
 	const { env } = context.get(platform);
 	const page = await readPage(db, params.pageId);
-	if (page === null) throw data(null, { status: 404 });
+	if (page === null) throw data(null, { status: 404, headers: { 'cache-control': 'no-store' } });
 	const now = Date.now();
 	if (page.type === 'campaign' && hasEnded(page, now)) {
-		return loadEndedCampaign(db, campaignName(page));
+		return data(
+			await loadEndedCampaign(
+				db,
+				{
+					id: page.id,
+					formId: page.formId,
+					name: campaignName(page),
+					content: page.content,
+					address: page.slug === null ? '/' : `/${page.slug}`
+				},
+				request,
+				{ preview: true }
+			),
+			{ headers: { 'cache-control': 'no-store' } }
+		);
 	}
 	const loaded = await loadPageView(
 		db,
@@ -78,7 +94,10 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	);
 	if (loaded.kind === 'refused') return refusedPage();
 	// the instant donor messages' ages are counted from, as the donation page's loader hands it.
-	return { ...(await withFundraiserEntry(db, loaded)), now: new Date(now).toISOString() };
+	return data(
+		{ ...(await withFundraiserEntry(db, loaded)), now: new Date(now).toISOString() },
+		{ headers: { 'cache-control': 'no-store' } }
+	);
 }
 
 export function headers(): Headers {
@@ -102,10 +121,21 @@ export default function PagePreview(props: Route.ComponentProps) {
 }
 
 function PreviewBody({ loaderData }: Route.ComponentProps) {
-	usePreviewStill(loaderData.kind === 'ended');
+	usePreviewStill(loaderData.kind === 'ended' && loaderData.view === null);
 	switch (loaderData.kind) {
 		case 'ended':
-			return <EndedCampaignPage {...loaderData} />;
+			return loaderData.view !== null ? (
+				<PageView
+					type="campaign"
+					{...loaderData.view}
+					ended
+					donationBox={
+						<EndedCampaignCard endedOn={loaderData.endedOn} orgName={loaderData.orgName} />
+					}
+				/>
+			) : (
+				<EndedCampaignPage {...loaderData} />
+			);
 		case 'page':
 			return <CardPage {...loaderData.view} profile={loaderData.profile} now={loaderData.now} />;
 		case 'plain':

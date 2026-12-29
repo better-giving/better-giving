@@ -9,12 +9,15 @@ import type {
 	PageSharing,
 	WayToHelp
 } from '../../donate/sections/types';
+import { FORM_CURRENCY } from '../../forms/amounts';
 import type { DonorMessages } from '../../donate/messages';
+import { type FormPrefill, readFormPrefill } from '../../donate/prefill';
 import type { SiteFooterInfo } from '../../donate/site-footer';
 import { type DonateProfile, donateProfile } from '../../donate/profile';
 import { type PageLogo, type PageLook, titleHeading } from '../../donate/page-view';
 import type { ProgramPageOrg } from '../../donate/program-page';
 import type { Page } from '../../page/catalog';
+import { dayWords, endDayOf } from '../../page/end-date';
 import { imageSrc } from '../../page/image-src';
 import type { PageType } from '../../page/keys';
 import type { FundraiserOrg } from '../../supporter/public/types';
@@ -22,7 +25,8 @@ import type { Db } from '../db/client';
 import type { OrgProfile, Page as PageRow } from '../db/schema';
 import { cachedCadences } from '../forms/cadence-cache';
 import { cachedCoins } from '../forms/coin-cache';
-import { readPublishedConfig, renderableConfig } from '../forms/published-config';
+import { readPublishedConfig, renderableConfig, SERVED_LOCALE } from '../forms/published-config';
+import { readFormCurrency } from '../forms/queries';
 import { cachedRails } from '../forms/rail-cache';
 import { readOrgProfile, readOrgProfileLogo, supporterFundraisersEnabled } from '../org/queries';
 import { present } from '../org/receipt-fields';
@@ -99,6 +103,8 @@ export type PageViewData = {
 	readonly config: FormConfig;
 	/** the height the page holds for the gift form until it mounts (./reserve.ts). */
 	readonly reserve: GiftFormReserve;
+	/** validated query-param prefill handed to the gift form. */
+	readonly prefill?: FormPrefill | undefined;
 	readonly preview: boolean;
 	/** set by `withFundraiserEntry`: whether the entry card that starts a fundraiser is drawn. */
 	readonly fundraiserEntry?: boolean;
@@ -117,6 +123,7 @@ export type LoadedPage =
 			readonly config: FormConfig;
 			readonly reserve: GiftFormReserve;
 			readonly look: PageLook;
+			readonly prefill?: FormPrefill | undefined;
 	  }
 	/** the served config refuses the owned row: no card can be drawn. */
 	| { readonly kind: 'refused' };
@@ -136,7 +143,8 @@ export async function loadPageView(
 		readonly preview?: boolean;
 	}
 ): Promise<LoadedPage> {
-	const origin = new URL(request.url).origin;
+	const url = new URL(request.url);
+	const { origin } = url;
 	const parsed = readContent(source);
 	const [served, profile, logo] = await Promise.all([
 		readServedConfig(db, env, source.formId, origin, { now, preview }),
@@ -148,14 +156,17 @@ export async function loadPageView(
 	// this organisation's forms may be used on, which a document served to anyone is no place for.
 	if (!result.ok) return { kind: 'refused' };
 	const { config } = result;
+	const prefill = preview ? undefined : readFormPrefill(url, config);
+	const reserve = giftFormReserve(config, prefill);
 
 	const brandColour = profile?.brandColour ?? null;
 	if (!parsed.ok) {
 		return {
 			kind: 'plain',
 			config,
-			reserve: giftFormReserve(config),
-			look: { brandColour }
+			reserve,
+			look: { brandColour },
+			...(prefill === undefined ? {} : { prefill })
 		};
 	}
 	const { page } = parsed;
@@ -199,7 +210,8 @@ export async function loadPageView(
 			goal,
 			money,
 			config,
-			reserve: giftFormReserve(config),
+			reserve,
+			...(prefill === undefined ? {} : { prefill }),
 			preview
 		},
 		profile:
@@ -428,15 +440,80 @@ function orgInfo(config: FormConfig, profile: OrgProfile | null): OrgInfo {
 	return { legalName: config.orgLegalName, ein: config.ein, ...donorContact(profile) };
 }
 
-export async function loadEndedCampaign(db: Db, name: string) {
-	const [profile, logo] = await Promise.all([readOrgProfile(db), readOrgProfileLogo(db)]);
+export async function loadEndedCampaign(
+	db: Db,
+	source: {
+		readonly id: string;
+		readonly formId: string;
+		readonly name: string;
+		readonly content: string;
+		readonly address: string;
+	},
+	request: Request,
+	{ preview = false }: { readonly preview?: boolean } = {}
+) {
+	const parsed = readContent({ id: source.id, type: 'campaign', content: source.content });
+	if (!parsed.ok) {
+		const [profile, logo] = await Promise.all([readOrgProfile(db), readOrgProfileLogo(db)]);
+		return {
+			kind: 'ended',
+			name: source.name,
+			orgName: profile?.legalName ?? null,
+			look: { brandColour: profile?.brandColour ?? null },
+			logo,
+			footer: endedFooter(profile),
+			endedOn: null,
+			view: null
+		} as const;
+	}
+	const [profile, logo, statements, currency, rawGoal] = await Promise.all([
+		readOrgProfile(db),
+		readOrgProfileLogo(db),
+		readStatements(db),
+		readFormCurrency(db, source.formId),
+		pageGoal(db, source.formId, parsed.page, SERVED_LOCALE)
+	]);
+	const money = { locale: SERVED_LOCALE, currency: currency ?? FORM_CURRENCY };
+	const goal = rawGoal === null ? null : { ...rawGoal, endsAt: null };
+	const endDay = endDayOf(parsed.page);
+	const endedOn = endDay === null ? null : dayWords(endDay);
+	const orgName = profile?.legalName ?? null;
+	const footer = endedFooter(profile);
+	const origin = new URL(request.url).origin;
+	const sharing = {
+		message:
+			parsed.page.shareMessage ??
+			titleHeading(parsed.page.heading, {
+				type: 'campaign',
+				pageName: source.name,
+				org: { name: orgName }
+			}),
+		url: `${origin}${source.address}`
+	};
 	return {
 		kind: 'ended',
-		name,
-		orgName: profile?.legalName ?? null,
+		name: source.name,
+		orgName,
 		look: { brandColour: profile?.brandColour ?? null },
 		logo,
-		footer: endedFooter(profile)
+		footer,
+		endedOn,
+		view: {
+			page: parsed.page,
+			pageName: source.name,
+			org: {
+				name: orgName,
+				mission: statements.mission ?? null,
+				vision: statements.vision ?? null,
+				info: footer
+			},
+			logo,
+			look: { brandColour: profile?.brandColour ?? null },
+			sharing,
+			goal,
+			money,
+			preview
+		}
 	} as const;
 }
 

@@ -1009,7 +1009,9 @@ describe('the attribute surface', () => {
 			'program',
 			'program-id',
 			'open-monthly',
-			'open-tribute'
+			'open-tribute',
+			'open-amount',
+			'open-frequency'
 		]);
 	});
 
@@ -1058,6 +1060,152 @@ describe('the attribute surface', () => {
 		expect(view(card.host).find('[part~="frequency-option"][part~="selected"]').textContent).toBe(
 			'Monthly'
 		);
+	});
+
+	it('selects the matching preset tile for `open-amount` and keeps Other closed', async () => {
+		const card = await mount({ attributes: { form: 'frm_a8x2k9', 'open-amount': '100' } });
+
+		expect(card.find('[part~="amount-option"][part~="selected"]').textContent).toBe('$100');
+		expect(card.find('[part~="amount-input"]').hidden).toBe(true);
+	});
+
+	it('opens Other with the formatted figure for a valid non-preset `open-amount`', async () => {
+		const card = await mount({ attributes: { form: 'frm_a8x2k9', 'open-amount': '37.5' } });
+		const entry = card.find('[part~="amount-input"]');
+		const input = entry.querySelector('input') as HTMLInputElement;
+
+		expect(card.find('[part~="amount-option"][part~="selected"]').textContent).toBe('Other');
+		expect(entry.hidden).toBe(false);
+		expect(entry.getAttribute('part')).toBe('amount-input selected');
+		expect(input.value).toBe('37.50');
+	});
+
+	it('seeds the standalone entry input from `open-amount` when the form has zero or one suggestion', async () => {
+		const empty = await mount({
+			config: {
+				...CONFIG,
+				currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [] }]
+			},
+			attributes: { form: 'frm_a8x2k9', 'open-amount': '42.25' }
+		});
+		expect((empty.find('[part~="amount-input"] input') as HTMLInputElement).value).toBe('42.25');
+
+		const single = await mount({
+			config: {
+				...CONFIG,
+				currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [2500] }]
+			},
+			attributes: { form: 'frm_a8x2k9', 'open-amount': '42.25' }
+		});
+		expect((single.find('[part~="amount-input"] input') as HTMLInputElement).value).toBe('42.25');
+	});
+
+	it('maps `open-frequency` aliases and ignores unoffered values', async () => {
+		for (const [attr, label] of [
+			['one-time', 'One-time'],
+			['once', 'One-time'],
+			['monthly', 'Monthly'],
+			['yearly', 'Yearly'],
+			['annual', 'Yearly']
+		] as const) {
+			const card = await mount({ attributes: { form: 'frm_a8x2k9', 'open-frequency': attr } });
+			expect(cadence(card), attr).toBe(label);
+		}
+
+		const unoffered = await mount({
+			config: { ...CONFIG, frequencies: ['one_time', 'monthly'] },
+			attributes: { form: 'frm_a8x2k9', 'open-frequency': 'annual' }
+		});
+		expect(cadence(unoffered)).toBe('One-time');
+	});
+
+	it('prefers `open-frequency` over `open-monthly` and falls back when invalid or unoffered', async () => {
+		const explicit = await mount({
+			attributes: { form: 'frm_a8x2k9', 'open-monthly': '', 'open-frequency': 'once' }
+		});
+		expect(cadence(explicit)).toBe('One-time');
+
+		const invalid = await mount({
+			attributes: { form: 'frm_a8x2k9', 'open-monthly': '', 'open-frequency': 'weekly' }
+		});
+		expect(cadence(invalid)).toBe('Monthly');
+
+		const unoffered = await mount({
+			config: { ...CONFIG, frequencies: ['one_time', 'monthly'] },
+			attributes: { form: 'frm_a8x2k9', 'open-monthly': '', 'open-frequency': 'annual' }
+		});
+		expect(cadence(unoffered)).toBe('Monthly');
+	});
+
+	it('silently ignores invalid `open-amount` values without showing an error', async () => {
+		for (const bad of ['12.345', '0', '-5', 'abc', '999999']) {
+			const card = await mount({ attributes: { form: 'frm_a8x2k9', 'open-amount': bad } });
+			expect(card.find('[part~="amount-option"][part~="selected"]').textContent, bad).toBe('$25');
+			expect(card.find('[part~="amount-input"]').hidden, bad).toBe(true);
+			expect(card.find('#amount-problem').hidden, bad).toBe(true);
+		}
+	});
+
+	it('lets the donor change a prefilled amount and frequency, and reboots when either attribute changes', async () => {
+		const reads: string[] = [];
+		const card = await mount({
+			loadConfig: async (formId) => {
+				reads.push(formId);
+				return CONFIG;
+			},
+			attributes: { form: 'frm_a8x2k9', 'open-amount': '37.50', 'open-frequency': 'annual' }
+		});
+
+		expect(card.find('[part~="amount-option"][part~="selected"]').textContent).toBe('Other');
+		expect((card.find('[part~="amount-input"] input') as HTMLInputElement).value).toBe('37.50');
+		expect(cadence(card)).toBe('Yearly');
+
+		const hundred = card.all('[part~="amount-option"] input')[1] as HTMLInputElement;
+		hundred.checked = true;
+		hundred.dispatchEvent(new Event('change', { bubbles: true }));
+		const monthly = card.all('[part~="frequency-option"] input')[1] as HTMLInputElement;
+		monthly.checked = true;
+		monthly.dispatchEvent(new Event('change', { bubbles: true }));
+
+		expect(card.find('[part~="amount-option"][part~="selected"]').textContent).toBe('$100');
+		expect(card.find('[part~="amount-input"]').hidden).toBe(true);
+		expect(cadence(card)).toBe('Monthly');
+
+		card.host.setAttribute('open-amount', '250');
+		await settle();
+		expect(reads).toEqual(['frm_a8x2k9', 'frm_a8x2k9']);
+		expect(view(card.host).find('[part~="amount-option"][part~="selected"]').textContent).toBe(
+			'$250'
+		);
+
+		card.host.setAttribute('open-frequency', 'once');
+		await settle();
+		expect(reads).toEqual(['frm_a8x2k9', 'frm_a8x2k9', 'frm_a8x2k9']);
+		expect(view(card.host).find('[part~="frequency-option"][part~="selected"]').textContent).toBe(
+			'One-time'
+		);
+	});
+
+	it('reboots back to the default preset when `open-amount` is removed', async () => {
+		const reads: string[] = [];
+		const card = await mount({
+			loadConfig: async (formId) => {
+				reads.push(formId);
+				return CONFIG;
+			},
+			attributes: { form: 'frm_a8x2k9', 'open-amount': '37.50' }
+		});
+		expect(card.find('[part~="amount-option"][part~="selected"]').textContent).toBe('Other');
+		expect(card.find('[part~="amount-input"]').hidden).toBe(false);
+
+		card.host.removeAttribute('open-amount');
+		await settle();
+
+		expect(reads).toEqual(['frm_a8x2k9', 'frm_a8x2k9']);
+		expect(view(card.host).find('[part~="amount-option"][part~="selected"]').textContent).toBe(
+			'$25'
+		);
+		expect(view(card.host).find('[part~="amount-input"]').hidden).toBe(true);
 	});
 
 	it('renders an unrecognised variant as the one it has, rather than refusing', async () => {

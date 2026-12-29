@@ -30,6 +30,7 @@ import { DonateForm } from './donate-form';
 import pageChrome from './page.css?url';
 import { PageRoot } from './page-root';
 import type { PageLogo, PageLook } from './page-view';
+import type { FormPrefill } from './prefill';
 import { SiteFooter, type SiteFooterInfo } from './site-footer';
 import { MAIN_ID, SiteNav, type SiteNavAccount } from './site-nav';
 
@@ -204,6 +205,7 @@ export function PlainDonationPage({
 	reserve,
 	look,
 	footer,
+	prefill,
 	preview = false
 }: {
 	readonly config: FormConfig;
@@ -212,12 +214,14 @@ export function PlainDonationPage({
 	readonly look: PageLook;
 	/** the site footer under the box, as `PlainPage` draws it; none leaves the page bare. */
 	readonly footer?: ReactNode;
+	/** validated query-param prefill handed to the gift form. */
+	readonly prefill?: FormPrefill | undefined;
 	/** the staff preview: the form is handed `config` in place of its own read. */
 	readonly preview?: boolean;
 }) {
 	return (
 		<PlainPage look={look} footer={footer}>
-			<DonateForm config={config} reserve={reserve} preview={preview} />
+			<DonateForm config={config} reserve={reserve} prefill={prefill} preview={preview} />
 		</PlainPage>
 	);
 }

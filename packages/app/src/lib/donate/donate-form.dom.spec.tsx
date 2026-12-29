@@ -152,6 +152,30 @@ describe('hydrating the server’s html', () => {
 		expect(heldBy(host)).toEqual(heldBy(html));
 		expect(heldBy(host)).toEqual(holding(RESERVE_HEIGHTS));
 	});
+
+	it('passes open-amount and open-frequency when prefill is given, and omits them when absent', async () => {
+		const { host: withBoth } = await hydrateUpgraded(
+			<DonateForm {...BOX} prefill={{ amount: '37.50', amountMinor: 3750, frequency: 'monthly' }} />
+		);
+		expect(elementAttributes(withBoth.querySelector('bg-donate-form'))).toEqual([
+			['form', CONFIG.formId],
+			['open-amount', '37.50'],
+			['open-frequency', 'monthly']
+		]);
+
+		const { host: withAmount } = await hydrateUpgraded(
+			<DonateForm {...BOX} prefill={{ amount: '50', amountMinor: 5000 }} />
+		);
+		expect(elementAttributes(withAmount.querySelector('bg-donate-form'))).toEqual([
+			['form', CONFIG.formId],
+			['open-amount', '50']
+		]);
+
+		const { host: without } = await hydrateUpgraded(<DonateForm {...BOX} />);
+		expect(elementAttributes(without.querySelector('bg-donate-form'))).toEqual([
+			['form', CONFIG.formId]
+		]);
+	});
 });
 
 describe('the column’s height', () => {
