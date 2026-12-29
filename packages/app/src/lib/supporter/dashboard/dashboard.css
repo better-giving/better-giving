@@ -250,6 +250,92 @@
 		text-align: center;
 	}
 
+	/* ── Recurring gifts ── */
+
+	.adm-ownlist--recurring tbody :is(th, td) {
+		vertical-align: baseline;
+	}
+
+	.adm-ownrecurring__supports {
+		white-space: normal;
+		max-inline-size: min(
+			16rem,
+			max(9rem, 100cqi - 13.5rem)
+		); /* raw-length-ok: leaves room for Payments failed on 375 and failed-payments line on 1440. */
+	}
+
+	.adm-ownrecurring__quiet {
+		color: var(--admin-ink-muted);
+	}
+
+	.adm-ownrecurring__failed {
+		white-space: normal;
+		max-inline-size: min(
+			20rem,
+			100cqi -
+			8rem
+		); /* raw-length-ok: wraps the failed-payments line in narrow tables without squeezing columns. */
+	}
+
+	@container (width >= 67rem) {
+		.adm-ownrecurring__failed {
+			max-inline-size: none;
+		}
+	}
+
+	.adm-ownrecurring__failed > p {
+		margin: 0;
+	}
+
+	.adm-ownrecurring__failed > .adm-ownrecurring__quiet {
+		margin-block-start: var(--admin-space-1);
+	}
+
+	.adm-ownrecurring__badge:focus {
+		outline: none;
+	}
+
+	.adm-ownrecurring-dialog__lines {
+		display: grid;
+		gap: var(--admin-space-4);
+		margin-block-start: var(--admin-space-4);
+		font-size: var(--admin-body-size);
+	}
+
+	.adm-ownrecurring-dialog__lines p {
+		margin: 0;
+	}
+
+	.adm-ownrecurring-dialog__rest {
+		display: grid;
+		gap: var(--admin-space-2);
+		color: var(--admin-ink-muted);
+	}
+
+	.adm-ownrecurring-dialog__answer {
+		display: grid;
+		gap: var(--admin-space-4);
+		margin-block-start: var(--admin-space-6);
+	}
+
+	.adm-ownrecurring-dialog__beside {
+		display: grid;
+		gap: var(--admin-space-1);
+		text-align: end;
+		font-size: var(--admin-hint-size);
+		color: var(--admin-ink-muted);
+	}
+
+	.adm-ownrecurring-dialog__beside p {
+		margin: 0;
+	}
+
+	@media (width < 40rem) {
+		.adm-ownrecurring-dialog__beside {
+			text-align: start;
+		}
+	}
+
 	/* a name wraps where it would push the status out of a narrow list. */
 	@container (width < 63rem) {
 		.adm-owncampaign > :last-child {

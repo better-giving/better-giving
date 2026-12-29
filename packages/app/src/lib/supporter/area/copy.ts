@@ -1,5 +1,6 @@
 import { formatMinorBrief } from '$lib/donations/money';
 import { DONATION_STATUS_LABELS, type DonationStatus } from '$lib/donations/statuses';
+import type { RecurringPlanStatus } from '$lib/recurring/statuses';
 import { SUPPORTER_GOAL_MIN_MINOR } from '$lib/supporters/input';
 
 // every sentence the supporter's own screens say, in a fundraiser's words.
@@ -142,6 +143,7 @@ export const LOAD_MORE_GIFTS_FAILED: Refusal = {
 
 /** the dashboard's screens, as the menu and the browser's tab name them. */
 export const GIFTS_TITLE = 'My gifts';
+export const RECURRING_TITLE = 'Recurring gifts';
 
 export const PROFILE_TITLE = 'Edit profile';
 
@@ -229,6 +231,48 @@ export const shortDay = (iso: string): string => longDay(iso).replaceAll(' ', '\
 
 /** `December 15, 2026`: a date as spoken in an `aria-label`. */
 export const fullDay = (iso: string): string => FULL_DAY.format(new Date(iso));
+
+export const RECURRING_NO_DATE = 'No date yet';
+export const RECURRING_FAILED_LINE = 'Charges can start again if your payment method works.';
+export const RECURRING_FAILED_HINT = 'Cancel to make sure they don’t.';
+
+/** the status badge's words and tone on Recurring gifts: colour only when payments failed. */
+export function recurringStatusBadge(status: RecurringPlanStatus): {
+	readonly word: string;
+	readonly className: string;
+} {
+	switch (status) {
+		case 'active':
+			return { word: 'Active', className: 'ds-badge ds-badge-neutral' };
+		case 'lapsed':
+			return { word: 'Payments failed', className: 'ds-badge ds-badge-destructive' };
+		case 'cancelled':
+			return { word: 'Cancelled', className: 'ds-badge ds-badge-outline' };
+	}
+}
+
+const RECURRING_PERIOD = { monthly: 'month', yearly: 'year' } as const;
+
+/** what a cancel stops on Recurring gifts, always naming what the gift supports. */
+export function recurringCancelStops(
+	amount: string,
+	interval: 'monthly' | 'yearly',
+	supportsName: string,
+	nextDay: string | null
+): string {
+	return nextDay === null
+		? `You won’t be charged ${amount} for ${supportsName} again.`
+		: `You won’t be charged ${amount} for ${supportsName} on ${nextDay}, or any ${RECURRING_PERIOD[interval]} after.`;
+}
+
+/** the same, where payments failed and nothing is being charged right now. */
+export function recurringCancelStopsLapsed(
+	amount: string,
+	interval: 'monthly' | 'yearly',
+	supportsName: string
+): string {
+	return `Your ${amount} ${interval} charges for ${supportsName} won’t start again.`;
+}
 
 /** `41 gifts`, `1 gift`. */
 export const giftCount = (gifts: number): string =>

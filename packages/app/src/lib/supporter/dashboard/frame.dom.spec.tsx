@@ -32,6 +32,7 @@ function framed(at: string, data: DashboardData = DATA) {
 			),
 			children: [
 				{ path: '/fundraise/gifts', Component: page('My gifts') },
+				{ path: '/fundraise/recurring', Component: page('Recurring gifts') },
 				{ path: '/fundraise/profile', Component: page('Edit profile') },
 				{ path: '/fundraise/pages', Component: page('My campaigns') },
 				{ path: '/fundraise/pages/:id', Component: page('Edit campaign') }
@@ -70,6 +71,7 @@ const marked = (root: HTMLElement) =>
 
 it.each([
 	['/fundraise/gifts', 'My gifts', 'page', 'My gifts'],
+	['/fundraise/recurring', 'Recurring gifts', 'page', 'Recurring gifts'],
 	['/fundraise/pages', 'My campaigns', 'page', 'My campaigns'],
 	['/fundraise/pages/p1', 'My campaigns', 'true', 'Harbor Light'],
 	['/fundraise/profile', 'Edit profile', 'page', 'Edit profile']

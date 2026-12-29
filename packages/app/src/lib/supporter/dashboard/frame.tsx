@@ -5,7 +5,7 @@ import { href, useLocation, useNavigation, useSubmit } from 'react-router';
 import { RouterLink } from '$lib/admin/router-link';
 import type { PageLogo } from '$lib/donate/page-view';
 import { imageSrc } from '$lib/page/image-src';
-import { CAMPAIGNS_TITLE, GIFTS_TITLE, PROFILE_TITLE } from '../area/copy';
+import { CAMPAIGNS_TITLE, GIFTS_TITLE, PROFILE_TITLE, RECURRING_TITLE } from '../area/copy';
 import { INTENT, INTENTS } from '../area/forms';
 
 // the frame of a signed-in supporter's own screens: the shell /admin is drawn in (`Shell` in
@@ -17,6 +17,7 @@ import { INTENT, INTENTS } from '../area/forms';
 /** the menu, in order. */
 const MENU = [
 	{ label: GIFTS_TITLE, mark: 'circle-dollar-sign', href: '/fundraise/gifts' },
+	{ label: RECURRING_TITLE, mark: 'refresh-cw', href: '/fundraise/recurring' },
 	{ label: PROFILE_TITLE, mark: 'user-round', href: href('/fundraise/profile') },
 	{ label: CAMPAIGNS_TITLE, mark: 'heart', href: href('/fundraise/pages') }
 ] as const;

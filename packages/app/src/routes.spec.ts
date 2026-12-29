@@ -409,6 +409,8 @@ const PUBLIC_ROUTE_FILES: readonly string[] = [
 	'routes/_supporter.fundraise.gifts.more.ts',
 	'routes/_supporter.fundraise.gifts.export.ts',
 	'routes/_supporter.fundraise.gifts.$id.receipt.ts',
+	'routes/_supporter.fundraise.recurring._index.tsx',
+	'routes/_supporter.fundraise.recurring.$id.cancel.ts',
 	'routes/_supporter.fundraise.profile.tsx',
 	'routes/_supporter.fundraise.pages._index.tsx',
 	'routes/_supporter.fundraise.pages.new.tsx',
