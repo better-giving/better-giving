@@ -11,7 +11,7 @@ import {
 	SettingsCard
 } from '$lib/admin/page-edit/campaign-cards';
 import { EditTabs } from '$lib/admin/page-edit/edit-tabs';
-import { CampaignHeading } from '$lib/admin/page-edit/published-switch';
+import { CampaignHeading } from '$lib/admin/page-edit/campaign-heading';
 import { DeleteCard, EndCard, UnreadablePage } from '$lib/admin/page-edit/page-presses';
 import { screenTitle } from '$lib/admin/screen-title';
 import { formPress } from '$lib/admin/unreached';
@@ -33,9 +33,9 @@ import type { Route } from './+types/_app.admin.campaigns.$pageId';
 
 // a campaign's edit page, reached from its card on the Campaigns list: three tabs —
 // General, Goal and amounts, Settings ($lib/admin/page-edit/edit-tabs.tsx) — under the
-// Published switch ($lib/admin/page-edit/published-switch.tsx), which stays above the tabs on every
+// Published switch ($lib/admin/page-edit/campaign-heading.tsx), which stays above the tabs on every
 // tab, and End campaign, or Delete campaign for one never published, at the foot of Settings. no
-// preview is drawn; Preview opens one in a tab of its own.
+// preview is drawn; Preview page opens one in a tab of its own.
 //
 // **every Save writes the page**, a card at a time ($lib/server/pages/section-saves.ts), and donors
 // see it at once where the campaign is published. a link that would stop a published campaign's

@@ -1232,7 +1232,7 @@ describe('the Published switch', () => {
 			one.textContent?.trim(),
 			one.getAttribute('href')
 		]);
-	const PREVIEW = ['Preview', '/preview/p1'];
+	const PREVIEW = ['Preview page', '/preview/p1'];
 	const LIVE = ['View page', '/winter-coat-drive'];
 
 	it.each([
@@ -1271,6 +1271,32 @@ describe('the Published switch', () => {
 		]);
 	});
 
+	it('shows the campaign’s address to copy by hand where the clipboard is blocked, until the switch is pressed', async () => {
+		const writeText = vi.fn().mockRejectedValue(new Error('denied'));
+		const prior = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+		Object.defineProperty(navigator, 'clipboard', {
+			configurable: true,
+			value: { writeText }
+		});
+		onTestFinished(() => {
+			if (prior === undefined) Reflect.deleteProperty(navigator, 'clipboard');
+			else Object.defineProperty(navigator, 'clipboard', prior);
+		});
+		drawn = fixture('live');
+		await screen();
+
+		await press(button('Copy page link'));
+
+		const address = 'https://give.example.org/winter-coat-drive';
+		expect(writeText).toHaveBeenCalledWith(address);
+		const shown = () => document.querySelector<HTMLInputElement>('input[aria-label="Page link"]');
+		expect(shown()?.value).toBe(address);
+
+		answers.push('hang');
+		await press(published());
+		expect(shown()).toBeNull();
+	});
+
 	it('shows the value on its way, and a second press posts nothing', async () => {
 		await screen();
 		answers.push('hang');
@@ -1297,10 +1323,16 @@ describe('the Published switch', () => {
 		await press(published());
 
 		expect(published().checked).toBe(false);
-		const said = (published().getAttribute('aria-describedby') ?? '')
-			.split(' ')
-			.map((id) => document.getElementById(id)?.textContent);
-		expect(said).toContain(text);
+		const said = () =>
+			(published().getAttribute('aria-describedby') ?? '')
+				.split(' ')
+				.map((id) => document.getElementById(id)?.textContent);
+		expect(said()).toContain(text);
 		expect(await toasts()).toEqual([]);
+
+		// the reason goes while the next press is on its way, so the same one said again is news.
+		answers.push('hang');
+		await press(published());
+		expect(said()).not.toContain(text);
 	});
 });

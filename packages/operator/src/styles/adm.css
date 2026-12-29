@@ -5344,27 +5344,59 @@
 			gap: var(--admin-space-7);
 		}
 	}
-	/* the head of a campaign's edit screen (packages/app/src/lib/admin/page-edit/published-switch.tsx):
-	   the page header, its controls one group at the row's end, and under it the reason a press of the
-	   switch did not land, ending where the group does. */
-	.adm-edit-header > [role='alert']:not(:empty) {
-		margin-block-start: var(--admin-space-2);
-		justify-self: end;
-	}
+	/* the head of a campaign's edit screen (packages/app/src/lib/admin/page-edit/campaign-heading.tsx):
+	   the page header with its controls as one group, and under it the reason a press of the switch did
+	   not land and the address a blocked copy leaves. the head's own width settles where the group
+	   stands: on the name's line at the row's end, or under the name.
+
+	   `--_row` is the height of the group's line and `--_lead` the space over a name's first line
+	   that centres it there. `--_press` is the copy press's width, and `--_slot` the width the links
+	   hold at the row's end, so the switch beside them stays where it is when View page and its copy
+	   press give way to Preview page. */
 	.adm-edit-header {
+		--_row: calc(1.25rem + 2 * var(--admin-space-4));
+		--_lead: calc((var(--_row) - 1.25rem) / 2);
+		--_press: 1.5rem;
+		--_slot: 5.5rem;
+		container: edit-header / inline-size;
 		display: grid;
 	}
-	@media (width > 48rem) {
-		/* a name's first line on the controls' line, however far the name wraps. */
-		.adm-edit-header .ds-page-header-text {
-			padding-block: var(--admin-space-4);
+	@media (pointer: coarse), (max-width: 48rem) {
+		.adm-edit-header {
+			--_row: var(--admin-touch-min);
+			--_slot: 6rem;
 		}
-		.adm-edit-header .ds-page-header-row > * {
+	}
+	.adm-edit-header > :is([role='alert']:not(:empty), .adm-dash__link) {
+		margin-block-start: var(--admin-space-2);
+	}
+	/* raw-length-ok: the least width that holds a name and the group on one line, and the header's
+	   width at the registry's own 40rem, under which it gives the group a line to itself. */
+	@container edit-header (width < 37.5rem) {
+		.adm-pageactions {
+			inline-size: 100%;
+		}
+	}
+	@container edit-header (width >= 37.5rem) {
+		/* a name's first line on the group's line, however far the name wraps. */
+		.adm-edit-header header > div > :has(> nav) {
+			flex-basis: 0;
+			padding-block: var(--_lead);
+		}
+		.adm-edit-header header > div > * {
 			align-self: flex-start;
+		}
+		.adm-edit-header > [role='alert'] {
+			justify-self: end;
+		}
+		.adm-edit-actions > a,
+		.adm-edit-actions .adm-edit-links {
+			justify-content: flex-end;
+			min-inline-size: var(--_slot);
 		}
 		/* the copy mark, and not the press around it, ends on the cards' edge. */
 		.adm-edit-actions .adm-edit-links button {
-			margin-inline-end: calc(-1 * var(--admin-space-2));
+			margin-inline-end: calc((0.875rem - var(--_press)) / 2);
 		}
 	}
 	.adm-edit-actions,
@@ -5372,19 +5404,14 @@
 		display: flex;
 		align-items: center;
 	}
-	/* from the top, so the box a blocked copy opens under its link leaves the switch on the link's
-	   line. the switch's row ends in the registry's own 8px, which this gap adds to. */
+	/* the switch's row ends in the registry's own 8px, which this gap adds to. */
 	.adm-edit-actions {
-		align-items: flex-start;
 		gap: var(--admin-space-4);
 	}
 	.adm-edit-actions > label {
-		padding-block: var(--admin-space-4);
+		min-block-size: var(--_row);
+		padding-block: 0;
 		align-items: center;
-	}
-	.adm-edit-actions > a,
-	.adm-edit-actions .adm-edit-links {
-		min-block-size: calc(1.25rem + 2 * var(--admin-space-4));
 	}
 	.adm-edit-actions [role='switch'] {
 		order: -1;
@@ -5395,6 +5422,16 @@
 	}
 	.adm-edit-links {
 		gap: var(--admin-space-2);
+	}
+	/* clear of the copy press's touch area, which reaches past what is drawn. */
+	@media (pointer: coarse) {
+		.adm-edit-links {
+			gap: var(--admin-space-5);
+		}
+		.adm-edit-links a,
+		.adm-edit-actions > a {
+			min-block-size: var(--admin-touch-min);
+		}
 	}
 	.adm-edit-links a,
 	.adm-edit-actions > a {
@@ -5491,9 +5528,6 @@
 		.adm-edit-card .adm-videoadd .adm-actions > .adm-btn {
 			min-block-size: var(--admin-touch-min);
 		}
-		.adm-edit-header > [role='alert']:not(:empty) {
-			justify-self: start;
-		}
 		/* drawn at the floor here, so the sides go up with the height. */
 		.adm-edit-card .adm-choicechips:not(.adm-choicechips--cards) > .adm-choicechip {
 			min-block-size: var(--admin-touch-min);
@@ -5506,11 +5540,13 @@
 		.adm-edit-card [role='toolbar'] {
 			flex-wrap: wrap;
 		}
-		.adm-edit-actions > label {
-			min-block-size: var(--admin-touch-min);
+		/* the copy press is drawn at its touch size here, so it needs no space before it, and the
+		   trail's links already give the name's line its height. */
+		.adm-edit-header {
+			--_lead: 0rem;
+			--_press: var(--admin-touch-min);
 		}
-		/* the copy press is already wider than its mark here. */
-		.adm-edit-actions .adm-edit-links {
+		.adm-edit-links {
 			gap: 0;
 		}
 		/* the ways to give keep the registry's sizes, whose touch areas reach past what is drawn. */
@@ -6013,7 +6049,7 @@
 	/* a mark-only copy press is the registry's square icon button, and a refused copy swaps its mark
 	   for the words "Copy blocked", which a square cannot hold: they ran past the box. with no mark
 	   in it the press takes the width its words need. */
-	.adm-dash__aside .adm-btn--quiet.adm-btn--sm:not(:has(> svg)) {
+	:is(.adm-dash__aside, .adm-edit-links) .adm-btn--quiet.adm-btn--sm:not(:has(> svg)) {
 		inline-size: auto;
 		padding-inline: var(--admin-space-4);
 	}

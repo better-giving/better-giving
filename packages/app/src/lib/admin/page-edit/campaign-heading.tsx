@@ -1,7 +1,8 @@
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { useSubmit } from 'react-router';
 import { ScreenHeading } from '$lib/admin/crumbs';
+import { LinkBox } from '$lib/admin/link-box';
 import { Refusal } from '$lib/admin/refusal';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import type { PageStatus } from '$lib/page/edit-forms';
@@ -17,6 +18,9 @@ import { formRefusal, useScreenAnswer, useScreenWrite } from './section-card';
 // not land leaves the switch where the campaign stands. why is said under the row, clear of the
 // controls, and the switch is described by it. the switch is held while any write from the screen is
 // in flight, and keeps the focus throughout.
+//
+// nothing a press answers with moves the switch: the link beside it holds one width whether it is
+// View page or Preview page, and the address a blocked copy leaves stands under the row.
 
 type CampaignHeadingProps = {
 	readonly name: string;
@@ -33,10 +37,16 @@ export function CampaignHeading({ name, status, version, origin }: CampaignHeadi
 	const { writing, posted, body } = useScreenWrite();
 	const refusal = formRefusal({ id: PUBLISHED_FORM_ID }, useScreenAnswer());
 	const moving = posted === PUBLISHED_FORM_ID;
+	const url =
+		status.published && status.address !== null ? new URL(status.address, origin).href : null;
+	// the address whose copy the clipboard refused, so a campaign moved to another link drops its box,
+	// as a press of the switch does.
+	const [blocked, setBlocked] = useState<string | null>(null);
 	const on = moving ? body?.get(PUBLISHED) === 'on' : status.published;
 
 	const press = (wanted: boolean) => {
 		if (writing) return;
+		setBlocked(null);
 		const next = new FormData();
 		next.set(WHICH_FORM, PUBLISHED_FORM_ID);
 		next.set(RECORD_VERSION, String(version));
@@ -63,20 +73,21 @@ export function CampaignHeading({ name, status, version, origin }: CampaignHeadi
 					onChange={(event) => press(event.currentTarget.checked)}
 				/>
 			</label>
-			{status.published && status.address !== null ? (
+			{url !== null && status.address !== null ? (
 				<PageLinks
 					key={status.address}
 					href={status.address}
-					url={new URL(status.address, origin).href}
+					url={url}
+					onBlocked={() => setBlocked(url)}
 				/>
 			) : (
 				<a
 					href={status.preview}
 					target="_blank"
 					rel="noopener"
-					aria-label="Preview, opens in a new tab"
+					aria-label="Preview page, opens in a new tab"
 				>
-					Preview
+					Preview page
 				</a>
 			)}
 		</div>
@@ -90,6 +101,7 @@ export function CampaignHeading({ name, status, version, origin }: CampaignHeadi
 				primary={controls}
 			/>
 			<Refusal id={`${id}-refusal`}>{moving ? null : refusal}</Refusal>
+			{url !== null && blocked === url ? <LinkBox url={url} label="Page link" /> : null}
 		</div>
 	);
 }
