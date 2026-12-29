@@ -36,6 +36,7 @@ beforeAll(() => {
 });
 
 beforeEach(async () => {
+	await run(stmt('delete from pledge'));
 	await emptySupporterTables();
 	await run(stmt('delete from program'));
 	await writeOrgRow(client, {
@@ -74,6 +75,7 @@ async function createGift(options: {
 	readonly coinAmount?: string | null;
 	readonly receiptSentAt?: Date | null;
 	readonly note?: string | null;
+	readonly donorName?: string | null;
 }) {
 	const id = nextId();
 	const formId = `frm_${String(++seq).padStart(16, '0')}`;
@@ -97,6 +99,7 @@ async function createGift(options: {
 		receivedAt: options.receivedAt,
 		receiptSentAt: options.receiptSentAt ?? null,
 		note: options.note ?? null,
+		donorName: options.donorName ?? null,
 		createdAt: options.receivedAt
 	});
 	await db.insert(payment).values({
@@ -537,5 +540,76 @@ describe('Email receipt', () => {
 		expect(sent[0]?.text).toContain('Ethereum');
 		expect(sent[1]?.text).toContain('AAPL');
 		expect(sent[2]?.text).toContain('IRA');
+	});
+
+	it('addresses a resent receipt copy to the gift donor name instead of the contact display name', async () => {
+		const alice = await createContact('shared@example.org', 'Alice Smith');
+		const gift = await createGift({
+			contactId: alice,
+			donorName: 'Bob Smith',
+			amountMinor: 2500,
+			receivedAt: STARTED_AT
+		});
+		const { sent, provider } = fakeEmail();
+		const deps = {
+			db,
+			email: provider,
+			receiptLimiter: createRateLimiter({ limit: 5, period: 3600 })
+		};
+
+		expect(
+			await sendOwnGiftReceipt(deps, { supporterId: 'sup-1', email: 'shared@example.org' }, gift)
+		).toBe('sent');
+		expect(sent).toHaveLength(1);
+		expect(sent[0]?.text).toContain('Dear Bob,');
+		expect(sent[0]?.text).toContain('Bob Smith');
+		expect(sent[0]?.text).not.toContain('Alice');
+	});
+
+	it('addresses a resent DAF thank-you copy to the gift donor name instead of the contact display name', async () => {
+		const alice = await createContact('shared@example.org', 'Alice Smith');
+		const dafGift = await createGift({
+			contactId: alice,
+			donorName: 'Bob Smith',
+			amountMinor: 50000,
+			method: 'daf',
+			receivedAt: STARTED_AT
+		});
+		const { sent, provider } = fakeEmail();
+		const deps = {
+			db,
+			email: provider,
+			receiptLimiter: createRateLimiter({ limit: 5, period: 3600 })
+		};
+
+		expect(
+			await sendOwnGiftReceipt(deps, { supporterId: 'sup-1', email: 'shared@example.org' }, dafGift)
+		).toBe('sent');
+		expect(sent).toHaveLength(1);
+		expect(sent[0]?.text).toContain('Dear Bob,');
+		expect(sent[0]?.text).not.toContain('Alice');
+	});
+
+	it('falls back to the contact display name when the gift donor name is null', async () => {
+		const alice = await createContact('alice@example.org', 'Alice Smith');
+		const gift = await createGift({
+			contactId: alice,
+			donorName: null,
+			amountMinor: 2500,
+			receivedAt: STARTED_AT
+		});
+		const { sent, provider } = fakeEmail();
+		const deps = {
+			db,
+			email: provider,
+			receiptLimiter: createRateLimiter({ limit: 5, period: 3600 })
+		};
+
+		expect(
+			await sendOwnGiftReceipt(deps, { supporterId: 'sup-1', email: 'alice@example.org' }, gift)
+		).toBe('sent');
+		expect(sent).toHaveLength(1);
+		expect(sent[0]?.text).toContain('Dear Alice,');
+		expect(sent[0]?.text).toContain('Alice Smith');
 	});
 });
