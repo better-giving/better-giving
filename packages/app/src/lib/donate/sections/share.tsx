@@ -1,5 +1,13 @@
 import { BrandMark } from '@better-giving/operator/components/status/BrandMark';
-import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import {
+	Fragment,
+	type RefObject,
+	useEffect,
+	useId,
+	useLayoutEffect,
+	useRef,
+	useState
+} from 'react';
 import { Modal } from '../../modal';
 import {
 	SHARE_CHANNEL_LABELS,
@@ -20,14 +28,15 @@ import type { PageSharing } from './types';
 //
 // a copy turns the control into the registry's done button, reading Link copied, for `SETTLE_MS`. a
 // refused copy leaves the control as it was: in the dialog it appears under Copy link and clears
-// when a copy lands or the dialog closes; in the inline card it appears directly above the button
-// grid (next to Copy link) and clears when a copy lands or the card unmounts. both outcomes are
-// announced from one polite status region present from the first paint, and each refusal is a new
-// node in it, so a second one is announced too.
+// when a copy lands or the dialog closes; in the inline card it appears directly under the icon row
+// and clears when a copy lands or the card unmounts. both outcomes are announced from one polite
+// status region present from the first paint, and each refusal is a new node in it, so a second one
+// is announced too.
 //
 // a network's mark is that network's own file (packages/operator's BrandMark.jsx), drawn in that
-// network's colour; X draws its mark alone while keeping its accessible name. Email and Copy link
-// draw the form's own glyphs.
+// network's colour; in the dialog X draws its mark alone while keeping its accessible name, and in
+// the inline card every channel draws its mark alone with a tooltip. Email and Copy link draw the
+// form's own glyphs.
 
 /** what the dialog and card call the page, in their title and in the address's name. */
 export type ShareSubject = 'program' | 'campaign' | 'page' | 'donate-page';
@@ -45,7 +54,7 @@ export type ShareProps = {
 export const SETTLE_MS = 2000;
 
 const ROW = 'ds-btn ds-btn-secondary ds-btn-field ds-btn-full ds-btn-start';
-const INLINE = 'ds-btn ds-btn-secondary ds-btn-full ds-btn-start';
+const INLINE = 'ds-btn ds-btn-secondary ds-btn-icon';
 const COPY_DONE = 'Link copied';
 
 export function ShareButton({ sharing, subject }: ShareProps) {
@@ -146,14 +155,17 @@ function ShareDialog({
 /**
  * inline share card rendered directly in a donor page after a gift or on a gift's page.
  *
- * shares the same channel list, copy timer, status region, and refusal fallback as `ShareDialog`.
+ * draws one row of icon-only buttons with tooltips, sharing the dialog's channel list, copy timer,
+ * status region, and refusal fallback.
  */
 export function ShareCard({
 	sharing,
 	subject,
 	className
 }: ShareProps & { readonly className?: string | undefined }) {
+	useTips();
 	const headingId = useId();
+	const tipPrefix = useId();
 	const { outcome, copied, refusals, copy } = useCopyLink(sharing.url);
 	return (
 		<section
@@ -163,6 +175,61 @@ export function ShareCard({
 			<h2 className="page-share-card-title" id={headingId}>
 				Share {shareTarget(subject)}
 			</h2>
+			<div className="page-share-inline">
+				{SHARE_CHANNELS.map((channel) => {
+					const tipId = `${tipPrefix}-${channel}`;
+					if (channel === 'copy-link') {
+						const label = copied ? COPY_DONE : SHARE_CHANNEL_LABELS['copy-link'];
+						return (
+							<Fragment key={channel}>
+								<button
+									type="button"
+									className={INLINE}
+									aria-label={label}
+									data-done={copied}
+									data-ds-tip={tipId}
+									onClick={copy}
+								>
+									<CopyLinkMark />
+								</button>
+								<Tip id={tipId}>{label}</Tip>
+							</Fragment>
+						);
+					}
+					if (channel === 'email') {
+						const label = SHARE_CHANNEL_LABELS.email;
+						return (
+							<Fragment key={channel}>
+								<a
+									className={INLINE}
+									href={shareHref(channel, sharing)}
+									aria-label={label}
+									data-ds-tip={tipId}
+								>
+									<Glyph name="mail" className="page-share-mark" />
+								</a>
+								<Tip id={tipId}>{label}</Tip>
+							</Fragment>
+						);
+					}
+					const label = SHARE_CHANNEL_LABELS[channel];
+					return (
+						<Fragment key={channel}>
+							<a
+								className={INLINE}
+								href={shareHref(channel, sharing)}
+								target="_blank"
+								rel="noopener noreferrer"
+								aria-label={`${label}, opens in a new tab`}
+								data-ds-tip={tipId}
+							>
+								<BrandMark platform={channel} className="page-share-mark" />
+							</a>
+							<Tip id={tipId}>{label}</Tip>
+						</Fragment>
+					);
+				})}
+			</div>
 			<CopyOutcome
 				copied={copied}
 				refused={outcome === 'refused'}
@@ -170,29 +237,6 @@ export function ShareCard({
 				url={sharing.url}
 				subject={subject}
 			/>
-			<div className="page-share-inline">
-				{SHARE_CHANNELS.map((channel) =>
-					channel === 'copy-link' ? (
-						<button
-							key={channel}
-							type="button"
-							className={INLINE}
-							data-done={copied}
-							onClick={copy}
-						>
-							<CopyLinkMark />
-							{copied ? COPY_DONE : SHARE_CHANNEL_LABELS['copy-link']}
-						</button>
-					) : channel === 'email' ? (
-						<a key={channel} className={INLINE} href={shareHref(channel, sharing)}>
-							<Glyph name="mail" className="page-share-mark" />
-							{SHARE_CHANNEL_LABELS[channel]}
-						</a>
-					) : (
-						<NetworkRow key={channel} network={channel} sharing={sharing} className={INLINE} />
-					)
-				)}
-			</div>
 		</section>
 	);
 }

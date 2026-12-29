@@ -2,6 +2,7 @@ import registryBadge from '@better-giving/operator/registry/styles/badge-css.css
 import registryDialog from '@better-giving/operator/registry/styles/dialog-css.css?url';
 import registryNoticeCard from '@better-giving/operator/registry/styles/notice-card-css.css?url';
 import registryTextButton from '@better-giving/operator/registry/styles/text-button-css.css?url';
+import registryTooltip from '@better-giving/operator/registry/styles/tooltip-css.css?url';
 import { amountAfterRefunds, giftAmountRows } from '@better-giving/emails/gift-amount';
 import { GLYPHS as FORM_GLYPHS } from '@better-giving/form/glyph';
 import { MAX_EMPLOYER } from '@better-giving/form/v1';
@@ -27,7 +28,7 @@ import { SETTLE_MS, ShareCard, type ShareProps } from './sections/share';
 //
 // a sibling of the plain donor pages in ./plain-page.tsx — the page root, its wash and the profile
 // head's identity row — at the ended page's reading column, with the registry's notice card, badge,
-// text button and dialog linked beside the donor sheets (`giftPageLinks`).
+// text button, dialog and tooltip linked beside the donor sheets (`giftPageLinks`).
 //
 // what renders of the gift is read off its stamps alone: the details unless it was refunded; the
 // employer card on a live gift, one neither refunded nor voided, while its match is open or an
@@ -70,12 +71,12 @@ export type GiftPageProps = {
 
 /**
  * the donor sheets with the registry's text box among their controls, for the employer box, and the
- * registry's notice card, badge, text button and dialog before the page's own.
+ * registry's notice card, badge, text button, dialog and tooltip before the page's own.
  */
 export function giftPageLinks() {
 	// the page's heading, `.gift-title`
 	return donorPageLinks(
-		[registryNoticeCard, registryBadge, registryTextButton, registryDialog],
+		[registryNoticeCard, registryBadge, registryTextButton, registryDialog, registryTooltip],
 		FIELD_SHEETS,
 		700
 	);

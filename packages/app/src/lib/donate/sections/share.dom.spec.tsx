@@ -304,16 +304,58 @@ describe('Copy link', () => {
 	});
 });
 
+const EXPECTED_INLINE_LINKS = EXPECTED_LINKS.map((link) => ({
+	...link,
+	ariaLabel: link.ariaLabel ?? 'Email',
+	text: ''
+}));
+
+const EXPECTED_INLINE_TIPS = ['Copy link', 'Email', 'Facebook', 'WhatsApp', 'LinkedIn', 'X'];
+
 describe('the inline share card', () => {
-	it('renders all channels inline in order, named by its heading, with no dialog', () => {
-		const { host, section } = card();
+	it('renders all channels inline as icon-only buttons with tooltips, named by its heading, with no dialog', () => {
+		const { host, section, status } = card();
 		expect(host.querySelector('dialog')).toBeNull();
 		const title = section()?.getAttribute('aria-labelledby') ?? '';
 		expect(document.getElementById(title)?.textContent).toBe('Share this campaign');
-		const controls = [...(section()?.querySelectorAll('button, a') ?? [])];
+		const row = section()?.querySelector('.page-share-inline');
+		expect(row).not.toBeNull();
+		const region = status();
+		expect(
+			Boolean(
+				row && region && row.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING
+			)
+		).toBe(true);
+		const controls = [...(row?.querySelectorAll('button, a') ?? [])];
+		expect(controls.map((control) => control.className)).toEqual(
+			Array.from({ length: 6 }, () => 'ds-btn ds-btn-secondary ds-btn-icon')
+		);
 		expect(controls[0]?.tagName).toBe('BUTTON');
-		expect(controls[0]?.textContent).toBe('Copy link');
-		expect(controls.slice(1).map(describeLink)).toEqual(EXPECTED_LINKS);
+		expect(controls[0]?.textContent).toBe('');
+		expect(controls[0]?.getAttribute('aria-label')).toBe('Copy link');
+		expect(controls.slice(1).map(describeLink)).toEqual(EXPECTED_INLINE_LINKS);
+		const tipIds = controls.map((control) => control.getAttribute('data-ds-tip') ?? '');
+		expect(new Set(tipIds).size).toBe(6);
+		expect(
+			tipIds.map((id) => {
+				const tip = document.getElementById(id);
+				return {
+					className: tip?.className,
+					popover: tip?.getAttribute('popover'),
+					role: tip?.getAttribute('role'),
+					ariaHidden: tip?.getAttribute('aria-hidden'),
+					text: tip?.textContent
+				};
+			})
+		).toEqual(
+			EXPECTED_INLINE_TIPS.map((text) => ({
+				className: 'ds-tip page-tip',
+				popover: 'manual',
+				role: 'tooltip',
+				ariaHidden: 'true',
+				text
+			}))
+		);
 	});
 
 	it('names the heading and refusal address label for the page and donate-page subjects', async () => {
@@ -333,20 +375,30 @@ describe('the inline share card', () => {
 		expect(fromGift.address()?.getAttribute('aria-label')).toBe('Link to the donate page');
 	});
 
-	it('says the link is copied for two seconds, on the button and in the status region', async () => {
+	it('says the link is copied for two seconds, on the button, its tooltip, and the status region', async () => {
 		const writeText = clipboard(async () => {});
 		const { named, press, status } = card();
 		const region = status();
 		expect(region?.textContent).toBe('');
 		await press('Copy link');
 		expect(writeText).toHaveBeenCalledWith(URL_SHARED);
-		expect(named('Link copied')).toBeDefined();
+		const copyButton = named('Link copied');
+		expect(copyButton).toBeDefined();
+		expect(copyButton?.getAttribute('data-done')).toBe('true');
+		expect(
+			document.getElementById(copyButton?.getAttribute('data-ds-tip') ?? '')?.textContent
+		).toBe('Link copied');
 		expect(status()).toBe(region);
 		expect(region?.textContent).toBe('Link copied');
 		act(() => vi.advanceTimersByTime(1999));
 		expect(named('Link copied')).toBeDefined();
 		act(() => vi.advanceTimersByTime(1));
-		expect(named('Copy link')).toBeDefined();
+		const reset = named('Copy link');
+		expect(reset).toBeDefined();
+		expect(reset?.getAttribute('data-done')).toBe('false');
+		expect(document.getElementById(reset?.getAttribute('data-ds-tip') ?? '')?.textContent).toBe(
+			'Copy link'
+		);
 		expect(region?.textContent).toBe('');
 	});
 

@@ -856,6 +856,19 @@ form.gift-end {
 	white-space: nowrap;
 }
 
+/* keep Share nearer Donate than the account slot, parted by `.page-site-sep` when both stand. */
+.page .ds-site-nav-end {
+	gap: calc(var(--ds-spacing) * 4);
+	margin-inline-start: calc(var(--ds-spacing) * 1);
+}
+
+.page-site-sep {
+	flex: none;
+	inline-size: var(--_border);
+	block-size: calc(var(--ds-spacing) * 4);
+	background: var(--hairline);
+}
+
 .page-body {
 	padding-block-start: var(--page-gap-lead);
 }
@@ -2966,7 +2979,7 @@ form.gift-end {
 }
 
 /* inline share card inside the ground (after a gift, or on a gift's page). `gap: 0` keeps the
-   empty status region between the heading and the buttons from adding extra space. */
+   empty status region under the icon row from adding extra space. */
 .page-share-card {
 	display: grid;
 	gap: 0;
@@ -2986,26 +2999,15 @@ form.gift-end {
 }
 
 .page-share-inline {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
+	display: flex;
+	flex-wrap: wrap;
 	gap: var(--_sp2);
 	margin-block-start: var(--_sp3);
 }
 
-@container page (min-width: 48rem) {
-	.gift .page-share-inline {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-	}
-}
-
-.page-share-inline .ds-btn {
-	padding-inline: calc(var(--ds-spacing) * 3);
-	white-space: normal;
-}
-
 @media (pointer: coarse) {
 	.page-share-inline .ds-btn {
-		min-block-size: var(--_row-min);
+		--ds-btn-size: var(--_row-min);
 	}
 }
 
