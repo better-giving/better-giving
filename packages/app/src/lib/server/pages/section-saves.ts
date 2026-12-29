@@ -109,6 +109,7 @@ const PAGE_BOXES: Readonly<Record<string, string>> = {
 	story: EDIT_BOXES.story,
 	hero: EDIT_BOXES.heroImageId,
 	goalMinor: EDIT_BOXES.goalAmount,
+	goalSmart: EDIT_BOXES.goalMode,
 	amountLabels: EDIT_BOXES.amountLabel,
 	shareMessage: EDIT_BOXES.shareMessage,
 	endsAt: EDIT_BOXES.endDate,
@@ -291,7 +292,8 @@ export async function saveCampaignGoal(
 				goalMinor = goal.minor;
 			}
 
-			return { ok: true, content: { ...content, goalMinor } };
+			const goalSmart = goal_mode === 'smart' ? true : undefined;
+			return { ok: true, content: { ...content, goalMinor, goalSmart } };
 		})
 	);
 }

@@ -2,13 +2,12 @@ import { dayWords } from '../../page/end-date';
 import type { Db } from '../db/client';
 import { loadFailed } from '../db/load-failure';
 import { type CampaignListing, readCampaigns } from './campaign';
-import { raisedByCampaignForm } from './goal';
 
 // the campaigns tab of the Campaigns screen (../../../routes/_app.admin.campaigns._index.tsx): the
 // read its loader makes for the organization's own campaigns.
 //
 // what is raised is the campaign's goal bar's figure, read at the ledger on every load of the tab
-// for the whole list at once (`raisedByCampaignForm`). a published campaign past its end is an ended
+// for the whole list at once (`readCampaigns`). a published campaign past its end is an ended
 // one here, as everywhere ($lib/page/ended.ts).
 //
 // an end date is the day chosen, in the zone it was chosen in ($lib/page/end-date.ts's
@@ -25,9 +24,8 @@ function endLine({ end, unreadable }: CampaignListing, now: number): string | nu
 export async function readCampaignsTab(db: Db) {
 	const now = Date.now();
 	let listed: CampaignListing[];
-	let raised: ReadonlyMap<string, number>;
 	try {
-		[listed, raised] = await Promise.all([readCampaigns(db, now), raisedByCampaignForm(db)]);
+		listed = await readCampaigns(db, now);
 	} catch (e) {
 		console.error('loading the campaigns page failed:', e);
 		loadFailed('This page');
@@ -42,8 +40,7 @@ export async function readCampaignsTab(db: Db) {
 			campaign.slug !== null && (campaign.state === 'live' || campaign.state === 'ended')
 				? `/${campaign.slug}`
 				: null,
-		// absent only for a campaign made between the two reads, which has raised nothing.
-		raisedMinor: raised.get(campaign.formId) ?? 0,
+		raisedMinor: campaign.raisedMinor,
 		goalMinor: campaign.goalMinor,
 		ends: endLine(campaign, now)
 	}));

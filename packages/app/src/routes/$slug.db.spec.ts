@@ -394,6 +394,15 @@ describe('a published campaign with a goal', () => {
 		expect(bar).toContain('$125 raised of $5,000');
 		expect(bar).toContain('Ends December 31');
 	});
+
+	it('draws a smart goal as any other, at the step its gifts have reached', async () => {
+		const owned = await campaign({ content: { ...defaultCampaign(), goalSmart: true } });
+		await gift(db, owned, 12_500);
+
+		const bar = area(markup((await visit()).data), 'goal').replace(/<[^>]+>/g, '');
+
+		expect(bar).toContain('$125 raised of $200 goal');
+	});
 });
 
 describe('a published campaign the read rule refuses', () => {

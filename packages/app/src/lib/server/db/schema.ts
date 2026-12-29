@@ -3288,7 +3288,7 @@ export const webhookDelivery = sqliteTable(
  */
 const jsonPath = (...keys: readonly string[]) => sql.raw(`'${['$', ...keys].join('.')}'`);
 
-/** check body: a page document carries neither of a campaign's two keys, a goal and an end date. */
+/** check body: a page document carries neither a campaign's fixed goal nor its end date. */
 const noCampaignSettings = (doc: SQLiteColumn) =>
 	sql`json_extract(${doc}, ${jsonPath(PAGE_KEYS.goalMinor)}) is null and json_extract(${doc}, ${jsonPath(PAGE_KEYS.endsAt)}) is null`;
 

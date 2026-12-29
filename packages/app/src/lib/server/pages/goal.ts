@@ -59,12 +59,12 @@ export async function pageGoal(
 	page: Page,
 	locale: string
 ): Promise<PageGoal | null> {
-	if (page.goalMinor === undefined) return null;
+	if (page.goalMinor === undefined && !page.goalSmart) return null;
 	const { raisedMinor } = await campaignRaised(db, formId);
 	const day = endDayOf(page);
 	return {
 		raisedMinor,
-		goalMinor: page.goalMinor,
+		goalMinor: page.goalMinor ?? smartGoal(raisedMinor),
 		endsAt: day === null ? null : worded(day, locale)
 	};
 }
@@ -91,7 +91,7 @@ export async function programGoal(
  * the goal that moves up as gifts come in: $100, doubled until it is over what is raised. so it is
  * never reached, and a refund can bring it back down.
  */
-function smartGoal(raisedMinor: number): number {
+export function smartGoal(raisedMinor: number): number {
 	let goalMinor = 100_00;
 	while (goalMinor <= raisedMinor) goalMinor *= 2;
 	return goalMinor;

@@ -12,6 +12,7 @@ import { firstMissingImage } from '../images/queries';
 import { createCampaign, readCampaigns } from '../pages/campaign';
 import { readContent } from '../pages/document';
 import { endCampaign } from '../pages/end';
+import { campaignRaised, smartGoal } from '../pages/goal';
 import { editPage, type PageCommand, type PageWritten } from '../pages/page-writer';
 import { setPublished } from '../pages/published';
 import { readPage } from '../pages/queries';
@@ -121,21 +122,29 @@ export async function readCampaign(
 ): Promise<CampaignDetail | null> {
 	const row = await readPage(db, id);
 	if (row === null || row.type !== 'campaign') return null;
-	return detailOf(row, origin, now);
+	return detailOf(db, row, origin, now);
 }
 
-function detailOf(row: PageRow, origin: string, now: Date): CampaignDetail | null {
+async function detailOf(
+	db: Db,
+	row: PageRow,
+	origin: string,
+	now: Date
+): Promise<CampaignDetail | null> {
 	const read = readContent(row);
 	if (!read.ok) return null;
 	const page = read.page;
 	const state = statusOf(stateAt(row, now.getTime()));
+	const goalMinor = page.goalSmart
+		? smartGoal((await campaignRaised(db, row.formId)).raisedMinor)
+		: page.goalMinor;
 	return {
 		id: row.id,
 		title: row.name ?? '',
 		status: state,
 		slug: row.slug,
 		public_url: publicUrl(origin, row.slug, state),
-		goal: money(page.goalMinor),
+		goal: money(goalMinor),
 		end_date: endDayOf(page),
 		updated_at: row.updatedAt.toISOString(),
 		sharing: { message: page.shareMessage ?? null },
@@ -303,6 +312,7 @@ export async function changeSettings(
 	const written = await editPage(db, { type: 'campaign', id }, 'current', (held) => {
 		const next: Record<string, unknown> = { ...held };
 		if (input.goal !== undefined) {
+			delete next.goalSmart;
 			if (input.goal === null) delete next.goalMinor;
 			else {
 				const goal = input.goal as { amount?: unknown; currency?: unknown };

@@ -7,8 +7,10 @@ import { contact, form, page, program } from '../db/schema';
 import { recordGiftInHand } from '../donations/record-in-hand';
 import { statementsOf } from '../integrations/statements.testing';
 import { writeOrgRow } from '../org/org-row.testing';
+import { defaultCampaign } from '../../page/defaults';
+import { readCampaigns } from './campaign';
 import { ensureDonationPage } from './donation-page';
-import { campaignRaised, programGoal, raisedByCampaignForm } from './goal';
+import { campaignRaised, pageGoal, programGoal, raisedByCampaignForm } from './goal';
 import { insertPage } from './page-row.testing';
 import { dispute, gift, noteGift, refund, repeatingGift } from './settled-gifts.testing';
 import { all, client, run, stmt } from '$lib/server/db/database.testing';
@@ -173,6 +175,29 @@ describe('raisedByCampaignForm()', () => {
 
 		expect(Object.fromEntries(raised)).toEqual({ [coats]: 10_000, [gala]: 5_000, [empty]: 0 });
 		expect(all).toHaveBeenCalledOnce();
+	});
+});
+
+describe('a campaign’s smart goal', () => {
+	it('doubles from $100 each time gifts reach it and follows a refund back, for donors and staff alike', async () => {
+		const content = { ...defaultCampaign(), goalSmart: true as const };
+		const id = await insertPage(db, 'campaign', content);
+		const [listed] = await readCampaigns(db, Date.now());
+		if (listed?.id !== id) throw new Error('the fixture campaign is not on the list');
+		const { formId } = listed;
+		/** the goal the campaign's page states, then the one the staff list does. */
+		const goals = async () => [
+			(await pageGoal(db, formId, content, 'en-US'))?.goalMinor,
+			(await readCampaigns(db, Date.now()))[0]?.goalMinor
+		];
+
+		expect(await goals()).toEqual([10_000, 10_000]);
+		const first = await gift(db, formId, 10_000);
+		expect(await goals()).toEqual([20_000, 20_000]);
+		await refund(db, first, 1);
+		expect(await goals()).toEqual([10_000, 10_000]);
+		await gift(db, formId, 30_001);
+		expect(await goals()).toEqual([80_000, 80_000]);
 	});
 });
 
