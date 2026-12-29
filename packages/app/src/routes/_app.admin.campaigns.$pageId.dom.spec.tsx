@@ -458,6 +458,35 @@ describe('Campaign link', () => {
 		await press(published());
 		expect(document.querySelector('dialog')).toBeNull();
 	});
+
+	it('collapses Campaign link and Preview page to bare icon buttons with tooltips on narrow screens', async () => {
+		vi.stubGlobal('matchMedia', (query: string) => ({
+			matches: query === '(width < 40rem)',
+			media: query,
+			addEventListener: () => {},
+			removeEventListener: () => {}
+		}));
+
+		drawn = fixture('live');
+		await screen();
+		const linkBtn = button('Campaign link');
+		expect(linkBtn.textContent).toBe('');
+		expect(linkBtn.getAttribute('aria-haspopup')).toBe('dialog');
+		const linkTip = document.getElementById(linkBtn.getAttribute('data-ds-tip') ?? '');
+		expect(linkTip?.textContent).toBe('Campaign link');
+		await press(linkBtn);
+		expect(dialog().querySelector('pre')?.textContent).toBe(ADDRESS);
+		await press(button('Close', dialog()));
+
+		answers.push({ body: { published: false }, drawn: { ...fixture('unpublished'), version: 2 } });
+		await press(published());
+		const previewLink = document.querySelector<HTMLAnchorElement>('a[target="_blank"]');
+		expect(previewLink?.textContent).toBe('');
+		expect(previewLink?.getAttribute('href')).toBe('/preview/p1');
+		expect(previewLink?.getAttribute('aria-label')).toBe('Preview page, opens in a new tab');
+		const previewTip = document.getElementById(previewLink?.getAttribute('data-ds-tip') ?? '');
+		expect(previewTip?.textContent).toBe('Preview page');
+	});
 });
 
 describe('End campaign and Delete campaign', () => {

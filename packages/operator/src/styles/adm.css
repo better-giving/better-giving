@@ -5386,6 +5386,25 @@
 			--_row: var(--admin-touch-min);
 		}
 	}
+	/* under 40rem (page-header-css's narrow breakpoint), Campaign link and Preview page collapse to
+	   bare icon buttons beside Published, so the row shrinks to match while coarse pointers keep
+	   44px hit areas via `::after` and widen the header row gap so the switch's top reach stays clear
+	   of the breadcrumb link's 44px touch box. */
+	@media (width < 40rem) {
+		.adm-edit-header {
+			--_row: var(--admin-space-8);
+		}
+	}
+	@media (width < 40rem) and (pointer: coarse) {
+		.adm-edit-header header > div {
+			row-gap: var(--admin-space-8);
+		}
+	}
+	/* the narrow bare icon button/link draws the registry's outline on focus, so drop ./base.css's
+	   shadow ring. */
+	.adm-edit-icon {
+		box-shadow: none;
+	}
 	.adm-edit-header > [role='alert']:not(:empty) {
 		margin-block-start: var(--admin-space-2);
 	}
